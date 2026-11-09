@@ -597,7 +597,8 @@ function criarServidorSite({
       if (real !== m.caminho || isSecret(real) || isProtected(real)) throw comStatus(404, sumiu);
       fd = fs.openSync(real, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
       const st = fs.fstatSync(fd);
-      if (!st.isFile()) throw comStatus(404, sumiu);
+      // O id só vale para o arquivo registrado: não entregue conteúdo que foi trocado depois do upload.
+      if (!st.isFile() || st.size !== m.tamanho || st.mtimeMs !== m.mtime) throw comStatus(404, sumiu);
       res.writeHead(200, {
         ...BASE, 'content-type': m.mime, 'content-length': st.size,
         'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(m.nome)}`,
