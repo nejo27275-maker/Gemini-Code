@@ -239,6 +239,20 @@ test('/api/midia: devolve só o que foi registrado, com o tipo certo; some quand
   assert.equal((await api(s.porta, '/api/midia', { id: a.id })).status, 404, 'sumiu');
 });
 
+test('/api/midia: recusa arquivo alterado desde o registro', async () => {
+  const s = await subir();
+  const a = json(await enviar(s.porta, PNG));
+  const arq = path.join(s.recebida, 'foto.png');
+  const alterado = Buffer.from(PNG);
+  alterado[0] ^= 0xff; // mesmo tamanho, conteúdo diferente
+  fs.writeFileSync(arq, alterado);
+  const futuro = new Date(Date.now() + 5000);
+  fs.utimesSync(arq, futuro, futuro);
+  const r = await api(s.porta, '/api/midia', { id: a.id });
+  assert.equal(r.status, 404);
+  assert.match(json(r).erro, /não está mais disponível/);
+});
+
 test('conversa com anexos: o agente recebe o caminho e VÊ a foto; anexo desconhecido é recusado', async () => {
   const recebidos = [];
   const s = await subir({ conversar: async (texto, o) => { recebidos.push({ texto, imagens: o.imagens }); return { texto: 'ok', historico: [] }; } });
