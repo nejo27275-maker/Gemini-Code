@@ -17,7 +17,7 @@ let deps = {
   videoEdicao: () => require('../videoEdicao'),
 };
 
-const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar', 'legendar'];
+const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar', 'legendar', 'publicar'];
 
 const declarations = [
   {
@@ -82,6 +82,14 @@ const declarations = [
         legenda: { type: 'string', description: 'editar: arquivo .srt/.vtt/.ass com os tempos do vídeo ORIGINAL; use "auto" para transcrever com Whisper local' },
         idioma: { type: 'string', description: 'legendar/legenda auto: idioma Whisper, padrão pt' },
         modelo_transcricao: { type: 'string', description: 'legendar/legenda auto: caminho para o modelo local Whisper .bin' },
+        rede: { type: 'string', enum: ['tiktok', 'youtube'], description: 'publicar: plataforma de destino' },
+        titulo: { type: 'string', description: 'publicar: título/legenda do vídeo' },
+        descricao: { type: 'string', description: 'publicar no YouTube: descrição' },
+        tags: { type: 'array', items: { type: 'string' }, description: 'publicar no YouTube: tags' },
+        privacidade: { type: 'string', description: 'publicar: TikTok usa opção obtida da conta; YouTube aceita private, unlisted ou public. O padrão é privado.' },
+        ia_gerado: { type: 'boolean', description: 'marque true se o vídeo foi gerado por IA, para declarar conteúdo sintético' },
+        parceria_paga: { type: 'boolean', description: 'TikTok: true se for uma parceria paga com terceiros' },
+        conteudo_de_marca: { type: 'boolean', description: 'TikTok: true se estiver promovendo a própria marca/negócio' },
         musica: { type: 'string', description: 'editar/slideshow: arquivo de áudio' },
         volume_musica: { type: 'number', description: 'editar: 0.02 a 1 (padrão 0.25)' },
         abaixar_musica: { type: 'boolean', description: 'editar: a música abaixa quando alguém fala (padrão: true)' },
@@ -140,6 +148,24 @@ async function executeVideo(a) {
   for (const e of entradas) {
     const fora = foraDoProjetoParaConvidado(e);
     if (fora) return fora;
+  }
+  if (acao === 'publicar') {
+    const rede = String(a.rede || '').toLowerCase();
+    if (!['tiktok', 'youtube'].includes(rede)) return 'Erro: escolha rede "tiktok" ou "youtube".';
+    if (typeof a.arquivo !== 'string' || !a.arquivo.trim()) return 'Erro: informe "arquivo" com o vídeo .mp4.';
+    if (typeof a.titulo !== 'string' || !a.titulo.trim()) return 'Erro: informe o título/legenda em "titulo".';
+    const token = rede === 'tiktok' ? process.env.GEMINI_CODE_TIKTOK_ACCESS_TOKEN : process.env.GEMINI_CODE_YOUTUBE_ACCESS_TOKEN;
+    if (!token) return 'Erro: falta o token OAuth em ' + (rede === 'tiktok' ? 'GEMINI_CODE_TIKTOK_ACCESS_TOKEN (escopo video.publish).' : 'GEMINI_CODE_YOUTUBE_ACCESS_TOKEN (escopo youtube.upload).');
+    const privacidade = a.privacidade || (rede === 'tiktok' ? 'SELF_ONLY' : 'private');
+    const confirmacao = await deps.ask('\n[gemini-code] Enviar ' + paraExibir(a.arquivo) + ' para ' + rede.toUpperCase() + '? Privacidade: ' + paraExibir(privacidade) + '. Título: "' + paraExibir(a.titulo.slice(0, 160)) + '". O upload será feito na conta autorizada pelo token. Confirmar? (s/n) ');
+    if (!sim(confirmacao)) return 'Publicação cancelada; nenhum vídeo foi enviado.';
+    const r = await require('../videoPublicacao').publicar({
+      rede, arquivo: a.arquivo, titulo: a.titulo, descricao: a.descricao,
+      tags: a.tags, privacidade, iaGerado: a.ia_gerado === true,
+      parceria_paga: a.parceria_paga === true, conteudo_de_marca: a.conteudo_de_marca === true,
+    });
+    if (rede === 'youtube') return 'Vídeo enviado ao YouTube (' + r.privacidade + '): ' + r.url + ' — estado: ' + r.status;
+    return 'Vídeo enviado ao TikTok. ID: ' + r.publishId + ' — estado: ' + r.status + ' — privacidade: ' + r.privacidade + '. ' + r.observacao;
   }
   const rel = (f) => path.relative(process.cwd(), f) || f;
   const gerou = (f) => require('../midiaGerada').registrar(f); // v0.51.0: o modo site mostra o resultado na página

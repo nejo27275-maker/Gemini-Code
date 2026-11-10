@@ -14,6 +14,10 @@ A ferramenta `video` aceita `acao: "legendar"` para gerar um arquivo SRT ou `leg
 
 Ligue a ferramenta sob demanda com `gemini-code config ferramentas-extras godot`. Ela valida `project.godot`, importa recursos e executa o projeto em modo headless. A ação `testar` executa `tests/run_tests.gd`, `tests/test_runner.gd` ou `test_runner.gd` quando existir; sem runner, limita-se à importação e análise de scripts e informa essa limitação. Requer Godot 4 no PATH ou `GODOT_BIN`. A execução pede confirmação porque executa scripts do projeto. Não é um editor visual Godot completo.
 
+## Publicação direta de vídeos
+
+A ação `video` com `acao: "publicar"` envia MP4 para TikTok ou YouTube usando as APIs oficiais. Configure localmente `GEMINI_CODE_TIKTOK_ACCESS_TOKEN` com escopo `video.publish` e/ou `GEMINI_CODE_YOUTUBE_ACCESS_TOKEN` com escopo `https://www.googleapis.com/auth/youtube.upload`. Os tokens nunca devem ser gravados no repositório. O upload exige confirmação em cada envio, usa privacidade `SELF_ONLY`/`private` por padrão e aceita no máximo 96 MB por vídeo neste módulo. TikTok consulta primeiro as opções de privacidade da conta. Aplicativos TikTok ainda não auditados podem ficar limitados a publicações privadas; o Gemini-Code não tenta contornar essa restrição. Vídeos gerados por IA podem ser marcados com `ia_gerado: true` para declarar conteúdo sintético. O resultado no TikTok é assíncrono e precisa ser verificado na conta.
+
 ## Antivírus
 
 A ferramenta `security_scan` e o comando `gemini-code security scan [pasta]` combinam a busca de padrões de segredos já existente com ClamAV, quando `clamscan` está instalado. Sem ClamAV, o relatório informa que o antivírus não foi executado. Um resultado limpo é limitado às áreas e assinaturas verificadas e não garante ausência de malware.
