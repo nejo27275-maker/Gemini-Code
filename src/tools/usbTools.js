@@ -387,13 +387,6 @@ async function execute(name, args, deps = {}) {
   }
   const volume = acharVolume(volumes, args.id);
   if (!volume) return 'Pendrive não encontrado. Execute usb com acao listar e use exatamente um dos IDs exibidos.';
-  if (!volume.montado || !volume.montagem || !fs.existsSync(volume.montagem)) {
-    return 'O pendrive foi detectado, mas não está montado/acessível. Monte-o no sistema e tente novamente.';
-  }
-  if (args.acao === 'arquivos') {
-    try { return listarArquivos(volume.montagem, args.pasta || '.'); }
-    catch (erro) { return 'Não consegui listar esta pasta: ' + erro.message; }
-  }
   if (args.acao === 'ejetar') {
     if (platform === 'linux' && detectarTermux(deps.env || process.env, platform)) {
       return 'No Android/Termux, ejete o OTG pela notificação do Android ou pelo app Arquivos. O sistema Android controla a desmontagem e a ejeção do pendrive.';
@@ -401,6 +394,13 @@ async function execute(name, args, deps = {}) {
     const ok = await confirmar(askFn, '\n[Gemini Code] Confirma ejetar o pendrive ' + paraExibir(volume.nome) + ' (' + paraExibir(volume.id) + ')? Feche os arquivos abertos antes. (s/n) ');
     if (!ok) return 'Ejeção cancelada. O pendrive continua conectado.';
     return executarEjecao(volume, platform, execFileFn);
+  }
+  if (!volume.montado || !volume.montagem || !fs.existsSync(volume.montagem)) {
+    return 'O pendrive foi detectado, mas não está montado/acessível. Monte-o no sistema e tente novamente.';
+  }
+  if (args.acao === 'arquivos') {
+    try { return listarArquivos(volume.montagem, args.pasta || '.'); }
+    catch (erro) { return 'Não consegui listar esta pasta: ' + erro.message; }
   }
   if (args.acao === 'copiar_para') {
     let fonte, destino;
