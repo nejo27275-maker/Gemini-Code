@@ -112,10 +112,10 @@ function executarPython(python, script, payload, {
       child.on('close', (codigo) => {
         if (codigo !== 0) {
           const detalhe = (stderr || stdout).trim().slice(-1800);
+          const dica = /(No module named ['"]qwen_tts|ModuleNotFoundError)/i.test(detalhe)
+            ? ' Instale as dependências conforme docs/CLONAGEM_DE_VOZ.md.' : '';
           terminar(new Error('Qwen3-TTS não conseguiu gerar a voz.' +
-            (detalhe ? ' Detalhe: ' + detalhe : ' Código de saída: ' + codigo) +
-            (/(No module named ['"]qwen_tts|ModuleNotFoundError)/i.test(detalhe)
-              ? ' Instale as dependências conforme docs/CLONAGEM_DE_VOZ.md.' : ''));
+            (detalhe ? ' Detalhe: ' + detalhe : ' Código de saída: ' + codigo) + dica));
           return;
         }
         terminar(null, { stdout, stderr });
