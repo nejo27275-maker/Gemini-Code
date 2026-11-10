@@ -1,0 +1,28 @@
+# Recursos de mídia, Godot e segurança
+
+Esta atualização acrescenta ferramentas locais e verificáveis ao Gemini-Code.
+
+## Áudio falado em arquivo
+
+A ferramenta `audio` gera um arquivo WAV com `espeak-ng` ou `espeak` instalado no aparelho. Exemplo de pedido ao agente: "gere um WAV falando Olá mundo, em português". A voz é sintética e vem do mecanismo instalado; não é clonagem de uma pessoa.
+
+## Legendas automáticas
+
+A ferramenta `video` aceita `acao: "legendar"` para gerar um arquivo SRT ou `legenda: "auto"` junto com `acao: "editar"`. Requer `whisper-cli` (whisper.cpp) e um modelo local já instalado, informado pela variável `GEMINI_CODE_WHISPER_MODEL`. O Gemini-Code não baixa um modelo pesado sem autorização. A transcrição deve ser revisada antes de publicar.
+
+## Godot
+
+Ligue a ferramenta sob demanda com `gemini-code config ferramentas-extras godot`. Ela valida `project.godot`, importa recursos e executa o projeto em modo headless para testes. Requer Godot 4 no PATH ou `GODOT_BIN`. A execução pede confirmação porque executa scripts do projeto. Não é um editor visual Godot completo.
+
+## Antivírus
+
+A ferramenta `security_scan` combina a busca de padrões de segredos já existente com ClamAV, quando `clamscan` está instalado. Sem ClamAV, o relatório informa que o antivírus não foi executado. Um resultado limpo é limitado às áreas e assinaturas verificadas e não garante ausência de malware.
+
+## Limites mantidos intencionalmente
+
+- Não é implementada clonagem de voz de pessoas reais. Use vozes sintéticas ou uma gravação fornecida com autorização e identificação clara.
+- A câmera pode detectar mudanças/movimento e alertar, mas não identifica alguém como ladrão.
+- O ADB só controla aparelhos pareados e autorizados pelo proprietário.
+- O terminal continua sujeito às proteções, confirmações e limitações da sandbox.
+- O envio direto para TikTok e YouTube depende de credenciais OAuth e aprovação dos aplicativos nas plataformas. Esta versão não declara essas publicações diretas como concluídas; os fluxos de compartilhamento existentes continuam disponíveis.
+- Instagram já usa a API oficial para contas profissionais, sujeita às permissões e limitações da Meta.

@@ -17,7 +17,7 @@ let deps = {
   videoEdicao: () => require('../videoEdicao'),
 };
 
-const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar'];
+const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar', 'legendar'];
 
 const declarations = [
   {
@@ -42,7 +42,7 @@ const declarations = [
       '4:5, quadrado, youtube 16:9), legenda .srt queimada, textos na tela, fade, marca d\'água, música de fundo que abaixa ' +
       'quando alguém fala e o áudio no volume das redes. "juntar": vários clipes num só (transição suave opcional). ' +
       '"capa": a imagem para a capa do post. "audio": só o som em .mp3. "info": duração e tamanho. Também "melhorar", ' +
-      '"slideshow" (fotos + música) e "gerar" (com IA, Veo; só se a conta tiver acesso). Nunca sobrescreve: cria um ' +
+      '"slideshow" (fotos + música), "legendar" (transcreve com Whisper local) e "gerar" (com IA, Veo; só se a conta tiver acesso). Nunca sobrescreve: cria um ' +
       'arquivo novo. Tempos: segundos (75) ou mm:ss (1:15).',
     parameters: {
       type: 'object',
@@ -79,7 +79,9 @@ const declarations = [
             required: ['texto'],
           },
         },
-        legenda: { type: 'string', description: 'editar: arquivo .srt/.vtt/.ass com os tempos do vídeo ORIGINAL (o corte e a velocidade são aplicados nela)' },
+        legenda: { type: 'string', description: 'editar: arquivo .srt/.vtt/.ass com os tempos do vídeo ORIGINAL; use "auto" para transcrever com Whisper local' },
+        idioma: { type: 'string', description: 'legendar/legenda auto: idioma Whisper, padrão pt' },
+        modelo_transcricao: { type: 'string', description: 'legendar/legenda auto: caminho para o modelo local Whisper .bin' },
         musica: { type: 'string', description: 'editar/slideshow: arquivo de áudio' },
         volume_musica: { type: 'number', description: 'editar: 0.02 a 1 (padrão 0.25)' },
         abaixar_musica: { type: 'boolean', description: 'editar: a música abaixa quando alguém fala (padrão: true)' },
@@ -93,6 +95,20 @@ const declarations = [
         saida: { type: 'string', description: 'arquivo novo (opcional): .mp4; capa .jpg; audio .mp3 ou .m4a' },
       },
       required: ['acao'],
+    },
+  },
+  {
+    name: 'audio',
+    description: 'Gera um arquivo WAV com fala sintética local (espeak-ng/espeak). Não clona vozes reais. Requer sintetizador instalado.',
+    parameters: {
+      type: 'object',
+      properties: {
+        texto: { type: 'string', description: 'Texto a ser falado' },
+        saida: { type: 'string', description: 'Arquivo WAV novo; padrão audio-gerado.wav' },
+        voz: { type: 'string', description: 'Voz instalada no espeak, padrão pt-br' },
+        velocidade: { type: 'integer', description: '80 a 300 palavras por minuto, padrão 160' },
+      },
+      required: ['texto'],
     },
   },
 ];
@@ -119,7 +135,7 @@ async function executeVideo(a) {
   if (!ACOES_VIDEO.includes(acao)) return `Erro: video precisa de "acao": ${ACOES_VIDEO.join(', ')}.`;
   if (a.saida !== undefined && a.saida !== null && (typeof a.saida !== 'string' || !a.saida.trim())) return 'Erro: "saida" precisa ser o caminho de um arquivo novo.';
   // v0.46.1: as entradas passam pela mesma trava de convidado (cowork) da ferramenta "imagem"
-  const entradas = [a.arquivo, ...(Array.isArray(a.fotos) ? a.fotos : []), ...(Array.isArray(a.arquivos) ? a.arquivos : []), a.musica, a.legenda, a.marca_dagua]
+  const entradas = [a.arquivo, ...(Array.isArray(a.fotos) ? a.fotos : []), ...(Array.isArray(a.arquivos) ? a.arquivos : []), a.musica, a.legenda === 'auto' ? null : a.legenda, a.marca_dagua]
     .filter((e) => typeof e === 'string' && e);
   for (const e of entradas) {
     const fora = foraDoProjetoParaConvidado(e);
@@ -133,9 +149,21 @@ async function executeVideo(a) {
     const dur = i.duracao ? `${Math.floor(i.duracao / 60)}:${String(Math.round(i.duracao % 60)).padStart(2, '0')}` : 'duração desconhecida';
     return `${rel(i.arquivo)}: ${dur}, ${i.largura}x${i.altura}${i.fps ? `, ${i.fps} fps` : ''}, ${i.temAudio ? 'com áudio' : 'sem áudio'}${i.rotacao ? `, gravado girado ${i.rotacao}°` : ''}${i.hdr ? `, HDR (${i.hdr.toUpperCase()}; "editar" converte para cores normais)` : ''}.`;
   }
-  const base = acao === 'juntar' ? path.join(process.cwd(), 'juntado.mp4') : (typeof a.arquivo === 'string' && a.arquivo ? a.arquivo : path.join(process.cwd(), 'video.mp4'));
+  const base = acao === 'legendar'
+    ? (a.saida || path.join(process.cwd(), path.basename(String(a.arquivo || 'video'), path.extname(String(a.arquivo || ''))) + '.srt'))
+    : acao === 'juntar' ? path.join(process.cwd(), 'juntado.mp4')
+      : (typeof a.arquivo === 'string' && a.arquivo ? a.arquivo : path.join(process.cwd(), 'video.mp4'));
   const recusa = await confirmarForaDaArea([path.resolve(a.saida || base)]);
   if (recusa) return recusa;
+  if (acao === 'legendar' || (acao === 'editar' && a.legenda === 'auto')) {
+    const t = require('../transcricao');
+    const r = await t.transcrever(a.arquivo, { saida: acao === 'legendar' ? a.saida : undefined, modelo: a.modelo_transcricao, idioma: a.idioma || 'pt' });
+    if (acao === 'legendar') {
+      gerou(r.arquivo);
+      return 'Legenda SRT criada: ' + rel(r.arquivo) + ' (' + r.bytes + ' bytes). Revise o texto antes de publicar.';
+    }
+    a.legenda = r.arquivo;
+  }
   const ve = deps.videoEdicao();
   if (acao === 'editar') {
     const r = await ve.editar(a.arquivo, a, { saida: a.saida });
@@ -184,6 +212,11 @@ async function execute(name, args = {}) {
   try {
     if (name === 'camera') return await executeCamera(a);
     if (name === 'video') return await executeVideo(a);
+    if (name === 'audio') {
+      const r = await require('../audio').gerarFala({ texto: a.texto, saida: a.saida, voz: a.voz || 'pt-br', velocidade: a.velocidade });
+      require('../midiaGerada').registrar(r.arquivo);
+      return 'Áudio WAV criado: ' + path.relative(process.cwd(), r.arquivo) + ' (' + r.bytes + ' bytes, ' + r.mecanismo + ').';
+    }
   } catch (e) {
     return `Erro: ${e.message}`;
   }
