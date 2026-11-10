@@ -64,8 +64,8 @@ test('fallback Android/Termux encontra volume OTG e não confunde armazenamento 
     '/dev/block/vold/public:8,1 /mnt/media_rw/ABCD-1234 exfat rw 0 0'
   ].join('\n');
   const r = usb.volumesMounts(mounts, true);
-  assert.equal(r.length, 2);
-  assert.ok(r.every((v) => v.montagem.includes('ABCD-1234')));
+  assert.equal(r.length, 1, 'um único dispositivo mesmo quando Android expõe dois pontos de montagem');
+  assert.equal(r[0].montagem, '/storage/ABCD-1234');
   assert.equal(usb.detectarTermux({ PREFIX: '/data/data/com.termux/files/usr' }, 'linux'), true);
 });
 
@@ -170,5 +170,26 @@ test('ejeção cancelada não executa comando e volume não montado não permite
       cwd: dir, detectado: { volumes: [semMontagem] }, ask: async () => 's'
     });
     assert.match(indisponivel, /não está montado\/acessível/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('ejeção em Termux orienta usar o Android e não executa udisksctl', async () => {
+  const fake = execFake();
+  const dir = tempDir();
+  try {
+    const out = await usb.execute('usb', { acao: 'ejetar', id: '/dev/block/vold/public:8,1' }, {
+      platform: 'linux',
+      env: { PREFIX: '/data/data/com.termux/files/usr' },
+      cwd: dir,
+      detectado: { volumes: [{
+        id: '/dev/block/vold/public:8,1',
+        dispositivo: '/dev/block/vold/public:8,1',
+        nome: 'OTG', montagem: dir, montado: true
+      }] },
+      ask: async () => { throw new Error('não deve pedir confirmação no Termux'); },
+      execFileFn: fake.fn
+    });
+    assert.match(out, /notificação do Android/);
+    assert.equal(fake.chamadas.length, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
