@@ -30,3 +30,8 @@ A ferramenta `security_scan` e o comando `gemini-code security scan [pasta]` com
 - O terminal continua sujeito às proteções, confirmações e limitações da sandbox.
 - O envio direto para TikTok e YouTube está implementado por APIs oficiais, mas exige tokens OAuth válidos, escopos autorizados e aplicativo aprovado/configurado. Clientes TikTok não auditados podem ficar restritos a posts privados. O módulo usa privacidade privada por padrão e não tenta contornar essas regras.
 - Instagram já usa a API oficial para contas profissionais, sujeita às permissões e limitações da Meta.
+
+
+## Modelos 3D (v0.55.0)
+
+A ferramenta nativa model3d cria arquivos 3D reais em GLB 2.0, OBJ com MTL e STL. O agente compõe cenas com cubos, esferas, cilindros, cones, toros, planos e malhas definidas por vértices/faces; valida limites, nunca sobrescreve um arquivo e respeita as proteções de caminho. Não executa scripts gerados pelo modelo. A geração é procedural por primitivas/malhas, não é um modelo neural de escultura: não oferece automaticamente rigging, animação, UV unwrap, texturas pintadas, retopologia ou CAD paramétrico. Consulte docs/MODELOS_3D.md.

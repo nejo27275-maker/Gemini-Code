@@ -33,6 +33,7 @@ const desafioTools = require('./desafioTools');
 const futebolTools = require('./futebolTools'); // v0.52.0: o treinador de futebol (sob demanda)
 const godotTools = require('./godotTools'); // Godot headless: validar/importar/testar/executar
 const securityTools = require('./securityTools'); // varredura de segredos e antivírus opcional
+const model3dTools = require('./model3dTools'); // geração procedural de ativos 3D exportáveis
 
 // v0.41.0: lista VAZIA significa "nenhuma ferramenta"; só a AUSÊNCIA de lista
 // (undefined/null) libera todas. Antes `[]` liberava tudo: um passo de workflow
@@ -84,6 +85,7 @@ async function getAllDeclarations(allowedNames) {
     ...webTools.declarations,
     ...shellTools.declarations,
     ...securityTools.declarations,
+    ...model3dTools.declarations,
     ...adbTools.declarations,
     ...browserTools.declarations,
     ...imagemTools.declarations,
@@ -127,6 +129,7 @@ async function execute(name, args, allowedNames) {
   if (webTools.declarations.some((d) => d.name === name)) return webTools.execute(name, args);
   if (shellTools.declarations.some((d) => d.name === name)) return shellTools.execute(name, args);
   if (securityTools.declarations.some((d) => d.name === name)) return securityTools.execute(name, args);
+  if (model3dTools.declarations.some((d) => d.name === name)) return model3dTools.execute(name, args);
   if (adbTools.declarations.some((d) => d.name === name)) return adbTools.execute(name, args);
   if (browserTools.declarations.some((d) => d.name === name)) return browserTools.execute(name, args);
   if (imagemTools.declarations.some((d) => d.name === name)) return imagemTools.execute(name, args);
@@ -150,7 +153,7 @@ async function execute(name, args, allowedNames) {
 /** Nomes de todas as ferramentas nativas (sem MCP), estejam ou não disponíveis agora. */
 function nomesNativos() {
   return [
-    fileTools, multiEditTools, globTools, webTools, shellTools, securityTools, searchTools,
+    fileTools, multiEditTools, globTools, webTools, shellTools, securityTools, model3dTools, searchTools,
     checkTools, todoTools, workflowTools, skillLoader, subagent, adbTools, browserTools, imagemTools, ...SOB_DEMANDA,
   ].flatMap((m) => m.declarations.map((d) => d.name)).concat(personalTools.NOMES);
 }
