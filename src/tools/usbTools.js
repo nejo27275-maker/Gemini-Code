@@ -5,7 +5,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
 const { execFile } = require('child_process');
 const { ask } = require('../ui/prompt');
 const { paraExibir } = require('../ui/textoSeguro');
