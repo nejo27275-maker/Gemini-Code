@@ -28,5 +28,5 @@ A ferramenta `security_scan` e o comando `gemini-code security scan [pasta]` com
 - A câmera pode detectar mudanças/movimento e alertar, mas não identifica alguém como ladrão.
 - O ADB só controla aparelhos pareados e autorizados pelo proprietário.
 - O terminal continua sujeito às proteções, confirmações e limitações da sandbox.
-- O envio direto para TikTok e YouTube depende de credenciais OAuth e aprovação dos aplicativos nas plataformas. Esta versão não declara essas publicações diretas como concluídas; os fluxos de compartilhamento existentes continuam disponíveis.
+- O envio direto para TikTok e YouTube está implementado por APIs oficiais, mas exige tokens OAuth válidos, escopos autorizados e aplicativo aprovado/configurado. Clientes TikTok não auditados podem ficar restritos a posts privados. O módulo usa privacidade privada por padrão e não tenta contornar essas regras.
 - Instagram já usa a API oficial para contas profissionais, sujeita às permissões e limitações da Meta.

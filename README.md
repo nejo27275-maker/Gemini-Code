@@ -9,6 +9,7 @@ qualquer PC/Linux com Node.js.
 - **Áudio e legendas locais** (v0.54.0): gere fala WAV com espeak-ng/espeak e transcreva áudio/vídeo com Whisper.cpp instalado localmente. O agente também pode queimar legendas automáticas durante a edição.
 - **Godot headless** (v0.54.0): valide, importe, execute e teste projetos com `project.godot`, pedindo confirmação antes de rodar scripts.
 - **Verificação antivírus opcional** (v0.54.0): `security_scan` combina o scanner de segredos com ClamAV quando instalado; nunca afirma garantia absoluta de ausência de malware.
+- **Publicação de vídeos** (v0.54.0): envio confirmado de MP4 para TikTok e YouTube pelas APIs oficiais, com OAuth, privacidade e declaração de conteúdo sintético. Requer credenciais e aprovação nas plataformas.
 
 
 - **Agente de terminal** (`gemini-code chat` / `gemini-code run`): conversa,
