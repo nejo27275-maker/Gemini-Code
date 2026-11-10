@@ -188,7 +188,6 @@ function objFiles(scene, out) {
   const lines = ['mtllib ' + mtl], mats = [];
   let offset = 1;
   scene.objects.forEach((o, i) => {
-    const hex = o.color.map(v => Math.round(v * 255).toString(16).padStart(2,'0')).join('');
     lines.push('o ' + o.name, 'usemtl material_' + (i+1));
     for (const v of o.positions) lines.push('v ' + v.join(' '));
     for (const f of o.faces) lines.push('f ' + f.map(n => n + offset).join(' '));
