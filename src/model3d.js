@@ -69,8 +69,8 @@ function geometry(shape, input, index) {
     }
     for (let r = 0; r < rings; r++) for (let s = 0; s < seg; s++) {
       const a = r * (seg + 1) + s, b = a + seg + 1;
-      if (r > 0) tri(a, b, a + 1);
-      if (r < rings - 1) tri(a + 1, b, b + 1);
+      if (r > 0) tri(a, a + 1, b);
+      if (r < rings - 1) tri(a + 1, b + 1, b);
     }
   } else if (shape === 'cylinder' || shape === 'cone') {
     const seg = 24, bottom = [], top = [];
@@ -91,7 +91,7 @@ function geometry(shape, input, index) {
       for (let s = 0; s < seg; s++) tri(top[s], tc, top[(s + 1) % seg]);
     }
     const bc = add([0, -0.5, 0]);
-    for (let s = 0; s < seg; s++) tri(bc, bottom[(s + 1) % seg], bottom[s]);
+    for (let s = 0; s < seg; s++) tri(bc, bottom[s], bottom[(s + 1) % seg]);
   } else if (shape === 'torus') {
     const major = 24, minor = 10, R = 0.34, r = 0.16;
     for (let u = 0; u <= major; u++) for (let v = 0; v <= minor; v++) {
