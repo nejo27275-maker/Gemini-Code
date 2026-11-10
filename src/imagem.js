@@ -60,7 +60,11 @@ function acharMagick({ env = process.env } = {}) {
 function rodar(arquivo, args, { timeoutMs = TIMEOUT_MAGICK_MS } = {}) {
   return new Promise((resolve, reject) => {
     execFile(arquivo, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) return reject(new Error(`${path.basename(arquivo)} falhou: ${String(stderr || err.message).trim().slice(0, 300)}`));
+      if (err) {
+        // v0.53.3: o ImageMagick nem abriu (biblioteca faltando: atualização pela metade no Termux)
+        const dica = require('./bibliotecaQuebrada').dicaDeBiblioteca(stderr || err.message, { programa: 'o ImageMagick' });
+        return reject(new Error(`${path.basename(arquivo)} falhou: ${String(stderr || err.message).trim().slice(0, 300)}${dica}`));
+      }
       resolve({ stdout: String(stdout), stderr: String(stderr) });
     });
   });
@@ -77,8 +81,10 @@ function argsMelhorar(entrada, saida, { ampliar = 1 } = {}) {
   if (!coderIn || !coderOut) throw new Error('use .png, .jpg, .webp ou .gif');
   const fator = Number(ampliar);
   const resize = fator > 1 ? ['-filter', 'Lanczos', '-resize', `${Math.min(4, fator) * 100}%`] : [];
-  return [`${coderIn}:${entrada}`, '-auto-orient', ...resize, '-auto-level', '-modulate', '100,108', '-enhance',
-    '-unsharp', '0x0.8+0.8+0.01', '-quality', '92', `${coderOut}:${saida}`];
+  // v0.53.3: "-clamp" depois das contas de cor — num ImageMagick com HDRI (o 7 do Termux) os valores não são cortados
+  // sozinhos entre um passo e outro; no 6 sem HDRI, não muda nada
+  return [`${coderIn}:${entrada}`, '-auto-orient', ...resize, '-auto-level', '-modulate', '100,108', '-clamp', '-enhance',
+    '-unsharp', '0x0.8+0.8+0.01', '-clamp', '-quality', '92', `${coderOut}:${saida}`];
 }
 
 async function melhorarLocal(arquivo, { saida, ampliar, magick = acharMagick(), cwd } = {}) {

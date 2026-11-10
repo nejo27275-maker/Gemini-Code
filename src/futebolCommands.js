@@ -61,6 +61,7 @@ async function executar(args, deps = {}) {
       }
       case 'prancheta': {
         const r = await futebol.desenharPrancheta({ formacao: f._[0], nomes: f.nomes, titulo: f.titulo }, { saida: f.saida, cwd: deps.cwd, magick: deps.magick });
+        if (r.erroPng) return ok(L('ok', `Prancheta salva: ${r.svg}`), L('aviso', `O PNG não saiu: ${r.erroPng}`));
         return ok(L('ok', `Prancheta salva: ${r.png || r.svg}`), ...(r.png ? [L('dim', `(também em SVG: ${r.svg})`)] : [L('dim', 'Só SVG: para o PNG, instale o ImageMagick (Termux: pkg install imagemagick).')]));
       }
       case 'exercicios': {

@@ -54,7 +54,7 @@ a sua própria permissão do microfone (o Chrome não entra). Na primeira vez ap
 daí em diante, nesta aba, o microfone é o dele. Tocar de novo no microfone cancela.
 
 - **Para funcionar:** instale o app **Termux:API** (da mesma loja de onde veio o Termux; o pacote sozinho não basta) e
-  rode `pkg install termux-api`. Na primeira vez, o Termux:API pede a permissão do microfone: toque em **Permitir** e
+  rode `pkg upgrade -y && pkg install -y termux-api` (o `pkg upgrade` antes evita uma atualização pela metade). Na primeira vez, o Termux:API pede a permissão do microfone: toque em **Permitir** e
   depois no microfone de novo.
 - **Se o Termux não responder:** o aviso diz o caminho (o app instalado, a permissão em **Configurações do Android ›
   Apps › Termux:API › Permissões › Microfone**). Na próxima vez, o site tenta o navegador de novo.

@@ -714,7 +714,13 @@ async function desenharPrancheta(o = {}, { saida, cwd = process.cwd(), magick } 
   const m = magick === undefined ? imagem.acharMagick() : magick;
   if (!m) return { svg, png: null };
   const { acharFonte } = require('./videoEdicao');
-  await imagem.rodar(m, argsDaPrancheta(o, png, { fonte: acharFonte() }));
+  // v0.53.3: o PNG falhar (um ImageMagick quebrado por atualização pela metade, por exemplo) não perde a prancheta:
+  // o SVG já está salvo, e o motivo vai junto
+  try {
+    await imagem.rodar(m, argsDaPrancheta(o, png, { fonte: acharFonte() }));
+  } catch (e) {
+    return { svg, png: null, erroPng: String((e && e.message) || e).slice(0, 700) };
+  }
   return { svg, png: fs.existsSync(png) ? png : null };
 }
 

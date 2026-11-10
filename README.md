@@ -261,7 +261,7 @@ gemini-code criar app meus-gastos --titulo "Meus Gastos"   # PWA: instala no cel
 gemini-code criar servir meus-gastos                       # http://127.0.0.1:8080 (só neste aparelho)
 ```
 
-No Termux: `pkg install imagemagick ffmpeg termux-api` (e o app Termux:API) para tudo isso funcionar no celular.
+No Termux: `pkg upgrade -y && pkg install -y imagemagick ffmpeg termux-api` (e o app Termux:API) para tudo isso funcionar no celular. Rode o `pkg upgrade` antes, sozinho: um `pkg install` com o Termux desatualizado sobe o pacote e deixa uma biblioteca dele para trás (o ffmpeg 9 pedindo o `libplacebo.so.387`, por exemplo). Se isso já aconteceu, o gemini-code avisa e o conserto é o mesmo `pkg upgrade` (v0.53.3).
 
 ## Sandbox do shell — v0.45.0
 

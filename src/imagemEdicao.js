@@ -31,15 +31,19 @@ const APELIDOS_FORMATO = {
   instagram: 'feed', '4:5': 'feed', '1:1': 'quadrado', capa: 'youtube', thumbnail: 'youtube', horizontal: 'youtube', '16:9': 'youtube',
 };
 const ENQUADRAMENTOS = ['fundo-desfocado', 'preencher', 'barras'];
+// v0.53.3: o "-clamp" depois de cada conta de cor. Um ImageMagick com HDRI (o 7, que o Termux instala) não corta os
+// valores sozinho: um vermelho "1.06" seguia para a saturação e as partes claras saíam com a cor errada. Num
+// ImageMagick sem HDRI (o 6 do Ubuntu) o "-clamp" não muda nada.
+const C = '-clamp';
 const CORES = {
-  natural: ['-modulate', '102,110', '-brightness-contrast', '1x4'],
-  vivo: ['-modulate', '100,135', '-brightness-contrast', '0x12', '-unsharp', '0x1'],
-  quente: ['-channel', 'R', '-evaluate', 'multiply', '1.06', '-channel', 'B', '-evaluate', 'multiply', '0.92', '+channel'],
-  frio: ['-channel', 'R', '-evaluate', 'multiply', '0.94', '-channel', 'B', '-evaluate', 'multiply', '1.08', '+channel'],
-  cinema: ['-channel', 'B', '-evaluate', 'multiply', '1.05', '+channel', '-brightness-contrast', '-3x14', '-modulate', '100,90'],
-  pb: ['-modulate', '100,0', '-brightness-contrast', '0x12'],
-  vintage: ['-sepia-tone', '70%', '-modulate', '100,80', '-brightness-contrast', '4x-6'],
-  dramatico: ['-brightness-contrast', '-5x25', '-modulate', '100,110'],
+  natural: ['-modulate', '102,110', C, '-brightness-contrast', '1x4', C],
+  vivo: ['-modulate', '100,135', C, '-brightness-contrast', '0x12', C, '-unsharp', '0x1', C],
+  quente: ['-channel', 'R', '-evaluate', 'multiply', '1.06', '-channel', 'B', '-evaluate', 'multiply', '0.92', '+channel', C],
+  frio: ['-channel', 'R', '-evaluate', 'multiply', '0.94', '-channel', 'B', '-evaluate', 'multiply', '1.08', '+channel', C],
+  cinema: ['-channel', 'B', '-evaluate', 'multiply', '1.05', '+channel', C, '-brightness-contrast', '-3x14', C, '-modulate', '100,90', C],
+  pb: ['-modulate', '100,0', C, '-brightness-contrast', '0x12', C],
+  vintage: ['-sepia-tone', '70%', C, '-modulate', '100,80', C, '-brightness-contrast', '4x-6', C],
+  dramatico: ['-brightness-contrast', '-5x25', C, '-modulate', '100,110', C],
 };
 const QUALIDADES = { alta: { q: 92 }, normal: { q: 86 }, leve: { q: 76, maxLado: 1600 } };
 const POSICOES_TEXTO = { topo: 'north', centro: 'center', baixo: 'south' };
@@ -142,16 +146,16 @@ function montarArgs(entrada, saida, x, { w, h, fonte = null, alturaMarca = 0, sr
   const a = [`${coderIn}:${entrada}`, '-delete', '1--1', '-auto-orient'];
   const nome = perfilCor.nomeDoPerfil(perfil) || 'outro perfil de cor';
   if (srgb) { a.push('-profile', srgb); passos.push(`cores convertidas de ${nome} para sRGB (o padrão da internet)`); }
-  if (x.melhorar) { a.push('-auto-level', '-modulate', '100,108', '-enhance', '-unsharp', '0x0.8+0.8+0.01'); passos.push('melhorada (luz, cor e nitidez)'); }
+  if (x.melhorar) { a.push('-auto-level', '-modulate', '100,108', C, '-enhance', '-unsharp', '0x0.8+0.8+0.01', C); passos.push('melhorada (luz, cor e nitidez)'); }
   if (x.cor) { a.push(...CORES[x.cor]); passos.push(`cor "${x.cor}"`); }
   if (x.brilho !== undefined || x.contraste !== undefined) {
     const b = Math.round((x.brilho || 0) * 40);
     const c = Math.max(-100, Math.min(100, Math.round(((x.contraste ?? 1) - 1) * 40)));
-    a.push('-brightness-contrast', `${b}x${c}`);
+    a.push('-brightness-contrast', `${b}x${c}`, C);
     passos.push('brilho/contraste');
   }
-  if (x.saturacao !== undefined) { a.push('-modulate', `100,${Math.round(x.saturacao * 100)}`); passos.push('saturação'); }
-  if (x.nitidez) { a.push('-unsharp', `0x1+${x.nitidez}+0.02`); passos.push('nitidez'); }
+  if (x.saturacao !== undefined) { a.push('-modulate', `100,${Math.round(x.saturacao * 100)}`, C); passos.push('saturação'); }
+  if (x.nitidez) { a.push('-unsharp', `0x1+${x.nitidez}+0.02`, C); passos.push('nitidez'); }
   let W = w;
   let H = h;
   if (x.formato) {

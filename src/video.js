@@ -55,7 +55,9 @@ function rodar(ffmpeg, args, { timeoutMs = TIMEOUT_MS, execFileFn = execFile } =
     execFileFn(ffmpeg, args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         const fim = String(stderr || err.message).trim().split('\n').slice(-3).join(' ').slice(0, 400);
-        return reject(new Error(`o ffmpeg falhou: ${fim}`));
+        // v0.53.3: o ffmpeg nem abriu (biblioteca faltando: atualização pela metade no Termux)
+        const dica = require('./bibliotecaQuebrada').dicaDeBiblioteca(stderr || err.message, { programa: 'o ffmpeg' });
+        return reject(new Error(`o ffmpeg falhou: ${fim}${dica}`));
       }
       resolve();
     });

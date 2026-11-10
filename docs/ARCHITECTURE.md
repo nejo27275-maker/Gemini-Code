@@ -135,6 +135,10 @@ documento é sobre como o código por trás disso está organizado.
     `termux-speech-to-text` com `acharProgramaConfiavel` e `ouvirCom` roda-o com prazo, cancelamento e morte dos
     descendentes. `lerSaidaDoTermux` fica com o último parcial e reconhece o pedido de permissão do Termux:API.
   - **Proxy do navegador:** `criarProxy` cancela o pedido de saída quando a página desiste dele.
+- **v0.53.3** — `src/bibliotecaQuebrada.js` (`dicaDeBiblioteca`): o ffmpeg ou o ImageMagick que nem abre por falta de
+  uma biblioteca (o linker do Android, do Linux ou do macOS) ganha o conserto na mensagem (`pkg upgrade` no Termux).
+  Vale em `video.rodar`, `imagem.rodar` e `videoEdicao.info`. A prancheta do treinador entrega o SVG com o motivo
+  quando o PNG falha.
 - **`src/routineRunner.js`** — executor das rotinas: `http-check` e, desde a v0.44.0,
   `agente` (o agente roda sozinho; `src/ui/prompt.js` responde "não" a toda confirmação).
 - Os provedores `llamacpp`, `ollama` e `openai` pedem **sempre** em streaming; o
@@ -297,6 +301,7 @@ extra). Cobertura atual:
 | modo até terminar (v0.52.0): marcas tiradas do texto e do streaming (mesmo cortadas entre pedaços), continua sozinho, "preciso de você", tetos (resposta repetida, continuações, passos), o "Parar" vale, subagente não continua, e o chat do terminal de verdade num pseudo-terminal | `ateTerminar.test.js` |
 | criar imagem (v0.52.0): o pedido de verdade (modelo de imagem, chave no cabeçalho, formato no `imageConfig`), formato desconhecido recusado antes de gastar cota, `limit: 0` com o comando certo, a ferramenta com "sempre" só nesta execução | `criarImagem.test.js` |
 | treinador de futebol (v0.52.0): biblioteca coerente, treino que fecha o tempo em todas as combinações (sem repetir exercício), criança sem bloco analítico, organização do campo, semana (MD, 2 jogos, ordem do microciclo), carga conferida à mão (datas como a gente digita, nunca no futuro, o dia local), prancheta (posições, nomes escapados e cortados, PNG de verdade conferido pelos pixels, nunca sobrescreve), a ferramenta sob demanda, o aliado e o comando | `futebol.test.js` |
+| programa que não abre por falta de biblioteca (v0.53.3): a dica certa para o linker do Android, do Linux e do macOS (e nada num erro comum), o ffmpeg e o ImageMagick com o "pkg upgrade", o `info` do vídeo que não finge um vídeo sem imagem, e a prancheta que entrega o SVG com o motivo | `bibliotecaQuebrada.test.js` |
 | `HOME` vazio (v0.49.3): a trava do `add-pasta-gravavel`, a pergunta antes de gravar `~/.bashrc` com o projeto na pasta do usuário e os checkpoints usam a pasta do usuário de verdade, não a pasta atual | `pastaDoUsuario.test.js` |
 | edição profissional de código (v0.50.0): motor (espaço no fim da linha, CRLF, trecho mais parecido, diff), `write_file` que não sobrescreve o que não leu nem o que mudou, CRLF/BOM mantidos, sintaxe conferida (JS/ESM, JSON/JSONC, Python, shell) sem rodar o código e sem um `python3`/`bash` plantado | `edicaoProfissional.test.js` |
 | edição profissional de vídeo (v0.50.0): tempos, corte, atempo, escape do filtergraph, receita, plano do ffmpeg, textos empilhados, legenda deslocada, info com rotação, argv seguro e, com o ffmpeg de verdade, editar (volume -14 LUFS medido), juntar, capa, áudio, ferramenta e terminal; v0.50.1: HDR (HLG/PQ) convertido para SDR, vídeo de celular em pé, caminhos com aspas/dois-pontos/colchetes; v0.51.0: HDR no "melhorar", volume em duas passadas (som de mar a -14 ± 1 LUFS, também no juntar), foto Display P3 convertida no vídeo de fotos | `videoEdicao.test.js` |

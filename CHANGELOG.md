@@ -1,3 +1,38 @@
+## 0.53.3 — o ffmpeg quebrado por uma atualização pela metade, e o comando de instalar certo
+
+Você colou o erro do `pkg install`: o ffmpeg subiu para a 9.0.2, mas o `libplacebo` dele ficou para trás
+("CANNOT LINK EXECUTABLE ffmpeg: library libplacebo.so.387 not found"). Isso é uma atualização pela metade. O
+comando que eu passei rodava `pkg update` e `pkg install` sem o `pkg upgrade` antes, e é isso que causa esse erro.
+
+**Corrigido:**
+- **O comando de instalar:** agora o `pkg upgrade` vem antes, sozinho. Ele atualiza o Termux inteiro de uma vez, e
+  as linhas do gemini-code vêm num segundo bloco. Mudou no PR, no `README.md` e no `docs/MODO_SITE.md`.
+- **A mensagem do erro:** quando o ffmpeg ou o ImageMagick nem abre porque falta uma biblioteca, o gemini-code agora
+  diz o conserto: "Atualize tudo junto com pkg upgrade". Antes mostrava só a mensagem do sistema, em inglês.
+  - **Onde vale:** em todo vídeo e foto do aparelho (editar, juntar, capa, melhorar, slideshow, ajustar a foto).
+  - **Fora do Termux:** a dica é atualizar os pacotes do sistema (apt, brew).
+- **O "info" do vídeo:** com o ffmpeg quebrado, ele dizia que o arquivo não tinha imagem. Agora diz que o ffmpeg não
+  abriu.
+- **A prancheta do treinador:** se o PNG falhar, o SVG fica salvo e o motivo aparece. Antes a prancheta inteira dava
+  erro.
+
+- **Fotos no ImageMagick 7** (o que o seu Termux instalou agora): ele guarda as cores com mais folga (HDRI) e não
+  corta os valores sozinho entre uma conta e outra. Um filtro como o "quente" passava um vermelho acima do máximo para
+  a saturação, e as partes claras podiam sair com a cor errada. Agora cada conta de cor é cortada (`-clamp`) antes da
+  próxima. No ImageMagick 6, isso não muda nada.
+
+**Testes (+4):**
+- a dica para o linker do Android (a mensagem de verdade do seu Termux), do Linux e do macOS, e nada num erro comum;
+- o ffmpeg e o ImageMagick com o `pkg upgrade`, e o `info`;
+- a prancheta com um ImageMagick quebrado;
+- o corte em todos os filtros de cor.
+
+**Conferido lendo o código, sem rodar:** os comandos de foto e de vídeo contra o ImageMagick 7 e o ffmpeg 7 a 9 (nenhuma
+opção usada foi removida), e o código contra as APIs que o Node tirou nas versões novas (nenhuma é usada).
+
+**Não testado:** o ImageMagick 7.1.2 e o ffmpeg 9 de verdade. Aqui só há o ImageMagick 6.9 e o ffmpeg 6.1, e a rede
+deste ambiente não deixa baixar os novos.
+
 ## 0.53.2 — o microfone de verdade: o Chrome pergunta, o aviso diz onde está o bloqueio e o Termux ouve se o Chrome não deixar
 
 Você mandou o aviso "O navegador não deixou este site usar o microfone": o microfone continuava recusado.

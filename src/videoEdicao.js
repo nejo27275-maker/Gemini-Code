@@ -441,9 +441,12 @@ function info(arquivo, { cwd = process.cwd(), ffmpeg = video.acharFfmpeg(), exec
   if (!ffmpeg) return Promise.reject(new Error(`ver o vídeo ${video.SEM_FFMPEG}`));
   let abs;
   try { abs = video.conferirEntrada(path.resolve(cwd, String(arquivo || '')), video.VIDEOS, 'o vídeo'); } catch (e) { return Promise.reject(e); }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     // sem arquivo de saída o ffmpeg só descreve a entrada e sai com código 1: normal
     execFileFn(ffmpeg, ['-hide_banner', '-protocol_whitelist', 'file', '-i', `file:${abs}`], { timeout: 60000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      // v0.53.3: um ffmpeg que nem abriu (biblioteca faltando) não pode virar "vídeo sem imagem"
+      const dica = require('./bibliotecaQuebrada').dicaDeBiblioteca(stderr, { programa: 'o ffmpeg' });
+      if (dica) return reject(new Error(`o ffmpeg falhou: ${String(stderr).trim().split('\n')[0].slice(0, 300)}${dica}`));
       resolve({ arquivo: abs, ...lerInfo(stderr) });
     });
   });

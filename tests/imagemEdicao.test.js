@@ -107,6 +107,37 @@ test('argumentos: formato explícito em todo arquivo, endireita antes de tirar o
   assert.deepEqual([leve.largura, leve.altura], [1600, 1200]);
 });
 
+// v0.53.3: num ImageMagick com HDRI (o 7 do Termux) os valores não são cortados sozinhos entre uma conta e outra: um
+// vermelho "1.06" seguia para a saturação e as partes claras saíam com a cor errada. Toda conta de cor é seguida do
+// "-clamp" antes da próxima (no ImageMagick sem HDRI ele não muda nada: os testes de pixels acima seguem iguais).
+test('cores: toda conta que pode passar do limite é cortada ("-clamp") antes da próxima — para o ImageMagick 7 com HDRI', () => {
+  const CONTAS = { '-evaluate': 2, '-brightness-contrast': 1, '-modulate': 1, '-unsharp': 1, '-sepia-tone': 1 };
+  const conferir = (args, rotulo) => {
+    let aberta = null; // a conta de cor ainda sem o "-clamp"
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (a === '-clamp') { aberta = null; continue; }
+      if (a === '-channel' || a === '+channel') { if (a === '-channel') i++; continue; } // trocar de canal não é conta
+      if (aberta && (a in CONTAS)) {
+        // duas contas seguidas no MESMO bloco de canais só valem dentro de "-channel X ... -channel Y ... +channel"
+        assert.ok(aberta === '-evaluate' && a === '-evaluate', `${rotulo}: "${aberta}" seguiu para "${a}" sem "-clamp"`);
+      }
+      if (a in CONTAS) { aberta = a; i += CONTAS[a]; }
+    }
+    assert.equal(aberta, null, `${rotulo}: a última conta de cor ficou sem "-clamp"`);
+  };
+  for (const [nome, ops] of Object.entries(ie.CORES)) conferir(ops, `cor "${nome}"`);
+  for (const cor of Object.keys(ie.CORES)) {
+    const x = ie.normalizarReceita({ cor, melhorar: true, brilho: 0.3, contraste: 1.4, saturacao: 1.3, nitidez: 1 });
+    // só o trecho das cores (antes do formato e do texto, que têm as suas próprias operações)
+    const args = ie.montarArgs('/f/a.jpg', '/f/b.jpg', x, { w: 100, h: 100 }).args;
+    conferir(args.slice(0, args.indexOf('-quality')), `receita com a cor "${cor}"`);
+  }
+  // o "melhorar" sozinho (imagem.js) também corta
+  const melhorar = require('../src/imagem').argsMelhorar('/f/a.jpg', '/f/b.jpg');
+  conferir(melhorar.slice(0, melhorar.indexOf('-quality')), 'melhorar');
+});
+
 // ---------------------------------------------------------------------------
 // Com o ImageMagick de verdade
 // ---------------------------------------------------------------------------

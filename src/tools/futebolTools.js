@@ -78,6 +78,8 @@ async function execute(name, args = {}) {
       const r = await f.desenharPrancheta(a, { saida: a.saida });
       const rel = (x) => path.relative(process.cwd(), x) || x;
       if (r.png) require('../midiaGerada').registrar(r.png);
+      // v0.53.3: o PNG falhou, mas o SVG está salvo; o motivo vai para o modelo explicar (ex.: "pkg upgrade")
+      if (r.erroPng) return `Prancheta salva: ${rel(r.svg)} (SVG). O PNG não saiu: ${r.erroPng}`;
       return r.png
         ? `Prancheta salva: ${rel(r.png)} (e ${rel(r.svg)}, para editar ou imprimir)`
         : `Prancheta salva: ${rel(r.svg)} (SVG; para o PNG, instale o ImageMagick — Termux: pkg install imagemagick)`;
