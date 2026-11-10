@@ -257,7 +257,6 @@ async function executeVideo(a) {
 
 
 async function executeVoiceClone(a) {
-  const { paraExibir } = require('../ui/textoSeguro');
   const { foraDoProjetoParaConvidado, isSecret } = require('./protectedPaths');
   if (typeof a.texto !== 'string' || !a.texto.trim()) return 'Erro: informe texto para gerar.';
   if (typeof a.referencia_audio !== 'string' || !a.referencia_audio.trim()) return 'Erro: informe referencia_audio local.';
