@@ -1,6 +1,6 @@
 # Catálogo de funções do Gemini Code
 
-Resumo dos recursos identificados na versão 0.56.0. Recursos que dependem de APIs externas, binários ou permissões continuam condicionados à configuração local.
+Resumo dos recursos identificados na versão 0.57.0. Recursos que dependem de APIs externas, binários ou permissões continuam condicionados à configuração local.
 
 ## Agente de programação
 - Chat e execução de tarefas com Gemini; leitura, busca, criação e edição de arquivos.
@@ -24,6 +24,7 @@ Resumo dos recursos identificados na versão 0.56.0. Recursos que dependem de AP
 
 ## Dispositivos, navegação e automação
 - ADB para Android/TV pareados e autorizados; computador para mouse/teclado/tela quando o ambiente suporta.
+- Pendrives USB: detectar unidades removíveis, listar arquivos, copiar arquivos em ambas as direções sem sobrescrever e ejetar quando o sistema oferece suporte. Cópias/ejeção pedem confirmação; não formata nem apaga discos. No Termux, depende das permissões e da montagem OTG do Android (ver docs/PENDRIVE_USB.md).
 - Navegador Chromium com perfil temporário e controles de navegação.
 - Gemini Cowork para encaminhar tarefas entre aparelhos na mesma rede local com token.
 - Rotinas agendadas e notificações por Termux:API ou integração local disponível.
