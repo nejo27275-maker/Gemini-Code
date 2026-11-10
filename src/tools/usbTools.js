@@ -136,7 +136,7 @@ function caminhoDeMountExterno(mountpoint, dispositivo, termux) {
 }
 
 function volumesMounts(texto, termux) {
-  const encontrados = [];
+  const porDispositivo = new Map();
   for (const linha of String(texto || '').split(/\r?\n/)) {
     const campos = linha.split(' ');
     if (campos.length < 3) continue;
@@ -144,7 +144,7 @@ function volumesMounts(texto, termux) {
     const montagem = decodificarMount(campos[1]);
     const sistemaArquivos = campos[2];
     if (!caminhoDeMountExterno(montagem, dispositivo, termux)) continue;
-    encontrados.push({
+    const item = {
       id: dispositivo,
       dispositivo: dispositivo,
       nome: path.basename(montagem) || dispositivo,
@@ -153,9 +153,12 @@ function volumesMounts(texto, termux) {
       montagem: montagem,
       montado: true,
       origem: termux ? 'mount-android' : 'mount'
-    });
+    };
+    const anterior = porDispositivo.get(dispositivo);
+    // Android costuma expor o mesmo volume em /mnt/media_rw e /storage. Preferimos o caminho público.
+    if (!anterior || (termux && montagem.startsWith('/storage/'))) porDispositivo.set(dispositivo, item);
   }
-  return encontrados;
+  return [...porDispositivo.values()];
 }
 
 function detectarTermux(env = process.env, platform = process.platform) {
@@ -392,6 +395,9 @@ async function execute(name, args, deps = {}) {
     catch (erro) { return 'Não consegui listar esta pasta: ' + erro.message; }
   }
   if (args.acao === 'ejetar') {
+    if (platform === 'linux' && detectarTermux(deps.env || process.env, platform)) {
+      return 'No Android/Termux, ejete o OTG pela notificação do Android ou pelo app Arquivos. O sistema Android controla a desmontagem e a ejeção do pendrive.';
+    }
     const ok = await confirmar(askFn, '\n[Gemini Code] Confirma ejetar o pendrive ' + paraExibir(volume.nome) + ' (' + paraExibir(volume.id) + ')? Feche os arquivos abertos antes. (s/n) ');
     if (!ok) return 'Ejeção cancelada. O pendrive continua conectado.';
     return executarEjecao(volume, platform, execFileFn);
