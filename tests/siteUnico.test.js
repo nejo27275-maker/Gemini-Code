@@ -557,3 +557,48 @@ test('navegador real: o Chrome recusa o microfone e o site ouve pelo Termux, no 
   assert.equal(await pagina('window.__gum'), gum2, 'sem reconhecimento no navegador, nem pede o microfone a ele');
   assert.equal(f.chamadas, 5);
 });
+
+// ---------------------------------------------------------------------------
+// v0.54.0: "a porta está em uso" — quase sempre é o próprio site, aberto em outra sessão do Termux
+// ---------------------------------------------------------------------------
+test('o comando "site" com a porta ocupada: diz quando é o próprio site (em outra sessão) e quando é outro programa', { timeout: 90000 }, async (t) => {
+  const CLI = path.join(__dirname, '..', 'bin', 'gemini-code.js');
+  const proj = fs.mkdtempSync(path.join(HOME, 'proj-porta-'));
+  const ambiente = { ...process.env, HOME, USERPROFILE: HOME, NO_COLOR: '1', FORCE_COLOR: '0' };
+  const primeiro = spawn(process.execPath, [CLI, 'site', '--porta', '0'], { cwd: proj, env: ambiente, stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => { try { primeiro.kill('SIGKILL'); } catch { /* já saiu */ } });
+  let saida = '';
+  primeiro.stdout.on('data', (d) => { saida += d; });
+  const fim = Date.now() + 30000;
+  const porta = () => { const m = /http:\/\/127\.0\.0\.1:(\d+)\/chat#t=/.exec(saida); return m ? Number(m[1]) : null; };
+  while (!porta() && Date.now() < fim) await dormir(100);
+  assert.ok(porta(), `o primeiro site subiu: ${saida}`);
+  const rodar = (p) => new Promise((resolve) => {
+    const filho = spawn(process.execPath, [CLI, 'site', '--porta', String(p)], { cwd: proj, env: ambiente, stdio: ['ignore', 'pipe', 'pipe'] });
+    let erro = '';
+    filho.stderr.on('data', (d) => { erro += d; });
+    const prazo = setTimeout(() => { try { filho.kill('SIGKILL'); } catch { /* já saiu */ } }, 30000);
+    filho.on('close', (codigo) => { clearTimeout(prazo); resolve({ codigo, erro }); });
+  });
+  const segundo = await rodar(porta());
+  assert.equal(segundo.codigo, 1);
+  assert.match(segundo.erro, new RegExp(`O site já está aberto em outra sessão do terminal \\(porta ${porta()}\\)`));
+  assert.match(segundo.erro, new RegExp(`--porta ${porta() + 1}`));
+  // a porta ocupada por outro programa
+  const outro = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<title>Outro programa</title>'); });
+  await new Promise((r) => outro.listen(0, '127.0.0.1', r));
+  t.after(() => new Promise((r) => { outro.closeAllConnections?.(); outro.close(r); }));
+  const terceiro = await rodar(outro.address().port);
+  assert.equal(terceiro.codigo, 1);
+  assert.match(terceiro.erro, /está em uso por outro programa/);
+  // a função sozinha: porta sem ninguém, e um servidor que nunca responde (o prazo corta)
+  assert.equal(await site.ehOSite(1), false);
+  const presos = [];
+  const mudo = require('net').createServer((soquete) => { presos.push(soquete); soquete.on('error', () => {}); /* aceita e não responde */ });
+  await new Promise((r) => mudo.listen(0, '127.0.0.1', r));
+  // um soquete que ninguém lê nunca percebe que o outro lado fechou: é preciso derrubá-lo para o servidor fechar
+  t.after(() => new Promise((r) => { for (const soquete of presos) soquete.destroy(); mudo.close(r); }));
+  const inicio = Date.now();
+  assert.equal(await site.ehOSite(mudo.address().port, { prazoMs: 300 }), false);
+  assert.ok(Date.now() - inicio < 5000);
+});

@@ -503,14 +503,30 @@ Para usar somente o modelo local: `gemini-code config set-provider llamacpp`. Pa
 
 ## Instalação (Termux)
 
+Primeiro atualize o Termux, **sozinho**, e espere acabar (não cole mais nada junto):
+
 ```bash
-unzip gemini-code.zip
-cd gemini-code
-bash install.sh
-gemini-code config set-key SUA_CHAVE_DO_GEMINI
+pkg upgrade -y
 ```
 
-Pegue sua chave grátis em <https://aistudio.google.com/apikey>.
+Depois, numa linha só:
+
+```bash
+pkg install -y git && cd ~ && { [ -d gemini-code/.git ] || git clone --depth 1 https://github.com/nejo27275-maker/Gemini-Code.git gemini-code; } && bash gemini-code/install.sh
+```
+
+- **Por que em dois passos:** um `pkg install` com o Termux desatualizado sobe o pacote e deixa uma biblioteca dele para
+  trás (o ffmpeg que não abre mais, por exemplo). E um bloco de várias linhas colado enquanto o `pkg` roda é engolido
+  por ele: as linhas de baixo nem chegam a rodar.
+- **O que o `install.sh` faz** (v0.54.0): atualiza os pacotes, instala o Node (se faltar), o git, o Termux:API, o ffmpeg
+  e o ImageMagick, deixa o comando `gemini-code` apontando para esta pasta e confere se tudo abre. Pode rodar de novo.
+- **Abrir:** `gemini-code site --abrir`. Na primeira vez, a página pede a chave do Gemini (grátis em
+  <https://aistudio.google.com/apikey>). Ou: `gemini-code config set-key SUA_CHAVE_DO_GEMINI`.
+- **Atualizar depois** (v0.54.0): `gemini-code atualizar`. Ele só avança para a versão nova, mostra o que mudou e nunca
+  descarta nada sem perguntar. `--ramo main` passa para outro ramo.
+- **Conferir o aparelho:** `gemini-code doctor` mostra se o ffmpeg, o ImageMagick e o app Termux:API abrem de verdade
+  (campo `midia`). O site avisa a mesma coisa ao abrir, com o conserto.
+- **Com o zip:** `unzip gemini-code.zip && cd gemini-code && bash install.sh`. Sem o git, o `atualizar` não funciona.
 
 ## Instalação (PC / Linux / Mac)
 

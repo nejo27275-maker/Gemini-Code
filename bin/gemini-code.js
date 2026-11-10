@@ -92,6 +92,7 @@ Uso:
   gemini-code artifacts list|show               Consulta relatórios e resultados salvos
   gemini-code context show                      Mostra arquivos de instrução do projeto
   gemini-code doctor                            Diagnóstico local de dependências e provedores
+  gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
   gemini-code solo on|off|status                code-ia sozinho, sem nenhuma outra IA por trás (Gemini/llama.cpp/Ollama bloqueados)
   gemini-code config set-key SUA_CHAVE       Salva a API key do Gemini
   gemini-code config show                    Mostra a configuração atual
@@ -1039,9 +1040,14 @@ async function main() {
         sugestoes: aliado && Array.isArray(aliado.agente.starters) ? aliado.agente.starters : null, // v0.52.0
         aliados,
       });
-      s.servidor.on('error', (e) => {
-        console.error(chalk.red(`Erro: ${e.code === 'EADDRINUSE' ? `a porta ${porta} está em uso (use --porta 8766, ou --porta 0 para qualquer uma livre)` : e.message}`));
+      s.servidor.on('error', async (e) => {
         process.exitCode = 1;
+        if (e.code !== 'EADDRINUSE') { console.error(chalk.red(`Erro: ${e.message}`)); return; }
+        // v0.54.0: quase sempre é o próprio site, aberto em outra sessão do Termux: dizer isso ajuda mais que "porta em uso"
+        const nosso = await site.ehOSite(porta).catch(() => false);
+        console.error(chalk.red(nosso
+          ? `O site já está aberto em outra sessão do terminal (porta ${porta}). Use o endereço que ela mostrou, ou feche lá com Ctrl+C e abra de novo. Para um segundo site: --porta ${porta + 1}`
+          : `Erro: a porta ${porta} está em uso por outro programa (use --porta ${porta + 1}, ou --porta 0 para qualquer uma livre)`));
       });
       s.servidor.listen(porta, '127.0.0.1', async () => {
         const voz = s.endereco('/');
@@ -1055,9 +1061,38 @@ async function main() {
         try {
           if (site.chavesPadrao().estado().precisa) console.log(chalk.yellow('Falta a chave da API do Gemini: a página vai pedir (é grátis em aistudio.google.com/apikey). Ou: gemini-code config set-key SUA_CHAVE'));
         } catch { /* sem config: segue */ }
+        // v0.54.0: instalado mas quebrado (o ffmpeg depois de um "pkg install" pela metade, o pacote do Termux:API sem o app): avisa já, com o conserto
+        { const d = require('../src/diagnosticoMidia'); d.checarMidia().then((e) => { for (const aviso of d.avisosDeMidia(e)) console.log(chalk.yellow(`Aviso: ${aviso}`)); }).catch(() => { /* o diagnóstico nunca atrapalha o site */ }); }
         const url = flags.voz ? voz : chat;
         if (flags.abrir && !(await require('../src/abrir').abrir(url))) console.log(chalk.dim('Não consegui abrir o navegador sozinho: copie o endereço acima.'));
       });
+      return;
+    }
+
+    case 'atualizar':
+    case 'update': {
+      // v0.54.0: traz a versão nova para a pasta de instalação (src/atualizar.js); só avança, nunca descarta sem perguntar
+      const USO = 'Uso: gemini-code atualizar [--ramo NOME] [--forcar]   (--ramo: passa para outro ramo, ex.: main; --forcar: fica igual ao GitHub, depois de confirmar)';
+      const flags = { ramo: null, forcar: false };
+      let ruim = false;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--forcar') flags.forcar = true;
+        else if (rest[i] === '--ramo' && rest[i + 1] && !rest[i + 1].startsWith('--')) flags.ramo = rest[++i];
+        else ruim = true;
+      }
+      if (ruim) { console.error(chalk.red(`Erro: opção desconhecida. ${USO}`)); process.exitCode = 1; return; }
+      const at = require('../src/atualizar');
+      const casa = require('../src/config').pastaDoUsuario();
+      const pastaCurta = at.RAIZ === casa || at.RAIZ.startsWith(casa + path.sep) ? `~${at.RAIZ.slice(casa.length)}` : at.RAIZ;
+      console.log(chalk.dim(`Procurando a versão nova do gemini-code (pasta ${paraTerminal(pastaCurta)})…`));
+      const r = await at.atualizar({
+        ramo: flags.ramo,
+        forcar: flags.forcar,
+        confirmar: async (pergunta) => /^s(im)?$/i.test(String(await ask(pergunta)).trim()),
+      });
+      imprimirLinhas(at.linhasDoResultado(r));
+      if (!r.ok) process.exitCode = 1;
+      require('../src/ui/prompt').closeShared();
       return;
     }
 
@@ -2006,6 +2041,8 @@ async function main() {
         navegador: (() => { const p = require('../src/navegador').acharNavegador({ caminho: cfg.navegadorPath || '' }); return { encontrado: Boolean(p), caminho: p || cfg.navegadorPath || null, abreLocalhost: cfg.navegadorPermitirLocal === true }; })(),
         adb: (() => { const p = cfg.adbPath || 'adb'; const achado = p.includes('/') || p.includes('\\') ? (fs.existsSync(p) ? p : null) : which(p); return { encontrado: Boolean(achado), caminho: achado || p, aparelhoPadrao: cfg.adbSerial || null, confirmar: cfg.adbConfirm !== false }; })(),
         cowork: (() => { try { require.resolve('ws'); return { ws: true }; } catch { return { ws: false, dica: 'rode npm install na pasta do gemini-code' }; } })(),
+        // v0.54.0: o ffmpeg, o ImageMagick e o app Termux:API abrem de verdade? (instalado e quebrado é comum depois de um "pkg install" pela metade)
+        midia: await (async () => { const d = require('../src/diagnosticoMidia'); const e = await d.checarMidia(); return { ...e, avisos: d.avisosDeMidia(e) }; })(),
         // v0.45.0: sandbox do run_shell (src/sandbox.js)
         sandbox: await (async () => { const sb = require('../src/sandbox'); const i = await sb.verificar(); return { modo: sb.modoDe(cfg), funciona: i.ok, ...(i.ok ? { bwrap: i.arquivo } : { motivo: i.motivo }), rede: cfg.shellSandboxRede === true, confirmarForaDoProjeto: cfg.confirmarForaDoProjeto !== false }; })(),
         note: 'A presença de um executável só indica disponibilidade local; não comprova login, acesso à nuvem ou que a ferramenta funcione corretamente.' };

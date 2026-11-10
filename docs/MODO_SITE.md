@@ -65,6 +65,15 @@ daí em diante, nesta aba, o microfone é o dele. Tocar de novo no microfone can
 
 Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as respostas.
 
+### O site avisa o que está quebrado, e atualizar é um comando (v0.54.0)
+
+- **Ao abrir:** o terminal avisa, com o conserto, quando o ffmpeg ou o ImageMagick está instalado mas não abre (uma
+  atualização pela metade: `pkg upgrade`) e quando o pacote do Termux:API está sem o app. Instalado e funcionando, ou
+  só não instalado, não gera aviso.
+- **Atualizar:** `gemini-code atualizar` traz a versão nova e mostra o que mudou. Depois, feche o site (Ctrl+C) e abra
+  de novo.
+- **Instalar do zero ou consertar:** `pkg upgrade -y` sozinho, e depois `bash ~/gemini-code/install.sh` (veja o README).
+
 ## Só com a chave do Gemini (v0.52.0)
 
 Para usar o site, basta a chave da API do Gemini. Não precisa de modelo local nem de configurar mais nada.

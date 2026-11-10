@@ -139,6 +139,13 @@ documento é sobre como o código por trás disso está organizado.
   uma biblioteca (o linker do Android, do Linux ou do macOS) ganha o conserto na mensagem (`pkg upgrade` no Termux).
   Vale em `video.rodar`, `imagem.rodar` e `videoEdicao.info`. A prancheta do treinador entrega o SVG com o motivo
   quando o PNG falha.
+- **v0.54.0** — instalar, atualizar e conferir o aparelho:
+  - **`src/atualizar.js`:** o comando `atualizar`. Busca só o ramo pedido (funciona num clone raso de um ramo só),
+    avança com `merge --ff-only`, troca de ramo com `--ramo` e só descarta com `--forcar` depois da confirmação. O git
+    roda sem hooks.
+  - **`src/diagnosticoMidia.js`:** roda o ffmpeg e o ImageMagick com `-version` e o Termux:API com um comando sem
+    permissão, tudo com prazo. Alimenta o `doctor` (campo `midia`), o aviso do `site` ao abrir e o `install.sh`.
+  - **`install.sh`:** `pkg upgrade` antes de instalar, nenhum comando lê o teclado, e o comando aponta para a pasta.
 - **`src/routineRunner.js`** — executor das rotinas: `http-check` e, desde a v0.44.0,
   `agente` (o agente roda sozinho; `src/ui/prompt.js` responde "não" a toda confirmação).
 - Os provedores `llamacpp`, `ollama` e `openai` pedem **sempre** em streaming; o
@@ -302,6 +309,8 @@ extra). Cobertura atual:
 | criar imagem (v0.52.0): o pedido de verdade (modelo de imagem, chave no cabeçalho, formato no `imageConfig`), formato desconhecido recusado antes de gastar cota, `limit: 0` com o comando certo, a ferramenta com "sempre" só nesta execução | `criarImagem.test.js` |
 | treinador de futebol (v0.52.0): biblioteca coerente, treino que fecha o tempo em todas as combinações (sem repetir exercício), criança sem bloco analítico, organização do campo, semana (MD, 2 jogos, ordem do microciclo), carga conferida à mão (datas como a gente digita, nunca no futuro, o dia local), prancheta (posições, nomes escapados e cortados, PNG de verdade conferido pelos pixels, nunca sobrescreve), a ferramenta sob demanda, o aliado e o comando | `futebol.test.js` |
 | programa que não abre por falta de biblioteca (v0.53.3): a dica certa para o linker do Android, do Linux e do macOS (e nada num erro comum), o ffmpeg e o ImageMagick com o "pkg upgrade", o `info` do vídeo que não finge um vídeo sem imagem, e a prancheta que entrega o SVG com o motivo | `bibliotecaQuebrada.test.js` |
+| atualizar (v0.54.0), com repositórios git de verdade: já na versão nova, avançar e mostrar o que mudou (num clone raso de um ramo só), o hook plantado que não roda, o arquivo mexido à mão que não é descartado, a pasta à frente do GitHub, o ramo refeito (`--forcar` só depois do "sim"), a troca de ramo e o ramo que sumiu, nomes de ramo que virariam opção, sem git e sem rede; e o diagnóstico de mídia: funcionando, quebrado com o conserto, não instalado, o Termux:API que não responde (o prazo corta) | `atualizar.test.js` |
+| `install.sh` de verdade num Termux de mentira (v0.54.0): o upgrade antes de tudo, nada colado é engolido, o Node de quem já tem fica, o comando aponta para a pasta, o conhecimento editado não é sobrescrito, a falta do ffmpeg/npm não para, a falha do upgrade para, fora do Termux não mexe em nada | `instalador.test.js` |
 | `HOME` vazio (v0.49.3): a trava do `add-pasta-gravavel`, a pergunta antes de gravar `~/.bashrc` com o projeto na pasta do usuário e os checkpoints usam a pasta do usuário de verdade, não a pasta atual | `pastaDoUsuario.test.js` |
 | edição profissional de código (v0.50.0): motor (espaço no fim da linha, CRLF, trecho mais parecido, diff), `write_file` que não sobrescreve o que não leu nem o que mudou, CRLF/BOM mantidos, sintaxe conferida (JS/ESM, JSON/JSONC, Python, shell) sem rodar o código e sem um `python3`/`bash` plantado | `edicaoProfissional.test.js` |
 | edição profissional de vídeo (v0.50.0): tempos, corte, atempo, escape do filtergraph, receita, plano do ffmpeg, textos empilhados, legenda deslocada, info com rotação, argv seguro e, com o ffmpeg de verdade, editar (volume -14 LUFS medido), juntar, capa, áudio, ferramenta e terminal; v0.50.1: HDR (HLG/PQ) convertido para SDR, vídeo de celular em pé, caminhos com aspas/dois-pontos/colchetes; v0.51.0: HDR no "melhorar", volume em duas passadas (som de mar a -14 ± 1 LUFS, também no juntar), foto Display P3 convertida no vídeo de fotos | `videoEdicao.test.js` |

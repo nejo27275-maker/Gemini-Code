@@ -923,9 +923,27 @@ function criarServidorSite({
   return { servidor, token, endereco };
 }
 
+/**
+ * v0.54.0: quem está na porta é o nosso site? (para explicar "a porta está em uso": quase sempre é o próprio site,
+ * aberto em outra sessão do Termux.) Só um GET da página pública em 127.0.0.1, com prazo; nenhuma chave vai junto.
+ */
+function ehOSite(porta, { prazoMs = 1500 } = {}) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port: porta, path: '/chat', headers: { host: `127.0.0.1:${porta}` }, timeout: prazoMs }, (res) => {
+      let corpo = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { if (corpo.length < 4096) corpo += d; else req.destroy(); });
+      res.on('end', () => resolve(res.statusCode === 200 && /<title>Gemini Code\b/.test(corpo)));
+      res.on('close', () => resolve(/<title>Gemini Code\b/.test(corpo)));
+    });
+    req.on('timeout', () => { req.destroy(); resolve(false); });
+    req.on('error', () => resolve(false));
+  });
+}
+
 module.exports = {
   criarServidorSite, conversarComAgente, paraExibicao, CSP, MAX_TEXTO, AVISO_INTERROMPIDO,
   PASTA_RECEBIDA, MAX_ENVIO, TIPOS_ENVIO, nomeDoEnvio, assinaturaOk, tamanhoLegivel,
   modeloDoSite, chavesPadrao, erroDeChave,
-  lerSaidaDoTermux, ouvirCom, ouvirPadrao, erroDeOuvir, PRAZO_OUVIR_MS,
+  lerSaidaDoTermux, ouvirCom, ouvirPadrao, erroDeOuvir, PRAZO_OUVIR_MS, ehOSite,
 };

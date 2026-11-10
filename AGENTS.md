@@ -87,4 +87,10 @@
 - `gemini-code criar servir` binds to 127.0.0.1 only, serves GET/HEAD inside the folder (real-path check, no dotfiles, no listing) and answers malformed requests with 400. `tv otimizar` asks before each step and never uninstalls apps. A `lembrete` routine only sends a notification.
 - Any model-, file- or server-provided text shown in a confirmation prompt must go through `src/ui/textoSeguro.js` (`paraExibir`), so terminal control sequences can't hide what the user is approving.
 - The `llamacpp`, `ollama` and `openai` providers always request streaming; `onText` only decides whether chunks are shown. Their timeouts are inactivity timeouts, so do not send `stream: false` for callers without `onText` (`run`, cowork, subagents, workflows): a long generation would hit the timeout.
+- Self-update (`gemini-code atualizar`, `src/atualizar.js`, v0.54.0):
+  - **Only forward:** it fast-forwards the install folder. `--forcar` (`reset --hard`) runs only after the person confirms.
+  - **Git calls:** `core.hooksPath=/dev/null`, `core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`. Branch and remote names must pass `ramoValido` (never an option, a refspec or `..`).
+  - **After the update:** only read files. The process still has the old code in memory, so never `require` a module there.
+- Media diagnostics (`src/diagnosticoMidia.js`, v0.54.0): "installed" is not "works", so each program is run with a timeout and its descendants are killed. The Termux:API probe (`termux-battery-status`) comes only from `acharProgramaConfiavel` outside `areasDoModelo`. The warnings never block the site.
+- `install.sh` (Termux): `pkg upgrade` before any `pkg install`. Every `pkg`/`dpkg`/`npm` command reads `</dev/null` (pasted lines must not be swallowed) and carries `--force-confdef`/`--force-confold`. Never replace a Node that is already installed.
 - The routine API should remain bound to localhost unless a secure HTTPS/authenticated deployment is configured.

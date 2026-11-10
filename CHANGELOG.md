@@ -1,3 +1,43 @@
+## 0.54.0 — instalar sem tropeço, atualizar com um comando e o aviso do que está quebrado
+
+Você colou o bloco de instalação e o `pkg` engoliu as linhas de baixo: o gemini-code nem chegou a ser atualizado, e o
+ffmpeg ficou quebrado. Pediu também para melhorar o resto.
+
+**Novo:**
+- **`gemini-code atualizar`:** traz a versão nova com um comando só, no lugar de colar um bloco de linhas.
+  - **O que mostra:** a versão de antes e a de depois, e os títulos do que mudou.
+  - **Só avança:** um arquivo do gemini-code mexido à mão não é descartado. `--forcar` deixa igual ao GitHub, e só
+    depois de você confirmar.
+  - **`--ramo main`:** passa para outro ramo. Se o ramo atual sumiu do GitHub, o aviso já diz isso.
+  - **Cada falha com o seu caminho:** sem internet, sem git, pasta que não veio do git.
+- **O site avisa o que está quebrado, ao abrir:** o ffmpeg ou o ImageMagick instalado que não abre (com o conserto:
+  `pkg upgrade`) e o pacote do Termux:API sem o app. O `gemini-code doctor` mostra o mesmo, no campo `midia`.
+- **`install.sh` refeito** (instala ou conserta; pode rodar de novo):
+  - o `pkg upgrade` vem antes de instalar qualquer coisa;
+  - nenhum comando lê o teclado, então o que você colar não é engolido;
+  - instala também o ffmpeg e o ImageMagick, sem parar se eles falharem;
+  - quem já tem o Node não tem o Node trocado;
+  - o comando `gemini-code` passa a apontar para a pasta instalada (um antigo no caminho deixava a versão velha
+    respondendo).
+- **"A porta está em uso" explicado:** quase sempre é o próprio site, aberto em outra sessão do Termux. Agora o
+  aviso diz isso e manda usar o endereço de lá, ou fechar lá com Ctrl+C.
+
+**Por dentro:**
+- **`src/atualizar.js`:** busca só o ramo pedido, então funciona num clone raso de um ramo só (o do Termux). O git roda
+  sem hooks e sem pedir senha, e um nome de ramo que viraria opção do git é recusado.
+- **`src/diagnosticoMidia.js`:** cada programa é chamado com prazo, e o que ele abriu é encerrado. O teste do
+  Termux:API usa um comando que não pede permissão, e só um programa que o agente não pode ter plantado.
+
+**Testes (+14):**
+- o `atualizar` com repositórios git de verdade (um "GitHub" numa pasta e um clone raso de um ramo só): avançar, o
+  hook plantado que não roda, o arquivo mexido à mão, o ramo refeito, a troca de ramo, o ramo que sumiu;
+- o diagnóstico: funcionando, quebrado, não instalado e o Termux:API que não responde;
+- o `install.sh` de verdade num Termux de mentira. Sem a proteção, o teste mostra o `pkg` engolindo a linha colada
+  ("gemini-code site --abrir"), como aconteceu com você.
+- o comando `site` de verdade com a porta ocupada pelo próprio site e por outro programa.
+
+**Não testado:** num Termux de verdade. O `pkg`, o `dpkg` e o `npm` dos testes são falsos.
+
 ## 0.53.3 — o ffmpeg quebrado por uma atualização pela metade, e o comando de instalar certo
 
 Você colou o erro do `pkg install`: o ffmpeg subiu para a 9.0.2, mas o `libplacebo` dele ficou para trás
