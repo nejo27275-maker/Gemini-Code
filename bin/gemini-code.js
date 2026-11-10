@@ -1956,9 +1956,12 @@ async function main() {
       }
       try {
         const scanner = require('../src/securityScan');
+        const antivirus = require('../src/malwareScan');
         const report = scanner.scanSecrets(folder || process.cwd());
-        console.log(JSON.stringify(report, null, 2));
-        if (report.findings.length) process.exitCode = 2;
+        const malware = await antivirus.scan(folder || process.cwd());
+        console.log(JSON.stringify({ ...report, antivirus: malware }, null, 2));
+        if (report.findings.length || malware.status === 'detected') process.exitCode = 2;
+        else if (malware.status === 'error') process.exitCode = 1;
       } catch (err) {
         console.error(chalk.red(`Erro: ${err.message}`)); process.exitCode = 1;
       }

@@ -45,6 +45,15 @@ function executar(binario, args, { timeoutMs = TIMEOUT_MS, execFileFn = execFile
   });
 }
 
+function encontrarRunnerDeTestes(root) {
+  const candidatos = ['tests/run_tests.gd', 'tests/test_runner.gd', 'test_runner.gd'];
+  for (const rel of candidatos) {
+    const arquivo = path.join(root, rel);
+    try { if (fs.statSync(arquivo).isFile()) return 'res://' + rel.replace(/\\/g, '/'); } catch { /* próximo */ }
+  }
+  return null;
+}
+
 async function executarAcao(acao, root = process.cwd(), { env = process.env, binario, execFileFn = execFile, frames = 300 } = {}) {
   const projeto = validarProjeto(root);
   const engine = binario || acharGodot({ env });
@@ -53,14 +62,20 @@ async function executarAcao(acao, root = process.cwd(), { env = process.env, bin
     return { projeto, engine, resultado: 'project.godot encontrado e estrutura básica válida.' };
   }
   let args;
+  let runner = null;
   if (acao === 'importar') args = ['--headless', '--editor', '--path', projeto.root, '--quit'];
-  else if (acao === 'testar') args = ['--headless', '--editor', '--path', projeto.root, '--quit'];
+  else if (acao === 'testar') {
+    runner = encontrarRunnerDeTestes(projeto.root);
+    args = runner
+      ? ['--headless', '--path', projeto.root, '--script', runner, '--quit-after', '36000']
+      : ['--headless', '--editor', '--path', projeto.root, '--quit'];
+  }
   else if (acao === 'executar') {
     const n = Math.max(1, Math.min(36000, Math.floor(Number(frames) || 300)));
     args = ['--headless', '--path', projeto.root, '--quit-after', String(n)];
   } else throw new Error('Ação Godot inválida. Use validar, importar, testar ou executar.');
   const saida = await executar(engine, args, { execFileFn });
-  return { projeto, engine, resultado: saida, comando: args };
+  return { projeto, engine, resultado: saida, comando: args, ...(acao === 'testar' ? { runner, modoTeste: runner ? 'runner do projeto' : 'importação e análise de scripts; nenhum runner de testes foi encontrado' } : {}) };
 }
 
-module.exports = { TIMEOUT_MS, acharGodot, validarProjeto, executar, executarAcao };
+module.exports = { TIMEOUT_MS, acharGodot, validarProjeto, encontrarRunnerDeTestes, executar, executarAcao };

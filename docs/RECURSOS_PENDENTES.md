@@ -12,11 +12,11 @@ A ferramenta `video` aceita `acao: "legendar"` para gerar um arquivo SRT ou `leg
 
 ## Godot
 
-Ligue a ferramenta sob demanda com `gemini-code config ferramentas-extras godot`. Ela valida `project.godot`, importa recursos e executa o projeto em modo headless para testes. Requer Godot 4 no PATH ou `GODOT_BIN`. A execução pede confirmação porque executa scripts do projeto. Não é um editor visual Godot completo.
+Ligue a ferramenta sob demanda com `gemini-code config ferramentas-extras godot`. Ela valida `project.godot`, importa recursos e executa o projeto em modo headless. A ação `testar` executa `tests/run_tests.gd`, `tests/test_runner.gd` ou `test_runner.gd` quando existir; sem runner, limita-se à importação e análise de scripts e informa essa limitação. Requer Godot 4 no PATH ou `GODOT_BIN`. A execução pede confirmação porque executa scripts do projeto. Não é um editor visual Godot completo.
 
 ## Antivírus
 
-A ferramenta `security_scan` combina a busca de padrões de segredos já existente com ClamAV, quando `clamscan` está instalado. Sem ClamAV, o relatório informa que o antivírus não foi executado. Um resultado limpo é limitado às áreas e assinaturas verificadas e não garante ausência de malware.
+A ferramenta `security_scan` e o comando `gemini-code security scan [pasta]` combinam a busca de padrões de segredos já existente com ClamAV, quando `clamscan` está instalado. Sem ClamAV, o relatório informa que o antivírus não foi executado. Um resultado limpo é limitado às áreas e assinaturas verificadas e não garante ausência de malware.
 
 ## Limites mantidos intencionalmente
 

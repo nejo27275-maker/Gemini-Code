@@ -29,3 +29,20 @@ test('execução headless chama o binário diretamente e limita os frames', asyn
   assert.match(r.resultado, /OK/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('descobre um runner de testes e o executa por res:// no modo headless', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-godot-runner-'));
+  fs.mkdirSync(path.join(dir, 'tests'));
+  fs.writeFileSync(path.join(dir, 'project.godot'), 'config_version=5\\n');
+  fs.writeFileSync(path.join(dir, 'tests', 'run_tests.gd'), 'extends SceneTree\\n');
+  assert.equal(godot.encontrarRunnerDeTestes(dir), 'res://tests/run_tests.gd');
+  let argsVistos;
+  const r = await godot.executarAcao('testar', dir, {
+    binario: '/fake/godot',
+    execFileFn: (bin, args, opts, cb) => { argsVistos = args; cb(null, 'TESTES OK', ''); },
+  });
+  assert.ok(argsVistos.includes('--script'));
+  assert.ok(argsVistos.includes('res://tests/run_tests.gd'));
+  assert.equal(r.modoTeste, 'runner do projeto');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
