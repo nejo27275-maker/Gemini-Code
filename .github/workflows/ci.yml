@@ -65,6 +65,7 @@ jobs:
       - name: Syntax checks
         run: |
           find src bin tests -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+          python3 -c "import ast,pathlib; ast.parse(pathlib.Path('scripts/voice_clone.py').read_text(encoding='utf-8'))"
       - name: Unit tests
         # inclui o cowork por WebSocket real (tests/coworkWebSocket.test.js), que precisa do "ws" do npm ci
         run: npm test

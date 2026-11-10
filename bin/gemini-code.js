@@ -1597,7 +1597,33 @@ async function main() {
         toolsIndex.stopMcp();
         return;
       }
-      return console.log('Uso: gemini-code voice [say "texto"|listen]');
+      if (sub === 'clone') {
+        const flags = {};
+        for (let i = 0; i < args.length; i++) {
+          const nome = String(args[i] || '');
+          if (!nome.startsWith('--')) continue;
+          const chave = nome.slice(2);
+          if (i + 1 >= args.length || String(args[i + 1]).startsWith('--')) {
+            console.error(chalk.red('Falta valor para ' + nome));
+            process.exitCode = 1;
+            return;
+          }
+          flags[chave] = args[++i];
+        }
+        const resultado = await require('../src/tools/midiaTools').execute('voice_clone', {
+          texto: flags.texto,
+          referencia_audio: flags.referencia,
+          texto_referencia: flags.transcricao,
+          idioma: flags.idioma || 'Portuguese',
+          saida: flags.saida,
+          modelo: flags.modelo,
+          base_autorizacao: flags.autorizacao,
+        });
+        console.log(resultado);
+        if (String(resultado).startsWith('Erro:')) process.exitCode = 1;
+        return;
+      }
+      return console.log('Uso: gemini-code voice [say "texto"|listen|clone --referencia voz.wav --transcricao "frase exata" --texto "texto novo" --autorizacao minha_voz|permissao_documentada]');
     }
 
     case 'live': {

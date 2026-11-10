@@ -4,7 +4,7 @@ Esta atualização acrescenta ferramentas locais e verificáveis ao Gemini-Code.
 
 ## Áudio falado em arquivo
 
-A ferramenta `audio` gera um arquivo WAV com `espeak-ng` ou `espeak` instalado no aparelho. Exemplo de pedido ao agente: "gere um WAV falando Olá mundo, em português". A voz é sintética e vem do mecanismo instalado; não é clonagem de uma pessoa.
+A ferramenta `audio` gera um arquivo WAV com `espeak-ng` ou `espeak` instalado no aparelho. Exemplo de pedido ao agente: "gere um WAV falando Olá mundo, em português". A voz é sintética e vem do mecanismo instalado. Para voz própria ou autorizada, há uma ferramenta separada de clonagem local com Qwen3-TTS, descrita em docs/CLONAGEM_DE_VOZ.md.
 
 ## Legendas automáticas
 
@@ -24,7 +24,7 @@ A ferramenta `security_scan` e o comando `gemini-code security scan [pasta]` com
 
 ## Limites mantidos intencionalmente
 
-- Não é implementada clonagem de voz de pessoas reais. Use vozes sintéticas ou uma gravação fornecida com autorização e identificação clara.
+- A clonagem de voz (v0.56.0) está implementada localmente com Qwen3-TTS Base e só é liberada após confirmação interativa de voz própria ou autorização documentada do titular. Não autoriza imitação enganosa, fraude, falas falsas ou bypass de autenticação por voz. Não foi validada em Termux/Android.
 - A câmera pode detectar mudanças/movimento e alertar, mas não identifica alguém como ladrão.
 - O ADB só controla aparelhos pareados e autorizados pelo proprietário.
 - O terminal continua sujeito às proteções, confirmações e limitações da sandbox.

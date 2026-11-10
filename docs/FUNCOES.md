@@ -1,6 +1,6 @@
 # Catálogo de funções do Gemini Code
 
-Resumo dos recursos identificados na versão 0.55.0. Recursos que dependem de APIs externas, binários ou permissões continuam condicionados à configuração local.
+Resumo dos recursos identificados na versão 0.56.0. Recursos que dependem de APIs externas, binários ou permissões continuam condicionados à configuração local.
 
 ## Agente de programação
 - Chat e execução de tarefas com Gemini; leitura, busca, criação e edição de arquivos.
@@ -13,7 +13,8 @@ Resumo dos recursos identificados na versão 0.55.0. Recursos que dependem de AP
 - Gemini Design para documentos, slides e imagens; criação, edição, descrição e melhoria de imagens.
 - Vídeo com IA via Veo quando a conta tem acesso; edição local via FFmpeg, cortes, formatos, cor, textos, fade, estabilização, redução de ruído, junção, capas, extração de áudio, slideshow e música de fundo a partir de arquivo.
 - Transcrição local de áudio/vídeo e geração de legendas via Whisper.cpp, quando binário e modelo estão instalados.
-- Fala sintética WAV via espeak-ng/espeak. Não clona vozes reais.
+- Fala sintética WAV via espeak-ng/espeak.
+- Clonagem local e consentida via Qwen3-TTS Base 0.6B/1.7B, com gravação de referência + transcrição exata; exporta WAV e metadados de áudio sintético. Requer Python 3.12, FFmpeg e confirmação interativa. Não pode rodar aprovações de consentimento em rotinas agendadas.
 - Modelos 3D procedurais em GLB, OBJ/MTL e STL com primitivas e malhas personalizadas.
 - Lyria para geração de música não é garantido: depende de modelo/acesso compatível e pode estar indisponível.
 
