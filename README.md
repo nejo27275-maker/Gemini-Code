@@ -617,3 +617,15 @@ gemini-code security scan .
 ```
 
 A ferramenta procura padrões comuns (tokens de alguns provedores, chaves privadas e atribuições de segredos) e mostra apenas o caminho, a linha e a categoria — nunca o valor detectado. É heurística, pode gerar falsos positivos e não substitui um scanner dedicado nem garante que todos os segredos foram encontrados.
+
+
+## Executar pela web com GitHub Codespaces
+
+O ambiente de desenvolvimento pela web está configurado em `.devcontainer/devcontainer.json`. Abra **Code → Codespaces → Create codespace on main** neste repositório e, no terminal do navegador, execute:
+
+```bash
+node bin/gemini-code.js doctor
+node bin/gemini-code.js chat
+```
+
+O ambiente prepara Node.js 20, dependências npm e FFmpeg. Isso abre o agente no terminal do Codespaces; não é uma interface web de edição de vídeo. O modelo de IA e eventuais credenciais precisam ser configurados separadamente. Veja [WEB_CODESPACES.md](WEB_CODESPACES.md) para detalhes e limites de uso.
