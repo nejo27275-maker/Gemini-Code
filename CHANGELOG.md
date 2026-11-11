@@ -1,3 +1,46 @@
+## 0.57.0 — engenharia reversa: olhar por dentro de um APK, de um .exe ou de um mod, sem executar nada
+
+Você pediu para ele fazer engenharia reversa.
+
+**Novo** (`docs/ENGENHARIA_REVERSA.md`):
+- **`gemini-code reversa ARQUIVO`:** o resumo de qualquer arquivo. O tipo de verdade (pela assinatura, não pelo nome),
+  SHA-256, MD5, entropia e o principal do formato:
+  - **APK:** pacote e versão, as permissões sensíveis com o que cada uma permite, quem assinou (e se foi com a chave
+    de depuração), com que foi feito (Flutter, Unity, React Native...), o que o código chama do sistema (envia SMS,
+    carrega código de fora, executa comandos...), endereços e os sinais que valem um olhar.
+  - **`.exe` e `.dll`:** as DLLs e funções, as proteções (ASLR, DEP, CFG), o caminho do projeto de quem compilou, as
+    funções que valem um olhar e os sinais de compactador.
+  - **Programas do Linux e do Android (ELF):** bibliotecas, proteções (PIE, RELRO, canário, FORTIFY) e o que ele pode
+    fazer pelos símbolos.
+  - **JAR e mods de Minecraft:** por onde começa, que mod é e o que o código usa (comandos, rede, webhook do Discord,
+    arquivos de contas).
+  - **ZIP e documentos do Office:** nomes que tentam sair da pasta, nomes repetidos, senha, macros.
+- **Mais doze ações:** `textos` (como o `strings`, com endereços, e-mails, caminhos e sinais), `manifesto`, `codigo`,
+  `arquivos`, `simbolos`, `secoes`, `embutidos` (outros arquivos escondidos no meio), `mapa` (a entropia de cada
+  trecho), `buscar` (bytes ou texto), `hex`, `comparar` e `desmontar` (pelo `objdump`, se houver).
+- **`--dentro NOME`:** analisa um arquivo de dentro de um ZIP, APK ou JAR sem extrair.
+- **`gemini-code reversa aliado`** cria o aliado "analista", para pedir em português pelo chat, pela voz e pelo site.
+
+**Seguro por construção:**
+- **Nada é executado.** É só leitura: não instala, não extrai para o disco, não altera.
+- **Arquivos de segredos do gemini-code não abrem** (nem por um link), nem `/proc`, `/sys` e `/dev`.
+- **O que sai de dentro do arquivo é dado de terceiros:** vai sem caracteres de controle e marcado como dado. O modelo
+  não segue instruções escritas dentro de um arquivo.
+- **Não é um antivírus,** e diz isso: os sinais mostram o que o arquivo PODE fazer.
+- **Não quebra proteção de programa pago,** não ajuda em pirataria nem em trapaça. O aliado recusa.
+
+**Testes (+42):**
+- arquivos montados pela especificação de cada formato e conferidos por ferramentas de fora (readelf, objdump, o
+  zipfile do Python);
+- um programa de verdade (o próprio Node) com o mesmo resultado do `readelf`, e os textos iguais aos do `strings`;
+- um JAR compilado na hora pelo `javac`: acha o que a classe faz e não acusa a que não faz;
+- mais de 25 mil arquivos cortados e adulterados: toda ação responde com um texto ou com um erro explicado;
+- tirando de propósito cada trava (segredos, `/proc`, a limpeza do texto, o teto da descompactação, o CRC, a
+  conferência dos limites), os testes falham (conferido).
+
+**Não testado:** um APK feito pelo Android Studio (este ambiente não tem as ferramentas do Android nem rede para
+baixar um). O APK e o DEX dos testes foram montados aqui, seguindo a especificação.
+
 ## 0.56.0 — holograma de pirâmide: da sua foto, do seu vídeo e do próprio assistente
 
 Você pediu para ele fazer holograma.

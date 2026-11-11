@@ -181,6 +181,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
   gemini-code jogo status|retroarch|controle|ligar   Video game: RetroArch pela rede, botões de controle no Android, ligar o PC pela rede
   gemini-code holograma FOTO_OU_VIDEO [--girar]  Holograma de pirâmide (quatro vistas em volta do centro); "holograma molde" dá as medidas da pirâmide
+  gemini-code reversa ARQUIVO                   Engenharia reversa só de leitura: o que um programa, .exe, APK ou ZIP é por dentro (textos, simbolos, manifesto...)
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code imagem gerar|editar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
@@ -805,7 +806,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
 // "agenda" e "projetos" são só arquivo local (sem API key nenhuma
 // envolvida) — pedir a chave de segurança pra só ver a lista seria atrito
 // à toa.
-const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram']);
+const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar']);
 
 // v0.42.0: de "aliados", só conversar (chat/run) e criar com --ia chamam o modelo.
 function aliadosUsaModelo() {
@@ -1096,6 +1097,15 @@ async function main() {
     case 'hologram': {
       // v0.56.0: holograma de pirâmide — a foto ou o vídeo em quatro vistas, e o molde da pirâmide (src/holograma.js)
       const r = await require('../src/hologramaCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'reversa':
+    case 'analisar': {
+      // v0.57.0: engenharia reversa só de leitura — nada é executado (src/reversa, src/reversaCommands.js)
+      const r = await require('../src/reversaCommands').executar(rest);
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
       return;

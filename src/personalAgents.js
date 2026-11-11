@@ -75,6 +75,9 @@ const PRESETS = Object.freeze({
   telefone: Object.freeze(['telefone', 'web_fetch']),
   // v0.55.0: o video game — RetroArch pela rede, botões de controle e toques no Android (adb), ligar o PC pela rede
   jogo: Object.freeze(['jogo', 'adb', 'web_fetch']),
+  // v0.57.0: o analista — engenharia reversa só de leitura (o que um arquivo, programa ou APK é por dentro), os
+  // arquivos de texto do projeto e a web para conferir um nome ou um SHA-256
+  reversa: Object.freeze(['reversa', ...FERRAMENTAS_LEITURA, 'web_fetch']),
   completo: null,
 });
 const PRESET_PADRAO = 'pesquisa';

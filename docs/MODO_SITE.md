@@ -65,6 +65,14 @@ daí em diante, nesta aba, o microfone é o dele. Tocar de novo no microfone can
 
 Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as respostas.
 
+### Analisar um arquivo pelo site (v0.57.0)
+
+- **O aliado "analista":** `gemini-code reversa aliado` cria. Escolha no topo do site e peça: "esse APK é seguro? o
+  arquivo está em ~/storage/downloads/app.apk".
+- **O arquivo fica onde está:** diga o caminho. O clipe da página continua só para foto, vídeo e áudio.
+- **No celular,** rode `termux-setup-storage` uma vez, para o Termux poder ler a pasta de downloads.
+- **Guia:** `docs/ENGENHARIA_REVERSA.md`.
+
 ### O assistente em holograma (v0.56.0)
 
 - **O botão "Holograma"** (no modo voz): a tela fica preta e a esfera aparece em quatro vistas, para a pirâmide

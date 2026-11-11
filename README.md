@@ -58,6 +58,10 @@ qualquer PC/Linux com Node.js.
 - **Video game** (v0.55.0): `gemini-code jogo aliado` cria o aliado "gamer". Ele pausa, salva e consulta o jogo no
   RetroArch (o emulador), aperta botões de controle num aparelho Android e liga o PC pela rede. PlayStation, Xbox e
   Switch não têm um jeito aberto de controlar: para esses ele diz que não dá. Veja `docs/JOGO.md`.
+- **Engenharia reversa** (v0.57.0): `gemini-code reversa app.apk` olha por dentro de um APK, de um `.exe`, de um
+  programa do Linux, de um JAR (mod de Minecraft) ou de um ZIP, **sem executar nada**: o tipo de verdade, o SHA-256,
+  as permissões, quem assinou, o que o código chama do sistema e os sinais que valem um olhar.
+  `gemini-code reversa aliado` cria o aliado "analista". Veja `docs/ENGENHARIA_REVERSA.md`.
 - **Holograma** (v0.56.0): `gemini-code holograma foto.png` transforma uma foto ou um vídeo nas quatro vistas do
   holograma de pirâmide (o celular deitado com uma pirâmide transparente em cima). `holograma molde` dá as medidas da
   pirâmide para a sua tela, e no site a esfera do modo voz vira holograma. Veja `docs/HOLOGRAMA.md`.
@@ -76,6 +80,23 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## Engenharia reversa (só de leitura) — v0.57.0
+
+```bash
+gemini-code reversa app.apk                               # o resumo: pacote, permissões sensíveis, quem assinou, sinais
+gemini-code reversa programa.exe                          # DLLs, proteções, caminho do projeto, sinais de compactador
+gemini-code reversa mod.jar                               # mod de Minecraft: o que o código usa (comandos, rede, webhook)
+gemini-code reversa textos arquivo --tipo enderecos       # os endereços que há dentro (também emails, caminhos, sinais)
+gemini-code reversa app.apk --dentro lib/arm64-v8a/libapp.so   # um arquivo de DENTRO do APK, sem extrair
+gemini-code reversa embutidos firmware.bin                # outros arquivos escondidos no meio deste
+gemini-code reversa aliado                                # cria o aliado "analista" (pelo chat, pela voz e pelo site)
+```
+
+- **Nada é executado:** é leitura do arquivo. Não instala, não extrai para o disco, não altera.
+- **Não é um antivírus:** os sinais dizem o que o arquivo PODE fazer. Confira o SHA-256 num serviço como o VirusTotal.
+- **O que não faz:** não descompila, não quebra proteção de programa pago, não ajuda em pirataria nem em trapaça.
+- **Guia:** `docs/ENGENHARIA_REVERSA.md`, com o que cada sinal quer dizer e os limites.
 
 ## Holograma de pirâmide — v0.56.0
 

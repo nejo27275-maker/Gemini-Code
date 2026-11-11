@@ -62,20 +62,7 @@ function pontoNaVista(nome, c, l, t) {
 // A moldura: um PNG preto com transparência que apaga a borda de cada vista aos poucos (a foto deixa de parecer um
 // quadrado solto no ar). Feita aqui, sem depender de nenhum programa, e usada igual na foto e no vídeo.
 // ---------------------------------------------------------------------------
-const TABELA_CRC = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) c = TABELA_CRC[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
+const { crc32 } = require('./crc32');
 function pedacoPng(tipo, dados) {
   const corpo = Buffer.concat([Buffer.from(tipo, 'latin1'), dados]);
   const saida = Buffer.alloc(8 + dados.length + 4);

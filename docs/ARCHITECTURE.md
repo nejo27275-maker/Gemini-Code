@@ -165,6 +165,18 @@ documento é sobre como o código por trás disso está organizado.
   - **Ferramentas:** a ação `holograma` em `imagem` (foto; `molde_holograma` dá as medidas) e em `video`.
   - **Site:** o modo holograma da página de voz (`app.js`) desenha a esfera uma vez e a copia nas quatro vistas de
     `VISTAS_HOLOGRAMA` (`comum.js`), com a tela acesa e em tela cheia.
+- **v0.57.0** — engenharia reversa só de leitura (`src/reversa/`):
+  - **`arquivo.js`:** abrir com as travas (segredos, `/proc`, arquivo comum), as leituras sempre dentro do arquivo,
+    o tipo pela assinatura, SHA-256/MD5/entropia, os textos (como o `strings`), hexdump, comparar, mapa de entropia,
+    busca de bytes e arquivos embutidos.
+  - **`elf.js`, `pe.js`:** os programas do Linux/Android e do Windows (cabeçalho, seções, o que importam e exportam,
+    proteções, sinais).
+  - **`zip.js`, `android.js`, `jar.js`:** o ZIP (lista, uma entrada para a memória com teto e CRC, o bloco de
+    assinatura do APK), o manifesto binário e o DEX do Android, e o JAR (mods de Minecraft) e documentos do Office.
+  - **`index.js`:** as ações em texto (`resumo`, `textos`, `simbolos`, `manifesto`, `codigo`, `embutidos`...), o
+    `dentro` (um arquivo de dentro do ZIP) e o `desmontar` pelo `objdump`.
+  - **`src/tools/reversaTools.js`** (sob demanda) e **`src/reversaCommands.js`** (`gemini-code reversa`, aliado
+    "analista"). `src/crc32.js` é o CRC-32 do ZIP e do PNG.
 - **`src/routineRunner.js`** — executor das rotinas: `http-check` e, desde a v0.44.0,
   `agente` (o agente roda sozinho; `src/ui/prompt.js` responde "não" a toda confirmação).
 - Os provedores `llamacpp`, `ollama` e `openai` pedem **sempre** em streaming; o
@@ -331,6 +343,7 @@ extra). Cobertura atual:
 | atualizar (v0.54.0), com repositórios git de verdade: já na versão nova, avançar e mostrar o que mudou (num clone raso de um ramo só), o hook plantado que não roda, o arquivo mexido à mão que não é descartado, a pasta à frente do GitHub, o ramo refeito (`--forcar` só depois do "sim"), a troca de ramo e o ramo que sumiu, nomes de ramo que virariam opção, sem git e sem rede; e o diagnóstico de mídia: funcionando, quebrado com o conserto, não instalado, o Termux:API que não responde (o prazo corta) | `atualizar.test.js` |
 | `install.sh` de verdade num Termux de mentira (v0.54.0): o upgrade antes de tudo, nada colado é engolido, o Node de quem já tem fica, o comando aponta para a pasta, o conhecimento editado não é sobrescrito, a falta do ffmpeg/npm não para, a falha do upgrade para, fora do Termux não mexe em nada | `instalador.test.js` |
 | telefone (v0.55.0): os números como a gente escreve (códigos `*#` e DDD que não existe recusados), os links exatos, a agenda (o igualzinho ganha, sem acento), o Termux:API com scripts de verdade (permissão, prazo, comando plantado), e a ferramenta: só abre com o "sim", nunca diz que enviou, com vários contatos a pessoa escolhe, o direto pergunta sempre (nem regra dispensa), emergência só pelo discador, o SMS pelo stdin, rotina e convidado recusados; o comando e a aliada "secretaria" | `telefone.test.js` |
+| engenharia reversa (v0.57.0): arquivos montados pela especificação (ZIP, APK com manifesto binário e assinatura v1/v2/v3, DEX, PE, ELF de 32 bits big-endian) e conferidos por ferramentas de fora (readelf, objdump, zipfile do Python); um programa de verdade (o Node) igual ao readelf; um JAR compilado na hora pelo javac; os textos iguais aos do `strings`; mais de 25 mil arquivos cortados e adulterados sem erro interno; as travas (segredos, `/proc`, convidado, bomba de descompactação, nomes que enganam a tela); a ferramenta, o comando e o aliado | `reversa.test.js` |
 | holograma (v0.56.0): um observador simulado (a tela, os quatro lados a 45° e o reflexo) confere que cada vista aparece em pé e sem espelhar; com ImageMagick e ffmpeg de verdade, cada ponto da foto, do vídeo e da foto que gira cai onde a conta manda; a moldura (PNG próprio, CRC), o molde da pirâmide em milímetros, o comando, as ferramentas e o modo holograma num Chromium de verdade (as quatro vistas iguais ponto a ponto, a tela acesa, o toque que fala) | `holograma.test.js` |
 | video game (v0.55.0): só IP da própria rede, um RetroArch de mentira por UDP de verdade (status, pausar que não despausa, mensagem limpa, sem resposta não finge), a ferramenta (o que perde progresso pergunta sempre, o modelo não escolhe o endereço, rotina e convidado recusados), os botões (apelidos, limite, o comando do adb exato, um adb de mentira de verdade), o pacote mágico byte a byte recebido por um socket, o cadastro pelo comando e o aliado "gamer" | `jogo.test.js` |
 | `HOME` vazio (v0.49.3): a trava do `add-pasta-gravavel`, a pergunta antes de gravar `~/.bashrc` com o projeto na pasta do usuário e os checkpoints usam a pasta do usuário de verdade, não a pasta atual | `pastaDoUsuario.test.js` |
