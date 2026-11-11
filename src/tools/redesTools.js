@@ -81,6 +81,10 @@ async function execute(name, args = {}) {
         if (!sim(resposta)) return 'O usuário não quis abrir.';
         const ab = deps.abrir();
         const copiou = l.copiar ? await ab.copiar(l.texto) : false;
+        // v0.55.0: no modo site, um botão na página (no Android 10+ o Termux, em segundo plano, não consegue abrir outro app)
+        if (require('../abrirNaPagina').oferecer({ url: l.url, rotulo: `Abrir o ${l.nome}`, detalhe: l.texto })) {
+          return `Deixei na página o botão "Abrir o ${l.nome}"${l.copiar ? (copiou ? ' (texto copiado: é só colar)' : ' (não deu para copiar o texto)') : ''}. Falta o usuário tocar nele; quem publica é ele, no app.`;
+        }
         const abriu = await ab.abrir(l.url);
         return `${abriu ? `Abri o ${l.nome}` : `Não consegui abrir sozinho; o link é ${l.url}`}` +
           `${l.copiar ? (copiou ? ' (texto copiado: é só colar)' : ' (não deu para copiar o texto)') : ''}. Quem publica é o usuário, no app.`;

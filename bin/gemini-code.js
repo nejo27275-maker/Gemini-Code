@@ -178,6 +178,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code adb ui | tocar "Enviar" | deslizar cima  Celular/TV: lê o que está na tela e toca pelo texto do botão
   gemini-code desafio criar "30 dias de caminhada"  Desafios: lembrete diário, marcar o dia, sequência e postar o progresso
   gemini-code futebol treino|semana|carga|prancheta|aliado   O treinador de futebol: treinos, semana até o jogo, carga e prancheta
+  gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
+  gemini-code jogo status|retroarch|controle|ligar   Video game: RetroArch pela rede, botões de controle no Android, ligar o PC pela rede
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code imagem gerar|editar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
@@ -1066,6 +1068,26 @@ async function main() {
         const url = flags.voz ? voz : chat;
         if (flags.abrir && !(await require('../src/abrir').abrir(url))) console.log(chalk.dim('Não consegui abrir o navegador sozinho: copie o endereço acima.'));
       });
+      return;
+    }
+
+    case 'telefone':
+    case 'fone': {
+      // v0.55.0: WhatsApp, ligação, SMS, e-mail e agenda (src/telefone.js, src/telefoneCommands.js)
+      const r = await require('../src/telefoneCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'jogo':
+    case 'videogame': {
+      // v0.55.0: controlar video game — RetroArch, botões de controle no Android, ligar pela rede (src/jogo.js)
+      const r = await require('../src/jogoCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
       return;
     }
 

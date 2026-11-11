@@ -146,6 +146,18 @@ documento é sobre como o código por trás disso está organizado.
   - **`src/diagnosticoMidia.js`:** roda o ffmpeg e o ImageMagick com `-version` e o Termux:API com um comando sem
     permissão, tudo com prazo. Alimenta o `doctor` (campo `midia`), o aviso do `site` ao abrir e o `install.sh`.
   - **`install.sh`:** `pkg upgrade` antes de instalar, nenhum comando lê o teclado, e o comando aponta para a pasta.
+- **v0.55.0** — telefone e video game:
+  - **`src/telefone.js`** e **`src/tools/telefoneTools.js`:** os números (`lerNumero`), os links (`wa.me`, `tel:`,
+    `sms:`, `mailto:`), a agenda pelo Termux:API e o modo direto (ligação e SMS). O comando é
+    `src/telefoneCommands.js`.
+  - **`src/jogo.js`** e **`src/tools/jogoTools.js`:** os comandos de rede do RetroArch (UDP), os botões de controle
+    pelo adb e o Wake-on-LAN. O comando, com o cadastro dos endereços, é `src/jogoCommands.js`.
+  - **`src/abrirNaPagina.js`:** as ferramentas pedem um botão de "abrir o app" e o modo site o mostra (evento
+    `abrir`). No Android 10+, o Termux em segundo plano não pode abrir outro app: quem abre é o toque da pessoa.
+  - **`src/termuxApi.js`:** acha e roda os comandos do Termux:API (programa confiável, prazo, pedido de permissão).
+  - **`src/processoComPrazo.js`:** roda um programa com prazo e encerra o que ele abriu (usado também pelo
+    diagnóstico de mídia).
+  - **Presets de aliado:** `telefone`, `jogo`, e os dois entram no `central`.
 - **`src/routineRunner.js`** — executor das rotinas: `http-check` e, desde a v0.44.0,
   `agente` (o agente roda sozinho; `src/ui/prompt.js` responde "não" a toda confirmação).
 - Os provedores `llamacpp`, `ollama` e `openai` pedem **sempre** em streaming; o
@@ -311,6 +323,8 @@ extra). Cobertura atual:
 | programa que não abre por falta de biblioteca (v0.53.3): a dica certa para o linker do Android, do Linux e do macOS (e nada num erro comum), o ffmpeg e o ImageMagick com o "pkg upgrade", o `info` do vídeo que não finge um vídeo sem imagem, e a prancheta que entrega o SVG com o motivo | `bibliotecaQuebrada.test.js` |
 | atualizar (v0.54.0), com repositórios git de verdade: já na versão nova, avançar e mostrar o que mudou (num clone raso de um ramo só), o hook plantado que não roda, o arquivo mexido à mão que não é descartado, a pasta à frente do GitHub, o ramo refeito (`--forcar` só depois do "sim"), a troca de ramo e o ramo que sumiu, nomes de ramo que virariam opção, sem git e sem rede; e o diagnóstico de mídia: funcionando, quebrado com o conserto, não instalado, o Termux:API que não responde (o prazo corta) | `atualizar.test.js` |
 | `install.sh` de verdade num Termux de mentira (v0.54.0): o upgrade antes de tudo, nada colado é engolido, o Node de quem já tem fica, o comando aponta para a pasta, o conhecimento editado não é sobrescrito, a falta do ffmpeg/npm não para, a falha do upgrade para, fora do Termux não mexe em nada | `instalador.test.js` |
+| telefone (v0.55.0): os números como a gente escreve (códigos `*#` e DDD que não existe recusados), os links exatos, a agenda (o igualzinho ganha, sem acento), o Termux:API com scripts de verdade (permissão, prazo, comando plantado), e a ferramenta: só abre com o "sim", nunca diz que enviou, com vários contatos a pessoa escolhe, o direto pergunta sempre (nem regra dispensa), emergência só pelo discador, o SMS pelo stdin, rotina e convidado recusados; o comando e a aliada "secretaria" | `telefone.test.js` |
+| video game (v0.55.0): só IP da própria rede, um RetroArch de mentira por UDP de verdade (status, pausar que não despausa, mensagem limpa, sem resposta não finge), a ferramenta (o que perde progresso pergunta sempre, o modelo não escolhe o endereço, rotina e convidado recusados), os botões (apelidos, limite, o comando do adb exato, um adb de mentira de verdade), o pacote mágico byte a byte recebido por um socket, o cadastro pelo comando e o aliado "gamer" | `jogo.test.js` |
 | `HOME` vazio (v0.49.3): a trava do `add-pasta-gravavel`, a pergunta antes de gravar `~/.bashrc` com o projeto na pasta do usuário e os checkpoints usam a pasta do usuário de verdade, não a pasta atual | `pastaDoUsuario.test.js` |
 | edição profissional de código (v0.50.0): motor (espaço no fim da linha, CRLF, trecho mais parecido, diff), `write_file` que não sobrescreve o que não leu nem o que mudou, CRLF/BOM mantidos, sintaxe conferida (JS/ESM, JSON/JSONC, Python, shell) sem rodar o código e sem um `python3`/`bash` plantado | `edicaoProfissional.test.js` |
 | edição profissional de vídeo (v0.50.0): tempos, corte, atempo, escape do filtergraph, receita, plano do ffmpeg, textos empilhados, legenda deslocada, info com rotação, argv seguro e, com o ffmpeg de verdade, editar (volume -14 LUFS medido), juntar, capa, áudio, ferramenta e terminal; v0.50.1: HDR (HLG/PQ) convertido para SDR, vídeo de celular em pé, caminhos com aspas/dois-pontos/colchetes; v0.51.0: HDR no "melhorar", volume em duas passadas (som de mar a -14 ± 1 LUFS, também no juntar), foto Display P3 convertida no vídeo de fotos | `videoEdicao.test.js` |

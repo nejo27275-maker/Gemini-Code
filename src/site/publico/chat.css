@@ -351,3 +351,17 @@ a.botao-sec { color: inherit; text-decoration: none; }
 }
 @media (pointer: coarse) { .dica { display: none; } }
 @media (prefers-reduced-motion: reduce) { .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"] { animation: none; } }
+
+/* ---- v0.55.0: o botão para abrir um app (WhatsApp, discador, SMS, e-mail) ---- */
+.cartao-abrir {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  border-color: var(--acento); background: var(--superficie); color: var(--texto);
+}
+a.botao-abrir {
+  display: inline-block; text-decoration: none; background: var(--acento); border-color: var(--acento); color: var(--acento-texto);
+  padding: 10px 18px; font-size: 15px;
+}
+a.botao-abrir:hover { background: var(--acento-forte); }
+a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-offset: 2px; }
+.abrir-dominio { font-size: 12px; color: var(--texto-2); }
+.abrir-detalhe { flex: 1 1 100%; margin: 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--texto-2); }

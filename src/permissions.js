@@ -38,6 +38,10 @@ function alvos(nome, args = {}) {
   if (nome === 'adb') return [textoAdb(args), JSON.stringify(args)];
   // v0.47.0: no computador, também o comando como se escreve ("tecla ctrl+c", "clicar 100 200", "tela")
   if (nome === 'computador') return [require('./computador').textoDaAcao(String(args.acao || ''), args), JSON.stringify(args)];
+  // v0.55.0: no telefone e no jogo, também como se escreve ("whatsapp 5511912345678", "ligar contato:mae",
+  // "retroarch pausar", "controle a a start", "ligar pc")
+  if (nome === 'telefone') return [require('./telefone').textoDaAcao(String(args.acao || ''), args), JSON.stringify(args)];
+  if (nome === 'jogo') return [require('./jogo').textoDaAcao(String(args.acao || ''), args), JSON.stringify(args)];
   if (nome === 'edit_files' && Array.isArray(args.edits)) return args.edits.flatMap((e) => caminhos(e && e.path));
   if (CAMPOS_CAMINHO.has(nome)) return caminhos(args.path || '.');
   return [JSON.stringify(args)];

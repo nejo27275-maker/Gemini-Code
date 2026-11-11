@@ -306,6 +306,16 @@
         } else if (ev.tipo === 'midia') {
           segmento().midia(ev);
           anunciar(`Pronto: ${ev.nome}`);
+        } else if (ev.tipo === 'abrir') {
+          // v0.55.0: o botão para abrir o WhatsApp, o discador...: fica acima do texto que ainda está chegando
+          const cartao = G.cartaoAbrir(ev);
+          if (cartao) {
+            const li = criar('li', 'msg msg-abrir');
+            li.append(cartao);
+            elLista.insertBefore(li, segmento().li);
+            rolar();
+            anunciar(`${ev.rotulo}: toque no botão.`);
+          }
         } else if (ev.tipo === 'continuando') {
           segmento().continuando(ev.n);
           if (!parando) anunciar(`Continuando sozinho (${ev.n})…`);

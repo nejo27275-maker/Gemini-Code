@@ -527,6 +527,11 @@
           elMidias.hidden = false;
           elPainel.hidden = false;
         }
+        else if (ev.tipo === 'abrir') {
+          // v0.55.0: o botão para abrir o WhatsApp, o discador...
+          const cartao = G.cartaoAbrir(ev);
+          if (cartao) { elMidias.append(cartao); elMidias.hidden = false; elPainel.hidden = false; }
+        }
         else if (ev.tipo === 'resposta') {
           resposta = ev.texto;
           interrompida = Boolean(ev.interrompido);

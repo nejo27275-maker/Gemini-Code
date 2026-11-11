@@ -52,6 +52,12 @@ qualquer PC/Linux com Node.js.
 - **Treinador de futebol** (v0.52.0): `gemini-code futebol aliado` cria o aliado "treinador". Ele monta treinos por
   categoria, planeja a semana até o jogo, controla a carga, desenha a formação e corta os lances do vídeo. Veja
   `docs/FUTEBOL.md`.
+- **Telefone** (v0.55.0): `gemini-code telefone aliado` cria a aliada "secretaria". Ela deixa o WhatsApp com a
+  mensagem pronta (você toca em enviar), abre o discador ou liga, manda SMS, escreve e-mail e acha o contato na agenda.
+  Veja `docs/TELEFONE.md`.
+- **Video game** (v0.55.0): `gemini-code jogo aliado` cria o aliado "gamer". Ele pausa, salva e consulta o jogo no
+  RetroArch (o emulador), aperta botões de controle num aparelho Android e liga o PC pela rede. PlayStation, Xbox e
+  Switch não têm um jeito aberto de controlar: para esses ele diz que não dá. Veja `docs/JOGO.md`.
 - **Saúde, compras, imagem, vídeo, câmera, TV e criar site/app** (v0.46.0): veja abaixo.
 - **Redes sociais, controle do celular/computador/sites e desafios** (v0.47.0): veja abaixo, `docs/REDES_SOCIAIS.md` e `docs/CONTROLE.md`.
 - **Ctrl+C no chat do terminal** (v0.49.1): para só a resposta (e o comando que ela estiver rodando). O chat continua.
@@ -67,6 +73,26 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## Telefone e video game — v0.55.0
+
+```bash
+gemini-code telefone aliado                                # cria a aliada "secretaria"
+gemini-code telefone whatsapp "11 91234-5678" "Chego em 10 minutos"   # o WhatsApp abre com a mensagem pronta
+gemini-code telefone ligar "11 91234-5678"                 # abre o discador (--direto liga na hora, e pergunta antes)
+gemini-code jogo aliado                                    # cria o aliado "gamer"
+gemini-code jogo retroarch endereco 192.168.0.50           # onde está o RetroArch (TV box, PC...)
+gemini-code jogo retroarch pausar                          # também: salvar, carregar, print, status...
+gemini-code jogo controle baixo baixo a                    # botões de controle num aparelho Android (adb)
+```
+
+- **Telefone:** o padrão é abrir o app com tudo pronto, e quem envia é você. O WhatsApp não oferece um jeito oficial de
+  um programa enviar sozinho, e o gemini-code não finge ser o app. A ligação e o SMS **diretos** (celular, Termux:API)
+  perguntam sempre. Emergência e 0800 só pelo discador. Guia: `docs/TELEFONE.md`.
+- **Video game:** os comandos de rede do próprio RetroArch, os botões de um controle pelo adb e o Wake-on-LAN. Os
+  endereços ficam no seu config: o modelo de IA não escolhe para onde os pacotes vão. Guia: `docs/JOGO.md`.
+- **Pelo site, com a voz:** escolha "secretaria" ou "gamer" no topo e fale ("manda um WhatsApp para a minha mãe dizendo
+  que chego às 8", "pausa o jogo").
 
 ## Treinador de futebol, site só com a chave e modo até terminar — v0.52.0
 

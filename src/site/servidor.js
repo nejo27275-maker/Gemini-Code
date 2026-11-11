@@ -91,6 +91,8 @@ function chavesPadrao() {
   };
 }
 
+// v0.55.0: os botões de "abrir um app" (WhatsApp, discador...) que as ferramentas pedem numa resposta (src/abrirNaPagina.js)
+const MAX_BOTOES_POR_RESPOSTA = 5;
 // v0.53.2: ouvir pelo microfone do aparelho com o Termux:API, quando o navegador não deixa (o Chrome recusa o
 // microfone, ou não tem reconhecimento de voz). O app Termux:API tem a sua própria permissão do microfone. Sem o app,
 // o termux-speech-to-text fica pendurado para sempre: por isso o prazo, e quem para mata o comando e o que ele abriu.
@@ -869,6 +871,17 @@ function criarServidorSite({
       gerados.push(m.id);
       enviar({ tipo: 'midia', ...m });
     });
+    // v0.55.0: uma ferramenta quer que a pessoa abra um app (a conversa do WhatsApp, o discador...): vira um botão na
+    // página. Quem abre é o toque dela — o Termux, em segundo plano, não consegue abrir outro app no Android 10+.
+    // Com a página fechada, ninguém toca: devolve false e a ferramenta segue do outro jeito.
+    let oferecidos = 0;
+    const pararDeOferecer = require('../abrirNaPagina').observar(({ url, rotulo, detalhe }) => {
+      // no máximo MAX_BOTOES_POR_RESPOSTA: uma resposta não enche a página de botões
+      if (!aberto || res.writableEnded || oferecidos >= MAX_BOTOES_POR_RESPOSTA) return false;
+      oferecidos++;
+      enviar({ tipo: 'abrir', url, rotulo: semControlesInvisiveis(String(rotulo)), detalhe: semControlesInvisiveis(String(detalhe || '')) });
+      return true;
+    });
     enviar({ tipo: 'estado', estado: 'pensando' });
     try {
       const r = await atual.conversar(texto, {
@@ -908,6 +921,7 @@ function criarServidorSite({
       terminou = true;
       andamento = null;
       pararDeOuvir();
+      pararDeOferecer();
       desfazer();
       for (const [, p] of pendentes) p.responder(''); // pergunta sem resposta = "não"
       if (parador === ctrl) parador = null;
@@ -945,5 +959,5 @@ module.exports = {
   criarServidorSite, conversarComAgente, paraExibicao, CSP, MAX_TEXTO, AVISO_INTERROMPIDO,
   PASTA_RECEBIDA, MAX_ENVIO, TIPOS_ENVIO, nomeDoEnvio, assinaturaOk, tamanhoLegivel,
   modeloDoSite, chavesPadrao, erroDeChave,
-  lerSaidaDoTermux, ouvirCom, ouvirPadrao, erroDeOuvir, PRAZO_OUVIR_MS, ehOSite,
+  lerSaidaDoTermux, ouvirCom, ouvirPadrao, erroDeOuvir, PRAZO_OUVIR_MS, ehOSite, MAX_BOTOES_POR_RESPOSTA,
 };

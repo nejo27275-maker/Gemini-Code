@@ -184,12 +184,14 @@ test('ferramenta "computador": pergunta antes de cada ação (até o print); "ja
   assert.match(await pcTools.execute('computador', { acao: 'formatar' }), /precisa de "acao"/);
 });
 
-test('sob demanda: o chat comum não vê "computador"; o aliado "central" junta computador, celular, sites e redes', async () => {
+test('sob demanda: o chat comum não vê "computador"; o aliado "central" junta computador, celular, sites, redes, telefone e video game', async () => {
   assert.ok(!(await tools.getAllDeclarations()).some((d) => d.name === 'computador'));
   const { PRESETS } = require('../src/personalAgents');
-  assert.deepEqual([...PRESETS.central].sort(), ['adb', 'browser', 'computador', 'desafio', 'imagem', 'redes', 'web_fetch']);
+  // v0.55.0: a central também fala com o telefone (WhatsApp, ligação) e com o video game
+  const DA_CENTRAL = ['adb', 'browser', 'computador', 'desafio', 'imagem', 'jogo', 'redes', 'telefone', 'web_fetch'];
+  assert.deepEqual([...PRESETS.central].sort(), DA_CENTRAL);
   const doCentral = (await tools.getAllDeclarations(PRESETS.central)).map((d) => d.name).sort();
-  assert.deepEqual(doCentral, ['adb', 'browser', 'computador', 'desafio', 'imagem', 'redes', 'web_fetch']);
+  assert.deepEqual(doCentral, DA_CENTRAL);
   const permissions = require('../src/permissions');
   assert.ok(permissions.alvos('computador', { acao: 'tecla', tecla: 'ctrl+c' }).includes('tecla ctrl+c'));
   assert.ok(permissions.alvos('computador', { acao: 'clicar', x: 1, y: 2 }).includes('clicar 1 2'));

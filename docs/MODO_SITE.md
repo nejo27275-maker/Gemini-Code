@@ -65,6 +65,16 @@ daí em diante, nesta aba, o microfone é o dele. Tocar de novo no microfone can
 
 Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as respostas.
 
+### Telefone e video game pelo site (v0.55.0)
+
+- **Aliados prontos:** `gemini-code telefone aliado` cria a "secretaria" e `gemini-code jogo aliado` cria o "gamer".
+  Escolha no topo do site e fale: "manda um WhatsApp para a minha mãe dizendo que chego às 8", "pausa o jogo".
+- **O botão de abrir:** quando o agente deixa uma mensagem ou ligação pronta, aparece um botão na conversa ("Abrir o
+  WhatsApp", "Abrir o discador"), com o destino e a mensagem embaixo. Você toca no botão e depois em enviar (ou em
+  ligar). O botão de `https` mostra o domínio ao lado e abre em outra aba; só entram `https`, `tel:`, `sms:` e `mailto:`.
+- **Vários contatos parecidos:** aparece a lista no cartão de pergunta. Digite o número no campo "Outra resposta".
+- **Guias:** `docs/TELEFONE.md` e `docs/JOGO.md`.
+
 ### O site avisa o que está quebrado, e atualizar é um comando (v0.54.0)
 
 - **Ao abrir:** o terminal avisa, com o conserto, quando o ffmpeg ou o ImageMagick está instalado mas não abre (uma

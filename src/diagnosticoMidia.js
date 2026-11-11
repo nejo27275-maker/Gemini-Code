@@ -4,34 +4,11 @@
 // resultado vira um aviso em português, com o conserto. Usado pelo "doctor", pelo "site" ao abrir e pelo "atualizar".
 'use strict';
 
-const { spawn } = require('child_process');
 const { dicaDeBiblioteca, ehTermux } = require('./bibliotecaQuebrada');
+const { rodarComPrazo } = require('./processoComPrazo');
 
 const PRAZO_VERSAO_MS = 8000;
 const PRAZO_TERMUX_MS = 4000;
-
-/** Roda um programa com prazo, sem deixar nada para trás, e devolve o que saiu (nunca rejeita). */
-function rodarComPrazo(arquivo, args, { prazoMs, spawnFn = spawn } = {}) {
-  return new Promise((resolve) => {
-    let filho;
-    try { filho = spawnFn(arquivo, args, { stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ abriu: false, saida: '', erro: String((e && e.message) || e) }); return; }
-    let saida = '';
-    let erro = '';
-    let fim = false;
-    let estourou = false;
-    const terminar = (r) => { if (fim) return; fim = true; clearTimeout(timer); resolve(r); };
-    const timer = setTimeout(() => {
-      estourou = true;
-      if (process.platform !== 'win32') { try { require('./sandbox').matarDescendentes(filho.pid, 'SIGKILL'); } catch { /* sem /proc */ } }
-      try { filho.kill('SIGKILL'); } catch { /* já saiu */ }
-      terminar({ abriu: true, codigo: null, saida, erro, prazo: true });
-    }, prazoMs);
-    filho.stdout.on('data', (d) => { if (saida.length < 65536) saida += d; });
-    filho.stderr.on('data', (d) => { if (erro.length < 65536) erro += d; });
-    filho.on('error', (e) => terminar({ abriu: false, saida, erro: String((e && e.message) || e) }));
-    filho.on('close', (codigo) => { if (!estourou) terminar({ abriu: true, codigo, saida, erro }); });
-  });
-}
 
 /**
  * Um programa de mídia: { encontrado, funciona, caminho, versao } ou { encontrado, funciona: false, erro, dica }.

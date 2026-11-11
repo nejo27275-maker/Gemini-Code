@@ -1,3 +1,59 @@
+## 0.55.0 — WhatsApp, ligação e SMS; e o controle do video game
+
+Você pediu para ele mandar mensagem no WhatsApp, fazer ligação "e etc", e controlar video game.
+
+**Novo — telefone** (`docs/TELEFONE.md`):
+- **`gemini-code telefone aliado`** cria a aliada "secretaria". Pelo site, com o microfone: "manda um WhatsApp para a
+  minha mãe dizendo que chego às 8".
+- **WhatsApp:** abre a conversa do número (ou do contato) com a mensagem já escrita, e você toca em enviar. O WhatsApp
+  não oferece um jeito oficial de um programa enviar sozinho, e o gemini-code não finge ser o app nem aperta o botão.
+- **Ligação:** abre o discador com o número. Com "direto" (no celular, pelo Termux:API) a chamada começa na hora, e
+  isso pergunta **sempre**.
+- **SMS e e-mail:** abrem o app com o texto pronto. O SMS também tem o "direto", que pergunta sempre.
+- **Agenda:** "liga para a Mãe" procura o nome no celular. Com vários parecidos, a lista aparece para você escolher, e
+  o modelo de IA só fica sabendo do escolhido.
+- **Números conferidos:** o DDD precisa existir, e códigos com `*` ou `#` (os que desviam chamadas) nunca passam.
+  Emergência (190, 192, 193, 188) e 0800 só abrem no discador.
+- **No site, um botão que você toca:** "Abrir o WhatsApp", "Abrir o discador", com o destino e a mensagem embaixo. No
+  Android 10 em diante, um app em segundo plano não pode abrir outro: com o site aberto no Chrome, o Termux não
+  conseguiria abrir o WhatsApp, e o programa diria "abri" sem ter aberto. O seu toque abre de verdade. O "compartilhar"
+  das redes sociais passou a usar o mesmo botão.
+
+**Novo — video game** (`docs/JOGO.md`):
+- **`gemini-code jogo aliado`** cria o aliado "gamer". Pelo site, com a voz: "pausa o jogo", "salva", "o que está
+  rodando?".
+- **RetroArch** (o emulador, na TV box, no PC, no celular): pausar, continuar, salvar e carregar o estado, avançar
+  rápido, reiniciar, print, volume e mostrar uma mensagem na tela. Usa os comandos de rede do próprio RetroArch.
+  - **"Pausar" não despausa:** o comando dele é um liga/desliga, então o gemini-code olha o estado antes.
+  - **Não finge que mandou:** sem resposta do RetroArch, o aviso diz como ligar os comandos de rede.
+- **Botões de um controle** num aparelho Android (celular, TV, TV box), pelo adb: `a`, `b`, `x`, `y`, direcionais,
+  `start`... em sequência. Serve para menus e comandos simples, não para jogar em tempo real.
+- **Ligar pela rede** um PC ou aparelho que você cadastrou (Wake-on-LAN).
+- **O que não dá:** PlayStation, Xbox e Switch não têm um jeito aberto de receber comandos pela rede. Para esses, o
+  agente diz que não dá, em vez de inventar.
+
+**Segurança:**
+- **Perguntas:** cada ação pergunta antes (uma regra no `permitir` dispensa). A ligação e o SMS diretos, e o que perde
+  o jogo não salvo (carregar estado, reiniciar, fechar), perguntam sempre.
+- **Sem ninguém olhando:** numa rotina agendada ou para um convidado do cowork, nada disso roda.
+- **Endereços:** o IP do RetroArch e os aparelhos de ligar ficam no seu config, que o agente não grava. Só valem IPs
+  da própria rede.
+- **Ferramentas sob demanda:** `telefone` e `jogo` só entram num aliado que as use (ou no preset "central").
+
+**Incluído do GitHub** (dois commits de 9/11, da conta dona do repositório): o site deixa de entregar um arquivo de
+mídia que foi trocado depois de registrado (confere o tamanho e a data). Entrou também nas regras do `AGENTS.md`.
+
+**Testes (+27):**
+- telefone: os números, os links exatos, a agenda, o Termux:API com scripts no lugar dos comandos (permissão, prazo,
+  comando plantado) e todas as perguntas;
+- video game: um RetroArch de mentira falando por UDP de verdade, um `adb` de mentira que anota os argumentos, e o
+  pacote de ligar conferido byte a byte por um socket de verdade;
+- o botão da página num Chromium de verdade, no chat e na esfera: o endereço certo, e um endereço perigoso que nunca
+  vira botão.
+
+**Não testado:** num celular, num RetroArch, num aparelho Android e num PC de verdade. O WhatsApp abrindo pelo link, a
+ligação pelo Termux:API e o RetroArch respondendo foram simulados.
+
 ## 0.54.0 — instalar sem tropeço, atualizar com um comando e o aviso do que está quebrado
 
 Você colou o bloco de instalação e o `pkg` engoliu as linhas de baixo: o gemini-code nem chegou a ser atualizado, e o

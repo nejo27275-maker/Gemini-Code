@@ -602,3 +602,82 @@ test('o comando "site" com a porta ocupada: diz quando é o próprio site (em ou
   assert.equal(await site.ehOSite(mudo.address().port, { prazoMs: 300 }), false);
   assert.ok(Date.now() - inicio < 5000);
 });
+
+// ---------------------------------------------------------------------------
+// v0.55.0: o botão de "abrir um app" (WhatsApp, discador...) que as ferramentas pedem (src/abrirNaPagina.js)
+// ---------------------------------------------------------------------------
+const abrirNaPagina = require('../src/abrirNaPagina');
+/** Um "conversar" que, como uma ferramenta, pede botões à página e conta quais foram aceitos. */
+function conversarComBotoes(pedidos) {
+  return async (texto, o) => {
+    const aceitos = pedidos.map((p) => abrirNaPagina.oferecer(p));
+    const resposta = `aceitos: ${aceitos.map((a) => (a ? 's' : 'n')).join('')}`;
+    o.onText(resposta);
+    return { texto: resposta, historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: resposta }] }] };
+  };
+}
+const eventos = (r) => r.corpo.trim().split('\n').map((l) => JSON.parse(l));
+
+test('botão de abrir: a ferramenta pede e a página recebe; endereço fora da lista não passa; no máximo 5 por resposta; fora da resposta ninguém ouve', async () => {
+  const RLO_ = String.fromCodePoint(0x202e);
+  const pedidos = [
+    { url: 'https://wa.me/5511912345678?text=oi', rotulo: `Abrir o WhatsApp${RLO_}`, detalhe: 'Para +55 11 91234-5678\noi' },
+    { url: 'tel:192', rotulo: 'Abrir o discador' },
+    { url: 'javascript:alert(1)', rotulo: 'x' },
+    { url: 'http://wa.me/1', rotulo: 'x' },
+    ...Array.from({ length: 5 }, (_, i) => ({ url: `sms:+551191234567${i}`, rotulo: 'Abrir as mensagens' })),
+  ];
+  const s = await subir({ conversar: conversarComBotoes(pedidos) });
+  assert.equal(abrirNaPagina.oferecer(pedidos[1]), false, 'antes da conversa, ninguém ouve');
+  const ev = eventos(await pedir(s.porta, '/api/conversa', { texto: 'oi' }));
+  const botoes = ev.filter((e) => e.tipo === 'abrir');
+  assert.equal(botoes.length, site.MAX_BOTOES_POR_RESPOSTA);
+  assert.deepEqual(botoes[0], { tipo: 'abrir', url: 'https://wa.me/5511912345678?text=oi', rotulo: 'Abrir o WhatsApp', detalhe: 'Para +55 11 91234-5678\noi' }, 'sem o caractere que inverte o texto');
+  assert.deepEqual(botoes[1], { tipo: 'abrir', url: 'tel:192', rotulo: 'Abrir o discador', detalhe: '' });
+  assert.ok(botoes.every((b) => /^(https:\/\/wa\.me\/|tel:|sms:)/.test(b.url)));
+  // quem pediu fica sabendo quais viraram botão: os dois recusados e os que passaram do limite, não
+  assert.equal(ev.find((e) => e.tipo === 'resposta').texto, 'aceitos: ssnnsssnn');
+  assert.equal(abrirNaPagina.oferecer(pedidos[1]), false, 'depois da resposta, ninguém ouve');
+});
+
+test('navegador real: o botão aparece no chat e na esfera com o endereço certo; um endereço perigoso nunca vira botão', { skip: pular, timeout: 120000 }, async (t) => {
+  const pedidos = [
+    { url: 'https://wa.me/5511912345678?text=Chego%20em%2010%20min', rotulo: 'Abrir o WhatsApp', detalhe: 'Para Mãe (+55 11 91234-5678)\nChego em 10 min' },
+    { url: 'tel:+5511912345678', rotulo: 'Abrir o discador', detalhe: 'Para Mãe (+55 11 91234-5678)' },
+  ];
+  const s = await subir({ conversar: conversarComBotoes(pedidos) });
+  const nav = new Navegador({ executavel: acharNavegador(), permitirLocal: true, navegacaoBarrada: () => null });
+  await nav.iniciar();
+  t.after(() => nav.fechar());
+  const pagina = async (expr) => {
+    const r = await nav.enviar('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+    return r.result.value;
+  };
+  const esperar = async (expr, ms = 10000) => {
+    const ate = Date.now() + ms;
+    while (Date.now() < ate) { try { if (await pagina(expr)) return true; } catch { /* trocando de página */ } await dormir(100); }
+    return false;
+  };
+  const botoesDaPagina = "[...document.querySelectorAll('.cartao-abrir')].map((c) => { const a = c.querySelector('a.botao-abrir'); return { href: a.getAttribute('href'), texto: a.textContent, alvo: a.getAttribute('target'), rel: a.getAttribute('rel'), dominio: (c.querySelector('.abrir-dominio') || {}).textContent || '', detalhe: (c.querySelector('.abrir-detalhe') || {}).textContent || '' }; })";
+  const esperado = [
+    { href: pedidos[0].url, texto: 'Abrir o WhatsApp', alvo: '_blank', rel: 'noopener noreferrer', dominio: 'wa.me', detalhe: pedidos[0].detalhe },
+    { href: pedidos[1].url, texto: 'Abrir o discador', alvo: null, rel: 'noopener noreferrer', dominio: '', detalhe: pedidos[1].detalhe },
+  ];
+  await nav.abrir(s.endereco('/chat'));
+  assert.ok(await nav.esperarTexto('Como posso ajudar?', 10000));
+  await pagina("(() => { const c = document.getElementById('texto'); c.value = 'manda um zap'; document.getElementById('form').requestSubmit(); })()");
+  assert.ok(await nav.esperarTexto('aceitos: ss', 10000));
+  assert.deepEqual(await pagina(botoesDaPagina), esperado, 'o https abre em outra aba (o site continua); o tel: abre o discador');
+  // a página confere o endereço de novo: nada fora de https, tel:, sms: e mailto: vira botão
+  for (const ruim of ['javascript:alert(1)', 'http://wa.me/1', 'intent://x#Intent;end', 'data:text/html,x', 'https://wa.me/1 2', '']) {
+    assert.equal(await pagina(`window.GeminiSite.cartaoAbrir({ url: ${JSON.stringify(ruim)}, rotulo: 'x' }) === null`), true, ruim);
+  }
+  assert.equal(await pagina("window.GeminiSite.enderecoDeAbrir('mailto:a@b.com?subject=x')"), 'mailto:a@b.com?subject=x');
+  // na esfera (o modo voz): o mesmo botão, embaixo da resposta
+  await nav.eEsperar(() => pagina("document.getElementById('btn-modo-voz').click()"));
+  assert.ok(await esperar("location.pathname === '/' && !!document.getElementById('orbe')"));
+  await pagina("(() => { const c = document.getElementById('texto'); c.value = 'liga para a mãe'; document.getElementById('form').requestSubmit(); })()");
+  assert.ok(await esperar("document.querySelectorAll('#midias .cartao-abrir').length === 2"), 'os botões aparecem na esfera');
+  assert.deepEqual(await pagina(botoesDaPagina), esperado);
+});

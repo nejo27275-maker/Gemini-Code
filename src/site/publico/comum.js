@@ -793,10 +793,51 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // v0.55.0: o botão para a pessoa abrir um app (a conversa do WhatsApp, o discador, o SMS, o e-mail). No Android, o
+  // Termux em segundo plano não pode abrir outro app: quem abre é o toque dela aqui. O endereço vem do servidor (as
+  // ferramentas o montam, nunca o texto do modelo) e é conferido de novo: só https, tel:, sms: e mailto:.
+  // ---------------------------------------------------------------------------
+  function enderecoDeAbrir(url) {
+    const u = String(url || '');
+    if (!u || u.length > 4000 || /[\s<>"`]/.test(u)) return '';
+    if (/^(tel|sms|mailto):/.test(u)) return u;
+    if (!u.startsWith('https://')) return '';
+    try { return new URL(u).protocol === 'https:' ? u : ''; } catch { return ''; }
+  }
+  /** @returns {HTMLElement|null} null quando o endereço não é dos aceitos */
+  function cartaoAbrir(ev, { doc = document } = {}) {
+    const url = enderecoDeAbrir(ev && ev.url);
+    if (!url) return null;
+    const caixa = doc.createElement('div');
+    caixa.className = 'cartao cartao-abrir';
+    const botao = doc.createElement('a');
+    botao.className = 'botao botao-abrir';
+    botao.href = url;
+    botao.rel = 'noopener noreferrer';
+    if (url.startsWith('https://')) botao.target = '_blank'; // o site continua aberto nesta aba
+    botao.textContent = String((ev && ev.rotulo) || 'Abrir').slice(0, 60);
+    caixa.append(botao);
+    if (url.startsWith('https://')) {
+      const dominio = doc.createElement('span');
+      dominio.className = 'abrir-dominio';
+      dominio.textContent = hostDe(url);
+      caixa.append(dominio);
+    }
+    if (ev && ev.detalhe) {
+      const detalhe = doc.createElement('p');
+      detalhe.className = 'abrir-detalhe';
+      detalhe.textContent = String(ev.detalhe).slice(0, 600);
+      caixa.append(detalhe);
+    }
+    return caixa;
+  }
+
   window.GeminiSite = Object.freeze({
     lerToken, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
+    cartaoAbrir, enderecoDeAbrir,
   });
 })();

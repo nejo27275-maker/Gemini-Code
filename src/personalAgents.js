@@ -66,10 +66,15 @@ const PRESETS = Object.freeze({
   // v0.47.0: aliado do computador — mouse, teclado e print (pergunta a cada ação), vê o print pela imagem, sites pelo navegador
   computador: Object.freeze(['computador', 'imagem', 'browser', 'web_fetch']),
   // v0.47.0: a central — computador, celular/TV, sites e redes sociais na mesma conversa (cada ação com a confirmação dela)
-  central: Object.freeze(['computador', 'adb', 'browser', 'redes', 'desafio', 'imagem', 'web_fetch']),
+  // v0.55.0: + o telefone (WhatsApp, ligação, SMS) e o video game
+  central: Object.freeze(['computador', 'adb', 'browser', 'redes', 'desafio', 'imagem', 'telefone', 'jogo', 'web_fetch']),
   // v0.52.0: o treinador de futebol — treinos, semana até o jogo, carga e prancheta; cortar os lances do vídeo do jogo,
   // criar artes, desafios do time e a web para estudar o adversário
   futebol: Object.freeze(['futebol', 'video', 'imagem', 'desafio', 'web_fetch']),
+  // v0.55.0: o telefone — WhatsApp com a mensagem pronta, ligação, SMS, e-mail e a agenda (cada um com a confirmação dele)
+  telefone: Object.freeze(['telefone', 'web_fetch']),
+  // v0.55.0: o video game — RetroArch pela rede, botões de controle e toques no Android (adb), ligar o PC pela rede
+  jogo: Object.freeze(['jogo', 'adb', 'web_fetch']),
   completo: null,
 });
 const PRESET_PADRAO = 'pesquisa';
