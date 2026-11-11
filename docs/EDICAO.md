@@ -108,6 +108,11 @@ gemini-code imagem gerar "um café aconchegante, luz da manhã" --formato feed
   tem cota para esse modelo, e repetir não adianta. Ative o faturamento no Google AI Studio ou troque o modelo de imagem
   (`gemini-code config set-image-model NOME_DO_MODELO`).
 
+## Holograma (v0.56.0)
+
+`gemini-code holograma FOTO_OU_VIDEO` transforma a foto ou o vídeo nas quatro vistas do holograma de pirâmide, e
+`gemini-code holograma molde` dá as medidas da pirâmide. O guia completo está em `docs/HOLOGRAMA.md`.
+
 ## Pedindo para o agente
 
 No chat, é só pedir. Exemplos:

@@ -65,6 +65,17 @@ daí em diante, nesta aba, o microfone é o dele. Tocar de novo no microfone can
 
 Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as respostas.
 
+### O assistente em holograma (v0.56.0)
+
+- **O botão "Holograma"** (no modo voz): a tela fica preta e a esfera aparece em quatro vistas, para a pirâmide
+  transparente com o aparelho deitado. A tela não apaga enquanto o modo está ligado.
+- **Para falar:** toque em qualquer lugar da tela. A resposta vem falada.
+- **Para sair:** "Sair do holograma", no canto, ou o gesto de voltar.
+- **O que some:** a caixa de texto, a resposta escrita e os outros botões (cada luz na tela vira reflexo). Ao sair,
+  a conversa está toda lá. Um pedido de permissão aparece embaixo, fora do centro.
+- **Foto e vídeo:** mande pelo clipe e peça "faz um holograma disso". O resultado aparece na conversa.
+- **Guia, com as medidas da pirâmide:** `docs/HOLOGRAMA.md`.
+
 ### Telefone e video game pelo site (v0.55.0)
 
 - **Aliados prontos:** `gemini-code telefone aliado` cria a "secretaria" e `gemini-code jogo aliado` cria o "gamer".

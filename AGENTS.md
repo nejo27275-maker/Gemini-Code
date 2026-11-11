@@ -101,6 +101,11 @@
   - **Honest results:** check that RetroArch answers (`VERSION`) before sending a command, because UDP reports no error. `pausar`/`continuar` read the state first (the command is a toggle).
   - **Confirmations:** every command asks unless a "permitir" rule matches. The ones that lose unsaved progress (`PERDEM_PROGRESSO`) ALWAYS ask. Never in routines or guest sessions.
   - **Text from the game** (the content name in `GET_STATUS`) is third-party data: it is cleaned with `limparDoJogo` and never treated as instructions.
+- Hologram (`src/holograma.js`, v0.56.0; the `holograma` action of the `imagem` and `video` tools, `gemini-code holograma`):
+  - **Four views:** north = horizontal mirror, south = vertical mirror, west = transpose, east = anti-transpose (each face of the pyramid is a mirror at 45°, and what is farther from the centre shows higher). `pontoNaVista` is the reference: `tests/holograma.test.js` checks it against a simulated observer, then checks the ImageMagick operations, the ffmpeg filters and the canvas matrices of the page (`VISTAS_HOLOGRAMA` in `comum.js`) against it. Change the four together, never one alone.
+  - **Same input/output rules as Media:** explicit coders, `file:` inputs, always a new file, never a protected path, EXIF stripped after `-auto-orient`, HDR tone-mapped with `cadeiaSdr`. No user or model text ever enters a filter or the SVG: the template (`svgDoMolde`) has only fixed text and computed numbers.
+  - **The frame** (`moldura`) is a PNG built here (`pngCinzaAlfa`), so the photo and the video fade the same way and nothing depends on a filter that may be missing.
+  - **Site hologram mode** (voice page): page-only (no new route). It must release the screen wake lock and leave fullscreen on exit, keep the confirmation card reachable (bottom of the screen), and never hide a pending confirmation.
 - Self-update (`gemini-code atualizar`, `src/atualizar.js`, v0.54.0):
   - **Only forward:** it fast-forwards the install folder. `--forcar` (`reset --hard`) runs only after the person confirms.
   - **Git calls:** `core.hooksPath=/dev/null`, `core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`. Branch and remote names must pass `ramoValido` (never an option, a refspec or `..`).

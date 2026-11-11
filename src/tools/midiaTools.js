@@ -15,9 +15,10 @@ let deps = {
   camera: () => require('../camera'),
   video: () => require('../video'),
   videoEdicao: () => require('../videoEdicao'),
+  holograma: () => require('../holograma'),
 };
 
-const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar'];
+const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar', 'holograma'];
 
 const declarations = [
   {
@@ -42,13 +43,14 @@ const declarations = [
       '4:5, quadrado, youtube 16:9), legenda .srt queimada, textos na tela, fade, marca d\'água, música de fundo que abaixa ' +
       'quando alguém fala e o áudio no volume das redes. "juntar": vários clipes num só (transição suave opcional). ' +
       '"capa": a imagem para a capa do post. "audio": só o som em .mp3. "info": duração e tamanho. Também "melhorar", ' +
-      '"slideshow" (fotos + música) e "gerar" (com IA, Veo; só se a conta tiver acesso). Nunca sobrescreve: cria um ' +
-      'arquivo novo. Tempos: segundos (75) ou mm:ss (1:15).',
+      '"slideshow" (fotos + música), "holograma" (o vídeo em quatro vistas para a pirâmide de holograma com o celular ' +
+      'deitado; fica melhor com fundo preto) e "gerar" (com IA, Veo; só se a conta tiver acesso). Nunca sobrescreve: ' +
+      'cria um arquivo novo. Tempos: segundos (75) ou mm:ss (1:15).',
     parameters: {
       type: 'object',
       properties: {
         acao: { type: 'string', enum: ACOES_VIDEO },
-        arquivo: { type: 'string', description: 'editar/capa/audio/info/melhorar: o vídeo' },
+        arquivo: { type: 'string', description: 'editar/capa/audio/info/melhorar/holograma: o vídeo' },
         arquivos: { type: 'array', items: { type: 'string' }, description: 'juntar: os vídeos, na ordem' },
         cortar: { type: 'string', description: 'editar: trecho a manter, INICIO-FIM (ex.: "0:05-0:35")' },
         formato: { type: 'string', enum: ['reels', 'feed', 'quadrado', 'youtube', 'original'], description: 'editar/juntar: reels = Reels/TikTok/Shorts/Stories (9:16)' },
@@ -90,6 +92,7 @@ const declarations = [
         fotos: { type: 'array', items: { type: 'string' }, description: 'slideshow: as fotos, na ordem' },
         segundos: { type: 'number', description: 'slideshow: segundos por foto (padrão 3)' },
         prompt: { type: 'string', description: 'gerar: o que mostrar no vídeo' },
+        borda: { type: 'string', enum: ['suave', 'reta'], description: 'holograma: suave (padrão) faz a borda do vídeo sumir no preto' },
         saida: { type: 'string', description: 'arquivo novo (opcional): .mp4; capa .jpg; audio .mp3 ou .m4a' },
       },
       required: ['acao'],
@@ -156,6 +159,16 @@ async function executeVideo(a) {
     const r = await ve.extrairAudio(a.arquivo, { saida: a.saida });
     gerou(r.arquivo);
     return `Áudio salvo: ${rel(r.arquivo)}`;
+  }
+  if (acao === 'holograma') {
+    // v0.56.0: o vídeo em quatro vistas para a pirâmide (src/holograma.js); a foto fica na ferramenta "imagem"
+    if (typeof a.arquivo !== 'string' || !v.VIDEOS.has(path.extname(a.arquivo).toLowerCase())) {
+      return `Erro: "holograma" precisa de "arquivo" com um vídeo (${[...v.VIDEOS].join(', ')}). Para uma foto, use a ferramenta "imagem" com acao "holograma".`;
+    }
+    const r = await deps.holograma().criar(a.arquivo, { borda: a.borda }, { saida: a.saida });
+    gerou(r.arquivo);
+    return `Holograma criado: ${rel(r.arquivo)} (${r.passos.join('; ')}). Para ver: abrir em tela cheia, deitar o aparelho com a tela para cima e ` +
+      'apoiar a ponta menor da pirâmide transparente no centro da tela; olhar de lado, no escuro. As medidas da pirâmide: ferramenta "imagem", acao "molde_holograma".';
   }
   if (acao === 'gerar') {
     if (typeof a.prompt !== 'string' || !a.prompt.trim()) return 'Erro: "gerar" precisa de "prompt".';

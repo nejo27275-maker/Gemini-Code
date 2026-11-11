@@ -833,11 +833,25 @@
     return caixa;
   }
 
+
+  // ---------------------------------------------------------------------------
+  // v0.56.0: holograma de pirâmide — as quatro vistas em volta do centro da tela, na mesma conta de src/holograma.js
+  // (um teste confere as duas juntas). O topo de cada vista aponta para fora e cada uma está espelhada, porque o lado
+  // da pirâmide é um espelho. col/lin: a casa numa grade 3x3 (o centro fica vazio). m(t): a matriz do canvas
+  // (a, b, c, d, e, f) que leva um desenho de lado t para a vista.
+  // ---------------------------------------------------------------------------
+  const VISTAS_HOLOGRAMA = Object.freeze([
+    Object.freeze({ nome: 'norte', col: 1, lin: 0, m: (t) => [-1, 0, 0, 1, t, 0] }), // espelhada na horizontal
+    Object.freeze({ nome: 'sul', col: 1, lin: 2, m: (t) => [1, 0, 0, -1, 0, t] }), // espelhada na vertical
+    Object.freeze({ nome: 'oeste', col: 0, lin: 1, m: () => [0, 1, 1, 0, 0, 0] }), // transposta
+    Object.freeze({ nome: 'leste', col: 2, lin: 1, m: (t) => [0, -1, -1, 0, t, t] }), // transposta pela outra diagonal
+  ]);
+
   window.GeminiSite = Object.freeze({
     lerToken, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
-    cartaoAbrir, enderecoDeAbrir,
+    cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA,
   });
 })();

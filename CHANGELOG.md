@@ -1,3 +1,35 @@
+## 0.56.0 — holograma de pirâmide: da sua foto, do seu vídeo e do próprio assistente
+
+Você pediu para ele fazer holograma.
+
+**Novo** (`docs/HOLOGRAMA.md`):
+- **`gemini-code holograma FOTO_OU_VIDEO`:** a foto ou o vídeo vira as quatro vistas do holograma de pirâmide (o
+  celular deitado, com uma pirâmide transparente no centro da tela). O vídeo sai com o som.
+- **`--girar`:** a foto vira um vídeo em que ela gira como um cartão.
+- **A borda some no preto** (padrão): a imagem deixa de parecer um quadrado solto no ar. `--borda reta` desliga.
+- **`gemini-code holograma molde --tela 6.5`:** as medidas da pirâmide para a sua tela e um molde em tamanho real
+  (`.svg`), com a linha de 5 cm para conferir a impressão. Com 6 cm de tela dá o molde conhecido: 1 x 6 x 3,5 cm.
+- **No site, o assistente em holograma:** o botão "Holograma" do modo voz mostra a esfera em quatro vistas num fundo
+  preto, com a tela acesa. Tocar em qualquer lugar da tela é o microfone.
+- **Pelo agente:** "faz um holograma dessa foto" (ferramenta `imagem`, ação `holograma`) ou de um vídeo (ferramenta
+  `video`). O resultado aparece na conversa.
+
+**Cada vista virada do jeito certo:**
+- O lado da pirâmide é um espelho a 45°: o que está longe do centro aparece mais alto, e a imagem fica invertida. Por
+  isso cada vista sai com o topo para fora **e espelhada**. Um texto aparece legível dos quatro lados.
+- Muitos vídeos prontos de holograma só giram cada vista: neles o texto aparece espelhado.
+
+**Testes (+21):**
+- um observador simulado (a tela, os quatro lados a 45° e o reflexo de cada ponto) confere que cada vista aparece em
+  pé, sem espelhar, do mesmo tamanho e no mesmo lugar;
+- com o ImageMagick e o ffmpeg de verdade, cada ponto da foto, do vídeo e da foto que gira cai onde essa conta manda;
+- trocando de propósito uma vista por uma girada, os testes falham (conferido para a conta, o ImageMagick, o ffmpeg e
+  a página);
+- o modo holograma num Chromium de verdade: desfeita a conta de cada vista, as quatro são a mesma esfera ponto a ponto;
+- a moldura (um PNG montado aqui, com os CRCs conferidos), o molde em milímetros, o comando e as ferramentas.
+
+**Não testado:** um celular de verdade com uma pirâmide de verdade. A conta do reflexo foi conferida por simulação.
+
 ## 0.55.0 — WhatsApp, ligação e SMS; e o controle do video game
 
 Você pediu para ele mandar mensagem no WhatsApp, fazer ligação "e etc", e controlar video game.

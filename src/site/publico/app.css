@@ -237,3 +237,33 @@ a.botao-abrir:hover { background: var(--ciano-forte); }
 a.botao-abrir:focus-visible { outline: 2px solid var(--ciano-forte); outline-offset: 2px; }
 .abrir-dominio { font-size: 12px; color: var(--texto-fraco); }
 .abrir-detalhe { flex: 1 1 100%; margin: 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--texto-fraco); }
+
+/* ---- v0.56.0: modo holograma — fundo preto (no holograma, preto é "nada"), a esfera em quatro vistas na tela toda
+   e só o que precisa por cima, apagado: cada luz a mais na tela vira reflexo na pirâmide ---- */
+body.holo { background: #000; }
+body.holo::before { display: none; }
+.app[data-holo="true"] .orbe { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 1; background: #000; cursor: pointer; }
+.app[data-holo="true"] .topo { position: relative; z-index: 3; justify-content: flex-end; }
+.app[data-holo="true"] .marca,
+.app[data-holo="true"] .topo-acoes > :not(#btn-holo),
+.app[data-holo="true"] .painel,
+.app[data-holo="true"] .historico,
+.app[data-holo="true"] .entrada,
+.app[data-holo="true"] .ouvido { display: none !important; }
+.app[data-holo="true"] #btn-holo { opacity: 0.75; box-shadow: none; background: rgba(6, 22, 36, 0.55); color: var(--ciano-forte); }
+.app[data-holo="true"] .hud { position: fixed; z-index: 3; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 62px); }
+/* o texto de status só aparece na dica do começo e quando é preciso ler (permissão, erro) */
+.app[data-holo="true"] .estado { display: none; letter-spacing: 0.08em; text-transform: none; }
+.app[data-holo="true"][data-dica="true"] .estado,
+.app[data-holo="true"][data-estado="alerta"] .estado,
+.app[data-holo="true"][data-estado="erro"] .estado { display: block; }
+.app[data-holo="true"] .controles { position: fixed; z-index: 3; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); width: auto; justify-content: center; }
+.app[data-holo="true"] .mic { width: 48px; height: 48px; opacity: 0.55; box-shadow: none; animation: none; }
+.app[data-holo="true"] .mic svg { width: 22px; height: 22px; }
+/* a confirmação vai para baixo: o centro da tela está embaixo da pirâmide */
+.app[data-holo="true"] .pergunta { position: fixed; z-index: 6; top: auto; bottom: 12px; transform: translateX(-50%); max-height: 46vh; }
+/* com a tela deitada o quadrado ocupa a altura toda: os controles vão para o canto, fora das quatro vistas */
+@media (orientation: landscape) {
+  .app[data-holo="true"] .controles { justify-content: flex-start; left: max(14px, env(safe-area-inset-left)); right: auto; }
+  .app[data-holo="true"] .hud { left: max(14px, env(safe-area-inset-left)); right: auto; padding: 0; text-align: left; max-width: max(120px, calc((100vw - 100vh) / 2 - 24px)); }
+}

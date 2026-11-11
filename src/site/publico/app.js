@@ -44,7 +44,12 @@
   // ---------------------------------------------------------------------------
   const orbe = (() => {
     const canvas = $('orbe');
-    const ctx = canvas.getContext('2d');
+    const tela = canvas.getContext('2d');
+    let ctx = tela; // onde a esfera é desenhada: a tela, ou a vista do holograma
+    // v0.56.0: modo holograma — a esfera numa vista só, copiada quatro vezes em volta do centro (ver src/holograma.js)
+    let holo = false;
+    const vista = document.createElement('canvas');
+    const ctxVista = vista.getContext('2d');
     const N = 120;
     const niveis = new Float32Array(N);
     const alvos = new Float32Array(N);
@@ -73,7 +78,7 @@
       h = Math.max(1, r.height);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      tela.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     window.addEventListener('resize', redimensionar);
 
@@ -119,41 +124,76 @@
     }
 
     function desenhar() {
+      if (holo) { desenharHolograma(); return; }
+      ctx = tela;
       ctx.clearRect(0, 0, w, h);
-      const cx = w / 2;
-      const cy = h * 0.44;
       // a esfera inteira (até a moldura de fora) cabe acima do texto de status, em pé ou deitado
-      const R = Math.max(42, Math.min(w * 0.205, h * 0.155));
+      pintar(w / 2, h * 0.44, Math.max(42, Math.min(w * 0.205, h * 0.155)), true);
+    }
+
+    /** As quatro vistas (G.VISTAS_HOLOGRAMA, comum.js): norte, sul, oeste e leste numa grade 3x3 com o centro vazio. */
+    function desenharHolograma() {
+      // em pixels do aparelho e com números inteiros: as quatro vistas são cópias exatas da mesma esfera, sem borrar
+      const W = canvas.width;
+      const H = canvas.height;
+      const T = Math.floor(Math.min(W, H) / 3);
+      if (T < 2) return;
+      if (vista.width !== T) { vista.width = T; vista.height = T; }
+      const t = T / dpr; // o lado da vista em pixels de CSS, a medida do desenho da esfera
+      ctx = ctxVista;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, t, t);
+      pintar(t / 2, t / 2, t / 3.9, false); // sem a moldura de fora: a esfera ocupa a vista
+      ctx = tela;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.imageSmoothingEnabled = false;
+      const X0 = Math.floor((W - T * 3) / 2);
+      const Y0 = Math.floor((H - T * 3) / 2);
+      for (const casa of G.VISTAS_HOLOGRAMA) {
+        ctx.setTransform(1, 0, 0, 1, X0 + casa.col * T, Y0 + casa.lin * T);
+        ctx.transform(...casa.m(T));
+        ctx.drawImage(vista, 0, 0);
+      }
+      ctx.restore();
+    }
+
+    /** A esfera com o centro em (cx, cy) e raio R. `completa`: com a moldura de fora e o rótulo (fora do holograma). */
+    function pintar(cx, cy, R, completa) {
       const e = energia;
       const giro = t * (estadoOrbe === 'pensando' ? 0.9 : 0.18);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // halo
-      const halo = ctx.createRadialGradient(cx, cy, R * 0.4, cx, cy, R * 3.3);
+      // halo (no holograma ele acaba na borda da vista, senão a borda apareceria como um quadrado)
+      const rHalo = completa ? R * 3.3 : R * 1.95;
+      const halo = ctx.createRadialGradient(cx, cy, R * 0.4, cx, cy, rHalo);
       halo.addColorStop(0, cor(60, 0.22 + e * 0.35));
       halo.addColorStop(0.45, cor(50, 0.06 + e * 0.08));
       halo.addColorStop(1, cor(40, 0));
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(cx, cy, R * 3.3, 0, Math.PI * 2);
+      ctx.arc(cx, cy, rHalo, 0, Math.PI * 2);
       ctx.fill();
 
       // moldura de fora: risquinhos finos, um mais longo a cada 15
       ctx.lineCap = 'round';
       const rMold = R * 2.15;
-      for (let i = 0; i < 180; i++) {
-        const a = (i / 180) * Math.PI * 2 - giro * 0.25;
-        const maior = i % 15 === 0;
-        const l = maior ? R * 0.11 : R * 0.04;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * rMold, cy + Math.sin(a) * rMold);
-        ctx.lineTo(cx + Math.cos(a) * (rMold + l), cy + Math.sin(a) * (rMold + l));
-        ctx.lineWidth = maior ? 1.6 : 1;
-        ctx.strokeStyle = cor(70, maior ? 0.55 : 0.22);
-        ctx.stroke();
+      if (completa) {
+        for (let i = 0; i < 180; i++) {
+          const a = (i / 180) * Math.PI * 2 - giro * 0.25;
+          const maior = i % 15 === 0;
+          const l = maior ? R * 0.11 : R * 0.04;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * rMold, cy + Math.sin(a) * rMold);
+          ctx.lineTo(cx + Math.cos(a) * (rMold + l), cy + Math.sin(a) * (rMold + l));
+          ctx.lineWidth = maior ? 1.6 : 1;
+          ctx.strokeStyle = cor(70, maior ? 0.55 : 0.22);
+          ctx.stroke();
+        }
+        arco(cx, cy, rMold - R * 0.05, 0, Math.PI * 2, 1, cor(60, 0.12));
       }
-      arco(cx, cy, rMold - R * 0.05, 0, Math.PI * 2, 1, cor(60, 0.12));
 
       // arcos segmentados que giram (no "pensando", rápido)
       const rArco = R * 1.82;
@@ -235,6 +275,7 @@
       }
       ctx.restore();
 
+      if (!completa) return;
       // rótulos de painel, discretos
       ctx.fillStyle = cor(80, 0.55);
       ctx.font = `${Math.max(9, Math.round(R * 0.085))}px ui-monospace, Menlo, Consolas, monospace`;
@@ -245,7 +286,8 @@
     function quadro(agora) {
       const dt = Math.min(0.05, (agora - ultimo) / 1000);
       ultimo = agora;
-      if (w !== canvas.getBoundingClientRect().width) redimensionar();
+      const r = canvas.getBoundingClientRect();
+      if (w !== r.width || h !== r.height) redimensionar();
       atualizar(dt);
       desenhar();
       requestAnimationFrame(quadro);
@@ -257,6 +299,7 @@
       mudarEstado(novo) { estadoOrbe = novo; matizAlvo = CORES[novo] != null ? CORES[novo] : CORES.ocioso; },
       bater(forca = 1) { pulso = Math.min(1, Math.max(pulso, forca)); },
       ligarAnalisador(a) { analisador = a; bins = a ? new Uint8Array(a.frequencyBinCount) : null; },
+      holograma(ligado) { holo = Boolean(ligado); redimensionar(); },
     };
   })();
 
@@ -607,6 +650,64 @@
   $('btn-ate').addEventListener('click', () => marcarAte(!ateTerminar));
   $('btn-voz').addEventListener('click', () => { falarRespostas = !falarRespostas; marcar('btn-voz', falarRespostas); if (!falarRespostas) pararFala(); });
   $('btn-historico').addEventListener('click', () => { const el = $('historico'); el.hidden = !el.hidden; marcar('btn-historico', !el.hidden); });
+
+  // ---------------------------------------------------------------------------
+  // v0.56.0: modo holograma — a esfera em quatro vistas num fundo preto, para a pirâmide transparente com o aparelho
+  // deitado. A tela fica acesa (wake lock) e cheia; o toque na tela é o microfone; o botão (ou voltar) sai.
+  // ---------------------------------------------------------------------------
+  let holograma = false;
+  let travaDaTela = null;
+  let dicaDoHolograma = null;
+  let entrouEmTelaCheia = false;
+  async function manterTelaAcesa(sim) {
+    try {
+      if (sim && !travaDaTela && navigator.wakeLock) {
+        const trava = await navigator.wakeLock.request('screen');
+        trava.addEventListener('release', () => { if (travaDaTela === trava) travaDaTela = null; });
+        if (holograma) travaDaTela = trava; else trava.release().catch(() => {});
+      } else if (!sim && travaDaTela) {
+        const trava = travaDaTela;
+        travaDaTela = null;
+        await trava.release();
+      }
+    } catch { /* sem a trava (navegador antigo, bateria fraca): a tela apaga no tempo normal do aparelho */ }
+  }
+  function modoHolograma(ligar) {
+    ligar = Boolean(ligar);
+    if (ligar === holograma) return;
+    holograma = ligar;
+    marcar('btn-holo', holograma);
+    $('btn-holo').textContent = holograma ? 'Sair do holograma' : 'Holograma';
+    if (holograma) app.dataset.holo = 'true'; else delete app.dataset.holo;
+    document.body.classList.toggle('holo', holograma);
+    orbe.holograma(holograma);
+    manterTelaAcesa(holograma);
+    clearTimeout(dicaDoHolograma);
+    delete app.dataset.dica;
+    if (holograma) {
+      $('historico').hidden = true;
+      marcar('btn-historico', false);
+      // a dica some sozinha: texto aceso na tela vira reflexo na pirâmide
+      app.dataset.dica = 'true';
+      elEstado.textContent = 'Deite o aparelho e ponha a pirâmide no centro. Toque na tela para falar.';
+      dicaDoHolograma = setTimeout(() => { delete app.dataset.dica; if (holograma) elEstado.textContent = ROTULOS[estadoAtual] || ''; }, 7000);
+      const raiz = document.documentElement;
+      if (raiz.requestFullscreen && !document.fullscreenElement) {
+        raiz.requestFullscreen({ navigationUI: 'hide' }).then(() => { entrouEmTelaCheia = true; }).catch(() => { /* sem tela cheia: funciona igual */ });
+      }
+    } else {
+      elEstado.textContent = ROTULOS[estadoAtual] || '';
+      if (entrouEmTelaCheia && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      entrouEmTelaCheia = false;
+    }
+  }
+  $('btn-holo').addEventListener('click', () => modoHolograma(!holograma));
+  // o gesto de voltar (ou Esc) tira a tela cheia: sai do holograma junto
+  document.addEventListener('fullscreenchange', () => { if (holograma && entrouEmTelaCheia && !document.fullscreenElement) { entrouEmTelaCheia = false; modoHolograma(false); } });
+  // a trava da tela cai quando a página sai da frente: pega de novo ao voltar
+  document.addEventListener('visibilitychange', () => { if (holograma && document.visibilityState === 'visible') manterTelaAcesa(true); });
+  // com a pirâmide em cima da tela, o toque em qualquer lugar é o microfone (ou o "Parar")
+  $('orbe').addEventListener('click', () => { if (holograma && !perguntaAtual) $('btn-mic').click(); });
   // v0.53.0: um site só — o chat é a mesma conversa (a chave vai pelo fragmento, nunca para o servidor)
   $('btn-chat').addEventListener('click', (ev) => {
     if (!token) return;

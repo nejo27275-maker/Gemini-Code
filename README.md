@@ -58,6 +58,9 @@ qualquer PC/Linux com Node.js.
 - **Video game** (v0.55.0): `gemini-code jogo aliado` cria o aliado "gamer". Ele pausa, salva e consulta o jogo no
   RetroArch (o emulador), aperta botões de controle num aparelho Android e liga o PC pela rede. PlayStation, Xbox e
   Switch não têm um jeito aberto de controlar: para esses ele diz que não dá. Veja `docs/JOGO.md`.
+- **Holograma** (v0.56.0): `gemini-code holograma foto.png` transforma uma foto ou um vídeo nas quatro vistas do
+  holograma de pirâmide (o celular deitado com uma pirâmide transparente em cima). `holograma molde` dá as medidas da
+  pirâmide para a sua tela, e no site a esfera do modo voz vira holograma. Veja `docs/HOLOGRAMA.md`.
 - **Saúde, compras, imagem, vídeo, câmera, TV e criar site/app** (v0.46.0): veja abaixo.
 - **Redes sociais, controle do celular/computador/sites e desafios** (v0.47.0): veja abaixo, `docs/REDES_SOCIAIS.md` e `docs/CONTROLE.md`.
 - **Ctrl+C no chat do terminal** (v0.49.1): para só a resposta (e o comando que ela estiver rodando). O chat continua.
@@ -73,6 +76,22 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## Holograma de pirâmide — v0.56.0
+
+```bash
+gemini-code holograma logo.png                 # a foto em quatro vistas: logo-holograma.png
+gemini-code holograma logo.png --girar         # um vídeo com a foto girando
+gemini-code holograma danca.mp4                # o vídeo em quatro vistas, com o som
+gemini-code holograma molde --tela 6.5         # as medidas da pirâmide e o molde em tamanho real (.svg)
+gemini-code site --voz --abrir                 # no site: o botão "Holograma" mostra a esfera em quatro vistas
+```
+
+- **Como se vê:** o aparelho deitado, a pirâmide transparente com a ponta menor no centro da tela, o ambiente escuro, e
+  você olhando de lado. Fundo preto fica melhor: no holograma, preto é "nada".
+- **Cada vista sai virada do jeito certo** (espelhada, com o topo para fora): um texto aparece legível dos quatro
+  lados. Os testes conferem isso com um observador simulado.
+- **Sem IA e sem custo:** fotos pelo ImageMagick, vídeos pelo ffmpeg. Guia: `docs/HOLOGRAMA.md`.
 
 ## Telefone e video game — v0.55.0
 

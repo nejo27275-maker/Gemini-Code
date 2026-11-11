@@ -11,9 +11,10 @@ let deps = {
   loadConfig: () => require('../config').loadConfig(),
   imagem: () => require('../imagem'),
   imagemEdicao: () => require('../imagemEdicao'),
+  holograma: () => require('../holograma'),
 };
 
-const ACOES = ['ajustar', 'gerar', 'editar', 'melhorar', 'descrever'];
+const ACOES = ['ajustar', 'gerar', 'editar', 'melhorar', 'descrever', 'holograma', 'molde_holograma'];
 
 const declarations = [
   {
@@ -23,15 +24,17 @@ const declarations = [
       'quadrado, stories 9:16, capa do YouTube — com fundo desfocado; cor pronta; brilho, contraste, saturação, ' +
       'nitidez; textos; marca d\'água; tamanho leve para WhatsApp; tira a localização (EXIF) por padrão; uma foto ou ' +
       'várias de uma vez), "gerar" (descrição -> imagem nova, com IA), "editar" (foto + instrução livre -> foto nova, ' +
-      'com IA, ex.: "tire o fundo"), "melhorar" (mais nítida/clara: sem IA quando houver ImageMagick, ou com IA) e ' +
-      '"descrever" (responde uma pergunta sobre uma imagem do disco). Formatos: png, jpg, webp, gif. Nunca ' +
-      'sobrescreve: cria um arquivo novo e diz o caminho.',
+      'com IA, ex.: "tire o fundo"), "melhorar" (mais nítida/clara: sem IA quando houver ImageMagick, ou com IA), ' +
+      '"descrever" (responde uma pergunta sobre uma imagem do disco), "holograma" (SEM IA: a foto em quatro vistas ' +
+      'para a pirâmide de holograma com o celular deitado; girar=true faz um vídeo com a foto girando; fica melhor com ' +
+      'fundo preto) e "molde_holograma" (as medidas da pirâmide para a tela e o molde .svg). Formatos: png, jpg, ' +
+      'webp, gif. Nunca sobrescreve: cria um arquivo novo e diz o caminho.',
     parameters: {
       type: 'object',
       properties: {
         acao: { type: 'string', enum: ACOES },
         prompt: { type: 'string', description: 'gerar: o que desenhar; editar: o que mudar; descrever: a pergunta' },
-        arquivo: { type: 'string', description: 'ajustar/editar/melhorar/descrever: caminho da imagem' },
+        arquivo: { type: 'string', description: 'ajustar/editar/melhorar/descrever/holograma: caminho da imagem' },
         fotos: { type: 'array', items: { type: 'string' }, description: 'ajustar: várias fotos com a mesma receita (lote)' },
         formato: { type: 'string', enum: ['feed', 'quadrado', 'stories', 'youtube', 'original'], description: 'ajustar e gerar: feed = Instagram 4:5; stories = 9:16; youtube = capa 16:9; quadrado = 1:1' },
         enquadrar: { type: 'string', enum: ['fundo-desfocado', 'preencher', 'barras'], description: 'ajustar: como caber no formato (padrão: fundo-desfocado)' },
@@ -62,6 +65,10 @@ const declarations = [
         saida: { type: 'string', description: 'caminho do arquivo novo (opcional; não vale com várias fotos)' },
         modo: { type: 'string', enum: ['auto', 'local', 'ia'], description: 'melhorar: local (ImageMagick, grátis), ia (Gemini) ou auto' },
         ampliar: { type: 'integer', description: 'melhorar local: aumenta a resolução 2, 3 ou 4 vezes' },
+        girar: { type: 'boolean', description: 'holograma: a foto gira como um cartão (o resultado é um vídeo .mp4)' },
+        segundos: { type: 'number', description: 'holograma com girar: duração do vídeo, 2 a 60 (padrão 8)' },
+        borda: { type: 'string', enum: ['suave', 'reta'], description: 'holograma: suave (padrão) faz a borda da foto sumir no preto' },
+        tela_cm: { type: 'number', description: 'molde_holograma: o lado MENOR da tela em cm (padrão 6,5, um celular comum)' },
       },
       required: ['acao'],
     },
@@ -107,6 +114,31 @@ async function execute(name, args = {}) {
       return r.arquivos.length === 1
         ? `Foto editada (sem IA): ${rel(r.arquivos[0].arquivo)} (${tam}${feito})`
         : `${r.arquivos.length} fotos editadas (sem IA): ${r.arquivos.map((x) => rel(x.arquivo)).join(', ')} (${tam}${feito})`;
+    } catch (e) {
+      return `Erro: ${e.message}`;
+    }
+  }
+  if (acao === 'holograma' || acao === 'molde_holograma') {
+    // v0.56.0: holograma de pirâmide (src/holograma.js) — local, sem IA: não pergunta; fora do projeto, sim
+    try {
+      const h = deps.holograma();
+      const rel = (f) => path.relative(process.cwd(), f) || f;
+      if (acao === 'molde_holograma') {
+        const recusa = await confirmarForaDaArea([path.resolve(a.saida || 'molde-piramide.svg')]);
+        if (recusa) return recusa;
+        const r = h.molde({ tela: a.tela_cm }, { saida: a.saida });
+        return `${r.linhas.join('\n')}${r.svg ? `\nMolde em tamanho real (imprimir em 100%): ${rel(r.svg)}` : ''}`;
+      }
+      if (typeof a.arquivo !== 'string' || !a.arquivo.trim()) return 'Erro: "holograma" precisa de "arquivo" (a foto).';
+      if (!im.CODER[path.extname(a.arquivo).toLowerCase()]) return 'Erro: aqui o holograma é de uma foto (.png, .jpg, .webp, .gif). Para um vídeo, use a ferramenta "video" com acao "holograma".';
+      const fora = foraDoProjetoParaConvidado(a.arquivo);
+      if (fora) return fora;
+      const recusa = await confirmarForaDaArea([path.resolve(a.saida || a.arquivo)]);
+      if (recusa) return recusa;
+      const r = await h.criar(a.arquivo, { girar: a.girar === true, segundos: a.segundos, borda: a.borda }, { saida: a.saida });
+      require('../midiaGerada').registrar(r.arquivo);
+      return `Holograma criado (sem IA): ${rel(r.arquivo)} (${r.passos.join('; ')}). Para ver: abrir em tela cheia, deitar o aparelho com a tela para cima ` +
+        'e apoiar a ponta menor da pirâmide transparente no centro da tela; olhar de lado, no escuro. As medidas da pirâmide: acao "molde_holograma".';
     } catch (e) {
       return `Erro: ${e.message}`;
     }
