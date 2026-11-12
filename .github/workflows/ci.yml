@@ -67,12 +67,23 @@ jobs:
           find src bin tests -type f -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Unit tests
         # inclui o cowork por WebSocket real (tests/coworkWebSocket.test.js), que precisa do "ws" do npm ci
-        run: npm test
+        # v0.57.1: a saída também vai para um arquivo, para o passo seguinte mostrar só o que falhou
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/testes.tap"
         env:
           # com o bubblewrap instalado, os testes de fuga da sandbox não podem ser pulados
           GEMINI_CODE_EXIGIR_SANDBOX: '1'
           # idem para os testes com ImageMagick e ffmpeg de verdade
           GEMINI_CODE_EXIGIR_MIDIA: '1'
+      - name: Testes que falharam (resumo)
+        # o relatório tem milhares de linhas: aqui ficam só os testes que falharam, com o motivo de cada um
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/testes.tap" ]; then
+            grep -c '^not ok' "$RUNNER_TEMP/testes.tap" || true
+            grep -n -A 45 '^not ok' "$RUNNER_TEMP/testes.tap" | cut -c1-600 | head -400 || true
+          fi
       - name: Install ESLint (versão fixa, só para a checagem; não entra no package.json)
         if: matrix.node-version == 22
         run: npm install --no-save --no-audit --no-fund eslint@10.1.0
