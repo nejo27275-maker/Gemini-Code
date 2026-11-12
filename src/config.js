@@ -79,7 +79,7 @@ const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, SITE_HI
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
 // v0.47.0: e as credenciais das redes sociais — o modelo publica pela ferramenta "redes", que nunca devolve um token.
-const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR]);
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, SITE_HISTORY_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
