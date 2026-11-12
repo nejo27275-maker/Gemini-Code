@@ -351,3 +351,33 @@ a.botao-sec { color: inherit; text-decoration: none; }
 }
 @media (pointer: coarse) { .dica { display: none; } }
 @media (prefers-reduced-motion: reduce) { .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"] { animation: none; } }
+
+
+/* v0.55.0: histórico persistente de conversas */
+#btn-historico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.fundo-historico { position: fixed; inset: 0; z-index: 29; background: rgba(0, 0, 0, 0.42); }
+.painel-historico {
+  position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(340px, 88vw); height: 100dvh;
+  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  overflow-y: auto; background: var(--superficie); border-right: 1px solid var(--borda);
+  box-shadow: 8px 0 32px rgba(0, 0, 0, 0.18);
+}
+.historico-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.historico-topo h2 { margin: 0; font-size: 18px; }
+.historico-dica { margin: 6px 0 14px; color: var(--texto-2); font-size: 13px; }
+.lista-historico { display: flex; flex-direction: column; gap: 7px; }
+.item-historico { display: flex; align-items: stretch; gap: 4px; min-width: 0; }
+.item-historico-abrir {
+  flex: 1; min-width: 0; padding: 9px 10px; text-align: left; border: 1px solid var(--borda);
+  border-radius: 11px; background: var(--superficie); color: var(--texto);
+}
+.item-historico-abrir:hover { background: var(--superficie-2); border-color: var(--acento); }
+.item-historico[data-atual="true"] .item-historico-abrir { border-color: var(--acento); background: var(--voce); }
+.item-historico-titulo { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.item-historico-info { display: block; margin-top: 2px; color: var(--texto-2); font-size: 11px; }
+.item-historico-excluir {
+  flex: 0 0 38px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--texto-2);
+  font-size: 17px;
+}
+.item-historico-excluir:hover { border-color: var(--erro-borda); background: var(--erro-fundo); color: var(--erro-texto); }
+.historico-vazio { padding: 14px 8px; text-align: center; color: var(--texto-2); font-size: 13px; }
