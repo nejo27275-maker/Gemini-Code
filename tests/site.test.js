@@ -22,7 +22,8 @@ const TOKEN = 'token-de-teste-1234567890abcdef';
 // v0.52.0: estes testes usam um agente falso; a chave do Gemini (que a página pede quando falta) conta como configurada
 const CHAVE_OK = { estado: () => ({ configurada: true, precisa: false }), validar: async () => true, salvar() {} };
 async function subir(opcoes = {}) {
-  const s = criarServidorSite({ token: TOKEN, chaves: CHAVE_OK, ...opcoes });
+  const pasta = opcoes.pasta || fs.mkdtempSync(path.join(HOME, 'projeto-'));
+  const s = criarServidorSite({ token: TOKEN, chaves: CHAVE_OK, pasta, ...opcoes });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   const porta = s.servidor.address().port;
   t_fechar.push(() => new Promise((r) => s.servidor.close(r)));
@@ -124,6 +125,44 @@ test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim)
   assert.equal((await api(porta, '/api/limpar', {})).status, 200);
   await api(porta, '/api/conversa', { texto: 'terceira' });
   assert.deepEqual(historicos, [0, 2, 0]);
+});
+
+
+test('conversas: ficam salvas após reiniciar o servidor e cada conversa mantém seu próprio contexto', async () => {
+  const pasta = fs.mkdtempSync(path.join(HOME, 'projeto-persistente-'));
+  const tamanhosHistorico = [];
+  const conversar = async (texto, { historico }) => {
+    tamanhosHistorico.push(historico.length);
+    return {
+      texto: 'resposta: ' + texto,
+      historico: [...historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'resposta: ' + texto }] }],
+    };
+  };
+  let servidor = await subir({ pasta, conversar });
+  await api(servidor.porta, '/api/conversa', { texto: 'primeira conversa' });
+  let lista = JSON.parse((await api(servidor.porta, '/api/conversas', { acao: 'listar' })).corpo);
+  const primeiraId = lista.conversas[0].id;
+  assert.match(lista.conversas[0].titulo, /primeira conversa/);
+
+  await api(servidor.porta, '/api/limpar', {});
+  await api(servidor.porta, '/api/conversa', { texto: 'segunda conversa' });
+  lista = JSON.parse((await api(servidor.porta, '/api/conversas', { acao: 'listar' })).corpo);
+  const segundaId = lista.conversas[0].id;
+  assert.notEqual(primeiraId, segundaId);
+  assert.equal(lista.conversas.length, 2);
+
+  const fechar = t_fechar.pop();
+  await fechar();
+  servidor = await subir({ pasta, conversar });
+  let estado = JSON.parse((await api(servidor.porta, '/api/historico', {})).corpo);
+  assert.match(estado.mensagens.map((m) => m.texto).join(' '), /segunda conversa/);
+  assert.equal(estado.conversaId, segundaId);
+
+  assert.equal((await api(servidor.porta, '/api/conversas', { acao: 'abrir', id: primeiraId })).status, 200);
+  estado = JSON.parse((await api(servidor.porta, '/api/historico', {})).corpo);
+  assert.match(estado.mensagens.map((m) => m.texto).join(' '), /primeira conversa/);
+  await api(servidor.porta, '/api/conversa', { texto: 'continuação da primeira' });
+  assert.equal(tamanhosHistorico.at(-1), 2, 'a IA recebe o contexto da primeira conversa, não o da segunda');
 });
 
 test('uma conversa por vez (409); erro do agente vira evento de erro, e a próxima funciona', async () => {
