@@ -128,6 +128,15 @@ test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim)
 });
 
 
+test('o histórico persistente do site é protegido contra leitura e gravação pelas ferramentas do agente', () => {
+  const { SITE_HISTORY_DIR, SECRET_DIRS, PROTECTED_DIRS } = require('../src/config');
+  const { isSecret, isProtected } = require('../src/tools/protectedPaths');
+  assert.ok(SECRET_DIRS.includes(SITE_HISTORY_DIR));
+  assert.ok(PROTECTED_DIRS.includes(SITE_HISTORY_DIR));
+  assert.equal(isSecret(SITE_HISTORY_DIR), true);
+  assert.equal(isProtected(SITE_HISTORY_DIR), true);
+});
+
 test('conversas: ficam salvas após reiniciar o servidor e cada conversa mantém seu próprio contexto', async () => {
   const pasta = fs.mkdtempSync(path.join(HOME, 'projeto-persistente-'));
   const tamanhosHistorico = [];
