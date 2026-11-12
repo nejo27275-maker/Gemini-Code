@@ -31,6 +31,7 @@ const SKILLS_DIR = path.join(HOME_DIR, 'skills');
 const AGENTS_DIR = path.join(HOME_DIR, 'agents');
 const WORKFLOWS_DIR = path.join(HOME_DIR, 'workflows');
 const HISTORY_DIR = path.join(HOME_DIR, 'history');
+const SITE_HISTORY_DIR = path.join(HOME_DIR, 'site-history'); // conversas persistentes do modo site
 const HOOKS_PATH = path.join(HOME_DIR, 'hooks.json');
 const COWORK_TOKEN_PATH = path.join(HOME_DIR, 'cowork-token.txt');
 const ROUTINE_API_TOKEN_PATH = path.join(HOME_DIR, 'routine-api-token.txt');
@@ -73,7 +74,7 @@ const PROTECTED_PATHS = Object.freeze([
 // instruções e as ferramentas que ele recebe, a memória que entra no prompt de toda conversa com ele
 // e o histórico. Se o modelo pudesse gravar ali, plantaria instruções ou se daria ferramentas para as
 // próximas sessões; a memória só muda pela ferramenta memory_save (que pergunta ao usuário por padrão).
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR]);
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, SITE_HISTORY_DIR]);
 
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
@@ -263,7 +264,7 @@ const configManager = new ConfigManager(CONFIG_PATH);
 function ensureDirs() {
   // 0o700 só vale para pasta criada agora; guarda chave de API e tokens.
   fs.mkdirSync(HOME_DIR, { recursive: true, mode: 0o700 });
-  for (const dir of [SKILLS_DIR, AGENTS_DIR, WORKFLOWS_DIR, HISTORY_DIR]) {
+  for (const dir of [SKILLS_DIR, AGENTS_DIR, WORKFLOWS_DIR, HISTORY_DIR, SITE_HISTORY_DIR]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 }
@@ -340,6 +341,7 @@ module.exports = {
   AGENTS_DIR,
   WORKFLOWS_DIR,
   HISTORY_DIR,
+  SITE_HISTORY_DIR,
   HOOKS_PATH,
   COWORK_TOKEN_PATH,
   ROUTINE_API_TOKEN_PATH,
