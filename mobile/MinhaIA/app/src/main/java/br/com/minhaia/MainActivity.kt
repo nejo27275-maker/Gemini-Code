@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -505,6 +507,20 @@ private fun MinhaIaScreen(
                 OutlinedButton(onClick = onSelectModel, enabled = !loadingModel && !generating, modifier = Modifier.weight(1f)) { Text("Modelo GGUF") }
                 OutlinedButton(onClick = onImportText, enabled = !loadingModel && !generating, modifier = Modifier.weight(1f)) { Text("Importar TXT") }
                 OutlinedButton(onClick = onOpenMemories, enabled = !generating, modifier = Modifier.weight(1f)) { Text("Memória") }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text("Atalhos inteligentes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(onClick = { onSend("Atue como engenheiro de software. Ajude-me a desenvolver esta ideia ou código em etapas, explique os arquivos necessários e forneça código testável. Não afirme que editou arquivos ou executou testes.") }, enabled = modelReady && !generating) { Text("Engenharia") }
+                    OutlinedButton(onClick = { onSend("Organize uma equipe multiagente conceitual para esta tarefa, com papéis de explorador, planejador, implementador e revisor. Explique as responsabilidades e produza um plano coordenado. Não afirme que subagentes reais foram executados.") }, enabled = modelReady && !generating) { Text("Multiagentes") }
+                    OutlinedButton(onClick = { onSend("Crie um plano de projeto claro com objetivo, etapas, dependências, critérios de aceitação, testes, riscos e próximos passos.") }, enabled = modelReady && !generating) { Text("Planejamento") }
+                    OutlinedButton(onClick = { onSend("Ajude-me a proteger este projeto: proponha uma estratégia segura de Git, backups e checkpoints. Não execute restaurações nem apague arquivos; explique como validar uma recuperação.") }, enabled = modelReady && !generating) { Text("Proteção") }
+                    OutlinedButton(onClick = { onSend("Faça uma auditoria do código ou descrição que eu fornecer. Identifique bugs e riscos com evidências, gravidade, impacto e correções. Se não houver código suficiente, peça os arquivos necessários. Não declare o projeto seguro sem testes.") }, enabled = modelReady && !generating) { Text("Auditoria") }
+                }
+                Text("Os botões enviam instruções ao modelo local. Eles não executam automaticamente as ferramentas do Gemini-Code CLI.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp),
