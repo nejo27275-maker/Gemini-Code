@@ -21,6 +21,11 @@
   const elTexto = $('texto');
   const elEnviar = $('btn-enviar');
   const elNova = $('btn-nova');
+  const elHistorico = $('btn-historico');
+  const elPainelHistorico = $('painel-historico');
+  const elFundoHistorico = $('fundo-historico');
+  const elFecharHistorico = $('fechar-historico');
+  const elListaHistorico = $('lista-historico');
   const elStatus = $('status');
   const elSubtitulo = $('subtitulo');
   const elAnexos = $('anexos');
@@ -40,6 +45,8 @@
   let parando = false;
   let esperando = false;
   const pendentes = new Map(); // perguntas abertas: id -> fechar(texto)
+  let conversaAtualId = null;
+  let itensConversas = [];
 
   function criar(tag, classe, texto) {
     const e = document.createElement(tag);
@@ -57,6 +64,87 @@
   function rolar(forcar) {
     if (forcar || noFim) { elConversa.scrollTop = elConversa.scrollHeight; noFim = true; }
   }
+
+
+  function fecharPainelHistorico() {
+    elPainelHistorico.hidden = true;
+    elFundoHistorico.hidden = true;
+    elHistorico.setAttribute('aria-expanded', 'false');
+  }
+  function montarListaHistorico(lista, atualId) {
+    itensConversas = Array.isArray(lista) ? lista : [];
+    elListaHistorico.replaceChildren();
+    if (!itensConversas.length) {
+      elListaHistorico.append(criar('p', 'historico-vazio', 'Nenhuma conversa salva ainda.'));
+      return;
+    }
+    for (const item of itensConversas) {
+      const linha = criar('div', 'item-historico');
+      if (item.id === atualId) linha.dataset.atual = 'true';
+      const abrir = criar('button', 'item-historico-abrir');
+      abrir.type = 'button';
+      const titulo = criar('span', 'item-historico-titulo', item.titulo || 'Nova conversa');
+      const data = criar('span', 'item-historico-info');
+      let quando = '';
+      try {
+        quando = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+          .format(new Date(item.atualizadoEm));
+      } catch { quando = ''; }
+      data.textContent = [quando, item.previa || ''].filter(Boolean).join(' · ');
+      abrir.append(titulo, data);
+      abrir.addEventListener('click', async () => {
+        if (ocupado || item.id === conversaAtualId) { fecharPainelHistorico(); return; }
+        try {
+          const r = await api('/api/conversas', { acao: 'abrir', id: item.id });
+          if (!r.ok) { const e = await r.json().catch(() => ({})); aviso(e.erro || 'Não consegui abrir essa conversa.'); return; }
+          fecharPainelHistorico();
+          limparTela();
+          await carregar({ substituir: true });
+          anunciar('Conversa aberta.');
+        } catch { aviso('Sem conexão com o agente.'); }
+      });
+      const excluir = criar('button', 'item-historico-excluir', '×');
+      excluir.type = 'button';
+      excluir.setAttribute('aria-label', 'Excluir ' + (item.titulo || 'conversa'));
+      excluir.title = 'Excluir conversa';
+      excluir.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        if (ocupado || !window.confirm('Excluir a conversa "' + (item.titulo || 'Nova conversa') + '"?')) return;
+        try {
+          const r = await api('/api/conversas', { acao: 'excluir', id: item.id });
+          if (!r.ok) { const e = await r.json().catch(() => ({})); aviso(e.erro || 'Não consegui excluir.'); return; }
+          const eraAtual = item.id === conversaAtualId;
+          conversaAtualId = r.conversaId || null;
+          montarListaHistorico(r.conversas || [], conversaAtualId);
+          if (eraAtual) {
+            limparTela();
+            await carregar({ substituir: true });
+          }
+        } catch { aviso('Sem conexão com o agente.'); }
+      });
+      linha.append(abrir, excluir);
+      elListaHistorico.append(linha);
+    }
+  }
+  async function atualizarListaHistorico() {
+    try {
+      const r = await api('/api/conversas', { acao: 'listar' });
+      if (!r.ok) return;
+      const d = await r.json();
+      conversaAtualId = d.conversaId || conversaAtualId;
+      montarListaHistorico(d.conversas, conversaAtualId);
+    } catch { /* a conversa continua disponível mesmo sem atualizar a lista */ }
+  }
+  async function abrirPainelHistorico() {
+    if (ocupado) return;
+    await atualizarListaHistorico();
+    elPainelHistorico.hidden = false;
+    elFundoHistorico.hidden = false;
+    elHistorico.setAttribute('aria-expanded', 'true');
+  }
+  elHistorico.addEventListener('click', abrirPainelHistorico);
+  elFecharHistorico.addEventListener('click', fecharPainelHistorico);
+  elFundoHistorico.addEventListener('click', fecharPainelHistorico);
 
   const atualizarVazio = () => { elVazio.hidden = elLista.childElementCount > 0; };
   function adicionar(li, forcar) {
@@ -328,6 +416,7 @@
     if (m && responderFalando && final && !interrompida && !erro) m.falar(final);
     parando = false;
     marcarOcupado(false);
+    await atualizarListaHistorico();
     anunciar(erro ? 'Algo deu errado.' : interrompida ? 'Resposta parada.' : 'Resposta pronta.');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
   }
@@ -603,6 +692,8 @@
       elMic.dataset.aparelho = 'true';
       elMic.title = 'Falar: dite a mensagem (se o navegador não deixar usar o microfone, ouço pelo Termux:API)';
     }
+    conversaAtualId = d.conversaId || conversaAtualId;
+    montarListaHistorico(d.conversas || [], conversaAtualId);
     if (Array.isArray(d.aliados)) montarAliados(d.aliados, d.aliado); // v0.53.0: o seletor no lugar do subtítulo
     else if (d.aliado) elSubtitulo.textContent = `Chat com o aliado "${d.aliado}"`;
     trocarSugestoes(Array.isArray(d.sugestoes) && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
@@ -685,6 +776,8 @@
       if (!r.ok) { const e = await r.json().catch(() => ({})); aviso(e.erro || 'Não consegui começar outra agora.'); return; }
     } catch { aviso('Sem conexão com o agente.'); return; }
     limparTela();
+    conversaAtualId = r.conversaId || null;
+    montarListaHistorico(r.conversas || [], conversaAtualId);
     anunciar('Conversa nova.');
     elTexto.focus();
   });
