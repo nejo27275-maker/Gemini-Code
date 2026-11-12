@@ -49,3 +49,11 @@ Não é promessa de velocidade ou qualidade: desempenho depende da versão do An
 - `scripts/`: preparar e adaptar com segurança o motor nativo, validar ambiente, compilar e instalar.
 - `docs/`: arquitetura, instalação, offline, modelos, privacidade, testes e treinamento futuro.
 - `gradle/libs.versions.toml`: versões da toolchain e bibliotecas.
+
+## Atalhos inteligentes (branch de desenvolvimento)
+
+A tela principal inclui cinco atalhos: **Engenharia**, **Multiagentes**, **Planejamento**, **Proteção** e **Auditoria**. Eles enviam instruções predefinidas ao modelo local já carregado, usando o fluxo de chat existente.
+
+**Limite desta versão:** esses atalhos são prompts guiados, não uma ponte para executar o agente CLI Gemini-Code. O app Android continua sem permissão de internet e não acessa automaticamente o repositório, o terminal, os subagentes reais, Git, checkpoints ou scanners do CLI. Para auditoria, o usuário precisa fornecer o código ou contexto na conversa. As Skills em `skills/*/SKILL.md` são carregadas pelo CLI e ainda não são executadas diretamente pelo app Android.
+
+A interface e o projeto precisam ser compilados e testados em um ambiente com Android SDK, NDK, CMake e dispositivo/emulador antes de distribuir um APK.
