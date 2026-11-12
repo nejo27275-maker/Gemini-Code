@@ -532,9 +532,12 @@ function criarServidorSite({
   let arquivoConversas = null;
   try {
     const { SITE_HISTORY_DIR } = require('../config');
+    fs.mkdirSync(SITE_HISTORY_DIR, { recursive: true, mode: 0o700 });
+    const pastaHistoricoStat = fs.lstatSync(SITE_HISTORY_DIR);
+    if (pastaHistoricoStat.isSymbolicLink() || !pastaHistoricoStat.isDirectory()) throw new Error('a pasta privada do histórico não é uma pasta comum');
+    try { fs.chmodSync(SITE_HISTORY_DIR, 0o700); } catch { /* a pasta .gemini-code já fica dentro da HOME privada */ }
     const idProjeto = crypto.createHash('sha256').update(pastaReal).digest('hex').slice(0, 24);
     arquivoConversas = path.join(SITE_HISTORY_DIR, idProjeto + '.json');
-    fs.mkdirSync(path.dirname(arquivoConversas), { recursive: true, mode: 0o700 });
   } catch (e) { log('[site] histórico persistente indisponível: ' + String(e.message || e).slice(0, 120)); }
 
   function ordenarConversas() {
@@ -574,9 +577,16 @@ function criarServidorSite({
   function carregarPersistencia() {
     if (!arquivoConversas) return;
     try {
-      const st = fs.statSync(arquivoConversas);
-      if (!st.isFile() || st.size > 30 * 1024 * 1024) throw new Error('arquivo de histórico inválido ou grande demais');
-      const dados = JSON.parse(fs.readFileSync(arquivoConversas, 'utf8'));
+      const st = fs.lstatSync(arquivoConversas);
+      if (st.isSymbolicLink() || !st.isFile() || st.size > 30 * 1024 * 1024) throw new Error('arquivo de histórico inválido ou grande demais');
+      const fd = fs.openSync(arquivoConversas, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+      let conteudo;
+      try {
+        const aberto = fs.fstatSync(fd);
+        if (!aberto.isFile() || aberto.size > 30 * 1024 * 1024) throw new Error('arquivo de histórico inválido ou grande demais');
+        conteudo = fs.readFileSync(fd, 'utf8');
+      } finally { fs.closeSync(fd); }
+      const dados = JSON.parse(conteudo);
       if (!dados || dados.versao !== 1 || !Array.isArray(dados.conversas)) return;
       conversas = dados.conversas.slice(0, 100).filter((c) =>
         c && typeof c.id === 'string' && /^[A-Za-z0-9_-]{12,64}$/.test(c.id)
