@@ -18,11 +18,11 @@
       <span id="marca-modo" class="marca-modo">modo voz</span>
     </div>
     <nav class="topo-acoes" aria-label="Opções">
-      <a id="btn-chat" class="chip" href="/chat" title="Voltar para o chat (a mesma conversa)">Chat</a>
+      <a id="btn-chat" class="chip" href="/chat" title="Abrir o chat e o histórico de todas as conversas">Conversas</a>
       <button id="btn-continuo" class="chip" type="button" aria-pressed="false" title="Conversa contínua: volta a ouvir depois de responder">Contínuo</button>
       <button id="btn-ate" class="chip" type="button" aria-pressed="false" title="Modo até terminar: o agente continua sozinho até a tarefa estar feita (você ainda pode parar)">Até terminar</button>
       <button id="btn-voz" class="chip" type="button" aria-pressed="true" title="Ler as respostas em voz alta">Falar respostas</button>
-      <button id="btn-historico" class="chip" type="button" aria-expanded="false" aria-controls="historico">Conversa</button>
+      <button id="btn-historico" class="chip" type="button" aria-label="Ver transcrição da conversa atual" aria-expanded="false" aria-controls="historico" title="Ver a transcrição desta conversa">Transcrição</button>
     </nav>
   </header>
 
@@ -66,10 +66,10 @@
     </button>
   </footer>
 
-  <aside id="historico" class="historico" aria-label="Conversa" hidden>
+  <aside id="historico" class="historico" aria-label="Transcrição da conversa atual" hidden>
     <div class="historico-topo">
-      <h2>Conversa</h2>
-      <button id="btn-limpar" class="chip" type="button">Limpar</button>
+      <h2>Transcrição</h2>
+      <button id="btn-limpar" class="chip" type="button" title="Começar uma nova conversa; a atual continua salva no histórico">Nova conversa</button>
     </div>
     <ol id="historico-lista" class="historico-lista"></ol>
   </aside>
