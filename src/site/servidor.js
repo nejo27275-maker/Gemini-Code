@@ -476,6 +476,8 @@ function criarServidorSite({
   const conteudo = {};
   for (const [rota, [arquivo]] of Object.entries(ARQUIVOS)) conteudo[rota] = fs.readFileSync(path.join(PUBLICO, arquivo));
   let historico = [];
+  let conversas = [];
+  let conversaAtualId = null;
   let ocupado = false;
   let parador = null; // AbortController da conversa em andamento
   const pendentes = new Map();
@@ -523,6 +525,199 @@ function criarServidorSite({
     while (midias.size > MAX_MIDIAS) midias.delete(midias.keys().next().value);
     return publico(id);
   }
+
+
+  // v0.55.0: conversas independentes, persistidas fora do projeto em ~/.gemini-code/site-history.
+  // O arquivo depende da pasta do projeto: projetos diferentes não misturam contextos.
+  let arquivoConversas = null;
+  try {
+    const { SITE_HISTORY_DIR } = require('../config');
+    const idProjeto = crypto.createHash('sha256').update(pastaReal).digest('hex').slice(0, 24);
+    arquivoConversas = path.join(SITE_HISTORY_DIR, idProjeto + '.json');
+    fs.mkdirSync(path.dirname(arquivoConversas), { recursive: true, mode: 0o700 });
+  } catch (e) { log('[site] histórico persistente indisponível: ' + String(e.message || e).slice(0, 120)); }
+
+  function ordenarConversas() {
+    return [...conversas].sort((a, b) => String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)));
+  }
+  function resumoConversas() {
+    return ordenarConversas().map((c) => {
+      const msgs = paraExibicao(c.historico);
+      const ultima = [...msgs].reverse().find((m) => m.quem === 'voce' || m.quem === 'agente');
+      return {
+        id: c.id, titulo: c.titulo, criadoEm: c.criadoEm, atualizadoEm: c.atualizadoEm,
+        previa: ultima ? String(ultima.texto || '').replace(/\s+/g, ' ').slice(0, 100) : 'Conversa vazia',
+        aliado: c.aliado,
+      };
+    });
+  }
+  function salvarPersistencia() {
+    if (!arquivoConversas) return false;
+    let temporario = null;
+    try {
+      while (conversas.length > 100) {
+        const indice = conversas.findIndex((c) => c.id !== conversaAtualId);
+        if (indice < 0) break;
+        conversas.splice(indice, 1);
+      }
+      const dados = JSON.stringify({ versao: 1, conversaAtualId, conversas });
+      temporario = arquivoConversas + '.tmp-' + process.pid + '-' + crypto.randomBytes(5).toString('hex');
+      fs.writeFileSync(temporario, dados, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+      fs.renameSync(temporario, arquivoConversas);
+      return true;
+    } catch (e) {
+      if (temporario) { try { fs.rmSync(temporario, { force: true }); } catch { /* melhor esforço */ } }
+      log('[site] não consegui salvar as conversas: ' + String(e.message || e).slice(0, 140));
+      return false;
+    }
+  }
+  function carregarPersistencia() {
+    if (!arquivoConversas) return;
+    try {
+      const st = fs.statSync(arquivoConversas);
+      if (!st.isFile() || st.size > 30 * 1024 * 1024) throw new Error('arquivo de histórico inválido ou grande demais');
+      const dados = JSON.parse(fs.readFileSync(arquivoConversas, 'utf8'));
+      if (!dados || dados.versao !== 1 || !Array.isArray(dados.conversas)) return;
+      conversas = dados.conversas.slice(0, 100).filter((c) =>
+        c && typeof c.id === 'string' && /^[A-Za-z0-9_-]{12,64}$/.test(c.id)
+        && Array.isArray(c.historico) && typeof c.titulo === 'string'
+      ).map((c) => ({
+        id: c.id,
+        titulo: semControlesInvisiveis(c.titulo).slice(0, 80) || 'Nova conversa',
+        criadoEm: typeof c.criadoEm === 'string' ? c.criadoEm : new Date().toISOString(),
+        atualizadoEm: typeof c.atualizadoEm === 'string' ? c.atualizadoEm : new Date().toISOString(),
+        aliado: typeof c.aliado === 'string' ? limparNome(c.aliado) : null,
+        historico: c.historico,
+        turnos: Array.isArray(c.turnos) ? c.turnos.slice(0, 200) : [],
+      }));
+      conversaAtualId = typeof dados.conversaAtualId === 'string' ? dados.conversaAtualId : null;
+    } catch (e) {
+      if (e.code !== 'ENOENT') log('[site] não consegui ler o histórico salvo: ' + String(e.message || e).slice(0, 140));
+    }
+  }
+  function dadosDosTurnos(lista) {
+    return lista.slice(0, 200).map((t) => {
+      const caminhoDaMidia = (id) => {
+        const m = midias.get(id);
+        return m ? { caminho: m.caminho, origem: m.origem } : null;
+      };
+      return {
+        texto: t.texto, sufixo: t.sufixo,
+        anexos: t.anexos.map(caminhoDaMidia).filter(Boolean),
+        gerados: t.gerados.map(caminhoDaMidia).filter(Boolean),
+      };
+    });
+  }
+  function restaurarTurnos(lista) {
+    const restaurarIds = (itens) => (Array.isArray(itens) ? itens : []).map((item) => {
+      if (!item || typeof item.caminho !== 'string' || !path.isAbsolute(item.caminho)) return null;
+      const midia = registrarMidia(item.caminho, item.origem === 'agente' ? 'agente' : 'voce');
+      return midia ? midia.id : null;
+    }).filter(Boolean);
+    return (Array.isArray(lista) ? lista : []).slice(0, 200).map((t) => ({
+      texto: typeof t.texto === 'string' ? t.texto : '',
+      sufixo: typeof t.sufixo === 'string' ? t.sufixo : '',
+      anexos: restaurarIds(t.anexos),
+      gerados: restaurarIds(t.gerados),
+    }));
+  }
+  function salvarConversaAtual() {
+    if (!conversaAtualId) return;
+    const item = conversas.find((c) => c.id === conversaAtualId);
+    if (!item) return;
+    item.historico = historico;
+    item.turnos = dadosDosTurnos(turnos);
+    item.aliado = atual.nome;
+    item.atualizadoEm = new Date().toISOString();
+    if (item.titulo === 'Nova conversa') {
+      const primeira = paraExibicao(historico).find((m) => m.quem === 'voce');
+      if (primeira && primeira.texto.trim()) {
+        item.titulo = semControlesInvisiveis(primeira.texto).replace(/\s+/g, ' ').trim().slice(0, 72) || 'Nova conversa';
+      }
+    }
+    salvarPersistencia();
+  }
+  function criarNovaConversa() {
+    salvarConversaAtual();
+    const agora = new Date().toISOString();
+    const item = {
+      id: crypto.randomBytes(12).toString('base64url'),
+      titulo: 'Nova conversa', criadoEm: agora, atualizadoEm: agora,
+      aliado: atual.nome, historico: [], turnos: [],
+    };
+    conversas.unshift(item);
+    conversaAtualId = item.id;
+    historico = [];
+    turnos = [];
+    midias.clear();
+    salvarPersistencia();
+    return item;
+  }
+  function selecionarAgente(nome) {
+    const desejado = nome || null;
+    if (desejado === atual.nome) return true;
+    if (!aliados) return false;
+    try {
+      const novo = aliados.abrir(desejado);
+      if (!novo || typeof novo.conversar !== 'function') return false;
+      atual = { nome: limparNome(novo.nome), conversar: novo.conversar, sugestoes: limparSugestoes(novo.sugestoes) };
+      return true;
+    } catch { return false; }
+  }
+  function ativarConversa(item, { salvarAnterior = true } = {}) {
+    if (!item) return false;
+    if (salvarAnterior) salvarConversaAtual();
+    if (!selecionarAgente(item.aliado)) return false;
+    conversaAtualId = item.id;
+    historico = Array.isArray(item.historico) ? item.historico : [];
+    midias.clear();
+    turnos = restaurarTurnos(item.turnos);
+    salvarPersistencia();
+    return true;
+  }
+  function inicializarConversas() {
+    carregarPersistencia();
+    const salvo = conversas.find((c) => c.id === conversaAtualId);
+    let escolhido = salvo && (salvo.aliado === atual.nome || aliados) ? salvo : null;
+    if (!escolhido) escolhido = ordenarConversas().find((c) => c.aliado === atual.nome) || null;
+    if (escolhido && ativarConversa(escolhido, { salvarAnterior: false })) return;
+    criarNovaConversa();
+  }
+  function gerenciarConversas(res, corpo) {
+    const acao = corpo.acao;
+    if (acao === 'listar') return json(res, 200, { ok: true, conversaId: conversaAtualId, conversas: resumoConversas() });
+    if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
+    if (acao === 'nova') {
+      const nova = criarNovaConversa();
+      return json(res, 200, { ok: true, conversaId: nova.id, conversas: resumoConversas() });
+    }
+    if (acao === 'abrir') {
+      const item = conversas.find((c) => c.id === corpo.id);
+      if (!item) return json(res, 404, { erro: 'essa conversa não existe mais' });
+      if (!ativarConversa(item)) return json(res, 409, { erro: 'não consegui abrir o aliado desta conversa' });
+      return json(res, 200, { ok: true, conversaId: conversaAtualId, conversas: resumoConversas() });
+    }
+    if (acao === 'excluir') {
+      const item = conversas.find((c) => c.id === corpo.id);
+      if (!item) return json(res, 404, { erro: 'essa conversa não existe mais' });
+      if (item.id === conversaAtualId) salvarConversaAtual();
+      conversas = conversas.filter((c) => c.id !== item.id);
+      if (item.id === conversaAtualId) {
+        conversaAtualId = null;
+        historico = [];
+        turnos = [];
+        midias.clear();
+        const ordenadas = ordenarConversas();
+        const proxima = ordenadas.find((c) => c.aliado === atual.nome)
+          || ordenadas.find((c) => !c.aliado || aliados);
+        if (proxima && ativarConversa(proxima, { salvarAnterior: false })) { /* abriu a mais recente */ }
+        else criarNovaConversa();
+      } else salvarPersistencia();
+      return json(res, 200, { ok: true, conversaId: conversaAtualId, conversas: resumoConversas() });
+    }
+    return json(res, 400, { erro: 'ação de conversas inválida' });
+  }
+
 
   /** <pasta>/midia-recebida: criada na primeira vez (com um .gitignore, para as fotos não irem para o git); nunca um link. */
   function pastaRecebida() {
@@ -691,6 +886,7 @@ function criarServidorSite({
     if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return json(res, 400, { erro: 'JSON inválido' });
 
     if (caminho === '/api/conversa') return conversa(res, corpo);
+    if (caminho === '/api/conversas') return gerenciarConversas(res, corpo);
     if (caminho === '/api/confirmar') {
       const p = pendentes.get(String(corpo.id));
       if (!p) return json(res, 404, { erro: 'essa pergunta não existe mais (expirou?)' });
@@ -703,6 +899,7 @@ function criarServidorSite({
       try { const e = chaves.estado(); chave = { configurada: Boolean(e.configurada), precisa: Boolean(e.precisa) }; } catch { /* sem config: nada a pedir */ }
       return json(res, 200, {
         mensagens: comMidias(paraExibicao(historico)), ocupado, aliado: atual.nome,
+        conversaId: conversaAtualId, conversas: resumoConversas(),
         chave, ateTerminarPadrao: Boolean(ateTerminarPadrao()),
         ...(atual.sugestoes.length ? { sugestoes: atual.sugestoes } : {}),
         ...(aliados ? { aliados: listaDeAliados() } : {}),
@@ -715,10 +912,8 @@ function criarServidorSite({
     if (caminho === '/api/midia') return servirMidia(res, corpo);
     if (caminho === '/api/limpar') {
       if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
-      historico = [];
-      turnos = [];
-      midias.clear(); // os arquivos ficam no disco; a página só deixa de mostrá-los
-      return json(res, 200, { ok: true });
+      const nova = criarNovaConversa();
+      return json(res, 200, { ok: true, conversaId: nova.id, conversas: resumoConversas() });
     }
     if (caminho === '/api/aliado') return trocarAliado(res, corpo);
     if (caminho === '/api/ouvir') return ouvirPeloAparelho(res);
@@ -739,12 +934,11 @@ function criarServidorSite({
     let novo;
     try { novo = aliados.abrir(pedido); } catch (e) { return json(res, 400, { erro: `não deu para abrir o aliado: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
     if (!novo || typeof novo.conversar !== 'function') return json(res, 400, { erro: 'não deu para abrir o aliado' });
+    salvarConversaAtual();
     atual = { nome: limparNome(novo.nome), conversar: novo.conversar, sugestoes: limparSugestoes(novo.sugestoes) };
-    historico = [];
-    turnos = [];
-    midias.clear();
+    const nova = criarNovaConversa();
     log(atual.nome ? `[site] agora com o aliado "${atual.nome}"` : '[site] agora com o agente geral');
-    return json(res, 200, { ok: true, aliado: atual.nome, sugestoes: atual.sugestoes });
+    return json(res, 200, { ok: true, aliado: atual.nome, sugestoes: atual.sugestoes, conversaId: nova.id, conversas: resumoConversas() });
   }
 
   /**
@@ -896,6 +1090,7 @@ function criarServidorSite({
           turnos.push({ texto, sufixo, anexos, gerados: [...gerados] });
           if (turnos.length > 200) turnos.shift();
         }
+        salvarConversaAtual();
       }
       enviar({
         tipo: 'resposta', texto: semControlesInvisiveis(String((r && r.texto) || '')),
@@ -917,6 +1112,8 @@ function criarServidorSite({
       log(ctrl.signal.aborted ? '[site] conversa parada' : '[site] resposta enviada');
     }
   }
+
+  inicializarConversas();
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz) ou '/chat'. */
   const endereco = (pagina = '/') => `http://127.0.0.1:${servidor.address().port}${pagina === '/chat' ? '/chat' : '/'}#t=${token}`;
