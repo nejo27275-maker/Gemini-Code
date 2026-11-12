@@ -656,6 +656,8 @@
     } catch { aviso('Sem conexão com o agente.'); voltar(); return; }
     aliadoAtual = d.aliado || null;
     limparTela();
+    conversaAtualId = d.conversaId || conversaAtualId;
+    montarListaHistorico(d.conversas || [], conversaAtualId);
     trocarSugestoes(d.sugestoes && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
     anunciar(aliadoAtual ? `Agora você conversa com o aliado "${aliadoAtual}".` : 'Agora você conversa com o agente geral.');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
