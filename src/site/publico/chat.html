@@ -24,6 +24,10 @@
       </div>
     </div>
     <div class="topo-acoes">
+    <button id="btn-historico" class="botao-sec" type="button" aria-label="Ver conversas" aria-expanded="false" title="Abrir histórico de conversas">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span>Conversas</span>
+    </button>
     <a id="btn-modo-voz" class="botao-sec" href="/" aria-label="Modo voz" title="Modo voz: a esfera, para conversar sem as mãos (a mesma conversa)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>
       <span>Modo voz</span>
@@ -38,6 +42,16 @@
     </button>
     </div>
   </header>
+
+  <div id="fundo-historico" class="fundo-historico" hidden></div>
+  <aside id="painel-historico" class="painel-historico" hidden aria-label="Histórico de conversas">
+    <div class="historico-topo">
+      <h2>Conversas</h2>
+      <button id="fechar-historico" class="botao-sec" type="button" aria-label="Fechar histórico">Fechar</button>
+    </div>
+    <p class="historico-dica">Suas conversas ficam salvas neste aparelho.</p>
+    <div id="lista-historico" class="lista-historico" aria-live="polite"></div>
+  </aside>
 
   <main id="conversa" class="conversa">
     <section id="vazio" class="vazio" aria-labelledby="vazio-titulo">
