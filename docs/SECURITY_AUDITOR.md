@@ -35,6 +35,14 @@ O fluxo roda em pull requests para main, pushes em main, agendamento semanal e a
 - O pacote de auditoria Semgrep e nao bloqueante inicialmente para que a equipe possa triar alertas existentes. O conjunto p/ci e bloqueante.
 - A pipeline pode revelar findings existentes; isso nao significa que o scanner esteja errado. Cada finding precisa de triagem antes de dispensar ou corrigir.
 
+
+## Protecoes de confiança e subprocessos (0.43.5)
+
+- O padrão de confiança para instruções, comandos e subagentes do repositório é **negar até confiança explícita**. Em execução não interativa (CLI `run`, cowork ou CI), ausência de resposta não significa confiar. Para liberar uma pasta, o responsável deve revisar o conteúdo e executar `gemini-code confianca confiar`; para todos os projetos, `confiancaProjeto: "sempre"` é uma opção deliberada e mais abrangente.
+- Servidores MCP por stdio recebem somente um ambiente básico allowlisted. Tokens de GitHub/cloud, credenciais de outros serviços e `NODE_OPTIONS` não são herdados; variáveis adicionais devem ser configuradas no campo `env` do servidor correspondente em `mcp.json`.
+- `run_checks` não executa automaticamente scripts de um projeto desconhecido quando `confirmShell=false`. A aprovação é lembrada por pasta, não compartilhada globalmente.
+- O runtime mínimo suportado é Node.js 22 ou superior. CI testa as linhas LTS 22, 24 e 26.
+
 ## Referencias de desenho
 
 - OpenAI Codex Security: https://openai.com/index/codex-security-now-in-research-preview/
