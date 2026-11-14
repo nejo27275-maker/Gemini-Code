@@ -1,11 +1,13 @@
-// Scanner heurístico de segredos: informa arquivo/linha/tipo, nunca o valor detectado.
+// Scanner heuristico de segredos: informa arquivo/linha/tipo, nunca o valor detectado.
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const MAX_FILES = 20000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_FINDINGS = 1000;
+const MAX_WARNINGS = 1000;
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'coverage', '.gemini-code', 'vendor']);
 const RULES = [
   { name: 'chave privada', regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g },
@@ -18,36 +20,122 @@ const RULES = [
 ];
 const PLACEHOLDER = /(?:your[_ -]?|replace|example|placeholder|changeme|change[_ -]?me|process\.env|os\.environ|dummy|fake|test[_ -]?secret)/i;
 
+function adicionarAviso(warnings, texto) {
+  if (warnings.length < MAX_WARNINGS) warnings.push(texto);
+}
+
+function dentroDaRaiz(root, candidate) {
+  const relative = path.relative(root, candidate);
+  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+}
+
+// Symlinks, unreadable files and files above the size limit are not silently
+// treated as clean: they make coverage incomplete. Known dependency/build
+// folders are intentionally excluded and listed in SKIP_DIRS.
 function walk(root) {
   const output = [];
+  const warnings = [];
+  let limiteAtingido = false;
+
   function visit(dir) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (limiteAtingido) return;
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      adicionarAviso(warnings, path.relative(root, dir) + ': diretório não pôde ser listado (' + (error.code || 'erro') + ').');
+      return;
+    }
+
+    for (const entry of entries) {
+      if (limiteAtingido) break;
       const absolute = path.join(dir, entry.name);
-      if (entry.isSymbolicLink()) continue;
+      const relative = path.relative(root, absolute);
+
+      if (entry.isSymbolicLink()) {
+        adicionarAviso(warnings, relative + ': link simbólico ignorado para não sair da pasta analisada.');
+        continue;
+      }
       if (entry.isDirectory()) {
         if (!SKIP_DIRS.has(entry.name)) visit(absolute);
-      } else if (entry.isFile()) {
-        if (output.length >= MAX_FILES) throw new Error(`Scan interrompido: limite de ${MAX_FILES} arquivos.`);
-        try {
-          const st = fs.statSync(absolute);
-          if (st.size <= MAX_FILE_BYTES) output.push(absolute);
-        } catch { /* arquivos que mudam durante o scan são ignorados */ }
+        continue;
       }
+      if (!entry.isFile()) continue;
+
+      let stat;
+      try {
+        stat = fs.lstatSync(absolute);
+      } catch (error) {
+        adicionarAviso(warnings, relative + ': metadados não puderam ser lidos (' + (error.code || 'erro') + ').');
+        continue;
+      }
+      if (!stat.isFile() || stat.isSymbolicLink()) {
+        adicionarAviso(warnings, relative + ': arquivo mudou de tipo durante a listagem; ignorado.');
+        continue;
+      }
+      if (stat.size > MAX_FILE_BYTES) {
+        adicionarAviso(warnings, relative + ': excede o limite de ' + MAX_FILE_BYTES + ' bytes; não foi analisado.');
+        continue;
+      }
+      if (output.length >= MAX_FILES) {
+        adicionarAviso(warnings, 'Limite de ' + MAX_FILES + ' arquivos excedido; a cobertura foi interrompida.');
+        limiteAtingido = true;
+        break;
+      }
+      output.push(absolute);
     }
   }
+
   visit(root);
-  return output;
+  return { files: output, warnings, warningsTruncated: warnings.length >= MAX_WARNINGS };
+}
+
+function lerArquivoSeguro(root, absolute) {
+  let fd;
+  try {
+    const real = fs.realpathSync(absolute);
+    if (!dentroDaRaiz(root, real)) {
+      return { content: null, warning: 'destino fora da pasta analisada; arquivo ignorado.' };
+    }
+
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+    fd = fs.openSync(absolute, flags);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return { content: null, warning: 'não é um arquivo regular; arquivo ignorado.' };
+    if (stat.size > MAX_FILE_BYTES) return { content: null, warning: 'excede o limite de tamanho durante a leitura; arquivo ignorado.' };
+
+    const content = fs.readFileSync(fd, 'utf8');
+    return { content, warning: null };
+  } catch (error) {
+    return { content: null, warning: 'não pôde ser lido (' + (error.code || 'erro de leitura') + ').' };
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* descritor já fechado */ }
+    }
+  }
 }
 
 function scanSecrets(root = process.cwd()) {
   const workspace = fs.realpathSync(path.resolve(root));
   if (!fs.statSync(workspace).isDirectory()) throw new Error('Informe uma pasta de projeto válida.');
-  const files = walk(workspace);
+
+  const walked = walk(workspace);
+  const warnings = [...walked.warnings];
   const findings = [];
-  for (const absolute of files) {
-    let content;
-    try { content = fs.readFileSync(absolute, 'utf8'); } catch { continue; }
-    if (content.includes('\0')) continue; // não tenta analisar binários
+  let scannedFiles = 0;
+  let findingsTruncated = false;
+
+  for (const absolute of walked.files) {
+    const relative = path.relative(workspace, absolute);
+    const loaded = lerArquivoSeguro(workspace, absolute);
+    if (loaded.warning) {
+      adicionarAviso(warnings, relative + ': ' + loaded.warning);
+      continue;
+    }
+    scannedFiles++;
+    const content = loaded.content;
+    if (content.includes('\0')) continue; // binários não são interpretados como texto
+
     const lines = content.split(/\r?\n/);
     lines.forEach((line, idx) => {
       for (const rule of RULES) {
@@ -56,17 +144,37 @@ function scanSecrets(root = process.cwd()) {
         while ((match = rule.regex.exec(line)) !== null) {
           const candidate = rule.group ? match[rule.group] : match[0];
           if (!candidate || PLACEHOLDER.test(candidate)) continue;
-          findings.push({ file: path.relative(workspace, absolute), line: idx + 1, type: rule.name });
+          if (findings.length < MAX_FINDINGS) {
+            findings.push({ file: relative, line: idx + 1, type: rule.name });
+          } else {
+            findingsTruncated = true;
+          }
           break; // no máximo uma ocorrência por regra/linha
         }
       }
     });
   }
-  return { root: workspace, scannedFiles: files.length, findings: findings.slice(0, 1000), truncatedFindings: findings.length > 1000,
-    summary: findings.length ? `${findings.length} ocorrência(s) potencial(is); revisão manual necessária.` : 'Nenhum padrão conhecido detectado. Isso não garante ausência de segredos.' };
+
+  if (findingsTruncated) adicionarAviso(warnings, 'Limite de ' + MAX_FINDINGS + ' achados exibidos atingido; existem mais ocorrências.');
+  if (walked.warningsTruncated) adicionarAviso(warnings, 'Limite de avisos de cobertura atingido; podem existir itens adicionais não analisados.');
+
+  const complete = warnings.length === 0 && !findingsTruncated;
+  return {
+    root: workspace,
+    scannedFiles,
+    findings,
+    truncatedFindings: findingsTruncated,
+    complete,
+    warnings,
+    summary: findings.length
+      ? findings.length + ' ocorrência(s) potencial(is); revisão manual necessária.'
+      : complete
+        ? 'Nenhum padrão conhecido detectado. Isso não garante ausência de segredos.'
+        : 'Nenhum padrão conhecido detectado nos arquivos lidos, mas a cobertura ficou incompleta.',
+  };
 }
 
-// v0.41.0: as mesmas regras mascaram segredos antes de gravar em log (src/decisionLog.js).
+// As mesmas regras mascaram segredos antes de gravar em log (src/decisionLog.js).
 const MASCARAR = [...RULES, { name: 'token Bearer', regex: /\bBearer\s+([A-Za-z0-9._~+/-]{20,}=*)/g, group: 1 }];
 
 function mascararSegredos(texto) {
@@ -76,10 +184,10 @@ function mascararSegredos(texto) {
     saida = saida.replace(regra.regex, (inteiro, grupo) => {
       const valor = regra.group ? grupo : inteiro;
       if (!valor) return inteiro;
-      return inteiro.replace(valor, `${valor.slice(0, 4)}…[segredo omitido]`);
+      return inteiro.replace(valor, valor.slice(0, 4) + '…[segredo omitido]');
     });
   }
   return saida;
 }
 
-module.exports = { scanSecrets, mascararSegredos, MAX_FILES, MAX_FILE_BYTES };
+module.exports = { scanSecrets, mascararSegredos, MAX_FILES, MAX_FILE_BYTES, MAX_FINDINGS, MAX_WARNINGS, SKIP_DIRS };
