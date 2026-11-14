@@ -199,7 +199,6 @@ function ajustarAoContexto(msgs, orcamentoChars, { maxSistemaChars = Infinity } 
 function compactarSistema(texto, maxChars) {
   const t = String(texto || '');
   const limite = Number.isFinite(maxChars) ? Math.max(0, Math.floor(maxChars)) : t.length;
-  if (t.length <= limite) return t;
   if (limite === 0) return '';
 
   const paragrafos = t.split(/\n\n/);
@@ -208,9 +207,14 @@ function compactarSistema(texto, maxChars) {
   const irrelevante = (p) =>
     /delegate_task|todo_write|run_workflow/.test(p) || ehSkill(p) || ehWorkflow(p);
 
+  // Metadados de ferramentas auxiliares não precisam entrar no prompt do modelo,
+  // mesmo quando ainda há espaço no contexto.
+  const partes = paragrafos.filter((p) => !irrelevante(p));
+  const limpo = partes.join('\n\n');
+  if (limpo.length <= limite) return limpo;
+
   // Em contexto curto, a política de segurança tem prioridade sobre persona,
   // metadados de projeto, histórico de conhecimento e instruções operacionais.
-  const partes = paragrafos.filter((p) => !irrelevante(p));
   const critica = (p) =>
     p.startsWith('POLÍTICA DE CONFIANÇA E RESISTÊNCIA A PROMPT INJECTION:') ||
     p.startsWith('REGRAS INVARIÁVEIS APÓS O CONTEXTO PERSONALIZADO:');
