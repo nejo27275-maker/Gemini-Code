@@ -11,7 +11,7 @@ const { loadConfig } = require('../config');
 const { mascararSegredos } = require('../securityScan');
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.1-flash';
+const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.2-flash';
 const MAX_VIDEO_UPLOAD_BYTES = 90 * 1024 * 1024;
 const MAX_VIDEO_OUTPUT_BYTES = 256 * 1024 * 1024;
 const FILTER_HOLOGRAM = [
