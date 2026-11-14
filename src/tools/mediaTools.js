@@ -412,7 +412,16 @@ function validarEdicao(inputPath, outputPath, options, { requireTransform = true
   const input = path.resolve(inputPath);
   const output = path.resolve(outputPath);
   if (!fs.existsSync(input) || !fs.statSync(input).isFile()) throw new Error('Arquivo de vídeo não encontrado: ' + inputPath);
+  const inputInfo = fs.statSync(input);
   if (input === output) throw new Error('O arquivo de saída deve ser diferente do original para preservar o vídeo de origem.');
+  // Comparar a identidade do arquivo também bloqueia hardlinks e symlinks que apontem
+  // para o original; comparar apenas os caminhos permitiria sobrescrever a fonte.
+  if (fs.existsSync(output)) {
+    const outputInfo = fs.statSync(output);
+    if (inputInfo.dev === outputInfo.dev && inputInfo.ino === outputInfo.ino) {
+      throw new Error('O arquivo de saída deve ser diferente do original para preservar o vídeo de origem.');
+    }
+  }
   if (path.extname(output).toLowerCase() !== '.mp4') throw new Error('A saída local deve usar a extensão .mp4.');
   const start = options.start === undefined ? null : Number(options.start);
   const duration = options.duration === undefined ? null : Number(options.duration);
