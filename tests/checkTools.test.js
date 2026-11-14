@@ -31,6 +31,8 @@ test('detecta npm test e npm run lint a partir do package.json', () => {
   );
   const comandos = detectarComandos(dir);
   assert.deepEqual(comandos.map((c) => c.label), ['npm test', 'npm run lint']);
+  assert.deepEqual(comandos.map((c) => c.args), [['test'], ['run', 'lint']]);
+  assert.ok(comandos.every((c) => typeof c.bin === 'string'), 'executáveis devem estar em campos separados do texto exibido');
 });
 
 test('ignora package.json sem scripts de test/lint', () => {
@@ -112,7 +114,7 @@ test('run_checks não herda tokens, NODE_OPTIONS nem HOME do processo principal'
     ].join('\n'));
 
     const { rodar } = require('../src/tools/checkTools');
-    const resultado = await rodar('node env-probe.js', dir);
+    const resultado = await rodar({ label: 'env-probe', bin: process.execPath, args: ['env-probe.js'] }, dir);
     assert.equal(resultado.ok, true, resultado.saida);
     const observado = JSON.parse(resultado.saida);
     assert.deepEqual({
@@ -153,12 +155,27 @@ test('ignora o script "test" de mentira gerado pelo npm init', () => {
 test('pytest sem testes (exit 5) ou sem pytest instalado não conta como falha', async () => {
   const { rodar } = require('../src/tools/checkTools');
   const dir = pastaTemp();
-  const r1 = await rodar('echo "no tests ran"; exit 5 # pytest', dir);
+  const r1 = await rodar({
+    label: 'pytest',
+    bin: process.execPath,
+    args: ['-e', 'process.stdout.write("no tests ran"); process.exit(5)']
+  }, dir);
   assert.equal(r1.ok, true);
   assert.match(r1.ignorado, /nenhum teste/);
-  const r2 = await rodar('echo "No module named pytest" 1>&2; exit 1 # pytest', dir);
+  const r2 = await rodar({
+    label: 'pytest',
+    bin: process.execPath,
+    args: ['-e', 'console.error("No module named pytest"); process.exit(1)']
+  }, dir);
   assert.equal(r2.ok, true);
   assert.match(r2.ignorado, /não está instalado/);
-  const r3 = await rodar('exit 1', dir);
+  const r3 = await rodar({
+    label: 'test',
+    bin: process.execPath,
+    args: ['-e', 'process.exit(1)']
+  }, dir);
   assert.equal(r3.ok, false);
+  const rejeitado = await rodar('echo não deve ser interpretado', dir);
+  assert.equal(rejeitado.ok, false);
+  assert.match(rejeitado.motivo, /rejeitado/);
 });
