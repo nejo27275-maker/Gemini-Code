@@ -43,6 +43,9 @@ documento é sobre como o código por trás disso está organizado.
 - **`src/config.js`** / **`config-manager.js`** — leitura/escrita da
   configuração do usuário (chave de API, modelo padrão, etc.), guardada em
   `~/.gemini-code/`.
+- **Confiança no projeto** (`src/trust.js`) — instruções, comandos, conhecimento e subagentes
+  do repositório só são carregados após confiança explícita; em modos não interativos, sem decisão,
+  o padrão é ignorar esse conteúdo.
 
 ## Ferramentas (`src/tools/`)
 
