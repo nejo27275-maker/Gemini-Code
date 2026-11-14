@@ -154,7 +154,10 @@ function createWebServer(options = {}) {
 
   function originAllowed(req) {
     const origin = req.headers.origin;
-    if (!origin) return true;
+    // O chat remoto autentica por cookie. Sem Origin não há como validar
+    // que uma mutação partiu da própria interface; rejeite em vez de aceitar.
+    // O modo local continua compatível com clientes sem cabeçalho Origin.
+    if (!origin) return !remote;
     try {
       const parsed = new URL(origin);
       return parsed.host === req.headers.host;
