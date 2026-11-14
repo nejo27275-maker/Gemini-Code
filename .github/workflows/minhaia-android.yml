@@ -40,7 +40,7 @@ jobs:
 
       - name: Install Android SDK platform, build-tools and NDK
         # O SDK Manager instala o NDK beta pela revisão oficial do pacote (não pelo nome do ZIP).
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456"
+        run: sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;29.0.13113456"
 
       - name: Set up CMake
         uses: jwlawson/actions-setup-cmake@v2

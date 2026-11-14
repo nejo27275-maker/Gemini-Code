@@ -15,7 +15,7 @@ else
   echo "SDK: $SDK"
   # CMake pode vir do SDK Manager ou de uma action que o instala no PATH.
   # Não exigir package.xml em $SDK/cmake quando o executável já foi validado abaixo.
-  for path in "platforms/android-36/android.jar" "ndk/29.0.13113456/source.properties"; do
+  for path in "platforms/android-37/android.jar" "ndk/29.0.13113456/source.properties"; do
     if [[ -e "$SDK/$path" ]]; then echo "OK   $SDK/$path"; else echo "FALTA $SDK/$path"; fail=1; fi
   done
   for tool in cmake ninja; do

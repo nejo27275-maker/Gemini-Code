@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "br.com.minhaia"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "br.com.minhaia"
