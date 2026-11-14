@@ -129,7 +129,7 @@ test('security audit: pull_request_target recebe alerta e checkout do HEAD não 
 test('security audit: Dockerfile não pode usar Node abaixo de engines.node', (t) => {
   const root = projeto(t);
   gravar(root, 'package.json', JSON.stringify({ engines: { node: '>=22' } }));
-  gravar(root, 'Dockerfile', 'FROM node:20-bookworm-slim\\nUSER node\\nCMD ["node", "server.js"]\\n');
+  gravar(root, 'Dockerfile', 'FROM node:20-bookworm-slim\nUSER node\nCMD ["node", "server.js"]\n');
 
   let report = auditProject(root);
   const finding = report.findings.find((item) => item.id === 'RUNTIME-NODE-001');
@@ -137,7 +137,7 @@ test('security audit: Dockerfile não pode usar Node abaixo de engines.node', (t
   assert.equal(finding.severity, 'media');
   assert.equal(finding.line, 1);
 
-  gravar(root, 'Dockerfile', 'FROM docker.io/library/node:22-bookworm-slim\\nUSER node\\nCMD ["node", "server.js"]\\n');
+  gravar(root, 'Dockerfile', 'FROM docker.io/library/node:22-bookworm-slim\nUSER node\nCMD ["node", "server.js"]\n');
   report = auditProject(root);
   assert.ok(!ids(report).includes('RUNTIME-NODE-001'));
 });
