@@ -95,7 +95,11 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code design doc "assunto" [pasta]      Gera um documento (md)
   gemini-code design image "descrição" [pasta]  Gera uma imagem (requer acesso liberado)
 
-  gemini-code media video "descrição" [pasta]   Gera um vídeo curto (Veo, se disponível)
+  gemini-code media video "descrição" [pasta]   Gera vídeo com Gemini Omni Flash
+  gemini-code media edit-video arquivo.mp4 "edição" [pasta]   Edita vídeo com IA
+  gemini-code media edit-last ID "edição" [pasta]   Refina uma geração anterior
+  gemini-code media local-edit input.mp4 output.mp4 [opções]   Corta/redimensiona com FFmpeg
+  gemini-code media hologram input.mp4 [output.mp4]   Aplica efeito visual holográfico 2D
   gemini-code media music "descrição" [pasta]   Gera música (Lyria, se disponível)
   gemini-code media sound "descrição" [pasta]   Gera efeito sonoro
 
@@ -996,12 +1000,53 @@ async function main() {
     }
 
     case 'media': {
-      if (bloquearSeConvidado('geração de vídeo/música/som (custa cota da API do dono).')) return;
-      const [sub, prompt, outDir = './saida-media'] = rest;
-      if (sub === 'video') console.log((await mediaTools.makeVideo(prompt, outDir)).outPath);
-      else if (sub === 'music') console.log((await mediaTools.makeMusic(prompt, outDir)).outPath);
-      else if (sub === 'sound') console.log((await mediaTools.makeSound(prompt, outDir)).outPath);
-      else console.log('Uso: gemini-code media [video|music|sound] "descrição" [pasta]');
+      const [sub, ...args] = rest;
+      if (['video', 'edit-video', 'edit-last', 'music', 'sound'].includes(sub)
+        && bloquearSeConvidado('geração/edição de mídia por IA (pode consumir créditos da API).')) return;
+
+      if (sub === 'video') {
+        const [prompt, outDir = './saida-media'] = args;
+        const result = await mediaTools.makeVideo(prompt, outDir);
+        console.log(`Vídeo gerado (${result.model}): ${result.outPath}`);
+      } else if (sub === 'edit-video') {
+        const [input, prompt, outDir = './saida-media'] = args;
+        const result = await mediaTools.editVideoFile(input, prompt, outDir);
+        console.log(`Vídeo editado (${result.model}): ${result.outPath}`);
+      } else if (sub === 'edit-last') {
+        const [interactionId, prompt, outDir = './saida-media'] = args;
+        const result = await mediaTools.editGeneratedVideo(interactionId, prompt, outDir);
+        console.log(`Nova versão (${result.model}): ${result.outPath}`);
+      } else if (sub === 'local-edit') {
+        const [input, output, ...flags] = args;
+        const options = {};
+        const allowed = new Set(['--start', '--duration', '--width', '--height']);
+        for (let i = 0; i < flags.length; i += 2) {
+          const key = flags[i];
+          const value = flags[i + 1];
+          if (!allowed.has(key) || value === undefined || !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) {
+            throw new Error('Opção inválida. Use --start segundos --duration segundos --width px --height px.');
+          }
+          options[key.slice(2)] = Number(value);
+        }
+        const result = mediaTools.editVideoLocal(input, output, options);
+        console.log(`Edição local concluída: ${result.outPath} (${result.metadata.width}x${result.metadata.height}, ${result.metadata.durationSeconds.toFixed(2)}s)`);
+      } else if (sub === 'hologram') {
+        const [input, requestedOutput] = args;
+        const output = requestedOutput || path.join(
+          path.dirname(path.resolve(input)),
+          path.basename(input, path.extname(input)) + '-holograma.mp4'
+        );
+        const result = mediaTools.makeHologramVideo(input, output);
+        console.log(`Efeito holográfico 2D aplicado: ${result.outPath} (${result.metadata.width}x${result.metadata.height})`);
+      } else if (sub === 'music') {
+        const [prompt, outDir = './saida-media'] = args;
+        console.log((await mediaTools.makeMusic(prompt, outDir)).outPath);
+      } else if (sub === 'sound') {
+        const [prompt, outDir = './saida-media'] = args;
+        console.log((await mediaTools.makeSound(prompt, outDir)).outPath);
+      } else {
+        console.log('Uso: gemini-code media [video|edit-video|edit-last|local-edit|hologram|music|sound] ...');
+      }
       return;
     }
 
