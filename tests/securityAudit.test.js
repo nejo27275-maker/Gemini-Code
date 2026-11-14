@@ -136,6 +136,10 @@ test('security audit: Dockerfile sem USER ou executando como root é sinalizado'
   report = auditProject(root);
   assert.ok(ids(report).includes('CONTAINER-002'));
   assert.ok(!ids(report).includes('CONTAINER-001'));
+
+  gravar(root, 'Dockerfile', 'FROM node:22 AS build\nUSER app\nFROM node:22 AS runtime\nCMD ["node", "server.js"]\n');
+  report = auditProject(root);
+  assert.ok(ids(report).includes('CONTAINER-001'), 'USER de uma etapa anterior não protege a etapa final');
 });
 
 test('security audit: inclui possíveis segredos sem copiar o valor para o relatório', (t) => {
@@ -157,12 +161,16 @@ test('security audit: arquivo de configuração acima do limite torna o resultad
   assert.ok(report.warnings.some((warning) => warning.includes('limite')));
 });
 
-test('security audit: manifesto JSON inválido não encerra a auditoria', (t) => {
+test('security audit: manifesto JSON inválido ou null não encerra a auditoria', (t) => {
   const root = projeto(t);
   gravar(root, 'package.json', '{ inválido');
 
-  const report = auditProject(root);
+  let report = auditProject(root);
   assert.equal(report.complete, true);
+  assert.ok(ids(report).includes('CFG-NODE-001'));
+
+  gravar(root, 'package.json', 'null');
+  report = auditProject(root);
   assert.ok(ids(report).includes('CFG-NODE-001'));
 });
 
@@ -198,6 +206,19 @@ test('security audit: CLI usa código 2 quando existem achados', (t) => {
   assert.ifError(result.error);
   assert.equal(result.status, 2, result.stderr);
   assert.ok(JSON.parse(result.stdout).findings.some((f) => f.id === 'SUPPLY-CHAIN-003'));
+});
+
+
+test('security audit: lockfile simbólico fora do projeto não satisfaz a checagem', { skip: process.platform === 'win32' }, (t) => {
+  const root = projeto(t);
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-audit-outside-'));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  gravar(root, 'package.json', JSON.stringify({ dependencies: { example: '1.0.0' } }));
+  gravar(outside, 'package-lock.json', '{}');
+  fs.symlinkSync(path.join(outside, 'package-lock.json'), path.join(root, 'package-lock.json'));
+
+  const report = auditProject(root);
+  assert.ok(ids(report).includes('SUPPLY-CHAIN-001'));
 });
 
 test('security audit: caminho inexistente gera erro claro', () => {
