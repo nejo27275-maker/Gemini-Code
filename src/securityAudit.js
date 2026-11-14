@@ -227,15 +227,21 @@ function auditarDockerfile(root, findings, warnings, checked, requiredNodeMajor)
   checked.push('Dockerfile');
 
   const dockerLines = raw.split(/\r?\n/);
+  const hasPackageLock = ['package-lock.json', 'npm-shrinkwrap.json'].some((name) => {
+    try {
+      const stat = fs.lstatSync(path.join(root, name));
+      return stat.isFile() && !stat.isSymbolicLink();
+    } catch { return false; }
+  });
   const hasNpmCi = dockerLines.some((line) => /^\s*RUN\s+.*\bnpm\s+ci\b/i.test(line));
-  if (!hasNpmCi) {
+  if (hasPackageLock && !hasNpmCi) {
     for (let index = 0; index < dockerLines.length; index++) {
       if (/^\s*RUN\s+.*\bnpm\s+install\b/i.test(dockerLines[index])) {
         adicionar(findings, {
           id: 'CONTAINER-NPM-001', severity: 'media', confidence: 'media',
           file: 'Dockerfile', line: index + 1,
-          title: 'Dockerfile usa npm install em vez de npm ci',
-          recommendation: 'Quando existe package-lock.json, prefira npm ci para instalar exatamente as versões bloqueadas.'
+          title: 'Dockerfile usa npm install apesar de existir lockfile',
+          recommendation: 'Prefira npm ci para instalar exatamente as versões bloqueadas no package-lock.json.'
         });
       }
     }
