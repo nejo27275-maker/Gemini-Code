@@ -234,7 +234,7 @@ test('security audit: workflow simbólico externo torna a cobertura incompleta',
   const root = projeto(t);
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-audit-workflow-outside-'));
   t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
-  gravar(outside, 'external.yml', 'permissions: write-all\\njobs: {}\\n');
+  gravar(outside, 'external.yml', 'permissions: write-all\njobs: {}\n');
   const workflowDir = path.join(root, '.github', 'workflows');
   fs.mkdirSync(workflowDir, { recursive: true });
   fs.symlinkSync(path.join(outside, 'external.yml'), path.join(workflowDir, 'linked.yml'));
