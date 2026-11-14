@@ -18,7 +18,8 @@
     "eval": "node evals/run.js",
     "eval:self-test": "node evals/run.js --self-test",
     "security:audit": "node bin/gemini-code.js security audit .",
-    "security:fuzz": "node --test tests/securityAuditFuzz.test.js"
+    "security:fuzz": "node --test tests/securityAuditFuzz.test.js",
+    "media:benchmark": "node scripts/media-benchmark.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
