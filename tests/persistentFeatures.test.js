@@ -79,6 +79,8 @@ test('project context recognizes instructions used by multiple coding agents', (
   fs.writeFileSync(path.join(root, 'KIMI.md'), 'instruções Kimi');
   fs.writeFileSync(path.join(root, 'SYSTEM.md'), 'instruções de sistema do projeto');
   trust.definir(root, 'confiar'); // este teste verifica leitura em um projeto explicitamente confiado
+  assert.equal(trust.estado(root), 'confiar', `decisão salva em ${require('../src/config').TRUST_PATH}: ${JSON.stringify(trust.ler())}`);
+  assert.equal(trust.projetoLiberado(root), true, 'decisão explícita deve liberar a pasta');
   const result = knowledge.loadKnowledge({ cwd: root, maxChars: 5000 });
   assert.ok(result.text.includes('instruções comuns'));
   assert.ok(result.text.includes('instruções Claude'));
