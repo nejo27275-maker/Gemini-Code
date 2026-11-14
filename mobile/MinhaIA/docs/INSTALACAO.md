@@ -16,6 +16,7 @@
 unzip MinhaIA.zip
 cd MinhaIA
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"  # ajuste para a pasta real do SDK
+sdkmanager --channel=3 "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.13113456"
 bash scripts/check-environment.sh
 bash scripts/bootstrap-llama.sh
 bash scripts/build-apk.sh
