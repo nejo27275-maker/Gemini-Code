@@ -5,9 +5,10 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
-const { once } = require('node:events');
 const { createSessionStore } = require('../src/sessions');
 const { createWebServer } = require('../src/webServer');
+
+const TEST_WEB_PASSWORD = 'test-secret-for-unit-tests-32-chars';
 
 async function start(options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-web-'));
@@ -99,7 +100,7 @@ test('chat web responde com erro controlado e libera a fila depois de falha do m
 
 test('exposição remota exige senha forte e HTTPS e autentica com cookie HttpOnly', async (t) => {
   assert.throws(() => createWebServer({ host: '0.0.0.0', port: 0, password: 'curta' }), /pelo menos 16 caracteres/);
-  const env = await start({ forceRemote: true, password: 'senha-de-teste-com-32-caracteres' });
+  const env = await start({ forceRemote: true, password: TEST_WEB_PASSWORD });
   t.after(env.close);
 
   const blocked = await fetch(env.base + '/api/config');
@@ -113,7 +114,7 @@ test('exposição remota exige senha forte e HTTPS e autentica com cookie HttpOn
 
   const login = await fetch(env.base + '/api/login', {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https' },
-    body: JSON.stringify({ password: 'senha-de-teste-com-32-caracteres' }),
+    body: JSON.stringify({ password: TEST_WEB_PASSWORD }),
   });
   assert.equal(login.status, 200);
   const cookie = login.headers.get('set-cookie');
@@ -126,13 +127,39 @@ test('exposição remota exige senha forte e HTTPS e autentica com cookie HttpOn
   assert.deepEqual(await config.json(), { model: 'gemini-3.6-flash', provider: 'hybrid', toolsEnabled: false });
 });
 
-test('chat web bloqueia origens cruzadas e payload acima do limite', async (t) => {
-  const env = await start({ forceRemote: true, password: 'senha-de-teste-com-32-caracteres' });
+test('chat web bloqueia origens cruzadas', async (t) => {
+  const env = await start({ forceRemote: true, password: TEST_WEB_PASSWORD });
   t.after(env.close);
   const csrf = await fetch(env.base + '/api/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: 'https://evil.example', host: '127.0.0.1:' + new URL(env.base).port, 'x-forwarded-proto': 'https' },
-    body: JSON.stringify({ password: 'senha-de-teste-com-32-caracteres' }),
+    body: JSON.stringify({ password: TEST_WEB_PASSWORD }),
   });
   assert.equal(csrf.status, 403);
+});
+test('chat web serve a página e o script estático sem expor arquivos locais', async (t) => {
+  const env = await start();
+  t.after(env.close);
+  const page = await fetch(env.base + '/');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-type'), /text\/html/);
+  assert.match(await page.text(), /Gemini Code/);
+  const script = await fetch(env.base + '/app.js');
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get('content-type'), /javascript/);
+  assert.match(await script.text(), /function sendMessage/);
+  const traversal = await fetch(env.base + '/..%2Fsrc%2Fconfig.js');
+  assert.equal(traversal.status, 404);
+});
+
+test('chat web limita corpos JSON acima de 32 KiB sem encerrar o socket abruptamente', async (t) => {
+  const env = await start();
+  t.after(env.close);
+  const response = await fetch(env.base + '/api/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'x'.repeat(40 * 1024) }),
+  });
+  assert.equal(response.status, 413);
+  assert.match((await response.json()).error, /muito grande/);
 });

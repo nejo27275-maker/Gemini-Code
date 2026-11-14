@@ -45,6 +45,23 @@ remoto; tentativas de login são limitadas. Não publique o serviço sem HTTPS,
 senha forte e controle de acesso ao servidor. O modo web é de usuário único e
 não substitui uma implantação multiusuário isolada.
 
+### Teste real opcional da API de vídeo
+
+O teste de contrato da API usa mocks e não consome créditos. Para confirmar a
+integração com uma conta real, primeiro configure sua chave localmente com
+`gemini-code config set-key SUA_CHAVE` (não a cole em chats, issues ou commits).
+Revise o consumo no Google AI Studio e só então execute:
+
+```bash
+GEMINI_CODE_MEDIA_LIVE_TEST=1 npm run media:api-smoke
+# inclui também uma edição por continuação, gerando um segundo vídeo:
+GEMINI_CODE_MEDIA_LIVE_TEST=1 npm run media:api-smoke -- --edit
+```
+
+O script grava MP4s e um relatório em
+`~/.gemini-code/media-api-smoke/`. Não é executado automaticamente no CI,
+pois chamadas reais podem consumir cotas/créditos.
+
 ## O que tem aqui
 
 - **Agente de terminal** (`gemini-code chat` / `gemini-code run`): conversa,

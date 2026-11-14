@@ -20,7 +20,8 @@
     "security:audit": "node bin/gemini-code.js security audit .",
     "security:fuzz": "node --test tests/securityAuditFuzz.test.js",
     "media:benchmark": "node scripts/media-benchmark.js",
-    "start:web": "node bin/gemini-code.js web"
+    "start:web": "node bin/gemini-code.js web",
+    "media:api-smoke": "node scripts/media-api-smoke.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

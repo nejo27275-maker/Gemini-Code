@@ -60,12 +60,6 @@ function parseCookies(req) {
   return cookieValue(req, COOKIE_NAME);
 }
 
-function safeCompare(a, b) {
-  const left = crypto.createHash('sha256').update(String(a)).digest();
-  const right = crypto.createHash('sha256').update(String(b)).digest();
-  return crypto.timingSafeEqual(left, right);
-}
-
 function readJson(req, limit = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const declared = Number(req.headers['content-length'] || 0);
@@ -75,17 +69,23 @@ function readJson(req, limit = MAX_BODY_BYTES) {
       return;
     }
     let size = 0;
+    let oversized = false;
     const chunks = [];
     req.on('data', (chunk) => {
+      if (oversized) return;
       size += chunk.length;
       if (size > limit) {
-        reject(Object.assign(new Error('Corpo da requisição muito grande.'), { status: 413 }));
-        req.destroy();
+        oversized = true;
+        chunks.length = 0;
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
+      if (oversized) {
+        reject(Object.assign(new Error('Corpo da requisição muito grande.'), { status: 413 }));
+        return;
+      }
       try {
         const raw = Buffer.concat(chunks).toString('utf8');
         resolve(raw ? JSON.parse(raw) : {});
@@ -128,7 +128,6 @@ function createWebServer(options = {}) {
   const loginSessions = new Map();
   const loginAttempts = new Map();
   let busy = false;
-  const config = loadConfig();
   const passwordDigest = remote ? crypto.createHash('sha256').update(password).digest() : null;
 
   function currentLogin(req) {
