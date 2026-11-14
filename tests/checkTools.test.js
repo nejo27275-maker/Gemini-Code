@@ -218,7 +218,7 @@ test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e red
   assert.ok(command.args.includes('--ro-bind') && command.args.includes('/'), 'sistema de arquivos do host fica somente leitura');
   assert.ok(command.args.includes('--tmpfs') && command.args.includes('/home'), 'HOME do host fica oculto');
   assert.ok(command.args.includes('--bind') && command.args.includes(dir), 'somente o workspace é montado para escrita');
-  assert.ok(command.args.includes('/tmp/workspace'));
+  assert.ok(command.args.includes('/dev/shm/gemini-workspace'));
   assert.ok(command.args.includes('--clearenv'), 'o ambiente do processo é reconstruído por allowlist');
   assert.equal(command.args.at(-3), process.execPath);
   assert.deepEqual(command.args.slice(-2), ['-e', 'process.exit(0)']);
