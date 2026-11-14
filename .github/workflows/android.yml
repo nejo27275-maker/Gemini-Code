@@ -41,12 +41,11 @@ jobs:
       - name: Set up Android SDK, NDK and CMake
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: |
-            platform-tools
-            platforms;android-36
-            build-tools;36.0.0
-            ndk;29.0.13113456
-            cmake;3.31.6
+          packages: ''
+
+      - name: Install pinned Android SDK packages
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
 
       - name: Check toolchain
         run: |
