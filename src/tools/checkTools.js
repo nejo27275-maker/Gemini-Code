@@ -33,6 +33,85 @@ const VARIAVEIS_TESTE_PERMITIDAS = [
   'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM'
 ];
 
+function localizarExecutavel(nome, searchPath = process.env.PATH || '') {
+  if (typeof nome !== 'string' || !nome) return null;
+  const candidates = path.isAbsolute(nome)
+    ? [nome]
+    : searchPath.split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, nome));
+  for (const candidate of candidates) {
+    try {
+      if (fs.statSync(candidate).isFile()) {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        return fs.realpathSync(candidate);
+      }
+    } catch { /* tenta o próximo diretório */ }
+  }
+  return null;
+}
+
+function dentroDe(caminho, raiz) {
+  const relative = path.relative(raiz, caminho);
+  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+}
+
+function construirExecucaoBubblewrap(comando, cwd, env, bubblewrapPath) {
+  if (process.platform !== 'linux') {
+    throw new Error('sandbox Bubblewrap disponível somente em Linux; nenhum comando foi executado.');
+  }
+  const resolvedCwd = fs.realpathSync(path.resolve(cwd));
+  if (!fs.statSync(resolvedCwd).isDirectory()) throw new Error('workspace do sandbox não é uma pasta válida.');
+
+  const bwrap = bubblewrapPath || localizarExecutavel('bwrap', env.PATH);
+  if (!bwrap) throw new Error('Bubblewrap (bwrap) não está instalado ou não está no PATH; sandbox obrigatório não executado.');
+  const resolvedBwrap = fs.realpathSync(bwrap);
+  const bin = localizarExecutavel(comando.bin, env.PATH);
+  if (!bin) throw new Error('Executável não encontrado no PATH seguro do sandbox: ' + comando.bin);
+
+  const homeRoots = ['/home', '/root'];
+  if (homeRoots.some((root) => dentroDe(bin, root))) {
+    throw new Error('Executável está dentro do HOME do host, que ficará oculto pelo sandbox.');
+  }
+
+  const pathEntries = (env.PATH || '').split(path.delimiter).filter((entry) => {
+    if (!path.isAbsolute(entry)) return false;
+    const resolved = path.resolve(entry);
+    return !homeRoots.some((root) => dentroDe(resolved, root)) && fs.existsSync(resolved);
+  });
+  const binaryDir = path.dirname(bin);
+  if (!pathEntries.includes(binaryDir)) pathEntries.unshift(binaryDir);
+  const safePath = [...new Set(pathEntries)].join(path.delimiter);
+
+  const args = [
+    '--die-with-parent', '--new-session', '--unshare-all',
+    '--ro-bind', '/', '/',
+    '--tmpfs', '/tmp',
+    '--dir', '/tmp/workspace',
+    '--bind', resolvedCwd, '/tmp/workspace'
+  ];
+  for (const hidden of ['/home', '/root', '/run']) {
+    if (fs.existsSync(hidden)) args.push('--tmpfs', hidden);
+  }
+  args.push(
+    '--proc', '/proc',
+    '--dev', '/dev',
+    '--dir', '/tmp/gemini-code-home',
+    '--chdir', '/tmp/workspace',
+    '--clearenv',
+    '--setenv', 'PATH', safePath,
+    '--setenv', 'HOME', '/tmp/gemini-code-home',
+    '--setenv', 'USERPROFILE', '/tmp/gemini-code-home',
+    '--setenv', 'TMPDIR', '/tmp',
+    '--setenv', 'TMP', '/tmp',
+    '--setenv', 'TEMP', '/tmp',
+    '--setenv', 'CI', 'true'
+  );
+  for (const key of ['LANG', 'LC_ALL', 'LC_CTYPE', 'TERM']) {
+    if (env[key] !== undefined) args.push('--setenv', key, env[key]);
+  }
+  args.push('--', bin, ...comando.args);
+  return { bin: resolvedBwrap, args, sandboxed: true };
+}
+
 function criarAmbienteDeTeste() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-checks-'));
   const env = {};
@@ -107,7 +186,7 @@ function executarArquivo(bin, args, options, callback) {
   return execFile(bin, args, { ...options, shell: false }, callback);
 }
 
-function rodar(comando, cwd) {
+function rodar(comando, cwd, { sandbox = false } = {}) {
   return new Promise((resolve) => {
     if (!comando || typeof comando.bin !== 'string' || !Array.isArray(comando.args)
       || !comando.args.every((arg) => typeof arg === 'string')) {
@@ -138,8 +217,24 @@ function rodar(comando, cwd) {
       resolve(resultado);
     };
 
+    let execucao = { bin: comando.bin, args: comando.args, sandboxed: false };
+    if (sandbox) {
+      try {
+        execucao = construirExecucaoBubblewrap(comando, cwd, ambiente.env);
+      } catch (error) {
+        concluir({
+          ok: false,
+          ignorado: null,
+          saida: 'Execução bloqueada: ' + error.message,
+          motivo: 'sandbox indisponível',
+          sandboxed: false
+        });
+        return;
+      }
+    }
+
     try {
-      executarArquivo(comando.bin, comando.args, {
+      executarArquivo(execucao.bin, execucao.args, {
         cwd,
         timeout: TIMEOUT_MS,
         maxBuffer: MAX_BUFFER,
@@ -158,6 +253,7 @@ function rodar(comando, cwd) {
           ok: !err || !!ignorado,
           ignorado,
           saida,
+          sandboxed: execucao.sandboxed,
           motivo: err ? (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'saída grande demais' : err.killed ? 'timeout' : 'exit code ' + (err.code ?? '?')) : null
         });
       });
@@ -166,7 +262,8 @@ function rodar(comando, cwd) {
         ok: false,
         ignorado: null,
         saida: error.message,
-        motivo: 'falha ao iniciar verificação'
+        motivo: 'falha ao iniciar verificação',
+        sandboxed: execucao.sandboxed
       });
     }
   });
@@ -184,6 +281,7 @@ const declarations = [
       type: 'object',
       properties: {
         cwd: { type: 'string', description: 'Diretório do projeto a verificar (padrão: diretório atual)' },
+        sandbox: { type: 'boolean', description: 'Quando true, exige Bubblewrap em Linux; oculta HOME/ROOT do host, monta o host como somente leitura, deixa gravável apenas o workspace e desativa a rede. Falha sem executar se indisponível. Testes que dependem de rede local podem falhar.' },
       },
     },
   },
@@ -247,10 +345,11 @@ async function execute(name, args) {
   let algumFalhou = false;
   for (const comando of comandos) {
     const { label } = comando;
-    const resultado = await rodar(comando, cwd);
+    const resultado = await rodar(comando, cwd, { sandbox: args.sandbox === true });
     if (!resultado.ok) algumFalhou = true;
+    const isolamento = resultado.sandboxed ? 'Bubblewrap ativo' : 'sem sandbox de sistema operacional';
     partes.push(
-      `--- ${label} (${resultado.ignorado ? `ignorado: ${resultado.ignorado}` : resultado.ok ? 'passou' : `falhou: ${resultado.motivo}`}) ---\n${resultado.saida}`
+      `--- ${label} (${resultado.ignorado ? `ignorado: ${resultado.ignorado}` : resultado.ok ? 'passou' : `falhou: ${resultado.motivo}`}; ${isolamento}) ---\n${resultado.saida}`
     );
   }
   const cabecalho = algumFalhou
@@ -259,4 +358,4 @@ async function execute(name, args) {
   return `${cabecalho}\n\n${partes.join('\n\n')}`;
 }
 
-module.exports = { declarations, execute, detectarComandos, rodar, sessao, criarAmbienteDeTeste, VARIAVEIS_TESTE_PERMITIDAS };
+module.exports = { declarations, execute, detectarComandos, rodar, sessao, criarAmbienteDeTeste, VARIAVEIS_TESTE_PERMITIDAS, construirExecucaoBubblewrap, localizarExecutavel };
