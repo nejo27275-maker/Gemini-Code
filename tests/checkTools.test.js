@@ -194,3 +194,47 @@ test('run_checks mascara tokens que um script de projeto imprima na saída', asy
   assert.equal(resultado.saida.includes(token), false, 'o token original não pode chegar à resposta da ferramenta');
   assert.match(resultado.saida, /segredo omitido/);
 });
+
+test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e rede isolada', { skip: process.platform !== 'linux' }, (t) => {
+  const dir = pastaTemp();
+  const bwrapDir = pastaTemp();
+  const fakeBwrap = path.join(bwrapDir, 'bwrap');
+  fs.writeFileSync(fakeBwrap, '#!/bin/sh\\nexit 0\\n');
+  fs.chmodSync(fakeBwrap, 0o755);
+
+  const { construirExecucaoBubblewrap } = require('../src/tools/checkTools');
+  const command = construirExecucaoBubblewrap({
+    bin: process.execPath,
+    args: ['-e', 'process.exit(0)']
+  }, dir, {
+    PATH: process.env.PATH || '/usr/bin:/bin',
+    LANG: 'C.UTF-8',
+    GITHUB_TOKEN: 'nao-deve-ser-passado'
+  }, fakeBwrap);
+
+  assert.equal(command.sandboxed, true);
+  assert.equal(command.bin, fs.realpathSync(fakeBwrap));
+  assert.ok(command.args.includes('--unshare-all'), 'rede e namespaces não são compartilhados');
+  assert.ok(command.args.includes('--ro-bind') && command.args.includes('/'), 'sistema de arquivos do host fica somente leitura');
+  assert.ok(command.args.includes('--tmpfs') && command.args.includes('/home'), 'HOME do host fica oculto');
+  assert.ok(command.args.includes('--bind') && command.args.includes(dir), 'somente o workspace é montado para escrita');
+  assert.ok(command.args.includes('/tmp/workspace'));
+  assert.ok(command.args.includes('--clearenv'), 'o ambiente do processo é reconstruído por allowlist');
+  assert.equal(command.args.at(-3), process.execPath);
+  assert.deepEqual(command.args.slice(-2), ['-e', 'process.exit(0)']);
+});
+
+test('sandbox Bubblewrap obrigatório falha fechado quando o executável solicitado não existe', async () => {
+  const dir = pastaTemp();
+  const { rodar } = require('../src/tools/checkTools');
+  const result = await rodar({
+    label: 'missing-binary',
+    bin: 'gemini-code-executable-that-does-not-exist',
+    args: ['--version']
+  }, dir, { sandbox: true });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.sandboxed, false);
+  assert.equal(result.motivo, 'sandbox indisponível');
+  assert.match(result.saida, /não encontrado|não está instalado/);
+});
