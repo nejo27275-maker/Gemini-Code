@@ -10,7 +10,7 @@
 | `INTERNET` no manifesto | PASSOU | Nenhuma permissão `INTERNET` no manifesto app. |
 | Patcher do llama.cpp: caminho normal, cancelamento e erro | AUTOMATIZADO | Testes de regressão verificam os três caminhos. |
 | Patcher do llama.cpp: idempotência e drift | AUTOMATIZADO | Segunda execução não altera o arquivo; upstream inesperado é rejeitado sem escrita parcial. |
-| Toolchain Android em CI | AGUARDANDO EXECUÇÃO | Workflow `.github/workflows/android.yml` instala JDK 17, SDK Platform 37, NDK e CMake fixados. |
+| Toolchain Android em CI | AGUARDANDO EXECUÇÃO | Workflow `.github/workflows/android.yml` instala JDK 17, SDK Platform 37.2, NDK e CMake fixados. |
 | Compilação Kotlin/NDK e APK debug | AGUARDANDO EXECUÇÃO | Só considerar aprovado depois do workflow Android ficar verde. |
 | Testes unitários Kotlin | AGUARDANDO EXECUÇÃO | Executados por `scripts/build-apk.sh` via Gradle. |
 | Integridade/assinatura do APK | AGUARDANDO EXECUÇÃO | O workflow verifica ZIP, package name, assinatura e SHA-256. |
@@ -41,7 +41,7 @@ O parser de XML usa `defusedxml` fixado por hash e rejeita DTD, entidades intern
 
 O workflow `Android APK` deve concluir todas estas etapas antes de a compilação ser marcada como aprovada:
 
-1. Instalar JDK 17, Android Platform 37, Build Tools 36.0.0, NDK `29.0.13113456` e CMake `3.31.6`.
+1. Instalar JDK 17, Android Platform 37.2, Build Tools 36.0.0, NDK `29.0.13113456` e CMake `3.31.6`.
 2. Clonar a revisão fixada de `ggml-org/llama.cpp` e aplicar os patches Kotlin/nativos verificados.
 3. Executar `assembleDebug` e `testDebugUnitTest`.
 4. Conferir o package name, integridade ZIP e assinatura do APK.
