@@ -9,6 +9,7 @@ const path = require('node:path');
 const {
   listSkills,
   readSkill,
+  execute,
   MAX_SKILL_FILE_BYTES,
 } = require('../src/skills/loader');
 
@@ -108,5 +109,32 @@ test('listSkills ignora diretórios-raiz simbólicos', (t) => {
   } finally {
     try { fs.unlinkSync(linkRaiz); } catch { /* link não criado */ }
     fs.rmSync(raiz, { recursive: true, force: true });
+  }
+});
+
+
+test('read_skill só lê skills descobertas em pastas permitidas', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-arbitrary-skill-'));
+  try {
+    const arbitrary = path.join(tmp, 'SKILL.md');
+    fs.writeFileSync(arbitrary, [
+      '---',
+      'name: arbitrary-file',
+      'description: Não é uma skill instalada',
+      '---',
+      '',
+      'Conteúdo fora de uma pasta de skills.',
+    ].join('\n'));
+
+    const denied = await execute('read_skill', { path: arbitrary });
+    assert.match(denied, /Bloqueado: read_skill só pode ler SKILL\.md descoberta/);
+
+    const projectSkills = path.resolve(__dirname, '..', 'skills');
+    const cyberDefense = listSkills([projectSkills]).find((item) => item.name === 'cyber-defense');
+    assert.ok(cyberDefense);
+    const allowed = await execute('read_skill', { path: cyberDefense.path });
+    assert.match(allowed, /hardening/i);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
