@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 const { loadConfig } = require('../config');
 const { ask } = require('../ui/prompt');
 const { paraExibir } = require('../ui/textoSeguro');
@@ -73,19 +73,19 @@ function detectarComandos(cwd) {
       // v0.3.7: o `npm init` gera "test": "echo \"Error: no test specified\" && exit 1".
       // Rodar isso sempre "falhava" e mandava o agente atrás de um erro
       // que não existe — script de teste de mentira não conta.
-      if (scripts.test && !/no test specified/i.test(scripts.test)) comandos.push({ label: 'npm test', cmd: 'npm test' });
-      if (scripts.lint) comandos.push({ label: 'npm run lint', cmd: 'npm run lint' });
+      if (scripts.test && !/no test specified/i.test(scripts.test)) comandos.push({ label: 'npm test', cmd: 'npm test', bin: process.platform === 'win32' ? 'npm.cmd' : 'npm', args: ['test'] });
+      if (scripts.lint) comandos.push({ label: 'npm run lint', cmd: 'npm run lint', bin: process.platform === 'win32' ? 'npm.cmd' : 'npm', args: ['run', 'lint'] });
     } catch { /* package.json inválido: ignora este marcador */ }
   }
   if (tem('pytest.ini') || tem('pyproject.toml') || tem('setup.py') || tem('requirements.txt')) {
-    comandos.push({ label: 'pytest', cmd: 'python3 -m pytest -q' });
+    comandos.push({ label: 'pytest', cmd: 'python3 -m pytest -q', bin: process.platform === 'win32' ? 'python' : 'python3', args: ['-m', 'pytest', '-q'] });
   }
   // v0.3.8: sem alvo "test" o make falha com "No rule to make target" — o mesmo
   // tipo de falso alarme que a v0.3.7 corrigiu no npm/pytest.
   if (tem('Makefile')) {
     try {
       if (/^test\s*:/m.test(fs.readFileSync(path.join(cwd, 'Makefile'), 'utf8'))) {
-        comandos.push({ label: 'make test', cmd: 'make test' });
+        comandos.push({ label: 'make test', cmd: 'make test', bin: 'make', args: ['test'] });
       }
     } catch { /* Makefile ilegível: ignora */ }
   }
@@ -93,8 +93,32 @@ function detectarComandos(cwd) {
   return comandos;
 }
 
-function rodar(cmd, cwd) {
+// Executa apenas vetores de comando criados pelos detectores acima.
+// Em POSIX, execFile usa shell:false; no Windows, somente .cmd/.bat fixos
+// passam pelo cmd.exe porque o Windows não os executa diretamente.
+function executarArquivo(bin, args, options, callback) {
+  if (process.platform === 'win32' && /\\.(?:cmd|bat)$/i.test(bin)) {
+    const comspec = process.env.ComSpec || 'cmd.exe';
+    // bin e args vêm exclusivamente de constantes internas do detector.
+    const commandLine = [bin, ...args].join(' ');
+    return execFile(comspec, ['/d', '/s', '/c', commandLine], options, callback);
+  }
+  return execFile(bin, args, { ...options, shell: false }, callback);
+}
+
+function rodar(comando, cwd) {
   return new Promise((resolve) => {
+    if (!comando || typeof comando.bin !== 'string' || !Array.isArray(comando.args)
+      || !comando.args.every((arg) => typeof arg === 'string')) {
+      resolve({
+        ok: false,
+        ignorado: null,
+        saida: 'Comando interno inválido: esperado executável e lista de argumentos.',
+        motivo: 'comando rejeitado'
+      });
+      return;
+    }
+
     let ambiente;
     try {
       ambiente = criarAmbienteDeTeste();
@@ -114,7 +138,7 @@ function rodar(cmd, cwd) {
     };
 
     try {
-      exec(cmd, {
+      executarArquivo(comando.bin, comando.args, {
         cwd,
         timeout: TIMEOUT_MS,
         maxBuffer: MAX_BUFFER,
@@ -122,12 +146,10 @@ function rodar(cmd, cwd) {
         windowsHide: true,
         env: ambiente.env
       }, (err, stdout, stderr) => {
-        const saida = [stdout, stderr].filter(Boolean).join('\n').trim() || '(sem saída)';
-        // v0.3.7: nem todo exit code != 0 é falha do código do usuário.
-        // - pytest sai com 5 quando não encontrou nenhum teste;
-        // - "No module named pytest" = ferramenta não instalada, não teste quebrado.
+        let saida = [stdout, stderr].filter(Boolean).join('\\n').trim() || '(sem saída)';
+        if (err && err.code === 'ENOENT') saida = 'Executável não encontrado: ' + comando.bin;
         let ignorado = null;
-        if (err && /pytest/.test(cmd)) {
+        if (err && comando.label === 'pytest') {
           if (err.code === 5) ignorado = 'nenhum teste encontrado';
           else if (/No module named pytest/i.test(saida)) ignorado = 'pytest não está instalado (pip install pytest)';
         }
@@ -222,8 +244,9 @@ async function execute(name, args) {
 
   const partes = [];
   let algumFalhou = false;
-  for (const { label, cmd } of comandos) {
-    const resultado = await rodar(cmd, cwd);
+  for (const comando of comandos) {
+    const { label } = comando;
+    const resultado = await rodar(comando, cwd);
     if (!resultado.ok) algumFalhou = true;
     partes.push(
       `--- ${label} (${resultado.ignorado ? `ignorado: ${resultado.ignorado}` : resultado.ok ? 'passou' : `falhou: ${resultado.motivo}`}) ---\n${resultado.saida}`
