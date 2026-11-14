@@ -326,7 +326,7 @@ test('de verdade (v0.50.1): vídeo HDR (HLG, 10 bits) vira SDR BT.709 no editar,
   const enc = spawnSync(ffmpeg, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout;
   if (!/\slibx265\s/.test(enc)) { t.skip('este ffmpeg não tem o libx265 para criar o vídeo HDR de teste'); return; }
   const hdr = p('hdr.mp4');
-  lavfi(['-f', 'lavfi', '-i', 'testsrc2=duration=2:size=640x360:rate=30', '-vf', 'format=yuv420p10le', '-c:v', 'libx265', '-x265-params', 'log-level=error',
+  lavfi(['-f', 'lavfi', '-i', 'testsrc2=duration=2:size=640x360:rate=30', '-vf', 'format=yuv420p10le', '-c:v', 'libx265', '-x265-params', 'log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc',
     '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc'], hdr);
   assert.equal((await ve.info(hdr)).hdr, 'hlg');
   const descrever = (f) => spawnSync(ffmpeg, ['-hide_banner', '-i', f], { encoding: 'utf8' }).stderr.match(/Video: .*/)[0];
