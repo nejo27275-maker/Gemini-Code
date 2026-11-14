@@ -324,7 +324,7 @@ async function editVideoFile(inputPath, prompt, outDir, {
   const data = await callInteraction({
     model,
     input: [
-      { type: 'video', uri: file.uri, mime_type: file.mimeType },
+      { type: 'document', uri: file.uri },
       { type: 'text', text: prompt }
     ],
     generation_config: { video_config: { task: 'edit' } },
