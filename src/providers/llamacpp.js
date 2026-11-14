@@ -263,7 +263,7 @@ function compactarSistema(texto, maxChars) {
       continue;
     }
 
-    const aviso = conjuntoConhecimento(paragrafo)
+    const aviso = conjuntoConhecimento.has(paragrafo)
       ? '\n[... restante do conhecimento omitido para caber no contexto local ...]'
       : '\n[... instruções adicionais omitidas para caber no contexto local ...]';
     const manter = Math.max(0, espaco - aviso.length);
