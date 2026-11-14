@@ -213,14 +213,20 @@ function compactarSistema(texto, maxChars) {
   const limpo = partes.join('\n\n');
   if (limpo.length <= limite) return limpo;
 
-  // Em contexto curto, a política de segurança tem prioridade sobre persona,
-  // metadados de projeto, histórico de conhecimento e instruções operacionais.
   const critica = (p) =>
     p.startsWith('POLÍTICA DE CONFIANÇA E RESISTÊNCIA A PROMPT INJECTION:') ||
     p.startsWith('REGRAS INVARIÁVEIS APÓS O CONTEXTO PERSONALIZADO:');
   const prioritarios = partes.filter(critica);
-  const restantes = partes.filter((p) => !critica(p));
-  const ordenados = [...prioritarios, ...restantes];
+
+  // A base de conhecimento explícita do usuário continua útil no modelo local.
+  // Preservamos seu início depois das regras críticas, antes de persona longa.
+  const indiceConhecimento = partes.findIndex((p) =>
+    p.startsWith('Conhecimento fixo de referência sobre o usuário e os projetos dele')
+  );
+  const conhecimento = indiceConhecimento >= 0 ? partes.slice(indiceConhecimento) : [];
+  const conjuntoConhecimento = new Set(conhecimento);
+  const restantes = partes.filter((p) => !critica(p) && !conjuntoConhecimento.has(p));
+  const ordenados = [...prioritarios, ...conhecimento, ...restantes];
 
   let resultado = '';
   for (const paragrafo of ordenados) {
@@ -233,9 +239,11 @@ function compactarSistema(texto, maxChars) {
       continue;
     }
 
-    // Se a política crítica não couber inteira, preserva o prefixo mais
-    // importante em vez de deixar um texto de persona ocupar esse espaço.
-    if (critica(paragrafo)) resultado += separador + paragrafo.slice(0, espaco);
+    const aviso = conjuntoConhecimento.has(paragrafo)
+      ? '\n[... restante do conhecimento omitido para caber no contexto local ...]'
+      : '\n[... instruções adicionais omitidas para caber no contexto local ...]';
+    const manter = Math.max(0, espaco - aviso.length);
+    resultado += separador + paragrafo.slice(0, manter) + (manter > 0 ? aviso.slice(0, espaco - manter) : paragrafo.slice(0, espaco));
     break;
   }
   return resultado;
