@@ -23,6 +23,28 @@ O script pede que `termux-setup-storage` já tenha sido executado e usa o armaze
 
 O modelo GGUF é o mesmo, mas os históricos e as memórias do CLI e do app ainda são independentes. A integração não compila o APK automaticamente nem afirma funcionamento no Galaxy A55 sem build e teste no aparelho. Veja `docs/MINHAIA_INTEGRACAO.md`.
 
+## Chat web com histórico (v0.44.0)
+
+Inicie a interface de navegador:
+
+```bash
+npm run start:web
+# ou: node bin/gemini-code.js web --host 127.0.0.1 --port 8787
+```
+
+Abra `http://127.0.0.1:8787`. O chat reutiliza as sessões persistentes de
+`~/.gemini-code/sessions.json`, com criação, abertura e exclusão de conversas
+pelo navegador. A interface é responsiva e não envia a chave da API ao cliente.
+No chat web, chamadas de ferramentas ficam desabilitadas: ele conversa com o
+modelo, mas não executa shell, não altera arquivos e não acessa ferramentas MCP.
+
+Para expor em um servidor, configure `GEMINI_CODE_WEB_HOST=0.0.0.0`,
+`GEMINI_CODE_WEB_PASSWORD` com pelo menos 16 caracteres e um proxy reverso
+com HTTPS. O navegador usa cookie HttpOnly, SameSite=Strict e Secure no modo
+remoto; tentativas de login são limitadas. Não publique o serviço sem HTTPS,
+senha forte e controle de acesso ao servidor. O modo web é de usuário único e
+não substitui uma implantação multiusuário isolada.
+
 ## O que tem aqui
 
 - **Agente de terminal** (`gemini-code chat` / `gemini-code run`): conversa,

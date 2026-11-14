@@ -19,7 +19,8 @@
     "eval:self-test": "node evals/run.js --self-test",
     "security:audit": "node bin/gemini-code.js security audit .",
     "security:fuzz": "node --test tests/securityAuditFuzz.test.js",
-    "media:benchmark": "node scripts/media-benchmark.js"
+    "media:benchmark": "node scripts/media-benchmark.js",
+    "start:web": "node bin/gemini-code.js web"
   },
   "dependencies": {
     "ws": "^8.18.0"

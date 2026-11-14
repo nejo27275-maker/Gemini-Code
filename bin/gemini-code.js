@@ -45,6 +45,7 @@ const aliadosCommands = require('../src/personalAgentCommands');
 // v0.43.2: a resposta do modelo vai ao terminal sem sequências de controle (OSC 52, ESC[2J...).
 const { paraTerminal } = require('../src/ui/textoSeguro');
 const { INSTRUCAO_MODO_CIENCIA } = require('../src/modoCiencia');
+const { startWebServer } = require('../src/webServer');
 
 const [, , cmd, ...rest] = process.argv;
 
@@ -78,6 +79,7 @@ Uso:
   gemini-code run [--profile coder|explore|plan|review|test] [--checkpoint] "instrução"  Executa com perfil e salva artefato
   gemini-code run --json [--imagem foto.png] "instrução"   Saída JSON para scripts/CI; --imagem manda imagem (repetível)
   gemini-code profiles list|show NOME        Lista perfis e permissões reais do executor
+  gemini-code web [--host HOST] [--port PORT]  Abre o chat web com histórico
   gemini-code sessions list|new|show|use|delete  Gerencia sessões persistentes
   gemini-code checkpoints create|list|restore    Checkpoints locais com restauração segura
   gemini-code artifacts list|show               Consulta relatórios e resultados salvos
@@ -1353,6 +1355,23 @@ async function main() {
       const { text } = await runOnce(pergunta, { extraSystemInstruction: INSTRUCAO_MODO_CIENCIA });
       console.log(paraTerminal(text));
       toolsIndex.stopMcp();
+      return;
+    }
+
+    case 'web': {
+      const hostIndex = rest.indexOf('--host');
+      const portIndex = rest.indexOf('--port');
+      const host = hostIndex >= 0 ? rest[hostIndex + 1] : undefined;
+      const port = portIndex >= 0 ? Number(rest[portIndex + 1]) : undefined;
+      if ((hostIndex >= 0 && !host) || (portIndex >= 0 && (!Number.isInteger(port) || port < 0 || port > 65535))) {
+        console.log('Uso: gemini-code web [--host 127.0.0.1] [--port 8787]');
+        process.exitCode = 1;
+        return;
+      }
+      const app = await startWebServer({ host, port });
+      const close = () => app.close().catch(() => {});
+      process.once('SIGINT', close);
+      process.once('SIGTERM', close);
       return;
     }
 
