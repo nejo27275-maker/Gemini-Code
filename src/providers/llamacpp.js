@@ -233,7 +233,6 @@ function compactarSistema(texto, maxChars) {
   const essenciais = partes.filter((p) =>
     p.includes('Você é o gemini-code') || p.includes('run_checks')
   );
-  const conjuntoEssencial = new Set(essenciais);
   const conjuntosPrioritarios = new Set([...politicaPrincipal, ...politicaFinal, ...conhecimento, ...essenciais]);
   const conjuntoConhecimento = new Set(conhecimento);
   const restantes = partes.filter((p) => !conjuntosPrioritarios.has(p));
