@@ -239,6 +239,17 @@ function compactarSistema(texto, maxChars) {
       continue;
     }
 
+    // Não corte persona ou manifesto não confiável no meio: um prefixo pode
+    // conter apenas a tentativa de override e perder o contexto que a limita.
+    if (
+      paragrafo.startsWith('CONTEXTO ADICIONAL DA PERSONA ') ||
+      paragrafo.startsWith('Metadados técnicos do projeto ')
+    ) {
+      const aviso = '\n[... contexto não confiável omitido para preservar o contexto local ...]';
+      if (aviso.length <= espaco) resultado += separador + aviso;
+      break;
+    }
+
     const aviso = conjuntoConhecimento.has(paragrafo)
       ? '\n[... restante do conhecimento omitido para caber no contexto local ...]'
       : '\n[... instruções adicionais omitidas para caber no contexto local ...]';
