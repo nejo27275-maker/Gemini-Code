@@ -9,14 +9,23 @@ const { spawn } = require('child_process');
 const { loadMcpServers } = require('../config');
 const { paraExibir } = require('../ui/textoSeguro');
 
-// v0.41.0: o servidor MCP (muitas vezes de terceiros) herdava o process.env inteiro, inclusive
-// as chaves do PRÓPRIO gemini-code. Estas saem; o que o servidor precisar vai no "env" dele no
-// mcp.json. Outras variáveis do seu shell (ex.: GITHUB_TOKEN) continuam herdadas de propósito.
-const SEGREDOS_DO_GEMINI_CODE = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_CODE_OPENAI_KEY', 'ROUTINE_API_TOKEN'];
+// Servidores MCP stdio podem ser implementações de terceiros e executam como subprocessos.
+// Herde somente o ambiente básico necessário para localizar/iniciar o processo. Tokens de GitHub,
+// cloud, SSH-agent, NODE_OPTIONS e chaves de modelos não são enviados implicitamente; variáveis
+// adicionais devem ser autorizadas individualmente no campo "env" do mcp.json.
+const AMBIENTE_MCP_PERMITIDO = new Set([
+  'PATH', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+  'TMPDIR', 'TMP', 'TEMP',
+  'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATHEXT',
+  'APPDATA', 'LOCALAPPDATA',
+  'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM',
+]);
 
 function ambienteSemSegredosDoGeminiCode(env = process.env) {
-  const limpo = { ...env };
-  for (const nome of SEGREDOS_DO_GEMINI_CODE) delete limpo[nome];
+  const limpo = {};
+  for (const [nome, valor] of Object.entries(env)) {
+    if (AMBIENTE_MCP_PERMITIDO.has(nome.toUpperCase())) limpo[nome] = valor;
+  }
   return limpo;
 }
 
