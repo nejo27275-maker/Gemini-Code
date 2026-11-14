@@ -213,6 +213,21 @@ function createWebServer(options = {}) {
       }
     }
 
+    if (req.method === 'GET' && pathname === '/app.js') {
+      try {
+        const script = fs.readFileSync(path.join(WEB_ROOT, 'app.js'));
+        res.writeHead(200, {
+          'Content-Type': 'text/javascript; charset=utf-8',
+          'Content-Length': script.length,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return res.end(script);
+      } catch {
+        return json(res, 500, { error: 'Script da interface web não encontrado.' });
+      }
+    }
+
     if (req.method === 'POST' && pathname === '/api/login') {
       if (!remote) return json(res, 200, { ok: true });
       if (!requireSecureTransport(req)) return json(res, 426, { error: 'Acesso remoto exige HTTPS no proxy.' });
@@ -242,7 +257,7 @@ function createWebServer(options = {}) {
       return json(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader(id, SESSION_TTL_MS / 1000) });
     }
 
-    if (req.method === 'POST' && pathname !== '/api/login' && !originAllowed(req)) {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && pathname !== '/api/login' && !originAllowed(req)) {
       return json(res, 403, { error: 'Origem não autorizada.' });
     }
     if (remote && !requireSecureTransport(req)) {

@@ -52,7 +52,8 @@ function renderShell(){
   const toggle=el('button',{className:'mobile-toggle',text:'☰',onclick:()=>sidebar.classList.toggle('open')});
   const title=el('div',{className:'top-title',id:'title',text:'Nova conversa'});
   const status=el('div',{className:'status',id:'status',text:'Conectado'});
-  top.append(toggle,title,status);
+  const remove=el('button',{className:'delete',id:'delete',text:'Excluir',onclick:deleteCurrentSession});
+  top.append(toggle,title,remove,status);
   const messages=el('section',{className:'messages',id:'messages','aria-live':'polite'});
   const composerWrap=el('div',{className:'composer-wrap'});
   const composer=el('form',{className:'composer',id:'composer'});
@@ -94,6 +95,15 @@ async function openSession(id){
     state.currentId=id; document.getElementById('title').textContent=data.session.name||'Conversa';
     renderMessages(data.history||[]); await refreshSessions();
     document.getElementById('sidebar').classList.remove('open');
+  }catch(error){setStatus(error.message);}
+}
+async function deleteCurrentSession(){
+  if(!state.currentId||!window.confirm('Excluir esta conversa permanentemente?'))return;
+  const id=state.currentId;
+  try{
+    await api('/api/sessions/'+encodeURIComponent(id),{method:'DELETE'});
+    state.currentId=null;await refreshSessions();
+    if(state.sessions.length)await openSession(state.sessions[0].id);else await createSession();
   }catch(error){setStatus(error.message);}
 }
 async function createSession(){
