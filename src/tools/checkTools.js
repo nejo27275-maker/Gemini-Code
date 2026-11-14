@@ -14,6 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { exec } = require('child_process');
 const { loadConfig } = require('../config');
 const { ask } = require('../ui/prompt');
@@ -21,6 +22,43 @@ const { paraExibir } = require('../ui/textoSeguro');
 
 const TIMEOUT_MS = 120000;
 const MAX_BUFFER = 1024 * 1024 * 10;
+
+// Scripts de teste pertencem ao projeto e podem ser arbitrários. Mesmo após
+// confiança/aprovação, não devem herdar tokens do processo do Gemini Code.
+// HOME temporário também evita ler credenciais/configurações do usuário via
+// ~/.npmrc, ~/.gitconfig e arquivos equivalentes.
+const VARIAVEIS_TESTE_PERMITIDAS = [
+  'PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATHEXT',
+  'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM'
+];
+
+function criarAmbienteDeTeste() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-checks-'));
+  const env = {};
+  for (const key of VARIAVEIS_TESTE_PERMITIDAS) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  env.HOME = home;
+  env.USERPROFILE = home;
+  env.TMPDIR = os.tmpdir();
+  env.TMP = os.tmpdir();
+  env.TEMP = os.tmpdir();
+  env.APPDATA = path.join(home, 'AppData', 'Roaming');
+  env.LOCALAPPDATA = path.join(home, 'AppData', 'Local');
+  fs.mkdirSync(env.APPDATA, { recursive: true });
+  fs.mkdirSync(env.LOCALAPPDATA, { recursive: true });
+  env.CI = 'true';
+
+  let encerrado = false;
+  return {
+    env,
+    cleanup() {
+      if (encerrado) return;
+      encerrado = true;
+      try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* limpeza best-effort */ }
+    }
+  };
+}
 
 // Ordem importa: primeiro achado vence. Cada entrada roda só se o arquivo
 // marcador existir no cwd.
@@ -57,24 +95,57 @@ function detectarComandos(cwd) {
 
 function rodar(cmd, cwd) {
   return new Promise((resolve) => {
-    // CI=true evita o modo watch (jest/vitest/react-scripts) que ficava pendurado até o timeout.
-    exec(cmd, { cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, killSignal: 'SIGKILL', env: { ...process.env, CI: 'true' } }, (err, stdout, stderr) => {
-      const saida = [stdout, stderr].filter(Boolean).join('\n').trim() || '(sem saída)';
-      // v0.3.7: nem todo exit code != 0 é falha do código do usuário.
-      //  - pytest sai com 5 quando não encontrou nenhum teste;
-      //  - "No module named pytest" = ferramenta não instalada, não teste quebrado.
-      let ignorado = null;
-      if (err && /pytest/.test(cmd)) {
-        if (err.code === 5) ignorado = 'nenhum teste encontrado';
-        else if (/No module named pytest/i.test(saida)) ignorado = 'pytest não está instalado (pip install pytest)';
-      }
+    let ambiente;
+    try {
+      ambiente = criarAmbienteDeTeste();
+    } catch (error) {
       resolve({
-        ok: !err || !!ignorado,
-        ignorado,
-        saida,
-        motivo: err ? (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'saída grande demais' : err.killed ? 'timeout' : `exit code ${err.code ?? '?'}`) : null,
+        ok: false,
+        ignorado: null,
+        saida: 'Não foi possível criar ambiente temporário para os testes: ' + error.message,
+        motivo: 'falha ao preparar ambiente isolado'
       });
-    });
+      return;
+    }
+
+    const concluir = (resultado) => {
+      ambiente.cleanup();
+      resolve(resultado);
+    };
+
+    try {
+      exec(cmd, {
+        cwd,
+        timeout: TIMEOUT_MS,
+        maxBuffer: MAX_BUFFER,
+        killSignal: 'SIGKILL',
+        windowsHide: true,
+        env: ambiente.env
+      }, (err, stdout, stderr) => {
+        const saida = [stdout, stderr].filter(Boolean).join('\\n').trim() || '(sem saída)';
+        // v0.3.7: nem todo exit code != 0 é falha do código do usuário.
+        // - pytest sai com 5 quando não encontrou nenhum teste;
+        // - "No module named pytest" = ferramenta não instalada, não teste quebrado.
+        let ignorado = null;
+        if (err && /pytest/.test(cmd)) {
+          if (err.code === 5) ignorado = 'nenhum teste encontrado';
+          else if (/No module named pytest/i.test(saida)) ignorado = 'pytest não está instalado (pip install pytest)';
+        }
+        concluir({
+          ok: !err || !!ignorado,
+          ignorado,
+          saida,
+          motivo: err ? (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'saída grande demais' : err.killed ? 'timeout' : 'exit code ' + (err.code ?? '?')) : null
+        });
+      });
+    } catch (error) {
+      concluir({
+        ok: false,
+        ignorado: null,
+        saida: error.message,
+        motivo: 'falha ao iniciar verificação'
+      });
+    }
   });
 }
 
@@ -164,4 +235,4 @@ async function execute(name, args) {
   return `${cabecalho}\n\n${partes.join('\n\n')}`;
 }
 
-module.exports = { declarations, execute, detectarComandos, rodar, sessao };
+module.exports = { declarations, execute, detectarComandos, rodar, sessao, criarAmbienteDeTeste, VARIAVEIS_TESTE_PERMITIDAS };
