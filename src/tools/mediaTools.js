@@ -229,6 +229,10 @@ async function editVideoFile(inputPath, prompt, outDir, {
   };
 }
 
+function ffmpegAvailable() {
+  return Boolean(localizarExecutavel('ffmpeg') && localizarExecutavel('ffprobe'));
+}
+
 function localizarExecutavel(name) {
   const isWindows = process.platform === 'win32';
   const pathValue = process.env.PATH || process.env.Path || '';
@@ -408,6 +412,7 @@ module.exports = {
   extrairVideoDaInteracao,
   validarRespostaMP4,
   localizarExecutavel,
+  ffmpegAvailable,
   executarBinario,
   probeVideo
 };
