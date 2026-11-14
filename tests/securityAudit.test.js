@@ -96,14 +96,16 @@ test('security audit: Actions com tag mutável são sinalizadas e SHA completo �
   assert.equal(findings[0].line, 6);
 });
 
-test('security audit: workflow sem permissions e write-all são identificados', (t) => {
+test('security audit: workflow sem permissions, read-all e write-all são identificados', (t) => {
   const root = projeto(t);
   gravar(root, '.github/workflows/missing.yml', 'name: missing\non: [push]\njobs: {}\n');
   gravar(root, '.github/workflows/wide.yml', 'permissions: write-all\njobs: {}\n');
+  gravar(root, '.github/workflows/read-all.yml', 'permissions: read-all\njobs: {}\n');
 
   const report = auditProject(root);
   assert.ok(report.findings.some((f) => f.id === 'CI-PERM-002' && f.file.endsWith('missing.yml')));
   assert.ok(report.findings.some((f) => f.id === 'CI-PERM-001' && f.file.endsWith('wide.yml')));
+  assert.ok(report.findings.some((f) => f.id === 'CI-PERM-003' && f.file.endsWith('read-all.yml')));
 });
 
 test('security audit: pull_request_target recebe alerta e checkout do HEAD não confiável eleva severidade', (t) => {
@@ -142,16 +144,19 @@ test('security audit: Dockerfile não pode usar Node abaixo de engines.node', (t
   assert.ok(!ids(report).includes('RUNTIME-NODE-001'));
 });
 
-test('security audit: Dockerfile sem USER ou executando como root é sinalizado', (t) => {
+test('security audit: Dockerfile sem USER, executando como root ou com install não reproduzível é sinalizado', (t) => {
   const root = projeto(t);
-  gravar(root, 'Dockerfile', 'FROM node:22\nCMD ["node", "server.js"]\n');
+  gravar(root, 'package-lock.json', '{}');
+  gravar(root, 'Dockerfile', 'FROM node:22\nRUN npm install --omit=dev\nCMD ["node", "server.js"]\n');
   let report = auditProject(root);
   assert.ok(ids(report).includes('CONTAINER-001'));
+  assert.ok(ids(report).includes('CONTAINER-NPM-001'));
 
-  gravar(root, 'Dockerfile', 'FROM node:22\nUSER root\nCMD ["node", "server.js"]\n');
+  gravar(root, 'Dockerfile', 'FROM node:22\nRUN npm ci --omit=dev\nUSER root\nCMD ["node", "server.js"]\n');
   report = auditProject(root);
   assert.ok(ids(report).includes('CONTAINER-002'));
   assert.ok(!ids(report).includes('CONTAINER-001'));
+  assert.ok(!ids(report).includes('CONTAINER-NPM-001'));
 
   gravar(root, 'Dockerfile', 'FROM node:22 AS build\nUSER app\nFROM node:22 AS runtime\nCMD ["node", "server.js"]\n');
   report = auditProject(root);
