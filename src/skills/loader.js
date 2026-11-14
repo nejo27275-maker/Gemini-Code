@@ -135,6 +135,7 @@ async function execute(name, args) {
   if (typeof args.path !== 'string' || !args.path) return 'Erro: read_skill precisa de "path".';
   const { isSecret, foraDoProjetoParaConvidado, MSG_SEGREDO } = require('../tools/protectedPaths');
   if (isSecret(args.path)) return MSG_SEGREDO;
+  if (!fs.existsSync(args.path)) return 'Erro: skill não encontrada: ' + args.path;
   const fora = foraDoProjetoParaConvidado(args.path) &&
     foraDoProjetoParaConvidado(args.path, SKILLS_DIR);
   if (fora) return fora;
