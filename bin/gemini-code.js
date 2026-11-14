@@ -802,7 +802,7 @@ async function main() {
       if (sub === 'status') {
         const e = trust.estado(pasta);
         const inst = trust.instrucoesDoProjeto(pasta);
-        console.log(`Pasta: ${path.resolve(pasta)}\nDecisão: ${e || '(nenhuma — o chat pergunta; o run carrega)'}\nInstruções do projeto: ${inst.length ? inst.map((a) => path.relative(pasta, a) || a).join(', ') : '(nenhuma)'}`);
+        console.log(`Pasta: ${path.resolve(pasta)}\nDecisão: ${e || '(nenhuma — instruções ignoradas; use "gemini-code confianca confiar" para liberar)'}\nInstruções do projeto: ${inst.length ? inst.map((a) => path.relative(pasta, a) || a).join(', ') : '(nenhuma)'}`);
         return;
       }
       const decisao = { confiar: 'confiar', negar: 'negar', esquecer: null }[sub];
