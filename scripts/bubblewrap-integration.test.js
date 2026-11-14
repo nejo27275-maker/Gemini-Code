@@ -47,6 +47,7 @@ test('sandbox real permite workspace e bloqueia host, HOME e rede', {
   const { port } = server.address();
 
   const program = String.raw`
+(async () => {
 const fs = require('node:fs');
 const net = require('node:net');
 const [hostHome, portText, privateTmp, etcProbe] = process.argv.slice(1);
@@ -84,6 +85,7 @@ result.networkReachable = await new Promise((resolve) => {
   socket.once('timeout', () => finish(false));
 });
 console.log(JSON.stringify(result));
+})().catch((error) => { console.error(error); process.exitCode = 1; });
 `;
 
   const fakeToken = 'fake-bwrap-test-token-not-a-secret';
