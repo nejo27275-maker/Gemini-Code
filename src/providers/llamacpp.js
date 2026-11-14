@@ -213,25 +213,38 @@ function compactarSistema(texto, maxChars) {
   const limpo = partes.join('\n\n');
   if (limpo.length <= limite) return limpo;
 
-  const critica = (p) =>
-    p.startsWith('POLÍTICA DE CONFIANÇA E RESISTÊNCIA A PROMPT INJECTION:') ||
+  const ehPoliticaPrincipal = (p) =>
+    p.startsWith('POLÍTICA DE CONFIANÇA E RESISTÊNCIA A PROMPT INJECTION:');
+  const ehPoliticaFinal = (p) =>
     p.startsWith('REGRAS INVARIÁVEIS APÓS O CONTEXTO PERSONALIZADO:');
-  const prioritarios = partes.filter(critica);
+  const politicaPrincipal = partes.filter(ehPoliticaPrincipal);
+  const politicaFinal = partes.filter(ehPoliticaFinal);
 
-  // A base de conhecimento explícita do usuário continua útil no modelo local.
-  // Preservamos seu início depois das regras críticas, antes de persona longa.
+  // Preserva a base de conhecimento do usuário depois das regras centrais,
+  // mas antes de incluir instruções de persona que possam ocupar todo o contexto.
   const indiceConhecimento = partes.findIndex((p) =>
     p.startsWith('Conhecimento fixo de referência sobre o usuário e os projetos dele')
   );
-  const conhecimento = indiceConhecimento >= 0 ? partes.slice(indiceConhecimento) : [];
+  const indicePoliticaFinal = partes.findIndex(ehPoliticaFinal);
+  const fimConhecimento = indicePoliticaFinal >= 0 ? indicePoliticaFinal : partes.length;
+  const conhecimento = indiceConhecimento >= 0
+    ? partes.slice(indiceConhecimento, fimConhecimento)
+    : [];
+  const conjuntosPrioritarios = new Set([...politicaPrincipal, ...politicaFinal, ...conhecimento]);
   const conjuntoConhecimento = new Set(conhecimento);
-  const restantes = partes.filter((p) => !critica(p) && !conjuntoConhecimento.has(p));
-  const ordenados = [...prioritarios, ...conhecimento, ...restantes];
+  const restantes = partes.filter((p) => !conjuntosPrioritarios.has(p));
+  const antesDaPoliticaFinal = [...politicaPrincipal, ...conhecimento, ...restantes];
+
+  // Reserva o espaço da política final para que ela continue depois da persona,
+  // mesmo quando o prompt precisar ser reduzido.
+  const textoPoliticaFinal = politicaFinal.join('\n\n');
+  const reservaFinal = textoPoliticaFinal.length + (textoPoliticaFinal && antesDaPoliticaFinal.length ? 2 : 0);
+  const limiteAntesFinal = Math.max(0, limite - reservaFinal);
 
   let resultado = '';
-  for (const paragrafo of ordenados) {
+  for (const paragrafo of antesDaPoliticaFinal) {
     const separador = resultado ? '\n\n' : '';
-    const espaco = limite - resultado.length - separador.length;
+    const espaco = limiteAntesFinal - resultado.length - separador.length;
     if (espaco <= 0) break;
 
     if (paragrafo.length <= espaco) {
@@ -239,23 +252,30 @@ function compactarSistema(texto, maxChars) {
       continue;
     }
 
-    // Não corte persona ou manifesto não confiável no meio: um prefixo pode
-    // conter apenas a tentativa de override e perder o contexto que a limita.
+    // Não corte persona nem metadados não confiáveis no meio: um prefixo pode
+    // conter apenas uma tentativa de override e perder o contexto que a limita.
     if (
       paragrafo.startsWith('CONTEXTO ADICIONAL DA PERSONA ') ||
       paragrafo.startsWith('Metadados técnicos do projeto ')
     ) {
       const aviso = '\n[... contexto não confiável omitido para preservar o contexto local ...]';
       if (aviso.length <= espaco) resultado += separador + aviso;
-      break;
+      continue;
     }
 
-    const aviso = conjuntoConhecimento.has(paragrafo)
+    const aviso = conjuntoConhecimento(paragrafo)
       ? '\n[... restante do conhecimento omitido para caber no contexto local ...]'
       : '\n[... instruções adicionais omitidas para caber no contexto local ...]';
     const manter = Math.max(0, espaco - aviso.length);
-    resultado += separador + paragrafo.slice(0, manter) + (manter > 0 ? aviso.slice(0, espaco - manter) : paragrafo.slice(0, espaco));
+    resultado += separador + paragrafo.slice(0, manter) +
+      (manter > 0 ? aviso.slice(0, espaco - manter) : paragrafo.slice(0, espaco));
     break;
+  }
+
+  if (textoPoliticaFinal) {
+    const separador = resultado ? '\n\n' : '';
+    const espaco = limite - resultado.length - separador.length;
+    if (espaco > 0) resultado += separador + textoPoliticaFinal.slice(0, espaco);
   }
   return resultado;
 }
