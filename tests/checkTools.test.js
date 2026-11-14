@@ -238,3 +238,38 @@ test('sandbox Bubblewrap obrigatório falha fechado quando o executável solicit
   assert.equal(result.motivo, 'sandbox indisponível');
   assert.match(result.saida, /não encontrado|não está instalado/);
 });
+
+test('run_checks falha fechado se Bubblewrap inicia mas rejeita criar o namespace', async () => {
+  const dir = pastaTemp();
+  const fakeBin = pastaTemp();
+  const marker = path.join(dir, 'CHILD_WAS_STARTED');
+  const fakeBwrap = path.join(fakeBin, 'bwrap');
+  fs.writeFileSync(fakeBwrap, [
+    '#!/bin/sh',
+    'echo "bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted" >&2',
+    'exit 1',
+    ''
+  ].join('\n'));
+  fs.chmodSync(fakeBwrap, 0o755);
+
+  const previousPath = process.env.PATH;
+  process.env.PATH = fakeBin + path.delimiter + (previousPath || '');
+  try {
+    const { rodar } = require('../src/tools/checkTools');
+    const result = await rodar({
+      label: 'must-not-start',
+      bin: process.execPath,
+      args: ['-e', 'require("fs").writeFileSync(' + JSON.stringify(marker) + ', "executed")']
+    }, dir, { sandbox: true });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.sandboxed, false);
+    assert.equal(result.sandboxState, 'failed');
+    assert.equal(result.motivo, 'sandbox indisponível');
+    assert.match(result.saida, /nenhum comando do projeto foi iniciado/);
+    assert.equal(fs.existsSync(marker), false, 'o processo do projeto não pode iniciar após falha do Bubblewrap');
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+  }
+});
