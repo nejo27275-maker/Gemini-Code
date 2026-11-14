@@ -95,6 +95,7 @@ async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = g
         'x-goog-api-key': cfg.apiKey
       },
       body: JSON.stringify(body),
+      redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs)
     });
   } catch (error) {
@@ -162,6 +163,7 @@ async function uploadVideoFile(filePath, { fetchImpl = global.fetch, timeoutMs =
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({ file: { display_name: path.basename(absolute) } }),
+    redirect: 'error',
     signal: AbortSignal.timeout(timeoutMs)
   });
   if (!start.ok) {
@@ -174,7 +176,8 @@ async function uploadVideoFile(filePath, { fetchImpl = global.fetch, timeoutMs =
   let uploadUrl;
   try { uploadUrl = new URL(uploadUrlHeader); } catch { throw new Error('A URL de upload devolvida pela API é inválida.'); }
   if (uploadUrl.protocol !== 'https:' || uploadUrl.hostname !== 'generativelanguage.googleapis.com'
-    || uploadUrl.username || uploadUrl.password) {
+    || uploadUrl.port || uploadUrl.username || uploadUrl.password
+    || !uploadUrl.pathname.startsWith('/upload/') || uploadUrl.hash) {
     throw new Error('A API devolveu um destino de upload fora do domínio oficial; envio bloqueado.');
   }
 
@@ -186,6 +189,7 @@ async function uploadVideoFile(filePath, { fetchImpl = global.fetch, timeoutMs =
       'Content-Type': mimeType
     },
     body: bytes,
+    redirect: 'error',
     signal: AbortSignal.timeout(timeoutMs)
   });
   let uploadData;
@@ -198,7 +202,9 @@ async function uploadVideoFile(filePath, { fetchImpl = global.fetch, timeoutMs =
   if (!file?.uri || typeof file.uri !== 'string') throw new Error('A API não devolveu um URI de arquivo depois do upload.');
   let fileUri;
   try { fileUri = new URL(file.uri); } catch { throw new Error('A API devolveu um URI de vídeo inválido.'); }
-  if (fileUri.protocol !== 'https:' || fileUri.hostname !== 'generativelanguage.googleapis.com') {
+  if (fileUri.protocol !== 'https:' || fileUri.hostname !== 'generativelanguage.googleapis.com'
+    || fileUri.port || fileUri.username || fileUri.password
+    || !/^\/v1beta\/files\/[A-Za-z0-9_-]+$/.test(fileUri.pathname) || fileUri.hash) {
     throw new Error('O URI do vídeo não pertence ao serviço oficial do Gemini; uso bloqueado.');
   }
 
@@ -211,6 +217,7 @@ async function uploadVideoFile(filePath, { fetchImpl = global.fetch, timeoutMs =
       await new Promise((resolve) => setTimeout(resolve, 1500));
       const stateResponse = await fetchImpl(`${API_BASE}/${file.name}`, {
         headers: { 'x-goog-api-key': cfg.apiKey },
+        redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs)
       });
       const stateData = await stateResponse.json().catch(() => ({}));
