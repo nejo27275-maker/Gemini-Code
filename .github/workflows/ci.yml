@@ -49,6 +49,13 @@ jobs:
         run: npm run lint
       - name: Secret pattern scan
         run: npm run security:scan
+      - name: Validate Android XML with hardened parser
+        if: matrix.node-version == 22
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/minhaia-venv"
+          "${RUNNER_TEMP}/minhaia-venv/bin/python" -m pip install --disable-pip-version-check --require-hashes -r mobile/MinhaIA/scripts/requirements.txt
+          "${RUNNER_TEMP}/minhaia-venv/bin/python" -m unittest discover -s mobile/MinhaIA/scripts -p 'test_*.py'
+          "${RUNNER_TEMP}/minhaia-venv/bin/python" mobile/MinhaIA/scripts/validate-source.py
       - name: Build production Docker image
         if: matrix.node-version == 22
         run: docker build --pull --tag gemini-code:ci .
