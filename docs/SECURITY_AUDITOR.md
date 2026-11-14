@@ -20,6 +20,7 @@ O processo de auditoria segue quatro ideias:
 
 - `npm ci`
 - `npm run test:security`
+- `npm run security:fuzz`
 - `npm run security:audit`
 - `npm test`
 - `npm run lint`
@@ -27,12 +28,15 @@ O processo de auditoria segue quatro ideias:
 
 `test:security` executa testes focados em criptografia/sessao, scanner de segredos, auditoria estatica, descoberta da Skill Cyber Defense, protecao de caminhos, confianca do projeto e allowlists. A suite completa continua sendo obrigatoria para mudancas relevantes.
 
+`security:fuzz` executa fuzzing deterministico e nao destrutivo do auditor: gera 160 configuracoes sinteticas variadas de `package.json`, workflows e Dockerfiles, inclui manifestos malformados e valores secretos ficticios, repete cada auditoria para verificar determinismo e exige que segredos nao aparecam no relatorio. Nenhum script dos fixtures e executado e nenhuma chamada de rede e realizada. Esse teste mede a robustez do proprio auditor; nao substitui fuzzing especifico das entradas de cada aplicacao auditada.
+
 `security:audit` executa `gemini-code security audit .`. A auditoria e somente leitura e verifica padroes de segredos, lockfiles de Node, scripts de ciclo de instalacao, referencias SHA de GitHub Actions, permissoes do GITHUB_TOKEN, uso de `pull_request_target`, declaracao de usuario no Dockerfile e compatibilidade entre `engines.node` e imagens Node do Dockerfile. Saida `0` significa nenhum achado detectado com cobertura completa; `2` significa achados para revisao; `3` indica verificacao incompleta; `1` indica erro. Os alertas sao heuristicas e nao substituem SAST, analise manual ou avaliacao de infraestrutura.
 
 ## GitHub Actions
 
 `.github/workflows/security.yml` executa:
 - **Security regression tests**: testes defensivos do proprio projeto e scanner heuristico interno.
+- **Deterministic adversarial fuzz tests**: robustez, determinismo, ordenacao, limites e redacao de dados sinteticos.
 - **Semgrep**: `p/ci` como gate de alta precisao e `p/security-audit` + `p/owasp-top-ten` como relatorio mais amplo sujeito a triagem.
 - **Gitleaks**: procura segredos no conteudo e historico Git. Se uma credencial real for exposta, remova-a do uso e faca rotacao/revogacao; apagar o arquivo do ultimo commit nao invalida copias no historico.
 - **OSV-Scanner**: compara dependencias/lockfiles com avisos conhecidos.
