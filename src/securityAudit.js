@@ -222,7 +222,7 @@ function auditarDockerfile(root, findings, warnings, checked, requiredNodeMajor)
   if (Number.isInteger(requiredNodeMajor)) {
     const lines = raw.split(/\r?\n/);
     for (let index = 0; index < lines.length; index++) {
-      const match = lines[index].match(/^\s*FROM\s+(?:--platform=\S+\s+)?(?:[^\s/]+\/)?node:(\d+)(?:[.@_-]|$)/i);
+      const match = lines[index].match(/^\s*FROM\s+(?:--platform=\S+\s+)?(?:[^\s/]+\/)*node:(\d+)(?:[.@_-]|$)/i);
       if (match && Number(match[1]) < requiredNodeMajor) {
         adicionar(findings, {
           id: 'RUNTIME-NODE-001', severity: 'media', confidence: 'alta',
