@@ -23,6 +23,7 @@ const path = require('path');
 const { loadConfig, PROTECTED_PATHS, PROTECTED_DIRS } = require('../config');
 const { ask } = require('../ui/prompt');
 const { paraExibir } = require('../ui/textoSeguro');
+const { mascararSegredos } = require('../securityScan');
 
 // Achado num teste (set/2026): com confirmShell:false, o agente rodou um
 // "node -e ...fs.writeFileSync(configPath...)" via run_shell e reescreveu
@@ -181,7 +182,7 @@ function ultimasLinhas(arquivo, n) {
     fs.closeSync(fd);
     const linhas = buf.toString('utf8').split('\n');
     if (linhas[linhas.length - 1] === '') linhas.pop();
-    return linhas.slice(-n).join('\n') || '(sem saída ainda)';
+    return mascararSegredos(linhas.slice(-n).join('\n') || '(sem saída ainda)');
   } catch { return '(sem saída ainda)'; }
 }
 
@@ -194,14 +195,14 @@ function estadoDe(item, prefixo = '') {
 function statusSegundoPlano(args) {
   if (!args.id) {
     if (!segundoPlano.size) return 'Nenhum comando em segundo plano nesta sessão.';
-    return [...segundoPlano.values()].map((i) => `${i.id}: ${estadoDe(i)} há ${Math.round((Date.now() - i.inicio) / 1000)}s — ${i.command}`).join('\n');
+    return [...segundoPlano.values()].map((i) => `${i.id}: ${estadoDe(i)} há ${Math.round((Date.now() - i.inicio) / 1000)}s — ${mascararSegredos(i.command)}`).join('\n');
   }
   const item = segundoPlano.get(String(args.id));
   if (!item) return `Erro: não há comando em segundo plano com id "${args.id}". Chame shell_status sem id para listar.`;
   if (args.encerrar) encerrarGrupo(item);
   const n = Math.min(400, Math.max(1, Math.floor(Number(args.linhas)) || 40));
   const estado = args.encerrar && grupoVivo(item) ? 'encerrando (sinal enviado)' : estadoDe(item, 'exit ');
-  return `${item.id}: ${estado} — ${item.command}\n--- últimas linhas ---\n${ultimasLinhas(item.log, n)}`;
+  return `${item.id}: ${estado} — ${mascararSegredos(item.command)}\n--- últimas linhas ---\n${ultimasLinhas(item.log, n)}`;
 }
 
 // Item 7 da revisão (set/2026): antes não dava pra escolher `cwd` (todo
@@ -220,7 +221,7 @@ function runCommand(command, { timeoutMs, maxBuffer, cwd }) {
         const partes = [];
         if (stdout) partes.push(stdout);
         if (stderr) partes.push(`[stderr]\n${stderr}`);
-        const saida = partes.join('\n').trim() || '(sem saída)';
+        const saida = mascararSegredos(partes.join('\n').trim() || '(sem saída)');
 
         if (err) {
           // v0.3.8: estouro do maxBuffer aparecia como "exit code ERR_CHILD_PROCESS_..."
@@ -288,4 +289,4 @@ async function execute(name, args) {
   });
 }
 
-module.exports = { declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO };
+module.exports = { declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO, runCommand, ultimasLinhas };
