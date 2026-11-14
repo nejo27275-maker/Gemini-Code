@@ -55,11 +55,8 @@ function validarFormatoVideo(resolution, aspectRatio) {
   }
 }
 
-function validarRespostaMP4(data) {
-  if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
-    throw new Error('A API não devolveu dados Base64 de vídeo válidos.');
-  }
-  const bytes = Buffer.from(data, 'base64');
+function validarBytesMP4(bytes) {
+  if (!Buffer.isBuffer(bytes)) bytes = Buffer.from(bytes);
   if (bytes.length < 16 || bytes.length > MAX_VIDEO_OUTPUT_BYTES) {
     throw new Error('O vídeo devolvido está vazio, incompleto ou excede 256 MiB.');
   }
@@ -69,21 +66,34 @@ function validarRespostaMP4(data) {
   return bytes;
 }
 
+function validarRespostaMP4(data) {
+  if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    throw new Error('A API não devolveu dados Base64 de vídeo válidos.');
+  }
+  return validarBytesMP4(Buffer.from(data, 'base64'));
+}
+
 function extrairVideoDaInteracao(data) {
-  const direto = data?.output_video?.data || data?.outputVideo?.data;
-  if (direto) return direto;
+  const direto = data?.output_video || data?.outputVideo;
+  if (typeof direto?.data === 'string' && direto.data) return direto.data;
+  if (typeof direto?.uri === 'string' && direto.uri) return { uri: direto.uri };
 
   for (const step of Array.isArray(data?.steps) ? data.steps : []) {
     if (step?.type !== 'model_output' && step?.type !== 'output') continue;
     for (const item of Array.isArray(step.content) ? step.content : []) {
-      if (item?.type === 'video' && (item.mime_type === 'video/mp4' || item.mimeType === 'video/mp4')) {
-        if (item.data) return item.data;
-      }
+      if (item?.type !== 'video') continue;
+      if (item.mime_type && item.mime_type !== 'video/mp4') continue;
+      if (item.mimeType && item.mimeType !== 'video/mp4') continue;
+      if (typeof item.data === 'string' && item.data) return item.data;
+      if (typeof item.uri === 'string' && item.uri) return { uri: item.uri };
     }
   }
 
   // Compatibilidade de leitura com uma resposta antiga do pipeline Veo.
-  return data?.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.encodedVideo || null;
+  const legacy = data?.response?.generateVideoResponse?.generatedSamples?.[0]?.video;
+  if (legacy?.encodedVideo) return legacy.encodedVideo;
+  if (legacy?.uri) return { uri: legacy.uri };
+  return null;
 }
 
 async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = global.fetch } = {}) {
@@ -238,13 +248,13 @@ async function uploadVideoFile(filePath, { fetchImpl = global.fetch, timeoutMs =
   return { uri: file.uri, mimeType, name: file.name || null };
 }
 
-function salvarVideo(data, outDir, fileName = 'video.mp4') {
-  const bytes = validarRespostaMP4(data);
+function salvarBytesVideo(bytes, outDir, fileName = 'video.mp4') {
+  bytes = validarBytesMP4(bytes);
   fs.mkdirSync(outDir, { recursive: true });
   const safeName = path.basename(fileName);
   if (!safeName.toLowerCase().endsWith('.mp4')) throw new Error('O arquivo de saída deve usar a extensão .mp4.');
   const outPath = path.resolve(outDir, safeName);
-  const tempPath = path.join(path.dirname(outPath), `.${safeName}.${process.pid}.tmp`);
+  const tempPath = path.join(path.dirname(outPath), `.${safeName}.${process.pid}.${require('node:crypto').randomBytes(8).toString('hex')}.tmp`);
   try {
     fs.writeFileSync(tempPath, bytes, { flag: 'wx' });
     fs.renameSync(tempPath, outPath);
@@ -253,6 +263,76 @@ function salvarVideo(data, outDir, fileName = 'video.mp4') {
     throw new Error('Não foi possível salvar o MP4: ' + error.message);
   }
   return outPath;
+}
+
+function salvarVideo(data, outDir, fileName = 'video.mp4') {
+  return salvarBytesVideo(validarRespostaMP4(data), outDir, fileName);
+}
+
+// A entrega por URI evita respostas JSON enormes para vídeos grandes.
+// O ID é extraído de um URI HTTPS oficial; a chave nunca é enviada para URLs da resposta.
+async function baixarVideoPorUri(uri, { fetchImpl = global.fetch, timeoutMs = 3 * 60 * 1000 } = {}) {
+  const cfg = loadConfig();
+  if (!cfg.apiKey) throw new Error('Configure a API key primeiro: gemini-code config set-key SUA_CHAVE');
+  if (typeof fetchImpl !== 'function') throw new Error('A API fetch não está disponível neste Node.js.');
+
+  let parsed;
+  try { parsed = new URL(uri); } catch { throw new Error('A API devolveu um URI de vídeo inválido.'); }
+  const match = parsed.pathname.match(/^\/v1beta\/files\/([A-Za-z0-9_-]+)$/);
+  if (parsed.protocol !== 'https:' || parsed.hostname !== 'generativelanguage.googleapis.com'
+    || parsed.port || parsed.username || parsed.password || parsed.hash || parsed.search || !match) {
+    throw new Error('O URI do vídeo não pertence ao serviço oficial do Gemini; download bloqueado.');
+  }
+
+  const fileName = `files/${match[1]}`;
+  const deadline = Date.now() + timeoutMs;
+  let file;
+  while (Date.now() < deadline) {
+    const remaining = Math.max(1, deadline - Date.now());
+    let response;
+    try {
+      response = await fetchImpl(`${API_BASE}/${fileName}`, {
+        headers: { 'x-goog-api-key': cfg.apiKey },
+        redirect: 'error',
+        signal: AbortSignal.timeout(Math.min(remaining, 30_000))
+      });
+    } catch (error) {
+      throw new Error('Não foi possível consultar o processamento do vídeo: ' + mascararSegredos(error?.message || 'erro de rede'));
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(`Falha ao consultar o vídeo (HTTP ${response.status}).`);
+    file = data.file || data;
+    if (file.name && file.name !== fileName) throw new Error('A API devolveu um identificador de arquivo diferente do solicitado.');
+    const state = String(file.state || '').toUpperCase().replace(/^STATE_/, '');
+    if (state === 'ACTIVE') break;
+    if (state === 'FAILED') throw new Error('O Google falhou ao processar o vídeo gerado.');
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1500, Math.max(1, deadline - Date.now()))));
+  }
+  if (String(file?.state || '').toUpperCase().replace(/^STATE_/, '') !== 'ACTIVE') {
+    throw new Error('O vídeo gerado não ficou pronto dentro do tempo limite.');
+  }
+
+  let download;
+  try {
+    download = await fetchImpl(`${API_BASE}/${fileName}:download?alt=media`, {
+      headers: { 'x-goog-api-key': cfg.apiKey },
+      redirect: 'error',
+      signal: AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, 3 * 60 * 1000)))
+    });
+  } catch (error) {
+    throw new Error('Não foi possível baixar o vídeo gerado: ' + mascararSegredos(error?.message || 'erro de rede'));
+  }
+  if (!download.ok) throw new Error(`Falha ao baixar o vídeo gerado (HTTP ${download.status}).`);
+  if (typeof download.arrayBuffer !== 'function') throw new Error('A API não devolveu um corpo binário de vídeo válido.');
+  return validarBytesMP4(Buffer.from(await download.arrayBuffer()));
+}
+
+async function salvarSaidaVideo(video, outDir, fileName = 'video.mp4', options = {}) {
+  if (typeof video === 'string') return salvarVideo(video, outDir, fileName);
+  if (video && typeof video.uri === 'string') {
+    return salvarBytesVideo(await baixarVideoPorUri(video.uri, options), outDir, fileName);
+  }
+  throw new Error('A API não devolveu dados nem URI de vídeo válidos.');
 }
 
 async function makeVideo(prompt, outDir, {
@@ -268,14 +348,14 @@ async function makeVideo(prompt, outDir, {
   const data = await callInteraction({
     model,
     input: prompt,
-    response_format: { type: 'video', delivery: 'inline', resolution, aspect_ratio: aspectRatio }
+    response_format: { type: 'video', delivery: 'uri', resolution, aspect_ratio: aspectRatio }
   }, timeoutMs ? { timeoutMs } : {});
   const video = extrairVideoDaInteracao(data);
   if (!video) {
     throw new Error('A interação terminou sem um vídeo incorporado. Verifique o acesso ao modelo e a resposta da API.');
   }
   return {
-    outPath: salvarVideo(video, outDir),
+    outPath: await salvarSaidaVideo(video, outDir, 'video.mp4', timeoutMs ? { timeoutMs } : {}),
     model,
     interactionId: data.id || null,
     resolution,
@@ -300,12 +380,12 @@ async function editGeneratedVideo(interactionId, prompt, outDir, {
     previous_interaction_id: interactionId,
     generation_config: { video_config: { task: 'edit' } },
     input: prompt,
-    response_format: { type: 'video', delivery: 'inline', resolution, aspect_ratio: aspectRatio }
+    response_format: { type: 'video', delivery: 'uri', resolution, aspect_ratio: aspectRatio }
   }, timeoutMs ? { timeoutMs } : {});
   const video = extrairVideoDaInteracao(data);
   if (!video) throw new Error('A API não devolveu o vídeo editado.');
   return {
-    outPath: salvarVideo(video, outDir, 'video-editado.mp4'),
+    outPath: await salvarSaidaVideo(video, outDir, 'video-editado.mp4', timeoutMs ? { timeoutMs } : {}),
     model,
     interactionId: data.id || null
   };
@@ -328,7 +408,7 @@ async function editVideoFile(inputPath, prompt, outDir, {
       { type: 'text', text: prompt }
     ],
     generation_config: { video_config: { task: 'edit' } },
-    response_format: { type: 'video', delivery: 'inline', resolution, aspect_ratio: aspectRatio }
+    response_format: { type: 'video', delivery: 'uri', resolution, aspect_ratio: aspectRatio }
   }, timeoutMs ? { timeoutMs } : {});
   const video = extrairVideoDaInteracao(data);
   if (!video) throw new Error('A API não devolveu o vídeo editado.');
