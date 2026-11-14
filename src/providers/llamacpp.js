@@ -198,15 +198,43 @@ function ajustarAoContexto(msgs, orcamentoChars, { maxSistemaChars = Infinity } 
  */
 function compactarSistema(texto, maxChars) {
   const t = String(texto || '');
-  if (t.length <= maxChars) return t;
+  const limite = Number.isFinite(maxChars) ? Math.max(0, Math.floor(maxChars)) : t.length;
+  if (t.length <= limite) return t;
+  if (limite === 0) return '';
+
   const paragrafos = t.split(/\n\n/);
-  const irrelevante = (p) => /delegate_task|todo_write|run_workflow/.test(p) || /^Skills dispon[ií]veis:/.test(p);
-  let partes = paragrafos.filter((p) => !irrelevante(p));
-  // lista de skills pode ter várias linhas e vir "grudada" no último parágrafo da base: remove só o bloco dela.
-  partes = partes.map((p) => p.replace(/\n?Skills dispon[ií]veis:[\s\S]*?(?=\n\nConhecimento fixo|$)/, ''));
-  let r = partes.join('\n\n');
-  if (r.length > maxChars) r = `${r.slice(0, Math.max(0, maxChars))}\n[... instruções adicionais omitidas para caber no contexto local ...]`;
-  return r;
+  const ehSkill = (p) => /^Skills dispon[ií]veis(?:\s|:)/i.test(p);
+  const ehWorkflow = (p) => /^Metadados de workflows salvos\b/i.test(p);
+  const irrelevante = (p) =>
+    /delegate_task|todo_write|run_workflow/.test(p) || ehSkill(p) || ehWorkflow(p);
+
+  // Em contexto curto, a política de segurança tem prioridade sobre persona,
+  // metadados de projeto, histórico de conhecimento e instruções operacionais.
+  const partes = paragrafos.filter((p) => !irrelevante(p));
+  const critica = (p) =>
+    p.startsWith('POLÍTICA DE CONFIANÇA E RESISTÊNCIA A PROMPT INJECTION:') ||
+    p.startsWith('REGRAS INVARIÁVEIS APÓS O CONTEXTO PERSONALIZADO:');
+  const prioritarios = partes.filter(critica);
+  const restantes = partes.filter((p) => !critica(p));
+  const ordenados = [...prioritarios, ...restantes];
+
+  let resultado = '';
+  for (const paragrafo of ordenados) {
+    const separador = resultado ? '\n\n' : '';
+    const espaco = limite - resultado.length - separador.length;
+    if (espaco <= 0) break;
+
+    if (paragrafo.length <= espaco) {
+      resultado += separador + paragrafo;
+      continue;
+    }
+
+    // Se a política crítica não couber inteira, preserva o prefixo mais
+    // importante em vez de deixar um texto de persona ocupar esse espaço.
+    if (critica(paragrafo)) resultado += separador + paragrafo.slice(0, espaco);
+    break;
+  }
+  return resultado;
 }
 
 /**
