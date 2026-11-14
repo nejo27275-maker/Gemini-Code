@@ -5,7 +5,7 @@
 - Computador com Android Studio e Android SDK, ou ambiente equivalente.
 - JDK 17+.
 - Android SDK Platform 36 (o mesmo baseline da biblioteca Android oficial do llama.cpp).
-- Android NDK `29.0.13113456`.
+- Android NDK `r29-beta1` (revisão `29.0.13113456-beta1`; instalado no SDK em `ndk/29.0.13113456`).
 - CMake `3.31.6` instalado pelo SDK Manager.
 - Git, Python 3, `curl`, `unzip` e `sha256sum`.
 - Rede durante a primeira preparação/compilação para obter o código de `llama.cpp`, a distribuição Gradle (se necessária) e dependências Maven.
