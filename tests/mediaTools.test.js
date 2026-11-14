@@ -50,13 +50,13 @@ test('geração por IA monta pedido Omni 1.2 e salva o MP4 da resposta', async (
   };
   t.after(() => { global.fetch = originalFetch; });
 
-  assert.equal(media.DEFAULT_VIDEO_MODEL, 'gemini-omni-1.2-flash');
+  assert.equal(media.DEFAULT_VIDEO_MODEL, 'gemini-omni-1.1-flash');
   const result = await media.makeVideo('Um cenário futurista ao entardecer.', root);
   assert.equal(request.url, `${media.API_BASE}/interactions`);
   assert.equal(request.headers['x-goog-api-key'], 'fake-media-api-key-for-tests');
-  assert.equal(request.body.model, 'gemini-omni-1.2-flash');
+  assert.equal(request.body.model, 'gemini-omni-1.1-flash');
   assert.equal(request.body.input, 'Um cenário futurista ao entardecer.');
-  assert.deepEqual(request.body.response_format, { type: 'video', resolution: '720p', aspect_ratio: '16:9' });
+  assert.deepEqual(request.body.response_format, { type: 'video', delivery: 'inline', resolution: '720p', aspect_ratio: '16:9' });
   assert.equal(result.interactionId, 'v1_generated123');
   assert.deepEqual(fs.readFileSync(result.outPath), fixture);
 });
@@ -75,8 +75,9 @@ test('edição de geração anterior envia previous_interaction_id e grava o nov
   t.after(() => { global.fetch = originalFetch; });
 
   const result = await media.editGeneratedVideo('v1_original123', 'Mude apenas a iluminação.', root);
-  assert.equal(request.body.model, 'gemini-omni-1.2-flash');
+  assert.equal(request.body.model, 'gemini-omni-1.1-flash');
   assert.equal(request.body.previous_interaction_id, 'v1_original123');
+  assert.deepEqual(request.body.generation_config, { video_config: { task: 'edit' } });
   assert.equal(request.body.input, 'Mude apenas a iluminação.');
   assert.equal(result.interactionId, 'v1_refined123');
   assert.deepEqual(fs.readFileSync(result.outPath), fixture);
@@ -106,7 +107,9 @@ test('edição de arquivo faz upload resumível e passa o URI de vídeo ao model
     }
     const body = JSON.parse(init.body);
     assert.equal(String(url), `${media.API_BASE}/interactions`);
-    assert.equal(body.model, 'gemini-omni-1.2-flash');
+    assert.equal(body.model, 'gemini-omni-1.1-flash');
+    assert.deepEqual(body.generation_config, { video_config: { task: 'edit' } });
+    assert.deepEqual(body.response_format, { type: 'video', delivery: 'inline', resolution: '720p', aspect_ratio: '16:9' });
     assert.deepEqual(body.input, [
       { type: 'video', uri: uploadedUri, mime_type: 'video/mp4' },
       { type: 'text', text: 'Remova apenas o fundo.' }
@@ -119,6 +122,37 @@ test('edição de arquivo faz upload resumível e passa o URI de vídeo ao model
   assert.equal(calls.length, 3);
   assert.equal(result.interactionId, 'v1_fileedit123');
   assert.deepEqual(fs.readFileSync(result.outPath), fixture);
+});
+
+test('formato de arquivo desconhecido é rejeitado antes de chamar a API', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-unsupported-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const input = path.join(root, 'entrada.avi');
+  fs.writeFileSync(input, Buffer.from('not-a-supported-format'));
+  const originalFetch = global.fetch;
+  let called = false;
+  global.fetch = async () => { called = true; return apiResponse({}); };
+  t.after(() => { global.fetch = originalFetch; });
+
+  await assert.rejects(media.uploadVideoFile(input), /Formato de vídeo não suportado/);
+  assert.equal(called, false);
+});
+
+test('edição por IA rejeita proporção e resolução inválidas antes de fazer upload', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-invalid-options-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const input = path.join(root, 'entrada.mp4');
+  fs.writeFileSync(input, mp4Fixture());
+  const originalFetch = global.fetch;
+  let called = false;
+  global.fetch = async () => { called = true; return apiResponse({}); };
+  t.after(() => { global.fetch = originalFetch; });
+
+  await assert.rejects(media.editVideoFile(input, 'Edite.', root, { resolution: '8k' }), /Resolução inválida/);
+  await assert.rejects(media.editGeneratedVideo('v1_original123', 'Edite.', root, { aspectRatio: '4:3' }), /Proporção inválida/);
+  assert.equal(called, false);
 });
 
 test('ffmpegAvailable informa disponibilidade de FFmpeg e ffprobe', () => {
