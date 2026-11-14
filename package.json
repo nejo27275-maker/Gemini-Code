@@ -11,12 +11,13 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "test:security": "node --test tests/security.test.js tests/securityScan.test.js tests/vazamentoSegredos.test.js tests/leituraDeSegredos.test.js tests/convidadoNoProjeto.test.js tests/allowlistVazia.test.js tests/coworkCifrado.test.js",
+    "test:security": "node --test tests/security.test.js tests/securityScan.test.js tests/securityAudit.test.js tests/cyberDefenseSkill.test.js tests/vazamentoSegredos.test.js tests/leituraDeSegredos.test.js tests/convidadoNoProjeto.test.js tests/allowlistVazia.test.js tests/coworkCifrado.test.js tests/checkTools.test.js tests/confiancaProjeto.test.js",
     "lint": "node scripts/lint.js",
     "start:routines": "node bin/gemini-code.js routines service",
     "security:scan": "node bin/gemini-code.js security scan .",
     "eval": "node evals/run.js",
-    "eval:self-test": "node evals/run.js --self-test"
+    "eval:self-test": "node evals/run.js --self-test",
+    "security:audit": "node bin/gemini-code.js security audit ."
   },
   "dependencies": {
     "ws": "^8.18.0"
