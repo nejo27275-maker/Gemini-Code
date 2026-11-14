@@ -89,6 +89,7 @@ function construirExecucaoBubblewrap(comando, cwd, env, bubblewrapPath) {
     '--die-with-parent', '--new-session', '--unshare-all',
     '--ro-bind', '/', '/',
     '--dev', '/dev',
+    '--tmpfs', '/dev/shm',
     '--dir', workspaceMount,
     '--bind', resolvedCwd, workspaceMount,
     '--proc', '/proc'
