@@ -42,6 +42,7 @@ test('run_shell não herda credenciais nem opções de inicialização do agente
     PATH: '/usr/bin',
     HOME: '/home/test-user',
     JAVA_HOME: '/opt/java',
+    PYTHONPATH: undefined,
     GITHUB_TOKEN: 'token-ficticio',
     GEMINI_API_KEY: 'chave-ficticia',
     AWS_SECRET_ACCESS_KEY: 'segredo-ficticio',
@@ -49,7 +50,9 @@ test('run_shell não herda credenciais nem opções de inicialização do agente
     SSH_AUTH_SOCK: '/tmp/agent.sock',
     NODE_OPTIONS: '--require /tmp/inject.js',
     BASH_ENV: '/tmp/profile.sh',
-    LD_PRELOAD: '/tmp/inject.so'
+    LD_PRELOAD: '/tmp/inject.so',
+    PYTHONPATH: '/tmp/python-inject',
+    JAVA_TOOL_OPTIONS: '-javaagent:/tmp/agent.jar'
   });
 
   assert.deepEqual(env, {
