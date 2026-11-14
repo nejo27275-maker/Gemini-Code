@@ -231,7 +231,8 @@ function rodar(comando, cwd, { sandbox = false } = {}) {
           ignorado: null,
           saida: 'Execução bloqueada: ' + error.message,
           motivo: 'sandbox indisponível',
-          sandboxed: false
+          sandboxed: false,
+          sandboxState: 'failed'
         });
         return;
       }
@@ -247,9 +248,18 @@ function rodar(comando, cwd, { sandbox = false } = {}) {
         env: ambiente.env
       }, (err, stdout, stderr) => {
         let saida = mascararSegredos([stdout, stderr].filter(Boolean).join('\n').trim() || '(sem saída)');
-        if (err && err.code === 'ENOENT') saida = 'Executável não encontrado: ' + comando.bin;
+        const erroInicializacaoSandbox = Boolean(
+          execucao.sandboxed && err && (
+            err.code === 'ENOENT' || /^\\s*bwrap:/m.test(stderr || '')
+          )
+        );
+        if (erroInicializacaoSandbox) {
+          saida = 'Execução bloqueada: Bubblewrap não conseguiu inicializar; nenhum comando do projeto foi iniciado.\\n' + saida;
+        } else if (err && err.code === 'ENOENT') {
+          saida = 'Executável não encontrado: ' + comando.bin;
+        }
         let ignorado = null;
-        if (err && comando.label === 'pytest') {
+        if (err && comando.label === 'pytest' && !erroInicializacaoSandbox) {
           if (err.code === 5) ignorado = 'nenhum teste encontrado';
           else if (/No module named pytest/i.test(saida)) ignorado = 'pytest não está instalado (pip install pytest)';
         }
@@ -257,8 +267,11 @@ function rodar(comando, cwd, { sandbox = false } = {}) {
           ok: !err || !!ignorado,
           ignorado,
           saida,
-          sandboxed: execucao.sandboxed,
-          motivo: err ? (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'saída grande demais' : err.killed ? 'timeout' : 'exit code ' + (err.code ?? '?')) : null
+          sandboxed: execucao.sandboxed && !erroInicializacaoSandbox,
+          sandboxState: !execucao.sandboxed ? 'none' : erroInicializacaoSandbox ? 'failed' : 'active',
+          motivo: erroInicializacaoSandbox
+            ? 'sandbox indisponível'
+            : err ? (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'saída grande demais' : err.killed ? 'timeout' : 'exit code ' + (err.code ?? '?')) : null
         });
       });
     } catch (error) {
@@ -351,7 +364,7 @@ async function execute(name, args) {
     const { label } = comando;
     const resultado = await rodar(comando, cwd, { sandbox: args.sandbox === true });
     if (!resultado.ok) algumFalhou = true;
-    const isolamento = resultado.sandboxed ? 'Bubblewrap ativo' : 'sem sandbox de sistema operacional';
+    const isolamento = resultado.sandboxState === 'active' ? 'Bubblewrap ativo' : resultado.sandboxState === 'failed' ? 'sandbox solicitado, mas bloqueado' : 'sem sandbox de sistema operacional';
     partes.push(
       `--- ${label} (${resultado.ignorado ? `ignorado: ${resultado.ignorado}` : resultado.ok ? 'passou' : `falhou: ${resultado.motivo}`}; ${isolamento}) ---\n${resultado.saida}`
     );
