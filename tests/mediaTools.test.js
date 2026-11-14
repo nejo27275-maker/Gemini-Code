@@ -269,13 +269,17 @@ test('edição local e efeito holográfico 2D produzem MP4s reais verificáveis'
   assert.equal(fs.readFileSync(hologramPath).subarray(4, 8).toString('ascii'), 'ftyp');
 });
 
-test('edição local protege o arquivo original e valida a extensão de saída', () => {
+test('edição local protege o original contra mesmo caminho e hardlink', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-validation-'));
   try {
     const input = path.join(root, 'input.mp4');
+    const hardlink = path.join(root, 'same-file.mp4');
     fs.writeFileSync(input, 'fixture');
+    fs.linkSync(input, hardlink);
     assert.throws(() => media.editVideoLocal(input, input, { duration: 1 }), /diferente do original/);
+    assert.throws(() => media.editVideoLocal(input, hardlink, { duration: 1 }), /diferente do original/);
     assert.throws(() => media.editVideoLocal(input, path.join(root, 'out.mov'), { duration: 1 }), /extensão .mp4/);
+    assert.equal(fs.readFileSync(input, 'utf8'), 'fixture');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
