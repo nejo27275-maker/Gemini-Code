@@ -67,15 +67,15 @@ function construirExecucaoBubblewrap(comando, cwd, env, bubblewrapPath) {
   const bin = localizarExecutavel(comando.bin, env.PATH);
   if (!bin) throw new Error('Executável não encontrado no PATH seguro do sandbox: ' + comando.bin);
 
-  const homeRoots = ['/home', '/root'];
-  if (homeRoots.some((root) => dentroDe(bin, root))) {
-    throw new Error('Executável está dentro do HOME do host, que ficará oculto pelo sandbox.');
+  const hiddenRoots = ['/home', '/root', '/tmp', '/run', '/var', '/mnt', '/media', '/srv', '/dev'];
+  if (hiddenRoots.some((root) => dentroDe(bin, root))) {
+    throw new Error('Executável está dentro de um diretório ocultado pelo sandbox: ' + bin);
   }
 
   const pathEntries = (env.PATH || '').split(path.delimiter).filter((entry) => {
     if (!path.isAbsolute(entry)) return false;
     const resolved = path.resolve(entry);
-    return !homeRoots.some((root) => dentroDe(resolved, root)) && fs.existsSync(resolved);
+    return !hiddenRoots.some((root) => dentroDe(resolved, root)) && fs.existsSync(resolved);
   });
   const binaryDir = path.dirname(bin);
   if (!pathEntries.includes(binaryDir)) pathEntries.unshift(binaryDir);
