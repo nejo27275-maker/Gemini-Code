@@ -40,7 +40,10 @@ test('knowledge add copia .md e vai pro prompt', () => {
   // compactarSistema primeiro tira parágrafos que o modelo local não usa; o corte é medido depois disso.
   const { compactarSistema } = require('../src/providers/llamacpp');
   const enxuto = compactarSistema(prompt, prompt.length - 1);
-  const local = compactarSistema(prompt, enxuto.indexOf('Conhecimento fixo') + 10);
+  const marcadorPoliticaFinal = 'REGRAS INVARIÁVEIS APÓS O CONTEXTO PERSONALIZADO';
+  const inicioPoliticaFinal = prompt.indexOf(marcadorPoliticaFinal);
+  const reservaPoliticaFinal = inicioPoliticaFinal >= 0 ? prompt.length - inicioPoliticaFinal + 2 : 0;
+  const local = compactarSistema(prompt, enxuto.indexOf('Conhecimento fixo') + 10 + reservaPoliticaFinal);
   assert.ok(local.includes('extra da persona'), 'cortado para caber no contexto local, o extra continua');
   assert.ok(!local.includes('fn soma'));
 });
