@@ -89,7 +89,7 @@ test('prompt com metacaracteres é passado como argumento literal, sem shell', a
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const script = path.join(root, 'print-args.js');
   const markerFile = path.join(root, 'SHELL_WAS_EXECUTED');
-  fs.writeFileSync(script, 'process.stdout.write(JSON.stringify(process.argv.slice(1)));' + String.fromCharCode(10));
+  fs.writeFileSync(script, 'process.stdout.write(JSON.stringify(process.argv.slice(2)));' + String.fromCharCode(10));
 
   const prompt = "texto; touch " + markerFile + " $(touch " + markerFile + ") | echo 'nao execute' " + String.fromCharCode(34);
   const template = '"' + process.execPath + '" "' + script + '" {prompt}';
