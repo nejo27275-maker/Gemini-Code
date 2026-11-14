@@ -13,7 +13,7 @@ if [[ -z "$SDK" ]]; then
   fail=1
 else
   echo "SDK: $SDK"
-  for path in "platforms/android-37/android.jar" "ndk/29.0.13113456/source.properties" "cmake/3.31.6/package.xml"; do
+  for path in "platforms/android-37.2/android.jar" "ndk/29.0.13113456/source.properties" "cmake/3.31.6/package.xml"; do
     if [[ -e "$SDK/$path" ]]; then echo "OK   $SDK/$path"; else echo "FALTA $SDK/$path"; fail=1; fi
   done
   for tool in cmake ninja; do
