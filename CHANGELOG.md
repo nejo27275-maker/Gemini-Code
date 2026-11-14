@@ -1,3 +1,13 @@
+## 0.43.5 — isolamento do ambiente MCP e confiança de projetos fail-closed
+
+**Segurança de subprocessos MCP.** Servidores MCP stdio deixam de herdar todo o ambiente do processo Gemini Code. Agora recebem apenas PATH, HOME, diretórios temporários, locale e variáveis básicas do sistema. Tokens de GitHub/cloud, chaves de API e NODE_OPTIONS só chegam a um servidor quando configurados explicitamente em `mcp.json`.
+
+**Instruções de repositórios não confiáveis.** `AGENTS.md`, `GEMINI.md`, comandos e subagentes do projeto ficam bloqueados por padrão quando não existe uma decisão explícita. O chat continua perguntando; em `run`, cowork e CI sem terminal, a falta de resposta não vira confiança implícita. `confiancaProjeto: "sempre"` continua disponível como opção global deliberada.
+
+**Execução automática de testes.** Com `confirmShell: false`, `run_checks` só executa scripts do projeto quando a pasta está explicitamente confiada. A confirmação lembrada é por pasta, não global para todo o processo.
+
+**Runtime suportado.** A versão mínima passa para Node.js 22. A matriz CI usa Node 22, 24 e 26; Node 18 e 20 estão fora de suporte oficial.
+
 ## 0.43.4 — resposta longa não cai mais no tempo limite, e CI no Node 24
 
 Base: `main` depois da mesclagem do PR #5.
