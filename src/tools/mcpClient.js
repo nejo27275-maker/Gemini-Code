@@ -386,5 +386,5 @@ function _testar({ conexoes, ask, servidores } = {}) { if (conexoes !== undefine
 
 module.exports = {
   declarationsForGemini, execute, stopAll, McpConnection, McpHttpConnection, novaConexao, expandirVariaveis, formatarResultado,
-  precisaConfirmar, ambienteSemSegredosDoGeminiCode, SEGREDOS_DO_GEMINI_CODE, _testar,
+  precisaConfirmar, ambienteSemSegredosDoGeminiCode, AMBIENTE_MCP_PERMITIDO, _testar,
 };
