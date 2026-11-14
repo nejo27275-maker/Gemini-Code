@@ -292,7 +292,7 @@ function probeVideo(filePath) {
   };
 }
 
-function validarEdicao(inputPath, outputPath, options) {
+function validarEdicao(inputPath, outputPath, options, { requireTransform = true } = {}) {
   const input = path.resolve(inputPath);
   const output = path.resolve(outputPath);
   if (!fs.existsSync(input) || !fs.statSync(input).isFile()) throw new Error('Arquivo de vídeo não encontrado: ' + inputPath);
@@ -309,7 +309,7 @@ function validarEdicao(inputPath, outputPath, options) {
       throw new Error(`A ${label} deve ser um número par entre 64 e ${max}.`);
     }
   }
-  if (width === null && height === null && start === null && duration === null) {
+  if (requireTransform && width === null && height === null && start === null && duration === null) {
     throw new Error('Informe pelo menos uma edição: início, duração, largura ou altura.');
   }
   return { input, output, start, duration, width, height };
@@ -321,10 +321,14 @@ function editVideoLocal(inputPath, outputPath, options = {}) {
   if (edit.start !== null) args.push('-ss', String(edit.start));
   args.push('-i', edit.input);
   if (edit.duration !== null) args.push('-t', String(edit.duration));
-  if (edit.width !== null || edit.height !== null) {
-    const w = edit.width === null ? '-2' : String(edit.width);
-    const h = edit.height === null ? '-2' : String(edit.height);
+  if (edit.width !== null && edit.height !== null) {
+    const w = String(edit.width);
+    const h = String(edit.height);
     args.push('-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`);
+  } else if (edit.width !== null) {
+    args.push('-vf', `scale=${edit.width}:-2`);
+  } else if (edit.height !== null) {
+    args.push('-vf', `scale=-2:${edit.height}`);
   }
   args.push(
     '-map', '0:v:0',
@@ -350,7 +354,7 @@ function editVideoLocal(inputPath, outputPath, options = {}) {
 }
 
 function makeHologramVideo(inputPath, outputPath) {
-  const edit = validarEdicao(inputPath, outputPath, {});
+  const edit = validarEdicao(inputPath, outputPath, {}, { requireTransform: false });
   const args = [
     '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
     '-i', edit.input,
@@ -361,7 +365,8 @@ function makeHologramVideo(inputPath, outputPath) {
     '-preset', 'veryfast',
     '-crf', '21',
     '-pix_fmt', 'yuv420p',
-    '-c:a', 'copy',
+    '-c:a', 'aac',
+    '-b:a', '128k',
     '-movflags', '+faststart',
     edit.output
   ];
