@@ -32,6 +32,10 @@ O processo de auditoria segue quatro ideias:
 
 `security:audit` executa `gemini-code security audit .`. A auditoria e somente leitura e verifica padroes de segredos, lockfiles de Node, scripts de ciclo de instalacao, referencias SHA de GitHub Actions, permissoes do GITHUB_TOKEN, uso de `pull_request_target`, declaracao de usuario no Dockerfile e compatibilidade entre `engines.node` e imagens Node do Dockerfile. Saida `0` significa nenhum achado detectado com cobertura completa; `2` significa achados para revisao; `3` indica verificacao incompleta; `1` indica erro. Os alertas sao heuristicas e nao substituem SAST, analise manual ou avaliacao de infraestrutura.
 
+O scanner de segredos agora informa `complete` e `warnings`: links simbolicos, arquivos acima de 2 MiB, falhas de leitura e limites de cobertura nao sao tratados como resultado limpo. Nesses casos, o comando retorna codigo `3` (cobertura incompleta). Pastas conhecidas como `node_modules`, `.git`, `dist`, `build`, `coverage`, `vendor` e `.gemini-code` sao exclusoes intencionais; o scanner nao afirma analisar esses conteudos. A leitura abre arquivos sem seguir links simbolicos finais quando a plataforma oferece `O_NOFOLLOW`, confere que o caminho resolvido permanece dentro da raiz e limita bytes lidos por arquivo.
+
+As respostas de `run_checks`, `run_shell` e `shell_status` mascaram padrões conhecidos de credenciais antes de enviar a saída ao modelo. Isso reduz exposição acidental, mas não é um filtro perfeito para todos os formatos de segredo; não imprima credenciais em comandos, stdout, stderr ou logs. Os arquivos de log em segundo plano continuam sendo armazenados localmente; a saída apresentada por `shell_status` é mascarada.
+
 ## GitHub Actions
 
 `.github/workflows/security.yml` executa:
@@ -75,6 +79,14 @@ Isso nao significa que o agente consiga resolver qualquer problema desconhecido 
 - O pacote de auditoria Semgrep e nao bloqueante inicialmente para que a equipe possa triar alertas existentes. O conjunto `p/ci` e bloqueante.
 - A pipeline pode revelar findings existentes; isso nao significa que o scanner esteja errado. Cada finding precisa de triagem antes de dispensar ou corrigir.
 - A Skill de defesa depende de telemetria, ferramentas e permissoes fornecidas pelo ambiente; sem elas, o resultado e uma avaliacao limitada, nao monitoramento real.
+
+## Triagem contextual de alertas SAST
+
+- `src/tools/shellTools.js` usa shell porque `run_shell` e, por definicao, um terminal generico. A confirmacao fica ligada por padrao; regras de permissao automatica so dispensam confirmacao para comandos simples sem metacaracteres de shell. Configurar `confirmShell: false` e uma decisao explicita que remove uma protecao importante e nao deve ser usada para repositorios/codigos nao confiaveis. O Semgrep amplo ainda pode sinalizar esse terminal; nao o marque como falso positivo sem considerar essa opcao de configuracao.
+- `mobile/MinhaIA/app/src/main/AndroidManifest.xml` declara `.MainActivity` como `exported=true` porque ela e a Activity `MAIN/LAUNCHER`, necessaria para o Android iniciar o aplicativo pelo launcher. O alerta nao prova uma vulnerabilidade sozinho. Reavalie se forem adicionados intent-filters, deep links ou operacoes privilegiadas acionaveis por intents externos.
+- O executor de avaliacoes `evals/run.js` nao deve voltar a interpolar `{prompt}` em linha de shell: usa executavel/argv com `shell:false`, deixando metacaracteres do enunciado como texto literal. A regressao correspondente precisa continuar na suite.
+
+O Semgrep amplo permanece report-only enquanto esses usos forem revisados; nao desative regras nem declare o scan sem alertas por meio de supressoes cosmeticas.
 
 ## Protecoes de confianca e subprocessos (0.43.5)
 
