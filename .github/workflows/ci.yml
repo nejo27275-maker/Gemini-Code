@@ -41,6 +41,8 @@ jobs:
       - name: Unit tests
         # inclui o cowork por WebSocket real (tests/coworkWebSocket.test.js), que precisa do "ws" do npm ci
         run: npm test
+      - name: Deterministic security fuzz tests
+        run: npm run security:fuzz
       - name: Install ESLint (versão fixa, só para a checagem; não entra no package.json)
         if: matrix.node-version == 22
         run: npm install --no-save --no-audit --no-fund eslint@10.1.0
