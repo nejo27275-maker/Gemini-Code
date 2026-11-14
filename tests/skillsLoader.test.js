@@ -64,16 +64,35 @@ test('loader aceita skills regulares e rejeita symlink e manifesto acima do limi
       throw error;
     }
 
+    const pastaHardLink = path.join(raiz, 'hardlink-skill-fixture');
+    fs.mkdirSync(pastaHardLink);
+    const arquivoHardLink = path.join(pastaHardLink, 'SKILL.md');
+    let hardLinkCriado = false;
+    try {
+      fs.linkSync(alvoExterno, arquivoHardLink);
+      hardLinkCriado = true;
+    } catch (error) {
+      if (!['EPERM', 'EACCES', 'ENOTSUP', 'EXDEV'].includes(error.code)) throw error;
+      t.diagnostic('O sistema de arquivos não permite hard links neste ambiente.');
+    }
+
     const skills = listSkills([raiz]);
     assert.ok(skills.some((item) => item.name === 'safe-skill-fixture'));
     assert.ok(!skills.some((item) => item.name === 'oversized-skill-fixture'));
     assert.ok(!skills.some((item) => item.name === 'linked-secret-skill'));
+    assert.ok(!skills.some((item) => item.name === 'hardlink-skill-fixture'));
 
     assert.equal(readSkill(boaFile), 'Conteúdo permitido.');
     assert.throws(
       () => readSkill(arquivoLink),
       /não pôde ser lida/
     );
+    if (hardLinkCriado) {
+      assert.throws(
+        () => readSkill(arquivoHardLink),
+        /não pôde ser lida/
+      );
+    }
   } finally {
     fs.rmSync(raiz, { recursive: true, force: true });
     fs.rmSync(outside, { recursive: true, force: true });
