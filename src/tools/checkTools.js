@@ -81,21 +81,24 @@ function construirExecucaoBubblewrap(comando, cwd, env, bubblewrapPath) {
   if (!pathEntries.includes(binaryDir)) pathEntries.unshift(binaryDir);
   const safePath = [...new Set(pathEntries)].join(path.delimiter);
 
+  if (dentroDe(resolvedCwd, '/dev')) {
+    throw new Error('workspace dentro de /dev não é compatível com o sandbox.');
+  }
+  const workspaceMount = '/dev/shm/gemini-workspace';
   const args = [
     '--die-with-parent', '--new-session', '--unshare-all',
     '--ro-bind', '/', '/',
-    '--tmpfs', '/tmp',
-    '--dir', '/tmp/workspace',
-    '--bind', resolvedCwd, '/tmp/workspace'
+    '--dev', '/dev',
+    '--dir', workspaceMount,
+    '--bind', resolvedCwd, workspaceMount,
+    '--proc', '/proc'
   ];
-  for (const hidden of ['/home', '/root', '/run']) {
+  for (const hidden of ['/tmp', '/home', '/root', '/run', '/var', '/mnt', '/media', '/srv']) {
     if (fs.existsSync(hidden)) args.push('--tmpfs', hidden);
   }
   args.push(
-    '--proc', '/proc',
-    '--dev', '/dev',
     '--dir', '/tmp/gemini-code-home',
-    '--chdir', '/tmp/workspace',
+    '--chdir', workspaceMount,
     '--clearenv',
     '--setenv', 'PATH', safePath,
     '--setenv', 'HOME', '/tmp/gemini-code-home',
