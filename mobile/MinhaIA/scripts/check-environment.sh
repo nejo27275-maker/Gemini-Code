@@ -13,10 +13,18 @@ if [[ -z "$SDK" ]]; then
   fail=1
 else
   echo "SDK: $SDK"
+  # API 37 is published as android-37.0; AGP resolves compileSdk 37 as android-37.
+  # Create the compatibility alias expected by AGP when the dotted platform is installed.
+  if [[ ! -e "$SDK/platforms/android-37" && ! -L "$SDK/platforms/android-37" && -d "$SDK/platforms/android-37.0" ]]; then
+    ln -s "android-37.0" "$SDK/platforms/android-37"
+    echo "OK   criada compatibilidade platforms/android-37 -> android-37.0"
+  fi
   # CMake pode vir do SDK Manager ou de uma action que o instala no PATH.
   # Não exigir package.xml em $SDK/cmake quando o executável já foi validado abaixo.
   for path in "platforms/android-37/android.jar" "ndk/29.0.13113456/source.properties"; do
-    if [[ -e "$SDK/$path" ]]; then echo "OK   $SDK/$path"; else echo "FALTA $SDK/$path"; fail=1; fi
+    if [[ -e "$SDK/$path" ]]; then echo "OK   $SDK/$path";
+    elif [[ "$path" == "platforms/android-37/android.jar" ]]; then echo "FALTA $SDK/$path (instale platforms;android-37.0 pelo SDK Manager)"; fail=1;
+    else echo "FALTA $SDK/$path"; fail=1; fi
   done
   for tool in cmake ninja; do
     if [[ -x "$SDK/cmake/3.31.6/bin/$tool" ]]; then echo "OK   SDK $tool: $SDK/cmake/3.31.6/bin/$tool";

@@ -4,7 +4,7 @@
 
 - Computador com Android Studio e Android SDK, ou ambiente equivalente.
 - JDK 17+.
-- Android SDK Platform 37 (necessário para o Jetpack Compose 1.12.x).
+- Android SDK Platform 37.0 (`platforms;android-37.0`, canal canary; necessário para o Jetpack Compose 1.12.x). O script cria o alias `platforms/android-37` exigido pelo AGP.
 - Android NDK `r29-beta1` (revisão `29.0.13113456-beta1`; instalado no SDK em `ndk/29.0.13113456`).
 - CMake `3.31.6` instalado pelo SDK Manager ou disponibilizado no `PATH` (como no workflow de CI).
 - Git, Python 3, `curl`, `unzip` e `sha256sum`.
