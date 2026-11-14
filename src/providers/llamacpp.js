@@ -260,7 +260,7 @@ function compactarSistema(texto, maxChars) {
     ) {
       const aviso = '\n[... contexto não confiável omitido para preservar o contexto local ...]';
       if (aviso.length <= espaco) resultado += separador + aviso;
-      continue;
+      break;
     }
 
     const aviso = conjuntoConhecimento.has(paragrafo)
