@@ -6,7 +6,120 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+
+// Configuração isolada: os testes nunca leem nem sobrescrevem a configuração do usuário.
+const TEST_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-home-'));
+process.env.HOME = TEST_HOME;
+process.env.USERPROFILE = TEST_HOME;
+const config = require('../src/config');
 const media = require('../src/tools/mediaTools');
+
+function mp4Fixture() {
+  const bytes = Buffer.alloc(32);
+  bytes.writeUInt32BE(bytes.length, 0);
+  bytes.write('ftyp', 4, 'ascii');
+  bytes.write('isom', 8, 'ascii');
+  bytes.writeUInt32BE(0, 12);
+  bytes.write('isomiso2', 16, 'ascii');
+  return bytes;
+}
+
+function apiResponse(data, status = 200, headers = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: (name) => headers[String(name).toLowerCase()] || null },
+    json: async () => data
+  };
+}
+
+test.after(() => {
+  try { fs.rmSync(TEST_HOME, { recursive: true, force: true }); } catch { /* cleanup best-effort */ }
+});
+
+test('geração por IA monta pedido Omni 1.2 e salva o MP4 da resposta', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-ai-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  const originalFetch = global.fetch;
+  let request;
+  global.fetch = async (url, init) => {
+    request = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return apiResponse({ id: 'v1_generated123', output_video: { data: fixture.toString('base64') } });
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  assert.equal(media.DEFAULT_VIDEO_MODEL, 'gemini-omni-1.2-flash');
+  const result = await media.makeVideo('Um cenário futurista ao entardecer.', root);
+  assert.equal(request.url, `${media.API_BASE}/interactions`);
+  assert.equal(request.headers['x-goog-api-key'], 'fake-media-api-key-for-tests');
+  assert.equal(request.body.model, 'gemini-omni-1.2-flash');
+  assert.equal(request.body.input, 'Um cenário futurista ao entardecer.');
+  assert.deepEqual(request.body.response_format, { type: 'video', resolution: '720p', aspect_ratio: '16:9' });
+  assert.equal(result.interactionId, 'v1_generated123');
+  assert.deepEqual(fs.readFileSync(result.outPath), fixture);
+});
+
+test('edição de geração anterior envia previous_interaction_id e grava o novo MP4', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-edit-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  const originalFetch = global.fetch;
+  let request;
+  global.fetch = async (url, init) => {
+    request = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return apiResponse({ id: 'v1_refined123', output_video: { data: fixture.toString('base64') } });
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const result = await media.editGeneratedVideo('v1_original123', 'Mude apenas a iluminação.', root);
+  assert.equal(request.body.model, 'gemini-omni-1.2-flash');
+  assert.equal(request.body.previous_interaction_id, 'v1_original123');
+  assert.equal(request.body.input, 'Mude apenas a iluminação.');
+  assert.equal(result.interactionId, 'v1_refined123');
+  assert.deepEqual(fs.readFileSync(result.outPath), fixture);
+});
+
+test('edição de arquivo faz upload resumível e passa o URI de vídeo ao modelo', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-upload-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const input = path.join(root, 'entrada.mp4');
+  const output = path.join(root, 'output');
+  const fixture = mp4Fixture();
+  fs.writeFileSync(input, fixture);
+  const uploadUrl = 'https://generativelanguage.googleapis.com/upload/session/test';
+  const uploadedUri = 'https://generativelanguage.googleapis.com/v1beta/files/file_test';
+  const originalFetch = global.fetch;
+  const calls = [];
+  global.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) {
+      return apiResponse({}, 200, { 'x-goog-upload-url': uploadUrl });
+    }
+    if (calls.length === 2) {
+      assert.equal(String(url), uploadUrl);
+      assert.deepEqual(Buffer.from(init.body), fixture);
+      return apiResponse({ file: { name: 'files/file_test', uri: uploadedUri, state: 'ACTIVE' } });
+    }
+    const body = JSON.parse(init.body);
+    assert.equal(String(url), `${media.API_BASE}/interactions`);
+    assert.equal(body.model, 'gemini-omni-1.2-flash');
+    assert.deepEqual(body.input, [
+      { type: 'video', uri: uploadedUri, mime_type: 'video/mp4' },
+      { type: 'text', text: 'Remova apenas o fundo.' }
+    ]);
+    return apiResponse({ id: 'v1_fileedit123', output_video: { data: fixture.toString('base64') } });
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const result = await media.editVideoFile(input, 'Remova apenas o fundo.', output);
+  assert.equal(calls.length, 3);
+  assert.equal(result.interactionId, 'v1_fileedit123');
+  assert.deepEqual(fs.readFileSync(result.outPath), fixture);
+});
 
 test('ffmpegAvailable informa disponibilidade de FFmpeg e ffprobe', () => {
   assert.equal(typeof media.ffmpegAvailable(), 'boolean');
