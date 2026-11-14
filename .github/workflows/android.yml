@@ -57,9 +57,17 @@ jobs:
           "$SDK/cmake/3.31.6/bin/cmake" --version
           "$SDK/cmake/3.31.6/bin/ninja" --version
 
-      - name: Test llama.cpp compatibility patch
+      - name: Install hash-locked Python validation dependencies
         working-directory: mobile/MinhaIA
-        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/minhaia-venv"
+          "${RUNNER_TEMP}/minhaia-venv/bin/python" -m pip install --disable-pip-version-check --require-hashes -r scripts/requirements.txt
+
+      - name: Test llama.cpp compatibility patch and Android source validation
+        working-directory: mobile/MinhaIA
+        run: |
+          "${RUNNER_TEMP}/minhaia-venv/bin/python" -m unittest discover -s scripts -p 'test_*.py' -v
+          "${RUNNER_TEMP}/minhaia-venv/bin/python" scripts/validate-source.py
 
       - name: Compile native engine, APK and run Kotlin unit tests
         working-directory: mobile/MinhaIA
