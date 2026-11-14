@@ -26,11 +26,20 @@ else
     elif [[ "$path" == "platforms/android-37/android.jar" ]]; then echo "FALTA $SDK/$path (instale platforms;android-37.0 pelo SDK Manager)"; fail=1;
     else echo "FALTA $SDK/$path"; fail=1; fi
   done
-  for tool in cmake ninja; do
-    if [[ -x "$SDK/cmake/3.31.6/bin/$tool" ]]; then echo "OK   SDK $tool: $SDK/cmake/3.31.6/bin/$tool";
-    elif command -v "$tool" >/dev/null 2>&1; then echo "OK   $tool: $(command -v "$tool")";
-    else echo "FALTA $tool (instale o pacote CMake 3.31.6 pelo SDK Manager)"; fail=1; fi
-  done
+  if [[ -x "$SDK/cmake/3.31.6/bin/cmake" ]]; then
+    echo "OK   SDK CMake: $SDK/cmake/3.31.6/bin/cmake"
+  else
+    echo "FALTA $SDK/cmake/3.31.6/bin/cmake (instale cmake;3.31.6 pelo SDK Manager)"
+    fail=1
+  fi
+  if [[ -x "$SDK/cmake/3.31.6/bin/ninja" ]]; then
+    echo "OK   SDK Ninja: $SDK/cmake/3.31.6/bin/ninja"
+  elif command -v ninja >/dev/null 2>&1; then
+    echo "OK   ninja: $(command -v ninja)"
+  else
+    echo "FALTA ninja (instale Ninja junto ao CMake ou disponibilize-o no PATH)"
+    fail=1
+  fi
 fi
 if [[ -d "$ROOT/external/llama.cpp/examples/llama.android/lib" ]]; then echo "OK   fonte nativa Android preparada"; else echo "PENDENTE: execute bash scripts/bootstrap-llama.sh (requer internet e git)."; fi
 if [[ "$fail" -ne 0 ]]; then
