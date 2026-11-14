@@ -230,11 +230,11 @@ function compactarSistema(texto, maxChars) {
   const conhecimento = indiceConhecimento >= 0
     ? partes.slice(indiceConhecimento, fimConhecimento)
     : [];
+  const conjuntoConhecimento = new Set(conhecimento);
   const essenciais = partes.filter((p) =>
-    p.includes('Você é o gemini-code') || p.includes('run_checks')
+    !conjuntoConhecimento.has(p) && (p.includes('Você é o gemini-code') || p.includes('run_checks'))
   );
   const conjuntosPrioritarios = new Set([...politicaPrincipal, ...politicaFinal, ...conhecimento, ...essenciais]);
-  const conjuntoConhecimento = new Set(conhecimento);
   const restantes = partes.filter((p) => !conjuntosPrioritarios.has(p));
   const antesDaPoliticaFinal = [...politicaPrincipal, ...essenciais, ...conhecimento, ...restantes];
 
