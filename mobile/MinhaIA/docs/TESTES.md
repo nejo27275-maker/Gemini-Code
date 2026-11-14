@@ -23,9 +23,15 @@
 
 ```bash
 bash -n scripts/bootstrap-llama.sh scripts/check-environment.sh scripts/build-apk.sh scripts/install-apk.sh
-python3 -m py_compile scripts/validate-source.py scripts/patch-llama-android.py
-python3 scripts/validate-source.py
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --require-hashes -r scripts/requirements.txt
+python -m py_compile scripts/validate-source.py scripts/patch-llama-android.py
+python -m unittest discover -s scripts -p 'test_*.py'
+python scripts/validate-source.py
 ```
+
+O parser de XML usa `defusedxml` fixado por hash e rejeita DTD, entidades internas e referências externas. Os testes Python verificam que XML comum continua aceito e que payloads com DTD/expansão de entidades são recusados.
 
 ## Testes de aceitação no aparelho
 
