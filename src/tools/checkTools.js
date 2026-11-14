@@ -95,21 +95,30 @@ const declarations = [
   },
 ];
 
-// v0.3.9: run_checks executa npm test / make test — ou seja, scripts do
-// package.json que o próprio modelo pode ter acabado de editar — sem passar
-// pela confirmação do run_shell. Agora, com confirmShell ligado, pergunta UMA
-// vez por sessão (mostrando os comandos exatos) antes da primeira execução.
-const sessao = { confirmado: false };
+// run_checks executa scripts fornecidos pelo próprio projeto. Quando o usuário desativa as
+// confirmações de shell, isso só pode ocorrer em pastas explicitamente confiadas; um repositório
+// clonado não ganha execução automática só por conter package.json/Makefile. A confirmação é
+// lembrada por pasta, não globalmente para todo o processo.
+const sessao = { confirmados: new Set() };
 
-async function confirmarSeNecessario(comandos) {
-  if (sessao.confirmado) return true;
+function chaveDaPasta(cwd) {
+  try { return fs.realpathSync(cwd); } catch { return path.resolve(cwd); }
+}
+
+async function confirmarSeNecessario(comandos, cwd) {
+  const chave = chaveDaPasta(cwd);
+  if (sessao.confirmados.has(chave)) return true;
   let confirmShell = true;
   try { confirmShell = loadConfig().confirmShell !== false; } catch { /* config ilegível: fica no seguro */ }
-  if (!confirmShell) return true;
+  if (!confirmShell) {
+    if (!require('../trust').projetoLiberado(cwd)) return false;
+    sessao.confirmados.add(chave);
+    return true;
+  }
   const lista = comandos.map((c) => `  ${paraExibir(c.cmd)}`).join('\n');
-  const resposta = (await ask(`\n[gemini-code] run_checks vai executar:\n${lista}\nPermitir nesta sessão? (s/n) `)).toLowerCase();
+  const resposta = (await ask(`\n[gemini-code] run_checks vai executar:\n${lista}\nPermitir nesta pasta nesta sessão? (s/n) `)).toLowerCase();
   if (resposta === 's' || resposta === 'y') {
-    sessao.confirmado = true;
+    sessao.confirmados.add(chave);
     return true;
   }
   return false;
@@ -131,7 +140,14 @@ async function execute(name, args) {
     );
   }
 
-  if (!(await confirmarSeNecessario(comandos))) return 'run_checks cancelado pelo usuário. Não rode os testes por outro meio sem o usuário pedir.';
+  if (!(await confirmarSeNecessario(comandos, cwd))) {
+    let confirmShell = true;
+    try { confirmShell = loadConfig().confirmShell !== false; } catch { /* seguro: exige decisão explícita */ }
+    if (!confirmShell) {
+      return 'run_checks bloqueado: este projeto ainda não foi confiado e confirmShell está desativado. Revise o repositório e rode "gemini-code confianca confiar" nesta pasta para permitir a execução automática dos scripts.';
+    }
+    return 'run_checks cancelado pelo usuário. Não rode os testes por outro meio sem o usuário pedir.';
+  }
 
   const partes = [];
   let algumFalhou = false;
