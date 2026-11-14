@@ -214,8 +214,13 @@ function auditarDockerfile(root, findings, warnings, checked) {
   if (raw === null) return;
   checked.push('Dockerfile');
 
-  const userLines = raw.split(/\r?\n/).filter((line) => /^\s*USER\s+/i.test(line));
-  const effectiveUser = userLines.length ? userLines[userLines.length - 1].replace(/^\s*USER\s+/i, '').trim() : null;
+  // USER de uma etapa anterior não se aplica automaticamente após um novo FROM.
+  let effectiveUser = null;
+  for (const line of raw.split(/\r?\n/)) {
+    if (/^\s*FROM\s+/i.test(line)) effectiveUser = null;
+    const match = line.match(/^\s*USER\s+(.+?)\s*$/i);
+    if (match) effectiveUser = match[1].trim();
+  }
   if (!effectiveUser) {
     adicionar(findings, {
       id: 'CONTAINER-001', severity: 'media', confidence: 'media',
