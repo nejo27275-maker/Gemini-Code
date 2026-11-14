@@ -332,6 +332,11 @@ function localizarExecutavel(name) {
   return null;
 }
 
+// Disponibilidade real dos dois binários usados para transcodificação e inspeção.
+function ffmpegAvailable() {
+  return Boolean(localizarExecutavel('ffmpeg') && localizarExecutavel('ffprobe'));
+}
+
 function executarBinario(bin, args, { timeoutMs = 10 * 60 * 1000, maxBuffer = 8 * 1024 * 1024 } = {}) {
   const executable = localizarExecutavel(bin);
   if (!executable) throw new Error(`${bin} não encontrado. Instale o FFmpeg para editar vídeos localmente.`);
