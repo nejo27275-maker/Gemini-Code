@@ -107,13 +107,13 @@ test('exposição remota exige senha forte e HTTPS e autentica com cookie HttpOn
   assert.equal(blocked.status, 426);
 
   const loginBad = await fetch(env.base + '/api/login', {
-    method: 'POST', headers: { 'content-type': 'application/json', origin: env.base, 'x-forwarded-proto': 'https' },
+    method: 'POST', headers: { 'content-type': 'application/json', origin: env.base.replace(/^http:/, 'https:'), 'x-forwarded-proto': 'https' },
     body: JSON.stringify({ password: 'errada' }),
   });
   assert.equal(loginBad.status, 401);
 
   const login = await fetch(env.base + '/api/login', {
-    method: 'POST', headers: { 'content-type': 'application/json', origin: env.base, 'x-forwarded-proto': 'https' },
+    method: 'POST', headers: { 'content-type': 'application/json', origin: env.base.replace(/^http:/, 'https:'), 'x-forwarded-proto': 'https' },
     body: JSON.stringify({ password: TEST_WEB_PASSWORD }),
   });
   assert.equal(login.status, 200);
@@ -184,11 +184,22 @@ test('chat remoto rejeita mutações sem Origin e aceita a própria origem', asy
   });
   assert.equal(loginWithoutOrigin.status, 403);
 
-  const login = await fetch(env.base + '/api/login', {
+  const insecureOrigin = await fetch(env.base + '/api/login', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       origin: env.base,
+      'x-forwarded-proto': 'https',
+    },
+    body: JSON.stringify({ password: TEST_WEB_PASSWORD }),
+  });
+  assert.equal(insecureOrigin.status, 403);
+
+  const login = await fetch(env.base + '/api/login', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin: env.base.replace(/^http:/, 'https:'),
       'x-forwarded-proto': 'https',
     },
     body: JSON.stringify({ password: TEST_WEB_PASSWORD }),
@@ -211,7 +222,7 @@ test('chat remoto rejeita mutações sem Origin e aceita a própria origem', asy
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      origin: env.base,
+      origin: env.base.replace(/^http:/, 'https:'),
       cookie,
       'x-forwarded-proto': 'https',
     },
