@@ -104,8 +104,20 @@ function lerArquivoSeguro(root, absolute) {
     if (!stat.isFile()) return { content: null, warning: 'não é um arquivo regular; arquivo ignorado.' };
     if (stat.size > MAX_FILE_BYTES) return { content: null, warning: 'excede o limite de tamanho durante a leitura; arquivo ignorado.' };
 
-    const content = fs.readFileSync(fd, 'utf8');
-    return { content, warning: null };
+    // Leia no máximo MAX_FILE_BYTES + 1 bytes. A verificação posterior do
+    // tamanho detecta arquivos que cresceram enquanto eram analisados.
+    const buffer = Buffer.alloc(Math.min(MAX_FILE_BYTES + 1, Math.max(1, stat.size + 1)));
+    let bytesRead = 0;
+    while (bytesRead < buffer.length) {
+      const count = fs.readSync(fd, buffer, bytesRead, buffer.length - bytesRead, bytesRead);
+      if (count === 0) break;
+      bytesRead += count;
+    }
+    const after = fs.fstatSync(fd);
+    if (bytesRead > MAX_FILE_BYTES || after.size > MAX_FILE_BYTES || bytesRead !== after.size) {
+      return { content: null, warning: 'mudou de tamanho durante a leitura ou ultrapassou o limite; arquivo ignorado.' };
+    }
+    return { content: buffer.subarray(0, bytesRead).toString('utf8'), warning: null };
   } catch (error) {
     return { content: null, warning: 'não pôde ser lido (' + (error.code || 'erro de leitura') + ').' };
   } finally {
