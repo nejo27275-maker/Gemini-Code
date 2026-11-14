@@ -436,6 +436,7 @@ O suporte de mídia tem dois caminhos diferentes:
 - `gemini-code media edit-last ID "instrução"`: continua uma geração anterior usando o ID da interação.
 - `gemini-code media local-edit entrada.mp4 saida.mp4 --start 1 --duration 5 --width 720 --height 1280`: corte e redimensionamento local com FFmpeg; o original é preservado.
 - `gemini-code media hologram entrada.mp4`: aplica cor, contraste e linhas de grade para um efeito visual **2D**. Não é holografia 3D nem projeção espacial.
+- `gemini-code media music` e `gemini-code media sound` ainda não estão implementados; os comandos informam essa limitação em vez de gerar arquivos vazios.
 
 Instale `ffmpeg` e `ffprobe` para edição local, teste de mídia e benchmark. Rode:
 
@@ -446,11 +447,13 @@ npm run media:benchmark
 
 O benchmark cria um MP4 sintético e mede operações reais de FFmpeg (mediana de três execuções, tamanho, duração, frames e FPS efetivo). Ele não mede a geração por IA e não consome créditos da API. Em ambientes sem FFmpeg, o teste de integração de mídia é ignorado; o benchmark encerra com erro claro.
 
+**Limite do provedor de vídeo:** o CLI usa a Gemini Developer API com API key e o modelo estável `gemini-omni-1.1-flash`. O `gemini-omni-1.2-flash` documentado para o Google Cloud Agent Platform usa endpoint e autenticação diferentes; essa integração Vertex ainda não está implementada aqui.
+
 **Histórico de conversas:** a versão atual persiste sessões no arquivo local `~/.gemini-code/sessions.json` e permite listá-las e reabri-las pela CLI. O Codespaces documentado neste repositório abre o agente no terminal; ainda não existe uma interface web com barra lateral de conversas antigas como no ChatGPT. Isso exige um frontend e uma API web autenticada, não apenas ativar um botão no terminal.
   
 ## Observações importantes
 
-- Geração de vídeo/música depende de modelos (Veo/Lyria) que **nem toda
+- Geração remota de vídeo usa `gemini-omni-1.1-flash` pela Gemini Developer API e depende de acesso habilitado na chave. Geração de música e som ainda não está implementada.
   conta tem liberado** — o comando explica isso quando acontece, em vez de
   travar silenciosamente.
 - O comando de shell sempre pede confirmação antes de rodar algo, a não ser
