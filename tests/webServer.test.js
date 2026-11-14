@@ -172,3 +172,50 @@ test('modo remoto não confia em X-Forwarded-Proto sem proxy explicitamente auto
   });
   assert.equal(response.status, 426);
 });
+
+test('chat remoto rejeita mutações sem Origin e aceita a própria origem', async (t) => {
+  const env = await start({ forceRemote: true, trustProxy: true, password: TEST_WEB_PASSWORD });
+  t.after(env.close);
+
+  const loginWithoutOrigin = await fetch(env.base + '/api/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https' },
+    body: JSON.stringify({ password: TEST_WEB_PASSWORD }),
+  });
+  assert.equal(loginWithoutOrigin.status, 403);
+
+  const login = await fetch(env.base + '/api/login', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin: env.base,
+      'x-forwarded-proto': 'https',
+    },
+    body: JSON.stringify({ password: TEST_WEB_PASSWORD }),
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie');
+
+  const mutationWithoutOrigin = await fetch(env.base + '/api/sessions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      cookie,
+      'x-forwarded-proto': 'https',
+    },
+    body: JSON.stringify({ name: 'Não deve criar' }),
+  });
+  assert.equal(mutationWithoutOrigin.status, 403);
+
+  const sameOriginMutation = await fetch(env.base + '/api/sessions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin: env.base,
+      cookie,
+      'x-forwarded-proto': 'https',
+    },
+    body: JSON.stringify({ name: 'Origem válida' }),
+  });
+  assert.equal(sameOriginMutation.status, 201);
+});
