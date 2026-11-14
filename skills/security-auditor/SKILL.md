@@ -85,6 +85,8 @@ Nunca baixe ou execute scripts remotos sem necessidade. Nao instale ferramentas,
 
 Registre a versao e o comando exato realmente executado. Se uma ferramenta nao estiver disponivel, diga "nao executada" e nao substitua o resultado por uma suposicao.
 
+Antes dos scanners externos, quando o projeto for compatível, execute a auditoria local e somente de leitura: `gemini-code security audit .` ou `npm run security:audit`. Ela verifica padrões comuns de segredos, lockfiles Node, scripts de ciclo de instalação, permissões de workflows, SHA de GitHub Actions, uso de `pull_request_target` e usuário de Docker. Trate cada alerta como hipótese a validar; a ausência de alertas não prova ausência de falhas. Código de saída 3 significa cobertura incompleta e deve bloquear qualquer conclusão de "limpo".
+
 ### Fase 4 — Validacao em duas passadas
 
 Para cada suspeita:
