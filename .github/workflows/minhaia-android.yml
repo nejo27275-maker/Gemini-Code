@@ -44,7 +44,7 @@ jobs:
       - name: Set up Android NDK
         uses: nttld/setup-ndk@v1
         with:
-          ndk-version: 29.0.13113456
+          ndk-version: r29-beta1
           link-to-sdk: true
 
       - name: Set up CMake
