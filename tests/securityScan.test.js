@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { scanSecrets, mascararSegredos, MAX_FILE_BYTES } = require('../src/securityScan');
 
 function tempDir(prefix) {
@@ -105,4 +106,24 @@ test('secret scan rejects a file path when a directory is required', () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('security scan CLI usa código 3 quando a cobertura está incompleta', (t) => {
+  const root = tempDir('gc-secret-scan-cli-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'large.txt'), 'x'.repeat(MAX_FILE_BYTES + 1));
+
+  const cli = path.resolve(__dirname, '../bin/gemini-code.js');
+  const result = spawnSync(process.execPath, [cli, 'security', 'scan', root], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 15000,
+    env: { ...process.env, HOME: root, USERPROFILE: root }
+  });
+
+  assert.ifError(result.error);
+  assert.equal(result.status, 3, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.complete, false);
+  assert.ok(report.warnings.some((warning) => warning.includes('large.txt')));
 });
