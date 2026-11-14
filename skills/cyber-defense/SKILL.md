@@ -120,7 +120,7 @@ Para vulnerabilidades reais em produtos de terceiros, nao teste nem explore o al
 
 ## Auditoria estática local de projeto
 
-Quando estiver dentro de um repositório autorizado, use `gemini-code security audit .` como verificação básica somente de leitura. Ela confere padrões de segredos, lockfiles Node, scripts de instalação, permissões e referências das GitHub Actions, eventos `pull_request_target` e usuário configurado no Dockerfile. A saída JSON inclui achados, severidade, confiança e avisos de cobertura. Código de saída 2 indica itens para revisão; 3 indica cobertura incompleta. Essa auditoria não examina tráfego de rede nem substitui EDR, SIEM, SAST ou resposta operacional a incidentes.
+Quando estiver dentro de um repositório autorizado, use `gemini-code security audit .` como verificação básica somente de leitura. Ela confere padrões de segredos, lockfiles Node, scripts de instalação, permissões e referências das GitHub Actions, eventos `pull_request_target`, usuário configurado no Dockerfile e compatibilidade entre `engines.node` e a imagem Node do Docker. A saída JSON inclui achados, severidade, confiança e avisos de cobertura. Código de saída 2 indica itens para revisão; 3 indica cobertura incompleta. Essa auditoria não examina tráfego de rede nem substitui EDR, SIEM, SAST ou resposta operacional a incidentes.
 
 ## Ferramentas e evidencias
 
