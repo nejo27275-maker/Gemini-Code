@@ -230,10 +230,14 @@ function compactarSistema(texto, maxChars) {
   const conhecimento = indiceConhecimento >= 0
     ? partes.slice(indiceConhecimento, fimConhecimento)
     : [];
-  const conjuntosPrioritarios = new Set([...politicaPrincipal, ...politicaFinal, ...conhecimento]);
+  const essenciais = partes.filter((p) =>
+    p.includes('Você é o gemini-code') || p.includes('run_checks')
+  );
+  const conjuntoEssencial = new Set(essenciais);
+  const conjuntosPrioritarios = new Set([...politicaPrincipal, ...politicaFinal, ...conhecimento, ...essenciais]);
   const conjuntoConhecimento = new Set(conhecimento);
   const restantes = partes.filter((p) => !conjuntosPrioritarios.has(p));
-  const antesDaPoliticaFinal = [...politicaPrincipal, ...conhecimento, ...restantes];
+  const antesDaPoliticaFinal = [...politicaPrincipal, ...essenciais, ...conhecimento, ...restantes];
 
   // Reserva o espaço da política final para que ela continue depois da persona,
   // mesmo quando o prompt precisar ser reduzido.
