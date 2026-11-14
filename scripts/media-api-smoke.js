@@ -4,7 +4,6 @@
 // Teste real, explicitamente opt-in, da API de vídeo do Gemini.
 // Pode consumir cota/créditos; nunca roda em CI e nunca imprime a chave.
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const media = require('../src/tools/mediaTools');
 const { loadConfig, HOME_DIR } = require('../src/config');
