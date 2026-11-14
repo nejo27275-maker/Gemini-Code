@@ -66,7 +66,7 @@ function adicionar(findings, finding) {
 
 function auditarPacote(root, findings, warnings, checked) {
   const raw = lerArquivoRegular(root, 'package.json', warnings);
-  if (raw === null) return;
+  if (raw === null) return null;
 
   checked.push('package.json');
   let pkg;
@@ -80,8 +80,12 @@ function auditarPacote(root, findings, warnings, checked) {
       title: 'Manifesto package.json inválido',
       recommendation: 'Corrija o JSON e valide o manifesto antes de instalar dependências.'
     });
-    return;
+    return null;
   }
+
+  const engineRange = typeof pkg.engines?.node === 'string' ? pkg.engines.node.trim() : '';
+  const engineMatch = engineRange.match(/^(?:>=|>|~|\^)?\s*v?(\d+)/);
+  const requiredNodeMajor = engineMatch ? Number(engineMatch[1]) : null;
 
   const deps = ['dependencies', 'devDependencies', 'optionalDependencies']
     .reduce((total, key) => total + Object.keys(pkg[key] || {}).length, 0);
@@ -126,6 +130,7 @@ function auditarPacote(root, findings, warnings, checked) {
       });
     }
   }
+  return Number.isInteger(requiredNodeMajor) ? requiredNodeMajor : null;
 }
 
 function listarWorkflows(root, warnings) {
@@ -209,10 +214,25 @@ function auditarWorkflow(file, content, findings) {
   }
 }
 
-function auditarDockerfile(root, findings, warnings, checked) {
+function auditarDockerfile(root, findings, warnings, checked, requiredNodeMajor) {
   const raw = lerArquivoRegular(root, 'Dockerfile', warnings);
   if (raw === null) return;
   checked.push('Dockerfile');
+
+  if (Number.isInteger(requiredNodeMajor)) {
+    const lines = raw.split(/\r?\n/);
+    for (let index = 0; index < lines.length; index++) {
+      const match = lines[index].match(/^\s*FROM\s+(?:--platform=\S+\s+)?(?:[^\s/]+\/)?node:(\d+)(?:[.@_-]|$)/i);
+      if (match && Number(match[1]) < requiredNodeMajor) {
+        adicionar(findings, {
+          id: 'RUNTIME-NODE-001', severity: 'media', confidence: 'alta',
+          file: 'Dockerfile', line: index + 1,
+          title: 'Imagem Node ' + match[1] + ' abaixo do mínimo ' + requiredNodeMajor + ' declarado em package.json',
+          recommendation: 'Atualize a imagem base para uma versão Node compatível com engines.node e valide a imagem no CI.'
+        });
+      }
+    }
+  }
 
   // USER de uma etapa anterior não se aplica automaticamente após um novo FROM.
   let effectiveUser = null;
@@ -262,7 +282,7 @@ function auditProject(root = process.cwd()) {
     warnings.push('Scanner de segredos incompleto: ' + error.message);
   }
 
-  auditarPacote(workspace, findings, warnings, checked);
+  const requiredNodeMajor = auditarPacote(workspace, findings, warnings, checked);
 
   const workflows = listarWorkflows(workspace, warnings);
   for (const file of workflows) {
@@ -272,7 +292,7 @@ function auditProject(root = process.cwd()) {
     auditarWorkflow(file, content, findings);
   }
 
-  auditarDockerfile(workspace, findings, warnings, checked);
+  auditarDockerfile(workspace, findings, warnings, checked, requiredNodeMajor);
 
   findings.sort((a, b) =>
     (SEVERIDADE[a.severity] ?? 9) - (SEVERIDADE[b.severity] ?? 9)
