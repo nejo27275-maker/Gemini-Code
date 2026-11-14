@@ -33,6 +33,15 @@ function apiResponse(data, status = 200, headers = {}) {
   };
 }
 
+function apiBinaryResponse(bytes, status = 200) {
+  const copy = Buffer.from(bytes);
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    arrayBuffer: async () => copy.buffer.slice(copy.byteOffset, copy.byteOffset + copy.byteLength)
+  };
+}
+
 test.after(() => {
   try { fs.rmSync(TEST_HOME, { recursive: true, force: true }); } catch { /* cleanup best-effort */ }
 });
@@ -56,9 +65,59 @@ test('geração por IA monta pedido Gemini Developer API 1.1 e salva o MP4 da re
   assert.equal(request.headers['x-goog-api-key'], 'fake-media-api-key-for-tests');
   assert.equal(request.body.model, 'gemini-omni-1.1-flash');
   assert.equal(request.body.input, 'Um cenário futurista ao entardecer.');
-  assert.deepEqual(request.body.response_format, { type: 'video', delivery: 'inline', resolution: '720p', aspect_ratio: '16:9' });
+  assert.deepEqual(request.body.response_format, { type: 'video', delivery: 'uri', resolution: '720p', aspect_ratio: '16:9' });
   assert.equal(result.interactionId, 'v1_generated123');
   assert.deepEqual(fs.readFileSync(result.outPath), fixture);
+});
+
+test('geração recebe output_video.uri, aguarda ACTIVE e baixa MP4 validado', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-uri-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  const uri = 'https://generativelanguage.googleapis.com/v1beta/files/generated_test';
+  const calls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) {
+      assert.equal(String(url), `${media.API_BASE}/interactions`);
+      return apiResponse({ id: 'v1_uri12345', output_video: { uri } });
+    }
+    if (calls.length === 2) {
+      assert.equal(String(url), `${media.API_BASE}/files/generated_test`);
+      return apiResponse({ file: { name: 'files/generated_test', state: 'ACTIVE' } });
+    }
+    if (calls.length === 3) {
+      assert.equal(String(url), `${media.API_BASE}/files/generated_test:download?alt=media`);
+      return apiBinaryResponse(fixture);
+    }
+    throw new Error('chamada de API inesperada');
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const result = await media.makeVideo('Um vídeo curto de teste.', root);
+  assert.equal(result.interactionId, 'v1_uri12345');
+  assert.deepEqual(fs.readFileSync(result.outPath), fixture);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((call) => call.init.redirect === 'error'));
+  assert.ok(calls.every((call) => call.init.headers['x-goog-api-key'] === 'fake-media-api-key-for-tests'));
+});
+
+test('URI de vídeo gerado fora do domínio oficial é bloqueado antes do download', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-uri-invalid-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls += 1;
+    return apiResponse({ output_video: { uri: 'https://example.invalid/v1beta/files/secret' } });
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  await assert.rejects(media.makeVideo('Um vídeo curto.', root), /URI do vídeo não pertence ao serviço oficial/);
+  assert.equal(calls, 1, 'nenhuma chave nem pedido de download deve ser enviado ao host externo');
 });
 
 test('edição de geração anterior envia previous_interaction_id e grava o novo MP4', async (t) => {
@@ -109,7 +168,7 @@ test('edição de arquivo faz upload resumível e passa o URI de vídeo ao model
     assert.equal(String(url), `${media.API_BASE}/interactions`);
     assert.equal(body.model, 'gemini-omni-1.1-flash');
     assert.deepEqual(body.generation_config, { video_config: { task: 'edit' } });
-    assert.deepEqual(body.response_format, { type: 'video', delivery: 'inline', resolution: '720p', aspect_ratio: '16:9' });
+    assert.deepEqual(body.response_format, { type: 'video', delivery: 'uri', resolution: '720p', aspect_ratio: '16:9' });
     assert.deepEqual(body.input, [
       { type: 'document', uri: uploadedUri },
       { type: 'text', text: 'Remova apenas o fundo.' }
