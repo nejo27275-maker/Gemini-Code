@@ -38,14 +38,9 @@ jobs:
           packages: platform-tools
           accept-android-sdk-licenses: true
 
-      - name: Install Android SDK platform
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-
-      - name: Set up Android NDK
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: r29-beta1
-          link-to-sdk: true
+      - name: Install Android SDK platform, build-tools and NDK
+        # O SDK Manager instala o NDK beta pela revisão oficial do pacote (não pelo nome do ZIP).
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456"
 
       - name: Set up CMake
         uses: jwlawson/actions-setup-cmake@v2
