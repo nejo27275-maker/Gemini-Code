@@ -115,9 +115,9 @@ async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = g
     });
   } catch (error) {
     if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-      throw new Error('A geração/edição de vídeo excedeu o tempo limite. Confira a conexão e tente novamente.');
+      throw new Error('A geração/edição de vídeo excedeu o tempo limite. Confira a conexão e tente novamente.', { cause: error });
     }
-    throw new Error('Não foi possível conectar à API de vídeo: ' + mascararSegredos(error?.message || 'erro de rede'));
+    throw new Error('Não foi possível conectar à API de vídeo: ' + mascararSegredos(error?.message || 'erro de rede'), { cause: error });
   }
 
   let data;
@@ -260,7 +260,7 @@ function salvarBytesVideo(bytes, outDir, fileName = 'video.mp4') {
     fs.renameSync(tempPath, outPath);
   } catch (error) {
     try { fs.rmSync(tempPath, { force: true }); } catch { /* limpeza best-effort */ }
-    throw new Error('Não foi possível salvar o MP4: ' + error.message);
+    throw new Error('Não foi possível salvar o MP4: ' + error.message, { cause: error });
   }
   return outPath;
 }
@@ -297,7 +297,7 @@ async function baixarVideoPorUri(uri, { fetchImpl = global.fetch, timeoutMs = 3 
         signal: AbortSignal.timeout(Math.min(remaining, 30_000))
       });
     } catch (error) {
-      throw new Error('Não foi possível consultar o processamento do vídeo: ' + mascararSegredos(error?.message || 'erro de rede'));
+      throw new Error('Não foi possível consultar o processamento do vídeo: ' + mascararSegredos(error?.message || 'erro de rede'), { cause: error });
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(`Falha ao consultar o vídeo (HTTP ${response.status}).`);
@@ -320,7 +320,7 @@ async function baixarVideoPorUri(uri, { fetchImpl = global.fetch, timeoutMs = 3 
       signal: AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, 3 * 60 * 1000)))
     });
   } catch (error) {
-    throw new Error('Não foi possível baixar o vídeo gerado: ' + mascararSegredos(error?.message || 'erro de rede'));
+    throw new Error('Não foi possível baixar o vídeo gerado: ' + mascararSegredos(error?.message || 'erro de rede'), { cause: error });
   }
   if (!download.ok) throw new Error(`Falha ao baixar o vídeo gerado (HTTP ${download.status}).`);
   if (typeof download.arrayBuffer !== 'function') throw new Error('A API não devolveu um corpo binário de vídeo válido.');
