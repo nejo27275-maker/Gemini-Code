@@ -148,6 +148,11 @@ function listarWorkflows(root, warnings) {
       return [];
     }
     const entries = fs.readdirSync(real, { withFileTypes: true });
+    const linkedWorkflows = entries
+      .filter((entry) => entry.isSymbolicLink() && /\.(?:yml|yaml)$/i.test(entry.name));
+    if (linkedWorkflows.length) {
+      warnings.push(relative + ': workflow(s) em link simbólico ignorado(s): ' + linkedWorkflows.map((entry) => entry.name).join(', ') + '.');
+    }
     const files = entries
       .filter((entry) => entry.isFile() && !entry.isSymbolicLink() && /\.(?:yml|yaml)$/i.test(entry.name))
       .map((entry) => path.posix.join(relative, entry.name))
