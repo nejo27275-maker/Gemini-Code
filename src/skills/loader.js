@@ -1,16 +1,17 @@
 // src/skills/loader.js
 // Skills = pastas com um SKILL.md descrevendo boas práticas/instruções para
-// um tipo de tarefa (igual ao formato usado pelo Claude Code). O agente lê
-// só o título+descrição de cada skill no prompt do sistema, e usa a
-// ferramenta "read_skill" para carregar o conteúdo completo quando precisar.
+// um tipo de tarefa. Metadados são resumidos no prompt; o corpo é lido sob demanda.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const { SKILLS_DIR } = require('../config');
 
+const MAX_SKILL_FILE_BYTES = 128 * 1024;
+const MAX_SKILL_TOTAL_BYTES = 2 * 1024 * 1024;
+const MAX_SKILLS = 100;
+
 function parseFrontMatter(content) {
-  // v0.3.10: aceita CRLF (SKILL.md editado no Windows/sincronizado) e BOM; antes o front matter era ignorado.
   content = content.replace(/^\uFEFF/, '');
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!match) return { meta: {}, body: content };
@@ -23,15 +24,76 @@ function parseFrontMatter(content) {
   return { meta, body: content.slice(match[0].length) };
 }
 
+/**
+ * Lê apenas um arquivo regular e limitado. lstat + O_NOFOLLOW evitam que uma
+ * skill use symlink para importar arquivos externos ou segredos para o prompt.
+ */
+function lerArquivoSkillSeguro(arquivo, maxBytes = MAX_SKILL_FILE_BYTES) {
+  let fd;
+  try {
+    const antes = fs.lstatSync(arquivo);
+    if (antes.isSymbolicLink() || !antes.isFile() || antes.size > maxBytes) return null;
+
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+    fd = fs.openSync(arquivo, flags);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > maxBytes) return null;
+
+    const conteudo = fs.readFileSync(fd, 'utf8');
+    if (Buffer.byteLength(conteudo, 'utf8') > maxBytes) return null;
+    return conteudo;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* descritor já fechado */ }
+    }
+  }
+}
+
 function listSkills(extraDirs = []) {
-  const dirs = [SKILLS_DIR, ...extraDirs].filter((d) => d && fs.existsSync(d));
+  const dirs = [SKILLS_DIR, ...(Array.isArray(extraDirs) ? extraDirs : [])];
   const skills = [];
+  let totalBytes = 0;
+
   for (const dir of dirs) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (skills.length >= MAX_SKILLS || totalBytes >= MAX_SKILL_TOTAL_BYTES) break;
+
+    let raiz;
+    try {
+      const stat = fs.lstatSync(dir);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) continue;
+      raiz = fs.realpathSync(dir);
+    } catch {
+      continue;
+    }
+
+    let entries;
+    try {
+      entries = fs.readdirSync(raiz, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+
+    for (const entry of entries) {
+      if (skills.length >= MAX_SKILLS || totalBytes >= MAX_SKILL_TOTAL_BYTES) break;
       if (!entry.isDirectory()) continue;
-      const skillFile = path.join(dir, entry.name, 'SKILL.md');
-      if (!fs.existsSync(skillFile)) continue;
-      const { meta } = parseFrontMatter(fs.readFileSync(skillFile, 'utf8'));
+
+      const skillDir = path.join(raiz, entry.name);
+      const skillFile = path.join(skillDir, 'SKILL.md');
+      try {
+        const stat = fs.lstatSync(skillDir);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) continue;
+      } catch {
+        continue;
+      }
+
+      const restante = MAX_SKILL_TOTAL_BYTES - totalBytes;
+      const conteudo = lerArquivoSkillSeguro(skillFile, Math.min(MAX_SKILL_FILE_BYTES, restante));
+      if (conteudo === null) continue;
+
+      totalBytes += Buffer.byteLength(conteudo, 'utf8');
+      const { meta } = parseFrontMatter(conteudo);
       skills.push({
         name: meta.name || entry.name,
         description: meta.description || '(sem descrição)',
@@ -43,8 +105,17 @@ function listSkills(extraDirs = []) {
 }
 
 function readSkill(skillPath) {
-  const { body } = parseFrontMatter(fs.readFileSync(skillPath, 'utf8'));
-  return body.trim();
+  if (typeof skillPath !== 'string' || !skillPath.trim()) {
+    throw new Error('Caminho de skill inválido.');
+  }
+  const { isSecret, MSG_SEGREDO } = require('../tools/protectedPaths');
+  if (isSecret(skillPath)) throw new Error(MSG_SEGREDO);
+
+  const conteudo = lerArquivoSkillSeguro(skillPath);
+  if (conteudo === null) {
+    throw new Error('Skill não pôde ser lida: arquivo inexistente, não regular, link simbólico ou acima do limite de 128 KB.');
+  }
+  return parseFrontMatter(conteudo).body.trim();
 }
 
 const declarations = [
@@ -60,17 +131,23 @@ const declarations = [
 ];
 
 async function execute(name, args) {
-  if (name !== 'read_skill') throw new Error(`Ferramenta de skill desconhecida: ${name}`);
-  if (typeof args.path !== 'string' || !args.path) return 'Erro: read_skill precisa de "path" (caminho do SKILL.md).';
-  // read_skill lê qualquer caminho: sem isto, era outro jeito de ler os segredos.
+  if (name !== 'read_skill') throw new Error('Ferramenta de skill desconhecida: ' + name);
+  if (typeof args.path !== 'string' || !args.path) return 'Erro: read_skill precisa de "path".';
   const { isSecret, foraDoProjetoParaConvidado, MSG_SEGREDO } = require('../tools/protectedPaths');
   if (isSecret(args.path)) return MSG_SEGREDO;
-  // Convidado: só skills instaladas (~/.gemini-code/skills) ou do projeto.
-  const { SKILLS_DIR } = require('../config');
-  const fora = foraDoProjetoParaConvidado(args.path) && foraDoProjetoParaConvidado(args.path, SKILLS_DIR);
+  const fora = foraDoProjetoParaConvidado(args.path) &&
+    foraDoProjetoParaConvidado(args.path, SKILLS_DIR);
   if (fora) return fora;
-  if (!fs.existsSync(args.path)) return `Erro: skill não encontrada: ${args.path}`;
+  if (!fs.existsSync(args.path)) return 'Erro: skill não encontrada: ' + args.path;
   return readSkill(args.path);
 }
 
-module.exports = { listSkills, readSkill, declarations, execute };
+module.exports = {
+  listSkills,
+  readSkill,
+  declarations,
+  execute,
+  MAX_SKILL_FILE_BYTES,
+  MAX_SKILL_TOTAL_BYTES,
+  MAX_SKILLS,
+};
