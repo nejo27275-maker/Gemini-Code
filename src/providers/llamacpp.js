@@ -258,8 +258,8 @@ function compactarSistema(texto, maxChars) {
     // Não corte persona nem metadados não confiáveis no meio: um prefixo pode
     // conter apenas uma tentativa de override e perder o contexto que a limita.
     if (
-      /^CONTEXTO ADICIONAL DA PERSONA(?:\\s|:)/.test(paragrafo) ||
-      /^Metadados técnicos do projeto(?:\\s|:)/.test(paragrafo)
+      /^CONTEXTO ADICIONAL DA PERSONA(?:\s|:)/.test(paragrafo) ||
+      /^Metadados técnicos do projeto(?:\s|:)/.test(paragrafo)
     ) {
       const aviso = '\n[... contexto não confiável omitido para preservar o contexto local ...]';
       if (aviso.length <= espaco) resultado += separador + aviso;
