@@ -1,3 +1,4 @@
+/* global document, window */
 'use strict';
 const root = document.getElementById('root');
 const state = { sessions: [], currentId: null, busy: false, authRequired: false };
