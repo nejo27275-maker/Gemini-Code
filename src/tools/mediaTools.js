@@ -47,7 +47,12 @@ function validarModelo(model) {
 }
 
 function validarFormatoVideo(resolution, aspectRatio) {
-  validarFormatoVideo(resolution, aspectRatio);
+  if (!['360p', '720p', '1080p', '4k'].includes(resolution)) {
+    throw new Error('Resolução inválida. Use 360p, 720p, 1080p ou 4k.');
+  }
+  if (!['16:9', '9:16'].includes(aspectRatio)) {
+    throw new Error('Proporção inválida. Use 16:9 ou 9:16.');
+  }
 }
 
 function validarRespostaMP4(data) {
@@ -258,12 +263,7 @@ async function makeVideo(prompt, outDir, {
 } = {}) {
   prompt = validarTexto(prompt);
   model = validarModelo(model);
-  if (!['360p', '720p', '1080p', '4k'].includes(resolution)) {
-    throw new Error('Resolução inválida. Use 360p, 720p, 1080p ou 4k.');
-  }
-  if (!['16:9', '9:16'].includes(aspectRatio)) {
-    throw new Error('Proporção inválida. Use 16:9 ou 9:16.');
-  }
+  validarFormatoVideo(resolution, aspectRatio);
 
   const data = await callInteraction({
     model,
