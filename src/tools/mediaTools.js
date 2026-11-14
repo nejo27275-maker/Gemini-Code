@@ -1,78 +1,408 @@
 // src/tools/mediaTools.js
-// Geração de vídeo, música e som. Esses modelos (Veo para vídeo, Lyria para
-// música) são separados do Gemini de texto e nem toda API key/conta tem
-// acesso liberado a eles (às vezes é preciso ativar no Google AI Studio /
-// Vertex AI e podem ter custo). Este módulo faz a chamada da forma correta,
-// mas trata o "sem acesso" com uma mensagem clara em vez de travar o app.
+// Geração/edição de vídeo via Gemini Omni Flash e edição local via FFmpeg.
+// Nenhum teste automatizado deste módulo consome créditos da API: a cobertura
+// do provedor usa fetch mockado; FFmpeg é exercitado com vídeos sintéticos.
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { loadConfig } = require('../config');
+const { mascararSegredos } = require('../securityScan');
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.1-flash';
+const MAX_INLINE_VIDEO_BYTES = 12 * 1024 * 1024;
+const MAX_VIDEO_OUTPUT_BYTES = 256 * 1024 * 1024;
+const FILTER_HOLOGRAM = [
+  'eq=contrast=1.18:saturation=0.45:brightness=0.025',
+  'colorbalance=rs=-0.12:gs=0.04:bs=0.24',
+  'drawgrid=w=iw:h=6:t=1:c=cyan@0.18',
+  'format=yuv420p'
+].join(',');
 
-async function callLongRunningModel(modelPath, body) {
+function validarTexto(valor, nome = 'descrição') {
+  if (typeof valor !== 'string' || !valor.trim()) {
+    throw new Error('Informe uma ' + nome + ' não vazia.');
+  }
+  if (valor.length > 20000) throw new Error('A ' + nome + ' passou do limite de 20.000 caracteres.');
+  return valor.trim();
+}
+
+function validarModelo(model) {
+  if (typeof model !== 'string' || !/^[a-zA-Z0-9._-]{3,120}$/.test(model)) {
+    throw new Error('Nome de modelo inválido.');
+  }
+  return model;
+}
+
+function validarRespostaMP4(data) {
+  if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    throw new Error('A API não devolveu dados Base64 de vídeo válidos.');
+  }
+  const bytes = Buffer.from(data, 'base64');
+  if (bytes.length < 16 || bytes.length > MAX_VIDEO_OUTPUT_BYTES) {
+    throw new Error('O vídeo devolvido está vazio, incompleto ou excede 256 MiB.');
+  }
+  if (bytes.toString('ascii', 4, 8) !== 'ftyp') {
+    throw new Error('A resposta da API não contém um contêiner MP4 válido.');
+  }
+  return bytes;
+}
+
+function extrairVideoDaInteracao(data) {
+  const direto = data?.output_video?.data || data?.outputVideo?.data;
+  if (direto) return direto;
+
+  for (const step of Array.isArray(data?.steps) ? data.steps : []) {
+    if (step?.type !== 'model_output' && step?.type !== 'output') continue;
+    for (const item of Array.isArray(step.content) ? step.content : []) {
+      if (item?.type === 'video' && (item.mime_type === 'video/mp4' || item.mimeType === 'video/mp4')) {
+        if (item.data) return item.data;
+      }
+    }
+  }
+
+  // Compatibilidade de leitura com uma resposta antiga do pipeline Veo.
+  return data?.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.encodedVideo || null;
+}
+
+async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = global.fetch } = {}) {
   const cfg = loadConfig();
   if (!cfg.apiKey) throw new Error('Configure a API key primeiro: gemini-code config set-key SUA_CHAVE');
+  if (typeof fetchImpl !== 'function') throw new Error('A API fetch não está disponível neste Node.js.');
 
-  // v0.41.0: a chave ia na query string (aparece em log de proxy e em mensagem de erro); agora vai no cabeçalho.
-  const res = await fetch(`${API_BASE}/${modelPath}:predictLongRunning`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
-  if (!res.ok) {
+  let response;
+  try {
+    response = await fetchImpl(`${API_BASE}/interactions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': cfg.apiKey
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new Error('A geração/edição de vídeo excedeu o tempo limite. Confira a conexão e tente novamente.');
+    }
+    throw new Error('Não foi possível conectar à API de vídeo: ' + mascararSegredos(error?.message || 'erro de rede'));
+  }
+
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error('A API de vídeo devolveu uma resposta que não é JSON.');
+  }
+
+  if (!response.ok) {
+    const detail = data?.error?.message || data?.message || 'sem detalhe fornecido';
     throw new Error(
-      `Este recurso (${modelPath}) não respondeu OK (status ${res.status}). ` +
-      'É provável que sua conta ainda não tenha esse modelo liberado. ' +
-      `Detalhe: ${data.error?.message || JSON.stringify(data)}`
+      `A API Gemini respondeu HTTP ${response.status}. ` +
+      `${mascararSegredos(String(detail).slice(0, 1200))} ` +
+      'Confira se o modelo gemini-omni-1.1-flash está disponível para sua chave e região.'
     );
   }
-  return data; // contém um "operation name" para consultar depois
-}
 
-async function pollOperation(operationName, { intervalMs = 5000, timeoutMs = 5 * 60 * 1000 } = {}) {
-  const cfg = loadConfig();
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    const res = await fetch(`${API_BASE}/${operationName}`, { headers: { 'x-goog-api-key': cfg.apiKey } });
-    const data = await res.json();
-    if (data.done) return data;
-    await new Promise((r) => setTimeout(r, intervalMs));
+  if (data?.status && !['completed', 'succeeded'].includes(String(data.status).toLowerCase())) {
+    throw new Error('A interação terminou com status ' + String(data.status) + '; o vídeo não foi gravado.');
   }
-  throw new Error('Tempo esgotado esperando a geração terminar.');
+  return data;
 }
 
-async function makeVideo(prompt, outDir, { model = 'models/veo-3.1-generate-preview' } = {}) {
+function salvarVideo(data, outDir, fileName = 'video.mp4') {
+  const bytes = validarRespostaMP4(data);
   fs.mkdirSync(outDir, { recursive: true });
-  const started = await callLongRunningModel(model, { instances: [{ prompt }] });
-  const done = await pollOperation(started.name, { timeoutMs: 10 * 60 * 1000 });
-  const videoB64 = done.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.encodedVideo;
-  if (!videoB64) throw new Error('Resposta sem vídeo. Veja se o modelo Veo está habilitado na conta.');
-  const outPath = path.join(outDir, 'video.mp4');
-  fs.writeFileSync(outPath, Buffer.from(videoB64, 'base64'));
-  return { outPath };
+  const safeName = path.basename(fileName);
+  if (!safeName.toLowerCase().endsWith('.mp4')) throw new Error('O arquivo de saída deve usar a extensão .mp4.');
+  const outPath = path.resolve(outDir, safeName);
+  const tempPath = path.join(path.dirname(outPath), `.${safeName}.${process.pid}.tmp`);
+  try {
+    fs.writeFileSync(tempPath, bytes, { flag: 'wx' });
+    fs.renameSync(tempPath, outPath);
+  } catch (error) {
+    try { fs.rmSync(tempPath, { force: true }); } catch { /* limpeza best-effort */ }
+    throw new Error('Não foi possível salvar o MP4: ' + error.message);
+  }
+  return outPath;
+}
+
+async function makeVideo(prompt, outDir, {
+  model = DEFAULT_VIDEO_MODEL,
+  resolution = '720p',
+  aspectRatio = '16:9',
+  timeoutMs
+} = {}) {
+  prompt = validarTexto(prompt);
+  model = validarModelo(model);
+  if (!['360p', '720p', '1080p', '4k'].includes(resolution)) {
+    throw new Error('Resolução inválida. Use 360p, 720p, 1080p ou 4k.');
+  }
+  if (!['16:9', '9:16'].includes(aspectRatio)) {
+    throw new Error('Proporção inválida. Use 16:9 ou 9:16.');
+  }
+
+  const data = await callInteraction({
+    model,
+    input: prompt,
+    response_format: { type: 'video', resolution, aspect_ratio: aspectRatio }
+  }, timeoutMs ? { timeoutMs } : {});
+  const video = extrairVideoDaInteracao(data);
+  if (!video) {
+    throw new Error('A interação terminou sem um vídeo incorporado. Verifique o acesso ao modelo e a resposta da API.');
+  }
+  return {
+    outPath: salvarVideo(video, outDir),
+    model,
+    interactionId: data.id || null,
+    resolution,
+    aspectRatio
+  };
+}
+
+async function editGeneratedVideo(interactionId, prompt, outDir, {
+  model = DEFAULT_VIDEO_MODEL,
+  resolution = '720p',
+  aspectRatio = '16:9',
+  timeoutMs
+} = {}) {
+  if (typeof interactionId !== 'string' || !/^v1_[A-Za-z0-9_-]{6,200}$/.test(interactionId)) {
+    throw new Error('ID da interação de vídeo inválido.');
+  }
+  prompt = validarTexto(prompt, 'instrução de edição');
+  model = validarModelo(model);
+  const data = await callInteraction({
+    model,
+    previous_interaction_id: interactionId,
+    input: prompt,
+    response_format: { type: 'video', resolution, aspect_ratio: aspectRatio }
+  }, timeoutMs ? { timeoutMs } : {});
+  const video = extrairVideoDaInteracao(data);
+  if (!video) throw new Error('A API não devolveu o vídeo editado.');
+  return {
+    outPath: salvarVideo(video, outDir, 'video-editado.mp4'),
+    model,
+    interactionId: data.id || null
+  };
+}
+
+async function editVideoFile(inputPath, prompt, outDir, {
+  model = DEFAULT_VIDEO_MODEL,
+  resolution = '720p',
+  aspectRatio = '16:9',
+  timeoutMs
+} = {}) {
+  prompt = validarTexto(prompt, 'instrução de edição');
+  model = validarModelo(model);
+  const absolute = path.resolve(inputPath);
+  if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
+    throw new Error('Arquivo de vídeo não encontrado: ' + inputPath);
+  }
+  const stat = fs.statSync(absolute);
+  if (stat.size <= 0) throw new Error('O arquivo de vídeo está vazio.');
+  if (stat.size > MAX_INLINE_VIDEO_BYTES) {
+    throw new Error('O vídeo excede 12 MiB para envio direto. Reduza/comprima o arquivo localmente; integração com upload da Files API ainda não está habilitada.');
+  }
+  const extension = path.extname(absolute).toLowerCase();
+  const mimeType = extension === '.mov' ? 'video/quicktime' : extension === '.webm' ? 'video/webm' : 'video/mp4';
+  const dataB64 = fs.readFileSync(absolute).toString('base64');
+  if (mimeType === 'video/mp4' && Buffer.from(dataB64, 'base64').toString('ascii', 4, 8) !== 'ftyp') {
+    throw new Error('O arquivo não parece ser um MP4 válido.');
+  }
+
+  const data = await callInteraction({
+    model,
+    input: [
+      { type: 'video', data: dataB64, mime_type: mimeType },
+      { type: 'text', text: prompt }
+    ],
+    response_format: { type: 'video', resolution, aspect_ratio: aspectRatio }
+  }, timeoutMs ? { timeoutMs } : {});
+  const video = extrairVideoDaInteracao(data);
+  if (!video) throw new Error('A API não devolveu o vídeo editado.');
+  return {
+    outPath: salvarVideo(video, outDir, 'video-editado.mp4'),
+    model,
+    interactionId: data.id || null
+  };
+}
+
+function localizarExecutavel(name) {
+  const isWindows = process.platform === 'win32';
+  const pathValue = process.env.PATH || process.env.Path || '';
+  const extensions = isWindows ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';') : [''];
+  const candidates = path.isAbsolute(name)
+    ? [name]
+    : pathValue.split(path.delimiter).filter(Boolean).flatMap((dir) =>
+        extensions.map((extension) => path.join(dir, isWindows && !path.extname(name) ? name + extension : name))
+      );
+  for (const candidate of candidates) {
+    try {
+      if (fs.statSync(candidate).isFile()) {
+        if (!isWindows) fs.accessSync(candidate, fs.constants.X_OK);
+        return candidate;
+      }
+    } catch { /* tenta o próximo PATH */ }
+  }
+  return null;
+}
+
+function executarBinario(bin, args, { timeoutMs = 10 * 60 * 1000, maxBuffer = 8 * 1024 * 1024 } = {}) {
+  const executable = localizarExecutavel(bin);
+  if (!executable) throw new Error(`${bin} não encontrado. Instale o FFmpeg para editar vídeos localmente.`);
+  const result = spawnSync(executable, args, {
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    maxBuffer,
+    windowsHide: true,
+    shell: false
+  });
+  if (result.error) throw new Error(`${bin}: ${result.error.message}`);
+  if (result.status !== 0) {
+    throw new Error(`${bin} falhou (código ${result.status ?? 'desconhecido'}): ${mascararSegredos(result.stderr || result.stdout || 'sem detalhes')}`);
+  }
+  return result;
+}
+
+function probeVideo(filePath) {
+  const absolute = path.resolve(filePath);
+  if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
+    throw new Error('Arquivo de vídeo não encontrado: ' + filePath);
+  }
+  const result = executarBinario('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration,size,format_name:stream=codec_type,codec_name,width,height,r_frame_rate',
+    '-of', 'json',
+    absolute
+  ], { timeoutMs: 30000, maxBuffer: 2 * 1024 * 1024 });
+  let data;
+  try { data = JSON.parse(result.stdout); } catch { throw new Error('ffprobe devolveu metadados inválidos.'); }
+  const video = (data.streams || []).find((stream) => stream.codec_type === 'video');
+  if (!video) throw new Error('O arquivo não contém uma trilha de vídeo reconhecível.');
+  return {
+    durationSeconds: Number(data.format?.duration || 0),
+    sizeBytes: Number(data.format?.size || fs.statSync(absolute).size),
+    format: data.format?.format_name || 'desconhecido',
+    videoCodec: video.codec_name || 'desconhecido',
+    width: Number(video.width || 0),
+    height: Number(video.height || 0),
+    frameRate: video.r_frame_rate || 'desconhecido'
+  };
+}
+
+function validarEdicao(inputPath, outputPath, options) {
+  const input = path.resolve(inputPath);
+  const output = path.resolve(outputPath);
+  if (!fs.existsSync(input) || !fs.statSync(input).isFile()) throw new Error('Arquivo de vídeo não encontrado: ' + inputPath);
+  if (input === output) throw new Error('O arquivo de saída deve ser diferente do original para preservar o vídeo de origem.');
+  if (path.extname(output).toLowerCase() !== '.mp4') throw new Error('A saída local deve usar a extensão .mp4.');
+  const start = options.start === undefined ? null : Number(options.start);
+  const duration = options.duration === undefined ? null : Number(options.duration);
+  const width = options.width === undefined ? null : Number(options.width);
+  const height = options.height === undefined ? null : Number(options.height);
+  if (start !== null && (!Number.isFinite(start) || start < 0 || start > 3600)) throw new Error('O início deve ficar entre 0 e 3600 segundos.');
+  if (duration !== null && (!Number.isFinite(duration) || duration <= 0 || duration > 3600)) throw new Error('A duração deve ficar entre 0 e 3600 segundos.');
+  for (const [label, value, max] of [['largura', width, 3840], ['altura', height, 2160]]) {
+    if (value !== null && (!Number.isInteger(value) || value < 64 || value > max || value % 2 !== 0)) {
+      throw new Error(`A ${label} deve ser um número par entre 64 e ${max}.`);
+    }
+  }
+  if (width === null && height === null && start === null && duration === null) {
+    throw new Error('Informe pelo menos uma edição: início, duração, largura ou altura.');
+  }
+  return { input, output, start, duration, width, height };
+}
+
+function editVideoLocal(inputPath, outputPath, options = {}) {
+  const edit = validarEdicao(inputPath, outputPath, options);
+  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'];
+  if (edit.start !== null) args.push('-ss', String(edit.start));
+  args.push('-i', edit.input);
+  if (edit.duration !== null) args.push('-t', String(edit.duration));
+  if (edit.width !== null || edit.height !== null) {
+    const w = edit.width === null ? '-2' : String(edit.width);
+    const h = edit.height === null ? '-2' : String(edit.height);
+    args.push('-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`);
+  }
+  args.push(
+    '-map', '0:v:0',
+    '-map', '0:a?',
+    '-c:v', 'libx264',
+    '-preset', 'veryfast',
+    '-crf', '23',
+    '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac',
+    '-movflags', '+faststart',
+    edit.output
+  );
+  fs.mkdirSync(path.dirname(edit.output), { recursive: true });
+  try {
+    executarBinario('ffmpeg', args);
+    if (!fs.existsSync(edit.output) || fs.statSync(edit.output).size < 16) throw new Error('FFmpeg não produziu um MP4 válido.');
+    probeVideo(edit.output);
+  } catch (error) {
+    try { fs.rmSync(edit.output, { force: true }); } catch { /* limpeza best-effort */ }
+    throw error;
+  }
+  return { outPath: edit.output, metadata: probeVideo(edit.output) };
+}
+
+function makeHologramVideo(inputPath, outputPath) {
+  const edit = validarEdicao(inputPath, outputPath, {});
+  const args = [
+    '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+    '-i', edit.input,
+    '-map', '0:v:0',
+    '-map', '0:a?',
+    '-vf', FILTER_HOLOGRAM,
+    '-c:v', 'libx264',
+    '-preset', 'veryfast',
+    '-crf', '21',
+    '-pix_fmt', 'yuv420p',
+    '-c:a', 'copy',
+    '-movflags', '+faststart',
+    edit.output
+  ];
+  fs.mkdirSync(path.dirname(edit.output), { recursive: true });
+  try {
+    executarBinario('ffmpeg', args);
+    if (!fs.existsSync(edit.output) || fs.statSync(edit.output).size < 16) throw new Error('FFmpeg não produziu um MP4 válido.');
+    return { outPath: edit.output, metadata: probeVideo(edit.output), effect: 'hologram-style-2d' };
+  } catch (error) {
+    try { fs.rmSync(edit.output, { force: true }); } catch { /* limpeza best-effort */ }
+    throw error;
+  }
 }
 
 async function makeMusic(prompt, outDir, { model = 'models/lyria-realtime-exp' } = {}) {
-  // A API de música (Lyria) do Gemini, na maioria das contas, funciona em modo
-  // "streaming" (WebSocket), não em request/response simples. Aqui deixamos o
-  // ponto de extensão pronto; ligue sua conta com acesso a Lyria e implemente
-  // o handshake de streaming descrito na documentação oficial do Gemini API
-  // para música em tempo real.
   fs.mkdirSync(outDir, { recursive: true });
   throw new Error(
-    'Geração de música via Lyria usa streaming (WebSocket), não uma chamada única. ' +
-    'Este comando está com a estrutura pronta em src/tools/mediaTools.js — ' +
-    'complete a conexão de streaming quando tiver acesso ao modelo Lyria na sua conta.'
+    'Geração de música via Lyria usa um fluxo de áudio separado. Este comando ainda não está implementado.'
   );
 }
 
 async function makeSound(prompt, outDir) {
-  // Efeitos sonoros curtos: por enquanto reaproveita o pipeline de música.
   return makeMusic(prompt, outDir);
 }
 
-module.exports = { makeVideo, makeMusic, makeSound };
+module.exports = {
+  API_BASE,
+  DEFAULT_VIDEO_MODEL,
+  MAX_INLINE_VIDEO_BYTES,
+  FILTER_HOLOGRAM,
+  makeVideo,
+  editGeneratedVideo,
+  editVideoFile,
+  editVideoLocal,
+  makeHologramVideo,
+  makeMusic,
+  makeSound,
+  callInteraction,
+  extrairVideoDaInteracao,
+  validarRespostaMP4,
+  localizarExecutavel,
+  executarBinario,
+  probeVideo
+};
