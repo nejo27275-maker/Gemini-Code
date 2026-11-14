@@ -12,7 +12,7 @@ const { mascararSegredos } = require('../securityScan');
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.1-flash';
-const MAX_INLINE_VIDEO_BYTES = 12 * 1024 * 1024;
+const MAX_VIDEO_UPLOAD_BYTES = 90 * 1024 * 1024;
 const MAX_VIDEO_OUTPUT_BYTES = 256 * 1024 * 1024;
 const FILTER_HOLOGRAM = [
   'eq=contrast=1.18:saturation=0.45:brightness=0.025',
@@ -112,6 +112,103 @@ async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = g
   return data;
 }
 
+async function uploadVideoFile(filePath, { fetchImpl = global.fetch, timeoutMs = 3 * 60 * 1000 } = {}) {
+  const cfg = loadConfig();
+  if (!cfg.apiKey) throw new Error('Configure a API key primeiro: gemini-code config set-key SUA_CHAVE');
+  if (typeof fetchImpl !== 'function') throw new Error('A API fetch não está disponível neste Node.js.');
+
+  const absolute = path.resolve(filePath);
+  if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
+    throw new Error('Arquivo de vídeo não encontrado: ' + filePath);
+  }
+  const stat = fs.statSync(absolute);
+  if (stat.size <= 0) throw new Error('O arquivo de vídeo está vazio.');
+  if (stat.size > MAX_VIDEO_UPLOAD_BYTES) {
+    throw new Error('O vídeo excede 90 MiB. Reduza o arquivo antes de enviar para a API.');
+  }
+
+  const extension = path.extname(absolute).toLowerCase();
+  const mimeType = extension === '.mov' ? 'video/quicktime' : extension === '.webm' ? 'video/webm' : 'video/mp4';
+  const bytes = fs.readFileSync(absolute);
+  if (mimeType === 'video/mp4' && bytes.toString('ascii', 4, 8) !== 'ftyp') {
+    throw new Error('O arquivo não parece ser um MP4 válido.');
+  }
+
+  const start = await fetchImpl(`${API_BASE.replace('/v1beta', '')}/upload/v1beta/files`, {
+    method: 'POST',
+    headers: {
+      'x-goog-api-key': cfg.apiKey,
+      'X-Goog-Upload-Protocol': 'resumable',
+      'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(bytes.length),
+      'X-Goog-Upload-Header-Content-Type': mimeType,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ file: { display_name: path.basename(absolute) } }),
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  if (!start.ok) {
+    const errorData = await start.json().catch(() => ({}));
+    throw new Error(`Falha ao iniciar upload de vídeo (HTTP ${start.status}): ${mascararSegredos(errorData?.error?.message || 'sem detalhes')}`);
+  }
+
+  const uploadUrlHeader = start.headers?.get?.('x-goog-upload-url');
+  if (!uploadUrlHeader) throw new Error('A API não devolveu a URL da sessão de upload.');
+  let uploadUrl;
+  try { uploadUrl = new URL(uploadUrlHeader); } catch { throw new Error('A URL de upload devolvida pela API é inválida.'); }
+  if (uploadUrl.protocol !== 'https:' || uploadUrl.hostname !== 'generativelanguage.googleapis.com'
+    || uploadUrl.username || uploadUrl.password) {
+    throw new Error('A API devolveu um destino de upload fora do domínio oficial; envio bloqueado.');
+  }
+
+  const finalized = await fetchImpl(uploadUrl.toString(), {
+    method: 'POST',
+    headers: {
+      'X-Goog-Upload-Offset': '0',
+      'X-Goog-Upload-Command': 'upload, finalize',
+      'Content-Type': mimeType
+    },
+    body: bytes,
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  let uploadData;
+  try { uploadData = await finalized.json(); } catch { throw new Error('A API não confirmou o upload do vídeo em JSON.'); }
+  if (!finalized.ok) {
+    throw new Error(`Falha ao enviar vídeo (HTTP ${finalized.status}): ${mascararSegredos(uploadData?.error?.message || 'sem detalhes')}`);
+  }
+
+  let file = uploadData.file || uploadData;
+  if (!file?.uri || typeof file.uri !== 'string') throw new Error('A API não devolveu um URI de arquivo depois do upload.');
+  let fileUri;
+  try { fileUri = new URL(file.uri); } catch { throw new Error('A API devolveu um URI de vídeo inválido.'); }
+  if (fileUri.protocol !== 'https:' || fileUri.hostname !== 'generativelanguage.googleapis.com') {
+    throw new Error('O URI do vídeo não pertence ao serviço oficial do Gemini; uso bloqueado.');
+  }
+
+  if (file.state !== 'ACTIVE') {
+    if (typeof file.name !== 'string' || !/^files\/[A-Za-z0-9_-]+$/.test(file.name)) {
+      throw new Error('A API ainda está processando o vídeo, mas não devolveu um nome de arquivo válido para consultar o estado.');
+    }
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const stateResponse = await fetchImpl(`${API_BASE}/${file.name}`, {
+        headers: { 'x-goog-api-key': cfg.apiKey },
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      const stateData = await stateResponse.json().catch(() => ({}));
+      if (!stateResponse.ok) {
+        throw new Error(`Falha ao consultar processamento do vídeo (HTTP ${stateResponse.status}).`);
+      }
+      file = stateData.file || stateData;
+      if (file.state === 'ACTIVE') break;
+      if (file.state === 'FAILED') throw new Error('O Google falhou ao processar o vídeo enviado.');
+    }
+  }
+  if (file.state !== 'ACTIVE') throw new Error('O vídeo enviado não ficou pronto dentro do tempo limite.');
+  return { uri: file.uri, mimeType, name: file.name || null };
+}
+
 function salvarVideo(data, outDir, fileName = 'video.mp4') {
   const bytes = validarRespostaMP4(data);
   fs.mkdirSync(outDir, { recursive: true });
@@ -196,26 +293,11 @@ async function editVideoFile(inputPath, prompt, outDir, {
 } = {}) {
   prompt = validarTexto(prompt, 'instrução de edição');
   model = validarModelo(model);
-  const absolute = path.resolve(inputPath);
-  if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
-    throw new Error('Arquivo de vídeo não encontrado: ' + inputPath);
-  }
-  const stat = fs.statSync(absolute);
-  if (stat.size <= 0) throw new Error('O arquivo de vídeo está vazio.');
-  if (stat.size > MAX_INLINE_VIDEO_BYTES) {
-    throw new Error('O vídeo excede 12 MiB para envio direto. Reduza/comprima o arquivo localmente; integração com upload da Files API ainda não está habilitada.');
-  }
-  const extension = path.extname(absolute).toLowerCase();
-  const mimeType = extension === '.mov' ? 'video/quicktime' : extension === '.webm' ? 'video/webm' : 'video/mp4';
-  const dataB64 = fs.readFileSync(absolute).toString('base64');
-  if (mimeType === 'video/mp4' && Buffer.from(dataB64, 'base64').toString('ascii', 4, 8) !== 'ftyp') {
-    throw new Error('O arquivo não parece ser um MP4 válido.');
-  }
-
+  const file = await uploadVideoFile(inputPath, timeoutMs ? { timeoutMs } : {});
   const data = await callInteraction({
     model,
     input: [
-      { type: 'video', data: dataB64, mime_type: mimeType },
+      { type: 'video', uri: file.uri, mime_type: file.mimeType },
       { type: 'text', text: prompt }
     ],
     response_format: { type: 'video', resolution, aspect_ratio: aspectRatio }
@@ -225,12 +307,9 @@ async function editVideoFile(inputPath, prompt, outDir, {
   return {
     outPath: salvarVideo(video, outDir, 'video-editado.mp4'),
     model,
-    interactionId: data.id || null
+    interactionId: data.id || null,
+    uploadedFileName: file.name
   };
-}
-
-function ffmpegAvailable() {
-  return Boolean(localizarExecutavel('ffmpeg') && localizarExecutavel('ffprobe'));
 }
 
 function localizarExecutavel(name) {
@@ -399,7 +478,8 @@ async function makeSound(prompt, outDir) {
 module.exports = {
   API_BASE,
   DEFAULT_VIDEO_MODEL,
-  MAX_INLINE_VIDEO_BYTES,
+  MAX_VIDEO_UPLOAD_BYTES,
+  uploadVideoFile,
   FILTER_HOLOGRAM,
   makeVideo,
   editGeneratedVideo,
