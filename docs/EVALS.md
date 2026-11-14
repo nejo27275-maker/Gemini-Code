@@ -46,12 +46,9 @@ node evals/run.js --agent "codex exec {prompt}" --out resultado-codex.json
 node evals/run.js --agent "gemini-code run {prompt}" --tasks corrigir-paginacao,edicao-cirurgica --timeout 300 --keep
 ```
 
-`{prompt}` é substituído pelo enunciado já entre aspas simples de shell POSIX (Termux, Linux, macOS;
-no Windows, rode pelo WSL ou Git Bash). O agente roda **sem stdin** (não há ninguém
-para responder confirmações). Para o gemini-code executar comandos (rodar testes) nessa situação, é
-preciso `"confirmShell": false` no `config.json` do HOME da avaliação — faça isso **só** dentro de um
-contêiner ou máquina descartável: o agente roda com as permissões do seu usuário, e a pasta temporária
-não é uma sandbox. O mesmo vale para os modos de aprovação automática de outros agentes.
+O template de `--agent` é dividido em executável e argumentos sem iniciar um shell. Aspas simples/duplas agrupam argumentos com espaços; operadores como `&&`, `|`, `;` e redirecionamentos não são interpretados. O marcador `{prompt}` é inserido diretamente como conteúdo de um único argumento — aspas, acentos e metacaracteres no enunciado não viram comandos. Para usar uma sequência de comandos, crie um script wrapper revisado e informe seu caminho como executável. Use um executável real (por exemplo, `node`, `python` ou o binário do agente), não uma linha de shell.
+
+O agente roda **sem stdin** (não há ninguém para responder confirmações). Para o gemini-code executar comandos (rodar testes) nessa situação, é preciso `"confirmShell": false` no `config.json` do HOME da avaliação — faça isso **só** dentro de um contêiner ou máquina descartável: o agente roda com as permissões do seu usuário, e a pasta temporária não é uma sandbox. O mesmo vale para os modos de aprovação automática de outros agentes.
 
 O relatório JSON traz, por tarefa: passou/falhou, motivo do verificador, tempo, código de saída,
 se estourou o tempo, quantos arquivos o agente alterou e o fim da saída; e, no topo, o comando do
