@@ -72,6 +72,7 @@ function auditarPacote(root, findings, warnings, checked) {
   let pkg;
   try {
     pkg = JSON.parse(raw);
+    if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) throw new Error('manifesto não é objeto');
   } catch {
     adicionar(findings, {
       id: 'CFG-NODE-001', severity: 'alta', confidence: 'alta',
@@ -86,7 +87,14 @@ function auditarPacote(root, findings, warnings, checked) {
     .reduce((total, key) => total + Object.keys(pkg[key] || {}).length, 0);
   if (deps > 0) {
     const lockfiles = ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock'];
-    if (!lockfiles.some((name) => fs.existsSync(path.join(root, name)))) {
+    const hasRegularLockfile = lockfiles.some((name) => {
+      try {
+        const file = path.join(root, name);
+        const stat = fs.lstatSync(file);
+        return stat.isFile() && !stat.isSymbolicLink() && dentroDaRaiz(root, fs.realpathSync(file));
+      } catch { return false; }
+    });
+    if (!hasRegularLockfile) {
       adicionar(findings, {
         id: 'SUPPLY-CHAIN-001', severity: 'media', confidence: 'alta',
         file: 'package.json', line: 1,
@@ -207,18 +215,19 @@ function auditarDockerfile(root, findings, warnings, checked) {
   checked.push('Dockerfile');
 
   const userLines = raw.split(/\r?\n/).filter((line) => /^\s*USER\s+/i.test(line));
-  if (!userLines.length) {
+  const effectiveUser = userLines.length ? userLines[userLines.length - 1].replace(/^\s*USER\s+/i, '').trim() : null;
+  if (!effectiveUser) {
     adicionar(findings, {
       id: 'CONTAINER-001', severity: 'media', confidence: 'media',
       file: 'Dockerfile', line: 1,
       title: 'Dockerfile não declara usuário não privilegiado',
       recommendation: 'Avalie criar um usuário sem privilégios e declarar USER antes de iniciar a aplicação.'
     });
-  } else if (userLines.some((line) => /^\s*USER\s+(?:root|0)(?:\s|$)/i.test(line))) {
+  } else if (/^(?:root|0)(?:\s|$)/i.test(effectiveUser)) {
     adicionar(findings, {
       id: 'CONTAINER-002', severity: 'media', confidence: 'alta',
       file: 'Dockerfile', line: 1,
-      title: 'Dockerfile define execução como root',
+      title: 'Dockerfile termina configurado para execução como root',
       recommendation: 'Use um usuário dedicado sem privilégios quando a aplicação permitir.'
     });
   }
