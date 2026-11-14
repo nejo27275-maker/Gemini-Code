@@ -8,10 +8,16 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+// Isola a configuração de confiança e o modo automático dos testes deste arquivo.
+const HOME_FALSO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-checktools-home-'));
+process.env.HOME = HOME_FALSO;
+process.env.USERPROFILE = HOME_FALSO;
+const config = require('../src/config');
+const trust = require('../src/trust');
+config.saveConfig({ confirmShell: false });
+
 const checkTools = require('../src/tools/checkTools');
 const { detectarComandos, execute } = checkTools;
-// v0.3.9: run_checks pede confirmação 1x por sessão; os testes já partem confirmados.
-checkTools.sessao.confirmado = true;
 
 function pastaTemp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-checktools-test-'));
@@ -57,16 +63,26 @@ test('run_checks erra com clareza quando o diretório não existe', async () => 
   assert.match(resultado, /Erro: diretório não existe/);
 });
 
-test('run_checks roda e reporta sucesso para um script simples que passa', async () => {
+test('run_checks bloqueia scripts automáticos em projeto ainda não confiado', async () => {
+  const dir = pastaTemp();
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "require(\'fs\').writeFileSync(\'marcador.txt\', \'executou\')"' } }));
+  const resultado = await execute('run_checks', { cwd: dir });
+  assert.match(resultado, /projeto ainda não foi confiado/);
+  assert.equal(fs.existsSync(path.join(dir, 'marcador.txt')), false, 'o script do projeto não foi executado');
+});
+
+test('run_checks roda e reporta sucesso para script simples somente depois de confiar na pasta', async () => {
   const dir = pastaTemp();
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "process.exit(0)"' } }));
+  trust.definir(dir, 'confiar');
   const resultado = await execute('run_checks', { cwd: dir });
   assert.match(resultado, /Todas as verificações passaram/);
 });
 
-test('run_checks roda e reporta falha para um script que retorna erro', async () => {
+test('run_checks reporta falha para um script confiado que retorna erro', async () => {
   const dir = pastaTemp();
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "process.exit(1)"' } }));
+  trust.definir(dir, 'confiar');
   const resultado = await execute('run_checks', { cwd: dir });
   assert.match(resultado, /Alguma verificação falhou/);
 });
