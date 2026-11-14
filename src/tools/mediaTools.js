@@ -586,6 +586,49 @@ function makeHologramVideo(inputPath, outputPath) {
   }
 }
 
+function makePyramidHologramVideo(inputPath, outputPath) {
+  const edit = validarEdicao(inputPath, outputPath, {}, { requireTransform: false });
+  const source = probeVideo(edit.input);
+  // Cada cópia ocupa um quadrado. O tamanho máximo evita saídas gigantes em vídeos 4K;
+  // a proporção original é preservada dentro do quadrado com barras pretas.
+  const tileSize = Math.max(120, Math.min(720, source.width, source.height)) & ~1;
+  const filter = [
+    '[0:v]split=4[v0][v1][v2][v3]',
+    '[v0]scale=' + tileSize + ':' + tileSize + ':force_original_aspect_ratio=decrease,pad=' + tileSize + ':' + tileSize + ':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1[a]',
+    '[v1]scale=' + tileSize + ':' + tileSize + ':force_original_aspect_ratio=decrease,pad=' + tileSize + ':' + tileSize + ':(ow-iw)/2:(oh-ih)/2:color=black,hflip,vflip,setsar=1[b]',
+    '[v2]scale=' + tileSize + ':' + tileSize + ':force_original_aspect_ratio=decrease,pad=' + tileSize + ':' + tileSize + ':(ow-iw)/2:(oh-ih)/2:color=black,transpose=clock,setsar=1[c]',
+    '[v3]scale=' + tileSize + ':' + tileSize + ':force_original_aspect_ratio=decrease,pad=' + tileSize + ':' + tileSize + ':(ow-iw)/2:(oh-ih)/2:color=black,transpose=cclock,setsar=1[d]',
+    '[a][b]hstack=inputs=2[top]',
+    '[c][d]hstack=inputs=2[bottom]',
+    '[top][bottom]vstack=inputs=2[out]'
+  ].join(';');
+  const args = [
+    '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+    '-i', edit.input,
+    '-filter_complex', filter,
+    '-map', '[out]',
+    '-map', '0:a?',
+    '-c:v', 'libx264',
+    '-preset', 'veryfast',
+    '-crf', '22',
+    '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac',
+    '-b:a', '128k',
+    '-movflags', '+faststart',
+    edit.output
+  ];
+  fs.mkdirSync(path.dirname(edit.output), { recursive: true });
+  try {
+    executarBinario('ffmpeg', args);
+    if (!fs.existsSync(edit.output) || fs.statSync(edit.output).size < 16) {
+      throw new Error('FFmpeg não produziu um MP4 válido para a pirâmide refletiva.');
+    }
+    return { outPath: edit.output, metadata: probeVideo(edit.output), effect: 'pyramid-reflection-4-view', tileSize };
+  } catch (error) {
+    try { fs.rmSync(edit.output, { force: true }); } catch { /* limpeza best-effort */ }
+    throw error;
+  }
+}
 async function makeMusic(prompt, outDir, { model = 'models/lyria-realtime-exp' } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   throw new Error(
@@ -610,6 +653,7 @@ module.exports = {
   editVideoFile,
   editVideoLocal,
   makeHologramVideo,
+  makePyramidHologramVideo,
   makeMusic,
   makeSound,
   callInteraction,

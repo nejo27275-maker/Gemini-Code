@@ -105,6 +105,12 @@ function main() {
       (index) => path.join(root, `hologram-${index}.mp4`)
     );
 
+    const pyramid = measure(
+      'pyramid-reflection-4-view-layout',
+      (output) => media.makePyramidHologramVideo(input, output),
+      (index) => path.join(root, `pyramid-${index}.mp4`)
+    );
+
     const version = media.executarBinario('ffmpeg', ['-version'], { timeoutMs: 10_000, maxBuffer: 1024 * 1024 })
       .stdout.split('\n')[0].trim();
 
@@ -127,10 +133,10 @@ function main() {
         sizeBytes: sourceMetadata.sizeBytes,
         sourceGenerationMs
       },
-      measurements: [editing, hologram],
+      measurements: [editing, hologram, pyramid],
       limitations: [
         'Mede transcodificação local em CPU; não é benchmark de geração por IA.',
-        'O filtro hologram-style-2d é um efeito visual 2D, não holografia 3D.',
+        'Os filtros hologram-style-2d e pyramid-reflection-4-view são efeitos/layouts 2D; a pirâmide 4 vistas exige refletor físico e não cria holografia volumétrica real.',
         'Os tempos variam conforme CPU, build do FFmpeg, carga do sistema e armazenamento.'
       ]
     };

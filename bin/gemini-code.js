@@ -1040,6 +1040,14 @@ async function main() {
         );
         const result = mediaTools.makeHologramVideo(input, output);
         console.log(`Efeito holográfico 2D aplicado: ${result.outPath} (${result.metadata.width}x${result.metadata.height})`);
+      } else if (sub === 'hologram-pyramid') {
+        const [input, requestedOutput] = args;
+        const output = requestedOutput || path.join(
+          path.dirname(path.resolve(input)),
+          path.basename(input, path.extname(input)) + '-piramide-4-vistas.mp4'
+        );
+        const result = mediaTools.makePyramidHologramVideo(input, output);
+        console.log(`Formato para pirâmide refletiva 4 lados: ${result.outPath} (${result.metadata.width}x${result.metadata.height})`);
       } else if (sub === 'music') {
         const [prompt, outDir = './saida-media'] = args;
         console.log((await mediaTools.makeMusic(prompt, outDir)).outPath);
@@ -1047,7 +1055,7 @@ async function main() {
         const [prompt, outDir = './saida-media'] = args;
         console.log((await mediaTools.makeSound(prompt, outDir)).outPath);
       } else {
-        console.log('Uso: gemini-code media [video|edit-video|edit-last|local-edit|hologram|music|sound] ...');
+        console.log('Uso: gemini-code media [video|edit-video|edit-last|local-edit|hologram|hologram-pyramid|music|sound] ...');
       }
       return;
     }

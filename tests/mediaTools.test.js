@@ -282,7 +282,7 @@ test('resposta MP4 rejeita Base64 inválido e contêiner sem ftyp', () => {
   assert.throws(() => media.validarRespostaMP4(Buffer.from('not an mp4 container').toString('base64')), /MP4 válido/);
 });
 
-test('edição local e efeito holográfico 2D produzem MP4s reais verificáveis', {
+test('edição local, efeito 2D e formato de pirâmide 4 vistas produzem MP4s reais verificáveis', {
   skip: !media.ffmpegAvailable() && 'FFmpeg e ffprobe não estão instalados neste ambiente.',
   timeout: 120_000
 }, async (t) => {
@@ -326,6 +326,16 @@ test('edição local e efeito holográfico 2D produzem MP4s reais verificáveis'
   assert.ok(hologram.metadata.durationSeconds >= 2.8 && hologram.metadata.durationSeconds <= 3.2);
   assert.ok(fs.statSync(hologramPath).size > 1000);
   assert.equal(fs.readFileSync(hologramPath).subarray(4, 8).toString('ascii'), 'ftyp');
+
+  const pyramidPath = path.join(root, 'hologram-pyramid-4-view.mp4');
+  const pyramid = media.makePyramidHologramVideo(input, pyramidPath);
+  assert.equal(pyramid.effect, 'pyramid-reflection-4-view');
+  assert.equal(pyramid.tileSize, 360);
+  assert.equal(pyramid.metadata.width, 720);
+  assert.equal(pyramid.metadata.height, 720);
+  assert.ok(pyramid.metadata.durationSeconds >= 2.8 && pyramid.metadata.durationSeconds <= 3.2);
+  assert.ok(fs.statSync(pyramidPath).size > 1000);
+  assert.equal(fs.readFileSync(pyramidPath).subarray(4, 8).toString('ascii'), 'ftyp');
 });
 
 test('edição local protege o original contra mesmo caminho e hardlink', () => {

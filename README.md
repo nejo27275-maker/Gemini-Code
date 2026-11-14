@@ -475,6 +475,7 @@ O suporte de mídia tem dois caminhos diferentes:
 - `gemini-code media edit-last ID "instrução"`: continua uma geração anterior usando o ID da interação.
 - `gemini-code media local-edit entrada.mp4 saida.mp4 --start 1 --duration 5 --width 720 --height 1280`: corte e redimensionamento local com FFmpeg; o original é preservado.
 - `gemini-code media hologram entrada.mp4`: aplica cor, contraste e linhas de grade para um efeito visual **2D**. Não é holografia 3D nem projeção espacial.
+- `gemini-code media hologram-pyramid entrada.mp4`: cria uma saída quadrada com quatro vistas giradas, preparada para uma pirâmide refletiva de quatro lados. Precisa do refletor físico; é uma ilusão de reflexão 2D, não um holograma volumétrico.
 - `gemini-code media music` e `gemini-code media sound` ainda não estão implementados; os comandos informam essa limitação em vez de gerar arquivos vazios.
 
 Instale `ffmpeg` e `ffprobe` para edição local, teste de mídia e benchmark. Rode:
@@ -484,7 +485,7 @@ node --test tests/mediaTools.test.js
 npm run media:benchmark
 ```
 
-O benchmark cria um MP4 sintético e mede operações reais de FFmpeg (mediana de três execuções, tamanho, duração, frames e FPS efetivo). Ele não mede a geração por IA e não consome créditos da API. Em ambientes sem FFmpeg, o teste de integração de mídia é ignorado; o benchmark encerra com erro claro.
+O benchmark cria um MP4 sintético e mede operações reais de FFmpeg (corte/redimensionamento, filtro visual 2D e layout de pirâmide 4 vistas; mediana de três execuções, tamanho, duração, frames e FPS efetivo). Ele não mede a geração por IA e não consome créditos da API. Em ambientes sem FFmpeg, o teste de integração de mídia é ignorado; o benchmark encerra com erro claro.
 
 **Limite do provedor de vídeo:** o CLI usa a Gemini Developer API com API key e o modelo estável `gemini-omni-1.1-flash`. O `gemini-omni-1.2-flash` documentado para o Google Cloud Agent Platform usa endpoint e autenticação diferentes; essa integração Vertex ainda não está implementada aqui.
 
