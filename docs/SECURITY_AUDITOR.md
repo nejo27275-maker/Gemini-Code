@@ -53,7 +53,9 @@ O fluxo roda em pull requests para main, pushes em main, agendamento semanal e a
 
 O `run_checks` executa somente comandos de verificação predefinidos (executável + argumentos separados), sem interpolar o texto de `package.json` numa linha de shell no Linux/macOS. No Windows, o tratamento de `.cmd` usa apenas esses argumentos internos fixos. O processo filho recebe um ambiente mínimo, sem herdar tokens GitHub/cloud, chaves de provedores, `NODE_OPTIONS` ou agente SSH; também recebe um `HOME` temporário removido após a execução. Isso reduz injeção na camada de lançamento e exposição acidental de credenciais.
 
-**Limite importante:** a allowlist de variáveis e o `HOME` temporário não são uma sandbox de sistema operacional. O processo ainda executa com o UID/permissões do usuário e pode acessar arquivos e recursos do host que esse usuário consegue acessar. Não execute código desconhecido apenas porque está sob `run_checks`; mantenha a confirmação ativa e use um sandbox real e isolado para código não confiável.
+**Sandbox opcional em Linux:** passe `sandbox: true` à ferramenta `run_checks` para exigir Bubblewrap (`bwrap`). Nesse modo, o host é montado como somente leitura, o workspace é a única pasta montada para escrita, HOME/ROOT/RUN do host são ocultos, o ambiente é reconstruído por allowlist e a rede não é compartilhada. Se Bubblewrap não estiver instalado, se o executável estiver dentro do HOME oculto ou se a plataforma não for Linux, a execução falha fechada: o comando não é iniciado. Testes que usam loopback/rede local podem falhar no namespace de rede isolado. O modo não impõe limites de memória/CPU por cgroups e não torna o host invisível para leitura em todos os caminhos do sistema; para código altamente hostil, prefira VM/contêiner descartável com limites próprios.
+
+Sem `sandbox: true`, `run_checks` usa ambiente mínimo e HOME temporário, mas **não** é sandbox de sistema operacional. Em qualquer modo, mantenha a confirmação ativa e não execute código desconhecido no host sem isolamento apropriado.
 
 ## Defesa cibernetica (Blue Team)
 
