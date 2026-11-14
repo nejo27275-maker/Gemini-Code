@@ -111,7 +111,7 @@ test('edição de arquivo faz upload resumível e passa o URI de vídeo ao model
     assert.deepEqual(body.generation_config, { video_config: { task: 'edit' } });
     assert.deepEqual(body.response_format, { type: 'video', delivery: 'inline', resolution: '720p', aspect_ratio: '16:9' });
     assert.deepEqual(body.input, [
-      { type: 'video', uri: uploadedUri, mime_type: 'video/mp4' },
+      { type: 'document', uri: uploadedUri },
       { type: 'text', text: 'Remova apenas o fundo.' }
     ]);
     return apiResponse({ id: 'v1_fileedit123', output_video: { data: fixture.toString('base64') } });
