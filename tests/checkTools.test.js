@@ -179,3 +179,18 @@ test('pytest sem testes (exit 5) ou sem pytest instalado não conta como falha',
   assert.equal(rejeitado.ok, false);
   assert.match(rejeitado.motivo, /rejeitado/);
 });
+
+test('run_checks mascara tokens que um script de projeto imprima na saída', async () => {
+  const dir = pastaTemp();
+  const token = 'ghp_' + 'D'.repeat(36);
+  const { rodar } = require('../src/tools/checkTools');
+  const resultado = await rodar({
+    label: 'secret-output-probe',
+    bin: process.execPath,
+    args: ['-e', 'console.log("GITHUB_TOKEN=' + token + '")']
+  }, dir);
+
+  assert.equal(resultado.ok, true, resultado.saida);
+  assert.equal(resultado.saida.includes(token), false, 'o token original não pode chegar à resposta da ferramenta');
+  assert.match(resultado.saida, /segredo omitido/);
+});
