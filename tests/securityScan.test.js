@@ -62,7 +62,7 @@ test('secret masking redacts provider tokens and bearer credentials', () => {
   assert.ok(!output.includes(githubToken));
   assert.ok(!output.includes(bearerToken));
   assert.match(output, /ghp_…\[segredo omitido\]/);
-  assert.match(output, /Bearer T0k3…\\[segredo omitido\\]/);
+  assert.match(output, /Bearer T0k3…\[segredo omitido\]/);
   assert.equal(mascararSegredos('npm test && git status'), 'npm test && git status');
 });
 
