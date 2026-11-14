@@ -1,38 +1,54 @@
 # Testes e critérios de aceite
 
-## Checagens executadas neste ambiente de criação
+## Estado das validações
 
 | Checagem | Resultado | Observação |
 |---|---|---|
 | Estrutura/configuração fonte criada | PASSOU | Projeto Android, Gradle, Kotlin, scripts e documentação presentes. |
-| XML do manifesto/recursos | PASSOU | `scripts/validate-source.py` analisou os XML disponíveis. |
-| Sintaxe dos scripts Bash | PASSOU | `bash -n` executado nos quatro scripts do projeto. |
+| XML do manifesto/recursos | PASSOU | `scripts/validate-source.py` analisa os XML disponíveis. |
+| Sintaxe dos scripts Bash | PASSOU | `bash -n` nos scripts do projeto. |
 | `INTERNET` no manifesto | PASSOU | Nenhuma permissão `INTERNET` no manifesto app. |
-| Integração Android com llama.cpp | PARCIAL | APIs esperadas conferidas contra a fonte upstream atual; não foi possível baixar/compilar a dependência neste ambiente. |
-| Testes unitários Kotlin | Pendente | Exigem Gradle, SDK e dependências; ainda não executados. |
-| Compilação Android/NDK | Pendente | Este ambiente não dispõe de Android SDK, NDK, Gradle ou ADB; a rede deste contêiner não conseguiu resolver a origem GitHub. |
-| APK gerado | NÃO GERADO | Não existe APK declarado como concluído. |
-| Instalação e abertura no Galaxy A55 | Pendente | Nenhum dispositivo físico está conectado. |
-| Inferência com modelo GGUF | Pendente | Requer build nativo, APK e modelo instalado. |
-| Modo avião após setup | Pendente | Requer teste físico com rádio desligado. |
-| Persistência após reabrir | Pendente | Requer teste físico do app. |
-| Cancelamento de geração | Pendente | A UI cancela a coroutine; a interrupção nativa precisa de validação no aparelho. |
-| RAM / tempo de carregamento / tokens por segundo / aquecimento | Pendente | Medidas reais só podem ser produzidas no Galaxy A55. |
+| Patcher do llama.cpp: caminho normal, cancelamento e erro | AUTOMATIZADO | Testes de regressão verificam os três caminhos. |
+| Patcher do llama.cpp: idempotência e drift | AUTOMATIZADO | Segunda execução não altera o arquivo; upstream inesperado é rejeitado sem escrita parcial. |
+| Toolchain Android em CI | AGUARDANDO EXECUÇÃO | Workflow `.github/workflows/android.yml` instala JDK 17, SDK 36, NDK e CMake fixados. |
+| Compilação Kotlin/NDK e APK debug | AGUARDANDO EXECUÇÃO | Só considerar aprovado depois do workflow Android ficar verde. |
+| Testes unitários Kotlin | AGUARDANDO EXECUÇÃO | Executados por `scripts/build-apk.sh` via Gradle. |
+| Integridade/assinatura do APK | AGUARDANDO EXECUÇÃO | O workflow verifica ZIP, package name, assinatura e SHA-256. |
+| Instalação e abertura em aparelho físico | PENDENTE | CI não substitui instalação em aparelho real. |
+| Inferência com modelo GGUF | PENDENTE | Requer APK instalado e modelo compatível importado. |
+| Modo avião após setup | PENDENTE | Requer teste físico com rede desligada. |
+| Persistência após reabrir | PENDENTE | Requer teste físico do app. |
+| Cancelamento de geração | PENDENTE | Requer validar a UI e o motor nativo no dispositivo. |
+| RAM / tempo de carregamento / tokens por segundo / aquecimento | PENDENTE | Medidas reais precisam ser registradas no aparelho de destino. |
 
-## Validação estática
+## Rodar as validações estáticas e os testes do patcher
+
+A partir da pasta `mobile/MinhaIA`:
 
 ```bash
 bash -n scripts/bootstrap-llama.sh scripts/check-environment.sh scripts/build-apk.sh scripts/install-apk.sh
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --require-hashes -r scripts/requirements.txt
-python -m py_compile scripts/validate-source.py scripts/patch-llama-android.py
-python -m unittest discover -s scripts -p 'test_*.py'
+python -m py_compile scripts/validate-source.py scripts/patch-llama-android.py scripts/test_patch_llama_android.py
+python -m unittest discover -s scripts -p 'test_*.py' -v
 python scripts/validate-source.py
 ```
 
-O parser de XML usa `defusedxml` fixado por hash e rejeita DTD, entidades internas e referências externas. Os testes Python verificam que XML comum continua aceito e que payloads com DTD/expansão de entidades são recusados.
+O parser de XML usa `defusedxml` fixado por hash e rejeita DTD, entidades internas e referências externas. Os testes de patch criam uma árvore temporária, exercitam os três caminhos de recuperação, repetem o patch para confirmar idempotência e simulam uma mudança upstream para confirmar que o script falha sem alterar parcialmente o arquivo.
+
+## Build Android automatizado
+
+O workflow `Android APK` deve concluir todas estas etapas antes de a compilação ser marcada como aprovada:
+
+1. Instalar JDK 17, Android Platform 36, Build Tools 36.0.0, NDK `29.0.13113456` e CMake `3.31.6`.
+2. Clonar a revisão fixada de `ggml-org/llama.cpp` e aplicar os patches Kotlin/nativos verificados.
+3. Executar `assembleDebug` e `testDebugUnitTest`.
+4. Conferir o package name, integridade ZIP e assinatura do APK.
+5. Publicar `minhaia-debug-apk` como artefato temporário do workflow.
+
+Um arquivo APK gerado no CI é evidência de compilação, não de funcionamento físico, qualidade da inferência, autonomia offline ou desempenho térmico.
 
 ## Testes de aceitação no aparelho
 
-Registre os resultados em uma cópia desta tabela ao testar: build e instalação; importar GGUF suportado; enviar/perguntar e receber tokens; cancelar geração; reiniciar app; apagar histórico e memórias separadamente; importar TXT e confirmar recuperação; exportar/importar backup; repetir em modo avião; medir RAM/tempo/temperatura.
+Registre os resultados em uma cópia desta tabela ao testar: instalar e abrir; importar GGUF suportado; enviar uma pergunta e receber tokens; cancelar geração; reiniciar app; apagar histórico e memórias separadamente; importar TXT e confirmar recuperação; exportar/importar backup; repetir em modo avião; medir RAM/tempo/temperatura.
