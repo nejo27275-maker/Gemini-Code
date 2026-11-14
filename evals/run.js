@@ -114,13 +114,13 @@ function separarComando(texto) {
     if (aspasAtuais === '"') {
       if (caractere === '"') {
         aspasAtuais = null;
-      } else if (caractere === '\\\\') {
+      } else if (caractere === '\\') {
         const proximo = texto[i + 1];
-        if (proximo === '"' || proximo === '\\\\') {
+        if (proximo === '"' || proximo === '\\') {
           atual += proximo;
           i++;
         } else {
-          atual += '\\\\';
+          atual += '\\';
         }
       } else {
         atual += caractere;
@@ -134,13 +134,13 @@ function separarComando(texto) {
       iniciou = true;
       continue;
     }
-    if (caractere === '\\\\') {
+    if (caractere === '\\') {
       if (i + 1 >= texto.length) throw new Error('O comando termina com uma barra invertida sem escape.');
       atual += texto[++i];
       iniciou = true;
       continue;
     }
-    if (/\\s/u.test(caractere)) {
+    if (/\s/u.test(caractere)) {
       finalizar();
       continue;
     }
