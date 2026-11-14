@@ -250,11 +250,11 @@ function rodar(comando, cwd, { sandbox = false } = {}) {
         let saida = mascararSegredos([stdout, stderr].filter(Boolean).join('\n').trim() || '(sem saída)');
         const erroInicializacaoSandbox = Boolean(
           execucao.sandboxed && err && (
-            err.code === 'ENOENT' || /^\\s*bwrap:/m.test(stderr || '')
+            err.code === 'ENOENT' || /^\s*bwrap:/m.test(stderr || '')
           )
         );
         if (erroInicializacaoSandbox) {
-          saida = 'Execução bloqueada: Bubblewrap não conseguiu inicializar; nenhum comando do projeto foi iniciado.\\n' + saida;
+          saida = 'Execução bloqueada: Bubblewrap não conseguiu inicializar; nenhum comando do projeto foi iniciado.\n' + saida;
         } else if (err && err.code === 'ENOENT') {
           saida = 'Executável não encontrado: ' + comando.bin;
         }
