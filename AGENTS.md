@@ -18,6 +18,8 @@
 
 8. For any AppSec, vulnerability, secret, dependency, authentication/authorization or security-hardening task, load and follow `skills/security-auditor/SKILL.md`; run `npm run test:security`, relevant scanners and the full suite before claiming completion.
 
+9. When running project checks on Linux, prefer `run_checks` with `sandbox: true` for untrusted or newly imported code. This requires Bubblewrap and disables network access; tests that need local networking may need a separately approved, trusted run. If Bubblewrap is unavailable, do not describe ordinary `run_checks` as sandboxed.
+
 ## Protected files
 - `src/config.js` `PROTECTED_PATHS` (config, `mcp.json` and its `.bak`/`.tmp`, `hooks.json`, tokens, `confianca.json`) must stay unwritable by model tools. Any new file under `~/.gemini-code` that defines commands, permissions, trust or credentials belongs in that list.
 - `src/config.js` `PROTECTED_DIRS` (`~/.gemini-code/aliados`: personal agents' instructions, tool lists, memory and conversations) is the same rule for whole folders. A personal agent's memory may only change through `memory_save`/`memory_forget`, which ask the user by default.
