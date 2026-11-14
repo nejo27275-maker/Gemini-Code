@@ -38,7 +38,7 @@ const MAX_PROJECT_SCRIPTS = 20;
 // controles/bidi e limitamos cada campo antes de inseri-lo no prompt do modelo.
 function textoPromptSeguro(valor, max = 160) {
   return String(valor ?? '')
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
