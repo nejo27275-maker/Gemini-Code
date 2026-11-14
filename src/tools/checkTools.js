@@ -211,7 +211,7 @@ function rodar(comando, cwd, { sandbox = false } = {}) {
         ok: false,
         ignorado: null,
         saida: 'Não foi possível criar ambiente temporário para os testes: ' + error.message,
-        motivo: 'falha ao preparar ambiente isolado'
+        motivo: 'falha ao preparar ambiente temporário'
       });
       return;
     }
