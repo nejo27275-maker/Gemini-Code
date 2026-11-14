@@ -1392,14 +1392,17 @@ async function main() {
 
     case 'security': {
       const [sub, folder] = rest;
-      if (sub !== 'scan' && sub !== 'verificar') {
-        console.log('Uso: gemini-code security scan [pasta]'); return;
+      if (!['scan', 'verificar', 'audit', 'auditar'].includes(sub)) {
+        console.log('Uso: gemini-code security scan|audit [pasta]');
+        return;
       }
       try {
-        const scanner = require('../src/securityScan');
-        const report = scanner.scanSecrets(folder || process.cwd());
+        const report = sub === 'audit' || sub === 'auditar'
+          ? require('../src/securityAudit').auditProject(folder || process.cwd())
+          : require('../src/securityScan').scanSecrets(folder || process.cwd());
         console.log(JSON.stringify(report, null, 2));
-        if (report.findings.length) process.exitCode = 2;
+        if (report.complete === false) process.exitCode = 3;
+        else if (report.findings.length) process.exitCode = 2;
       } catch (err) {
         console.error(chalk.red(`Erro: ${err.message}`)); process.exitCode = 1;
       }
