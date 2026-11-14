@@ -234,18 +234,28 @@ function compactarSistema(texto, maxChars) {
   const essenciais = partes.filter((p) =>
     !conjuntoConhecimento.has(p) && (p.includes('Você é o gemini-code') || p.includes('run_checks'))
   );
-  const conjuntosPrioritarios = new Set([...politicaPrincipal, ...politicaFinal, ...conhecimento, ...essenciais]);
-  const restantes = partes.filter((p) => !conjuntosPrioritarios.has(p));
-  const antesDaPoliticaFinal = [...politicaPrincipal, ...essenciais, ...conhecimento, ...restantes];
+  const ehPersona = (paragrafo) => /^CONTEXTO ADICIONAL DA PERSONA(?:\s|:)/.test(paragrafo);
+  const personas = partes.filter(ehPersona);
+  const conjuntoPersona = new Set(personas);
+  const conjuntosPrioritarios = new Set([...politicaPrincipal, ...politicaFinal, ...conhecimento, ...essenciais, ...personas]);
+  const restantes = partes.filter((paragrafo) => !conjuntosPrioritarios.has(paragrafo));
+  // Ordem compatível: identidade essencial, persona, conhecimento do usuário
+  // e, por último, a política invariável que limita todo o contexto anterior.
+  const antesDaPoliticaFinal = [...politicaPrincipal, ...essenciais, ...personas, ...conhecimento, ...restantes];
 
-  // Reserva o espaço da política final para que ela continue depois da persona,
+  // Reserva o espaço da política final para que ela continue depois do contexto,
   // mesmo quando o prompt precisar ser reduzido.
   const textoPoliticaFinal = politicaFinal.join('\n\n');
   const reservaFinal = textoPoliticaFinal.length + (textoPoliticaFinal && antesDaPoliticaFinal.length ? 2 : 0);
   const limiteAntesFinal = Math.max(0, limite - reservaFinal);
 
   let resultado = '';
+  let personaGrandeOmitida = false;
   for (const paragrafo of antesDaPoliticaFinal) {
+    // Ao omitir uma persona longa, ainda preservamos o conhecimento explícito
+    // do usuário, mas não acrescentamos blocos genéricos depois dela.
+    if (personaGrandeOmitida && !conjuntoConhecimento.has(paragrafo)) break;
+
     const separador = resultado ? '\n\n' : '';
     const espaco = limiteAntesFinal - resultado.length - separador.length;
     if (espaco <= 0) break;
@@ -255,14 +265,15 @@ function compactarSistema(texto, maxChars) {
       continue;
     }
 
-    // Não corte persona nem metadados não confiáveis no meio: um prefixo pode
+    // Não corte persona ou metadados não confiáveis no meio: um prefixo pode
     // conter apenas uma tentativa de override e perder o contexto que a limita.
-    if (
-      /^CONTEXTO ADICIONAL DA PERSONA(?:\s|:)/.test(paragrafo) ||
-      /^Metadados técnicos do projeto(?:\s|:)/.test(paragrafo)
-    ) {
+    if (ehPersona(paragrafo) || /^Metadados técnicos do projeto(?:\s|:)/.test(paragrafo)) {
       const aviso = '\n[... contexto não confiável omitido para preservar o contexto local ...]';
       if (aviso.length <= espaco) resultado += separador + aviso;
+      if (conjuntoPersona.has(paragrafo)) {
+        personaGrandeOmitida = true;
+        continue;
+      }
       break;
     }
 
