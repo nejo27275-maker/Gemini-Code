@@ -310,7 +310,15 @@ function auditProject(root = process.cwd()) {
         recommendation: 'Confirme se o valor é uma credencial real; se for, revogue/rotacione e remova-o do histórico conforme o processo de resposta a segredos.'
       });
     }
-    if (secrets.truncatedFindings) warnings.push('O scanner de segredos atingiu o limite de achados exibidos.');
+    // Ausência de achados só significa "limpo" quando o scanner conseguiu
+    // percorrer toda a área que declara analisar. Não esconda links, arquivos
+    // grandes, erros de leitura ou limites de cobertura.
+    for (const warning of secrets.warnings || []) {
+      warnings.push('Scanner de segredos: ' + warning);
+    }
+    if (secrets.complete === false && !(secrets.warnings || []).length) {
+      warnings.push('Scanner de segredos: cobertura incompleta sem detalhe adicional.');
+    }
   } catch (error) {
     warnings.push('Scanner de segredos incompleto: ' + error.message);
   }
