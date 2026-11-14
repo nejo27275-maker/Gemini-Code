@@ -1,13 +1,13 @@
 {
   "name": "gemini-code",
-  "version": "0.43.4",
+  "version": "0.43.5",
   "description": "Agente Gemini Code com modelo local llama.cpp no Android/Termux, modo híbrido online/offline e base de conhecimento personalizável.",
   "type": "commonjs",
   "bin": {
     "gemini-code": "./bin/gemini-code.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "scripts": {
     "test": "node --test tests/*.test.js",
