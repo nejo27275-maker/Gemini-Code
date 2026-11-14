@@ -12,6 +12,11 @@ const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-proj-'));
 
 const k = require('../src/knowledge');
 const { buildSystemInstruction } = require('../src/agent');
+const trust = require('../src/trust');
+
+// Os casos abaixo validam conteúdo de um repositório confiado; o comportamento sem
+// decisão está coberto separadamente em tests/confiancaProjeto.test.js.
+trust.definir(proj, 'confiar');
 
 test('sem nada carregado: texto vazio e prompt sem a seção', () => {
   const r = k.loadKnowledge({ cwd: proj });
