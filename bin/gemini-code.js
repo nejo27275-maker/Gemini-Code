@@ -95,13 +95,13 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code design doc "assunto" [pasta]      Gera um documento (md)
   gemini-code design image "descrição" [pasta]  Gera uma imagem (requer acesso liberado)
 
-  gemini-code media video "descrição" [pasta]   Gera vídeo com Gemini Omni Flash
+  gemini-code media video "descrição" [pasta]   Gera vídeo com Gemini Omni Flash 1.1
   gemini-code media edit-video arquivo.mp4 "edição" [pasta]   Edita vídeo com IA
   gemini-code media edit-last ID "edição" [pasta]   Refina uma geração anterior
   gemini-code media local-edit input.mp4 output.mp4 [opções]   Corta/redimensiona com FFmpeg
   gemini-code media hologram input.mp4 [output.mp4]   Aplica efeito visual holográfico 2D
-  gemini-code media music "descrição" [pasta]   Gera música (Lyria, se disponível)
-  gemini-code media sound "descrição" [pasta]   Gera efeito sonoro
+  gemini-code media music "descrição" [pasta]   (ainda não implementado)
+  gemini-code media sound "descrição" [pasta]   (ainda não implementado)
 
   gemini-code voice say "texto"               Fala um texto (Termux:API)
   gemini-code voice listen                    Ouve o microfone e roda como comando
