@@ -230,6 +230,21 @@ test('security audit: CLI usa código 2 quando existem achados', (t) => {
 });
 
 
+test('security audit: workflow simbólico externo torna a cobertura incompleta', { skip: process.platform === 'win32' }, (t) => {
+  const root = projeto(t);
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-audit-workflow-outside-'));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  gravar(outside, 'external.yml', 'permissions: write-all\\njobs: {}\\n');
+  const workflowDir = path.join(root, '.github', 'workflows');
+  fs.mkdirSync(workflowDir, { recursive: true });
+  fs.symlinkSync(path.join(outside, 'external.yml'), path.join(workflowDir, 'linked.yml'));
+
+  const report = auditProject(root);
+  assert.equal(report.complete, false);
+  assert.ok(report.warnings.some((warning) => warning.includes('link simbólico')));
+  assert.ok(!ids(report).includes('CI-PERM-001'), 'o conteúdo externo não deve ser seguido');
+});
+
 test('security audit: lockfile simbólico fora do projeto não satisfaz a checagem', { skip: process.platform === 'win32' }, (t) => {
   const root = projeto(t);
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-audit-outside-'));
