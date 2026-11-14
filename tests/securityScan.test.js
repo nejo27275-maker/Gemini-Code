@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { scanSecrets, mascararSegredos } = require('../src/securityScan');
+const { scanSecrets, mascararSegredos, MAX_FILE_BYTES } = require('../src/securityScan');
 
 function tempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -75,9 +75,24 @@ test('secret scan does not follow symbolic links outside the selected workspace'
     const result = scanSecrets(root);
     assert.equal(result.findings.length, 0);
     assert.equal(result.scannedFiles, 0);
+    assert.equal(result.complete, false, 'ignorar um link deve deixar a cobertura como incompleta');
+    assert.ok(result.warnings.some((warning) => warning.includes('external-link')));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('secret scan marks oversized files as incomplete instead of silently clean', () => {
+  const root = tempDir('gc-secret-scan-large-');
+  try {
+    fs.writeFileSync(path.join(root, 'large.txt'), 'x'.repeat(MAX_FILE_BYTES + 1));
+    const result = scanSecrets(root);
+    assert.equal(result.findings.length, 0);
+    assert.equal(result.complete, false);
+    assert.ok(result.warnings.some((warning) => warning.includes('large.txt') && warning.includes('limite')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
