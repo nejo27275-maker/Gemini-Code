@@ -32,12 +32,12 @@ function lerArquivoSkillSeguro(arquivo, maxBytes = MAX_SKILL_FILE_BYTES) {
   let fd;
   try {
     const antes = fs.lstatSync(arquivo);
-    if (antes.isSymbolicLink() || !antes.isFile() || antes.size > maxBytes) return null;
+    if (antes.isSymbolicLink() || !antes.isFile() || antes.nlink > 1 || antes.size > maxBytes) return null;
 
     const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
     fd = fs.openSync(arquivo, flags);
     const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || stat.size > maxBytes) return null;
+    if (!stat.isFile() || stat.nlink > 1 || stat.size > maxBytes) return null;
 
     const conteudo = fs.readFileSync(fd, 'utf8');
     if (Buffer.byteLength(conteudo, 'utf8') > maxBytes) return null;
@@ -105,8 +105,8 @@ function listSkills(extraDirs = []) {
 }
 
 function readSkill(skillPath) {
-  if (typeof skillPath !== 'string' || !skillPath.trim()) {
-    throw new Error('Caminho de skill inválido.');
+  if (typeof skillPath !== 'string' || !skillPath.trim() || path.basename(skillPath) !== 'SKILL.md') {
+    throw new Error('Caminho de skill inválido: informe um arquivo SKILL.md.');
   }
   const { isSecret, MSG_SEGREDO } = require('../tools/protectedPaths');
   if (isSecret(skillPath)) throw new Error(MSG_SEGREDO);
@@ -138,7 +138,14 @@ async function execute(name, args) {
   const fora = foraDoProjetoParaConvidado(args.path) &&
     foraDoProjetoParaConvidado(args.path, SKILLS_DIR);
   if (fora) return fora;
-  if (!fs.existsSync(args.path)) return 'Erro: skill não encontrada: ' + args.path;
+
+  const skillsDoProjeto = path.join(process.cwd(), 'skills');
+  const skillsOcultasDoProjeto = path.join(process.cwd(), '.gemini-code', 'skills');
+  const reconhecida = listSkills([skillsDoProjeto, skillsOcultasDoProjeto])
+    .some((skill) => path.resolve(skill.path) === path.resolve(args.path));
+  if (!reconhecida) {
+    return 'Bloqueado: read_skill só pode ler SKILL.md descoberta em uma pasta de skills permitida.';
+  }
   return readSkill(args.path);
 }
 
