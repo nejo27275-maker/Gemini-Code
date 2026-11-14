@@ -19,6 +19,7 @@ const { execFile } = require('child_process');
 const { loadConfig } = require('../config');
 const { ask } = require('../ui/prompt');
 const { paraExibir } = require('../ui/textoSeguro');
+const { mascararSegredos } = require('../securityScan');
 
 const TIMEOUT_MS = 120000;
 const MAX_BUFFER = 1024 * 1024 * 10;
@@ -146,7 +147,7 @@ function rodar(comando, cwd) {
         windowsHide: true,
         env: ambiente.env
       }, (err, stdout, stderr) => {
-        let saida = [stdout, stderr].filter(Boolean).join('\n').trim() || '(sem saída)';
+        let saida = mascararSegredos([stdout, stderr].filter(Boolean).join('\n').trim() || '(sem saída)');
         if (err && err.code === 'ENOENT') saida = 'Executável não encontrado: ' + comando.bin;
         let ignorado = null;
         if (err && comando.label === 'pytest') {
