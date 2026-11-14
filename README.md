@@ -431,7 +431,7 @@ gemini-code/
 
 O suporte de mídia tem dois caminhos diferentes:
 
-- `gemini-code media video "descrição"`: gera um MP4 usando a API Gemini Interactions e o modelo padrão `gemini-omni-1.2-flash`. Precisa de chave válida, acesso ao modelo e plano/API habilitado; chamadas remotas podem gerar cobrança.
+- `gemini-code media video "descrição"`: gera um MP4 usando a Gemini Developer API (Interactions) e o modelo estável `gemini-omni-1.1-flash`. Precisa de chave válida e acesso ao modelo; chamadas remotas podem gerar cobrança. O `gemini-omni-1.2-flash` documentado no Google Cloud Agent Platform usa outro endpoint/autenticação e não é selecionado automaticamente por uma API key comum.
 - `gemini-code media edit-video entrada.mp4 "instrução"`: envia o arquivo à API Gemini e solicita uma edição com IA. O envio aceita arquivos até 90 MiB.
 - `gemini-code media edit-last ID "instrução"`: continua uma geração anterior usando o ID da interação.
 - `gemini-code media local-edit entrada.mp4 saida.mp4 --start 1 --duration 5 --width 720 --height 1280`: corte e redimensionamento local com FFmpeg; o original é preservado.
