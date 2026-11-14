@@ -11,9 +11,19 @@ const { loadConfig } = require('../config');
 const { mascararSegredos } = require('../securityScan');
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.2-flash';
+const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.1-flash';
 const MAX_VIDEO_UPLOAD_BYTES = 90 * 1024 * 1024;
 const MAX_VIDEO_OUTPUT_BYTES = 256 * 1024 * 1024;
+const VIDEO_MIME_TYPES = Object.freeze({
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.mpeg': 'video/mpeg',
+  '.mpg': 'video/mpeg',
+  '.3gp': 'video/3gpp',
+  '.flv': 'video/x-flv',
+  '.wmv': 'video/x-ms-wmv'
+});
 const FILTER_HOLOGRAM = [
   'eq=contrast=1.18:saturation=0.45:brightness=0.025',
   'colorbalance=rs=-0.12:gs=0.04:bs=0.24',
@@ -34,6 +44,10 @@ function validarModelo(model) {
     throw new Error('Nome de modelo inválido.');
   }
   return model;
+}
+
+function validarFormatoVideo(resolution, aspectRatio) {
+  validarFormatoVideo(resolution, aspectRatio);
 }
 
 function validarRespostaMP4(data) {
@@ -102,7 +116,7 @@ async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = g
     throw new Error(
       `A API Gemini respondeu HTTP ${response.status}. ` +
       `${mascararSegredos(String(detail).slice(0, 1200))} ` +
-      'Confira se o modelo gemini-omni-1.2-flash está disponível para sua chave e região.'
+      'Confira se o modelo gemini-omni-1.1-flash está disponível para sua chave e região.'
     );
   }
 
@@ -128,7 +142,10 @@ async function uploadVideoFile(filePath, { fetchImpl = global.fetch, timeoutMs =
   }
 
   const extension = path.extname(absolute).toLowerCase();
-  const mimeType = extension === '.mov' ? 'video/quicktime' : extension === '.webm' ? 'video/webm' : 'video/mp4';
+  const mimeType = VIDEO_MIME_TYPES[extension];
+  if (!mimeType) {
+    throw new Error('Formato de vídeo não suportado. Use MP4, MOV, WebM, MPEG, 3GP, FLV ou WMV.');
+  }
   const bytes = fs.readFileSync(absolute);
   if (mimeType === 'video/mp4' && bytes.toString('ascii', 4, 8) !== 'ftyp') {
     throw new Error('O arquivo não parece ser um MP4 válido.');
@@ -244,7 +261,7 @@ async function makeVideo(prompt, outDir, {
   const data = await callInteraction({
     model,
     input: prompt,
-    response_format: { type: 'video', resolution, aspect_ratio: aspectRatio }
+    response_format: { type: 'video', delivery: 'inline', resolution, aspect_ratio: aspectRatio }
   }, timeoutMs ? { timeoutMs } : {});
   const video = extrairVideoDaInteracao(data);
   if (!video) {
@@ -270,11 +287,13 @@ async function editGeneratedVideo(interactionId, prompt, outDir, {
   }
   prompt = validarTexto(prompt, 'instrução de edição');
   model = validarModelo(model);
+  validarFormatoVideo(resolution, aspectRatio);
   const data = await callInteraction({
     model,
     previous_interaction_id: interactionId,
+    generation_config: { video_config: { task: 'edit' } },
     input: prompt,
-    response_format: { type: 'video', resolution, aspect_ratio: aspectRatio }
+    response_format: { type: 'video', delivery: 'inline', resolution, aspect_ratio: aspectRatio }
   }, timeoutMs ? { timeoutMs } : {});
   const video = extrairVideoDaInteracao(data);
   if (!video) throw new Error('A API não devolveu o vídeo editado.');
@@ -293,6 +312,7 @@ async function editVideoFile(inputPath, prompt, outDir, {
 } = {}) {
   prompt = validarTexto(prompt, 'instrução de edição');
   model = validarModelo(model);
+  validarFormatoVideo(resolution, aspectRatio);
   const file = await uploadVideoFile(inputPath, timeoutMs ? { timeoutMs } : {});
   const data = await callInteraction({
     model,
@@ -300,7 +320,8 @@ async function editVideoFile(inputPath, prompt, outDir, {
       { type: 'video', uri: file.uri, mime_type: file.mimeType },
       { type: 'text', text: prompt }
     ],
-    response_format: { type: 'video', resolution, aspect_ratio: aspectRatio }
+    generation_config: { video_config: { task: 'edit' } },
+    response_format: { type: 'video', delivery: 'inline', resolution, aspect_ratio: aspectRatio }
   }, timeoutMs ? { timeoutMs } : {});
   const video = extrairVideoDaInteracao(data);
   if (!video) throw new Error('A API não devolveu o vídeo editado.');
@@ -484,6 +505,8 @@ module.exports = {
   API_BASE,
   DEFAULT_VIDEO_MODEL,
   MAX_VIDEO_UPLOAD_BYTES,
+  VIDEO_MIME_TYPES,
+  validarFormatoVideo,
   uploadVideoFile,
   FILTER_HOLOGRAM,
   makeVideo,
