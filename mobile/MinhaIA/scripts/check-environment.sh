@@ -19,8 +19,8 @@ else
     ln -s "android-37.0" "$SDK/platforms/android-37"
     echo "OK   criada compatibilidade platforms/android-37 -> android-37.0"
   fi
-  # CMake pode vir do SDK Manager ou de uma action que o instala no PATH.
-  # Não exigir package.xml em $SDK/cmake quando o executável já foi validado abaixo.
+  # Android Gradle Plugin precisa da versão CMake registrada dentro do Android SDK.
+  # Validar o executável no SDK, não apenas um cmake genérico encontrado no PATH.
   for path in "platforms/android-37/android.jar" "ndk/29.0.13113456/source.properties"; do
     if [[ -e "$SDK/$path" ]]; then echo "OK   $SDK/$path";
     elif [[ "$path" == "platforms/android-37/android.jar" ]]; then echo "FALTA $SDK/$path (instale platforms;android-37.0 pelo SDK Manager)"; fail=1;
