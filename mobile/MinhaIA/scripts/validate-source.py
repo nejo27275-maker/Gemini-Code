@@ -43,6 +43,11 @@ for phrase in ("AiChat.getInferenceEngine", "loadModel", "sendUserPrompt", "setS
 prompt = (ROOT / "app/src/main/java/br/com/minhaia/PromptComposer.kt").read_text(encoding="utf-8")
 if "MAX_SYSTEM_PROMPT_CHARS" not in prompt: errors.append("Limite de contexto não está configurado")
 
+app_gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+for token in ("version = release(37)", "minorApiLevel = 2"):
+    if token not in app_gradle:
+        errors.append(f"compileSdk deve permanecer fixado em API 37.2: trecho ausente {token}")
+
 patcher = (ROOT / "scripts/patch-llama-android.py").read_text(encoding="utf-8")
 if "_readyForSystemPrompt" not in patcher or "CancellationException" not in patcher: errors.append("Patch de contexto por turno não está presente")
 
@@ -53,5 +58,6 @@ if errors:
 print(f"OK: {len(required)} arquivos obrigatórios presentes.")
 print("OK: manifesto e recursos XML bem formados.")
 print("OK: nenhuma permissão INTERNET declarada no manifesto.")
+print("OK: compileSdk fixado em Android API 37.2.")
 print("OK: integração JNI/llama.android e limites básicos de contexto presentes.")
 print("NOTA: validação estática não substitui compilação, testes do motor ou teste no dispositivo.")
