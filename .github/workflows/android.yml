@@ -53,9 +53,10 @@ jobs:
           java -version
           git --version
           python3 --version
-          "${ANDROID_SDK_ROOT}/ndk/29.0.13113456/ndk-build" --version
-          "${ANDROID_SDK_ROOT}/cmake/3.31.6/bin/cmake" --version
-          "${ANDROID_SDK_ROOT}/cmake/3.31.6/bin/ninja" --version
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?ANDROID_HOME não definido}}"
+          "$SDK/ndk/29.0.13113456/ndk-build" --version
+          "$SDK/cmake/3.31.6/bin/cmake" --version
+          "$SDK/cmake/3.31.6/bin/ninja" --version
 
       - name: Test llama.cpp compatibility patch
         working-directory: mobile/MinhaIA
@@ -71,8 +72,9 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -t "$APK"
-          "${ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='br.com.minhaia'"
-          "${ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?ANDROID_HOME não definido}}"
+          "$SDK/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "package: name='br.com.minhaia'"
+          "$SDK/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           sha256sum "$APK"
 
       - name: Upload debug APK
