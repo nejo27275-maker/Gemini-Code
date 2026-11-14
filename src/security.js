@@ -32,7 +32,7 @@ function encriptar(textoPlano, passphrase) {
   const salt = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
   const chave = crypto.scryptSync(passphrase, salt, 32);
-  const cipher = crypto.createCipheriv('aes-256-gcm', chave, iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', chave, iv, { authTagLength: 16 });
   const dados = Buffer.concat([cipher.update(textoPlano, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
   return {
@@ -50,7 +50,7 @@ function decriptar(blob, passphrase) {
   const tag = Buffer.from(blob.tag, 'hex');
   const dados = Buffer.from(blob.data, 'hex');
   const chave = crypto.scryptSync(passphrase, salt, 32);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', chave, iv);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', chave, iv, { authTagLength: 16 });
   decipher.setAuthTag(tag);
   const textoPlano = Buffer.concat([decipher.update(dados), decipher.final()]);
   return textoPlano.toString('utf8');
