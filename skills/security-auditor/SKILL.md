@@ -99,7 +99,7 @@ Para cada suspeita:
 4. **Reproducibilidade**: registre pre-condicoes, resultado observado, log seguro e commit testado.
 5. Se nao for possivel reproduzir com seguranca, mantenha como provavel/potencial/bloqueado; nunca rotule como confirmado.
 
-Use sandbox de verdade quando existir. Uma pasta temporaria ou container sem isolamento de rede/privilegios nao deve ser descrito como sandbox seguro. Nunca execute codigo desconhecido no host principal.
+Use sandbox de verdade quando existir. Em Linux, para verificacoes detectadas de projeto, prefira chamar `run_checks` com `sandbox: true`: isso exige Bubblewrap e falha sem executar se o binario/plataforma nao forem compativeis. O modo isola a rede, deixa o host somente leitura, oculta HOME/ROOT/RUN e permite escrita apenas no workspace. Testes com rede local podem falhar; o modo tambem nao impõe cotas de CPU/memoria. Sem Bubblewrap, nao remova silenciosamente o requisito: registre o bloqueio e so use execucao sem sandbox depois de aprovacao explicita e em projeto confiavel. Uma pasta temporaria isolada apenas por caminho nao e sandbox. Nunca execute codigo desconhecido no host principal.
 
 ### Fase 5 — Classificacao
 
