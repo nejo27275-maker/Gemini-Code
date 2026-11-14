@@ -39,6 +39,12 @@ O processo de auditoria segue quatro ideias:
 
 O fluxo roda em pull requests para main, pushes em main, agendamento semanal e acionamento manual. O token do GitHub tem permissoes minimas por job; o job do Gitleaks recebe permissao limitada para comentar em PRs.
 
+## Execução de verificações de projeto
+
+O `run_checks` executa scripts detectados no repositório somente após a política de confiança/aprovação aplicável. O processo filho recebe um ambiente mínimo, sem herdar tokens GitHub/cloud, chaves de provedores, `NODE_OPTIONS` ou agente SSH; também recebe um `HOME` temporário removido após a execução. Isso reduz exposição acidental de credenciais por scripts de teste.
+
+**Limite importante:** a allowlist de variáveis e o `HOME` temporário não são uma sandbox de sistema operacional. O processo ainda executa com o UID/permissões do usuário e pode acessar arquivos e recursos do host que esse usuário consegue acessar. Não execute código desconhecido apenas porque está sob `run_checks`; mantenha a confirmação ativa e use um sandbox real e isolado para código não confiável.
+
 ## Defesa cibernetica (Blue Team)
 
 A Skill `cyber-defense` complementa o scanner de codigo com um ciclo defensivo:
