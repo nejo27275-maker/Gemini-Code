@@ -42,7 +42,6 @@ test('run_shell não herda credenciais nem opções de inicialização do agente
     PATH: '/usr/bin',
     HOME: '/home/test-user',
     JAVA_HOME: '/opt/java',
-    PYTHONPATH: undefined,
     GITHUB_TOKEN: 'token-ficticio',
     GEMINI_API_KEY: 'chave-ficticia',
     AWS_SECRET_ACCESS_KEY: 'segredo-ficticio',
