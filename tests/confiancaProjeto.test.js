@@ -27,11 +27,17 @@ function projeto(nome) {
   return dir;
 }
 
-test('sem decisão, o projeto carrega (compatível); negado, só o global; confiado, carrega', () => {
+test('sem decisão, projeto fica bloqueado; negar mantém só o global; confiar libera', () => {
   fs.mkdirSync(path.join(config.HOME_DIR, 'knowledge'), { recursive: true });
   fs.writeFileSync(path.join(config.HOME_DIR, 'knowledge', 'meu.md'), 'CONHECIMENTO-GLOBAL');
   const dir = projeto('p1');
   assert.equal(trust.estado(dir), null);
+  const semDecisao = buildSystemInstruction('', { cwd: dir });
+  assert.doesNotMatch(semDecisao, /INSTRUCAO-DO-REPOSITORIO/);
+  assert.match(semDecisao, /CONHECIMENTO-GLOBAL/);
+  assert.equal(customCommands.carregar({ cwd: dir }).has('deploy'), false);
+
+  trust.definir(dir, 'confiar');
   assert.match(buildSystemInstruction('', { cwd: dir }), /INSTRUCAO-DO-REPOSITORIO/);
   assert.ok(customCommands.carregar({ cwd: dir }).has('deploy'));
 
@@ -43,6 +49,21 @@ test('sem decisão, o projeto carrega (compatível); negado, só o global; confi
 
   trust.definir(dir, 'confiar');
   assert.match(buildSystemInstruction('', { cwd: dir }), /INSTRUCAO-DO-REPOSITORIO/);
+});
+
+
+test('confiancaProjeto=sempre libera projetos sem decisão; negar por pasta continua prevalecendo', () => {
+  const anterior = config.loadConfig().confiancaProjeto;
+  const dir = projeto('global-sempre');
+  try {
+    config.saveConfig({ confiancaProjeto: 'sempre' });
+    assert.equal(trust.estado(dir), null);
+    assert.equal(trust.projetoLiberado(dir), true);
+    trust.definir(dir, 'negar');
+    assert.equal(trust.projetoLiberado(dir), false);
+  } finally {
+    config.saveConfig({ confiancaProjeto: anterior || 'perguntar' });
+  }
 });
 
 test('decisão vale para subpastas; a mais específica vence; esquecer apaga', () => {
