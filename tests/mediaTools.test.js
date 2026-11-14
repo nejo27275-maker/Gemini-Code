@@ -37,7 +37,7 @@ test.after(() => {
   try { fs.rmSync(TEST_HOME, { recursive: true, force: true }); } catch { /* cleanup best-effort */ }
 });
 
-test('geração por IA monta pedido Omni 1.2 e salva o MP4 da resposta', async (t) => {
+test('geração por IA monta pedido Gemini Developer API 1.1 e salva o MP4 da resposta', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-ai-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
@@ -120,6 +120,7 @@ test('edição de arquivo faz upload resumível e passa o URI de vídeo ao model
 
   const result = await media.editVideoFile(input, 'Remova apenas o fundo.', output);
   assert.equal(calls.length, 3);
+  assert.ok(calls.every((entry) => entry.init.redirect === 'error'), 'todas as chamadas de rede devem rejeitar redirecionamentos');
   assert.equal(result.interactionId, 'v1_fileedit123');
   assert.deepEqual(fs.readFileSync(result.outPath), fixture);
 });
@@ -153,6 +154,64 @@ test('edição por IA rejeita proporção e resolução inválidas antes de faze
   await assert.rejects(media.editVideoFile(input, 'Edite.', root, { resolution: '8k' }), /Resolução inválida/);
   await assert.rejects(media.editGeneratedVideo('v1_original123', 'Edite.', root, { aspectRatio: '4:3' }), /Proporção inválida/);
   assert.equal(called, false);
+});
+
+test('MIME types são mapeados por extensão sem assumir MP4 por padrão', () => {
+  assert.equal(media.VIDEO_MIME_TYPES['.mp4'], 'video/mp4');
+  assert.equal(media.VIDEO_MIME_TYPES['.mov'], 'video/quicktime');
+  assert.equal(media.VIDEO_MIME_TYPES['.webm'], 'video/webm');
+  assert.equal(media.VIDEO_MIME_TYPES['.3gp'], 'video/3gpp');
+  assert.equal(media.VIDEO_MIME_TYPES['.avi'], undefined);
+});
+
+test('URL da sessão de upload com porta ou caminho fora de /upload é bloqueada', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-upload-url-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const input = path.join(root, 'entrada.mp4');
+  fs.writeFileSync(input, mp4Fixture());
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls += 1;
+    return apiResponse({}, 200, {
+      'x-goog-upload-url': 'https://generativelanguage.googleapis.com:444/upload/session/test'
+    });
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  await assert.rejects(media.uploadVideoFile(input), /destino de upload fora do domínio oficial/);
+  assert.equal(calls, 1, 'o arquivo não pode ser enviado para a URL bloqueada');
+});
+
+test('URI de arquivo externo é rejeitada antes da interação de edição', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-file-uri-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const input = path.join(root, 'entrada.mp4');
+  fs.writeFileSync(input, mp4Fixture());
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async (url, init = {}) => {
+    calls += 1;
+    if (calls === 1) {
+      return apiResponse({}, 200, {
+        'x-goog-upload-url': 'https://generativelanguage.googleapis.com/upload/session/test'
+      });
+    }
+    if (calls === 2) {
+      return apiResponse({ file: {
+        name: 'files/file_test',
+        uri: 'https://example.invalid/v1beta/files/file_test',
+        state: 'ACTIVE'
+      } });
+    }
+    throw new Error('a interação não deveria ser chamada');
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  await assert.rejects(media.uploadVideoFile(input), /URI do vídeo não pertence ao serviço oficial/);
+  assert.equal(calls, 2, 'o modelo não deve receber um URI de origem externo');
 });
 
 test('ffmpegAvailable informa disponibilidade de FFmpeg e ffprobe', () => {
