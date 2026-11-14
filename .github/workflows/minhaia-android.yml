@@ -2,6 +2,10 @@ name: MinhaIA Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/MinhaIA/**"
+      - ".github/workflows/minhaia-android.yml"
   push:
     branches:
       - feat/5-skills-app-ui
@@ -29,6 +33,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # "tools" foi removido do repositório do SDK; instalar apenas platform-tools aqui.
+          packages: platform-tools
+          accept-android-sdk-licenses: true
 
       - name: Install Android SDK platform
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
