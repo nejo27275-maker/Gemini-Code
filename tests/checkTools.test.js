@@ -87,6 +87,59 @@ test('run_checks reporta falha para um script confiado que retorna erro', async 
   assert.match(resultado, /Alguma verificação falhou/);
 });
 
+
+test('run_checks não herda tokens, NODE_OPTIONS nem HOME do processo principal', async () => {
+  const dir = pastaTemp();
+  const keys = ['GITHUB_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'OPENAI_API_KEY', 'NODE_OPTIONS', 'SSH_AUTH_SOCK'];
+  const anteriores = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  try {
+    process.env.GITHUB_TOKEN = 'fake-github-token-for-test';
+    process.env.AWS_SECRET_ACCESS_KEY = 'fake-aws-secret-for-test';
+    process.env.OPENAI_API_KEY = 'fake-openai-key-for-test';
+    process.env.NODE_OPTIONS = '--trace-warnings';
+    process.env.SSH_AUTH_SOCK = '/tmp/fake-ssh-agent.sock';
+
+    fs.writeFileSync(path.join(dir, 'env-probe.js'), [
+      'console.log(JSON.stringify({',
+      '  github: !!process.env.GITHUB_TOKEN,',
+      '  aws: !!process.env.AWS_SECRET_ACCESS_KEY,',
+      '  openai: !!process.env.OPENAI_API_KEY,',
+      '  nodeOptions: !!process.env.NODE_OPTIONS,',
+      '  sshAgent: !!process.env.SSH_AUTH_SOCK,',
+      '  ci: process.env.CI,',
+      '  home: process.env.HOME',
+      '}));'
+    ].join('\n'));
+
+    const { rodar } = require('../src/tools/checkTools');
+    const resultado = await rodar('node env-probe.js', dir);
+    assert.equal(resultado.ok, true, resultado.saida);
+    const observado = JSON.parse(resultado.saida);
+    assert.deepEqual({
+      github: observado.github,
+      aws: observado.aws,
+      openai: observado.openai,
+      nodeOptions: observado.nodeOptions,
+      sshAgent: observado.sshAgent,
+      ci: observado.ci
+    }, {
+      github: false,
+      aws: false,
+      openai: false,
+      nodeOptions: false,
+      sshAgent: false,
+      ci: 'true'
+    });
+    assert.notEqual(observado.home, process.env.HOME);
+    assert.equal(fs.existsSync(observado.home), false, 'HOME temporário deve ser removido ao terminar');
+  } finally {
+    for (const key of keys) {
+      if (anteriores[key] === undefined) delete process.env[key];
+      else process.env[key] = anteriores[key];
+    }
+  }
+});
+
 // v0.3.7
 test('ignora o script "test" de mentira gerado pelo npm init', () => {
   const dir = pastaTemp();
