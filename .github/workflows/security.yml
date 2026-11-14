@@ -39,6 +39,8 @@ jobs:
         run: npm run test:security
       - name: Run built-in secret-pattern scan
         run: npm run security:scan
+      - name: Run static project security audit
+        run: npm run security:audit
 
   semgrep:
     name: Semgrep SAST
