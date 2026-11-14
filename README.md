@@ -40,7 +40,10 @@ modelo, mas não executa shell, não altera arquivos e não acessa ferramentas M
 
 Para expor em um servidor, configure `GEMINI_CODE_WEB_HOST=0.0.0.0`,
 `GEMINI_CODE_WEB_PASSWORD` com pelo menos 16 caracteres e um proxy reverso
-com HTTPS. O navegador usa cookie HttpOnly, SameSite=Strict e Secure no modo
+com HTTPS. Quando o proxy terminar TLS, defina também
+`GEMINI_CODE_WEB_TRUST_PROXY=1` e configure firewall/rede para que a porta da
+aplicação só receba conexões desse proxy; sem isso, cabeçalhos encaminhados são
+ignorados. O navegador usa cookie HttpOnly, SameSite=Strict e Secure no modo
 remoto; tentativas de login são limitadas. Não publique o serviço sem HTTPS,
 senha forte e controle de acesso ao servidor. O modo web é de usuário único e
 não substitui uma implantação multiusuário isolada.
@@ -69,10 +72,10 @@ pois chamadas reais podem consumir cotas/créditos.
   ferramentas MCP conectadas — igual ao fluxo do Claude Code.
 - **Gemini Design** (`gemini-code design ...`): gera slides (HTML navegável +
   Markdown), documentos e imagens.
-- **Mídia** (`gemini-code media ...`): estrutura pronta para gerar vídeo
-  (Veo), música e som (Lyria) — esses modelos exigem acesso liberado na sua
-  conta do Google AI Studio/Vertex, então o comando avisa claramente quando
-  isso não estiver disponível em vez de travar.
+- **Mídia** (`gemini-code media ...`): gera e edita vídeo com a API Gemini
+  quando a conta tem acesso, faz cortes e filtros locais com FFmpeg e cria um
+  layout de quatro vistas para pirâmide refletiva. Geração de música e som
+  ainda não está implementada.
 - **Voz e câmera** (`gemini-code voice ...`): usa o app **Termux:API** para
   falar, ouvir o microfone e tirar fotos, e manda isso pro agente.
 - **Skills** (pasta `skills/`, formato `SKILL.md`): boas práticas reutilizáveis

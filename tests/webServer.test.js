@@ -100,7 +100,7 @@ test('chat web responde com erro controlado e libera a fila depois de falha do m
 
 test('exposição remota exige senha forte e HTTPS e autentica com cookie HttpOnly', async (t) => {
   assert.throws(() => createWebServer({ host: '0.0.0.0', port: 0, password: 'curta' }), /pelo menos 16 caracteres/);
-  const env = await start({ forceRemote: true, password: TEST_WEB_PASSWORD });
+  const env = await start({ forceRemote: true, trustProxy: true, password: TEST_WEB_PASSWORD });
   t.after(env.close);
 
   const blocked = await fetch(env.base + '/api/config');
@@ -128,7 +128,7 @@ test('exposição remota exige senha forte e HTTPS e autentica com cookie HttpOn
 });
 
 test('chat web bloqueia origens cruzadas', async (t) => {
-  const env = await start({ forceRemote: true, password: TEST_WEB_PASSWORD });
+  const env = await start({ forceRemote: true, trustProxy: true, password: TEST_WEB_PASSWORD });
   t.after(env.close);
   const csrf = await fetch(env.base + '/api/login', {
     method: 'POST',
@@ -162,4 +162,13 @@ test('chat web limita corpos JSON acima de 32 KiB sem encerrar o socket abruptam
   });
   assert.equal(response.status, 413);
   assert.match((await response.json()).error, /muito grande/);
+});
+
+test('modo remoto não confia em X-Forwarded-Proto sem proxy explicitamente autorizado', async (t) => {
+  const env = await start({ forceRemote: true, password: TEST_WEB_PASSWORD });
+  t.after(env.close);
+  const response = await fetch(env.base + '/api/config', {
+    headers: { 'x-forwarded-proto': 'https' },
+  });
+  assert.equal(response.status, 426);
 });

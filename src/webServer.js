@@ -112,6 +112,7 @@ function createWebServer(options = {}) {
   const host = options.host || process.env.GEMINI_CODE_WEB_HOST || '127.0.0.1';
   const port = options.port == null ? Number(process.env.PORT || process.env.GEMINI_CODE_WEB_PORT || 8787) : Number(options.port);
   const remote = options.forceRemote === true || !isLoopback(host);
+  const trustProxy = options.trustProxy === true || process.env.GEMINI_CODE_WEB_TRUST_PROXY === '1';
   const password = options.password ?? process.env.GEMINI_CODE_WEB_PASSWORD ?? '';
   const cwd = path.resolve(options.cwd || process.cwd());
   const store = options.store || sessions;
@@ -164,7 +165,9 @@ function createWebServer(options = {}) {
 
   function requireSecureTransport(req) {
     if (!remote) return true;
-    return Boolean(req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+    const forwardedHttps = trustProxy
+      && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https';
+    return Boolean(req.socket.encrypted || forwardedHttps);
   }
 
   function cookieHeader(value, maxAge) {
@@ -393,7 +396,7 @@ async function startWebServer(options = {}) {
   const shownHost = app.host === '0.0.0.0' ? 'localhost' : app.host;
   console.log('[gemini-code] Chat web disponível em http://' + shownHost + ':' + actualPort);
   if (app.remote) {
-    console.log('[gemini-code] Exposição remota: senha obrigatória; configure HTTPS no proxy reverso.');
+    console.log('[gemini-code] Exposição remota: senha obrigatória. Se o proxy terminar TLS, configure GEMINI_CODE_WEB_TRUST_PROXY=1 e bloqueie o acesso direto à porta da aplicação.');
   } else {
     console.log('[gemini-code] Acesso local apenas. Para acesso remoto, use HTTPS + GEMINI_CODE_WEB_PASSWORD (16+ caracteres).');
   }
