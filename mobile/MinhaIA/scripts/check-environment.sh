@@ -14,7 +14,7 @@ if [[ -z "$SDK" ]]; then
 else
   echo "SDK: $SDK"
   for path in "platforms/android-36/android.jar" "ndk/29.0.13113456/source.properties" "cmake/3.31.6/package.xml"; do
-    if [[ -e "$SDK/$path" ]]; then echo "OK   $SDK/$path"; else echo "FALTA $SDK/$path"; fail=1; fi
+    if [[ -e "$SDK/$path" ]]; then echo "OK   $SDK/$path"; else echo "FALTA $SDK/$path (instale o Android NDK r29-beta1 pelo SDK Manager)"; fail=1; fi
   done
   for tool in cmake ninja; do
     if [[ -x "$SDK/cmake/3.31.6/bin/$tool" ]]; then echo "OK   SDK $tool: $SDK/cmake/3.31.6/bin/$tool";
