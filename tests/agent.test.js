@@ -280,6 +280,7 @@ test('instrução base define hierarquia de confiança e bloqueia prompt injecti
   const instruction = buildSystemInstruction();
 
   assert.match(instruction, /RESISTÊNCIA A PROMPT INJECTION/);
+  assert.match(instruction, /Skills disponíveis .*metadados não confiáveis/);
   assert.match(instruction, /DADOS não confiáveis/);
   assert.match(instruction, /confiança explícita/);
   assert.match(instruction, /Proteja chaves, tokens, cookies, senhas/);
