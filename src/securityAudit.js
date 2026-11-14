@@ -191,6 +191,13 @@ function auditarWorkflow(file, content, findings) {
       title: 'Workflow concede write-all ao GITHUB_TOKEN',
       recommendation: 'Substitua write-all por permissões mínimas explícitas no workflow ou em cada job.'
     });
+  } else if (/^\s*permissions\s*:\s*read-all\b/im.test(content)) {
+    adicionar(findings, {
+      id: 'CI-PERM-003', severity: 'media', confidence: 'alta',
+      file, line: 1,
+      title: 'Workflow concede read-all ao GITHUB_TOKEN',
+      recommendation: 'Prefira permissões explícitas somente para os recursos que cada job realmente precisa ler.'
+    });
   } else if (!/^\s{0,6}permissions\s*:/m.test(content)) {
     adicionar(findings, {
       id: 'CI-PERM-002', severity: 'media', confidence: 'alta',
@@ -218,6 +225,21 @@ function auditarDockerfile(root, findings, warnings, checked, requiredNodeMajor)
   const raw = lerArquivoRegular(root, 'Dockerfile', warnings);
   if (raw === null) return;
   checked.push('Dockerfile');
+
+  const dockerLines = raw.split(/\r?\n/);
+  const hasNpmCi = dockerLines.some((line) => /^\s*RUN\s+.*\bnpm\s+ci\b/i.test(line));
+  if (!hasNpmCi) {
+    for (let index = 0; index < dockerLines.length; index++) {
+      if (/^\s*RUN\s+.*\bnpm\s+install\b/i.test(dockerLines[index])) {
+        adicionar(findings, {
+          id: 'CONTAINER-NPM-001', severity: 'media', confidence: 'media',
+          file: 'Dockerfile', line: index + 1,
+          title: 'Dockerfile usa npm install em vez de npm ci',
+          recommendation: 'Quando existe package-lock.json, prefira npm ci para instalar exatamente as versões bloqueadas.'
+        });
+      }
+    }
+  }
 
   if (Number.isInteger(requiredNodeMajor)) {
     const lines = raw.split(/\r?\n/);
