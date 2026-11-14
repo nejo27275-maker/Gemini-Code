@@ -107,13 +107,13 @@ test('exposição remota exige senha forte e HTTPS e autentica com cookie HttpOn
   assert.equal(blocked.status, 426);
 
   const loginBad = await fetch(env.base + '/api/login', {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https' },
+    method: 'POST', headers: { 'content-type': 'application/json', origin: env.base, 'x-forwarded-proto': 'https' },
     body: JSON.stringify({ password: 'errada' }),
   });
   assert.equal(loginBad.status, 401);
 
   const login = await fetch(env.base + '/api/login', {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https' },
+    method: 'POST', headers: { 'content-type': 'application/json', origin: env.base, 'x-forwarded-proto': 'https' },
     body: JSON.stringify({ password: TEST_WEB_PASSWORD }),
   });
   assert.equal(login.status, 200);
