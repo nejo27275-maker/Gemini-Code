@@ -102,7 +102,7 @@ async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = g
     throw new Error(
       `A API Gemini respondeu HTTP ${response.status}. ` +
       `${mascararSegredos(String(detail).slice(0, 1200))} ` +
-      'Confira se o modelo gemini-omni-1.1-flash está disponível para sua chave e região.'
+      'Confira se o modelo gemini-omni-1.2-flash está disponível para sua chave e região.'
     );
   }
 
