@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { auditProject } = require('../src/securityAudit');
+const { MAX_FILE_BYTES } = require('../src/securityScan');
 
 function projeto(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-security-audit-'));
@@ -180,6 +181,16 @@ test('security audit: arquivo de configuração acima do limite torna o resultad
   const report = auditProject(root);
   assert.equal(report.complete, false);
   assert.ok(report.warnings.some((warning) => warning.includes('limite')));
+});
+
+test('security audit: cobertura incompleta do scanner de segredos impede resultado limpo', (t) => {
+  const root = projeto(t);
+  gravar(root, 'large-secret-file.txt', 'x'.repeat(MAX_FILE_BYTES + 1));
+
+  const report = auditProject(root);
+  assert.equal(report.complete, false);
+  assert.ok(report.warnings.some((warning) => warning.includes('large-secret-file.txt')));
+  assert.match(report.summary, /aviso\(s\) de cobertura/);
 });
 
 test('security audit: manifesto JSON inválido ou null não encerra a auditoria', (t) => {
