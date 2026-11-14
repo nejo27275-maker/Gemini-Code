@@ -24,6 +24,23 @@ const { loadConfig, PROTECTED_PATHS, PROTECTED_DIRS } = require('../config');
 const { ask } = require('../ui/prompt');
 const { paraExibir } = require('../ui/textoSeguro');
 const { mascararSegredos } = require('../securityScan');
+const VARIAVEIS_SHELL_SENSIVEIS = /(?:API[_-]?KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH(?:ORIZATION)?|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|COOKIE|BEARER)/i;
+const VARIAVEIS_SHELL_DE_INICIALIZACAO = /^(?:NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|ZDOTDIR|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_.*|GIT_CONFIG_.*)$/i;
+
+// O terminal continua executando no contexto do usuário e não é sandbox.
+// Ainda assim, não deve herdar automaticamente credenciais do processo do
+// agente nem mecanismos comuns de injeção via variáveis de inicialização.
+// O usuário pode fornecer explicitamente uma variável dentro do comando
+// aprovado quando uma tarefa legítima realmente precisar dela.
+function criarAmbienteShell(source = process.env) {
+  const env = {};
+  for (const [key, value] of Object.entries(source || {})) {
+    if (value === undefined || VARIAVEIS_SHELL_SENSIVEIS.test(key) || VARIAVEIS_SHELL_DE_INICIALIZACAO.test(key)) continue;
+    env[key] = value;
+  }
+  return env;
+}
+
 
 // Achado num teste (set/2026): com confirmShell:false, o agente rodou um
 // "node -e ...fs.writeFileSync(configPath...)" via run_shell e reescreveu
@@ -162,7 +179,7 @@ function iniciarSegundoPlano(command, cwd) {
   fs.mkdirSync(dir, { recursive: true });
   const log = path.join(dir, `${process.pid}-${id}.log`);
   const fd = fs.openSync(log, 'a');
-  const filho = spawn(command, { shell: true, cwd: cwd || undefined, detached: process.platform !== 'win32', stdio: ['ignore', fd, fd] });
+  const filho = spawn(command, { shell: true, cwd: cwd || undefined, detached: process.platform !== 'win32', stdio: ['ignore', fd, fd], env: criarAmbienteShell() });
   fs.closeSync(fd);
   const item = { id, command, log, filho, inicio: Date.now(), codigo: null };
   filho.on('exit', (codigo, sinal) => { item.codigo = codigo === null ? `sinal ${sinal}` : codigo; });
@@ -216,7 +233,7 @@ function runCommand(command, { timeoutMs, maxBuffer, cwd }) {
   return new Promise((resolve) => {
     const child = exec(
       command,
-      { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined },
+      { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined, env: criarAmbienteShell() },
       (err, stdout, stderr) => {
         const partes = [];
         if (stdout) partes.push(stdout);
@@ -289,4 +306,4 @@ async function execute(name, args) {
   });
 }
 
-module.exports = { declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO, runCommand, ultimasLinhas };
+module.exports = { declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO, runCommand, ultimasLinhas, criarAmbienteShell, VARIAVEIS_SHELL_SENSIVEIS, VARIAVEIS_SHELL_DE_INICIALIZACAO };
