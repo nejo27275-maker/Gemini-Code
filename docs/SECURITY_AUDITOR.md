@@ -41,7 +41,7 @@ O fluxo roda em pull requests para main, pushes em main, agendamento semanal e a
 
 ## Execução de verificações de projeto
 
-O `run_checks` executa scripts detectados no repositório somente após a política de confiança/aprovação aplicável. O processo filho recebe um ambiente mínimo, sem herdar tokens GitHub/cloud, chaves de provedores, `NODE_OPTIONS` ou agente SSH; também recebe um `HOME` temporário removido após a execução. Isso reduz exposição acidental de credenciais por scripts de teste.
+O `run_checks` executa somente comandos de verificação predefinidos (executável + argumentos separados), sem interpolar o texto de `package.json` numa linha de shell no Linux/macOS. No Windows, o tratamento de `.cmd` usa apenas esses argumentos internos fixos. O processo filho recebe um ambiente mínimo, sem herdar tokens GitHub/cloud, chaves de provedores, `NODE_OPTIONS` ou agente SSH; também recebe um `HOME` temporário removido após a execução. Isso reduz injeção na camada de lançamento e exposição acidental de credenciais.
 
 **Limite importante:** a allowlist de variáveis e o `HOME` temporário não são uma sandbox de sistema operacional. O processo ainda executa com o UID/permissões do usuário e pode acessar arquivos e recursos do host que esse usuário consegue acessar. Não execute código desconhecido apenas porque está sob `run_checks`; mantenha a confirmação ativa e use um sandbox real e isolado para código não confiável.
 
