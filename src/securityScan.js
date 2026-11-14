@@ -98,7 +98,7 @@ function lerArquivoSeguro(root, absolute) {
       return { content: null, warning: 'destino fora da pasta analisada; arquivo ignorado.' };
     }
 
-    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
     fd = fs.openSync(absolute, flags);
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) return { content: null, warning: 'não é um arquivo regular; arquivo ignorado.' };
