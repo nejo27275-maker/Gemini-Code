@@ -122,7 +122,7 @@ function rodar(cmd, cwd) {
         windowsHide: true,
         env: ambiente.env
       }, (err, stdout, stderr) => {
-        const saida = [stdout, stderr].filter(Boolean).join('\\n').trim() || '(sem saída)';
+        const saida = [stdout, stderr].filter(Boolean).join('\n').trim() || '(sem saída)';
         // v0.3.7: nem todo exit code != 0 é falha do código do usuário.
         // - pytest sai com 5 quando não encontrou nenhum teste;
         // - "No module named pytest" = ferramenta não instalada, não teste quebrado.
