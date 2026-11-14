@@ -4,7 +4,7 @@
 
 - Computador com Android Studio e Android SDK, ou ambiente equivalente.
 - JDK 17+.
-- Android SDK Platform 37 (necessária para as versões atuais de Compose e AndroidX usadas pelo app).
+- Android SDK Platform 37.2 (necessária para as versões atuais de Compose e AndroidX usadas pelo app).
 - Android NDK `29.0.13113456`.
 - CMake `3.31.6` instalado pelo SDK Manager.
 - Git, Python 3, `curl`, `unzip` e `sha256sum`.
