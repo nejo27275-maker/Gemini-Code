@@ -49,3 +49,6 @@ jobs:
         run: npm run lint
       - name: Secret pattern scan
         run: npm run security:scan
+      - name: Build production Docker image
+        if: matrix.node-version == 22
+        run: docker build --pull --tag gemini-code:ci .
