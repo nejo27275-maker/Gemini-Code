@@ -11,6 +11,7 @@ const sessionsMod = require('../src/sessions');
 const checkpointsMod = require('../src/checkpoints');
 const artifactsMod = require('../src/artifacts');
 const knowledge = require('../src/knowledge');
+const trust = require('../src/trust');
 
 test('sessions persist history, active ID, and rename across store instances', () => {
   const dataPath = path.join(tmpHome, 'test-sessions.json');
@@ -77,6 +78,7 @@ test('project context recognizes instructions used by multiple coding agents', (
   fs.writeFileSync(path.join(root, '.hermes.md'), 'instruções Hermes');
   fs.writeFileSync(path.join(root, 'KIMI.md'), 'instruções Kimi');
   fs.writeFileSync(path.join(root, 'SYSTEM.md'), 'instruções de sistema do projeto');
+  trust.definir(root, 'confiar'); // este teste verifica leitura em um projeto explicitamente confiado
   const result = knowledge.loadKnowledge({ cwd: root, maxChars: 5000 });
   assert.ok(result.text.includes('instruções comuns'));
   assert.ok(result.text.includes('instruções Claude'));
