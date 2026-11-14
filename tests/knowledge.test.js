@@ -36,7 +36,7 @@ test('knowledge add copia .md e vai pro prompt', () => {
   // v0.42.0: o extra vem antes do conhecimento — o provedor local corta pelo fim, e o papel do agente
   // não pode ser o primeiro a sumir (ver compactarSistema em src/providers/llamacpp.js).
   assert.ok(prompt.indexOf('extra da persona') < prompt.indexOf('Conhecimento fixo'));
-  assert.ok(prompt.endsWith('fn soma(a, b) => a + b'));
+  assert.ok(prompt.indexOf('REGRAS INVARIÁVEIS APÓS O CONTEXTO PERSONALIZADO') > prompt.indexOf('fn soma(a, b) => a + b'));
   // compactarSistema primeiro tira parágrafos que o modelo local não usa; o corte é medido depois disso.
   const { compactarSistema } = require('../src/providers/llamacpp');
   const enxuto = compactarSistema(prompt, prompt.length - 1);
