@@ -610,13 +610,18 @@ A implementação é inspirada em conceitos documentados publicamente, sem copia
 Essas referências são ideias de design, não integrações de SDK. A integração com Kimi/Claude/Codex/Hermes/Antigravity não controla as sessões externas. A Skill Higgsfield descreve uma opção de conexão, mas a CLI não instala, autentica nem gera mídia sem solicitação explícita.
 
 
-### Verificação local de segredos
+### Verificação local de segurança
 
 ```bash
-gemini-code security scan .
+gemini-code security scan .   # procura padrões conhecidos de segredos
+gemini-code security audit .  # audita configurações comuns do projeto
+npm run security:audit       # atalho para auditar a pasta atual
+npm run test:security        # testes focados de segurança
 ```
 
-A ferramenta procura padrões comuns (tokens de alguns provedores, chaves privadas e atribuições de segredos) e mostra apenas o caminho, a linha e a categoria — nunca o valor detectado. É heurística, pode gerar falsos positivos e não substitui um scanner dedicado nem garante que todos os segredos foram encontrados.
+O comando `security scan` procura padrões de credenciais e mostra apenas caminho, linha e categoria — nunca o valor encontrado. O comando `security audit` combina essa busca com verificações estáticas de manifesto/lockfile, scripts de instalação, GitHub Actions (SHA das Actions e permissões do token), uso de `pull_request_target` e usuário do Docker. Ele não executa os scripts, não acessa a rede e não altera arquivos.
+
+Os códigos de saída do `security audit` são: `0` sem achados e com cobertura completa; `2` quando existem achados para revisão; `3` quando a verificação ficou incompleta; `1` para erro de execução. Os alertas são heurísticos: precisam de validação humana e não substituem Semgrep, Gitleaks, OSV-Scanner, análise de fluxo de dados ou auditoria de infraestrutura. Um resultado sem achados não é certificado de segurança.
 
 
 ## Executar pela web com GitHub Codespaces
