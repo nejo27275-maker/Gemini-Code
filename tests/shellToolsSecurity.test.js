@@ -36,3 +36,25 @@ test('shell_status redige tokens conhecidos salvos no log', (t) => {
   assert.equal(output.includes(token), false);
   assert.match(output, /segredo omitido/);
 });
+
+test('run_shell não herda credenciais nem opções de inicialização do agente', () => {
+  const env = shellTools.criarAmbienteShell({
+    PATH: '/usr/bin',
+    HOME: '/home/test-user',
+    JAVA_HOME: '/opt/java',
+    GITHUB_TOKEN: 'token-ficticio',
+    GEMINI_API_KEY: 'chave-ficticia',
+    AWS_SECRET_ACCESS_KEY: 'segredo-ficticio',
+    OPENAI_API_KEY: 'chave-ficticia',
+    SSH_AUTH_SOCK: '/tmp/agent.sock',
+    NODE_OPTIONS: '--require /tmp/inject.js',
+    BASH_ENV: '/tmp/profile.sh',
+    LD_PRELOAD: '/tmp/inject.so'
+  });
+
+  assert.deepEqual(env, {
+    PATH: '/usr/bin',
+    HOME: '/home/test-user',
+    JAVA_HOME: '/opt/java'
+  });
+});
