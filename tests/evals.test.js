@@ -81,7 +81,7 @@ test('argumentos: tarefa desconhecida e comando sem {prompt} são recusados', as
 test('parser de comando agrupa argumentos e rejeita aspas incompletas', () => {
   assert.deepEqual(evals.separarComando('"node path" \'dois itens\' {prompt}'), ['node path', 'dois itens', '{prompt}']);
   assert.throws(() => evals.separarComando('"node'), /aspas não fechadas/);
-  assert.throws(() => evals.separarComando('node \\\\'), /barra invertida/);
+  assert.throws(() => evals.separarComando('node ' + String.fromCharCode(92)), /barra invertida/);
 });
 
 test('prompt com metacaracteres é passado como argumento literal, sem shell', async (t) => {
@@ -89,9 +89,9 @@ test('prompt com metacaracteres é passado como argumento literal, sem shell', a
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const script = path.join(root, 'print-args.js');
   const markerFile = path.join(root, 'SHELL_WAS_EXECUTED');
-  fs.writeFileSync(script, 'process.stdout.write(JSON.stringify(process.argv.slice(1)));\\n');
+  fs.writeFileSync(script, 'process.stdout.write(JSON.stringify(process.argv.slice(1)));' + String.fromCharCode(10));
 
-  const prompt = "texto; touch " + markerFile + " $(touch " + markerFile + ") | echo 'nao execute' \\"";
+  const prompt = "texto; touch " + markerFile + " $(touch " + markerFile + ") | echo 'nao execute' " + String.fromCharCode(34);
   const template = '"' + process.execPath + '" "' + script + '" {prompt}';
   const command = evals.prepararComando(template, prompt);
   const result = await evals.rodarAgente(command, root, 5000);
