@@ -160,7 +160,15 @@ function createWebServer(options = {}) {
     if (!origin) return !remote;
     try {
       const parsed = new URL(origin);
-      return parsed.host === req.headers.host;
+      const requestHost = String(req.headers.host || '').toLowerCase();
+      const expectedProtocol = remote ? 'https:' : (req.socket.encrypted ? 'https:' : 'http:');
+      // Origin é uma origem serializada, não uma URL arbitrária: rejeita
+      // userinfo, caminho/query e HTTP no modo remoto atrás de proxy TLS.
+      return parsed.origin === origin
+        && !parsed.username
+        && !parsed.password
+        && parsed.protocol === expectedProtocol
+        && parsed.host.toLowerCase() === requestHost;
     } catch {
       return false;
     }
