@@ -427,6 +427,27 @@ gemini-code/
   install.sh                instalador para Termux
 ```
 
+## Vídeo, edição e benchmark local
+
+O suporte de mídia tem dois caminhos diferentes:
+
+- `gemini-code media video "descrição"`: gera um MP4 usando a API Gemini Interactions e o modelo padrão `gemini-omni-1.2-flash`. Precisa de chave válida, acesso ao modelo e plano/API habilitado; chamadas remotas podem gerar cobrança.
+- `gemini-code media edit-video entrada.mp4 "instrução"`: envia o arquivo à API Gemini e solicita uma edição com IA. O envio aceita arquivos até 90 MiB.
+- `gemini-code media edit-last ID "instrução"`: continua uma geração anterior usando o ID da interação.
+- `gemini-code media local-edit entrada.mp4 saida.mp4 --start 1 --duration 5 --width 720 --height 1280`: corte e redimensionamento local com FFmpeg; o original é preservado.
+- `gemini-code media hologram entrada.mp4`: aplica cor, contraste e linhas de grade para um efeito visual **2D**. Não é holografia 3D nem projeção espacial.
+
+Instale `ffmpeg` e `ffprobe` para edição local, teste de mídia e benchmark. Rode:
+
+```bash
+node --test tests/mediaTools.test.js
+npm run media:benchmark
+```
+
+O benchmark cria um MP4 sintético e mede operações reais de FFmpeg (mediana de três execuções, tamanho, duração, frames e FPS efetivo). Ele não mede a geração por IA e não consome créditos da API. Em ambientes sem FFmpeg, o teste de integração de mídia é ignorado; o benchmark encerra com erro claro.
+
+**Histórico de conversas:** a versão atual persiste sessões no arquivo local `~/.gemini-code/sessions.json` e permite listá-las e reabri-las pela CLI. O Codespaces documentado neste repositório abre o agente no terminal; ainda não existe uma interface web com barra lateral de conversas antigas como no ChatGPT. Isso exige um frontend e uma API web autenticada, não apenas ativar um botão no terminal.
+  
 ## Observações importantes
 
 - Geração de vídeo/música depende de modelos (Veo/Lyria) que **nem toda
