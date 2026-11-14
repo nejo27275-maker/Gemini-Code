@@ -2,7 +2,7 @@
 """Static checks that can run without Android SDK/Gradle/device."""
 from pathlib import Path
 import sys
-import xml.etree.ElementTree as ET
+from defusedxml.ElementTree import parse as safe_parse
 
 ROOT = Path(__file__).resolve().parents[1]
 required = [
@@ -19,7 +19,7 @@ for rel in required:
 
 manifest_path = ROOT / "app/src/main/AndroidManifest.xml"
 try:
-    manifest = ET.parse(manifest_path).getroot()
+    manifest = safe_parse(manifest_path, forbid_dtd=True, forbid_entities=True, forbid_external=True).getroot()
     android_ns = "{http://schemas.android.com/apk/res/android}"
     app = manifest.find("application")
     if app is None: errors.append("Manifesto sem elemento application")
@@ -33,7 +33,7 @@ except Exception as exc:
     errors.append(f"Manifesto XML inválido: {exc}")
 
 for xml in (ROOT / "app/src/main/res/values/styles.xml",):
-    try: ET.parse(xml)
+    try: safe_parse(xml, forbid_dtd=True, forbid_entities=True, forbid_external=True)
     except Exception as exc: errors.append(f"XML inválido {xml.relative_to(ROOT)}: {exc}")
 
 main = (ROOT / "app/src/main/java/br/com/minhaia/MainActivity.kt").read_text(encoding="utf-8")
