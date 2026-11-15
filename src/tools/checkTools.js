@@ -72,7 +72,11 @@ function coletarCaminhosSensíveisWorkspace(root) {
   while (pendentes.length) {
     const dir = pendentes.pop();
     let entradas;
-    try { entradas = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    try { entradas = fs.readdirSync(dir, { withFileTypes: true }); }
+    catch (error) {
+      if (error && error.code === 'ENOENT') continue;
+      throw new Error('não foi possível verificar todos os arquivos do workspace; execução bloqueada.');
+    }
     for (const entrada of entradas) {
       if (++visitadas > MAX_ENTRADAS_SEGURAS_WORKSPACE) {
         throw new Error('workspace grande demais para inventário seguro de arquivos sensíveis; execução bloqueada.');
