@@ -131,7 +131,9 @@ test('run_shell nao consegue ler arquivo-isca do HOME nem acessar rede do host',
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-shell-bwrap-workspace-'));
   const hostHome = fs.mkdtempSync(path.join('/dev/shm', 'gemini-shell-host-home-'));
   const canary = path.join(hostHome, 'PRIVATE_CANARY.txt');
+  const projectEnv = path.join(workspace, '.env');
   fs.writeFileSync(canary, 'DADO_FICTICIO_NAO_COMPARTILHAR_7f31c9');
+  fs.writeFileSync(projectEnv, 'FAKE_WORKSPACE_SECRET_CANARY_42a1');
   const server = net.createServer((socket) => socket.end('host-network-reached'));
   let hostNetworkConnections = 0;
   server.on('connection', () => { hostNetworkConnections++; });
@@ -160,6 +162,13 @@ try {
 } catch (error) {
   report.canaryReadable = false;
   report.canaryError = error.code || error.message;
+}
+try {
+  fs.readFileSync('.env', 'utf8');
+  report.projectSecretReadable = true;
+} catch (error) {
+  report.projectSecretReadable = false;
+  report.projectSecretError = error.code || error.message;
 }
 try {
   fs.writeFileSync('workspace-proof.txt', 'workspace-ok');
@@ -206,9 +215,11 @@ console.log(JSON.stringify(report));
   assert.ok(outputLine, output);
   const report = JSON.parse(outputLine);
   assert.equal(report.canaryReadable, false, JSON.stringify(report));
+  assert.equal(report.projectSecretReadable, false, JSON.stringify(report));
   assert.equal(report.workspaceWritable, true, JSON.stringify(report));
   assert.equal(report.homeIsPrivate, true, JSON.stringify(report));
   assert.equal(report.networkReachable, false, JSON.stringify(report));
   assert.equal(hostNetworkConnections, 0, 'run_shell nao pode alcançar o servidor loopback do host');
   assert.equal(fs.readFileSync(canary, 'utf8'), 'DADO_FICTICIO_NAO_COMPARTILHAR_7f31c9');
+  assert.equal(fs.readFileSync(projectEnv, 'utf8'), 'FAKE_WORKSPACE_SECRET_CANARY_42a1');
 });
