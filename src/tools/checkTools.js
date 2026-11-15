@@ -302,12 +302,11 @@ const declarations = [
       'Roda os testes e/ou lint do projeto atual (detectados automaticamente por arquivos como ' +
       'package.json, pytest.ini, Makefile no diretório). Use depois de editar código, para verificar ' +
       'se a mudança quebrou algo, antes de considerar a tarefa concluída. Se falhar, tente corrigir e ' +
-      'rode de novo.',
+      'rode de novo. Cada script é executado em Bubblewrap, sem acesso à rede e com o workspace como única área gravável; se o sandbox não estiver disponível, a execução é bloqueada.',
     parameters: {
       type: 'object',
       properties: {
         cwd: { type: 'string', description: 'Diretório do projeto a verificar (padrão: diretório atual)' },
-        sandbox: { type: 'boolean', description: 'Quando true, exige Bubblewrap em Linux; oculta HOME/ROOT do host, monta o host como somente leitura, deixa gravável apenas o workspace e desativa a rede. Falha sem executar se indisponível. Testes que dependem de rede local podem falhar.' },
       },
     },
   },
