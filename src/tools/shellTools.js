@@ -18,7 +18,7 @@
 // comando sozinho se ele não terminar a tempo.
 'use strict';
 
-const { exec, spawn } = require('child_process');
+const { exec, execFile, spawn } = require('child_process');
 const path = require('path');
 const { loadConfig, PROTECTED_PATHS, PROTECTED_DIRS } = require('../config');
 const { ask } = require('../ui/prompt');
@@ -169,6 +169,16 @@ function encerrarGrupo(item) {
 
 process.on('exit', () => { for (const item of segundoPlano.values()) encerrarGrupo(item); });
 
+function criarExecucaoShellSandbox(command, cwd, env = criarAmbienteShell()) {
+  if (process.platform !== 'linux') {
+    throw new Error('sandbox obrigatório indisponível nesta plataforma; nenhum comando foi executado.');
+  }
+  const { construirExecucaoBubblewrap, localizarExecutavel } = require('./checkTools');
+  const shell = localizarExecutavel('sh', env.PATH);
+  if (!shell) throw new Error('shell POSIX não encontrado no PATH seguro.');
+  return construirExecucaoBubblewrap({ bin: shell, args: ['-lc', command] }, cwd || process.cwd(), env);
+}
+
 function iniciarSegundoPlano(command, cwd) {
   const ativos = [...segundoPlano.values()].filter(grupoVivo).length;
   if (ativos >= MAX_SEGUNDO_PLANO) return `Erro: já há ${ativos} comandos em segundo plano (máximo ${MAX_SEGUNDO_PLANO}). Encerre um com shell_status (encerrar: true).`;
@@ -178,8 +188,20 @@ function iniciarSegundoPlano(command, cwd) {
   const dir = path.join(HOME_DIR, 'shells');
   fs.mkdirSync(dir, { recursive: true });
   const log = path.join(dir, `${process.pid}-${id}.log`);
+  let execucao;
+  const env = criarAmbienteShell();
+  try {
+    execucao = criarExecucaoShellSandbox(command, cwd, env);
+  } catch (error) {
+    return `Comando em segundo plano bloqueado: sandbox obrigatório indisponível — ${error.message}`;
+  }
   const fd = fs.openSync(log, 'a');
-  const filho = spawn(command, { shell: true, cwd: cwd || undefined, detached: process.platform !== 'win32', stdio: ['ignore', fd, fd], env: criarAmbienteShell() });
+  const filho = spawn(execucao.bin, execucao.args, {
+    cwd: undefined,
+    detached: true,
+    stdio: ['ignore', fd, fd],
+    env: { PATH: env.PATH || '' }
+  });
   fs.closeSync(fd);
   const item = { id, command, log, filho, inicio: Date.now(), codigo: null };
   filho.on('exit', (codigo, sinal) => { item.codigo = codigo === null ? `sinal ${sinal}` : codigo; });
@@ -229,34 +251,57 @@ function statusSegundoPlano(args) {
 // sempre que também havia stdout (comum: um comando que imprime aviso no
 // stderr e ainda assim produz saída normal). Agora as duas saídas vêm
 // concatenadas e identificadas, junto com o exit code.
-function runCommand(command, { timeoutMs, maxBuffer, cwd }) {
+function runCommand(command, { timeoutMs, maxBuffer, cwd, sandbox = false }) {
   return new Promise((resolve) => {
+    const concluir = (err, stdout, stderr) => {
+      const partes = [];
+      if (stdout) partes.push(stdout);
+      if (stderr) partes.push(`[stderr]\\n${stderr}`);
+      const saida = mascararSegredos(partes.join('\\n').trim() || '(sem saída)');
+
+      if (err) {
+        const motivo = err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+          ? 'a saída passou do limite de 10 MB e o comando foi interrompido — redirecione para um arquivo ou filtre com head/tail/grep'
+          : err.killed
+          ? `comando cancelado após ${timeoutMs}ms sem terminar (timeout)`
+          : `exit code ${err.code ?? '?'}`;
+        resolve(`Erro ao executar (${motivo}):\\n${saida}`);
+      } else {
+        resolve(`${saida}\\n[exit code 0]`);
+      }
+    };
+
+    if (sandbox) {
+      const env = criarAmbienteShell();
+      let execucao;
+      try {
+        execucao = criarExecucaoShellSandbox(command, cwd, env);
+      } catch (error) {
+        resolve(`Execução bloqueada: sandbox obrigatório indisponível — ${error.message}`);
+        return;
+      }
+      const child = execFile(execucao.bin, execucao.args, {
+        encoding: 'utf8',
+        maxBuffer,
+        timeout: timeoutMs,
+        killSignal: 'SIGKILL',
+        env: { PATH: env.PATH || '' }
+      }, concluir);
+      if (timeoutMs) {
+        setTimeout(() => {
+          if (child.exitCode === null && !child.killed) child.kill('SIGKILL');
+        }, timeoutMs + 2000).unref();
+      }
+      return;
+    }
+
+    // Mantido apenas para chamadas internas de teste/compatibilidade explícita.
+    // A ferramenta run_shell abaixo sempre exige sandbox=true.
     const child = exec(
       command,
       { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined, env: criarAmbienteShell() },
-      (err, stdout, stderr) => {
-        const partes = [];
-        if (stdout) partes.push(stdout);
-        if (stderr) partes.push(`[stderr]\n${stderr}`);
-        const saida = mascararSegredos(partes.join('\n').trim() || '(sem saída)');
-
-        if (err) {
-          // v0.3.8: estouro do maxBuffer aparecia como "exit code ERR_CHILD_PROCESS_..."
-          const motivo = err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
-            ? 'a saída passou do limite de 10 MB e o comando foi interrompido — redirecione para um arquivo ou filtre com head/tail/grep'
-            : err.killed
-            ? `comando cancelado após ${timeoutMs}ms sem terminar (timeout)`
-            : `exit code ${err.code ?? '?'}`;
-          resolve(`Erro ao executar (${motivo}):\n${saida}`);
-        } else {
-          resolve(`${saida}\n[exit code 0]`);
-        }
-      }
+      concluir
     );
-    // Timeout extra de segurança: o `timeout` do próprio `exec` já cuida de
-    // matar o processo, mas alguns ambientes (ex.: certas builds de Termux)
-    // não repassam SIGKILL para netos do processo filho (ex.: um `sh -c`
-    // encadeando outro comando) — então garantimos aqui também.
     if (timeoutMs) {
       setTimeout(() => {
         if (child.exitCode === null && !child.killed) child.kill('SIGKILL');
@@ -303,6 +348,7 @@ async function execute(name, args) {
     timeoutMs: cfg.shellTimeoutMs,
     maxBuffer: 1024 * 1024 * 10,
     cwd: args.cwd,
+    sandbox: true,
   });
 }
 
