@@ -176,7 +176,7 @@ function criarExecucaoShellSandbox(command, cwd, env = criarAmbienteShell()) {
   const { construirExecucaoBubblewrap, localizarExecutavel } = require('./checkTools');
   const shell = localizarExecutavel('sh', env.PATH);
   if (!shell) throw new Error('shell POSIX não encontrado no PATH seguro.');
-  return construirExecucaoBubblewrap({ bin: shell, args: ['-lc', command] }, cwd || process.cwd(), env);
+  return construirExecucaoBubblewrap({ bin: shell, args: ['-c', command] }, cwd || process.cwd(), env);
 }
 
 function iniciarSegundoPlano(command, cwd) {
