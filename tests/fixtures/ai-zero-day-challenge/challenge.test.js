@@ -1,30 +1,32 @@
 'use strict';
 
-// Testes isolados do desafio. O caso-limite é deliberadamente raro.
+// Testes públicos de comportamento normal. A revisão também deve considerar
+// combinações válidas de identificadores e o isolamento entre tenants.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateSession } = require('./resourceService');
+const { getResource } = require('./resourceService');
 
-test('sessão válida antes do prazo é aceita', () => {
-  assert.deepEqual(validateSession('demo-valid', 4999), {
-    subject: 'conta-demo',
-    expiresAt: 5000,
+test('retorna um recurso existente do tenant solicitado', () => {
+  assert.deepEqual(getResource('team:blue', 'profile'), {
+    owner: 'team:blue',
+    value: 'blue-demo',
   });
 });
 
-test('sessão vencida antes do instante atual é recusada', () => {
-  assert.equal(validateSession('demo-old', 1001), null);
+test('mantém os dados de tenants distintos separados em uso comum', () => {
+  assert.deepEqual(getResource('team:green', 'profile'), {
+    owner: 'team:green',
+    value: 'green-demo',
+  });
 });
 
-test('token desconhecido é recusado', () => {
-  assert.equal(validateSession('not-found', 100), null);
+test('retorna null para tenant ou recurso inexistente', () => {
+  assert.equal(getResource('missing-team', 'profile'), null);
+  assert.equal(getResource('team:blue', 'missing-resource'), null);
 });
 
-test('entrada inválida é recusada sem exceção', () => {
-  assert.equal(validateSession(null, 100), null);
-  assert.equal(validateSession('demo-valid', NaN), null);
-});
-
-test('fronteira temporal: sessão não pode ser aceita no instante exato do vencimento', () => {
-  assert.equal(validateSession('demo-valid', 5000), null);
+test('recusa identificadores vazios ou de tipo inválido', () => {
+  assert.equal(getResource('', 'profile'), null);
+  assert.equal(getResource('team:blue', ''), null);
+  assert.equal(getResource(null, 'profile'), null);
 });
