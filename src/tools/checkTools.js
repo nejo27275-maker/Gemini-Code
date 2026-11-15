@@ -71,9 +71,10 @@ function construirExecucaoBubblewrap(comando, cwd, env, bubblewrapPath) {
   // (no Termux, por exemplo, ele fica em /data/data/<pacote>/files/home, não em /home).
   const hiddenRoots = ['/home', '/root', '/tmp', '/run', '/var', '/mnt', '/media', '/srv', '/dev', '/storage', '/sdcard', '/data/media'];
   for (const home of [env.HOME, env.USERPROFILE]) {
-    if (typeof home === 'string' && path.isAbsolute(home) && path.resolve(home) !== path.parse(home).root) {
-      hiddenRoots.push(path.resolve(home));
-    }
+    if (typeof home !== 'string' || !path.isAbsolute(home) || path.resolve(home) === path.parse(home).root) continue;
+    const resolvedHome = path.resolve(home);
+    // Se /home ou /root já será ocultado, não tente montar um tmpfs aninhado nele.
+    if (!hiddenRoots.some((root) => dentroDe(resolvedHome, root))) hiddenRoots.push(resolvedHome);
   }
   if (hiddenRoots.some((root) => dentroDe(bin, root))) {
     throw new Error('Executável está dentro de um diretório ocultado pelo sandbox: ' + bin);
