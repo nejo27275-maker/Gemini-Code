@@ -85,17 +85,17 @@ test('symlink e hard link para o token também são barrados na leitura e na bus
 
 test('arquivos do workspace e skills permitidas continuam legíveis; config externa fica bloqueada', async () => {
   const projeto = fs.mkdtempSync(path.join(HOME_FALSO, 'projeto-'));
-  fs.writeFileSync(path.join(projeto, 'notas.txt'), 'linha com palavra-chave\\n');
+  fs.writeFileSync(path.join(projeto, 'notas.txt'), 'linha com palavra-chave\n');
   const cwdAntes = process.cwd();
   process.chdir(projeto);
   try {
-    assert.equal(await fileTools.execute('read_file', { path: path.join(projeto, 'notas.txt') }), 'linha com palavra-chave\\n');
-    assert.match(await searchTools.execute('search_files', { pattern: 'palavra-chave', path: projeto }), /notas\\.txt:1:/);
+    assert.equal(await fileTools.execute('read_file', { path: path.join(projeto, 'notas.txt') }), 'linha com palavra-chave\n');
+    assert.match(await searchTools.execute('search_files', { pattern: 'palavra-chave', path: projeto }), /notas\.txt:1:/);
     fs.writeFileSync(path.join(HOME_DIR, 'hooks.json'), '{"PreToolUse": []}');
     assert.match(await fileTools.execute('read_file', { path: path.join(HOME_DIR, 'hooks.json') }), /^Bloqueado/);
     const skill = path.join(HOME_DIR, 'skills', 'minha', 'SKILL.md');
     fs.mkdirSync(path.dirname(skill), { recursive: true });
-    fs.writeFileSync(skill, '---\\nname: minha\\n---\\nconteúdo da skill');
+    fs.writeFileSync(skill, '---\nname: minha\n---\nconteúdo da skill');
     assert.equal(await skills.execute('read_skill', { path: skill }), 'conteúdo da skill');
   } finally { process.chdir(cwdAntes); }
 });
