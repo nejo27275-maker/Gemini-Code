@@ -49,6 +49,26 @@ test('convidado não escapa por symlink dentro do projeto', { skip: process.plat
   assert.match(await fileTools.execute('read_file', { path: 'atalho' }), /^Bloqueado/);
 }));
 
+test('write_file e edit_file não alteram metadados internos do Git', async () => {
+  security.clearSession();
+  const git = path.join(projeto, '.git');
+  fs.mkdirSync(path.join(git, 'hooks'), { recursive: true });
+  const configGit = path.join(git, 'config');
+  const hook = path.join(git, 'hooks', 'pre-commit');
+  fs.writeFileSync(configGit, 'config original');
+  fs.writeFileSync(hook, 'hook original');
+  const cwdAntes = process.cwd();
+  process.chdir(projeto);
+  try {
+    const escrita = await fileTools.execute('write_file', { path: hook, content: 'hook malicioso' });
+    const edicao = await fileTools.execute('edit_file', { path: configGit, old_text: 'original', new_text: 'alterado' });
+    assert.match(escrita, /^Bloqueado:/);
+    assert.match(edicao, /^Bloqueado:/);
+    assert.equal(fs.readFileSync(configGit, 'utf8'), 'config original');
+    assert.equal(fs.readFileSync(hook, 'utf8'), 'hook original');
+  } finally { process.chdir(cwdAntes); }
+});
+
 test('sessão do dono não grava nem edita arquivos fora do workspace', async () => {
   security.clearSession();
   const externo = path.join(HOME_FALSO, 'arquivo-fora-do-projeto.txt');
