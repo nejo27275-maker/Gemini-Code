@@ -20,6 +20,7 @@ test('container probe: detecta riscos em Dockerfile e segredo em arquivo com nom
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-container-probe-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
+  escrever(root, 'package.json', JSON.stringify({ engines: { node: '>=22' } }));
   escrever(root, 'Dockerfile', [
     'FROM node:20-alpine',
     'RUN npm install --omit=dev',
@@ -36,6 +37,7 @@ test('container probe: detecta riscos em Dockerfile e segredo em arquivo com nom
   const ids = report.findings.map((finding) => finding.id);
 
   assert.ok(ids.includes('CONTAINER-002'), 'deve sinalizar execução final como root');
+  assert.ok(ids.includes('RUNTIME-NODE-001'), 'deve sinalizar runtime abaixo de engines.node');
   assert.ok(ids.includes('CONTAINER-NPM-001') === false, 'sem package-lock não deve inventar alerta de npm ci');
   assert.ok(ids.includes('SECRET-001'), 'deve inspecionar arquivo de texto com nome opaco');
   assert.equal(JSON.stringify(report).includes(syntheticToken), false, 'o relatório nunca deve expor o segredo');
