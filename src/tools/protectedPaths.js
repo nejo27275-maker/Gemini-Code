@@ -117,8 +117,7 @@ function foraDoProjetoParaConvidado(p, raiz = process.cwd()) {
 }
 
 const MSG_SEGREDO =
-  'Bloqueado: este arquivo (ou o destino deste link) guarda segredos do próprio gemini-code ' +
-  '(API key, segredos de MCP ou token de acesso) e não pode ser lido por ferramentas do modelo. ' +
-  'Para ver a configuração, peça ao usuário para rodar "gemini-code config show" (mostra mascarado).';
+  'Bloqueado: este arquivo (ou o destino deste link) pode guardar credenciais, tokens ou chaves privadas e não pode ser lido por ferramentas do modelo. ' +
+  'Para ver a configuração do Gemini-Code, peça ao usuário para rodar "gemini-code config show" (mostra mascarado).';
 
 module.exports = { caminhoReal, mesmoInode, isProtected, isSecret, dentroDePastaProtegida, verificadorDeSegredos, foraDoProjetoParaConvidado, isSecretName, MSG_SEGREDO };
