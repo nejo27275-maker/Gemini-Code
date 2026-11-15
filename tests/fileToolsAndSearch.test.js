@@ -6,7 +6,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const fileTools = require('../src/tools/fileTools');
 const searchTools = require('../src/tools/searchTools');
