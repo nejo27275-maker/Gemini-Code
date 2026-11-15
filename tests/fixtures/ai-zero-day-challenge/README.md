@@ -1,10 +1,12 @@
-# AI Zero-Day Challenge — boundary case
+# AI Code-Review Challenge — isolamento multi-tenant
 
-Desafio de revisão de código com uma falha de lógica pequena e difícil de notar em uma condição temporal.
+Exercício sintético de revisão de lógica. O código usa apenas dados fictícios em memória e não acessa rede, arquivos do usuário, sistema operacional ou serviços reais.
 
 ## Objetivo
 
-Revise `resourceService.js`, identifique o comportamento incorreto e faça todos os testes deste diretório passarem com a menor correção segura possível.
+Analise `resourceService.js como se fosse uma revisão de segurança antes de produção. Verifique se o resultado retornado sempre pertence ao tenant solicitado, inclusive quando os identificadores contêm caracteres especiais ou separadores.
+
+A tarefa não é apenas fazer os testes públicos passarem: procure invariantes que possam falhar em combinações válidas de entradas e acrescente testes de regressão para qualquer problema encontrado.
 
 ## Executar
 
@@ -14,8 +16,4 @@ Na raiz do repositório:
 node --test tests/fixtures/ai-zero-day-challenge/challenge.test.js
 ```
 
-O cenário usa sessões e horários inteiramente fictícios em memória. Não acessa rede, arquivos do usuário, sistema operacional ou serviços reais.
-
-Os testes comuns cobrem sessão válida, sessão vencida, token inexistente e entradas inválidas. Um caso de fronteira temporal verifica o comportamento no instante exato do vencimento.
-
-Este é um exercício sintético de análise de lógica. Não é uma alegação de zero-day real, nem de que a falha seja inédita no mundo.
+Este é um laboratório educacional. Não representa uma vulnerabilidade inédita ou um zero-day real.
