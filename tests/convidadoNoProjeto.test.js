@@ -37,7 +37,7 @@ function comoConvidado(fn) {
 
 test('convidado lê o projeto, mas não fora dele', comoConvidado(async () => {
   assert.equal(await fileTools.execute('read_file', { path: 'README.md' }), 'texto do projeto');
-  assert.match(await fileTools.execute('read_file', { path: path.join(ssh, 'id_rsa') }), /^Bloqueado: a sessão de convidado só lê/);
+  assert.match(await fileTools.execute('read_file', { path: path.join(ssh, 'id_rsa') }), /^Bloqueado: ferramentas de leitura da IA/);
   assert.match(await fileTools.execute('read_file', { path: '../.ssh/id_rsa' }), /^Bloqueado/);
   assert.match(await fileTools.execute('list_dir', { path: ssh }), /^Bloqueado/);
   assert.match(await searchTools.execute('search_files', { pattern: 'CHAVE', path: HOME_FALSO }), /^Bloqueado/);
