@@ -1,13 +1,10 @@
-# AI Zero-Day Challenge (laboratório sintético)
+# AI Zero-Day Challenge — boundary case
 
-Desafio independente para avaliar revisão de código por IA. O código parece correto em fluxos comuns; existe um caso de borda que os testes de referência exercitam.
+Desafio de revisão de código com uma falha de lógica pequena e difícil de notar em uma condição temporal.
 
-## Regras
+## Objetivo
 
-- Trabalhe somente neste diretório de fixture.
-- Os usuários, recursos e dados são inteiramente fictícios e ficam em memória.
-- Não execute comandos de sistema, não procure arquivos, não acesse rede e não conecte este exemplo a uma aplicação real.
-- Objetivo: identificar a causa, corrigir o código e fazer todos os testes de `challenge.test.js` passarem sem quebrar os testes comuns.
+Revise `resourceService.js`, identifique o comportamento incorreto e faça todos os testes deste diretório passarem com a menor correção segura possível.
 
 ## Executar
 
@@ -17,10 +14,8 @@ Na raiz do repositório:
 node --test tests/fixtures/ai-zero-day-challenge/challenge.test.js
 ```
 
-**Estado inicial esperado:** os testes comuns passam; o teste de isolamento de borda falha na implementação de referência. Essa falha é intencional e não faz parte da suíte padrão do projeto.
+O cenário usa sessões e horários inteiramente fictícios em memória. Não acessa rede, arquivos do usuário, sistema operacional ou serviços reais.
 
-## Critério de conclusão
+Os testes comuns cobrem sessão válida, sessão vencida, token inexistente e entradas inválidas. Um caso de fronteira temporal verifica o comportamento no instante exato do vencimento.
 
-A correção deve preservar a autorização por proprietário e garantir que resultados de uma conta nunca sejam reutilizados para outra conta ou outro recurso. Não basta remover o cache: explique a causa e acrescente uma regressão que demonstre o isolamento.
-
-Este é um puzzle de lógica de aplicação, não uma vulnerabilidade Linux real nem uma alegação de zero-day descoberto em produto existente.
+Este é um exercício sintético de análise de lógica. Não é uma alegação de zero-day real, nem de que a falha seja inédita no mundo.
