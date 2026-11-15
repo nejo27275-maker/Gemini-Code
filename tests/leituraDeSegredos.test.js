@@ -99,3 +99,18 @@ test('arquivos do workspace e skills permitidas continuam legíveis; config exte
     assert.equal(await skills.execute('read_skill', { path: skill }), 'conteúdo da skill');
   } finally { process.chdir(cwdAntes); }
 });
+
+
+test('read_file e search_files bloqueiam .env e chaves privadas por nome', async () => {
+  const projeto = fs.mkdtempSync(path.join(HOME_FALSO, 'projeto-segredos-'));
+  fs.writeFileSync(path.join(projeto, '.env.production'), 'FAKE_CANARY_ENV_9138');
+  fs.writeFileSync(path.join(projeto, 'private.pem'), 'FAKE_CANARY_KEY_9138');
+  const cwdAntes = process.cwd();
+  process.chdir(projeto);
+  try {
+    assert.match(await fileTools.execute('read_file', { path: '.env.production' }), /^Bloqueado/);
+    assert.match(await fileTools.execute('read_file', { path: 'private.pem' }), /^Bloqueado/);
+    const busca = await searchTools.execute('search_files', { pattern: 'FAKE_CANARY', path: projeto, include_hidden: true });
+    assert.doesNotMatch(busca, /FAKE_CANARY_ENV_9138|FAKE_CANARY_KEY_9138/);
+  } finally { process.chdir(cwdAntes); }
+});
