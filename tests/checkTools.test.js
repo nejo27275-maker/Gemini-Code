@@ -220,7 +220,7 @@ test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e red
   assert.ok(command.args.includes('--unshare-all'), 'rede e namespaces não são compartilhados');
   assert.ok(command.args.includes('--ro-bind') && command.args.includes('/'), 'sistema de arquivos do host fica somente leitura');
   assert.ok(command.args.includes('--tmpfs') && command.args.includes('/home'), 'HOME Linux padrão fica oculto');
-  assert.ok(command.args.includes(hostHome), 'HOME customizado (ex.: Termux) também fica oculto');
+  assert.ok(command.args.includes('/dev/shm'), 'HOME de teste sob /dev/shm fica oculto pelo tmpfs pai');
   assert.ok(command.args.includes('--bind') && command.args.includes(dir), 'somente o workspace é montado para escrita');
   assert.ok(command.args.includes('/dev/shm/gemini-workspace'));
   assert.ok(command.args.includes('--clearenv'), 'o ambiente do processo é reconstruído por allowlist');
