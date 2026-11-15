@@ -83,7 +83,11 @@ function coletarCaminhosSensíveisWorkspace(root) {
       }
       const absoluto = path.join(dir, entrada.name);
       let stat;
-      try { stat = fs.lstatSync(absoluto); } catch { continue; }
+      try { stat = fs.lstatSync(absoluto); }
+      catch (error) {
+        if (error && error.code === 'ENOENT') continue;
+        throw new Error('não foi possível verificar um arquivo do workspace; execução bloqueada.');
+      }
       if (stat.isSymbolicLink()) continue;
 
       const relativo = path.relative(root, absoluto);
