@@ -75,7 +75,14 @@ function dentroDePastaProtegida(p, pastas = PROTECTED_DIRS) {
 }
 
 /** O modelo não pode GRAVAR (config, mcp.json, hooks.json, tokens, agentes pessoais). */
-const isProtected = (p) => bateCom(PROTECTED_PATHS, p) || dentroDePastaProtegida(p);
+function dentroDeMetadataGit(p) {
+  const real = caminhoReal(p);
+  const partes = path.resolve(real).split(path.sep).filter(Boolean);
+  return partes.includes('.git');
+}
+
+const isProtected = (p) =>
+  bateCom(PROTECTED_PATHS, p) || dentroDePastaProtegida(p) || dentroDeMetadataGit(p);
 // Nomes comuns de arquivos/pastas que costumam guardar credenciais ou chaves privadas.
 const NOMES_DE_SEGREDO = /^(?:\.env(?:\..*)?|\.gitconfig|\.git-credentials|\.npmrc|\.pypirc|\.netrc|\.aws|\.ssh|\.gnupg|credentials(?:\..*)?|secrets(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|p12|pfx|jks|keystore))$/i;
 const isSecretName = (nome) => typeof nome === 'string' && NOMES_DE_SEGREDO.test(nome);
@@ -128,4 +135,4 @@ const MSG_SEGREDO =
   'Bloqueado: este arquivo (ou o destino deste link) pode guardar credenciais, tokens ou chaves privadas e não pode ser lido por ferramentas do modelo. ' +
   'Para ver a configuração do Gemini-Code, peça ao usuário para rodar "gemini-code config show" (mostra mascarado).';
 
-module.exports = { caminhoReal, mesmoInode, isProtected, isSecret, dentroDePastaProtegida, verificadorDeSegredos, foraDoProjetoParaConvidado, isSecretName, MSG_SEGREDO };
+module.exports = { caminhoReal, mesmoInode, isProtected, isSecret, dentroDePastaProtegida, dentroDeMetadataGit, verificadorDeSegredos, foraDoProjetoParaConvidado, isSecretName, MSG_SEGREDO };
