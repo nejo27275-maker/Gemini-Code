@@ -157,8 +157,8 @@ async function execute(name, args) {
       if (typeof args.content !== 'string') return 'Erro: write_file precisa de "content" (texto). Nada foi gravado.';
       if (isProtected(args.path)) {
         return (
-          'Bloqueado: este arquivo (ou o destino deste link) é configuração protegida do próprio ' +
-          'gemini-code — config.json, mcp.json, hooks.json, um token de acesso ou um agente pessoal ' +
+          'Bloqueado: este arquivo (ou o destino deste link) é protegido — configuração do Gemini-Code, ' +
+          'tokens, agentes pessoais ou metadados internos do Git (.git) — e não pode ser sobrescrito. ' +
           '(~/.gemini-code/aliados) — e não pode ser sobrescrito por write_file. Para mudar ' +
           'model/fastModel/imageModel/etc, peça ao usuário para rodar "gemini-code config set-model NOME" ' +
           '(ou o subcomando equivalente); hooks, MCP e agentes pessoais (gemini-code aliados editar) só o ' +
@@ -178,7 +178,7 @@ async function execute(name, args) {
       const foraE = foraDoProjetoParaConvidado(args.path);
       if (foraE) return foraE;
       if (isProtected(args.path)) {
-        return 'Bloqueado: este arquivo (ou o destino deste link) é configuração protegida do próprio gemini-code (config, MCP, hooks, token ou agente pessoal) e não pode ser editado diretamente.';
+        return 'Bloqueado: este arquivo (ou o destino deste link) é protegido (configuração do Gemini-Code, token, agente pessoal ou metadados internos do Git) e não pode ser editado diretamente.';
       }
       if (typeof args.old_text !== 'string' || args.old_text === '') {
         return 'Erro: old_text não pode ser vazio — informe o trecho exato a substituir.';
