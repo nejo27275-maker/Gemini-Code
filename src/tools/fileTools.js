@@ -159,10 +159,7 @@ async function execute(name, args) {
         return (
           'Bloqueado: este arquivo (ou o destino deste link) é protegido — configuração do Gemini-Code, ' +
           'tokens, agentes pessoais ou metadados internos do Git (.git) — e não pode ser sobrescrito. ' +
-          '(~/.gemini-code/aliados) — e não pode ser sobrescrito por write_file. Para mudar ' +
-          'model/fastModel/imageModel/etc, peça ao usuário para rodar "gemini-code config set-model NOME" ' +
-          '(ou o subcomando equivalente); hooks, MCP e agentes pessoais (gemini-code aliados editar) só o ' +
-          'próprio usuário edita. Para guardar algo na memória de um agente pessoal, use memory_save.'
+          'Use os comandos próprios do Gemini-Code para alterar configurações; não edite diretamente hooks, MCP, agentes ou metadados do Git.'
         );
       }
       fs.mkdirSync(path.dirname(path.resolve(args.path)), { recursive: true });
