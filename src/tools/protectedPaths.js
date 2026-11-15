@@ -77,13 +77,21 @@ function dentroDePastaProtegida(p, pastas = PROTECTED_DIRS) {
 /** O modelo não pode GRAVAR (config, mcp.json, hooks.json, tokens, agentes pessoais). */
 const isProtected = (p) => bateCom(PROTECTED_PATHS, p) || dentroDePastaProtegida(p);
 // Nomes comuns de arquivos/pastas que costumam guardar credenciais ou chaves privadas.
-const NOMES_DE_SEGREDO = /^(?:\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|\.aws|\.ssh|\.gnupg|credentials(?:\..*)?|secrets(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|p12|pfx|jks|keystore))$/i;
+const NOMES_DE_SEGREDO = /^(?:\.env(?:\..*)?|\.gitconfig|\.git-credentials|\.npmrc|\.pypirc|\.netrc|\.aws|\.ssh|\.gnupg|credentials(?:\..*)?|secrets(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|p12|pfx|jks|keystore))$/i;
 const isSecretName = (nome) => typeof nome === 'string' && NOMES_DE_SEGREDO.test(nome);
 
 /** O modelo não pode nem LER segredos conhecidos nem arquivos com nomes sensíveis. */
+function isGitCredentialConfig(p) {
+  const partes = path.resolve(String(p)).split(path.sep).filter(Boolean);
+  const pai = partes.at(-2);
+  const nome = partes.at(-1);
+  return pai === '.git' && (nome === 'config' || nome === 'config.worktree');
+}
+
 const isSecret = (p) => {
   const real = caminhoReal(p);
   return bateCom(SECRET_PATHS, p) ||
+    isGitCredentialConfig(p) || isGitCredentialConfig(real) ||
     isSecretName(path.basename(String(p))) ||
     isSecretName(path.basename(real));
 };
