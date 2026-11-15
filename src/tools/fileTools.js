@@ -151,6 +151,8 @@ async function execute(name, args) {
     }
     case 'write_file': {
       if (typeof args.path !== 'string' || !args.path) return 'Erro: write_file precisa de "path".';
+      const foraW = foraDoProjetoParaConvidado(args.path);
+      if (foraW) return foraW;
       // Antes, um `content` ausente gravava a string "undefined" no arquivo.
       if (typeof args.content !== 'string') return 'Erro: write_file precisa de "content" (texto). Nada foi gravado.';
       if (isProtected(args.path)) {
@@ -173,6 +175,8 @@ async function execute(name, args) {
     }
     case 'edit_file': {
       if (typeof args.path !== 'string' || !args.path) return 'Erro: edit_file precisa de "path".';
+      const foraE = foraDoProjetoParaConvidado(args.path);
+      if (foraE) return foraE;
       if (isProtected(args.path)) {
         return 'Bloqueado: este arquivo (ou o destino deste link) é configuração protegida do próprio gemini-code (config, MCP, hooks, token ou agente pessoal) e não pode ser editado diretamente.';
       }
