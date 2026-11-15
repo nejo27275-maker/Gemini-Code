@@ -146,7 +146,7 @@ test('read_skill só lê skills descobertas em pastas permitidas', async () => {
     ].join('\n'));
 
     const denied = await execute('read_skill', { path: arbitrary });
-    assert.match(denied, /Bloqueado: (read_skill só pode ler SKILL\\.md descoberta|ferramentas de leitura da IA só acessam)/);
+    assert.match(denied, /Bloqueado: (read_skill só pode ler SKILL\.md descoberta|ferramentas de leitura da IA só acessam)/);
 
     const projectSkills = path.resolve(__dirname, '..', 'skills');
     const cyberDefense = listSkills([projectSkills]).find((item) => item.name === 'cyber-defense');
