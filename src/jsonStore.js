@@ -35,7 +35,12 @@ function escreverJson(caminho, dados, { mode } = {}) {
   fs.mkdirSync(path.dirname(caminho), { recursive: true });
   const tmp = `${caminho}.tmp-${process.pid}`;
   // A permissão precisa valer desde a criação do temporário, não só depois
-  // da escrita: históricos podem conter dados privados do usuário.
+  // da escrita: históricos podem conter dados privados do usuário. Corrige
+  // também um temporário antigo que tenha sobrado com permissões abertas.
+  if (mode) {
+    try { fs.chmodSync(tmp, mode); }
+    catch (error) { if (!error || error.code !== 'ENOENT') throw error; }
+  }
   fs.writeFileSync(tmp, JSON.stringify(dados, null, 2), mode
     ? { encoding: 'utf8', mode }
     : 'utf8');
