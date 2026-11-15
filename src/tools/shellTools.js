@@ -18,11 +18,29 @@
 // comando sozinho se ele não terminar a tempo.
 'use strict';
 
-const { exec, spawn } = require('child_process');
+const { exec, execFile, spawn } = require('child_process');
 const path = require('path');
 const { loadConfig, PROTECTED_PATHS, PROTECTED_DIRS } = require('../config');
 const { ask } = require('../ui/prompt');
 const { paraExibir } = require('../ui/textoSeguro');
+const { mascararSegredos } = require('../securityScan');
+const VARIAVEIS_SHELL_SENSIVEIS = /(?:API[_-]?KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH(?:ORIZATION)?|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|COOKIE|BEARER)/i;
+const VARIAVEIS_SHELL_DE_INICIALIZACAO = /^(?:NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|ZDOTDIR|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_.*|GIT_CONFIG_.*|PYTHONPATH|PYTHONHOME|PERL5OPT|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|NPM_CONFIG_USERCONFIG)$/i;
+
+// O terminal continua executando no contexto do usuário e não é sandbox.
+// Ainda assim, não deve herdar automaticamente credenciais do processo do
+// agente nem mecanismos comuns de injeção via variáveis de inicialização.
+// O usuário pode fornecer explicitamente uma variável dentro do comando
+// aprovado quando uma tarefa legítima realmente precisar dela.
+function criarAmbienteShell(source = process.env) {
+  const env = {};
+  for (const [key, value] of Object.entries(source || {})) {
+    if (value === undefined || VARIAVEIS_SHELL_SENSIVEIS.test(key) || VARIAVEIS_SHELL_DE_INICIALIZACAO.test(key)) continue;
+    env[key] = value;
+  }
+  return env;
+}
+
 
 // Achado num teste (set/2026): com confirmShell:false, o agente rodou um
 // "node -e ...fs.writeFileSync(configPath...)" via run_shell e reescreveu
@@ -151,6 +169,16 @@ function encerrarGrupo(item) {
 
 process.on('exit', () => { for (const item of segundoPlano.values()) encerrarGrupo(item); });
 
+function criarExecucaoShellSandbox(command, cwd, env = criarAmbienteShell()) {
+  if (process.platform !== 'linux') {
+    throw new Error('sandbox obrigatório indisponível nesta plataforma; nenhum comando foi executado.');
+  }
+  const { construirExecucaoBubblewrap, localizarExecutavel } = require('./checkTools');
+  const shell = localizarExecutavel('sh', env.PATH);
+  if (!shell) throw new Error('shell POSIX não encontrado no PATH seguro.');
+  return construirExecucaoBubblewrap({ bin: shell, args: ['-c', command] }, cwd || process.cwd(), env);
+}
+
 function iniciarSegundoPlano(command, cwd) {
   const ativos = [...segundoPlano.values()].filter(grupoVivo).length;
   if (ativos >= MAX_SEGUNDO_PLANO) return `Erro: já há ${ativos} comandos em segundo plano (máximo ${MAX_SEGUNDO_PLANO}). Encerre um com shell_status (encerrar: true).`;
@@ -160,8 +188,20 @@ function iniciarSegundoPlano(command, cwd) {
   const dir = path.join(HOME_DIR, 'shells');
   fs.mkdirSync(dir, { recursive: true });
   const log = path.join(dir, `${process.pid}-${id}.log`);
+  let execucao;
+  const env = criarAmbienteShell();
+  try {
+    execucao = criarExecucaoShellSandbox(command, cwd, env);
+  } catch (error) {
+    return `Comando em segundo plano bloqueado: sandbox obrigatório indisponível — ${error.message}`;
+  }
   const fd = fs.openSync(log, 'a');
-  const filho = spawn(command, { shell: true, cwd: cwd || undefined, detached: process.platform !== 'win32', stdio: ['ignore', fd, fd] });
+  const filho = spawn(execucao.bin, execucao.args, {
+    cwd: undefined,
+    detached: true,
+    stdio: ['ignore', fd, fd],
+    env: { PATH: env.PATH || '' }
+  });
   fs.closeSync(fd);
   const item = { id, command, log, filho, inicio: Date.now(), codigo: null };
   filho.on('exit', (codigo, sinal) => { item.codigo = codigo === null ? `sinal ${sinal}` : codigo; });
@@ -181,7 +221,7 @@ function ultimasLinhas(arquivo, n) {
     fs.closeSync(fd);
     const linhas = buf.toString('utf8').split('\n');
     if (linhas[linhas.length - 1] === '') linhas.pop();
-    return linhas.slice(-n).join('\n') || '(sem saída ainda)';
+    return mascararSegredos(linhas.slice(-n).join('\n') || '(sem saída ainda)');
   } catch { return '(sem saída ainda)'; }
 }
 
@@ -194,14 +234,14 @@ function estadoDe(item, prefixo = '') {
 function statusSegundoPlano(args) {
   if (!args.id) {
     if (!segundoPlano.size) return 'Nenhum comando em segundo plano nesta sessão.';
-    return [...segundoPlano.values()].map((i) => `${i.id}: ${estadoDe(i)} há ${Math.round((Date.now() - i.inicio) / 1000)}s — ${i.command}`).join('\n');
+    return [...segundoPlano.values()].map((i) => `${i.id}: ${estadoDe(i)} há ${Math.round((Date.now() - i.inicio) / 1000)}s — ${mascararSegredos(i.command)}`).join('\n');
   }
   const item = segundoPlano.get(String(args.id));
   if (!item) return `Erro: não há comando em segundo plano com id "${args.id}". Chame shell_status sem id para listar.`;
   if (args.encerrar) encerrarGrupo(item);
   const n = Math.min(400, Math.max(1, Math.floor(Number(args.linhas)) || 40));
   const estado = args.encerrar && grupoVivo(item) ? 'encerrando (sinal enviado)' : estadoDe(item, 'exit ');
-  return `${item.id}: ${estado} — ${item.command}\n--- últimas linhas ---\n${ultimasLinhas(item.log, n)}`;
+  return `${item.id}: ${estado} — ${mascararSegredos(item.command)}\n--- últimas linhas ---\n${ultimasLinhas(item.log, n)}`;
 }
 
 // Item 7 da revisão (set/2026): antes não dava pra escolher `cwd` (todo
@@ -211,34 +251,57 @@ function statusSegundoPlano(args) {
 // sempre que também havia stdout (comum: um comando que imprime aviso no
 // stderr e ainda assim produz saída normal). Agora as duas saídas vêm
 // concatenadas e identificadas, junto com o exit code.
-function runCommand(command, { timeoutMs, maxBuffer, cwd }) {
+function runCommand(command, { timeoutMs, maxBuffer, cwd, sandbox = false }) {
   return new Promise((resolve) => {
+    const concluir = (err, stdout, stderr) => {
+      const partes = [];
+      if (stdout) partes.push(stdout);
+      if (stderr) partes.push(`[stderr]\\n${stderr}`);
+      const saida = mascararSegredos(partes.join('\\n').trim() || '(sem saída)');
+
+      if (err) {
+        const motivo = err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+          ? 'a saída passou do limite de 10 MB e o comando foi interrompido — redirecione para um arquivo ou filtre com head/tail/grep'
+          : err.killed
+          ? `comando cancelado após ${timeoutMs}ms sem terminar (timeout)`
+          : `exit code ${err.code ?? '?'}`;
+        resolve(`Erro ao executar (${motivo}):\\n${saida}`);
+      } else {
+        resolve(`${saida}\\n[exit code 0]`);
+      }
+    };
+
+    if (sandbox) {
+      const env = criarAmbienteShell();
+      let execucao;
+      try {
+        execucao = criarExecucaoShellSandbox(command, cwd, env);
+      } catch (error) {
+        resolve(`Execução bloqueada: sandbox obrigatório indisponível — ${error.message}`);
+        return;
+      }
+      const child = execFile(execucao.bin, execucao.args, {
+        encoding: 'utf8',
+        maxBuffer,
+        timeout: timeoutMs,
+        killSignal: 'SIGKILL',
+        env: { PATH: env.PATH || '' }
+      }, concluir);
+      if (timeoutMs) {
+        setTimeout(() => {
+          if (child.exitCode === null && !child.killed) child.kill('SIGKILL');
+        }, timeoutMs + 2000).unref();
+      }
+      return;
+    }
+
+    // Mantido apenas para chamadas internas de teste/compatibilidade explícita.
+    // A ferramenta run_shell abaixo sempre exige sandbox=true.
     const child = exec(
       command,
-      { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined },
-      (err, stdout, stderr) => {
-        const partes = [];
-        if (stdout) partes.push(stdout);
-        if (stderr) partes.push(`[stderr]\n${stderr}`);
-        const saida = partes.join('\n').trim() || '(sem saída)';
-
-        if (err) {
-          // v0.3.8: estouro do maxBuffer aparecia como "exit code ERR_CHILD_PROCESS_..."
-          const motivo = err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
-            ? 'a saída passou do limite de 10 MB e o comando foi interrompido — redirecione para um arquivo ou filtre com head/tail/grep'
-            : err.killed
-            ? `comando cancelado após ${timeoutMs}ms sem terminar (timeout)`
-            : `exit code ${err.code ?? '?'}`;
-          resolve(`Erro ao executar (${motivo}):\n${saida}`);
-        } else {
-          resolve(`${saida}\n[exit code 0]`);
-        }
-      }
+      { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined, env: criarAmbienteShell() },
+      concluir
     );
-    // Timeout extra de segurança: o `timeout` do próprio `exec` já cuida de
-    // matar o processo, mas alguns ambientes (ex.: certas builds de Termux)
-    // não repassam SIGKILL para netos do processo filho (ex.: um `sh -c`
-    // encadeando outro comando) — então garantimos aqui também.
     if (timeoutMs) {
       setTimeout(() => {
         if (child.exitCode === null && !child.killed) child.kill('SIGKILL');
@@ -257,6 +320,9 @@ async function execute(name, args) {
   if (args.cwd && !require('fs').existsSync(args.cwd)) {
     return `Erro: diretório cwd não existe: ${args.cwd}`;
   }
+  // Impede que o modelo monte HOME/documentos/outro projeto como workspace do sandbox.
+  const foraDoWorkspace = require('./protectedPaths').foraDoProjetoParaConvidado(args.cwd || process.cwd());
+  if (foraDoWorkspace) return `Execução bloqueada: ${foraDoWorkspace}`;
 
   const protegido = touchesProtectedFile(args.command);
   const destrutivo = isDestructiveCommand(args.command);
@@ -285,7 +351,8 @@ async function execute(name, args) {
     timeoutMs: cfg.shellTimeoutMs,
     maxBuffer: 1024 * 1024 * 10,
     cwd: args.cwd,
+    sandbox: true,
   });
 }
 
-module.exports = { declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO };
+module.exports = { declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO, runCommand, ultimasLinhas, criarAmbienteShell, VARIAVEIS_SHELL_SENSIVEIS, VARIAVEIS_SHELL_DE_INICIALIZACAO };

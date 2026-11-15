@@ -45,6 +45,7 @@ const aliadosCommands = require('../src/personalAgentCommands');
 // v0.43.2: a resposta do modelo vai ao terminal sem sequências de controle (OSC 52, ESC[2J...).
 const { paraTerminal } = require('../src/ui/textoSeguro');
 const { INSTRUCAO_MODO_CIENCIA } = require('../src/modoCiencia');
+const { startWebServer } = require('../src/webServer');
 
 const [, , cmd, ...rest] = process.argv;
 
@@ -78,6 +79,7 @@ Uso:
   gemini-code run [--profile coder|explore|plan|review|test] [--checkpoint] "instrução"  Executa com perfil e salva artefato
   gemini-code run --json [--imagem foto.png] "instrução"   Saída JSON para scripts/CI; --imagem manda imagem (repetível)
   gemini-code profiles list|show NOME        Lista perfis e permissões reais do executor
+  gemini-code web [--host HOST] [--port PORT]  Abre o chat web com histórico
   gemini-code sessions list|new|show|use|delete  Gerencia sessões persistentes
   gemini-code checkpoints create|list|restore    Checkpoints locais com restauração segura
   gemini-code artifacts list|show               Consulta relatórios e resultados salvos
@@ -95,9 +97,13 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code design doc "assunto" [pasta]      Gera um documento (md)
   gemini-code design image "descrição" [pasta]  Gera uma imagem (requer acesso liberado)
 
-  gemini-code media video "descrição" [pasta]   Gera um vídeo curto (Veo, se disponível)
-  gemini-code media music "descrição" [pasta]   Gera música (Lyria, se disponível)
-  gemini-code media sound "descrição" [pasta]   Gera efeito sonoro
+  gemini-code media video "descrição" [pasta]   Gera vídeo com Gemini Omni Flash 1.1
+  gemini-code media edit-video arquivo.mp4 "edição" [pasta]   Edita vídeo com IA
+  gemini-code media edit-last ID "edição" [pasta]   Refina uma geração anterior
+  gemini-code media local-edit input.mp4 output.mp4 [opções]   Corta/redimensiona com FFmpeg
+  gemini-code media hologram input.mp4 [output.mp4]   Aplica efeito visual holográfico 2D
+  gemini-code media music "descrição" [pasta]   (ainda não implementado)
+  gemini-code media sound "descrição" [pasta]   (ainda não implementado)
 
   gemini-code voice say "texto"               Fala um texto (Termux:API)
   gemini-code voice listen                    Ouve o microfone e roda como comando
@@ -802,7 +808,7 @@ async function main() {
       if (sub === 'status') {
         const e = trust.estado(pasta);
         const inst = trust.instrucoesDoProjeto(pasta);
-        console.log(`Pasta: ${path.resolve(pasta)}\nDecisão: ${e || '(nenhuma — o chat pergunta; o run carrega)'}\nInstruções do projeto: ${inst.length ? inst.map((a) => path.relative(pasta, a) || a).join(', ') : '(nenhuma)'}`);
+        console.log(`Pasta: ${path.resolve(pasta)}\nDecisão: ${e || '(nenhuma — instruções ignoradas; use "gemini-code confianca confiar" para liberar)'}\nInstruções do projeto: ${inst.length ? inst.map((a) => path.relative(pasta, a) || a).join(', ') : '(nenhuma)'}`);
         return;
       }
       const decisao = { confiar: 'confiar', negar: 'negar', esquecer: null }[sub];
@@ -996,12 +1002,61 @@ async function main() {
     }
 
     case 'media': {
-      if (bloquearSeConvidado('geração de vídeo/música/som (custa cota da API do dono).')) return;
-      const [sub, prompt, outDir = './saida-media'] = rest;
-      if (sub === 'video') console.log((await mediaTools.makeVideo(prompt, outDir)).outPath);
-      else if (sub === 'music') console.log((await mediaTools.makeMusic(prompt, outDir)).outPath);
-      else if (sub === 'sound') console.log((await mediaTools.makeSound(prompt, outDir)).outPath);
-      else console.log('Uso: gemini-code media [video|music|sound] "descrição" [pasta]');
+      const [sub, ...args] = rest;
+      if (['video', 'edit-video', 'edit-last', 'music', 'sound'].includes(sub)
+        && bloquearSeConvidado('geração/edição de mídia por IA (pode consumir créditos da API).')) return;
+
+      if (sub === 'video') {
+        const [prompt, outDir = './saida-media'] = args;
+        const result = await mediaTools.makeVideo(prompt, outDir);
+        console.log(`Vídeo gerado (${result.model}): ${result.outPath}`);
+      } else if (sub === 'edit-video') {
+        const [input, prompt, outDir = './saida-media'] = args;
+        const result = await mediaTools.editVideoFile(input, prompt, outDir);
+        console.log(`Vídeo editado (${result.model}): ${result.outPath}`);
+      } else if (sub === 'edit-last') {
+        const [interactionId, prompt, outDir = './saida-media'] = args;
+        const result = await mediaTools.editGeneratedVideo(interactionId, prompt, outDir);
+        console.log(`Nova versão (${result.model}): ${result.outPath}`);
+      } else if (sub === 'local-edit') {
+        const [input, output, ...flags] = args;
+        const options = {};
+        const allowed = new Set(['--start', '--duration', '--width', '--height']);
+        for (let i = 0; i < flags.length; i += 2) {
+          const key = flags[i];
+          const value = flags[i + 1];
+          if (!allowed.has(key) || value === undefined || !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) {
+            throw new Error('Opção inválida. Use --start segundos --duration segundos --width px --height px.');
+          }
+          options[key.slice(2)] = Number(value);
+        }
+        const result = mediaTools.editVideoLocal(input, output, options);
+        console.log(`Edição local concluída: ${result.outPath} (${result.metadata.width}x${result.metadata.height}, ${result.metadata.durationSeconds.toFixed(2)}s)`);
+      } else if (sub === 'hologram') {
+        const [input, requestedOutput] = args;
+        const output = requestedOutput || path.join(
+          path.dirname(path.resolve(input)),
+          path.basename(input, path.extname(input)) + '-holograma.mp4'
+        );
+        const result = mediaTools.makeHologramVideo(input, output);
+        console.log(`Efeito holográfico 2D aplicado: ${result.outPath} (${result.metadata.width}x${result.metadata.height})`);
+      } else if (sub === 'hologram-pyramid') {
+        const [input, requestedOutput] = args;
+        const output = requestedOutput || path.join(
+          path.dirname(path.resolve(input)),
+          path.basename(input, path.extname(input)) + '-piramide-4-vistas.mp4'
+        );
+        const result = mediaTools.makePyramidHologramVideo(input, output);
+        console.log(`Formato para pirâmide refletiva 4 lados: ${result.outPath} (${result.metadata.width}x${result.metadata.height})`);
+      } else if (sub === 'music') {
+        const [prompt, outDir = './saida-media'] = args;
+        console.log((await mediaTools.makeMusic(prompt, outDir)).outPath);
+      } else if (sub === 'sound') {
+        const [prompt, outDir = './saida-media'] = args;
+        console.log((await mediaTools.makeSound(prompt, outDir)).outPath);
+      } else {
+        console.log('Uso: gemini-code media [video|edit-video|edit-last|local-edit|hologram|hologram-pyramid|music|sound] ...');
+      }
       return;
     }
 
@@ -1311,6 +1366,23 @@ async function main() {
       return;
     }
 
+    case 'web': {
+      const hostIndex = rest.indexOf('--host');
+      const portIndex = rest.indexOf('--port');
+      const host = hostIndex >= 0 ? rest[hostIndex + 1] : undefined;
+      const port = portIndex >= 0 ? Number(rest[portIndex + 1]) : undefined;
+      if ((hostIndex >= 0 && !host) || (portIndex >= 0 && (!Number.isInteger(port) || port < 0 || port > 65535))) {
+        console.log('Uso: gemini-code web [--host 127.0.0.1] [--port 8787]');
+        process.exitCode = 1;
+        return;
+      }
+      const app = await startWebServer({ host, port });
+      const close = () => app.close().catch(() => {});
+      process.once('SIGINT', close);
+      process.once('SIGTERM', close);
+      return;
+    }
+
     case 'sessions': {
       const [sub, ...args] = rest;
       try {
@@ -1392,14 +1464,17 @@ async function main() {
 
     case 'security': {
       const [sub, folder] = rest;
-      if (sub !== 'scan' && sub !== 'verificar') {
-        console.log('Uso: gemini-code security scan [pasta]'); return;
+      if (!['scan', 'verificar', 'audit', 'auditar'].includes(sub)) {
+        console.log('Uso: gemini-code security scan|audit [pasta]');
+        return;
       }
       try {
-        const scanner = require('../src/securityScan');
-        const report = scanner.scanSecrets(folder || process.cwd());
+        const report = sub === 'audit' || sub === 'auditar'
+          ? require('../src/securityAudit').auditProject(folder || process.cwd())
+          : require('../src/securityScan').scanSecrets(folder || process.cwd());
         console.log(JSON.stringify(report, null, 2));
-        if (report.findings.length) process.exitCode = 2;
+        if (report.complete === false) process.exitCode = 3;
+        else if (report.findings.length) process.exitCode = 2;
       } catch (err) {
         console.error(chalk.red(`Erro: ${err.message}`)); process.exitCode = 1;
       }

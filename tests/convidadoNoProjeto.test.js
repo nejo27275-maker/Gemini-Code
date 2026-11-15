@@ -37,7 +37,7 @@ function comoConvidado(fn) {
 
 test('convidado lê o projeto, mas não fora dele', comoConvidado(async () => {
   assert.equal(await fileTools.execute('read_file', { path: 'README.md' }), 'texto do projeto');
-  assert.match(await fileTools.execute('read_file', { path: path.join(ssh, 'id_rsa') }), /^Bloqueado: a sessão de convidado só lê/);
+  assert.match(await fileTools.execute('read_file', { path: path.join(ssh, 'id_rsa') }), /^Bloqueado: ferramentas de leitura da IA/);
   assert.match(await fileTools.execute('read_file', { path: '../.ssh/id_rsa' }), /^Bloqueado/);
   assert.match(await fileTools.execute('list_dir', { path: ssh }), /^Bloqueado/);
   assert.match(await searchTools.execute('search_files', { pattern: 'CHAVE', path: HOME_FALSO }), /^Bloqueado/);
@@ -54,7 +54,25 @@ test('convidado ainda lê as skills instaladas', comoConvidado(async () => {
   assert.match(await skills.execute('read_skill', { path: path.join(ssh, 'id_rsa') }), /^Bloqueado/);
 }));
 
-test('sessão do dono não muda', async () => {
+test('sessão do dono também não lê arquivos fora do workspace', async () => {
   security.clearSession();
-  assert.equal(await fileTools.execute('read_file', { path: path.join(ssh, 'id_rsa') }), 'CHAVE-PRIVADA-FICTICIA');
+  const cwdAntes = process.cwd();
+  process.chdir(projeto);
+  try {
+    assert.equal(await fileTools.execute('read_file', { path: 'README.md' }), 'texto do projeto');
+    assert.match(await fileTools.execute('read_file', { path: path.join(ssh, 'id_rsa') }), /^Bloqueado: ferramentas de leitura da IA/);
+    assert.match(await fileTools.execute('list_dir', { path: ssh }), /^Bloqueado: ferramentas de leitura da IA/);
+    assert.match(await searchTools.execute('search_files', { pattern: 'CHAVE', path: HOME_FALSO }), /^Bloqueado: ferramentas de leitura da IA/);
+  } finally { process.chdir(cwdAntes); }
+});
+
+test('sessão do dono não escapa do workspace por symlink', { skip: process.platform === 'win32' }, async () => {
+  security.clearSession();
+  const cwdAntes = process.cwd();
+  process.chdir(projeto);
+  try {
+    const link = path.join(projeto, 'atalho-fora');
+    try { fs.symlinkSync(path.join(ssh, 'id_rsa'), link); } catch { return; }
+    assert.match(await fileTools.execute('read_file', { path: link }), /^Bloqueado: ferramentas de leitura da IA/);
+  } finally { process.chdir(cwdAntes); }
 });

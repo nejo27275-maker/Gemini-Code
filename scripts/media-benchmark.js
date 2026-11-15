@@ -1,108 +1,154 @@
+#!/usr/bin/env node
 'use strict';
 
-// Real local benchmark: creates deterministic synthetic MP4 input, performs
-// trim/scale and the 2D hologram-style filter with the installed FFmpeg, then
-// reports measured wall time, output size and effective rendered FPS.
-// It does not call a paid AI API or claim to measure model-generation latency.
+// Benchmark local and reproducible: generates its own source MP4 and measures
+// real FFmpeg/ffprobe work. It does not call paid remote media APIs.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { performance } = require('node:perf_hooks');
 const media = require('../src/tools/mediaTools');
 
-function elapsedMs(fn) {
-  const start = process.hrtime.bigint();
-  const value = fn();
-  return { value, elapsedMs: Number(process.hrtime.bigint() - start) / 1e6 };
+const REPETITIONS = 3;
+const WIDTH = 640;
+const HEIGHT = 360;
+const FPS = 30;
+const DURATION_SECONDS = 4;
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-function parseRate(value) {
-  const match = String(value || '').match(/^(\d+)\/(\d+)$/);
-  if (!match) return 0;
-  const numerator = Number(match[1]);
-  const denominator = Number(match[2]);
-  return denominator ? numerator / denominator : 0;
+function countFrames(filePath) {
+  const result = media.executarBinario('ffprobe', [
+    '-v', 'error',
+    '-count_frames',
+    '-select_streams', 'v:0',
+    '-show_entries', 'stream=nb_read_frames',
+    '-of', 'default=noprint_wrappers=1:nokey=1',
+    filePath
+  ], { timeoutMs: 30_000, maxBuffer: 1024 * 1024 });
+  const frames = Number(result.stdout.trim());
+  if (!Number.isInteger(frames) || frames < 1) throw new Error('ffprobe não conseguiu contar os frames do MP4.');
+  return frames;
 }
 
-function measureRender(meta, elapsed) {
-  const frames = meta.durationSeconds * parseRate(meta.frameRate);
+function measure(label, work, outputForRun) {
+  const durations = [];
+  let lastResult;
+  let lastOutput;
+  for (let i = 0; i < REPETITIONS; i++) {
+    const output = outputForRun(i);
+    const start = performance.now();
+    lastResult = work(output);
+    durations.push(performance.now() - start);
+    lastOutput = output;
+  }
+  const elapsedMs = median(durations);
+  const metadata = media.probeVideo(lastOutput);
+  const frames = countFrames(lastOutput);
   return {
-    durationSeconds: Number(meta.durationSeconds.toFixed(3)),
-    frameRate: meta.frameRate,
-    estimatedFrames: Math.round(frames),
-    elapsedMs: Number(elapsed.toFixed(2)),
-    effectiveFps: elapsed > 0 ? Number((frames / (elapsed / 1000)).toFixed(2)) : 0,
-    outputBytes: meta.sizeBytes,
-    resolution: meta.width + 'x' + meta.height
+    operation: label,
+    repetitions: REPETITIONS,
+    medianMs: Number(elapsedMs.toFixed(2)),
+    minMs: Number(Math.min(...durations).toFixed(2)),
+    maxMs: Number(Math.max(...durations).toFixed(2)),
+    output: {
+      width: metadata.width,
+      height: metadata.height,
+      durationSeconds: Number(metadata.durationSeconds.toFixed(3)),
+      frames,
+      sizeBytes: metadata.sizeBytes
+    },
+    medianRenderedFps: Number((frames / (elapsedMs / 1000)).toFixed(2)),
+    effect: lastResult.effect || 'standard-transcode'
   };
 }
 
-function runBenchmark() {
+function main() {
   if (!media.ffmpegAvailable()) {
-    throw new Error('FFmpeg e ffprobe precisam estar instalados para executar o benchmark real.');
+    throw new Error('Benchmark indisponível: instale ffmpeg e ffprobe e tente novamente.');
   }
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-benchmark-'));
   try {
-    const input = path.join(root, 'synthetic-source.mp4');
-    const edited = path.join(root, 'edited-640x360.mp4');
-    const hologram = path.join(root, 'hologram-640x360.mp4');
-
+    const input = path.join(root, 'source.mp4');
+    const sourceStart = performance.now();
     media.executarBinario('ffmpeg', [
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
-      '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=6',
-      '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=6',
-      '-shortest',
+      '-f', 'lavfi', '-i', `testsrc2=size=${WIDTH}x${HEIGHT}:rate=${FPS}`,
+      '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=48000',
+      '-t', String(DURATION_SECONDS),
       '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
-      '-c:a', 'aac', '-b:a', '96k',
+      '-c:a', 'aac', '-shortest',
       input
     ]);
+    const sourceGenerationMs = Number((performance.now() - sourceStart).toFixed(2));
+    const sourceMetadata = media.probeVideo(input);
 
-    const inputMetadata = media.probeVideo(input);
-    const edit = elapsedMs(() => media.editVideoLocal(input, edited, {
-      start: 1,
-      duration: 4,
-      width: 640,
-      height: 360
-    }));
-    const editMetrics = measureRender(edit.value.metadata, edit.elapsedMs);
+    const editing = measure(
+      'local-edit-trim-scale',
+      (output) => media.editVideoLocal(input, output, {
+        start: 0.5,
+        duration: 3,
+        width: 320,
+        height: 180
+      }),
+      (index) => path.join(root, `edited-${index}.mp4`)
+    );
 
-    const holo = elapsedMs(() => media.makeHologramVideo(edited, hologram));
-    const holoMetrics = measureRender(holo.value.metadata, holo.elapsedMs);
+    const hologram = measure(
+      'hologram-style-2d-filter',
+      (output) => media.makeHologramVideo(input, output),
+      (index) => path.join(root, `hologram-${index}.mp4`)
+    );
 
-    return {
-      benchmark: 'gemini-code-local-video-pipeline',
+    const pyramid = measure(
+      'pyramid-reflection-4-view-layout',
+      (output) => media.makePyramidHologramVideo(input, output),
+      (index) => path.join(root, `pyramid-${index}.mp4`)
+    );
+
+    const version = media.executarBinario('ffmpeg', ['-version'], { timeoutMs: 10_000, maxBuffer: 1024 * 1024 })
+      .stdout.split('\n')[0].trim();
+
+    const report = {
+      benchmark: 'gemini-code-local-media',
       measuredAt: new Date().toISOString(),
-      note: 'Medições locais reais de FFmpeg; não medem latência nem qualidade do modelo de vídeo na nuvem.',
-      environment: {
+      machine: {
         platform: process.platform,
         architecture: process.arch,
         node: process.version,
-        cpu: os.cpus()[0]?.model || 'unknown',
-        logicalCores: os.cpus().length,
-        ffmpegVersion: media.executarBinario('ffmpeg', ['-version']).stdout.split(/\r?\n/)[0]
+        cpuModel: os.cpus()[0]?.model || 'unknown',
+        logicalCpuCount: os.cpus().length
       },
-      input: {
-        durationSeconds: Number(inputMetadata.durationSeconds.toFixed(3)),
-        resolution: inputMetadata.width + 'x' + inputMetadata.height,
-        frameRate: inputMetadata.frameRate,
-        bytes: inputMetadata.sizeBytes
+      ffmpeg: version,
+      fixture: {
+        generatedLocally: true,
+        width: sourceMetadata.width,
+        height: sourceMetadata.height,
+        durationSeconds: Number(sourceMetadata.durationSeconds.toFixed(3)),
+        sizeBytes: sourceMetadata.sizeBytes,
+        sourceGenerationMs
       },
-      trimAndScale: editMetrics,
-      hologramStyle2D: holoMetrics,
-      artifactsWritten: 2
+      measurements: [editing, hologram, pyramid],
+      limitations: [
+        'Mede transcodificação local em CPU; não é benchmark de geração por IA.',
+        'Os filtros hologram-style-2d e pyramid-reflection-4-view são efeitos/layouts 2D; a pirâmide 4 vistas exige refletor físico e não cria holografia volumétrica real.',
+        'Os tempos variam conforme CPU, build do FFmpeg, carga do sistema e armazenamento.'
+      ]
     };
+    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
 
-if (require.main === module) {
-  try {
-    process.stdout.write(JSON.stringify(runBenchmark(), null, 2) + '\n');
-  } catch (error) {
-    process.stderr.write('MEDIA_BENCHMARK_FAILED: ' + error.message + '\n');
-    process.exitCode = 1;
-  }
+try {
+  main();
+} catch (error) {
+  process.stderr.write(`media:benchmark: ${error.message}\n`);
+  process.exitCode = 1;
 }
-
-module.exports = { runBenchmark, measureRender };

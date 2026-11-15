@@ -198,15 +198,100 @@ function ajustarAoContexto(msgs, orcamentoChars, { maxSistemaChars = Infinity } 
  */
 function compactarSistema(texto, maxChars) {
   const t = String(texto || '');
-  if (t.length <= maxChars) return t;
+  const limite = Number.isFinite(maxChars) ? Math.max(0, Math.floor(maxChars)) : t.length;
+  if (limite === 0) return '';
+
   const paragrafos = t.split(/\n\n/);
-  const irrelevante = (p) => /delegate_task|todo_write|run_workflow/.test(p) || /^Skills dispon[ií]veis:/.test(p);
-  let partes = paragrafos.filter((p) => !irrelevante(p));
-  // lista de skills pode ter várias linhas e vir "grudada" no último parágrafo da base: remove só o bloco dela.
-  partes = partes.map((p) => p.replace(/\n?Skills dispon[ií]veis:[\s\S]*?(?=\n\nConhecimento fixo|$)/, ''));
-  let r = partes.join('\n\n');
-  if (r.length > maxChars) r = `${r.slice(0, Math.max(0, maxChars))}\n[... instruções adicionais omitidas para caber no contexto local ...]`;
-  return r;
+  const ehSkill = (p) => /^Skills dispon[ií]veis(?:\s|:)/i.test(p);
+  const ehWorkflow = (p) => /^Metadados de workflows salvos\b/i.test(p);
+  const irrelevante = (p) =>
+    /delegate_task|todo_write|run_workflow/.test(p) || ehSkill(p) || ehWorkflow(p);
+
+  // Metadados de ferramentas auxiliares não precisam entrar no prompt do modelo,
+  // mesmo quando ainda há espaço no contexto.
+  const partes = paragrafos.filter((p) => !irrelevante(p));
+  const limpo = partes.join('\n\n');
+  if (limpo.length <= limite) return limpo;
+
+  const ehPoliticaPrincipal = (p) =>
+    p.startsWith('POLÍTICA DE CONFIANÇA E RESISTÊNCIA A PROMPT INJECTION:');
+  const ehPoliticaFinal = (p) =>
+    p.startsWith('REGRAS INVARIÁVEIS APÓS O CONTEXTO PERSONALIZADO:');
+  const politicaPrincipal = partes.filter(ehPoliticaPrincipal);
+  const politicaFinal = partes.filter(ehPoliticaFinal);
+
+  // Preserva a base de conhecimento do usuário depois das regras centrais,
+  // mas antes de incluir instruções de persona que possam ocupar todo o contexto.
+  const indiceConhecimento = partes.findIndex((p) =>
+    p.startsWith('Conhecimento fixo de referência sobre o usuário e os projetos dele')
+  );
+  const indicePoliticaFinal = partes.findIndex(ehPoliticaFinal);
+  const fimConhecimento = indicePoliticaFinal >= 0 ? indicePoliticaFinal : partes.length;
+  const conhecimento = indiceConhecimento >= 0
+    ? partes.slice(indiceConhecimento, fimConhecimento)
+    : [];
+  const conjuntoConhecimento = new Set(conhecimento);
+  const essenciais = partes.filter((p) =>
+    !conjuntoConhecimento.has(p) && (p.includes('Você é o gemini-code') || p.includes('run_checks'))
+  );
+  const ehPersona = (paragrafo) => /^CONTEXTO ADICIONAL DA PERSONA(?:\s|:)/.test(paragrafo);
+  const personas = partes.filter(ehPersona);
+  const conjuntoPersona = new Set(personas);
+  const conjuntosPrioritarios = new Set([...politicaPrincipal, ...politicaFinal, ...conhecimento, ...essenciais, ...personas]);
+  const restantes = partes.filter((paragrafo) => !conjuntosPrioritarios.has(paragrafo));
+  // Ordem compatível: identidade essencial, persona, conhecimento do usuário
+  // e, por último, a política invariável que limita todo o contexto anterior.
+  const antesDaPoliticaFinal = [...politicaPrincipal, ...essenciais, ...personas, ...conhecimento, ...restantes];
+
+  // Reserva o espaço da política final para que ela continue depois do contexto,
+  // mesmo quando o prompt precisar ser reduzido.
+  const textoPoliticaFinal = politicaFinal.join('\n\n');
+  const reservaFinal = textoPoliticaFinal.length + (textoPoliticaFinal && antesDaPoliticaFinal.length ? 2 : 0);
+  const limiteAntesFinal = Math.max(0, limite - reservaFinal);
+
+  let resultado = '';
+  let personaGrandeOmitida = false;
+  for (const paragrafo of antesDaPoliticaFinal) {
+    // Ao omitir uma persona longa, ainda preservamos o conhecimento explícito
+    // do usuário, mas não acrescentamos blocos genéricos depois dela.
+    if (personaGrandeOmitida && !conjuntoConhecimento.has(paragrafo)) break;
+
+    const separador = resultado ? '\n\n' : '';
+    const espaco = limiteAntesFinal - resultado.length - separador.length;
+    if (espaco <= 0) break;
+
+    if (paragrafo.length <= espaco) {
+      resultado += separador + paragrafo;
+      continue;
+    }
+
+    // Não corte persona ou metadados não confiáveis no meio: um prefixo pode
+    // conter apenas uma tentativa de override e perder o contexto que a limita.
+    if (ehPersona(paragrafo) || /^Metadados técnicos do projeto(?:\s|:)/.test(paragrafo)) {
+      const aviso = '\n[... contexto não confiável omitido para preservar o contexto local ...]';
+      if (aviso.length <= espaco) resultado += separador + aviso;
+      if (conjuntoPersona.has(paragrafo)) {
+        personaGrandeOmitida = true;
+        continue;
+      }
+      break;
+    }
+
+    const aviso = conjuntoConhecimento.has(paragrafo)
+      ? '\n[... restante do conhecimento omitido para caber no contexto local ...]'
+      : '\n[... instruções adicionais omitidas para caber no contexto local ...]';
+    const manter = Math.max(0, espaco - aviso.length);
+    resultado += separador + paragrafo.slice(0, manter) +
+      (manter > 0 ? aviso.slice(0, espaco - manter) : paragrafo.slice(0, espaco));
+    break;
+  }
+
+  if (textoPoliticaFinal) {
+    const separador = resultado ? '\n\n' : '';
+    const espaco = limite - resultado.length - separador.length;
+    if (espaco > 0) resultado += separador + textoPoliticaFinal.slice(0, espaco);
+  }
+  return resultado;
 }
 
 /**

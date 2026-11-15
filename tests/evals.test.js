@@ -76,4 +76,30 @@ test('argumentos: tarefa desconhecida e comando sem {prompt} são recusados', as
   await assert.rejects(evals.avaliarAgente({ agente: 'echo oi', log: () => {} }), /\{prompt\}/);
   assert.throws(() => evals.lerArgs(['--agent']), /precisa de um valor/);
   assert.deepEqual(evals.lerArgs(['--tasks', 'a, b', '--timeout', '5']), { ids: ['a', 'b'], timeoutSec: 5 });
+  for (const valor of ['0', '-1', '1.5', 'NaN', 'Infinity', '86401']) {
+    assert.throws(() => evals.lerArgs(['--timeout', valor]), /inteiro entre 1 e 86400/);
+  }
+});
+
+test('parser de comando agrupa argumentos e rejeita aspas incompletas', () => {
+  assert.deepEqual(evals.separarComando('"node path" \'dois itens\' {prompt}'), ['node path', 'dois itens', '{prompt}']);
+  assert.throws(() => evals.separarComando('"node'), /aspas não fechadas/);
+  assert.throws(() => evals.separarComando('node ' + String.fromCharCode(92)), /barra invertida/);
+});
+
+test('prompt com metacaracteres é passado como argumento literal, sem shell', async (t) => {
+  const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'gemini-eval-argv-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const script = path.join(root, 'print-args.js');
+  const markerFile = path.join(root, 'SHELL_WAS_EXECUTED');
+  fs.writeFileSync(script, 'process.stdout.write(JSON.stringify(process.argv.slice(2)));' + String.fromCharCode(10));
+
+  const prompt = "texto; touch " + markerFile + " $(touch " + markerFile + ") | echo 'nao execute' " + String.fromCharCode(34);
+  const template = '"' + process.execPath + '" "' + script + '" {prompt}';
+  const command = evals.prepararComando(template, prompt);
+  const result = await evals.rodarAgente(command, root, 5000);
+
+  assert.equal(result.codigo, 0, result.erroInicializacao || result.saida);
+  assert.deepEqual(JSON.parse(result.saida), [prompt]);
+  assert.equal(fs.existsSync(markerFile), false, 'o texto do prompt não pode ser interpretado pelo shell');
 });

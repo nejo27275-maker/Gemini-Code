@@ -23,6 +23,48 @@ O script pede que `termux-setup-storage` já tenha sido executado e usa o armaze
 
 O modelo GGUF é o mesmo, mas os históricos e as memórias do CLI e do app ainda são independentes. A integração não compila o APK automaticamente nem afirma funcionamento no Galaxy A55 sem build e teste no aparelho. Veja `docs/MINHAIA_INTEGRACAO.md`.
 
+## Chat web com histórico (v0.44.0)
+
+Inicie a interface de navegador:
+
+```bash
+npm run start:web
+# ou: node bin/gemini-code.js web --host 127.0.0.1 --port 8787
+```
+
+Abra `http://127.0.0.1:8787`. O chat reutiliza as sessões persistentes de
+`~/.gemini-code/sessions.json`, com criação, abertura e exclusão de conversas
+pelo navegador. A interface é responsiva e não envia a chave da API ao cliente.
+No chat web, chamadas de ferramentas ficam desabilitadas: ele conversa com o
+modelo, mas não executa shell, não altera arquivos e não acessa ferramentas MCP.
+
+Para expor em um servidor, configure `GEMINI_CODE_WEB_HOST=0.0.0.0`,
+`GEMINI_CODE_WEB_PASSWORD` com pelo menos 16 caracteres e um proxy reverso
+com HTTPS. Quando o proxy terminar TLS, defina também
+`GEMINI_CODE_WEB_TRUST_PROXY=1` e configure firewall/rede para que a porta da
+aplicação só receba conexões desse proxy; sem isso, cabeçalhos encaminhados são
+ignorados. O navegador usa cookie HttpOnly, SameSite=Strict e Secure no modo
+remoto; tentativas de login são limitadas. Não publique o serviço sem HTTPS,
+senha forte e controle de acesso ao servidor. O modo web é de usuário único e
+não substitui uma implantação multiusuário isolada.
+
+### Teste real opcional da API de vídeo
+
+O teste de contrato da API usa mocks e não consome créditos. Para confirmar a
+integração com uma conta real, primeiro configure sua chave localmente com
+`gemini-code config set-key SUA_CHAVE` (não a cole em chats, issues ou commits).
+Revise o consumo no Google AI Studio e só então execute:
+
+```bash
+GEMINI_CODE_MEDIA_LIVE_TEST=1 npm run media:api-smoke
+# inclui também uma edição por continuação, gerando um segundo vídeo:
+GEMINI_CODE_MEDIA_LIVE_TEST=1 npm run media:api-smoke -- --edit
+```
+
+O script grava MP4s e um relatório em
+`~/.gemini-code/media-api-smoke/`. Não é executado automaticamente no CI,
+pois chamadas reais podem consumir cotas/créditos.
+
 ## O que tem aqui
 
 - **Agente de terminal** (`gemini-code chat` / `gemini-code run`): conversa,
@@ -30,10 +72,10 @@ O modelo GGUF é o mesmo, mas os históricos e as memórias do CLI e do app aind
   ferramentas MCP conectadas — igual ao fluxo do Claude Code.
 - **Gemini Design** (`gemini-code design ...`): gera slides (HTML navegável +
   Markdown), documentos e imagens.
-- **Mídia** (`gemini-code media ...`): estrutura pronta para gerar vídeo
-  (Veo), música e som (Lyria) — esses modelos exigem acesso liberado na sua
-  conta do Google AI Studio/Vertex, então o comando avisa claramente quando
-  isso não estiver disponível em vez de travar.
+- **Mídia** (`gemini-code media ...`): gera e edita vídeo com a API Gemini
+  quando a conta tem acesso, faz cortes e filtros locais com FFmpeg e cria um
+  layout de quatro vistas para pirâmide refletiva. Geração de música e som
+  ainda não está implementada.
 - **Voz e câmera** (`gemini-code voice ...`): usa o app **Termux:API** para
   falar, ouvir o microfone e tirar fotos, e manda isso pro agente.
 - **Skills** (pasta `skills/`, formato `SKILL.md`): boas práticas reutilizáveis
@@ -427,9 +469,34 @@ gemini-code/
   install.sh                instalador para Termux
 ```
 
+## Vídeo, edição e benchmark local
+
+O suporte de mídia tem dois caminhos diferentes:
+
+- `gemini-code media video "descrição"`: gera um MP4 usando a Gemini Developer API (Interactions) e o modelo estável `gemini-omni-1.1-flash`. Precisa de chave válida e acesso ao modelo; chamadas remotas podem gerar cobrança. O `gemini-omni-1.2-flash` documentado no Google Cloud Agent Platform usa outro endpoint/autenticação e não é selecionado automaticamente por uma API key comum.
+- `gemini-code media edit-video entrada.mp4 "instrução"`: envia o arquivo à API Gemini e solicita uma edição com IA. O envio aceita arquivos até 90 MiB.
+- `gemini-code media edit-last ID "instrução"`: continua uma geração anterior usando o ID da interação.
+- `gemini-code media local-edit entrada.mp4 saida.mp4 --start 1 --duration 5 --width 720 --height 1280`: corte e redimensionamento local com FFmpeg; o original é preservado.
+- `gemini-code media hologram entrada.mp4`: aplica cor, contraste e linhas de grade para um efeito visual **2D**. Não é holografia 3D nem projeção espacial.
+- `gemini-code media hologram-pyramid entrada.mp4`: cria uma saída quadrada com quatro vistas giradas, preparada para uma pirâmide refletiva de quatro lados. Precisa do refletor físico; é uma ilusão de reflexão 2D, não um holograma volumétrico.
+- `gemini-code media music` e `gemini-code media sound` ainda não estão implementados; os comandos informam essa limitação em vez de gerar arquivos vazios.
+
+Instale `ffmpeg` e `ffprobe` para edição local, teste de mídia e benchmark. Rode:
+
+```bash
+node --test tests/mediaTools.test.js
+npm run media:benchmark
+```
+
+O benchmark cria um MP4 sintético e mede operações reais de FFmpeg (corte/redimensionamento, filtro visual 2D e layout de pirâmide 4 vistas; mediana de três execuções, tamanho, duração, frames e FPS efetivo). Ele não mede a geração por IA e não consome créditos da API. Em ambientes sem FFmpeg, o teste de integração de mídia é ignorado; o benchmark encerra com erro claro.
+
+**Limite do provedor de vídeo:** o CLI usa a Gemini Developer API com API key e o modelo estável `gemini-omni-1.1-flash`. O `gemini-omni-1.2-flash` documentado para o Google Cloud Agent Platform usa endpoint e autenticação diferentes; essa integração Vertex ainda não está implementada aqui.
+
+**Histórico de conversas:** a versão atual persiste sessões no arquivo local `~/.gemini-code/sessions.json` e permite listá-las e reabri-las pela CLI. O Codespaces documentado neste repositório abre o agente no terminal; ainda não existe uma interface web com barra lateral de conversas antigas como no ChatGPT. Isso exige um frontend e uma API web autenticada, não apenas ativar um botão no terminal.
+  
 ## Observações importantes
 
-- Geração de vídeo/música depende de modelos (Veo/Lyria) que **nem toda
+- Geração remota de vídeo usa `gemini-omni-1.1-flash` pela Gemini Developer API e depende de acesso habilitado na chave. Geração de música e som ainda não está implementada.
   conta tem liberado** — o comando explica isso quando acontece, em vez de
   travar silenciosamente.
 - O comando de shell sempre pede confirmação antes de rodar algo, a não ser
@@ -610,13 +677,18 @@ A implementação é inspirada em conceitos documentados publicamente, sem copia
 Essas referências são ideias de design, não integrações de SDK. A integração com Kimi/Claude/Codex/Hermes/Antigravity não controla as sessões externas. A Skill Higgsfield descreve uma opção de conexão, mas a CLI não instala, autentica nem gera mídia sem solicitação explícita.
 
 
-### Verificação local de segredos
+### Verificação local de segurança
 
 ```bash
-gemini-code security scan .
+gemini-code security scan .   # procura padrões conhecidos de segredos
+gemini-code security audit .  # audita configurações comuns do projeto
+npm run security:audit       # atalho para auditar a pasta atual
+npm run test:security        # testes focados de segurança
 ```
 
-A ferramenta procura padrões comuns (tokens de alguns provedores, chaves privadas e atribuições de segredos) e mostra apenas o caminho, a linha e a categoria — nunca o valor detectado. É heurística, pode gerar falsos positivos e não substitui um scanner dedicado nem garante que todos os segredos foram encontrados.
+O comando `security scan` procura padrões de credenciais e mostra apenas caminho, linha e categoria — nunca o valor encontrado. O comando `security audit` combina essa busca com verificações estáticas de manifesto/lockfile, scripts de instalação, GitHub Actions (SHA das Actions e permissões do token), uso de `pull_request_target` e usuário do Docker. Ele não executa os scripts, não acessa a rede e não altera arquivos.
+
+Os códigos de saída do `security audit` são: `0` sem achados e com cobertura completa; `2` quando existem achados para revisão; `3` quando a verificação ficou incompleta; `1` para erro de execução. Os alertas são heurísticos: precisam de validação humana e não substituem Semgrep, Gitleaks, OSV-Scanner, análise de fluxo de dados ou auditoria de infraestrutura. Um resultado sem achados não é certificado de segurança.
 
 
 ## Executar pela web com GitHub Codespaces

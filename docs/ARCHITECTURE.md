@@ -43,6 +43,9 @@ documento é sobre como o código por trás disso está organizado.
 - **`src/config.js`** / **`config-manager.js`** — leitura/escrita da
   configuração do usuário (chave de API, modelo padrão, etc.), guardada em
   `~/.gemini-code/`.
+- **Confiança no projeto** (`src/trust.js`) — instruções, comandos, conhecimento e subagentes
+  do repositório só são carregados após confiança explícita; em modos não interativos, sem decisão,
+  o padrão é ignorar esse conteúdo.
 
 ## Ferramentas (`src/tools/`)
 
@@ -63,7 +66,9 @@ o loop do agente:
 - `designTools.js` / `mediaTools.js` — geração de slides/documentos/imagem
   e a estrutura para vídeo (Veo) e áudio (Lyria).
 - `mcpClient.js` — conecta a servidores MCP externos (`mcp.example.json`) e
-  expõe as ferramentas deles ao agente do mesmo jeito que as nativas.
+  expõe as ferramentas deles ao agente do mesmo jeito que as nativas. Processos MCP stdio
+  recebem apenas uma allowlist de variáveis básicas (PATH/HOME/temporários/locale); tokens e
+  variáveis extras só são passados quando configurados explicitamente em `mcp.json`.
 - `index.js` — agrega tudo isso na lista de tools que `src/agent.js` passa
   pro Gemini.
 

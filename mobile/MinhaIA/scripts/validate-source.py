@@ -2,7 +2,7 @@
 """Static checks that can run without Android SDK/Gradle/device."""
 from pathlib import Path
 import sys
-import xml.etree.ElementTree as ET
+from defusedxml.ElementTree import parse as safe_parse
 
 ROOT = Path(__file__).resolve().parents[1]
 required = [
@@ -19,7 +19,7 @@ for rel in required:
 
 manifest_path = ROOT / "app/src/main/AndroidManifest.xml"
 try:
-    manifest = ET.parse(manifest_path).getroot()
+    manifest = safe_parse(manifest_path, forbid_dtd=True, forbid_entities=True, forbid_external=True).getroot()
     android_ns = "{http://schemas.android.com/apk/res/android}"
     app = manifest.find("application")
     if app is None: errors.append("Manifesto sem elemento application")
@@ -33,7 +33,7 @@ except Exception as exc:
     errors.append(f"Manifesto XML inválido: {exc}")
 
 for xml in (ROOT / "app/src/main/res/values/styles.xml",):
-    try: ET.parse(xml)
+    try: safe_parse(xml, forbid_dtd=True, forbid_entities=True, forbid_external=True)
     except Exception as exc: errors.append(f"XML inválido {xml.relative_to(ROOT)}: {exc}")
 
 main = (ROOT / "app/src/main/java/br/com/minhaia/MainActivity.kt").read_text(encoding="utf-8")
@@ -42,6 +42,11 @@ for phrase in ("AiChat.getInferenceEngine", "loadModel", "sendUserPrompt", "setS
 
 prompt = (ROOT / "app/src/main/java/br/com/minhaia/PromptComposer.kt").read_text(encoding="utf-8")
 if "MAX_SYSTEM_PROMPT_CHARS" not in prompt: errors.append("Limite de contexto não está configurado")
+
+app_gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+for token in ("version = release(37)", "minorApiLevel = 2"):
+    if token not in app_gradle:
+        errors.append(f"compileSdk deve permanecer fixado em API 37.2: trecho ausente {token}")
 
 patcher = (ROOT / "scripts/patch-llama-android.py").read_text(encoding="utf-8")
 if "_readyForSystemPrompt" not in patcher or "CancellationException" not in patcher: errors.append("Patch de contexto por turno não está presente")
@@ -53,5 +58,6 @@ if errors:
 print(f"OK: {len(required)} arquivos obrigatórios presentes.")
 print("OK: manifesto e recursos XML bem formados.")
 print("OK: nenhuma permissão INTERNET declarada no manifesto.")
+print("OK: compileSdk fixado em Android API 37.2.")
 print("OK: integração JNI/llama.android e limites básicos de contexto presentes.")
 print("NOTA: validação estática não substitui compilação, testes do motor ou teste no dispositivo.")
