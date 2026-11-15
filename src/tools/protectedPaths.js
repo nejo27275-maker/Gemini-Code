@@ -76,8 +76,17 @@ function dentroDePastaProtegida(p, pastas = PROTECTED_DIRS) {
 
 /** O modelo não pode GRAVAR (config, mcp.json, hooks.json, tokens, agentes pessoais). */
 const isProtected = (p) => bateCom(PROTECTED_PATHS, p) || dentroDePastaProtegida(p);
-/** O modelo não pode nem LER (API key, segredos de MCP, tokens). */
-const isSecret = (p) => bateCom(SECRET_PATHS, p);
+// Nomes comuns de arquivos/pastas que costumam guardar credenciais ou chaves privadas.
+const NOMES_DE_SEGREDO = /^(?:\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|\.aws|\.ssh|\.gnupg|credentials(?:\..*)?|secrets(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|p12|pfx|jks|keystore))$/i;
+const isSecretName = (nome) => typeof nome === 'string' && NOMES_DE_SEGREDO.test(nome);
+
+/** O modelo não pode nem LER segredos conhecidos nem arquivos com nomes sensíveis. */
+const isSecret = (p) => {
+  const real = caminhoReal(p);
+  return bateCom(SECRET_PATHS, p) ||
+    isSecretName(path.basename(String(p))) ||
+    isSecretName(path.basename(real));
+};
 
 /**
  * Para varreduras (search_files): calcula UMA vez os inodes dos segredos que existem e
@@ -89,7 +98,7 @@ function verificadorDeSegredos() {
   for (const p of SECRET_PATHS) {
     try { const s = fs.statSync(p); if (s.ino) inodes.add(`${s.dev}:${s.ino}`); } catch { /* não existe */ }
   }
-  return (arquivo, stat) => (stat && stat.ino ? inodes.has(`${stat.dev}:${stat.ino}`) : isSecret(arquivo));
+  return (arquivo, stat) => isSecret(arquivo) || (stat && stat.ino ? inodes.has(`${stat.dev}:${stat.ino}`) : false);
 }
 
 /**
@@ -112,4 +121,4 @@ const MSG_SEGREDO =
   '(API key, segredos de MCP ou token de acesso) e não pode ser lido por ferramentas do modelo. ' +
   'Para ver a configuração, peça ao usuário para rodar "gemini-code config show" (mostra mascarado).';
 
-module.exports = { caminhoReal, mesmoInode, isProtected, isSecret, dentroDePastaProtegida, verificadorDeSegredos, foraDoProjetoParaConvidado, MSG_SEGREDO };
+module.exports = { caminhoReal, mesmoInode, isProtected, isSecret, dentroDePastaProtegida, verificadorDeSegredos, foraDoProjetoParaConvidado, isSecretName, MSG_SEGREDO };
