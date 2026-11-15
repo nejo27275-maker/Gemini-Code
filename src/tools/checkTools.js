@@ -56,6 +56,7 @@ function dentroDe(caminho, raiz) {
 
 const MAX_ENTRADAS_SEGURAS_WORKSPACE = 20000;
 const IGNORAR_SCAN_SEGREDOS = new Set(['node_modules', '.git', '.cache', 'dist', 'build', 'coverage']);
+const ARQUIVOS_CONFIG_GIT_SENSIVEIS = ['config', 'config.worktree'];
 
 /**
  * Descobre arquivos com nomes sensíveis no workspace para ocultá-los do processo isolado.
@@ -98,6 +99,28 @@ function coletarCaminhosSensíveisWorkspace(root) {
         continue;
       }
       if (stat.isDirectory()) {
+        // Não percorremos o histórico de objetos do Git, que pode ser enorme.
+        // Mas config/config.worktree podem guardar tokens em URLs e credenciais.
+        if (entrada.name === '.git') {
+          for (const nomeConfig of ARQUIVOS_CONFIG_GIT_SENSIVEIS) {
+            const caminhoConfig = path.join(absoluto, nomeConfig);
+            try {
+              const configStat = fs.lstatSync(caminhoConfig);
+              if (configStat.isFile() || configStat.isSymbolicLink()) {
+                arquivos.push({
+                  relativo: path.relative(root, caminhoConfig),
+                  stat: configStat.isFile() ? configStat : null,
+                  sensivel: true
+                });
+              }
+            } catch (error) {
+              if (!error || error.code !== 'ENOENT') {
+                throw new Error('não foi possível verificar a configuração local do Git; execução bloqueada.');
+              }
+            }
+          }
+          continue;
+        }
         if (isSecretName(entrada.name)) {
           diretorios.push(relativo);
           continue;
