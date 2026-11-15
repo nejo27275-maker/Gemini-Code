@@ -88,9 +88,15 @@ function coletarCaminhosSensíveisWorkspace(root) {
         if (error && error.code === 'ENOENT') continue;
         throw new Error('não foi possível verificar um arquivo do workspace; execução bloqueada.');
       }
-      if (stat.isSymbolicLink()) continue;
-
       const relativo = path.relative(root, absoluto);
+      if (stat.isSymbolicLink()) {
+        let alvoReal = '';
+        try { alvoReal = fs.realpathSync(absoluto); } catch { /* link quebrado: ainda ocultamos pelo nome */ }
+        if (isSecretName(entrada.name) || (alvoReal && isSecretName(path.basename(alvoReal)))) {
+          arquivos.push({ relativo, stat: null, sensivel: true });
+        }
+        continue;
+      }
       if (stat.isDirectory()) {
         if (isSecretName(entrada.name)) {
           diretorios.push(relativo);
