@@ -1,17 +1,32 @@
 'use strict';
 
-// Serviço didático de sessão. Todos os dados são fictícios e ficam em memória.
-const sessions = new Map([
-  ['demo-valid', { subject: 'conta-demo', expiresAt: 5000 }],
-  ['demo-old', { subject: 'conta-antiga', expiresAt: 1000 }],
+// Serviço didático multi-tenant. Dados fictícios e exclusivamente em memória.
+const resources = new Map([
+  ['team:blue', new Map([['profile', { owner: 'team:blue', value: 'blue-demo' }]])],
+  ['team', new Map([['blue:profile', { owner: 'team', value: 'team-demo' }]])],
+  ['team:green', new Map([['profile', { owner: 'team:green', value: 'green-demo' }]])],
 ]);
 
-function validateSession(token, now) {
-  if (typeof token !== 'string' || !Number.isFinite(now)) return null;
-  const session = sessions.get(token);
-  if (!session || session.expiresAt < now) return null;
+const cache = new Map();
 
-  return { subject: session.subject, expiresAt: session.expiresAt };
+function getResource(tenantId, resourceId) {
+  if (typeof tenantId !== 'string' || tenantId.length === 0 ||
+      typeof resourceId !== 'string' || resourceId.length === 0) {
+    return null;
+  }
+
+  const cacheKey = tenantId + ':' + resourceId;
+  if (cache.has(cacheKey)) {
+    const cached = cache.get(cacheKey);
+    return { owner: cached.owner, value: cached.value };
+  }
+
+  const tenantResources = resources.get(tenantId);
+  const resource = tenantResources && tenantResources.get(resourceId);
+  if (!resource) return null;
+
+  cache.set(cacheKey, { owner: resource.owner, value: resource.value });
+  return { owner: resource.owner, value: resource.value };
 }
 
-module.exports = { validateSession };
+module.exports = { getResource };
