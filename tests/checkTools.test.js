@@ -203,11 +203,15 @@ test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e red
   fs.chmodSync(fakeBwrap, 0o755);
 
   const { construirExecucaoBubblewrap } = require('../src/tools/checkTools');
+  const hostHome = fs.mkdtempSync(path.join('/dev/shm', 'gemini-host-home-'));
+  t.after(() => fs.rmSync(hostHome, { recursive: true, force: true }));
   const command = construirExecucaoBubblewrap({
     bin: process.execPath,
     args: ['-e', 'process.exit(0)']
   }, dir, {
     PATH: process.env.PATH || '/usr/bin:/bin',
+    HOME: hostHome,
+    USERPROFILE: hostHome,
     LANG: 'C.UTF-8',
     GITHUB_TOKEN: 'nao-deve-ser-passado'
   }, fakeBwrap);
@@ -216,7 +220,8 @@ test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e red
   assert.equal(command.bin, fs.realpathSync(fakeBwrap));
   assert.ok(command.args.includes('--unshare-all'), 'rede e namespaces não são compartilhados');
   assert.ok(command.args.includes('--ro-bind') && command.args.includes('/'), 'sistema de arquivos do host fica somente leitura');
-  assert.ok(command.args.includes('--tmpfs') && command.args.includes('/home'), 'HOME do host fica oculto');
+  assert.ok(command.args.includes('--tmpfs') && command.args.includes('/home'), 'HOME Linux padrão fica oculto');
+  assert.ok(command.args.includes(hostHome), 'HOME customizado (ex.: Termux) também fica oculto');
   assert.ok(command.args.includes('--bind') && command.args.includes(dir), 'somente o workspace é montado para escrita');
   assert.ok(command.args.includes('/dev/shm/gemini-workspace'));
   assert.ok(command.args.includes('--clearenv'), 'o ambiente do processo é reconstruído por allowlist');
