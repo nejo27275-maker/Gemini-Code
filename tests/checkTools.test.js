@@ -56,7 +56,11 @@ test('não quebra com package.json inválido (JSON malformado)', () => {
 
 test('run_checks avisa quando não reconhece nenhum marcador', async () => {
   const dir = pastaTemp();
-  const resultado = await execute('run_checks', { cwd: dir });
+  const cwdAntes = process.cwd();
+  process.chdir(dir);
+  let resultado;
+  try { resultado = await execute('run_checks', { cwd: dir }); }
+  finally { process.chdir(cwdAntes); }
   assert.match(resultado, /Nenhum comando de teste\/lint reconhecido/);
 });
 
@@ -68,7 +72,11 @@ test('run_checks erra com clareza quando o diretório não existe', async () => 
 test('run_checks bloqueia scripts automáticos em projeto ainda não confiado', async () => {
   const dir = pastaTemp();
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "require(\'fs\').writeFileSync(\'marcador.txt\', \'executou\')"' } }));
-  const resultado = await execute('run_checks', { cwd: dir });
+  const cwdAntes = process.cwd();
+  process.chdir(dir);
+  let resultado;
+  try { resultado = await execute('run_checks', { cwd: dir }); }
+  finally { process.chdir(cwdAntes); }
   assert.match(resultado, /projeto ainda não foi confiado/);
   assert.equal(fs.existsSync(path.join(dir, 'marcador.txt')), false, 'o script do projeto não foi executado');
 });
@@ -84,7 +92,11 @@ test('run_checks reporta falha para um script confiado que retorna erro', async 
   const dir = pastaTemp();
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "process.exit(1)"' } }));
   trust.definir(dir, 'confiar');
-  const resultado = await execute('run_checks', { cwd: dir });
+  const cwdAntes = process.cwd();
+  process.chdir(dir);
+  let resultado;
+  try { resultado = await execute('run_checks', { cwd: dir }); }
+  finally { process.chdir(cwdAntes); }
   assert.match(resultado, /Alguma verificação falhou/);
 });
 
@@ -290,11 +302,21 @@ test('run_checks falha fechado sem Bubblewrap e não executa script do projeto',
   const previousPath = process.env.PATH;
   process.env.PATH = binDir; // diretório deliberadamente sem bwrap
   try {
-    const resultado = await execute('run_checks', { cwd: dir });
+    const cwdAntes = process.cwd();
+    process.chdir(dir);
+    let resultado;
+    try { resultado = await execute('run_checks', { cwd: dir }); }
+    finally { process.chdir(cwdAntes); }
     assert.match(resultado, /sandbox solicitado, mas bloqueado|sandbox obrigatório indisponível/);
     assert.equal(fs.existsSync(marker), false, 'script de projeto não pode rodar sem sandbox');
   } finally {
     if (previousPath === undefined) delete process.env.PATH;
     else process.env.PATH = previousPath;
   }
+});
+
+test('run_checks bloqueia cwd fora do workspace', async () => {
+  const dir = pastaTemp();
+  const resultado = await execute('run_checks', { cwd: dir });
+  assert.match(resultado, /run_checks bloqueado: Bloqueado: ferramentas de leitura da IA/);
 });
