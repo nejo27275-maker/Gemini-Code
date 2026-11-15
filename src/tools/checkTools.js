@@ -67,7 +67,14 @@ function construirExecucaoBubblewrap(comando, cwd, env, bubblewrapPath) {
   const bin = localizarExecutavel(comando.bin, env.PATH);
   if (!bin) throw new Error('Executável não encontrado no PATH seguro do sandbox: ' + comando.bin);
 
-  const hiddenRoots = ['/home', '/root', '/tmp', '/run', '/var', '/mnt', '/media', '/srv', '/dev'];
+  // Bloqueia também os locais usuais de armazenamento compartilhado e o HOME real
+  // (no Termux, por exemplo, ele fica em /data/data/<pacote>/files/home, não em /home).
+  const hiddenRoots = ['/home', '/root', '/tmp', '/run', '/var', '/mnt', '/media', '/srv', '/dev', '/storage', '/sdcard', '/data/media'];
+  for (const home of [env.HOME, env.USERPROFILE]) {
+    if (typeof home === 'string' && path.isAbsolute(home) && path.resolve(home) !== path.parse(home).root) {
+      hiddenRoots.push(path.resolve(home));
+    }
+  }
   if (hiddenRoots.some((root) => dentroDe(bin, root))) {
     throw new Error('Executável está dentro de um diretório ocultado pelo sandbox: ' + bin);
   }
@@ -94,7 +101,8 @@ function construirExecucaoBubblewrap(comando, cwd, env, bubblewrapPath) {
     '--bind', resolvedCwd, workspaceMount,
     '--proc', '/proc'
   ];
-  for (const hidden of ['/tmp', '/home', '/root', '/run', '/var', '/mnt', '/media', '/srv']) {
+  for (const hidden of [...new Set(hiddenRoots)]) {
+    if (hidden === '/dev') continue; // /dev é fornecido pelo próprio Bubblewrap
     if (fs.existsSync(hidden)) args.push('--tmpfs', hidden);
   }
   args.push(
