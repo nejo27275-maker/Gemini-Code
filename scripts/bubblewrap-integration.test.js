@@ -149,6 +149,7 @@ test('run_shell nao consegue ler arquivo-isca do HOME nem acessar rede do host',
   const { port } = server.address();
 
   const program = String.raw`
+(async () => {
 const fs = require('node:fs');
 const net = require('node:net');
 const [canaryPath, portText] = process.argv.slice(1);
@@ -177,6 +178,7 @@ report.networkReachable = await new Promise((resolve) => {
   socket.once('timeout', () => finish(false));
 });
 console.log(JSON.stringify(report));
+})().catch((error) => { console.error(error); process.exitCode = 1; });
 `;
 
   const previousHome = process.env.HOME;
