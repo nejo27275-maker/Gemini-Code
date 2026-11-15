@@ -347,6 +347,9 @@ async function execute(name, args) {
   if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
     return `Erro: diretório não existe: ${cwd}`;
   }
+  // O cwd é fornecido pelo modelo: nunca permita que ele escolha HOME ou outra pasta do host.
+  const foraDoWorkspace = require('./protectedPaths').foraDoProjetoParaConvidado(cwd);
+  if (foraDoWorkspace) return `run_checks bloqueado: ${foraDoWorkspace}`;
 
   const comandos = detectarComandos(cwd);
   if (!comandos.length) {
