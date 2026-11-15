@@ -255,7 +255,13 @@ function lerArgs(argv) {
       const v = argv[++i];
       if (a === '--agent') o.agente = v;
       if (a === '--tasks') o.ids = v.split(',').map((s) => s.trim()).filter(Boolean);
-      if (a === '--timeout') o.timeoutSec = Number(v);
+      if (a === '--timeout') {
+        const segundos = Number(v);
+        if (!Number.isSafeInteger(segundos) || segundos < 1 || segundos > 86400) {
+          throw new Error('--timeout precisa ser um número inteiro entre 1 e 86400 segundos.');
+        }
+        o.timeoutSec = segundos;
+      }
       if (a === '--out') o.saida = v;
     } else throw new Error(`Argumento desconhecido: ${a}`);
   }
