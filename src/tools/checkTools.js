@@ -54,6 +54,57 @@ function dentroDe(caminho, raiz) {
   return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
 }
 
+const MAX_ENTRADAS_SEGURAS_WORKSPACE = 20000;
+const IGNORAR_SCAN_SEGREDOS = new Set(['node_modules', '.git', '.cache', 'dist', 'build', 'coverage']);
+
+/**
+ * Descobre arquivos com nomes sensíveis no workspace para ocultá-los do processo isolado.
+ * Também mascara hard links para esses arquivos. Symlinks não são seguidos.
+ */
+function coletarCaminhosSensíveisWorkspace(root) {
+  const { isSecretName } = require('./protectedPaths');
+  const pendentes = [root];
+  const arquivos = [];
+  const diretorios = [];
+  const inodesSensíveis = new Set();
+  let visitadas = 0;
+
+  while (pendentes.length) {
+    const dir = pendentes.pop();
+    let entradas;
+    try { entradas = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const entrada of entradas) {
+      if (++visitadas > MAX_ENTRADAS_SEGURAS_WORKSPACE) {
+        throw new Error('workspace grande demais para inventário seguro de arquivos sensíveis; execução bloqueada.');
+      }
+      const absoluto = path.join(dir, entrada.name);
+      let stat;
+      try { stat = fs.lstatSync(absoluto); } catch { continue; }
+      if (stat.isSymbolicLink()) continue;
+
+      const relativo = path.relative(root, absoluto);
+      if (stat.isDirectory()) {
+        if (isSecretName(entrada.name)) {
+          diretorios.push(relativo);
+          continue;
+        }
+        if (!IGNORAR_SCAN_SEGREDOS.has(entrada.name)) pendentes.push(absoluto);
+      } else if (stat.isFile()) {
+        arquivos.push({ relativo, stat, sensivel: isSecretName(entrada.name) });
+        if (isSecretName(entrada.name) && stat.ino) inodesSensíveis.add(String(stat.dev) + ':' + String(stat.ino));
+      }
+    }
+  }
+
+  const arquivosSensíveis = arquivos
+    .filter((item) => item.sensivel || (item.stat.ino && inodesSensíveis.has(String(item.stat.dev) + ':' + String(item.stat.ino))))
+    .map((item) => item.relativo);
+  return {
+    diretorios: [...new Set(diretorios)],
+    arquivos: [...new Set(arquivosSensíveis)],
+  };
+}
+
 function construirExecucaoBubblewrap(comando, cwd, env, bubblewrapPath) {
   if (process.platform !== 'linux') {
     throw new Error('sandbox Bubblewrap disponível somente em Linux; nenhum comando foi executado.');
@@ -106,6 +157,16 @@ function construirExecucaoBubblewrap(comando, cwd, env, bubblewrapPath) {
     if (hidden === '/dev') continue; // /dev é fornecido pelo próprio Bubblewrap
     if (fs.existsSync(hidden)) args.push('--tmpfs', hidden);
   }
+
+  // Arquivos de credenciais dentro do próprio projeto também ficam invisíveis ao shell.
+  const sensiveis = coletarCaminhosSensíveisWorkspace(resolvedCwd);
+  for (const relativo of sensiveis.diretorios) {
+    args.push('--tmpfs', path.posix.join(workspaceMount, relativo.split(path.sep).join('/')));
+  }
+  for (const relativo of sensiveis.arquivos) {
+    args.push('--ro-bind', '/dev/null', path.posix.join(workspaceMount, relativo.split(path.sep).join('/')));
+  }
+
   args.push(
     '--dir', '/tmp/gemini-code-home',
     '--chdir', workspaceMount,
@@ -387,4 +448,4 @@ async function execute(name, args) {
   return `${cabecalho}\n\n${partes.join('\n\n')}`;
 }
 
-module.exports = { declarations, execute, detectarComandos, rodar, sessao, criarAmbienteDeTeste, VARIAVEIS_TESTE_PERMITIDAS, construirExecucaoBubblewrap, localizarExecutavel };
+module.exports = { declarations, execute, detectarComandos, rodar, sessao, criarAmbienteDeTeste, VARIAVEIS_TESTE_PERMITIDAS, construirExecucaoBubblewrap, localizarExecutavel, coletarCaminhosSensíveisWorkspace };
