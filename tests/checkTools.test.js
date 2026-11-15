@@ -73,12 +73,11 @@ test('run_checks bloqueia scripts automáticos em projeto ainda não confiado', 
   assert.equal(fs.existsSync(path.join(dir, 'marcador.txt')), false, 'o script do projeto não foi executado');
 });
 
-test('run_checks roda e reporta sucesso para script simples somente depois de confiar na pasta', async () => {
+test('rodar executa e reporta sucesso para um comando estruturado', async () => {
   const dir = pastaTemp();
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "process.exit(0)"' } }));
-  trust.definir(dir, 'confiar');
-  const resultado = await execute('run_checks', { cwd: dir });
-  assert.match(resultado, /Todas as verificações passaram/);
+  const { rodar } = require('../src/tools/checkTools');
+  const resultado = await rodar({ label: 'test', bin: process.execPath, args: ['-e', 'process.exit(0)'] }, dir);
+  assert.equal(resultado.ok, true, resultado.saida);
 });
 
 test('run_checks reporta falha para um script confiado que retorna erro', async () => {
@@ -273,6 +272,26 @@ test('run_checks falha fechado se Bubblewrap inicia mas rejeita criar o namespac
     assert.equal(result.motivo, 'sandbox indisponível');
     assert.match(result.saida, /nenhum comando do projeto foi iniciado/);
     assert.equal(fs.existsSync(marker), false, 'o processo do projeto não pode iniciar após falha do Bubblewrap');
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+  }
+});
+
+test('run_checks falha fechado sem Bubblewrap e não executa script do projeto', { skip: process.platform !== 'linux' }, async (t) => {
+  const dir = pastaTemp();
+  const binDir = pastaTemp();
+  const marker = path.join(dir, 'NAO_EXECUTAR');
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({
+    scripts: { test: 'node -e "require(\\'fs\\').writeFileSync(\\'NAO_EXECUTAR\\', \\'executou\\')"'}
+  }));
+  trust.definir(dir, 'confiar');
+  const previousPath = process.env.PATH;
+  process.env.PATH = binDir; // diretório deliberadamente sem bwrap
+  try {
+    const resultado = await execute('run_checks', { cwd: dir });
+    assert.match(resultado, /sandbox solicitado, mas bloqueado|sandbox obrigatório indisponível/);
+    assert.equal(fs.existsSync(marker), false, 'script de projeto não pode rodar sem sandbox');
   } finally {
     if (previousPath === undefined) delete process.env.PATH;
     else process.env.PATH = previousPath;
