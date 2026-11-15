@@ -320,6 +320,9 @@ async function execute(name, args) {
   if (args.cwd && !require('fs').existsSync(args.cwd)) {
     return `Erro: diretório cwd não existe: ${args.cwd}`;
   }
+  // Impede que o modelo monte HOME/documentos/outro projeto como workspace do sandbox.
+  const foraDoWorkspace = require('./protectedPaths').foraDoProjetoParaConvidado(args.cwd || process.cwd());
+  if (foraDoWorkspace) return `Execução bloqueada: ${foraDoWorkspace}`;
 
   const protegido = touchesProtectedFile(args.command);
   const destrutivo = isDestructiveCommand(args.command);
