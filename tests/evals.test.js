@@ -76,6 +76,9 @@ test('argumentos: tarefa desconhecida e comando sem {prompt} são recusados', as
   await assert.rejects(evals.avaliarAgente({ agente: 'echo oi', log: () => {} }), /\{prompt\}/);
   assert.throws(() => evals.lerArgs(['--agent']), /precisa de um valor/);
   assert.deepEqual(evals.lerArgs(['--tasks', 'a, b', '--timeout', '5']), { ids: ['a', 'b'], timeoutSec: 5 });
+  for (const valor of ['0', '-1', '1.5', 'NaN', 'Infinity', '86401']) {
+    assert.throws(() => evals.lerArgs(['--timeout', valor]), /inteiro entre 1 e 86400/);
+  }
 });
 
 test('parser de comando agrupa argumentos e rejeita aspas incompletas', () => {
