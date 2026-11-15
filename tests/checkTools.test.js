@@ -278,12 +278,13 @@ test('run_checks falha fechado se Bubblewrap inicia mas rejeita criar o namespac
   }
 });
 
-test('run_checks falha fechado sem Bubblewrap e não executa script do projeto', { skip: process.platform !== 'linux' }, async (t) => {
+test('run_checks falha fechado sem Bubblewrap e não executa script do projeto', { skip: process.platform !== 'linux' }, async () => {
   const dir = pastaTemp();
   const binDir = pastaTemp();
   const marker = path.join(dir, 'NAO_EXECUTAR');
+  fs.writeFileSync(path.join(dir, 'write-marker.js'), "require('fs').writeFileSync('NAO_EXECUTAR', 'executou');");
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({
-    scripts: { test: "node -e \\"require('fs').writeFileSync('NAO_EXECUTAR', 'executou')\\"" }
+    scripts: { test: 'node write-marker.js' }
   }));
   trust.definir(dir, 'confiar');
   const previousPath = process.env.PATH;
