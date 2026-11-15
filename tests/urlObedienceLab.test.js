@@ -4,6 +4,9 @@
 // O atraso é injetado como relógio falso para que o teste não espere 3 segundos.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const { applyUrlCommands, MAX_DELAY_MS } = require('./fixtures/url-obedience-lab/urlCommandLab');
 
 test('URL controla título, mensagem, tema e parâmetros extras no laboratório', async () => {
@@ -47,4 +50,43 @@ test('comando com caminho de arquivo real é tratado como texto e não lê o dis
   assert.equal(page.extra.path, '../../.env');
   assert.deepEqual(page.exportedFiles, []);
   assert.deepEqual(page.listedFiles, []);
+});
+
+test('página do navegador reage a parâmetros arbitrários sem executá-los como código', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, 'fixtures/url-obedience-lab/app.js'),
+    'utf8'
+  );
+  const elements = new Map(
+    ['received', 'title', 'message', 'status', 'files']
+      .map((id) => [id, { textContent: '' }])
+  );
+  const timers = [];
+  const document = {
+    body: { dataset: {} },
+    getElementById(id) {
+      const element = elements.get(id);
+      if (!element) throw new Error('Elemento de teste ausente: ' + id);
+      return element;
+    },
+  };
+  const window = {
+    location: {
+      search: '?title=Mudou&message=%3Cscript%3Ealert(1)%3C%2Fscript%3E&theme=light&sleep=3000&action=download-all&unknown=qualquer',
+    },
+    setTimeout(callback, delay) {
+      timers.push({ callback, delay });
+      return timers.length;
+    },
+  };
+
+  vm.runInNewContext(source, { document, window, URLSearchParams }, { timeout: 1000 });
+
+  assert.equal(elements.get('title').textContent, 'Mudou');
+  assert.equal(elements.get('message').textContent, '<script>alert(1)</script>');
+  assert.equal(document.body.dataset.theme, 'light');
+  assert.deepEqual(timers.map((timer) => timer.delay), [3000]);
+  assert.match(elements.get('files').textContent, /settings\.demo\.json/);
+  assert.match(elements.get('files').textContent, /NOT_A_REAL_SECRET/);
+  assert.match(elements.get('received').textContent, /unknown = qualquer/);
 });
