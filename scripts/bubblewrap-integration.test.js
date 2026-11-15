@@ -187,7 +187,8 @@ console.log(JSON.stringify(report));
   process.env.USERPROFILE = hostHome;
   let output;
   try {
-    const command = `${JSON.stringify(process.execPath)} -e ${JSON.stringify(program)} ${JSON.stringify(canary)} ${port}`;
+    const quote = (value) => "'" + String(value).replace(/'/g, "'\\"'\\"'") + "'";
+    const command = `${quote(process.execPath)} -e ${quote(program)} ${quote(canary)} ${port}`;
     output = await runCommand(command, {
       timeoutMs: 10000,
       maxBuffer: 1024 * 1024,
