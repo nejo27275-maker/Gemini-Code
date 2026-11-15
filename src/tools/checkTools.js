@@ -371,7 +371,8 @@ async function execute(name, args) {
   let algumFalhou = false;
   for (const comando of comandos) {
     const { label } = comando;
-    const resultado = await rodar(comando, cwd, { sandbox: args.sandbox === true });
+    // Scripts de projeto são código arbitrário: executar sempre no sandbox, sem opção de bypass.
+    const resultado = await rodar(comando, cwd, { sandbox: true });
     if (!resultado.ok) algumFalhou = true;
     const isolamento = resultado.sandboxState === 'active' ? 'Bubblewrap ativo' : resultado.sandboxState === 'failed' ? 'sandbox solicitado, mas bloqueado' : 'sem sandbox de sistema operacional';
     partes.push(
