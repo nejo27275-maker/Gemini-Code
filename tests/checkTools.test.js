@@ -206,6 +206,22 @@ test('run_checks mascara tokens que um script de projeto imprima na saída', asy
   assert.match(resultado.saida, /segredo omitido/);
 });
 
+test('protege configurações Git locais que podem conter credenciais', () => {
+  const { isSecret } = require('../src/tools/protectedPaths');
+  const dir = pastaTemp();
+  const gitDir = path.join(dir, '.git');
+  fs.mkdirSync(gitDir);
+  const config = path.join(gitDir, 'config');
+  const worktreeConfig = path.join(gitDir, 'config.worktree');
+  const credentials = path.join(dir, '.git-credentials');
+  const globalConfig = path.join(dir, '.gitconfig');
+  for (const file of [config, worktreeConfig, credentials, globalConfig]) fs.writeFileSync(file, 'FAKE_GIT_CREDENTIAL');
+  assert.equal(isSecret(config), true);
+  assert.equal(isSecret(worktreeConfig), true);
+  assert.equal(isSecret(credentials), true);
+  assert.equal(isSecret(globalConfig), true);
+});
+
 test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e rede isolada', { skip: process.platform !== 'linux' }, (t) => {
   const dir = pastaTemp();
   const bwrapDir = pastaTemp();
@@ -218,6 +234,10 @@ test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e red
   t.after(() => fs.rmSync(hostHome, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, '.env'), 'FAKE_CANARY=not-for-model');
   fs.writeFileSync(path.join(dir, 'private.pem'), 'FAKE_PRIVATE_KEY');
+  fs.mkdirSync(path.join(dir, '.git'));
+  fs.writeFileSync(path.join(dir, '.git', 'config'), '[remote origin]\\nurl = https://user:FAKE_GIT_TOKEN@example.invalid/repo.git\\n');
+  fs.writeFileSync(path.join(dir, '.git', 'config.worktree'), '[core]\\nworktree = /private/path\\n');
+  fs.writeFileSync(path.join(dir, '.git-credentials'), 'https://user:FAKE_GIT_CREDENTIAL@example.invalid\\n');
   try { fs.linkSync(path.join(dir, '.env'), path.join(dir, 'ordinary-name.txt')); } catch { /* FS sem hard link */ }
   fs.mkdirSync(path.join(dir, '.ssh'));
   fs.writeFileSync(path.join(dir, '.ssh', 'id_ed25519'), 'FAKE_SSH_KEY');
@@ -243,6 +263,9 @@ test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e red
   assert.ok(command.args.includes('/dev/shm/gemini-workspace/private.pem'), 'chave privada fica invisível');
   assert.ok(command.args.includes('/dev/shm/gemini-workspace/ordinary-name.txt'), 'hard link com nome comum também fica invisível');
   assert.ok(command.args.includes('/dev/shm/gemini-workspace/.ssh'), 'diretório de chaves SSH fica oculto');
+  assert.ok(command.args.includes('/dev/shm/gemini-workspace/.git/config'), 'config Git local que pode conter token fica invisível');
+  assert.ok(command.args.includes('/dev/shm/gemini-workspace/.git/config.worktree'), 'config Git do worktree fica invisível');
+  assert.ok(command.args.includes('/dev/shm/gemini-workspace/.git-credentials'), 'arquivo de credenciais Git fica invisível');
   assert.ok(command.args.includes('/dev/shm/gemini-workspace'));
   assert.ok(command.args.includes('--clearenv'), 'o ambiente do processo é reconstruído por allowlist');
   assert.equal(command.args.at(-3), process.execPath);
