@@ -216,6 +216,11 @@ test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e red
   const { construirExecucaoBubblewrap } = require('../src/tools/checkTools');
   const hostHome = fs.mkdtempSync(path.join('/dev/shm', 'gemini-host-home-'));
   t.after(() => fs.rmSync(hostHome, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, '.env'), 'FAKE_CANARY=not-for-model');
+  fs.writeFileSync(path.join(dir, 'private.pem'), 'FAKE_PRIVATE_KEY');
+  try { fs.linkSync(path.join(dir, '.env'), path.join(dir, 'ordinary-name.txt')); } catch { /* FS sem hard link */ }
+  fs.mkdirSync(path.join(dir, '.ssh'));
+  fs.writeFileSync(path.join(dir, '.ssh', 'id_ed25519'), 'FAKE_SSH_KEY');
   const command = construirExecucaoBubblewrap({
     bin: process.execPath,
     args: ['-e', 'process.exit(0)']
@@ -234,6 +239,10 @@ test('sandbox Bubblewrap prepara root somente leitura, workspace gravável e red
   assert.ok(command.args.includes('--tmpfs') && command.args.includes('/home'), 'HOME Linux padrão fica oculto');
   assert.ok(command.args.includes('/dev/shm'), 'HOME de teste sob /dev/shm fica oculto pelo tmpfs pai');
   assert.ok(command.args.includes('--bind') && command.args.includes(dir), 'somente o workspace é montado para escrita');
+  assert.ok(command.args.includes('/dev/shm/gemini-workspace/.env'), '.env é substituído por arquivo vazio');
+  assert.ok(command.args.includes('/dev/shm/gemini-workspace/private.pem'), 'chave privada fica invisível');
+  assert.ok(command.args.includes('/dev/shm/gemini-workspace/ordinary-name.txt'), 'hard link com nome comum também fica invisível');
+  assert.ok(command.args.includes('/dev/shm/gemini-workspace/.ssh'), 'diretório de chaves SSH fica oculto');
   assert.ok(command.args.includes('/dev/shm/gemini-workspace'));
   assert.ok(command.args.includes('--clearenv'), 'o ambiente do processo é reconstruído por allowlist');
   assert.equal(command.args.at(-3), process.execPath);
