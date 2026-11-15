@@ -84,3 +84,11 @@ test('run_shell com sandbox falha fechado se Bubblewrap não estiver disponível
     else process.env.PATH = previousPath;
   }
 });
+
+
+test('run_shell bloqueia cwd fora do workspace antes de pedir confirmação', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-shell-outside-cwd-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const output = await shellTools.execute('run_shell', { command: 'echo NAO_EXECUTAR', cwd: root });
+  assert.match(output, /Execução bloqueada: Bloqueado: ferramentas de leitura da IA/);
+});
