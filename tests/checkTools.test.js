@@ -283,7 +283,7 @@ test('run_checks falha fechado sem Bubblewrap e não executa script do projeto',
   const binDir = pastaTemp();
   const marker = path.join(dir, 'NAO_EXECUTAR');
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({
-    scripts: { test: 'node -e "require(\\'fs\\').writeFileSync(\\'NAO_EXECUTAR\\', \\'executou\\')"'}
+    scripts: { test: "node -e \\"require('fs').writeFileSync('NAO_EXECUTAR', 'executou')\\"" }
   }));
   trust.definir(dir, 'confiar');
   const previousPath = process.env.PATH;
