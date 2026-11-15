@@ -73,21 +73,29 @@ test('a cópia mcp.json.bak que o "mcp remove" deixa também é segredo', async 
 test('symlink e hard link para o token também são barrados na leitura e na busca', { skip: semSymlink }, async () => {
   const projeto = fs.mkdtempSync(path.join(HOME_FALSO, 'projeto-'));
   fs.symlinkSync(TOKEN_PATH, path.join(projeto, 'leia-me.txt'));
-  assert.match(await fileTools.execute('read_file', { path: path.join(projeto, 'leia-me.txt') }), /^Bloqueado/);
-  try { fs.linkSync(TOKEN_PATH, path.join(projeto, 'copia.txt')); } catch { /* FS sem hard link */ }
-  const busca = await searchTools.execute('search_files', { pattern: TOKEN.slice(0, 8), path: projeto });
-  assert.match(busca, /Nenhuma ocorrência/);
+  const cwdAntes = process.cwd();
+  process.chdir(projeto);
+  try {
+    assert.match(await fileTools.execute('read_file', { path: path.join(projeto, 'leia-me.txt') }), /^Bloqueado/);
+    try { fs.linkSync(TOKEN_PATH, path.join(projeto, 'copia.txt')); } catch { /* FS sem hard link */ }
+    const busca = await searchTools.execute('search_files', { pattern: TOKEN.slice(0, 8), path: projeto });
+    assert.match(busca, /Nenhuma ocorrência/);
+  } finally { process.chdir(cwdAntes); }
 });
 
-test('sem regressão: arquivos comuns, hooks.json e skills continuam legíveis', async () => {
+test('arquivos do workspace e skills permitidas continuam legíveis; config externa fica bloqueada', async () => {
   const projeto = fs.mkdtempSync(path.join(HOME_FALSO, 'projeto-'));
-  fs.writeFileSync(path.join(projeto, 'notas.txt'), 'linha com palavra-chave\n');
-  assert.equal(await fileTools.execute('read_file', { path: path.join(projeto, 'notas.txt') }), 'linha com palavra-chave\n');
-  assert.match(await searchTools.execute('search_files', { pattern: 'palavra-chave', path: projeto }), /notas\.txt:1:/);
-  fs.writeFileSync(path.join(HOME_DIR, 'hooks.json'), '{"PreToolUse": []}');
-  assert.equal(await fileTools.execute('read_file', { path: path.join(HOME_DIR, 'hooks.json') }), '{"PreToolUse": []}');
-  const skill = path.join(HOME_DIR, 'skills', 'minha', 'SKILL.md');
-  fs.mkdirSync(path.dirname(skill), { recursive: true });
-  fs.writeFileSync(skill, '---\nname: minha\n---\nconteúdo da skill');
-  assert.equal(await skills.execute('read_skill', { path: skill }), 'conteúdo da skill');
+  fs.writeFileSync(path.join(projeto, 'notas.txt'), 'linha com palavra-chave\\n');
+  const cwdAntes = process.cwd();
+  process.chdir(projeto);
+  try {
+    assert.equal(await fileTools.execute('read_file', { path: path.join(projeto, 'notas.txt') }), 'linha com palavra-chave\\n');
+    assert.match(await searchTools.execute('search_files', { pattern: 'palavra-chave', path: projeto }), /notas\\.txt:1:/);
+    fs.writeFileSync(path.join(HOME_DIR, 'hooks.json'), '{"PreToolUse": []}');
+    assert.match(await fileTools.execute('read_file', { path: path.join(HOME_DIR, 'hooks.json') }), /^Bloqueado/);
+    const skill = path.join(HOME_DIR, 'skills', 'minha', 'SKILL.md');
+    fs.mkdirSync(path.dirname(skill), { recursive: true });
+    fs.writeFileSync(skill, '---\\nname: minha\\n---\\nconteúdo da skill');
+    assert.equal(await skills.execute('read_skill', { path: skill }), 'conteúdo da skill');
+  } finally { process.chdir(cwdAntes); }
 });
