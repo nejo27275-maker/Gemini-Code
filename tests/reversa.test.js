@@ -225,8 +225,30 @@ test('textos: a mesma conta do "strings" do sistema num programa de verdade', { 
   arq.fechar();
   const doSistema = spawnSync('strings', ['-a', '-n', '4', '/bin/ls'], { encoding: 'latin1', maxBuffer: 64 * A.MIB }).stdout.split('\n').filter(Boolean);
   const meusAscii = r.itens.filter((i) => !i.largo);
-  assert.equal(r.total - r.itens.filter((i) => i.largo).reduce((s, i) => s + i.vezes, 0), doSistema.length, 'a mesma quantidade de textos ASCII');
+  // v0.57.1: a conta ASCII vem separada (antes o teste só descontava os textos UTF-16 que apareciam na lista, e um
+  // programa grande, como o /bin/ls do runner novo do GitHub, passa de mil)
+  assert.equal(r.totalAscii, doSistema.length, 'a mesma quantidade de textos ASCII');
+  assert.equal(r.totalAscii + r.totalLargo, r.total);
   assert.deepEqual(meusAscii.slice(0, 20).map((i) => i.texto), [...new Set(doSistema)].slice(0, 20), 'e os mesmos primeiros');
+});
+
+test('textos: um texto mais comprido que o limite conta UMA vez, como no "strings" (e guarda só o começo)', async () => {
+  const buf = Buffer.concat([Buffer.from('abc\0'), Buffer.alloc(10000, 0x41), Buffer.from('\0curto1\0'), Buffer.alloc(5000, 0x42), Buffer.from('\0fim!\0'),
+    Buffer.from('L'.repeat(4100), 'utf16le'), Buffer.from([0, 0, 1])]);
+  gravar('longos.bin', buf);
+  const arq = abrir('longos.bin');
+  const r = await A.textos(arq);
+  arq.fechar();
+  assert.deepEqual(r.itens.map((i) => [i.pos, i.texto.length, Boolean(i.longo), i.largo]), [
+    // o UTF-16 começa no "!" de "fim!": "!" e o zero que vem depois também formam um caractere UTF-16 (o strings -e l faz igual)
+    [4, A.TEXTO_MAX, true, false], [10005, 6, false, false], [10012, A.TEXTO_MAX, true, false], [15013, 4, false, false], [15016, A.TEXTO_MAX, true, true],
+  ]);
+  assert.deepEqual([r.total, r.totalAscii, r.totalLargo], [5, 4, 1]);
+  if (comando('strings')) {
+    const doSistema = spawnSync('strings', ['-a', '-n', '4', p('longos.bin')], { encoding: 'latin1' }).stdout.split('\n').filter(Boolean);
+    assert.equal(doSistema.length, r.totalAscii, 'a mesma conta do strings');
+  }
+  assert.match(await R.textos(p('longos.bin'), { limite: 2 }), /0x000004 {2}A{200}… {2}\[texto longo\]/);
 });
 
 test('hexdump e números: o formato clássico, e posição em decimal ou 0x', () => {

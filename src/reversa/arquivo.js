@@ -16,7 +16,7 @@ const MAX_RESUMO = 2048 * MIB; // acima disso, sem SHA-256 (levaria minutos num 
 const MAX_TEXTOS_BYTES = 64 * MIB; // onde procurar textos
 const MAX_COMPARAR = 256 * MIB;
 const MAX_HEX = 4096;
-const TEXTO_MAX = 4096; // um "texto" maior que isso é cortado em pedaços
+const TEXTO_MAX = 4096; // de um texto maior que isso, guarda só o começo (ele conta uma vez, como no "strings")
 const TIPOS_DE_TEXTO = ['todos', 'enderecos', 'emails', 'caminhos', 'sinais'];
 
 const respirar = () => new Promise((r) => setImmediate(r));
@@ -297,7 +297,10 @@ async function textos(arq, { min = 4, limite = 200, filtro = '', tipo = 'todos',
   const vistos = new Map();
   const itens = [];
   let total = 0;
-  const guardar = (pos, texto, largo) => {
+  let totalAscii = 0;
+  let totalLargo = 0;
+  // `longo`: o texto passou de TEXTO_MAX caracteres; ele conta UMA vez (como no "strings"), e guarda só o começo
+  const guardar = (pos, texto, largo, longo = false) => {
     let valores = [texto];
     if (tipo === 'enderecos') {
       // um IP que já está dentro de um endereço não conta de novo
@@ -310,40 +313,51 @@ async function textos(arq, { min = 4, limite = 200, filtro = '', tipo = 'todos',
     for (const v of valores) {
       if (alvo && !v.toLowerCase().includes(alvo)) continue;
       total++;
+      if (largo) totalLargo++; else totalAscii++;
       const ja = vistos.get(v);
       if (ja) { ja.vezes++; continue; }
-      const item = { pos, texto: v, vezes: 1, largo };
+      const item = { pos, texto: v, vezes: 1, largo, ...(longo && tipo === 'todos' ? { longo: true } : {}) };
       if (vistos.size < 200000) vistos.set(v, item);
       if (itens.length < maxItens) itens.push(item);
     }
   };
-  // ASCII: o estado atravessa os pedaços
+  // ASCII: o estado atravessa os pedaços. Um texto comprido continua sendo UM texto: guarda o começo (até TEXTO_MAX)
+  // e conta o tamanho todo — antes ele virava vários, e a conta não batia com a do "strings".
   let aIni = -1;
   let aTexto = '';
+  let aTam = 0;
+  const acrescentarAscii = (p, inicioNoPedaco, fimNoPedaco) => {
+    aTam += fimNoPedaco - inicioNoPedaco;
+    if (aTexto.length < TEXTO_MAX) aTexto += p.toString('latin1', inicioNoPedaco, Math.min(fimNoPedaco, inicioNoPedaco + TEXTO_MAX - aTexto.length));
+  };
+  const fecharAscii = () => {
+    if (aIni >= 0 && aTam >= minimo) guardar(aIni, aTexto, false, aTam > aTexto.length);
+    aIni = -1; aTexto = ''; aTam = 0;
+  };
   // UTF-16 (um byte de tela, um zero): sobra no máximo 1 byte de um pedaço para o outro
   let lIni = -1;
   let lTexto = '';
+  let lTam = 0;
+  const fecharLargo = () => {
+    if (lIni >= 0 && lTam >= minimo) guardar(lIni, lTexto, true, lTam > lTexto.length);
+    lIni = -1; lTexto = ''; lTam = 0;
+  };
   let sobra = Buffer.alloc(0);
   for (let pos = de, i = 0; pos < ate; pos += PEDACO, i++) {
     const p = arq.ler(pos, Math.min(PEDACO, ate - pos));
     if (!p.length) break;
-    let comeco = -1;
+    let comeco = -1; // onde o texto em andamento começou NESTE pedaço
     for (let k = 0; k < p.length; k++) {
       if (imprimivel(p[k])) {
         if (comeco < 0) comeco = k;
         if (aIni < 0) aIni = pos + k;
       } else if (aIni >= 0) {
-        aTexto += comeco >= 0 ? p.toString('latin1', comeco, k) : '';
-        if (aTexto.length >= minimo) guardar(aIni, aTexto, false);
-        aIni = -1; aTexto = ''; comeco = -1;
-      }
-      if (aIni >= 0 && comeco >= 0 && aTexto.length + (k + 1 - comeco) >= TEXTO_MAX) {
-        aTexto += p.toString('latin1', comeco, k + 1);
-        guardar(aIni, aTexto, false);
-        aIni = -1; aTexto = ''; comeco = -1;
+        if (comeco >= 0) acrescentarAscii(p, comeco, k);
+        fecharAscii();
+        comeco = -1;
       }
     }
-    if (aIni >= 0 && comeco >= 0) aTexto += p.toString('latin1', comeco);
+    if (comeco >= 0) acrescentarAscii(p, comeco, p.length);
     // UTF-16
     const d = sobra.length ? Buffer.concat([sobra, p]) : p;
     const base = pos - sobra.length;
@@ -351,20 +365,20 @@ async function textos(arq, { min = 4, limite = 200, filtro = '', tipo = 'todos',
     while (k + 1 < d.length) {
       if (imprimivel(d[k]) && d[k + 1] === 0) {
         if (lIni < 0) lIni = base + k;
-        lTexto += String.fromCharCode(d[k]);
+        if (lTexto.length < TEXTO_MAX) lTexto += String.fromCharCode(d[k]);
+        lTam++;
         k += 2;
-        if (lTexto.length >= TEXTO_MAX) { guardar(lIni, lTexto, true); lIni = -1; lTexto = ''; }
       } else {
-        if (lIni >= 0) { if (lTexto.length >= minimo) guardar(lIni, lTexto, true); lIni = -1; lTexto = ''; }
+        if (lIni >= 0) fecharLargo();
         k += 1;
       }
     }
     sobra = k < d.length ? Buffer.from(d.subarray(k)) : Buffer.alloc(0);
     if (i % 8 === 7) await respirar();
   }
-  if (aIni >= 0 && aTexto.length >= minimo) guardar(aIni, aTexto, false);
-  if (lIni >= 0 && lTexto.length >= minimo) guardar(lIni, lTexto, true);
-  return { itens, total, unicos: vistos.size, cortado: ate < arq.tamanho || de > 0, lidos: ate - de };
+  fecharAscii();
+  fecharLargo();
+  return { itens, total, totalAscii, totalLargo, unicos: vistos.size, cortado: ate < arq.tamanho || de > 0, lidos: ate - de };
 }
 
 // ---------------------------------------------------------------------------

@@ -62,6 +62,11 @@ Pirâmide para uma tela de 6,5 cm (o lado menor da tela):
 A foto parada pode apagar a tela depois de um tempo (é o descanso de tela do aparelho). O vídeo e o modo holograma do
 site mantêm a tela acesa.
 
+**Pelo site (v0.57.1):** cada foto e cada vídeo da conversa tem o botão **Tela cheia**. Ele abre a imagem num fundo
+preto, na tela inteira, com a tela acesa; o vídeo fica repetindo, sem os controles por cima. É o jeito mais direto de
+ver o holograma que o agente acabou de fazer: toque em "Tela cheia", deite o aparelho e ponha a pirâmide. Tocar na
+tela (ou o gesto de voltar) fecha.
+
 ## O assistente em holograma (site)
 
 ```bash

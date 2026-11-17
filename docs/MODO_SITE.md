@@ -82,6 +82,8 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
 - **O que some:** a caixa de texto, a resposta escrita e os outros botões (cada luz na tela vira reflexo). Ao sair,
   a conversa está toda lá. Um pedido de permissão aparece embaixo, fora do centro.
 - **Foto e vídeo:** mande pelo clipe e peça "faz um holograma disso". O resultado aparece na conversa.
+- **Tela cheia (v0.57.1):** toda foto e todo vídeo da conversa tem o botão "Tela cheia": fundo preto, tela inteira,
+  tela acesa e o vídeo repetindo. Tocar na tela fecha.
 - **Guia, com as medidas da pirâmide:** `docs/HOLOGRAMA.md`.
 
 ### Telefone e video game pelo site (v0.55.0)

@@ -694,3 +694,79 @@ test('navegador real: o botão "Holograma" do modo voz mostra a esfera em quatro
   assert.equal(await pagina('window.__ouvindo'), 1);
   assert.deepEqual(pedidos, []);
 });
+
+// v0.57.1: o botão "Tela cheia" das fotos e vídeos da conversa — é por ele que se vê o holograma no próprio site
+test('navegador real: "Tela cheia" numa foto e num vídeo da conversa — fundo preto, vídeo em repetição, tela acesa; tocar ou Esc fecha', { skip: semNavegador, timeout: 120000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const midiaGerada = require('../src/midiaGerada');
+  const TOKEN = 'token-de-teste-tela-cheia-1234567890';
+  const chaves = { estado: () => ({ configurada: true, precisa: false, protegida: false }), validar: async () => true, salvar: () => {} };
+  const pasta = fs.mkdtempSync(path.join(PROJ, 'site-'));
+  // uma foto de verdade (o PNG que o próprio holograma monta) e um arquivo de vídeo qualquer
+  fs.writeFileSync(path.join(pasta, 'logo-holograma.png'), h.moldura(360));
+  fs.writeFileSync(path.join(pasta, 'danca-holograma.mp4'), Buffer.alloc(2048, 7));
+  const conversar = async (texto, o) => {
+    midiaGerada.registrar(path.join(pasta, 'logo-holograma.png'));
+    midiaGerada.registrar(path.join(pasta, 'danca-holograma.mp4'));
+    o.onText('Holograma pronto.');
+    return { texto: 'Holograma pronto.', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'Holograma pronto.' }] }] };
+  };
+  const s = site.criarServidorSite({ token: TOKEN, pasta, chaves, conversar });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => new Promise((r) => { s.servidor.closeAllConnections?.(); s.servidor.close(r); }));
+  const nav = new Navegador({ executavel: acharNavegador(), permitirLocal: true, navegacaoBarrada: () => null });
+  await nav.iniciar();
+  t.after(() => nav.fechar());
+  const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+  const pagina = async (expr) => {
+    const r = await nav.enviar('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+    return r.result.value;
+  };
+  const esperar = async (expr, ms = 10000) => {
+    const ate = Date.now() + ms;
+    while (Date.now() < ate) { try { if (await pagina(expr)) return true; } catch { /* trocando de página */ } await dormir(100); }
+    return false;
+  };
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: `
+    window.__travas = 0; window.__soltas = 0;
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__travas++; return { release: async () => { window.__soltas++; } }; } } });
+  ` });
+  await nav.abrir(`http://127.0.0.1:${s.servidor.address().port}/chat#t=${TOKEN}`);
+  assert.ok(await nav.esperarTexto('Como posso ajudar', 10000), 'a página subiu');
+  await pagina("document.getElementById('texto').value = 'faz um holograma do logo'");
+  await pagina("document.getElementById('btn-enviar').click()");
+  assert.ok(await nav.esperarTexto('Holograma pronto', 10000), 'a resposta chegou');
+  assert.ok(await esperar("document.querySelectorAll('.midia-cheia').length === 2"), 'a foto e o vídeo ganharam o botão "Tela cheia"');
+  assert.deepEqual(await pagina("[...document.querySelectorAll('.midia-cheia')].map((b) => b.textContent)"), ['Tela cheia', 'Tela cheia']);
+  assert.equal(await pagina("document.querySelector('.cheia')"), null, 'nada aberto ainda');
+
+  // a foto
+  await pagina("document.querySelector('.midia-imagem .midia-cheia').click()");
+  assert.ok(await esperar("!!document.querySelector('.cheia img.cheia-conteudo')"), 'abriu');
+  const foto = await pagina(`(() => {
+    const f = document.querySelector('.cheia');
+    const img = f.querySelector('img');
+    const st = getComputedStyle(f);
+    return { fundo: st.backgroundColor, fixo: st.position, cobre: [f.getBoundingClientRect().width === innerWidth, f.getBoundingClientRect().height === innerHeight],
+      mesma: img.src === document.querySelector('.midia-imagem img.midia-conteudo').src, blob: img.src.startsWith('blob:'), dica: f.querySelector('.cheia-dica').textContent };
+  })()`);
+  assert.deepEqual(foto, { fundo: 'rgb(0, 0, 0)', fixo: 'fixed', cobre: [true, true], mesma: true, blob: true, dica: 'Toque para sair' });
+  assert.ok(await esperar("document.querySelector('.cheia img').naturalWidth === 360"), 'a imagem carregou de verdade');
+  assert.ok(await esperar('window.__travas === 1'), 'pediu para manter a tela acesa');
+  await pagina("document.querySelector('.cheia').click()");
+  assert.ok(await esperar("!document.querySelector('.cheia')"), 'tocar fecha');
+  assert.ok(await esperar('window.__soltas === 1'), 'e solta a tela');
+
+  // o vídeo: sem controles (luz na tela vira reflexo), em repetição; Esc fecha
+  await pagina("document.querySelector('.midia-video .midia-cheia').click()");
+  assert.ok(await esperar("!!document.querySelector('.cheia video.cheia-conteudo')"));
+  assert.deepEqual(await pagina("(() => { const v = document.querySelector('.cheia video'); return [v.loop, v.controls, v.autoplay, v.src.startsWith('blob:')]; })()"), [true, false, true, true]);
+  assert.ok(await esperar('window.__travas === 2'));
+  await pagina("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  assert.ok(await esperar("!document.querySelector('.cheia')"), 'Esc fecha');
+  assert.ok(await esperar('window.__soltas === 2'));
+  // fechado, o Esc volta a ser da página, e nada ficou para trás
+  assert.equal(await pagina("document.querySelectorAll('.cheia').length"), 0);
+  assert.equal(await pagina("document.querySelectorAll('.midia-cheia').length"), 2, 'os cartões continuam na conversa');
+});

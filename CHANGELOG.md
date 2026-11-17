@@ -1,3 +1,22 @@
+## 0.57.1 — "Tela cheia" nas fotos e vídeos do site, e o CI verde no computador novo do GitHub
+
+**Novo:**
+- **Botão "Tela cheia"** em cada foto e vídeo da conversa do site: fundo preto, tela inteira, tela acesa e o vídeo
+  repetindo, sem os controles por cima. É o jeito mais direto de ver o holograma que o agente acabou de fazer: toque,
+  deite o aparelho e ponha a pirâmide. Tocar na tela, Esc ou o gesto de voltar fecha.
+
+**Corrigido** (o computador que roda os testes no GitHub mudou entre a 0.56.0 e a 0.57.0, e dois testes passaram a falhar):
+- **Engenharia reversa, "textos":** um texto mais comprido que 4.096 caracteres virava vários; agora conta UMA vez, como
+  no `strings` (e mostra o começo, marcado como "texto longo"). No computador novo, o `/bin/ls` virou um programa
+  grande, cheio de textos longos, e a conta deixou de bater. O teste também passou a usar a conta de textos ASCII
+  separada da de UTF-16.
+- **Vídeo HDR:** a marca de cor (BT.709) do vídeo convertido também vai dentro do próprio vídeo (no H.264), não só no
+  arquivo. Num ffmpeg novo, as opções de cor da saída sozinhas podem não chegar ao arquivo, e o celular teria de
+  adivinhar a cor. O vídeo HDR de teste é marcado dos dois jeitos.
+- **CI:** quando um teste falha, o fim do log mostra só os testes que falharam, com o motivo.
+
+**Testes:** +2 (o botão num Chromium de verdade; o texto longo contado como no `strings`).
+
 ## 0.57.0 — engenharia reversa: olhar por dentro de um APK, de um .exe ou de um mod, sem executar nada
 
 Você pediu para ele fazer engenharia reversa.

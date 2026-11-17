@@ -196,6 +196,8 @@ test('HDR no "melhorar" (v0.51.0): converte para SDR com as marcas BT.709; sem o
   const { filtro, args } = com.vf();
   assert.match(filtro, /^zscale=tin=arib-std-b67:.*tonemap=tonemap=hable.*format=yuv420p,hqdn3d=/, 'converte ANTES de limpar o ruído');
   assert.deepEqual(args.slice(args.indexOf('-color_primaries'), args.indexOf('-color_primaries') + 6), ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709']);
+  // v0.57.1: e dentro do próprio vídeo (num ffmpeg novo, as opções -color_* sozinhas podem não chegar ao arquivo)
+  assert.equal(args[args.indexOf('-x264-params') + 1], 'colorprim=bt709:transfer=bt709:colormatrix=bt709');
   assert.deepEqual(r.passos, ['HDR (HLG) convertido para cores normais (SDR)']);
   const sem = falso(HLG, ' ... scale             V->V       Scale\n');
   const r2 = await video.melhorar(p('melhorar-falso.mp4'), { cwd: PROJ, ffmpeg: '/bin/ffmpeg-sem-zscale', execFileFn: sem.fn });
@@ -326,7 +328,10 @@ test('de verdade (v0.50.1): vídeo HDR (HLG, 10 bits) vira SDR BT.709 no editar,
   const enc = spawnSync(ffmpeg, ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout;
   if (!/\slibx265\s/.test(enc)) { t.skip('este ffmpeg não tem o libx265 para criar o vídeo HDR de teste'); return; }
   const hdr = p('hdr.mp4');
-  lavfi(['-f', 'lavfi', '-i', 'testsrc2=duration=2:size=640x360:rate=30', '-vf', 'format=yuv420p10le', '-c:v', 'libx265', '-x265-params', 'log-level=error',
+  // v0.57.1: a cor vai marcada de dois jeitos — nos quadros (setparams) e dentro do próprio vídeo (o VUI do x265). Num
+  // ffmpeg novo (o do runner do GitHub de 11/2026) as opções -color_* da saída sozinhas deixaram de marcar o arquivo.
+  lavfi(['-f', 'lavfi', '-i', 'testsrc2=duration=2:size=640x360:rate=30', '-vf', 'format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc',
+    '-c:v', 'libx265', '-x265-params', 'log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc',
     '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc'], hdr);
   assert.equal((await ve.info(hdr)).hdr, 'hlg');
   const descrever = (f) => spawnSync(ffmpeg, ['-hide_banner', '-i', f], { encoding: 'utf8' }).stderr.match(/Video: .*/)[0];

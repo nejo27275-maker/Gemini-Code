@@ -271,7 +271,7 @@ async function textos(caminho, { min, limite, filtro, tipo = 'todos', inicio, cw
     const cab = `${numero(r.total)} ${oQue}${filtro ? ` com "${limpar(filtro, 60)}"` : ''} em ${nomeDe(arq)} (${numero(r.unicos)} diferentes)` +
       `${r.cortado ? `; procurei em ${tamanhoLegivel(r.lidos).split(' (')[0]} do arquivo` : ''}:`;
     if (!r.itens.length) return `Nenhum ${tipo === 'todos' ? 'texto' : oQue.replace(/s$/, '')} encontrado${filtro ? ` com "${limpar(filtro, 60)}"` : ''} em ${nomeDe(arq)}.`;
-    const linhas = r.itens.map((i) => `  0x${i.pos.toString(16).padStart(6, '0')}  ${limpar(i.texto, 200)}${i.vezes > 1 ? `  (${i.vezes}x)` : ''}${i.largo ? '  [UTF-16]' : ''}`);
+    const linhas = r.itens.map((i) => `  0x${i.pos.toString(16).padStart(6, '0')}  ${limpar(i.texto, 200)}${i.longo && i.texto.length <= 200 ? '…' : ''}${i.vezes > 1 ? `  (${i.vezes}x)` : ''}${i.largo ? '  [UTF-16]' : ''}${i.longo ? '  [texto longo]' : ''}`);
     if (r.unicos > r.itens.length) linhas.push(`  … e mais ${numero(r.unicos - r.itens.length)} (use "filtro", "tipo" ou aumente o "limite")`);
     return `${AVISO}\n${cab}\n${linhas.join('\n')}`;
   });

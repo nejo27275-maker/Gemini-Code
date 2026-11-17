@@ -218,7 +218,9 @@ function cadeiaSdr(hdr) {
   return `zscale=tin=${curva}:pin=bt2020:min=bt2020nc:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,` +
     'tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
 }
-const MARCAS_SDR = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
+// v0.57.1: a marca também vai DENTRO do vídeo (o VUI do H.264): num ffmpeg novo, as opções -color_* da saída podem não
+// chegar ao arquivo, e o vídeo convertido sairia "sem cor declarada" (o celular adivinha, e pode errar)
+const MARCAS_SDR = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709'];
 /** O que contar do HDR: convertido, ou o aviso de que este ffmpeg não converte. v0.51.0: o "melhorar" usa o mesmo. */
 const notaHdr = (hdr, convertido) => (convertido ? `HDR (${hdr.toUpperCase()}) convertido para cores normais (SDR)`
   : `ATENÇÃO: o vídeo é HDR (${hdr.toUpperCase()}) e este ffmpeg não tem o filtro zscale para converter; as cores podem ficar desbotadas`);

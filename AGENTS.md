@@ -113,6 +113,7 @@
   - **Same input/output rules as Media:** explicit coders, `file:` inputs, always a new file, never a protected path, EXIF stripped after `-auto-orient`, HDR tone-mapped with `cadeiaSdr`. No user or model text ever enters a filter or the SVG: the template (`svgDoMolde`) has only fixed text and computed numbers.
   - **The frame** (`moldura`) is a PNG built here (`pngCinzaAlfa`), so the photo and the video fade the same way and nothing depends on a filter that may be missing.
   - **Site hologram mode** (voice page): page-only (no new route). It must release the screen wake lock and leave fullscreen on exit, keep the confirmation card reachable (bottom of the screen), and never hide a pending confirmation.
+  - **Full-screen viewer** (v0.57.1, `telaCheia` in `comum.js`, the "Tela cheia" button of photo and video cards): page-only. It shows the same `blob:` URL the card already has (no new request), builds the elements one by one, and on close (tap, Esc or leaving fullscreen) removes the overlay, releases the wake lock and leaves fullscreen.
 - Self-update (`gemini-code atualizar`, `src/atualizar.js`, v0.54.0):
   - **Only forward:** it fast-forwards the install folder. `--forcar` (`reset --hard`) runs only after the person confirms.
   - **Git calls:** `core.hooksPath=/dev/null`, `core.fsmonitor=false` and `GIT_TERMINAL_PROMPT=0`. Branch and remote names must pass `ramoValido` (never an option, a refspec or `..`).

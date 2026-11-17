@@ -516,6 +516,56 @@
   }
 
   /**
+   * v0.57.1: uma foto ou um vídeo na tela inteira, num fundo preto, com a tela acesa e o vídeo em repetição. É como se
+   * vê um holograma (o aparelho deitado, a pirâmide em cima), e serve para qualquer foto ou vídeo da conversa.
+   * Tocar (ou Esc, ou o gesto de voltar) fecha. @returns {{ fechar: () => void }}
+   */
+  function telaCheia(midia, url, nome, { doc = document, nav = (typeof navigator !== 'undefined' ? navigator : {}) } = {}) {
+    const fundo = doc.createElement('div');
+    fundo.className = 'cheia';
+    fundo.setAttribute('role', 'dialog');
+    fundo.setAttribute('aria-label', 'Tela cheia: toque para sair');
+    fundo.tabIndex = -1;
+    let el;
+    if (midia === 'video') { el = doc.createElement('video'); el.loop = true; el.autoplay = true; el.playsInline = true; el.controls = false; }
+    else { el = doc.createElement('img'); el.alt = nome; }
+    el.className = 'cheia-conteudo';
+    el.src = url;
+    const dica = doc.createElement('p');
+    dica.className = 'cheia-dica';
+    dica.textContent = 'Toque para sair';
+    fundo.append(el, dica);
+    let trava = null;
+    let aberto = true;
+    let entrou = false;
+    const sumirDica = setTimeout(() => { dica.hidden = true; }, 3000); // texto aceso na tela vira reflexo na pirâmide
+    function fechar() {
+      if (!aberto) return;
+      aberto = false;
+      clearTimeout(sumirDica);
+      doc.removeEventListener('keydown', aoTeclar, true);
+      doc.removeEventListener('fullscreenchange', aoMudar);
+      if (midia === 'video') { try { el.pause(); } catch { /* já parou */ } }
+      fundo.remove();
+      if (trava) { const t = trava; trava = null; Promise.resolve(t.release()).catch(() => {}); }
+      if (entrou && doc.fullscreenElement && doc.exitFullscreen) Promise.resolve(doc.exitFullscreen()).catch(() => {});
+    }
+    function aoTeclar(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); fechar(); } }
+    function aoMudar() { if (entrou && !doc.fullscreenElement) fechar(); }
+    fundo.addEventListener('click', fechar);
+    doc.addEventListener('keydown', aoTeclar, true);
+    doc.addEventListener('fullscreenchange', aoMudar);
+    doc.body.append(fundo);
+    try { fundo.focus(); } catch { /* sem foco: o toque fecha do mesmo jeito */ }
+    if (fundo.requestFullscreen) Promise.resolve(fundo.requestFullscreen({ navigationUI: 'hide' })).then(() => { entrou = true; if (!aberto && doc.exitFullscreen) doc.exitFullscreen().catch(() => {}); }).catch(() => { /* sem tela cheia: o fundo preto já cobre a página */ });
+    if (nav.wakeLock && nav.wakeLock.request) {
+      Promise.resolve(nav.wakeLock.request('screen')).then((t) => { if (aberto) trava = t; else Promise.resolve(t.release()).catch(() => {}); }).catch(() => { /* sem a trava: a tela apaga no tempo normal */ });
+    }
+    if (midia === 'video') Promise.resolve(el.play && el.play()).catch(() => { /* o navegador não deixou tocar sozinho: sem controles, toque fecha */ });
+    return { fechar };
+  }
+
+  /**
    * Um cartão de mídia na conversa: a prévia e, para o que veio do servidor, o botão de baixar.
    * `item`: { id, nome, midia, tamanho } (do servidor) ou { arquivo: File, nome, midia, tamanho, url } (escolhido aqui).
    * `urls` (Set) guarda os blob: criados, para a página liberar a memória depois.
@@ -539,6 +589,16 @@
     const estado = (t) => { const p = doc.createElement('p'); p.className = 'midia-estado'; p.textContent = t; area.replaceChildren(p); };
     const mostrar = (url, comBaixar) => {
       area.replaceChildren(elementoMidia(item.midia, url, item.nome, doc));
+      if (item.midia === 'imagem' || item.midia === 'video') {
+        // v0.57.1: ver na tela inteira (é assim que se vê o holograma, e serve para qualquer foto ou vídeo)
+        const cheia = doc.createElement('button');
+        cheia.type = 'button';
+        cheia.className = 'midia-cheia';
+        cheia.textContent = 'Tela cheia';
+        cheia.title = 'Ver na tela inteira, em fundo preto (para o holograma: deite o aparelho e ponha a pirâmide no centro)';
+        cheia.addEventListener('click', () => telaCheia(item.midia, url, item.nome, { doc }));
+        legenda.append(cheia);
+      }
       if (!comBaixar) return;
       const baixar = doc.createElement('a');
       baixar.className = 'midia-baixar';
@@ -849,7 +909,7 @@
 
   window.GeminiSite = Object.freeze({
     lerToken, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
-    tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
+    tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA,
