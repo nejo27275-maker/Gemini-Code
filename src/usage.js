@@ -7,7 +7,10 @@
 let est = novo();
 let avisou = false;
 
-function novo() { return { chamadas: 0, locais: 0, prompt: 0, saida: 0, ultimoPrompt: 0, ultimoLocal: false, porModelo: {} }; }
+// v0.59.0: cache = tokens de entrada que vieram do cache implícito do Gemini (90% mais baratos);
+// pensamento = tokens de raciocínio (cobrados como saída)
+function novo() { return { chamadas: 0, locais: 0, prompt: 0, saida: 0, cache: 0, pensamento: 0, ultimoPrompt: 0, ultimoLocal: false, porModelo: {} }; }
+const DESCONTO_CACHE = 0.9;
 const n = (x) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Math.floor(Number(x)) : 0);
 
 /** Registra uma chamada. `uso` = usageMetadata do Gemini ({promptTokenCount, candidatesTokenCount, totalTokenCount}). */
@@ -23,12 +26,21 @@ function registrar({ modelo = '?', uso, local = false, promptTokens = 0 } = {}) 
   const total = n(uso && uso.totalTokenCount);
   // total - prompt inclui os tokens de "pensamento", que também são cobrados como saída.
   const saida = total > prompt ? total - prompt : n(uso && uso.candidatesTokenCount);
+  const cache = Math.min(prompt, n(uso && uso.cachedContentTokenCount));
+  const pensamento = n(uso && uso.thoughtsTokenCount);
   est.chamadas++;
   est.prompt += prompt;
   est.saida += saida;
+  est.cache += cache;
+  est.pensamento += pensamento;
   if (prompt) est.ultimoPrompt = prompt;
-  const m = est.porModelo[modelo] || (est.porModelo[modelo] = { chamadas: 0, prompt: 0, saida: 0 });
-  m.chamadas++; m.prompt += prompt; m.saida += saida;
+  const m = est.porModelo[modelo] || (est.porModelo[modelo] = { chamadas: 0, prompt: 0, saida: 0, cache: 0 });
+  m.chamadas++; m.prompt += prompt; m.saida += saida; m.cache = (m.cache || 0) + cache;
+}
+
+/** Quanto da entrada foi paga com desconto (0 a 1): o cache sai 90% mais barato. */
+function economiaDaEntrada() {
+  return est.prompt ? (est.cache * DESCONTO_CACHE) / est.prompt : 0;
 }
 
 function total() { return est.prompt + est.saida; }
@@ -38,6 +50,8 @@ const fmt = (x) => x.toLocaleString('pt-BR');
 
 function resumo({ limite = 0 } = {}) {
   const linhas = [`Chamadas ao Gemini: ${est.chamadas} | tokens: ${fmt(est.prompt)} de entrada + ${fmt(est.saida)} de saída = ${fmt(total())}`];
+  if (est.cache) linhas.push(`Do cache do Gemini: ${fmt(est.cache)} dos ${fmt(est.prompt)} tokens de entrada (90% mais baratos) — a entrada saiu ~${Math.round(economiaDaEntrada() * 100)}% mais barata`);
+  if (est.pensamento) linhas.push(`Pensamento do modelo: ${fmt(est.pensamento)} tokens (cobrados como saída; menos com: gemini-code config set-pensamento economico)`);
   linhas.push(`Chamadas locais (Ollama/code-ia, sem custo): ${est.locais}`);
   if (est.ultimoPrompt) linhas.push(`Contexto da última chamada: ${fmt(est.ultimoPrompt)} tokens`);
   for (const [m, d] of Object.entries(est.porModelo)) linhas.push(`  ${m}: ${d.chamadas} chamada(s), ${fmt(d.prompt + d.saida)} tokens`);
@@ -71,4 +85,4 @@ function contextoGrande(limiar, { ctxLocal = 0 } = {}) {
   return est.ultimoPrompt >= l;
 }
 
-module.exports = { registrar, total, estado, zerar, resumo, checarLimite, contextoGrande, contextoCompactado };
+module.exports = { registrar, total, estado, zerar, resumo, checarLimite, contextoGrande, contextoCompactado, economiaDaEntrada, DESCONTO_CACHE };

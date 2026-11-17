@@ -331,6 +331,9 @@ async function runOnce(userMessage, opts = {}) {
   // v0.32.0: corta o modelo repetindo a mesma chamada com o mesmo resultado (ver src/loopGuard.js).
   const guarda = loopGuard.criar();
   let loopDetectado = '';
+  // v0.59.0: a mesma leitura com o mesmo resultado, no mesmo pedido, não é reenviada (src/economia.js)
+  const leituras = require('./economia').criarMemoriaDeLeituras();
+  let passoAtual = 0;
   // v0.41.0: orçamento do histórico enviado a cada passo (ver enxugarResultadosAntigos). 0 desliga.
   const maxCharsContexto = cfg.contextoMaxChars === 0 ? 0 : Number(cfg.contextoMaxChars) || 300000;
   let avisouEnxugar = false;
@@ -340,6 +343,9 @@ async function runOnce(userMessage, opts = {}) {
   for (let step = 0; step < maxSteps; step++) {
     if (parado()) return interromper();
     const enxuto = enxugarResultadosAntigos(podarHistorico(convo), { maxChars: maxCharsContexto });
+    passoAtual = step;
+    // resultado antigo virou resumo no que vai ser enviado: uma leitura repetida tem de ir inteira de novo
+    if (enxuto.enxugados) leituras.esquecer();
     if (enxuto.enxugados && !avisouEnxugar) {
       avisouEnxugar = true;
       console.log(chalk.dim(`${logPrefix}(contexto grande: resultados antigos de ferramenta viraram resumo curto para caber e gastar menos)`));
@@ -349,6 +355,7 @@ async function runOnce(userMessage, opts = {}) {
       systemInstruction,
       history: enxuto.history,
       tools: declarations,
+      passo: step, // v0.59.0: o pensamento por modo (src/economia.js)
       onText,
       ...(signal ? { signal } : {}),
     }), signal);
@@ -441,6 +448,8 @@ async function runOnce(userMessage, opts = {}) {
       // v0.3.7: String(objeto) virava "[object Object]" para o modelo.
       let texto = typeof result === 'string' ? result : textoDe(result);
       const v = guarda.registrar(call.name, call.args, texto);
+      const repetido = v.aviso ? null : leituras.conferir(call.name, call.args, texto, passoAtual);
+      if (repetido) texto = repetido;
       if (v.aviso) {
         console.log(chalk.yellow(`${logPrefix}${v.aviso}`));
         texto += `\n${v.aviso}`;

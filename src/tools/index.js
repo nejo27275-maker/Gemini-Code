@@ -40,6 +40,9 @@ const reversaTools = require('./reversaTools');
 // v0.58.0: a proteção do celular (apps perigosos, DNS contra anúncios/+18, Wi-Fi, golpes) — sob demanda: lê os apps
 // do aparelho e muda configurações dele (sempre perguntando)
 const protecaoTools = require('./protecaoTools');
+// v0.59.0: o criador de design (a página /design do site): a IA vê e muda os quadros — sob demanda (cada declaração
+// custa tokens em todo pedido); o site liga quando a pessoa conversa pela página de design
+const criadorTools = require('./criadorTools');
 
 // v0.41.0: lista VAZIA significa "nenhuma ferramenta"; só a AUSÊNCIA de lista
 // (undefined/null) libera todas. Antes `[]` liberava tudo: um passo de workflow
@@ -49,12 +52,13 @@ const semRestricao = (allowedNames) => allowedNames == null;
 // v0.46.0: ferramentas SOB DEMANDA — só entram quando a lista de ferramentas as cita (um aliado com o preset
 // "saude", "compras" ou "midia") ou quando o usuário as liga no config (ferramentasExtras). O chat comum não as
 // carrega: cada declaração custa tokens em todo pedido, e dado de saúde não entra numa conversa qualquer.
-const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, telefoneTools, jogoTools, reversaTools, protecaoTools];
+const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, telefoneTools, jogoTools, reversaTools, protecaoTools, criadorTools];
 const nomeSobDemanda = (nome) => SOB_DEMANDA.some((m) => m.declarations.some((d) => d.name === nome));
 // v0.51.0: ligadas só nesta execução do programa, como se estivessem no ferramentasExtras — o modo site liga o
 // "video" quando a pessoa manda um vídeo (ou um áudio, para a trilha) pela página: ali ela pediu para mexer num vídeo.
+// v0.59.0: e o "design" quando ela conversa pela página de design (só mexe nos designs do projeto).
 // Só as desta lista (nunca câmera, saúde, redes, computador...) e nunca alargam a lista de ferramentas de um aliado.
-const LIGAVEIS_NA_SESSAO = Object.freeze(['video']);
+const LIGAVEIS_NA_SESSAO = Object.freeze(['video', 'design']);
 const extrasDaSessao = new Set();
 function ligarNaSessao(nome) {
   if (!LIGAVEIS_NA_SESSAO.includes(nome)) return false;

@@ -101,6 +101,8 @@ Uso:
 
 No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /save).
 
+  gemini-code design [NOME]                     Criador de design como o Figma (telas, posts, desenhos à mão, fontes); a IA vê o quadro
+  gemini-code design lista|exportar|app|aliado  Os designs da pasta, exportar (SVG, site, JSON), o app para iPhone, o aliado "designer"
   gemini-code design slides "assunto" [pasta]   Gera uma apresentação (html+md)
   gemini-code design doc "assunto" [pasta]      Gera um documento (md)
   gemini-code design image "descrição" [pasta]  Gera uma imagem (requer acesso liberado)
@@ -142,6 +144,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code knowledge add <arquivo|pasta>   Ensina o agente: copia .md/.txt (ex.: spec da NetoLang)
   gemini-code knowledge list                  Mostra o conhecimento fixo carregado agora
   gemini-code config set-fallback-model NOME  Modelo reserva se o principal ficar indisponível (503)
+  gemini-code config set-pensamento auto|economico|baixo|alto   Quanto o modelo pensa (economico gasta bem menos crédito)
 
   gemini-code skills list                     Lista as skills instaladas
 
@@ -185,6 +188,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code protecao [apps|socorro|vigiar|dns|rede|link|mensagem|senha]   Proteção do celular: apps que escurecem/controlam/bloqueiam a tela, anúncios e +18, Wi-Fi, golpes
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
+  gemini-code site --design --abrir            Abre o site direto no criador de design
+  gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
   gemini-code imagem gerar|editar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
   gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Veo)
   gemini-code camera foto|analisar|vigiar      Câmera do celular/webcam; vigiar avisa quando algo muda
@@ -292,6 +297,17 @@ Comandos disponíveis no chat:
 const CORES_NIVEL = { dim: chalk.dim, erro: chalk.red, aviso: chalk.yellow, ok: chalk.green, texto: (t) => t };
 function imprimirLinhas(linhas) {
   for (const l of linhas) console.log((CORES_NIVEL[l.nivel] || chalk.dim)(paraTerminal(l.texto)));
+}
+
+/** v0.59.0: as linhas do site (src/siteComando.js) no terminal, com as cores de sempre. */
+function saidaDoSite() {
+  return {
+    ok: (t) => console.log(chalk.green(paraTerminal(t))),
+    texto: (t) => console.log(paraTerminal(t)),
+    dim: (t) => console.log(chalk.dim(paraTerminal(t))),
+    aviso: (t) => console.log(chalk.yellow(paraTerminal(t))),
+    erro: (t) => console.error(chalk.red(paraTerminal(t))),
+  };
 }
 
 // Lê flags simples do tipo "--dia 7 --mes 10" de uma string de comando,
@@ -1002,11 +1018,12 @@ async function main() {
       // v0.48.0: modo site — conversar com o agente pelo navegador, por voz (com a esfera animada) ou, desde a v0.49.0,
       // pela versão chat (/chat: uma conversa comum, por texto). Mesmo servidor e mesma segurança (src/site/).
       // v0.53.0: um site só — o chat tem tudo (voz, aliados, foto e vídeo) e a esfera é um botão; --voz abre direto nela
-      const USO = 'Uso: gemini-code site [--abrir] [--voz] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; porta 0 = qualquer uma livre)';
+      // v0.59.0: --design abre no criador de design; o servidor sobe por src/siteComando.js (o mesmo do "design" e do app)
+      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; porta 0 = qualquer uma livre)';
       const flags = { _: [] };
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
-        if (a === '--abrir' || a === '--chat' || a === '--voz') flags[a.slice(2)] = true;
+        if (a === '--abrir' || a === '--chat' || a === '--voz' || a === '--design') flags[a.slice(2)] = true;
         else if (a === '--porta' || a === '--aliado') {
           // valor obrigatório: "--porta --abrir" não pode virar porta "--abrir"
           if (i + 1 >= rest.length || rest[i + 1].startsWith('--')) { console.error(chalk.red(`Erro: ${a} precisa de um valor. ${USO}`)); process.exitCode = 1; return; }
@@ -1017,9 +1034,9 @@ async function main() {
       if (['ajuda', 'help', '--help'].includes(flags._[0])) { console.log(USO); return; }
       if (flags._[0] === 'chat') flags.chat = true; // "gemini-code site chat" também vale (o padrão desde a v0.53.0)
       if (flags._[0] === 'voz') flags.voz = true;
+      if (flags._[0] === 'design') flags.design = true;
       const porta = flags.porta === undefined ? 8765 : Number(flags.porta);
       if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red(`Erro: --porta inválida. ${USO}`)); process.exitCode = 1; return; }
-      const site = require('../src/site/servidor');
       let aliado = null;
       if (flags.aliado !== undefined) {
         const store = personalAgents.defaultStore;
@@ -1028,49 +1045,19 @@ async function main() {
         if (!agente) { console.error(chalk.red(`Erro: aliado "${paraTerminal(String(flags.aliado))}" não encontrado. Veja os seus com: gemini-code aliados listar`)); process.exitCode = 1; return; }
         aliado = { store, agente };
       }
-      // v0.53.0: trocar de aliado pela página (o mesmo que reabrir com --aliado: as ferramentas e a memória são as dele)
-      const store = personalAgents.defaultStore;
-      const aliados = {
-        listar: () => store.listar().filter((a) => !a.erro).map((a) => ({ nome: a.name, descricao: a.description || '' })),
-        abrir: (nome) => {
-          if (!nome) return { nome: null, conversar: site.conversarComAgente({ aliado: null }), sugestoes: null };
-          const agente = store.obter(nome);
-          return { nome: agente.name, conversar: site.conversarComAgente({ aliado: { store, agente } }), sugestoes: agente.starters };
-        },
-      };
-      const s = site.criarServidorSite({
-        conversar: site.conversarComAgente({ aliado }),
-        log: (m) => console.log(chalk.dim(paraTerminal(m))),
-        aliado: aliado ? aliado.agente.name : null,
-        sugestoes: aliado && Array.isArray(aliado.agente.starters) ? aliado.agente.starters : null, // v0.52.0
-        aliados,
+      const r = await require('../src/siteComando').abrirSite({
+        pagina: flags.design ? '/design' : flags.voz ? '/' : '/chat', porta, abrir: Boolean(flags.abrir), aliado, saida: saidaDoSite(),
       });
-      s.servidor.on('error', async (e) => {
-        process.exitCode = 1;
-        if (e.code !== 'EADDRINUSE') { console.error(chalk.red(`Erro: ${e.message}`)); return; }
-        // v0.54.0: quase sempre é o próprio site, aberto em outra sessão do Termux: dizer isso ajuda mais que "porta em uso"
-        const nosso = await site.ehOSite(porta).catch(() => false);
-        console.error(chalk.red(nosso
-          ? `O site já está aberto em outra sessão do terminal (porta ${porta}). Use o endereço que ela mostrou, ou feche lá com Ctrl+C e abra de novo. Para um segundo site: --porta ${porta + 1}`
-          : `Erro: a porta ${porta} está em uso por outro programa (use --porta ${porta + 1}, ou --porta 0 para qualquer uma livre)`));
-      });
-      s.servidor.listen(porta, '127.0.0.1', async () => {
-        const voz = s.endereco('/');
-        const chat = s.endereco('/chat');
-        console.log(chalk.green(`Site do Gemini Code${aliado ? ` (começa com o aliado "${paraTerminal(aliado.agente.name)}")` : ''}:`));
-        console.log(`  ${chalk.green(chat)}`);
-        console.log(chalk.dim(`  Tudo nele: conversa, microfone, "Ouvir" nas respostas, foto e vídeo pelo clipe, os aliados no topo e o botão "Modo voz" (a esfera). Direto na esfera: ${voz}`));
-        console.log(chalk.dim('Só neste aparelho (127.0.0.1). A chave no fim do endereço (#t=...) muda a cada vez: não compartilhe. Voz: Chrome ou Edge (no celular, se o Chrome não deixar, o site ouve pelo app Termux:API). As confirmações das ferramentas aparecem na página. Ctrl+C para parar.'));
-        console.log(chalk.dim(`Fotos e vídeos que você mandar ficam em ${path.join(process.cwd(), site.PASTA_RECEBIDA)}, e o que o agente editar aparece na página.`));
-        // v0.52.0: o site só precisa da chave do Gemini — sem ela, a própria página pede
-        try {
-          if (site.chavesPadrao().estado().precisa) console.log(chalk.yellow('Falta a chave da API do Gemini: a página vai pedir (é grátis em aistudio.google.com/apikey). Ou: gemini-code config set-key SUA_CHAVE'));
-        } catch { /* sem config: segue */ }
-        // v0.54.0: instalado mas quebrado (o ffmpeg depois de um "pkg install" pela metade, o pacote do Termux:API sem o app): avisa já, com o conserto
-        { const d = require('../src/diagnosticoMidia'); d.checarMidia().then((e) => { for (const aviso of d.avisosDeMidia(e)) console.log(chalk.yellow(`Aviso: ${aviso}`)); }).catch(() => { /* o diagnóstico nunca atrapalha o site */ }); }
-        const url = flags.voz ? voz : chat;
-        if (flags.abrir && !(await require('../src/abrir').abrir(url))) console.log(chalk.dim('Não consegui abrir o navegador sozinho: copie o endereço acima.'));
-      });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'app': {
+      // v0.59.0: o gemini-code como app no celular (atalho do Termux:Widget, APK, iPhone) — src/appCommands.js
+      const r = await require('../src/appCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
       return;
     }
 
@@ -1293,7 +1280,7 @@ async function main() {
       }
       return console.log(
         'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME | set-fast-model NOME | ' +
-        'set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
+        'set-pensamento auto|economico|baixo|alto | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
         'set-llamacpp-url URL | set-llamacpp-model NOME | set-llamacpp-path CAMINHO | set-llamacpp-ctx TOKENS | set-llamacpp-autostart on|off | set-ollama-model NOME | ' +
         'set-ollama-url URL | set-passphrase | unlock | remove-passphrase | ' +
         'set-guest-passphrase | remove-guest-passphrase | show'
@@ -1312,8 +1299,30 @@ async function main() {
         if (bloquearSeConvidado('geração de imagem (custa cota da API do dono).')) return;
         const r = await designTools.makeImage(prompt, outDir);
         console.log(`Imagem gerada: ${r.outPath}`);
+      } else if (['lista', 'listar', 'exportar', 'app', 'iphone', 'aliado', 'ajuda', 'help', '--help'].includes(sub)) {
+        // v0.59.0: o criador de design pelo terminal (src/designCommands.js)
+        const r = await require('../src/designCommands').executar(rest);
+        imprimirLinhas(r.linhas);
+        if (r.codigo) process.exitCode = r.codigo;
       } else {
-        console.log('Uso: gemini-code design [slides|doc|image] "descrição" [pasta]');
+        // v0.59.0: "gemini-code design [NOME]" abre o criador no navegador (o site sobe aqui, ou a página abre no que já está aberto)
+        const args = sub === 'abrir' ? rest.slice(1) : rest;
+        const f = { _: [] };
+        for (let i = 0; i < args.length; i++) {
+          const a = args[i];
+          if (a === '--sem-abrir') f.semAbrir = true;
+          else if (a === '--porta' && i + 1 < args.length) f.porta = args[++i];
+          else if (a.startsWith('--')) { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(a)}. Veja: gemini-code design ajuda`)); process.exitCode = 1; return; }
+          else f._.push(a);
+        }
+        const porta = f.porta === undefined ? 8765 : Number(f.porta);
+        if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+        let design = null;
+        if (f._[0]) {
+          design = require('../src/design/arquivos').nomeDoArquivo(f._[0]) || require('../src/design/arquivos').slug(f._[0]);
+        }
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/design', porta, abrir: !f.semAbrir, design, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
       }
       return;
     }

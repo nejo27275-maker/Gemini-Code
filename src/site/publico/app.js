@@ -6,6 +6,7 @@
 
   const G = window.GeminiSite;
   const token = G.lerToken();
+  G.registrarApp(); // v0.59.0: o site como app instalável
   const api = G.criarApi(token);
 
   const $ = (id) => document.getElementById(id);

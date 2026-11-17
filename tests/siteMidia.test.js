@@ -332,7 +332,8 @@ test('ferramenta "video" ligada nesta execução: entra no chat comum, nunca ala
   assert.ok(todas.includes('video'));
   assert.ok(!todas.includes('camera') && !todas.includes('saude_registrar'));
   assert.ok(!(await nomes(['read_file'])).includes('video'), 'a lista de um aliado continua a mesma');
-  assert.deepEqual(tools.LIGAVEIS_NA_SESSAO, ['video']);
+  // v0.59.0: e o "design", que o site liga quando a pessoa conversa pela página de design
+  assert.deepEqual(tools.LIGAVEIS_NA_SESSAO, ['video', 'design']);
 });
 
 // ---------------------------------------------------------------------------

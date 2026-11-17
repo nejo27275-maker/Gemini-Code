@@ -11,6 +11,23 @@ const { paraExibir } = require('./ui/textoSeguro');
 
 // v0.41.0: edit_files (várias edições atômicas) também grava — sem estar aqui, furava o /passo.
 const FERRAMENTAS = new Set(['write_file', 'edit_file', 'edit_files']);
+// v0.59.0: a ferramenta "design" também grava (os designs do projeto) quando cria, adiciona, muda ou apaga
+const ACOES_DESIGN = new Set(['criar', 'adicionar', 'mudar', 'remover']);
+const grava = (nome, args) => FERRAMENTAS.has(nome) || (nome === 'design' && args && ACOES_DESIGN.has(args.acao));
+
+/** A prévia de uma chamada da ferramenta design (o que entra, muda ou sai). */
+function previaDesign(args = {}) {
+  const alvo = typeof args.arquivo === 'string' ? args.arquivo : (args.acao === 'criar' ? `novo "${String(args.nome || 'Meu design')}"` : '?');
+  const els = Array.isArray(args.elementos) ? args.elementos : [];
+  const desc = (e) => {
+    if (!e || typeof e !== 'object') return '?';
+    const t = typeof e.texto === 'string' ? ` "${e.texto.length > 60 ? `${e.texto.slice(0, 60)}…` : e.texto}"` : '';
+    return `${e.id ? `${e.id} ` : ''}${e.tipo || ''}${t}`.trim() || '?';
+  };
+  if (args.acao === 'remover') return `design remover em ${alvo}: ${(Array.isArray(args.ids) ? args.ids : []).slice(0, 30).join(', ')}`;
+  if (args.acao === 'criar') return `design criar ${alvo}`;
+  return `design ${args.acao} em ${alvo}${args.quadro ? ` (quadro ${args.quadro})` : ''}: ${els.length} elemento(s)\n${cortar(els.slice(0, 30).map(desc).join('\n'), args.acao === 'mudar' ? '~' : '+')}`;
+}
 const MAX_LINHAS = 12;
 let estado = { ativo: false, perguntar: null };
 
@@ -51,6 +68,7 @@ function diffPrevio(antes, depois) {
 
 /** Texto da prévia mostrada ao usuário. Nunca lança. */
 function previa(nome, args = {}) {
+  if (nome === 'design') return previaDesign(args);
   try {
     if (nome === 'edit_files') {
       const edits = Array.isArray(args.edits) ? args.edits : [];
@@ -84,14 +102,14 @@ function previa(nome, args = {}) {
 
 /** @returns {Promise<{permitido:boolean, motivo?:string}>} */
 async function checar(nome, args) {
-  if (!estado.ativo || !FERRAMENTAS.has(nome)) return { permitido: true };
+  if (!estado.ativo || !grava(nome, args)) return { permitido: true };
   if (!estado.perguntar) return { permitido: false, motivo: 'Recusado: aprovação passo a passo ligada, mas não há terminal para perguntar.' };
   let r;
   try { r = String(await estado.perguntar(`${paraExibir(previa(nome, args))}\nGravar? (s/n/t = sim e desligar o /passo) `)).trim().toLowerCase(); }
   catch { return { permitido: false, motivo: 'Recusado: não foi possível perguntar ao usuário.' }; }
   if (r === 's' || r === 'sim' || r === 'y') return { permitido: true };
   if (r === 't' || r === 'todos') { estado.ativo = false; return { permitido: true }; }
-  const onde = nome === 'edit_files' && args && Array.isArray(args.edits) ? [...new Set(args.edits.map((e) => e && e.path))].join(', ') : args && args.path;
+  const onde = nome === 'edit_files' && args && Array.isArray(args.edits) ? [...new Set(args.edits.map((e) => e && e.path))].join(', ') : nome === 'design' ? `designs/${args.arquivo || ''}` : args && args.path;
   return { permitido: false, motivo: `Recusado pelo usuário: ${nome} em ${onde}. Nada foi gravado. Pergunte o que ele prefere antes de tentar de novo.` };
 }
 

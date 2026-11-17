@@ -26,6 +26,10 @@ const GLOBAIS_NAVEGADOR = [
   'fetch', 'TextDecoder', 'TextEncoder', 'URL', 'Element', 'HTMLElement', 'HTMLInputElement', 'Event',
   'SpeechSynthesisUtterance', 'AudioContext',
   'XMLHttpRequest', // v0.51.0: o envio de foto/vídeo com a barra de progresso (o fetch não informa o progresso do envio)
+  // v0.59.0: o criador de design (desenho, fontes enviadas, salvar no aparelho, exportar) e o app instalável (service worker)
+  'self', 'crypto', 'Image', 'Blob', 'File', 'FileReader', 'FontFace', 'indexedDB', 'PointerEvent', 'getComputedStyle', 'caches',
+  'clients', 'ResizeObserver', 'CSS', 'matchMedia', 'XMLSerializer', 'KeyboardEvent', 'atob', 'btoa', 'Response', 'Request', 'Headers',
+  'CustomEvent', 'ClipboardItem', 'devicePixelRatio', 'globalThis', 'AbortController', 'module',
 ];
 
 module.exports = [

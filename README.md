@@ -85,6 +85,33 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Criador de design, app no celular e menos crédito — v0.59.0
+
+```bash
+gemini-code design                           # criador de design como o Figma, no navegador: a IA vê o quadro e mexe nele
+gemini-code design app ./gemini-design       # o criador sozinho para o iPhone (app da web instalável, salva no aparelho)
+gemini-code app atalho                       # ícones na tela inicial (Termux:Widget) que abrem o Termux e o site
+gemini-code app android                      # os jeitos de ter o app no Android (instalar o site, atalho, APK)
+gemini-code config set-pensamento economico  # gastar bem menos crédito nos passos de ferramenta
+```
+
+- **Design:**
+  - **o que tem:** quadros (celular, post, story...), formas, texto com todas as opções de letra (inclusive a sua
+    fonte), lápis, pincel com pressão, marca-texto, caneta de curvas, borracha, imagens, camadas, alinhar, desfazer;
+  - **exportar:** PNG, SVG, site e o arquivo do design;
+  - **a IA:** vê a imagem do quadro e o muda pela ferramenta `design`. Guia: `docs/DESIGN.md`.
+- **App:**
+  - o site agora é instalável ("Instalar app" no Chrome) e abre mesmo com o gemini-code desligado, dizendo como
+    ligar;
+  - há também o atalho do Termux:Widget e o APK (código em `app/android`, construído pelo GitHub Actions; não foi
+    testado num celular aqui);
+  - o iPhone tem o app da web do criador. Guia: `docs/APP.md`.
+- **Menos crédito, mesmo esforço:**
+  - o pedido mantém o começo igual para o cache do Gemini (90% mais barato nos tokens repetidos);
+  - uma leitura repetida igual não é reenviada;
+  - o modo `economico` pensa à vontade no começo e pouco nos passos de ferramenta;
+  - o `/custo` mostra o cache e o pensamento. Guia: `docs/ECONOMIA.md`.
+
 ## Proteção do celular — v0.58.0
 
 ```bash

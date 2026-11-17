@@ -573,17 +573,31 @@ test('o comando "site" com a porta ocupada: diz quando é o próprio site (em ou
   const porta = () => { const m = /http:\/\/127\.0\.0\.1:(\d+)\/chat#t=/.exec(saida); return m ? Number(m[1]) : null; };
   while (!porta() && Date.now() < fim) await dormir(100);
   assert.ok(porta(), `o primeiro site subiu: ${saida}`);
-  const rodar = (p) => new Promise((resolve) => {
-    const filho = spawn(process.execPath, [CLI, 'site', '--porta', String(p)], { cwd: proj, env: ambiente, stdio: ['ignore', 'pipe', 'pipe'] });
+  const rodar = (p, args = ['site']) => new Promise((resolve) => {
+    const filho = spawn(process.execPath, [CLI, ...args, '--porta', String(p)], { cwd: proj, env: ambiente, stdio: ['ignore', 'pipe', 'pipe'] });
     let erro = '';
+    let out = '';
     filho.stderr.on('data', (d) => { erro += d; });
+    filho.stdout.on('data', (d) => { out += d; });
     const prazo = setTimeout(() => { try { filho.kill('SIGKILL'); } catch { /* já saiu */ } }, 30000);
-    filho.on('close', (codigo) => { clearTimeout(prazo); resolve({ codigo, erro }); });
+    filho.on('close', (codigo) => { clearTimeout(prazo); resolve({ codigo, erro, out }); });
   });
+  // v0.59.0: o site aberto fica anotado (~/.gemini-code/site-aberto.json): o segundo comando mostra (e abre) a página
+  // no site que já está rodando, com a chave dele — é o que o atalho da tela inicial faz quando é tocado de novo
+  const token = /\/chat#t=([A-Za-z0-9_-]+)/.exec(saida)[1];
   const segundo = await rodar(porta());
-  assert.equal(segundo.codigo, 1);
-  assert.match(segundo.erro, new RegExp(`O site já está aberto em outra sessão do terminal \\(porta ${porta()}\\)`));
-  assert.match(segundo.erro, new RegExp(`--porta ${porta() + 1}`));
+  assert.equal(segundo.codigo, 0, segundo.erro);
+  assert.match(segundo.out, /O site já está aberto em outra sessão do terminal/);
+  assert.ok(segundo.out.includes(`http://127.0.0.1:${porta()}/chat#t=${token}`), segundo.out);
+  const design = await rodar(porta(), ['design', '--sem-abrir']);
+  assert.equal(design.codigo, 0, design.erro);
+  assert.ok(design.out.includes(`http://127.0.0.1:${porta()}/design#t=${token}`), design.out);
+  // sem a anotação (um site de uma versão antiga, por exemplo): o aviso de antes
+  fs.rmSync(path.join(HOME, '.gemini-code', 'site-aberto.json'), { force: true });
+  const semAnotacao = await rodar(porta());
+  assert.equal(semAnotacao.codigo, 1);
+  assert.match(semAnotacao.erro, new RegExp(`O site já está aberto em outra sessão do terminal \\(porta ${porta()}\\)`));
+  assert.match(semAnotacao.erro, new RegExp(`--porta ${porta() + 1}`));
   // a porta ocupada por outro programa
   const outro = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<title>Outro programa</title>'); });
   await new Promise((r) => outro.listen(0, '127.0.0.1', r));

@@ -47,6 +47,9 @@ const REDES_PATH = path.join(REDES_DIR, 'redes.json');
 // v0.58.0: a proteção do celular (src/protecao): os apps em que a pessoa confia. Um app nessa lista não é avisado
 // nem neutralizado pela vigilância — se o modelo gravasse aqui, tiraria um app perigoso da vista.
 const PROTECAO_PATH = path.join(HOME_DIR, 'protecao.json');
+// v0.59.0: o site aberto agora (porta, a chave desta execução e o pid; src/siteComando.js), para o atalho do app e o
+// "gemini-code design" abrirem a página no site que já está rodando. Guarda a chave do site: o modelo não lê nem grava.
+const SITE_ABERTO_PATH = path.join(HOME_DIR, 'site-aberto.json');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -72,6 +75,9 @@ const PROTECTED_PATHS = Object.freeze([
   ROUTINES_PATH,
   // v0.58.0: os apps confiáveis da proteção do celular (um app ali some dos avisos e da vigilância)
   PROTECAO_PATH,
+  // v0.59.0: o site aberto (um registro falso mandaria o atalho abrir outra porta)
+  SITE_ABERTO_PATH,
+  `${SITE_ABERTO_PATH}.tmp`,
 ]);
 
 // v0.42.0: pastas inteiras que o modelo não grava. Cada agente pessoal (aliados/<nome>/) guarda as
@@ -97,6 +103,9 @@ const SECRET_PATHS = Object.freeze([
   `${MCP_PATH}.tmp`,
   COWORK_TOKEN_PATH,
   ROUTINE_API_TOKEN_PATH,
+  // v0.59.0: a chave do site aberto (dá a conversa com o agente pelo navegador)
+  SITE_ABERTO_PATH,
+  `${SITE_ABERTO_PATH}.tmp`,
 ]);
 
 // Versão do formato do config.json. v2: config parou de gravar todos os padrões
@@ -356,6 +365,7 @@ module.exports = {
   REDES_DIR,
   REDES_PATH,
   PROTECAO_PATH,
+  SITE_ABERTO_PATH,
   PROTECTED_PATHS,
   PROTECTED_DIRS,
   SECRET_PATHS,

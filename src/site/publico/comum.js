@@ -10,15 +10,23 @@
   // Chave: vem no fragmento (#t=...), que não vai para o servidor nem para log. Sai da barra de endereço e fica só
   // nesta aba (sessionStorage), valendo para as duas páginas do mesmo endereço.
   // ---------------------------------------------------------------------------
+  // v0.59.0: a chave desta execução também fica no localStorage (só deste endereço, 127.0.0.1:porta): o app instalado
+  // (o site na tela inicial) abre sem o #t= e ainda conversa enquanto o mesmo gemini-code estiver rodando. Quando ele
+  // é aberto de novo a chave muda, a antiga recebe 401 e a página pede o endereço novo.
   function lerToken() {
     const m = /[#&]t=([A-Za-z0-9_-]{16,})/.exec(location.hash);
     let t = m ? m[1] : '';
     try {
-      if (t) sessionStorage.setItem('gc-token', t);
-      else t = sessionStorage.getItem('gc-token') || '';
+      if (t) { localStorage.setItem('gc-token', t); sessionStorage.setItem('gc-token', t); } else t = sessionStorage.getItem('gc-token') || localStorage.getItem('gc-token') || '';
     } catch { /* sem armazenamento: fica só em memória */ }
     if (m) history.replaceState(null, '', location.pathname);
     return t;
+  }
+
+  /** v0.59.0: o app instalável (service worker): a página abre mesmo com o gemini-code desligado e diz como ligar. */
+  function registrarApp() {
+    if (!('serviceWorker' in navigator) || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
   }
 
   function criarApi(token) {
@@ -908,7 +916,7 @@
   ]);
 
   window.GeminiSite = Object.freeze({
-    lerToken, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
+    lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,

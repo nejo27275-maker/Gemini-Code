@@ -93,7 +93,9 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
   assert.equal(pre.headers['access-control-allow-origin'], undefined, 'nunca libera CORS');
   assert.equal((await api(porta, '/api/conversa', { texto: 'oi' }, { 'content-type': 'text/plain' })).status, 415);
   assert.equal((await pedir(porta, { metodo: 'POST', caminho: '/api/conversa', corpo: '{quebrado', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` } })).status, 400);
-  assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(70 * 1024) })).status, 413);
+  // v0.59.0: a conversa aceita até 6 MB (a imagem do quadro do criador de design); o texto continua com 16 mil caracteres
+  assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(7 * 1024 * 1024) })).status, 413);
+  assert.equal((await api(porta, '/api/historico', { x: 'x'.repeat(70 * 1024) })).status, 413, 'as outras rotas seguem com 64 KB');
   assert.equal((await api(porta, '/api/conversa', { texto: '   ' })).status, 400);
   assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(16001) })).status, 400);
   assert.equal((await pedir(porta, { metodo: 'POST', caminho: '/api/historico', corpo: '{}', headers: { 'content-type': 'application/json' } })).status, 401, 'o histórico também exige a chave');

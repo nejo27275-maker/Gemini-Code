@@ -1,3 +1,71 @@
+## 0.59.0 — criador de design como o Figma, o app no celular (Android e iPhone) e menos crédito do Gemini
+
+Você pediu um criador da web como o Figma, com mudar as letras e desenhar com caneta, lápis e pincel para a IA
+entender. Pediu também um APK, uma versão para iPhone e que o gemini-code gaste muito menos crédito fazendo o mesmo.
+
+**Novo:**
+- **Criador de design** (`gemini-code design`, o botão **Design** do site; `docs/DESIGN.md`):
+  - **quadros** de celular, tablet, computador, post, story, capa do YouTube e A4;
+  - **formas:** retângulo, elipse, linha e seta, com cantos, borda tracejada e sombra;
+  - **texto** com fonte, tamanho, peso, itálico, sublinhado, riscado, espaço entre letras, altura da linha,
+    alinhamento, maiúsculas e minúsculas, contorno e largura fixa;
+  - **a sua fonte** (TTF, OTF, WOFF), que vai junto no design e nas exportações;
+  - **desenho:** lápis, pincel que engrossa com a pressão da caneta, marca-texto, caneta de curvas como a do Figma e
+    borracha;
+  - **imagens** do aparelho, coladas ou arrastadas;
+  - **mexer:** seleção com alças, girar, encaixe com guias, alinhar e distribuir, camadas (travar, esconder, ordem),
+    copiar e colar, desfazer;
+  - **tela:** zoom com dois dedos, atalhos de teclado;
+  - **salvar e exportar:** salva sozinho; exporta PNG, SVG, site (HTML) e o arquivo do design.
+- **A IA vê o quadro e mexe nele:**
+  - a página manda a imagem do quadro e o estado dele em texto;
+  - a ferramenta `design` (nova, sob demanda) cria, muda, apaga e exporta;
+  - a página recarrega na hora, e desfazer volta ao que era antes da IA;
+  - o aliado **designer** (`gemini-code design aliado`) entende o seu rabisco e transforma em tela de verdade.
+- **App no celular** (`docs/APP.md`):
+  - **o site virou app instalável:** manifesto, ícones desenhados pelo próprio gemini-code e service worker. Com o
+    gemini-code desligado ele abre e diz como ligar;
+  - **`gemini-code app atalho`:** ícones do Termux:Widget;
+  - **o APK do Android:** `app/android`, dois ícones que abrem o Termux e o site, construído pelo workflow
+    "APK do Android";
+  - **`gemini-code app android preparar`** liga o `allow-external-apps`, perguntando antes;
+  - **o criador sozinho para o iPhone** (`gemini-code design app PASTA`): salva no aparelho, usa a sua chave do
+    Gemini e abre sem internet.
+- **O site já aberto é reaproveitado:** um segundo `gemini-code site`/`design` (ou o atalho tocado de novo) abre a
+  página no site que já está rodando, em vez de "porta em uso".
+- **Menos crédito do Gemini, mesmo esforço** (`docs/ECONOMIA.md`):
+  - o começo do pedido fica igual de um passo para o outro (o cache implícito do Gemini cobra 90% menos nos tokens
+    repetidos);
+  - uma leitura repetida com o mesmo resultado não é reenviada;
+  - `config set-pensamento auto|economico|baixo|alto`, com o campo certo para Gemini 3 e 2.5, e de volta sem ele se a
+    API recusar;
+  - o `/custo` mostra os tokens que vieram do cache e os de pensamento.
+
+**Segurança:**
+- **Os designs:**
+  - ficam em `designs/` do projeto, com nomes saneados, sem seguir link e com gravação atômica e `.bak`;
+  - tudo passa por um validador (cores só em hexadecimal, fontes só com letras, imagens e fontes só como `data:` dos
+    tipos certos, números com limite);
+  - o SVG e o site exportados escapam todo texto.
+- **Conflitos:** a página não grava por cima de uma versão que a IA ou outra aba mudou.
+- **O site:**
+  - a CSP continua fechada (agora com fontes `data:`, o manifesto e o service worker, todos do próprio site);
+  - `/api/design/salvar` aceita até 48 MB e a conversa até 6 MB (a imagem do quadro); as outras rotas seguem com
+    64 KB.
+- **O registro do site aberto** (`~/.gemini-code/site-aberto.json`) guarda a chave da execução: o modelo não lê nem
+  grava.
+- **O APK** não tem internet, e o comando que ele pede ao Termux é fixo.
+
+**Corrigido:** uma página com um painel escondido (o atributo `hidden` perdia para o `display` da classe) seguia por
+cima, pegando os toques.
+
+**Não testado de verdade:**
+- o APK não foi construído aqui (sem o Android SDK). O Java compila contra a API do Android nos testes;
+- a economia não foi medida com o Gemini de verdade: os testes conferem o pedido com uma API falsa.
+
+**Testes:** +33 (o criador num Chromium de verdade: desenhar, escrever, trocar a fonte, exportar e a IA mexendo; o app
+sozinho como iPhone).
+
 ## 0.58.0 — proteção do celular: tela preta e controle remoto, anúncios e +18, Wi-Fi, golpes e senhas
 
 Você pediu proteção para ninguém deixar a tela preta, mexer no celular ou bloquear você, e para tirar na hora. Pediu

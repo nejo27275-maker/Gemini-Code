@@ -1,0 +1,30 @@
+# Gemini Code para Android (o lançador)
+
+Dois ícones na tela do celular — **Gemini Code** (a conversa, com voz, foto e vídeo) e **Gemini Design** (o criador
+de design, como o Figma) — que pedem ao Termux para abrir o site do gemini-code. O gemini-code continua rodando no
+Termux; o app só abre. Ele não tem internet, não lê nada do aparelho e não guarda nada.
+
+## Como ter o APK
+
+- **Pelo GitHub**: na aba *Actions* do repositório, o workflow **APK do Android** constrói o APK a cada mudança nesta
+  pasta (ou rode na mão em *Run workflow*). Baixe o artefato **gemini-code-android**.
+- **No computador com o Android SDK**: `ANDROID_HOME=/caminho/do/sdk bash app/android/construir.sh`
+  (o APK sai em `app/android/gemini-code.apk`). Para atualizar sem desinstalar, assine sempre com a mesma chave:
+  `GEMINI_APK_CHAVE=minha.jks GEMINI_APK_APELIDO=eu GEMINI_APK_SENHA=... bash app/android/construir.sh`.
+
+## Como usar
+
+1. Instale o **Termux** (F-Droid ou GitHub) e, nele, o gemini-code. Instale o Termux **antes** deste app.
+2. No Termux, uma vez: `gemini-code app android preparar` (liga o `allow-external-apps`, perguntando antes) e
+   `termux-reload-settings`.
+3. Instale o APK e toque no ícone. Na primeira vez ele pede a permissão **Executar comandos no Termux**: permita.
+4. O Termux abre, o site sobe e o navegador abre a página. Tocar de novo com o site aberto só abre a página.
+
+Sem o APK dá para ter o mesmo de outros dois jeitos: no Chrome, menu ⋮ › **Instalar app** com o site aberto; ou
+`gemini-code app atalho` com o app Termux:Widget.
+
+## O que ele faz, exatamente
+
+O ícone manda o intent `com.termux.RUN_COMMAND` para `com.termux.app.RunCommandService` com o comando fixo
+`bash -lc "gemini-code site --abrir"` (ou `gemini-code design`), numa sessão do terminal na frente. Nenhum texto de
+fora entra no comando.

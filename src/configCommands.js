@@ -130,6 +130,18 @@ function aplicar(sub, args, saveConfig) {
     saveConfig({ confirmarForaDoProjeto: a[0] === 'on' });
     return a[0] === 'on' ? 'Gravar fora da pasta do projeto volta a pedir confirmação.' : 'ATENÇÃO: o agente agora grava em qualquer lugar sem perguntar (inclusive ~/.bashrc).';
   }
+  // v0.59.0: quanto o modelo pensa (src/economia.js) — o pensamento é cobrado como saída, a parte mais cara
+  if (sub === 'set-pensamento') {
+    const { MODOS_PENSAMENTO } = require('./economia');
+    if (!MODOS_PENSAMENTO.includes(a[0])) return 'Uso: gemini-code config set-pensamento auto|economico|baixo|alto   (auto: o modelo decide, esforço máximo — o padrão; economico: pensa no 1º passo de cada pedido e pouco nos passos de ferramenta; baixo/alto: fixo)';
+    saveConfig({ pensamento: a[0] });
+    return {
+      auto: 'Pensamento: o modelo decide (esforço máximo).',
+      economico: 'Pensamento econômico: pensa à vontade no começo de cada pedido e pouco nos passos de ferramenta (bem menos crédito).',
+      baixo: 'Pensamento baixo em tudo: o mais barato (respostas mais rasas em tarefa difícil).',
+      alto: 'Pensamento alto em tudo: o mais caro.',
+    }[a[0]];
+  }
   if (sub === 'set-fallback-model') {
     saveConfig({ fallbackModel: a[0] || '' });
     return a[0] ? `Modelo reserva definido: ${a[0]}` : 'Modelo reserva desligado.';

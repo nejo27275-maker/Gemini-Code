@@ -81,6 +81,9 @@ const PRESETS = Object.freeze({
   // v0.58.0: o guardião — a proteção do celular (apps perigosos, tela preta, DNS contra anúncios e +18, Wi-Fi, golpes)
   // e a engenharia reversa para olhar um APK por dentro antes de instalar
   protecao: Object.freeze(['protecao', 'reversa']),
+  // v0.59.0: o designer — o criador de design (vê o quadro e mexe nele), imagens com IA (pergunta e gasta cota), os
+  // arquivos do projeto (para pôr uma foto num quadro) e a web para referências
+  design: Object.freeze(['design', 'imagem', 'read_file', 'list_dir', 'web_fetch']),
   completo: null,
 });
 const PRESET_PADRAO = 'pesquisa';

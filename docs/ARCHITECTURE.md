@@ -193,6 +193,26 @@ documento é sobre como o código por trás disso está organizado.
   - **`golpes.js`** (link e mensagem), **`senha.js`** (força, HIBP por k-anonimato, gerar), **`index.js`** (o relatório,
     neutralizar/remover/reativar, os confiáveis em `protecao.json`, a vigilância) e **`guardiao.js`** (o aliado).
   - **`src/tools/protecaoTools.js`** (sob demanda) e **`src/protecaoCommands.js`** (`gemini-code protecao`).
+- **v0.59.0** — o criador de design, o app no celular e a economia de crédito:
+  - **`src/site/publico/design-nucleo.js`** (UMD: navegador e Node): a cena, o validador de tudo o que vem de fora, a
+    geometria (caixas, toque, encaixe, alinhar, distribuir, redimensionar girado), os traços (lápis, pincel com
+    pressão, marca-texto, caneta de curvas), o histórico e as exportações (`paraSVG`, `paraHTML`, `resumoParaIA`).
+  - **`src/site/publico/design.{html,css,js}`**: o editor (ferramentas pelo ponteiro, painel de propriedades e
+    camadas, fontes enviadas por `FontFace`, salvar com versão, exportar, a IA). No modo "sozinho" (o app do iPhone)
+    salva no IndexedDB e fala direto com o Gemini.
+  - **`src/design/arquivos.js`** (os designs em `designs/`: nomes, link recusado, gravação atômica com `.bak`,
+    versão por hash) e **`src/design/eventos.js`** (a ferramenta avisa o site).
+  - **`src/tools/criadorTools.js`**: a ferramenta `design` (sob demanda; ligável pelo site).
+  - **`src/site/servidor.js`**: as rotas `/design`, `/manifest.webmanifest`, `/sw.js`, os ícones e `/api/design/*`;
+    a conversa com `design` (a imagem do quadro na memória e o estado em texto) e o evento `design`.
+  - **`src/site/icones.js`** + **`src/png.js`**: os ícones desenhados em código (a esfera) e o PNG/leitor de imagens.
+  - **`src/siteComando.js`**: abrir o site (do `site`, do `design` e dos atalhos) e o registro do site aberto.
+  - **`src/designCommands.js`** (`gemini-code design`: lista, exportar, app sozinho, aliado "designer") e
+    **`src/appCommands.js`** (`gemini-code app`: atalho do Termux:Widget, `android preparar`, iPhone).
+  - **`app/android/`**: o lançador nativo (Java, RUN_COMMAND do Termux), os ícones gerados, `construir.sh` (SDK sem
+    Gradle) e `.github/workflows/apk.yml`.
+  - **`src/economia.js`**: o pensamento por modo (`thinkingLevel`/`thinkingBudget`) e a memória das leituras
+    repetidas; `src/usage.js` conta o cache e o pensamento; `src/gemini.js` e `src/agent.js` usam os dois.
 - **`src/routineRunner.js`** — executor das rotinas: `http-check` e, desde a v0.44.0,
   `agente` (o agente roda sozinho; `src/ui/prompt.js` responde "não" a toda confirmação).
 - Os provedores `llamacpp`, `ollama` e `openai` pedem **sempre** em streaming; o
@@ -360,6 +380,9 @@ extra). Cobertura atual:
 | `install.sh` de verdade num Termux de mentira (v0.54.0): o upgrade antes de tudo, nada colado é engolido, o Node de quem já tem fica, o comando aponta para a pasta, o conhecimento editado não é sobrescrito, a falta do ffmpeg/npm não para, a falha do upgrade para, fora do Termux não mexe em nada | `instalador.test.js` |
 | telefone (v0.55.0): os números como a gente escreve (códigos `*#` e DDD que não existe recusados), os links exatos, a agenda (o igualzinho ganha, sem acento), o Termux:API com scripts de verdade (permissão, prazo, comando plantado), e a ferramenta: só abre com o "sim", nunca diz que enviou, com vários contatos a pessoa escolhe, o direto pergunta sempre (nem regra dispensa), emergência só pelo discador, o SMS pelo stdin, rotina e convidado recusados; o comando e a aliada "secretaria" | `telefone.test.js` |
 | engenharia reversa (v0.57.0): arquivos montados pela especificação (ZIP, APK com manifesto binário e assinatura v1/v2/v3, DEX, PE, ELF de 32 bits big-endian) e conferidos por ferramentas de fora (readelf, objdump, zipfile do Python); um programa de verdade (o Node) igual ao readelf; um JAR compilado na hora pelo javac; os textos iguais aos do `strings`; mais de 25 mil arquivos cortados e adulterados sem erro interno; as travas (segredos, `/proc`, convidado, bomba de descompactação, nomes que enganam a tela); a ferramenta, o comando e o aliado | `reversa.test.js` |
+| criador de design (v0.59.0): nomes saneados, link recusado (pasta e arquivo), versão e conflito, `.bak`; um design hostil vira inofensivo (SVG e site sem script, CSS ou link de fora); limites da cena; a ferramenta `design` (relativo ao quadro, ids, imagem conferida pelos bytes, mover/apagar quadro com o que mora nele, exportar sem sobrescrever, /passo e regras); as rotas do site (CSP, ícones PNG, manifesto, API com chave, 64 KB fora do design, a IA vendo o quadro só na memória, o evento `design`); o site já aberto reaproveitado; o app sozinho; os atalhos; o `allow-external-apps`; o PNG e os ícones; o app de Android (manifesto, comandos fixos, Java compilado contra stubs da API) | `design.test.js` |
+| o criador num Chromium de verdade (v0.59.0): desenhar com o mouse (retângulo, lápis, caneta), escrever, trocar a fonte (inclusive uma enviada), desfazer pelo teclado, exportar o PNG 2x, a IA mexendo pela ferramenta de verdade, o topo no celular e o app sozinho (salva no aparelho; a chave só no cabeçalho; o que a IA manda passa pelo validador) | `designNavegador.test.js` |
+| economia de crédito (v0.59.0): o pensamento por modo e família, a API que recusa (de novo sem, e o modelo anotado), a leitura repetida trocada por um aviso, o começo do pedido igual de um passo para o outro, o cache e o pensamento no `/custo` | `economia.test.js` |
 | proteção do celular (v0.58.0): os leitores com saídas de Android (device_policy com dono e perfil, cmd wifi, ip neigh, appops, lock_settings), a avaliação de cada app (golpe, gerenciador de senhas da loja, acesso remoto, de fábrica, confiável, Termux) e, num Android de mentira atrás do adb falso, os comandos exatos de neutralizar/remover/reativar (o "$" de um componente chega inteiro; um "pacote" com comando não chega), o socorro, o DNS (ligar, validar, voltar sozinho, nada gravado se a rede bloqueia), a rede (aberta, WPS, ARP, portal, interceptação, VPN), link e mensagem (a consulta só pelo endereço fixo, o link nunca aberto), a senha (5 caracteres do SHA-1, nunca na saída), a vigilância (age só no que mudou e veio de fora da loja), a ferramenta (perguntas, rotina, convidado), as regras e o aliado | `protecao.test.js` |
 | holograma (v0.56.0): um observador simulado (a tela, os quatro lados a 45° e o reflexo) confere que cada vista aparece em pé e sem espelhar; com ImageMagick e ffmpeg de verdade, cada ponto da foto, do vídeo e da foto que gira cai onde a conta manda; a moldura (PNG próprio, CRC), o molde da pirâmide em milímetros, o comando, as ferramentas e o modo holograma num Chromium de verdade (as quatro vistas iguais ponto a ponto, a tela acesa, o toque que fala) | `holograma.test.js` |
 | video game (v0.55.0): só IP da própria rede, um RetroArch de mentira por UDP de verdade (status, pausar que não despausa, mensagem limpa, sem resposta não finge), a ferramenta (o que perde progresso pergunta sempre, o modelo não escolhe o endereço, rotina e convidado recusados), os botões (apelidos, limite, o comando do adb exato, um adb de mentira de verdade), o pacote mágico byte a byte recebido por um socket, o cadastro pelo comando e o aliado "gamer" | `jogo.test.js` |

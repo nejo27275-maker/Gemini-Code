@@ -266,9 +266,11 @@ function respostaDePartes(parts) {
   };
 }
 
-function montarBody({ history, tools, systemInstruction }) {
+function montarBody({ history, tools, systemInstruction, pensamento = null }) {
   return {
     contents: history,
+    // v0.59.0: o pensamento por modo (src/economia.js); sem ele, o modelo decide (esforço máximo)
+    ...(pensamento ? { generationConfig: { thinkingConfig: pensamento } } : {}),
     // v0.45.1: esquema JSON completo (MCP) traduzido para o subconjunto que a API aceita — src/schemaGemini.js
     ...(tools && tools.length ? { tools: [{ functionDeclarations: require('./schemaGemini').declaracoesParaGemini(tools) }] } : {}),
     ...(systemInstruction
@@ -313,7 +315,20 @@ async function chatWithTools(args) {
   }
 }
 
-async function chatUmModelo({ modelName, systemInstruction, history, tools, onText, signal }, cfg) {
+async function chatUmModelo(args, cfg) {
+  const economia = require('./economia');
+  const model = args.modelName || cfg.model;
+  const pensamento = economia.configDoPensamento({ modelo: model, passo: Number(args.passo) || 0, modo: cfg.pensamento || 'auto' });
+  try {
+    return await chatUmModeloCom({ ...args, pensamento }, cfg);
+  } catch (err) {
+    // a API não aceitou o pensamento para este modelo: vai de novo sem ele (e não manda mais nesta execução)
+    if (pensamento && !(args.signal && args.signal.aborted) && economia.recusouPensamento(err, model)) return chatUmModeloCom({ ...args, pensamento: null }, cfg);
+    throw err;
+  }
+}
+
+async function chatUmModeloCom({ modelName, systemInstruction, history, tools, onText, signal, pensamento }, cfg) {
   if (!cfg.apiKey) {
     throw new Error(
       'Nenhuma API key configurada. Rode: gemini-code config set-key SUA_CHAVE\n' +
@@ -322,7 +337,7 @@ async function chatUmModelo({ modelName, systemInstruction, history, tools, onTe
   }
 
   const model = modelName || cfg.model;
-  const body = montarBody({ history, tools, systemInstruction });
+  const body = montarBody({ history, tools, systemInstruction, pensamento });
 
   if (onText && cfg.enableStreaming !== false) {
     return chatWithToolsStream({ model, body, apiKey: cfg.apiKey, onText, signal });

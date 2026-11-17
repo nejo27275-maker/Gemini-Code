@@ -1,0 +1,27 @@
+/* sw.js (v0.59.0) — o site do gemini-code como app instalável (no Android: "Instalar app" ou "Adicionar à tela
+ * inicial" no Chrome). Guarda as páginas e os arquivos delas para o app abrir mesmo com o gemini-code desligado: aí a
+ * página mostra como ligar (abrir o Termux e rodar o comando). A API nunca passa por aqui (só GET das nossas páginas):
+ * nada de conversa, chave ou design fica guardado no cache. Rede primeiro: a versão nova do gemini-code vale na hora. */
+'use strict';
+const CACHE = 'gemini-code-0.59.0';
+const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/design', '/design.js',
+  '/design.css', '/design-nucleo.js', '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/icone-mascara-512.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin || !ARQUIVOS.includes(url.pathname)) return;
+  e.respondWith(fetch(req).then((res) => {
+    if (res.ok) { const copia = res.clone(); caches.open(CACHE).then((c) => c.put(url.pathname, copia)).catch(() => {}); }
+    return res;
+  }).catch(() => caches.match(url.pathname).then((r) => r || new Response('O gemini-code não está rodando neste aparelho.', {
+    status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' },
+  }))));
+});

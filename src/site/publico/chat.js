@@ -11,6 +11,7 @@
 
   const G = window.GeminiSite;
   const token = G.lerToken();
+  G.registrarApp(); // v0.59.0: o site como app instalável
   const api = G.criarApi(token);
   const $ = (id) => document.getElementById(id);
   const app = $('app');
@@ -545,6 +546,13 @@
     ev.preventDefault();
     pararDeFalar();
     location.href = `/#t=${encodeURIComponent(token)}`;
+  });
+  // v0.59.0: o criador de design (como o Figma), com a mesma chave
+  $('btn-design').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/design#t=${encodeURIComponent(token)}`;
   });
 
   let aliadoAtual = null;
