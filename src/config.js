@@ -44,6 +44,9 @@ const SAUDE_PATH = path.join(SAUDE_DIR, 'saude.json');
 // cobrir também os temporários da gravação (redes.json.tmp-PID).
 const REDES_DIR = path.join(HOME_DIR, 'redes');
 const REDES_PATH = path.join(REDES_DIR, 'redes.json');
+// v0.58.0: a proteção do celular (src/protecao): os apps em que a pessoa confia. Um app nessa lista não é avisado
+// nem neutralizado pela vigilância — se o modelo gravasse aqui, tiraria um app perigoso da vista.
+const PROTECAO_PATH = path.join(HOME_DIR, 'protecao.json');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -67,6 +70,8 @@ const PROTECTED_PATHS = Object.freeze([
   // v0.44.0: uma rotina pode rodar o agente sozinho, com o pedido e as ferramentas escritos aqui. Se o modelo
   // gravasse este arquivo, agendaria a si mesmo para depois, sem ninguém olhando.
   ROUTINES_PATH,
+  // v0.58.0: os apps confiáveis da proteção do celular (um app ali some dos avisos e da vigilância)
+  PROTECAO_PATH,
 ]);
 
 // v0.42.0: pastas inteiras que o modelo não grava. Cada agente pessoal (aliados/<nome>/) guarda as
@@ -350,6 +355,7 @@ module.exports = {
   SAUDE_PATH,
   REDES_DIR,
   REDES_PATH,
+  PROTECAO_PATH,
   PROTECTED_PATHS,
   PROTECTED_DIRS,
   SECRET_PATHS,

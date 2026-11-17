@@ -177,6 +177,22 @@ documento é sobre como o código por trás disso está organizado.
     `dentro` (um arquivo de dentro do ZIP) e o `desmontar` pelo `objdump`.
   - **`src/tools/reversaTools.js`** (sob demanda) e **`src/reversaCommands.js`** (`gemini-code reversa`, aliado
     "analista"). `src/crc32.js` é o CRC-32 do ZIP e do PNG.
+- **v0.58.0** — a proteção do celular (`src/protecao/`):
+  - **`comum.js`:** os níveis e a nota, os leitores das saídas do Android, `conectarAparelho` (o adb do próprio
+    celular) e `lerScript` (scripts FIXOS com seções `@@`), `textoDeFora` (texto de terceiros limpo) e `textoDaAcao`
+    (para as regras de permissão).
+  - **`aparelho.js`:** getprop, settings, `dumpsys lock_settings` e o `su`, avaliados (atualização, bootloader, root,
+    bloqueio, criptografia, depuração, Play Protect).
+  - **`apps.js`:** os poderes de cada app (sobreposição, acessibilidade, administrador, notificações, teclado, SMS,
+    VPN, instalar, gravar a tela), a origem e o ícone; `avaliarApp`, `planoNeutralizar` (a ordem que funciona contra
+    um golpe que se defende), `desinstalar`, `abrirAdministradores` e `analisarApk` (pela `src/reversa`).
+  - **`dns.js`:** o DNS privado (perfis AdGuard, Cloudflare, CleanBrowsing, Quad9), com o teste da porta 853, a
+    validação do Android, o nome resolvido no aparelho e a volta automática.
+  - **`rede.js`:** `cmd wifi`, `ip route/neigh/addr` ou o Termux:API; o portal (`generate_204`), a interceptação de
+    TLS e o ARP.
+  - **`golpes.js`** (link e mensagem), **`senha.js`** (força, HIBP por k-anonimato, gerar), **`index.js`** (o relatório,
+    neutralizar/remover/reativar, os confiáveis em `protecao.json`, a vigilância) e **`guardiao.js`** (o aliado).
+  - **`src/tools/protecaoTools.js`** (sob demanda) e **`src/protecaoCommands.js`** (`gemini-code protecao`).
 - **`src/routineRunner.js`** — executor das rotinas: `http-check` e, desde a v0.44.0,
   `agente` (o agente roda sozinho; `src/ui/prompt.js` responde "não" a toda confirmação).
 - Os provedores `llamacpp`, `ollama` e `openai` pedem **sempre** em streaming; o
@@ -344,6 +360,7 @@ extra). Cobertura atual:
 | `install.sh` de verdade num Termux de mentira (v0.54.0): o upgrade antes de tudo, nada colado é engolido, o Node de quem já tem fica, o comando aponta para a pasta, o conhecimento editado não é sobrescrito, a falta do ffmpeg/npm não para, a falha do upgrade para, fora do Termux não mexe em nada | `instalador.test.js` |
 | telefone (v0.55.0): os números como a gente escreve (códigos `*#` e DDD que não existe recusados), os links exatos, a agenda (o igualzinho ganha, sem acento), o Termux:API com scripts de verdade (permissão, prazo, comando plantado), e a ferramenta: só abre com o "sim", nunca diz que enviou, com vários contatos a pessoa escolhe, o direto pergunta sempre (nem regra dispensa), emergência só pelo discador, o SMS pelo stdin, rotina e convidado recusados; o comando e a aliada "secretaria" | `telefone.test.js` |
 | engenharia reversa (v0.57.0): arquivos montados pela especificação (ZIP, APK com manifesto binário e assinatura v1/v2/v3, DEX, PE, ELF de 32 bits big-endian) e conferidos por ferramentas de fora (readelf, objdump, zipfile do Python); um programa de verdade (o Node) igual ao readelf; um JAR compilado na hora pelo javac; os textos iguais aos do `strings`; mais de 25 mil arquivos cortados e adulterados sem erro interno; as travas (segredos, `/proc`, convidado, bomba de descompactação, nomes que enganam a tela); a ferramenta, o comando e o aliado | `reversa.test.js` |
+| proteção do celular (v0.58.0): os leitores com saídas de Android (device_policy com dono e perfil, cmd wifi, ip neigh, appops, lock_settings), a avaliação de cada app (golpe, gerenciador de senhas da loja, acesso remoto, de fábrica, confiável, Termux) e, num Android de mentira atrás do adb falso, os comandos exatos de neutralizar/remover/reativar (o "$" de um componente chega inteiro; um "pacote" com comando não chega), o socorro, o DNS (ligar, validar, voltar sozinho, nada gravado se a rede bloqueia), a rede (aberta, WPS, ARP, portal, interceptação, VPN), link e mensagem (a consulta só pelo endereço fixo, o link nunca aberto), a senha (5 caracteres do SHA-1, nunca na saída), a vigilância (age só no que mudou e veio de fora da loja), a ferramenta (perguntas, rotina, convidado), as regras e o aliado | `protecao.test.js` |
 | holograma (v0.56.0): um observador simulado (a tela, os quatro lados a 45° e o reflexo) confere que cada vista aparece em pé e sem espelhar; com ImageMagick e ffmpeg de verdade, cada ponto da foto, do vídeo e da foto que gira cai onde a conta manda; a moldura (PNG próprio, CRC), o molde da pirâmide em milímetros, o comando, as ferramentas e o modo holograma num Chromium de verdade (as quatro vistas iguais ponto a ponto, a tela acesa, o toque que fala) | `holograma.test.js` |
 | video game (v0.55.0): só IP da própria rede, um RetroArch de mentira por UDP de verdade (status, pausar que não despausa, mensagem limpa, sem resposta não finge), a ferramenta (o que perde progresso pergunta sempre, o modelo não escolhe o endereço, rotina e convidado recusados), os botões (apelidos, limite, o comando do adb exato, um adb de mentira de verdade), o pacote mágico byte a byte recebido por um socket, o cadastro pelo comando e o aliado "gamer" | `jogo.test.js` |
 | `HOME` vazio (v0.49.3): a trava do `add-pasta-gravavel`, a pergunta antes de gravar `~/.bashrc` com o projeto na pasta do usuário e os checkpoints usam a pasta do usuário de verdade, não a pasta atual | `pastaDoUsuario.test.js` |

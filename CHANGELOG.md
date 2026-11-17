@@ -1,3 +1,56 @@
+## 0.58.0 — proteção do celular: tela preta e controle remoto, anúncios e +18, Wi-Fi, golpes e senhas
+
+Você pediu proteção para ninguém deixar a tela preta, mexer no celular ou bloquear você, e para tirar na hora. Pediu
+também proteção na web contra anúncios e +18, no Wi-Fi com VPN, e as funções "cyber".
+
+**Novo** (`docs/PROTECAO.md`):
+- **`gemini-code protecao`:** o relatório do celular, com nota de 0 a 100. Ele olha o aparelho (a data da atualização
+  de segurança, o bootloader, o root, a senha de bloqueio, a criptografia, a depuração e o Play Protect), os apps e a
+  rede. Usa o adb do próprio celular, sem root e sem computador, e `protecao ajuda` mostra como ligar uma vez.
+- **Os apps que escurecem a tela, controlam o celular ou bloqueiam você:** para cada app, quem tem sobreposição
+  (a tela preta), acessibilidade (o controle remoto dos golpes), administrador (bloquear, apagar, impedir a
+  desinstalação), leitura de notificações e SMS (os códigos), teclado, VPN e gravação da tela. Também diz de onde o
+  app veio (loja, arquivo, adb) e se ele esconde o ícone. Um golpe instalado por arquivo é PERIGO. Um gerenciador de
+  senhas da Play Store, com os mesmos poderes, é só atenção. AnyDesk e outros apps de acesso remoto são avisados
+  (o golpe da falsa central).
+- **Tirar na hora:**
+  - `neutralizar` tira os poderes e para o app, e dá para desfazer;
+  - `remover` desinstala; se o app for administrador, abre a tela certa para você desmarcar;
+  - `socorro` faz isso com todos os apps em perigo de uma vez;
+  - `vigiar --agir` neutraliza sozinha um app de fora da loja que ganhar poderes perigosos enquanto ela roda, e
+    avisa por notificação.
+- **Web sem anúncios e sem +18:** `protecao dns familia` liga o DNS privado do Android no AdGuard Família, para o
+  celular inteiro. Bloqueia anúncios, golpes e conteúdo adulto, com a Busca Segura. Há também os filtros `anuncios`,
+  `adulto`, `rigoroso`, `seguranca`, `quad9` e `privado`. Antes de ligar, o comando testa a rede; depois, confere se
+  funcionou. Se o celular ficaria sem internet, ele volta sozinho ao que era.
+- **Wi-Fi e VPN:** `protecao rede` diz se o Wi-Fi é aberto ou usa WEP, se o roteador está com WPS e se há um portal de
+  login. Também diz se alguém está no meio das conexões com cadeado (certificado errado), se alguém imita o roteador
+  (ARP), se há VPN e se o DNS é criptografado. `protecao vpn` explica como ligar uma VPN de confiança.
+- **Golpes:**
+  - `protecao link` confere um link sem abrir: banco e governo imitados, letras de outro alfabeto, "1tau", encurtador,
+    APK, e a lista de sites perigosos da Cloudflare;
+  - `protecao mensagem` confere uma mensagem: falso parente, pedido de código, falsa central, instalar app ou
+    compartilhar a tela, taxa dos Correios, prêmio, CPF.
+- **Senhas:** `protecao senha` diz se a senha é forte e se já vazou. Ela é digitada sem aparecer, e só 5 caracteres do
+  código dela saem do celular. `protecao senha gerar` cria uma senha nova.
+- **O aliado "guardiao"** (`protecao aliado`): conversando, pelo chat, pela voz ou pelo site. A ferramenta `protecao`
+  é sob demanda.
+- **O instalador instala o adb** (`android-tools`), que a proteção, a TV e o video game usam. Se o adb falhar, a
+  instalação continua, com aviso.
+
+**Segurança:**
+- Neutralizar e remover perguntam **sempre**, mesmo com uma regra "permitir".
+- O Termux e os apps de fábrica nunca são mexidos.
+- Os apps confiáveis ficam num arquivo que a IA não grava.
+- A senha nunca vai para a IA.
+- O link nunca é aberto.
+- Numa rotina, a proteção só olha. Um convidado do cowork só confere link e mensagem.
+
+**Não testado num celular de verdade:** os testes usam um Android de mentira, que responde como o `pm`, o `appops`, o
+`settings`, o `dumpsys`, o `cmd wifi`, o `ip` e o `ping`.
+
+**Testes:** +35.
+
 ## 0.57.1 — "Tela cheia" nas fotos e vídeos do site, e o CI verde no computador novo do GitHub
 
 **Novo:**

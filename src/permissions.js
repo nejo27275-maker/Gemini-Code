@@ -42,6 +42,8 @@ function alvos(nome, args = {}) {
   // "retroarch pausar", "controle a a start", "ligar pc")
   if (nome === 'telefone') return [require('./telefone').textoDaAcao(String(args.acao || ''), args), JSON.stringify(args)];
   if (nome === 'jogo') return [require('./jogo').textoDaAcao(String(args.acao || ''), args), JSON.stringify(args)];
+  // v0.58.0: na proteção, "neutralizar com.x", "dns_ligar familia", "link site.com"
+  if (nome === 'protecao') return [require('./protecao/comum').textoDaAcao(String(args.acao || ''), args), JSON.stringify(args)];
   if (nome === 'edit_files' && Array.isArray(args.edits)) return args.edits.flatMap((e) => caminhos(e && e.path));
   if (CAMPOS_CAMINHO.has(nome)) return caminhos(args.path || '.');
   return [JSON.stringify(args)];

@@ -22,7 +22,8 @@ const { runOnce } = require('../src/agent');
 const { CONFIG_PATH, HOME_DIR } = config;
 const HOOKS_PATH = path.join(HOME_DIR, 'hooks.json');
 // routines.json (v0.44.0): uma rotina pode rodar o agente sozinho com o pedido escrito nela.
-const PROTECTED_PATHS = ['config.json', 'config.json.bak', 'config.json.tmp', 'mcp.json', 'mcp.json.bak', 'mcp.json.tmp', 'hooks.json', 'cowork-token.txt', 'routine-api-token.txt', 'confianca.json', 'routines.json']
+// protecao.json (v0.58.0): os apps confiáveis da proteção do celular (somem dos avisos e da vigilância).
+const PROTECTED_PATHS = ['config.json', 'config.json.bak', 'config.json.tmp', 'mcp.json', 'mcp.json.bak', 'mcp.json.tmp', 'hooks.json', 'cowork-token.txt', 'routine-api-token.txt', 'confianca.json', 'routines.json', 'protecao.json']
   .map((nome) => path.join(HOME_DIR, nome));
 const semSymlink = process.platform === 'win32';
 const projeto = () => fs.mkdtempSync(path.join(HOME_FALSO, 'projeto-'));

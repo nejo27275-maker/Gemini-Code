@@ -58,6 +58,10 @@ qualquer PC/Linux com Node.js.
 - **Video game** (v0.55.0): `gemini-code jogo aliado` cria o aliado "gamer". Ele pausa, salva e consulta o jogo no
   RetroArch (o emulador), aperta botões de controle num aparelho Android e liga o PC pela rede. PlayStation, Xbox e
   Switch não têm um jeito aberto de controlar: para esses ele diz que não dá. Veja `docs/JOGO.md`.
+- **Proteção do celular** (v0.58.0): `gemini-code protecao` dá uma nota ao seu celular e acha os apps que escurecem a
+  tela, controlam o celular ou bloqueiam você. `protecao socorro` tira os poderes deles na hora. `protecao dns familia`
+  bloqueia anúncios, +18 e golpes no celular inteiro. Também há o Wi-Fi (`rede`, `vpn`), link e mensagem suspeitos e a
+  senha vazada. `gemini-code protecao aliado` cria o aliado "guardiao". Veja `docs/PROTECAO.md`.
 - **Engenharia reversa** (v0.57.0): `gemini-code reversa app.apk` olha por dentro de um APK, de um `.exe`, de um
   programa do Linux, de um JAR (mod de Minecraft) ou de um ZIP, **sem executar nada**: o tipo de verdade, o SHA-256,
   as permissões, quem assinou, o que o código chama do sistema e os sinais que valem um olhar.
@@ -80,6 +84,26 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## Proteção do celular — v0.58.0
+
+```bash
+gemini-code protecao                         # o relatório: aparelho, apps, Wi-Fi e DNS, com nota de 0 a 100
+gemini-code protecao socorro                 # tela preta, celular mexendo sozinho ou bloqueado: neutraliza os apps em PERIGO
+gemini-code protecao vigiar --agir           # tira NA HORA um app de fora da loja que ganhar poderes perigosos
+gemini-code protecao dns familia             # sem anúncios, sem +18 e sem golpes no celular inteiro (volta sozinho se der errado)
+gemini-code protecao rede                    # o Wi-Fi: sem senha, WPS, alguém no meio, alguém imitando o roteador, VPN
+gemini-code protecao link URL                # isto é golpe? (o link não é aberto)
+gemini-code protecao mensagem "TEXTO"        # falso parente, falsa central, código, taxa, prêmio...
+gemini-code protecao senha                   # forte? vazou? (digitada sem aparecer; só 5 caracteres do código dela saem)
+gemini-code protecao aliado                  # cria o aliado "guardiao" (pelo chat, pela voz e pelo site)
+```
+
+- **Precisa do adb do próprio celular** (sem root, sem computador) para olhar os apps: `gemini-code protecao ajuda`
+  mostra como ligar, uma vez.
+- **Pergunta antes de mudar:** neutralizar e remover perguntam sempre. Nada disso vale para o Termux nem para apps de
+  fábrica, e neutralizar é reversível (`protecao reativar`).
+- **Não é um antivírus:** ela vê os poderes e a origem dos apps, e diz os sinais. Guia: `docs/PROTECAO.md`.
 
 ## Engenharia reversa (só de leitura) — v0.57.0
 

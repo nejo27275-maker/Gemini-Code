@@ -8,6 +8,7 @@
 #    enquanto eles rodam não é engolido;
 #  - instala também o ffmpeg e o ImageMagick (editar vídeo e foto), sem parar se eles falharem;
 #  - quem já tem o Node instalado não tem o Node trocado.
+# v0.58.0: instala também o adb (android-tools), sem parar se ele falhar.
 set -e
 
 if [ -z "${PREFIX:-}" ] || ! command -v pkg >/dev/null 2>&1; then
@@ -32,6 +33,11 @@ pkg install "${PKG_OPCOES[@]}" git termux-api </dev/null
 echo "== Instalando o ffmpeg e o ImageMagick (editar vídeo e foto) =="
 pkg install "${PKG_OPCOES[@]}" ffmpeg imagemagick </dev/null \
   || echo "Aviso: não deu para instalar o ffmpeg/ImageMagick agora. O resto funciona; tente depois: pkg install ffmpeg imagemagick"
+
+# v0.58.0: o adb do próprio celular (a proteção do celular, a TV e o video game usam), sem parar se falhar
+echo "== Instalando o adb (proteção do celular, TV e video game) =="
+pkg install "${PKG_OPCOES[@]}" android-tools </dev/null \
+  || echo "Aviso: não deu para instalar o adb agora. O resto funciona; tente depois: pkg install android-tools"
 
 echo "== Instalando dependências do gemini-code =="
 cd "$(dirname "$0")"

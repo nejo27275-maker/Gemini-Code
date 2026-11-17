@@ -78,6 +78,9 @@ const PRESETS = Object.freeze({
   // v0.57.0: o analista — engenharia reversa só de leitura (o que um arquivo, programa ou APK é por dentro), os
   // arquivos de texto do projeto e a web para conferir um nome ou um SHA-256
   reversa: Object.freeze(['reversa', ...FERRAMENTAS_LEITURA, 'web_fetch']),
+  // v0.58.0: o guardião — a proteção do celular (apps perigosos, tela preta, DNS contra anúncios e +18, Wi-Fi, golpes)
+  // e a engenharia reversa para olhar um APK por dentro antes de instalar
+  protecao: Object.freeze(['protecao', 'reversa']),
   completo: null,
 });
 const PRESET_PADRAO = 'pesquisa';

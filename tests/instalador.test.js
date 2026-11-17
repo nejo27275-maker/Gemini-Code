@@ -48,6 +48,7 @@ function termuxFalso({ comNode = true } = {}) {
     'if IFS= read -r linha; then echo "ENGOLIU: $linha" >> "$REGISTRO"; fi',
     'case "$1" in upgrade) [ -n "$FALHAR_UPGRADE" ] && exit 1;; esac',
     'case "$*" in *ffmpeg*) [ -n "$FALHAR_MIDIA" ] && exit 1;; esac',
+    'case "$*" in *android-tools*) [ -n "$FALHAR_ADB" ] && exit 1;; esac',
   ].join('\n'));
   falso('dpkg', 'if IFS= read -r linha; then echo "ENGOLIU: $linha" >> "$REGISTRO"; fi');
   falso('npm', 'if IFS= read -r linha; then echo "ENGOLIU: $linha" >> "$REGISTRO"; fi\n[ -n "$FALHAR_NPM" ] && exit 1');
@@ -76,6 +77,7 @@ test('install.sh num Termux de mentira: "pkg upgrade" primeiro, nada colado é e
   assert.match(c[1], /^dpkg --configure -a$/, 'termina o que ficou pela metade');
   assert.ok(c.indexOf(c.find((x) => /^pkg install .*ffmpeg imagemagick$/.test(x))) > 1, 'o ffmpeg e o ImageMagick só depois do upgrade');
   assert.ok(c.some((x) => /^pkg install .* git termux-api$/.test(x)));
+  assert.ok(c.indexOf(c.find((x) => /^pkg install .* android-tools$/.test(x))) > 1, 'o adb (v0.58.0) só depois do upgrade');
   assert.ok(!c.some((x) => /nodejs/.test(x)), 'já tem Node: não troca o Node da pessoa');
   assert.ok(c.some((x) => /^npm install --omit=dev/.test(x)));
   assert.deepEqual(c.filter((x) => x.startsWith('ENGOLIU')), [], 'o que foi colado no terminal não foi engolido');
@@ -96,11 +98,12 @@ test('install.sh num Termux de mentira: "pkg upgrade" primeiro, nada colado é e
   assert.equal(fs.readFileSync(meu, 'utf8'), 'meu conhecimento');
 });
 
-test('install.sh: sem o ffmpeg/ImageMagick e sem o npm a instalação termina (com aviso); sem o upgrade, para', { skip: pular, timeout: 180000 }, () => {
+test('install.sh: sem o ffmpeg/ImageMagick, o adb e o npm a instalação termina (com aviso); sem o upgrade, para', { skip: pular, timeout: 180000 }, () => {
   const t = termuxFalso();
-  const r = t.rodar({ FALHAR_MIDIA: '1', FALHAR_NPM: '1' });
+  const r = t.rodar({ FALHAR_MIDIA: '1', FALHAR_NPM: '1', FALHAR_ADB: '1' });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /Aviso: não deu para instalar o ffmpeg\/ImageMagick agora/);
+  assert.match(r.stdout, /Aviso: não deu para instalar o adb agora/);
   assert.match(r.stdout, /Aviso: o npm install falhou/);
   assert.match(r.stdout, /Instalação concluída/);
 
