@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- O lançador do Gemini Code (v0.59.0): dois ícones (Gemini Code e Gemini Design) que pedem ao Termux para abrir o
-     site do gemini-code. O app não tem internet nem lê nada: só a permissão de pedir um comando ao Termux. -->
+<!-- O lançador do Gemini Code (v0.59.0; v0.63.0: Xadrez, Bíblia e Automações): ícones que pedem ao Termux para abrir
+     uma página do site do gemini-code, cada um com um comando fixo. O app não tem internet nem lê nada: só a permissão
+     de pedir um comando ao Termux. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.geminicode.app"
-    android:versionCode="59"
-    android:versionName="0.59.0">
+    android:versionCode="63"
+    android:versionName="0.63.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -41,6 +42,51 @@
             android:name=".AbrirDesign"
             android:exported="true"
             android:label="@string/nome_design"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".AbrirXadrez"
+            android:exported="true"
+            android:label="@string/nome_xadrez"
+            android:icon="@mipmap/ic_xadrez"
+            android:roundIcon="@mipmap/ic_xadrez"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".AbrirBiblia"
+            android:exported="true"
+            android:label="@string/nome_biblia"
+            android:icon="@mipmap/ic_biblia"
+            android:roundIcon="@mipmap/ic_biblia"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".AbrirAutomacoes"
+            android:exported="true"
+            android:label="@string/nome_automacoes"
+            android:icon="@mipmap/ic_automacoes"
+            android:roundIcon="@mipmap/ic_automacoes"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity="">

@@ -120,4 +120,110 @@ function icone(n, { mascaravel = false } = {}) {
   return cache.get(chave);
 }
 
-module.exports = { icone, desenhar };
+// ---------------------------------------------------------------------------
+// v0.63.0: os ícones dos outros atalhos (o xadrez, a Bíblia e as automações). O mesmo fundo azul-noite, com um
+// símbolo feito de formas simples. Cada forma é uma distância com sinal (negativa dentro), então a borda sai lisa
+// com uma conta por pixel, sem amostrar o pixel 16 vezes.
+// ---------------------------------------------------------------------------
+function sdCaixa(x, y, cx, cy, hw, hh, r = 0) {
+  const qx = Math.abs(x - cx) - hw + r;
+  const qy = Math.abs(y - cy) - hh + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+const sdCirculo = (x, y, cx, cy, r) => Math.hypot(x - cx, y - cy) - r;
+function sdSegmento(x, y, ax, ay, bx, by, largura) {
+  const pax = x - ax;
+  const pay = y - ay;
+  const bax = bx - ax;
+  const bay = by - ay;
+  const h = limitar((pax * bax + pay * bay) / (bax * bax + bay * bay));
+  return Math.hypot(pax - bax * h, pay - bay * h) - largura / 2;
+}
+/** Um trapézio em pé (centrado em x = 0): meia largura w0 em y0 e w1 em y1. */
+function sdTrapezio(x, y, y0, y1, w0, w1) {
+  const t = limitar((y - y0) / (y1 - y0));
+  const k = Math.hypot(1, (w1 - w0) / (y1 - y0)); // a inclinação do lado
+  return Math.max((Math.abs(x) - (w0 + (w1 - w0) * t)) / k, y0 - y, y - y1);
+}
+
+const BRANCO = [248, 250, 252];
+const CIANO = [103, 232, 249];
+const VIOLETA_ESCURO = [91, 33, 182];
+const NOITE = [12, 16, 34];
+const OURO = [251, 191, 36];
+
+// o peão: cabeça, gola, corpo e base
+const sdPeao = (u, v) => Math.min(sdCirculo(u, v, 0, -0.43, 0.2), sdCaixa(u, v, 0, -0.18, 0.21, 0.055, 0.04),
+  sdTrapezio(u, v, -0.16, 0.42, 0.12, 0.3), sdCaixa(u, v, 0, 0.53, 0.42, 0.1, 0.06));
+const sdCruz = (u, v) => Math.min(sdCaixa(u, v, -0.04, -0.08, 0.085, 0.5, 0.03), sdCaixa(u, v, -0.04, -0.27, 0.33, 0.085, 0.03));
+
+/** As camadas de cada símbolo, pintadas em ordem: a forma (em unidades de -1 a 1) e a cor (fixa ou por ponto). */
+const SIMBOLOS = Object.freeze({
+  // um tabuleiro 4 x 4 com um peão na frente
+  xadrez: [
+    { forma: (u, v) => sdCaixa(u, v, 0, 0, 0.95, 0.95, 0.14), cor: (u, v) => ((Math.floor((u + 0.95) / 0.475) + Math.floor((v + 0.95) / 0.475)) % 2 ? VIOLETA_ESCURO : [56, 189, 248]) },
+    { forma: (u, v) => sdPeao(u, v) - 0.075, cor: NOITE },
+    { forma: sdPeao, cor: BRANCO },
+  ],
+  // um livro (as páginas aparecendo) com a cruz dourada
+  biblia: [
+    { forma: (u, v) => sdCaixa(u, v, 0.1, 0.08, 0.64, 0.86, 0.1), cor: [254, 243, 199] },
+    { forma: (u, v) => sdCaixa(u, v, -0.04, -0.04, 0.66, 0.88, 0.12), cor: (u, v) => [misturar(109, 72, (v + 1) / 2), misturar(98, 52, (v + 1) / 2), misturar(244, 199, (v + 1) / 2)] },
+    { forma: (u, v) => sdCaixa(u, v, -0.6, -0.04, 0.035, 0.8, 0.02), cor: [139, 128, 249] },
+    { forma: sdCruz, cor: OURO },
+  ],
+  // três nós ligados: o gatilho em cima, o "sim" (verde) e o "não" (vermelho) embaixo
+  automacoes: [
+    { forma: (u, v) => Math.min(sdSegmento(u, v, 0, -0.5, -0.53, 0.5, 0.14), sdSegmento(u, v, 0, -0.5, 0.53, 0.5, 0.14)), cor: [148, 163, 184] },
+    { forma: (u, v) => sdCaixa(u, v, 0, -0.55, 0.42, 0.3, 0.11), cor: CIANO },
+    { forma: (u, v) => sdCaixa(u, v, -0.53, 0.55, 0.42, 0.3, 0.11), cor: [74, 222, 128] },
+    { forma: (u, v) => sdCaixa(u, v, 0.53, 0.55, 0.42, 0.3, 0.11), cor: [248, 113, 113] },
+    // o "play" no gatilho: um triângulo deitado (o trapézio com os eixos trocados), a ponta para a direita
+    { forma: (u, v) => sdTrapezio(v + 0.55, u, -0.13, 0.17, 0.16, 0), cor: NOITE },
+  ],
+});
+
+/** RGBA de um ícone de símbolo n x n. */
+function desenharSimbolo(tipo, n, { mascaravel = false } = {}) {
+  const camadas = SIMBOLOS[tipo];
+  if (!camadas) throw new Error(`ícone desconhecido: ${tipo}`);
+  const px = new Uint8ClampedArray(n * n * 4);
+  const c = n / 2;
+  // o símbolo vai de -1 a 1 em unidades de H pixels; no adaptável, dentro da área que nenhum formato corta
+  const H = n * (mascaravel ? 0.22 : 0.3);
+  const canto = mascaravel ? 0 : n * 0.22;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const fx = x + 0.5;
+      const fy = y + 0.5;
+      const fundo = mascaravel ? 1 : limitar(0.5 - sdCaixa(fx, fy, c, c, c, c, canto));
+      if (fundo <= 0) continue;
+      const t = fy / n;
+      let cor = [misturar(14, 30, t), misturar(18, 16, t), misturar(38, 64, t)];
+      const u = (fx - c) / H;
+      const v = (fy - c) / H;
+      for (const k of camadas) {
+        const a = limitar(0.5 - k.forma(u, v) * H);
+        if (a <= 0) continue;
+        const cc = typeof k.cor === 'function' ? k.cor(u, v) : k.cor;
+        cor = [misturar(cor[0], cc[0], a), misturar(cor[1], cc[1], a), misturar(cor[2], cc[2], a)];
+      }
+      const i = (y * n + x) * 4;
+      px[i] = cor[0];
+      px[i + 1] = cor[1];
+      px[i + 2] = cor[2];
+      px[i + 3] = 255 * fundo;
+    }
+  }
+  return px;
+}
+
+/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia' ou 'automacoes'. */
+function iconeDe(tipo, n, { mascaravel = false } = {}) {
+  if (tipo === 'esfera') return icone(n, { mascaravel });
+  const chave = `${tipo}:${n}:${mascaravel}`;
+  if (!cache.has(chave)) cache.set(chave, pngRgba(n, n, desenharSimbolo(tipo, n, { mascaravel })));
+  return cache.get(chave);
+}
+
+module.exports = { icone, desenhar, iconeDe, desenharSimbolo, SIMBOLOS };

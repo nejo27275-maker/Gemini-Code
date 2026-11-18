@@ -288,7 +288,29 @@ async function executeRede(routine, { store, cliente, log = (m) => console.log(m
   return result;
 }
 
-function createRoutineRunner({ store, maxRetries = 2, baseRetryMs = 500, now = () => new Date(), allowPrivateTargets = process.env.ROUTINE_ALLOW_PRIVATE_TARGETS === '1', agente = {}, adb = {}, lembrete = {}, rede = {} } = {}) {
+// ---------------------------------------------------------------------------
+// v0.63.0: ação "fluxo" — uma automação por nós (src/automacoes), uma vez, sem repetir
+// ---------------------------------------------------------------------------
+async function executeFluxo(routine, {
+  store = null,
+  executar = (f, o) => require('./automacoes/motor').executar(f, o),
+} = {}) {
+  const action = require('./routines').validarAcao(routine.action);
+  const s = store || require('./automacoes/fluxos').criarStore();
+  const f = s.obter(action.id);
+  if (!f) throw new Error(`A automação "${action.id}" não existe mais (apague esta rotina).`);
+  const r = await executar(f, { origem: 'agendador' });
+  try { s.registrarExecucao(f.id, { ...r, origem: 'agendador' }); } catch { /* sem histórico: a rotina ainda registra */ }
+  if (f.gatilho && f.gatilho.tipo === 'uma_vez') { try { s.terminouUmaVez(f.id); } catch { /* ignora */ } }
+  const passos = r.passos.map((p) => ({ no: p.no, ok: p.ok, ...(p.resumo ? { resumo: p.resumo } : {}), ...(p.erro ? { erro: p.erro } : {}) }));
+  if (!r.ok) {
+    const message = `A automação "${f.nome}" parou: ${r.erro}`;
+    throw Object.assign(new Error(message), { result: { ok: false, message, passos, durationMs: r.ms, checkedAt: new Date().toISOString() } });
+  }
+  return { ok: true, message: `Automação "${f.nome}": ${r.passos.length} passo(s) feito(s).`, passos, durationMs: r.ms, checkedAt: new Date().toISOString() };
+}
+
+function createRoutineRunner({ store, maxRetries = 2, baseRetryMs = 500, now = () => new Date(), allowPrivateTargets = process.env.ROUTINE_ALLOW_PRIVATE_TARGETS === '1', agente = {}, adb = {}, lembrete = {}, rede = {}, fluxo = {} } = {}) {
   if (!store) throw new Error('O executor precisa de um armazenamento de rotinas.');
   const inFlight = new Set();
 
@@ -317,6 +339,7 @@ function createRoutineRunner({ store, maxRetries = 2, baseRetryMs = 500, now = (
           else if (routine.action.type === 'adb') result = await executeAdb(routine, adb);
           else if (routine.action.type === 'lembrete') result = await executeLembrete(routine, lembrete);
           else if (routine.action.type === 'rede') result = await executeRede(routine, rede);
+          else if (routine.action.type === 'fluxo') result = await executeFluxo(routine, fluxo);
           else throw new Error(`Executor não implementado: ${routine.action.type}`);
           execution.attempts.push({ number: attempt + 1, ok: true, finishedAt: now().toISOString() });
           break;
@@ -401,4 +424,4 @@ function createRoutineRunner({ store, maxRetries = 2, baseRetryMs = 500, now = (
   return { execute, tick, start, inFlight };
 }
 
-module.exports = { createRoutineRunner, executeHttpCheck, executeAgente, executeAdb, executeLembrete, executeRede, notificarSistema, ensurePublicTarget, privateAddress, zonedMinuteKey, INSTRUCAO_ROTINA };
+module.exports = { createRoutineRunner, executeHttpCheck, executeAgente, executeAdb, executeLembrete, executeRede, executeFluxo, notificarSistema, ensurePublicTarget, privateAddress, zonedMinuteKey, INSTRUCAO_ROTINA };

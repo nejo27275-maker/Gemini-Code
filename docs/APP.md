@@ -1,4 +1,4 @@
-# O Gemini Code como app no celular — v0.59.0
+# O Gemini Code como app no celular — v0.59.0 (v0.63.0: Xadrez, Bíblia e Automações)
 
 O app é o site do gemini-code (a conversa com voz, foto e vídeo, os aliados e o criador de design). O gemini-code
 roda no Termux; o app é a janela. Há quatro jeitos de ter o ícone na tela, do mais simples ao mais completo.
@@ -11,7 +11,8 @@ gemini-code site --abrir
 
 No Chrome: menu ⋮ › **Instalar app** (ou "Adicionar à tela inicial").
 
-- O site abre em tela cheia, com ícone próprio e atalhos (Design, Conversa, Voz) ao segurar o ícone.
+- O site abre em tela cheia, com ícone próprio. Segurando o ícone aparecem os atalhos: Design, Xadrez, Bíblia,
+  Automações, Conversa e Voz. Os do xadrez, da Bíblia e das automações têm o desenho deles.
 - O manifesto, os ícones e o service worker vêm do próprio gemini-code.
 - **Com o gemini-code desligado,** o app ainda abre (as páginas ficam guardadas) e mostra como ligar: o botão
   **Abrir o Termux** e o comando.
@@ -24,8 +25,10 @@ No Chrome: menu ⋮ › **Instalar app** (ou "Adicionar à tela inicial").
 gemini-code app atalho
 ```
 
-- **O que ele cria:** três atalhos em `~/.shortcuts` (Gemini Code, Gemini Design e Gemini Voz), cada um com o ícone
-  da esfera.
+- **O que ele cria:** seis atalhos em `~/.shortcuts`, cada um com o seu ícone:
+  - Gemini Code, Gemini Design e Gemini Voz, com a esfera;
+  - Gemini Xadrez (o tabuleiro), Gemini Bíblia (o livro com a cruz) e Gemini Automações (os nós).
+- **Quem já tinha os atalhos:** rode `gemini-code app atalho` de novo para ganhar os três novos.
 - **Para usar:** instale o app **Termux:Widget** (da mesma loja do Termux), segure o dedo na tela inicial › Widgets ›
   Termux:Widget.
 - **O toque** abre o Termux e o site; se o site já estiver aberto, só abre a página nele.
@@ -33,12 +36,23 @@ gemini-code app atalho
 
 ## 3. O APK do Gemini Code (Android)
 
-Dois ícones de app de verdade, **Gemini Code** e **Gemini Design**, que pedem ao Termux para abrir o site. O código
-está em `app/android/` (Java, sem bibliotecas).
+Cinco ícones de app de verdade, que pedem ao Termux para abrir o site, cada um numa página. O código está em
+`app/android/` (Java, sem bibliotecas).
+
+| Ícone | O comando (fixo) | Abre |
+|---|---|---|
+| Gemini Code | `gemini-code site --abrir` | a conversa (chat, voz, foto e vídeo) |
+| Gemini Design | `gemini-code design` | o criador de design |
+| Gemini Xadrez (v0.63.0) | `gemini-code xadrez` | o tabuleiro: a máquina, o professor e a IA |
+| Gemini Bíblia (v0.63.0) | `gemini-code biblia` | ler, ouvir, o versículo do dia e o plano |
+| Gemini Automações (v0.63.0) | `gemini-code automacao` | o editor de automações por nós |
 
 - **O que o app pode:** não tem internet, não lê nada do aparelho e só pede a permissão "Executar comandos no
   Termux".
-- **O comando é fixo:** `gemini-code site --abrir` ou `gemini-code design`. Nenhum texto de fora entra nele.
+- **O comando é fixo:** nenhum texto de fora entra nele.
+- **Com o site já aberto,** o ícone só abre a página nele (não sobe outro).
+- **Atualizar:** instale o APK novo por cima. Se ele foi assinado com outra chave (a de teste muda a cada
+  construção), o Android pede para desinstalar o anterior antes. A permissão do Termux é pedida de novo.
 
 Como ter o APK:
 
@@ -56,9 +70,11 @@ termux-reload-settings
 
 Instale o Termux **antes** do APK. Na primeira vez, o app pede a permissão: toque em **Permitir**.
 
-**Ainda não construído nem testado num celular:** este ambiente não tem o Android SDK. Os testes compilam o código
-Java contra a API do Android (stubs), conferem o manifesto, o script e os ícones. O APK de verdade sai do workflow do
-GitHub.
+**Ainda não construído nem testado num celular:** este ambiente não tem o Android SDK.
+
+- **O que os testes fazem:** compilam o código Java contra a API do Android (stubs) e conferem o manifesto, o script
+  e os ícones. Cada ícone citado no manifesto é gerado, e cada rótulo existe.
+- **O APK de verdade** sai do workflow do GitHub.
 
 ## 4. iPhone e iPad
 

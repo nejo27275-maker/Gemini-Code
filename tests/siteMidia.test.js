@@ -334,8 +334,9 @@ test('ferramenta "video" ligada nesta execução: entra no chat comum, nunca ala
   assert.ok(!(await nomes(['read_file'])).includes('video'), 'a lista de um aliado continua a mesma');
   // v0.59.0: e o "design", que o site liga quando a pessoa conversa pela página de design; v0.61.0: e o "xadrez",
   // pela página de xadrez (só calcula e desenha no tabuleiro dela); v0.62.0: e a "biblia" (só o texto; nunca a
-  // "biblia_plano", que é pessoal) pela página da Bíblia
-  assert.deepEqual(tools.LIGAVEIS_NA_SESSAO, ['video', 'design', 'xadrez', 'biblia']);
+  // "biblia_plano", que é pessoal) pela página da Bíblia; v0.63.0: e a "automacao" (só propõe; nunca salva, ativa
+  // nem roda) pela página de automações
+  assert.deepEqual(tools.LIGAVEIS_NA_SESSAO, ['video', 'design', 'xadrez', 'biblia', 'automacao']);
 });
 
 // ---------------------------------------------------------------------------

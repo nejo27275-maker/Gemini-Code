@@ -1,0 +1,356 @@
+// src/automacoes/fluxos.js (v0.63.0) — as automações por nós: o que é uma automação válida (o gatilho, os nós e as
+// ligações, sem laços: ela sempre termina), os modelos prontos e onde ficam (~/.gemini-code/automacoes, em
+// PROTECTED_DIRS: o modelo nunca grava uma automação). Agendar é criar uma rotina "fluxo" (src/routines.js) com o
+// gatilho dela: o serviço de rotinas (gemini-code routines service) roda no horário.
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const { TIPOS, limpar } = require('./nos');
+
+const ID_OK = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const NO_OK = /^[a-z0-9_-]{1,20}$/;
+const MAX_NOS = 40;
+const MAX_FLUXOS = 100;
+const MAX_EXECUCOES = 300;
+const GATILHOS = Object.freeze(['manual', 'uma_vez', 'diario', 'intervalo']);
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+function comStatus(status, msg, extra = {}) { return Object.assign(new Error(msg), { status, ...extra }); }
+
+// ---------------------------------------------------------------------------
+// O gatilho
+// ---------------------------------------------------------------------------
+/** manual (só quando a pessoa manda), uma_vez (data e hora), diario (HH:MM, dias opcionais) ou intervalo (minutos). */
+function validarGatilho(g, { agora = new Date(), exigirFuturo = false } = {}) {
+  if (g === undefined || g === null) return { tipo: 'manual' };
+  if (typeof g !== 'object' || Array.isArray(g)) throw new Error('gatilho inválido');
+  switch (g.tipo) {
+    case undefined:
+    case 'manual':
+      return { tipo: 'manual' };
+    case 'uma_vez': {
+      const d = typeof g.quando === 'string' ? new Date(g.quando) : null;
+      if (!d || !Number.isFinite(d.getTime())) throw new Error('gatilho "uma vez": falta a data e a hora');
+      if (exigirFuturo && d.getTime() <= agora.getTime()) throw new Error('gatilho "uma vez": a data já passou — escolha outra');
+      return { tipo: 'uma_vez', quando: d.toISOString() };
+    }
+    case 'diario': {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(g.hora || ''))) throw new Error('gatilho "todo dia": a hora é HH:MM (ex.: 07:30)');
+      let dias = null;
+      if (g.dias !== undefined && g.dias !== null) {
+        if (!Array.isArray(g.dias) || !g.dias.length || !g.dias.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) throw new Error('gatilho "todo dia": os dias vão de 0 (domingo) a 6 (sábado)');
+        dias = [...new Set(g.dias)].sort((a, b) => a - b);
+        if (dias.length === 7) dias = null;
+      }
+      return { tipo: 'diario', hora: g.hora, ...(dias ? { dias } : {}) };
+    }
+    case 'intervalo': {
+      const n = Number(g.minutos);
+      if (!Number.isInteger(n) || n < 5 || n > 10080) throw new Error('gatilho "a cada": de 5 minutos a 7 dias (10080 minutos)');
+      return { tipo: 'intervalo', minutos: n };
+    }
+    default:
+      throw new Error(`gatilho desconhecido (use: ${GATILHOS.join(', ')})`);
+  }
+}
+
+/** O gatilho como gatilho de rotina (src/routines.js). null para o manual. */
+function gatilhoDaRotina(g, timezone) {
+  if (g.tipo === 'uma_vez') return { type: 'once', runAt: g.quando, timezone };
+  if (g.tipo === 'intervalo') return { type: 'interval', intervalMs: g.minutos * 60000, timezone };
+  if (g.tipo === 'diario') {
+    const [hh, mm] = g.hora.split(':').map(Number);
+    return { type: 'cron', expression: `${mm} ${hh} * * ${g.dias ? g.dias.join(',') : '*'}`, timezone };
+  }
+  return null;
+}
+
+/** "todo dia às 07:00", "a cada 15 minutos", "uma vez, em 18/11/2026 21:00"... */
+function textoDoGatilho(g) {
+  if (!g || g.tipo === 'manual') return 'só quando você mandar rodar';
+  if (g.tipo === 'uma_vez') return `uma vez, em ${new Date(g.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`;
+  if (g.tipo === 'diario') return `todo dia às ${g.hora}${g.dias ? ` (${g.dias.map((d) => DIAS[d]).join(', ')})` : ''}`;
+  if (g.minutos % 60 === 0) return g.minutos === 60 ? 'a cada hora' : `a cada ${g.minutos / 60} horas`;
+  return `a cada ${g.minutos} minutos`;
+}
+
+// ---------------------------------------------------------------------------
+// A automação inteira
+// ---------------------------------------------------------------------------
+/**
+ * Confere tudo o que vem de fora (a página, um arquivo, a proposta da IA): nome, gatilho, cada nó pelo tipo dele, as
+ * ligações e que não há laço. Devolve só os campos conhecidos.
+ */
+function validarFluxo(entrada, { agora } = {}) {
+  if (!entrada || typeof entrada !== 'object' || Array.isArray(entrada)) throw new Error('automação inválida');
+  const nome = limpar(entrada.nome, 81);
+  if (!nome) throw new Error('falta o nome da automação');
+  if (nome.length > 80) throw new Error('o nome passa de 80 letras');
+  const id = entrada.id === undefined || entrada.id === null || entrada.id === '' ? null : String(entrada.id);
+  if (id !== null && !ID_OK.test(id)) throw new Error('id da automação inválido');
+  const descricao = limpar(entrada.descricao || '', 300);
+  const gatilho = validarGatilho(entrada.gatilho, { agora });
+  if (!Array.isArray(entrada.nos) || !entrada.nos.length) throw new Error('a automação precisa de pelo menos um nó');
+  if (entrada.nos.length > MAX_NOS) throw new Error(`no máximo ${MAX_NOS} nós`);
+  const nos = [];
+  const ids = new Set();
+  const pos = (v) => (Number.isFinite(Number(v)) ? Math.max(-5000, Math.min(5000, Math.round(Number(v)))) : 0);
+  entrada.nos.forEach((n, i) => {
+    const onde = `nó ${i + 1}`;
+    if (!n || typeof n !== 'object' || Array.isArray(n)) throw new Error(`${onde}: inválido`);
+    if (!NO_OK.test(String(n.id || ''))) throw new Error(`${onde}: o id é de 1 a 20 letras minúsculas, números, - ou _`);
+    if (ids.has(n.id)) throw new Error(`${onde}: id repetido (${n.id})`);
+    ids.add(n.id);
+    if (!Object.prototype.hasOwnProperty.call(TIPOS, n.tipo)) throw new Error(`${onde} (${n.id}): tipo desconhecido (tipos: ${Object.keys(TIPOS).join(', ')})`);
+    const tipo = TIPOS[n.tipo];
+    let config;
+    try { config = tipo.validar(n.config && typeof n.config === 'object' && !Array.isArray(n.config) ? n.config : {}); } catch (e) { throw new Error(`${onde} (${n.id}, ${tipo.nome}): ${e.message}`, { cause: e }); }
+    const no = { id: n.id, tipo: n.tipo, config, x: pos(n.x), y: pos(n.y) };
+    if (n.tipo === 'condicao') { no.sim = n.sim || null; no.nao = n.nao || null; } else no.proximo = n.proximo || null;
+    nos.push(no);
+  });
+  for (const no of nos) {
+    for (const k of ['proximo', 'sim', 'nao']) {
+      if (no[k] === undefined || no[k] === null) continue;
+      if (typeof no[k] !== 'string' || !ids.has(no[k])) throw new Error(`nó ${no.id}: "${k}" aponta para um nó que não existe`);
+    }
+  }
+  const inicio = entrada.inicio === undefined || entrada.inicio === null || entrada.inicio === '' ? nos[0].id : String(entrada.inicio);
+  if (!ids.has(inicio)) throw new Error('"inicio" aponta para um nó que não existe');
+  // sem laço: toda automação termina
+  const porId = new Map(nos.map((n) => [n.id, n]));
+  const estado = new Map();
+  const visitar = (nid, caminho) => {
+    if (estado.get(nid) === 2) return;
+    if (estado.get(nid) === 1) throw new Error(`a automação tem um laço (${[...caminho, nid].join(' → ')}): ela precisa terminar`);
+    estado.set(nid, 1);
+    const n = porId.get(nid);
+    for (const k of ['proximo', 'sim', 'nao']) if (n[k]) visitar(n[k], [...caminho, nid]);
+    estado.set(nid, 2);
+  };
+  for (const n of nos) visitar(n.id, []);
+  return { ...(id ? { id } : {}), nome, ...(descricao ? { descricao } : {}), gatilho, inicio, nos };
+}
+
+/** Um texto curto da automação (para a lista, para a IA): o gatilho e a sequência dos nós a partir do início. */
+function resumoDoFluxo(f) {
+  const porId = new Map(f.nos.map((n) => [n.id, n]));
+  const linhas = [`${f.nome} — ${textoDoGatilho(f.gatilho)}`];
+  const vistos = new Set();
+  const andar = (nid, recuo) => {
+    if (!nid || vistos.has(nid) || vistos.size > 60) return;
+    vistos.add(nid);
+    const n = porId.get(nid);
+    const conf = Object.entries(n.config).map(([k, v]) => `${k}: ${typeof v === 'string' ? v.slice(0, 80) : JSON.stringify(v).slice(0, 80)}`).join('; ');
+    linhas.push(`${'  '.repeat(recuo)}- ${n.id} (${TIPOS[n.tipo].nome})${conf ? `: ${conf}` : ''}`);
+    if (n.tipo === 'condicao') {
+      linhas.push(`${'  '.repeat(recuo + 1)}se sim:`);
+      andar(n.sim, recuo + 2);
+      linhas.push(`${'  '.repeat(recuo + 1)}se não:`);
+      andar(n.nao, recuo + 2);
+    } else andar(n.proximo, recuo);
+  };
+  andar(f.inicio, 0);
+  return linhas.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Modelos prontos (a pessoa ajusta e salva)
+// ---------------------------------------------------------------------------
+const emMinutos = (min, agora = new Date()) => new Date(agora.getTime() + min * 60000).toISOString();
+const MODELOS = Object.freeze({
+  'versiculo-manha': () => ({
+    nome: 'Versículo do dia de manhã', descricao: 'Todo dia às 7h, uma notificação com o versículo do dia (precisa da Bíblia instalada).',
+    gatilho: { tipo: 'diario', hora: '07:00' },
+    nos: [
+      { id: 'versiculo', tipo: 'biblia', config: {}, proximo: 'avisar', x: 40, y: 40 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Versículo do dia', texto: '{{versiculo.referencia}} — {{versiculo.texto}}' }, x: 40, y: 200 },
+    ],
+  }),
+  'site-fora': () => ({
+    nome: 'Avisar se o site cair', descricao: 'A cada 15 minutos abre o site e avisa se ele não respondeu bem.',
+    gatilho: { tipo: 'intervalo', minutos: 15 },
+    nos: [
+      { id: 'site', tipo: 'http', config: { url: 'https://exemplo.com.br/', metodo: 'GET' }, proximo: 'caiu', x: 40, y: 40 },
+      { id: 'caiu', tipo: 'condicao', config: { valor: '{{site.ok}}', operador: 'igual', comparar: 'false' }, sim: 'avisar', nao: null, x: 40, y: 200 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'O site caiu', texto: 'O site respondeu {{site.status}} às {{agora.hora}}.' }, x: 40, y: 360 },
+    ],
+  }),
+  'downloads-antivirus': () => ({
+    nome: 'Antivírus nos downloads', descricao: 'Todo dia às 21h verifica os downloads e avisa se achar perigo.',
+    gatilho: { tipo: 'diario', hora: '21:00' },
+    nos: [
+      { id: 'varrer', tipo: 'antivirus', config: {}, proximo: 'achou', x: 40, y: 40 },
+      { id: 'achou', tipo: 'condicao', config: { valor: '{{varrer.perigo}}', operador: 'maior', comparar: '0' }, sim: 'avisar', nao: null, x: 40, y: 200 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Antivírus', texto: '{{varrer.resumo}}. Veja: gemini-code antivirus downloads' }, x: 40, y: 360 },
+    ],
+  }),
+  'resumo-agente': () => ({
+    nome: 'Resumo do projeto de manhã', descricao: 'Todo dia às 8h o agente olha a pasta do projeto (só lendo) e manda um resumo.',
+    gatilho: { tipo: 'diario', hora: '08:00', dias: [1, 2, 3, 4, 5] },
+    nos: [
+      { id: 'resumo', tipo: 'agente', config: { prompt: 'Olhe a pasta do projeto e diga em até 3 linhas o que tem de novo ou pendente (arquivos TODO, anotações). Não mude nada.' }, proximo: 'avisar', x: 40, y: 40 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Resumo do projeto', texto: '{{resumo.texto}}' }, x: 40, y: 200 },
+    ],
+  }),
+  agua: () => ({
+    nome: 'Beber água', descricao: 'A cada 2 horas, um lembrete para beber água.',
+    gatilho: { tipo: 'intervalo', minutos: 120 },
+    nos: [{ id: 'avisar', tipo: 'notificar', config: { titulo: 'Água', texto: 'Hora de beber um copo de água.' }, x: 40, y: 40 }],
+  }),
+  depois: (agora = new Date()) => ({
+    nome: 'Me lembrar depois', descricao: 'Uma vez só, daqui a 30 minutos (mude a hora).',
+    gatilho: { tipo: 'uma_vez', quando: emMinutos(30, agora) },
+    nos: [{ id: 'avisar', tipo: 'notificar', config: { titulo: 'Lembrete', texto: 'Escreva aqui o que é para lembrar.' }, x: 40, y: 40 }],
+  }),
+});
+const NOMES_MODELOS = Object.freeze(Object.fromEntries(Object.entries(MODELOS).map(([k, f]) => [k, f().nome])));
+
+// ---------------------------------------------------------------------------
+// Onde ficam
+// ---------------------------------------------------------------------------
+const slug = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'automacao';
+const versaoDe = (f) => crypto.createHash('sha256').update(JSON.stringify({ n: f.nome, d: f.descricao || '', g: f.gatilho, i: f.inicio, nos: f.nos })).digest('hex').slice(0, 16);
+
+/**
+ * @param {{ pasta?: string, rotinas?: object, timezone?: string, agora?: () => Date }} [o]
+ */
+function criarStore({ pasta = null, rotinas = null, timezone = null, agora = () => new Date() } = {}) {
+  const dir = () => pasta || require('../config').AUTOMACOES_DIR;
+  const arquivo = () => path.join(dir(), 'fluxos.json');
+  const arquivoExec = () => path.join(dir(), 'execucoes.json');
+  const rot = () => rotinas || require('../routines').createRoutineStore();
+  const fuso = () => timezone || require('../routines').DEFAULT_TIMEZONE;
+
+  function lerJson(p, padrao) {
+    try {
+      const st = fs.lstatSync(p);
+      if (!st.isFile() || st.size > 8 * 1024 * 1024) return padrao;
+      return JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch { return padrao; }
+  }
+  function gravarJson(p, valor) {
+    fs.mkdirSync(dir(), { recursive: true, mode: 0o700 });
+    const tmp = `${p}.tmp-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
+    fs.writeFileSync(tmp, JSON.stringify(valor, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, p);
+  }
+  const lerTudo = () => { const d = lerJson(arquivo(), null); return d && Array.isArray(d.fluxos) ? d.fluxos.filter((f) => f && ID_OK.test(String(f.id))) : []; };
+  const gravarTudo = (lista) => gravarJson(arquivo(), { versao: 1, fluxos: lista });
+
+  function listar() { return lerTudo(); }
+  function obter(id) { return lerTudo().find((f) => f.id === String(id)) || null; }
+
+  function desagendar(f) {
+    if (!f || !f.rotinaId) return;
+    try { rot().pause(f.rotinaId); } catch { /* já pausada */ }
+    try { rot().remove(f.rotinaId); } catch { /* já removida */ }
+  }
+  function agendar(f) {
+    const trigger = gatilhoDaRotina(validarGatilho(f.gatilho, { agora: agora(), exigirFuturo: true }), fuso());
+    if (!trigger) throw comStatus(400, 'esta automação só roda quando você manda (gatilho manual): mude o gatilho para agendar');
+    const r = rot().create({ name: `Automação: ${f.nome}`.slice(0, 120), trigger, action: { type: 'fluxo', id: f.id }, category: 'automacoes' });
+    rot().activate(r.id);
+    return r.id;
+  }
+
+  /** Salva (nova ou trocando). `versao`: a que a página abriu (outra no disco = conflito). */
+  function salvar(entrada, { versao = null } = {}) {
+    const v = validarFluxo(entrada, { agora: agora() });
+    const lista = lerTudo();
+    const atual = v.id ? lista.find((f) => f.id === v.id) : null;
+    if (v.id && !atual) throw comStatus(404, `a automação "${v.id}" não existe mais`);
+    if (atual && versao && versao !== atual.versao) throw comStatus(409, 'a automação mudou desde que você abriu (em outra página ou no terminal): recarregue', { conflito: true });
+    if (!atual && lista.length >= MAX_FLUXOS) throw comStatus(400, `no máximo ${MAX_FLUXOS} automações`);
+    let id = v.id;
+    if (!id) {
+      const base = slug(v.nome);
+      id = base;
+      for (let n = 2; lista.some((f) => f.id === id); n++) id = `${base}-${n}`;
+    }
+    const quando = agora().toISOString();
+    const novo = { ...v, id, ativo: atual ? atual.ativo : false, rotinaId: atual ? atual.rotinaId : null, criadoEm: atual ? atual.criadoEm : quando, alteradoEm: quando };
+    novo.versao = versaoDe(novo);
+    // ativa, com o gatilho mudado: agenda de novo (manual pausa)
+    if (atual && atual.ativo && JSON.stringify(atual.gatilho) !== JSON.stringify(novo.gatilho)) {
+      desagendar(atual);
+      novo.rotinaId = null;
+      novo.ativo = false;
+      if (novo.gatilho.tipo !== 'manual') { novo.rotinaId = agendar(novo); novo.ativo = true; }
+    }
+    gravarTudo(atual ? lista.map((f) => (f.id === id ? novo : f)) : [...lista, novo]);
+    return novo;
+  }
+
+  function remover(id) {
+    const f = obter(id);
+    if (!f) throw comStatus(404, 'essa automação não existe');
+    desagendar(f);
+    gravarTudo(lerTudo().filter((x) => x.id !== f.id));
+    return f;
+  }
+
+  function ativar(id) {
+    const f = obter(id);
+    if (!f) throw comStatus(404, 'essa automação não existe');
+    desagendar(f);
+    const rotinaId = agendar(f);
+    const novo = { ...f, ativo: true, rotinaId };
+    gravarTudo(lerTudo().map((x) => (x.id === f.id ? novo : x)));
+    return novo;
+  }
+
+  function pausar(id) {
+    const f = obter(id);
+    if (!f) throw comStatus(404, 'essa automação não existe');
+    desagendar(f);
+    const novo = { ...f, ativo: false, rotinaId: null };
+    gravarTudo(lerTudo().map((x) => (x.id === f.id ? novo : x)));
+    return novo;
+  }
+
+  /** Depois de rodar a de "uma vez": não está mais agendada (a rotina também se encerra). */
+  function terminouUmaVez(id) {
+    const f = obter(id);
+    if (!f) return;
+    gravarTudo(lerTudo().map((x) => (x.id === f.id ? { ...f, ativo: false, rotinaId: null } : x)));
+  }
+
+  function registrarExecucao(id, r) {
+    const lista = lerJson(arquivoExec(), []);
+    const atual = Array.isArray(lista) ? lista : [];
+    atual.push({
+      fluxo: String(id), em: agora().toISOString(), origem: r.origem || 'manual', ok: Boolean(r.ok), ms: r.ms || 0,
+      ...(r.erro ? { erro: limpar(r.erro, 300) } : {}),
+      passos: (r.passos || []).slice(0, 100).map((p) => ({ no: p.no, tipo: p.tipo, ok: p.ok, ms: p.ms, ...(p.resumo ? { resumo: limpar(p.resumo, 300) } : {}), ...(p.erro ? { erro: limpar(p.erro, 300) } : {}), ...(p.caminho ? { caminho: p.caminho } : {}) })),
+    });
+    gravarJson(arquivoExec(), atual.slice(-MAX_EXECUCOES));
+  }
+  function execucoes(id = null, max = 20) {
+    const lista = lerJson(arquivoExec(), []);
+    return (Array.isArray(lista) ? lista : []).filter((e) => !id || e.fluxo === String(id)).slice(-max).reverse();
+  }
+
+  return { listar, obter, salvar, remover, ativar, pausar, terminouUmaVez, registrarExecucao, execucoes };
+}
+
+/** Um modelo pronto, com as opções da pessoa (hora, url, minutos, quando). */
+function modelo(id, { hora, url, minutos, quando, nome } = {}, agora = new Date()) {
+  const fabrica = MODELOS[id];
+  if (!fabrica) throw new Error(`modelo desconhecido (modelos: ${Object.keys(MODELOS).join(', ')})`);
+  const f = fabrica(agora);
+  if (nome) f.nome = String(nome).slice(0, 80);
+  if (hora && f.gatilho.tipo === 'diario') f.gatilho.hora = hora;
+  if (minutos && f.gatilho.tipo === 'intervalo') f.gatilho.minutos = Number(minutos);
+  if (quando && f.gatilho.tipo === 'uma_vez') f.gatilho.quando = quando;
+  if (url) { const n = f.nos.find((x) => x.tipo === 'http'); if (n) n.config.url = url; }
+  return validarFluxo(f, { agora });
+}
+
+module.exports = {
+  validarGatilho, gatilhoDaRotina, textoDoGatilho, validarFluxo, resumoDoFluxo, criarStore, modelo, versaoDe,
+  MODELOS, NOMES_MODELOS, GATILHOS, ID_OK, MAX_NOS, MAX_FLUXOS,
+};

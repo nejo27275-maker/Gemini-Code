@@ -1,8 +1,15 @@
 # Gemini Code para Android (o lançador)
 
-Dois ícones na tela do celular — **Gemini Code** (a conversa, com voz, foto e vídeo) e **Gemini Design** (o criador
-de design, como o Figma) — que pedem ao Termux para abrir o site do gemini-code. O gemini-code continua rodando no
-Termux; o app só abre. Ele não tem internet, não lê nada do aparelho e não guarda nada.
+Cinco ícones na tela do celular, que pedem ao Termux para abrir o site do gemini-code:
+
+- **Gemini Code:** a conversa, com voz, foto e vídeo.
+- **Gemini Design:** o criador de design, como o Figma.
+- **Gemini Xadrez:** jogar e aprender.
+- **Gemini Bíblia:** ler, ouvir e o plano de leitura.
+- **Gemini Automações:** os nós que rodam sozinhos, agora ou depois.
+
+O gemini-code continua rodando no Termux; o app só abre. Ele não tem internet, não lê nada do aparelho e não guarda
+nada.
 
 ## Como ter o APK
 
@@ -26,5 +33,5 @@ Sem o APK dá para ter o mesmo de outros dois jeitos: no Chrome, menu ⋮ › **
 ## O que ele faz, exatamente
 
 O ícone manda o intent `com.termux.RUN_COMMAND` para `com.termux.app.RunCommandService` com o comando fixo
-`bash -lc "gemini-code site --abrir"` (ou `gemini-code design`), numa sessão do terminal na frente. Nenhum texto de
-fora entra no comando.
+`bash -lc "gemini-code site --abrir"` (ou `gemini-code design`, `gemini-code xadrez`, `gemini-code biblia`,
+`gemini-code automacao`), numa sessão do terminal na frente. Nenhum texto de fora entra no comando.

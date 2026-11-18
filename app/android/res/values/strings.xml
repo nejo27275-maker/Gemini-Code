@@ -2,4 +2,7 @@
 <resources>
     <string name="nome">Gemini Code</string>
     <string name="nome_design">Gemini Design</string>
+    <string name="nome_xadrez">Gemini Xadrez</string>
+    <string name="nome_biblia">Gemini Bíblia</string>
+    <string name="nome_automacoes">Gemini Automações</string>
 </resources>

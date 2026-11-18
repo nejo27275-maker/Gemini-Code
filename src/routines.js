@@ -244,14 +244,23 @@ function validarAcaoRede(action) {
   return out;
 }
 
+// v0.63.0: rotina "fluxo" — roda uma automação por nós (src/automacoes). A rotina só guarda o id: o que a automação faz
+// fica no arquivo dela (AUTOMACOES_DIR, protegido) e é conferido de novo a cada execução.
+function validarAcaoFluxo(action) {
+  const id = String(action.id || '');
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) throw new Error('A rotina de automação precisa do id da automação.');
+  return { type: 'fluxo', id };
+}
+
 function validarAcao(action) {
   if (!action || typeof action !== 'object' || Array.isArray(action)) throw new Error('A rotina precisa de uma ação válida.');
+  if (action.type === 'fluxo') return validarAcaoFluxo(action);
   if (action.type === 'agente') return validarAcaoAgente(action);
   if (action.type === 'adb') return validarAcaoAdb(action);
   if (action.type === 'lembrete') return validarAcaoLembrete(action);
   if (action.type === 'rede') return validarAcaoRede(action);
   if (action.type !== 'http-check') {
-    throw new Error('Ação inválida. Use http-check (verificar um site), agente (o agente faz uma tarefa sozinho), adb (comandos para a TV/celular), lembrete (uma notificação no horário) ou rede (um post agendado nas redes sociais).');
+    throw new Error('Ação inválida. Use http-check (verificar um site), agente (o agente faz uma tarefa sozinho), adb (comandos para a TV/celular), lembrete (uma notificação no horário), rede (um post agendado nas redes sociais) ou fluxo (uma automação por nós).');
   }
   let url;
   try { url = new URL(action.url); } catch { throw new Error('URL inválida para a ação http-check.'); }

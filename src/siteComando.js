@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const PAGINAS = Object.freeze(['/', '/chat', '/design', '/xadrez', '/biblia']); // v0.61.0: o xadrez; v0.62.0: a Bíblia
+const PAGINAS = Object.freeze(['/', '/chat', '/design', '/xadrez', '/biblia', '/automacoes']); // v0.61.0: o xadrez; v0.62.0: a Bíblia; v0.63.0: as automações
 const TOKEN_OK = /^[A-Za-z0-9_-]{16,200}$/;
 
 const registro = () => require('./config').SITE_ABERTO_PATH;
@@ -60,7 +60,7 @@ function enderecoDe({ porta, token, pagina = '/chat', design = null }) {
 /**
  * Abre o site (ou a página pedida no site que já está aberto).
  * @param {object} o
- * @param {'/'|'/chat'|'/design'|'/xadrez'|'/biblia'} [o.pagina]
+ * @param {'/'|'/chat'|'/design'|'/xadrez'|'/biblia'|'/automacoes'} [o.pagina]
  * @param {number} [o.porta]
  * @param {boolean} [o.abrir] abre o navegador
  * @param {object|null} [o.aliado] { store, agente } (começa com esse aliado)
@@ -98,7 +98,7 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
       if (anotado && anotado.porta === porta) {
         // v0.59.0: abre a página pedida no site que já está rodando (a chave dele está anotada)
         const url = enderecoDe({ porta, token: anotado.token, pagina, design });
-        saida.ok(`O site já está aberto em outra sessão do terminal. ${{ '/design': 'Design', '/xadrez': 'Xadrez', '/biblia': 'Bíblia' }[pagina] || 'Página'}:`);
+        saida.ok(`O site já está aberto em outra sessão do terminal. ${{ '/design': 'Design', '/xadrez': 'Xadrez', '/biblia': 'Bíblia', '/automacoes': 'Automações' }[pagina] || 'Página'}:`);
         saida.ok(`  ${url}`);
         if (aliado) saida.aviso('O aliado pedido não muda o site que já está aberto: troque pelo topo da página.');
         if (abrir && !(await abrirUrl(url))) saida.dim('Não consegui abrir o navegador sozinho: copie o endereço acima.');
@@ -118,7 +118,8 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
       const des = s.endereco('/design', { design });
       const xad = s.endereco('/xadrez');
       const bib = s.endereco('/biblia');
-      const principal = { '/design': des, '/xadrez': xad, '/biblia': bib, '/': voz }[pagina] || chat;
+      const aut = s.endereco('/automacoes');
+      const principal = { '/design': des, '/xadrez': xad, '/biblia': bib, '/automacoes': aut, '/': voz }[pagina] || chat;
       saida.ok(`Site do Gemini Code${aliado ? ` (começa com o aliado "${aliado.agente.name}")` : ''}:`);
       saida.ok(`  ${principal}`);
       saida.dim(`Tudo nele: conversa, microfone, "Ouvir" nas respostas, foto e vídeo pelo clipe, os aliados no topo, o botão "Modo voz" (a esfera) e o "Design" (como o Figma).${pagina === '/chat' ? '' : ` Chat: ${chat}`}`);
@@ -126,6 +127,7 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
       if (pagina !== '/design') saida.dim(`Criador de design: ${des}`);
       if (pagina !== '/xadrez') saida.dim(`Xadrez (jogar e aprender): ${xad}`);
       if (pagina !== '/biblia') saida.dim(`Bíblia (ler, ouvir e planos de leitura): ${bib}`);
+      if (pagina !== '/automacoes') saida.dim(`Automações por nós (agora ou depois): ${aut}`);
       saida.dim('Só neste aparelho (127.0.0.1). A chave no fim do endereço (#t=...) muda a cada vez: não compartilhe. Voz: Chrome ou Edge (no celular, se o Chrome não deixar, o site ouve pelo app Termux:API). As confirmações das ferramentas aparecem na página. Ctrl+C para parar.');
       saida.dim(`Fotos e vídeos que você mandar ficam em ${path.join(process.cwd(), site.PASTA_RECEBIDA)}; os designs, em ${path.join(process.cwd(), 'designs')}.`);
       saida.dim('Como app: no Chrome do celular, menu ⋮ › "Instalar app" (ou "Adicionar à tela inicial"). Atalho que abre o Termux e o site: gemini-code app atalho');

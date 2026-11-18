@@ -85,6 +85,23 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Automações por nós — v0.63.0
+
+```bash
+gemini-code automacao                        # o editor de nós no navegador: montar, rodar agora, agendar e a IA ajudando
+gemini-code automacao criar agua --minutos 60 --ativar     # um modelo pronto, já agendado
+gemini-code automacao rodar ID               # roda agora e mostra cada nó
+gemini-code routines service                 # deixe ligado: é ele que roda o que foi agendado
+```
+
+- **Como o n8n:**
+  - **Os gatilhos:** agora, numa data, todo dia numa hora, ou a cada X minutos.
+  - **Os nós:** avisar, esperar, abrir um site, "Se", agente (IA), versículo do dia, antivírus nos downloads,
+    TV/celular e anotar.
+  - **O resultado de um nó** entra nos próximos com `{{no.campo}}`.
+- **A IA monta, você confere:** descreva ("todo dia às 7h me mande o versículo do dia") e a proposta aparece no
+  quadro como rascunho. Só você salva e ativa. Guia: `docs/AUTOMACOES.md`.
+
 ## Bíblia — v0.62.0
 
 ```bash

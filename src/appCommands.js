@@ -24,6 +24,10 @@ const ATALHOS = Object.freeze([
   { nome: 'Gemini Code', comando: 'gemini-code site --abrir', o: 'a conversa (chat, voz, foto e vídeo)' },
   { nome: 'Gemini Design', comando: 'gemini-code design', o: 'o criador de design (como o Figma)' },
   { nome: 'Gemini Voz', comando: 'gemini-code site --voz --abrir', o: 'direto no modo voz (a esfera)' },
+  // v0.63.0: o xadrez, a Bíblia e as automações, cada um com o seu ícone (src/site/icones.js)
+  { nome: 'Gemini Xadrez', comando: 'gemini-code xadrez', o: 'o xadrez (jogar, aprender e a IA)', icone: 'xadrez' },
+  { nome: 'Gemini Bíblia', comando: 'gemini-code biblia', o: 'a Bíblia (ler, ouvir, versículo do dia, plano)', icone: 'biblia' },
+  { nome: 'Gemini Automações', comando: 'gemini-code automacao', o: 'as automações por nós (agora ou depois)', icone: 'automacoes' },
 ]);
 
 /** Não grava através de link (a pasta de atalhos é da pessoa, mas um link ali levaria a escrita para outro lugar). */
@@ -41,12 +45,12 @@ function criarAtalhos({ home, prefix = process.env.PREFIX } = {}) {
   pastaComum(dir);
   pastaComum(icones);
   const shell = prefix && path.isAbsolute(prefix) ? path.join(prefix, 'bin', 'sh') : '/bin/sh';
-  const { icone } = require('./site/icones');
+  const { iconeDe } = require('./site/icones');
   const feitos = [];
   const pulados = [];
   for (const a of ATALHOS) {
     const arq = path.join(dir, a.nome);
-    const texto = `#!${shell}\n${MARCA} (v0.59.0): abre ${a.o}\ncd "$HOME" || exit 1\nexec ${a.comando}\n`;
+    const texto = `#!${shell}\n${MARCA}: abre ${a.o}\ncd "$HOME" || exit 1\nexec ${a.comando}\n`;
     let st = null;
     try { st = fs.lstatSync(arq); } catch { /* não existe */ }
     if (st) {
@@ -56,7 +60,7 @@ function criarAtalhos({ home, prefix = process.env.PREFIX } = {}) {
     } else fs.writeFileSync(arq, texto, { mode: 0o700, flag: 'wx' });
     fs.chmodSync(arq, 0o700);
     const png = path.join(icones, `${a.nome}.png`);
-    try { fs.writeFileSync(png, icone(192), { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    try { fs.writeFileSync(png, iconeDe(a.icone || 'esfera', 192), { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
     feitos.push(a);
   }
   return { dir, feitos, pulados };

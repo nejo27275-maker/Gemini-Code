@@ -1,3 +1,56 @@
+## 0.63.0 — automações por nós: o gemini-code trabalha sozinho, agora ou depois
+
+Você pediu "nodes" para fazer uma ação automática na mesma hora ou depois.
+
+**Novo** (`docs/AUTOMACOES.md`):
+- **O editor de nós** (`gemini-code automacao`, o botão "Automações" no chat do site e o atalho do app), como o n8n:
+  - os nós ligados por linhas; o **+** de um nó adiciona o próximo, e o "Se" tem **+ sim** e **+ não**;
+  - arrastar os nós e o fundo; zoom com Ctrl+roda ou com dois dedos (pinça) no celular; "ver tudo";
+  - o painel do nó escolhido, com as variáveis dos nós de antes (`{{site.status}}`, `{{agora.hora}}`);
+  - desfazer (↶ ou Ctrl+Z), e o teclado (Tab, Enter abre, Delete apaga);
+  - salvar (o erro diz qual nó e abre o painel dele), rodar agora (cada nó fica ✓ ou ✗, e o caminho por onde a
+    execução passou fica verde), ativar/pausar e apagar.
+- **Os gatilhos:** só quando você manda, uma vez numa data, todo dia numa hora (com os dias da semana) ou a cada X
+  minutos ou horas.
+- **Os nós:** avisar (notificação), esperar, abrir um site (status e texto), "Se" (oito comparações), agente (IA),
+  versículo do dia, antivírus nos downloads, TV/celular por adb (só passos seguros) e anotar.
+- **Seis modelos prontos:** versículo de manhã, avisar se o site cair, antivírus nos downloads, resumo do projeto,
+  beber água e "me lembrar depois".
+- **Agendar** usa o serviço de rotinas (`gemini-code routines service`): uma automação ativa vira uma rotina `fluxo`.
+  A página avisa quando há automação ativa e o serviço não responde.
+- **A IA ajuda, mas só propõe:**
+  - a ferramenta `automacao` monta e confere, e a proposta aparece no quadro como rascunho;
+  - você revisa e salva, e "Desfazer" volta ao que estava;
+  - ela não tem como salvar, ativar nem rodar.
+- **No terminal:** `automacao listar | modelos | criar MODELO [--hora --minutos --url --quando --ativar] | rodar |
+  ativar | pausar | remover | historico | importar | exportar`.
+
+**O app (APK 0.63.0)** (`docs/APP.md`):
+- três ícones novos, **Gemini Xadrez**, **Gemini Bíblia** e **Gemini Automações**, cada um com o seu desenho (o
+  tabuleiro, o livro com a cruz e os nós). Cada um roda um comando fixo no Termux; o app continua sem internet;
+- `gemini-code app atalho` cria os mesmos três no Termux:Widget;
+- no app instalado pelo Chrome, os atalhos do xadrez, da Bíblia e das automações (ao segurar o ícone) ganham o
+  desenho deles.
+
+**Segurança:**
+- **As automações ficam em `~/.gemini-code/automacoes`**, uma pasta protegida: a IA não grava nela pelas ferramentas
+  de arquivo.
+- **Tudo é conferido de novo** ao salvar e ao rodar: os tipos, os campos, as ligações e os laços.
+- **O agente** roda como numa rotina: só leitura por padrão, as perguntas viram "não" e ele não tenta de novo. O texto
+  que vem de outros nós (a página de um site) entra no pedido marcado como dado, não como ordem.
+- **O "Abrir um site"** passa pelo `src/redeSegura.js`. Um endereço da sua rede sem `ROUTINE_ALLOW_PRIVATE_TARGETS=1`
+  faz o nó falhar com a explicação, em vez de dizer que o site caiu.
+- **A conversa do site espera** enquanto uma automação roda, porque as perguntas dela seriam recusadas sem você ver.
+
+**Corrigido:** o `fetchComDnsFixado` (src/redeSegura.js) só conferia o endereço de um nome. Um IP escrito na URL
+(`http://127.0.0.1/`, `http://[::1]/`, `http://2130706433/`) conectava direto: o Node não chama o `lookup` para IP.
+As rotinas e o `web_fetch` já conferiam antes de chamar, então nada passava por eles. Agora o próprio
+`fetchComDnsFixado` recusa, e quem chamar não precisa lembrar.
+
+**Não testado de verdade:** a notificação no seu celular (precisa do Termux:API) e o serviço de rotinas rodando por
+dias. Os testes rodam o motor de verdade com o mundo de fora falso, o editor num Chromium de verdade e o "Abrir um
+site" contra um servidor local.
+
 ## 0.62.0 — a Bíblia: ler, ouvir, versículo do dia, planos de leitura e a IA que estuda junto
 
 Você pediu "sobre a Bíblia".

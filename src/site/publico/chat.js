@@ -568,6 +568,13 @@
     pararDeFalar();
     location.href = `/biblia#t=${encodeURIComponent(token)}`;
   });
+  // v0.63.0: as automações por nós, com a mesma chave (a IA da página só propõe; quem salva é você)
+  $('btn-automacoes').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/automacoes#t=${encodeURIComponent(token)}`;
+  });
 
   let aliadoAtual = null;
   function montarAliados(lista, atual) {

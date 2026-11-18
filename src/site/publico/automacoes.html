@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111827">
+<title>Gemini Code — Automações</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/automacoes.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Automações</h1>
+    <select id="sel-fluxo" class="sel-fluxo" aria-label="Abrir uma automação"></select>
+    <div class="topo-acoes">
+      <button id="btn-nova" class="botao com-icone" type="button" title="Nova automação (de um modelo ou em branco)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Nova</span>
+      </button>
+      <button id="btn-ia" class="botao botao-ia com-icone" type="button" title="Descreva a automação e a IA monta os nós (você revisa e salva)" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+        <span>IA</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="barra" class="barra" hidden>
+    <input id="nome" class="nome" maxlength="80" aria-label="Nome da automação" spellcheck="false">
+    <button id="btn-gatilho" class="botao gatilho" type="button" title="Quando ela roda">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+      <span id="texto-gatilho"></span>
+    </button>
+    <span id="status" class="status" role="status" aria-live="polite"></span>
+    <div class="barra-acoes">
+      <button id="btn-desfazer" class="botao icone" type="button" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>
+      </button>
+      <button id="btn-salvar" class="botao primario" type="button">Salvar</button>
+      <button id="btn-rodar" class="botao com-icone" type="button" title="Rodar agora (salva antes)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>
+        <span>Rodar agora</span>
+      </button>
+      <button id="btn-ativar" class="botao" type="button" title="Agendar: roda sozinha no horário do gatilho">Ativar</button>
+      <button id="btn-apagar" class="botao icone" type="button" title="Apagar esta automação" aria-label="Apagar esta automação">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="faixa-servico" class="faixa alerta" hidden role="status">
+    <span>Há automação ativa, mas o serviço de rotinas não respondeu: sem ele nada roda no horário. No Termux, abra outra sessão e rode <code>gemini-code routines service</code>.</span>
+  </div>
+  <div id="faixa-proposta" class="faixa" hidden>
+    <span>A IA propôs esta automação. Revise os nós e toque em <strong>Salvar</strong>.</span>
+    <button id="btn-desfazer-proposta" class="botao pequeno" type="button">Desfazer</button>
+  </div>
+
+  <main class="area">
+    <div id="tela" class="tela" aria-label="Os nós da automação">
+      <div id="mundo" class="mundo">
+        <svg id="ligacoes" class="ligacoes" aria-hidden="true"></svg>
+        <div id="nos" class="camada-nos"></div>
+      </div>
+    </div>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button id="btn-menos" class="botao icone" type="button" title="Afastar" aria-label="Afastar">−</button>
+      <button id="btn-ver-tudo" class="botao icone" type="button" title="Ver tudo" aria-label="Ver tudo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+      <button id="btn-mais" class="botao icone" type="button" title="Aproximar" aria-label="Aproximar">+</button>
+    </div>
+
+    <section id="vazio" class="vazio" hidden>
+      <h2>Faça o gemini-code trabalhar sozinho</h2>
+      <p>Uma automação é uma sequência de nós: um gatilho (agora, numa data, todo dia, a cada X minutos) e o que fazer — avisar, abrir um site, decidir com um "Se", pedir algo ao agente, o versículo do dia, o antivírus nos downloads, a TV.</p>
+      <ul id="lista-modelos-vazio" class="modelos"></ul>
+      <p class="ajuda">Ou toque em <strong>IA</strong> e descreva: "todo dia às 7h me mande o versículo do dia".</p>
+    </section>
+
+    <aside id="painel" class="painel" hidden aria-label="O nó escolhido">
+      <header class="painel-topo">
+        <strong id="painel-titulo"></strong>
+        <button id="btn-fechar-painel" class="botao icone" type="button" title="Fechar" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div id="painel-corpo" class="painel-corpo"></div>
+    </aside>
+
+    <section id="execucao" class="execucao" hidden aria-live="polite">
+      <header class="painel-topo">
+        <strong id="execucao-titulo">Execução</strong>
+        <button id="btn-parar" class="botao pequeno" type="button" hidden>Parar</button>
+        <button id="btn-fechar-execucao" class="botao icone" type="button" title="Fechar" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <ol id="passos" class="passos"></ol>
+    </section>
+  </main>
+
+  <section id="ia" class="painel-ia" hidden aria-label="Conversa com a IA">
+    <header class="ia-topo">
+      <strong>IA</strong>
+      <span class="ia-dica">monta os nós para você revisar</span>
+      <button id="btn-fechar-ia" class="botao icone" type="button" title="Fechar" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <ul id="ia-lista" class="ia-lista" aria-live="polite"></ul>
+    <div id="ia-chips" class="ia-chips">
+      <button class="chip" type="button" data-pedido="Todo dia às 7h me mande uma notificação com o versículo do dia.">Versículo às 7h</button>
+      <button class="chip" type="button" data-pedido="A cada 10 minutos veja se o site https://exemplo.com.br está no ar e me avise se cair.">Avisar se um site cair</button>
+      <button class="chip" type="button" data-pedido="Explique o que esta automação faz, nó por nó.">Explicar esta</button>
+      <button class="chip" type="button" data-pedido="Melhore esta automação: o que pode dar errado e como evitar?">Melhorar esta</button>
+    </div>
+    <form id="ia-form" class="ia-form">
+      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Descreva o que fazer sozinho, e quando…" aria-label="Pedido para a IA"></textarea>
+      <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
+    </form>
+  </section>
+
+  <dialog id="dlg-gatilho" class="dialogo" aria-labelledby="dlg-gatilho-titulo">
+    <form method="dialog" id="form-gatilho">
+      <h2 id="dlg-gatilho-titulo">Quando ela roda?</h2>
+      <label class="opcao"><input type="radio" name="tipo" value="manual"> Só quando eu mandar (Rodar agora)</label>
+      <label class="opcao"><input type="radio" name="tipo" value="uma_vez"> Uma vez, depois</label>
+      <div class="sub" data-para="uma_vez"><input id="g-quando" type="datetime-local" aria-label="Data e hora"></div>
+      <label class="opcao"><input type="radio" name="tipo" value="diario"> Todo dia</label>
+      <div class="sub" data-para="diario">
+        <input id="g-hora" type="time" value="07:00" aria-label="Hora">
+        <div id="g-dias" class="dias" role="group" aria-label="Dias da semana"></div>
+      </div>
+      <label class="opcao"><input type="radio" name="tipo" value="intervalo"> A cada</label>
+      <div class="sub" data-para="intervalo">
+        <input id="g-quanto" type="number" min="5" max="10080" value="15" aria-label="Quanto tempo">
+        <select id="g-unidade" aria-label="Unidade"><option value="1">minutos</option><option value="60">horas</option></select>
+      </div>
+      <p id="erro-gatilho" class="erro" role="alert" hidden></p>
+      <div class="botoes">
+        <button class="botao" value="cancelar" type="submit">Cancelar</button>
+        <button class="botao primario" value="ok" type="submit">Pronto</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-nova" class="dialogo largo" aria-labelledby="dlg-nova-titulo">
+    <form method="dialog">
+      <h2 id="dlg-nova-titulo">Nova automação</h2>
+      <ul id="lista-modelos" class="modelos"></ul>
+      <div class="botoes">
+        <button class="botao" value="cancelar" type="submit">Cancelar</button>
+        <button id="btn-em-branco" class="botao" value="branco" type="submit">Em branco</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-tipo" class="dialogo" aria-labelledby="dlg-tipo-titulo">
+    <form method="dialog">
+      <h2 id="dlg-tipo-titulo">Adicionar um nó</h2>
+      <ul id="lista-tipos" class="tipos"></ul>
+      <div class="botoes"><button class="botao" value="" type="submit">Cancelar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-confirmar" class="dialogo" aria-labelledby="dlg-confirmar-texto">
+    <form method="dialog">
+      <p id="dlg-confirmar-texto"></p>
+      <div class="botoes">
+        <button class="botao" value="nao" type="submit">Cancelar</button>
+        <button class="botao primario" value="sim" type="submit">Sim</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+<script src="/comum.js"></script>
+<script src="/automacoes.js"></script>
+</body>
+</html>
