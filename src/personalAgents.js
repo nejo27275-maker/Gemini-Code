@@ -87,6 +87,9 @@ const PRESETS = Object.freeze({
   // v0.61.0: o professor de xadrez — joga, analisa e ensina com o motor (nunca inventa uma avaliação) e a web para
   // estudar uma abertura ou uma partida famosa
   xadrez: Object.freeze(['xadrez', 'web_fetch']),
+  // v0.62.0: o estudo bíblico — a Bíblia instalada (ler, buscar, versículo do dia), o plano de leitura e os favoritos
+  // (pessoais) e a web para o contexto histórico
+  biblia: Object.freeze(['biblia', 'biblia_plano', 'web_fetch']),
   completo: null,
 });
 const PRESET_PADRAO = 'pesquisa';

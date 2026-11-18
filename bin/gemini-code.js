@@ -188,6 +188,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code protecao [apps|socorro|vigiar|dns|rede|link|mensagem|senha]   Proteção do celular: apps que escurecem/controlam/bloqueiam a tela, anúncios e +18, Wi-Fi, golpes
   gemini-code antivirus [CAMINHO|downloads|vigiar|quarentena|chave|clamav|teste]   Antivírus: varre arquivos e downloads (ClamAV, Team Cymru, VirusTotal), isola na quarentena
   gemini-code xadrez [jogar|analisar|problema|licoes|aliado]   Xadrez que joga e ensina: o tabuleiro no navegador (com o professor e a IA) ou aqui no terminal
+  gemini-code biblia ["João 3:16"|dia|buscar|baixar|plano|favoritos|aliado]   A Bíblia: ler e ouvir no navegador, versículo do dia, planos de leitura
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code site --design --abrir            Abre o site direto no criador de design
@@ -833,6 +834,8 @@ function xadrezUsaModelo() {
   const sub = rest[0];
   return sub === undefined || sub === 'abrir' || String(sub).startsWith('--');
 }
+// v0.62.0: da "biblia", igual — só a página usa a chave (ler, buscar, planos e baixar, não)
+const COMANDOS_BIBLIA = new Set(['biblia', 'bíblia', 'bible']);
 
 // v0.42.0: de "aliados", só conversar (chat/run) e criar com --ia chamam o modelo.
 function aliadosUsaModelo() {
@@ -844,6 +847,7 @@ async function garantirDesbloqueio() {
   if (COMANDOS_SEM_DESBLOQUEIO.has(cmd)) return;
   if (COMANDOS_ALIADOS.has(cmd) && !aliadosUsaModelo()) return;
   if (COMANDOS_XADREZ.has(cmd) && !xadrezUsaModelo()) return;
+  if (COMANDOS_BIBLIA.has(cmd) && !xadrezUsaModelo()) return;
   const cfg = loadConfig();
   if (!security.isLocked(cfg) || security.getSessionApiKey()) return;
 
@@ -1095,6 +1099,35 @@ async function main() {
         return;
       }
       const r = await require('../src/xadrezCommands').executar(rest, { imprimir: (l) => imprimirLinhas([l]) });
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'biblia':
+    case 'bíblia':
+    case 'bible': {
+      // v0.62.0: a Bíblia (src/biblia, src/bibliaCommands.js). Sem subcomando, abre a página no navegador.
+      if (xadrezUsaModelo()) {
+        const args = rest[0] === 'abrir' ? rest.slice(1) : rest;
+        let porta = 8765;
+        let semAbrir = false;
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '--sem-abrir') semAbrir = true;
+          else if (args[i] === '--porta' && i + 1 < args.length) porta = Number(args[++i]);
+          else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(args[i]))}. Veja: gemini-code biblia ajuda`)); process.exitCode = 1; return; }
+        }
+        if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/biblia', porta, abrir: !semAbrir, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      const ctrl = new AbortController();
+      const aoCtrlC = () => { if (ctrl.signal.aborted) process.exit(130); ctrl.abort(); };
+      if (rest[0] === 'baixar') process.on('SIGINT', aoCtrlC);
+      const r = await require('../src/bibliaCommands').executar(rest, { imprimir: (l) => imprimirLinhas([l]), sinal: ctrl.signal });
+      process.removeListener('SIGINT', aoCtrlC);
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
       require('../src/ui/prompt').closeShared();

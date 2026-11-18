@@ -71,6 +71,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
   background: var(--superficie); cursor: pointer; text-decoration: none;
 }
 .botao:hover { background: var(--superficie-2); }
+a.botao { color: inherit; }
 .botao:focus-visible, .casa:focus-visible, .chip:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .botao:disabled { opacity: 0.5; cursor: default; }
 .botao svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }

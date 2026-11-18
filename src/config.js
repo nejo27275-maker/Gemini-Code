@@ -54,6 +54,11 @@ const SITE_ABERTO_PATH = path.join(HOME_DIR, 'site-aberto.json');
 // isolados: o modelo não lê nem grava ali — nem soltaria um vírus, nem leria o conteúdo dele).
 const VIRUSTOTAL_PATH = path.join(HOME_DIR, 'virustotal-chave.txt');
 const QUARENTENA_DIR = path.join(HOME_DIR, 'quarentena');
+// v0.62.0: a Bíblia (src/biblia): os textos instalados (o modelo não grava: plantaria um "versículo" falso que o
+// professor citaria depois) e o que é pessoal — o plano de leitura e os favoritos (prática religiosa é dado sensível:
+// o modelo nem lê pelas ferramentas de arquivo; só pela ferramenta biblia_plano, que é sob demanda).
+const BIBLIA_DIR = path.join(HOME_DIR, 'biblia');
+const BIBLIA_PESSOAL_DIR = path.join(BIBLIA_DIR, 'pessoal');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -92,13 +97,15 @@ const PROTECTED_PATHS = Object.freeze([
 // e o histórico. Se o modelo pudesse gravar ali, plantaria instruções ou se daria ferramentas para as
 // próximas sessões; a memória só muda pela ferramenta memory_save (que pergunta ao usuário por padrão).
 // v0.60.0: + a quarentena do antivírus (soltar um arquivo isolado só pelo comando, que pergunta).
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR]);
+// v0.62.0: + a Bíblia inteira (os textos e o pessoal).
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR]);
 
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
 // v0.47.0: e as credenciais das redes sociais — o modelo publica pela ferramenta "redes", que nunca devolve um token.
 // v0.60.0: + a quarentena (o conteúdo de um arquivo isolado não vai para o modelo).
-const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR]);
+// v0.62.0: + o pessoal da Bíblia (o plano de leitura e os favoritos).
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
@@ -380,6 +387,8 @@ module.exports = {
   SITE_ABERTO_PATH,
   VIRUSTOTAL_PATH,
   QUARENTENA_DIR,
+  BIBLIA_DIR,
+  BIBLIA_PESSOAL_DIR,
   PROTECTED_PATHS,
   PROTECTED_DIRS,
   SECRET_PATHS,

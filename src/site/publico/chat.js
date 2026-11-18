@@ -561,6 +561,13 @@
     pararDeFalar();
     location.href = `/xadrez#t=${encodeURIComponent(token)}`;
   });
+  // v0.62.0: a Bíblia (ler, ouvir, planos), com a mesma chave (a IA da página lê o capítulo aberto)
+  $('btn-biblia').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/biblia#t=${encodeURIComponent(token)}`;
+  });
 
   let aliadoAtual = null;
   function montarAliados(lista, atual) {

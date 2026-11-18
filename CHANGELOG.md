@@ -1,3 +1,37 @@
+## 0.62.0 — a Bíblia: ler, ouvir, versículo do dia, planos de leitura e a IA que estuda junto
+
+Você pediu "sobre a Bíblia".
+
+**Novo** (`docs/BIBLIA.md`):
+- **O texto, com licença:** o gemini-code não traz texto bíblico no programa.
+  - `gemini-code biblia baixar` instala a Bíblia Livre (Creative Commons Atribuição 4.0) do eBible.org, um endereço
+    fixo, só https, e confere o redirecionamento, o tamanho e o prazo. Depois disso funciona sem internet.
+  - `biblia importar` traz outra tradução que você possa usar (USFM em ZIP, pasta ou arquivo, ou VPL).
+  - Os livros deuterocanônicos entram quando a tradução os tem.
+- **As referências em português:** "João 3:16", "Jo 3,16" (a vírgula católica), "1 Co 13", "I Samuel 3",
+  "Salmo 23", "Jd 5" (livro de um capítulo) e "Jó" com acento (sem acento, "Jo" é João).
+- **A página `/biblia`** (o botão "Bíblia" no chat e o atalho no app):
+  - ler com a letra do tamanho que você quiser e ouvir versículo por versículo;
+  - marcar versículos (favoritar, copiar, perguntar à IA);
+  - o versículo do dia, o plano de leitura com a leitura de hoje, o progresso e os atrasos;
+  - a busca, e a IA com o capítulo aberto (o texto lido do disco pelo servidor).
+- **Os planos:** a Bíblia em 1 ano, o Novo Testamento em 90 dias, os Evangelhos em 30, os Salmos em 30 e Provérbios
+  em 31. Cada capítulo uma vez, dias do mesmo tamanho. Também `biblia lembrete HH:MM` (um aviso por dia, sem IA).
+- **As ferramentas** (sob demanda):
+  - `biblia` (o texto: ler, buscar, versículo do dia) é a única que o site liga;
+  - `biblia_plano` (o plano e os favoritos) é pessoal e pergunta antes de trocar ou parar o plano.
+- **O aliado "biblia":**
+  - cita só da tradução instalada e separa o texto da interpretação;
+  - respeita as tradições, não ataca ninguém e não pressiona;
+  - passa o CVV (188) se a pessoa falar em se machucar.
+- **Protegido:** a IA não grava nos textos instalados (nada de "versículo" falso), e não lê o plano nem os favoritos
+  pelas ferramentas de arquivo (prática religiosa é dado sensível).
+
+**Corrigido:** a seta de voltar das páginas de xadrez e da Bíblia saía azul de link.
+
+**Não testado de verdade:** o download do eBible.org (este ambiente bloqueia o endereço). Os testes usam um
+eBible.org de mentira e um texto inventado.
+
 ## 0.61.0 — xadrez que joga e ensina
 
 Você pediu que o gemini-code jogasse xadrez e ensinasse.

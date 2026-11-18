@@ -85,6 +85,21 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Bíblia — v0.62.0
+
+```bash
+gemini-code biblia baixar                    # instala a Bíblia Livre (licença aberta) no aparelho — uma vez
+gemini-code biblia                           # ler e ouvir no navegador, versículo do dia, plano de leitura e a IA
+gemini-code biblia "João 3:16"               # um trecho no terminal
+gemini-code biblia plano iniciar ano         # a Bíblia em 1 ano (também nt90, evangelhos30, salmos30, proverbios31)
+```
+
+- **Ler e ouvir:** a letra do tamanho que você quiser e a voz do aparelho lendo versículo por versículo. Toque nos
+  versículos para favoritar, copiar ou perguntar à IA.
+- **A IA:** estuda junto, citando só do texto instalado e com respeito às tradições.
+- **Privado:** o plano e os favoritos ficam fora do alcance das ferramentas de arquivo da IA. Guia:
+  `docs/BIBLIA.md`.
+
 ## Xadrez que joga e ensina — v0.61.0
 
 ```bash
