@@ -323,6 +323,34 @@ test('rotina "fluxo": validada, roda a automação, registra, e a de "uma vez" d
   assert.equal(ex.attempts.length, 1, 'sem repetir');
 });
 
+test('agendar sem deixar a automação pela metade: data passada não tira a agenda que existe; rotina que falha deixa parada', () => {
+  const rot = rotinasFalsas();
+  let agoraFalso = new Date('2026-11-18T12:00:00Z');
+  const s = F.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 'agenda-')), rotinas: rot, agora: () => agoraFalso });
+  const umaVez = s.salvar({ ...simples({ nome: 'Uma vez' }), gatilho: { tipo: 'uma_vez', quando: '2026-11-18T15:00:00Z' } });
+  const ativa = s.ativar(umaVez.id);
+  assert.equal(ativa.rotinaId, 'r1');
+  // a hora passou (a rotina rodou, ou o aparelho ficou desligado): reativar é recusado e a agenda continua como estava
+  agoraFalso = new Date('2026-11-18T16:00:00Z');
+  assert.throws(() => s.ativar(umaVez.id), /já passou/);
+  assert.deepEqual(rot.removidas, [], 'a rotina que existia não foi tirada');
+  assert.equal(s.obter(umaVez.id).rotinaId, 'r1');
+  assert.equal(s.obter(umaVez.id).ativo, true);
+  // salvar uma ativa com uma data que já passou: recusado, nada muda
+  const atual = s.obter(umaVez.id);
+  assert.throws(() => s.salvar({ ...atual, gatilho: { tipo: 'uma_vez', quando: '2026-11-18T13:00:00Z' } }, { versao: atual.versao }), /já passou/);
+  assert.equal(s.obter(umaVez.id).gatilho.quando, '2026-11-18T15:00:00.000Z');
+  assert.deepEqual(rot.removidas, []);
+  // mudar para manual: tira a agenda e fica parada
+  const manual = s.salvar({ ...atual, gatilho: { tipo: 'manual' } }, { versao: atual.versao });
+  assert.deepEqual([manual.ativo, manual.rotinaId, rot.removidas], [false, null, ['r1']]);
+  // o agendador recusa criar a rotina: a automação fica parada (nunca "ativa" sem rotina) e o erro aparece
+  const outra = s.salvar(F.modelo('agua', {}, agoraFalso));
+  rot.create = () => { throw new Error('rotinas.json ilegível'); };
+  assert.throws(() => s.ativar(outra.id), /ilegível/);
+  assert.deepEqual([s.obter(outra.id).ativo, s.obter(outra.id).rotinaId], [false, null]);
+});
+
 // ---------------------------------------------------------------------------
 // A ferramenta: só propõe
 // ---------------------------------------------------------------------------
@@ -455,6 +483,10 @@ test('site: a página, a API (tipos, modelos, salvar, abrir, ativar, rodar um po
   const rascunhoRuim = await pedir(porta, '/api/conversa', { metodo: 'POST', token, corpo: { texto: 'conserta', automacao: { fluxo: { nome: 'x', nos: [{ id: 'a', tipo: 'shell' }] } } } });
   assert.equal(rascunhoRuim.status, 200);
   assert.match(vistos[1], /um rascunho que ainda não está certo: nó 1 \(a\): tipo desconhecido/);
+  // a automação salva vai com o id (para a IA propor uma mudança nela mesma)
+  await pedir(porta, '/api/conversa', { metodo: 'POST', token, corpo: { texto: 'melhore', automacao: { fluxo: { ...F.modelo('agua'), id: 'beber-agua' } } } });
+  assert.match(vistos[2], /"id":"beber-agua"/);
+  assert.match(vistos[2], /mantenha o mesmo "id"/);
   assert.equal((await pedir(porta, '/api/conversa', { metodo: 'POST', token, corpo: { texto: 'x', automacao: 'y' } })).status, 400);
   assert.deepEqual(store.listar().map((f) => f.id), [salvo.id], 'a proposta da IA não foi salva');
   assert.equal((await api('/api/automacoes/remover', { id: salvo.id })).j.ok, true);
@@ -510,6 +542,21 @@ test('comando: criar de um modelo (com hora e ativar), listar, rodar, histórico
   assert.match((await cmd.executar(['remover', 'beber-agua'], { ...deps, ask: async () => 'n' })).linhas[0].texto, /Nada mudou/);
   assert.match((await cmd.executar(['remover', 'beber-agua'], { ...deps, ask: async () => 's' })).linhas[0].texto, /apagada/);
   assert.deepEqual(rot.removidas, ['r1'], 'apagar a ativa tira a rotina');
+  // importar: um arquivo que não tem um objeto dá um erro claro
+  for (const [nome, conteudo] of [['nulo.json', 'null'], ['lista.json', '[1,2]'], ['texto.json', '"oi"']]) {
+    const arq = path.join(HOME, nome);
+    fs.writeFileSync(arq, conteudo);
+    const r = await cmd.executar(['importar', arq], deps);
+    assert.equal(r.codigo, 1, nome);
+    assert.match(r.linhas[0].texto, /não tem uma automação|automação inválida/, nome);
+  }
+  // o nome na pergunta do "remover" vem do arquivo: passa limpo para a tela
+  let pergunta = '';
+  const sujo = store.salvar({ ...simples({ nome: 'Limpa' }) });
+  const lista = store.listar().map((x) => (x.id === sujo.id ? { ...x, nome: 'Nome\u001b[2J falso' } : x));
+  await cmd.executar(['remover', sujo.id], { ...deps, store: { ...store, obter: (id) => lista.find((x) => x.id === id) || null }, ask: async (q) => { pergunta = q; return 'n'; } });
+  assert.ok(!pergunta.includes('\u001b'), 'sem sequência de terminal na pergunta');
+  assert.match(pergunta, /Nome.*falso/, 'o nome aparece (limpo)');
   assert.equal((await cmd.executar(['voar'], deps)).codigo, 1);
   assert.equal((await cmd.executar(['criar', 'xyz'], deps)).codigo, 1);
   // pelo bin: sem pedir a chave de segurança

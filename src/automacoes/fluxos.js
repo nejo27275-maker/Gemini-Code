@@ -249,12 +249,31 @@ function criarStore({ pasta = null, rotinas = null, timezone = null, agora = () 
     try { rot().pause(f.rotinaId); } catch { /* já pausada */ }
     try { rot().remove(f.rotinaId); } catch { /* já removida */ }
   }
-  function agendar(f) {
+  /** O gatilho da rotina, conferido antes de mexer em qualquer coisa (data passada e manual são recusados). */
+  function gatilhoParaAgendar(f) {
     const trigger = gatilhoDaRotina(validarGatilho(f.gatilho, { agora: agora(), exigirFuturo: true }), fuso());
     if (!trigger) throw comStatus(400, 'esta automação só roda quando você manda (gatilho manual): mude o gatilho para agendar');
+    return trigger;
+  }
+  function agendar(f, trigger) {
     const r = rot().create({ name: `Automação: ${f.nome}`.slice(0, 120), trigger, action: { type: 'fluxo', id: f.id }, category: 'automacoes' });
-    rot().activate(r.id);
+    try { rot().activate(r.id); } catch (e) {
+      try { rot().remove(r.id); } catch { /* fica como rascunho, sem rodar */ }
+      throw e;
+    }
     return r.id;
+  }
+  /** Troca a agenda de `antes` pela de `depois` (null: só tira). Se a nova falhar, a automação fica parada (e salva assim). */
+  function reagendar(antes, depois, trigger) {
+    desagendar(antes);
+    if (!trigger) return { ...depois, ativo: false, rotinaId: null };
+    try {
+      return { ...depois, ativo: true, rotinaId: agendar(depois, trigger) };
+    } catch (e) {
+      const parada = { ...depois, ativo: false, rotinaId: null };
+      gravarTudo(lerTudo().map((x) => (x.id === parada.id ? parada : x)));
+      throw e;
+    }
   }
 
   /** Salva (nova ou trocando). `versao`: a que a página abriu (outra no disco = conflito). */
@@ -272,16 +291,15 @@ function criarStore({ pasta = null, rotinas = null, timezone = null, agora = () 
       for (let n = 2; lista.some((f) => f.id === id); n++) id = `${base}-${n}`;
     }
     const quando = agora().toISOString();
-    const novo = { ...v, id, ativo: atual ? atual.ativo : false, rotinaId: atual ? atual.rotinaId : null, criadoEm: atual ? atual.criadoEm : quando, alteradoEm: quando };
+    let novo = { ...v, id, ativo: atual ? atual.ativo : false, rotinaId: atual ? atual.rotinaId : null, criadoEm: atual ? atual.criadoEm : quando, alteradoEm: quando };
     novo.versao = versaoDe(novo);
-    // ativa, com o gatilho mudado: agenda de novo (manual pausa)
+    // ativa, com o gatilho mudado: agenda de novo (manual pausa). Uma data que já passou é recusada antes de tirar a
+    // agenda antiga: a automação continua como estava.
     if (atual && atual.ativo && JSON.stringify(atual.gatilho) !== JSON.stringify(novo.gatilho)) {
-      desagendar(atual);
-      novo.rotinaId = null;
-      novo.ativo = false;
-      if (novo.gatilho.tipo !== 'manual') { novo.rotinaId = agendar(novo); novo.ativo = true; }
+      const trigger = novo.gatilho.tipo === 'manual' ? null : gatilhoParaAgendar(novo);
+      novo = reagendar(atual, novo, trigger);
     }
-    gravarTudo(atual ? lista.map((f) => (f.id === id ? novo : f)) : [...lista, novo]);
+    gravarTudo(atual ? lerTudo().map((f) => (f.id === id ? novo : f)) : [...lista, novo]);
     return novo;
   }
 
@@ -296,9 +314,8 @@ function criarStore({ pasta = null, rotinas = null, timezone = null, agora = () 
   function ativar(id) {
     const f = obter(id);
     if (!f) throw comStatus(404, 'essa automação não existe');
-    desagendar(f);
-    const rotinaId = agendar(f);
-    const novo = { ...f, ativo: true, rotinaId };
+    const trigger = gatilhoParaAgendar(f); // antes de mexer: a agenda que existe continua se este falhar
+    const novo = reagendar(f, f, trigger);
     gravarTudo(lerTudo().map((x) => (x.id === f.id ? novo : x)));
     return novo;
   }

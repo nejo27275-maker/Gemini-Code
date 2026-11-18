@@ -110,7 +110,7 @@ async function executar(args = [], deps = {}) {
       }
       case 'remover': {
         const fl = exigir();
-        const r = await ask(`Apagar a automação "${fl.nome}"${fl.ativo ? ' (ela está ativa)' : ''}? (s/N) `);
+        const r = await ask(`Apagar a automação "${require('./ui/textoSeguro').paraExibir(String(fl.nome))}"${fl.ativo ? ' (ela está ativa)' : ''}? (s/N) `);
         if (!/^\s*s(im)?\s*$/i.test(String(r || ''))) return ok(L('dim', 'Nada mudou.'));
         store.remover(fl.id);
         return ok(L('ok', `Automação "${fl.nome}" apagada.`));
@@ -128,6 +128,7 @@ async function executar(args = [], deps = {}) {
         if (!st.isFile() || st.size > 512 * 1024) return falha('o arquivo precisa ser um JSON de até 512 KB');
         let bruto;
         try { bruto = JSON.parse(fs.readFileSync(arq, 'utf8')); } catch (e) { return falha(`o JSON não abre (${e.message})`); }
+        if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return falha('o arquivo não tem uma automação (um objeto JSON com "nome" e "nos")');
         delete bruto.id; // importar cria uma nova
         const novo = store.salvar(bruto);
         const final = f.ativar ? store.ativar(novo.id) : novo;

@@ -854,8 +854,9 @@
   function receberProposta(f) {
     if (!f || typeof f !== 'object' || !Array.isArray(f.nos) || !f.nos.length) return;
     est.anterior = est.fluxo ? { fluxo: clonar(est.fluxo), versao: est.versao, ativo: est.ativo, sujo: est.sujo } : null;
-    // a mesma automação (mesmo nome): a proposta muda a aberta; outra: um rascunho novo
-    const mesma = est.fluxo && est.fluxo.id && f.nome === est.fluxo.nome;
+    // a mesma automação (o id dela, ou o mesmo nome): a proposta muda a aberta; outra: um rascunho novo. Um id de outra
+    // automação nunca passa: a proposta vira rascunho novo (e salvar é sempre da pessoa)
+    const mesma = Boolean(est.fluxo && est.fluxo.id && (f.id === est.fluxo.id || f.nome === est.fluxo.nome));
     const proposta = { ...(mesma ? { id: est.fluxo.id } : {}), nome: String(f.nome || 'Automação'), ...(f.descricao ? { descricao: String(f.descricao) } : {}), gatilho: f.gatilho || { tipo: 'manual' }, inicio: f.inicio, nos: clonar(f.nos) };
     carregarFluxo(proposta, { versao: mesma ? est.versao : null, ativo: mesma ? est.ativo : false, sujo: true });
     $('faixa-proposta').hidden = false;

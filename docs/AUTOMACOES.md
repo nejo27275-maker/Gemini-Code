@@ -105,6 +105,8 @@ atalhos: "Explicar esta", "Melhorar esta".
 - A proposta aparece no quadro como **rascunho**, com uma faixa amarela:
   - você revisa os nós e toca em Salvar (e em Ativar para agendar);
   - "Desfazer" volta ao que estava.
+  - Quando a IA muda a automação aberta, ela mantém o id dela, mesmo trocando o nome: a proposta substitui a aberta
+    (ainda como rascunho). Uma proposta com o id de outra automação vira um rascunho novo.
 - No terminal, a ferramenta `automacao` é sob demanda: um aliado precisa listá-la, ou você a põe em
   `ferramentasExtras`. Sem a página aberta, ela descreve a automação e diz como criar.
 
@@ -160,6 +162,9 @@ atalhos: "Explicar esta", "Melhorar esta".
 - **Os dois arquivos** são gravados de uma vez (temporário e depois troca o nome), com permissão 0600.
 - **A pasta é protegida:** as ferramentas de arquivo da IA não gravam nela. Uma automação define o que roda sozinho,
   então só você a muda: pela página, pelo terminal ou importando um arquivo.
+- **Agendar sem deixar pela metade:** ativar com uma data que já passou, ou mudar o gatilho de uma ativa para uma
+  data passada, é recusado antes de mexer na agenda que existe. Se o serviço de rotinas não aceitar a rotina nova, a
+  automação fica parada: ela nunca aparece como ativa sem estar agendada.
 - **Salvar com versão:** se a automação mudou em outro lugar (outra aba, o terminal) depois que você a abriu, salvar
   é recusado. Abra de novo pela lista.
 - **Enquanto uma automação roda pela página**, a conversa com a IA espera. Nesse tempo as confirmações viram "não"

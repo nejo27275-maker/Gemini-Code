@@ -26,8 +26,9 @@
   - `criarStore({ pasta, rotinas, timezone, agora })`:
     - `listar`, `obter`, e `salvar` (id pelo nome sem repetir; com `versao` velha, 409 `conflito`; mudar o gatilho de
       uma ativa agenda de novo);
-    - `ativar` (cria a rotina `fluxo`; a manual e a de data passada são recusadas), `pausar` e `remover` (tira a
-      rotina);
+    - `ativar` (cria a rotina `fluxo`; a manual e a de data passada são recusadas antes de tirar a agenda que
+      existe, e se a rotina nova falhar a automação fica parada, nunca "ativa" sem rotina), `pausar` e `remover`
+      (tira a rotina);
     - `terminouUmaVez`, `registrarExecucao` (as últimas 300) e `execucoes`;
     - os arquivos são JSON 0600, gravados por temporário e troca de nome, em `AUTOMACOES_DIR`.
 - **`motor.js`:**
@@ -71,8 +72,9 @@
     `abrir`, `salvar`, `ativar`, `pausar`, `remover`, `execucoes`, `rodar` (uma por vez) e `parar`.
   - **A conversa:**
     - `/api/conversa` espera enquanto uma automação roda;
-    - com `automacao: { fluxo }`, o rascunho conferido vai como contexto (`contextoDaAutomacao`), e `MARCA_AUTOMACAO`
-      fica fora do histórico;
+    - com `automacao: { fluxo }`, o rascunho conferido vai como contexto (`contextoDaAutomacao`, com o id da
+      automação salva para a IA propor uma mudança nela; o motivo de um rascunho inválido vai limpo), e
+      `MARCA_AUTOMACAO` fica fora do histórico;
     - `ligarFerramenta('automacao')`, e o evento `automacao` com a proposta.
   - **`servicoDeRotinasPadrao`:** só o `/health` do serviço de rotinas, em `127.0.0.1`, com prazo de 800 ms e no
     máximo uma conferência a cada 15 s.
@@ -116,7 +118,7 @@
 
 ## Testes
 
-- **`tests/automacoes.test.js`** (14).
+- **`tests/automacoes.test.js`** (15).
 - **`tests/automacoesNavegador.test.js`** (1, num Chromium de verdade, com o motor de verdade e o mundo de fora falso).
 - **`tests/ssrfIpv6.test.js`:** o IP escrito na URL.
 - **`tests/design.test.js`:**

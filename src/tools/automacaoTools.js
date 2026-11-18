@@ -26,7 +26,8 @@ const declarations = [
       '"modelos": automações prontas; "listar" e "ver" (id): as da pessoa; "validar" e "propor" recebem a automação ' +
       'em "fluxo_json" ({"nome","gatilho":{"tipo":"manual|uma_vez|diario|intervalo",...},"inicio","nos":[{"id","tipo",' +
       '"config",{"proximo"} ou, na condição, {"sim","nao"}}]}). "propor" mostra na página como rascunho. Use ' +
-      '{{no.campo}} para a saída de um nó anterior ({{agora.hora}} e {{agora.data}} também). Sem laços e sem shell.',
+      '{{no.campo}} para a saída de um nó anterior ({{agora.hora}} e {{agora.data}} também). Sem laços e sem shell. ' +
+      'Para mudar a automação aberta na página, mantenha o "id" dela.',
     parameters: {
       type: 'object',
       properties: {
