@@ -186,6 +186,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code holograma FOTO_OU_VIDEO [--girar]  Holograma de pirâmide (quatro vistas em volta do centro); "holograma molde" dá as medidas da pirâmide
   gemini-code reversa ARQUIVO                   Engenharia reversa só de leitura: o que um programa, .exe, APK ou ZIP é por dentro (textos, simbolos, manifesto...)
   gemini-code protecao [apps|socorro|vigiar|dns|rede|link|mensagem|senha]   Proteção do celular: apps que escurecem/controlam/bloqueiam a tela, anúncios e +18, Wi-Fi, golpes
+  gemini-code antivirus [CAMINHO|downloads|vigiar|quarentena|chave|clamav|teste]   Antivírus: varre arquivos e downloads (ClamAV, Team Cymru, VirusTotal), isola na quarentena
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code site --design --abrir            Abre o site direto no criador de design
@@ -1049,6 +1050,21 @@ async function main() {
         pagina: flags.design ? '/design' : flags.voz ? '/' : '/chat', porta, abrir: Boolean(flags.abrir), aliado, saida: saidaDoSite(),
       });
       if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'antivirus':
+    case 'antivírus':
+    case 'av': {
+      // v0.60.0: o antivírus (src/antivirus, src/antivirusCommands.js). "vigiar" roda até Ctrl+C.
+      const ctrl = new AbortController();
+      const aoCtrlC = () => { if (ctrl.signal.aborted) process.exit(130); ctrl.abort(); };
+      if (rest[0] === 'vigiar') process.on('SIGINT', aoCtrlC);
+      const r = await require('../src/antivirusCommands').executar(rest, { sinal: ctrl.signal });
+      process.removeListener('SIGINT', aoCtrlC);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
       return;
     }
 

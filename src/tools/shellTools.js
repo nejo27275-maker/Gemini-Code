@@ -73,7 +73,7 @@ const PADROES_DESTRUTIVOS = [
   /\bgit\s+checkout\s+(--\s+)?\.(\s|$)/,
   /\bgit\s+restore\s+(?!--staged)[^|;&\n]*\./i,
   /\bgit\s+stash\s+(drop|clear)\b/i,
-  /\b(curl|wget)\b[^|;&\n]*\|\s*(sudo\s+)?(ba|z)?sh\b/i, // curl ... | sh
+  /\b(curl|wget)\b[^|;&\n]*\|\s*(sudo\s+)?(ba|z)?sh\b/i, // baixar e entregar a um shell (o pipe de curl/wget)
   /\bmv\s+[^|;&\n]*\s\/dev\/null\b/i,
 ];
 

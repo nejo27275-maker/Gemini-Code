@@ -46,6 +46,8 @@ function alvos(nome, args = {}) {
   if (nome === 'protecao') return [require('./protecao/comum').textoDaAcao(String(args.acao || ''), args), JSON.stringify(args)];
   // v0.59.0: no criador de design, "adicionar meu-app", "remover meu-app", "exportar meu-app"
   if (nome === 'design') return [[String(args.acao || ''), typeof args.arquivo === 'string' ? args.arquivo : ''].filter(Boolean).join(' '), JSON.stringify(args)];
+  // v0.60.0: no antivírus, "verificar /sdcard/Download", "isolar arquivo.apk", "apagar ID"
+  if (nome === 'antivirus') return [[String(args.acao || ''), typeof args.caminho === 'string' ? args.caminho : typeof args.id === 'string' ? args.id : ''].filter(Boolean).join(' '), JSON.stringify(args)];
   if (nome === 'edit_files' && Array.isArray(args.edits)) return args.edits.flatMap((e) => caminhos(e && e.path));
   if (CAMPOS_CAMINHO.has(nome)) return caminhos(args.path || '.');
   return [JSON.stringify(args)];

@@ -85,6 +85,23 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Antivírus — v0.60.0
+
+```bash
+gemini-code antivirus downloads              # tem vírus nos downloads? (APK, programa, script, documento, PDF, ZIP)
+gemini-code antivirus ARQUIVO_OU_PASTA       # verifica antes de abrir ou instalar
+gemini-code antivirus vigiar --agir          # vigia os downloads e isola sozinho o que um antivírus detectar
+gemini-code antivirus quarentena             # o que está isolado (restaurar ID | apagar ID)
+gemini-code antivirus chave                  # a sua chave grátis do VirusTotal (só o SHA-256 sai do aparelho)
+```
+
+- **Motores:** o arquivo de teste EICAR, o ClamAV (quando instalado), a lista de malware da Team Cymru (pelo DNS) e o
+  VirusTotal com a sua chave. Só o SHA-256 sai, nunca o arquivo.
+- **Sinais:** disfarce (extensão dupla, "foto" que é programa), APK com a combinação dos golpes de banco, script que
+  apaga tudo ou abre o celular para fora, macro, PDF que roda coisas, página de login salva.
+- **Quarentena:** isolar sem apagar (dá para devolver); isolar, devolver e apagar sempre perguntam. Nada encontrado
+  não é "seguro". Guia: `docs/ANTIVIRUS.md`.
+
 ## Criador de design, app no celular e menos crédito — v0.59.0
 
 ```bash

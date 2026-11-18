@@ -653,9 +653,10 @@ test('ferramenta "protecao": sob demanda, com o preset do guardião; convidado e
   const tools = require('../src/tools');
   const { PRESETS } = require('../src/personalAgents');
   assert.ok(tools.nomesSobDemanda().includes('protecao'));
-  assert.deepEqual([...PRESETS.protecao], ['protecao', 'reversa']);
+  // v0.60.0: o guardião também tem o antivírus
+  assert.deepEqual([...PRESETS.protecao], ['protecao', 'reversa', 'antivirus']);
   assert.ok(!(await tools.getAllDeclarations()).some((d) => d.name === 'protecao'), 'o chat comum não vê');
-  assert.deepEqual((await tools.getAllDeclarations(PRESETS.protecao)).map((d) => d.name).sort(), ['protecao', 'reversa']);
+  assert.deepEqual((await tools.getAllDeclarations(PRESETS.protecao)).map((d) => d.name).sort(), ['antivirus', 'protecao', 'reversa']);
   const pt = require('../src/tools/protecaoTools');
   pt._testar({ papel: () => 'guest', suspensas: () => false });
   assert.match(await pt.realizar({ acao: 'apps' }), /convidado/);

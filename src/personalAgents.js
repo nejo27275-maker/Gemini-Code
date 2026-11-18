@@ -79,8 +79,8 @@ const PRESETS = Object.freeze({
   // arquivos de texto do projeto e a web para conferir um nome ou um SHA-256
   reversa: Object.freeze(['reversa', ...FERRAMENTAS_LEITURA, 'web_fetch']),
   // v0.58.0: o guardião — a proteção do celular (apps perigosos, tela preta, DNS contra anúncios e +18, Wi-Fi, golpes)
-  // e a engenharia reversa para olhar um APK por dentro antes de instalar
-  protecao: Object.freeze(['protecao', 'reversa']),
+  // e a engenharia reversa para olhar um APK por dentro antes de instalar; v0.60.0: + o antivírus (arquivos e downloads)
+  protecao: Object.freeze(['protecao', 'reversa', 'antivirus']),
   // v0.59.0: o designer — o criador de design (vê o quadro e mexe nele), imagens com IA (pergunta e gasta cota), os
   // arquivos do projeto (para pôr uma foto num quadro) e a web para referências
   design: Object.freeze(['design', 'imagem', 'read_file', 'list_dir', 'web_fetch']),

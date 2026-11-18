@@ -1,3 +1,46 @@
+## 0.60.0 — antivírus: varrer arquivos e downloads, quarentena e a vigilância dos downloads
+
+Você pediu que o gemini-code fosse antivírus também.
+
+**Novo** (`docs/ANTIVIRUS.md`):
+- **`gemini-code antivirus`:** varre um arquivo, uma pasta ou os downloads (`antivirus downloads`). Nada é executado.
+- **Detecções:**
+  - o arquivo de teste EICAR;
+  - o ClamAV, quando instalado (uma vez só para a varredura inteira);
+  - a lista de malware da Team Cymru, pelo DNS: só o SHA-256 sai;
+  - o VirusTotal com a chave grátis da pessoa: só o hash, no endereço fixo, a chave no cabeçalho. 3 ou mais motores
+    é PERIGO, 1 ou 2 é ATENÇÃO, e a conta grátis limita a 4 consultas por minuto.
+- **Sinais:**
+  - disfarce: inversão de direção no nome, extensão dupla, "foto" que é programa;
+  - APK com acessibilidade junto com SMS, sobreposição, administrador ou notificações (os golpes de banco), ou com
+    nome de banco fora da loja;
+  - scripts: shell reverso, apagar tudo, bomba de processos, mandar SMS/contatos/localização ou senhas para fora,
+    resgate, código escondido, mineração, baixar e rodar, se instalar para sempre;
+  - macro do Office, PDF que roda coisas, ZIP armado, página de login salva, SVG com script, programa compactado ou
+    minerador.
+- **Quarentena:**
+  - `isolar` tira do lugar sem apagar, sem permissão de execução, numa pasta que a IA não lê nem grava;
+  - entre discos, a cópia é conferida pelo SHA-256 antes de apagar o original;
+  - `restaurar` nunca sobrescreve; `apagar` remove de vez;
+  - os três perguntam sempre.
+- **`antivirus vigiar --agir`:** vigia os downloads. Espera o arquivo parar de crescer, isola o que um motor
+  detectou e avisa por notificação o resto.
+- **A ferramenta `antivirus`** (sob demanda): entra no aliado "guardiao". Numa rotina só verifica; um convidado só
+  verifica dentro do projeto.
+- **Também:** `antivirus chave` (digitada sem aparecer, protegida do modelo), `antivirus clamav` e `antivirus teste`.
+
+**Honesto:** nunca diz "é seguro"; "nada encontrado" vem com o aviso de que nenhum antivírus pega tudo.
+
+**Corrigido:** os padrões do antivírus e da engenharia reversa estão escritos de um jeito que não "batem" no próprio
+código do gemini-code. A pasta do gemini-code fica de fora das varreduras de pasta: os testes dele têm exemplos de
+comandos perigosos, de propósito.
+
+**Não testado de verdade:** o ClamAV, a Team Cymru e o VirusTotal foram testados com respostas no formato real (um
+clamscan de mentira, um DNS de mentira, uma API de mentira): este ambiente não tem o ClamAV e bloqueia esses
+endereços.
+
+**Testes:** +13.
+
 ## 0.59.0 — criador de design como o Figma, o app no celular (Android e iPhone) e menos crédito do Gemini
 
 Você pediu um criador da web como o Figma, com mudar as letras e desenhar com caneta, lápis e pincel para a IA

@@ -50,6 +50,10 @@ const PROTECAO_PATH = path.join(HOME_DIR, 'protecao.json');
 // v0.59.0: o site aberto agora (porta, a chave desta execução e o pid; src/siteComando.js), para o atalho do app e o
 // "gemini-code design" abrirem a página no site que já está rodando. Guarda a chave do site: o modelo não lê nem grava.
 const SITE_ABERTO_PATH = path.join(HOME_DIR, 'site-aberto.json');
+// v0.60.0: o antivírus (src/antivirus): a chave do VirusTotal da pessoa (credencial) e a quarentena (os arquivos
+// isolados: o modelo não lê nem grava ali — nem soltaria um vírus, nem leria o conteúdo dele).
+const VIRUSTOTAL_PATH = path.join(HOME_DIR, 'virustotal-chave.txt');
+const QUARENTENA_DIR = path.join(HOME_DIR, 'quarentena');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -78,18 +82,23 @@ const PROTECTED_PATHS = Object.freeze([
   // v0.59.0: o site aberto (um registro falso mandaria o atalho abrir outra porta)
   SITE_ABERTO_PATH,
   `${SITE_ABERTO_PATH}.tmp`,
+  // v0.60.0: a chave do VirusTotal
+  VIRUSTOTAL_PATH,
+  `${VIRUSTOTAL_PATH}.tmp`,
 ]);
 
 // v0.42.0: pastas inteiras que o modelo não grava. Cada agente pessoal (aliados/<nome>/) guarda as
 // instruções e as ferramentas que ele recebe, a memória que entra no prompt de toda conversa com ele
 // e o histórico. Se o modelo pudesse gravar ali, plantaria instruções ou se daria ferramentas para as
 // próximas sessões; a memória só muda pela ferramenta memory_save (que pergunta ao usuário por padrão).
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR]);
+// v0.60.0: + a quarentena do antivírus (soltar um arquivo isolado só pelo comando, que pergunta).
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR]);
 
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
 // v0.47.0: e as credenciais das redes sociais — o modelo publica pela ferramenta "redes", que nunca devolve um token.
-const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR]);
+// v0.60.0: + a quarentena (o conteúdo de um arquivo isolado não vai para o modelo).
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
@@ -106,6 +115,9 @@ const SECRET_PATHS = Object.freeze([
   // v0.59.0: a chave do site aberto (dá a conversa com o agente pelo navegador)
   SITE_ABERTO_PATH,
   `${SITE_ABERTO_PATH}.tmp`,
+  // v0.60.0: a chave do VirusTotal
+  VIRUSTOTAL_PATH,
+  `${VIRUSTOTAL_PATH}.tmp`,
 ]);
 
 // Versão do formato do config.json. v2: config parou de gravar todos os padrões
@@ -366,6 +378,8 @@ module.exports = {
   REDES_PATH,
   PROTECAO_PATH,
   SITE_ABERTO_PATH,
+  VIRUSTOTAL_PATH,
+  QUARENTENA_DIR,
   PROTECTED_PATHS,
   PROTECTED_DIRS,
   SECRET_PATHS,

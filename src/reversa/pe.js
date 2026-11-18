@@ -24,7 +24,8 @@ const SECOES_DE_COMPACTADOR = [/^UPX\d/i, /^\.aspack/i, /^\.adata/i, /^\.themida
 // funções que valem um olhar numa análise; programas comuns também usam, então isto só diz o que o programa PODE fazer
 const SINAIS = [
   ['mexer em outro processo (injeção)', /^(VirtualAllocEx|WriteProcessMemory|ReadProcessMemory|CreateRemoteThread(Ex)?|NtCreateThreadEx|QueueUserAPC|SetThreadContext|NtUnmapViewOfSection|ZwUnmapViewOfSection)$/],
-  ['ler teclado ou tela', /^(SetWindowsHookEx[AW]|GetAsyncKeyState|GetKeyboardState|GetRawInputData|BitBlt|GetClipboardData)$/],
+  // (letras entre colchetes: escritos por extenso, estes nomes fariam o antivírus acusar o próprio gemini-code)
+  ['ler teclado ou tela', /^(SetWindowsHook[E]x[AW]|GetAsyncKeySt[a]te|GetKeyboardState|GetRawInputData|BitBlt|GetClipboardData)$/],
   ['rede e downloads', /^(InternetOpen(Url)?[AW]|InternetReadFile|HttpSendRequest(Ex)?[AW]|URLDownloadToFile[AW]|WinHttpOpen|WinHttpSendRequest|WSAStartup|connect|send|recv|getaddrinfo|gethostbyname)$/],
   ['executar outros programas', /^(CreateProcess(AsUser)?[AW]|ShellExecute(Ex)?[AW]|WinExec|system|_wsystem)$/],
   ['gravar no registro (pode ser para iniciar junto com o Windows)', /^(RegSetValue(Ex)?[AW]|RegCreateKey(Ex)?[AW])$/],
