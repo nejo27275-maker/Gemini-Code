@@ -48,6 +48,8 @@ function alvos(nome, args = {}) {
   if (nome === 'design') return [[String(args.acao || ''), typeof args.arquivo === 'string' ? args.arquivo : ''].filter(Boolean).join(' '), JSON.stringify(args)];
   // v0.60.0: no antivírus, "verificar /sdcard/Download", "isolar arquivo.apk", "apagar ID"
   if (nome === 'antivirus') return [[String(args.acao || ''), typeof args.caminho === 'string' ? args.caminho : typeof args.id === 'string' ? args.id : ''].filter(Boolean).join(' '), JSON.stringify(args)];
+  // v0.61.0: no xadrez, "analisar", "avaliar_lance e2e4", "problema mate-dama" (a ferramenta só calcula; nunca pergunta)
+  if (nome === 'xadrez') return [[String(args.acao || ''), typeof args.lance === 'string' ? args.lance : typeof args.id === 'string' ? args.id : ''].filter(Boolean).join(' '), JSON.stringify(args)];
   if (nome === 'edit_files' && Array.isArray(args.edits)) return args.edits.flatMap((e) => caminhos(e && e.path));
   if (CAMPOS_CAMINHO.has(nome)) return caminhos(args.path || '.');
   return [JSON.stringify(args)];

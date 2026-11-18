@@ -85,6 +85,20 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Xadrez que joga e ensina — v0.61.0
+
+```bash
+gemini-code xadrez                           # o tabuleiro no navegador: a máquina, o professor, problemas, lições e a IA
+gemini-code xadrez jogar --nivel 3           # uma partida aqui no terminal, com o professor comentando
+gemini-code xadrez analisar "FEN"            # quem está melhor e os melhores lances
+gemini-code xadrez aliado                    # o professor de xadrez (chat, voz e site)
+```
+
+- **O professor:** comenta cada lance seu (ótimo, bom, imprecisão, erro, erro grave), mostra o melhor com uma seta e
+  dá a dica em três passos. Ele também avisa as armadilhas de abertura e revisa a partida inteira.
+- **A máquina:** joga em oito níveis e pensa em segundo plano, então a tela não trava. Ela joga até sem internet.
+- **A IA da página:** recebe a partida conferida e desenha setas no seu tabuleiro. Guia: `docs/XADREZ.md`.
+
 ## Antivírus — v0.60.0
 
 ```bash

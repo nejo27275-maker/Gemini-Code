@@ -554,6 +554,13 @@
     pararDeFalar();
     location.href = `/design#t=${encodeURIComponent(token)}`;
   });
+  // v0.61.0: o xadrez (jogar e aprender), com a mesma chave (a IA da página vê o tabuleiro)
+  $('btn-xadrez').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/xadrez#t=${encodeURIComponent(token)}`;
+  });
 
   let aliadoAtual = null;
   function montarAliados(lista, atual) {

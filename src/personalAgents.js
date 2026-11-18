@@ -84,6 +84,9 @@ const PRESETS = Object.freeze({
   // v0.59.0: o designer — o criador de design (vê o quadro e mexe nele), imagens com IA (pergunta e gasta cota), os
   // arquivos do projeto (para pôr uma foto num quadro) e a web para referências
   design: Object.freeze(['design', 'imagem', 'read_file', 'list_dir', 'web_fetch']),
+  // v0.61.0: o professor de xadrez — joga, analisa e ensina com o motor (nunca inventa uma avaliação) e a web para
+  // estudar uma abertura ou uma partida famosa
+  xadrez: Object.freeze(['xadrez', 'web_fetch']),
   completo: null,
 });
 const PRESET_PADRAO = 'pesquisa';

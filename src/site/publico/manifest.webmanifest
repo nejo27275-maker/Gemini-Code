@@ -1,7 +1,7 @@
 {
   "name": "Gemini Code",
   "short_name": "Gemini Code",
-  "description": "O seu agente no aparelho: conversa, voz, design (como o Figma), foto e vídeo.",
+  "description": "O seu agente no aparelho: conversa, voz, design (como o Figma), xadrez, foto e vídeo.",
   "lang": "pt-BR",
   "dir": "ltr",
   "id": "/chat",
@@ -18,6 +18,7 @@
   ],
   "shortcuts": [
     { "name": "Design", "short_name": "Design", "description": "Criar e desenhar, com a IA vendo o quadro", "url": "/design", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Xadrez", "short_name": "Xadrez", "description": "Jogar contra a máquina e aprender com o professor", "url": "/xadrez", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Conversa", "short_name": "Chat", "url": "/chat", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Modo voz", "short_name": "Voz", "url": "/", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]

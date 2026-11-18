@@ -29,6 +29,9 @@
 // gravar; /api/design/salvar aceita um corpo maior (um design com imagens e fontes), sempre JSON e com a mesma chave.
 // A IA vê o quadro: a página manda a imagem dele junto do pedido (só na memória, como as fotos da conversa) e a
 // ferramenta "design" é ligada nesta execução; quando ela muda o design, a página recebe o evento "design" e recarrega.
+// v0.61.0: o xadrez (/xadrez): o motor roda no navegador (a página joga mesmo sem o servidor). Quando a pessoa pergunta
+// à IA pela página, a partida vai junto (o FEN de início e os lances em UCI, refeitos aqui pelo motor: um lance ilegal
+// recusa o pedido), a ferramenta "xadrez" é ligada nesta execução, e o que ela "mostra" chega à página no evento "xadrez".
 'use strict';
 
 const crypto = require('crypto');
@@ -54,6 +57,11 @@ const ARQUIVOS = Object.freeze({
   '/design.js': ['design.js', JS],
   '/design.css': ['design.css', CSS],
   '/design-nucleo.js': ['design-nucleo.js', JS],
+  // v0.61.0: o xadrez que joga e ensina
+  '/xadrez': ['xadrez.html', HTML],
+  '/xadrez.js': ['xadrez.js', JS],
+  '/xadrez.css': ['xadrez.css', CSS],
+  '/xadrez-motor.js': ['xadrez-motor.js', JS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
 });
@@ -75,6 +83,10 @@ const MAX_CORPO_DESIGN = 48 * 1024 * 1024 + 64 * 1024;
 const MAX_CORPO_CONVERSA = 6 * 1024 * 1024;
 const MAX_PREVIA = 4 * 1024 * 1024;
 const MARCA_DESIGN = '\n\n[design aberto na página:';
+const MARCA_XADREZ = '\n\n[xadrez aberto na página:';
+const MAX_LANCES_XADREZ = 1000; // uma partida de 500 lances de cada lado
+const LANCES_NO_CONTEXTO = 120; // o que vai para o modelo (o resto ele pede à ferramenta, se precisar)
+const UCI_OK = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 const MAX_TEXTO = 16000; // v0.49.0: cabe colar um trecho de código no chat (16 mil caracteres ainda cabem no corpo de 64 KB)
 const PRAZO_PERGUNTA_MS = 120000;
 const AVISO_INTERROMPIDO = '(interrompido por você)'; // o mesmo de src/agent.js (conferido em teste)
@@ -399,7 +411,7 @@ function paraExibicao(historico, { max = 200 } = {}) {
       fecharAgente();
       if (t.startsWith('[...histórico do meio da conversa foi omitido')) { out.push({ quem: 'aviso', texto: 'O meio desta conversa foi resumido para caber.' }); continue; }
       // o que o servidor juntou ao pedido (o contexto do hook, o design aberto) não é fala da pessoa
-      const cortes = [t.indexOf(MARCA_HOOK), t.indexOf(MARCA_DESIGN)].filter((i) => i >= 0);
+      const cortes = [t.indexOf(MARCA_HOOK), t.indexOf(MARCA_DESIGN), t.indexOf(MARCA_XADREZ)].filter((i) => i >= 0);
       out.push({ quem: 'voce', texto: cortes.length ? t.slice(0, Math.min(...cortes)) : t });
     } else if (m.role === 'model') {
       if (!agente) agente = { quem: 'agente', texto: '', ferramentas: [] };
@@ -418,6 +430,62 @@ function paraExibicao(historico, { max = 200 } = {}) {
     if (y.quem === 'agente' && !y.ferramentas.length) delete y.ferramentas;
     return y;
   });
+}
+
+/**
+ * v0.61.0: a partida que a página de xadrez manda junto da pergunta, conferida e escrita para o modelo. Tudo é refeito
+ * pelo motor: o FEN de início precisa ser uma posição possível e cada lance (UCI) precisa ser legal; a posição que a
+ * pessoa vê (uma posição da revisão, ou uma que a IA mostrou) também passa pelo motor. Nenhum texto livre da página
+ * entra sem limpeza e limite. @returns {{ sufixo: string, fen: string }}
+ */
+function contextoDoXadrez(x) {
+  const M = require('./publico/xadrez-motor');
+  const { semControlesInvisiveis } = require('../ui/textoSeguro');
+  const limpo = (t, max) => semControlesInvisiveis(String(t)).replace(/\s+/g, ' ').trim().slice(0, max);
+  if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error('partida inválida');
+  const fenInicial = x.fenInicial === undefined ? M.INICIO : x.fenInicial;
+  if (typeof fenInicial !== 'string' || fenInicial.length > 120) throw new Error('posição inicial inválida');
+  const lances = x.lances === undefined ? [] : x.lances;
+  if (!Array.isArray(lances) || lances.length > MAX_LANCES_XADREZ || !lances.every((l) => typeof l === 'string' && UCI_OK.test(l))) throw new Error('lances inválidos');
+  let partida;
+  try { partida = M.criarPartida(fenInicial); } catch (e) { throw new Error(`posição inicial inválida (${e.message})`, { cause: e }); }
+  for (const u of lances) { if (!M.jogar(partida, u).ok) throw new Error(`lance ilegal na partida: ${u}`); }
+  let pos = partida.pos;
+  let vista = '';
+  if (x.vista !== undefined && x.vista !== null) {
+    if (typeof x.vista !== 'object' || typeof x.vista.fen !== 'string' || x.vista.fen.length > 120) throw new Error('posição vista inválida');
+    try { pos = M.deFen(x.vista.fen); } catch (e) { throw new Error(`posição vista inválida (${e.message})`, { cause: e }); }
+    vista = limpo(x.vista.titulo || 'outra posição', 200);
+  }
+  const modo = ['maquina', 'dois', 'problema'].includes(x.modo) ? x.modo : 'dois';
+  const cor = x.cor === 'brancas' || x.cor === 'pretas' ? x.cor : null;
+  const nivel = Number.isInteger(x.nivel) && x.nivel >= 1 && x.nivel <= 8 ? x.nivel : null;
+  const problema = typeof x.problema === 'string' ? limpo(x.problema, 80) : '';
+  // os lances numerados, em português (os últimos LANCES_NO_CONTEXTO)
+  const inicial = M.deFen(partida.fenInicial);
+  let num = inicial.numero;
+  let vez = inicial.vez;
+  const partes = [];
+  partida.sans.forEach((s, i) => {
+    partes.push(vez === M.BRANCO ? `${num}.${s}` : i === 0 ? `${num}...${s}` : s);
+    if (vez === M.PRETO) num++;
+    vez ^= 8;
+  });
+  const omitidos = Math.max(0, partes.length - LANCES_NO_CONTEXTO);
+  const sit = M.situacao(pos);
+  const ladoDaVez = pos.vez === M.BRANCO ? 'brancas' : 'pretas';
+  const quem = modo === 'maquina' ? `a pessoa joga de ${cor || '?'} contra a máquina do gemini-code (nível ${nivel || '?'} de 8)`
+    : modo === 'problema' ? `a pessoa está resolvendo um problema${problema ? ` ("${problema}")` : ''}`
+      : 'dois jogadores no mesmo aparelho (ou estudo livre)';
+  const ab = partida.fenInicial === M.INICIO ? M.abertura(partida.sansEn) : null;
+  const sufixo = `${MARCA_XADREZ} ${quem}. `
+    + (vista ? `Ela está vendo outra posição no tabuleiro: "${vista}". ` : '')
+    + `Posição no tabuleiro (FEN): ${M.paraFen(pos)}; vez das ${ladoDaVez}${sit.xeque ? ', em xeque' : ''}${sit.fim ? `; a partida acabou (${sit.motivo}, ${sit.resultado})` : ''}.`
+    + (partes.length ? ` Lances${omitidos ? ` (os últimos ${LANCES_NO_CONTEXTO}; ${omitidos} antes)` : ''}: ${partes.slice(omitidos).join(' ')}.` : ' Nenhum lance jogado ainda.')
+    + (ab ? ` Abertura: ${ab.nome}.` : '')
+    + ` Notação: R rei, D dama, T torre, B bispo, C cavalo. Tabuleiro (brancas embaixo, maiúsculas = brancas):\n${M.desenhar(pos, { unicode: false })}\n`
+    + 'Use a ferramenta xadrez para analisar, conferir lances e mostrar setas no tabuleiro da pessoa; nunca diga uma avaliação ou um lance sem conferir.]';
+  return { sufixo, fen: M.paraFen(pos) };
 }
 
 /**
@@ -911,11 +979,17 @@ function criarServidorSite({
       // a ferramenta "design" entra nesta execução (é sob demanda; nunca alarga a lista de um aliado)
       ligarFerramenta('design');
     }
+    // v0.61.0: pedido feito pela página de xadrez — a partida (refeita pelo motor) e a posição que a pessoa vê
+    let xadrez = null;
+    if (corpo.xadrez !== undefined && corpo.xadrez !== null) {
+      try { xadrez = contextoDoXadrez(corpo.xadrez); } catch (e) { return json(res, 400, { erro: `tabuleiro inválido: ${semControlesInvisiveis(String(e.message)).slice(0, 200)}` }); }
+      ligarFerramenta('xadrez');
+    }
     // o agente fica sabendo onde estão os arquivos (e vê as fotos, como no /imagem do terminal)
     const sufixo = anexos.length
       ? `[arquivos que enviei pela página: ${anexos.map((id) => { const m = midias.get(id); return `${relativo(m.caminho)} (${ROTULO_MIDIA[m.midia]}, ${tamanhoLegivel(m.tamanho)})`; }).join('; ')}]`
       : '';
-    const texto = (escrito && sufixo ? `${escrito}\n\n${sufixo}` : escrito || sufixo) + (design ? design.sufixo : '');
+    const texto = (escrito && sufixo ? `${escrito}\n\n${sufixo}` : escrito || sufixo) + (design ? design.sufixo : '') + (xadrez ? xadrez.sufixo : '');
     // no máximo ~15 MB de fotos por mensagem para o modelo (o pedido tem limite); as outras ele recebe só pelo caminho
     const { lerImagem, MAX_BYTES } = require('../imagens');
     const imagens = [];
@@ -943,7 +1017,7 @@ function criarServidorSite({
       else parar('a página fechou');
     });
     const enviar = (ev) => { if (aberto && !res.writableEnded) res.write(`${JSON.stringify(ev)}\n`); };
-    log(`[site] você${design ? ` (design ${design.arquivo})` : ''}: ${(escrito || sufixo).slice(0, 200)}${ateTerminar ? ' (modo até terminar)' : ''}`);
+    log(`[site] você${design ? ` (design ${design.arquivo})` : xadrez ? ' (xadrez)' : ''}: ${(escrito || sufixo).slice(0, 200)}${ateTerminar ? ' (modo até terminar)' : ''}`);
     const gerados = [];
     andamento = { texto: '', ferramentas: [], gerados, continuacoes: 0, ateTerminar };
     const desfazer = definirPerguntador((pergunta) => new Promise((resolve) => {
@@ -970,6 +1044,12 @@ function criarServidorSite({
       const nome = designs().nomeDoCaminho(abs);
       if (nome) enviar({ tipo: 'design', arquivo: nome });
     });
+    // v0.61.0: a ferramenta "xadrez" mostra setas e casas no tabuleiro — só para a página de xadrez (que mandou a partida)
+    const pararDeOuvirXadrez = xadrez ? require('../xadrez/eventos').observar((ev) => {
+      if (!aberto || res.writableEnded) return false;
+      enviar({ tipo: 'xadrez', ...ev, ...(ev.texto ? { texto: semControlesInvisiveis(String(ev.texto)).slice(0, 200) } : {}) });
+      return true;
+    }) : () => {};
     let oferecidos = 0;
     const pararDeOferecer = require('../abrirNaPagina').observar(({ url, rotulo, detalhe }) => {
       // no máximo MAX_BOTOES_POR_RESPOSTA: uma resposta não enche a página de botões
@@ -1018,6 +1098,7 @@ function criarServidorSite({
       andamento = null;
       pararDeOuvir();
       pararDeOuvirDesign();
+      pararDeOuvirXadrez();
       pararDeOferecer();
       desfazer();
       for (const [, p] of pendentes) p.responder(''); // pergunta sem resposta = "não"
@@ -1029,9 +1110,9 @@ function criarServidorSite({
     }
   }
 
-  /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat' ou '/design' (v0.59.0; `d` = um design). */
+  /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = pagina === '/chat' || pagina === '/design' ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };
@@ -1060,5 +1141,6 @@ module.exports = {
   criarServidorSite, conversarComAgente, paraExibicao, CSP, MAX_TEXTO, AVISO_INTERROMPIDO,
   PASTA_RECEBIDA, MAX_ENVIO, TIPOS_ENVIO, nomeDoEnvio, assinaturaOk, tamanhoLegivel,
   modeloDoSite, chavesPadrao, erroDeChave, ICONES, MAX_CORPO_DESIGN, MAX_CORPO_CONVERSA, MAX_PREVIA, MARCA_DESIGN,
+  MARCA_XADREZ, contextoDoXadrez, MAX_LANCES_XADREZ,
   lerSaidaDoTermux, ouvirCom, ouvirPadrao, erroDeOuvir, PRAZO_OUVIR_MS, ehOSite, MAX_BOTOES_POR_RESPOSTA,
 };

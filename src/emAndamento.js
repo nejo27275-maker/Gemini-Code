@@ -27,9 +27,26 @@ function acompanhar(filho, { sandboxId } = {}) {
   return { interrompido: () => item.interrompido, fim: () => { ativos.delete(item); } };
 }
 
+// v0.61.0: tarefas que não são um processo (o cálculo do xadrez num worker_thread): param chamando a função delas
+const tarefas = new Set();
+/**
+ * Acompanha uma tarefa em primeiro plano que sabe parar sozinha. @param {() => void} parar
+ * @returns {{ fim: () => void }} chame quando ela terminar
+ */
+function acompanharTarefa(parar) {
+  const item = { parar };
+  tarefas.add(item);
+  return { fim: () => { tarefas.delete(item); } };
+}
+
 /** Interrompe todos os comandos em andamento (Ctrl+C / "Parar"). Devolve quantos eram. */
 function interromperTodos() {
   let n = 0;
+  for (const t of [...tarefas]) {
+    tarefas.delete(t);
+    n++;
+    try { t.parar(); } catch { /* já tinha parado */ }
+  }
   for (const item of ativos) {
     if (item.interrompido || !vivo(item.filho)) continue;
     item.interrompido = true;
@@ -53,4 +70,4 @@ function textoInterrompido(stdout, stderr) {
 // saindo (Ctrl+C duas vezes, SIGTERM, fim do programa): nenhum comando em primeiro plano fica rodando sozinho
 process.on('exit', () => { for (const item of ativos) if (vivo(item.filho)) sinalizar(item, 'SIGKILL'); });
 
-module.exports = { acompanhar, interromperTodos, textoInterrompido, PRAZO_SIGKILL_MS };
+module.exports = { acompanhar, acompanharTarefa, interromperTodos, textoInterrompido, PRAZO_SIGKILL_MS };

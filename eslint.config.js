@@ -30,6 +30,7 @@ const GLOBAIS_NAVEGADOR = [
   'self', 'crypto', 'Image', 'Blob', 'File', 'FileReader', 'FontFace', 'indexedDB', 'PointerEvent', 'getComputedStyle', 'caches',
   'clients', 'ResizeObserver', 'CSS', 'matchMedia', 'XMLSerializer', 'KeyboardEvent', 'atob', 'btoa', 'Response', 'Request', 'Headers',
   'CustomEvent', 'ClipboardItem', 'devicePixelRatio', 'globalThis', 'AbortController', 'module',
+  'Worker', // v0.61.0: o xadrez calcula em segundo plano (a página não trava)
 ];
 
 module.exports = [

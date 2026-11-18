@@ -1,3 +1,43 @@
+## 0.61.0 — xadrez que joga e ensina
+
+Você pediu que o gemini-code jogasse xadrez e ensinasse.
+
+**Novo** (`docs/XADREZ.md`):
+- **A página de xadrez** (`gemini-code xadrez`, ou o botão "Xadrez" no chat do site):
+  - tocar ou arrastar as peças; contra a máquina (níveis 1 a 8) ou contra outra pessoa no mesmo aparelho;
+  - a janela para escolher a peça da promoção; virar o tabuleiro;
+  - a partida fica guardada na página e joga até sem internet (o motor roda no navegador, num Web Worker).
+- **O professor:**
+  - comenta cada lance: a nota (ótimo, bom, imprecisão, erro, erro grave), o que o lance faz, e o melhor quando
+    havia um;
+  - "Tentar de novo" e "Mostrar o melhor" (a seta verde);
+  - dica em três passos (a peça, a ideia, o lance), análise com setas e a barra de quem está melhor;
+  - "Revisar a partida": todos os seus lances, com "Ver" em cada erro;
+  - avisa as armadilhas de abertura que a busca curta não enxerga (Blackburne-Shilling, Légal, elefante, Englund,
+    pastor, louco);
+  - conta o lance da máquina e avisa quando ela deixou uma peça sem defesa.
+- **Problemas e lições:**
+  - mates em 1, garfo, espeto e cravada, conferidos pelo motor nos testes;
+  - oito lições, as de mate e a da oposição com "Praticar contra a máquina".
+- **PGN e FEN:** copiar a partida, e colar uma partida ou uma posição.
+- **A IA na página:**
+  - a partida vai junto, refeita lance a lance pelo servidor (um lance ilegal recusa o pedido);
+  - a ferramenta `xadrez` é ligada nesta execução;
+  - o que ela "mostra" chega ao tabuleiro como setas e casas marcadas.
+- **A ferramenta `xadrez`** (sob demanda): analisar, avaliar um lance, dica, explicar, legais, jogar uma sequência,
+  lance da máquina, abertura, PGN, problemas, lições e mostrar no tabuleiro.
+  - Só calcula: não lê arquivos, não usa a rede, não pergunta.
+  - A busca roda num worker_thread com prazo, e o Ctrl+C ou o "Parar" cortam na hora (`src/emAndamento.js` ganhou
+    `acompanharTarefa`).
+- **No terminal:**
+  - `xadrez jogar`: o tabuleiro colorido, com dica, voltar, analisar e PGN;
+  - `xadrez analisar` (FEN, PGN ou lances), `xadrez problema` e `xadrez licao`;
+  - `xadrez aliado`: o professor, que nunca joga "de cabeça", e não ajuda a trapacear numa partida em andamento.
+- **O app instalado:** o atalho "Xadrez" no ícone e as páginas do xadrez no cache.
+
+**Honesto:** a máquina é boa para aprender, mas não é o Stockfish. No celular ela olha uns 5 a 8 lances à frente, e a
+nota do professor vem de uma busca curta.
+
 ## 0.60.0 — antivírus: varrer arquivos e downloads, quarentena e a vigilância dos downloads
 
 Você pediu que o gemini-code fosse antivírus também.
