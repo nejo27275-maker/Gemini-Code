@@ -60,7 +60,7 @@ function enderecoDe({ porta, token, pagina = '/chat', design = null }) {
 /**
  * Abre o site (ou a página pedida no site que já está aberto).
  * @param {object} o
- * @param {'/'|'/chat'|'/design'|'/xadrez'|'/biblia'|'/automacoes'} [o.pagina]
+ * @param {'/'|'/chat'|'/design'|'/xadrez'|'/biblia'|'/automacoes'|'/plugins'} [o.pagina]
  * @param {number} [o.porta]
  * @param {boolean} [o.abrir] abre o navegador
  * @param {object|null} [o.aliado] { store, agente } (começa com esse aliado)
