@@ -50,6 +50,9 @@ const PROTECAO_PATH = path.join(HOME_DIR, 'protecao.json');
 // v0.59.0: o site aberto agora (porta, a chave desta execução e o pid; src/siteComando.js), para o atalho do app e o
 // "gemini-code design" abrirem a página no site que já está rodando. Guarda a chave do site: o modelo não lê nem grava.
 const SITE_ABERTO_PATH = path.join(HOME_DIR, 'site-aberto.json');
+// v0.64.0: a trava do serviço de rotinas (um só por vez: o pid e desde quando). Em PROTECTED_PATHS: gravada pelo
+// modelo, impediria o serviço de ligar, ou faria um serviço achar que outro assumiu
+const SERVICO_ROTINAS_PATH = path.join(HOME_DIR, 'rotinas-servico.json');
 // v0.60.0: o antivírus (src/antivirus): a chave do VirusTotal da pessoa (credencial) e a quarentena (os arquivos
 // isolados: o modelo não lê nem grava ali — nem soltaria um vírus, nem leria o conteúdo dele).
 const VIRUSTOTAL_PATH = path.join(HOME_DIR, 'virustotal-chave.txt');
@@ -93,6 +96,8 @@ const PROTECTED_PATHS = Object.freeze([
   // v0.60.0: a chave do VirusTotal
   VIRUSTOTAL_PATH,
   `${VIRUSTOTAL_PATH}.tmp`,
+  // v0.64.0: a trava do serviço de rotinas
+  SERVICO_ROTINAS_PATH,
 ]);
 
 // v0.42.0: pastas inteiras que o modelo não grava. Cada agente pessoal (aliados/<nome>/) guarda as
@@ -389,6 +394,7 @@ module.exports = {
   REDES_PATH,
   PROTECAO_PATH,
   SITE_ABERTO_PATH,
+  SERVICO_ROTINAS_PATH,
   VIRUSTOTAL_PATH,
   QUARENTENA_DIR,
   BIBLIA_DIR,

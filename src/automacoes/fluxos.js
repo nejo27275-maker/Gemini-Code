@@ -158,6 +158,40 @@ function resumoDoFluxo(f) {
 }
 
 // ---------------------------------------------------------------------------
+// v0.64.0: a previsão do tempo (Open-Meteo: sem chave; só a latitude e a longitude saem, com 2 casas, ~1 km)
+// ---------------------------------------------------------------------------
+/** As capitais do Brasil (latitude e longitude com 2 casas). Outra cidade: --lat e --lon. */
+const CIDADES = Object.freeze([
+  ['Aracaju', -10.91, -37.07], ['Belém', -1.46, -48.49], ['Belo Horizonte', -19.92, -43.94], ['Boa Vista', 2.82, -60.67],
+  ['Brasília', -15.79, -47.88], ['Campo Grande', -20.47, -54.62], ['Cuiabá', -15.6, -56.1], ['Curitiba', -25.43, -49.27],
+  ['Florianópolis', -27.6, -48.55], ['Fortaleza', -3.73, -38.53], ['Goiânia', -16.68, -49.25], ['João Pessoa', -7.12, -34.86],
+  ['Macapá', 0.03, -51.07], ['Maceió', -9.67, -35.74], ['Manaus', -3.12, -60.02], ['Natal', -5.79, -35.21],
+  ['Palmas', -10.18, -48.33], ['Porto Alegre', -30.03, -51.23], ['Porto Velho', -8.76, -63.9], ['Recife', -8.05, -34.88],
+  ['Rio Branco', -9.97, -67.81], ['Rio de Janeiro', -22.91, -43.17], ['Salvador', -12.97, -38.5], ['São Luís', -2.53, -44.3],
+  ['São Paulo', -23.55, -46.63], ['Teresina', -5.09, -42.8], ['Vitória', -20.32, -40.34],
+].map(([nome, lat, lon]) => Object.freeze({ nome, lat, lon })));
+const semAcento = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+function cidade(nome) {
+  const c = CIDADES.find((x) => semAcento(x.nome) === semAcento(nome));
+  if (!c) throw new Error(`cidade fora da lista (as capitais: ${CIDADES.map((x) => x.nome).join(', ')}); para outra, use --lat e --lon`);
+  return c;
+}
+function coordenada(v, nome, max) {
+  const n = Number(String(v).replace(',', '.'));
+  if (!Number.isFinite(n) || Math.abs(n) > max) throw new Error(`${nome} inválida (de -${max} a ${max})`);
+  return Math.round(n * 100) / 100;
+}
+/** O endereço da previsão: hoje e amanhã, a chance de chuva e as temperaturas, no fuso do lugar. */
+function urlDoTempo({ lat, lon }) {
+  const q = new URLSearchParams({
+    latitude: String(coordenada(lat, 'latitude', 90)), longitude: String(coordenada(lon, 'longitude', 180)),
+    daily: 'precipitation_probability_max,temperature_2m_max,temperature_2m_min', timezone: 'auto', forecast_days: '2',
+  });
+  return `https://api.open-meteo.com/v1/forecast?${q}`;
+}
+const PADRAO_TEMPO = { lat: -8.05, lon: -34.88 }; // Recife (o fuso padrão das rotinas): mude a cidade
+
+// ---------------------------------------------------------------------------
 // Modelos prontos (a pessoa ajusta e salva)
 // ---------------------------------------------------------------------------
 const emMinutos = (min, agora = new Date()) => new Date(agora.getTime() + min * 60000).toISOString();
@@ -167,7 +201,7 @@ const MODELOS = Object.freeze({
     gatilho: { tipo: 'diario', hora: '07:00' },
     nos: [
       { id: 'versiculo', tipo: 'biblia', config: {}, proximo: 'avisar', x: 40, y: 40 },
-      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Versículo do dia', texto: '{{versiculo.referencia}} — {{versiculo.texto}}' }, x: 40, y: 200 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Versículo do dia', texto: '{{versiculo.referencia}} — {{versiculo.texto}}' }, x: 40, y: 280 },
     ],
   }),
   'site-fora': () => ({
@@ -175,8 +209,8 @@ const MODELOS = Object.freeze({
     gatilho: { tipo: 'intervalo', minutos: 15 },
     nos: [
       { id: 'site', tipo: 'http', config: { url: 'https://exemplo.com.br/', metodo: 'GET' }, proximo: 'caiu', x: 40, y: 40 },
-      { id: 'caiu', tipo: 'condicao', config: { valor: '{{site.ok}}', operador: 'igual', comparar: 'false' }, sim: 'avisar', nao: null, x: 40, y: 200 },
-      { id: 'avisar', tipo: 'notificar', config: { titulo: 'O site caiu', texto: 'O site respondeu {{site.status}} às {{agora.hora}}.' }, x: 40, y: 360 },
+      { id: 'caiu', tipo: 'condicao', config: { valor: '{{site.ok}}', operador: 'igual', comparar: 'false' }, sim: 'avisar', nao: null, x: 40, y: 280 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'O site caiu', texto: 'O site respondeu {{site.status}} às {{agora.hora}}.' }, x: 40, y: 520 },
     ],
   }),
   'downloads-antivirus': () => ({
@@ -184,8 +218,8 @@ const MODELOS = Object.freeze({
     gatilho: { tipo: 'diario', hora: '21:00' },
     nos: [
       { id: 'varrer', tipo: 'antivirus', config: {}, proximo: 'achou', x: 40, y: 40 },
-      { id: 'achou', tipo: 'condicao', config: { valor: '{{varrer.perigo}}', operador: 'maior', comparar: '0' }, sim: 'avisar', nao: null, x: 40, y: 200 },
-      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Antivírus', texto: '{{varrer.resumo}}. Veja: gemini-code antivirus downloads' }, x: 40, y: 360 },
+      { id: 'achou', tipo: 'condicao', config: { valor: '{{varrer.perigo}}', operador: 'maior', comparar: '0' }, sim: 'avisar', nao: null, x: 40, y: 280 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Antivírus', texto: '{{varrer.resumo}}. Veja: gemini-code antivirus downloads' }, x: 40, y: 520 },
     ],
   }),
   'resumo-agente': () => ({
@@ -193,13 +227,31 @@ const MODELOS = Object.freeze({
     gatilho: { tipo: 'diario', hora: '08:00', dias: [1, 2, 3, 4, 5] },
     nos: [
       { id: 'resumo', tipo: 'agente', config: { prompt: 'Olhe a pasta do projeto e diga em até 3 linhas o que tem de novo ou pendente (arquivos TODO, anotações). Não mude nada.' }, proximo: 'avisar', x: 40, y: 40 },
-      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Resumo do projeto', texto: '{{resumo.texto}}' }, x: 40, y: 200 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Resumo do projeto', texto: '{{resumo.texto}}' }, x: 40, y: 280 },
     ],
   }),
   agua: () => ({
     nome: 'Beber água', descricao: 'A cada 2 horas, um lembrete para beber água.',
     gatilho: { tipo: 'intervalo', minutos: 120 },
     nos: [{ id: 'avisar', tipo: 'notificar', config: { titulo: 'Água', texto: 'Hora de beber um copo de água.' }, x: 40, y: 40 }],
+  }),
+  // v0.64.0: a previsão do tempo (o caminho no JSON é o do Open-Meteo: daily.<variável>.<dia>, 0 = hoje, 1 = amanhã)
+  chuva: () => ({
+    nome: 'Avisar se vai chover amanhã', descricao: 'Todo dia às 20h vê a previsão (Open-Meteo, sem chave) e avisa se a chance de chuva amanhã passar de 60%.',
+    gatilho: { tipo: 'diario', hora: '20:00' },
+    nos: [
+      { id: 'tempo', tipo: 'http', config: { url: urlDoTempo(PADRAO_TEMPO), metodo: 'GET' }, proximo: 'chove', x: 40, y: 40 },
+      { id: 'chove', tipo: 'condicao', config: { valor: '{{tempo.json.daily.precipitation_probability_max.1}}', operador: 'maior', comparar: '60' }, sim: 'avisar', nao: null, x: 40, y: 280 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'Amanhã deve chover', texto: 'Chance de chuva: {{tempo.json.daily.precipitation_probability_max.1}}%. Máxima de {{tempo.json.daily.temperature_2m_max.1}}°. Leve o guarda-chuva.' }, x: 40, y: 520 },
+    ],
+  }),
+  'tempo-manha': () => ({
+    nome: 'Previsão do tempo de manhã', descricao: 'Todo dia às 7h, uma notificação com a máxima, a mínima e a chance de chuva de hoje (Open-Meteo).',
+    gatilho: { tipo: 'diario', hora: '07:00' },
+    nos: [
+      { id: 'tempo', tipo: 'http', config: { url: urlDoTempo(PADRAO_TEMPO), metodo: 'GET' }, proximo: 'avisar', x: 40, y: 40 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'O tempo hoje', texto: 'Máxima {{tempo.json.daily.temperature_2m_max.0}}°, mínima {{tempo.json.daily.temperature_2m_min.0}}°, chuva {{tempo.json.daily.precipitation_probability_max.0}}%.' }, x: 40, y: 280 },
+    ],
   }),
   depois: (agora = new Date()) => ({
     nome: 'Me lembrar depois', descricao: 'Uma vez só, daqui a 30 minutos (mude a hora).',
@@ -354,8 +406,8 @@ function criarStore({ pasta = null, rotinas = null, timezone = null, agora = () 
   return { listar, obter, salvar, remover, ativar, pausar, terminouUmaVez, registrarExecucao, execucoes };
 }
 
-/** Um modelo pronto, com as opções da pessoa (hora, url, minutos, quando). */
-function modelo(id, { hora, url, minutos, quando, nome } = {}, agora = new Date()) {
+/** Um modelo pronto, com as opções da pessoa (hora, url, minutos, quando; v0.64.0: cidade ou lat/lon no do tempo). */
+function modelo(id, { hora, url, minutos, quando, nome, cidade: nomeCidade, lat, lon } = {}, agora = new Date()) {
   const fabrica = MODELOS[id];
   if (!fabrica) throw new Error(`modelo desconhecido (modelos: ${Object.keys(MODELOS).join(', ')})`);
   const f = fabrica(agora);
@@ -363,11 +415,18 @@ function modelo(id, { hora, url, minutos, quando, nome } = {}, agora = new Date(
   if (hora && f.gatilho.tipo === 'diario') f.gatilho.hora = hora;
   if (minutos && f.gatilho.tipo === 'intervalo') f.gatilho.minutos = Number(minutos);
   if (quando && f.gatilho.tipo === 'uma_vez') f.gatilho.quando = quando;
-  if (url) { const n = f.nos.find((x) => x.tipo === 'http'); if (n) n.config.url = url; }
+  const http = f.nos.find((x) => x.tipo === 'http');
+  if (http && ehDoTempo(http.config.url) && (nomeCidade || lat !== undefined || lon !== undefined)) {
+    if (nomeCidade) http.config.url = urlDoTempo(cidade(nomeCidade));
+    else if (lat === undefined || lon === undefined) throw new Error('diga as duas: --lat e --lon');
+    else http.config.url = urlDoTempo({ lat, lon });
+  }
+  if (url && http) http.config.url = url;
   return validarFluxo(f, { agora });
 }
+const ehDoTempo = (u) => { try { return new URL(u).hostname === 'api.open-meteo.com'; } catch { return false; } };
 
 module.exports = {
   validarGatilho, gatilhoDaRotina, textoDoGatilho, validarFluxo, resumoDoFluxo, criarStore, modelo, versaoDe,
-  MODELOS, NOMES_MODELOS, GATILHOS, ID_OK, MAX_NOS, MAX_FLUXOS,
+  MODELOS, NOMES_MODELOS, GATILHOS, ID_OK, MAX_NOS, MAX_FLUXOS, CIDADES, cidade, urlDoTempo, ehDoTempo,
 };

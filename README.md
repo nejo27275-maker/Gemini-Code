@@ -91,7 +91,9 @@ qualquer PC/Linux com Node.js.
 gemini-code automacao                        # o editor de nós no navegador: montar, rodar agora, agendar e a IA ajudando
 gemini-code automacao criar agua --minutos 60 --ativar     # um modelo pronto, já agendado
 gemini-code automacao rodar ID               # roda agora e mostra cada nó
-gemini-code routines service                 # deixe ligado: é ele que roda o que foi agendado
+gemini-code routines service                 # deixe ligado: é ele que roda o que foi agendado (um só; no Termux, acordado)
+gemini-code routines boot                    # v0.64.0: ele liga sozinho junto com o celular (app Termux:Boot)
+gemini-code automacao criar chuva --cidade "São Paulo" --ativar   # v0.64.0: avisa se vai chover amanhã
 ```
 
 - **Como o n8n:**
@@ -101,6 +103,10 @@ gemini-code routines service                 # deixe ligado: é ele que roda o q
   - **O resultado de um nó** entra nos próximos com `{{no.campo}}`.
 - **A IA monta, você confere:** descreva ("todo dia às 7h me mande o versículo do dia") e a proposta aparece no
   quadro como rascunho. Só você salva e ativa. Guia: `docs/AUTOMACOES.md`.
+- **v0.64.0:**
+  - **o serviço:** um só por vez, o celular acordado enquanto ele roda, e o botão "Ligar agora" na página;
+  - **as automações:** o JSON das APIs (`{{no.json.caminho}}`), a previsão do tempo, e no editor histórico,
+    duplicar, exportar e importar.
 
 ## Bíblia — v0.62.0
 

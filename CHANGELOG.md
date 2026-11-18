@@ -1,3 +1,47 @@
+## 0.64.0 — o serviço de rotinas confiável no celular, as APIs nas automações e a previsão do tempo
+
+Você pediu para melhorar ainda mais.
+
+**O serviço de rotinas** (o que roda as automações, os lembretes e as rotinas no horário):
+- **Corrigido: dois serviços rodavam tudo duas vezes.** Ligar o `gemini-code routines service` duas vezes (duas sessões
+  do Termux, por exemplo) deixava dois agendadores: um agente gastava em dobro e um post saía duas vezes. Com a mesma
+  porta, o segundo caía, mas antes podia marcar uma rotina como "rodando" e deixá-la presa.
+  - Agora há uma trava: o segundo diz "já está rodando" e não liga.
+  - Um serviço que perde a trava para sozinho.
+  - Um serviço morto à força deixa a trava velha, e o próximo assume.
+- **O celular acordado:** no Termux, o serviço segura o `termux-wake-lock` (com a tela apagada, o Android congelava o
+  processo e nada rodava no horário) e solta ao parar. `--sem-acordar` desliga isso.
+- **`gemini-code routines parar`** e **`routines boot`**: este último liga o serviço junto com o celular, pelo app
+  Termux:Boot. Ele pergunta antes e nunca grava por cima de um script que não é dele. `routines status` mostra se o
+  serviço está rodando.
+- **Corrigido: o Ctrl+C e o SIGTERM saíam sem o serviço parar direito.** A limpeza geral do gemini-code chamava
+  `process.exit` antes. Agora o serviço para com calma; e qualquer saída (até o terminal fechado) solta a trava e o
+  wake lock.
+- **A API das rotinas é um extra:** com a porta ocupada, o agendador continua. E o token novo só aparece numa tela de
+  verdade (nunca num log).
+- **Na página de automações:** o botão **Ligar agora** na faixa vermelha. A página sabe se o serviço está ligado pela
+  trava, em qualquer porta.
+
+**As automações:**
+- **APIs:** a resposta JSON de um site vira variável, como `{{tempo.json.daily.temperature_2m_max.0}}`. Só os campos
+  da própria resposta contam (nada herdado), e listas são lidas pela posição.
+- **A previsão do tempo** (Open-Meteo, sem chave; só a latitude e a longitude saem, com duas casas):
+  - os modelos "Avisar se vai chover amanhã" e "Previsão do tempo de manhã";
+  - `--cidade` com as 27 capitais (ou `--lat`/`--lon`), e no editor a cidade no topo do painel do nó.
+- **O editor, botão ⋯:** o histórico das execuções (tocar mostra cada nó no quadro), duplicar, exportar o `.json` e
+  importar.
+- **Corrigido: no "Se", um valor vazio contava como 0** (`Number('') === 0`), então "vazio é igual a 0" dava sim. Agora
+  só um número escrito como número é número. O resumo virou frase: `"85" é maior que "60" → sim`.
+- **Os cartões:** o do "Abrir um site" mostra só o site e o caminho, e os nós ficam mais espaçados (um endereço longo
+  encavalava os cartões).
+
+**Não testado de verdade:**
+- o Open-Meteo (a rede deste ambiente bloqueia: o formato veio da documentação e de exemplos públicos);
+- o `termux-wake-lock` e o Termux:Boot num celular.
+
+Os testes rodam o serviço de verdade como processo: dois ao mesmo tempo, Ctrl+C, `parar`, terminal fechado e morto à
+força.
+
 ## 0.63.0 — automações por nós: o gemini-code trabalha sozinho, agora ou depois
 
 Você pediu "nodes" para fazer uma ação automática na mesma hora ou depois.

@@ -594,11 +594,14 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
 }
 
 /**
- * v0.63.0: o serviço de rotinas (gemini-code routines service) responde? Só o /health dele em 127.0.0.1, na porta da
- * configuração (ROUTINE_API_PORT, padrão 8787), com prazo curto. Endereço fixo: nada vem da página nem do modelo.
+ * v0.63.0: o serviço de rotinas (gemini-code routines service) está ligado? v0.64.0: primeiro pela trava dele
+ * (src/servicoRotinas.js: o pid vivo e a linha de comando de um serviço, em qualquer porta); sem trava (um serviço de
+ * antes da 0.64.0), só o /health em 127.0.0.1, na porta da configuração (ROUTINE_API_PORT, padrão 8787), com prazo
+ * curto. Endereço fixo: nada vem da página nem do modelo.
  * @returns {Promise<boolean|null>} null quando não dá para saber (porta inválida)
  */
-function servicoDeRotinasPadrao({ porta = Number(process.env.ROUTINE_API_PORT || 8787), prazoMs = 800 } = {}) {
+function servicoDeRotinasPadrao({ porta = Number(process.env.ROUTINE_API_PORT || 8787), prazoMs = 800, estado = () => require('../servicoRotinas').estado() } = {}) {
+  try { if (estado().rodando) return Promise.resolve(true); } catch { /* sem trava legível: tenta o /health */ }
   return new Promise((resolve) => {
     if (!Number.isInteger(porta) || porta < 1 || porta > 65535) { resolve(null); return; }
     const req = http.get({ host: '127.0.0.1', port: porta, path: '/health', timeout: prazoMs, agent: false }, (r) => {
@@ -647,6 +650,7 @@ function criarServidorSite({
   biblia = null,
   automacoes = null,
   servicoRotinas = servicoDeRotinasPadrao,
+  ligarServico = () => require('../servicoRotinas').ligarEmSegundoPlano(),
 } = {}) {
   const { paraExibir, semControlesInvisiveis } = require('../ui/textoSeguro');
   // v0.52.0: as sugestões do aliado (ex.: o "treinador"); texto guardado pelo usuário, mas limpo e curto mesmo assim
@@ -677,8 +681,10 @@ function criarServidorSite({
   let rodandoAutomacao = null;
   // o serviço de rotinas está ligado? (uma ativa sem ele nunca roda) — conferido no máximo a cada 15 s
   let servicoVisto = { em: 0, valor: null };
+  let ligouServicoEm = 0; // v0.64.0: o botão "Ligar agora" (no máximo um pedido a cada 10 s)
   async function servicoLigado() {
-    if (Date.now() - servicoVisto.em < 15000) return servicoVisto.valor;
+    // ligado vale 15 s; desligado só 2 s (logo depois do "Ligar agora", a página precisa ver o serviço chegar)
+    if (Date.now() - servicoVisto.em < (servicoVisto.valor === true ? 15000 : 2000)) return servicoVisto.valor;
     let valor;
     try { valor = await servicoRotinas(); } catch { valor = null; }
     servicoVisto = { em: Date.now(), valor: typeof valor === 'boolean' ? valor : null };
@@ -961,7 +967,8 @@ function criarServidorSite({
         const { TIPOS, OPERADORES } = require('../automacoes/nos');
         return json(res, 200, { tipos: Object.entries(TIPOS).map(([id, t]) => ({ id, nome: t.nome, descricao: t.descricao, campos: t.campos })), operadores: OPERADORES });
       }
-      if (acao === 'modelos') return json(res, 200, { modelos: Object.keys(A.fluxos.MODELOS).map((id) => ({ id, ...A.fluxos.modelo(id) })) });
+      // v0.64.0: com as capitais, para a página trocar a cidade do tempo
+      if (acao === 'modelos') return json(res, 200, { modelos: Object.keys(A.fluxos.MODELOS).map((id) => ({ id, ...A.fluxos.modelo(id) })), cidades: A.fluxos.CIDADES });
       if (acao === 'lista') {
         const ultimas = new Map();
         for (const e of A.store.execucoes(null, 300)) if (!ultimas.has(e.fluxo)) ultimas.set(e.fluxo, { em: e.em, ok: e.ok });
@@ -995,6 +1002,16 @@ function criarServidorSite({
         return json(res, 200, { ok: true });
       }
       if (acao === 'execucoes') return json(res, 200, { execucoes: A.store.execucoes(corpo.id ? idDe() : null, 30) });
+      if (acao === 'servico') {
+        // v0.64.0: ligar o serviço de rotinas pela página (o comando é fixo; nada da página entra nele)
+        if (corpo.acao !== 'ligar') return json(res, 200, { servico: await servicoLigado() });
+        if (Date.now() - ligouServicoEm < 10000) return json(res, 429, { erro: 'espere uns segundos: o serviço está ligando' });
+        ligouServicoEm = Date.now();
+        const r = ligarServico();
+        servicoVisto = { em: 0, valor: null };
+        log(r.ja ? '[site] o serviço de rotinas já estava ligado' : '[site] serviço de rotinas ligado em segundo plano');
+        return json(res, 200, { ligado: true, ja: Boolean(r.ja) });
+      }
       if (acao === 'parar') {
         if (!rodandoAutomacao) return json(res, 200, { parando: false });
         rodandoAutomacao.ctrl.abort();

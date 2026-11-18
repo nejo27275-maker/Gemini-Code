@@ -225,7 +225,9 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code routines run ID                   Executa uma verificação agora
   gemini-code routines logs [ID] [--limit N]    Consulta o histórico de execuções
   gemini-code routines remove ID --yes           Remove uma rotina pausada/rascunho
-  gemini-code routines service                   Inicia o agendador + API persistentes
+  gemini-code routines service                   Inicia o agendador + API persistentes (um só; no Termux, acordado)
+  gemini-code routines parar                     Para o serviço de rotinas que está rodando
+  gemini-code routines boot [remover]            Liga o serviço junto com o celular (app Termux:Boot)
 
   gemini-code projetos add "nome" [pasta]      Registra um projeto (aba separada da conversa)
   gemini-code projetos listar                  Lista os projetos registrados
@@ -2394,34 +2396,101 @@ async function main() {
           console.log(routines.remove(id) ? 'Rotina removida.' : 'Rotina não encontrada.');
           return;
         }
-        if (sub === 'service' || sub === 'servico' || sub === 'worker') {
-          const flags = parseFlags(args);
-          const port = flags.port ? Number(flags.port) : Number(process.env.ROUTINE_API_PORT || 8787);
-          if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Porta inválida.');
+        if (sub === 'service' || sub === 'servico' || sub === 'serviço' || sub === 'worker') {
+          const semAcordar = args.includes('--sem-acordar');
+          const flags = parseFlags(args.filter((a) => a !== '--sem-acordar'));
+          const port = flags.port !== undefined ? Number(flags.port) : Number(process.env.ROUTINE_API_PORT || 8787);
+          if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Porta inválida.');
+          // v0.64.0: um serviço só (dois rodavam cada rotina duas vezes)
+          const servico = require('../src/servicoRotinas');
+          let liberarTrava;
+          try { liberarTrava = servico.travar({ porta: port }); } catch (e) {
+            if (e.code !== 'JA_RODANDO') throw e;
+            console.log(chalk.yellow(`[rotinas] ${paraTerminal(e.message)}: não ligo outro (cada rotina rodaria duas vezes).`));
+            console.log(chalk.dim('[rotinas] Para parar o que está rodando: gemini-code routines parar'));
+            return;
+          }
           const runner = createRoutineRunner({ store: routines });
           const api = require('../src/routineApi').startRoutineApi({
             store: routines, runner,
             host: flags.host || process.env.ROUTINE_API_HOST || '127.0.0.1', port,
           });
-          const scheduler = runner.start({ pollIntervalMs: Number(flags['poll-ms'] || 15000) });
-          console.log(`[rotinas] Serviço iniciado. Estado salvo em ${routines.ROUTINES_PATH}; execuções em ${routines.EXECUTIONS_PATH}.`);
-          console.log('[rotinas] O serviço continua enquanto este processo/host estiver ativo; não é hospedagem cloud por si só.');
-          const stop = () => {
-            scheduler.stop();
-            api.server.close(() => process.exit(0));
-            setTimeout(() => process.exit(1), 5000).unref();
+          // a API é um extra: com a porta ocupada, o agendador continua (as rotinas não dependem dela)
+          api.server.on('error', (e) => console.log(chalk.yellow(`[rotinas] A API não abriu (${paraTerminal(e.code || e.message)}); o agendador continua. Outra porta: --port N`)));
+          // v0.64.0: no Termux, o celular não congela o serviço com a tela apagada
+          const acordado = semAcordar ? { acordado: false, soltar: async () => {}, soltarSync: () => {} } : await servico.acordar();
+          // Ctrl+C e SIGTERM param o serviço com calma (a limpeza geral sairia na hora, sem soltar a trava); e qualquer
+          // saída (o terminal fechado, um erro) ainda solta a trava e o wake lock
+          process.removeListener('SIGINT', encerrarComLimpeza);
+          process.removeListener('SIGTERM', encerrarComLimpeza);
+          process.on('exit', () => { liberarTrava(); acordado.soltarSync(); });
+          let parando = false;
+          let scheduler = null;
+          const stop = async (codigo = 0) => {
+            if (parando) return;
+            parando = true;
+            if (scheduler) scheduler.stop();
+            await acordado.soltar();
+            liberarTrava();
+            setTimeout(() => process.exit(codigo), 5000).unref();
+            if (api.server.listening) api.server.close(() => process.exit(codigo)); else process.exit(codigo);
           };
-          process.once('SIGINT', stop);
-          process.once('SIGTERM', stop);
+          scheduler = runner.start({
+            pollIntervalMs: Number(flags['poll-ms'] || 15000),
+            // outro serviço assumiu a trava (achou que a deste era velha): este para, para nenhuma rotina rodar duas vezes
+            onTick: () => { if (!servico.aindaDono()) { console.log(chalk.yellow('[rotinas] Outro serviço assumiu: este para.')); void stop(0); } },
+          });
+          console.log(`[rotinas] Serviço iniciado. Estado salvo em ${routines.ROUTINES_PATH}; execuções em ${routines.EXECUTIONS_PATH}.`);
+          if (acordado.acordado) console.log('[rotinas] O Termux fica acordado enquanto o serviço roda (termux-wake-lock); ao parar, ele solta.');
+          console.log('[rotinas] O serviço continua enquanto este processo/host estiver ativo; não é hospedagem cloud por si só.');
+          console.log(chalk.dim('[rotinas] Parar: Ctrl+C (ou gemini-code routines parar). Ligar junto com o celular: gemini-code routines boot'));
+          process.once('SIGINT', () => { void stop(0); });
+          process.once('SIGTERM', () => { void stop(0); });
+          return;
+        }
+        if (sub === 'parar' || sub === 'stop') {
+          const r = require('../src/servicoRotinas').parar();
+          console.log(r.parado ? `Pedi para o serviço de rotinas parar (pid ${r.pid}).` : 'O serviço de rotinas não está rodando.');
+          return;
+        }
+        if (sub === 'boot') {
+          // v0.64.0: ligar o serviço junto com o celular (o app Termux:Boot roda os scripts de ~/.termux/boot)
+          const sr = require('../src/servicoRotinas');
+          const home = require('../src/config').pastaDoUsuario();
+          if (args[0] === 'remover' || args[0] === 'tirar') {
+            const r = sr.removerBoot({ home });
+            console.log(r.removido ? `Tirei ${r.arq}: o serviço não liga mais sozinho.` : r.alheio ? `${r.arq} não foi criado pelo gemini-code: deixei como está.` : 'Não havia o script de ligar junto com o celular.');
+            return;
+          }
+          if (!(process.env.PREFIX && /com\.termux/.test(process.env.PREFIX))) {
+            console.log('Isso é para o Termux no Android, com o app Termux:Boot. Num computador, use o agendador do sistema para rodar "gemini-code routines service" ao ligar.');
+            return;
+          }
+          console.log('Vou criar ~/.termux/boot/gemini-code-rotinas: quando o celular ligar, o app Termux:Boot roda o serviço de rotinas');
+          console.log('(as automações, os lembretes e as rotinas) em segundo plano, com o Termux acordado. Precisa do app Termux:Boot');
+          console.log('(da mesma loja do Termux), aberto uma vez depois de instalado.');
+          const resposta = await ask('Criar? (s/N) ');
+          if (!/^\s*s(im)?\s*$/i.test(String(resposta || ''))) { console.log('Nada mudou.'); require('../src/ui/prompt').closeShared(); return; }
+          const r = sr.instalarBoot({ home, prefix: process.env.PREFIX });
+          console.log(r.alheio ? `Já existe ${r.arq} e não foi o gemini-code que criou: deixei como está.` : `${r.criado ? 'Criado' : 'Atualizado'}: ${r.arq}`);
+          if (!r.alheio) console.log('Para ligar agora sem reiniciar: gemini-code routines service (numa outra sessão do Termux). Para tirar: gemini-code routines boot remover');
+          require('../src/ui/prompt').closeShared();
           return;
         }
         if (sub === 'status') {
           const all = routines.list();
           const counts = Object.fromEntries(Object.values(routines.STATUSES).map((status) => [status, all.filter((r) => r.status === status).length]));
-          console.log(JSON.stringify({ runtime: 'local-process', scheduler: 'not running unless `routines service` is active', storage: routines.ROUTINES_PATH, count: all.length, counts }, null, 2));
+          const sr = require('../src/servicoRotinas');
+          const servico = sr.estado();
+          console.log(JSON.stringify({
+            runtime: 'local-process',
+            scheduler: servico.rodando ? `running (pid ${servico.pid}, since ${servico.desde})` : 'not running (start: gemini-code routines service)',
+            boot: sr.bootInstalado({ home: require('../src/config').pastaDoUsuario() }),
+            storage: routines.ROUTINES_PATH, count: all.length, counts,
+          }, null, 2));
           return;
         }
-        console.log('Uso: gemini-code routines list | create --name N (--url URL | --prompt TAREFA | --tv "COMANDO") (--every 5m | --at ISO | --cron CRON) | activate ID | pause ID | resume ID | run ID | logs [ID] | remove ID --yes | service | status');
+        console.log('Uso: gemini-code routines list | create --name N (--url URL | --prompt TAREFA | --tv "COMANDO") (--every 5m | --at ISO | --cron CRON) | activate ID | pause ID | resume ID | run ID | logs [ID] | remove ID --yes | service [--sem-acordar] | parar | boot [remover] | status');
       } catch (err) {
         console.error(chalk.red('Erro: ' + err.message));
         process.exitCode = 1;

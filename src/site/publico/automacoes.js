@@ -40,7 +40,7 @@
   };
   const celular = () => window.matchMedia('(max-width: 700px)').matches;
   const SAIDAS = {
-    notificar: ['titulo', 'texto'], esperar: ['segundos'], http: ['status', 'ok', 'texto', 'erro'], condicao: ['valor', 'resultado'],
+    notificar: ['titulo', 'texto'], esperar: ['segundos'], http: ['status', 'ok', 'texto', 'erro', 'json'], condicao: ['valor', 'resultado'],
     agente: ['texto'], biblia: ['referencia', 'texto'], antivirus: ['perigo', 'atencao', 'total', 'resumo'], adb: ['texto'], registrar: ['texto'],
   };
   const PADRAO = {
@@ -54,7 +54,7 @@
   const NO_W = 230;
 
   const est = {
-    tipos: [], modelos: [], lista: [],
+    tipos: [], modelos: [], lista: [], cidades: [],
     fluxo: null, versao: null, ativo: false, sujo: false, anterior: null,
     sel: null, pan: { x: 60, y: 40 }, zoom: 1, resultado: null, rodando: false, iaOcupada: false, servico: null,
   };
@@ -93,6 +93,7 @@
       const [t, m] = await Promise.all([chamar('/api/automacoes/tipos'), chamar('/api/automacoes/modelos')]);
       est.tipos = t.tipos;
       est.modelos = m.modelos;
+      est.cidades = Array.isArray(m.cidades) ? m.cidades : [];
     } catch (e) { mostrarVazio(); status(e.message, true); return; }
     montarModelos();
     await carregarLista();
@@ -220,7 +221,7 @@
     for (const n of f.nos) {
       const [c, l] = pos.get(n.id) || [3, extra++];
       n.x = 280 + c * 280;
-      n.y = 40 + l * 180;
+      n.y = 40 + l * 240;
     }
   }
 
@@ -238,7 +239,8 @@
     switch (n.tipo) {
       case 'notificar': return curto(`"${c.titulo || 'gemini-code'}": ${c.texto || ''}`);
       case 'esperar': return `${c.segundos || 60} s`;
-      case 'http': return curto(`${c.metodo || 'GET'} ${c.url || ''}`);
+      // só o site e o caminho (o resto do endereço, como os parâmetros de uma API, não cabe no cartão)
+      case 'http': { let alvo = c.url || ''; try { const u = new URL(alvo); alvo = `${u.host}${u.pathname === '/' ? '' : u.pathname}${u.search ? '?…' : ''}`; } catch { /* como está */ } return curto(`${c.metodo || 'GET'} ${alvo}`, 48); }
       case 'condicao': return curto(`${c.valor || '…'} ${OPERADOR_TEXTO[c.operador] || ''} ${['vazio', 'nao_vazio'].includes(c.operador) ? '' : c.comparar || ''}`);
       case 'agente': return curto(c.prompt);
       case 'biblia': return 'o versículo de hoje';
@@ -471,10 +473,10 @@
     if (!pai || f.nos.length >= 40) { status('No máximo 40 nós.', true); return; }
     lembrar();
     const antes = pai[saida] || null;
-    const novo = { id: idNovo(tipo), tipo, config: PADRAO[tipo](), x: pai.x + (saida === 'sim' ? -150 : saida === 'nao' ? 150 : 0), y: pai.y + 180 };
+    const novo = { id: idNovo(tipo), tipo, config: PADRAO[tipo](), x: pai.x + (saida === 'sim' ? -150 : saida === 'nao' ? 150 : 0), y: pai.y + 240 };
     if (tipo === 'condicao') { novo.sim = antes; novo.nao = null; } else novo.proximo = antes;
     // o que vinha depois desce para dar lugar
-    if (antes) for (const n of f.nos) if (alcanca(antes, n.id)) n.y += 180;
+    if (antes) for (const n of f.nos) if (alcanca(antes, n.id)) n.y += 240;
     f.nos.push(novo);
     pai[saida] = novo.id;
     marcarSujo();
@@ -586,6 +588,32 @@
     return campo(rotulo, el);
   }
 
+  // v0.64.0: a previsão do tempo (Open-Meteo): trocar a cidade troca a latitude e a longitude do endereço
+  function ehDoTempo(url) { try { return new URL(url).hostname === 'api.open-meteo.com'; } catch { return false; } }
+  function seletorDeCidade(n) {
+    const el = h('select');
+    const u = new URL(n.config.url);
+    const lat = Number(u.searchParams.get('latitude'));
+    const lon = Number(u.searchParams.get('longitude'));
+    const atual = est.cidades.find((c) => c.lat === lat && c.lon === lon);
+    if (!atual) el.append(h('option', { value: '', texto: `Outro lugar (${lat}, ${lon})` }));
+    for (const c of est.cidades) el.append(h('option', { value: c.nome, texto: c.nome }));
+    el.value = atual ? atual.nome : '';
+    el.addEventListener('change', () => {
+      const c = est.cidades.find((x) => x.nome === el.value);
+      if (!c) return;
+      lembrar();
+      const novo = new URL(n.config.url);
+      novo.searchParams.set('latitude', String(c.lat));
+      novo.searchParams.set('longitude', String(c.lon));
+      n.config.url = novo.href;
+      marcarSujo();
+      atualizarCartao(n);
+      escolher(n.id); // o campo do endereço mostra o novo
+    });
+    return el;
+  }
+
   function abrirPainel(n) {
     $('painel').hidden = false;
     if (celular()) $('execucao').hidden = true; // no celular os dois sobem de baixo: um por vez
@@ -603,9 +631,12 @@
         corpo.append(campo('Segundos (até 3600)', entrada(n, 'segundos', { tipo: 'number', numero: true })));
         break;
       case 'http':
+        // a previsão do tempo: a cidade primeiro (é o que a pessoa quer mudar)
+        if (ehDoTempo(n.config.url) && est.cidades.length) corpo.append(campo('Cidade (a previsão do tempo)', seletorDeCidade(n)));
         corpo.append(campo('Endereço', entrada(n, 'url', { placeholder: 'https://...' })), campo('Método', selecao(n, 'metodo', [['GET', 'GET (lê a página)'], ['HEAD', 'HEAD (só o status)']])),
           campo('Esperar no máximo (ms)', entrada(n, 'timeoutMs', { tipo: 'number', numero: true, placeholder: '15000' })),
-          h('p', { class: 'ajuda', texto: 'Fora do ar não para a automação: o status vira 0 e "ok" fica false. Use um "Se" depois.' }));
+          h('p', { class: 'ajuda', texto: 'Fora do ar não para a automação: o status vira 0 e "ok" fica false. Use um "Se" depois.' }),
+          h('p', { class: 'ajuda', texto: `Se a resposta for JSON (uma API), use {{${n.id}.json.caminho}}: cada parte do caminho é um campo ou a posição numa lista, como {{${n.id}.json.daily.temperature_2m_max.0}}.` }));
         break;
       case 'condicao':
         corpo.append(campo('Valor', entrada(n, 'valor', { placeholder: '{{site.status}}' })),
@@ -765,11 +796,12 @@
   const lembrarNome = umaVezPorFoco($('nome'));
   $('nome').addEventListener('input', () => { if (est.fluxo) { lembrarNome(); est.fluxo.nome = $('nome').value; marcarSujo(); } });
 
-  function mostrarExecucao(r, { ultima = false } = {}) {
+  const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  function mostrarExecucao(r, { ultima = false, titulo = null } = {}) {
     est.resultado = new Map(r.passos.map((p) => [p.no, p]));
     $('execucao').hidden = false;
     if (celular()) $('painel').hidden = true;
-    $('execucao-titulo').textContent = ultima ? `Última execução (${new Date(r.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })})` : r.ok ? 'Rodou ✓' : r.parado ? 'Parada' : 'Parou com erro';
+    $('execucao-titulo').textContent = titulo || (ultima ? `Última execução (${quando(r.em)})` : r.ok ? 'Rodou ✓' : r.parado ? 'Parada' : 'Parou com erro');
     const ol = $('passos');
     ol.textContent = '';
     for (const p of r.passos) {
@@ -831,7 +863,89 @@
     if (!(await podeTrocar())) { $('sel-fluxo').value = est.fluxo && est.fluxo.id ? est.fluxo.id : ''; return; }
     abrir(id);
   });
+  // v0.64.0: ligar o serviço de rotinas daqui (o servidor roda o comando fixo em segundo plano)
+  $('btn-ligar-servico').addEventListener('click', async () => {
+    const b = $('btn-ligar-servico');
+    b.disabled = true;
+    b.textContent = 'Ligando…';
+    try {
+      await chamar('/api/automacoes/servico', { acao: 'ligar' });
+      // o serviço leva um instante para pegar a trava
+      for (let i = 0; i < 8 && est.servico !== true; i++) { await new Promise((r) => setTimeout(r, 750)); await carregarLista(); }
+      status(est.servico === true ? 'Serviço de rotinas ligado ✓' : 'Pedi para ligar; se a faixa continuar, rode no Termux: gemini-code routines service', est.servico !== true);
+    } catch (e) { status(e.message, true); } finally {
+      b.disabled = false;
+      b.textContent = 'Ligar agora';
+    }
+  });
   $('btn-nova').addEventListener('click', () => { $('dlg-nova').returnValue = ''; $('dlg-nova').showModal(); });
+
+  // ---------------------------------------------------------------------------
+  // v0.64.0: "Mais" — o histórico, duplicar, exportar e importar
+  // ---------------------------------------------------------------------------
+  const ORIGEM = { site: 'pela página', terminal: 'pelo terminal', agendador: 'no horário', manual: 'à mão' };
+  $('btn-mais').addEventListener('click', () => {
+    if (!est.fluxo) return;
+    $('mais-historico').disabled = !est.fluxo.id;
+    $('dlg-mais').returnValue = '';
+    $('dlg-mais').showModal();
+  });
+  $('dlg-mais').addEventListener('close', () => {
+    const v = $('dlg-mais').returnValue;
+    if (v === 'historico') mostrarHistorico();
+    else if (v === 'duplicar') duplicar();
+    else if (v === 'exportar') exportar();
+    else if (v === 'importar') { $('arquivo-importar').value = ''; $('arquivo-importar').click(); }
+  });
+  async function mostrarHistorico() {
+    if (!est.fluxo || !est.fluxo.id) return;
+    let lista;
+    try { lista = (await chamar('/api/automacoes/execucoes', { id: est.fluxo.id })).execucoes || []; } catch (e) { status(e.message, true); return; }
+    const ul = $('lista-historico');
+    ul.textContent = '';
+    $('historico-vazio').hidden = lista.length > 0;
+    for (const e of lista) {
+      const passos = Array.isArray(e.passos) ? e.passos : [];
+      ul.append(h('li', {}, h('button', { type: 'button', onclick: () => { $('dlg-historico').close(); mostrarExecucao({ ...e, passos }, { titulo: `Execução de ${quando(e.em)}` }); } },
+        h('span', { class: 'quando', texto: `${quando(e.em)} — ${ORIGEM[e.origem] || e.origem || ''}` }),
+        h('span', { class: e.ok ? 'ok' : 'falhou', texto: e.ok ? `✓ ${passos.length} passo(s)` : `✗ ${e.erro || 'parou'}` }),
+        h('span', { class: 'detalhe', texto: passos.map((p) => `${p.ok ? '✓' : '✗'} ${p.no}`).join('  ') }))));
+    }
+    $('dlg-historico').showModal();
+  }
+  async function duplicar() {
+    if (!(await podeTrocar())) return;
+    const copia = clonar(paraSalvar());
+    delete copia.id;
+    copia.nome = `${String(copia.nome || 'Automação').slice(0, 72)} (cópia)`;
+    carregarFluxo(copia, { sujo: true });
+    status('Cópia criada: toque em Salvar para guardar');
+  }
+  const nomeDeArquivo = (t) => String(t || 'automacao').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'automacao';
+  function exportar() {
+    const f = paraSalvar();
+    const nos = f.nos.map((n) => { const c = clonar(n); delete c.x; delete c.y; return c; });
+    const texto = `${JSON.stringify({ nome: f.nome, ...(f.descricao ? { descricao: f.descricao } : {}), gatilho: f.gatilho, inicio: f.inicio, nos }, null, 2)}\n`;
+    const url = URL.createObjectURL(new Blob([texto], { type: 'application/json' }));
+    const a = h('a', { href: url, download: `${nomeDeArquivo(f.nome)}.automacao.json` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    status('Exportada (o arquivo foi para os downloads)');
+  }
+  $('arquivo-importar').addEventListener('change', async () => {
+    const arq = $('arquivo-importar').files && $('arquivo-importar').files[0];
+    if (!arq) return;
+    if (arq.size > 512 * 1024) { status('O arquivo passa de 512 KB.', true); return; }
+    let f;
+    try { f = JSON.parse(await arq.text()); } catch { status('Esse arquivo não é um JSON de automação.', true); return; }
+    if (!f || typeof f !== 'object' || Array.isArray(f) || !Array.isArray(f.nos) || !f.nos.length) { status('Esse arquivo não tem uma automação (falta "nos").', true); return; }
+    if (!(await podeTrocar())) return;
+    delete f.id; // importar cria uma nova; o servidor confere tudo ao salvar
+    carregarFluxo({ nome: String(f.nome || 'Automação importada').slice(0, 80), ...(f.descricao ? { descricao: String(f.descricao) } : {}), gatilho: f.gatilho || { tipo: 'manual' }, inicio: f.inicio, nos: clonar(f.nos) }, { sujo: true });
+    status('Importada como rascunho: revise e toque em Salvar');
+  });
   $('dlg-nova').addEventListener('close', () => { if ($('dlg-nova').returnValue === 'branco') emBranco(); });
   window.addEventListener('beforeunload', (e) => { if (est.sujo) { e.preventDefault(); e.returnValue = ''; } });
 

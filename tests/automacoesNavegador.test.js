@@ -91,7 +91,7 @@ test('automações no navegador: modelos, nós, desfazer, salvar, nó novo, roda
   await esperar(nav, '!document.getElementById("painel").hidden');
   assert.match(await js(nav, 'document.getElementById("painel-titulo").textContent'), /Abrir um site — site/);
   await digitar(nav, '#painel-corpo input[placeholder="https://..."]', 'https://meusite.com.br/');
-  assert.match(await js(nav, 'document.querySelector(\'.no[data-id="site"] .no-corpo\').textContent'), /GET https:\/\/meusite\.com\.br\//);
+  assert.match(await js(nav, 'document.querySelector(\'.no[data-id="site"] .no-corpo\').textContent'), /^GET meusite\.com\.br$/, 'o cartão mostra o site (sem o https://)');
   assert.equal(await js(nav, 'document.getElementById("btn-desfazer").disabled'), false);
   await clicar(nav, 'btn-desfazer');
   assert.match(await js(nav, 'document.querySelector(\'.no[data-id="site"] .no-corpo\').textContent'), /exemplo\.com\.br/, 'desfez');
@@ -165,7 +165,7 @@ test('automações no navegador: modelos, nós, desfazer, salvar, nó novo, roda
   assert.equal(store.listar()[0].ativo, true);
   assert.equal(store.listar()[0].gatilho.hora, '08:30');
   await esperar(nav, '!document.getElementById("faixa-servico").hidden');
-  assert.match(await js(nav, 'document.getElementById("faixa-servico").textContent'), /gemini-code routines service/);
+  assert.match(await js(nav, 'document.getElementById("faixa-servico").textContent'), /gemini-code routines boot/);
   assert.match(await js(nav, 'document.getElementById("sel-fluxo").selectedOptions[0].textContent'), /^● /);
 
   // o teclado: Delete num nó apaga (o anterior passa a apontar para o seguinte); Ctrl+Z traz de volta
@@ -222,4 +222,103 @@ test('automações no navegador: modelos, nós, desfazer, salvar, nó novo, roda
   assert.ok(await js(cel, 'document.documentElement.scrollWidth <= innerWidth'), 'sem rolagem para o lado');
   assert.ok(await js(cel, '[...document.querySelectorAll(".barra-acoes .botao")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= innerWidth + 1 && x.height >= 32; })'), 'os botões cabem e dá para tocar');
   assert.deepEqual(await js(cel, 'window.__erros'), []);
+});
+
+test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidade e o JSON, histórico, duplicar, exportar e importar', { skip: pular, timeout: 240000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const F = require('../src/automacoes/fluxos');
+  const motor = require('../src/automacoes/motor');
+  const avisos = [];
+  const pedidosHttp = [];
+  const store = F.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 'aut2-')), rotinas: { create: () => ({ id: 'r1' }), activate: () => {}, pause: () => {}, remove: () => {} } });
+  // a "API do tempo" de mentira: amanhã, 85% de chance de chuva
+  const previsao = { daily: { time: ['2026-11-18', '2026-11-19'], precipitation_probability_max: [10, 85], temperature_2m_max: [31, 27.5], temperature_2m_min: [23, 21] } };
+  const deps = {
+    http: async (url) => { pedidosHttp.push(url); return { status: 200, ok: true, ms: 5, texto: JSON.stringify(previsao), tipo: 'application/json; charset=utf-8' }; },
+    notificar: async (ti, tx) => { avisos.push([ti, tx]); return 'enviada'; },
+  };
+  let servicoLigado = false;
+  let pedidosLigar = 0;
+  const s = site.criarServidorSite({
+    automacoes: { store, executar: (f, o) => motor.executar(f, { ...o, deps }) },
+    servicoRotinas: async () => servicoLigado,
+    ligarServico: () => { pedidosLigar++; servicoLigado = true; return { ja: false, iniciado: true }; },
+    ligarFerramenta: () => true, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null,
+    conversar: async () => ({ texto: '', historico: [] }),
+  });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/automacoes'));
+  t.after(() => nav.fechar());
+  await js(nav, 'window.__baixados = []; const _criar = URL.createObjectURL; URL.createObjectURL = (b) => { window.__baixados.push(b); return _criar.call(URL, b); }; true');
+
+  // o modelo da chuva: a cidade vem do endereço; trocar para São Paulo troca a latitude e a longitude
+  await esperar(nav, 'document.querySelectorAll("#lista-modelos-vazio button").length > 0');
+  await js(nav, '[...document.querySelectorAll("#lista-modelos-vazio button")].find((b) => b.textContent.includes("Avisar se vai chover")).click()');
+  await esperar(nav, 'document.querySelectorAll("#nos .no").length === 3');
+  await js(nav, 'window.__automacoes.escolher("tempo")');
+  assert.match(await js(nav, '[...document.querySelectorAll("#painel-corpo .ajuda")].map((p) => p.textContent).join(" ")'), /\{\{tempo\.json\.daily\.temperature_2m_max\.0\}\}/);
+  const sel = '[...document.querySelectorAll("#painel-corpo label.campo")].find((l) => l.textContent.startsWith("Cidade")).querySelector("select")';
+  assert.equal(await js(nav, `${sel}.value`), 'Recife');
+  await js(nav, `(() => { const s = ${sel}; s.value = 'São Paulo'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  assert.match(await js(nav, 'document.querySelector(\'#painel-corpo input[placeholder="https://..."]\').value'), /latitude=-23\.55&longitude=-46\.63/);
+  assert.equal(await js(nav, 'document.getElementById("btn-desfazer").disabled'), false, 'trocar a cidade entra no desfazer');
+  // as variáveis do nó do tempo incluem o json
+  await js(nav, 'window.__automacoes.escolher("avisar")');
+  assert.ok((await js(nav, '[...document.querySelectorAll("#painel-corpo .variaveis button")].map((b) => b.textContent)')).includes('{{tempo.json}}'));
+
+  // rodar: o JSON da resposta passa pelo "Se" (85 > 60) e entra no aviso
+  await clicar(nav, 'btn-rodar');
+  await esperar(nav, 'document.getElementById("execucao-titulo").textContent === "Rodou ✓"');
+  assert.match(pedidosHttp[0], /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?latitude=-23\.55&longitude=-46\.63&/);
+  assert.deepEqual(avisos, [['Amanhã deve chover', 'Chance de chuva: 85%. Máxima de 27.5°. Leve o guarda-chuva.']]);
+  assert.match(await js(nav, '[...document.querySelectorAll("#passos li")].map((l) => l.textContent).join("\\n")'), /✓ tempo: GET api\.open-meteo\.com: 200 \(JSON\)\n✓ chove \(sim\): "85" é maior que "60" → sim/);
+
+  // ativar sem o serviço: a faixa aparece; "Ligar agora" liga e ela some
+  await clicar(nav, 'btn-ativar');
+  await esperar(nav, '!document.getElementById("faixa-servico").hidden');
+  await clicar(nav, 'btn-ligar-servico');
+  await esperar(nav, 'document.getElementById("faixa-servico").hidden', 15000);
+  assert.equal(pedidosLigar, 1);
+  assert.match(await js(nav, 'document.getElementById("status").textContent'), /Serviço de rotinas ligado/);
+
+  // histórico: a execução aparece; tocar mostra ela no quadro
+  await clicar(nav, 'btn-mais');
+  await esperar(nav, 'document.getElementById("dlg-mais").open');
+  await clicar(nav, 'mais-historico');
+  await esperar(nav, 'document.getElementById("dlg-historico").open && document.querySelectorAll("#lista-historico button").length === 1');
+  assert.match(await js(nav, 'document.querySelector("#lista-historico button").textContent'), /pela página.*✓ 3 passo\(s\)/);
+  await js(nav, 'document.querySelector("#lista-historico button").click()');
+  assert.match(await js(nav, 'document.getElementById("execucao-titulo").textContent'), /^Execução de /);
+  assert.equal(await js(nav, 'document.getElementById("dlg-historico").open'), false);
+
+  // exportar: o arquivo .json da automação (sem posições), pronto para importar
+  await clicar(nav, 'btn-mais');
+  await clicar(nav, 'mais-exportar');
+  await esperar(nav, 'window.__baixados.length === 1');
+  const exportado = JSON.parse(await js(nav, 'window.__baixados[0].text()'));
+  assert.equal(exportado.nome, 'Avisar se vai chover amanhã');
+  assert.equal(exportado.nos[0].x, undefined);
+  assert.equal(exportado.id, undefined);
+
+  // duplicar: um rascunho "(cópia)" sem id; salvar cria a segunda
+  await clicar(nav, 'btn-mais');
+  await clicar(nav, 'mais-duplicar');
+  await esperar(nav, 'document.getElementById("nome").value === "Avisar se vai chover amanhã (cópia)"');
+  assert.equal(await js(nav, 'window.__automacoes.est.fluxo.id'), undefined);
+  await clicar(nav, 'btn-salvar');
+  await esperar(nav, 'document.getElementById("status").textContent === "Salvo ✓"');
+  assert.equal(store.listar().length, 2);
+
+  // importar: o arquivo exportado vira um rascunho; um arquivo ruim só dá o aviso
+  const importar = (texto) => js(nav, `(() => { const i = document.getElementById('arquivo-importar'); const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(texto)}], 'x.json', { type: 'application/json' })); i.files = dt.files; i.dispatchEvent(new Event('change')); })()`);
+  await importar('{ isso não é json');
+  await esperar(nav, 'document.getElementById("status").classList.contains("erro")');
+  assert.match(await js(nav, 'document.getElementById("status").textContent'), /não é um JSON/);
+  await importar(JSON.stringify({ ...exportado, nome: 'Chuva importada' }));
+  await esperar(nav, 'document.getElementById("nome").value === "Chuva importada"');
+  assert.match(await js(nav, 'document.getElementById("status").textContent'), /Importada como rascunho/);
+  assert.equal(await js(nav, 'document.querySelectorAll("#nos .no").length'), 3);
+  assert.equal(store.listar().length, 2, 'importar não salva sozinho');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

@@ -49,13 +49,17 @@
         <span>Rodar agora</span>
       </button>
       <button id="btn-ativar" class="botao" type="button" title="Agendar: roda sozinha no horário do gatilho">Ativar</button>
+      <button id="btn-mais" class="botao icone" type="button" title="Mais: histórico, duplicar, exportar e importar" aria-label="Mais opções">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg>
+      </button>
       <button id="btn-apagar" class="botao icone" type="button" title="Apagar esta automação" aria-label="Apagar esta automação">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
       </button>
     </div>
   </div>
   <div id="faixa-servico" class="faixa alerta" hidden role="status">
-    <span>Há automação ativa, mas o serviço de rotinas não respondeu: sem ele nada roda no horário. No Termux, abra outra sessão e rode <code>gemini-code routines service</code>.</span>
+    <span>Há automação ativa, mas o serviço de rotinas está desligado: sem ele nada roda no horário. Para ligar junto com o celular: <code>gemini-code routines boot</code>.</span>
+    <button id="btn-ligar-servico" class="botao pequeno" type="button">Ligar agora</button>
   </div>
   <div id="faixa-proposta" class="faixa" hidden>
     <span>A IA propôs esta automação. Revise os nós e toque em <strong>Salvar</strong>.</span>
@@ -167,6 +171,29 @@
       <h2 id="dlg-tipo-titulo">Adicionar um nó</h2>
       <ul id="lista-tipos" class="tipos"></ul>
       <div class="botoes"><button class="botao" value="" type="submit">Cancelar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-mais" class="dialogo" aria-labelledby="dlg-mais-titulo">
+    <form method="dialog">
+      <h2 id="dlg-mais-titulo">Mais</h2>
+      <div class="lista-acoes">
+        <button id="mais-historico" class="botao" value="historico" type="submit">Histórico das execuções</button>
+        <button id="mais-duplicar" class="botao" value="duplicar" type="submit">Duplicar esta automação</button>
+        <button id="mais-exportar" class="botao" value="exportar" type="submit">Exportar (arquivo .json)</button>
+        <button id="mais-importar" class="botao" value="importar" type="submit">Importar um arquivo .json</button>
+      </div>
+      <div class="botoes"><button class="botao" value="" type="submit">Fechar</button></div>
+    </form>
+  </dialog>
+  <input id="arquivo-importar" type="file" accept=".json,application/json" hidden>
+
+  <dialog id="dlg-historico" class="dialogo largo" aria-labelledby="dlg-historico-titulo">
+    <form method="dialog">
+      <h2 id="dlg-historico-titulo">Histórico</h2>
+      <p id="historico-vazio" class="ajuda" hidden>Ela ainda não rodou.</p>
+      <ul id="lista-historico" class="historico"></ul>
+      <div class="botoes"><button class="botao" value="" type="submit">Fechar</button></div>
     </form>
   </dialog>
 

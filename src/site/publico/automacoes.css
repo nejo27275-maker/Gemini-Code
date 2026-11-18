@@ -76,6 +76,17 @@ a.botao { color: inherit; }
 .barra-acoes { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
 .faixa { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; background: #fef3c7; color: #78350f; font-size: 13px; }
 .faixa.alerta { background: #fee2e2; color: #7f1d1d; }
+/* v0.64.0: o menu "Mais" e o histórico */
+.lista-acoes { display: grid; gap: 8px; margin: 4px 0 12px; }
+.lista-acoes .botao { justify-content: flex-start; text-align: left; }
+.lista-acoes .botao:disabled { opacity: 0.5; }
+.historico { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; max-height: 55vh; overflow: auto; }
+.historico button { width: 100%; text-align: left; display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--borda); background: var(--superficie-2); color: var(--texto); font: inherit; cursor: pointer; }
+.historico .quando { font-weight: 600; }
+.historico .ok { color: var(--ok); }
+.historico .falhou { color: var(--erro); }
+.historico .detalhe { color: var(--texto-2); font-size: 12px; }
+.cidade-tempo { display: flex; gap: 6px; align-items: center; }
 .faixa code { font-size: 12px; background: rgba(0, 0, 0, 0.07); padding: 1px 5px; border-radius: 5px; white-space: nowrap; }
 .no:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
 

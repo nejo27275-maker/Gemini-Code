@@ -1,4 +1,4 @@
-# Automações por nós — v0.63.0
+# Automações por nós — v0.63.0 (v0.64.0: o serviço confiável no celular, o JSON das APIs e a previsão do tempo)
 
 Faça o gemini-code trabalhar sozinho: agora, numa data, todo dia ou a cada X minutos. Uma automação é uma sequência
 de **nós** ligados por linhas, como no n8n: o gatilho diz quando, e cada nó faz uma coisa e passa o resultado adiante.
@@ -9,12 +9,15 @@ gemini-code automacao modelos                 # as automações prontas
 gemini-code automacao criar agua --minutos 60 --ativar     # um lembrete de água a cada hora, já agendado
 gemini-code automacao criar site-fora --url https://meusite.com.br --ativar
 gemini-code automacao criar depois --quando "25/12/2026 08:00"   # uma vez, numa data (dia/mês/ano)
+gemini-code automacao criar chuva --cidade "São Paulo" --ativar  # avisa se vai chover amanhã (v0.64.0)
 gemini-code automacao listar                  # as suas (● = ativa)
 gemini-code automacao rodar ID                # roda agora e mostra cada nó
 gemini-code automacao historico [ID]          # as últimas execuções
 gemini-code automacao ativar ID | pausar ID | remover ID | ver ID
 gemini-code automacao exportar ID --saida minha.json   # e: importar minha.json [--ativar]
 gemini-code routines service                  # o serviço que roda o que foi agendado (deixe ligado)
+gemini-code routines boot                     # v0.64.0: ele liga sozinho junto com o celular (app Termux:Boot)
+gemini-code routines parar                    # para o serviço
 ```
 
 ## Para rodar sozinha, o serviço de rotinas precisa estar ligado
@@ -22,10 +25,32 @@ gemini-code routines service                  # o serviço que roda o que foi ag
 Ativar uma automação cria uma rotina do tipo `fluxo`. Quem roda as rotinas no horário é o
 **`gemini-code routines service`**. Sem ele ligado, nada roda sozinho.
 
+Três jeitos de ligar (v0.64.0):
+
+- **Pela página:** com uma automação ativa e o serviço desligado, aparece uma faixa vermelha com o botão **Ligar
+  agora**. O site roda o serviço em segundo plano (o comando é fixo; nada da página entra nele).
 - **No Termux:** abra outra sessão (deslize da esquerda, "New session") e rode `gemini-code routines service`.
-- **A página avisa:** quando há automação ativa e o serviço não responde, aparece uma faixa vermelha.
-  - Ela confere só o `/health` do serviço, em `127.0.0.1`, na porta `ROUTINE_API_PORT` (padrão 8787).
-  - Se você ligou o serviço em outra porta, a faixa pode aparecer mesmo com ele rodando.
+- **Junto com o celular:** `gemini-code routines boot` cria `~/.termux/boot/gemini-code-rotinas` (pergunta antes).
+  - Precisa do app **Termux:Boot**, da mesma loja do Termux, aberto uma vez depois de instalado.
+  - Para tirar: `gemini-code routines boot remover`.
+
+O que o serviço faz por você (v0.64.0):
+
+- **Um só por vez:** ligar um segundo é recusado ("já está rodando"). Antes, dois serviços rodavam cada rotina duas
+  vezes (um agente gastando em dobro, um post publicado duas vezes). Um serviço morto à força deixa a trava para trás,
+  mas o próximo vê que ela é velha e assume.
+- **O celular acordado:** no Termux, o serviço segura o `termux-wake-lock` enquanto roda, porque com a tela apagada o
+  Android congela o processo e nada roda no horário. Ao parar (Ctrl+C, `routines parar` ou o terminal fechado), ele
+  solta. `--sem-acordar` liga sem isso.
+- **Parar:** Ctrl+C no terminal dele, ou `gemini-code routines parar` de qualquer lugar. `routines status` mostra se
+  está rodando, desde quando e se o "ligar junto com o celular" está criado.
+- **Sem a porta da API:** se a porta 8787 estiver ocupada, o agendador continua (a API é um extra).
+- **O token da API** só aparece numa tela de verdade: ligado pela página ou pelo Termux:Boot, ele não vai para log
+  nenhum.
+
+Como a página sabe se o serviço está ligado: pela trava dele (o processo vivo e a linha de comando de um serviço,
+em qualquer porta). Um serviço de antes da 0.64.0 não tem trava; aí ela confere o `/health` em `127.0.0.1`, na porta
+`ROUTINE_API_PORT` (padrão 8787).
 - **As notificações** saem pelo Termux:API no celular (`pkg install termux-api` e o app Termux:API) ou pelo
   `notify-send` no computador. Se a notificação não sai, o nó "Avisar" falha e o histórico mostra o motivo: a
   automação não finge que avisou.
@@ -61,6 +86,12 @@ Abra com `gemini-code automacao`, pelo botão "Automações" no chat do site ou 
   - **Apagar.** Pergunta antes.
 - **Ao abrir uma automação**, a última execução aparece.
 - **No celular**, o painel do nó e o resultado sobem de baixo, um de cada vez.
+- **O botão ⋯ (Mais, v0.64.0):**
+  - **Histórico:** as últimas execuções (pela página, pelo terminal ou no horário). Tocar numa mostra o resultado de
+    cada nó no quadro.
+  - **Duplicar:** uma cópia como rascunho; salve para guardar.
+  - **Exportar:** o arquivo `.json` da automação (sem as posições), para guardar ou mandar para alguém.
+  - **Importar:** abre um `.json` como rascunho; o servidor confere tudo ao salvar.
 
 ## Os nós
 
@@ -68,7 +99,7 @@ Abra com `gemini-code automacao`, pelo botão "Automações" no chat do site ou 
 |---|---|---|
 | **Avisar** | Uma notificação: título (até 80 letras) e mensagem (até 500). | `titulo`, `texto`, `enviada` |
 | **Esperar** | Espera de 1 a 3600 segundos. O "Parar" corta a espera. | `segundos` |
-| **Abrir um site** | GET (lê o começo da página, até 64 KB de texto) ou HEAD (só o status), com prazo de 1 a 30 s. | `status`, `ok`, `ms`, `texto`, `erro` |
+| **Abrir um site** | GET (lê o começo da página, até 64 KB de texto) ou HEAD (só o status), com prazo de 1 a 30 s. | `status`, `ok`, `ms`, `texto`, `erro`, `json` |
 | **Se** | Compara um valor (igual, diferente, contém, não contém, maior, menor, vazio, não vazio) e segue por "sim" ou "não". | `valor`, `resultado` |
 | **Agente (IA)** | O agente faz uma tarefa sozinho, como numa rotina. | `texto` |
 | **Versículo do dia** | O versículo do dia da Bíblia instalada (`gemini-code biblia baixar`). | `referencia`, `texto` |
@@ -79,12 +110,20 @@ Abra com `gemini-code automacao`, pelo botão "Automações" no chat do site ou 
 Mais detalhes:
 
 - **Abrir um site:**
+  - **APIs (v0.64.0):** se a resposta for JSON, use um caminho dentro dela: `{{tempo.json.daily.temperature_2m_max.0}}`.
+    - Cada parte é um campo, ou a posição numa lista (0 é a primeira).
+    - O que não existe vira texto vazio.
+    - Só os campos da própria resposta contam (nada herdado, como `__proto__`).
+    - Só o que coube nos 64 KB lidos.
   - Fora do ar não para a automação: o status vira 0 e `ok` fica `false`. Ponha um "Se" depois.
   - Não segue redirecionamento: o 301/302 aparece como status.
   - Endereços da sua rede (192.168.x.x, 127.0.0.1, `localhost`) só funcionam com `ROUTINE_ALLOW_PRIVATE_TARGETS=1`
     no serviço de rotinas, como nas rotinas de verificar site. Sem isso o nó falha com essa explicação; ele não diz
     que o site "caiu".
 - **Se:** números aceitam vírgula ou ponto ("3,5" é maior que "3.4"). Texto não diferencia acento nem maiúscula.
+  - v0.64.0: só um número escrito como número conta como número. Antes, um valor vazio contava como 0 ("vazio é igual
+    a 0" dava sim), e "0x10" ou "1e3" viravam números.
+  - O resumo de cada execução fica como frase: `"85" é maior que "60" → sim`.
 - **Agente (IA):**
   - Sem uma lista de ferramentas, ele só lê (`read_file`, `list_dir`, `search_files`, `glob_files`).
   - Se você liberar outras, a página avisa quais podem mudar coisas sem ninguém olhando.
@@ -120,8 +159,24 @@ atalhos: "Explicar esta", "Melhorar esta".
 | `resumo-agente` | Todo dia às 8h o agente olha a pasta do projeto (só lendo) e manda um resumo. |
 | `agua` | A cada 2 horas, um lembrete para beber água (`--minutos`). |
 | `depois` | Uma vez só, daqui a 30 minutos (`--quando "DD/MM/AAAA HH:MM"`). |
+| `chuva` (v0.64.0) | Todo dia às 20h vê a previsão e avisa se a chance de chuva amanhã passar de 60% (`--cidade`). |
+| `tempo-manha` (v0.64.0) | Todo dia às 7h, a máxima, a mínima e a chance de chuva de hoje (`--cidade`). |
 
 `--hora HH:MM` muda a hora dos diários e `--nome` muda o nome.
+
+### A previsão do tempo (v0.64.0)
+
+- **De onde vem:** do [Open-Meteo](https://open-meteo.com/), que não pede chave. Só a latitude e a longitude saem do
+  aparelho, com duas casas (uns 1 km).
+- **A cidade:**
+  - `--cidade` aceita as 27 capitais (com ou sem acento); para outro lugar, `--lat -23.55 --lon -46.63`;
+  - sem cidade, fica Recife (o fuso padrão das rotinas);
+  - no editor, o nó do tempo tem a escolha da cidade no topo do painel.
+- **Os dados:** `daily.<variável>.<dia>`, com 0 = hoje e 1 = amanhã. As variáveis são
+  `precipitation_probability_max`, `temperature_2m_max` e `temperature_2m_min`.
+- **Não testado contra o Open-Meteo de verdade:** a rede deste ambiente bloqueia o endereço. O formato veio da
+  documentação e de exemplos públicos, e os testes usam uma resposta nesse formato. Se a previsão vier sem o valor
+  (`null`, comum no fim do período), o "Se" dá "não" e nada é avisado.
 
 ## O formato (para importar e exportar)
 

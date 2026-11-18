@@ -12,7 +12,8 @@ let deps = {
 
 const ACOES = ['tipos', 'modelos', 'listar', 'ver', 'validar', 'propor'];
 const SAIDAS = Object.freeze({
-  notificar: 'titulo, texto, enviada', esperar: 'segundos', http: 'status (0 = não respondeu), ok (true/false), ms, texto, erro',
+  notificar: 'titulo, texto, enviada', esperar: 'segundos',
+  http: 'status (0 = não respondeu), ok (true/false), ms, texto, erro e, se a resposta for JSON, json (use {{no.json.caminho.0}}, ex.: {{tempo.json.daily.temperature_2m_max.0}})',
   condicao: 'valor, resultado', agente: 'texto', biblia: 'referencia, texto', antivirus: 'perigo, atencao, total, resumo',
   adb: 'texto', registrar: 'texto',
 });

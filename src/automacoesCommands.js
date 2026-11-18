@@ -2,6 +2,7 @@
 //   (sem nada) / abrir             abre o editor de nós no navegador (o bin cuida, pelo src/siteComando.js)
 //   listar | modelos
 //   criar MODELO [--nome N] [--hora HH:MM] [--minutos N] [--url URL] [--quando "DD/MM/AAAA HH:MM"] [--ativar]
+//                [--cidade NOME | --lat N --lon N]   (v0.64.0: os modelos do tempo)
 //   ver ID | rodar ID | ativar ID | pausar ID | remover ID | historico [ID]
 //   importar ARQUIVO.json [--ativar] | exportar ID [--saida ARQUIVO.json]
 // Agendar usa o serviço de rotinas (gemini-code routines service): a automação ativa vira uma rotina "fluxo".
@@ -18,15 +19,17 @@ const AJUDA = [
   'Uso: gemini-code automacao                   abre o editor de nós no navegador (montar, rodar, agendar e a IA ajudando)',
   '     gemini-code automacao listar | modelos',
   '     gemini-code automacao criar MODELO [--hora 07:00] [--minutos 15] [--url URL] [--quando "18/11/2026 21:00"] [--nome N] [--ativar]',
+  '     gemini-code automacao criar chuva --cidade "São Paulo" --ativar      (o tempo: uma capital, ou --lat -23.55 --lon -46.63)',
   '     gemini-code automacao rodar ID             roda agora e mostra cada nó',
   '     gemini-code automacao ativar ID | pausar ID | remover ID | ver ID | historico [ID]',
   '     gemini-code automacao importar ARQUIVO.json [--ativar] | exportar ID [--saida ARQUIVO.json]',
-  '  O que é agendado roda pelo serviço de rotinas: deixe "gemini-code routines service" ligado (no Termux, numa sessão própria).',
+  '  O que é agendado roda pelo serviço de rotinas: deixe "gemini-code routines service" ligado (no Termux, numa sessão própria),',
+  '  ou faça ele ligar junto com o celular: gemini-code routines boot (com o app Termux:Boot).',
 ];
 
 function lerFlags(args) {
   const f = { _: [] };
-  const COM_VALOR = ['--nome', '--hora', '--minutos', '--url', '--quando', '--saida', '--porta'];
+  const COM_VALOR = ['--nome', '--hora', '--minutos', '--url', '--quando', '--saida', '--porta', '--cidade', '--lat', '--lon'];
   for (let i = 0; i < args.length; i++) {
     const a = String(args[i]);
     if (COM_VALOR.includes(a)) {
@@ -65,7 +68,7 @@ async function executar(args = [], deps = {}) {
       if (!fl) throw new Error(f._[0] ? `a automação "${String(f._[0]).slice(0, 40)}" não existe (veja: gemini-code automacao listar)` : 'diga o id da automação (veja: gemini-code automacao listar)');
       return fl;
     };
-    const avisoServico = L('dim', 'Para rodar no horário, deixe o serviço de rotinas ligado: gemini-code routines service');
+    const avisoServico = L('dim', 'Para rodar no horário, deixe o serviço de rotinas ligado: gemini-code routines service (ou, junto com o celular: gemini-code routines boot)');
     switch (sub) {
       case undefined:
       case 'ajuda':
@@ -84,7 +87,7 @@ async function executar(args = [], deps = {}) {
         if (!id || !F.MODELOS[id]) return falha(`diga o modelo: ${Object.keys(F.MODELOS).join(', ')}`);
         let quando;
         if (f.quando) quando = require('./datas').lerDataHora(f.quando, { agora: agora(), futuro: 'obrigatorio', erroFormato: '--quando: use "DD/MM/AAAA HH:MM"', erroPassado: '--quando: essa data já passou' }).toISOString();
-        const novo = store.salvar(F.modelo(id, { hora: f.hora, minutos: f.minutos, url: f.url, quando, nome: f.nome }, agora()));
+        const novo = store.salvar(F.modelo(id, { hora: f.hora, minutos: f.minutos, url: f.url, quando, nome: f.nome, cidade: f.cidade, lat: f.lat, lon: f.lon }, agora()));
         const final = f.ativar ? store.ativar(novo.id) : novo;
         return ok(L('ok', `Criada: ${final.id}${final.ativo ? ' (ativa)' : ''}.`), ...linhasDoResumo(F, final), ...(final.ativo ? [avisoServico] : [L('dim', `Rodar agora: gemini-code automacao rodar ${final.id} · agendar: gemini-code automacao ativar ${final.id}`)]));
       }

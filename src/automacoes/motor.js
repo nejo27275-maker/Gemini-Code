@@ -44,9 +44,10 @@ async function httpPadrao(url, { metodo = 'GET', timeoutMs = 15000, signal } = {
   try {
     const res = await fetchComDnsFixado(url, { method: metodo, signal: ctrl.signal, headers: { 'user-agent': 'gemini-code-automacao', accept: 'text/html,application/json,text/plain;q=0.9,*/*;q=0.5' }, permitirPrivado: process.env.ROUTINE_ALLOW_PRIVATE_TARGETS === '1' });
     let texto = '';
+    const tipo = String(res.headers.get('content-type') || '').slice(0, 200);
     if (metodo === 'GET' && res.body) {
-      const tipo = String(res.headers.get('content-type') || '');
-      if (/^(text\/|application\/(json|xml|xhtml))/i.test(tipo)) {
+      // texto, JSON e XML (também os "+json" das APIs, como application/vnd.api+json)
+      if (/^(text\/|application\/([a-z0-9.-]+\+)?(json|xml|xhtml))/i.test(tipo)) {
         const leitor = res.body.getReader();
         const partes = [];
         let n = 0;
@@ -60,7 +61,7 @@ async function httpPadrao(url, { metodo = 'GET', timeoutMs = 15000, signal } = {
         texto = Buffer.concat(partes).subarray(0, MAX_TEXTO_HTTP).toString('utf8');
       } else await res.body.cancel().catch(() => {});
     }
-    return { status: res.status, ok: res.status >= 200 && res.status < 300, ms: Date.now() - inicio, texto };
+    return { status: res.status, ok: res.status >= 200 && res.status < 300, ms: Date.now() - inicio, texto, tipo };
   } catch (e) {
     if (signal && signal.aborted) throw Object.assign(new Error('parado'), { parado: true });
     // Endereço da rede de casa sem a permissão é configuração (o nó falha com a explicação), não "fora do ar": senão

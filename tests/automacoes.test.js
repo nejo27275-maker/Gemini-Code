@@ -565,3 +565,138 @@ test('comando: criar de um modelo (com hora e ativar), listar, rodar, histórico
   assert.match(bin.stdout, /versiculo-manha: Versículo do dia de manhã/);
   assert.match(spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'gemini-code.js'), '--help'], { encoding: 'utf8', timeout: 60000 }).stdout, /gemini-code automacao/);
 });
+
+// ---------------------------------------------------------------------------
+// v0.64.0: o JSON das APIs, o "Se" sem o vazio virar 0, o tempo, o "Ligar agora" e as capitais
+// ---------------------------------------------------------------------------
+test('v0.64.0: {{no.json.caminho}} (listas, só propriedades próprias), e o vazio não é mais 0 no "Se"', () => {
+  const saidas = { tempo: { json: { daily: { chuva: [10, 85], nome: 'Recife‮', nada: null, obj: { a: 1 } }, lista: [{ x: 'primeiro' }] } }, agora: { hora: '07:00' } };
+  const p = (m) => nos.preencher(m, saidas);
+  assert.equal(p('{{tempo.json.daily.chuva.1}}%'), '85%');
+  assert.equal(p('{{tempo.json.lista.0.x}}'), 'primeiro');
+  assert.equal(p('{{tempo.json.daily.nome}}'), 'Recife', 'texto de fora vem limpo');
+  assert.equal(p('{{tempo.json.daily.obj}}'), '{"a":1}');
+  assert.equal(p('[{{tempo.json.daily.nada}}][{{tempo.json.daily.chuva.9}}][{{tempo.json.x.y}}][{{nada.json}}]'), '[][][][]');
+  for (const ruim of ['{{tempo.json.__proto__}}', '{{tempo.json.constructor}}', '{{tempo.json.daily.chuva.length}}', '{{__proto__.toString}}']) {
+    assert.equal(p(ruim), '', ruim);
+  }
+  assert.equal(p('{{tempo.json.lista.-1}}'), '{{tempo.json.lista.-1}}', 'fora do formato de variável: fica como texto');
+  // o "Se": só número de verdade é número
+  const c = nos.comparar;
+  assert.equal(c('', 'igual', '0'), false, 'vazio não é 0');
+  assert.equal(c(' ', 'maior', '-1'), false);
+  assert.equal(c('85', 'maior', '60'), true);
+  assert.equal(c('-2,5', 'menor', '-2'), true);
+  assert.equal(c('0x10', 'igual', '16'), false, 'hexadecimal é texto');
+  assert.equal(c('1e3', 'igual', '1000'), false);
+  assert.equal(c('80.0', 'igual', '80'), true);
+  // o pedido do agente: um caminho no JSON também conta como dado de fora
+  const ag = F.validarFluxo({ nome: 'A', nos: [{ id: 'a', tipo: 'agente', config: { prompt: 'Resuma {{site.json.titulo}}' } }] });
+  assert.ok(ag.nos[0].config.prompt.includes('{{site.json.titulo}}'));
+});
+
+test('v0.64.0: o nó "Abrir um site" com uma API JSON (também application/vnd.api+json) e sem JSON', async (t) => {
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/api') { res.writeHead(200, { 'content-type': 'application/vnd.api+json' }); return res.end(JSON.stringify({ data: { preco: 12.5 } })); }
+    if (req.url === '/quebrado') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{ "a": '); }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    return res.end('<p>{ não é json }</p>');
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const antes = process.env.ROUTINE_ALLOW_PRIVATE_TARGETS;
+  process.env.ROUTINE_ALLOW_PRIVATE_TARGETS = '1';
+  t.after(() => { if (antes === undefined) delete process.env.ROUTINE_ALLOW_PRIVATE_TARGETS; else process.env.ROUTINE_ALLOW_PRIVATE_TARGETS = antes; });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const rodar = async (url) => {
+    const f = F.validarFluxo({ nome: 'API', nos: [{ id: 'api', tipo: 'http', config: { url }, proximo: 'nota' }, { id: 'nota', tipo: 'registrar', config: { texto: 'preço {{api.json.data.preco}}' } }] });
+    return motor.executar(f, { deps: { notificar: async () => 'enviada' } });
+  };
+  const r = await rodar(`${base}/api`);
+  assert.equal(r.ok, true, r.erro);
+  assert.match(r.passos[0].resumo, /: 200 \(JSON\)$/);
+  assert.equal(r.passos[1].resumo, 'preço 12.5');
+  const q = await rodar(`${base}/quebrado`);
+  assert.doesNotMatch(q.passos[0].resumo, /JSON/);
+  assert.equal(q.passos[1].resumo, 'preço', 'sem JSON, a variável fica vazia');
+  const h = await rodar(`${base}/`);
+  assert.doesNotMatch(h.passos[0].resumo, /JSON/, 'HTML não vira JSON');
+});
+
+test('v0.64.0: os modelos do tempo (Open-Meteo): a capital ou lat/lon; nada além de latitude e longitude sai', () => {
+  const chuva = F.modelo('chuva', { cidade: 'sao paulo' }, AGORA);
+  const u = new URL(chuva.nos[0].config.url);
+  assert.equal(u.origin + u.pathname, 'https://api.open-meteo.com/v1/forecast');
+  assert.deepEqual([u.searchParams.get('latitude'), u.searchParams.get('longitude'), u.searchParams.get('forecast_days'), u.searchParams.get('timezone')], ['-23.55', '-46.63', '2', 'auto']);
+  assert.deepEqual([...u.searchParams.keys()].sort(), ['daily', 'forecast_days', 'latitude', 'longitude', 'timezone']);
+  assert.equal(chuva.nos[1].config.valor, '{{tempo.json.daily.precipitation_probability_max.1}}');
+  assert.equal(chuva.gatilho.hora, '20:00');
+  assert.match(F.modelo('chuva', { lat: '-3,123', lon: -60.019 }, AGORA).nos[0].config.url, /latitude=-3\.12&longitude=-60\.02&/);
+  assert.match(F.modelo('tempo-manha', {}, AGORA).nos[0].config.url, /latitude=-8\.05&longitude=-34\.88/, 'sem cidade: Recife (o fuso padrão)');
+  assert.throws(() => F.modelo('chuva', { cidade: 'Gotham' }), /cidade fora da lista.*--lat e --lon/);
+  assert.throws(() => F.modelo('chuva', { lat: -3 }), /--lat e --lon/);
+  assert.throws(() => F.modelo('chuva', { lat: 95, lon: 0 }), /latitude inválida/);
+  assert.equal(F.CIDADES.length, 27);
+  assert.ok(F.CIDADES.every((c) => Math.abs(c.lat) <= 10 || (c.lat < -10 && c.lat > -34)), 'todas no Brasil');
+  // a cidade só muda o endereço do tempo (outro modelo fica como está)
+  assert.equal(F.modelo('agua', { cidade: 'Recife' }, AGORA).nos.length, 1);
+});
+
+test('v0.64.0: o motor com a previsão (85% amanhã): o "Se" e o aviso usam o JSON', async () => {
+  const previsao = { daily: { time: ['2026-11-18', '2026-11-19'], precipitation_probability_max: [10, 85], temperature_2m_max: [31, 27.5], temperature_2m_min: [23, 21] } };
+  const a = depsFalsas({ http: { status: 200, ok: true, ms: 3, texto: JSON.stringify(previsao), tipo: 'application/json' } });
+  const r = await motor.executar(F.modelo('chuva', {}, AGORA), { deps: a.deps });
+  assert.equal(r.ok, true, r.erro);
+  assert.deepEqual(r.passos.map((p) => p.caminho || ''), ['', 'sim', '']);
+  assert.match(r.passos[1].resumo, /^"85" é maior que "60" → sim$/);
+  assert.deepEqual(a.d.avisos, [['Amanhã deve chover', 'Chance de chuva: 85%. Máxima de 27.5°. Leve o guarda-chuva.']]);
+  // sem chuva amanhã, e com o valor faltando (null no fim da previsão): não avisa
+  for (const amanha of [20, null]) {
+    const b = depsFalsas({ http: { status: 200, ok: true, ms: 3, texto: JSON.stringify({ daily: { precipitation_probability_max: [10, amanha] } }), tipo: 'application/json' } });
+    await motor.executar(F.modelo('chuva', {}, AGORA), { deps: b.deps });
+    assert.deepEqual(b.d.avisos, [], String(amanha));
+  }
+  const m = depsFalsas({ http: { status: 200, ok: true, ms: 3, texto: JSON.stringify(previsao), tipo: 'application/json' } });
+  await motor.executar(F.modelo('tempo-manha', {}, AGORA), { deps: m.deps });
+  assert.deepEqual(m.d.avisos, [['O tempo hoje', 'Máxima 31°, mínima 23°, chuva 10%.']]);
+});
+
+test('v0.64.0: o site — as capitais nos modelos, "Ligar agora" (um pedido a cada 10 s) e o estado pela trava', async (t) => {
+  const site = require('../src/site/servidor');
+  const token = 'b'.repeat(32);
+  let ligados = 0;
+  const s = site.criarServidorSite({
+    token, automacoes: { store: F.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 'site64-')), rotinas: rotinasFalsas() }), executar: async () => ({ ok: true, passos: [], ms: 1 }) },
+    chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }),
+    servicoRotinas: async () => ligados > 0,
+    ligarServico: () => { ligados++; return { ja: false, iniciado: true }; },
+  });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const porta = s.servidor.address().port;
+  const api = (caminho, corpo = {}) => pedir(porta, caminho, { metodo: 'POST', token, corpo }).then((r) => ({ status: r.status, j: JSON.parse(r.corpo) }));
+  const m = (await api('/api/automacoes/modelos')).j;
+  assert.equal(m.cidades.length, 27);
+  assert.ok(m.modelos.some((x) => x.id === 'chuva'));
+  assert.deepEqual((await api('/api/automacoes/servico')).j, { servico: false });
+  assert.deepEqual((await api('/api/automacoes/servico', { acao: 'ligar' })).j, { ligado: true, ja: false });
+  assert.equal(ligados, 1);
+  assert.equal((await api('/api/automacoes/servico', { acao: 'ligar' })).status, 429, 'um pedido a cada 10 s');
+  assert.equal(ligados, 1);
+  assert.deepEqual((await api('/api/automacoes/servico')).j, { servico: true }, 'o "desligado" não fica guardado depois de ligar');
+  // a checagem padrão: pela trava primeiro (sem rede), depois o /health
+  assert.equal(await site.servicoDeRotinasPadrao({ estado: () => ({ rodando: true }), porta: 1 }), true);
+  assert.equal(await site.servicoDeRotinasPadrao({ estado: () => { throw new Error('ilegível'); }, porta: 0 }), null);
+});
+
+test('v0.64.0: o comando cria o modelo do tempo com a cidade', async () => {
+  const cmd = require('../src/automacoesCommands');
+  const store = F.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 'cmd64-')), rotinas: rotinasFalsas() });
+  const r = await cmd.executar(['criar', 'chuva', '--cidade', 'Porto Alegre'], { store, agora: () => AGORA });
+  assert.equal(r.codigo, 0, r.linhas.map((l) => l.texto).join('\n'));
+  assert.match(store.listar()[0].nos[0].config.url, /latitude=-30\.03&longitude=-51\.23/);
+  const errado = await cmd.executar(['criar', 'chuva', '--lat', '10'], { store, agora: () => AGORA });
+  assert.equal(errado.codigo, 1);
+  assert.match(errado.linhas[0].texto, /--lat e --lon/);
+  assert.match((await cmd.executar([], { store })).linhas.map((l) => l.texto).join('\n'), /routines boot/);
+});
