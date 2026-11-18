@@ -14,8 +14,66 @@
 </head>
 <body>
 <div id="app" class="app">
+  <!-- v0.65.0: as conversas guardadas, como no ChatGPT (no celular, abre pelo botão do topo) -->
+  <aside id="lateral" class="lateral" aria-label="Conversas">
+    <div class="lateral-topo">
+      <button id="btn-nova-lateral" class="botao-nova" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Nova conversa</span>
+      </button>
+      <button id="btn-fechar-lateral" class="botao-icone so-celular" type="button" aria-label="Fechar a lista de conversas" title="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <input id="busca-conversas" class="busca-conversas" type="search" placeholder="Buscar conversas" aria-label="Buscar nas conversas" maxlength="100" autocomplete="off">
+    <nav id="lista-conversas" class="lista-conversas" aria-label="Conversas guardadas"></nav>
+    <p id="conversas-vazio" class="conversas-vazio" hidden>As conversas ficam guardadas aqui.</p>
+    <div class="lateral-rodape">
+      <!-- as páginas do site (antes no topo; no celular não cabiam) -->
+      <a id="btn-design" class="link-lateral" href="/design" aria-label="Design" title="Design: criar telas, posts e desenhos (como o Figma), com a IA vendo o quadro">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg>
+        <span>Design</span>
+      </a>
+      <a id="btn-xadrez" class="link-lateral" href="/xadrez" aria-label="Xadrez" title="Xadrez: jogar contra a máquina e aprender com o professor">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6M12 2v4M8.5 9.5a3.5 3.5 0 1 1 7 0c0 1.5-1 2.5-1.8 3.5L15 18H9l1.3-5c-.8-1-1.8-2-1.8-3.5z"/><path d="M6.5 21h11M7.5 18h9"/></svg>
+        <span>Xadrez</span>
+      </a>
+      <a id="btn-biblia" class="link-lateral" href="/biblia" aria-label="Bíblia" title="Bíblia: ler, ouvir, versículo do dia e plano de leitura">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15H7a2 2 0 0 1-2-2V5A1.5 1.5 0 0 1 6 3.5z"/><path d="M5 18a2 2 0 0 1 2-2h11.5M12 7v6M9.5 9.5h5"/></svg>
+        <span>Bíblia</span>
+      </a>
+      <a id="btn-automacoes" class="link-lateral" href="/automacoes" aria-label="Automações" title="Automações: o que o gemini-code faz sozinho, agora ou depois (nós ligados, como o n8n)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="7" height="5" rx="1.5"/><rect x="14" y="15.5" width="7" height="5" rx="1.5"/><path d="M6.5 8.5v4a3 3 0 0 0 3 3h4.5"/></svg>
+        <span>Automações</span>
+      </a>
+      <a id="link-plugins" class="link-lateral" href="/plugins" title="Plugins: ligue as ferramentas extras (câmera, saúde, redes...), veja os conectores e as skills">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0z"/><path d="M12 16v5"/></svg>
+        <span>Plugins</span>
+      </a>
+    </div>
+  </aside>
+  <div id="fundo-lateral" class="fundo-lateral" hidden></div>
+  <dialog id="dlg-conversa" class="dlg-conversa" aria-labelledby="dlg-conversa-titulo">
+    <form method="dialog">
+      <h2 id="dlg-conversa-titulo">Conversa</h2>
+      <label class="campo-nome">Nome
+        <input id="conversa-nome" type="text" maxlength="80" autocomplete="off">
+      </label>
+      <div class="acoes-conversa">
+        <button class="botao-sec" value="renomear" type="submit">Salvar o nome</button>
+        <button id="conversa-fixar" class="botao-sec" value="fixar" type="submit">Fixar no topo</button>
+        <button class="botao-sec" value="exportar" type="submit">Exportar (.md)</button>
+        <button class="botao-sec perigo" value="apagar" type="submit">Apagar</button>
+      </div>
+      <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Fechar</button></div>
+    </form>
+  </dialog>
+  <div class="principal">
   <header class="topo">
     <div class="identidade">
+      <button id="btn-conversas" class="botao-icone" type="button" aria-label="Conversas" aria-controls="lateral" aria-expanded="false" title="Conversas: as antigas e as novas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
       <span class="logo" aria-hidden="true">G</span>
       <div class="identidade-textos">
         <h1 class="nome">Gemini Code</h1>
@@ -27,22 +85,6 @@
       </div>
     </div>
     <div class="topo-acoes">
-    <a id="btn-design" class="botao-sec" href="/design" aria-label="Design" title="Design: criar telas, posts e desenhos (como o Figma), com a IA vendo o quadro">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg>
-      <span>Design</span>
-    </a>
-    <a id="btn-xadrez" class="botao-sec" href="/xadrez" aria-label="Xadrez" title="Xadrez: jogar contra a máquina e aprender com o professor">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6M12 2v4M8.5 9.5a3.5 3.5 0 1 1 7 0c0 1.5-1 2.5-1.8 3.5L15 18H9l1.3-5c-.8-1-1.8-2-1.8-3.5z"/><path d="M6.5 21h11M7.5 18h9"/></svg>
-      <span>Xadrez</span>
-    </a>
-    <a id="btn-biblia" class="botao-sec" href="/biblia" aria-label="Bíblia" title="Bíblia: ler, ouvir, versículo do dia e plano de leitura">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15H7a2 2 0 0 1-2-2V5A1.5 1.5 0 0 1 6 3.5z"/><path d="M5 18a2 2 0 0 1 2-2h11.5M12 7v6M9.5 9.5h5"/></svg>
-      <span>Bíblia</span>
-    </a>
-    <a id="btn-automacoes" class="botao-sec" href="/automacoes" aria-label="Automações" title="Automações: o que o gemini-code faz sozinho, agora ou depois (nós ligados, como o n8n)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="7" height="5" rx="1.5"/><rect x="14" y="15.5" width="7" height="5" rx="1.5"/><path d="M6.5 8.5v4a3 3 0 0 0 3 3h4.5"/></svg>
-      <span>Automações</span>
-    </a>
     <a id="btn-modo-voz" class="botao-sec" href="/" aria-label="Modo voz" title="Modo voz: a esfera, para conversar sem as mãos (a mesma conversa)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>
       <span>Modo voz</span>
@@ -51,7 +93,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
       <span>Até terminar</span>
     </button>
-    <button id="btn-nova" class="botao-sec" type="button" aria-label="Nova conversa" title="Começar uma conversa nova (a atual some desta tela e do agente)">
+    <button id="btn-nova" class="botao-sec" type="button" aria-label="Nova conversa" title="Começar uma conversa nova (a atual fica guardada na lista de conversas)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       <span>Nova conversa</span>
     </button>
@@ -91,6 +133,7 @@
     </form>
     <p class="dica">Enter envia · Shift+Enter quebra a linha · Esc para a resposta · o microfone dita · arraste ou cole uma foto para mandar</p>
   </footer>
+  </div>
 </div>
 <script src="/comum.js"></script>
 <script src="/chat.js"></script>

@@ -915,11 +915,46 @@
     Object.freeze({ nome: 'leste', col: 2, lin: 1, m: (t) => [0, -1, -1, 0, t, t] }), // transposta pela outra diagonal
   ]);
 
+  // ---------------------------------------------------------------------------
+  // v0.65.0: abrir um <dialog> e saber o que a pessoa escolheu NESTA vez.
+  // O Chrome dispara o "close" numa tarefa depois do clique. Se o diálogo abre de novo antes de ele chegar (um toque
+  // rápido, um celular ocupado), o "close" atrasado respondia a pergunta nova (um "não", com ela ainda na tela, e o
+  // "sim" da pessoa se perdia), e a pergunta antiga podia levar o valor da nova (um "Cancelar" virar "Ligar").
+  // Aqui cada vez termina uma vez só, com o valor dela:
+  //  - um "close" que chega com o diálogo aberto de novo é de uma vez anterior: não conta;
+  //  - abrir de novo com uma vez ainda sem resposta termina essa antes, com o returnValue e os campos dela.
+  // `antes()` arruma os campos desta vez (roda depois de a anterior terminar); `ler()` lê os campos no fim desta vez
+  // (o nome digitado...). Devolve { valor, dados }: valor é o returnValue ('' no Esc, no voltar do celular ou num
+  // botão sem valor) e dados é o que `ler()` devolveu.
+  // ---------------------------------------------------------------------------
+  const vezesDoDialogo = new WeakMap();
+  function abrirDialogo(dlg, { antes, ler } = {}) {
+    let vez = vezesDoDialogo.get(dlg);
+    if (!vez) {
+      vez = { terminar: null };
+      vezesDoDialogo.set(dlg, vez);
+      dlg.addEventListener('close', () => { if (!dlg.open && vez.terminar) vez.terminar(); });
+    }
+    if (dlg.open) return Promise.resolve({ valor: '', dados: undefined }); // uma pergunta de cada vez
+    if (vez.terminar) vez.terminar(); // a anterior fechou, mas o "close" dela ainda não chegou
+    if (antes) antes();
+    return new Promise((resolve) => {
+      dlg.returnValue = '';
+      dlg.showModal();
+      vez.terminar = () => {
+        vez.terminar = null;
+        let dados;
+        try { dados = ler ? ler() : undefined; } catch { dados = undefined; }
+        resolve({ valor: String(dlg.returnValue || ''), dados });
+      };
+    });
+  }
+
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
-    cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA,
+    cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo,
   });
 })();

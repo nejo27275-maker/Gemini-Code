@@ -282,9 +282,17 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   assert.equal(pedidosLigar, 1);
   assert.match(await js(nav, 'document.getElementById("status").textContent'), /Serviço de rotinas ligado/);
 
-  // histórico: a execução aparece; tocar mostra ela no quadro
+  // o "+" aproxima; o "Mais" só abre o menu (v0.65.0: os dois tinham o mesmo id, e o "+" não fazia nada)
+  const zoomAntes = await js(nav, 'window.__automacoes.est.zoom');
   await clicar(nav, 'btn-mais');
+  assert.ok(await js(nav, 'window.__automacoes.est.zoom') > zoomAntes, 'o + aproxima');
+  await clicar(nav, 'btn-menos');
+  const zoomDepois = await js(nav, 'window.__automacoes.est.zoom');
+  assert.ok(Math.abs(zoomDepois - zoomAntes) < 1e-9, 'o − volta');
+  // histórico: a execução aparece; tocar mostra ela no quadro
+  await clicar(nav, 'btn-opcoes');
   await esperar(nav, 'document.getElementById("dlg-mais").open');
+  assert.equal(await js(nav, 'window.__automacoes.est.zoom'), zoomDepois, 'o "Mais" não mexe no zoom');
   await clicar(nav, 'mais-historico');
   await esperar(nav, 'document.getElementById("dlg-historico").open && document.querySelectorAll("#lista-historico button").length === 1');
   assert.match(await js(nav, 'document.querySelector("#lista-historico button").textContent'), /pela página.*✓ 3 passo\(s\)/);
@@ -293,7 +301,7 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   assert.equal(await js(nav, 'document.getElementById("dlg-historico").open'), false);
 
   // exportar: o arquivo .json da automação (sem posições), pronto para importar
-  await clicar(nav, 'btn-mais');
+  await clicar(nav, 'btn-opcoes');
   await clicar(nav, 'mais-exportar');
   await esperar(nav, 'window.__baixados.length === 1');
   const exportado = JSON.parse(await js(nav, 'window.__baixados[0].text()'));
@@ -302,7 +310,7 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   assert.equal(exportado.id, undefined);
 
   // duplicar: um rascunho "(cópia)" sem id; salvar cria a segunda
-  await clicar(nav, 'btn-mais');
+  await clicar(nav, 'btn-opcoes');
   await clicar(nav, 'mais-duplicar');
   await esperar(nav, 'document.getElementById("nome").value === "Avisar se vai chover amanhã (cópia)"');
   assert.equal(await js(nav, 'window.__automacoes.est.fluxo.id'), undefined);

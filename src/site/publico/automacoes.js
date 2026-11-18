@@ -71,14 +71,9 @@
     el.textContent = texto || '';
     el.classList.toggle('erro', Boolean(erro));
   }
-  function confirmar(texto) {
-    return new Promise((resolve) => {
-      const dlg = $('dlg-confirmar');
-      $('dlg-confirmar-texto').textContent = texto;
-      dlg.returnValue = '';
-      dlg.addEventListener('close', () => resolve(dlg.returnValue === 'sim'), { once: true });
-      dlg.showModal();
-    });
+  async function confirmar(texto) {
+    const { valor } = await G.abrirDialogo($('dlg-confirmar'), { antes: () => { $('dlg-confirmar-texto').textContent = texto; } });
+    return valor === 'sim';
   }
   function marcarSujo() {
     est.sujo = true;
@@ -446,20 +441,18 @@
   // ---------------------------------------------------------------------------
   // Adicionar e apagar nós
   // ---------------------------------------------------------------------------
-  function escolherTipo() {
-    return new Promise((resolve) => {
-      const dlg = $('dlg-tipo');
+  async function escolherTipo() {
+    const dlg = $('dlg-tipo');
+    const { valor } = await G.abrirDialogo(dlg, { antes: () => {
       const ul = $('lista-tipos');
       ul.textContent = '';
-      let escolhido = null;
       for (const t of est.tipos) {
         const v = VISUAL[t.id] || {};
-        ul.append(h('li', {}, h('button', { type: 'button', onclick: () => { escolhido = t.id; dlg.close(); } },
+        ul.append(h('li', {}, h('button', { type: 'button', onclick: () => dlg.close(t.id) },
           h('span', { class: 'nome-tipo', texto: `${v.icone || '•'} ${t.nome}` }), h('span', { class: 'desc', texto: t.descricao }))));
       }
-      dlg.addEventListener('close', () => resolve(escolhido), { once: true });
-      dlg.showModal();
-    });
+    } });
+    return est.tipos.some((t) => t.id === valor) ? valor : null;
   }
   function idNovo(tipo) {
     const base = tipo.slice(0, 12);
@@ -878,20 +871,15 @@
       b.textContent = 'Ligar agora';
     }
   });
-  $('btn-nova').addEventListener('click', () => { $('dlg-nova').returnValue = ''; $('dlg-nova').showModal(); });
+  $('btn-nova').addEventListener('click', async () => { if ((await G.abrirDialogo($('dlg-nova'))).valor === 'branco') emBranco(); });
 
   // ---------------------------------------------------------------------------
   // v0.64.0: "Mais" — o histórico, duplicar, exportar e importar
   // ---------------------------------------------------------------------------
   const ORIGEM = { site: 'pela página', terminal: 'pelo terminal', agendador: 'no horário', manual: 'à mão' };
-  $('btn-mais').addEventListener('click', () => {
+  $('btn-opcoes').addEventListener('click', async () => {
     if (!est.fluxo) return;
-    $('mais-historico').disabled = !est.fluxo.id;
-    $('dlg-mais').returnValue = '';
-    $('dlg-mais').showModal();
-  });
-  $('dlg-mais').addEventListener('close', () => {
-    const v = $('dlg-mais').returnValue;
+    const { valor: v } = await G.abrirDialogo($('dlg-mais'), { antes: () => { $('mais-historico').disabled = !est.fluxo.id; } });
     if (v === 'historico') mostrarHistorico();
     else if (v === 'duplicar') duplicar();
     else if (v === 'exportar') exportar();
@@ -946,7 +934,6 @@
     carregarFluxo({ nome: String(f.nome || 'Automação importada').slice(0, 80), ...(f.descricao ? { descricao: String(f.descricao) } : {}), gatilho: f.gatilho || { tipo: 'manual' }, inicio: f.inicio, nos: clonar(f.nos) }, { sujo: true });
     status('Importada como rascunho: revise e toque em Salvar');
   });
-  $('dlg-nova').addEventListener('close', () => { if ($('dlg-nova').returnValue === 'branco') emBranco(); });
   window.addEventListener('beforeunload', (e) => { if (est.sujo) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---------------------------------------------------------------------------

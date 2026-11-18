@@ -65,6 +65,9 @@ const BIBLIA_PESSOAL_DIR = path.join(BIBLIA_DIR, 'pessoal');
 // v0.63.0: as automações por nós (src/automacoes): cada uma define o que roda sozinho no horário (um agente, um site,
 // um aparelho) — como o routines.json, só a pessoa grava (pela página, pelo comando); a IA só propõe.
 const AUTOMACOES_DIR = path.join(HOME_DIR, 'automacoes');
+// v0.65.0: as conversas do site (como no ChatGPT). Protegida (o modelo plantaria uma conversa falsa, que voltaria inteira
+// para o contexto ao reabrir) e secreta (são as conversas da pessoa: as ferramentas de arquivo não leem)
+const CONVERSAS_DIR = path.join(HOME_DIR, 'conversas');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -107,14 +110,14 @@ const PROTECTED_PATHS = Object.freeze([
 // v0.60.0: + a quarentena do antivírus (soltar um arquivo isolado só pelo comando, que pergunta).
 // v0.62.0: + a Bíblia inteira (os textos e o pessoal).
 // v0.63.0: + as automações.
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR]);
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR]);
 
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
 // v0.47.0: e as credenciais das redes sociais — o modelo publica pela ferramenta "redes", que nunca devolve um token.
 // v0.60.0: + a quarentena (o conteúdo de um arquivo isolado não vai para o modelo).
 // v0.62.0: + o pessoal da Bíblia (o plano de leitura e os favoritos).
-const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR]);
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
@@ -400,6 +403,7 @@ module.exports = {
   BIBLIA_DIR,
   BIBLIA_PESSOAL_DIR,
   AUTOMACOES_DIR,
+  CONVERSAS_DIR,
   PROTECTED_PATHS,
   PROTECTED_DIRS,
   SECRET_PATHS,

@@ -317,6 +317,11 @@
             rolar();
             anunciar(`${ev.rotulo}: toque no botão.`);
           }
+        } else if (ev.tipo === 'conversa') {
+          // v0.65.0: a conversa ficou guardada (a lista do lado ganha ela, ou ela sobe para o topo)
+          conversaAtual = { id: ev.id, titulo: ev.titulo };
+          atualizarTitulo();
+          carregarConversas();
         } else if (ev.tipo === 'continuando') {
           segmento().continuando(ev.n);
           if (!parando) anunciar(`Continuando sozinho (${ev.n})…`);
@@ -576,6 +581,14 @@
     location.href = `/automacoes#t=${encodeURIComponent(token)}`;
   });
 
+  // v0.65.0: os plugins (as ferramentas extras, os conectores e as skills), com a mesma chave
+  $('link-plugins').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/plugins#t=${encodeURIComponent(token)}`;
+  });
+
   let aliadoAtual = null;
   function montarAliados(lista, atual) {
     aliadoAtual = atual || null;
@@ -606,6 +619,9 @@
     } catch { aviso('Sem conexão com o agente.'); voltar(); return; }
     aliadoAtual = d.aliado || null;
     limparTela();
+    conversaAtual = null; // v0.65.0: com outro aliado, é outra conversa (a de antes fica guardada)
+    atualizarTitulo();
+    carregarConversas();
     trocarSugestoes(d.sugestoes && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
     anunciar(aliadoAtual ? `Agora você conversa com o aliado "${aliadoAtual}".` : 'Agora você conversa com o agente geral.');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
@@ -642,6 +658,7 @@
       elMic.dataset.aparelho = 'true';
       elMic.title = 'Falar: dite a mensagem (se o navegador não deixar usar o microfone, ouço pelo Termux:API)';
     }
+    if ('conversa' in d) { conversaAtual = d.conversa || null; atualizarTitulo(); } // v0.65.0
     if (Array.isArray(d.aliados)) montarAliados(d.aliados, d.aliado); // v0.53.0: o seletor no lugar do subtítulo
     else if (d.aliado) elSubtitulo.textContent = `Chat com o aliado "${d.aliado}"`;
     trocarSugestoes(Array.isArray(d.sugestoes) && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
@@ -724,6 +741,9 @@
       if (!r.ok) { const e = await r.json().catch(() => ({})); aviso(e.erro || 'Não consegui começar outra agora.'); return; }
     } catch { aviso('Sem conexão com o agente.'); return; }
     limparTela();
+    conversaAtual = null;
+    atualizarTitulo();
+    carregarConversas();
     anunciar('Conversa nova.');
     elTexto.focus();
   });
@@ -888,7 +908,178 @@
     if (!elAnexar.disabled) adicionarArquivos(ev.dataTransfer.files);
   });
 
+  // ---------------------------------------------------------------------------
+  // v0.65.0: as conversas guardadas, como no ChatGPT — a lista do lado (no celular, desliza por cima), buscar,
+  // abrir uma antiga e continuar, e o menu de cada uma (renomear, fixar, exportar, apagar)
+  // ---------------------------------------------------------------------------
+  const elListaConversas = $('lista-conversas');
+  const elBusca = $('busca-conversas');
+  const elFundoLateral = $('fundo-lateral');
+  const elBtnConversas = $('btn-conversas');
+  const dlgConversa = $('dlg-conversa');
+  const noCelular = () => window.matchMedia('(max-width: 900px)').matches;
+  let conversaAtual = null; // { id, titulo } (null: uma conversa nova, ainda não guardada)
+  let conversasVistas = [];
+
+  function atualizarTitulo() {
+    document.title = conversaAtual && conversaAtual.titulo ? `${conversaAtual.titulo} — Gemini Code` : 'Gemini Code — chat';
+  }
+  function alternarLateral(abrir) {
+    if (noCelular()) {
+      const sim = abrir !== undefined ? abrir : app.dataset.lateral !== 'aberta';
+      if (sim) app.dataset.lateral = 'aberta'; else delete app.dataset.lateral;
+      elFundoLateral.hidden = !sim;
+      elBtnConversas.setAttribute('aria-expanded', String(sim));
+      if (sim) { carregarConversas(); elBusca.focus({ preventScroll: true }); }
+      return;
+    }
+    const fechar = abrir !== undefined ? !abrir : app.dataset.lateral !== 'fechada';
+    if (fechar) app.dataset.lateral = 'fechada'; else delete app.dataset.lateral;
+    elBtnConversas.setAttribute('aria-expanded', String(!fechar));
+    try { localStorage.setItem('gc-lateral', fechar ? 'fechada' : 'aberta'); } catch { /* sem armazenamento */ }
+  }
+  elBtnConversas.addEventListener('click', () => alternarLateral());
+  $('btn-fechar-lateral').addEventListener('click', () => alternarLateral(false));
+  elFundoLateral.addEventListener('click', () => alternarLateral(false));
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && app.dataset.lateral === 'aberta' && !document.querySelector('dialog[open]')) alternarLateral(false); });
+  $('btn-nova-lateral').addEventListener('click', () => { if (noCelular()) alternarLateral(false); elNova.click(); });
+  try { if (!noCelular() && localStorage.getItem('gc-lateral') === 'fechada') app.dataset.lateral = 'fechada'; } catch { /* sem armazenamento */ }
+  elBtnConversas.setAttribute('aria-expanded', String(!noCelular() && app.dataset.lateral !== 'fechada'));
+
+  const inicioDoDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  function grupoDe(e, hoje) {
+    if (e.fixada) return 'Fixadas';
+    const dias = Math.round((inicioDoDia(hoje) - inicioDoDia(new Date(e.atualizadaEm))) / 86400000);
+    if (dias <= 0) return 'Hoje';
+    if (dias === 1) return 'Ontem';
+    if (dias < 7) return 'Últimos 7 dias';
+    if (dias < 30) return 'Últimos 30 dias';
+    return 'Mais antigas';
+  }
+  function desenharConversas(lista) {
+    conversasVistas = lista;
+    const buscando = Boolean(elBusca.value.trim());
+    elListaConversas.replaceChildren();
+    $('conversas-vazio').hidden = lista.length > 0 || buscando;
+    if (buscando && !lista.length) elListaConversas.append(criar('p', 'conversas-vazio', 'Nenhuma conversa com isso.'));
+    const hoje = new Date();
+    let grupo = null;
+    for (const e of lista) {
+      const g = grupoDe(e, hoje);
+      if (g !== grupo) { grupo = g; elListaConversas.append(criar('div', 'grupo-conversas', g)); }
+      const item = criar('div', `item-conversa${conversaAtual && conversaAtual.id === e.id ? ' atual' : ''}`);
+      item.dataset.id = e.id;
+      const abrir = criar('button', 'abrir-conversa', e.titulo);
+      abrir.type = 'button';
+      abrir.title = e.titulo;
+      if (conversaAtual && conversaAtual.id === e.id) abrir.setAttribute('aria-current', 'page');
+      if (e.aliado) abrir.append(criar('span', 'com-aliado', e.aliado));
+      abrir.addEventListener('click', () => abrirConversa(e.id));
+      const menu = criar('button', 'menu-conversa', '⋯');
+      menu.type = 'button';
+      menu.setAttribute('aria-label', `Opções da conversa "${e.titulo}"`);
+      menu.addEventListener('click', () => menuDaConversa(e));
+      item.append(abrir, menu);
+      elListaConversas.append(item);
+    }
+  }
+  let pedidoDaLista = 0;
+  async function carregarConversas() {
+    if (!token) return;
+    const n = ++pedidoDaLista;
+    try {
+      const r = await api('/api/conversas/lista', { busca: elBusca.value.trim() });
+      if (!r.ok || n !== pedidoDaLista) return;
+      const d = await r.json();
+      if (n !== pedidoDaLista) return;
+      // o servidor sabe qual está aberta (outra aba pode ter trocado)
+      if (!d.atual) conversaAtual = null;
+      else if (!conversaAtual || conversaAtual.id !== d.atual) {
+        const e = (d.conversas || []).find((x) => x.id === d.atual);
+        conversaAtual = { id: d.atual, titulo: e ? e.titulo : '' };
+      } else {
+        const e = (d.conversas || []).find((x) => x.id === d.atual);
+        if (e) conversaAtual.titulo = e.titulo;
+      }
+      atualizarTitulo();
+      desenharConversas(d.conversas || []);
+    } catch { /* sem conexão: a lista fica como estava */ }
+  }
+  let esperaDaBusca = null;
+  elBusca.addEventListener('input', () => { clearTimeout(esperaDaBusca); esperaDaBusca = setTimeout(carregarConversas, 250); });
+
+  async function abrirConversa(id) {
+    if (conversaAtual && conversaAtual.id === id) { if (noCelular()) alternarLateral(false); return; }
+    if (ocupado || esperando) { anunciar('Espere a resposta terminar para trocar de conversa.'); return; }
+    let d;
+    try {
+      const r = await api('/api/conversas/abrir', { id });
+      d = await r.json().catch(() => ({}));
+      if (!r.ok) { aviso(d.erro || 'Não consegui abrir essa conversa.'); return; }
+    } catch { aviso('Sem conexão com o agente.'); return; }
+    conversaAtual = d.conversa || { id, titulo: '' };
+    limparTela();
+    if (!elAliadoCaixa.hidden) { aliadoAtual = d.aliado || null; elSelAliado.value = aliadoAtual || ''; }
+    trocarSugestoes(Array.isArray(d.sugestoes) && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
+    await carregar({ substituir: true });
+    if (d.aviso) aviso(d.aviso);
+    if (noCelular()) alternarLateral(false);
+    atualizarTitulo();
+    desenharConversas(conversasVistas);
+    anunciar(`Conversa aberta: ${conversaAtual.titulo}`);
+  }
+
+  // o menu ⋯ de uma conversa: a ação e o nome digitado são DESTA vez (G.abrirDialogo), mesmo com toques rápidos
+  async function menuDaConversa(e) {
+    const { valor: acao, dados: nome } = await G.abrirDialogo(dlgConversa, {
+      antes: () => {
+        $('conversa-nome').value = e.titulo;
+        $('conversa-fixar').textContent = e.fixada ? 'Tirar do topo' : 'Fixar no topo';
+      },
+      ler: () => $('conversa-nome').value,
+    });
+    if (!acao) return;
+    try {
+      if (acao === 'renomear') {
+        const titulo = String(nome || '').trim();
+        if (!titulo || titulo === e.titulo) return;
+        await pedirConversas('/api/conversas/renomear', { id: e.id, titulo });
+        anunciar('Nome trocado.');
+      } else if (acao === 'fixar') {
+        await pedirConversas('/api/conversas/fixar', { id: e.id, fixada: !e.fixada });
+      } else if (acao === 'exportar') {
+        const d = await pedirConversas('/api/conversas/exportar', { id: e.id });
+        baixarTexto(d.markdown, `${nomeDeArquivo(d.titulo)}.md`);
+        anunciar('Conversa exportada (o arquivo foi para os downloads).');
+      } else if (acao === 'apagar') {
+        if (!window.confirm(`Apagar a conversa "${e.titulo}"? Ela sai da lista e não volta.`)) return;
+        const d = await pedirConversas('/api/conversas/apagar', { id: e.id });
+        if (d.eraAAtual) { conversaAtual = null; limparTela(); atualizarTitulo(); }
+        anunciar('Conversa apagada.');
+      }
+    } catch (err) { aviso(err.message || 'Sem conexão com o agente.'); }
+    carregarConversas();
+  }
+  const nomeDeArquivo = (t) => String(t || 'conversa').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'conversa';
+  function baixarTexto(texto, nome) {
+    const url = URL.createObjectURL(new Blob([texto], { type: 'text/markdown;charset=utf-8' }));
+    const a = criar('a');
+    a.href = url;
+    a.download = nome;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  async function pedirConversas(caminho, corpo) {
+    const r = await api(caminho, corpo);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || `HTTP ${r.status}`);
+    return d;
+  }
+
   marcarOcupado(false);
   const pronto = carregar().catch(() => {});
+  pronto.then(() => carregarConversas());
   if (ponteiroFino) elTexto.focus();
 })();

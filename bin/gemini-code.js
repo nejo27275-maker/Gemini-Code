@@ -190,6 +190,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code xadrez [jogar|analisar|problema|licoes|aliado]   Xadrez que joga e ensina: o tabuleiro no navegador (com o professor e a IA) ou aqui no terminal
   gemini-code biblia ["João 3:16"|dia|buscar|baixar|plano|favoritos|aliado]   A Bíblia: ler e ouvir no navegador, versículo do dia, planos de leitura
   gemini-code automacao [listar|modelos|criar|rodar|ativar|pausar]   Automações por nós: o editor no navegador; roda agora, numa data, todo dia ou a cada X minutos
+  gemini-code conversas [ver|exportar|renomear|fixar|apagar] ID   As conversas do site guardadas (como no ChatGPT)
+  gemini-code plugins [ligar|desligar] ID       Os plugins: ferramentas extras no chat comum, conectores e skills
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code site --design --abrir            Abre o site direto no criador de design
@@ -829,7 +831,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
 // "agenda" e "projetos" são só arquivo local (sem API key nenhuma
 // envolvida) — pedir a chave de segurança pra só ver a lista seria atrito
 // à toa.
-const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança']);
+const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança']);
 
 // v0.61.0: do "xadrez", só a página (o site, onde a IA conversa) usa a chave; jogar, analisar e os problemas não.
 const COMANDOS_XADREZ = new Set(['xadrez', 'chess']);
@@ -1134,6 +1136,24 @@ async function main() {
       if (rest[0] === 'baixar') process.on('SIGINT', aoCtrlC);
       const r = await require('../src/bibliaCommands').executar(rest, { imprimir: (l) => imprimirLinhas([l]), sinal: ctrl.signal });
       process.removeListener('SIGINT', aoCtrlC);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'conversas': {
+      // v0.65.0: as conversas do site guardadas (src/conversas.js)
+      const r = await require('../src/conversasCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'plugins': {
+      // v0.65.0: as ferramentas extras, os conectores e as skills (src/plugins.js)
+      const r = await require('../src/pluginsCommands').executar(rest);
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
       require('../src/ui/prompt').closeShared();

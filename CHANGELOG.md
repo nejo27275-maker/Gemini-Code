@@ -1,3 +1,49 @@
+## 0.65.0 — as conversas guardadas, como no ChatGPT, e os plugins
+
+Você pediu para ver as conversas passadas, como no ChatGPT (as antigas e as novas), e plugins.
+
+**As conversas** (`docs/CONVERSAS.md`):
+- **Guardadas sozinhas:** no site, cada conversa fica guardada no fim de cada resposta. Antes, fechar o site perdia
+  tudo, e "Nova conversa" apagava a atual.
+- **A lista do lado do chat:**
+  - agrupada como no ChatGPT (Fixadas, Hoje, Ontem, Últimos 7 dias, Últimos 30 dias e Mais antigas);
+  - a busca, e "Nova conversa";
+  - o botão ⋯ de cada conversa: renomear, fixar, exportar em Markdown e apagar.
+  - No celular, o ☰ abre a lista por cima da conversa.
+- **Abrir uma antiga e continuar:**
+  - volta o aliado dela (ou o agente geral, com um aviso, se ele sumiu);
+  - voltam as fotos e os vídeos que ainda existem, conferidos de novo.
+- **O título** vem da primeira mensagem, e a aba do navegador mostra o título da conversa aberta.
+- **No terminal:** `gemini-code conversas` (listar, buscar, ver, exportar, renomear, fixar, apagar).
+- **Onde ficam:** `~/.gemini-code/conversas`, uma pasta protegida e secreta. A IA não lê nem grava ali pelas
+  ferramentas de arquivo, então uma conversa falsa plantada não volta para o contexto.
+
+**Os plugins:**
+- **A página Plugins** (no fim da lista) e o comando `gemini-code plugins`:
+  - as 18 ferramentas extras (câmera, saúde, redes, xadrez, Bíblia, automações...), cada uma com nome e descrição, para
+    ligar no chat comum;
+  - as sensíveis explicam o que muda e pedem um "sim" a mais (cada uso continua perguntando);
+  - os aliados (como os GPTs), com "Conversar";
+  - os conectores MCP (só o nome e o tipo: o comando, as variáveis e o endereço podem ter segredo e não aparecem) e as
+    skills.
+
+**O topo do chat no celular:** com sete botões, ele já transbordava. As páginas (Design, Xadrez, Bíblia, Automações)
+foram para o fim da lista do lado, e o topo ficou com a lista, o modo voz, o "até terminar" e a nova conversa.
+
+**Corrigido: as janelinhas de pergunta com toques rápidos** (plugins, menu da conversa, Bíblia, xadrez e automações):
+- **O problema:** o Chrome avisa que uma janelinha fechou só um instante depois. Fechar e tocar de novo antes disso (um
+  toque rápido, um celular ocupado) fazia o aviso atrasado cair na pergunta nova:
+  - ela se respondia "não" sozinha, ainda na tela, e o "sim" da pessoa se perdia;
+  - um "Cancelar" seguido de um "Ligar" ligava duas vezes, como se o "Cancelar" fosse "sim";
+  - o nome digitado no "renomear" se perdia ao abrir o menu de outra conversa.
+- **A correção:** as páginas abrem as janelinhas por `abrirDialogo` (`comum.js`). Cada vez termina uma vez só, com o
+  botão e os campos dela.
+- **Os testes:** o teste do navegador reproduz os três casos, e falha com o código antigo.
+
+**Corrigido: o "+" do zoom nas automações não fazia nada** (desde a 0.64.0). Ele e o botão "Mais" tinham o mesmo id: o
+"+" ficou sem ação, e o "Mais" aproximava a tela além de abrir o menu. O "Mais" agora é `btn-opcoes`, e o teste
+confere os dois.
+
 ## 0.64.0 — o serviço de rotinas confiável no celular, as APIs nas automações e a previsão do tempo
 
 Você pediu para melhorar ainda mais.

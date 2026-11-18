@@ -397,18 +397,17 @@
     desenhar();
   });
 
-  function escolherPromocao(lado) {
-    return new Promise((resolve) => {
-      const dlg = $('dlg-promocao');
+  async function escolherPromocao(lado) {
+    const dlg = $('dlg-promocao');
+    const PECAS = [X.Q, X.R, X.B, X.N];
+    const { valor } = await G.abrirDialogo(dlg, { antes: () => {
       const caixa = $('opcoes-promocao');
       caixa.textContent = '';
-      let escolhido = null;
-      for (const t of [X.Q, X.R, X.B, X.N]) {
-        caixa.append(h('button', { type: 'button', 'aria-label': NOME[t][0], title: NOME[t][0], onclick: () => { escolhido = t; dlg.close(); } }, pecaEl(t | lado)));
+      for (const t of PECAS) {
+        caixa.append(h('button', { type: 'button', 'aria-label': NOME[t][0], title: NOME[t][0], onclick: () => dlg.close(String(t)) }, pecaEl(t | lado)));
       }
-      dlg.addEventListener('close', () => resolve(escolhido), { once: true });
-      dlg.showModal();
-    });
+    } });
+    return PECAS.find((t) => String(t) === valor) ?? null;
   }
 
   async function tentarLance(de, para) {
@@ -927,30 +926,33 @@
     $('campo-cor').hidden = modo !== 'maquina';
     $('campo-nivel').hidden = modo !== 'maquina';
   }
-  function abrirNova() {
+  async function abrirNova() {
     const f = $('form-nova');
-    f.elements.namedItem('modo').value = est.modo === 'dois' ? 'dois' : 'maquina';
-    f.elements.namedItem('cor').value = est.cor === X.PRETO ? 'b' : 'w';
-    $('nivel').value = String(est.nivel);
-    $('opt-professor').checked = est.professor;
-    $('opt-fala').checked = est.fala;
-    const meio = est.modo !== 'problema' && (est.partida.lances.length > 0 || est.partida.fenInicial !== X.INICIO) && !X.situacao(est.partida.pos).fim;
-    $('campo-daqui').hidden = !meio;
-    $('opt-daqui').checked = false;
-    nomeNivel();
-    campoDoModo();
-    $('dlg-nova').returnValue = ''; // senão o Esc repetia o "Começar" da última vez
-    $('dlg-nova').showModal();
+    // o returnValue volta a '' a cada vez (senão o Esc repetia o "Começar" da última vez); os campos são lidos no fim
+    // DESTA vez, antes de a próxima arrumá-los
+    const { valor, dados } = await G.abrirDialogo($('dlg-nova'), {
+      antes: () => {
+        f.elements.namedItem('modo').value = est.modo === 'dois' ? 'dois' : 'maquina';
+        f.elements.namedItem('cor').value = est.cor === X.PRETO ? 'b' : 'w';
+        $('nivel').value = String(est.nivel);
+        $('opt-professor').checked = est.professor;
+        $('opt-fala').checked = est.fala;
+        const meio = est.modo !== 'problema' && (est.partida.lances.length > 0 || est.partida.fenInicial !== X.INICIO) && !X.situacao(est.partida.pos).fim;
+        $('campo-daqui').hidden = !meio;
+        $('opt-daqui').checked = false;
+        nomeNivel();
+        campoDoModo();
+      },
+      ler: () => ({
+        modo: f.elements.namedItem('modo').value === 'dois' ? 'dois' : 'maquina', c: f.elements.namedItem('cor').value,
+        nivel: Number($('nivel').value), professor: $('opt-professor').checked, fala: $('opt-fala').checked,
+        daqui: $('opt-daqui').checked && !$('campo-daqui').hidden,
+      }),
+    });
+    if (valor !== 'comecar' || !dados) return;
+    const cor = dados.c === 'b' ? X.PRETO : dados.c === '?' ? (Math.random() < 0.5 ? X.BRANCO : X.PRETO) : X.BRANCO;
+    comecar({ modo: dados.modo, cor, nivel: dados.nivel, professor: dados.professor, fala: dados.fala, fen: dados.daqui ? X.paraFen(est.partida.pos) : X.INICIO });
   }
-  $('dlg-nova').addEventListener('close', () => {
-    if ($('dlg-nova').returnValue !== 'comecar') return;
-    const f = $('form-nova');
-    const modo = f.elements.namedItem('modo').value === 'dois' ? 'dois' : 'maquina';
-    const c = f.elements.namedItem('cor').value;
-    const cor = c === 'b' ? X.PRETO : c === '?' ? (Math.random() < 0.5 ? X.BRANCO : X.PRETO) : X.BRANCO;
-    const fen = $('opt-daqui').checked && !$('campo-daqui').hidden ? X.paraFen(est.partida.pos) : X.INICIO;
-    comecar({ modo, cor, nivel: Number($('nivel').value), professor: $('opt-professor').checked, fala: $('opt-fala').checked, fen });
-  });
   $('form-nova').addEventListener('change', (e) => { if (e.target.name === 'modo') campoDoModo(); });
   $('nivel').addEventListener('input', nomeNivel);
 

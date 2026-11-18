@@ -47,14 +47,9 @@
     return j;
   }
 
-  function confirmar(texto) {
-    return new Promise((resolve) => {
-      const dlg = $('dlg-confirmar');
-      $('dlg-confirmar-texto').textContent = texto;
-      dlg.returnValue = '';
-      dlg.addEventListener('close', () => resolve(dlg.returnValue === 'sim'), { once: true });
-      dlg.showModal();
-    });
+  async function confirmar(texto) {
+    const { valor } = await G.abrirDialogo($('dlg-confirmar'), { antes: () => { $('dlg-confirmar-texto').textContent = texto; } });
+    return valor === 'sim';
   }
 
   // ---------------------------------------------------------------------------

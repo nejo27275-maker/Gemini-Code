@@ -77,6 +77,10 @@ const ARQUIVOS = Object.freeze({
   '/automacoes': ['automacoes.html', HTML],
   '/automacoes.js': ['automacoes.js', JS],
   '/automacoes.css': ['automacoes.css', CSS],
+  // v0.65.0: os plugins (as ferramentas extras, os aliados, os conectores e as skills)
+  '/plugins': ['plugins.html', HTML],
+  '/plugins.js': ['plugins.js', JS],
+  '/plugins.css': ['plugins.css', CSS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
 });
@@ -651,6 +655,7 @@ function criarServidorSite({
   automacoes = null,
   servicoRotinas = servicoDeRotinasPadrao,
   ligarServico = () => require('../servicoRotinas').ligarEmSegundoPlano(),
+  conversas = null,
 } = {}) {
   const { paraExibir, semControlesInvisiveis } = require('../ui/textoSeguro');
   // v0.52.0: as sugestões do aliado (ex.: o "treinador"); texto guardado pelo usuário, mas limpo e curto mesmo assim
@@ -694,6 +699,10 @@ function criarServidorSite({
   let designsCache = null;
   const designs = () => designsCache || (designsCache = require('../design/arquivos').criarArquivos({ pasta }));
   let historico = [];
+  // v0.65.0: a conversa guardada que está aberta (null: uma nova, guardada no fim da primeira resposta)
+  let conversasCache = null;
+  const conv = () => conversasCache || (conversasCache = conversas || require('../conversas').criarStore());
+  let conversaAtual = null;
   let ocupado = false;
   let parador = null; // AbortController da conversa em andamento
   const pendentes = new Map();
@@ -928,7 +937,7 @@ function criarServidorSite({
       let chave = { configurada: true, precisa: false };
       try { const e = chaves.estado(); chave = { configurada: Boolean(e.configurada), precisa: Boolean(e.precisa) }; } catch { /* sem config: nada a pedir */ }
       return json(res, 200, {
-        mensagens: comMidias(paraExibicao(historico)), ocupado, aliado: atual.nome,
+        mensagens: comMidias(paraExibicao(historico)), ocupado, aliado: atual.nome, conversa: retratoDaConversa(),
         chave, ateTerminarPadrao: Boolean(ateTerminarPadrao()),
         ...(atual.sugestoes.length ? { sugestoes: atual.sugestoes } : {}),
         ...(aliados ? { aliados: listaDeAliados() } : {}),
@@ -944,6 +953,7 @@ function criarServidorSite({
       historico = [];
       turnos = [];
       midias.clear(); // os arquivos ficam no disco; a página só deixa de mostrá-los
+      conversaAtual = null; // v0.65.0: a de antes continua guardada na lista
       return json(res, 200, { ok: true });
     }
     if (caminho === '/api/aliado') return trocarAliado(res, corpo);
@@ -951,6 +961,112 @@ function criarServidorSite({
     if (caminho.startsWith('/api/design/')) return rotaDesign(res, caminho.slice('/api/design/'.length), corpo);
     if (caminho.startsWith('/api/biblia/')) return rotaBiblia(res, caminho.slice('/api/biblia/'.length), corpo);
     if (caminho.startsWith('/api/automacoes/')) return rotaAutomacoes(res, caminho.slice('/api/automacoes/'.length), corpo);
+    if (caminho.startsWith('/api/conversas/')) return rotaConversas(res, caminho.slice('/api/conversas/'.length), corpo);
+    if (caminho.startsWith('/api/plugins/')) return rotaPlugins(res, caminho.slice('/api/plugins/'.length), corpo);
+    return json(res, 404, { erro: 'não encontrado' });
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.65.0: as conversas guardadas (como no ChatGPT): a lista, abrir uma antiga, renomear, fixar, exportar e apagar
+  // ---------------------------------------------------------------------------
+  function retratoDaConversa() {
+    if (!conversaAtual) return null;
+    try { const e = conv().listar().find((x) => x.id === conversaAtual); return e ? { id: e.id, titulo: e.titulo } : null; } catch { return null; }
+  }
+  /** Os turnos com mídia, para guardar: no lugar dos ids desta execução, o caminho dos arquivos. */
+  const turnosParaGuardar = () => turnos.map((t) => ({
+    texto: t.texto, sufixo: t.sufixo,
+    anexos: t.anexos.map((id) => midias.get(id)).filter(Boolean).map((m) => m.caminho),
+    gerados: t.gerados.map((id) => midias.get(id)).filter(Boolean).map((m) => m.caminho),
+  }));
+  /** Guarda a conversa aberta (ou cria, com o título da primeira mensagem). Um erro aqui não atrapalha a resposta. */
+  function guardarConversa(primeiraFala) {
+    if (!historico.length) return null;
+    try {
+      const e = conv().salvar(conversaAtual, {
+        historico, turnos: turnosParaGuardar(), aliado: atual.nome,
+        ...(conversaAtual ? {} : { titulo: require('../conversas').tituloDe(primeiraFala) }),
+      });
+      conversaAtual = e.id;
+      return { id: e.id, titulo: e.titulo };
+    } catch (e) {
+      log(`[site] não deu para guardar a conversa: ${(e && e.message) || e}`);
+      return null;
+    }
+  }
+  /** Abre uma conversa guardada: o aliado dela (se a troca está ligada), o histórico e as mídias que ainda existem. */
+  function abrirConversa(res, id) {
+    if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar (ou pare) para trocar de conversa' });
+    const c = conv().abrir(id);
+    let aviso = null;
+    if ((c.aliado || null) !== (atual.nome || null)) {
+      if (!aliados) return json(res, 409, { erro: c.aliado ? `essa conversa é com o aliado "${c.aliado}": abra o site com ele (gemini-code site --aliado ...)` : 'essa conversa é com o agente geral: abra o site sem --aliado' });
+      let nome = c.aliado || null;
+      if (nome && !(listaDeAliados() || []).some((a) => a.nome === nome)) { aviso = `o aliado "${nome}" não existe mais: a conversa continua com o agente geral`; nome = null; }
+      let novo;
+      try { novo = aliados.abrir(nome); } catch (e) { return json(res, 400, { erro: `não deu para abrir o aliado: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
+      atual = { nome: limparNome(novo.nome), conversar: novo.conversar, sugestoes: limparSugestoes(novo.sugestoes) };
+    }
+    historico = c.historico;
+    midias.clear();
+    const registrar = (lista, origem) => lista.map((caminho) => { const m = registrarMidia(caminho, origem); return m ? m.id : null; }).filter(Boolean);
+    turnos = c.turnos.map((t) => ({ texto: t.texto, sufixo: t.sufixo, anexos: registrar(t.anexos, 'voce'), gerados: registrar(t.gerados, 'agente') }));
+    conversaAtual = c.id;
+    log(`[site] conversa aberta: ${c.id}`);
+    return json(res, 200, { ok: true, conversa: { id: c.id, titulo: c.titulo }, aliado: atual.nome, sugestoes: atual.sugestoes, ...(aviso ? { aviso } : {}) });
+  }
+  /**
+   * v0.65.0: os plugins — a lista (as ferramentas extras com o estado, os aliados, os conectores e as skills) e ligar ou
+   * desligar uma ferramenta extra no chat comum. Nunca no meio de uma resposta (a lista de ferramentas não muda no meio
+   * de uma execução), e um plugin sensível só liga com o "sim" da página.
+   */
+  async function rotaPlugins(res, acao, corpo) {
+    const P = require('../plugins');
+    try {
+      if (acao === 'lista') {
+        return json(res, 200, { plugins: P.lista(), conectores: P.conectores(), skills: P.skills(), aliados: listaDeAliados() || [], trocaDeAliado: Boolean(aliados), aliado: atual.nome });
+      }
+      if (acao === 'ligar') {
+        if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar para mudar os plugins' });
+        const id = String(corpo.id || '');
+        if (!/^[a-z_]{2,30}$/.test(id)) return json(res, 400, { erro: 'plugin inválido' });
+        const p = P.ligar(id, corpo.ligado === true, { confirmado: corpo.confirmado === true });
+        log(`[site] plugin ${p.ligado ? 'ligado' : 'desligado'}: ${id}`);
+        return json(res, 200, { plugin: p });
+      }
+    } catch (e) {
+      return json(res, e.status || 400, { erro: semControlesInvisiveis(String((e && e.message) || e)).slice(0, 300), ...(e.precisaConfirmar ? { precisaConfirmar: true } : {}) });
+    }
+    return json(res, 404, { erro: 'não encontrado' });
+  }
+
+  async function rotaConversas(res, acao, corpo) {
+    const idDe = () => { const id = String(corpo.id || ''); if (!require('../conversas').ID_OK.test(id)) throw Object.assign(new Error('id de conversa inválido'), { status: 400 }); return id; };
+    try {
+      if (acao === 'lista') {
+        const busca = typeof corpo.busca === 'string' ? corpo.busca.slice(0, 100) : '';
+        return json(res, 200, { conversas: conv().listar({ busca }).map((e) => ({ id: e.id, titulo: e.titulo, aliado: e.aliado, atualizadaEm: e.atualizadaEm, fixada: e.fixada, mensagens: e.mensagens })), atual: conversaAtual });
+      }
+      if (acao === 'abrir') return abrirConversa(res, idDe());
+      if (acao === 'renomear') return json(res, 200, { conversa: conv().renomear(idDe(), typeof corpo.titulo === 'string' ? corpo.titulo : '') });
+      if (acao === 'fixar') return json(res, 200, { conversa: conv().fixar(idDe(), corpo.fixada !== false) });
+      if (acao === 'apagar') {
+        const id = idDe();
+        if (id === conversaAtual && ocupado) return json(res, 409, { erro: 'espere a resposta terminar para apagar esta conversa' });
+        conv().apagar(id);
+        log(`[site] conversa apagada: ${id}`);
+        // a aberta foi apagada: a tela vira uma conversa nova
+        if (id === conversaAtual) { historico = []; turnos = []; midias.clear(); conversaAtual = null; return json(res, 200, { ok: true, eraAAtual: true }); }
+        return json(res, 200, { ok: true });
+      }
+      if (acao === 'exportar') {
+        const c = conv().abrir(idDe());
+        const C = require('../conversas');
+        return json(res, 200, { titulo: c.titulo, markdown: C.paraMarkdown(c, paraExibicao(c.historico, { max: 10000 })) });
+      }
+    } catch (e) {
+      return json(res, e.status || (e.code === 'ENOSPC' ? 507 : 400), { erro: semControlesInvisiveis(String((e && e.message) || e)).slice(0, 300) });
+    }
     return json(res, 404, { erro: 'não encontrado' });
   }
 
@@ -1155,6 +1271,7 @@ function criarServidorSite({
     historico = [];
     turnos = [];
     midias.clear();
+    conversaAtual = null;
     log(atual.nome ? `[site] agora com o aliado "${atual.nome}"` : '[site] agora com o agente geral');
     return json(res, 200, { ok: true, aliado: atual.nome, sugestoes: atual.sugestoes });
   }
@@ -1385,6 +1502,9 @@ function criarServidorSite({
           turnos.push({ texto, sufixo, anexos, gerados: [...gerados] });
           if (turnos.length > 200) turnos.shift();
         }
+        // v0.65.0: a conversa fica guardada (a lista do lado, como no ChatGPT)
+        const guardada = guardarConversa(escrito || (anexos.length ? ({ imagem: 'Foto enviada', video: 'Vídeo enviado', audio: 'Áudio enviado' }[(midias.get(anexos[0]) || {}).midia] || 'Arquivo enviado') : 'Conversa'));
+        if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }
       enviar({
         tipo: 'resposta', texto: semControlesInvisiveis(String((r && r.texto) || '')),
@@ -1413,7 +1533,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };

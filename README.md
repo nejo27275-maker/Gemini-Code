@@ -85,6 +85,17 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Conversas guardadas e plugins — v0.65.0
+
+- **As conversas, como no ChatGPT:**
+  - no site, cada conversa fica guardada sozinha, na lista do lado do chat (Hoje, Ontem, 7 dias, Mais antigas, e as
+    fixadas no topo);
+  - abra uma antiga e continue; renomeie, fixe, exporte ou apague; no celular, o ☰ abre a lista.
+  - No terminal: `gemini-code conversas`.
+- **Os plugins:** a página Plugins (e `gemini-code plugins`) liga as ferramentas extras no chat comum (as sensíveis
+  pedem um "sim" a mais) e mostra os aliados, os conectores e as skills.
+- Guia: `docs/CONVERSAS.md`.
+
 ## Automações por nós — v0.63.0
 
 ```bash

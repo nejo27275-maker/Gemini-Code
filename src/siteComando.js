@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const PAGINAS = Object.freeze(['/', '/chat', '/design', '/xadrez', '/biblia', '/automacoes']); // v0.61.0: o xadrez; v0.62.0: a Bíblia; v0.63.0: as automações
+const PAGINAS = Object.freeze(['/', '/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins']); // v0.61.0: o xadrez; v0.62.0: a Bíblia; v0.63.0: as automações; v0.65.0: os plugins
 const TOKEN_OK = /^[A-Za-z0-9_-]{16,200}$/;
 
 const registro = () => require('./config').SITE_ABERTO_PATH;
@@ -122,7 +122,7 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
       const principal = { '/design': des, '/xadrez': xad, '/biblia': bib, '/automacoes': aut, '/': voz }[pagina] || chat;
       saida.ok(`Site do Gemini Code${aliado ? ` (começa com o aliado "${aliado.agente.name}")` : ''}:`);
       saida.ok(`  ${principal}`);
-      saida.dim(`Tudo nele: conversa, microfone, "Ouvir" nas respostas, foto e vídeo pelo clipe, os aliados no topo, o botão "Modo voz" (a esfera) e o "Design" (como o Figma).${pagina === '/chat' ? '' : ` Chat: ${chat}`}`);
+      saida.dim(`Tudo nele: conversa, microfone, "Ouvir" nas respostas, foto e vídeo pelo clipe, os aliados no topo, o botão "Modo voz" (a esfera), e na lista do lado as conversas guardadas (como no ChatGPT), as páginas e os plugins.${pagina === '/chat' ? '' : ` Chat: ${chat}`}`);
       if (pagina !== '/') saida.dim(`Direto na esfera: ${voz}`);
       if (pagina !== '/design') saida.dim(`Criador de design: ${des}`);
       if (pagina !== '/xadrez') saida.dim(`Xadrez (jogar e aprender): ${xad}`);

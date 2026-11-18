@@ -1,0 +1,430 @@
+'use strict';
+// v0.65.0: as conversas guardadas (como no ChatGPT) e os plugins — o armazenamento (lista, busca, título, renomear,
+// fixar, apagar, o índice refeito, o corte do começo, o limite, a pasta protegida e secreta), o site (guardar a cada
+// resposta, abrir uma antiga com o aliado e as fotos dela, nova, exportar, apagar a aberta, nunca no meio de uma
+// resposta), os comandos "conversas" e "plugins", e os plugins (o catálogo cobre todas as ferramentas sob demanda, o
+// sensível só liga com o "sim", desligar não mexe nas outras, os conectores sem segredo).
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-conversas-'));
+process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;
+fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('../src/conversas');
+const config = require('../src/config');
+
+test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
+
+const fala = (t) => ({ role: 'user', parts: [{ text: t }] });
+const resposta = (t) => ({ role: 'model', parts: [{ text: t }] });
+const nova = (o = {}) => C.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 'st-')), ...o });
+
+// ---------------------------------------------------------------------------
+// O armazenamento
+// ---------------------------------------------------------------------------
+test('título: a primeira mensagem, cortada numa palavra, sem controles; vazio vira "Conversa"', () => {
+  assert.equal(C.tituloDe('Oi'), 'Oi');
+  assert.equal(C.tituloDe('  Me ajude‮ a planejar   uma viagem\n'), 'Me ajude a planejar uma viagem');
+  const longo = C.tituloDe('Quero montar um plano de estudos para o ENEM com matemática, redação e ciências da natureza');
+  assert.ok(longo.endsWith('…') && longo.length <= 61, longo);
+  assert.doesNotMatch(longo, / …$/);
+  assert.equal(C.tituloDe(''), 'Conversa');
+  assert.equal(C.tituloDe('\u0000\u0007'), 'Conversa');
+});
+
+test('guardar, listar (fixadas primeiro, depois a mais recente), buscar sem acento, renomear, fixar e apagar', () => {
+  let t = 0;
+  const s = nova({ agora: () => new Date(Date.UTC(2026, 10, 18, 12, 0, t++)) });
+  const a = s.salvar(null, { historico: [fala('Receita de pão de queijo'), resposta('Claro')], titulo: 'Receita de pão de queijo' });
+  const b = s.salvar(null, { historico: [fala('Treino de futebol'), resposta('Vamos')], titulo: 'Treino de futebol', aliado: 'treinador' });
+  assert.match(a.id, C.ID_OK);
+  assert.deepEqual(s.listar().map((e) => e.id), [b.id, a.id], 'a mais recente primeiro');
+  // continuar a primeira: ela sobe, o título fica
+  const a2 = s.salvar(a.id, { historico: [fala('Receita de pão de queijo'), resposta('Claro'), fala('e sem glúten?'), resposta('Também')] });
+  assert.equal(a2.id, a.id);
+  assert.equal(a2.titulo, 'Receita de pão de queijo');
+  assert.equal(a2.mensagens, 2);
+  assert.deepEqual(s.listar().map((e) => e.id), [a.id, b.id]);
+  assert.equal(s.listar()[1].aliado, 'treinador');
+  // buscar: título e o que a pessoa escreveu, sem acento e sem maiúscula
+  assert.deepEqual(s.listar({ busca: 'GLUTEN' }).map((e) => e.id), [a.id]);
+  assert.deepEqual(s.listar({ busca: 'futebol' }).map((e) => e.id), [b.id]);
+  assert.deepEqual(s.listar({ busca: 'xadrez' }), []);
+  // renomear (limpo; vazio recusado), fixar (vai para o topo)
+  assert.equal(s.renomear(b.id, '  Treinos‮ do sub-11 ').titulo, 'Treinos do sub-11');
+  assert.throws(() => s.renomear(b.id, '   '), /não pode ficar vazio/);
+  assert.equal(s.fixar(b.id).fixada, true);
+  assert.deepEqual(s.listar().map((e) => e.id), [b.id, a.id], 'a fixada primeiro');
+  assert.equal(s.fixar(b.id, false).fixada, false);
+  // abrir: o histórico inteiro
+  assert.equal(s.abrir(a.id).historico.length, 4);
+  assert.throws(() => s.abrir('../../etc/passwd'), (e) => e.status === 400);
+  assert.throws(() => s.abrir('c_aaaaaaa_00000000'), (e) => e.status === 404);
+  // apagar
+  assert.equal(s.apagar(a.id), true);
+  assert.throws(() => s.apagar(a.id), (e) => e.status === 404);
+  assert.deepEqual(s.listar().map((e) => e.id), [b.id]);
+  // os arquivos: 0600, na pasta
+  const arq = path.join(s.pasta(), `${b.id}.json`);
+  assert.equal(fs.statSync(arq).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(path.join(s.pasta(), 'indice.json')).mode & 0o777, 0o600);
+});
+
+test('o índice estragado ou apagado é refeito dos arquivos; um arquivo ruim fica de fora', () => {
+  const s = nova();
+  const a = s.salvar(null, { historico: [fala('um'), resposta('1')], titulo: 'um' });
+  const b = s.salvar(null, { historico: [fala('dois'), resposta('2')], titulo: 'dois' });
+  fs.writeFileSync(path.join(s.pasta(), 'indice.json'), '{ estragado');
+  fs.writeFileSync(path.join(s.pasta(), 'c_zzzzzzz_00000000.json'), '{"id":"c_zzzzzzz_00000000","historico":"não é lista"}');
+  assert.deepEqual(s.listar().map((e) => e.id).sort(), [a.id, b.id].sort());
+  fs.rmSync(path.join(s.pasta(), 'indice.json'));
+  assert.equal(s.listar().length, 2);
+  assert.ok(fs.existsSync(path.join(s.pasta(), 'indice.json')), 'regravado');
+});
+
+test('grande demais: o começo sai por mensagens inteiras (nunca no meio de uma ferramenta), com o aviso', () => {
+  const grande = 'x'.repeat(4000);
+  const h = [];
+  for (let i = 0; i < 30; i++) {
+    h.push(fala(`pergunta ${i} ${grande}`));
+    h.push({ role: 'model', parts: [{ functionCall: { name: 'read_file', args: { path: 'a' } } }] });
+    h.push({ role: 'user', parts: [{ functionResponse: { name: 'read_file', response: { r: grande } } }] });
+    h.push(resposta(`resposta ${i}`));
+  }
+  const { historico, cortada } = C.encurtar(h, 60000);
+  assert.equal(cortada, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(historico)) <= 60000 + 500);
+  assert.equal(historico[0].parts[0].text, C.AVISO_CORTE);
+  assert.equal(historico[1].role, 'model');
+  assert.equal(historico[2].role, 'user');
+  assert.match(historico[2].parts[0].text, /^pergunta \d+/, 'o novo começo é uma fala da pessoa');
+  assert.match(historico[historico.length - 1].parts[0].text, /resposta 29/, 'o fim fica');
+  assert.deepEqual(C.encurtar(h.slice(0, 4), 10 * 1024 * 1024), { historico: h.slice(0, 4), cortada: false });
+});
+
+test('o limite de conversas: as mais antigas não fixadas saem (a fixada fica)', () => {
+  let t = 0;
+  const s = nova({ maxConversas: 3, agora: () => new Date(Date.UTC(2026, 0, 1, 0, 0, t++)) });
+  const ids = [];
+  for (let i = 0; i < 3; i++) ids.push(s.salvar(null, { historico: [fala(`c${i}`), resposta('ok')], titulo: `c${i}` }).id);
+  s.fixar(ids[0]);
+  s.salvar(null, { historico: [fala('c3'), resposta('ok')], titulo: 'c3' });
+  const ficaram = s.listar().map((e) => e.titulo);
+  assert.deepEqual(ficaram, ['c0', 'c3', 'c2'], 'a c1 (a mais antiga não fixada) saiu');
+  assert.equal(fs.existsSync(path.join(s.pasta(), `${ids[1]}.json`)), false);
+});
+
+test('a pasta: protegida (o modelo não grava) e secreta (não lê); um link no lugar dela é recusado', () => {
+  const pp = require('../src/tools/protectedPaths');
+  const arq = path.join(config.CONVERSAS_DIR, 'c_aaaaaaa_00000000.json');
+  assert.ok(pp.isProtected(arq));
+  assert.ok(pp.isSecret(arq));
+  assert.ok(pp.isSecret(path.join(config.CONVERSAS_DIR, 'indice.json')));
+  const base = fs.mkdtempSync(path.join(HOME, 'link-'));
+  fs.symlinkSync(fs.mkdtempSync(path.join(HOME, 'outro-')), path.join(base, 'conversas'));
+  const s = C.criarStore({ pasta: path.join(base, 'conversas') });
+  assert.throws(() => s.salvar(null, { historico: [fala('a'), resposta('b')], titulo: 'a' }), /não é uma pasta comum/);
+});
+
+// ---------------------------------------------------------------------------
+// O site
+// ---------------------------------------------------------------------------
+function pedir(porta, caminho, { metodo = 'POST', corpo, token, tipo = 'application/json', bruto } = {}) {
+  return new Promise((resolve, reject) => {
+    const dados = bruto || (corpo === undefined ? null : Buffer.from(JSON.stringify(corpo)));
+    const req = http.request({
+      host: '127.0.0.1', port: porta, path: caminho, method: metodo,
+      headers: { host: `127.0.0.1:${porta}`, ...(dados ? { 'content-type': tipo, 'content-length': dados.length } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    }, (res) => {
+      const partes = [];
+      res.on('data', (d) => partes.push(d));
+      res.on('end', () => resolve({ status: res.statusCode, corpo: Buffer.concat(partes) }));
+    });
+    req.on('error', reject);
+    if (dados) req.write(dados);
+    req.end();
+  });
+}
+async function subirSite(t, o = {}) {
+  const site = require('../src/site/servidor');
+  const token = 'c'.repeat(32);
+  const pasta = fs.mkdtempSync(path.join(HOME, 'proj-'));
+  const store = o.store || nova();
+  const logs = [];
+  const s = site.criarServidorSite({
+    token, pasta, conversas: store, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, log: (m) => logs.push(m),
+    conversar: o.conversar || (async (texto, op) => ({ texto: `eco: ${texto.split('\n')[0]}`, historico: [...op.historico, fala(texto), resposta(`eco: ${texto.split('\n')[0]}`)] })),
+    ...(o.extra || {}),
+  });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const porta = s.servidor.address().port;
+  const api = async (caminho, corpo = {}) => { const r = await pedir(porta, caminho, { corpo, token }); return { status: r.status, j: JSON.parse(r.corpo.toString('utf8')) }; };
+  const conversa = async (texto, extra = {}) => {
+    const r = await pedir(porta, '/api/conversa', { corpo: { texto, ...extra }, token });
+    return r.corpo.toString('utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  };
+  return { s, porta, token, pasta, store, api, conversa, logs };
+}
+
+test('site: cada resposta guarda a conversa (o evento "conversa"), nova começa outra e abrir volta para uma antiga', async (t) => {
+  const { api, conversa, store } = await subirSite(t);
+  assert.deepEqual((await api('/api/conversas/lista')).j, { conversas: [], atual: null });
+  let evs = await conversa('Me ajude com a receita de bolo de cenoura');
+  const ev1 = evs.find((e) => e.tipo === 'conversa');
+  assert.match(ev1.id, C.ID_OK);
+  assert.equal(ev1.titulo, 'Me ajude com a receita de bolo de cenoura');
+  evs = await conversa('e a cobertura?');
+  assert.equal(evs.find((e) => e.tipo === 'conversa').id, ev1.id, 'a mesma conversa');
+  assert.equal(store.abrir(ev1.id).historico.length, 4);
+  assert.deepEqual((await api('/api/historico')).j.conversa, { id: ev1.id, titulo: ev1.titulo });
+  // nova conversa: a anterior fica na lista
+  assert.equal((await api('/api/limpar')).j.ok, true);
+  assert.equal((await api('/api/historico')).j.conversa, null);
+  const ev2 = (await conversa('Plano de estudos')).find((e) => e.tipo === 'conversa');
+  assert.notEqual(ev2.id, ev1.id);
+  const lista = (await api('/api/conversas/lista')).j;
+  assert.deepEqual(lista.conversas.map((e) => e.id), [ev2.id, ev1.id]);
+  assert.equal(lista.atual, ev2.id);
+  assert.equal(lista.conversas[1].mensagens, 2);
+  // abrir a antiga: a tela volta com as falas dela
+  const ab = (await api('/api/conversas/abrir', { id: ev1.id })).j;
+  assert.deepEqual(ab.conversa, { id: ev1.id, titulo: ev1.titulo });
+  const h = (await api('/api/historico')).j;
+  assert.deepEqual(h.mensagens.map((m) => [m.quem, m.texto]), [['voce', 'Me ajude com a receita de bolo de cenoura'], ['agente', 'eco: Me ajude com a receita de bolo de cenoura'], ['voce', 'e a cobertura?'], ['agente', 'eco: e a cobertura?']]);
+  // continuar a antiga: guarda nela
+  await conversa('e para assar?');
+  assert.equal(store.abrir(ev1.id).historico.length, 6);
+  assert.equal((await api('/api/conversas/abrir', { id: 'c_nao_existe' })).status, 400);
+  assert.equal((await api('/api/conversas/abrir', { id: 'c_aaaaaaa_00000000' })).status, 404);
+});
+
+test('site: renomear, fixar, buscar, exportar em Markdown e apagar a aberta (a tela vira nova)', async (t) => {
+  const { api, conversa } = await subirSite(t);
+  const id = (await conversa('Ideias de presente')).find((e) => e.tipo === 'conversa').id;
+  assert.equal((await api('/api/conversas/renomear', { id, titulo: 'Presentes do Natal' })).j.conversa.titulo, 'Presentes do Natal');
+  assert.equal((await api('/api/conversas/renomear', { id, titulo: '' })).status, 400);
+  assert.equal((await api('/api/conversas/fixar', { id })).j.conversa.fixada, true);
+  assert.equal((await api('/api/conversas/lista', { busca: 'natal' })).j.conversas.length, 1);
+  assert.equal((await api('/api/conversas/lista', { busca: 'pizza' })).j.conversas.length, 0);
+  const md = (await api('/api/conversas/exportar', { id })).j;
+  assert.equal(md.titulo, 'Presentes do Natal');
+  assert.match(md.markdown, /^# Presentes do Natal\n[\s\S]*## Você\n\nIdeias de presente\n\n## Gemini Code\n\neco: Ideias de presente\n$/);
+  const ap = (await api('/api/conversas/apagar', { id })).j;
+  assert.deepEqual(ap, { ok: true, eraAAtual: true });
+  const h = (await api('/api/historico')).j;
+  assert.deepEqual([h.mensagens.length, h.conversa], [0, null]);
+  assert.equal((await api('/api/conversas/lista')).j.conversas.length, 0);
+});
+
+test('site: nunca trocar no meio de uma resposta; um erro ao guardar não estraga a resposta', async (t) => {
+  let soltar;
+  const lento = (texto, op) => new Promise((r) => { soltar = () => r({ texto: 'ok', historico: [...op.historico, fala(texto), resposta('ok')] }); });
+  const { api, porta, token } = await subirSite(t, { conversar: lento });
+  const pendente = pedir(porta, '/api/conversa', { corpo: { texto: 'demora' }, token });
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal((await api('/api/conversas/abrir', { id: 'c_aaaaaaa_00000000' })).status, 409);
+  soltar();
+  await pendente;
+  // o armazenamento falha: a resposta chega, sem o evento, e o log diz
+  const quebrado = { listar: () => [], salvar: () => { throw new Error('disco cheio'); }, abrir: () => { throw Object.assign(new Error('x'), { status: 404 }); } };
+  const r2 = await subirSite(t, { store: quebrado });
+  const evs = await r2.conversa('oi');
+  assert.ok(evs.some((e) => e.tipo === 'resposta'));
+  assert.ok(!evs.some((e) => e.tipo === 'conversa'));
+  assert.ok(r2.logs.some((l) => /não deu para guardar a conversa: disco cheio/.test(l)));
+});
+
+test('site: a conversa guarda o aliado; abrir uma de outro aliado troca para ele (ou avisa, se ele sumiu)', async (t) => {
+  const abertos = [];
+  const fazer = (nome) => async (texto, op) => ({ texto: `${nome || 'geral'}: ok`, historico: [...op.historico, fala(texto), resposta(`${nome || 'geral'}: ok`)] });
+  let existe = ['treinador'];
+  const aliados = { listar: () => existe.map((nome) => ({ nome, descricao: '' })), abrir: (nome) => { abertos.push(nome); return { nome, conversar: fazer(nome), sugestoes: [] }; } };
+  const { api, conversa, store } = await subirSite(t, { extra: { aliados } });
+  assert.equal((await api('/api/aliado', { nome: 'treinador' })).j.aliado, 'treinador');
+  const idT = (await conversa('treino de hoje')).find((e) => e.tipo === 'conversa').id;
+  assert.equal(store.abrir(idT).aliado, 'treinador');
+  assert.equal((await api('/api/historico')).j.conversa.id, idT);
+  // trocar de aliado começa outra conversa
+  await api('/api/aliado', { nome: null });
+  assert.equal((await api('/api/historico')).j.conversa, null);
+  const idG = (await conversa('oi')).find((e) => e.tipo === 'conversa').id;
+  assert.equal(store.abrir(idG).aliado, null);
+  // abrir a do treinador: volta para ele
+  const ab = (await api('/api/conversas/abrir', { id: idT })).j;
+  assert.equal(ab.aliado, 'treinador');
+  assert.equal(abertos[abertos.length - 1], 'treinador');
+  assert.match((await conversa('e amanhã?')).find((e) => e.tipo === 'resposta').texto, /^treinador:/);
+  // o treinador sumiu: abre com o agente geral e avisa
+  await api('/api/conversas/abrir', { id: idG });
+  existe = [];
+  const ab2 = (await api('/api/conversas/abrir', { id: idT })).j;
+  assert.equal(ab2.aliado, null);
+  assert.match(ab2.aviso, /não existe mais/);
+});
+
+test('site: sem a troca de aliado (o site aberto com um aliado), a conversa de outro é recusada com o caminho', async (t) => {
+  const store = nova();
+  const id = store.salvar(null, { historico: [fala('oi'), resposta('ok')], titulo: 'oi', aliado: 'treinador' }).id;
+  const { api } = await subirSite(t, { store });
+  const r = await api('/api/conversas/abrir', { id });
+  assert.equal(r.status, 409);
+  assert.match(r.j.erro, /aliado "treinador": abra o site com ele/);
+});
+
+test('site: a foto de uma conversa antiga volta (o caminho guardado, conferido de novo); a que sumiu fica de fora', async (t) => {
+  const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c626001000000050001a5f645400000000049454e44ae426082', 'hex');
+  const { api, porta, token, store, conversa } = await subirSite(t);
+  const env = JSON.parse((await pedir(porta, '/api/enviar?nome=foto.png', { token, tipo: 'image/png', bruto: PNG })).corpo.toString('utf8'));
+  assert.ok(env.id, JSON.stringify(env));
+  const id = (await conversa('veja esta foto', { anexos: [env.id] })).find((e) => e.tipo === 'conversa').id;
+  const guardada = store.abrir(id);
+  assert.equal(guardada.turnos.length, 1);
+  assert.match(guardada.turnos[0].anexos[0], /midia-recebida[/\\].+\.png$/, 'o caminho, não o id desta execução');
+  await api('/api/limpar');
+  await api('/api/conversas/abrir', { id });
+  const msgs = (await api('/api/historico')).j.mensagens;
+  assert.equal(msgs[0].texto, 'veja esta foto');
+  assert.equal(msgs[0].midias.length, 1);
+  const midia = await pedir(porta, '/api/midia', { corpo: { id: msgs[0].midias[0].id }, token });
+  assert.equal(midia.status, 200);
+  assert.deepEqual(midia.corpo.subarray(0, 8), PNG.subarray(0, 8));
+  // a foto foi apagada do disco: a conversa abre sem ela
+  fs.rmSync(guardada.turnos[0].anexos[0]);
+  await api('/api/limpar');
+  await api('/api/conversas/abrir', { id });
+  assert.equal((await api('/api/historico')).j.mensagens[0].midias, undefined);
+});
+
+// ---------------------------------------------------------------------------
+// Os plugins
+// ---------------------------------------------------------------------------
+test('plugins: o catálogo cobre cada ferramenta sob demanda uma vez; ligar entra no chat comum, desligar só tira as do plugin', async () => {
+  const P = require('../src/plugins');
+  const tools = require('../src/tools');
+  const todas = P.CATALOGO.flatMap((p) => p.ferramentas);
+  assert.deepEqual([...todas].sort(), [...tools.nomesSobDemanda()].sort());
+  assert.equal(new Set(todas).size, todas.length, 'cada ferramenta num plugin só');
+  for (const p of P.CATALOGO) assert.ok(!p.sensivel || p.aviso, `${p.id}: o sensível explica o que muda`);
+  for (const id of ['saude', 'camera', 'redes', 'computador', 'telefone', 'biblia_plano']) assert.equal(P.CATALOGO.find((p) => p.id === id).sensivel, true, id);
+  // num config de mentira
+  let cfg = { ferramentasExtras: ['compras', 'naoExiste'] };
+  const io = { loadConfig: () => cfg, saveConfig: (x) => { cfg = { ...cfg, ...x }; } };
+  assert.equal(P.lista(io).find((p) => p.id === 'compras').ligado, true);
+  assert.equal(P.ligar('xadrez', true, io).ligado, true);
+  assert.deepEqual(cfg.ferramentasExtras, ['compras', 'naoExiste', 'xadrez']);
+  assert.throws(() => P.ligar('camera', true, io), (e) => e.precisaConfirmar === true && /Cada foto/.test(e.message));
+  assert.equal(P.ligar('camera', true, { ...io, confirmado: true }).ligado, true);
+  assert.equal(P.ligar('saude', true, { ...io, confirmado: true }).ligado, true);
+  assert.deepEqual(cfg.ferramentasExtras.slice(-2), ['saude_registrar', 'saude_consultar']);
+  cfg.ferramentasExtras = cfg.ferramentasExtras.filter((x) => x !== 'saude_consultar');
+  assert.equal(P.lista(io).find((p) => p.id === 'saude').parcial, true, 'metade ligada');
+  P.ligar('saude', false, io);
+  assert.deepEqual(cfg.ferramentasExtras, ['compras', 'naoExiste', 'xadrez', 'camera'], 'desligar não mexe nas outras');
+  assert.equal(P.ligar('camera', false, io).ligado, false, 'desligar um sensível não pede nada');
+  assert.throws(() => P.ligar('nada', true, io), (e) => e.status === 404);
+  // no config de verdade, a ferramenta aparece no chat comum
+  P.ligar('xadrez', true);
+  assert.ok((await tools.getAllDeclarations()).some((d) => d.name === 'xadrez'));
+  P.ligar('xadrez', false);
+  assert.ok(!(await tools.getAllDeclarations()).some((d) => d.name === 'xadrez'));
+});
+
+test('plugins: os conectores só com nome e tipo (nada do comando, das variáveis ou do endereço) e as skills', () => {
+  const P = require('../src/plugins');
+  const c = P.conectores({ loadMcpServers: () => ({ drive: { command: 'node', args: ['servidor-secreto.js'], env: { TOKEN: 'abc123' } }, clima: { url: 'https://usuario:senha@exemplo.com/mcp', disabled: true }, 'nome‮': {} }) });
+  assert.deepEqual(c, [{ nome: 'drive', tipo: 'no aparelho', ligado: true }, { nome: 'clima', tipo: 'na rede', ligado: false }, { nome: 'nome', tipo: 'no aparelho', ligado: true }]);
+  assert.doesNotMatch(JSON.stringify(c), /abc123|segredo|senha|node/);
+  assert.deepEqual(P.conectores({ loadMcpServers: () => { throw new Error('ilegível'); } }), []);
+  assert.deepEqual(P.skills({ listSkills: () => [{ name: 'receitas', description: 'Como escrever‮ receitas', path: '/x' }] }), [{ nome: 'receitas', descricao: 'Como escrever receitas' }]);
+});
+
+test('plugins no site: a lista, ligar (o sensível só com o "sim"), nunca no meio de uma resposta', async (t) => {
+  let soltar = null;
+  const conversar = (texto, op) => new Promise((r) => { soltar = () => r({ texto: 'ok', historico: [...op.historico, fala(texto), resposta('ok')] }); });
+  const { api, porta, token } = await subirSite(t, { conversar });
+  const lista = (await api('/api/plugins/lista')).j;
+  assert.equal(lista.plugins.length, require('../src/plugins').CATALOGO.length);
+  assert.deepEqual([lista.aliados, lista.trocaDeAliado], [[], false]);
+  assert.equal((await api('/api/plugins/ligar', { id: 'xadrez', ligado: true })).j.plugin.ligado, true);
+  assert.deepEqual(config.loadConfig().ferramentasExtras, ['xadrez']);
+  const sem = await api('/api/plugins/ligar', { id: 'camera', ligado: true });
+  assert.equal(sem.status, 400);
+  assert.equal(sem.j.precisaConfirmar, true);
+  assert.equal((await api('/api/plugins/ligar', { id: 'camera', ligado: true, confirmado: true })).j.plugin.ligado, true);
+  assert.equal((await api('/api/plugins/ligar', { id: '../x', ligado: true })).status, 400);
+  assert.equal((await api('/api/plugins/ligar', { id: 'nada', ligado: true })).status, 404);
+  const pendente = pedir(porta, '/api/conversa', { corpo: { texto: 'oi' }, token });
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal((await api('/api/plugins/ligar', { id: 'xadrez', ligado: false })).status, 409);
+  soltar();
+  await pendente;
+  await api('/api/plugins/ligar', { id: 'xadrez', ligado: false });
+  await api('/api/plugins/ligar', { id: 'camera', ligado: false });
+  assert.deepEqual(config.loadConfig().ferramentasExtras, []);
+  // a página existe
+  const pag = await pedir(porta, '/plugins', { metodo: 'GET' });
+  assert.equal(pag.status, 200);
+  assert.doesNotMatch(pag.corpo.toString('utf8'), /\son[a-z]+=|<script>|style=/i);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'plugins.js'), 'utf8'), /innerHTML|insertAdjacentHTML|outerHTML|eval\(|new Function/);
+});
+
+// ---------------------------------------------------------------------------
+// Os comandos
+// ---------------------------------------------------------------------------
+test('comando "conversas": listar, buscar, ver, exportar (nunca por cima), renomear, fixar e apagar (pergunta, nome limpo)', async () => {
+  const cmd = require('../src/conversasCommands');
+  const store = nova();
+  const vazio = await cmd.executar([], { store });
+  assert.match(vazio.linhas[0].texto, /Nenhuma conversa guardada/);
+  const e = store.salvar(null, { historico: [fala('Receita de bolo'), resposta('Misture tudo')], titulo: 'Receita\u0007 de bolo' });
+  assert.equal(store.salvar(null, { historico: [fala('x'), resposta('y')], titulo: 'Tela\u001b[2J limpa' }).titulo.includes('\u001b'), false, 'o ESC não fica guardado');
+  store.apagar(store.listar({ busca: 'tela' })[0].id);
+  assert.match((await cmd.executar(['listar'], { store })).linhas[0].texto, new RegExp(`${e.id} .* Receita de bolo · 1 mensagem`));
+  assert.match((await cmd.executar(['listar', '--buscar', 'BOLO'], { store })).linhas[0].texto, /Receita de bolo/);
+  const ver = (await cmd.executar(['ver', e.id], { store })).linhas.map((l) => l.texto).join('\n');
+  assert.match(ver, /Você:\nReceita de bolo\n\nGemini Code:\nMisture tudo/);
+  const saida = path.join(HOME, 'conversa.md');
+  assert.match((await cmd.executar(['exportar', e.id, '--saida', saida], { store })).linhas[0].texto, /Exportada/);
+  assert.match(fs.readFileSync(saida, 'utf8'), /^# Receita de bolo\n/);
+  assert.equal((await cmd.executar(['exportar', e.id, '--saida', saida], { store })).codigo, 1, 'nunca por cima');
+  assert.match((await cmd.executar(['renomear', e.id, 'Bolo', 'de', 'cenoura'], { store })).linhas[0].texto, /Bolo de cenoura/);
+  assert.match((await cmd.executar(['fixar', e.id], { store })).linhas[0].texto, /fixada no topo/);
+  assert.match((await cmd.executar(['soltar', e.id], { store })).linhas[0].texto, /não está mais fixada/);
+  let pergunta = '';
+  const ask = (r) => async (q) => { pergunta = q; return r; };
+  assert.match((await cmd.executar(['apagar', e.id], { store, ask: ask('n') })).linhas[0].texto, /Nada mudou/);
+  assert.match(pergunta, /Apagar a conversa "Bolo de cenoura"/);
+  assert.match((await cmd.executar(['apagar', e.id], { store, ask: ask('s') })).linhas[0].texto, /apagada/);
+  assert.equal(store.listar().length, 0);
+  assert.equal((await cmd.executar(['ver', 'c_aaaaaaa_00000000'], { store })).codigo, 1);
+  assert.equal((await cmd.executar(['voar'], { store })).codigo, 1);
+});
+
+test('comando "plugins": a lista, ligar (o sensível pergunta), desligar; e pelo bin, sem pedir a chave', async () => {
+  const cmd = require('../src/pluginsCommands');
+  const lista = (await cmd.executar([])).linhas.map((l) => l.texto).join('\n');
+  assert.match(lista, /○ camera: Câmera \(sensível\)/);
+  assert.match(lista, /Conectores \(MCP\): nenhum/);
+  assert.match((await cmd.executar(['ligar', 'compras'])).linhas[0].texto, /"Compras do mês" ligado/);
+  let perguntou = '';
+  assert.match((await cmd.executar(['ligar', 'redes'], { ask: async (q) => { perguntou = q; return 'n'; } })).linhas[0].texto, /Nada mudou/);
+  assert.match(perguntou, /Publicar é público/);
+  assert.match((await cmd.executar(['ligar', 'redes'], { ask: async () => 's' })).linhas[0].texto, /"Redes sociais" ligado/);
+  assert.match((await cmd.executar(['desligar', 'redes'])).linhas[0].texto, /desligado/);
+  assert.match((await cmd.executar(['desligar', 'compras'])).linhas[0].texto, /desligado/);
+  assert.equal((await cmd.executar(['ligar'])).codigo, 1);
+  assert.equal((await cmd.executar(['ligar', 'nada'])).codigo, 1);
+  const { spawnSync } = require('child_process');
+  const bin = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'gemini-code.js'), 'plugins'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, timeout: 60000 });
+  assert.equal(bin.status, 0, bin.stderr);
+  assert.match(bin.stdout, /Ferramentas extras/);
+  const conv = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'gemini-code.js'), 'conversas'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, timeout: 60000 });
+  assert.equal(conv.status, 0, conv.stderr);
+});
