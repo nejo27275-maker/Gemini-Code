@@ -176,6 +176,9 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
     );
     e.status = status;
     e.quotaExceeded = true;
+    // Só permite fallback quando a própria API identifica a cota como específica deste modelo.
+    // Pontos de cota sem modelo continuam sem tentativas automáticas.
+    if (modeloMatch) e.quotaModel = modeloMatch[1].replace(/[.,;]+$/, '').replace(/^models\//, '');
     if (waitSeconds != null) e.retryAfterSeconds = waitSeconds;
     if (metricMatch) e.quotaMetric = metricMatch[1];
     return e;
@@ -298,16 +301,19 @@ async function chatWithTools(args) {
   if (!cfg.apiKey) exigirApiKey(cfg);
   const modelo = args.modelName || cfg.model;
 
-  // Se o usuário definiu um modelo reserva (gemini-code config set-fallback-model)
-  // e o principal segue indisponível (503/500...) depois dos retries, tenta o
-  // reserva UMA vez — mas só se nada foi impresso ainda (senão duplicaria texto).
+  // Se o usuário definiu um modelo reserva, tenta-o uma vez quando o principal
+  // falha por indisponibilidade transitória ou por cota explicitamente específica
+  // daquele modelo — nunca repete a chamada esgotada nem muda por cota global.
+  // Só faz isso antes de imprimir texto, para não duplicar uma resposta parcial.
   let emitiu = false;
   const onText = args.onText ? (t) => { emitiu = true; args.onText(t); } : undefined;
   try {
     return await chatUmModelo({ ...args, modelName: modelo, onText }, cfg);
   } catch (err) {
     const reserva = cfg.fallbackModel;
-    if (err && err.transitorio && reserva && reserva !== modelo && !emitiu && !(args.signal && args.signal.aborted)) {
+    const quotaDoModelo = Boolean(err?.quotaExceeded && err.quotaModel
+      && String(err.quotaModel).replace(/^models\//, '') === String(modelo).replace(/^models\//, ''));
+    if (err && (err.transitorio || quotaDoModelo) && reserva && reserva !== modelo && !emitiu && !(args.signal && args.signal.aborted)) {
       console.error(`[gemini] ${modelo} continua indisponível; tentando o modelo reserva ${reserva}.`);
       return chatUmModelo({ ...args, modelName: reserva, onText }, cfg);
     }
