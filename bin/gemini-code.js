@@ -6,6 +6,8 @@ const path = require('path');
 const fs = require('fs');
 // v0.69.0: no Termux, se o Node achar que está em UTC, usa o fuso do Android (antes de qualquer conta com hora)
 require('../src/fusoHorario').ajustarFuso();
+// v0.70.0: preferência IPv4 automática no Termux (evita fetch com timeout em redes móveis).
+require('../src/redeTermux').ajustarDnsTermux();
 const chalk = require('../src/terminalColors');
 
 const { loadConfig, saveConfig, SKILLS_DIR, AGENTS_DIR, WORKFLOWS_DIR, HISTORY_DIR } = require('../src/config');
