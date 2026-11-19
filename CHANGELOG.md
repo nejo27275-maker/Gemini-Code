@@ -1,3 +1,52 @@
+## 0.66.0 — o modo treino: academia série por série, futebol no campo e a carga das semanas
+
+Você pediu um modo treino de academia (e, antes, o treinador de futebol). Guia: `docs/TREINO.md`.
+
+**Academia** (a primeira aba da página Treino):
+- **Montar:**
+  - pelo objetivo (ganhar músculo, força, resistência, condicionamento), o nível e a divisão (corpo todo, AB, ABC, em
+    casa), cabendo no tempo que você tem;
+  - 36 exercícios com as dicas de técnica e os cuidados;
+  - as linhas de segurança em todo treino (aquecer, dor no peito ou tontura é parar, liberação médica para quem
+    precisa).
+- **Série por série:**
+  - "Fiz a série" anota as repetições e a carga;
+  - o descanso conta sozinho, com bipes e apito;
+  - "+30 s", "Pular o descanso" e "Desfazer a última série";
+  - prancha e esteira contam o tempo;
+  - a tela fica acesa, e recarregar não perde nada.
+- **A carga de hoje:** pela dupla progressão (o topo da faixa em todas as séries? suba 2,5 kg, ou 5 nas pernas), já no
+  campo da carga.
+- **O progresso:** a última vez e a melhor série de cada exercício, com o 1RM estimado. Depois do treino A, a página
+  já sugere o B.
+
+**Futebol:** o treino do treinador no campo. O relógio grande muda de cor por fase, com o apito, os bipes, a voz, a
+água a cada 15 minutos, "+1 min", pausar e pular. Os jogos reduzidos apitam cada bloco.
+
+**Por tempo:** blocos com tempo ou séries de trabalho e descanso, para corrida, HIIT e alongamento.
+
+**Em todos:**
+- **A PSE no fim:** quanto cansou, de 0 a 10, vezes os minutos.
+- **A carga das semanas:** o gráfico de 28 dias, os últimos 7 dias, a média de 4 semanas, o ACWR (com "—" antes de 3
+  semanas de registros) e a monotonia.
+- **O registro** fica numa pasta protegida e secreta.
+- **A IA da página:**
+  - monta treinos de academia e de futebol, que aparecem com "Usar este treino";
+  - lê o progresso e a carga;
+  - para anotar um treino contado na conversa, pergunta antes.
+- **No terminal:** `gemini-code treino` (academia, progresso, registrar, carga, lista, apagar).
+- **Atalhos:** o "Treino" na lista do chat, o atalho do app, o Termux:Widget e o ícone "Gemini Treino" no APK.
+
+**Corrigido:**
+- **O treinador de futebol** dava minutos negativos num treino de 20 a 29 minutos (desde a 0.52.0): "Volta à calma —
+  -4 min". Agora todo treino de 20 a 150 minutos fecha a conta, com pelo menos 2 minutos de volta à calma.
+- **Dois arquivos do código** (a limpeza de texto e o antivírus) tinham caracteres de direção invisíveis (bidi)
+  escritos direto em três expressões. Esse é o truque do "Trojan Source": o código aparece diferente do que roda.
+  - Eles viraram escapes (`\u202e` e afins), sem mudar o que fazem.
+  - Um teste novo confere todos os arquivos do programa (`tests/codigoLimpo.test.js`).
+- **Um teste novo** confere, em cada página, que nenhum id se repete e que todo id usado pelo script existe (o erro do
+  "+" das automações não volta).
+
 ## 0.65.0 — as conversas guardadas, como no ChatGPT, e os plugins
 
 Você pediu para ver as conversas passadas, como no ChatGPT (as antigas e as novas), e plugins.

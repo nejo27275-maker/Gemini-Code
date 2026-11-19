@@ -31,6 +31,7 @@ const redesTools = require('./redesTools');
 const computadorTools = require('./computadorTools');
 const desafioTools = require('./desafioTools');
 const futebolTools = require('./futebolTools'); // v0.52.0: o treinador de futebol (sob demanda)
+const academiaTools = require('./academiaTools'); // v0.66.0: o treino de academia (sob demanda)
 // v0.55.0: o telefone (WhatsApp, ligação, SMS, e-mail, agenda) e o video game (RetroArch, controle no Android, ligar
 // pela rede) — sob demanda: mexem em dado pessoal (a agenda) e em aparelhos
 const telefoneTools = require('./telefoneTools');
@@ -62,7 +63,7 @@ const semRestricao = (allowedNames) => allowedNames == null;
 // v0.46.0: ferramentas SOB DEMANDA — só entram quando a lista de ferramentas as cita (um aliado com o preset
 // "saude", "compras" ou "midia") ou quando o usuário as liga no config (ferramentasExtras). O chat comum não as
 // carrega: cada declaração custa tokens em todo pedido, e dado de saúde não entra numa conversa qualquer.
-const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, telefoneTools, jogoTools, reversaTools, protecaoTools, criadorTools, antivirusTools, xadrezTools, bibliaTools, automacaoTools];
+const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, academiaTools, telefoneTools, jogoTools, reversaTools, protecaoTools, criadorTools, antivirusTools, xadrezTools, bibliaTools, automacaoTools];
 const nomeSobDemanda = (nome) => SOB_DEMANDA.some((m) => m.declarations.some((d) => d.name === nome));
 // v0.51.0: ligadas só nesta execução do programa, como se estivessem no ferramentasExtras — o modo site liga o
 // "video" quando a pessoa manda um vídeo (ou um áudio, para a trilha) pela página: ali ela pediu para mexer num vídeo.
@@ -70,8 +71,10 @@ const nomeSobDemanda = (nome) => SOB_DEMANDA.some((m) => m.declarations.some((d)
 // v0.61.0: e o "xadrez" quando ela conversa pela página de xadrez (só calcula e desenha no tabuleiro dela).
 // v0.62.0: e a "biblia" (só o texto) pela página da Bíblia — nunca a "biblia_plano", que é pessoal.
 // v0.63.0: e a "automacao" pela página de automações (só propõe: quem salva e agenda é a pessoa).
+// v0.66.0: e o "futebol" e a "academia" pela página do modo treino (montam treinos e leem a carga e o progresso;
+// anotar no registro pergunta antes).
 // Só as desta lista (nunca câmera, saúde, redes, computador...) e nunca alargam a lista de ferramentas de um aliado.
-const LIGAVEIS_NA_SESSAO = Object.freeze(['video', 'design', 'xadrez', 'biblia', 'automacao']);
+const LIGAVEIS_NA_SESSAO = Object.freeze(['video', 'design', 'xadrez', 'biblia', 'automacao', 'futebol', 'academia']);
 const extrasDaSessao = new Set();
 function ligarNaSessao(nome) {
   if (!LIGAVEIS_NA_SESSAO.includes(nome)) return false;

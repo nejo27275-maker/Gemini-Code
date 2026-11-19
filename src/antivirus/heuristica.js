@@ -14,7 +14,7 @@ const MAX_BINARIO = 32 * MIB; // quanto de um programa/PDF/documento é procurad
 const EXECUTAVEIS = /\.(exe|scr|bat|cmd|com|pif|apk|xapk|apks|js|jse|vbs|vbe|wsf|jar|msi|lnk|hta|ps1|sh|elf|bin|dll|cpl)$/i;
 const PARECE_INOFENSIVO = /\.(pdf|docx?|xlsx?|pptx?|odt|txt|rtf|jpe?g|png|gif|webp|heic|bmp|mp4|mov|mkv|avi|mp3|m4a|wav|ogg|opus|zip|rar)$/i;
 const MARCAS = /(ita[uú]|nubank|bradesco|santander|caixa|banco ?do ?brasil|\bbb\b|inter|picpay|mercado ?pago|whats ?app|instagram|facebook|tik ?tok|correios|gov\.?br|receita|detran|serasa|pix)/i;
-const BIDI = /[‪-‮⁦-⁩‎‏؜]/;
+const BIDI = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/;
 
 const sinal = (nivel, texto) => ({ nivel, texto });
 

@@ -566,6 +566,13 @@
     pararDeFalar();
     location.href = `/xadrez#t=${encodeURIComponent(token)}`;
   });
+  // v0.66.0: o modo treino (o treino no campo e a carga do time), com a mesma chave (a IA da página vê o treino)
+  $('btn-treino').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/treino#t=${encodeURIComponent(token)}`;
+  });
   // v0.62.0: a Bíblia (ler, ouvir, planos), com a mesma chave (a IA da página lê o capítulo aberto)
   $('btn-biblia').addEventListener('click', (ev) => {
     if (!token) return;

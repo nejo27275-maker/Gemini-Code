@@ -50,6 +50,8 @@ function alvos(nome, args = {}) {
   if (nome === 'antivirus') return [[String(args.acao || ''), typeof args.caminho === 'string' ? args.caminho : typeof args.id === 'string' ? args.id : ''].filter(Boolean).join(' '), JSON.stringify(args)];
   // v0.61.0: no xadrez, "analisar", "avaliar_lance e2e4", "problema mate-dama" (a ferramenta só calcula; nunca pergunta)
   if (nome === 'xadrez') return [[String(args.acao || ''), typeof args.lance === 'string' ? args.lance : typeof args.id === 'string' ? args.id : ''].filter(Boolean).join(' '), JSON.stringify(args)];
+  // v0.66.0: no futebol, "registrar Sub-15" (anotar um treino no registro: o resto só calcula e nunca pergunta)
+  if (nome === 'futebol') return [[String(args.acao || ''), typeof args.grupo === 'string' ? args.grupo : ''].filter(Boolean).join(' '), JSON.stringify(args)];
   // v0.63.0: nas automações, "propor", "ver ID" (a ferramenta só propõe; nunca salva nem agenda)
   if (nome === 'automacao') return [[String(args.acao || ''), typeof args.id === 'string' ? args.id : ''].filter(Boolean).join(' '), JSON.stringify(args)];
   // v0.62.0: na Bíblia, "ler João 3:16", "buscar amor", "iniciar ano", "favoritar Fp 4:13"

@@ -16,6 +16,9 @@ Exemplos do que pedir: "monta o treino de amanhã: sub-15, 18 jogadores, 75 minu
 "planeja a semana até o jogo de sábado"; "desenha o 4-3-3 com os nomes do meu time"; "corta os gols do vídeo do nosso
 jogo".
 
+> **v0.66.0: o treino no campo.** `gemini-code treino` (aba Futebol) leva o treino do treinador para o campo, com
+> relógio, apito e voz, e anota quanto o time cansou. A carga das semanas sai desse registro. Veja `docs/TREINO.md`.
+
 ## A ferramenta `futebol`, sem IA
 
 As partes abaixo são contas e regras fixas (`src/futebol.js`), sem modelo de IA nem internet. O aliado usa a

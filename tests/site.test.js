@@ -581,3 +581,22 @@ test('versão chat: contraste das cores (WCAG AA, 4,5:1) nos temas claro e escur
     }
   }
 });
+
+// v0.66.0: cada página com o seu script: nenhum id repetido no HTML (a 0.64.0 teve dois "btn-mais" nas automações, e o
+// "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
+test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
+  const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html' };
+  const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
+  assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
+  for (const [script, pagina] of Object.entries(pares)) {
+    const html = fs.readFileSync(path.join(pub, pagina), 'utf8');
+    const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    const repetidos = ids.filter((id, i) => ids.indexOf(id) !== i);
+    assert.deepEqual(repetidos, [], `${pagina}: ids repetidos`);
+    const js = fs.readFileSync(path.join(pub, script), 'utf8');
+    const usados = [...new Set([...js.matchAll(/(?:\$|getElementById)\('([A-Za-z0-9_-]+)'\)/g)].map((m) => m[1]))];
+    assert.ok(usados.length > 5, `${script}: achou os ids`);
+    assert.deepEqual(usados.filter((id) => !ids.includes(id)), [], `${script}: ids que não existem em ${pagina}`);
+  }
+});

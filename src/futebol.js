@@ -44,7 +44,8 @@ const FASES = Object.freeze({ aquecimento: 'Aquecimento', principal: 'Exercício
 
 // ---------------------------------------------------------------------------
 // A biblioteca de exercícios
-// grupo = jogadores por estação; espaco = [comprimento, largura] em metros para esse grupo; idade = idade mínima.
+// grupo = jogadores por estação; espaco = [comprimento, largura] em metros para esse grupo; idade = idade mínima;
+// series (v0.66.0) = { trabalho, descanso } em segundos: o modo treino apita cada série (src/treino, sessaoDoTreino).
 // ---------------------------------------------------------------------------
 const EX = (o) => Object.freeze({ material: [], progressao: '', regressao: '', ...o });
 const BIBLIOTECA = Object.freeze([
@@ -108,6 +109,7 @@ const BIBLIOTECA = Object.freeze([
   }),
   EX({
     id: 'jogo-4-golzinhos', nome: '4x4 com 4 golzinhos', fase: 'principal', temas: ['pressao', 'transicao', 'tecnica', 'posse'], idade: 9, grupo: 8, espaco: [30, 25], pse: 8,
+    series: { trabalho: 180, descanso: 60 },
     descricao: 'Cada time ataca 2 golzinhos e defende 2 (um em cada canto do lado dele). Sem goleiro. Muita troca de lado e muita decisão: ver qual golzinho está livre.',
     regras: ['gol só de dentro da metade do adversário', 'blocos de 3 minutos com 1 de descanso'],
     pontos: ['ver antes de receber qual lado está livre', 'virar o jogo rápido', 'ao perder, pressionar para o adversário não virar', 'comunicação: "vira!", "segura!"'],
@@ -157,8 +159,9 @@ const BIBLIOTECA = Object.freeze([
   }),
   EX({
     id: 'finalizacao-3x3-area', nome: '3x3 + goleiros na área (muitos chutes)', fase: 'principal', temas: ['finalizacao', 'goleiro', 'transicao'], idade: 9, grupo: 8, espaco: [30, 20], pse: 8,
+    series: { trabalho: 120, descanso: 30 },
     descricao: 'Campo curto com dois gols e goleiros: 3x3. Chute de qualquer lugar. Bola fora: o treinador repõe na hora, para muitos chutes e muitos rebotes.',
-    regras: ['blocos de 2 minutos', 'gol de rebote vale 2'],
+    regras: ['blocos de 2 minutos (30 segundos para trocar os times)', 'gol de rebote vale 2'],
     pontos: ['chutar cedo: campo curto não tem tempo para firula', 'ler o goleiro: canto e altura', 'sempre um atacando o rebote', 'goleiro: posição básica e pés sempre ativos'],
     progressao: '2 toques', regressao: '4x4 em campo maior', material: ['muitas bolas', '2 gols', 'coletes'],
   }),
@@ -207,6 +210,7 @@ const BIBLIOTECA = Object.freeze([
   // ---- jogo
   EX({
     id: 'jogo-condicionado', nome: 'Jogo coletivo com a regra do tema', fase: 'jogo', temas: ['*'], idade: 10, grupo: 14, espaco: [60, 45], pse: 7,
+    series: { trabalho: 480, descanso: 120 },
     descricao: 'Jogo com goleiros e a regra especial do tema de hoje (ver abaixo), para levar para o jogo o que foi treinado. O treinador para pouco e corrige rápido (congela a jogada só quando vale a pena).',
     regras: ['tempos de 6 a 10 minutos com 2 de descanso'],
     pontos: ['elogiar em voz alta quando a ideia do treino aparece no jogo', 'perguntar em vez de mandar: "o que você viu?"', 'corrigir 1 coisa de cada vez'],
@@ -214,6 +218,7 @@ const BIBLIOTECA = Object.freeze([
   }),
   EX({
     id: 'festival-3x3', nome: 'Festival 3x3 / 4x4 (jogo das crianças)', fase: 'jogo', temas: ['*'], idade: 5, grupo: 8, espaco: [25, 20], pse: 6,
+    series: { trabalho: 270, descanso: 60 },
     descricao: 'Vários campinhos de 3x3 ou 4x4 com golzinhos, sem goleiro fixo: todo mundo toca muito na bola. A cada jogo, os times trocam de campo e de adversário.',
     regras: ['jogos de 4 a 5 minutos', 'todo mundo joga o mesmo tempo', 'sem placar geral: o que vale é jogar'],
     pontos: ['deixar jogar: pouca instrução, muito elogio ao esforço e à coragem', 'criança não é adulto pequeno: nada de posição fixa', 'pergunta simples no intervalo: "o que deu certo?"'],
@@ -309,10 +314,14 @@ function planejarTreino(o = {}) {
   const jogadores = inteiro(o.jogadores, 'o número de jogadores', 2, 40, crianca ? 12 : 18);
   const goleiros = inteiro(o.goleiros, 'o número de goleiros', 0, 6, jogadores >= 12 && !crianca ? 2 : 0);
   const duracao = inteiro(o.duracao, 'a duração (minutos)', 20, 150, duracaoPadrao);
-  // a divisão do tempo: criança tem mais jogo e nenhum exercício analítico longo
+  // a divisão do tempo: criança tem mais jogo e nenhum exercício analítico longo. v0.66.0: menos de 30 minutos não
+  // cabe dois exercícios principais (cinco blocos de 6 minutos passavam do tempo e a volta à calma ficava negativa)
+  const curto = !crianca && duracao < 30;
   const partes = crianca
     ? [['aquecimento', 0.2], ['principal', 0.3], ['jogo', 0.4], ['final', 0.1]]
-    : [['aquecimento', 0.18], ['principal', 0.3], ['principal', 0.22], ['jogo', 0.2], ['final', 0.1]];
+    : curto
+      ? [['aquecimento', 0.22], ['principal', 0.4], ['jogo', 0.28], ['final', 0.1]]
+      : [['aquecimento', 0.18], ['principal', 0.3], ['principal', 0.22], ['jogo', 0.2], ['final', 0.1]];
   const usados = new Set();
   const blocos = [];
   let restante = duracao;
@@ -338,11 +347,18 @@ function planejarTreino(o = {}) {
   // corrige arredondamentos para a soma bater com a duração
   const soma = blocos.reduce((s, b) => s + b.minutos, 0);
   if (soma !== duracao) blocos[blocos.length - 1].minutos += duracao - soma;
+  // v0.66.0: a volta à calma tem pelo menos 2 minutos — tirados dos blocos mais longos (nenhum fica com menos de 4).
+  // Antes, um treino de 20 a 29 minutos terminava com "Volta à calma — 0 min" ou até com minutos negativos.
+  const calma = blocos[blocos.length - 1];
+  while (calma.minutos < 2) {
+    const maior = blocos.slice(0, -1).reduce((a, b) => (b.minutos > a.minutos ? b : a));
+    if (maior.minutos <= 4) break;
+    maior.minutos--;
+    calma.minutos++;
+  }
   const pse = Math.round(blocos.reduce((s, b) => s + b.exercicio.pse * b.minutos, 0) / duracao * 10) / 10;
-  const lembretes = [
-    'Água à vontade e pausa para hidratar a cada 15–20 minutos (no calor forte, mais vezes e na sombra).',
-    'Dor que não passa, pancada na cabeça ou tontura: tire do treino e procure avaliação médica — na dúvida, fora.',
-  ];
+  // as duas linhas de segurança (as mesmas do modo treino, src/site/publico/treino-nucleo.js)
+  const lembretes = [...require('./site/publico/treino-nucleo').LEMBRETES_FIXOS];
   if (!temaServeParaIdade(tema, idade)) lembretes.unshift(`O tema "${TEMAS[tema].nome}" é avançado para ${categoria}: o treino foca em jogar e na técnica, que é o que prepara para ele.`);
   if (crianca) lembretes.unshift('Criança: o treino é brincar de jogar — muita bola por criança, todos jogam o mesmo tempo, sem trabalho físico sem bola nem cobrança de resultado.');
   else if (idade <= 13) lembretes.unshift('Sub-13 e menores: técnica e tomada de decisão primeiro; nada de musculação pesada; elogiar a tentativa.');

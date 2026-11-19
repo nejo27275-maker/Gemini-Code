@@ -3,13 +3,15 @@
  * página mostra como ligar (abrir o Termux e rodar o comando). A API nunca passa por aqui (só GET das nossas páginas):
  * nada de conversa, chave ou design fica guardado no cache. Rede primeiro: a versão nova do gemini-code vale na hora. */
 'use strict';
-const CACHE = 'gemini-code-0.65.0';
+const CACHE = 'gemini-code-0.66.0';
 // v0.61.0: o xadrez abre e joga contra a máquina mesmo com o gemini-code desligado (o motor roda no navegador)
+// v0.66.0: o modo treino também — o cronômetro e o apito funcionam no campo com o gemini-code desligado
 const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/design', '/design.js',
   '/design.css', '/design-nucleo.js', '/xadrez', '/xadrez.js', '/xadrez.css', '/xadrez-motor.js', '/biblia', '/biblia.js', '/biblia.css',
   '/automacoes', '/automacoes.js', '/automacoes.css', '/plugins', '/plugins.js', '/plugins.css',
+  '/treino', '/treino.js', '/treino.css', '/treino-nucleo.js',
   '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/icone-mascara-512.png',
-  '/icone-xadrez-192.png', '/icone-biblia-192.png', '/icone-automacoes-192.png'];
+  '/icone-xadrez-192.png', '/icone-biblia-192.png', '/icone-automacoes-192.png', '/icone-treino-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

@@ -29,6 +29,8 @@ const CATALOGO = Object.freeze([
     descricao: 'Desafios de 30 dias: marcar o dia, a sequência e o lembrete.' },
   { id: 'futebol', nome: 'Treinador de futebol', ferramentas: ['futebol'], sensivel: false,
     descricao: 'Treinos por idade, a prancheta tática e o controle de carga.' },
+  { id: 'academia', nome: 'Academia', ferramentas: ['academia'], sensivel: false,
+    descricao: 'Monta o treino de musculação do dia (séries, repetições, descanso, técnica) e mostra o progresso das cargas.' },
   { id: 'telefone', nome: 'Telefone e WhatsApp', ferramentas: ['telefone'], sensivel: true,
     descricao: 'Abre o WhatsApp, o discador, o SMS e o e-mail com tudo preenchido; quem envia é você.',
     aviso: 'A IA pode procurar nos seus contatos (pergunta antes de mostrar a lista) e preparar mensagens. Ligar ou mandar direto pergunta sempre.' },

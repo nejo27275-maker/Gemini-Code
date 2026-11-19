@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f3d24">
+<title>Gemini Code — Modo treino</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-treino-192.png">
+<link rel="apple-touch-icon" href="/icone-treino-192.png">
+<link rel="stylesheet" href="/treino.css">
+</head>
+<body>
+<div id="app" class="app" data-vista="montar">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <div class="titulos">
+      <h1 class="titulo">Modo treino</h1>
+      <span id="subtitulo" class="subtitulo">Monte o treino e comece</span>
+    </div>
+    <div class="topo-acoes">
+      <button id="btn-carga" class="botao com-icone" type="button" title="A carga do time (PSE x minutos) e os treinos anotados">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        <span>Carga</span>
+      </button>
+      <button id="btn-ia" class="botao botao-ia com-icone" type="button" title="Perguntar ao treinador (a IA vê o treino aberto)" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+        <span>IA</span>
+      </button>
+    </div>
+  </header>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <p id="anuncio" class="so-leitor" aria-live="assertive"></p>
+
+  <main class="principal">
+    <!-- montar: com o treinador (src/futebol.js) ou do seu jeito -->
+    <section id="vista-montar" class="vista" aria-labelledby="t-montar">
+      <h2 id="t-montar" class="so-leitor">Montar o treino</h2>
+      <div class="abas" role="tablist" aria-label="Como montar">
+        <button id="aba-academia" class="aba" type="button" role="tab" aria-selected="true" aria-controls="painel-academia">Academia</button>
+        <button id="aba-treinador" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-treinador">Futebol</button>
+        <button id="aba-livre" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-livre">Por tempo</button>
+      </div>
+
+      <!-- a academia: séries, repetições e carga, com o descanso cronometrado -->
+      <form id="painel-academia" class="cartao" role="tabpanel" aria-labelledby="aba-academia">
+        <p class="explica">O treino de musculação do dia: séries, repetições, descanso e as dicas de técnica. No treino, você toca em "Fiz a série", anota a carga, e o descanso conta sozinho. Da próxima vez, a página sugere a carga pelo que você fez.</p>
+        <div class="campos">
+          <label class="campo">Objetivo<select id="ac-objetivo"></select></label>
+          <label class="campo">Nível<select id="ac-nivel"></select></label>
+          <label class="campo">Divisão<select id="ac-divisao"></select></label>
+          <label class="campo">Treino<select id="ac-dia"></select></label>
+          <label class="campo">Minutos<input id="ac-minutos" type="number" min="20" max="120" step="5" value="60" inputmode="numeric"></label>
+        </div>
+        <p id="ac-frequencia" class="explica pequeno"></p>
+        <div class="botoes">
+          <button id="btn-ac-montar" class="botao primario grande" type="submit">Montar o treino</button>
+          <button id="btn-ac-meu" class="botao" type="button">Exercício por exercício, do meu jeito</button>
+        </div>
+      </form>
+
+      <!-- a academia do seu jeito (e o "Editar" de um treino de academia) -->
+      <section id="painel-ac-editor" class="cartao" aria-label="Treino de academia do seu jeito" hidden>
+        <p class="explica">Cada exercício com as séries, as repetições (10, ou uma faixa como 8-12), a carga e o descanso. Para prancha ou esteira, marque "por tempo".</p>
+        <label class="campo largo">Nome do treino<input id="ac-ed-titulo" type="text" maxlength="100" placeholder="Ex.: Treino A — peito e tríceps" autocomplete="off"></label>
+        <ol id="ac-ed-lista" class="livre-blocos"></ol>
+        <div class="botoes">
+          <button id="btn-ac-ed-mais" class="botao" type="button">+ Exercício</button>
+          <button id="btn-ac-ed-usar" class="botao primario" type="button">Usar este treino</button>
+        </div>
+        <p id="ac-ed-erro" class="erro" role="alert" hidden></p>
+      </section>
+
+      <form id="painel-treinador" class="cartao" role="tabpanel" aria-labelledby="aba-treinador" hidden>
+        <p class="explica">O treinador monta a sessão com exercícios de verdade (organização, regras, pontos de correção) para a idade e o número de jogadores. Depois você leva para o campo com cronômetro e apito.</p>
+        <div class="campos">
+          <label class="campo">Tema<select id="tema"></select></label>
+          <label class="campo">Categoria<select id="categoria"></select></label>
+          <label class="campo">Jogadores<input id="jogadores" type="number" min="2" max="40" step="1" value="18" inputmode="numeric"></label>
+          <label class="campo">Goleiros<input id="goleiros" type="number" min="0" max="6" step="1" value="2" inputmode="numeric"></label>
+          <label class="campo">Minutos<input id="duracao" type="number" min="20" max="150" step="1" value="90" inputmode="numeric"></label>
+        </div>
+        <button id="btn-montar" class="botao primario grande" type="submit">Montar o treino</button>
+      </form>
+
+      <section id="painel-livre" class="cartao" role="tabpanel" aria-labelledby="aba-livre" hidden>
+        <p class="explica">Do seu jeito: cada bloco com o nome e o tempo — ou com séries (ex.: 6 vezes 40 segundos, com 20 de descanso). Serve para qualquer treino: futebol, corrida, academia.</p>
+        <label class="campo largo">Nome do treino<input id="livre-titulo" type="text" maxlength="100" placeholder="Ex.: Treino de terça" autocomplete="off"></label>
+        <ol id="livre-blocos" class="livre-blocos"></ol>
+        <div class="botoes">
+          <button id="btn-livre-bloco" class="botao" type="button">+ Bloco</button>
+          <button id="btn-livre-usar" class="botao primario" type="button">Usar este treino</button>
+        </div>
+        <p id="livre-erro" class="erro" role="alert" hidden></p>
+      </section>
+    </section>
+
+    <!-- o plano: o treino montado, antes de começar -->
+    <section id="vista-plano" class="vista" aria-labelledby="plano-titulo" hidden>
+      <div class="cartao plano-topo">
+        <h2 id="plano-titulo" class="plano-titulo"></h2>
+        <p id="plano-meta" class="plano-meta"></p>
+        <ul id="plano-lembretes" class="lembretes" aria-label="Segurança"></ul>
+        <div class="ajustes">
+          <label class="interruptor"><input id="opt-som" type="checkbox" checked> Apito</label>
+          <label class="interruptor"><input id="opt-voz" type="checkbox" checked> Voz</label>
+          <label id="campo-agua" class="interruptor">Água a cada <input id="opt-agua" type="number" min="0" max="60" step="1" value="15" inputmode="numeric"> min</label>
+        </div>
+        <div class="botoes">
+          <button id="btn-comecar" class="botao primario grande" type="button">▶ Começar o treino</button>
+          <button id="btn-editar" class="botao" type="button">Editar</button>
+          <button id="btn-novo" class="botao" type="button">Novo treino</button>
+        </div>
+      </div>
+      <ol id="plano-blocos" class="plano-blocos"></ol>
+    </section>
+
+    <!-- ao vivo: o cronômetro do campo -->
+    <section id="vista-aovivo" class="vista aovivo" aria-labelledby="av-nome" hidden>
+      <div id="av-palco" class="av-palco" data-fase="livre" data-tipo="bloco">
+        <p id="av-rotulo" class="av-rotulo"></p>
+        <h2 id="av-nome" class="av-nome"></h2>
+        <p id="av-tempo" class="av-tempo" aria-hidden="true">0:00</p>
+        <div class="av-barra" aria-hidden="true"><div id="av-barra-trecho" class="av-barra-trecho"></div></div>
+        <p id="av-total" class="av-total"></p>
+        <p id="av-depois" class="av-depois"></p>
+      </div>
+      <p id="av-agua" class="av-agua" role="alert" hidden>
+        <span>💧 Hora da água: pausa curta, todo mundo bebe.</span>
+        <button id="btn-agua-ok" class="botao pequeno" type="button">Ok</button>
+      </p>
+      <div class="av-controles">
+        <button id="btn-anterior" class="botao redondo" type="button" title="Voltar ao começo deste trecho (de novo: o anterior)" aria-label="Trecho anterior">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 5 9 12l10 7z"/></svg>
+        </button>
+        <button id="btn-pausar" class="botao redondo enorme" type="button" aria-label="Pausar">
+          <svg class="icone-pausar" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+          <svg class="icone-continuar" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15L19.5 12z"/></svg>
+        </button>
+        <button id="btn-proximo" class="botao redondo" type="button" title="Pular para o próximo trecho" aria-label="Próximo trecho">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M5 5l10 7-10 7z"/></svg>
+        </button>
+      </div>
+      <div class="av-mais">
+        <button id="btn-mais-minuto" class="botao" type="button">+1 min</button>
+        <button id="btn-som" class="botao" type="button" aria-pressed="true">Apito</button>
+        <button id="btn-voz" class="botao" type="button" aria-pressed="true">Voz</button>
+        <button id="btn-encerrar" class="botao perigo" type="button">Encerrar</button>
+      </div>
+      <details id="av-detalhe" class="cartao av-detalhe">
+        <summary>O que fazer neste bloco</summary>
+        <p id="av-texto" class="texto-bloco"></p>
+      </details>
+    </section>
+
+    <!-- ao vivo na academia: série por série ("Fiz a série"), o descanso cronometrado e a carga anotada -->
+    <section id="vista-academia" class="vista aovivo" aria-labelledby="ac-nome" hidden>
+      <div id="ac-palco" class="av-palco" data-fase="principal" data-tipo="serie">
+        <p id="ac-rotulo" class="av-rotulo"></p>
+        <h2 id="ac-nome" class="av-nome"></h2>
+        <p id="ac-alvo" class="ac-alvo"></p>
+        <p id="ac-tempo" class="av-tempo" aria-hidden="true" hidden>0:00</p>
+        <div class="av-barra" aria-hidden="true"><div id="ac-barra" class="av-barra-trecho"></div></div>
+        <p id="ac-total" class="av-total"></p>
+        <p id="ac-depois" class="av-depois"></p>
+      </div>
+      <div id="ac-anotar" class="ac-anotar">
+        <div class="ac-campo">
+          <span class="ac-campo-rotulo">Repetições</span>
+          <div class="ac-contador">
+            <button id="btn-ac-reps-menos" class="botao redondo pequeno" type="button" aria-label="Uma repetição a menos">−</button>
+            <input id="ac-reps" type="number" min="0" max="100" step="1" inputmode="numeric" aria-label="Repetições feitas">
+            <button id="btn-ac-reps-mais" class="botao redondo pequeno" type="button" aria-label="Uma repetição a mais">+</button>
+          </div>
+        </div>
+        <div class="ac-campo">
+          <span class="ac-campo-rotulo">Carga (kg)</span>
+          <div class="ac-contador">
+            <button id="btn-ac-kg-menos" class="botao redondo pequeno" type="button" aria-label="2,5 kg a menos">−</button>
+            <input id="ac-kg" type="number" min="0" max="500" step="0.5" inputmode="decimal" aria-label="Carga em quilos">
+            <button id="btn-ac-kg-mais" class="botao redondo pequeno" type="button" aria-label="2,5 kg a mais">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="av-controles">
+        <button id="btn-ac-fiz" class="botao primario grande ac-fiz" type="button">✓ Fiz a série</button>
+        <button id="btn-ac-comecar" class="botao primario grande ac-fiz" type="button" hidden>▶ Começar</button>
+        <button id="btn-ac-pular" class="botao grande" type="button" hidden>Pular o descanso</button>
+      </div>
+      <div class="av-mais">
+        <button id="btn-ac-mais30" class="botao" type="button" hidden>+30 s</button>
+        <button id="btn-ac-desfazer" class="botao" type="button">Desfazer a última série</button>
+        <button id="btn-ac-som" class="botao" type="button" aria-pressed="true">Apito</button>
+        <button id="btn-ac-voz" class="botao" type="button" aria-pressed="true">Voz</button>
+        <button id="btn-ac-encerrar" class="botao perigo" type="button">Encerrar</button>
+      </div>
+      <ol id="ac-feitas" class="ac-feitas" aria-label="Séries feitas neste exercício"></ol>
+      <details class="cartao av-detalhe">
+        <summary>Como fazer</summary>
+        <p id="ac-texto" class="texto-bloco"></p>
+      </details>
+    </section>
+
+    <!-- o fim: quanto cansou (a PSE) e anotar no registro -->
+    <section id="vista-fim" class="vista" aria-labelledby="fim-titulo" hidden>
+      <form id="form-fim" class="cartao">
+        <h2 id="fim-titulo">Treino concluído</h2>
+        <p id="fim-resumo" class="explica"></p>
+        <fieldset class="pse">
+          <legend>Quanto cansou? (PSE: de 0, repouso, a 10, o máximo)</legend>
+          <div id="pse-botoes" class="pse-botoes" role="radiogroup" aria-label="Percepção de esforço"></div>
+          <p id="pse-rotulo" class="pse-rotulo" aria-live="polite">Toque num número</p>
+        </fieldset>
+        <div class="campos">
+          <label class="campo">Minutos<input id="fim-minutos" type="number" min="1" max="300" step="1" inputmode="numeric" required></label>
+          <label class="campo">Dia<input id="fim-data" type="date" required></label>
+          <label class="campo">Time / turma<input id="fim-grupo" type="text" maxlength="60" list="lista-grupos" placeholder="Ex.: Sub-15" autocomplete="off"></label>
+        </div>
+        <label class="campo largo">Nome<input id="fim-titulo-treino" type="text" maxlength="100" autocomplete="off"></label>
+        <label class="campo largo">Nota (opcional)<input id="fim-nota" type="text" maxlength="300" placeholder="Ex.: campo pesado, 3 faltaram" autocomplete="off"></label>
+        <p class="explica pequeno">A carga da sessão é a PSE vezes os minutos. Pergunte a cada um, uns 30 minutos depois do treino, e anote a média do time (ou só a sua).</p>
+        <div class="botoes">
+          <button id="btn-salvar-fim" class="botao primario grande" type="submit">Anotar no registro</button>
+          <button id="btn-pular-fim" class="botao" type="button">Agora não</button>
+        </div>
+        <p id="fim-erro" class="erro" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <!-- a carga do time -->
+    <section id="vista-carga" class="vista" aria-labelledby="carga-titulo" hidden>
+      <div class="cartao">
+        <div class="carga-topo">
+          <h2 id="carga-titulo">Carga</h2>
+          <label class="campo inline">Time<select id="carga-grupo"></select></label>
+          <button id="btn-anotar" class="botao" type="button">Anotar um treino ou jogo</button>
+          <button id="btn-fechar-carga" class="botao" type="button">Voltar ao treino</button>
+        </div>
+        <p id="carga-vazio" class="explica" hidden>Nenhum treino anotado ainda. No fim de cada treino, o modo treino pergunta a PSE (quanto cansou) e anota aqui — os jogos também contam.</p>
+        <div id="carga-conteudo">
+          <figure class="grafico">
+            <svg id="carga-grafico" viewBox="0 0 560 200" role="img" aria-label="Carga de cada dia nos últimos 28 dias"></svg>
+            <figcaption>Carga de cada dia (PSE x minutos), nos últimos 28 dias. A barra clara é hoje.</figcaption>
+          </figure>
+          <dl id="carga-numeros" class="numeros"></dl>
+          <ul id="carga-leitura" class="leitura"></ul>
+          <p class="explica pequeno">Os números orientam o planejamento; não preveem lesão. Junte com o que cada um conta (sono, dor, cansaço, humor).</p>
+        </div>
+      </div>
+      <section id="progresso" class="cartao progresso" aria-labelledby="t-progresso" hidden>
+        <h3 id="t-progresso">Progresso na academia</h3>
+        <p class="explica pequeno">A última vez de cada exercício e a melhor série. O "1RM estimado" é uma conta (Epley) para comparar pesos e repetições diferentes — ninguém precisa testar a carga máxima.</p>
+        <ul id="progresso-lista" class="carga-lista"></ul>
+      </section>
+      <h3 class="subtitulo-lista">Treinos anotados</h3>
+      <ul id="carga-lista" class="carga-lista"></ul>
+    </section>
+  </main>
+
+  <datalist id="lista-grupos"></datalist>
+
+  <dialog id="dlg-confirmar" class="dialogo" aria-labelledby="dlg-confirmar-texto">
+    <form method="dialog">
+      <p id="dlg-confirmar-texto"></p>
+      <div class="botoes">
+        <button class="botao" value="nao" type="submit">Cancelar</button>
+        <button class="botao primario" value="sim" type="submit">Sim</button>
+      </div>
+    </form>
+  </dialog>
+
+  <section id="ia" class="painel-ia" hidden aria-label="Conversa com o treinador">
+    <header class="ia-topo">
+      <strong>Treinador (IA)</strong>
+      <span class="ia-dica">vê o treino aberto</span>
+      <button id="btn-fechar-ia" class="botao icone" type="button" title="Fechar" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <ul id="ia-lista" class="ia-lista" aria-live="polite"></ul>
+    <div id="ia-chips" class="ia-chips">
+      <button class="chip" type="button" data-pedido="Monte um treino de academia para mim. Pergunte o que precisar: objetivo, nível, quantos dias por semana, quanto tempo tenho e se tenho alguma dor ou limitação.">Monte um treino</button>
+      <button class="chip" type="button" data-pedido="Explique o exercício atual: a técnica, os erros mais comuns e como deixar mais fácil ou mais difícil.">Explicar o exercício</button>
+      <button class="chip" type="button" data-pedido="Como está o meu progresso nas cargas? Leia o registro e diga o que fazer nos próximos treinos.">Meu progresso</button>
+      <button class="chip" type="button" data-pedido="O aparelho deste exercício está ocupado (ou a minha academia não tem): troque por um exercício parecido, para o mesmo músculo.">Trocar exercício</button>
+      <button class="chip" type="button" data-pedido="Monte um treino de futebol para o meu time. Pergunte o que precisar (idade, quantos jogadores, quanto tempo, o que quero melhorar).">Treino de futebol</button>
+    </div>
+    <form id="ia-form" class="ia-form">
+      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Pergunte ao treinador…" aria-label="Pergunta para a IA"></textarea>
+      <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
+    </form>
+  </section>
+</div>
+<script src="/comum.js"></script>
+<script src="/treino-nucleo.js"></script>
+<script src="/treino.js"></script>
+</body>
+</html>

@@ -85,6 +85,22 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Modo treino — v0.66.0
+
+```bash
+gemini-code treino                           # a página: academia (série por série), futebol (no campo) ou por tempo
+gemini-code treino academia --objetivo hipertrofia --nivel iniciante   # o treino de academia do dia
+gemini-code treino progresso                 # a última vez e a melhor série de cada exercício
+```
+
+- **Academia:**
+  - monta o treino pelo objetivo, o nível e a divisão (corpo todo, AB, ABC, em casa), cabendo no seu tempo;
+  - no treino, "Fiz a série" anota as repetições e a carga, e o descanso conta sozinho, com bipes e apito;
+  - da próxima vez, a carga de hoje vem sugerida (dupla progressão).
+- **Futebol:** o treino do treinador no campo, com o relógio grande, o apito, a voz e a água a cada 15 minutos.
+- **No fim:** quanto cansou (a PSE). A página da carga mostra as semanas: o gráfico, o ACWR e a monotonia.
+- Guia: `docs/TREINO.md`.
+
 ## Conversas guardadas e plugins — v0.65.0
 
 - **As conversas, como no ChatGPT:**

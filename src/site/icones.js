@@ -181,6 +181,19 @@ const SIMBOLOS = Object.freeze({
     // o "play" no gatilho: um triângulo deitado (o trapézio com os eixos trocados), a ponta para a direita
     { forma: (u, v) => sdTrapezio(v + 0.55, u, -0.13, 0.17, 0.16, 0), cor: NOITE },
   ],
+  // v0.66.0: o modo treino — um cronômetro com o mostrador verde de campo, os quatro traços e o ponteiro
+  treino: [
+    { forma: (u, v) => Math.min(sdCaixa(u, v, 0, -0.8, 0.17, 0.1, 0.04), sdCaixa(u, v, 0, -0.68, 0.07, 0.08, 0.02)), cor: BRANCO },
+    { forma: (u, v) => sdSegmento(u, v, 0.5, -0.5, 0.64, -0.64, 0.14), cor: BRANCO },
+    { forma: (u, v) => sdCirculo(u, v, 0, 0.1, 0.76), cor: BRANCO },
+    { forma: (u, v) => sdCirculo(u, v, 0, 0.1, 0.62), cor: (u, v) => [misturar(34, 21, (v + 1) / 2), misturar(197, 128, (v + 1) / 2), misturar(94, 61, (v + 1) / 2)] },
+    {
+      forma: (u, v) => Math.min(sdSegmento(u, v, 0, -0.44, 0, -0.32, 0.07), sdSegmento(u, v, 0, 0.52, 0, 0.64, 0.07),
+        sdSegmento(u, v, -0.54, 0.1, -0.42, 0.1, 0.07), sdSegmento(u, v, 0.42, 0.1, 0.54, 0.1, 0.07)),
+      cor: [220, 252, 231],
+    },
+    { forma: (u, v) => Math.min(sdSegmento(u, v, 0, 0.1, 0.27, -0.2, 0.11), sdCirculo(u, v, 0, 0.1, 0.09)), cor: BRANCO },
+  ],
 });
 
 /** RGBA de um ícone de símbolo n x n. */
@@ -218,7 +231,7 @@ function desenharSimbolo(tipo, n, { mascaravel = false } = {}) {
   return px;
 }
 
-/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia' ou 'automacoes'. */
+/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes' ou 'treino' (v0.66.0). */
 function iconeDe(tipo, n, { mascaravel = false } = {}) {
   if (tipo === 'esfera') return icone(n, { mascaravel });
   const chave = `${tipo}:${n}:${mascaravel}`;

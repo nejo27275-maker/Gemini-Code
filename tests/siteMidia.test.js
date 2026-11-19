@@ -336,7 +336,8 @@ test('ferramenta "video" ligada nesta execução: entra no chat comum, nunca ala
   // pela página de xadrez (só calcula e desenha no tabuleiro dela); v0.62.0: e a "biblia" (só o texto; nunca a
   // "biblia_plano", que é pessoal) pela página da Bíblia; v0.63.0: e a "automacao" (só propõe; nunca salva, ativa
   // nem roda) pela página de automações
-  assert.deepEqual(tools.LIGAVEIS_NA_SESSAO, ['video', 'design', 'xadrez', 'biblia', 'automacao']);
+  // v0.66.0: + o futebol e a academia, pela página do modo treino (montam treinos e leem o registro; nada sensível)
+  assert.deepEqual(tools.LIGAVEIS_NA_SESSAO, ['video', 'design', 'xadrez', 'biblia', 'automacao', 'futebol', 'academia']);
 });
 
 // ---------------------------------------------------------------------------
