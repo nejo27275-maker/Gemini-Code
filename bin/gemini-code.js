@@ -1502,7 +1502,7 @@ async function main() {
       const [sub, ...resto] = rest;
       const flags = { _: [] };
       for (let i = 0; i < resto.length; i++) {
-        if (['--saida', '--modo', '--ampliar', '--formato'].includes(resto[i]) && i + 1 < resto.length) flags[resto[i].slice(2)] = resto[++i];
+        if (['--saida', '--modo', '--ampliar', '--formato', '--intensidade'].includes(resto[i]) && i + 1 < resto.length) flags[resto[i].slice(2)] = resto[++i];
         else flags._.push(resto[i]);
       }
       const im = require('../src/imagem');
@@ -1511,11 +1511,13 @@ async function main() {
         'Uso: gemini-code imagem ajustar FOTO [FOTO2 ...] [opções]       Edição profissional SEM IA (ImageMagick, no aparelho):',
         '       --formato feed|quadrado|stories|youtube   --enquadrar fundo-desfocado|preencher|barras   --melhorar',
         '       --cor natural|vivo|quente|frio|cinema|pb|vintage|dramatico   --brilho -1..1 --contraste 0..3 --saturacao 0..3 --nitidez 0..3',
+        '       --intensidade leve|normal|forte (do --melhorar)',
         '       --texto "Oferta" (pode repetir) [--posicao-texto topo|centro|baixo] [--fundo]   --marca logo.png [--posicao-marca ...]',
         '       --qualidade alta|normal|leve   --manter-localizacao (por padrão a localização/EXIF sai)',
         '     gemini-code imagem gerar "descrição" [--formato feed|quadrado|stories|youtube|16:9]   (com IA; usa a cota da sua chave)',
         '     gemini-code imagem editar FOTO "o que mudar"              (com IA)',
-        '     gemini-code imagem melhorar FOTO [--modo local|ia] [--ampliar 2]   (local = ImageMagick, grátis e offline)',
+        '     gemini-code imagem melhorar FOTO [--modo local|ia] [--ampliar 2] [--intensidade leve|normal|forte]',
+        '       (local = ImageMagick, grátis e offline: mede a foto e clareia a escura, tira o granulado, o véu e o contraluz)',
         '     gemini-code imagem descrever FOTO ["pergunta"]',
         '     opções: --saida arquivo.png (nunca sobrescreve: cria um arquivo novo)',
       ].join('\n')); };
@@ -1525,7 +1527,7 @@ async function main() {
           // v0.50.0: edição profissional sem IA (src/imagemEdicao.js); opção desconhecida é recusada, não ignorada
           const BOOL = new Set(['melhorar', 'fundo', 'manter-localizacao']);
           const VALOR = new Set(['saida', 'formato', 'enquadrar', 'cor', 'brilho', 'contraste', 'saturacao', 'nitidez', 'texto',
-            'posicao-texto', 'marca', 'posicao-marca', 'qualidade']);
+            'posicao-texto', 'marca', 'posicao-marca', 'qualidade', 'intensidade']);
           const o = { fotos: [], textos: [] };
           for (let i = 0; i < resto.length; i++) {
             const arg = resto[i];
@@ -1541,7 +1543,7 @@ async function main() {
           const receita = {
             formato: o.formato, enquadrar: o.enquadrar, cor: o.cor, brilho: o.brilho, contraste: o.contraste, saturacao: o.saturacao,
             nitidez: o.nitidez, melhorar: o.melhorar === true, marca_dagua: o.marca, posicao_marca: o['posicao-marca'],
-            qualidade: o.qualidade, manter_localizacao: o['manter-localizacao'] === true,
+            qualidade: o.qualidade, manter_localizacao: o['manter-localizacao'] === true, intensidade: o.intensidade,
             textos: o.textos.map((texto) => ({ texto, posicao: o['posicao-texto'] || 'baixo', fundo: o.fundo === true })),
           };
           const feito = await require('../src/imagemEdicao').ajustar(o.fotos, receita, { saida: o.saida });
@@ -1564,13 +1566,17 @@ async function main() {
           const modo = flags.modo || 'auto';
           const usaIa = modo === 'ia' || (modo === 'auto' && !im.acharMagick());
           if (usaIa && bloquearSeConvidado('melhorar com IA (custa cota da API do dono).')) return;
-          r = await im.melhorar(flags._[0], { modo, saida: flags.saida, ampliar: flags.ampliar });
+          r = await im.melhorar(flags._[0], { modo, saida: flags.saida, ampliar: flags.ampliar, intensidade: flags.intensidade });
         } else if (sub === 'descrever') {
           if (!flags._[0]) return uso();
           console.log(paraTerminal(await im.descrever(flags._[0], flags._.slice(1).join(' ') || undefined)));
           return;
         } else return uso();
         console.log(chalk.green(`Imagem criada (${r.modo === 'ia' ? 'com IA' : 'sem IA, pelo ImageMagick'}): ${r.arquivo}`));
+        // v0.67.0: o "melhorar" sem IA diz o que fez e o antes e depois medidos
+        if (r.resumo) console.log(chalk.dim(`Medido: ${r.resumo}`));
+        if (r.passos && r.passos.length) console.log(chalk.dim(`Feito: ${r.passos.join('; ')}`));
+        if (r.aviso) console.log(chalk.yellow(`Aviso: ${r.aviso}`));
       } catch (err) {
         console.error(chalk.red(`Erro: ${err.message}`));
         process.exitCode = 1;

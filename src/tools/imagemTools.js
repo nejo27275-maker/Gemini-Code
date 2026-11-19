@@ -24,7 +24,8 @@ const declarations = [
       'quadrado, stories 9:16, capa do YouTube — com fundo desfocado; cor pronta; brilho, contraste, saturação, ' +
       'nitidez; textos; marca d\'água; tamanho leve para WhatsApp; tira a localização (EXIF) por padrão; uma foto ou ' +
       'várias de uma vez), "gerar" (descrição -> imagem nova, com IA), "editar" (foto + instrução livre -> foto nova, ' +
-      'com IA, ex.: "tire o fundo"), "melhorar" (mais nítida/clara: sem IA quando houver ImageMagick, ou com IA), ' +
+      'com IA, ex.: "tire o fundo"), "melhorar" (deixa a foto clara e nítida; sem IA quando houver ImageMagick: mede a ' +
+      'foto e clareia a escura, tira o granulado, o véu de névoa e o contraluz, e diz o antes e o depois; ou com IA), ' +
       '"descrever" (responde uma pergunta sobre uma imagem do disco), "holograma" (SEM IA: a foto em quatro vistas ' +
       'para a pirâmide de holograma com o celular deitado; girar=true faz um vídeo com a foto girando; fica melhor com ' +
       'fundo preto) e "molde_holograma" (as medidas da pirâmide para a tela e o molde .svg). Formatos: png, jpg, ' +
@@ -65,6 +66,7 @@ const declarations = [
         saida: { type: 'string', description: 'caminho do arquivo novo (opcional; não vale com várias fotos)' },
         modo: { type: 'string', enum: ['auto', 'local', 'ia'], description: 'melhorar: local (ImageMagick, grátis), ia (Gemini) ou auto' },
         ampliar: { type: 'integer', description: 'melhorar local: aumenta a resolução 2, 3 ou 4 vezes' },
+        intensidade: { type: 'string', enum: ['leve', 'normal', 'forte'], description: 'melhorar local (e ajustar com melhorar): leve, normal (padrão) ou forte (foto bem escura ou apagada)' },
         girar: { type: 'boolean', description: 'holograma: a foto gira como um cartão (o resultado é um vídeo .mp4)' },
         segundos: { type: 'number', description: 'holograma com girar: duração do vídeo, 2 a 60 (padrão 8)' },
         borda: { type: 'string', enum: ['suave', 'reta'], description: 'holograma: suave (padrão) faz a borda da foto sumir no preto' },
@@ -171,9 +173,13 @@ async function execute(name, args = {}) {
     let r;
     if (acao === 'gerar') r = await im.gerar(a.prompt, { saida: a.saida, formato: a.formato });
     else if (acao === 'editar') r = await im.editar(a.arquivo, a.prompt, { saida: a.saida });
-    else r = await im.melhorar(a.arquivo, { modo: usaIa ? 'ia' : 'local', saida: a.saida, ampliar: a.ampliar });
+    else r = await im.melhorar(a.arquivo, { modo: usaIa ? 'ia' : 'local', saida: a.saida, ampliar: a.ampliar, intensidade: a.intensidade });
     require('../midiaGerada').registrar(r.arquivo);
-    return `Imagem criada (${r.modo === 'ia' ? 'com IA' : 'sem IA, pelo ImageMagick'}): ${path.relative(process.cwd(), r.arquivo) || r.arquivo}`;
+    // v0.67.0: o "melhorar" sem IA diz o que fez e o antes e depois medidos (a IA não inventa o resultado)
+    const medido = r.resumo ? ` — ${r.resumo}` : '';
+    const feito = r.passos && r.passos.length ? `. Feito: ${r.passos.join('; ')}` : '';
+    const aviso = r.aviso ? `. Aviso: ${r.aviso}` : '';
+    return `Imagem criada (${r.modo === 'ia' ? 'com IA' : 'sem IA, pelo ImageMagick'}): ${path.relative(process.cwd(), r.arquivo) || r.arquivo}${medido}${feito}${aviso}`;
   } catch (e) {
     return `Erro: ${e.message}`;
   }

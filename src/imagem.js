@@ -2,7 +2,8 @@
 //   gerar     texto -> imagem (modelo de imagem do Gemini, usa a cota da chave)
 //   editar    foto + instrução -> foto nova ("tire o fundo", "deixe em preto e branco")
 //   melhorar  foto -> foto mais nítida/clara: com IA (Gemini) ou sem IA, no aparelho, pelo ImageMagick (de graça,
-//             offline; Termux: pkg install imagemagick)
+//             offline; Termux: pkg install imagemagick). v0.67.0: sem IA, a receita sai das medidas da foto
+//             (src/clarear.js): clareia a escura, tira o granulado, o véu e o contraluz
 //   descrever foto + pergunta -> texto (o modelo do chat, se ele enxerga imagem)
 // O arquivo de entrada passa pelas travas de src/imagens.js (segredos, formato, tamanho). A saída é SEMPRE um
 // arquivo novo (nunca sobrescreve: "-2", "-3"...) e nunca dentro das áreas protegidas do gemini-code.
@@ -71,31 +72,50 @@ function rodar(arquivo, args, { timeoutMs = TIMEOUT_MAGICK_MS } = {}) {
 }
 
 /**
- * Argumentos do ImageMagick para melhorar uma foto: endireita pela orientação da câmera, estica o contraste,
- * um pouco mais de cor, reduz ruído leve e dá nitidez. O formato vai explícito ("jpeg:arquivo") para o
- * ImageMagick não adivinhar o tipo pelo conteúdo (é por aí que entram os formatos perigosos dele).
+ * Argumentos do ImageMagick para melhorar uma foto: só o primeiro quadro (um GIF animado vira uma foto), endireitada
+ * pela orientação da câmera, e a receita de src/clarear.js. v0.67.0: com as medidas da foto (`medidas`, de
+ * clarear.medir), a receita sai delas — clareia a foto escura, tira o granulado, o véu e o contraluz; sem medidas, a
+ * receita fixa de antes. O formato vai explícito ("jpeg:arquivo") para o ImageMagick não adivinhar o tipo pelo
+ * conteúdo (é por aí que entram os formatos perigosos dele).
  */
-function argsMelhorar(entrada, saida, { ampliar = 1 } = {}) {
+function argsMelhorar(entrada, saida, { ampliar = 1, medidas = null, intensidade = 'normal' } = {}) {
   const coderIn = CODER[path.extname(entrada).toLowerCase()];
   const coderOut = CODER[path.extname(saida).toLowerCase()];
   if (!coderIn || !coderOut) throw new Error('use .png, .jpg, .webp ou .gif');
-  const fator = Number(ampliar);
-  const resize = fator > 1 ? ['-filter', 'Lanczos', '-resize', `${Math.min(4, fator) * 100}%`] : [];
-  // v0.53.3: "-clamp" depois das contas de cor — num ImageMagick com HDRI (o 7 do Termux) os valores não são cortados
-  // sozinhos entre um passo e outro; no 6 sem HDRI, não muda nada
-  return [`${coderIn}:${entrada}`, '-auto-orient', ...resize, '-auto-level', '-modulate', '100,108', '-clamp', '-enhance',
-    '-unsharp', '0x0.8+0.8+0.01', '-clamp', '-quality', '92', `${coderOut}:${saida}`];
+  const { ops } = require('./clarear').receita(medidas, { intensidade, ampliar });
+  // v0.53.3: "-clamp" depois das contas de cor (está na receita) — num ImageMagick com HDRI (o 7 do Termux) os
+  // valores não são cortados sozinhos entre um passo e outro; no 6 sem HDRI, não muda nada
+  return [`${coderIn}:${entrada}`, '-delete', '1--1', '-auto-orient', ...ops, '-quality', '92', `${coderOut}:${saida}`];
 }
 
-async function melhorarLocal(arquivo, { saida, ampliar, magick = acharMagick(), cwd } = {}) {
+/**
+ * Melhora sem IA (ImageMagick). v0.67.0: mede a foto antes (src/clarear.js), monta a receita pelas medidas e mede o
+ * resultado: devolve o que foi feito (`passos`) e o antes e depois (`resumo`: "luz média 25% → 53%, granulado ...").
+ * Se a medida falhar, usa a receita fixa e avisa.
+ */
+async function melhorarLocal(arquivo, { saida, ampliar, intensidade = 'normal', magick = acharMagick(), cwd } = {}) {
   if (!magick) throw new Error('para melhorar sem IA, instale o ImageMagick (Termux: pkg install imagemagick; Debian/Ubuntu: sudo apt install imagemagick) — ou use o modo com IA.');
+  const clarear = require('./clarear');
+  if (!clarear.INTENSIDADES[intensidade]) throw new Error(`intensidade: use ${Object.keys(clarear.INTENSIDADES).join(', ')}.`);
   const entrada = path.resolve(cwd || process.cwd(), arquivo);
   require('./imagens').lerImagem(entrada); // mesmas travas da entrada (segredo, formato, tamanho)
   const ext = path.extname(entrada).toLowerCase() === '.gif' ? '.png' : path.extname(entrada).toLowerCase();
   const destino = destinoNovo({ saida, base: entrada, sufixo: '-melhorada', ext, cwd });
-  await rodar(magick, argsMelhorar(entrada, destino, { ampliar }));
+  let medidas = null;
+  let aviso = '';
+  try {
+    medidas = await clarear.medir(magick, entrada);
+  } catch (e) {
+    aviso = `não deu para medir a foto (${String(e.message).slice(0, 200)}); usei a receita fixa`;
+  }
+  const { passos } = clarear.receita(medidas, { intensidade, ampliar });
+  await rodar(magick, argsMelhorar(entrada, destino, { ampliar, medidas, intensidade }));
   if (!fs.existsSync(destino)) throw new Error('o ImageMagick terminou sem criar a imagem.');
-  return { arquivo: destino, modo: 'local' };
+  let resumo = '';
+  if (medidas) {
+    try { resumo = clarear.resumo(medidas, await clarear.medir(magick, destino)); } catch { /* a foto saiu; a medida depois só informa */ }
+  }
+  return { arquivo: destino, modo: 'local', passos, resumo, ...(aviso ? { aviso } : {}) };
 }
 
 async function salvarDaIa(inlineData, opcoes) {
@@ -133,10 +153,10 @@ async function editar(arquivo, instrucao, { saida, cwd, generateImage = (o) => r
   return { arquivo: await salvarDaIa(img, { saida, base: entrada, sufixo, cwd }), modo: 'ia' };
 }
 
-/** modo: "auto" (local se houver ImageMagick, senão IA), "local" ou "ia". */
-async function melhorar(arquivo, { modo = 'auto', saida, ampliar, cwd, generateImage, magick = acharMagick() } = {}) {
+/** modo: "auto" (local se houver ImageMagick, senão IA), "local" ou "ia". intensidade (local): leve, normal ou forte. */
+async function melhorar(arquivo, { modo = 'auto', saida, ampliar, intensidade, cwd, generateImage, magick = acharMagick() } = {}) {
   const usarLocal = modo === 'local' || (modo === 'auto' && magick);
-  if (usarLocal) return melhorarLocal(arquivo, { saida, ampliar, magick, cwd });
+  if (usarLocal) return melhorarLocal(arquivo, { saida, ampliar, intensidade: intensidade || 'normal', magick, cwd });
   return editar(arquivo, INSTRUCAO_MELHORAR, { saida, cwd, generateImage, sufixo: '-melhorada' });
 }
 

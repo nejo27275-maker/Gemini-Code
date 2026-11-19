@@ -446,7 +446,8 @@ gemini-code compras ifood
 **Imagem, vídeo e câmera**:
 
 ```bash
-gemini-code imagem melhorar foto.jpg                  # sem IA (ImageMagick): mais nítida, cores e contraste; --ampliar 2
+gemini-code imagem melhorar foto.jpg                  # sem IA (ImageMagick): mede e clareia a escura, tira granulado,
+                                                      # névoa e contraluz; --intensidade leve|forte, --ampliar 2 (docs/CLAREAR.md)
 gemini-code imagem melhorar foto.jpg --modo ia        # com o modelo de imagem do Gemini
 gemini-code imagem editar foto.jpg "tire o fundo"     # com IA
 gemini-code imagem gerar "um gato astronauta"         # com IA

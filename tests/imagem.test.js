@@ -29,7 +29,10 @@ test('ImageMagick: formato explícito na entrada e na saída; ampliar só quando
   assert.equal(a[0], 'jpeg:/x/foto.jpg');
   assert.equal(a[a.length - 1], 'png:/x/foto-melhorada.png');
   assert.ok(!a.includes('-resize'));
-  assert.deepEqual(im.argsMelhorar('/x/a.png', '/x/b.png', { ampliar: 9 }).slice(1, 6), ['-auto-orient', '-filter', 'Lanczos', '-resize', '400%']);
+  // v0.67.0: só o primeiro quadro, endireitada, e a receita (src/clarear.js); ampliar vem depois da luz, no máximo 4x
+  const amp = im.argsMelhorar('/x/a.png', '/x/b.png', { ampliar: 9 });
+  assert.deepEqual(amp.slice(1, 4), ['-delete', '1--1', '-auto-orient']);
+  assert.equal(amp[amp.indexOf('-resize') + 1], '400%');
   assert.throws(() => im.argsMelhorar('/x/a.svg', '/x/b.png'), /use \.png/);
 });
 

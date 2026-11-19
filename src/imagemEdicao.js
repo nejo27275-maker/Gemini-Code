@@ -73,6 +73,11 @@ const lista = (o) => Object.keys(o).join(', ');
 function normalizarReceita(r = {}, { cwd = process.cwd() } = {}) {
   const tem = (k) => r[k] !== undefined && r[k] !== null && r[k] !== '';
   const x = { enquadrar: 'fundo-desfocado', qualidade: 'normal', tirarLocalizacao: r.manter_localizacao !== true, melhorar: r.melhorar === true };
+  if (tem('intensidade')) {
+    const { INTENSIDADES } = require('./clarear');
+    if (!INTENSIDADES[r.intensidade]) throw new Error(`intensidade: use ${lista(INTENSIDADES)}.`);
+    x.intensidade = r.intensidade;
+  }
   if (tem('formato') && String(r.formato).toLowerCase() !== 'original') {
     const f = String(r.formato).toLowerCase();
     x.formato = FORMATOS[f] ? f : APELIDOS_FORMATO[f];
@@ -137,7 +142,7 @@ function quebrarLinhas(texto, max) {
  * sRGB logo depois de ler; `manterPerfil` (sem como converter) tira a localização mas deixa o perfil de cor.
  * @returns {{args: string[], largura: number, altura: number, passos: string[]}}
  */
-function montarArgs(entrada, saida, x, { w, h, fonte = null, alturaMarca = 0, srgb = null, perfil = '', manterPerfil = false } = {}) {
+function montarArgs(entrada, saida, x, { w, h, fonte = null, alturaMarca = 0, srgb = null, perfil = '', manterPerfil = false, melhoria = null } = {}) {
   const coderIn = imagem.CODER[path.extname(entrada).toLowerCase()];
   const coderOut = imagem.CODER[path.extname(saida).toLowerCase()];
   if (!coderIn || !coderOut) throw new Error('use .png, .jpg, .webp ou .gif');
@@ -146,7 +151,13 @@ function montarArgs(entrada, saida, x, { w, h, fonte = null, alturaMarca = 0, sr
   const a = [`${coderIn}:${entrada}`, '-delete', '1--1', '-auto-orient'];
   const nome = perfilCor.nomeDoPerfil(perfil) || 'outro perfil de cor';
   if (srgb) { a.push('-profile', srgb); passos.push(`cores convertidas de ${nome} para sRGB (o padrão da internet)`); }
-  if (x.melhorar) { a.push('-auto-level', '-modulate', '100,108', C, '-enhance', '-unsharp', '0x0.8+0.8+0.01', C); passos.push('melhorada (luz, cor e nitidez)'); }
+  // v0.67.0: o "melhorar" usa a receita medida (src/clarear.js, `melhoria`, que o ajustar mede para cada foto); sem
+  // ela, a receita fixa de antes
+  if (x.melhorar) {
+    const r = melhoria || require('./clarear').receita(null);
+    a.push(...r.ops);
+    passos.push(melhoria ? `melhorada (${r.passos.join(', ')})` : 'melhorada (luz, cor e nitidez)');
+  }
   if (x.cor) { a.push(...CORES[x.cor]); passos.push(`cor "${x.cor}"`); }
   if (x.brilho !== undefined || x.contraste !== undefined) {
     const b = Math.round((x.brilho || 0) * 40);
@@ -266,6 +277,16 @@ async function planoCor(magick, perfil, tmp) {
   return (await temLcms(magick)) ? { srgb: tmp.caminho(), perfil } : { manterPerfil: true, perfil };
 }
 
+/** v0.67.0: a receita do "melhorar" pelas medidas da foto (src/clarear.js); null se a medida falhar (fica a fixa). */
+async function receitaMedida(magick, entrada, intensidade = 'normal') {
+  const clarear = require('./clarear');
+  try {
+    return clarear.receita(await clarear.medir(magick, entrada), { intensidade });
+  } catch {
+    return null;
+  }
+}
+
 /** Edita uma foto (ou várias, em lote) com a receita. @returns {Promise<{arquivos: Array<{arquivo, largura, altura}>, passos}>} */
 async function ajustar(fotos, receita = {}, { saida, cwd = process.cwd(), magick = imagem.acharMagick() } = {}) {
   if (!magick) throw new Error('para editar fotos sem IA, instale o ImageMagick (Termux: pkg install imagemagick; Debian/Ubuntu: sudo apt install imagemagick).');
@@ -290,7 +311,8 @@ async function ajustar(fotos, receita = {}, { saida, cwd = process.cwd(), magick
       const { w, h, perfil } = await medidas(magick, entrada);
       const larguraFinal = x.formato ? FORMATOS[x.formato].w : w;
       const alturaMarca = logo ? Math.round((larguraFinal * x.tamanhoMarca * logo.h) / logo.w) : 0;
-      const plano = montarArgs(entrada, destino, x, { w, h, fonte, alturaMarca, ...(await planoCor(magick, perfil, tmp)) });
+      const melhoria = x.melhorar ? await receitaMedida(magick, entrada, x.intensidade) : null;
+      const plano = montarArgs(entrada, destino, x, { w, h, fonte, alturaMarca, melhoria, ...(await planoCor(magick, perfil, tmp)) });
       await imagem.rodar(magick, plano.args);
       if (!fs.existsSync(destino)) throw new Error('o ImageMagick terminou sem criar a foto.');
       feitos.push({ arquivo: destino, largura: plano.largura, altura: plano.altura, passos: plano.passos });

@@ -91,6 +91,8 @@ gemini-code imagem ajustar foto.jpg --qualidade leve                # menor, par
   - `youtube`: capa, 1280x720.
 - **Enquadrar:** como no vídeo.
 - **Ajustes:** as mesmas cores do vídeo, mais `--nitidez 0..3` e `--melhorar`, que corrige luz, cor e nitidez sozinho.
+  Desde a v0.67.0, o `--melhorar` mede a foto antes: clareia a escura, tira o granulado, o véu e o contraluz
+  (`--intensidade leve|normal|forte`; veja [CLAREAR.md](CLAREAR.md)).
 - **Localização:** por padrão, a foto sai **sem a localização e sem os dados da câmera** (EXIF), depois de ser endireitada. Para manter, use `--manter-localizacao`.
 - **Marca d'água no canto:** o texto daquele lado sobe para não ficar em cima dela.
 

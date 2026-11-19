@@ -150,7 +150,9 @@ test('ajustar de verdade: feed com fundo desfocado, cor, textos com @ e %, marca
   assert.match(r.arquivos[0].arquivo, /praia-editada\.jpg$/);
   assert.deepEqual(tamanho(r.arquivos[0].arquivo), [1080, 1350]);
   assert.equal(fs.readFileSync(r.arquivos[0].arquivo).subarray(0, 3).toString('hex'), 'ffd8ff');
-  assert.deepEqual(r.passos.slice(0, 3), ['melhorada (luz, cor e nitidez)', 'cor "vivo"', 'formato feed do Instagram (4:5, 1080x1350) com fundo desfocado']);
+  // v0.67.0: o "melhorar" mede a foto e diz o que fez (src/clarear.js)
+  assert.match(r.passos[0], /^melhorada \(.+\)$/);
+  assert.deepEqual(r.passos.slice(1, 3), ['cor "vivo"', 'formato feed do Instagram (4:5, 1080x1350) com fundo desfocado']);
   const r2 = await ie.ajustar(f, { formato: 'quadrado' }, { cwd: PROJ });
   assert.match(r2.arquivos[0].arquivo, /praia-editada-2\.jpg$/, 'nunca sobrescreve');
   assert.deepEqual(tamanho(r2.arquivos[0].arquivo), [1080, 1080]);
