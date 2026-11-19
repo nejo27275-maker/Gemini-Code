@@ -31,6 +31,9 @@ gemini-code adb digitar "oi, tudo bem?"
   ("watsap") vira sugestão e não abre nada.
 - **A pergunta mostra o app de verdade** ("abrir o app WhatsApp (com.whatsapp)"). As regras escritas com o pacote
   valem para o nome também, por exemplo `gemini-code config negar "adb(abrir_app com.nu.production)"`.
+- **Abrir um link num app pelo nome (v0.69.0):** "abre esse vídeo no YouTube" (`abrir_link` com o app "YouTube").
+- **Só o jeito de um nome:** letras, números, espaço e `. , + & ' ( ) ! -`. Um nome com `;`, `$`, crase ou `|` é
+  recusado antes de qualquer coisa chegar ao aparelho.
 - **Desinstalar e apagar os dados continuam só com o pacote:** um nome nunca escolhe o que apagar.
 - **Uma rotina guarda o pacote,** para abrir sempre o mesmo app. Se você escrever o nome, o erro já diz o pacote.
 

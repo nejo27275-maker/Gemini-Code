@@ -165,13 +165,24 @@ test('abrir pelo nome: vários possíveis ou nenhum não abrem nada (e dizem os 
   assert.match(await run({ acao: 'abrir_app', app: 'x'.repeat(200) }, proibido), /longo demais/);
 });
 
-test('abrir pelo nome: o nome nunca chega ao shell do aparelho (uma "injeção" no nome vira só uma busca)', async () => {
-  for (const app of ['x; reboot', 'whatsapp && reboot', '$(reboot)', "a' ; reboot ; '"]) {
+test('abrir pelo nome: o nome nunca chega ao shell do aparelho (uma "injeção" é recusada ou vira só uma busca)', async () => {
+  for (const app of ['x; reboot', 'whatsapp && reboot', '$(reboot)', "a' ; reboot ; '", '`reboot`', 'a|reboot', '-x', 'zap\nreboot']) {
     fs.writeFileSync(DEVICE_LOG, '');
     const r = await run({ acao: 'abrir_app', app }, proibido);
-    assert.match(r, /não achei o app|mais de um app/, app);
-    assert.deepEqual(noAparelho(), [['pm', 'list', 'packages']], `só a lista: ${app}`);
+    assert.match(r, /não achei o app|mais de um app|"app" inválido/, app);
+    assert.ok(noAparelho().every((c) => c[0] === 'pm' && c[1] === 'list'), `no máximo a lista: ${app} → ${JSON.stringify(noAparelho())}`);
   }
+  // os nomes de verdade passam pelo jeito de nome
+  for (const nome of ['WhatsApp', 'Mercado Pago', 'Disney+', 'C6 Bank', '99', 'gov.br', 'Configurações', "McDonald's", 'Itaú']) assert.ok(A.NOME_OK.test(nome), nome);
+});
+
+test('abrir_link pelo nome do app: "abre esse vídeo no YouTube" acha o pacote antes de perguntar', async () => {
+  const perguntas = [];
+  const r = await run({ acao: 'abrir_link', link: 'https://www.youtube.com/watch?v=abc', app: 'YouTube' }, async (q) => { perguntas.push(q); return 's'; });
+  assert.equal(r, 'Link aberto no aparelho em YouTube (com.google.android.youtube): https://www.youtube.com/watch?v=abc');
+  assert.match(perguntas[0], /abrir o link https:\/\/www\.youtube\.com\/watch\?v=abc no app YouTube \(com\.google\.android\.youtube\)/);
+  assert.deepEqual(noAparelho().at(-1).slice(-2), ['-p', 'com.google.android.youtube']);
+  assert.match(await run({ acao: 'abrir_link', link: 'https://x.com/', app: 'app que não existe' }, proibido), /não achei o app/);
 });
 
 test('abrir pelo nome: as regras "permitir" e "negar" escritas com o PACOTE valem para o nome', async () => {

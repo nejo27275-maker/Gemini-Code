@@ -559,6 +559,13 @@
     pararDeFalar();
     location.href = `/design#t=${encodeURIComponent(token)}`;
   });
+  // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA), com a mesma chave
+  $('btn-dia').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/dia#t=${encodeURIComponent(token)}`;
+  });
   // v0.61.0: o xadrez (jogar e aprender), com a mesma chave (a IA da página vê o tabuleiro)
   $('btn-xadrez').addEventListener('click', (ev) => {
     if (!token) return;

@@ -13,7 +13,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const http = require('http');
 const crypto = require('crypto');
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-google-'));
 process.env.HOME = HOME;
@@ -33,102 +32,13 @@ const ESC = String.fromCodePoint(27);
 const BEL = String.fromCodePoint(7);
 const ZWSP = String.fromCodePoint(0x200b);
 
-const CLIENTE = { id: '123456789012-abcdefgh12345678.apps.googleusercontent.com', segredo: 'GOCSPX-segredoDoCliente_123' };
+const { CLIENTE, b64url, resposta, googleFalso, visitar, contaConectada: conectar } = require('./fixtures/googleFalso');
 const JSON_CLIENTE = JSON.stringify({ installed: { client_id: CLIENTE.id, client_secret: CLIENTE.segredo, redirect_uris: ['http://localhost'] } });
 let n = 0;
 const arquivoNovo = () => path.join(HOME, '.gemini-code', 'google', `t${++n}`, 'google.json');
-const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const gmailB64 = (t, enc = 'utf8') => b64url(Buffer.from(t, enc));
-
-/** Uma resposta como a do fetch. */
-function resposta(status, corpo, cabecalhos = {}) {
-  const texto = typeof corpo === 'string' ? corpo : JSON.stringify(corpo);
-  return { ok: status >= 200 && status < 300, status, headers: new Headers(cabecalhos), json: async () => JSON.parse(texto), text: async () => texto };
-}
-
-/**
- * O "Google" falso: o token, a revogação, o Gmail, a Agenda e as Tarefas. Guarda cada pedido para conferir.
- * `opcoes.escopo` é o que o "consentimento" devolve; `opcoes.renovacao` decide a renovação.
- */
-function googleFalso(opcoes = {}) {
-  const pedidos = [];
-  const estado = { acessos: 0, revogados: [], codigos: new Map(), ...opcoes };
-  const fetchFn = async (url, o = {}) => {
-    pedidos.push({ url: String(url), o });
-    const u = new URL(url);
-    if (u.href === C.TOKEN) {
-      const b = new URLSearchParams(o.body);
-      if (b.get('client_id') !== CLIENTE.id || b.get('client_secret') !== CLIENTE.segredo) return resposta(401, { error: 'invalid_client', error_description: 'segredo-que-nao-pode-vazar' });
-      if (b.get('grant_type') === 'authorization_code') {
-        const esperado = estado.codigos.get(b.get('code'));
-        if (!esperado) return resposta(400, { error: 'invalid_grant', error_description: 'codigo-desconhecido' });
-        // o PKCE de verdade: o desafio da URL de autorizar é o SHA-256 do verificador mandado aqui
-        if (b64url(crypto.createHash('sha256').update(b.get('code_verifier') || '').digest()) !== esperado.desafio) return resposta(400, { error: 'invalid_grant' });
-        if (b.get('redirect_uri') !== esperado.retorno) return resposta(400, { error: 'redirect_uri_mismatch' });
-        estado.acessos++;
-        return resposta(200, {
-          access_token: `ya29.acesso-${estado.acessos}`, expires_in: 3599, token_type: 'Bearer',
-          ...(estado.semRenovacao ? {} : { refresh_token: '1//renovacao-secreta' }),
-          scope: estado.escopo || Object.values(C.ESCOPOS).join(' '),
-        });
-      }
-      if (b.get('grant_type') === 'refresh_token') {
-        if (estado.renovacao === 'invalid_grant' || b.get('refresh_token') !== '1//renovacao-secreta') return resposta(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
-        estado.acessos++;
-        return resposta(200, { access_token: `ya29.acesso-${estado.acessos}`, expires_in: 3599 });
-      }
-      return resposta(400, { error: 'unsupported_grant_type' });
-    }
-    if (u.href === C.REVOGAR) {
-      if (estado.revogarFalha) throw new TypeError('fetch failed');
-      estado.revogados.push(new URLSearchParams(o.body).get('token'));
-      return resposta(200, {});
-    }
-    const auth = o.headers && o.headers.authorization;
-    if (!/^Bearer ya29\./.test(auth || '')) return resposta(401, { error: { code: 401 } });
-    if (estado.recusarAcesso && auth === `Bearer ${estado.recusarAcesso}`) return resposta(401, { error: { code: 401 } });
-    if (estado.rotas) for (const [re, f] of estado.rotas) if (re.test(u.href)) return f(u, o);
-    return resposta(404, { error: { code: 404 } });
-  };
-  return { fetchFn, pedidos, estado };
-}
-
-/** Simula o navegador voltando do Google para o endereço de retorno (um GET de verdade no 127.0.0.1). */
-function visitar(url, { host, metodo = 'GET' } = {}) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(url);
-    const req = http.request({ hostname: u.hostname, port: u.port, path: `${u.pathname}${u.search}`, method: metodo, headers: host ? { host } : {} }, (res) => {
-      let corpo = '';
-      res.setEncoding('utf8');
-      res.on('data', (c) => { corpo += c; });
-      res.on('end', () => resolve({ status: res.statusCode, corpo, headers: res.headers }));
-    });
-    req.on('error', reject);
-    req.end();
-  });
-}
-
-/** Uma conta conectada (pelo entrar de verdade, com o navegador simulado). */
-async function contaConectada(opcoes = {}) {
-  const g = googleFalso(opcoes);
-  let agora = Date.UTC(2026, 10, 19, 13, 0);
-  const conta = C.criarConta({ arquivo: arquivoNovo(), fetchFn: g.fetchFn, agora: () => agora });
-  conta.configurar(CLIENTE);
-  const r = await conta.entrar({
-    servicos: opcoes.servicos,
-    abrirUrl: async (url) => {
-      const a = new URL(url);
-      const codigo = `4/0Ab-codigo_${crypto.randomBytes(6).toString('hex')}`;
-      g.estado.codigos.set(codigo, { desafio: a.searchParams.get('code_challenge'), retorno: a.searchParams.get('redirect_uri') });
-      const volta = new URL(a.searchParams.get('redirect_uri'));
-      volta.searchParams.set('state', a.searchParams.get('state'));
-      volta.searchParams.set('code', codigo);
-      g.ultimaVolta = await visitar(volta.href);
-      return true;
-    },
-  });
-  return { g, conta, r, avancar: (ms) => { agora += ms; } };
-}
+/** Uma conta conectada (pelo entrar de verdade, com o navegador simulado), num arquivo novo. */
+const contaConectada = (opcoes = {}) => conectar({ arquivo: arquivoNovo(), ...opcoes });
 
 // ---------------------------------------------------------------------------
 // O cliente, os serviços e o endereço de autorizar
@@ -465,7 +375,8 @@ test('Agenda: o período (hoje, amanhã, semana, mês, de/até), com a mesma lei
   const agora = new Date(2026, 10, 19, 10, 30); // qui 19/11/2026 10:30
   const d = (y, m, dia, h = 0, mi = 0) => new Date(y, m - 1, dia, h, mi).getTime();
   const p = (o) => { const r = S.periodo({ ...o, agora }); return [r.ini.getTime(), r.fim.getTime(), r.rotulo]; };
-  assert.deepEqual(p({ periodo: 'hoje' }), [agora.getTime(), d(2026, 11, 20), 'hoje']);
+  // v0.69.0: "hoje" é o dia inteiro (antes começava agora e a manhã sumia)
+  assert.deepEqual(p({ periodo: 'hoje' }), [d(2026, 11, 19), d(2026, 11, 20), 'hoje']);
   assert.deepEqual(p({ periodo: 'Amanhã' }), [d(2026, 11, 20), d(2026, 11, 21), 'amanhã']);
   assert.deepEqual(p({}), [agora.getTime(), d(2026, 11, 27), 'nos próximos 7 dias']);
   assert.deepEqual(p({ periodo: 'mes' }), [agora.getTime(), d(2026, 12, 20), 'nos próximos 30 dias']);

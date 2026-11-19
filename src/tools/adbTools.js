@@ -89,7 +89,7 @@ const declarations = [
         },
         alvo: { type: 'string', description: 'Aparelho: serial USB, "ip" ou "ip:porta" (padrão adbSerial do config; conectar/tcpip usam o ip; parear usa o ip:porta DE PAREAMENTO, que é outra porta).' },
         codigo: { type: 'string', description: 'parear: código de 6 dígitos mostrado no aparelho.' },
-        app: { type: 'string', description: 'abrir_app/fechar_app: o NOME do app como a pessoa fala ("WhatsApp", "Nubank", "configurações") ou o pacote (com.netflix.ninja); desinstalar/limpar: só o pacote; em abrir_link, o pacote que abre o endereço (opcional).' },
+        app: { type: 'string', description: 'abrir_app/fechar_app: o NOME do app como a pessoa fala ("WhatsApp", "Nubank", "configurações") ou o pacote (com.netflix.ninja); desinstalar/limpar: só o pacote; em abrir_link, o app que abre o endereço (o nome, ex.: "YouTube", ou o pacote; opcional).' },
         link: { type: 'string', description: 'abrir_link: endereço http:// ou https:// (ex.: https://www.youtube.com/watch?v=...).' },
         arquivo: { type: 'string', description: 'instalar: caminho do .apk; tela: .png NOVO onde salvar (padrão: ./tela-<hora>.png).' },
         tecla: { type: 'string', description: `tecla: ${Object.keys(TECLAS).join(', ')}, ou um KEYCODE_* / número.` },
@@ -208,7 +208,7 @@ function descreverAcao(acao, args, alvo, nomeDoApp = '') {
     case 'desconectar': return `desconectar ${args.alvo || '(todos)'}`;
     case 'tcpip': return `ligar o adb por Wi-Fi na porta ${args.porta || loadConfig().adbPorta}${onde}`;
     case 'abrir_app': return `abrir o app ${app}${onde}`;
-    case 'abrir_link': return `abrir o link ${args.link}${args.app ? ` no app ${args.app}` : ''}${onde}`;
+    case 'abrir_link': return `abrir o link ${args.link}${args.app ? ` no app ${app}` : ''}${onde}`;
     case 'fechar_app': return `fechar o app ${app}${onde}`;
     case 'instalar': return `instalar ${args.arquivo}${onde}`;
     case 'desinstalar': return `DESINSTALAR o app ${args.app}${onde}`;
@@ -247,9 +247,11 @@ async function execute(name, args = {}, deps = {}) {
   // pacote ANTES da confirmação: a pergunta mostra o app de verdade, e as regras "permitir" e "negar" (escritas com o
   // pacote) valem do mesmo jeito. Com mais de um possível, não chuta.
   let nomeDoApp = '';
-  if ((acao === 'abrir_app' || acao === 'fechar_app') && typeof a.app === 'string' && a.app.trim() && !PACOTE_OK.test(a.app.trim())) {
+  // v0.69.0: o abrir_link também ("abre esse vídeo no YouTube"): o app que abre o endereço pelo nome
+  if (['abrir_app', 'fechar_app', 'abrir_link'].includes(acao) && typeof a.app === 'string' && a.app.trim() && !PACOTE_OK.test(a.app.trim())) {
     const appsAndroid = require('../appsAndroid');
     if (a.app.length > appsAndroid.MAX_NOME) return 'Erro: "app" longo demais (o nome do app, ex.: "WhatsApp", ou o pacote).';
+    if (!appsAndroid.NOME_OK.test(a.app.trim())) return 'Erro: "app" inválido: use o nome do app (ex.: "WhatsApp", "YouTube") ou o pacote (ex.: com.whatsapp).';
     try {
       const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('pm', 'list', 'packages')));
       if (r.erro) return r.erro;
@@ -355,8 +357,9 @@ async function execute(name, args = {}, deps = {}) {
         if (a.app !== undefined && !PACOTE_OK.test(String(a.app))) return 'Erro: "app" inválido (ex.: com.google.android.youtube.tv).';
         const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('am', 'start', '-a', 'android.intent.action.VIEW', '-d', link, ...(a.app ? ['-p', a.app] : []))));
         if (r.erro) return r.erro;
-        if (/^Error|unable to resolve|Exception/im.test(`${r.stdout}\n${r.stderr}`)) return `Erro: o aparelho não abriu o link (nenhum app aceitou ${a.app ? `em ${a.app}` : 'esse endereço'}).`;
-        return `Link aberto no aparelho: ${link}`;
+        const noApp = nomeDoApp && nomeDoApp !== a.app ? `${nomeDoApp} (${a.app})` : a.app;
+        if (/^Error|unable to resolve|Exception/im.test(`${r.stdout}\n${r.stderr}`)) return `Erro: o aparelho não abriu o link (nenhum app aceitou ${a.app ? `em ${noApp}` : 'esse endereço'}).`;
+        return `Link aberto no aparelho${a.app ? ` em ${noApp}` : ''}: ${link}`;
       }
       case 'fechar_app':
         if (!PACOTE_OK.test(String(a.app || ''))) return 'Erro: informe "app" (o nome, ex.: "WhatsApp", ou o pacote).';

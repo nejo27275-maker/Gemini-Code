@@ -12,6 +12,9 @@ const { semAcentos } = require('./datas');
 
 const PACOTE_OK = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
 const MAX_NOME = 80;
+// v0.69.0: o jeito de um nome de app ("WhatsApp", "Mercado Pago", "Disney+", "C6 Bank", "99"): começa com letra ou
+// número; ";", "$", "`", "|", "<" e companhia nunca são de um nome (e o nome nunca vai ao aparelho, de qualquer jeito)
+const NOME_OK = /^[\p{L}\p{N}][\p{L}\p{N} .,+&'()!-]{0,79}$/u;
 
 // [nome, [jeitos de falar, já sem acento, espaço nem pontuação], [pacotes, na ordem de preferência]]
 const LISTA = [
@@ -195,4 +198,4 @@ function listaParaPessoa(pacotes) {
   return [...conhecidos.sort((a, b) => a.localeCompare(b, 'pt-BR')), ...outros.sort()];
 }
 
-module.exports = { CONHECIDOS, PACOTE_OK, MAX_NOME, chave, nomeDoPacote, pacotesConhecidos, distancia, resolver, listaParaPessoa };
+module.exports = { CONHECIDOS, PACOTE_OK, MAX_NOME, NOME_OK, chave, nomeDoPacote, pacotesConhecidos, distancia, resolver, listaParaPessoa };

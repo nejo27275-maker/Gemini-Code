@@ -42,6 +42,9 @@
 // v0.67.0: o estúdio de música (/musica): compor no quadriculado, tocar e exportar (WAV, MIDI) com o sintetizador do
 // musica-nucleo.js, copiar um instrumento de uma gravação e ver um áudio (tudo na página). A pergunta à IA leva a
 // música aberta (conferida pelo núcleo) e liga a ferramenta "musica"; a que ela compuser chega no evento "musica".
+// v0.69.0: "Meu dia" (/dia): a agenda de hoje e de amanhã (todas as agendas marcadas), as tarefas e os e-mails não
+// lidos do Google da pessoa, SEM IA (/api/google/*: nada disto vai para o modelo); o compromisso novo vira o link do
+// Google Agenda preenchido (a pessoa toca e salva) e o "Conectar" faz o mesmo entrar do terminal.
 // v0.66.0: o modo treino (/treino): montar o treino pelo treinador (src/futebol.js) ou à mão, levar ao campo com
 // cronômetro e apito (tudo na página: o tempo corre mesmo sem o servidor), e anotar a PSE no fim (/api/treino/*, o
 // registro em TREINOS_DIR). A pergunta à IA leva o treino aberto (conferido por treino-nucleo.js) e liga a ferramenta
@@ -98,6 +101,10 @@ const ARQUIVOS = Object.freeze({
   '/musica.js': ['musica.js', JS],
   '/musica.css': ['musica.css', CSS],
   '/musica-nucleo.js': ['musica-nucleo.js', JS],
+  // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA)
+  '/dia': ['dia.html', HTML],
+  '/dia.js': ['dia.js', JS],
+  '/dia.css': ['dia.css', CSS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
 });
@@ -107,7 +114,7 @@ const ICONES = Object.freeze({
   // v0.63.0: os atalhos do app instalado (segurar o ícone) com o desenho de cada página
   '/icone-xadrez-192.png': [192, false, 'xadrez'], '/icone-biblia-192.png': [192, false, 'biblia'],
   '/icone-automacoes-192.png': [192, false, 'automacoes'], '/icone-treino-192.png': [192, false, 'treino'],
-  '/icone-musica-192.png': [192, false, 'musica'],
+  '/icone-musica-192.png': [192, false, 'musica'], '/icone-dia-192.png': [192, false, 'dia'],
 });
 const CSP = [
   // v0.51.0: blob: nas imagens — a prévia da foto (a que você escolheu, ou a que veio da API com a chave) é um blob local
@@ -729,6 +736,7 @@ function criarServidorSite({
   ligarServico = () => require('../servicoRotinas').ligarEmSegundoPlano(),
   conversas = null,
   treinos = null,
+  google = null,
 } = {}) {
   const { paraExibir, semControlesInvisiveis } = require('../ui/textoSeguro');
   // v0.52.0: as sugestões do aliado (ex.: o "treinador"); texto guardado pelo usuário, mas limpo e curto mesmo assim
@@ -1040,6 +1048,7 @@ function criarServidorSite({
     if (caminho.startsWith('/api/conversas/')) return rotaConversas(res, caminho.slice('/api/conversas/'.length), corpo);
     if (caminho.startsWith('/api/treino/')) return rotaTreino(res, caminho.slice('/api/treino/'.length), corpo);
     if (caminho.startsWith('/api/plugins/')) return rotaPlugins(res, caminho.slice('/api/plugins/'.length), corpo);
+    if (caminho.startsWith('/api/google/')) return rotaGoogle(res, caminho.slice('/api/google/'.length), corpo);
     return json(res, 404, { erro: 'não encontrado' });
   }
 
@@ -1174,6 +1183,115 @@ function criarServidorSite({
       }
     } catch (e) {
       return json(res, e.status || 400, { erro: semControlesInvisiveis(String((e && e.message) || e)).slice(0, 300), ...(e.precisaConfirmar ? { precisaConfirmar: true } : {}) });
+    }
+    return json(res, 404, { erro: 'não encontrado' });
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.69.0: "Meu dia" — o Google da pessoa na página, SEM IA (nada disto vai para o modelo): o estado da conta, o dia
+  // (a agenda de hoje e de amanhã, as tarefas, os e-mails não lidos), o link de um compromisso novo (a pessoa toca e
+  // salva no Google Agenda) e o "Conectar" (o mesmo entrar do terminal: o retorno no 127.0.0.1 com PKCE; a página
+  // mostra o link, e o toque da pessoa abre o Google). Os textos de fora já chegam limpos de src/google/servicos.js.
+  // ---------------------------------------------------------------------------
+  let contaGoogleCache = null;
+  const contaGoogle = () => (google && google.conta) || contaGoogleCache || (contaGoogleCache = require('../google/conta').criarConta());
+  const apiGoogle = (c) => require('../google/servicos').criarApi(c, google && google.fetchFn ? { fetchFn: google.fetchFn } : {});
+  let entrandoGoogle = null; // { url } enquanto o entrar espera a volta do Google (um por vez)
+  let ultimoEntrarGoogle = null; // { ok, erro?, servicos?, faltaram? } do último entrar pela página
+  const textoDeErro = (e) => semControlesInvisiveis(String((e && e.message) || e)).replace(/Bearer\s+\S+/g, 'Bearer ***').slice(0, 300);
+  function estadoGoogle() {
+    const e = contaGoogle().estado();
+    return {
+      configurado: e.configurado, conectado: e.conectado, servicos: e.servicos, conta: semControlesInvisiveis(e.conta || ''),
+      entrando: Boolean(entrandoGoogle), ...(ultimoEntrarGoogle ? { ultimo: ultimoEntrarGoogle } : {}),
+    };
+  }
+  const isoOuNada = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : null);
+  async function rotaGoogle(res, acao, corpo) {
+    const S = require('../google/servicos');
+    try {
+      if (acao === 'estado') return json(res, 200, estadoGoogle());
+
+      if (acao === 'evento') {
+        // o link do Google Agenda preenchido: quem salva é a pessoa (nada é criado por aqui)
+        const txt = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+        const minutos = Number.isInteger(corpo.minutos) ? corpo.minutos : undefined;
+        const { url, resumo } = S.linkNovoEvento({ titulo: txt(corpo.titulo, 300), inicio: txt(corpo.inicio, 60), fim: txt(corpo.fim, 60), minutos, local: txt(corpo.local, 300), detalhes: txt(corpo.detalhes, 2000) });
+        return json(res, 200, { url, resumo: semControlesInvisiveis(resumo) });
+      }
+
+      if (acao === 'dia') {
+        const conta = contaGoogle();
+        const e = conta.estado();
+        if (!e.conectado) return json(res, 200, { conectado: false, estado: estadoGoogle() });
+        const tem = (x) => e.servicos.includes(x);
+        const api = apiGoogle(conta);
+        const agora = new Date();
+        const d0 = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+        const d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1);
+        const d2 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 2);
+        const out = { conectado: true, agora: agora.toISOString(), servicos: e.servicos, conta: semControlesInvisiveis(e.conta || ''), erros: {} };
+        const parte = async (nome, fn) => { try { await fn(); } catch (err) { out.erros[nome] = textoDeErro(err); } };
+        await Promise.all([
+          tem('agenda') && parte('agenda', async () => {
+            const r = await S.eventos(api, { intervalo: { ini: d0, fim: d2, rotulo: 'hoje e amanhã' }, max: S.MAX_EVENTOS, agora });
+            const doDia = (a, b) => r.eventos.filter((x) => x.inicio < b && (Number.isNaN(x.fim.getTime()) ? x.inicio >= a : x.fim > a));
+            const paraPagina = (x) => ({
+              titulo: x.titulo, inicio: isoOuNada(x.inicio), fim: isoOuNada(x.fim), diaTodo: x.diaTodo, local: x.local, agenda: x.agenda,
+              quando: S.quandoDoEvento(x), passou: S.passou(x, agora), ...(x.link ? { link: x.link } : {}),
+            });
+            out.hoje = doDia(d0, d1).map(paraPagina);
+            out.amanha = doDia(d1, d2).map(paraPagina);
+            if (r.falhas.length) out.erros.agendas = `não consegui ler: ${r.falhas.join(', ')}`;
+          }),
+          tem('tarefas') && parte('tarefas', async () => {
+            const itens = [];
+            for (const l of await S.tarefas(api)) for (const t of l.itens) itens.push({ titulo: t.titulo, notas: t.notas, prazo: t.prazo, lista: l.lista, situacao: S.situacaoDaTarefa(t, agora) });
+            itens.sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999'));
+            out.tarefas = itens.slice(0, 50);
+          }),
+          tem('gmail') && parte('emails', async () => {
+            const [contagem, busca] = await Promise.all([S.naoLidos(api), S.buscarEmails(api, { busca: 'in:inbox', naoLidos: true, max: 10 })]);
+            out.emails = {
+              naoLidos: contagem.naoLidos, total: contagem.total,
+              lista: busca.emails.map((m) => ({ id: m.id, de: m.de, assunto: m.assunto, trecho: m.trecho, data: isoOuNada(m.data), link: S.linkDoEmail(m.id) })),
+            };
+          }),
+        ]);
+        return json(res, 200, out);
+      }
+
+      if (acao === 'entrar') {
+        const conta = contaGoogle();
+        if (!conta.estado().configurado) {
+          return json(res, 409, { erro: 'falta configurar o seu app do Google (uma vez, no Termux): gemini-code google configurar ARQUIVO.json — o passo a passo está em docs/GOOGLE.md' });
+        }
+        if (entrandoGoogle && entrandoGoogle.url) return json(res, 200, { url: entrandoGoogle.url, jaEsperando: true });
+        if (entrandoGoogle) return json(res, 409, { erro: 'o entrar já está começando: espere um instante' });
+        const C = require('../google/conta');
+        let avisou;
+        const urlPronta = new Promise((ok) => { avisou = ok; });
+        entrandoGoogle = { url: null };
+        ultimoEntrarGoogle = null;
+        // o mesmo entrar do terminal; quem abre o Google é o toque da pessoa no link (abrirUrl não faz nada)
+        const fluxo = conta.entrar({ abrirUrl: async () => false, avisar: (u) => avisou(u) });
+        fluxo.then(async (r) => {
+          if (r.servicos.includes('gmail')) { try { conta.anotarConta((await S.perfil(apiGoogle(conta))).email); } catch { /* o e-mail é só para mostrar */ } }
+          ultimoEntrarGoogle = { ok: true, servicos: r.servicos, faltaram: r.faltaram };
+          log(`[site] Google conectado: ${r.servicos.join(', ') || 'nenhum serviço'}`);
+        }, (err) => {
+          ultimoEntrarGoogle = { ok: false, erro: textoDeErro(err) };
+          log(`[site] o entrar no Google não terminou: ${textoDeErro(err)}`);
+        }).finally(() => { entrandoGoogle = null; });
+        const primeiro = await Promise.race([urlPronta.then((u) => ({ url: u })), fluxo.then(() => ({}), (err) => ({ erro: err }))]);
+        if (primeiro.erro) return json(res, 400, { erro: textoDeErro(primeiro.erro) });
+        if (!primeiro.url || !String(primeiro.url).startsWith(`${C.AUTORIZAR}?`)) return json(res, 500, { erro: 'não consegui montar o endereço do Google' });
+        if (entrandoGoogle) entrandoGoogle.url = primeiro.url;
+        log('[site] entrar no Google: esperando a autorização (até 5 minutos)');
+        return json(res, 200, { url: primeiro.url });
+      }
+    } catch (e) {
+      return json(res, 400, { erro: textoDeErro(e) });
     }
     return json(res, 404, { erro: 'não encontrado' });
   }
@@ -1702,7 +1820,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/dia'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };

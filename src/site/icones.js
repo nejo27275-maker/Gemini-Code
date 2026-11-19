@@ -205,6 +205,13 @@ const SIMBOLOS = Object.freeze({
       cor: BRANCO,
     },
   ],
+  // v0.69.0: "Meu dia" — a folha do calendário (o topo azul com as duas argolas) e o visto verde
+  dia: [
+    { forma: (u, v) => sdCaixa(u, v, 0, 0.1, 0.8, 0.76, 0.14), cor: BRANCO },
+    { forma: (u, v) => Math.max(sdCaixa(u, v, 0, 0.1, 0.8, 0.76, 0.14), v + 0.28), cor: [37, 99, 235] },
+    { forma: (u, v) => Math.min(sdCaixa(u, v, -0.4, -0.7, 0.075, 0.17, 0.06), sdCaixa(u, v, 0.4, -0.7, 0.075, 0.17, 0.06)), cor: [226, 232, 240] },
+    { forma: (u, v) => Math.min(sdSegmento(u, v, -0.36, 0.26, -0.1, 0.5, 0.16), sdSegmento(u, v, -0.1, 0.5, 0.38, -0.02, 0.16)), cor: [22, 163, 74] },
+  ],
 });
 
 /** RGBA de um ícone de símbolo n x n. */
@@ -242,7 +249,7 @@ function desenharSimbolo(tipo, n, { mascaravel = false } = {}) {
   return px;
 }
 
-/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0) ou 'musica' (v0.67.0). */
+/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0), 'musica' (v0.67.0) ou 'dia' (v0.69.0). */
 function iconeDe(tipo, n, { mascaravel = false } = {}) {
   if (tipo === 'esfera') return icone(n, { mascaravel });
   const chave = `${tipo}:${n}:${mascaravel}`;

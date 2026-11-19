@@ -37,17 +37,20 @@
     notificar: { icone: '!', cor: '#f59e0b' }, esperar: { icone: '◷', cor: '#64748b' }, http: { icone: '⇄', cor: '#0ea5e9' },
     condicao: { icone: '?', cor: '#a855f7' }, agente: { icone: '✦', cor: '#4f46e5' }, biblia: { icone: '“', cor: '#8a4b20' },
     antivirus: { icone: '◈', cor: '#16a34a' }, adb: { icone: '▣', cor: '#0891b2' }, registrar: { icone: '≡', cor: '#6b7280' },
+    google: { icone: '▦', cor: '#2563eb' }, // v0.69.0: o resumo do dia do Google
   };
   const celular = () => window.matchMedia('(max-width: 700px)').matches;
   const SAIDAS = {
     notificar: ['titulo', 'texto'], esperar: ['segundos'], http: ['status', 'ok', 'texto', 'erro', 'json'], condicao: ['valor', 'resultado'],
     agente: ['texto'], biblia: ['referencia', 'texto'], antivirus: ['perigo', 'atencao', 'total', 'resumo'], adb: ['texto'], registrar: ['texto'],
+    google: ['texto', 'eventos', 'tarefas', 'naoLidos'],
   };
   const PADRAO = {
     notificar: () => ({ titulo: 'gemini-code', texto: 'Escreva a mensagem' }), esperar: () => ({ segundos: 60 }),
     http: () => ({ url: 'https://', metodo: 'GET' }), condicao: () => ({ valor: '', operador: 'igual', comparar: '' }),
     agente: () => ({ prompt: 'Diga o que o agente deve fazer (ele só lê, a não ser que você libere outras ferramentas).' }),
     biblia: () => ({}), antivirus: () => ({}), adb: () => ({ passos: [{ acao: 'tecla', tecla: 'home' }] }), registrar: () => ({ texto: '' }),
+    google: () => ({ dia: 'hoje' }),
   };
   const OPERADOR_TEXTO = { igual: 'é igual a', diferente: 'é diferente de', contem: 'contém', nao_contem: 'não contém', maior: 'é maior que', menor: 'é menor que', vazio: 'está vazio', nao_vazio: 'não está vazio' };
   const LIVRES = new Set(['read_file', 'list_dir', 'search_files', 'glob_files', 'web_fetch', 'read_skill']);
@@ -240,6 +243,7 @@
       case 'agente': return curto(c.prompt);
       case 'biblia': return 'o versículo de hoje';
       case 'antivirus': return 'verifica os downloads';
+      case 'google': return `${c.dia === 'amanha' ? 'amanhã' : 'hoje'}: ${(Array.isArray(c.incluir) && c.incluir.length ? c.incluir : ['agenda', 'tarefas', 'emails']).join(', ')}`;
       case 'adb': return `${(c.passos || []).length} passo(s) no aparelho`;
       case 'registrar': return curto(c.texto);
       default: return '';
@@ -675,6 +679,29 @@
       case 'registrar':
         corpo.append(campo('Texto', entrada(n, 'texto', { area: true })));
         break;
+      case 'google': {
+        // v0.69.0: o dia e o que entra no resumo (dos e-mails, só o número)
+        corpo.append(campo('Qual dia', selecao(n, 'dia', [['hoje', 'Hoje'], ['amanha', 'Amanhã']])));
+        const caixa = h('div', { class: 'opcoes-google' });
+        const todas = [['agenda', 'Agenda'], ['tarefas', 'Tarefas'], ['emails', 'Quantos e-mails não lidos']];
+        for (const [valor, rotulo] of todas) {
+          const marca = h('input', { type: 'checkbox' });
+          const atuais = Array.isArray(n.config.incluir) && n.config.incluir.length ? n.config.incluir : todas.map((x) => x[0]);
+          marca.checked = atuais.includes(valor);
+          marca.addEventListener('change', () => {
+            lembrar();
+            const marcadas = [...caixa.querySelectorAll('input')].map((x, i) => (x.checked ? todas[i][0] : null)).filter(Boolean);
+            if (!marcadas.length) { marca.checked = true; status('Deixe pelo menos uma marcada.'); return; }
+            n.config.incluir = marcadas.length === todas.length ? undefined : marcadas;
+            marcarSujo();
+            atualizarCartao(n);
+          });
+          caixa.append(h('label', { class: 'opcao' }, marca, h('span', { texto: rotulo })));
+        }
+        corpo.append(h('div', { class: 'campo' }, h('span', { texto: 'O que entra' }), caixa),
+          h('p', { class: 'ajuda', texto: 'Precisa do Google conectado (no Termux: gemini-code google entrar). Use {{' + n.id + '.texto}} num "Avisar".' }));
+        break;
+      }
       default:
         break;
     }

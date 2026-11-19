@@ -586,7 +586,7 @@ test('versão chat: contraste das cores (WCAG AA, 4,5:1) nos temas claro e escur
 // "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'dia.js': 'dia.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {

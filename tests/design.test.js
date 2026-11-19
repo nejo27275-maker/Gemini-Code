@@ -552,6 +552,7 @@ test('app atalho: scripts do Termux:Widget com ícone, sem apagar atalho alheio 
   assert.notEqual(icone('Gemini Treino'), icone('Gemini Xadrez'));
   // v0.67.0: o estúdio de música
   assert.match(fs.readFileSync(path.join(home, '.shortcuts', 'Gemini Música'), 'utf8'), /exec gemini-code musica\n$/);
+  assert.match(fs.readFileSync(path.join(home, '.shortcuts', 'Gemini Meu dia'), 'utf8'), /exec gemini-code dia\n$/);
   assert.notEqual(icone('Gemini Música'), icone('Gemini Treino'));
   // de novo: atualiza os nossos
   assert.equal((await ac.executar(['atalho'], { home, termux: true })).codigo, 0);
@@ -635,14 +636,14 @@ test('android: manifesto pede só a permissão do Termux, sem internet, e os íc
   for (const atividade of [...man.matchAll(/android:name="\.(\w+)"/g)].map((m) => m[1])) {
     assert.ok(fs.existsSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', `${atividade}.java`)), atividade);
   }
-  // v0.63.0: Gemini Code, Design, Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música
-  assert.equal((man.match(/android:exported="true"/g) || []).length, 7);
-  assert.match(man, /android:versionName="0\.68\.0"/);
+  // v0.63.0: Gemini Code, Design, Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia
+  assert.equal((man.match(/android:exported="true"/g) || []).length, 8);
+  assert.match(man, /android:versionName="0\.69\.0"/);
   const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
   const java = fs.readdirSync(pasta).filter((n) => n.endsWith('.java')).sort().map((n) => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
   // os comandos são fixos e o gemini-code aceita cada um (sem subcomando, cada um abre a página dele)
   const comandos = [...java.matchAll(/return "(gemini-code [^"]+)";/g)].map((m) => m[1]);
-  assert.deepEqual(comandos, ['gemini-code site --abrir', 'gemini-code automacao', 'gemini-code biblia', 'gemini-code design', 'gemini-code musica', 'gemini-code treino', 'gemini-code xadrez']);
+  assert.deepEqual(comandos, ['gemini-code site --abrir', 'gemini-code automacao', 'gemini-code biblia', 'gemini-code design', 'gemini-code dia', 'gemini-code musica', 'gemini-code treino', 'gemini-code xadrez']);
   const bin = fs.readFileSync(path.join(REPO, 'bin', 'gemini-code.js'), 'utf8');
   for (const c of comandos) assert.match(bin, new RegExp(`case '${c.split(' ')[1]}':`), c);
   assert.ok(!/getStringExtra|getData\(\)|getIntent\(\)\.get/.test(java), 'nada de fora entra no comando');
@@ -669,19 +670,19 @@ test('android: os ícones do APK (comum por densidade + adaptável do Android 8+
   // v0.63.0: os do xadrez, da Bíblia e das automações (cada um com o seu desenho); v0.66.0: o do modo treino;
   // v0.67.0: o do estúdio de música
   const vistos = new Set();
-  for (const r of ['ic_launcher', 'ic_xadrez', 'ic_biblia', 'ic_automacoes', 'ic_treino', 'ic_musica']) {
+  for (const r of ['ic_launcher', 'ic_xadrez', 'ic_biblia', 'ic_automacoes', 'ic_treino', 'ic_musica', 'ic_dia']) {
     const p = fs.readFileSync(path.join(saida, 'mipmap-xxxhdpi', `${r}.png`));
     assert.equal(png.lerImagem(p).w, 192, r);
     assert.equal(png.lerImagem(fs.readFileSync(path.join(saida, 'mipmap-mdpi', `${r}_frente.png`))).w, 108, r);
     assert.match(fs.readFileSync(path.join(saida, 'mipmap-anydpi-v26', `${r}.xml`), 'utf8'), new RegExp(`@mipmap/${r}_frente`));
     vistos.add(p.toString('base64'));
   }
-  assert.equal(vistos.size, 6, 'seis desenhos diferentes');
+  assert.equal(vistos.size, 7, 'sete desenhos diferentes');
 });
 
 test('os ícones de símbolo: o fundo de cantos redondos (transparente fora), cheio no adaptável, e o desenho no meio', () => {
   const { desenharSimbolo, SIMBOLOS } = require('../src/site/icones');
-  assert.deepEqual(Object.keys(SIMBOLOS), ['xadrez', 'biblia', 'automacoes', 'treino', 'musica']);
+  assert.deepEqual(Object.keys(SIMBOLOS), ['xadrez', 'biblia', 'automacoes', 'treino', 'musica', 'dia']);
   for (const tipo of Object.keys(SIMBOLOS)) {
     const n = 96;
     const px = desenharSimbolo(tipo, n);
@@ -716,5 +717,5 @@ test('android: o código Java compila contra stubs da API do Android', { skip: t
   listar(path.join(ANDROID, 'src'));
   const r = spawnSync('javac', ['--release', '11', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', saida, ...fontes], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  for (const c of ['AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirAutomacoes', 'AbrirTreino', 'AbrirMusica']) assert.ok(fs.existsSync(path.join(saida, 'br', 'geminicode', 'app', `${c}.class`)), c);
+  for (const c of ['AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirAutomacoes', 'AbrirTreino', 'AbrirMusica', 'AbrirDia']) assert.ok(fs.existsSync(path.join(saida, 'br', 'geminicode', 'app', `${c}.class`)), c);
 });

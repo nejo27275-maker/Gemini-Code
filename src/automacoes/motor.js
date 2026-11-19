@@ -25,6 +25,15 @@ function depsPadrao() {
     adb: (rotina) => require('../routineRunner').executeAdb(rotina),
     biblia: () => require('../biblia'),
     antivirus: () => require('../antivirus'),
+    // v0.69.0: o Google da pessoa, só para o resumo do dia (sem IA; dos e-mails, só o número)
+    google: () => {
+      const conta = require('../google/conta').criarConta();
+      const S = require('../google/servicos');
+      return {
+        conectado: () => conta.estado().conectado,
+        resumoDoDia: (o) => S.resumoDoDia(S.criarApi(conta), { ...o, tem: (s) => conta.tem(s), agora: new Date() }),
+      };
+    },
     agora: () => new Date(),
   };
 }

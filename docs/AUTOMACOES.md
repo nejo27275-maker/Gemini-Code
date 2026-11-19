@@ -1,4 +1,4 @@
-# Automações por nós — v0.63.0 (v0.64.0: o serviço confiável no celular, o JSON das APIs e a previsão do tempo)
+# Automações por nós — v0.63.0 (v0.64.0: o serviço confiável no celular, o JSON das APIs e a previsão do tempo; v0.69.0: o resumo do dia do Google)
 
 Faça o gemini-code trabalhar sozinho: agora, numa data, todo dia ou a cada X minutos. Uma automação é uma sequência
 de **nós** ligados por linhas, como no n8n: o gatilho diz quando, e cada nó faz uma coisa e passa o resultado adiante.
@@ -104,6 +104,7 @@ Abra com `gemini-code automacao`, pelo botão "Automações" no chat do site ou 
 | **Agente (IA)** | O agente faz uma tarefa sozinho, como numa rotina. | `texto` |
 | **Versículo do dia** | O versículo do dia da Bíblia instalada (`gemini-code biblia baixar`). | `referencia`, `texto` |
 | **Antivírus nos downloads** | Verifica a pasta de downloads (só verifica; isolar sempre pergunta a você). | `perigo`, `atencao`, `total`, `resumo` |
+| **Meu dia (Google)** (v0.69.0) | A agenda de hoje ou de amanhã (todas as agendas marcadas), as tarefas que vencem e quantos e-mails não lidos (só o número). Sem IA; precisa do Google conectado (`docs/GOOGLE.md`). | `texto`, `eventos`, `tarefas`, `naoLidos` |
 | **TV/celular (adb)** | Passos seguros num aparelho Android. | `texto` |
 | **Anotar** | Guarda um texto no histórico da execução. | `texto` |
 
@@ -161,6 +162,7 @@ atalhos: "Explicar esta", "Melhorar esta".
 | `depois` | Uma vez só, daqui a 30 minutos (`--quando "DD/MM/AAAA HH:MM"`). |
 | `chuva` (v0.64.0) | Todo dia às 20h vê a previsão e avisa se a chance de chuva amanhã passar de 60% (`--cidade`). |
 | `tempo-manha` (v0.64.0) | Todo dia às 7h, a máxima, a mínima e a chance de chuva de hoje (`--cidade`). |
+| `resumo-dia` (v0.69.0) | Todo dia às 7h, o seu dia do Google: os compromissos, as tarefas que vencem e quantos e-mails não lidos. |
 
 `--hora HH:MM` muda a hora dos diários e `--nome` muda o nome.
 

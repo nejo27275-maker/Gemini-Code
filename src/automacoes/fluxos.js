@@ -204,6 +204,15 @@ const MODELOS = Object.freeze({
       { id: 'avisar', tipo: 'notificar', config: { titulo: 'Versículo do dia', texto: '{{versiculo.referencia}} — {{versiculo.texto}}' }, x: 40, y: 280 },
     ],
   }),
+  // v0.69.0: o resumo do dia do Google (precisa do Google conectado)
+  'resumo-dia': () => ({
+    nome: 'Resumo do dia de manhã', descricao: 'Todo dia às 7h, uma notificação com a agenda de hoje, as tarefas que vencem e quantos e-mails não lidos (precisa do Google conectado: gemini-code google entrar).',
+    gatilho: { tipo: 'diario', hora: '07:00' },
+    nos: [
+      { id: 'dia', tipo: 'google', config: { dia: 'hoje' }, proximo: 'avisar', x: 40, y: 40 },
+      { id: 'avisar', tipo: 'notificar', config: { titulo: 'O seu dia', texto: '{{dia.texto}}' }, x: 40, y: 280 },
+    ],
+  }),
   'site-fora': () => ({
     nome: 'Avisar se o site cair', descricao: 'A cada 15 minutos abre o site e avisa se ele não respondeu bem.',
     gatilho: { tipo: 'intervalo', minutos: 15 },

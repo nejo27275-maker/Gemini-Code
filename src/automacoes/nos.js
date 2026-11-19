@@ -5,6 +5,7 @@
 'use strict';
 
 const MAX_TEXTO = 2000;
+const PARTES_DO_DIA = Object.freeze(['agenda', 'tarefas', 'emails']); // v0.69.0: o nó "Meu dia (Google)"
 const OPERADORES = Object.freeze(['igual', 'diferente', 'contem', 'nao_contem', 'maior', 'menor', 'vazio', 'nao_vazio']);
 // para o resumo de cada execução, como a pessoa leria ("503" é igual a "200" → não)
 const OPERADOR_FRASE = Object.freeze({ igual: 'é igual a', diferente: 'é diferente de', contem: 'contém', nao_contem: 'não contém', maior: 'é maior que', menor: 'é menor que', vazio: 'está vazio', nao_vazio: 'não está vazio' });
@@ -208,6 +209,31 @@ const TIPOS = {
     async executar(c, { deps, fluxo }) {
       const r = await deps.adb({ name: `Automação: ${fluxo.nome}`, action: { type: 'adb', passos: c.passos, ...(c.alvo ? { alvo: c.alvo } : {}), notificar: false } });
       return { saida: { texto: limpar(r && r.message ? r.message : '', 1000) }, resumo: (r && r.message) || 'passos feitos' };
+    },
+  },
+  // v0.69.0: o resumo do dia do Google, SEM IA: os compromissos (todas as agendas marcadas), as tarefas que vencem e
+  // quantos e-mails não lidos (só o número, nenhum assunto). A conta é a da pessoa (gemini-code google entrar).
+  google: {
+    nome: 'Meu dia (Google)', descricao: 'A agenda de hoje (ou de amanhã), as tarefas que vencem e quantos e-mails não lidos, da sua conta Google (só lê; dos e-mails, só o número).',
+    campos: { dia: 'hoje ou amanha', incluir: 'agenda, tarefas, emails (os que quiser)' },
+    validar(c) {
+      const dia = c.dia === undefined || c.dia === null || c.dia === '' ? 'hoje' : c.dia;
+      if (dia !== 'hoje' && dia !== 'amanha') throw new Error('"dia" precisa ser hoje ou amanha');
+      let incluir = c.incluir === undefined || c.incluir === null || c.incluir === '' ? [...PARTES_DO_DIA] : c.incluir;
+      if (typeof incluir === 'string') incluir = incluir.split(/[\s,]+/).filter(Boolean);
+      if (!Array.isArray(incluir) || !incluir.length || incluir.length > 3 || incluir.some((x) => !PARTES_DO_DIA.includes(x))) throw new Error(`"incluir" aceita: ${PARTES_DO_DIA.join(', ')}`);
+      return { dia, incluir: PARTES_DO_DIA.filter((x) => incluir.includes(x)) };
+    },
+    async executar(c, { deps }) {
+      const g = deps.google();
+      if (!g.conectado()) throw new Error('a conta Google não está conectada (no Termux: gemini-code google entrar)');
+      const r = await g.resumoDoDia({ dia: c.dia, incluir: c.incluir });
+      // nada deu certo (a entrada acabou, sem rede): a execução falha com o motivo, e ninguém recebe um aviso vazio
+      if (r.pedidas.length && r.falhas.length >= r.pedidas.length) throw new Error(`não consegui ler o Google: ${limpar(r.erro || r.falhas.join(', '), 300)}`);
+      return {
+        saida: { texto: limpar(r.texto, 480), eventos: r.eventos.length, tarefas: r.tarefas.length, naoLidos: r.naoLidos === null ? '' : r.naoLidos },
+        resumo: limpar(r.texto, 160),
+      };
     },
   },
   registrar: {

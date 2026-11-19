@@ -4,6 +4,8 @@
 
 const path = require('path');
 const fs = require('fs');
+// v0.69.0: no Termux, se o Node achar que está em UTC, usa o fuso do Android (antes de qualquer conta com hora)
+require('../src/fusoHorario').ajustarFuso();
 const chalk = require('../src/terminalColors');
 
 const { loadConfig, saveConfig, SKILLS_DIR, AGENTS_DIR, WORKFLOWS_DIR, HISTORY_DIR } = require('../src/config');
@@ -184,7 +186,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code treino [registrar|carga|lista|apagar]   Modo treino: o treino no campo (cronômetro, apito, voz) e a carga do time
   gemini-code musica [compor|analisar|teoria|acorde|exportar]   Estúdio de música: compor, copiar um instrumento, ver um áudio
   gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
-  gemini-code google configurar|entrar|status|sair|emails|email|agenda|evento|tarefas   O Gmail, a Agenda e as Tarefas do Google (só leitura)
+  gemini-code google configurar|entrar|status|sair|hoje|emails|email|agenda|evento|tarefas   O Gmail, a Agenda e as Tarefas do Google (só leitura)
+  gemini-code dia                              "Meu dia" no navegador: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos
   gemini-code jogo status|retroarch|controle|ligar   Video game: RetroArch pela rede, botões de controle no Android, ligar o PC pela rede
   gemini-code holograma FOTO_OU_VIDEO [--girar]  Holograma de pirâmide (quatro vistas em volta do centro); "holograma molde" dá as medidas da pirâmide
   gemini-code reversa ARQUIVO                   Engenharia reversa só de leitura: o que um programa, .exe, APK ou ZIP é por dentro (textos, simbolos, manifesto...)
@@ -1207,6 +1210,23 @@ async function main() {
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
       require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'dia':
+    case 'meu-dia': {
+      // v0.69.0: "Meu dia" — a página do site com a agenda, as tarefas e os e-mails do Google (sem IA)
+      const args = rest[0] === 'abrir' ? rest.slice(1) : rest;
+      let porta = 8765;
+      let semAbrir = false;
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === '--sem-abrir') semAbrir = true;
+        else if (args[i] === '--porta' && i + 1 < args.length) porta = Number(args[++i]);
+        else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(args[i]))}. Use: gemini-code dia [--porta N] [--sem-abrir]`)); process.exitCode = 1; return; }
+      }
+      if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      const r = await require('../src/siteComando').abrirSite({ pagina: '/dia', porta, abrir: !semAbrir, saida: saidaDoSite() });
+      if (r.codigo) process.exitCode = r.codigo;
       return;
     }
 

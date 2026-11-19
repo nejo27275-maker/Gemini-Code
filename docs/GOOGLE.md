@@ -1,8 +1,10 @@
-# Google: Gmail, Agenda e Tarefas — v0.68.0
+# Google: Gmail, Agenda e Tarefas — v0.68.0 (v0.69.0: "Meu dia", todas as agendas e o resumo da manhã)
 
 ```bash
 gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json   # uma vez (o passo a passo está abaixo)
 gemini-code google entrar                  # abre o Google no navegador para você autorizar (só leitura)
+gemini-code dia                            # v0.69.0: "Meu dia" no navegador (a agenda, as tarefas e os e-mails)
+gemini-code google hoje | amanha           # v0.69.0: o resumo do dia no terminal
 gemini-code google agenda amanha           # hoje | amanha | semana | mes, ou --de 25/11 --ate 30/11
 gemini-code google emails --nao-lidas      # a busca do Gmail: emails from:banco, emails "is:unread newer_than:2d"
 gemini-code google email ID                # um e-mail inteiro (o id aparece na busca)
@@ -19,9 +21,39 @@ No chat e no site, peça do seu jeito: "o que eu tenho amanhã?", "tenho e-mail 
 - ou use a aliada "secretaria" (`gemini-code telefone aliado`). Ela também manda WhatsApp, liga e escreve e-mails.
   Se você criou a secretaria antes desta versão, rode `gemini-code aliados editar secretaria --ferramentas secretaria`.
 
+## "Meu dia" (v0.69.0)
+
+A página **Meu dia** (o ☰ do chat › Meu dia, `gemini-code dia` ou o ícone "Gemini Meu dia") mostra, sem IA nenhuma:
+
+- **Hoje e amanhã:** os compromissos de todas as agendas que você deixou marcadas no Google Agenda (a sua, a da
+  família, os feriados...), com a hora, o lugar e o nome da agenda. O que já passou fica mais claro.
+- **As tarefas:** as atrasadas em vermelho, as de hoje em amarelo, depois as outras pelo prazo.
+- **Os e-mails não lidos:** quantos são e os 10 mais novos (quem mandou, o assunto e o começo), cada um com "abrir no
+  Gmail".
+- **Novo compromisso:** o quê, o dia, a hora (vazio: o dia todo), a duração e o lugar. "Preparar" mostra o botão
+  **Abrir no Google Agenda**, com tudo preenchido: você toca em Salvar lá.
+- **Conectar ao Google:** com o app do Google já configurado (`gemini-code google configurar`, uma vez), a página
+  conecta sozinha. Toque em "Conectar ao Google", depois em "Abrir o Google para autorizar", autorize e volte para a
+  aba: ela se atualiza.
+- **Nada disto vai para a IA.** A página só mostra para você. Os links abrem só endereços do próprio Google.
+
+## O resumo da manhã (v0.69.0)
+
+Nas **Automações**, o modelo pronto **"Resumo do dia de manhã"** manda, todo dia às 7h, uma notificação como:
+
+> dia todo Férias das crianças; 15:00 Dentista · 2 tarefas (1 atrasada): Pagar a luz, Comprar pão · 5 e-mails não lidos
+
+- **Sem IA:** os compromissos que ainda faltam, as tarefas que vencem até o dia e só o **número** de e-mails não lidos.
+  Nenhum assunto de e-mail entra.
+- **O nó "Meu dia (Google)"** pode ir em outras automações: escolha hoje ou amanhã e o que entra. A saída
+  `{{dia.texto}}` vai num "Avisar".
+- **A entrada acabou (os 7 dias)?** A execução falha com o motivo, e ninguém recebe um aviso vazio.
+- **Precisa do serviço de rotinas ligado,** como toda automação (veja `docs/AUTOMACOES.md`).
+
 ## O que ele faz e o que não faz
 
-- **Lê:** os e-mails (a busca, um inteiro, quantos não lidos), a agenda principal e as tarefas.
+- **Lê:** os e-mails (a busca, um inteiro, quantos não lidos), a agenda e as tarefas. Desde a v0.69.0, a agenda junta
+  todas as agendas marcadas (até 10), com o nome de cada uma; uma que não deixar ler fica de fora, com um aviso.
 - **Não envia e-mail, não apaga e não muda nada no Google.** Ele só pede acesso de leitura (os escopos
   `gmail.readonly`, `calendar.readonly` e `tasks.readonly`).
 - **Um compromisso novo:** o Google Agenda abre com tudo preenchido, e você toca em **Salvar**. Até você salvar, o
@@ -97,9 +129,13 @@ com você, e ninguém mais tem acesso aos seus e-mails.
 ## Limites
 
 - **Não foi testado contra o Google de verdade:** a rede do ambiente de desenvolvimento não chega ao Google. Os
-  testes (`tests/google.test.js`) usam um "Google" falso que confere o PKCE, o `state` e cada pedido. O navegador de
-  verdade é simulado com um pedido HTTP ao 127.0.0.1.
-- **Só a agenda principal:** as outras agendas da conta não aparecem.
+  testes (`tests/google.test.js` e `tests/meuDia.test.js`) usam um "Google" falso que confere o PKCE, o `state` e
+  cada pedido. O navegador volta ao 127.0.0.1 com um pedido HTTP de verdade, e a página "Meu dia" roda num Chromium
+  (`tests/diaNavegador.test.js`).
+- **Até 10 agendas:** as marcadas no Google Agenda, a principal primeiro.
+- **O fuso no celular:** se o Node do Termux achar que está em UTC, o gemini-code usa o fuso do Android
+  (`getprop persist.sys.timezone`). Se as horas aparecerem erradas mesmo assim, rode com o fuso escolhido:
+  `export TZ=America/Sao_Paulo`.
 - **E-mails:** até 25 por busca; o texto de um e-mail, até 6000 caracteres.
 - **No celular, o navegador precisa ser o do próprio aparelho** (o retorno vai para o 127.0.0.1 dele). Se o
   navegador não abrir sozinho, copie o endereço que aparece no Termux.

@@ -1,6 +1,6 @@
 # Gemini Code para Android (o lançador)
 
-Sete ícones na tela do celular, que pedem ao Termux para abrir o site do gemini-code:
+Oito ícones na tela do celular, que pedem ao Termux para abrir o site do gemini-code:
 
 - **Gemini Code:** a conversa, com voz, foto e vídeo.
 - **Gemini Design:** o criador de design, como o Figma.
@@ -9,6 +9,7 @@ Sete ícones na tela do celular, que pedem ao Termux para abrir o site do gemini
 - **Gemini Automações:** os nós que rodam sozinhos, agora ou depois.
 - **Gemini Treino:** o modo treino (academia, futebol e por tempo).
 - **Gemini Música:** o estúdio de música (criar, copiar um instrumento e ver uma música).
+- **Gemini Meu dia:** a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google.
 
 O gemini-code continua rodando no Termux; o app só abre. Ele não tem internet, não lê nada do aparelho e não guarda
 nada.

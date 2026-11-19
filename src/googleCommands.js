@@ -13,6 +13,7 @@ const AJUDA = [
   '  gemini-code google configurar ARQUIVO.json     o cliente OAuth que você criou no Google Cloud (passo a passo: docs/GOOGLE.md)',
   '  gemini-code google entrar [--so gmail,agenda,tarefas]   abre o Google no navegador para você autorizar',
   '  gemini-code google status | sair               o que está conectado | desconectar (revoga no Google)',
+  '  gemini-code google hoje | amanha               o resumo do dia: a agenda, as tarefas que vencem e os e-mails não lidos',
   '  gemini-code google emails [BUSCA] [--nao-lidas] [--max 10]   ex.: emails from:banco   ou   emails --nao-lidas',
   '  gemini-code google email ID                    um e-mail inteiro (o id aparece na busca)',
   '  gemini-code google agenda [hoje|amanha|semana|mes] [--de 25/11 --ate 30/11] [--busca dentista]',
@@ -110,6 +111,26 @@ async function executar(args, deps = {}) {
         const r = await conta.sair();
         if (!r.tinha) return ok(L('texto', 'A conta Google já não estava conectada.'));
         return ok(L('ok', r.revogado ? 'Desconectado: o acesso foi revogado no Google e apagado daqui.' : 'Apagado daqui. Não deu para avisar o Google agora (sem rede?): tire o acesso também em myaccount.google.com/permissions.'));
+      }
+      case 'hoje':
+      case 'amanha':
+      case 'amanhã': {
+        // v0.69.0: o mesmo resumo da notificação da manhã (todas as agendas marcadas; dos e-mails, só o número)
+        const e = conta.estado();
+        if (!e.conectado) return falha('a conta Google não está conectada: gemini-code google entrar');
+        const r = await S.resumoDoDia(api(), { dia: sub === 'hoje' ? 'hoje' : 'amanha', tem: (s) => conta.tem(s) });
+        const linhas = [L('ok', `${sub === 'hoje' ? 'Hoje' : 'Amanhã'}:`)];
+        if (conta.tem('agenda') && !r.falhas.includes('agenda')) {
+          if (!r.eventos.length) linhas.push(L('texto', '  nada na agenda'));
+          for (const ev of r.eventos) linhas.push(L(S.passou(ev, new Date()) ? 'dim' : 'texto', `  ${paraTerminal(S.quandoDoEvento(ev))}  ${paraTerminal(ev.titulo)}${ev.local ? ` (${paraTerminal(ev.local)})` : ''}${ev.agenda ? ` [${paraTerminal(ev.agenda)}]` : ''}`));
+        }
+        for (const t of r.tarefas) {
+          const sit = S.situacaoDaTarefa(t, new Date());
+          linhas.push(L(sit === 'atrasada' ? 'aviso' : 'texto', `  tarefa${sit === 'atrasada' ? ' ATRASADA' : ''}: ${paraTerminal(t.titulo)} (até ${t.prazo.split('-').reverse().join('/')})`));
+        }
+        if (r.naoLidos !== null) linhas.push(L('texto', `  ${r.naoLidos} e-mail${r.naoLidos === 1 ? '' : 's'} não lido${r.naoLidos === 1 ? '' : 's'} (gemini-code google emails --nao-lidas)`));
+        if (r.falhas.length) linhas.push(L('aviso', `  não consegui ler: ${r.falhas.join(', ')}`));
+        return ok(...linhas);
       }
       case 'emails': {
         const busca = f._.join(' ');

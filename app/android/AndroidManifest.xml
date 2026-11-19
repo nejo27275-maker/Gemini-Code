@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- O lançador do Gemini Code (v0.59.0; v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música): ícones que pedem ao Termux para abrir
+<!-- O lançador do Gemini Code (v0.59.0; v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia): ícones que pedem ao Termux para abrir
      uma página do site do gemini-code, cada um com um comando fixo. O app não tem internet nem lê nada: só a permissão
      de pedir um comando ao Termux. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.geminicode.app"
-    android:versionCode="68"
-    android:versionName="0.68.0">
+    android:versionCode="69"
+    android:versionName="0.69.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -117,6 +117,21 @@
             android:label="@string/nome_musica"
             android:icon="@mipmap/ic_musica"
             android:roundIcon="@mipmap/ic_musica"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".AbrirDia"
+            android:exported="true"
+            android:label="@string/nome_dia"
+            android:icon="@mipmap/ic_dia"
+            android:roundIcon="@mipmap/ic_dia"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity="">

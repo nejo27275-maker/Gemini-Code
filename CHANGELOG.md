@@ -1,3 +1,41 @@
+## 0.69.0 — "Meu dia": a agenda, as tarefas e os e-mails do Google numa página, e o resumo da manhã
+
+Você pediu para melhorar mais. Esta versão deixa o Google fácil de usar no celular. Guias: `docs/GOOGLE.md`,
+`docs/AUTOMACOES.md` e `docs/CONTROLE.md`.
+
+**"Meu dia"** (o ☰ do chat › Meu dia, `gemini-code dia` ou o ícone "Gemini Meu dia"):
+- **Hoje e amanhã:** os compromissos de todas as agendas marcadas (a sua, a da família, os feriados), com a hora, o
+  lugar e o nome da agenda. O que já passou fica mais claro.
+- **As tarefas:** as atrasadas em vermelho, as de hoje em amarelo.
+- **Os e-mails não lidos:** quantos são e os 10 mais novos, cada um com "abrir no Gmail".
+- **Novo compromisso:** o quê, o dia, a hora e o lugar. "Preparar" abre o Google Agenda preenchido, e você salva.
+- **Conectar ao Google pela página:** com o app do Google configurado, é só tocar em "Conectar" e autorizar.
+- **Nada disto vai para a IA:** a página só mostra para você.
+
+**O resumo da manhã** (o modelo "Resumo do dia de manhã" nas Automações):
+- todo dia às 7h, uma notificação com os compromissos que faltam, as tarefas que vencem e quantos e-mails não lidos;
+- sem IA, e dos e-mails só o número;
+- o nó "Meu dia (Google)" também serve em outras automações.
+
+**O Google mais completo:**
+- **Todas as agendas marcadas** (até 10), com o nome de cada uma. Uma que não deixar ler fica de fora, com aviso.
+- **"Hoje" é o dia inteiro** (antes a manhã sumia). Eventos de vários dias dizem de quando a quando.
+- **`gemini-code google hoje` e `amanha`:** o resumo do dia no terminal.
+
+**Abrir pelo nome:**
+- "abre o WhatsApp" e "o app do Nubank" também acham o app (antes só o nome sozinho).
+- "abre esse vídeo no YouTube": o link abre no app pelo nome.
+- Um nome com `;`, `$` ou crase é recusado antes de chegar ao aparelho.
+
+**Corrigido:**
+- **O fuso no celular:** se o Node do Termux achar que está em UTC, o gemini-code usa o fuso do Android. Sem isso,
+  a agenda e os lembretes sairiam 3 horas adiantados em São Paulo.
+
+**Testado:**
+- 13 testes do "Meu dia" e do resumo, com o "Google" falso (agora em `tests/fixtures/googleFalso.js`).
+- A página num Chromium: conectar, o dia, os links só do Google, o compromisso, a entrada que acabou e o celular.
+- Não foi testado contra o Google de verdade, nem num celular.
+
 ## 0.68.0 — o Google (Gmail, Agenda e Tarefas) e abrir os apps do celular pelo nome
 
 Você pediu para ele ver o Gmail, a agenda do Google e controlar os apps. Guias: `docs/GOOGLE.md` e

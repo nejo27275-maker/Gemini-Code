@@ -1,4 +1,4 @@
-# O Gemini Code como app no celular — v0.59.0 (v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música)
+# O Gemini Code como app no celular — v0.59.0 (v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia)
 
 O app é o site do gemini-code (a conversa com voz, foto e vídeo, os aliados e o criador de design). O gemini-code
 roda no Termux; o app é a janela. Há quatro jeitos de ter o ícone na tela, do mais simples ao mais completo.
@@ -26,10 +26,10 @@ No Chrome: menu ⋮ › **Instalar app** (ou "Adicionar à tela inicial").
 gemini-code app atalho
 ```
 
-- **O que ele cria:** oito atalhos em `~/.shortcuts`, cada um com o seu ícone:
+- **O que ele cria:** nove atalhos em `~/.shortcuts`, cada um com o seu ícone:
   - Gemini Code, Gemini Design e Gemini Voz, com a esfera;
   - Gemini Xadrez (o tabuleiro), Gemini Bíblia (o livro com a cruz) e Gemini Automações (os nós);
-  - Gemini Treino (o cronômetro) e Gemini Música (as duas colcheias).
+  - Gemini Treino (o cronômetro), Gemini Música (as duas colcheias) e Gemini Meu dia (a folha do calendário).
 - **Quem já tinha os atalhos:** rode `gemini-code app atalho` de novo para ganhar os novos.
 - **Para usar:** instale o app **Termux:Widget** (da mesma loja do Termux), segure o dedo na tela inicial › Widgets ›
   Termux:Widget.
@@ -38,7 +38,7 @@ gemini-code app atalho
 
 ## 3. O APK do Gemini Code (Android)
 
-Sete ícones de app de verdade, que pedem ao Termux para abrir o site, cada um numa página. O código está em
+Oito ícones de app de verdade, que pedem ao Termux para abrir o site, cada um numa página. O código está em
 `app/android/` (Java, sem bibliotecas).
 
 | Ícone | O comando (fixo) | Abre |
@@ -50,6 +50,7 @@ Sete ícones de app de verdade, que pedem ao Termux para abrir o site, cada um n
 | Gemini Automações (v0.63.0) | `gemini-code automacao` | o editor de automações por nós |
 | Gemini Treino (v0.66.0) | `gemini-code treino` | o modo treino: academia, futebol e por tempo |
 | Gemini Música (v0.67.0) | `gemini-code musica` | o estúdio: criar, copiar um instrumento e ver uma música |
+| Gemini Meu dia (v0.69.0) | `gemini-code dia` | a agenda de hoje e de amanhã, as tarefas e os e-mails do Google |
 
 - **O que o app pode:** não tem internet, não lê nada do aparelho e só pede a permissão "Executar comandos no
   Termux".

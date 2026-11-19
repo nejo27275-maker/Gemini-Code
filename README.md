@@ -87,6 +87,24 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## "Meu dia" e o resumo da manhã — v0.69.0
+
+```bash
+gemini-code dia                              # a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos
+gemini-code google hoje                      # o mesmo resumo no terminal
+gemini-code automacao criar resumo-dia       # todo dia às 7h, uma notificação com o seu dia
+```
+
+- **A página "Meu dia":**
+  - todas as agendas marcadas, as tarefas (as atrasadas em vermelho) e os e-mails não lidos;
+  - um compromisso novo abre no Google Agenda preenchido;
+  - "Conectar ao Google" direto pela página;
+  - nada vai para a IA.
+- **O resumo da manhã:** sem IA, e dos e-mails só o número.
+- **No celular:** o ícone "Gemini Meu dia" no APK e no Termux:Widget. Se o Node do Termux achar que está em UTC, o
+  fuso vem do Android.
+- Guia: `docs/GOOGLE.md`.
+
 ## Google (Gmail, Agenda e Tarefas) e abrir apps pelo nome — v0.68.0
 
 ```bash
