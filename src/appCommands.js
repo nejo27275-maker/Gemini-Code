@@ -30,6 +30,8 @@ const ATALHOS = Object.freeze([
   { nome: 'Gemini Automações', comando: 'gemini-code automacao', o: 'as automações por nós (agora ou depois)', icone: 'automacoes' },
   // v0.66.0: o modo treino (cronômetro, apito e a carga do time)
   { nome: 'Gemini Treino', comando: 'gemini-code treino', o: 'o modo treino (o treino no campo e a carga do time)', icone: 'treino' },
+  // v0.67.0: o estúdio de música
+  { nome: 'Gemini Música', comando: 'gemini-code musica', o: 'o estúdio de música (compor, copiar um instrumento, ver uma música)', icone: 'musica' },
 ]);
 
 /** Não grava através de link (a pasta de atalhos é da pessoa, mas um link ali levaria a escrita para outro lugar). */

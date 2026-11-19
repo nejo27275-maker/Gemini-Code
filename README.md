@@ -85,6 +85,32 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Estúdio de música e foto clara — v0.67.0
+
+```bash
+gemini-code musica                           # o estúdio: criar, copiar um instrumento e ver uma música
+gemini-code musica compor --estilo lofi --tom Am --escala menor   # grava .musica.json, .mid e .wav em musicas/
+gemini-code imagem melhorar foto.jpg         # mede a foto e deixa clara: luz, granulado, névoa e contraluz
+```
+
+- **Criar:**
+  - o quadriculado das notas (piano, baixo, cordas, violão, sintetizador, sino e bateria);
+  - "Compor um começo" no estilo (pop, rock, funk, lo-fi, sertanejo, eletrônica, bossa, calma);
+  - tocar, desfazer e repetir os compassos;
+  - exportar WAV e MIDI.
+- **Copiar instrumento:** grave uma nota do seu instrumento (ou da sua voz cantando "aaa"). A página acha a nota, e o
+  som toca qualquer nota na música.
+- **Ver música:**
+  - a onda, o espectrograma, o andamento, o tom e a melodia de um áudio;
+  - cante uma melodia e ela vira notas no editor;
+  - um MIDI abre no editor.
+- **A IA do estúdio** compõe músicas originais, que aparecem com "Ouvir" e "Usar esta música".
+- **Foto clara:** o "melhorar" sem IA agora mede a foto antes de mexer:
+  - clareia a foto escura e tira o granulado;
+  - corrige o contraluz e o véu da névoa;
+  - diz o antes e o depois, por exemplo "luz média 25% → 53%".
+- Guias: `docs/MUSICA.md` e `docs/CLAREAR.md`.
+
 ## Modo treino — v0.66.0
 
 ```bash

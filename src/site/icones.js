@@ -194,6 +194,17 @@ const SIMBOLOS = Object.freeze({
     },
     { forma: (u, v) => Math.min(sdSegmento(u, v, 0, 0.1, 0.27, -0.2, 0.11), sdCirculo(u, v, 0, 0.1, 0.09)), cor: BRANCO },
   ],
+  // v0.67.0: o estúdio de música — duas colcheias ligadas, brancas, num disco violeta
+  musica: [
+    { forma: (u, v) => sdCirculo(u, v, 0, 0, 0.96), cor: (u, v) => [misturar(139, 76, (v + 1) / 2), misturar(92, 29, (v + 1) / 2), misturar(246, 149, (v + 1) / 2)] },
+    {
+      forma: (u, v) => Math.min(
+        sdSegmento(u, v, -0.24, -0.5, 0.5, -0.66, 0.12), // a barra que liga
+        sdSegmento(u, v, -0.24, -0.5, -0.24, 0.4, 0.065), sdSegmento(u, v, 0.5, -0.66, 0.5, 0.24, 0.065), // as hastes
+        sdCirculo(u, v, -0.4, 0.44, 0.2), sdCirculo(u, v, 0.34, 0.28, 0.2)), // as cabeças
+      cor: BRANCO,
+    },
+  ],
 });
 
 /** RGBA de um ícone de símbolo n x n. */
@@ -231,7 +242,7 @@ function desenharSimbolo(tipo, n, { mascaravel = false } = {}) {
   return px;
 }
 
-/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes' ou 'treino' (v0.66.0). */
+/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0) ou 'musica' (v0.67.0). */
 function iconeDe(tipo, n, { mascaravel = false } = {}) {
   if (tipo === 'esfera') return icone(n, { mascaravel });
   const chave = `${tipo}:${n}:${mascaravel}`;

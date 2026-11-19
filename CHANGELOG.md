@@ -1,3 +1,51 @@
+## 0.67.0 — o estúdio de música (criar, copiar um instrumento, ver uma música) e a foto clara
+
+Você pediu para ver e criar música, copiar um instrumento e deixar a imagem clara. Guias: `docs/MUSICA.md` e
+`docs/CLAREAR.md`.
+
+**O estúdio de música** (o ☰ do chat › Música, ou `gemini-code musica`):
+- **Criar:**
+  - o quadriculado das notas, com até 8 faixas: piano, piano elétrico, sintetizador, baixo, cordas, violão, sino e
+    bateria;
+  - "Compor um começo" no estilo (pop, rock, funk, lo-fi, sertanejo, eletrônica, bossa nova, calma);
+  - tocar com o passo marcado;
+  - desfazer e refazer (↶ ↷, Ctrl+Z);
+  - "Repetir →" copia os compassos para os próximos;
+  - abrir e exportar WAV, MIDI e .json.
+- **Copiar instrumento:**
+  - grave 3 segundos de uma nota (violão, teclado, a sua voz cantando "aaa") ou abra um áudio;
+  - a página acha a nota ("Lá 2 (+2 cents)") e o som vira um instrumento que toca qualquer nota.
+  - Ele copia o timbre de uma nota: não fala palavras e não imita a voz de ninguém.
+- **Ver música:**
+  - de um áudio: a onda, o espectrograma, o volume, o andamento (com o dobro ou a metade) e o tom (com o relativo);
+  - a melodia de uma voz ou de um instrumento sozinho vai para o editor;
+  - "Cantar uma melodia": cante ou assobie, e as notas aparecem;
+  - um MIDI abre direto no editor.
+- **A IA do estúdio:**
+  - compõe músicas originais pela ferramenta `musica` (compor, propor, teoria, analisar);
+  - a música aparece com "Ouvir" e "Usar esta música".
+- **No terminal:** `gemini-code musica compor | analisar | teoria | acorde | exportar`. Os arquivos vão para
+  `musicas/` e nunca sobrescrevem.
+- **Atalhos:** o "Música" na lista do chat, o atalho do app instalado, o Termux:Widget ("Gemini Música") e o ícone
+  "Gemini Música" no APK.
+
+**A foto clara** (`gemini-code imagem melhorar`, a ferramenta imagem e o `--melhorar` do ajustar):
+- **Mede a foto antes de mexer** (a luz, as zonas, a cor e o granulado) e escolhe o que fazer:
+  - clareia a foto escura;
+  - tira o granulado antes de clarear;
+  - corrige o contraluz (o rosto clareia e o céu fica);
+  - tira o véu da névoa.
+  - Uma foto boa quase não muda.
+- **Diz o antes e o depois:** "luz média 25% → 53%, granulado 2,9 → 1,0". As intensidades são leve, normal e forte.
+- **Medido em cenas com a verdade conhecida:** a foto escura foi de 21,3 para 25,7 dB, e o SSIM de 0,66 para 0,93.
+  O contraluz foi de 13,4 para 16,7 dB.
+
+**Corrigido:**
+- **O "melhorar" sem IA de um GIF animado** falhava ("o ImageMagick terminou sem criar a imagem"): cada quadro virava
+  um arquivo. Agora usa só o primeiro quadro, como o "ajustar".
+- **A documentação do app** dizia "cinco ícones" e não tinha o Treino. Agora lista os sete ícones do APK e os oito
+  atalhos.
+
 ## 0.66.0 — o modo treino: academia série por série, futebol no campo e a carga das semanas
 
 Você pediu um modo treino de academia (e, antes, o treinador de futebol). Guia: `docs/TREINO.md`.

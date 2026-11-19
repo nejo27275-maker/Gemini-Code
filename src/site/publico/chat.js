@@ -573,6 +573,13 @@
     pararDeFalar();
     location.href = `/treino#t=${encodeURIComponent(token)}`;
   });
+  // v0.67.0: o estúdio de música (compor, copiar um instrumento, ver uma música), com a mesma chave
+  $('btn-musica').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/musica#t=${encodeURIComponent(token)}`;
+  });
   // v0.62.0: a Bíblia (ler, ouvir, planos), com a mesma chave (a IA da página lê o capítulo aberto)
   $('btn-biblia').addEventListener('click', (ev) => {
     if (!token) return;

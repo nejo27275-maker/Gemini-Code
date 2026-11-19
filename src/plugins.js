@@ -54,6 +54,8 @@ const CATALOGO = Object.freeze([
     aviso: 'O chat comum passa a ver o seu plano de leitura e os favoritos (prática religiosa é dado pessoal).' },
   { id: 'automacao', nome: 'Automações', ferramentas: ['automacao'], sensivel: false,
     descricao: 'A IA ajuda a montar automações por nós; só propõe (quem salva e agenda é você).' },
+  { id: 'musica', nome: 'Estúdio de música', ferramentas: ['musica'], sensivel: false,
+    descricao: 'Compõe músicas (bateria, baixo, acordes e melodia), explica acordes e escalas, e mede um áudio (andamento, tom e melodia).' },
 ]);
 
 // numa linha só: também sem os controles C0 (um nome de conector ou de skill vem de um arquivo)

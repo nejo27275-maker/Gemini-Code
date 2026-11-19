@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- O lançador do Gemini Code (v0.59.0; v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino): ícones que pedem ao Termux para abrir
+<!-- O lançador do Gemini Code (v0.59.0; v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música): ícones que pedem ao Termux para abrir
      uma página do site do gemini-code, cada um com um comando fixo. O app não tem internet nem lê nada: só a permissão
      de pedir um comando ao Termux. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.geminicode.app"
-    android:versionCode="66"
-    android:versionName="0.66.0">
+    android:versionCode="67"
+    android:versionName="0.67.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -102,6 +102,21 @@
             android:label="@string/nome_treino"
             android:icon="@mipmap/ic_treino"
             android:roundIcon="@mipmap/ic_treino"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".AbrirMusica"
+            android:exported="true"
+            android:label="@string/nome_musica"
+            android:icon="@mipmap/ic_musica"
+            android:roundIcon="@mipmap/ic_musica"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity="">

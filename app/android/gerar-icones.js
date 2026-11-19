@@ -1,5 +1,5 @@
 // app/android/gerar-icones.js (v0.59.0; v0.63.0: os ícones do xadrez, da Bíblia e das automações; v0.66.0: o do modo
-// treino) — os ícones do APK,
+// treino; v0.67.0: o do estúdio de música) — os ícones do APK,
 // desenhados pelo próprio gemini-code (src/site/icones.js): o ícone comum (mipmap-*dpi) e o adaptável do Android 8+
 // (fundo + frente, mipmap-anydpi-v26) de cada atalho. Uso:
 //   node app/android/gerar-icones.js PASTA_DE_SAIDA
@@ -13,7 +13,7 @@ const saida = process.argv[2];
 if (!saida) { console.error('Uso: node gerar-icones.js PASTA'); process.exit(1); }
 const DENSIDADES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 // o nome do recurso (@mipmap/NOME) e o desenho
-const ICONES = { ic_launcher: 'esfera', ic_xadrez: 'xadrez', ic_biblia: 'biblia', ic_automacoes: 'automacoes', ic_treino: 'treino' };
+const ICONES = { ic_launcher: 'esfera', ic_xadrez: 'xadrez', ic_biblia: 'biblia', ic_automacoes: 'automacoes', ic_treino: 'treino', ic_musica: 'musica' };
 for (const [nome, k] of Object.entries(DENSIDADES)) {
   const dir = path.join(saida, `mipmap-${nome}`);
   fs.mkdirSync(dir, { recursive: true });

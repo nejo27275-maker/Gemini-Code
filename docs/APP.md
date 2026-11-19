@@ -1,4 +1,4 @@
-# O Gemini Code como app no celular — v0.59.0 (v0.63.0: Xadrez, Bíblia e Automações)
+# O Gemini Code como app no celular — v0.59.0 (v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música)
 
 O app é o site do gemini-code (a conversa com voz, foto e vídeo, os aliados e o criador de design). O gemini-code
 roda no Termux; o app é a janela. Há quatro jeitos de ter o ícone na tela, do mais simples ao mais completo.
@@ -11,8 +11,9 @@ gemini-code site --abrir
 
 No Chrome: menu ⋮ › **Instalar app** (ou "Adicionar à tela inicial").
 
-- O site abre em tela cheia, com ícone próprio. Segurando o ícone aparecem os atalhos: Design, Xadrez, Bíblia,
-  Automações, Conversa e Voz. Os do xadrez, da Bíblia e das automações têm o desenho deles.
+- O site abre em tela cheia, com ícone próprio. Segurando o ícone aparecem os atalhos: Design, Xadrez, Modo treino,
+  Estúdio de música, Bíblia, Automações, Conversa e Voz. Os do xadrez, do treino, da música, da Bíblia e das
+  automações têm o desenho deles.
 - O manifesto, os ícones e o service worker vêm do próprio gemini-code.
 - **Com o gemini-code desligado,** o app ainda abre (as páginas ficam guardadas) e mostra como ligar: o botão
   **Abrir o Termux** e o comando.
@@ -25,10 +26,11 @@ No Chrome: menu ⋮ › **Instalar app** (ou "Adicionar à tela inicial").
 gemini-code app atalho
 ```
 
-- **O que ele cria:** seis atalhos em `~/.shortcuts`, cada um com o seu ícone:
+- **O que ele cria:** oito atalhos em `~/.shortcuts`, cada um com o seu ícone:
   - Gemini Code, Gemini Design e Gemini Voz, com a esfera;
-  - Gemini Xadrez (o tabuleiro), Gemini Bíblia (o livro com a cruz) e Gemini Automações (os nós).
-- **Quem já tinha os atalhos:** rode `gemini-code app atalho` de novo para ganhar os três novos.
+  - Gemini Xadrez (o tabuleiro), Gemini Bíblia (o livro com a cruz) e Gemini Automações (os nós);
+  - Gemini Treino (o cronômetro) e Gemini Música (as duas colcheias).
+- **Quem já tinha os atalhos:** rode `gemini-code app atalho` de novo para ganhar os novos.
 - **Para usar:** instale o app **Termux:Widget** (da mesma loja do Termux), segure o dedo na tela inicial › Widgets ›
   Termux:Widget.
 - **O toque** abre o Termux e o site; se o site já estiver aberto, só abre a página nele.
@@ -36,7 +38,7 @@ gemini-code app atalho
 
 ## 3. O APK do Gemini Code (Android)
 
-Cinco ícones de app de verdade, que pedem ao Termux para abrir o site, cada um numa página. O código está em
+Sete ícones de app de verdade, que pedem ao Termux para abrir o site, cada um numa página. O código está em
 `app/android/` (Java, sem bibliotecas).
 
 | Ícone | O comando (fixo) | Abre |
@@ -46,6 +48,8 @@ Cinco ícones de app de verdade, que pedem ao Termux para abrir o site, cada um 
 | Gemini Xadrez (v0.63.0) | `gemini-code xadrez` | o tabuleiro: a máquina, o professor e a IA |
 | Gemini Bíblia (v0.63.0) | `gemini-code biblia` | ler, ouvir, o versículo do dia e o plano |
 | Gemini Automações (v0.63.0) | `gemini-code automacao` | o editor de automações por nós |
+| Gemini Treino (v0.66.0) | `gemini-code treino` | o modo treino: academia, futebol e por tempo |
+| Gemini Música (v0.67.0) | `gemini-code musica` | o estúdio: criar, copiar um instrumento e ver uma música |
 
 - **O que o app pode:** não tem internet, não lê nada do aparelho e só pede a permissão "Executar comandos no
   Termux".
