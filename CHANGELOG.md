@@ -1,3 +1,14 @@
+## Em desenvolvimento — rede no Termux e contingência de cota
+
+- No Termux, o CLI aplica automaticamente `ipv4first` para o DNS do processo, evitando exigir
+  `NODE_OPTIONS=--dns-result-order=ipv4first` nas redes em que o Node escolhe um endereço IPv6 sem rota funcional.
+- O modelo reserva configurado pode assumir uma vez quando a API identifica claramente que a cota esgotada
+  pertence ao modelo principal; cotas sem identificação do modelo continuam sem repetição/fallback automático.
+- No modo híbrido, a cota Gemini esgotada é tratada como indisponibilidade recuperável e o agente tenta o
+  provedor local. A tentativa à nuvem não é repetida.
+
+**Validação pendente:** testes automatizados e CI desta alteração.
+
 ## 0.69.0 — "Meu dia": a agenda, as tarefas e os e-mails do Google numa página, e o resumo da manhã
 
 Você pediu para melhorar mais. Esta versão deixa o Google fácil de usar no celular. Guias: `docs/GOOGLE.md`,
