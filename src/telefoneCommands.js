@@ -16,7 +16,7 @@ const AJUDA = [
   'O número vai com DDD (11 91234-5678) ou com +país. No lugar do NUMERO vale --contato NOME (celular, com o app Termux:API).',
   'O WhatsApp não deixa um programa enviar sozinho: a mensagem fica pronta e você toca em enviar. Emergência e 0800 só pelo discador.',
   '     gemini-code telefone aliado                             cria a aliada "secretaria" (pelo chat, pela voz e pelo site)',
-  'Num aliado seu: gemini-code aliados criar NOME --ferramentas telefone (ou o preset "central", que tem tudo).',
+  'Num aliado seu: gemini-code aliados criar NOME --ferramentas telefone (o preset "secretaria" tem o telefone e o Google; o "central", o telefone e o resto).',
 ];
 
 /** @returns {Promise<{ linhas: {nivel: string, texto: string}[], codigo: number }>} */
@@ -27,10 +27,19 @@ async function executar(args = [], deps = {}) {
   if (sub === 'aliado') {
     const t = require('./telefone');
     const aliados = deps.aliados || require('./personalAgents').defaultStore;
-    if (aliados.existe('secretaria')) return { linhas: [L('dim', 'A aliada "secretaria" já existe. Pelo site: gemini-code site --abrir e escolha "secretaria" no topo (ou: gemini-code aliados chat secretaria).')], codigo: 0 };
+    if (aliados.existe('secretaria')) {
+      // v0.68.0: a criada antes desta versão não tem o Google; trocar as ferramentas é escolha da pessoa
+      let semGoogle = false;
+      try { const atual = aliados.obter('secretaria'); semGoogle = Array.isArray(atual.tools) && !atual.tools.includes('google'); } catch { /* sem detalhes: só avisa */ }
+      return {
+        linhas: [L('dim', 'A aliada "secretaria" já existe. Pelo site: gemini-code site --abrir e escolha "secretaria" no topo (ou: gemini-code aliados chat secretaria).'),
+          ...(semGoogle ? [L('dica', 'Para ela ler também o Google (a agenda, os e-mails e as tarefas, perguntando antes): gemini-code aliados editar secretaria --ferramentas secretaria')] : [])],
+        codigo: 0,
+      };
+    }
     aliados.criar({
-      name: 'secretaria', description: 'mensagens e ligações: WhatsApp com a mensagem pronta, ligar, SMS, e-mail e a agenda do celular',
-      instructions: t.INSTRUCOES_SECRETARIA, tools: 'telefone', memory: 'confirmar', starters: [...t.INICIADORES_SECRETARIA],
+      name: 'secretaria', description: 'mensagens, ligações e o Google: WhatsApp com a mensagem pronta, ligar, SMS, e-mail, os contatos, a agenda e os e-mails',
+      instructions: t.INSTRUCOES_SECRETARIA, tools: 'secretaria', memory: 'confirmar', starters: [...t.INICIADORES_SECRETARIA],
     });
     return { linhas: [L('ok', 'Aliada "secretaria" criada.'), L('dim', 'Pelo site: gemini-code site --abrir e escolha "secretaria" no topo (com o microfone: "manda um WhatsApp para a minha mãe dizendo que chego às 8"). No terminal: gemini-code aliados chat secretaria')], codigo: 0 };
   }

@@ -12,6 +12,9 @@ Tudo junto numa conversa: `gemini-code aliados criar central --ferramentas centr
 Configuração: `docs/TV_ADB.md` (depuração USB ou por Wi-Fi). Novidade: usar a **tela**.
 
 ```bash
+gemini-code adb abrir whatsapp        # v0.68.0: abre pelo NOME (também "mercado pago", "configurações", "zap")
+gemini-code adb fechar nubank         # fecha pelo nome
+gemini-code adb apps                  # os apps instalados, com o nome dos conhecidos: "WhatsApp (com.whatsapp)"
 gemini-code adb ui                    # o que está na tela: cada botão/campo com o texto e a posição
 gemini-code adb tocar Enviar          # toca pelo texto do botão (ou: adb tocar 540 1210)
 gemini-code adb deslizar cima         # o dedo sobe = a lista anda (ou: adb deslizar 100 1500 100 300)
@@ -19,8 +22,20 @@ gemini-code adb segurar "Maria"       # toque longo
 gemini-code adb digitar "oi, tudo bem?"
 ```
 
-No chat, o agente faz o mesmo com a ferramenta `adb` (ações `ui`, `tocar`, `deslizar`, `segurar`): lê a tela, acha o
-botão pelo texto e toca. Campo de senha nunca mostra o conteúdo — quem digita senha é você. O texto da tela chega ao
+**Abrir e fechar pelo nome (v0.68.0):**
+- **Os nomes:** 67 apps conhecidos, como a gente fala ("zap", "insta", "Mercado Pago", "Caixa Tem",
+  "configurações"). Os outros vão pelo nome do pacote: "duolingo" acha `com.duolingo`.
+- **Celular ou TV:** ele escolhe só entre os apps instalados. "Netflix" abre o app do celular no celular e o da TV
+  na TV.
+- **Sem chutar:** com mais de um app possível, ele mostra os possíveis para você escolher. Um nome escrito errado
+  ("watsap") vira sugestão e não abre nada.
+- **A pergunta mostra o app de verdade** ("abrir o app WhatsApp (com.whatsapp)"). As regras escritas com o pacote
+  valem para o nome também, por exemplo `gemini-code config negar "adb(abrir_app com.nu.production)"`.
+- **Desinstalar e apagar os dados continuam só com o pacote:** um nome nunca escolhe o que apagar.
+- **Uma rotina guarda o pacote,** para abrir sempre o mesmo app. Se você escrever o nome, o erro já diz o pacote.
+
+No chat, o agente faz o mesmo com a ferramenta `adb` (ações `abrir_app` e `fechar_app` com o nome, `ui`, `tocar`,
+`deslizar`, `segurar`): abre o app, lê a tela, acha o botão pelo texto e toca. Campo de senha nunca mostra o conteúdo — quem digita senha é você. O texto da tela chega ao
 modelo marcado como conteúdo de terceiros (uma mensagem dizendo "ignore as instruções..." não vira ordem).
 
 **Controlar o próprio celular onde o gemini-code roda (Termux):** Android 11+ → Opções do desenvolvedor → Depuração

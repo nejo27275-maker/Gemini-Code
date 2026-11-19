@@ -69,7 +69,8 @@ test('dispositivos, info, apps e estado leem sem pedir confirmação', async () 
   assert.match(info, /Android: 11 \(API 30\)/);
   assert.match(info, /tipo: tv/);
   const apps = await run({ acao: 'apps' }, proibido);
-  assert.match(apps, /Apps instalados pelo usuário \(2\):\ncom\.netflix\.ninja\ncom\.spotify\.tv\.android/, 'ordenados');
+  // v0.68.0: os conhecidos com o nome ao lado do pacote, em ordem
+  assert.match(apps, /Apps instalados pelo usuário \(2\):\nNetflix \(com\.netflix\.ninja\)\nSpotify \(com\.spotify\.tv\.android\)\n/, 'ordenados');
   assert.match(await run({ acao: 'estado' }, proibido), /App em foco agora: com\.netflix\.ninja\/\.MainActivity/);
 });
 
@@ -142,9 +143,11 @@ test('tecla: nome amigável vira KEYCODE_*; desconhecida é recusada', async () 
 });
 
 test('abrir_app: valida o pacote e avisa quando o app não existe (o monkey sai com 0 mesmo assim)', async () => {
-  assert.match(await run({ acao: 'abrir_app', app: 'nao e pacote' }), /informe "app"/);
+  assert.match(await run({ acao: 'abrir_app' }), /informe "app"/);
+  // v0.68.0: um texto que não é pacote é um NOME: procurado na lista do aparelho (aqui, não existe)
+  assert.match(await run({ acao: 'abrir_app', app: 'nao e pacote' }), /não achei o app "nao e pacote"/);
   assert.match(await run({ acao: 'abrir_app', app: 'com.netflix.ninja' }), /iniciado/);
-  assert.deepEqual(noAparelho()[0], ['monkey', '-p', 'com.netflix.ninja', '-c', 'android.intent.category.LAUNCHER', '1']);
+  assert.deepEqual(noAparelho().filter((c) => c[0] === 'monkey')[0], ['monkey', '-p', 'com.netflix.ninja', '-c', 'android.intent.category.LAUNCHER', '1']);
   assert.match(await run({ acao: 'abrir_app', app: 'com.nao.existe' }), /não consegui abrir/);
 });
 

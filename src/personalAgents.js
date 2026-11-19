@@ -73,6 +73,8 @@ const PRESETS = Object.freeze({
   futebol: Object.freeze(['futebol', 'video', 'imagem', 'desafio', 'web_fetch']),
   // v0.55.0: o telefone — WhatsApp com a mensagem pronta, ligação, SMS, e-mail e a agenda (cada um com a confirmação dele)
   telefone: Object.freeze(['telefone', 'web_fetch']),
+  // v0.68.0: a secretária — o telefone e o Google (a agenda, os e-mails e as tarefas, só para ler; cada leitura pergunta)
+  secretaria: Object.freeze(['telefone', 'google', 'web_fetch']),
   // v0.55.0: o video game — RetroArch pela rede, botões de controle e toques no Android (adb), ligar o PC pela rede
   jogo: Object.freeze(['jogo', 'adb', 'web_fetch']),
   // v0.57.0: o analista — engenharia reversa só de leitura (o que um arquivo, programa ou APK é por dentro), os

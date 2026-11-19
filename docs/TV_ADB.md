@@ -81,7 +81,7 @@ Também dá para usar direto pela linha de comando:
 
 ```bash
 gemini-code adb apps                         # apps instalados pelo usuário
-gemini-code adb abrir com.google.android.youtube.tv
+gemini-code adb abrir youtube                # pelo nome (v0.68.0); o pacote também vale: com.google.android.youtube.tv
 gemini-code adb tecla baixo                  # cima, baixo, esquerda, direita, ok, voltar, home, play, volume+/- ...
 gemini-code adb tecla dormir                 # desliga a tela; "acordar" liga (o "power" ALTERNA: liga se estiver desligada)
 gemini-code adb link https://www.youtube.com/watch?v=XXXX   # abre o vídeo no app do YouTube da TV
@@ -124,6 +124,8 @@ gemini-code routines run ID          # testar agora
 ```
 
 - Um `--tv` por passo, na ordem: `tecla`, `abrir`/`abrir_app`, `fechar`, `link`, `digitar`, `esperar N` (1–60 s), `estado`, `info`.
+- Na rotina, `abrir` e `fechar` usam o **pacote** (`abrir com.netflix.ninja`): assim ela abre sempre o mesmo app. Veja
+  os pacotes com `gemini-code adb apps`.
 - **Nunca** numa rotina: reiniciar, desinstalar, limpar dados, instalar, configurações e o shell livre (a rotina recusa).
 - Os passos rodam sem perguntar — você os aprovou ao criar. As regras `negar` continuam valendo.
 - TV por Wi-Fi: a rotina reconecta antes (a conexão do adb cai quando a TV dorme). Se não conectar, a execução falha e conta o motivo (`routines logs`); `--notificar` avisa no celular/PC.

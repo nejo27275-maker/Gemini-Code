@@ -89,7 +89,7 @@ const declarations = [
         },
         alvo: { type: 'string', description: 'Aparelho: serial USB, "ip" ou "ip:porta" (padrão adbSerial do config; conectar/tcpip usam o ip; parear usa o ip:porta DE PAREAMENTO, que é outra porta).' },
         codigo: { type: 'string', description: 'parear: código de 6 dígitos mostrado no aparelho.' },
-        app: { type: 'string', description: 'Pacote do app (ex.: com.netflix.ninja) para abrir_app/fechar_app/desinstalar/limpar; em abrir_link, força o app que abre o endereço (opcional).' },
+        app: { type: 'string', description: 'abrir_app/fechar_app: o NOME do app como a pessoa fala ("WhatsApp", "Nubank", "configurações") ou o pacote (com.netflix.ninja); desinstalar/limpar: só o pacote; em abrir_link, o pacote que abre o endereço (opcional).' },
         link: { type: 'string', description: 'abrir_link: endereço http:// ou https:// (ex.: https://www.youtube.com/watch?v=...).' },
         arquivo: { type: 'string', description: 'instalar: caminho do .apk; tela: .png NOVO onde salvar (padrão: ./tela-<hora>.png).' },
         tecla: { type: 'string', description: `tecla: ${Object.keys(TECLAS).join(', ')}, ou um KEYCODE_* / número.` },
@@ -198,17 +198,18 @@ function ehSensivel(acao, args) {
 }
 
 /** Uma linha dizendo o que a ação vai fazer (para a confirmação). Exibida com paraExibir. */
-function descreverAcao(acao, args, alvo) {
+function descreverAcao(acao, args, alvo, nomeDoApp = '') {
   const onde = alvo ? ` em ${alvo}` : '';
+  const app = nomeDoApp && nomeDoApp !== args.app ? `${nomeDoApp} (${args.app})` : args.app;
   const texto = String(args.texto ?? '');
   switch (acao) {
     case 'parear': return `parear com ${args.alvo} (o aparelho passa a confiar nesta máquina)`;
     case 'conectar': return `conectar por rede a ${args.alvo}`;
     case 'desconectar': return `desconectar ${args.alvo || '(todos)'}`;
     case 'tcpip': return `ligar o adb por Wi-Fi na porta ${args.porta || loadConfig().adbPorta}${onde}`;
-    case 'abrir_app': return `abrir o app ${args.app}${onde}`;
+    case 'abrir_app': return `abrir o app ${app}${onde}`;
     case 'abrir_link': return `abrir o link ${args.link}${args.app ? ` no app ${args.app}` : ''}${onde}`;
-    case 'fechar_app': return `fechar o app ${args.app}${onde}`;
+    case 'fechar_app': return `fechar o app ${app}${onde}`;
     case 'instalar': return `instalar ${args.arquivo}${onde}`;
     case 'desinstalar': return `DESINSTALAR o app ${args.app}${onde}`;
     case 'limpar': return `APAGAR os dados do app ${args.app}${onde}`;
@@ -230,7 +231,7 @@ function descreverAcao(acao, args, alvo) {
 // normal (chat/CLI) ninguém passa deps e o comportamento é o mesmo.
 async function execute(name, args = {}, deps = {}) {
   if (name !== 'adb') throw new Error(`Ferramenta adb desconhecida: ${name}`);
-  const a = args && typeof args === 'object' ? args : {};
+  let a = args && typeof args === 'object' ? args : {};
   const perguntar = deps.ask || ask;
   const cfg = loadConfig();
   const adbPath = cfg.adbPath || 'adb';
@@ -242,12 +243,36 @@ async function execute(name, args = {}, deps = {}) {
   try { alvo = validarAlvo(a.alvo || (['conectar', 'desconectar', 'parear', 'descobrir'].includes(acao) ? '' : cfg.adbSerial)); }
   catch (e) { return `Erro: ${e.message}`; }
 
+  // v0.68.0: abrir/fechar pelo NOME ("WhatsApp", "mercado pago"). A lista de pacotes do aparelho (só lê) escolhe o
+  // pacote ANTES da confirmação: a pergunta mostra o app de verdade, e as regras "permitir" e "negar" (escritas com o
+  // pacote) valem do mesmo jeito. Com mais de um possível, não chuta.
+  let nomeDoApp = '';
+  if ((acao === 'abrir_app' || acao === 'fechar_app') && typeof a.app === 'string' && a.app.trim() && !PACOTE_OK.test(a.app.trim())) {
+    const appsAndroid = require('../appsAndroid');
+    if (a.app.length > appsAndroid.MAX_NOME) return 'Erro: "app" longo demais (o nome do app, ex.: "WhatsApp", ou o pacote).';
+    try {
+      const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('pm', 'list', 'packages')));
+      if (r.erro) return r.erro;
+      const instalados = r.stdout.split(/\r?\n/).map((l) => l.replace(/^package:/, '').trim()).filter(Boolean);
+      const achado = appsAndroid.resolver(a.app, instalados);
+      const mostrar = (l) => l.map((x) => (x.nome !== x.pacote ? `${x.nome} (${x.pacote})` : x.pacote)).join('; ');
+      if (achado.varios) return `Erro: mais de um app combina com "${paraExibir(a.app)}": ${mostrar(achado.varios)}. Pergunte ao usuário qual e use o pacote.`;
+      if (achado.nenhum) {
+        return `Erro: não achei o app "${paraExibir(a.app)}" no aparelho.${achado.parecidos.length ? ` Parecidos: ${mostrar(achado.parecidos)} (confirme com o usuário).` : ''} Veja os instalados com acao:"apps".`;
+      }
+      nomeDoApp = achado.nome;
+      a = { ...a, app: achado.pacote };
+    } catch (e) { return `Erro: ${e.message}`; }
+    const regra = permissions.negada('adb', a, cfg);
+    if (regra) return `Bloqueado pela regra de permissão "${regra}" (config.json → permissoes.negar). Não tente contornar; peça ao usuário se precisar.`;
+  }
+
   if (!SO_LEITURA.has(acao) && !PASSO_A_PASSO.has(acao)) {
     const sensivel = ehSensivel(acao, a);
     const liberado = !sensivel && (cfg.adbConfirm === false || permissions.permitido('adb', a, cfg));
     if (!liberado) {
       const aviso = sensivel ? '\n[gemini-code] ATENÇÃO: ação sensível no aparelho.' : '';
-      const resp = String(await perguntar(`${aviso}\n[gemini-code/adb] ${paraExibir(descreverAcao(acao, a, alvo))}\nConfirmar? (s/n) `)).trim().toLowerCase();
+      const resp = String(await perguntar(`${aviso}\n[gemini-code/adb] ${paraExibir(descreverAcao(acao, a, alvo, nomeDoApp))}\nConfirmar? (s/n) `)).trim().toLowerCase();
       if (resp !== 's' && resp !== 'y') return 'Ação de adb cancelada pelo usuário.';
     }
   }
@@ -291,8 +316,10 @@ async function execute(name, args = {}, deps = {}) {
       case 'apps': {
         const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('pm', 'list', 'packages', '-3')));
         if (r.erro) return r.erro;
-        const lista = r.stdout.split(/\r?\n/).map((l) => l.replace(/^package:/, '').trim()).filter(Boolean).sort();
-        return lista.length ? `Apps instalados pelo usuário (${lista.length}):\n${lista.join('\n')}` : 'Nenhum app de usuário listado.';
+        const lista = r.stdout.split(/\r?\n/).map((l) => l.replace(/^package:/, '').trim()).filter((p) => PACOTE_OK.test(p));
+        if (!lista.length) return 'Nenhum app de usuário listado.';
+        // v0.68.0: o nome dos conhecidos ao lado do pacote; para abrir, o nome já basta
+        return `Apps instalados pelo usuário (${lista.length}):\n${require('../appsAndroid').listaParaPessoa(lista).join('\n')}\n(para abrir ou fechar: acao abrir_app/fechar_app com o nome, ex.: "WhatsApp", ou o pacote)`;
       }
       case 'estado': {
         const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('dumpsys', 'activity', 'activities')));
@@ -314,12 +341,13 @@ async function execute(name, args = {}, deps = {}) {
         return textoSaida(await rodarAdb(adbPath, comAlvo(alvo, ['logcat', '-d', '-t', String(n)])), '(log vazio)');
       }
       case 'abrir_app': {
-        if (!PACOTE_OK.test(String(a.app || ''))) return 'Erro: informe "app" (ex.: com.netflix.ninja). Veja os instalados com acao:"apps".';
+        if (!PACOTE_OK.test(String(a.app || ''))) return 'Erro: informe "app": o nome (ex.: "WhatsApp") ou o pacote (ex.: com.netflix.ninja). Veja os instalados com acao:"apps".';
         const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('monkey', '-p', a.app, '-c', 'android.intent.category.LAUNCHER', '1')));
         if (r.erro) return r.erro;
         // O monkey sai com 0 mesmo quando o app não existe: o motivo vem no texto.
-        if (/No activities found|monkey aborted|Error:/i.test(`${r.stdout}\n${r.stderr}`)) return `Erro: não consegui abrir ${a.app} (app não instalado ou sem tela inicial). Veja os instalados com acao:"apps".`;
-        return `App ${a.app} iniciado.`;
+        const qual = nomeDoApp && nomeDoApp !== a.app ? `${nomeDoApp} (${a.app})` : a.app;
+        if (/No activities found|monkey aborted|Error:/i.test(`${r.stdout}\n${r.stderr}`)) return `Erro: não consegui abrir ${qual} (app não instalado ou sem tela inicial). Veja os instalados com acao:"apps".`;
+        return `App ${qual} iniciado.`;
       }
       case 'abrir_link': {
         // v0.44.1: "VIEW" do Android — o app dono do endereço abre (YouTube, Netflix, navegador...). Vai entre aspas.
@@ -331,8 +359,8 @@ async function execute(name, args = {}, deps = {}) {
         return `Link aberto no aparelho: ${link}`;
       }
       case 'fechar_app':
-        if (!PACOTE_OK.test(String(a.app || ''))) return 'Erro: informe "app".';
-        return textoSaida(await rodarAdb(adbPath, comAlvo(alvo, noAparelho('am', 'force-stop', a.app))), `App ${a.app} fechado.`);
+        if (!PACOTE_OK.test(String(a.app || ''))) return 'Erro: informe "app" (o nome, ex.: "WhatsApp", ou o pacote).';
+        return textoSaida(await rodarAdb(adbPath, comAlvo(alvo, noAparelho('am', 'force-stop', a.app))), `App ${nomeDoApp && nomeDoApp !== a.app ? `${nomeDoApp} (${a.app})` : a.app} fechado.`);
       case 'instalar': {
         const apk = path.resolve(String(a.arquivo || ''));
         if (!a.arquivo || path.extname(apk).toLowerCase() !== '.apk') return 'Erro: informe "arquivo" com um .apk.';
@@ -594,7 +622,8 @@ function argsDoComando(palavras) {
   else if (acao === 'logcat') { if (resto[0]) args.linhas = Number(resto[0]); }
   else if (acao === 'tela') { if (resto[0]) args.arquivo = resto[0]; }
   else if (acao === 'instalar') args.arquivo = resto[0];
-  else if (['abrir_app', 'fechar_app', 'desinstalar', 'limpar'].includes(acao)) args.app = resto[0];
+  else if (acao === 'abrir_app' || acao === 'fechar_app') { if (resto.length) args.app = resto.join(' '); }
+  else if (acao === 'desinstalar' || acao === 'limpar') args.app = resto[0];
   else if (acao === 'abrir_link') { args.link = resto[0]; if (resto[1]) args.app = resto[1]; }
   else if (acao === 'tecla') args.tecla = resto[0];
   else if (acao === 'digitar') args.texto = resto.join(' ');

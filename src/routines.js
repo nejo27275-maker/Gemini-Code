@@ -172,7 +172,11 @@ function validarPassoAdb(passo, i) {
     return { acao, tecla: String(passo.tecla).trim() };
   }
   if (acao === 'abrir_app' || acao === 'fechar_app') {
-    if (!adb.PACOTE_OK.test(String(passo.app || ''))) throw new Error(`${onde}: informe o pacote do app (ex.: com.netflix.ninja).`);
+    if (!adb.PACOTE_OK.test(String(passo.app || ''))) {
+      // v0.68.0: a rotina guarda o PACOTE (o mesmo app toda vez, mesmo que outro parecido seja instalado depois)
+      const c = require('./appsAndroid').pacotesConhecidos(passo.app);
+      throw new Error(`${onde}: numa rotina, use o pacote do app${c ? ` (${c.nome}: ${c.pacotes.join(' ou ')})` : ' (ex.: com.netflix.ninja; veja com "gemini-code adb apps")'}.`);
+    }
     return { acao, app: passo.app };
   }
   if (acao === 'abrir_link') {

@@ -168,7 +168,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code adb descobrir | parear <ip:porta> <código>   Android 11+: acha a TV na rede e pareia com o código da tela
   gemini-code adb info|apps|estado|tela|logcat Lê o aparelho (modelo, apps, app em foco, print, logs)
   gemini-code adb tecla <cima|baixo|ok|voltar|home|play...>   Navega na TV pelo controle virtual
-  gemini-code adb abrir <pacote> | digitar <texto> | instalar <app.apk> | shell <cmd>   (pedem confirmação)
+  gemini-code adb abrir <nome ou pacote> | fechar <nome> | digitar <texto> | instalar <app.apk> | shell <cmd>   (pedem confirmação; ex.: adb abrir whatsapp)
 
   gemini-code saude anotar pressao 13x8        Assistente de saúde (não é médico): diário, alertas, remédios com lembrete,
   gemini-code saude resumo | pagina | aliado   página para a consulta e triagem de emergência (gemini-code saude ajuda)
@@ -184,6 +184,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code treino [registrar|carga|lista|apagar]   Modo treino: o treino no campo (cronômetro, apito, voz) e a carga do time
   gemini-code musica [compor|analisar|teoria|acorde|exportar]   Estúdio de música: compor, copiar um instrumento, ver um áudio
   gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
+  gemini-code google configurar|entrar|status|sair|emails|email|agenda|evento|tarefas   O Gmail, a Agenda e as Tarefas do Google (só leitura)
   gemini-code jogo status|retroarch|controle|ligar   Video game: RetroArch pela rede, botões de controle no Android, ligar o PC pela rede
   gemini-code holograma FOTO_OU_VIDEO [--girar]  Holograma de pirâmide (quatro vistas em volta do centro); "holograma molde" dá as medidas da pirâmide
   gemini-code reversa ARQUIVO                   Engenharia reversa só de leitura: o que um programa, .exe, APK ou ZIP é por dentro (textos, simbolos, manifesto...)
@@ -833,7 +834,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
 // "agenda" e "projetos" são só arquivo local (sem API key nenhuma
 // envolvida) — pedir a chave de segurança pra só ver a lista seria atrito
 // à toa.
-const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança']);
+const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google']);
 
 // v0.61.0: do "xadrez", só a página (o site, onde a IA conversa) usa a chave; jogar, analisar e os problemas não.
 const COMANDOS_XADREZ = new Set(['xadrez', 'chess']);
@@ -1203,6 +1204,15 @@ async function main() {
     case 'app': {
       // v0.59.0: o gemini-code como app no celular (atalho do Termux:Widget, APK, iPhone) — src/appCommands.js
       const r = await require('../src/appCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'google': {
+      // v0.68.0: o Gmail, a Agenda e as Tarefas (src/google, src/googleCommands.js) — não usa a chave da IA
+      const r = await require('../src/googleCommands').executar(rest);
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
       require('../src/ui/prompt').closeShared();

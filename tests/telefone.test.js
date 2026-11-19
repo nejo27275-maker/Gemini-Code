@@ -409,11 +409,18 @@ test('aliada "secretaria": criada com as instruções, o preset e os iniciadores
   assert.equal(r.codigo, 0);
   assert.match(r.linhas[0].texto, /Aliada "secretaria" criada/);
   const a = store.carregar('secretaria');
-  assert.deepEqual(a.tools, pa.PRESETS.telefone);
+  // v0.68.0: a secretária também lê o Google (a agenda, os e-mails e as tarefas, perguntando antes)
+  assert.deepEqual(a.tools, pa.PRESETS.secretaria);
+  assert.ok(a.tools.includes('google') && a.tools.includes('telefone'));
   assert.deepEqual(a.starters, [...t.INICIADORES_SECRETARIA]);
   assert.match(a.instructions, /NUNCA diga que enviou ou que ligou/);
   assert.match(a.instructions, /Nunca invente um número/);
   assert.match((await cmd.executar(['aliado'], { aliados: store })).linhas[0].texto, /já existe/);
+  // a criada antes da v0.68.0 (só o telefone): o aviso diz como incluir o Google, sem mudar nada sozinho
+  store.atualizar('secretaria', { tools: 'telefone' });
+  const antiga = await cmd.executar(['aliado'], { aliados: store });
+  assert.match(antiga.linhas[1].texto, /aliados editar secretaria --ferramentas secretaria/);
+  assert.deepEqual(store.carregar('secretaria').tools, pa.PRESETS.telefone);
 });
 
 test('no site: abrir vira um BOTÃO na página (o toque da pessoa abre) — sem pergunta, sem termux-open, e sem dizer que enviou', async () => {

@@ -1,3 +1,47 @@
+## 0.68.0 — o Google (Gmail, Agenda e Tarefas) e abrir os apps do celular pelo nome
+
+Você pediu para ele ver o Gmail, a agenda do Google e controlar os apps. Guias: `docs/GOOGLE.md` e
+`docs/CONTROLE.md`.
+
+**O Google** (`gemini-code google`, a ferramenta `google`, o plugin "Google" e a aliada "secretaria"):
+- **Ler:**
+  - os e-mails, com a mesma busca do Gmail ("from:banco", "is:unread");
+  - um e-mail inteiro, com os anexos só pelo nome;
+  - quantos não lidos;
+  - a agenda de hoje, de amanhã, da semana, do mês ou de um período;
+  - as tarefas pendentes.
+- **Marcar um compromisso:** o Google Agenda abre com tudo preenchido, e você toca em Salvar. No site, ele vira um
+  botão. A IA nunca diz que marcou antes de você salvar.
+- **Só leitura:** não envia e-mail, não apaga e não muda nada no Google. Cada leitura pergunta antes ("s", "n" ou
+  "sempre"). Nunca numa rotina nem para um convidado.
+- **Com o seu próprio app do Google** (o passo a passo leva uns 10 minutos):
+  - você entra pelo navegador do celular;
+  - as chaves ficam numa pasta protegida e secreta, que a IA não lê;
+  - `gemini-code google sair` revoga no Google.
+- **A entrada vale 7 dias** no modo de teste do Google. Depois, é só `gemini-code google entrar` de novo.
+- **A secretaria** agora lê a agenda, os e-mails e as tarefas, além de mandar WhatsApp e ligar. Se ela já existia:
+  `gemini-code aliados editar secretaria --ferramentas secretaria`.
+
+**Abrir os apps pelo nome** (a ferramenta `adb` e `gemini-code adb abrir|fechar`):
+- **O nome como a gente fala:** "abre o WhatsApp", "fecha o Nubank", `gemini-code adb abrir mercado pago`. Os 67
+  apps conhecidos ("zap", "insta", "Caixa Tem", "configurações") e os outros pelo nome do pacote.
+- **No celular e na TV:** ele escolhe só entre os instalados. "Netflix" abre o app do celular no celular e o da TV na
+  TV.
+- **Sem chutar:**
+  - com dois possíveis, ele pergunta qual;
+  - "watsap" vira sugestão e não abre nada.
+- **A pergunta mostra o app de verdade** ("abrir o app WhatsApp (com.whatsapp)"). As regras "permitir" e "negar"
+  escritas com o pacote valem para o nome.
+- **O que apaga continua só com o pacote:** desinstalar e limpar os dados nunca vão pelo nome.
+- **`gemini-code adb apps`** mostra o nome ao lado do pacote: "WhatsApp (com.whatsapp)".
+- **Rotina:** guarda o pacote, para abrir sempre o mesmo app. Se você escrever o nome, o erro já diz o pacote.
+
+**Testado:**
+- **O Google:** 28 testes, com um "Google" falso que confere o PKCE, o `state` e cada pedido. Não foi testado contra o
+  Google de verdade: a rede do ambiente de desenvolvimento não chega lá.
+- **Abrir pelo nome:** 12 testes, num adb falso, com a lista de apps de um celular comum e de uma TV. Não foi testado
+  num aparelho de verdade.
+
 ## 0.67.0 — o estúdio de música (criar, copiar um instrumento, ver uma música) e a foto clara
 
 Você pediu para ver e criar música, copiar um instrumento e deixar a imagem clara. Guias: `docs/MUSICA.md` e

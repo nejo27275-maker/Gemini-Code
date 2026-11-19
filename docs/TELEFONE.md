@@ -26,6 +26,10 @@ Num aliado seu: `--ferramentas telefone` (o preset "central" tem o telefone, o v
 
 Daí é só pedir: "manda um WhatsApp para a Mãe dizendo que eu chego às 8", "liga para o 11 91234-5678".
 
+**Desde a v0.68.0, a secretaria também lê o Google:** "o que eu tenho amanhã?", "tenho e-mail do banco?", "marca
+dentista dia 25 às 15h" (o Google Agenda abre preenchido, e você salva). Conectar o Google: `docs/GOOGLE.md`. Se ela
+foi criada antes, rode `gemini-code aliados editar secretaria --ferramentas secretaria`.
+
 ## O que cada um faz
 
 | Pedido | O que acontece | Quem conclui |

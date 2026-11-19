@@ -72,6 +72,11 @@ const CONVERSAS_DIR = path.join(HOME_DIR, 'conversas');
 // mudaria quanto o time treina — e o ACWR fala de risco de lesão) e secreto (é dado das pessoas do time, às vezes
 // crianças): a IA lê só pela ferramenta futebol e anota só com o "sim" da pessoa.
 const TREINOS_DIR = path.join(HOME_DIR, 'treinos');
+// v0.68.0: a conta Google (src/google): o cliente OAuth da pessoa (com a chave secreta dele) e os tokens do Gmail, da
+// Agenda e das Tarefas. Pasta inteira (cobre os temporários da gravação): protegida (um token plantado ligaria outra
+// conta) e secreta (o token dá os e-mails da pessoa).
+const GOOGLE_DIR = path.join(HOME_DIR, 'google');
+const GOOGLE_PATH = path.join(GOOGLE_DIR, 'google.json');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -114,14 +119,16 @@ const PROTECTED_PATHS = Object.freeze([
 // v0.60.0: + a quarentena do antivírus (soltar um arquivo isolado só pelo comando, que pergunta).
 // v0.62.0: + a Bíblia inteira (os textos e o pessoal).
 // v0.63.0: + as automações. v0.65.0: + as conversas do site. v0.66.0: + o registro do modo treino.
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR]);
+// v0.68.0: + a conta Google.
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR]);
 
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
 // v0.47.0: e as credenciais das redes sociais — o modelo publica pela ferramenta "redes", que nunca devolve um token.
 // v0.60.0: + a quarentena (o conteúdo de um arquivo isolado não vai para o modelo).
 // v0.62.0: + o pessoal da Bíblia (o plano de leitura e os favoritos). v0.65.0: + as conversas. v0.66.0: + os treinos.
-const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR]);
+// v0.68.0: + a conta Google (a chave secreta do cliente e os tokens).
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
@@ -409,6 +416,8 @@ module.exports = {
   AUTOMACOES_DIR,
   CONVERSAS_DIR,
   TREINOS_DIR,
+  GOOGLE_DIR,
+  GOOGLE_PATH,
   PROTECTED_PATHS,
   PROTECTED_DIRS,
   SECRET_PATHS,

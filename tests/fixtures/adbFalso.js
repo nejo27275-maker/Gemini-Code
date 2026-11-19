@@ -35,7 +35,7 @@ function criarAdbFalso() {
   if (a[0] === 'exec-out') { process.stdout.write(Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])); process.exit(0); }
   if (a[0] === 'shell') {
     const comando = a.slice(1).join(' '); // como o adb real: junta SEM escapar
-    const r = cp.spawnSync('/bin/sh', ['-c', comando], { env: { PATH: process.env.ADB_STUBS, LOG: process.env.ADB_DEVICE_LOG, UIXML: process.env.ADB_UI_XML }, encoding: 'utf8' });
+    const r = cp.spawnSync('/bin/sh', ['-c', comando], { env: { PATH: process.env.ADB_STUBS, LOG: process.env.ADB_DEVICE_LOG, UIXML: process.env.ADB_UI_XML, PMLIST: process.env.ADB_PM_LIST || '' }, encoding: 'utf8' });
     process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
     process.exit(r.status === null ? 1 : r.status);
   }
@@ -60,7 +60,8 @@ function criarAdbFalso() {
     settings: 'if [ "$1" = get ]; then printf \'1.0\\n\'; fi',
     am: 'case "$*" in *nao-abre*) printf \'Error: Activity not started, unable to resolve Intent\\n\';; start*) printf \'Starting: Intent { act=android.intent.action.VIEW }\\n\';; esac',
     getprop: 'printf \'[ro.product.brand]: [Sony]\\n[ro.product.model]: [BRAVIA]\\n[ro.build.version.release]: [11]\\n[ro.build.version.sdk]: [30]\\n[ro.build.characteristics]: [tv]\\n\'',
-    pm: 'if [ "$1" = list ]; then printf \'package:com.spotify.tv.android\\npackage:com.netflix.ninja\\n\'; fi',
+    // v0.68.0: "pm list packages" (todos) lê a lista de ADB_PM_LIST, quando há uma (um celular com WhatsApp, Nubank...)
+    pm: 'if [ "$1" = list ]; then if [ "$3" != -3 ] && [ -n "$PMLIST" ] && [ -f "$PMLIST" ]; then while IFS= read -r l || [ -n "$l" ]; do printf \'%s\\n\' "$l"; done < "$PMLIST"; else printf \'package:com.spotify.tv.android\\npackage:com.netflix.ninja\\n\'; fi; fi',
     monkey: 'if [ "$2" = com.nao.existe ]; then printf \'** No activities found to run, monkey aborted.\\n\'; else printf \'Events injected: 1\\n\'; fi',
     dumpsys: `case "$1" in meminfo) printf '${DUMPSYS_MEM}';; diskstats) printf '${DISKSTATS}';; *) printf '  mResumedActivity: ActivityRecord{1a2b u0 com.netflix.ninja/.MainActivity t12}\\n';; esac`,
     cat: `if [ "$1" = /proc/meminfo ]; then printf '${MEMINFO}'; elif [ "$1" = /sdcard/gemini-code-ui.xml ]; then while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < "$UIXML"; fi`,

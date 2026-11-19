@@ -55,6 +55,8 @@ qualquer PC/Linux com Node.js.
 - **Telefone** (v0.55.0): `gemini-code telefone aliado` cria a aliada "secretaria". Ela deixa o WhatsApp com a
   mensagem pronta (você toca em enviar), abre o discador ou liga, manda SMS, escreve e-mail e acha o contato na agenda.
   Veja `docs/TELEFONE.md`.
+- **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
+  antes) e prepara compromissos para você salvar. A secretaria também usa. Veja `docs/GOOGLE.md`.
 - **Video game** (v0.55.0): `gemini-code jogo aliado` cria o aliado "gamer". Ele pausa, salva e consulta o jogo no
   RetroArch (o emulador), aperta botões de controle num aparelho Android e liga o PC pela rede. PlayStation, Xbox e
   Switch não têm um jeito aberto de controlar: para esses ele diz que não dá. Veja `docs/JOGO.md`.
@@ -84,6 +86,26 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## Google (Gmail, Agenda e Tarefas) e abrir apps pelo nome — v0.68.0
+
+```bash
+gemini-code google configurar client_secret_XXXX.json   # uma vez: o seu app do Google (passo a passo em docs/GOOGLE.md)
+gemini-code google entrar                    # autoriza no navegador (só leitura)
+gemini-code google agenda amanha             # e: emails --nao-lidas, email ID, tarefas, evento "Dentista" --inicio "25/11 15h"
+gemini-code adb abrir whatsapp               # abre um app do celular ou da TV pelo nome
+```
+
+- **O Google:**
+  - lê os e-mails, a agenda e as tarefas, e cada leitura pergunta antes;
+  - um compromisso novo abre no Google Agenda preenchido, e você salva;
+  - não envia e-mail, não apaga e não muda nada no Google;
+  - no chat, ligue o plugin "Google", ou use a aliada "secretaria".
+- **Abrir pelo nome:**
+  - "abre o WhatsApp", "fecha o Nubank": ele acha o app entre os instalados;
+  - com dois possíveis, ele pergunta qual;
+  - desinstalar e apagar os dados continuam só com o pacote.
+- Guias: `docs/GOOGLE.md` e `docs/CONTROLE.md`.
 
 ## Estúdio de música e foto clara — v0.67.0
 

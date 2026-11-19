@@ -33,6 +33,7 @@ const desafioTools = require('./desafioTools');
 const futebolTools = require('./futebolTools'); // v0.52.0: o treinador de futebol (sob demanda)
 const academiaTools = require('./academiaTools'); // v0.66.0: o treino de academia (sob demanda)
 const musicaTools = require('./musicaTools'); // v0.67.0: o estúdio de música (sob demanda)
+const googleTools = require('./googleTools'); // v0.68.0: o Gmail, a Agenda e as Tarefas do Google, só leitura (sob demanda, sensível)
 // v0.55.0: o telefone (WhatsApp, ligação, SMS, e-mail, agenda) e o video game (RetroArch, controle no Android, ligar
 // pela rede) — sob demanda: mexem em dado pessoal (a agenda) e em aparelhos
 const telefoneTools = require('./telefoneTools');
@@ -64,7 +65,7 @@ const semRestricao = (allowedNames) => allowedNames == null;
 // v0.46.0: ferramentas SOB DEMANDA — só entram quando a lista de ferramentas as cita (um aliado com o preset
 // "saude", "compras" ou "midia") ou quando o usuário as liga no config (ferramentasExtras). O chat comum não as
 // carrega: cada declaração custa tokens em todo pedido, e dado de saúde não entra numa conversa qualquer.
-const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, academiaTools, telefoneTools, jogoTools, reversaTools, protecaoTools, criadorTools, antivirusTools, xadrezTools, bibliaTools, automacaoTools, musicaTools];
+const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, academiaTools, telefoneTools, jogoTools, reversaTools, protecaoTools, criadorTools, antivirusTools, xadrezTools, bibliaTools, automacaoTools, musicaTools, googleTools];
 const nomeSobDemanda = (nome) => SOB_DEMANDA.some((m) => m.declarations.some((d) => d.name === nome));
 // v0.51.0: ligadas só nesta execução do programa, como se estivessem no ferramentasExtras — o modo site liga o
 // "video" quando a pessoa manda um vídeo (ou um áudio, para a trilha) pela página: ali ela pediu para mexer num vídeo.
