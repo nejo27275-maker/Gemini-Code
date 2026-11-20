@@ -653,3 +653,14 @@ npm run web
 Abra http://127.0.0.1:4177. O comando antigo `npm run cyber:web` continua disponível. A interface web mostra atalhos para recursos CLI/Android, que continuam sendo executados pelo Termux ou pelo aplicativo correspondente. Os dados do Cyber ficam em `~/.gemini-code/cyber/cases.json`; o servidor escuta somente em localhost e não deve ser exposto diretamente à internet. Para detalhes, veja [docs/GEMINI_CYBER.md](docs/GEMINI_CYBER.md).
 
 O Cyber não ataca nem derruba sites. A classificação +18, sozinha, não comprova ameaça ou infração; casos precisam de fontes verificáveis e revisão humana.
+
+
+## Executar pelo pendrive USB
+
+A pasta `usb/` contém inicializadores manuais para abrir a interface web no computador ou no Termux:
+
+- Windows: abra `usb/INICIAR-WINDOWS.bat` no Explorador de Arquivos.
+- Termux/Android OTG: execute `bash usb/INICIAR-TERMUX.sh` a partir do caminho em que o pendrive foi montado.
+- Linux/macOS: execute `bash usb/INICIAR-LINUX-MAC.sh`.
+
+É necessário Node.js LTS no dispositivo. A execução é manual; o pendrive não inicia programas automaticamente ao ser conectado. Veja [usb/README.md](usb/README.md) para instruções e limites.
