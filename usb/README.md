@@ -88,3 +88,8 @@ A API gerada escuta somente em `127.0.0.1`, exige autorização explícita e nã
 ## Diagnóstico e recomendações para celular e PC
 
 Execute `npm run usb:device-check` para ver sistema, arquitetura, CPU, RAM e espaço livre no destino selecionado. Use `npm run usb:device-check -- "/caminho/do/pendrive"` para inspecionar outro destino ou acrescente `--json` para saída estruturada. O diagnóstico é somente leitura; não altera configurações nem apaga arquivos. Consulte `usb/DEVICE-OPTIMIZATION.md`.
+
+
+## Conferir espaço realmente ocupado no pendrive
+
+Use `npm run usb:content -- status "/caminho/do/pendrive"` para medir os bytes presentes em `models/`, mostrar o orçamento de 16 GiB, espaço restante e arquivos do catálogo encontrados. Esse comando é somente leitura. O catálogo inclui também o Qwen2.5 1.5B Instruct Q4_K_M, com download individual, confirmação e verificação SHA-256.
