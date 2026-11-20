@@ -28,4 +28,4 @@ Antes de excluir ou sobrescrever dados, publicar conteúdo, enviar mensagens, ga
 
 ## Limitações
 
-A autonomia depende do provedor de IA configurado, das ferramentas disponíveis, da conectividade e das permissões da sessão. A criação de um artefato registra a resposta do agente, mas não significa que todos os passos solicitados foram concluídos. Consulte os testes e o conteúdo do artefato.
+A autonomia depende do provedor de IA configurado, das ferramentas disponíveis, da conectividade e das permissões da sessão. A criação de um artefato registra a resposta do agente, mas não significa que todos os passos solicitados foram concluídos. Consulte os testes e o conteúdo do artefato. A lógica de orquestração está isolada em `src/genait.js` e coberta por `tests/genait.test.js`, usando dependências simuladas para não chamar provedores externos.
