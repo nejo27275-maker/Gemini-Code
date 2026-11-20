@@ -20,8 +20,8 @@
     "security:audit": "node scripts/defensive-audit.js .",
     "usb:check": "node usb/launcher.js --check",
     "usb:doctor": "node usb/doctor.js",
-    "web": "node cyber-web/server.js",
-    "usb:manager": "node usb/manager.js"
+    "usb:manager": "node usb/manager.js",
+    "usb:content": "node usb/content-manager.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
