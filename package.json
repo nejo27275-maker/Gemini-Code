@@ -19,7 +19,8 @@
     "cyber:web": "node cyber-web/server.js",
     "security:audit": "node scripts/defensive-audit.js .",
     "usb:check": "node usb/launcher.js --check",
-    "web": "node cyber-web/server.js"
+    "web": "node cyber-web/server.js",
+    "usb:manager": "node usb/manager.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
