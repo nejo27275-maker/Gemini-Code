@@ -18,6 +18,8 @@ test('Gemini Cyber web API registra casos e exige fonte HTTPS para confirmar',as
   const page=await (await fetch(base+'/')).text();
   assert.match(page,/id="homeView"/);
   assert.match(page,/id="cyberView"/);
+  assert.match(page,/id="usbView"/);
+  assert.match(page,/USB Manager/);
   assert.match(page,/data-view="cyber"/);
   assert.match(page,/CENTRAL GEMINI-CODE/);
   assert.match(page,/Modo pendrive/);
