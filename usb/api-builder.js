@@ -37,7 +37,13 @@ function buildApi(targetDir, requireAccess = permissions.requirePermission) {
   if (typeof targetDir !== 'string' || !targetDir.trim()) throw new Error('Informe uma pasta de destino.');
   const destination = path.resolve(targetDir);
   if (fs.existsSync(destination)) throw new Error('A pasta de destino já existe; nenhum arquivo foi sobrescrito.');
-  fs.mkdirSync(destination, { recursive: true });
+  fs.mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 });
+  try {
+    fs.mkdirSync(destination, { mode: 0o700 });
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error('A pasta de destino já existe; nenhum arquivo foi sobrescrito.');
+    throw error;
+  }
   try {
     fs.writeFileSync(path.join(destination, 'server.js'), TEMPLATE, { flag: 'wx', mode: 0o600 });
     fs.writeFileSync(path.join(destination, 'README.md'),
