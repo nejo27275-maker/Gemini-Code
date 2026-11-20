@@ -20,6 +20,7 @@ test('Gemini Cyber web API registra casos e exige fonte HTTPS para confirmar',as
   assert.match(page,/id="cyberView"/);
   assert.match(page,/data-view="cyber"/);
   assert.match(page,/CENTRAL GEMINI-CODE/);
+  assert.match(page,/Modo pendrive/);
   const initial=await (await fetch(base+'/api/cases')).json();
   assert.deepEqual(initial.cases.map(x=>x.domain).sort(),['pornhub.com','xvideos.com']);
   const created=await fetch(base+'/api/cases',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({domain:'example.org',category:'phishing',reason:'Relato de página que imita a tela de login e pode coletar credenciais.'})});
