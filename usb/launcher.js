@@ -46,14 +46,15 @@ function checkEnvironment(root = ROOT) {
   const manifest = readManifest();
   const layout = validateLayout(root);
   const nodeMajor = Number(process.versions.node.split('.')[0]);
+  const platform = getPlatform();
   let freeBytes = null;
   try {
     const stats = fs.statfsSync(root);
     freeBytes = stats.bavail * stats.bsize;
   } catch {}
   return {
-    ok: layout.ok && nodeMajor >= manifest.runtime.nodeMajor,
-    platform: getPlatform(),
+    ok: layout.ok && nodeMajor >= manifest.runtime.nodeMajor && manifest.platforms.includes(platform),
+    platform,
     node: process.versions.node,
     requiredNode: manifest.runtime.nodeMajor,
     missing: layout.missing,
@@ -92,6 +93,7 @@ function start() {
     if (Number(process.versions.node.split('.')[0]) < status.requiredNode) {
       process.stderr.write('Node.js ' + status.requiredNode + ' ou superior é necessário.\n');
     }
+    if (status.platform === 'unsupported') process.stderr.write('Sistema operacional não suportado.\n');
     process.exitCode = 1;
     return;
   }
