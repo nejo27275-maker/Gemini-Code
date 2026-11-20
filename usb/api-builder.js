@@ -32,8 +32,8 @@ server.listen(PORT, HOST, () => {
 });
 `;
 
-function buildApi(targetDir) {
-  permissions.requirePermission('create_local_api');
+function buildApi(targetDir, requireAccess = permissions.requirePermission) {
+  requireAccess('create_local_api');
   if (typeof targetDir !== 'string' || !targetDir.trim()) throw new Error('Informe uma pasta de destino.');
   const destination = path.resolve(targetDir);
   if (fs.existsSync(destination)) throw new Error('A pasta de destino já existe; nenhum arquivo foi sobrescrito.');
