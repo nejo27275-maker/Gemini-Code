@@ -24,6 +24,7 @@ test('detecção de plataforma identifica sistemas suportados', () => {
   assert.equal(usb.getPlatform('win32'), 'windows');
   assert.equal(usb.getPlatform('darwin'), 'macos');
   assert.equal(usb.getPlatform('android'), 'android');
-  assert.equal(usb.getPlatform('linux', {}), 'linux');\n  assert.equal(usb.getPlatform('linux', { PREFIX: '/data/data/com.termux/files/usr' }), 'termux');
+  assert.equal(usb.getPlatform('linux', {}), 'linux');
+  assert.equal(usb.getPlatform('linux', { PREFIX: '/data/data/com.termux/files/usr' }), 'termux');
   assert.equal(usb.getPlatform('freebsd'), 'unsupported');
 });
