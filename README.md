@@ -199,6 +199,17 @@ gemini-code code-ia teach "como chamar o dono" "use !dono"   # no chat: /ensinar
 
 **Gerenciar o que você ensinou (v0.10):** no chat, `/ensinados` lista e `/esquecer pergunta` apaga uma coisa só; na CLI, `gemini-code code-ia notes` e `gemini-code code-ia unteach "pergunta"`.
 
+
+**Modo de alta autonomia (`genait`):** execute uma tarefa de ponta a ponta com menos interrupções para decisões simples e reversíveis. Por padrão cria um checkpoint antes de começar e salva um artefato com o resultado.
+
+```bash
+gemini-code genait "revise o projeto, corrija bugs simples e rode os testes"
+gemini-code genait "explique os erros e prepare um plano de correção"
+gemini-code genait --sem-checkpoint "faça uma tarefa pequena e reversível"
+```
+
+O modo não ignora permissões, chave de segurança, aprovações do executor ou limites do sistema. Exclusões, sobrescritas, publicação, mensagens externas, gastos, mudanças de permissão e ações de alto impacto continuam exigindo autorização. Ele não executa ataques, phishing nem acesso não autorizado. Veja `docs/GENAIT.md` para detalhes.
+
 ## Funções de agente (v0.11)
 
 - **Lista de tarefas:** o agente usa `todo_write` em trabalho com vários passos; veja com `/tarefas`.
@@ -629,3 +640,27 @@ node bin/gemini-code.js chat
 ```
 
 O ambiente prepara Node.js 20, dependências npm e FFmpeg. Isso abre o agente no terminal do Codespaces; não é uma interface web de edição de vídeo. O modelo de IA e eventuais credenciais precisam ser configurados separadamente. Veja [WEB_CODESPACES.md](WEB_CODESPACES.md) para detalhes e limites de uso.
+
+
+## Gemini-Code Web — interface unificada
+
+A interface web tem uma página inicial com os módulos do projeto e uma aba **Gemini Cyber** dentro da mesma página:
+
+```bash
+npm run web
+```
+
+Abra http://127.0.0.1:4177. O comando antigo `npm run cyber:web` continua disponível. A interface web mostra atalhos para recursos CLI/Android, que continuam sendo executados pelo Termux ou pelo aplicativo correspondente. Os dados do Cyber ficam em `~/.gemini-code/cyber/cases.json`; o servidor escuta somente em localhost e não deve ser exposto diretamente à internet. Para detalhes, veja [docs/GEMINI_CYBER.md](docs/GEMINI_CYBER.md).
+
+O Cyber não ataca nem derruba sites. A classificação +18, sozinha, não comprova ameaça ou infração; casos precisam de fontes verificáveis e revisão humana.
+
+
+## Executar pelo pendrive USB
+
+A pasta `usb/` contém inicializadores manuais para abrir a interface web no computador ou no Termux:
+
+- Windows: abra `usb/INICIAR-WINDOWS.bat` no Explorador de Arquivos.
+- Termux/Android OTG: execute `bash usb/INICIAR-TERMUX.sh` a partir do caminho em que o pendrive foi montado.
+- Linux/macOS: execute `bash usb/INICIAR-LINUX-MAC.sh`.
+
+É necessário Node.js LTS no dispositivo. A execução é manual; o pendrive não inicia programas automaticamente ao ser conectado. Veja [usb/README.md](usb/README.md) para instruções e limites.

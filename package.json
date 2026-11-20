@@ -15,7 +15,10 @@
     "start:routines": "node bin/gemini-code.js routines service",
     "security:scan": "node bin/gemini-code.js security scan .",
     "eval": "node evals/run.js",
-    "eval:self-test": "node evals/run.js --self-test"
+    "eval:self-test": "node evals/run.js --self-test",
+    "cyber:web": "node cyber-web/server.js",
+    "security:audit": "node scripts/defensive-audit.js .",
+    "web": "node cyber-web/server.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

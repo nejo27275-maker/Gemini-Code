@@ -76,6 +76,7 @@ gemini-code v${PACKAGE_JSON.version} — agente de terminal com Gemini (estilo C
 Uso:
   gemini-code chat                          Modo conversa interativo com o agente
   gemini-code run [--profile coder|explore|plan|review|test] [--checkpoint] "instrução"  Executa com perfil e salva artefato
+  gemini-code genait [--sem-checkpoint] "tarefa"  Modo de alta autonomia com checkpoint e limites de segurança
   gemini-code run --json [--imagem foto.png] "instrução"   Saída JSON para scripts/CI; --imagem manda imagem (repetível)
   gemini-code profiles list|show NOME        Lista perfis e permissões reais do executor
   gemini-code sessions list|new|show|use|delete  Gerencia sessões persistentes
@@ -737,7 +738,7 @@ function bloquearSeConvidado(mensagem) {
 
 // Quando o provedor code-ia é selecionado, prepara o modelo pequeno de conhecimento.
 // O padrão é o LLM geral local via llama.cpp; o modelo GGUF é baixado pelo usuário.
-const COMANDOS_COM_MODELO = new Set(['chat', 'run', 'sub', 'agent', 'live', 'voice', 'ciencia']);
+const COMANDOS_COM_MODELO = new Set(['chat', 'run', 'genait', 'sub', 'agent', 'live', 'voice', 'ciencia']);
 const COMANDOS_ALIADOS = new Set(['aliados', 'aliado']);
 function bootstrapCodeIa() {
   if (!COMANDOS_COM_MODELO.has(cmd) && !(COMANDOS_ALIADOS.has(cmd) && aliadosUsaModelo())) return;
@@ -817,6 +818,23 @@ async function main() {
       return;
     }
 
+    case 'genait': {
+      const args = rest.slice();
+      const semCheckpoint = args.includes('--sem-checkpoint');
+      const tarefa = args.filter((arg) => arg !== '--sem-checkpoint').join(' ').trim();
+      if (!tarefa) {
+        console.log('Uso: gemini-code genait [--sem-checkpoint] "tarefa"');
+        return;
+      }
+      const { runGenait } = require('../src/genait');
+      await runGenait(tarefa, {
+        semCheckpoint,
+        onCheckpoint: (checkpoint) => console.log(chalk.dim('Checkpoint preventivo criado: ' + checkpoint.id + '.')),
+        onText: (text) => console.log(paraTerminal(text)),
+        onArtifact: (report) => console.log(chalk.dim('\nArtefato salvo: ' + report.id + ' (' + report.fileName + ')'))
+      });
+      return;
+    }
     case 'run': {
       const parsed = agentProfiles.parseRunArgs(rest);
       const { profile, createCheckpoint, instruction } = parsed;
