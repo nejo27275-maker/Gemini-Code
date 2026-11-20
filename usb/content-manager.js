@@ -180,6 +180,41 @@ function formatBytes(bytes) {
   return String(bytes) + ' bytes';
 }
 
+
+function getStorageStatus(targetInput) {
+  const target = resolveTargetDirectory(targetInput);
+  const modelsPath = path.join(target, MODEL_DIR);
+  const usedBytes = directoryBytes(modelsPath);
+  const freeBytes = availableBytes(target);
+  const manifest = loadManifest();
+  const budgetGiB = Number(manifest.content?.budgetGiB || manifest.targetStorageGiB || 16);
+  const budgetBytes = Math.floor(budgetGiB * GIB);
+  const resources = loadCatalog().resources.map(resource => {
+    const filePath = path.join(modelsPath, resource.fileName);
+    let actualBytes = 0;
+    let present = false;
+    if (fs.existsSync(filePath)) {
+      const stat = fs.lstatSync(filePath);
+      present = stat.isFile() && !stat.isSymbolicLink();
+      if (present) actualBytes = stat.size;
+    }
+    return { id: resource.id, name: resource.name, present, actualBytes, estimatedBytes: resource.sizeEstimateBytes };
+  });
+  return {
+    target,
+    budgetBytes,
+    budget: formatBytes(budgetBytes),
+    modelsStoredBytes: usedBytes,
+    modelsStored: formatBytes(usedBytes),
+    percentOfBudget: Math.min(100, Number(((usedBytes / budgetBytes) * 100).toFixed(2))),
+    remainingBudgetBytes: Math.max(0, budgetBytes - usedBytes),
+    freeBytes,
+    freeSpace: freeBytes === null ? 'indisponível' : formatBytes(freeBytes),
+    resources,
+    reachesBudget: usedBytes >= budgetBytes
+  };
+}
+
 function requestResponse(urlText, redirects = 0) {
   const url = new URL(urlText);
   if (url.protocol !== 'https:' || url.username || url.password || !allowedHost(url.hostname)) {
@@ -370,6 +405,7 @@ function usage() {
   stdout.write([
     'Gemini-Code USB Content Manager',
     '  node usb/content-manager.js list',
+    '  node usb/content-manager.js status <pasta-do-pendrive>',
     '  node usb/content-manager.js plan <pasta-do-pendrive>',
     '  node usb/content-manager.js install <id> <pasta-do-pendrive>',
     '',
@@ -382,6 +418,11 @@ async function run(args = process.argv.slice(2)) {
   const [command, first, second] = args;
   if (command === 'list') {
     stdout.write(JSON.stringify(listResources(), null, 2) + '\n');
+    return;
+  }
+  if (command === 'status') {
+    if (!first) throw new Error('Informe a pasta do pendrive.');
+    stdout.write(JSON.stringify(getStorageStatus(first), null, 2) + '\\n');
     return;
   }
   if (command === 'plan') {
