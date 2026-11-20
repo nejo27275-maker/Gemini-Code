@@ -14,9 +14,9 @@ Para gerar um relatório JSON:
 node scripts/defensive-audit.js . --json
 ```
 
-O auditor usa apenas APIs locais do Node.js. Não envia tráfego, não executa os arquivos analisados e não testa domínios externos. Ele procura padrões que merecem revisão humana, como segredos literais, `eval`, `new Function`, atribuições a `innerHTML`, execução de processos e desativação de TLS.
+O auditor usa apenas APIs locais do Node.js. Não envia tráfego, não executa os arquivos analisados e não testa domínios externos. Ele procura padrões que merecem revisão humana, como segredos literais, `eval`, `new Function`, atribuições a `innerHTML`, execução de processos e desativação de TLS. Também examina JSON e arquivos de configuração `.env`, `.npmrc`, `.pypirc` e `.netrc`; arquivos de lock de dependências são ignorados para evitar ruído.
 
-Os resultados são heurísticos: podem existir falsos positivos e ausência de alertas não prova que o software é seguro.
+Os resultados são heurísticos: podem existir falsos positivos e ausência de alertas não prova que o software é seguro. Valores com aparência explícita de placeholder (por exemplo, `your_...`, `replace_...`, `fake_...` ou `example_...`) são ignorados. A execução de processos é classificada como revisão manual e, isoladamente, não reprova o comando.
 
 ## Ferramentas especializadas complementares
 
