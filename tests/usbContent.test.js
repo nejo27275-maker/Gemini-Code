@@ -52,11 +52,21 @@ test('planejamento não grava nem baixa e respeita arquivo já existente', () =>
   }
 });
 
-test('instalação exige callback de confirmação explícita', async () => {
+test('instalação exige permissão para armazenamento USB e confirmação explícita', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-usb-confirm-'));
   try {
     await assert.rejects(
-      content.installResource('qwen25-05b-instruct-q4km', dir),
+      content.installResource('qwen25-05b-instruct-q4km', dir, {
+        requirePermission: () => { throw new Error('Permissão negada: access_usb_storage'); },
+        confirm: async () => true,
+      }),
+      /access_usb_storage/
+    );
+
+    await assert.rejects(
+      content.installResource('qwen25-05b-instruct-q4km', dir, {
+        requirePermission: () => true,
+      }),
       /confirmação explícita/
     );
   } finally {
