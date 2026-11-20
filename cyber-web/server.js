@@ -5,6 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
+const usbModules = require('../usb/modules');
+const usbPermissions = require('../usb/permissions');
+const { checkEnvironment } = require('../usb/launcher');
+const { buildApi } = require('../usb/api-builder');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.GEMINI_CYBER_PORT || 4177);
@@ -130,6 +134,34 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://' + HOST + ':' + PORT);
     if (url.pathname.startsWith('/api/')) checkOrigin(req);
+    if (req.method === 'GET' && url.pathname === '/api/usb/status') {
+      return send(res, 200, {
+        environment: checkEnvironment(),
+        modules: usbModules.inspectModules(),
+        permissions: usbPermissions.read(),
+        permissionScopes: usbPermissions.SCOPES,
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/usb/permissions') {
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+        return send(res, 415, { error: 'Use Content-Type application/json.' });
+      }
+      const body = await readBody(req);
+      if (typeof body.allowed !== 'boolean') return send(res, 400, { error: 'Informe allowed como true ou false.' });
+      return send(res, 200, { permissions: usbPermissions.set(body.scope, body.allowed) });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/usb/api') {
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+        return send(res, 415, { error: 'Use Content-Type application/json.' });
+      }
+      const body = await readBody(req);
+      const name = String(body.name || '').trim();
+      if (!/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(name)) {
+        return send(res, 400, { error: 'Use um nome simples com letras, números, hífen ou sublinhado.' });
+      }
+      const target = path.join(os.homedir(), 'Gemini-Code-APIs', name);
+      return send(res, 201, { api: buildApi(target) });
+    }
     if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, service: 'gemini-cyber-local' });
     if (req.method === 'GET' && url.pathname === '/api/cases') return send(res, 200, { cases: readCases() });
     if (req.method === 'POST' && url.pathname === '/api/cases') {
