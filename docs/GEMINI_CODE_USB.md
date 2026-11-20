@@ -18,15 +18,16 @@ npm run usb:content -- list
 npm run usb:content -- status "/caminho/da/raiz-do-pendrive"
 ```
 
-Para iniciar o painel, execute manualmente o inicializador da pasta `usb`. O painel fica em `http://127.0.0.1:4177`.
+Para iniciar o painel portátil, autorize primeiro `node usb/manager.js allow start_local_server` e execute manualmente o inicializador da pasta `usb`. Para revogar, use `node usb/manager.js deny start_local_server`. O painel fica em `http://127.0.0.1:4177`.
 
 ## Permissões explícitas
 
-Todas as permissões começam desativadas. Para autorizar a criação de uma API local:
+As três permissões disponíveis começam desativadas e protegem operações reais: `start_local_server`, `create_local_api` e `access_usb_storage`. Para autorizar a criação de uma API local:
 
 ```bash
 node usb/manager.js allow create_local_api
 node usb/manager.js create-api ./minha-api-local
+node usb/manager.js deny create_local_api
 ```
 
 Para revogar:
@@ -35,7 +36,7 @@ Para revogar:
 node usb/manager.js deny create_local_api
 ```
 
-O gerador cria somente um servidor HTTP de demonstração, ligado a `127.0.0.1`, em uma pasta nova. Não gera chaves, não publica serviços na internet e não sobrescreve pastas existentes.
+Para gravar modelos GGUF no pendrive, autorize `node usb/manager.js allow access_usb_storage` antes do comando de instalação e revogue depois com `node usb/manager.js deny access_usb_storage`. O gerador cria somente um servidor HTTP de demonstração, ligado a `127.0.0.1`, em uma pasta nova. Não gera chaves, não publica serviços na internet e não sobrescreve pastas existentes.
 
 ## Módulos e armazenamento
 
