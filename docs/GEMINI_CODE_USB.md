@@ -14,6 +14,8 @@ node usb/manager.js status
 node usb/manager.js modules
 node usb/manager.js permissions
 npm run usb:manager -- modules
+npm run usb:content -- list
+npm run usb:content -- status "/caminho/da/raiz-do-pendrive"
 ```
 
 Para iniciar o painel, execute manualmente o inicializador da pasta `usb`. O painel fica em `http://127.0.0.1:4177`.
@@ -37,7 +39,7 @@ O gerador cria somente um servidor HTTP de demonstração, ligado a `127.0.0.1`,
 
 ## Módulos e armazenamento
 
-O catálogo diferencia módulos presentes de componentes opcionais ainda ausentes. Modelos locais e ferramentas extras não são falsamente marcados como instalados e não são baixados sem escolha explícita. O manifesto descreve a meta de 16 GiB e recomenda pendrive de 32 GB para comportar modelos, atualizações e espaço livre. A capacidade final depende dos modelos escolhidos, da arquitetura do dispositivo e das licenças.
+O catálogo diferencia módulos presentes de componentes opcionais ainda ausentes. Modelos locais e ferramentas extras não são falsamente marcados como instalados e não são baixados sem escolha explícita. O manifesto descreve a meta de 16 GiB e recomenda pendrive de 32 GB para comportar modelos, atualizações e espaço livre. O status do conteúdo informa separadamente o tamanho de `models/` e a soma dos arquivos regulares na pasta indicada; links simbólicos são ignorados. A contagem da pasta só representa o pendrive inteiro quando você informa a raiz do volume. A capacidade final depende dos modelos escolhidos, da arquitetura do dispositivo e das licenças.
 
 ## Segurança
 
