@@ -7,7 +7,7 @@ O pacote usa um inicializador comum em `launcher.js`, um manifesto em `manifest.
 - Node.js 18 ou superior.
 - Windows, Linux, macOS ou Android com Termux.
 - Para Android, adaptador USB OTG e permissão de acesso aos arquivos.
-- Dependências do projeto instaladas quando necessárias. O inicializador não executa `npm install` por conta própria.
+- Dependências do projeto instaladas quando necessárias.
 
 ## Iniciar
 
@@ -17,11 +17,12 @@ O pacote usa um inicializador comum em `launcher.js`, um manifesto em `manifest.
 
 Se o Android não permitir que o Termux leia o pendrive, copie o projeto para o diretório privado do Termux. Instale Node.js com `pkg install nodejs-lts`, se necessário.
 
-## Diagnóstico completo
+## Preparar e diagnosticar
 
-Na pasta do projeto, execute:
+Na pasta do projeto, instale as dependências uma vez, se ainda não estiverem instaladas:
 
 ```bash
+npm ci
 node usb/launcher.js --check
 npm run usb:doctor
 npm test
