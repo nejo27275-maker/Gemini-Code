@@ -10,6 +10,7 @@ const readline = require('node:readline/promises');
 const { stdin, stdout } = require('node:process');
 const { URL } = require('node:url');
 const { loadManifest } = require('./modules');
+const permissions = require('./permissions');
 
 const ROOT = path.resolve(__dirname, '..');
 const CATALOG_FILE = path.join(__dirname, 'resources.json');
@@ -146,11 +147,11 @@ function makePlan(id, targetInput) {
   const usedBytes = directoryBytes(modelsPath);
   const freeBytes = availableBytes(target);
 
-  if (usedBytes + resource.sizeEstimateBytes > budgetBytes) {
-    throw new Error('Este modelo ultrapassaria o orçamento de conteúdo de ' + budgetGiB + ' GiB.');
+  if (usedBytes + resource.maxBytes > budgetBytes) {
+    throw new Error('O limite máximo deste modelo ultrapassaria o orçamento de conteúdo de ' + budgetGiB + ' GiB.');
   }
-  if (freeBytes !== null && freeBytes < resource.sizeEstimateBytes) {
-    throw new Error('Espaço livre insuficiente no destino para o tamanho estimado.');
+  if (freeBytes !== null && freeBytes < resource.maxBytes) {
+    throw new Error('Espaço livre insuficiente para o limite máximo seguro do download.');
   }
 
   return {
@@ -307,7 +308,7 @@ function readIndex(target) {
 
 function writeIndex(target, index) {
   const indexPath = path.join(target, INDEX_NAME);
-  const temporaryIndex = indexPath + '.' + process.pid + '.tmp';
+  const temporaryIndex = indexPath + '.' + process.pid + '.' + crypto.randomUUID() + '.tmp';
   fs.writeFileSync(temporaryIndex, JSON.stringify(index, null, 2) + '\n', {
     flag: 'wx',
     mode: 0o600,
@@ -321,6 +322,11 @@ function writeIndex(target, index) {
 }
 
 async function installResource(id, targetInput, options = {}) {
+  const requirePermission = typeof options.requirePermission === 'function'
+    ? options.requirePermission
+    : permissions.requirePermission;
+  requirePermission('access_usb_storage');
+
   if (typeof options.confirm !== 'function') {
     throw new Error('A instalação exige confirmação explícita.');
   }
@@ -413,8 +419,9 @@ function usage() {
     '  node usb/content-manager.js plan <pasta-do-pendrive>',
     '  node usb/content-manager.js install <id> <pasta-do-pendrive>',
     '',
-    'A instalação exige confirmação interativa e valida SHA-256.',
-    'Somente arquivos GGUF de origens aprovadas são aceitos.',
+    'A instalação exige permissão access_usb_storage, confirmação interativa e validação SHA-256.',
+    'Somente arquivos GGUF de origens HTTPS aprovadas são aceitos.',
+    'O planejamento reserva o limite máximo do arquivo, não apenas a estimativa.',
   ].join('\n') + '\n');
 }
 
@@ -441,7 +448,9 @@ async function run(args = process.argv.slice(2)) {
       id: item.id,
       name: item.name,
       estimatedSize: formatBytes(item.sizeEstimateBytes),
-      fitsBudget: used + item.sizeEstimateBytes <= budgetGiB * GIB,
+      maximumDownloadSize: formatBytes(item.maxBytes),
+      fitsBudget: used + item.maxBytes <= budgetGiB * GIB,
+      fitsFreeSpace: free === null ? null : free >= item.maxBytes,
       alreadyPresent: fs.existsSync(path.join(modelPath, item.fileName)),
     }));
     stdout.write(JSON.stringify({
@@ -494,7 +503,6 @@ module.exports = {
   makePlan,
   formatBytes,
   getStorageStatus,
-  downloadAndVerify,
   installResource,
   listResources,
   run,
