@@ -629,3 +629,16 @@ node bin/gemini-code.js chat
 ```
 
 O ambiente prepara Node.js 20, dependências npm e FFmpeg. Isso abre o agente no terminal do Codespaces; não é uma interface web de edição de vídeo. O modelo de IA e eventuais credenciais precisam ser configurados separadamente. Veja [WEB_CODESPACES.md](WEB_CODESPACES.md) para detalhes e limites de uso.
+
+
+## Gemini Cyber — painel web defensivo
+
+O projeto inclui um painel local para registrar auditorias, fontes públicas e denúncias fundamentadas. Ele funciona no navegador do celular ou computador:
+
+```bash
+npm run cyber:web
+```
+
+Abra http://127.0.0.1:4177. Os dados ficam em `~/.gemini-code/cyber/cases.json`. O servidor escuta somente em localhost e não deve ser exposto diretamente à internet. Para detalhes, veja [docs/GEMINI_CYBER.md](docs/GEMINI_CYBER.md).
+
+O painel não ataca nem derruba sites. A classificação +18, sozinha, não comprova ameaça ou infração; casos precisam de fontes verificáveis e revisão humana.
