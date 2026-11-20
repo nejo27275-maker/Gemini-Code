@@ -7,7 +7,13 @@
     "nodeMajor": 18,
     "dependencies": "Use as dependências declaradas no package.json; não instalar automaticamente."
   },
-  "platforms": ["windows", "linux", "macos", "android", "termux"],
+  "platforms": [
+    "windows",
+    "linux",
+    "macos",
+    "android",
+    "termux"
+  ],
   "entrypoints": {
     "windows": "INICIAR-WINDOWS.bat",
     "linux": "INICIAR-LINUX-MAC.sh",
@@ -16,12 +22,63 @@
     "termux": "INICIAR-TERMUX.sh"
   },
   "modules": [
-    {"id": "core", "path": "src", "required": true},
-    {"id": "web-dashboard", "path": "cyber-web", "required": true},
-    {"id": "defensive-audit", "path": "scripts/defensive-audit.js", "required": true},
-    {"id": "android-app", "path": "mobile/MinhaIA", "required": false},
-    {"id": "local-models", "path": "models", "required": false, "download": "manual"},
-    {"id": "optional-tools", "path": "tools", "required": false, "download": "manual"}
+    {
+      "id": "core",
+      "path": "src",
+      "required": true
+    },
+    {
+      "id": "web-dashboard",
+      "path": "cyber-web",
+      "required": true
+    },
+    {
+      "id": "defensive-audit",
+      "path": "scripts/defensive-audit.js",
+      "required": true
+    },
+    {
+      "id": "android-app",
+      "path": "mobile/MinhaIA",
+      "required": false
+    },
+    {
+      "id": "local-models",
+      "path": "models",
+      "required": false,
+      "download": "manual"
+    },
+    {
+      "id": "optional-tools",
+      "path": "tools",
+      "required": false,
+      "download": "manual"
+    },
+    {
+      "id": "usb-manager",
+      "path": "usb/manager.js",
+      "required": true
+    },
+    {
+      "id": "api-builder",
+      "path": "usb/api-builder.js",
+      "required": true
+    },
+    {
+      "id": "permission-manager",
+      "path": "usb/permissions.js",
+      "required": true
+    },
+    {
+      "id": "module-catalog",
+      "path": "usb/modules.js",
+      "required": true
+    },
+    {
+      "id": "usb-tests",
+      "path": "tests/usbManager.test.js",
+      "required": true
+    }
   ],
   "safety": {
     "manualStartOnly": true,
