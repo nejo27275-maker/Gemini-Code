@@ -63,3 +63,16 @@ test('instalação exige callback de confirmação explícita', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('getStorageStatus reports actual occupied bytes and 16 GiB budget', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-usb-status-'));
+  try {
+    const report = content.getStorageStatus(dir);
+    assert.equal(report.modelsStoredBytes, 0);
+    assert.equal(report.budget, '16.00 GiB');
+    assert.equal(report.reachesBudget, false);
+    assert.ok(report.remainingBudgetBytes > 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
