@@ -50,3 +50,6 @@ jobs:
         run: npm run lint
       - name: Secret pattern scan
         run: npm run security:scan
+      - name: Defensive static audit
+        if: matrix.node-version == 22
+        run: npm run security:audit
