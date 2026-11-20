@@ -45,7 +45,8 @@ test('auditoria inclui JSON e arquivos .env e entende chaves em formatos diferen
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ [keyName]: secretB }));
   fs.writeFileSync(path.join(dir, 'oauth.json'), JSON.stringify({ [clientSecretName]: secretC }));
   fs.writeFileSync(path.join(dir, '.env.example'), 'API_KEY=your_api_key_here\n');
-  fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify({ password: 'not-scanned-lock-file-value' }));
+  const passwordName = ['pass', 'word'].join('');
+  fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify({ [passwordName]: 'not-scanned-lock-file-value' }));
 
   const run = runAudit(dir);
   assert.equal(run.status, 1);
