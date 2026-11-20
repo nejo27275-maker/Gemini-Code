@@ -4,6 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const usb = require('../usb/launcher');
+const packageJson = require('../package.json');
+
+test('atalho web documentado continua disponível', () => {
+  assert.equal(packageJson.scripts.web, 'node cyber-web/server.js');
+  assert.equal(packageJson.scripts['cyber:web'], 'node cyber-web/server.js');
+});
 
 test('manifesto USB define plataformas e inicialização manual', () => {
   const manifest = usb.readManifest();
