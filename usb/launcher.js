@@ -20,6 +20,10 @@ function validateLayout(root = ROOT) {
     path.join('cyber-web', 'public', 'index.html'),
     path.join('cyber-web', 'public', 'app.js'),
     path.join('cyber-web', 'public', 'style.css'),
+    path.join('usb', 'manager.js'),
+    path.join('usb', 'modules.js'),
+    path.join('usb', 'permissions.js'),
+    path.join('usb', 'api-builder.js'),
   ];
   const missing = required.filter(file => !fs.existsSync(path.join(root, file)));
   return { ok: missing.length === 0, missing };
