@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.GEMINI_CYBER_PORT || 4177);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) throw new Error('GEMINI_CYBER_PORT deve ser uma porta entre 1 e 65535.');
 const ROOT = path.join(os.homedir(), '.gemini-code', 'cyber');
 const DB = path.join(ROOT, 'cases.json');
 const PUB = path.join(__dirname, 'public');
@@ -62,14 +63,17 @@ function send(res, status, data, type = 'application/json; charset=utf-8') {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';
+    let tooLarge = false;
     req.on('data', chunk => {
+      if (tooLarge) return;
       raw += chunk;
       if (Buffer.byteLength(raw) > MAX_BODY) {
-        reject(Object.assign(new Error('Corpo da requisição muito grande.'), { status: 413 }));
-        req.pause();
+        tooLarge = true;
+        raw = '';
       }
     });
     req.on('end', () => {
+      if (tooLarge) return reject(Object.assign(new Error('Corpo da requisição muito grande.'), { status: 413 }));
       if (!raw) return resolve({});
       try { resolve(JSON.parse(raw)); }
       catch { reject(Object.assign(new Error('JSON inválido.'), { status: 400 })); }
