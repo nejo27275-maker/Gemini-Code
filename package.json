@@ -21,7 +21,8 @@
     "usb:check": "node usb/launcher.js --check",
     "usb:doctor": "node usb/doctor.js",
     "usb:manager": "node usb/manager.js",
-    "usb:content": "node usb/content-manager.js"
+    "usb:content": "node usb/content-manager.js",
+    "usb:device-check": "node usb/device-optimizer.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
