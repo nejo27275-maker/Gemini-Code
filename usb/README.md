@@ -1,36 +1,53 @@
 # Gemini-Code pelo pendrive USB
 
-Esta pasta oferece inicializadores manuais para abrir a interface web local do Gemini-Code a partir de um pendrive.
+O pacote usa um inicializador comum em `launcher.js` e um manifesto em `manifest.json`. O manifesto descreve plataformas, módulos, requisitos e a meta de armazenamento; ele não baixa modelos nem instala ferramentas automaticamente.
 
-## Windows
+## Requisitos
 
-1. Conecte o pendrive.
-2. Abra a pasta `usb`.
-3. Dê dois toques em `INICIAR-WINDOWS.bat`.
-4. O navegador abrirá `http://127.0.0.1:4177`.
-5. Para encerrar, feche a janela do inicializador.
+- Node.js 18 ou superior.
+- Windows, Linux, macOS ou Android com Termux.
+- Para Android, adaptador USB OTG e permissão de acesso aos arquivos.
+- As dependências do projeto devem estar instaladas quando forem necessárias. O inicializador não executa `npm install` por conta própria.
 
-É necessário ter Node.js LTS instalado no computador. O inicializador não pede administrador.
+## Iniciar
 
-## Android com Termux e USB OTG
+### Windows
+1. Conecte o pendrive e abra a pasta do projeto.
+2. Execute manualmente `usb/INICIAR-WINDOWS.bat`.
+3. O inicializador valida a estrutura e inicia o painel local.
+4. O navegador é aberto quando o sistema permite; endereço: `http://127.0.0.1:4177`.
 
-1. Conecte o pendrive ao telefone com um adaptador OTG.
-2. Conceda acesso aos arquivos quando o Android solicitar.
-3. No Termux, localize a pasta USB usando o seletor de arquivos do Android ou o caminho de armazenamento disponibilizado pelo dispositivo.
-4. Execute o script com Bash, por exemplo: `bash "/caminho/do/pendrive/usb/INICIAR-TERMUX.sh"`.
-5. Abra `http://127.0.0.1:4177` no navegador.
+### Android / Termux
+1. Conecte o pendrive por USB OTG e conceda acesso aos arquivos.
+2. Abra o Termux e localize a pasta do projeto.
+3. Execute `bash "/caminho/do/pendrive/usb/INICIAR-TERMUX.sh"`.
+4. Abra manualmente `http://127.0.0.1:4177` no navegador do Android.
 
-Se o Android não permitir que o Termux leia o pendrive, copie a pasta do projeto para o diretório privado do Termux e execute o script dali. Instale Node.js LTS no Termux com `pkg install nodejs-lts`, se necessário.
+Se o Android não permitir que o Termux leia o pendrive, copie o projeto para o diretório privado do Termux. Instale Node.js com `pkg install nodejs-lts`, se necessário.
 
-## Linux e macOS
+### Linux / macOS
+Execute `bash usb/INICIAR-LINUX-MAC.sh` a partir da cópia do projeto no pendrive.
 
-Execute `bash usb/INICIAR-LINUX-MAC.sh` a partir da pasta do projeto.
+## Diagnóstico
 
-## Limites e segurança
+Para apenas validar o ambiente sem iniciar o servidor:
 
-- O pendrive **não executa programas automaticamente ao ser conectado**. O usuário inicia o arquivo manualmente.
-- Não há execução silenciosa, elevação de privilégios, controle oculto de teclado/mouse ou alteração automática de configurações.
-- O inicializador abre somente a interface web local do Gemini-Code. Os dados do Gemini Cyber ficam no perfil local do usuário em `~/.gemini-code/cyber/cases.json`, não no pendrive.
-- A interface web não cria nem publica APIs automaticamente, não escolhe coordenadas de clique e não controla outros programas. Essas tarefas precisam de integração própria, escopo definido, modo de simulação e aprovação visível antes de cada ação com efeito externo.
-- Não guarde chaves de API, senhas ou tokens no pendrive.
-- Use o pendrive somente em computadores e dispositivos nos quais você tem autorização.
+```bash
+node usb/launcher.js --check
+```
+
+O comando mostra a plataforma, a versão do Node, os arquivos obrigatórios ausentes e, quando o sistema oferece essa informação, o espaço livre.
+
+## Meta de 16 GB
+
+A meta de 16 GiB é um orçamento para o conteúdo opcional do pacote, não uma exigência para preencher o pendrive. Um dispositivo comercial de 16 GB tem menos espaço útil depois da formatação; por isso, recomendamos 32 GB para acomodar modelos locais, atualizações e backups. Modelos e ferramentas opcionais serão adicionados separadamente, com origem e licença verificáveis.
+
+## Segurança e limites
+
+- O pendrive **não executa programas automaticamente ao ser conectado**. A inicialização é sempre manual.
+- Não há execução oculta, elevação automática de privilégios nem controle silencioso de teclado ou mouse.
+- O painel escuta somente em `127.0.0.1`; não fica exposto à rede local.
+- O inicializador não instala pacotes, baixa modelos, altera configurações do sistema nem cria credenciais.
+- Não armazene senhas, tokens ou chaves de API no pendrive.
+- Ações que alterem dispositivos, arquivos externos ou serviços devem ter escopo visível e confirmação do usuário.
+- Use o pacote somente em dispositivos e projetos nos quais você tem autorização.
