@@ -422,7 +422,7 @@ async function run(args = process.argv.slice(2)) {
   }
   if (command === 'status') {
     if (!first) throw new Error('Informe a pasta do pendrive.');
-    stdout.write(JSON.stringify(getStorageStatus(first), null, 2) + '\\n');
+    stdout.write(JSON.stringify(getStorageStatus(first), null, 2) + '\n');
     return;
   }
   if (command === 'plan') {
@@ -489,6 +489,7 @@ module.exports = {
   availableBytes,
   makePlan,
   formatBytes,
+  getStorageStatus,
   downloadAndVerify,
   installResource,
   listResources,
