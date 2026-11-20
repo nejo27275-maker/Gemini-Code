@@ -24,6 +24,7 @@ function validateLayout(root = ROOT) {
     path.join('usb', 'modules.js'),
     path.join('usb', 'permissions.js'),
     path.join('usb', 'api-builder.js'),
+    path.join('usb', 'doctor.js'),
   ];
   const missing = required.filter(file => !fs.existsSync(path.join(root, file)));
   return { ok: missing.length === 0, missing };
@@ -45,16 +46,18 @@ function checkEnvironment(root = ROOT) {
   const manifest = readManifest();
   const layout = validateLayout(root);
   const nodeMajor = Number(process.versions.node.split('.')[0]);
+  let freeBytes = null;
+  try {
+    const stats = fs.statfsSync(root);
+    freeBytes = stats.bavail * stats.bsize;
+  } catch {}
   return {
     ok: layout.ok && nodeMajor >= manifest.runtime.nodeMajor,
     platform: getPlatform(),
     node: process.versions.node,
     requiredNode: manifest.runtime.nodeMajor,
     missing: layout.missing,
-    freeBytes: (() => {
-      try { return fs.statfsSync(root).bavail * fs.statfsSync(root).bsize; }
-      catch { return null; }
-    })(),
+    freeBytes,
   };
 }
 
@@ -84,18 +87,18 @@ function openBrowser(platform) {
 function start() {
   const status = checkEnvironment();
   if (!status.ok) {
-    process.stderr.write('Não foi possível iniciar o Gemini-Code USB.\n');
-    if (status.missing.length) process.stderr.write('Arquivos ausentes: ' + status.missing.join(', ') + '\n');
+    process.stderr.write('Não foi possível iniciar o Gemini-Code USB.\\n');
+    if (status.missing.length) process.stderr.write('Arquivos ausentes: ' + status.missing.join(', ') + '\\n');
     if (Number(process.versions.node.split('.')[0]) < status.requiredNode) {
-      process.stderr.write('Node.js ' + status.requiredNode + ' ou superior é necessário.\n');
+      process.stderr.write('Node.js ' + status.requiredNode + ' ou superior é necessário.\\n');
     }
     process.exitCode = 1;
     return;
   }
 
-  process.stdout.write('Gemini-Code USB · ' + status.platform + '\n');
-  process.stdout.write('Node.js ' + status.node + ' · painel local ' + URL + '\n');
-  process.stdout.write('Nenhum comando oculto será executado. Feche este terminal para encerrar.\n');
+  process.stdout.write('Gemini-Code USB · ' + status.platform + '\\n');
+  process.stdout.write('Node.js ' + status.node + ' · painel local ' + URL + '\\n');
+  process.stdout.write('Nenhum comando oculto será executado. Feche este terminal para encerrar.\\n');
 
   const server = spawn(process.execPath, [path.join(ROOT, 'cyber-web', 'server.js')], {
     cwd: ROOT,
@@ -113,12 +116,12 @@ function start() {
   process.once('SIGINT', () => stop('SIGINT'));
   process.once('SIGTERM', () => stop('SIGTERM'));
   server.once('error', error => {
-    process.stderr.write('Falha ao iniciar o servidor: ' + error.message + '\n');
+    process.stderr.write('Falha ao iniciar o servidor: ' + error.message + '\\n');
     process.exitCode = 1;
   });
   server.once('exit', (code, signal) => {
     if (!stopping && code !== 0) process.exitCode = code || 1;
-    if (signal && !stopping) process.stderr.write('Servidor encerrado por sinal: ' + signal + '\n');
+    if (signal && !stopping) process.stderr.write('Servidor encerrado por sinal: ' + signal + '\\n');
   });
 
   if (status.platform !== 'android' && status.platform !== 'termux') {
@@ -130,7 +133,7 @@ function start() {
 if (require.main === module) {
   if (process.argv.includes('--check')) {
     const result = checkEnvironment();
-    process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    process.stdout.write(JSON.stringify(result, null, 2) + '\\n');
     process.exitCode = result.ok ? 0 : 1;
   } else {
     start();
