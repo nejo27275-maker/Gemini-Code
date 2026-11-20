@@ -64,11 +64,17 @@ test('instalação exige callback de confirmação explícita', async () => {
   }
 });
 
-test('getStorageStatus reports actual occupied bytes and 16 GiB budget', () => {
+test('getStorageStatus separates model bytes from all regular files in the USB folder', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-usb-status-'));
   try {
+    const modelsDir = path.join(dir, 'models');
+    fs.mkdirSync(modelsDir);
+    fs.writeFileSync(path.join(dir, 'readme.txt'), Buffer.alloc(123));
+    fs.writeFileSync(path.join(modelsDir, 'sample.gguf'), Buffer.alloc(456));
+
     const report = content.getStorageStatus(dir);
-    assert.equal(report.modelsStoredBytes, 0);
+    assert.equal(report.modelsStoredBytes, 456);
+    assert.equal(report.directoryStoredBytes, 579);
     assert.equal(report.budget, '16.00 GiB');
     assert.equal(report.reachesBudget, false);
     assert.ok(report.remainingBudgetBytes > 0);
