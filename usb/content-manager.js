@@ -291,6 +291,10 @@ async function installResource(id, targetInput, options = {}) {
 
   const modelsPath = path.join(plan.target, MODEL_DIR);
   if (!fs.existsSync(modelsPath)) fs.mkdirSync(modelsPath, { recursive: false });
+  const modelsStat = fs.lstatSync(modelsPath);
+  if (modelsStat.isSymbolicLink() || !modelsStat.isDirectory()) {
+    throw new Error('A pasta models/ mudou e não é mais um destino seguro.');
+  }
   const finalPath = path.join(modelsPath, plan.fileName);
   const temporaryPath = finalPath + '.part';
   if (fs.existsSync(finalPath) || fs.existsSync(temporaryPath)) {
@@ -300,6 +304,10 @@ async function installResource(id, targetInput, options = {}) {
   let installedPath = null;
   try {
     const verified = await downloadAndVerify(plan, temporaryPath);
+    const actualUsedBytes = directoryBytes(modelsPath);
+    if (actualUsedBytes + verified.bytes > plan.budgetBytes) {
+      throw new Error('O tamanho real ultrapassaria o orçamento de conteúdo; o arquivo temporário será descartado.');
+    }
     fs.renameSync(temporaryPath, finalPath);
     installedPath = finalPath;
 
