@@ -3,14 +3,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const crypto = require('node:crypto');
 
 const STORE = path.join(os.homedir(), '.gemini-code', 'usb', 'permissions.json');
 const SCOPES = Object.freeze([
-  'read_project_files',
-  'write_project_files',
   'start_local_server',
   'create_local_api',
-  'inspect_local_html',
   'access_usb_storage',
 ]);
 const DENY_BY_DEFAULT = Object.freeze(Object.fromEntries(SCOPES.map(scope => [scope, false])));
@@ -29,9 +27,9 @@ function write(value) {
   const dir = path.dirname(STORE);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.chmodSync(dir, 0o700);
-  const temp = STORE + '.tmp';
+  const temp = STORE + '.' + process.pid + '.' + crypto.randomUUID() + '.tmp';
   try {
-    fs.writeFileSync(temp, JSON.stringify(value, null, 2), { mode: 0o600, flag: 'w' });
+    fs.writeFileSync(temp, JSON.stringify(value, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
     fs.chmodSync(temp, 0o600);
     fs.renameSync(temp, STORE);
     fs.chmodSync(STORE, 0o600);
