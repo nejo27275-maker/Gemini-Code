@@ -1,0 +1,65 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const content = require('../usb/content-manager');
+
+test('catálogo contém somente modelo GGUF com SHA-256 e fonte HTTPS permitida', () => {
+  const items = content.listResources();
+  assert.ok(items.some(item => item.id === 'qwen25-05b-instruct-q4km'));
+  const catalog = content.loadCatalog();
+  for (const item of catalog.resources) {
+    assert.equal(item.format, 'gguf');
+    assert.match(item.sha256 || '', /^[a-f0-9]{64}$/i);
+    assert.equal(content.allowedHost(new URL(item.sourceUrl).hostname), true);
+  }
+});
+
+test('validador recusa URL HTTP e hosts fora da lista aprovada', () => {
+  const base = content.loadCatalog().resources[0];
+  assert.throws(() => content.validateResource({ ...base, sourceUrl: 'http://huggingface.co/model.gguf' }), /HTTPS/);
+  assert.throws(() => content.validateResource({ ...base, sourceUrl: 'https://example.com/model.gguf' }), /domínio permitido/);
+});
+
+test('validador recusa extensões executáveis e caminhos em nomes de arquivo', () => {
+  const base = content.loadCatalog().resources[0];
+  assert.throws(() => content.validateResource({ ...base, fileName: '../program.exe', format: 'gguf' }), /Nome de arquivo/);
+  assert.throws(() => content.validateResource({ ...base, format: 'exe', fileName: 'program.exe' }), /formato não permitido/);
+});
+
+test('destino precisa existir e ser uma pasta', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-usb-content-'));
+  try {
+    assert.equal(content.resolveTargetDirectory(dir), fs.realpathSync(dir));
+    assert.throws(() => content.resolveTargetDirectory(path.join(dir, 'missing')), /não foi possível|ENOENT/i);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('planejamento não grava nem baixa e respeita arquivo já existente', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-usb-plan-'));
+  try {
+    const plan = content.makePlan('qwen25-05b-instruct-q4km', dir);
+    assert.equal(plan.target, fs.realpathSync(dir));
+    assert.ok(plan.sizeEstimateBytes > 0);
+    assert.equal(fs.existsSync(path.join(dir, 'models')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('instalação exige callback de confirmação explícita', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-usb-confirm-'));
+  try {
+    await assert.rejects(
+      content.installResource('qwen25-05b-instruct-q4km', dir),
+      /confirmação explícita/
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
