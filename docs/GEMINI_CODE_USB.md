@@ -13,6 +13,7 @@ node usb/launcher.js --check
 node usb/manager.js status
 node usb/manager.js modules
 node usb/manager.js permissions
+npm run usb:manager -- modules
 ```
 
 Para iniciar o painel, execute manualmente o inicializador da pasta `usb`. O painel fica em `http://127.0.0.1:4177`.
