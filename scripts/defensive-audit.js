@@ -28,14 +28,15 @@ const RULES = [
   { id: 'DOM-INNERHTML', severity: 'medium', re: /\.innerHTML\s*=/g, message: 'Atribuição a innerHTML: confira escape/sanitização.' },
   // Execução de processos é comum em CLIs; o achado exige revisão, mas não reprova sozinho.
   { id: 'PROC-EXEC', severity: 'medium', re: /\b(?:exec|execSync|execFile|execFileSync|spawn|spawnSync)\s*\(/g, message: 'Execução de processo: confira argumentos e origem dos dados.' },
-  {
-    id: 'SECRET-LITERAL',
-    severity: 'high',
-    re: /["']?(?:api[_-]?key|client[_-]?secret|(?:access|auth)[_-]?token|secret[_-]?access[_-]?key|access[_-]?key[_-]?id|secret|token|password|passwd|private[_-]?key)["']?\s*[:=]\s*["']?([A-Za-z0-9_./+=-]{16,})["']?/gi,
-    message: 'Possível segredo literal no código/configuração; o valor nunca é exibido.'
-  },
   { id: 'TLS-DISABLED', severity: 'high', re: /\b(?:rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]?0)\b/g, message: 'Verificação TLS aparentemente desativada.' },
   { id: 'BIND-ALL', severity: 'medium', re: /\b(?:listen|host)\s*[:(][^;\n]{0,100}(?:0\.0\.0\.0|::)['"]/g, message: 'Possível serviço exposto em todas as interfaces.' }
+];
+
+const SECRET_PATTERNS = [
+  // Strings explícitas em JavaScript, JSON, TOML e configurações semelhantes.
+  /["']?(?:api[_-]?(?:key|token)|client[_-]?secret|(?:access|auth)[_-]?token|secret[_-]?access[_-]?key|access[_-]?key[_-]?id|secret|token|password|passwd|private[_-]?key)["']?\s*[:=]\s*["']([A-Za-z0-9_./+=-]{16,})["']/gi,
+  // Valores sem aspas em .env/.npmrc/.pypirc e arquivos de configuração de texto.
+  /^\s*(?:export\s+)?_?(?:[A-Za-z0-9]+[_-])*(?:api[_-]?(?:key|token)|client[_-]?secret|(?:access|auth)[_-]?token|secret[_-]?access[_-]?key|access[_-]?key[_-]?id|secret|token|password|passwd|private[_-]?key)\s*[:=]\s*([A-Za-z0-9_./+=-]{16,})\s*(?:#.*)?$/i
 ];
 
 function isCandidateFile(name) {
@@ -81,8 +82,7 @@ for (const file of files) {
   for (const rule of RULES) {
     rule.re.lastIndex = 0;
     for (let i = 0; i < lines.length; i++) {
-      const match = rule.re.exec(lines[i]);
-      if (match && !(rule.id === 'SECRET-LITERAL' && isPlaceholder(match[1] || ''))) {
+      if (rule.re.test(lines[i])) {
         findings.push({
           rule: rule.id,
           severity: rule.severity,
@@ -92,6 +92,21 @@ for (const file of files) {
         });
       }
       rule.re.lastIndex = 0;
+    }
+  }
+  for (let i = 0; i < lines.length; i++) {
+    for (const pattern of SECRET_PATTERNS) {
+      pattern.lastIndex = 0;
+      const match = pattern.exec(lines[i]);
+      if (match && !isPlaceholder(match[1] || '')) {
+        findings.push({
+          rule: 'SECRET-LITERAL',
+          severity: 'high',
+          file: path.relative(ROOT, file).split(path.sep).join('/'),
+          line: i + 1,
+          message: 'Possível segredo literal no código/configuração; o valor nunca é exibido.'
+        });
+      }
     }
   }
 }
