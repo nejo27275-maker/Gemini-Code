@@ -93,6 +93,16 @@
       "id": "usb-tests",
       "path": "tests/usbManager.test.js",
       "required": true
+    },
+    {
+      "id": "device-optimizer",
+      "path": "usb/device-optimizer.js",
+      "required": true
+    },
+    {
+      "id": "device-optimizer-tests",
+      "path": "tests/usbDeviceOptimizer.test.js",
+      "required": true
     }
   ],
   "content": {
@@ -116,6 +126,7 @@
     "16 GiB é o orçamento máximo de conteúdo opcional, não o tamanho atualmente ocupado.",
     "Um pendrive comercial de 16 GB tem menos espaço útil após a formatação.",
     "Um dispositivo de 32 GB é recomendado para acomodar conteúdo, atualizações e backups.",
-    "Modelos opcionais são baixados individualmente após confirmação, com SHA-256 conferido."
+    "Modelos opcionais são baixados individualmente após confirmação, com SHA-256 conferido.",
+    "O diagnóstico de dispositivo é somente leitura e não aumenta RAM física nem altera configurações."
   ]
 }
