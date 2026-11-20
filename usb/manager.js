@@ -40,7 +40,8 @@ function run(args = process.argv.slice(2)) {
     return;
   }
   if (command === 'create-api') {
-    const result = buildApi(path.resolve(first || ''));
+    if (!first) throw new Error('Informe uma pasta nova para a API, por exemplo ./minha-api-local.');
+    const result = buildApi(path.resolve(first));
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
     return;
   }
