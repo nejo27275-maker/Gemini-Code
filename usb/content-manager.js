@@ -185,6 +185,8 @@ function getStorageStatus(targetInput) {
   const target = resolveTargetDirectory(targetInput);
   const modelsPath = path.join(target, MODEL_DIR);
   const usedBytes = directoryBytes(modelsPath);
+  // Conta arquivos regulares em toda a pasta indicada, sem seguir links simbólicos.
+  const directoryStoredBytes = directoryBytes(target);
   const freeBytes = availableBytes(target);
   const manifest = loadManifest();
   const budgetGiB = Number(manifest.content?.budgetGiB || manifest.targetStorageGiB || 16);
@@ -206,6 +208,8 @@ function getStorageStatus(targetInput) {
     budget: formatBytes(budgetBytes),
     modelsStoredBytes: usedBytes,
     modelsStored: formatBytes(usedBytes),
+    directoryStoredBytes,
+    directoryStored: formatBytes(directoryStoredBytes),
     percentOfBudget: Math.min(100, Number(((usedBytes / budgetBytes) * 100).toFixed(2))),
     remainingBudgetBytes: Math.max(0, budgetBytes - usedBytes),
     freeBytes,
