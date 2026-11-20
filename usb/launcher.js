@@ -74,7 +74,8 @@ function openBrowser(platform) {
   }
   try {
     const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true });
-    child.once('error', () => process.stdout.write('Abra manualmente: ' + URL + os.EOL));\n    child.unref();
+    child.once('error', () => process.stdout.write('Abra manualmente: ' + URL + os.EOL));
+    child.unref();
   } catch {
     process.stdout.write('Abra manualmente: ' + URL + os.EOL);
   }
