@@ -7,7 +7,13 @@
     "nodeMajor": 18,
     "dependencies": "Use as dependências declaradas no package.json; não instalar automaticamente."
   },
-  "platforms": ["windows", "linux", "macos", "android", "termux"],
+  "platforms": [
+    "windows",
+    "linux",
+    "macos",
+    "android",
+    "termux"
+  ],
   "entrypoints": {
     "windows": "INICIAR-WINDOWS.bat",
     "linux": "INICIAR-LINUX-MAC.sh",
@@ -16,29 +22,100 @@
     "termux": "INICIAR-TERMUX.sh"
   },
   "modules": [
-    { "id": "core", "path": "src", "required": true },
-    { "id": "web-dashboard", "path": "cyber-web", "required": true },
-    { "id": "defensive-audit", "path": "scripts/defensive-audit.js", "required": true },
-    { "id": "android-app", "path": "mobile/MinhaIA", "required": false },
-    { "id": "local-models", "path": "models", "required": false, "download": "manual" },
-    { "id": "optional-tools", "path": "tools", "required": false, "download": "manual" },
-    { "id": "usb-manager", "path": "usb/manager.js", "required": true },
-    { "id": "api-builder", "path": "usb/api-builder.js", "required": true },
-    { "id": "permission-manager", "path": "usb/permissions.js", "required": true },
-    { "id": "module-catalog", "path": "usb/modules.js", "required": true },
-    { "id": "environment-doctor", "path": "usb/doctor.js", "required": true },
-    { "id": "usb-tests", "path": "tests/usbManager.test.js", "required": true }
+    {
+      "id": "core",
+      "path": "src",
+      "required": true
+    },
+    {
+      "id": "web-dashboard",
+      "path": "cyber-web",
+      "required": true
+    },
+    {
+      "id": "defensive-audit",
+      "path": "scripts/defensive-audit.js",
+      "required": true
+    },
+    {
+      "id": "android-app",
+      "path": "mobile/MinhaIA",
+      "required": false
+    },
+    {
+      "id": "local-models",
+      "path": "models",
+      "required": false,
+      "download": "manual"
+    },
+    {
+      "id": "optional-tools",
+      "path": "tools",
+      "required": false,
+      "download": "manual"
+    },
+    {
+      "id": "usb-manager",
+      "path": "usb/manager.js",
+      "required": true
+    },
+    {
+      "id": "api-builder",
+      "path": "usb/api-builder.js",
+      "required": true
+    },
+    {
+      "id": "permission-manager",
+      "path": "usb/permissions.js",
+      "required": true
+    },
+    {
+      "id": "module-catalog",
+      "path": "usb/modules.js",
+      "required": true
+    },
+    {
+      "id": "environment-doctor",
+      "path": "usb/doctor.js",
+      "required": true
+    },
+    {
+      "id": "usb-content-manager",
+      "path": "usb/content-manager.js",
+      "required": true
+    },
+    {
+      "id": "usb-content-catalog",
+      "path": "usb/resources.json",
+      "required": true
+    },
+    {
+      "id": "usb-tests",
+      "path": "tests/usbManager.test.js",
+      "required": true
+    }
   ],
+  "content": {
+    "budgetGiB": 16,
+    "catalogPath": "usb/resources.json",
+    "modelDirectory": "models",
+    "allowedFormat": "gguf",
+    "requireInteractiveConfirmation": true,
+    "verify": "sha256",
+    "downloadOnly": true
+  },
   "safety": {
     "manualStartOnly": true,
     "autoRunOnUsbInsert": false,
     "hiddenExecution": false,
     "defaultBindAddress": "127.0.0.1",
-    "externalActionsRequireConfirmation": true
+    "externalActionsRequireConfirmation": true,
+    "downloadedModelsAreNeverExecuted": true
   },
   "storageNotes": [
-    "16 GiB é a meta de conteúdo, não um requisito para preencher o dispositivo.",
-    "Um pendrive comercial de 16 GB tem menos espaço útil após formatação.",
-    "Um dispositivo de 32 GB é recomendado para manter folga, modelos e backups."
+    "16 GiB é o orçamento máximo de conteúdo opcional, não o tamanho atualmente ocupado.",
+    "Um pendrive comercial de 16 GB tem menos espaço útil após a formatação.",
+    "Um dispositivo de 32 GB é recomendado para acomodar conteúdo, atualizações e backups.",
+    "Modelos opcionais são baixados individualmente após confirmação, com SHA-256 conferido."
   ]
 }
