@@ -25,12 +25,12 @@ function validateLayout(root = ROOT) {
   return { ok: missing.length === 0, missing };
 }
 
-function getPlatform(platform = process.platform) {
+function getPlatform(platform = process.platform, env = process.env) {
   if (platform === 'win32') return 'windows';
   if (platform === 'darwin') return 'macos';
   if (platform === 'android') return 'android';
   if (platform === 'linux') {
-    return process.env.TERMUX_VERSION || process.env.PREFIX?.includes('com.termux')
+    return env.TERMUX_VERSION || env.PREFIX?.includes('com.termux')
       ? 'termux'
       : 'linux';
   }
@@ -70,7 +70,7 @@ function openBrowser(platform) {
   }
   try {
     const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true });
-    child.unref();
+    child.once('error', () => process.stdout.write('Abra manualmente: ' + URL + os.EOL));\n    child.unref();
   } catch {
     process.stdout.write('Abra manualmente: ' + URL + os.EOL);
   }
