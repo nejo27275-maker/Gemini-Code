@@ -1,13 +1,190 @@
 'use strict';
-const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
-const HOST='127.0.0.1',PORT=Number(process.env.GEMINI_CYBER_PORT||4177),ROOT=path.join(os.homedir(),'.gemini-code','cyber'),DB=path.join(ROOT,'cases.json'),PUB=path.join(__dirname,'public'),MAX=24*1024;
-const CATS=new Set(['child_safety_review','phishing','malware_report','fraud','harassment','other']),STATES=new Set(['pending','reviewing','substantiated','not_substantiated','referred']);
-function init(){fs.mkdirSync(ROOT,{recursive:true,mode:0o700});try{fs.chmodSync(ROOT,0o700)}catch{}if(!fs.existsSync(DB)){const now=new Date().toISOString();fs.writeFileSync(DB,JSON.stringify(['xvideos.com','pornhub.com'].map(domain=>({id:crypto.randomUUID(),domain,category:'child_safety_review',reason:'Auditar publicamente medidas de proteção de menores e controles de idade. A classificação adulta, isoladamente, não comprova infração.',state:'pending',evidence:[],createdAt:now,updatedAt:now,notes:'Caso inicial solicitado pelo proprietário. Nenhuma conclusão foi feita.'})),null,2),{mode:0o600})}}
-function cases(){init();try{return JSON.parse(fs.readFileSync(DB,'utf8'))}catch{return []}}
-function save(a){fs.writeFileSync(DB,JSON.stringify(a,null,2),{mode:0o600});try{fs.chmodSync(DB,0o600)}catch{}}
-function send(res,status,data,type='application/json; charset=utf-8'){res.writeHead(status,{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"});res.end(type.startsWith('application/json')?JSON.stringify(data):data)}
-function body(req){return new Promise((ok,no)=>{let s='';req.on('data',b=>{s+=b;if(Buffer.byteLength(s)>MAX){no(Error('Corpo muito grande'));req.destroy()}});req.on('end',()=>{try{ok(JSON.parse(s||'{}'))}catch{no(Error('JSON inválido'))}});req.on('error',no)})}
-function domain(v){let s=String(v||'').trim().toLowerCase().replace(/^https?:\/\//,'').split(/[/?#]/)[0].replace(/:\d+$/,'').replace(/\.$/,'');if(!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(s)||s.endsWith('.local')||s.endsWith('.localhost'))throw Error('Informe um domínio válido, como exemplo.com');return s}
-function evidence(a){if(!Array.isArray(a))return [];return a.slice(0,8).map(x=>{const label=String(x.label||'').trim().slice(0,120),url=String(x.url||'').trim().slice(0,500);if(url&&!/^https:\/\/\S+$/i.test(url))throw Error('Links de evidência devem usar HTTPS');return {label,url}}).filter(x=>x.label||x.url)}
-const srv=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://127.0.0.1');if(req.method==='GET'&&u.pathname==='/api/health')return send(res,200,{ok:true,service:'gemini-cyber-local'});if(req.method==='GET'&&u.pathname==='/api/cases')return send(res,200,{cases:cases()});if(req.method==='POST'&&u.pathname==='/api/cases'){const b=await body(req),d=domain(b.domain),cat=CATS.has(b.category)?b.category:'other',reason=String(b.reason||'').trim().slice(0,1200);if(reason.length<20)return send(res,400,{error:'Explique o motivo com pelo menos 20 caracteres.'});const a=cases();if(a.some(x=>x.domain===d&&x.state!=='not_substantiated'))return send(res,409,{error:'Já existe um caso ativo para esse domínio.'});const item={id:crypto.randomUUID(),domain:d,category:cat,reason,state:'pending',evidence:evidence(b.evidence),createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),notes:'Recebido. Evidências ainda não foram verificadas; nenhuma acusação foi confirmada.'};a.unshift(item);save(a);return send(res,201,{case:item})}const m=u.pathname.match(/^\/api\/cases\/([0-9a-f-]+)$/i);if(req.method==='PATCH'&&m){const b=await body(req);if(!STATES.has(b.state))return send(res,400,{error:'Estado inválido.'});const a=cases(),x=a.find(y=>y.id===m[1]);if(!x)return send(res,404,{error:'Caso não encontrado.'});if(b.evidence)x.evidence=evidence(b.evidence);if(b.state==='substantiated'&&!x.evidence.some(e=>e.url))return send(res,400,{error:'Registre uma URL HTTPS verificável antes de marcar como fundamentado.'});x.state=b.state;x.notes=String(b.notes||x.notes||'').trim().slice(0,1200);x.updatedAt=new Date().toISOString();save(a);return send(res,200,{case:x})}if(req.method==='GET'&&u.pathname==='/')return send(res,200,fs.readFileSync(path.join(PUB,'index.html'),'utf8'),'text/html; charset=utf-8');if(req.method==='GET'&&u.pathname==='/app.js')return send(res,200,fs.readFileSync(path.join(PUB,'app.js'),'utf8'),'text/javascript; charset=utf-8');if(req.method==='GET'&&u.pathname==='/style.css')return send(res,200,fs.readFileSync(path.join(PUB,'style.css'),'utf8'),'text/css; charset=utf-8');return send(res,404,{error:'Não encontrado'})}catch(e){return send(res,400,{error:e.message||'Erro'})}});
-srv.listen(PORT,HOST,()=>{init();console.log('Gemini Cyber: http://'+HOST+':'+PORT);console.log('Dados: '+DB);console.log('Painel defensivo local; nenhum ataque é executado.')});
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const crypto = require('node:crypto');
+
+const HOST = '127.0.0.1';
+const PORT = Number(process.env.GEMINI_CYBER_PORT || 4177);
+const ROOT = path.join(os.homedir(), '.gemini-code', 'cyber');
+const DB = path.join(ROOT, 'cases.json');
+const PUB = path.join(__dirname, 'public');
+const MAX_BODY = 24 * 1024;
+const CATEGORIES = new Set(['child_safety_review', 'phishing', 'malware_report', 'fraud', 'harassment', 'other']);
+const STATES = new Set(['pending', 'reviewing', 'substantiated', 'not_substantiated', 'referred']);
+
+function init() {
+  fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
+  fs.chmodSync(ROOT, 0o700);
+  if (!fs.existsSync(DB)) {
+    const now = new Date().toISOString();
+    const initial = ['xvideos.com', 'pornhub.com'].map(domain => ({
+      id: crypto.randomUUID(), domain, category: 'child_safety_review',
+      reason: 'Auditar publicamente medidas de proteção de menores e controles de idade. A classificação adulta, isoladamente, não comprova infração.',
+      state: 'pending', evidence: [], createdAt: now, updatedAt: now,
+      notes: 'Caso inicial solicitado pelo proprietário. Nenhuma conclusão foi feita.'
+    }));
+    save(initial);
+  }
+}
+
+function readCases() {
+  init();
+  const data = JSON.parse(fs.readFileSync(DB, 'utf8'));
+  if (!Array.isArray(data)) throw new Error('O arquivo de casos está inválido; os dados foram preservados.');
+  return data;
+}
+
+function save(items) {
+  fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
+  const temp = DB + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(temp, JSON.stringify(items, null, 2), { mode: 0o600, flag: 'wx' });
+    fs.chmodSync(temp, 0o600);
+    fs.renameSync(temp, DB);
+    fs.chmodSync(DB, 0o600);
+  } finally {
+    try { if (fs.existsSync(temp)) fs.unlinkSync(temp); } catch {}
+  }
+}
+
+function send(res, status, data, type = 'application/json; charset=utf-8') {
+  res.writeHead(status, {
+    'Content-Type': type, 'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
+  });
+  res.end(type.startsWith('application/json') ? JSON.stringify(data) : data);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', chunk => {
+      raw += chunk;
+      if (Buffer.byteLength(raw) > MAX_BODY) {
+        reject(Object.assign(new Error('Corpo da requisição muito grande.'), { status: 413 }));
+        req.pause();
+      }
+    });
+    req.on('end', () => {
+      if (!raw) return resolve({});
+      try { resolve(JSON.parse(raw)); }
+      catch { reject(Object.assign(new Error('JSON inválido.'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function parseDomain(value) {
+  const input = String(value || '').trim().toLowerCase();
+  let host;
+  try {
+    const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? new URL(input).hostname : input.split(/[/?#]/)[0].replace(/:\\d+$/, '');
+    host = candidate.replace(/\\.$/, '');
+  } catch { throw new Error('Domínio inválido.'); }
+  if (host.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(host) || host.endsWith('.localhost') || host.endsWith('.local')) {
+    throw new Error('Informe um domínio público válido, como exemplo.com.');
+  }
+  return host;
+}
+
+function parseEvidence(value) {
+  if (!Array.isArray(value)) throw new Error('Evidências devem ser uma lista.');
+  if (value.length > 8) throw new Error('Registre no máximo 8 evidências por caso.');
+  return value.map(item => {
+    const label = String(item?.label || '').trim().slice(0, 120);
+    const rawUrl = String(item?.url || '').trim();
+    let url = '';
+    if (rawUrl) {
+      if (rawUrl.length > 500) throw new Error('O endereço da evidência é muito longo.');
+      let parsed;
+      try { parsed = new URL(rawUrl); } catch { throw new Error('Endereço de evidência inválido.'); }
+      if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) {
+        throw new Error('Evidências devem usar HTTPS e não podem conter credenciais.');
+      }
+      url = parsed.toString();
+    }
+    if (!label && !url) throw new Error('Cada evidência precisa de descrição ou endereço.');
+    return { label, url };
+  });
+}
+
+function checkOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return;
+  let parsed;
+  try { parsed = new URL(origin); } catch { throw Object.assign(new Error('Origem não permitida.'), { status: 403 }); }
+  if (!['http://127.0.0.1:' + PORT, 'http://localhost:' + PORT].includes(parsed.origin)) {
+    throw Object.assign(new Error('Origem não permitida.'), { status: 403 });
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://' + HOST + ':' + PORT);
+    if (url.pathname.startsWith('/api/')) checkOrigin(req);
+    if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, service: 'gemini-cyber-local' });
+    if (req.method === 'GET' && url.pathname === '/api/cases') return send(res, 200, { cases: readCases() });
+    if (req.method === 'POST' && url.pathname === '/api/cases') {
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+        return send(res, 415, { error: 'Use Content-Type application/json.' });
+      }
+      const body = await readBody(req);
+      const domain = parseDomain(body.domain);
+      const category = CATEGORIES.has(body.category) ? body.category : 'other';
+      const reason = String(body.reason || '').trim().slice(0, 1200);
+      if (reason.length < 20) return send(res, 400, { error: 'Explique o motivo com pelo menos 20 caracteres.' });
+      const items = readCases();
+      if (items.some(item => item.domain === domain && item.state !== 'not_substantiated')) {
+        return send(res, 409, { error: 'Já existe um caso ativo para esse domínio.' });
+      }
+      const now = new Date().toISOString();
+      const item = {
+        id: crypto.randomUUID(), domain, category, reason, state: 'pending',
+        evidence: body.evidence === undefined ? [] : parseEvidence(body.evidence),
+        createdAt: now, updatedAt: now,
+        notes: 'Recebido. Evidências ainda não foram verificadas; nenhuma acusação foi confirmada.'
+      };
+      items.unshift(item);
+      save(items);
+      return send(res, 201, { case: item });
+    }
+    const match = url.pathname.match(/^\\/api\\/cases\\/([0-9a-f-]{36})$/i);
+    if (req.method === 'PATCH' && match) {
+      checkOrigin(req);
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+        return send(res, 415, { error: 'Use Content-Type application/json.' });
+      }
+      const body = await readBody(req);
+      if (!STATES.has(body.state)) return send(res, 400, { error: 'Estado inválido.' });
+      const items = readCases();
+      const item = items.find(entry => entry.id === match[1]);
+      if (!item) return send(res, 404, { error: 'Caso não encontrado.' });
+      if (body.evidence !== undefined) item.evidence = parseEvidence(body.evidence);
+      if (body.state === 'substantiated' && !item.evidence.some(entry => entry.url)) {
+        return send(res, 400, { error: 'Registre uma URL HTTPS verificável antes de marcar como fundamentado.' });
+      }
+      item.state = body.state;
+      if (body.notes !== undefined) item.notes = String(body.notes).trim().slice(0, 1200);
+      item.updatedAt = new Date().toISOString();
+      save(items);
+      return send(res, 200, { case: item });
+    }
+    if (req.method === 'GET' && url.pathname === '/') return send(res, 200, fs.readFileSync(path.join(PUB, 'index.html'), 'utf8'), 'text/html; charset=utf-8');
+    if (req.method === 'GET' && url.pathname === '/app.js') return send(res, 200, fs.readFileSync(path.join(PUB, 'app.js'), 'utf8'), 'text/javascript; charset=utf-8');
+    if (req.method === 'GET' && url.pathname === '/style.css') return send(res, 200, fs.readFileSync(path.join(PUB, 'style.css'), 'utf8'), 'text/css; charset=utf-8');
+    return send(res, 404, { error: 'Não encontrado.' });
+  } catch (error) {
+    return send(res, error.status || 400, { error: error.message || 'Erro inesperado.' });
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  init();
+  console.log('Gemini Cyber: http://' + HOST + ':' + PORT);
+  console.log('Dados locais: ' + DB);
+  console.log('Painel defensivo; nenhum ataque é executado.');
+});
