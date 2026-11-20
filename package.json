@@ -18,6 +18,7 @@
     "eval:self-test": "node evals/run.js --self-test",
     "cyber:web": "node cyber-web/server.js",
     "security:audit": "node scripts/defensive-audit.js .",
+    "usb:check": "node usb/launcher.js --check",
     "web": "node cyber-web/server.js"
   },
   "dependencies": {
