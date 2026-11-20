@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
+const permissions = require('./permissions');
 
 const ROOT = path.resolve(__dirname, '..');
 const MANIFEST_PATH = path.join(__dirname, 'manifest.json');
@@ -25,6 +26,9 @@ function validateLayout(root = ROOT) {
     path.join('usb', 'permissions.js'),
     path.join('usb', 'api-builder.js'),
     path.join('usb', 'doctor.js'),
+    path.join('usb', 'content-manager.js'),
+    path.join('usb', 'resources.json'),
+    path.join('usb', 'device-optimizer.js'),
   ];
   const missing = required.filter(file => !fs.existsSync(path.join(root, file)));
   return { ok: missing.length === 0, missing };
@@ -94,6 +98,15 @@ function start() {
       process.stderr.write('Node.js ' + status.requiredNode + ' ou superior é necessário.\n');
     }
     if (status.platform === 'unsupported') process.stderr.write('Sistema operacional não suportado.\n');
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    permissions.requirePermission('start_local_server');
+  } catch (error) {
+    process.stderr.write('[PERMISSÃO] ' + error.message + '\n');
+    process.stderr.write('Autorize antes de iniciar: node usb/manager.js allow start_local_server\n');
     process.exitCode = 1;
     return;
   }
