@@ -4,17 +4,17 @@
 
 Execute na raiz do repositório:
 
-\`\`\`bash
+```bash
 npm run security:audit
-\`\`\`
+```
 
 Para gerar um relatório JSON:
 
-\`\`\`bash
+```bash
 node scripts/defensive-audit.js . --json
-\`\`\`
+```
 
-O auditor usa apenas APIs locais do Node.js. Não envia tráfego, não executa os arquivos analisados e não testa domínios externos. Ele procura padrões que merecem revisão humana, como segredos literais, \`eval\`, \`new Function\`, atribuições a \`innerHTML\`, execução de processos e desativação de TLS.
+O auditor usa apenas APIs locais do Node.js. Não envia tráfego, não executa os arquivos analisados e não testa domínios externos. Ele procura padrões que merecem revisão humana, como segredos literais, `eval`, `new Function`, atribuições a `innerHTML`, execução de processos e desativação de TLS.
 
 Os resultados são heurísticos: podem existir falsos positivos e ausência de alertas não prova que o software é seguro.
 
@@ -33,14 +33,14 @@ Essas ferramentas não são instaladas nem executadas automaticamente por este p
 
 ## Testes do projeto
 
-\`\`\`bash
+```bash
 npm test
 npm run lint
 npm run security:audit
 npm audit
-\`\`\`
+```
 
-\`npm audit\` consulta o registro de pacotes e pode precisar de internet. Os demais comandos acima não exigem varredura de terceiros.
+`npm audit` consulta o registro de pacotes e pode precisar de internet. Os demais comandos acima não exigem varredura de terceiros.
 
 ## Limites
 
