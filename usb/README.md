@@ -83,3 +83,8 @@ A API gerada escuta somente em `127.0.0.1`, exige autorização explícita e nã
 - O inicializador não instala pacotes, baixa modelos, altera configurações do sistema nem cria credenciais.
 - Não armazene senhas, tokens ou chaves de API no pendrive.
 - Use o pacote somente em dispositivos e projetos nos quais você tem autorização.
+
+
+## Diagnóstico e recomendações para celular e PC
+
+Execute `npm run usb:device-check` para ver sistema, arquitetura, CPU, RAM e espaço livre no destino selecionado. Use `npm run usb:device-check -- "/caminho/do/pendrive"` para inspecionar outro destino ou acrescente `--json` para saída estruturada. O diagnóstico é somente leitura; não altera configurações nem apaga arquivos. Consulte `usb/DEVICE-OPTIMIZATION.md`.
