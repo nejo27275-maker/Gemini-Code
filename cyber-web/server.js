@@ -82,10 +82,10 @@ function parseDomain(value) {
   const input = String(value || '').trim().toLowerCase();
   let host;
   try {
-    const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? new URL(input).hostname : input.split(/[/?#]/)[0].replace(/:\\d+$/, '');
-    host = candidate.replace(/\\.$/, '');
+    const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? new URL(input).hostname : input.split(/[/?#]/)[0].replace(/:\d+$/, '');
+  host = candidate.replace(/\.$/, '');
   } catch { throw new Error('Domínio inválido.'); }
-  if (host.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(host) || host.endsWith('.localhost') || host.endsWith('.local')) {
+  if (host.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host) || host.endsWith('.localhost') || host.endsWith('.local')) {
     throw new Error('Informe um domínio público válido, como exemplo.com.');
   }
   return host;
@@ -152,7 +152,7 @@ const server = http.createServer(async (req, res) => {
       save(items);
       return send(res, 201, { case: item });
     }
-    const match = url.pathname.match(/^\\/api\\/cases\\/([0-9a-f-]{36})$/i);
+    const match = url.pathname.match(/^\/api\/cases\/([0-9a-f-]{36})$/i);
     if (req.method === 'PATCH' && match) {
       checkOrigin(req);
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
