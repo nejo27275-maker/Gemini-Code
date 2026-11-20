@@ -120,7 +120,7 @@ test('GENAIT exige uma tarefa não vazia', async () => {
 test('instrução do GENAIT mantém limites e tratamento de conteúdo não confiável', () => {
   const instruction = buildGenaitInstruction();
   assert.match(instruction, /permissões da sessão/);
-  assert.match(instruction, /conteúdo.*não confiáveis/);
+  assert.match(instruction, /dados não confiáveis/);
   assert.match(instruction, /Nunca invente sucesso/);
   assert.match(instruction, /alternativa segura/);
 });
