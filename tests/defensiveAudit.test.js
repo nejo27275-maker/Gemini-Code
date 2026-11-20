@@ -39,18 +39,22 @@ test('auditoria inclui JSON e arquivos .env e entende chaves em formatos diferen
   const keyName = ['access', '_token'].join('');
   const secretA = ['private', 'env', 'token', 'value', '123456'].join('_');
   const secretB = ['json', 'secret', 'value', '1234567890'].join('_');
+  const clientSecretName = ['client', '_secret'].join('');
+  const secretC = ['oauth', 'private', 'credential', '9876543210'].join('_');
   fs.writeFileSync(path.join(dir, '.env.local'), keyName.toUpperCase() + '=' + secretA + '\n');
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ [keyName]: secretB }));
+  fs.writeFileSync(path.join(dir, 'oauth.json'), JSON.stringify({ [clientSecretName]: secretC }));
   fs.writeFileSync(path.join(dir, '.env.example'), 'API_KEY=your_api_key_here\n');
   fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify({ password: 'not-scanned-lock-file-value' }));
 
   const run = runAudit(dir);
   assert.equal(run.status, 1);
   const report = JSON.parse(run.stdout);
-  assert.equal(report.files_scanned, 3);
-  assert.equal(report.findings.filter(f => f.rule === 'SECRET-LITERAL').length, 2);
+  assert.equal(report.files_scanned, 4);
+  assert.equal(report.findings.filter(f => f.rule === 'SECRET-LITERAL').length, 3);
   assert.equal(run.stdout.includes(secretA), false);
   assert.equal(run.stdout.includes(secretB), false);
+  assert.equal(run.stdout.includes(secretC), false);
   assert.equal(report.findings.some(f => f.file === '.env.example'), false);
   assert.equal(report.findings.some(f => f.file === 'package-lock.json'), false);
 });
