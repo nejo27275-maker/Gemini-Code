@@ -1,0 +1,48 @@
+# Gemini-Code USB — pacote portátil
+
+O pacote USB reúne o painel web, auditoria defensiva, inicializadores, diagnóstico de ambiente, catálogo de módulos, permissões locais e gerador de API local.
+
+## Plataformas
+
+Windows, Linux, macOS e Android via Termux. Android exige USB OTG e permissão concedida pelo sistema para acessar o armazenamento. O Termux não pode iniciar programas no computador hospedeiro apenas porque um pendrive foi conectado.
+
+## Comandos
+
+```bash
+node usb/launcher.js --check
+node usb/manager.js status
+node usb/manager.js modules
+node usb/manager.js permissions
+```
+
+Para iniciar o painel, execute manualmente o inicializador da pasta `usb`. O painel fica em `http://127.0.0.1:4177`.
+
+## Permissões explícitas
+
+Todas as permissões começam desativadas. Para autorizar a criação de uma API local:
+
+```bash
+node usb/manager.js allow create_local_api
+node usb/manager.js create-api ./minha-api-local
+```
+
+Para revogar:
+
+```bash
+node usb/manager.js deny create_local_api
+```
+
+O gerador cria somente um servidor HTTP de demonstração, ligado a `127.0.0.1`, em uma pasta nova. Não gera chaves, não publica serviços na internet e não sobrescreve pastas existentes.
+
+## Módulos e armazenamento
+
+O catálogo diferencia módulos presentes de componentes opcionais ainda ausentes. Modelos locais e ferramentas extras não são falsamente marcados como instalados e não são baixados sem escolha explícita. O manifesto descreve a meta de 16 GiB e recomenda pendrive de 32 GB para comportar modelos, atualizações e espaço livre. A capacidade final depende dos modelos escolhidos, da arquitetura do dispositivo e das licenças.
+
+## Segurança
+
+- Sem autorun ao conectar USB, execução oculta ou elevação automática.
+- Sem captura silenciosa de teclado/mouse ou cliques em aplicativos de terceiros.
+- O painel e a API de exemplo escutam apenas em `127.0.0.1`.
+- Permissões persistidas em `~/.gemini-code/usb/permissions.json` com acesso restrito.
+- Não guarde tokens, senhas ou chaves de API no pendrive.
+- Auditoria e ferramentas de rede devem ser usadas somente em sistemas próprios ou com autorização explícita.
