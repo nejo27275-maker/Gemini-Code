@@ -1,6 +1,120 @@
-const $=s=>document.querySelector(s),labels={pending:'Pendente',reviewing:'Em análise',substantiated:'Fundamentado',not_substantiated:'Não confirmado',referred:'Encaminhado'},cats={child_safety_review:'Proteção de menores',phishing:'Phishing',malware_report:'Possível malware',fraud:'Fraude/golpe',harassment:'Assédio online',other:'Outro'};
-function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function api(p,o={}){const r=await fetch(p,{headers:{'Content-Type':'application/json'},...o}),j=await r.json();if(!r.ok)throw Error(j.error||'Falha');return j}
-function card(c){return '<article class="case"><div class="case-top"><strong>'+esc(c.domain)+'</strong><span class="state '+esc(c.state)+'">'+(labels[c.state]||c.state)+'</span></div><p>'+esc(cats[c.category]||'Outro')+' · '+esc(c.reason)+'</p><small>'+new Date(c.createdAt).toLocaleString('pt-BR')+'</small>'+(c.evidence?.length?'<div class="sources">'+c.evidence.map(e=>'<span>'+esc(e.label||'Fonte')+(e.url?' · <a href="'+esc(e.url)+'" target="_blank" rel="noopener noreferrer">abrir fonte</a>':'')+'</span>').join('')+'</div>':'')+'<div class="actions"><button data-id="'+c.id+'" data-state="reviewing">Iniciar análise</button><button data-id="'+c.id+'" data-state="referred">Marcar encaminhado</button><button data-id="'+c.id+'" data-state="not_substantiated" class="quiet">Não confirmado</button></div></article>'}
-async function load(){const {cases}=await api('/api/cases');$('#count').textContent=cases.length;$('#review').textContent=cases.filter(c=>c.state==='reviewing').length;$('#confirmed').textContent=cases.filter(c=>c.state==='substantiated').length;$('#cases').innerHTML=cases.map(card).join('')||'Nenhum caso cadastrado.';document.querySelectorAll('[data-state]').forEach(b=>b.addEventListener('click',async()=>{try{await api('/api/cases/'+b.dataset.id,{method:'PATCH',body:JSON.stringify({state:b.dataset.state})});load()}catch(e){alert(e.message)}}))}
-$('#caseForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.currentTarget),url=f.get('evidenceUrl'),label=f.get('evidenceLabel'),evidence=url||label?[{label,url}]:[];try{await api('/api/cases',{method:'POST',body:JSON.stringify({domain:f.get('domain'),category:f.get('category'),reason:f.get('reason'),evidence})});e.currentTarget.reset();$('#formMsg').textContent='Caso registrado. Ainda não há conclusão sobre o site.';load()}catch(err){$('#formMsg').textContent=err.message}});load().catch(e=>{$('#cases').textContent=e.message});
+'use strict';
+
+const $ = selector => document.querySelector(selector);
+const labels = { pending: 'Pendente', reviewing: 'Em análise', substantiated: 'Fundamentado', not_substantiated: 'Não confirmado', referred: 'Encaminhado' };
+const categories = { child_safety_review: 'Proteção de menores', phishing: 'Phishing', malware_report: 'Possível malware', fraud: 'Fraude/golpe', harassment: 'Assédio online', other: 'Outro' };
+
+function escapeHtml(value = '') {
+  return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) }
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || 'Não foi possível concluir a operação.');
+  return payload;
+}
+
+function renderCase(item) {
+  const evidence = Array.isArray(item.evidence) ? item.evidence : [];
+  const sources = evidence.length
+    ? '<div class="sources">' + evidence.map(source =>
+        '<span>' + escapeHtml(source.label || 'Fonte') +
+        (source.url ? ' · <a href="' + escapeHtml(source.url) + '" target="_blank" rel="noopener noreferrer">abrir fonte</a>' : '') +
+        '</span>').join('') + '</div>'
+    : '<p class="muted">Nenhuma evidência registrada.</p>';
+  const actions = [
+    '<button data-action="reviewing" data-id="' + escapeHtml(item.id) + '">Iniciar análise</button>',
+    '<button data-action="add-evidence" data-id="' + escapeHtml(item.id) + '">Adicionar fonte</button>',
+    '<button data-action="referred" data-id="' + escapeHtml(item.id) + '">Encaminhado</button>',
+    '<button data-action="not_substantiated" data-id="' + escapeHtml(item.id) + '" class="quiet">Não confirmado</button>'
+  ];
+  if (evidence.some(source => source.url)) {
+    actions.push('<button data-action="substantiated" data-id="' + escapeHtml(item.id) + '" class="quiet">Marcar fundamentado</button>');
+  }
+  return '<article class="case"><div class="case-top"><strong>' + escapeHtml(item.domain) +
+    '</strong><span class="state ' + escapeHtml(item.state) + '">' + escapeHtml(labels[item.state] || item.state) +
+    '</span></div><p>' + escapeHtml(categories[item.category] || 'Outro') + ' · ' + escapeHtml(item.reason) +
+    '</p><small>' + escapeHtml(new Date(item.createdAt).toLocaleString('pt-BR')) +
+    '</small>' + sources + '<div class="actions">' + actions.join('') + '</div></article>';
+}
+
+async function loadCases() {
+  const container = $('#cases');
+  container.textContent = 'Carregando casos...';
+  try {
+    const result = await api('/api/cases');
+    const items = Array.isArray(result.cases) ? result.cases : [];
+    $('#count').textContent = items.length;
+    $('#review').textContent = items.filter(item => item.state === 'reviewing').length;
+    $('#confirmed').textContent = items.filter(item => item.state === 'substantiated').length;
+    container.innerHTML = items.map(renderCase).join('') || '<p class="muted">Nenhum caso cadastrado.</p>';
+  } catch (error) {
+    container.textContent = error.message;
+  }
+}
+
+async function updateCase(button) {
+  const id = button.dataset.id;
+  const action = button.dataset.action;
+  try {
+    let body = { state: action };
+    if (action === 'add-evidence') {
+      const label = window.prompt('Descreva o que a fonte demonstra:');
+      if (label === null) return;
+      const url = window.prompt('Cole o endereço HTTPS da fonte pública:');
+      if (url === null) return;
+      const current = await api('/api/cases');
+      const item = current.cases.find(entry => entry.id === id);
+      if (!item) throw new Error('Caso não encontrado.');
+      body = { state: item.state, evidence: [...(item.evidence || []), { label, url }] };
+    }
+    button.disabled = true;
+    await api('/api/cases/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(body) });
+    await loadCases();
+  } catch (error) {
+    window.alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$('#cases').addEventListener('click', event => {
+  const button = event.target.closest('button[data-action]');
+  if (button) updateCase(button);
+});
+
+$('#caseForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector('button[type="submit"]');
+  const values = new FormData(form);
+  const url = String(values.get('evidenceUrl') || '').trim();
+  const label = String(values.get('evidenceLabel') || '').trim();
+  const evidence = url || label ? [{ label, url }] : [];
+  submit.disabled = true;
+  $('#formMsg').textContent = 'Registrando caso...';
+  try {
+    await api('/api/cases', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain: values.get('domain'),
+        category: values.get('category'),
+        reason: values.get('reason'),
+        evidence
+      })
+    });
+    form.reset();
+    $('#formMsg').textContent = 'Caso registrado. Ainda não há conclusão sobre o site.';
+    await loadCases();
+  } catch (error) {
+    $('#formMsg').textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+loadCases();
