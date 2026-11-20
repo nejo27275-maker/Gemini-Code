@@ -30,9 +30,9 @@ test('construtor de API exige autorização e não sobrescreve destino', () => {
   const target = path.join(dir, 'new-api');
   try {
     assert.match(apiBuilder.TEMPLATE, /127\.0\.0\.1/);
-    assert.throws(() => apiBuilder.buildApi(target), /Permissão negada/);
+    assert.throws(() => apiBuilder.buildApi(target, () => { throw new Error('Permissão negada'); }), /Permissão negada/);
     fs.mkdirSync(target);
-    assert.throws(() => apiBuilder.buildApi(target), /já existe/);
+    assert.throws(() => apiBuilder.buildApi(target, () => true), /já existe/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
