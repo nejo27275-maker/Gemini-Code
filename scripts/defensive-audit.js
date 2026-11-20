@@ -17,7 +17,7 @@ const EXTENSIONS = new Set([
   '.yml', '.yaml', '.sh', '.py', '.json', '.jsonc',
   '.toml', '.ini', '.conf', '.properties', '.xml', '.tf'
 ]);
-const SPECIAL_FILES = new Set(['.env', '.npmrc', '.pypirc', '.netrc']);
+const SPECIAL_FILES = new Set(['.env', '.npmrc', '.pypirc']);
 const LOCK_FILES = new Set([
   'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml',
   'yarn.lock', 'bun.lockb', 'bun.lock'
@@ -31,7 +31,7 @@ const RULES = [
   {
     id: 'SECRET-LITERAL',
     severity: 'high',
-    re: /["']?(?:api[_-]?key|secret|access[_-]?token|auth[_-]?token|password|private[_-]?key)["']?\s*[:=]\s*["']?([A-Za-z0-9_./+=-]{16,})["']?/gi,
+    re: /["']?(?:api[_-]?key|client[_-]?secret|(?:access|auth)[_-]?token|secret[_-]?access[_-]?key|access[_-]?key[_-]?id|secret|token|password|passwd|private[_-]?key)["']?\s*[:=]\s*["']?([A-Za-z0-9_./+=-]{16,})["']?/gi,
     message: 'Possível segredo literal no código/configuração; o valor nunca é exibido.'
   },
   { id: 'TLS-DISABLED', severity: 'high', re: /\b(?:rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]?0)\b/g, message: 'Verificação TLS aparentemente desativada.' },
