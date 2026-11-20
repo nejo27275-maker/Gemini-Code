@@ -199,6 +199,17 @@ gemini-code code-ia teach "como chamar o dono" "use !dono"   # no chat: /ensinar
 
 **Gerenciar o que você ensinou (v0.10):** no chat, `/ensinados` lista e `/esquecer pergunta` apaga uma coisa só; na CLI, `gemini-code code-ia notes` e `gemini-code code-ia unteach "pergunta"`.
 
+
+**Modo de alta autonomia `genait` (v0.44):** execute uma tarefa de ponta a ponta com menos interrupções para decisões simples e reversíveis. Por padrão cria um checkpoint antes de começar e salva um artefato com o resultado.
+
+\`\`\`bash
+gemini-code genait "revise o projeto, corrija bugs simples e rode os testes"
+gemini-code genait "explique os erros e prepare um plano de correção"
+gemini-code genait --sem-checkpoint "faça uma tarefa pequena e reversível"
+\`\`\`
+
+O modo não ignora permissões, chave de segurança, aprovações do executor ou limites do sistema. Exclusões, sobrescritas, publicação, mensagens externas, gastos, mudanças de permissão e ações de alto impacto continuam exigindo autorização. Ele não executa ataques, phishing nem acesso não autorizado. Veja `docs/GENAIT.md` para detalhes.
+
 ## Funções de agente (v0.11)
 
 - **Lista de tarefas:** o agente usa `todo_write` em trabalho com vários passos; veja com `/tarefas`.
