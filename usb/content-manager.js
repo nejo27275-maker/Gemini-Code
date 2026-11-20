@@ -305,7 +305,7 @@ async function installResource(id, targetInput, options = {}) {
   try {
     const verified = await downloadAndVerify(plan, temporaryPath);
     const actualUsedBytes = directoryBytes(modelsPath);
-    if (actualUsedBytes + verified.bytes > plan.budgetBytes) {
+    if (actualUsedBytes > plan.budgetBytes) {
       throw new Error('O tamanho real ultrapassaria o orçamento de conteúdo; o arquivo temporário será descartado.');
     }
     fs.renameSync(temporaryPath, finalPath);
