@@ -33,7 +33,7 @@ O `usb:doctor` verifica runtime, estrutura, módulos obrigatórios, dependência
 
 ## Gerenciador de conteúdo USB
 
-O catálogo inclui um modelo GGUF opcional de aproximadamente 491 MB: **Qwen2.5 0.5B Instruct Q4_K_M**, publicado no repositório oficial Qwen no Hugging Face e identificado com licença Apache-2.0. A licença e o SHA-256 são exibidos antes do download. Consulte o cartão do modelo e suas condições antes de usar.
+O catálogo inclui dois modelos GGUF opcionais do projeto oficial Qwen no Hugging Face: **Qwen2.5 0.5B Instruct Q4_K_M** (estimativa de 500 MB) e **Qwen2.5 1.5B Instruct Q4_K_M** (estimativa de 1.200 MB). Juntos, representam cerca de 1,7 GB decimais (aproximadamente 1,58 GiB) de downloads opcionais. Ambos estão identificados no catálogo com licença Apache-2.0, origem e SHA-256 fixo. Consulte os cartões dos modelos e as condições das licenças antes de usar.
 
 Na pasta do projeto:
 
@@ -41,6 +41,7 @@ Na pasta do projeto:
 npm run usb:content -- list
 npm run usb:content -- plan "/caminho/do/pendrive"
 npm run usb:content -- install qwen25-05b-instruct-q4km "/caminho/do/pendrive"
+npm run usb:content -- install qwen25-15b-instruct-q4km "/caminho/do/pendrive"
 ```
 
 No Android/Termux, use o caminho que o Termux consegue acessar, por exemplo o caminho de armazenamento externo disponibilizado após conceder acesso. O nome exato varia conforme o dispositivo e o adaptador OTG.
@@ -60,7 +61,7 @@ O tamanho informado é uma estimativa; o espaço realmente ocupado aparece no re
 
 ## Meta de armazenamento
 
-A meta de 16 GiB é o orçamento máximo para conteúdo opcional, não um requisito para preencher o pendrive. Um dispositivo comercial de 16 GB tem menos espaço útil depois da formatação; recomendamos 32 GB para acomodar modelos locais, atualizações e backups. O catálogo atual contém aproximadamente 491 MB de conteúdo opcional, não 16 GB.
+A meta de 16 GiB é o orçamento máximo para conteúdo opcional, não um requisito para preencher o pendrive. Um dispositivo comercial de 16 GB tem menos espaço útil depois da formatação; recomendamos 32 GB para acomodar modelos locais, atualizações e backups. O catálogo atual soma cerca de 1,7 GB decimais em estimativas, não 16 GB, e os downloads ainda precisam ser instalados no pendrive.
 
 ## Gerenciador e API local
 
@@ -92,4 +93,4 @@ Execute `npm run usb:device-check` para ver sistema, arquitetura, CPU, RAM e esp
 
 ## Conferir espaço realmente ocupado no pendrive
 
-Use `npm run usb:content -- status "/caminho/do/pendrive"` para medir os bytes presentes em `models/`, mostrar o orçamento de 16 GiB, espaço restante e arquivos do catálogo encontrados. Esse comando é somente leitura. O catálogo inclui também o Qwen2.5 1.5B Instruct Q4_K_M, com download individual, confirmação e verificação SHA-256.
+Use `npm run usb:content -- status "/caminho/do/pendrive"` para ver separadamente os bytes em `models/` e os bytes de todos os arquivos regulares encontrados na pasta indicada, além do orçamento de 16 GiB, espaço livre no sistema de arquivos e arquivos do catálogo encontrados. Links simbólicos não são seguidos. O comando é somente leitura; a pasta indicada precisa ser a raiz do pendrive para que a contagem represente todo o seu conteúdo.
