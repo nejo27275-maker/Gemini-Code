@@ -118,4 +118,49 @@ $('#caseForm').addEventListener('submit', async event => {
   }
 });
 
-loadCases();
+
+function viewFromHash() {
+  return window.location.hash === '#cyber' ? 'cyber' : 'home';
+}
+
+let currentView = null;
+
+function setView(name, updateHash = true) {
+  const view = name === 'cyber' ? 'cyber' : 'home';
+  const home = $('#homeView');
+  const cyber = $('#cyberView');
+  if (!home || !cyber) return;
+
+  home.hidden = view !== 'home';
+  cyber.hidden = view !== 'cyber';
+
+  document.querySelectorAll('[data-view]').forEach(button => {
+    const active = button.dataset.view === view;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+
+  currentView = view;
+  document.title = view === 'cyber' ? 'Gemini Cyber · Gemini-Code' : 'Gemini-Code';
+
+  if (updateHash && window.location.hash !== '#' + view) {
+    window.history.replaceState(null, '', '#' + view);
+  }
+
+  if (view === 'cyber') loadCases();
+}
+
+document.querySelectorAll('[data-view]').forEach(button => {
+  button.addEventListener('click', event => {
+    if (button.tagName === 'A') event.preventDefault();
+    setView(button.dataset.view);
+  });
+});
+
+window.addEventListener('hashchange', () => {
+  const next = viewFromHash();
+  if (next !== currentView) setView(next, false);
+});
+
+setView(viewFromHash(), false);
