@@ -1,3 +1,4 @@
+/* global document, window */
 'use strict';
 
 const $ = selector => document.querySelector(selector);
