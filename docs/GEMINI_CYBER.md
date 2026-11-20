@@ -31,3 +31,8 @@ Os módulos de terminal e Android são apresentados como atalhos informativos; n
 Os dados do Cyber ficam em `~/.gemini-code/cyber/cases.json`, com permissões restritas. O servidor escuta somente em `127.0.0.1`; não o exponha diretamente à internet.
 
 O painel aceita links HTTPS como evidência, exige evidência registrada antes de marcar um caso como fundamentado e não faz varredura invasiva, exploração, negação de serviço, tentativa de derrubada ou bloqueio global. Conteúdo adulto, por si só, não comprova crime nem ameaça técnica. Os estados e links são inseridos pelo operador e não representam verificação automática independente.
+
+
+## Inicializadores USB
+
+Consulte [usb/README.md](../usb/README.md). Os scripts para Windows, Termux e Linux/macOS iniciam manualmente o mesmo painel local. Eles não fazem autorun, não elevam privilégios e não controlam outros aplicativos.
