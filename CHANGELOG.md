@@ -1,3 +1,33 @@
+## 0.72.0 — "Meu dia" procura, lê e avisa: tudo sem IA
+
+Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.
+
+**Procurar no Google pela página:**
+- **Uma caixa só** ("Procurar nos e-mails, arquivos e compromissos") procura nos e-mails, nos arquivos do Drive e nos
+  compromissos (de 30 dias atrás a 11 meses à frente).
+- **A busca do Gmail também vale:** `from:banco`, `boleto newer_than:7d`.
+
+**Ler aqui mesmo:**
+- **"ler" num e-mail ou num documento do Drive** abre o texto na própria página, com quem mandou, a data e os anexos
+  (só o nome).
+- **Abrir aqui não marca o e-mail como lido.**
+- **Ouvir:** a voz do celular lê o e-mail ou o documento. Fechar para a voz.
+
+**Avisar antes de um compromisso:**
+- **"avisar"** num compromisso de hoje, de amanhã ou da busca: 10 min, 30 min ou 1 hora antes. Na hora, chega uma
+  notificação no celular ("Daqui a 30 min: Dentista às 15:00 (Clínica)").
+- **"Avisos marcados":** a lista com todos, cada um com "tirar".
+- **O serviço de rotinas desligado?** A página mostra uma faixa com **Ligar agora**.
+
+**Cuidados:** o texto do aviso vem do Google Agenda (pode ser de um convite de outra pessoa): ele vai limpo, numa
+linha curta, só como o texto da notificação. Tirar um aviso nunca apaga outra rotina.
+
+**Testado:**
+- 8 testes novos (os avisos, a busca, o leitor e as rotas).
+- A página num Chromium: avisar, trocar o tempo, "Ligar agora", recarregar, tirar (também um aviso de um compromisso
+  que mudou de hora), procurar, ler o e-mail e o documento, ouvir e fechar.
+- Não foi testado contra o Google de verdade, nem num celular (a notificação do Termux:API).
+
 ## 0.71.0 — o Google Drive, só para ler: procurar, ver os recentes e ler documentos, planilhas e apresentações
 
 Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.

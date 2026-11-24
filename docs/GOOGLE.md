@@ -1,4 +1,4 @@
-# Google: Gmail, Agenda, Tarefas e Drive — v0.68.0 (v0.69.0: "Meu dia", todas as agendas e o resumo da manhã; v0.70.0: o painel da manhã; v0.71.0: o Google Drive)
+# Google: Gmail, Agenda, Tarefas e Drive — v0.68.0 (v0.69.0: "Meu dia", todas as agendas e o resumo da manhã; v0.70.0: o painel da manhã; v0.71.0: o Google Drive; v0.72.0: procurar, ler e avisar no "Meu dia")
 
 ```bash
 gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json   # uma vez (o passo a passo está abaixo)
@@ -54,6 +54,29 @@ A página **Meu dia** (o ☰ do chat › Meu dia, `gemini-code dia` ou o ícone 
   nenhum lá, ou sem as abas do Gmail, mostra os da caixa de entrada. O número no título é o da caixa de entrada toda.
 - **Mais leve:** abrir a página de novo em menos de 1 minuto não pede tudo ao Google outra vez. O botão de atualizar
   (↻) sempre lê de novo.
+
+**Procurar, ler e avisar (v0.72.0), também sem IA:**
+- **Procurar:** a caixa "Procurar nos e-mails, arquivos e compromissos" procura de uma vez:
+  - nos e-mails (a mesma busca do Gmail: `from:banco` também vale);
+  - nos arquivos do Drive (se ele estiver conectado);
+  - nos compromissos de 30 dias atrás a 11 meses à frente.
+
+  Até 10 de cada.
+- **Ler aqui mesmo:** "ler" num e-mail ou num documento, planilha, apresentação ou texto do Drive abre o texto na
+  própria página.
+  - É só o texto: nada do e-mail vira link nem imagem, e os anexos aparecem só pelo nome.
+  - Abrir aqui **não marca o e-mail como lido**.
+  - **Ouvir:** a voz do próprio navegador lê o texto. Fechar o leitor para a voz.
+- **Avisar antes:** "avisar" num compromisso que ainda vai começar (hoje, amanhã ou na busca) pergunta quanto antes:
+  10 min, 30 min ou 1 hora.
+  - Na hora, chega uma notificação no celular ("Daqui a 30 min: Dentista às 15:00 (Clínica)").
+  - O aviso fica marcado na linha do compromisso ("aviso 14:30"). Tocar nele troca o tempo ou tira o aviso.
+  - **Avisos marcados:** a lista com todos, cada um com "tirar". Se um compromisso mudar de hora no Google, o aviso não
+    muda sozinho: tire e marque de novo.
+  - **Precisa do serviço de rotinas ligado** (como as automações). Se ele estiver desligado, a página mostra uma faixa
+    com **Ligar agora**.
+  - **Um aviso perdido não toca atrasado:** se o serviço estava desligado na hora, ele não chega depois.
+  - Os avisos também aparecem em `gemini-code routines list` (a categoria `meu-dia`).
 
 **O Drive na página (v0.71.0):**
 - **Recentes no Drive:** os 5 arquivos que você mexeu por último, com o tipo, quando mudou e "abrir" (no próprio
@@ -177,6 +200,12 @@ com você, e ninguém mais tem acesso aos seus e-mails.
   (`getprop persist.sys.timezone`). Se as horas aparecerem erradas mesmo assim, rode com o fuso escolhido:
   `export TZ=America/Sao_Paulo`.
 - **E-mails:** até 25 por busca; o texto de um e-mail, até 6000 caracteres.
+- **A busca do "Meu dia" (v0.72.0):** até 10 e-mails, 10 arquivos e 10 compromissos; uma busca por vez; de 2 a
+  120 letras.
+- **Os avisos (v0.72.0):**
+  - só para compromissos com hora, nos próximos 31 dias, e no máximo 50 marcados;
+  - a notificação usa o Termux:API (no computador, a do sistema);
+  - um por compromisso: marcar de novo com outro tempo troca o de antes.
 - **O Drive (v0.71.0):**
   - até 25 arquivos por busca; o texto de um arquivo, até 8000 caracteres (o resto: "abra no Drive");
   - com uma palavra, a ordem é a do Drive (por relevância): ele não aceita outra ordem junto com a busca no texto;

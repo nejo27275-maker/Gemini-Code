@@ -1,8 +1,8 @@
 'use strict';
 // v0.69.0: "Meu dia" num Chrome/Chromium de verdade: sem o app do Google (como configurar), o "Conectar ao Google" (o
 // link, a volta ao 127.0.0.1 com o PKCE de verdade e a página que se atualiza sozinha), o dia (hoje, amanhã, tarefas,
-// e-mails, os links só do Google), o compromisso novo (o link do Google Agenda), o celular e (v0.71.0) o Drive.
-// Pulado sem navegador.
+// e-mails, os links só do Google), o compromisso novo (o link do Google Agenda), o celular, (v0.71.0) o Drive e (v0.72.0)
+// a busca, o leitor e o aviso antes do compromisso. Pulado sem navegador.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -266,9 +266,10 @@ test('Meu dia no navegador: o Drive — a caixa no Conectar, o convite com o "Ag
   assert.equal(await texto(nav, 't-drive'), 'Recentes no Drive');
   assert.equal(await visivel(nav, 'drive-oferta'), false);
   const itens = await js(nav, '[...document.querySelectorAll("#lista-drive li")].map((li) => li.textContent)');
-  assert.match(itens[0], /^hoje \d\d:\d\dOrçamento 2026planilhaabrir$/);
-  assert.match(itens[1], /<img src=x onerror=alert\(1\)> Contratodocumento$/, 'o nome é texto, e o link de fora do Google não aparece');
-  assert.match(itens[2], /^10\/01foto\.jpgimagemabrir$/);
+  // v0.72.0: "ler" nos que dá para ler aqui (documento, planilha, apresentação, texto)
+  assert.match(itens[0], /^hoje \d\d:\d\dOrçamento 2026planilhalerabrir$/);
+  assert.match(itens[1], /<img src=x onerror=alert\(1\)> Contratodocumentoler$/, 'o nome é texto, e o link de fora do Google não aparece');
+  assert.match(itens[2], /^10\/01foto\.jpgimagemabrir$/, 'uma imagem não tem "ler"');
   assert.equal(await js(nav, 'document.querySelectorAll("#lista-drive img").length'), 0);
   assert.deepEqual(await js(nav, '[...document.querySelectorAll("#lista-drive a")].map((a) => [a.href, a.rel, a.target])'), [
     ['https://docs.google.com/spreadsheets/d/1PlanAbCdEfGhIjKlMn/edit', 'noopener noreferrer', '_blank'],
@@ -333,4 +334,158 @@ test('Meu dia no navegador: o Drive — a caixa no Conectar, o convite com o "Ag
   assert.deepEqual(conta3.estado().servicos, C.PADRAO);
   assert.deepEqual(await js(nav3, 'window.__erros'), []);
   assert.deepEqual(await js(nav2, 'window.__erros'), []);
+});
+
+// v0.72.0: procurar no Google pela página, ler um e-mail ou um arquivo ali mesmo (com "Ouvir") e avisar antes de um
+// compromisso (uma rotina "lembrete" de uma vez; a faixa e o "Ligar agora" quando o serviço de rotinas está desligado)
+test('Meu dia no navegador: procurar, ler na página (e ouvir) e avisar antes de um compromisso', { skip: pular, timeout: 180000 }, async (t) => {
+  const { b64url } = require('./fixtures/googleFalso');
+  const g = googleFalso();
+  rotasDoDia(g);
+  const amanhaAs = (h) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, h, 0); };
+  g.estado.rotas.unshift(
+    // a busca na Agenda (com o termo): um compromisso daqui a 9 dias na principal; nada na da família
+    [/\/calendars\/fam%40group\.calendar\.google\.com\/events\?.*[?&]q=/, () => resposta(200, { items: [] })],
+    [/\/calendars\/primary\/events\?.*[?&]q=/, () => { const d = new Date(); const ini = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 9, 10, 0); return resposta(200, { items: [{ summary: 'Dentista (retorno)', location: 'Clínica', start: { dateTime: ini.toISOString() }, end: { dateTime: new Date(ini.getTime() + 3600e3).toISOString() } }] }); }],
+    [/\/messages\/m1aaaaaa\?format=full/, () => resposta(200, { id: 'm1aaaaaa', internalDate: String(Date.now()), labelIds: ['UNREAD'], payload: {
+      mimeType: 'multipart/mixed', headers: [{ name: 'From', value: 'Banco <b@banco.com>' }, { name: 'To', value: 'eu@exemplo.com' }, { name: 'Subject', value: 'Boleto' }],
+      parts: [
+        { mimeType: 'text/plain', body: { data: b64url(Buffer.from('Seu boleto vence amanhã.\n<img src=x onerror=alert(1)>\nhttps://evil.example/pagar')) } },
+        { mimeType: 'application/pdf', filename: 'boleto.pdf', body: { size: 51200, attachmentId: 'x' } },
+      ] } })],
+    [/\/drive\/v3\/files\?/, () => resposta(200, { files: [
+      { id: '1DocAbCdEfGhIjKlMnOp', name: 'Plano', mimeType: 'application/vnd.google-apps.document', modifiedTime: new Date(Date.now() - 3600e3).toISOString(), webViewLink: 'https://docs.google.com/document/d/1DocAbCdEfGhIjKlMnOp/edit' },
+      { id: '1PdfAbCdEfGhIjKlMnO', name: 'recibo.pdf', mimeType: 'application/pdf', modifiedTime: '2026-01-10T10:00:00.000Z', webViewLink: 'https://drive.google.com/file/d/1PdfAbCdEfGhIjKlMnO/view' },
+    ] })],
+    [/\/drive\/v3\/files\/1DocAbCdEfGhIjKlMnOp\/export\?/, () => resposta(200, 'Plano de tratamento\n1. Limpeza')],
+    [/\/drive\/v3\/files\/1DocAbCdEfGhIjKlMnOp\?/, () => resposta(200, { id: '1DocAbCdEfGhIjKlMnOp', name: 'Plano', mimeType: 'application/vnd.google-apps.document', modifiedTime: new Date(Date.now() - 3600e3).toISOString(), webViewLink: 'https://docs.google.com/document/d/1DocAbCdEfGhIjKlMnOp/edit' })],
+  );
+  const conta = C.criarConta({ arquivo: path.join(HOME, '.gemini-code', 'google', 'nav6', 'google.json'), fetchFn: g.fetchFn });
+  conta.configurar(CLIENTE);
+  await conta.entrar({ servicos: [...C.PADRAO, 'drive'], abrirUrl: async (u) => { await autorizar(g, u); return true; } });
+  const R = require('../src/routines');
+  const pasta = fs.mkdtempSync(path.join(HOME, 'rotinas-'));
+  const rotinas = R.createRoutineStore({ dataPath: path.join(pasta, 'routines.json'), executionsPath: path.join(pasta, 'execucoes.json') });
+  let ligado = false;
+  const site = require('../src/site/servidor');
+  const s = site.criarServidorSite({
+    google: { conta, fetchFn: g.fetchFn }, rotinas, servicoRotinas: async () => ligado, ligarServico: () => { ligado = true; return { ja: false }; },
+    chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }),
+  });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/dia'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.querySelectorAll("#lista-amanha li").length === 2');
+
+  // 1) avisar antes da reunião de amanhã (10:00): 30 min antes
+  const reuniao = 'document.querySelectorAll("#lista-amanha li")[1]';
+  assert.match(await js(nav, `${reuniao}.textContent`), /Reunião/);
+  assert.equal(await js(nav, `${reuniao}.querySelector(".acao-item").textContent`), 'avisar');
+  assert.equal(await js(nav, 'document.querySelectorAll("#lista-hoje li")[0].querySelector(".acao-item")'), null, 'o que já passou não tem "avisar"');
+  await js(nav, `${reuniao}.querySelector(".acao-item").click()`);
+  await esperar(nav, 'document.getElementById("dlg-aviso").open');
+  assert.match(await texto(nav, 'aviso-evento'), /^Reunião — \w{3} \d\d\/\d\d 10:00–11:00$/);
+  assert.equal(await visivel(nav, 'aviso-tirar'), false);
+  await js(nav, 'document.querySelector("#dlg-aviso button[value=\'30\']").click()');
+  await esperar(nav, `${reuniao}.querySelector(".acao-item.marcado") !== null`);
+  assert.equal(await js(nav, `${reuniao}.querySelector(".acao-item").textContent`), 'aviso 09:30');
+  assert.match(await texto(nav, 'status'), /Pronto: vou avisar às 09:30/);
+  assert.equal(await visivel(nav, 'faixa-servico'), true, 'o serviço de rotinas está desligado: a faixa avisa');
+  let lista = rotinas.list({ category: 'meu-dia' });
+  assert.equal(lista.length, 1);
+  assert.equal(lista[0].trigger.runAt, new Date(amanhaAs(10).getTime() - 30 * 60000).toISOString());
+  assert.equal(lista[0].action.texto, 'Reunião às 10:00');
+  // a lista "Avisos marcados"
+  assert.equal(await visivel(nav, 'secao-avisos'), true);
+  assert.equal(await js(nav, 'document.querySelector("#lista-avisos li").textContent'), 'amanhã 09:30Reunião30 min antes do compromisso das 10:00tirar');
+
+  // 2) trocar para 1 hora antes (o de antes sai)
+  await js(nav, `${reuniao}.querySelector(".acao-item").click()`);
+  await esperar(nav, 'document.getElementById("dlg-aviso").open');
+  assert.match(await texto(nav, 'aviso-titulo'), /Aviso marcado: 30 min antes \(às 09:30\)/);
+  assert.equal(await visivel(nav, 'aviso-tirar'), true);
+  await js(nav, 'document.querySelector("#dlg-aviso button[value=\'60\']").click()');
+  await esperar(nav, `${reuniao}.querySelector(".acao-item").textContent === "aviso 09:00"`);
+  lista = rotinas.list({ category: 'meu-dia' });
+  assert.equal(lista.length, 1);
+  assert.equal(lista[0].action.titulo, 'Daqui a 1 hora');
+
+  // 3) "Ligar agora": a faixa some quando o serviço responde
+  await clicar(nav, 'btn-ligar-servico');
+  await esperar(nav, 'document.getElementById("faixa-servico").hidden', 20000);
+  assert.equal(ligado, true);
+  assert.match(await texto(nav, 'status'), /o serviço de rotinas está ligado/);
+
+  // 4) recarregando, o aviso continua (vem do servidor); "Tirar o aviso" tira. Um aviso de um compromisso que mudou de hora
+  // no Google (não tem mais linha) aparece em "Avisos marcados", e o "tirar" dali tira
+  const { criarAvisos } = require('../src/google/avisos');
+  const orfao = criarAvisos({ rotinas }).criar({ titulo: 'Consulta que mudou', inicio: new Date(amanhaAs(10).getTime() + 2 * 86400000).toISOString(), antes: 15 });
+  await js(nav, 'window.__paginaAntiga = true; location.reload()');
+  await esperar(nav, `!window.__paginaAntiga && document.querySelectorAll("#lista-amanha li").length === 2 && ${reuniao}.querySelector(".acao-item.marcado") !== null`);
+  await js(nav, `${reuniao}.querySelector(".acao-item").click()`);
+  await esperar(nav, 'document.getElementById("dlg-aviso").open');
+  await clicar(nav, 'aviso-tirar');
+  await esperar(nav, `${reuniao}.querySelector(".acao-item").textContent === "avisar"`);
+  assert.match(await texto(nav, 'status'), /Aviso tirado/);
+  assert.equal(await js(nav, 'document.querySelectorAll("#lista-avisos li").length'), 1);
+  assert.match(await js(nav, 'document.querySelector("#lista-avisos li").textContent'), /^\w{3} \d\d\/\d\d 09:45Consulta que mudou15 min antes do compromisso das 10:00tirar$/);
+  await js(nav, 'document.querySelector("#lista-avisos li .acao-item").click()');
+  await esperar(nav, 'document.getElementById("secao-avisos").hidden');
+  assert.equal(rotinas.list({ category: 'meu-dia' }).length, 0);
+  assert.equal(rotinas.get(orfao.aviso.id), null);
+
+  // 5) procurar: os e-mails, os arquivos e os compromissos (os nomes como texto, os links só do Google)
+  await js(nav, 'document.getElementById("procurar").value = "  dentista  "');
+  await js(nav, 'document.getElementById("form-procurar").requestSubmit()');
+  await esperar(nav, '!document.getElementById("secao-busca").hidden && document.querySelectorAll("#lista-busca-eventos li").length === 1');
+  assert.equal(await texto(nav, 't-busca'), 'Resultado para "dentista"');
+  assert.equal(await js(nav, 'document.querySelectorAll("#lista-busca-emails li").length'), 1);
+  const arquivos = await js(nav, '[...document.querySelectorAll("#lista-busca-arquivos li")].map((li) => li.textContent)');
+  assert.match(arquivos[0], /Planodocumentolerabrir$/);
+  assert.match(arquivos[1], /recibo\.pdfPDFabrir$/, 'um PDF não tem "ler"');
+  assert.match(await js(nav, 'document.querySelector("#lista-busca-eventos li").textContent'), /^\w{3} \d\d\/\d\d 10:00–11:00Dentista \(retorno\)Clínicaavisar$/);
+  const links = await js(nav, '[...document.querySelectorAll("#secao-busca a")].map((a) => new URL(a.href).host)');
+  assert.ok(links.length && links.every((h) => ['mail.google.com', 'docs.google.com', 'drive.google.com'].includes(h)), links.join(' '));
+  assert.equal(await visivel(nav, 'busca-vazio'), false);
+
+  // 6) o leitor: o e-mail como texto puro (nada vira imagem nem link), "Ouvir" e fechar para a voz
+  await js(nav, 'document.querySelector("#lista-busca-emails li .acao-item").click()');
+  await esperar(nav, 'document.getElementById("leitor").open');
+  assert.equal(await texto(nav, 'leitor-titulo'), 'Boleto');
+  assert.match(await texto(nav, 'leitor-meta'), /^De: Banco <b@banco\.com> · Para: eu@exemplo\.com · hoje \d\d:\d\d$/);
+  assert.equal(await texto(nav, 'leitor-anexos'), 'Anexos (não baixados): boleto.pdf (50 KB)');
+  assert.equal(await texto(nav, 'leitor-texto'), 'Seu boleto vence amanhã.\n<img src=x onerror=alert(1)>\nhttps://evil.example/pagar');
+  assert.equal(await js(nav, 'document.querySelectorAll("#leitor-texto *").length'), 0, 'só texto: nenhum elemento dentro');
+  assert.equal(await texto(nav, 'leitor-nota'), 'Abrir aqui não marca o e-mail como lido.');
+  assert.equal(await js(nav, 'document.getElementById("leitor-abrir").href'), 'https://mail.google.com/mail/u/0/#all/m1aaaaaa');
+  assert.equal(await visivel(nav, 'leitor-ouvir'), true);
+  await js(nav, 'window.__falas.length = 0');
+  await clicar(nav, 'leitor-ouvir');
+  assert.match(await js(nav, 'window.__falas.filter((x) => x !== "<cancelou>").join(" ")'), /^E-mail de Banco/);
+  assert.equal(await texto(nav, 'leitor-ouvir'), 'Parar de falar');
+  await clicar(nav, 'leitor-fechar');
+  await esperar(nav, '!document.getElementById("leitor").open');
+  await esperar(nav, 'document.getElementById("leitor-ouvir").textContent === "Ouvir"');
+  assert.ok(await js(nav, 'window.__falas.includes("<cancelou>")'), 'fechar o leitor para a voz');
+  assert.ok(!g.pedidos.some((p) => /modify|attachments/.test(p.url)), 'ler não marca como lido nem baixa o anexo');
+
+  // 7) o leitor do Drive
+  await js(nav, 'document.querySelector("#lista-busca-arquivos li .acao-item").click()');
+  await esperar(nav, 'document.getElementById("leitor").open');
+  assert.equal(await texto(nav, 'leitor-titulo'), 'Plano');
+  assert.equal(await texto(nav, 'leitor-texto'), 'Plano de tratamento\n1. Limpeza');
+  assert.equal(await js(nav, 'document.getElementById("leitor-abrir").textContent'), 'Abrir no Drive');
+  assert.equal(await visivel(nav, 'leitor-anexos'), false);
+  await clicar(nav, 'leitor-fechar');
+  await esperar(nav, '!document.getElementById("leitor").open');
+
+  // 8) fechar a busca; procurar com uma letra só não chama ninguém
+  await clicar(nav, 'btn-fechar-busca');
+  assert.equal(await visivel(nav, 'secao-busca'), false);
+  const antes = g.pedidos.length;
+  await js(nav, 'document.getElementById("procurar").value = "a"; document.getElementById("form-procurar").requestSubmit()');
+  assert.match(await texto(nav, 'status'), /pelo menos 2 letras/);
+  assert.equal(g.pedidos.length, antes);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

@@ -88,6 +88,15 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## "Meu dia" procura, lê e avisa — v0.72.0
+
+Na página "Meu dia" (`gemini-code dia`), sem IA:
+- **Procurar** nos e-mails, nos arquivos do Drive e nos compromissos, numa caixa só.
+- **Ler aqui mesmo** um e-mail ou um documento, e **ouvir** com a voz do celular. Abrir aqui não marca como lido.
+- **Avisar antes** de um compromisso (10 min, 30 min ou 1 hora): chega uma notificação no celular, com o serviço de
+  rotinas ligado. A lista "Avisos marcados" mostra todos.
+- Guia: `docs/GOOGLE.md`.
+
 ## O Google Drive, só para ler — v0.71.0
 
 ```bash

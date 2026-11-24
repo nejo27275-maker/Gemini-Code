@@ -330,7 +330,7 @@ test('site: o dia (hoje, amanhã, tarefas, e-mails) chega limpo e sem token; uma
   assert.deepEqual(d.j.tarefas.map((x) => [x.titulo, x.lista]).slice(0, 2), [['Pagar a luz', 'Casa'], ['Comprar pão', 'Casa']]);
   assert.equal(d.j.emails.naoLidos, 5);
   assert.equal(d.j.emails.onde, 'principal');
-  assert.deepEqual(d.j.emails.lista[0], { id: 'm1aaaaaa', de: 'Banco <b@banco.com>', assunto: 'Boleto', trecho: 'Seu boleto', data: d.j.emails.lista[0].data, link: 'https://mail.google.com/mail/u/0/#all/m1aaaaaa' });
+  assert.deepEqual(d.j.emails.lista[0], { id: 'm1aaaaaa', de: 'Banco <b@banco.com>', assunto: 'Boleto', trecho: 'Seu boleto', data: d.j.emails.lista[0].data, naoLido: true, link: 'https://mail.google.com/mail/u/0/#all/m1aaaaaa' });
   assert.deepEqual(d.j.erros, {});
   assert.ok(!d.bruto.includes('ya29') && !d.bruto.includes(RLO));
   // v0.70.0: lido há pouco, o dia vem guardado (nenhum pedido novo ao Google); "Atualizar" (forcar) lê de novo

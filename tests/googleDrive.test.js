@@ -375,8 +375,10 @@ test('site: o dia traz os recentes do Drive só com o Drive (os links só do Goo
   assert.deepEqual(d.j.servicos, ['drive']);
   assert.equal(g.estado.ultimaBusca.searchParams.get('pageSize'), '5');
   assert.equal(g.estado.ultimaBusca.searchParams.get('orderBy'), 'modifiedTime desc');
-  assert.deepEqual(d.j.drive[0], { nome: 'Contrato da casa', tipo: 'documento', modificado: '2026-11-23T14:00:00.000Z', link: `https://docs.google.com/document/d/${ID_DOC}/edit` });
-  assert.deepEqual(d.j.drive[1], { nome: 'Orçamento 2026', tipo: 'planilha', modificado: '2026-11-22T10:00:00.000Z' }, 'o link de fora do Google não passa');
+  // v0.72.0: com o id e se dá para ler na página
+  assert.deepEqual(d.j.drive[0], { id: ID_DOC, nome: 'Contrato da casa', tipo: 'documento', modificado: '2026-11-23T14:00:00.000Z', legivel: true, link: `https://docs.google.com/document/d/${ID_DOC}/edit` });
+  assert.deepEqual(d.j.drive[1], { id: ID_PLANILHA, nome: 'Orçamento 2026', tipo: 'planilha', modificado: '2026-11-22T10:00:00.000Z', legivel: true }, 'o link de fora do Google não passa');
+  assert.equal(d.j.drive.find((a) => a.id === ID_PDF).legivel, false, 'um PDF não é lido na página');
   assert.ok(!d.bruto.includes(RLO) && !d.bruto.includes('ya29'));
   assert.deepEqual(d.j.erros, {});
   // o Drive falha: o aviso diz qual parte

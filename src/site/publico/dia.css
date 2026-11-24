@@ -76,6 +76,22 @@ pre code { background: none; padding: 0; }
 .oferta { margin-top: 4px; }
 .arquivo .quando { color: var(--texto-2); font-weight: 500; font-size: 13.5px; }
 .botao.discreto { background: transparent; border-color: transparent; color: var(--texto-2); }
+/* v0.72.0: a busca, as ações de cada linha, o leitor e o aviso */
+.procurar { display: flex; gap: 8px; margin-top: 14px; }
+.procurar input { flex: 1; min-width: 0; border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 8px 12px; min-height: 42px; }
+.cabeca-busca { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.cabeca-busca h2 { margin: 0; overflow-wrap: anywhere; }
+.sub { font-size: 14px; font-weight: 600; color: var(--texto-2); margin: 12px 0 6px; }
+.acoes-item { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.acao-item { border: 0; background: none; padding: 4px 0; color: var(--acento); font-size: 13.5px; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+.acao-item.marcado { font-weight: 700; text-decoration: none; border: 1px solid var(--acento); border-radius: 999px; padding: 2px 8px; }
+.aviso-item .quando { color: var(--texto-2); font-weight: 600; font-size: 13.5px; }
+.faixa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 12px; }
+.leitor { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--borda); border-radius: 16px; padding: 0; background: var(--superficie); color: var(--texto); box-shadow: var(--sombra); }
+.leitor::backdrop { background: rgba(0, 0, 0, 0.45); }
+.leitor-forma { display: grid; gap: 6px; padding: 16px; }
+.leitor h2 { font-size: 17px; margin: 0; overflow-wrap: anywhere; }
+.leitor-texto { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 52dvh; overflow: auto; background: var(--superficie-2); border-radius: 10px; padding: 10px 12px; font-size: 14.5px; }
 .formulario { display: grid; gap: 10px; }
 .campo { display: grid; gap: 4px; font-size: 14px; }
 .campo > span { color: var(--texto-2); }

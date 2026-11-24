@@ -57,6 +57,32 @@
         </button>
       </div>
 
+      <!-- v0.72.0: os avisos só chegam com o serviço de rotinas ligado -->
+      <div id="faixa-servico" class="aviso faixa" hidden>
+        <span>Os avisos dos compromissos só chegam com o serviço de rotinas ligado.</span>
+        <button id="btn-ligar-servico" class="botao" type="button">Ligar agora</button>
+      </div>
+
+      <!-- v0.72.0: procurar no Google, sem IA (os e-mails, os arquivos do Drive e os compromissos) -->
+      <form id="form-procurar" class="procurar" role="search" novalidate>
+        <input id="procurar" type="search" maxlength="120" placeholder="Procurar nos e-mails, arquivos e compromissos" aria-label="Procurar nos e-mails, arquivos e compromissos" autocomplete="off" enterkeyhint="search">
+        <button id="btn-procurar" class="botao primario" type="submit">Procurar</button>
+      </form>
+      <section id="secao-busca" class="secao" aria-labelledby="t-busca" hidden>
+        <div class="cabeca-busca">
+          <h2 id="t-busca">Resultado</h2>
+          <button id="btn-fechar-busca" class="botao discreto" type="button">Fechar a busca</button>
+        </div>
+        <h3 id="t-busca-emails" class="sub" hidden>E-mails</h3>
+        <ul id="lista-busca-emails" class="linhas"></ul>
+        <h3 id="t-busca-arquivos" class="sub" hidden>Arquivos do Drive</h3>
+        <ul id="lista-busca-arquivos" class="linhas"></ul>
+        <h3 id="t-busca-eventos" class="sub" hidden>Compromissos</h3>
+        <ul id="lista-busca-eventos" class="linhas"></ul>
+        <p id="busca-vazio" class="vazio" hidden>Nada encontrado.</p>
+        <p id="busca-erros" class="aviso" hidden></p>
+      </section>
+
       <section class="secao" aria-labelledby="t-hoje">
         <h2 id="t-hoje">Hoje</h2>
         <ul id="lista-hoje" class="linhas"></ul>
@@ -67,6 +93,13 @@
         <h2 id="t-amanha">Amanhã</h2>
         <ul id="lista-amanha" class="linhas"></ul>
         <p id="amanha-vazio" class="vazio" hidden>Nada na agenda amanhã.</p>
+      </section>
+
+      <!-- v0.72.0: todos os avisos marcados (também os de compromissos que mudaram de hora no Google) -->
+      <section id="secao-avisos" class="secao" aria-labelledby="t-avisos" hidden>
+        <h2 id="t-avisos">Avisos marcados</h2>
+        <ul id="lista-avisos" class="linhas"></ul>
+        <p class="explica">Se um compromisso mudar de hora no Google, o aviso não muda sozinho: tire e marque de novo.</p>
       </section>
 
       <section id="secao-tarefas" class="secao" aria-labelledby="t-tarefas">
@@ -143,6 +176,40 @@
       </div>
     </section>
   </main>
+
+  <!-- v0.72.0: o leitor (um e-mail ou um arquivo do Drive na própria página; nada vai para a IA) -->
+  <dialog id="leitor" class="leitor" aria-labelledby="leitor-titulo">
+    <form method="dialog" class="leitor-forma">
+      <h2 id="leitor-titulo"></h2>
+      <p id="leitor-meta" class="explica"></p>
+      <p id="leitor-anexos" class="explica" hidden></p>
+      <div id="leitor-texto" class="leitor-texto" tabindex="0"></div>
+      <p id="leitor-nota" class="explica"></p>
+      <div class="acoes">
+        <button id="leitor-ouvir" class="botao" type="button" hidden>Ouvir</button>
+        <a id="leitor-abrir" class="botao" target="_blank" rel="noopener noreferrer" hidden>Abrir</a>
+        <button id="leitor-fechar" class="botao primario" value="fechar">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- v0.72.0: avisar antes de um compromisso (uma notificação no celular, na hora certa) -->
+  <dialog id="dlg-aviso" class="leitor" aria-labelledby="aviso-titulo">
+    <form method="dialog" class="leitor-forma">
+      <h2 id="aviso-titulo">Avisar antes</h2>
+      <p id="aviso-evento" class="principal-texto"></p>
+      <div class="acoes">
+        <button class="botao" value="10">10 min antes</button>
+        <button class="botao" value="30">30 min antes</button>
+        <button class="botao" value="60">1 hora antes</button>
+      </div>
+      <p class="explica">Chega como notificação do celular (pelo Termux:API), com o serviço de rotinas ligado.</p>
+      <div class="acoes">
+        <button id="aviso-tirar" class="botao" value="tirar" hidden>Tirar o aviso</button>
+        <button class="botao discreto" value="">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
 </div>
 <script src="/comum.js"></script>
 <script src="/dia.js"></script>

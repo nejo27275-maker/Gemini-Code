@@ -3,7 +3,9 @@
  * elemento (textContent); os links só abrem os endereços do próprio Google (conferidos aqui e no servidor).
  * O compromisso novo vira o link do Google Agenda preenchido: o toque da pessoa abre, e quem salva é ela.
  * v0.70.0: o painel da manhã — o próximo compromisso em destaque, "Ouvir o meu dia" (a voz do navegador, nada sai do
- * aparelho), a previsão do tempo da capital escolhida (/api/tempo) e o versículo do dia (a Bíblia instalada). */
+ * aparelho), a previsão do tempo da capital escolhida (/api/tempo) e o versículo do dia (a Bíblia instalada).
+ * v0.72.0: procurar no Google (os e-mails, os arquivos do Drive e os compromissos), ler um e-mail ou um arquivo na
+ * própria página (o leitor, com "Ouvir") e avisar antes de um compromisso (um lembrete de uma vez, das rotinas). */
 (function () {
   'use strict';
 
@@ -69,23 +71,43 @@
     return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`;
   }
 
-  /** Quando é um evento, para a coluna da hora: "15:00–16:00", "dia todo", ou o texto inteiro (vários dias). */
-  function quandoDoEvento(e) {
+  /** Quando é um evento, para a coluna da hora: "15:00–16:00", "dia todo", ou o texto inteiro (vários dias). `comDia`:
+   * o texto com o dia ("qua 25/11 15:00–16:00"), para a busca (que mistura os dias). */
+  function quandoDoEvento(e, comDia = false) {
     const ini = new Date(e.inicio);
     const fim = new Date(e.fim);
+    if (comDia) return String(e.quando || '').replace(' (o dia todo)', ', o dia todo');
     if (e.diaTodo) return / a /.test(String(e.quando || '')) ? String(e.quando).replace(' (o dia todo)', '') : 'dia todo';
     if (!Number.isNaN(fim.getTime()) && !mesmoDia(ini, fim)) return String(e.quando || '');
     return `${horaDe(e.inicio)}–${horaDe(e.fim)}`;
   }
-  function itemEvento(e) {
+  // v0.72.0: a terceira coluna de cada linha junta as ações (abrir, ler, avisar)
+  function acoesDaLinha(...itens) {
+    const caixa = criar('div', 'acoes-item');
+    for (const x of itens) if (x) caixa.append(x);
+    return caixa;
+  }
+  function botaoDaLinha(texto, rotulo, aoTocar, classe = '') {
+    const b = criar('button', `acao-item${classe ? ` ${classe}` : ''}`, texto);
+    b.type = 'button';
+    b.setAttribute('aria-label', rotulo);
+    b.addEventListener('click', aoTocar);
+    return b;
+  }
+  function itemEvento(e, { comDia = false } = {}) {
     const li = criar('li', `evento${e.passou ? ' passou' : ''}`);
-    li.append(criar('span', 'quando', quandoDoEvento(e)));
+    li.append(criar('span', 'quando', quandoDoEvento(e, comDia)));
     const corpo = criar('div', 'corpo');
     corpo.append(criar('span', 'principal-texto', e.titulo || '(sem título)'));
     const det = [e.local, e.agenda, e.passou ? 'já passou' : ''].filter(Boolean).join(' · ');
     if (det) corpo.append(criar('span', 'detalhe', det));
     li.append(corpo);
-    li.append(link(e.link, 'abrir') || criar('span'));
+    // v0.72.0: avisar antes (só os com hora que ainda vão começar)
+    const aviso = avisoDe(e);
+    const botaoAvisar = aviso || podeAvisar(e)
+      ? botaoDaLinha(aviso ? `aviso ${horaDe(aviso.quando)}` : 'avisar', aviso ? `Aviso marcado para ${horaDe(aviso.quando)}: tocar para mudar ou tirar` : `Avisar antes de ${e.titulo || 'compromisso'}`, () => avisar(e), aviso ? 'marcado' : '')
+      : null;
+    li.append(acoesDaLinha(link(e.link, 'abrir'), botaoAvisar));
     return li;
   }
   function itemTarefa(t) {
@@ -109,10 +131,13 @@
     corpo.append(criar('span', 'principal-texto', m.assunto || '(sem assunto)'));
     corpo.append(criar('span', 'detalhe', [m.de, m.trecho].filter(Boolean).join(' — ')));
     li.append(corpo);
-    li.append(link(m.link, 'abrir no Gmail') || criar('span'));
+    // v0.72.0: ler aqui mesmo (o leitor), ou abrir no Gmail
+    const ler = m.id ? botaoDaLinha('ler', `Ler o e-mail ${m.assunto || ''}`.trim(), () => abrirLeitor('email', m.id)) : null;
+    li.append(acoesDaLinha(ler, link(m.link, 'abrir no Gmail')));
     return li;
   }
-  // v0.71.0: um arquivo do Drive (o nome, o tipo e quando mudou; abrir leva ao próprio Drive)
+  // v0.71.0: um arquivo do Drive (o nome, o tipo e quando mudou; abrir leva ao próprio Drive). v0.72.0: "ler" mostra o
+  // texto aqui (documento, planilha, apresentação e texto)
   function itemArquivo(f, agora) {
     const li = criar('li', 'arquivo');
     li.append(criar('span', 'quando', quandoCurto(f.modificado, agora)));
@@ -120,7 +145,8 @@
     corpo.append(criar('span', 'principal-texto', f.nome || '(sem nome)'));
     if (f.tipo) corpo.append(criar('span', 'detalhe', f.tipo));
     li.append(corpo);
-    li.append(link(f.link, 'abrir') || criar('span'));
+    const ler = f.id && f.legivel ? botaoDaLinha('ler', `Ler o arquivo ${f.nome || ''}`.trim(), () => abrirLeitor('arquivo', f.id)) : null;
+    li.append(acoesDaLinha(ler, link(f.link, 'abrir')));
     return li;
   }
   function preencher(lista, vazio, itens, fazer) {
@@ -152,8 +178,7 @@
       const tem = (s) => Array.isArray(d.servicos) && d.servicos.includes(s);
       $('conta').textContent = `Conectado${d.conta ? ` (${d.conta})` : ''}. Atualizado às ${horaDe(d.agora)}.`;
       if (tem('agenda') && Array.isArray(d.hoje)) {
-        preencher('lista-hoje', 'hoje-vazio', d.hoje, itemEvento);
-        preencher('lista-amanha', 'amanha-vazio', d.amanha || [], itemEvento);
+        // desenhados depois dos avisos (redesenharEventos), para cada linha saber do seu
       } else {
         for (const [l, v] of [['lista-hoje', 'hoje-vazio'], ['lista-amanha', 'amanha-vazio']]) { $(l).textContent = ''; $(v).hidden = false; }
         if (!tem('agenda')) { $('hoje-vazio').textContent = 'A agenda não foi autorizada (toque em Conectar ao Google de novo e marque a agenda).'; $('amanha-vazio').hidden = true; }
@@ -178,6 +203,10 @@
       if (comDrive && Array.isArray(d.drive)) preencher('lista-drive', 'drive-vazio', d.drive, (f) => itemArquivo(f, agora));
       else { $('lista-drive').textContent = ''; $('drive-vazio').hidden = true; }
       ultimoDia = d;
+      // v0.72.0: os avisos marcados (e a faixa, se o serviço de rotinas estiver desligado)
+      avisos = Array.isArray(d.avisos) ? d.avisos : [];
+      mostrarFaixaServico(avisos.length ? d.servico : true);
+      redesenharEventos();
       atualizarProximo();
       $('btn-ouvir').hidden = !(G && G.podeFalar());
       const erros = Object.entries(d.erros || {}).map(([k, v]) => `${{ agenda: 'Agenda', agendas: 'Agendas', tarefas: 'Tarefas', emails: 'E-mails', drive: 'Drive' }[k] || k}: ${v}`);
@@ -314,6 +343,224 @@
     if (falando) { G.pararFala(); marcarFalando(false); return; }
     marcarFalando(true);
     G.falar(textoParaOuvir(), { aoTerminar: () => marcarFalando(false) });
+  });
+
+  // ---------------------------------------------------------------------------
+  // v0.72.0: avisar antes de um compromisso (uma rotina "lembrete" de uma vez; quem marca é a pessoa, aqui)
+  // ---------------------------------------------------------------------------
+  let avisos = [];
+  const chaveDoTitulo = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  function avisoDe(e) {
+    const ini = new Date(e.inicio);
+    if (Number.isNaN(ini.getTime())) return null;
+    const iso = ini.toISOString();
+    return avisos.find((a) => a.inicio === iso && a.titulo === chaveDoTitulo(e.titulo)) || null;
+  }
+  // com hora, que ainda vai começar (daqui a mais de 6 minutos: o menor aviso é 5 min antes) e nos próximos 31 dias
+  const podeAvisar = (e) => !e.diaTodo && !e.passou && new Date(e.inicio).getTime() - Date.now() > 6 * 60000 && new Date(e.inicio).getTime() - Date.now() < 31 * 86400000;
+  const rotuloAntes = (min) => (min < 60 ? `${min} min` : min === 60 ? '1 hora' : `${min / 60} horas`);
+  function redesenharEventos() {
+    const d = ultimoDia;
+    if (d && Array.isArray(d.hoje)) {
+      preencher('lista-hoje', 'hoje-vazio', d.hoje, (e) => itemEvento(e));
+      preencher('lista-amanha', 'amanha-vazio', d.amanha || [], (e) => itemEvento(e));
+    }
+    if (ultimaBusca && Array.isArray(ultimaBusca.compromissos)) {
+      $('lista-busca-eventos').textContent = '';
+      for (const e of ultimaBusca.compromissos) $('lista-busca-eventos').append(itemEvento(e, { comDia: true }));
+    }
+    desenharAvisos();
+  }
+  /** "hoje 09:30", "amanhã 09:30", "qua 03/12 09:30" */
+  function quandoDoAviso(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const hoje = new Date();
+    const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1);
+    if (mesmoDia(d, hoje)) return `hoje ${horaDe(iso)}`;
+    if (mesmoDia(d, amanha)) return `amanhã ${horaDe(iso)}`;
+    return `${DIAS[d.getDay()].slice(0, 3)} ${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${horaDe(iso)}`;
+  }
+  function desenharAvisos() {
+    const lista = $('lista-avisos');
+    lista.textContent = '';
+    for (const a of avisos) {
+      const li = criar('li', 'aviso-item');
+      li.append(criar('span', 'quando', quandoDoAviso(a.quando)));
+      const corpo = criar('div', 'corpo');
+      corpo.append(criar('span', 'principal-texto', a.titulo || '(sem título)'));
+      corpo.append(criar('span', 'detalhe', `${rotuloAntes(a.antes)} antes do compromisso das ${horaDe(a.inicio)}`));
+      li.append(corpo);
+      li.append(acoesDaLinha(botaoDaLinha('tirar', `Tirar o aviso de ${a.titulo || 'compromisso'}`, () => tirarAviso(a))));
+      lista.append(li);
+    }
+    $('secao-avisos').hidden = !avisos.length;
+  }
+  async function tirarAviso(a) {
+    try {
+      const d = await chamar('/api/google/aviso', { tirar: a.id });
+      avisos = Array.isArray(d.avisos) ? d.avisos : [];
+      status('Aviso tirado.');
+    } catch (err) {
+      status(`Não tirei o aviso: ${err.message}`, true);
+      // já tinha tocado ou foi tirado em outro lugar: a lista do servidor é a que vale
+      try { const d = await chamar('/api/google/dia'); avisos = Array.isArray(d.avisos) ? d.avisos : avisos; } catch { /* fica como está */ }
+    }
+    redesenharEventos();
+  }
+  function mostrarFaixaServico(ligado) {
+    $('faixa-servico').hidden = ligado !== false;
+  }
+  async function avisar(e) {
+    if (!G) return;
+    const atual = avisoDe(e);
+    const r = await G.abrirDialogo($('dlg-aviso'), {
+      antes: () => {
+        $('aviso-titulo').textContent = atual ? `Aviso marcado: ${rotuloAntes(atual.antes)} antes (às ${horaDe(atual.quando)})` : 'Avisar antes';
+        $('aviso-evento').textContent = `${e.titulo || '(sem título)'} — ${quandoDoEvento(e, true) || horaDe(e.inicio)}`;
+        $('aviso-tirar').hidden = !atual;
+      },
+    });
+    const v = r.valor;
+    if (!v || v === 'fechar') return;
+    try {
+      if (v === 'tirar') {
+        if (!atual) return;
+        const d = await chamar('/api/google/aviso', { tirar: atual.id });
+        avisos = Array.isArray(d.avisos) ? d.avisos : [];
+        status('Aviso tirado.');
+      } else {
+        const d = await chamar('/api/google/aviso', { titulo: e.titulo, inicio: e.inicio, local: e.local || undefined, antes: Number(v) });
+        avisos = Array.isArray(d.avisos) ? d.avisos : [];
+        status(d.ja ? 'Esse aviso já estava marcado.' : `Pronto: vou avisar às ${horaDe(d.aviso.quando)}${d.trocou ? ' (no lugar do de antes)' : ''}.`);
+        mostrarFaixaServico(d.servico);
+      }
+      redesenharEventos();
+    } catch (err) {
+      status(`Não marquei o aviso: ${err.message}`, true);
+    }
+  }
+  $('btn-ligar-servico').addEventListener('click', async () => {
+    $('btn-ligar-servico').disabled = true;
+    try {
+      await chamar('/api/automacoes/servico', { acao: 'ligar' });
+      status('Ligando o serviço de rotinas…');
+      // o serviço leva uns segundos para subir: confere algumas vezes
+      for (let i = 0; i < 8; i++) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        const d = await chamar('/api/automacoes/servico', {}).catch(() => ({}));
+        if (d.servico === true) { mostrarFaixaServico(true); status('Pronto: o serviço de rotinas está ligado.'); return; }
+      }
+      status('O serviço ainda não respondeu. No Termux: gemini-code routines service', true);
+    } catch (err) {
+      status(`Não consegui ligar o serviço: ${err.message}`, true);
+    } finally {
+      $('btn-ligar-servico').disabled = false;
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // v0.72.0: procurar no Google (sem IA): os e-mails, os arquivos do Drive e os compromissos
+  // ---------------------------------------------------------------------------
+  let ultimaBusca = null;
+  function mostrarBusca(d) {
+    const agora = new Date();
+    ultimaBusca = d;
+    $('secao-busca').hidden = false;
+    $('t-busca').textContent = `Resultado para "${d.termo}"`;
+    let total = 0;
+    const partes = [
+      ['emails', 'lista-busca-emails', 't-busca-emails', (m) => itemEmail(m, agora)],
+      ['arquivos', 'lista-busca-arquivos', 't-busca-arquivos', (f) => itemArquivo(f, agora)],
+      ['compromissos', 'lista-busca-eventos', 't-busca-eventos', (e) => itemEvento(e, { comDia: true })],
+    ];
+    for (const [chave, lista, titulo, fazer] of partes) {
+      const itens = Array.isArray(d[chave]) ? d[chave] : [];
+      $(lista).textContent = '';
+      for (const x of itens) $(lista).append(fazer(x));
+      $(titulo).hidden = !itens.length;
+      $(lista).hidden = !itens.length;
+      total += itens.length;
+    }
+    const erros = Object.entries(d.erros || {}).map(([k, v]) => `${{ emails: 'E-mails', arquivos: 'Drive', compromissos: 'Agenda', agendas: 'Agendas' }[k] || k}: ${v}`);
+    $('busca-erros').hidden = !erros.length;
+    $('busca-erros').textContent = erros.join(' · ');
+    $('busca-vazio').hidden = total > 0;
+    $('busca-vazio').textContent = erros.length ? 'Nada encontrado no que deu para ler.' : 'Nada encontrado.';
+  }
+  $('form-procurar').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const termo = $('procurar').value.replace(/\s+/g, ' ').trim();
+    if (termo.length < 2) { status('Escreva pelo menos 2 letras para procurar.', true); $('procurar').focus(); return; }
+    $('btn-procurar').disabled = true;
+    status(`Procurando "${termo}"…`);
+    try {
+      mostrarBusca(await chamar('/api/google/procurar', { termo }));
+      status('');
+    } catch (e) {
+      status(`Não consegui procurar: ${e.message}`, true);
+    } finally {
+      $('btn-procurar').disabled = false;
+    }
+  });
+  $('btn-fechar-busca').addEventListener('click', () => {
+    ultimaBusca = null;
+    $('secao-busca').hidden = true;
+    $('procurar').value = '';
+  });
+
+  // ---------------------------------------------------------------------------
+  // v0.72.0: o leitor — um e-mail ou um arquivo do Drive aqui mesmo (texto puro: nenhum link do texto vira link), com
+  // "Ouvir" (a voz do navegador). Abrir aqui não marca o e-mail como lido (o acesso ao Google é só de leitura)
+  // ---------------------------------------------------------------------------
+  let falandoLeitor = false;
+  let textoDoLeitor = '';
+  function marcarFalandoLeitor(sim) {
+    falandoLeitor = sim;
+    $('leitor-ouvir').textContent = sim ? 'Parar de falar' : 'Ouvir';
+    $('leitor-ouvir').classList.toggle('falando', sim);
+  }
+  function preencherLeitor(tipo, d) {
+    const agora = new Date();
+    if (tipo === 'email') {
+      $('leitor-titulo').textContent = d.assunto || '(sem assunto)';
+      $('leitor-meta').textContent = [`De: ${d.de || '?'}`, d.para ? `Para: ${d.para}` : '', quandoCurto(d.data, agora)].filter(Boolean).join(' · ');
+      const anexos = Array.isArray(d.anexos) ? d.anexos : [];
+      $('leitor-anexos').hidden = !anexos.length;
+      $('leitor-anexos').textContent = anexos.length ? `Anexos (não baixados): ${anexos.map((a) => `${a.nome} (${Math.max(1, Math.round((Number(a.tamanho) || 0) / 1024))} KB)`).join(', ')}` : '';
+      $('leitor-texto').textContent = d.texto || '(sem texto)';
+      $('leitor-nota').textContent = 'Abrir aqui não marca o e-mail como lido.';
+      textoDoLeitor = `E-mail de ${d.de || 'alguém'}. Assunto: ${d.assunto || 'sem assunto'}. ${d.texto || ''}`;
+    } else {
+      $('leitor-titulo').textContent = d.nome || '(sem nome)';
+      $('leitor-meta').textContent = [d.tipo, d.modificado ? `mudou ${quandoCurto(d.modificado, agora)}` : ''].filter(Boolean).join(' · ');
+      $('leitor-anexos').hidden = true;
+      $('leitor-texto').textContent = d.motivo || d.texto || '(vazio)';
+      $('leitor-nota').textContent = d.cortado ? 'O arquivo continua: abra no Drive para ler tudo.' : (d.tipo === 'planilha' ? 'Da planilha, só a primeira aba.' : '');
+      textoDoLeitor = d.motivo ? '' : `${d.nome || ''}. ${d.texto || ''}`;
+    }
+    const href = linkGoogle(d.link);
+    $('leitor-abrir').hidden = !href;
+    if (href) { $('leitor-abrir').href = href; $('leitor-abrir').textContent = tipo === 'email' ? 'Abrir no Gmail' : 'Abrir no Drive'; }
+    $('leitor-ouvir').hidden = !(G && G.podeFalar() && textoDoLeitor.trim());
+    marcarFalandoLeitor(false);
+    $('leitor-texto').scrollTop = 0;
+  }
+  async function abrirLeitor(tipo, id) {
+    if (!G) return;
+    status(tipo === 'email' ? 'Abrindo o e-mail…' : 'Abrindo o arquivo…');
+    let d;
+    try { d = await chamar(`/api/google/${tipo}`, { id }); } catch (e) { status(`Não consegui abrir: ${e.message}`, true); return; }
+    status('');
+    await G.abrirDialogo($('leitor'), { antes: () => preencherLeitor(tipo, d) });
+    // fechou: a voz para junto
+    if (falandoLeitor) { G.pararFala(); marcarFalandoLeitor(false); }
+  }
+  $('leitor-ouvir').addEventListener('click', () => {
+    if (!G || !G.podeFalar()) return;
+    if (falandoLeitor) { G.pararFala(); marcarFalandoLeitor(false); return; }
+    marcarFalandoLeitor(true);
+    G.falar(textoDoLeitor, { aoTerminar: () => marcarFalandoLeitor(false) });
   });
 
   // ---------------------------------------------------------------------------
