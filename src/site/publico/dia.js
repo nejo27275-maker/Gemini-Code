@@ -31,10 +31,10 @@
     return d;
   }
 
-  // só os endereços do próprio Google (o Gmail, o Google Agenda e a página de autorizar)
+  // só os endereços do próprio Google (o Gmail, o Google Agenda, o Drive e os seus editores, e a página de autorizar)
   const LINKS_OK = [
     /^https:\/\/mail\.google\.com\/mail\//, /^https:\/\/calendar\.google\.com\//, /^https:\/\/www\.google\.com\/calendar\//,
-    /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/,
+    /^https:\/\/(?:docs|drive)\.google\.com\//, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/,
   ];
   function linkGoogle(url) {
     const u = String(url || '');
@@ -112,6 +112,17 @@
     li.append(link(m.link, 'abrir no Gmail') || criar('span'));
     return li;
   }
+  // v0.71.0: um arquivo do Drive (o nome, o tipo e quando mudou; abrir leva ao próprio Drive)
+  function itemArquivo(f, agora) {
+    const li = criar('li', 'arquivo');
+    li.append(criar('span', 'quando', quandoCurto(f.modificado, agora)));
+    const corpo = criar('div', 'corpo');
+    corpo.append(criar('span', 'principal-texto', f.nome || '(sem nome)'));
+    if (f.tipo) corpo.append(criar('span', 'detalhe', f.tipo));
+    li.append(corpo);
+    li.append(link(f.link, 'abrir') || criar('span'));
+    return li;
+  }
   function preencher(lista, vazio, itens, fazer) {
     $(lista).textContent = '';
     for (const x of itens) $(lista).append(fazer(x));
@@ -154,13 +165,22 @@
         $('t-emails').textContent = `E-mails não lidos (${d.emails.naoLidos} na caixa de entrada)`;
         // v0.70.0: a Principal primeiro (sem promoções e redes sociais)
         $('emails-onde').textContent = d.emails.onde === 'principal' ? 'Os mais novos da Principal (sem promoções e redes sociais).' : 'Os mais novos da caixa de entrada.';
-        $('emails-vazio').textContent = d.emails.naoLidos ? 'Nenhum não lido na Principal.' : 'Nenhum e-mail não lido na caixa de entrada.';
+        // v0.71.0: a contagem diz que há não lidos, mas a busca não trouxe nenhum (nem na Principal, nem na caixa toda)
+        $('emails-vazio').textContent = d.emails.naoLidos ? 'Os não lidos não apareceram na busca: abra o Gmail para ver.' : 'Nenhum e-mail não lido na caixa de entrada.';
         preencher('lista-emails', 'emails-vazio', d.emails.lista || [], (m) => itemEmail(m, agora));
       }
+      // v0.71.0: o Drive (conectado: os recentes; não: o convite, se a pessoa não disse "agora não")
+      const comDrive = tem('drive');
+      $('secao-drive').hidden = !comDrive && semConviteDoDrive();
+      $('t-drive').textContent = comDrive ? 'Recentes no Drive' : 'Google Drive';
+      $('drive-oferta').hidden = comDrive;
+      $('lista-drive').hidden = !comDrive;
+      if (comDrive && Array.isArray(d.drive)) preencher('lista-drive', 'drive-vazio', d.drive, (f) => itemArquivo(f, agora));
+      else { $('lista-drive').textContent = ''; $('drive-vazio').hidden = true; }
       ultimoDia = d;
       atualizarProximo();
       $('btn-ouvir').hidden = !(G && G.podeFalar());
-      const erros = Object.entries(d.erros || {}).map(([k, v]) => `${{ agenda: 'Agenda', agendas: 'Agendas', tarefas: 'Tarefas', emails: 'E-mails' }[k] || k}: ${v}`);
+      const erros = Object.entries(d.erros || {}).map(([k, v]) => `${{ agenda: 'Agenda', agendas: 'Agendas', tarefas: 'Tarefas', emails: 'E-mails', drive: 'Drive' }[k] || k}: ${v}`);
       $('erros').hidden = !erros.length;
       $('erros').textContent = erros.join(' · ');
       carregadoEm = Date.now();
@@ -305,43 +325,57 @@
     $('conectar').hidden = false;
     $('sem-cliente').hidden = Boolean(e.configurado);
     $('com-cliente').hidden = !e.configurado;
+    // v0.71.0: o Drive marcado se a pessoa já tinha escolhido (o entrar lembra os da última vez)
+    $('com-drive').checked = Array.isArray(e.pedidos) && e.pedidos.includes('drive');
     if (e.ultimo && e.ultimo.ok === false && !e.entrando) status(`O último "Conectar" não terminou: ${e.ultimo.erro}`, true);
   }
-  function esperarConexao() {
+  /**
+   * Espera a volta do Google. `botao` e `espera` são os do Conectar (ou os do "Conectar também o Drive"). Já
+   * conectado (somando o Drive), só o resultado deste entrar diz se deu certo: a conta antiga continua valendo.
+   */
+  function esperarConexao(botao, espera) {
     clearInterval(vigia);
     const desde = Date.now();
+    const parar = () => { clearInterval(vigia); $(espera).hidden = true; $(botao).disabled = false; };
     vigia = setInterval(async () => {
-      if (Date.now() - desde > 6 * 60 * 1000) { clearInterval(vigia); $('esperando').hidden = true; $('btn-conectar').disabled = false; status('O tempo para autorizar acabou. Toque em Conectar ao Google de novo.', true); return; }
+      if (Date.now() - desde > 6 * 60 * 1000) { parar(); status('O tempo para autorizar acabou. Toque no botão de novo.', true); return; }
       let e;
       try { e = await chamar('/api/google/estado'); } catch { return; }
-      if (e.conectado && !e.entrando) {
-        clearInterval(vigia);
-        $('esperando').hidden = true;
-        $('btn-conectar').disabled = false;
+      if (e.entrando) return;
+      parar();
+      const deuCerto = e.conectado && (e.ultimo ? e.ultimo.ok === true : true);
+      if (deuCerto) {
         const faltaram = e.ultimo && Array.isArray(e.ultimo.faltaram) && e.ultimo.faltaram.length ? ` Você não marcou: ${e.ultimo.faltaram.join(', ')}.` : '';
-        carregarDia({ aviso: `Pronto: o Google está conectado.${faltaram}` });
-      } else if (!e.entrando) {
-        clearInterval(vigia);
-        $('esperando').hidden = true;
-        $('btn-conectar').disabled = false;
-        status(e.ultimo && e.ultimo.erro ? `Não conectou: ${e.ultimo.erro}` : 'Não conectou. Toque em Conectar ao Google de novo.', true);
+        carregarDia({ aviso: `Pronto: o Google está conectado.${faltaram}`, forcar: true });
+      } else {
+        status(e.ultimo && e.ultimo.erro ? `Não conectou: ${e.ultimo.erro}` : 'Não conectou. Toque no botão de novo.', true);
       }
     }, 2000);
   }
-  $('btn-conectar').addEventListener('click', async () => {
-    $('btn-conectar').disabled = true;
+  async function comecarEntrar({ botao, espera, linkEl, drive }) {
+    $(botao).disabled = true;
     try {
-      const d = await chamar('/api/google/entrar');
+      // a escolha sempre vai explícita: desmarcar a caixa tira o Drive (sem ela, o servidor repetiria a última)
+      const d = await chamar('/api/google/entrar', { drive: drive === true });
       const url = linkGoogle(d.url);
       if (!url) throw new Error('o endereço do Google não veio certo');
-      $('link-google').href = url;
-      $('esperando').hidden = false;
+      $(linkEl).href = url;
+      $(espera).hidden = false;
       status('Toque em "Abrir o Google para autorizar".');
-      esperarConexao();
+      esperarConexao(botao, espera);
     } catch (e) {
-      $('btn-conectar').disabled = false;
+      $(botao).disabled = false;
       status(e.message, true);
     }
+  }
+  $('btn-conectar').addEventListener('click', () => comecarEntrar({ botao: 'btn-conectar', espera: 'esperando', linkEl: 'link-google', drive: $('com-drive').checked }));
+  $('btn-drive').addEventListener('click', () => comecarEntrar({ botao: 'btn-drive', espera: 'drive-esperando', linkEl: 'link-drive', drive: true }));
+  // "Agora não": o convite do Drive some desta página (o terminal continua podendo: gemini-code google entrar --drive)
+  const CHAVE_SEM_DRIVE = 'gemini-code-dia-sem-drive';
+  function semConviteDoDrive() { try { return localStorage.getItem(CHAVE_SEM_DRIVE) === '1'; } catch { return false; } }
+  $('btn-drive-nao').addEventListener('click', () => {
+    try { localStorage.setItem(CHAVE_SEM_DRIVE, '1'); } catch { /* fica só nesta vez */ }
+    $('secao-drive').hidden = true;
   });
 
   // ---------------------------------------------------------------------------

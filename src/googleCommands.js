@@ -9,9 +9,10 @@ const path = require('path');
 const L = (nivel, texto) => ({ nivel, texto });
 
 const AJUDA = [
-  'Google — o Gmail, a Agenda e as Tarefas (só para ler; o evento novo abre no Google Agenda e você salva):',
+  'Google — o Gmail, a Agenda, as Tarefas e (se você pedir) o Drive, só para ler (o evento novo abre no Google Agenda e você salva):',
   '  gemini-code google configurar ARQUIVO.json     o cliente OAuth que você criou no Google Cloud (passo a passo: docs/GOOGLE.md)',
-  '  gemini-code google entrar [--so gmail,agenda,tarefas]   abre o Google no navegador para você autorizar',
+  '  gemini-code google entrar [--drive] [--so gmail,agenda,tarefas,drive]   abre o Google no navegador para você autorizar',
+  '                                                 (--drive: também o Google Drive, para ler os seus arquivos)',
   '  gemini-code google status | sair               o que está conectado | desconectar (revoga no Google)',
   '  gemini-code google hoje | amanha               o resumo do dia: a agenda, as tarefas que vencem e os e-mails não lidos',
   '  gemini-code google emails [BUSCA] [--nao-lidas] [--max 10]   ex.: emails from:banco   ou   emails --nao-lidas',
@@ -19,11 +20,13 @@ const AJUDA = [
   '  gemini-code google agenda [hoje|amanha|semana|mes] [--de 25/11 --ate 30/11] [--busca dentista]',
   '  gemini-code google evento "Dentista" --inicio "25/11 15h" [--minutos 60 | --fim "25/11 16h"] [--local "..."]',
   '  gemini-code google tarefas',
+  '  gemini-code google arquivos [BUSCA] [--max 10]   o Google Drive: a busca, ou os modificados por último',
+  '  gemini-code google arquivo ID                  um arquivo do Drive como texto (documento, planilha, apresentação, texto)',
   '  No chat (e no site), ligue o plugin "Google" e peça: "tenho e-mail do banco?", "o que tenho amanhã?".',
 ];
 
 const COM_VALOR = new Set(['so', 'max', 'de', 'ate', 'busca', 'inicio', 'fim', 'minutos', 'local', 'detalhes', 'periodo']);
-const SEM_VALOR = new Set(['nao-lidas']);
+const SEM_VALOR = new Set(['nao-lidas', 'drive']);
 
 function lerFlags(itens) {
   const flags = { _: [] };
@@ -40,7 +43,7 @@ function lerFlags(itens) {
 }
 
 /** No terminal, sem as marcas de "conteúdo de terceiros" (elas são para o modelo de IA). */
-const paraPessoa = (t) => String(t).split('\n').filter((l) => !/^\[(CONTEÚDO DE E-MAILS|AGENDA DO USUÁRIO|TAREFAS DO USUÁRIO|fim d)/.test(l)).join('\n');
+const paraPessoa = (t) => String(t).split('\n').filter((l) => !/^\[(CONTEÚDO DE E-MAILS|AGENDA DO USUÁRIO|TAREFAS DO USUÁRIO|ARQUIVOS DO GOOGLE DRIVE|fim d)/.test(l)).join('\n');
 
 /**
  * @param {string[]} args depois de "google"
@@ -80,7 +83,9 @@ async function executar(args, deps = {}) {
           L('dica', 'Agora: gemini-code google entrar. A chave já está guardada num lugar protegido: você pode apagar o arquivo baixado.'));
       }
       case 'entrar': {
-        const servicos = C.lerServicos(f.so);
+        // v0.71.0: --drive acrescenta o Drive (aos de sempre, ou aos do --so); sem nada, os mesmos da última vez
+        let servicos = f.so ? C.lerServicos(f.so) : undefined;
+        if (f.drive === true) servicos = [...new Set([...(servicos || C.PADRAO), 'drive'])];
         const abrir = deps.abrirUrl || ((u) => require('./abrir').abrir(u));
         const avisos = [];
         const r = await conta.entrar({
@@ -147,6 +152,17 @@ async function executar(args, deps = {}) {
       }
       case 'tarefas':
         return ok(...linhasDe(S.textoDasTarefas(await S.tarefas(api()))));
+      case 'arquivos': {
+        if (!conta.tem('drive')) return falha('a entrada no Google não inclui o Drive: gemini-code google entrar --drive');
+        const busca = f._.join(' ');
+        return ok(...linhasDe(S.textoDosArquivos(await S.arquivos(api(), { busca, max: f.max }), { busca })));
+      }
+      case 'arquivo': {
+        if (f._.length !== 1) return falha('uso: gemini-code google arquivo ID (o id aparece em "gemini-code google arquivos").');
+        if (!conta.tem('drive')) return falha('a entrada no Google não inclui o Drive: gemini-code google entrar --drive');
+        const arq = await S.lerArquivo(api(), f._[0]);
+        return ok(...linhasDe(S.textoDoArquivo(arq)), ...(arq.link ? [L('dim', `Abrir no Drive: ${arq.link}`)] : []));
+      }
       case 'evento': {
         if (!f._.length) return falha('uso: gemini-code google evento "Título" --inicio "25/11 15h" [--minutos 60]');
         const { url, resumo } = S.linkNovoEvento({ titulo: f._.join(' '), inicio: f.inicio, fim: f.fim, minutos: f.minutos, local: f.local, detalhes: f.detalhes });

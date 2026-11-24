@@ -1204,7 +1204,7 @@ function criarServidorSite({
   function estadoGoogle() {
     const e = contaGoogle().estado();
     return {
-      configurado: e.configurado, conectado: e.conectado, servicos: e.servicos, conta: semControlesInvisiveis(e.conta || ''),
+      configurado: e.configurado, conectado: e.conectado, servicos: e.servicos, conta: semControlesInvisiveis(e.conta || ''), pedidos: e.pedidos || [],
       entrando: Boolean(entrandoGoogle), ...(ultimoEntrarGoogle ? { ultimo: ultimoEntrarGoogle } : {}),
     };
   }
@@ -1271,6 +1271,11 @@ function criarServidorSite({
               lista: busca.emails.map((m) => ({ id: m.id, de: m.de, assunto: m.assunto, trecho: m.trecho, data: isoOuNada(m.data), link: S.linkDoEmail(m.id) })),
             };
           }),
+          // v0.71.0: os arquivos do Drive mexidos por último (só se a pessoa conectou o Drive)
+          tem('drive') && parte('drive', async () => {
+            const lista = await S.arquivos(api, { max: 5 });
+            out.drive = lista.map((a) => ({ nome: a.nome, tipo: a.tipo, modificado: isoOuNada(a.modificado), ...(a.link ? { link: a.link } : {}) }));
+          }),
         ]);
         diaGuardado = Object.keys(out.erros).length ? null : { em: Date.now(), chave: chaveDoDia, dados: out };
         return json(res, 200, out);
@@ -1288,8 +1293,11 @@ function criarServidorSite({
         const urlPronta = new Promise((ok) => { avisou = ok; });
         entrandoGoogle = { url: null };
         ultimoEntrarGoogle = null;
-        // o mesmo entrar do terminal; quem abre o Google é o toque da pessoa no link (abrirUrl não faz nada)
-        const fluxo = conta.entrar({ abrirUrl: async () => false, avisar: (u) => avisou(u) });
+        // o mesmo entrar do terminal; quem abre o Google é o toque da pessoa no link (abrirUrl não faz nada).
+        // v0.71.0: o Drive só quando a pessoa marca "Também o Google Drive" (nunca no padrão); sem a escolha, os da
+        // última vez
+        const servicos = corpo.drive === true ? [...C.PADRAO, 'drive'] : corpo.drive === false ? [...C.PADRAO] : undefined;
+        const fluxo = conta.entrar({ servicos, abrirUrl: async () => false, avisar: (u) => avisou(u) });
         fluxo.then(async (r) => {
           diaGuardado = null;
           if (r.servicos.includes('gmail')) { try { conta.anotarConta((await S.perfil(apiGoogle(conta))).email); } catch { /* o e-mail é só para mostrar */ } }
@@ -1573,6 +1581,9 @@ function criarServidorSite({
    */
   async function ouvirPeloAparelho(res) {
     if (!(await podeOuvirNoAparelho())) return json(res, 404, { erro: 'o microfone pelo Termux não está disponível: instale o app Termux:API (da mesma loja do Termux) e rode "pkg install termux-api"' });
+    // v0.71.0: a página desistiu enquanto conferíamos (a pessoa tocou de novo): o "close" já passou e não volta. Sem esta
+    // volta, o microfone do Termux ficava ligado até o prazo, e o próximo toque dava "já estou ouvindo"
+    if (res.destroyed) return undefined;
     if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
     if (ouvindo) return json(res, 409, { erro: 'já estou ouvindo' });
     const ctrl = new AbortController();

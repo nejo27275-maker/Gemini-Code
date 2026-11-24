@@ -278,7 +278,7 @@ test('site: /dia com a CSP fechada; /api/google/* pede a chave; o estado nunca m
   assert.match(pagina.corpo, /<script src="\/dia\.js"><\/script>/);
   assert.equal((await pedir(porta, '/api/google/estado', {})).status, 401);
   const e = await api('/api/google/estado');
-  assert.deepEqual(e.j, { configurado: false, conectado: false, servicos: [], conta: '', entrando: false });
+  assert.deepEqual(e.j, { configurado: false, conectado: false, servicos: [], conta: '', pedidos: ['gmail', 'agenda', 'tarefas'], entrando: false });
   const sem = await api('/api/google/entrar');
   assert.equal(sem.status, 409);
   assert.match(sem.j.erro, /gemini-code google configurar/);
@@ -303,7 +303,7 @@ test('site: "Conectar ao Google" faz o entrar de verdade (o link, a volta ao 127
   assert.equal((await autorizar(g, r.j.url)).status, 200);
   let e;
   for (let i = 0; i < 100; i++) { e = (await api('/api/google/estado')).j; if (!e.entrando) break; await new Promise((ok) => setTimeout(ok, 20)); }
-  assert.deepEqual(e, { configurado: true, conectado: true, servicos: ['gmail', 'agenda', 'tarefas'], conta: 'eu@exemplo.com', entrando: false, ultimo: { ok: true, servicos: ['gmail', 'agenda', 'tarefas'], faltaram: [] } });
+  assert.deepEqual(e, { configurado: true, conectado: true, servicos: ['gmail', 'agenda', 'tarefas'], conta: 'eu@exemplo.com', pedidos: ['gmail', 'agenda', 'tarefas'], entrando: false, ultimo: { ok: true, servicos: ['gmail', 'agenda', 'tarefas'], faltaram: [] } });
   const tudo = JSON.stringify(e);
   assert.ok(!tudo.includes('ya29') && !tudo.includes('renovacao') && !tudo.includes(CLIENTE.segredo));
 });

@@ -405,6 +405,32 @@ test('/api/ouvir: só o texto volta (limpo), um por vez, nunca no meio de uma re
   assert.equal(f.chamadas, chamadas, 'nem o 409 nem o 401 chegaram a ouvir');
 });
 
+test('/api/ouvir: a página desistiu antes de o servidor começar (tocou de novo): o microfone nem liga, e o próximo toque funciona', async () => {
+  // v0.71.0: o "close" do pedido que fechou durante a conferência não volta a disparar; sem a volta pelo res.destroyed,
+  // o Termux ficava ouvindo até o prazo, e o próximo toque dava "já estou ouvindo"
+  let liberar;
+  const porta = new Promise((r) => { liberar = r; });
+  let conferiu = false;
+  const f = ouvinteFalso({ disponivel: () => { conferiu = true; return porta.then(() => true); }, respostas: ['segundo toque'] });
+  const s = await subir({ conversar: conversarFalso(null, []), ouvirNoAparelho: f });
+  const req = http.request({ host: '127.0.0.1', port: s.porta, method: 'POST', path: '/api/ouvir', headers: { host: `127.0.0.1:${s.porta}`, 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` } });
+  req.on('error', () => {});
+  req.end('{}');
+  while (!conferiu) await dormir(10);
+  req.destroy();
+  // o servidor viu o pedido fechar (nenhuma conexão aberta) antes de a conferência terminar
+  const conexoes = () => new Promise((ok) => s.servidor.getConnections((e, n) => ok(e ? -1 : n)));
+  const ate = Date.now() + 5000;
+  while ((await conexoes()) !== 0 && Date.now() < ate) await dormir(10);
+  assert.equal(await conexoes(), 0);
+  liberar();
+  await dormir(50);
+  assert.equal(f.chamadas, 0, 'o microfone do Termux nem ligou');
+  const r = await pedir(s.porta, '/api/ouvir', {});
+  assert.equal(r.status, 200, 'sem "já estou ouvindo"');
+  assert.deepEqual(json(r), { texto: 'segundo toque' });
+});
+
 test('/api/ouvir: cada erro do Termux vira o caminho para resolver (sem detalhe interno); sem o Termux, a rota não existe', async () => {
   const f = ouvinteFalso({
     respostas: [
@@ -529,6 +555,11 @@ test('navegador real: o Chrome recusa o microfone e o site ouve pelo Termux, no 
   assert.ok(await esperar("document.getElementById('btn-mic').getAttribute('aria-pressed') === 'true'"), 'ouvindo');
   assert.match(await pagina("document.getElementById('texto').placeholder"), /Ouvindo pelo Termux/);
   assert.equal(await pagina('window.__gum'), gum, 'não pediu ao navegador de novo');
+  // a página mostra "ouvindo" antes de o pedido chegar ao servidor: com a máquina carregada, parar cedo demais não teria
+  // o que encerrar (o servidor nem começa). Toca em parar quando o servidor já está ouvindo
+  const ateOuvir = Date.now() + 10000;
+  while (!f.sinais[1] && Date.now() < ateOuvir) await dormir(20);
+  assert.ok(f.sinais[1], 'o servidor começou a ouvir pelo Termux');
   await pagina("document.getElementById('btn-mic').click()");
   assert.ok(await esperar("document.getElementById('btn-mic').getAttribute('aria-pressed') === 'false'"), 'parou de ouvir');
   assert.ok(await esperar("document.getElementById('texto').placeholder.startsWith('Escreva')"));

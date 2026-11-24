@@ -56,7 +56,8 @@ qualquer PC/Linux com Node.js.
   mensagem pronta (você toca em enviar), abre o discador ou liga, manda SMS, escreve e-mail e acha o contato na agenda.
   Veja `docs/TELEFONE.md`.
 - **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
-  antes) e prepara compromissos para você salvar. A secretaria também usa. Veja `docs/GOOGLE.md`.
+  antes) e prepara compromissos para você salvar. Desde a v0.71.0, também o Google Drive, se você pedir
+  (`gemini-code google entrar --drive`). A secretaria também usa. Veja `docs/GOOGLE.md`.
 - **Video game** (v0.55.0): `gemini-code jogo aliado` cria o aliado "gamer". Ele pausa, salva e consulta o jogo no
   RetroArch (o emulador), aperta botões de controle num aparelho Android e liga o PC pela rede. PlayStation, Xbox e
   Switch não têm um jeito aberto de controlar: para esses ele diz que não dá. Veja `docs/JOGO.md`.
@@ -86,6 +87,19 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## O Google Drive, só para ler — v0.71.0
+
+```bash
+gemini-code google entrar --drive          # conecta também o Drive (ative a "Google Drive API" no seu projeto)
+gemini-code google arquivos contrato       # procura pelo nome e pelo texto (sem palavra: os mexidos por último)
+gemini-code google arquivo ID              # um documento, planilha (a primeira aba) ou apresentação como texto
+```
+
+- **No chat:** "o que diz a planilha do orçamento no meu Drive?". A IA pergunta antes de cada leitura.
+- **Na página "Meu dia":** os arquivos recentes, e a caixa "Também o Google Drive" no Conectar.
+- **Só leitura:** nada é criado, mudado ou apagado. PDF e imagem não são lidos.
+- Guia: `docs/GOOGLE.md`.
 
 ## O painel da manhã — v0.70.0
 

@@ -186,7 +186,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code treino [registrar|carga|lista|apagar]   Modo treino: o treino no campo (cronômetro, apito, voz) e a carga do time
   gemini-code musica [compor|analisar|teoria|acorde|exportar]   Estúdio de música: compor, copiar um instrumento, ver um áudio
   gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
-  gemini-code google configurar|entrar|status|sair|hoje|emails|email|agenda|evento|tarefas   O Gmail, a Agenda e as Tarefas do Google (só leitura)
+  gemini-code google configurar|entrar|status|sair|hoje|emails|email|agenda|evento|tarefas|arquivos|arquivo   O Gmail, a Agenda, as Tarefas e o Drive do Google (só leitura)
   gemini-code dia                              "Meu dia" no navegador: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos
   gemini-code jogo status|retroarch|controle|ligar   Video game: RetroArch pela rede, botões de controle no Android, ligar o PC pela rede
   gemini-code holograma FOTO_OU_VIDEO [--girar]  Holograma de pirâmide (quatro vistas em volta do centro); "holograma molde" dá as medidas da pirâmide

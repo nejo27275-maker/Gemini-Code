@@ -36,6 +36,8 @@
       </div>
       <div id="com-cliente" hidden>
         <p class="explica">Só leitura: a agenda, as tarefas e os e-mails aparecem aqui, para você. Nada é enviado, apagado ou mandado para a IA.</p>
+        <!-- v0.71.0: o Drive só se a pessoa quiser (nunca no padrão) -->
+        <label class="marcar"><input id="com-drive" type="checkbox"> <span>Também o Google Drive (ver e ler os seus arquivos)</span></label>
         <button id="btn-conectar" class="botao primario" type="button">Conectar ao Google</button>
         <div id="esperando" hidden>
           <a id="link-google" class="botao primario" target="_blank" rel="noopener noreferrer">Abrir o Google para autorizar</a>
@@ -78,6 +80,24 @@
         <p id="emails-onde" class="explica secao-emails-onde"></p>
         <ul id="lista-emails" class="linhas"></ul>
         <p id="emails-vazio" class="vazio" hidden>Nenhum e-mail não lido na caixa de entrada.</p>
+      </section>
+
+      <!-- v0.71.0: os arquivos do Google Drive mexidos por último (só leitura) -->
+      <section id="secao-drive" class="secao" aria-labelledby="t-drive" hidden>
+        <h2 id="t-drive">Recentes no Drive</h2>
+        <ul id="lista-drive" class="linhas"></ul>
+        <p id="drive-vazio" class="vazio" hidden>Nenhum arquivo no seu Drive.</p>
+        <div id="drive-oferta" class="cartao oferta" hidden>
+          <p class="explica">Quer ver aqui os arquivos que você mexeu por último no Google Drive? Só leitura: nada é mudado, e esta página não manda nada para a IA.</p>
+          <div class="acoes">
+            <button id="btn-drive" class="botao" type="button">Conectar também o Drive</button>
+            <button id="btn-drive-nao" class="botao discreto" type="button">Agora não</button>
+          </div>
+          <div id="drive-esperando" hidden>
+            <a id="link-drive" class="botao primario" target="_blank" rel="noopener noreferrer">Abrir o Google para autorizar</a>
+            <p class="explica">Deixe marcado o que já estava (agenda, tarefas, e-mails) e marque também o Drive. Depois, volte para esta aba: ela atualiza sozinha.</p>
+          </div>
+        </div>
       </section>
 
       <p id="erros" class="aviso" hidden></p>

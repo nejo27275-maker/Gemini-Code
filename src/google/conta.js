@@ -21,8 +21,12 @@ const ESCOPOS = Object.freeze({
   gmail: 'https://www.googleapis.com/auth/gmail.readonly',
   agenda: 'https://www.googleapis.com/auth/calendar.readonly',
   tarefas: 'https://www.googleapis.com/auth/tasks.readonly',
+  // v0.71.0: o Drive, só para ler (os arquivos da pessoa: pedido só quando ela quer, nunca no padrão)
+  drive: 'https://www.googleapis.com/auth/drive.readonly',
 });
-const NOMES = Object.freeze({ gmail: 'Gmail', agenda: 'Agenda', tarefas: 'Tarefas' });
+const NOMES = Object.freeze({ gmail: 'Gmail', agenda: 'Agenda', tarefas: 'Tarefas', drive: 'Drive' });
+// o que o "entrar" pede sem a pessoa dizer nada (o Drive dá acesso a todos os arquivos: só com --drive ou a caixa da página)
+const PADRAO = Object.freeze(['gmail', 'agenda', 'tarefas']);
 const AUTORIZAR = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
 const REVOGAR = 'https://oauth2.googleapis.com/revoke';
@@ -62,9 +66,9 @@ function validarCliente({ id, segredo } = {}) {
   return { id: i, segredo: s };
 }
 
-/** Os serviços pedidos ("gmail,agenda") -> a lista conferida (todos, sem nada pedido). */
+/** Os serviços pedidos ("gmail,agenda") -> a lista conferida (sem nada pedido: os do PADRAO, sem o Drive). */
 function lerServicos(valor) {
-  if (valor === undefined || valor === null || valor === '') return Object.keys(ESCOPOS);
+  if (valor === undefined || valor === null || valor === '') return [...PADRAO];
   const lista = (Array.isArray(valor) ? valor : String(valor).split(/[\s,]+/)).map((s) => String(s).trim().toLowerCase()).filter(Boolean);
   const fora = lista.filter((s) => !ESCOPOS[s]);
   if (fora.length) throw new Error(`serviço desconhecido: ${fora.join(', ')} (use ${Object.keys(ESCOPOS).join(', ')}).`);
@@ -162,6 +166,10 @@ function criarConta({ arquivo, fetchFn = (...a) => fetch(...a), agora = () => Da
   const vazio = () => ({ version: VERSAO, cliente: null, tokens: null, conta: '' });
   const valido = (d) => d && d.version === VERSAO && typeof d === 'object';
   const ler = () => lerJson(caminho, valido, vazio);
+  // v0.71.0: entrar de novo sem dizer quais (os 7 dias do modo de teste acabaram) repete os da última vez, para o
+  // Drive não sumir; sair e trocar de cliente esquecem (o Drive volta a ser só quando pedido)
+  const lembrados = (d) => (Array.isArray(d.pedidos) && d.pedidos.length > 0 && d.pedidos.length <= 8 && d.pedidos.every((s) => typeof s === 'string' && Object.hasOwn(ESCOPOS, s))
+    ? [...new Set(d.pedidos)] : [...PADRAO]);
   const gravar = (d) => {
     escreverJson(caminho, d, { mode: 0o600 });
     try { fs.chmodSync(path.dirname(caminho), 0o700); } catch { /* Windows */ }
@@ -189,7 +197,7 @@ function criarConta({ arquivo, fetchFn = (...a) => fetch(...a), agora = () => Da
     const d = ler();
     const mudou = !d.cliente || d.cliente.id !== c.id;
     d.cliente = c;
-    if (mudou) { d.tokens = null; d.conta = ''; }
+    if (mudou) { d.tokens = null; d.conta = ''; delete d.pedidos; }
     gravar(d);
     return { mudou };
   }
@@ -202,17 +210,18 @@ function criarConta({ arquivo, fetchFn = (...a) => fetch(...a), agora = () => Da
     return {
       configurado: Boolean(d.cliente), conectado: Boolean(d.tokens && d.tokens.renovacao), servicos,
       conta: typeof d.conta === 'string' ? d.conta.slice(0, 254) : '', desde: d.tokens && d.tokens.desde ? d.tokens.desde : '',
+      pedidos: lembrados(d),
     };
   }
 
   /**
    * Entrar: abre a página do Google (`abrirUrl`) e espera a volta. `avisar(url)` mostra o endereço (para copiar,
-   * se o navegador não abrir sozinho). Os escopos são os dos `servicos` pedidos.
+   * se o navegador não abrir sozinho). Os escopos são os dos `servicos` pedidos (sem a lista: os da última vez).
    */
   async function entrar({ servicos, abrirUrl = async () => false, avisar = () => {}, prazoMs = PRAZO_ENTRAR_MS } = {}) {
     const d = ler();
     if (!d.cliente) throw new Error('falta o cliente OAuth: rode "gemini-code google configurar ARQUIVO.json" (veja docs/GOOGLE.md).');
-    const lista = lerServicos(servicos);
+    const lista = servicos === undefined || servicos === null || servicos === '' ? lembrados(d) : lerServicos(servicos);
     const escopos = lista.map((s) => ESCOPOS[s]);
     const state = b64url(crypto.randomBytes(24));
     const { verificador, desafio } = pkce();
@@ -237,6 +246,7 @@ function criarConta({ arquivo, fetchFn = (...a) => fetch(...a), agora = () => Da
         acesso: j.access_token, renovacao: j.refresh_token, expira: agora() + Math.max(60, Number(j.expires_in) || 3600) * 1000,
         escopos: recebidos, desde: new Date(agora()).toISOString(),
       };
+      dados.pedidos = lista;
       gravar(dados);
       const faltaram = lista.filter((s) => !recebidos.includes(ESCOPOS[s]));
       return { servicos: lista.filter((s) => recebidos.includes(ESCOPOS[s])), faltaram };
@@ -295,6 +305,7 @@ function criarConta({ arquivo, fetchFn = (...a) => fetch(...a), agora = () => Da
       revogado = true;
     } catch { /* sem rede ou já revogado: os tokens saem daqui do mesmo jeito */ }
     d.tokens = null;
+    delete d.pedidos;
     gravar(d);
     return { revogado, tinha: true };
   }
@@ -308,6 +319,6 @@ function criarConta({ arquivo, fetchFn = (...a) => fetch(...a), agora = () => Da
 }
 
 module.exports = {
-  ESCOPOS, NOMES, AUTORIZAR, TOKEN, REVOGAR, PRAZO_ENTRAR_MS, CLIENTE_OK, SEGREDO_OK,
+  ESCOPOS, NOMES, PADRAO, AUTORIZAR, TOKEN, REVOGAR, PRAZO_ENTRAR_MS, CLIENTE_OK, SEGREDO_OK,
   b64url, pkce, lerCliente, validarCliente, lerServicos, erroDoGoogle, esperarRetorno, enderecoDeAutorizar, criarConta,
 };

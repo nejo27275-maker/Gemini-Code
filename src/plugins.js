@@ -54,9 +54,9 @@ const CATALOGO = Object.freeze([
     aviso: 'O chat comum passa a ver o seu plano de leitura e os favoritos (prática religiosa é dado pessoal).' },
   { id: 'automacao', nome: 'Automações', ferramentas: ['automacao'], sensivel: false,
     descricao: 'A IA ajuda a montar automações por nós; só propõe (quem salva e agenda é você).' },
-  { id: 'google', nome: 'Google (Gmail, Agenda e Tarefas)', ferramentas: ['google'], sensivel: true,
-    descricao: 'Lê os seus e-mails, a agenda e as tarefas do Google (depois de conectar com "gemini-code google entrar") e prepara compromissos para você salvar no Google Agenda.',
-    aviso: 'A IA pode ler os seus e-mails, a agenda e as tarefas: cada leitura pergunta antes, e o que ela ler vai para o modelo de IA. Ela não envia e-mail, não apaga e não muda nada no Google.' },
+  { id: 'google', nome: 'Google (Gmail, Agenda, Tarefas e Drive)', ferramentas: ['google'], sensivel: true,
+    descricao: 'Lê os seus e-mails, a agenda, as tarefas e, se você conectar o Drive, os seus arquivos do Google (depois de conectar com "gemini-code google entrar") e prepara compromissos para você salvar no Google Agenda.',
+    aviso: 'A IA pode ler os seus e-mails, a agenda, as tarefas e (com o Drive conectado) os seus arquivos: cada leitura pergunta antes, e o que ela ler vai para o modelo de IA. Ela não envia e-mail, não apaga e não muda nada no Google.' },
   { id: 'musica', nome: 'Estúdio de música', ferramentas: ['musica'], sensivel: false,
     descricao: 'Compõe músicas (bateria, baixo, acordes e melodia), explica acordes e escalas, e mede um áudio (andamento, tom e melodia).' },
 ]);

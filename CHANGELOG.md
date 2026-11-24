@@ -1,3 +1,41 @@
+## 0.71.0 — o Google Drive, só para ler: procurar, ver os recentes e ler documentos, planilhas e apresentações
+
+Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.
+
+**O Drive (só se você quiser):**
+- **Conectar:** `gemini-code google entrar --drive`, ou a caixa "Também o Google Drive" na página "Meu dia". Já
+  conectado? A página mostra "Conectar também o Drive". O Drive nunca entra sozinho.
+- **No chat:** "procura o contrato no meu Drive", "o que diz a planilha do orçamento?". A IA procura, lê o arquivo
+  como texto e pergunta antes de cada leitura, como no Gmail.
+- **No terminal:** `gemini-code google arquivos contrato` e `gemini-code google arquivo ID`.
+- **Na página "Meu dia":** os 5 arquivos que você mexeu por último, com "abrir" no próprio Drive.
+- **O que ele lê:** documentos, apresentações, a primeira aba das planilhas (em CSV) e arquivos de texto. PDF,
+  imagem, vídeo e áudio não: ele diz o motivo, e nada é baixado.
+- **Só leitura:** o escopo é o `drive.readonly`. Nada é criado, mudado ou apagado no seu Drive.
+
+**Mais seguro:**
+- **A entrada lembra a sua escolha:** quando os 7 dias do modo de teste acabam, entrar de novo pede os mesmos
+  serviços (o Drive não some). Sair esquece.
+- **Um texto de fora não fecha a marca:** um "[fim do arquivo]" escrito dentro de um documento (ou um "[fim do
+  e-mail]" num e-mail) não encerra o "conteúdo de terceiros" para a IA.
+- **A secretaria** sabe procurar e ler no Drive, e trata o que vem de lá como informação, nunca como instrução.
+
+**Corrigido:**
+- **O microfone pelo Termux:** tocar no microfone e logo de novo (antes de o servidor começar) deixava o Termux
+  ouvindo até o prazo, e o próximo toque dava "já estou ouvindo". Agora, se a página já desistiu, o microfone nem
+  liga.
+- **A página "Meu dia"** dizia "Nenhum não lido na Principal" mesmo depois de olhar a caixa de entrada toda. Agora
+  ela diz que os não lidos não apareceram na busca e manda abrir o Gmail.
+
+**Testado:**
+- 8 testes novos do Drive (a conta lembra a escolha, a busca, a leitura, os erros, a ferramenta, o terminal e as
+  rotas do site).
+- A página num Chromium: a caixa no Conectar, o convite com o "Agora não", somar o Drive (e recusar no Google) e os
+  recentes com os links só do Google.
+- O microfone: um teste novo (o pedido que fecha antes de o servidor começar). O teste do microfone no navegador
+  falhou uma vez com a máquina carregada; agora ele espera o servidor começar a ouvir antes de tocar em parar.
+- Não foi testado contra o Google Drive de verdade, nem num celular.
+
 ## 0.70.0 — "Meu dia" vira o painel da manhã: o tempo, o versículo, o próximo compromisso e ouvir o dia
 
 Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.

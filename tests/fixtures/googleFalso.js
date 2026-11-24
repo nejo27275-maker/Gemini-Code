@@ -38,7 +38,8 @@ function googleFalso(opcoes = {}) {
         return resposta(200, {
           access_token: `ya29.acesso-${estado.acessos}`, expires_in: 3599, token_type: 'Bearer',
           ...(estado.semRenovacao ? {} : { refresh_token: '1//renovacao-secreta' }),
-          scope: estado.escopo || Object.values(C.ESCOPOS).join(' '),
+          // como o de verdade: os escopos que a pessoa autorizou (os pedidos na URL), ou os que o teste mandar
+          scope: estado.escopo || esperado.escopo || Object.values(C.ESCOPOS).join(' '),
         });
       }
       if (b.get('grant_type') === 'refresh_token') {
@@ -83,7 +84,7 @@ function visitar(url, { host, metodo = 'GET' } = {}) {
  */
 async function autorizar(g, urlDeAutorizar, codigo = `4/0Ab-codigo_${crypto.randomBytes(6).toString('hex')}`) {
   const a = new URL(urlDeAutorizar);
-  g.estado.codigos.set(codigo, { desafio: a.searchParams.get('code_challenge'), retorno: a.searchParams.get('redirect_uri') });
+  g.estado.codigos.set(codigo, { desafio: a.searchParams.get('code_challenge'), retorno: a.searchParams.get('redirect_uri'), escopo: a.searchParams.get('scope') });
   const volta = new URL(a.searchParams.get('redirect_uri'));
   volta.searchParams.set('state', a.searchParams.get('state'));
   volta.searchParams.set('code', codigo);

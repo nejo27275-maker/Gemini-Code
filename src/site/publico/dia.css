@@ -70,6 +70,12 @@ pre code { background: none; padding: 0; }
 .tempo strong { font-variant-numeric: tabular-nums; }
 .versiculo { margin: 0 0 6px; font-size: 16px; line-height: 1.6; font-style: italic; }
 .secao-emails-onde { margin: -4px 0 8px; }
+/* v0.71.0: o Drive */
+.marcar { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 14.5px; cursor: pointer; }
+.marcar input { width: 20px; height: 20px; accent-color: var(--acento); flex: none; }
+.oferta { margin-top: 4px; }
+.arquivo .quando { color: var(--texto-2); font-weight: 500; font-size: 13.5px; }
+.botao.discreto { background: transparent; border-color: transparent; color: var(--texto-2); }
 .formulario { display: grid; gap: 10px; }
 .campo { display: grid; gap: 4px; font-size: 14px; }
 .campo > span { color: var(--texto-2); }

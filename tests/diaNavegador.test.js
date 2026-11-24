@@ -1,7 +1,8 @@
 'use strict';
 // v0.69.0: "Meu dia" num Chrome/Chromium de verdade: sem o app do Google (como configurar), o "Conectar ao Google" (o
 // link, a volta ao 127.0.0.1 com o PKCE de verdade e a página que se atualiza sozinha), o dia (hoje, amanhã, tarefas,
-// e-mails, os links só do Google), o compromisso novo (o link do Google Agenda) e o celular. Pulado sem navegador.
+// e-mails, os links só do Google), o compromisso novo (o link do Google Agenda), o celular e (v0.71.0) o Drive.
+// Pulado sem navegador.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -230,4 +231,106 @@ test('Meu dia no navegador: a entrada que acabou (7 dias) volta para o "Conectar
   await js(nav, 'location.reload()');
   await esperar(nav, '!document.getElementById("com-cliente").hidden');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+// v0.71.0: o Drive na página — a caixa "Também o Google Drive" no Conectar, o convite para quem já está conectado sem
+// ele (com o "Agora não", que fica guardado neste aparelho) e os recentes, com os links só do Google
+function rotasDoDrive(g) {
+  const agora = Date.now();
+  g.estado.rotas.push([/\/drive\/v3\/files\?/, () => resposta(200, { files: [
+    { id: '1PlanAbCdEfGhIjKlMn', name: 'Orçamento 2026', mimeType: 'application/vnd.google-apps.spreadsheet', modifiedTime: new Date(agora - 3600e3).toISOString(), webViewLink: 'https://docs.google.com/spreadsheets/d/1PlanAbCdEfGhIjKlMn/edit' },
+    { id: '1DocAbCdEfGhIjKlMnOp', name: '<img src=x onerror=alert(1)> Contrato', mimeType: 'application/vnd.google-apps.document', modifiedTime: new Date(agora - 30 * 3600e3).toISOString(), webViewLink: 'https://evil.example/doc' },
+    { id: '1FotoAbCdEfGhIjKlMn', name: 'foto.jpg', mimeType: 'image/jpeg', modifiedTime: '2026-01-10T10:00:00.000Z', webViewLink: 'https://drive.google.com/file/d/1FotoAbCdEfGhIjKlMn/view' },
+  ] })]);
+}
+
+test('Meu dia no navegador: o Drive — a caixa no Conectar, o convite com o "Agora não", e os recentes com os links só do Google', { skip: pular, timeout: 180000 }, async (t) => {
+  // 1) sem conexão: a caixa do Drive começa desmarcada; marcada, o Conectar pede o Drive também
+  const g = googleFalso();
+  rotasDoDia(g);
+  rotasDoDrive(g);
+  const conta = C.criarConta({ arquivo: path.join(HOME, '.gemini-code', 'google', 'nav3', 'google.json'), fetchFn: g.fetchFn });
+  conta.configurar(CLIENTE);
+  const s = await subir(t, conta, g, { semExtras: true });
+  const nav = await abrir(s.endereco('/dia'));
+  t.after(() => nav.fechar());
+  await esperar(nav, '!document.getElementById("com-cliente").hidden');
+  assert.equal(await js(nav, 'document.getElementById("com-drive").checked'), false, 'o Drive nunca vem marcado de saída');
+  await js(nav, 'document.getElementById("com-drive").click()');
+  await clicar(nav, 'btn-conectar');
+  await esperar(nav, '!document.getElementById("esperando").hidden');
+  const link = await js(nav, 'document.getElementById("link-google").href');
+  assert.ok(new URL(link).searchParams.get('scope').split(' ').includes(C.ESCOPOS.drive));
+  assert.equal((await autorizar(g, link)).status, 200);
+  await esperar(nav, '!document.getElementById("conteudo").hidden && document.querySelectorAll("#lista-drive li").length === 3', 20000);
+  assert.equal(await texto(nav, 't-drive'), 'Recentes no Drive');
+  assert.equal(await visivel(nav, 'drive-oferta'), false);
+  const itens = await js(nav, '[...document.querySelectorAll("#lista-drive li")].map((li) => li.textContent)');
+  assert.match(itens[0], /^hoje \d\d:\d\dOrçamento 2026planilhaabrir$/);
+  assert.match(itens[1], /<img src=x onerror=alert\(1\)> Contratodocumento$/, 'o nome é texto, e o link de fora do Google não aparece');
+  assert.match(itens[2], /^10\/01foto\.jpgimagemabrir$/);
+  assert.equal(await js(nav, 'document.querySelectorAll("#lista-drive img").length'), 0);
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#lista-drive a")].map((a) => [a.href, a.rel, a.target])'), [
+    ['https://docs.google.com/spreadsheets/d/1PlanAbCdEfGhIjKlMn/edit', 'noopener noreferrer', '_blank'],
+    ['https://drive.google.com/file/d/1FotoAbCdEfGhIjKlMn/view', 'noopener noreferrer', '_blank'],
+  ]);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+
+  // 2) conectado sem o Drive: o convite; "Agora não" some e fica guardado; "Conectar também o Drive" soma o Drive
+  const g2 = googleFalso();
+  rotasDoDia(g2);
+  rotasDoDrive(g2);
+  const conta2 = C.criarConta({ arquivo: path.join(HOME, '.gemini-code', 'google', 'nav4', 'google.json'), fetchFn: g2.fetchFn });
+  conta2.configurar(CLIENTE);
+  await conta2.entrar({ abrirUrl: async (u) => { await autorizar(g2, u); return true; } });
+  const s2 = await subir(t, conta2, g2, { semExtras: true });
+  const nav2 = await abrir(s2.endereco('/dia'));
+  t.after(() => nav2.fechar());
+  await esperar(nav2, 'document.querySelectorAll("#lista-hoje li").length === 2');
+  assert.equal(await visivel(nav2, 'secao-drive'), true);
+  assert.equal(await visivel(nav2, 'drive-oferta'), true);
+  assert.equal(await visivel(nav2, 'lista-drive'), false);
+  assert.equal(await texto(nav2, 't-drive'), 'Google Drive');
+  assert.ok(!g2.pedidos.some((p) => p.url.includes('/drive/')), 'sem o Drive na entrada, nada é pedido ao Drive');
+  await clicar(nav2, 'btn-drive-nao');
+  assert.equal(await visivel(nav2, 'secao-drive'), false);
+  await js(nav2, 'window.__paginaAntiga = true; location.reload()');
+  await esperar(nav2, '!window.__paginaAntiga && document.querySelectorAll("#lista-hoje li").length === 2');
+  assert.equal(await visivel(nav2, 'secao-drive'), false, 'o "Agora não" ficou guardado neste aparelho');
+  await js(nav2, 'localStorage.removeItem("gemini-code-dia-sem-drive"); window.__paginaAntiga = true; location.reload()');
+  await esperar(nav2, '!window.__paginaAntiga && !document.getElementById("drive-oferta").hidden');
+  await clicar(nav2, 'btn-drive');
+  await esperar(nav2, '!document.getElementById("drive-esperando").hidden');
+  const link2 = await js(nav2, 'document.getElementById("link-drive").href');
+  assert.deepEqual(new URL(link2).searchParams.get('scope').split(' '), Object.values(C.ESCOPOS), 'os de antes e o Drive');
+  assert.equal((await autorizar(g2, link2)).status, 200);
+  await esperar(nav2, 'document.querySelectorAll("#lista-drive li").length === 3', 20000);
+  assert.match(await texto(nav2, 'status'), /Pronto: o Google está conectado/);
+  assert.equal(await visivel(nav2, 'drive-oferta'), false);
+  assert.deepEqual(conta2.estado().servicos, Object.keys(C.ESCOPOS));
+
+  // 3) somar o Drive e a pessoa recusar no Google: a conta antiga continua, e a página diz que não conectou
+  const g3 = googleFalso();
+  rotasDoDia(g3);
+  const conta3 = C.criarConta({ arquivo: path.join(HOME, '.gemini-code', 'google', 'nav5', 'google.json'), fetchFn: g3.fetchFn });
+  conta3.configurar(CLIENTE);
+  await conta3.entrar({ abrirUrl: async (u) => { await autorizar(g3, u); return true; } });
+  const s3 = await subir(t, conta3, g3, { semExtras: true });
+  const nav3 = await abrir(s3.endereco('/dia'));
+  t.after(() => nav3.fechar());
+  await esperar(nav3, '!document.getElementById("drive-oferta").hidden');
+  await clicar(nav3, 'btn-drive');
+  await esperar(nav3, '!document.getElementById("drive-esperando").hidden');
+  const link3 = await js(nav3, 'document.getElementById("link-drive").href');
+  const volta = new URL(new URL(link3).searchParams.get('redirect_uri'));
+  volta.searchParams.set('state', new URL(link3).searchParams.get('state'));
+  volta.searchParams.set('error', 'access_denied');
+  await new Promise((ok) => require('http').get(volta.href, (r) => { r.resume(); r.on('end', ok); }));
+  await esperar(nav3, '/Não conectou/.test(document.getElementById("status").textContent)', 20000);
+  assert.equal(await visivel(nav3, 'drive-esperando'), false);
+  assert.equal(await js(nav3, 'document.getElementById("btn-drive").disabled'), false);
+  assert.equal(conta3.estado().conectado, true, 'a conta de antes continua');
+  assert.deepEqual(conta3.estado().servicos, C.PADRAO);
+  assert.deepEqual(await js(nav3, 'window.__erros'), []);
+  assert.deepEqual(await js(nav2, 'window.__erros'), []);
 });

@@ -53,10 +53,13 @@ test('o cliente: só o JSON "App para computador"; o de "Aplicativo da Web" e li
   assert.throws(() => C.validarCliente({ id: `${CLIENTE.id}\nx`, segredo: CLIENTE.segredo }), /ID do cliente/);
 });
 
-test('os serviços: todos por padrão, a lista pedida sem repetir, um desconhecido é erro', () => {
+test('os serviços: os três por padrão (o Drive só quando pedido), a lista pedida sem repetir, um desconhecido é erro', () => {
   assert.deepEqual(C.lerServicos(), ['gmail', 'agenda', 'tarefas']);
   assert.deepEqual(C.lerServicos('Gmail, agenda,gmail'), ['gmail', 'agenda']);
-  assert.throws(() => C.lerServicos('gmail,drive'), /desconhecido: drive/);
+  // v0.71.0: o Drive existe, mas nunca entra sem a pessoa pedir
+  assert.deepEqual(C.lerServicos('gmail,drive'), ['gmail', 'drive']);
+  assert.ok(!C.PADRAO.includes('drive'));
+  assert.throws(() => C.lerServicos('gmail,fotos'), /desconhecido: fotos/);
   // os escopos são só de LEITURA
   for (const e of Object.values(C.ESCOPOS)) assert.match(e, /readonly$/);
 });
@@ -131,7 +134,7 @@ test('o retorno: "não autorizei" no Google, um código estranho e o prazo viram
 test('configurar: o arquivo nasce 0600 numa pasta 0700, e o estado nunca mostra a chave nem um token', () => {
   const arquivo = arquivoNovo();
   const conta = C.criarConta({ arquivo, fetchFn: async () => { throw new Error('sem rede no teste'); } });
-  assert.deepEqual(conta.estado(), { configurado: false, conectado: false, servicos: [], conta: '', desde: '' });
+  assert.deepEqual(conta.estado(), { configurado: false, conectado: false, servicos: [], conta: '', desde: '', pedidos: ['gmail', 'agenda', 'tarefas'] });
   assert.deepEqual(conta.configurar(CLIENTE), { mudou: true });
   if (process.platform !== 'win32') {
     assert.equal(fs.statSync(arquivo).mode & 0o777, 0o600);
@@ -596,7 +599,7 @@ test('a ferramenta é sob demanda e sensível: só aparece quando ligada; o plug
   assert.ok(!pa.PRESETS.central.includes('google'));
   const decl = gt.declarations[0];
   assert.equal(decl.name, 'google');
-  assert.deepEqual(decl.parameters.properties.acao.enum, ['status', 'emails', 'email', 'nao_lidos', 'agenda', 'evento', 'tarefas']);
+  assert.deepEqual(decl.parameters.properties.acao.enum, ['status', 'emails', 'email', 'nao_lidos', 'agenda', 'evento', 'tarefas', 'arquivos', 'arquivo']);
   assert.ok(!gt.ACOES.some((a) => /enviar|apagar|criar|mandar/.test(a)), 'nenhuma ação que envia, apaga ou cria pela API');
 });
 
