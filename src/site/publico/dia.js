@@ -1,7 +1,9 @@
 /* dia.js (v0.69.0) — "Meu dia": a agenda de hoje e de amanhã (todas as agendas marcadas no Google Agenda), as
  * tarefas e os e-mails não lidos, pela API do site (/api/google/*). Nada disto vai para a IA. Tudo montado elemento por
  * elemento (textContent); os links só abrem os endereços do próprio Google (conferidos aqui e no servidor).
- * O compromisso novo vira o link do Google Agenda preenchido: o toque da pessoa abre, e quem salva é ela. */
+ * O compromisso novo vira o link do Google Agenda preenchido: o toque da pessoa abre, e quem salva é ela.
+ * v0.70.0: o painel da manhã — o próximo compromisso em destaque, "Ouvir o meu dia" (a voz do navegador, nada sai do
+ * aparelho), a previsão do tempo da capital escolhida (/api/tempo) e o versículo do dia (a Bíblia instalada). */
 (function () {
   'use strict';
 
@@ -121,13 +123,14 @@
   // ---------------------------------------------------------------------------
   let carregadoEm = 0;
   let carregando = false;
+  let ultimoDia = null; // o último dia lido (para o banner do próximo compromisso e o "Ouvir")
   /** `aviso`: o que fica no status depois de carregar (ex.: "Pronto: o Google está conectado"). */
-  async function carregarDia({ aviso = '' } = {}) {
+  async function carregarDia({ aviso = '', forcar = false } = {}) {
     if (carregando) return;
     carregando = true;
     status(aviso ? `${aviso} Lendo o seu dia…` : 'Lendo o seu dia…');
     try {
-      const d = await chamar('/api/google/dia');
+      const d = await chamar('/api/google/dia', forcar ? { forcar: true } : {});
       if (!d.conectado) { mostrarConectar(d.estado || {}); status(''); return; }
       $('conectar').hidden = true;
       $('conteudo').hidden = false;
@@ -148,9 +151,15 @@
       if (Array.isArray(d.tarefas)) preencher('lista-tarefas', 'tarefas-vazio', d.tarefas, itemTarefa);
       $('secao-emails').hidden = !tem('gmail');
       if (d.emails) {
-        $('t-emails').textContent = `E-mails não lidos (${d.emails.naoLidos})`;
+        $('t-emails').textContent = `E-mails não lidos (${d.emails.naoLidos} na caixa de entrada)`;
+        // v0.70.0: a Principal primeiro (sem promoções e redes sociais)
+        $('emails-onde').textContent = d.emails.onde === 'principal' ? 'Os mais novos da Principal (sem promoções e redes sociais).' : 'Os mais novos da caixa de entrada.';
+        $('emails-vazio').textContent = d.emails.naoLidos ? 'Nenhum não lido na Principal.' : 'Nenhum e-mail não lido na caixa de entrada.';
         preencher('lista-emails', 'emails-vazio', d.emails.lista || [], (m) => itemEmail(m, agora));
       }
+      ultimoDia = d;
+      atualizarProximo();
+      $('btn-ouvir').hidden = !(G && G.podeFalar());
       const erros = Object.entries(d.erros || {}).map(([k, v]) => `${{ agenda: 'Agenda', agendas: 'Agendas', tarefas: 'Tarefas', emails: 'E-mails' }[k] || k}: ${v}`);
       $('erros').hidden = !erros.length;
       $('erros').textContent = erros.join(' · ');
@@ -162,6 +171,130 @@
       carregando = false;
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // v0.70.0: o próximo compromisso (conta na hora do aparelho, a cada 30 s)
+  // ---------------------------------------------------------------------------
+  /** "40 min", "1h20", "3 h" */
+  function falta(ms) {
+    const min = Math.max(1, Math.round(ms / 60000));
+    if (min < 60) return `${min} min`;
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return m ? `${h}h${p2(m)}` : `${h} h`;
+  }
+  function atualizarProximo() {
+    const el = $('proximo');
+    const lista = ultimoDia && Array.isArray(ultimoDia.hoje) ? ultimoDia.hoje.filter((e) => !e.diaTodo) : [];
+    const agora = Date.now();
+    const quando = (iso) => new Date(iso).getTime();
+    const agoraMesmo = lista.find((e) => quando(e.inicio) <= agora && agora < quando(e.fim));
+    const proximo = lista.filter((e) => quando(e.inicio) > agora).sort((a, b) => quando(a.inicio) - quando(b.inicio))[0];
+    el.classList.toggle('agora', Boolean(agoraMesmo));
+    if (agoraMesmo) el.textContent = `Agora: ${agoraMesmo.titulo} (até ${horaDe(agoraMesmo.fim)})${proximo ? ` · depois, às ${horaDe(proximo.inicio)}: ${proximo.titulo}` : ''}`;
+    else if (proximo) el.textContent = `Daqui a ${falta(quando(proximo.inicio) - agora)}: ${proximo.titulo} (${horaDe(proximo.inicio)}${proximo.local ? `, ${proximo.local}` : ''})`;
+    else el.textContent = lista.length ? 'Nada mais na agenda hoje.' : '';
+    el.hidden = !el.textContent;
+  }
+  setInterval(() => { if (ultimoDia) atualizarProximo(); }, 30000);
+
+  // ---------------------------------------------------------------------------
+  // v0.70.0: o tempo (a capital escolhida fica neste aparelho) e o versículo do dia
+  // ---------------------------------------------------------------------------
+  let tempoAtual = null;
+  let versiculoAtual = null;
+  const CHAVE_CIDADE = 'gc-dia-cidade';
+  function linhaDoTempo(el, rotulo, dia) {
+    el.textContent = '';
+    if (!dia) { el.hidden = true; return; }
+    el.append(document.createTextNode(`${rotulo}: `));
+    el.append(criar('strong', '', `${dia.max ?? '?'}° / ${dia.min ?? '?'}°`));
+    const resto = [dia.chuva !== null && dia.chuva !== undefined ? `chuva ${dia.chuva}%` : '', dia.condicao || ''].filter(Boolean).join(', ');
+    if (resto) el.append(document.createTextNode(`, ${resto}`));
+    el.hidden = false;
+  }
+  async function carregarTempo(cidade) {
+    tempoAtual = null;
+    $('tempo-hoje').hidden = true;
+    $('tempo-amanha').hidden = true;
+    if (!cidade) return;
+    try {
+      const t = await chamar('/api/tempo', { cidade });
+      tempoAtual = t;
+      linhaDoTempo($('tempo-hoje'), `Hoje em ${t.cidade}`, t.hoje);
+      linhaDoTempo($('tempo-amanha'), 'Amanhã', t.amanha);
+    } catch (e) {
+      $('tempo-hoje').textContent = `Não consegui a previsão agora: ${e.message}`;
+      $('tempo-hoje').hidden = false;
+    }
+  }
+  async function iniciarTempo() {
+    let d;
+    try { d = await chamar('/api/tempo'); } catch { $('secao-tempo').hidden = true; return; }
+    const sel = $('cidade');
+    for (const nome of Array.isArray(d.cidades) ? d.cidades : []) { const o = criar('option', '', nome); o.value = nome; sel.append(o); }
+    let salva = '';
+    try { salva = localStorage.getItem(CHAVE_CIDADE) || ''; } catch { /* sem armazenamento */ }
+    if (salva && [...sel.options].some((o) => o.value === salva)) { sel.value = salva; carregarTempo(salva); }
+    sel.addEventListener('change', () => {
+      try { if (sel.value) localStorage.setItem(CHAVE_CIDADE, sel.value); else localStorage.removeItem(CHAVE_CIDADE); } catch { /* fica só nesta vez */ }
+      carregarTempo(sel.value);
+    });
+  }
+  async function carregarVersiculo() {
+    try {
+      const d = await chamar('/api/biblia/estado');
+      if (!d.dia || !d.dia.texto) return; // sem a Bíblia instalada: o cartão fica escondido
+      versiculoAtual = { referencia: String(d.dia.referencia || ''), texto: String(d.dia.texto) };
+      $('versiculo-texto').textContent = versiculoAtual.texto;
+      $('versiculo-ref').textContent = versiculoAtual.referencia;
+      $('secao-versiculo').hidden = false;
+    } catch { /* sem a Bíblia: nada a mostrar */ }
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.70.0: "Ouvir o meu dia" — o texto montado aqui e falado pela voz do próprio navegador
+  // ---------------------------------------------------------------------------
+  const horaFalada = (iso) => { const d = new Date(iso); return d.getMinutes() ? `${d.getHours()} e ${p2(d.getMinutes())}` : `${d.getHours()} horas`; };
+  const plural = (n, um, varios) => (n === 1 ? um : varios);
+  function textoParaOuvir(agora = new Date()) {
+    const h = agora.getHours();
+    const partes = [`${h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'}! Hoje é ${dataLonga(agora)}.`];
+    const d = ultimoDia;
+    if (d && Array.isArray(d.hoje)) {
+      const faltam = d.hoje.filter((e) => !e.passou);
+      if (!faltam.length) partes.push(d.hoje.length ? 'Não há mais compromissos hoje.' : 'Você não tem compromissos hoje.');
+      else {
+        partes.push(`${faltam.length === 1 ? 'Você tem um compromisso' : `Você tem ${faltam.length} compromissos`}: ${faltam.slice(0, 6)
+          .map((e) => `${e.diaTodo ? 'o dia todo' : `às ${horaFalada(e.inicio)}`}, ${e.titulo}${e.local ? `, em ${e.local}` : ''}`).join('; ')}.`);
+      }
+    }
+    if (d && Array.isArray(d.tarefas)) {
+      const atrasadas = d.tarefas.filter((t) => t.situacao === 'atrasada');
+      const deHoje = d.tarefas.filter((t) => t.situacao === 'hoje');
+      if (atrasadas.length) partes.push(`${atrasadas.length} ${plural(atrasadas.length, 'tarefa atrasada', 'tarefas atrasadas')}: ${atrasadas.slice(0, 3).map((t) => t.titulo).join(', ')}.`);
+      if (deHoje.length) partes.push(`Para hoje: ${deHoje.slice(0, 3).map((t) => t.titulo).join(', ')}.`);
+    }
+    if (d && d.emails) partes.push(`${d.emails.naoLidos} ${plural(d.emails.naoLidos, 'e-mail não lido', 'e-mails não lidos')} na caixa de entrada.`);
+    if (tempoAtual && tempoAtual.hoje) {
+      const t = tempoAtual.hoje;
+      partes.push(`Em ${tempoAtual.cidade}, ${[t.max !== null ? `máxima de ${t.max} graus` : '', t.min !== null ? `mínima de ${t.min}` : '', t.chuva !== null ? `chance de chuva de ${t.chuva} por cento` : '', t.condicao || ''].filter(Boolean).join(', ')}.`);
+    }
+    if (versiculoAtual) partes.push(`O versículo do dia, ${versiculoAtual.referencia}: ${versiculoAtual.texto.slice(0, 400)}`);
+    return partes.join(' ');
+  }
+  let falando = false;
+  function marcarFalando(sim) {
+    falando = sim;
+    $('btn-ouvir').classList.toggle('falando', sim);
+    $('btn-ouvir-texto').textContent = sim ? 'Parar de falar' : 'Ouvir o meu dia';
+  }
+  $('btn-ouvir').addEventListener('click', () => {
+    if (!G || !G.podeFalar()) return;
+    if (falando) { G.pararFala(); marcarFalando(false); return; }
+    marcarFalando(true);
+    G.falar(textoParaOuvir(), { aoTerminar: () => marcarFalando(false) });
+  });
 
   // ---------------------------------------------------------------------------
   // conectar (o mesmo entrar do terminal; a página só mostra o link, e o toque da pessoa abre o Google)
@@ -241,7 +374,10 @@
   // ---------------------------------------------------------------------------
   // começar
   // ---------------------------------------------------------------------------
-  $('btn-atualizar').addEventListener('click', () => carregarDia());
+  $('btn-atualizar').addEventListener('click', () => {
+    carregarDia({ forcar: true });
+    if ($('cidade').value) carregarTempo($('cidade').value);
+  });
   // voltando de outra aba (o Google, o Gmail), atualiza se já faz um tempo
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !$('conteudo').hidden && Date.now() - carregadoEm > 120000) carregarDia();
@@ -254,6 +390,9 @@
   });
   (async () => {
     if (!api) { status('Abra esta página pelo endereço que o terminal mostrou (gemini-code site).', true); return; }
+    // o tempo e o versículo não dependem do Google
+    iniciarTempo();
+    carregarVersiculo();
     let e;
     try { e = await chamar('/api/google/estado'); } catch (err) { status(err.message, true); return; }
     if (e.conectado) { carregarDia(); return; }

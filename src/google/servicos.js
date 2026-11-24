@@ -118,7 +118,7 @@ function criarApi(conta, { fetchFn = (...a) => fetch(...a) } = {}) {
     if (!r.ok) {
       if (r.status === 401) throw new Error('o Google recusou o acesso (a entrada pode ter acabado): rode "gemini-code google entrar" de novo.');
       if (r.status === 403) throw new Error('o Google negou (a API está ativada no seu projeto do Google Cloud, e você entrou com esse serviço? Veja docs/GOOGLE.md).');
-      if (r.status === 404) throw new Error('não achei (o e-mail ou a lista pode ter sido apagado).');
+      if (r.status === 404) throw Object.assign(new Error('não achei (o e-mail ou a lista pode ter sido apagado).'), { status: 404 });
       if (r.status === 429) throw new Error('o Google pediu para esperar um pouco (pedidos demais).');
       throw new Error(`o Google respondeu com erro (HTTP ${r.status}).`);
     }
@@ -157,7 +157,9 @@ async function buscarEmails(api, { busca = '', max = 10, naoLidos = false } = {}
   const ids = (Array.isArray(lista.messages) ? lista.messages : []).map((m) => m && m.id).filter((id) => ID_OK.test(String(id))).slice(0, n);
   // os cabeçalhos de cada um, 5 de cada vez (no celular, um por um demorava), na ordem da busca
   const um = async (id) => {
-    const m = await api.ler(`${GMAIL}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`);
+    // v0.70.0: apagado entre a lista e a leitura (a pessoa limpou a caixa agora): fica de fora, e a busca continua
+    let m;
+    try { m = await api.ler(`${GMAIL}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`); } catch (e) { if (e && e.status === 404) return null; throw e; }
     const h = (m.payload && m.payload.headers) || [];
     const data = Number(m.internalDate) ? new Date(Number(m.internalDate)) : new Date(cabecalho(h, 'Date'));
     return {
@@ -166,7 +168,7 @@ async function buscarEmails(api, { busca = '', max = 10, naoLidos = false } = {}
     };
   };
   const out = [];
-  for (let i = 0; i < ids.length; i += 5) out.push(...await Promise.all(ids.slice(i, i + 5).map(um)));
+  for (let i = 0; i < ids.length; i += 5) out.push(...(await Promise.all(ids.slice(i, i + 5).map(um))).filter(Boolean));
   return { emails: out, estimativa: Number(lista.resultSizeEstimate) || out.length };
 }
 

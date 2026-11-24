@@ -23,11 +23,13 @@ test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const COLETOR = 'window.__erros = []; addEventListener("error", (e) => __erros.push(String(e.message))); '
   + 'addEventListener("unhandledrejection", (e) => __erros.push(String((e.reason && e.reason.message) || e.reason)));';
-async function abrir(url, { largura = 1280, altura = 900, celular = false } = {}) {
+// v0.70.0: a voz do navegador de mentira (guarda o que seria falado) e, quando pedido, o relógio da página fixo
+const FALAS = 'window.__falas = []; if (window.speechSynthesis) { speechSynthesis.speak = (u) => { __falas.push(u.text); }; speechSynthesis.cancel = () => { __falas.push("<cancelou>"); }; }';
+async function abrir(url, { largura = 1280, altura = 900, celular = false, agoraFixo = null } = {}) {
   const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
   await nav.iniciar();
   await nav.enviar('Emulation.setDeviceMetricsOverride', { width: largura, height: altura, deviceScaleFactor: 1, mobile: celular });
-  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: COLETOR });
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: COLETOR + FALAS + (agoraFixo ? `; Date.now = () => ${Number(agoraFixo)};` : '') });
   await nav.abrir(url);
   return nav;
 }
@@ -75,11 +77,28 @@ function rotasDoDia(g) {
   ];
 }
 
-async function subir(t, conta, g) {
+// v0.70.0: o tempo e o versículo de mentira (o Open-Meteo e a Bíblia instalada ficam fora do teste)
+const TEMPO = {
+  cidades: () => ['Recife', 'São Paulo'],
+  previsao: async (c) => {
+    if (!['Recife', 'São Paulo'].includes(c)) throw new Error('cidade fora da lista');
+    return { cidade: c, hoje: { max: 31, min: 22, chuva: 40, condicao: 'parcialmente nublado' }, amanha: { max: 30, min: 21, chuva: 85, condicao: 'chuva' }, de: Date.now() };
+  },
+};
+function bibliaDeTeste() {
+  const B = require('../src/biblia');
+  return {
+    ...B, traducoes: () => [{ id: 'teste', nome: 'Bíblia de Teste', abreviacao: 'BT', licenca: 'teste', atribuicao: 'Texto inventado.' }],
+    traducao: () => ({ livros: [] }),
+    versiculoDoDia: () => ({ referencia: 'Salmos 23:1', texto: 'Texto inventado do versículo de teste.', ref: B.refDoDia() }),
+  };
+}
+async function subir(t, conta, g, { semExtras = false } = {}) {
   const site = require('../src/site/servidor');
   const s = site.criarServidorSite({
     google: { conta, fetchFn: g.fetchFn }, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null,
     conversar: async () => ({ texto: '', historico: [] }),
+    ...(semExtras ? {} : { tempo: TEMPO, biblia: bibliaDeTeste() }),
   });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
@@ -91,7 +110,9 @@ test('Meu dia no navegador: sem o app do Google, conectar pelo site, o dia, os l
   rotasDoDia(g);
   const conta = C.criarConta({ arquivo: path.join(HOME, '.gemini-code', 'google', 'nav', 'google.json'), fetchFn: g.fetchFn });
   const s = await subir(t, conta, g);
-  const nav = await abrir(s.endereco('/dia'));
+  const agoraDeVerdade = new Date();
+  const meioDia = new Date(agoraDeVerdade.getFullYear(), agoraDeVerdade.getMonth(), agoraDeVerdade.getDate(), 12, 0).getTime();
+  const nav = await abrir(s.endereco('/dia'), { agoraFixo: meioDia });
   t.after(() => nav.fechar());
 
   // 1) sem o app do Google: como configurar
@@ -132,11 +153,40 @@ test('Meu dia no navegador: sem o app do Google, conectar pelo site, o dia, os l
   assert.match(tarefas[0], /atrasadaPagar a luz/);
   assert.match(tarefas[1], /hojeComprar pãoo integral · Casa/);
   assert.match(tarefas[2], /Sem prazo/);
-  assert.equal(await texto(nav, 't-emails'), 'E-mails não lidos (3)');
+  assert.equal(await texto(nav, 't-emails'), 'E-mails não lidos (3 na caixa de entrada)');
+  assert.match(await texto(nav, 'emails-onde'), /Principal/);
   assert.equal(await js(nav, 'document.querySelectorAll("#lista-emails img").length'), 0, 'o assunto é texto, nunca HTML');
   assert.match(await js(nav, 'document.querySelector("#lista-emails li").textContent'), /<img src=x onerror=alert\(1\)> Boleto/);
   assert.equal(await js(nav, 'document.querySelector("#lista-emails a").href'), 'https://mail.google.com/mail/u/0/#all/m1aaaaaa');
   assert.equal(await visivel(nav, 'erros'), false);
+
+  // v0.70.0: o próximo compromisso (o relógio da página está ao meio-dia), o tempo, o versículo e o "Ouvir"
+  assert.equal(await texto(nav, 'proximo'), 'Daqui a 11h30: Dentista (23:30, Clínica)');
+  await esperar(nav, 'document.querySelectorAll("#cidade option").length === 3');
+  await js(nav, `(() => { const c = document.getElementById('cidade'); c.value = 'Recife'; c.dispatchEvent(new Event('change')); })()`);
+  await esperar(nav, '!document.getElementById("tempo-hoje").hidden');
+  assert.equal(await texto(nav, 'tempo-hoje'), 'Hoje em Recife: 31° / 22°, chuva 40%, parcialmente nublado');
+  assert.equal(await texto(nav, 'tempo-amanha'), 'Amanhã: 30° / 21°, chuva 85%, chuva');
+  await esperar(nav, '!document.getElementById("secao-versiculo").hidden');
+  assert.equal(await texto(nav, 'versiculo-ref'), 'Salmos 23:1');
+  assert.equal(await visivel(nav, 'btn-ouvir'), true);
+  await clicar(nav, 'btn-ouvir');
+  const falado = (await js(nav, 'window.__falas.filter((x) => x !== "<cancelou>").join(" ")'));
+  assert.match(falado, /^Boa (tarde|noite)|^Bom dia/);
+  assert.match(falado, /Você tem um compromisso: às 23 e 30, Dentista, em Clínica\./);
+  assert.match(falado, /1 tarefa atrasada: Pagar a luz\. Para hoje: Comprar pão\./);
+  assert.match(falado, /3 e-mails não lidos na caixa de entrada\./);
+  assert.match(falado, /Em Recife, máxima de 31 graus, mínima de 22, chance de chuva de 40 por cento, parcialmente nublado\./);
+  assert.match(falado, /O versículo do dia, Salmos 23:1: Texto inventado do versículo de teste\./);
+  assert.equal(await texto(nav, 'btn-ouvir-texto'), 'Parar de falar');
+  await clicar(nav, 'btn-ouvir');
+  assert.equal(await texto(nav, 'btn-ouvir-texto'), 'Ouvir o meu dia');
+  // a cidade fica guardada neste aparelho: recarregando, a previsão volta sozinha (a marca na página antiga garante que a
+  // espera olha a página nova, e não a que ainda está saindo)
+  await js(nav, 'window.__paginaAntiga = true; location.reload()');
+  await esperar(nav, '!window.__paginaAntiga && !document.getElementById("tempo-hoje").hidden');
+  assert.equal(await js(nav, 'document.getElementById("cidade").value'), 'Recife');
+  await esperar(nav, 'document.querySelectorAll("#lista-hoje li").length === 2');
 
   // 4) o compromisso novo: o link do Google Agenda (nada criado)
   const antes = g.pedidos.length;

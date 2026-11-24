@@ -71,7 +71,8 @@ test('dispositivos, info, apps e estado leem sem pedir confirmação', async () 
   const apps = await run({ acao: 'apps' }, proibido);
   // v0.68.0: os conhecidos com o nome ao lado do pacote, em ordem
   assert.match(apps, /Apps instalados pelo usuário \(2\):\nNetflix \(com\.netflix\.ninja\)\nSpotify \(com\.spotify\.tv\.android\)\n/, 'ordenados');
-  assert.match(await run({ acao: 'estado' }, proibido), /App em foco agora: com\.netflix\.ninja\/\.MainActivity/);
+  // v0.70.0: com o nome dos conhecidos
+  assert.match(await run({ acao: 'estado' }, proibido), /App em foco agora: Netflix \(com\.netflix\.ninja\/\.MainActivity\)/);
 });
 
 test('tela: salva só um .png NOVO, fora das áreas protegidas', async () => {

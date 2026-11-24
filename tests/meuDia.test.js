@@ -311,11 +311,13 @@ test('site: "Conectar ao Google" faz o entrar de verdade (o link, a volta ao 127
 test('site: o dia (hoje, amanhã, tarefas, e-mails) chega limpo e sem token; uma parte que falha vira um aviso', async (t) => {
   const { g, conta } = await contaConectada();
   const agora = new Date();
-  rotasDoDia(g, agora);
-  g.estado.rotas.push(
-    [/\/messages\?/, (u) => { assert.equal(u.searchParams.get('q'), 'in:inbox is:unread'); return resposta(200, { messages: [{ id: 'm1aaaaaa' }] }); }],
+  // v0.70.0: a Principal primeiro
+  const rotasDeEmail = [
+    [/\/messages\?/, (u) => resposta(200, { messages: u.searchParams.get('q') === 'in:inbox category:primary is:unread' ? [{ id: 'm1aaaaaa' }] : [] })],
     [/\/messages\/m1aaaaaa\?format=metadata/, () => resposta(200, { id: 'm1aaaaaa', internalDate: String(Date.now()), labelIds: ['UNREAD'], snippet: 'Seu boleto', payload: { headers: [{ name: 'From', value: `Banco${RLO} <b@banco.com>` }, { name: 'Subject', value: 'Boleto' }] } })],
-  );
+  ];
+  rotasDoDia(g, agora);
+  g.estado.rotas.push(...rotasDeEmail);
   const { api } = await subirSite(t, { conta, fetchFn: g.fetchFn });
   const d = await api('/api/google/dia');
   assert.equal(d.status, 200);
@@ -327,14 +329,55 @@ test('site: o dia (hoje, amanhã, tarefas, e-mails) chega limpo e sem token; uma
   assert.equal(d.j.hoje[0].agenda, 'Família');
   assert.deepEqual(d.j.tarefas.map((x) => [x.titulo, x.lista]).slice(0, 2), [['Pagar a luz', 'Casa'], ['Comprar pão', 'Casa']]);
   assert.equal(d.j.emails.naoLidos, 5);
+  assert.equal(d.j.emails.onde, 'principal');
   assert.deepEqual(d.j.emails.lista[0], { id: 'm1aaaaaa', de: 'Banco <b@banco.com>', assunto: 'Boleto', trecho: 'Seu boleto', data: d.j.emails.lista[0].data, link: 'https://mail.google.com/mail/u/0/#all/m1aaaaaa' });
   assert.deepEqual(d.j.erros, {});
   assert.ok(!d.bruto.includes('ya29') && !d.bruto.includes(RLO));
+  // v0.70.0: lido há pouco, o dia vem guardado (nenhum pedido novo ao Google); "Atualizar" (forcar) lê de novo
+  const pedidosAntes = g.pedidos.length;
+  const deNovo = await api('/api/google/dia');
+  assert.equal(deNovo.j.guardado, true);
+  assert.equal(g.pedidos.length, pedidosAntes, 'nenhum pedido novo');
   // as tarefas falham: o resto chega, e o aviso diz qual parte
   rotasDoDia(g, agora, { falhaTarefas: true });
-  const f = await api('/api/google/dia');
+  g.estado.rotas.push(...rotasDeEmail);
+  const f = await api('/api/google/dia', { forcar: true });
+  assert.ok(g.pedidos.length > pedidosAntes, 'forcar lê de novo');
   assert.match(f.j.erros.tarefas, /HTTP 500/);
   assert.equal(f.j.hoje.length, 3);
+  // com um erro, nada fica guardado: a próxima leitura tenta de novo
+  rotasDoDia(g, agora);
+  g.estado.rotas.push(...rotasDeEmail);
+  const ok2 = await api('/api/google/dia');
+  assert.equal(ok2.j.guardado, undefined);
+  assert.deepEqual(ok2.j.erros, {});
+});
+
+test('site: sem nada não lido na Principal (ou sem as categorias do Gmail), a lista vem da caixa de entrada', async (t) => {
+  const { g, conta } = await contaConectada();
+  rotasDoDia(g, new Date());
+  g.estado.rotas.push(
+    [/\/messages\?/, (u) => resposta(200, { messages: u.searchParams.get('q') === 'in:inbox is:unread' ? [{ id: 'm2bbbbbb' }] : [] })],
+    [/\/messages\/m2bbbbbb\?format=metadata/, () => resposta(200, { id: 'm2bbbbbb', internalDate: String(Date.now()), payload: { headers: [{ name: 'Subject', value: 'Promoção' }] } })],
+  );
+  const { api } = await subirSite(t, { conta, fetchFn: g.fetchFn });
+  const d = await api('/api/google/dia');
+  assert.equal(d.j.emails.onde, 'entrada');
+  assert.deepEqual(d.j.emails.lista.map((m) => m.assunto), ['Promoção']);
+});
+
+test('Gmail: um e-mail apagado entre a lista e a leitura fica de fora, e a busca continua', async () => {
+  const { g, conta } = await contaConectada();
+  g.estado.rotas = [
+    [/\/messages\?/, () => resposta(200, { messages: [{ id: 'm1aaaaaa' }, { id: 'apagado1' }, { id: 'm3cccccc' }] })],
+    [/\/messages\/apagado1\?/, () => resposta(404, { error: { code: 404 } })],
+    [/\/messages\/m[13][ac]+\?format=metadata/, (u) => resposta(200, { id: u.pathname.split('/').pop(), internalDate: String(Date.now()), payload: { headers: [{ name: 'Subject', value: `assunto ${u.pathname.split('/').pop()}` }] } })],
+  ];
+  const r = await S.buscarEmails(S.criarApi(conta, { fetchFn: g.fetchFn }), { max: 10 });
+  assert.deepEqual(r.emails.map((m) => m.id), ['m1aaaaaa', 'm3cccccc']);
+  // outro erro (o Google negou) continua sendo erro
+  g.estado.rotas[1] = [/\/messages\/apagado1\?/, () => resposta(403, {})];
+  await assert.rejects(S.buscarEmails(S.criarApi(conta, { fetchFn: g.fetchFn }), { max: 10 }), /negou/);
 });
 
 test('site: o compromisso novo é só o link do Google Agenda (nada criado); dados ruins são recusados', async (t) => {

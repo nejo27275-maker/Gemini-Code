@@ -737,6 +737,7 @@ function criarServidorSite({
   conversas = null,
   treinos = null,
   google = null,
+  tempo = null,
 } = {}) {
   const { paraExibir, semControlesInvisiveis } = require('../ui/textoSeguro');
   // v0.52.0: as sugestões do aliado (ex.: o "treinador"); texto guardado pelo usuário, mas limpo e curto mesmo assim
@@ -1049,6 +1050,7 @@ function criarServidorSite({
     if (caminho.startsWith('/api/treino/')) return rotaTreino(res, caminho.slice('/api/treino/'.length), corpo);
     if (caminho.startsWith('/api/plugins/')) return rotaPlugins(res, caminho.slice('/api/plugins/'.length), corpo);
     if (caminho.startsWith('/api/google/')) return rotaGoogle(res, caminho.slice('/api/google/'.length), corpo);
+    if (caminho === '/api/tempo') return rotaTempo(res, corpo);
     return json(res, 404, { erro: 'não encontrado' });
   }
 
@@ -1207,6 +1209,9 @@ function criarServidorSite({
     };
   }
   const isoOuNada = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : null);
+  // v0.70.0: o dia lido há pouco (abrir e voltar para a página não pede tudo de novo ao Google); "Atualizar" força
+  let diaGuardado = null; // { em, chave, dados }
+  const DIA_VALE_MS = 60 * 1000;
   async function rotaGoogle(res, acao, corpo) {
     const S = require('../google/servicos');
     try {
@@ -1223,7 +1228,11 @@ function criarServidorSite({
       if (acao === 'dia') {
         const conta = contaGoogle();
         const e = conta.estado();
-        if (!e.conectado) return json(res, 200, { conectado: false, estado: estadoGoogle() });
+        if (!e.conectado) { diaGuardado = null; return json(res, 200, { conectado: false, estado: estadoGoogle() }); }
+        const chaveDoDia = `${new Date().toDateString()}|${e.servicos.join(',')}|${e.conta}`;
+        if (corpo.forcar !== true && diaGuardado && diaGuardado.chave === chaveDoDia && Date.now() - diaGuardado.em < DIA_VALE_MS) {
+          return json(res, 200, { ...diaGuardado.dados, guardado: true });
+        }
         const tem = (x) => e.servicos.includes(x);
         const api = apiGoogle(conta);
         const agora = new Date();
@@ -1251,13 +1260,19 @@ function criarServidorSite({
             out.tarefas = itens.slice(0, 50);
           }),
           tem('gmail') && parte('emails', async () => {
-            const [contagem, busca] = await Promise.all([S.naoLidos(api), S.buscarEmails(api, { busca: 'in:inbox', naoLidos: true, max: 10 })]);
+            // v0.70.0: a Principal primeiro (sem promoções e redes sociais); sem nada nela (ou sem as categorias do
+            // Gmail), a caixa de entrada toda
+            const [contagem, principal] = await Promise.all([S.naoLidos(api), S.buscarEmails(api, { busca: 'in:inbox category:primary', naoLidos: true, max: 10 })]);
+            let busca = principal;
+            let onde = 'principal';
+            if (!principal.emails.length && contagem.naoLidos > 0) { busca = await S.buscarEmails(api, { busca: 'in:inbox', naoLidos: true, max: 10 }); onde = 'entrada'; }
             out.emails = {
-              naoLidos: contagem.naoLidos, total: contagem.total,
+              naoLidos: contagem.naoLidos, total: contagem.total, onde,
               lista: busca.emails.map((m) => ({ id: m.id, de: m.de, assunto: m.assunto, trecho: m.trecho, data: isoOuNada(m.data), link: S.linkDoEmail(m.id) })),
             };
           }),
         ]);
+        diaGuardado = Object.keys(out.erros).length ? null : { em: Date.now(), chave: chaveDoDia, dados: out };
         return json(res, 200, out);
       }
 
@@ -1276,6 +1291,7 @@ function criarServidorSite({
         // o mesmo entrar do terminal; quem abre o Google é o toque da pessoa no link (abrirUrl não faz nada)
         const fluxo = conta.entrar({ abrirUrl: async () => false, avisar: (u) => avisou(u) });
         fluxo.then(async (r) => {
+          diaGuardado = null;
           if (r.servicos.includes('gmail')) { try { conta.anotarConta((await S.perfil(apiGoogle(conta))).email); } catch { /* o e-mail é só para mostrar */ } }
           ultimoEntrarGoogle = { ok: true, servicos: r.servicos, faltaram: r.faltaram };
           log(`[site] Google conectado: ${r.servicos.join(', ') || 'nenhum serviço'}`);
@@ -1294,6 +1310,24 @@ function criarServidorSite({
       return json(res, 400, { erro: textoDeErro(e) });
     }
     return json(res, 404, { erro: 'não encontrado' });
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.70.0: a previsão do tempo da página "Meu dia" (src/tempo.js): só uma capital da lista, o Open-Meteo pelo
+  // caminho seguro, cache de 30 minutos. A cidade vem da página (escolhida pela pessoa) e é conferida na lista.
+  // ---------------------------------------------------------------------------
+  let tempoCache = null;
+  const servicoTempo = () => tempo || tempoCache || (tempoCache = require('../tempo').criarTempo());
+  async function rotaTempo(res, corpo) {
+    // sem cidade: a lista das capitais (para a página montar a escolha)
+    if (corpo.cidade === undefined) return json(res, 200, { cidades: servicoTempo().cidades() });
+    if (typeof corpo.cidade !== 'string' || !corpo.cidade.trim() || corpo.cidade.length > 60) return json(res, 400, { erro: 'escolha a cidade' });
+    try {
+      const p = await servicoTempo().previsao(corpo.cidade);
+      return json(res, 200, { cidade: p.cidade, hoje: p.hoje, amanha: p.amanha, de: new Date(p.de).toISOString() });
+    } catch (e) {
+      return json(res, /fora da lista/.test(String(e && e.message)) ? 400 : 502, { erro: textoDeErro(e) });
+    }
   }
 
   async function rotaConversas(res, acao, corpo) {

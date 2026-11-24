@@ -1,4 +1,4 @@
-# Google: Gmail, Agenda e Tarefas — v0.68.0 (v0.69.0: "Meu dia", todas as agendas e o resumo da manhã)
+# Google: Gmail, Agenda e Tarefas — v0.68.0 (v0.69.0: "Meu dia", todas as agendas e o resumo da manhã; v0.70.0: o painel da manhã)
 
 ```bash
 gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json   # uma vez (o passo a passo está abaixo)
@@ -36,6 +36,20 @@ A página **Meu dia** (o ☰ do chat › Meu dia, `gemini-code dia` ou o ícone 
   conecta sozinha. Toque em "Conectar ao Google", depois em "Abrir o Google para autorizar", autorize e volte para a
   aba: ela se atualiza.
 - **Nada disto vai para a IA.** A página só mostra para você. Os links abrem só endereços do próprio Google.
+
+**O painel da manhã (v0.70.0):**
+- **O próximo compromisso em destaque:** "Daqui a 40 min: Dentista (15:00, Clínica)", ou "Agora: Reunião (até 15:45)".
+  A conta usa a hora do aparelho e se atualiza sozinha.
+- **Ouvir o meu dia:** a voz do próprio navegador lê a saudação, os compromissos que faltam, as tarefas atrasadas e as
+  de hoje, quantos e-mails não lidos, a previsão do tempo e o versículo do dia. Nada sai do aparelho.
+- **O tempo:** escolha a sua cidade (as capitais). Aparecem hoje e amanhã: a máxima, a mínima, a chance de chuva e
+  como vai estar o céu. A previsão é do Open-Meteo (sem chave): só a latitude e a longitude da capital saem do aparelho.
+  A cidade fica guardada neste aparelho, e a previsão vale por 30 minutos.
+- **O versículo do dia:** aparece quando a Bíblia está instalada (`gemini-code biblia baixar`).
+- **Os e-mails da Principal:** a lista mostra os não lidos da aba Principal (sem promoções e redes sociais). Sem
+  nenhum lá, ou sem as abas do Gmail, mostra os da caixa de entrada. O número no título é o da caixa de entrada toda.
+- **Mais leve:** abrir a página de novo em menos de 1 minuto não pede tudo ao Google outra vez. O botão de atualizar
+  (↻) sempre lê de novo.
 
 ## O resumo da manhã (v0.69.0)
 
@@ -137,5 +151,7 @@ com você, e ninguém mais tem acesso aos seus e-mails.
   (`getprop persist.sys.timezone`). Se as horas aparecerem erradas mesmo assim, rode com o fuso escolhido:
   `export TZ=America/Sao_Paulo`.
 - **E-mails:** até 25 por busca; o texto de um e-mail, até 6000 caracteres.
+- **O tempo:** só as 27 capitais. O Open-Meteo não foi testado de verdade (a rede deste ambiente bloqueia). O formato
+  e os códigos do tempo vêm da documentação dele.
 - **No celular, o navegador precisa ser o do próprio aparelho** (o retorno vai para o 127.0.0.1 dele). Se o
   navegador não abrir sozinho, copie o endereço que aparece no Termux.

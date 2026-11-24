@@ -462,7 +462,8 @@ test('Tarefas: as listas e as pendentes, pelo prazo; um id de lista estranho fic
   const listas = await S.tarefas(S.criarApi(conta, { fetchFn: g.fetchFn }));
   assert.deepEqual(listas.map((l) => [l.lista, l.itens.length]), [['Casa', 3], ['Minhas tarefas', 0]]);
   assert.ok(!g.pedidos.some((p) => p.url.includes('/lists/..')));
-  const t = S.textoDasTarefas(listas);
+  // a data fixa: com o relógio de verdade, o teste mudava de resultado depois de 21/11/2026 (a tarefa virava atrasada)
+  const t = S.textoDasTarefas(listas, { agora: new Date(2026, 10, 19, 10, 0) });
   assert.equal(t, [S.AVISO_TAREFAS, 'Casa:', '- Levar o carro (até 21/11/2026)', '- Pagar a luz (até 25/11/2026) — boleto no e-mail', '- Comprar pão', '[fim das tarefas]'].join('\n'));
   assert.equal(S.textoDasTarefas([{ lista: 'X', itens: [] }]), 'Nenhuma tarefa pendente.');
 });

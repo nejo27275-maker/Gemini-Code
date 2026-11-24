@@ -113,10 +113,10 @@ function esperarRetorno({ state, prazoMs = PRAZO_ENTRAR_MS }) {
         const erro = u.searchParams.get('error');
         const c = u.searchParams.get('code') || '';
         if (erro || !/^[\w\-./]{10,2048}$/.test(c)) {
-          pagina(res, 400, 'Não autorizado', 'O Google não autorizou. Volte ao Termux para ver o motivo.');
+          pagina(res, 400, 'Não autorizado', 'O Google não autorizou. Volte ao gemini-code (o Termux ou a página Meu dia) para ver o motivo.');
           fim.reject(erroDoGoogle(erro || 'sem_codigo', 'a autorização'));
         } else {
-          pagina(res, 200, 'Pronto', 'O gemini-code recebeu a autorização. Pode fechar esta aba e voltar ao Termux.');
+          pagina(res, 200, 'Pronto', 'O gemini-code recebeu a autorização. Pode fechar esta aba e voltar ao gemini-code (o Termux ou a página Meu dia).');
           fim.resolve(c);
         }
         setImmediate(fechar);

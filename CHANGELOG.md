@@ -1,3 +1,31 @@
+## 0.70.0 — "Meu dia" vira o painel da manhã: o tempo, o versículo, o próximo compromisso e ouvir o dia
+
+Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.
+
+**O painel da manhã (a página "Meu dia"):**
+- **O próximo compromisso em destaque:** "Daqui a 40 min: Dentista (15:00, Clínica)" ou "Agora: Reunião (até
+  15:45)". Ele se atualiza sozinho.
+- **"Ouvir o meu dia":** a voz do celular lê a saudação, os compromissos, as tarefas, os e-mails, o tempo e o
+  versículo. Nada sai do aparelho.
+- **O tempo:** escolha a sua capital. Aparecem hoje e amanhã: a máxima, a mínima, a chance de chuva e o céu
+  (Open-Meteo, sem chave; só a latitude e a longitude da capital saem).
+- **O versículo do dia,** quando a Bíblia está instalada.
+- **Os e-mails da aba Principal** (sem promoções e redes sociais). Sem nenhum lá, ou sem as abas do Gmail, os da
+  caixa de entrada.
+- **Mais leve:** abrir a página de novo em menos de 1 minuto não pede tudo ao Google de novo. O ↻ sempre lê.
+
+**Corrigido:**
+- **Um e-mail apagado no meio da leitura** derrubava a lista toda. Agora ele só fica de fora.
+- **A página de "Pronto" do Google** mandava voltar ao Termux, mesmo quando o "Conectar" veio da página "Meu dia".
+- **Um teste das Tarefas dependia da data:** depois de 21/11 ele mudava de resultado. Agora usa uma data fixa.
+
+**Melhor no celular:** o "estado" do adb diz o nome do app em foco ("WhatsApp (com.whatsapp/.Main)").
+
+**Testado:**
+- 5 testes do tempo e 3 novos do "Meu dia" (o cache, a caixa de entrada, o e-mail apagado).
+- A página num Chromium, com o relógio fixo: o banner, o tempo (e a cidade guardada), o versículo e o "Ouvir".
+- Não foi testado contra o Google nem contra o Open-Meteo de verdade, nem num celular.
+
 ## 0.69.0 — "Meu dia": a agenda, as tarefas e os e-mails do Google numa página, e o resumo da manhã
 
 Você pediu para melhorar mais. Esta versão deixa o Google fácil de usar no celular. Guias: `docs/GOOGLE.md`,

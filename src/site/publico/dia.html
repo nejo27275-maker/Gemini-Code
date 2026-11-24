@@ -46,6 +46,14 @@
 
     <div id="conteudo" hidden>
       <p id="conta" class="explica"></p>
+      <!-- v0.70.0: o que vem agora, e ouvir o dia (a voz do próprio navegador) -->
+      <p id="proximo" class="proximo" role="status" aria-live="polite" hidden></p>
+      <div class="acoes">
+        <button id="btn-ouvir" class="botao" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+          <span id="btn-ouvir-texto">Ouvir o meu dia</span>
+        </button>
+      </div>
 
       <section class="secao" aria-labelledby="t-hoje">
         <h2 id="t-hoje">Hoje</h2>
@@ -67,12 +75,28 @@
 
       <section id="secao-emails" class="secao" aria-labelledby="t-emails">
         <h2 id="t-emails">E-mails não lidos</h2>
+        <p id="emails-onde" class="explica secao-emails-onde"></p>
         <ul id="lista-emails" class="linhas"></ul>
         <p id="emails-vazio" class="vazio" hidden>Nenhum e-mail não lido na caixa de entrada.</p>
       </section>
 
       <p id="erros" class="aviso" hidden></p>
     </div>
+
+    <!-- v0.70.0: o tempo (Open-Meteo, a capital escolhida) e o versículo do dia (a Bíblia instalada); fora do Google -->
+    <section id="secao-tempo" class="secao cartao" aria-labelledby="t-tempo">
+      <h2 id="t-tempo">Tempo</h2>
+      <label class="campo"><span>A sua cidade (as capitais)</span><select id="cidade"><option value="">Escolha a cidade…</option></select></label>
+      <p id="tempo-hoje" class="tempo" hidden></p>
+      <p id="tempo-amanha" class="tempo detalhe" hidden></p>
+      <p class="explica">A previsão é do Open-Meteo: só a latitude e a longitude da capital saem do aparelho.</p>
+    </section>
+
+    <section id="secao-versiculo" class="secao cartao" aria-labelledby="t-versiculo" hidden>
+      <h2 id="t-versiculo">Versículo do dia</h2>
+      <p id="versiculo-texto" class="versiculo"></p>
+      <p id="versiculo-ref" class="detalhe"></p>
+    </section>
 
     <section class="secao cartao" aria-labelledby="t-novo">
       <h2 id="t-novo">Novo compromisso</h2>

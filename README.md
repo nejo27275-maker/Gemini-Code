@@ -87,6 +87,15 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## O painel da manhã — v0.70.0
+
+`gemini-code dia` agora é o painel da manhã:
+- **O próximo compromisso em destaque**, com quanto falta.
+- **"Ouvir o meu dia":** a voz do celular lê tudo.
+- **O tempo da sua capital** (hoje e amanhã) e **o versículo do dia**.
+- **Os e-mails da aba Principal,** sem as promoções.
+- Guia: `docs/GOOGLE.md`.
+
 ## "Meu dia" e o resumo da manhã — v0.69.0
 
 ```bash

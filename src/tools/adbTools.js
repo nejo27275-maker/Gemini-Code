@@ -327,7 +327,9 @@ async function execute(name, args = {}, deps = {}) {
         const r = await rodarAdb(adbPath, comAlvo(alvo, noAparelho('dumpsys', 'activity', 'activities')));
         if (r.erro) return r.erro;
         const foco = (r.stdout.match(/mResumedActivity.*?\{[^}]*\s(\S+\/\S+)/) || r.stdout.match(/mfocusedApp=.*?\s(\S+\/\S+)/) || [])[1];
-        return foco ? `App em foco agora: ${foco}` : 'Não consegui identificar o app em foco (o aparelho pode estar na tela inicial).';
+        // v0.70.0: o nome dos conhecidos ("WhatsApp (com.whatsapp/.Main)")
+        const nome = foco ? require('../appsAndroid').nomeDoPacote(foco.split('/')[0]) : '';
+        return foco ? `App em foco agora: ${nome ? `${nome} (${foco})` : foco}` : 'Não consegui identificar o app em foco (o aparelho pode estar na tela inicial).';
       }
       case 'tela': {
         const destino = destinoDoPrint(a.arquivo);
