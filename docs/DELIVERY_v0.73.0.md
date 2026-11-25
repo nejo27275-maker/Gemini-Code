@@ -136,6 +136,8 @@ Guia para a pessoa: `docs/WEB.md`.
 - **`tests/segredosTerminal.test.js` (3, dois num pseudo-terminal):** o `config set-key` escondido (e a vazia que não
   apaga), a senha do `set-passphrase` e do desbloqueio que não aparece (nem as erradas), e a chave por um pipe. O teste
   da senha falha com o `ask` antigo.
+- **As suítes inteiras:** 1611 testes no Node 22, no Node 24 e no fuso de São Paulo: 1610 passam, 1 pulado (o da pasta
+  sem permissão, que só vale fora do root), nenhuma falha. O Node 20 não estava disponível neste ambiente.
 - **Ajustados:**
   - `tests/site.test.js` (a ordem dos eventos com o filtro, e o `chaves.js` na lista de páginas);
   - `tests/design.test.js` (a versão do APK);
