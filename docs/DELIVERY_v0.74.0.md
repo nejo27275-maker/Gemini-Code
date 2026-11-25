@@ -103,6 +103,8 @@ Guia para a pessoa: `docs/WEB.md` (as partes 1, 2, 6, 7 e 8).
 - **`tests/testeReal.test.js` (+1):** a criptografia do celular e a chave com ou sem senha.
 - **`tests/chatTerminal.test.js` (+1, num pseudo-terminal):** a IA ofendida encerra, nada vai até o `/nova`, e a
   conversa nova começa do zero.
+- **As suítes inteiras:** 1625 testes no Node 22, no Node 24 e no fuso de São Paulo: 1624 passam, 1 pulado (o da pasta
+  sem permissão, que só vale fora do root), nenhuma falha. O Node 20 não estava disponível neste ambiente.
 - **Ajustados:** `tests/web.test.js` (o exportar com os arquivos novos), `tests/webNavegador.test.js` (o Gemini de
   mentira responde o melhorador), `tests/testeReal.test.js` (as linhas novas) e `tests/design.test.js` (a versão do
   APK).
