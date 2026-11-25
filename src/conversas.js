@@ -41,7 +41,8 @@ function falasDaPessoa(historico) {
   const out = [];
   for (const m of historico) {
     if (m.role !== 'user' || m.parts.some((p) => p && p.functionResponse)) continue;
-    const t = m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ');
+    // v0.74.0: só o que a pessoa escreveu (o pedido melhorado que foi junto para a IA fica de fora)
+    const t = require('./site/publico/melhorar-nucleo').separar(m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ')).original;
     if (t.trim() && !t.startsWith('[')) out.push(t);
   }
   return out;
@@ -219,7 +220,7 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
 function paraMarkdown(conversa, mensagens) {
   const linhas = [`# ${conversa.titulo}`, '', `_${new Date(conversa.criadaEm).toLocaleString('pt-BR')}${conversa.aliado ? ` · com o aliado ${conversa.aliado}` : ''}_`, ''];
   for (const m of mensagens) {
-    if (m.quem === 'voce') linhas.push('## Você', '', m.texto, '');
+    if (m.quem === 'voce') linhas.push('## Você', '', m.texto, '', ...(m.melhorado ? [`> Pedido melhorado: ${String(m.melhorado).replace(/\n/g, '\n> ')}`, ''] : []));
     else if (m.quem === 'agente') linhas.push('## Gemini Code', '', m.texto || '(usou ferramentas)', '');
     else linhas.push(`> ${m.texto}`, '');
   }

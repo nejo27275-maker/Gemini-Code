@@ -6,7 +6,8 @@
 //     modo Ultra (o nome; com `ultra`, uma resposta curtinha com ele, para ver se a chave tem cota);
 //   - o Google (uma leitura pequena de cada serviço conectado) e a previsão do tempo (uma capital);
 //   - o app Termux:API, a notificação (só com `notificar` manda uma de teste), o serviço de rotinas, o ffmpeg e o
-//     ImageMagick.
+//     ImageMagick;
+//   - (v0.74.0) a criptografia: a do próprio celular (getprop ro.crypto.state) e se a chave está cifrada com senha.
 // Só endereços fixos, cada etapa com prazo, nenhum pedido repetido (um 429 é a resposta) e nada muda nas contas. Os
 // textos são nossos: nunca uma chave, um token ou o corpo de uma resposta (do Gemini, só a frase do erro, limpa, curta
 // e sem nada com cara de chave).
@@ -280,6 +281,24 @@ async function testarAparelho(d, o, anotar) {
 
 const ENDERECO_204_HTTPS = 'https://www.google.com/generate_204';
 
+// v0.74.0: a criptografia. No celular, o Android cifra os arquivos de todos os apps (o Termux também) quando o
+// aparelho tem bloqueio de tela; a chave do Gemini pode, além disso, ficar cifrada com a sua chave de segurança.
+async function testarCriptografia(d, cfg, anotar) {
+  if (d.plataforma === 'android') {
+    let estado;
+    try { estado = String((await d.lerPropriedade('ro.crypto.state')) || '').trim(); } catch { estado = ''; }
+    if (estado === 'encrypted') anotar(resultado('ok', 'Criptografia do celular', 'ligada: o Android cifra os arquivos, inclusive os do Termux'));
+    else if (estado === 'unencrypted') {
+      anotar(resultado('aviso', 'Criptografia do celular', 'desligada: os arquivos do celular não estão cifrados', 'ponha uma senha ou PIN no bloqueio de tela (Configurações > Segurança)'));
+    } else anotar(resultado('pulado', 'Criptografia do celular', 'o Android não disse'));
+  }
+  const c = cfg || {};
+  if (c.apiKeyLocked) anotar(resultado('ok', 'Chave guardada', 'cifrada com a sua chave de segurança'));
+  else if (c.apiKey) {
+    anotar(resultado('aviso', 'Chave guardada', 'sem senha (a IA não lê esse arquivo, e só o Termux abre a pasta)', 'para cifrar com uma senha: gemini-code config set-passphrase'));
+  }
+}
+
 async function testarInternet(d, anotar) {
   let r = await d.testarPortal({ prazoMs: 8000 });
   if (r.resultado === 'sem-internet') {
@@ -313,10 +332,14 @@ function padroes() {
     notificar: (titulo, texto) => require('./routineRunner').notificarSistema(titulo, texto),
     estadoRotinas: () => require('./servicoRotinas').estado(),
     rotinasAtivas: () => require('./routines').createRoutineStore().list({ status: 'ativa' }).length,
+    // o programa do sistema (nunca um achado no PATH), com prazo, sem shell
+    lerPropriedade: (nome) => new Promise((ok) => {
+      require('child_process').execFile(require('./fusoHorario').GETPROP, [String(nome)], { encoding: 'utf8', timeout: 1500 }, (e, saida) => ok(e ? '' : String(saida || '')));
+    }),
     plataforma: process.platform,
     aoTestar: () => {},
     // o prazo de cada etapa (as de rede também têm o prazo de cada pedido, menor)
-    prazos: { internet: 15000, gemini: 3 * PRAZO_GERAR_MS + PRAZO_MS, google: 120000, tempo: 30000, aparelho: 30000 },
+    prazos: { internet: 15000, gemini: 3 * PRAZO_GERAR_MS + PRAZO_MS, google: 120000, tempo: 30000, aparelho: 30000, cripto: 5000 },
   };
 }
 
@@ -370,6 +393,7 @@ async function testarTudo(opcoes = {}, deps = {}) {
     await etapa('Previsão do tempo', prazo('tempo'), (a) => testarTempo(d, o.cidade, a), anotar);
   }
   await etapa('Aparelho', prazo('aparelho'), (a) => testarAparelho(d, o, a), anotar);
+  await etapa('Criptografia', prazo('cripto'), (a) => testarCriptografia(d, cfg, a), anotar);
   return lista;
 }
 

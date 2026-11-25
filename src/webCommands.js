@@ -26,7 +26,7 @@ const MANIFESTO = {
     { src: 'icone-mascara-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
 };
-const ARQUIVOS_DO_APP = ['index.html', 'web.js', 'web.css', 'web-nucleo.js', 'previa.html', 'previa.js', 'seguranca-nucleo.js', 'comum.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png'];
+const ARQUIVOS_DO_APP = ['index.html', 'web.js', 'web.css', 'web-nucleo.js', 'previa.html', 'previa.js', 'seguranca-nucleo.js', 'melhorar-nucleo.js', 'comum.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png'];
 const SW = () => `/* sw.js — o Gemini Code Web abre sem internet (a conversa precisa de rede). Só os arquivos do próprio app; o Gemini
  * (outro endereço) nunca passa por aqui. A rede primeiro: uma versão nova aparece assim que publicada. */
 'use strict';
@@ -41,12 +41,17 @@ self.addEventListener('fetch', (e) => {
 `;
 const LEIA_ME = `Gemini Code Web (v${VERSAO}) — a versão do gemini-code para qualquer navegador
 
-O que tem: a conversa com o Gemini (com o modo Ultra), o criador de sites (com a prévia e o download) e a aba da
-chave. Não tem as ferramentas do celular (arquivos, comandos, TV, Google): isso é só no gemini-code do Termux.
+O que tem: a conversa com o Gemini (com o modo Ultra e o "Melhorar o pedido"), o criador de sites (com a prévia e o
+download) e a aba da chave. Não tem as ferramentas do celular (arquivos, comandos, TV, Google): isso é só no
+gemini-code do Termux.
 
-A chave: cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/apikey) na aba "Chave". Ela fica
-cifrada só no navegador de quem usa e não aparece mais na tela, nem para o dono. Quem publica este app não vê a
-chave de ninguém: o app não tem servidor, e a conversa vai do navegador direto para o Google.
+A chave: cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/apikey) na aba "Chave". Ela não aparece
+mais na tela, nem para o dono. Quem publica este app não vê a chave de ninguém: o app não tem servidor, e a conversa
+vai do navegador direto para o Google (por https).
+
+Tudo criptografado: a chave, as conversas e os sites ficam cifrados (AES-GCM) no navegador de quem usa. Com a "senha
+do app" (aba Chave), nada abre sem ela, nem para quem pegar o navegador aberto; o app tranca sozinho depois de 15
+minutos sem uso. Esqueceu a senha? Não tem como recuperar: só apagando tudo do aparelho.
 
 Publicar de graça (precisa de um endereço https):
   - Netlify Drop: abra app.netlify.com/drop e arraste esta pasta.
@@ -67,11 +72,35 @@ function arquivosDaWeb() {
     'index.html': html,
     'web.js': ler(PUBLICO_WEB, 'web.js'), 'web.css': ler(PUBLICO_WEB, 'web.css'), 'web-nucleo.js': ler(PUBLICO_WEB, 'web-nucleo.js'),
     'previa.html': ler(PUBLICO_WEB, 'previa.html'), 'previa.js': ler(PUBLICO_WEB, 'previa.js'),
-    'seguranca-nucleo.js': ler(PUBLICO_SITE, 'seguranca-nucleo.js'), 'comum.js': ler(PUBLICO_SITE, 'comum.js'),
+    'seguranca-nucleo.js': ler(PUBLICO_SITE, 'seguranca-nucleo.js'), 'melhorar-nucleo.js': ler(PUBLICO_SITE, 'melhorar-nucleo.js'), 'comum.js': ler(PUBLICO_SITE, 'comum.js'),
     'manifest.webmanifest': `${JSON.stringify(MANIFESTO, null, 2)}\n`, 'sw.js': SW(),
     'icone-192.png': icone(192), 'icone-512.png': icone(512), 'icone-mascara-512.png': icone(512, { mascaravel: true }),
   };
 }
+
+// v0.74.0: para hospedar de verdade. Netlify e Cloudflare Pages leem o _headers (os cabeçalhos de segurança: a CSP com
+// frame-ancestors, que a meta não aceita); o GitHub Pages não lê (por isso o app também se recusa a rodar dentro de
+// outro site, por conta própria) e precisa do .nojekyll para servir tudo como está.
+const CABECALHOS = () => [
+  '/*', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: no-referrer', '',
+  ...['/', '/index.html'].flatMap((rota) => [rota, `  Content-Security-Policy: ${CSP_APP}`, '  X-Frame-Options: DENY', '  Cross-Origin-Opener-Policy: same-origin',
+    '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()', '']),
+  '/previa.html', `  Content-Security-Policy: ${CSP_PREVIA}`, '',
+].join('\n');
+const README_DO_SITE = `# Gemini Code Web
+
+A versão do gemini-code para qualquer navegador: a conversa com o Gemini (com o modo Ultra e o "Melhorar o pedido") e
+o criador de sites.
+
+- **A sua chave, só sua:** cada pessoa põe a própria chave do Gemini (grátis em aistudio.google.com/apikey) na aba
+  "Chave". Este site não tem servidor: a conversa vai do navegador direto para o Google, e ninguém mais vê a chave.
+- **Tudo criptografado no seu aparelho:** a chave, as conversas e os sites (AES-GCM). Com a "senha do app", nada abre
+  sem ela.
+- **Respeito:** a IA não xinga nem fala palavrão, recusa o que machuca e, se for ofendida de propósito, encerra a
+  conversa (você continua numa conversa nova).
+
+Versão ${VERSAO}. Feito para o celular e para o computador; dá para instalar como app pelo menu do navegador.
+`;
 
 /** Grava o app em `pasta` (nova ou vazia), mais o LEIA-ME. @returns {string[]} os arquivos */
 function exportar(pasta) {
@@ -87,7 +116,7 @@ function exportar(pasta) {
     if (fs.readdirSync(destino).length) throw new Error(`${pasta} não está vazia: escolha uma pasta nova`);
   }
   fs.mkdirSync(destino, { recursive: true });
-  const arquivos = { ...arquivosDaWeb(), 'LEIA-ME.txt': LEIA_ME };
+  const arquivos = { ...arquivosDaWeb(), 'LEIA-ME.txt': LEIA_ME, 'README.md': README_DO_SITE, '_headers': `${CABECALHOS()}\n`, '.nojekyll': '' };
   for (const [nome, conteudo] of Object.entries(arquivos)) fs.writeFileSync(path.join(destino, nome), conteudo, { flag: 'wx' });
   return Object.keys(arquivos);
 }
@@ -163,4 +192,4 @@ async function executar(args, deps = {}) {
   return { linhas: [], codigo: 0, servir: { porta, abrir: !flags.semAbrir } };
 }
 
-module.exports = { AJUDA, CSP_APP, CSP_PREVIA, MANIFESTO, ARQUIVOS_DO_APP, arquivosDaWeb, exportar, criarServidor, executar };
+module.exports = { AJUDA, CSP_APP, CSP_PREVIA, MANIFESTO, ARQUIVOS_DO_APP, CABECALHOS, arquivosDaWeb, exportar, criarServidor, executar };

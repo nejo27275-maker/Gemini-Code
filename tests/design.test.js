@@ -638,7 +638,7 @@ test('android: manifesto pede só a permissão do Termux, sem internet, e os íc
   }
   // v0.63.0: Gemini Code, Design, Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia
   assert.equal((man.match(/android:exported="true"/g) || []).length, 8);
-  assert.match(man, /android:versionName="0\.73\.0"/);
+  assert.match(man, /android:versionName="0\.74\.0"/);
   const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
   const java = fs.readdirSync(pasta).filter((n) => n.endsWith('.java')).sort().map((n) => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
   // os comandos são fixos e o gemini-code aceita cada um (sem subcomando, cada um abre a página dele)

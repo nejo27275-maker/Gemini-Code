@@ -5,8 +5,9 @@
  *     enxerga; o ultra pensa no máximo e pode escrever o máximo que o modelo deixa;
  *   - o erro passageiro (sem conexão, servidor ocupado, 429 com espera curta) tenta de novo sozinho, e a resposta
  *     cortada no meio continua de onde parou;
- *   - o cofre da chave: cifrada (AES-GCM) com uma chave do próprio navegador que não pode ser exportada; a página nunca
- *     mostra a chave de volta (nem para o dono);
+ *   - o cofre: a chave e tudo o que o app guarda, cifrados (AES-GCM) com uma chave dos dados que fica cifrada por uma
+ *     chave do próprio navegador que não pode ser exportada, ou (v0.74.0) pela senha do app; a página nunca mostra a
+ *     chave de volta (nem para o dono);
  *   - o criador de site: as regras e o HTML tirado da resposta. */
 (function (raiz, fabrica) {
   if (typeof module === 'object' && module.exports) module.exports = fabrica();
@@ -169,54 +170,176 @@
   }
 
   // ---------------------------------------------------------------------------
-  // O cofre da chave
+  // O cofre (v0.74.0: tudo criptografado — a chave do Gemini e os dados do app)
   // ---------------------------------------------------------------------------
+  // Envelope: uma chave dos dados (DK, AES-GCM 256) cifra a chave do Gemini e tudo o que o app guarda. A DK fica
+  // guardada só cifrada por uma chave de cima (KEK):
+  //   - sem senha: a "mestra", AES-GCM criada no navegador com extractable = false (nem a página exporta);
+  //   - com a senha do app: uma chave tirada da senha (PBKDF2-SHA256, 600 mil voltas, sal aleatório), que só existe na
+  //     memória depois de destrancar. Sem a senha, nem quem abre este navegador lê a chave ou as conversas.
+  // Trocar de modo (pôr, trocar ou tirar a senha) só recifra a DK, numa gravação só (`lote`, uma transação).
+  // Aberta, a DK é importada não exportável. Do v0.73.0 (a chave cifrada direto pela mestra) passa sozinho.
+  const PBKDF2_VOLTAS = 600000;
+  const MIN_SENHA = 8;
+  const erroTrancado = () => Object.assign(new Error('o app está trancado: digite a senha do app'), { trancado: true });
+  const erroSemChave = () => Object.assign(new Error('falta a chave do Gemini: ponha na aba Chave'), { semChave: true });
+
   /**
-   * `cripto`: o crypto do navegador (getRandomValues e subtle); `guardar(id, valor)`, `ler(id)` e `apagar(id)`: o
-   * IndexedDB (nos testes, um Map). A chave mestra é AES-GCM de 256 bits, criada com extractable = false: nem a página
-   * consegue exportá-la. A chave do Gemini fica só cifrada; ela é aberta na hora do pedido e passada para `fn`.
+   * `cripto`: o crypto do navegador (getRandomValues e subtle); `ler(id)`, `guardar(id, valor)` e `apagar(id)`: a loja
+   * do cofre no IndexedDB (nos testes, um Map); `lote(ops)`: as gravações juntas, numa transação ({ k, v } ou
+   * { k, apagar: true }; sem ele, uma depois da outra). `voltas`: as do PBKDF2 (só os testes mudam).
    */
-  function criarCofre({ cripto, guardar, ler, apagar }) {
+  function criarCofre({ cripto, guardar, ler, apagar, lote = null, voltas = PBKDF2_VOLTAS }) {
     const subtle = cripto.subtle;
-    async function mestra(criar) {
-      let k = await ler('mestra');
-      if (!k && criar) {
-        k = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-        await guardar('mestra', k);
-      }
-      return k || null;
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const gravar = lote || (async (ops) => { for (const o of ops) { if (o.apagar) await apagar(o.k); else await guardar(o.k, o.v); } });
+    let dk = null; // a chave dos dados, aberta (não exportável), só na memória
+
+    const aleatorio = (n) => cripto.getRandomValues(new Uint8Array(n));
+    async function cifrarBytes(chave, bytes) {
+      const iv = aleatorio(12);
+      return { iv, dados: new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, chave, bytes)) };
     }
+    const decifrarBytes = async (chave, r) => new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: r.iv }, chave, r.dados));
+    const importarDK = (bytes, exportavel = false) => subtle.importKey('raw', bytes, { name: 'AES-GCM' }, exportavel, ['encrypt', 'decrypt']);
+    async function chaveDaSenha(senha, sal, n) {
+      const base = await subtle.importKey('raw', enc.encode(String(senha)), 'PBKDF2', false, ['deriveKey']);
+      return subtle.deriveKey({ name: 'PBKDF2', salt: sal, iterations: n, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    }
+    const novaMestra = () => subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+
+    /** A DK aberta (cria tudo na primeira vez se `criar`), ou null sem nada guardado. Trancado: erro. */
+    async function abrir({ criar = false } = {}) {
+      if (dk) return dk;
+      const senha = await ler('senha');
+      const envelope = await ler('envelope');
+      if (senha) {
+        if (!envelope) throw new Error('o cofre está incompleto: apague tudo deste aparelho e comece de novo');
+        throw erroTrancado();
+      }
+      const mestra = await ler('mestra');
+      if (envelope && mestra) {
+        dk = await importarDK(await decifrarBytes(mestra, envelope));
+        return dk;
+      }
+      const antiga = await ler('chave');
+      if (!criar && !(mestra && antiga)) return null;
+      // a primeira vez (ou o cofre do v0.73.0: a chave cifrada direto pela mestra): uma DK nova, cifrada pela mestra
+      const kek = mestra || await novaMestra();
+      const bytesDK = aleatorio(32);
+      const ops = [];
+      if (!mestra) ops.push({ k: 'mestra', v: kek });
+      ops.push({ k: 'envelope', v: await cifrarBytes(kek, bytesDK) });
+      const nova = await importarDK(bytesDK);
+      if (antiga && antiga.dados && !antiga.dk) {
+        let claro;
+        try { claro = await decifrarBytes(kek, antiga); } catch { claro = null; } // a mestra sumiu: a chave antiga se perdeu
+        if (claro) ops.push({ k: 'chave', v: { ...(await cifrarBytes(nova, claro)), desde: Number(antiga.desde) || Date.now(), dk: 1 } });
+        else ops.push({ k: 'chave', apagar: true });
+      }
+      await gravar(ops);
+      bytesDK.fill(0);
+      dk = nova;
+      return dk;
+    }
+
     return {
+      /** Só o que dá para mostrar: se há chave (e desde quando), se há senha e se está trancado. Nunca a chave. */
+      async estado() {
+        const c = await ler('chave');
+        const comSenha = Boolean(await ler('senha'));
+        return { guardada: Boolean(c && c.dados), ...(c && c.dados ? { desde: Number(c.desde) || 0 } : {}), comSenha, trancado: comSenha && !dk };
+      },
       async guardarChave(texto) {
         const t = String(texto || '').trim();
         if (!CHAVE_OK.test(t)) throw new Error('isso não parece uma chave do Gemini (ela começa com "AIza" e tem 39 letras e números)');
-        const k = await mestra(true);
-        const iv = cripto.getRandomValues(new Uint8Array(12));
-        const dados = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(t)));
-        await guardar('chave', { iv, dados, desde: Date.now() });
+        const k = await abrir({ criar: true });
+        await guardar('chave', { ...(await cifrarBytes(k, enc.encode(t))), desde: Date.now(), dk: 1 });
         return true;
-      },
-      /** Só se há chave e desde quando (nunca a chave). */
-      async estado() {
-        const c = await ler('chave');
-        return c && c.dados ? { guardada: true, desde: Number(c.desde) || 0 } : { guardada: false };
       },
       /** Abre a chave só para `fn` (o pedido ao Google) e devolve o que `fn` devolver. */
       async usarChave(fn) {
+        const k = await abrir();
         const c = await ler('chave');
-        const k = await mestra(false);
-        if (!c || !c.dados || !k) throw Object.assign(new Error('falta a chave do Gemini: ponha na aba Chave'), { semChave: true });
+        if (!c || !c.dados || !k) throw erroSemChave();
         let claro;
         try {
-          claro = new TextDecoder().decode(await subtle.decrypt({ name: 'AES-GCM', iv: c.iv }, k, c.dados));
+          claro = dec.decode(await decifrarBytes(k, c));
         } catch (e) {
           throw Object.assign(new Error('a chave guardada não abre mais (o navegador trocou o cofre): guarde de novo na aba Chave'), { semChave: true, cause: e });
         }
         return fn(claro);
       },
-      async apagarChave() {
-        await apagar('chave');
-        await apagar('mestra');
+      /** Um valor do app -> o registro cifrado (JSON por dentro). */
+      async cifrar(valor) {
+        const k = await abrir({ criar: true });
+        return { cifrado: 2, ...(await cifrarBytes(k, enc.encode(JSON.stringify(valor === undefined ? null : valor)))) };
+      },
+      /** O contrário de cifrar. */
+      async decifrar(registro) {
+        const k = await abrir();
+        if (!k) throw new Error('o cofre deste aparelho sumiu: os dados guardados não abrem mais');
+        return JSON.parse(dec.decode(await decifrarBytes(k, registro)));
+      },
+      ehCifrado: (v) => Boolean(v && typeof v === 'object' && v.cifrado === 2 && v.iv && v.dados),
+      /** Põe (ou troca) a senha do app. Com senha já posta, precisa da `atual`. */
+      async definirSenha(nova, { atual = null } = {}) {
+        const s = String(nova || '');
+        if (s.length < MIN_SENHA) throw new Error(`a senha precisa de pelo menos ${MIN_SENHA} letras, números ou símbolos (uma frase é melhor)`);
+        const senha = await ler('senha');
+        const envelope = await ler('envelope');
+        let bytesDK;
+        if (senha) {
+          const kek = await chaveDaSenha(atual == null ? '' : atual, senha.sal, senha.voltas);
+          try { bytesDK = await decifrarBytes(kek, envelope); } catch { throw new Error('a senha atual não confere'); }
+        } else {
+          await abrir({ criar: true });
+          bytesDK = await decifrarBytes(await ler('mestra'), await ler('envelope'));
+        }
+        const sal = aleatorio(16);
+        const kekNova = await chaveDaSenha(s, sal, voltas);
+        const novoEnvelope = await cifrarBytes(kekNova, bytesDK);
+        await gravar([{ k: 'senha', v: { sal, voltas } }, { k: 'envelope', v: novoEnvelope }, { k: 'mestra', apagar: true }]);
+        dk = await importarDK(bytesDK);
+        bytesDK.fill(0);
+        return true;
+      },
+      /** Tira a senha (volta à mestra do navegador). Precisa da senha atual. */
+      async tirarSenha(atual) {
+        const senha = await ler('senha');
+        if (!senha) return false;
+        const kek = await chaveDaSenha(String(atual == null ? '' : atual), senha.sal, senha.voltas);
+        let bytesDK;
+        try { bytesDK = await decifrarBytes(kek, await ler('envelope')); } catch { throw new Error('a senha atual não confere'); }
+        const mestra = await novaMestra();
+        await gravar([{ k: 'mestra', v: mestra }, { k: 'envelope', v: await cifrarBytes(mestra, bytesDK) }, { k: 'senha', apagar: true }]);
+        dk = await importarDK(bytesDK);
+        bytesDK.fill(0);
+        return true;
+      },
+      /** Destranca com a senha do app. @returns {Promise<boolean>} false = senha errada */
+      async destrancar(senhaDigitada) {
+        const senha = await ler('senha');
+        if (!senha) return true;
+        const kek = await chaveDaSenha(String(senhaDigitada == null ? '' : senhaDigitada), senha.sal, senha.voltas);
+        let bytesDK;
+        try { bytesDK = await decifrarBytes(kek, await ler('envelope')); } catch { return false; }
+        dk = await importarDK(bytesDK);
+        bytesDK.fill(0);
+        return true;
+      },
+      /** Tranca (com senha): a chave dos dados sai da memória. Sem senha, não há o que trancar. */
+      async trancar() {
+        if (await ler('senha')) dk = null;
+        return dk === null;
+      },
+      /** Apaga só a chave do Gemini (os dados do app continuam abrindo). */
+      async apagarChave() { await apagar('chave'); },
+      /** Apaga tudo do cofre (depois disso, os dados cifrados não abrem mais: apague-os junto). */
+      async apagarTudo() {
+        await gravar([{ k: 'chave', apagar: true }, { k: 'envelope', apagar: true }, { k: 'mestra', apagar: true }, { k: 'senha', apagar: true }]);
+        dk = null;
       },
     };
   }
@@ -253,6 +376,6 @@
   return {
     API, CHAVE_OK, MODELO_OK, PADRAO, ESPERAS_MS, MAX_CONTINUACOES, MAX_HTML, MAX_SAIDA_ULTRA, CONTINUAR, REGRAS_DO_CRIADOR, FIM_BLOQUEADO,
     escolherModelos, pensamentoPara, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, esperaPedida, classificarErro,
-    pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca,
+    pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA,
   };
 });

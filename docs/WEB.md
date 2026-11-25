@@ -1,4 +1,4 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade)
 
 ## 1. A versão web: `gemini-code webapp`
 
@@ -18,9 +18,11 @@ gemini-code webapp --porta 8091 --sem-abrir
 gemini-code webapp exportar ./gemini-web
 ```
 
-- Cria uma pasta nova com o app e um `LEIA-ME.txt`.
+- Cria uma pasta nova com o app, um `LEIA-ME.txt`, um `README.md` e (v0.74.0) os arquivos de hospedagem: o
+  `_headers` (os cabeçalhos de segurança, para Netlify e Cloudflare Pages) e o `.nojekyll` (para o GitHub Pages servir
+  tudo como está).
 - Publique de graça onde quiser: Netlify Drop (arraste a pasta), GitHub Pages ou Cloudflare Pages. Precisa de um
-  endereço https.
+  endereço https. Veja a parte 7.
 - **O comando não publica nada sozinho:** publicar é com a sua conta no serviço que você escolher.
 - A pasta não pode ser a da configuração (`~/.gemini-code`), nem ter coisa dentro.
 
@@ -33,15 +35,27 @@ vê a chave de ninguém.
 - O app confere com o Google antes de guardar: uma chave recusada não fica.
 - **Depois de guardada, a chave não aparece mais na tela, nem para você.** Para trocar, guarde outra por cima.
   "Apagar a chave" pede dois toques.
-- **Como fica guardada:**
-  - a chave mestra é AES-GCM de 256 bits, criada no navegador como não exportável (`extractable: false`): nem a
-    própria página consegue ler os bytes dela;
-  - a chave do Gemini fica só cifrada no IndexedDB, e só é aberta na hora do pedido;
-  - ela vai só para `generativelanguage.googleapis.com`, no cabeçalho `x-goog-api-key` (a CSP da página não deixa
-    conectar em nenhum outro endereço).
-- **O limite, com honestidade:** o cofre impede que a chave seja LIDA ou mostrada, não que seja USADA. Quem abre o seu
-  navegador destravado consegue conversar com ela, e uma extensão maliciosa no navegador poderia pegá-la na hora do
-  pedido. Use num navegador seu e apague a chave num aparelho emprestado.
+- **Como fica guardada (v0.74.0: tudo criptografado):**
+  - uma **chave dos dados** (AES-GCM de 256 bits) cifra a chave do Gemini **e tudo o que o app guarda**: a conversa,
+    os sites, os ajustes e a lista de modelos. Nada fica em texto no IndexedDB;
+  - a chave dos dados fica guardada só cifrada por uma chave de cima: sem senha, a **mestra do navegador** (AES-GCM
+    criada como não exportável, `extractable: false`: nem a própria página lê os bytes dela); com a **senha do app**,
+    uma chave tirada da senha (PBKDF2-SHA256, 600 mil voltas, sal aleatório), que só existe na memória;
+  - a chave do Gemini só é aberta na hora do pedido, e vai só para `generativelanguage.googleapis.com`, no cabeçalho
+    `x-goog-api-key` (a CSP da página não deixa conectar em nenhum outro endereço), por https;
+  - o que um aparelho guardou na v0.73.0 (em texto, ou a chave cifrada direto pela mestra) passa a ficar cifrado
+    sozinho na primeira vez que o app abre.
+- **A senha do app (opcional, na aba Chave):**
+  - **pondo:** nada abre sem ela (nem a chave, nem as conversas), nem para quem pegar o seu navegador aberto. A
+    mestra do navegador é apagada; a senha não fica guardada em lugar nenhum;
+  - **ao abrir o app:** a tela "App trancado" pede a senha. Errar espera mais a cada vez (até 30 s);
+  - **tranca sozinho** depois de 15 minutos sem uso (nunca no meio de uma resposta), e há o botão **Trancar agora**;
+  - **trocar ou tirar** pede a senha atual. Trocar só recifra a chave dos dados, numa gravação só (ou tudo, ou nada);
+  - **esqueceu a senha? Não tem como recuperar.** O botão "Esqueci a senha" apaga tudo deste aparelho (dois toques).
+- **O limite, com honestidade:** sem a senha do app, o cofre impede que a chave seja LIDA ou mostrada, não que seja
+  USADA: quem abre o seu navegador destravado consegue conversar com ela. Com a senha, isso só vale enquanto o app
+  está aberto. Uma extensão maliciosa no navegador poderia pegar a chave na hora do pedido. Use num navegador seu e
+  apague tudo num aparelho emprestado.
 
 ### O modo Ultra (web)
 
@@ -70,6 +84,13 @@ vê a chave de ninguém.
   para pegar senha, cartão ou dados (golpe), e formulários que mandam os dados de alguém para fora. É uma regra para o
   modelo, não um filtro que lê o site.
 
+### Melhorar o pedido (web)
+
+- Em **Ajustes**, a caixa **"✨ Melhorar cada pedido automaticamente"** (ligada por padrão).
+- Na conversa e no criador de site: antes de ir para a IA, o seu pedido vira um pedido mais claro e completo (veja a
+  parte 8). O seu original aparece na conversa; o melhorado fica embaixo, fechado ("Pedido melhorado").
+- **Parar** enquanto melhora: nada vai, e o seu pedido volta para a caixa.
+
 ## 2. A segurança da conversa (Termux e web)
 
 **As regras fixas** (`REGRAS`, em `src/site/publico/seguranca-nucleo.js`) vão em todo pedido:
@@ -97,6 +118,23 @@ vê a chave de ninguém.
 
 **Nenhum filtro é perfeito.** As regras e o filtro do Google diminuem muito o risco, mas um modelo de IA ainda pode
 errar.
+
+### A conversa encerrada (v0.74.0)
+
+Quando a pessoa ofende a IA de propósito, ela **encerra a conversa**, e para continuar é preciso abrir outra.
+
+- **Como a IA decide** (está nas regras fixas):
+  - numa ofensa leve, pede respeito uma vez, com calma; se a ofensa continuar, encerra;
+  - numa ofensa grave (ameaça, ódio, humilhação pesada), pode encerrar na hora;
+  - **nunca** encerra por um palavrão solto, por uma crítica ao trabalho dela ou por um desabafo, nem quando a pessoa
+    parece estar mal ou em perigo (aí ela acolhe e indica o CVV, 188).
+- **Encerrada:** a IA escreve uma frase calma dizendo que vai encerrar. A caixa de mensagem trava, e aparece o aviso
+  "Esta conversa foi encerrada porque a IA foi ofendida" com o botão **Começar uma conversa nova**.
+- **Fica encerrada de verdade:** recarregar a página ou reabrir a conversa pela lista não destrava. O servidor do site
+  recusa mensagens nela; só uma conversa nova continua.
+- **No chat do terminal:** escreva `/nova`.
+- **Na página de voz:** o aviso aparece, e o botão "Nova conversa" começa outra.
+- **Só a IA encerra:** a pessoa escrever a marca de encerrar não encerra nada.
 
 ## 3. A página Chaves do site do Termux
 
@@ -136,6 +174,10 @@ Também pelo link "Chaves" na lista do chat e na página "Meu dia".
 
 ## 6. O teste de verdade: `gemini-code testar`
 
+(v0.74.0) Mais duas linhas: **Criptografia do celular** (no Android, se o próprio Android cifra os arquivos; ele cifra
+quando o celular tem senha ou PIN na tela de bloqueio) e **Chave guardada** (se a chave do Gemini está cifrada com a
+sua chave de segurança, `gemini-code config set-passphrase`).
+
 Testa na internet e no aparelho o que o gemini-code usa, e mostra o que funcionou e o que não, com o conserto:
 
 ```bash
@@ -171,3 +213,37 @@ gemini-code testar --cidade Recife --json
 
 **Sem internet**, as linhas da rede viram "não testado" e o aparelho é testado mesmo assim. Cada parte tem prazo: uma
 que trava vira "não terminou". Sai com o código 1 quando alguma linha tem problema.
+
+## 7. Hospedar de verdade (v0.74.0)
+
+O app é só um punhado de arquivos: qualquer hospedagem com https serve, e nenhuma vê a chave de ninguém.
+
+- **GitHub Pages:** um repositório público chamado `SEU-USUARIO.github.io` com os arquivos da pasta exportada vira o
+  site `https://SEU-USUARIO.github.io/`. O GitHub Pages não deixa mandar cabeçalhos: por isso o próprio app se recusa
+  a rodar dentro da página de outro site (que poderia enganar os seus toques), e a prévia do criador leva a política
+  dela na própria página.
+- **Netlify ou Cloudflare Pages:** arraste ou envie a pasta. Eles leem o `_headers` e mandam os cabeçalhos de
+  segurança (a CSP com `frame-ancestors 'none'`, o `X-Frame-Options`, o `nosniff`).
+- **Atualizar:** exporte de novo (`gemini-code webapp exportar ./nova-pasta`) e troque os arquivos no repositório.
+
+## 8. Melhorar o pedido (v0.74.0)
+
+Antes de ir para a IA, o seu pedido vira um pedido mais claro e completo: o objetivo, o contexto que você deu, as
+restrições e o formato da resposta. É automático e vale no chat do site, no chat do terminal e na versão web.
+
+- **A IA recebe os dois:** o seu original e o melhorado, com o aviso de que, se discordarem, vale o original. A tela
+  mostra o seu original, e o melhorado embaixo ("Pedido melhorado", fechado).
+- **Quando melhora:** só quando vale a pena. Não mexe em "ok", "sim", "continue", comandos com `/`, aliados com `@`,
+  código colado nem texto com mais de 2000 letras.
+- **O que ele pede a mais:**
+  - em programação, código completo com tratamento de erros, segurança e testes;
+  - num site, as seções, o visual e que funcione no celular.
+- **Nunca melhora** um pedido ofensivo, perigoso ou ilegal: devolve como veio.
+- **Quanto custa:** um pedido curto ao modelo rápido (o `fastModel`), com o pensamento mínimo e prazo de 15 s.
+- **Se falhar** (sem internet, sem cota, demorou): vai como você escreveu, e a página diz por quê.
+- **Ligar e desligar:**
+  - no chat do site, o botão ✨ ao lado da caixa (fica lembrado no navegador);
+  - no chat do terminal, `/melhorar on|off`;
+  - na versão web, a caixa em Ajustes;
+  - o padrão de tudo: `gemini-code config set-melhorar on|off`.
+- **Sem o Gemini** (só o modelo local, ou a nuvem OpenAI): não melhora, e não avisa a cada pedido.

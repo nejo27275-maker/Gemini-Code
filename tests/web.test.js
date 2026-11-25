@@ -99,10 +99,19 @@ test('os erros: o passageiro repete (com a espera pedida, até 60 s); "limit: 0"
   ]);
 });
 
-test('o cofre: a chave só cifrada no armazenamento, a chave mestra não exportável; apagar tira as duas', async () => {
+/** Um cofre sobre um Map (o "IndexedDB" dos testes); `voltas` baixas deixam o PBKDF2 rápido aqui. */
+function cofreDeTeste(guardado = new Map(), extra = {}) {
+  return W.criarCofre({
+    cripto: globalThis.crypto, guardar: async (k, v) => { guardado.set(k, v); }, ler: async (k) => guardado.get(k), apagar: async (k) => { guardado.delete(k); },
+    voltas: 2000, ...extra,
+  });
+}
+const bytesTem = (registro, texto) => Buffer.from(registro.dados).toString('latin1').includes(texto);
+
+test('o cofre: a chave só cifrada no armazenamento, a chave mestra não exportável; apagar a chave não apaga os dados', async () => {
   const guardado = new Map();
-  const cofre = W.criarCofre({ cripto: globalThis.crypto, guardar: async (k, v) => { guardado.set(k, v); }, ler: async (k) => guardado.get(k), apagar: async (k) => { guardado.delete(k); } });
-  assert.deepEqual(await cofre.estado(), { guardada: false });
+  const cofre = cofreDeTeste(guardado);
+  assert.deepEqual(await cofre.estado(), { guardada: false, comSenha: false, trancado: false });
   await assert.rejects(cofre.usarChave(async () => 'x'), (e) => e.semChave === true);
   await assert.rejects(cofre.guardarChave('sk-outra-coisa'), /não parece uma chave do Gemini/);
   const chave = `AIza${'Ab1_-'.repeat(7)}`;
@@ -112,21 +121,109 @@ test('o cofre: a chave só cifrada no armazenamento, a chave mestra não export�
   assert.equal(e.guardada, true);
   assert.ok(!('chave' in e) && !JSON.stringify(e).includes('AIza'), 'o estado nunca devolve a chave');
   const registro = guardado.get('chave');
-  assert.ok(!Buffer.from(registro.dados).toString('latin1').includes('AIza'), 'no armazenamento, só cifrada');
+  assert.ok(!bytesTem(registro, 'AIza'), 'no armazenamento, só cifrada');
   assert.equal(registro.iv.length, 12);
   assert.equal(guardado.get('mestra').extractable, false);
   await assert.rejects(globalThis.crypto.subtle.exportKey('raw', guardado.get('mestra')), /not extractable|extractable/i);
+  assert.ok(guardado.get('envelope') && guardado.get('envelope').dados.length === 48, 'a chave dos dados, só cifrada (32 bytes + a etiqueta)');
   assert.equal(await cofre.usarChave(async (k) => k), chave);
   // uma segunda chave troca a primeira (e o iv muda)
   const outra = `AIza${'Zz9-_'.repeat(7)}`;
   await cofre.guardarChave(outra);
   assert.notDeepEqual(guardado.get('chave').iv, registro.iv);
   assert.equal(await cofre.usarChave(async (k) => k), outra);
-  // a mestra perdida (o navegador limpou): erro claro, nunca a chave
-  const semMestra = W.criarCofre({ cripto: globalThis.crypto, guardar: async () => {}, ler: async (k) => (k === 'chave' ? guardado.get('chave') : undefined), apagar: async () => {} });
+  // os dados do app: cifrados, e voltam iguais
+  const conversa = [{ role: 'user', parts: [{ text: 'minha conversa secreta' }] }];
+  const reg = await cofre.cifrar(conversa);
+  assert.equal(cofre.ehCifrado(reg), true);
+  assert.equal(cofre.ehCifrado(conversa), false);
+  assert.ok(!bytesTem(reg, 'secreta'));
+  assert.deepEqual(await cofre.decifrar(reg), conversa);
+  // outro "carregamento" da página (um cofre novo sobre o mesmo armazenamento) abre tudo
+  const depois = cofreDeTeste(guardado);
+  assert.equal(await depois.usarChave(async (k) => k), outra);
+  assert.deepEqual(await depois.decifrar(reg), conversa);
+  // o cofre perdido (o navegador limpou a mestra): erro claro, nunca a chave
+  const semMestra = cofreDeTeste(new Map([['chave', guardado.get('chave')], ['envelope', guardado.get('envelope')]]));
   await assert.rejects(semMestra.usarChave(async (k) => k), (err) => err.semChave === true);
+  // apagar a chave deixa os dados abrindo; apagar tudo tira o cofre inteiro
   await cofre.apagarChave();
+  assert.equal(guardado.has('chave'), false);
+  assert.deepEqual(await cofre.decifrar(reg), conversa);
+  await cofre.apagarTudo();
   assert.equal(guardado.size, 0);
+});
+
+test('a senha do app: sem ela nada abre (nem a chave, nem os dados); a errada não abre; trocar e tirar pedem a atual', async () => {
+  const guardado = new Map();
+  const cofre = cofreDeTeste(guardado);
+  const chave = `AIza${'Ab1_-'.repeat(7)}`;
+  await cofre.guardarChave(chave);
+  const reg = await cofre.cifrar({ texto: 'oi' });
+  await assert.rejects(cofre.definirSenha('curta'), /pelo menos 8/);
+  await cofre.definirSenha('minha senha forte');
+  assert.equal(guardado.has('mestra'), false, 'sem a mestra: só a senha abre');
+  assert.ok(guardado.get('senha').sal.length === 16 && guardado.get('senha').voltas === 2000);
+  assert.ok(!JSON.stringify([...guardado.keys()]).includes('minha'), 'a senha não fica guardada');
+  assert.deepEqual(await cofre.estado(), { guardada: true, desde: guardado.get('chave').desde, comSenha: true, trancado: false });
+  assert.equal(await cofre.usarChave(async (k) => k), chave, 'quem pôs a senha continua aberto');
+  // a página recarregada: trancado
+  const outra = cofreDeTeste(guardado);
+  assert.equal((await outra.estado()).trancado, true);
+  await assert.rejects(outra.usarChave(async (k) => k), (e) => e.trancado === true);
+  await assert.rejects(outra.decifrar(reg), (e) => e.trancado === true);
+  await assert.rejects(outra.cifrar({ x: 1 }), (e) => e.trancado === true);
+  assert.equal(await outra.destrancar('senha errada'), false);
+  assert.equal((await outra.estado()).trancado, true);
+  assert.equal(await outra.destrancar('minha senha forte'), true);
+  assert.equal(await outra.usarChave(async (k) => k), chave);
+  assert.deepEqual(await outra.decifrar(reg), { texto: 'oi' }, 'os dados de antes da senha continuam abrindo');
+  // trancar de novo
+  assert.equal(await outra.trancar(), true);
+  await assert.rejects(outra.usarChave(async (k) => k), (e) => e.trancado === true);
+  // trocar: precisa da atual
+  await assert.rejects(outra.definirSenha('outra senha boa', { atual: 'errada' }), /não confere/);
+  await outra.definirSenha('outra senha boa', { atual: 'minha senha forte' });
+  const terceira = cofreDeTeste(guardado);
+  assert.equal(await terceira.destrancar('minha senha forte'), false, 'a antiga não abre mais');
+  assert.equal(await terceira.destrancar('outra senha boa'), true);
+  // tirar: precisa da atual; depois, volta a mestra do navegador e tudo abre sem senha
+  await assert.rejects(terceira.tirarSenha('errada'), /não confere/);
+  await terceira.tirarSenha('outra senha boa');
+  assert.equal(guardado.has('senha'), false);
+  assert.equal(guardado.get('mestra').extractable, false);
+  const semSenha = cofreDeTeste(guardado);
+  assert.equal(await semSenha.usarChave(async (k) => k), chave);
+  assert.deepEqual(await semSenha.decifrar(reg), { texto: 'oi' });
+  // o padrão de verdade: 600 mil voltas
+  const padrao = W.criarCofre({ cripto: globalThis.crypto, guardar: async (k, v) => { guardado.set(k, v); }, ler: async (k) => guardado.get(k), apagar: async (k) => { guardado.delete(k); } });
+  await padrao.definirSenha('senha do padrao');
+  assert.equal(guardado.get('senha').voltas, W.PBKDF2_VOLTAS);
+  assert.equal(W.PBKDF2_VOLTAS, 600000);
+});
+
+test('o cofre: trocar a senha grava tudo de uma vez (lote); o cofre do v0.73.0 passa sozinho, sem perder a chave', async () => {
+  const guardado = new Map();
+  const lotes = [];
+  const cofre = cofreDeTeste(guardado, { lote: async (ops) => { lotes.push(ops.map((o) => `${o.apagar ? '-' : '+'}${o.k}`)); for (const o of ops) { if (o.apagar) guardado.delete(o.k); else guardado.set(o.k, o.v); } } });
+  await cofre.guardarChave(`AIza${'Ab1_-'.repeat(7)}`);
+  await cofre.definirSenha('uma senha longa');
+  assert.deepEqual(lotes.at(-1), ['+senha', '+envelope', '-mestra'], 'pôr a senha: numa transação só');
+  await cofre.tirarSenha('uma senha longa');
+  assert.deepEqual(lotes.at(-1), ['+mestra', '+envelope', '-senha']);
+  // o v0.73.0: a chave cifrada direto pela mestra, sem envelope
+  const antigo = new Map();
+  const mestra = await globalThis.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const chave = `AIza${'Xy7_-'.repeat(7)}`;
+  antigo.set('mestra', mestra);
+  antigo.set('chave', { iv, dados: new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, mestra, new TextEncoder().encode(chave))), desde: 123 });
+  const migrado = cofreDeTeste(antigo);
+  assert.equal(await migrado.usarChave(async (k) => k), chave);
+  assert.ok(antigo.get('envelope'), 'ganhou a chave dos dados');
+  assert.equal(antigo.get('chave').dk, 1);
+  assert.equal(antigo.get('chave').desde, 123, 'desde quando: mantido');
+  assert.equal(await cofreDeTeste(antigo).usarChave(async (k) => k), chave, 'e abre de novo depois');
 });
 
 test('o criador de site: o HTML da resposta (o bloco, mesmo cortado; o HTML solto; um pedaço vira página); nada que não seja site', () => {
@@ -188,11 +285,30 @@ test('o servidor deste aparelho: só os arquivos do app, a CSP do app e a da pr�
 test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o comando e as opções', async () => {
   const pasta = path.join(HOME, 'gemini-web');
   const feitos = wc.exportar(pasta);
-  assert.deepEqual(feitos.sort(), [...wc.ARQUIVOS_DO_APP, 'sw.js', 'LEIA-ME.txt'].sort());
+  assert.deepEqual(feitos.sort(), [...wc.ARQUIVOS_DO_APP, 'sw.js', 'LEIA-ME.txt', 'README.md', '_headers', '.nojekyll'].sort());
   assert.match(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8'), /http-equiv="Content-Security-Policy"/);
   const leiaMe = fs.readFileSync(path.join(pasta, 'LEIA-ME.txt'), 'utf8');
   assert.match(leiaMe, /Netlify Drop/);
   assert.match(leiaMe, /Quem publica este app não vê a\s+chave de ninguém/);
+  assert.match(leiaMe, /Tudo criptografado/);
+  // v0.74.0: hospedar de verdade — os cabeçalhos para Netlify/Cloudflare (a CSP com frame-ancestors só no app; a da
+  // prévia só nela, para uma não somar com a outra), o .nojekyll do GitHub Pages e a prévia com a CSP na meta
+  const cab = fs.readFileSync(path.join(pasta, '_headers'), 'utf8');
+  const bloco = (rota) => cab.split('\n\n').find((b) => b.split('\n')[0] === rota) || '';
+  assert.match(bloco('/*'), /X-Content-Type-Options: nosniff/);
+  assert.ok(!/Content-Security-Policy/.test(bloco('/*')), 'nenhuma CSP para todos os arquivos (somaria com a da prévia)');
+  for (const rota of ['/', '/index.html']) {
+    assert.ok(bloco(rota).includes(`Content-Security-Policy: ${wc.CSP_APP}`), rota);
+    assert.match(bloco(rota), /frame-ancestors 'none'/);
+    assert.match(bloco(rota), /X-Frame-Options: DENY/);
+  }
+  assert.ok(bloco('/previa.html').includes(`Content-Security-Policy: ${wc.CSP_PREVIA}`));
+  assert.equal(fs.readFileSync(path.join(pasta, '.nojekyll'), 'utf8'), '');
+  assert.match(fs.readFileSync(path.join(pasta, 'previa.html'), 'utf8'), /http-equiv="Content-Security-Policy" content="[^"]*connect-src 'none'/);
+  assert.match(fs.readFileSync(path.join(pasta, 'web.js'), 'utf8'), /window\.top !== window\.self/, 'o app não roda dentro de outro site');
+  const readme = fs.readFileSync(path.join(pasta, 'README.md'), 'utf8');
+  assert.match(readme, /^# Gemini Code Web/);
+  assert.ok(!/@|AIza/.test(readme), 'nada de e-mail nem chave no README');
   assert.equal(JSON.parse(fs.readFileSync(path.join(pasta, 'manifest.webmanifest'), 'utf8')).start_url, './');
   assert.throws(() => wc.exportar(pasta), /não está vazia/);
   fs.writeFileSync(path.join(HOME, 'um-arquivo'), 'x');

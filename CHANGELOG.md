@@ -1,3 +1,58 @@
+## 0.74.0 — melhorar o pedido, tudo criptografado, a conversa encerrada quando a IA é ofendida e o site para hospedar de verdade
+
+Você pediu um modo que melhora o pedido automaticamente, código ainda melhor, um site de verdade com link real (fora
+do celular), tudo criptografado, e que a IA encerre a conversa quando for ofendida. Guia: `docs/WEB.md`.
+
+**Melhorar o pedido (automático):**
+- **O que faz:** antes de ir para a IA, o seu pedido vira um pedido mais claro e completo (o objetivo, o contexto, as
+  restrições e o formato da resposta).
+- **Programação e sites:** em programação, ele pede código completo, com tratamento de erros, segurança e testes. Num
+  site, as seções, o visual e que funcione no celular.
+- **A IA recebe os dois:** o seu original e o melhorado. Se discordarem, vale o original.
+- **Na tela:** o seu original aparece, e o melhorado fica embaixo, fechado ("Pedido melhorado").
+- **Onde ligar e desligar:** o botão ✨ no chat do site, `/melhorar on|off` no chat do terminal, a caixa nos Ajustes da
+  versão web, e `gemini-code config set-melhorar on|off` para o padrão. Vem ligado.
+- **Se falhar** (sem internet, sem cota, demorou): vai como você escreveu.
+
+**A conversa encerrada:**
+- **Quando:** se você ofende a IA de propósito, ela pede respeito uma vez; se continuar (ou se for grave), ela encerra
+  a conversa.
+- **Depois:** a caixa trava, e só uma conversa nova continua. Recarregar ou reabrir pela lista não destrava. No
+  terminal, `/nova`.
+- **Quando nunca encerra:** por um palavrão solto, por uma crítica ou por um desabafo, nem quando a pessoa parece estar
+  mal (aí ela acolhe e indica o CVV, 188).
+
+**Tudo criptografado:**
+- **Na versão web:** a chave, as conversas, os sites e os ajustes ficam cifrados (AES-GCM) no navegador. Nada fica em
+  texto.
+- **A senha do app (opcional):** nada abre sem ela, nem para quem pegar o navegador aberto. Ela tranca sozinha depois
+  de 15 minutos sem uso; errar a senha espera mais a cada vez. Esqueceu? Não tem como recuperar: só apagando tudo.
+- **No terminal:** o `gemini-code testar` diz se o Android cifra o celular (cifra quando há senha ou PIN na tela de
+  bloqueio) e se a sua chave está cifrada com senha.
+
+**O site na web de verdade:**
+- **Pronto para hospedar:** o `gemini-code webapp exportar` agora leva os cabeçalhos de segurança para Netlify e
+  Cloudflare (`_headers`), o `.nojekyll` do GitHub Pages e um README.
+- **Proteção extra:** o app se recusa a rodar dentro da página de outro site.
+- **O endereço:** `https://nejo27275-maker.github.io/`, num repositório público com só os arquivos da versão web. O
+  GitHub não deixou o app do Claude criar o repositório: você cria uma vez, e o envio é comigo.
+
+**Corrigido:**
+- **O pedido melhorado com título em negrito:** "**Prompt melhorado:**" não era limpo (o teste novo achou).
+
+**Testado:**
+- **Testes novos:** o melhorador, a conversa encerrada, o cofre com a senha e a migração, as linhas novas do
+  `testar`, e o chat do terminal com `/nova` (os números em `docs/DELIVERY_v0.74.0.md`).
+- **Num Chromium:**
+  - a versão web: o melhorado, a encerrada (também depois de recarregar), tudo cifrado no armazenamento, a senha certa
+    e a errada, trancar e "esqueci a senha";
+  - o chat do site: o ✨, o melhorado e a encerrada.
+- **Prints** no celular, claro e escuro.
+- **Não testado:**
+  - contra o Gemini de verdade (a rede deste ambiente não chega lá);
+  - num celular;
+  - a publicação no GitHub Pages ainda depende do repositório que você cria.
+
 ## 0.73.0 — a versão web, as chaves só de escrita, o modo Ultra, a conversa segura, continuar depois de erro e o teste de verdade
 
 Você pediu a versão web de verdade, pôr a chave pelo site, uma aba especial em que a chave, depois de escrita, nem o

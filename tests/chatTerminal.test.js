@@ -50,6 +50,19 @@ async function modeloFalso(t) {
         return;
       }
       if (ultima.role === 'tool') { eventos.push('depois da ferramenta'); ev({ choices: [{ delta: { content: 'feito' } }] }); res.end('data: [DONE]\n\n'); return; }
+      // v0.74.0: a IA ofendida encerra (a marca chega partida em pedaços); depois, uma conversa nova responde na hora
+      if (ultima.role === 'user' && /ofensa-de-teste/.test(String(ultima.content || ''))) {
+        eventos.push('encerrou');
+        for (const p of ['Peço respeito. Vou encerrar esta conversa por aqui. [ENCER', 'RAR CONV', 'ERSA]']) ev({ choices: [{ delta: { content: p } }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
+      if (ultima.role === 'user' && String(ultima.content || '') === 'oi de novo') {
+        eventos.push(`respondeu com ${msgs.filter((m) => m.role === 'user').length} fala(s) na conversa`);
+        ev({ choices: [{ delta: { content: 'olá de novo' } }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       const m = /comando:\s*(.+)$/.exec(String(ultima.content || ''));
       if (m) {
         eventos.push(`pede run_shell`);
@@ -235,6 +248,25 @@ test('chat no terminal: um erro depois de uma ferramenta guarda o que foi feito;
   chat.escrever('continue\r');
   await chat.esperar(/continuei com o que a ferramenta devolveu/, 15000, pos);
   assert.deepEqual(modelo.eventos, ['pede run_shell', 'quebrou', 'continuou com a ferramenta na conversa'], 'o resultado do comando continuou na conversa');
+  chat.escrever('\x04');
+  assert.equal(await chat.esperarSair(5000), true);
+});
+
+test('chat no terminal: a IA ofendida encerra a conversa — a marca não aparece; nada mais vai até o /nova (v0.74.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta);
+  let pos = await chat.esperar(/você> /, 20000);
+  chat.escrever('ofensa-de-teste\r');
+  pos = await chat.esperar(/Vou encerrar esta conversa por aqui\.[\s\S]*Esta conversa foi encerrada porque a IA foi ofendida[\s\S]*Digite \/nova\.[\s\S]*você> /, 15000, pos);
+  assert.ok(!chat.tela().includes('ENCERRAR'), 'a marca nunca aparece');
+  chat.escrever('oi de novo\r');
+  pos = await chat.esperar(/Esta conversa foi encerrada[\s\S]*Digite \/nova\.[\s\S]*você> /, 10000, pos);
+  assert.deepEqual(modelo.eventos, ['encerrou'], 'o modelo não foi chamado de novo');
+  chat.escrever('/nova\r');
+  pos = await chat.esperar(/conversa nova[\s\S]*você> /, 10000, pos);
+  chat.escrever('oi de novo\r');
+  await chat.esperar(/olá de novo/, 15000, pos);
+  assert.deepEqual(modelo.eventos, ['encerrou', 'respondeu com 1 fala(s) na conversa'], 'a conversa nova começa do zero');
   chat.escrever('\x04');
   assert.equal(await chat.esperarSair(5000), true);
 });

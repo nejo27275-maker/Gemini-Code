@@ -179,6 +179,8 @@ const DEFAULT_CONFIG = {
   filtroPalavroes: true,
   // v0.73.0: o modelo do modo Ultra ('' = o "pro" mais novo que a chave enxerga; src/ultra.js)
   modeloUltra: '',
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, todo pedido do chat fica mais claro antes de ir
+  melhorarPedido: true,
   // v0.45.0: sandbox do run_shell (src/sandbox.js, Linux com bubblewrap). 'auto': comando que roda sem você
   // aprovar na hora (confirmShell:false, regra "permitir", rotina) roda isolado; 'sempre': todos; 'off': nenhum.
   // shellSandboxRede: a sandbox tem internet? pastasGravaveis: pastas além do projeto onde o agente grava sem

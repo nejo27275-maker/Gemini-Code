@@ -193,7 +193,9 @@ function podarHistorico(convo) {
 // também (quem pergunta é o sistema, não o modelo). As marcas saem do texto, inclusive no meio do streaming.
 const MARCA_CONCLUIDA = '[TAREFA CONCLUÍDA]';
 const MARCA_PRECISA = '[PRECISO DE VOCÊ]';
-const RE_MARCAS = /\[\s*(TAREFA\s+CONCLU[IÍ]DA|PRECISO\s+DE\s+VOC[EÊ])\s*\]/gi;
+// v0.74.0: e a de encerrar a conversa (a IA foi ofendida; src/site/publico/seguranca-nucleo.js), em qualquer modo
+const MARCA_ENCERRAR = '[ENCERRAR CONVERSA]';
+const RE_MARCAS = /\[\s*(TAREFA\s+CONCLU[IÍ]DA|PRECISO\s+DE\s+VOC[EÊ]|ENCERRAR\s+CONVERSA)\s*\]/gi;
 const MAX_CONTINUACOES_ATE_TERMINAR = 25;
 const PASSOS_ATE_TERMINAR = 400;
 const INSTRUCAO_ATE_TERMINAR = 'MODO ATÉ TERMINAR (a pessoa ligou): trabalhe sozinho até a tarefa estar completa. Não pare no ' +
@@ -206,18 +208,23 @@ const CONTINUAR_ATE_TERMINAR = '[modo até terminar] Você parou sem marcar a ta
   'sem repetir o que já fez nem pedir confirmação. Se ela já está pronta, confira o resultado e termine com ' +
   `${MARCA_CONCLUIDA}; se só a pessoa pode destravar, diga o quê e termine com ${MARCA_PRECISA}.`;
 
-/** Tira as marcas do texto. @returns {{ limpo: string, marca: 'concluida'|'precisa'|null }} (a última marca vale) */
+/**
+ * Tira as marcas do texto. @returns {{ limpo: string, marca: 'concluida'|'precisa'|'encerrar'|null }} (a última marca
+ * vale; a de encerrar vale sobre as outras)
+ */
 function marcaDoFim(texto) {
   let marca = null;
+  let encerrar = false;
   const limpo = String(texto || '').replace(RE_MARCAS, (m, qual) => {
-    marca = /^TAREFA/i.test(qual) ? 'concluida' : 'precisa';
+    if (/^ENCERRAR/i.test(qual)) encerrar = true;
+    else marca = /^TAREFA/i.test(qual) ? 'concluida' : 'precisa';
     return '';
   }).replace(/[ \t]+$/gm, '').trimEnd();
-  return { limpo, marca };
+  return { limpo, marca: encerrar ? 'encerrar' : marca };
 }
 
 const semAcento = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const INICIOS_DE_MARCA = ['TAREFA CONCLUIDA]', 'PRECISO DE VOCE]'];
+const INICIOS_DE_MARCA = ['TAREFA CONCLUIDA]', 'PRECISO DE VOCE]', 'ENCERRAR CONVERSA]'];
 /** O texto depois do último "[" ainda pode virar uma marca? ("[TAREFA CONC", "[PRECISO DE V") */
 function podeVirarMarca(resto) {
   if (resto.length > 24 || resto.includes(']')) return false;
@@ -316,7 +323,8 @@ async function runOnce(userMessage, opts = {}) {
   // o modo até terminar é do pedido da pessoa: um subagente não fica "continuando" sozinho
   const ateTerminar = opts.ateTerminar === true && !dentroDeSubagente;
   const maxSteps = opts.maxSteps !== undefined ? opts.maxSteps : (ateTerminar ? PASSOS_ATE_TERMINAR : 60);
-  const filtro = ateTerminar && typeof opts.onText === 'function' ? filtrarMarcas(opts.onText) : null;
+  // v0.74.0: as marcas saem do texto em qualquer modo (a de encerrar a conversa pode vir em qualquer resposta)
+  const filtro = typeof opts.onText === 'function' ? filtrarMarcas(opts.onText) : null;
   const onText = filtro ? filtro.escrever : opts.onText;
   const systemInstruction = buildSystemInstructionFn(extraSystemInstruction) +
     (inicio.texto ? `\n\nContexto adicionado pelo hook SessionStart do usuário:\n${inicio.texto}` : '') +
@@ -387,8 +395,17 @@ async function runOnce(userMessage, opts = {}) {
 
     const calls = response.functionCalls ? response.functionCalls() : [];
     if (!calls || calls.length === 0) {
-      const fim = ateTerminar ? marcaDoFim(response.text()) : { limpo: response.text(), marca: null };
+      // fora do modo até terminar, o texto só perde a marca de encerrar (o resto vai como veio)
+      const bruto = response.text();
+      const seg = require('./seguranca');
+      const fim = ateTerminar ? marcaDoFim(bruto) : seg.encerrou(bruto) ? { limpo: seg.semMarcaEncerrar(bruto), marca: 'encerrar' } : { limpo: bruto, marca: null };
       const text = fim.limpo;
+      // v0.74.0: a IA encerrou a conversa (foi ofendida): a marca fica no histórico (é ela que mantém a conversa
+      // encerrada, até ao reabrir), sem hook Stop nem continuação
+      if (fim.marca === 'encerrar') {
+        convo.push({ role: 'model', parts: [{ text: `${text}\n\n${MARCA_ENCERRAR}`.trim() }] });
+        return fechar({ text, history: convo, encerrada: true });
+      }
       convo.push({ role: 'model', parts: [{ text }] });
       // v0.41.0: hook Stop com código 2 obriga a continuar (ex.: "os testes não passaram"), até 3 vezes.
       const parada = !dentroDeSubagente && continuacoesStop < MAX_CONTINUACOES_STOP ? hooks.executar('Stop', { extra: { resposta: text } }) : null;
@@ -531,5 +548,5 @@ async function runOnce(userMessage, opts = {}) {
 
 module.exports = {
   runOnce, buildSystemInstruction, podarHistorico, cortarResultado, AVISO_INTERROMPIDO, AVISO_ERRO,
-  marcaDoFim, filtrarMarcas, MARCA_CONCLUIDA, MARCA_PRECISA, CONTINUAR_ATE_TERMINAR, MAX_CONTINUACOES_ATE_TERMINAR, PASSOS_ATE_TERMINAR,
+  marcaDoFim, filtrarMarcas, MARCA_CONCLUIDA, MARCA_PRECISA, MARCA_ENCERRAR, CONTINUAR_ATE_TERMINAR, MAX_CONTINUACOES_ATE_TERMINAR, PASSOS_ATE_TERMINAR,
 };

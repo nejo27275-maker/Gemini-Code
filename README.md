@@ -91,6 +91,18 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Melhorar o pedido, tudo criptografado e a conversa encerrada — v0.74.0
+
+- **Melhorar o pedido (automático):** antes de ir para a IA, o seu pedido fica mais claro e completo. A IA recebe o
+  seu original junto, e ele sempre vale. O botão ✨ no chat do site, `/melhorar on|off` no terminal, os Ajustes na
+  versão web, ou `gemini-code config set-melhorar on|off`.
+- **A conversa encerrada:** se você ofender a IA de propósito, ela pede respeito; se continuar, ela encerra a conversa,
+  e só uma conversa nova continua (no terminal, `/nova`).
+- **Tudo criptografado na versão web:** a chave, as conversas e os sites. Com a senha do app, nada abre sem ela.
+- **Hospedar de verdade:** `gemini-code webapp exportar` deixa a pasta pronta para o GitHub Pages, o Netlify ou o
+  Cloudflare Pages (com os cabeçalhos de segurança).
+- Guia: `docs/WEB.md`.
+
 ## Versão web, chaves, Ultra, conversa segura e o teste de verdade — v0.73.0
 
 ```bash

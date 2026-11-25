@@ -27,6 +27,18 @@
 
   <main class="principal">
     <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <!-- v0.74.0: o app trancado pela senha do app (nada abre antes dela) -->
+    <section id="trava" class="painel cartao trava" aria-labelledby="t-trava" hidden>
+      <h2 id="t-trava">App trancado</h2>
+      <p id="trava-motivo" class="explica">A sua chave e as suas conversas estão criptografadas neste aparelho. Digite a senha do app para abrir.</p>
+      <form id="form-destrancar" class="linha" novalidate autocomplete="off">
+        <input id="senha-abrir" type="password" autocomplete="current-password" maxlength="200" placeholder="Senha do app" aria-label="Senha do app">
+        <button id="btn-destrancar" class="botao primario" type="submit">Abrir</button>
+      </form>
+      <p id="trava-erro" class="erro" role="status" aria-live="polite"></p>
+      <button id="btn-esqueci" class="botao perigo" type="button">Esqueci a senha: apagar tudo deste aparelho</button>
+    </section>
     <p id="sem-chave" class="aviso" hidden>Para começar, ponha a sua chave do Gemini na aba <strong>Chave</strong> (é grátis em aistudio.google.com/apikey).</p>
 
     <!-- a conversa -->
@@ -36,6 +48,10 @@
       <div id="caixa-continuar" class="continuar" hidden>
         <p id="erro-conversa" class="erro"></p>
         <button id="btn-continuar" class="botao primario" type="button">Continuar</button>
+      </div>
+      <div id="caixa-encerrada" class="encerrada" role="status" hidden>
+        <p>Esta conversa foi encerrada porque a IA foi ofendida. Para continuar, comece uma conversa nova.</p>
+        <button id="btn-nova-encerrada" class="botao primario" type="button">Começar uma conversa nova</button>
       </div>
       <form id="form-conversa" class="compor" novalidate>
         <textarea id="texto" rows="2" maxlength="20000" placeholder="Escreva aqui…" aria-label="A sua mensagem"></textarea>
@@ -72,6 +88,7 @@
           <button id="site-desfazer" class="botao discreto" type="button">Voltar à versão anterior</button>
         </div>
         <p id="site-versao" class="explica"></p>
+        <details id="site-melhorado" class="melhorado" hidden><summary>Pedido melhorado</summary><p id="site-melhorado-texto"></p></details>
         <iframe id="site-previa" class="previa" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Prévia do site"></iframe>
         <p class="explica">Na prévia o site roda isolado: não vê a sua chave nem os dados deste app, e não acessa a internet (só imagens e fontes).</p>
         <form id="form-mudar" class="compor linha" novalidate>
@@ -89,8 +106,23 @@
         <input id="chave" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="200" placeholder="Cole a chave (começa com AIza)" aria-label="A chave do Gemini">
         <button id="btn-guardar-chave" class="botao primario" type="button">Guardar</button>
       </div>
-      <p class="explica">Pegue grátis em <strong>aistudio.google.com/apikey</strong>. Depois de guardada, ela <strong>não aparece mais — nem para você</strong>: fica cifrada neste aparelho, com uma chave do próprio navegador que não sai dele, e só vai para o Google, dentro de cada pedido. Para trocar, cole outra.</p>
+      <p class="explica">Pegue grátis em <strong>aistudio.google.com/apikey</strong>. Depois de guardada, ela <strong>não aparece mais — nem para você</strong>: fica cifrada neste aparelho e só vai para o Google, dentro de cada pedido. Para trocar, cole outra.</p>
       <button id="btn-apagar-chave" class="botao perigo" type="button" hidden>Apagar a chave deste aparelho</button>
+
+      <!-- v0.74.0: a senha do app -->
+      <h2 id="t-senha" class="subtitulo">Senha do app (opcional)</h2>
+      <p id="senha-estado" class="chave-estado"></p>
+      <form id="form-senha" class="formulario" novalidate autocomplete="off">
+        <label class="campo" id="campo-senha-atual" hidden><span>Senha atual</span><input id="senha-atual" type="password" autocomplete="current-password" maxlength="200"></label>
+        <label class="campo"><span>Nova senha (8 ou mais; uma frase é melhor)</span><input id="senha-nova" type="password" autocomplete="new-password" maxlength="200"></label>
+        <label class="campo"><span>Repita a nova senha</span><input id="senha-repetir" type="password" autocomplete="new-password" maxlength="200"></label>
+        <div class="acoes">
+          <button id="btn-senha" class="botao primario" type="submit">Pôr a senha</button>
+          <button id="btn-trancar" class="botao" type="button" hidden>Trancar agora</button>
+          <button id="btn-tirar-senha" class="botao discreto" type="button" hidden>Tirar a senha</button>
+        </div>
+      </form>
+      <p class="explica">Tudo o que o app guarda (a chave, as conversas e os sites) fica criptografado neste aparelho. <strong>Com a senha</strong>, nada abre sem ela, nem para quem pegar este navegador aberto, e o app tranca sozinho depois de 15 minutos sem uso. <strong>Esqueceu? Não tem como recuperar</strong>: só apagando tudo deste aparelho.</p>
     </section>
 
     <!-- ajustes -->
@@ -101,7 +133,11 @@
         <label class="opcao"><input type="radio" name="seguranca" value="padrao" checked> <span><strong>Padrão</strong>: o Gemini bloqueia ofensa, ódio e conteúdo sexual.</span></label>
         <label class="opcao"><input type="radio" name="seguranca" value="familia"> <span><strong>Família</strong>: bloqueia mais (pode recusar algumas coisas inocentes).</span></label>
         <label class="opcao"><input id="filtro" type="checkbox" checked> <span>Esconder palavrões no que aparece</span></label>
-        <p class="explica">Em qualquer caso, a IA segue as regras de respeito: nada de palavrão, ofensa ou ajuda para machucar alguém.</p>
+        <p class="explica">Em qualquer caso, a IA segue as regras de respeito: nada de palavrão, ofensa ou ajuda para machucar alguém. Se ela for ofendida de propósito, pede respeito e, se continuar, encerra a conversa (você continua numa conversa nova).</p>
+      </fieldset>
+      <fieldset class="grupo">
+        <legend>Melhorar o pedido</legend>
+        <label class="opcao"><input id="melhorar" type="checkbox" checked> <span>✨ Melhorar cada pedido automaticamente: antes de ir para a IA, ele fica mais claro e completo (o seu original vai junto e sempre vale). Gasta um pedido curto do modelo rápido.</span></label>
       </fieldset>
       <fieldset class="grupo">
         <legend>Modelos</legend>
@@ -115,6 +151,7 @@
 </div>
 <script src="comum.js"></script>
 <script src="seguranca-nucleo.js"></script>
+<script src="melhorar-nucleo.js"></script>
 <script src="web-nucleo.js"></script>
 <script src="web.js"></script>
 </body>

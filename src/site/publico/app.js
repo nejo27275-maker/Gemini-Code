@@ -557,6 +557,8 @@
       const res = await api('/api/conversa', { texto, ...(ateTerminar ? { ateTerminar: true } : {}) });
       if (!res.ok) {
         const erro = await res.json().catch(() => ({}));
+        // v0.74.0: a conversa foi encerrada (a IA foi ofendida): o aviso, e o botão "Nova conversa" continua ali
+        if (erro.encerrada) { avisarEncerrada(); throw Object.assign(new Error(erro.erro), { encerrada: true }); }
         throw new Error(erro.erro || `HTTP ${res.status}`);
       }
       for await (const ev of G.eventos(res)) {
@@ -579,6 +581,7 @@
         else if (ev.tipo === 'resposta') {
           resposta = ev.texto;
           interrompida = Boolean(ev.interrompido);
+          if (ev.encerrada) avisarEncerrada();
           if (!interrompida) mostrarResposta(resposta);
           const selo = G.seloDoFim(ev.fim);
           if (selo && !interrompida) { const p = document.createElement('p'); p.className = 'selo'; p.textContent = selo; elResposta.append(p); }
@@ -586,7 +589,7 @@
         else if (ev.tipo === 'erro') { resposta = ev.texto; mostrarResposta(resposta); if (ev.chave) pedirChave('O Gemini recusou a chave (ou ela falta): cole a sua'); }
       }
     } catch (e) {
-      resposta = `Não consegui falar com o agente: ${e.message}`;
+      resposta = e && e.encerrada ? e.message : `Não consegui falar com o agente: ${e.message}`;
       mostrarResposta(resposta);
       estado('erro');
     } finally {
@@ -717,12 +720,19 @@
     pararFala();
     location.href = `/chat#t=${encodeURIComponent(token)}`;
   });
+  /** v0.74.0: a IA encerrou esta conversa (foi ofendida): o aviso fica à vista até a conversa nova. */
+  function avisarEncerrada() {
+    elAlerta.textContent = 'Esta conversa foi encerrada porque a IA foi ofendida. Para continuar, toque em "Nova conversa".';
+    elAlerta.hidden = false;
+    elPainel.hidden = false;
+  }
   $('btn-limpar').addEventListener('click', async () => {
     if (ocupado) return;
     try { await api('/api/limpar', {}); } catch { /* segue limpando a tela */ }
     elLista.textContent = '';
     elPainel.hidden = true;
     elOuvido.textContent = '';
+    elAlerta.hidden = true;
   });
   $('btn-sim').addEventListener('click', () => responder('s'));
   $('btn-nao').addEventListener('click', () => responder('n'));

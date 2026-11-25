@@ -164,6 +164,14 @@ function aplicar(sub, args, saveConfig) {
     saveConfig({ filtroPalavroes: a[0] === 'filtrar' });
     return a[0] === 'filtrar' ? 'Palavrões filtrados no que aparece (terminal e site).' : 'Palavrões não são mais filtrados no que aparece (as regras de respeito continuam valendo).';
   }
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): todo pedido do chat fica mais claro antes de ir para a IA
+  if (sub === 'set-melhorar') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-melhorar on|off   (on: todo pedido do chat e do site fica mais claro antes de ir para a IA — o padrão)';
+    saveConfig({ melhorarPedido: a[0] === 'on' });
+    return a[0] === 'on'
+      ? 'Melhorar o pedido: ligado. Antes de ir para a IA, cada pedido fica mais claro e completo (a IA recebe o seu original junto, e ele sempre vale).'
+      : 'Melhorar o pedido: desligado. Os pedidos vão como você escreveu.';
+  }
   if (sub === 'set-fallback-model') {
     saveConfig({ fallbackModel: a[0] || '' });
     return a[0] ? `Modelo reserva definido: ${a[0]}` : 'Modelo reserva desligado.';

@@ -176,3 +176,54 @@ test('a página Chaves no navegador: "Testar tudo" manda as caixas marcadas e mo
   assert.equal(await js(nav, 'document.getElementById("testar").disabled'), false);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+test('chat do site no navegador (v0.74.0): o ✨ manda melhorar (o pedido melhorado aparece embaixo, fechado); a conversa encerrada trava até a nova', { skip: pular, timeout: 120000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const Seg = require('../src/site/publico/seguranca-nucleo');
+  const M = require('../src/site/publico/melhorar-nucleo');
+  const pedidos = [];
+  const conversar = async (texto, o) => {
+    pedidos.push(texto);
+    if (/seu lixo/.test(texto)) {
+      o.onText('Peço respeito. Vou encerrar esta conversa por aqui.');
+      return { texto: 'Peço respeito. Vou encerrar esta conversa por aqui.', encerrada: true, historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: `Peço respeito. Vou encerrar esta conversa por aqui.\n\n${Seg.MARCA_ENCERRAR}` }] }] };
+    }
+    o.onText('Feito.');
+    return { texto: 'Feito.', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'Feito.' }] }] };
+  };
+  const melhorarPedido = async (texto) => (M.precisaMelhorar(texto) ? { texto: M.juntar(texto, 'Crie um site de uma página para a padaria, com cardápio e horário.'), melhorado: 'Crie um site de uma página para a padaria, com cardápio e horário.' } : { texto, melhorado: '' });
+  const s = site.criarServidorSite({ conversar, melhorarPedido, melhorarPadrao: () => true, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/chat'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.getElementById("btn-melhorar").getAttribute("aria-pressed") === "true"');
+  await mandar(nav, 'faz um site da padaria');
+  await esperar(nav, '!document.getElementById("app").dataset.ocupado && document.querySelector(".msg-voce details.melhorado")');
+  assert.equal(await js(nav, 'document.querySelector(".msg-voce .balao").textContent'), 'faz um site da padaria');
+  assert.equal(await js(nav, 'document.querySelector(".msg-voce details.melhorado p").textContent'), 'Crie um site de uma página para a padaria, com cardápio e horário.');
+  assert.equal(pedidos[0], M.juntar('faz um site da padaria', 'Crie um site de uma página para a padaria, com cardápio e horário.'));
+  // desligar o ✨ (fica lembrado neste navegador): o próximo vai como foi escrito
+  await clicar(nav, 'btn-melhorar');
+  assert.equal(await js(nav, 'localStorage.getItem("gc-melhorar")'), '0');
+  await mandar(nav, 'faz outro site da padaria');
+  assert.equal(pedidos[1], 'faz outro site da padaria');
+  // recarregando: o histórico mostra o melhorado de novo; o ✨ continua desligado
+  await js(nav, 'window.__antiga = true; location.reload()');
+  await esperar(nav, '!window.__antiga && document.querySelectorAll(".msg-voce").length === 2');
+  assert.equal(await js(nav, 'document.querySelectorAll("details.melhorado").length'), 1);
+  assert.equal(await js(nav, 'document.getElementById("btn-melhorar").getAttribute("aria-pressed")'), 'false');
+  // a IA encerra: o aviso, a caixa travada; recarregar não destrava; só a conversa nova
+  await mandar(nav, 'seu lixo');
+  await esperar(nav, 'document.querySelector(".msg-encerrada") !== null');
+  assert.equal(await js(nav, 'document.getElementById("texto").disabled'), true);
+  assert.ok(!(await js(nav, 'document.body.innerText')).includes('ENCERRAR'));
+  await js(nav, 'window.__antiga = true; location.reload()');
+  await esperar(nav, '!window.__antiga && document.querySelector(".msg-encerrada") !== null');
+  assert.equal(await js(nav, 'document.getElementById("texto").disabled'), true);
+  await js(nav, 'document.querySelector(".msg-encerrada button").click()');
+  await esperar(nav, 'document.querySelector(".msg-encerrada") === null && !document.getElementById("texto").disabled');
+  await mandar(nav, 'oi');
+  assert.equal(pedidos.at(-1), 'oi');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});

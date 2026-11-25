@@ -455,7 +455,7 @@ function paraExibicao(historico, { max = 200, filtrar = false } = {}) {
   const out = [];
   let agente = null;
   const fecharAgente = () => {
-    if (agente && (agente.texto || agente.ferramentas.length || agente.interrompido || agente.erro)) out.push(agente);
+    if (agente && (agente.texto || agente.ferramentas.length || agente.interrompido || agente.erro || agente.encerrada)) out.push(agente);
     agente = null;
   };
   for (const m of Array.isArray(historico) ? historico : []) {
@@ -469,14 +469,19 @@ function paraExibicao(historico, { max = 200, filtrar = false } = {}) {
       if (t.startsWith('[...histórico do meio da conversa foi omitido')) { out.push({ quem: 'aviso', texto: 'O meio desta conversa foi resumido para caber.' }); continue; }
       // o que o servidor juntou ao pedido (o contexto do hook, o design aberto) não é fala da pessoa
       const cortes = [t.indexOf(MARCA_HOOK), t.indexOf(MARCA_DESIGN), t.indexOf(MARCA_XADREZ), t.indexOf(MARCA_BIBLIA), t.indexOf(MARCA_AUTOMACAO), t.indexOf(MARCA_TREINO), t.indexOf(MARCA_MUSICA)].filter((i) => i >= 0);
-      out.push({ quem: 'voce', texto: cortes.length ? t.slice(0, Math.min(...cortes)) : t });
+      // v0.74.0: o pedido melhorado vai junto para a IA, mas a fala é o que a pessoa escreveu (o melhorado, à parte)
+      const { original, melhorado } = require('./publico/melhorar-nucleo').separar(cortes.length ? t.slice(0, Math.min(...cortes)) : t);
+      out.push({ quem: 'voce', texto: original, ...(melhorado ? { melhorado } : {}) });
     } else if (m.role === 'model') {
       if (!agente) agente = { quem: 'agente', texto: '', ferramentas: [] };
       for (const p of m.parts) {
         const nome = p && p.functionCall && p.functionCall.name;
         if (nome && agente.ferramentas.length < 20 && !agente.ferramentas.includes(String(nome).slice(0, 80))) agente.ferramentas.push(String(nome).slice(0, 80));
       }
-      const t = textos.join('').trim();
+      let t = textos.join('').trim();
+      // v0.74.0: a resposta com que a IA encerrou a conversa: a marca não aparece, a mensagem fica marcada
+      const seg = require('../seguranca');
+      if (seg.encerrou(t)) { agente.encerrada = true; t = seg.semMarcaEncerrar(t); }
       if (t === AVISO_INTERROMPIDO) agente.interrompido = true;
       else if (t === AVISO_ERRO) agente.erro = true;
       else if (t) agente.texto = agente.texto ? `${agente.texto}\n\n${t}` : t;
@@ -489,6 +494,7 @@ function paraExibicao(historico, { max = 200, filtrar = false } = {}) {
     const limpo = semControlesInvisiveis(String(x.texto)).slice(0, 50000);
     const y = { ...x, texto: filtrar && x.quem === 'agente' ? filtrarPalavroes(limpo) : limpo };
     if (y.quem === 'agente' && !y.ferramentas.length) delete y.ferramentas;
+    if (y.melhorado) y.melhorado = semControlesInvisiveis(String(y.melhorado)).slice(0, 4000);
     return y;
   });
 }
@@ -668,6 +674,7 @@ function modeloDoSite(cfg) {
 function conversarComAgente({ aliado = null, runOnce = (...a) => require('../agent').runOnce(...a), loadConfig = () => require('../config').loadConfig(), modeloUltra = (cfg) => require('../ultra').modeloUltra(cfg) } = {}) {
   const resultado = (r) => ({
     texto: r.text, historico: r.history, ...(r.interrompido ? { interrompido: true } : {}), ...(r.fim ? { fim: r.fim } : {}),
+    ...(r.encerrada ? { encerrada: true } : {}), // v0.74.0: a IA encerrou a conversa (foi ofendida)
   });
   // v0.51.0: `imagens` — as fotos que a pessoa mandou pela página, para o modelo ver (como o /imagem do terminal)
   // v0.52.0: `ateTerminar`/`onContinuar` — o modo até terminar (src/agent.js)
@@ -755,6 +762,9 @@ function criarServidorSite({
   filtroPalavroesLigado = () => { try { return require('../seguranca').filtroLigado(require('../config').loadConfig()); } catch { return true; } },
   // v0.73.0: o "Testar tudo" da página Chaves (src/testeReal.js)
   testarTudo = (opcoes, deps) => require('../testeReal').testarTudo(opcoes, deps),
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js) e se ele começa ligado (config melhorarPedido)
+  melhorarPedido = (texto, o) => require('../melhorarPedido').melhorar(texto, o),
+  melhorarPadrao = () => { try { return require('../melhorarPedido').ligado(require('../config').loadConfig()); } catch { return true; } },
   sugestoes = null,
   aliados = null,
   ouvirNoAparelho = ouvirPadrao(),
@@ -1052,7 +1062,9 @@ function criarServidorSite({
       try { const e = chaves.estado(); chave = { configurada: Boolean(e.configurada), precisa: Boolean(e.precisa) }; } catch { /* sem config: nada a pedir */ }
       return json(res, 200, {
         mensagens: comMidias(paraExibicao(historico, { filtrar: filtroPalavroesLigado() })), ocupado, aliado: atual.nome, conversa: retratoDaConversa(),
-        chave, ateTerminarPadrao: Boolean(ateTerminarPadrao()),
+        chave, ateTerminarPadrao: Boolean(ateTerminarPadrao()), melhorarPadrao: Boolean(melhorarPadrao()),
+        // v0.74.0: a IA encerrou esta conversa (foi ofendida): só uma conversa nova aceita mensagens
+        ...(require('../seguranca').historicoEncerrado(historico) ? { encerrada: true } : {}),
         ...(atual.sugestoes.length ? { sugestoes: atual.sugestoes } : {}),
         ...(aliados ? { aliados: listaDeAliados() } : {}),
         ouvirNoAparelho: await podeOuvirNoAparelho(),
@@ -1838,6 +1850,8 @@ function criarServidorSite({
     }
     if ((!escrito && !anexos.length) || escrito.length > MAX_TEXTO) return json(res, 400, { erro: `mensagem vazia ou longa demais (máx. ${MAX_TEXTO})` });
     if (ocupado) return json(res, 409, { erro: 'ainda estou respondendo a mensagem anterior' });
+    // v0.74.0: a IA encerrou esta conversa (foi ofendida): para continuar, só numa conversa nova
+    if (require('../seguranca').historicoEncerrado(historico)) return json(res, 409, { erro: require('../seguranca').AVISO_ENCERRADA, encerrada: true });
     // v0.63.0: enquanto uma automação roda, as confirmações viram "não" (suspenderPerguntas): uma conversa agora
     // teria as perguntas dela recusadas sem a pessoa ver
     if (rodandoAutomacao) return json(res, 409, { erro: 'uma automação está rodando: espere ela terminar (ou toque em Parar)' });
@@ -1903,7 +1917,12 @@ function criarServidorSite({
     const sufixo = anexos.length
       ? `[arquivos que enviei pela página: ${anexos.map((id) => { const m = midias.get(id); return `${relativo(m.caminho)} (${ROTULO_MIDIA[m.midia]}, ${tamanhoLegivel(m.tamanho)})`; }).join('; ')}]`
       : '';
-    const texto = (escrito && sufixo ? `${escrito}\n\n${sufixo}` : escrito || sufixo) + (design ? design.sufixo : '') + (xadrez ? xadrez.sufixo : '') + (bibliaCtx ? bibliaCtx.sufixo : '') + (automacaoCtx ? automacaoCtx.sufixo : '') + (treinoCtx ? treinoCtx.sufixo : '') + (musicaCtx ? musicaCtx.sufixo : '');
+    const pessoa = escrito && sufixo ? `${escrito}\n\n${sufixo}` : escrito || sufixo;
+    const contextos = (design ? design.sufixo : '') + (xadrez ? xadrez.sufixo : '') + (bibliaCtx ? bibliaCtx.sufixo : '') + (automacaoCtx ? automacaoCtx.sufixo : '') + (treinoCtx ? treinoCtx.sufixo : '') + (musicaCtx ? musicaCtx.sufixo : '');
+    // v0.74.0: com o "Melhorar o pedido", o melhorado entra depois do que a pessoa escreveu (e antes dos contextos)
+    const textoSemMelhora = pessoa + contextos;
+    let texto = textoSemMelhora;
+    const melhorarAgora = corpo.melhorar === true && Boolean(escrito);
     // no máximo ~15 MB de fotos por mensagem para o modelo (o pedido tem limite); as outras ele recebe só pelo caminho
     const { lerImagem, MAX_BYTES } = require('../imagens');
     const imagens = [];
@@ -2010,6 +2029,20 @@ function criarServidorSite({
     };
     const soltarFiltro = () => { if (filtro && andamento) mostrarParcial(filtro.fim()); };
     try {
+      // v0.74.0: melhora o pedido antes (um pedido curto ao modelo rápido); falhou, vai como a pessoa escreveu
+      if (melhorarAgora) {
+        enviar({ tipo: 'estado', estado: 'melhorando' });
+        let m = null;
+        try { m = await melhorarPedido(escrito, { signal: ctrl.signal }); } catch { m = null; }
+        if (m && m.melhorado && !ctrl.signal.aborted) {
+          const M = require('./publico/melhorar-nucleo');
+          texto = M.juntar(pessoa, m.melhorado) + contextos;
+          enviar({ tipo: 'melhorado', texto: semControlesInvisiveis(String(m.melhorado)).slice(0, 4000) });
+        } else if (m && m.motivo && m.motivo !== 'parado' && !m.indisponivel) {
+          enviar({ tipo: 'melhorado', texto: '', motivo: semControlesInvisiveis(String(m.motivo)).slice(0, 200) });
+        }
+        enviar({ tipo: 'estado', estado: 'pensando' });
+      }
       const r = await atual.conversar(texto, {
         historico,
         onText: (t) => {
@@ -2031,7 +2064,7 @@ function criarServidorSite({
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;
         if (anexos.length || gerados.length) {
-          turnos.push({ texto, sufixo, anexos, gerados: [...gerados] });
+          turnos.push({ texto: textoSemMelhora, sufixo, anexos, gerados: [...gerados] });
           if (turnos.length > 200) turnos.shift();
         }
         // v0.65.0: a conversa fica guardada (a lista do lado, como no ChatGPT)
@@ -2043,7 +2076,9 @@ function criarServidorSite({
       enviar({
         tipo: 'resposta', texto: filtro ? seguranca.filtrarPalavroes(final) : final,
         ...(r && r.interrompido ? { interrompido: true } : {}), ...(r && r.fim ? { fim: r.fim } : {}),
+        ...(r && r.encerrada ? { encerrada: true } : {}),
       });
+      if (r && r.encerrada) log('[site] a IA encerrou a conversa (foi ofendida): só uma conversa nova continua');
     } catch (e) {
       const msg = e && e.message ? e.message : String(e);
       // v0.73.0: o que o agente já fez até o erro fica na conversa (com a marca de interrompido), e o "Continuar" da

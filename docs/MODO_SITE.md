@@ -105,6 +105,14 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
   de novo.
 - **Instalar do zero ou consertar:** `pkg upgrade -y` sozinho, e depois `bash ~/gemini-code/install.sh` (veja o README).
 
+## Melhorar o pedido e a conversa encerrada (v0.74.0)
+
+- **✨ Melhorar o pedido:** o botão ao lado da caixa (ligado por padrão; fica lembrado neste navegador). Antes de ir
+  para a IA, o seu pedido fica mais claro e completo; o melhorado aparece embaixo da sua mensagem, fechado.
+- **A conversa encerrada:** se a IA for ofendida de propósito e a ofensa continuar, ela encerra a conversa: a caixa
+  trava e aparece o botão **Começar uma conversa nova**. Recarregar ou reabrir pela lista não destrava.
+- Guia: `docs/WEB.md`.
+
 ## A página Chaves, o modo Ultra e o Continuar (v0.73.0)
 
 - **A página Chaves** (`gemini-code chaves`, ou o link "Chaves" na lista do chat e no "Meu dia"): a chave do Gemini e

@@ -83,6 +83,7 @@ function montar(extra = {}) {
     notificar: async (t, c) => { notas.push([t, c]); return 'enviada'; },
     estadoRotinas: () => ({ rodando: true, pid: 123 }),
     rotinasAtivas: () => 2,
+    lerPropriedade: async () => 'encrypted',
     plataforma: 'android',
     aoTestar: (r) => vistos.push(r),
     ...extra,
@@ -98,6 +99,7 @@ test('tudo funcionando: cada parte, na ordem, saindo aos poucos; o que gasta ou 
     ['Internet', 'ok'], ['Chave do Gemini', 'ok'], ['Modelo de sempre', 'ok'], ['Modo Ultra', 'pulado'],
     ['Google Gmail', 'ok'], ['Google Agenda', 'ok'], ['Google Tarefas', 'ok'], ['Google Drive', 'ok'],
     ['Previsão do tempo', 'ok'], ['Termux:API', 'ok'], ['Notificação', 'pulado'], ['Serviço de rotinas', 'ok'], ['ffmpeg', 'ok'], ['ImageMagick', 'ok'],
+    ['Criptografia do celular', 'ok'], ['Chave guardada', 'aviso'],
   ]);
   assert.deepEqual(m.vistos, lista, 'cada linha foi mostrada assim que saiu, na mesma ordem');
   assert.match(de(lista, 'Chave do Gemini').texto, /o Google aceitou \(3 modelos liberados para ela\)/, 'só os que geram texto');
@@ -128,7 +130,8 @@ test('tudo funcionando: cada parte, na ordem, saindo aos poucos; o que gasta ou 
     assert.ok(!p.url.includes('ya29'));
   }
   assert.ok(!JSON.stringify(lista).includes('ya29') && !JSON.stringify(lista).includes(CHAVE), 'nenhum segredo na saída');
-  assert.equal(T.resumo(lista), 'Resumo: 12 funcionando, 2 não testados.');
+  assert.equal(T.resumo(lista), 'Resumo: 13 funcionando, 1 com aviso, 2 não testados.');
+  assert.match(de(lista, 'Chave guardada').dica, /gemini-code config set-passphrase/);
 });
 
 test('--ultra e --notificar: a resposta do modelo do Ultra e a notificação de teste; sem cota para o pro, só um aviso', async () => {
@@ -298,7 +301,7 @@ test('uma etapa que trava vira "não terminou" (o que ela disser depois é ignor
   assert.equal(de(l2, 'Previsão do tempo').estado, 'ok');
   // quem mostra as linhas falhando não derruba o teste
   const m3 = montar({ aoTestar: () => { throw new Error('tela'); } });
-  assert.equal((await T.testarTudo({}, m3.deps)).length, 14);
+  assert.equal((await T.testarTudo({}, m3.deps)).length, 16);
 });
 
 test('o Google: não configurado, sem conectar, a entrada vencida (para tudo) e a API desligada de um serviço (só ele)', async () => {
@@ -439,4 +442,24 @@ test('gemini-code chaves: a página Chaves entra no site com a chave da sessão 
   const token = 'a'.repeat(32);
   assert.equal(sc.enderecoDe({ porta: 8765, token, pagina: '/chaves' }), `http://127.0.0.1:8765/chaves#t=${token}`);
   assert.equal(sc.enderecoDe({ porta: 8765, token, pagina: '/outra' }), `http://127.0.0.1:8765/chat#t=${token}`, 'uma página desconhecida vira o chat');
+});
+
+test('a criptografia (v0.74.0): a do celular pelo getprop do sistema, e a chave cifrada com senha ou não', async () => {
+  let lista = await T.testarTudo({}, montar({ lerPropriedade: async () => 'unencrypted' }).deps);
+  assert.equal(de(lista, 'Criptografia do celular').estado, 'aviso');
+  assert.match(de(lista, 'Criptografia do celular').dica, /bloqueio de tela/);
+  lista = await T.testarTudo({}, montar({ lerPropriedade: async () => { throw new Error('sem getprop'); } }).deps);
+  assert.equal(de(lista, 'Criptografia do celular').estado, 'pulado');
+  lista = await T.testarTudo({}, montar({ plataforma: 'linux' }).deps);
+  assert.equal(de(lista, 'Criptografia do celular'), undefined, 'fora do Android, não conta');
+  const m = montar();
+  m.deps.cfg = { ...m.deps.cfg, apiKeyLocked: { blob: 'x' } };
+  lista = await T.testarTudo({}, m.deps);
+  assert.deepEqual([de(lista, 'Chave guardada').estado, de(lista, 'Chave guardada').texto], ['ok', 'cifrada com a sua chave de segurança']);
+  const sem = montar();
+  sem.deps.cfg = { provider: 'llamacpp' };
+  lista = await T.testarTudo({}, sem.deps);
+  assert.equal(de(lista, 'Chave guardada'), undefined, 'sem chave nenhuma, nada a dizer');
+  // o getprop de verdade é o do sistema, com argv (nunca um shell)
+  assert.equal(require('../src/fusoHorario').GETPROP, '/system/bin/getprop');
 });

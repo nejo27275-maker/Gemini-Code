@@ -1,4 +1,4 @@
-/* Gemini Code Web (v0.73.0) — a versão para qualquer navegador */
+/* Gemini Code Web (v0.73.0; v0.74.0: a trava, a senha, o pedido melhorado e a conversa encerrada) — a versão para qualquer navegador */
 :root {
   --fundo: #f6f7f9; --superficie: #ffffff; --superficie-2: #eef1f5; --borda: #e2e5ea; --texto: #1c2026; --texto-2: #5d6673;
   --acento: #2563eb; --acento-texto: #ffffff; --ultra: #7c3aed; --alerta: #b45309; --alerta-fundo: #fef3c7; --perigo: #dc2626;
@@ -77,3 +77,18 @@ pre code { background: none; padding: 0; }
 .campo { display: grid; gap: 4px; margin: 6px 0; font-size: 14px; }
 .campo > span { color: var(--texto-2); }
 .campo select { border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 8px 10px; min-height: 40px; }
+
+/* v0.74.0 */
+.trava { max-width: 520px; margin: 24px auto; }
+.trava h2::before { content: "🔒 "; }
+.subtitulo { font-size: 16px; margin: 18px 0 6px; padding-top: 14px; border-top: 1px solid var(--borda); }
+.formulario { display: grid; gap: 4px; }
+.campo input { border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 8px 10px; min-height: 40px; width: 100%; }
+.melhorado { margin: 2px 4px 0; font-size: 13px; color: var(--texto-2); justify-self: end; max-width: 88%; }
+.melhorado summary { cursor: pointer; text-align: right; list-style: none; }
+.melhorado summary::-webkit-details-marker { display: none; }
+.melhorado summary::before { content: "✨ "; }
+.melhorado p { margin: 4px 0 0; padding: 8px 10px; border: 1px dashed var(--borda); border-radius: 12px; background: var(--superficie); color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
+.melhorado-falhou { justify-self: end; margin: 0 4px; font-size: 12px; color: var(--texto-2); }
+.encerrada { display: grid; gap: 8px; justify-items: center; text-align: center; margin: 6px 0 10px; padding: 12px 14px; border-radius: 14px; background: var(--alerta-fundo); color: var(--alerta); font-weight: 600; }
+.encerrada p { margin: 0; }

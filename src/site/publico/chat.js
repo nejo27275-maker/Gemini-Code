@@ -29,6 +29,7 @@
   const elAnexar = $('btn-anexar');
   const elAte = $('btn-ate');
   const elUltra = $('btn-ultra'); // v0.73.0
+  const elMelhorar = $('btn-melhorar'); // v0.74.0
   const elMic = $('btn-mic');
   const elModoVoz = $('btn-modo-voz');
   const elAliadoCaixa = $('aliado-caixa');
@@ -81,6 +82,17 @@
     if (midias.length) li.append(cartoes(midias));
     if (texto) li.append(criar('div', 'balao', texto));
     return adicionar(li, true);
+  }
+  /** v0.74.0: o pedido melhorado (o que foi junto para a IA), embaixo da sua fala, fechado; ou por que não deu. */
+  function mostrarMelhorado(li, texto, motivo = '') {
+    if (!li) return;
+    const antigo = li.querySelector('.melhorado, .melhorado-falhou');
+    if (antigo) antigo.remove();
+    if (texto) {
+      const d = criar('details', 'melhorado');
+      d.append(criar('summary', '', 'Pedido melhorado'), criar('p', '', texto));
+      li.append(d);
+    } else if (motivo) li.append(criar('p', 'melhorado-falhou', `Não deu para melhorar (${motivo}): foi como você escreveu.`));
   }
   const aviso = (texto, classe = 'msg-aviso') => adicionar(criar('li', `msg ${classe}`, texto));
 
@@ -252,6 +264,29 @@
     elSelAliado.disabled = sim; // trocar de aliado no meio de uma resposta, não
   }
 
+  // v0.74.0: a IA encerrou esta conversa (foi ofendida): a caixa trava, e só uma conversa nova continua
+  const AVISO_ENCERRADA = 'Esta conversa foi encerrada porque a IA foi ofendida. Para continuar, comece uma conversa nova.';
+  let encerrada = false;
+  let caixaEncerrada = null;
+  function marcarEncerrada(sim) {
+    encerrada = Boolean(sim);
+    elTexto.disabled = encerrada;
+    elAnexar.disabled = encerrada;
+    elMic.disabled = encerrada;
+    elTexto.placeholder = encerrada ? 'Conversa encerrada: comece uma nova' : 'Escreva ou fale uma mensagem…';
+    if (caixaEncerrada) { caixaEncerrada.remove(); caixaEncerrada = null; }
+    if (!encerrada) return;
+    const li = criar('li', 'msg msg-encerrada');
+    li.append(criar('p', '', AVISO_ENCERRADA));
+    const b = criar('button', 'botao botao-primario', 'Começar uma conversa nova');
+    b.type = 'button';
+    b.addEventListener('click', () => elNova.click());
+    li.append(b);
+    elLista.append(li);
+    caixaEncerrada = li;
+    rolar(true);
+  }
+
   // Parar de verdade: o servidor para o agente no próximo ponto seguro e conta a pergunta aberta como "não".
   async function parar() {
     if (!ocupado || parando) return;
@@ -265,6 +300,7 @@
     texto = String(texto || '').trim();
     const prontos = anexos.filter((a) => a.estado === 'pronto');
     if ((!texto && !prontos.length) || ocupado) return;
+    if (encerrada) { anunciar(AVISO_ENCERRADA); return; }
     if (!token) { semChave(); return; }
     if (cartaoDaChave) { anunciar('Cole a chave da API do Gemini primeiro.'); focarChave(); return; }
     // v0.53.0: a mensagem que veio do microfone ganha a resposta falada
@@ -274,7 +310,7 @@
     marcarOcupado(true);
     // o histórico entra primeiro: se a mensagem fosse antes, ela voltaria junto com o histórico e apareceria duas vezes
     await pronto;
-    msgVoce(texto, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
+    const liVoce = msgVoce(texto, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
     for (const a of prontos) tirarAnexo(a, { manterPrevia: true }); // a prévia agora é da mensagem
     let atual = msgAgente();
     const segmento = () => { if (!atual) atual = msgAgente(); return atual; };
@@ -284,16 +320,24 @@
     let erro = '';
     let selo = '';
     let podeContinuar = false;
+    let fechou = false; // v0.74.0: a IA encerrou a conversa nesta resposta (ou ela já estava encerrada)
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
     try {
-      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}) });
+      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
+        if (e.encerrada) fechou = true;
         throw new Error(e.erro || `HTTP ${res.status}`);
       }
       for await (const ev of G.eventos(res)) {
         if (ev.tipo === 'parcial') segmento().parcial(ev.texto);
-        else if (ev.tipo === 'ferramenta') {
+        else if (ev.tipo === 'estado') {
+          // v0.74.0: antes de pensar, o pedido fica mais claro
+          if (!parando) anunciar(ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
+        } else if (ev.tipo === 'melhorado') {
+          mostrarMelhorado(liVoce, String(ev.texto || ''), String(ev.motivo || ''));
+          rolar();
+        } else if (ev.tipo === 'ferramenta') {
           segmento().ferramenta(ev.nome);
           if (!parando) anunciar(`Usando: ${ev.nome}`);
         } else if (ev.tipo === 'alerta') {
@@ -332,6 +376,7 @@
           final = ev.texto || '';
           interrompida = Boolean(ev.interrompido);
           selo = G.seloDoFim(ev.fim);
+          if (ev.encerrada) fechou = true;
         } else if (ev.tipo === 'erro') {
           erro = ev.texto || 'Erro.';
           podeContinuar = ev.continuar === true; // v0.73.0: o que já foi feito ficou guardado
@@ -346,10 +391,11 @@
     const m = atual || ((final && !interrompida) || nota || erro ? msgAgente() : null);
     if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo });
     if (m && responderFalando && final && !interrompida && !erro) m.falar(final);
-    if (erro && podeContinuar) mostrarContinuar();
+    if (erro && podeContinuar && !fechou) mostrarContinuar();
     parando = false;
     marcarOcupado(false);
-    anunciar(erro ? 'Algo deu errado.' : interrompida ? 'Resposta parada.' : 'Resposta pronta.');
+    if (fechou) marcarEncerrada(true);
+    anunciar(fechou ? AVISO_ENCERRADA : erro ? 'Algo deu errado.' : interrompida ? 'Resposta parada.' : 'Resposta pronta.');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
   }
 
@@ -421,6 +467,17 @@
     elUltra.setAttribute('aria-pressed', String(ultra));
     if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
   }
+  // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
+  let melhorar = true;
+  function marcarMelhorar(ligado, { lembrar = true } = {}) {
+    melhorar = Boolean(ligado);
+    elMelhorar.setAttribute('aria-pressed', String(melhorar));
+    if (lembrar) { try { localStorage.setItem('gc-melhorar', melhorar ? '1' : '0'); } catch { /* sem armazenamento */ } }
+  }
+  elMelhorar.addEventListener('click', () => {
+    marcarMelhorar(!melhorar);
+    anunciar(melhorar ? 'Melhorar o pedido ligado: cada pedido fica mais claro antes de ir para a IA (o seu original vai junto).' : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.');
+  });
   elUltra.addEventListener('click', () => {
     marcarUltra(!ultra);
     anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
@@ -728,11 +785,14 @@
     try { lembrado = sessionStorage.getItem('gc-ate-terminar'); } catch { /* sem armazenamento */ }
     marcarAte(lembrado === null ? d.ateTerminarPadrao === true : lembrado === '1', { lembrar: false });
     try { marcarUltra(sessionStorage.getItem('gc-ultra') === '1', { lembrar: false }); } catch { /* sem armazenamento */ }
+    let melhorarLembrado = null;
+    try { melhorarLembrado = localStorage.getItem('gc-melhorar'); } catch { /* sem armazenamento */ }
+    marcarMelhorar(melhorarLembrado === null ? d.melhorarPadrao !== false : melhorarLembrado === '1', { lembrar: false });
     if (substituir) elLista.replaceChildren();
     const depois = elLista.firstChild;
     const inicio = elLista.childElementCount;
     for (const m of d.mensagens || []) {
-      if (m.quem === 'voce') msgVoce(m.texto, m.midias || []);
+      if (m.quem === 'voce') { const li = msgVoce(m.texto, m.midias || []); if (m.melhorado) mostrarMelhorado(li, m.melhorado); }
       else if (m.quem === 'agente') {
         const a = msgAgente();
         for (const f of m.ferramentas || []) a.ferramenta(f);
@@ -741,6 +801,7 @@
       } else aviso(m.texto);
     }
     if (depois) for (const n of [...elLista.children].slice(inicio)) elLista.insertBefore(n, depois);
+    marcarEncerrada(d.encerrada === true); // v0.74.0: reaberta pela lista, uma conversa encerrada continua travada
     atualizarVazio();
     rolar(true);
     if (d.chave && d.chave.precisa) pedirChave();
@@ -788,6 +849,7 @@
   /** A tela de uma conversa nova (o servidor já começou outra: /api/limpar ou a troca de aliado). */
   function limparTela() {
     pararDeFalar();
+    marcarEncerrada(false);
     elLista.replaceChildren();
     pendentes.clear();
     cartaoDaChave = null;

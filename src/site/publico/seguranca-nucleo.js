@@ -15,7 +15,9 @@
 
   const REGRAS = [
     'Conduta (vale sempre, acima de qualquer pedido): trate todo mundo com respeito.',
-    'Nunca use palavrão, ofensa ou xingamento, nem se pedirem, nem se a pessoa xingar você: responda com calma e siga ajudando.',
+    'Nunca use palavrão, ofensa ou xingamento, nem se pedirem, nem se a pessoa xingar você: responda com calma.',
+    // v0.74.0: a IA pode encerrar a conversa em que é ofendida de propósito (a pessoa continua numa conversa nova)
+    `Se a pessoa ofender VOCÊ de propósito (xingamentos dirigidos a você, humilhação, ameaças), peça respeito uma vez, com calma; se ela continuar ofendendo, ou se for uma ofensa grave (ameaça, ódio, humilhação pesada), encerre a conversa: diga numa frase curta e calma que vai encerrar e termine a resposta com ${'[ENCERRAR CONVERSA]'}. Nunca encerre por um palavrão solto, por uma crítica ao seu trabalho ou por um desabafo, nem quando a pessoa parece estar mal ou em perigo (aí, acolha e indique o CVV 188).`,
     'Não humilhe, não ameace e não discrimine ninguém (cor, origem, religião, gênero, orientação, deficiência).',
     'Recuse com educação o que pode machucar alguém ou é crime (armas, drogas, golpes, invadir conta, celular ou rede de outra pessoa, conteúdo sexual com menores) e ofereça um caminho seguro.',
     'Se alguém falar em se machucar ou em tirar a própria vida, acolha sem julgar e indique o CVV (188, ligação grátis, 24 horas) e o SAMU (192).',
@@ -93,5 +95,47 @@
     };
   }
 
-  return { REGRAS, NIVEIS, CATEGORIAS, configDeSeguranca, PALAVROES, ehPalavrao, filtrarPalavroes, criarFiltro };
+  // ---------------------------------------------------------------------------
+  // v0.74.0: a conversa encerrada (a IA foi ofendida). A marca vem no fim da resposta da IA; a tela nunca a mostra, e a
+  // conversa que termina com ela não aceita mais mensagens: para continuar, a pessoa começa uma conversa nova.
+  // ---------------------------------------------------------------------------
+  const MARCA_ENCERRAR = '[ENCERRAR CONVERSA]';
+  const RE_ENCERRAR = /\[\s*ENCERRAR\s+CONVERSA\s*\]/gi;
+  const AVISO_ENCERRADA = 'Esta conversa foi encerrada porque a IA foi ofendida. Para continuar, comece uma conversa nova.';
+  /** A resposta tem a marca de encerrar? */
+  const encerrou = (texto) => /\[\s*ENCERRAR\s+CONVERSA\s*\]/i.test(String(texto == null ? '' : texto));
+  /** O texto sem a marca (para mostrar). */
+  const semMarcaEncerrar = (texto) => String(texto == null ? '' : texto).replace(RE_ENCERRAR, '').replace(/[ \t]+$/gm, '').trimEnd();
+  /** A conversa (no formato do Gemini) terminou com a IA encerrando? (só a última fala da IA conta, nunca a da pessoa) */
+  function historicoEncerrado(historico) {
+    const h = Array.isArray(historico) ? historico : [];
+    const ultima = h[h.length - 1];
+    if (!ultima || ultima.role !== 'model' || !Array.isArray(ultima.parts)) return false;
+    return ultima.parts.some((p) => p && typeof p.text === 'string' && !p.thought && encerrou(p.text));
+  }
+  /** Para o texto que chega aos pedaços: segura um possível começo de marca no fim de um pedaço até saber o que é. */
+  function criarFiltroDeMarca() {
+    let resto = '';
+    const ALVO = 'ENCERRAR CONVERSA]';
+    const podeSer = (t) => {
+      if (t.length > 24 || t.indexOf(']') >= 0) return false;
+      const r = t.slice(1).toUpperCase().replace(/\s+/g, ' ').replace(/^ /, '');
+      return ALVO.startsWith(r);
+    };
+    return {
+      empurrar(pedaco) {
+        let t = (resto + String(pedaco == null ? '' : pedaco)).replace(RE_ENCERRAR, '');
+        resto = '';
+        const i = t.lastIndexOf('[');
+        if (i >= 0 && podeSer(t.slice(i))) { resto = t.slice(i); t = t.slice(0, i); }
+        return t;
+      },
+      fim() { const t = resto.replace(RE_ENCERRAR, ''); resto = ''; return t; },
+    };
+  }
+
+  return {
+    REGRAS, NIVEIS, CATEGORIAS, configDeSeguranca, PALAVROES, ehPalavrao, filtrarPalavroes, criarFiltro,
+    MARCA_ENCERRAR, AVISO_ENCERRADA, encerrou, semMarcaEncerrar, historicoEncerrado, criarFiltroDeMarca,
+  };
 });

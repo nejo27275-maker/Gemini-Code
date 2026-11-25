@@ -278,6 +278,29 @@ svg { display: block; }
 }
 .chave-estado { margin: 0; min-height: 1.2em; font-size: 13px; color: var(--texto-2); }
 
+/* ---- v0.74.0: o "Melhorar o pedido" (o ✨ da caixa) e o pedido melhorado embaixo da fala ---- */
+.anexar.melhorar { margin-left: -4px; }
+.anexar.melhorar[aria-pressed="true"] { color: #b45309; background: color-mix(in srgb, #f59e0b 16%, transparent); }
+.melhorado { margin: 4px 2px 0; font-size: 13px; color: var(--texto-2); text-align: right; }
+.melhorado summary { cursor: pointer; list-style: none; }
+.melhorado summary::-webkit-details-marker { display: none; }
+.melhorado summary::before { content: "✨ "; }
+.melhorado[open] summary { margin-bottom: 4px; }
+.melhorado p {
+  margin: 0; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 10px; border-radius: 12px;
+  background: var(--superficie); border: 1px dashed var(--borda); color: var(--texto);
+}
+.melhorado-falhou { margin: 4px 2px 0; font-size: 12px; color: var(--texto-2); text-align: right; }
+@media (prefers-color-scheme: dark) { .anexar.melhorar[aria-pressed="true"] { color: #fbbf24; } }
+
+/* v0.74.0: a conversa encerrada (a IA foi ofendida): o aviso e o botão da conversa nova */
+.msg-encerrada {
+  list-style: none; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+  padding: 14px 16px; border-radius: 14px; background: var(--aviso-fundo); border: 1px solid var(--aviso-borda); color: var(--aviso-texto);
+}
+.msg-encerrada p { margin: 0; font-weight: 600; }
+.caixa textarea:disabled { cursor: not-allowed; }
+
 /* ---- v0.51.0: foto, vídeo e áudio ---- */
 .anexar {
   flex: 0 0 auto; width: 36px; height: 36px; margin-left: -10px; border-radius: 50%; border: 0; display: grid; place-items: center;

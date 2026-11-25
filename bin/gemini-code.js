@@ -263,6 +263,7 @@ const CHAT_HELP = `
 Comandos disponíveis no chat:
   /help              mostra esta lista
   /clear             zera o histórico da conversa atual
+  /nova              começa uma conversa nova (também depois de a IA encerrar uma conversa em que foi ofendida)
   /model NOME        troca o modelo (ex.: /model gemini-3.6-flash ou /model llamacpp:local-model)
   /codeia            usa o code-ia (modelo próprio, local, sem internet)
   /ensinar P :: R    ensina o code-ia na hora (pergunta :: resposta); mesma pergunta de novo substitui
@@ -293,6 +294,7 @@ Comandos disponíveis no chat:
   /passo [on|off]    aprovação passo a passo: mostra uma prévia e pergunta s/n/t antes de cada write_file/edit_file
   /ate-terminar [on|off]  modo até terminar: o agente continua sozinho até a tarefa estar feita (Ctrl+C ainda para)
   /ultra [on|off]         modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, gasta mais cota)
+  /melhorar [on|off]      melhora cada pedido antes de ir para a IA (o seu original vai junto e sempre vale)
   /workflows         lista os workflows salvos que o agente pode acionar sozinho (run_workflow)
   /workflows rodar <nome> [var=valor ...]   roda um workflow direto, sem o modelo escolher
   /workflows validar <nome>                 confere o workflow sem rodar (erros e avisos)
@@ -408,6 +410,8 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   let modoPlano = false;
   let ateTerminar = loadConfig().modoAteTerminar === true; // v0.52.0
   let ultra = false; // v0.73.0: o modo Ultra (src/ultra.js)
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): começa como a config diz (ligado por padrão)
+  let melhorarPedidos = require('../src/melhorarPedido').ligado(loadConfig());
   stepApproval.configurar({ ativo: loadConfig().confirmarEscrita === true, perguntar: (q) => (fechado ? Promise.resolve('n') : require('../src/ui/prompt').ask(q)) });
   // v0.49.2: Ctrl+D no "você>" (fim da entrada) sai pelo encerrarComLimpeza. Antes só marcava `fechado`: com um
   // servidor MCP vivo o processo ficava pendurado para sempre. Com uma mensagem a caminho (entrada por pipe, colagem),
@@ -539,6 +543,16 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         : 'Modo até terminar desligado.\n'));
       return ask();
     }
+    if (cmd === '/melhorar' || cmd.startsWith('/melhorar ')) {
+      const arg = cmd.slice('/melhorar'.length).trim().toLowerCase();
+      if (arg === 'on' || arg === 'off') melhorarPedidos = arg === 'on';
+      else if (arg) { console.log(chalk.dim('Uso: /melhorar [on|off]\n')); return ask(); }
+      else melhorarPedidos = !melhorarPedidos;
+      console.log(chalk.dim(melhorarPedidos
+        ? 'Melhorar o pedido LIGADO: cada pedido fica mais claro antes de ir para a IA (o seu original vai junto e sempre vale).\n'
+        : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.\n'));
+      return ask();
+    }
     if (cmd === '/ultra' || cmd.startsWith('/ultra ')) {
       const arg = cmd.slice('/ultra'.length).trim().toLowerCase();
       if (arg === 'on' || arg === 'off') ultra = arg === 'on';
@@ -574,10 +588,10 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         : 'Nenhum comando seu ainda. Crie .gemini-code/commands/revisar.md (use $ARGUMENTS) e use /revisar.\n'));
       return ask();
     }
-    if (cmd === '/clear') {
+    if (cmd === '/clear' || cmd === '/nova') {
       history = [];
       sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
-      console.log(chalk.dim('(histórico limpo e sessão salva)\n'));
+      console.log(chalk.dim(cmd === '/nova' ? '(conversa nova: o histórico foi zerado)\n' : '(histórico limpo e sessão salva)\n'));
       return ask();
     }
     if ((cmd === '/local' || cmd === '/cloud' || cmd === '/auto') && require('../src/solo').ativo()) {
@@ -748,6 +762,11 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       return ask();
     }
 
+    // v0.74.0: a IA encerrou esta conversa (foi ofendida): só uma conversa nova continua
+    if (require('../src/seguranca').historicoEncerrado(history)) {
+      console.log(chalk.yellow(`${require('../src/seguranca').AVISO_ENCERRADA} Digite /nova.\n`));
+      return ask();
+    }
     let textoEnviado = textoDoPlano || line;
     if (cmd.startsWith('/')) {
       const custom = customCommands.resolver(cmd, customCommands.carregar({ home: require('../src/config').HOME_DIR }));
@@ -806,10 +825,20 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       const turno = agenteDoTurno ? personalAgents.prepararTurno(aliadosStore, agenteDoTurno, textoEnviado, { restricao }) : null;
       // v0.46.0: aliado de saúde — aviso de emergência por regras fixas, antes da resposta da IA
       if (turno && turno.alerta) console.log(chalk.red(`\n${turno.alerta}`));
-      process.stdout.write(chalk.green(`\n${agenteDoTurno ? agenteDoTurno.name : 'gemini-code'}> `));
       let streamed = false;
       const parar = new AbortController();
       respostaEmAndamento = parar;
+      // v0.74.0: o "Melhorar o pedido": antes de ir, o pedido fica mais claro (a IA recebe o original junto, e ele vale)
+      const cfgDoTurno = loadConfig();
+      if (melhorarPedidos && cfgDoTurno.apiKey && !textoDoPlano && !imagensDoTurno.length && require('../src/site/publico/melhorar-nucleo').precisaMelhorar(textoEnviado)) {
+        console.log(chalk.dim('\n✨ melhorando o pedido…'));
+        const m = await require('../src/melhorarPedido').melhorar(textoEnviado, { cfg: cfgDoTurno, signal: parar.signal });
+        if (m.melhorado && !parar.signal.aborted) {
+          console.log(chalk.dim(`✨ pedido melhorado:\n${paraTerminal(m.melhorado).split('\n').map((l) => `   ${l}`).join('\n')}`));
+          textoEnviado = m.texto;
+        } else if (m.motivo && m.motivo !== 'parado' && !m.indisponivel) console.log(chalk.dim(`(não deu para melhorar: ${paraTerminal(m.motivo)}; vai como você escreveu)`));
+      }
+      process.stdout.write(chalk.green(`\n${agenteDoTurno ? agenteDoTurno.name : 'gemini-code'}> `));
       // v0.73.0: o que aparece sai sem palavrão (src/seguranca.js); o fim de uma palavra espera o próximo pedaço
       const seguranca = require('../src/seguranca');
       const filtroDoTurno = seguranca.filtroDaConfig(loadConfig());
@@ -850,7 +879,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         }
         throw e;
       }
-      const { text, history: newHistory, interrompido } = resultadoDoTurno;
+      const { text, history: newHistory, interrompido, encerrada } = resultadoDoTurno;
       history = newHistory;
       sessaoAtual = sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
       try { artifacts.createArtifact({ title: line.slice(0, 120), type: 'turno-chat', status: 'concluido', summary: text.slice(0, 1000), content: text, taskId: sessaoAtual.id, cwd: process.cwd(), metadata: { sessionId: sessaoAtual.id, ...(agenteDoTurno ? { agentePessoal: agenteDoTurno.name } : {}) } }); } catch { /* relatório é best-effort e não pode travar o chat */ }
@@ -863,6 +892,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         if (!streamed) process.stdout.write(paraTerminal(seguranca.filtroLigado(loadConfig()) ? seguranca.filtrarPalavroes(text) : text));
         console.log('\n');
       }
+      if (encerrada) console.log(chalk.yellow(`${seguranca.AVISO_ENCERRADA} Digite /nova.\n`));
     } catch (err) {
       console.error(chalk.red('Erro: ' + err.message));
       if (guardouParcial) console.log(chalk.yellow('O que já tinha sido feito ficou guardado: escreva "continue" para seguir de onde parou.\n'));
@@ -1614,7 +1644,7 @@ async function main() {
       }
       return console.log(
         'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME | set-fast-model NOME | ' +
-        'set-pensamento auto|economico|baixo|alto | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
+        'set-pensamento auto|economico|baixo|alto | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-melhorar on|off | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
         'set-llamacpp-url URL | set-llamacpp-model NOME | set-llamacpp-path CAMINHO | set-llamacpp-ctx TOKENS | set-llamacpp-autostart on|off | set-ollama-model NOME | ' +
         'set-ollama-url URL | set-passphrase | unlock | remove-passphrase | ' +
         'set-guest-passphrase | remove-guest-passphrase | show'

@@ -27,7 +27,7 @@ const CHAVE_RUIM = `AIza${'R'.repeat(35)}`;
 const COLETOR = 'window.__erros = []; addEventListener("error", (e) => __erros.push(String(e.message))); addEventListener("unhandledrejection", (e) => __erros.push(String((e.reason && e.reason.message) || e.reason)));';
 // o Gemini de mentira: a lista de modelos e as respostas da fila (__respostas), em pedaços (um por leitura)
 const GEMINI_FALSO = `
-window.__pedidos = []; window.__respostas = []; window.__daPrevia = null;
+window.__pedidos = []; window.__respostas = []; window.__melhoras = []; window.__daPrevia = null;
 addEventListener('message', (e) => { if (e.data && e.data.daPrevia) window.__daPrevia = e.data; });
 const fetchDeVerdade = window.fetch.bind(window);
 window.fetch = async (url, init = {}) => {
@@ -42,6 +42,12 @@ window.fetch = async (url, init = {}) => {
       { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 65536 },
       { name: 'models/gemini-3.6-pro', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 65536 },
     ] });
+  }
+  // v0.74.0: o "Melhorar o pedido" (generateContent, sem streaming): a fila __melhoras; vazia, ele não melhora nada
+  if (u.includes(':generateContent')) {
+    const m = window.__melhoras.length ? window.__melhoras.shift() : { texto: '' };
+    if (m.status) return json(m.status, m.corpo || {});
+    return json(200, { candidates: [{ content: { parts: [{ text: m.texto }] }, finishReason: 'STOP' }] });
   }
   const r = window.__respostas.length ? window.__respostas.shift() : { sse: ['(sem resposta na fila)'] };
   if (r.status) return json(r.status, r.corpo || {});
@@ -220,4 +226,108 @@ test('Gemini Code Web no celular: nada sai para o lado', { skip: pular, timeout:
     assert.ok(await js(cel, 'document.documentElement.scrollWidth <= 390'), `a aba ${aba} não sai para o lado`);
   }
   assert.deepEqual(await js(cel, 'window.__erros'), []);
+});
+
+// v0.74.0: o pedido melhorado, a conversa encerrada (a IA foi ofendida) e a senha do app, num Chromium de verdade
+const lerLoja = (nav, loja, k) => js(nav, `new Promise((ok) => { const r = indexedDB.open('gemini-code-web', 1); r.onsuccess = () => { const tx = r.result.transaction(${JSON.stringify(loja)}, 'readonly'); const q = tx.objectStore(${JSON.stringify(loja)}).get(${JSON.stringify(k)}); tx.oncomplete = () => { const v = q.result; ok(v === undefined ? null : { cifrado: v && v.cifrado, claro: v && v.dados ? new TextDecoder('utf-8').decode(v.dados) : JSON.stringify(v), chaves: v && typeof v === 'object' ? Object.keys(v) : [] }); }; }; })`);
+
+test('Gemini Code Web no navegador (v0.74.0): o pedido melhorado vai junto, a conversa encerrada trava (também depois de recarregar), e a senha do app tranca tudo', { skip: pular, timeout: 240000 }, async (t) => {
+  const Mel = require('../src/site/publico/melhorar-nucleo');
+  const srv = wc.criarServidor();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const nav = await abrir(`http://127.0.0.1:${srv.address().port}/`);
+  t.after(() => nav.fechar());
+  await esperar(nav, '!document.getElementById("sem-chave").hidden');
+  await js(nav, 'document.querySelector(".aba[data-aba=chave]").click()');
+  await js(nav, `document.getElementById('chave').value = ${JSON.stringify(CHAVE)}`);
+  await clicar(nav, 'btn-guardar-chave');
+  await esperar(nav, '/guardada e conferida/.test(document.getElementById("status").textContent)');
+  await js(nav, 'document.querySelector(".aba[data-aba=conversa]").click()');
+
+  // 1) melhorar o pedido: a fala mostra o original; o melhorado fica embaixo (fechado); a IA recebe os dois
+  const MELHORADO = 'Explique em 3 passos curtos como fazer café coado, com as medidas de pó e água.';
+  await js(nav, `window.__melhoras.push({ texto: ${JSON.stringify(MELHORADO)} })`);
+  await fila(nav, { sse: ['Passo 1: ferva a água.'] });
+  await enviar(nav, 'como faz café');
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 1', 30000);
+  assert.equal(await js(nav, 'document.querySelector(".msg.voce").textContent'), 'como faz café');
+  assert.equal(await js(nav, 'document.querySelector(".msg.voce + details.melhorado p").textContent'), MELHORADO);
+  assert.equal(await js(nav, 'document.querySelector("details.melhorado").open'), false, 'fechado: a conversa fica limpa');
+  const ps = await pedidos(nav);
+  const melhora = ps.find((p) => p.url.includes(':generateContent'));
+  assert.ok(melhora && melhora.chave === CHAVE && !melhora.url.includes(CHAVE));
+  assert.match(melhora.corpo.systemInstruction.parts[0].text, /NÃO responda o pedido/);
+  assert.equal(melhora.corpo.contents[0].parts[0].text, '⟦como faz café⟧');
+  const stream = ps.filter((p) => p.url.includes(':streamGenerateContent')).at(-1);
+  assert.equal(stream.corpo.contents.at(-1).parts[0].text, Mel.juntar('como faz café', MELHORADO), 'a IA recebe o original e o melhorado');
+
+  // 2) a IA encerra a conversa (a marca vem partida em dois pedaços): a marca não aparece; a caixa trava
+  await fila(nav, { sse: ['Entendo, mas não vou continuar assim. Vou encerrar esta conversa por aqui. [ENCER', 'RAR CONVERSA]'] });
+  await enviar(nav, 'seu inútil');
+  await esperar(nav, '!document.getElementById("caixa-encerrada").hidden', 30000);
+  const resposta = await js(nav, '[...document.querySelectorAll(".msg.ia .corpo")].at(-1).innerText');
+  assert.equal(resposta.trim(), 'Entendo, mas não vou continuar assim. Vou encerrar esta conversa por aqui.');
+  assert.ok(!(await js(nav, 'document.body.innerText')).includes('ENCERRAR'), 'a marca nunca aparece');
+  assert.equal(await js(nav, 'document.getElementById("texto").disabled'), true);
+  assert.equal(await js(nav, 'document.getElementById("btn-enviar").disabled'), true);
+  const antes = (await pedidos(nav)).length;
+  await js(nav, 'document.getElementById("form-conversa").requestSubmit()');
+  assert.equal((await pedidos(nav)).length, antes, 'nada sai de uma conversa encerrada');
+  // recarregando, continua encerrada (o estado está na própria conversa guardada)
+  await js(nav, 'window.__paginaAntiga = true; location.reload()');
+  await esperar(nav, '!window.__paginaAntiga && !document.getElementById("caixa-encerrada").hidden');
+  assert.equal(await js(nav, 'document.getElementById("texto").disabled'), true);
+  // só uma conversa nova continua
+  await clicar(nav, 'btn-nova-encerrada');
+  assert.equal(await visivel(nav, 'caixa-encerrada'), false);
+  assert.equal(await js(nav, 'document.getElementById("texto").disabled'), false);
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg").length'), 0);
+  await fila(nav, { sse: ['Olá! Como posso ajudar?'] });
+  await enviar(nav, 'oi');
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 1', 30000);
+
+  // 3) tudo cifrado no IndexedDB (a conversa, os ajustes): nada em texto
+  const conv = await lerLoja(nav, 'dados', 'conversa');
+  assert.equal(conv.cifrado, 2);
+  assert.ok(!conv.claro.includes('Olá') && !conv.claro.includes('oi'), 'a conversa não está em texto no armazenamento');
+  const lista = await lerLoja(nav, 'dados', 'modelos');
+  assert.equal(lista.cifrado, 2);
+  assert.ok(!lista.claro.includes('gemini-3.6'), 'nem a lista de modelos fica em texto');
+
+  // 4) a senha do app: as duas diferentes não valem; pondo, a mestra do navegador sai
+  await js(nav, 'document.querySelector(".aba[data-aba=chave]").click()');
+  await js(nav, `document.getElementById('senha-nova').value = 'senha forte 123'; document.getElementById('senha-repetir').value = 'senha forte 124'; document.getElementById('form-senha').requestSubmit()`);
+  await esperar(nav, '/não são iguais/.test(document.getElementById("status").textContent)');
+  await js(nav, `document.getElementById('senha-nova').value = 'senha forte 123'; document.getElementById('senha-repetir').value = 'senha forte 123'; document.getElementById('form-senha').requestSubmit()`);
+  await esperar(nav, '/só abrem com a senha do app/.test(document.getElementById("status").textContent)', 30000);
+  assert.equal(await js(nav, 'document.getElementById("senha-nova").value + document.getElementById("senha-repetir").value'), '', 'os campos esvaziam');
+  assert.equal(await lerLoja(nav, 'cofre', 'mestra'), null);
+  assert.deepEqual((await lerLoja(nav, 'cofre', 'senha')).chaves.sort(), ['sal', 'voltas']);
+  assert.equal(await visivel(nav, 'btn-trancar'), true);
+  // recarregando: trancado — sem as abas, sem a conversa; a senha errada espera; a certa abre tudo
+  await js(nav, 'window.__paginaAntiga = true; location.reload()');
+  await esperar(nav, '!window.__paginaAntiga && !document.getElementById("trava").hidden', 30000);
+  assert.equal(await js(nav, 'document.querySelector(".abas").hidden'), true);
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg").length'), 0);
+  assert.equal(await visivel(nav, 'aba-conversa'), false);
+  await js(nav, `document.getElementById('senha-abrir').value = 'errada'; document.getElementById('form-destrancar').requestSubmit()`);
+  await esperar(nav, '/Senha errada/.test(document.getElementById("trava-erro").textContent)', 30000);
+  assert.equal(await js(nav, 'document.getElementById("btn-destrancar").disabled'), true, 'espera antes da próxima tentativa');
+  await esperar(nav, '!document.getElementById("btn-destrancar").disabled', 5000);
+  await js(nav, `document.getElementById('senha-abrir').value = 'senha forte 123'; document.getElementById('form-destrancar').requestSubmit()`);
+  await esperar(nav, 'document.getElementById("trava").hidden && document.querySelectorAll(".msg.ia").length === 1', 30000);
+  assert.equal(await js(nav, 'document.querySelector(".msg.ia .corpo").innerText.trim()'), 'Olá! Como posso ajudar?');
+  // trancar agora: a conversa some da tela
+  await js(nav, 'document.querySelector(".aba[data-aba=chave]").click()');
+  await clicar(nav, 'btn-trancar');
+  await esperar(nav, '!document.getElementById("trava").hidden && document.querySelectorAll(".msg").length === 0');
+  // esqueceu a senha: dois toques apagam tudo, e o app volta ao começo
+  await clicar(nav, 'btn-esqueci');
+  assert.equal(await visivel(nav, 'trava'), true, 'um toque só não apaga');
+  await clicar(nav, 'btn-esqueci');
+  await esperar(nav, 'document.getElementById("trava").hidden && !document.getElementById("sem-chave").hidden');
+  assert.equal(await lerLoja(nav, 'cofre', 'senha'), null);
+  assert.equal(await lerLoja(nav, 'dados', 'conversa'), null);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
