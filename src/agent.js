@@ -66,6 +66,8 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
     'conectadas e consultar skills para seguir boas práticas em tarefas específicas. ' +
     'Seja direto, explique o que vai fazer antes de rodar comandos que alteram o ' +
     'sistema, e prefira soluções simples e corretas.\n\n' +
+    // v0.73.0: a conduta (src/site/publico/seguranca-nucleo.js) — respeito, sem palavrão nem ofensa, recusar o que faz mal
+    `${require('./seguranca').REGRAS}\n\n` +
     'Edite como um profissional: leia o arquivo antes de mudá-lo; para mudar um trecho use edit_file (ou ' +
     'edit_files, várias edições de uma vez) em vez de reescrever o arquivo inteiro; siga o estilo do arquivo ' +
     '(indentação, aspas, nomes). Cada edição volta com o diff e os números de linha: confira se ficou como você ' +
@@ -243,6 +245,8 @@ function filtrarMarcas(onText) {
 // que está chegando (o provedor recebe o mesmo signal e corta a conexão). Uma ferramenta que JÁ está rodando
 // termina antes — cortar no meio deixaria arquivo pela metade.
 const AVISO_INTERROMPIDO = '(interrompido por você)';
+// v0.73.0: a resposta que parou por um erro do modelo (o "Continuar" segue dali); não foi a pessoa que parou
+const AVISO_ERRO = '(parou por um erro)';
 const NAO_RODOU = 'Não rodou: o usuário mandou parar antes desta ferramenta. Não tente de novo sem ele pedir.';
 const PARADO = Symbol('parado');
 
@@ -280,7 +284,14 @@ async function runOnce(userMessage, opts = {}) {
   // `imagens` (v0.41.0): [{ inlineData: {mimeType, data} }] de src/imagens.js, enviadas junto com a mensagem.
   // `onFerramenta` (v0.48.0): avisa o nome de cada ferramenta usada (o modo site mostra na tela)
   // `ateTerminar` (v0.52.0): o modo até terminar (ver INSTRUCAO_ATE_TERMINAR); `onContinuar(n)` avisa cada continuação.
-  const { history = [], modelName, extraSystemInstruction, allowedTools, onFerramenta, deps = {}, logPrefix = '', imagens = [], signal, onContinuar } = opts;
+  // `antesDeEscrever` (v0.73.0): chamado antes de cada aviso do agente na tela (a ferramenta, a continuação, os
+  // hooks), para quem mostra o texto aos poucos soltar o que estava segurando (o filtro de palavrões segura a última
+  // palavra até o próximo pedaço): sem isso, o fim da fala saía depois do aviso.
+  const { history = [], modelName, extraSystemInstruction, allowedTools, onFerramenta, deps = {}, logPrefix = '', imagens = [], signal, onContinuar, antesDeEscrever } = opts;
+  const naTela = (...linhas) => {
+    if (typeof antesDeEscrever === 'function') { try { antesDeEscrever(); } catch { /* quem mostra não derruba o agente */ } }
+    console.log(...linhas);
+  };
   const parado = () => Boolean(signal && signal.aborted);
   const loadConfigFn = deps.loadConfig || loadConfig;
   const chatWithToolsFn = deps.chatWithTools || chatWithTools;
@@ -298,7 +309,7 @@ async function runOnce(userMessage, opts = {}) {
   // v0.41.0: hooks SessionStart (contexto no prompt do sistema, 1x por processo) e UserPromptSubmit
   // (código 2 bloqueia o pedido; saída com código 0 vira contexto extra) — ver src/hooks.js.
   const inicio = hooks.contextoDeInicio();
-  inicio.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook SessionStart] ${a}`)));
+  inicio.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook SessionStart] ${a}`)));
   // UserPromptSubmit e Stop são do pedido do USUÁRIO: dentro de um subagente (delegate_task) não rodam —
   // senão um Stop "npm test ainda falha" obrigava até o explorador somente leitura a continuar.
   const dentroDeSubagente = subagent.profundidadeAtual() > 0;
@@ -311,7 +322,7 @@ async function runOnce(userMessage, opts = {}) {
     (inicio.texto ? `\n\nContexto adicionado pelo hook SessionStart do usuário:\n${inicio.texto}` : '') +
     (ateTerminar ? `\n\n${INSTRUCAO_ATE_TERMINAR}` : '');
   const envio = dentroDeSubagente ? { avisos: [], bloqueado: false, saidas: [] } : hooks.executar('UserPromptSubmit', { extra: { prompt: userMessage } });
-  envio.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook UserPromptSubmit] ${a}`)));
+  envio.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook UserPromptSubmit] ${a}`)));
   if (envio.bloqueado) return { text: `Pedido bloqueado por hook do usuário (UserPromptSubmit): ${envio.mensagem}`, history: [...history] };
   const mensagemFinal = envio.saidas.length ? `${userMessage}\n\n[contexto adicionado por hook do usuário]\n${envio.saidas.join('\n')}` : userMessage;
 
@@ -348,17 +359,29 @@ async function runOnce(userMessage, opts = {}) {
     if (enxuto.enxugados) leituras.esquecer();
     if (enxuto.enxugados && !avisouEnxugar) {
       avisouEnxugar = true;
-      console.log(chalk.dim(`${logPrefix}(contexto grande: resultados antigos de ferramenta viraram resumo curto para caber e gastar menos)`));
+      naTela(chalk.dim(`${logPrefix}(contexto grande: resultados antigos de ferramenta viraram resumo curto para caber e gastar menos)`));
     }
-    const response = await esperarOuParar(chatWithToolsFn({
-      modelName, // undefined = o roteador (src/provider.js) escolhe conforme o config
-      systemInstruction,
-      history: enxuto.history,
-      tools: declarations,
-      passo: step, // v0.59.0: o pensamento por modo (src/economia.js)
-      onText,
-      ...(signal ? { signal } : {}),
-    }), signal);
+    let response;
+    try {
+      response = await esperarOuParar(chatWithToolsFn({
+        modelName, // undefined = o roteador (src/provider.js) escolhe conforme o config
+        systemInstruction,
+        history: enxuto.history,
+        tools: declarations,
+        passo: step, // v0.59.0: o pensamento por modo (src/economia.js)
+        // v0.73.0: o modo Ultra pede o pensamento no máximo só neste pedido (sem mudar a config)
+        ...(opts.modoPensamento ? { modoPensamento: opts.modoPensamento } : {}),
+        onText,
+        ...(signal ? { signal } : {}),
+      }), signal);
+    } catch (err) {
+      // v0.73.0: o que já foi feito neste pedido não se perde — o histórico até aqui (com a marca de interrompido)
+      // vai junto do erro, e quem chamou pode guardar e continuar dali (o "Continuar" do site)
+      if (err && typeof err === 'object') {
+        try { err.historicoParcial = fechar({ history: [...convo, { role: 'model', parts: [{ text: AVISO_ERRO }] }] }).history; } catch { /* sem o parcial */ }
+      }
+      throw err;
+    }
     if (filtro) filtro.fim();
     if (response === PARADO) return interromper();
 
@@ -369,10 +392,10 @@ async function runOnce(userMessage, opts = {}) {
       convo.push({ role: 'model', parts: [{ text }] });
       // v0.41.0: hook Stop com código 2 obriga a continuar (ex.: "os testes não passaram"), até 3 vezes.
       const parada = !dentroDeSubagente && continuacoesStop < MAX_CONTINUACOES_STOP ? hooks.executar('Stop', { extra: { resposta: text } }) : null;
-      if (parada) parada.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook Stop] ${a}`)));
+      if (parada) parada.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook Stop] ${a}`)));
       if (parada && parada.bloqueado) {
         continuacoesStop++;
-        console.log(chalk.yellow(`${logPrefix}[hook Stop] ainda não terminou: ${parada.mensagem}`));
+        naTela(chalk.yellow(`${logPrefix}[hook Stop] ainda não terminou: ${parada.mensagem}`));
         convo.push({ role: 'user', parts: [{ text: `[hook Stop do usuário] A tarefa ainda não terminou: ${parada.mensagem}\nContinue até resolver isso.` }] });
         continue;
       }
@@ -384,12 +407,12 @@ async function runOnce(userMessage, opts = {}) {
             ? `(modo até terminar: parei depois de ${MAX_CONTINUACOES_ATE_TERMINAR} continuações sem a tarefa ser marcada como concluída)`
             : text.trim() ? '(modo até terminar: parei — o agente deu a mesma resposta duas vezes seguidas, sem avançar)'
               : '(modo até terminar: parei — o agente respondeu vazio duas vezes seguidas)';
-          console.log(chalk.yellow(`${logPrefix}${aviso}`));
+          naTela(chalk.yellow(`${logPrefix}${aviso}`));
           return fechar({ text: text ? `${text}\n\n${aviso}` : aviso, history: convo, fim: repetiu ? 'repetiu' : 'teto' });
         }
         ultimaRespostaAte = text.trim();
         continuacoesAte++;
-        console.log(chalk.dim(`\n${logPrefix}(modo até terminar: ainda não terminou — continuando, ${continuacoesAte}/${MAX_CONTINUACOES_ATE_TERMINAR})`));
+        naTela(chalk.dim(`\n${logPrefix}(modo até terminar: ainda não terminou — continuando, ${continuacoesAte}/${MAX_CONTINUACOES_ATE_TERMINAR})`));
         if (typeof onContinuar === 'function') { try { onContinuar(continuacoesAte); } catch { /* quem ouve não derruba o agente */ } }
         if (onText && text) onText('\n\n'); // o que ele escrever depois é outro parágrafo
         convo.push({ role: 'user', parts: [{ text: CONTINUAR_ATE_TERMINAR }] });
@@ -412,7 +435,7 @@ async function runOnce(userMessage, opts = {}) {
     const executarChamada = async (call) => {
       // parou antes desta: ela não roda, mas ganha resposta (a API exige uma resposta por chamada)
       if (parado()) return { functionResponse: { name: call.name, ...(call.id ? { id: call.id } : {}), response: { result: NAO_RODOU } } };
-      console.log(chalk.dim(`\n${logPrefix}→ usando ferramenta: ${paraTerminal(call.name)}(${paraTerminal(JSON.stringify(call.args))})`));
+      naTela(chalk.dim(`\n${logPrefix}→ usando ferramenta: ${paraTerminal(call.name)}(${paraTerminal(JSON.stringify(call.args))})`));
       if (typeof onFerramenta === 'function') { try { onFerramenta(String(call.name)); } catch { /* quem ouve não derruba o agente */ } }
       let result;
       let ap;
@@ -420,7 +443,7 @@ async function runOnce(userMessage, opts = {}) {
       const regraNegar = permissions.negada(call.name, call.args || {}, cfg);
       // v0.13.0: hooks do usuário (~/.gemini-code/hooks.json) — ver src/hooks.js.
       const pre = regraNegar ? { avisos: [], bloqueado: false } : hooks.executar('PreToolUse', { tool: call.name, args: call.args || {} });
-      pre.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook] ${a}`)));
+      pre.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook] ${a}`)));
       if (regraNegar) {
         result = `Bloqueado pela regra de permissão "${regraNegar}" (config.json → permissoes.negar). Não tente contornar; peça ao usuário se precisar.`;
         logAcao({ tool: call.name, args: call.args, erro: result });
@@ -440,7 +463,7 @@ async function runOnce(userMessage, opts = {}) {
           logAcao({ tool: call.name, args: call.args, erro: err.message });
         }
         const post = hooks.executar('PostToolUse', { tool: call.name, args: call.args || {}, resultado: typeof result === 'string' ? result : textoDe(result) });
-        post.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook] ${a}`)));
+        post.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook] ${a}`)));
         if (post.bloqueado) result = `${typeof result === 'string' ? result : textoDe(result)}\n[hook] ${post.mensagem}`;
       }
       // Item 6 da revisão (set/2026): o corte vem com um aviso explícito
@@ -451,7 +474,7 @@ async function runOnce(userMessage, opts = {}) {
       const repetido = v.aviso ? null : leituras.conferir(call.name, call.args, texto, passoAtual);
       if (repetido) texto = repetido;
       if (v.aviso) {
-        console.log(chalk.yellow(`${logPrefix}${v.aviso}`));
+        naTela(chalk.yellow(`${logPrefix}${v.aviso}`));
         texto += `\n${v.aviso}`;
         if (v.parar) loopDetectado = v.aviso;
       }
@@ -507,6 +530,6 @@ async function runOnce(userMessage, opts = {}) {
 }
 
 module.exports = {
-  runOnce, buildSystemInstruction, podarHistorico, cortarResultado, AVISO_INTERROMPIDO,
+  runOnce, buildSystemInstruction, podarHistorico, cortarResultado, AVISO_INTERROMPIDO, AVISO_ERRO,
   marcaDoFim, filtrarMarcas, MARCA_CONCLUIDA, MARCA_PRECISA, CONTINUAR_ATE_TERMINAR, MAX_CONTINUACOES_ATE_TERMINAR, PASSOS_ATE_TERMINAR,
 };

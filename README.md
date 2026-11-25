@@ -55,6 +55,9 @@ qualquer PC/Linux com Node.js.
 - **Telefone** (v0.55.0): `gemini-code telefone aliado` cria a aliada "secretaria". Ela deixa o WhatsApp com a
   mensagem pronta (você toca em enviar), abre o discador ou liga, manda SMS, escreve e-mail e acha o contato na agenda.
   Veja `docs/TELEFONE.md`.
+- **Versão web** (v0.73.0): `gemini-code webapp` é o gemini-code para qualquer navegador, sem Termux: a conversa com
+  o Gemini (com o modo Ultra) e o criador de sites, com a chave de quem usa, que depois de guardada não aparece mais.
+  `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
 - **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
   antes) e prepara compromissos para você salvar. Desde a v0.71.0, também o Google Drive, se você pedir
   (`gemini-code google entrar --drive`). A secretaria também usa. Veja `docs/GOOGLE.md`.
@@ -87,6 +90,27 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## Versão web, chaves, Ultra, conversa segura e o teste de verdade — v0.73.0
+
+```bash
+gemini-code webapp              # a versão para qualquer navegador (http://127.0.0.1:8090)
+gemini-code webapp exportar ./gemini-web   # a pasta pronta para publicar de graça
+gemini-code chaves              # a página Chaves do site: a chave do Gemini e o app do Google
+gemini-code testar --notificar  # testa de verdade: internet, chave, modelo, Google, tempo, notificação...
+```
+
+- **As chaves só de escrita:** na versão web e na página Chaves, depois de guardada, a chave não aparece mais, nem para
+  você. Para trocar, cole outra por cima. No terminal, `gemini-code config set-key` (sem a chave) pede sem mostrar, e
+  as chaves de segurança também não aparecem enquanto você digita.
+- **Modo Ultra:** o botão Ultra (site e web) ou `/ultra on` (terminal): o modelo mais forte da sua chave, pensando no
+  máximo. Sem cota para ele, o de sempre, com um aviso.
+- **Continuar depois de um erro:** o que já foi feito fica. No site, o botão "Continuar de onde parou"; no terminal,
+  escreva `continue`.
+- **Conversa segura:** a IA não xinga nem fala palavrão (nem se pedirem) e recusa o que machuca. O filtro do Google vai
+  ligado (`config set-seguranca`), e o palavrão que aparecer vira "p****" (`config set-palavroes`).
+- **Testar tudo:** `gemini-code testar`, ou o botão na página Chaves, mostra o que funciona e o conserto do que não.
+- Guia: `docs/WEB.md`.
 
 ## "Meu dia" procura, lê e avisa — v0.72.0
 
@@ -981,7 +1005,11 @@ Cada comando mostra o que falta fazer (app do Spotify, addon do Blender, ligar o
 
 ## Sobre o "modelo mais forte" (modo ultra)
 
-O modelo usado pelo agente fica em `~/.gemini-code/config.json`, na chave
+Desde a v0.73.0 há o **modo Ultra** de verdade: o botão Ultra no site e na versão web, ou `/ultra on` no chat do
+terminal. Ele usa o "pro" mais novo que a sua chave enxerga, pensando no máximo, só nos pedidos em que você ligar
+(`gemini-code config set-modelo-ultra auto|NOME` escolhe o modelo). Veja `docs/WEB.md`.
+
+Para trocar o modelo de sempre, ele fica em `~/.gemini-code/config.json`, na chave
 `model`. Troque para o Gemini mais potente que sua conta tiver acesso quando
 quiser mais qualidade de raciocínio (ao custo de ser mais lento/caro):
 

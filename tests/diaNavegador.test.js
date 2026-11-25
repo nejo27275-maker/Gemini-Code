@@ -385,7 +385,7 @@ test('Meu dia no navegador: procurar, ler na página (e ouvir) e avisar antes de
   assert.equal(await js(nav, 'document.querySelectorAll("#lista-hoje li")[0].querySelector(".acao-item")'), null, 'o que já passou não tem "avisar"');
   await js(nav, `${reuniao}.querySelector(".acao-item").click()`);
   await esperar(nav, 'document.getElementById("dlg-aviso").open');
-  assert.match(await texto(nav, 'aviso-evento'), /^Reunião — \w{3} \d\d\/\d\d 10:00–11:00$/);
+  assert.match(await texto(nav, 'aviso-evento'), /^Reunião — (?:dom|seg|ter|qua|qui|sex|sáb) \d\d\/\d\d 10:00–11:00$/);
   assert.equal(await visivel(nav, 'aviso-tirar'), false);
   await js(nav, 'document.querySelector("#dlg-aviso button[value=\'30\']").click()');
   await esperar(nav, `${reuniao}.querySelector(".acao-item.marcado") !== null`);
@@ -429,7 +429,7 @@ test('Meu dia no navegador: procurar, ler na página (e ouvir) e avisar antes de
   await esperar(nav, `${reuniao}.querySelector(".acao-item").textContent === "avisar"`);
   assert.match(await texto(nav, 'status'), /Aviso tirado/);
   assert.equal(await js(nav, 'document.querySelectorAll("#lista-avisos li").length'), 1);
-  assert.match(await js(nav, 'document.querySelector("#lista-avisos li").textContent'), /^\w{3} \d\d\/\d\d 09:45Consulta que mudou15 min antes do compromisso das 10:00tirar$/);
+  assert.match(await js(nav, 'document.querySelector("#lista-avisos li").textContent'), /^(?:dom|seg|ter|qua|qui|sex|sáb) \d\d\/\d\d 09:45Consulta que mudou15 min antes do compromisso das 10:00tirar$/);
   await js(nav, 'document.querySelector("#lista-avisos li .acao-item").click()');
   await esperar(nav, 'document.getElementById("secao-avisos").hidden');
   assert.equal(rotinas.list({ category: 'meu-dia' }).length, 0);
@@ -444,7 +444,7 @@ test('Meu dia no navegador: procurar, ler na página (e ouvir) e avisar antes de
   const arquivos = await js(nav, '[...document.querySelectorAll("#lista-busca-arquivos li")].map((li) => li.textContent)');
   assert.match(arquivos[0], /Planodocumentolerabrir$/);
   assert.match(arquivos[1], /recibo\.pdfPDFabrir$/, 'um PDF não tem "ler"');
-  assert.match(await js(nav, 'document.querySelector("#lista-busca-eventos li").textContent'), /^\w{3} \d\d\/\d\d 10:00–11:00Dentista \(retorno\)Clínicaavisar$/);
+  assert.match(await js(nav, 'document.querySelector("#lista-busca-eventos li").textContent'), /^(?:dom|seg|ter|qua|qui|sex|sáb) \d\d\/\d\d 10:00–11:00Dentista \(retorno\)Clínicaavisar$/);
   const links = await js(nav, '[...document.querySelectorAll("#secao-busca a")].map((a) => new URL(a.href).host)');
   assert.ok(links.length && links.every((h) => ['mail.google.com', 'docs.google.com', 'drive.google.com'].includes(h)), links.join(' '));
   assert.equal(await visivel(nav, 'busca-vazio'), false);

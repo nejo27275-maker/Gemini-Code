@@ -50,7 +50,8 @@ module.exports = [
     },
   },
   {
-    files: ['src/site/publico/**/*.js'],
+    // v0.73.0: a versão web (src/web/publico/) também roda no navegador
+    files: ['src/site/publico/**/*.js', 'src/web/publico/**/*.js'],
     languageOptions: {
       sourceType: 'script',
       globals: Object.fromEntries(GLOBAIS_NAVEGADOR.map((g) => [g, 'readonly'])),

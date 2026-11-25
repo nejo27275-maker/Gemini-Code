@@ -142,6 +142,28 @@ function aplicar(sub, args, saveConfig) {
       alto: 'Pensamento alto em tudo: o mais caro.',
     }[a[0]];
   }
+  // v0.73.0: a segurança da conversa (src/seguranca.js)
+  if (sub === 'set-seguranca') {
+    const { NIVEIS_OK } = require('./seguranca');
+    if (!NIVEIS_OK.includes(a[0])) return 'Uso: gemini-code config set-seguranca padrao|familia|desligada   (padrao: o Gemini bloqueia ofensa, ódio e conteúdo sexual; familia: bloqueia mais; desligada: só a proteção do próprio modelo)';
+    saveConfig({ segurancaConversa: a[0] });
+    return {
+      padrao: 'Segurança da conversa: padrão (o Gemini bloqueia ofensa, ódio e conteúdo sexual a partir do médio; o perigoso só no alto).',
+      familia: 'Segurança da conversa: família (o Gemini bloqueia tudo isso a partir do baixo; pode recusar mais coisas inocentes).',
+      desligada: 'Segurança da conversa: desligada (só a proteção do próprio modelo; as regras de respeito continuam valendo).',
+    }[a[0]];
+  }
+  if (sub === 'set-modelo-ultra') {
+    const nome = String(a[0] || '');
+    if (nome !== 'auto' && !/^gemini-[a-z0-9.-]{1,60}$/.test(nome)) return 'Uso: gemini-code config set-modelo-ultra auto|NOME   (auto: o "pro" mais novo que a sua chave enxerga; ex.: gemini-3.6-pro)';
+    saveConfig({ modeloUltra: nome === 'auto' ? '' : nome });
+    return nome === 'auto' ? 'Modo Ultra: o modelo "pro" mais novo que a sua chave enxerga.' : `Modo Ultra: ${nome}, pensando no máximo.`;
+  }
+  if (sub === 'set-palavroes') {
+    if (!['filtrar', 'mostrar'].includes(a[0])) return 'Uso: gemini-code config set-palavroes filtrar|mostrar   (filtrar: o que aparece sai sem palavrão — o padrão)';
+    saveConfig({ filtroPalavroes: a[0] === 'filtrar' });
+    return a[0] === 'filtrar' ? 'Palavrões filtrados no que aparece (terminal e site).' : 'Palavrões não são mais filtrados no que aparece (as regras de respeito continuam valendo).';
+  }
   if (sub === 'set-fallback-model') {
     saveConfig({ fallbackModel: a[0] || '' });
     return a[0] ? `Modelo reserva definido: ${a[0]}` : 'Modelo reserva desligado.';

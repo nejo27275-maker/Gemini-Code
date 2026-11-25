@@ -254,7 +254,7 @@ test('site: procurar — o termo conferido, só nos serviços conectados, a Agen
   assert.deepEqual(r.j.emails[0], { id: 'm1aaaaaa', de: 'Clínica <c@clinica.exemplo>', assunto: 'Consulta', trecho: 'Sua consulta', data: r.j.emails[0].data, naoLido: true, link: 'https://mail.google.com/mail/u/0/#all/m1aaaaaa' });
   assert.deepEqual(r.j.arquivos.map((a) => [a.nome, a.legivel, a.link || '']), [['Plano de tratamento', true, `https://docs.google.com/document/d/${ID_DOC}/edit`], ['recibo.pdf', false, '']]);
   assert.equal(r.j.compromissos[0].titulo, 'Dentista');
-  assert.match(r.j.compromissos[0].quando, /^\w{3} \d\d\/\d\d \d\d:\d\d–\d\d:\d\d$/);
+  assert.match(r.j.compromissos[0].quando, /^(?:dom|seg|ter|qua|qui|sex|sáb) \d\d\/\d\d \d\d:\d\d–\d\d:\d\d$/);
   assert.deepEqual(r.j.erros, {});
   assert.ok(!r.bruto.includes(RLO) && !r.bruto.includes('ya29'));
 

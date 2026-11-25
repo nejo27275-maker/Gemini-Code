@@ -105,6 +105,18 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
   de novo.
 - **Instalar do zero ou consertar:** `pkg upgrade -y` sozinho, e depois `bash ~/gemini-code/install.sh` (veja o README).
 
+## A página Chaves, o modo Ultra e o Continuar (v0.73.0)
+
+- **A página Chaves** (`gemini-code chaves`, ou o link "Chaves" na lista do chat e no "Meu dia"): a chave do Gemini e
+  o app do Google, só de escrita. Depois de salvas, não aparecem mais, nem para você.
+- **Testar tudo:** o botão da página Chaves testa de verdade a internet, a chave, o modelo, o Google, o tempo, o
+  Termux:API, a notificação, as rotinas e a mídia, e mostra o conserto do que falhar (o mesmo do `gemini-code testar`).
+- **Ultra:** o botão no topo do chat usa o modelo mais forte da sua chave, pensando no máximo. Ele fica lembrado na aba.
+- **Continuar de onde parou:** quando o Gemini cai no meio de uma tarefa, o que já foi feito fica na conversa, e o
+  botão segue dali.
+- **Sem palavrão no que aparece:** as respostas passam pelo filtro (`gemini-code config set-palavroes`).
+- Guia: `docs/WEB.md`.
+
 ## Só com a chave do Gemini (v0.52.0)
 
 Para usar o site, basta a chave da API do Gemini. Não precisa de modelo local nem de configurar mais nada.

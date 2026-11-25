@@ -266,9 +266,11 @@ function respostaDePartes(parts) {
   };
 }
 
-function montarBody({ history, tools, systemInstruction, pensamento = null }) {
+function montarBody({ history, tools, systemInstruction, pensamento = null, seguranca = null }) {
   return {
     contents: history,
+    // v0.73.0: os filtros de segurança (src/seguranca.js); desde o 2.5 o padrão do Google é "Off"
+    ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
     // v0.59.0: o pensamento por modo (src/economia.js); sem ele, o modelo decide (esforço máximo)
     ...(pensamento ? { generationConfig: { thinkingConfig: pensamento } } : {}),
     // v0.45.1: esquema JSON completo (MCP) traduzido para o subconjunto que a API aceita — src/schemaGemini.js
@@ -318,7 +320,9 @@ async function chatWithTools(args) {
 async function chatUmModelo(args, cfg) {
   const economia = require('./economia');
   const model = args.modelName || cfg.model;
-  const pensamento = economia.configDoPensamento({ modelo: model, passo: Number(args.passo) || 0, modo: cfg.pensamento || 'auto' });
+  // v0.73.0: o modo Ultra manda o pensamento no máximo só neste pedido (args.modoPensamento)
+  const modo = economia.MODOS_PENSAMENTO.includes(args.modoPensamento) ? args.modoPensamento : (cfg.pensamento || 'auto');
+  const pensamento = economia.configDoPensamento({ modelo: model, passo: Number(args.passo) || 0, modo });
   try {
     return await chatUmModeloCom({ ...args, pensamento }, cfg);
   } catch (err) {
@@ -337,7 +341,8 @@ async function chatUmModeloCom({ modelName, systemInstruction, history, tools, o
   }
 
   const model = modelName || cfg.model;
-  const body = montarBody({ history, tools, systemInstruction, pensamento });
+  const seg = require('./seguranca');
+  const body = montarBody({ history, tools, systemInstruction, pensamento, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(cfg)) });
 
   if (onText && cfg.enableStreaming !== false) {
     return chatWithToolsStream({ model, body, apiKey: cfg.apiKey, onText, signal });
@@ -484,7 +489,7 @@ async function generateText({ prompt, modelName }) {
       'Content-Type': 'application/json',
       'x-goog-api-key': cfg.apiKey,
     },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
+    body: JSON.stringify(montarBody({ history: [{ role: 'user', parts: [{ text: prompt }] }], seguranca: require('./seguranca').configDeSeguranca(require('./seguranca').nivelDaConfig(cfg)) })),
   });
 
   const data = await res.json().catch(() => ({}));

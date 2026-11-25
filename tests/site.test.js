@@ -118,9 +118,13 @@ test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim)
   });
   let r = await api(porta, '/api/conversa', { texto: 'primeira' });
   assert.match(r.headers['content-type'], /application\/x-ndjson/);
-  assert.deepEqual(eventos(r).map((e) => e.tipo), ['estado', 'ferramenta', 'parcial', 'parcial', 'resposta', 'fim']);
+  // v0.73.0: o filtro de palavrões segura o fim de uma palavra até o próximo pedaço: os parciais podem vir em mais
+  // pedaços, com o mesmo texto
+  const tipos = eventos(r).map((e) => e.tipo);
+  assert.deepEqual(tipos.filter((t, i) => t !== 'parcial' || tipos[i - 1] !== 'parcial'), ['estado', 'ferramenta', 'parcial', 'resposta', 'fim']);
+  assert.equal(eventos(r).filter((e) => e.tipo === 'parcial').map((e) => e.texto).join(''), 'Olá, mundo\u001b[2J');
   assert.equal(eventos(r)[1].nome, 'web_fetch');
-  assert.equal(eventos(r)[4].texto, 'resposta a "primeira"');
+  assert.equal(eventos(r).find((e) => e.tipo === 'resposta').texto, 'resposta a "primeira"');
   await api(porta, '/api/conversa', { texto: 'segunda' });
   assert.deepEqual(historicos, [0, 2], 'a segunda mensagem leva o histórico da primeira');
   assert.equal((await api(porta, '/api/limpar', {})).status, 200);
@@ -586,7 +590,7 @@ test('versão chat: contraste das cores (WCAG AA, 4,5:1) nos temas claro e escur
 // "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'dia.js': 'dia.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {

@@ -1,3 +1,71 @@
+## 0.73.0 — a versão web, as chaves só de escrita, o modo Ultra, a conversa segura, continuar depois de erro e o teste de verdade
+
+Você pediu a versão web de verdade, pôr a chave pelo site, uma aba especial em que a chave, depois de escrita, nem o
+dono vê, segurança (sem xingar e sem fazer coisa errada), criar site, o modo Ultra e continuar depois de um erro.
+Guia: `docs/WEB.md`.
+
+**A versão web (`gemini-code webapp`):**
+- **Para qualquer navegador, sem Termux:** a conversa com o Gemini e o criador de sites, com a chave de quem usa.
+- **Publicar:** `gemini-code webapp exportar ./gemini-web` cria a pasta pronta para publicar de graça (Netlify Drop,
+  GitHub Pages ou Cloudflare Pages). Publicar é com a sua conta: o comando não publica nada sozinho.
+- **A aba "Chave":** fica cifrada no navegador (AES-GCM, com a chave mestra não exportável) e, depois de guardada, não
+  aparece mais, nem para você. O app não tem servidor: quem publica não vê a chave de ninguém.
+- **Criar site:** descreva, veja a prévia (isolada e sem internet), peça mudanças e baixe o `.html`.
+
+**As chaves no site do Termux (`gemini-code chaves`):**
+- **A página Chaves:** a chave do Gemini e o app do Google (o JSON colado, ou o ID e a chave secreta).
+- **Só de escrita:** os campos esvaziam na hora, e o site só diz SE há uma chave, nunca qual.
+- **Onde fica:** o link "Chaves" na lista do chat e no "Meu dia".
+- **No terminal também:** `gemini-code config set-key`, sem a chave no comando, pede a chave sem mostrar na tela (e
+  ela não fica no histórico do terminal). Antes, esse comando sozinho APAGAVA a chave e dizia "API key salva".
+- **As chaves de segurança** (`config set-passphrase`, `config unlock` e o desbloqueio de qualquer comando) não aparecem
+  mais na tela enquanto você digita.
+
+**O modo Ultra:**
+- **Onde ligar:** o botão Ultra no chat do site e na versão web, ou `/ultra on` no chat do terminal.
+- **O que faz:** usa o "pro" mais novo que a sua chave enxerga, pensando no máximo.
+- **Sem cota para o pro** (o plano grátis): responde com o modelo de sempre, pensando no máximo, e avisa.
+- **Escolher o modelo:** `gemini-code config set-modelo-ultra auto|NOME`.
+
+**Continuar depois de um erro:**
+- **O que já foi feito não se perde:** as ferramentas que rodaram ficam na conversa.
+- **No site:** o botão "Continuar de onde parou".
+- **No chat do terminal:** escreva `continue`.
+- **Na versão web:** um erro passageiro se repete sozinho, e uma resposta longa continua sozinha. Se mesmo assim parar,
+  aparece o botão "Continuar".
+
+**Conversa segura:**
+- **Regras fixas em todo pedido:**
+  - respeito, e nada de palavrão ou xingamento, nem se pedirem;
+  - nada de discriminação;
+  - recusar crimes e o que machuca;
+  - CVV 188 e SAMU 192 quando alguém fala em se machucar.
+- **O filtro do Google ligado:** `gemini-code config set-seguranca padrao|familia|desligada`. Nos modelos 2.5 e 3, o
+  padrão do próprio Google é desligado.
+- **O palavrão que aparecer vira "p****":** `gemini-code config set-palavroes filtrar|mostrar`.
+
+**O teste de verdade (`gemini-code testar`):**
+- **O que testa:** a internet, a chave, o modelo, o Ultra (`--ultra`), o Google, a previsão do tempo, o Termux:API, a
+  notificação (`--notificar`), o serviço de rotinas, o ffmpeg e o ImageMagick.
+- **O conserto:** cada coisa que falhar vem com o que fazer.
+- **Na página Chaves:** o mesmo teste, pelo botão "Testar tudo".
+
+**Testado:**
+- **Testes novos:** a segurança, a versão web, o Ultra, as chaves, o continuar e o teste de verdade (os números estão
+  em `docs/DELIVERY_v0.73.0.md`).
+- **Num Chromium:**
+  - a versão web (a conversa, o Ultra, o Continuar, criar site e a prévia isolada);
+  - a página Chaves (guardar as chaves e o "Testar tudo");
+  - o chat do site (o Ultra e o Continuar).
+- **Num pseudo-terminal:**
+  - o chat do terminal guarda o que foi feito, e o "continue" segue dali;
+  - a chave e as senhas digitadas não aparecem na tela.
+- **Não testado:**
+  - contra o Gemini e o Google de verdade (a rede deste ambiente não chega lá);
+  - num celular.
+
+  Rode `gemini-code testar --notificar` no seu para ver de verdade.
+
 ## 0.72.0 — "Meu dia" procura, lê e avisa: tudo sem IA
 
 Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.

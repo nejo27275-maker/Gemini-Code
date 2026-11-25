@@ -663,6 +663,12 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !$('conteudo').hidden && Date.now() - carregadoEm > 120000) carregarDia();
   });
+  // v0.73.0: a página Chaves (o app do Google pelo site), com a mesma chave da sessão
+  $('link-chaves').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    location.href = `/chaves#t=${encodeURIComponent(token)}`;
+  });
   // o voltar leva a chave junto (o chat abre na mesma conversa)
   $('btn-voltar').addEventListener('click', (ev) => {
     if (!token) return;

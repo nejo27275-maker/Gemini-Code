@@ -28,6 +28,7 @@
   const elArquivo = $('arquivo');
   const elAnexar = $('btn-anexar');
   const elAte = $('btn-ate');
+  const elUltra = $('btn-ultra'); // v0.73.0
   const elMic = $('btn-mic');
   const elModoVoz = $('btn-modo-voz');
   const elAliadoCaixa = $('aliado-caixa');
@@ -282,8 +283,10 @@
     let interrompida = false;
     let erro = '';
     let selo = '';
+    let podeContinuar = false;
+    if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
     try {
-      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}) });
+      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
         throw new Error(e.erro || `HTTP ${res.status}`);
@@ -331,6 +334,7 @@
           selo = G.seloDoFim(ev.fim);
         } else if (ev.tipo === 'erro') {
           erro = ev.texto || 'Erro.';
+          podeContinuar = ev.continuar === true; // v0.73.0: o que já foi feito ficou guardado
           if (ev.chave) pedirChave('O Gemini recusou a chave (ou ela falta): cole a sua');
         }
       }
@@ -342,10 +346,28 @@
     const m = atual || ((final && !interrompida) || nota || erro ? msgAgente() : null);
     if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo });
     if (m && responderFalando && final && !interrompida && !erro) m.falar(final);
+    if (erro && podeContinuar) mostrarContinuar();
     parando = false;
     marcarOcupado(false);
     anunciar(erro ? 'Algo deu errado.' : interrompida ? 'Resposta parada.' : 'Resposta pronta.');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
+  }
+
+  // v0.73.0: depois de um erro, o "Continuar" segue de onde o agente parou (o servidor guardou o que já tinha feito)
+  let caixaContinuar = null;
+  function mostrarContinuar() {
+    const li = criar('li', 'msg msg-continuar');
+    const b = criar('button', 'botao botao-primario', 'Continuar de onde parou');
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      li.remove();
+      caixaContinuar = null;
+      enviar('Continue de onde parou.');
+    });
+    li.append(b);
+    elLista.append(li);
+    caixaContinuar = li;
+    rolar(true);
   }
 
   function semChave() {
@@ -356,6 +378,7 @@
     elNova.disabled = true;
     elAnexar.disabled = true;
     elAte.disabled = true;
+    elUltra.disabled = true;
     elMic.disabled = true;
     elSelAliado.disabled = true;
   }
@@ -391,6 +414,17 @@
     elAte.setAttribute('aria-pressed', String(ateTerminar));
     if (lembrar) { try { sessionStorage.setItem('gc-ate-terminar', ateTerminar ? '1' : '0'); } catch { /* sem armazenamento */ } }
   }
+  // v0.73.0: o modo Ultra (o modelo mais forte da chave, pensando no máximo; fica lembrado nesta aba)
+  let ultra = false;
+  function marcarUltra(ligado, { lembrar = true } = {}) {
+    ultra = Boolean(ligado);
+    elUltra.setAttribute('aria-pressed', String(ultra));
+    if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
+  }
+  elUltra.addEventListener('click', () => {
+    marcarUltra(!ultra);
+    anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
+  });
   elAte.addEventListener('click', () => {
     marcarAte(!ateTerminar);
     anunciar(ateTerminar ? 'Modo até terminar ligado: o agente continua sozinho até a tarefa estar feita (você ainda pode parar).' : 'Modo até terminar desligado.');
@@ -566,6 +600,13 @@
     pararDeFalar();
     location.href = `/dia#t=${encodeURIComponent(token)}`;
   });
+  // v0.73.0: as chaves (a do Gemini e o app do Google), com a mesma chave da sessão
+  $('btn-chaves').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/chaves#t=${encodeURIComponent(token)}`;
+  });
   // v0.61.0: o xadrez (jogar e aprender), com a mesma chave (a IA da página vê o tabuleiro)
   $('btn-xadrez').addEventListener('click', (ev) => {
     if (!token) return;
@@ -686,6 +727,7 @@
     let lembrado = null;
     try { lembrado = sessionStorage.getItem('gc-ate-terminar'); } catch { /* sem armazenamento */ }
     marcarAte(lembrado === null ? d.ateTerminarPadrao === true : lembrado === '1', { lembrar: false });
+    try { marcarUltra(sessionStorage.getItem('gc-ultra') === '1', { lembrar: false }); } catch { /* sem armazenamento */ }
     if (substituir) elLista.replaceChildren();
     const depois = elLista.firstChild;
     const inicio = elLista.childElementCount;
@@ -695,7 +737,7 @@
         const a = msgAgente();
         for (const f of m.ferramentas || []) a.ferramenta(f);
         for (const x of m.midias || []) a.midia(x);
-        a.fim({ final: m.texto, nota: m.interrompido ? 'Você parou esta resposta.' : '' });
+        a.fim({ final: m.texto, nota: m.interrompido ? 'Você parou esta resposta.' : m.erro ? 'Esta resposta parou por um erro (escreva "continue" para seguir de onde parou).' : '' });
       } else aviso(m.texto);
     }
     if (depois) for (const n of [...elLista.children].slice(inicio)) elLista.insertBefore(n, depois);

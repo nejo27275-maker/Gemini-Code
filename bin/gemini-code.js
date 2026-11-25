@@ -94,6 +94,9 @@ Uso:
   gemini-code artifacts list|show               Consulta relatórios e resultados salvos
   gemini-code context show                      Mostra arquivos de instrução do projeto
   gemini-code doctor                            Diagnóstico local de dependências e provedores
+  gemini-code chaves [--porta N] [--sem-abrir]  A página Chaves do site: a chave do Gemini e o app do Google (só de escrita) e "Testar tudo" (v0.73.0)
+  gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
+                                                Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
   gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
   gemini-code solo on|off|status                code-ia sozinho, sem nenhuma outra IA por trás (Gemini/llama.cpp/Ollama bloqueados)
   gemini-code config set-key SUA_CHAVE       Salva a API key do Gemini
@@ -147,6 +150,10 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code knowledge list                  Mostra o conhecimento fixo carregado agora
   gemini-code config set-fallback-model NOME  Modelo reserva se o principal ficar indisponível (503)
   gemini-code config set-pensamento auto|economico|baixo|alto   Quanto o modelo pensa (economico gasta bem menos crédito)
+  gemini-code config set-seguranca padrao|familia|desligada   Os filtros de segurança do Gemini (v0.73.0)
+  gemini-code webapp [exportar PASTA]   A versão web para qualquer navegador: conversa (com Ultra) e criar site (v0.73.0)
+  gemini-code config set-palavroes filtrar|mostrar   O que aparece sai sem palavrão (filtrar: o padrão)
+  gemini-code config set-modelo-ultra auto|NOME   O modelo do modo Ultra (auto: o "pro" mais novo da sua chave)
 
   gemini-code skills list                     Lista as skills instaladas
 
@@ -285,6 +292,7 @@ Comandos disponíveis no chat:
   /custo [zerar]     tokens gastos nesta sessão (reais, do Gemini), chamadas locais e limite; /custo zerar recomeça a contagem
   /passo [on|off]    aprovação passo a passo: mostra uma prévia e pergunta s/n/t antes de cada write_file/edit_file
   /ate-terminar [on|off]  modo até terminar: o agente continua sozinho até a tarefa estar feita (Ctrl+C ainda para)
+  /ultra [on|off]         modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, gasta mais cota)
   /workflows         lista os workflows salvos que o agente pode acionar sozinho (run_workflow)
   /workflows rodar <nome> [var=valor ...]   roda um workflow direto, sem o modelo escolher
   /workflows validar <nome>                 confere o workflow sem rodar (erros e avisos)
@@ -399,6 +407,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   let fechado = false;
   let modoPlano = false;
   let ateTerminar = loadConfig().modoAteTerminar === true; // v0.52.0
+  let ultra = false; // v0.73.0: o modo Ultra (src/ultra.js)
   stepApproval.configurar({ ativo: loadConfig().confirmarEscrita === true, perguntar: (q) => (fechado ? Promise.resolve('n') : require('../src/ui/prompt').ask(q)) });
   // v0.49.2: Ctrl+D no "você>" (fim da entrada) sai pelo encerrarComLimpeza. Antes só marcava `fechado`: com um
   // servidor MCP vivo o processo ficava pendurado para sempre. Com uma mensagem a caminho (entrada por pipe, colagem),
@@ -528,6 +537,16 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       console.log(chalk.dim(ateTerminar
         ? 'Modo até terminar LIGADO: o agente continua sozinho até a tarefa estar feita (as permissões continuam sendo perguntadas; Ctrl+C para).\n'
         : 'Modo até terminar desligado.\n'));
+      return ask();
+    }
+    if (cmd === '/ultra' || cmd.startsWith('/ultra ')) {
+      const arg = cmd.slice('/ultra'.length).trim().toLowerCase();
+      if (arg === 'on' || arg === 'off') ultra = arg === 'on';
+      else if (arg) { console.log(chalk.dim('Uso: /ultra [on|off]\n')); return ask(); }
+      else ultra = !ultra;
+      console.log(chalk.dim(ultra
+        ? 'Modo Ultra LIGADO: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota).\n'
+        : 'Modo Ultra desligado.\n'));
       return ask();
     }
     if (cmd === '/workflows' || cmd.startsWith('/workflows ')) {
@@ -708,14 +727,18 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       try {
         process.stdout.write(chalk.green('\ngemini-code> '));
         let streamed = false;
+        // v0.73.0: o que aparece sai sem palavrão (src/seguranca.js)
+        const filtroCiencia = require('../src/seguranca').filtroDaConfig(loadConfig());
         const { text, interrompido } = await runOnce(pergunta, {
           extraSystemInstruction: INSTRUCAO_MODO_CIENCIA,
-          onText: (pedaco) => { if (parar.signal.aborted) return; streamed = true; process.stdout.write(paraTerminal(pedaco)); },
+          onText: (pedaco) => { if (parar.signal.aborted) return; streamed = true; process.stdout.write(paraTerminal(filtroCiencia.empurrar(pedaco))); },
+          antesDeEscrever: () => { if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroCiencia.fim())); },
           signal: parar.signal,
         });
+        if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroCiencia.fim()));
         if (interrompido) console.log(chalk.yellow('(resposta parada)\n'));
         else {
-          if (!streamed) process.stdout.write(paraTerminal(text));
+          if (!streamed) process.stdout.write(paraTerminal(require('../src/seguranca').filtroLigado(loadConfig()) ? require('../src/seguranca').filtrarPalavroes(text) : text));
           console.log('\n');
         }
       } catch (err) {
@@ -775,6 +798,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     rewind.iniciarTurno(line);
     const autoGit = loadConfig().autoGit !== false;
     if (autoGit) snapshots.tirar({ rotulo: `antes: ${line}` });
+    let guardouParcial = false;
     try {
       // Com agente pessoal: instruções, memória, trechos do conhecimento, ferramentas e modelo dele; o modo
       // plano só restringe (interseção das ferramentas). O modelo do agente, se definido, vale sobre o /model.
@@ -786,33 +810,62 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       let streamed = false;
       const parar = new AbortController();
       respostaEmAndamento = parar;
-      const rodar = () => runOnce(textoEnviado, {
+      // v0.73.0: o que aparece sai sem palavrão (src/seguranca.js); o fim de uma palavra espera o próximo pedaço
+      const seguranca = require('../src/seguranca');
+      const filtroDoTurno = seguranca.filtroDaConfig(loadConfig());
+      // v0.73.0: o modo Ultra (src/ultra.js): o modelo mais forte da chave, pensando no máximo; sem cota, o de sempre
+      let proDoTurno = null;
+      if (ultra) { try { proDoTurno = await require('../src/ultra').modeloUltra(loadConfig()); } catch { proDoTurno = null; } }
+      const rodarCom = (modelo) => runOnce(textoEnviado, {
         history,
-        modelName: modeloAtual,
+        modelName: modelo || modeloAtual,
         imagens: imagensDoTurno,
         ...(turno ? turno.opcoes : restricao),
         ...(ateTerminar && !modoPlano ? { ateTerminar: true } : {}),
+        ...(ultra ? { modoPensamento: 'alto' } : {}),
         onText: (pedaco) => {
           if (parar.signal.aborted) return; // o que ainda chegar depois do Ctrl+C não aparece
           streamed = true;
-          process.stdout.write(paraTerminal(pedaco));
+          process.stdout.write(paraTerminal(filtroDoTurno.empurrar(pedaco)));
         },
+        // o fim da fala que o filtro segurava sai antes do aviso do agente (a ferramenta, o "continuando")
+        antesDeEscrever: () => { if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroDoTurno.fim())); },
         signal: parar.signal,
       });
-      const { text, history: newHistory, interrompido } = await (turno ? personalAgents.comAgente(turno.ctx, rodar) : rodar());
+      const rodar = () => require('../src/ultra').rodarUltra({
+        pro: proDoTurno, padrao: modeloAtual, rodar: rodarCom, emitiu: () => streamed, parado: () => parar.signal.aborted,
+        avisar: (t) => console.log(chalk.yellow(`\n${t}`)),
+      });
+      let resultadoDoTurno;
+      try {
+        resultadoDoTurno = await (turno ? personalAgents.comAgente(turno.ctx, rodar) : rodar());
+      } catch (e) {
+        // v0.73.0: um erro no meio (a rede caiu, o Gemini ocupado) não perde o que já foi feito (as ferramentas que
+        // rodaram): a conversa fica com isso, marcado como parado por erro, e "continue" segue dali (src/agent.js)
+        if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroDoTurno.fim()));
+        if (!parar.signal.aborted && e && Array.isArray(e.historicoParcial) && e.historicoParcial.length > history.length) {
+          history = e.historicoParcial;
+          sessaoAtual = sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
+          guardouParcial = true;
+        }
+        throw e;
+      }
+      const { text, history: newHistory, interrompido } = resultadoDoTurno;
       history = newHistory;
       sessaoAtual = sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
       try { artifacts.createArtifact({ title: line.slice(0, 120), type: 'turno-chat', status: 'concluido', summary: text.slice(0, 1000), content: text, taskId: sessaoAtual.id, cwd: process.cwd(), metadata: { sessionId: sessaoAtual.id, ...(agenteDoTurno ? { agentePessoal: agenteDoTurno.name } : {}) } }); } catch { /* relatório é best-effort e não pode travar o chat */ }
       // Se nada foi impresso via streaming (ex.: resposta veio só como
       // functionCalls sem texto acompanhando, ou streaming desabilitado),
       // imprime o texto completo agora.
+      if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroDoTurno.fim()));
       if (interrompido) console.log(chalk.yellow('(resposta parada)\n'));
       else {
-        if (!streamed) process.stdout.write(paraTerminal(text));
+        if (!streamed) process.stdout.write(paraTerminal(seguranca.filtroLigado(loadConfig()) ? seguranca.filtrarPalavroes(text) : text));
         console.log('\n');
       }
     } catch (err) {
       console.error(chalk.red('Erro: ' + err.message));
+      if (guardouParcial) console.log(chalk.yellow('O que já tinha sido feito ficou guardado: escreva "continue" para seguir de onde parou.\n'));
     }
     respostaEmAndamento = null;
     if (modoPlano) console.log(chalk.dim('(modo plano: nada foi alterado. /aprovar executa, /plano off cancela)\n'));
@@ -837,7 +890,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
 // "agenda" e "projetos" são só arquivo local (sem API key nenhuma
 // envolvida) — pedir a chave de segurança pra só ver a lista seria atrito
 // à toa.
-const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google']);
+const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google', 'webapp', 'web-app']);
 
 // v0.61.0: do "xadrez", só a página (o site, onde a IA conversa) usa a chave; jogar, analisar e os problemas não.
 const COMANDOS_XADREZ = new Set(['xadrez', 'chess']);
@@ -873,7 +926,8 @@ async function garantirDesbloqueio() {
 
   console.log(chalk.dim('\n[gemini-code] API key protegida por chave de segurança.'));
   for (let tentativa = 0; tentativa < 3; tentativa++) {
-    const senha = await ask('Chave de segurança: ');
+    // v0.73.0: a senha não aparece na tela enquanto é digitada
+    const [senha] = await require('../src/ui/prompt').perguntarSegredos(['Chave de segurança: ']);
     if (security.unlock(senha)) {
       if (security.getSessionRole() === 'guest') {
         console.log(chalk.yellow(
@@ -1230,6 +1284,43 @@ async function main() {
       return;
     }
 
+    case 'chaves':
+    case 'chave':
+    case 'keys': {
+      // v0.73.0: a página Chaves do site (a do Gemini e o app do Google, só de escrita, e o "Testar tudo")
+      let porta = 8765;
+      let semAbrir = false;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--sem-abrir') semAbrir = true;
+        else if (rest[i] === '--porta' && i + 1 < rest.length) porta = Number(rest[++i]);
+        else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(rest[i]))}. Use: gemini-code chaves [--porta N] [--sem-abrir]`)); process.exitCode = 1; return; }
+      }
+      if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      const r = await require('../src/siteComando').abrirSite({ pagina: '/chaves', porta, abrir: !semAbrir, saida: saidaDoSite() });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'webapp':
+    case 'web-app': {
+      // v0.73.0: a versão web, para qualquer navegador (src/webCommands.js): sem servidor de IA, a chave é a da pessoa
+      // ("gemini-code web" continua sendo o apelido antigo do site do Termux)
+      const w = require('../src/webCommands');
+      const r = await w.executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      if (!r.servir) return;
+      const srv = w.criarServidor();
+      srv.on('error', (e) => { console.error(chalk.red(`Erro: ${e.code === 'EADDRINUSE' ? `a porta ${r.servir.porta} está em uso (use --porta 8091)` : e.message}`)); process.exitCode = 1; });
+      srv.listen(r.servir.porta, '127.0.0.1', async () => {
+        const url = `http://127.0.0.1:${srv.address().port}/`;
+        console.log(chalk.green(`Gemini Code Web em ${url} (só neste aparelho). Ctrl+C para parar.`));
+        console.log(chalk.dim('Para todo mundo usar: gemini-code webapp exportar ./gemini-web e publique a pasta (veja o LEIA-ME).'));
+        if (r.servir.abrir) await require('../src/abrir').abrir(url);
+      });
+      return;
+    }
+
     case 'google': {
       // v0.68.0: o Gmail, a Agenda e as Tarefas (src/google, src/googleCommands.js) — não usa a chave da IA
       const r = await require('../src/googleCommands').executar(rest);
@@ -1429,16 +1520,30 @@ async function main() {
             'remove-passphrase" primeiro, defina a nova chave, e proteja de novo com "set-passphrase" se quiser.'
           );
         }
-        return console.log(saveConfig({ apiKey: args[0] }) && 'API key salva.');
+        // v0.73.0: sem a chave no comando, ela é pedida sem aparecer na tela (nem ficar no histórico do terminal).
+        // Antes, "config set-key" sozinho apagava a chave e dizia "API key salva".
+        let chave = typeof args[0] === 'string' ? args[0].trim() : '';
+        if (!chave) {
+          [chave] = await require('../src/ui/prompt').perguntarSegredos(['Cole a chave da API do Gemini (ela não aparece na tela): ']);
+          require('../src/ui/prompt').closeShared();
+        }
+        if (!chave) return console.log('Nada mudou: a chave veio vazia. Pegue uma grátis em aistudio.google.com/apikey.');
+        if (!/^[\x21-\x7e]{10,200}$/.test(chave)) return console.log('Isso não parece uma chave da API (só letras, números e símbolos, sem espaço). Nada mudou.');
+        saveConfig({ apiKey: chave });
+        console.log('API key salva (ela não aparece mais). Para conferir com o Google: gemini-code testar');
+        if (args[0]) console.log(chalk.dim('Dica: da próxima vez, rode só "gemini-code config set-key": a chave é pedida sem aparecer na tela nem ficar no histórico do terminal (ou use a página Chaves: gemini-code chaves).'));
+        return;
       }
       {
         const linha = configCommands.aplicar(sub, args, saveConfig);
         if (linha !== null) return console.log(linha);
       }
       if (sub === 'set-passphrase') {
-        const senha1 = await ask('\nDefina a chave MESTRA (acesso total; não é salva em texto puro nem exibida de novo): ');
+        // v0.73.0: as senhas não aparecem na tela enquanto são digitadas
+        const [senha1, senha2] = await require('../src/ui/prompt').perguntarSegredos([
+          '\nDefina a chave MESTRA (acesso total; não é salva em texto puro nem exibida de novo): ', 'Confirme a chave mestra: ',
+        ]);
         if (!senha1) return console.log('Cancelado: chave vazia.');
-        const senha2 = await ask('Confirme a chave mestra: ');
         if (senha1 !== senha2) return console.log('As chaves digitadas não bateram. Nada foi alterado.');
         try {
           security.lock(senha1);
@@ -1453,7 +1558,7 @@ async function main() {
         }
       }
       if (sub === 'unlock') {
-        const senha = await ask('\nChave de segurança: ');
+        const [senha] = await require('../src/ui/prompt').perguntarSegredos(['\nChave de segurança: ']);
         const ok = security.unlock(senha);
         if (!ok) return console.log('Chave de segurança incorreta.');
         const papel = security.getSessionRole();
@@ -1463,10 +1568,10 @@ async function main() {
       }
       if (sub === 'set-guest-passphrase') {
         console.log(chalk.dim('Isso cria/troca uma segunda chave, de acesso limitado, pra dar a amigos.'));
-        const senhaMestra = await ask('Chave MESTRA (a tua, pra confirmar que é você): ');
-        const senhaConvidado1 = await ask('Nova chave de convidado: ');
+        const [senhaMestra, senhaConvidado1, senhaConvidado2] = await require('../src/ui/prompt').perguntarSegredos([
+          'Chave MESTRA (a tua, pra confirmar que é você): ', 'Nova chave de convidado: ', 'Confirme a chave de convidado: ',
+        ]);
         if (!senhaConvidado1) return console.log('Cancelado: chave vazia.');
-        const senhaConvidado2 = await ask('Confirme a chave de convidado: ');
         if (senhaConvidado1 !== senhaConvidado2) return console.log('As chaves digitadas não bateram. Nada foi alterado.');
         try {
           security.setGuestPassphrase(senhaMestra, senhaConvidado1);
@@ -1479,7 +1584,7 @@ async function main() {
         }
       }
       if (sub === 'remove-guest-passphrase') {
-        const senhaMestra = await ask('\nChave MESTRA (pra confirmar que é você): ');
+        const [senhaMestra] = await require('../src/ui/prompt').perguntarSegredos(['\nChave MESTRA (pra confirmar que é você): ']);
         try {
           security.removeGuestPassphrase(senhaMestra);
           return console.log('Chave de convidado removida.');
@@ -1488,7 +1593,7 @@ async function main() {
         }
       }
       if (sub === 'remove-passphrase') {
-        const senha = await ask('\nChave de segurança atual (pra remover a proteção): ');
+        const [senha] = await require('../src/ui/prompt').perguntarSegredos(['\nChave de segurança atual (pra remover a proteção): ']);
         try {
           security.removePassphrase(senha);
           return console.log('Chave de segurança removida. A API key volta a ficar em texto puro no config.json.');
@@ -1509,7 +1614,7 @@ async function main() {
       }
       return console.log(
         'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME | set-fast-model NOME | ' +
-        'set-pensamento auto|economico|baixo|alto | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
+        'set-pensamento auto|economico|baixo|alto | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
         'set-llamacpp-url URL | set-llamacpp-model NOME | set-llamacpp-path CAMINHO | set-llamacpp-ctx TOKENS | set-llamacpp-autostart on|off | set-ollama-model NOME | ' +
         'set-ollama-url URL | set-passphrase | unlock | remove-passphrase | ' +
         'set-guest-passphrase | remove-guest-passphrase | show'
@@ -2355,6 +2460,42 @@ async function main() {
         sandbox: await (async () => { const sb = require('../src/sandbox'); const i = await sb.verificar(); return { modo: sb.modoDe(cfg), funciona: i.ok, ...(i.ok ? { bwrap: i.arquivo } : { motivo: i.motivo }), rede: cfg.shellSandboxRede === true, confirmarForaDoProjeto: cfg.confirmarForaDoProjeto !== false }; })(),
         note: 'A presença de um executável só indica disponibilidade local; não comprova login, acesso à nuvem ou que a ferramenta funcione corretamente.' };
       console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+
+    case 'testar':
+    case 'teste': {
+      // v0.73.0: o teste de verdade (src/testeReal.js): cada linha sai assim que fica pronta
+      if (bloquearSeConvidado('o teste de verdade (usa a chave e lê a conta Google do dono)')) return;
+      const T = require('../src/testeReal');
+      const opcoes = { gerar: true, ultra: false, notificar: false, cidade: T.CIDADE_PADRAO };
+      let json = false;
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === '--ultra') opcoes.ultra = true;
+        else if (a === '--notificar') opcoes.notificar = true;
+        else if (a === '--sem-gerar') opcoes.gerar = false;
+        else if (a === '--json') json = true;
+        else if (a === '--cidade' && i + 1 < rest.length) opcoes.cidade = rest[++i];
+        else {
+          console.log('Uso: gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]');
+          console.log('  --ultra      pede também uma resposta ao modelo do Ultra (para ver se a sua chave tem cota para ele)');
+          console.log('  --notificar  manda uma notificação de teste');
+          console.log('  --sem-gerar  não pede resposta nenhuma ao Gemini (só confere a chave e a lista de modelos)');
+          console.log(`  --cidade     a capital da previsão do tempo (padrão: ${T.CIDADE_PADRAO})`);
+          process.exitCode = 2;
+          return;
+        }
+      }
+      const pinta = { ok: chalk.green, aviso: chalk.yellow, falhou: chalk.red, pulado: chalk.dim };
+      const cor = (estado, t) => (pinta[estado] || ((x) => x))(t);
+      if (!json) console.log(chalk.bold('Testando de verdade (internet, chave, Google, aparelho...). Pode levar até 1 minuto.\n'));
+      const lista = await T.testarTudo(opcoes, { aoTestar: json ? () => {} : (r) => console.log(T.formatar(r, { cor })) });
+      if (json) console.log(JSON.stringify(lista, null, 2));
+      else console.log(`\n${T.resumo(lista)}`);
+      if (lista.some((r) => r.estado === 'falhou')) process.exitCode = 1;
+      // a senha da chave (se protegida) abriu a leitura do teclado: fechada, o processo termina
+      require('../src/ui/prompt').closeShared();
       return;
     }
 

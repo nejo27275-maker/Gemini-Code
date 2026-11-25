@@ -24,18 +24,37 @@ const LIMPAR = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r/g;
 /** Modelo falso (API compatível com OpenAI): "comando: X" pede run_shell(X); senão escreve "palavra N" a cada 100 ms. */
 async function modeloFalso(t) {
   const eventos = [];
+  let quebrou = false;
   const srv = http.createServer((req, res) => {
     let corpo = '';
     req.on('data', (d) => { corpo += d; });
     req.on('end', () => {
       const msgs = JSON.parse(corpo || '{}').messages || [];
       const ultima = msgs[msgs.length - 1] || {};
+      // v0.73.0: depois do comando "echo quebra-depois", o modelo falha uma vez (HTTP 400); no "continue", ele vê se o
+      // resultado da ferramenta continuou na conversa
+      const comFerramenta = msgs.some((m) => m.role === 'tool' && String(m.content || '').includes('quebra-depois'));
+      if (ultima.role === 'tool' && comFerramenta && !quebrou) {
+        quebrou = true;
+        eventos.push('quebrou');
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'quebrou de propósito' } }));
+        return;
+      }
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const ev = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+      if (ultima.role === 'user' && /^continue$/.test(String(ultima.content || '')) && comFerramenta) {
+        eventos.push('continuou com a ferramenta na conversa');
+        ev({ choices: [{ delta: { content: 'continuei com o que a ferramenta devolveu' } }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       if (ultima.role === 'tool') { eventos.push('depois da ferramenta'); ev({ choices: [{ delta: { content: 'feito' } }] }); res.end('data: [DONE]\n\n'); return; }
       const m = /comando:\s*(.+)$/.exec(String(ultima.content || ''));
       if (m) {
         eventos.push(`pede run_shell`);
+        // v0.73.0: uma fala antes da ferramenta (o filtro de palavrões segura a última palavra: ela tem de sair antes do aviso)
+        if (/quebra-depois/.test(m[1])) ev({ choices: [{ delta: { content: 'vou rodar o comando' } }] });
         ev({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'run_shell', arguments: JSON.stringify({ command: m[1] }) } }] } }] });
         ev({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] });
         res.end('data: [DONE]\n\n');
@@ -201,4 +220,21 @@ test('chat no terminal: no "você>", Ctrl+C com texto digitado só apaga a linha
   let estado = '';
   try { estado = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].charAt(0); } catch { /* já sumiu */ }
   assert.ok(estado === '' || estado === 'Z', `e o servidor MCP foi encerrado junto (estado: ${estado})`);
+});
+
+test('chat no terminal: um erro depois de uma ferramenta guarda o que foi feito; "continue" segue de onde parou (v0.73.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta);
+  let pos = await chat.esperar(/você> /, 20000);
+  chat.escrever('roda o comando: echo quebra-depois\r');
+  pos = await chat.esperar(/\(s\/n/, 15000, pos);
+  chat.escrever('s\r');
+  assert.match(chat.tela(), /vou rodar o comando\s*→ usando ferramenta: run_shell/, 'a fala inteira sai antes do aviso da ferramenta');
+  pos = await chat.esperar(/Erro: [\s\S]*quebrou de propósito[\s\S]*escreva "continue" para seguir de onde parou[\s\S]*você> /, 15000, pos);
+  assert.deepEqual(modelo.eventos, ['pede run_shell', 'quebrou']);
+  chat.escrever('continue\r');
+  await chat.esperar(/continuei com o que a ferramenta devolveu/, 15000, pos);
+  assert.deepEqual(modelo.eventos, ['pede run_shell', 'quebrou', 'continuou com a ferramenta na conversa'], 'o resultado do comando continuou na conversa');
+  chat.escrever('\x04');
+  assert.equal(await chat.esperarSair(5000), true);
 });

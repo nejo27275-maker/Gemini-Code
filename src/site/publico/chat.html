@@ -34,6 +34,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>
         <span>Meu dia</span>
       </a>
+      <a id="btn-chaves" class="link-lateral" href="/chaves" aria-label="Chaves" title="Chaves: a do Gemini e o app do Google (depois de salvas, não aparecem mais)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>
+        <span>Chaves</span>
+      </a>
       <a id="btn-design" class="link-lateral" href="/design" aria-label="Design" title="Design: criar telas, posts e desenhos (como o Figma), com a IA vendo o quadro">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg>
         <span>Design</span>
@@ -101,9 +105,13 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>
       <span>Modo voz</span>
     </a>
-    <button id="btn-ate" class="botao-sec botao-ate" type="button" aria-pressed="false" title="Modo até terminar: o agente continua sozinho até a tarefa estar feita (você ainda pode parar)">
+    <button id="btn-ate" class="botao-sec botao-ate" type="button" aria-pressed="false" aria-label="Modo até terminar" title="Modo até terminar: o agente continua sozinho até a tarefa estar feita (você ainda pode parar)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
       <span>Até terminar</span>
+    </button>
+    <button id="btn-ultra" class="botao-sec botao-ate botao-ultra" type="button" aria-pressed="false" aria-label="Modo Ultra" title="Modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+      <span>Ultra</span>
     </button>
     <button id="btn-nova" class="botao-sec" type="button" aria-label="Nova conversa" title="Começar uma conversa nova (a atual fica guardada na lista de conversas)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>

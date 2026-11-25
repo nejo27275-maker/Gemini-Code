@@ -690,7 +690,7 @@ test('o comando: o evento abre o Google Agenda preenchido (ou mostra o link)', a
   const abertos = [];
   const r = await gc.executar(['evento', 'Dentista', '--inicio', '25/11 15h', '--minutos', '30', '--local', 'Clínica'], { abrirUrl: async (u) => { abertos.push(u); return true; } });
   assert.equal(r.codigo, 0);
-  assert.match(textos(r), /Abri o Google Agenda com: Dentista — \w{3} 25\/11 15:00–15:30 \(Clínica\)/);
+  assert.match(textos(r), /Abri o Google Agenda com: Dentista — (?:dom|seg|ter|qua|qui|sex|sáb) 25\/11 15:00–15:30 \(Clínica\)/);
   assert.match(textos(r), /Toque em Salvar/);
   assert.equal(new URL(abertos[0]).searchParams.get('location'), 'Clínica');
   const r2 = await gc.executar(['evento', 'Dentista', '--inicio', '25/11'], { abrirUrl: async () => false });

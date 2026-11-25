@@ -105,6 +105,10 @@ const ARQUIVOS = Object.freeze({
   '/dia': ['dia.html', HTML],
   '/dia.js': ['dia.js', JS],
   '/dia.css': ['dia.css', CSS],
+  // v0.73.0: as chaves (a do Gemini e o app do Google), só de escrita
+  '/chaves': ['chaves.html', HTML],
+  '/chaves.js': ['chaves.js', JS],
+  '/chaves.css': ['chaves.css', CSS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
 });
@@ -142,6 +146,7 @@ const MAX_TEXTO_BIBLIA = 6000; // o capítulo que vai junto da pergunta (o resto
 const MAX_TEXTO = 16000; // v0.49.0: cabe colar um trecho de código no chat (16 mil caracteres ainda cabem no corpo de 64 KB)
 const PRAZO_PERGUNTA_MS = 120000;
 const AVISO_INTERROMPIDO = '(interrompido por você)'; // o mesmo de src/agent.js (conferido em teste)
+const AVISO_ERRO = '(parou por um erro)'; // v0.73.0: o mesmo de src/agent.js (conferido em teste)
 const MARCA_HOOK = '\n\n[contexto adicionado por hook do usuário]\n';
 const MARCA_IMAGEM = /^\[imagem [\w.+/-]+ enviada nesta mensagem; já analisada\]$/; // src/imagens.js, depois do turno
 const PRAZO_PERGUNTA_ATE_TERMINAR_MS = 30 * 60 * 1000; // no modo até terminar, a pergunta espera a pessoa voltar
@@ -445,12 +450,12 @@ function lerCorpo(req, max) {
  * fora. Um turno com vários textos (antes e depois das ferramentas) vira uma mensagem só, como aparece ao vivo.
  * @returns {{ quem: 'voce'|'agente'|'aviso', texto: string, ferramentas?: string[], interrompido?: true }[]}
  */
-function paraExibicao(historico, { max = 200 } = {}) {
+function paraExibicao(historico, { max = 200, filtrar = false } = {}) {
   const { semControlesInvisiveis } = require('../ui/textoSeguro');
   const out = [];
   let agente = null;
   const fecharAgente = () => {
-    if (agente && (agente.texto || agente.ferramentas.length || agente.interrompido)) out.push(agente);
+    if (agente && (agente.texto || agente.ferramentas.length || agente.interrompido || agente.erro)) out.push(agente);
     agente = null;
   };
   for (const m of Array.isArray(historico) ? historico : []) {
@@ -473,12 +478,16 @@ function paraExibicao(historico, { max = 200 } = {}) {
       }
       const t = textos.join('').trim();
       if (t === AVISO_INTERROMPIDO) agente.interrompido = true;
+      else if (t === AVISO_ERRO) agente.erro = true;
       else if (t) agente.texto = agente.texto ? `${agente.texto}\n\n${t}` : t;
     }
   }
   fecharAgente();
+  // v0.73.0: as falas do agente sem palavrão (as da pessoa ficam como ela escreveu)
+  const { filtrarPalavroes } = require('../seguranca');
   return out.slice(-max).map((x) => {
-    const y = { ...x, texto: semControlesInvisiveis(String(x.texto)).slice(0, 50000) };
+    const limpo = semControlesInvisiveis(String(x.texto)).slice(0, 50000);
+    const y = { ...x, texto: filtrar && x.quem === 'agente' ? filtrarPalavroes(limpo) : limpo };
     if (y.quem === 'agente' && !y.ferramentas.length) delete y.ferramentas;
     return y;
   });
@@ -656,23 +665,38 @@ function modeloDoSite(cfg) {
   return temNuvem ? '@cloud' : undefined;
 }
 
-function conversarComAgente({ aliado = null, runOnce = (...a) => require('../agent').runOnce(...a), loadConfig = () => require('../config').loadConfig() } = {}) {
+function conversarComAgente({ aliado = null, runOnce = (...a) => require('../agent').runOnce(...a), loadConfig = () => require('../config').loadConfig(), modeloUltra = (cfg) => require('../ultra').modeloUltra(cfg) } = {}) {
   const resultado = (r) => ({
     texto: r.text, historico: r.history, ...(r.interrompido ? { interrompido: true } : {}), ...(r.fim ? { fim: r.fim } : {}),
   });
   // v0.51.0: `imagens` — as fotos que a pessoa mandou pela página, para o modelo ver (como o /imagem do terminal)
   // v0.52.0: `ateTerminar`/`onContinuar` — o modo até terminar (src/agent.js)
-  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar }) => {
+  // v0.73.0: `ultra` — o modelo mais forte da chave, pensando no máximo (src/ultra.js); sem cota para ele, o de sempre
+  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false }) => {
     let modelName;
-    try { modelName = modeloDoSite(loadConfig()); } catch { /* config ilegível: o roteador decide */ }
-    const comuns = { onText, onFerramenta, signal, imagens, ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}) };
-    if (!aliado) return resultado(await runOnce(texto, { history: historico, ...(modelName ? { modelName } : {}), ...comuns }));
-    const pa = require('../personalAgents');
-    const { opcoes, ctx, alerta } = pa.prepararTurno(aliado.store, aliado.agente, texto, {});
-    if (alerta) onAlerta(alerta);
-    // o modelo próprio do aliado, se ele tiver, vale sobre a regra do site
-    const modelo = opcoes.modelName ? {} : (modelName ? { modelName } : {});
-    return resultado(await pa.comAgente(ctx, () => runOnce(texto, { history: historico, ...modelo, ...opcoes, ...comuns })));
+    let cfg = {};
+    try { cfg = loadConfig(); modelName = modeloDoSite(cfg); } catch { /* config ilegível: o roteador decide */ }
+    let emitiu = false;
+    // só o Ultra precisa saber se já saiu texto (para não repetir com outro modelo depois de mostrar algo)
+    const onTextVisto = ultra && typeof onText === 'function' ? (t) => { emitiu = true; onText(t); } : onText;
+    const comuns = { onText: onTextVisto, onFerramenta, signal, imagens, ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}), ...(ultra ? { modoPensamento: 'alto' } : {}) };
+    const pa = aliado ? require('../personalAgents') : null;
+    const turno = aliado ? pa.prepararTurno(aliado.store, aliado.agente, texto, {}) : null;
+    if (turno && turno.alerta) onAlerta(turno.alerta);
+    // o modelo próprio do aliado, se ele tiver, vale sobre a regra do site (e sobre o Ultra)
+    const doAliado = Boolean(turno && turno.opcoes.modelName);
+    let pro = null;
+    if (ultra && !doAliado) { try { pro = await modeloUltra(cfg); } catch { pro = null; } }
+    const rodar = (modelo) => {
+      const m = doAliado ? {} : (modelo ? { modelName: modelo } : {});
+      if (!turno) return runOnce(texto, { history: historico, ...m, ...comuns });
+      return pa.comAgente(turno.ctx, () => runOnce(texto, { history: historico, ...m, ...turno.opcoes, ...comuns }));
+    };
+    const { rodarUltra } = require('../ultra');
+    return resultado(await rodarUltra({
+      pro, padrao: modelName, rodar, emitiu: () => emitiu, parado: () => Boolean(signal && signal.aborted),
+      avisar: (t) => { if (typeof onAlerta === 'function') onAlerta(t); },
+    }));
   };
 }
 
@@ -727,6 +751,10 @@ function criarServidorSite({
   chaves = chavesPadrao(),
   prazoPerguntaAteTerminarMs = PRAZO_PERGUNTA_ATE_TERMINAR_MS,
   ateTerminarPadrao = () => { try { return require('../config').loadConfig().modoAteTerminar === true; } catch { return false; } },
+  // v0.73.0: o que aparece sai sem palavrão (config filtroPalavroes; ligado por padrão)
+  filtroPalavroesLigado = () => { try { return require('../seguranca').filtroLigado(require('../config').loadConfig()); } catch { return true; } },
+  // v0.73.0: o "Testar tudo" da página Chaves (src/testeReal.js)
+  testarTudo = (opcoes, deps) => require('../testeReal').testarTudo(opcoes, deps),
   sugestoes = null,
   aliados = null,
   ouvirNoAparelho = ouvirPadrao(),
@@ -1023,7 +1051,7 @@ function criarServidorSite({
       let chave = { configurada: true, precisa: false };
       try { const e = chaves.estado(); chave = { configurada: Boolean(e.configurada), precisa: Boolean(e.precisa) }; } catch { /* sem config: nada a pedir */ }
       return json(res, 200, {
-        mensagens: comMidias(paraExibicao(historico)), ocupado, aliado: atual.nome, conversa: retratoDaConversa(),
+        mensagens: comMidias(paraExibicao(historico, { filtrar: filtroPalavroesLigado() })), ocupado, aliado: atual.nome, conversa: retratoDaConversa(),
         chave, ateTerminarPadrao: Boolean(ateTerminarPadrao()),
         ...(atual.sugestoes.length ? { sugestoes: atual.sugestoes } : {}),
         ...(aliados ? { aliados: listaDeAliados() } : {}),
@@ -1033,6 +1061,10 @@ function criarServidorSite({
       });
     }
     if (caminho === '/api/chave') return salvarChave(res, corpo);
+    // v0.73.0: a aba Chaves (a do Gemini continua no /api/chave; aqui o estado e o app do Google)
+    if (caminho === '/api/chaves/estado') return estadoDasChaves(res);
+    if (caminho === '/api/chaves/google') return salvarClienteGoogle(res, corpo);
+    if (caminho === '/api/chaves/testar') return testarDeVerdade(res, corpo);
     if (caminho === '/api/midia') return servirMidia(res, corpo);
     if (caminho === '/api/limpar') {
       if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
@@ -1451,7 +1483,7 @@ function criarServidorSite({
       if (acao === 'exportar') {
         const c = conv().abrir(idDe());
         const C = require('../conversas');
-        return json(res, 200, { titulo: c.titulo, markdown: C.paraMarkdown(c, paraExibicao(c.historico, { max: 10000 })) });
+        return json(res, 200, { titulo: c.titulo, markdown: C.paraMarkdown(c, paraExibicao(c.historico, { max: 10000, filtrar: filtroPalavroesLigado() })) });
       }
     } catch (e) {
       return json(res, e.status || (e.code === 'ENOSPC' ? 507 : 400), { erro: semControlesInvisiveis(String((e && e.message) || e)).slice(0, 300) });
@@ -1692,6 +1724,72 @@ function criarServidorSite({
     } finally { terminou = true; ouvindo = false; }
   }
 
+  /**
+   * v0.73.0: a aba Chaves — o que está guardado (nunca o valor: só se há) e o app do Google pelo site. O cliente vem
+   * colado (o conteúdo do client_secret_...json) ou digitado (o ID e a chave secreta); vale o mesmo cliente "App para
+   * computador" do terminal (lerCliente/validarCliente). A chave secreta nunca volta, nem vai para o log.
+   */
+  function estadoDasChaves(res) {
+    let gemini;
+    try { gemini = chaves.estado() || {}; } catch { gemini = {}; }
+    let g;
+    try { g = contaGoogle().estado() || {}; } catch { g = {}; }
+    return json(res, 200, {
+      gemini: { configurada: Boolean(gemini.configurada), precisa: Boolean(gemini.precisa), protegida: Boolean(gemini.protegida) },
+      google: { configurado: Boolean(g.configurado), conectado: Boolean(g.conectado), servicos: Array.isArray(g.servicos) ? g.servicos : [] },
+    });
+  }
+  // v0.73.0: "Testar tudo" (src/testeReal.js): um teste por vez; a resposta só tem os nossos textos (nunca uma chave,
+  // um token ou o corpo de uma resposta), e a página os mostra com textContent
+  let testando = false;
+  async function testarDeVerdade(res, corpo) {
+    if (testando) return json(res, 409, { erro: 'um teste já está rodando: espere ele terminar' });
+    testando = true;
+    try {
+      const T = require('../testeReal');
+      const lista = await testarTudo({
+        gerar: true, ultra: corpo.ultra === true, notificar: corpo.notificar === true,
+        ...(typeof corpo.cidade === 'string' && corpo.cidade.trim() ? { cidade: corpo.cidade.slice(0, 60) } : {}),
+        dicaNotificar: 'marque "Mandar uma notificação de teste" e teste de novo',
+        dicaUltra: 'marque "Testar também o modelo do Ultra" e teste de novo (gasta um pedido dele)',
+      }, { contaGoogle });
+      const resultados = (Array.isArray(lista) ? lista : []).slice(0, 40).map((r) => ({
+        estado: T.ESTADOS.includes(r && r.estado) ? r.estado : 'falhou', nome: T.limpo(r && r.nome, 60), texto: T.limpo(r && r.texto),
+        ...(r && r.dica ? { dica: T.limpo(r.dica) } : {}),
+      }));
+      log(`[site] teste de verdade: ${T.resumo(resultados)}`);
+      return json(res, 200, { resultados, resumo: T.resumo(resultados) });
+    } catch (e) {
+      return json(res, 500, { erro: `o teste parou: ${require('../testeReal').limpo((e && e.message) || e, 200)}` });
+    } finally {
+      testando = false;
+    }
+  }
+
+  let tentativasGoogle = [];
+  function salvarClienteGoogle(res, corpo) {
+    const agora = Date.now();
+    tentativasGoogle = tentativasGoogle.filter((t) => agora - t < 10 * 60 * 1000);
+    if (tentativasGoogle.length >= MAX_TENTATIVAS_CHAVE) return json(res, 429, { erro: 'tentativas demais: espere alguns minutos' });
+    tentativasGoogle.push(agora);
+    const C = require('../google/conta');
+    let cliente;
+    try {
+      if (typeof corpo.json === 'string' && corpo.json.trim()) cliente = C.lerCliente(corpo.json.trim());
+      else cliente = C.validarCliente({ id: typeof corpo.id === 'string' ? corpo.id.trim() : '', segredo: typeof corpo.segredo === 'string' ? corpo.segredo.trim() : '' });
+    } catch (e) {
+      return json(res, 400, { erro: semControlesInvisiveis(String((e && e.message) || e)).slice(0, 300) });
+    }
+    try {
+      const r = contaGoogle().configurar(cliente);
+      diaGuardado = null;
+      log(`[site] app do Google ${r.mudou ? 'guardado (a entrada antiga saiu)' : 'conferido (o mesmo de antes)'}`);
+      return json(res, 200, { ok: true, mudou: Boolean(r.mudou) });
+    } catch (e) {
+      return json(res, 500, { erro: `não consegui guardar: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` });
+    }
+  }
+
   /** POST /api/chave {chave}: confere com o Gemini e salva (como o "config set-key"). A chave nunca volta nem vai para o log. */
   async function salvarChave(res, corpo) {
     const chave = typeof corpo.chave === 'string' ? corpo.chave.trim() : '';
@@ -1818,6 +1916,8 @@ function criarServidorSite({
     }
     // v0.52.0: modo até terminar — pedido pela página (o botão "Até terminar")
     const ateTerminar = corpo.ateTerminar === true;
+    // v0.73.0: o modo Ultra (o botão do chat): o modelo mais forte da chave, pensando no máximo
+    const ultra = corpo.ultra === true;
     ocupado = true;
     const ctrl = new AbortController();
     parador = ctrl;
@@ -1897,17 +1997,27 @@ function criarServidorSite({
       return true;
     });
     enviar({ tipo: 'estado', estado: 'pensando' });
+    // v0.73.0: o que aparece sai sem palavrão; o fim de uma palavra que pode continuar espera o próximo pedaço (e sai
+    // antes de uma ferramenta e no fim)
+    const seguranca = require('../seguranca');
+    const filtro = filtroPalavroesLigado() ? seguranca.criarFiltro() : null;
+    const mostrarParcial = (t) => {
+      if (!t) return;
+      andamento.texto += t;
+      // a página que volta vê só o fim (retratoDoAndamento); numa tarefa longa, a memória não cresce sem parar
+      if (andamento.texto.length > 100000) andamento.texto = andamento.texto.slice(-20000);
+      enviar({ tipo: 'parcial', texto: t });
+    };
+    const soltarFiltro = () => { if (filtro && andamento) mostrarParcial(filtro.fim()); };
     try {
       const r = await atual.conversar(texto, {
         historico,
         onText: (t) => {
           const limpo = semControlesInvisiveis(String(t));
-          andamento.texto += limpo;
-          // a página que volta vê só o fim (retratoDoAndamento); numa tarefa longa, a memória não cresce sem parar
-          if (andamento.texto.length > 100000) andamento.texto = andamento.texto.slice(-20000);
-          enviar({ tipo: 'parcial', texto: limpo });
+          mostrarParcial(filtro ? filtro.empurrar(limpo) : limpo);
         },
         onFerramenta: (nome) => {
+          soltarFiltro();
           const n = String(nome).slice(0, 80);
           if (andamento.ferramentas.length < 20 && !andamento.ferramentas.includes(n)) andamento.ferramentas.push(n);
           enviar({ tipo: 'ferramenta', nome: n });
@@ -1916,6 +2026,7 @@ function criarServidorSite({
         signal: ctrl.signal,
         imagens,
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
+        ...(ultra ? { ultra: true } : {}),
       });
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;
@@ -1927,13 +2038,23 @@ function criarServidorSite({
         const guardada = guardarConversa(escrito || (anexos.length ? ({ imagem: 'Foto enviada', video: 'Vídeo enviado', audio: 'Áudio enviado' }[(midias.get(anexos[0]) || {}).midia] || 'Arquivo enviado') : 'Conversa'));
         if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }
+      soltarFiltro();
+      const final = semControlesInvisiveis(String((r && r.texto) || ''));
       enviar({
-        tipo: 'resposta', texto: semControlesInvisiveis(String((r && r.texto) || '')),
+        tipo: 'resposta', texto: filtro ? seguranca.filtrarPalavroes(final) : final,
         ...(r && r.interrompido ? { interrompido: true } : {}), ...(r && r.fim ? { fim: r.fim } : {}),
       });
     } catch (e) {
       const msg = e && e.message ? e.message : String(e);
-      enviar({ tipo: 'erro', texto: `Erro: ${msg}`, ...(erroDeChave(msg) ? { chave: true } : {}) });
+      // v0.73.0: o que o agente já fez até o erro fica na conversa (com a marca de interrompido), e o "Continuar" da
+      // página segue dali
+      const parcial = e && Array.isArray(e.historicoParcial) && e.historicoParcial.length > historico.length && !ctrl.signal.aborted ? e.historicoParcial : null;
+      if (parcial) {
+        historico = parcial;
+        const guardada = guardarConversa(escrito || 'Conversa');
+        if (guardada) enviar({ tipo: 'conversa', ...guardada });
+      }
+      enviar({ tipo: 'erro', texto: `Erro: ${msg}`, ...(erroDeChave(msg) ? { chave: true } : {}), ...(parcial ? { continuar: true } : {}) });
     } finally {
       terminou = true;
       andamento = null;
@@ -1956,7 +2077,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/dia'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/dia', '/chaves'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };
@@ -1982,7 +2103,7 @@ function ehOSite(porta, { prazoMs = 1500 } = {}) {
 }
 
 module.exports = {
-  criarServidorSite, conversarComAgente, paraExibicao, CSP, MAX_TEXTO, AVISO_INTERROMPIDO,
+  criarServidorSite, conversarComAgente, paraExibicao, CSP, MAX_TEXTO, AVISO_INTERROMPIDO, AVISO_ERRO,
   PASTA_RECEBIDA, MAX_ENVIO, TIPOS_ENVIO, nomeDoEnvio, assinaturaOk, tamanhoLegivel,
   modeloDoSite, chavesPadrao, erroDeChave, ICONES, MAX_CORPO_DESIGN, MAX_CORPO_CONVERSA, MAX_PREVIA, MARCA_DESIGN,
   MARCA_XADREZ, contextoDoXadrez, MAX_LANCES_XADREZ, MARCA_BIBLIA, contextoDaBiblia, MARCA_AUTOMACAO, contextoDaAutomacao, MARCA_TREINO, contextoDoTreino, MARCA_MUSICA, contextoDaMusica, servicoDeRotinasPadrao,

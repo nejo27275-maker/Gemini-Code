@@ -3,7 +3,7 @@
  * página mostra como ligar (abrir o Termux e rodar o comando). A API nunca passa por aqui (só GET das nossas páginas):
  * nada de conversa, chave ou design fica guardado no cache. Rede primeiro: a versão nova do gemini-code vale na hora. */
 'use strict';
-const CACHE = 'gemini-code-0.72.0';
+const CACHE = 'gemini-code-0.73.0';
 // v0.61.0: o xadrez abre e joga contra a máquina mesmo com o gemini-code desligado (o motor roda no navegador)
 // v0.66.0: o modo treino também — o cronômetro e o apito funcionam no campo com o gemini-code desligado
 // v0.67.0: e o estúdio de música (compor, tocar, copiar instrumento e ver um áudio rodam no navegador)
@@ -12,7 +12,7 @@ const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', 
   '/design.css', '/design-nucleo.js', '/xadrez', '/xadrez.js', '/xadrez.css', '/xadrez-motor.js', '/biblia', '/biblia.js', '/biblia.css',
   '/automacoes', '/automacoes.js', '/automacoes.css', '/plugins', '/plugins.js', '/plugins.css',
   '/treino', '/treino.js', '/treino.css', '/treino-nucleo.js', '/musica', '/musica.js', '/musica.css', '/musica-nucleo.js',
-  '/dia', '/dia.js', '/dia.css',
+  '/dia', '/dia.js', '/dia.css', '/chaves', '/chaves.js', '/chaves.css',
   '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/icone-mascara-512.png',
   '/icone-xadrez-192.png', '/icone-biblia-192.png', '/icone-automacoes-192.png', '/icone-treino-192.png', '/icone-musica-192.png', '/icone-dia-192.png'];
 

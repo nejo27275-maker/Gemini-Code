@@ -134,7 +134,7 @@ svg { display: block; }
   flex: 0 0 auto; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
   background: var(--acento); color: var(--acento-texto); font-weight: 700;
 }
-.nome { margin: 0; font-size: 15px; line-height: 1.2; }
+.nome { margin: 0; font-size: 15px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* v0.73.0: uma linha só, mesmo no celular apertado */
 .subtitulo { margin: 0; font-size: 12px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .botao-sec {
   display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
@@ -254,6 +254,10 @@ svg { display: block; }
 .topo-acoes { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .botao-ate[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
 .botao-ate[aria-pressed="true"]:hover:not(:disabled) { background: var(--acento-forte); }
+/* v0.73.0: o modo Ultra (roxo, para não confundir com o "até terminar") e o "Continuar" depois de um erro */
+.botao-ultra[aria-pressed="true"] { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.botao-ultra[aria-pressed="true"]:hover:not(:disabled) { background: #6d28d9; }
+.msg-continuar { list-style: none; display: flex; justify-content: flex-start; }
 .seguindo { margin: 6px 0 0; font-size: 13px; color: var(--texto-2); }
 .seguindo::before { content: "↻ "; }
 .selo {
@@ -400,11 +404,15 @@ a.botao-sec { color: inherit; text-decoration: none; }
   .cartao { margin-left: 0; }
   .botao-sec span { display: none; }
   .botao-ate span { display: inline; } /* o modo até terminar precisa do nome para se entender */
+  .botao-ultra span { display: none; } /* v0.73.0: no celular, o raio (roxo quando ligado) cabe; o nome não */
   .aliado-rotulo { display: none; } /* v0.53.0: o espaço vai para o nome do aliado */
   .botao-sec { padding: 8px; }
   .vazio { margin-top: 8vh; }
   .vazio h2 { font-size: 21px; }
 }
+/* v0.73.0: no celular estreito, com os botões do modo até terminar e do Ultra, o nome "Gemini Code" não cabia: os dois
+   modos ficam só com o ícone (cada um com o seu nome para o leitor de tela, e a cor quando ligado) */
+@media (max-width: 420px) { .botao-ate span { display: none; } }
 @media (pointer: coarse) { .dica { display: none; } }
 @media (prefers-reduced-motion: reduce) { .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"] { animation: none; } }
 
