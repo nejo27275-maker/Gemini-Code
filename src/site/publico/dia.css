@@ -1,7 +1,7 @@
 /* "Meu dia" do gemini-code (v0.69.0): a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google */
 :root {
   --fundo: #f6f7f9; --superficie: #ffffff; --superficie-2: #f0f2f5; --borda: #e2e5ea; --texto: #1c2026; --texto-2: #5d6673;
-  --acento: #2563eb; --acento-texto: #ffffff; --ok: #16a34a; --alerta: #b45309; --alerta-fundo: #fef3c7; --perigo: #dc2626;
+  --acento: #2563eb; --acento-texto: #ffffff; --ok: #15803d; --alerta: #b45309; --alerta-fundo: #fef3c7; --perigo: #dc2626;
   --sombra: 0 1px 2px rgba(16, 24, 40, 0.05), 0 2px 8px rgba(16, 24, 40, 0.06);
 }
 @media (prefers-color-scheme: dark) {

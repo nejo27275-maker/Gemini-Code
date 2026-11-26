@@ -1,3 +1,35 @@
+## 0.79.0 — as páginas conferidas num navegador de verdade, e o testar abre o navegador dos prints
+
+Você pediu para melhorar ainda mais, continuar de onde parou e aprimorar o resto. Desta vez, o resto foram as páginas:
+abri todas num Chromium de verdade, no celular e no computador, nos temas claro e escuro, e medi o que um teste de
+código não vê.
+
+- **O que a auditoria achou e foi corrigido:**
+  - **Música:** a cor de cada faixa nunca aparecia (a página montava um `style="..."`, que a própria CSP do site
+    barra, com 2 erros no console). Agora cada faixa tem a sua cor, e o número fica em branco ou quase preto, o que der
+    mais contraste.
+  - **Chaves, Automações:** o verde do "ok" tinha 3,3:1 de contraste no tema claro (o mínimo é 4,5:1). No tema escuro
+    das Automações, o vermelho do erro tinha 3,6:1 e o botão "Pausar" 3,3:1.
+  - **Xadrez:** as coordenadas do tabuleiro tinham 2,8:1. Agora têm pelo menos 4,5:1 em cada casa (a casa escura
+    ficou um pouco mais escura) e cresceram um pouco no celular.
+  - **Chat no celular:** a lista de conversas fechada continuava no Tab e no leitor de tela (o foco podia parar num
+    botão escondido fora da tela). Agora ela some de verdade quando fecha, a conversa atrás fica inerte quando abre, e
+    o foco volta ao botão Conversas.
+  - **Design:** o Voltar encolhia para 22 px no celular, e a caixa "sem cor" tinha 13 px. Pior: ela ficava dentro do
+    rótulo da cor, então tocar em "sem" abria o seletor de cor. Agora cada uma tem o seu rótulo, e a IA fica só com o
+    ícone no celular (sobra lugar para o nome do design).
+  - **Toques pequenos:** o "Copiar" dos blocos de código (21 px de altura) e as caixas de marcar dos Ajustes da
+    versão web (23 px) passaram de 24 px.
+- **Um teste fixo** (`tests/paginasAuditoria.test.js`) abre as 11 páginas do site e as 4 abas da versão web num
+  Chromium, no celular e no computador, nos temas claro e escuro, e também o chat com uma resposta, a permissão
+  esperando e a lista de conversas aberta. Ele confere: nenhum erro no console nem violação da CSP, nada rolando para
+  o lado, todo botão com nome, toques de pelo menos 24 px e contraste de 4,5:1. Conferi que ele pega os problemas de
+  antes: com o código antigo da Música e o verde antigo, ele falha.
+- **`gemini-code testar` abre o navegador dos prints:** uma linha nova, "Navegador dos prints". Ela abre o
+  Chrome/Chromium de verdade, tira um print de uma página de teste e não grava nada. Quando falta, diz como instalar;
+  quando está instalado mas não abre (uma biblioteca faltando), mostra o erro limpo e o conserto. O botão "Testar
+  tudo" da página Chaves mostra a mesma linha.
+
 ## 0.78.0 — as chaves do projeto num lugar só, e a IA percebe a chave que faltou
 
 Você pediu para melhorar ainda mais e continuar de onde parou. Guia: `docs/SEGREDOS.md` (as partes 3.2 e 4).

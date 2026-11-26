@@ -84,6 +84,7 @@ function montar(extra = {}) {
     estadoRotinas: () => ({ rodando: true, pid: 123 }),
     rotinasAtivas: () => 2,
     lerPropriedade: async () => 'encrypted',
+    testarNavegador: async () => ({ encontrado: true, versao: 'HeadlessChrome/131.0.6778.85', bytes: 5321 }),
     plataforma: 'android',
     aoTestar: (r) => vistos.push(r),
     ...extra,
@@ -99,7 +100,7 @@ test('tudo funcionando: cada parte, na ordem, saindo aos poucos; o que gasta ou 
     ['Internet', 'ok'], ['Chave do Gemini', 'ok'], ['Modelo de sempre', 'ok'], ['Modo Ultra', 'pulado'],
     ['Google Gmail', 'ok'], ['Google Agenda', 'ok'], ['Google Tarefas', 'ok'], ['Google Drive', 'ok'],
     ['Previsão do tempo', 'ok'], ['Termux:API', 'ok'], ['Notificação', 'pulado'], ['Serviço de rotinas', 'ok'], ['ffmpeg', 'ok'], ['ImageMagick', 'ok'],
-    ['Criptografia do celular', 'ok'], ['Chave guardada', 'aviso'],
+    ['Navegador dos prints', 'ok'], ['Criptografia do celular', 'ok'], ['Chave guardada', 'aviso'],
   ]);
   assert.deepEqual(m.vistos, lista, 'cada linha foi mostrada assim que saiu, na mesma ordem');
   assert.match(de(lista, 'Chave do Gemini').texto, /o Google aceitou \(3 modelos liberados para ela\)/, 'só os que geram texto');
@@ -130,7 +131,8 @@ test('tudo funcionando: cada parte, na ordem, saindo aos poucos; o que gasta ou 
     assert.ok(!p.url.includes('ya29'));
   }
   assert.ok(!JSON.stringify(lista).includes('ya29') && !JSON.stringify(lista).includes(CHAVE), 'nenhum segredo na saída');
-  assert.equal(T.resumo(lista), 'Resumo: 13 funcionando, 1 com aviso, 2 não testados.');
+  assert.equal(de(lista, 'Navegador dos prints').texto, 'abriu e tirou um print de teste (Chrome 131.0.6778.85)');
+  assert.equal(T.resumo(lista), 'Resumo: 14 funcionando, 1 com aviso, 2 não testados.');
   assert.match(de(lista, 'Chave guardada').dica, /gemini-code config set-passphrase/);
 });
 
@@ -301,7 +303,7 @@ test('uma etapa que trava vira "não terminou" (o que ela disser depois é ignor
   assert.equal(de(l2, 'Previsão do tempo').estado, 'ok');
   // quem mostra as linhas falhando não derruba o teste
   const m3 = montar({ aoTestar: () => { throw new Error('tela'); } });
-  assert.equal((await T.testarTudo({}, m3.deps)).length, 16);
+  assert.equal((await T.testarTudo({}, m3.deps)).length, 17);
 });
 
 test('o Google: não configurado, sem conectar, a entrada vencida (para tudo) e a API desligada de um serviço (só ele)', async () => {
@@ -462,4 +464,42 @@ test('a criptografia (v0.74.0): a do celular pelo getprop do sistema, e a chave 
   assert.equal(de(lista, 'Chave guardada'), undefined, 'sem chave nenhuma, nada a dizer');
   // o getprop de verdade é o do sistema, com argv (nunca um shell)
   assert.equal(require('../src/fusoHorario').GETPROP, '/system/bin/getprop');
+});
+
+test('o navegador dos prints (v0.79.0): não instalado, o configurado que sumiu, o que não abre (texto limpo) e o que funciona', async () => {
+  let lista = await T.testarTudo({}, montar({ testarNavegador: async () => ({ encontrado: false, configurado: '' }) }).deps);
+  assert.deepEqual([de(lista, 'Navegador dos prints').estado, de(lista, 'Navegador dos prints').dica], ['pulado', 'rode: pkg install x11-repo && pkg install chromium']);
+  lista = await T.testarTudo({}, montar({ plataforma: 'linux', testarNavegador: async () => ({ encontrado: false, configurado: '' }) }).deps);
+  assert.equal(de(lista, 'Navegador dos prints').dica, 'instale o Chrome ou o Chromium');
+  lista = await T.testarTudo({}, montar({ testarNavegador: async () => ({ encontrado: false, configurado: '/sumiu/chromium' }) }).deps);
+  assert.deepEqual([de(lista, 'Navegador dos prints').estado, de(lista, 'Navegador dos prints').texto], ['falhou', 'o navegador configurado não existe']);
+  assert.match(de(lista, 'Navegador dos prints').dica, /config set-navegador-path/);
+  // o erro do Chromium chega limpo: sem controle, sem inversão de texto e sem chave
+  lista = await T.testarTudo({}, montar({ testarNavegador: async () => { throw new Error(`error while loading shared libraries: libnss3.so${ESC}[2J${RLO} ${CHAVE}`); } }).deps);
+  const l = de(lista, 'Navegador dos prints');
+  assert.equal(l.estado, 'falhou');
+  assert.match(l.texto, /^instalado, mas não abriu: error while loading shared libraries: libnss3\.so/);
+  assert.ok(!l.texto.includes(ESC) && !l.texto.includes(RLO) && !l.texto.includes(CHAVE), l.texto);
+  assert.match(l.dica, /pkg upgrade && pkg install chromium/);
+  // travou: a etapa tem prazo, e o resto do teste segue
+  lista = await T.testarTudo({}, montar({ testarNavegador: () => new Promise(() => {}), prazos: { navegador: 30 } }).deps);
+  assert.match(de(lista, 'Navegador dos prints').texto, /não terminou em 1 s/);
+  assert.equal(de(lista, 'Criptografia do celular').estado, 'ok');
+});
+
+test('o navegador dos prints de verdade (v0.79.0): abre, tira o print de teste e não grava nada; o configurado que não existe', { skip: require('../src/navegador').acharNavegador() ? false : 'nenhum Chrome/Chromium instalado', timeout: 60000 }, async () => {
+  const P = require('../src/printSite');
+  const pasta = fs.mkdtempSync(path.join(HOME, 'cwd-'));
+  const antes = process.cwd();
+  process.chdir(pasta);
+  try {
+    const r = await P.testarNavegador({ navegadorPath: '' });
+    assert.equal(r.encontrado, true);
+    assert.ok(r.bytes > 500, `o print tem ${r.bytes} bytes`);
+    assert.match(r.versao, /Chrome|Chromium/);
+    assert.deepEqual(fs.readdirSync(pasta), [], 'nenhum arquivo gravado');
+  } finally {
+    process.chdir(antes);
+  }
+  assert.deepEqual(await P.testarNavegador({ navegadorPath: path.join(HOME, 'nao-existe', 'chromium') }), { encontrado: false, configurado: path.join(HOME, 'nao-existe', 'chromium') });
 });

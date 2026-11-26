@@ -10,7 +10,8 @@
   --acento: #2563eb;
   --acento-texto: #ffffff;
   --clara: #eeeed2;
-  --escura: #769656;
+  --escura: #5f7e45; /* v0.79.0: um pouco mais escura (era #769656), para a coordenada branca ter 4,5:1 */
+  --tinta: #2f4220; /* as coordenadas nas casas claras e nas marcadas pelo último lance */
   --ultimo: rgba(246, 236, 90, 0.55);
   --sel: rgba(37, 99, 235, 0.38);
   --xeque: radial-gradient(circle, rgba(239, 68, 68, 0.95) 0%, rgba(239, 68, 68, 0.55) 45%, rgba(239, 68, 68, 0) 75%);
@@ -137,11 +138,14 @@ a.botao { color: inherit; }
   background: rgba(20, 20, 20, 0.22);
 }
 .casa.alvo.ocupada::after { width: 92%; height: 92%; background: transparent; box-shadow: inset 0 0 0 5px rgba(20, 20, 20, 0.22); }
-.coord { position: absolute; font-size: clamp(8px, 1.6vw, 12px); font-size: clamp(8px, 2.1cqw, 14px); font-weight: 700; line-height: 1; pointer-events: none; z-index: 1; }
+.coord { position: absolute; font-size: clamp(9px, 1.8vw, 12px); font-size: clamp(9px, 2.4cqw, 14px); font-weight: 700; line-height: 1; pointer-events: none; z-index: 1; }
 .coord.col { right: 3px; bottom: 2px; }
 .coord.lin { left: 3px; top: 3px; }
-.casa.clara .coord { color: var(--escura); }
-.casa.escura .coord { color: var(--clara); }
+/* v0.79.0: contraste de pelo menos 4,5:1 em cada casa (antes, 2,8:1): tinta escura na clara, branco na escura, e tinta
+   escura na escura marcada pelo último lance (o amarelo clareia a casa) */
+.casa.clara .coord { color: var(--tinta); }
+.casa.escura .coord { color: #ffffff; }
+.casa.escura.ultimo .coord { color: var(--tinta); }
 
 /* as peças: o mesmo desenho (o cheio) para as duas cores, pintado; U+FE0E no texto pede o desenho, não o emoji */
 .peca {

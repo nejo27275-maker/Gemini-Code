@@ -1230,7 +1230,10 @@
   const elFundoLateral = $('fundo-lateral');
   const elBtnConversas = $('btn-conversas');
   const dlgConversa = $('dlg-conversa');
-  const noCelular = () => window.matchMedia('(max-width: 900px)').matches;
+  const CELULAR = window.matchMedia('(max-width: 900px)');
+  const noCelular = () => CELULAR.matches;
+  const elLateral = $('lateral');
+  const elPrincipal = document.querySelector('.principal');
   let conversaAtual = null; // { id, titulo } (null: uma conversa nova, ainda não guardada)
   let conversasVistas = [];
 
@@ -1243,7 +1246,11 @@
       if (sim) app.dataset.lateral = 'aberta'; else delete app.dataset.lateral;
       elFundoLateral.hidden = !sim;
       elBtnConversas.setAttribute('aria-expanded', String(sim));
-      if (sim) { carregarConversas(); elBusca.focus({ preventScroll: true }); }
+      // v0.79.0: aberta no celular, a conversa atrás fica inerte (o Tab não passa para trás da gaveta); ao fechar com o
+      // foco lá dentro, ele volta ao botão Conversas (não se perde no fim da página)
+      const focoDentro = elLateral.contains(document.activeElement);
+      elPrincipal.inert = sim;
+      if (sim) { carregarConversas(); elBusca.focus({ preventScroll: true }); } else if (focoDentro) elBtnConversas.focus({ preventScroll: true });
       return;
     }
     const fechar = abrir !== undefined ? !abrir : app.dataset.lateral !== 'fechada';
@@ -1256,8 +1263,19 @@
   elFundoLateral.addEventListener('click', () => alternarLateral(false));
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && app.dataset.lateral === 'aberta' && !document.querySelector('dialog[open]')) alternarLateral(false); });
   $('btn-nova-lateral').addEventListener('click', () => { if (noCelular()) alternarLateral(false); elNova.click(); });
-  try { if (!noCelular() && localStorage.getItem('gc-lateral') === 'fechada') app.dataset.lateral = 'fechada'; } catch { /* sem armazenamento */ }
+  const lateralDoComputador = () => {
+    try { if (localStorage.getItem('gc-lateral') === 'fechada') app.dataset.lateral = 'fechada'; } catch { /* sem armazenamento */ }
+  };
+  if (!noCelular()) lateralDoComputador();
   elBtnConversas.setAttribute('aria-expanded', String(!noCelular() && app.dataset.lateral !== 'fechada'));
+  // v0.79.0: girar o tablet ou mudar o tamanho da janela com a gaveta aberta não deixa a conversa inerte nem o fundo escuro
+  CELULAR.addEventListener('change', () => {
+    elPrincipal.inert = false;
+    elFundoLateral.hidden = true;
+    if (app.dataset.lateral === 'aberta') delete app.dataset.lateral;
+    if (!noCelular()) lateralDoComputador();
+    elBtnConversas.setAttribute('aria-expanded', String(!noCelular() && app.dataset.lateral !== 'fechada'));
+  });
 
   const inicioDoDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   function grupoDe(e, hoje) {

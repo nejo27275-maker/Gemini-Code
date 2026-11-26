@@ -23,6 +23,9 @@
       if (v === undefined || v === null || v === false) continue;
       if (k === 'class') el.className = v;
       else if (k === 'texto') el.textContent = v;
+      // v0.79.0: o estilo vai pelo CSSOM (um objeto). O atributo style="..." é barrado pela CSP (style-src 'self'), e
+      // por isso a cor de cada faixa nunca aparecia.
+      else if (k === 'style') { for (const [p, val] of Object.entries(v)) el.style.setProperty(p, String(val)); }
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
       else if (k in el && typeof v !== 'string') el[k] = v;
       else el.setAttribute(k, v === true ? '' : String(v));
@@ -33,6 +36,16 @@
   const botao = (texto, onclick, classe = 'botao pequeno') => h('button', { class: classe, type: 'button', texto, onclick });
 
   const CORES = ['#7c3aed', '#db2777', '#0891b2', '#16a34a', '#ea580c', '#ca8a04', '#2563eb', '#9333ea'];
+  // v0.79.0: o número da faixa em branco ou quase preto, o que tiver mais contraste com a cor dela (todas passam de 4,5:1)
+  const luminancia = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    const canal = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * canal((n >> 16) & 255) + 0.7152 * canal((n >> 8) & 255) + 0.0722 * canal(n & 255);
+  };
+  const textoSobre = (hex) => {
+    const l = luminancia(hex);
+    return (1.05 / (l + 0.05)) >= ((l + 0.05) / (luminancia('#111111') + 0.05)) ? '#ffffff' : '#111111';
+  };
   const CHAVE = 'gc-musica-atual';
   const MAX_ARQUIVO_AUDIO = 60 * 1024 * 1024;
   const est = {
@@ -280,7 +293,7 @@
     est.musica.faixas.forEach((f, i) => {
       const cor = CORES[i % CORES.length];
       const atual = i === est.faixa;
-      const li = h('li', { class: 'faixa', style: `--cor:${cor}`, 'aria-current': String(atual) });
+      const li = h('li', { class: 'faixa', style: { '--cor': cor, '--cor-texto': textoSobre(cor) }, 'aria-current': String(atual) });
       li.append(
         h('span', { class: 'faixa-num', 'aria-hidden': 'true', texto: String(i + 1) }),
         h('button', { class: 'faixa-escolher', type: 'button', title: 'Editar esta faixa', onclick: () => { est.faixa = i; escolherOitava(); desenharFaixas(); desenharGrade(); } },

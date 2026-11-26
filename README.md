@@ -91,6 +91,18 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## As páginas conferidas num navegador de verdade — v0.79.0
+
+- **Corrigido o que um teste de código não via:**
+  - a cor de cada faixa na Música (a CSP barrava);
+  - o contraste do verde do "ok" e das coordenadas do xadrez;
+  - a lista de conversas fechada que continuava no Tab;
+  - o Voltar e a caixa "sem cor" do Design;
+  - os botões pequenos demais para o dedo.
+- **Um teste fixo** abre todas as páginas num Chromium (celular e computador, claro e escuro) e confere erros,
+  contraste, nomes dos botões e tamanho dos toques.
+- **`gemini-code testar`** também abre o navegador dos prints de verdade e diz como instalar quando falta.
+
 ## As chaves do projeto num lugar só, e a IA percebe a chave que faltou — v0.78.0
 
 - **A página Chaves** mostra todas as chaves que o projeto usa, o que já está no cofre e o que falta, com um campo para

@@ -279,6 +279,31 @@ async function testarAparelho(d, o, anotar) {
   }
 }
 
+// v0.79.0: o navegador dos prints (a IA manda print do site e usa o navegador): abre de verdade e tira um print de
+// teste (src/printSite.js testarNavegador). Nada sai do aparelho e nada é gravado.
+async function testarNavegador(d, anotar) {
+  const NOME = 'Navegador dos prints';
+  let r;
+  try {
+    r = await d.testarNavegador();
+  } catch (e) {
+    anotar(resultado('falhou', NOME, `instalado, mas não abriu: ${limpo((e && e.message) || 'erro', 160)}`,
+      d.plataforma === 'android' ? 'atualize e reinstale: pkg upgrade && pkg install chromium (ou aponte outro com: gemini-code config set-navegador-path CAMINHO)'
+        : 'reinstale o Chrome/Chromium (ou aponte outro com: gemini-code config set-navegador-path CAMINHO)'));
+    return;
+  }
+  if (!r || !r.encontrado) {
+    if (r && r.configurado) anotar(resultado('falhou', NOME, 'o navegador configurado não existe', 'corrija com: gemini-code config set-navegador-path CAMINHO'));
+    else {
+      anotar(resultado('pulado', NOME, 'não instalado (para a IA mandar print do site e usar o navegador)',
+        d.plataforma === 'android' ? 'rode: pkg install x11-repo && pkg install chromium' : 'instale o Chrome ou o Chromium'));
+    }
+    return;
+  }
+  const versao = limpo(r.versao || '', 60).replace(/^(?:Headless)?(Chrome|Chromium)\//, '$1 ');
+  anotar(resultado('ok', NOME, `abriu e tirou um print de teste${versao ? ` (${versao})` : ''}`));
+}
+
 const ENDERECO_204_HTTPS = 'https://www.google.com/generate_204';
 
 // v0.74.0: a criptografia. No celular, o Android cifra os arquivos de todos os apps (o Termux também) quando o
@@ -342,6 +367,7 @@ function padroes() {
     estadoRotinas: () => require('./servicoRotinas').estado(),
     rotinasAtivas: () => require('./routines').createRoutineStore().list({ status: 'ativa' }).length,
     estadoCofre: () => require('./cofre').padrao().estado(),
+    testarNavegador: () => require('./printSite').testarNavegador(),
     // o programa do sistema (nunca um achado no PATH), com prazo, sem shell
     lerPropriedade: (nome) => new Promise((ok) => {
       require('child_process').execFile(require('./fusoHorario').GETPROP, [String(nome)], { encoding: 'utf8', timeout: 1500 }, (e, saida) => ok(e ? '' : String(saida || '')));
@@ -349,7 +375,8 @@ function padroes() {
     plataforma: process.platform,
     aoTestar: () => {},
     // o prazo de cada etapa (as de rede também têm o prazo de cada pedido, menor)
-    prazos: { internet: 15000, gemini: 3 * PRAZO_GERAR_MS + PRAZO_MS, google: 120000, tempo: 30000, aparelho: 30000, cripto: 5000 },
+    // o navegador: o Chromium de um celular pode levar uns 20 s para abrir da primeira vez
+    prazos: { internet: 15000, gemini: 3 * PRAZO_GERAR_MS + PRAZO_MS, google: 120000, tempo: 30000, aparelho: 30000, navegador: 60000, cripto: 5000 },
   };
 }
 
@@ -403,6 +430,7 @@ async function testarTudo(opcoes = {}, deps = {}) {
     await etapa('Previsão do tempo', prazo('tempo'), (a) => testarTempo(d, o.cidade, a), anotar);
   }
   await etapa('Aparelho', prazo('aparelho'), (a) => testarAparelho(d, o, a), anotar);
+  await etapa('Navegador dos prints', prazo('navegador'), (a) => testarNavegador(d, a), anotar);
   await etapa('Criptografia', prazo('cripto'), (a) => testarCriptografia(d, cfg, a), anotar);
   return lista;
 }

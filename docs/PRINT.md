@@ -55,6 +55,10 @@ Um Chrome ou Chromium no aparelho. No Termux, o Chromium vem do repositório ext
 `pkg install x11-repo` e depois `pkg install chromium` (ou aponte o caminho com
 `gemini-code config set-navegador-path CAMINHO`). Sem ele, o gemini-code diz o que falta e não tira o print.
 
+Para conferir se ele funciona mesmo (v0.79.0): `gemini-code testar`, ou o botão "Testar tudo" da página Chaves. A linha
+"Navegador dos prints" abre o navegador de verdade e tira um print de uma página de teste, sem gravar nada. Um Chromium
+instalado que não abre (uma biblioteca faltando depois de uma atualização pela metade) aparece ali com o conserto.
+
 ## Limites
 
 - **O Chromium no Termux não foi testado num celular de verdade.** Aqui ele rodou num Chromium de computador.

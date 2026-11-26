@@ -95,7 +95,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 .botao:hover { background: var(--superficie-2); }
 .botao:disabled { opacity: 0.4; cursor: default; }
 .botao:focus-visible, .ferramenta:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
-.botao.icone { width: 36px; padding: 0; }
+.botao.icone { width: 36px; padding: 0; flex: none; } /* v0.79.0: no celular o Voltar encolhia para 22 px */
 .botao svg, .ferramenta svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .botao.primario { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); }
 .botao.ia { background: linear-gradient(135deg, #6d28d9, #2563eb); color: #fff; border: 0; }
@@ -232,7 +232,11 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 .grupo:last-child { border-bottom: 0; }
 .grupo h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--texto-2); }
 .linha { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
-.linha > label { display: flex; align-items: center; gap: 4px; flex: 1 1 70px; min-width: 0; color: var(--texto-2); font-size: 12px; }
+.linha > label, .linha > .campo-cor { display: flex; align-items: center; gap: 4px; flex: 1 1 70px; min-width: 0; color: var(--texto-2); font-size: 12px; }
+.campo-cor > label { display: flex; align-items: center; gap: 4px; min-width: 0; }
+/* v0.79.0: as caixas de marcar do painel com 18 px, e o rótulo inteiro (32 px de altura) é o alvo do toque */
+.linha input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--acento); cursor: pointer; }
+.sem-cor { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 4px; cursor: pointer; }
 .linha input[type="number"], .linha input[type="text"], .linha select, .linha textarea {
   width: 100%;
   min-width: 0;
@@ -368,7 +372,11 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
   .botao.com-icone { width: 36px; padding: 0; }
   .botao.com-icone svg { display: block; }
   .botao.com-icone span { display: none; }
-  .botao.zoom { min-width: 50px; padding: 4px 6px; }
+  .botao.zoom { min-width: 44px; padding: 4px; }
+  /* v0.79.0: no celular, a IA só com o ícone (o nome continua "IA"): sobra lugar para o nome do design, agora que o
+     Voltar não encolhe mais */
+  .botao.ia { width: 36px; padding: 0; flex: none; }
+  .botao.ia span { display: none; }
   .nome { min-width: 40px; }
   .topo { gap: 4px; }
   /* no celular, desenhar vem primeiro: mover, lápis, pincel, marca-texto, borracha, a cor, e depois o resto */

@@ -586,6 +586,7 @@ test('testar: o cofre protegido pela chave de segurança é "ok"; com a chave do
     await T.testarTudo({ gerar: false }, {
       loadConfig: () => ({}), fetchFn: async () => { throw new Error('sem rede'); }, testarPortal: async () => ({ resultado: 'sem-internet' }),
       plataforma: 'linux', estadoCofre, aoTestar: (r) => linhas.push(r), checarMidia: async () => [], estadoRotinas: () => ({ ativo: false }), rotinasAtivas: () => 0,
+      testarNavegador: async () => ({ encontrado: false, configurado: '' }),
     }).catch(() => {});
     return linhas.filter((l) => l.nome === 'Cofre de segredos');
   };

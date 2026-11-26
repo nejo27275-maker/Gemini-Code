@@ -11,7 +11,8 @@
   --acento: #4f46e5;
   --acento-texto: #ffffff;
   --linha: #9aa3b2;
-  --ok: #16a34a;
+  --ok: #15803d;
+  --ok-texto: #ffffff;
   --erro: #dc2626;
   --pulou: #9ca3af;
   --sombra: 0 1px 2px rgba(16, 24, 40, 0.06), 0 6px 18px rgba(16, 24, 40, 0.1);
@@ -28,6 +29,9 @@
     --acento: #8b85ff;
     --acento-texto: #0b0d1a;
     --linha: #5b6472;
+    --ok: #4ade80;
+    --ok-texto: #052e16;
+    --erro: #f87171;
     --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
   }
 }
@@ -61,7 +65,7 @@ a.botao { color: inherit; }
 .botao.primario { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); font-weight: 600; }
 .botao.botao-ia { border-color: var(--acento); color: var(--acento); }
 .botao.pequeno { min-height: 30px; padding: 3px 10px; font-size: 13px; }
-.botao.ativo { background: var(--ok); border-color: var(--ok); color: #fff; }
+.botao.ativo { background: var(--ok); border-color: var(--ok); color: var(--ok-texto); }
 
 .barra {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px;

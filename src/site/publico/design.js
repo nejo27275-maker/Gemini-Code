@@ -1148,7 +1148,11 @@
     inp.addEventListener('input', () => { if (sem) sem.checked = false; aoMudar(inp.value, false); });
     inp.addEventListener('change', () => aoMudar(inp.value, true));
     if (sem) sem.addEventListener('change', () => aoMudar(sem.checked ? 'none' : inp.value, true));
-    return h('label', {}, h('span', { texto: rotulo }), inp, sem ? h('span', { texto: 'sem' }) : null, sem);
+    const campo = h('label', {}, h('span', { texto: rotulo }), inp);
+    if (!sem) return campo;
+    // v0.79.0: o "sem" tem o próprio rótulo. Dentro do rótulo da cor, tocar em "sem" abria o seletor de cor (um rótulo só
+    // aponta para o primeiro campo) e a caixa de 13 px era o único alvo
+    return h('div', { class: 'campo-cor' }, campo, h('label', { class: 'sem-cor', title: 'Sem cor' }, sem, h('span', { texto: 'sem' })));
   }
   function selecao(rotulo, opcoes, valor, aoMudar) {
     const s = h('select', { title: rotulo, 'aria-label': rotulo }, opcoes.map(([v, t, extra]) => h('option', { value: v, texto: t, selected: v === valor, class: extra || null })));

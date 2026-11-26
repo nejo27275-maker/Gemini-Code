@@ -165,4 +165,47 @@ async function tirarPrints({ arquivo, url, telas = ['celular'], temas = ['claro'
   return { prints, erros: erros || [], avisos: avisos || [], titulo: titulo || '', alvo: arquivo ? String(arquivo) : alvo, ...(falhou ? { falhou } : {}) };
 }
 
-module.exports = { TELAS, TEMAS, PASTA_PRINTS, arquivoDoProjeto, enderecoLocal, pastaDePrints, gravarNovo, nomeBase, tirarPrints };
+// v0.79.0: a página do teste do navegador (gemini-code testar): fixa, sem script, servida só em 127.0.0.1
+const PAGINA_DE_TESTE = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>gemini-code: teste do print</title></head>'
+  + '<body><h1>gemini-code</h1><p>Teste do navegador dos prints.</p></body></html>';
+
+/**
+ * v0.79.0: o teste de verdade do navegador dos prints (gemini-code testar e o "Testar tudo" da página Chaves). Acha o
+ * navegador como o print acha (o `config set-navegador-path`, ou o instalado), abre de verdade (perfil temporário, o
+ * proxy liberando só a página de teste) e tira um print dela. Nada é gravado em disco. "Instalado" não é "funciona": um
+ * Chromium com uma biblioteca faltando só aparece aqui.
+ * @returns {Promise<{ encontrado: false, configurado: string } | { encontrado: true, versao: string, bytes: number }>}
+ *   lança com o motivo quando o navegador existe mas não abre ou não tira o print
+ */
+async function testarNavegador(deps = {}) {
+  const acharNavegador = deps.acharNavegador || ((o) => require('./navegador').acharNavegador(o));
+  const Navegador = deps.Navegador || require('./navegador').Navegador;
+  const configurado = deps.navegadorPath !== undefined ? String(deps.navegadorPath || '') : caminhoConfigurado();
+  const executavel = acharNavegador({ caminho: configurado });
+  if (!executavel) return { encontrado: false, configurado };
+  const servidor = require('http').createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'", 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : PAGINA_DE_TESTE);
+  });
+  await new Promise((ok, falha) => { servidor.once('error', falha); servidor.listen(0, '127.0.0.1', ok); });
+  const hostPorta = `127.0.0.1:${servidor.address().port}`;
+  const nav = new Navegador({ executavel, permitirLocal: true, apenas: [hostPorta], navegacaoBarrada: (u) => (u.host === hostPorta ? null : 'só a página de teste') });
+  try {
+    await nav.iniciar();
+    let versao = '';
+    try { versao = String(((await nav.enviar('Browser.getVersion', {}, { sessao: null })) || {}).product || ''); } catch { versao = ''; }
+    await nav.emular({ ...TELAS.celular, escala: 1, tema: 'claro' });
+    const r = await nav.abrir(`http://${hostPorta}/`);
+    if (r && r.errorText) throw new Error(`a página de teste não carregou (${r.errorText})`);
+    await dormir(deps.esperaMs !== undefined ? deps.esperaMs : 200);
+    const png = await nav.printCompleto({ paginaInteira: false });
+    if (!Buffer.isBuffer(png) || png.length < 67 || png.readUInt32BE(0) !== 0x89504e47) throw new Error('o print saiu vazio');
+    return { encontrado: true, versao, bytes: png.length };
+  } finally {
+    try { await nav.fechar(); } catch { /* já fechado */ }
+    if (typeof servidor.closeAllConnections === 'function') servidor.closeAllConnections();
+    await new Promise((ok) => servidor.close(() => ok()));
+  }
+}
+
+module.exports = { TELAS, TEMAS, PASTA_PRINTS, PAGINA_DE_TESTE, arquivoDoProjeto, enderecoLocal, pastaDePrints, gravarNovo, nomeBase, tirarPrints, testarNavegador };
