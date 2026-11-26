@@ -161,13 +161,15 @@ async function melhorar(arquivo, { modo = 'auto', saida, ampliar, intensidade, c
 }
 
 /** Pergunta sobre a imagem ao modelo do chat (Gemini, ou um modelo local/OpenAI-compatível que enxergue imagem). */
-async function descrever(arquivo, pergunta, { cwd, chatWithTools = (o) => require('./provider').chatWithTools(o) } = {}) {
+async function descrever(arquivo, pergunta, { cwd, signal, chatWithTools = (o) => require('./provider').chatWithTools(o) } = {}) {
   const entrada = path.resolve(cwd || process.cwd(), arquivo);
   const foto = require('./imagens').lerImagem(entrada);
   const r = await chatWithTools({
     systemInstruction: 'Você descreve imagens com precisão, em português do Brasil. Diga só o que dá para ver; se não der para saber, diga.',
     history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: String(pergunta || 'Descreva esta imagem.').slice(0, 2000) }] }],
     tools: [],
+    // v0.77.0: o print_site corta a revisão do print no prazo e no "Parar"
+    ...(signal ? { signal } : {}),
   });
   const texto = typeof r.text === 'function' ? r.text() : String(r.text || '');
   return texto.trim() || '(o modelo não respondeu nada sobre a imagem)';

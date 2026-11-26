@@ -636,41 +636,108 @@
   }
   function fecharPergunta() { perguntaAtual = null; elPergunta.hidden = true; $('outra').value = ''; }
 
-  // v0.76.0: a IA pede uma chave do projeto (pedir_segredo): o campo de senha vai só para o servidor, que entrega à
-  // ferramenta, e ela guarda no cofre de segredos. A IA nunca vê o valor.
-  let segredoAtual = null;
+  // v0.76.0 (v0.77.0: várias): a IA pede chaves do projeto (pedir_segredo). Um campo de senha por chave; os valores vão
+  // só para o servidor, que confere tudo e guarda no cofre de segredos. A IA nunca vê os valores. A dica (o que o valor
+  // parece, o <db_password> do Atlas) aparece enquanto a pessoa cola, sem mostrar o valor.
+  let segredoAtual = null; // { id, campos: [{ nome, campo, dica, mostrarDica }] }
   function pedirSegredoAqui(ev) {
     pararDeOuvir();
     pararFala();
-    segredoAtual = ev.id;
-    $('segredo-titulo').textContent = `A IA pede uma chave: ${ev.nome}`;
-    $('segredo-texto').textContent = `Para quê (segundo a IA): ${ev.motivo || '—'}`;
-    $('segredo-aviso').textContent = ev.aviso || '';
+    const chaves = Array.isArray(ev.chaves) && ev.chaves.length ? ev.chaves : [{ nome: ev.nome, motivo: ev.motivo }];
+    const uma = chaves.length === 1;
+    $('segredo-titulo').textContent = uma ? `A IA pede uma chave: ${chaves[0].nome}` : `A IA pede ${chaves.length} chaves`;
+    const motivoComum = !uma && chaves[0].motivo && chaves.every((c) => c.motivo === chaves[0].motivo) ? chaves[0].motivo : '';
+    $('segredo-aviso').textContent = `${motivoComum ? `Para quê (segundo a IA): ${motivoComum}. ` : ''}${ev.aviso || ''}`;
     $('segredo-estado').textContent = '';
-    $('segredo-valor').value = '';
+    const campos = [];
+    const blocos = chaves.map((c, i) => {
+      const bloco = document.createElement('div');
+      bloco.className = 'segredo-campo';
+      const campo = document.createElement('input');
+      campo.type = 'password';
+      campo.maxLength = 16384;
+      campo.autocomplete = 'off';
+      campo.spellcheck = false;
+      campo.id = `segredo-valor-${i}`;
+      campo.placeholder = uma ? 'Cole a chave aqui' : `Cole ${c.nome}`;
+      const rotulo = document.createElement('label');
+      rotulo.className = 'segredo-rotulo';
+      rotulo.htmlFor = campo.id;
+      rotulo.textContent = `${c.nome}${c.trocar ? ' (troca a que está no cofre)' : ''}`;
+      // uma chave só: o nome já está no título
+      if (!uma || c.trocar) bloco.append(rotulo);
+      else campo.setAttribute('aria-label', `O valor de ${c.nome}`);
+      const linha = (classe, texto) => { const p = document.createElement('p'); p.className = classe; p.textContent = texto; bloco.append(p); };
+      if (c.motivo && !motivoComum) linha('segredo-motivo', `Para quê (segundo a IA): ${c.motivo}`);
+      if (Array.isArray(c.onde) && c.onde.length) linha('segredo-onde', `O projeto lê em: ${c.onde.join(', ')}`);
+      const dica = document.createElement('p');
+      dica.className = 'valor-dica';
+      dica.hidden = true;
+      dica.setAttribute('aria-live', 'polite');
+      const mostrarDica = () => {
+        const d = G.dicaDoValor(c.nome, campo.value);
+        dica.textContent = d.texto;
+        dica.dataset.tipo = d.tipo;
+        dica.hidden = !d.texto;
+        return d;
+      };
+      campo.addEventListener('input', mostrarDica);
+      bloco.append(campo, dica);
+      campos.push({ nome: c.nome, campo, dica, mostrarDica });
+      return bloco;
+    });
+    $('segredo-campos').replaceChildren(...blocos);
+    segredoAtual = { id: ev.id, campos };
     $('pedido-segredo').hidden = false;
     estado('alerta');
-    $('segredo-valor').focus();
+    campos[0].campo.focus();
   }
-  function fecharSegredo() { segredoAtual = null; $('segredo-valor').value = ''; $('pedido-segredo').hidden = true; }
-  async function responderSegredo(valor) {
+  function fecharSegredo() {
+    if (segredoAtual) for (const x of segredoAtual.campos) x.campo.value = '';
+    segredoAtual = null;
+    $('segredo-campos').replaceChildren();
+    $('pedido-segredo').hidden = true;
+  }
+  async function responderSegredo(valores) {
     if (!segredoAtual) return;
-    const id = segredoAtual;
+    const atual = segredoAtual;
+    let resumo = '';
     try {
-      const r = await api('/api/segredo', { id, valor });
-      if (r.status === 400) { const d = await r.json().catch(() => ({})); $('segredo-estado').textContent = d.erro || 'Confira a chave.'; return; }
+      const r = await api('/api/segredo', { id: atual.id, valores });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 400) {
+        // nada foi guardado: cada campo com problema mostra o motivo; a pessoa cola de novo
+        for (const x of atual.campos) {
+          if (d.erros && d.erros[x.nome]) { x.dica.textContent = d.erros[x.nome]; x.dica.dataset.tipo = 'erro'; x.dica.hidden = false; }
+        }
+        $('segredo-estado').textContent = d.erro || 'Confira as chaves.';
+        return;
+      }
+      if (r.ok) resumo = G.resumoDoSegredo(d).join(' ');
     } catch { /* expirou: o servidor já contou como "agora não" */ }
-    fecharSegredo();
-    estado('pensando');
+    if (segredoAtual === atual) fecharSegredo();
+    estado('pensando', resumo || undefined);
   }
   $('form-segredo').addEventListener('submit', (e) => {
     e.preventDefault();
-    const valor = $('segredo-valor').value;
-    $('segredo-valor').value = ''; // sai da tela na hora
-    if (!valor.trim()) { $('segredo-estado').textContent = 'Cole a chave primeiro (ou toque em "Agora não").'; return; }
-    responderSegredo(valor);
+    if (!segredoAtual) return;
+    const valores = {};
+    let errado = null;
+    for (const x of segredoAtual.campos) {
+      if (!x.campo.value.trim()) continue;
+      const d = x.mostrarDica();
+      if (d.tipo === 'erro') { errado = errado || x; continue; }
+      valores[x.nome] = x.campo.value;
+    }
+    if (errado) { $('segredo-estado').textContent = 'Confira o que está marcado embaixo do campo.'; errado.campo.focus(); return; }
+    if (!Object.keys(valores).length) {
+      $('segredo-estado').textContent = segredoAtual.campos.length === 1 ? 'Cole a chave primeiro (ou toque em "Agora não").' : 'Cole pelo menos uma chave (ou toque em "Agora não").';
+      return;
+    }
+    for (const x of segredoAtual.campos) x.campo.value = ''; // sai da tela na hora
+    responderSegredo(valores);
   });
-  $('btn-segredo-nao').addEventListener('click', () => responderSegredo(''));
+  $('btn-segredo-nao').addEventListener('click', () => responderSegredo({}));
 
   // ---------------------------------------------------------------------------
   // Botões e teclas

@@ -169,6 +169,101 @@
     return '';
   }
 
+  // v0.77.0: o valor que a pessoa cola quando a IA pede uma chave (pedir_segredo), conferido antes de ir para o cofre.
+  // O mesmo código roda no servidor, no terminal e na página (a dica enquanto a pessoa digita, sem mostrar o valor).
+
+  /** O que a pessoa colou, limpo: sem os espaços das pontas, sem "NOME=" (a linha inteira do .env) e sem as aspas. */
+  function normalizarValor(nome, valor) {
+    let v = String(valor == null ? '' : valor).replace(/\r?\n$/, '').trim();
+    const n = String(nome == null ? '' : nome);
+    if (NOME_OK.test(n)) {
+      const m = new RegExp(`^(?:export\\s+)?${n}\\s*=\\s*`).exec(v);
+      if (m) v = v.slice(m[0].length).trim();
+    }
+    if (v.length >= 2 && /^["'`]/.test(v) && v[v.length - 1] === v[0]) v = v.slice(1, -1);
+    return v;
+  }
+
+  // o endereço que o nome pede (MONGODB_URI quer mongodb://...) e a chave que o nome sugere (STRIPE_* quer sk_...)
+  const FAMILIA_DE_ENDERECO = [
+    { re: /MONGO/, tipo: 'mongodb' },
+    { re: /POSTGRES|(?:^|_)PG(?:_|$)|PSQL/, tipo: 'postgres' },
+    { re: /MYSQL|MARIADB/, tipo: 'mysql' },
+    { re: /REDIS/, tipo: 'redis' },
+    { re: /AMQP|RABBIT/, tipo: 'amqp' },
+  ];
+  const FAMILIA_DE_CHAVE = [
+    { re: /STRIPE/, tipo: 'stripe' }, { re: /ANTHROPIC|CLAUDE/, tipo: 'anthropic' }, { re: /OPENAI/, tipo: 'openai' },
+    { re: /GITHUB|(?:^|_)GH_/, tipo: 'github' }, { re: /GITLAB/, tipo: 'gitlab' }, { re: /TELEGRAM/, tipo: 'telegram' },
+    { re: /SENDGRID/, tipo: 'sendgrid' }, { re: /SLACK/, tipo: 'slack' }, { re: /^AWS_ACCESS_KEY_ID$/, tipo: 'aws' },
+    { re: /GEMINI|GOOGLE_(?:AI_|MAPS_|CLOUD_)?API_?KEY|FIREBASE_API_KEY/, tipo: 'google' },
+  ];
+  const EXEMPLO_DE_ENDERECO = {
+    mongodb: 'mongodb+srv://usuario:senha@cluster0.xxxxx.mongodb.net/banco',
+    postgres: 'postgresql://usuario:senha@servidor:5432/banco',
+    mysql: 'mysql://usuario:senha@servidor:3306/banco',
+    redis: 'redis://:senha@servidor:6379',
+    amqp: 'amqps://usuario:senha@servidor/vhost',
+  };
+
+  /** O que o nome pede: { tipo, endereco } (MONGODB_URI -> mongodb, um endereço), ou null quando o nome não diz. */
+  function tipoEsperado(nome) {
+    const n = String(nome == null ? '' : nome);
+    if (/(?:URL|URI|DSN|CONNECTION_?STRING)$/.test(n)) {
+      for (const f of FAMILIA_DE_ENDERECO) if (f.re.test(n)) return { tipo: f.tipo, endereco: true };
+      return null;
+    }
+    for (const f of FAMILIA_DE_CHAVE) if (f.re.test(n)) return { tipo: f.tipo, endereco: false };
+    return null;
+  }
+
+  const ESQUEMAS_DE_BANCO = new Set(['mongodb', 'postgres', 'mysql', 'redis', 'amqp']);
+  const MARCADOR_CONHECIDO = /^(?:db_?password|password|passwd|senha|pass|username|user|usuario|db_?user|dbname|db_?name|database|banco|cluster|cluster_?name|host|hostname|port|porta|token|api_?key|key|chave|secret|segredo|valor|value)$/i;
+  // o valor inteiro é o texto de exemplo de um tutorial ou de um .env.example
+  const EXEMPLO_INTEIRO = /^(?:<[^>]*>|cole[_ -]?aqui|cole[_ -]a[_ -]chave.*|your[_ -][\w -]*|sua[_ -][\w -]*|seu[_ -][\w -]*|change[_ -]?me|placeholder|x{4,}|\*{3,}|•{3,}|\.{3}|…|null|undefined|none)$/i;
+
+  /**
+   * O valor (já normalizado) serve para este nome? { erro, aviso, tipo }: `erro` impede guardar (o marcador
+   * <db_password> do Atlas, um exemplo, o endereço de outro banco, uma chave privada sem as quebras de linha); `aviso`
+   * só avisa (parece a chave de outro serviço). Sem valor: nada.
+   */
+  function problemaNoValor(nome, valor) {
+    const v = String(valor == null ? '' : valor);
+    const r = (erro, aviso, tipo) => ({ erro: erro || '', aviso: aviso || '', tipo: tipo || null });
+    if (!v) return r();
+    if (v.includes('\u0000')) return r('isso não é uma chave (tem um caractere nulo)');
+    if (v.length > MAX_VALOR) return r(`a chave passou de ${MAX_VALOR} caracteres`);
+    if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(v) && !/\n/.test(v)) {
+      return r('uma chave privada (PEM) tem várias linhas e não cabe neste campo: guarde com "gemini-code segredos guardar NOME --arquivo chave.pem"');
+    }
+    if (EXEMPLO_INTEIRO.test(v.trim())) return r('isso é um texto de exemplo, não a chave de verdade');
+    const lugar = /<([^<>\s]{1,40})>/.exec(v);
+    if (lugar) {
+      // só repete o marcador quando ele é um dos conhecidos: o resto do que está entre < > pode ser parte da chave
+      const marcador = MARCADOR_CONHECIDO.test(lugar[1]) ? `<${lugar[1]}>` : 'o trecho entre < >';
+      const p = partesDoUri(v);
+      if (p && p.senha && /^<.*>$/.test(p.senha)) {
+        return r(`troque ${marcador} pela senha do usuário do banco (no MongoDB Atlas: Database Access; não é a senha da sua conta)`);
+      }
+      return r(`troque ${marcador} pelo valor de verdade`);
+    }
+    const t = tipoDoValor(v);
+    const esperado = tipoEsperado(nome);
+    if (esperado && esperado.endereco && t.tipo !== esperado.tipo) {
+      const rotulo = TIPOS[esperado.tipo].rotulo;
+      if (ESQUEMAS_DE_BANCO.has(t.tipo)) return r(`isso é um endereço do ${t.rotulo}, e ${nome} espera o do ${rotulo}`, '', t);
+      return r(`${nome} precisa da string de conexão inteira do ${rotulo} (como ${EXEMPLO_DE_ENDERECO[esperado.tipo]}), não só a senha ou o endereço`, '', t);
+    }
+    // dois serviços conhecidos e diferentes (uma sk_ do Stripe onde o nome pede a SG. do SendGrid): colou no campo errado
+    if (esperado && !esperado.endereco && t.tipo !== 'generico' && t.tipo !== esperado.tipo) {
+      return r(`isso parece uma chave do ${t.rotulo}, não do ${TIPOS[esperado.tipo].rotulo}: confira se colou no campo certo`, '', t);
+    }
+    let aviso = '';
+    const p = partesDoUri(v);
+    if (p && p.senha && SENHA_DE_ENFEITE.test(p.senha)) aviso = `a senha no endereço parece de exemplo (${p.senha}): se for a de verdade, tudo bem`;
+    return r('', aviso, t);
+  }
+
   /** Um nome que ainda não está em `usados` (o próprio, ou com _2, _3...). */
   function nomeLivre(base, usados) {
     const u = usados instanceof Set ? usados : new Set(usados || []);
@@ -352,6 +447,7 @@
   return {
     NOME_OK, MAX_NOME, MAX_VALOR, MIN_MASCARA, MAX_ACHADOS, HOST_OK, TIPOS, NOME_DO_SISTEMA,
     rotuloDe, ehMarcador, partesDoUri, hostsDoValor, tipoDoValor, nomeDeVariavel, problemaNoNome, nomeLivre,
+    normalizarValor, tipoEsperado, problemaNoValor,
     acharSegredos, trocarPorNomes, tirarDoTexto, variantes, marcaDe, criarMascara, criarMascaradorDeFluxo, notaParaIA,
   };
 });

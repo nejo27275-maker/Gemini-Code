@@ -152,6 +152,7 @@ const PRAZO_PERGUNTA_MS = 120000;
 // v0.76.0: a IA pede uma chave (pedir_segredo): a pessoa pode precisar ir buscar a chave (no MongoDB Atlas, no painel
 // da API), então o prazo é maior que o de uma confirmação
 const PRAZO_SEGREDO_MS = 10 * 60 * 1000;
+const MAX_CHAVES_POR_PEDIDO = 8; // v0.77.0: o mesmo de src/tools/segredosTools.js (conferido em teste)
 const AVISO_INTERROMPIDO = '(interrompido por você)'; // o mesmo de src/agent.js (conferido em teste)
 const AVISO_ERRO = '(parou por um erro)'; // v0.73.0: o mesmo de src/agent.js (conferido em teste)
 const MARCA_HOOK = '\n\n[contexto adicionado por hook do usuário]\n';
@@ -1009,7 +1010,7 @@ function criarServidorSite({
       log(`[site] parado (${motivo})${comandos ? ` — ${comandos} comando(s) interrompido(s)` : ''}`);
     }
     for (const [, p] of pendentes) p.responder('');
-    for (const [, p] of pendentesSegredo) p.responder('');
+    for (const [, p] of pendentesSegredo) p.responder(p.nenhuma());
     return true;
   }
 
@@ -1087,7 +1088,7 @@ function criarServidorSite({
         ouvirNoAparelho: await podeOuvirNoAparelho(),
         ...(ocupado && andamento ? { andamento: retratoDoAndamento() } : {}),
         perguntas: [...pendentes].map(([id, p]) => ({ id, texto: p.texto })),
-        ...(pendentesSegredo.size ? { pedidosDeSegredo: [...pendentesSegredo].map(([id, p]) => ({ id, nome: p.nome, motivo: p.motivo, aviso: p.aviso })) } : {}),
+        ...(pendentesSegredo.size ? { pedidosDeSegredo: [...pendentesSegredo].map(([id, p]) => ({ id, chaves: p.chaves, aviso: p.aviso, nome: p.chaves[0].nome, motivo: p.chaves[0].motivo })) } : {}),
       });
     }
     if (caminho === '/api/chave') return salvarChave(res, corpo);
@@ -1811,21 +1812,55 @@ function criarServidorSite({
   }
 
   /**
-   * v0.76.0: POST /api/segredo { id, valor } — a pessoa deu (ou não: valor '') a chave que a IA pediu. O valor só é
-   * conferido aqui (vazio, grande demais, byte nulo: o cartão continua aberto) e vai para a ferramenta, que guarda no
-   * cofre. Nunca volta na resposta, nunca vai para o log.
+   * v0.76.0 (v0.77.0: várias): POST /api/segredo { id, valores: { NOME: valor } } (ou { id, valor }, para uma chave
+   * só). Tudo é conferido ANTES de guardar qualquer uma (o <db_password> do Atlas, um exemplo, o endereço de outro
+   * banco): com algum problema, 400 com o motivo de cada chave, nada guardado e o cartão continua aberto. Depois, cada
+   * valor vai para o `guardar` do pedido (o cofre). Os valores nunca voltam na resposta, num evento ou no log; o
+   * resultado (as guardadas, as que a pessoa não deu, os erros do cofre) volta para a página e para a ferramenta.
    */
   function responderSegredo(res, corpo) {
     const p = pendentesSegredo.get(String(corpo.id));
     if (!p) return json(res, 404, { erro: 'esse pedido não existe mais (expirou?)' });
-    if (typeof corpo.valor !== 'string') return json(res, 400, { erro: 'valor inválido' });
-    const valor = corpo.valor.replace(/\r?\n$/, '');
-    if (!valor.trim()) { p.responder(''); return json(res, 200, { ok: true, recusado: true }); }
+    let valores;
+    if (corpo.valores !== undefined) {
+      if (!corpo.valores || typeof corpo.valores !== 'object' || Array.isArray(corpo.valores)) return json(res, 400, { erro: 'valores inválidos' });
+      valores = corpo.valores;
+    } else if (typeof corpo.valor === 'string') valores = { [p.chaves[0].nome]: corpo.valor };
+    else return json(res, 400, { erro: 'valor inválido' });
     const S = require('./publico/segredos-nucleo');
-    if (valor.length > S.MAX_VALOR) return json(res, 400, { erro: `a chave passou de ${S.MAX_VALOR} caracteres` });
-    if (valor.includes('\0')) return json(res, 400, { erro: 'isso não é uma chave (tem um caractere nulo)' });
-    p.responder(valor);
-    return json(res, 200, { ok: true, nome: p.nome });
+    const nomes = new Set(p.chaves.map((c) => c.nome));
+    const conferir = p.conferir || ((nome, v) => { const valor = String(v).trim(); return valor ? { valor } : { vazio: true }; });
+    const prontos = [];
+    const erros = {};
+    for (const [nome, bruto] of Object.entries(valores)) {
+      if (!nomes.has(nome)) return json(res, 400, { erro: 'essa chave não foi pedida' });
+      if (typeof bruto !== 'string') { erros[nome] = 'valor inválido'; continue; }
+      if (bruto.length > S.MAX_VALOR + 2) { erros[nome] = `a chave passou de ${S.MAX_VALOR} caracteres`; continue; }
+      if (bruto.includes('\0')) { erros[nome] = 'isso não é uma chave (tem um caractere nulo)'; continue; }
+      const r = conferir(nome, bruto) || {};
+      if (r.vazio) continue;
+      if (r.erro) { erros[nome] = String(r.erro).slice(0, 300); continue; }
+      prontos.push({ nome, bruto });
+    }
+    if (Object.keys(erros).length) return json(res, 400, { erro: 'confira as chaves marcadas: nada foi guardado ainda', erros });
+    const guardadas = [];
+    const falhas = {};
+    for (const x of prontos) {
+      try {
+        if (!p.guardar) throw new Error('não há onde guardar');
+        guardadas.push(p.guardar(x.nome, x.bruto));
+      } catch (e) { falhas[x.nome] = String((e && e.message) || e).slice(0, 200); }
+    }
+    const feitas = new Set([...guardadas.map((g) => g.nome), ...Object.keys(falhas)]);
+    const naoDeu = p.chaves.map((c) => c.nome).filter((n) => !feitas.has(n));
+    p.responder({ guardadas, naoDeu, erros: falhas });
+    return json(res, 200, {
+      ok: true,
+      guardadas: guardadas.map((g) => ({ nome: g.nome, rotulo: String(g.rotulo || ''), aviso: String(g.aviso || '').slice(0, 300) })),
+      naoDeu, erros: falhas,
+      // v0.76.0: a página antiga lê estes
+      ...(p.chaves.length === 1 ? (guardadas.length ? { nome: p.chaves[0].nome } : { recusado: true }) : {}),
+    });
   }
 
   function estadoDasChaves(res) {
@@ -2082,19 +2117,38 @@ function criarServidorSite({
       pendentes.set(id, { texto: textoPergunta, responder: (r) => { clearTimeout(timer); pendentes.delete(id); resolve(r); } });
       enviar({ tipo: 'pergunta', id, texto: textoPergunta });
     }));
-    // v0.76.0: a IA pede uma chave do projeto: a página mostra um cartão com campo de senha (o valor vem por /api/segredo)
+    // v0.76.0 (v0.77.0: várias): a IA pede chaves do projeto; a página mostra um cartão com um campo de senha por chave.
+    // Os valores vêm por /api/segredo e vão direto para o `guardar` do pedido (o cofre); o pedido só recebe o resultado.
     const desfazerSegredo = definirPedidorDeSegredo((pedido) => new Promise((resolve) => {
-      if (ctrl.signal.aborted || (!aberto && !ateTerminar)) return resolve('');
+      const brutas = pedido && Array.isArray(pedido.chaves) && pedido.chaves.length ? pedido.chaves
+        : (pedido && pedido.nome ? [{ nome: pedido.nome, motivo: pedido.motivo }] : []);
+      const chaves = [];
+      for (const c of brutas.slice(0, MAX_CHAVES_POR_PEDIDO)) {
+        const nome = c && /^[A-Z][A-Z0-9_]{1,63}$/.test(String(c.nome)) ? String(c.nome) : '';
+        if (!nome || chaves.some((x) => x.nome === nome)) continue;
+        chaves.push({
+          nome,
+          motivo: semControlesInvisiveis(String((c && c.motivo) || '')).replace(/\s+/g, ' ').trim().slice(0, 200),
+          onde: (Array.isArray(c && c.onde) ? c.onde : []).slice(0, 3).map((o) => semControlesInvisiveis(String(o || '')).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean),
+          trocar: Boolean(c && c.trocar),
+        });
+      }
+      const nenhuma = () => ({ guardadas: [], naoDeu: chaves.map((c) => c.nome), erros: {} });
+      if (!chaves.length || ctrl.signal.aborted || (!aberto && !ateTerminar)) return resolve(nenhuma());
       const id = crypto.randomBytes(8).toString('hex');
-      const nome = /^[A-Z][A-Z0-9_]{1,63}$/.test(String(pedido && pedido.nome)) ? String(pedido.nome) : '';
-      if (!nome) return resolve('');
-      const motivo = semControlesInvisiveis(String((pedido && pedido.motivo) || '')).replace(/\s+/g, ' ').trim().slice(0, 200);
       const aviso = semControlesInvisiveis(String((pedido && pedido.aviso) || '')).slice(0, 300);
       const prazo = ateTerminar ? prazoPerguntaAteTerminarMs : prazoSegredoMs;
-      const timer = setTimeout(() => { pendentesSegredo.delete(id); enviar({ tipo: 'segredo-expirou', id }); resolve(''); }, prazo);
-      pendentesSegredo.set(id, { nome, motivo, aviso, responder: (v) => { clearTimeout(timer); pendentesSegredo.delete(id); resolve(typeof v === 'string' ? v : ''); } });
-      log(`[site] a IA pediu a chave ${nome} (a pessoa digita na página)`);
-      enviar({ tipo: 'segredo-pedido', id, nome, motivo, aviso });
+      const timer = setTimeout(() => { pendentesSegredo.delete(id); enviar({ tipo: 'segredo-expirou', id }); resolve(nenhuma()); }, prazo);
+      pendentesSegredo.set(id, {
+        chaves, aviso,
+        conferir: typeof pedido.conferir === 'function' ? pedido.conferir : null,
+        guardar: typeof pedido.guardar === 'function' ? pedido.guardar : null,
+        nenhuma,
+        responder: (r) => { clearTimeout(timer); pendentesSegredo.delete(id); resolve(r && typeof r === 'object' ? r : nenhuma()); },
+      });
+      log(`[site] a IA pediu ${chaves.length === 1 ? `a chave ${chaves[0].nome}` : `${chaves.length} chaves (${chaves.map((c) => c.nome).join(', ')})`} (a pessoa digita na página)`);
+      // nome e motivo da primeira: a página antiga (de antes da v0.77.0) ainda mostra o pedido
+      enviar({ tipo: 'segredo-pedido', id, chaves, aviso, nome: chaves[0].nome, motivo: chaves[0].motivo });
     }));
     // v0.51.0: o que as ferramentas criarem agora (foto editada, vídeo...) aparece na página
     const pararDeOuvir = require('../midiaGerada').observar((caminho) => {
@@ -2237,7 +2291,7 @@ function criarServidorSite({
       desfazer();
       desfazerSegredo();
       for (const [, p] of pendentes) p.responder(''); // pergunta sem resposta = "não"
-      for (const [, p] of pendentesSegredo) p.responder(''); // chave não dada = "agora não"
+      for (const [, p] of pendentesSegredo) p.responder(p.nenhuma()); // chave não dada = "agora não"
       if (parador === ctrl) parador = null;
       ocupado = false;
       enviar({ tipo: 'fim' });

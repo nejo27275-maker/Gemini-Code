@@ -1,4 +1,4 @@
-# O cofre de segredos — as chaves dos seus projetos, cifradas (v0.75.0)
+# O cofre de segredos — as chaves dos seus projetos, cifradas (v0.75.0; v0.77.0: a IA pede todas)
 
 O cofre guarda as chaves que os **seus projetos** usam: a string de conexão do MongoDB, as chaves de APIs (Stripe,
 OpenAI, GitHub...), as senhas de banco de dados. Elas ficam **cifradas neste aparelho**, e a IA usa sem nunca ver o
@@ -63,22 +63,60 @@ tokens com prefixo conhecido (Stripe, OpenAI, Anthropic, GitHub, GitLab, Google,
 chave privada) e as linhas `NOME=valor` de um `.env`. Não é uma garantia: uma senha solta no meio de uma frase não é
 reconhecida.
 
-## 3.1 A IA pede a chave quando precisa (v0.76.0)
+## 3.1 A IA pede as chaves quando precisa — uma, várias ou todas de uma vez (v0.76.0 e v0.77.0)
 
 No meio de uma tarefa, se faltar uma chave (a string do MongoDB, a chave de uma API), a IA **pede** em vez de mandar
-você colar no chat:
+você colar no chat. Ela pode pedir:
 
-- **No site:** aparece um cartão "A IA pede uma chave para o projeto: MONGODB_URI", com o motivo e um campo de senha.
-  "Guardar no cofre" manda a chave direto para o cofre (o campo esvazia na hora); "Agora não" diz à IA que você não deu.
-  Na página de voz, o mesmo pedido aparece no meio da tela.
-- **No terminal:** a mesma pergunta, e o que você digita não aparece na tela nem volta com a seta para cima.
-- **A IA nunca vê o valor:** ela recebe só "guardado no cofre: MONGODB_URI (MongoDB)" e depois usa o nome.
+- **uma chave:** o nome e para que serve;
+- **várias, num cartão só:** uma pergunta para tudo, com um campo por chave;
+- **todas as que o projeto usa e ainda faltam** (v0.77.0): o gemini-code procura sozinho no `.env.example` (e
+  parecidos) e no código que lê as chaves (`process.env.X`, `import.meta.env.X`, `os.environ`, `os.getenv`, `ENV[]`,
+  `getenv`, `env::var`, `System.getenv`, o `${X}` do docker compose...). Ele ignora `node_modules`, `dist`, o ambiente
+  virtual do Python e as pastas com ponto, e só olha os NOMES: o valor de um `.env` nunca sai do arquivo.
+  - A IA usa isso antes de rodar ou entregar um projeto. E, quando ela escreve um código que lê uma chave que não está
+    no cofre, o gemini-code avisa na hora para ela pedir.
+
+**Como você responde:**
+
+- **No site:** um cartão com um campo de senha por chave, o motivo e onde o projeto lê cada uma. Deixe vazio o que
+  você não tiver agora. "Guardar no cofre" manda direto para o cofre (os campos esvaziam na hora); "Agora não" diz à IA
+  que você não deu. Na página de voz, o mesmo pedido aparece no meio da tela.
+- **No terminal:** uma pergunta por chave, e o que você digita não aparece na tela nem volta com a seta para cima.
+  Enter vazio pula aquela chave.
+- **A IA nunca vê os valores:** ela recebe só "guardada no cofre: MONGODB_URI (MongoDB)" e depois usa o nome.
+
+**O gemini-code confere antes de guardar** (e o cartão continua aberto para você trocar):
+
+- **O `<db_password>` do Atlas:** a string que o MongoDB Atlas mostra vem com `<db_password>` no lugar da senha. O
+  gemini-code recusa e explica: troque pela senha do usuário do banco (a do Database Access, não a da sua conta).
+- **A senha sozinha no lugar da string inteira:** `MONGODB_URI` precisa de `mongodb+srv://usuario:senha@cluster...`.
+  O mesmo vale para o endereço de outro banco (um `postgresql://` onde o nome pede o do MongoDB).
+- **O campo errado:** uma chave do Stripe (`sk_...`) colada onde o nome pede a do SendGrid (`SG....`).
+- **Um texto de exemplo** (`COLE_AQUI`, `your_api_key`) e uma chave privada de várias linhas (essa vai pelo
+  terminal: `gemini-code segredos guardar NOME --arquivo chave.pem`).
+- **Colou a linha inteira do `.env`** (`MONGODB_URI=mongodb+srv://...`) ou com aspas e espaços? Ele guarda só o valor.
+- **Enquanto você cola,** o cartão mostra o que o valor parece ("Parece: MongoDB (cluster0.ab1cd.mongodb.net) · 92
+  caracteres") sem mostrar o valor.
+
+**O `.env` que já tem as chaves** (v0.77.0): quando a IA pede todas e o projeto já tem algumas com valor num `.env`,
+o gemini-code pergunta se leva essas para o cofre. O valor vai do arquivo direto para o cofre, sem passar pela IA. O
+`.env` continua como está: para tirar as chaves em texto, apague o arquivo e rode o projeto com
+`gemini-code segredos rodar -- npm start`.
+
+**As chaves que vão para o navegador** (v0.77.0): um nome com `VITE_`, `NEXT_PUBLIC_`, `REACT_APP_`, `EXPO_PUBLIC_`
+(e parecidos) entra no JavaScript que qualquer pessoa que abre o site baixa. O gemini-code não pede essas e avisa a IA
+quando uma delas tem cara de segredo (`VITE_OPENAI_API_KEY`): a chave secreta precisa ficar num servidor (uma função).
+
+**Seguro:**
+
 - **Leia o motivo antes:** o cartão lembra que ali vão só chaves de projeto. Nunca dê a senha do seu banco, do e-mail
   ou de redes sociais, mesmo que a IA peça (um texto de fora pode tentar enganar a IA).
 - **Nunca numa rotina** (ninguém para digitar) nem para um convidado. Uma chave que já está no cofre não é pedida de
-  novo.
-- **Prazo:** 10 minutos para você ir buscar a chave (no MongoDB Atlas, no painel da API); depois disso, vale "agora
-  não".
+  novo, a não ser que a IA peça para **trocar** uma que não funcionou (o cartão diz "troca a que está no cofre").
+- **No máximo 8 por cartão;** o resto vem num próximo.
+- **Prazo:** 10 minutos para você ir buscar as chaves (no MongoDB Atlas, no painel da API); depois disso, vale
+  "agora não".
 
 ## 4. A IA usando a chave, sem ver
 

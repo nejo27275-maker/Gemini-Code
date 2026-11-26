@@ -57,7 +57,9 @@ function linhaDoCofre() {
     const nomes = require('./cofre').padrao().nomesSeAberto();
     const base = 'Chaves de projeto (string do MongoDB, chaves de API, senhas de banco): nunca peça para a pessoa colar uma chave ' +
       'no chat nem escreva uma chave no código; o código lê de variável de ambiente (process.env.NOME). Quando faltar uma chave, ' +
-      'use pedir_segredo: a pessoa digita num campo escondido e o valor vai direto para o cofre de segredos (você não vê).';
+      'use pedir_segredo: a pessoa digita num campo escondido e o valor vai direto para o cofre de segredos (você não vê). ' +
+      'Antes de rodar ou entregar um projeto que lê chaves do ambiente, use pedir_segredo com "todas": true: o gemini-code ' +
+      'acha todas as que faltam (no .env.example e no código) e pede de uma vez, num cartão só.';
     if (!nomes.length) return `${base}\n\n`;
     const lista = nomes.slice(0, 30).join(', ');
     return `${base} No cofre agora (você nunca vê os valores): ${lista}. Para um comando receber algum deles, use run_shell com ` +
@@ -95,7 +97,8 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
     'reconhecida, siga em frente normalmente.\n\n' +
     // v0.76.0: o print do que fez (a pessoa vê no chat) e os erros do console, para conferir o próprio trabalho
     'Depois de criar ou mudar um site ou uma página do projeto, use print_site: o print aparece no chat para a pessoa ' +
-    '(como uma foto) e você recebe os erros do console da página para corrigir antes de dizer que terminou.\n\n' +
+    '(como uma foto) e você recebe os erros do console da página e uma revisão do visual do print, para corrigir antes ' +
+    'de dizer que terminou.\n\n' +
     'Para investigações grandes (ler/buscar em muitos arquivos), revisões ou subtarefas independentes, use ' +
     'delegate_task: o subagente trabalha em contexto próprio e devolve só um relatório. Para tarefas ' +
     'pequenas, faça você mesmo — delegar custa uma chamada extra.\n\n' +

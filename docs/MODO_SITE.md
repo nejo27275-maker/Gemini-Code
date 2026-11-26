@@ -105,6 +105,19 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
   de novo.
 - **Instalar do zero ou consertar:** `pkg upgrade -y` sozinho, e depois `bash ~/gemini-code/install.sh` (veja o README).
 
+## A IA pede todas as chaves de uma vez e olha o print (v0.77.0)
+
+- **Várias chaves num cartão só:** um campo de senha por chave, com o motivo e onde o projeto lê cada uma ("O projeto
+  lê em: src/db.js:1"). Deixe vazio o que não tiver agora; o resultado diz o que foi para o cofre e o que ficou para
+  depois.
+- **A dica enquanto você cola:** "Parece: MongoDB (cluster0...) · 92 caracteres", ou o que está errado (o
+  `<db_password>` do Atlas, a senha sozinha, o campo errado), sem mostrar o valor. Um valor errado segura o envio e
+  fica no campo para você trocar.
+- **A rota `/api/segredo`** recebe `valores` (um por chave) e confere tudo antes de guardar qualquer um: com algum
+  problema, responde 400 com o motivo de cada chave e não guarda nada.
+- **O print:** a IA recebe também uma revisão do visual do primeiro print (feita pelo modelo).
+- Guias: `docs/SEGREDOS.md` (a parte 3.1) e `docs/PRINT.md`.
+
 ## A IA pede a chave e manda o print (v0.76.0)
 
 - **O pedido da chave:** um cartão "A IA pede uma chave para o projeto", com o motivo e um campo de senha. A chave vai

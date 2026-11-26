@@ -144,6 +144,55 @@ function normalizarArgs(args) {
 }
 const CAMPOS_DE_CAMINHO = ['path', 'cwd', 'arquivo'];
 
+// v0.77.0: depois de gravar código, a IA fica sabendo das chaves que o texto NOVO lê do ambiente e ainda não estão no
+// cofre (só os nomes), para pedir com pedir_segredo sem depender de lembrar; e de um nome público com cara de segredo
+// (VITE_OPENAI_API_KEY), que vaza para o navegador. Cada nome é avisado uma vez por processo. Nunca numa rotina nem
+// para um convidado, e só quando a gravação aconteceu ("Arquivo salvo:" / "Editado:").
+const GRAVAM = new Set(['write_file', 'edit_file', 'edit_files']);
+const chavesAvisadas = new Set();
+function notaDeChaves(name, args, resultado) {
+  if (!GRAVAM.has(name) || typeof resultado !== 'string' || !/^(?:Arquivo salvo|Editado):/m.test(resultado)) return resultado;
+  try {
+    if (require('../ui/prompt').perguntasSuspensas()) return resultado;
+    if (require('../security').getSessionRole() === 'guest') return resultado;
+    const trechos = name === 'write_file' ? [{ texto: args.content, arquivo: args.path }]
+      : name === 'edit_file' ? [{ texto: args.new_text, arquivo: args.path }]
+        : (Array.isArray(args.edits) ? args.edits : []).map((e) => ({ texto: e && e.new_text, arquivo: e && e.path }));
+    const C = require('../chavesDoProjeto');
+    const faltam = [];
+    const vazam = [];
+    let noCofre = null;
+    for (const { texto, arquivo } of trechos.slice(0, 50)) {
+      if (typeof texto !== 'string' || !texto || typeof arquivo !== 'string') continue;
+      for (const s of C.segredosQueOCodigoLe(texto.slice(0, 512 * 1024), arquivo)) {
+        if (s.vaza) { if (!chavesAvisadas.has(`vaza:${s.nome}`) && !vazam.includes(s.nome)) vazam.push(s.nome); continue; }
+        if (s.publica || chavesAvisadas.has(s.nome) || faltam.includes(s.nome)) continue;
+        if (!noCofre) {
+          const cofre = require('../cofre').padrao();
+          const e = cofre.estado();
+          if (e.danificado || (e.existe && !e.aberto)) return resultado; // fechado: não dá para saber o que falta
+          noCofre = new Set(cofre.nomesSeAberto());
+        }
+        if (!noCofre.has(s.nome)) faltam.push(s.nome);
+      }
+    }
+    const notas = [];
+    if (faltam.length) {
+      for (const n of faltam) chavesAvisadas.add(n);
+      notas.push(`[chaves] Este código lê ${faltam.join(', ')}, que ${faltam.length === 1 ? 'não está' : 'não estão'} no cofre de ` +
+        'segredos. Antes de rodar ou entregar, peça com pedir_segredo (todas de uma vez: "todas": true); a pessoa digita ' +
+        'escondido e você não vê o valor. Nunca escreva a chave no código.');
+    }
+    if (vazam.length) {
+      for (const n of vazam) chavesAvisadas.add(`vaza:${n}`);
+      notas.push(`[chaves] Atenção: ${vazam.join(', ')} ${vazam.length === 1 ? 'vai' : 'vão'} para o navegador de quem abre o site ` +
+        '(o prefixo público põe o valor no JavaScript): uma chave secreta aí fica pública. Leia essa chave num servidor ' +
+        '(uma função) com um nome sem o prefixo, e avise a pessoa.');
+    }
+    return notas.length ? `${resultado}\n${notas.join('\n')}` : resultado;
+  } catch { return resultado; }
+}
+
 async function execute(name, args, allowedNames) {
   if (!semRestricao(allowedNames) && !allowedNames.includes(name)) {
     throw new Error(`Ferramenta "${name}" não está liberada para este agente.`);
@@ -156,8 +205,8 @@ async function execute(name, args, allowedNames) {
   }
   const comNulo = CAMPOS_DE_CAMINHO.find((c) => typeof args[c] === 'string' && args[c].includes('\0'));
   if (comNulo) return `Erro: "${comNulo}" tem um caractere nulo (\\0) — isso não é um caminho válido.`;
-  if (fileTools.declarations.some((d) => d.name === name)) return fileTools.execute(name, args);
-  if (multiEditTools.declarations.some((d) => d.name === name)) return multiEditTools.execute(name, args);
+  if (fileTools.declarations.some((d) => d.name === name)) return notaDeChaves(name, args, await fileTools.execute(name, args));
+  if (multiEditTools.declarations.some((d) => d.name === name)) return notaDeChaves(name, args, await multiEditTools.execute(name, args));
   if (globTools.declarations.some((d) => d.name === name)) return globTools.execute(name, args);
   if (webTools.declarations.some((d) => d.name === name)) return webTools.execute(name, args);
   if (shellTools.declarations.some((d) => d.name === name)) return shellTools.execute(name, args);
@@ -196,4 +245,7 @@ function nomesSobDemanda() {
   return SOB_DEMANDA.flatMap((m) => m.declarations.map((d) => d.name));
 }
 
-module.exports = { getAllDeclarations, execute, nomesNativos, nomesSobDemanda, normalizarArgs, ligarNaSessao, LIGAVEIS_NA_SESSAO, stopMcp: mcpClient.stopAll };
+module.exports = {
+  getAllDeclarations, execute, nomesNativos, nomesSobDemanda, normalizarArgs, ligarNaSessao, LIGAVEIS_NA_SESSAO, stopMcp: mcpClient.stopAll,
+  notaDeChaves, esquecerChavesAvisadas: () => chavesAvisadas.clear(),
+};

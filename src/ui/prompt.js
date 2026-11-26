@@ -210,20 +210,12 @@ function definirPedidorDeSegredo(fn) {
 }
 
 /**
- * Pede o valor de uma chave. `pedido`: { nome, motivo, texto } (texto = o que aparece no terminal, já limpo por quem
- * chama). Devolve o valor ('' = agora não). No terminal, usa a MESMA interface do chat (fechá-la encerraria o chat),
- * com a saída muda enquanto a pessoa digita, e tira a linha do histórico da interface (a seta para cima não traz a
- * chave de volta). O Ctrl+C durante a resposta cancela (vale "agora não").
+ * Uma pergunta sem eco na interface compartilhada: devolve o que foi digitado, ou null quando foi cancelada (Ctrl+C ou
+ * a interface fechou). A saída fica muda só enquanto a pessoa digita, e a linha sai do histórico (a seta para cima não
+ * traz a chave de volta).
  */
-function pedirSegredo(pedido) {
+function perguntarEscondido(rotulo) {
   return new Promise((resolve) => {
-    if (suspensas > 0) return resolve('');
-    if (pedidorDeSegredo) {
-      const fn = pedidorDeSegredo;
-      Promise.resolve().then(() => fn(pedido)).then((r) => resolve(typeof r === 'string' ? r : ''), () => resolve(''));
-      return;
-    }
-    if (semEntrada) return resolve('');
     const atual = getShared();
     const escreverOriginal = atual._writeToOutput;
     let mudo = false;
@@ -236,21 +228,85 @@ function pedirSegredo(pedido) {
       atual._writeToOutput = escreverOriginal;
       abertas.delete(cancelar);
       atual.removeListener('close', aoFechar);
-      const r = String(resposta || '').trim();
-      if (r && Array.isArray(atual.history)) {
+      if (typeof resposta === 'string' && resposta && Array.isArray(atual.history)) {
+        const r = resposta.trim();
         for (let i = atual.history.length - 1; i >= 0; i--) if (atual.history[i] === resposta || atual.history[i] === r) atual.history.splice(i, 1);
       }
       process.stdout.write('\n');
-      resolve(r);
+      resolve(resposta);
     };
-    function cancelar() { if (!feito) { ctrl.abort(); terminar(''); } }
-    function aoFechar() { terminar(''); }
+    function cancelar() { if (!feito) { ctrl.abort(); terminar(null); } }
+    function aoFechar() { terminar(null); }
     abertas.add(cancelar);
     atual.once('close', aoFechar);
     if (typeof escreverOriginal === 'function') atual._writeToOutput = function (s) { if (!mudo) return escreverOriginal.call(this, s); return undefined; };
-    if (pedido && pedido.texto) process.stdout.write(`${pedido.texto}\n`);
-    atual.question('Cole o valor (ele não aparece na tela; Enter vazio = agora não): ', { signal: ctrl.signal }, (resposta) => terminar(resposta));
+    atual.question(rotulo, { signal: ctrl.signal }, (resposta) => terminar(typeof resposta === 'string' ? resposta : ''));
     mudo = true; // a pergunta já saiu; o que vier agora (a chave) não aparece
+  });
+}
+
+/**
+ * v0.76.0 (v0.77.0: várias de uma vez) — pede chaves do projeto. `pedido`:
+ *   { chaves: [{ nome, motivo, onde, trocar }], texto (o que aparece no terminal, já limpo por quem chama), aviso,
+ *     conferir(nome, valor) -> { valor, erro, aviso, vazio }, guardar(nome, valorComoVeio) -> { nome, rotulo, ... } }.
+ * O valor vai de quem digita direto para `guardar`: a promessa devolve só { guardadas, naoDeu, erros } (nunca um
+ * valor). No terminal: a MESMA interface do chat (fechá-la encerraria o chat), uma pergunta sem eco por chave; um valor
+ * com problema (o <db_password> do Atlas) ganha uma segunda chance; o Ctrl+C cancela as que faltam.
+ */
+function pedirSegredo(pedido) {
+  const chaves = pedido && Array.isArray(pedido.chaves) && pedido.chaves.length
+    ? pedido.chaves.filter((c) => c && typeof c.nome === 'string')
+    : (pedido && typeof pedido.nome === 'string' ? [{ nome: pedido.nome, motivo: pedido.motivo }] : []);
+  const nenhuma = () => ({ guardadas: [], naoDeu: chaves.map((c) => c.nome), erros: {} });
+  return new Promise((resolve) => {
+    if (suspensas > 0 || !chaves.length) return resolve(nenhuma());
+    if (pedidorDeSegredo) {
+      const fn = pedidorDeSegredo;
+      Promise.resolve().then(() => fn(pedido)).then(
+        (r) => resolve(typeof r === 'string' || (r && typeof r === 'object') ? r : nenhuma()),
+        () => resolve(nenhuma()),
+      );
+      return;
+    }
+    if (semEntrada) return resolve(nenhuma());
+    const conferir = typeof pedido.conferir === 'function' ? pedido.conferir
+      : (nome, v) => { const valor = String(v || '').trim(); return valor ? { valor } : { vazio: true }; };
+    const exibir = (t) => require('./textoSeguro').paraExibir(String(t || ''));
+    (async () => {
+      const guardadas = [];
+      const naoDeu = [];
+      const erros = {};
+      if (pedido.texto) process.stdout.write(`${pedido.texto}\n`);
+      for (let i = 0; i < chaves.length; i++) {
+        const c = chaves[i];
+        for (let tentativa = 1; ; tentativa++) {
+          const resposta = await perguntarEscondido(`Cole ${exibir(c.nome)} (ele não aparece na tela; Enter vazio = pular): `);
+          if (resposta === null) { // Ctrl+C: as que faltam ficam sem dar
+            for (const r of chaves.slice(i)) naoDeu.push(r.nome);
+            return resolve({ guardadas, naoDeu, erros });
+          }
+          const conf = conferir(c.nome, resposta) || {};
+          if (conf.vazio) { naoDeu.push(c.nome); break; }
+          if (conf.erro) {
+            process.stdout.write(`  ✗ ${exibir(conf.erro)}\n`);
+            if (tentativa < 2) continue;
+            erros[c.nome] = 'o valor colado não serviu (duas vezes)';
+            break;
+          }
+          try {
+            if (typeof pedido.guardar !== 'function') throw new Error('não há onde guardar');
+            const g = pedido.guardar(c.nome, resposta);
+            guardadas.push(g);
+            process.stdout.write(`  🔒 ${c.nome} foi para o cofre (${exibir(g && g.rotulo ? g.rotulo : 'chave')}).${g && g.aviso ? ` Atenção: ${exibir(g.aviso)}.` : ''}\n`);
+          } catch (e) {
+            erros[c.nome] = String((e && e.message) || e).slice(0, 200);
+            process.stdout.write(`  ✗ ${c.nome}: ${exibir(erros[c.nome])}\n`);
+          }
+          break;
+        }
+      }
+      resolve({ guardadas, naoDeu, erros });
+    })().catch(() => resolve(nenhuma()));
   });
 }
 

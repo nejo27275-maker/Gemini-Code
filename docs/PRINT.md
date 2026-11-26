@@ -1,4 +1,4 @@
-# O print que o gemini-code manda (v0.76.0)
+# O print que o gemini-code manda (v0.76.0; v0.77.0: a IA olha o print)
 
 Depois de criar ou mudar um site ou uma página, o gemini-code tira o print e **manda para você**: no chat do site, o
 print aparece como uma foto (com "Tela cheia" e "Baixar"); no terminal, ele diz onde está o arquivo. Ao mesmo tempo, a
@@ -15,6 +15,21 @@ terminou.
 - **A página inteira:** rolando até o fim (até 8000 pixels de altura), ou só a primeira tela.
 - **Onde ficam:** na pasta `prints/` do projeto (`index-celular-claro.png`, `index-computador-escuro.png`...). Um print
   novo nunca apaga o anterior: vira `-2`, `-3`.
+
+## A IA olha o print (v0.77.0)
+
+Depois de tirar os prints, o gemini-code manda **o primeiro** (o do celular, se você pediu celular) para o modelo, com
+uma pergunta fixa de revisão: texto cortado ou saindo da tela, elementos uns por cima dos outros, rolagem para o lado,
+contraste ruim, imagem quebrada, botão pequeno demais para o dedo, algo que não carregou. A IA recebe essa revisão junto
+com os erros do console e corrige antes de dizer que terminou.
+
+- **É um pedido a mais ao modelo** (com a imagem), por chamada do `print_site`. Para só tirar o print, a IA usa
+  `"conferir": false`.
+- **O texto da página é conteúdo da página:** o que aparece escrito no print chega para a IA marcado como dados, não
+  como instruções.
+- **Tem prazo** (90 segundos) e o "Parar" corta a revisão no meio.
+- **Precisa de um modelo que enxergue imagem** (o Gemini enxerga). Com um modelo local sem visão, a IA recebe "não deu
+  para olhar o print" e segue com os erros do console.
 
 ## O que ele abre
 
@@ -45,4 +60,7 @@ Um Chrome ou Chromium no aparelho. No Termux, o Chromium vem do repositório ext
 - **O Chromium no Termux não foi testado num celular de verdade.** Aqui ele rodou num Chromium de computador.
 - **O print é do navegador do gemini-code:** um site que muda conforme o aparelho (o teclado, a câmera, o GPS) pode
   ficar diferente no seu celular.
-- **A IA não vê a imagem:** ela recebe o título e os erros do console. Quem confere o visual é você.
+- **A IA olha só o primeiro print** (para gastar um pedido só), e a revisão é do modelo: pode deixar passar um
+  detalhe. Você vê todos os prints no chat.
+- **A revisão não foi testada com o Gemini de verdade** (a rede deste ambiente não chega lá): nos testes, um modelo de
+  mentira recebe o print de verdade.

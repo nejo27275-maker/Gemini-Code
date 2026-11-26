@@ -91,6 +91,17 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## A IA pede todas as chaves de uma vez e olha o próprio print — v0.77.0
+
+- **Todas as chaves:** a IA acha as chaves que o projeto usa (no `.env.example` e no código) e pede todas que faltam
+  num cartão só. O gemini-code confere cada uma antes de guardar (o `<db_password>` do Atlas, a senha sozinha no lugar
+  da string inteira, o campo errado) e leva para o cofre as que já estão num `.env`, se você deixar.
+- **O aviso depois de escrever código:** quando a IA escreve um código que lê uma chave que não está no cofre, ela fica
+  sabendo na hora.
+- **A IA olha o print:** depois de mexer num site, ela recebe uma revisão do visual do print (texto cortado,
+  sobreposição, contraste) e corrige.
+- Guias: `docs/SEGREDOS.md` e `docs/PRINT.md`.
+
 ## A IA pede a chave quando precisa, e o gemini-code manda print — v0.76.0
 
 - **A chave quando a IA precisa:** se faltar uma chave no meio de uma tarefa, a IA pede (um cartão com campo de senha

@@ -950,11 +950,49 @@
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // v0.77.0: o pedido de chaves da IA (pedir_segredo), nas duas páginas
+  // ---------------------------------------------------------------------------
+  /**
+   * A dica enquanto a pessoa cola uma chave: { texto, tipo: '' | 'ok' | 'aviso' | 'erro' }. Diz o que o valor parece
+   * (MongoDB, Stripe...) e o que está errado (o <db_password> do Atlas, a senha sozinha no lugar da string de
+   * conexão), sem nunca mostrar o valor. Usa o mesmo núcleo do servidor (segredos-nucleo.js).
+   */
+  function dicaDoValor(nome, valor) {
+    const S = window.GeminiSegredos;
+    if (!S || typeof valor !== 'string' || !valor.trim()) return { texto: '', tipo: '' };
+    const v = S.normalizarValor(nome, valor);
+    if (!v) return { texto: '', tipo: '' };
+    const p = S.problemaNoValor(nome, v);
+    if (p.erro) return { texto: p.erro.charAt(0).toUpperCase() + p.erro.slice(1) + '.', tipo: 'erro' };
+    if (p.aviso) return { texto: `Atenção: ${p.aviso}.`, tipo: 'aviso' };
+    const t = p.tipo || S.tipoDoValor(v);
+    const onde = t.hosts && t.hosts.length ? ` (${t.hosts[0]})` : '';
+    return { texto: `Parece: ${t.rotulo}${onde} · ${v.length} caracteres.`, tipo: 'ok' };
+  }
+
+  /** As linhas do resultado (a resposta de /api/segredo): o que foi para o cofre, o que ficou para depois, os erros. */
+  function resumoDoSegredo(d) {
+    const linhas = [];
+    const guardadas = Array.isArray(d && d.guardadas) ? d.guardadas : [];
+    const naoDeu = Array.isArray(d && d.naoDeu) ? d.naoDeu : [];
+    const erros = d && d.erros && typeof d.erros === 'object' ? Object.entries(d.erros) : [];
+    if (guardadas.length) {
+      const nomes = guardadas.map((g) => g.nome).join(', ');
+      linhas.push(guardadas.length === 1 ? `🔒 ${nomes} foi para o cofre (cifrado). A IA não vê o valor.` : `🔒 ${nomes} foram para o cofre (cifrado). A IA não vê os valores.`);
+      for (const g of guardadas) if (g.aviso) linhas.push(`Atenção (${g.nome}): ${g.aviso}.`);
+    }
+    for (const [nome, erro] of erros) linhas.push(`Não deu para guardar ${nome}: ${erro}.`);
+    if (naoDeu.length) linhas.push(guardadas.length || erros.length ? `Ficou para depois: ${naoDeu.join(', ')}.` : 'Você não deu a chave agora.');
+    if (!linhas.length) linhas.push('Você não deu a chave agora.');
+    return linhas;
+  }
+
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
-    cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo,
+    cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo,
   });
 })();

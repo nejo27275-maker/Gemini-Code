@@ -251,76 +251,130 @@
   }
   const fecharPerguntas = (texto) => { for (const fechar of [...pendentes.values()]) fechar(texto); };
 
-  // v0.76.0: a IA pede uma chave do projeto (pedir_segredo). A pessoa digita num campo de senha; o valor vai só para o
-  // servidor (/api/segredo), que entrega à ferramenta, e ela guarda no cofre. A IA nunca vê o valor.
+  // v0.76.0 (v0.77.0: várias de uma vez): a IA pede chaves do projeto (pedir_segredo). Um campo de senha por chave; os
+  // valores vão só para o servidor (/api/segredo), que confere tudo e guarda no cofre. A IA nunca vê os valores.
+  // Enquanto a pessoa cola, a dica diz o que o valor parece (MongoDB, Stripe...) e o que está errado (o <db_password>
+  // do Atlas), sem mostrar o valor; um valor errado segura o envio e fica no campo para a pessoa trocar.
   function cartaoSegredo(ev) {
     if (pendentes.has(ev.id)) return;
+    const chaves = Array.isArray(ev.chaves) && ev.chaves.length ? ev.chaves : [{ nome: ev.nome, motivo: ev.motivo }];
+    const uma = chaves.length === 1;
     const li = criar('li', 'msg msg-pergunta');
     const cartao = criar('div', 'cartao cartao-segredo');
     cartao.setAttribute('role', 'group');
-    cartao.setAttribute('aria-label', 'A IA pede uma chave');
+    cartao.setAttribute('aria-label', uma ? 'A IA pede uma chave' : `A IA pede ${chaves.length} chaves`);
+    const titulo = criar('p', 'cartao-titulo');
+    if (uma) titulo.append(document.createTextNode('A IA pede uma chave para o projeto: '), criar('code', '', chaves[0].nome));
+    else titulo.textContent = `A IA pede ${chaves.length} chaves para o projeto (deixe vazia a que você não tiver agora)`;
     const form = criar('form', 'cartao-segredo-form');
     form.autocomplete = 'off';
-    const campo = criar('input');
-    campo.type = 'password';
-    campo.maxLength = 16384;
-    campo.autocomplete = 'off';
-    campo.spellcheck = false;
-    campo.setAttribute('aria-label', `O valor de ${ev.nome}`);
-    campo.placeholder = 'Cole a chave aqui';
+    // o mesmo motivo para todas ("todas": true): uma vez só, embaixo do título
+    const motivoComum = !uma && chaves[0].motivo && chaves.every((c) => c.motivo === chaves[0].motivo) ? chaves[0].motivo : '';
+    const campos = [];
+    for (const c of chaves) {
+      const bloco = criar('div', 'segredo-campo');
+      const campo = criar('input');
+      campo.type = 'password';
+      campo.maxLength = 16384;
+      campo.autocomplete = 'off';
+      campo.spellcheck = false;
+      campo.id = `segredo-${ev.id}-${campos.length}`;
+      campo.placeholder = uma ? 'Cole a chave aqui' : `Cole ${c.nome}`;
+      const rotulo = criar('label', 'segredo-rotulo');
+      rotulo.htmlFor = campo.id;
+      rotulo.append(criar('code', '', c.nome));
+      if (c.trocar) rotulo.append(document.createTextNode(' (troca a que está no cofre)'));
+      if (!uma || c.trocar) bloco.append(rotulo);
+      else campo.setAttribute('aria-label', `O valor de ${c.nome}`);
+      if (c.motivo && !motivoComum) bloco.append(criar('p', 'cartao-texto', `Para quê (segundo a IA): ${c.motivo}`));
+      if (Array.isArray(c.onde) && c.onde.length) bloco.append(criar('p', 'segredo-onde', `O projeto lê em: ${c.onde.join(', ')}`));
+      const dica = criar('p', 'valor-dica');
+      dica.hidden = true;
+      dica.setAttribute('aria-live', 'polite');
+      const mostrarDica = () => {
+        const d = G.dicaDoValor(c.nome, campo.value);
+        dica.textContent = d.texto;
+        dica.dataset.tipo = d.tipo;
+        dica.hidden = !d.texto;
+        campo.setAttribute('aria-invalid', d.tipo === 'erro' ? 'true' : 'false');
+        return d;
+      };
+      campo.addEventListener('input', mostrarDica);
+      bloco.append(campo, dica);
+      form.append(bloco);
+      campos.push({ nome: c.nome, campo, dica, mostrarDica });
+    }
     const guardar = criar('button', 'botao botao-primario', 'Guardar no cofre');
     guardar.type = 'submit';
     const agoraNao = criar('button', 'botao', 'Agora não');
     agoraNao.type = 'button';
     const botoes = criar('div', 'cartao-botoes');
     botoes.append(guardar, agoraNao);
-    form.append(campo, botoes);
-    const estado = criar('p', 'cartao-estado');
+    form.append(botoes);
+    const estado = criar('div', 'cartao-estado');
+    estado.setAttribute('role', 'status');
     estado.hidden = true;
-    const titulo = criar('p', 'cartao-titulo');
-    titulo.append(document.createTextNode('A IA pede uma chave para o projeto: '), criar('code', '', ev.nome));
-    cartao.append(titulo, criar('p', 'cartao-texto', `Para quê (segundo a IA): ${ev.motivo || '—'}`), criar('p', 'cartao-aviso', ev.aviso || ''), form, estado);
-    li.append(cartao);
-    adicionar(li, true);
-    const concluir = (texto) => {
-      campo.value = '';
-      form.remove();
-      estado.textContent = texto;
+    const dizer = (linhas) => {
+      estado.replaceChildren(...[].concat(linhas).map((l) => criar('p', '', l)));
       estado.hidden = false;
     };
+    // o aviso vem antes dos campos: a pessoa lê antes de colar
+    cartao.append(titulo, ...(motivoComum ? [criar('p', 'cartao-texto', `Para quê (segundo a IA): ${motivoComum}`)] : []), criar('p', 'cartao-aviso', ev.aviso || ''), form, estado);
+    li.append(cartao);
+    adicionar(li, true);
+    const concluir = (linhas) => {
+      for (const x of campos) x.campo.value = '';
+      form.remove();
+      dizer(linhas);
+    };
     const fechar = (texto) => { if (pendentes.delete(ev.id)) concluir(texto); };
-    const enviarValor = async (valor) => {
+    const enviarValores = async (valores) => {
       guardar.disabled = true;
       agoraNao.disabled = true;
-      estado.textContent = valor ? 'Guardando no cofre…' : 'Avisando a IA…';
-      estado.hidden = false;
+      dizer(Object.keys(valores).length ? 'Guardando no cofre…' : 'Avisando a IA…');
       // a resposta é desta vez: o fim da conversa (que fecha as perguntas abertas) não escreve por cima
       pendentes.delete(ev.id);
       try {
-        const r = await api('/api/segredo', { id: ev.id, valor });
+        const r = await api('/api/segredo', { id: ev.id, valores });
         const d = await r.json().catch(() => ({}));
         if (r.status === 400) {
-          estado.textContent = d.erro || 'Não deu para guardar: confira a chave.';
+          // nada foi guardado: cada campo com problema mostra o motivo; a pessoa cola de novo
+          for (const x of campos) {
+            if (d.erros && d.erros[x.nome]) { x.dica.textContent = d.erros[x.nome]; x.dica.dataset.tipo = 'erro'; x.dica.hidden = false; }
+          }
+          dizer(d.erro || 'Não deu para guardar: confira as chaves.');
           guardar.disabled = false;
           agoraNao.disabled = false;
           pendentes.set(ev.id, fechar);
           return;
         }
-        concluir(!r.ok ? 'Esse pedido já tinha expirado.' : valor ? `🔒 ${ev.nome} foi para o cofre (cifrado). A IA não vê o valor.` : 'Você não deu a chave agora.');
+        concluir(!r.ok ? 'Esse pedido já tinha expirado.' : G.resumoDoSegredo(d));
       } catch { concluir('Sem conexão com o agente.'); }
       if (ponteiroFino) elTexto.focus({ preventScroll: true });
     };
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const valor = campo.value;
-      campo.value = ''; // sai da tela na hora
-      if (!valor.trim()) { estado.textContent = 'Cole a chave primeiro (ou toque em "Agora não").'; estado.hidden = false; return; }
-      enviarValor(valor);
+      const valores = {};
+      let errado = null;
+      for (const x of campos) {
+        if (!x.campo.value.trim()) continue;
+        const d = x.mostrarDica();
+        if (d.tipo === 'erro') { errado = errado || x; continue; }
+        valores[x.nome] = x.campo.value;
+      }
+      if (errado) {
+        dizer(uma ? 'Confira a chave: o motivo está embaixo do campo.' : 'Confira as chaves marcadas: o motivo está embaixo de cada uma.');
+        errado.campo.focus({ preventScroll: true });
+        return;
+      }
+      if (!Object.keys(valores).length) { dizer(uma ? 'Cole a chave primeiro (ou toque em "Agora não").' : 'Cole pelo menos uma chave (ou toque em "Agora não").'); return; }
+      for (const x of campos) x.campo.value = ''; // sai da tela na hora
+      enviarValores(valores);
     });
-    agoraNao.addEventListener('click', () => enviarValor(''));
+    agoraNao.addEventListener('click', () => enviarValores({}));
     pendentes.set(ev.id, fechar);
-    anunciar(`A IA pede a chave ${ev.nome}.`);
-    if (ponteiroFino) campo.focus({ preventScroll: true });
+    anunciar(uma ? `A IA pede a chave ${chaves[0].nome}.` : `A IA pede ${chaves.length} chaves.`);
+    if (ponteiroFino) campos[0].campo.focus({ preventScroll: true });
   }
 
   // ---------------------------------------------------------------------------

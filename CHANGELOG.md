@@ -1,3 +1,39 @@
+## 0.77.0 — a IA pede todas as chaves de uma vez, e olha o próprio print
+
+Você pediu para ele pedir todas as chaves e para deixar perfeito. Guias: `docs/SEGREDOS.md` (a parte 3.1) e
+`docs/PRINT.md`.
+
+**Todas as chaves de uma vez:**
+- **Várias num cartão só:** a IA pede uma, várias ou todas as chaves que o projeto usa e ainda faltam. Para achar
+  todas, o gemini-code procura no `.env.example` e no código que lê as chaves (JavaScript, TypeScript, Python, Go,
+  Ruby, PHP, Rust, Java, C#, o docker compose...).
+  - Ignora `node_modules`, `dist`, o ambiente virtual do Python, as pastas com ponto e os links.
+  - Só olha os nomes: o valor de um `.env` nunca sai do arquivo.
+- **O `.env` que já tem as chaves:** o gemini-code pergunta se leva para o cofre (o valor vai do arquivo para o
+  cofre, sem passar pela IA).
+- **Conferido antes de guardar:** o `<db_password>` que o MongoDB Atlas mostra, a senha sozinha no lugar da string de
+  conexão, o endereço de outro banco, a chave colada no campo errado (uma do Stripe onde o nome pede a do SendGrid) e o
+  texto de exemplo são recusados com o motivo, e o cartão continua aberto. A linha inteira do `.env`
+  (`NOME=valor`), as aspas e os espaços saem sozinhos.
+- **A dica enquanto você cola:** "Parece: MongoDB (cluster0...) · 92 caracteres", sem mostrar o valor.
+- **O aviso depois de escrever código:** quando a IA escreve um código que lê uma chave que não está no cofre, ela fica
+  sabendo na hora, para pedir.
+- **Vazamento no navegador:** um nome como `VITE_OPENAI_API_KEY` põe a chave no JavaScript que qualquer um baixa. O
+  gemini-code não pede essa e avisa a IA para mover a chamada para um servidor.
+- **Trocar uma chave que não funcionou:** a IA pode pedir de novo uma que já está no cofre, e o cartão diz que vai
+  trocar.
+- **No terminal:** uma pergunta escondida por chave, com uma segunda chance quando o valor tem problema.
+
+**A IA olha o print:** depois de tirar o print, o primeiro vai para o modelo com uma pergunta fixa de revisão (texto
+cortado, sobreposição, contraste, imagem quebrada, botão pequeno). A IA recebe a revisão e corrige antes de dizer que
+terminou. Tem prazo, o "Parar" corta, e `"conferir": false` desliga.
+
+**O que os testes e os prints acharam no caminho:**
+- **A chave no campo errado passava** (só com um aviso): agora segura o envio.
+- **O mesmo motivo repetido em cada chave:** agora aparece uma vez só, embaixo do título.
+- **A mensagem do `<...>` repetia um pedaço do que foi colado** (e, no terminal, podia voltar para a IA): agora só
+  repete os marcadores conhecidos.
+
 ## 0.76.0 — a IA pede a chave quando precisa, e o gemini-code manda print
 
 Você pediu para dar a chave quando a IA precisar, para melhorar ainda mais, e para ele mandar print também. Guias:

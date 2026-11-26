@@ -57,12 +57,11 @@
     </form>
   </section>
   <!-- v0.76.0: a IA pede uma chave do projeto: o valor vai direto para o cofre de segredos (a IA não vê) -->
-  <section id="pedido-segredo" class="pergunta" role="alertdialog" aria-labelledby="segredo-titulo" aria-describedby="segredo-texto" hidden>
+  <section id="pedido-segredo" class="pergunta" role="alertdialog" aria-labelledby="segredo-titulo" aria-describedby="segredo-aviso" hidden>
     <h2 id="segredo-titulo">A IA pede uma chave para o projeto</h2>
-    <p id="segredo-texto" class="pergunta-texto"></p>
     <p id="segredo-aviso" class="segredo-aviso"></p>
-    <form id="form-segredo" class="pergunta-outra" autocomplete="off">
-      <input id="segredo-valor" type="password" maxlength="16384" autocomplete="off" spellcheck="false" placeholder="Cole a chave aqui" aria-label="A chave">
+    <form id="form-segredo" class="segredo-form" autocomplete="off">
+      <div id="segredo-campos" class="segredo-campos"></div>
       <button class="botao botao-sim" type="submit">Guardar no cofre</button>
     </form>
     <div class="pergunta-botoes"><button id="btn-segredo-nao" class="botao botao-nao" type="button">Agora não</button></div>
@@ -91,6 +90,7 @@
   </aside>
 </div>
 <script src="/comum.js"></script>
+<script src="/segredos-nucleo.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -221,14 +221,89 @@ test('chat do site no navegador (v0.76.0): a IA pede a chave — o cartão com c
   await esperar(nav, '!document.getElementById("texto").disabled');
   await js(nav, `(() => { document.getElementById('texto').value = 'conecta a loja no banco'; document.getElementById('form').requestSubmit(); })()`);
   await esperar(nav, 'document.querySelector(".cartao-segredo input[type=password]")');
-  assert.match(await js(nav, 'document.querySelector(".cartao-segredo").textContent'), /A IA pede uma chave para o projeto: MONGODB_URI[\s\S]*conectar o site da loja ao banco[\s\S]*a IA não vê o valor/);
+  const noCartao = await js(nav, 'document.querySelector(".cartao-segredo").textContent');
+  assert.match(noCartao, /A IA pede uma chave para o projeto: MONGODB_URI/);
+  assert.match(noCartao, /a IA não vê o valor[\s\S]*Para quê \(segundo a IA\): conectar o site da loja ao banco/, 'o aviso vem antes do campo');
   // vazio: pede para colar (o cartão continua)
   await js(nav, 'document.querySelector(".cartao-segredo-form").requestSubmit()');
   await esperar(nav, '/Cole a chave primeiro/.test(document.querySelector(".cartao-segredo .cartao-estado").textContent)');
   await js(nav, `(() => { const c = document.querySelector('.cartao-segredo input'); c.value = ${JSON.stringify(URI)}; document.querySelector('.cartao-segredo-form').requestSubmit(); })()`);
   await esperar(nav, '/foi para o cofre/.test(document.querySelector(".cartao-segredo .cartao-estado").textContent) && !document.getElementById("app").dataset.ocupado');
-  assert.match(resultados[0], /^Guardado no cofre: MONGODB_URI/);
+  assert.match(resultados[0], /^Guardada no cofre: MONGODB_URI/);
   assert.deepEqual(C.padrao().usar(['MONGODB_URI']), { MONGODB_URI: URI });
   assert.ok(await semValor(nav), 'a chave não ficou na página');
+  assert.deepEqual(JSON.parse(await js(nav, 'JSON.stringify(window.__erros)')), []);
+});
+
+test('chat do site no navegador (v0.77.0): duas chaves num cartão só — a dica sem o valor, o <db_password> segura o envio, uma fica para depois', { skip: pular, timeout: 120000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const ST = require('../src/tools/segredosTools');
+  const resultados = [];
+  const conversar = async (texto, o) => {
+    resultados.push(await ST.execute('pedir_segredo', { motivo: 'a loja', chaves: [{ nome: 'LOJA_MONGODB_URI', motivo: 'o banco dos pedidos' }, { nome: 'LOJA_STRIPE_SECRET_KEY', motivo: 'cobrar no site' }] }));
+    o.onText('Certo.');
+    return { texto: 'Certo.', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'Certo.' }] }] };
+  };
+  const s = site.criarServidorSite({ conversar, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/chat'));
+  t.after(() => nav.fechar());
+  await esperar(nav, '!document.getElementById("texto").disabled');
+  await js(nav, `(() => { document.getElementById('texto').value = 'liga a loja no banco e no stripe'; document.getElementById('form').requestSubmit(); })()`);
+  await esperar(nav, 'document.querySelectorAll(".cartao-segredo input[type=password]").length === 2');
+  const cartao = await js(nav, 'document.querySelector(".cartao-segredo").textContent');
+  assert.match(cartao, /A IA pede 2 chaves para o projeto/);
+  assert.match(cartao, /LOJA_MONGODB_URI[\s\S]*o banco dos pedidos[\s\S]*LOJA_STRIPE_SECRET_KEY[\s\S]*cobrar no site/);
+  const colar = (i, valor) => js(nav, `(() => { const c = document.querySelectorAll('.cartao-segredo input')[${i}]; c.value = ${JSON.stringify(valor)}; c.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const dica = (i) => js(nav, `(() => { const d = document.querySelectorAll('.cartao-segredo .valor-dica')[${i}]; return d.hidden ? '' : d.dataset.tipo + ': ' + d.textContent; })()`);
+  // o marcador do Atlas: a dica diz o que fazer e o envio não sai
+  await colar(0, URI.replace(encodeURIComponent(SENHA_DB), '<db_password>'));
+  assert.match(await dica(0), /^erro: Troque <db_password> pela senha do usuário do banco/);
+  await js(nav, 'document.querySelector(".cartao-segredo-form").requestSubmit()');
+  await esperar(nav, '/Confira as chaves marcadas/.test(document.querySelector(".cartao-segredo .cartao-estado").textContent)');
+  assert.equal(C.padrao().nomesSeAberto().includes('LOJA_MONGODB_URI'), false, 'nada saiu');
+  // a string certa: a dica diz o tipo e o cluster, nunca o valor
+  await colar(0, URI);
+  assert.match(await dica(0), /^ok: Parece: MongoDB \(cluster0\.ab1cd\.mongodb\.net\) · \d+ caracteres\.$/);
+  // a do Stripe fica vazia (para depois)
+  await js(nav, 'document.querySelector(".cartao-segredo-form").requestSubmit()');
+  await esperar(nav, '/foi para o cofre/.test(document.querySelector(".cartao-segredo .cartao-estado").textContent) && !document.getElementById("app").dataset.ocupado');
+  assert.match(await js(nav, 'document.querySelector(".cartao-segredo .cartao-estado").textContent'), /🔒 LOJA_MONGODB_URI foi para o cofre \(cifrado\)\. A IA não vê o valor\.Ficou para depois: LOJA_STRIPE_SECRET_KEY\./);
+  assert.match(resultados[0], /Guardada no cofre: LOJA_MONGODB_URI \(MongoDB/);
+  assert.match(resultados[0], /A pessoa não deu agora: LOJA_STRIPE_SECRET_KEY/);
+  assert.deepEqual(C.padrao().usar(['LOJA_MONGODB_URI']), { LOJA_MONGODB_URI: URI });
+  assert.ok(await semValor(nav), 'a chave não ficou na página');
+  assert.deepEqual(JSON.parse(await js(nav, 'JSON.stringify(window.__erros)')), []);
+});
+
+test('página de voz no navegador (v0.77.0): o painel com um campo por chave; os valores vão para o cofre e somem', { skip: pular, timeout: 120000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const ST = require('../src/tools/segredosTools');
+  const resultados = [];
+  const conversar = async (texto, o) => {
+    resultados.push(await ST.execute('pedir_segredo', { motivo: 'o app de entregas', chaves: [{ nome: 'VOZ_MONGODB_URI' }, { nome: 'VOZ_STRIPE_SECRET_KEY' }] }));
+    o.onText('Pronto.');
+    return { texto: 'Pronto.', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'Pronto.' }] }] };
+  };
+  const s = site.criarServidorSite({ conversar, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.getElementById("form") && !document.getElementById("texto").disabled');
+  await js(nav, `(() => { document.getElementById('texto').value = 'configura o app'; document.getElementById('form').requestSubmit(); })()`);
+  await esperar(nav, '!document.getElementById("pedido-segredo").hidden && document.querySelectorAll("#segredo-campos input[type=password]").length === 2');
+  assert.equal(await js(nav, 'document.getElementById("segredo-titulo").textContent'), 'A IA pede 2 chaves');
+  assert.match(await js(nav, 'document.getElementById("segredo-campos").textContent'), /VOZ_MONGODB_URI[\s\S]*VOZ_STRIPE_SECRET_KEY/);
+  assert.match(await js(nav, 'document.getElementById("segredo-aviso").textContent'), /^Para quê \(segundo a IA\): o app de entregas\. Ela vai direto para o cofre/, 'o motivo comum uma vez só');
+  await js(nav, `(() => { const c = document.querySelectorAll('#segredo-campos input'); c[0].value = ${JSON.stringify(URI)}; c[1].value = ${JSON.stringify(STRIPE)}; c[1].dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  assert.match(await js(nav, 'document.querySelectorAll("#segredo-campos .valor-dica")[1].textContent'), /^Parece: Stripe/);
+  await js(nav, 'document.getElementById("form-segredo").requestSubmit()');
+  await esperar(nav, 'document.getElementById("pedido-segredo").hidden && !document.getElementById("app").dataset.ocupado');
+  assert.match(resultados[0], /Guardadas no cofre: VOZ_MONGODB_URI \(MongoDB[^)]*\), VOZ_STRIPE_SECRET_KEY \(Stripe\)/);
+  assert.deepEqual(C.padrao().usar(['VOZ_MONGODB_URI', 'VOZ_STRIPE_SECRET_KEY']), { VOZ_MONGODB_URI: URI, VOZ_STRIPE_SECRET_KEY: STRIPE });
+  assert.equal(await js(nav, 'document.querySelectorAll("#segredo-campos input").length'), 0, 'os campos saíram da página');
+  assert.ok(await semValor(nav), 'nenhum valor ficou na página');
   assert.deepEqual(JSON.parse(await js(nav, 'JSON.stringify(window.__erros)')), []);
 });
