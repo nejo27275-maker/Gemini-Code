@@ -219,7 +219,9 @@ function criarFerramenta({
     const destino = destinoPngNovo(args.arquivo, 'navegador');
     const png = await nav.print();
     fs.writeFileSync(destino, png, { flag: 'wx' });
-    return `Print da página salvo em ${destino} (${Math.round(png.length / 1024)} KB).`;
+    // v0.76.0: o print aparece no chat do site (como uma foto), para a pessoa ver o que o agente viu
+    require('../midiaGerada').registrar(destino);
+    return `Print da página salvo em ${destino} (${Math.round(png.length / 1024)} KB). No site, ele aparece no chat para a pessoa.`;
   }
 
   async function execute(name, args) {

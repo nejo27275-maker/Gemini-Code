@@ -138,6 +138,9 @@ a.chip { text-decoration: none; display: inline-block; } /* v0.53.0: "Chat" é u
 .botao-nao { background: transparent; }
 .pergunta-outra { display: flex; gap: 8px; margin-top: 12px; }
 .pergunta-outra input { flex: 1; min-width: 0; border-radius: 12px; border: 1px solid var(--borda); background: rgba(0, 0, 0, 0.35); padding: 9px 12px; }
+/* v0.76.0: a IA pede uma chave do projeto */
+.segredo-aviso { margin: 0 0 6px; font-size: 13px; color: #fff2dc; opacity: 0.85; }
+#pedido-segredo .pergunta-botoes { margin-top: 10px; }
 
 /* ---- controles ---- */
 .controles { display: flex; align-items: center; gap: 12px; width: min(760px, 100%); align-self: center; }

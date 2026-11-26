@@ -56,8 +56,8 @@ function linhaDoCofre() {
     if (security.getSessionRole() === 'guest') return '';
     const nomes = require('./cofre').padrao().nomesSeAberto();
     const base = 'Chaves de projeto (string do MongoDB, chaves de API, senhas de banco): nunca peça para a pessoa colar uma chave ' +
-      'no chat nem escreva uma chave no código; o código lê de variável de ambiente (process.env.NOME) e a pessoa guarda o valor ' +
-      'no cofre de segredos do gemini-code ("gemini-code segredos guardar NOME" ou a página Chaves).';
+      'no chat nem escreva uma chave no código; o código lê de variável de ambiente (process.env.NOME). Quando faltar uma chave, ' +
+      'use pedir_segredo: a pessoa digita num campo escondido e o valor vai direto para o cofre de segredos (você não vê).';
     if (!nomes.length) return `${base}\n\n`;
     const lista = nomes.slice(0, 30).join(', ');
     return `${base} No cofre agora (você nunca vê os valores): ${lista}. Para um comando receber algum deles, use run_shell com ` +
@@ -93,6 +93,9 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
     'editado. Se algo falhar, leia a saída, corrija e rode run_checks de novo antes de dizer que a ' +
     'tarefa está concluída — não pare no primeiro erro. Se run_checks disser que não há verificação ' +
     'reconhecida, siga em frente normalmente.\n\n' +
+    // v0.76.0: o print do que fez (a pessoa vê no chat) e os erros do console, para conferir o próprio trabalho
+    'Depois de criar ou mudar um site ou uma página do projeto, use print_site: o print aparece no chat para a pessoa ' +
+    '(como uma foto) e você recebe os erros do console da página para corrigir antes de dizer que terminou.\n\n' +
     'Para investigações grandes (ler/buscar em muitos arquivos), revisões ou subtarefas independentes, use ' +
     'delegate_task: o subagente trabalha em contexto próprio e devolve só um relatório. Para tarefas ' +
     'pequenas, faça você mesmo — delegar custa uma chamada extra.\n\n' +

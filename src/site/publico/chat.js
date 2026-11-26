@@ -251,6 +251,68 @@
   }
   const fecharPerguntas = (texto) => { for (const fechar of [...pendentes.values()]) fechar(texto); };
 
+  // v0.76.0: a IA pede uma chave do projeto (pedir_segredo). A pessoa digita num campo de senha; o valor vai só para o
+  // servidor (/api/segredo), que entrega à ferramenta, e ela guarda no cofre. A IA nunca vê o valor.
+  function cartaoSegredo(ev) {
+    if (pendentes.has(ev.id)) return;
+    const li = criar('li', 'msg msg-pergunta');
+    const cartao = criar('div', 'cartao cartao-segredo');
+    cartao.setAttribute('role', 'group');
+    cartao.setAttribute('aria-label', 'A IA pede uma chave');
+    const form = criar('form', 'cartao-segredo-form');
+    form.autocomplete = 'off';
+    const campo = criar('input');
+    campo.type = 'password';
+    campo.maxLength = 16384;
+    campo.autocomplete = 'off';
+    campo.spellcheck = false;
+    campo.setAttribute('aria-label', `O valor de ${ev.nome}`);
+    campo.placeholder = 'Cole a chave aqui';
+    const guardar = criar('button', 'botao botao-primario', 'Guardar no cofre');
+    guardar.type = 'submit';
+    const agoraNao = criar('button', 'botao', 'Agora não');
+    agoraNao.type = 'button';
+    const botoes = criar('div', 'cartao-botoes');
+    botoes.append(guardar, agoraNao);
+    form.append(campo, botoes);
+    const estado = criar('p', 'cartao-estado');
+    estado.hidden = true;
+    const titulo = criar('p', 'cartao-titulo');
+    titulo.append(document.createTextNode('A IA pede uma chave para o projeto: '), criar('code', '', ev.nome));
+    cartao.append(titulo, criar('p', 'cartao-texto', `Para quê (segundo a IA): ${ev.motivo || '—'}`), criar('p', 'cartao-aviso', ev.aviso || ''), form, estado);
+    li.append(cartao);
+    adicionar(li, true);
+    const fechar = (texto) => {
+      if (!pendentes.delete(ev.id)) return;
+      campo.value = '';
+      form.remove();
+      estado.textContent = texto;
+      estado.hidden = false;
+    };
+    const enviarValor = async (valor) => {
+      guardar.disabled = true;
+      agoraNao.disabled = true;
+      try {
+        const r = await api('/api/segredo', { id: ev.id, valor });
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 400) { estado.textContent = d.erro || 'Não deu para guardar: confira a chave.'; estado.hidden = false; guardar.disabled = false; agoraNao.disabled = false; return; }
+        fechar(!r.ok ? 'Esse pedido já tinha expirado.' : valor ? `🔒 ${ev.nome} foi para o cofre (cifrado). A IA não vê o valor.` : 'Você não deu a chave agora.');
+      } catch { fechar('Sem conexão com o agente.'); }
+      if (ponteiroFino) elTexto.focus({ preventScroll: true });
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const valor = campo.value;
+      campo.value = ''; // sai da tela na hora
+      if (!valor.trim()) { estado.textContent = 'Cole a chave primeiro (ou toque em "Agora não").'; estado.hidden = false; return; }
+      enviarValor(valor);
+    });
+    agoraNao.addEventListener('click', () => enviarValor(''));
+    pendentes.set(ev.id, fechar);
+    anunciar(`A IA pede a chave ${ev.nome}.`);
+    if (ponteiroFino) campo.focus({ preventScroll: true });
+  }
+
   // ---------------------------------------------------------------------------
   // Enviar, parar, conversa nova
   // ---------------------------------------------------------------------------
@@ -404,6 +466,14 @@
         } else if (ev.tipo === 'pergunta-expirou') {
           const f = pendentes.get(ev.id);
           if (f) f('Sem resposta em 2 minutos: contou como "não".');
+        } else if (ev.tipo === 'segredo-pedido') {
+          // v0.76.0: a IA pede uma chave do projeto
+          if (parando) continue;
+          if (atual) { atual.fim(); atual = null; }
+          cartaoSegredo(ev);
+        } else if (ev.tipo === 'segredo-expirou') {
+          const f = pendentes.get(ev.id);
+          if (f) f('O pedido da chave expirou: contou como "agora não".');
         } else if (ev.tipo === 'midia') {
           segmento().midia(ev);
           anunciar(`Pronto: ${ev.nome}`);
@@ -890,6 +960,7 @@
         if (d.andamento.continuacoes) vivo.continuando(d.andamento.continuacoes);
       } else if (n > 120) break; // fora do modo até terminar, a resposta antiga já foi parada
       for (const p of d.perguntas || []) if (!perguntasVistas.has(p.id)) { perguntasVistas.add(p.id); cartaoPergunta(p); }
+      for (const p of d.pedidosDeSegredo || []) if (!perguntasVistas.has(p.id)) { perguntasVistas.add(p.id); cartaoSegredo(p); }
     }
     nota.remove();
     if (vivo) vivo.li.remove();

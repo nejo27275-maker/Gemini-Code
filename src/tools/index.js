@@ -56,6 +56,10 @@ const xadrezTools = require('./xadrezTools');
 const bibliaTools = require('./bibliaTools');
 // v0.63.0: as automações por nós — a IA só propõe (nunca salva, agenda ou roda); o site liga pela página de automações
 const automacaoTools = require('./automacaoTools');
+// v0.76.0: a IA pede a chave do projeto quando precisa (o valor vai direto para o cofre; ela nunca vê) e manda o print
+// do site do projeto (aparece no chat; os erros do console voltam para ela)
+const segredosTools = require('./segredosTools');
+const printTools = require('./printTools');
 
 // v0.41.0: lista VAZIA significa "nenhuma ferramenta"; só a AUSÊNCIA de lista
 // (undefined/null) libera todas. Antes `[]` liberava tudo: um passo de workflow
@@ -123,6 +127,8 @@ async function getAllDeclarations(allowedNames) {
     ...skillLoader.declarations,
     ...subagent.declarations,
     ...personalTools.declarations,
+    ...segredosTools.declarations,
+    ...printTools.declarations,
     ...SOB_DEMANDA.flatMap((m) => m.declarations).filter((d) => liberadaSobDemanda(d.name, allowedNames)),
     ...mcpDecls,
   ];
@@ -165,6 +171,8 @@ async function execute(name, args, allowedNames) {
   if (skillLoader.declarations.some((d) => d.name === name)) return skillLoader.execute(name, args);
   if (subagent.declarations.some((d) => d.name === name)) return subagent.execute(name, args, { allowedPai: allowedNames });
   if (personalTools.NOMES.includes(name)) return personalTools.execute(name, args);
+  if (segredosTools.declarations.some((d) => d.name === name)) return segredosTools.execute(name, args);
+  if (printTools.declarations.some((d) => d.name === name)) return printTools.execute(name, args);
   if (nomeSobDemanda(name)) {
     if (!liberadaSobDemanda(name, allowedNames)) {
       throw new Error(`Ferramenta "${name}" não está ligada nesta conversa (ela só entra num aliado que a use ou com: gemini-code config ferramentas-extras ${name}).`);
@@ -179,7 +187,7 @@ async function execute(name, args, allowedNames) {
 function nomesNativos() {
   return [
     fileTools, multiEditTools, globTools, webTools, shellTools, searchTools,
-    checkTools, todoTools, workflowTools, skillLoader, subagent, adbTools, browserTools, imagemTools, ...SOB_DEMANDA,
+    checkTools, todoTools, workflowTools, skillLoader, subagent, adbTools, browserTools, imagemTools, segredosTools, printTools, ...SOB_DEMANDA,
   ].flatMap((m) => m.declarations.map((d) => d.name)).concat(personalTools.NOMES);
 }
 

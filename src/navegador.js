@@ -105,12 +105,23 @@ function conectarConferido(host, porta, permitirLocal) {
   });
 }
 
-function criarProxy({ permitirLocal = false, aoBloquear = () => {} } = {}) {
-  const recusar = (host, err) => { if (err && err.code === 'ERR_DESTINO_PRIVADO') aoBloquear(host, err.message); };
+/**
+ * @param {object} [o]
+ * @param {string[]} [o.apenas] v0.76.0: só estes destinos ("host:porta"); qualquer outro é recusado (o navegador do
+ *   print_site chega só no servidor do site que está fotografando, nem na internet)
+ */
+function criarProxy({ permitirLocal = false, aoBloquear = () => {}, apenas = null } = {}) {
+  const recusar = (host, err) => { if (err && (err.code === 'ERR_DESTINO_PRIVADO' || err.code === 'ERR_FORA_DA_LISTA')) aoBloquear(host, err.message); };
   // Todas as conexões (do navegador e as de saída), para `encerrar` não deixar nenhuma prendendo o processo.
   const conexoes = new Set();
   const guardar = (s) => { conexoes.add(s); s.once('close', () => conexoes.delete(s)); return s; };
-  const conectar = (host, porta) => conectarConferido(host, porta, permitirLocal).then(guardar);
+  const lista = Array.isArray(apenas) ? new Set(apenas.map((d) => String(d).toLowerCase())) : null;
+  const conectar = (host, porta) => {
+    if (lista && !lista.has(`${String(host).replace(/^\[|\]$/g, '').toLowerCase()}:${porta}`)) {
+      return Promise.reject(Object.assign(new Error(`${host}:${porta} fica fora do site do print`), { code: 'ERR_FORA_DA_LISTA' }));
+    }
+    return conectarConferido(host, porta, permitirLocal).then(guardar);
+  };
   const servidor = http.createServer((req, res) => {
     // HTTP sem TLS: o navegador manda a URL inteira ("absolute-form")
     let alvo;
@@ -297,9 +308,11 @@ class Navegador {
    * @param {boolean} [o.permitirLocal] libera o loopback (127.0.0.1/localhost) no proxy
    * @param {(url: URL) => string|null} o.navegacaoBarrada motivo para recusar a navegação da página principal, ou null
    */
-  constructor({ executavel, permitirLocal = false, navegacaoBarrada, visivel = false }) {
+  constructor({ executavel, permitirLocal = false, navegacaoBarrada, visivel = false, apenas = null }) {
     this.executavel = executavel;
     this.permitirLocal = permitirLocal;
+    this.apenas = apenas; // v0.76.0: só estes "host:porta" (o print_site)
+    this.erros = []; // v0.76.0: os erros da página (console, exceção, recurso que não carregou)
     this.visivel = visivel; // v0.47.0: com janela (a pessoa entra na conta ou resolve uma verificação humana ali)
     this.navegacaoBarrada = navegacaoBarrada;
     this.avisos = [];
@@ -312,9 +325,18 @@ class Navegador {
 
   aviso(texto) { if (!this.avisos.includes(texto)) this.avisos.push(texto); if (this.avisos.length > 10) this.avisos.shift(); }
   tirarAvisos() { const a = this.avisos; this.avisos = []; return a; }
+  // v0.76.0: os erros da própria página (texto de fora: quem mostra limpa e marca como conteúdo da página)
+  erroDaPagina(texto) {
+    const t = String(texto || '').split('\n')[0].slice(0, 300);
+    if (t && !this.erros.includes(t) && this.erros.length < 20) this.erros.push(t);
+  }
+  tirarErros() { const e = this.erros; this.erros = []; return e; }
 
   async iniciar() {
-    this.proxy = criarProxy({ permitirLocal: this.permitirLocal, aoBloquear: (host, motivo) => this.aviso(`Bloqueado: ${motivo} (o navegador não acessa a rede local).`) });
+    this.proxy = criarProxy({
+      permitirLocal: this.permitirLocal, apenas: this.apenas,
+      aoBloquear: (host, motivo) => this.aviso(this.apenas ? `Bloqueado: ${motivo} (o navegador do print só abre o site do projeto).` : `Bloqueado: ${motivo} (o navegador não acessa a rede local).`),
+    });
     await new Promise((ok, falha) => { this.proxy.once('error', falha); this.proxy.listen(0, '127.0.0.1', ok); });
     this.perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-navegador-'));
     const args = argsDoChrome({ perfil: this.perfil, portaProxy: this.proxy.address().port, visivel: this.visivel });
@@ -367,6 +389,7 @@ class Navegador {
       await this.enviar('Browser.setDownloadBehavior', { behavior: 'deny' }, { sessao: null }).catch(() => {});
       await this.enviar('Page.enable');
       await this.enviar('Runtime.enable');
+      await this.enviar('Log.enable').catch(() => {}); // v0.76.0: o recurso que não carregou (404, bloqueado)
       await this.enviar('Page.addScriptToEvaluateOnNewDocument', { source: SCRIPT_UMA_ABA });
       const { frameTree } = await this.enviar('Page.getFrameTree');
       this.framePrincipal = frameTree.frame.id;
@@ -398,6 +421,15 @@ class Navegador {
       this.aviso(`A página abriu um aviso (${params.type}) que foi dispensado: "${String(params.message || '').slice(0, 200)}"`);
       this.enviar('Page.handleJavaScriptDialog', { accept: false }).catch(() => {});
     } else if (metodo === 'Fetch.requestPaused') this.decidirNavegacao(params);
+    // v0.76.0: os erros da página, para quem tira o print (o agente corrige o site)
+    else if (metodo === 'Runtime.exceptionThrown') {
+      const d = params.exceptionDetails || {};
+      this.erroDaPagina((d.exception && d.exception.description) || d.text || 'exceção');
+    } else if (metodo === 'Runtime.consoleAPICalled' && (params.type === 'error' || params.type === 'assert')) {
+      this.erroDaPagina((params.args || []).map((a) => (a.value !== undefined ? String(a.value) : a.description || '')).join(' '));
+    } else if (metodo === 'Log.entryAdded' && params.entry && params.entry.level === 'error') {
+      this.erroDaPagina(`${params.entry.text || ''}${params.entry.url ? ` (${String(params.entry.url).slice(0, 200)})` : ''}`);
+    }
   }
 
   decidirNavegacao({ requestId, request = {}, frameId }) {
@@ -504,6 +536,25 @@ class Navegador {
 
   async print() {
     const { data } = await this.enviar('Page.captureScreenshot', { format: 'png' });
+    return Buffer.from(data, 'base64');
+  }
+
+  /** v0.76.0: o tamanho da tela (celular ou computador) e o tema do sistema (claro ou escuro), antes de abrir. */
+  async emular({ largura, altura, escala = 1, celular = false, tema = 'claro' }) {
+    await this.enviar('Emulation.setDeviceMetricsOverride', { width: largura, height: altura, deviceScaleFactor: escala, mobile: celular });
+    await this.enviar('Emulation.setTouchEmulationEnabled', { enabled: celular, maxTouchPoints: celular ? 5 : 1 }).catch(() => {});
+    await this.enviar('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: tema === 'escuro' ? 'dark' : 'light' }] });
+  }
+
+  /** v0.76.0: o print da tela ou da página inteira (até `maxAltura` de altura). */
+  async printCompleto({ paginaInteira = false, maxAltura = 8000 } = {}) {
+    if (!paginaInteira) return this.print();
+    const m = await this.enviar('Page.getLayoutMetrics');
+    const conteudo = m.cssContentSize || m.contentSize || {};
+    const vista = m.cssLayoutViewport || m.layoutViewport || {};
+    const largura = Math.max(1, Math.ceil(vista.clientWidth || conteudo.width || 1));
+    const altura = Math.max(1, Math.min(Math.ceil(conteudo.height || vista.clientHeight || 1), maxAltura));
+    const { data } = await this.enviar('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: largura, height: altura, scale: 1 } });
     return Buffer.from(data, 'base64');
   }
 

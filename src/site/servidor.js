@@ -149,6 +149,9 @@ const MARCA_COFRE = '\n\n[cofre de segredos:';
 const MAX_TEXTO_BIBLIA = 6000; // o capítulo que vai junto da pergunta (o resto a IA pede à ferramenta)
 const MAX_TEXTO = 16000; // v0.49.0: cabe colar um trecho de código no chat (16 mil caracteres ainda cabem no corpo de 64 KB)
 const PRAZO_PERGUNTA_MS = 120000;
+// v0.76.0: a IA pede uma chave (pedir_segredo): a pessoa pode precisar ir buscar a chave (no MongoDB Atlas, no painel
+// da API), então o prazo é maior que o de uma confirmação
+const PRAZO_SEGREDO_MS = 10 * 60 * 1000;
 const AVISO_INTERROMPIDO = '(interrompido por você)'; // o mesmo de src/agent.js (conferido em teste)
 const AVISO_ERRO = '(parou por um erro)'; // v0.73.0: o mesmo de src/agent.js (conferido em teste)
 const MARCA_HOOK = '\n\n[contexto adicionado por hook do usuário]\n';
@@ -754,6 +757,9 @@ function criarServidorSite({
   conversar = conversarComAgente(),
   definirPerguntador = (fn) => require('../ui/prompt').definirPerguntador(fn),
   prazoPerguntaMs = PRAZO_PERGUNTA_MS,
+  // v0.76.0: quem pede a chave do projeto (a ferramenta pedir_segredo) e o prazo para a pessoa dar
+  definirPedidorDeSegredo = (fn) => require('../ui/prompt').definirPedidorDeSegredo(fn),
+  prazoSegredoMs = PRAZO_SEGREDO_MS,
   log = () => {},
   aliado = null,
   pasta = process.cwd(),
@@ -836,6 +842,9 @@ function criarServidorSite({
   let ocupado = false;
   let parador = null; // AbortController da conversa em andamento
   const pendentes = new Map();
+  // v0.76.0: os pedidos de chave abertos (pedir_segredo): o valor chega por /api/segredo e vai para a ferramenta, que
+  // guarda no cofre; nunca volta numa resposta, num evento ou no log
+  const pendentesSegredo = new Map();
   // v0.51.0: mídia — o que este servidor pode mostrar (id -> arquivo conferido), os turnos que tiveram mídia (para a
   // conversa voltar com as fotos depois de recarregar) e o envio em andamento (um por vez)
   const midias = new Map();
@@ -1000,6 +1009,7 @@ function criarServidorSite({
       log(`[site] parado (${motivo})${comandos ? ` — ${comandos} comando(s) interrompido(s)` : ''}`);
     }
     for (const [, p] of pendentes) p.responder('');
+    for (const [, p] of pendentesSegredo) p.responder('');
     return true;
   }
 
@@ -1063,6 +1073,7 @@ function criarServidorSite({
       return json(res, 200, { ok: true });
     }
     if (caminho === '/api/parar') return json(res, 200, { ok: true, parando: parar('pela página') });
+    if (caminho === '/api/segredo') return responderSegredo(res, corpo);
     if (caminho === '/api/historico') {
       let chave = { configurada: true, precisa: false };
       try { const e = chaves.estado(); chave = { configurada: Boolean(e.configurada), precisa: Boolean(e.precisa) }; } catch { /* sem config: nada a pedir */ }
@@ -1076,6 +1087,7 @@ function criarServidorSite({
         ouvirNoAparelho: await podeOuvirNoAparelho(),
         ...(ocupado && andamento ? { andamento: retratoDoAndamento() } : {}),
         perguntas: [...pendentes].map(([id, p]) => ({ id, texto: p.texto })),
+        ...(pendentesSegredo.size ? { pedidosDeSegredo: [...pendentesSegredo].map(([id, p]) => ({ id, nome: p.nome, motivo: p.motivo, aviso: p.aviso })) } : {}),
       });
     }
     if (caminho === '/api/chave') return salvarChave(res, corpo);
@@ -1798,6 +1810,24 @@ function criarServidorSite({
     return json(res, 404, { erro: 'não encontrado' });
   }
 
+  /**
+   * v0.76.0: POST /api/segredo { id, valor } — a pessoa deu (ou não: valor '') a chave que a IA pediu. O valor só é
+   * conferido aqui (vazio, grande demais, byte nulo: o cartão continua aberto) e vai para a ferramenta, que guarda no
+   * cofre. Nunca volta na resposta, nunca vai para o log.
+   */
+  function responderSegredo(res, corpo) {
+    const p = pendentesSegredo.get(String(corpo.id));
+    if (!p) return json(res, 404, { erro: 'esse pedido não existe mais (expirou?)' });
+    if (typeof corpo.valor !== 'string') return json(res, 400, { erro: 'valor inválido' });
+    const valor = corpo.valor.replace(/\r?\n$/, '');
+    if (!valor.trim()) { p.responder(''); return json(res, 200, { ok: true, recusado: true }); }
+    const S = require('./publico/segredos-nucleo');
+    if (valor.length > S.MAX_VALOR) return json(res, 400, { erro: `a chave passou de ${S.MAX_VALOR} caracteres` });
+    if (valor.includes('\0')) return json(res, 400, { erro: 'isso não é uma chave (tem um caractere nulo)' });
+    p.responder(valor);
+    return json(res, 200, { ok: true, nome: p.nome });
+  }
+
   function estadoDasChaves(res) {
     let gemini;
     try { gemini = chaves.estado() || {}; } catch { gemini = {}; }
@@ -2052,6 +2082,20 @@ function criarServidorSite({
       pendentes.set(id, { texto: textoPergunta, responder: (r) => { clearTimeout(timer); pendentes.delete(id); resolve(r); } });
       enviar({ tipo: 'pergunta', id, texto: textoPergunta });
     }));
+    // v0.76.0: a IA pede uma chave do projeto: a página mostra um cartão com campo de senha (o valor vem por /api/segredo)
+    const desfazerSegredo = definirPedidorDeSegredo((pedido) => new Promise((resolve) => {
+      if (ctrl.signal.aborted || (!aberto && !ateTerminar)) return resolve('');
+      const id = crypto.randomBytes(8).toString('hex');
+      const nome = /^[A-Z][A-Z0-9_]{1,63}$/.test(String(pedido && pedido.nome)) ? String(pedido.nome) : '';
+      if (!nome) return resolve('');
+      const motivo = semControlesInvisiveis(String((pedido && pedido.motivo) || '')).replace(/\s+/g, ' ').trim().slice(0, 200);
+      const aviso = semControlesInvisiveis(String((pedido && pedido.aviso) || '')).slice(0, 300);
+      const prazo = ateTerminar ? prazoPerguntaAteTerminarMs : prazoSegredoMs;
+      const timer = setTimeout(() => { pendentesSegredo.delete(id); enviar({ tipo: 'segredo-expirou', id }); resolve(''); }, prazo);
+      pendentesSegredo.set(id, { nome, motivo, aviso, responder: (v) => { clearTimeout(timer); pendentesSegredo.delete(id); resolve(typeof v === 'string' ? v : ''); } });
+      log(`[site] a IA pediu a chave ${nome} (a pessoa digita na página)`);
+      enviar({ tipo: 'segredo-pedido', id, nome, motivo, aviso });
+    }));
     // v0.51.0: o que as ferramentas criarem agora (foto editada, vídeo...) aparece na página
     const pararDeOuvir = require('../midiaGerada').observar((caminho) => {
       const m = registrarMidia(caminho, 'agente');
@@ -2191,7 +2235,9 @@ function criarServidorSite({
       pararDeOuvirMusica();
       pararDeOferecer();
       desfazer();
+      desfazerSegredo();
       for (const [, p] of pendentes) p.responder(''); // pergunta sem resposta = "não"
+      for (const [, p] of pendentesSegredo) p.responder(''); // chave não dada = "agora não"
       if (parador === ctrl) parador = null;
       ocupado = false;
       enviar({ tipo: 'fim' });

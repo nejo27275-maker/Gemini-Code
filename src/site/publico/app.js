@@ -523,6 +523,7 @@
     continuo = false;
     marcar('btn-continuo', false);
     fecharPergunta();
+    fecharSegredo();
     pararFala();
     estado('pensando', 'Parando…');
     try { await api('/api/parar', {}); } catch { /* sem conexão: a conversa termina do mesmo jeito */ }
@@ -567,6 +568,8 @@
         else if (ev.tipo === 'alerta') { elAlerta.textContent = ev.texto; elAlerta.hidden = false; elPainel.hidden = false; }
         else if (ev.tipo === 'pergunta') { if (!parando) await perguntar(ev); }
         else if (ev.tipo === 'pergunta-expirou') fecharPergunta();
+        else if (ev.tipo === 'segredo-pedido') { if (!parando) pedirSegredoAqui(ev); } // v0.76.0
+        else if (ev.tipo === 'segredo-expirou') fecharSegredo();
         else if (ev.tipo === 'continuando') { if (!parando) estado('pensando', `Continuando sozinho (${ev.n})…`); }
         else if (ev.tipo === 'midia') {
           elMidias.append(G.cartaoMidia(api, ev, { urls }));
@@ -598,6 +601,7 @@
       parando = false;
       marcarOcupado(false);
       fecharPergunta();
+      fecharSegredo();
     }
     if (resposta) registrar('agente', resposta);
     if (interrompida && estadoAtual !== 'erro') {
@@ -631,6 +635,42 @@
     try { await api('/api/confirmar', { id, resposta }); } catch { /* expirou: o servidor já contou como "não" */ }
   }
   function fecharPergunta() { perguntaAtual = null; elPergunta.hidden = true; $('outra').value = ''; }
+
+  // v0.76.0: a IA pede uma chave do projeto (pedir_segredo): o campo de senha vai só para o servidor, que entrega à
+  // ferramenta, e ela guarda no cofre de segredos. A IA nunca vê o valor.
+  let segredoAtual = null;
+  function pedirSegredoAqui(ev) {
+    pararDeOuvir();
+    pararFala();
+    segredoAtual = ev.id;
+    $('segredo-titulo').textContent = `A IA pede uma chave: ${ev.nome}`;
+    $('segredo-texto').textContent = `Para quê (segundo a IA): ${ev.motivo || '—'}`;
+    $('segredo-aviso').textContent = ev.aviso || '';
+    $('segredo-estado').textContent = '';
+    $('segredo-valor').value = '';
+    $('pedido-segredo').hidden = false;
+    estado('alerta');
+    $('segredo-valor').focus();
+  }
+  function fecharSegredo() { segredoAtual = null; $('segredo-valor').value = ''; $('pedido-segredo').hidden = true; }
+  async function responderSegredo(valor) {
+    if (!segredoAtual) return;
+    const id = segredoAtual;
+    try {
+      const r = await api('/api/segredo', { id, valor });
+      if (r.status === 400) { const d = await r.json().catch(() => ({})); $('segredo-estado').textContent = d.erro || 'Confira a chave.'; return; }
+    } catch { /* expirou: o servidor já contou como "agora não" */ }
+    fecharSegredo();
+    estado('pensando');
+  }
+  $('form-segredo').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const valor = $('segredo-valor').value;
+    $('segredo-valor').value = ''; // sai da tela na hora
+    if (!valor.trim()) { $('segredo-estado').textContent = 'Cole a chave primeiro (ou toque em "Agora não").'; return; }
+    responderSegredo(valor);
+  });
+  $('btn-segredo-nao').addEventListener('click', () => responderSegredo(''));
 
   // ---------------------------------------------------------------------------
   // Botões e teclas

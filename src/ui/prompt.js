@@ -195,6 +195,65 @@ function perguntarSegredos(perguntas, { input = process.stdin, output = process.
   });
 }
 
+// ---------------------------------------------------------------------------
+// v0.76.0: a IA pede uma chave do projeto (a ferramenta pedir_segredo, src/tools/segredosTools.js). A pessoa digita
+// sem eco e o valor vai para o cofre de segredos: nunca para a IA, nunca para o histórico do terminal. No site, quem
+// pergunta é a página (um cartão com campo de senha); numa rotina, ninguém responde (vale "agora não").
+// ---------------------------------------------------------------------------
+let pedidorDeSegredo = null;
+/** Liga quem pede a chave (o site); devolve a função que volta ao anterior. */
+function definirPedidorDeSegredo(fn) {
+  const antes = pedidorDeSegredo;
+  pedidorDeSegredo = typeof fn === 'function' ? fn : null;
+  let desfeito = false;
+  return () => { if (!desfeito) { desfeito = true; pedidorDeSegredo = antes; } };
+}
+
+/**
+ * Pede o valor de uma chave. `pedido`: { nome, motivo, texto } (texto = o que aparece no terminal, já limpo por quem
+ * chama). Devolve o valor ('' = agora não). No terminal, usa a MESMA interface do chat (fechá-la encerraria o chat),
+ * com a saída muda enquanto a pessoa digita, e tira a linha do histórico da interface (a seta para cima não traz a
+ * chave de volta). O Ctrl+C durante a resposta cancela (vale "agora não").
+ */
+function pedirSegredo(pedido) {
+  return new Promise((resolve) => {
+    if (suspensas > 0) return resolve('');
+    if (pedidorDeSegredo) {
+      const fn = pedidorDeSegredo;
+      Promise.resolve().then(() => fn(pedido)).then((r) => resolve(typeof r === 'string' ? r : ''), () => resolve(''));
+      return;
+    }
+    if (semEntrada) return resolve('');
+    const atual = getShared();
+    const escreverOriginal = atual._writeToOutput;
+    let mudo = false;
+    let feito = false;
+    const ctrl = new AbortController();
+    const terminar = (resposta) => {
+      if (feito) return;
+      feito = true;
+      mudo = false;
+      atual._writeToOutput = escreverOriginal;
+      abertas.delete(cancelar);
+      atual.removeListener('close', aoFechar);
+      const r = String(resposta || '').trim();
+      if (r && Array.isArray(atual.history)) {
+        for (let i = atual.history.length - 1; i >= 0; i--) if (atual.history[i] === resposta || atual.history[i] === r) atual.history.splice(i, 1);
+      }
+      process.stdout.write('\n');
+      resolve(r);
+    };
+    function cancelar() { if (!feito) { ctrl.abort(); terminar(''); } }
+    function aoFechar() { terminar(''); }
+    abertas.add(cancelar);
+    atual.once('close', aoFechar);
+    if (typeof escreverOriginal === 'function') atual._writeToOutput = function (s) { if (!mudo) return escreverOriginal.call(this, s); return undefined; };
+    if (pedido && pedido.texto) process.stdout.write(`${pedido.texto}\n`);
+    atual.question('Cole o valor (ele não aparece na tela; Enter vazio = agora não): ', { signal: ctrl.signal }, (resposta) => terminar(resposta));
+    mudo = true; // a pergunta já saiu; o que vier agora (a chave) não aparece
+  });
+}
+
 /** Fecha a interface compartilhada, se existir (uso: saída limpa do processo). */
 function closeShared() {
   if (rl) {
@@ -203,4 +262,4 @@ function closeShared() {
   }
 }
 
-module.exports = { getShared, ask, closeShared, perguntarColando, suspenderPerguntas, perguntasSuspensas, perguntarSegredos, definirPerguntador, cancelarPerguntas };
+module.exports = { getShared, ask, closeShared, perguntarColando, suspenderPerguntas, perguntasSuspensas, perguntarSegredos, definirPerguntador, cancelarPerguntas, pedirSegredo, definirPedidorDeSegredo };

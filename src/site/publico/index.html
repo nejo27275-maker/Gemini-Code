@@ -56,6 +56,18 @@
       <button class="botao" type="submit">Responder</button>
     </form>
   </section>
+  <!-- v0.76.0: a IA pede uma chave do projeto: o valor vai direto para o cofre de segredos (a IA não vê) -->
+  <section id="pedido-segredo" class="pergunta" role="alertdialog" aria-labelledby="segredo-titulo" aria-describedby="segredo-texto" hidden>
+    <h2 id="segredo-titulo">A IA pede uma chave para o projeto</h2>
+    <p id="segredo-texto" class="pergunta-texto"></p>
+    <p id="segredo-aviso" class="segredo-aviso"></p>
+    <form id="form-segredo" class="pergunta-outra" autocomplete="off">
+      <input id="segredo-valor" type="password" maxlength="16384" autocomplete="off" spellcheck="false" placeholder="Cole a chave aqui" aria-label="A chave">
+      <button class="botao botao-sim" type="submit">Guardar no cofre</button>
+    </form>
+    <div class="pergunta-botoes"><button id="btn-segredo-nao" class="botao botao-nao" type="button">Agora não</button></div>
+    <p id="segredo-estado" class="segredo-aviso" role="status"></p>
+  </section>
 
   <footer class="controles">
     <form id="form" class="entrada" autocomplete="off">
