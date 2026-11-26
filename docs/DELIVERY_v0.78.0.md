@@ -71,7 +71,8 @@ Guia para a pessoa: `docs/SEGREDOS.md` (as partes 3.2 e 4).
 - **Ajustados:**
   - `tests/cofre.test.js`: o 409 de "já existe" agora usa uma string de conexão válida, e o 400 novo é conferido;
   - `tests/design.test.js`: a versão do APK.
-- **As suítes inteiras:** (preenchido depois da execução).
+- **As suítes inteiras:** 1672 testes no Node 22, no Node 24 e no fuso de São Paulo: 1671 passam, 1 pulado (o da pasta
+  sem permissão, que só vale fora do root), nenhuma falha. O Node 20 não estava disponível neste ambiente.
 - **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
   de higiene do código.
 - **Prints conferidos** da página Chaves no celular (claro e escuro), sem erro no console e sem nenhum valor na página:
