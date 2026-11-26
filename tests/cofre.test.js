@@ -345,6 +345,10 @@ test('MCP: "${segredo:NOME}" vem do cofre na hora de ligar; num cabeçalho, só 
   await assert.rejects(errado.initialize(), /só vale para api\.exemplo\.com, não para outro\.exemplo\.net/);
   assert.equal(vistos.length, antes, 'nenhum pedido saiu para o outro endereço');
   assert.ok(vistos.every((v) => v.url === 'https://api.exemplo.com/mcp'));
+  // desligar não quebra quando o segredo saiu do cofre no meio do caminho
+  certo.sessao = 'sessao-1';
+  cofre.apagar('API_TOKEN');
+  assert.doesNotThrow(() => certo.stop());
 });
 
 test('MCP: o preset do MongoDB (só leitura, sem telemetria, a referência ao cofre) e levar as chaves do mcp.json para o cofre', async () => {

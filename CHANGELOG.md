@@ -1,3 +1,59 @@
+## 0.75.0 — o cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos) cifradas, e a IA usa sem ver
+
+Você explicou que a senha que precisava ficar criptografada era a das chaves dos projetos (a do MongoDB e as outras), e
+pediu para deixar tudo ainda melhor. A senha do app da versão web continua como estava. Guia: `docs/SEGREDOS.md`.
+
+**O cofre de segredos:**
+- **O que guarda:** a string de conexão do MongoDB, as chaves de APIs (Stripe, OpenAI, GitHub...) e as senhas de banco.
+- **Tudo cifrado:** um bloco só, com AES-256-GCM; nem os nomes ficam à vista no arquivo. Um byte mexido e ele não
+  abre, e nada é gravado por cima.
+- **A chave que abre:** a sua chave de segurança (a mesma do `config set-passphrase`, que protege a chave do Gemini)
+  ou, sem ela, uma chave deste aparelho. A de convidado nunca abre o cofre.
+- **Onde fica:** `~/.gemini-code/segredos`, numa pasta protegida e secreta. As ferramentas de arquivo da IA não leem
+  nem gravam ali.
+- **Só de escrita:** depois de guardado, o valor não aparece mais. A lista mostra o nome, o tipo e os endereços.
+
+**Como guardar:**
+- **No terminal:** `gemini-code segredos guardar MONGODB_URI`. O valor é pedido sem aparecer na tela e não fica no
+  histórico.
+- **Mais opções:** `segredos importar .env` (e oferece apagar o arquivo), `segredos` (a lista) e `segredos apagar NOME`.
+- **No site:** a página Chaves ganhou "Outras chaves (MongoDB, APIs, bancos)". O nome aparece sozinho pelo tipo.
+
+**A IA usa sem ver:**
+- **O código:** a IA sabe os nomes (nunca os valores) e escreve o código com `process.env.MONGODB_URI`.
+- **Os comandos:** o `run_shell` ganhou o campo `segredos`. Ele sempre pergunta, mesmo com a confirmação desligada, e
+  nunca roda numa rotina nem para um convidado.
+- **Toda saída de ferramenta:** um valor do cofre vira `«segredo NOME»`, também codificado, escapado num JSON, e a
+  senha do URI sozinha. Vale também para o log, os hooks e a linha "usando ferramenta". A chave do Gemini também sai.
+- **O seu projeto sem `.env`:** `gemini-code segredos rodar -- npm start` roda o comando com as chaves no ambiente, e
+  a saída sai mascarada.
+
+**O MongoDB no chat:**
+- **Ligar:** `gemini-code mcp add mongodb` liga o servidor MCP oficial do MongoDB.
+- **Seguro por padrão:** só leitura e sem telemetria. A string vem do cofre na hora de ligar (`${segredo:MONGODB_URI}`
+  no `mcp.json`).
+- **Gravar:** com `--escrita`, cada ferramenta que grava, apaga ou cria pergunta antes.
+- **Um `mcp.json` antigo:** `gemini-code segredos mcp` leva as chaves escritas no `mcp.json` (e na cópia `.bak`) para o
+  cofre.
+- **Nos cabeçalhos:** um segredo com endereços só vai para eles.
+
+**A chave colada no chat:**
+- **No site e no terminal:** colar a string do MongoDB (ou um token, ou um `.env`) pergunta antes de mandar: guardar
+  no cofre e mandar só o nome, mandar assim, ou cancelar. Com "guardar", a IA recebe `$MONGODB_URI`, e a chave não
+  fica na conversa guardada, no log nem no título.
+- **Na versão web:** "Tirar a chave e mandar". O criador de site avisa quando o código do site tem uma chave dentro (um
+  site de uma página é público) e pergunta antes de baixar.
+
+**O resto:**
+- **A varredura de segredos** (`gemini-code security scan`) acha a string de conexão com senha e a chave do Stripe.
+- **O `gemini-code testar`** diz se o cofre está protegido pela chave de segurança.
+- **O que os testes acharam no caminho:**
+  - a pergunta de confirmação mostrava o comando com a senha escrita dentro (agora vai como `«segredo NOME»`);
+  - o endereço com `@` e `/` na senha (sem codificar) era lido errado;
+  - no `.env`, o `\"` dentro das aspas fechava o valor antes da hora;
+  - o nome `~/.gemini-code/cofre` batia com um arquivo `cofre.txt` na checagem das pastas protegidas (a pasta virou
+    `segredos`).
+
 ## 0.74.0 — melhorar o pedido, tudo criptografado, a conversa encerrada quando a IA é ofendida e o site para hospedar de verdade
 
 Você pediu um modo que melhora o pedido automaticamente, código ainda melhor, um site de verdade com link real (fora

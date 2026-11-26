@@ -91,6 +91,18 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## O cofre de segredos: as chaves dos seus projetos cifradas — v0.75.0
+
+- **O que guarda:** a string do MongoDB, as chaves de APIs e as senhas de banco, cifradas neste aparelho (nem os nomes
+  ficam à vista). Com a chave de segurança (`gemini-code config set-passphrase`), só abrem com ela.
+- **Guardar:** `gemini-code segredos guardar MONGODB_URI` (o valor não aparece na tela), `gemini-code segredos importar
+  .env`, ou a página Chaves ("Outras chaves").
+- **A IA usa sem ver:** o código lê `process.env.NOME`; um comando com segredo pergunta antes; em toda saída, o valor
+  vira `«segredo NOME»`. O seu projeto sem `.env`: `gemini-code segredos rodar -- npm start`.
+- **O MongoDB no chat:** `gemini-code mcp add mongodb` (só leitura; a string vem do cofre).
+- **A chave colada no chat** pergunta antes de ir para a IA (guardar no cofre e mandar só o nome).
+- Guia: `docs/SEGREDOS.md`.
+
 ## Melhorar o pedido, tudo criptografado e a conversa encerrada — v0.74.0
 
 - **Melhorar o pedido (automático):** antes de ir para a IA, o seu pedido fica mais claro e completo. A IA recebe o

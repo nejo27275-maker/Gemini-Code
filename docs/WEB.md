@@ -154,6 +154,8 @@ Também pelo link "Chaves" na lista do chat e na página "Meu dia".
   fica no histórico do terminal). As chaves de segurança (`config set-passphrase`, `config unlock` e o desbloqueio)
   também não aparecem enquanto você digita.
 - A chave secreta do Google nunca volta numa resposta nem vai para o log.
+- **Outras chaves (v0.75.0):** a string do MongoDB, as chaves de APIs e as senhas de banco vão para o cofre de
+  segredos (cifrado), e a IA usa sem ver. Veja `docs/SEGREDOS.md`.
 
 ## 4. O modo Ultra no Termux
 
@@ -247,3 +249,14 @@ restrições e o formato da resposta. É automático e vale no chat do site, no 
   - na versão web, a caixa em Ajustes;
   - o padrão de tudo: `gemini-code config set-melhorar on|off`.
 - **Sem o Gemini** (só o modelo local, ou a nuvem OpenAI): não melhora, e não avisa a cada pedido.
+
+## 9. Uma chave colada na versão web (v0.75.0)
+
+A versão web não tem o cofre de segredos (ele é do gemini-code do Termux). Por isso:
+
+- **Na conversa:** colar uma chave (a string do MongoDB, um token de API, um `.env`) mostra o aviso antes de mandar:
+  **Tirar a chave e mandar** (ela vira "[chave (MongoDB) tirada]"), **Mandar com a chave** ou **Cancelar**.
+- **No criador de site:** a descrição com uma chave só vai sem ela. Se o código gerado tiver uma chave dentro, aparece o
+  aviso (um site de uma página é público: quem abrir vê tudo), e baixar ou copiar pergunta antes.
+- **A regra do criador:** a IA não escreve chave, senha ou string de conexão no código do site; quando o site precisa
+  de um banco, ela explica que isso pede um servidor, com a chave nas variáveis de ambiente da hospedagem.

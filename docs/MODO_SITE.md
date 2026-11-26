@@ -105,6 +105,18 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
   de novo.
 - **Instalar do zero ou consertar:** `pkg upgrade -y` sozinho, e depois `bash ~/gemini-code/install.sh` (veja o README).
 
+## O cofre de segredos pelo site (v0.75.0)
+
+- **Uma chave colada no chat** (a string do MongoDB, um token, um `.env`): antes de mandar, a página pergunta:
+  - **Guardar no cofre e mandar só o nome:** a chave vai para o cofre de segredos (cifrado), e a IA recebe só
+    `$MONGODB_URI`. A sua mensagem também fica com o nome, e embaixo dela aparece o aviso 🔒;
+  - **Mandar com a chave mesmo assim**, ou **Cancelar** (o texto volta para a caixa).
+- **A página Chaves** ganhou o cartão **Outras chaves (MongoDB, APIs, bancos)**: cole o valor (o nome aparece sozinho
+  pelo tipo), veja a lista (só os nomes, nunca os valores) e apague.
+- O servidor confere de novo: sem a escolha da pessoa, uma mensagem com uma chave não vai para a IA (409), nem a chave
+  fica na conversa guardada, no log ou no título.
+- Guia: `docs/SEGREDOS.md`.
+
 ## Melhorar o pedido e a conversa encerrada (v0.74.0)
 
 - **✨ Melhorar o pedido:** o botão ao lado da caixa (ligado por padrão; fica lembrado neste navegador). Antes de ir

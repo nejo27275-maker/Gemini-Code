@@ -316,7 +316,9 @@ class McpHttpConnection {
   stop() {
     // Encerra a sessão no servidor (opcional na especificação); não espera a resposta.
     if (!this.sessao) return;
-    const h = this._cabecalhos();
+    let h;
+    // v0.75.0: um segredo do cabeçalho que saiu do cofre no meio do caminho não pode derrubar o encerramento
+    try { h = this._cabecalhos(); } catch { this.sessao = null; return; }
     this.sessao = null;
     Promise.resolve().then(() => this.fetchFn(this.cfg.url, { method: 'DELETE', headers: h, redirect: 'manual' })).catch(() => {});
   }
