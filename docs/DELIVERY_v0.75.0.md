@@ -127,6 +127,12 @@ Guia para a pessoa: `docs/SEGREDOS.md`.
 - **`tests/chatTerminal.test.js` (+1, num pseudo-terminal):** "c" não manda nada; "g" guarda, e o modelo recebe só o
   nome.
 - **Ajustado:** `tests/design.test.js` (a versão do APK).
+- **As suítes inteiras:** 1645 testes no Node 22, no Node 24 e no fuso de São Paulo: 1644 passam, 1 pulado (o da pasta
+  sem permissão, que só vale fora do root), nenhuma falha. O Node 20 não estava disponível neste ambiente.
+- **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
+  de higiene do código (nenhum caractere invisível de direção).
+- **Prints no celular** (claro e escuro): a pergunta do chat, a fala com o nome e o aviso 🔒, o cartão da página Chaves
+  e o aviso da versão web, sem erro no console e sem nenhum valor na página.
 
 ## O que os testes acharam durante o trabalho
 
