@@ -281,4 +281,4 @@ async function execute(name, args) {
   return pedirSegredo(args && typeof args === 'object' ? args : {});
 }
 
-module.exports = { declarations, execute, pedirSegredo, conferirValor, AVISO_PESSOA, MAX_MOTIVO, MAX_POR_PEDIDO };
+module.exports = { declarations, execute, pedirSegredo, conferirValor, levarDoEnv, AVISO_PESSOA, MAX_MOTIVO, MAX_POR_PEDIDO };

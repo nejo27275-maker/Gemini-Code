@@ -91,6 +91,16 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## As chaves do projeto num lugar só, e a IA percebe a chave que faltou — v0.78.0
+
+- **A página Chaves** mostra todas as chaves que o projeto usa, o que já está no cofre e o que falta, com um campo para
+  cada uma e o botão de levar o `.env` para o cofre. No terminal: `gemini-code segredos projeto --pedir`.
+- **A chave que faltou:** quando um comando falha porque uma chave não existe, a IA fica sabendo qual: pede, ou roda de
+  novo com ela (se já está no cofre).
+- **A mesma conferência em todo lugar:** o `<db_password>` do Atlas e a chave no campo errado são barrados também no
+  "Outras chaves" e no `gemini-code segredos guardar`.
+- Guia: `docs/SEGREDOS.md`.
+
 ## A IA pede todas as chaves de uma vez e olha o próprio print — v0.77.0
 
 - **Todas as chaves:** a IA acha as chaves que o projeto usa (no `.env.example` e no código) e pede todas que faltam

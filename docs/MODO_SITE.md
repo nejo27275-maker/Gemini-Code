@@ -105,6 +105,16 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
   de novo.
 - **Instalar do zero ou consertar:** `pkg upgrade -y` sozinho, e depois `bash ~/gemini-code/install.sh` (veja o README).
 
+## As chaves do projeto na página Chaves (v0.78.0)
+
+- **O cartão "As chaves deste projeto":** a lista do que o código da pasta do site lê, com o que já está no cofre, o
+  que falta e onde cada uma é lida; um campo de senha para cada uma que falta (a dica de sempre, sem mostrar o valor) e
+  o botão "Levar do .env para o cofre".
+- **As rotas** (`/api/chaves/projeto`, `/guardar`, `/levar-env`) devolvem só nomes. Guardar várias confere todas antes
+  de guardar qualquer uma, e nada muda com uma resposta em andamento (409).
+- **O cartão "Outras chaves"** ganhou a mesma conferência e a mesma dica.
+- Guia: `docs/SEGREDOS.md` (a parte 3.2).
+
 ## A IA pede todas as chaves de uma vez e olha o print (v0.77.0)
 
 - **Várias chaves num cartão só:** um campo de senha por chave, com o motivo e onde o projeto lê cada uma ("O projeto

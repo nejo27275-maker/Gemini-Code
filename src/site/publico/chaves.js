@@ -1,4 +1,4 @@
-/* chaves.js (v0.73.0; v0.75.0: as outras chaves, no cofre de segredos) — a aba Chaves do site: a chave do Gemini, o
+/* chaves.js (v0.73.0; v0.75.0: as outras chaves, no cofre de segredos; v0.78.0: as chaves deste projeto) — a aba Chaves do site: a chave do Gemini, o
  * app do Google (o cliente OAuth) e as chaves dos projetos (MongoDB, APIs, bancos), só de escrita.
  * O servidor diz só SE há uma chave (nunca o valor); os campos esvaziam na hora do envio; nada daqui vai para a IA.
  * E o "Testar tudo": o teste de verdade (src/testeReal.js), mostrado só com textContent. */
@@ -127,16 +127,30 @@
   let nomeAutomatico = true;
   $('cofre-nome').addEventListener('input', () => { nomeAutomatico = !$('cofre-nome').value; });
   $('cofre-valor').addEventListener('input', () => {
-    if (!S || !nomeAutomatico) return;
-    const v = $('cofre-valor').value;
-    $('cofre-nome').value = v ? S.tipoDoValor(v).nome : '';
+    if (S && nomeAutomatico) {
+      const v = $('cofre-valor').value;
+      $('cofre-nome').value = v ? S.tipoDoValor(v).nome : '';
+    }
+    dicaDoCofre();
   });
+  $('cofre-nome').addEventListener('input', dicaDoCofre);
+  // v0.78.0: a mesma dica do pedido da IA (o <db_password> do Atlas, a senha sozinha, o campo errado), sem o valor
+  function dicaDoCofre() {
+    const d = G ? G.dicaDoValor($('cofre-nome').value.trim().toUpperCase(), $('cofre-valor').value) : { texto: '', tipo: '' };
+    $('cofre-dica').textContent = d.texto;
+    $('cofre-dica').dataset.tipo = d.tipo;
+    $('cofre-dica').hidden = !d.texto;
+    return d;
+  }
   $('form-cofre').addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    // um valor errado (o <db_password> do Atlas...) fica no campo para a pessoa trocar
+    if (dicaDoCofre().tipo === 'erro') { mensagem('cofre-msg', 'Confira o valor: o motivo está embaixo do campo.', true); return; }
     const valor = $('cofre-valor').value;
     const nome = $('cofre-nome').value.trim().toUpperCase();
     const descricao = $('cofre-descricao').value.trim();
     $('cofre-valor').value = ''; // sai da tela na hora
+    dicaDoCofre();
     if (!valor.trim()) { mensagem('cofre-msg', 'Cole o valor primeiro.', true); return; }
     if (!nome) { mensagem('cofre-msg', 'Dê um nome (como MONGODB_URI).', true); return; }
     if (S && S.problemaNoNome(nome)) { mensagem('cofre-msg', `Nome recusado: ${S.problemaNoNome(nome)}.`, true); return; }
@@ -156,6 +170,130 @@
       mensagem('cofre-msg', e.message, true);
     }
     $('cofre-salvar').disabled = false;
+    carregarCofre();
+    carregarProjeto();
+  });
+
+  // v0.78.0: as chaves deste projeto — o que o código lê, o que já está no cofre e o que falta, com um campo para cada
+  // uma que falta (a dica de sempre, sem mostrar o valor) e o .env levado para o cofre com um toque. Nenhum valor vem
+  // do servidor: só nomes.
+  let camposDoProjeto = [];
+  function criar(tag, classe, texto) {
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+  function desenharProjeto(d) {
+    const ul = $('projeto-lista');
+    ul.replaceChildren();
+    camposDoProjeto = [];
+    const chaves = Array.isArray(d.chaves) ? d.chaves.filter((c) => c && typeof c.nome === 'string') : [];
+    const segredos = chaves.filter((c) => !c.publica && !c.vaza);
+    const faltam = segredos.filter((c) => !c.noCofre);
+    const aberto = Boolean(d.cofre && d.cofre.aberto);
+    for (const c of segredos) {
+      const li = criar('li', 'projeto-item');
+      const cab = criar('div', 'projeto-cab');
+      cab.append(criar('strong', '', c.nome), criar('span', `projeto-situacao${c.noCofre ? ' ok' : ''}`, c.noCofre ? '✓ no cofre' : c.noEnv ? `em texto no ${c.noEnv}` : 'falta'));
+      li.append(cab);
+      if (Array.isArray(c.onde) && c.onde.length) li.append(criar('small', 'projeto-onde', `O projeto lê em: ${c.onde.join(', ')}`));
+      if (!c.noCofre && aberto) {
+        const campo = criar('input');
+        campo.type = 'password';
+        campo.maxLength = 16384;
+        campo.autocomplete = 'off';
+        campo.spellcheck = false;
+        campo.placeholder = `Cole ${c.nome}`;
+        campo.setAttribute('aria-label', `O valor de ${c.nome}`);
+        const dica = criar('p', 'valor-dica');
+        dica.hidden = true;
+        dica.setAttribute('aria-live', 'polite');
+        const mostrarDica = () => {
+          const x = G.dicaDoValor(c.nome, campo.value);
+          dica.textContent = x.texto;
+          dica.dataset.tipo = x.tipo;
+          dica.hidden = !x.texto;
+          campo.setAttribute('aria-invalid', x.tipo === 'erro' ? 'true' : 'false');
+          return x;
+        };
+        campo.addEventListener('input', mostrarDica);
+        li.append(campo, dica);
+        camposDoProjeto.push({ nome: c.nome, campo, dica, mostrarDica });
+      }
+      ul.append(li);
+    }
+    const nome = d.projeto ? ` (${d.projeto})` : '';
+    $('projeto-estado').textContent = !segredos.length
+      ? `Nenhuma chave encontrada neste projeto${nome}: nenhuma variável com nome de segredo no .env.example ou no código.`
+      : `O projeto${nome} lê ${segredos.length} ${segredos.length > 1 ? 'chaves' : 'chave'}: ${segredos.length - faltam.length} no cofre ✓` +
+        `${faltam.length ? `, ${faltam.length} ${faltam.length > 1 ? 'faltam' : 'falta'}` : ''}.` +
+        `${!aberto && faltam.length ? ' O cofre está fechado agora: abra o gemini-code de novo e digite a chave de segurança.' : ''}` +
+        `${d.cortado ? ' (A procura parou no limite: pode faltar alguma.)' : ''}`;
+    $('projeto-estado').classList.toggle('ok', Boolean(segredos.length && !faltam.length));
+    $('form-projeto').hidden = !camposDoProjeto.length;
+    const noEnv = aberto ? [...new Set((Array.isArray(d.envs) ? d.envs : []).flatMap((x) => (Array.isArray(x.nomes) ? x.nomes : [])))] : [];
+    $('projeto-env').hidden = !noEnv.length;
+    $('projeto-env').textContent = `Levar do .env para o cofre (${noEnv.join(', ')})`;
+    $('projeto-env').dataset.quantas = String(noEnv.length);
+    const publicas = chaves.filter((c) => c.publica && !c.vaza).map((c) => c.nome);
+    const vazam = chaves.filter((c) => c.vaza).map((c) => c.nome);
+    const avisos = [];
+    if (vazam.length) avisos.push(`⚠ ${vazam.join(', ')} ${vazam.length > 1 ? 'vão' : 'vai'} para o navegador de quem abre o site: uma chave secreta com esse nome fica pública. Leia a chave num servidor (uma função) com um nome sem o prefixo.`);
+    if (publicas.length) avisos.push(`Públicas (vão no site para qualquer um; não são segredo e ficam no .env normal): ${publicas.join(', ')}.`);
+    $('projeto-avisos').textContent = avisos.join(' ');
+    $('projeto-avisos').hidden = !avisos.length;
+  }
+  async function carregarProjeto() {
+    try { desenharProjeto(await chamar('/api/chaves/projeto')); } catch (e) { mensagem('projeto-msg', e.message, true); }
+  }
+  $('form-projeto').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const valores = {};
+    let errado = null;
+    for (const x of camposDoProjeto) {
+      if (!x.campo.value.trim()) continue;
+      if (x.mostrarDica().tipo === 'erro') { errado = errado || x; continue; }
+      valores[x.nome] = x.campo.value;
+    }
+    if (errado) { mensagem('projeto-msg', 'Confira as chaves marcadas: o motivo está embaixo de cada uma.', true); errado.campo.focus(); return; }
+    if (!Object.keys(valores).length) { mensagem('projeto-msg', 'Cole pelo menos uma chave.', true); return; }
+    for (const x of camposDoProjeto) x.campo.value = ''; // sai da tela na hora
+    $('projeto-salvar').disabled = true;
+    mensagem('projeto-msg', 'Guardando no cofre…');
+    try {
+      const r = await api('/api/chaves/projeto/guardar', { valores });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 400 && d.erros) {
+        for (const x of camposDoProjeto) {
+          if (d.erros[x.nome]) { x.dica.textContent = d.erros[x.nome]; x.dica.dataset.tipo = 'erro'; x.dica.hidden = false; }
+        }
+        mensagem('projeto-msg', d.erro || 'Confira as chaves marcadas.', true);
+      } else if (!r.ok) {
+        mensagem('projeto-msg', d.erro || `HTTP ${r.status}`, true);
+      } else {
+        const nomes = (d.guardadas || []).map((g) => g.nome);
+        const falhas = Object.entries(d.erros || {}).map(([n, m]) => `${n}: ${m}`);
+        mensagem('projeto-msg', [nomes.length ? `Pronto: ${nomes.join(', ')} no cofre (cifrado${nomes.length > 1 ? 's' : ''}).` : '', falhas.length ? `Não deu: ${falhas.join('; ')}.` : ''].filter(Boolean).join(' '), Boolean(falhas.length));
+      }
+    } catch (e) { mensagem('projeto-msg', e.message, true); }
+    $('projeto-salvar').disabled = false;
+    carregarProjeto();
+    carregarCofre();
+  });
+  $('projeto-env').addEventListener('click', async () => {
+    const n = Number($('projeto-env').dataset.quantas) || 0;
+    if (!window.confirm(`Levar ${n > 1 ? `as ${n} chaves` : 'a chave'} do .env para o cofre (cifrado)? O arquivo continua como está.`)) return;
+    $('projeto-env').disabled = true;
+    try {
+      const d = await chamar('/api/chaves/projeto/levar-env');
+      const levadas = Array.isArray(d.levadas) ? d.levadas : [];
+      mensagem('projeto-msg', levadas.length
+        ? `Levei ${levadas.join(', ')} para o cofre. O .env continua com ${levadas.length > 1 ? 'elas' : 'ela'} em texto: para tirar, apague o arquivo e rode o projeto com gemini-code segredos rodar -- npm start.`
+        : 'Nada para levar: o .env não tem chave que falte no cofre.', Boolean(d.erros && d.erros.length));
+    } catch (e) { mensagem('projeto-msg', e.message, true); }
+    $('projeto-env').disabled = false;
+    carregarProjeto();
     carregarCofre();
   });
 
@@ -221,4 +359,5 @@
   if (!api) { mensagem('gemini-msg', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code site).', true); return; }
   carregar();
   carregarCofre();
+  carregarProjeto();
 })();

@@ -193,6 +193,60 @@ function notaDeChaves(name, args, resultado) {
   } catch { return resultado; }
 }
 
+// v0.78.0: o comando falhou por falta de uma chave? Um nome de segredo na mesma linha de um erro de "não definida" (not
+// defined, missing, undefined, KeyError...) vira um aviso para a IA: pedir com pedir_segredo (não está no cofre) ou
+// rodar de novo com "segredos" (está no cofre, mas o comando não recebeu). Só quando o comando FALHOU; um nome que o
+// comando recebeu (em "segredos" ou mascarado como «segredo NOME» na saída) não conta. Nunca numa rotina nem para um
+// convidado; cada aviso uma vez por nome no processo.
+const FALHOU = /^Erro ao executar \(|\(falhou: /m;
+const LINHA_DE_FALTA = /(?:\bundefined\b|\bnot defined\b|\bis not set\b|\bnot set\b|\bmissing\b|\bis required\b|\brequired\b|\bmust be (?:a string|set|defined|provided)\b|\bKeyError\b|\bis empty\b|não (?:está )?definid[ao]|não encontrad[ao]|faltando|faltou)/i;
+const MONGO_VAZIO = /`?uri`? parameter to `?openUri\(\)`? must be a string, got "undefined"/i;
+const faltasAvisadas = new Set();
+function notaDeFalta(name, args, resultado) {
+  if ((name !== 'run_shell' && name !== 'run_checks') || typeof resultado !== 'string' || !FALHOU.test(resultado)) return resultado;
+  try {
+    if (require('../ui/prompt').perguntasSuspensas()) return resultado;
+    if (require('../security').getSessionRole() === 'guest') return resultado;
+    const C = require('../chavesDoProjeto');
+    const passados = new Set(Array.isArray(args.segredos) ? args.segredos.filter((s) => typeof s === 'string') : []);
+    for (const m of resultado.matchAll(/«segredo ([A-Z][A-Z0-9_]{1,63})»/g)) passados.add(m[1]);
+    const candidatos = [];
+    for (const linha of resultado.slice(0, 200000).split('\n')) {
+      if (!LINHA_DE_FALTA.test(linha)) continue;
+      for (const m of linha.replace(/«segredo [A-Z][A-Z0-9_]{1,63}»/g, ' ').matchAll(/\b[A-Z][A-Z0-9_]{1,63}\b/g)) {
+        const n = m[0];
+        if (C.ehNomeDeSegredo(n) && !C.ehPublica(n) && !passados.has(n) && !candidatos.includes(n)) candidatos.push(n);
+      }
+      if (candidatos.length >= 8) break;
+    }
+    const mongoVazio = MONGO_VAZIO.test(resultado) && !faltasAvisadas.has('mongo-vazio');
+    if (!candidatos.length && !mongoVazio) return resultado;
+    const cofre = require('../cofre').padrao();
+    const e = cofre.estado();
+    if (e.danificado || (e.existe && !e.aberto)) return resultado;
+    const noCofre = new Set(cofre.nomesSeAberto());
+    const faltam = candidatos.filter((n) => !noCofre.has(n) && !faltasAvisadas.has(n));
+    const semPassar = candidatos.filter((n) => noCofre.has(n) && !faltasAvisadas.has(`passar:${n}`));
+    const notas = [];
+    if (faltam.length) {
+      for (const n of faltam) faltasAvisadas.add(n);
+      notas.push(`[chaves] O comando falhou e a saída fala de ${faltam.join(', ')}, que ${faltam.length === 1 ? 'não está' : 'não estão'} no ` +
+        'cofre de segredos. Peça com pedir_segredo (a pessoa digita escondido; você não vê o valor) e rode de novo com "segredos".');
+    }
+    if (semPassar.length) {
+      for (const n of semPassar) faltasAvisadas.add(`passar:${n}`);
+      notas.push(`[chaves] ${semPassar.join(', ')} ${semPassar.length === 1 ? 'está' : 'estão'} no cofre, mas o comando não ` +
+        `${semPassar.length === 1 ? 'recebeu' : 'recebeu essas chaves'}: rode de novo com "segredos": [${semPassar.map((n) => `"${n}"`).join(', ')}] (a pessoa confirma).`);
+    }
+    if (mongoVazio && !candidatos.length) {
+      faltasAvisadas.add('mongo-vazio');
+      notas.push('[chaves] O MongoDB recebeu um endereço vazio (undefined): a string de conexão não chegou ao programa. Rode com ' +
+        '"segredos" (o nome que o código lê) ou, se ela não estiver no cofre, peça com pedir_segredo.');
+    }
+    return notas.length ? `${resultado}\n${notas.join('\n')}` : resultado;
+  } catch { return resultado; }
+}
+
 async function execute(name, args, allowedNames) {
   if (!semRestricao(allowedNames) && !allowedNames.includes(name)) {
     throw new Error(`Ferramenta "${name}" não está liberada para este agente.`);
@@ -209,12 +263,12 @@ async function execute(name, args, allowedNames) {
   if (multiEditTools.declarations.some((d) => d.name === name)) return notaDeChaves(name, args, await multiEditTools.execute(name, args));
   if (globTools.declarations.some((d) => d.name === name)) return globTools.execute(name, args);
   if (webTools.declarations.some((d) => d.name === name)) return webTools.execute(name, args);
-  if (shellTools.declarations.some((d) => d.name === name)) return shellTools.execute(name, args);
+  if (shellTools.declarations.some((d) => d.name === name)) return notaDeFalta(name, args, await shellTools.execute(name, args));
   if (adbTools.declarations.some((d) => d.name === name)) return adbTools.execute(name, args);
   if (browserTools.declarations.some((d) => d.name === name)) return browserTools.execute(name, args);
   if (imagemTools.declarations.some((d) => d.name === name)) return imagemTools.execute(name, args);
   if (searchTools.declarations.some((d) => d.name === name)) return searchTools.execute(name, args);
-  if (checkTools.declarations.some((d) => d.name === name)) return checkTools.execute(name, args);
+  if (checkTools.declarations.some((d) => d.name === name)) return notaDeFalta(name, args, await checkTools.execute(name, args));
   if (todoTools.declarations.some((d) => d.name === name)) return todoTools.execute(name, args);
   if (workflowTools.declarations.some((d) => d.name === name)) return workflowTools.execute(name, args, { allowedPai: allowedNames });
   if (skillLoader.declarations.some((d) => d.name === name)) return skillLoader.execute(name, args);
@@ -247,5 +301,5 @@ function nomesSobDemanda() {
 
 module.exports = {
   getAllDeclarations, execute, nomesNativos, nomesSobDemanda, normalizarArgs, ligarNaSessao, LIGAVEIS_NA_SESSAO, stopMcp: mcpClient.stopAll,
-  notaDeChaves, esquecerChavesAvisadas: () => chavesAvisadas.clear(),
+  notaDeChaves, notaDeFalta, esquecerChavesAvisadas: () => { chavesAvisadas.clear(); faltasAvisadas.clear(); },
 };

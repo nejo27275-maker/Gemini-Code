@@ -1,3 +1,27 @@
+## 0.78.0 — as chaves do projeto num lugar só, e a IA percebe a chave que faltou
+
+Você pediu para melhorar ainda mais e continuar de onde parou. Guia: `docs/SEGREDOS.md` (as partes 3.2 e 4).
+
+- **"As chaves deste projeto" na página Chaves:**
+  - a lista de tudo o que o código lê: o que já está no cofre (✓), o que falta, o que está em texto no `.env`, e onde
+    cada uma é lida;
+  - um campo de senha para cada uma que falta, com a dica de sempre (sem mostrar o valor) e um botão para guardar
+    todas;
+  - "Levar do .env para o cofre" com um toque (o arquivo continua como está);
+  - os avisos das públicas e do vazamento (`VITE_OPENAI_API_KEY`).
+- **No terminal:** `gemini-code segredos projeto` (a lista), `--pedir` (pergunta as que faltam, sem mostrar na tela) e
+  `--env` (leva as do `.env`, depois do "s").
+- **A IA percebe a chave que faltou:** quando um comando falha dizendo que uma chave não existe (`MONGODB_URI is not
+  defined`, `KeyError: 'DATABASE_URL'`, o "uri undefined" do Mongoose):
+  - se ela não está no cofre, a IA fica sabendo para pedir;
+  - se ela está no cofre e o comando não recebeu, a IA roda de novo com ela em `segredos` (você confirma);
+  - só quando o comando falhou de verdade, e nunca numa rotina.
+- **A mesma conferência em todo lugar:** o cartão "Outras chaves" e o `gemini-code segredos guardar` também barram o
+  `<db_password>` do Atlas, a senha sozinha e a chave no campo errado, e tiram o `NOME=`, as aspas e os espaços.
+- **O que os testes e os prints acharam no caminho:**
+  - um teste antigo guardava `MONGODB_URI` com o valor `outro-123`, e agora a conferência barra isso (é o certo);
+  - o texto de exemplo do campo cortava no celular.
+
 ## 0.77.0 — a IA pede todas as chaves de uma vez, e olha o próprio print
 
 Você pediu para ele pedir todas as chaves e para deixar perfeito. Guias: `docs/SEGREDOS.md` (a parte 3.1) e

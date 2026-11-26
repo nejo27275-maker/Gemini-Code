@@ -1097,6 +1097,7 @@ function criarServidorSite({
     if (caminho === '/api/chaves/google') return salvarClienteGoogle(res, corpo);
     if (caminho === '/api/chaves/testar') return testarDeVerdade(res, corpo);
     if (caminho.startsWith('/api/chaves/segredos/')) return rotaSegredos(res, caminho.slice('/api/chaves/segredos/'.length), corpo);
+    if (caminho === '/api/chaves/projeto' || caminho.startsWith('/api/chaves/projeto/')) return rotaChavesDoProjeto(res, caminho.slice('/api/chaves/projeto'.length).replace(/^\//, ''), corpo);
     if (caminho === '/api/midia') return servirMidia(res, corpo);
     if (caminho === '/api/limpar') {
       if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
@@ -1784,7 +1785,11 @@ function criarServidorSite({
     if (acao === 'guardar') {
       if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
       const nome = typeof corpo.nome === 'string' ? corpo.nome.trim().toUpperCase() : '';
-      const valor = typeof corpo.valor === 'string' ? corpo.valor : '';
+      // v0.78.0: a mesma conferência do pedido da IA (o <db_password> do Atlas, a senha sozinha, o campo errado)
+      const S = require('./publico/segredos-nucleo');
+      const valor = typeof corpo.valor === 'string' ? S.normalizarValor(nome, corpo.valor) : '';
+      const problema = valor ? S.problemaNoValor(nome, valor).erro : '';
+      if (problema) return json(res, 400, { erro: `${problema.charAt(0).toUpperCase()}${problema.slice(1)}: nada foi guardado` });
       try {
         const r = cofre.guardar(nome, valor, {
           ...(typeof corpo.descricao === 'string' ? { descricao: corpo.descricao } : {}),
@@ -1807,6 +1812,80 @@ function criarServidorSite({
         log(`[site] cofre de segredos: ${nome} apagado`);
         return json(res, 200, { ok: true });
       } catch (err) { return json(res, err.codigo === 'TRANCADO' ? 423 : 500, { erro: semControlesInvisiveis(String(err.message)).slice(0, 300) }); }
+    }
+    return json(res, 404, { erro: 'não encontrado' });
+  }
+
+  /**
+   * v0.78.0: as chaves deste projeto (a pasta do site), na página Chaves.
+   *   - POST /api/chaves/projeto: os NOMES que o código lê (src/chavesDoProjeto.js), o que já está no cofre, o que
+   *     falta, onde cada uma é lida, as públicas e os vazamentos. Nenhum valor (nem do .env).
+   *   - POST /api/chaves/projeto/guardar { valores: { NOME: valor } }: tudo conferido ANTES de guardar qualquer uma
+   *     (400 com o motivo de cada chave); depois guarda e devolve o resultado de cada uma, sem valor.
+   *   - POST /api/chaves/projeto/levar-env: as chaves com valor nos .env do projeto vão para o cofre (o toque da pessoa
+   *     é o "sim"); o arquivo continua como está.
+   */
+  function rotaChavesDoProjeto(res, acao, corpo) {
+    const cofre = cofreDoSite();
+    const P = require('../chavesDoProjeto');
+    const limpo = (t, max = 120) => semControlesInvisiveis(String(t == null ? '' : t)).replace(/\s+/g, ' ').trim().slice(0, max);
+    const achar = () => P.chavesDoProjeto(pasta, { prazoMs: 2500 });
+    const nomesNoCofre = () => {
+      const e = cofre.estado();
+      return { e, nomes: new Set(e.aberto && !e.danificado ? cofre.nomesSeAberto() : []) };
+    };
+    if (acao === '') {
+      let r;
+      try { r = achar(); } catch (err) { return json(res, 500, { erro: limpo(err && err.message, 200) }); }
+      const { e, nomes } = nomesNoCofre();
+      return json(res, 200, {
+        projeto: limpo(path.basename(pasta), 80),
+        cofre: { aberto: Boolean(e.aberto && !e.danificado), danificado: Boolean(e.danificado), modo: e.modo || null },
+        chaves: r.chaves.map((c) => ({ nome: c.nome, onde: c.onde.map((o) => limpo(o)), noCofre: nomes.has(c.nome), publica: c.publica, vaza: c.vaza, noEnv: c.noEnv ? limpo(c.noEnv) : '' })),
+        envs: r.envs.map((x) => ({ arquivo: limpo(x.arquivo), nomes: x.nomes.filter((n) => !nomes.has(n)) })).filter((x) => x.nomes.length),
+        cortado: Boolean(r.cortado),
+      });
+    }
+    if (acao === 'guardar') {
+      if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
+      if (!corpo.valores || typeof corpo.valores !== 'object' || Array.isArray(corpo.valores)) return json(res, 400, { erro: 'valores inválidos' });
+      const S = require('./publico/segredos-nucleo');
+      const { conferirValor } = require('../tools/segredosTools');
+      const erros = {};
+      const prontos = [];
+      for (const [nome, bruto] of Object.entries(corpo.valores).slice(0, 30)) {
+        const problemaNome = S.problemaNoNome(nome);
+        if (problemaNome) { erros[limpo(nome, 64)] = problemaNome; continue; }
+        if (typeof bruto !== 'string' || bruto.length > S.MAX_VALOR + 2) { erros[nome] = 'valor inválido'; continue; }
+        const r = conferirValor(nome, bruto);
+        if (r.vazio) continue;
+        if (r.erro) { erros[nome] = r.erro; continue; }
+        prontos.push({ nome, valor: r.valor });
+      }
+      if (Object.keys(erros).length) return json(res, 400, { erro: 'confira as chaves marcadas: nada foi guardado ainda', erros });
+      if (!prontos.length) return json(res, 400, { erro: 'cole pelo menos uma chave' });
+      const guardadas = [];
+      const falhas = {};
+      for (const x of prontos) {
+        try {
+          const g = cofre.guardar(x.nome, x.valor, { descricao: 'guardada na página Chaves' });
+          guardadas.push({ nome: g.nome, rotulo: g.rotulo, curto: g.curto });
+        } catch (err) { falhas[x.nome] = err.codigo === 'EXISTE' ? 'já está no cofre (para trocar, use "Outras chaves")' : limpo(err.message, 200); }
+      }
+      if (guardadas.length) log(`[site] cofre de segredos: ${guardadas.map((g) => g.nome).join(', ')} guardada(s) pela página Chaves`);
+      return json(res, 200, { ok: true, guardadas, erros: falhas });
+    }
+    if (acao === 'levar-env') {
+      if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
+      let r;
+      try { r = achar(); } catch (err) { return json(res, 500, { erro: limpo(err && err.message, 200) }); }
+      const { e, nomes } = nomesNoCofre();
+      if (!e.aberto || e.danificado) return json(res, 423, { erro: 'o cofre de segredos está fechado ou danificado: nada foi levado' });
+      const faltam = new Set(r.envs.flatMap((x) => x.nomes).filter((n) => !nomes.has(n)));
+      if (!faltam.size) return json(res, 200, { ok: true, levadas: [], erros: [] });
+      const { levadas, erros } = require('../tools/segredosTools').levarDoEnv(pasta, r.envs.map((x) => x.arquivo), faltam, cofre);
+      if (levadas.length) log(`[site] cofre de segredos: ${levadas.join(', ')} levada(s) do .env pela página Chaves`);
+      return json(res, 200, { ok: true, levadas, erros: erros.map((x) => limpo(x, 200)) });
     }
     return json(res, 404, { erro: 'não encontrado' });
   }

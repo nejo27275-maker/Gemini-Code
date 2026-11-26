@@ -307,3 +307,56 @@ test('página de voz no navegador (v0.77.0): o painel com um campo por chave; os
   assert.ok(await semValor(nav), 'nenhum valor ficou na página');
   assert.deepEqual(JSON.parse(await js(nav, 'JSON.stringify(window.__erros)')), []);
 });
+
+test('página Chaves no navegador (v0.78.0): as chaves deste projeto — o que falta, a dica sem o valor, o <db_password> segura, guardar e o .env com um toque', { skip: pular, timeout: 120000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const cofre = C.criarCofre({ pasta: path.join(fs.mkdtempSync(path.join(HOME, 'c-')), 'cofre'), scrypt: { N: 16384, r: 8, p: 1 } });
+  const JWT_VALOR = 'um-segredo-' + 'de-verdade-' + '4711';
+  const raiz = fs.mkdtempSync(path.join(HOME, 'loja-'));
+  fs.mkdirSync(path.join(raiz, 'src'));
+  fs.mkdirSync(path.join(raiz, 'web'));
+  fs.writeFileSync(path.join(raiz, '.env.example'), 'MONGODB_URI=\nSTRIPE_SECRET_KEY=\n');
+  fs.writeFileSync(path.join(raiz, '.env'), `JWT_SECRET=${JWT_VALOR}\n`);
+  fs.writeFileSync(path.join(raiz, 'src', 'app.js'), 'process.env.MONGODB_URI; process.env.STRIPE_SECRET_KEY; process.env.JWT_SECRET;\n');
+  fs.writeFileSync(path.join(raiz, 'web', 'main.ts'), 'import.meta.env.VITE_OPENAI_API_KEY;\n');
+  const s = site.criarServidorSite({ conversar: async () => ({ texto: '', historico: [] }), chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, cofreSegredos: cofre, pasta: raiz });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/chaves'), 'window.confirm = () => true;');
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.querySelectorAll("#projeto-lista .projeto-item").length === 3');
+  assert.match(await js(nav, 'document.getElementById("projeto-estado").textContent'), /lê 3 chaves: 0 no cofre ✓, 3 faltam\./);
+  assert.match(await js(nav, 'document.getElementById("projeto-lista").textContent'), /JWT_SECRETem texto no \.env[\s\S]*MONGODB_URIfalta[\s\S]*O projeto lê em: \.env\.example, src\/app\.js:1/);
+  assert.match(await js(nav, 'document.getElementById("projeto-avisos").textContent'), /VITE_OPENAI_API_KEY vai para o navegador de quem abre o site/);
+  assert.equal(await js(nav, 'document.getElementById("projeto-env").textContent'), 'Levar do .env para o cofre (JWT_SECRET)');
+  const colar = (nome, valor) => js(nav, `(() => { const c = document.querySelector('#projeto-lista input[aria-label="O valor de ${nome}"]'); c.value = ${JSON.stringify(valor)}; c.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const dica = (nome) => js(nav, `(() => { const c = document.querySelector('#projeto-lista input[aria-label="O valor de ${nome}"]'); const d = c.nextElementSibling; return d.hidden ? '' : d.dataset.tipo + ': ' + d.textContent; })()`);
+  // o <db_password>: a dica diz o que fazer, o envio não sai e o valor fica no campo
+  await colar('MONGODB_URI', URI.replace(encodeURIComponent(SENHA_DB), '<db_password>'));
+  assert.match(await dica('MONGODB_URI'), /^erro: Troque <db_password>/);
+  await js(nav, 'document.getElementById("form-projeto").requestSubmit()');
+  await esperar(nav, '/Confira as chaves marcadas/.test(document.getElementById("projeto-msg").textContent)');
+  assert.deepEqual(cofre.nomesSeAberto(), []);
+  // a string certa
+  await colar('MONGODB_URI', URI);
+  assert.match(await dica('MONGODB_URI'), /^ok: Parece: MongoDB \(cluster0\.ab1cd\.mongodb\.net\)/);
+  await js(nav, 'document.getElementById("form-projeto").requestSubmit()');
+  await esperar(nav, '/Pronto: MONGODB_URI no cofre/.test(document.getElementById("projeto-msg").textContent)');
+  await esperar(nav, '/1 no cofre ✓, 2 faltam/.test(document.getElementById("projeto-estado").textContent)');
+  assert.deepEqual(cofre.usar(['MONGODB_URI']), { MONGODB_URI: URI });
+  // o .env com um toque (o confirm da página responde "sim")
+  await clicar(nav, 'projeto-env');
+  await esperar(nav, '/Levei JWT_SECRET para o cofre/.test(document.getElementById("projeto-msg").textContent)');
+  await esperar(nav, '/2 no cofre ✓, 1 falta/.test(document.getElementById("projeto-estado").textContent) && document.getElementById("projeto-env").hidden');
+  assert.deepEqual(cofre.usar(['JWT_SECRET']), { JWT_SECRET: JWT_VALOR });
+  // o "Outras chaves" com a mesma dica
+  await js(nav, `(() => { document.getElementById('cofre-nome').value = 'OUTRA_MONGODB_URI'; const v = document.getElementById('cofre-valor'); v.value = ${JSON.stringify(URI.replace(encodeURIComponent(SENHA_DB), '<db_password>'))}; v.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  assert.match(await js(nav, 'document.getElementById("cofre-dica").textContent'), /^Troque <db_password>/);
+  await js(nav, 'document.getElementById("form-cofre").requestSubmit()');
+  await esperar(nav, '/Confira o valor/.test(document.getElementById("cofre-msg").textContent)');
+  assert.equal(cofre.nomesSeAberto().includes('OUTRA_MONGODB_URI'), false);
+  await js(nav, 'document.getElementById("cofre-valor").value = ""');
+  assert.ok(await semValor(nav), 'nenhum valor na página');
+  assert.ok(!(await js(nav, 'document.documentElement.outerHTML')).includes(JWT_VALOR), 'o valor do .env nunca chega na página');
+  assert.deepEqual(JSON.parse(await js(nav, 'JSON.stringify(window.__erros)')), []);
+});

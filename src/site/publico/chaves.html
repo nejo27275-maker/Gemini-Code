@@ -49,12 +49,26 @@
       <p class="explica">É o seu próprio app do Google (uns 10 minutos, de graça; o passo a passo está em <code>docs/GOOGLE.md</code>). Use o tipo <strong>App para computador</strong>. Depois, conecte na página <a id="link-dia" href="/dia">Meu dia</a>.</p>
     </section>
 
+    <section class="cartao" aria-labelledby="t-projeto">
+      <h2 id="t-projeto">As chaves deste projeto</h2>
+      <p id="projeto-estado" class="estado-chave" role="status">…</p>
+      <form id="form-projeto" class="formulario" novalidate autocomplete="off" hidden>
+        <ul id="projeto-lista" class="projeto-lista" aria-label="As chaves que o projeto lê"></ul>
+        <button id="projeto-salvar" class="botao primario" type="submit">Guardar no cofre</button>
+      </form>
+      <button id="projeto-env" class="botao" type="button" hidden>Levar do .env para o cofre</button>
+      <p id="projeto-msg" class="status" role="status" aria-live="polite"></p>
+      <p id="projeto-avisos" class="explica" hidden></p>
+      <p class="explica">O gemini-code procura no <code>.env.example</code> e no código que lê as chaves (<code>process.env</code>, <code>os.environ</code>, <code>getenv</code>...). Só os nomes: o valor de um <code>.env</code> nunca sai do arquivo. No terminal: <code>gemini-code segredos projeto</code>.</p>
+    </section>
+
     <section class="cartao" aria-labelledby="t-cofre">
       <h2 id="t-cofre">Outras chaves (MongoDB, APIs, bancos)</h2>
       <p id="cofre-estado" class="estado-chave" role="status">…</p>
       <ul id="cofre-lista" class="cofre-lista" aria-label="Chaves no cofre" hidden></ul>
       <form id="form-cofre" class="formulario" novalidate autocomplete="off">
         <label class="campo"><span>Valor (a string de conexão do MongoDB, a chave de uma API, a senha do banco)</span><input id="cofre-valor" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="16384"></label>
+        <p id="cofre-dica" class="valor-dica" aria-live="polite" hidden></p>
         <label class="campo"><span>Nome (o da variável que o código lê, como MONGODB_URI)</span><input id="cofre-nome" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="64" placeholder="MONGODB_URI"></label>
         <label class="campo"><span>Para que é (opcional)</span><input id="cofre-descricao" type="text" autocomplete="off" maxlength="200" placeholder="o banco da loja"></label>
         <button id="cofre-salvar" class="botao primario" type="submit">Guardar no cofre</button>

@@ -15,6 +15,8 @@ const AJUDA = [
   '  gemini-code segredos guardar MONGODB_URI      pede o valor sem mostrar na tela',
   '        [--descricao "banco da loja"] [--hosts api.exemplo.com] [--arquivo chave.pem] [--trocar]',
   '  gemini-code segredos importar .env            guarda cada NOME=valor do arquivo (e oferece apagar o arquivo)',
+  '  gemini-code segredos projeto                  as chaves que o projeto daqui lê: o que está no cofre e o que falta',
+  '        [--pedir] pergunta as que faltam, sem mostrar na tela   [--env] leva as do .env para o cofre',
   '  gemini-code segredos rodar -- npm start       roda o comando com os segredos no ambiente (a saída esconde os valores)',
   '        [--so MONGODB_URI,STRIPE_KEY] [--sem-mascara]',
   '  gemini-code segredos mcp                      tira as chaves escritas no mcp.json para o cofre',
@@ -148,6 +150,11 @@ async function executar(args, deps = {}) {
     if (typeof deps.mostrar === 'function' && linhas.length) deps.mostrar(linhas.splice(0));
     return perguntar(q);
   };
+  // v0.78.0: o mesmo para as perguntas escondidas (a lista aparece antes das perguntas)
+  const perguntarEscondido = async (perguntas) => {
+    if (typeof deps.mostrar === 'function' && linhas.length) deps.mostrar(linhas.splice(0));
+    return perguntarSegredos(perguntas);
+  };
 
   if (['ajuda', 'help', '--help', '-h'].includes(sub)) return { linhas: AJUDA.map((t) => L('texto', t)), codigo: 0 };
 
@@ -203,8 +210,14 @@ async function executar(args, deps = {}) {
       [valor] = await perguntarSegredos([`Cole o valor${nomeMostrado} (ele não aparece na tela): `]);
     }
     if (!valor) { linhas.push(L('aviso', 'Nada foi guardado: o valor veio vazio.')); return ok(1); }
-    const tipo = N.tipoDoValor(valor);
     let nome = flags._[0] ? String(flags._[0]) : '';
+    // v0.78.0: a mesma conferência do pedido da IA (o <db_password> do Atlas, a senha sozinha, o campo errado); o
+    // valor digitado perde os espaços das pontas, as aspas e o "NOME=" (a linha inteira do .env)
+    if (typeof flags.arquivo !== 'string') valor = N.normalizarValor(nome.toUpperCase(), valor);
+    const problemaNoValor = valor ? N.problemaNoValor(nome.toUpperCase(), valor).erro : '';
+    if (problemaNoValor) { linhas.push(L('erro', `Nada foi guardado: ${problemaNoValor}.`)); return ok(1); }
+    if (!valor) { linhas.push(L('aviso', 'Nada foi guardado: o valor veio vazio.')); return ok(1); }
+    const tipo = N.tipoDoValor(valor);
     if (!nome) {
       nome = N.nomeLivre(tipo.nome, cofre.nomesSeAberto());
       linhas.push(L('dim', `Sem nome no comando: guardei como ${nome} (${tipo.rotulo}).`));
@@ -235,6 +248,64 @@ async function executar(args, deps = {}) {
       linhas.push(L('erro', `Não guardei: ${e.message}.`));
       return ok(1);
     }
+  }
+
+  // v0.78.0: as chaves do projeto desta pasta (src/chavesDoProjeto.js: só os nomes; o valor de um .env nunca sai do
+  // arquivo): o que já está no cofre e o que falta. --pedir pergunta as que faltam sem mostrar na tela (todas numa
+  // chamada só: um cano não perde linhas); --env leva as que têm valor no .env para o cofre, depois do "s".
+  if (sub === 'projeto' || sub === 'project' || sub === 'faltam') {
+    if (!(await abrirSePreciso())) return ok(1);
+    const pasta = deps.cwd || process.cwd();
+    const r = (deps.chavesDoProjeto || ((d) => require('./chavesDoProjeto').chavesDoProjeto(d)))(pasta);
+    const noCofre = new Set(cofre.nomesSeAberto());
+    const segredos = r.chaves.filter((c) => !c.publica && !c.vaza);
+    const publicas = r.chaves.filter((c) => c.publica && !c.vaza).map((c) => c.nome);
+    const vazam = r.chaves.filter((c) => c.vaza).map((c) => c.nome);
+    const nomeDoProjeto = path.basename(pasta);
+    if (!segredos.length) {
+      linhas.push(L('texto', `Nenhuma chave encontrada em ${nomeDoProjeto}: nenhuma variável com nome de segredo no .env.example ou no código.`));
+    } else {
+      const faltam = segredos.filter((c) => !noCofre.has(c.nome)).length;
+      linhas.push(L('texto', `O projeto ${nomeDoProjeto} lê ${segredos.length} ${segredos.length > 1 ? 'chaves' : 'chave'}: ${segredos.length - faltam} no cofre, ${faltam} ${faltam === 1 ? 'falta' : 'faltam'}.`));
+      const largura = Math.min(32, Math.max(...segredos.map((c) => c.nome.length)));
+      for (const c of segredos) {
+        const tem = noCofre.has(c.nome);
+        const situacao = tem ? '✓ no cofre' : c.noEnv ? `em texto no ${c.noEnv}` : '✗ falta';
+        linhas.push(L(tem ? 'ok' : 'aviso', `  ${c.nome.padEnd(largura)}  ${situacao}${c.onde.length ? `  · lê em ${c.onde.join(', ')}` : ''}`));
+      }
+    }
+    if (vazam.length) linhas.push(L('erro', `${vazam.join(', ')} ${vazam.length > 1 ? 'vão' : 'vai'} para o navegador de quem abre o site: uma chave secreta com esse nome fica pública. Leia a chave num servidor (uma função) com um nome sem o prefixo.`));
+    if (publicas.length) linhas.push(L('dim', `Públicas (vão no site para qualquer um; ficam no .env normal): ${publicas.join(', ')}.`));
+    if (r.cortado) linhas.push(L('aviso', 'A procura parou no limite (projeto grande): pode faltar alguma.'));
+    const comEnv = segredos.filter((c) => !noCofre.has(c.nome) && c.noEnv);
+    if (comEnv.length && flags.env === true) {
+      if (flags.sim === true || sim(await ask(`Levar ${comEnv.map((c) => c.nome).join(', ')} do .env para o cofre (cifrado)? O arquivo continua como está. (s/N) `))) {
+        const lev = require('./tools/segredosTools').levarDoEnv(pasta, [...new Set(comEnv.map((c) => c.noEnv))], new Set(comEnv.map((c) => c.nome)), cofre);
+        for (const n of lev.levadas) noCofre.add(n);
+        if (lev.levadas.length) {
+          linhas.push(L('ok', `Levei para o cofre: ${lev.levadas.join(', ')}.`));
+          linhas.push(L('aviso', `O .env continua com ${lev.levadas.length > 1 ? 'elas' : 'ela'} em texto: para tirar, apague o arquivo e rode com gemini-code segredos rodar -- npm start`));
+        }
+        for (const e of lev.erros) linhas.push(L('erro', e));
+      } else linhas.push(L('texto', 'O .env ficou como está.'));
+    } else if (comEnv.length) linhas.push(L('dim', 'Para levar as do .env para o cofre: gemini-code segredos projeto --env'));
+    const pedir = segredos.filter((c) => !noCofre.has(c.nome) && !c.noEnv);
+    if (pedir.length && flags.pedir === true) {
+      const respostas = await perguntarEscondido(pedir.map((c) => `Cole ${c.nome} (ele não aparece na tela; Enter vazio = pular): `));
+      const { conferirValor } = require('./tools/segredosTools');
+      for (let i = 0; i < pedir.length; i++) {
+        const { nome, onde } = pedir[i];
+        const c = conferirValor(nome, String((respostas && respostas[i]) || ''));
+        if (c.vazio) { linhas.push(L('dim', `${nome}: ficou para depois.`)); continue; }
+        if (c.erro) { linhas.push(L('erro', `${nome}: ${c.erro}. Nada foi guardado; rode de novo para tentar.`)); continue; }
+        try {
+          const g = cofre.guardar(nome, c.valor, { descricao: onde[0] ? `o projeto lê em ${onde[0]}` : `o projeto ${nomeDoProjeto}` });
+          linhas.push(L('ok', `${nome} foi para o cofre (${g.rotulo}), cifrada.`));
+          if (c.aviso) linhas.push(L('aviso', `  ${c.aviso}.`));
+        } catch (e) { linhas.push(L('erro', `${nome}: ${e.message}.`)); }
+      }
+    } else if (pedir.length) linhas.push(L('dim', 'Para guardar as que faltam (sem mostrar na tela): gemini-code segredos projeto --pedir'));
+    return ok();
   }
 
   if (sub === 'apagar' || sub === 'remover' || sub === 'remove' || sub === 'rm' || sub === 'tirar') {

@@ -118,6 +118,27 @@ quando uma delas tem cara de segredo (`VITE_OPENAI_API_KEY`): a chave secreta pr
 - **Prazo:** 10 minutos para você ir buscar as chaves (no MongoDB Atlas, no painel da API); depois disso, vale
   "agora não".
 
+## 3.2 As chaves do projeto num lugar só (v0.78.0)
+
+Sem precisar da IA, você vê todas as chaves que o projeto usa e guarda as que faltam de uma vez:
+
+- **Na página Chaves** (o cartão "As chaves deste projeto"): a lista das chaves que o código lê, cada uma com "✓ no
+  cofre", "falta" ou "em texto no .env", e onde o projeto lê (`src/app.js:1`). As que faltam ganham um campo de senha,
+  com a mesma dica e a mesma conferência do pedido da IA, e um botão "Guardar no cofre" para todas. O botão "Levar do
+  .env para o cofre" leva as que já estão num `.env` (o arquivo continua como está).
+- **No terminal:**
+
+  ```bash
+  gemini-code segredos projeto           # a lista: o que está no cofre e o que falta
+  gemini-code segredos projeto --pedir   # pergunta as que faltam, sem mostrar na tela (Enter vazio pula)
+  gemini-code segredos projeto --env     # leva as que têm valor no .env para o cofre (pergunta antes)
+  ```
+
+- **Só os nomes:** a página e o terminal nunca mostram um valor, nem do `.env`.
+- **A mesma conferência em todo lugar:** o cartão "Outras chaves" e o `gemini-code segredos guardar` também recusam o
+  `<db_password>` do Atlas, a senha sozinha no lugar da string de conexão e a chave no campo errado, e tiram o `NOME=`,
+  as aspas e os espaços.
+
 ## 4. A IA usando a chave, sem ver
 
 - **O código lê do ambiente:** a IA sabe os nomes do cofre (nunca os valores) e escreve o código com
@@ -131,6 +152,11 @@ quando uma delas tem cara de segredo (`VITE_OPENAI_API_KEY`): a chave secreta pr
   `«segredo NOME»` antes de a IA, o log de ações ou um hook verem. Isso vale também para as formas do valor (codificado
   num endereço, escapado num JSON, e a senha do URI sozinha, que é o que o erro de um driver costuma mostrar). A chave
   do Gemini do próprio gemini-code também sai das saídas.
+
+- **Quando o comando falha por falta de chave** (v0.78.0): se o projeto falhar dizendo que uma chave não existe
+  (`MONGODB_URI is not defined`, `KeyError: 'DATABASE_URL'`, o "uri undefined" do Mongoose), a IA fica sabendo qual
+  é: se ela não está no cofre, a IA pede; se está no cofre mas o comando não recebeu, a IA roda de novo com ela em
+  `segredos` (você confirma). Isso só vale quando o comando falhou de verdade, nunca numa rotina.
 
 **Rodar o seu projeto com as chaves, sem `.env`:**
 

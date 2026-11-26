@@ -550,9 +550,16 @@ test('site: a página Chaves guarda, lista (sem valor) e apaga as outras chaves;
   r = await api('/api/chaves/segredos/guardar', { nome: 'mongodb_uri', valor: URI, descricao: 'o banco' });
   assert.equal(r.status, 200);
   assert.deepEqual({ ...r.j }, { ok: true, nome: 'MONGODB_URI', rotulo: 'MongoDB', hosts: ['cluster0.ab1cd.mongodb.net'], novo: true, curto: false });
-  r = await api('/api/chaves/segredos/guardar', { nome: 'MONGODB_URI', valor: 'outro-123' });
+  r = await api('/api/chaves/segredos/guardar', { nome: 'MONGODB_URI', valor: URI.replace('/loja', '/outra') });
   assert.equal(r.status, 409);
   assert.equal(r.j.existe, true);
+  // v0.78.0: a mesma conferência do pedido da IA — a senha sozinha (ou o <db_password> do Atlas) não vira MONGODB_URI
+  r = await api('/api/chaves/segredos/guardar', { nome: 'MONGODB_URI', valor: 'outro-123' });
+  assert.equal(r.status, 400);
+  assert.match(r.j.erro, /^MONGODB_URI precisa da string de conexão inteira do MongoDB[\s\S]*nada foi guardado$/);
+  r = await api('/api/chaves/segredos/guardar', { nome: 'OUTRO_MONGODB_URI', valor: URI.replace(encodeURIComponent(SENHA_DB), '<db_password>') });
+  assert.equal(r.status, 400);
+  assert.match(r.j.erro, /^Troque <db_password> pela senha do usuário do banco/);
   r = await api('/api/chaves/segredos/guardar', { nome: 'MONGODB_URI', valor: URI, substituir: true });
   assert.equal(r.j.novo, false);
   assert.equal((await api('/api/chaves/segredos/guardar', { nome: 'PATH', valor: 'x1234567' })).status, 400);
