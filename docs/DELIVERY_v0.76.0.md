@@ -99,7 +99,8 @@ Guias para a pessoa: `docs/SEGREDOS.md` (a parte 3.1) e `docs/PRINT.md`.
 - **`tests/cofreNavegador.test.js` (+1, num Chromium):** o cartão do chat. Vazio pede a chave, o valor vai para o cofre,
   e a página não guarda o valor.
 - **Ajustado:** `tests/design.test.js` (a versão do APK).
-- **As suítes inteiras:** (preenchido depois da execução).
+- **As suítes inteiras:** 1654 testes no Node 22, no Node 24 e no fuso de São Paulo: 1653 passam, 1 pulado (o da pasta
+  sem permissão, que só vale fora do root), nenhuma falha. O Node 20 não estava disponível neste ambiente.
 - **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
   de higiene do código.
 - **Prints conferidos:** o chat com o print de um site, o cartão da chave antes e depois de guardar, e os prints do
