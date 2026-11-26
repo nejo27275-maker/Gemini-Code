@@ -297,6 +297,15 @@ async function testarCriptografia(d, cfg, anotar) {
   else if (c.apiKey) {
     anotar(resultado('aviso', 'Chave guardada', 'sem senha (a IA não lê esse arquivo, e só o Termux abre a pasta)', 'para cifrar com uma senha: gemini-code config set-passphrase'));
   }
+  // v0.75.0: o cofre de segredos (as chaves dos projetos: MongoDB, APIs, bancos) — só o estado, nunca um nome ou valor
+  let ec;
+  try { ec = typeof d.estadoCofre === 'function' ? d.estadoCofre() : null; } catch { ec = null; }
+  if (ec && ec.existe) {
+    const quantas = Number.isInteger(ec.total) && ec.total > 0 ? ` (${ec.total} ${ec.total > 1 ? 'chaves' : 'chave'})` : '';
+    if (ec.danificado) anotar(resultado('falhou', 'Cofre de segredos', 'danificado: nada foi mudado nele', 'veja com: gemini-code segredos'));
+    else if (ec.modo === 'senha') anotar(resultado('ok', 'Cofre de segredos', `cifrado e protegido pela sua chave de segurança${quantas}`));
+    else anotar(resultado('aviso', 'Cofre de segredos', `cifrado com a chave deste aparelho${quantas}: protege o arquivo copiado, não o celular destravado`, 'para proteger com senha: gemini-code config set-passphrase'));
+  }
 }
 
 async function testarInternet(d, anotar) {
@@ -332,6 +341,7 @@ function padroes() {
     notificar: (titulo, texto) => require('./routineRunner').notificarSistema(titulo, texto),
     estadoRotinas: () => require('./servicoRotinas').estado(),
     rotinasAtivas: () => require('./routines').createRoutineStore().list({ status: 'ativa' }).length,
+    estadoCofre: () => require('./cofre').padrao().estado(),
     // o programa do sistema (nunca um achado no PATH), com prazo, sem shell
     lerPropriedade: (nome) => new Promise((ok) => {
       require('child_process').execFile(require('./fusoHorario').GETPROP, [String(nome)], { encoding: 'utf8', timeout: 1500 }, (e, saida) => ok(e ? '' : String(saida || '')));

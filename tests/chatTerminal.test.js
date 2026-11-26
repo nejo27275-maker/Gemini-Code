@@ -18,6 +18,9 @@ const temScript = (() => {
 })();
 const pular = temScript ? false : 'sem o "script" (util-linux) para abrir um pseudo-terminal';
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+// v0.75.0: a chave colada no chat (montada em pedaços: a varredura de segredos do projeto não pode acusar este arquivo)
+const SENHA_DB = 'Senh4' + 'Forte!x9';
+const URI_DB = 'mongodb+srv://joao:' + encodeURIComponent(SENHA_DB) + '@cluster0.ab1cd.mongodb.net/loja';
 // eslint-disable-next-line no-control-regex -- tirar as cores e os controles do terminal da tela é o objetivo
 const LIMPAR = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r/g;
 
@@ -54,6 +57,14 @@ async function modeloFalso(t) {
       if (ultima.role === 'user' && /ofensa-de-teste/.test(String(ultima.content || ''))) {
         eventos.push('encerrou');
         for (const p of ['Peço respeito. Vou encerrar esta conversa por aqui. [ENCER', 'RAR CONV', 'ERSA]']) ev({ choices: [{ delta: { content: p } }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
+      // v0.75.0: a chave colada foi para o cofre: o modelo recebe só o nome (e nunca a senha, em nenhuma mensagem)
+      if (ultima.role === 'user' && /\$MONGODB_URI/.test(String(ultima.content || ''))) {
+        const tudo = JSON.stringify(msgs);
+        eventos.push(`recebeu o nome${tudo.includes(SENHA_DB) || tudo.includes(encodeURIComponent(SENHA_DB)) ? ' E A SENHA' : ''}`);
+        ev({ choices: [{ delta: { content: 'vou usar process.env.MONGODB_URI' } }] });
         res.end('data: [DONE]\n\n');
         return;
       }
@@ -267,6 +278,25 @@ test('chat no terminal: a IA ofendida encerra a conversa — a marca não aparec
   chat.escrever('oi de novo\r');
   await chat.esperar(/olá de novo/, 15000, pos);
   assert.deepEqual(modelo.eventos, ['encerrou', 'respondeu com 1 fala(s) na conversa'], 'a conversa nova começa do zero');
+  chat.escrever('\x04');
+  assert.equal(await chat.esperarSair(5000), true);
+});
+
+test('chat no terminal: a chave colada pergunta antes; "c" não manda nada; "g" guarda no cofre e o modelo recebe só o nome (v0.75.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta);
+  let pos = await chat.esperar(/você> /, 20000);
+  chat.escrever(`conecta no ${URI_DB} por favor\r`);
+  pos = await chat.esperar(/parece ter uma chave \(MongoDB\)[\s\S]*\(g\/m\/c\) /, 10000, pos);
+  chat.escrever('c\r');
+  pos = await chat.esperar(/Nada foi enviado\.[\s\S]*você> /, 10000, pos);
+  assert.deepEqual(modelo.eventos, [], 'nada foi para o modelo');
+  chat.escrever(`conecta no ${URI_DB} por favor\r`);
+  pos = await chat.esperar(/\(g\/m\/c\) /, 10000, pos);
+  chat.escrever('g\r');
+  pos = await chat.esperar(/Guardei MONGODB_URI \(MongoDB\) no cofre, cifrado\. A IA recebe só \$MONGODB_URI\./, 10000, pos);
+  await chat.esperar(/vou usar process\.env\.MONGODB_URI[\s\S]*você> /, 15000, pos);
+  assert.deepEqual(modelo.eventos, ['recebeu o nome'], 'o modelo recebeu só o nome');
   chat.escrever('\x04');
   assert.equal(await chat.esperarSair(5000), true);
 });

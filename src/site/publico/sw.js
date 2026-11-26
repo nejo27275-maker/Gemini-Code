@@ -8,7 +8,7 @@ const CACHE = 'gemini-code-0.74.0';
 // v0.66.0: o modo treino também — o cronômetro e o apito funcionam no campo com o gemini-code desligado
 // v0.67.0: e o estúdio de música (compor, tocar, copiar instrumento e ver um áudio rodam no navegador)
 // v0.69.0: e a página "Meu dia" (sem o gemini-code ligado ela abre e diz como ligar; os dados vêm só da API)
-const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/design', '/design.js',
+const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/segredos-nucleo.js', '/design', '/design.js',
   '/design.css', '/design-nucleo.js', '/xadrez', '/xadrez.js', '/xadrez.css', '/xadrez-motor.js', '/biblia', '/biblia.js', '/biblia.css',
   '/automacoes', '/automacoes.js', '/automacoes.css', '/plugins', '/plugins.js', '/plugins.css',
   '/treino', '/treino.js', '/treino.css', '/treino-nucleo.js', '/musica', '/musica.js', '/musica.css', '/musica-nucleo.js',

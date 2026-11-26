@@ -296,6 +296,41 @@
     try { await api('/api/parar', {}); } catch { /* a conversa termina do mesmo jeito */ }
   }
 
+  // v0.75.0: uma chave colada (a string do MongoDB, um token de API): antes de mandar, a pessoa escolhe guardar no cofre
+  // (a IA recebe só o nome: $MONGODB_URI) ou mandar assim. O servidor confere de novo e só aceita com a escolha.
+  const dlgSegredo = $('dlg-segredo');
+  async function perguntarSegredo(achados) {
+    const { valor } = await G.abrirDialogo(dlgSegredo, {
+      antes: () => {
+        const ul = $('segredo-lista');
+        ul.replaceChildren();
+        const vistos = new Set();
+        for (const a of achados) {
+          if (vistos.has(a.nome)) continue;
+          vistos.add(a.nome);
+          const li = criar('li');
+          li.append(document.createTextNode(`${a.rotulo}: vai como `), criar('code', '', `$${a.nome}`));
+          ul.append(li);
+        }
+      },
+    });
+    return valor === 'guardar' || valor === 'mandar' ? valor : '';
+  }
+  /** A fala da pessoa com a chave trocada pelo nome (o texto que o servidor mandou) e o aviso do cofre embaixo. */
+  function mostrarNoCofre(li, texto, guardados) {
+    if (!li) return;
+    const balao = li.querySelector('.balao');
+    if (balao && texto) balao.textContent = texto;
+    const antigo = li.querySelector('.no-cofre');
+    if (antigo) antigo.remove();
+    const novos = guardados.filter((g) => g.novo).map((g) => g.nome);
+    const ja = guardados.filter((g) => !g.novo).map((g) => g.nome);
+    const partes = [];
+    if (novos.length) partes.push(`Guardado no cofre de segredos (cifrado): ${novos.join(', ')}`);
+    if (ja.length) partes.push(`Já estava no cofre: ${ja.join(', ')}`);
+    if (partes.length) li.append(criar('p', 'no-cofre', `🔒 ${partes.join('. ')}. A IA recebeu só o nome.`));
+  }
+
   async function enviar(texto) {
     texto = String(texto || '').trim();
     const prontos = anexos.filter((a) => a.estado === 'pronto');
@@ -303,6 +338,19 @@
     if (encerrada) { anunciar(AVISO_ENCERRADA); return; }
     if (!token) { semChave(); return; }
     if (cartaoDaChave) { anunciar('Cole a chave da API do Gemini primeiro.'); focarChave(); return; }
+    let escolhaSegredo = '';
+    const S = window.GeminiSegredos;
+    const achados = S && texto ? S.acharSegredos(texto) : [];
+    if (achados.length) {
+      escolhaSegredo = await perguntarSegredo(achados);
+      if (!escolhaSegredo) {
+        // cancelou: o texto volta para a caixa, para tirar a chave
+        if (!elTexto.value) { elTexto.value = texto; ajustarAltura(); }
+        anunciar('Nada foi enviado.');
+        elTexto.focus();
+        return;
+      }
+    }
     // v0.53.0: a mensagem que veio do microfone ganha a resposta falada
     const responderFalando = falarProxima;
     falarProxima = false;
@@ -310,7 +358,9 @@
     marcarOcupado(true);
     // o histórico entra primeiro: se a mensagem fosse antes, ela voltaria junto com o histórico e apareceria duas vezes
     await pronto;
-    const liVoce = msgVoce(texto, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
+    // com "guardar", a chave já sai da tela agora (o nome certo chega com o evento "segredos")
+    const textoNaTela = escolhaSegredo === 'guardar' ? S.tirarDoTexto(texto, achados) : texto;
+    const liVoce = msgVoce(textoNaTela, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
     for (const a of prontos) tirarAnexo(a, { manterPrevia: true }); // a prévia agora é da mensagem
     let atual = msgAgente();
     const segmento = () => { if (!atual) atual = msgAgente(); return atual; };
@@ -323,7 +373,7 @@
     let fechou = false; // v0.74.0: a IA encerrou a conversa nesta resposta (ou ela já estava encerrada)
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
     try {
-      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}) });
+      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
         if (e.encerrada) fechou = true;
@@ -336,6 +386,9 @@
           if (!parando) anunciar(ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
         } else if (ev.tipo === 'melhorado') {
           mostrarMelhorado(liVoce, String(ev.texto || ''), String(ev.motivo || ''));
+          rolar();
+        } else if (ev.tipo === 'segredos') {
+          mostrarNoCofre(liVoce, String(ev.texto || ''), Array.isArray(ev.guardados) ? ev.guardados.filter((g) => g && typeof g.nome === 'string') : []);
           rolar();
         } else if (ev.tipo === 'ferramenta') {
           segmento().ferramenta(ev.nome);

@@ -49,6 +49,20 @@
       <p class="explica">É o seu próprio app do Google (uns 10 minutos, de graça; o passo a passo está em <code>docs/GOOGLE.md</code>). Use o tipo <strong>App para computador</strong>. Depois, conecte na página <a id="link-dia" href="/dia">Meu dia</a>.</p>
     </section>
 
+    <section class="cartao" aria-labelledby="t-cofre">
+      <h2 id="t-cofre">Outras chaves (MongoDB, APIs, bancos)</h2>
+      <p id="cofre-estado" class="estado-chave" role="status">…</p>
+      <ul id="cofre-lista" class="cofre-lista" aria-label="Chaves no cofre" hidden></ul>
+      <form id="form-cofre" class="formulario" novalidate autocomplete="off">
+        <label class="campo"><span>Valor (a string de conexão do MongoDB, a chave de uma API, a senha do banco)</span><input id="cofre-valor" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="16384"></label>
+        <label class="campo"><span>Nome (o da variável que o código lê, como MONGODB_URI)</span><input id="cofre-nome" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="64" placeholder="MONGODB_URI"></label>
+        <label class="campo"><span>Para que é (opcional)</span><input id="cofre-descricao" type="text" autocomplete="off" maxlength="200" placeholder="o banco da loja"></label>
+        <button id="cofre-salvar" class="botao primario" type="submit">Guardar no cofre</button>
+      </form>
+      <p id="cofre-msg" class="status" role="status" aria-live="polite"></p>
+      <p class="explica">Ficam cifradas neste aparelho (e protegidas pela sua chave de segurança, se você tiver uma) e não aparecem mais. A IA usa sem ver: o código lê <code>process.env.NOME</code>, e cada comando que recebe uma chave pergunta antes. No terminal: <code>gemini-code segredos</code> (uma chave de várias linhas, como a de um .pem: <code>gemini-code segredos guardar NOME --arquivo chave.pem</code>).</p>
+    </section>
+
     <section class="cartao" aria-labelledby="t-testar">
       <h2 id="t-testar">Testar tudo de verdade</h2>
       <p class="explica">Confere na internet a chave, o modelo, o Google e a previsão do tempo, e no aparelho o Termux:API, as notificações, as rotinas e a mídia. Leva até 1 minuto. Nada muda nas suas contas.</p>
@@ -63,6 +77,7 @@
   </main>
 </div>
 <script src="/comum.js"></script>
+<script src="/segredos-nucleo.js"></script>
 <script src="/chaves.js"></script>
 </body>
 </html>

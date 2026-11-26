@@ -25,6 +25,7 @@
   const W = window.GeminiWeb;
   const Seg = window.GeminiSeguranca;
   const Mel = window.GeminiMelhorar;
+  const Sg = window.GeminiSegredos; // v0.75.0: reconhecer uma chave colada (a string do MongoDB, um token)
   const G = window.GeminiSite;
   const $ = (id) => document.getElementById(id);
   const criar = (tag, classe, texto) => {
@@ -462,11 +463,34 @@
     pendente = null;
     $('caixa-continuar').hidden = true;
   }
+  // v0.75.0: uma chave colada na conversa. Aqui não há o cofre de segredos (ele é do gemini-code do Termux): a pessoa
+  // tira a chave, manda assim ou cancela. Os botões respondem só a pergunta desta vez.
+  let respostaChave = null;
+  const rotulosDe = (achados) => [...new Set(achados.map((a) => a.rotulo))].join(', ');
+  function perguntarChave(achados) {
+    $('caixa-chave-titulo').textContent = `Isso parece ${achados.length > 1 ? 'ter chaves' : 'uma chave'} (${rotulosDe(achados)}).`;
+    $('caixa-chave').hidden = false;
+    $('chave-tirar').focus();
+    return new Promise((resolve) => {
+      respostaChave = (v) => { respostaChave = null; $('caixa-chave').hidden = true; resolve(v); };
+    });
+  }
+  $('chave-tirar').addEventListener('click', () => { if (respostaChave) respostaChave('tirar'); });
+  $('chave-mandar').addEventListener('click', () => { if (respostaChave) respostaChave('mandar'); });
+  $('chave-cancelar').addEventListener('click', () => { if (respostaChave) respostaChave(''); });
+  const chavesEm = (texto) => (Sg ? Sg.acharSegredos(String(texto || '').slice(0, 200000)) : []);
+
   $('form-conversa').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const texto = $('texto').value.trim();
-    if (!texto || parador) return;
+    let texto = $('texto').value.trim();
+    if (!texto || parador || respostaChave) return;
     if (encerrada) { status(Seg.AVISO_ENCERRADA, true); return; }
+    const achados = chavesEm(texto);
+    if (achados.length) {
+      const escolha = await perguntarChave(achados);
+      if (!escolha) { status('Nada foi enviado: tire a chave do texto, ou mande de novo.'); $('texto').focus(); return; }
+      if (escolha === 'tirar') texto = Sg.tirarDoTexto(texto, achados);
+    }
     fecharPendente();
     $('texto').value = '';
     const fala = mostrarFala('voce', texto);
@@ -530,6 +554,12 @@
     $('site-resultado').hidden = !html;
     if (!html) return;
     $('site-versao').textContent = `Versão ${versoes.length} · ${Math.max(1, Math.round(html.length / 1024))} KB`;
+    // v0.75.0: uma chave dentro do código fica pública com o site (quem abrir, vê): avisa e pergunta antes de baixar
+    const achados = chavesEm(html);
+    $('site-chave').hidden = !achados.length;
+    $('site-chave').textContent = achados.length
+      ? `⚠️ O código do site tem ${achados.length > 1 ? 'chaves' : 'uma chave'} dentro (${rotulosDe(achados)}): quem abrir o site vê. Peça "tire a chave do código" antes de publicar.`
+      : '';
     $('site-desfazer').hidden = versoes.length < 2;
     mostrarPrevia(html);
   }
@@ -585,19 +615,32 @@
     if (m.parado) return null;
     return m.melhorado ? Mel.juntar(texto, m.melhorado) : texto;
   }
+  /** v0.75.0: a descrição do site com uma chave: um site de uma página é público, então a chave sai (ou nada vai). */
+  function semChaveNoPedido(texto) {
+    const achados = chavesEm(texto);
+    if (!achados.length) return texto;
+    const ok = window.confirm(`A descrição parece ter ${achados.length > 1 ? 'chaves' : 'uma chave'} (${rotulosDe(achados)}). Um site de uma página é público: a chave não pode ir para o código. Tirar a chave e continuar?`);
+    return ok ? Sg.tirarDoTexto(texto, achados) : null;
+  }
+  const chaveNoSiteOk = (html) => !chavesEm(html).length || window.confirm('O código do site tem uma chave dentro: quem abrir o site vê. Continuar mesmo assim?');
   $('form-site').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const pedido = $('site-pedido').value.trim();
-    if (!pedido || parador) { if (!pedido) status('Descreva o site que você quer.', true); return; }
+    const escrito = $('site-pedido').value.trim();
+    if (!escrito || parador) { if (!escrito) status('Descreva o site que você quer.', true); return; }
+    const pedido = semChaveNoPedido(escrito);
+    if (pedido === null) { status('Nada foi enviado: tire a chave da descrição.'); return; }
+    if (pedido !== escrito) $('site-pedido').value = pedido;
     const final = await pedidoDoSite(pedido);
     if (final === null) { estadoDoSite('Parado.'); return; }
     gerarSite({ base: [{ role: 'user', parts: [{ text: final }] }], ultra: $('site-ultra').checked });
   });
   $('form-mudar').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const mudanca = $('site-mudanca').value.trim();
+    const escrita = $('site-mudanca').value.trim();
     const atual = versoes[versoes.length - 1];
-    if (!mudanca || !atual || parador) return;
+    if (!escrita || !atual || parador) return;
+    const mudanca = semChaveNoPedido(escrita);
+    if (mudanca === null) { status('Nada foi enviado: tire a chave do pedido.'); return; }
     $('site-mudanca').value = '';
     const final = await pedidoDoSite(mudanca);
     if (final === null) { estadoDoSite('Parado.'); return; }
@@ -608,7 +651,7 @@
   $('site-ultra').addEventListener('change', () => { ajustes.siteUltra = $('site-ultra').checked; guardarAjustes(); });
   $('site-baixar').addEventListener('click', () => {
     const html = versoes[versoes.length - 1];
-    if (!html) return;
+    if (!html || !chaveNoSiteOk(html)) return;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     const a = criar('a');
     a.href = url;
@@ -619,7 +662,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     status('Baixado: index.html (abra no navegador ou publique de graça no Netlify Drop ou no GitHub Pages).');
   });
-  $('site-copiar').addEventListener('click', () => { const html = versoes[versoes.length - 1]; if (html) { G.copiarTexto(html); status('Código copiado.'); } });
+  $('site-copiar').addEventListener('click', () => { const html = versoes[versoes.length - 1]; if (html && chaveNoSiteOk(html)) { G.copiarTexto(html); status('Código copiado.'); } });
   $('site-desfazer').addEventListener('click', () => { if (versoes.length > 1) { versoes.pop(); dados.guardar('site', versoes); mostrarSite(); status('Voltei à versão anterior.'); } });
   $('site-tela').addEventListener('click', () => { const f = $('site-previa'); if (f.requestFullscreen) f.requestFullscreen().catch(() => status('O navegador não deixou abrir em tela cheia.', true)); });
 

@@ -49,6 +49,22 @@ function resumoContextoProjeto(cwd) {
   return '';
 }
 
+// v0.75.0: o cofre de segredos (src/cofre.js) — só os NOMES (nunca um valor) e como usar, para a IA não pedir que a
+// pessoa cole uma chave no chat. Nunca numa sessão de convidado (o convidado não usa o cofre).
+function linhaDoCofre() {
+  try {
+    if (security.getSessionRole() === 'guest') return '';
+    const nomes = require('./cofre').padrao().nomesSeAberto();
+    const base = 'Chaves de projeto (string do MongoDB, chaves de API, senhas de banco): nunca peça para a pessoa colar uma chave ' +
+      'no chat nem escreva uma chave no código; o código lê de variável de ambiente (process.env.NOME) e a pessoa guarda o valor ' +
+      'no cofre de segredos do gemini-code ("gemini-code segredos guardar NOME" ou a página Chaves).';
+    if (!nomes.length) return `${base}\n\n`;
+    const lista = nomes.slice(0, 30).join(', ');
+    return `${base} No cofre agora (você nunca vê os valores): ${lista}. Para um comando receber algum deles, use run_shell com ` +
+      '"segredos": ["NOME"] (a pessoa confirma; na saída o valor aparece como «segredo NOME»).\n\n';
+  } catch { return ''; }
+}
+
 function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
   let linhaWorkflows = '';
   try { linhaWorkflows = require('./tools/workflowTools').resumoParaPrompt(); } catch { /* sem workflows */ }
@@ -84,6 +100,7 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
     'tarefa in_progress e marque cada uma como completed assim que terminar. Em pedido simples, não use.\n\n' +
     (linhaWorkflows ? linhaWorkflows + ' Se o pedido combina com um deles, chame run_workflow sem "name" para ver as descrições e depois com o nome.\n\n' : '') +
     (contextoProjeto ? contextoProjeto + '\n\n' : '') +
+    linhaDoCofre() +
     'Skills disponíveis:\n' + skillsList
   );
 
@@ -452,7 +469,7 @@ async function runOnce(userMessage, opts = {}) {
     const executarChamada = async (call) => {
       // parou antes desta: ela não roda, mas ganha resposta (a API exige uma resposta por chamada)
       if (parado()) return { functionResponse: { name: call.name, ...(call.id ? { id: call.id } : {}), response: { result: NAO_RODOU } } };
-      naTela(chalk.dim(`\n${logPrefix}→ usando ferramenta: ${paraTerminal(call.name)}(${paraTerminal(JSON.stringify(call.args))})`));
+      naTela(chalk.dim(`\n${logPrefix}→ usando ferramenta: ${paraTerminal(call.name)}(${paraTerminal(require('./cofre').mascararSaida(JSON.stringify(call.args)))})`));
       if (typeof onFerramenta === 'function') { try { onFerramenta(String(call.name)); } catch { /* quem ouve não derruba o agente */ } }
       let result;
       let ap;
@@ -473,11 +490,13 @@ async function runOnce(userMessage, opts = {}) {
         logAcao({ tool: call.name, args: call.args, erro: result });
       } else {
         try {
-          result = await executeFn(call.name, call.args || {}, allowedToolsEfetivo);
+          // v0.75.0: os segredos do cofre (e as chaves do próprio gemini-code) saem de toda saída de ferramenta antes de
+          // a IA, o log ou um hook verem: no lugar do valor, «segredo NOME» (src/cofre.js)
+          result = require('./cofre').mascararSaida(await executeFn(call.name, call.args || {}, allowedToolsEfetivo));
           logAcao({ tool: call.name, args: call.args, resultado: result });
         } catch (err) {
-          result = `Erro: ${err.message}`;
-          logAcao({ tool: call.name, args: call.args, erro: err.message });
+          result = require('./cofre').mascararSaida(`Erro: ${err.message}`);
+          logAcao({ tool: call.name, args: call.args, erro: result });
         }
         const post = hooks.executar('PostToolUse', { tool: call.name, args: call.args || {}, resultado: typeof result === 'string' ? result : textoDe(result) });
         post.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook] ${a}`)));

@@ -113,6 +113,12 @@ svg { display: block; }
 .acoes-conversa .botao-sec { justify-content: center; }
 .botao-sec.perigo { color: var(--erro-texto); border-color: var(--erro-borda); }
 .fechar-dlg { display: flex; justify-content: flex-end; margin-top: 12px; }
+/* v0.75.0: a chave colada no chat (guardar no cofre e mandar só o nome) */
+.segredo-lista { margin: 0 0 10px; padding-left: 18px; font-size: 14px; }
+.segredo-lista li { margin: 2px 0; }
+.segredo-lista code, .segredo-dica code { font-size: 13px; }
+.segredo-dica { margin: 0 0 14px; font-size: 13px; color: var(--texto-2); }
+.no-cofre { margin: 4px 2px 0; font-size: 12px; color: var(--texto-2); text-align: right; }
 @media (max-width: 900px) {
   /* no celular a lista desliza por cima da conversa */
   .lateral { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(86vw, 320px); transform: translateX(-102%); transition: transform 0.2s ease; box-shadow: var(--sombra); }

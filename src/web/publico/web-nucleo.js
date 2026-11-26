@@ -352,6 +352,7 @@
     'O site deve ser bonito, moderno e responsivo (celular primeiro), acessível (contraste bom, textos alternativos, rótulos nos campos) e em português do Brasil, a não ser que peçam outro idioma.',
     'Sem frameworks, bibliotecas, fontes ou imagens de fora, a não ser que a pessoa peça: use CSS, SVG embutido e emojis. Sem rastreadores nem anúncios.',
     'Nunca crie uma página que imite um banco, uma loja, um governo ou outro serviço de verdade para pegar senha, cartão ou dados (golpe), nem um formulário que mande dados de alguém para fora.',
+    'Nunca escreva no código uma chave, senha, token ou string de conexão (como a do MongoDB): um site de uma página é público, e quem abrir vê tudo. Se o site precisar de banco de dados ou de uma API com chave, diga que isso precisa de um servidor (por exemplo, uma função da hospedagem com a chave nas variáveis de ambiente) e deixe o lugar marcado no código.',
     'Quando pedirem uma mudança, devolva o arquivo inteiro de novo, já mudado.',
   ].join(' ');
 

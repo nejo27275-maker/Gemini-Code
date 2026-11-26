@@ -95,13 +95,15 @@ Uso:
   gemini-code context show                      Mostra arquivos de instrução do projeto
   gemini-code doctor                            Diagnóstico local de dependências e provedores
   gemini-code chaves [--porta N] [--sem-abrir]  A página Chaves do site: a chave do Gemini e o app do Google (só de escrita) e "Testar tudo" (v0.73.0)
+  gemini-code segredos [guardar NOME|importar .env|rodar -- CMD|mcp|apagar NOME]
+                                                O cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos), cifradas; a IA usa sem ver (v0.75.0)
   gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
                                                 Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
   gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
   gemini-code solo on|off|status                code-ia sozinho, sem nenhuma outra IA por trás (Gemini/llama.cpp/Ollama bloqueados)
   gemini-code config set-key SUA_CHAVE       Salva a API key do Gemini
   gemini-code config show                    Mostra a configuração atual
-  gemini-code mcp presets|add|list|on|off|remove|check   Conecta Spotify, Blender e Roblox Studio (MCP) sem editar JSON
+  gemini-code mcp presets|add|list|on|off|remove|check   Conecta Spotify, Blender, Roblox Studio e MongoDB (MCP) sem editar JSON
   gemini-code --version                      Mostra a versão instalada
 
 No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /save).
@@ -804,6 +806,38 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         return ask();
       }
     }
+    // v0.75.0: uma chave colada (a string do MongoDB, um token de API) não vai para a IA nem para a sessão guardada
+    // sem a pessoa escolher: guardar no cofre de segredos (a IA recebe só o nome) ou mandar assim
+    let linhaParaRegistro = line;
+    let notaDoCofre = '';
+    {
+      const S = require('../src/site/publico/segredos-nucleo');
+      const achados = S.acharSegredos(textoEnviado);
+      if (achados.length) {
+        const tipos = [...new Set(achados.map((a) => a.rotulo))].join(', ');
+        console.log(chalk.yellow(`\n🔒 Sua mensagem parece ter ${achados.length > 1 ? 'chaves' : 'uma chave'} (${tipos}). A IA não precisa ver: no cofre de segredos (cifrado), ela recebe só o nome.`));
+        const escolha = String(await require('../src/ui/prompt').ask('   [g] guardar no cofre e mandar só o nome · [m] mandar com a chave · [c] cancelar (g/m/c) ') || '').trim().toLowerCase();
+        if (escolha === 'c' || escolha === 'cancelar' || (escolha && !['g', 'guardar', 'm', 'mandar'].includes(escolha))) {
+          console.log(chalk.dim('Nada foi enviado.\n'));
+          return ask();
+        }
+        linhaParaRegistro = S.tirarDoTexto(line, S.acharSegredos(line));
+        if (escolha === 'm' || escolha === 'mandar') {
+          console.log(chalk.dim('(vai com a chave: ela vai para a IA e fica na sessão)'));
+        } else {
+          try {
+            const cofre = require('../src/cofre');
+            const r = cofre.guardarAchados(cofre.padrao(), achados, { descricao: 'colada no chat do terminal' });
+            textoEnviado = S.trocarPorNomes(textoEnviado, r.achados);
+            notaDoCofre = `\n\n${S.notaParaIA(r.nomes.map((x) => x.nome))}`;
+            for (const g of r.nomes) console.log(chalk.green(`🔒 ${g.novo ? 'Guardei' : 'Já estava no cofre:'} ${g.nome} (${g.rotulo})${g.novo ? ' no cofre, cifrado' : ''}. A IA recebe só $${g.nome}.`));
+          } catch (err) {
+            console.log(chalk.red(`Não consegui guardar no cofre: ${paraTerminal(err.message)}. Nada foi enviado.\n`));
+            return ask();
+          }
+        }
+      }
+    }
     // v0.15.0: contexto grande = cada chamada fica cara. Compacta sozinho (sem chamar modelo, sem custo).
     if (usage.contextoGrande(loadConfig().autoCompactTokens, { ctxLocal: require('../src/providers/llamacpp').ctxTamanho(loadConfig()) })) {
       const rc = compactar(history);
@@ -814,9 +848,9 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         console.log(chalk.dim(`(contexto grande: compactei ${rc.removidas} mensagens antigas sozinho para gastar menos)`));
       }
     }
-    rewind.iniciarTurno(line);
+    rewind.iniciarTurno(linhaParaRegistro);
     const autoGit = loadConfig().autoGit !== false;
-    if (autoGit) snapshots.tirar({ rotulo: `antes: ${line}` });
+    if (autoGit) snapshots.tirar({ rotulo: `antes: ${linhaParaRegistro}` });
     let guardouParcial = false;
     try {
       // Com agente pessoal: instruções, memória, trechos do conhecimento, ferramentas e modelo dele; o modo
@@ -838,6 +872,8 @@ async function chatLoop({ agente: nomeAgente } = {}) {
           textoEnviado = m.texto;
         } else if (m.motivo && m.motivo !== 'parado' && !m.indisponivel) console.log(chalk.dim(`(não deu para melhorar: ${paraTerminal(m.motivo)}; vai como você escreveu)`));
       }
+      // v0.75.0: a nota do cofre (só os nomes) vai depois do pedido (e do melhorado)
+      if (notaDoCofre) textoEnviado += notaDoCofre;
       process.stdout.write(chalk.green(`\n${agenteDoTurno ? agenteDoTurno.name : 'gemini-code'}> `));
       // v0.73.0: o que aparece sai sem palavrão (src/seguranca.js); o fim de uma palavra espera o próximo pedaço
       const seguranca = require('../src/seguranca');
@@ -1314,6 +1350,18 @@ async function main() {
       return;
     }
 
+    case 'segredos':
+    case 'segredo':
+    case 'cofre':
+    case 'secrets': {
+      // v0.75.0: o cofre de segredos (src/cofre.js, src/segredosCommands.js): as chaves dos projetos, cifradas
+      const r = await require('../src/segredosCommands').executar(rest, { mostrar: imprimirLinhas });
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
     case 'chaves':
     case 'chave':
     case 'keys': {
@@ -1577,12 +1625,15 @@ async function main() {
         if (senha1 !== senha2) return console.log('As chaves digitadas não bateram. Nada foi alterado.');
         try {
           security.lock(senha1);
-          return console.log(
-            'Chave mestra definida. A API key agora fica criptografada em ~/.gemini-code/config.json. ' +
+          console.log(
+            'Chave mestra definida. A API key agora fica criptografada em ~/.gemini-code/config.json ' +
+            '(e o cofre de segredos, se houver, passa a ser protegido pela mesma chave). ' +
             'Da próxima vez que for usada, o gemini-code vai pedir essa chave automaticamente. ' +
             'Pra dar acesso limitado a outras pessoas sem entregar a chave mestra, use ' +
-            '"gemini-code config set-guest-passphrase".'
+            '"gemini-code config set-guest-passphrase" (a de convidado nunca abre o cofre).'
           );
+          if (security.avisoDoCofre()) console.log(chalk.yellow(`Aviso: ${security.avisoDoCofre()}`));
+          return;
         } catch (err) {
           return console.log(`Erro: ${err.message}`);
         }
@@ -1626,7 +1677,9 @@ async function main() {
         const [senha] = await require('../src/ui/prompt').perguntarSegredos(['\nChave de segurança atual (pra remover a proteção): ']);
         try {
           security.removePassphrase(senha);
-          return console.log('Chave de segurança removida. A API key volta a ficar em texto puro no config.json.');
+          console.log('Chave de segurança removida. A API key volta a ficar em texto puro no config.json (o cofre de segredos continua cifrado, com a chave deste aparelho).');
+          if (security.avisoDoCofre()) console.log(chalk.yellow(`Aviso: ${security.avisoDoCofre()}`));
+          return;
         } catch {
           return console.log('Chave de segurança incorreta — nada foi alterado.');
         }

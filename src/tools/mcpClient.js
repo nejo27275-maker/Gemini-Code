@@ -20,6 +20,34 @@ function ambienteSemSegredosDoGeminiCode(env = process.env) {
   return limpo;
 }
 
+// v0.75.0: "${segredo:NOME}" no env (servidor local) ou num cabeçalho (servidor remoto) vem do cofre de segredos
+// (src/cofre.js) na hora de ligar — o mcp.json só tem a referência. Num cabeçalho, um segredo com endereços (o do URI,
+// ou os que a pessoa deu) só vai para eles: o token de uma API não sai para outro servidor por um mcp.json trocado.
+const REF_SEGREDO = /\$\{segredo:([A-Z][A-Z0-9_]{1,63})\}/g;
+let abrirCofre = () => require('../cofre').padrao();
+function comSegredos(valor, { servidor, host = null } = {}) {
+  const texto = String(valor);
+  const nomes = [...new Set([...texto.matchAll(REF_SEGREDO)].map((m) => m[1]))];
+  if (!nomes.length) return texto;
+  const cofre = abrirCofre();
+  let valores;
+  try { valores = cofre.usar(nomes); } catch (err) { throw new Error(`Servidor MCP "${servidor}": ${err.message}`, { cause: err }); }
+  if (host) {
+    for (const n of nomes) {
+      const hosts = cofre.hostsDe(n) || [];
+      if (hosts.length && !hosts.some((h) => host === h || host.endsWith(`.${h}`))) {
+        throw new Error(`Servidor MCP "${servidor}": o segredo ${n} só vale para ${hosts.join(', ')}, não para ${host}.`);
+      }
+    }
+  }
+  return texto.replace(REF_SEGREDO, (_, n) => valores[n]);
+}
+function envComSegredos(env, servidor) {
+  const fora = {};
+  for (const [k, v] of Object.entries(env || {})) fora[k] = comSegredos(v, { servidor });
+  return fora;
+}
+
 let VERSAO = '0.0.0';
 try { VERSAO = require('../../package.json').version; } catch { /* sem package.json: segue */ }
 
@@ -59,7 +87,7 @@ class McpConnection {
 
   start() {
     this.proc = spawn(this.cfg.command, this.cfg.args || [], {
-      env: { ...ambienteSemSegredosDoGeminiCode(), ...(this.cfg.env || {}) },
+      env: { ...ambienteSemSegredosDoGeminiCode(), ...envComSegredos(this.cfg.env, this.name) },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.proc.stdout.on('data', (chunk) => this._onData(chunk));
@@ -212,7 +240,9 @@ class McpHttpConnection {
 
   _cabecalhos() {
     const h = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
-    for (const [k, v] of Object.entries(this.cfg.headers || {})) h[k] = expandirVariaveis(v);
+    let host = null;
+    try { host = new URL(this.cfg.url).hostname.toLowerCase(); } catch { /* start() já recusou a URL */ }
+    for (const [k, v] of Object.entries(this.cfg.headers || {})) h[k] = comSegredos(expandirVariaveis(v), { servidor: this.name, host });
     if (this.sessao) h['Mcp-Session-Id'] = this.sessao;
     if (this.protocolo) h['MCP-Protocol-Version'] = this.protocolo;
     return h;
@@ -409,9 +439,9 @@ function stopAll() {
 }
 
 // Só para testes: injeta conexões falsas e a função de pergunta.
-function _testar({ conexoes, ask, servidores } = {}) { if (conexoes !== undefined) connections = conexoes; if (ask) perguntar = ask; if (servidores) lerServidores = servidores; }
+function _testar({ conexoes, ask, servidores, cofre } = {}) { if (conexoes !== undefined) connections = conexoes; if (ask) perguntar = ask; if (servidores) lerServidores = servidores; if (cofre) abrirCofre = () => cofre; }
 
 module.exports = {
   declarationsForGemini, execute, stopAll, McpConnection, McpHttpConnection, novaConexao, expandirVariaveis, formatarResultado, nomeExposto,
-  precisaConfirmar, ambienteSemSegredosDoGeminiCode, SEGREDOS_DO_GEMINI_CODE, _testar,
+  precisaConfirmar, ambienteSemSegredosDoGeminiCode, SEGREDOS_DO_GEMINI_CODE, comSegredos, _testar,
 };

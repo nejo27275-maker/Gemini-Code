@@ -69,6 +69,8 @@ const ARQUIVOS = Object.freeze({
   '/chat.js': ['chat.js', JS],
   '/chat.css': ['chat.css', CSS],
   '/comum.js': ['comum.js', JS],
+  // v0.75.0: reconhecer uma chave colada no chat (o mesmo núcleo que o servidor e o cofre usam)
+  '/segredos-nucleo.js': ['segredos-nucleo.js', JS],
   // v0.59.0: o criador de design e o app instalável
   '/design': ['design.html', HTML],
   '/design.js': ['design.js', JS],
@@ -142,6 +144,8 @@ const MARCA_BIBLIA = '\n\n[Bíblia aberta na página:';
 const MARCA_AUTOMACAO = '\n\n[automação aberta na página:';
 const MARCA_TREINO = '\n\n[modo treino aberto na página:';
 const MARCA_MUSICA = '\n\n[estúdio de música aberto na página:';
+// v0.75.0: a nota para a IA quando a pessoa guardou no cofre uma chave que tinha colado (só os nomes; nunca aparece)
+const MARCA_COFRE = '\n\n[cofre de segredos:';
 const MAX_TEXTO_BIBLIA = 6000; // o capítulo que vai junto da pergunta (o resto a IA pede à ferramenta)
 const MAX_TEXTO = 16000; // v0.49.0: cabe colar um trecho de código no chat (16 mil caracteres ainda cabem no corpo de 64 KB)
 const PRAZO_PERGUNTA_MS = 120000;
@@ -468,7 +472,7 @@ function paraExibicao(historico, { max = 200, filtrar = false } = {}) {
       fecharAgente();
       if (t.startsWith('[...histórico do meio da conversa foi omitido')) { out.push({ quem: 'aviso', texto: 'O meio desta conversa foi resumido para caber.' }); continue; }
       // o que o servidor juntou ao pedido (o contexto do hook, o design aberto) não é fala da pessoa
-      const cortes = [t.indexOf(MARCA_HOOK), t.indexOf(MARCA_DESIGN), t.indexOf(MARCA_XADREZ), t.indexOf(MARCA_BIBLIA), t.indexOf(MARCA_AUTOMACAO), t.indexOf(MARCA_TREINO), t.indexOf(MARCA_MUSICA)].filter((i) => i >= 0);
+      const cortes = [t.indexOf(MARCA_HOOK), t.indexOf(MARCA_DESIGN), t.indexOf(MARCA_XADREZ), t.indexOf(MARCA_BIBLIA), t.indexOf(MARCA_AUTOMACAO), t.indexOf(MARCA_TREINO), t.indexOf(MARCA_MUSICA), t.indexOf(MARCA_COFRE)].filter((i) => i >= 0);
       // v0.74.0: o pedido melhorado vai junto para a IA, mas a fala é o que a pessoa escreveu (o melhorado, à parte)
       const { original, melhorado } = require('./publico/melhorar-nucleo').separar(cortes.length ? t.slice(0, Math.min(...cortes)) : t);
       out.push({ quem: 'voce', texto: original, ...(melhorado ? { melhorado } : {}) });
@@ -777,6 +781,8 @@ function criarServidorSite({
   google = null,
   tempo = null,
   rotinas = null,
+  // v0.75.0: o cofre de segredos (src/cofre.js; trocável nos testes)
+  cofreSegredos = null,
 } = {}) {
   const { paraExibir, semControlesInvisiveis } = require('../ui/textoSeguro');
   // v0.52.0: as sugestões do aliado (ex.: o "treinador"); texto guardado pelo usuário, mas limpo e curto mesmo assim
@@ -1077,6 +1083,7 @@ function criarServidorSite({
     if (caminho === '/api/chaves/estado') return estadoDasChaves(res);
     if (caminho === '/api/chaves/google') return salvarClienteGoogle(res, corpo);
     if (caminho === '/api/chaves/testar') return testarDeVerdade(res, corpo);
+    if (caminho.startsWith('/api/chaves/segredos/')) return rotaSegredos(res, caminho.slice('/api/chaves/segredos/'.length), corpo);
     if (caminho === '/api/midia') return servirMidia(res, corpo);
     if (caminho === '/api/limpar') {
       if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
@@ -1741,6 +1748,56 @@ function criarServidorSite({
    * colado (o conteúdo do client_secret_...json) ou digitado (o ID e a chave secreta); vale o mesmo cliente "App para
    * computador" do terminal (lerCliente/validarCliente). A chave secreta nunca volta, nem vai para o log.
    */
+  // ---------------------------------------------------------------------------
+  // v0.75.0: o cofre de segredos pelo site (src/cofre.js): a página Chaves guarda, lista e apaga (nunca mostra um
+  // valor), e uma chave colada no chat vai para lá com o "sim" da pessoa
+  // ---------------------------------------------------------------------------
+  const cofreDoSite = () => cofreSegredos || require('../cofre').padrao();
+  const nomesParaAchados = (achados) => require('../cofre').nomesParaAchados(cofreDoSite(), achados);
+  const guardarAchados = (achados) => require('../cofre').guardarAchados(cofreDoSite(), achados, { descricao: 'colada no chat do site' });
+  function rotaSegredos(res, acao, corpo) {
+    const cofre = cofreDoSite();
+    if (acao === 'lista') {
+      const e = cofre.estado();
+      if (e.danificado) return json(res, 200, { modo: null, aberto: false, danificado: true, segredos: [] });
+      if (e.existe && !e.aberto) return json(res, 200, { modo: e.modo, aberto: false, segredos: [] });
+      let itens;
+      try { itens = cofre.listar(); } catch (err) { return json(res, 500, { erro: semControlesInvisiveis(String(err.message)).slice(0, 200) }); }
+      return json(res, 200, {
+        modo: e.modo, aberto: true,
+        segredos: itens.map((i) => ({ nome: i.nome, rotulo: i.rotulo, hosts: i.hosts, descricao: semControlesInvisiveis(i.descricao), atualizado: i.atualizado, impressao: i.impressao, curto: i.curto })),
+      });
+    }
+    if (acao === 'guardar') {
+      if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
+      const nome = typeof corpo.nome === 'string' ? corpo.nome.trim().toUpperCase() : '';
+      const valor = typeof corpo.valor === 'string' ? corpo.valor : '';
+      try {
+        const r = cofre.guardar(nome, valor, {
+          ...(typeof corpo.descricao === 'string' ? { descricao: corpo.descricao } : {}),
+          ...(Array.isArray(corpo.hosts) ? { hosts: corpo.hosts.filter((h) => typeof h === 'string').slice(0, 25) } : {}),
+          substituir: corpo.substituir === true,
+        });
+        log(`[site] cofre de segredos: ${r.nome} ${r.novo ? 'guardado' : 'trocado'} (${r.rotulo})`);
+        return json(res, 200, { ok: true, nome: r.nome, rotulo: r.rotulo, hosts: r.hosts, novo: r.novo, curto: r.curto });
+      } catch (err) {
+        const status = err.codigo === 'EXISTE' ? 409 : err.codigo === 'TRANCADO' ? 423 : ['NOME', 'VALOR', 'HOSTS', 'CHEIO'].includes(err.codigo) ? 400 : 500;
+        return json(res, status, { erro: semControlesInvisiveis(String(err.message)).slice(0, 300), ...(err.codigo === 'EXISTE' ? { existe: true } : {}) });
+      }
+    }
+    if (acao === 'apagar') {
+      if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
+      const nome = typeof corpo.nome === 'string' ? corpo.nome.trim() : '';
+      try {
+        const apagou = cofre.apagar(nome);
+        if (!apagou) return json(res, 404, { erro: 'esse segredo não está no cofre' });
+        log(`[site] cofre de segredos: ${nome} apagado`);
+        return json(res, 200, { ok: true });
+      } catch (err) { return json(res, err.codigo === 'TRANCADO' ? 423 : 500, { erro: semControlesInvisiveis(String(err.message)).slice(0, 300) }); }
+    }
+    return json(res, 404, { erro: 'não encontrado' });
+  }
+
   function estadoDasChaves(res) {
     let gemini;
     try { gemini = chaves.estado() || {}; } catch { gemini = {}; }
@@ -1839,7 +1896,7 @@ function criarServidorSite({
   }
 
   async function conversa(res, corpo) {
-    const escrito = typeof corpo.texto === 'string' ? semControlesInvisiveis(corpo.texto).trim() : '';
+    let escrito = typeof corpo.texto === 'string' ? semControlesInvisiveis(corpo.texto).trim() : '';
     // v0.51.0: anexos = ids de arquivos que a página enviou antes (/api/enviar)
     let anexos = [];
     if (corpo.anexos !== undefined) {
@@ -1855,6 +1912,37 @@ function criarServidorSite({
     // v0.63.0: enquanto uma automação roda, as confirmações viram "não" (suspenderPerguntas): uma conversa agora
     // teria as perguntas dela recusadas sem a pessoa ver
     if (rodandoAutomacao) return json(res, 409, { erro: 'uma automação está rodando: espere ela terminar (ou toque em Parar)' });
+    // v0.75.0: uma chave colada (a string do MongoDB, um token de API) não vai para a IA nem para a conversa guardada sem
+    // a pessoa escolher: "guardar" leva ao cofre de segredos e manda só o nome ($MONGODB_URI); "mandar" vai como está
+    const S = require('./publico/segredos-nucleo');
+    const achados = escrito ? S.acharSegredos(escrito) : [];
+    let notaDoCofre = '';
+    let guardadosNoCofre = [];
+    let escritoParaLog = escrito;
+    if (achados.length) {
+      const escolha = corpo.segredos;
+      if (escolha !== 'guardar' && escolha !== 'mandar') {
+        let sugeridos;
+        try { sugeridos = nomesParaAchados(achados); } catch { sugeridos = achados.map((a) => ({ ...a, novo: true })); }
+        return json(res, 409, {
+          erro: `Sua mensagem parece ter ${achados.length > 1 ? 'chaves' : 'uma chave'} (${[...new Set(achados.map((a) => a.rotulo))].join(', ')}). Guarde no cofre de segredos e mande só o nome, ou tire a chave.`,
+          segredo: true,
+          achados: sugeridos.map((a) => ({ inicio: a.inicio, fim: a.fim, tipo: a.tipo, rotulo: a.rotulo, nome: a.nome, novo: a.novo })),
+        });
+      }
+      if (escolha === 'guardar') {
+        let r;
+        try { r = guardarAchados(achados); } catch (e) { return json(res, 409, { erro: `não consegui guardar no cofre de segredos: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
+        escrito = S.trocarPorNomes(escrito, r.achados);
+        escritoParaLog = escrito;
+        guardadosNoCofre = r.nomes;
+        notaDoCofre = `\n\n${S.notaParaIA(r.nomes.map((x) => x.nome))}`;
+        log(`[site] ${r.nomes.length} chave(s) colada(s) no chat ${r.nomes.length > 1 ? 'foram' : 'foi'} para o cofre: ${r.nomes.map((x) => x.nome).join(', ')}`);
+      } else {
+        escritoParaLog = S.tirarDoTexto(escrito, achados);
+        log('[site] a pessoa mandou uma chave no chat mesmo assim (ela vai para a IA e fica na conversa)');
+      }
+    }
     // v0.59.0: pedido feito pela página de design — o design aberto, o quadro em foco e a imagem dele (só na memória)
     let design = null;
     if (corpo.design !== undefined && corpo.design !== null) {
@@ -1918,7 +2006,7 @@ function criarServidorSite({
       ? `[arquivos que enviei pela página: ${anexos.map((id) => { const m = midias.get(id); return `${relativo(m.caminho)} (${ROTULO_MIDIA[m.midia]}, ${tamanhoLegivel(m.tamanho)})`; }).join('; ')}]`
       : '';
     const pessoa = escrito && sufixo ? `${escrito}\n\n${sufixo}` : escrito || sufixo;
-    const contextos = (design ? design.sufixo : '') + (xadrez ? xadrez.sufixo : '') + (bibliaCtx ? bibliaCtx.sufixo : '') + (automacaoCtx ? automacaoCtx.sufixo : '') + (treinoCtx ? treinoCtx.sufixo : '') + (musicaCtx ? musicaCtx.sufixo : '');
+    const contextos = notaDoCofre + (design ? design.sufixo : '') + (xadrez ? xadrez.sufixo : '') + (bibliaCtx ? bibliaCtx.sufixo : '') + (automacaoCtx ? automacaoCtx.sufixo : '') + (treinoCtx ? treinoCtx.sufixo : '') + (musicaCtx ? musicaCtx.sufixo : '');
     // v0.74.0: com o "Melhorar o pedido", o melhorado entra depois do que a pessoa escreveu (e antes dos contextos)
     const textoSemMelhora = pessoa + contextos;
     let texto = textoSemMelhora;
@@ -1952,7 +2040,7 @@ function criarServidorSite({
       else parar('a página fechou');
     });
     const enviar = (ev) => { if (aberto && !res.writableEnded) res.write(`${JSON.stringify(ev)}\n`); };
-    log(`[site] você${design ? ` (design ${design.arquivo})` : xadrez ? ' (xadrez)' : bibliaCtx ? ' (Bíblia)' : automacaoCtx ? ' (automações)' : treinoCtx ? ' (modo treino)' : musicaCtx ? ' (estúdio de música)' : ''}: ${(escrito || sufixo).slice(0, 200)}${ateTerminar ? ' (modo até terminar)' : ''}`);
+    log(`[site] você${design ? ` (design ${design.arquivo})` : xadrez ? ' (xadrez)' : bibliaCtx ? ' (Bíblia)' : automacaoCtx ? ' (automações)' : treinoCtx ? ' (modo treino)' : musicaCtx ? ' (estúdio de música)' : ''}: ${(escritoParaLog || sufixo).slice(0, 200)}${ateTerminar ? ' (modo até terminar)' : ''}`);
     const gerados = [];
     andamento = { texto: '', ferramentas: [], gerados, continuacoes: 0, ateTerminar };
     const desfazer = definirPerguntador((pergunta) => new Promise((resolve) => {
@@ -2015,6 +2103,8 @@ function criarServidorSite({
       enviar({ tipo: 'abrir', url, rotulo: semControlesInvisiveis(String(rotulo)), detalhe: semControlesInvisiveis(String(detalhe || '')) });
       return true;
     });
+    // v0.75.0: o que foi para o cofre (a página troca a chave pelo nome na fala da pessoa)
+    if (guardadosNoCofre.length) enviar({ tipo: 'segredos', guardados: guardadosNoCofre, texto: escrito });
     enviar({ tipo: 'estado', estado: 'pensando' });
     // v0.73.0: o que aparece sai sem palavrão; o fim de uma palavra que pode continuar espera o próximo pedaço (e sai
     // antes de uma ferramenta e no fim)
@@ -2068,7 +2158,7 @@ function criarServidorSite({
           if (turnos.length > 200) turnos.shift();
         }
         // v0.65.0: a conversa fica guardada (a lista do lado, como no ChatGPT)
-        const guardada = guardarConversa(escrito || (anexos.length ? ({ imagem: 'Foto enviada', video: 'Vídeo enviado', audio: 'Áudio enviado' }[(midias.get(anexos[0]) || {}).midia] || 'Arquivo enviado') : 'Conversa'));
+        const guardada = guardarConversa(escritoParaLog || (anexos.length ? ({ imagem: 'Foto enviada', video: 'Vídeo enviado', audio: 'Áudio enviado' }[(midias.get(anexos[0]) || {}).midia] || 'Arquivo enviado') : 'Conversa'));
         if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }
       soltarFiltro();
@@ -2086,7 +2176,7 @@ function criarServidorSite({
       const parcial = e && Array.isArray(e.historicoParcial) && e.historicoParcial.length > historico.length && !ctrl.signal.aborted ? e.historicoParcial : null;
       if (parcial) {
         historico = parcial;
-        const guardada = guardarConversa(escrito || 'Conversa');
+        const guardada = guardarConversa(escritoParaLog || 'Conversa');
         if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }
       enviar({ tipo: 'erro', texto: `Erro: ${msg}`, ...(erroDeChave(msg) ? { chave: true } : {}), ...(parcial ? { continuar: true } : {}) });

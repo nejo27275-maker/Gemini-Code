@@ -92,3 +92,8 @@ pre code { background: none; padding: 0; }
 .melhorado-falhou { justify-self: end; margin: 0 4px; font-size: 12px; color: var(--texto-2); }
 .encerrada { display: grid; gap: 8px; justify-items: center; text-align: center; margin: 6px 0 10px; padding: 12px 14px; border-radius: 14px; background: var(--alerta-fundo); color: var(--alerta); font-weight: 600; }
 .encerrada p { margin: 0; }
+/* v0.75.0: uma chave colada (a string do MongoDB, um token): tirar antes de mandar */
+.caixa-chave { display: grid; gap: 8px; margin: 6px 0 10px; padding: 12px 14px; border-radius: 14px; background: var(--alerta-fundo); color: var(--texto); border: 1px solid var(--borda); }
+.caixa-chave .acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.caixa-chave-titulo { margin: 0; font-weight: 700; color: var(--alerta); }
+.caixa-chave code { font-size: 13px; }

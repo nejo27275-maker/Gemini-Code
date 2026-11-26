@@ -1,4 +1,5 @@
-/* chaves.js (v0.73.0) — a aba Chaves do site: a chave do Gemini e o app do Google (o cliente OAuth), só de escrita.
+/* chaves.js (v0.73.0; v0.75.0: as outras chaves, no cofre de segredos) — a aba Chaves do site: a chave do Gemini, o
+ * app do Google (o cliente OAuth) e as chaves dos projetos (MongoDB, APIs, bancos), só de escrita.
  * O servidor diz só SE há uma chave (nunca o valor); os campos esvaziam na hora do envio; nada daqui vai para a IA.
  * E o "Testar tudo": o teste de verdade (src/testeReal.js), mostrado só com textContent. */
 (function () {
@@ -75,6 +76,89 @@
     carregar();
   });
 
+  // v0.75.0: o cofre de segredos — as chaves dos projetos (MongoDB, APIs, bancos). Só de escrita como as outras: a
+  // lista tem o nome, o tipo e os endereços, nunca o valor; o campo do valor esvazia na hora do envio.
+  const S = window.GeminiSegredos;
+  function dataCurta(iso) {
+    const d = new Date(iso);
+    return Number.isFinite(d.getTime()) ? d.toLocaleDateString('pt-BR') : '';
+  }
+  function desenharCofre(d) {
+    const ul = $('cofre-lista');
+    ul.replaceChildren();
+    const lista = Array.isArray(d.segredos) ? d.segredos : [];
+    for (const s of lista) {
+      if (!s || typeof s.nome !== 'string') continue;
+      const li = document.createElement('li');
+      li.className = 'cofre-item';
+      const textos = document.createElement('div');
+      textos.className = 'cofre-textos';
+      const nome = document.createElement('strong');
+      nome.textContent = s.nome;
+      const info = document.createElement('small');
+      info.textContent = [s.rotulo, ...(Array.isArray(s.hosts) ? s.hosts.slice(0, 3) : []), s.descricao, s.atualizado ? `guardada em ${dataCurta(s.atualizado)}` : ''].filter(Boolean).join(' · ');
+      textos.append(nome, info);
+      const apagar = document.createElement('button');
+      apagar.type = 'button';
+      apagar.className = 'botao';
+      apagar.textContent = 'Apagar';
+      apagar.setAttribute('aria-label', `Apagar ${s.nome} do cofre`);
+      apagar.addEventListener('click', async () => {
+        if (!window.confirm(`Apagar ${s.nome} do cofre? Não tem como desfazer.`)) return;
+        apagar.disabled = true;
+        try { await chamar('/api/chaves/segredos/apagar', { nome: s.nome }); mensagem('cofre-msg', `${s.nome} saiu do cofre.`); } catch (e) { mensagem('cofre-msg', e.message, true); }
+        carregarCofre();
+      });
+      li.append(textos, apagar);
+      ul.append(li);
+    }
+    ul.hidden = !ul.children.length;
+    const protegido = d.modo === 'senha' ? ' (protegidas pela sua chave de segurança)' : '';
+    $('cofre-estado').textContent = d.danificado ? 'O cofre está danificado: nada foi mudado nele. Veja no terminal: gemini-code segredos'
+      : !d.aberto ? 'O cofre está protegido pela chave de segurança e fechado agora: abra o gemini-code de novo e digite a chave.'
+        : lista.length ? `${lista.length} ${lista.length > 1 ? 'chaves guardadas' : 'chave guardada'} ✓${protegido}. Os valores não aparecem mais.` : 'Nenhuma chave guardada ainda.';
+    $('cofre-estado').classList.toggle('ok', Boolean(d.aberto && lista.length));
+    $('cofre-salvar').disabled = !d.aberto || Boolean(d.danificado);
+  }
+  async function carregarCofre() {
+    try { desenharCofre(await chamar('/api/chaves/segredos/lista')); } catch (e) { mensagem('cofre-msg', e.message, true); }
+  }
+  // colou o valor e o nome está vazio: o nome comum do tipo (a string do MongoDB vira MONGODB_URI)
+  let nomeAutomatico = true;
+  $('cofre-nome').addEventListener('input', () => { nomeAutomatico = !$('cofre-nome').value; });
+  $('cofre-valor').addEventListener('input', () => {
+    if (!S || !nomeAutomatico) return;
+    const v = $('cofre-valor').value;
+    $('cofre-nome').value = v ? S.tipoDoValor(v).nome : '';
+  });
+  $('form-cofre').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const valor = $('cofre-valor').value;
+    const nome = $('cofre-nome').value.trim().toUpperCase();
+    const descricao = $('cofre-descricao').value.trim();
+    $('cofre-valor').value = ''; // sai da tela na hora
+    if (!valor.trim()) { mensagem('cofre-msg', 'Cole o valor primeiro.', true); return; }
+    if (!nome) { mensagem('cofre-msg', 'Dê um nome (como MONGODB_URI).', true); return; }
+    if (S && S.problemaNoNome(nome)) { mensagem('cofre-msg', `Nome recusado: ${S.problemaNoNome(nome)}.`, true); return; }
+    $('cofre-salvar').disabled = true;
+    const guardar = (substituir) => chamar('/api/chaves/segredos/guardar', { nome, valor, ...(descricao ? { descricao } : {}), ...(substituir ? { substituir: true } : {}) });
+    try {
+      let d;
+      try { d = await guardar(false); } catch (e) {
+        if (!/já existe/.test(e.message) || !window.confirm(`Já existe ${nome} no cofre. Trocar pelo valor novo?`)) throw e;
+        d = await guardar(true);
+      }
+      $('cofre-nome').value = '';
+      $('cofre-descricao').value = '';
+      nomeAutomatico = true;
+      mensagem('cofre-msg', `Pronto: ${d.nome} ${d.novo ? 'guardada' : 'trocada'} (${d.rotulo}${d.hosts && d.hosts.length ? `: ${d.hosts.join(', ')}` : ''}). No código: process.env.${d.nome}${d.curto ? '. Ela é curta (menos de 6 caracteres): não dá para escondê-la das saídas dos comandos.' : ''}`);
+    } catch (e) {
+      mensagem('cofre-msg', e.message, true);
+    }
+    $('cofre-salvar').disabled = false;
+    carregarCofre();
+  });
+
   // "Testar tudo" (o mesmo teste do "gemini-code testar"): cada linha com o ícone, o nome, o texto e o conserto
   const ICONES = { ok: '✓', aviso: '!', falhou: '✗', pulado: '–' };
   const ROTULOS = { ok: 'funcionando', aviso: 'aviso', falhou: 'problema', pulado: 'não testado' };
@@ -136,4 +220,5 @@
 
   if (!api) { mensagem('gemini-msg', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code site).', true); return; }
   carregar();
+  carregarCofre();
 })();

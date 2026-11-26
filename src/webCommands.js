@@ -26,7 +26,7 @@ const MANIFESTO = {
     { src: 'icone-mascara-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
 };
-const ARQUIVOS_DO_APP = ['index.html', 'web.js', 'web.css', 'web-nucleo.js', 'previa.html', 'previa.js', 'seguranca-nucleo.js', 'melhorar-nucleo.js', 'comum.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png'];
+const ARQUIVOS_DO_APP = ['index.html', 'web.js', 'web.css', 'web-nucleo.js', 'previa.html', 'previa.js', 'seguranca-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'comum.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png'];
 const SW = () => `/* sw.js — o Gemini Code Web abre sem internet (a conversa precisa de rede). Só os arquivos do próprio app; o Gemini
  * (outro endereço) nunca passa por aqui. A rede primeiro: uma versão nova aparece assim que publicada. */
 'use strict';
@@ -73,6 +73,7 @@ function arquivosDaWeb() {
     'web.js': ler(PUBLICO_WEB, 'web.js'), 'web.css': ler(PUBLICO_WEB, 'web.css'), 'web-nucleo.js': ler(PUBLICO_WEB, 'web-nucleo.js'),
     'previa.html': ler(PUBLICO_WEB, 'previa.html'), 'previa.js': ler(PUBLICO_WEB, 'previa.js'),
     'seguranca-nucleo.js': ler(PUBLICO_SITE, 'seguranca-nucleo.js'), 'melhorar-nucleo.js': ler(PUBLICO_SITE, 'melhorar-nucleo.js'), 'comum.js': ler(PUBLICO_SITE, 'comum.js'),
+    'segredos-nucleo.js': ler(PUBLICO_SITE, 'segredos-nucleo.js'),
     'manifest.webmanifest': `${JSON.stringify(MANIFESTO, null, 2)}\n`, 'sw.js': SW(),
     'icone-192.png': icone(192), 'icone-512.png': icone(512), 'icone-mascara-512.png': icone(512, { mascaravel: true }),
   };

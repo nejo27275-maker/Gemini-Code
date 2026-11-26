@@ -53,6 +53,15 @@
         <p>Esta conversa foi encerrada porque a IA foi ofendida. Para continuar, comece uma conversa nova.</p>
         <button id="btn-nova-encerrada" class="botao primario" type="button">Começar uma conversa nova</button>
       </div>
+      <div id="caixa-chave" class="caixa-chave" role="alertdialog" aria-labelledby="caixa-chave-titulo" hidden>
+        <p id="caixa-chave-titulo" class="caixa-chave-titulo"></p>
+        <p class="explica">A IA não precisa ver a chave, e ela ficaria guardada na conversa. Para usar a chave num projeto, guarde no cofre do gemini-code do Termux (<code>gemini-code segredos guardar NOME</code>): lá a IA usa sem ver.</p>
+        <div class="acoes">
+          <button id="chave-tirar" class="botao primario" type="button">Tirar a chave e mandar</button>
+          <button id="chave-mandar" class="botao" type="button">Mandar com a chave</button>
+          <button id="chave-cancelar" class="botao discreto" type="button">Cancelar</button>
+        </div>
+      </div>
       <form id="form-conversa" class="compor" novalidate>
         <textarea id="texto" rows="2" maxlength="20000" placeholder="Escreva aqui…" aria-label="A sua mensagem"></textarea>
         <div class="linha-compor">
@@ -88,6 +97,7 @@
           <button id="site-desfazer" class="botao discreto" type="button">Voltar à versão anterior</button>
         </div>
         <p id="site-versao" class="explica"></p>
+        <p id="site-chave" class="aviso" role="alert" hidden></p>
         <details id="site-melhorado" class="melhorado" hidden><summary>Pedido melhorado</summary><p id="site-melhorado-texto"></p></details>
         <iframe id="site-previa" class="previa" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Prévia do site"></iframe>
         <p class="explica">Na prévia o site roda isolado: não vê a sua chave nem os dados deste app, e não acessa a internet (só imagens e fontes).</p>
@@ -152,6 +162,7 @@
 <script src="comum.js"></script>
 <script src="seguranca-nucleo.js"></script>
 <script src="melhorar-nucleo.js"></script>
+<script src="segredos-nucleo.js"></script>
 <script src="web-nucleo.js"></script>
 <script src="web.js"></script>
 </body>
