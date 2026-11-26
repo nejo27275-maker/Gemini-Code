@@ -97,7 +97,11 @@ abertas num Chromium de verdade, no celular (390 px, toque) e no computador (128
   - `tests/testeReal.test.js`: a lista de etapas e o resumo ganharam a linha nova;
   - `tests/cofre.test.js`: o testar com o navegador de mentira;
   - `tests/design.test.js`: a versão do APK.
-- **As suítes inteiras:** rodando no Node 22, no Node 24 e no fuso de São Paulo (os números entram no próximo commit).
+- **As suítes inteiras:** 1676 testes no Node 22, no Node 24 e no fuso de São Paulo.
+  - 1675 passam e nenhum falha.
+  - 1 é pulado: o da pasta sem permissão, que só vale fora do root.
+  - Os testes novos de navegador rodaram de verdade nas três, não foram pulados.
+  - O Node 20 não estava disponível neste ambiente.
 - **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
   de higiene do código.
 - **Os prints** de antes e depois (celular): a Música com a cor de cada faixa, as coordenadas do xadrez, o verde da
