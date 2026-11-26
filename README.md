@@ -91,6 +91,14 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## A IA pede a chave quando precisa, e o gemini-code manda print — v0.76.0
+
+- **A chave quando a IA precisa:** se faltar uma chave no meio de uma tarefa, a IA pede (um cartão com campo de senha
+  no site; no terminal, sem eco). A chave vai direto para o cofre; a IA nunca vê o valor.
+- **O print no chat:** depois de criar ou mudar um site, a IA manda o print (celular e/ou computador, claro e/ou
+  escuro), e recebe os erros do console para corrigir. O navegador do print só chega no site do projeto.
+- Guias: `docs/SEGREDOS.md` e `docs/PRINT.md`.
+
 ## O cofre de segredos: as chaves dos seus projetos cifradas — v0.75.0
 
 - **O que guarda:** a string do MongoDB, as chaves de APIs e as senhas de banco, cifradas neste aparelho (nem os nomes

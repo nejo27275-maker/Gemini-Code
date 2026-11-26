@@ -52,7 +52,22 @@ async function modeloFalso(t) {
         res.end('data: [DONE]\n\n');
         return;
       }
+      // v0.76.0: a IA pediu a chave (pedir_segredo): o resultado diz se foi guardada, nunca o valor
+      if (ultima.role === 'tool' && /Guardado no cofre: MONGODB_URI|não deu MONGODB_URI/.test(String(ultima.content || ''))) {
+        const tudo = JSON.stringify(msgs);
+        eventos.push(`${/Guardado no cofre/.test(String(ultima.content)) ? 'guardou' : 'não deu'}${tudo.includes(SENHA_DB) || tudo.includes(encodeURIComponent(SENHA_DB)) ? ' E VIU A SENHA' : ''}`);
+        ev({ choices: [{ delta: { content: 'chave guardada, vou usar process.env.MONGODB_URI' } }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       if (ultima.role === 'tool') { eventos.push('depois da ferramenta'); ev({ choices: [{ delta: { content: 'feito' } }] }); res.end('data: [DONE]\n\n'); return; }
+      if (ultima.role === 'user' && String(ultima.content || '') === 'pede-a-chave') {
+        eventos.push('pediu a chave');
+        ev({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c9', type: 'function', function: { name: 'pedir_segredo', arguments: JSON.stringify({ nome: 'MONGODB_URI', motivo: 'conectar o site da loja ao banco' }) } }] } }] });
+        ev({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       // v0.74.0: a IA ofendida encerra (a marca chega partida em pedaços); depois, uma conversa nova responde na hora
       if (ultima.role === 'user' && /ofensa-de-teste/.test(String(ultima.content || ''))) {
         eventos.push('encerrou');
@@ -297,6 +312,21 @@ test('chat no terminal: a chave colada pergunta antes; "c" não manda nada; "g" 
   pos = await chat.esperar(/Guardei MONGODB_URI \(MongoDB\) no cofre, cifrado\. A IA recebe só \$MONGODB_URI\./, 10000, pos);
   await chat.esperar(/vou usar process\.env\.MONGODB_URI[\s\S]*você> /, 15000, pos);
   assert.deepEqual(modelo.eventos, ['recebeu o nome'], 'o modelo recebeu só o nome');
+  chat.escrever('\x04');
+  assert.equal(await chat.esperarSair(5000), true);
+});
+
+test('chat no terminal: a IA pede a chave (pedir_segredo) — a pessoa digita sem eco, vai para o cofre e o modelo não vê (v0.76.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta);
+  let pos = await chat.esperar(/você> /, 20000);
+  chat.escrever('pede-a-chave\r');
+  pos = await chat.esperar(/A IA pede uma chave para o projeto: MONGODB_URI[\s\S]*conectar o site da loja ao banco[\s\S]*Cole o valor \(ele não aparece na tela/, 15000, pos);
+  chat.escrever(`${URI_DB}\r`);
+  await chat.esperar(/chave guardada, vou usar process\.env\.MONGODB_URI[\s\S]*você> /, 15000, pos);
+  assert.deepEqual(modelo.eventos, ['pediu a chave', 'guardou'], 'o modelo soube só que foi guardada');
+  const tela = chat.tela();
+  assert.ok(!tela.includes(SENHA_DB) && !tela.includes(encodeURIComponent(SENHA_DB)), 'a chave não apareceu na tela');
   chat.escrever('\x04');
   assert.equal(await chat.esperarSair(5000), true);
 });

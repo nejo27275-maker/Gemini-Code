@@ -64,7 +64,8 @@ async function pedirSegredo(args) {
     `  Para quê (segundo a IA): ${paraExibir(motivo)}`,
     `  ${AVISO_PESSOA}`,
   ].join('\n');
-  const valor = await prompt.pedirSegredo({ nome, motivo, texto, aviso: AVISO_PESSOA });
+  // os espaços das pontas vêm do copiar e colar (uma chave ou um endereço não tem espaço na ponta); só espaço = não deu
+  const valor = String((await prompt.pedirSegredo({ nome, motivo, texto, aviso: AVISO_PESSOA })) || '').trim();
   if (!valor) {
     return `A pessoa não deu ${nome} agora. Não insista nem peça para colar no chat: diga o que falta e que ela pode guardar ` +
       `depois com "gemini-code segredos guardar ${nome}" (ou na página Chaves).`;

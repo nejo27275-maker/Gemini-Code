@@ -282,22 +282,32 @@
     cartao.append(titulo, criar('p', 'cartao-texto', `Para quê (segundo a IA): ${ev.motivo || '—'}`), criar('p', 'cartao-aviso', ev.aviso || ''), form, estado);
     li.append(cartao);
     adicionar(li, true);
-    const fechar = (texto) => {
-      if (!pendentes.delete(ev.id)) return;
+    const concluir = (texto) => {
       campo.value = '';
       form.remove();
       estado.textContent = texto;
       estado.hidden = false;
     };
+    const fechar = (texto) => { if (pendentes.delete(ev.id)) concluir(texto); };
     const enviarValor = async (valor) => {
       guardar.disabled = true;
       agoraNao.disabled = true;
+      estado.textContent = valor ? 'Guardando no cofre…' : 'Avisando a IA…';
+      estado.hidden = false;
+      // a resposta é desta vez: o fim da conversa (que fecha as perguntas abertas) não escreve por cima
+      pendentes.delete(ev.id);
       try {
         const r = await api('/api/segredo', { id: ev.id, valor });
         const d = await r.json().catch(() => ({}));
-        if (r.status === 400) { estado.textContent = d.erro || 'Não deu para guardar: confira a chave.'; estado.hidden = false; guardar.disabled = false; agoraNao.disabled = false; return; }
-        fechar(!r.ok ? 'Esse pedido já tinha expirado.' : valor ? `🔒 ${ev.nome} foi para o cofre (cifrado). A IA não vê o valor.` : 'Você não deu a chave agora.');
-      } catch { fechar('Sem conexão com o agente.'); }
+        if (r.status === 400) {
+          estado.textContent = d.erro || 'Não deu para guardar: confira a chave.';
+          guardar.disabled = false;
+          agoraNao.disabled = false;
+          pendentes.set(ev.id, fechar);
+          return;
+        }
+        concluir(!r.ok ? 'Esse pedido já tinha expirado.' : valor ? `🔒 ${ev.nome} foi para o cofre (cifrado). A IA não vê o valor.` : 'Você não deu a chave agora.');
+      } catch { concluir('Sem conexão com o agente.'); }
       if (ponteiroFino) elTexto.focus({ preventScroll: true });
     };
     form.addEventListener('submit', (e) => {

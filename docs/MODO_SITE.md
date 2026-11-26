@@ -105,6 +105,15 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
   de novo.
 - **Instalar do zero ou consertar:** `pkg upgrade -y` sozinho, e depois `bash ~/gemini-code/install.sh` (veja o README).
 
+## A IA pede a chave e manda o print (v0.76.0)
+
+- **O pedido da chave:** um cartão "A IA pede uma chave para o projeto", com o motivo e um campo de senha. A chave vai
+  pela rota `/api/segredo` direto para o cofre; o campo esvazia na hora, e o valor não volta em nenhum evento, no
+  histórico ou no log. Recarregar a página no meio mostra o pedido de novo. Na página de voz, o pedido aparece no meio da
+  tela.
+- **O print:** o que a ferramenta `print_site` (e o print do navegador do agente) tira aparece no chat como uma foto.
+- Guias: `docs/SEGREDOS.md` (a parte 3.1) e `docs/PRINT.md`.
+
 ## O cofre de segredos pelo site (v0.75.0)
 
 - **Uma chave colada no chat** (a string do MongoDB, um token, um `.env`): antes de mandar, a página pergunta:

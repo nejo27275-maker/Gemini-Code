@@ -23,6 +23,9 @@ const PRAZO_TOTAL_MS = 90000;
 const HOSTS_LOCAIS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const caminhoConfigurado = () => {
+  try { return String(require('./config').loadConfig().navegadorPath || ''); } catch { return ''; }
+};
 const contem = (base, alvo) => alvo === base || alvo.startsWith(base.endsWith(path.sep) ? base : base + path.sep);
 
 /** O arquivo .html do projeto: { pasta, relativo, abs }. Lança com o motivo. */
@@ -94,9 +97,13 @@ async function tirarPrints({ arquivo, url, telas = ['celular'], temas = ['claro'
   if (!cores.length) throw new Error('tema: use "claro" e/ou "escuro"');
   const acharNavegador = deps.acharNavegador || ((o) => require('./navegador').acharNavegador(o));
   const Navegador = deps.Navegador || require('./navegador').Navegador;
-  const executavel = acharNavegador({ caminho: deps.navegadorPath || '' });
+  // o mesmo navegador da ferramenta "browser": o caminho do `config set-navegador-path`, ou o que estiver instalado
+  const configurado = deps.navegadorPath !== undefined ? String(deps.navegadorPath || '') : caminhoConfigurado();
+  const executavel = acharNavegador({ caminho: configurado });
   if (!executavel) {
-    throw new Error('nenhum Chrome/Chromium encontrado para tirar o print. No Termux: pkg install chromium (ou aponte com: gemini-code config set-navegador-path CAMINHO).');
+    throw new Error(configurado
+      ? `o navegador configurado não existe: ${configurado} (corrija com: gemini-code config set-navegador-path CAMINHO).`
+      : 'nenhum Chrome/Chromium encontrado para tirar o print. No Termux: pkg install x11-repo && pkg install chromium (ou aponte com: gemini-code config set-navegador-path CAMINHO).');
   }
   let servidor = null;
   let alvo;

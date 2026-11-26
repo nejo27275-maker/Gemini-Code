@@ -63,6 +63,23 @@ tokens com prefixo conhecido (Stripe, OpenAI, Anthropic, GitHub, GitLab, Google,
 chave privada) e as linhas `NOME=valor` de um `.env`. Não é uma garantia: uma senha solta no meio de uma frase não é
 reconhecida.
 
+## 3.1 A IA pede a chave quando precisa (v0.76.0)
+
+No meio de uma tarefa, se faltar uma chave (a string do MongoDB, a chave de uma API), a IA **pede** em vez de mandar
+você colar no chat:
+
+- **No site:** aparece um cartão "A IA pede uma chave para o projeto: MONGODB_URI", com o motivo e um campo de senha.
+  "Guardar no cofre" manda a chave direto para o cofre (o campo esvazia na hora); "Agora não" diz à IA que você não deu.
+  Na página de voz, o mesmo pedido aparece no meio da tela.
+- **No terminal:** a mesma pergunta, e o que você digita não aparece na tela nem volta com a seta para cima.
+- **A IA nunca vê o valor:** ela recebe só "guardado no cofre: MONGODB_URI (MongoDB)" e depois usa o nome.
+- **Leia o motivo antes:** o cartão lembra que ali vão só chaves de projeto. Nunca dê a senha do seu banco, do e-mail
+  ou de redes sociais, mesmo que a IA peça (um texto de fora pode tentar enganar a IA).
+- **Nunca numa rotina** (ninguém para digitar) nem para um convidado. Uma chave que já está no cofre não é pedida de
+  novo.
+- **Prazo:** 10 minutos para você ir buscar a chave (no MongoDB Atlas, no painel da API); depois disso, vale "agora
+  não".
+
 ## 4. A IA usando a chave, sem ver
 
 - **O código lê do ambiente:** a IA sabe os nomes do cofre (nunca os valores) e escreve o código com

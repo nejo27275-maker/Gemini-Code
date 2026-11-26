@@ -1,3 +1,37 @@
+## 0.76.0 — a IA pede a chave quando precisa, e o gemini-code manda print
+
+Você pediu para dar a chave quando a IA precisar, para melhorar ainda mais, e para ele mandar print também. Guias:
+`docs/SEGREDOS.md` (a parte 3.1) e `docs/PRINT.md`.
+
+**A IA pede a chave quando precisa (`pedir_segredo`):**
+- **O pedido:** no meio de uma tarefa, se faltar uma chave (a string do MongoDB, a chave de uma API), a IA pede com o
+  nome e o motivo, em vez de mandar você colar no chat.
+- **No site:** um cartão com campo de senha ("Guardar no cofre" ou "Agora não"); na página de voz, o mesmo pedido.
+- **No terminal:** a mesma pergunta, sem mostrar o que você digita e sem a chave voltar com a seta para cima.
+- **Direto para o cofre:** a IA recebe só "guardado no cofre", nunca o valor. O valor também não passa por nenhum
+  evento, histórico ou log.
+- **Seguro:** o cartão lembra que ali vão só chaves de projeto (nunca a senha do banco ou do e-mail); nunca numa rotina
+  nem para um convidado; uma chave que já está no cofre não é pedida de novo; você tem 10 minutos para ir buscar a
+  chave.
+
+**O gemini-code manda print (`print_site`):**
+- **O print no chat:** depois de criar ou mudar um site, a IA tira o print e ele aparece no chat do site como uma foto
+  (com "Tela cheia" e "Baixar"). No terminal, ela diz onde está o arquivo.
+- **Celular e computador, claro e escuro:** celular em 2x (nítido no celular), computador em 1280×800, e a página
+  inteira se pedir. Os prints ficam em `prints/` do projeto, sem apagar os anteriores.
+- **A IA confere o próprio trabalho:** ela recebe os erros do console da página (uma imagem que falta, um script
+  quebrado) e corrige antes de dizer que terminou.
+- **Seguro:** o navegador do print só chega no site do projeto (nem a internet, nem outra porta da máquina); um servidor
+  de desenvolvimento local pergunta antes.
+- **O print do navegador do agente** (a ferramenta `browser`) também aparece no chat agora.
+
+**O que os testes acharam no caminho:**
+- **O fim da conversa fechava o cartão da chave por cima:** com "contou como não", mesmo depois de a chave ter ido
+  para o cofre. Agora o cartão enviado não é mais mexido.
+- **A dica para instalar o Chromium no Termux:** faltava o `pkg install x11-repo` antes.
+- **O print não usava o navegador que você configurou** com `gemini-code config set-navegador-path`, embora o erro
+  mandasse usar esse comando. Agora usa o mesmo da ferramenta `browser`.
+
 ## 0.75.0 — o cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos) cifradas, e a IA usa sem ver
 
 Você explicou que a senha que precisava ficar criptografada era a das chaves dos projetos (a do MongoDB e as outras), e

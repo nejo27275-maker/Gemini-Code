@@ -202,3 +202,33 @@ test('versão web no navegador: a chave colada sai com "Tirar a chave e mandar";
   assert.equal(await js(nav, 'window.__pedidos.length'), antes);
   assert.deepEqual(JSON.parse(await js(nav, 'JSON.stringify(window.__erros)')), []);
 });
+
+test('chat do site no navegador (v0.76.0): a IA pede a chave — o cartão com campo de senha; a chave vai para o cofre e some da tela', { skip: pular, timeout: 120000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const ST = require('../src/tools/segredosTools');
+  const resultados = [];
+  const conversar = async (texto, o) => {
+    const r = await ST.execute('pedir_segredo', { nome: 'MONGODB_URI', motivo: 'conectar o site da loja ao banco' });
+    resultados.push(r);
+    o.onText('Pronto, a chave está no cofre.');
+    return { texto: 'Pronto, a chave está no cofre.', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'Pronto, a chave está no cofre.' }] }] };
+  };
+  const s = site.criarServidorSite({ conversar, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/chat'));
+  t.after(() => nav.fechar());
+  await esperar(nav, '!document.getElementById("texto").disabled');
+  await js(nav, `(() => { document.getElementById('texto').value = 'conecta a loja no banco'; document.getElementById('form').requestSubmit(); })()`);
+  await esperar(nav, 'document.querySelector(".cartao-segredo input[type=password]")');
+  assert.match(await js(nav, 'document.querySelector(".cartao-segredo").textContent'), /A IA pede uma chave para o projeto: MONGODB_URI[\s\S]*conectar o site da loja ao banco[\s\S]*a IA não vê o valor/);
+  // vazio: pede para colar (o cartão continua)
+  await js(nav, 'document.querySelector(".cartao-segredo-form").requestSubmit()');
+  await esperar(nav, '/Cole a chave primeiro/.test(document.querySelector(".cartao-segredo .cartao-estado").textContent)');
+  await js(nav, `(() => { const c = document.querySelector('.cartao-segredo input'); c.value = ${JSON.stringify(URI)}; document.querySelector('.cartao-segredo-form').requestSubmit(); })()`);
+  await esperar(nav, '/foi para o cofre/.test(document.querySelector(".cartao-segredo .cartao-estado").textContent) && !document.getElementById("app").dataset.ocupado');
+  assert.match(resultados[0], /^Guardado no cofre: MONGODB_URI/);
+  assert.deepEqual(C.padrao().usar(['MONGODB_URI']), { MONGODB_URI: URI });
+  assert.ok(await semValor(nav), 'a chave não ficou na página');
+  assert.deepEqual(JSON.parse(await js(nav, 'JSON.stringify(window.__erros)')), []);
+});
