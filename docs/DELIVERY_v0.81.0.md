@@ -55,7 +55,11 @@ Elas valem em todas as páginas, nas 5 combinações de tela e tema, e nos 17 es
   - `tests/paginasEstados.test.js`: o nó se abre pelo botão principal;
   - `tests/automacoesNavegador.test.js`: o Delete e o Enter no botão do nó;
   - `tests/design.test.js`: a versão do APK.
-- **As suítes inteiras:** rodando no Node 22, no Node 24 e no fuso de São Paulo (os números entram no próximo commit).
+- **As suítes inteiras:** 1680 testes no Node 22, no Node 24 e no fuso de São Paulo.
+  - 1679 passam e nenhum falha.
+  - 1 é pulado: o da pasta sem permissão, que só vale fora do root.
+  - Os testes de navegador rodaram de verdade nas três, não foram pulados.
+  - O Node 20 não estava disponível neste ambiente.
 - **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
   de higiene do código.
 - **O print** do foco do teclado no nó: o contorno no cartão inteiro, e no "+" depois do próximo Tab.
