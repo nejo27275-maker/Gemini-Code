@@ -72,7 +72,11 @@ recém-abertas. Agora ela também:
   - com o verde antigo do xadrez, o teste dos estados falha com "contraste 2.89:1";
   - sem o foco da caixa da voz, o do teclado falha com "sem sinal de foco".
 - **Ajustado:** `tests/design.test.js`, com a versão do APK.
-- **As suítes inteiras:** rodando no Node 22, no Node 24 e no fuso de São Paulo (os números entram no próximo commit).
+- **As suítes inteiras:** 1678 testes no Node 22, no Node 24 e no fuso de São Paulo.
+  - 1677 passam e nenhum falha.
+  - 1 é pulado: o da pasta sem permissão, que só vale fora do root.
+  - Os testes de navegador rodaram de verdade nas três, não foram pulados.
+  - O Node 20 não estava disponível neste ambiente.
 - **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
   de higiene do código.
 - **Os prints de antes e depois** no celular: a nota do lance, o ícone do nó "Avisar", os botões de variável e o foco
