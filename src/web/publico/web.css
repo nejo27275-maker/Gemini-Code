@@ -97,3 +97,8 @@ pre code { background: none; padding: 0; }
 .caixa-chave .acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .caixa-chave-titulo { margin: 0; font-weight: 700; color: var(--alerta); }
 .caixa-chave code { font-size: 13px; }
+
+/* v0.80.0: os títulos da resposta (h2, h3... pela ordem no texto) com o tamanho de antes */
+#mensagens .md-titulo { margin: 0.8em 0 0.35em; line-height: 1.3; font-size: 1.05em; }
+#mensagens .md-titulo.md-t1 { font-size: 1.2em; }
+#mensagens .md-titulo.md-t2 { font-size: 1.1em; }

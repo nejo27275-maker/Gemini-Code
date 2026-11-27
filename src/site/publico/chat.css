@@ -373,9 +373,9 @@ svg { display: block; }
 .md > :last-child { margin-bottom: 0; }
 .md p { margin: 0 0 0.75em; }
 .md .md-titulo { margin: 1em 0 0.4em; line-height: 1.3; }
-.md h3.md-titulo { font-size: 1.2em; }
-.md h4.md-titulo { font-size: 1.08em; }
-.md h5.md-titulo, .md h6.md-titulo { font-size: 1em; }
+.md .md-titulo.md-t1 { font-size: 1.2em; } /* v0.80.0: o tamanho pela ordem do título no texto, não pela tag */
+.md .md-titulo.md-t2 { font-size: 1.08em; }
+.md .md-titulo.md-t3 { font-size: 1em; }
 .md ul, .md ol { margin: 0 0 0.75em; padding-left: 1.5em; }
 .md li { margin: 0.2em 0; }
 .md li > ul, .md li > ol { margin: 0.2em 0; }

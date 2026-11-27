@@ -18,11 +18,13 @@
   --seta: rgba(255, 140, 0, 0.82);
   --seta-melhor: rgba(22, 163, 74, 0.82);
   --sombra: 0 1px 2px rgba(16, 24, 40, 0.06), 0 6px 18px rgba(16, 24, 40, 0.1);
-  --otimo: #16a34a;
-  --bom: #65a30d;
-  --imprecisao: #ca8a04;
-  --erro: #ea580c;
-  --grave: #dc2626;
+  /* v0.80.0: as notas do lance também são texto ("Ótimo lance!", "?!"): tons escuros no claro, claros no escuro, com
+     pelo menos 4,5:1 (o verde de antes tinha 2,9:1 no claro e 4,4:1 no escuro) */
+  --otimo: #166534;
+  --bom: #3f6212;
+  --imprecisao: #854d0e;
+  --erro: #9a3412;
+  --grave: #b91c1c;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -36,6 +38,11 @@
     --acento-texto: #0b1222;
     --clara: #d9d9c0;
     --escura: #5f7e45;
+    --otimo: #4ade80;
+    --bom: #a3e635;
+    --imprecisao: #facc15;
+    --erro: #fb923c;
+    --grave: #f87171;
     --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
   }
 }
@@ -308,3 +315,7 @@ a.botao { color: inherit; }
   .principal { padding: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .barra-brancas { transition: none; } }
+
+/* v0.80.0: os títulos da resposta da IA (h2, h3... pela ordem no texto) com tamanho discreto */
+.ia-lista .md-titulo { margin: 0.7em 0 0.3em; line-height: 1.3; font-size: 1.05em; }
+.ia-lista .md-titulo.md-t1 { font-size: 1.12em; }

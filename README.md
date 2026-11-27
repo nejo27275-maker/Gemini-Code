@@ -91,6 +91,17 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## A auditoria vai mais fundo: teclado, 320 px e as páginas em uso — v0.80.0
+
+- **Corrigido:** a nota do lance no xadrez, o ícone e os botões de variável das automações, a caixa "Com sombra" e o
+  "⤒" do Design, o foco do teclado na caixa da voz, no nome do Design e no "Abrir…" da Música, e os títulos que
+  pulavam de nível (também nas respostas da IA).
+- **Testes fixos novos:**
+  - 17 estados das páginas (diálogos, resultados, seleção, lance, notas, nós e treino), no celular e no computador,
+    claro e escuro;
+  - o Tab em todas as páginas;
+  - a tela de 320 px.
+
 ## As páginas conferidas num navegador de verdade — v0.79.0
 
 - **Corrigido o que um teste de código não via:**

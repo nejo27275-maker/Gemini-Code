@@ -165,7 +165,7 @@ a.botao { color: inherit; }
 .campo textarea { resize: vertical; min-height: 70px; }
 .aviso { background: #fef3c7; color: #78350f; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
 .variaveis { display: flex; flex-wrap: wrap; gap: 4px; }
-.variaveis button { border: 1px solid var(--borda); border-radius: 999px; background: var(--superficie-2); padding: 2px 8px; font-size: 11px; cursor: pointer; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.variaveis button { border: 1px solid var(--borda); border-radius: 999px; background: var(--superficie-2); min-height: 28px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-family: ui-monospace, Menlo, Consolas, monospace; } /* v0.80.0: 28 px para o toque (era 22) */
 .linha-botoes { display: flex; gap: 6px; flex-wrap: wrap; }
 .passos { list-style: none; margin: 0; padding: 8px 12px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
 .passos li { font-size: 13px; overflow-wrap: anywhere; }
@@ -213,6 +213,11 @@ a.botao { color: inherit; }
   .execucao { left: 0; right: 0; bottom: 0; width: auto; border-radius: 16px 16px 0 0; }
   .com-icone span { display: none; }
   .com-icone { width: 36px; padding: 0; }
-  .titulo { display: none; }
+  /* v0.80.0: no celular o título sai da vista, mas continua para o leitor de tela (display: none tirava o h1) */
+  .titulo { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .barra-acoes { margin-left: 0; }
 }
+
+/* v0.80.0: os títulos da resposta da IA (h2, h3... pela ordem no texto) com tamanho discreto */
+.ia-lista .md-titulo { margin: 0.7em 0 0.3em; line-height: 1.3; font-size: 1.05em; }
+.ia-lista .md-titulo.md-t1 { font-size: 1.12em; }

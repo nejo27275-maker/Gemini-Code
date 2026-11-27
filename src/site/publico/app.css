@@ -55,7 +55,7 @@ button { cursor: pointer; }
 
 /* ---- topo ---- */
 .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; z-index: 2; }
-.marca { display: flex; align-items: center; gap: 10px; letter-spacing: 0.32em; font-size: 12px; text-transform: uppercase; }
+.marca { display: flex; align-items: center; gap: 10px; letter-spacing: 0.32em; font-size: 12px; text-transform: uppercase; margin: 0; font-weight: 400; } /* v0.80.0: o título (h1) da página */
 .marca-ponto {
   width: 9px; height: 9px; border-radius: 50%;
   background: var(--ciano); box-shadow: 0 0 10px var(--ciano), 0 0 22px var(--ciano);
@@ -160,6 +160,7 @@ a.chip { text-decoration: none; display: inline-block; } /* v0.53.0: "Chat" é u
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
 .entrada input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 10px 0; }
+.entrada:focus-within { border-color: var(--ciano); box-shadow: 0 0 0 1px var(--ciano); } /* v0.80.0: o foco do teclado aparece na caixa */
 .entrada input::placeholder { color: var(--texto-fraco); }
 .enviar { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--ciano-fraco); display: grid; place-items: center; }
 .enviar svg { width: 18px; height: 18px; fill: var(--ciano-forte); }

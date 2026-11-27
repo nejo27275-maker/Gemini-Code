@@ -74,7 +74,11 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
   font-weight: 600;
   text-overflow: ellipsis;
 }
-.nome:hover, .nome:focus { border-color: var(--borda); outline: none; background: var(--superficie-2); }
+.nome:hover { border-color: var(--borda); background: var(--superficie-2); }
+/* v0.80.0: o foco do teclado aparece (antes, só um cinza claro igual ao do mouse por cima) */
+.nome:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); background: var(--superficie); }
+/* o título da página, só para o leitor de tela (o nome do design é o que aparece) */
+.so-leitor { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .salvo { color: var(--texto-2); font-size: 12px; white-space: nowrap; }
 .topo-acoes { margin-left: auto; display: flex; gap: 4px; align-items: center; }
 
@@ -230,9 +234,9 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 .aba-conteudo { overflow-y: auto; padding: 10px 12px 24px; flex: 1 1 auto; min-height: 0; }
 .grupo { border-bottom: 1px solid var(--borda); padding: 10px 0; }
 .grupo:last-child { border-bottom: 0; }
-.grupo h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--texto-2); }
+.grupo h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--texto-2); }
 .linha { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
-.linha > label, .linha > .campo-cor { display: flex; align-items: center; gap: 4px; flex: 1 1 70px; min-width: 0; color: var(--texto-2); font-size: 12px; }
+.linha > label, .linha > .campo-cor { display: flex; align-items: center; gap: 4px; flex: 1 1 70px; min-width: 0; min-height: 32px; color: var(--texto-2); font-size: 12px; } /* v0.80.0: 32 px (o "Com sombra" tinha 18) */
 .campo-cor > label { display: flex; align-items: center; gap: 4px; min-width: 0; }
 /* v0.79.0: as caixas de marcar do painel com 18 px, e o rótulo inteiro (32 px de altura) é o alvo do toque */
 .linha input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--acento); cursor: pointer; }
@@ -255,7 +259,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 .alternar button[aria-pressed="true"] { background: var(--acento); color: var(--acento-texto); }
 .alternar button + button { border-left: 1px solid var(--borda); }
 .botoes { display: flex; flex-wrap: wrap; gap: 4px; }
-.botoes .botao { min-height: 32px; padding: 4px 8px; font-size: 12px; }
+.botoes .botao { min-height: 32px; min-width: 32px; padding: 4px 8px; font-size: 12px; } /* v0.80.0: o "⤒" sozinho tinha 23 px */
 .fonte-indisponivel { color: var(--texto-2); }
 .vazio-painel { color: var(--texto-2); font-size: 13px; }
 .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
@@ -401,3 +405,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
   /* telas bem estreitas: o zoom sai (pinça com dois dedos continua) */
   .botao.zoom { display: none; }
 }
+
+/* v0.80.0: os títulos da resposta da IA (h2, h3... pela ordem no texto) com tamanho discreto */
+.ia-mensagens .md-titulo { margin: 0.7em 0 0.3em; line-height: 1.3; font-size: 1.05em; }
+.ia-mensagens .md-titulo.md-t1 { font-size: 1.12em; }

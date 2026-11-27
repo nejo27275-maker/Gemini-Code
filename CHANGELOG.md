@@ -1,3 +1,37 @@
+## 0.80.0 — a auditoria vai mais fundo: o teclado, a tela de 320 px, os títulos e as páginas em uso
+
+Você pediu para continuar de onde parou e deixar perfeito. A auditoria da 0.79.0 olhava as páginas recém-abertas; agora
+ela também abre os diálogos, escolhe, joga, toca e monta, anda pela página só com o Tab e testa a tela de 320 px.
+
+- **O que ela achou e foi corrigido:**
+  - **Xadrez:** a nota do lance ("Ótimo lance!", "?!") tinha 2,9:1 de contraste no claro e 4,4:1 no escuro. Agora as
+    cores das notas têm um tom para cada tema, com pelo menos 4,5:1.
+  - **Automações:**
+    - o "!" branco do nó "Avisar" no âmbar tinha 2,15:1. O ícone de cada nó agora escolhe texto branco ou quase
+      preto, o que der mais contraste com a cor dele;
+    - os botões de variável (`{{agora.data}}`) tinham 22 px de altura e passaram a 28.
+  - **Design:**
+    - a caixa "Com sombra" tinha 18 px de altura e o botão "⤒" 23 px de largura;
+    - o nome do design não mostrava onde estava o foco do teclado;
+    - a página não tinha um título principal, e os grupos do painel pulavam de nível.
+  - **Voz:** a caixa de mensagem não mostrava o foco do teclado, e a página não tinha um título principal.
+  - **Música:** o Tab parava no campo de arquivo invisível do "Abrir…", sem nenhum contorno. Agora o botão mostra o
+    contorno.
+  - **Automações no celular:** o título sumia também para o leitor de tela.
+  - **As respostas da IA:** um "## Título" virava um h4 logo depois do título da página, e o leitor de tela achava que
+    faltavam níveis. Agora os títulos da resposta seguem a ordem que a própria resposta usa, a partir do h2, com o
+    mesmo tamanho na tela.
+  - **Treino:** a vibração era pedida antes de qualquer toque, e o Chrome recusava com um erro no console.
+- **Os testes fixos novos** (num Chromium, pelo motor de navegador do próprio gemini-code):
+  - **`tests/paginasEstados.test.js`:** 17 estados em 4 combinações de tela e tema. Entre eles: o menu de uma
+    conversa, a chave colada no chat, ligar um plugin sensível, o "Testar tudo", um retângulo selecionado, o xadrez
+    depois de um lance, a música com notas, um modelo de automação aberto e o treino rodando;
+  - **`tests/paginasTeclado.test.js`:** o Tab em todas as páginas e na versão web, no computador e no celular. Cada
+    parada precisa estar visível, na tela e com um sinal de foco;
+  - **a auditoria das páginas** ganhou a tela de 320 px, os títulos e as regiões, e passa a contar a camada por cima
+    do fundo (o amarelo da casa do último lance).
+- **Conferido que pegam:** com o verde antigo do xadrez e sem o foco da caixa da voz, os testes novos falham.
+
 ## 0.79.0 — as páginas conferidas num navegador de verdade, e o testar abre o navegador dos prints
 
 Você pediu para melhorar ainda mais, continuar de onde parou e aprimorar o resto. Desta vez, o resto foram as páginas:

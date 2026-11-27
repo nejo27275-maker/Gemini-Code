@@ -387,12 +387,28 @@
     return raiz;
   }
 
-  function montarBloco(b, doc) {
+  // v0.80.0: os títulos do texto da IA seguem os níveis que ELA usou, a partir de h2: o menor nível do texto vira h2, o
+  // seguinte h3, e assim por diante, sem buracos. Antes "## A loja no ar" virava h4 logo depois do h1 da página, e o
+  // leitor de tela achava que faltavam dois níveis. A classe md-t1/md-t2/md-t3 dá o tamanho, que não muda com a tag.
+  function niveisDosTitulos(blocos, base) {
+    const usados = new Set();
+    const andar = (lista) => { for (const b of lista) { if (b.tipo === 'titulo') usados.add(b.nivel); else if (b.tipo === 'citacao') andar(b.blocos); } };
+    andar(blocos);
+    const mapa = new Map();
+    [...usados].sort((a, b) => a - b).forEach((n, i) => mapa.set(n, { tag: Math.min(6, base + i), classe: `md-t${Math.min(3, i + 1)}` }));
+    return mapa;
+  }
+  function montarBloco(b, doc, niveis) {
     const el = (tag, classe) => { const e = doc.createElement(tag); if (classe) e.className = classe; return e; };
     if (b.tipo === 'paragrafo') { const p = el('p'); montarInline(p, b.inline, doc); return p; }
-    if (b.tipo === 'titulo') { const h = el(`h${Math.min(6, b.nivel + 2)}`, 'md-titulo'); montarInline(h, b.inline, doc); return h; }
+    if (b.tipo === 'titulo') {
+      const n = (niveis && niveis.get(b.nivel)) || { tag: Math.min(6, b.nivel + 1), classe: 'md-t3' };
+      const h = el(`h${n.tag}`, `md-titulo ${n.classe}`);
+      montarInline(h, b.inline, doc);
+      return h;
+    }
     if (b.tipo === 'regua') return el('hr');
-    if (b.tipo === 'citacao') { const q = el('blockquote'); for (const x of b.blocos) q.append(montarBloco(x, doc)); return q; }
+    if (b.tipo === 'citacao') { const q = el('blockquote'); for (const x of b.blocos) q.append(montarBloco(x, doc, niveis)); return q; }
     if (b.tipo === 'lista') return montarLista(b, doc);
     if (b.tipo === 'codigo') {
       const caixa = el('div', 'md-codigo');
@@ -433,9 +449,10 @@
   }
 
   /** Blocos -> um fragmento pronto para entrar na página. */
-  function montarMarkdown(blocos, doc = document) {
+  function montarMarkdown(blocos, doc = document, { base = 2 } = {}) {
     const frag = doc.createDocumentFragment();
-    for (const b of blocos) frag.append(montarBloco(b, doc));
+    const niveis = niveisDosTitulos(blocos, Math.max(2, Math.min(6, Number(base) || 2)));
+    for (const b of blocos) frag.append(montarBloco(b, doc, niveis));
     return frag;
   }
 
@@ -988,11 +1005,24 @@
     return linhas;
   }
 
+  // v0.80.0: a cor do texto (branco ou quase preto) com mais contraste sobre um fundo "#rrggbb" (WCAG). Usada nos
+  // números das faixas da Música e nos ícones dos nós das Automações, que têm uma cor por tipo.
+  function luminancia(hex) {
+    const n = parseInt(String(hex).slice(1, 7), 16);
+    if (!/^#[0-9a-f]{6}$/i.test(String(hex)) || !Number.isFinite(n)) return 0;
+    const canal = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * canal((n >> 16) & 255) + 0.7152 * canal((n >> 8) & 255) + 0.0722 * canal(n & 255);
+  }
+  function textoSobre(hex) {
+    const l = luminancia(hex);
+    return (1.05 / (l + 0.05)) >= ((l + 0.05) / (luminancia('#111111') + 0.05)) ? '#ffffff' : '#111111';
+  }
+
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
-    cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo,
+    cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
   });
 })();

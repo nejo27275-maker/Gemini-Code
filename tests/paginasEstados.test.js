@@ -1,0 +1,170 @@
+'use strict';
+// v0.80.0: a auditoria (tests/auditoriaPagina.js) em estados que só aparecem depois de mexer na página, num Chrome/Chromium
+// de verdade, no celular e no computador, nos temas claro e escuro, e o teclado em todas as páginas:
+//   - os estados: a conversa aberta na voz, o menu de uma conversa e a chave colada no chat, ligar um plugin sensível,
+//     o "Testar tudo" com os quatro resultados, um retângulo selecionado no Design, o xadrez depois de um lance e nas
+//     abas, a música com notas e nas abas, os modelos e um modelo aberto (com um nó escolhido) nas Automações, e o
+//     treino montado, rodando e o de futebol. Cada um num navegador limpo (sem o que outro estado guardou);
+//   - o teclado está em tests/paginasTeclado.test.js (roda em paralelo).
+// O que estes testes acharam na 0.80.0: as notas do lance no xadrez ("Ótimo lance!" com 2,9:1), o "!" branco no âmbar
+// dos nós (2,15:1) e os botões de variável (22 px) nas Automações, a caixa "Com sombra" (18 px) e o "⤒" (23 px) no
+// Design, e a caixa de mensagem da voz e o nome do Design sem sinal de foco.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-estados-'));
+process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;
+fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { Navegador, acharNavegador } = require('../src/navegador');
+const A = require('./auditoriaPagina');
+
+const CHROME = acharNavegador();
+const pular = CHROME ? false : 'nenhum Chrome/Chromium instalado';
+test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
+
+const URI = 'mongodb+srv://joao:' + 'Senh4' + 'Forte9@cluster0.ab1cd.mongodb.net/loja';
+
+/** O site com um agente e um "Testar tudo" de mentira, num projeto com duas chaves. */
+async function subirSite(t) {
+  const site = require('../src/site/servidor');
+  const projeto = path.join(fs.mkdtempSync(path.join(HOME, 'p-')), 'loja');
+  fs.mkdirSync(path.join(projeto, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(projeto, '.env.example'), 'MONGODB_URI=\nSTRIPE_SECRET_KEY=\n');
+  fs.writeFileSync(path.join(projeto, 'src', 'app.js'), 'process.env.MONGODB_URI; process.env.STRIPE_SECRET_KEY;\n');
+  const conversar = async (texto, { historico, onText }) => {
+    const final = 'Pronto: a loja responde em `/produtos`.';
+    onText(final);
+    return { texto: final, historico: [...historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: final }] }] };
+  };
+  const testarTudo = async () => [
+    { estado: 'ok', nome: 'Internet', texto: 'funcionando' },
+    { estado: 'aviso', nome: 'Chave guardada', texto: 'sem senha', dica: 'para cifrar com uma senha: gemini-code config set-passphrase' },
+    { estado: 'falhou', nome: 'Google', texto: 'a entrada no Google acabou', dica: 'entre de novo: gemini-code google entrar' },
+    { estado: 'pulado', nome: 'Notificação', texto: 'não testada', dica: 'marque "Mandar uma notificação de teste" e teste de novo' },
+  ];
+  const s = site.criarServidorSite({ conversar, testarTudo, pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  return s;
+}
+
+// cada estado: a página e o que fazer nela (ses = a sessão de tests/auditoriaPagina.js; tela = a tela emulada)
+const clicar = (seletor) => `document.querySelector(${JSON.stringify(seletor)}).click()`;
+const ESTADOS = [
+  ['/', 'a conversa aberta', async (ses) => { await ses.js(clicar('#btn-historico')); }],
+  ['/chat', 'o menu de uma conversa', async (ses, tela) => {
+    if (tela.mobile) { await ses.js(clicar('#btn-conversas')); await A.dormir(350); }
+    await ses.esperar('Boolean(document.querySelector("#lista-conversas .menu-conversa"))');
+    await ses.js(clicar('#lista-conversas .menu-conversa'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conversa[open]"))');
+  }],
+  ['/chat', 'a chave colada', async (ses) => {
+    await ses.esperar('!document.getElementById("texto").disabled');
+    await ses.js(`(() => { document.getElementById('texto').value = ${JSON.stringify(`usa o banco ${URI}`)}; document.getElementById('form').requestSubmit(); })()`);
+    await ses.esperar('Boolean(document.querySelector("#dlg-segredo[open]"))');
+  }],
+  ['/plugins', 'ligar um plugin sensível', async (ses) => {
+    await ses.esperar('[...document.querySelectorAll(".selo-sensivel")].length > 0');
+    await ses.js(`[...document.querySelectorAll('[aria-label^="Ligar "]')].find((b) => { const item = b.closest('li') || b.parentElement.parentElement; return item && item.querySelector('.selo-sensivel'); }).click()`);
+    await ses.esperar('Boolean(document.querySelector("#dlg-sensivel[open]"))');
+  }],
+  ['/chaves', 'o "Testar tudo" com os quatro resultados', async (ses) => {
+    await ses.js(`document.getElementById('form-testar').requestSubmit()`);
+    await ses.esperar('document.querySelectorAll(".resultados .res").length >= 4');
+    await ses.js(`document.querySelector('.resultados').scrollIntoView()`);
+  }],
+  ['/design', 'um retângulo selecionado', async (ses) => {
+    await ses.tecla('r', 'KeyR', 82, { text: 'r' });
+    const c = await ses.js(`(() => { const r = document.getElementById('tela').getBoundingClientRect(); return { x: r.x + r.width * 0.35, y: r.y + r.height * 0.3 }; })()`);
+    await ses.mouse('mouseMoved', c.x, c.y, 0);
+    await ses.mouse('mousePressed', c.x, c.y, 1);
+    for (let i = 1; i <= 4; i++) await ses.mouse('mouseMoved', c.x + i * 15, c.y + i * 12, 1);
+    await ses.mouse('mouseReleased', c.x + 60, c.y + 48, 0);
+    await ses.esperar('[...document.querySelectorAll(".grupo h2")].some((h) => /Aparência/.test(h.textContent))');
+  }],
+  ['/xadrez', 'depois de um lance', async (ses) => {
+    const casa = (n) => `[...document.querySelectorAll('[data-casa]')].find((b) => /^${n}:/.test(b.getAttribute('aria-label'))).click()`;
+    await ses.esperar(`[...document.querySelectorAll('[data-casa]')].length === 64`);
+    await ses.js(casa('e2'));
+    await A.dormir(150);
+    await ses.js(casa('e4'));
+    await ses.esperar('Boolean(document.querySelector(".professor .rotulo"))', 20000);
+    await A.dormir(1500); // a resposta da máquina
+  }],
+  ['/xadrez', 'a aba Problemas', async (ses) => { await ses.js(`[...document.querySelectorAll('[role=tab]')].find((x) => /Problemas/.test(x.textContent)).click()`); }],
+  ['/xadrez', 'a aba Lições', async (ses) => { await ses.js(`[...document.querySelectorAll('[role=tab]')].find((x) => /Lições/.test(x.textContent)).click()`); }],
+  ['/musica', 'com notas', async (ses) => {
+    await ses.esperar('document.querySelectorAll("#grade .celula").length > 80');
+    for (const i of [3, 20, 40, 75]) { await ses.js(`document.querySelectorAll('#grade .celula')[${i}].click()`); await A.dormir(60); }
+  }],
+  ['/musica', 'copiar instrumento', async (ses) => { await ses.js(clicar('#aba-copiar')); }],
+  ['/musica', 'ver música', async (ses) => { await ses.js(clicar('#aba-ver')); }],
+  ['/automacoes', 'os modelos', async (ses) => { await ses.js(clicar('#btn-nova')); await ses.esperar('Boolean(document.querySelector("#dlg-nova[open]"))'); }],
+  ['/automacoes', 'um modelo aberto com um nó escolhido', async (ses) => {
+    await ses.js(clicar('#btn-nova'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-nova[open] #lista-modelos button"))');
+    await ses.js(clicar('#lista-modelos button'));
+    await ses.esperar('Boolean(document.querySelector("#nos .no"))');
+    await ses.js(clicar('#nos .no'));
+    await ses.esperar('!document.getElementById("painel").hidden');
+  }],
+  ['/treino', 'o treino montado', async (ses) => { await ses.js(clicar('#btn-ac-montar')); await ses.esperar('!document.getElementById("vista-plano").hidden'); }],
+  ['/treino', 'o treino rodando', async (ses) => {
+    await ses.js(clicar('#btn-ac-montar'));
+    await ses.esperar('!document.getElementById("vista-plano").hidden');
+    await ses.js(clicar('#btn-comecar'));
+    await ses.esperar('!document.getElementById("vista-academia").hidden || !document.getElementById("vista-aovivo").hidden');
+  }],
+  ['/treino', 'o treino de futebol', async (ses) => {
+    await ses.js(clicar('#aba-treinador'));
+    await ses.js(clicar('#btn-montar'));
+    await ses.esperar('!document.getElementById("vista-plano").hidden');
+  }],
+];
+const COMBINACOES = [[A.TELAS.celular, 'light'], [A.TELAS.celular, 'dark'], [A.TELAS.computador, 'light'], [A.TELAS.computador, 'dark']];
+
+test('estados das páginas num navegador de verdade: diálogos, resultados, seleção, lance, notas, nós e treino, no celular e no computador, claro e escuro', { skip: pular, timeout: 420000 }, async (t) => {
+  const s = await subirSite(t);
+  // uma conversa guardada, para o menu da conversa
+  {
+    const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
+    await nav.iniciar();
+    try {
+      const ses = A.criarSessao(nav);
+      await ses.abrir(s.endereco('/chat'));
+      await ses.esperar('!document.getElementById("texto").disabled');
+      await ses.js(`(() => { document.getElementById('texto').value = 'põe a loja no ar'; document.getElementById('form').requestSubmit(); })()`);
+      await ses.esperar('document.body.innerText.includes("a loja responde")');
+    } finally {
+      await nav.fechar();
+    }
+  }
+  const origem = `http://127.0.0.1:${s.servidor.address().port}`;
+  for (const [tela, tema] of COMBINACOES) {
+    const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
+    await nav.iniciar();
+    try {
+      const ses = A.criarSessao(nav);
+      ses.mouse = (type, x, y, buttons) => nav.enviar('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1, pointerType: 'mouse' });
+      await ses.emular(tela, tema);
+      for (const [pagina, nome, fazer] of ESTADOS) {
+        // cada estado começa limpo: o treino, a música e o design guardam o que a pessoa fez (a chave da sessão volta
+        // pelo fragmento do endereço)
+        await ses.abrir('about:blank', { espera: 0 });
+        await nav.enviar('Storage.clearDataForOrigin', { origin: origem, storageTypes: 'all' });
+        await ses.abrir(s.endereco(pagina));
+        await fazer(ses, tela);
+        await A.dormir(300);
+        const achados = await ses.problemas();
+        assert.deepEqual(achados, [], `${tela.nome}/${tema} ${pagina} (${nome}):\n  - ${achados.join('\n  - ')}`);
+      }
+    } finally {
+      await nav.fechar();
+    }
+  }
+});

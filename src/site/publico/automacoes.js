@@ -274,6 +274,8 @@
     el.style.top = `${n.y}px`;
     const icone = h('span', { class: 'no-icone', texto: v.icone, 'aria-hidden': 'true' });
     icone.style.background = v.cor;
+    // v0.80.0: branco ou quase preto, o que tiver mais contraste (o "!" branco no âmbar tinha 2,15:1)
+    if (G && G.textoSobre) icone.style.color = G.textoSobre(v.cor);
     el.append(h('div', { class: 'no-topo' }, icone, h('span', { class: 'no-tipo', texto: tipoNome(n.tipo) }), h('span', { class: 'no-id', texto: n.id })));
     el.append(h('div', { class: 'no-corpo', texto: resumoDoNo(n) }));
     if (r) el.append(h('div', { class: `no-resultado ${r.ok ? 'ok' : 'falhou'}`, texto: `${r.ok ? '✓' : '✗'} ${curto(r.ok ? r.resumo || 'ok' : r.erro, 90)}` }));

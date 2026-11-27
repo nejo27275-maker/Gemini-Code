@@ -37,15 +37,7 @@
 
   const CORES = ['#7c3aed', '#db2777', '#0891b2', '#16a34a', '#ea580c', '#ca8a04', '#2563eb', '#9333ea'];
   // v0.79.0: o número da faixa em branco ou quase preto, o que tiver mais contraste com a cor dela (todas passam de 4,5:1)
-  const luminancia = (hex) => {
-    const n = parseInt(hex.slice(1), 16);
-    const canal = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-    return 0.2126 * canal((n >> 16) & 255) + 0.7152 * canal((n >> 8) & 255) + 0.0722 * canal(n & 255);
-  };
-  const textoSobre = (hex) => {
-    const l = luminancia(hex);
-    return (1.05 / (l + 0.05)) >= ((l + 0.05) / (luminancia('#111111') + 0.05)) ? '#ffffff' : '#111111';
-  };
+  const textoSobre = (hex) => (G && G.textoSobre ? G.textoSobre(hex) : '#ffffff');
   const CHAVE = 'gc-musica-atual';
   const MAX_ARQUIVO_AUDIO = 60 * 1024 * 1024;
   const est = {

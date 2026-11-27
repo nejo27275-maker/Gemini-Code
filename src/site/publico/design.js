@@ -1135,7 +1135,8 @@
   // ---------------------------------------------------------------------------
   // Painel de propriedades
   // ---------------------------------------------------------------------------
-  const grupo = (titulo, ...filhos) => h('div', { class: 'grupo' }, titulo ? h('h3', { texto: titulo }) : null, ...filhos);
+  // v0.80.0: h2 (era h3): o painel fica logo abaixo do h1 da página, sem pular nível
+  const grupo = (titulo, ...filhos) => h('div', { class: 'grupo' }, titulo ? h('h2', { texto: titulo }) : null, ...filhos);
   const linha = (...filhos) => h('div', { class: 'linha' }, ...filhos);
   function numero(rotulo, valor, aoMudar, { min, max, passo = 1, titulo } = {}) {
     const inp = h('input', { type: 'number', value: String(arred(valor)), step: String(passo), title: titulo || rotulo, ...(min !== undefined ? { min: String(min) } : {}), ...(max !== undefined ? { max: String(max) } : {}) });

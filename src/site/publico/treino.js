@@ -474,7 +474,8 @@
     if (est.voz && G && G.podeFalar()) G.falar(texto);
   }
   function vibrar(padrao) {
-    try { if (navigator.vibrate) navigator.vibrate(padrao); } catch { /* sem vibração */ }
+    // v0.80.0: só depois de a pessoa tocar na página (antes disso o Chrome recusa a vibração e avisa no console)
+    try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(padrao); } catch { /* sem vibração */ }
   }
   let trava = null;
   async function manterTelaAcesa(sim) {
