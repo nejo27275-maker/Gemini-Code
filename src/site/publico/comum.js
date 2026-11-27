@@ -29,14 +29,90 @@
     navigator.serviceWorker.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
   }
 
-  function criarApi(token) {
-    return (caminho, corpo, { signal } = {}) => fetch(caminho, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify(corpo || {}),
-      cache: 'no-store',
-      ...(signal ? { signal } : {}),
+  // ---------------------------------------------------------------------------
+  // v0.82.0: o site fora do ar ou aberto de novo. O Android fecha o Termux para poupar bateria, e a página (ou o app
+  // instalado, que vem do cache) continua aberta: cada pedido falhava com o "Failed to fetch" do navegador, em inglês,
+  // ou com "HTTP 401" depois de o site ser aberto de novo (com outra chave). Agora uma faixa fixa diz o que houve e o
+  // comando desta página, e quem chamou recebe o erro em português. O "Parar" (AbortError) passa como antes.
+  // ---------------------------------------------------------------------------
+  const COMANDO_DA_PAGINA = Object.freeze({
+    '/xadrez': 'gemini-code xadrez', '/biblia': 'gemini-code biblia', '/automacoes': 'gemini-code automacao', '/dia': 'gemini-code dia',
+    '/chaves': 'gemini-code chaves', '/treino': 'gemini-code treino', '/musica': 'gemini-code musica', '/design': 'gemini-code design',
+  });
+  const SEM_SERVIDOR = 'sem conexão com o gemini-code (o Termux com o site foi fechado?)';
+  const CAIU_NO_MEIO = 'a conexão com o gemini-code caiu no meio da resposta (o Termux foi fechado?)';
+  const comandoDaPagina = () => COMANDO_DA_PAGINA[location.pathname] || 'gemini-code site --abrir';
+  /** A faixa fixa: tipo "servidor" (não responde) ou "sessao" (a página é de uma vez anterior do site). Uma só por vez. */
+  function avisoDoServidor(tipo) {
+    if (typeof document === 'undefined' || !document.body) return;
+    const antiga = document.querySelector('.aviso-servidor');
+    if (antiga) {
+      if (antiga.dataset.tipo === tipo || antiga.dataset.tipo === 'sessao') return;
+      antiga.remove();
+    }
+    const criarEl = (tag, texto) => { const e = document.createElement(tag); if (texto) e.textContent = texto; return e; };
+    const faixa = criarEl('div');
+    faixa.className = 'aviso-servidor';
+    faixa.dataset.tipo = tipo;
+    faixa.setAttribute('role', 'alert');
+    // o estilo vai pelo CSSOM (a CSP barra style="..."), igual em todas as páginas e nos dois temas
+    Object.assign(faixa.style, {
+      position: 'fixed', left: '12px', right: '12px', bottom: '12px', zIndex: '2147483000', display: 'flex', flexWrap: 'wrap',
+      alignItems: 'center', gap: '8px 10px', padding: '12px 14px', borderRadius: '14px', border: '0', background: '#111827', color: '#ffffff',
+      font: '14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', boxShadow: '0 8px 28px rgba(0, 0, 0, 0.35)',
     });
+    const texto = criarEl('span', tipo === 'sessao'
+      ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No Termux, rode: ${comandoDaPagina()}`
+      : `O gemini-code não está rodando neste aparelho. Abra o Termux e rode: ${comandoDaPagina()}`);
+    texto.style.flex = '1 1 220px';
+    faixa.append(texto);
+    const estiloBotao = (b) => Object.assign(b.style, {
+      minHeight: '36px', padding: '6px 12px', borderRadius: '10px', border: '1px solid rgba(255, 255, 255, 0.55)', background: 'transparent',
+      color: '#ffffff', font: 'inherit', fontWeight: '600', cursor: 'pointer', textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
+    });
+    if (/android/i.test(navigator.userAgent || '')) {
+      const abrir = criarEl('a', 'Abrir o Termux');
+      abrir.href = 'intent:#Intent;package=com.termux;end';
+      estiloBotao(abrir);
+      faixa.append(abrir);
+    }
+    const denovo = criarEl('button', 'Tentar de novo');
+    denovo.type = 'button';
+    denovo.addEventListener('click', () => location.reload());
+    estiloBotao(denovo);
+    const fechar = criarEl('button', '✕');
+    fechar.type = 'button';
+    fechar.setAttribute('aria-label', 'Fechar o aviso');
+    fechar.title = 'Fechar o aviso';
+    fechar.addEventListener('click', () => faixa.remove());
+    estiloBotao(fechar);
+    faixa.append(denovo, fechar);
+    document.body.append(faixa);
+  }
+  function criarApi(token) {
+    return async (caminho, corpo, { signal } = {}) => {
+      let r;
+      try {
+        r = await fetch(caminho, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify(corpo || {}),
+          cache: 'no-store',
+          ...(signal ? { signal } : {}),
+        });
+      } catch (e) {
+        if ((e && e.name === 'AbortError') || (signal && signal.aborted)) throw e;
+        avisoDoServidor('servidor');
+        throw Object.assign(new Error(SEM_SERVIDOR), { semServidor: true });
+      }
+      if (r.status === 401) avisoDoServidor('sessao');
+      else {
+        // respondeu: se a faixa de "não está rodando" estava aberta, o site voltou
+        const faixa = typeof document !== 'undefined' && document.querySelector('.aviso-servidor[data-tipo="servidor"]');
+        if (faixa) faixa.remove();
+      }
+      return r;
+    };
   }
 
   /** Os eventos da conversa, um JSON por linha, conforme chegam. */
@@ -45,7 +121,15 @@
     const dec = new TextDecoder();
     let buf = '';
     for (;;) {
-      const { value, done } = await leitor.read();
+      let parte;
+      try { parte = await leitor.read(); } catch (e) {
+        // v0.82.0: a conexão caiu no meio da resposta (o Android fechou o Termux): em português e com a faixa, em vez do
+        // "network error" do navegador. O "Parar" (AbortError) passa como antes.
+        if (e && e.name === 'AbortError') throw e;
+        avisoDoServidor('servidor');
+        throw Object.assign(new Error(CAIU_NO_MEIO), { semServidor: true });
+      }
+      const { value, done } = parte;
       if (done) break;
       buf += dec.decode(value, { stream: true });
       let i;
@@ -1024,5 +1108,6 @@
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR,
   });
 })();

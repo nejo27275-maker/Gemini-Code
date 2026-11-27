@@ -1350,10 +1350,11 @@
     timerSalvar = setTimeout(() => salvarAgora(), 1500);
   }
   async function chamar(caminho, corpo) {
-    let res;
-    try { res = await api(caminho, corpo); } catch { semServidor(); throw new Error('o gemini-code não está respondendo'); }
+    // v0.82.0: sem o servidor ou com a chave de antes, a faixa de comum.js (criarApi) já avisou, com o comando desta
+    // página; aqui só o erro para quem chamou
+    const res = await api(caminho, corpo);
     const j = await res.json().catch(() => ({}));
-    if (res.status === 401) { semToken(); throw new Error(j.erro || 'sem a chave da sessão'); }
+    if (res.status === 401) throw new Error(j.erro || 'sem a chave da sessão');
     if (!res.ok) throw Object.assign(new Error(j.erro || `HTTP ${res.status}`), { conflito: Boolean(j.conflito), status: res.status });
     return j;
   }
@@ -1768,13 +1769,7 @@
   // ---------------------------------------------------------------------------
   // Começo
   // ---------------------------------------------------------------------------
-  function semServidor() {
-    if (document.querySelector('.aviso-servidor')) return;
-    document.body.append(h('div', { class: 'aviso-servidor', role: 'alert' },
-      h('span', { texto: 'O gemini-code não está rodando neste aparelho. Abra o Termux e rode: gemini-code design' }),
-      /android/i.test(navigator.userAgent) ? h('a', { class: 'botao', href: 'intent:#Intent;package=com.termux;end', texto: 'Abrir o Termux' }) : null,
-      h('button', { class: 'botao', type: 'button', texto: 'Tentar de novo', onclick: () => location.reload() })));
-  }
+  // a página aberta sem a chave da execução (a falta do servidor e a chave antiga são a faixa de comum.js)
   function semToken() {
     if (document.querySelector('.aviso-servidor')) return;
     document.body.append(h('div', { class: 'aviso-servidor', role: 'alert' }, h('span', { texto: 'Abra pelo endereço que o terminal mostrou (o gemini-code foi aberto de novo e o endereço mudou).' })));

@@ -1,3 +1,37 @@
+## 0.82.0 — o site fora do ar ou aberto de novo: um aviso claro em todas as páginas
+
+Você pediu para continuar e melhorar ainda mais. Desta vez, o que acontece com a página aberta quando o Termux fecha (o
+Android fecha para poupar bateria) ou quando o gemini-code é aberto de novo.
+
+- **Um aviso em todas as páginas:** antes, só o Design avisava. Nas outras, cada botão dava "Failed to fetch" (em
+  inglês) ou "HTTP 401". Agora toda página que fala com o gemini-code mostra uma faixa embaixo:
+  - **o Termux foi fechado:** "O gemini-code não está rodando neste aparelho. Abra o Termux e rode:", com o comando
+    daquela página (`gemini-code chaves` na página Chaves, `gemini-code dia` no Meu dia, `gemini-code site --abrir` no
+    chat);
+  - **o gemini-code foi aberto de novo** (a chave mudou): "Esta página é de uma vez anterior do site", com o comando que
+    abre o endereço novo;
+  - **os botões:** "Abrir o Termux" (no Android), "Tentar de novo" e "✕". Quando o site volta, a faixa some sozinha no
+    próximo pedido que dá certo;
+  - **o xadrez e a música** funcionam sem o servidor e não mostram nada;
+  - **o leitor de tela** anuncia a faixa, e ela passa na auditoria das páginas (contraste, toques, nomes).
+- **O Termux fechado no meio de uma resposta:** antes, o chat mostrava "network error". Agora diz "a conexão com o
+  gemini-code caiu no meio da resposta (o Termux foi fechado?)" e mostra a mesma faixa.
+- **O navegador do agente e o print dizem por que um site não abriu:**
+  - **antes:** um site parado virava a página "Bloqueado pelo gemini-code: connect ECONNREFUSED". Parecia que o
+    gemini-code tinha barrado, e o `print_site` fotografava essa página;
+  - **agora:** "127.0.0.1:3000 recusou a conexão: nada está rodando nesse endereço (o servidor está parado?)", "o
+    endereço loja.invalid não existe" ou "sem internet". Nenhum print sai de uma página de erro, e o agente não lê a
+    página de erro do Chrome (em inglês);
+  - **o que a regra barra** (a rede local, outro site no print) continua "Bloqueado", como antes.
+- **Os testes novos:**
+  - o site parado com o app instalado: cada página vem do cache e mostra a faixa certa;
+  - o mesmo site de volta, e um novo na mesma porta (outra chave);
+  - o Termux fechado no meio de uma resposta;
+  - o proxy: um destino fora do ar dá erro de rede, e o que a regra barra continua 403;
+  - o motivo em português, o navegador e o print de um servidor parado.
+- **Conferido que pegam:** com o proxy antigo, o teste do app falha logo na primeira página; com o leitor antigo da
+  resposta, ele falha no "caiu no meio da resposta".
+
 ## 0.81.0 — o que o leitor de tela e o controle por voz usam, conferido em todas as páginas
 
 Você pediu para continuar e melhorar ainda mais. A auditoria passou a conferir também o que os leitores de tela

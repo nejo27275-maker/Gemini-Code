@@ -144,7 +144,8 @@ async function tirarPrints({ arquivo, url, telas = ['celular'], temas = ['claro'
         const t = TELAS[tela];
         await nav.emular({ ...t, tema });
         const r = await nav.abrir(alvo);
-        if (r && r.errorText) { falhou = `a página não carregou (${r.errorText})`; break; }
+        // v0.82.0: um servidor parado é "não carregou: nada rodando" (antes saía o print da página de erro do proxy)
+        if (r && r.errorText) { falhou = `a página não carregou (${r.motivo || r.errorText})`; break; }
         await dormir(deps.esperaMs !== undefined ? deps.esperaMs : ESPERA_MS);
         const png = await nav.printCompleto({ paginaInteira: paginaInteira === true });
         const caminho = gravarNovo(pasta, `${base}-${tela}-${tema}`, png);

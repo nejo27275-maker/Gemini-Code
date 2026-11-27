@@ -119,6 +119,17 @@ function criarFerramenta({
 
   async function retrato(maxChars, prefixo = '') {
     const r = (await nav.retrato()) || {};
+    // v0.82.0: a página de erro do próprio Chrome (em inglês, e "didn't send any data" para um servidor parado) não tem
+    // nada do site: no lugar dela vai o motivo que o proxy viu (nada rodando na porta, o endereço não existe)
+    const motivo = /^chrome-error:/i.test(String(r.url || '')) && nav.motivoRecente ? nav.motivoRecente() : '';
+    if (motivo) {
+      const avisos = nav.tirarAvisos();
+      return [
+        prefixo || `Aviso: a página não carregou (${motivo}).`,
+        ...(avisos.length ? ['Avisos:', ...avisos.map((a) => `- ${a}`)] : []),
+        '[browser] está aberta a página de erro do próprio navegador: nada do site para ler. Confira o endereço (ou se o servidor está rodando) e abra de novo.',
+      ].join('\n');
+    }
     let texto = semControlesInvisiveis(String(r.texto || ''));
     if (!texto.trim()) texto = '(a página não tem texto)';
     if (texto.length > maxChars) {
@@ -167,7 +178,8 @@ function criarFerramenta({
       }
       await garantirNavegador(cfg);
       const r = await nav.abrir(url.href);
-      return retrato(maxChars, r && r.errorText ? `Aviso: a página não carregou (${r.errorText}).` : '');
+      // v0.82.0: o motivo de verdade (nada rodando na porta, o endereço não existe), quando o proxy sabe
+      return retrato(maxChars, r && r.errorText ? `Aviso: a página não carregou (${r.motivo || r.errorText}).` : '');
     }
 
     if (!nav || nav.fechado) return 'Nenhuma página aberta. Use a ação "abrir" com uma URL.';

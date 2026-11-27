@@ -16,7 +16,9 @@ No Chrome: menu ⋮ › **Instalar app** (ou "Adicionar à tela inicial").
   automações têm o desenho deles.
 - O manifesto, os ícones e o service worker vêm do próprio gemini-code.
 - **Com o gemini-code desligado,** o app ainda abre (as páginas ficam guardadas) e mostra como ligar: o botão
-  **Abrir o Termux** e o comando.
+  **Abrir o Termux** e o comando. Desde a v0.82.0 o aviso está em todas as páginas que falam com o gemini-code, com o
+  comando daquela página (o xadrez e a música funcionam sem ele). Se o gemini-code foi aberto de novo, o aviso diz que
+  a página é de antes e qual comando abre o endereço novo.
 - **A chave da execução** fica guardada só neste endereço, para o app instalado conversar enquanto o mesmo
   gemini-code estiver rodando. Quando o gemini-code abre de novo, a chave muda: abra pelo Termux ou pelo atalho.
 

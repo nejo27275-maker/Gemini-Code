@@ -105,13 +105,46 @@ function conectarConferido(host, porta, permitirLocal) {
   });
 }
 
+/** v0.82.0: "host:porta" de um destino (minúsculo; IPv6 entre colchetes), a mesma chave no proxy e no Navegador. */
+function chaveDoDestino(host, porta) {
+  const h = String(host || '').replace(/^\[|\]$/g, '').toLowerCase();
+  return `${h.includes(':') ? `[${h}]` : h}:${porta}`;
+}
+
+/**
+ * v0.82.0: por que o destino não respondeu, em português, pelo código do erro do Node (nunca o texto do sistema). O
+ * endereço vem da página: só letras, números e . - : [ ] _, no máximo 260 caracteres.
+ */
+function motivoDeRede(destino, err) {
+  const a = String(destino || '').replace(/[^\w.:[\]-]/g, '').slice(0, 260) || 'o site';
+  const host = a.replace(/:\d+$/, '');
+  const codigo = err && typeof err.code === 'string' ? err.code : '';
+  switch (codigo) {
+    case 'ECONNREFUSED': return `${a} recusou a conexão: nada está rodando nesse endereço (o servidor está parado?)`;
+    case 'ENOTFOUND': return `o endereço ${host} não existe (confira se está escrito certo)`;
+    case 'EAI_AGAIN': return `não deu para achar ${host} agora (sem internet?)`;
+    case 'ETIMEDOUT': case 'EHOSTUNREACH': case 'ENETUNREACH': case 'EHOSTDOWN': case 'ENETDOWN':
+      return `${a} não respondeu (sem internet, ou o site está fora do ar)`;
+    case 'ECONNRESET': case 'EPIPE': return `${a} fechou a conexão antes de responder`;
+    case 'EAFNOSUPPORT': if (a.startsWith('[')) return `${a} não dá para alcançar daqui (este aparelho está sem IPv6)`; break;
+    default: break;
+  }
+  return `${a} não respondeu${/^E[A-Z_]{2,30}$/.test(codigo) ? ` (${codigo})` : ''}`;
+}
+
 /**
  * @param {object} [o]
+ * @param {(destino: string, err: Error) => void} [o.aoFalhar] v0.82.0: o destino ("host:porta") não respondeu (não é
+ *   o que a regra barrou: esse vai para `aoBloquear`)
  * @param {string[]} [o.apenas] v0.76.0: só estes destinos ("host:porta"); qualquer outro é recusado (o navegador do
  *   print_site chega só no servidor do site que está fotografando, nem na internet)
  */
-function criarProxy({ permitirLocal = false, aoBloquear = () => {}, apenas = null } = {}) {
-  const recusar = (host, err) => { if (err && (err.code === 'ERR_DESTINO_PRIVADO' || err.code === 'ERR_FORA_DA_LISTA')) aoBloquear(host, err.message); };
+function criarProxy({ permitirLocal = false, aoBloquear = () => {}, aoFalhar = () => {}, apenas = null } = {}) {
+  const barrado = (err) => Boolean(err && (err.code === 'ERR_DESTINO_PRIVADO' || err.code === 'ERR_FORA_DA_LISTA'));
+  const recusar = (host, porta, err) => {
+    if (barrado(err)) aoBloquear(host, err.message);
+    else aoFalhar(chaveDoDestino(host, porta), err);
+  };
   // Todas as conexões (do navegador e as de saída), para `encerrar` não deixar nenhuma prendendo o processo.
   const conexoes = new Set();
   const guardar = (s) => { conexoes.add(s); s.once('close', () => conexoes.delete(s)); return s; };
@@ -145,9 +178,16 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, apenas = nul
       res.on('close', () => { if (!res.writableFinished) ida.destroy(); });
       req.pipe(ida);
     }, (err) => {
-      recusar(alvo.hostname, err);
-      res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end(`Bloqueado pelo gemini-code: ${err.message}.`);
+      recusar(alvo.hostname, porta, err);
+      if (barrado(err)) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
+        res.end(`Bloqueado pelo gemini-code: ${err.message}.`);
+        return;
+      }
+      // v0.82.0: o destino não respondeu (recusou, não existe, demorou). Para o navegador, um erro de rede, como sem
+      // proxy. A página "Bloqueado pelo gemini-code: connect ECONNREFUSED" fazia o print_site fotografar um erro de um
+      // servidor parado, o browser dizer "bloqueado" a quem só estava fora do ar, e o service worker não usar o cache.
+      res.destroy();
     });
   });
   servidor.on('connect', (req, cliente, cabeca) => {
@@ -162,8 +202,9 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, apenas = nul
       destino.pipe(cliente);
       cliente.pipe(destino);
     }, (err) => {
-      recusar(m[1].replace(/^\[|\]$/g, ''), err);
-      cliente.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      recusar(m[1].replace(/^\[|\]$/g, ''), Number(m[2]), err);
+      // v0.82.0: 403 só para o que a regra barrou; o destino que não respondeu é 502 (o túnel não abriu)
+      cliente.end(barrado(err) ? 'HTTP/1.1 403 Forbidden\r\n\r\n' : 'HTTP/1.1 502 Bad Gateway\r\n\r\n');
     });
   });
   servidor.on('connection', guardar);
@@ -313,6 +354,7 @@ class Navegador {
     this.permitirLocal = permitirLocal;
     this.apenas = apenas; // v0.76.0: só estes "host:porta" (o print_site)
     this.erros = []; // v0.76.0: os erros da página (console, exceção, recurso que não carregou)
+    this.falhas = new Map(); // v0.82.0: "host:porta" → por que não respondeu (os últimos 20 destinos)
     this.visivel = visivel; // v0.47.0: com janela (a pessoa entra na conta ou resolve uma verificação humana ali)
     this.navegacaoBarrada = navegacaoBarrada;
     this.avisos = [];
@@ -336,6 +378,11 @@ class Navegador {
     this.proxy = criarProxy({
       permitirLocal: this.permitirLocal, apenas: this.apenas,
       aoBloquear: (host, motivo) => this.aviso(this.apenas ? `Bloqueado: ${motivo} (o navegador do print só abre o site do projeto).` : `Bloqueado: ${motivo} (o navegador não acessa a rede local).`),
+      aoFalhar: (destino, err) => {
+        this.falhas.delete(destino);
+        this.falhas.set(destino, motivoDeRede(destino, err));
+        if (this.falhas.size > 20) this.falhas.delete(this.falhas.keys().next().value);
+      },
     });
     await new Promise((ok, falha) => { this.proxy.once('error', falha); this.proxy.listen(0, '127.0.0.1', ok); });
     this.perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-navegador-'));
@@ -464,6 +511,7 @@ class Navegador {
   /** Roda a ação e espera a página assentar (carregamento que ela tenha disparado). */
   async eEsperar(acao) {
     const antes = this.navegacoes;
+    this.falhas.clear(); // v0.82.0: só o que não respondeu durante esta ação
     await acao();
     const inicio = Date.now();
     while (Date.now() - inicio < 400 && this.navegacoes === antes && !this.carregando) await dormir(50);
@@ -484,13 +532,25 @@ class Navegador {
     return r.result ? r.result.value : undefined;
   }
 
-  /** Navega e espera; devolve o resultado do Page.navigate (errorText quando a página não carregou). */
+  /**
+   * Navega e espera; devolve o resultado do Page.navigate (errorText quando a página não carregou). v0.82.0: quando o
+   * destino não respondeu, também `motivo`, em português (o errorText do Chrome diz só ERR_EMPTY_RESPONSE ou
+   * ERR_TUNNEL_CONNECTION_FAILED, e não que nada está rodando na porta).
+   */
   async abrir(url) {
     let r = {};
     await this.eEsperar(async () => { r = await this.enviar('Page.navigate', { url }); });
+    if (r && r.errorText && this.falhas.size) {
+      let chave = '';
+      try { const u = new URL(url); chave = chaveDoDestino(u.hostname, u.port || (u.protocol === 'https:' ? 443 : 80)); } catch { /* sem chave */ }
+      // o próprio endereço; senão (um redirecionamento para outro), o último que não respondeu
+      r = { ...r, motivo: this.falhas.get(chave) || [...this.falhas.values()].pop() };
+    }
     return r;
   }
   retrato() { return this.avaliar(SCRIPT_RETRATO); }
+  /** v0.82.0: por que o último destino da última ação não respondeu ('' se todos responderam). */
+  motivoRecente() { return [...this.falhas.values()].pop() || ''; }
 
   async alvo(n) {
     const a = await this.avaliar(scriptAlvo(n));
@@ -582,4 +642,4 @@ class Navegador {
   }
 }
 
-module.exports = { Navegador, acharNavegador, criarProxy, conectarConferido, explicarFalha, argsDoChrome, TECLAS, NOMES };
+module.exports = { Navegador, acharNavegador, criarProxy, conectarConferido, explicarFalha, argsDoChrome, motivoDeRede, chaveDoDestino, TECLAS, NOMES };

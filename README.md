@@ -91,6 +91,14 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## O site fora do ar ou aberto de novo: um aviso claro — v0.82.0
+
+- **Em todas as páginas:** com o Termux fechado, uma faixa diz que o gemini-code não está rodando e qual comando abre
+  aquela página. Com o gemini-code aberto de novo, ela diz que a página é de antes. Nada de "Failed to fetch", nem de
+  "network error" quando o Termux fecha no meio de uma resposta.
+- **O navegador do agente e o print:** um site parado é "nada está rodando nesse endereço", não "Bloqueado", e nenhum
+  print sai de uma página de erro.
+
 ## O que o leitor de tela e a voz usam, conferido — v0.81.0
 
 - **Automações:** o "+" de cada nó agora é anunciado pelo leitor de tela (o nó virou um grupo com dois botões).

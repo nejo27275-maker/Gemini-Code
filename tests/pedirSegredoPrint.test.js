@@ -315,6 +315,22 @@ test('print_site de um servidor local: pergunta antes ("n" não tira nada); com 
   assert.equal(perguntas.length, n);
 });
 
+test('print_site de um servidor parado (v0.82.0): "não carregou" com o motivo, e nenhuma foto de página de erro', { skip: semChrome, timeout: 120000 }, async (t) => {
+  const p = projeto();
+  const livre = await new Promise((ok) => { const s = require('net').createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+  const antes = prompt.ask;
+  prompt.ask = async () => 's';
+  t.after(() => { prompt.ask = antes; });
+  let olhou = 0;
+  const texto = await PT.printSite({ url: `http://127.0.0.1:${livre}/` }, { cwd: p, olhar: async () => { olhou++; return 'x'; } });
+  assert.match(texto, /Nenhum print saiu\./);
+  assert.match(texto, new RegExp(`Parou: a página não carregou \\(127\\.0\\.0\\.1:${livre} recusou a conexão: nada está rodando nesse endereço \\(o servidor está parado\\?\\)\\)\\.`));
+  assert.doesNotMatch(texto, /Bloqueado|ERR_EMPTY_RESPONSE/);
+  assert.equal(olhou, 0, 'sem print, o modelo não olha nada');
+  // antes saía o print da página "Bloqueado pelo gemini-code: connect ECONNREFUSED"
+  assert.deepEqual(fs.existsSync(path.join(p, 'prints')) ? fs.readdirSync(path.join(p, 'prints')) : [], []);
+});
+
 test('print_site "conferir" (v0.77.0): a revisão volta limpa e marcada; conferir: false não chama o modelo; o erro e o "Parar" viram uma linha', async () => {
   const p = projeto();
   const caminho = path.join(p, 'prints', 'index-celular-claro.png');

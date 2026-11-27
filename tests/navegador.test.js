@@ -24,6 +24,8 @@ const { criarFerramenta, chaveAprovacao, declarations } = require('../src/tools/
 const permissions = require('../src/permissions');
 
 const escutar = (srv) => new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv.address().port)));
+/** Uma porta onde nada escuta (abre e fecha na hora): um servidor parado. */
+const portaLivre = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 
 /** Pede ao proxy um túnel CONNECT e devolve a primeira linha da resposta. */
 function pedirTunel(portaProxy, alvo) {
@@ -72,6 +74,45 @@ test('proxy: rede local barrada (IP, nome que resolve para ela e IPv6); com perm
   assert.match(await pedirTunel(pAberto, '10.0.0.1:443'), / 403 /, 'permitirLocal libera só o loopback, não a rede');
   const ok = await pedirHttp(pAberto, `http://127.0.0.1:${portaDestino}/x`);
   assert.equal(ok.corpo, 'segredo-local');
+});
+
+test('proxy (v0.82.0): o destino fora do ar é um erro de rede (e o túnel, 502), não a página "Bloqueado"; o motivo vai para aoFalhar', async (t) => {
+  const livre = await portaLivre();
+  const falhas = [];
+  const bloqueios = [];
+  const proxy = criarProxy({ permitirLocal: true, aoFalhar: (destino, err) => falhas.push([destino, err.code]), aoBloquear: (host) => bloqueios.push(host) });
+  const p = await escutar(proxy);
+  t.after(() => proxy.encerrar());
+  // antes: 403 "Bloqueado pelo gemini-code: connect ECONNREFUSED" (o print_site fotografava essa página, o browser
+  // dizia "bloqueado" a quem só estava parado e o service worker do app não usava o cache)
+  const r = await pedirHttp(p, `http://127.0.0.1:${livre}/x`);
+  assert.equal(r.status, 0, 'a conexão cai, como sem proxy');
+  assert.doesNotMatch(r.corpo, /Bloqueado/);
+  assert.match(await pedirTunel(p, `127.0.0.1:${livre}`), / 502 /);
+  assert.deepEqual(falhas, [[`127.0.0.1:${livre}`, 'ECONNREFUSED'], [`127.0.0.1:${livre}`, 'ECONNREFUSED']]);
+  assert.deepEqual(bloqueios, [], 'não foi a regra que barrou');
+  // o que a regra barra continua 403 e vai só para aoBloquear
+  assert.match(await pedirTunel(p, '10.0.0.1:443'), / 403 /);
+  assert.equal((await pedirHttp(p, 'http://10.0.0.1/')).status, 403);
+  assert.equal(falhas.length, 2);
+  assert.deepEqual(bloqueios, ['10.0.0.1', '10.0.0.1']);
+});
+
+test('motivoDeRede (v0.82.0): o porquê em português, pelo código do erro; o endereço da página sem caracteres estranhos', () => {
+  const { motivoDeRede, chaveDoDestino } = require('../src/navegador');
+  assert.match(motivoDeRede('127.0.0.1:3000', { code: 'ECONNREFUSED' }), /^127\.0\.0\.1:3000 recusou a conexão: nada está rodando nesse endereço \(o servidor está parado\?\)$/);
+  assert.match(motivoDeRede('loja.invalid:443', { code: 'ENOTFOUND' }), /^o endereço loja\.invalid não existe/);
+  assert.match(motivoDeRede('loja.com:443', { code: 'EAI_AGAIN' }), /sem internet/);
+  assert.match(motivoDeRede('loja.com:443', { code: 'ETIMEDOUT' }), /não respondeu \(sem internet, ou o site está fora do ar\)/);
+  assert.match(motivoDeRede('loja.com:443', { code: 'ECONNRESET' }), /fechou a conexão antes de responder/);
+  assert.match(motivoDeRede('[::1]:80', { code: 'EAFNOSUPPORT' }), /sem IPv6/);
+  assert.equal(motivoDeRede('loja.com:443', { code: 'EOUTRO' }), 'loja.com:443 não respondeu (EOUTRO)');
+  assert.equal(motivoDeRede('loja.com:443', { code: 'texto qualquer' }), 'loja.com:443 não respondeu', 'só um código de verdade entra');
+  assert.equal(motivoDeRede('loja.com:443', null), 'loja.com:443 não respondeu');
+  assert.equal(motivoDeRede('a<b>\u202e\u001b.com:80', { code: 'ECONNREFUSED' }).split(' ')[0], 'ab.com:80');
+  assert.equal(chaveDoDestino('[::1]', 8080), '[::1]:8080');
+  assert.equal(chaveDoDestino('::1', 8080), '[::1]:8080');
+  assert.equal(chaveDoDestino('LocalHost', 80), 'localhost:80');
 });
 
 test('proxy: a página que desiste do pedido (fetch cancelado) cancela o pedido de saída também (v0.53.2)', async (t) => {
@@ -271,6 +312,29 @@ test('navegador real: rede local bloqueada mesmo com o "sim" do usuário (sem na
   assert.match(r, /Bloqueado: 127\.0\.0\.1 é um endereço local\/privado/);
   assert.ok(!r.includes('Feito em JavaScript'));
   assert.deepEqual(pedidos, [], 'nada chegou ao servidor local');
+});
+
+test('navegador real (v0.82.0): um site fora do ar diz o motivo (nada rodando na porta, o endereço não existe), não "Bloqueado"', { skip: pular }, async (t) => {
+  const livre = await portaLivre();
+  const f = criarFerramenta({ ask: async () => 's', loadConfig: () => ({ navegadorPermitirLocal: true }) });
+  t.after(() => f.encerrar());
+  const parado = await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${livre}/` });
+  assert.match(parado, new RegExp(`Aviso: a página não carregou \\(127\\.0\\.0\\.1:${livre} recusou a conexão: nada está rodando nesse endereço \\(o servidor está parado\\?\\)\\)\\.`));
+  assert.match(parado, /página de erro do próprio navegador: nada do site para ler/);
+  assert.doesNotMatch(parado, /Bloqueado|ERR_EMPTY_RESPONSE|didn.t send any data/, 'nem a página de erro do Chrome, em inglês');
+  // pelo túnel (https), o mesmo motivo (o Chrome diz só ERR_TUNNEL_CONNECTION_FAILED)
+  assert.match(await f.execute('browser', { acao: 'abrir', url: `https://127.0.0.1:${livre}/` }), /recusou a conexão: nada está rodando/);
+  // um nome que não existe (.invalid nunca resolve)
+  assert.match(await f.execute('browser', { acao: 'abrir', url: 'http://nao-existe.invalid/' }), /o endereço nao-existe\.invalid não existe/);
+  // um link da página para um servidor parado: o clique também diz o motivo
+  const srv = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<title>Painel</title><a href="http://127.0.0.1:${livre}/api">A API</a>`); });
+  const porta = await escutar(srv);
+  t.after(() => srv.close());
+  await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${porta}/` });
+  const clique = await f.execute('browser', { acao: 'clicar', elemento: 1 });
+  assert.match(clique, new RegExp(`^Aviso: a página não carregou \\(127\\.0\\.0\\.1:${livre} recusou a conexão`));
+  // e a leitura de uma página que carregou continua a de sempre
+  assert.match(await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${porta}/` }), /Título: Painel/);
 });
 
 test('navegador real: a página não consegue falsificar o que o agente lê (scripts num mundo isolado)', { skip: pular }, async (t) => {
