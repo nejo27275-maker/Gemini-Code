@@ -169,15 +169,16 @@ test('automações no navegador: modelos, nós, desfazer, salvar, nó novo, roda
   assert.match(await js(nav, 'document.getElementById("sel-fluxo").selectedOptions[0].textContent'), /^● /);
 
   // o teclado: Delete num nó apaga (o anterior passa a apontar para o seguinte); Ctrl+Z traz de volta
-  await js(nav, 'document.querySelector(\'.no[data-id="avisar"]\').focus()');
-  await js(nav, 'document.querySelector(\'.no[data-id="avisar"]\').dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }))');
+  await js(nav, 'document.querySelector(\'.no[data-id="avisar"] .no-principal\').focus()');
+  await js(nav, 'document.querySelector(\'.no[data-id="avisar"] .no-principal\').dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }))');
   assert.deepEqual(await nos(nav), ['site', 'caiu', 'registrar1']);
   assert.equal(await js(nav, 'window.__automacoes.est.fluxo.nos.find((n) => n.id === "caiu").sim'), 'registrar1');
   await js(nav, 'document.body.focus(); document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }))');
   assert.deepEqual(await nos(nav), ['site', 'caiu', 'avisar', 'registrar1']);
   assert.equal(await js(nav, 'window.__automacoes.est.fluxo.nos.find((n) => n.id === "caiu").sim'), 'avisar');
-  // Enter abre o painel
-  await js(nav, 'document.querySelector(\'.no[data-id="caiu"]\').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))');
+  // Enter abre o painel (v0.81.0: um Enter de verdade no botão do nó, que vira um clique do teclado)
+  await js(nav, 'document.querySelector(\'.no[data-id="caiu"] .no-principal\').focus()');
+  for (const type of ['keyDown', 'keyUp']) await nav.enviar('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
   assert.match(await js(nav, 'document.getElementById("painel-titulo").textContent'), /Se — caiu/);
   await clicar(nav, 'btn-salvar');
   await esperar(nav, 'document.getElementById("status").textContent === "Salvo ✓"');

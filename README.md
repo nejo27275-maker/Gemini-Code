@@ -91,6 +91,18 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## O que o leitor de tela e a voz usam, conferido — v0.81.0
+
+- **Automações:** o "+" de cada nó agora é anunciado pelo leitor de tela (o nó virou um grupo com dois botões).
+- **Checagens novas em todas as páginas:**
+  - as referências e os valores ARIA;
+  - as abas;
+  - nada interativo dentro de um botão;
+  - o nome que contém o texto visível;
+  - os diálogos com nome;
+  - "menos movimento" sem animação sem fim;
+  - o cache do app instalado.
+
 ## A auditoria vai mais fundo: teclado, 320 px e as páginas em uso — v0.80.0
 
 - **Corrigido:** a nota do lance no xadrez, o ícone e os botões de variável das automações, a caixa "Com sombra" e o

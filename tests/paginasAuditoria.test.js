@@ -147,3 +147,25 @@ test('auditoria da versão web (gemini-code webapp) num navegador de verdade: ca
     }
   }
 });
+
+test('menos movimento (v0.81.0): com prefers-reduced-motion, nenhuma página do site nem a versão web deixa uma animação sem fim rodando', { skip: pular, timeout: 120000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const s = site.criarServidorSite({ conversar: async () => ({ texto: '', historico: [] }), chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const web = require('../src/webCommands').criarServidor();
+  await new Promise((r) => web.listen(0, '127.0.0.1', r));
+  t.after(() => web.close());
+  const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
+  await nav.iniciar();
+  t.after(() => nav.fechar());
+  const { abrir, emular, animacoes } = A.criarSessao(nav);
+  await emular(A.TELAS.celular, 'light', { menosMovimento: true });
+  await abrir(s.endereco('/'));
+  const porta = s.servidor.address().port;
+  for (const [nome, url] of [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ['versão web', `http://127.0.0.1:${web.address().port}/`]]) {
+    await abrir(url);
+    const achados = await animacoes();
+    assert.deepEqual(achados, [], `${nome}:\n  - ${achados.join('\n  - ')}`);
+  }
+});

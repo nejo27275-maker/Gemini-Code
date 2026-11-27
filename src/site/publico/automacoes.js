@@ -269,16 +269,21 @@
     const v = VISUAL[n.tipo] || { icone: '•', cor: '#888' };
     const r = est.resultado && est.resultado.get(n.id);
     const cls = ['no', est.sel === n.id ? 'selecionado' : '', est.fluxo.inicio === n.id ? 'inicio' : '', r ? (r.ok ? 'ok' : 'falhou') : (est.resultado ? 'pulou' : '')].filter(Boolean).join(' ');
-    const el = h('div', { class: cls, 'data-id': n.id, tabindex: '0', role: 'button', 'aria-label': `${tipoNome(n.tipo)} ${n.id}` });
+    // v0.81.0: o cartão é um grupo, e o que abre o nó é um botão de verdade dentro dele. Antes o cartão inteiro era
+    // role=button com os botões "+" dentro, e o leitor de tela não anuncia o que fica dentro de um botão.
+    const el = h('div', { class: cls, 'data-id': n.id, role: 'group', 'aria-label': `${tipoNome(n.tipo)} ${n.id}` });
     el.style.left = `${n.x}px`;
     el.style.top = `${n.y}px`;
     const icone = h('span', { class: 'no-icone', texto: v.icone, 'aria-hidden': 'true' });
     icone.style.background = v.cor;
     // v0.80.0: branco ou quase preto, o que tiver mais contraste (o "!" branco no âmbar tinha 2,15:1)
     if (G && G.textoSobre) icone.style.color = G.textoSobre(v.cor);
-    el.append(h('div', { class: 'no-topo' }, icone, h('span', { class: 'no-tipo', texto: tipoNome(n.tipo) }), h('span', { class: 'no-id', texto: n.id })));
-    el.append(h('div', { class: 'no-corpo', texto: resumoDoNo(n) }));
-    if (r) el.append(h('div', { class: `no-resultado ${r.ok ? 'ok' : 'falhou'}`, texto: `${r.ok ? '✓' : '✗'} ${curto(r.ok ? r.resumo || 'ok' : r.erro, 90)}` }));
+    // dentro de um botão só cabe conteúdo de frase: span, não div
+    const principal = h('button', { class: 'no-principal', type: 'button', title: 'Abrir este nó (Delete apaga)' },
+      h('span', { class: 'no-topo' }, icone, h('span', { class: 'no-tipo', texto: tipoNome(n.tipo) }), h('span', { class: 'no-id', texto: n.id })),
+      h('span', { class: 'no-corpo', texto: resumoDoNo(n) }),
+      r ? h('span', { class: `no-resultado ${r.ok ? 'ok' : 'falhou'}`, texto: `${r.ok ? '✓' : '✗'} ${curto(r.ok ? r.resumo || 'ok' : r.erro, 90)}` }) : null);
+    el.append(principal);
     const saidas = h('div', { class: 'no-saidas' });
     if (n.tipo === 'condicao') {
       saidas.append(h('button', { class: 'saida sim', type: 'button', 'data-saida': 'sim', texto: n.sim ? 'sim' : '+ sim', title: 'Adicionar um nó para quando der "sim"' }));
@@ -402,13 +407,13 @@
   tela.addEventListener('click', (e) => {
     const s = e.target.closest('.saida');
     if (s) { const no = s.closest('.no'); adicionarDepois(no.dataset.id, s.dataset.saida); return; }
-    if (e.detail === 0) { const no = e.target.closest('.no'); if (no) escolher(no.dataset.id); }
+    // pelo teclado (Enter ou espaço no botão do nó) o clique chega com detail 0; o do mouse é tratado ao soltar
+    if (e.detail === 0) { const b = e.target.closest('.no-principal'); if (b) escolher(b.closest('.no').dataset.id); }
   });
-  // pelo teclado: Tab chega nos nós; Enter abre, Delete apaga (com desfazer)
+  // pelo teclado: Tab chega no botão de cada nó; Enter abre (é um botão), Delete apaga (com desfazer)
   tela.addEventListener('keydown', (e) => {
-    const no = e.target.classList && e.target.classList.contains('no') ? e.target : null;
-    if (!no) return;
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); escolher(no.dataset.id); } else if (e.key === 'Delete') { e.preventDefault(); apagarNo(no.dataset.id); }
+    const b = e.target.closest ? e.target.closest('.no-principal') : null;
+    if (b && e.key === 'Delete') { e.preventDefault(); apagarNo(b.closest('.no').dataset.id); }
   });
   tela.addEventListener('wheel', (e) => {
     e.preventDefault();

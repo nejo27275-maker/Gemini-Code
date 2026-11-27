@@ -115,6 +115,61 @@ function auditar() {
 
   for (const img of document.querySelectorAll('img')) if (visivel(img) && !img.hasAttribute('alt')) problemas.push(`imagem sem alt: ${desc(img)}`);
 
+  // v0.81.0: o que o leitor de tela e o controle por voz usam (WCAG 4.1.2, 1.3.1, 2.4.3 e 2.5.3)
+  //   - toda referência por id existe; os valores ARIA são os da especificação; os papéis existem;
+  //   - as abas ficam numa lista de abas e dizem se estão escolhidas;
+  //   - nada interativo dentro de um botão ou link (o leitor de tela não anuncia o de dentro);
+  //   - nenhum tabindex positivo (ele bagunça a ordem do Tab);
+  //   - o nome de um controle contém o texto que aparece nele (quem usa a voz fala o que vê).
+  for (const at of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-errormessage', 'aria-details', 'aria-flowto']) {
+    for (const el of document.querySelectorAll(`[${at}]`)) {
+      for (const id of el.getAttribute(at).split(/\s+/).filter(Boolean)) if (!document.getElementById(id)) problemas.push(`${at}="${id}" aponta para nada: ${desc(el)}`);
+    }
+  }
+  for (const l of document.querySelectorAll('label[for]')) if (!document.getElementById(l.htmlFor)) problemas.push(`label for="${l.htmlFor}" aponta para nada`);
+  const VALORES = {
+    'aria-pressed': ['true', 'false', 'mixed'], 'aria-expanded': ['true', 'false'], 'aria-selected': ['true', 'false'], 'aria-checked': ['true', 'false', 'mixed'],
+    'aria-hidden': ['true', 'false'], 'aria-current': ['page', 'step', 'location', 'date', 'time', 'true', 'false'], 'aria-live': ['off', 'polite', 'assertive'],
+    'aria-modal': ['true', 'false'], 'aria-disabled': ['true', 'false'], 'aria-busy': ['true', 'false'], 'aria-invalid': ['true', 'false', 'grammar', 'spelling'],
+    'aria-haspopup': ['true', 'false', 'menu', 'listbox', 'tree', 'grid', 'dialog'], 'aria-orientation': ['horizontal', 'vertical'],
+  };
+  for (const [at, ok] of Object.entries(VALORES)) for (const el of document.querySelectorAll(`[${at}]`)) if (!ok.includes(el.getAttribute(at))) problemas.push(`${at}="${el.getAttribute(at)}" não vale: ${desc(el)}`);
+  const PAPEIS = new Set(['alert', 'alertdialog', 'application', 'article', 'banner', 'button', 'cell', 'checkbox', 'columnheader', 'combobox', 'complementary', 'contentinfo', 'definition', 'dialog', 'document', 'feed', 'figure', 'form', 'grid', 'gridcell', 'group', 'heading', 'img', 'link', 'list', 'listbox', 'listitem', 'log', 'main', 'marquee', 'math', 'menu', 'menubar', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'navigation', 'none', 'note', 'option', 'presentation', 'progressbar', 'radio', 'radiogroup', 'region', 'row', 'rowgroup', 'rowheader', 'scrollbar', 'search', 'searchbox', 'separator', 'slider', 'spinbutton', 'status', 'switch', 'tab', 'table', 'tablist', 'tabpanel', 'term', 'textbox', 'timer', 'toolbar', 'tooltip', 'tree', 'treegrid', 'treeitem']);
+  for (const el of document.querySelectorAll('[role]')) for (const r of el.getAttribute('role').split(/\s+/)) if (!PAPEIS.has(r)) problemas.push(`role="${r}" não existe: ${desc(el)}`);
+  for (const t of document.querySelectorAll('[role=tab]')) {
+    if (!t.closest('[role=tablist]')) problemas.push(`aba fora de uma lista de abas: ${desc(t)}`);
+    if (!['true', 'false'].includes(t.getAttribute('aria-selected'))) problemas.push(`aba sem aria-selected: ${desc(t)}`);
+  }
+  const INTERATIVOS = 'a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [tabindex]:not([tabindex="-1"])';
+  for (const el of document.querySelectorAll('a[href], button, [role=button], [role=link]')) {
+    for (const f of el.querySelectorAll(INTERATIVOS)) problemas.push(`interativo dentro de interativo: ${desc(f)} dentro de ${desc(el)}`);
+  }
+  for (const el of document.querySelectorAll('[tabindex]')) if (Number(el.getAttribute('tabindex')) > 0) problemas.push(`tabindex positivo: ${desc(el)}`);
+  // um diálogo aberto tem nome (é o que o leitor de tela anuncia ao abrir)
+  for (const d of document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog]')) {
+    if (!visivel(d)) continue;
+    const lb = d.getAttribute('aria-labelledby');
+    const pelo = lb ? lb.split(/\s+/).map((id) => (document.getElementById(id) || {}).textContent || '').join(' ').trim() : '';
+    if (!pelo && !(d.getAttribute('aria-label') || '').trim()) problemas.push(`diálogo sem nome: ${desc(d)}`);
+  }
+  const normal = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const textoVisivel = (el) => {
+    let t = '';
+    const andar = (n) => {
+      if (n.nodeType === 3) { t += ` ${n.textContent}`; return; }
+      if (n.nodeType !== 1 || n.getAttribute('aria-hidden') === 'true' || getComputedStyle(n).display === 'none') return;
+      for (const f of n.childNodes) andar(f);
+    };
+    andar(el);
+    return t;
+  };
+  for (const el of document.querySelectorAll('button[aria-label], a[aria-label], [role=button][aria-label], [role=tab][aria-label]')) {
+    if (!visivel(el)) continue;
+    const visto = normal(textoVisivel(el));
+    if (!/\p{L}{2}/u.test(visto)) continue; // só um símbolo ou uma letra: não é um rótulo para falar
+    if (!normal(el.getAttribute('aria-label')).includes(visto)) problemas.push(`o nome não contém o texto visível: "${visto.slice(0, 30)}" × aria-label "${el.getAttribute('aria-label').slice(0, 40)}" (${desc(el)})`);
+  }
+
   // contraste: a cor do texto contra o fundo de verdade (sem imagem nem transparência no caminho, que não dá para medir)
   const rgb = (c) => {
     const m = /rgba?\(([^)]+)\)/.exec(c);
@@ -230,6 +285,14 @@ function passoTab() {
   return { fim: false, problemas, desc: d };
 }
 
+// v0.81.0: as animações sem fim que estão rodando (WCAG 2.2.2 e 2.3.3): com "menos movimento" não pode haver nenhuma
+function animacoesSemFim() {
+  const desc = (el) => (el ? `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${!el.id && typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}` : '?');
+  return document.getAnimations()
+    .filter((a) => a.playState === 'running' && a.effect && a.effect.getTiming().iterations === Infinity)
+    .map((a) => `animação sem fim com "menos movimento": ${a.animationName || 'animação'} em ${desc(a.effect.target)}`);
+}
+
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** As ações de sempre sobre um navegador do gemini-code (src/navegador.js). */
@@ -253,10 +316,10 @@ function criarSessao(nav) {
     await esperar('document.readyState === "complete"');
     await dormir(espera); // as chamadas da página ao servidor (histórico, estado) terminam
   };
-  const emular = async (tela, tema) => {
+  const emular = async (tela, tema, { menosMovimento = false } = {}) => {
     await nav.enviar('Emulation.setDeviceMetricsOverride', { width: tela.width, height: tela.height, deviceScaleFactor: 1, mobile: tela.mobile });
     await nav.enviar('Emulation.setTouchEmulationEnabled', tela.mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
-    await nav.enviar('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: tema }] });
+    await nav.enviar('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: tema }, { name: 'prefers-reduced-motion', value: menosMovimento ? 'reduce' : 'no-preference' }] });
   };
   /** Os problemas da página agora, mais os erros do console desde a última conferência. */
   const problemas = async () => [...nav.tirarErros(), ...(await js(`(${auditar.toString()})()`))];
@@ -286,7 +349,8 @@ function criarSessao(nav) {
     await nav.enviar('CSS.disable').catch(() => {});
     return { achados, paradas };
   };
-  return { js, esperar, abrir, emular, problemas, tecla, teclado };
+  const animacoes = () => js(`(${animacoesSemFim.toString()})()`);
+  return { js, esperar, abrir, emular, problemas, tecla, teclado, animacoes };
 }
 
 const TELAS = Object.freeze({
@@ -296,4 +360,4 @@ const TELAS = Object.freeze({
 });
 const PAGINAS = Object.freeze(['/', '/chat', '/chaves', '/dia', '/plugins', '/design', '/xadrez', '/biblia', '/treino', '/musica', '/automacoes']);
 
-module.exports = { auditar, comecarTab, passoTab, criarSessao, dormir, TELAS, PAGINAS };
+module.exports = { auditar, comecarTab, passoTab, animacoesSemFim, criarSessao, dormir, TELAS, PAGINAS };

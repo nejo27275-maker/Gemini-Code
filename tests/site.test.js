@@ -586,6 +586,27 @@ test('versão chat: contraste das cores (WCAG AA, 4,5:1) nos temas claro e escur
   }
 });
 
+// v0.81.0: o app instalado abre sem o servidor (o xadrez, o treino e a música funcionam sem internet): todo arquivo que
+// uma página carrega (no HTML e os Workers dos scripts) está na lista do service worker. O teste do design confere o
+// outro lado (tudo o que a lista guarda é servido).
+test('o app instalado: todo arquivo que as páginas carregam está no cache do service worker', () => {
+  const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const sw = fs.readFileSync(path.join(pub, 'sw.js'), 'utf8');
+  const lista = JSON.parse(`[${/const ARQUIVOS = \[([\s\S]*?)\];/.exec(sw)[1].replace(/'/g, '"')}]`);
+  const faltam = [];
+  for (const nome of fs.readdirSync(pub).filter((n) => n.endsWith('.html'))) {
+    const html = fs.readFileSync(path.join(pub, nome), 'utf8');
+    const usados = [...html.matchAll(/(?:src|href)="(\/[^"#?]*)"/g)].map((m) => m[1]);
+    assert.ok(usados.length >= 3, `${nome}: achei só ${usados.length} arquivos`);
+    for (const u of usados) if (!lista.includes(u)) faltam.push(`${nome}: ${u}`);
+  }
+  for (const nome of fs.readdirSync(pub).filter((n) => n.endsWith('.js'))) {
+    const js = fs.readFileSync(path.join(pub, nome), 'utf8');
+    for (const m of js.matchAll(/new Worker\(\s*['"](\/[^'"]+)['"]/g)) if (!lista.includes(m[1])) faltam.push(`${nome} (Worker): ${m[1]}`);
+  }
+  assert.deepEqual(faltam, [], 'fora do cache do app instalado');
+});
+
 // v0.66.0: cada página com o seu script: nenhum id repetido no HTML (a 0.64.0 teve dois "btn-mais" nas automações, e o
 // "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {

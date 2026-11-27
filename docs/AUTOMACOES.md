@@ -71,7 +71,8 @@ Abra com `gemini-code automacao`, pelo botão "Automações" no chat do site ou 
   `{{agora.data}}` e `{{agora.hora}}`. Toque em uma para colocar no campo onde está o cursor.
 - **Desfazer:** o botão ↶ ou Ctrl+Z. Cada mudança entra: nó novo, nó apagado, ligação, posição, gatilho e o texto de
   um campo (uma vez por campo, não por letra). Dentro de um campo de texto, o Ctrl+Z é o do próprio campo.
-- **O teclado:** Tab chega nos nós, Enter abre o painel, Delete apaga (e o ↶ traz de volta). Ctrl+S salva.
+- **O teclado:** Tab chega em cada nó e no **+** dele, Enter abre o painel, Delete apaga (e o ↶ traz de volta). Ctrl+S
+  salva. Desde a 0.81.0, o leitor de tela anuncia cada nó como um grupo, com o botão que abre e o **+** separados.
 - **O gatilho** (o botão com o relógio):
   - só quando eu mandar;
   - uma vez, numa data (a hora tem que estar no futuro);

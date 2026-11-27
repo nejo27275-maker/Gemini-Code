@@ -1,3 +1,28 @@
+## 0.81.0 — o que o leitor de tela e o controle por voz usam, conferido em todas as páginas
+
+Você pediu para continuar e melhorar ainda mais. A auditoria passou a conferir também o que os leitores de tela
+(TalkBack) e o controle por voz usam, e se as páginas respeitam o "menos movimento" do celular.
+
+- **O que ela achou e foi corrigido:**
+  - **Automações:** cada nó do quadro era um "botão" com os botões "+" dentro. Para o leitor de tela, o que fica dentro
+    de um botão some, e o "+" não era anunciado. Agora o nó é um grupo com dois controles separados: o botão que abre o
+    nó e o "+" de adicionar o próximo. O arrastar, o Enter, o Delete e o visual continuam iguais. Com o teclado, o
+    contorno envolve o cartão inteiro.
+- **As checagens novas, em todas as páginas e nos 17 estados:**
+  - cada `aria-labelledby`, `aria-controls` e `label for` aponta para algo que existe;
+  - os valores ARIA (`aria-pressed`, `aria-expanded`...) e os papéis (`role`) são os da especificação;
+  - as abas ficam numa lista de abas e dizem qual está escolhida;
+  - nada interativo dentro de um botão ou de um link;
+  - nenhum `tabindex` positivo (ele bagunça a ordem do Tab);
+  - o nome de um botão contém o texto que aparece nele (quem usa a voz fala o que vê);
+  - todo diálogo aberto tem um nome.
+- **"Menos movimento":** com a opção do celular ligada, nenhuma página do site nem a versão web deixa uma animação sem
+  fim rodando. Já era assim; agora há um teste que garante.
+- **O app instalado sem o servidor:** um teste confere que todo arquivo que as páginas carregam (e os Workers do
+  xadrez e da música) está no cache do app. Também já era assim; agora fica garantido.
+- **Conferido que pegam:** com o nó antigo das Automações, sem a regra do ponto pulsante da voz e sem um arquivo do
+  xadrez no cache, os testes falham.
+
 ## 0.80.0 — a auditoria vai mais fundo: o teclado, a tela de 320 px, os títulos e as páginas em uso
 
 Você pediu para continuar de onde parou e deixar perfeito. A auditoria da 0.79.0 olhava as páginas recém-abertas; agora

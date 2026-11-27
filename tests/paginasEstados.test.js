@@ -110,7 +110,7 @@ const ESTADOS = [
     await ses.esperar('Boolean(document.querySelector("#dlg-nova[open] #lista-modelos button"))');
     await ses.js(clicar('#lista-modelos button'));
     await ses.esperar('Boolean(document.querySelector("#nos .no"))');
-    await ses.js(clicar('#nos .no'));
+    await ses.js(clicar('#nos .no .no-principal'));
     await ses.esperar('!document.getElementById("painel").hidden');
   }],
   ['/treino', 'o treino montado', async (ses) => { await ses.js(clicar('#btn-ac-montar')); await ses.esperar('!document.getElementById("vista-plano").hidden'); }],
