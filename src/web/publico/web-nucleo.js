@@ -16,7 +16,7 @@
   'use strict';
 
   const API = 'https://generativelanguage.googleapis.com/v1beta';
-  const CHAVE_OK = /^AIza[0-9A-Za-z_-]{35}$/;
+  const CHAVE_OK = /^AIza[0-9A-Za-z_-]{20,100}$/;
   const MODELO_OK = /^gemini-[a-z0-9.-]{1,60}$/;
   const PADRAO = Object.freeze({ normal: 'gemini-3.6-flash' });
   const ESPERAS_MS = Object.freeze([2000, 5000, 10000, 20000]);
@@ -253,7 +253,7 @@
       },
       async guardarChave(texto) {
         const t = String(texto || '').trim();
-        if (!CHAVE_OK.test(t)) throw new Error('isso não parece uma chave do Gemini (ela começa com "AIza" e tem 39 letras e números)');
+        if (!CHAVE_OK.test(t)) throw new Error('formato de chave inválido: confira se você copiou a chave completa do Google AI Studio (começa com AIza), sem espaços ou texto extra');
         const k = await abrir({ criar: true });
         await guardar('chave', { ...(await cifrarBytes(k, enc.encode(t))), desde: Date.now(), dk: 1 });
         return true;
