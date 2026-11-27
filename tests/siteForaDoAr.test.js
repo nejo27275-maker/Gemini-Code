@@ -4,7 +4,7 @@
 //   - cada página abre do cache do service worker, sem erro no console e sem o "Failed to fetch" do navegador;
 //   - as que falam com o servidor ao abrir mostram a faixa "O gemini-code não está rodando", com o comando daquela
 //     página (o xadrez e a música funcionam sem o servidor e não mostram nada), e a página passa na auditoria com ela;
-//   - no Android, a faixa tem o "Abrir o Termux";
+//   - no Android, a faixa tem o "Abrir o Termux"; no tema escuro ela fica clara (e acompanha a troca de tema);
 //   - o mesmo site de volta (a mesma chave): "Tentar de novo" e a faixa some; um pedido que dá certo também a tira;
 //   - o site aberto de novo (outra chave): a faixa diz que a página é de uma vez anterior; pelo endereço novo, nenhuma;
 //   - o Termux fechado no meio de uma resposta: o chat diz em português que a conexão caiu (antes, "network error").
@@ -116,6 +116,16 @@ test('o app com o site fora do ar e depois aberto de novo: a faixa com o comando
   assert.deepEqual(noAndroid.botoes.slice(1).map((b) => b[1]), ['Tentar de novo', '✕']);
   assert.deepEqual(await ses.js(`(${A.auditar.toString()})()`), [], 'a faixa do Android passa na auditoria');
   await nav.enviar('Emulation.setUserAgentOverride', { userAgent: '' });
+
+  // no tema escuro, a faixa fica clara (escura, ela sumia no fundo escuro) e acompanha a troca de tema
+  await ses.emular(A.TELAS.celular, 'dark');
+  await ses.abrir(`${origem}/chat`);
+  await ses.esperar('Boolean(document.querySelector(".aviso-servidor"))');
+  const fundo = 'getComputedStyle(document.querySelector(".aviso-servidor")).backgroundColor';
+  assert.equal(await ses.js(fundo), 'rgb(243, 244, 246)');
+  assert.deepEqual(await ses.js(`(${A.auditar.toString()})()`), [], 'a faixa no tema escuro passa na auditoria');
+  await ses.emular(A.TELAS.celular, 'light');
+  await ses.esperar(`${fundo} === "rgb(17, 24, 39)"`);
 
   // 4) o mesmo site de volta (a mesma chave): "Tentar de novo" e a faixa some; um pedido que dá certo também a tira
   await ses.abrir(`${origem}/chat`);

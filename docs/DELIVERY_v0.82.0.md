@@ -16,7 +16,12 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   - **Os botões:** "Abrir o Termux" (só no Android, o link fixo `intent:#Intent;package=com.termux;end`), "Tentar de
     novo" e "✕" ("Fechar o aviso").
   - **Uma faixa só por vez,** anunciada pelo leitor de tela (`role="alert"`). Ela é montada com `textContent` e o estilo
-    pelo CSSOM (a CSP barra `style="..."`), igual nos dois temas.
+    pelo CSSOM (a CSP barra `style="..."`).
+  - **As cores:** escura no tema claro e clara no tema escuro, como um aviso do sistema. Escura no tema escuro, ela
+    sumia no fundo (visto no print). Ela acompanha a troca de tema enquanto está na tela.
+  - **O texto do servidor** para a chave que não vale mais (o que a página mostra no lugar dela): "a chave desta página
+    não vale mais (o gemini-code foi aberto de novo): abra o endereço que o terminal mostrou". Antes era "token
+    inválido".
   - **O site de volta:** o próximo pedido que dá certo tira a faixa de "não está rodando".
   - **Quem chamou** recebe o erro em português (`SEM_SERVIDOR`). O "Parar" (`AbortError`) passa como antes.
   - **No meio de uma resposta** (`eventos`): a conexão que cai vira "a conexão com o gemini-code caiu no meio da
@@ -53,6 +58,7 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   - **a faixa:** o tipo, o texto com o comando da página, os botões e uma só. A página passa na auditoria inteira com
     ela (contraste, toques, nomes, nada saindo da tela);
   - **no Android:** o "Abrir o Termux";
+  - **no tema escuro:** a faixa clara passa na auditoria e acompanha a volta ao tema claro;
   - **o mesmo site de volta (a mesma chave):** o "Tentar de novo" e um pedido que dá certo tiram a faixa, e o ✕ fecha;
   - **um site novo na mesma porta (outra chave):** a faixa "de uma vez anterior" em cada página. Pelo endereço novo,
     nenhuma, e a conversa anda;
@@ -72,6 +78,8 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   - com o leitor antigo da resposta, ele falha no "caiu no meio da resposta".
 - **Ajustado:** `tests/design.test.js`, com a versão do APK.
 - **As suítes inteiras:** SUITES_AQUI
+- **Os prints** no celular Android: a faixa no chat com o site parado (claro e escuro) e no "Meu dia" depois de o site
+  ser aberto de novo.
 - **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
   de higiene do código.
 

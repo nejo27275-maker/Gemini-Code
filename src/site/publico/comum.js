@@ -55,10 +55,10 @@
     faixa.className = 'aviso-servidor';
     faixa.dataset.tipo = tipo;
     faixa.setAttribute('role', 'alert');
-    // o estilo vai pelo CSSOM (a CSP barra style="..."), igual em todas as páginas e nos dois temas
+    // o estilo vai pelo CSSOM (a CSP barra style="..."), igual em todas as páginas
     Object.assign(faixa.style, {
       position: 'fixed', left: '12px', right: '12px', bottom: '12px', zIndex: '2147483000', display: 'flex', flexWrap: 'wrap',
-      alignItems: 'center', gap: '8px 10px', padding: '12px 14px', borderRadius: '14px', border: '0', background: '#111827', color: '#ffffff',
+      alignItems: 'center', gap: '8px 10px', padding: '12px 14px', borderRadius: '14px', border: '0',
       font: '14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', boxShadow: '0 8px 28px rgba(0, 0, 0, 0.35)',
     });
     const texto = criarEl('span', tipo === 'sessao'
@@ -67,8 +67,8 @@
     texto.style.flex = '1 1 220px';
     faixa.append(texto);
     const estiloBotao = (b) => Object.assign(b.style, {
-      minHeight: '36px', padding: '6px 12px', borderRadius: '10px', border: '1px solid rgba(255, 255, 255, 0.55)', background: 'transparent',
-      color: '#ffffff', font: 'inherit', fontWeight: '600', cursor: 'pointer', textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
+      minHeight: '36px', padding: '6px 12px', borderRadius: '10px', borderWidth: '1px', borderStyle: 'solid', background: 'transparent',
+      color: 'inherit', font: 'inherit', fontWeight: '600', cursor: 'pointer', textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
     });
     if (/android/i.test(navigator.userAgent || '')) {
       const abrir = criarEl('a', 'Abrir o Termux');
@@ -87,7 +87,20 @@
     fechar.addEventListener('click', () => faixa.remove());
     estiloBotao(fechar);
     faixa.append(denovo, fechar);
+    // as cores ao contrário das da página (como um aviso do sistema): escura no tema claro e clara no escuro, senão
+    // ela some no fundo escuro. Acompanha a troca de tema enquanto está na tela.
+    const tema = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    const pintar = () => {
+      // a faixa saiu da página (o ✕, outra faixa, o site de volta): para de acompanhar
+      if (!faixa.isConnected) { if (tema && tema.removeEventListener) tema.removeEventListener('change', pintar); return; }
+      const escuro = Boolean(tema && tema.matches);
+      faixa.style.background = escuro ? '#f3f4f6' : '#111827';
+      faixa.style.color = escuro ? '#111827' : '#ffffff';
+      for (const b of faixa.querySelectorAll('a, button')) b.style.borderColor = escuro ? 'rgba(17, 24, 39, 0.6)' : 'rgba(255, 255, 255, 0.55)';
+    };
     document.body.append(faixa);
+    pintar();
+    if (tema && tema.addEventListener) tema.addEventListener('change', pintar);
   }
   function criarApi(token) {
     return async (caminho, corpo, { signal } = {}) => {

@@ -1051,7 +1051,8 @@ function criarServidorSite({
     if (req.method !== 'POST') return json(res, 405, { erro: 'método não permitido' });
     const auth = String(req.headers.authorization || '');
     const autorizado = auth.startsWith('Bearer ') && iguais(auth.slice(7), token);
-    const SEM_CHAVE = { erro: 'token inválido — abra o endereço completo que o terminal mostrou' };
+    // v0.82.0: sem "token" (a pessoa vê este texto na página, junto da faixa de comum.js)
+    const SEM_CHAVE = { erro: 'a chave desta página não vale mais (o gemini-code foi aberto de novo): abra o endereço que o terminal mostrou' };
     // v0.51.0: a única rota que não é JSON (o arquivo cru); a chave vem antes de ler qualquer byte
     if (caminho === '/api/enviar') {
       if (autorizado) return receber(req, res);

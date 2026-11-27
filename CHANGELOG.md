@@ -13,7 +13,10 @@ Android fecha para poupar bateria) ou quando o gemini-code é aberto de novo.
   - **os botões:** "Abrir o Termux" (no Android), "Tentar de novo" e "✕". Quando o site volta, a faixa some sozinha no
     próximo pedido que dá certo;
   - **o xadrez e a música** funcionam sem o servidor e não mostram nada;
-  - **o leitor de tela** anuncia a faixa, e ela passa na auditoria das páginas (contraste, toques, nomes).
+  - **as cores:** escura no tema claro e clara no tema escuro (no escuro, uma faixa escura sumia no fundo);
+  - **o leitor de tela** anuncia a faixa, e ela passa na auditoria das páginas (contraste, toques, nomes);
+  - **o texto da própria página** também mudou: no lugar de "token inválido", "a chave desta página não vale mais (o
+    gemini-code foi aberto de novo)".
 - **O Termux fechado no meio de uma resposta:** antes, o chat mostrava "network error". Agora diz "a conexão com o
   gemini-code caiu no meio da resposta (o Termux foi fechado?)" e mostra a mesma faixa.
 - **O navegador do agente e o print dizem por que um site não abriu:**
