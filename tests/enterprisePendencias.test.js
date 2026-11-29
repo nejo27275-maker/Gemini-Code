@@ -33,6 +33,15 @@ test('atalhos do Cyber e USB apontam para módulos existentes', () => {
   }
 });
 
+test('GENAIT está ligado à CLI e mantém as instruções de segurança', () => {
+  const cli = fs.readFileSync(path.join(root, 'bin', 'gemini-code.js'), 'utf8');
+  const genait = fs.readFileSync(path.join(root, 'src', 'genait.js'), 'utf8');
+  assert.match(cli, /case ['"]genait['"]/);
+  assert.match(cli, /require\(['"]\.\.\/src\/genait['"]\)/);
+  assert.match(genait, /não executa ataques, phishing, roubo de credenciais, malware/i);
+  assert.match(genait, /peça autorização explícita/i);
+});
+
 test('painel Cyber usa loopback como padrão', () => {
   const server = fs.readFileSync(path.join(root, 'cyber-web', 'server.js'), 'utf8');
   assert.match(server, /const HOST = ['"]127\.0\.0\.1['"]/);
