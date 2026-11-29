@@ -110,4 +110,24 @@ test('Cyber HTTP: exige origem local, valida revisão e detecta alteração de e
   assert.equal(tampered.evidenceIntegrity, 'invalid');
   const deniedMutation = await patch(created.id, { state: 'referred', evidence: item.evidence });
   assert.equal(deniedMutation.status, 409);
+
+  // Restaurar o metadado original e remover a fonte inteira ainda deve ser detectado pela trilha.
+  item.evidence[0].label = 'Fonte de teste';
+  item.evidence = [];
+  fs.writeFileSync(db, JSON.stringify(stored, null, 2));
+  const afterRemoval = await fetch(base + '/api/cases');
+  const removedPayload = await afterRemoval.json();
+  const removed = removedPayload.cases.find(entry => entry.id === created.id);
+  assert.equal(removed.evidenceIntegrity, 'invalid');
+
+  // Alterar diretamente o estado também diverge da última transição registrada.
+  item.evidence = [reviewed.evidence[0]];
+  item.state = 'pending';
+  fs.writeFileSync(db, JSON.stringify(stored, null, 2));
+  const afterStateChange = await fetch(base + '/api/cases');
+  const statePayload = await afterStateChange.json();
+  const stateChanged = statePayload.cases.find(entry => entry.id === created.id);
+  assert.equal(stateChanged.auditIntegrity, 'invalid');
+  const deniedStateUpdate = await patch(created.id, { state: 'reviewing' });
+  assert.equal(deniedStateUpdate.status, 409);
 });
