@@ -174,6 +174,7 @@ const server = http.createServer(async (req, res) => {
       const items = readCases();
       const item = items.find(entry => entry.id === match[1]);
       if (!item) return send(res, 404, { error: 'Caso não encontrado.' });
+      const previousEvidenceCount = (item.evidence || []).length;
       if (body.evidence !== undefined) {
         item.evidence = cyberSecurity.mesclarEvidenciasAtuais(item.evidence, body.evidence);
       }
@@ -194,7 +195,6 @@ const server = http.createServer(async (req, res) => {
         return send(res, 400, { error: 'Registre uma fonte HTTPS antes de marcar o caso como fundamentado.' });
       }
       const previousState = item.state;
-      const previousEvidenceCount = (item.evidence || []).length;
       item.state = body.state;
       if (body.notes !== undefined) item.notes = String(body.notes).trim().slice(0, 1200);
       item.updatedAt = new Date().toISOString();
