@@ -67,21 +67,31 @@ function send(res, status, data, type = 'application/json; charset=utf-8') {
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let size = 0;
     let tooLarge = false;
     req.on('data', chunk => {
       if (tooLarge) return;
-      raw += chunk;
-      if (Buffer.byteLength(raw) > MAX_BODY) {
+      size += chunk.length;
+      if (size > MAX_BODY) {
         tooLarge = true;
-        raw = '';
+        chunks.length = 0;
+        return;
       }
+      chunks.push(chunk);
     });
     req.on('end', () => {
       if (tooLarge) return reject(Object.assign(new Error('Corpo da requisição muito grande.'), { status: 413 }));
-      if (!raw) return resolve({});
-      try { resolve(JSON.parse(raw)); }
-      catch { reject(Object.assign(new Error('JSON inválido.'), { status: 400 })); }
+      if (!size) return resolve({});
+      try {
+        const value = JSON.parse(Buffer.concat(chunks, size).toString('utf8'));
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+          return reject(Object.assign(new Error('O corpo JSON deve ser um objeto.'), { status: 400 }));
+        }
+        resolve(value);
+      } catch (error) {
+        reject(error.status ? error : Object.assign(new Error('JSON inválido.'), { status: 400 }));
+      }
     });
     req.on('error', reject);
   });
