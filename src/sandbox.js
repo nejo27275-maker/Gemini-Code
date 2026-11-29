@@ -289,7 +289,7 @@ function configsGitEscondidas(gravaveis = []) {
       } else if (stat.isFile()) {
         // Worktrees e submódulos apontam para o gitdir por um arquivo "gitdir: ...".
         const conteudo = fs.readFileSync(marcador, 'utf8').slice(0, 4096);
-        const match = conteudo.match(/^gitdir:\\s*(.+)\\s*$/mi);
+        const match = conteudo.match(/^gitdir:\s*(.+)\s*$/mi);
         if (match) {
           const destino = path.resolve(path.dirname(marcador), match[1].trim());
           const destinoReal = real(destino);
