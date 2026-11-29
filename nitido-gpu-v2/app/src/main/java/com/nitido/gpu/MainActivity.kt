@@ -65,7 +65,6 @@ class MainActivity : Activity() {
     private var sharpness = 0.12f
     private var lastAutoAdjustmentNs = 0L
     private var latestThermalStatus = PowerManager.THERMAL_STATUS_NONE
-    private var selectedBitmap: Bitmap? = null
     private val imagePickerRequest = 4301
 
     private val powerManager: PowerManager by lazy {
@@ -329,7 +328,6 @@ class MainActivity : Activity() {
                     if (isFinishing || isDestroyed) {
                         bitmap.recycle()
                     } else {
-                        selectedBitmap = bitmap
                         gpuPreview.setSourceBitmap(bitmap)
                         imageText.text = "Imagem carregada: ${bitmap.width} × ${bitmap.height}. A imagem original não é alterada."
                         statusText.text = "Imagem transferida para o pipeline OpenGL ES."
@@ -340,7 +338,6 @@ class MainActivity : Activity() {
     }
 
     private fun clearImage() {
-        selectedBitmap = null
         gpuPreview.setSourceBitmap(null)
         imageText.text = "Cena de demonstração do motor gráfico."
         statusText.text = "Prévia gráfica original restaurada."
