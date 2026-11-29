@@ -292,17 +292,18 @@ class GpuRenderer(
     }
 }
 
-class GpuPreviewView(context: android.content.Context) : GLSurfaceView(context) {
+class GpuPreviewView(
+    context: android.content.Context,
+    onRendererReady: (GpuRendererInfo) -> Unit,
+    onStats: (GpuRenderStats) -> Unit
+) : GLSurfaceView(context) {
     val gpuRenderer: GpuRenderer
 
     init {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         preserveEGLContextOnPause = true
-        gpuRenderer = GpuRenderer(
-            onRendererReady = { },
-            onStats = { }
-        )
+        gpuRenderer = GpuRenderer(onRendererReady, onStats)
         setRenderer(gpuRenderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }
