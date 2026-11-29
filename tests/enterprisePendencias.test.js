@@ -58,3 +58,33 @@ test('scripts de segurança focados incluem regressões de caminho e permissões
     assert.ok(security.includes(file), 'teste de segurança fora do alvo: ' + file);
   }
 });
+
+
+test('script de segurança só referencia arquivos de teste que existem', () => {
+  const script = pkg.scripts['test:security'];
+  const files = [...script.matchAll(/tests\\/[A-Za-z0-9_./-]+\\.test\\.js/g)].map(match => match[0]);
+  assert.ok(files.length >= 15, 'a lista de testes de segurança está inesperadamente curta');
+  for (const file of files) {
+    assert.ok(fs.existsSync(path.join(root, file)), 'teste listado no npm script não existe: ' + file);
+  }
+});
+
+test('workflows do Nítido executam a validação real do protótipo antes de compilar', () => {
+  const validator = path.join(root, 'nitido-gpu-v2', 'tests', 'validate_prototype.py');
+  assert.ok(fs.existsSync(validator));
+  for (const workflow of ['nitido-gpu-v2.26.yml', 'nitido-gpu-apk.yml']) {
+    const content = fs.readFileSync(path.join(root, '.github/workflows', workflow), 'utf8');
+    assert.match(content, /python3 tests\\/validate_prototype\\.py/);
+    assert.match(content, /gradle :app:assembleDebug/);
+    assert.match(content, /prototype/i);
+  }
+});
+
+test('Nítido deixa claro que o app atual ainda é protótipo e não registra serviço ausente', () => {
+  const base = path.join(root, 'nitido-gpu-v2', 'app', 'src', 'main');
+  const manifest = fs.readFileSync(path.join(base, 'AndroidManifest.xml'), 'utf8');
+  const activity = fs.readFileSync(path.join(base, 'java/com/nitido/gpu/MainActivity.kt'), 'utf8');
+  assert.match(activity, /Protótipo/);
+  assert.match(activity, /otimização real da GPU ainda não está incluída/i);
+  assert.doesNotMatch(manifest, /ScalerService/);
+});
