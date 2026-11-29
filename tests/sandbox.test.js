@@ -200,7 +200,7 @@ const fs = require('fs');
 const args = process.argv.slice(2);
 let filtro = 0;
 try { filtro = fs.readFileSync(3).length; } catch { /* sem fd 3 */ }
-fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ args, filtro, segredo: process.env.SEGREDO_TOKEN || null }) + '\\n');
+fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ args, filtro, segredo: process.env.SEGREDO_TOKEN || null }) + '\n');
 const i = args.indexOf('--');
 const dir = args[args.indexOf('--chdir') + 1];
 const r = require('child_process').spawnSync(args[i + 1], args.slice(i + 2), { cwd: dir, stdio: 'inherit' });
@@ -500,8 +500,8 @@ test('sandbox oculta config e config.worktree do Git no workspace gravável', ()
   fs.mkdirSync(git, { recursive: true });
   const configGit = path.join(git, 'config');
   const configWorktree = path.join(git, 'config.worktree');
-  fs.writeFileSync(configGit, '[remote "origin"]\\n  url = https://user:token@example.invalid/repo.git\\n');
-  fs.writeFileSync(configWorktree, '[credential]\\n  helper = store\\n');
+  fs.writeFileSync(configGit, '[remote "origin"]\n  url = https://user:token@example.invalid/repo.git\n');
+  fs.writeFileSync(configWorktree, '[credential]\n  helper = store\n');
 
   const resumo = sandbox.resumo({ projeto, home: HOME_FALSO });
   for (const alvo of [configGit, configWorktree]) {
@@ -523,7 +523,7 @@ test('sandbox oculta config e config.worktree do Git no workspace gravável', ()
 
 test('sandbox oculta também o .gitconfig global', () => {
   const gitconfig = path.join(HOME_FALSO, '.gitconfig');
-  fs.writeFileSync(gitconfig, '[credential]\\n  helper = store\\n');
+  fs.writeFileSync(gitconfig, '[credential]\n  helper = store\n');
   const resumo = sandbox.resumo({ projeto: PROJETO, home: HOME_FALSO });
   assert.ok(resumo.escondidos.some((item) => item.caminho === gitconfig));
   fs.rmSync(gitconfig, { force: true });
