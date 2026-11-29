@@ -58,3 +58,11 @@
 .usb-view .home-hero h1 em{color:var(--green);font-style:normal}
 .usb-view footer{margin-top:30px}
 @media(max-width:760px){.usb-layout{grid-template-columns:1fr}.usb-item{align-items:flex-start}.usb-view .home-hero .hero-art{width:112px;height:120px}.usb-view .home-hero .ring{font-size:35px}}
+
+.integrity{margin-top:9px;padding:8px 10px;border:1px solid #2b4056;border-radius:8px;background:#0a1220;color:#9fb2ca}
+.integrity small{font-size:10px;line-height:1.5}
+.audit-details{margin-top:8px;color:#aab7ca;font-size:11px}
+.audit-details summary{cursor:pointer;color:#9fc7ee}
+.audit-details ol{display:grid;gap:6px;padding-left:20px}
+.audit-details li strong,.audit-details li small{display:block}
+.audit-details li small{overflow-wrap:anywhere}
