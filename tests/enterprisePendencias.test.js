@@ -38,7 +38,7 @@ test('GENAIT está ligado à CLI e mantém as instruções de segurança', () =>
   const genait = fs.readFileSync(path.join(root, 'src', 'genait.js'), 'utf8');
   assert.match(cli, /case ['"]genait['"]/);
   assert.match(cli, /require\(['"]\.\.\/src\/genait['"]\)/);
-  assert.match(genait, /não executa ataques, phishing, roubo de credenciais, malware/i);
+  assert.match(genait, /não execute ataques, phishing, roubo de credenciais, malware/i);
   assert.match(genait, /peça autorização explícita/i);
 });
 
