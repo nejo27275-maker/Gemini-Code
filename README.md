@@ -1340,3 +1340,8 @@ gemini-code security scan .
 ```
 
 A ferramenta procura padrões comuns (tokens de alguns provedores, chaves privadas e atribuições de segredos) e mostra apenas o caminho, a linha e a categoria — nunca o valor detectado. É heurística, pode gerar falsos positivos e não substitui um scanner dedicado nem garante que todos os segredos foram encontrados.
+
+
+## Estado de finalização Enterprise
+
+Consulte [`RELATORIO_FINALIZACAO_ENTERPRISE.md`](RELATORIO_FINALIZACAO_ENTERPRISE.md) para as correções desta rodada, os limites reais de validação e as pendências que dependem de runners, Windows, Android e hardware.
