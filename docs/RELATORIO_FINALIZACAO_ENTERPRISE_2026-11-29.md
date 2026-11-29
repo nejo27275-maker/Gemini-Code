@@ -24,6 +24,19 @@ Estado deste relatório: alterações preparadas para revisão; ainda não mescl
 - O modelo reserva só é tentado uma vez quando a API identifica que a cota esgotada pertence ao modelo principal; cota sem modelo identificado não provoca troca automática.
 - No modo híbrido, erro de cota pode acionar o provedor local, sem repetir a chamada à nuvem.
 
+
+### Gemini Cyber — defesa e evidências
+
+- O escopo desta branch foi mantido **exclusivamente defensivo**. O laboratório ofensivo experimental, seus quatro arquivos e o comando npm correspondente foram removidos; não há arquivos de Offense na lista de mudanças da PR.
+- O servidor do painel continua ligado somente a `127.0.0.1`, valida o cabeçalho Host e exige Origin local válido para mutações, reduzindo riscos de CSRF e DNS rebinding no navegador.
+- O parser JSON limita o corpo a 24 KiB, rejeita objetos inválidos e evita acumular buffers acima do limite. O servidor também define prazos para cabeçalhos, requisições e conexões persistentes.
+- Fontes são referências HTTPS sem credenciais, com limite de quantidade/tamanho. Depois do registro, a interface normal não permite editar ou apagar as fontes; novas referências são acrescentadas.
+- Cada referência recebe identificador, data e SHA-256 dos metadados. Eventos do caso formam uma trilha encadeada; o painel confere a trilha, o inventário de fontes e os campos principais do caso. Alterações fora do fluxo são sinalizadas e bloqueiam novas mutações.
+- O fluxo de estados exige revisão humana antes de marcar um caso como fundamentado. O botão exporta um dossiê JSON com as fontes registradas e o histórico.
+- O relatório deixa explícito que hashes locais não comprovam autenticidade/veracidade da fonte e não substituem assinatura digital, carimbo de tempo confiável ou cadeia de custódia formal. O painel não faz varredura invasiva, exploração ou interrupção de serviços.
+
+Testes adicionados para o módulo e para a API HTTP: `tests/cyberWebSecurity.test.js` e `tests/cyberWebHttp.test.js`. Eles cobrem origem/Host, domínio, HTTPS, duplicação, imutabilidade, trilha, remoção/adulteração de evidências, transições humanas, corpos excessivos e JSON inválido.
+
 ### Segurança local e sandbox
 - Histórico persistente de sessões passa a usar permissão padrão `0600`; permissões personalizadas continuam aceitas.
 - Arquivos temporários JSON agora nascem com a permissão solicitada e usam nome aleatório com criação exclusiva, sem seguir links simbólicos preexistentes.
