@@ -58,6 +58,8 @@ qualquer PC/Linux com Node.js.
 - **Versão web** (v0.73.0): `gemini-code webapp` é o gemini-code para qualquer navegador, sem Termux: a conversa com
   o Gemini (com o modo Ultra) e o criador de sites, com a chave de quem usa, que depois de guardada não aparece mais.
   `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
+- **Painel local Gemini Cyber**: `npm run cyber:web` (ou `npm run web`) inicia o painel defensivo em `http://127.0.0.1:4177`. A página é local por padrão; não é um serviço público nem executa ataques.
+- **Gerenciador USB**: `npm run usb:check` verifica os requisitos; `npm run usb:doctor` faz diagnóstico somente leitura; `npm run usb:manager -- status` mostra módulos e permissões; `npm run usb:content -- list` lista conteúdos GGUF opcionais; `npm run usb:device-check` mostra informações do dispositivo sem alterar configurações. Gravação e criação de API exigem permissões separadas e confirmação.
 - **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
   antes) e prepara compromissos para você salvar. Desde a v0.71.0, também o Google Drive, se você pedir
   (`gemini-code google entrar --drive`). A secretaria também usa. Veja `docs/GOOGLE.md`.
