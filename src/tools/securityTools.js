@@ -1,0 +1,39 @@
+'use strict';
+
+const secrets = require('../securityScan');
+const malware = require('../malwareScan');
+
+const declarations = [{
+  name: 'security_scan',
+  description: 'Verifica um projeto local em busca de padrões conhecidos de segredos e, quando ClamAV está instalado, executa uma análise antivírus. A verificação não garante ausência de malware.',
+  parameters: {
+    type: 'object',
+    properties: { pasta: { type: 'string', description: 'Pasta específica do projeto; padrão: pasta atual.' } },
+  },
+}];
+
+async function execute(name, args = {}, deps = {}) {
+  if (name !== 'security_scan') throw new Error('Ferramenta de segurança desconhecida: ' + name);
+  const root = args.pasta || process.cwd();
+  try {
+    const s = secrets.scanSecrets(root);
+    const m = await (deps.scanMalware || malware.scan)(root, deps.malwareOptions || {});
+    const linhas = [
+      'Pasta: ' + s.root,
+      'Arquivos analisados para padrões de segredos: ' + s.scannedFiles,
+      'Segredos potenciais: ' + s.findings.length,
+      s.summary,
+      'Antivírus: ' + m.status + ' — ' + m.message,
+    ];
+    if (s.findings.length) {
+      linhas.push('Ocorrências (sem exibir valores):');
+      for (const f of s.findings.slice(0, 30)) linhas.push('- ' + f.file + ':' + f.line + ' — ' + f.type);
+    }
+    if (m.output) linhas.push('Relatório ClamAV:\n' + m.output.slice(0, 5000));
+    return linhas.join('\n');
+  } catch (e) {
+    return 'Erro na verificação: ' + e.message;
+  }
+}
+
+module.exports = { declarations, execute };
