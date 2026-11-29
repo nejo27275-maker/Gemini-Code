@@ -9,7 +9,7 @@ android {
         minSdk = 30
         targetSdk = 34
         versionCode = 26
-        versionName = "2.26"
+        versionName = "2.26-prototype"
     }
 
     buildTypes {
