@@ -315,7 +315,7 @@ async function chatWithTools(args) {
     const normalizarModelo = (valor) => String(valor || '').replace(/^models\//, '');
     const quotaDoModelo = Boolean(err?.quotaExceeded && err.quotaModel
       && normalizarModelo(err.quotaModel) === normalizarModelo(modelo));
-    if (err && (err.transitorio || quotaDoModelo) && reserva && reserva !== modelo && !emitiu && !(args.signal && args.signal.aborted)) {
+    if (err && (err.transitorio || quotaDoModelo) && reserva && normalizarModelo(reserva) !== normalizarModelo(modelo) && !emitiu && !(args.signal && args.signal.aborted)) {
       console.error(`[gemini] ${modelo} continua indisponível; tentando o modelo reserva ${reserva}.`);
       return chatUmModelo({ ...args, modelName: reserva, onText }, cfg);
     }
