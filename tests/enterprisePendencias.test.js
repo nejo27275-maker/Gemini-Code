@@ -95,7 +95,11 @@ test('Nítido GPU Pro implementa OpenGL ES 3.0 sem serviço privilegiado de sist
   assert.match(manifest, /glEsVersion="0x00030000"/);
   assert.match(activity, /FrameMetrics\.GPU_DURATION/);
   assert.match(activity, /PowerManager\.OnThermalStatusChangedListener/);
+  assert.match(activity, /Intent\.ACTION_OPEN_DOCUMENT/);
+  assert.match(activity, /ImageDecoder\.createSource/);
   assert.match(renderer, /GLES30\.glFramebufferTexture2D/);
+  assert.match(renderer, /GLUtils\.texImage2D/);
+  assert.match(renderer, /uHasImage/);
   assert.match(renderer, /COMPOSITE_FRAGMENT_SHADER/);
   assert.match(gradle, /versionName = "3\.0\.0-pro"/);
   assert.doesNotMatch(manifest, /AccessibilityService|ScalerService/);
