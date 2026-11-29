@@ -233,7 +233,6 @@ function registrarEvento(caso, action, details = {}, { legado = true } = {}) {
   const status = verificarTrilha(caso.auditTrail, versao);
   if (status === 'invalid') throw erro(409, 'A trilha de auditoria deste caso foi removida ou alterada. O caso foi protegido contra novas mudanças.');
   if (!Object.prototype.hasOwnProperty.call(caso, 'auditTrail')) caso.auditTrail = [];
-  if (status === 'invalid') throw erro(409, 'A trilha de auditoria deste caso foi alterada. O caso foi protegido contra novas mudanças.');
   if (status === 'legacy' && legado) {
     caso.auditTrail.push(novoEvento(caso.auditTrail, 'legacy_import', {
       note: 'Registro anterior à trilha de auditoria; o histórico anterior não pode ser verificado.'
