@@ -124,3 +124,10 @@ test('Cyber: trilha malformada não é tratada como histórico legado', () => {
   const caso = { auditTrail: { forged: true } };
   assert.throws(() => cyber.registrarEvento(caso, 'case_updated', {}), /formato inválido/);
 });
+
+test('Cyber: apagar uma trilha já inicializada não a rebaixa a registro legado', () => {
+  assert.equal(cyber.verificarTrilha(undefined, 1), 'invalid');
+  assert.equal(cyber.verificarTrilha([], 1), 'invalid');
+  const caso = { auditVersion: 1 };
+  assert.throws(() => cyber.registrarEvento(caso, 'case_updated', {}), /removida ou alterada/);
+});
