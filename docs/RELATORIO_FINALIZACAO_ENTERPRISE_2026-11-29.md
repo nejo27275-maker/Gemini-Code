@@ -55,7 +55,7 @@ Testes adicionados para o módulo e para a API HTTP: `tests/cyberWebSecurity.tes
 
 ### Nítido GPU Pro 3.0
 
-O antigo app demonstrativo foi substituído por um pipeline OpenGL ES 3.0 na superfície do próprio aplicativo: renderização via GLSL, framebuffer interno com escala ajustável, composição com nitidez, presets, modo adaptativo, estado térmico do Android, telemetria de quadro e benchmark de 15 segundos. O pacote foi atualizado para `3.0.0-pro`. O serviço de acessibilidade não utilizado e sua configuração foram removidos.
+O antigo app demonstrativo foi substituído por um pipeline OpenGL ES 3.0 na superfície do próprio aplicativo: cena GLSL e imagem escolhida pelo usuário via Storage Access Framework, decodificação sRGB limitada a 1600 px, textura GPU, framebuffer interno com escala ajustável, composição com nitidez, presets, modo adaptativo, estado térmico do Android, telemetria de quadro e benchmark de 15 segundos. O pacote foi atualizado para `3.0.0-pro`. O serviço de acessibilidade não utilizado e sua configuração foram removidos.
 
 O pipeline não altera outros apps, jogos, clocks ou drivers. A métrica GPU do Android é reportada apenas quando disponível; o FPS do motor representa chamadas do laço de renderização local. Ver [nitido-gpu-v2/README.md](../nitido-gpu-v2/README.md).
 
