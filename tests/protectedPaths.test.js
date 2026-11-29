@@ -164,3 +164,26 @@ test('metadados internos do .git não são graváveis, mas .gitignore comum segu
   const comum = path.join(dir, '.gitignore');
   assert.match(await gravar(comum, 'node_modules/'), /^Arquivo salvo/);
 });
+
+
+test('read_file bloqueia config.worktree em gitdir de worktree aninhado', async () => {
+  const dir = projeto();
+  const worktreeConfig = path.join(dir, '.git', 'worktrees', 'feature', 'config.worktree');
+  fs.mkdirSync(path.dirname(worktreeConfig), { recursive: true });
+  fs.writeFileSync(worktreeConfig, '[credential]\\n  helper = store\\n');
+  const { isSecret } = require('../src/tools/protectedPaths');
+  assert.equal(isSecret(worktreeConfig), true);
+  const resultado = await fileTools.execute('read_file', { path: worktreeConfig });
+  assert.match(resultado, /^Bloqueado/);
+  assert.doesNotMatch(resultado, /helper = store/);
+});
+
+test('verificador de segredos também exclui credenciais em worktrees Git', () => {
+  const dir = projeto();
+  const worktreeConfig = path.join(dir, '.git', 'worktrees', 'feature', 'config.worktree');
+  fs.mkdirSync(path.dirname(worktreeConfig), { recursive: true });
+  fs.writeFileSync(worktreeConfig, 'credential.helper=store');
+  const { verificadorDeSegredos } = require('../src/tools/protectedPaths');
+  const verificar = verificadorDeSegredos();
+  assert.equal(verificar(worktreeConfig, fs.statSync(worktreeConfig)), true);
+});
