@@ -5,7 +5,6 @@ These checks verify project identity and declared Android components only.
 They do not measure FPS, thermal behavior, image scaling, shaders, or GPU speed.
 """
 from pathlib import Path
-import re
 import sys
 import xml.etree.ElementTree as ET
 
