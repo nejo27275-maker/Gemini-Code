@@ -36,6 +36,12 @@ function lerJson(caminho, valido, vazio) {
 function escreverJson(caminho, dados, { mode } = {}) {
   fs.mkdirSync(path.dirname(caminho), { recursive: true });
   const tmp = `${caminho}.tmp-${process.pid}`;
+  // Um temporário deixado por uma execução anterior pode ter permissões abertas.
+  // Restringe-o antes de reutilizar; ENOENT é normal quando ainda não existe.
+  if (mode) {
+    try { fs.chmodSync(tmp, mode); }
+    catch (error) { if (!error || error.code !== 'ENOENT') throw error; }
+  }
   fs.writeFileSync(tmp, JSON.stringify(dados, null, 2), mode ? { encoding: 'utf8', mode } : 'utf8');
   if (mode) fs.chmodSync(tmp, mode);
   fs.renameSync(tmp, caminho);
