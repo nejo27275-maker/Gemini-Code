@@ -131,3 +131,13 @@ test('Cyber: apagar uma trilha já inicializada não a rebaixa a registro legado
   const caso = { auditVersion: 1 };
   assert.throws(() => cyber.registrarEvento(caso, 'case_updated', {}), /removida ou alterada/);
 });
+
+test('Cyber: rejeita evidências duplicadas no mesmo envio', () => {
+  const duplicated = [
+    { label: 'Mesmo relatório', url: 'https://example.com/report' },
+    { label: 'Mesmo relatório', url: 'https://example.com/report' }
+  ];
+  assert.throws(() => cyber.mesclarEvidenciasAtuais([], duplicated), /mais de uma vez/);
+  const first = cyber.mesclarEvidenciasAtuais([], [duplicated[0]]);
+  assert.throws(() => cyber.mesclarEvidenciasAtuais(first, [first[0], first[0]]), /repetida/);
+});
