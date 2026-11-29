@@ -79,9 +79,10 @@ function isGitCredentialConfig(p) {
   const candidatos = [path.resolve(String(p)), caminhoReal(String(p))];
   return candidatos.some((candidato) => {
     const partes = candidato.split(path.sep).filter(Boolean).map((parte) => parte.toLowerCase());
-    return partes.some((parte, indice) =>
-      parte === '.git' && ['config', 'config.worktree'].includes(partes[indice + 1] || '')
-    ) || ['.gitconfig', '.git-credentials'].includes(path.basename(candidato).toLowerCase());
+    const dentroDeGitDir = partes.includes('.git');
+    const nome = path.basename(candidato).toLowerCase();
+    return (dentroDeGitDir && ['config', 'config.worktree', 'config.lock', 'config.worktree.lock'].includes(nome))
+      || ['.gitconfig', '.git-credentials'].includes(nome);
   });
 }
 
