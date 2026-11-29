@@ -82,3 +82,45 @@ test('Cyber: trilhas antigas são identificadas antes de receber novos eventos',
   assert.equal(cyber.verificarTrilha(caso.auditTrail), 'verified');
   assert.equal(caso.auditTrail[0].action, 'legacy_import');
 });
+
+test('Cyber: trilha detecta evidência removida do inventário atual', () => {
+  const evidence = cyber.mesclarEvidenciasAtuais([], [
+    { label: 'Relatório público', url: 'https://example.com/report' }
+  ]);
+  const caso = { evidence, auditTrail: [] };
+  cyber.registrarEvento(caso, 'case_created', {
+    evidenceRecords: evidence.map(item => ({ id: item.id, fingerprint: item.fingerprint }))
+  }, { legado: false });
+  assert.equal(cyber.verificarEvidencias(evidence, caso.auditTrail), 'verified');
+  assert.equal(cyber.verificarEvidencias([], caso.auditTrail), 'invalid');
+});
+
+test('Cyber: estado e campos principais precisam corresponder à última fotografia auditada', () => {
+  const caso = {
+    domain: 'example.com',
+    category: 'malware_report',
+    reason: 'Relato sintético usado para testar consistência do caso.',
+    state: 'pending',
+    notes: 'Recebido.',
+    auditTrail: []
+  };
+  cyber.registrarEvento(caso, 'case_created', {
+    domain: caso.domain,
+    category: caso.category,
+    state: caso.state,
+    reasonHash: cyber.fingerprintText(caso.reason),
+    notesHash: cyber.fingerprintText(caso.notes)
+  }, { legado: false });
+  assert.equal(cyber.verificarConsistenciaCaso(caso), 'verified');
+  caso.state = 'substantiated';
+  assert.equal(cyber.verificarConsistenciaCaso(caso), 'invalid');
+  caso.state = 'pending';
+  caso.reason = 'Conteúdo alterado fora do fluxo.';
+  assert.equal(cyber.verificarConsistenciaCaso(caso), 'invalid');
+});
+
+test('Cyber: trilha malformada não é tratada como histórico legado', () => {
+  assert.equal(cyber.verificarTrilha({ forged: true }), 'invalid');
+  const caso = { auditTrail: { forged: true } };
+  assert.throws(() => cyber.registrarEvento(caso, 'case_updated', {}), /formato inválido/);
+});
