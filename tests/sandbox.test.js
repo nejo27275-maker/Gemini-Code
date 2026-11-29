@@ -528,3 +528,18 @@ test('sandbox oculta também o .gitconfig global', () => {
   assert.ok(resumo.escondidos.some((item) => item.caminho === gitconfig));
   fs.rmSync(gitconfig, { force: true });
 });
+
+
+test('sandbox encontra configuração Git em repositório aninhado', () => {
+  const projeto = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-nested-git-sandbox-'));
+  const nested = path.join(projeto, 'packages', 'exemplo');
+  const git = path.join(nested, '.git');
+  fs.mkdirSync(git, { recursive: true });
+  const configGit = path.join(git, 'config');
+  fs.writeFileSync(configGit, '[remote "origin"]\\n  url = https://user:token@example.invalid/repo.git\\n');
+
+  const resumo = sandbox.resumo({ projeto, home: HOME_FALSO });
+  assert.ok(resumo.escondidos.some((item) => item.caminho === configGit));
+
+  fs.rmSync(projeto, { recursive: true, force: true });
+});
