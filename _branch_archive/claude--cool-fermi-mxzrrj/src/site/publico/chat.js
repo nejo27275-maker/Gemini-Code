@@ -1,0 +1,1416 @@
+/* versão chat do modo site (v0.49.0): uma conversa por texto, comum — sem esfera nem voz. A mesma API e a mesma
+ * segurança da página de voz (src/site/servidor.js); o que vem do modelo entra como texto (Markdown de comum.js).
+ * v0.51.0: foto, vídeo e áudio — pelo clipe, arrastando ou colando; o arquivo sobe na hora (com o progresso), aparece
+ * na sua mensagem, e o que o agente criar (a foto editada, o vídeo) aparece na resposta, com o botão de baixar.
+ * v0.52.0: o pedido da chave do Gemini quando falta (o site só precisa dela) e o modo até terminar (botão no topo):
+ * o agente continua sozinho, a página fechada não o para e, ao voltar, a página mostra o andamento.
+ * v0.53.0: um site só — o microfone dita a mensagem (e a resposta vem falada), cada resposta tem "Ouvir", o seletor
+ * troca de aliado (treinador, central...) sem sair da página, e "Modo voz" abre a esfera com a mesma conversa. */
+(function () {
+  'use strict';
+
+  const G = window.GeminiSite;
+  const token = G.lerToken();
+  G.registrarApp(); // v0.59.0: o site como app instalável
+  const api = G.criarApi(token);
+  const $ = (id) => document.getElementById(id);
+  const app = $('app');
+  const elConversa = $('conversa');
+  const elLista = $('mensagens');
+  const elVazio = $('vazio');
+  const elForm = $('form');
+  const elTexto = $('texto');
+  const elEnviar = $('btn-enviar');
+  const elNova = $('btn-nova');
+  const elStatus = $('status');
+  const elSubtitulo = $('subtitulo');
+  const elAnexos = $('anexos');
+  const elArquivo = $('arquivo');
+  const elAnexar = $('btn-anexar');
+  const elAte = $('btn-ate');
+  const elUltra = $('btn-ultra'); // v0.73.0
+  const elMelhorar = $('btn-melhorar'); // v0.74.0
+  const elMic = $('btn-mic');
+  const elModoVoz = $('btn-modo-voz');
+  const elAliadoCaixa = $('aliado-caixa');
+  const elSelAliado = $('sel-aliado');
+  // as sugestões da página (voltam quando a conversa é com o agente geral)
+  const SUGESTOES_PADRAO = Array.from(document.querySelectorAll('.sugestao'), (b) => b.textContent);
+  // no PC, Enter envia; no celular, Enter quebra a linha e quem envia é o botão
+  const ponteiroFino = Boolean(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
+
+  let ocupado = false;
+  let parando = false;
+  let esperando = false;
+  const pendentes = new Map(); // perguntas abertas: id -> fechar(texto)
+
+  function criar(tag, classe, texto) {
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+  const anunciar = (texto) => { elStatus.textContent = texto; };
+
+  // rolagem: acompanha o fim só se a pessoa já estiver lá embaixo (lendo algo mais acima, não puxa a tela)
+  let noFim = true;
+  elConversa.addEventListener('scroll', () => {
+    noFim = elConversa.scrollHeight - elConversa.scrollTop - elConversa.clientHeight < 80;
+  }, { passive: true });
+  function rolar(forcar) {
+    if (forcar || noFim) { elConversa.scrollTop = elConversa.scrollHeight; noFim = true; }
+  }
+
+  const atualizarVazio = () => { elVazio.hidden = elLista.childElementCount > 0; };
+  function adicionar(li, forcar) {
+    elLista.append(li);
+    atualizarVazio();
+    rolar(forcar);
+    return li;
+  }
+
+  const urls = new Set(); // v0.51.0: os blob: das prévias (liberados na conversa nova)
+  function cartoes(lista) {
+    const caixa = criar('div', 'midias');
+    for (const item of lista) caixa.append(G.cartaoMidia(api, item, { urls }));
+    return caixa;
+  }
+
+  /** A sua mensagem; `midias`: o que você mandou junto (prévia local) ou, ao recarregar, o que o servidor guardou. */
+  function msgVoce(texto, midias = []) {
+    const li = criar('li', 'msg msg-voce');
+    if (midias.length) li.append(cartoes(midias));
+    if (texto) li.append(criar('div', 'balao', texto));
+    return adicionar(li, true);
+  }
+  /** v0.74.0: o pedido melhorado (o que foi junto para a IA), embaixo da sua fala, fechado; ou por que não deu. */
+  function mostrarMelhorado(li, texto, motivo = '') {
+    if (!li) return;
+    const antigo = li.querySelector('.melhorado, .melhorado-falhou');
+    if (antigo) antigo.remove();
+    if (texto) {
+      const d = criar('details', 'melhorado');
+      d.append(criar('summary', '', 'Pedido melhorado'), criar('p', '', texto));
+      li.append(d);
+    } else if (motivo) li.append(criar('p', 'melhorado-falhou', `Não deu para melhorar (${motivo}): foi como você escreveu.`));
+  }
+  const aviso = (texto, classe = 'msg-aviso') => adicionar(criar('li', `msg ${classe}`, texto));
+
+  /** Uma resposta do agente, escrita conforme chega. */
+  function msgAgente() {
+    const li = criar('li', 'msg msg-agente');
+    const avatar = criar('div', 'avatar', 'G');
+    avatar.setAttribute('aria-hidden', 'true');
+    const corpo = criar('div', 'corpo');
+    const ferramentas = criar('div', 'ferramentas');
+    ferramentas.hidden = true;
+    const digitando = criar('div', 'digitando');
+    digitando.setAttribute('aria-hidden', 'true');
+    digitando.append(criar('span'), criar('span'), criar('span'));
+    const conteudo = criar('div', 'conteudo md');
+    const midias = criar('div', 'midias');
+    midias.hidden = true;
+    const seguindo = criar('p', 'seguindo'); // v0.52.0: "continuando sozinho (2)"
+    seguindo.hidden = true;
+    const acoes = criar('div', 'acoes-msg');
+    acoes.hidden = true;
+    const copiar = criar('button', 'acao', 'Copiar resposta');
+    copiar.type = 'button';
+    acoes.append(copiar);
+    // v0.53.0: ouvir a resposta em voz alta (a síntese do navegador)
+    const ouvir = G.podeFalar() ? criar('button', 'acao acao-ouvir', 'Ouvir') : null;
+    if (ouvir) {
+      ouvir.type = 'button';
+      ouvir.setAttribute('aria-pressed', 'false');
+      acoes.append(ouvir);
+    }
+    corpo.append(ferramentas, digitando, conteudo, midias, seguindo, acoes);
+    li.append(avatar, corpo);
+    li.setAttribute('aria-busy', 'true');
+    adicionar(li, true);
+
+    let texto = '';
+    let separar = false;
+    let agendado = false;
+    const usadas = new Set();
+    const desenhar = () => {
+      agendado = false;
+      conteudo.replaceChildren(G.montarMarkdown(G.analisarMarkdown(texto), document));
+      rolar();
+    };
+    copiar.addEventListener('click', () => G.copiarTexto(texto, copiar));
+    if (ouvir) ouvir.addEventListener('click', () => falarResposta(texto, ouvir));
+    return {
+      li,
+      /** v0.53.0: lê em voz alta (a resposta inteira, quando ela veio em mais de um pedaço). */
+      falar(inteiro) { falarResposta(inteiro || texto, ouvir); },
+      ferramenta(nome) {
+        if (texto) separar = true; // o que o agente escrever depois da ferramenta é outro parágrafo
+        const n = String(nome);
+        if (usadas.has(n)) return;
+        usadas.add(n);
+        ferramentas.hidden = false;
+        ferramentas.append(criar('span', 'ferramenta', n));
+        rolar();
+      },
+      /** v0.51.0: um arquivo que o agente criou (foto editada, vídeo, capa, áudio). */
+      midia(item) {
+        midias.hidden = false;
+        midias.append(G.cartaoMidia(api, item, { urls }));
+        rolar();
+      },
+      parcial(t) {
+        if (!t) return;
+        if (separar) { texto += '\n\n'; separar = false; }
+        texto += t;
+        digitando.hidden = true;
+        if (!agendado) { agendado = true; requestAnimationFrame(desenhar); }
+      },
+      /** v0.52.0: o texto inteiro de uma vez (o andamento visto ao voltar para a página). */
+      substituir(t) {
+        if (t === texto) return;
+        texto = String(t || '');
+        digitando.hidden = Boolean(texto);
+        if (!agendado) { agendado = true; requestAnimationFrame(desenhar); }
+      },
+      /** v0.52.0: modo até terminar — ele parou sem terminar e segue sozinho. */
+      continuando(n) {
+        seguindo.hidden = false;
+        seguindo.textContent = `Ainda não terminou: continuando sozinho (${n})…`;
+        rolar();
+      },
+      /** Fim: o texto final (quando nada chegou aos pedaços), uma nota (parada), um erro ou o selo do modo até terminar. */
+      fim({ final = '', nota = '', erro = '', selo = '' } = {}) {
+        if (!texto && final) texto = final;
+        digitando.hidden = true;
+        seguindo.hidden = true;
+        desenhar();
+        if (selo) corpo.insertBefore(criar('p', selo.startsWith('✓') ? 'selo selo-ok' : 'selo', selo), acoes);
+        if (nota) corpo.insertBefore(criar('p', 'nota-msg', nota), acoes);
+        if (erro) corpo.insertBefore(criar('p', 'erro-msg', erro), acoes);
+        acoes.hidden = !texto;
+        li.setAttribute('aria-busy', 'false');
+        if (!texto && !nota && !erro && !usadas.size && midias.hidden) li.remove();
+        atualizarVazio();
+      },
+    };
+  }
+
+  /** Pedido de permissão de uma ferramenta, no meio da conversa. Sem resposta em 2 min, o agente conta "não". */
+  function cartaoPergunta(ev) {
+    const li = criar('li', 'msg msg-pergunta');
+    const cartao = criar('div', 'cartao');
+    cartao.setAttribute('role', 'group');
+    cartao.setAttribute('aria-label', 'Pedido de permissão');
+    const botoes = criar('div', 'cartao-botoes');
+    const sim = criar('button', 'botao botao-primario', 'Permitir');
+    const nao = criar('button', 'botao', 'Não permitir');
+    sim.type = 'button';
+    nao.type = 'button';
+    botoes.append(sim, nao);
+    const outra = criar('form', 'cartao-outra');
+    const campo = criar('input');
+    campo.type = 'text';
+    campo.maxLength = 200;
+    campo.placeholder = 'Outra resposta (ex.: sempre)';
+    campo.setAttribute('aria-label', 'Outra resposta');
+    const botaoOutra = criar('button', 'botao', 'Responder');
+    botaoOutra.type = 'submit';
+    outra.append(campo, botaoOutra);
+    const estado = criar('p', 'cartao-estado');
+    estado.hidden = true;
+    cartao.append(criar('p', 'cartao-titulo', 'O agente pede a sua permissão'), criar('pre', 'cartao-texto', ev.texto), botoes, outra, estado);
+    li.append(cartao);
+    adicionar(li, true);
+
+    const fechar = (texto) => {
+      if (!pendentes.delete(ev.id)) return;
+      botoes.remove();
+      outra.remove();
+      estado.textContent = texto;
+      estado.hidden = false;
+    };
+    const responder = async (resposta, texto) => {
+      fechar(texto);
+      try {
+        const r = await api('/api/confirmar', { id: ev.id, resposta });
+        if (!r.ok) estado.textContent = 'Essa pergunta já tinha expirado: contou como "não".';
+      } catch { estado.textContent = 'Sem conexão com o agente: contou como "não".'; }
+      if (ponteiroFino) elTexto.focus({ preventScroll: true });
+    };
+    sim.addEventListener('click', () => responder('s', 'Você permitiu.'));
+    nao.addEventListener('click', () => responder('n', 'Você não permitiu.'));
+    outra.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const r = campo.value.trim() || 'n';
+      responder(r, `Você respondeu: ${r}`);
+    });
+    pendentes.set(ev.id, fechar);
+    anunciar('O agente pede a sua permissão.');
+    if (ponteiroFino) sim.focus({ preventScroll: true });
+  }
+  const fecharPerguntas = (texto) => { for (const fechar of [...pendentes.values()]) fechar(texto); };
+
+  // v0.76.0 (v0.77.0: várias de uma vez): a IA pede chaves do projeto (pedir_segredo). Um campo de senha por chave; os
+  // valores vão só para o servidor (/api/segredo), que confere tudo e guarda no cofre. A IA nunca vê os valores.
+  // Enquanto a pessoa cola, a dica diz o que o valor parece (MongoDB, Stripe...) e o que está errado (o <db_password>
+  // do Atlas), sem mostrar o valor; um valor errado segura o envio e fica no campo para a pessoa trocar.
+  function cartaoSegredo(ev) {
+    if (pendentes.has(ev.id)) return;
+    const chaves = Array.isArray(ev.chaves) && ev.chaves.length ? ev.chaves : [{ nome: ev.nome, motivo: ev.motivo }];
+    const uma = chaves.length === 1;
+    const li = criar('li', 'msg msg-pergunta');
+    const cartao = criar('div', 'cartao cartao-segredo');
+    cartao.setAttribute('role', 'group');
+    cartao.setAttribute('aria-label', uma ? 'A IA pede uma chave' : `A IA pede ${chaves.length} chaves`);
+    const titulo = criar('p', 'cartao-titulo');
+    if (uma) titulo.append(document.createTextNode('A IA pede uma chave para o projeto: '), criar('code', '', chaves[0].nome));
+    else titulo.textContent = `A IA pede ${chaves.length} chaves para o projeto (deixe vazia a que você não tiver agora)`;
+    const form = criar('form', 'cartao-segredo-form');
+    form.autocomplete = 'off';
+    // o mesmo motivo para todas ("todas": true): uma vez só, embaixo do título
+    const motivoComum = !uma && chaves[0].motivo && chaves.every((c) => c.motivo === chaves[0].motivo) ? chaves[0].motivo : '';
+    const campos = [];
+    for (const c of chaves) {
+      const bloco = criar('div', 'segredo-campo');
+      const campo = criar('input');
+      campo.type = 'password';
+      campo.maxLength = 16384;
+      campo.autocomplete = 'off';
+      campo.spellcheck = false;
+      campo.id = `segredo-${ev.id}-${campos.length}`;
+      campo.placeholder = uma ? 'Cole a chave aqui' : `Cole ${c.nome}`;
+      const rotulo = criar('label', 'segredo-rotulo');
+      rotulo.htmlFor = campo.id;
+      rotulo.append(criar('code', '', c.nome));
+      if (c.trocar) rotulo.append(document.createTextNode(' (troca a que está no cofre)'));
+      if (!uma || c.trocar) bloco.append(rotulo);
+      else campo.setAttribute('aria-label', `O valor de ${c.nome}`);
+      if (c.motivo && !motivoComum) bloco.append(criar('p', 'cartao-texto', `Para quê (segundo a IA): ${c.motivo}`));
+      if (Array.isArray(c.onde) && c.onde.length) bloco.append(criar('p', 'segredo-onde', `O projeto lê em: ${c.onde.join(', ')}`));
+      const dica = criar('p', 'valor-dica');
+      dica.hidden = true;
+      dica.setAttribute('aria-live', 'polite');
+      const mostrarDica = () => {
+        const d = G.dicaDoValor(c.nome, campo.value);
+        dica.textContent = d.texto;
+        dica.dataset.tipo = d.tipo;
+        dica.hidden = !d.texto;
+        campo.setAttribute('aria-invalid', d.tipo === 'erro' ? 'true' : 'false');
+        return d;
+      };
+      campo.addEventListener('input', mostrarDica);
+      bloco.append(campo, dica);
+      form.append(bloco);
+      campos.push({ nome: c.nome, campo, dica, mostrarDica });
+    }
+    const guardar = criar('button', 'botao botao-primario', 'Guardar no cofre');
+    guardar.type = 'submit';
+    const agoraNao = criar('button', 'botao', 'Agora não');
+    agoraNao.type = 'button';
+    const botoes = criar('div', 'cartao-botoes');
+    botoes.append(guardar, agoraNao);
+    form.append(botoes);
+    const estado = criar('div', 'cartao-estado');
+    estado.setAttribute('role', 'status');
+    estado.hidden = true;
+    const dizer = (linhas) => {
+      estado.replaceChildren(...[].concat(linhas).map((l) => criar('p', '', l)));
+      estado.hidden = false;
+    };
+    // o aviso vem antes dos campos: a pessoa lê antes de colar
+    cartao.append(titulo, ...(motivoComum ? [criar('p', 'cartao-texto', `Para quê (segundo a IA): ${motivoComum}`)] : []), criar('p', 'cartao-aviso', ev.aviso || ''), form, estado);
+    li.append(cartao);
+    adicionar(li, true);
+    const concluir = (linhas) => {
+      for (const x of campos) x.campo.value = '';
+      form.remove();
+      dizer(linhas);
+    };
+    const fechar = (texto) => { if (pendentes.delete(ev.id)) concluir(texto); };
+    const enviarValores = async (valores) => {
+      guardar.disabled = true;
+      agoraNao.disabled = true;
+      dizer(Object.keys(valores).length ? 'Guardando no cofre…' : 'Avisando a IA…');
+      // a resposta é desta vez: o fim da conversa (que fecha as perguntas abertas) não escreve por cima
+      pendentes.delete(ev.id);
+      try {
+        const r = await api('/api/segredo', { id: ev.id, valores });
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 400) {
+          // nada foi guardado: cada campo com problema mostra o motivo; a pessoa cola de novo
+          for (const x of campos) {
+            if (d.erros && d.erros[x.nome]) { x.dica.textContent = d.erros[x.nome]; x.dica.dataset.tipo = 'erro'; x.dica.hidden = false; }
+          }
+          dizer(d.erro || 'Não deu para guardar: confira as chaves.');
+          guardar.disabled = false;
+          agoraNao.disabled = false;
+          pendentes.set(ev.id, fechar);
+          return;
+        }
+        concluir(!r.ok ? 'Esse pedido já tinha expirado.' : G.resumoDoSegredo(d));
+      } catch { concluir('Sem conexão com o agente.'); }
+      if (ponteiroFino) elTexto.focus({ preventScroll: true });
+    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const valores = {};
+      let errado = null;
+      for (const x of campos) {
+        if (!x.campo.value.trim()) continue;
+        const d = x.mostrarDica();
+        if (d.tipo === 'erro') { errado = errado || x; continue; }
+        valores[x.nome] = x.campo.value;
+      }
+      if (errado) {
+        dizer(uma ? 'Confira a chave: o motivo está embaixo do campo.' : 'Confira as chaves marcadas: o motivo está embaixo de cada uma.');
+        errado.campo.focus({ preventScroll: true });
+        return;
+      }
+      if (!Object.keys(valores).length) { dizer(uma ? 'Cole a chave primeiro (ou toque em "Agora não").' : 'Cole pelo menos uma chave (ou toque em "Agora não").'); return; }
+      for (const x of campos) x.campo.value = ''; // sai da tela na hora
+      enviarValores(valores);
+    });
+    agoraNao.addEventListener('click', () => enviarValores({}));
+    pendentes.set(ev.id, fechar);
+    anunciar(uma ? `A IA pede a chave ${chaves[0].nome}.` : `A IA pede ${chaves.length} chaves.`);
+    if (ponteiroFino) campos[0].campo.focus({ preventScroll: true });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Enviar, parar, conversa nova
+  // ---------------------------------------------------------------------------
+  function marcarOcupado(sim) {
+    ocupado = sim;
+    if (sim) app.dataset.ocupado = 'true'; else delete app.dataset.ocupado;
+    elEnviar.setAttribute('aria-label', sim ? 'Parar a resposta (Esc)' : 'Enviar');
+    elEnviar.title = sim ? 'Parar a resposta (Esc)' : 'Enviar';
+    elNova.disabled = sim;
+    elMic.disabled = sim;
+    elSelAliado.disabled = sim; // trocar de aliado no meio de uma resposta, não
+  }
+
+  // v0.74.0: a IA encerrou esta conversa (foi ofendida): a caixa trava, e só uma conversa nova continua
+  const AVISO_ENCERRADA = 'Esta conversa foi encerrada porque a IA foi ofendida. Para continuar, comece uma conversa nova.';
+  let encerrada = false;
+  let caixaEncerrada = null;
+  function marcarEncerrada(sim) {
+    encerrada = Boolean(sim);
+    elTexto.disabled = encerrada;
+    elAnexar.disabled = encerrada;
+    elMic.disabled = encerrada;
+    elTexto.placeholder = encerrada ? 'Conversa encerrada: comece uma nova' : 'Escreva ou fale uma mensagem…';
+    if (caixaEncerrada) { caixaEncerrada.remove(); caixaEncerrada = null; }
+    if (!encerrada) return;
+    const li = criar('li', 'msg msg-encerrada');
+    li.append(criar('p', '', AVISO_ENCERRADA));
+    const b = criar('button', 'botao botao-primario', 'Começar uma conversa nova');
+    b.type = 'button';
+    b.addEventListener('click', () => elNova.click());
+    li.append(b);
+    elLista.append(li);
+    caixaEncerrada = li;
+    rolar(true);
+  }
+
+  // Parar de verdade: o servidor para o agente no próximo ponto seguro e conta a pergunta aberta como "não".
+  async function parar() {
+    if (!ocupado || parando) return;
+    parando = true;
+    anunciar('Parando…');
+    fecharPerguntas('Parado: contou como "não".');
+    try { await api('/api/parar', {}); } catch { /* a conversa termina do mesmo jeito */ }
+  }
+
+  // v0.75.0: uma chave colada (a string do MongoDB, um token de API): antes de mandar, a pessoa escolhe guardar no cofre
+  // (a IA recebe só o nome: $MONGODB_URI) ou mandar assim. O servidor confere de novo e só aceita com a escolha.
+  const dlgSegredo = $('dlg-segredo');
+  async function perguntarSegredo(achados) {
+    const { valor } = await G.abrirDialogo(dlgSegredo, {
+      antes: () => {
+        const ul = $('segredo-lista');
+        ul.replaceChildren();
+        const vistos = new Set();
+        for (const a of achados) {
+          if (vistos.has(a.nome)) continue;
+          vistos.add(a.nome);
+          const li = criar('li');
+          li.append(document.createTextNode(`${a.rotulo}: vai como `), criar('code', '', `$${a.nome}`));
+          ul.append(li);
+        }
+      },
+    });
+    return valor === 'guardar' || valor === 'mandar' ? valor : '';
+  }
+  /** A fala da pessoa com a chave trocada pelo nome (o texto que o servidor mandou) e o aviso do cofre embaixo. */
+  function mostrarNoCofre(li, texto, guardados) {
+    if (!li) return;
+    const balao = li.querySelector('.balao');
+    if (balao && texto) balao.textContent = texto;
+    const antigo = li.querySelector('.no-cofre');
+    if (antigo) antigo.remove();
+    const novos = guardados.filter((g) => g.novo).map((g) => g.nome);
+    const ja = guardados.filter((g) => !g.novo).map((g) => g.nome);
+    const partes = [];
+    if (novos.length) partes.push(`Guardado no cofre de segredos (cifrado): ${novos.join(', ')}`);
+    if (ja.length) partes.push(`Já estava no cofre: ${ja.join(', ')}`);
+    if (partes.length) li.append(criar('p', 'no-cofre', `🔒 ${partes.join('. ')}. A IA recebeu só o nome.`));
+  }
+
+  async function enviar(texto) {
+    texto = String(texto || '').trim();
+    const prontos = anexos.filter((a) => a.estado === 'pronto');
+    if ((!texto && !prontos.length) || ocupado) return;
+    if (encerrada) { anunciar(AVISO_ENCERRADA); return; }
+    if (!token) { semChave(); return; }
+    if (cartaoDaChave) { anunciar('Cole a chave da API do Gemini primeiro.'); focarChave(); return; }
+    let escolhaSegredo = '';
+    const S = window.GeminiSegredos;
+    const achados = S && texto ? S.acharSegredos(texto) : [];
+    if (achados.length) {
+      escolhaSegredo = await perguntarSegredo(achados);
+      if (!escolhaSegredo) {
+        // cancelou: o texto volta para a caixa, para tirar a chave
+        if (!elTexto.value) { elTexto.value = texto; ajustarAltura(); }
+        anunciar('Nada foi enviado.');
+        elTexto.focus();
+        return;
+      }
+    }
+    // v0.53.0: a mensagem que veio do microfone ganha a resposta falada
+    const responderFalando = falarProxima;
+    falarProxima = false;
+    pararDeFalar();
+    marcarOcupado(true);
+    // o histórico entra primeiro: se a mensagem fosse antes, ela voltaria junto com o histórico e apareceria duas vezes
+    await pronto;
+    // com "guardar", a chave já sai da tela agora (o nome certo chega com o evento "segredos")
+    const textoNaTela = escolhaSegredo === 'guardar' ? S.tirarDoTexto(texto, achados) : texto;
+    const liVoce = msgVoce(textoNaTela, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
+    for (const a of prontos) tirarAnexo(a, { manterPrevia: true }); // a prévia agora é da mensagem
+    let atual = msgAgente();
+    const segmento = () => { if (!atual) atual = msgAgente(); return atual; };
+    anunciar('Pensando…');
+    let final = '';
+    let interrompida = false;
+    let erro = '';
+    let selo = '';
+    let podeContinuar = false;
+    let fechou = false; // v0.74.0: a IA encerrou a conversa nesta resposta (ou ela já estava encerrada)
+    if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
+    try {
+      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        if (e.encerrada) fechou = true;
+        throw new Error(e.erro || `HTTP ${res.status}`);
+      }
+      for await (const ev of G.eventos(res)) {
+        if (ev.tipo === 'parcial') segmento().parcial(ev.texto);
+        else if (ev.tipo === 'estado') {
+          // v0.74.0: antes de pensar, o pedido fica mais claro
+          if (!parando) anunciar(ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
+        } else if (ev.tipo === 'melhorado') {
+          mostrarMelhorado(liVoce, String(ev.texto || ''), String(ev.motivo || ''));
+          rolar();
+        } else if (ev.tipo === 'segredos') {
+          mostrarNoCofre(liVoce, String(ev.texto || ''), Array.isArray(ev.guardados) ? ev.guardados.filter((g) => g && typeof g.nome === 'string') : []);
+          rolar();
+        } else if (ev.tipo === 'ferramenta') {
+          segmento().ferramenta(ev.nome);
+          if (!parando) anunciar(`Usando: ${ev.nome}`);
+        } else if (ev.tipo === 'alerta') {
+          elLista.insertBefore(criar('li', 'msg msg-alerta', ev.texto), segmento().li);
+          anunciar(ev.texto);
+        } else if (ev.tipo === 'pergunta') {
+          if (parando) continue;
+          // o que o agente escreveu até aqui fica acima do pedido; o que vier depois, numa mensagem abaixo
+          if (atual) { atual.fim(); atual = null; }
+          cartaoPergunta(ev);
+        } else if (ev.tipo === 'pergunta-expirou') {
+          const f = pendentes.get(ev.id);
+          if (f) f('Sem resposta em 2 minutos: contou como "não".');
+        } else if (ev.tipo === 'segredo-pedido') {
+          // v0.76.0: a IA pede uma chave do projeto
+          if (parando) continue;
+          if (atual) { atual.fim(); atual = null; }
+          cartaoSegredo(ev);
+        } else if (ev.tipo === 'segredo-expirou') {
+          const f = pendentes.get(ev.id);
+          if (f) f('O pedido da chave expirou: contou como "agora não".');
+        } else if (ev.tipo === 'midia') {
+          segmento().midia(ev);
+          anunciar(`Pronto: ${ev.nome}`);
+        } else if (ev.tipo === 'abrir') {
+          // v0.55.0: o botão para abrir o WhatsApp, o discador...: fica acima do texto que ainda está chegando
+          const cartao = G.cartaoAbrir(ev);
+          if (cartao) {
+            const li = criar('li', 'msg msg-abrir');
+            li.append(cartao);
+            elLista.insertBefore(li, segmento().li);
+            rolar();
+            anunciar(`${ev.rotulo}: toque no botão.`);
+          }
+        } else if (ev.tipo === 'conversa') {
+          // v0.65.0: a conversa ficou guardada (a lista do lado ganha ela, ou ela sobe para o topo)
+          conversaAtual = { id: ev.id, titulo: ev.titulo };
+          atualizarTitulo();
+          carregarConversas();
+        } else if (ev.tipo === 'continuando') {
+          segmento().continuando(ev.n);
+          if (!parando) anunciar(`Continuando sozinho (${ev.n})…`);
+        } else if (ev.tipo === 'resposta') {
+          final = ev.texto || '';
+          interrompida = Boolean(ev.interrompido);
+          selo = G.seloDoFim(ev.fim);
+          if (ev.encerrada) fechou = true;
+        } else if (ev.tipo === 'erro') {
+          erro = ev.texto || 'Erro.';
+          podeContinuar = ev.continuar === true; // v0.73.0: o que já foi feito ficou guardado
+          if (ev.chave) pedirChave('O Gemini recusou a chave (ou ela falta): cole a sua');
+        }
+      }
+    } catch (e) {
+      erro = `Não consegui falar com o agente: ${e.message}`;
+    }
+    fecharPerguntas(interrompida ? 'Parado: contou como "não".' : 'A conversa terminou: contou como "não".');
+    const nota = interrompida ? 'Você parou a resposta.' : '';
+    const m = atual || ((final && !interrompida) || nota || erro ? msgAgente() : null);
+    if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo });
+    if (m && responderFalando && final && !interrompida && !erro) m.falar(final);
+    if (erro && podeContinuar && !fechou) mostrarContinuar();
+    parando = false;
+    marcarOcupado(false);
+    if (fechou) marcarEncerrada(true);
+    anunciar(fechou ? AVISO_ENCERRADA : erro ? 'Algo deu errado.' : interrompida ? 'Resposta parada.' : 'Resposta pronta.');
+    if (ponteiroFino) elTexto.focus({ preventScroll: true });
+  }
+
+  // v0.73.0: depois de um erro, o "Continuar" segue de onde o agente parou (o servidor guardou o que já tinha feito)
+  let caixaContinuar = null;
+  function mostrarContinuar() {
+    const li = criar('li', 'msg msg-continuar');
+    const b = criar('button', 'botao botao-primario', 'Continuar de onde parou');
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      li.remove();
+      caixaContinuar = null;
+      enviar('Continue de onde parou.');
+    });
+    li.append(b);
+    elLista.append(li);
+    caixaContinuar = li;
+    rolar(true);
+  }
+
+  function semChave() {
+    elLista.replaceChildren();
+    aviso('Abra o endereço completo que o terminal mostrou (com #t=...). A chave muda a cada vez que o modo site é aberto.', 'msg-alerta');
+    elTexto.disabled = true;
+    elEnviar.disabled = true;
+    elNova.disabled = true;
+    elAnexar.disabled = true;
+    elAte.disabled = true;
+    elUltra.disabled = true;
+    elMic.disabled = true;
+    elSelAliado.disabled = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.52.0: a chave da API do Gemini (o site só precisa dela)
+  // ---------------------------------------------------------------------------
+  let cartaoDaChave = null;
+  const focarChave = () => { const c = cartaoDaChave && cartaoDaChave.querySelector('input'); if (c) c.focus(); };
+  function pedirChave(motivo) {
+    if (cartaoDaChave) { focarChave(); return; }
+    const li = criar('li', 'msg msg-chave');
+    li.append(G.cartaoChave(api, {
+      motivo,
+      aoSalvar: () => {
+        anunciar('Chave salva. Pode conversar.');
+        setTimeout(() => { li.remove(); atualizarVazio(); }, 2500);
+        cartaoDaChave = null;
+        if (ponteiroFino) elTexto.focus({ preventScroll: true });
+      },
+    }));
+    cartaoDaChave = li;
+    adicionar(li, true);
+    focarChave();
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.52.0: modo até terminar (o botão do topo; fica lembrado nesta aba)
+  // ---------------------------------------------------------------------------
+  let ateTerminar = false;
+  function marcarAte(ligado, { lembrar = true } = {}) {
+    ateTerminar = Boolean(ligado);
+    elAte.setAttribute('aria-pressed', String(ateTerminar));
+    if (lembrar) { try { sessionStorage.setItem('gc-ate-terminar', ateTerminar ? '1' : '0'); } catch { /* sem armazenamento */ } }
+  }
+  // v0.73.0: o modo Ultra (o modelo mais forte da chave, pensando no máximo; fica lembrado nesta aba)
+  let ultra = false;
+  function marcarUltra(ligado, { lembrar = true } = {}) {
+    ultra = Boolean(ligado);
+    elUltra.setAttribute('aria-pressed', String(ultra));
+    if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
+  }
+  // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
+  let melhorar = true;
+  function marcarMelhorar(ligado, { lembrar = true } = {}) {
+    melhorar = Boolean(ligado);
+    elMelhorar.setAttribute('aria-pressed', String(melhorar));
+    if (lembrar) { try { localStorage.setItem('gc-melhorar', melhorar ? '1' : '0'); } catch { /* sem armazenamento */ } }
+  }
+  elMelhorar.addEventListener('click', () => {
+    marcarMelhorar(!melhorar);
+    anunciar(melhorar ? 'Melhorar o pedido ligado: cada pedido fica mais claro antes de ir para a IA (o seu original vai junto).' : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.');
+  });
+  elUltra.addEventListener('click', () => {
+    marcarUltra(!ultra);
+    anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
+  });
+  elAte.addEventListener('click', () => {
+    marcarAte(!ateTerminar);
+    anunciar(ateTerminar ? 'Modo até terminar ligado: o agente continua sozinho até a tarefa estar feita (você ainda pode parar).' : 'Modo até terminar desligado.');
+  });
+
+  // ---------------------------------------------------------------------------
+  // v0.53.0: voz no chat — ditar a mensagem (o reconhecimento do navegador) e ouvir as respostas
+  // ---------------------------------------------------------------------------
+  const Reconhecimento = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  let falarProxima = false;
+  let botaoFalando = null;
+
+  function soltarBotaoDaFala() {
+    if (!botaoFalando) return;
+    botaoFalando.setAttribute('aria-pressed', 'false');
+    botaoFalando.textContent = 'Ouvir';
+    botaoFalando = null;
+  }
+  function pararDeFalar() { soltarBotaoDaFala(); G.pararFala(); }
+  /** Lê a resposta em voz alta; tocar de novo no mesmo "Ouvir" para. */
+  function falarResposta(texto, botao) {
+    const mesmo = Boolean(botao) && botao === botaoFalando;
+    pararDeFalar();
+    if (mesmo) return;
+    if (botao) {
+      botao.setAttribute('aria-pressed', 'true');
+      botao.textContent = 'Parar de ouvir';
+      botaoFalando = botao;
+    }
+    G.falar(texto, { aoTerminar: () => { if (botao && botaoFalando === botao) soltarBotaoDaFala(); } });
+  }
+
+  // v0.53.1: o erro do microfone aparece NA TELA (antes só o leitor de tela ouvia) e no lugar do anterior
+  let avisoDoMic = null;
+  function mostrarAvisoDoMic(texto) {
+    if (avisoDoMic) avisoDoMic.remove();
+    avisoDoMic = aviso(texto, 'msg-alerta');
+  }
+  function erroDoMic(codigo, detalhe = '') {
+    const m = G.mensagemDeErroDeVoz(codigo);
+    if (!m) return;
+    anunciar(`${m.titulo}. ${m.texto}`);
+    if (!m.grave) { avisarNaBandeja(m.texto); return; }
+    // v0.53.2: o motivo exato do navegador vai junto (ajuda a achar onde está o bloqueio)
+    mostrarAvisoDoMic(`${m.titulo}: ${m.texto}${detalhe ? ` (detalhe: ${detalhe})` : ''}`);
+  }
+
+  // v0.53.2: quando o navegador não deixa, o site ouve pelo Termux:API (o servidor diz se tem: ouvirNoAparelho). Ele é
+  // outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele.
+  let ouvinte = null;
+  let usarAparelho = G.micPeloAparelho();
+  const textoDoCampo = elTexto.placeholder;
+
+  function recusou(codigo, detalhe) {
+    if (ouvinte && G.navegadorRecusou(codigo)) {
+      if (!usarAparelho) avisarNaBandeja('O navegador não deixou usar o microfone: agora eu ouço pelo Termux:API. Fale.');
+      usarAparelho = G.micPeloAparelho(true);
+      ouvirPeloAparelho();
+      return;
+    }
+    erroDoMic(codigo, detalhe);
+  }
+
+  async function ouvirPeloAparelho() {
+    if (ocupado || !ouvinte || ouvinte.ouvindo) return;
+    if (avisoDoMic) { avisoDoMic.remove(); avisoDoMic = null; }
+    pararDeFalar();
+    elMic.setAttribute('aria-pressed', 'true');
+    app.dataset.ouvindo = 'true';
+    elTexto.placeholder = 'Ouvindo pelo Termux… fale (toque no microfone para cancelar)';
+    anunciar('Ouvindo pelo Termux… fale; quando você parar, a mensagem vai.');
+    const r = await ouvinte.ouvir();
+    elMic.setAttribute('aria-pressed', 'false');
+    delete app.dataset.ouvindo;
+    elTexto.placeholder = textoDoCampo;
+    if (r.cancelado) { anunciar('Parei de ouvir.'); return; }
+    if (r.erro) {
+      // o Termux:API pediu a permissão dele: na próxima, é só falar; outro erro: na próxima, tenta o navegador de novo
+      if (r.motivo !== 'permissao') usarAparelho = G.micPeloAparelho(false);
+      anunciar(`O Termux não ouviu. ${r.erro}`);
+      mostrarAvisoDoMic(`O Termux não ouviu: ${r.erro}`);
+      return;
+    }
+    if (!r.texto) { avisarNaBandeja('Não ouvi nada. Toque no microfone e fale perto do celular.'); return; }
+    // o que a pessoa digitou enquanto ouvia fica, antes do que foi ouvido
+    elTexto.value = [elTexto.value.trim(), r.texto].filter(Boolean).join(' ');
+    ajustarAltura();
+    falarProxima = true;
+    if (!mandar(elTexto.value)) falarProxima = false;
+  }
+
+  let preparando = false;
+  async function ditar() {
+    if (rec) { try { rec.stop(); } catch { /* já parou */ } return; } // tocar de novo: manda o que já ouviu
+    if (ouvinte && ouvinte.ouvindo) { ouvinte.cancelar(); return; } // pelo Termux, tocar de novo cancela
+    if (ocupado || !token || preparando) return;
+    const R = Reconhecimento();
+    if (ouvinte && (usarAparelho || !R)) { ouvirPeloAparelho(); return; }
+    if (!R) { erroDoMic('service-not-allowed'); return; }
+    // v0.53.2: primeiro o pedido padrão do microfone. No Chrome do Android é ele que pergunta "Permitir?" e diz por que
+    // recusou; já liberado, nem pergunta. (Na v0.53.1, uma consulta que dizia "bloqueado" parava aqui sem nem pedir.)
+    preparando = true;
+    let pedido;
+    try { pedido = await G.pedirMicrofone(); } finally { preparando = false; }
+    if (!pedido.ok) { recusou(pedido.codigo, pedido.detalhe); return; }
+    if (rec || ocupado) return;
+    if (avisoDoMic) { avisoDoMic.remove(); avisoDoMic = null; }
+    pararDeFalar();
+    const antes = elTexto.value.trim();
+    let final = '';
+    let recusa = null;
+    rec = new R();
+    rec.lang = 'pt-BR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    rec.onstart = () => {
+      elMic.setAttribute('aria-pressed', 'true');
+      app.dataset.ouvindo = 'true';
+      anunciar('Ouvindo… fale; quando você parar, a mensagem vai.');
+    };
+    rec.onresult = (ev) => {
+      let parcial = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const tr = ev.results[i][0].transcript;
+        if (ev.results[i].isFinal) final += tr; else parcial += tr;
+      }
+      elTexto.value = [antes, (final + parcial).trim()].filter(Boolean).join(' ');
+      ajustarAltura();
+    };
+    rec.onerror = (ev) => {
+      // o site já tem o microfone e mesmo assim "not-allowed": quem recusou foi o reconhecedor do Android (o app Google)
+      if (ev.error === 'not-allowed' && pedido.conferido) recusa = 'reconhecedor-recusou';
+      else if (G.navegadorRecusou(ev.error)) recusa = ev.error;
+      else erroDoMic(ev.error);
+    };
+    rec.onend = () => {
+      rec = null;
+      elMic.setAttribute('aria-pressed', 'false');
+      delete app.dataset.ouvindo;
+      if (recusa) { elTexto.value = antes; ajustarAltura(); recusou(recusa); return; }
+      if (!final.trim()) { elTexto.value = antes; ajustarAltura(); return; }
+      falarProxima = true;
+      if (!mandar(elTexto.value)) falarProxima = false;
+    };
+    try { rec.start(); } catch { rec = null; }
+  }
+  if (Reconhecimento()) elMic.hidden = false;
+  elMic.addEventListener('click', ditar);
+
+  // ---------------------------------------------------------------------------
+  // v0.53.0: um site só — o modo voz (a esfera) e a troca de aliado
+  // ---------------------------------------------------------------------------
+  // a esfera é a mesma conversa: a chave vai pelo fragmento do endereço (nunca para o servidor nem para o histórico)
+  elModoVoz.addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/#t=${encodeURIComponent(token)}`;
+  });
+  // v0.59.0: o criador de design (como o Figma), com a mesma chave
+  $('btn-design').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/design#t=${encodeURIComponent(token)}`;
+  });
+  // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA), com a mesma chave
+  $('btn-dia').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/dia#t=${encodeURIComponent(token)}`;
+  });
+  // v0.73.0: as chaves (a do Gemini e o app do Google), com a mesma chave da sessão
+  $('btn-chaves').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/chaves#t=${encodeURIComponent(token)}`;
+  });
+  // v0.61.0: o xadrez (jogar e aprender), com a mesma chave (a IA da página vê o tabuleiro)
+  $('btn-xadrez').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/xadrez#t=${encodeURIComponent(token)}`;
+  });
+  // v0.66.0: o modo treino (o treino no campo e a carga do time), com a mesma chave (a IA da página vê o treino)
+  $('btn-treino').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/treino#t=${encodeURIComponent(token)}`;
+  });
+  // v0.67.0: o estúdio de música (compor, copiar um instrumento, ver uma música), com a mesma chave
+  $('btn-musica').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/musica#t=${encodeURIComponent(token)}`;
+  });
+  // v0.62.0: a Bíblia (ler, ouvir, planos), com a mesma chave (a IA da página lê o capítulo aberto)
+  $('btn-biblia').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/biblia#t=${encodeURIComponent(token)}`;
+  });
+  // v0.63.0: as automações por nós, com a mesma chave (a IA da página só propõe; quem salva é você)
+  $('btn-automacoes').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/automacoes#t=${encodeURIComponent(token)}`;
+  });
+
+  // v0.65.0: os plugins (as ferramentas extras, os conectores e as skills), com a mesma chave
+  $('link-plugins').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/plugins#t=${encodeURIComponent(token)}`;
+  });
+
+  let aliadoAtual = null;
+  function montarAliados(lista, atual) {
+    aliadoAtual = atual || null;
+    if (!Array.isArray(lista)) return;
+    const opcoes = [{ nome: '', rotulo: 'Agente geral', descricao: 'o Gemini Code de sempre, com as ferramentas do dia a dia' }]
+      .concat(lista.map((a) => ({ nome: a.nome, rotulo: a.nome, descricao: a.descricao })));
+    elSelAliado.replaceChildren(...opcoes.map((o) => {
+      const op = criar('option', '', o.rotulo);
+      op.value = o.nome;
+      if (o.descricao) op.title = o.descricao;
+      return op;
+    }));
+    elSelAliado.value = aliadoAtual || '';
+    elAliadoCaixa.hidden = false;
+    elSubtitulo.hidden = true;
+  }
+  elSelAliado.addEventListener('change', async () => {
+    const nome = elSelAliado.value || null;
+    const voltar = () => { elSelAliado.value = aliadoAtual || ''; };
+    if (nome === aliadoAtual) return;
+    if (ocupado) { anunciar('Espere a resposta terminar para trocar.'); voltar(); return; }
+    if (elLista.childElementCount && !window.confirm(`Trocar para ${nome ? `o aliado "${nome}"` : 'o agente geral'} começa uma conversa nova. Trocar?`)) { voltar(); return; }
+    let d;
+    try {
+      const r = await api('/api/aliado', { nome });
+      d = await r.json().catch(() => ({}));
+      if (!r.ok) { aviso(d.erro || 'Não consegui trocar agora.'); voltar(); return; }
+    } catch { aviso('Sem conexão com o agente.'); voltar(); return; }
+    aliadoAtual = d.aliado || null;
+    limparTela();
+    conversaAtual = null; // v0.65.0: com outro aliado, é outra conversa (a de antes fica guardada)
+    atualizarTitulo();
+    carregarConversas();
+    trocarSugestoes(d.sugestoes && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
+    anunciar(aliadoAtual ? `Agora você conversa com o aliado "${aliadoAtual}".` : 'Agora você conversa com o agente geral.');
+    if (ponteiroFino) elTexto.focus({ preventScroll: true });
+  });
+
+  /** v0.52.0: as sugestões do aliado no lugar das da página (como texto, cada uma um botão). */
+  function trocarSugestoes(lista) {
+    const caixa = document.querySelector('.sugestoes');
+    if (!caixa) return;
+    caixa.replaceChildren(...lista.slice(0, 4).map((t) => {
+      const b = criar('button', 'sugestao', String(t));
+      b.type = 'button';
+      b.addEventListener('click', () => enviar(b.textContent));
+      return b;
+    }));
+  }
+
+  /**
+   * A conversa que já existe (ao abrir ou recarregar a página). Se a pessoa mandou algo enquanto o histórico chegava,
+   * o histórico entra ACIMA do que já está na tela (nada some); `substituir` refaz a tela inteira.
+   */
+  async function carregar({ substituir = false } = {}) {
+    if (!token) { semChave(); return; }
+    let d;
+    try {
+      const r = await api('/api/historico', {});
+      if (!r.ok) { if (r.status === 401) semChave(); return; }
+      d = await r.json();
+    } catch { return; /* sem conexão: a página segue vazia */ }
+    // v0.53.2: o servidor ouve pelo Termux:API: o microfone aparece mesmo sem o reconhecimento do navegador
+    if (d.ouvirNoAparelho === true && !ouvinte) {
+      ouvinte = G.ouvinteDoAparelho(api);
+      elMic.hidden = false;
+      elMic.dataset.aparelho = 'true';
+      elMic.title = 'Falar: dite a mensagem (se o navegador não deixar usar o microfone, ouço pelo Termux:API)';
+    }
+    if ('conversa' in d) { conversaAtual = d.conversa || null; atualizarTitulo(); } // v0.65.0
+    if (Array.isArray(d.aliados)) montarAliados(d.aliados, d.aliado); // v0.53.0: o seletor no lugar do subtítulo
+    else if (d.aliado) elSubtitulo.textContent = `Chat com o aliado "${d.aliado}"`;
+    trocarSugestoes(Array.isArray(d.sugestoes) && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
+    let lembrado = null;
+    try { lembrado = sessionStorage.getItem('gc-ate-terminar'); } catch { /* sem armazenamento */ }
+    marcarAte(lembrado === null ? d.ateTerminarPadrao === true : lembrado === '1', { lembrar: false });
+    try { marcarUltra(sessionStorage.getItem('gc-ultra') === '1', { lembrar: false }); } catch { /* sem armazenamento */ }
+    let melhorarLembrado = null;
+    try { melhorarLembrado = localStorage.getItem('gc-melhorar'); } catch { /* sem armazenamento */ }
+    marcarMelhorar(melhorarLembrado === null ? d.melhorarPadrao !== false : melhorarLembrado === '1', { lembrar: false });
+    if (substituir) elLista.replaceChildren();
+    const depois = elLista.firstChild;
+    const inicio = elLista.childElementCount;
+    for (const m of d.mensagens || []) {
+      if (m.quem === 'voce') { const li = msgVoce(m.texto, m.midias || []); if (m.melhorado) mostrarMelhorado(li, m.melhorado); }
+      else if (m.quem === 'agente') {
+        const a = msgAgente();
+        for (const f of m.ferramentas || []) a.ferramenta(f);
+        for (const x of m.midias || []) a.midia(x);
+        a.fim({ final: m.texto, nota: m.interrompido ? 'Você parou esta resposta.' : m.erro ? 'Esta resposta parou por um erro (escreva "continue" para seguir de onde parou).' : '' });
+      } else aviso(m.texto);
+    }
+    if (depois) for (const n of [...elLista.children].slice(inicio)) elLista.insertBefore(n, depois);
+    marcarEncerrada(d.encerrada === true); // v0.74.0: reaberta pela lista, uma conversa encerrada continua travada
+    atualizarVazio();
+    rolar(true);
+    if (d.chave && d.chave.precisa) pedirChave();
+    // ocupada com outra resposta (de outra aba, ou de antes de recarregar): espera terminar. A nossa, não.
+    if (d.ocupado && !esperando && !ocupado) esperarLivre();
+  }
+
+  // A página recarregou no meio de uma resposta. Normalmente o servidor já mandou parar: espera terminar e mostra a
+  // conversa. v0.52.0: no modo até terminar ele segue — aqui aparece o andamento (texto, ferramentas, mídias) e as
+  // perguntas que esperavam por você; sem limite de tempo (a pessoa pode parar pelo botão).
+  async function esperarLivre() {
+    esperando = true;
+    marcarOcupado(true);
+    const nota = aviso('Terminando a resposta anterior…');
+    let vivo = null;
+    const vistas = new Set();
+    const perguntasVistas = new Set();
+    for (let n = 0; ; n++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      let d = null;
+      try {
+        const r = await api('/api/historico', {});
+        if (r.ok) d = await r.json();
+      } catch { /* tenta de novo */ }
+      if (d && !d.ocupado) break;
+      if (!d) { if (n > 400) break; continue; }
+      if (d.andamento && d.andamento.ateTerminar) {
+        nota.textContent = 'O agente continua trabalhando (modo até terminar)…';
+        if (!vivo) vivo = msgAgente();
+        vivo.substituir(d.andamento.texto || '');
+        for (const f of d.andamento.ferramentas || []) vivo.ferramenta(f);
+        for (const m of d.andamento.midias || []) if (!vistas.has(m.id)) { vistas.add(m.id); vivo.midia(m); }
+        if (d.andamento.continuacoes) vivo.continuando(d.andamento.continuacoes);
+      } else if (n > 120) break; // fora do modo até terminar, a resposta antiga já foi parada
+      for (const p of d.perguntas || []) if (!perguntasVistas.has(p.id)) { perguntasVistas.add(p.id); cartaoPergunta(p); }
+      for (const p of d.pedidosDeSegredo || []) if (!perguntasVistas.has(p.id)) { perguntasVistas.add(p.id); cartaoSegredo(p); }
+    }
+    nota.remove();
+    if (vivo) vivo.li.remove();
+    parando = false;
+    marcarOcupado(false);
+    esperando = false;
+    await carregar({ substituir: true });
+  }
+
+  /** A tela de uma conversa nova (o servidor já começou outra: /api/limpar ou a troca de aliado). */
+  function limparTela() {
+    pararDeFalar();
+    marcarEncerrada(false);
+    elLista.replaceChildren();
+    pendentes.clear();
+    cartaoDaChave = null;
+    for (const a of [...anexos]) tirarAnexo(a);
+    for (const u of urls) URL.revokeObjectURL(u);
+    urls.clear();
+    atualizarVazio();
+  }
+
+  elNova.addEventListener('click', async () => {
+    if (ocupado) return;
+    try {
+      const r = await api('/api/limpar', {});
+      if (!r.ok) { const e = await r.json().catch(() => ({})); aviso(e.erro || 'Não consegui começar outra agora.'); return; }
+    } catch { aviso('Sem conexão com o agente.'); return; }
+    limparTela();
+    conversaAtual = null;
+    atualizarTitulo();
+    carregarConversas();
+    anunciar('Conversa nova.');
+    elTexto.focus();
+  });
+
+  function ajustarAltura() {
+    elTexto.style.height = 'auto';
+    elTexto.style.height = `${Math.min(elTexto.scrollHeight, 200)}px`;
+  }
+  elTexto.addEventListener('input', ajustarAltura);
+  elTexto.enterKeyHint = ponteiroFino ? 'send' : 'enter';
+  elTexto.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ev.keyCode === 229 || !ponteiroFino) return;
+    ev.preventDefault();
+    if (!ocupado) {
+      if (elForm.requestSubmit) elForm.requestSubmit();
+      else elForm.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+  });
+  /** Manda o que está na caixa (texto e/ou os arquivos prontos). @returns {boolean} se foi */
+  function mandar(t) {
+    if (ocupado) return false;
+    if (anexos.some((a) => a.estado === 'fila' || a.estado === 'enviando')) { anunciar('Espere o arquivo terminar de subir.'); avisarNaBandeja('Espere o arquivo terminar de subir para mandar.'); return false; }
+    if (!String(t || '').trim() && !anexos.some((a) => a.estado === 'pronto')) return false;
+    elTexto.value = '';
+    ajustarAltura();
+    enviar(t);
+    return true;
+  }
+  elForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (ocupado) { parar(); return; } // enquanto responde, o botão de enviar é o "Parar"
+    mandar(elTexto.value);
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (ocupado) { ev.preventDefault(); parar(); } else if (ouvinte && ouvinte.ouvindo) ouvinte.cancelar();
+    else if (botaoFalando || (G.podeFalar() && window.speechSynthesis.speaking)) pararDeFalar();
+  });
+  for (const b of document.querySelectorAll('.sugestao')) b.addEventListener('click', () => enviar(b.textContent));
+
+  // ---------------------------------------------------------------------------
+  // v0.51.0: arquivos para mandar (a bandeja acima da caixa de mensagem)
+  // ---------------------------------------------------------------------------
+  const MAX_ANEXOS = 10;
+  const anexos = []; // { arquivo, tipo, midia, url, estado: fila|enviando|pronto|erro, id, envio, li }
+  let subindo = false;
+
+  function avisarNaBandeja(texto) {
+    let n = elAnexos.querySelector('.anexos-aviso');
+    if (!n) { n = criar('li', 'anexos-aviso'); elAnexos.prepend(n); }
+    n.textContent = texto;
+    elAnexos.hidden = false;
+    clearTimeout(n._gcTimer);
+    n._gcTimer = setTimeout(() => { n.remove(); elAnexos.hidden = !anexos.length; }, 4000);
+  }
+
+  function desenharAnexo(a) {
+    a.li.dataset.estado = a.estado;
+    const pct = Math.round((a.progresso || 0) * 100);
+    a.estadoEl.textContent = a.estado === 'fila' ? 'Na fila…' : a.estado === 'enviando' ? `Enviando… ${pct}%`
+      : a.estado === 'pronto' ? `${G.tamanhoLegivel(a.arquivo.size)} · pronto` : (a.erro || 'Não foi.');
+    a.barra.hidden = a.estado !== 'enviando';
+    a.barra.value = a.progresso || 0;
+  }
+
+  function tirarAnexo(a, { manterPrevia = false } = {}) {
+    const i = anexos.indexOf(a);
+    if (i >= 0) anexos.splice(i, 1);
+    if (a.envio) a.envio.cancelar();
+    a.li.remove();
+    if (!manterPrevia && a.url) { URL.revokeObjectURL(a.url); urls.delete(a.url); }
+    elAnexos.hidden = !anexos.length;
+  }
+
+  function adicionarArquivos(lista) {
+    for (const arquivo of Array.from(lista || [])) {
+      if (anexos.length >= MAX_ANEXOS) { avisarNaBandeja(`No máximo ${MAX_ANEXOS} arquivos por mensagem.`); break; }
+      const { tipo, midia } = G.tipoDoArquivo(arquivo);
+      const a = { arquivo, tipo, midia, estado: 'fila', id: null, envio: null, progresso: 0 };
+      if (/^image\/hei[cf]$/.test(tipo)) { a.estado = 'erro'; a.erro = 'foto HEIC ainda não dá: no iPhone, Ajustes > Câmera > Formatos > "Mais Compatível"'; }
+      else if (!midia) { a.estado = 'erro'; a.erro = 'mande foto, vídeo ou áudio'; }
+      else if (!arquivo.size) { a.estado = 'erro'; a.erro = 'arquivo vazio'; }
+      else if (arquivo.size > G.MAX_ENVIO) { a.estado = 'erro'; a.erro = `passa de ${G.tamanhoLegivel(G.MAX_ENVIO)}`; }
+      a.li = criar('li', 'anexo');
+      const previa = criar('div', 'anexo-previa');
+      if (a.estado !== 'erro' && (midia === 'imagem' || midia === 'video')) {
+        a.url = URL.createObjectURL(arquivo);
+        urls.add(a.url);
+        const el = criar(midia === 'imagem' ? 'img' : 'video');
+        if (midia === 'video') { el.muted = true; el.playsInline = true; el.preload = 'metadata'; G.mostrarQuadro(el); } else el.alt = '';
+        el.src = a.url;
+        previa.append(el);
+      } else {
+        previa.append(criar('span', 'anexo-icone', midia === 'audio' ? '♪' : '!'));
+        if (a.estado !== 'erro') { a.url = URL.createObjectURL(arquivo); urls.add(a.url); }
+      }
+      const info = criar('div', 'anexo-info');
+      const nome = criar('span', 'anexo-nome', arquivo.name || 'arquivo');
+      nome.title = arquivo.name || '';
+      a.estadoEl = criar('span', 'anexo-estado');
+      a.barra = criar('progress', 'anexo-barra');
+      a.barra.max = 1;
+      info.append(nome, a.estadoEl, a.barra);
+      const tirar = criar('button', 'anexo-tirar', '×');
+      tirar.type = 'button';
+      tirar.setAttribute('aria-label', `Tirar ${arquivo.name || 'o arquivo'}`);
+      tirar.addEventListener('click', () => tirarAnexo(a));
+      a.li.append(previa, info, tirar);
+      anexos.push(a);
+      elAnexos.append(a.li);
+      desenharAnexo(a);
+    }
+    elAnexos.hidden = !anexos.length;
+    subirFila();
+  }
+
+  // um envio por vez (o servidor também só aceita um)
+  async function subirFila() {
+    if (subindo || !token) return;
+    subindo = true;
+    try {
+      for (;;) {
+        const a = anexos.find((x) => x.estado === 'fila');
+        if (!a) break;
+        a.estado = 'enviando';
+        desenharAnexo(a);
+        a.envio = G.enviarArquivo(token, a.arquivo, a.tipo, { aoProgresso: (f) => { a.progresso = f; desenharAnexo(a); } });
+        try {
+          const r = await a.envio.promessa;
+          a.id = r.id;
+          a.estado = 'pronto';
+          anunciar(`${a.arquivo.name} pronto para mandar.`);
+        } catch (e) {
+          if (e.cancelado) continue;
+          a.estado = 'erro';
+          a.erro = e.message;
+        }
+        a.envio = null;
+        if (anexos.includes(a)) desenharAnexo(a);
+      }
+    } finally { subindo = false; }
+  }
+
+  elAnexar.addEventListener('click', () => elArquivo.click());
+  elArquivo.addEventListener('change', () => { adicionarArquivos(elArquivo.files); elArquivo.value = ''; });
+  // colar uma foto (Ctrl+V) na caixa de mensagem
+  elTexto.addEventListener('paste', (ev) => {
+    const arquivos = ev.clipboardData && ev.clipboardData.files;
+    if (arquivos && arquivos.length) { ev.preventDefault(); adicionarArquivos(arquivos); }
+  });
+  // arrastar para qualquer lugar da página
+  const temArquivos = (ev) => ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes('Files');
+  let arrastos = 0;
+  document.addEventListener('dragenter', (ev) => { if (!temArquivos(ev)) return; arrastos++; app.dataset.arrastando = 'true'; });
+  document.addEventListener('dragleave', () => { if (--arrastos <= 0) { arrastos = 0; delete app.dataset.arrastando; } });
+  document.addEventListener('dragover', (ev) => { if (temArquivos(ev)) ev.preventDefault(); });
+  document.addEventListener('drop', (ev) => {
+    if (!temArquivos(ev)) return;
+    ev.preventDefault();
+    arrastos = 0;
+    delete app.dataset.arrastando;
+    if (!elAnexar.disabled) adicionarArquivos(ev.dataTransfer.files);
+  });
+
+  // ---------------------------------------------------------------------------
+  // v0.65.0: as conversas guardadas, como no ChatGPT — a lista do lado (no celular, desliza por cima), buscar,
+  // abrir uma antiga e continuar, e o menu de cada uma (renomear, fixar, exportar, apagar)
+  // ---------------------------------------------------------------------------
+  const elListaConversas = $('lista-conversas');
+  const elBusca = $('busca-conversas');
+  const elFundoLateral = $('fundo-lateral');
+  const elBtnConversas = $('btn-conversas');
+  const dlgConversa = $('dlg-conversa');
+  const CELULAR = window.matchMedia('(max-width: 900px)');
+  const noCelular = () => CELULAR.matches;
+  const elLateral = $('lateral');
+  const elPrincipal = document.querySelector('.principal');
+  let conversaAtual = null; // { id, titulo } (null: uma conversa nova, ainda não guardada)
+  let conversasVistas = [];
+
+  function atualizarTitulo() {
+    document.title = conversaAtual && conversaAtual.titulo ? `${conversaAtual.titulo} — Gemini Code` : 'Gemini Code — chat';
+  }
+  function alternarLateral(abrir) {
+    if (noCelular()) {
+      const sim = abrir !== undefined ? abrir : app.dataset.lateral !== 'aberta';
+      if (sim) app.dataset.lateral = 'aberta'; else delete app.dataset.lateral;
+      elFundoLateral.hidden = !sim;
+      elBtnConversas.setAttribute('aria-expanded', String(sim));
+      // v0.79.0: aberta no celular, a conversa atrás fica inerte (o Tab não passa para trás da gaveta); ao fechar com o
+      // foco lá dentro, ele volta ao botão Conversas (não se perde no fim da página)
+      const focoDentro = elLateral.contains(document.activeElement);
+      elPrincipal.inert = sim;
+      if (sim) { carregarConversas(); elBusca.focus({ preventScroll: true }); } else if (focoDentro) elBtnConversas.focus({ preventScroll: true });
+      return;
+    }
+    const fechar = abrir !== undefined ? !abrir : app.dataset.lateral !== 'fechada';
+    if (fechar) app.dataset.lateral = 'fechada'; else delete app.dataset.lateral;
+    elBtnConversas.setAttribute('aria-expanded', String(!fechar));
+    try { localStorage.setItem('gc-lateral', fechar ? 'fechada' : 'aberta'); } catch { /* sem armazenamento */ }
+  }
+  elBtnConversas.addEventListener('click', () => alternarLateral());
+  $('btn-fechar-lateral').addEventListener('click', () => alternarLateral(false));
+  elFundoLateral.addEventListener('click', () => alternarLateral(false));
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && app.dataset.lateral === 'aberta' && !document.querySelector('dialog[open]')) alternarLateral(false); });
+  $('btn-nova-lateral').addEventListener('click', () => { if (noCelular()) alternarLateral(false); elNova.click(); });
+  const lateralDoComputador = () => {
+    try { if (localStorage.getItem('gc-lateral') === 'fechada') app.dataset.lateral = 'fechada'; } catch { /* sem armazenamento */ }
+  };
+  if (!noCelular()) lateralDoComputador();
+  elBtnConversas.setAttribute('aria-expanded', String(!noCelular() && app.dataset.lateral !== 'fechada'));
+  // v0.79.0: girar o tablet ou mudar o tamanho da janela com a gaveta aberta não deixa a conversa inerte nem o fundo escuro
+  CELULAR.addEventListener('change', () => {
+    elPrincipal.inert = false;
+    elFundoLateral.hidden = true;
+    if (app.dataset.lateral === 'aberta') delete app.dataset.lateral;
+    if (!noCelular()) lateralDoComputador();
+    elBtnConversas.setAttribute('aria-expanded', String(!noCelular() && app.dataset.lateral !== 'fechada'));
+  });
+
+  const inicioDoDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  function grupoDe(e, hoje) {
+    if (e.fixada) return 'Fixadas';
+    const dias = Math.round((inicioDoDia(hoje) - inicioDoDia(new Date(e.atualizadaEm))) / 86400000);
+    if (dias <= 0) return 'Hoje';
+    if (dias === 1) return 'Ontem';
+    if (dias < 7) return 'Últimos 7 dias';
+    if (dias < 30) return 'Últimos 30 dias';
+    return 'Mais antigas';
+  }
+  function desenharConversas(lista) {
+    conversasVistas = lista;
+    const buscando = Boolean(elBusca.value.trim());
+    elListaConversas.replaceChildren();
+    $('conversas-vazio').hidden = lista.length > 0 || buscando;
+    if (buscando && !lista.length) elListaConversas.append(criar('p', 'conversas-vazio', 'Nenhuma conversa com isso.'));
+    const hoje = new Date();
+    let grupo = null;
+    for (const e of lista) {
+      const g = grupoDe(e, hoje);
+      if (g !== grupo) { grupo = g; elListaConversas.append(criar('div', 'grupo-conversas', g)); }
+      const item = criar('div', `item-conversa${conversaAtual && conversaAtual.id === e.id ? ' atual' : ''}`);
+      item.dataset.id = e.id;
+      const abrir = criar('button', 'abrir-conversa', e.titulo);
+      abrir.type = 'button';
+      abrir.title = e.titulo;
+      if (conversaAtual && conversaAtual.id === e.id) abrir.setAttribute('aria-current', 'page');
+      if (e.aliado) abrir.append(criar('span', 'com-aliado', e.aliado));
+      abrir.addEventListener('click', () => abrirConversa(e.id));
+      const menu = criar('button', 'menu-conversa', '⋯');
+      menu.type = 'button';
+      menu.setAttribute('aria-label', `Opções da conversa "${e.titulo}"`);
+      menu.addEventListener('click', () => menuDaConversa(e));
+      item.append(abrir, menu);
+      elListaConversas.append(item);
+    }
+  }
+  let pedidoDaLista = 0;
+  async function carregarConversas() {
+    if (!token) return;
+    const n = ++pedidoDaLista;
+    try {
+      const r = await api('/api/conversas/lista', { busca: elBusca.value.trim() });
+      if (!r.ok || n !== pedidoDaLista) return;
+      const d = await r.json();
+      if (n !== pedidoDaLista) return;
+      // o servidor sabe qual está aberta (outra aba pode ter trocado)
+      if (!d.atual) conversaAtual = null;
+      else if (!conversaAtual || conversaAtual.id !== d.atual) {
+        const e = (d.conversas || []).find((x) => x.id === d.atual);
+        conversaAtual = { id: d.atual, titulo: e ? e.titulo : '' };
+      } else {
+        const e = (d.conversas || []).find((x) => x.id === d.atual);
+        if (e) conversaAtual.titulo = e.titulo;
+      }
+      atualizarTitulo();
+      desenharConversas(d.conversas || []);
+    } catch { /* sem conexão: a lista fica como estava */ }
+  }
+  let esperaDaBusca = null;
+  elBusca.addEventListener('input', () => { clearTimeout(esperaDaBusca); esperaDaBusca = setTimeout(carregarConversas, 250); });
+
+  async function abrirConversa(id) {
+    if (conversaAtual && conversaAtual.id === id) { if (noCelular()) alternarLateral(false); return; }
+    if (ocupado || esperando) { anunciar('Espere a resposta terminar para trocar de conversa.'); return; }
+    let d;
+    try {
+      const r = await api('/api/conversas/abrir', { id });
+      d = await r.json().catch(() => ({}));
+      if (!r.ok) { aviso(d.erro || 'Não consegui abrir essa conversa.'); return; }
+    } catch { aviso('Sem conexão com o agente.'); return; }
+    conversaAtual = d.conversa || { id, titulo: '' };
+    limparTela();
+    if (!elAliadoCaixa.hidden) { aliadoAtual = d.aliado || null; elSelAliado.value = aliadoAtual || ''; }
+    trocarSugestoes(Array.isArray(d.sugestoes) && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
+    await carregar({ substituir: true });
+    if (d.aviso) aviso(d.aviso);
+    if (noCelular()) alternarLateral(false);
+    atualizarTitulo();
+    desenharConversas(conversasVistas);
+    anunciar(`Conversa aberta: ${conversaAtual.titulo}`);
+  }
+
+  // o menu ⋯ de uma conversa: a ação e o nome digitado são DESTA vez (G.abrirDialogo), mesmo com toques rápidos
+  async function menuDaConversa(e) {
+    const { valor: acao, dados: nome } = await G.abrirDialogo(dlgConversa, {
+      antes: () => {
+        $('conversa-nome').value = e.titulo;
+        $('conversa-fixar').textContent = e.fixada ? 'Tirar do topo' : 'Fixar no topo';
+      },
+      ler: () => $('conversa-nome').value,
+    });
+    if (!acao) return;
+    try {
+      if (acao === 'renomear') {
+        const titulo = String(nome || '').trim();
+        if (!titulo || titulo === e.titulo) return;
+        await pedirConversas('/api/conversas/renomear', { id: e.id, titulo });
+        anunciar('Nome trocado.');
+      } else if (acao === 'fixar') {
+        await pedirConversas('/api/conversas/fixar', { id: e.id, fixada: !e.fixada });
+      } else if (acao === 'exportar') {
+        const d = await pedirConversas('/api/conversas/exportar', { id: e.id });
+        baixarTexto(d.markdown, `${nomeDeArquivo(d.titulo)}.md`);
+        anunciar('Conversa exportada (o arquivo foi para os downloads).');
+      } else if (acao === 'apagar') {
+        if (!window.confirm(`Apagar a conversa "${e.titulo}"? Ela sai da lista e não volta.`)) return;
+        const d = await pedirConversas('/api/conversas/apagar', { id: e.id });
+        if (d.eraAAtual) { conversaAtual = null; limparTela(); atualizarTitulo(); }
+        anunciar('Conversa apagada.');
+      }
+    } catch (err) { aviso(err.message || 'Sem conexão com o agente.'); }
+    carregarConversas();
+  }
+  const nomeDeArquivo = (t) => String(t || 'conversa').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'conversa';
+  function baixarTexto(texto, nome) {
+    const url = URL.createObjectURL(new Blob([texto], { type: 'text/markdown;charset=utf-8' }));
+    const a = criar('a');
+    a.href = url;
+    a.download = nome;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  async function pedirConversas(caminho, corpo) {
+    const r = await api(caminho, corpo);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || `HTTP ${r.status}`);
+    return d;
+  }
+
+  marcarOcupado(false);
+  const pronto = carregar().catch(() => {});
+  pronto.then(() => carregarConversas());
+  if (ponteiroFino) elTexto.focus();
+})();
