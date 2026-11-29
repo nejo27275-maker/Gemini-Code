@@ -1,35 +1,44 @@
 # Relatório de correções — integração Enterprise
 
-Branch de trabalho: `integracao/todos-branches-2026-11-29`
-Base antes das correções: `f69823ccb943da428ed0ef3ee6ecb9ca679d6485`
+Branch: `integracao/todos-branches-2026-11-29`
+Commit de integração anterior: `f69823ccb943da428ed0ef3ee6ecb9ca679d6485`
 
-## Problemas confirmados na raiz integrada
+## Problemas encontrados e correções realizadas
 
-1. A documentação da interface mandava executar `npm run start:web`, mas o script não existia no `package.json`.
-2. O `web/server.js` era uma implementação antiga e não servia o arquivo `/app.js` usado pela página. A implementação mais recente e testada está em `src/webServer.js`.
-3. O workflow de segurança chamava três scripts npm ausentes: `test:security`, `security:fuzz` e `security:audit`.
-4. O lint e a auditoria estática percorriam snapshots completos dos branches em `_branch_archive/`, misturando versões arquivadas com o código ativo.
+1. A documentação inicial dizia `npm run start:web`, mas o script não existia no `package.json`.
+2. Havia dois caminhos web diferentes. O Modo Site completo do produto é `gemini-code site --abrir`, implementado em `src/siteComando.js` e `src/site/servidor.js`. O caminho `web/server.js` é uma interface alternativa, reduzida e somente leitura.
+3. O workflow de segurança chamava scripts npm ausentes: `test:security`, `security:fuzz` e `security:audit`.
+4. Lint e auditoria estática percorriam snapshots históricos em `_branch_archive/`, misturando código arquivado com o código ativo.
+5. O Semgrep também percorria o arquivo histórico junto ao código ativo.
 
-## Correções aplicadas neste commit
+## Alterações no branch
 
-- Adicionados `npm start` e `npm run start:web`, ambos iniciando a implementação mantida em `src/webServer.js`.
-- Mantido o servidor limitado a `127.0.0.1` por padrão; o encerramento por Ctrl+C/SIGTERM fecha o servidor.
-- Substituída a entrada antiga `web/server.js` por um lançador compatível para o servidor testado.
-- Corrigida a documentação: porta padrão 8787, variável `PORT`, configuração de provedor local e limites reais de ferramentas do chat web.
+- `npm start` e `npm run start:web` agora iniciam o **Modo Site completo** por meio de `node bin/gemini-code.js site --abrir`.
+- A documentação descreve corretamente o servidor local completo, a porta padrão 8765, o token temporário e as proteções.
+- `web/server.js` permanece preservado como alternativa reduzida, sem shell, escrita ou MCP.
+- Adicionado teste de contrato para os dois scripts npm; `tests/siteUnico.test.js` já cobre o comando real `bin/gemini-code.js site --porta 0`, servidor, token, aliados e resposta do site.
 - Adicionados os scripts npm chamados pelo workflow de segurança.
-- Excluído `_branch_archive/` das verificações de lint e da auditoria estática do código ativo; mantida a cópia integral dos branches arquivados.
-- Configurado Semgrep para não tratar snapshots arquivados como código ativo.
-- Adicionado teste de fumaça que inicia a interface web pelo ponto de entrada real, solicita a página e verifica `/healthz`.
+- `_branch_archive/` foi excluído do lint e da auditoria estática do código ativo, mas seus arquivos continuam preservados.
+- Os comandos Semgrep excluem snapshots arquivados.
+- Criado um relatório de validação com as pendências reais do ambiente.
 
-## Validação
+## Validação do GitHub Actions
 
-O código contém testes unitários para o servidor web (`tests/webServer.test.js`) e um teste adicional de inicialização real (`tests/webLaunch.test.js`). A aprovação só será declarada depois que GitHub Actions executar os workflows no branch/PR.
+Foram iniciados os workflows CI, Security, Android APK, APK do Android, Build Nítido GPU v2.26 e Build Nitido GPU APK na PR #21.
 
-## Ainda precisa de validação no ambiente real
+Os jobs falharam antes de executar qualquer etapa: os registros retornaram `runner_id = 0`, `runner_name` vazio e zero steps. Os logs não foram gerados/disponibilizados (resposta BlobNotFound). A segunda tentativa dos jobs produziu o mesmo resultado. O mesmo padrão já aparece em execuções anteriores do repositório em 27/11/2026.
 
-- `npm ci`, suíte completa, ESLint, testes de segurança, Semgrep, Gitleaks e OSV Scanner no runner do GitHub.
-- Teste manual no Windows/VS Code com a configuração local de provedor.
-- Testes que dependem de ferramentas nativas, Android SDK/NDK, câmera, ADB, FFmpeg, ImageMagick, GPU, credenciais e serviços externos precisam ser validados no respectivo ambiente; passar na CI Linux não comprova hardware/API real.
-- Recursos preservados em `_branch_archive/` continuam sendo snapshots de origem, não módulos automaticamente fundidos à raiz. Cada integração divergente exige análise específica e testes de regressão.
+Conclusão: **não há aprovação de CI, testes ou scanners**. O GitHub Actions não chegou a alocar um runner. A causa administrativa exata (limite de uso, faturamento, política ou disponibilidade de runner) ainda precisa ser confirmada nas configurações do repositório/conta; não é correto atribuir a falha ao código sem logs de execução.
 
-Nenhum branch original foi alterado ou apagado por estas correções.
+## Pendências obrigatórias antes de aprovar
+
+- Reativar ou liberar a execução dos runners hospedados do GitHub para este repositório/conta e repetir os workflows.
+- Executar `npm ci`, a suíte completa, lint, testes de segurança, Semgrep, Gitleaks e OSV Scanner.
+- Validar o Modo Site em Windows/VS Code com configuração local do provedor.
+- Validar builds Android e Nítido/GPU nos runners e toolchains próprios.
+- Testar serviços externos, chaves, Android/ADB, mídia, GPU e hardware nos respectivos ambientes.
+- Analisar os conflitos de código entre os snapshots dos branches antes de considerar cada módulo divergente integrado à raiz.
+
+## Limite de integração
+
+Os 23 branches originais e suas versões completas continuam preservados. O branch unificado contém a base ativa e os caminhos não conflitantes adicionados à raiz; as versões divergentes de caminhos iguais permanecem nos snapshots `_branch_archive/`. Um snapshot preservado não significa que todos os seus comportamentos foram fundidos e testados na aplicação ativa. Essa integração funcional continua sujeita a análise e testes de regressão.

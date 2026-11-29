@@ -1,57 +1,60 @@
-# Interface web local do Gemini Code
+# Interface web principal do Gemini Code
 
-A interface web é servida pelo próprio Node.js e usa a configuração local do Gemini Code. A chave do provedor permanece no computador: não é enviada para o navegador pela interface.
+A interface recomendada é o **Modo Site completo**, o mesmo que a CLI oferece. Ele não é o servidor web simplificado de leitura: usa o servidor mantido em `src/site/servidor.js` e o inicializador `src/siteComando.js`.
 
-## Iniciar no Windows, macOS ou Linux
+## Iniciar no Windows com VS Code
 
-Requisitos: Node.js 18 ou superior e um provedor/modelo já configurado no Gemini Code.
+Requisitos: Node.js 18 ou superior. Abra o terminal integrado do VS Code na pasta raiz do Gemini Code e execute:
 
-Na pasta principal do projeto:
-
-```bash
+```powershell
 npm ci
 npm run start:web
 ```
 
-Também é possível iniciar com o comando padrão:
+O navegador será aberto automaticamente. O terminal também mostrará o endereço completo do site, normalmente começando por:
 
-```bash
+```text
+http://127.0.0.1:8765/chat#t=...
+```
+
+Se o navegador não abrir, copie o endereço completo mostrado no terminal. **Não compartilhe esse endereço completo**: o fragmento `#t=...` contém um token temporário de acesso, que muda a cada execução.
+
+Atalhos equivalentes:
+
+```powershell
 npm start
 ```
 
-Abra no navegador:
-
-```text
-http://127.0.0.1:8787
-```
-
-O servidor usa a porta 8787 por padrão. Para escolher outra porta:
-
-**PowerShell (Windows):**
+Para usar outra porta:
 
 ```powershell
-$env:PORT=4173
-npm run start:web
+npm run start:web -- --porta 8766
 ```
 
-**macOS/Linux:**
+Para deixar o sistema escolher uma porta livre:
 
-```bash
-PORT=4173 npm run start:web
+```powershell
+npm run start:web -- --porta 0
 ```
 
-Encerre com Ctrl+C.
+Encerre o servidor com Ctrl+C no terminal em que ele foi iniciado.
 
-## Segurança e limites
+## O que essa interface oferece
 
-- Por padrão, o servidor escuta somente em `127.0.0.1`; ele não fica exposto na rede local nem na internet.
-- O chat web usa a configuração de provedor/modelo já salva pelo Gemini Code. Não cole sua chave em arquivos do projeto nem em mensagens.
-- O servidor envia `allowedTools: []` e limita cada resposta a um passo: a interface web é um chat, não fornece shell, escrita de arquivos, ferramentas MCP ou acesso geral ao computador.
-- As conversas usam o armazenamento local de sessões do Gemini Code; não são compartilhadas com um serviço de hospedagem.
-- A versão web não substitui o agente completo da CLI. Para usar ferramentas de desenvolvimento, continue usando os comandos próprios da CLI no terminal.
+O Modo Site completo reúne a conversa com o agente, modo voz, microfone e leitura das respostas, envio de foto/vídeo/áudio, aliados/agentes pessoais, conversas, criador de design, xadrez, Bíblia, automações por nós, plugins, modo treino, estúdio de música, Meu Dia e a página de chaves. A disponibilidade de cada integração depende de configuração, provedor, permissões e recursos do aparelho.
 
-A implementação de entrada em `web/server.js` encaminha para `src/webServer.js`, que contém o servidor coberto por `tests/webServer.test.js`.
+As ações que exigem aprovação mostram confirmações na página. A interface não transforma recursos externos em capacidades locais: operações como mídia, Google, Android/ADB e modelos dependem das ferramentas e integrações correspondentes.
 
-## Acesso remoto
+## Segurança e credenciais
 
-O modo remoto não é ativado por este guia. O servidor exige senha forte e HTTPS quando configurado para escutar fora do loopback. Não exponha a porta diretamente à internet nem desative essas proteções.
+- O Modo Site escuta em `127.0.0.1` por padrão: fica acessível somente no próprio computador.
+- Cada execução cria um token aleatório. Ele fica no fragmento da URL e é enviado pela página nos pedidos autenticados; não o publique nem o envie a terceiros.
+- O servidor valida Host/Origin, aplica CSP e limites de tamanho, e não deve ser exposto diretamente à internet.
+- A chave Gemini pode ser solicitada pela própria página quando ainda não está configurada. Ela deve permanecer na configuração privada do Gemini Code, nunca em arquivos do repositório, commits ou capturas públicas.
+- O acesso remoto não faz parte desta configuração local. Não abra a porta no roteador nem desative as proteções.
+
+## Interface web alternativa de leitura
+
+O arquivo `web/server.js` continua disponível como servidor alternativo e reduzido (`node web/server.js`). Ele usa `src/webServer.js`, limita o chat a ferramentas sem acesso (`allowedTools: []`) e não expõe shell, edição de arquivos ou MCP. **Não é a interface principal** e não é o comando definido em `npm start` ou `npm run start:web`.
+
+A cobertura automatizada da interface completa está em `tests/site.test.js` e `tests/siteUnico.test.js`; a interface alternativa é verificada por `tests/webServer.test.js` e `tests/webLaunch.test.js`.

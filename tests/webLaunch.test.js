@@ -55,3 +55,10 @@ test('npm start:web inicia a interface web real em localhost', async (t) => {
   assert.deepEqual(await health.json(), { ok: true, authenticationRequired: false });
   assert.equal(child.exitCode, null);
 });
+
+test('npm start e npm run start:web apontam para o Modo Site completo', () => {
+  const scripts = require('../package.json').scripts;
+  const esperado = 'node bin/gemini-code.js site --abrir';
+  assert.equal(scripts.start, esperado);
+  assert.equal(scripts['start:web'], esperado);
+});

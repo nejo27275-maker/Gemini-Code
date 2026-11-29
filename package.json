@@ -16,8 +16,8 @@
     "security:scan": "node bin/gemini-code.js security scan .",
     "eval": "node evals/run.js",
     "eval:self-test": "node evals/run.js --self-test",
-    "start": "node web/server.js",
-    "start:web": "node web/server.js",
+    "start": "node bin/gemini-code.js site --abrir",
+    "start:web": "node bin/gemini-code.js site --abrir",
     "test:security": "node --test tests/security.test.js tests/securityScan.test.js tests/securityAudit.test.js tests/securityAuditFuzz.test.js tests/cyberDefenseSkill.test.js tests/vazamentoSegredos.test.js tests/leituraDeSegredos.test.js tests/convidadoNoProjeto.test.js tests/allowlistVazia.test.js tests/coworkCifrado.test.js tests/checkTools.test.js tests/webServer.test.js tests/mediaApiSmoke.test.js tests/shellToolsSecurity.test.js tests/confiancaProjeto.test.js tests/skillsLoader.test.js",
     "security:fuzz": "node --test tests/securityAuditFuzz.test.js",
     "security:audit": "node scripts/defensive-audit.js ."
