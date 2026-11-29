@@ -12,6 +12,19 @@ Escopo: corrigir inconsistências verificáveis, melhorar segurança, completar 
 - O painel Cyber continua limitado ao loopback (`127.0.0.1`) por padrão e à auditoria defensiva local.
 - O Modo Site completo continua sendo o destino de `npm start` e `npm run start:web`; o servidor web reduzido permanece separado.
 
+
+### Gemini Cyber — defesa e evidências
+
+- O escopo desta branch foi mantido **exclusivamente defensivo**. O laboratório ofensivo experimental, seus quatro arquivos e o comando npm correspondente foram removidos; não há arquivos de Offense na lista de mudanças da PR.
+- O servidor do painel continua ligado somente a `127.0.0.1`, valida o cabeçalho Host e exige Origin local válido para mutações, reduzindo riscos de CSRF e DNS rebinding no navegador.
+- O parser JSON limita o corpo a 24 KiB, rejeita objetos inválidos e evita acumular buffers acima do limite. O servidor também define prazos para cabeçalhos, requisições e conexões persistentes.
+- Fontes são referências HTTPS sem credenciais, com limite de quantidade/tamanho. Depois do registro, a interface normal não permite editar ou apagar as fontes; novas referências são acrescentadas.
+- Cada referência recebe identificador, data e SHA-256 dos metadados. Eventos do caso formam uma trilha encadeada; o painel confere a trilha, o inventário de fontes e os campos principais do caso. Alterações fora do fluxo são sinalizadas e bloqueiam novas mutações.
+- O fluxo de estados exige revisão humana antes de marcar um caso como fundamentado. O botão exporta um dossiê JSON com as fontes registradas e o histórico.
+- O relatório deixa explícito que hashes locais não comprovam autenticidade/veracidade da fonte e não substituem assinatura digital, carimbo de tempo confiável ou cadeia de custódia formal. O painel não faz varredura invasiva, exploração ou interrupção de serviços.
+
+Testes adicionados para o módulo e para a API HTTP: `tests/cyberWebSecurity.test.js` e `tests/cyberWebHttp.test.js`. Eles cobrem origem/Host, domínio, HTTPS, duplicação, imutabilidade, trilha, remoção/adulteração de evidências, transições humanas, corpos excessivos e JSON inválido.
+
 ### Proteção de credenciais e integridade
 - Sessões persistentes passam a usar modo privado `0600` por padrão em sistemas que suportam permissões POSIX.
 - Leitura de `.git/config`, `.git/config.worktree`, configurações de worktree e credenciais Git globais é bloqueada para as ferramentas do modelo.
