@@ -9,6 +9,7 @@ const usbModules = require('../usb/modules');
 const usbPermissions = require('../usb/permissions');
 const { checkEnvironment } = require('../usb/launcher');
 const { buildApi } = require('../usb/api-builder');
+const cyberSecurity = require('./security');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.GEMINI_CYBER_PORT || 4177);
@@ -66,74 +67,45 @@ function send(res, status, data, type = 'application/json; charset=utf-8') {
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let size = 0;
     let tooLarge = false;
     req.on('data', chunk => {
       if (tooLarge) return;
-      raw += chunk;
-      if (Buffer.byteLength(raw) > MAX_BODY) {
+      size += chunk.length;
+      if (size > MAX_BODY) {
         tooLarge = true;
-        raw = '';
+        chunks.length = 0;
+        return;
       }
+      chunks.push(chunk);
     });
     req.on('end', () => {
       if (tooLarge) return reject(Object.assign(new Error('Corpo da requisição muito grande.'), { status: 413 }));
-      if (!raw) return resolve({});
-      try { resolve(JSON.parse(raw)); }
-      catch { reject(Object.assign(new Error('JSON inválido.'), { status: 400 })); }
+      if (!size) return resolve({});
+      try {
+        const value = JSON.parse(Buffer.concat(chunks, size).toString('utf8'));
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+          return reject(Object.assign(new Error('O corpo JSON deve ser um objeto.'), { status: 400 }));
+        }
+        resolve(value);
+      } catch (error) {
+        reject(error.status ? error : Object.assign(new Error('JSON inválido.'), { status: 400 }));
+      }
     });
     req.on('error', reject);
   });
 }
 
-function parseDomain(value) {
-  const input = String(value || '').trim().toLowerCase();
-  let host;
-  try {
-    const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? new URL(input).hostname : input.split(/[/?#]/)[0].replace(/:\d+$/, '');
-  host = candidate.replace(/\.$/, '');
-  } catch { throw new Error('Domínio inválido.'); }
-  if (host.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host) || host.endsWith('.localhost') || host.endsWith('.local')) {
-    throw new Error('Informe um domínio público válido, como exemplo.com.');
-  }
-  return host;
-}
-
-function parseEvidence(value) {
-  if (!Array.isArray(value)) throw new Error('Evidências devem ser uma lista.');
-  if (value.length > 8) throw new Error('Registre no máximo 8 evidências por caso.');
-  return value.map(item => {
-    const label = String(item?.label || '').trim().slice(0, 120);
-    const rawUrl = String(item?.url || '').trim();
-    let url = '';
-    if (rawUrl) {
-      if (rawUrl.length > 500) throw new Error('O endereço da evidência é muito longo.');
-      let parsed;
-      try { parsed = new URL(rawUrl); } catch { throw new Error('Endereço de evidência inválido.'); }
-      if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) {
-        throw new Error('Evidências devem usar HTTPS e não podem conter credenciais.');
-      }
-      url = parsed.toString();
-    }
-    if (!label && !url) throw new Error('Cada evidência precisa de descrição ou endereço.');
-    return { label, url };
-  });
-}
-
-function checkOrigin(req) {
-  const origin = req.headers.origin;
-  if (!origin) return;
-  let parsed;
-  try { parsed = new URL(origin); } catch { throw Object.assign(new Error('Origem não permitida.'), { status: 403 }); }
-  if (!['http://127.0.0.1:' + PORT, 'http://localhost:' + PORT].includes(parsed.origin)) {
-    throw Object.assign(new Error('Origem não permitida.'), { status: 403 });
-  }
-}
-
 const server = http.createServer(async (req, res) => {
   try {
+    cyberSecurity.verificarHost(req, PORT);
     const url = new URL(req.url, 'http://' + HOST + ':' + PORT);
-    if (url.pathname.startsWith('/api/')) checkOrigin(req);
+    if (url.pathname.startsWith('/api/')) {
+      cyberSecurity.verificarOrigem(req, PORT, {
+        obrigatoria: ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)
+      });
+    }
     if (req.method === 'GET' && url.pathname === '/api/usb/status') {
       return send(res, 200, {
         environment: checkEnvironment(),
@@ -163,14 +135,24 @@ const server = http.createServer(async (req, res) => {
       return send(res, 201, { api: buildApi(target) });
     }
     if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, service: 'gemini-cyber-local' });
-    if (req.method === 'GET' && url.pathname === '/api/cases') return send(res, 200, { cases: readCases() });
+    if (req.method === 'GET' && url.pathname === '/api/cases') {
+      const cases = readCases().map((item) => ({
+        ...item,
+        auditIntegrity: cyberSecurity.verificarConsistenciaCaso(item),
+        evidenceIntegrity: cyberSecurity.verificarEvidencias(item.evidence, item.auditTrail)
+      }));
+      return send(res, 200, { cases });
+    }
     if (req.method === 'POST' && url.pathname === '/api/cases') {
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
         return send(res, 415, { error: 'Use Content-Type application/json.' });
       }
       const body = await readBody(req);
       const domain = parseDomain(body.domain);
-      const category = CATEGORIES.has(body.category) ? body.category : 'other';
+      if (body.category !== undefined && !CATEGORIES.has(body.category)) {
+        return send(res, 400, { error: 'Categoria inválida.' });
+      }
+      const category = body.category || 'other';
       const reason = String(body.reason || '').trim().slice(0, 1200);
       if (reason.length < 20) return send(res, 400, { error: 'Explique o motivo com pelo menos 20 caracteres.' });
       const items = readCases();
@@ -180,17 +162,28 @@ const server = http.createServer(async (req, res) => {
       const now = new Date().toISOString();
       const item = {
         id: crypto.randomUUID(), domain, category, reason, state: 'pending',
-        evidence: body.evidence === undefined ? [] : parseEvidence(body.evidence),
+        evidence: body.evidence === undefined ? [] : cyberSecurity.mesclarEvidenciasAtuais([], body.evidence),
+        auditTrail: [],
         createdAt: now, updatedAt: now,
         notes: 'Recebido. Evidências ainda não foram verificadas; nenhuma acusação foi confirmada.'
       };
+      cyberSecurity.registrarEvento(item, 'case_created', {
+        domain: item.domain,
+        category: item.category,
+        state: item.state,
+        reasonHash: cyberSecurity.fingerprintText(item.reason),
+        notesHash: cyberSecurity.fingerprintText(item.notes),
+        evidenceCount: item.evidence.length,
+        evidenceRecords: item.evidence.filter(entry => entry.id && entry.fingerprint).map(entry => ({
+          id: entry.id, fingerprint: entry.fingerprint
+        }))
+      }, { legado: false });
       items.unshift(item);
       save(items);
       return send(res, 201, { case: item });
     }
     const match = url.pathname.match(/^\/api\/cases\/([0-9a-f-]{36})$/i);
     if (req.method === 'PATCH' && match) {
-      checkOrigin(req);
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
         return send(res, 415, { error: 'Use Content-Type application/json.' });
       }
@@ -199,15 +192,57 @@ const server = http.createServer(async (req, res) => {
       const items = readCases();
       const item = items.find(entry => entry.id === match[1]);
       if (!item) return send(res, 404, { error: 'Caso não encontrado.' });
-      if (body.evidence !== undefined) item.evidence = parseEvidence(body.evidence);
-      if (body.state === 'substantiated' && !item.evidence.some(entry => entry.url)) {
-        return send(res, 400, { error: 'Registre uma URL HTTPS verificável antes de marcar como fundamentado.' });
+      if (cyberSecurity.verificarConsistenciaCaso(item) === 'invalid') {
+        return send(res, 409, { error: 'A integridade do histórico ou dos dados principais deste caso foi alterada. Preserve o caso e exporte os registros para revisão.' });
       }
+      if (cyberSecurity.verificarEvidencias(item.evidence, item.auditTrail) === 'invalid') {
+        return send(res, 409, { error: 'A integridade dos metadados de evidência foi alterada. Preserve o caso e exporte os registros para revisão.' });
+      }
+      const previousEvidenceCount = (item.evidence || []).length;
+      if (body.evidence !== undefined) {
+        item.evidence = cyberSecurity.mesclarEvidenciasAtuais(item.evidence, body.evidence);
+      }
+      const transicoes = {
+        pending: ['reviewing', 'not_substantiated', 'referred'],
+        reviewing: ['substantiated', 'not_substantiated', 'referred'],
+        substantiated: ['reviewing', 'not_substantiated', 'referred'],
+        not_substantiated: ['reviewing'],
+        referred: ['reviewing', 'substantiated', 'not_substantiated']
+      };
+      if (body.state !== item.state && !transicoes[item.state]?.includes(body.state)) {
+        return send(res, 409, { error: 'Transição de estado não permitida. Reabra o caso em análise antes de alterar a conclusão.' });
+      }
+      if (body.state === 'substantiated' && item.state !== 'reviewing' && item.state !== 'substantiated') {
+        return send(res, 409, { error: 'Inicie a revisão humana antes de marcar o caso como fundamentado.' });
+      }
+      if (body.state === 'substantiated' && !item.evidence.some(entry => entry.url)) {
+        return send(res, 400, { error: 'Registre uma fonte HTTPS antes de marcar o caso como fundamentado.' });
+      }
+      const previousState = item.state;
       item.state = body.state;
       if (body.notes !== undefined) item.notes = String(body.notes).trim().slice(0, 1200);
       item.updatedAt = new Date().toISOString();
+      cyberSecurity.registrarEvento(item, 'case_updated', {
+        from: previousState,
+        to: item.state,
+        domain: item.domain,
+        category: item.category,
+        reasonHash: cyberSecurity.fingerprintText(item.reason),
+        notesHash: cyberSecurity.fingerprintText(item.notes),
+        evidenceAdded: Math.max(0, item.evidence.length - previousEvidenceCount),
+        evidenceRecords: item.evidence.slice(previousEvidenceCount).filter(entry => entry.id && entry.fingerprint).map(entry => ({
+          id: entry.id, fingerprint: entry.fingerprint
+        })),
+        notesChanged: body.notes !== undefined
+      });
       save(items);
-      return send(res, 200, { case: item });
+      return send(res, 200, {
+        case: {
+          ...item,
+          auditIntegrity: cyberSecurity.verificarConsistenciaCaso(item),
+          evidenceIntegrity: cyberSecurity.verificarEvidencias(item.evidence, item.auditTrail)
+        }
+      });
     }
     if (req.method === 'GET' && url.pathname === '/') return send(res, 200, fs.readFileSync(path.join(PUB, 'index.html'), 'utf8'), 'text/html; charset=utf-8');
     if (req.method === 'GET' && url.pathname === '/app.js') return send(res, 200, fs.readFileSync(path.join(PUB, 'app.js'), 'utf8'), 'text/javascript; charset=utf-8');
@@ -217,6 +252,12 @@ const server = http.createServer(async (req, res) => {
     return send(res, error.status || 400, { error: error.message || 'Erro inesperado.' });
   }
 });
+
+// O painel é loopback-only; limites curtos evitam conexões locais abandonadas.
+server.headersTimeout = 10_000;
+server.requestTimeout = 15_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 40;
 
 server.listen(PORT, HOST, () => {
   init();

@@ -30,7 +30,7 @@ const MODOS = Object.freeze(['off', 'auto', 'sempre']);
 /** Pastas e arquivos de credencial comuns (relativos à HOME) que a sandbox esconde. */
 const CREDENCIAIS_HOME = Object.freeze([
   '.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.config/gcloud', '.config/gh', '.config/hub',
-  '.netrc', '.git-credentials', '.npmrc', '.yarnrc', '.pypirc', '.Xauthority', '.password-store', '.pki',
+  '.netrc', '.gitconfig', '.git-credentials', '.npmrc', '.yarnrc', '.pypirc', '.Xauthority', '.password-store', '.pki',
   '.local/share/keyrings', '.mozilla', '.config/google-chrome', '.config/chromium', '.config/BraveSoftware',
   '.config/microsoft-edge',
 ]);
@@ -267,6 +267,70 @@ function caminhosEscondidos({ home = homeUsuario(), homeDir, protegidos = [] } =
   return lista;
 }
 
+/**
+ * Localiza config/config.worktree dos repositórios de cada área gravável.
+ * Esses arquivos ficam ocultos na sandbox: podem conter tokens em URLs e
+ * também opções do Git capazes de executar programas em operações futuras.
+ */
+function configsGitEscondidas(gravaveis = []) {
+  const encontrados = new Set();
+  const ignorar = new Set(['node_modules', '.cache', 'dist', 'build', 'coverage', '_branch_archive']);
+  const pendentes = [...gravaveis];
+  const visitados = new Set();
+  let contagem = 0;
+  const maxEntradas = 20000;
+
+  function inspecionarMarcador(marcador) {
+    let gitDir = null;
+    try {
+      const stat = fs.lstatSync(marcador);
+      if (stat.isDirectory()) {
+        gitDir = real(marcador) || marcador;
+      } else if (stat.isFile()) {
+        // Worktrees e submódulos apontam para o gitdir por um arquivo "gitdir: ...".
+        const conteudo = fs.readFileSync(marcador, 'utf8').slice(0, 4096);
+        const match = conteudo.match(/^gitdir:\s*(.+)\s*$/mi);
+        if (match) {
+          const destino = path.resolve(path.dirname(marcador), match[1].trim());
+          const destinoReal = real(destino);
+          if (destinoReal && fs.statSync(destinoReal).isDirectory()) gitDir = destinoReal;
+        }
+      }
+    } catch { /* marcador ausente/ilegível: não inventa caminho */ }
+    if (!gitDir) return;
+
+    for (const nome of ['config', 'config.worktree']) {
+      const candidato = path.join(gitDir, nome);
+      try {
+        const stat = fs.lstatSync(candidato);
+        if (!stat.isFile() && !stat.isSymbolicLink()) continue;
+        encontrados.add(real(candidato) || candidato);
+      } catch { /* arquivo ausente é normal */ }
+    }
+  }
+
+  while (pendentes.length && contagem < maxEntradas) {
+    const diretorio = pendentes.pop();
+    const caminho = real(diretorio) || path.resolve(diretorio);
+    if (visitados.has(caminho)) continue;
+    visitados.add(caminho);
+    let entradas;
+    try { entradas = fs.readdirSync(caminho, { withFileTypes: true }); }
+    catch { continue; }
+    for (const entrada of entradas) {
+      if (++contagem > maxEntradas) break;
+      const absoluto = path.join(caminho, entrada.name);
+      if (entrada.name === '.git') {
+        inspecionarMarcador(absoluto);
+      } else if (entrada.isDirectory() && !entrada.isSymbolicLink() && !ignorar.has(entrada.name)) {
+        pendentes.push(absoluto);
+      }
+    }
+  }
+
+  return [...encontrados].map((caminho) => ({ caminho, pasta: false }));
+}
+
 function ambiente(env = process.env) {
   const out = {};
   for (const [k, v] of Object.entries(env)) {
@@ -291,6 +355,7 @@ function resumo({ cfg = {}, projeto = process.cwd(), home = homeUsuario() } = {}
   const { gravaveis, avisos } = areasGravaveis({
     projeto, extras: cfg.pastasGravaveis, home, escondidos: escondidos.map((e) => e.caminho),
   });
+  escondidos.push(...configsGitEscondidas(gravaveis));
   return { rede: cfg.shellSandboxRede === true, escondidos, gravaveis, avisos };
 }
 
@@ -452,5 +517,5 @@ function descrever({ gravaveis = [], rede = false } = {}) {
 
 module.exports = {
   MODOS, CREDENCIAIS_HOME, LOCAIS_BWRAP, modoDe, filtroSeccomp, acharBwrap, acharProgramaConfiavel, areasDoModelo, verificar, limparCache, flagsIsolamento,
-  areasGravaveis, caminhosEscondidos, ambiente, resumo, montar, rodar, descrever, matarDescendentes, matarSandbox,
+  areasGravaveis, caminhosEscondidos, configsGitEscondidas, ambiente, resumo, montar, rodar, descrever, matarDescendentes, matarSandbox,
 };

@@ -9,6 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 function lerJson(caminho, valido, vazio) {
   let bruto;
@@ -29,16 +30,29 @@ function lerJson(caminho, valido, vazio) {
   return vazio();
 }
 
-// `mode` (v0.42.0): permissão do arquivo gravado — 0o600 para dados pessoais (memória e conversas dos
-// agentes pessoais). O chmod no temporário cobre um .tmp antigo que sobrou com outra permissão.
-// v0.47.0: o temporário já NASCE com essa permissão — antes ele era criado com a padrão (0644) e só depois
-// restrito, e por um instante um token ou dado de saúde ficava legível para outros usuários da máquina.
+// `mode` (v0.42.0): permissão do arquivo gravado — 0o600 para dados pessoais (memória e conversas).
+// O temporário nasce com a permissão pedida, usa nome imprevisível e é criado com flag exclusiva ("wx"):
+// não reutiliza arquivo antigo nem segue um symlink que outro processo tenha colocado no caminho.
 function escreverJson(caminho, dados, { mode } = {}) {
   fs.mkdirSync(path.dirname(caminho), { recursive: true });
-  const tmp = `${caminho}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(dados, null, 2), mode ? { encoding: 'utf8', mode } : 'utf8');
-  if (mode) fs.chmodSync(tmp, mode);
-  fs.renameSync(tmp, caminho);
+  // Nome imprevisível + criação exclusiva: não reutiliza temporários antigos nem segue symlinks
+  // colocados no caminho previsível por outro processo com acesso à pasta.
+  const tmp = `${caminho}.tmp-${process.pid}-${crypto.randomBytes(8).toString('hex')}`;
+  let fd = null;
+  try {
+    fd = fs.openSync(tmp, 'wx', mode || 0o666);
+    fs.writeFileSync(fd, JSON.stringify(dados, null, 2), 'utf8');
+    if (mode && process.platform !== 'win32') fs.fchmodSync(fd, mode);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tmp, caminho);
+  } catch (error) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch { /* preserva o erro original */ }
+    }
+    try { fs.unlinkSync(tmp); } catch { /* temporário não criado ou já movido */ }
+    throw error;
+  }
 }
 
 module.exports = { lerJson, escreverJson };

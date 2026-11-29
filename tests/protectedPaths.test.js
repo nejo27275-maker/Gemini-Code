@@ -131,3 +131,59 @@ test('loop do agente: modelo que tenta plantar um hook não consegue rodar coman
   assert.equal(fs.existsSync(HOOKS_PATH), false);
   assert.equal(fs.existsSync(marcador), false, 'o comando do hook não pode ter rodado');
 });
+
+
+test('read_file bloqueia .git/config e .git/config.worktree por poderem conter credenciais', async (t) => {
+  const dir = projeto();
+  const gitDir = path.join(dir, '.git');
+  fs.mkdirSync(gitDir, { recursive: true });
+  const fakeCredential = 'https://usuario:ghp_' + 'Q'.repeat(36) + '@example.invalid/repo.git';
+  for (const nome of ['config', 'config.worktree']) {
+    const alvo = path.join(gitDir, nome);
+    fs.writeFileSync(alvo, '[remote "origin"]\n  url = ' + fakeCredential + '\n');
+    const resultado = await fileTools.execute('read_file', { path: alvo });
+    assert.match(resultado, /^Bloqueado/);
+    assert.equal(resultado.includes(fakeCredential), false);
+  }
+});
+
+test('credenciais Git globais são tratadas como segredo e não podem ser escritas pelo modelo', async () => {
+  const dir = projeto();
+  for (const nome of ['.gitconfig', '.git-credentials']) {
+    const alvo = path.join(dir, nome);
+    assert.equal(require('../src/tools/protectedPaths').isSecret(alvo), true, nome);
+    assert.match(await gravar(alvo, 'credential.helper=store'), /^Bloqueado/, nome);
+    assert.equal(fs.existsSync(alvo), false, nome);
+  }
+});
+
+test('metadados internos do .git não são graváveis, mas .gitignore comum segue permitido', async () => {
+  const dir = projeto();
+  const alvo = path.join(dir, '.git', 'hooks', 'pre-commit');
+  assert.match(await gravar(alvo, '#!/bin/sh\\necho unsafe'), /^Bloqueado/);
+  const comum = path.join(dir, '.gitignore');
+  assert.match(await gravar(comum, 'node_modules/'), /^Arquivo salvo/);
+});
+
+
+test('read_file bloqueia config.worktree em gitdir de worktree aninhado', async () => {
+  const dir = projeto();
+  const worktreeConfig = path.join(dir, '.git', 'worktrees', 'feature', 'config.worktree');
+  fs.mkdirSync(path.dirname(worktreeConfig), { recursive: true });
+  fs.writeFileSync(worktreeConfig, '[credential]\\n  helper = store\\n');
+  const { isSecret } = require('../src/tools/protectedPaths');
+  assert.equal(isSecret(worktreeConfig), true);
+  const resultado = await fileTools.execute('read_file', { path: worktreeConfig });
+  assert.match(resultado, /^Bloqueado/);
+  assert.doesNotMatch(resultado, /helper = store/);
+});
+
+test('verificador de segredos também exclui credenciais em worktrees Git', () => {
+  const dir = projeto();
+  const worktreeConfig = path.join(dir, '.git', 'worktrees', 'feature', 'config.worktree');
+  fs.mkdirSync(path.dirname(worktreeConfig), { recursive: true });
+  fs.writeFileSync(worktreeConfig, 'credential.helper=store');
+  const { verificadorDeSegredos } = require('../src/tools/protectedPaths');
+  const verificar = verificadorDeSegredos();
+  assert.equal(verificar(worktreeConfig, fs.statSync(worktreeConfig)), true);
+});

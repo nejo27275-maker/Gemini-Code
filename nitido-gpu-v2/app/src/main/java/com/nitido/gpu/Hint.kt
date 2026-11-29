@@ -1,11 +1,11 @@
 package com.nitido.gpu
 
 object Hint {
-    fun next(canOverlay: Boolean, notifOk: Boolean, wantPrecise: Boolean, accOn: Boolean, running: Boolean): String = when {
-        !canOverlay -> "Passo 1: toque em Iniciar e permita "Sobrepor a outros apps"."
-        wantPrecise && !accOn -> "Passo 2: ative "Nítido GPU (overlay preciso)" em Acessibilidade (ou desmarque o Modo preciso)."
-        running -> "Rodando. Pode mexer nos ajustes: eles se aplicam sozinhos."
-        !notifOk -> "Dica: permita notificações para ter o botão Parar. Depois toque em Iniciar."
-        else -> "Pronto: toque em Iniciar e escolha "Tela inteira"."
+    fun next(gpuReady: Boolean, benchmarkRunning: Boolean, thermalStatus: Int): String = when {
+        !gpuReady -> "OpenGL ES 3.0 não foi inicializado. Confira a compatibilidade gráfica do aparelho."
+        thermalStatus >= 3 -> "Temperatura elevada: a qualidade foi reduzida para proteger o aparelho."
+        benchmarkRunning -> "Benchmark em execução. Mantenha o Nítido em primeiro plano até concluir."
+        thermalStatus >= 2 -> "O Android informou carga térmica moderada. A qualidade adaptativa pode reduzir a resolução da prévia."
+        else -> "Motor Pro ativo na prévia do Nítido. O ajuste não altera outros aplicativos ou jogos."
     }
 }

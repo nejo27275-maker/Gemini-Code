@@ -9,6 +9,16 @@ function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
 
+function safeEvidenceUrl(value = '') {
+  try {
+    const parsed = new URL(String(value));
+    if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) return '';
+    return parsed.href;
+  } catch {
+    return '';
+  }
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     ...options,
@@ -22,25 +32,55 @@ async function api(path, options = {}) {
 function renderCase(item) {
   const evidence = Array.isArray(item.evidence) ? item.evidence : [];
   const sources = evidence.length
-    ? '<div class="sources">' + evidence.map(source =>
-        '<span>' + escapeHtml(source.label || 'Fonte') +
-        (source.url ? ' · <a href="' + escapeHtml(source.url) + '" target="_blank" rel="noopener noreferrer">abrir fonte</a>' : '') +
-        '</span>').join('') + '</div>'
+    ? '<div class="sources">' + evidence.map(source => {
+        const safeUrl = safeEvidenceUrl(source.url);
+        return '<span>' + escapeHtml(source.label || 'Fonte') +
+          (safeUrl ? ' · <a href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">abrir fonte</a>' : '') +
+          '</span>';
+      }).join('') + '</div>'
     : '<p class="muted">Nenhuma evidência registrada.</p>';
   const actions = [
     '<button data-action="reviewing" data-id="' + escapeHtml(item.id) + '">Iniciar análise</button>',
     '<button data-action="add-evidence" data-id="' + escapeHtml(item.id) + '">Adicionar fonte</button>',
-    '<button data-action="referred" data-id="' + escapeHtml(item.id) + '">Encaminhado</button>',
+    '<button data-action="export-report" data-id="' + escapeHtml(item.id) + '" class="quiet">Exportar dossiê</button>',
+    ...(item.state !== 'not_substantiated'
+      ? ['<button data-action="referred" data-id="' + escapeHtml(item.id) + '">Encaminhado</button>']
+      : []),
     '<button data-action="not_substantiated" data-id="' + escapeHtml(item.id) + '" class="quiet">Não confirmado</button>'
   ];
-  if (evidence.some(source => source.url)) {
+  const auditStatus = item.auditIntegrity === 'verified'
+    ? 'Trilha íntegra'
+    : item.auditIntegrity === 'invalid'
+      ? 'ATENÇÃO: trilha alterada'
+      : 'Histórico anterior sem trilha verificável';
+  const evidenceStatus = item.evidenceIntegrity === 'verified'
+    ? 'Registros de fontes íntegros'
+    : item.evidenceIntegrity === 'invalid'
+      ? 'ATENÇÃO: metadados de fonte alterados'
+      : 'Fontes antigas sem impressão digital';
+  const auditLabels = {
+    case_created: 'Caso registrado',
+    case_updated: 'Caso atualizado',
+    legacy_import: 'Importação de registro antigo'
+  };
+  const auditTrail = Array.isArray(item.auditTrail) ? item.auditTrail : [];
+  const auditHtml = '<div class="integrity"><small>' + escapeHtml(auditStatus) + ' · ' +
+    escapeHtml(evidenceStatus) + '</small></div>' +
+    (auditTrail.length
+      ? '<details class="audit-details"><summary>Histórico de alterações (' + auditTrail.length + ')</summary><ol>' +
+        auditTrail.map(entry => '<li><strong>' + escapeHtml(auditLabels[entry.action] || entry.action) +
+          '</strong><small>' + escapeHtml(new Date(entry.recordedAt).toLocaleString('pt-BR')) +
+          ' · SHA-256 ' + escapeHtml(String(entry.hash || '').slice(0, 12)) + '…</small></li>').join('') +
+        '</ol></details>'
+      : '');
+  if (evidence.some(source => source.url) && ['reviewing', 'substantiated'].includes(item.state)) {
     actions.push('<button data-action="substantiated" data-id="' + escapeHtml(item.id) + '" class="quiet">Marcar fundamentado</button>');
   }
   return '<article class="case"><div class="case-top"><strong>' + escapeHtml(item.domain) +
     '</strong><span class="state ' + escapeHtml(item.state) + '">' + escapeHtml(labels[item.state] || item.state) +
     '</span></div><p>' + escapeHtml(categories[item.category] || 'Outro') + ' · ' + escapeHtml(item.reason) +
     '</p><small>' + escapeHtml(new Date(item.createdAt).toLocaleString('pt-BR')) +
-    '</small>' + sources + '<div class="actions">' + actions.join('') + '</div></article>';
+    '</small>' + sources + auditHtml + '<div class="actions">' + actions.join('') + '</div></article>';
 }
 
 async function loadCases() {
@@ -63,6 +103,27 @@ async function updateCase(button) {
   const action = button.dataset.action;
   try {
     let body = { state: action };
+    if (action === 'export-report') {
+      const current = await api('/api/cases');
+      const item = current.cases.find(entry => entry.id === id);
+      if (!item) throw new Error('Caso não encontrado.');
+      const report = {
+        format: 'gemini-cyber-case-report-v1',
+        generatedAt: new Date().toISOString(),
+        disclaimer: 'Relatório montado a partir dos dados inseridos pelo operador. Hashes verificam integridade dos metadados registrados, não autenticidade nem veracidade do conteúdo das fontes.',
+        case: item
+      };
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = 'gemini-cyber-' + String(item.domain || 'caso').replace(/[^a-z0-9.-]/gi, '-') + '-' + id + '.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
+      return;
+    }
     if (action === 'add-evidence') {
       const label = window.prompt('Descreva o que a fonte demonstra:');
       if (label === null) return;

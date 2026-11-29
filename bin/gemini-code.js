@@ -6,6 +6,8 @@ const path = require('path');
 const fs = require('fs');
 // v0.69.0: no Termux, se o Node achar que está em UTC, usa o fuso do Android (antes de qualquer conta com hora)
 require('../src/fusoHorario').ajustarFuso();
+// v0.70.0: preferência IPv4 automática no Termux, sem alterar redes de outros sistemas.
+require('../src/redeTermux').ajustarDnsTermux();
 const chalk = require('../src/terminalColors');
 
 const { loadConfig, saveConfig, SKILLS_DIR, AGENTS_DIR, WORKFLOWS_DIR, HISTORY_DIR } = require('../src/config');
@@ -87,6 +89,7 @@ gemini-code v${PACKAGE_JSON.version} — agente de terminal com Gemini (estilo C
 Uso:
   gemini-code chat                          Modo conversa interativo com o agente
   gemini-code run [--profile coder|explore|plan|review|test] [--checkpoint] "instrução"  Executa com perfil e salva artefato
+  gemini-code genait [--sem-checkpoint] "tarefa"  Alta autonomia responsável, com checkpoint
   gemini-code run --json [--imagem foto.png] "instrução"   Saída JSON para scripts/CI; --imagem manda imagem (repetível)
   gemini-code profiles list|show NOME        Lista perfis e permissões reais do executor
   gemini-code sessions list|new|show|use|delete  Gerencia sessões persistentes
@@ -1019,7 +1022,7 @@ function bloquearSeConvidado(mensagem) {
 
 // Quando o provedor code-ia é selecionado, prepara o modelo pequeno de conhecimento.
 // O padrão é o LLM geral local via llama.cpp; o modelo GGUF é baixado pelo usuário.
-const COMANDOS_COM_MODELO = new Set(['chat', 'run', 'sub', 'agent', 'live', 'voice', 'ciencia']);
+const COMANDOS_COM_MODELO = new Set(['chat', 'run', 'genait', 'sub', 'agent', 'live', 'voice', 'ciencia']);
 const COMANDOS_ALIADOS = new Set(['aliados', 'aliado']);
 function bootstrapCodeIa() {
   if (!COMANDOS_COM_MODELO.has(cmd) && !(COMANDOS_ALIADOS.has(cmd) && aliadosUsaModelo())) return;
@@ -1096,6 +1099,24 @@ async function main() {
       console.log(herdada
         ? `${alvo}: decisão própria apagada, mas continua valendo "${herdada.decisao}" de ${herdada.pasta} (para mudar: gemini-code confianca esquecer ${herdada.pasta}).`
         : `${alvo}: decisão apagada (o chat vai perguntar de novo).`);
+      return;
+    }
+
+    case 'genait': {
+      const args = rest.slice();
+      const semCheckpoint = args.includes('--sem-checkpoint');
+      const tarefa = args.filter((arg) => arg !== '--sem-checkpoint').join(' ').trim();
+      if (!tarefa) {
+        console.log('Uso: gemini-code genait [--sem-checkpoint] "tarefa"');
+        return;
+      }
+      const { runGenait } = require('../src/genait');
+      await runGenait(tarefa, {
+        semCheckpoint,
+        onCheckpoint: (checkpoint) => console.log(chalk.dim('Checkpoint preventivo criado: ' + checkpoint.id + '.')),
+        onText: (text) => console.log(paraTerminal(text)),
+        onArtifact: (report) => console.log(chalk.dim('\nArtefato salvo: ' + report.id + ' (' + report.fileName + ')'))
+      });
       return;
     }
 

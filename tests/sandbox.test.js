@@ -200,7 +200,7 @@ const fs = require('fs');
 const args = process.argv.slice(2);
 let filtro = 0;
 try { filtro = fs.readFileSync(3).length; } catch { /* sem fd 3 */ }
-fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ args, filtro, segredo: process.env.SEGREDO_TOKEN || null }) + '\\n');
+fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ args, filtro, segredo: process.env.SEGREDO_TOKEN || null }) + '\n');
 const i = args.indexOf('--');
 const dir = args[args.indexOf('--chdir') + 1];
 const r = require('child_process').spawnSync(args[i + 1], args.slice(i + 2), { cwd: dir, stdio: 'inherit' });
@@ -491,4 +491,55 @@ test('real: comando com cwd no /tmp (fora do projeto) roda lá, só leitura', as
     assert.match(r, /Read-only file system/);
     assert.equal(fs.existsSync(path.join(fora, 'novo.txt')), false);
   } finally { fs.rmSync(fora, { recursive: true, force: true }); }
+});
+
+
+test('sandbox oculta config e config.worktree do Git no workspace gravável', () => {
+  const projeto = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-git-config-sandbox-'));
+  const git = path.join(projeto, '.git');
+  fs.mkdirSync(git, { recursive: true });
+  const configGit = path.join(git, 'config');
+  const configWorktree = path.join(git, 'config.worktree');
+  fs.writeFileSync(configGit, '[remote "origin"]\n  url = https://user:token@example.invalid/repo.git\n');
+  fs.writeFileSync(configWorktree, '[credential]\n  helper = store\n');
+
+  const resumo = sandbox.resumo({ projeto, home: HOME_FALSO });
+  for (const alvo of [configGit, configWorktree]) {
+    assert.ok(resumo.escondidos.some((item) => item.caminho === alvo), alvo);
+  }
+
+  const comando = sandbox.montar('git status', {
+    info: { arquivo: '/usr/bin/bwrap', disableUserns: true },
+    cfg: {}, cwd: projeto, projeto, home: HOME_FALSO,
+  });
+  for (const alvo of [configGit, configWorktree]) {
+    const index = comando.args.indexOf(alvo);
+    assert.ok(index > 0, 'configuração Git ausente dos mounts: ' + alvo);
+    assert.equal(comando.args[index - 2], '--ro-bind');
+    assert.equal(comando.args[index - 1], '/dev/null');
+  }
+  fs.rmSync(projeto, { recursive: true, force: true });
+});
+
+test('sandbox oculta também o .gitconfig global', () => {
+  const gitconfig = path.join(HOME_FALSO, '.gitconfig');
+  fs.writeFileSync(gitconfig, '[credential]\n  helper = store\n');
+  const resumo = sandbox.resumo({ projeto: PROJETO, home: HOME_FALSO });
+  assert.ok(resumo.escondidos.some((item) => item.caminho === gitconfig));
+  fs.rmSync(gitconfig, { force: true });
+});
+
+
+test('sandbox encontra configuração Git em repositório aninhado', () => {
+  const projeto = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-nested-git-sandbox-'));
+  const nested = path.join(projeto, 'packages', 'exemplo');
+  const git = path.join(nested, '.git');
+  fs.mkdirSync(git, { recursive: true });
+  const configGit = path.join(git, 'config');
+  fs.writeFileSync(configGit, '[remote "origin"]\n  url = https://user:token@example.invalid/repo.git\n');
+
+  const resumo = sandbox.resumo({ projeto, home: HOME_FALSO });
+  assert.ok(resumo.escondidos.some((item) => item.caminho === configGit));
+
+  fs.rmSync(projeto, { recursive: true, force: true });
 });
