@@ -20,9 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # package.json pede Node >= 18. O 20 saiu de suporte em abr/2026 mas segue aqui enquanto o projeto o aceitar;
-        # 22 e 24 são LTS.
-        node-version: [20, 22, 24]
+        # Linhas LTS atuais suportadas pelo projeto; valida também a linha ativa mais recente.
+        node-version: [22, 24, 26]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
