@@ -7,8 +7,8 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
 /**
- * Atalho apenas para abrir a interface demonstrativa.
- * Não inicia um serviço de escala nem altera o processamento gráfico do aparelho.
+ * Atalho de configurações rápidas para abrir o painel Nítido GPU Pro.
+ * Não altera clocks, processos ou configurações gráficas de outros apps.
  */
 class NitidoTile : TileService() {
     override fun onStartListening() {
@@ -42,6 +42,7 @@ class NitidoTile : TileService() {
         val tile = qsTile ?: return
         tile.state = Tile.STATE_INACTIVE
         tile.label = getString(R.string.tile_label)
+        tile.contentDescription = "Abrir painel gráfico Nítido GPU Pro"
         tile.updateTile()
     }
 }
