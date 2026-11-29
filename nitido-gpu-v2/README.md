@@ -5,6 +5,8 @@
 O Nítido GPU Pro possui um pipeline OpenGL ES 3.0 funcional **dentro da própria prévia do aplicativo**:
 
 - Renderização de uma cena animada em shader GLSL ES 3.0.
+- Seletor de imagem do Android (Storage Access Framework), sem permissão ampla de armazenamento; a imagem é decodificada em sRGB/software e limitada a 1600 px no lado maior.
+- Textura da imagem enviada à GPU e exibida com ajuste de aspecto, sem modificar o arquivo original.
 - Framebuffer off-screen com resolução interna variável de 55% a 100%.
 - Passagem de composição para a tela com filtro linear e shader de nitidez configurável.
 - Perfis Eco, Equilíbrio e Pro 100%.
@@ -54,11 +56,12 @@ O CI executa o validador, compila o APK debug, verifica o ZIP do APK e calcula s
 
 1. Instale e abra **Nítido GPU Pro**.
 2. Aguarde a identificação do fabricante, renderizador e versão OpenGL.
-3. Escolha Eco, Equilíbrio ou Pro 100%, ou ajuste escala e nitidez manualmente.
-4. Deixe AUTO ligado para ajustes graduais com base no tempo de quadro.
-5. Execute o benchmark por 15 segundos com o app em primeiro plano.
-6. Observe o estado térmico. Se estiver severo, a escala será reduzida automaticamente.
-7. Pause a prévia quando não estiver usando o motor gráfico.
+3. Toque em **Abrir imagem** e escolha uma foto pelo seletor do Android, ou mantenha a cena animada de demonstração.
+4. Escolha Eco, Equilíbrio ou Pro 100%, ou ajuste escala e nitidez manualmente.
+5. Deixe AUTO ligado para ajustes graduais com base no tempo de quadro.
+6. Execute o benchmark por 15 segundos com o app em primeiro plano.
+7. Observe o estado térmico. Se estiver severo, a escala será reduzida automaticamente.
+8. Pause a prévia quando não estiver usando o motor gráfico.
 
 ## Validação necessária em hardware
 
