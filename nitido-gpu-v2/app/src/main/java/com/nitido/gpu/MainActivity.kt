@@ -138,7 +138,12 @@ class MainActivity : Activity() {
             onRendererReady = { info ->
                 runOnUiThread {
                     rendererText.text = "GPU: ${info.renderer}\nFabricante: ${info.vendor}\nOpenGL: ${info.version}"
-                    statusText.text = "Motor OpenGL ES 3.0 inicializado."
+                    if (info.errorMessage == null) {
+                        statusText.text = "Motor OpenGL ES 3.0 inicializado."
+                    } else {
+                        statusText.text = "Não foi possível iniciar o motor gráfico: ${info.errorMessage}"
+                        gpuPreview.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                    }
                 }
             },
             onStats = { stats ->
