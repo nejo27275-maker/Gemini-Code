@@ -174,12 +174,15 @@ const server = http.createServer(async (req, res) => {
       const items = readCases();
       const item = items.find(entry => entry.id === match[1]);
       if (!item) return send(res, 404, { error: 'Caso não encontrado.' });
+      if (cyberSecurity.verificarEvidencias(item.evidence) === 'invalid') {
+        return send(res, 409, { error: 'A integridade dos metadados de evidência foi alterada. Preserve o caso e exporte os registros para revisão.' });
+      }
       const previousEvidenceCount = (item.evidence || []).length;
       if (body.evidence !== undefined) {
         item.evidence = cyberSecurity.mesclarEvidenciasAtuais(item.evidence, body.evidence);
       }
       const transicoes = {
-        pending: ['reviewing', 'not_substantiated'],
+        pending: ['reviewing', 'not_substantiated', 'referred'],
         reviewing: ['substantiated', 'not_substantiated', 'referred'],
         substantiated: ['reviewing', 'not_substantiated', 'referred'],
         not_substantiated: ['reviewing'],
