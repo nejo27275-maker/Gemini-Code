@@ -1,15 +1,50 @@
 package com.nitido.gpu
+
 import android.app.Activity
 import android.os.Bundle
-import android.graphics.Color
 import android.view.Gravity
-import android.widget.*
-class MainActivity: Activity() {
- override fun onCreate(b: Bundle?) { super.onCreate(b)
-  val box=LinearLayout(this); box.orientation=LinearLayout.VERTICAL; box.gravity=Gravity.CENTER; box.setPadding(40,40,40,40)
-  val title=TextView(this); title.text="Nítido GPU\n2.26 Beta"; title.textSize=28f; title.gravity=Gravity.CENTER
-  val info=TextView(this); info.text="Build Android funcionando.\nO pipeline está pronto para gerar o APK."; info.textSize=16f; info.gravity=Gravity.CENTER
-  val btn=Button(this); btn.text="TESTAR"; btn.setOnClickListener { Toast.makeText(this,"Nítido GPU: teste OK",Toast.LENGTH_SHORT).show() }
-  box.addView(title); box.addView(info); box.addView(btn); setContentView(box)
- }
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+
+class MainActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(40, 40, 40, 40)
+        }
+
+        val title = TextView(this).apply {
+            text = "Nítido GPU\n2.26 — Protótipo"
+            textSize = 26f
+            gravity = Gravity.CENTER
+        }
+
+        val info = TextView(this).apply {
+            text = "Esta é uma interface demonstrativa.\n\nA implementação de escala de imagem, shaders e otimização real da GPU ainda não está incluída. Este app não promete aumentar FPS nem alterar o processamento gráfico de outros aplicativos."
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(0, 24, 0, 24)
+        }
+
+        val button = Button(this).apply {
+            text = "TESTAR INTERFACE"
+            setOnClickListener {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Protótipo carregado. Nenhum processamento de GPU foi iniciado.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        box.addView(title)
+        box.addView(info)
+        box.addView(button)
+        setContentView(box)
+    }
 }
