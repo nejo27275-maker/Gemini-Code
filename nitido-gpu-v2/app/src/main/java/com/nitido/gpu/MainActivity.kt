@@ -315,6 +315,7 @@ class MainActivity : Activity() {
                         (sourceHeight * factor).roundToInt().coerceAtLeast(1)
                     )
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
                 }
             } catch (failure: Exception) {
                 runOnUiThread {
