@@ -14,6 +14,7 @@
     "lint": "node scripts/lint.js",
     "start:routines": "node bin/gemini-code.js routines service",
     "security:scan": "node bin/gemini-code.js security scan .",
+    "offense": "node bin/gemini-offense.js",
     "eval": "node evals/run.js",
     "eval:self-test": "node evals/run.js --self-test",
     "start": "node bin/gemini-code.js site --abrir",
