@@ -24,6 +24,78 @@ const emAndamento = require('../emAndamento');
 const TIMEOUT_MS = 120000;
 const MAX_BUFFER = 1024 * 1024 * 10;
 
+const MAX_ENTRADAS_SEGURAS_WORKSPACE = 20000;
+const IGNORAR_SCAN_SEGREDOS = new Set(['node_modules', '.git', '.cache', 'dist', 'build', 'coverage']);
+const ARQUIVOS_CONFIG_GIT_SENSIVEIS = ['config', 'config.worktree'];
+
+/**
+ * Lista arquivos sensíveis que não devem ser disponibilizados no sandbox.
+ * O diretório .git inteiro é ignorado para evitar varrer o histórico de objetos,
+ * mas as configurações locais podem conter tokens em URLs remotas.
+ */
+function coletarCaminhosSensíveisWorkspace(root) {
+  const arquivos = [];
+  const diretorios = [];
+  const pendentes = [''];
+  let vistas = 0;
+  while (pendentes.length && vistas < MAX_ENTRADAS_SEGURAS_WORKSPACE) {
+    const relativo = pendentes.pop();
+    const absoluto = path.join(root, relativo);
+    let entradas;
+    try { entradas = fs.readdirSync(absoluto, { withFileTypes: true }); }
+    catch (error) {
+      if (error && error.code === 'ENOENT') continue;
+      throw new Error('não foi possível inventariar arquivos sensíveis; execução isolada bloqueada.');
+    }
+    for (const entrada of entradas) {
+      if (++vistas > MAX_ENTRADAS_SEGURAS_WORKSPACE) break;
+      const proximo = path.join(relativo, entrada.name);
+      const alvo = path.join(root, proximo);
+      if (entrada.isSymbolicLink()) {
+        if (/^(?:\.env(?:\..*)?|\.gitconfig|\.git-credentials|\.npmrc|\.pypirc|\.netrc)$/i.test(entrada.name)) {
+          arquivos.push({ relativo: proximo, stat: null, sensivel: true });
+        }
+        continue;
+      }
+      if (entrada.isDirectory()) {
+        if (entrada.name === '.git') {
+          for (const nomeConfig of ARQUIVOS_CONFIG_GIT_SENSIVEIS) {
+            const caminhoConfig = path.join(alvo, nomeConfig);
+            try {
+              const configStat = fs.lstatSync(caminhoConfig);
+              if (configStat.isFile() || configStat.isSymbolicLink()) {
+                arquivos.push({
+                  relativo: path.join(proximo, nomeConfig),
+                  stat: configStat.isFile() ? configStat : null,
+                  sensivel: true,
+                });
+              }
+            } catch (error) {
+              if (!error || error.code !== 'ENOENT') {
+                throw new Error('não foi possível verificar a configuração local do Git; execução bloqueada.');
+              }
+            }
+          }
+          continue;
+        }
+        if (IGNORAR_SCAN_SEGREDOS.has(entrada.name)) continue;
+        if (/^(?:\.env(?:\..*)?|\.ssh|\.aws|\.gnupg)$/i.test(entrada.name)) {
+          diretorios.push(proximo);
+          continue;
+        }
+        pendentes.push(proximo);
+        continue;
+      }
+      if (entrada.isFile() && /^(?:\.env(?:\..*)?|\.gitconfig|\.git-credentials|\.npmrc|\.pypirc|\.netrc|credentials(?:\..*)?|secrets(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|p12|pfx|jks|keystore))$/i.test(entrada.name)) {
+        let stat = null;
+        try { stat = fs.statSync(alvo); } catch { /* arquivo pode ter sumido */ }
+        arquivos.push({ relativo: proximo, stat, sensivel: true });
+      }
+    }
+  }
+  return { arquivos, diretorios, completa: pendentes.length === 0 };
+}
+
 // Ordem importa: primeiro achado vence. Cada entrada roda só se o arquivo
 // marcador existir no cwd.
 function detectarComandos(cwd) {
@@ -191,4 +263,4 @@ async function execute(name, args) {
   return `${cabecalho}\n\n${partes.join('\n\n')}${nota}`;
 }
 
-module.exports = { declarations, execute, detectarComandos, rodar, sessao };
+module.exports = { declarations, execute, detectarComandos, rodar, sessao, coletarCaminhosSensíveisWorkspace };
