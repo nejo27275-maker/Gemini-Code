@@ -30,6 +30,7 @@ function renderCase(item) {
   const actions = [
     '<button data-action="reviewing" data-id="' + escapeHtml(item.id) + '">Iniciar análise</button>',
     '<button data-action="add-evidence" data-id="' + escapeHtml(item.id) + '">Adicionar fonte</button>',
+    '<button data-action="export-report" data-id="' + escapeHtml(item.id) + '" class="quiet">Exportar dossiê</button>',
     ...(item.state !== 'not_substantiated'
       ? ['<button data-action="referred" data-id="' + escapeHtml(item.id) + '">Encaminhado</button>']
       : []),
@@ -90,6 +91,27 @@ async function updateCase(button) {
   const action = button.dataset.action;
   try {
     let body = { state: action };
+    if (action === 'export-report') {
+      const current = await api('/api/cases');
+      const item = current.cases.find(entry => entry.id === id);
+      if (!item) throw new Error('Caso não encontrado.');
+      const report = {
+        format: 'gemini-cyber-case-report-v1',
+        generatedAt: new Date().toISOString(),
+        disclaimer: 'Relatório montado a partir dos dados inseridos pelo operador. Hashes verificam integridade dos metadados registrados, não autenticidade nem veracidade do conteúdo das fontes.',
+        case: item
+      };
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = 'gemini-cyber-' + String(item.domain || 'caso').replace(/[^a-z0-9.-]/gi, '-') + '-' + id + '.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
+      return;
+    }
     if (action === 'add-evidence') {
       const label = window.prompt('Descreva o que a fonte demonstra:');
       if (label === null) return;
