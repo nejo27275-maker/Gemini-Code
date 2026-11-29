@@ -253,6 +253,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// O painel é loopback-only; limites curtos evitam conexões locais abandonadas.
+server.headersTimeout = 10_000;
+server.requestTimeout = 15_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 40;
+
 server.listen(PORT, HOST, () => {
   init();
   console.log('Gemini Cyber: http://' + HOST + ':' + PORT);
