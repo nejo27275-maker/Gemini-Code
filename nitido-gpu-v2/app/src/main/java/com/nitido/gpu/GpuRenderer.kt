@@ -10,7 +10,8 @@ import javax.microedition.khronos.opengles.GL10
 data class GpuRendererInfo(
     val vendor: String,
     val renderer: String,
-    val version: String
+    val version: String,
+    val errorMessage: String? = null
 )
 
 data class GpuRenderStats(
@@ -79,21 +80,35 @@ class GpuRenderer(
         vertexArrayObject = vao[0]
         GLES30.glBindVertexArray(vertexArrayObject)
 
-        sceneProgram = createProgram(VERTEX_SHADER, SCENE_FRAGMENT_SHADER)
-        compositeProgram = createProgram(VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER)
+        try {
+            sceneProgram = createProgram(VERTEX_SHADER, SCENE_FRAGMENT_SHADER)
+            compositeProgram = createProgram(VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER)
 
-        sceneTimeLocation = GLES30.glGetUniformLocation(sceneProgram, "uTime")
-        sceneResolutionLocation = GLES30.glGetUniformLocation(sceneProgram, "uResolution")
-        compositeTextureLocation = GLES30.glGetUniformLocation(compositeProgram, "uTexture")
-        compositeTexelLocation = GLES30.glGetUniformLocation(compositeProgram, "uTexel")
-        compositeSharpnessLocation = GLES30.glGetUniformLocation(compositeProgram, "uSharpness")
+            sceneTimeLocation = GLES30.glGetUniformLocation(sceneProgram, "uTime")
+            sceneResolutionLocation = GLES30.glGetUniformLocation(sceneProgram, "uResolution")
+            compositeTextureLocation = GLES30.glGetUniformLocation(compositeProgram, "uTexture")
+            compositeTexelLocation = GLES30.glGetUniformLocation(compositeProgram, "uTexel")
+            compositeSharpnessLocation = GLES30.glGetUniformLocation(compositeProgram, "uSharpness")
 
-        val vendor = GLES30.glGetString(GLES30.GL_VENDOR) ?: "Indisponível"
-        val renderer = GLES30.glGetString(GLES30.GL_RENDERER) ?: "Indisponível"
-        val version = GLES30.glGetString(GLES30.GL_VERSION) ?: "Indisponível"
-        onRendererReady(GpuRendererInfo(vendor, renderer, version))
+            val vendor = GLES30.glGetString(GLES30.GL_VENDOR) ?: "Indisponível"
+            val renderer = GLES30.glGetString(GLES30.GL_RENDERER) ?: "Indisponível"
+            val version = GLES30.glGetString(GLES30.GL_VERSION) ?: "Indisponível"
+            onRendererReady(GpuRendererInfo(vendor, renderer, version))
 
-        if (surfaceWidth > 0 && surfaceHeight > 0) ensureFramebuffer()
+            if (surfaceWidth > 0 && surfaceHeight > 0) ensureFramebuffer()
+        } catch (failure: Exception) {
+            sceneProgram = 0
+            compositeProgram = 0
+            framebufferReady = false
+            onRendererReady(
+                GpuRendererInfo(
+                    vendor = "Indisponível",
+                    renderer = "Inicialização OpenGL falhou",
+                    version = "Indisponível",
+                    errorMessage = failure.message ?: failure.javaClass.simpleName
+                )
+            )
+        }
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
