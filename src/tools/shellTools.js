@@ -21,8 +21,10 @@
 const { exec, spawn } = require('child_process');
 const path = require('path');
 const { loadConfig, PROTECTED_PATHS, PROTECTED_DIRS } = require('../config');
-const { ask } = require('../ui/prompt');
+const prompt = require('../ui/prompt'); // pelo objeto: os testes trocam prompt.ask
 const { paraExibir } = require('../ui/textoSeguro');
+const sandbox = require('../sandbox');
+const emAndamento = require('../emAndamento');
 
 // Achado num teste (set/2026): com confirmShell:false, o agente rodou um
 // "node -e ...fs.writeFileSync(configPath...)" via run_shell e reescreveu
@@ -71,7 +73,7 @@ const PADROES_DESTRUTIVOS = [
   /\bgit\s+checkout\s+(--\s+)?\.(\s|$)/,
   /\bgit\s+restore\s+(?!--staged)[^|;&\n]*\./i,
   /\bgit\s+stash\s+(drop|clear)\b/i,
-  /\b(curl|wget)\b[^|;&\n]*\|\s*(sudo\s+)?(ba|z)?sh\b/i, // curl ... | sh
+  /\b(curl|wget)\b[^|;&\n]*\|\s*(sudo\s+)?(ba|z)?sh\b/i, // baixar e entregar a um shell (o pipe de curl/wget)
   /\bmv\s+[^|;&\n]*\s\/dev\/null\b/i,
 ];
 
@@ -82,13 +84,15 @@ function isDestructiveCommand(command) {
 const declarations = [
   {
     name: 'run_shell',
-    description: 'Executa um comando no shell do Termux/Linux e retorna a saída.',
+    description: 'Executa um comando no shell do Termux/Linux e retorna a saída. No Linux pode rodar numa sandbox (a saída termina com "[sandbox ...]"): sem rede, grava só na pasta do projeto e num /tmp que some depois do comando.',
     parameters: {
       type: 'object',
       properties: {
         command: { type: 'string' },
         cwd: { type: 'string', description: 'Diretório onde rodar o comando (padrão: diretório atual do processo)' },
         em_segundo_plano: { type: 'boolean', description: 'true para comandos que não terminam sozinhos (servidor de dev, watch): roda em segundo plano e devolve um id; veja a saída com shell_status.' },
+        fora_da_sandbox: { type: 'boolean', description: 'true só se o comando falhou POR CAUSA da sandbox (precisa de rede ou de gravar fora do projeto): roda sem ela e o usuário sempre confirma antes.' },
+        segredos: { type: 'array', items: { type: 'string' }, description: 'Nomes de segredos do cofre do gemini-code (ex.: ["MONGODB_URI"]) para o comando receber como variáveis de ambiente. Você nunca vê os valores: na saída eles aparecem como «segredo NOME». O usuário sempre confirma.' },
       },
       required: ['command'],
     },
@@ -142,6 +146,8 @@ function grupoTemProcessoNaoZumbi(pgid) {
 }
 
 function encerrarGrupo(item) {
+  // v0.47.0: matarSandbox também pega o bwrap de dentro que nasceu órfão no meio do encerrar (ver src/sandbox.js)
+  if (item.sandbox) sandbox.matarSandbox(item.filho.pid, item.sbxId);
   if (process.platform === 'win32') {
     if (item.codigo === null) { try { item.filho.kill('SIGTERM'); } catch { /* já saiu */ } }
     return;
@@ -151,7 +157,7 @@ function encerrarGrupo(item) {
 
 process.on('exit', () => { for (const item of segundoPlano.values()) encerrarGrupo(item); });
 
-function iniciarSegundoPlano(command, cwd) {
+function iniciarSegundoPlano(command, cwd, prep = null, segredos = null) {
   const ativos = [...segundoPlano.values()].filter(grupoVivo).length;
   if (ativos >= MAX_SEGUNDO_PLANO) return `Erro: já há ${ativos} comandos em segundo plano (máximo ${MAX_SEGUNDO_PLANO}). Encerre um com shell_status (encerrar: true).`;
   const fs = require('fs');
@@ -160,14 +166,32 @@ function iniciarSegundoPlano(command, cwd) {
   const dir = path.join(HOME_DIR, 'shells');
   fs.mkdirSync(dir, { recursive: true });
   const log = path.join(dir, `${process.pid}-${id}.log`);
-  const fd = fs.openSync(log, 'a');
-  const filho = spawn(command, { shell: true, cwd: cwd || undefined, detached: process.platform !== 'win32', stdio: ['ignore', fd, fd] });
-  fs.closeSync(fd);
-  const item = { id, command, log, filho, inicio: Date.now(), codigo: null };
+  const fd = fs.openSync(log, 'a', 0o600);
+  // v0.75.0: com segredos, a saída passa pela máscara antes de chegar ao log (o valor nunca fica gravado lá)
+  const comSegredos = Boolean(segredos && segredos.pares.length);
+  const saida = comSegredos ? 'pipe' : fd;
+  // v0.45.0: na sandbox, o bwrap é o líder do grupo; com --die-with-parent o comando morre junto com ele.
+  const filho = prep
+    ? spawn(prep.arquivo, prep.args, { env: comSegredos ? { ...prep.env, ...segredos.valores } : prep.env, detached: true, stdio: ['ignore', saida, saida, 'pipe'] })
+    : spawn(command, { shell: true, cwd: cwd || undefined, env: comSegredos ? { ...process.env, ...segredos.valores } : undefined, detached: process.platform !== 'win32', stdio: ['ignore', saida, saida] });
+  if (comSegredos) {
+    const N = require('../site/publico/segredos-nucleo');
+    const m = N.criarMascara(segredos.pares);
+    let abertos = 2;
+    const escrever = (texto) => { if (texto) { try { fs.writeSync(fd, texto); } catch { /* disco cheio: o comando segue */ } } };
+    for (const fluxo of [filho.stdout, filho.stderr]) {
+      const f = N.criarMascaradorDeFluxo(m);
+      fluxo.setEncoding('utf8');
+      fluxo.on('data', (d) => escrever(f.empurrar(d)));
+      fluxo.on('close', () => { escrever(f.fim()); if (--abertos === 0) { try { fs.closeSync(fd); } catch { /* já fechado */ } } });
+    }
+  } else fs.closeSync(fd);
+  if (prep) { filho.stdio[3].on('error', () => { /* bwrap saiu antes de ler o filtro */ }); filho.stdio[3].end(prep.bpf); }
+  const item = { id, command, log, filho, inicio: Date.now(), codigo: null, sandbox: Boolean(prep), sbxId: prep ? prep.id : null };
   filho.on('exit', (codigo, sinal) => { item.codigo = codigo === null ? `sinal ${sinal}` : codigo; });
   filho.on('error', (err) => { item.codigo = `erro: ${err.message}`; });
   segundoPlano.set(id, item);
-  return `Iniciado em segundo plano: id=${id} (pid ${filho.pid}). Veja a saída com shell_status {"id":"${id}"}; encerre com {"id":"${id}","encerrar":true}.`;
+  return `Iniciado em segundo plano${prep ? ' na sandbox' : ''}: id=${id} (pid ${filho.pid}). Veja a saída com shell_status {"id":"${id}"}; encerre com {"id":"${id}","encerrar":true}.`;
 }
 
 function ultimasLinhas(arquivo, n) {
@@ -200,7 +224,8 @@ function statusSegundoPlano(args) {
   if (!item) return `Erro: não há comando em segundo plano com id "${args.id}". Chame shell_status sem id para listar.`;
   if (args.encerrar) encerrarGrupo(item);
   const n = Math.min(400, Math.max(1, Math.floor(Number(args.linhas)) || 40));
-  const estado = args.encerrar && grupoVivo(item) ? 'encerrando (sinal enviado)' : estadoDe(item, 'exit ');
+  // o grupo pode morrer antes do evento 'exit' chegar: sem código ainda, é "encerrando", não "rodando"
+  const estado = args.encerrar && (item.codigo === null || grupoVivo(item)) ? 'encerrando (sinal enviado)' : estadoDe(item, 'exit ');
   return `${item.id}: ${estado} — ${item.command}\n--- últimas linhas ---\n${ultimasLinhas(item.log, n)}`;
 }
 
@@ -211,30 +236,33 @@ function statusSegundoPlano(args) {
 // sempre que também havia stdout (comum: um comando que imprime aviso no
 // stderr e ainda assim produz saída normal). Agora as duas saídas vêm
 // concatenadas e identificadas, junto com o exit code.
-function runCommand(command, { timeoutMs, maxBuffer, cwd }) {
+function formatarResultado(err, stdout, stderr, timeoutMs) {
+  const partes = [];
+  if (stdout) partes.push(stdout);
+  if (stderr) partes.push(`[stderr]\n${stderr}`);
+  const saida = partes.join('\n').trim() || '(sem saída)';
+  if (!err) return `${saida}\n[exit code 0]`;
+  // v0.3.8: estouro do maxBuffer aparecia como "exit code ERR_CHILD_PROCESS_..."
+  const motivo = err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+    ? 'a saída passou do limite de 10 MB e o comando foi interrompido — redirecione para um arquivo ou filtre com head/tail/grep'
+    : err.killed
+    ? `comando cancelado após ${timeoutMs}ms sem terminar (timeout)`
+    : `exit code ${err.code ?? '?'}`;
+  return `Erro ao executar (${motivo}):\n${saida}`;
+}
+
+function runCommand(command, { timeoutMs, maxBuffer, cwd, env }) {
   return new Promise((resolve) => {
+    let acompanhado = null; // v0.49.1: o Ctrl+C/"Parar" interrompe (src/emAndamento.js)
     const child = exec(
       command,
-      { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined },
+      { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined, ...(env ? { env } : {}) },
       (err, stdout, stderr) => {
-        const partes = [];
-        if (stdout) partes.push(stdout);
-        if (stderr) partes.push(`[stderr]\n${stderr}`);
-        const saida = partes.join('\n').trim() || '(sem saída)';
-
-        if (err) {
-          // v0.3.8: estouro do maxBuffer aparecia como "exit code ERR_CHILD_PROCESS_..."
-          const motivo = err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
-            ? 'a saída passou do limite de 10 MB e o comando foi interrompido — redirecione para um arquivo ou filtre com head/tail/grep'
-            : err.killed
-            ? `comando cancelado após ${timeoutMs}ms sem terminar (timeout)`
-            : `exit code ${err.code ?? '?'}`;
-          resolve(`Erro ao executar (${motivo}):\n${saida}`);
-        } else {
-          resolve(`${saida}\n[exit code 0]`);
-        }
+        if (acompanhado) acompanhado.fim();
+        resolve(acompanhado && acompanhado.interrompido() ? emAndamento.textoInterrompido(stdout, stderr) : formatarResultado(err, stdout, stderr, timeoutMs));
       }
     );
+    acompanhado = emAndamento.acompanhar(child);
     // Timeout extra de segurança: o `timeout` do próprio `exec` já cuida de
     // matar o processo, mas alguns ambientes (ex.: certas builds de Termux)
     // não repassam SIGKILL para netos do processo filho (ex.: um `sh -c`
@@ -245,6 +273,14 @@ function runCommand(command, { timeoutMs, maxBuffer, cwd }) {
       }, timeoutMs + 2000).unref();
     }
   });
+}
+
+// v0.45.0: o mesmo que runCommand, mas pelo bwrap (src/sandbox.js, que também serve ao run_checks).
+async function rodarNaSandbox(prep, { timeoutMs, maxBuffer }) {
+  let acompanhado = null;
+  const { err, stdout, stderr } = await sandbox.rodar(prep, { timeoutMs, maxBuffer, aoComecar: (filho) => { acompanhado = emAndamento.acompanhar(filho, { sandboxId: prep.id }); } });
+  if (acompanhado) acompanhado.fim();
+  return acompanhado && acompanhado.interrompido() ? emAndamento.textoInterrompido(stdout, stderr) : formatarResultado(err, stdout, stderr, timeoutMs);
 }
 
 async function execute(name, args) {
@@ -258,34 +294,114 @@ async function execute(name, args) {
     return `Erro: diretório cwd não existe: ${args.cwd}`;
   }
 
+  // v0.75.0: segredos do cofre (src/cofre.js) no ambiente do comando. A IA só escolhe os NOMES; a pessoa aprova na hora
+  // (sempre, nenhuma regra dispensa), e a saída volta com «segredo NOME» no lugar de cada valor.
+  const segredos = prepararSegredos(args.segredos);
+  if (typeof segredos === 'string') return segredos;
+
   const protegido = touchesProtectedFile(args.command);
   const destrutivo = isDestructiveCommand(args.command);
   // v0.41.0: "permitir" do config dispensa a confirmação só de comando simples (ver src/permissions.js).
   const permitido = require('../permissions').shellPermitido(args.command, cfg);
 
-  if ((cfg.confirmShell && !permitido) || protegido || destrutivo) {
+  // v0.45.0: sandbox (src/sandbox.js). Regra: comando que roda SEM uma pessoa aprovar na hora roda isolado.
+  //   auto (padrão): sandbox quando não há pergunta (confirmShell:false, regra "permitir") e nas rotinas —
+  //     lá, em vez de recusar ("ninguém para responder"), roda isolado. Aprovado no terminal, roda normal.
+  //   sempre: todo comando roda isolado, mesmo aprovado.   off: como antes da v0.45.0.
+  //   fora_da_sandbox: sai dela, e SEMPRE pergunta (mesmo com confirmShell:false ou regra "permitir").
+  const modo = sandbox.modoDe(cfg);
+  const info = modo === 'off' ? null : await sandbox.verificar();
+  const temSandbox = Boolean(info && info.ok);
+  const foraPedido = args.fora_da_sandbox === true && modo !== 'off';
+  const semNinguem = prompt.perguntasSuspensas();
+  let perguntar = (cfg.confirmShell && !permitido) || protegido || destrutivo || foraPedido || Boolean(segredos);
+  let naSandbox = false;
+  if (temSandbox && !foraPedido) {
+    naSandbox = modo === 'sempre' || !perguntar || semNinguem;
+    if (semNinguem && !protegido && !destrutivo && !segredos) perguntar = false;
+  }
+  if (modo === 'sempre' && !temSandbox && !foraPedido) {
+    return `Erro: a sandbox está no modo "sempre", mas não funciona aqui (${info.motivo}). O comando não rodou. ` +
+      'Se ele precisa mesmo rodar, repita com fora_da_sandbox: true (o usuário confirma) ou peça ao usuário para instalar o bubblewrap.';
+  }
+  const prep = naSandbox ? sandbox.montar(args.command, { info, cfg, cwd: args.cwd }) : null;
+  // a sandbox tira do ambiente o que parece segredo; estes a pessoa aprovou agora, então entram
+  if (prep && segredos) prep.env = { ...prep.env, ...segredos.valores };
+
+  if (perguntar) {
     // v0.43.2: o comando aparece SEM ser interpretado pelo terminal (src/ui/textoSeguro.js) — antes um
     // "\r" + "ESC[2K" no meio dele apagava a parte perigosa da tela e o usuário confirmava outra coisa.
     const linhas = args.command.split('\n').length;
-    const exibido = `${linhas > 1 ? `(comando de ${linhas} linhas)\n  ` : ''}${paraExibir(args.command)}`;
-    const pergunta = protegido
-      ? `\n[gemini-code] ATENÇÃO: esse comando mexe no arquivo de configuração do gemini-code.\n  ${exibido}\nConfirmar mesmo assim? (s/n) `
+    // v0.75.0: um valor do cofre escrito no comando aparece como «segredo NOME» (também na tela, nunca o valor)
+    const exibido = `${linhas > 1 ? `(comando de ${linhas} linhas)\n  ` : ''}${paraExibir(require('../cofre').mascararSaida(args.command))}`;
+    const onde = prep ? `\n  (na sandbox: ${sandbox.descrever(prep)})` : '';
+    const comSegredos = segredos
+      ? `\n[gemini-code] O comando vai receber do cofre de segredos: ${paraExibir(segredos.descricao)}.\n  A IA não vê os valores (a saída volta com «segredo NOME»), mas o comando pode usar e enviar essas chaves.`
+      : '';
+    const pergunta = segredos
+      ? `${comSegredos}\n  ${exibido}${onde}\nRodar com ${segredos.pares.length > 1 ? 'esses segredos' : 'esse segredo'}? (s/n) `
+      : protegido
+      ? `\n[gemini-code] ATENÇÃO: esse comando mexe no arquivo de configuração do gemini-code.\n  ${exibido}${onde}\nConfirmar mesmo assim? (s/n) `
       : destrutivo
-      ? `\n[gemini-code] ATENÇÃO: esse comando parece destrutivo/irreversível.\n  ${exibido}\nConfirmar mesmo assim? (s/n) `
-      : `\n[gemini-code] Rodar comando?\n  ${exibido}\n(s/n) `;
-    const answer = (await ask(pergunta)).toLowerCase();
+      ? `\n[gemini-code] ATENÇÃO: esse comando parece destrutivo/irreversível.\n  ${exibido}${onde}\nConfirmar mesmo assim? (s/n) `
+      : foraPedido
+      ? `\n[gemini-code] O agente quer rodar FORA da sandbox (com rede e acesso aos seus arquivos):\n  ${exibido}\nConfirmar? (s/n) `
+      : `\n[gemini-code] Rodar comando?\n  ${exibido}${onde}\n(s/n) `;
+    const answer = (await prompt.ask(pergunta)).toLowerCase();
     if (answer !== 's' && answer !== 'y') {
       return 'Comando cancelado pelo usuário.';
     }
   }
 
-  if (args.em_segundo_plano === true) return iniciarSegundoPlano(args.command, args.cwd);
+  const mascarar = (texto) => (segredos ? segredos.mascara.aplicar(texto) : texto);
+  if (prep) {
+    const avisos = prep.avisos.length ? `[sandbox] ${prep.avisos.join('; ')}\n` : '';
+    if (args.em_segundo_plano === true) return avisos + iniciarSegundoPlano(args.command, args.cwd, prep, segredos);
+    const r = mascarar(await rodarNaSandbox(prep, { timeoutMs: cfg.shellTimeoutMs, maxBuffer: 1024 * 1024 * 10 }));
+    const dica = r.startsWith('Erro')
+      ? `\n[sandbox: ${sandbox.descrever(prep)}. Se o erro veio disso, repita com fora_da_sandbox: true — o usuário confirma.]`
+      : `\n[sandbox: ${prep.rede ? 'com rede' : 'sem rede'}; /tmp descartável]`;
+    return avisos + r + dica;
+  }
 
-  return runCommand(args.command, {
+  if (args.em_segundo_plano === true) return iniciarSegundoPlano(args.command, args.cwd, null, segredos);
+
+  return mascarar(await runCommand(args.command, {
     timeoutMs: cfg.shellTimeoutMs,
     maxBuffer: 1024 * 1024 * 10,
     cwd: args.cwd,
-  });
+    ...(segredos ? { env: { ...process.env, ...segredos.valores } } : {}),
+  }));
+}
+
+/**
+ * v0.75.0: os segredos pedidos para um comando: { pares, valores, mascara, descricao }, null (nenhum) ou o texto do
+ * erro para a IA. Nunca numa rotina (ninguém para aprovar) nem na sessão de convidado.
+ */
+function prepararSegredos(pedido) {
+  if (pedido === undefined || pedido === null) return null;
+  if (!Array.isArray(pedido) || pedido.some((n) => typeof n !== 'string')) return 'Erro: "segredos" precisa ser uma lista de nomes do cofre, como ["MONGODB_URI"].';
+  const nomes = [...new Set(pedido.map((n) => n.trim()).filter(Boolean))];
+  if (!nomes.length) return null;
+  if (nomes.length > 10) return 'Erro: no máximo 10 segredos por comando.';
+  const N = require('../site/publico/segredos-nucleo');
+  const ruim = nomes.find((n) => !N.NOME_OK.test(n));
+  if (ruim) return `Erro: "${ruim.slice(0, 64)}" não é um nome de segredo (são como MONGODB_URI).`;
+  let convidado = false;
+  try { convidado = require('../security').getSessionRole() === 'guest'; } catch { /* sem sessão: dono */ }
+  if (convidado) return 'Erro: o cofre de segredos não está disponível na sessão de convidado.';
+  if (prompt.perguntasSuspensas()) return 'Erro: um comando com segredos só roda com a pessoa aprovando na hora — numa rotina agendada, não roda.';
+  const cofre = require('../cofre').padrao();
+  let valores;
+  try { valores = cofre.usar(nomes); } catch (err) { return `Erro: ${err.message}`; }
+  let info = [];
+  try { info = cofre.listar(); } catch { /* sem detalhes: só os nomes */ }
+  const descricao = nomes.map((n) => {
+    const i = info.find((x) => x.nome === n);
+    return i ? `${n} (${[i.rotulo, ...i.hosts.slice(0, 2)].join(' · ')})` : n;
+  }).join(', ');
+  const pares = nomes.map((nome) => ({ nome, valor: valores[nome] }));
+  return { pares, valores, mascara: N.criarMascara(pares), descricao };
 }
 
 module.exports = { declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO };

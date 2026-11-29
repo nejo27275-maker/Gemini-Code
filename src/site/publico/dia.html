@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Meu dia</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-dia-192.png">
+<link rel="apple-touch-icon" href="/icone-dia-192.png">
+<link rel="stylesheet" href="/dia.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Meu dia</h1>
+    <button id="btn-atualizar" class="botao icone" type="button" title="Atualizar" aria-label="Atualizar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
+    </button>
+  </header>
+
+  <main class="principal">
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="conectar" class="cartao" hidden aria-labelledby="t-conectar">
+      <h2 id="t-conectar">Conecte o seu Google</h2>
+      <div id="sem-cliente" hidden>
+        <p>Uma vez só: crie o seu app do Google (uns 10 minutos, de graça) e rode no Termux:</p>
+        <pre><code>gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json</code></pre>
+        <p class="explica">O passo a passo está em <code>docs/GOOGLE.md</code>. Sem o Termux à mão? Cole o arquivo na página <a id="link-chaves" href="/chaves">Chaves</a>. Depois, volte aqui e toque em "Conectar ao Google".</p>
+      </div>
+      <div id="com-cliente" hidden>
+        <p class="explica">Só leitura: a agenda, as tarefas e os e-mails aparecem aqui, para você. Nada é enviado, apagado ou mandado para a IA.</p>
+        <!-- v0.71.0: o Drive só se a pessoa quiser (nunca no padrão) -->
+        <label class="marcar"><input id="com-drive" type="checkbox"> <span>Também o Google Drive (ver e ler os seus arquivos)</span></label>
+        <button id="btn-conectar" class="botao primario" type="button">Conectar ao Google</button>
+        <div id="esperando" hidden>
+          <a id="link-google" class="botao primario" target="_blank" rel="noopener noreferrer">Abrir o Google para autorizar</a>
+          <p class="explica">Escolha a sua conta. No aviso "O Google não verificou este app" (é o seu app), toque em Continuar e marque o que pode ler. Depois, volte para esta aba: ela atualiza sozinha.</p>
+        </div>
+      </div>
+    </section>
+
+    <div id="conteudo" hidden>
+      <p id="conta" class="explica"></p>
+      <!-- v0.70.0: o que vem agora, e ouvir o dia (a voz do próprio navegador) -->
+      <p id="proximo" class="proximo" role="status" aria-live="polite" hidden></p>
+      <div class="acoes">
+        <button id="btn-ouvir" class="botao" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+          <span id="btn-ouvir-texto">Ouvir o meu dia</span>
+        </button>
+      </div>
+
+      <!-- v0.72.0: os avisos só chegam com o serviço de rotinas ligado -->
+      <div id="faixa-servico" class="aviso faixa" hidden>
+        <span>Os avisos dos compromissos só chegam com o serviço de rotinas ligado.</span>
+        <button id="btn-ligar-servico" class="botao" type="button">Ligar agora</button>
+      </div>
+
+      <!-- v0.72.0: procurar no Google, sem IA (os e-mails, os arquivos do Drive e os compromissos) -->
+      <form id="form-procurar" class="procurar" role="search" novalidate>
+        <input id="procurar" type="search" maxlength="120" placeholder="Procurar nos e-mails, arquivos e compromissos" aria-label="Procurar nos e-mails, arquivos e compromissos" autocomplete="off" enterkeyhint="search">
+        <button id="btn-procurar" class="botao primario" type="submit">Procurar</button>
+      </form>
+      <section id="secao-busca" class="secao" aria-labelledby="t-busca" hidden>
+        <div class="cabeca-busca">
+          <h2 id="t-busca">Resultado</h2>
+          <button id="btn-fechar-busca" class="botao discreto" type="button">Fechar a busca</button>
+        </div>
+        <h3 id="t-busca-emails" class="sub" hidden>E-mails</h3>
+        <ul id="lista-busca-emails" class="linhas"></ul>
+        <h3 id="t-busca-arquivos" class="sub" hidden>Arquivos do Drive</h3>
+        <ul id="lista-busca-arquivos" class="linhas"></ul>
+        <h3 id="t-busca-eventos" class="sub" hidden>Compromissos</h3>
+        <ul id="lista-busca-eventos" class="linhas"></ul>
+        <p id="busca-vazio" class="vazio" hidden>Nada encontrado.</p>
+        <p id="busca-erros" class="aviso" hidden></p>
+      </section>
+
+      <section class="secao" aria-labelledby="t-hoje">
+        <h2 id="t-hoje">Hoje</h2>
+        <ul id="lista-hoje" class="linhas"></ul>
+        <p id="hoje-vazio" class="vazio" hidden>Nada na agenda hoje.</p>
+      </section>
+
+      <section class="secao" aria-labelledby="t-amanha">
+        <h2 id="t-amanha">Amanhã</h2>
+        <ul id="lista-amanha" class="linhas"></ul>
+        <p id="amanha-vazio" class="vazio" hidden>Nada na agenda amanhã.</p>
+      </section>
+
+      <!-- v0.72.0: todos os avisos marcados (também os de compromissos que mudaram de hora no Google) -->
+      <section id="secao-avisos" class="secao" aria-labelledby="t-avisos" hidden>
+        <h2 id="t-avisos">Avisos marcados</h2>
+        <ul id="lista-avisos" class="linhas"></ul>
+        <p class="explica">Se um compromisso mudar de hora no Google, o aviso não muda sozinho: tire e marque de novo.</p>
+      </section>
+
+      <section id="secao-tarefas" class="secao" aria-labelledby="t-tarefas">
+        <h2 id="t-tarefas">Tarefas</h2>
+        <ul id="lista-tarefas" class="linhas"></ul>
+        <p id="tarefas-vazio" class="vazio" hidden>Nenhuma tarefa pendente.</p>
+      </section>
+
+      <section id="secao-emails" class="secao" aria-labelledby="t-emails">
+        <h2 id="t-emails">E-mails não lidos</h2>
+        <p id="emails-onde" class="explica secao-emails-onde"></p>
+        <ul id="lista-emails" class="linhas"></ul>
+        <p id="emails-vazio" class="vazio" hidden>Nenhum e-mail não lido na caixa de entrada.</p>
+      </section>
+
+      <!-- v0.71.0: os arquivos do Google Drive mexidos por último (só leitura) -->
+      <section id="secao-drive" class="secao" aria-labelledby="t-drive" hidden>
+        <h2 id="t-drive">Recentes no Drive</h2>
+        <ul id="lista-drive" class="linhas"></ul>
+        <p id="drive-vazio" class="vazio" hidden>Nenhum arquivo no seu Drive.</p>
+        <div id="drive-oferta" class="cartao oferta" hidden>
+          <p class="explica">Quer ver aqui os arquivos que você mexeu por último no Google Drive? Só leitura: nada é mudado, e esta página não manda nada para a IA.</p>
+          <div class="acoes">
+            <button id="btn-drive" class="botao" type="button">Conectar também o Drive</button>
+            <button id="btn-drive-nao" class="botao discreto" type="button">Agora não</button>
+          </div>
+          <div id="drive-esperando" hidden>
+            <a id="link-drive" class="botao primario" target="_blank" rel="noopener noreferrer">Abrir o Google para autorizar</a>
+            <p class="explica">Deixe marcado o que já estava (agenda, tarefas, e-mails) e marque também o Drive. Depois, volte para esta aba: ela atualiza sozinha.</p>
+          </div>
+        </div>
+      </section>
+
+      <p id="erros" class="aviso" hidden></p>
+    </div>
+
+    <!-- v0.70.0: o tempo (Open-Meteo, a capital escolhida) e o versículo do dia (a Bíblia instalada); fora do Google -->
+    <section id="secao-tempo" class="secao cartao" aria-labelledby="t-tempo">
+      <h2 id="t-tempo">Tempo</h2>
+      <label class="campo"><span>A sua cidade (as capitais)</span><select id="cidade"><option value="">Escolha a cidade…</option></select></label>
+      <p id="tempo-hoje" class="tempo" hidden></p>
+      <p id="tempo-amanha" class="tempo detalhe" hidden></p>
+      <p class="explica">A previsão é do Open-Meteo: só a latitude e a longitude da capital saem do aparelho.</p>
+    </section>
+
+    <section id="secao-versiculo" class="secao cartao" aria-labelledby="t-versiculo" hidden>
+      <h2 id="t-versiculo">Versículo do dia</h2>
+      <p id="versiculo-texto" class="versiculo"></p>
+      <p id="versiculo-ref" class="detalhe"></p>
+    </section>
+
+    <section class="secao cartao" aria-labelledby="t-novo">
+      <h2 id="t-novo">Novo compromisso</h2>
+      <form id="form-evento" class="formulario" novalidate>
+        <label class="campo"><span>O quê</span><input id="ev-titulo" type="text" maxlength="200" placeholder="Dentista" autocomplete="off"></label>
+        <div class="campos-lado">
+          <label class="campo"><span>Dia</span><input id="ev-dia" type="date"></label>
+          <label class="campo"><span>Hora (vazio: o dia todo)</span><input id="ev-hora" type="time"></label>
+          <label class="campo"><span>Duração</span>
+            <select id="ev-minutos">
+              <option value="15">15 min</option><option value="30">30 min</option><option value="45">45 min</option>
+              <option value="60" selected>1 hora</option><option value="90">1h30</option><option value="120">2 horas</option>
+              <option value="180">3 horas</option>
+            </select>
+          </label>
+        </div>
+        <label class="campo"><span>Onde (opcional)</span><input id="ev-local" type="text" maxlength="200" autocomplete="off"></label>
+        <button class="botao primario" type="submit">Preparar</button>
+      </form>
+      <div id="ev-pronto" class="pronto" hidden>
+        <p id="ev-resumo"></p>
+        <a id="ev-abrir" class="botao primario" target="_blank" rel="noopener noreferrer">Abrir no Google Agenda</a>
+        <p class="explica">O compromisso só existe depois que você tocar em Salvar no Google Agenda.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- v0.72.0: o leitor (um e-mail ou um arquivo do Drive na própria página; nada vai para a IA) -->
+  <dialog id="leitor" class="leitor" aria-labelledby="leitor-titulo">
+    <form method="dialog" class="leitor-forma">
+      <h2 id="leitor-titulo"></h2>
+      <p id="leitor-meta" class="explica"></p>
+      <p id="leitor-anexos" class="explica" hidden></p>
+      <div id="leitor-texto" class="leitor-texto" tabindex="0"></div>
+      <p id="leitor-nota" class="explica"></p>
+      <div class="acoes">
+        <button id="leitor-ouvir" class="botao" type="button" hidden>Ouvir</button>
+        <a id="leitor-abrir" class="botao" target="_blank" rel="noopener noreferrer" hidden>Abrir</a>
+        <button id="leitor-fechar" class="botao primario" value="fechar">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- v0.72.0: avisar antes de um compromisso (uma notificação no celular, na hora certa) -->
+  <dialog id="dlg-aviso" class="leitor" aria-labelledby="aviso-titulo">
+    <form method="dialog" class="leitor-forma">
+      <h2 id="aviso-titulo">Avisar antes</h2>
+      <p id="aviso-evento" class="principal-texto"></p>
+      <div class="acoes">
+        <button class="botao" value="10">10 min antes</button>
+        <button class="botao" value="30">30 min antes</button>
+        <button class="botao" value="60">1 hora antes</button>
+      </div>
+      <p class="explica">Chega como notificação do celular (pelo Termux:API), com o serviço de rotinas ligado.</p>
+      <div class="acoes">
+        <button id="aviso-tirar" class="botao" value="tirar" hidden>Tirar o aviso</button>
+        <button class="botao discreto" value="">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+<script src="/comum.js"></script>
+<script src="/dia.js"></script>
+</body>
+</html>

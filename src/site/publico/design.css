@@ -1,0 +1,411 @@
+/* criador de design do gemini-code (v0.59.0) — estilo Figma: ferramentas, a tela, propriedades e camadas.
+ * No computador: ferramentas à esquerda e o painel à direita. No celular: a tela inteira, as ferramentas embaixo e o
+ * painel numa gaveta que sobe. Claro ou escuro conforme o sistema. */
+:root {
+  --fundo: #f6f7f9;
+  --superficie: #ffffff;
+  --superficie-2: #f0f2f5;
+  --borda: #e2e5ea;
+  --texto: #1c2026;
+  --texto-2: #5d6673;
+  --acento: #2563eb;
+  --acento-texto: #ffffff;
+  --sel: #2563eb;
+  --guia: #ef4444;
+  --sombra: 0 1px 2px rgba(16, 24, 40, 0.06), 0 6px 18px rgba(16, 24, 40, 0.1);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #0f1115;
+    --superficie: #171a20;
+    --superficie-2: #1f232b;
+    --borda: #2b3039;
+    --texto: #e6e8ec;
+    --texto-2: #9ba4b0;
+    --acento: #6f9dff;
+    --acento-texto: #0b1222;
+    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.4);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+/* o atributo hidden vence o display das classes (senão um painel escondido seguia por cima, pegando os toques) */
+[hidden] { display: none !important; }
+body {
+  background: var(--fundo);
+  color: var(--texto);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+svg { stroke-linecap: round; stroke-linejoin: round; }
+
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 52px 1fr 288px;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "topo topo topo" "ferr area painel";
+}
+
+/* --- topo --- */
+.topo {
+  grid-area: topo;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  padding-top: max(6px, env(safe-area-inset-top));
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borda);
+  min-width: 0;
+}
+.nome {
+  flex: 1 1 auto;
+  min-width: 60px;
+  max-width: 320px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  padding: 6px 8px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.nome:hover { border-color: var(--borda); background: var(--superficie-2); }
+/* v0.80.0: o foco do teclado aparece (antes, só um cinza claro igual ao do mouse por cima) */
+.nome:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); background: var(--superficie); }
+/* o título da página, só para o leitor de tela (o nome do design é o que aparece) */
+.so-leitor { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.salvo { color: var(--texto-2); font-size: 12px; white-space: nowrap; }
+.topo-acoes { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: var(--superficie);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.botao:hover { background: var(--superficie-2); }
+.botao:disabled { opacity: 0.4; cursor: default; }
+.botao:focus-visible, .ferramenta:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.botao.icone { width: 36px; padding: 0; flex: none; } /* v0.79.0: no celular o Voltar encolhia para 22 px */
+.botao svg, .ferramenta svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.botao.primario { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); }
+.botao.ia { background: linear-gradient(135deg, #6d28d9, #2563eb); color: #fff; border: 0; }
+.botao.ia svg { stroke: none; fill: currentColor; }
+.botao.zoom { font-variant-numeric: tabular-nums; min-width: 64px; }
+
+/* --- ferramentas --- */
+.ferramentas {
+  grid-area: ferr;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  background: var(--superficie);
+  border-right: 1px solid var(--borda);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.ferramenta {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.ferramenta:hover { background: var(--superficie-2); }
+.ferramenta[aria-pressed="true"] { background: var(--acento); color: var(--acento-texto); }
+.cor-rapida { width: 42px; height: 42px; display: grid; place-items: center; flex: 0 0 auto; }
+.cor-rapida input { width: 30px; height: 30px; padding: 0; border: 2px solid var(--borda); border-radius: 50%; background: none; cursor: pointer; }
+.cor-rapida input::-webkit-color-swatch-wrapper { padding: 0; }
+.cor-rapida input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+
+/* --- a tela --- */
+.area { grid-area: area; position: relative; overflow: hidden; background: var(--fundo); }
+.tela {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+.tela.ferr-mao, .tela.espaco { cursor: grab; }
+.tela.arrastando-mao { cursor: grabbing; }
+.tela.ferr-desenho, .tela.ferr-forma { cursor: crosshair; }
+.tela.ferr-texto { cursor: text; }
+.tela.ferr-borracha { cursor: cell; }
+.editor-texto {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 1px dashed var(--sel);
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  outline: none;
+  transform-origin: 0 0;
+  z-index: 3;
+}
+.editor-texto.fixo { white-space: pre-wrap; }
+.dica {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.86);
+  color: #fff;
+  font-size: 13px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+  max-width: calc(100% - 24px);
+  text-align: center;
+}
+.dica.visivel { opacity: 1; }
+.faixa-ia {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #6d28d9, #2563eb);
+  color: #fff;
+  box-shadow: var(--sombra);
+  z-index: 4;
+}
+.faixa-ia .botao { min-height: 30px; padding: 2px 10px; color: var(--texto); }
+
+/* o que a seleção desenha por cima (em pixels da tela, não do desenho) */
+.sel-caixa { fill: none; stroke: var(--sel); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.sel-hover { fill: none; stroke: var(--sel); stroke-width: 1; opacity: 0.6; }
+.alca { fill: #fff; stroke: var(--sel); stroke-width: 1.5; }
+.alca-giro { fill: var(--sel); stroke: #fff; stroke-width: 1.5; }
+.no-caneta { fill: #fff; stroke: var(--sel); stroke-width: 1.5; }
+.no-caneta.primeiro { fill: var(--sel); }
+.alca-caneta { stroke: var(--sel); stroke-width: 1; fill: none; }
+.guia { stroke: var(--guia); stroke-width: 1; }
+.area-sel { fill: rgba(37, 99, 235, 0.08); stroke: var(--sel); stroke-width: 1; stroke-dasharray: 4 3; }
+.rotulo-quadro { fill: var(--texto-2); font: 12px system-ui, sans-serif; cursor: pointer; }
+.rotulo-quadro.selecionado { fill: var(--sel); font-weight: 600; }
+.previa { fill: none; stroke: var(--sel); stroke-width: 1.5; }
+.borracha-cursor { fill: rgba(239, 68, 68, 0.12); stroke: #ef4444; stroke-width: 1; }
+
+/* --- painel --- */
+.painel {
+  grid-area: painel;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--superficie);
+  border-left: 1px solid var(--borda);
+}
+.abas { display: flex; align-items: center; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid var(--borda); }
+.aba { border: 0; background: transparent; padding: 8px 10px; border-bottom: 2px solid transparent; cursor: pointer; color: var(--texto-2); font-weight: 600; }
+.aba[aria-selected="true"] { color: var(--texto); border-bottom-color: var(--acento); }
+.recolher { margin-left: auto; display: none; }
+.aba-conteudo { overflow-y: auto; padding: 10px 12px 24px; flex: 1 1 auto; min-height: 0; }
+.grupo { border-bottom: 1px solid var(--borda); padding: 10px 0; }
+.grupo:last-child { border-bottom: 0; }
+.grupo h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--texto-2); }
+.linha { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.linha > label, .linha > .campo-cor { display: flex; align-items: center; gap: 4px; flex: 1 1 70px; min-width: 0; min-height: 32px; color: var(--texto-2); font-size: 12px; } /* v0.80.0: 32 px (o "Com sombra" tinha 18) */
+.campo-cor > label { display: flex; align-items: center; gap: 4px; min-width: 0; }
+/* v0.79.0: as caixas de marcar do painel com 18 px, e o rótulo inteiro (32 px de altura) é o alvo do toque */
+.linha input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--acento); cursor: pointer; }
+.sem-cor { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 4px; cursor: pointer; }
+.linha input[type="number"], .linha input[type="text"], .linha select, .linha textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie-2);
+  color: var(--texto);
+}
+.linha textarea { min-height: 64px; resize: vertical; font-family: inherit; }
+.linha input[type="color"] { width: 36px; height: 32px; padding: 2px; border: 1px solid var(--borda); border-radius: 6px; background: var(--superficie-2); cursor: pointer; }
+.linha input[type="range"] { flex: 1 1 auto; accent-color: var(--acento); }
+.alternar { display: inline-flex; border: 1px solid var(--borda); border-radius: 6px; overflow: hidden; }
+.alternar button { border: 0; background: var(--superficie-2); padding: 4px 9px; min-height: 30px; cursor: pointer; }
+.alternar button[aria-pressed="true"] { background: var(--acento); color: var(--acento-texto); }
+.alternar button + button { border-left: 1px solid var(--borda); }
+.botoes { display: flex; flex-wrap: wrap; gap: 4px; }
+.botoes .botao { min-height: 32px; min-width: 32px; padding: 4px 8px; font-size: 12px; } /* v0.80.0: o "⤒" sozinho tinha 23 px */
+.fonte-indisponivel { color: var(--texto-2); }
+.vazio-painel { color: var(--texto-2); font-size: 13px; }
+.presets { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.presets .botao { justify-content: flex-start; min-height: 34px; font-size: 12px; flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 8px; }
+.presets .botao small { color: var(--texto-2); font-variant-numeric: tabular-nums; }
+
+/* camadas */
+.camadas { list-style: none; margin: 0; padding: 0; }
+.camada { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 6px; cursor: pointer; min-height: 34px; }
+.camada:hover { background: var(--superficie-2); }
+.camada.selecionada { background: color-mix(in srgb, var(--acento) 18%, transparent); }
+.camada .nome-camada { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.camada .tipo-camada { color: var(--texto-2); width: 18px; text-align: center; font-size: 12px; }
+.camada .botao.icone { width: 28px; min-height: 28px; border: 0; background: transparent; }
+.camada .botao.icone svg { width: 16px; height: 16px; }
+.camada.escondida .nome-camada { opacity: 0.45; }
+
+/* --- IA --- */
+.ia-painel {
+  position: fixed;
+  right: 12px;
+  top: 58px;
+  bottom: 12px;
+  width: min(420px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  box-shadow: var(--sombra);
+  z-index: 10;
+}
+.ia-topo { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--borda); }
+.ia-com { color: var(--texto-2); font-size: 12px; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ia-mensagens { list-style: none; margin: 0; padding: 10px 12px; overflow-y: auto; flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; }
+.ia-msg { padding: 8px 10px; border-radius: 10px; max-width: 100%; overflow-wrap: anywhere; }
+.ia-msg.voce { align-self: flex-end; background: color-mix(in srgb, var(--acento) 16%, transparent); }
+.ia-msg.ia { background: var(--superficie-2); }
+.ia-msg.status { color: var(--texto-2); font-size: 12px; padding: 0 4px; }
+.ia-msg.erro { background: #fdeef0; color: #7d1b2a; }
+.ia-msg p { margin: 0 0 6px; }
+.ia-msg p:last-child { margin-bottom: 0; }
+.ia-msg pre { overflow-x: auto; font-family: var(--mono); font-size: 12px; }
+.ia-pergunta { border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; background: var(--superficie); }
+.ia-pergunta pre { white-space: pre-wrap; font-size: 12px; margin: 0 0 8px; }
+.ia-chips { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; scrollbar-width: none; }
+.chip { flex: 0 0 auto; border: 1px solid var(--borda); background: var(--superficie-2); border-radius: 999px; padding: 6px 10px; cursor: pointer; font-size: 12px; }
+.chip:hover { border-color: var(--acento); }
+.ia-form { display: flex; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--borda); }
+.ia-form textarea { flex: 1 1 auto; resize: none; border: 1px solid var(--borda); border-radius: 8px; padding: 8px; background: var(--superficie-2); min-height: 44px; }
+.ia-chave { padding: 0 12px 12px; font-size: 12px; color: var(--texto-2); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ia-chave input { flex: 1 1 160px; min-height: 32px; border: 1px solid var(--borda); border-radius: 6px; padding: 4px 8px; background: var(--superficie-2); }
+
+/* --- diálogos --- */
+.dialogo { border: 1px solid var(--borda); border-radius: 12px; padding: 0; background: var(--superficie); color: var(--texto); box-shadow: var(--sombra); width: min(460px, calc(100vw - 24px)); }
+.dialogo::backdrop { background: rgba(0, 0, 0, 0.35); }
+.dialogo-corpo { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.dialogo h2 { margin: 0; font-size: 17px; }
+.campo { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--texto-2); }
+.campo select { min-height: 36px; border: 1px solid var(--borda); border-radius: 8px; padding: 4px 8px; background: var(--superficie-2); color: var(--texto); }
+.formatos { border: 1px solid var(--borda); border-radius: 8px; display: grid; gap: 6px; padding: 8px 10px; }
+.formatos legend { color: var(--texto-2); font-size: 13px; padding: 0 4px; }
+.nota { margin: 0; font-size: 12px; color: var(--texto-2); }
+.nota code { font-family: var(--mono); }
+.dialogo-acoes { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.abrir-lista { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.abrir-lista button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 8px; border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie-2); padding: 8px 10px; cursor: pointer; }
+.abrir-lista small { color: var(--texto-2); }
+
+.aviso-servidor {
+  position: fixed;
+  inset: auto 12px 12px 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fff8e8;
+  color: #5e4100;
+  border: 1px solid #f0c36d;
+  box-shadow: var(--sombra);
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* --- celular --- */
+@media (max-width: 899px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas: "topo" "area" "painel" "ferr";
+  }
+  .ferramentas {
+    flex-direction: row;
+    border-right: 0;
+    border-top: 1px solid var(--borda);
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 6px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+  .painel { border-left: 0; border-top: 1px solid var(--borda); max-height: 46vh; }
+  .painel.recolhido .aba-conteudo { display: none; }
+  .painel.recolhido .recolher svg { transform: rotate(180deg); }
+  .recolher { display: inline-flex; }
+  .topo-acoes .botao:not(.icone):not(.ia):not(.zoom) { padding: 6px 8px; }
+  .nome { max-width: none; }
+  .salvo { display: none; }
+  .ia-painel { inset: auto 0 0 0; top: 25vh; width: auto; border-radius: 14px 14px 0 0; }
+}
+/* no computador, Abrir e Exportar com o nome; no celular, só o ícone (tudo cabe no topo) */
+.botao.com-icone svg { display: none; }
+@media (max-width: 599px) {
+  .botao.com-icone { width: 36px; padding: 0; }
+  .botao.com-icone svg { display: block; }
+  .botao.com-icone span { display: none; }
+  .botao.zoom { min-width: 44px; padding: 4px; }
+  /* v0.79.0: no celular, a IA só com o ícone (o nome continua "IA"): sobra lugar para o nome do design, agora que o
+     Voltar não encolhe mais */
+  .botao.ia { width: 36px; padding: 0; flex: none; }
+  .botao.ia span { display: none; }
+  .nome { min-width: 40px; }
+  .topo { gap: 4px; }
+  /* no celular, desenhar vem primeiro: mover, lápis, pincel, marca-texto, borracha, a cor, e depois o resto */
+  .ferramentas { padding-right: 28px; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  .ferramenta[data-ferramenta="mover"] { order: 1; }
+  .ferramenta[data-ferramenta="lapis"] { order: 2; }
+  .ferramenta[data-ferramenta="pincel"] { order: 3; }
+  .ferramenta[data-ferramenta="marcador"] { order: 4; }
+  .ferramenta[data-ferramenta="borracha"] { order: 5; }
+  .cor-rapida { order: 6; }
+  .ferramenta[data-ferramenta="texto"] { order: 7; }
+  .ferramenta[data-ferramenta="retangulo"] { order: 8; }
+  .ferramenta[data-ferramenta="elipse"] { order: 9; }
+  .ferramenta[data-ferramenta="linha"] { order: 10; }
+  .ferramenta[data-ferramenta="seta"] { order: 11; }
+  .ferramenta[data-ferramenta="caneta"] { order: 12; }
+  .ferramenta[data-ferramenta="quadro"] { order: 13; }
+  .ferramenta[data-ferramenta="imagem"] { order: 14; }
+  .ferramenta[data-ferramenta="mao"] { order: 15; }
+}
+@media (max-width: 379px) {
+  /* telas bem estreitas: o zoom sai (pinça com dois dedos continua) */
+  .botao.zoom { display: none; }
+}
+
+/* v0.80.0: os títulos da resposta da IA (h2, h3... pela ordem no texto) com tamanho discreto */
+.ia-mensagens .md-titulo { margin: 0.7em 0 0.3em; line-height: 1.3; font-size: 1.05em; }
+.ia-mensagens .md-titulo.md-t1 { font-size: 1.12em; }

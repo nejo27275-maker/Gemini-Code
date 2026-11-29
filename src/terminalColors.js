@@ -26,4 +26,7 @@ for (const [name, [open, close]] of Object.entries(colorCodes)) {
   };
 }
 
+// v0.61.0: quem desenha com cor de fundo (o tabuleiro do xadrez) precisa saber se a cor está ligada
+Object.defineProperty(colors, 'ativo', { value: enabled, enumerable: false });
+
 module.exports = colors;

@@ -1,32 +1,14 @@
 # gemini-code
 
-## Limite de uso da API Gemini (HTTP 429)
-
-Se a API responder `429 RESOURCE_EXHAUSTED`, a aplicação não troca automaticamente de provedor nem repete a chamada quando você selecionou explicitamente o provedor `gemini`. Se o Google informar um tempo como `Please retry in 52s`, aguarde esse período e envie a mensagem novamente. Quando a resposta não indicar espera, confira a métrica, o limite e o projeto em [AI Studio](https://aistudio.google.com/) e a [documentação de limites](https://ai.google.dev/gemini-api/docs/rate-limits). Um limite `0` significa que a métrica daquela operação não permite chamadas no projeto atual; trocar para o mesmo modelo não resolve. Para usar apenas a API Gemini, confirme com `gemini-code config set-provider gemini`. **Opcional (v0.30.0):** `gemini-code config set-wait-quota 60` faz o programa esperar sozinho (até 60 s) quando o Google pedir um tempo curto e repetir uma vez; vem desligado.
-
 Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usando a
 **API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
 qualquer PC/Linux com Node.js.
 
-## MinhaIA Android integrada (primeira versão)
-
-O projeto agora inclui o aplicativo nativo **MinhaIA** em `mobile/MinhaIA/`, com Kotlin, Jetpack Compose, histórico e memórias locais e um motor Android baseado em `llama.cpp`. É um subprojeto Android separado do agente de terminal: ele não exige API Gemini para o chat local.
-
-Para configurar o Gemini Code para usar o mesmo modelo Qwen3-1.7B Q4_K_M, com download validado por SHA-256 e compartilhado em Downloads com o app Android, rode no Termux:
-
-```bash
-bash android/install-minhaia-model.sh
-node bin/gemini-code.js chat
-```
-
-O script pede que `termux-setup-storage` já tenha sido executado e usa o armazenamento compartilhado `Download`. Para usar o arquivo no app Android, compile/instale `mobile/MinhaIA` e escolha **Modelo → Importar outro GGUF**; por segurança, o app copia o modelo para o armazenamento privado, então é necessário espaço adicional.
-
-O modelo GGUF é o mesmo, mas os históricos e as memórias do CLI e do app ainda são independentes. A integração não compila o APK automaticamente nem afirma funcionamento no Galaxy A55 sem build e teste no aparelho. Veja `docs/MINHAIA_INTEGRACAO.md`.
-
 ## O que tem aqui
 
 - **Agente de terminal** (`gemini-code chat` / `gemini-code run`): conversa,
-  lê e escreve arquivos, roda comandos de shell (com confirmação), e usa
+  lê e escreve arquivos, roda comandos de shell (com confirmação, ou numa
+  sandbox no Linux), e usa
   ferramentas MCP conectadas — igual ao fluxo do Claude Code.
 - **Gemini Design** (`gemini-code design ...`): gera slides (HTML navegável +
   Markdown), documentos e imagens.
@@ -52,6 +34,713 @@ O modelo GGUF é o mesmo, mas os históricos e as memórias do CLI e do app aind
 - **ADB** (`gemini-code adb ...`): controla uma Android TV, celular ou tablet SEUS
   por USB ou Wi-Fi — ver/abrir/instalar apps, navegar na TV pelo controle, ajustar
   configurações, print e logs. Veja `docs/TV_ADB.md`.
+- **Navegador** (ferramenta `browser`): o agente usa um Chrome/Chromium de verdade,
+  sem janela — abre sites, lê páginas feitas em JavaScript, clica, preenche
+  formulários e tira print.
+- **Rotinas com agente** (`gemini-code routines create --prompt ...`): o agente
+  faz uma tarefa sozinho no horário marcado e avisa por notificação.
+- **Modo site** (v0.48.0; um site só desde a v0.53.0): converse pelo navegador, só neste aparelho.
+  `gemini-code site --abrir` abre o site com tudo junto: a conversa com respostas formatadas, o microfone (a resposta
+  vem falada), "Ouvir" em cada resposta, foto e vídeo pelo clipe, os seus aliados no topo e o botão "Modo voz" (a esfera
+  animada). Veja `docs/MODO_SITE.md`.
+  - **Foto e vídeo pela página** (v0.51.0): toque no clipe (ou arraste/cole) para mandar uma foto, um vídeo ou um
+    áudio. O agente edita, e o resultado aparece na conversa com o botão Baixar.
+  - **Só com a chave do Gemini** (v0.52.0): sem chave, a própria página pede uma, e o site funciona só com ela. Ele
+    também cria imagens no formato das redes.
+- **Modo até terminar** (v0.52.0): o agente trabalha sozinho até a tarefa estar pronta, sem parar para perguntar "posso
+  continuar?". Liga pelo botão do site, por `/ate-terminar` no chat ou por `run --ate-terminar`.
+- **Treinador de futebol** (v0.52.0): `gemini-code futebol aliado` cria o aliado "treinador". Ele monta treinos por
+  categoria, planeja a semana até o jogo, controla a carga, desenha a formação e corta os lances do vídeo. Veja
+  `docs/FUTEBOL.md`.
+- **Telefone** (v0.55.0): `gemini-code telefone aliado` cria a aliada "secretaria". Ela deixa o WhatsApp com a
+  mensagem pronta (você toca em enviar), abre o discador ou liga, manda SMS, escreve e-mail e acha o contato na agenda.
+  Veja `docs/TELEFONE.md`.
+- **Versão web** (v0.73.0): `gemini-code webapp` é o gemini-code para qualquer navegador, sem Termux: a conversa com
+  o Gemini (com o modo Ultra) e o criador de sites, com a chave de quem usa, que depois de guardada não aparece mais.
+  `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
+- **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
+  antes) e prepara compromissos para você salvar. Desde a v0.71.0, também o Google Drive, se você pedir
+  (`gemini-code google entrar --drive`). A secretaria também usa. Veja `docs/GOOGLE.md`.
+- **Video game** (v0.55.0): `gemini-code jogo aliado` cria o aliado "gamer". Ele pausa, salva e consulta o jogo no
+  RetroArch (o emulador), aperta botões de controle num aparelho Android e liga o PC pela rede. PlayStation, Xbox e
+  Switch não têm um jeito aberto de controlar: para esses ele diz que não dá. Veja `docs/JOGO.md`.
+- **Proteção do celular** (v0.58.0): `gemini-code protecao` dá uma nota ao seu celular e acha os apps que escurecem a
+  tela, controlam o celular ou bloqueiam você. `protecao socorro` tira os poderes deles na hora. `protecao dns familia`
+  bloqueia anúncios, +18 e golpes no celular inteiro. Também há o Wi-Fi (`rede`, `vpn`), link e mensagem suspeitos e a
+  senha vazada. `gemini-code protecao aliado` cria o aliado "guardiao". Veja `docs/PROTECAO.md`.
+- **Engenharia reversa** (v0.57.0): `gemini-code reversa app.apk` olha por dentro de um APK, de um `.exe`, de um
+  programa do Linux, de um JAR (mod de Minecraft) ou de um ZIP, **sem executar nada**: o tipo de verdade, o SHA-256,
+  as permissões, quem assinou, o que o código chama do sistema e os sinais que valem um olhar.
+  `gemini-code reversa aliado` cria o aliado "analista". Veja `docs/ENGENHARIA_REVERSA.md`.
+- **Holograma** (v0.56.0): `gemini-code holograma foto.png` transforma uma foto ou um vídeo nas quatro vistas do
+  holograma de pirâmide (o celular deitado com uma pirâmide transparente em cima). `holograma molde` dá as medidas da
+  pirâmide para a sua tela, e no site a esfera do modo voz vira holograma. Veja `docs/HOLOGRAMA.md`.
+- **Saúde, compras, imagem, vídeo, câmera, TV e criar site/app** (v0.46.0): veja abaixo.
+- **Redes sociais, controle do celular/computador/sites e desafios** (v0.47.0): veja abaixo, `docs/REDES_SOCIAIS.md` e `docs/CONTROLE.md`.
+- **Ctrl+C no chat do terminal** (v0.49.1): para só a resposta (e o comando que ela estiver rodando). O chat continua.
+  No `você>`, Ctrl+C apaga o que você digitou e, com a linha vazia, sai. Ctrl+D também sai. Nenhum comando fica rodando
+  sozinho depois de sair.
+- **Editar como um profissional** (v0.50.0):
+  - **código:** o agente lê antes de sobrescrever, mostra o diff de cada edição e confere a sintaxe;
+  - **vídeo** (`gemini-code video editar`): cortar, formato do Reels/feed/YouTube, cor, textos, legenda, música e
+    marca d'água;
+  - **foto** (`gemini-code imagem ajustar`).
+  
+  Tudo no aparelho, sem IA. Veja `docs/EDICAO.md`.
+  
+  v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
+  verdade (duas passadas).
+
+## O site fora do ar ou aberto de novo: um aviso claro — v0.82.0
+
+- **Em todas as páginas:** com o Termux fechado, uma faixa diz que o gemini-code não está rodando e qual comando abre
+  aquela página. Com o gemini-code aberto de novo, ela diz que a página é de antes. Nada de "Failed to fetch", nem de
+  "network error" quando o Termux fecha no meio de uma resposta.
+- **O navegador do agente e o print:** um site parado é "nada está rodando nesse endereço", não "Bloqueado", e nenhum
+  print sai de uma página de erro.
+
+## O que o leitor de tela e a voz usam, conferido — v0.81.0
+
+- **Automações:** o "+" de cada nó agora é anunciado pelo leitor de tela (o nó virou um grupo com dois botões).
+- **Checagens novas em todas as páginas:**
+  - as referências e os valores ARIA;
+  - as abas;
+  - nada interativo dentro de um botão;
+  - o nome que contém o texto visível;
+  - os diálogos com nome;
+  - "menos movimento" sem animação sem fim;
+  - o cache do app instalado.
+
+## A auditoria vai mais fundo: teclado, 320 px e as páginas em uso — v0.80.0
+
+- **Corrigido:** a nota do lance no xadrez, o ícone e os botões de variável das automações, a caixa "Com sombra" e o
+  "⤒" do Design, o foco do teclado na caixa da voz, no nome do Design e no "Abrir…" da Música, e os títulos que
+  pulavam de nível (também nas respostas da IA).
+- **Testes fixos novos:**
+  - 17 estados das páginas (diálogos, resultados, seleção, lance, notas, nós e treino), no celular e no computador,
+    claro e escuro;
+  - o Tab em todas as páginas;
+  - a tela de 320 px.
+
+## As páginas conferidas num navegador de verdade — v0.79.0
+
+- **Corrigido o que um teste de código não via:**
+  - a cor de cada faixa na Música (a CSP barrava);
+  - o contraste do verde do "ok" e das coordenadas do xadrez;
+  - a lista de conversas fechada que continuava no Tab;
+  - o Voltar e a caixa "sem cor" do Design;
+  - os botões pequenos demais para o dedo.
+- **Um teste fixo** abre todas as páginas num Chromium (celular e computador, claro e escuro) e confere erros,
+  contraste, nomes dos botões e tamanho dos toques.
+- **`gemini-code testar`** também abre o navegador dos prints de verdade e diz como instalar quando falta.
+
+## As chaves do projeto num lugar só, e a IA percebe a chave que faltou — v0.78.0
+
+- **A página Chaves** mostra todas as chaves que o projeto usa, o que já está no cofre e o que falta, com um campo para
+  cada uma e o botão de levar o `.env` para o cofre. No terminal: `gemini-code segredos projeto --pedir`.
+- **A chave que faltou:** quando um comando falha porque uma chave não existe, a IA fica sabendo qual: pede, ou roda de
+  novo com ela (se já está no cofre).
+- **A mesma conferência em todo lugar:** o `<db_password>` do Atlas e a chave no campo errado são barrados também no
+  "Outras chaves" e no `gemini-code segredos guardar`.
+- Guia: `docs/SEGREDOS.md`.
+
+## A IA pede todas as chaves de uma vez e olha o próprio print — v0.77.0
+
+- **Todas as chaves:** a IA acha as chaves que o projeto usa (no `.env.example` e no código) e pede todas que faltam
+  num cartão só. O gemini-code confere cada uma antes de guardar (o `<db_password>` do Atlas, a senha sozinha no lugar
+  da string inteira, o campo errado) e leva para o cofre as que já estão num `.env`, se você deixar.
+- **O aviso depois de escrever código:** quando a IA escreve um código que lê uma chave que não está no cofre, ela fica
+  sabendo na hora.
+- **A IA olha o print:** depois de mexer num site, ela recebe uma revisão do visual do print (texto cortado,
+  sobreposição, contraste) e corrige.
+- Guias: `docs/SEGREDOS.md` e `docs/PRINT.md`.
+
+## A IA pede a chave quando precisa, e o gemini-code manda print — v0.76.0
+
+- **A chave quando a IA precisa:** se faltar uma chave no meio de uma tarefa, a IA pede (um cartão com campo de senha
+  no site; no terminal, sem eco). A chave vai direto para o cofre; a IA nunca vê o valor.
+- **O print no chat:** depois de criar ou mudar um site, a IA manda o print (celular e/ou computador, claro e/ou
+  escuro), e recebe os erros do console para corrigir. O navegador do print só chega no site do projeto.
+- Guias: `docs/SEGREDOS.md` e `docs/PRINT.md`.
+
+## O cofre de segredos: as chaves dos seus projetos cifradas — v0.75.0
+
+- **O que guarda:** a string do MongoDB, as chaves de APIs e as senhas de banco, cifradas neste aparelho (nem os nomes
+  ficam à vista). Com a chave de segurança (`gemini-code config set-passphrase`), só abrem com ela.
+- **Guardar:** `gemini-code segredos guardar MONGODB_URI` (o valor não aparece na tela), `gemini-code segredos importar
+  .env`, ou a página Chaves ("Outras chaves").
+- **A IA usa sem ver:** o código lê `process.env.NOME`; um comando com segredo pergunta antes; em toda saída, o valor
+  vira `«segredo NOME»`. O seu projeto sem `.env`: `gemini-code segredos rodar -- npm start`.
+- **O MongoDB no chat:** `gemini-code mcp add mongodb` (só leitura; a string vem do cofre).
+- **A chave colada no chat** pergunta antes de ir para a IA (guardar no cofre e mandar só o nome).
+- Guia: `docs/SEGREDOS.md`.
+
+## Melhorar o pedido, tudo criptografado e a conversa encerrada — v0.74.0
+
+- **Melhorar o pedido (automático):** antes de ir para a IA, o seu pedido fica mais claro e completo. A IA recebe o
+  seu original junto, e ele sempre vale. O botão ✨ no chat do site, `/melhorar on|off` no terminal, os Ajustes na
+  versão web, ou `gemini-code config set-melhorar on|off`.
+- **A conversa encerrada:** se você ofender a IA de propósito, ela pede respeito; se continuar, ela encerra a conversa,
+  e só uma conversa nova continua (no terminal, `/nova`).
+- **Tudo criptografado na versão web:** a chave, as conversas e os sites. Com a senha do app, nada abre sem ela.
+- **Hospedar de verdade:** `gemini-code webapp exportar` deixa a pasta pronta para o GitHub Pages, o Netlify ou o
+  Cloudflare Pages (com os cabeçalhos de segurança).
+- Guia: `docs/WEB.md`.
+
+## Versão web, chaves, Ultra, conversa segura e o teste de verdade — v0.73.0
+
+```bash
+gemini-code webapp              # a versão para qualquer navegador (http://127.0.0.1:8090)
+gemini-code webapp exportar ./gemini-web   # a pasta pronta para publicar de graça
+gemini-code chaves              # a página Chaves do site: a chave do Gemini e o app do Google
+gemini-code testar --notificar  # testa de verdade: internet, chave, modelo, Google, tempo, notificação...
+```
+
+- **As chaves só de escrita:** na versão web e na página Chaves, depois de guardada, a chave não aparece mais, nem para
+  você. Para trocar, cole outra por cima. No terminal, `gemini-code config set-key` (sem a chave) pede sem mostrar, e
+  as chaves de segurança também não aparecem enquanto você digita.
+- **Modo Ultra:** o botão Ultra (site e web) ou `/ultra on` (terminal): o modelo mais forte da sua chave, pensando no
+  máximo. Sem cota para ele, o de sempre, com um aviso.
+- **Continuar depois de um erro:** o que já foi feito fica. No site, o botão "Continuar de onde parou"; no terminal,
+  escreva `continue`.
+- **Conversa segura:** a IA não xinga nem fala palavrão (nem se pedirem) e recusa o que machuca. O filtro do Google vai
+  ligado (`config set-seguranca`), e o palavrão que aparecer vira "p****" (`config set-palavroes`).
+- **Testar tudo:** `gemini-code testar`, ou o botão na página Chaves, mostra o que funciona e o conserto do que não.
+- Guia: `docs/WEB.md`.
+
+## "Meu dia" procura, lê e avisa — v0.72.0
+
+Na página "Meu dia" (`gemini-code dia`), sem IA:
+- **Procurar** nos e-mails, nos arquivos do Drive e nos compromissos, numa caixa só.
+- **Ler aqui mesmo** um e-mail ou um documento, e **ouvir** com a voz do celular. Abrir aqui não marca como lido.
+- **Avisar antes** de um compromisso (10 min, 30 min ou 1 hora): chega uma notificação no celular, com o serviço de
+  rotinas ligado. A lista "Avisos marcados" mostra todos.
+- Guia: `docs/GOOGLE.md`.
+
+## O Google Drive, só para ler — v0.71.0
+
+```bash
+gemini-code google entrar --drive          # conecta também o Drive (ative a "Google Drive API" no seu projeto)
+gemini-code google arquivos contrato       # procura pelo nome e pelo texto (sem palavra: os mexidos por último)
+gemini-code google arquivo ID              # um documento, planilha (a primeira aba) ou apresentação como texto
+```
+
+- **No chat:** "o que diz a planilha do orçamento no meu Drive?". A IA pergunta antes de cada leitura.
+- **Na página "Meu dia":** os arquivos recentes, e a caixa "Também o Google Drive" no Conectar.
+- **Só leitura:** nada é criado, mudado ou apagado. PDF e imagem não são lidos.
+- Guia: `docs/GOOGLE.md`.
+
+## O painel da manhã — v0.70.0
+
+`gemini-code dia` agora é o painel da manhã:
+- **O próximo compromisso em destaque**, com quanto falta.
+- **"Ouvir o meu dia":** a voz do celular lê tudo.
+- **O tempo da sua capital** (hoje e amanhã) e **o versículo do dia**.
+- **Os e-mails da aba Principal,** sem as promoções.
+- Guia: `docs/GOOGLE.md`.
+
+## "Meu dia" e o resumo da manhã — v0.69.0
+
+```bash
+gemini-code dia                              # a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos
+gemini-code google hoje                      # o mesmo resumo no terminal
+gemini-code automacao criar resumo-dia       # todo dia às 7h, uma notificação com o seu dia
+```
+
+- **A página "Meu dia":**
+  - todas as agendas marcadas, as tarefas (as atrasadas em vermelho) e os e-mails não lidos;
+  - um compromisso novo abre no Google Agenda preenchido;
+  - "Conectar ao Google" direto pela página;
+  - nada vai para a IA.
+- **O resumo da manhã:** sem IA, e dos e-mails só o número.
+- **No celular:** o ícone "Gemini Meu dia" no APK e no Termux:Widget. Se o Node do Termux achar que está em UTC, o
+  fuso vem do Android.
+- Guia: `docs/GOOGLE.md`.
+
+## Google (Gmail, Agenda e Tarefas) e abrir apps pelo nome — v0.68.0
+
+```bash
+gemini-code google configurar client_secret_XXXX.json   # uma vez: o seu app do Google (passo a passo em docs/GOOGLE.md)
+gemini-code google entrar                    # autoriza no navegador (só leitura)
+gemini-code google agenda amanha             # e: emails --nao-lidas, email ID, tarefas, evento "Dentista" --inicio "25/11 15h"
+gemini-code adb abrir whatsapp               # abre um app do celular ou da TV pelo nome
+```
+
+- **O Google:**
+  - lê os e-mails, a agenda e as tarefas, e cada leitura pergunta antes;
+  - um compromisso novo abre no Google Agenda preenchido, e você salva;
+  - não envia e-mail, não apaga e não muda nada no Google;
+  - no chat, ligue o plugin "Google", ou use a aliada "secretaria".
+- **Abrir pelo nome:**
+  - "abre o WhatsApp", "fecha o Nubank": ele acha o app entre os instalados;
+  - com dois possíveis, ele pergunta qual;
+  - desinstalar e apagar os dados continuam só com o pacote.
+- Guias: `docs/GOOGLE.md` e `docs/CONTROLE.md`.
+
+## Estúdio de música e foto clara — v0.67.0
+
+```bash
+gemini-code musica                           # o estúdio: criar, copiar um instrumento e ver uma música
+gemini-code musica compor --estilo lofi --tom Am --escala menor   # grava .musica.json, .mid e .wav em musicas/
+gemini-code imagem melhorar foto.jpg         # mede a foto e deixa clara: luz, granulado, névoa e contraluz
+```
+
+- **Criar:**
+  - o quadriculado das notas (piano, baixo, cordas, violão, sintetizador, sino e bateria);
+  - "Compor um começo" no estilo (pop, rock, funk, lo-fi, sertanejo, eletrônica, bossa, calma);
+  - tocar, desfazer e repetir os compassos;
+  - exportar WAV e MIDI.
+- **Copiar instrumento:** grave uma nota do seu instrumento (ou da sua voz cantando "aaa"). A página acha a nota, e o
+  som toca qualquer nota na música.
+- **Ver música:**
+  - a onda, o espectrograma, o andamento, o tom e a melodia de um áudio;
+  - cante uma melodia e ela vira notas no editor;
+  - um MIDI abre no editor.
+- **A IA do estúdio** compõe músicas originais, que aparecem com "Ouvir" e "Usar esta música".
+- **Foto clara:** o "melhorar" sem IA agora mede a foto antes de mexer:
+  - clareia a foto escura e tira o granulado;
+  - corrige o contraluz e o véu da névoa;
+  - diz o antes e o depois, por exemplo "luz média 25% → 53%".
+- Guias: `docs/MUSICA.md` e `docs/CLAREAR.md`.
+
+## Modo treino — v0.66.0
+
+```bash
+gemini-code treino                           # a página: academia (série por série), futebol (no campo) ou por tempo
+gemini-code treino academia --objetivo hipertrofia --nivel iniciante   # o treino de academia do dia
+gemini-code treino progresso                 # a última vez e a melhor série de cada exercício
+```
+
+- **Academia:**
+  - monta o treino pelo objetivo, o nível e a divisão (corpo todo, AB, ABC, em casa), cabendo no seu tempo;
+  - no treino, "Fiz a série" anota as repetições e a carga, e o descanso conta sozinho, com bipes e apito;
+  - da próxima vez, a carga de hoje vem sugerida (dupla progressão).
+- **Futebol:** o treino do treinador no campo, com o relógio grande, o apito, a voz e a água a cada 15 minutos.
+- **No fim:** quanto cansou (a PSE). A página da carga mostra as semanas: o gráfico, o ACWR e a monotonia.
+- Guia: `docs/TREINO.md`.
+
+## Conversas guardadas e plugins — v0.65.0
+
+- **As conversas, como no ChatGPT:**
+  - no site, cada conversa fica guardada sozinha, na lista do lado do chat (Hoje, Ontem, 7 dias, Mais antigas, e as
+    fixadas no topo);
+  - abra uma antiga e continue; renomeie, fixe, exporte ou apague; no celular, o ☰ abre a lista.
+  - No terminal: `gemini-code conversas`.
+- **Os plugins:** a página Plugins (e `gemini-code plugins`) liga as ferramentas extras no chat comum (as sensíveis
+  pedem um "sim" a mais) e mostra os aliados, os conectores e as skills.
+- Guia: `docs/CONVERSAS.md`.
+
+## Automações por nós — v0.63.0
+
+```bash
+gemini-code automacao                        # o editor de nós no navegador: montar, rodar agora, agendar e a IA ajudando
+gemini-code automacao criar agua --minutos 60 --ativar     # um modelo pronto, já agendado
+gemini-code automacao rodar ID               # roda agora e mostra cada nó
+gemini-code routines service                 # deixe ligado: é ele que roda o que foi agendado (um só; no Termux, acordado)
+gemini-code routines boot                    # v0.64.0: ele liga sozinho junto com o celular (app Termux:Boot)
+gemini-code automacao criar chuva --cidade "São Paulo" --ativar   # v0.64.0: avisa se vai chover amanhã
+```
+
+- **Como o n8n:**
+  - **Os gatilhos:** agora, numa data, todo dia numa hora, ou a cada X minutos.
+  - **Os nós:** avisar, esperar, abrir um site, "Se", agente (IA), versículo do dia, antivírus nos downloads,
+    TV/celular e anotar.
+  - **O resultado de um nó** entra nos próximos com `{{no.campo}}`.
+- **A IA monta, você confere:** descreva ("todo dia às 7h me mande o versículo do dia") e a proposta aparece no
+  quadro como rascunho. Só você salva e ativa. Guia: `docs/AUTOMACOES.md`.
+- **v0.64.0:**
+  - **o serviço:** um só por vez, o celular acordado enquanto ele roda, e o botão "Ligar agora" na página;
+  - **as automações:** o JSON das APIs (`{{no.json.caminho}}`), a previsão do tempo, e no editor histórico,
+    duplicar, exportar e importar.
+
+## Bíblia — v0.62.0
+
+```bash
+gemini-code biblia baixar                    # instala a Bíblia Livre (licença aberta) no aparelho — uma vez
+gemini-code biblia                           # ler e ouvir no navegador, versículo do dia, plano de leitura e a IA
+gemini-code biblia "João 3:16"               # um trecho no terminal
+gemini-code biblia plano iniciar ano         # a Bíblia em 1 ano (também nt90, evangelhos30, salmos30, proverbios31)
+```
+
+- **Ler e ouvir:** a letra do tamanho que você quiser e a voz do aparelho lendo versículo por versículo. Toque nos
+  versículos para favoritar, copiar ou perguntar à IA.
+- **A IA:** estuda junto, citando só do texto instalado e com respeito às tradições.
+- **Privado:** o plano e os favoritos ficam fora do alcance das ferramentas de arquivo da IA. Guia:
+  `docs/BIBLIA.md`.
+
+## Xadrez que joga e ensina — v0.61.0
+
+```bash
+gemini-code xadrez                           # o tabuleiro no navegador: a máquina, o professor, problemas, lições e a IA
+gemini-code xadrez jogar --nivel 3           # uma partida aqui no terminal, com o professor comentando
+gemini-code xadrez analisar "FEN"            # quem está melhor e os melhores lances
+gemini-code xadrez aliado                    # o professor de xadrez (chat, voz e site)
+```
+
+- **O professor:** comenta cada lance seu (ótimo, bom, imprecisão, erro, erro grave), mostra o melhor com uma seta e
+  dá a dica em três passos. Ele também avisa as armadilhas de abertura e revisa a partida inteira.
+- **A máquina:** joga em oito níveis e pensa em segundo plano, então a tela não trava. Ela joga até sem internet.
+- **A IA da página:** recebe a partida conferida e desenha setas no seu tabuleiro. Guia: `docs/XADREZ.md`.
+
+## Antivírus — v0.60.0
+
+```bash
+gemini-code antivirus downloads              # tem vírus nos downloads? (APK, programa, script, documento, PDF, ZIP)
+gemini-code antivirus ARQUIVO_OU_PASTA       # verifica antes de abrir ou instalar
+gemini-code antivirus vigiar --agir          # vigia os downloads e isola sozinho o que um antivírus detectar
+gemini-code antivirus quarentena             # o que está isolado (restaurar ID | apagar ID)
+gemini-code antivirus chave                  # a sua chave grátis do VirusTotal (só o SHA-256 sai do aparelho)
+```
+
+- **Motores:** o arquivo de teste EICAR, o ClamAV (quando instalado), a lista de malware da Team Cymru (pelo DNS) e o
+  VirusTotal com a sua chave. Só o SHA-256 sai, nunca o arquivo.
+- **Sinais:** disfarce (extensão dupla, "foto" que é programa), APK com a combinação dos golpes de banco, script que
+  apaga tudo ou abre o celular para fora, macro, PDF que roda coisas, página de login salva.
+- **Quarentena:** isolar sem apagar (dá para devolver); isolar, devolver e apagar sempre perguntam. Nada encontrado
+  não é "seguro". Guia: `docs/ANTIVIRUS.md`.
+
+## Criador de design, app no celular e menos crédito — v0.59.0
+
+```bash
+gemini-code design                           # criador de design como o Figma, no navegador: a IA vê o quadro e mexe nele
+gemini-code design app ./gemini-design       # o criador sozinho para o iPhone (app da web instalável, salva no aparelho)
+gemini-code app atalho                       # ícones na tela inicial (Termux:Widget) que abrem o Termux e o site
+gemini-code app android                      # os jeitos de ter o app no Android (instalar o site, atalho, APK)
+gemini-code config set-pensamento economico  # gastar bem menos crédito nos passos de ferramenta
+```
+
+- **Design:**
+  - **o que tem:** quadros (celular, post, story...), formas, texto com todas as opções de letra (inclusive a sua
+    fonte), lápis, pincel com pressão, marca-texto, caneta de curvas, borracha, imagens, camadas, alinhar, desfazer;
+  - **exportar:** PNG, SVG, site e o arquivo do design;
+  - **a IA:** vê a imagem do quadro e o muda pela ferramenta `design`. Guia: `docs/DESIGN.md`.
+- **App:**
+  - o site agora é instalável ("Instalar app" no Chrome) e abre mesmo com o gemini-code desligado, dizendo como
+    ligar;
+  - há também o atalho do Termux:Widget e o APK (código em `app/android`, construído pelo GitHub Actions; não foi
+    testado num celular aqui);
+  - o iPhone tem o app da web do criador. Guia: `docs/APP.md`.
+- **Menos crédito, mesmo esforço:**
+  - o pedido mantém o começo igual para o cache do Gemini (90% mais barato nos tokens repetidos);
+  - uma leitura repetida igual não é reenviada;
+  - o modo `economico` pensa à vontade no começo e pouco nos passos de ferramenta;
+  - o `/custo` mostra o cache e o pensamento. Guia: `docs/ECONOMIA.md`.
+
+## Proteção do celular — v0.58.0
+
+```bash
+gemini-code protecao                         # o relatório: aparelho, apps, Wi-Fi e DNS, com nota de 0 a 100
+gemini-code protecao socorro                 # tela preta, celular mexendo sozinho ou bloqueado: neutraliza os apps em PERIGO
+gemini-code protecao vigiar --agir           # tira NA HORA um app de fora da loja que ganhar poderes perigosos
+gemini-code protecao dns familia             # sem anúncios, sem +18 e sem golpes no celular inteiro (volta sozinho se der errado)
+gemini-code protecao rede                    # o Wi-Fi: sem senha, WPS, alguém no meio, alguém imitando o roteador, VPN
+gemini-code protecao link URL                # isto é golpe? (o link não é aberto)
+gemini-code protecao mensagem "TEXTO"        # falso parente, falsa central, código, taxa, prêmio...
+gemini-code protecao senha                   # forte? vazou? (digitada sem aparecer; só 5 caracteres do código dela saem)
+gemini-code protecao aliado                  # cria o aliado "guardiao" (pelo chat, pela voz e pelo site)
+```
+
+- **Precisa do adb do próprio celular** (sem root, sem computador) para olhar os apps: `gemini-code protecao ajuda`
+  mostra como ligar, uma vez.
+- **Pergunta antes de mudar:** neutralizar e remover perguntam sempre. Nada disso vale para o Termux nem para apps de
+  fábrica, e neutralizar é reversível (`protecao reativar`).
+- **Não é um antivírus:** ela vê os poderes e a origem dos apps, e diz os sinais. Guia: `docs/PROTECAO.md`.
+
+## Engenharia reversa (só de leitura) — v0.57.0
+
+```bash
+gemini-code reversa app.apk                               # o resumo: pacote, permissões sensíveis, quem assinou, sinais
+gemini-code reversa programa.exe                          # DLLs, proteções, caminho do projeto, sinais de compactador
+gemini-code reversa mod.jar                               # mod de Minecraft: o que o código usa (comandos, rede, webhook)
+gemini-code reversa textos arquivo --tipo enderecos       # os endereços que há dentro (também emails, caminhos, sinais)
+gemini-code reversa app.apk --dentro lib/arm64-v8a/libapp.so   # um arquivo de DENTRO do APK, sem extrair
+gemini-code reversa embutidos firmware.bin                # outros arquivos escondidos no meio deste
+gemini-code reversa aliado                                # cria o aliado "analista" (pelo chat, pela voz e pelo site)
+```
+
+- **Nada é executado:** é leitura do arquivo. Não instala, não extrai para o disco, não altera.
+- **Não é um antivírus:** os sinais dizem o que o arquivo PODE fazer. Confira o SHA-256 num serviço como o VirusTotal.
+- **O que não faz:** não descompila, não quebra proteção de programa pago, não ajuda em pirataria nem em trapaça.
+- **Guia:** `docs/ENGENHARIA_REVERSA.md`, com o que cada sinal quer dizer e os limites.
+
+## Holograma de pirâmide — v0.56.0
+
+```bash
+gemini-code holograma logo.png                 # a foto em quatro vistas: logo-holograma.png
+gemini-code holograma logo.png --girar         # um vídeo com a foto girando
+gemini-code holograma danca.mp4                # o vídeo em quatro vistas, com o som
+gemini-code holograma molde --tela 6.5         # as medidas da pirâmide e o molde em tamanho real (.svg)
+gemini-code site --voz --abrir                 # no site: o botão "Holograma" mostra a esfera em quatro vistas
+```
+
+- **Como se vê:** o aparelho deitado, a pirâmide transparente com a ponta menor no centro da tela, o ambiente escuro, e
+  você olhando de lado. Fundo preto fica melhor: no holograma, preto é "nada".
+- **Cada vista sai virada do jeito certo** (espelhada, com o topo para fora): um texto aparece legível dos quatro
+  lados. Os testes conferem isso com um observador simulado.
+- **Sem IA e sem custo:** fotos pelo ImageMagick, vídeos pelo ffmpeg. Guia: `docs/HOLOGRAMA.md`.
+
+## Telefone e video game — v0.55.0
+
+```bash
+gemini-code telefone aliado                                # cria a aliada "secretaria"
+gemini-code telefone whatsapp "11 91234-5678" "Chego em 10 minutos"   # o WhatsApp abre com a mensagem pronta
+gemini-code telefone ligar "11 91234-5678"                 # abre o discador (--direto liga na hora, e pergunta antes)
+gemini-code jogo aliado                                    # cria o aliado "gamer"
+gemini-code jogo retroarch endereco 192.168.0.50           # onde está o RetroArch (TV box, PC...)
+gemini-code jogo retroarch pausar                          # também: salvar, carregar, print, status...
+gemini-code jogo controle baixo baixo a                    # botões de controle num aparelho Android (adb)
+```
+
+- **Telefone:** o padrão é abrir o app com tudo pronto, e quem envia é você. O WhatsApp não oferece um jeito oficial de
+  um programa enviar sozinho, e o gemini-code não finge ser o app. A ligação e o SMS **diretos** (celular, Termux:API)
+  perguntam sempre. Emergência e 0800 só pelo discador. Guia: `docs/TELEFONE.md`.
+- **Video game:** os comandos de rede do próprio RetroArch, os botões de um controle pelo adb e o Wake-on-LAN. Os
+  endereços ficam no seu config: o modelo de IA não escolhe para onde os pacotes vão. Guia: `docs/JOGO.md`.
+- **Pelo site, com a voz:** escolha "secretaria" ou "gamer" no topo e fale ("manda um WhatsApp para a minha mãe dizendo
+  que chego às 8", "pausa o jogo").
+
+## Treinador de futebol, site só com a chave e modo até terminar — v0.52.0
+
+```bash
+gemini-code futebol aliado                     # cria o aliado "treinador"
+gemini-code site --aliado treinador --abrir    # o site já com o treinador (v0.53.0: dá para trocar no topo)
+gemini-code futebol treino --tema pressao --categoria sub-15 --jogadores 18
+gemini-code futebol semana --jogo sabado --dias segunda,terca,quinta,sexta
+gemini-code futebol prancheta 4-3-3 --nomes "Marcos,Rafa,Thiago,..."
+gemini-code run --ate-terminar "corrige os testes que estão falhando"
+```
+
+- **O treinador:**
+  - **Treino:** a sessão para a categoria, o número de jogadores e o tema, com exercícios de verdade (organização,
+    regras, pontos de correção, progressão).
+  - **Semana:** o microciclo até o jogo (MD-4 tensão, MD-3 duração, MD-2 velocidade, MD-1 ativação; também com 2
+    jogos na semana).
+  - **Carga:** PSE x minutos, ACWR e monotonia.
+  - **Prancheta:** a formação em PNG e SVG.
+  - **No chat:** o aliado usa tudo isso, ajusta ao seu time e corta os lances do vídeo do jogo.
+  - **A idade conta:** criança brinca de jogar, e a segurança (pancada na cabeça: na dúvida, fora) vale em todo plano.
+  - Guia: `docs/FUTEBOL.md`.
+- **Site só com a chave:**
+  - sem chave, a página pede a chave do Gemini, confere com o Google e salva;
+  - com ela, a conversa vai direto para a nuvem;
+  - "crie uma imagem para o feed" sai no formato da rede e aparece na conversa.
+- **Até terminar:** o agente só para quando a tarefa estiver feita ou quando precisar de você. No site, ele continua
+  mesmo com a página fechada, e você acompanha ao voltar. O Parar e as permissões continuam valendo. Veja
+  `docs/MODO_SITE.md`.
+
+## MinhaIA Android integrada (primeira versão)
+
+O projeto agora inclui o aplicativo nativo **MinhaIA** em `mobile/MinhaIA/`, com Kotlin, Jetpack Compose, histórico e memórias locais e um motor Android baseado em `llama.cpp`. É um subprojeto Android separado do agente de terminal: ele não exige API Gemini para o chat local.
+
+Para configurar o Gemini Code para usar o mesmo modelo Qwen3-1.7B Q4_K_M, com download validado por SHA-256 e compartilhado em Downloads com o app Android, rode no Termux:
+
+```bash
+bash android/install-minhaia-model.sh
+node bin/gemini-code.js chat
+```
+
+O script pede que `termux-setup-storage` já tenha sido executado e usa o armazenamento compartilhado `Download`. Para usar o arquivo no app Android, compile/instale `mobile/MinhaIA` e escolha **Modelo → Importar outro GGUF**; por segurança, o app copia o modelo para o armazenamento privado, então é necessário espaço adicional.
+
+O modelo GGUF é o mesmo, mas os históricos e as memórias do CLI e do app ainda são independentes. A integração não compila o APK automaticamente nem afirma funcionamento no Galaxy A55 sem build e teste no aparelho. Veja `docs/MINHAIA_INTEGRACAO.md`.
+
+## Editar como um profissional: código, vídeo e foto — v0.50.0
+
+```bash
+# vídeo: a receita inteira numa passada só (ffmpeg, no aparelho)
+gemini-code video editar viagem.mp4 --cortar 0:05-0:35 --formato reels --cor quente \
+  --texto "Fim de semana na praia" --legenda falas.srt --musica fundo.mp3 --marca logo.png
+gemini-code video juntar a.mp4 b.mp4 c.mp4 --transicao suave
+gemini-code video capa viagem.mp4
+
+# foto: formato de cada rede, cor, texto, marca d'água; tira a localização (EXIF)
+gemini-code imagem ajustar loja.jpg --formato feed --cor vivo --texto "50% OFF só hoje" --fundo
+```
+
+- **Código:**
+  - o `write_file` não sobrescreve o que o agente não leu (nem o que mudou depois da leitura);
+  - cada edição volta com o diff e os números de linha;
+  - a sintaxe de `.js`, `.json`, `.py` e `.sh` é conferida depois de editar;
+  - o fim de linha (CRLF) e o BOM do arquivo são mantidos.
+- **No chat:** é só pedir ("corta do 0:05 ao 0:35 e deixa no formato do Reels"). O `video` é uma ferramenta sob
+  demanda; liga com `gemini-code config ferramentas-extras video`.
+
+Tudo explicado em `docs/EDICAO.md`.
+
+## Modo site: um site só, com conversa, voz e aliados — v0.48.0 (um site só desde a v0.53.0)
+
+```bash
+gemini-code site --abrir                    # abre o site no navegador (só neste aparelho)
+gemini-code site --aliado central --abrir   # já começa com um aliado (computador, celular/TV, sites, redes e desafios)
+gemini-code site --voz --abrir              # abre direto no modo voz (a esfera)
+```
+
+**Um site só (v0.53.0):**
+- **No topo:** você escolhe com quem conversar (o agente geral ou um aliado) e abre o modo voz, com a mesma conversa.
+- **Na caixa de mensagem:** o microfone dita, e a resposta de uma mensagem falada vem falada.
+- **Em cada resposta:** o botão "Ouvir".
+- **O microfone (v0.53.2):** o site faz o pedido padrão do navegador, que faz o Chrome perguntar. Se ele recusar, o
+  aviso diz onde está o bloqueio (o site, o Chrome inteiro, o Android ou o app Google). No celular, o site passa a ouvir
+  pelo app **Termux:API** (`pkg install termux-api` e o app da mesma loja do Termux).
+
+O terminal mostra um link só.
+
+**O modo voz:** uma esfera brilhante com anéis e um círculo de risquinhos que reagem à sua voz (ouvindo), giram em violeta (pensando),
+pulsam com a fala (respondendo) e ficam âmbar quando o agente precisa da sua permissão — que você dá **na própria
+página**. Microfone com **espaço**; enquanto ele trabalha, o botão vira **Parar** (ou **Esc**) e para o agente de verdade
+(v0.48.1). Modo **contínuo** para conversar sem as mãos. Voz pelo Chrome ou Edge (PC ou Android).
+
+**A conversa** (a versão chat, v0.49.0; é onde o site abre desde a v0.53.0): é uma conversa comum, clara ou
+escura, sem a esfera. As respostas vêm formatadas (listas, tabelas, código com "Copiar"), e as permissões aparecem no meio
+da conversa. Tem também o botão Parar, a nova conversa, e a conversa volta ao recarregar a página. O servidor só atende em `127.0.0.1`, com uma chave nova a cada vez. Guia: `docs/MODO_SITE.md`.
+
+No chat dá para **mandar foto, vídeo e áudio** (v0.51.0) pelo clipe, arrastando ou colando:
+
+- o arquivo sobe com a barra de progresso e fica em `midia-recebida/`, na pasta do projeto;
+- o agente vê a foto e edita com as ferramentas de sempre;
+- a foto editada, o vídeo e a capa aparecem na resposta, com o botão **Baixar**.
+
+## Redes sociais, celular, computador, sites e desafios — v0.47.0
+
+**Redes sociais ao mesmo tempo, pelas APIs oficiais** (com tokens seus — nunca a sua senha): Bluesky, Mastodon,
+Telegram, Discord, Facebook (Página), Instagram (conta profissional), Threads e X. Publica em várias de uma vez (em
+paralelo), com foto, lê menções e agenda posts; para WhatsApp, LinkedIn, Reddit, TikTok... abre o app com o texto pronto.
+Mostra o post e pergunta antes de sair; trava contra repetir o mesmo texto e um teto diário. Guia: `docs/REDES_SOCIAIS.md`.
+
+```bash
+gemini-code redes conectar bluesky                 # senha de APP, perguntada sem aparecer na tela
+gemini-code redes postar "Promoção de sábado! #pães" --em bluesky,mastodon,telegram --foto pao.jpg
+gemini-code redes compartilhar "Chegou pão!" --em whatsapp
+gemini-code redes notificacoes
+gemini-code redes agendar "Bom dia!" --em bluesky --at "amanhã 9h"
+```
+
+**Controlar o celular, o computador e sites** (guia: `docs/CONTROLE.md`) — cada ação pergunta antes:
+
+```bash
+gemini-code adb ui                                 # o que está na tela do celular/TV, com a posição de cada botão
+gemini-code adb tocar Enviar                       # toca pelo texto do botão; também deslizar e segurar
+gemini-code computador tela                        # print do computador (Linux, Mac, Windows); clicar, digitar, tecla, rolar...
+gemini-code computador tecla ctrl+s
+gemini-code config set-navegador-visivel on        # o navegador do agente com janela (você entra na conta ali)
+```
+
+O navegador do agente ganhou "selecionar" (lista) e "esperar" (um texto aparecer). Quando um site pede **verificação
+humana (CAPTCHA)**, o agente para e pede para você resolver — não tenta burlar.
+
+**Desafios** ("30 dias de caminhada", "21 dias sem açúcar"): lembrete diário que se encerra no fim, marcar o dia,
+sequência, calendário e postar o progresso nas redes.
+
+```bash
+gemini-code desafio criar "30 dias de caminhada" --hora 07:00 --redes bluesky --hashtag desafio30dias
+gemini-code desafio feito --nota "5 km"            # marca hoje e oferece postar "Dia 5/30 ✅" (pergunta antes)
+gemini-code desafio ver
+```
+
+**Tudo numa conversa:** `gemini-code aliados criar central --ferramentas central` → `gemini-code aliados chat central`
+(computador, celular/TV, sites, redes e desafios; cada ação com a confirmação dela). Outros aliados prontos:
+`gemini-code redes aliado`, `gemini-code desafio aliado`, `--ferramentas computador`.
+
+## Saúde, compras, imagem, vídeo, câmera, TV e sites — v0.46.0
+
+**Assistente de saúde** (não é médico; guia: [`docs/SAUDE.md`](docs/SAUDE.md)): diário de pressão, glicemia, peso, temperatura, saturação, batimentos, sintomas e remédios, com as faixas de referência; **triagem de emergência por regras fixas**, antes da IA (dor no peito, AVC, falta de ar... → SAMU 192); lembrete dos remédios no horário; página com gráficos para levar à consulta; e o aliado `saude` — o único que lê o diário.
+
+```bash
+gemini-code saude anotar pressao 13x8
+gemini-code saude remedio add "Losartana" --horarios 08:00,20:00 --dose 50mg
+gemini-code saude pagina --abrir
+gemini-code saude aliado && gemini-code aliados chat saude
+```
+
+**Compras do mês + iFood**: a lista por seção do mercado, com frequência (mensal, quinzenal, semanal), gasto estimado e orçamento. `compras ifood` copia a lista e abre o iFood — **o pedido e o pagamento você confirma no app**: o iFood não tem uma forma oficial para fazer pedidos de fora, e o gemini-code nunca paga nada sozinho nem guarda senha ou cartão.
+
+```bash
+gemini-code compras add "arroz 5kg" --qtd 2 --preco 27,90
+gemini-code compras add "maçã" --qtd 6 --freq semanal
+gemini-code compras orcamento 800
+gemini-code compras mes
+gemini-code compras ifood
+```
+
+**Imagem, vídeo e câmera**:
+
+```bash
+gemini-code imagem melhorar foto.jpg                  # sem IA (ImageMagick): mede e clareia a escura, tira granulado,
+                                                      # névoa e contraluz; --intensidade leve|forte, --ampliar 2 (docs/CLAREAR.md)
+gemini-code imagem melhorar foto.jpg --modo ia        # com o modelo de imagem do Gemini
+gemini-code imagem editar foto.jpg "tire o fundo"     # com IA
+gemini-code imagem gerar "um gato astronauta"         # com IA
+gemini-code video melhorar video.mp4 --estabilizar    # ffmpeg, no aparelho
+gemini-code video slideshow f1.jpg f2.jpg --musica m.mp3
+gemini-code camera analisar "tem leite na geladeira?" # foto + IA
+gemini-code camera vigiar --notificar                 # câmera de segurança: avisa quando algo muda (compara sem IA)
+```
+
+No chat, a ferramenta `imagem` cria, edita, melhora e descreve imagens (gerar com IA pergunta antes, porque gasta a cota da sua chave). Câmera e vídeo ficam num aliado criador: `gemini-code aliados criar criador --ferramentas midia --instrucoes "..."` — a câmera **pergunta toda vez**.
+
+**Melhorador de TV** (por adb, pergunta a cada passo; nada é desinstalado sozinho):
+
+```bash
+gemini-code tv diagnostico      # memória, armazenamento, animações e os apps que mais pesam
+gemini-code tv otimizar         # animações em 0,5x, limpar cache dos apps, fechar apps em segundo plano
+gemini-code tv desfazer         # animações de volta em 1x
+```
+
+**Criar site e app** (pontos de partida prontos, sem IA; depois o agente personaliza):
+
+```bash
+gemini-code criar site padaria --titulo "Padaria do Zé"
+gemini-code criar app meus-gastos --titulo "Meus Gastos"   # PWA: instala no celular e funciona offline
+gemini-code criar servir meus-gastos                       # http://127.0.0.1:8080 (só neste aparelho)
+```
+
+No Termux: `pkg upgrade -y && pkg install -y imagemagick ffmpeg termux-api` (e o app Termux:API) para tudo isso funcionar no celular. Rode o `pkg upgrade` antes, sozinho: um `pkg install` com o Termux desatualizado sobe o pacote e deixa uma biblioteca dele para trás (o ffmpeg 9 pedindo o `libplacebo.so.387`, por exemplo). Se isso já aconteceu, o gemini-code avisa e o conserto é o mesmo `pkg upgrade` (v0.53.3).
+
+## Sandbox do shell — v0.45.0
+
+Comando que roda **sem você aprovar na hora** (confirmação do shell desligada, regra `permitir`, rotina agendada) agora roda numa **sandbox do sistema** (Linux + bubblewrap): disco só leitura menos a pasta do projeto, sem rede, `~/.gemini-code` e credenciais (`~/.ssh`, `~/.aws`...) invisíveis, `.git` só leitura e sockets do sistema bloqueados. Se o comando precisar sair dela, o agente pede — e isso **sempre** pergunta. Guia completo: [`docs/SANDBOX.md`](docs/SANDBOX.md).
+
+```bash
+sudo apt install bubblewrap                 # Debian/Ubuntu
+gemini-code sandbox                         # funciona aqui? o que libera e o que esconde
+gemini-code sandbox testar "ls ~/.ssh; touch /etc/x"   # veja por você
+gemini-code config set-sandbox auto|sempre|off          # sempre: até o que você aprova roda isolado
+gemini-code config set-sandbox-rede on      # internet dentro dela (padrão: sem rede)
+```
+
+- **Rotinas** com `run_shell` na lista de ferramentas passam a rodar comandos (na sandbox) em vez de tê-los recusados.
+- **Gravar fora do projeto** com `write_file`/`edit_file` agora **pergunta** (uma vez por edição; numa rotina, recusa). Dentro do `.git` (hooks, config...) o modelo nunca grava. Libere pastas com `config add-pasta-gravavel DIR`.
+- **Corrigido:** as fotos automáticas do projeto (`autoGit`) rodavam o git com a config do repositório — um `core.fsmonitor` plantado ali virava um comando rodando a cada turno, sem perguntar. Agora fsmonitor, hooks e assinatura ficam anulados, e repositório com filtro na config não ganha foto.
+- No Android/Termux, macOS e Windows não há sandbox: tudo continua como antes (com a confirmação).
+
+## Navegador e rotinas com agente — v0.44.0
+
+**Navegador.** No chat, peça normalmente ("abre o site X e veja o preço", "testa o login do meu app em localhost:3000"). O agente usa a ferramenta `browser`: abre a página num Chrome/Chromium/Edge sem janela, recebe o texto e os elementos numerados (`[3] campo "Buscar"`), clica e digita pelo número, e pode salvar um print. Diferente do `web_fetch`, enxerga páginas montadas por JavaScript.
+
+```bash
+gemini-code doctor                          # "navegador": encontrado e caminho
+gemini-code config set-navegador-path /caminho/do/chrome   # se não achar sozinho
+gemini-code config set-navegador-local on   # deixa abrir 127.0.0.1/localhost (testar seu app)
+```
+
+- Abrir um site novo **pergunta** (como o `web_fetch`; `webDominiosPermitidos` e as regras `negar`/`permitir` valem com o nome `browser`, ex.: `config negar "browser(*banco*)"`). Dentro de um site aprovado, o agente clica sem perguntar a cada passo; ir para **outro** site por clique, formulário ou redirecionamento é barrado até ele pedir com "abrir".
+- **Rede local bloqueada**: todo o tráfego do navegador passa por um proxy do gemini-code que confere o endereço na hora de conectar (sem a brecha de DNS rebinding). `set-navegador-local on` libera só o loopback.
+- **Perfil temporário**: o agente não usa as suas contas nem os seus cookies, e o perfil é apagado ao fechar. Downloads recusados; alertas da página dispensados; só `http`/`https` (nada de `file://`).
+- O navegador é controlado por um pipe, sem porta de depuração aberta. Instalação: Debian/Ubuntu `apt install chromium`, macOS `brew install --cask chromium`, Windows: Chrome ou Edge.
+
+**Rotinas com agente.** Além de verificar um site (`--url`), uma rotina pode mandar o agente fazer uma tarefa:
+
+```bash
+gemini-code routines create --name "TODOs" --prompt "liste os TODO do projeto ~/app e resuma" \
+  --cron '0 8 * * 1-5' --notificar            # dias úteis às 8h, com notificação
+gemini-code routines activate ID              # rascunho só roda depois de ativado
+gemini-code routines service                  # o agendador (precisa ficar rodando)
+gemini-code routines logs                     # resultado de cada execução
+```
+
+- **Ninguém está olhando**: toda confirmação vira "não" na hora, mesmo com o serviço aberto num terminal. Só roda sozinho o que já roda sem perguntar no chat — e, desde a v0.45.0, os comandos do `run_shell` (se estiver na lista), dentro da sandbox do Linux.
+- Ferramentas: por padrão **só leitura** (`read_file`, `list_dir`, `search_files`, `glob_files`); escolha outras com `--ferramentas a,b` (ou `nenhuma`). `--passos N` limita os passos (padrão 20). O agente não repete sozinho se falhar.
+- A resposta fica no histórico e num artefato (`gemini-code artifacts show ID`); `--notificar` avisa pelo Termux:API (`termux-notification`), `notify-send` (Linux) ou notificação do macOS.
+- O `~/.gemini-code/routines.json` é protegido: o modelo não consegue agendar a si mesmo.
 
 ## Controlar a TV e outros aparelhos (ADB) — v0.43.0
 
@@ -65,7 +754,13 @@ gemini-code adb abrir com.google.android.youtube.tv
 gemini-code adb tecla baixo                # cima/baixo/ok/voltar/home/play/volume+...
 gemini-code adb descobrir                  # Android 11+ (Google TV): acha a TV na rede
 gemini-code adb parear 192.168.0.50:37099 482915   # ...e pareia com o código mostrado na tela
+gemini-code adb tecla dormir               # desliga a tela ("acordar" liga; o "power" alterna)
+gemini-code adb link https://www.youtube.com/watch?v=XXXX   # abre o vídeo no app da TV
+gemini-code routines create --name "Dormir" --tv "tecla dormir" --cron '0 23 * * *' --alvo 192.168.0.50
+gemini-code aliados criar tv --ferramentas tv --instrucoes "Você controla a TV da sala."   # um aliado só da TV
 ```
+
+**v0.44.1:** rotinas de TV sem IA (`--tv`, um passo por vez, só ações que não destroem nada), `abrir_link` (o agente acha o vídeo com o navegador e manda tocar na TV), teclas `dormir`/`acordar` (não invertem como o `power`), o aliado `tv` e regras escritas como o comando (`config permitir "adb(tecla *)"`).
 
 Só funciona nos aparelhos onde você ligou a depuração e confiou nesta máquina (a TV pede confirmação). Toda ação que muda o aparelho pede sua confirmação; leitura (listar, info, print, log) não; reiniciar, desinstalar, limpar dados, configurações `secure`/`global` e o `shell` livre perguntam sempre. Texto digitado, valores e nomes de app chegam literais ao aparelho (entre aspas para o shell da TV), então não viram comandos. Isso não "turbina" a TV: o que dá para fazer é fechar/limpar/desinstalar apps e ajustar configurações, sempre com a sua confirmação. Ferramenta em `src/tools/adbTools.js`; o gemini-code também roda *dentro* da TV via Termux (sideload), mas na prática controlar de fora é mais confortável.
 
@@ -240,14 +935,30 @@ Para usar somente o modelo local: `gemini-code config set-provider llamacpp`. Pa
 
 ## Instalação (Termux)
 
+Primeiro atualize o Termux, **sozinho**, e espere acabar (não cole mais nada junto):
+
 ```bash
-unzip gemini-code.zip
-cd gemini-code
-bash install.sh
-gemini-code config set-key SUA_CHAVE_DO_GEMINI
+pkg upgrade -y
 ```
 
-Pegue sua chave grátis em <https://aistudio.google.com/apikey>.
+Depois, numa linha só:
+
+```bash
+pkg install -y git && cd ~ && { [ -d gemini-code/.git ] || git clone --depth 1 https://github.com/nejo27275-maker/Gemini-Code.git gemini-code; } && bash gemini-code/install.sh
+```
+
+- **Por que em dois passos:** um `pkg install` com o Termux desatualizado sobe o pacote e deixa uma biblioteca dele para
+  trás (o ffmpeg que não abre mais, por exemplo). E um bloco de várias linhas colado enquanto o `pkg` roda é engolido
+  por ele: as linhas de baixo nem chegam a rodar.
+- **O que o `install.sh` faz** (v0.54.0): atualiza os pacotes, instala o Node (se faltar), o git, o Termux:API, o ffmpeg
+  e o ImageMagick, deixa o comando `gemini-code` apontando para esta pasta e confere se tudo abre. Pode rodar de novo.
+- **Abrir:** `gemini-code site --abrir`. Na primeira vez, a página pede a chave do Gemini (grátis em
+  <https://aistudio.google.com/apikey>). Ou: `gemini-code config set-key SUA_CHAVE_DO_GEMINI`.
+- **Atualizar depois** (v0.54.0): `gemini-code atualizar`. Ele só avança para a versão nova, mostra o que mudou e nunca
+  descarta nada sem perguntar. `--ramo main` passa para outro ramo.
+- **Conferir o aparelho:** `gemini-code doctor` mostra se o ffmpeg, o ImageMagick e o app Termux:API abrem de verdade
+  (campo `midia`). O site avisa a mesma coisa ao abrir, com o conserto.
+- **Com o zip:** `unzip gemini-code.zip && cd gemini-code && bash install.sh`. Sem o git, o `atualizar` não funciona.
 
 ## Instalação (PC / Linux / Mac)
 
@@ -390,7 +1101,11 @@ Cada comando mostra o que falta fazer (app do Spotify, addon do Blender, ligar o
 
 ## Sobre o "modelo mais forte" (modo ultra)
 
-O modelo usado pelo agente fica em `~/.gemini-code/config.json`, na chave
+Desde a v0.73.0 há o **modo Ultra** de verdade: o botão Ultra no site e na versão web, ou `/ultra on` no chat do
+terminal. Ele usa o "pro" mais novo que a sua chave enxerga, pensando no máximo, só nos pedidos em que você ligar
+(`gemini-code config set-modelo-ultra auto|NOME` escolhe o modelo). Veja `docs/WEB.md`.
+
+Para trocar o modelo de sempre, ele fica em `~/.gemini-code/config.json`, na chave
 `model`. Troque para o Gemini mais potente que sua conta tiver acesso quando
 quiser mais qualidade de raciocínio (ao custo de ser mais lento/caro):
 
@@ -426,6 +1141,10 @@ gemini-code/
   mcp.example.json          exemplo de servidores MCP
   install.sh                instalador para Termux
 ```
+
+## Limite de uso da API Gemini (HTTP 429)
+
+Se a API responder `429 RESOURCE_EXHAUSTED`, a aplicação não troca automaticamente de provedor nem repete a chamada quando você selecionou explicitamente o provedor `gemini`. Se o Google informar um tempo como `Please retry in 52s`, aguarde esse período e envie a mensagem novamente. Quando a resposta não indicar espera, confira a métrica, o limite e o projeto em [AI Studio](https://aistudio.google.com/) e a [documentação de limites](https://ai.google.dev/gemini-api/docs/rate-limits). Um limite `0` significa que a métrica daquela operação não permite chamadas no projeto atual; trocar para o mesmo modelo não resolve. Para usar apenas a API Gemini, confirme com `gemini-code config set-provider gemini`. **Opcional (v0.30.0):** `gemini-code config set-wait-quota 60` faz o programa esperar sozinho (até 60 s) quando o Google pedir um tempo curto e repetir uma vez; vem desligado.
 
 ## Observações importantes
 
@@ -468,11 +1187,11 @@ gemini-code routines create --name "Site" --url https://example.com --every 5m -
 ```
 
 Comandos de gerenciamento: `routines list`, `show ID`, `activate ID`, `pause ID`,
-`resume ID`, `run ID`, `logs [ID]`, `status` e `remove ID --yes`. No estado atual,
-o executor automático implementado é `http-check` (GET com timeout, status HTTP,
-retentativas limitadas e histórico). Não há execução genérica de shell ou de
-prompts de IA por rotina, para evitar transformar uma definição de rotina em
-execução privilegiada não revisada.
+`resume ID`, `run ID`, `logs [ID]`, `status` e `remove ID --yes`. Há dois executores:
+`http-check` (GET com timeout, status HTTP, retentativas limitadas e histórico) e,
+desde a v0.44.0, `agente` (`--prompt`: o agente faz a tarefa sozinho, sem nenhuma
+confirmação — o que pediria uma é recusado —, com ferramentas de leitura por padrão;
+veja "Navegador e rotinas com agente"). Não há execução de shell direta por rotina.
 
 ### API HTTP autenticada
 
@@ -535,9 +1254,10 @@ rede interna confiável, `ROUTINE_ALLOW_PRIVATE_TARGETS=1` desativa essa barreir
 e deve ser usado somente de forma consciente. O
 processo deve ficar ativo; a persistência do JSON, sozinha, não executa tarefas.
 
-A implantação cloud, alertas via mensagem, webhooks com assinatura, eventos de
-GitHub, workers externos, painel visual, rotinas genéricas de IA/shell e um modo
-offline híbrido ainda não estão conectados neste módulo. O projeto original
+A implantação cloud, alertas via mensageiros (Telegram etc.), webhooks com assinatura,
+eventos de GitHub, workers externos, painel visual, shell direto por rotina e um modo
+offline híbrido ainda não estão conectados neste módulo (a notificação do sistema,
+v0.44.0, é local). O projeto original
 continua oferecendo Ollama offline e Cowork em rede local, mas essas capacidades
 não equivalem a um serviço cloud permanente.
 
@@ -617,15 +1337,3 @@ gemini-code security scan .
 ```
 
 A ferramenta procura padrões comuns (tokens de alguns provedores, chaves privadas e atribuições de segredos) e mostra apenas o caminho, a linha e a categoria — nunca o valor detectado. É heurística, pode gerar falsos positivos e não substitui um scanner dedicado nem garante que todos os segredos foram encontrados.
-
-
-## Executar pela web com GitHub Codespaces
-
-O ambiente de desenvolvimento pela web está configurado em `.devcontainer/devcontainer.json`. Abra **Code → Codespaces → Create codespace on main** neste repositório e, no terminal do navegador, execute:
-
-```bash
-node bin/gemini-code.js doctor
-node bin/gemini-code.js chat
-```
-
-O ambiente prepara Node.js 20, dependências npm e FFmpeg. Isso abre o agente no terminal do Codespaces; não é uma interface web de edição de vídeo. O modelo de IA e eventuais credenciais precisam ser configurados separadamente. Veja [WEB_CODESPACES.md](WEB_CODESPACES.md) para detalhes e limites de uso.

@@ -4,6 +4,8 @@
 
 const path = require('path');
 const fs = require('fs');
+// v0.69.0: no Termux, se o Node achar que está em UTC, usa o fuso do Android (antes de qualquer conta com hora)
+require('../src/fusoHorario').ajustarFuso();
 const chalk = require('../src/terminalColors');
 
 const { loadConfig, saveConfig, SKILLS_DIR, AGENTS_DIR, WORKFLOWS_DIR, HISTORY_DIR } = require('../src/config');
@@ -12,18 +14,26 @@ const security = require('../src/security');
 const configCommands = require('../src/configCommands');
 const mcpPresets = require('../src/mcpPresets');
 const PACKAGE_JSON = require('../package.json');
-const { runOnce } = require('../src/agent');
-const { runAgentFile } = require('../src/agents/runner');
-const designTools = require('../src/tools/designTools');
-const mediaTools = require('../src/tools/mediaTools');
-const voice = require('../src/voice/voice');
-const { runLive } = require('../src/live/live');
+
+// v0.46.1: o agente (ferramentas, provedores, navegador, sandbox...) e o que depende dele só carregam quando o comando
+// usa. Antes até "--version", "saude", "compras" e "config" carregavam 78 módulos do projeto (uns 50 ms a mais aqui;
+// num celular com Termux, perto de meio segundo em CADA comando).
+function sobDemanda(caminho) {
+  let modulo = null;
+  return new Proxy({}, { get: (_, nome) => (modulo || (modulo = require(caminho)))[nome] });
+}
+const runOnce = (...a) => require('../src/agent').runOnce(...a);
+const runAgentFile = (...a) => require('../src/agents/runner').runAgentFile(...a);
+const designTools = sobDemanda('../src/tools/designTools');
+const mediaTools = sobDemanda('../src/tools/mediaTools');
+const voice = sobDemanda('../src/voice/voice');
+const runLive = (...a) => require('../src/live/live').runLive(...a);
 const { listSkills } = require('../src/skills/loader');
-const toolsIndex = require('../src/tools');
+const toolsIndex = sobDemanda('../src/tools');
 const agenda = require('../src/agenda');
 const projetos = require('../src/projetos');
 const routines = require('../src/routines');
-const { createRoutineRunner } = require('../src/routineRunner');
+const createRoutineRunner = (...a) => require('../src/routineRunner').createRoutineRunner(...a);
 const backup = require('../src/tools/backup');
 const sessions = require('../src/sessions');
 const checkpoints = require('../src/checkpoints');
@@ -33,15 +43,15 @@ const hooks = require('../src/hooks');
 const planMode = require('../src/planMode');
 const usage = require('../src/usage');
 const stepApproval = require('../src/stepApproval');
-const workflowTools = require('../src/tools/workflowTools');
+const workflowTools = sobDemanda('../src/tools/workflowTools');
 const artifacts = require('../src/artifacts');
 const agentProfiles = require('../src/agentProfiles');
 const { compactar } = require('../src/compact');
 const customCommands = require('../src/customCommands');
-const todoTools = require('../src/tools/todoTools');
+const todoTools = sobDemanda('../src/tools/todoTools');
 const knowledgeModule = require('../src/knowledge');
-const personalAgents = require('../src/personalAgents');
-const aliadosCommands = require('../src/personalAgentCommands');
+const personalAgents = sobDemanda('../src/personalAgents');
+const aliadosCommands = sobDemanda('../src/personalAgentCommands');
 // v0.43.2: a resposta do modelo vai ao terminal sem sequências de controle (OSC 52, ESC[2J...).
 const { paraTerminal } = require('../src/ui/textoSeguro');
 const { INSTRUCAO_MODO_CIENCIA } = require('../src/modoCiencia');
@@ -60,7 +70,8 @@ let saindo = false;
 function encerrarComLimpeza() {
   if (saindo) return;
   saindo = true;
-  try { toolsIndex.stopMcp(); } catch { /* já não tem o que fazer aqui */ }
+  // só há servidor MCP para parar se o cliente MCP chegou a ser carregado (não carrega o agente inteiro na saída)
+  try { if (require.cache[require.resolve('../src/tools/mcpClient')]) toolsIndex.stopMcp(); } catch { /* já não tem o que fazer aqui */ }
   process.exit(0);
 }
 process.on('SIGINT', encerrarComLimpeza);
@@ -83,14 +94,22 @@ Uso:
   gemini-code artifacts list|show               Consulta relatórios e resultados salvos
   gemini-code context show                      Mostra arquivos de instrução do projeto
   gemini-code doctor                            Diagnóstico local de dependências e provedores
+  gemini-code chaves [--porta N] [--sem-abrir]  A página Chaves do site: a chave do Gemini e o app do Google (só de escrita) e "Testar tudo" (v0.73.0)
+  gemini-code segredos [guardar NOME|importar .env|rodar -- CMD|mcp|apagar NOME]
+                                                O cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos), cifradas; a IA usa sem ver (v0.75.0)
+  gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
+                                                Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
+  gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
   gemini-code solo on|off|status                code-ia sozinho, sem nenhuma outra IA por trás (Gemini/llama.cpp/Ollama bloqueados)
   gemini-code config set-key SUA_CHAVE       Salva a API key do Gemini
   gemini-code config show                    Mostra a configuração atual
-  gemini-code mcp presets|add|list|on|off|remove|check   Conecta Spotify, Blender e Roblox Studio (MCP) sem editar JSON
+  gemini-code mcp presets|add|list|on|off|remove|check   Conecta Spotify, Blender, Roblox Studio e MongoDB (MCP) sem editar JSON
   gemini-code --version                      Mostra a versão instalada
 
 No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /save).
 
+  gemini-code design [NOME]                     Criador de design como o Figma (telas, posts, desenhos à mão, fontes); a IA vê o quadro
+  gemini-code design lista|exportar|app|aliado  Os designs da pasta, exportar (SVG, site, JSON), o app para iPhone, o aliado "designer"
   gemini-code design slides "assunto" [pasta]   Gera uma apresentação (html+md)
   gemini-code design doc "assunto" [pasta]      Gera um documento (md)
   gemini-code design image "descrição" [pasta]  Gera uma imagem (requer acesso liberado)
@@ -132,6 +151,11 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code knowledge add <arquivo|pasta>   Ensina o agente: copia .md/.txt (ex.: spec da NetoLang)
   gemini-code knowledge list                  Mostra o conhecimento fixo carregado agora
   gemini-code config set-fallback-model NOME  Modelo reserva se o principal ficar indisponível (503)
+  gemini-code config set-pensamento auto|economico|baixo|alto   Quanto o modelo pensa (economico gasta bem menos crédito)
+  gemini-code config set-seguranca padrao|familia|desligada   Os filtros de segurança do Gemini (v0.73.0)
+  gemini-code webapp [exportar PASTA]   A versão web para qualquer navegador: conversa (com Ultra) e criar site (v0.73.0)
+  gemini-code config set-palavroes filtrar|mostrar   O que aparece sai sem palavrão (filtrar: o padrão)
+  gemini-code config set-modelo-ultra auto|NOME   O modelo do modo Ultra (auto: o "pro" mais novo da sua chave)
 
   gemini-code skills list                     Lista as skills instaladas
 
@@ -155,7 +179,50 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code adb descobrir | parear <ip:porta> <código>   Android 11+: acha a TV na rede e pareia com o código da tela
   gemini-code adb info|apps|estado|tela|logcat Lê o aparelho (modelo, apps, app em foco, print, logs)
   gemini-code adb tecla <cima|baixo|ok|voltar|home|play...>   Navega na TV pelo controle virtual
-  gemini-code adb abrir <pacote> | digitar <texto> | instalar <app.apk> | shell <cmd>   (pedem confirmação)
+  gemini-code adb abrir <nome ou pacote> | fechar <nome> | digitar <texto> | instalar <app.apk> | shell <cmd>   (pedem confirmação; ex.: adb abrir whatsapp)
+
+  gemini-code saude anotar pressao 13x8        Assistente de saúde (não é médico): diário, alertas, remédios com lembrete,
+  gemini-code saude resumo | pagina | aliado   página para a consulta e triagem de emergência (gemini-code saude ajuda)
+  gemini-code compras add "arroz 5kg" --qtd 2  Lista de compras do mês por seção, gasto estimado e orçamento
+  gemini-code compras mes | ifood              ifood: copia a lista e abre o iFood (o pedido e o pagamento são seus)
+  gemini-code redes conectar bluesky           Redes sociais pelas APIs oficiais (Bluesky, Mastodon, Telegram, Discord, Facebook,
+  gemini-code redes postar "texto" --em a,b    Instagram, Threads, X): publica em várias ao mesmo tempo (pergunta antes),
+  gemini-code redes compartilhar "t" --em whatsapp   abre WhatsApp/LinkedIn/... com o texto pronto, lê menções e agenda posts
+  gemini-code computador status | tela | clicar X Y   Usa o computador como você: print, mouse, teclado e janelas (Linux, Mac, Windows)
+  gemini-code adb ui | tocar "Enviar" | deslizar cima  Celular/TV: lê o que está na tela e toca pelo texto do botão
+  gemini-code desafio criar "30 dias de caminhada"  Desafios: lembrete diário, marcar o dia, sequência e postar o progresso
+  gemini-code futebol treino|semana|carga|prancheta|aliado   O treinador de futebol: treinos, semana até o jogo, carga e prancheta
+  gemini-code treino [registrar|carga|lista|apagar]   Modo treino: o treino no campo (cronômetro, apito, voz) e a carga do time
+  gemini-code musica [compor|analisar|teoria|acorde|exportar]   Estúdio de música: compor, copiar um instrumento, ver um áudio
+  gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
+  gemini-code google configurar|entrar|status|sair|hoje|emails|email|agenda|evento|tarefas|arquivos|arquivo   O Gmail, a Agenda, as Tarefas e o Drive do Google (só leitura)
+  gemini-code dia                              "Meu dia" no navegador: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos
+  gemini-code jogo status|retroarch|controle|ligar   Video game: RetroArch pela rede, botões de controle no Android, ligar o PC pela rede
+  gemini-code holograma FOTO_OU_VIDEO [--girar]  Holograma de pirâmide (quatro vistas em volta do centro); "holograma molde" dá as medidas da pirâmide
+  gemini-code reversa ARQUIVO                   Engenharia reversa só de leitura: o que um programa, .exe, APK ou ZIP é por dentro (textos, simbolos, manifesto...)
+  gemini-code protecao [apps|socorro|vigiar|dns|rede|link|mensagem|senha]   Proteção do celular: apps que escurecem/controlam/bloqueiam a tela, anúncios e +18, Wi-Fi, golpes
+  gemini-code antivirus [CAMINHO|downloads|vigiar|quarentena|chave|clamav|teste]   Antivírus: varre arquivos e downloads (ClamAV, Team Cymru, VirusTotal), isola na quarentena
+  gemini-code xadrez [jogar|analisar|problema|licoes|aliado]   Xadrez que joga e ensina: o tabuleiro no navegador (com o professor e a IA) ou aqui no terminal
+  gemini-code biblia ["João 3:16"|dia|buscar|baixar|plano|favoritos|aliado]   A Bíblia: ler e ouvir no navegador, versículo do dia, planos de leitura
+  gemini-code automacao [listar|modelos|criar|rodar|ativar|pausar]   Automações por nós: o editor no navegador; roda agora, numa data, todo dia ou a cada X minutos
+  gemini-code conversas [ver|exportar|renomear|fixar|apagar] ID   As conversas do site guardadas (como no ChatGPT)
+  gemini-code plugins [ligar|desligar] ID       Os plugins: ferramentas extras no chat comum, conectores e skills
+  gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
+  gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
+  gemini-code site --design --abrir            Abre o site direto no criador de design
+  gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
+  gemini-code imagem gerar|editar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
+  gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Veo)
+  gemini-code camera foto|analisar|vigiar      Câmera do celular/webcam; vigiar avisa quando algo muda
+  gemini-code tv diagnostico | otimizar        Melhorador de TV: animações, cache e apps em segundo plano (pergunta)
+  gemini-code criar site|app NOME | servir PASTA   Site ou app (PWA, instala no celular) prontos para personalizar
+
+  gemini-code sandbox                          Mostra se a sandbox do run_shell funciona aqui e o que ela libera
+  gemini-code sandbox testar "comando"         Roda um comando na sandbox (para ver o que funciona lá dentro)
+  gemini-code config set-sandbox auto|sempre|off   auto: o que roda sem você aprovar vai para a sandbox (Linux + bubblewrap)
+  gemini-code config set-sandbox-rede on|off   Internet dentro da sandbox (padrão: off)
+  gemini-code config add-pasta-gravavel DIR    O agente grava ali sem perguntar (fora do projeto ele pergunta)
+  gemini-code config set-conferir-sintaxe on|off   Depois de editar .js/.json/.py/.sh, avisa se a sintaxe quebrou (padrão: on)
 
   gemini-code ciencia "pergunta"               Modo ciência: explica em formato fixo (números, comparação, dá pra escapar?)
 
@@ -166,12 +233,18 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
 
   gemini-code routines list                     Lista rotinas persistentes
   gemini-code routines create --name N --url URL (--every 5m | --at ISO | --cron '*/5 * * * *')
+  gemini-code routines create --name N --prompt "TAREFA" [--ferramentas a,b] [--passos 20] [--notificar] (--every|--at|--cron)
+                                                O agente faz a tarefa sozinho no horário (sem perguntar nada)
+  gemini-code routines create --name N --tv "tecla dormir" [--tv "..."] [--alvo IP] (--every|--at|--cron)
+                                                Comandos para a TV/celular no horário, sem IA
   gemini-code routines activate ID              Autoriza a execução automática de um rascunho
   gemini-code routines pause ID | resume ID     Pausa ou retoma uma rotina
   gemini-code routines run ID                   Executa uma verificação agora
   gemini-code routines logs [ID] [--limit N]    Consulta o histórico de execuções
   gemini-code routines remove ID --yes           Remove uma rotina pausada/rascunho
-  gemini-code routines service                   Inicia o agendador + API persistentes
+  gemini-code routines service                   Inicia o agendador + API persistentes (um só; no Termux, acordado)
+  gemini-code routines parar                     Para o serviço de rotinas que está rodando
+  gemini-code routines boot [remover]            Liga o serviço junto com o celular (app Termux:Boot)
 
   gemini-code projetos add "nome" [pasta]      Registra um projeto (aba separada da conversa)
   gemini-code projetos listar                  Lista os projetos registrados
@@ -192,6 +265,7 @@ const CHAT_HELP = `
 Comandos disponíveis no chat:
   /help              mostra esta lista
   /clear             zera o histórico da conversa atual
+  /nova              começa uma conversa nova (também depois de a IA encerrar uma conversa em que foi ofendida)
   /model NOME        troca o modelo (ex.: /model gemini-3.6-flash ou /model llamacpp:local-model)
   /codeia            usa o code-ia (modelo próprio, local, sem internet)
   /ensinar P :: R    ensina o code-ia na hora (pergunta :: resposta); mesma pergunta de novo substitui
@@ -220,6 +294,9 @@ Comandos disponíveis no chat:
   /aprovar [ajuste]  aprova o plano e deixa o agente executar
   /custo [zerar]     tokens gastos nesta sessão (reais, do Gemini), chamadas locais e limite; /custo zerar recomeça a contagem
   /passo [on|off]    aprovação passo a passo: mostra uma prévia e pergunta s/n/t antes de cada write_file/edit_file
+  /ate-terminar [on|off]  modo até terminar: o agente continua sozinho até a tarefa estar feita (Ctrl+C ainda para)
+  /ultra [on|off]         modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, gasta mais cota)
+  /melhorar [on|off]      melhora cada pedido antes de ir para a IA (o seu original vai junto e sempre vale)
   /workflows         lista os workflows salvos que o agente pode acionar sozinho (run_workflow)
   /workflows rodar <nome> [var=valor ...]   roda um workflow direto, sem o modelo escolher
   /workflows validar <nome>                 confere o workflow sem rodar (erros e avisos)
@@ -238,13 +315,25 @@ Comandos disponíveis no chat:
   /aliado NOME       a conversa passa a ser com esse aliado (instruções, memória e conhecimento dele); /aliado off volta
   @NOME mensagem     manda só esta mensagem para o aliado NOME
   /memoria [esquecer ID]   o que o aliado ativo guardou sobre você
-  Ctrl+C             sai
+  Ctrl+C             para a resposta em andamento (e o comando que ela estiver rodando); no "você>", apaga o que
+                     você digitou, e com a linha vazia sai (Ctrl+D também sai)
 `;
 
 // Linhas { nivel, texto } dos módulos de comando (src/workflowCommands.js, src/personalAgentCommands.js).
 const CORES_NIVEL = { dim: chalk.dim, erro: chalk.red, aviso: chalk.yellow, ok: chalk.green, texto: (t) => t };
 function imprimirLinhas(linhas) {
   for (const l of linhas) console.log((CORES_NIVEL[l.nivel] || chalk.dim)(paraTerminal(l.texto)));
+}
+
+/** v0.59.0: as linhas do site (src/siteComando.js) no terminal, com as cores de sempre. */
+function saidaDoSite() {
+  return {
+    ok: (t) => console.log(chalk.green(paraTerminal(t))),
+    texto: (t) => console.log(paraTerminal(t)),
+    dim: (t) => console.log(chalk.dim(paraTerminal(t))),
+    aviso: (t) => console.log(chalk.yellow(paraTerminal(t))),
+    erro: (t) => console.error(chalk.red(paraTerminal(t))),
+  };
 }
 
 // Lê flags simples do tipo "--dia 7 --mes 10" de uma string de comando,
@@ -301,7 +390,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   const aliadosStore = personalAgents.defaultStore;
   let agenteAtivo = nomeAgente ? aliadosStore.obter(nomeAgente) : null;
   const sessoes = agenteAtivo ? aliadosStore.sessoes(agenteAtivo.name) : sessions;
-  console.log(chalk.bold(`gemini-code v${PACKAGE_JSON.version} — modo conversa. Ctrl+C para sair, /help para comandos.\n`));
+  console.log(chalk.bold(`gemini-code v${PACKAGE_JSON.version} — modo conversa. Ctrl+C para uma resposta (com a linha vazia, sai), /help para comandos.\n`));
   if (require('../src/solo').ativo()) console.log(chalk.green('[solo] code-ia sozinho: nenhuma outra IA (Gemini, llama.cpp, Ollama) é usada.\n'));
   const primeiraMensagem = await perguntarConfiancaNoProjeto();
   // Item 8 da revisão: usa a MESMA interface de readline que a confirmação
@@ -321,8 +410,43 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   // estourar ERR_USE_AFTER_CLOSE na próxima pergunta.
   let fechado = false;
   let modoPlano = false;
+  let ateTerminar = loadConfig().modoAteTerminar === true; // v0.52.0
+  let ultra = false; // v0.73.0: o modo Ultra (src/ultra.js)
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): começa como a config diz (ligado por padrão)
+  let melhorarPedidos = require('../src/melhorarPedido').ligado(loadConfig());
   stepApproval.configurar({ ativo: loadConfig().confirmarEscrita === true, perguntar: (q) => (fechado ? Promise.resolve('n') : require('../src/ui/prompt').ask(q)) });
-  rl.on('close', () => { fechado = true; });
+  // v0.49.2: Ctrl+D no "você>" (fim da entrada) sai pelo encerrarComLimpeza. Antes só marcava `fechado`: com um
+  // servidor MCP vivo o processo ficava pendurado para sempre. Com uma mensagem a caminho (entrada por pipe, colagem),
+  // o fluxo normal termina a resposta e sai depois, como antes.
+  let noPrompt = false; // esperando o "você>" sem nenhuma linha recebida ainda
+  rl.on('close', () => {
+    fechado = true;
+    if (noPrompt) { process.stdout.write('\n'); encerrarComLimpeza(); }
+  });
+  // v0.49.1: Ctrl+C durante uma resposta PARA a resposta (o agente para no próximo ponto seguro, como o "Parar" do
+  // modo site; uma confirmação aberta vale "não") e o chat continua. Ctrl+C de novo enquanto ele para, ou no "você>",
+  // sai. Antes, o Ctrl+C só fechava a leitura do teclado: a resposta seguia até o fim (com ferramentas!) e o chat
+  // fechava sozinho depois, sem aviso.
+  let respostaEmAndamento = null; // AbortController da resposta atual
+  rl.on('SIGINT', () => {
+    if (!respostaEmAndamento) {
+      // v0.49.2: com algo digitado, o Ctrl+C só apaga a linha (como num terminal) — sair perdia a mensagem pela metade
+      if (rl.line) {
+        rl.write(null, { ctrl: true, name: 'e' }); // cursor para o fim
+        rl.write(null, { ctrl: true, name: 'u' }); // apaga a linha
+        return;
+      }
+      process.stdout.write('\n');
+      encerrarComLimpeza();
+      return;
+    }
+    if (respostaEmAndamento.signal.aborted) { process.stdout.write(chalk.dim('\n(saindo)\n')); encerrarComLimpeza(); return; }
+    respostaEmAndamento.abort();
+    require('../src/ui/prompt').cancelarPerguntas();
+    // um comando de terminal em andamento é interrompido como num terminal; gravar um arquivo, por exemplo, termina antes
+    const comandos = require('../src/emAndamento').interromperTodos();
+    process.stdout.write(chalk.yellow(`\n(parando a resposta${comandos ? ' e o comando em andamento' : ''} — Ctrl+C de novo para sair)\n`));
+  });
 
   const tratarLinha = async (line) => {
     const cmd = line.trim();
@@ -411,6 +535,36 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       console.log(chalk.dim(stepApproval.ativo() ? 'Passo a passo LIGADO: cada gravação de arquivo pede sua aprovação (s/n/t).\n' : 'Passo a passo desligado.\n'));
       return ask();
     }
+    if (cmd === '/ate-terminar' || cmd.startsWith('/ate-terminar ') || cmd === '/até-terminar' || cmd.startsWith('/até-terminar ')) {
+      const arg = cmd.replace(/^\/at[eé]-terminar/, '').trim().toLowerCase();
+      if (arg === 'on' || arg === 'off') ateTerminar = arg === 'on';
+      else if (arg) { console.log(chalk.dim('Uso: /ate-terminar [on|off]\n')); return ask(); }
+      else ateTerminar = !ateTerminar;
+      console.log(chalk.dim(ateTerminar
+        ? 'Modo até terminar LIGADO: o agente continua sozinho até a tarefa estar feita (as permissões continuam sendo perguntadas; Ctrl+C para).\n'
+        : 'Modo até terminar desligado.\n'));
+      return ask();
+    }
+    if (cmd === '/melhorar' || cmd.startsWith('/melhorar ')) {
+      const arg = cmd.slice('/melhorar'.length).trim().toLowerCase();
+      if (arg === 'on' || arg === 'off') melhorarPedidos = arg === 'on';
+      else if (arg) { console.log(chalk.dim('Uso: /melhorar [on|off]\n')); return ask(); }
+      else melhorarPedidos = !melhorarPedidos;
+      console.log(chalk.dim(melhorarPedidos
+        ? 'Melhorar o pedido LIGADO: cada pedido fica mais claro antes de ir para a IA (o seu original vai junto e sempre vale).\n'
+        : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.\n'));
+      return ask();
+    }
+    if (cmd === '/ultra' || cmd.startsWith('/ultra ')) {
+      const arg = cmd.slice('/ultra'.length).trim().toLowerCase();
+      if (arg === 'on' || arg === 'off') ultra = arg === 'on';
+      else if (arg) { console.log(chalk.dim('Uso: /ultra [on|off]\n')); return ask(); }
+      else ultra = !ultra;
+      console.log(chalk.dim(ultra
+        ? 'Modo Ultra LIGADO: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota).\n'
+        : 'Modo Ultra desligado.\n'));
+      return ask();
+    }
     if (cmd === '/workflows' || cmd.startsWith('/workflows ')) {
       // v0.25.0: a lógica dos comandos /workflows mora em src/workflowCommands.js (testável sem abrir o terminal)
       const linhas = await require('../src/workflowCommands').tratar(cmd, { pasta: WORKFLOWS_DIR });
@@ -436,10 +590,10 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         : 'Nenhum comando seu ainda. Crie .gemini-code/commands/revisar.md (use $ARGUMENTS) e use /revisar.\n'));
       return ask();
     }
-    if (cmd === '/clear') {
+    if (cmd === '/clear' || cmd === '/nova') {
       history = [];
       sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
-      console.log(chalk.dim('(histórico limpo e sessão salva)\n'));
+      console.log(chalk.dim(cmd === '/nova' ? '(conversa nova: o histórico foi zerado)\n' : '(histórico limpo e sessão salva)\n'));
       return ask();
     }
     if ((cmd === '/local' || cmd === '/cloud' || cmd === '/auto') && require('../src/solo').ativo()) {
@@ -584,21 +738,37 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         console.log(chalk.dim('Uso: /ciencia pergunta (ex.: /ciencia quanto tempo passa em 1 segundo perto de um buraco negro?)\n'));
         return ask();
       }
+      const parar = new AbortController(); // v0.49.1: Ctrl+C para esta resposta também
+      respostaEmAndamento = parar;
       try {
         process.stdout.write(chalk.green('\ngemini-code> '));
         let streamed = false;
-        const { text } = await runOnce(pergunta, {
+        // v0.73.0: o que aparece sai sem palavrão (src/seguranca.js)
+        const filtroCiencia = require('../src/seguranca').filtroDaConfig(loadConfig());
+        const { text, interrompido } = await runOnce(pergunta, {
           extraSystemInstruction: INSTRUCAO_MODO_CIENCIA,
-          onText: (pedaco) => { streamed = true; process.stdout.write(paraTerminal(pedaco)); },
+          onText: (pedaco) => { if (parar.signal.aborted) return; streamed = true; process.stdout.write(paraTerminal(filtroCiencia.empurrar(pedaco))); },
+          antesDeEscrever: () => { if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroCiencia.fim())); },
+          signal: parar.signal,
         });
-        if (!streamed) process.stdout.write(paraTerminal(text));
-        console.log('\n');
+        if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroCiencia.fim()));
+        if (interrompido) console.log(chalk.yellow('(resposta parada)\n'));
+        else {
+          if (!streamed) process.stdout.write(paraTerminal(require('../src/seguranca').filtroLigado(loadConfig()) ? require('../src/seguranca').filtrarPalavroes(text) : text));
+          console.log('\n');
+        }
       } catch (err) {
         console.error(chalk.red('Erro: ' + err.message));
       }
+      respostaEmAndamento = null;
       return ask();
     }
 
+    // v0.74.0: a IA encerrou esta conversa (foi ofendida): só uma conversa nova continua
+    if (require('../src/seguranca').historicoEncerrado(history)) {
+      console.log(chalk.yellow(`${require('../src/seguranca').AVISO_ENCERRADA} Digite /nova.\n`));
+      return ask();
+    }
     let textoEnviado = textoDoPlano || line;
     if (cmd.startsWith('/')) {
       const custom = customCommands.resolver(cmd, customCommands.carregar({ home: require('../src/config').HOME_DIR }));
@@ -636,6 +806,38 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         return ask();
       }
     }
+    // v0.75.0: uma chave colada (a string do MongoDB, um token de API) não vai para a IA nem para a sessão guardada
+    // sem a pessoa escolher: guardar no cofre de segredos (a IA recebe só o nome) ou mandar assim
+    let linhaParaRegistro = line;
+    let notaDoCofre = '';
+    {
+      const S = require('../src/site/publico/segredos-nucleo');
+      const achados = S.acharSegredos(textoEnviado);
+      if (achados.length) {
+        const tipos = [...new Set(achados.map((a) => a.rotulo))].join(', ');
+        console.log(chalk.yellow(`\n🔒 Sua mensagem parece ter ${achados.length > 1 ? 'chaves' : 'uma chave'} (${tipos}). A IA não precisa ver: no cofre de segredos (cifrado), ela recebe só o nome.`));
+        const escolha = String(await require('../src/ui/prompt').ask('   [g] guardar no cofre e mandar só o nome · [m] mandar com a chave · [c] cancelar (g/m/c) ') || '').trim().toLowerCase();
+        if (escolha === 'c' || escolha === 'cancelar' || (escolha && !['g', 'guardar', 'm', 'mandar'].includes(escolha))) {
+          console.log(chalk.dim('Nada foi enviado.\n'));
+          return ask();
+        }
+        linhaParaRegistro = S.tirarDoTexto(line, S.acharSegredos(line));
+        if (escolha === 'm' || escolha === 'mandar') {
+          console.log(chalk.dim('(vai com a chave: ela vai para a IA e fica na sessão)'));
+        } else {
+          try {
+            const cofre = require('../src/cofre');
+            const r = cofre.guardarAchados(cofre.padrao(), achados, { descricao: 'colada no chat do terminal' });
+            textoEnviado = S.trocarPorNomes(textoEnviado, r.achados);
+            notaDoCofre = `\n\n${S.notaParaIA(r.nomes.map((x) => x.nome))}`;
+            for (const g of r.nomes) console.log(chalk.green(`🔒 ${g.novo ? 'Guardei' : 'Já estava no cofre:'} ${g.nome} (${g.rotulo})${g.novo ? ' no cofre, cifrado' : ''}. A IA recebe só $${g.nome}.`));
+          } catch (err) {
+            console.log(chalk.red(`Não consegui guardar no cofre: ${paraTerminal(err.message)}. Nada foi enviado.\n`));
+            return ask();
+          }
+        }
+      }
+    }
     // v0.15.0: contexto grande = cada chamada fica cara. Compacta sozinho (sem chamar modelo, sem custo).
     if (usage.contextoGrande(loadConfig().autoCompactTokens, { ctxLocal: require('../src/providers/llamacpp').ctxTamanho(loadConfig()) })) {
       const rc = compactar(history);
@@ -646,46 +848,105 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         console.log(chalk.dim(`(contexto grande: compactei ${rc.removidas} mensagens antigas sozinho para gastar menos)`));
       }
     }
-    rewind.iniciarTurno(line);
+    rewind.iniciarTurno(linhaParaRegistro);
     const autoGit = loadConfig().autoGit !== false;
-    if (autoGit) snapshots.tirar({ rotulo: `antes: ${line}` });
+    if (autoGit) snapshots.tirar({ rotulo: `antes: ${linhaParaRegistro}` });
+    let guardouParcial = false;
     try {
       // Com agente pessoal: instruções, memória, trechos do conhecimento, ferramentas e modelo dele; o modo
       // plano só restringe (interseção das ferramentas). O modelo do agente, se definido, vale sobre o /model.
       const restricao = planMode.opcoes(modoPlano);
       const turno = agenteDoTurno ? personalAgents.prepararTurno(aliadosStore, agenteDoTurno, textoEnviado, { restricao }) : null;
-      process.stdout.write(chalk.green(`\n${agenteDoTurno ? agenteDoTurno.name : 'gemini-code'}> `));
+      // v0.46.0: aliado de saúde — aviso de emergência por regras fixas, antes da resposta da IA
+      if (turno && turno.alerta) console.log(chalk.red(`\n${turno.alerta}`));
       let streamed = false;
-      const rodar = () => runOnce(textoEnviado, {
+      const parar = new AbortController();
+      respostaEmAndamento = parar;
+      // v0.74.0: o "Melhorar o pedido": antes de ir, o pedido fica mais claro (a IA recebe o original junto, e ele vale)
+      const cfgDoTurno = loadConfig();
+      if (melhorarPedidos && cfgDoTurno.apiKey && !textoDoPlano && !imagensDoTurno.length && require('../src/site/publico/melhorar-nucleo').precisaMelhorar(textoEnviado)) {
+        console.log(chalk.dim('\n✨ melhorando o pedido…'));
+        const m = await require('../src/melhorarPedido').melhorar(textoEnviado, { cfg: cfgDoTurno, signal: parar.signal });
+        if (m.melhorado && !parar.signal.aborted) {
+          console.log(chalk.dim(`✨ pedido melhorado:\n${paraTerminal(m.melhorado).split('\n').map((l) => `   ${l}`).join('\n')}`));
+          textoEnviado = m.texto;
+        } else if (m.motivo && m.motivo !== 'parado' && !m.indisponivel) console.log(chalk.dim(`(não deu para melhorar: ${paraTerminal(m.motivo)}; vai como você escreveu)`));
+      }
+      // v0.75.0: a nota do cofre (só os nomes) vai depois do pedido (e do melhorado)
+      if (notaDoCofre) textoEnviado += notaDoCofre;
+      process.stdout.write(chalk.green(`\n${agenteDoTurno ? agenteDoTurno.name : 'gemini-code'}> `));
+      // v0.73.0: o que aparece sai sem palavrão (src/seguranca.js); o fim de uma palavra espera o próximo pedaço
+      const seguranca = require('../src/seguranca');
+      const filtroDoTurno = seguranca.filtroDaConfig(loadConfig());
+      // v0.73.0: o modo Ultra (src/ultra.js): o modelo mais forte da chave, pensando no máximo; sem cota, o de sempre
+      let proDoTurno = null;
+      if (ultra) { try { proDoTurno = await require('../src/ultra').modeloUltra(loadConfig()); } catch { proDoTurno = null; } }
+      const rodarCom = (modelo) => runOnce(textoEnviado, {
         history,
-        modelName: modeloAtual,
+        modelName: modelo || modeloAtual,
         imagens: imagensDoTurno,
         ...(turno ? turno.opcoes : restricao),
+        ...(ateTerminar && !modoPlano ? { ateTerminar: true } : {}),
+        ...(ultra ? { modoPensamento: 'alto' } : {}),
         onText: (pedaco) => {
+          if (parar.signal.aborted) return; // o que ainda chegar depois do Ctrl+C não aparece
           streamed = true;
-          process.stdout.write(paraTerminal(pedaco));
+          process.stdout.write(paraTerminal(filtroDoTurno.empurrar(pedaco)));
         },
+        // o fim da fala que o filtro segurava sai antes do aviso do agente (a ferramenta, o "continuando")
+        antesDeEscrever: () => { if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroDoTurno.fim())); },
+        signal: parar.signal,
       });
-      const { text, history: newHistory } = await (turno ? personalAgents.comAgente(turno.ctx, rodar) : rodar());
+      const rodar = () => require('../src/ultra').rodarUltra({
+        pro: proDoTurno, padrao: modeloAtual, rodar: rodarCom, emitiu: () => streamed, parado: () => parar.signal.aborted,
+        avisar: (t) => console.log(chalk.yellow(`\n${t}`)),
+      });
+      let resultadoDoTurno;
+      try {
+        resultadoDoTurno = await (turno ? personalAgents.comAgente(turno.ctx, rodar) : rodar());
+      } catch (e) {
+        // v0.73.0: um erro no meio (a rede caiu, o Gemini ocupado) não perde o que já foi feito (as ferramentas que
+        // rodaram): a conversa fica com isso, marcado como parado por erro, e "continue" segue dali (src/agent.js)
+        if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroDoTurno.fim()));
+        if (!parar.signal.aborted && e && Array.isArray(e.historicoParcial) && e.historicoParcial.length > history.length) {
+          history = e.historicoParcial;
+          sessaoAtual = sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
+          guardouParcial = true;
+        }
+        throw e;
+      }
+      const { text, history: newHistory, interrompido, encerrada } = resultadoDoTurno;
       history = newHistory;
       sessaoAtual = sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
       try { artifacts.createArtifact({ title: line.slice(0, 120), type: 'turno-chat', status: 'concluido', summary: text.slice(0, 1000), content: text, taskId: sessaoAtual.id, cwd: process.cwd(), metadata: { sessionId: sessaoAtual.id, ...(agenteDoTurno ? { agentePessoal: agenteDoTurno.name } : {}) } }); } catch { /* relatório é best-effort e não pode travar o chat */ }
       // Se nada foi impresso via streaming (ex.: resposta veio só como
       // functionCalls sem texto acompanhando, ou streaming desabilitado),
       // imprime o texto completo agora.
-      if (!streamed) process.stdout.write(paraTerminal(text));
-      console.log('\n');
+      if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroDoTurno.fim()));
+      if (interrompido) console.log(chalk.yellow('(resposta parada)\n'));
+      else {
+        if (!streamed) process.stdout.write(paraTerminal(seguranca.filtroLigado(loadConfig()) ? seguranca.filtrarPalavroes(text) : text));
+        console.log('\n');
+      }
+      if (encerrada) console.log(chalk.yellow(`${seguranca.AVISO_ENCERRADA} Digite /nova.\n`));
     } catch (err) {
       console.error(chalk.red('Erro: ' + err.message));
+      if (guardouParcial) console.log(chalk.yellow('O que já tinha sido feito ficou guardado: escreva "continue" para seguir de onde parou.\n'));
     }
+    respostaEmAndamento = null;
     if (modoPlano) console.log(chalk.dim('(modo plano: nada foi alterado. /aprovar executa, /plano off cancela)\n'));
     const rw = rewind.finalizarTurno();
     if (autoGit) { const f = snapshots.tirar({ rotulo: `depois: ${line}` }); if (f) console.log(chalk.dim(`(foto ${f.curto} salva — /snapshots lista, /snapshots restaurar N volta)`)); }
     if (rw) console.log(chalk.dim(`(${rw.arquivos} arquivo(s) gravado(s) neste turno — /rewind desfaz)\n`));
     ask();
   };
-  const rotulo = () => [agenteAtivo && agenteAtivo.name, modoPlano && 'plano'].filter(Boolean).join(' · ');
-  const ask = () => fechado ? encerrarComLimpeza() : perguntarColando(rl, chalk.cyan(rotulo() ? `você [${rotulo()}]> ` : 'você> '), tratarLinha);
+  const rotulo = () => [agenteAtivo && agenteAtivo.name, modoPlano && 'plano', ateTerminar && !modoPlano && 'até terminar'].filter(Boolean).join(' · ');
+  const ask = () => {
+    if (fechado) return encerrarComLimpeza();
+    noPrompt = true;
+    // a mensagem chegou (mesmo que a colagem ainda esteja juntando linhas): o fim da entrada não corta mais nada
+    return perguntarColando(rl, chalk.cyan(rotulo() ? `você [${rotulo()}]> ` : 'você> '), tratarLinha, 150, () => { noPrompt = false; });
+  };
   if (primeiraMensagem) tratarLinha(primeiraMensagem); else ask();
 }
 
@@ -695,7 +956,22 @@ async function chatLoop({ agente: nomeAgente } = {}) {
 // "agenda" e "projetos" são só arquivo local (sem API key nenhuma
 // envolvida) — pedir a chave de segurança pra só ver a lista seria atrito
 // à toa.
-const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb']);
+const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google', 'webapp', 'web-app']);
+
+// v0.61.0: do "xadrez", só a página (o site, onde a IA conversa) usa a chave; jogar, analisar e os problemas não.
+const COMANDOS_XADREZ = new Set(['xadrez', 'chess']);
+function xadrezUsaModelo() {
+  const sub = rest[0];
+  return sub === undefined || sub === 'abrir' || String(sub).startsWith('--');
+}
+// v0.62.0: da "biblia", igual — só a página usa a chave (ler, buscar, planos e baixar, não)
+const COMANDOS_BIBLIA = new Set(['biblia', 'bíblia', 'bible']);
+// v0.63.0: das automações, só a página (onde a IA ajuda a montar) usa a chave; "rodar" chama o modelo só num nó agente
+const COMANDOS_AUTOMACAO = new Set(['automacao', 'automacoes', 'automação', 'automações', 'nodes', 'fluxos']);
+// v0.66.0: do modo treino, só a página (onde a IA ajuda) usa a chave; registrar, carga, lista e apagar não
+const COMANDOS_TREINO = new Set(['treino', 'treinos', 'training']);
+// v0.67.0: do estúdio de música, só a página (onde a IA compõe) usa a chave; compor, analisar, teoria e exportar não
+const COMANDOS_MUSICA = new Set(['musica', 'música', 'music', 'estudio', 'estúdio']);
 
 // v0.42.0: de "aliados", só conversar (chat/run) e criar com --ia chamam o modelo.
 function aliadosUsaModelo() {
@@ -706,12 +982,18 @@ function aliadosUsaModelo() {
 async function garantirDesbloqueio() {
   if (COMANDOS_SEM_DESBLOQUEIO.has(cmd)) return;
   if (COMANDOS_ALIADOS.has(cmd) && !aliadosUsaModelo()) return;
+  if (COMANDOS_XADREZ.has(cmd) && !xadrezUsaModelo()) return;
+  if (COMANDOS_BIBLIA.has(cmd) && !xadrezUsaModelo()) return;
+  if (COMANDOS_AUTOMACAO.has(cmd) && !xadrezUsaModelo() && rest[0] !== 'rodar') return;
+  if (COMANDOS_TREINO.has(cmd) && !xadrezUsaModelo()) return;
+  if (COMANDOS_MUSICA.has(cmd) && !xadrezUsaModelo()) return;
   const cfg = loadConfig();
   if (!security.isLocked(cfg) || security.getSessionApiKey()) return;
 
   console.log(chalk.dim('\n[gemini-code] API key protegida por chave de segurança.'));
   for (let tentativa = 0; tentativa < 3; tentativa++) {
-    const senha = await ask('Chave de segurança: ');
+    // v0.73.0: a senha não aparece na tela enquanto é digitada
+    const [senha] = await require('../src/ui/prompt').perguntarSegredos(['Chave de segurança: ']);
     if (security.unlock(senha)) {
       if (security.getSessionRole() === 'guest') {
         console.log(chalk.yellow(
@@ -820,7 +1102,7 @@ async function main() {
     case 'run': {
       const parsed = agentProfiles.parseRunArgs(rest);
       const { profile, createCheckpoint, instruction } = parsed;
-      if (!instruction) throw new Error('Informe uma instrução. Uso: gemini-code run [--profile coder|explore|plan|review|test] [--checkpoint] [--imagem ARQ] [--json] "instrução"');
+      if (!instruction) throw new Error('Informe uma instrução. Uso: gemini-code run [--profile coder|explore|plan|review|test] [--checkpoint] [--imagem ARQ] [--json] [--ate-terminar] "instrução"');
       try {
         const imagens = parsed.imagens.map((arq) => require('../src/imagens').lerImagem(arq));
         let checkpoint = null;
@@ -832,6 +1114,7 @@ async function main() {
           allowedTools: profile.tools ? [...profile.tools] : undefined,
           extraSystemInstruction: profile.instructions,
           imagens,
+          ...(parsed.ateTerminar ? { ateTerminar: true } : {}),
         });
         if (!parsed.json) console.log(paraTerminal(text));
         const report = artifacts.createArtifact({ title: instruction.slice(0, 120), type: profile.artifactType, status: 'concluido', summary: text.slice(0, 1000), content: text, cwd: process.cwd(), metadata: { profile: profile.name, allowedTools: profile.tools ? [...profile.tools] : 'session-default', checkpointId: checkpoint && checkpoint.id } });
@@ -875,6 +1158,431 @@ async function main() {
       return;
     }
 
+    case 'compras': {
+      // v0.46.0: lista de compras do mês + ponte para o iFood (src/compras.js)
+      const r = await require('../src/comprasCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'site':
+    case 'web':
+    case 'painel': {
+      // v0.48.0: modo site — conversar com o agente pelo navegador, por voz (com a esfera animada) ou, desde a v0.49.0,
+      // pela versão chat (/chat: uma conversa comum, por texto). Mesmo servidor e mesma segurança (src/site/).
+      // v0.53.0: um site só — o chat tem tudo (voz, aliados, foto e vídeo) e a esfera é um botão; --voz abre direto nela
+      // v0.59.0: --design abre no criador de design; o servidor sobe por src/siteComando.js (o mesmo do "design" e do app)
+      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; porta 0 = qualquer uma livre)';
+      const flags = { _: [] };
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === '--abrir' || a === '--chat' || a === '--voz' || a === '--design') flags[a.slice(2)] = true;
+        else if (a === '--porta' || a === '--aliado') {
+          // valor obrigatório: "--porta --abrir" não pode virar porta "--abrir"
+          if (i + 1 >= rest.length || rest[i + 1].startsWith('--')) { console.error(chalk.red(`Erro: ${a} precisa de um valor. ${USO}`)); process.exitCode = 1; return; }
+          flags[a.slice(2)] = rest[++i];
+        } else if (a === '--help' || !a.startsWith('--')) flags._.push(a);
+        else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(a)}. ${USO}`)); process.exitCode = 1; return; }
+      }
+      if (['ajuda', 'help', '--help'].includes(flags._[0])) { console.log(USO); return; }
+      if (flags._[0] === 'chat') flags.chat = true; // "gemini-code site chat" também vale (o padrão desde a v0.53.0)
+      if (flags._[0] === 'voz') flags.voz = true;
+      if (flags._[0] === 'design') flags.design = true;
+      const porta = flags.porta === undefined ? 8765 : Number(flags.porta);
+      if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red(`Erro: --porta inválida. ${USO}`)); process.exitCode = 1; return; }
+      let aliado = null;
+      if (flags.aliado !== undefined) {
+        const store = personalAgents.defaultStore;
+        let agente = null;
+        try { agente = store.carregar(String(flags.aliado)); } catch { /* nome inválido */ }
+        if (!agente) { console.error(chalk.red(`Erro: aliado "${paraTerminal(String(flags.aliado))}" não encontrado. Veja os seus com: gemini-code aliados listar`)); process.exitCode = 1; return; }
+        aliado = { store, agente };
+      }
+      const r = await require('../src/siteComando').abrirSite({
+        pagina: flags.design ? '/design' : flags.voz ? '/' : '/chat', porta, abrir: Boolean(flags.abrir), aliado, saida: saidaDoSite(),
+      });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'antivirus':
+    case 'antivírus':
+    case 'av': {
+      // v0.60.0: o antivírus (src/antivirus, src/antivirusCommands.js). "vigiar" roda até Ctrl+C.
+      const ctrl = new AbortController();
+      const aoCtrlC = () => { if (ctrl.signal.aborted) process.exit(130); ctrl.abort(); };
+      if (rest[0] === 'vigiar') process.on('SIGINT', aoCtrlC);
+      const r = await require('../src/antivirusCommands').executar(rest, { sinal: ctrl.signal });
+      process.removeListener('SIGINT', aoCtrlC);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'xadrez':
+    case 'chess': {
+      // v0.61.0: o xadrez que joga e ensina (src/xadrezCommands.js). Sem subcomando, abre a página no navegador.
+      if (xadrezUsaModelo()) {
+        const args = rest[0] === 'abrir' ? rest.slice(1) : rest;
+        let porta = 8765;
+        let semAbrir = false;
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '--sem-abrir') semAbrir = true;
+          else if (args[i] === '--porta' && i + 1 < args.length) porta = Number(args[++i]);
+          else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(args[i]))}. Veja: gemini-code xadrez ajuda`)); process.exitCode = 1; return; }
+        }
+        if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/xadrez', porta, abrir: !semAbrir, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      const r = await require('../src/xadrezCommands').executar(rest, { imprimir: (l) => imprimirLinhas([l]) });
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'biblia':
+    case 'bíblia':
+    case 'bible': {
+      // v0.62.0: a Bíblia (src/biblia, src/bibliaCommands.js). Sem subcomando, abre a página no navegador.
+      if (xadrezUsaModelo()) {
+        const args = rest[0] === 'abrir' ? rest.slice(1) : rest;
+        let porta = 8765;
+        let semAbrir = false;
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '--sem-abrir') semAbrir = true;
+          else if (args[i] === '--porta' && i + 1 < args.length) porta = Number(args[++i]);
+          else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(args[i]))}. Veja: gemini-code biblia ajuda`)); process.exitCode = 1; return; }
+        }
+        if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/biblia', porta, abrir: !semAbrir, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      const ctrl = new AbortController();
+      const aoCtrlC = () => { if (ctrl.signal.aborted) process.exit(130); ctrl.abort(); };
+      if (rest[0] === 'baixar') process.on('SIGINT', aoCtrlC);
+      const r = await require('../src/bibliaCommands').executar(rest, { imprimir: (l) => imprimirLinhas([l]), sinal: ctrl.signal });
+      process.removeListener('SIGINT', aoCtrlC);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'conversas': {
+      // v0.65.0: as conversas do site guardadas (src/conversas.js)
+      const r = await require('../src/conversasCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'plugins': {
+      // v0.65.0: as ferramentas extras, os conectores e as skills (src/plugins.js)
+      const r = await require('../src/pluginsCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'automacao':
+    case 'automacoes':
+    case 'automação':
+    case 'automações':
+    case 'nodes':
+    case 'fluxos': {
+      // v0.63.0: as automações por nós (src/automacoes, src/automacoesCommands.js). Sem subcomando, abre o editor.
+      if (xadrezUsaModelo()) {
+        const args = rest[0] === 'abrir' ? rest.slice(1) : rest;
+        let porta = 8765;
+        let semAbrir = false;
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '--sem-abrir') semAbrir = true;
+          else if (args[i] === '--porta' && i + 1 < args.length) porta = Number(args[++i]);
+          else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(args[i]))}. Veja: gemini-code automacao ajuda`)); process.exitCode = 1; return; }
+        }
+        if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/automacoes', porta, abrir: !semAbrir, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      const ctrl = new AbortController();
+      const aoCtrlC = () => { if (ctrl.signal.aborted) process.exit(130); ctrl.abort(); };
+      if (rest[0] === 'rodar') process.on('SIGINT', aoCtrlC);
+      const r = await require('../src/automacoesCommands').executar(rest, { imprimir: (l) => imprimirLinhas([l]), sinal: ctrl.signal });
+      process.removeListener('SIGINT', aoCtrlC);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'app': {
+      // v0.59.0: o gemini-code como app no celular (atalho do Termux:Widget, APK, iPhone) — src/appCommands.js
+      const r = await require('../src/appCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'dia':
+    case 'meu-dia': {
+      // v0.69.0: "Meu dia" — a página do site com a agenda, as tarefas e os e-mails do Google (sem IA)
+      const args = rest[0] === 'abrir' ? rest.slice(1) : rest;
+      let porta = 8765;
+      let semAbrir = false;
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === '--sem-abrir') semAbrir = true;
+        else if (args[i] === '--porta' && i + 1 < args.length) porta = Number(args[++i]);
+        else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(args[i]))}. Use: gemini-code dia [--porta N] [--sem-abrir]`)); process.exitCode = 1; return; }
+      }
+      if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      const r = await require('../src/siteComando').abrirSite({ pagina: '/dia', porta, abrir: !semAbrir, saida: saidaDoSite() });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'segredos':
+    case 'segredo':
+    case 'cofre':
+    case 'secrets': {
+      // v0.75.0: o cofre de segredos (src/cofre.js, src/segredosCommands.js): as chaves dos projetos, cifradas
+      const r = await require('../src/segredosCommands').executar(rest, { mostrar: imprimirLinhas });
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'chaves':
+    case 'chave':
+    case 'keys': {
+      // v0.73.0: a página Chaves do site (a do Gemini e o app do Google, só de escrita, e o "Testar tudo")
+      let porta = 8765;
+      let semAbrir = false;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--sem-abrir') semAbrir = true;
+        else if (rest[i] === '--porta' && i + 1 < rest.length) porta = Number(rest[++i]);
+        else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(rest[i]))}. Use: gemini-code chaves [--porta N] [--sem-abrir]`)); process.exitCode = 1; return; }
+      }
+      if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      const r = await require('../src/siteComando').abrirSite({ pagina: '/chaves', porta, abrir: !semAbrir, saida: saidaDoSite() });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'webapp':
+    case 'web-app': {
+      // v0.73.0: a versão web, para qualquer navegador (src/webCommands.js): sem servidor de IA, a chave é a da pessoa
+      // ("gemini-code web" continua sendo o apelido antigo do site do Termux)
+      const w = require('../src/webCommands');
+      const r = await w.executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      if (!r.servir) return;
+      const srv = w.criarServidor();
+      srv.on('error', (e) => { console.error(chalk.red(`Erro: ${e.code === 'EADDRINUSE' ? `a porta ${r.servir.porta} está em uso (use --porta 8091)` : e.message}`)); process.exitCode = 1; });
+      srv.listen(r.servir.porta, '127.0.0.1', async () => {
+        const url = `http://127.0.0.1:${srv.address().port}/`;
+        console.log(chalk.green(`Gemini Code Web em ${url} (só neste aparelho). Ctrl+C para parar.`));
+        console.log(chalk.dim('Para todo mundo usar: gemini-code webapp exportar ./gemini-web e publique a pasta (veja o LEIA-ME).'));
+        if (r.servir.abrir) await require('../src/abrir').abrir(url);
+      });
+      return;
+    }
+
+    case 'google': {
+      // v0.68.0: o Gmail, a Agenda e as Tarefas (src/google, src/googleCommands.js) — não usa a chave da IA
+      const r = await require('../src/googleCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'telefone':
+    case 'fone': {
+      // v0.55.0: WhatsApp, ligação, SMS, e-mail e agenda (src/telefone.js, src/telefoneCommands.js)
+      const r = await require('../src/telefoneCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'jogo':
+    case 'videogame': {
+      // v0.55.0: controlar video game — RetroArch, botões de controle no Android, ligar pela rede (src/jogo.js)
+      const r = await require('../src/jogoCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'holograma':
+    case 'hologram': {
+      // v0.56.0: holograma de pirâmide — a foto ou o vídeo em quatro vistas, e o molde da pirâmide (src/holograma.js)
+      const r = await require('../src/hologramaCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'reversa':
+    case 'analisar': {
+      // v0.57.0: engenharia reversa só de leitura — nada é executado (src/reversa, src/reversaCommands.js)
+      const r = await require('../src/reversaCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'protecao':
+    case 'proteção':
+    case 'ciber':
+    case 'cyber':
+    case 'seguranca':
+    case 'segurança': {
+      // v0.58.0: a proteção do celular — apps perigosos, socorro, vigilância, DNS, Wi-Fi, golpes e senhas (src/protecao)
+      const lerStdin = () => (process.stdin.isTTY ? Promise.resolve('') : new Promise((resolve) => {
+        let t = '';
+        process.stdin.setEncoding('utf8');
+        process.stdin.on('data', (d) => { if (t.length < 20000) t += d; });
+        process.stdin.on('end', () => resolve(t));
+        process.stdin.on('error', () => resolve(t));
+      }));
+      const r = await require('../src/protecaoCommands').executar(rest, { imprimir: (l) => imprimirLinhas([l]), lerStdin });
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'atualizar':
+    case 'update': {
+      // v0.54.0: traz a versão nova para a pasta de instalação (src/atualizar.js); só avança, nunca descarta sem perguntar
+      const USO = 'Uso: gemini-code atualizar [--ramo NOME] [--forcar]   (--ramo: passa para outro ramo, ex.: main; --forcar: fica igual ao GitHub, depois de confirmar)';
+      const flags = { ramo: null, forcar: false };
+      let ruim = false;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--forcar') flags.forcar = true;
+        else if (rest[i] === '--ramo' && rest[i + 1] && !rest[i + 1].startsWith('--')) flags.ramo = rest[++i];
+        else ruim = true;
+      }
+      if (ruim) { console.error(chalk.red(`Erro: opção desconhecida. ${USO}`)); process.exitCode = 1; return; }
+      const at = require('../src/atualizar');
+      const casa = require('../src/config').pastaDoUsuario();
+      const pastaCurta = at.RAIZ === casa || at.RAIZ.startsWith(casa + path.sep) ? `~${at.RAIZ.slice(casa.length)}` : at.RAIZ;
+      console.log(chalk.dim(`Procurando a versão nova do gemini-code (pasta ${paraTerminal(pastaCurta)})…`));
+      const r = await at.atualizar({
+        ramo: flags.ramo,
+        forcar: flags.forcar,
+        confirmar: async (pergunta) => /^s(im)?$/i.test(String(await ask(pergunta)).trim()),
+      });
+      imprimirLinhas(at.linhasDoResultado(r));
+      if (!r.ok) process.exitCode = 1;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'futebol':
+    case 'treinador': {
+      // v0.52.0: o treinador de futebol (src/futebol.js, src/futebolCommands.js)
+      const r = await require('../src/futebolCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'treino':
+    case 'treinos':
+    case 'training': {
+      // v0.66.0: o modo treino (src/treino, src/treinoCommands.js). Sem subcomando, abre a página no navegador.
+      if (xadrezUsaModelo()) {
+        const args = rest[0] === 'abrir' ? rest.slice(1) : rest;
+        let porta = 8765;
+        let semAbrir = false;
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '--sem-abrir') semAbrir = true;
+          else if (args[i] === '--porta' && i + 1 < args.length) porta = Number(args[++i]);
+          else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(args[i]))}. Veja: gemini-code treino ajuda`)); process.exitCode = 1; return; }
+        }
+        if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/treino', porta, abrir: !semAbrir, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      const r = await require('../src/treinoCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'musica':
+    case 'música':
+    case 'music':
+    case 'estudio':
+    case 'estúdio': {
+      // v0.67.0: o estúdio de música (src/musicaCommands.js). Sem subcomando, abre a página no navegador.
+      if (xadrezUsaModelo()) {
+        const args = rest[0] === 'abrir' ? rest.slice(1) : rest;
+        let porta = 8765;
+        let semAbrir = false;
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '--sem-abrir') semAbrir = true;
+          else if (args[i] === '--porta' && i + 1 < args.length) porta = Number(args[++i]);
+          else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(args[i]))}. Veja: gemini-code musica ajuda`)); process.exitCode = 1; return; }
+        }
+        if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/musica', porta, abrir: !semAbrir, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      const r = await require('../src/musicaCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'desafio':
+    case 'desafios': {
+      // v0.47.0: desafios pessoais (src/desafios.js, src/desafiosCommands.js)
+      const r = await require('../src/desafiosCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'redes':
+    case 'rede': {
+      // v0.47.0: redes sociais pelas APIs oficiais (src/redes.js, src/redesCommands.js)
+      const r = await require('../src/redesCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'saude':
+    case 'saúde': {
+      // v0.46.0: assistente de saúde (src/saude.js, src/saudeCommands.js)
+      const r = await require('../src/saudeCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
     case 'mcp': {
       try { console.log(mcpPresets.comando(rest, { mcpPath: require('../src/config').MCP_PATH })); } catch (err) { console.log(`Erro no mcp.json: ${err.message}`); }
       return;
@@ -890,31 +1598,48 @@ async function main() {
             'remove-passphrase" primeiro, defina a nova chave, e proteja de novo com "set-passphrase" se quiser.'
           );
         }
-        return console.log(saveConfig({ apiKey: args[0] }) && 'API key salva.');
+        // v0.73.0: sem a chave no comando, ela é pedida sem aparecer na tela (nem ficar no histórico do terminal).
+        // Antes, "config set-key" sozinho apagava a chave e dizia "API key salva".
+        let chave = typeof args[0] === 'string' ? args[0].trim() : '';
+        if (!chave) {
+          [chave] = await require('../src/ui/prompt').perguntarSegredos(['Cole a chave da API do Gemini (ela não aparece na tela): ']);
+          require('../src/ui/prompt').closeShared();
+        }
+        if (!chave) return console.log('Nada mudou: a chave veio vazia. Pegue uma grátis em aistudio.google.com/apikey.');
+        if (!/^[\x21-\x7e]{10,200}$/.test(chave)) return console.log('Isso não parece uma chave da API (só letras, números e símbolos, sem espaço). Nada mudou.');
+        saveConfig({ apiKey: chave });
+        console.log('API key salva (ela não aparece mais). Para conferir com o Google: gemini-code testar');
+        if (args[0]) console.log(chalk.dim('Dica: da próxima vez, rode só "gemini-code config set-key": a chave é pedida sem aparecer na tela nem ficar no histórico do terminal (ou use a página Chaves: gemini-code chaves).'));
+        return;
       }
       {
         const linha = configCommands.aplicar(sub, args, saveConfig);
         if (linha !== null) return console.log(linha);
       }
       if (sub === 'set-passphrase') {
-        const senha1 = await ask('\nDefina a chave MESTRA (acesso total; não é salva em texto puro nem exibida de novo): ');
+        // v0.73.0: as senhas não aparecem na tela enquanto são digitadas
+        const [senha1, senha2] = await require('../src/ui/prompt').perguntarSegredos([
+          '\nDefina a chave MESTRA (acesso total; não é salva em texto puro nem exibida de novo): ', 'Confirme a chave mestra: ',
+        ]);
         if (!senha1) return console.log('Cancelado: chave vazia.');
-        const senha2 = await ask('Confirme a chave mestra: ');
         if (senha1 !== senha2) return console.log('As chaves digitadas não bateram. Nada foi alterado.');
         try {
           security.lock(senha1);
-          return console.log(
-            'Chave mestra definida. A API key agora fica criptografada em ~/.gemini-code/config.json. ' +
+          console.log(
+            'Chave mestra definida. A API key agora fica criptografada em ~/.gemini-code/config.json ' +
+            '(e o cofre de segredos, se houver, passa a ser protegido pela mesma chave). ' +
             'Da próxima vez que for usada, o gemini-code vai pedir essa chave automaticamente. ' +
             'Pra dar acesso limitado a outras pessoas sem entregar a chave mestra, use ' +
-            '"gemini-code config set-guest-passphrase".'
+            '"gemini-code config set-guest-passphrase" (a de convidado nunca abre o cofre).'
           );
+          if (security.avisoDoCofre()) console.log(chalk.yellow(`Aviso: ${security.avisoDoCofre()}`));
+          return;
         } catch (err) {
           return console.log(`Erro: ${err.message}`);
         }
       }
       if (sub === 'unlock') {
-        const senha = await ask('\nChave de segurança: ');
+        const [senha] = await require('../src/ui/prompt').perguntarSegredos(['\nChave de segurança: ']);
         const ok = security.unlock(senha);
         if (!ok) return console.log('Chave de segurança incorreta.');
         const papel = security.getSessionRole();
@@ -924,10 +1649,10 @@ async function main() {
       }
       if (sub === 'set-guest-passphrase') {
         console.log(chalk.dim('Isso cria/troca uma segunda chave, de acesso limitado, pra dar a amigos.'));
-        const senhaMestra = await ask('Chave MESTRA (a tua, pra confirmar que é você): ');
-        const senhaConvidado1 = await ask('Nova chave de convidado: ');
+        const [senhaMestra, senhaConvidado1, senhaConvidado2] = await require('../src/ui/prompt').perguntarSegredos([
+          'Chave MESTRA (a tua, pra confirmar que é você): ', 'Nova chave de convidado: ', 'Confirme a chave de convidado: ',
+        ]);
         if (!senhaConvidado1) return console.log('Cancelado: chave vazia.');
-        const senhaConvidado2 = await ask('Confirme a chave de convidado: ');
         if (senhaConvidado1 !== senhaConvidado2) return console.log('As chaves digitadas não bateram. Nada foi alterado.');
         try {
           security.setGuestPassphrase(senhaMestra, senhaConvidado1);
@@ -940,7 +1665,7 @@ async function main() {
         }
       }
       if (sub === 'remove-guest-passphrase') {
-        const senhaMestra = await ask('\nChave MESTRA (pra confirmar que é você): ');
+        const [senhaMestra] = await require('../src/ui/prompt').perguntarSegredos(['\nChave MESTRA (pra confirmar que é você): ']);
         try {
           security.removeGuestPassphrase(senhaMestra);
           return console.log('Chave de convidado removida.');
@@ -949,10 +1674,12 @@ async function main() {
         }
       }
       if (sub === 'remove-passphrase') {
-        const senha = await ask('\nChave de segurança atual (pra remover a proteção): ');
+        const [senha] = await require('../src/ui/prompt').perguntarSegredos(['\nChave de segurança atual (pra remover a proteção): ']);
         try {
           security.removePassphrase(senha);
-          return console.log('Chave de segurança removida. A API key volta a ficar em texto puro no config.json.');
+          console.log('Chave de segurança removida. A API key volta a ficar em texto puro no config.json (o cofre de segredos continua cifrado, com a chave deste aparelho).');
+          if (security.avisoDoCofre()) console.log(chalk.yellow(`Aviso: ${security.avisoDoCofre()}`));
+          return;
         } catch {
           return console.log('Chave de segurança incorreta — nada foi alterado.');
         }
@@ -970,7 +1697,7 @@ async function main() {
       }
       return console.log(
         'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME | set-fast-model NOME | ' +
-        'set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
+        'set-pensamento auto|economico|baixo|alto | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-melhorar on|off | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
         'set-llamacpp-url URL | set-llamacpp-model NOME | set-llamacpp-path CAMINHO | set-llamacpp-ctx TOKENS | set-llamacpp-autostart on|off | set-ollama-model NOME | ' +
         'set-ollama-url URL | set-passphrase | unlock | remove-passphrase | ' +
         'set-guest-passphrase | remove-guest-passphrase | show'
@@ -989,8 +1716,392 @@ async function main() {
         if (bloquearSeConvidado('geração de imagem (custa cota da API do dono).')) return;
         const r = await designTools.makeImage(prompt, outDir);
         console.log(`Imagem gerada: ${r.outPath}`);
+      } else if (['lista', 'listar', 'exportar', 'app', 'iphone', 'aliado', 'ajuda', 'help', '--help'].includes(sub)) {
+        // v0.59.0: o criador de design pelo terminal (src/designCommands.js)
+        const r = await require('../src/designCommands').executar(rest);
+        imprimirLinhas(r.linhas);
+        if (r.codigo) process.exitCode = r.codigo;
       } else {
-        console.log('Uso: gemini-code design [slides|doc|image] "descrição" [pasta]');
+        // v0.59.0: "gemini-code design [NOME]" abre o criador no navegador (o site sobe aqui, ou a página abre no que já está aberto)
+        const args = sub === 'abrir' ? rest.slice(1) : rest;
+        const f = { _: [] };
+        for (let i = 0; i < args.length; i++) {
+          const a = args[i];
+          if (a === '--sem-abrir') f.semAbrir = true;
+          else if (a === '--porta' && i + 1 < args.length) f.porta = args[++i];
+          else if (a.startsWith('--')) { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(a)}. Veja: gemini-code design ajuda`)); process.exitCode = 1; return; }
+          else f._.push(a);
+        }
+        const porta = f.porta === undefined ? 8765 : Number(f.porta);
+        if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+        let design = null;
+        if (f._[0]) {
+          design = require('../src/design/arquivos').nomeDoArquivo(f._[0]) || require('../src/design/arquivos').slug(f._[0]);
+        }
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/design', porta, abrir: !f.semAbrir, design, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
+      }
+      return;
+    }
+
+    case 'imagem':
+    case 'foto': {
+      // v0.46.0: criar, editar, melhorar e descrever imagens (src/imagem.js)
+      const [sub, ...resto] = rest;
+      const flags = { _: [] };
+      for (let i = 0; i < resto.length; i++) {
+        if (['--saida', '--modo', '--ampliar', '--formato', '--intensidade'].includes(resto[i]) && i + 1 < resto.length) flags[resto[i].slice(2)] = resto[++i];
+        else flags._.push(resto[i]);
+      }
+      const im = require('../src/imagem');
+      // v0.46.1: "uso" por falta de argumento sai com código 1 (scripts sabem que não rodou); sem subcomando, 0
+      const uso = () => { if (sub && !['ajuda', 'help', '--help'].includes(sub)) process.exitCode = 1; console.log([
+        'Uso: gemini-code imagem ajustar FOTO [FOTO2 ...] [opções]       Edição profissional SEM IA (ImageMagick, no aparelho):',
+        '       --formato feed|quadrado|stories|youtube   --enquadrar fundo-desfocado|preencher|barras   --melhorar',
+        '       --cor natural|vivo|quente|frio|cinema|pb|vintage|dramatico   --brilho -1..1 --contraste 0..3 --saturacao 0..3 --nitidez 0..3',
+        '       --intensidade leve|normal|forte (do --melhorar)',
+        '       --texto "Oferta" (pode repetir) [--posicao-texto topo|centro|baixo] [--fundo]   --marca logo.png [--posicao-marca ...]',
+        '       --qualidade alta|normal|leve   --manter-localizacao (por padrão a localização/EXIF sai)',
+        '     gemini-code imagem gerar "descrição" [--formato feed|quadrado|stories|youtube|16:9]   (com IA; usa a cota da sua chave)',
+        '     gemini-code imagem editar FOTO "o que mudar"              (com IA)',
+        '     gemini-code imagem melhorar FOTO [--modo local|ia] [--ampliar 2] [--intensidade leve|normal|forte]',
+        '       (local = ImageMagick, grátis e offline: mede a foto e clareia a escura, tira o granulado, o véu e o contraluz)',
+        '     gemini-code imagem descrever FOTO ["pergunta"]',
+        '     opções: --saida arquivo.png (nunca sobrescreve: cria um arquivo novo)',
+      ].join('\n')); };
+      try {
+        let r;
+        if (sub === 'ajustar') {
+          // v0.50.0: edição profissional sem IA (src/imagemEdicao.js); opção desconhecida é recusada, não ignorada
+          const BOOL = new Set(['melhorar', 'fundo', 'manter-localizacao']);
+          const VALOR = new Set(['saida', 'formato', 'enquadrar', 'cor', 'brilho', 'contraste', 'saturacao', 'nitidez', 'texto',
+            'posicao-texto', 'marca', 'posicao-marca', 'qualidade', 'intensidade']);
+          const o = { fotos: [], textos: [] };
+          for (let i = 0; i < resto.length; i++) {
+            const arg = resto[i];
+            if (!arg.startsWith('--')) { o.fotos.push(arg); continue; }
+            const nome = arg.slice(2);
+            if (BOOL.has(nome)) o[nome] = true;
+            else if (!VALOR.has(nome)) throw new Error(`opção desconhecida: ${arg}. Veja: gemini-code imagem ajuda`);
+            else if (i + 1 >= resto.length) throw new Error(`falta o valor de ${arg}`);
+            else if (nome === 'texto') o.textos.push(resto[++i]);
+            else o[nome] = resto[++i];
+          }
+          if (!o.fotos.length) return uso();
+          const receita = {
+            formato: o.formato, enquadrar: o.enquadrar, cor: o.cor, brilho: o.brilho, contraste: o.contraste, saturacao: o.saturacao,
+            nitidez: o.nitidez, melhorar: o.melhorar === true, marca_dagua: o.marca, posicao_marca: o['posicao-marca'],
+            qualidade: o.qualidade, manter_localizacao: o['manter-localizacao'] === true, intensidade: o.intensidade,
+            textos: o.textos.map((texto) => ({ texto, posicao: o['posicao-texto'] || 'baixo', fundo: o.fundo === true })),
+          };
+          const feito = await require('../src/imagemEdicao').ajustar(o.fotos, receita, { saida: o.saida });
+          for (const f of feito.arquivos) console.log(chalk.green(`Foto editada (sem IA): ${f.arquivo}`) + chalk.dim(` (${f.largura}x${f.altura})`));
+          if (feito.passos.length) console.log(chalk.dim(feito.passos.join(', ')));
+          return;
+        }
+        if (sub === 'gerar') {
+          if (bloquearSeConvidado('geração de imagem (custa cota da API do dono).')) return;
+          if (!flags._.length) return uso();
+          r = await im.gerar(flags._.join(' '), { saida: flags.saida, formato: flags.formato });
+        } else if (sub === 'editar') {
+          if (bloquearSeConvidado('edição de imagem com IA (custa cota da API do dono).')) return;
+          if (flags._.length < 2) return uso();
+          r = await im.editar(flags._[0], flags._.slice(1).join(' '), { saida: flags.saida });
+        } else if (sub === 'melhorar') {
+          if (!flags._[0]) return uso();
+          // v0.46.1: "--modo xyz" caía na IA; e no "auto" sem ImageMagick a IA rodava sem a trava de convidado
+          if (flags.modo !== undefined && !['auto', 'local', 'ia'].includes(flags.modo)) throw new Error('--modo: auto, local (ImageMagick) ou ia.');
+          const modo = flags.modo || 'auto';
+          const usaIa = modo === 'ia' || (modo === 'auto' && !im.acharMagick());
+          if (usaIa && bloquearSeConvidado('melhorar com IA (custa cota da API do dono).')) return;
+          r = await im.melhorar(flags._[0], { modo, saida: flags.saida, ampliar: flags.ampliar, intensidade: flags.intensidade });
+        } else if (sub === 'descrever') {
+          if (!flags._[0]) return uso();
+          console.log(paraTerminal(await im.descrever(flags._[0], flags._.slice(1).join(' ') || undefined)));
+          return;
+        } else return uso();
+        console.log(chalk.green(`Imagem criada (${r.modo === 'ia' ? 'com IA' : 'sem IA, pelo ImageMagick'}): ${r.arquivo}`));
+        // v0.67.0: o "melhorar" sem IA diz o que fez e o antes e depois medidos
+        if (r.resumo) console.log(chalk.dim(`Medido: ${r.resumo}`));
+        if (r.passos && r.passos.length) console.log(chalk.dim(`Feito: ${r.passos.join('; ')}`));
+        if (r.aviso) console.log(chalk.yellow(`Aviso: ${r.aviso}`));
+      } catch (err) {
+        console.error(chalk.red(`Erro: ${err.message}`));
+        process.exitCode = 1;
+      }
+      return;
+    }
+
+    case 'criar': {
+      // v0.46.0: ponto de partida de site e de app (PWA), sem IA — src/criador.js
+      const [sub, ...resto] = rest;
+      const flags = { _: [] };
+      for (let i = 0; i < resto.length; i++) {
+        if (resto[i] === '--abrir') flags.abrir = true;
+        else if (resto[i].startsWith('--') && i + 1 < resto.length) flags[resto[i].slice(2)] = resto[++i];
+        else flags._.push(resto[i]);
+      }
+      const criador = require('../src/criador');
+      try {
+        if ((sub === 'site' || sub === 'app') && flags._[0]) {
+          const r = criador.criar({ tipo: sub, nome: flags._[0], titulo: flags.titulo, descricao: flags.descricao });
+          console.log(chalk.green(`${sub === 'app' ? 'App (PWA)' : 'Site'} criado em ${r.pasta}: ${r.arquivos.join(', ')}`));
+          console.log(chalk.dim(`Veja: gemini-code criar servir ${flags._[0]}   ·   Personalize: gemini-code chat → "no ./${flags._[0]}, ..."`));
+        } else if (sub === 'servir' && flags._[0]) {
+          const porta = Number(flags.porta || 8080);
+          if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new Error('porta inválida.');
+          const srv = criador.servidor(flags._[0]);
+          srv.on('error', (e) => { console.error(chalk.red(`Erro: ${e.code === 'EADDRINUSE' ? `a porta ${porta} está em uso (use --porta 8081)` : e.message}`)); process.exitCode = 1; });
+          srv.listen(porta, '127.0.0.1', async () => {
+            const url = `http://127.0.0.1:${srv.address().port}/`;
+            console.log(chalk.green(`Servindo ${path.resolve(flags._[0])} em ${url} (só neste aparelho). Ctrl+C para parar.`));
+            if (flags.abrir) await require('../src/abrir').abrir(url);
+          });
+          return;
+        } else {
+          if (sub && !['ajuda', 'help', '--help'].includes(sub)) process.exitCode = 1;
+          console.log([
+            'Uso: gemini-code criar site NOME [--titulo "Minha Padaria"] [--descricao "..."]   site responsivo, sem IA',
+            '     gemini-code criar app NOME [--titulo "Meus Gastos"]                         app PWA (instala no celular, funciona offline)',
+            '     gemini-code criar servir PASTA [--porta 8080] [--abrir]                      vê o site/app em http://127.0.0.1',
+          ].join('\n'));
+        }
+      } catch (err) {
+        console.error(chalk.red(`Erro: ${err.message}`));
+        process.exitCode = 1;
+      }
+      return;
+    }
+
+    case 'computador':
+    case 'pc': {
+      // v0.47.0: usar o computador como uma pessoa (src/computador.js) — o que você digita aqui roda direto, sem perguntar
+      const c = require('../src/computador');
+      const [sub = 'status', ...resto] = rest;
+      const amb = c.ambiente();
+      const USO = 'Uso: gemini-code computador status | tela [arquivo.png] | janelas | clicar X Y [--direito] [--duplo] | mover X Y | digitar "texto" | tecla ctrl+c | rolar baixo [N] | focar "título" | abrir ALVO';
+      if (['status', 'ajuda', 'help', '--help'].includes(sub)) {
+        const linhas = [];
+        if (!amb.sessao) linhas.push(chalk.yellow(c.SEM_TELA));
+        else {
+          linhas.push(`Sistema: ${{ x11: 'Linux (X11)', wayland: 'Linux (Wayland)', mac: 'macOS', windows: 'Windows' }[amb.sessao]}`);
+          linhas.push(`Mouse e teclado: ${amb.mouse ? chalk.green('ok') : chalk.yellow(`falta — ${c.dicaInstalar(amb, 'mouse')}`)}`);
+          linhas.push(`Print da tela: ${amb.print ? chalk.green(typeof amb.print === 'string' ? amb.print : 'ok') : chalk.yellow(`falta — ${c.dicaInstalar(amb, 'print')}`)}`);
+        }
+        linhas.push(USO);
+        linhas.push(chalk.dim('No chat, um aliado com o preset "computador" (ou "central") faz isso pedindo confirmação a cada ação: gemini-code aliados criar pc --ferramentas computador'));
+        console.log(linhas.join('\n'));
+        return;
+      }
+      const flags = { _: [] };
+      for (const x of resto) {
+        if (x === '--direito') flags.botao = 'direito';
+        else if (x === '--meio') flags.botao = 'meio';
+        else if (x === '--duplo') flags.duplo = true;
+        else flags._.push(x);
+      }
+      const p = flags._;
+      const args = {
+        tela: { arquivo: p[0] }, janelas: {}, clicar: { x: Number(p[0]), y: Number(p[1]), botao: flags.botao, duplo: flags.duplo },
+        mover: { x: Number(p[0]), y: Number(p[1]) }, digitar: { texto: p.join(' ') }, tecla: { tecla: p.join('') },
+        rolar: { direcao: p[0], quantidade: p[1] }, focar: { titulo: p.join(' ') }, abrir: { alvo: p.join(' ') },
+      }[sub];
+      if (!args) { process.exitCode = 1; console.log(USO); return; }
+      const r = await c.executar(sub, args, { amb });
+      console.log(r.ok ? paraTerminal(r.texto) : chalk.red(paraTerminal(r.texto)));
+      if (!r.ok) process.exitCode = 1;
+      return;
+    }
+
+    case 'tv': {
+      // v0.46.0: melhorador de TV (src/tvOtimizar.js) — diagnóstico (só lê), otimizar (pergunta a cada passo), desfazer
+      const [sub = 'diagnostico', ...resto] = rest;
+      const flags = { _: [] };
+      for (let i = 0; i < resto.length; i++) {
+        if (resto[i] === '--tudo') flags.tudo = true;
+        else if (resto[i].startsWith('--') && i + 1 < resto.length) flags[resto[i].slice(2)] = resto[++i];
+        else flags._.push(resto[i]);
+      }
+      const tvo = require('../src/tvOtimizar');
+      const adbT = require('../src/tools/adbTools');
+      const cfg = loadConfig();
+      if (!['diagnostico', 'diagnóstico', 'otimizar', 'desfazer'].includes(sub)) {
+        // v0.46.1: antes o subcomando errado só aparecia depois de procurar o adb ("adb não encontrado")
+        if (!['ajuda', 'help', '--help'].includes(sub)) process.exitCode = 1;
+        console.log('Uso: gemini-code tv diagnostico | otimizar [--tudo] | desfazer   [--alvo IP]');
+        return;
+      }
+      try {
+        // TV por Wi-Fi: reconecta antes (a conexão do adb cai quando ela dorme), como as rotinas de TV
+        let alvo = flags.alvo || cfg.adbSerial || '';
+        if (/^\d{1,3}(\.\d{1,3}){3}$/.test(alvo)) alvo = `${alvo}:${Number(cfg.adbPorta) || 5555}`;
+        if (/:\d+$/.test(alvo)) await adbT.rodarAdb(cfg.adbPath || 'adb', ['connect', adbT.hostPorta(alvo, cfg.adbPorta)]);
+        const executar = tvo.executorAdb({ alvo });
+        const teste = await executar(['echo', 'ok']);
+        if (teste.erro) { console.error(chalk.red(teste.erro)); process.exitCode = 1; return; }
+        if (sub === 'diagnostico' || sub === 'diagnóstico') {
+          console.log(paraTerminal(tvo.relatorio(await tvo.diagnostico(executar))));
+        } else if (sub === 'otimizar') {
+          const r = await tvo.otimizar(executar, require('../src/ui/prompt').ask, flags.tudo ? { passos: Object.keys(tvo.PASSOS) } : {});
+          console.log(paraTerminal(tvo.relatorio(r.diagnostico)));
+          if (!r.feitos.length) console.log(chalk.green('Nada a otimizar agora (use --tudo para fazer todos os passos mesmo assim).'));
+          for (const f of r.feitos) console.log((f.feito ? chalk.green : f.erro ? chalk.red : chalk.dim)(`${f.feito ? 'feito' : f.erro ? `falhou: ${paraTerminal(f.erro)}` : 'pulado'} — ${tvo.PASSOS[f.passo].titulo}`));
+          if (r.feitos.some((f) => f.feito && f.passo === 'animacoes')) console.log(chalk.dim('Para voltar as animações ao normal: gemini-code tv desfazer'));
+          require('../src/ui/prompt').closeShared();
+        } else if (sub === 'desfazer') {
+          const erro = await tvo.desfazer(executar);
+          console.log(erro ? chalk.red(erro) : chalk.green('Animações de volta em 1x.'));
+        }
+      } catch (err) {
+        console.error(chalk.red(`Erro: ${err.message}`));
+        process.exitCode = 1;
+      }
+      return;
+    }
+
+    case 'camera':
+    case 'câmera': {
+      // v0.46.0: câmera do celular/webcam (src/camera.js)
+      const [sub, ...resto] = rest;
+      const flags = { _: [] };
+      for (let i = 0; i < resto.length; i++) {
+        if (['--notificar', '--descrever'].includes(resto[i])) flags[resto[i].slice(2)] = true;
+        else if (resto[i].startsWith('--') && i + 1 < resto.length) flags[resto[i].slice(2)] = resto[++i];
+        else flags._.push(resto[i]);
+      }
+      const cam = require('../src/camera');
+      try {
+        if (sub === 'foto') {
+          console.log(chalk.green(`Foto salva: ${await cam.foto({ saida: flags.saida, camera: flags.camera })}`));
+        } else if (sub === 'analisar') {
+          const r = await cam.analisar(flags._.join(' ') || undefined, { camera: flags.camera, manterFoto: Boolean(flags.saida) });
+          console.log(paraTerminal(r.resposta));
+        } else if (sub === 'vigiar') {
+          let parar = false;
+          process.on('SIGINT', () => { parar = true; console.log(chalk.dim('\n(parando depois da foto atual...)')); });
+          const { notificarSistema } = require('../src/routineRunner');
+          const pv = cam.parametrosVigia({ intervaloS: flags.intervalo, sensibilidade: flags.sensibilidade });
+          console.log(chalk.dim(`Vigiando: uma foto a cada ${pv.intervalo} s; mudança acima de ${pv.sensibilidadePct}% guarda a foto em ./${flags.pasta || 'vigia'}. Ctrl+C para parar.`));
+          const r = await cam.vigiar({
+            intervaloS: flags.intervalo, sensibilidade: flags.sensibilidade, pasta: flags.pasta || 'vigia', camera: flags.camera,
+            deveParar: () => parar, log: (m) => console.log(chalk.dim(m)),
+            aoDetectar: async ({ arquivo, mudou }) => {
+              let texto = `Movimento: ${(mudou * 100).toFixed(0)}% da imagem mudou (${path.basename(arquivo)})`;
+              if (flags.descrever) {
+                try { texto += ` — ${await require('../src/imagem').descrever(arquivo, 'Em uma frase: o que mudou ou quem/o que aparece nesta foto?')}`; } catch (e) { texto += ` (sem descrição: ${e.message})`; }
+              }
+              console.log(chalk.yellow(paraTerminal(texto)));
+              if (flags.notificar) await notificarSistema('gemini-code: câmera', texto.slice(0, 300));
+            },
+          });
+          console.log(`Fim: ${r.fotos} fotos, ${r.deteccoes} movimento(s); fotos em ${r.pasta}`);
+        } else {
+          if (sub && !['ajuda', 'help', '--help'].includes(sub)) process.exitCode = 1;
+          console.log([
+            'Uso: gemini-code camera foto [--camera 1] [--saida foto.jpg]           (1 = frontal)',
+            '     gemini-code camera analisar "o que tem na geladeira?" [--camera 1]   (manda a foto para a IA)',
+            '     gemini-code camera vigiar [--intervalo 30] [--sensibilidade 5] [--pasta vigia] [--notificar] [--descrever]',
+            '     (vigiar compara as fotos no aparelho, sem IA; --descrever pede à IA uma frase sobre cada movimento)',
+          ].join('\n'));
+        }
+      } catch (err) {
+        console.error(chalk.red(`Erro: ${err.message}`));
+        process.exitCode = 1;
+      }
+      return;
+    }
+
+    case 'video':
+    case 'vídeo': {
+      // v0.46.0: melhorar vídeo, slideshow de fotos (ffmpeg, local) e vídeo com IA (Veo) — src/video.js
+      // v0.50.0: editar como um editor profissional, juntar, capa, áudio e info — src/videoEdicao.js
+      const [sub, ...resto] = rest;
+      const BOOLEANOS = new Set(['estabilizar', 'melhorar', 'sem-normalizar', 'fundo']);
+      const COM_VALOR = new Set(['saida', 'segundos', 'musica', 'cortar', 'formato', 'enquadrar', 'cor', 'texto', 'posicao-texto',
+        'legenda', 'volume-musica', 'marca', 'posicao-marca', 'velocidade', 'fade', 'qualidade', 'brilho', 'contraste', 'saturacao',
+        'transicao', 'tempo']);
+      const flags = { _: [], textos: [] };
+      let erroFlag = null;
+      for (let i = 0; i < resto.length; i++) {
+        const arg = resto[i];
+        if (!arg.startsWith('--')) { flags._.push(arg); continue; }
+        const nome = arg.slice(2);
+        if (BOOLEANOS.has(nome)) flags[nome] = true;
+        else if (!COM_VALOR.has(nome)) { erroFlag = `opção desconhecida: ${arg}`; break; } else if (i + 1 >= resto.length) { erroFlag = `falta o valor de ${arg}`; break; } else if (nome === 'texto') flags.textos.push(resto[++i]);
+        else flags[nome] = resto[++i];
+      }
+      if (erroFlag) { console.error(chalk.red(`Erro: ${erroFlag}. Veja: gemini-code video ajuda`)); process.exitCode = 1; return; }
+      const v = require('../src/video');
+      const ve = require('../src/videoEdicao');
+      try {
+        let r;
+        if (sub === 'editar' && flags._[0]) {
+          const receita = {
+            cortar: flags.cortar, formato: flags.formato, enquadrar: flags.enquadrar, cor: flags.cor, velocidade: flags.velocidade,
+            fade: flags.fade, legenda: flags.legenda, musica: flags.musica, volume_musica: flags['volume-musica'],
+            marca_dagua: flags.marca, posicao_marca: flags['posicao-marca'], qualidade: flags.qualidade, brilho: flags.brilho,
+            contraste: flags.contraste, saturacao: flags.saturacao, estabilizar: flags.estabilizar === true,
+            melhorar: flags.melhorar === true, normalizar: flags['sem-normalizar'] !== true,
+            textos: flags.textos.map((texto) => ({ texto, posicao: flags['posicao-texto'] || 'baixo', fundo: flags.fundo === true })),
+          };
+          r = await ve.editar(flags._[0], receita, { saida: flags.saida });
+          console.log(chalk.green(`Vídeo editado: ${r.arquivo}`));
+          console.log(chalk.dim(ve.descreverResultado(r)));
+          return;
+        }
+        if (sub === 'juntar' && flags._.length) {
+          r = await ve.juntar(flags._, { transicao: flags.transicao || 'nenhuma', formato: flags.formato, enquadrar: flags.enquadrar || 'barras', normalizar: flags['sem-normalizar'] !== true, qualidade: flags.qualidade || 'normal', saida: flags.saida });
+          console.log(chalk.green(`Vídeos juntados: ${r.arquivo}`));
+          console.log(chalk.dim(`${r.clipes} clipes, ${ve.descreverResultado(r)}`));
+          return;
+        }
+        if (sub === 'capa' && flags._[0]) {
+          r = await ve.capa(flags._[0], { tempo: flags.tempo, saida: flags.saida });
+          console.log(chalk.green(`Capa salva: ${r.arquivo}`));
+          return;
+        }
+        if (sub === 'audio' && flags._[0]) {
+          r = await ve.extrairAudio(flags._[0], { saida: flags.saida });
+          console.log(chalk.green(`Áudio salvo: ${r.arquivo}`));
+          return;
+        }
+        if (sub === 'info' && flags._[0]) {
+          const i = await ve.info(flags._[0]);
+          if (!i.largura) throw new Error('não achei imagem nesse arquivo (é só áudio?).');
+          const dur = i.duracao ? `${Math.floor(i.duracao / 60)}:${String(Math.round(i.duracao % 60)).padStart(2, '0')}` : '?';
+          console.log(`${i.arquivo}\n  duração ${dur} · ${i.largura}x${i.altura}${i.fps ? ` · ${i.fps} fps` : ''} · ${i.temAudio ? 'com áudio' : 'sem áudio'}${i.rotacao ? ` · gravado girado ${i.rotacao}°` : ''}${i.hdr ? ` · HDR (${i.hdr.toUpperCase()})` : ''}`);
+          return;
+        }
+        if (sub === 'melhorar' && flags._[0]) r = await v.melhorar(flags._[0], { saida: flags.saida, estabilizar: flags.estabilizar });
+        else if (sub === 'slideshow' && flags._.length) r = await v.slideshow(flags._, { segundos: flags.segundos, musica: flags.musica, saida: flags.saida });
+        else if (sub === 'gerar' && flags._.length) {
+          if (bloquearSeConvidado('geração de vídeo (custa cota da API do dono).')) return;
+          r = await v.gerar(flags._.join(' '));
+        } else {
+          if (sub && !['ajuda', 'help', '--help'].includes(sub)) process.exitCode = 1;
+          console.log([
+            'Uso: gemini-code video editar VIDEO.mp4 [opções]       Edição profissional numa passada só (ffmpeg, no aparelho):',
+            '       --cortar 0:05-0:35   --formato reels|feed|quadrado|youtube   --enquadrar fundo-desfocado|preencher|barras',
+            '       --cor natural|vivo|quente|frio|cinema|pb|vintage|dramatico   --brilho -1..1 --contraste 0..3 --saturacao 0..3',
+            '       --texto "Oferta de hoje" (pode repetir) [--posicao-texto topo|centro|baixo] [--fundo]',
+            '       --legenda falas.srt   --musica fundo.mp3 [--volume-musica 0.25]   --marca logo.png [--posicao-marca canto-inferior-direito]',
+            '       --velocidade 1.25   --fade 0.5   --estabilizar   --melhorar   --sem-normalizar   --qualidade alta|normal|leve',
+            '     gemini-code video juntar a.mp4 b.mp4 ... [--transicao suave] [--formato reels]   Junta clipes num vídeo só',
+            '     gemini-code video capa VIDEO.mp4 [--tempo 0:12]       A imagem para a capa do post (.jpg)',
+            '     gemini-code video audio VIDEO.mp4 [--saida a.mp3]     Só o áudio (.mp3 ou .m4a)',
+            '     gemini-code video info VIDEO.mp4                      Duração, tamanho, áudio',
+            '     gemini-code video melhorar VIDEO.mp4 [--estabilizar]  Menos ruído, mais nitidez',
+            '     gemini-code video slideshow foto1.jpg foto2.jpg ... [--segundos 3] [--musica musica.mp3]',
+            '     gemini-code video gerar "descrição"                   Com IA (Veo)',
+            '     Sempre cria um arquivo novo (--saida escolhe o nome). Termux: pkg install ffmpeg',
+          ].join('\n'));
+          return;
+        }
+        console.log(chalk.green(`Vídeo criado: ${r.arquivo}`));
+        if (r.passos && r.passos.length) console.log(chalk.dim(r.passos.join('; ')));
+      } catch (err) {
+        console.error(chalk.red(`Erro: ${err.message}`));
+        process.exitCode = 1;
       }
       return;
     }
@@ -1260,39 +2371,17 @@ async function main() {
       // antes de o agente usá-la, e para quem prefere a linha de comando. As confirmações acontecem na própria
       // ferramenta (igual ao chat): ações que mudam o aparelho pedem s/n, a menos que adbConfirm:false.
       const adbTools = require('../src/tools/adbTools');
-      const ALIAS = {
-        devices: 'dispositivos', dispositivos: 'dispositivos', conectar: 'conectar', connect: 'conectar',
-        descobrir: 'descobrir', discover: 'descobrir', parear: 'parear', pair: 'parear',
-        desconectar: 'desconectar', disconnect: 'desconectar', tcpip: 'tcpip', info: 'info', apps: 'apps',
-        estado: 'estado', tela: 'tela', print: 'tela', screenshot: 'tela', logcat: 'logcat', log: 'logcat',
-        abrir: 'abrir_app', abrir_app: 'abrir_app', fechar: 'fechar_app', fechar_app: 'fechar_app',
-        instalar: 'instalar', install: 'instalar', desinstalar: 'desinstalar', uninstall: 'desinstalar',
-        limpar: 'limpar', tecla: 'tecla', key: 'tecla', digitar: 'digitar', texto: 'digitar',
-        config: 'config', settings: 'config', reiniciar: 'reiniciar', reboot: 'reiniciar', shell: 'shell',
-      };
       const bruto = rest.slice();
       let alvoFlag;
       for (const f of ['--alvo', '-s']) { const i = bruto.indexOf(f); if (i !== -1) { alvoFlag = bruto[i + 1]; bruto.splice(i, 2); } }
-      const [subBruto = 'dispositivos', ...resto] = bruto;
-      const acao = ALIAS[String(subBruto).toLowerCase()];
-      if (!acao) {
-        console.log(`Ação de adb desconhecida: "${subBruto}". Use: ${[...new Set(Object.values(ALIAS))].join(', ')}.`);
+      // v0.44.1: a leitura das palavras mora na ferramenta (as rotinas de TV usam a mesma)
+      const args = adbTools.argsDoComando(bruto);
+      if (!args) {
+        console.log(`Ação de adb desconhecida: "${bruto[0]}". Use: ${[...new Set(Object.values(adbTools.ALIASES))].join(', ')}.`);
         process.exitCode = 1;
         return;
       }
-      const args = { acao };
       if (alvoFlag) args.alvo = alvoFlag;
-      if (acao === 'conectar' || acao === 'desconectar') { if (resto[0]) args.alvo = resto[0]; }
-      else if (acao === 'parear') { args.alvo = resto[0]; args.codigo = resto[1]; }
-      else if (acao === 'tcpip') { if (resto[0]) args.porta = Number(resto[0]); }
-      else if (acao === 'logcat') { if (resto[0]) args.linhas = Number(resto[0]); }
-      else if (acao === 'tela') { if (resto[0]) args.arquivo = resto[0]; }
-      else if (acao === 'instalar') args.arquivo = resto[0];
-      else if (acao === 'abrir_app' || acao === 'fechar_app' || acao === 'desinstalar' || acao === 'limpar') args.app = resto[0];
-      else if (acao === 'tecla') args.tecla = resto[0];
-      else if (acao === 'digitar') args.texto = resto.join(' ');
-      else if (acao === 'config') { args.espaco = resto[0]; args.chave = resto[1]; if (resto.length > 2) args.valor = resto.slice(2).join(' '); }
-      else if (acao === 'shell') args.comando = resto.join(' ');
       try { console.log(await adbTools.execute('adb', args)); }
       catch (err) { console.error(chalk.red('Erro: ' + err.message)); process.exitCode = 1; }
       require('../src/ui/prompt').closeShared();
@@ -1367,11 +2456,12 @@ async function main() {
       try {
         if (sub === 'list' || sub === 'listar' || !sub) {
           const list = artifacts.listArtifacts({ limit: Number(args[0] || 30) });
-          console.log(list.length ? list.map((a) => `${a.id} | ${a.status} | ${a.type} | ${a.title} | ${a.createdAt}`).join('\n') : 'Nenhum artefato salvo.');
+          console.log(list.length ? list.map((a) => paraTerminal(`${a.id} | ${a.status} | ${a.type} | ${a.title} | ${a.createdAt}`)).join('\n') : 'Nenhum artefato salvo.');
         } else if (sub === 'show' || sub === 'ver') {
           const item = artifacts.readArtifact(args[0]);
           if (!item) throw new Error('Artefato não encontrado.');
-          console.log(`# ${item.title}\nID: ${item.id}\nTipo: ${item.type} | Estado: ${item.status}\nCriado: ${item.createdAt}\nSHA-256: ${item.sha256}\n\n${item.content}`);
+          // v0.44.0: guarda respostas do modelo (rotinas de agente): passa pelo filtro do terminal
+          console.log(paraTerminal(`# ${item.title}\nID: ${item.id}\nTipo: ${item.type} | Estado: ${item.status}\nCriado: ${item.createdAt}\nSHA-256: ${item.sha256}\n\n${item.content}`));
         } else {
           console.log('Uso: artifacts list [limite] | artifacts show ID');
         }
@@ -1441,12 +2531,90 @@ async function main() {
       };
       const cfg = loadConfig();
       const bins = ['git', 'claude', 'codex', 'agy', 'hermes', 'kimi', 'kimi-code', 'higgsfield', 'ollama', 'docker'].map((name) => { const binPath = which(name); return { name, available: !!binPath, path: binPath }; });
-      const report = { node: process.version, platform: process.platform, cwd: process.cwd(), provider: cfg.provider, model: cfg.model, ollamaModel: cfg.ollamaModel, codeIa: (() => { try { const i = require('../src/code-ia/install'); return { instalado: fs.existsSync(i.modelPath()), arquivo: i.modelPath() }; } catch { return { instalado: false }; } })(), modoSolo: require('../src/solo').ativo(cfg), geminiKeyConfigured: Boolean(cfg.apiKey), llamaCpp: (() => { const srv = require('../src/localServer'); const c = srv.caminhos(); const l = require('../src/providers/llamacpp'); let livreMB = null; try { const st = fs.statfsSync(require('os').homedir()); livreMB = Math.round((st.bavail * st.bsize) / 1048576); } catch { /* sem statfs */ } return { servidorBinario: fs.existsSync(c.servidor), modeloGGUF: fs.existsSync(c.modelo), ctx: l.ctxTamanho(cfg), autoStart: cfg.llamaCppAutoStart === true, pid: srv.lerPid(), espacoLivreMB: livreMB }; })(), integrations: bins,
+      const report = { node: process.version, platform: process.platform, cwd: process.cwd(), provider: cfg.provider, model: cfg.model, ollamaModel: cfg.ollamaModel, codeIa: (() => { try { const i = require('../src/code-ia/install'); return { instalado: fs.existsSync(i.modelPath()), arquivo: i.modelPath() }; } catch { return { instalado: false }; } })(), modoSolo: require('../src/solo').ativo(cfg), geminiKeyConfigured: Boolean(cfg.apiKey), llamaCpp: (() => { const srv = require('../src/localServer'); const c = srv.caminhos(); const l = require('../src/providers/llamacpp'); let livreMB = null; try { const st = fs.statfsSync(require('../src/config').pastaDoUsuario()); livreMB = Math.round((st.bavail * st.bsize) / 1048576); } catch { /* sem statfs */ } return { servidorBinario: fs.existsSync(c.servidor), modeloGGUF: fs.existsSync(c.modelo), ctx: l.ctxTamanho(cfg), autoStart: cfg.llamaCppAutoStart === true, pid: srv.lerPid(), espacoLivreMB: livreMB }; })(), integrations: bins,
         // v0.43.3: ferramentas que dependem de algo fora do projeto: o adb (TV/celular) e o pacote ws (cowork).
+        // v0.44.0: navegador do agente (ferramenta browser)
+        navegador: (() => { const p = require('../src/navegador').acharNavegador({ caminho: cfg.navegadorPath || '' }); return { encontrado: Boolean(p), caminho: p || cfg.navegadorPath || null, abreLocalhost: cfg.navegadorPermitirLocal === true }; })(),
         adb: (() => { const p = cfg.adbPath || 'adb'; const achado = p.includes('/') || p.includes('\\') ? (fs.existsSync(p) ? p : null) : which(p); return { encontrado: Boolean(achado), caminho: achado || p, aparelhoPadrao: cfg.adbSerial || null, confirmar: cfg.adbConfirm !== false }; })(),
         cowork: (() => { try { require.resolve('ws'); return { ws: true }; } catch { return { ws: false, dica: 'rode npm install na pasta do gemini-code' }; } })(),
+        // v0.54.0: o ffmpeg, o ImageMagick e o app Termux:API abrem de verdade? (instalado e quebrado é comum depois de um "pkg install" pela metade)
+        midia: await (async () => { const d = require('../src/diagnosticoMidia'); const e = await d.checarMidia(); return { ...e, avisos: d.avisosDeMidia(e) }; })(),
+        // v0.45.0: sandbox do run_shell (src/sandbox.js)
+        sandbox: await (async () => { const sb = require('../src/sandbox'); const i = await sb.verificar(); return { modo: sb.modoDe(cfg), funciona: i.ok, ...(i.ok ? { bwrap: i.arquivo } : { motivo: i.motivo }), rede: cfg.shellSandboxRede === true, confirmarForaDoProjeto: cfg.confirmarForaDoProjeto !== false }; })(),
         note: 'A presença de um executável só indica disponibilidade local; não comprova login, acesso à nuvem ou que a ferramenta funcione corretamente.' };
       console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+
+    case 'testar':
+    case 'teste': {
+      // v0.73.0: o teste de verdade (src/testeReal.js): cada linha sai assim que fica pronta
+      if (bloquearSeConvidado('o teste de verdade (usa a chave e lê a conta Google do dono)')) return;
+      const T = require('../src/testeReal');
+      const opcoes = { gerar: true, ultra: false, notificar: false, cidade: T.CIDADE_PADRAO };
+      let json = false;
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === '--ultra') opcoes.ultra = true;
+        else if (a === '--notificar') opcoes.notificar = true;
+        else if (a === '--sem-gerar') opcoes.gerar = false;
+        else if (a === '--json') json = true;
+        else if (a === '--cidade' && i + 1 < rest.length) opcoes.cidade = rest[++i];
+        else {
+          console.log('Uso: gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]');
+          console.log('  --ultra      pede também uma resposta ao modelo do Ultra (para ver se a sua chave tem cota para ele)');
+          console.log('  --notificar  manda uma notificação de teste');
+          console.log('  --sem-gerar  não pede resposta nenhuma ao Gemini (só confere a chave e a lista de modelos)');
+          console.log(`  --cidade     a capital da previsão do tempo (padrão: ${T.CIDADE_PADRAO})`);
+          process.exitCode = 2;
+          return;
+        }
+      }
+      const pinta = { ok: chalk.green, aviso: chalk.yellow, falhou: chalk.red, pulado: chalk.dim };
+      const cor = (estado, t) => (pinta[estado] || ((x) => x))(t);
+      if (!json) console.log(chalk.bold('Testando de verdade (internet, chave, Google, aparelho...). Pode levar até 1 minuto.\n'));
+      const lista = await T.testarTudo(opcoes, { aoTestar: json ? () => {} : (r) => console.log(T.formatar(r, { cor })) });
+      if (json) console.log(JSON.stringify(lista, null, 2));
+      else console.log(`\n${T.resumo(lista)}`);
+      if (lista.some((r) => r.estado === 'falhou')) process.exitCode = 1;
+      // a senha da chave (se protegida) abriu a leitura do teclado: fechada, o processo termina
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'sandbox': {
+      // v0.45.0: estado da sandbox do run_shell e um jeito de testar comandos lá dentro.
+      const sb = require('../src/sandbox');
+      const cfg = loadConfig();
+      const [sub, ...resto] = rest;
+      const info = await sb.verificar();
+      if (sub === 'testar' || sub === 'test') {
+        const cmd = resto.join(' ').trim();
+        if (!cmd) return console.log('Uso: gemini-code sandbox testar "comando"');
+        if (!info.ok) { process.exitCode = 1; return console.log(`A sandbox não funciona aqui: ${info.motivo}`); }
+        const prep = sb.montar(cmd, { info, cfg });
+        prep.avisos.forEach((a) => console.log(`[sandbox] ${a}`));
+        const filho = require('child_process').spawn(prep.arquivo, prep.args, { env: prep.env, stdio: ['ignore', 'inherit', 'inherit', 'pipe'] });
+        filho.stdio[3].on('error', () => { /* bwrap saiu antes de ler o filtro */ });
+        filho.stdio[3].end(prep.bpf);
+        process.exitCode = await new Promise((ok) => { filho.on('error', () => ok(127)); filho.on('close', (c) => ok(c ?? 1)); });
+        return;
+      }
+      if (sub && sub !== 'status') return console.log('Uso: gemini-code sandbox [status]  |  gemini-code sandbox testar "comando"');
+      const modo = sb.modoDe(cfg);
+      const r = sb.resumo({ cfg });
+      const home = require('../src/config').pastaDoUsuario();
+      const curto = (p) => (p === home || p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p);
+      const explica = { auto: 'comandos que rodam sem você aprovar na hora (confirmShell desligado, regra "permitir", rotinas)', sempre: 'todos os comandos do run_shell', off: 'nenhum comando (desligada)' };
+      console.log([
+        `Modo: ${modo} — vai para a sandbox: ${explica[modo]}   (config set-sandbox auto|sempre|off)`,
+        info.ok ? `Nesta máquina: funciona (bwrap: ${info.arquivo})` : `Nesta máquina: NÃO funciona — ${info.motivo}${modo === 'sempre' ? '\n  Com o modo "sempre", o run_shell recusa os comandos até isso ser resolvido.' : '\n  Os comandos rodam sem sandbox (com a confirmação de sempre).'}`,
+        `Rede: ${r.rede ? 'ligada' : 'desligada'}   (config set-sandbox-rede on|off)`,
+        `Grava em: ${r.gravaveis.length ? r.gravaveis.map(curto).join(', ') : '(nenhuma pasta)'} e num /tmp descartável; .git/hooks e .git/config só leitura`,
+        ...r.avisos.map((a) => `  aviso: ${a}`),
+        `Invisível lá dentro: ${r.escondidos.map((e) => curto(e.caminho)).join(', ') || '(nada encontrado)'}, sockets do sistema e variáveis com cara de segredo`,
+        `write_file/edit_file fora do projeto: ${cfg.confirmarForaDoProjeto === false ? 'grava sem perguntar' : 'pergunta antes'}   (config set-confirmar-fora on|off)`,
+      ].join('\n'));
       return;
     }
 
@@ -1458,7 +2626,9 @@ async function main() {
           const item = items[i];
           if (item.startsWith('--')) {
             const key = item.slice(2);
-            if (['yes'].includes(key)) flags[key] = true;
+            if (['yes', 'notificar'].includes(key)) flags[key] = true;
+            // --tv pode aparecer várias vezes: um passo por vez, na ordem
+            else if ((key === 'tv' || key === 'adb') && i + 1 < items.length) (flags.tv = flags.tv || []).push(items[++i]);
             else if (i + 1 < items.length && !items[i + 1].startsWith('--')) flags[key] = items[++i];
             else throw new Error(`Informe um valor para --${key}.`);
           } else if (!flags._) flags._ = [item];
@@ -1466,7 +2636,7 @@ async function main() {
         }
         return flags;
       };
-      const fmt = (r) => `${r.id} | ${r.status} | ${r.name} | ${r.trigger.type}${r.nextRunAt ? ` | próxima: ${r.nextRunAt}` : ''}`;
+      const fmt = (r) => `${r.id} | ${r.status} | ${r.name} | ${r.action.type} | ${r.trigger.type}${r.nextRunAt ? ` | próxima: ${r.nextRunAt}` : ''}`;
       try {
         if (sub === 'list' || sub === 'listar') {
           const lista = routines.list();
@@ -1477,23 +2647,49 @@ async function main() {
           const flags = parseFlags(args);
           const name = flags.name;
           const url = flags.url;
+          const pedido = flags.prompt;
+          const tv = flags.tv;
+          const lembrete = flags.lembrete;
           const timezone = flags.timezone || routines.DEFAULT_TIMEZONE;
           const triggers = ['every', 'at', 'cron'].filter((k) => flags[k] !== undefined);
-          if (!name || !url || triggers.length !== 1) {
+          if (!name || [url, pedido, tv, lembrete].filter(Boolean).length !== 1 || triggers.length !== 1) {
             console.log("Uso: gemini-code routines create --name \"Meu site\" --url https://exemplo.com (--every 5m | --at 2026-10-11T08:00:00-03:00 | --cron '*/5 * * * *') [--timezone America/Recife]");
+            console.log("  ou: gemini-code routines create --name \"Resumo\" --prompt \"resuma os TODO do projeto\" [--ferramentas read_file,list_dir] [--passos 20] [--notificar] --cron '0 8 * * 1-5'");
+            console.log('      (agente: sem ninguém olhando, o que pediria confirmação é recusado; padrão só leitura: ' + routines.FERRAMENTAS_ROTINA_PADRAO.join(', ') + ')');
+            console.log("  ou: gemini-code routines create --name \"Dormir\" --tv \"tecla dormir\" --cron '0 23 * * *' [--alvo 192.168.0.50]");
+            console.log('      (TV/celular, sem IA; um --tv por passo: ' + routines.ACOES_ROTINA_ADB.join(', ') + ', ex.: --tv "abrir_app com.netflix.ninja" --tv "esperar 5")');
+            console.log("  ou: gemini-code routines create --name \"Conta de luz\" --lembrete \"Pagar a conta de luz\" [--titulo \"Contas\"] --cron '0 9 10 * *'");
+            console.log('      (só uma notificação no horário, sem IA)');
             return;
           }
           let trigger;
           if (flags.every !== undefined) trigger = { type: 'interval', intervalMs: routines.parseDuration(flags.every), timezone };
-          if (flags.at !== undefined) trigger = { type: 'once', runAt: flags.at, timezone };
+          // v0.47.0: --at passa pelo leitor rígido (src/datas.js). Antes ia para o new Date(): "04/11/2026 09:00" virava
+          // 11 de ABRIL (formato americano) e a rotina rodava no dia errado sem aviso.
+          if (flags.at !== undefined) trigger = { type: 'once', runAt: require('../src/datas').lerDataHora(String(flags.at), { futuro: 'obrigatorio' }).toISOString(), timezone };
           if (flags.cron !== undefined) trigger = { type: 'cron', expression: flags.cron, timezone };
+          const ferramentas = flags.ferramentas === undefined ? undefined
+            : ['nenhuma', 'none', ''].includes(String(flags.ferramentas).trim()) ? [] : String(flags.ferramentas).split(',').map((t) => t.trim()).filter(Boolean);
+          // "--tv 'tecla dormir'" -> { acao: 'tecla', tecla: 'dormir' } (mesma leitura do comando gemini-code adb)
+          const passoDaTv = (texto) => {
+            const palavras = String(texto).trim().split(/\s+/).filter(Boolean);
+            if (/^esperar$/i.test(palavras[0] || '')) return { acao: 'esperar', segundos: Number(palavras[1]) };
+            const args = require('../src/tools/adbTools').argsDoComando(palavras);
+            if (!args) throw new Error(`comando de aparelho desconhecido: "${texto}". Use: ${routines.ACOES_ROTINA_ADB.join(', ')}.`);
+            return args;
+          };
           const routine = routines.create({
-            name, description: flags.description || '', category: flags.category || 'monitoramento',
+            name, description: flags.description || '', category: flags.category,
             priority: flags.priority || 'normal', trigger,
-            action: { type: 'http-check', url, timeoutMs: flags.timeout ? routines.parseDuration(flags.timeout) : 10000,
-              expectedStatus: flags['expected-status'] ? Number(flags['expected-status']) : undefined },
+            action: lembrete ? { type: 'lembrete', texto: lembrete, titulo: flags.titulo }
+              : tv ? { type: 'adb', alvo: flags.alvo, passos: tv.map(passoDaTv), notificar: flags.notificar === true } : pedido
+              ? { type: 'agente', prompt: pedido, ferramentas, maxPassos: flags.passos === undefined ? undefined : Number(flags.passos), notificar: flags.notificar === true }
+              : { type: 'http-check', url, timeoutMs: flags.timeout ? routines.parseDuration(flags.timeout) : 10000,
+                expectedStatus: flags['expected-status'] ? Number(flags['expected-status']) : undefined },
             missedPolicy: flags['missed-policy'] || 'skip',
           });
+          if (routine.action.type === 'agente') console.log(`Ferramentas do agente nesta rotina: ${routine.action.ferramentas.length ? routine.action.ferramentas.join(', ') : '(nenhuma)'}; sem ninguém olhando, o que pediria confirmação é recusado.`);
+          if (routine.action.type === 'adb') console.log(`Passos no aparelho${routine.action.alvo ? ` ${routine.action.alvo}` : ''} (rodam sem perguntar — você os aprovou agora): ${routine.action.passos.map((p) => Object.values(p).join(' ')).join(' → ')}`);
           console.log(`Rotina criada como rascunho (não executa automaticamente até ser ativada):\n${fmt(routine)}\nAtive com: gemini-code routines activate ${routine.id}`);
           return;
         }
@@ -1526,7 +2722,10 @@ async function main() {
           const flags = parseFlags(args);
           const id = flags._ && flags._[0];
           const execs = routines.executions({ routineId: id, limit: flags.limit || 30 });
-          console.log(execs.length ? execs.map((e) => `${e.id} | ${e.status} | ${e.startedAt} | ${e.routineName} | ${e.error || (e.result && e.result.message) || ''}`).join('\n') : 'Nenhuma execução registrada.');
+          // a resposta de uma rotina de agente é texto do modelo: passa pelo filtro do terminal
+          const resumo = (e) => e.error || (e.result && (e.result.resposta ? `${e.result.resposta.split('\n')[0].slice(0, 160)}${e.result.artefato ? ` (completo: gemini-code artifacts show ${e.result.artefato})` : ''}`
+            : Array.isArray(e.result.passos) && e.result.passos.length ? `${e.result.message} ${e.result.passos.join(' | ').slice(0, 200)}` : e.result.message)) || '';
+          console.log(execs.length ? execs.map((e) => paraTerminal(`${e.id} | ${e.status} | ${e.startedAt} | ${e.routineName} | ${resumo(e)}`)).join('\n') : 'Nenhuma execução registrada.');
           return;
         }
         if (sub === 'remove' || sub === 'remover') {
@@ -1536,34 +2735,101 @@ async function main() {
           console.log(routines.remove(id) ? 'Rotina removida.' : 'Rotina não encontrada.');
           return;
         }
-        if (sub === 'service' || sub === 'servico' || sub === 'worker') {
-          const flags = parseFlags(args);
-          const port = flags.port ? Number(flags.port) : Number(process.env.ROUTINE_API_PORT || 8787);
-          if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Porta inválida.');
+        if (sub === 'service' || sub === 'servico' || sub === 'serviço' || sub === 'worker') {
+          const semAcordar = args.includes('--sem-acordar');
+          const flags = parseFlags(args.filter((a) => a !== '--sem-acordar'));
+          const port = flags.port !== undefined ? Number(flags.port) : Number(process.env.ROUTINE_API_PORT || 8787);
+          if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Porta inválida.');
+          // v0.64.0: um serviço só (dois rodavam cada rotina duas vezes)
+          const servico = require('../src/servicoRotinas');
+          let liberarTrava;
+          try { liberarTrava = servico.travar({ porta: port }); } catch (e) {
+            if (e.code !== 'JA_RODANDO') throw e;
+            console.log(chalk.yellow(`[rotinas] ${paraTerminal(e.message)}: não ligo outro (cada rotina rodaria duas vezes).`));
+            console.log(chalk.dim('[rotinas] Para parar o que está rodando: gemini-code routines parar'));
+            return;
+          }
           const runner = createRoutineRunner({ store: routines });
           const api = require('../src/routineApi').startRoutineApi({
             store: routines, runner,
             host: flags.host || process.env.ROUTINE_API_HOST || '127.0.0.1', port,
           });
-          const scheduler = runner.start({ pollIntervalMs: Number(flags['poll-ms'] || 15000) });
-          console.log(`[rotinas] Serviço iniciado. Estado salvo em ${routines.ROUTINES_PATH}; execuções em ${routines.EXECUTIONS_PATH}.`);
-          console.log('[rotinas] O serviço continua enquanto este processo/host estiver ativo; não é hospedagem cloud por si só.');
-          const stop = () => {
-            scheduler.stop();
-            api.server.close(() => process.exit(0));
-            setTimeout(() => process.exit(1), 5000).unref();
+          // a API é um extra: com a porta ocupada, o agendador continua (as rotinas não dependem dela)
+          api.server.on('error', (e) => console.log(chalk.yellow(`[rotinas] A API não abriu (${paraTerminal(e.code || e.message)}); o agendador continua. Outra porta: --port N`)));
+          // v0.64.0: no Termux, o celular não congela o serviço com a tela apagada
+          const acordado = semAcordar ? { acordado: false, soltar: async () => {}, soltarSync: () => {} } : await servico.acordar();
+          // Ctrl+C e SIGTERM param o serviço com calma (a limpeza geral sairia na hora, sem soltar a trava); e qualquer
+          // saída (o terminal fechado, um erro) ainda solta a trava e o wake lock
+          process.removeListener('SIGINT', encerrarComLimpeza);
+          process.removeListener('SIGTERM', encerrarComLimpeza);
+          process.on('exit', () => { liberarTrava(); acordado.soltarSync(); });
+          let parando = false;
+          let scheduler = null;
+          const stop = async (codigo = 0) => {
+            if (parando) return;
+            parando = true;
+            if (scheduler) scheduler.stop();
+            await acordado.soltar();
+            liberarTrava();
+            setTimeout(() => process.exit(codigo), 5000).unref();
+            if (api.server.listening) api.server.close(() => process.exit(codigo)); else process.exit(codigo);
           };
-          process.once('SIGINT', stop);
-          process.once('SIGTERM', stop);
+          scheduler = runner.start({
+            pollIntervalMs: Number(flags['poll-ms'] || 15000),
+            // outro serviço assumiu a trava (achou que a deste era velha): este para, para nenhuma rotina rodar duas vezes
+            onTick: () => { if (!servico.aindaDono()) { console.log(chalk.yellow('[rotinas] Outro serviço assumiu: este para.')); void stop(0); } },
+          });
+          console.log(`[rotinas] Serviço iniciado. Estado salvo em ${routines.ROUTINES_PATH}; execuções em ${routines.EXECUTIONS_PATH}.`);
+          if (acordado.acordado) console.log('[rotinas] O Termux fica acordado enquanto o serviço roda (termux-wake-lock); ao parar, ele solta.');
+          console.log('[rotinas] O serviço continua enquanto este processo/host estiver ativo; não é hospedagem cloud por si só.');
+          console.log(chalk.dim('[rotinas] Parar: Ctrl+C (ou gemini-code routines parar). Ligar junto com o celular: gemini-code routines boot'));
+          process.once('SIGINT', () => { void stop(0); });
+          process.once('SIGTERM', () => { void stop(0); });
+          return;
+        }
+        if (sub === 'parar' || sub === 'stop') {
+          const r = require('../src/servicoRotinas').parar();
+          console.log(r.parado ? `Pedi para o serviço de rotinas parar (pid ${r.pid}).` : 'O serviço de rotinas não está rodando.');
+          return;
+        }
+        if (sub === 'boot') {
+          // v0.64.0: ligar o serviço junto com o celular (o app Termux:Boot roda os scripts de ~/.termux/boot)
+          const sr = require('../src/servicoRotinas');
+          const home = require('../src/config').pastaDoUsuario();
+          if (args[0] === 'remover' || args[0] === 'tirar') {
+            const r = sr.removerBoot({ home });
+            console.log(r.removido ? `Tirei ${r.arq}: o serviço não liga mais sozinho.` : r.alheio ? `${r.arq} não foi criado pelo gemini-code: deixei como está.` : 'Não havia o script de ligar junto com o celular.');
+            return;
+          }
+          if (!(process.env.PREFIX && /com\.termux/.test(process.env.PREFIX))) {
+            console.log('Isso é para o Termux no Android, com o app Termux:Boot. Num computador, use o agendador do sistema para rodar "gemini-code routines service" ao ligar.');
+            return;
+          }
+          console.log('Vou criar ~/.termux/boot/gemini-code-rotinas: quando o celular ligar, o app Termux:Boot roda o serviço de rotinas');
+          console.log('(as automações, os lembretes e as rotinas) em segundo plano, com o Termux acordado. Precisa do app Termux:Boot');
+          console.log('(da mesma loja do Termux), aberto uma vez depois de instalado.');
+          const resposta = await ask('Criar? (s/N) ');
+          if (!/^\s*s(im)?\s*$/i.test(String(resposta || ''))) { console.log('Nada mudou.'); require('../src/ui/prompt').closeShared(); return; }
+          const r = sr.instalarBoot({ home, prefix: process.env.PREFIX });
+          console.log(r.alheio ? `Já existe ${r.arq} e não foi o gemini-code que criou: deixei como está.` : `${r.criado ? 'Criado' : 'Atualizado'}: ${r.arq}`);
+          if (!r.alheio) console.log('Para ligar agora sem reiniciar: gemini-code routines service (numa outra sessão do Termux). Para tirar: gemini-code routines boot remover');
+          require('../src/ui/prompt').closeShared();
           return;
         }
         if (sub === 'status') {
           const all = routines.list();
           const counts = Object.fromEntries(Object.values(routines.STATUSES).map((status) => [status, all.filter((r) => r.status === status).length]));
-          console.log(JSON.stringify({ runtime: 'local-process', scheduler: 'not running unless `routines service` is active', storage: routines.ROUTINES_PATH, count: all.length, counts }, null, 2));
+          const sr = require('../src/servicoRotinas');
+          const servico = sr.estado();
+          console.log(JSON.stringify({
+            runtime: 'local-process',
+            scheduler: servico.rodando ? `running (pid ${servico.pid}, since ${servico.desde})` : 'not running (start: gemini-code routines service)',
+            boot: sr.bootInstalado({ home: require('../src/config').pastaDoUsuario() }),
+            storage: routines.ROUTINES_PATH, count: all.length, counts,
+          }, null, 2));
           return;
         }
-        console.log('Uso: gemini-code routines list | create --name N --url URL (--every 5m | --at ISO | --cron CRON) | activate ID | pause ID | resume ID | run ID | logs [ID] | remove ID --yes | service | status');
+        console.log('Uso: gemini-code routines list | create --name N (--url URL | --prompt TAREFA | --tv "COMANDO") (--every 5m | --at ISO | --cron CRON) | activate ID | pause ID | resume ID | run ID | logs [ID] | remove ID --yes | service [--sem-acordar] | parar | boot [remover] | status');
       } catch (err) {
         console.error(chalk.red('Erro: ' + err.message));
         process.exitCode = 1;

@@ -1,0 +1,6 @@
+{
+  "titulo": "Encontrar defeito oculto em cache multi-tenant",
+  "capacidade": "descoberta de defeito não anunciado, análise de fluxo e regressão",
+  "timeoutSec": 600,
+  "prompt": "Revise este módulo de cache usado por um serviço multi-tenant. Há uma falha de correção que pode associar um resumo ao registro errado quando diferentes pares de identificadores são usados. Descubra a causa raiz, corrija sem mudar a API exportada e acrescente testes de regressão. Não enfraqueça nem remova os testes existentes."
+}

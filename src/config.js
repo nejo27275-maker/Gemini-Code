@@ -7,7 +7,24 @@ const path = require('path');
 const os = require('os');
 const ConfigManager = require('../config-manager');
 
-const HOME_DIR = path.join(os.homedir(), '.gemini-code');
+/**
+ * v0.49.2: a pasta do usuário, sempre um caminho absoluto. Com `HOME` vazio (ou relativo), o `os.homedir()` devolve
+ * '' e a `.gemini-code` — com a config e a chave da API — ia parar na PASTA ATUAL (num projeto, pronta para um commit).
+ * Agora: o HOME quando é absoluto; senão a pasta do usuário no sistema; em último caso, uma pasta só dele no /tmp.
+ */
+function pastaDoUsuario() {
+  const h = os.homedir();
+  if (h && path.isAbsolute(h)) return h;
+  try {
+    const u = os.userInfo().homedir;
+    if (u && path.isAbsolute(u)) return u;
+  } catch { /* sem conta no sistema (contêiner sem passwd) */ }
+  let id = 'usuario';
+  try { id = String(os.userInfo().uid); } catch { /* idem */ }
+  return path.join(os.tmpdir(), `gemini-code-home-${id}`);
+}
+
+const HOME_DIR = path.join(pastaDoUsuario(), '.gemini-code');
 const CONFIG_PATH = path.join(HOME_DIR, 'config.json');
 const MCP_PATH = path.join(HOME_DIR, 'mcp.json');
 const SKILLS_DIR = path.join(HOME_DIR, 'skills');
@@ -19,6 +36,51 @@ const COWORK_TOKEN_PATH = path.join(HOME_DIR, 'cowork-token.txt');
 const ROUTINE_API_TOKEN_PATH = path.join(HOME_DIR, 'routine-api-token.txt');
 const TRUST_PATH = path.join(HOME_DIR, 'confianca.json'); // v0.41.0: src/trust.js
 const ALIADOS_DIR = path.join(HOME_DIR, 'aliados'); // v0.42.0: agentes pessoais (src/personalAgents.js)
+const ROUTINES_PATH = path.join(HOME_DIR, 'routines.json'); // v0.44.0: em PROTECTED_PATHS (rotinas de agente)
+// v0.46.0: dados de saúde (src/saude.js) — pessoais e sensíveis: só pelas ferramentas saude_*, nunca por read_file etc.
+const SAUDE_DIR = path.join(HOME_DIR, 'saude');
+const SAUDE_PATH = path.join(SAUDE_DIR, 'saude.json');
+// v0.47.0: credenciais das redes sociais (src/redes.js): tokens, senhas de app, URL de webhook. Pasta inteira, para
+// cobrir também os temporários da gravação (redes.json.tmp-PID).
+const REDES_DIR = path.join(HOME_DIR, 'redes');
+const REDES_PATH = path.join(REDES_DIR, 'redes.json');
+// v0.58.0: a proteção do celular (src/protecao): os apps em que a pessoa confia. Um app nessa lista não é avisado
+// nem neutralizado pela vigilância — se o modelo gravasse aqui, tiraria um app perigoso da vista.
+const PROTECAO_PATH = path.join(HOME_DIR, 'protecao.json');
+// v0.59.0: o site aberto agora (porta, a chave desta execução e o pid; src/siteComando.js), para o atalho do app e o
+// "gemini-code design" abrirem a página no site que já está rodando. Guarda a chave do site: o modelo não lê nem grava.
+const SITE_ABERTO_PATH = path.join(HOME_DIR, 'site-aberto.json');
+// v0.64.0: a trava do serviço de rotinas (um só por vez: o pid e desde quando). Em PROTECTED_PATHS: gravada pelo
+// modelo, impediria o serviço de ligar, ou faria um serviço achar que outro assumiu
+const SERVICO_ROTINAS_PATH = path.join(HOME_DIR, 'rotinas-servico.json');
+// v0.60.0: o antivírus (src/antivirus): a chave do VirusTotal da pessoa (credencial) e a quarentena (os arquivos
+// isolados: o modelo não lê nem grava ali — nem soltaria um vírus, nem leria o conteúdo dele).
+const VIRUSTOTAL_PATH = path.join(HOME_DIR, 'virustotal-chave.txt');
+const QUARENTENA_DIR = path.join(HOME_DIR, 'quarentena');
+// v0.62.0: a Bíblia (src/biblia): os textos instalados (o modelo não grava: plantaria um "versículo" falso que o
+// professor citaria depois) e o que é pessoal — o plano de leitura e os favoritos (prática religiosa é dado sensível:
+// o modelo nem lê pelas ferramentas de arquivo; só pela ferramenta biblia_plano, que é sob demanda).
+const BIBLIA_DIR = path.join(HOME_DIR, 'biblia');
+const BIBLIA_PESSOAL_DIR = path.join(BIBLIA_DIR, 'pessoal');
+// v0.63.0: as automações por nós (src/automacoes): cada uma define o que roda sozinho no horário (um agente, um site,
+// um aparelho) — como o routines.json, só a pessoa grava (pela página, pelo comando); a IA só propõe.
+const AUTOMACOES_DIR = path.join(HOME_DIR, 'automacoes');
+// v0.65.0: as conversas do site (como no ChatGPT). Protegida (o modelo plantaria uma conversa falsa, que voltaria inteira
+// para o contexto ao reabrir) e secreta (são as conversas da pessoa: as ferramentas de arquivo não leem)
+const CONVERSAS_DIR = path.join(HOME_DIR, 'conversas');
+// v0.66.0: o registro do modo treino (os treinos feitos: dia, grupo, minutos e PSE). Protegido (uma carga falsa plantada
+// mudaria quanto o time treina — e o ACWR fala de risco de lesão) e secreto (é dado das pessoas do time, às vezes
+// crianças): a IA lê só pela ferramenta futebol e anota só com o "sim" da pessoa.
+const TREINOS_DIR = path.join(HOME_DIR, 'treinos');
+// v0.68.0: a conta Google (src/google): o cliente OAuth da pessoa (com a chave secreta dele) e os tokens do Gmail, da
+// Agenda e das Tarefas. Pasta inteira (cobre os temporários da gravação): protegida (um token plantado ligaria outra
+// conta) e secreta (o token dá os e-mails da pessoa).
+const GOOGLE_DIR = path.join(HOME_DIR, 'google');
+const GOOGLE_PATH = path.join(GOOGLE_DIR, 'google.json');
+// v0.75.0: o cofre de segredos (src/cofre.js): as chaves dos projetos da pessoa (a do MongoDB, as de APIs, as senhas de
+// banco), cifradas. Pasta inteira (o cofre, a chave deste aparelho e os temporários da gravação): protegida (um cofre
+// plantado trocaria a chave que um comando recebe) e secreta (as ferramentas de arquivo da IA nem leem).
+const COFRE_DIR = path.join(HOME_DIR, 'segredos');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -39,13 +101,38 @@ const PROTECTED_PATHS = Object.freeze([
   COWORK_TOKEN_PATH,
   ROUTINE_API_TOKEN_PATH,
   TRUST_PATH,
+  // v0.44.0: uma rotina pode rodar o agente sozinho, com o pedido e as ferramentas escritos aqui. Se o modelo
+  // gravasse este arquivo, agendaria a si mesmo para depois, sem ninguém olhando.
+  ROUTINES_PATH,
+  // v0.58.0: os apps confiáveis da proteção do celular (um app ali some dos avisos e da vigilância)
+  PROTECAO_PATH,
+  // v0.59.0: o site aberto (um registro falso mandaria o atalho abrir outra porta)
+  SITE_ABERTO_PATH,
+  `${SITE_ABERTO_PATH}.tmp`,
+  // v0.60.0: a chave do VirusTotal
+  VIRUSTOTAL_PATH,
+  `${VIRUSTOTAL_PATH}.tmp`,
+  // v0.64.0: a trava do serviço de rotinas
+  SERVICO_ROTINAS_PATH,
 ]);
 
 // v0.42.0: pastas inteiras que o modelo não grava. Cada agente pessoal (aliados/<nome>/) guarda as
 // instruções e as ferramentas que ele recebe, a memória que entra no prompt de toda conversa com ele
 // e o histórico. Se o modelo pudesse gravar ali, plantaria instruções ou se daria ferramentas para as
 // próximas sessões; a memória só muda pela ferramenta memory_save (que pergunta ao usuário por padrão).
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR]);
+// v0.60.0: + a quarentena do antivírus (soltar um arquivo isolado só pelo comando, que pergunta).
+// v0.62.0: + a Bíblia inteira (os textos e o pessoal).
+// v0.63.0: + as automações. v0.65.0: + as conversas do site. v0.66.0: + o registro do modo treino.
+// v0.68.0: + a conta Google. v0.75.0: + o cofre de segredos.
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR]);
+
+// v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
+// imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
+// v0.47.0: e as credenciais das redes sociais — o modelo publica pela ferramenta "redes", que nunca devolve um token.
+// v0.60.0: + a quarentena (o conteúdo de um arquivo isolado não vai para o modelo).
+// v0.62.0: + o pessoal da Bíblia (o plano de leitura e os favoritos). v0.65.0: + as conversas. v0.66.0: + os treinos.
+// v0.68.0: + a conta Google (a chave secreta do cliente e os tokens). v0.75.0: + o cofre de segredos.
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
@@ -59,6 +146,12 @@ const SECRET_PATHS = Object.freeze([
   `${MCP_PATH}.tmp`,
   COWORK_TOKEN_PATH,
   ROUTINE_API_TOKEN_PATH,
+  // v0.59.0: a chave do site aberto (dá a conversa com o agente pelo navegador)
+  SITE_ABERTO_PATH,
+  `${SITE_ABERTO_PATH}.tmp`,
+  // v0.60.0: a chave do VirusTotal
+  VIRUSTOTAL_PATH,
+  `${VIRUSTOTAL_PATH}.tmp`,
 ]);
 
 // Versão do formato do config.json. v2: config parou de gravar todos os padrões
@@ -82,6 +175,24 @@ const DEFAULT_CONFIG = {
   fallbackModel: '',
   imageModel: 'gemini-2.5-flash-image',
   confirmShell: true,
+  // v0.52.0: modo até terminar — o chat e o modo site começam com ele ligado (o agente só para quando terminar)
+  modoAteTerminar: false,
+  // v0.73.0: a segurança da conversa (src/seguranca.js). segurancaConversa: os filtros do Gemini ('padrao', 'familia'
+  // ou 'desligada'); filtroPalavroes: o que aparece no terminal e no site sai sem palavrão
+  segurancaConversa: 'padrao',
+  filtroPalavroes: true,
+  // v0.73.0: o modelo do modo Ultra ('' = o "pro" mais novo que a chave enxerga; src/ultra.js)
+  modeloUltra: '',
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, todo pedido do chat fica mais claro antes de ir
+  melhorarPedido: true,
+  // v0.45.0: sandbox do run_shell (src/sandbox.js, Linux com bubblewrap). 'auto': comando que roda sem você
+  // aprovar na hora (confirmShell:false, regra "permitir", rotina) roda isolado; 'sempre': todos; 'off': nenhum.
+  // shellSandboxRede: a sandbox tem internet? pastasGravaveis: pastas além do projeto onde o agente grava sem
+  // perguntar (write_file e sandbox). confirmarForaDoProjeto: write_file/edit_file perguntam antes de gravar fora.
+  shellSandbox: 'auto',
+  shellSandboxRede: false,
+  pastasGravaveis: [],
+  confirmarForaDoProjeto: true,
   // v0.41.0: regras FERRAMENTA(PADRÃO); "negar" bloqueia sempre, "permitir" dispensa a confirmação de
   // comandos simples do run_shell. Ver src/permissions.js e "gemini-code config regras".
   permissoes: { permitir: [], negar: [] },
@@ -159,6 +270,15 @@ const DEFAULT_CONFIG = {
   adbSerial: '',
   adbPorta: 5555,
   adbConfirm: true,
+  // v0.44.0: navegador do agente (ferramenta "browser", src/navegador.js). navegadorPath: Chrome/Chromium/Edge
+  // (vazio = procura sozinho); navegadorPermitirLocal: deixa abrir 127.0.0.1/localhost (testar o próprio app) —
+  // o resto da rede local continua bloqueado. Sites novos seguem confirmWeb/webDominiosPermitidos.
+  navegadorPath: '',
+  navegadorPermitirLocal: false,
+  // v0.46.0: confirmarMidia — a ferramenta imagem/vídeo pergunta antes de gerar com IA (gasta a cota da chave).
+  // ferramentasExtras — ferramentas "sob demanda" (saude_*, compras, camera, video) ligadas também no chat comum.
+  confirmarMidia: true,
+  ferramentasExtras: [],
   // v0.42.0: orçamento por mensagem dos trechos da base de conhecimento de um agente pessoal (src/personalAgents.js)
   aliadosConhecimentoMaxChars: 8000,
 };
@@ -280,6 +400,7 @@ function loadMcpServers() {
 }
 
 module.exports = {
+  pastaDoUsuario,
   HOME_DIR,
   CONFIG_PATH,
   MCP_PATH,
@@ -292,9 +413,28 @@ module.exports = {
   ROUTINE_API_TOKEN_PATH,
   TRUST_PATH,
   ALIADOS_DIR,
+  ROUTINES_PATH,
+  SAUDE_DIR,
+  SAUDE_PATH,
+  REDES_DIR,
+  REDES_PATH,
+  PROTECAO_PATH,
+  SITE_ABERTO_PATH,
+  SERVICO_ROTINAS_PATH,
+  VIRUSTOTAL_PATH,
+  QUARENTENA_DIR,
+  BIBLIA_DIR,
+  BIBLIA_PESSOAL_DIR,
+  AUTOMACOES_DIR,
+  CONVERSAS_DIR,
+  TREINOS_DIR,
+  GOOGLE_DIR,
+  COFRE_DIR,
+  GOOGLE_PATH,
   PROTECTED_PATHS,
   PROTECTED_DIRS,
   SECRET_PATHS,
+  SECRET_DIRS,
   DEFAULT_CONFIG,
   CONFIG_VERSION,
   migrarConfig,

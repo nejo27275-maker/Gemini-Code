@@ -120,9 +120,10 @@ test('skills list avisa quando não há nenhuma skill instalada', () => {
   assert.match(stdout, /Nenhuma skill em/);
 });
 
-test('design, media, voice e agent sem subcomando mostram o uso, sem quebrar', () => {
+// v0.59.0: "gemini-code design" sozinho abre o criador de design (o site); o uso fica em "design ajuda"
+test('design ajuda, media, voice e agent sem subcomando mostram o uso, sem quebrar', () => {
   for (const [args, esperado] of [
-    [['design'], /Uso: gemini-code design/],
+    [['design', 'ajuda'], /Uso: gemini-code design/],
     [['media'], /Uso: gemini-code media/],
     [['voice'], /Uso: gemini-code voice/],
     [['agent'], /Uso: gemini-code agent run/],

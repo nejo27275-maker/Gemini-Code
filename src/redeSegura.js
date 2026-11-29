@@ -7,6 +7,7 @@
 'use strict';
 
 const dns = require('dns');
+const net = require('net');
 const http = require('http');
 const https = require('https');
 const zlib = require('zlib');
@@ -55,6 +56,12 @@ function fetchComDnsFixado(url, { headers = {}, signal, permitirPrivado = false,
     const u = new URL(url);
     const modulo = u.protocol === 'https:' ? https : u.protocol === 'http:' ? http : null;
     if (!modulo) return reject(new Error(`protocolo não suportado: ${u.protocol}`));
+    // v0.63.0: um IP escrito na URL não passa pelo `lookup` (o Node conecta direto nele), então confere aqui também.
+    // Antes só os chamadores (rotinas, web_fetch) faziam essa checagem; agora ninguém depende de lembrar dela.
+    const literal = u.hostname.replace(/^\[|\]$/g, '');
+    if (!permitirPrivado && net.isIP(literal) && require('./routineRunner').privateAddress(literal)) {
+      return reject(erroPrivado(u.hostname, literal));
+    }
     let req;
     try {
       req = modulo.request(u, {
