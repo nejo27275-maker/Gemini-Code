@@ -33,6 +33,31 @@ function renderCase(item) {
     '<button data-action="referred" data-id="' + escapeHtml(item.id) + '">Encaminhado</button>',
     '<button data-action="not_substantiated" data-id="' + escapeHtml(item.id) + '" class="quiet">Não confirmado</button>'
   ];
+  const auditStatus = item.auditIntegrity === 'verified'
+    ? 'Trilha íntegra'
+    : item.auditIntegrity === 'invalid'
+      ? 'ATENÇÃO: trilha alterada'
+      : 'Histórico anterior sem trilha verificável';
+  const evidenceStatus = item.evidenceIntegrity === 'verified'
+    ? 'Registros de fontes íntegros'
+    : item.evidenceIntegrity === 'invalid'
+      ? 'ATENÇÃO: metadados de fonte alterados'
+      : 'Fontes antigas sem impressão digital';
+  const auditLabels = {
+    case_created: 'Caso registrado',
+    case_updated: 'Caso atualizado',
+    legacy_import: 'Importação de registro antigo'
+  };
+  const auditTrail = Array.isArray(item.auditTrail) ? item.auditTrail : [];
+  const auditHtml = '<div class="integrity"><small>' + escapeHtml(auditStatus) + ' · ' +
+    escapeHtml(evidenceStatus) + '</small></div>' +
+    (auditTrail.length
+      ? '<details class="audit-details"><summary>Histórico de alterações (' + auditTrail.length + ')</summary><ol>' +
+        auditTrail.map(entry => '<li><strong>' + escapeHtml(auditLabels[entry.action] || entry.action) +
+          '</strong><small>' + escapeHtml(new Date(entry.recordedAt).toLocaleString('pt-BR')) +
+          ' · SHA-256 ' + escapeHtml(String(entry.hash || '').slice(0, 12)) + '…</small></li>').join('') +
+        '</ol></details>'
+      : '');
   if (evidence.some(source => source.url)) {
     actions.push('<button data-action="substantiated" data-id="' + escapeHtml(item.id) + '" class="quiet">Marcar fundamentado</button>');
   }
@@ -40,7 +65,7 @@ function renderCase(item) {
     '</strong><span class="state ' + escapeHtml(item.state) + '">' + escapeHtml(labels[item.state] || item.state) +
     '</span></div><p>' + escapeHtml(categories[item.category] || 'Outro') + ' · ' + escapeHtml(item.reason) +
     '</p><small>' + escapeHtml(new Date(item.createdAt).toLocaleString('pt-BR')) +
-    '</small>' + sources + '<div class="actions">' + actions.join('') + '</div></article>';
+    '</small>' + sources + auditHtml + '<div class="actions">' + actions.join('') + '</div></article>';
 }
 
 async function loadCases() {
