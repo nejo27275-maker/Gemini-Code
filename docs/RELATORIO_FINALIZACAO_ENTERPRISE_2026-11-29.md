@@ -26,7 +26,7 @@ Estado deste relatório: alterações preparadas para revisão; ainda não mescl
 
 ### Segurança local e sandbox
 - Histórico persistente de sessões passa a usar permissão padrão `0600`; permissões personalizadas continuam aceitas.
-- Arquivos temporários de escrita JSON com permissão restrita são corrigidos antes de serem reutilizados.
+- Arquivos temporários JSON agora nascem com a permissão solicitada e usam nome aleatório com criação exclusiva, sem seguir links simbólicos preexistentes.
 - Ferramentas do modelo bloqueiam gravação dentro de metadados `.git`.
 - `.git/config`, `.git/config.worktree`, `.gitconfig` e `.git-credentials` são tratados como credenciais/configuração sensível.
 - A sandbox oculta as configurações locais do Git dos processos isolados e mantém o diretório `.git` somente leitura.
