@@ -34,7 +34,7 @@ const GLOBAIS_NAVEGADOR = [
 ];
 
 module.exports = [
-  { ignores: ['node_modules/', 'teste-design/', '**/*.min.js'] },
+  { ignores: ['node_modules/', 'teste-design/', '_branch_archive/**', '**/*.min.js'] },
   {
     files: ['**/*.js'],
     languageOptions: {

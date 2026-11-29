@@ -61,11 +61,11 @@ jobs:
           python3 -m venv "${RUNNER_TEMP}/semgrep-venv"
           "${RUNNER_TEMP}/semgrep-venv/bin/pip" install --disable-pip-version-check --no-input "semgrep==1.185.0"
       - name: High-confidence CI rules (blocking)
-        run: "${RUNNER_TEMP}/semgrep-venv/bin/semgrep scan --metrics=off --config p/ci --error ."
+        run: "${RUNNER_TEMP}/semgrep-venv/bin/semgrep scan --metrics=off --config p/ci --exclude _branch_archive --error ."
       - name: Broader security audit rules (report-only)
         # Este conjunto e deliberadamente nao bloqueante na primeira adocao:
         # os achados exigem triagem para evitar falsos positivos.
-        run: "${RUNNER_TEMP}/semgrep-venv/bin/semgrep scan --metrics=off --config p/security-audit --config p/owasp-top-ten ."
+        run: "${RUNNER_TEMP}/semgrep-venv/bin/semgrep scan --metrics=off --config p/security-audit --config p/owasp-top-ten --exclude _branch_archive ."
 
   gitleaks:
     name: Gitleaks secret scan

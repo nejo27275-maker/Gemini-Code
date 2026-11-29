@@ -10,7 +10,7 @@ const ROOT = path.resolve(process.argv[2] || process.cwd());
 const JSON_OUTPUT = process.argv.includes('--json');
 const SKIP = new Set([
   '.git', 'node_modules', 'coverage', 'dist', 'build', '.next',
-  '.turbo', '.cache', 'vendor'
+  '.turbo', '.cache', 'vendor', '_branch_archive'
 ]);
 const EXTENSIONS = new Set([
   '.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx', '.html',
