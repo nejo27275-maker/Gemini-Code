@@ -75,6 +75,9 @@ for required in (
     "COMPOSITE_FRAGMENT_SHADER",
     "uSharpness",
     "setQuality",
+    "GLUtils.texImage2D",
+    "uHasImage",
+    "uImageSize",
 ):
     if required not in renderer:
         fail(f"pipeline OpenGL ES incompleto: {required}")
@@ -87,6 +90,9 @@ for required in (
     "adjustQualityIfNeeded",
     "startBenchmark",
     "RENDERMODE_WHEN_DIRTY",
+    "ImageDecoder.createSource",
+    "Intent.ACTION_OPEN_DOCUMENT",
+    "setTargetColorSpace",
 ):
     if required not in activity:
         fail(f"controle/telemetria Pro ausente: {required}")
