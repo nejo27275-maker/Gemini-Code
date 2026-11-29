@@ -280,7 +280,7 @@ function configsGitEscondidas(gravaveis = []) {
   let contagem = 0;
   const maxEntradas = 20000;
 
-  function inspecionarMarcador(marcador, raiz) {
+  function inspecionarMarcador(marcador) {
     let gitDir = null;
     try {
       const stat = fs.lstatSync(marcador);
@@ -321,7 +321,7 @@ function configsGitEscondidas(gravaveis = []) {
       if (++contagem > maxEntradas) break;
       const absoluto = path.join(caminho, entrada.name);
       if (entrada.name === '.git') {
-        inspecionarMarcador(absoluto, caminho);
+        inspecionarMarcador(absoluto);
       } else if (entrada.isDirectory() && !entrada.isSymbolicLink() && !ignorar.has(entrada.name)) {
         pendentes.push(absoluto);
       }
