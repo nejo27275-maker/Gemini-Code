@@ -42,7 +42,8 @@ Testes adicionados para o módulo e para a API HTTP: `tests/cyberWebSecurity.tes
 
 O app agora possui um motor gráfico OpenGL ES 3.0 real, limitado à própria prévia do Nítido:
 
-- Cena animada renderizada por shader GLSL ES 3.0.
+- Cena animada e imagens escolhidas pelo usuário, enviadas a uma textura GPU pelo seletor pontual do Android (sem permissão ampla de arquivos).
+- Decodificação limitada a 1600 px no lado maior e normalizada para sRGB antes do upload.
 - Framebuffer off-screen com escala interna de 55% a 100%.
 - Shader de composição com nitidez ajustável.
 - Presets Eco, Equilíbrio e Pro 100%, com persistência local.
