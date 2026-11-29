@@ -92,10 +92,17 @@ function mesclarEvidenciasAtuais(atuais, recebidas) {
   const existentes = Array.isArray(atuais) ? atuais : [];
   const porId = new Map(existentes.filter((item) => item.id).map((item) => [item.id, item]));
   const usados = new Set();
+  const fingerprintsEntrada = new Set();
   const resultado = [];
 
   for (const item of incoming) {
+    const chaveEntrada = item.label + '\\n' + item.url;
+    if (fingerprintsEntrada.has(chaveEntrada)) {
+      throw new Error('A mesma evidência foi enviada mais de uma vez.');
+    }
+    fingerprintsEntrada.add(chaveEntrada);
     if (item.id) {
+      if (usados.has(item.id)) throw new Error('Uma evidência existente foi repetida.');
       const antigo = porId.get(item.id);
       if (!antigo) throw new Error('Uma evidência existente não foi reconhecida. Atualize a página e tente novamente.');
       if (antigo.label !== item.label || antigo.url !== item.url) {
