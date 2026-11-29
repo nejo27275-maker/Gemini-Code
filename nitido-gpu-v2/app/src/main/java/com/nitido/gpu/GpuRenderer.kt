@@ -1,7 +1,9 @@
 package com.nitido.gpu
 
+import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
 import kotlin.math.max
 import kotlin.math.roundToInt
 import javax.microedition.khronos.egl.EGLConfig
@@ -48,10 +50,15 @@ class GpuRenderer(
     private var compositeProgram = 0
     private var sceneTimeLocation = -1
     private var sceneResolutionLocation = -1
+    private var sceneSourceLocation = -1
+    private var sceneImageSizeLocation = -1
+    private var sceneHasImageLocation = -1
     private var compositeTextureLocation = -1
     private var compositeTexelLocation = -1
     private var compositeSharpnessLocation = -1
     private var vertexArrayObject = 0
+    private var sourceTexture = 0
+    private var sourceBitmap: Bitmap? = null
 
     private val startedAtNs = System.nanoTime()
     private var statsWindowStartNs = startedAtNs
@@ -71,6 +78,7 @@ class GpuRenderer(
         targetHeight = 0
         framebufferReady = false
         vertexArrayObject = 0
+        sourceTexture = 0
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -86,6 +94,9 @@ class GpuRenderer(
 
             sceneTimeLocation = GLES30.glGetUniformLocation(sceneProgram, "uTime")
             sceneResolutionLocation = GLES30.glGetUniformLocation(sceneProgram, "uResolution")
+            sceneSourceLocation = GLES30.glGetUniformLocation(sceneProgram, "uSource")
+            sceneImageSizeLocation = GLES30.glGetUniformLocation(sceneProgram, "uImageSize")
+            sceneHasImageLocation = GLES30.glGetUniformLocation(sceneProgram, "uHasImage")
             compositeTextureLocation = GLES30.glGetUniformLocation(compositeProgram, "uTexture")
             compositeTexelLocation = GLES30.glGetUniformLocation(compositeProgram, "uTexel")
             compositeSharpnessLocation = GLES30.glGetUniformLocation(compositeProgram, "uSharpness")
@@ -93,6 +104,7 @@ class GpuRenderer(
             val vendor = GLES30.glGetString(GLES30.GL_VENDOR) ?: "Indisponível"
             val renderer = GLES30.glGetString(GLES30.GL_RENDERER) ?: "Indisponível"
             val version = GLES30.glGetString(GLES30.GL_VERSION) ?: "Indisponível"
+            uploadSourceBitmap()
             onRendererReady(GpuRendererInfo(vendor, renderer, version))
 
             if (surfaceWidth > 0 && surfaceHeight > 0) ensureFramebuffer()
@@ -206,12 +218,62 @@ class GpuRenderer(
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
     }
 
+    /**
+     * Must be called on the GLSurfaceView render thread.
+     * The source bitmap is uploaded once as a GPU texture and is never modified.
+     */
+    fun setSourceBitmap(bitmap: Bitmap?) {
+        val previous = sourceBitmap
+        sourceBitmap = bitmap
+        try {
+            uploadSourceBitmap()
+            if (previous != null && previous !== bitmap && !previous.isRecycled) previous.recycle()
+        } catch (failure: Exception) {
+            sourceBitmap = previous
+            throw failure
+        }
+    }
+
+    private fun uploadSourceBitmap() {
+        if (sourceTexture != 0) GLES30.glDeleteTextures(1, intArrayOf(sourceTexture), 0)
+        sourceTexture = 0
+        val bitmap = sourceBitmap ?: return
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return
+
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        sourceTexture = ids[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sourceTexture)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+    }
+
     private fun drawScene(time: Float, width: Int, height: Int) {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         GLES30.glUseProgram(sceneProgram)
         GLES30.glUniform1f(sceneTimeLocation, time)
         GLES30.glUniform2f(sceneResolutionLocation, width.toFloat(), height.toFloat())
+        val hasImage = sourceTexture != 0 && sourceBitmap?.isRecycled == false
+        GLES30.glUniform1i(sceneHasImageLocation, if (hasImage) 1 else 0)
+        if (hasImage) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, sourceTexture)
+            GLES30.glUniform1i(sceneSourceLocation, 1)
+            GLES30.glUniform2f(
+                sceneImageSizeLocation,
+                sourceBitmap!!.width.toFloat(),
+                sourceBitmap!!.height.toFloat()
+            )
+        }
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        if (hasImage) {
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        }
     }
 
     private fun drawComposite() {
@@ -279,11 +341,33 @@ class GpuRenderer(
             in vec2 vUv;
             uniform float uTime;
             uniform vec2 uResolution;
+            uniform sampler2D uSource;
+            uniform vec2 uImageSize;
+            uniform int uHasImage;
             out vec4 fragColor;
 
             void main() {
                 vec2 uv = vUv;
-                float aspect = uResolution.x / max(1.0, uResolution.y);
+                float viewAspect = uResolution.x / max(1.0, uResolution.y);
+                if (uHasImage == 1) {
+                    float imageAspect = uImageSize.x / max(1.0, uImageSize.y);
+                    vec2 imageUv = uv;
+                    if (viewAspect > imageAspect) {
+                        float displayWidth = imageAspect / viewAspect;
+                        imageUv.x = (uv.x - 0.5) / displayWidth + 0.5;
+                    } else {
+                        float displayHeight = viewAspect / imageAspect;
+                        imageUv.y = (uv.y - 0.5) / displayHeight + 0.5;
+                    }
+                    if (imageUv.x < 0.0 || imageUv.x > 1.0 || imageUv.y < 0.0 || imageUv.y > 1.0) {
+                        fragColor = vec4(0.015, 0.022, 0.035, 1.0);
+                    } else {
+                        imageUv.y = 1.0 - imageUv.y;
+                        fragColor = texture(uSource, imageUv);
+                    }
+                    return;
+                }
+                float aspect = viewAspect;
                 vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
                 float t = uTime * 0.55;
 
@@ -328,6 +412,11 @@ class GpuPreviewView(
     onStats: (GpuRenderStats) -> Unit
 ) : GLSurfaceView(context) {
     val gpuRenderer: GpuRenderer
+
+    fun setSourceBitmap(bitmap: Bitmap?) {
+        queueEvent { gpuRenderer.setSourceBitmap(bitmap) }
+        requestRender()
+    }
 
     init {
         setEGLContextClientVersion(3)
