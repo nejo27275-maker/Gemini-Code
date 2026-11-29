@@ -9,6 +9,16 @@ function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
 
+function safeEvidenceUrl(value = '') {
+  try {
+    const parsed = new URL(String(value));
+    if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) return '';
+    return parsed.href;
+  } catch {
+    return '';
+  }
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     ...options,
@@ -22,10 +32,12 @@ async function api(path, options = {}) {
 function renderCase(item) {
   const evidence = Array.isArray(item.evidence) ? item.evidence : [];
   const sources = evidence.length
-    ? '<div class="sources">' + evidence.map(source =>
-        '<span>' + escapeHtml(source.label || 'Fonte') +
-        (source.url ? ' · <a href="' + escapeHtml(source.url) + '" target="_blank" rel="noopener noreferrer">abrir fonte</a>' : '') +
-        '</span>').join('') + '</div>'
+    ? '<div class="sources">' + evidence.map(source => {
+        const safeUrl = safeEvidenceUrl(source.url);
+        return '<span>' + escapeHtml(source.label || 'Fonte') +
+          (safeUrl ? ' · <a href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">abrir fonte</a>' : '') +
+          '</span>';
+      }).join('') + '</div>'
     : '<p class="muted">Nenhuma evidência registrada.</p>';
   const actions = [
     '<button data-action="reviewing" data-id="' + escapeHtml(item.id) + '">Iniciar análise</button>',
