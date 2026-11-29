@@ -61,6 +61,14 @@ class GpuRenderer(
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        // EGL context can be recreated after the app resumes; framebuffer names
+        // from the previous context are no longer valid and must be regenerated.
+        framebuffer = 0
+        colorTexture = 0
+        targetWidth = 0
+        targetHeight = 0
+        framebufferReady = false
+
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
         GLES30.glClearColor(0.025f, 0.035f, 0.06f, 1.0f)
