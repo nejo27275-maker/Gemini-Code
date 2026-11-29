@@ -10,6 +10,7 @@ qualquer PC/Linux com Node.js.
   lê e escreve arquivos, roda comandos de shell (com confirmação, ou numa
   sandbox no Linux), e usa
   ferramentas MCP conectadas — igual ao fluxo do Claude Code.
+- **GENAIT**: `gemini-code genait "tarefa"` executa uma tarefa com alta autonomia responsável, cria checkpoint preventivo e registra um artefato. A autonomia continua limitada pelas permissões da sessão e pelas confirmações de ações sensíveis. Veja `docs/GENAIT.md`.
 - **Gemini Design** (`gemini-code design ...`): gera slides (HTML navegável +
   Markdown), documentos e imagens.
 - **Mídia** (`gemini-code media ...`): estrutura pronta para gerar vídeo
