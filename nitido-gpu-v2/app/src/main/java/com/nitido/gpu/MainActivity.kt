@@ -257,7 +257,8 @@ class MainActivity : Activity() {
         super.onResume()
         if (::gpuPreview.isInitialized) gpuPreview.onResume()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !thermalListenerRegistered) {
-            thermalListenerRegistered = powerManager.addThermalStatusListener(thermalListener)
+            powerManager.addThermalStatusListener(thermalListener)
+            thermalListenerRegistered = true
             applyThermalStatus(powerManager.currentThermalStatus)
         }
         updateDeviceTelemetry()
