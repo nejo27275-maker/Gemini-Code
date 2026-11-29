@@ -38,19 +38,26 @@ Testes adicionados para o módulo e para a API HTTP: `tests/cyberWebSecurity.tes
 - `.github/workflows/minhaia-android.yml` foi reduzido a um workflow manual legado, evitando compilações duplicadas em cada PR.
 - O workflow manual usa a ação Android Setup atual já fixada no repositório e instala explicitamente os pacotes SDK necessários.
 
-### Nítido GPU 2.26
-A inspeção encontrou referências a um `ScalerService` ausente, textos Kotlin com aspas inválidas e jobs que chamavam seis scripts de teste inexistentes. A implementação presente era apenas uma interface parcial, não um otimizador GPU funcional.
+### Nítido GPU Pro 3.0
 
-Correções:
-- Aspas Kotlin corrigidas em `Hint.kt`.
-- O manifesto e o atalho rápido não declaram nem chamam mais o serviço inexistente.
-- A tela, o nome do pacote e o atalho identificam o app como protótipo e não prometem FPS, escalonamento, shaders ou otimização real.
-- Removidas permissões de sobreposição, notificação, captura/MediaProjection e acessibilidade que não eram usadas pela interface demonstrativa.
-- Criado `nitido-gpu-v2/tests/validate_prototype.py` para validar manifesto, recursos e contratos básicos.
-- Os dois workflows do Nítido agora executam essa validação e tentam gerar APK debug, em vez de chamar testes inexistentes.
-- Criado `nitido-gpu-v2/README.md` com requisitos, comandos e limites do estado atual.
+O app agora possui um motor gráfico OpenGL ES 3.0 real, limitado à própria prévia do Nítido:
 
-O arquivo `nitido-gpu-v2_26-ci.zip` e os fragmentos base64 existentes não formam um arquivo ZIP completo verificável; eles não foram usados como fonte de código.
+- Cena animada renderizada por shader GLSL ES 3.0.
+- Framebuffer off-screen com escala interna de 55% a 100%.
+- Shader de composição com nitidez ajustável.
+- Presets Eco, Equilíbrio e Pro 100%, com persistência local.
+- Modo de qualidade adaptativa baseado no tempo de quadro da janela.
+- Proteção térmica usando o estado reportado pelo Android; escala reduzida em estado severo.
+- FPS do laço OpenGL, métricas de quadro e GPU_DURATION quando o Android 12/API 31+ disponibiliza o valor.
+- Benchmark de 15 segundos, p95 do tempo de quadro e média de GPU quando disponível.
+- Atalho de configurações rápidas para abrir o painel Pro.
+- Sem root, acessibilidade, overlay, captura de tela, rede ou permissões privilegiadas.
+- Versão do app atualizada para `3.0.0-pro`; validador estático dedicado em `nitido-gpu-v2/tests/validate_pro.py`.
+- Workflow principal agora compila o APK debug e executa Android Lint; o workflow legado permanece apenas manual para evitar build duplicado em PR.
+
+**Limite declarado:** o pipeline processa somente a superfície gráfica do próprio Nítido. Um app Android comum não pode forçar clocks da GPU nem substituir o pipeline de outros jogos/aplicativos. O projeto não promete aumento de FPS em jogos externos.
+
+A validação de source contract está implementada, mas o build Android e os benchmarks em aparelho físico ainda precisam terminar com sucesso em runners/hardware reais.
 
 ## Estado das validações
 
@@ -62,7 +69,7 @@ A PR #21 anterior teve workflows que falharam antes do primeiro passo, com `runn
 - `npm ci`, suíte completa, lint e avaliação;
 - testes de segurança, fuzz, scanner de segredos, auditoria, Semgrep, Gitleaks e OSV;
 - build e testes Android MinhaIA;
-- build do APK protótipo Nítido.
+- build do APK Nítido GPU Pro 3.0.
 
 Se os jobs voltarem a falhar com `runner_id=0` e zero steps, a conta/projeto precisa ter o serviço de GitHub Actions liberado; isso não pode ser corrigido por alteração de código.
 
@@ -71,7 +78,7 @@ Se os jobs voltarem a falhar com `runner_id=0` e zero steps, a conta/projeto pre
 1. **Execução automatizada:** ainda precisa de runners operacionais para executar e aprovar os pipelines.
 2. **Windows/VS Code:** abrir o Modo Site em uma máquina Windows real, configurar um provedor local e testar navegador/token/encerramento.
 3. **Android MinhaIA:** compilar o APK e validar instalação, permissões e funcionamento em dispositivo Android.
-4. **Nítido GPU:** implementar de fato a escala/renderização, pipeline gráfico e métricas; o protótipo atual só abre a interface e não deve ser apresentado como acelerador.
+4. **Nítido GPU Pro:** o pipeline gráfico de prévia e controles Pro está implementado; faltam compilação Android aprovada e medições em aparelho físico. Não anunciar aceleração de jogos externos.
 5. **Hardware e serviços:** validar ADB, USB físico, NDK/CMake, mídia, câmera, GPU, APIs e credenciais nos equipamentos/contas correspondentes.
 6. **Versões divergentes dos branches:** os snapshots seguem preservados, mas funcionalidades conflitantes não são ativadas automaticamente na raiz. Cada conjunto exige análise de dependências e testes de regressão antes da incorporação.
 
@@ -82,4 +89,4 @@ Se os jobs voltarem a falhar com `runner_id=0` e zero steps, a conta/projeto pre
 - Os snapshots em `_branch_archive/` continuam preservando as versões divergentes.
 - As alterações desta rodada estão isoladas no branch indicado no cabeçalho e serão propostas por uma PR separada.
 
-**Conclusão:** esta rodada corrige inconsistências concretas e prepara validações reais. O projeto ainda não pode ser chamado de 100% concluído ou testado enquanto os runners, builds em dispositivos, teste Windows e implementação efetiva do Nítido GPU permanecerem pendentes.
+**Conclusão:** esta rodada corrige inconsistências concretas e prepara validações reais. O projeto ainda não pode ser chamado de 100% concluído ou testado enquanto os runners, builds em dispositivos, teste Windows e validação do Nítido GPU Pro em hardware permanecerem pendentes.
