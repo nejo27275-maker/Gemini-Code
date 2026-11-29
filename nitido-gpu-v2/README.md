@@ -7,6 +7,8 @@ O Nítido GPU Pro possui um pipeline OpenGL ES 3.0 funcional **dentro da própri
 - Renderização de uma cena animada em shader GLSL ES 3.0.
 - Seletor de imagem do Android (Storage Access Framework), sem permissão ampla de armazenamento; a imagem é decodificada em sRGB/software e limitada a 1600 px no lado maior.
 - Textura da imagem enviada à GPU e exibida com ajuste de aspecto, sem modificar o arquivo original.
+- Seletor de imagem do Android (Storage Access Framework), sem permissão ampla de armazenamento; a imagem é decodificada em sRGB/software e limitada a 1600 px no lado maior.
+- Textura da imagem enviada à GPU e exibida com ajuste de aspecto, sem modificar o arquivo original.
 - Framebuffer off-screen com resolução interna variável de 55% a 100%.
 - Passagem de composição para a tela com filtro linear e shader de nitidez configurável.
 - Perfis Eco, Equilíbrio e Pro 100%.
