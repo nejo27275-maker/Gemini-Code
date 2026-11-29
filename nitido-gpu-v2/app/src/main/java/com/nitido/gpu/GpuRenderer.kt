@@ -50,6 +50,7 @@ class GpuRenderer(
     private var compositeTextureLocation = -1
     private var compositeTexelLocation = -1
     private var compositeSharpnessLocation = -1
+    private var vertexArrayObject = 0
 
     private val startedAtNs = System.nanoTime()
     private var statsWindowStartNs = startedAtNs
@@ -68,10 +69,15 @@ class GpuRenderer(
         targetWidth = 0
         targetHeight = 0
         framebufferReady = false
+        vertexArrayObject = 0
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
         GLES30.glClearColor(0.025f, 0.035f, 0.06f, 1.0f)
+        val vao = IntArray(1)
+        GLES30.glGenVertexArrays(1, vao, 0)
+        vertexArrayObject = vao[0]
+        GLES30.glBindVertexArray(vertexArrayObject)
 
         sceneProgram = createProgram(VERTEX_SHADER, SCENE_FRAGMENT_SHADER)
         compositeProgram = createProgram(VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER)
@@ -99,6 +105,7 @@ class GpuRenderer(
     override fun onDrawFrame(gl: GL10?) {
         if (sceneProgram == 0 || surfaceWidth <= 0 || surfaceHeight <= 0) return
 
+        GLES30.glBindVertexArray(vertexArrayObject)
         ensureFramebuffer()
         val elapsedSeconds = (System.nanoTime() - startedAtNs) / 1_000_000_000.0f
 
