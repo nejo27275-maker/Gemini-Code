@@ -42,8 +42,11 @@ test('Cyber HTTP: exige origem local, valida revisão e detecta alteração de e
     stdio: 'ignore'
   });
   t.after(async () => {
-    if (child.exitCode === null) child.kill('SIGTERM');
-    await new Promise((resolve) => child.once('exit', resolve));
+    if (child.exitCode === null) {
+      const exited = new Promise((resolve) => child.once('exit', resolve));
+      child.kill('SIGTERM');
+      await exited;
+    }
     fs.rmSync(home, { recursive: true, force: true });
   });
 
@@ -71,6 +74,20 @@ test('Cyber HTTP: exige origem local, valida revisão e detecta alteração de e
 
   const crossOrigin = await post({ domain: 'cross-origin.example', reason: 'Teste de proteção de origem local.' }, 'https://attacker.example');
   assert.equal(crossOrigin.status, 403);
+
+  const oversized = await fetch(base + '/api/cases', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({ domain: 'large.example', reason: 'x'.repeat(25_000) })
+  });
+  assert.equal(oversized.status, 413);
+
+  const nonObject = await fetch(base + '/api/cases', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify(['not', 'an', 'object'])
+  });
+  assert.equal(nonObject.status, 400);
 
   const create = await post({
     domain: 'cyber-integrity-' + process.pid + '.example',
