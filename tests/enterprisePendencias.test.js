@@ -35,7 +35,7 @@ test('atalhos do Cyber e USB apontam para módulos existentes', () => {
 
 test('painel Cyber usa loopback como padrão', () => {
   const server = fs.readFileSync(path.join(root, 'cyber-web', 'server.js'), 'utf8');
-  assert.match(server, /const HOST = ['"]127\\.0\\.0\\.1['"]/);
+  assert.match(server, /const HOST = ['"]127\.0\.0\.1['"]/);
 });
 
 test('scripts de segurança focados incluem regressões de caminho e permissões', () => {
