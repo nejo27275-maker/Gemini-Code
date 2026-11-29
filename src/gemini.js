@@ -178,7 +178,7 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
     e.quotaExceeded = true;
     // Fallback só quando a API identifica explicitamente qual modelo esgotou.
     // Cota global/métrica sem modelo não deve trocar de provedor automaticamente.
-    if (modeloMatch) e.quotaModel = modeloMatch[1].replace(/[.,;]+$/, '').replace(/^models\\//, '');
+    if (modeloMatch) e.quotaModel = modeloMatch[1].replace(/[.,;]+$/, '').replace(/^models\//, '');
     if (waitSeconds != null) e.retryAfterSeconds = waitSeconds;
     if (metricMatch) e.quotaMetric = metricMatch[1];
     return e;
@@ -312,7 +312,7 @@ async function chatWithTools(args) {
     return await chatUmModelo({ ...args, modelName: modelo, onText }, cfg);
   } catch (err) {
     const reserva = cfg.fallbackModel;
-    const normalizarModelo = (valor) => String(valor || '').replace(/^models\\//, '');
+    const normalizarModelo = (valor) => String(valor || '').replace(/^models\//, '');
     const quotaDoModelo = Boolean(err?.quotaExceeded && err.quotaModel
       && normalizarModelo(err.quotaModel) === normalizarModelo(modelo));
     if (err && (err.transitorio || quotaDoModelo) && reserva && reserva !== modelo && !emitiu && !(args.signal && args.signal.aborted)) {
