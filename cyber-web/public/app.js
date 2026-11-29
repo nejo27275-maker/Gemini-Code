@@ -30,7 +30,9 @@ function renderCase(item) {
   const actions = [
     '<button data-action="reviewing" data-id="' + escapeHtml(item.id) + '">Iniciar análise</button>',
     '<button data-action="add-evidence" data-id="' + escapeHtml(item.id) + '">Adicionar fonte</button>',
-    '<button data-action="referred" data-id="' + escapeHtml(item.id) + '">Encaminhado</button>',
+    ...(item.state !== 'not_substantiated'
+      ? ['<button data-action="referred" data-id="' + escapeHtml(item.id) + '">Encaminhado</button>']
+      : []),
     '<button data-action="not_substantiated" data-id="' + escapeHtml(item.id) + '" class="quiet">Não confirmado</button>'
   ];
   const auditStatus = item.auditIntegrity === 'verified'
@@ -58,7 +60,7 @@ function renderCase(item) {
           ' · SHA-256 ' + escapeHtml(String(entry.hash || '').slice(0, 12)) + '…</small></li>').join('') +
         '</ol></details>'
       : '');
-  if (evidence.some(source => source.url)) {
+  if (evidence.some(source => source.url) && ['reviewing', 'substantiated'].includes(item.state)) {
     actions.push('<button data-action="substantiated" data-id="' + escapeHtml(item.id) + '" class="quiet">Marcar fundamentado</button>');
   }
   return '<article class="case"><div class="case-top"><strong>' + escapeHtml(item.domain) +
