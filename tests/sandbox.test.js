@@ -536,7 +536,7 @@ test('sandbox encontra configuração Git em repositório aninhado', () => {
   const git = path.join(nested, '.git');
   fs.mkdirSync(git, { recursive: true });
   const configGit = path.join(git, 'config');
-  fs.writeFileSync(configGit, '[remote "origin"]\\n  url = https://user:token@example.invalid/repo.git\\n');
+  fs.writeFileSync(configGit, '[remote "origin"]\n  url = https://user:token@example.invalid/repo.git\n');
 
   const resumo = sandbox.resumo({ projeto, home: HOME_FALSO });
   assert.ok(resumo.escondidos.some((item) => item.caminho === configGit));
