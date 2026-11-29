@@ -1,16 +1,6 @@
-name: Build Nítido GPU v2.26 prototype
+name: Nítido GPU Pro 3.0 (manual build)
 
 on:
-  push:
-    branches: [nitido-gpu-v2-26-build]
-    paths:
-      - "nitido-gpu-v2/**"
-      - ".github/workflows/nitido-gpu-v2.26.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "nitido-gpu-v2/**"
-      - ".github/workflows/nitido-gpu-v2.26.yml"
   workflow_dispatch:
 
 permissions:
@@ -19,10 +9,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -31,7 +23,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        uses: android-actions/setup-android@v4
         with:
           packages: ''
 
@@ -45,25 +37,29 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Validate prototype source contract
+      - name: Validate Pro source contract
         working-directory: nitido-gpu-v2
-        run: python3 tests/validate_prototype.py
+        run: python3 tests/validate_pro.py
 
-      - name: Compile debug APK
+      - name: Compile Pro debug APK
         working-directory: nitido-gpu-v2
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Verify APK
+      - name: Run Android Lint
+        working-directory: nitido-gpu-v2
+        run: gradle :app:lintDebug --no-daemon --stacktrace
+
+      - name: Verify APK and calculate SHA-256
         run: |
           APK="nitido-gpu-v2/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -t "$APK"
           sha256sum "$APK"
 
-      - name: Upload prototype APK
+      - name: Upload Pro APK
         uses: actions/upload-artifact@v4
         with:
-          name: nitido-gpu-v2.26-prototype-apk
+          name: nitido-gpu-pro-3.0-manual
           path: nitido-gpu-v2/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
