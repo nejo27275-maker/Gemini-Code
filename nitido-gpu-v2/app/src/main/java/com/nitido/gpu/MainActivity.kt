@@ -1,6 +1,10 @@
 package com.nitido.gpu
 
 import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -41,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var resolutionText: TextView
     private lateinit var sharpnessText: TextView
     private lateinit var benchmarkText: TextView
+    private lateinit var imageText: TextView
     private lateinit var benchmarkButton: Button
     private lateinit var autoButton: Button
     private lateinit var previewButton: Button
@@ -60,6 +65,8 @@ class MainActivity : Activity() {
     private var sharpness = 0.12f
     private var lastAutoAdjustmentNs = 0L
     private var latestThermalStatus = PowerManager.THERMAL_STATUS_NONE
+    private var selectedBitmap: Bitmap? = null
+    private val imagePickerRequest = 4301
 
     private val powerManager: PowerManager by lazy {
         getSystemService(PowerManager::class.java)
@@ -162,6 +169,20 @@ class MainActivity : Activity() {
         )
         content.addView(previewCard.withTopMargin(18))
 
+        val imageCard = panel()
+        imageCard.addView(text("APRIMORAR IMAGEM", 13f, Color.rgb(105, 226, 195), true))
+        imageText = text(
+            "Nenhuma imagem selecionada. A cena animada serve como prévia do motor.",
+            12f,
+            Color.rgb(190, 202, 220)
+        ).withTopMargin(8)
+        imageCard.addView(imageText)
+        val imageButtons = horizontalRow()
+        imageButtons.addView(actionButton("ABRIR IMAGEM") { chooseImage() }, weightedParams())
+        imageButtons.addView(actionButton("VOLTAR À CENA") { clearImage() }, weightedParams())
+        imageCard.addView(imageButtons.withTopMargin(6))
+        content.addView(imageCard.withTopMargin(14))
+
         val controlsCard = panel()
         controlsCard.addView(text("CONTROLES PRO", 13f, Color.rgb(105, 226, 195), true))
         resolutionText = text("", 13f, Color.WHITE, true).withTopMargin(12)
@@ -256,6 +277,72 @@ class MainActivity : Activity() {
         applyQuality(save = false)
         updateDeviceTelemetry()
         window.addOnFrameMetricsAvailableListener(frameMetricsListener, mainHandler)
+    }
+
+    private fun chooseImage() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, imagePickerRequest)
+        } catch (failure: Exception) {
+            imageText.text = "Não foi possível abrir o seletor de imagens: ${failure.message ?: "erro"}"
+        }
+    }
+
+    @Deprecated("Usa o seletor de documentos do Android para acesso pontual à imagem.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != imagePickerRequest || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        imageText.text = "Carregando imagem em resolução segura…"
+
+        Thread({
+            val bitmap = try {
+                val source = ImageDecoder.createSource(contentResolver, uri)
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    val maxDimension = 1600
+                    val sourceWidth = info.size.width.coerceAtLeast(1)
+                    val sourceHeight = info.size.height.coerceAtLeast(1)
+                    val factor = minOf(
+                        1.0f,
+                        maxDimension.toFloat() / maxOf(sourceWidth, sourceHeight).toFloat()
+                    )
+                    decoder.setTargetSize(
+                        (sourceWidth * factor).roundToInt().coerceAtLeast(1),
+                        (sourceHeight * factor).roundToInt().coerceAtLeast(1)
+                    )
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            } catch (failure: Exception) {
+                runOnUiThread {
+                    imageText.text = "Falha ao abrir imagem: ${failure.message ?: "arquivo não suportado"}"
+                }
+                null
+            }
+
+            if (bitmap != null) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        bitmap.recycle()
+                    } else {
+                        selectedBitmap = bitmap
+                        gpuPreview.setSourceBitmap(bitmap)
+                        imageText.text = "Imagem carregada: ${bitmap.width} × ${bitmap.height}. A imagem original não é alterada."
+                        statusText.text = "Imagem transferida para o pipeline OpenGL ES."
+                    }
+                }
+            }
+        }, "nitido-image-decoder").apply { isDaemon = true }.start()
+    }
+
+    private fun clearImage() {
+        selectedBitmap = null
+        gpuPreview.setSourceBitmap(null)
+        imageText.text = "Cena de demonstração do motor gráfico."
+        statusText.text = "Prévia gráfica original restaurada."
     }
 
     override fun onResume() {
