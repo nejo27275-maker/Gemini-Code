@@ -119,7 +119,8 @@ function verificadorDeSegredos() {
   const pastas = SECRET_DIRS.map((d) => caminhoReal(d));
   for (const k of inodesDasPastas(pastas)) inodes.add(k);
   const naPasta = (arquivo) => { const r = path.resolve(arquivo); return pastas.some((d) => r === d || r.startsWith(d + path.sep)); };
-  return (arquivo, stat) => naPasta(arquivo) || (stat && stat.ino ? inodes.has(`${stat.dev}:${stat.ino}`) : isSecret(arquivo));
+  return (arquivo, stat) => naPasta(arquivo) || isGitCredentialConfig(arquivo)
+    || (stat && stat.ino ? inodes.has(`${stat.dev}:${stat.ino}`) : isSecret(arquivo));
 }
 
 /**
