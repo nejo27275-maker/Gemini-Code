@@ -274,8 +274,13 @@ function caminhosEscondidos({ home = homeUsuario(), homeDir, protegidos = [] } =
  */
 function configsGitEscondidas(gravaveis = []) {
   const encontrados = new Set();
-  for (const raiz of gravaveis) {
-    const marcador = path.join(raiz, '.git');
+  const ignorar = new Set(['node_modules', '.cache', 'dist', 'build', 'coverage', '_branch_archive']);
+  const pendentes = [...gravaveis];
+  const visitados = new Set();
+  let contagem = 0;
+  const maxEntradas = 20000;
+
+  function inspecionarMarcador(marcador, raiz) {
     let gitDir = null;
     try {
       const stat = fs.lstatSync(marcador);
@@ -284,26 +289,45 @@ function configsGitEscondidas(gravaveis = []) {
       } else if (stat.isFile()) {
         // Worktrees e submódulos apontam para o gitdir por um arquivo "gitdir: ...".
         const conteudo = fs.readFileSync(marcador, 'utf8').slice(0, 4096);
-        const match = conteudo.match(/^gitdir:\s*(.+)\s*$/mi);
+        const match = conteudo.match(/^gitdir:\\s*(.+)\\s*$/mi);
         if (match) {
           const destino = path.resolve(path.dirname(marcador), match[1].trim());
           const destinoReal = real(destino);
           if (destinoReal && fs.statSync(destinoReal).isDirectory()) gitDir = destinoReal;
         }
       }
-    } catch { /* pasta sem metadados Git ou marcador ilegível: não inventa caminho */ }
-    if (!gitDir) continue;
+    } catch { /* marcador ausente/ilegível: não inventa caminho */ }
+    if (!gitDir) return;
 
     for (const nome of ['config', 'config.worktree']) {
       const candidato = path.join(gitDir, nome);
       try {
         const stat = fs.lstatSync(candidato);
         if (!stat.isFile() && !stat.isSymbolicLink()) continue;
-        const destino = real(candidato) || candidato;
-        encontrados.add(destino);
+        encontrados.add(real(candidato) || candidato);
       } catch { /* arquivo ausente é normal */ }
     }
   }
+
+  while (pendentes.length && contagem < maxEntradas) {
+    const diretorio = pendentes.pop();
+    const caminho = real(diretorio) || path.resolve(diretorio);
+    if (visitados.has(caminho)) continue;
+    visitados.add(caminho);
+    let entradas;
+    try { entradas = fs.readdirSync(caminho, { withFileTypes: true }); }
+    catch { continue; }
+    for (const entrada of entradas) {
+      if (++contagem > maxEntradas) break;
+      const absoluto = path.join(caminho, entrada.name);
+      if (entrada.name === '.git') {
+        inspecionarMarcador(absoluto, caminho);
+      } else if (entrada.isDirectory() && !entrada.isSymbolicLink() && !ignorar.has(entrada.name)) {
+        pendentes.push(absoluto);
+      }
+    }
+  }
+
   return [...encontrados].map((caminho) => ({ caminho, pasta: false }));
 }
 
