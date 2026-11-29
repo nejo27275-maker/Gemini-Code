@@ -53,6 +53,12 @@ Testes adicionados para o módulo e para a API HTTP: `tests/cyberWebSecurity.tes
 - Ocultação de configurações Git na sandbox.
 - Fallback de cota específica do modelo e fallback local do modo híbrido.
 
+### Nítido GPU Pro 3.0
+
+O antigo app demonstrativo foi substituído por um pipeline OpenGL ES 3.0 na superfície do próprio aplicativo: renderização via GLSL, framebuffer interno com escala ajustável, composição com nitidez, presets, modo adaptativo, estado térmico do Android, telemetria de quadro e benchmark de 15 segundos. O pacote foi atualizado para `3.0.0-pro`. O serviço de acessibilidade não utilizado e sua configuração foram removidos.
+
+O pipeline não altera outros apps, jogos, clocks ou drivers. A métrica GPU do Android é reportada apenas quando disponível; o FPS do motor representa chamadas do laço de renderização local. Ver [nitido-gpu-v2/README.md](../nitido-gpu-v2/README.md).
+
 ## Estado de validação — NÃO APROVADO AINDA
 
 Os testes e scanners foram adicionados ou ajustados, mas **não foram executados nesta sessão**. A execução do GitHub Actions na integração anterior falhou antes de alocar runners: os jobs apareceram sem runner e sem etapas. Portanto, não há resultado verde comprovando a suíte, lint, Semgrep, Gitleaks, OSV ou builds Android.
@@ -65,7 +71,7 @@ Nenhuma pontuação de benchmark externo foi inventada. O plano Cyber permanece 
 2. **Windows/VS Code:** iniciar o Modo Site e o painel Cyber no computador e validar navegador, porta, token local, provedor e fluxo real de chat.
 3. **Termux/Android:** validar DNS e fallback numa rede real, com a chave do próprio usuário configurada localmente. Não inserir chave em arquivo versionado ou comentário.
 4. **Android:** compilar e testar o APK com SDK/NDK/Gradle indicados pelo workflow e, depois, instalar/testar num aparelho físico. A verificação estática de XML não equivale a um APK funcional.
-5. **Nítido GPU:** concluir build e validação do APK em runner Android/GPU compatível; não declarar desempenho GPU sem teste real no hardware-alvo.
+5. **Nítido GPU Pro 3.0:** pipeline OpenGL ES 3.0, framebuffer em escala variável, shader de nitidez, qualidade adaptativa, telemetria e benchmark de janela estão implementados no app. Ainda faltam build Android aprovado, instalação e benchmark reproduzível no hardware-alvo. Não declarar aceleração de jogos externos.
 6. **USB:** testar diagnóstico, permissões, cópia e ejeção num pendrive real e, no Android, via OTG. Os modelos GGUF do catálogo são downloads opcionais e não foram baixados.
 7. **APIs externas e mídias:** validar chamadas reais de Gemini, Google OAuth, TikTok/YouTube, voz, FFmpeg/Whisper e outros serviços apenas com credenciais próprias, permissões e opt-in explícito. Nenhuma chave deve ser enviada ao Git.
 8. **Branches divergentes:** os 23 branches originais continuam preservados. Os caminhos não conflitantes foram levados à raiz na consolidação; versões divergentes de arquivos com o mesmo caminho continuam arquivadas. Ainda é necessária revisão funcional por módulo antes de afirmar que todos os comportamentos divergentes foram unidos numa única aplicação.
