@@ -1,36 +1,73 @@
-# Nítido GPU 2.26 — protótipo Android
+# Nítido GPU Pro 3.0 — motor gráfico Android
 
-## Estado real do código
+## Estado real da implementação
 
-Este diretório contém uma **interface Android demonstrativa** e um atalho de configurações rápidas que abre essa interface. Não há implementação ativa de:
-- escala/resolução de superfície de outros aplicativos;
-- pipeline de shaders ou pós-processamento de imagem;
-- aumento de FPS, overclock ou ajuste de clocks;
-- controle térmico ou medição real de desempenho.
+O Nítido GPU Pro possui um pipeline OpenGL ES 3.0 funcional **dentro da própria prévia do aplicativo**:
 
-O app e seus workflows foram identificados como protótipo para não sugerirem capacidades que o código atual não executa.
+- Renderização de uma cena animada em shader GLSL ES 3.0.
+- Framebuffer off-screen com resolução interna variável de 55% a 100%.
+- Passagem de composição para a tela com filtro linear e shader de nitidez configurável.
+- Perfis Eco, Equilíbrio e Pro 100%.
+- Qualidade adaptativa que ajusta a resolução da prévia em pequenos passos conforme o tempo de quadro.
+- Proteção térmica usando o estado informado pelo Android; em estado severo, a escala cai para o mínimo.
+- FPS do laço de renderização e telemetria de quadros da janela.
+- Tempo GPU informado pelo Android quando a API fornece essa métrica (Android 12/API 31 ou superior).
+- Benchmark de 15 segundos com média de FPS da janela, p95 do tempo total do quadro e média GPU quando disponível.
+- Preferências de escala, nitidez e modo adaptativo persistidas localmente.
+- Atalho de configurações rápidas para abrir o painel Pro.
+- Botão para pausar a prévia e reduzir o trabalho contínuo da GPU.
 
-## Requisitos para compilar
+## Limite técnico importante
 
-- JDK 17
-- Android SDK Platform 34
-- Android Build Tools 34.0.0
-- Gradle 8.7
-- Android Gradle Plugin 8.5.2
-- Kotlin 1.9.24
+Um aplicativo Android comum não pode forçar clocks da GPU, fazer overclock, substituir o driver ou alterar o pipeline de renderização de outros apps/jogos. Por isso, o motor Pro renderiza e melhora **a prévia do próprio Nítido**, não os gráficos de Free Fire ou de outros aplicativos.
 
-## Validação local
+A métrica `FrameMetrics.GPU_DURATION` é fornecida pelo Android para quadros da janela e só fica disponível a partir da API 31. Ela não é uma medição isolada de cada comando OpenGL do framebuffer. O FPS do motor é a contagem de chamadas ao laço `onDrawFrame`, não uma promessa de FPS apresentado por outro jogo.
 
-A partir da raiz do repositório:
+Não há root, acessibilidade, captura de tela, overlay, rede, serviço em segundo plano ou permissão privilegiada.
+
+## Requisitos
+
+- Android 11 ou superior (minSdk 30).
+- Dispositivo com OpenGL ES 3.0.
+- JDK 17.
+- Android SDK Platform 34 e Build Tools 34.0.0.
+- Android Gradle Plugin 8.5.2.
+- Gradle 8.7.
+- Kotlin 1.9.24.
+
+Versão do app: `3.0.0-pro` (versionCode 30).
+
+## Validar e compilar
+
+Na raiz do repositório:
 
 ```bash
-python3 nitido-gpu-v2/tests/validate_prototype.py
+python3 nitido-gpu-v2/tests/validate_pro.py
 cd nitido-gpu-v2
 gradle :app:assembleDebug --no-daemon
+gradle :app:lintDebug --no-daemon
 ```
 
-O script Python verifica apenas a estrutura e os contratos declarados do protótipo. A compilação Android confirma que o APK pode ser produzido. Nenhum desses passos substitui medição de FPS, temperatura, latência, consumo ou testes no aparelho.
+O CI executa o validador, compila o APK debug, verifica o ZIP do APK e calcula seu SHA-256. O APK só pode ser considerado pronto depois de um workflow terminar verde e a instalação ser testada num aparelho físico compatível.
 
-## Limites e segurança
+## Como usar
 
-O app não pede permissão de acessibilidade, captura de tela, sobreposição, gravação, root ou acesso remoto nesta versão demonstrativa. O atalho de configurações rápidas apenas abre a Activity principal. Não habilite serviços de acessibilidade ou permissões elevadas para esta versão.
+1. Instale e abra **Nítido GPU Pro**.
+2. Aguarde a identificação do fabricante, renderizador e versão OpenGL.
+3. Escolha Eco, Equilíbrio ou Pro 100%, ou ajuste escala e nitidez manualmente.
+4. Deixe AUTO ligado para ajustes graduais com base no tempo de quadro.
+5. Execute o benchmark por 15 segundos com o app em primeiro plano.
+6. Observe o estado térmico. Se estiver severo, a escala será reduzida automaticamente.
+7. Pause a prévia quando não estiver usando o motor gráfico.
+
+## Validação necessária em hardware
+
+O build automatizado não substitui a medição num aparelho físico. Ainda é necessário verificar:
+- inicialização EGL/OpenGL ES 3.0 no chipset-alvo;
+- estabilidade por sessões longas;
+- qualidade visual em cada escala e nitidez;
+- FPS do render loop, p95, GPU_DURATION (quando disponível), temperatura e consumo;
+- retomada depois de bloquear/desbloquear e girar a tela;
+- instalação e comportamento do atalho de configurações rápidas.
+
+Não declarar aumento de FPS em jogos externos, redução térmica global ou aceleração do sistema sem uma integração oficial do fabricante e medições reproduzíveis.
