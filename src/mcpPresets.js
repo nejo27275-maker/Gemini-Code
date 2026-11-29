@@ -70,6 +70,35 @@ const PRESETS = {
       'Não confirmei os nomes exatos das ferramentas de execução de código do Roblox; por isso confirmo as que contêm "execute", "run_code" ou "luau". Para confirmar TODAS, edite o mcp.json e troque por "confirmar": ["*"].',
     ],
   },
+  // v0.75.0: o servidor MCP oficial do MongoDB (mongodb-js/mongodb-mcp-server). A string de conexão vem do cofre de
+  // segredos (src/cofre.js) na hora de ligar: o mcp.json só tem a referência. Opções conferidas na documentação
+  // oficial (mongodb.com/docs/mcp-server) em nov/2026: MDB_MCP_CONNECTION_STRING, --readOnly e MDB_MCP_TELEMETRY.
+  mongodb: {
+    resumo: 'MongoDB: ver as coleções, buscar, contar e agregar no seu banco (só leitura; a string de conexão vem do cofre).',
+    flags: ['segredo', 'escrita'],
+    booleanas: ['escrita'],
+    montar(f) {
+      const nome = typeof f.segredo === 'string' ? f.segredo.toUpperCase() : 'MONGODB_URI';
+      return {
+        command: 'npx',
+        args: ['-y', 'mongodb-mcp-server@latest', ...(f.escrita === true ? [] : ['--readOnly'])],
+        env: { MDB_MCP_CONNECTION_STRING: `\${segredo:${nome}}`, MDB_MCP_TELEMETRY: 'disabled', DO_NOT_TRACK: '1' },
+        // com escrita, cada ferramenta que grava, apaga ou cria pergunta antes (s/n)
+        ...(f.escrita === true ? { confirmar: ['insert', 'update', 'delete', 'drop', 'create', 'rename'] } : {}),
+      };
+    },
+    validar(f) {
+      if (f.segredo !== undefined && !/^[A-Z][A-Z0-9_]{1,63}$/.test(String(f.segredo).toUpperCase())) return 'O --segredo precisa ser um nome como MONGODB_URI (letras, números e "_").';
+      return '';
+    },
+    notas: [
+      'Guarde a string de conexão no cofre antes (ela não aparece na tela): gemini-code segredos guardar MONGODB_URI',
+      'No MongoDB Atlas, a string fica em Database → Connect → Drivers. Libere o endereço do celular em Network Access, senão a conexão não passa.',
+      'O servidor só LÊ (--readOnly). Para gravar, rode de novo com --escrita --forcar: cada ferramenta que grava, apaga ou cria pergunta antes (s/n).',
+      'A telemetria do servidor vem desligada (MDB_MCP_TELEMETRY=disabled). Precisa do Node (npx) e de internet na primeira vez (ele baixa o pacote).',
+      'Não testei com um MongoDB de verdade nem no Termux: a rede deste ambiente não chega lá.',
+    ],
+  },
 };
 
 // ---- util ----------------------------------------------------------------------------------------------
@@ -104,9 +133,10 @@ function gravarMcp(mcpPath, dados) {
   try { fs.chmodSync(mcpPath, 0o600); } catch { /* best-effort (pode haver segredos) */ }
 }
 
-const SEGREDO = /(secret|token|password|senha|key)/i;
+const SEGREDO = /(secret|token|password|senha|key|connection_?string|_uri$|dsn)/i;
 function mascarar(env = {}) {
-  return Object.entries(env).map(([k, v]) => `${k}=${SEGREDO.test(k) ? (String(v).startsWith(PLACEHOLDER) ? PLACEHOLDER + ' (falta preencher)' : '********') : v}`).join(', ');
+  // v0.75.0: a referência ao cofre ("${segredo:NOME}") não é segredo: aparece como está
+  return Object.entries(env).map(([k, v]) => `${k}=${/^\$\{segredo:[A-Z][A-Z0-9_]{1,63}\}$/.test(String(v)) ? v : SEGREDO.test(k) ? (String(v).startsWith(PLACEHOLDER) ? PLACEHOLDER + ' (falta preencher)' : '********') : v}`).join(', ');
 }
 
 function temNoPath(cmd, pathEnv = process.env.PATH || '') {
@@ -116,7 +146,28 @@ function temNoPath(cmd, pathEnv = process.env.PATH || '') {
   return pathEnv.split(path.delimiter).some((d) => d && exts.some((e) => fs.existsSync(path.join(d, cmd + e))));
 }
 
-function problemas(nome, e, pathEnv, env = process.env) {
+// v0.75.0: "${segredo:NOME}" no env ou num cabeçalho vem do cofre de segredos na hora de ligar o servidor
+const REF_SEGREDO = /\$\{segredo:([A-Z][A-Z0-9_]{1,63})\}/g;
+function faltasNoCofre(servidor, campos, onde, nomesDoCofre) {
+  const r = [];
+  for (const [k, v] of Object.entries(campos || {})) {
+    for (const [, s] of String(v).matchAll(REF_SEGREDO)) {
+      if (nomesDoCofre === null) r.push(`${servidor}: ${onde} ${k} usa o segredo ${s}, e o cofre está fechado agora (não deu para conferir).`);
+      else if (!nomesDoCofre.includes(s)) r.push(`${servidor}: ${onde} ${k} usa o segredo ${s}, que não está no cofre (gemini-code segredos guardar ${s}).`);
+    }
+  }
+  return r;
+}
+function nomesDoCofrePadrao() {
+  try {
+    const c = require('./cofre').padrao();
+    const e = c.estado();
+    if (e.existe && !e.aberto) return null;
+    return c.nomesSeAberto();
+  } catch { return null; }
+}
+
+function problemas(nome, e, pathEnv, env = process.env, nomesDoCofre = nomesDoCofrePadrao()) {
   const r = [];
   // v0.41.0: servidor remoto (Streamable HTTP) — "url" no lugar de "command".
   if (e && typeof e.url === 'string') {
@@ -128,10 +179,12 @@ function problemas(nome, e, pathEnv, env = process.env) {
         if (env[variavel] === undefined) r.push(`${nome}: cabeçalho ${k} usa \${${variavel}}, que não está definida no ambiente.`);
       }
     }
+    r.push(...faltasNoCofre(nome, e.headers, 'cabeçalho', nomesDoCofre));
     return r;
   }
   if (!e || typeof e.command !== 'string') return [`${nome}: sem "command" nem "url".`];
   for (const [k, v] of Object.entries(e.env || {})) if (String(v).startsWith(PLACEHOLDER)) r.push(`${nome}: falta preencher ${k}.`);
+  r.push(...faltasNoCofre(nome, e.env, 'env', nomesDoCofre));
   if (!temNoPath(e.command, pathEnv)) r.push(`${nome}: comando "${e.command}" não encontrado no PATH.`);
   return r;
 }
@@ -153,8 +206,10 @@ function comando(args, { mcpPath, env = process.env, pathEnv } = {}) {
     if (!p) return `Preset desconhecido: "${nome || ''}". Disponíveis: ${Object.keys(PRESETS).join(', ')}.`;
     const desconhecidas = Object.keys(flags).filter((k) => k !== 'forcar' && !p.flags.includes(k));
     if (desconhecidas.length) return `Opção(ões) não existe(m) para ${nome}: ${desconhecidas.map((k) => '--' + k).join(', ')}. Aceita: ${p.flags.map((k) => '--' + k).join(' ')} --forcar`;
-    for (const k of p.flags) if (flags[k] === true) return `A opção --${k} precisa de um valor.`;
+    for (const k of p.flags) if (flags[k] === true && !(p.booleanas || []).includes(k)) return `A opção --${k} precisa de um valor.`;
+    for (const k of p.booleanas || []) if (flags[k] !== undefined && flags[k] !== true) return `A opção --${k} não leva valor.`;
     if (flags.port !== undefined && !(Number(flags.port) >= 1 && Number(flags.port) <= 65535)) return 'Porta inválida (use 1-65535).';
+    { const problema = typeof p.validar === 'function' ? p.validar(flags) : ''; if (problema) return problema; }
     const dados = lerMcp(mcpPath);
     if (dados.mcpServers[nome] && !flags.forcar) return `Já existe um servidor "${nome}" no mcp.json. Use --forcar para substituir (o arquivo antigo fica em mcp.json.bak).`;
     const entrada = p.montar(flags, env);
@@ -205,4 +260,4 @@ function comando(args, { mcpPath, env = process.env, pathEnv } = {}) {
   return 'Uso: gemini-code mcp presets | add NOME [opções] | list | on|off NOME | remove NOME | check';
 }
 
-module.exports = { comando, PRESETS, lerFlags, mascarar, temNoPath, PLACEHOLDER };
+module.exports = { comando, PRESETS, lerFlags, mascarar, temNoPath, PLACEHOLDER, lerMcp, gravarMcp, problemas, REF_SEGREDO };

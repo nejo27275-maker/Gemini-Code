@@ -1,3 +1,2272 @@
+## 0.82.0 — o site fora do ar ou aberto de novo: um aviso claro em todas as páginas
+
+Você pediu para continuar e melhorar ainda mais. Desta vez, o que acontece com a página aberta quando o Termux fecha (o
+Android fecha para poupar bateria) ou quando o gemini-code é aberto de novo.
+
+- **Um aviso em todas as páginas:** antes, só o Design avisava. Nas outras, cada botão dava "Failed to fetch" (em
+  inglês) ou "HTTP 401". Agora toda página que fala com o gemini-code mostra uma faixa embaixo:
+  - **o Termux foi fechado:** "O gemini-code não está rodando neste aparelho. Abra o Termux e rode:", com o comando
+    daquela página (`gemini-code chaves` na página Chaves, `gemini-code dia` no Meu dia, `gemini-code site --abrir` no
+    chat);
+  - **o gemini-code foi aberto de novo** (a chave mudou): "Esta página é de uma vez anterior do site", com o comando que
+    abre o endereço novo;
+  - **os botões:** "Abrir o Termux" (no Android), "Tentar de novo" e "✕". Quando o site volta, a faixa some sozinha no
+    próximo pedido que dá certo;
+  - **o xadrez e a música** funcionam sem o servidor e não mostram nada;
+  - **as cores:** escura no tema claro e clara no tema escuro (no escuro, uma faixa escura sumia no fundo);
+  - **o leitor de tela** anuncia a faixa, e ela passa na auditoria das páginas (contraste, toques, nomes);
+  - **o texto da própria página** também mudou: no lugar de "token inválido", "a chave desta página não vale mais (o
+    gemini-code foi aberto de novo)".
+- **O Termux fechado no meio de uma resposta:** antes, o chat mostrava "network error". Agora diz "a conexão com o
+  gemini-code caiu no meio da resposta (o Termux foi fechado?)" e mostra a mesma faixa.
+- **O navegador do agente e o print dizem por que um site não abriu:**
+  - **antes:** um site parado virava a página "Bloqueado pelo gemini-code: connect ECONNREFUSED". Parecia que o
+    gemini-code tinha barrado, e o `print_site` fotografava essa página;
+  - **agora:** "127.0.0.1:3000 recusou a conexão: nada está rodando nesse endereço (o servidor está parado?)", "o
+    endereço loja.invalid não existe" ou "sem internet". Nenhum print sai de uma página de erro, e o agente não lê a
+    página de erro do Chrome (em inglês);
+  - **o que a regra barra** (a rede local, outro site no print) continua "Bloqueado", como antes.
+- **Os testes novos:**
+  - o site parado com o app instalado: cada página vem do cache e mostra a faixa certa;
+  - o mesmo site de volta, e um novo na mesma porta (outra chave);
+  - o Termux fechado no meio de uma resposta;
+  - o proxy: um destino fora do ar dá erro de rede, e o que a regra barra continua 403;
+  - o motivo em português, o navegador e o print de um servidor parado.
+- **Conferido que pegam:** com o proxy antigo, o teste do app falha logo na primeira página; com o leitor antigo da
+  resposta, ele falha no "caiu no meio da resposta".
+
+## 0.81.0 — o que o leitor de tela e o controle por voz usam, conferido em todas as páginas
+
+Você pediu para continuar e melhorar ainda mais. A auditoria passou a conferir também o que os leitores de tela
+(TalkBack) e o controle por voz usam, e se as páginas respeitam o "menos movimento" do celular.
+
+- **O que ela achou e foi corrigido:**
+  - **Automações:** cada nó do quadro era um "botão" com os botões "+" dentro. Para o leitor de tela, o que fica dentro
+    de um botão some, e o "+" não era anunciado. Agora o nó é um grupo com dois controles separados: o botão que abre o
+    nó e o "+" de adicionar o próximo. O arrastar, o Enter, o Delete e o visual continuam iguais. Com o teclado, o
+    contorno envolve o cartão inteiro.
+- **As checagens novas, em todas as páginas e nos 17 estados:**
+  - cada `aria-labelledby`, `aria-controls` e `label for` aponta para algo que existe;
+  - os valores ARIA (`aria-pressed`, `aria-expanded`...) e os papéis (`role`) são os da especificação;
+  - as abas ficam numa lista de abas e dizem qual está escolhida;
+  - nada interativo dentro de um botão ou de um link;
+  - nenhum `tabindex` positivo (ele bagunça a ordem do Tab);
+  - o nome de um botão contém o texto que aparece nele (quem usa a voz fala o que vê);
+  - todo diálogo aberto tem um nome.
+- **"Menos movimento":** com a opção do celular ligada, nenhuma página do site nem a versão web deixa uma animação sem
+  fim rodando. Já era assim; agora há um teste que garante.
+- **O app instalado sem o servidor:** um teste confere que todo arquivo que as páginas carregam (e os Workers do
+  xadrez e da música) está no cache do app. Também já era assim; agora fica garantido.
+- **Conferido que pegam:** com o nó antigo das Automações, sem a regra do ponto pulsante da voz e sem um arquivo do
+  xadrez no cache, os testes falham.
+
+## 0.80.0 — a auditoria vai mais fundo: o teclado, a tela de 320 px, os títulos e as páginas em uso
+
+Você pediu para continuar de onde parou e deixar perfeito. A auditoria da 0.79.0 olhava as páginas recém-abertas; agora
+ela também abre os diálogos, escolhe, joga, toca e monta, anda pela página só com o Tab e testa a tela de 320 px.
+
+- **O que ela achou e foi corrigido:**
+  - **Xadrez:** a nota do lance ("Ótimo lance!", "?!") tinha 2,9:1 de contraste no claro e 4,4:1 no escuro. Agora as
+    cores das notas têm um tom para cada tema, com pelo menos 4,5:1.
+  - **Automações:**
+    - o "!" branco do nó "Avisar" no âmbar tinha 2,15:1. O ícone de cada nó agora escolhe texto branco ou quase
+      preto, o que der mais contraste com a cor dele;
+    - os botões de variável (`{{agora.data}}`) tinham 22 px de altura e passaram a 28.
+  - **Design:**
+    - a caixa "Com sombra" tinha 18 px de altura e o botão "⤒" 23 px de largura;
+    - o nome do design não mostrava onde estava o foco do teclado;
+    - a página não tinha um título principal, e os grupos do painel pulavam de nível.
+  - **Voz:** a caixa de mensagem não mostrava o foco do teclado, e a página não tinha um título principal.
+  - **Música:** o Tab parava no campo de arquivo invisível do "Abrir…", sem nenhum contorno. Agora o botão mostra o
+    contorno.
+  - **Automações no celular:** o título sumia também para o leitor de tela.
+  - **As respostas da IA:** um "## Título" virava um h4 logo depois do título da página, e o leitor de tela achava que
+    faltavam níveis. Agora os títulos da resposta seguem a ordem que a própria resposta usa, a partir do h2, com o
+    mesmo tamanho na tela.
+  - **Treino:** a vibração era pedida antes de qualquer toque, e o Chrome recusava com um erro no console.
+- **Os testes fixos novos** (num Chromium, pelo motor de navegador do próprio gemini-code):
+  - **`tests/paginasEstados.test.js`:** 17 estados em 4 combinações de tela e tema. Entre eles: o menu de uma
+    conversa, a chave colada no chat, ligar um plugin sensível, o "Testar tudo", um retângulo selecionado, o xadrez
+    depois de um lance, a música com notas, um modelo de automação aberto e o treino rodando;
+  - **`tests/paginasTeclado.test.js`:** o Tab em todas as páginas e na versão web, no computador e no celular. Cada
+    parada precisa estar visível, na tela e com um sinal de foco;
+  - **a auditoria das páginas** ganhou a tela de 320 px, os títulos e as regiões, e passa a contar a camada por cima
+    do fundo (o amarelo da casa do último lance).
+- **Conferido que pegam:** com o verde antigo do xadrez e sem o foco da caixa da voz, os testes novos falham.
+
+## 0.79.0 — as páginas conferidas num navegador de verdade, e o testar abre o navegador dos prints
+
+Você pediu para melhorar ainda mais, continuar de onde parou e aprimorar o resto. Desta vez, o resto foram as páginas:
+abri todas num Chromium de verdade, no celular e no computador, nos temas claro e escuro, e medi o que um teste de
+código não vê.
+
+- **O que a auditoria achou e foi corrigido:**
+  - **Música:** a cor de cada faixa nunca aparecia (a página montava um `style="..."`, que a própria CSP do site
+    barra, com 2 erros no console). Agora cada faixa tem a sua cor, e o número fica em branco ou quase preto, o que der
+    mais contraste.
+  - **Chaves, Automações:** o verde do "ok" tinha 3,3:1 de contraste no tema claro (o mínimo é 4,5:1). No tema escuro
+    das Automações, o vermelho do erro tinha 3,6:1 e o botão "Pausar" 3,3:1.
+  - **Xadrez:** as coordenadas do tabuleiro tinham 2,8:1. Agora têm pelo menos 4,5:1 em cada casa (a casa escura
+    ficou um pouco mais escura) e cresceram um pouco no celular.
+  - **Chat no celular:** a lista de conversas fechada continuava no Tab e no leitor de tela (o foco podia parar num
+    botão escondido fora da tela). Agora ela some de verdade quando fecha, a conversa atrás fica inerte quando abre, e
+    o foco volta ao botão Conversas.
+  - **Design:** o Voltar encolhia para 22 px no celular, e a caixa "sem cor" tinha 13 px. Pior: ela ficava dentro do
+    rótulo da cor, então tocar em "sem" abria o seletor de cor. Agora cada uma tem o seu rótulo, e a IA fica só com o
+    ícone no celular (sobra lugar para o nome do design).
+  - **Toques pequenos:** o "Copiar" dos blocos de código (21 px de altura) e as caixas de marcar dos Ajustes da
+    versão web (23 px) passaram de 24 px.
+- **Um teste fixo** (`tests/paginasAuditoria.test.js`) abre as 11 páginas do site e as 4 abas da versão web num
+  Chromium, no celular e no computador, nos temas claro e escuro, e também o chat com uma resposta, a permissão
+  esperando e a lista de conversas aberta. Ele confere: nenhum erro no console nem violação da CSP, nada rolando para
+  o lado, todo botão com nome, toques de pelo menos 24 px e contraste de 4,5:1. Conferi que ele pega os problemas de
+  antes: com o código antigo da Música e o verde antigo, ele falha.
+- **`gemini-code testar` abre o navegador dos prints:** uma linha nova, "Navegador dos prints". Ela abre o
+  Chrome/Chromium de verdade, tira um print de uma página de teste e não grava nada. Quando falta, diz como instalar;
+  quando está instalado mas não abre (uma biblioteca faltando), mostra o erro limpo e o conserto. O botão "Testar
+  tudo" da página Chaves mostra a mesma linha.
+
+## 0.78.0 — as chaves do projeto num lugar só, e a IA percebe a chave que faltou
+
+Você pediu para melhorar ainda mais e continuar de onde parou. Guia: `docs/SEGREDOS.md` (as partes 3.2 e 4).
+
+- **"As chaves deste projeto" na página Chaves:**
+  - a lista de tudo o que o código lê: o que já está no cofre (✓), o que falta, o que está em texto no `.env`, e onde
+    cada uma é lida;
+  - um campo de senha para cada uma que falta, com a dica de sempre (sem mostrar o valor) e um botão para guardar
+    todas;
+  - "Levar do .env para o cofre" com um toque (o arquivo continua como está);
+  - os avisos das públicas e do vazamento (`VITE_OPENAI_API_KEY`).
+- **No terminal:** `gemini-code segredos projeto` (a lista), `--pedir` (pergunta as que faltam, sem mostrar na tela) e
+  `--env` (leva as do `.env`, depois do "s").
+- **A IA percebe a chave que faltou:** quando um comando falha dizendo que uma chave não existe (`MONGODB_URI is not
+  defined`, `KeyError: 'DATABASE_URL'`, o "uri undefined" do Mongoose):
+  - se ela não está no cofre, a IA fica sabendo para pedir;
+  - se ela está no cofre e o comando não recebeu, a IA roda de novo com ela em `segredos` (você confirma);
+  - só quando o comando falhou de verdade, e nunca numa rotina.
+- **A mesma conferência em todo lugar:** o cartão "Outras chaves" e o `gemini-code segredos guardar` também barram o
+  `<db_password>` do Atlas, a senha sozinha e a chave no campo errado, e tiram o `NOME=`, as aspas e os espaços.
+- **O que os testes e os prints acharam no caminho:**
+  - um teste antigo guardava `MONGODB_URI` com o valor `outro-123`, e agora a conferência barra isso (é o certo);
+  - o texto de exemplo do campo cortava no celular.
+
+## 0.77.0 — a IA pede todas as chaves de uma vez, e olha o próprio print
+
+Você pediu para ele pedir todas as chaves e para deixar perfeito. Guias: `docs/SEGREDOS.md` (a parte 3.1) e
+`docs/PRINT.md`.
+
+**Todas as chaves de uma vez:**
+- **Várias num cartão só:** a IA pede uma, várias ou todas as chaves que o projeto usa e ainda faltam. Para achar
+  todas, o gemini-code procura no `.env.example` e no código que lê as chaves (JavaScript, TypeScript, Python, Go,
+  Ruby, PHP, Rust, Java, C#, o docker compose...).
+  - Ignora `node_modules`, `dist`, o ambiente virtual do Python, as pastas com ponto e os links.
+  - Só olha os nomes: o valor de um `.env` nunca sai do arquivo.
+- **O `.env` que já tem as chaves:** o gemini-code pergunta se leva para o cofre (o valor vai do arquivo para o
+  cofre, sem passar pela IA).
+- **Conferido antes de guardar:** o `<db_password>` que o MongoDB Atlas mostra, a senha sozinha no lugar da string de
+  conexão, o endereço de outro banco, a chave colada no campo errado (uma do Stripe onde o nome pede a do SendGrid) e o
+  texto de exemplo são recusados com o motivo, e o cartão continua aberto. A linha inteira do `.env`
+  (`NOME=valor`), as aspas e os espaços saem sozinhos.
+- **A dica enquanto você cola:** "Parece: MongoDB (cluster0...) · 92 caracteres", sem mostrar o valor.
+- **O aviso depois de escrever código:** quando a IA escreve um código que lê uma chave que não está no cofre, ela fica
+  sabendo na hora, para pedir.
+- **Vazamento no navegador:** um nome como `VITE_OPENAI_API_KEY` põe a chave no JavaScript que qualquer um baixa. O
+  gemini-code não pede essa e avisa a IA para mover a chamada para um servidor.
+- **Trocar uma chave que não funcionou:** a IA pode pedir de novo uma que já está no cofre, e o cartão diz que vai
+  trocar.
+- **No terminal:** uma pergunta escondida por chave, com uma segunda chance quando o valor tem problema.
+
+**A IA olha o print:** depois de tirar o print, o primeiro vai para o modelo com uma pergunta fixa de revisão (texto
+cortado, sobreposição, contraste, imagem quebrada, botão pequeno). A IA recebe a revisão e corrige antes de dizer que
+terminou. Tem prazo, o "Parar" corta, e `"conferir": false` desliga.
+
+**O que os testes e os prints acharam no caminho:**
+- **A chave no campo errado passava** (só com um aviso): agora segura o envio.
+- **O mesmo motivo repetido em cada chave:** agora aparece uma vez só, embaixo do título.
+- **A mensagem do `<...>` repetia um pedaço do que foi colado** (e, no terminal, podia voltar para a IA): agora só
+  repete os marcadores conhecidos.
+
+## 0.76.0 — a IA pede a chave quando precisa, e o gemini-code manda print
+
+Você pediu para dar a chave quando a IA precisar, para melhorar ainda mais, e para ele mandar print também. Guias:
+`docs/SEGREDOS.md` (a parte 3.1) e `docs/PRINT.md`.
+
+**A IA pede a chave quando precisa (`pedir_segredo`):**
+- **O pedido:** no meio de uma tarefa, se faltar uma chave (a string do MongoDB, a chave de uma API), a IA pede com o
+  nome e o motivo, em vez de mandar você colar no chat.
+- **No site:** um cartão com campo de senha ("Guardar no cofre" ou "Agora não"); na página de voz, o mesmo pedido.
+- **No terminal:** a mesma pergunta, sem mostrar o que você digita e sem a chave voltar com a seta para cima.
+- **Direto para o cofre:** a IA recebe só "guardado no cofre", nunca o valor. O valor também não passa por nenhum
+  evento, histórico ou log.
+- **Seguro:** o cartão lembra que ali vão só chaves de projeto (nunca a senha do banco ou do e-mail); nunca numa rotina
+  nem para um convidado; uma chave que já está no cofre não é pedida de novo; você tem 10 minutos para ir buscar a
+  chave.
+
+**O gemini-code manda print (`print_site`):**
+- **O print no chat:** depois de criar ou mudar um site, a IA tira o print e ele aparece no chat do site como uma foto
+  (com "Tela cheia" e "Baixar"). No terminal, ela diz onde está o arquivo.
+- **Celular e computador, claro e escuro:** celular em 2x (nítido no celular), computador em 1280×800, e a página
+  inteira se pedir. Os prints ficam em `prints/` do projeto, sem apagar os anteriores.
+- **A IA confere o próprio trabalho:** ela recebe os erros do console da página (uma imagem que falta, um script
+  quebrado) e corrige antes de dizer que terminou.
+- **Seguro:** o navegador do print só chega no site do projeto (nem a internet, nem outra porta da máquina); um servidor
+  de desenvolvimento local pergunta antes.
+- **O print do navegador do agente** (a ferramenta `browser`) também aparece no chat agora.
+
+**O que os testes acharam no caminho:**
+- **O fim da conversa fechava o cartão da chave por cima:** com "contou como não", mesmo depois de a chave ter ido
+  para o cofre. Agora o cartão enviado não é mais mexido.
+- **A dica para instalar o Chromium no Termux:** faltava o `pkg install x11-repo` antes.
+- **O print não usava o navegador que você configurou** com `gemini-code config set-navegador-path`, embora o erro
+  mandasse usar esse comando. Agora usa o mesmo da ferramenta `browser`.
+
+## 0.75.0 — o cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos) cifradas, e a IA usa sem ver
+
+Você explicou que a senha que precisava ficar criptografada era a das chaves dos projetos (a do MongoDB e as outras), e
+pediu para deixar tudo ainda melhor. A senha do app da versão web continua como estava. Guia: `docs/SEGREDOS.md`.
+
+**O cofre de segredos:**
+- **O que guarda:** a string de conexão do MongoDB, as chaves de APIs (Stripe, OpenAI, GitHub...) e as senhas de banco.
+- **Tudo cifrado:** um bloco só, com AES-256-GCM; nem os nomes ficam à vista no arquivo. Um byte mexido e ele não
+  abre, e nada é gravado por cima.
+- **A chave que abre:** a sua chave de segurança (a mesma do `config set-passphrase`, que protege a chave do Gemini)
+  ou, sem ela, uma chave deste aparelho. A de convidado nunca abre o cofre.
+- **Onde fica:** `~/.gemini-code/segredos`, numa pasta protegida e secreta. As ferramentas de arquivo da IA não leem
+  nem gravam ali.
+- **Só de escrita:** depois de guardado, o valor não aparece mais. A lista mostra o nome, o tipo e os endereços.
+
+**Como guardar:**
+- **No terminal:** `gemini-code segredos guardar MONGODB_URI`. O valor é pedido sem aparecer na tela e não fica no
+  histórico.
+- **Mais opções:** `segredos importar .env` (e oferece apagar o arquivo), `segredos` (a lista) e `segredos apagar NOME`.
+- **No site:** a página Chaves ganhou "Outras chaves (MongoDB, APIs, bancos)". O nome aparece sozinho pelo tipo.
+
+**A IA usa sem ver:**
+- **O código:** a IA sabe os nomes (nunca os valores) e escreve o código com `process.env.MONGODB_URI`.
+- **Os comandos:** o `run_shell` ganhou o campo `segredos`. Ele sempre pergunta, mesmo com a confirmação desligada, e
+  nunca roda numa rotina nem para um convidado.
+- **Toda saída de ferramenta:** um valor do cofre vira `«segredo NOME»`, também codificado, escapado num JSON, e a
+  senha do URI sozinha. Vale também para o log, os hooks e a linha "usando ferramenta". A chave do Gemini também sai.
+- **O seu projeto sem `.env`:** `gemini-code segredos rodar -- npm start` roda o comando com as chaves no ambiente, e
+  a saída sai mascarada.
+
+**O MongoDB no chat:**
+- **Ligar:** `gemini-code mcp add mongodb` liga o servidor MCP oficial do MongoDB.
+- **Seguro por padrão:** só leitura e sem telemetria. A string vem do cofre na hora de ligar (`${segredo:MONGODB_URI}`
+  no `mcp.json`).
+- **Gravar:** com `--escrita`, cada ferramenta que grava, apaga ou cria pergunta antes.
+- **Um `mcp.json` antigo:** `gemini-code segredos mcp` leva as chaves escritas no `mcp.json` (e na cópia `.bak`) para o
+  cofre.
+- **Nos cabeçalhos:** um segredo com endereços só vai para eles.
+
+**A chave colada no chat:**
+- **No site e no terminal:** colar a string do MongoDB (ou um token, ou um `.env`) pergunta antes de mandar: guardar
+  no cofre e mandar só o nome, mandar assim, ou cancelar. Com "guardar", a IA recebe `$MONGODB_URI`, e a chave não
+  fica na conversa guardada, no log nem no título.
+- **Na versão web:** "Tirar a chave e mandar". O criador de site avisa quando o código do site tem uma chave dentro (um
+  site de uma página é público) e pergunta antes de baixar.
+
+**O resto:**
+- **A varredura de segredos** (`gemini-code security scan`) acha a string de conexão com senha e a chave do Stripe.
+- **O `gemini-code testar`** diz se o cofre está protegido pela chave de segurança.
+- **O que os testes acharam no caminho:**
+  - a pergunta de confirmação mostrava o comando com a senha escrita dentro (agora vai como `«segredo NOME»`);
+  - o endereço com `@` e `/` na senha (sem codificar) era lido errado;
+  - no `.env`, o `\"` dentro das aspas fechava o valor antes da hora;
+  - o nome `~/.gemini-code/cofre` batia com um arquivo `cofre.txt` na checagem das pastas protegidas (a pasta virou
+    `segredos`).
+
+## 0.74.0 — melhorar o pedido, tudo criptografado, a conversa encerrada quando a IA é ofendida e o site para hospedar de verdade
+
+Você pediu um modo que melhora o pedido automaticamente, código ainda melhor, um site de verdade com link real (fora
+do celular), tudo criptografado, e que a IA encerre a conversa quando for ofendida. Guia: `docs/WEB.md`.
+
+**Melhorar o pedido (automático):**
+- **O que faz:** antes de ir para a IA, o seu pedido vira um pedido mais claro e completo (o objetivo, o contexto, as
+  restrições e o formato da resposta).
+- **Programação e sites:** em programação, ele pede código completo, com tratamento de erros, segurança e testes. Num
+  site, as seções, o visual e que funcione no celular.
+- **A IA recebe os dois:** o seu original e o melhorado. Se discordarem, vale o original.
+- **Na tela:** o seu original aparece, e o melhorado fica embaixo, fechado ("Pedido melhorado").
+- **Onde ligar e desligar:** o botão ✨ no chat do site, `/melhorar on|off` no chat do terminal, a caixa nos Ajustes da
+  versão web, e `gemini-code config set-melhorar on|off` para o padrão. Vem ligado.
+- **Se falhar** (sem internet, sem cota, demorou): vai como você escreveu.
+
+**A conversa encerrada:**
+- **Quando:** se você ofende a IA de propósito, ela pede respeito uma vez; se continuar (ou se for grave), ela encerra
+  a conversa.
+- **Depois:** a caixa trava, e só uma conversa nova continua. Recarregar ou reabrir pela lista não destrava. No
+  terminal, `/nova`.
+- **Quando nunca encerra:** por um palavrão solto, por uma crítica ou por um desabafo, nem quando a pessoa parece estar
+  mal (aí ela acolhe e indica o CVV, 188).
+
+**Tudo criptografado:**
+- **Na versão web:** a chave, as conversas, os sites e os ajustes ficam cifrados (AES-GCM) no navegador. Nada fica em
+  texto.
+- **A senha do app (opcional):** nada abre sem ela, nem para quem pegar o navegador aberto. Ela tranca sozinha depois
+  de 15 minutos sem uso; errar a senha espera mais a cada vez. Esqueceu? Não tem como recuperar: só apagando tudo.
+- **No terminal:** o `gemini-code testar` diz se o Android cifra o celular (cifra quando há senha ou PIN na tela de
+  bloqueio) e se a sua chave está cifrada com senha.
+
+**O site na web de verdade:**
+- **Pronto para hospedar:** o `gemini-code webapp exportar` agora leva os cabeçalhos de segurança para Netlify e
+  Cloudflare (`_headers`), o `.nojekyll` do GitHub Pages e um README.
+- **Proteção extra:** o app se recusa a rodar dentro da página de outro site.
+- **O endereço:** `https://nejo27275-maker.github.io/`, num repositório público com só os arquivos da versão web. O
+  GitHub não deixou o app do Claude criar o repositório: você cria uma vez, e o envio é comigo.
+
+**Corrigido:**
+- **O pedido melhorado com título em negrito:** "**Prompt melhorado:**" não era limpo (o teste novo achou).
+
+**Testado:**
+- **Testes novos:** o melhorador, a conversa encerrada, o cofre com a senha e a migração, as linhas novas do
+  `testar`, e o chat do terminal com `/nova` (os números em `docs/DELIVERY_v0.74.0.md`).
+- **Num Chromium:**
+  - a versão web: o melhorado, a encerrada (também depois de recarregar), tudo cifrado no armazenamento, a senha certa
+    e a errada, trancar e "esqueci a senha";
+  - o chat do site: o ✨, o melhorado e a encerrada.
+- **Prints** no celular, claro e escuro.
+- **Não testado:**
+  - contra o Gemini de verdade (a rede deste ambiente não chega lá);
+  - num celular;
+  - a publicação no GitHub Pages ainda depende do repositório que você cria.
+
+## 0.73.0 — a versão web, as chaves só de escrita, o modo Ultra, a conversa segura, continuar depois de erro e o teste de verdade
+
+Você pediu a versão web de verdade, pôr a chave pelo site, uma aba especial em que a chave, depois de escrita, nem o
+dono vê, segurança (sem xingar e sem fazer coisa errada), criar site, o modo Ultra e continuar depois de um erro.
+Guia: `docs/WEB.md`.
+
+**A versão web (`gemini-code webapp`):**
+- **Para qualquer navegador, sem Termux:** a conversa com o Gemini e o criador de sites, com a chave de quem usa.
+- **Publicar:** `gemini-code webapp exportar ./gemini-web` cria a pasta pronta para publicar de graça (Netlify Drop,
+  GitHub Pages ou Cloudflare Pages). Publicar é com a sua conta: o comando não publica nada sozinho.
+- **A aba "Chave":** fica cifrada no navegador (AES-GCM, com a chave mestra não exportável) e, depois de guardada, não
+  aparece mais, nem para você. O app não tem servidor: quem publica não vê a chave de ninguém.
+- **Criar site:** descreva, veja a prévia (isolada e sem internet), peça mudanças e baixe o `.html`.
+
+**As chaves no site do Termux (`gemini-code chaves`):**
+- **A página Chaves:** a chave do Gemini e o app do Google (o JSON colado, ou o ID e a chave secreta).
+- **Só de escrita:** os campos esvaziam na hora, e o site só diz SE há uma chave, nunca qual.
+- **Onde fica:** o link "Chaves" na lista do chat e no "Meu dia".
+- **No terminal também:** `gemini-code config set-key`, sem a chave no comando, pede a chave sem mostrar na tela (e
+  ela não fica no histórico do terminal). Antes, esse comando sozinho APAGAVA a chave e dizia "API key salva".
+- **As chaves de segurança** (`config set-passphrase`, `config unlock` e o desbloqueio de qualquer comando) não aparecem
+  mais na tela enquanto você digita.
+
+**O modo Ultra:**
+- **Onde ligar:** o botão Ultra no chat do site e na versão web, ou `/ultra on` no chat do terminal.
+- **O que faz:** usa o "pro" mais novo que a sua chave enxerga, pensando no máximo.
+- **Sem cota para o pro** (o plano grátis): responde com o modelo de sempre, pensando no máximo, e avisa.
+- **Escolher o modelo:** `gemini-code config set-modelo-ultra auto|NOME`.
+
+**Continuar depois de um erro:**
+- **O que já foi feito não se perde:** as ferramentas que rodaram ficam na conversa.
+- **No site:** o botão "Continuar de onde parou".
+- **No chat do terminal:** escreva `continue`.
+- **Na versão web:** um erro passageiro se repete sozinho, e uma resposta longa continua sozinha. Se mesmo assim parar,
+  aparece o botão "Continuar".
+
+**Conversa segura:**
+- **Regras fixas em todo pedido:**
+  - respeito, e nada de palavrão ou xingamento, nem se pedirem;
+  - nada de discriminação;
+  - recusar crimes e o que machuca;
+  - CVV 188 e SAMU 192 quando alguém fala em se machucar.
+- **O filtro do Google ligado:** `gemini-code config set-seguranca padrao|familia|desligada`. Nos modelos 2.5 e 3, o
+  padrão do próprio Google é desligado.
+- **O palavrão que aparecer vira "p****":** `gemini-code config set-palavroes filtrar|mostrar`.
+
+**O teste de verdade (`gemini-code testar`):**
+- **O que testa:** a internet, a chave, o modelo, o Ultra (`--ultra`), o Google, a previsão do tempo, o Termux:API, a
+  notificação (`--notificar`), o serviço de rotinas, o ffmpeg e o ImageMagick.
+- **O conserto:** cada coisa que falhar vem com o que fazer.
+- **Na página Chaves:** o mesmo teste, pelo botão "Testar tudo".
+
+**Testado:**
+- **Testes novos:** a segurança, a versão web, o Ultra, as chaves, o continuar e o teste de verdade (os números estão
+  em `docs/DELIVERY_v0.73.0.md`).
+- **Num Chromium:**
+  - a versão web (a conversa, o Ultra, o Continuar, criar site e a prévia isolada);
+  - a página Chaves (guardar as chaves e o "Testar tudo");
+  - o chat do site (o Ultra e o Continuar).
+- **Num pseudo-terminal:**
+  - o chat do terminal guarda o que foi feito, e o "continue" segue dali;
+  - a chave e as senhas digitadas não aparecem na tela.
+- **Não testado:**
+  - contra o Gemini e o Google de verdade (a rede deste ambiente não chega lá);
+  - num celular.
+
+  Rode `gemini-code testar --notificar` no seu para ver de verdade.
+
+## 0.72.0 — "Meu dia" procura, lê e avisa: tudo sem IA
+
+Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.
+
+**Procurar no Google pela página:**
+- **Uma caixa só** ("Procurar nos e-mails, arquivos e compromissos") procura nos e-mails, nos arquivos do Drive e nos
+  compromissos (de 30 dias atrás a 11 meses à frente).
+- **A busca do Gmail também vale:** `from:banco`, `boleto newer_than:7d`.
+
+**Ler aqui mesmo:**
+- **"ler" num e-mail ou num documento do Drive** abre o texto na própria página, com quem mandou, a data e os anexos
+  (só o nome).
+- **Abrir aqui não marca o e-mail como lido.**
+- **Ouvir:** a voz do celular lê o e-mail ou o documento. Fechar para a voz.
+
+**Avisar antes de um compromisso:**
+- **"avisar"** num compromisso de hoje, de amanhã ou da busca: 10 min, 30 min ou 1 hora antes. Na hora, chega uma
+  notificação no celular ("Daqui a 30 min: Dentista às 15:00 (Clínica)").
+- **"Avisos marcados":** a lista com todos, cada um com "tirar".
+- **O serviço de rotinas desligado?** A página mostra uma faixa com **Ligar agora**.
+
+**Cuidados:** o texto do aviso vem do Google Agenda (pode ser de um convite de outra pessoa): ele vai limpo, numa
+linha curta, só como o texto da notificação. Tirar um aviso nunca apaga outra rotina.
+
+**Testado:**
+- 8 testes novos (os avisos, a busca, o leitor e as rotas).
+- A página num Chromium: avisar, trocar o tempo, "Ligar agora", recarregar, tirar (também um aviso de um compromisso
+  que mudou de hora), procurar, ler o e-mail e o documento, ouvir e fechar.
+- Não foi testado contra o Google de verdade, nem num celular (a notificação do Termux:API).
+
+## 0.71.0 — o Google Drive, só para ler: procurar, ver os recentes e ler documentos, planilhas e apresentações
+
+Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.
+
+**O Drive (só se você quiser):**
+- **Conectar:** `gemini-code google entrar --drive`, ou a caixa "Também o Google Drive" na página "Meu dia". Já
+  conectado? A página mostra "Conectar também o Drive". O Drive nunca entra sozinho.
+- **No chat:** "procura o contrato no meu Drive", "o que diz a planilha do orçamento?". A IA procura, lê o arquivo
+  como texto e pergunta antes de cada leitura, como no Gmail.
+- **No terminal:** `gemini-code google arquivos contrato` e `gemini-code google arquivo ID`.
+- **Na página "Meu dia":** os 5 arquivos que você mexeu por último, com "abrir" no próprio Drive.
+- **O que ele lê:** documentos, apresentações, a primeira aba das planilhas (em CSV) e arquivos de texto. PDF,
+  imagem, vídeo e áudio não: ele diz o motivo, e nada é baixado.
+- **Só leitura:** o escopo é o `drive.readonly`. Nada é criado, mudado ou apagado no seu Drive.
+
+**Mais seguro:**
+- **A entrada lembra a sua escolha:** quando os 7 dias do modo de teste acabam, entrar de novo pede os mesmos
+  serviços (o Drive não some). Sair esquece.
+- **Um texto de fora não fecha a marca:** um "[fim do arquivo]" escrito dentro de um documento (ou um "[fim do
+  e-mail]" num e-mail) não encerra o "conteúdo de terceiros" para a IA.
+- **A secretaria** sabe procurar e ler no Drive, e trata o que vem de lá como informação, nunca como instrução.
+
+**Corrigido:**
+- **O microfone pelo Termux:** tocar no microfone e logo de novo (antes de o servidor começar) deixava o Termux
+  ouvindo até o prazo, e o próximo toque dava "já estou ouvindo". Agora, se a página já desistiu, o microfone nem
+  liga.
+- **A página "Meu dia"** dizia "Nenhum não lido na Principal" mesmo depois de olhar a caixa de entrada toda. Agora
+  ela diz que os não lidos não apareceram na busca e manda abrir o Gmail.
+
+**Testado:**
+- 8 testes novos do Drive (a conta lembra a escolha, a busca, a leitura, os erros, a ferramenta, o terminal e as
+  rotas do site).
+- A página num Chromium: a caixa no Conectar, o convite com o "Agora não", somar o Drive (e recusar no Google) e os
+  recentes com os links só do Google.
+- O microfone: um teste novo (o pedido que fecha antes de o servidor começar). O teste do microfone no navegador
+  falhou uma vez com a máquina carregada; agora ele espera o servidor começar a ouvir antes de tocar em parar.
+- Não foi testado contra o Google Drive de verdade, nem num celular.
+
+## 0.70.0 — "Meu dia" vira o painel da manhã: o tempo, o versículo, o próximo compromisso e ouvir o dia
+
+Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.
+
+**O painel da manhã (a página "Meu dia"):**
+- **O próximo compromisso em destaque:** "Daqui a 40 min: Dentista (15:00, Clínica)" ou "Agora: Reunião (até
+  15:45)". Ele se atualiza sozinho.
+- **"Ouvir o meu dia":** a voz do celular lê a saudação, os compromissos, as tarefas, os e-mails, o tempo e o
+  versículo. Nada sai do aparelho.
+- **O tempo:** escolha a sua capital. Aparecem hoje e amanhã: a máxima, a mínima, a chance de chuva e o céu
+  (Open-Meteo, sem chave; só a latitude e a longitude da capital saem).
+- **O versículo do dia,** quando a Bíblia está instalada.
+- **Os e-mails da aba Principal** (sem promoções e redes sociais). Sem nenhum lá, ou sem as abas do Gmail, os da
+  caixa de entrada.
+- **Mais leve:** abrir a página de novo em menos de 1 minuto não pede tudo ao Google de novo. O ↻ sempre lê.
+
+**Corrigido:**
+- **Um e-mail apagado no meio da leitura** derrubava a lista toda. Agora ele só fica de fora.
+- **A página de "Pronto" do Google** mandava voltar ao Termux, mesmo quando o "Conectar" veio da página "Meu dia".
+- **Um teste das Tarefas dependia da data:** depois de 21/11 ele mudava de resultado. Agora usa uma data fixa.
+
+**Melhor no celular:** o "estado" do adb diz o nome do app em foco ("WhatsApp (com.whatsapp/.Main)").
+
+**Testado:**
+- 5 testes do tempo e 3 novos do "Meu dia" (o cache, a caixa de entrada, o e-mail apagado).
+- A página num Chromium, com o relógio fixo: o banner, o tempo (e a cidade guardada), o versículo e o "Ouvir".
+- Não foi testado contra o Google nem contra o Open-Meteo de verdade, nem num celular.
+
+## 0.69.0 — "Meu dia": a agenda, as tarefas e os e-mails do Google numa página, e o resumo da manhã
+
+Você pediu para melhorar mais. Esta versão deixa o Google fácil de usar no celular. Guias: `docs/GOOGLE.md`,
+`docs/AUTOMACOES.md` e `docs/CONTROLE.md`.
+
+**"Meu dia"** (o ☰ do chat › Meu dia, `gemini-code dia` ou o ícone "Gemini Meu dia"):
+- **Hoje e amanhã:** os compromissos de todas as agendas marcadas (a sua, a da família, os feriados), com a hora, o
+  lugar e o nome da agenda. O que já passou fica mais claro.
+- **As tarefas:** as atrasadas em vermelho, as de hoje em amarelo.
+- **Os e-mails não lidos:** quantos são e os 10 mais novos, cada um com "abrir no Gmail".
+- **Novo compromisso:** o quê, o dia, a hora e o lugar. "Preparar" abre o Google Agenda preenchido, e você salva.
+- **Conectar ao Google pela página:** com o app do Google configurado, é só tocar em "Conectar" e autorizar.
+- **Nada disto vai para a IA:** a página só mostra para você.
+
+**O resumo da manhã** (o modelo "Resumo do dia de manhã" nas Automações):
+- todo dia às 7h, uma notificação com os compromissos que faltam, as tarefas que vencem e quantos e-mails não lidos;
+- sem IA, e dos e-mails só o número;
+- o nó "Meu dia (Google)" também serve em outras automações.
+
+**O Google mais completo:**
+- **Todas as agendas marcadas** (até 10), com o nome de cada uma. Uma que não deixar ler fica de fora, com aviso.
+- **"Hoje" é o dia inteiro** (antes a manhã sumia). Eventos de vários dias dizem de quando a quando.
+- **`gemini-code google hoje` e `amanha`:** o resumo do dia no terminal.
+
+**Abrir pelo nome:**
+- "abre o WhatsApp" e "o app do Nubank" também acham o app (antes só o nome sozinho).
+- "abre esse vídeo no YouTube": o link abre no app pelo nome.
+- Um nome com `;`, `$` ou crase é recusado antes de chegar ao aparelho.
+
+**Corrigido:**
+- **O fuso no celular:** se o Node do Termux achar que está em UTC, o gemini-code usa o fuso do Android. Sem isso,
+  a agenda e os lembretes sairiam 3 horas adiantados em São Paulo.
+
+**Testado:**
+- 13 testes do "Meu dia" e do resumo, com o "Google" falso (agora em `tests/fixtures/googleFalso.js`).
+- A página num Chromium: conectar, o dia, os links só do Google, o compromisso, a entrada que acabou e o celular.
+- Não foi testado contra o Google de verdade, nem num celular.
+
+## 0.68.0 — o Google (Gmail, Agenda e Tarefas) e abrir os apps do celular pelo nome
+
+Você pediu para ele ver o Gmail, a agenda do Google e controlar os apps. Guias: `docs/GOOGLE.md` e
+`docs/CONTROLE.md`.
+
+**O Google** (`gemini-code google`, a ferramenta `google`, o plugin "Google" e a aliada "secretaria"):
+- **Ler:**
+  - os e-mails, com a mesma busca do Gmail ("from:banco", "is:unread");
+  - um e-mail inteiro, com os anexos só pelo nome;
+  - quantos não lidos;
+  - a agenda de hoje, de amanhã, da semana, do mês ou de um período;
+  - as tarefas pendentes.
+- **Marcar um compromisso:** o Google Agenda abre com tudo preenchido, e você toca em Salvar. No site, ele vira um
+  botão. A IA nunca diz que marcou antes de você salvar.
+- **Só leitura:** não envia e-mail, não apaga e não muda nada no Google. Cada leitura pergunta antes ("s", "n" ou
+  "sempre"). Nunca numa rotina nem para um convidado.
+- **Com o seu próprio app do Google** (o passo a passo leva uns 10 minutos):
+  - você entra pelo navegador do celular;
+  - as chaves ficam numa pasta protegida e secreta, que a IA não lê;
+  - `gemini-code google sair` revoga no Google.
+- **A entrada vale 7 dias** no modo de teste do Google. Depois, é só `gemini-code google entrar` de novo.
+- **A secretaria** agora lê a agenda, os e-mails e as tarefas, além de mandar WhatsApp e ligar. Se ela já existia:
+  `gemini-code aliados editar secretaria --ferramentas secretaria`.
+
+**Abrir os apps pelo nome** (a ferramenta `adb` e `gemini-code adb abrir|fechar`):
+- **O nome como a gente fala:** "abre o WhatsApp", "fecha o Nubank", `gemini-code adb abrir mercado pago`. Os 67
+  apps conhecidos ("zap", "insta", "Caixa Tem", "configurações") e os outros pelo nome do pacote.
+- **No celular e na TV:** ele escolhe só entre os instalados. "Netflix" abre o app do celular no celular e o da TV na
+  TV.
+- **Sem chutar:**
+  - com dois possíveis, ele pergunta qual;
+  - "watsap" vira sugestão e não abre nada.
+- **A pergunta mostra o app de verdade** ("abrir o app WhatsApp (com.whatsapp)"). As regras "permitir" e "negar"
+  escritas com o pacote valem para o nome.
+- **O que apaga continua só com o pacote:** desinstalar e limpar os dados nunca vão pelo nome.
+- **`gemini-code adb apps`** mostra o nome ao lado do pacote: "WhatsApp (com.whatsapp)".
+- **Rotina:** guarda o pacote, para abrir sempre o mesmo app. Se você escrever o nome, o erro já diz o pacote.
+
+**Testado:**
+- **O Google:** 28 testes, com um "Google" falso que confere o PKCE, o `state` e cada pedido. Não foi testado contra o
+  Google de verdade: a rede do ambiente de desenvolvimento não chega lá.
+- **Abrir pelo nome:** 12 testes, num adb falso, com a lista de apps de um celular comum e de uma TV. Não foi testado
+  num aparelho de verdade.
+
+## 0.67.0 — o estúdio de música (criar, copiar um instrumento, ver uma música) e a foto clara
+
+Você pediu para ver e criar música, copiar um instrumento e deixar a imagem clara. Guias: `docs/MUSICA.md` e
+`docs/CLAREAR.md`.
+
+**O estúdio de música** (o ☰ do chat › Música, ou `gemini-code musica`):
+- **Criar:**
+  - o quadriculado das notas, com até 8 faixas: piano, piano elétrico, sintetizador, baixo, cordas, violão, sino e
+    bateria;
+  - "Compor um começo" no estilo (pop, rock, funk, lo-fi, sertanejo, eletrônica, bossa nova, calma);
+  - tocar com o passo marcado;
+  - desfazer e refazer (↶ ↷, Ctrl+Z);
+  - "Repetir →" copia os compassos para os próximos;
+  - abrir e exportar WAV, MIDI e .json.
+- **Copiar instrumento:**
+  - grave 3 segundos de uma nota (violão, teclado, a sua voz cantando "aaa") ou abra um áudio;
+  - a página acha a nota ("Lá 2 (+2 cents)") e o som vira um instrumento que toca qualquer nota.
+  - Ele copia o timbre de uma nota: não fala palavras e não imita a voz de ninguém.
+- **Ver música:**
+  - de um áudio: a onda, o espectrograma, o volume, o andamento (com o dobro ou a metade) e o tom (com o relativo);
+  - a melodia de uma voz ou de um instrumento sozinho vai para o editor;
+  - "Cantar uma melodia": cante ou assobie, e as notas aparecem;
+  - um MIDI abre direto no editor.
+- **A IA do estúdio:**
+  - compõe músicas originais pela ferramenta `musica` (compor, propor, teoria, analisar);
+  - a música aparece com "Ouvir" e "Usar esta música".
+- **No terminal:** `gemini-code musica compor | analisar | teoria | acorde | exportar`. Os arquivos vão para
+  `musicas/` e nunca sobrescrevem.
+- **Atalhos:** o "Música" na lista do chat, o atalho do app instalado, o Termux:Widget ("Gemini Música") e o ícone
+  "Gemini Música" no APK.
+
+**A foto clara** (`gemini-code imagem melhorar`, a ferramenta imagem e o `--melhorar` do ajustar):
+- **Mede a foto antes de mexer** (a luz, as zonas, a cor e o granulado) e escolhe o que fazer:
+  - clareia a foto escura;
+  - tira o granulado antes de clarear;
+  - corrige o contraluz (o rosto clareia e o céu fica);
+  - tira o véu da névoa.
+  - Uma foto boa quase não muda.
+- **Diz o antes e o depois:** "luz média 25% → 53%, granulado 2,9 → 1,0". As intensidades são leve, normal e forte.
+- **Medido em cenas com a verdade conhecida:** a foto escura foi de 21,3 para 25,7 dB, e o SSIM de 0,66 para 0,93.
+  O contraluz foi de 13,4 para 16,7 dB.
+
+**Corrigido:**
+- **O "melhorar" sem IA de um GIF animado** falhava ("o ImageMagick terminou sem criar a imagem"): cada quadro virava
+  um arquivo. Agora usa só o primeiro quadro, como o "ajustar".
+- **A documentação do app** dizia "cinco ícones" e não tinha o Treino. Agora lista os sete ícones do APK e os oito
+  atalhos.
+
+## 0.66.0 — o modo treino: academia série por série, futebol no campo e a carga das semanas
+
+Você pediu um modo treino de academia (e, antes, o treinador de futebol). Guia: `docs/TREINO.md`.
+
+**Academia** (a primeira aba da página Treino):
+- **Montar:**
+  - pelo objetivo (ganhar músculo, força, resistência, condicionamento), o nível e a divisão (corpo todo, AB, ABC, em
+    casa), cabendo no tempo que você tem;
+  - 36 exercícios com as dicas de técnica e os cuidados;
+  - as linhas de segurança em todo treino (aquecer, dor no peito ou tontura é parar, liberação médica para quem
+    precisa).
+- **Série por série:**
+  - "Fiz a série" anota as repetições e a carga;
+  - o descanso conta sozinho, com bipes e apito;
+  - "+30 s", "Pular o descanso" e "Desfazer a última série";
+  - prancha e esteira contam o tempo;
+  - a tela fica acesa, e recarregar não perde nada.
+- **A carga de hoje:** pela dupla progressão (o topo da faixa em todas as séries? suba 2,5 kg, ou 5 nas pernas), já no
+  campo da carga.
+- **O progresso:** a última vez e a melhor série de cada exercício, com o 1RM estimado. Depois do treino A, a página
+  já sugere o B.
+
+**Futebol:** o treino do treinador no campo. O relógio grande muda de cor por fase, com o apito, os bipes, a voz, a
+água a cada 15 minutos, "+1 min", pausar e pular. Os jogos reduzidos apitam cada bloco.
+
+**Por tempo:** blocos com tempo ou séries de trabalho e descanso, para corrida, HIIT e alongamento.
+
+**Em todos:**
+- **A PSE no fim:** quanto cansou, de 0 a 10, vezes os minutos.
+- **A carga das semanas:** o gráfico de 28 dias, os últimos 7 dias, a média de 4 semanas, o ACWR (com "—" antes de 3
+  semanas de registros) e a monotonia.
+- **O registro** fica numa pasta protegida e secreta.
+- **A IA da página:**
+  - monta treinos de academia e de futebol, que aparecem com "Usar este treino";
+  - lê o progresso e a carga;
+  - para anotar um treino contado na conversa, pergunta antes.
+- **No terminal:** `gemini-code treino` (academia, progresso, registrar, carga, lista, apagar).
+- **Atalhos:** o "Treino" na lista do chat, o atalho do app, o Termux:Widget e o ícone "Gemini Treino" no APK.
+
+**Corrigido:**
+- **O treinador de futebol** dava minutos negativos num treino de 20 a 29 minutos (desde a 0.52.0): "Volta à calma —
+  -4 min". Agora todo treino de 20 a 150 minutos fecha a conta, com pelo menos 2 minutos de volta à calma.
+- **Dois arquivos do código** (a limpeza de texto e o antivírus) tinham caracteres de direção invisíveis (bidi)
+  escritos direto em três expressões. Esse é o truque do "Trojan Source": o código aparece diferente do que roda.
+  - Eles viraram escapes (`\u202e` e afins), sem mudar o que fazem.
+  - Um teste novo confere todos os arquivos do programa (`tests/codigoLimpo.test.js`).
+- **Um teste novo** confere, em cada página, que nenhum id se repete e que todo id usado pelo script existe (o erro do
+  "+" das automações não volta).
+
+## 0.65.0 — as conversas guardadas, como no ChatGPT, e os plugins
+
+Você pediu para ver as conversas passadas, como no ChatGPT (as antigas e as novas), e plugins.
+
+**As conversas** (`docs/CONVERSAS.md`):
+- **Guardadas sozinhas:** no site, cada conversa fica guardada no fim de cada resposta. Antes, fechar o site perdia
+  tudo, e "Nova conversa" apagava a atual.
+- **A lista do lado do chat:**
+  - agrupada como no ChatGPT (Fixadas, Hoje, Ontem, Últimos 7 dias, Últimos 30 dias e Mais antigas);
+  - a busca, e "Nova conversa";
+  - o botão ⋯ de cada conversa: renomear, fixar, exportar em Markdown e apagar.
+  - No celular, o ☰ abre a lista por cima da conversa.
+- **Abrir uma antiga e continuar:**
+  - volta o aliado dela (ou o agente geral, com um aviso, se ele sumiu);
+  - voltam as fotos e os vídeos que ainda existem, conferidos de novo.
+- **O título** vem da primeira mensagem, e a aba do navegador mostra o título da conversa aberta.
+- **No terminal:** `gemini-code conversas` (listar, buscar, ver, exportar, renomear, fixar, apagar).
+- **Onde ficam:** `~/.gemini-code/conversas`, uma pasta protegida e secreta. A IA não lê nem grava ali pelas
+  ferramentas de arquivo, então uma conversa falsa plantada não volta para o contexto.
+
+**Os plugins:**
+- **A página Plugins** (no fim da lista) e o comando `gemini-code plugins`:
+  - as 18 ferramentas extras (câmera, saúde, redes, xadrez, Bíblia, automações...), cada uma com nome e descrição, para
+    ligar no chat comum;
+  - as sensíveis explicam o que muda e pedem um "sim" a mais (cada uso continua perguntando);
+  - os aliados (como os GPTs), com "Conversar";
+  - os conectores MCP (só o nome e o tipo: o comando, as variáveis e o endereço podem ter segredo e não aparecem) e as
+    skills.
+
+**O topo do chat no celular:** com sete botões, ele já transbordava. As páginas (Design, Xadrez, Bíblia, Automações)
+foram para o fim da lista do lado, e o topo ficou com a lista, o modo voz, o "até terminar" e a nova conversa.
+
+**Corrigido: as janelinhas de pergunta com toques rápidos** (plugins, menu da conversa, Bíblia, xadrez e automações):
+- **O problema:** o Chrome avisa que uma janelinha fechou só um instante depois. Fechar e tocar de novo antes disso (um
+  toque rápido, um celular ocupado) fazia o aviso atrasado cair na pergunta nova:
+  - ela se respondia "não" sozinha, ainda na tela, e o "sim" da pessoa se perdia;
+  - um "Cancelar" seguido de um "Ligar" ligava duas vezes, como se o "Cancelar" fosse "sim";
+  - o nome digitado no "renomear" se perdia ao abrir o menu de outra conversa.
+- **A correção:** as páginas abrem as janelinhas por `abrirDialogo` (`comum.js`). Cada vez termina uma vez só, com o
+  botão e os campos dela.
+- **Os testes:** o teste do navegador reproduz os três casos, e falha com o código antigo.
+
+**Corrigido: o "+" do zoom nas automações não fazia nada** (desde a 0.64.0). Ele e o botão "Mais" tinham o mesmo id: o
+"+" ficou sem ação, e o "Mais" aproximava a tela além de abrir o menu. O "Mais" agora é `btn-opcoes`, e o teste
+confere os dois.
+
+## 0.64.0 — o serviço de rotinas confiável no celular, as APIs nas automações e a previsão do tempo
+
+Você pediu para melhorar ainda mais.
+
+**O serviço de rotinas** (o que roda as automações, os lembretes e as rotinas no horário):
+- **Corrigido: dois serviços rodavam tudo duas vezes.** Ligar o `gemini-code routines service` duas vezes (duas sessões
+  do Termux, por exemplo) deixava dois agendadores: um agente gastava em dobro e um post saía duas vezes. Com a mesma
+  porta, o segundo caía, mas antes podia marcar uma rotina como "rodando" e deixá-la presa.
+  - Agora há uma trava: o segundo diz "já está rodando" e não liga.
+  - Um serviço que perde a trava para sozinho.
+  - Um serviço morto à força deixa a trava velha, e o próximo assume.
+- **O celular acordado:** no Termux, o serviço segura o `termux-wake-lock` (com a tela apagada, o Android congelava o
+  processo e nada rodava no horário) e solta ao parar. `--sem-acordar` desliga isso.
+- **`gemini-code routines parar`** e **`routines boot`**: este último liga o serviço junto com o celular, pelo app
+  Termux:Boot. Ele pergunta antes e nunca grava por cima de um script que não é dele. `routines status` mostra se o
+  serviço está rodando.
+- **Corrigido: o Ctrl+C e o SIGTERM saíam sem o serviço parar direito.** A limpeza geral do gemini-code chamava
+  `process.exit` antes. Agora o serviço para com calma; e qualquer saída (até o terminal fechado) solta a trava e o
+  wake lock.
+- **A API das rotinas é um extra:** com a porta ocupada, o agendador continua. E o token novo só aparece numa tela de
+  verdade (nunca num log).
+- **Na página de automações:** o botão **Ligar agora** na faixa vermelha. A página sabe se o serviço está ligado pela
+  trava, em qualquer porta.
+
+**As automações:**
+- **APIs:** a resposta JSON de um site vira variável, como `{{tempo.json.daily.temperature_2m_max.0}}`. Só os campos
+  da própria resposta contam (nada herdado), e listas são lidas pela posição.
+- **A previsão do tempo** (Open-Meteo, sem chave; só a latitude e a longitude saem, com duas casas):
+  - os modelos "Avisar se vai chover amanhã" e "Previsão do tempo de manhã";
+  - `--cidade` com as 27 capitais (ou `--lat`/`--lon`), e no editor a cidade no topo do painel do nó.
+- **O editor, botão ⋯:** o histórico das execuções (tocar mostra cada nó no quadro), duplicar, exportar o `.json` e
+  importar.
+- **Corrigido: no "Se", um valor vazio contava como 0** (`Number('') === 0`), então "vazio é igual a 0" dava sim. Agora
+  só um número escrito como número é número. O resumo virou frase: `"85" é maior que "60" → sim`.
+- **Os cartões:** o do "Abrir um site" mostra só o site e o caminho, e os nós ficam mais espaçados (um endereço longo
+  encavalava os cartões).
+
+**Não testado de verdade:**
+- o Open-Meteo (a rede deste ambiente bloqueia: o formato veio da documentação e de exemplos públicos);
+- o `termux-wake-lock` e o Termux:Boot num celular.
+
+Os testes rodam o serviço de verdade como processo: dois ao mesmo tempo, Ctrl+C, `parar`, terminal fechado e morto à
+força.
+
+## 0.63.0 — automações por nós: o gemini-code trabalha sozinho, agora ou depois
+
+Você pediu "nodes" para fazer uma ação automática na mesma hora ou depois.
+
+**Novo** (`docs/AUTOMACOES.md`):
+- **O editor de nós** (`gemini-code automacao`, o botão "Automações" no chat do site e o atalho do app), como o n8n:
+  - os nós ligados por linhas; o **+** de um nó adiciona o próximo, e o "Se" tem **+ sim** e **+ não**;
+  - arrastar os nós e o fundo; zoom com Ctrl+roda ou com dois dedos (pinça) no celular; "ver tudo";
+  - o painel do nó escolhido, com as variáveis dos nós de antes (`{{site.status}}`, `{{agora.hora}}`);
+  - desfazer (↶ ou Ctrl+Z), e o teclado (Tab, Enter abre, Delete apaga);
+  - salvar (o erro diz qual nó e abre o painel dele), rodar agora (cada nó fica ✓ ou ✗, e o caminho por onde a
+    execução passou fica verde), ativar/pausar e apagar.
+- **Os gatilhos:** só quando você manda, uma vez numa data, todo dia numa hora (com os dias da semana) ou a cada X
+  minutos ou horas.
+- **Os nós:** avisar (notificação), esperar, abrir um site (status e texto), "Se" (oito comparações), agente (IA),
+  versículo do dia, antivírus nos downloads, TV/celular por adb (só passos seguros) e anotar.
+- **Seis modelos prontos:** versículo de manhã, avisar se o site cair, antivírus nos downloads, resumo do projeto,
+  beber água e "me lembrar depois".
+- **Agendar** usa o serviço de rotinas (`gemini-code routines service`): uma automação ativa vira uma rotina `fluxo`.
+  A página avisa quando há automação ativa e o serviço não responde.
+- **A IA ajuda, mas só propõe:**
+  - a ferramenta `automacao` monta e confere, e a proposta aparece no quadro como rascunho;
+  - você revisa e salva, e "Desfazer" volta ao que estava;
+  - ela não tem como salvar, ativar nem rodar.
+- **No terminal:** `automacao listar | modelos | criar MODELO [--hora --minutos --url --quando --ativar] | rodar |
+  ativar | pausar | remover | historico | importar | exportar`.
+
+**O app (APK 0.63.0)** (`docs/APP.md`):
+- três ícones novos, **Gemini Xadrez**, **Gemini Bíblia** e **Gemini Automações**, cada um com o seu desenho (o
+  tabuleiro, o livro com a cruz e os nós). Cada um roda um comando fixo no Termux; o app continua sem internet;
+- `gemini-code app atalho` cria os mesmos três no Termux:Widget;
+- no app instalado pelo Chrome, os atalhos do xadrez, da Bíblia e das automações (ao segurar o ícone) ganham o
+  desenho deles.
+
+**Segurança:**
+- **As automações ficam em `~/.gemini-code/automacoes`**, uma pasta protegida: a IA não grava nela pelas ferramentas
+  de arquivo.
+- **Tudo é conferido de novo** ao salvar e ao rodar: os tipos, os campos, as ligações e os laços.
+- **O agente** roda como numa rotina: só leitura por padrão, as perguntas viram "não" e ele não tenta de novo. O texto
+  que vem de outros nós (a página de um site) entra no pedido marcado como dado, não como ordem.
+- **O "Abrir um site"** passa pelo `src/redeSegura.js`. Um endereço da sua rede sem `ROUTINE_ALLOW_PRIVATE_TARGETS=1`
+  faz o nó falhar com a explicação, em vez de dizer que o site caiu.
+- **A conversa do site espera** enquanto uma automação roda, porque as perguntas dela seriam recusadas sem você ver.
+
+**Corrigido:** o `fetchComDnsFixado` (src/redeSegura.js) só conferia o endereço de um nome. Um IP escrito na URL
+(`http://127.0.0.1/`, `http://[::1]/`, `http://2130706433/`) conectava direto: o Node não chama o `lookup` para IP.
+As rotinas e o `web_fetch` já conferiam antes de chamar, então nada passava por eles. Agora o próprio
+`fetchComDnsFixado` recusa, e quem chamar não precisa lembrar.
+
+**Não testado de verdade:** a notificação no seu celular (precisa do Termux:API) e o serviço de rotinas rodando por
+dias. Os testes rodam o motor de verdade com o mundo de fora falso, o editor num Chromium de verdade e o "Abrir um
+site" contra um servidor local.
+
+## 0.62.0 — a Bíblia: ler, ouvir, versículo do dia, planos de leitura e a IA que estuda junto
+
+Você pediu "sobre a Bíblia".
+
+**Novo** (`docs/BIBLIA.md`):
+- **O texto, com licença:** o gemini-code não traz texto bíblico no programa.
+  - `gemini-code biblia baixar` instala a Bíblia Livre (Creative Commons Atribuição 4.0) do eBible.org, um endereço
+    fixo, só https, e confere o redirecionamento, o tamanho e o prazo. Depois disso funciona sem internet.
+  - `biblia importar` traz outra tradução que você possa usar (USFM em ZIP, pasta ou arquivo, ou VPL).
+  - Os livros deuterocanônicos entram quando a tradução os tem.
+- **As referências em português:** "João 3:16", "Jo 3,16" (a vírgula católica), "1 Co 13", "I Samuel 3",
+  "Salmo 23", "Jd 5" (livro de um capítulo) e "Jó" com acento (sem acento, "Jo" é João).
+- **A página `/biblia`** (o botão "Bíblia" no chat e o atalho no app):
+  - ler com a letra do tamanho que você quiser e ouvir versículo por versículo;
+  - marcar versículos (favoritar, copiar, perguntar à IA);
+  - o versículo do dia, o plano de leitura com a leitura de hoje, o progresso e os atrasos;
+  - a busca, e a IA com o capítulo aberto (o texto lido do disco pelo servidor).
+- **Os planos:** a Bíblia em 1 ano, o Novo Testamento em 90 dias, os Evangelhos em 30, os Salmos em 30 e Provérbios
+  em 31. Cada capítulo uma vez, dias do mesmo tamanho. Também `biblia lembrete HH:MM` (um aviso por dia, sem IA).
+- **As ferramentas** (sob demanda):
+  - `biblia` (o texto: ler, buscar, versículo do dia) é a única que o site liga;
+  - `biblia_plano` (o plano e os favoritos) é pessoal e pergunta antes de trocar ou parar o plano.
+- **O aliado "biblia":**
+  - cita só da tradução instalada e separa o texto da interpretação;
+  - respeita as tradições, não ataca ninguém e não pressiona;
+  - passa o CVV (188) se a pessoa falar em se machucar.
+- **Protegido:** a IA não grava nos textos instalados (nada de "versículo" falso), e não lê o plano nem os favoritos
+  pelas ferramentas de arquivo (prática religiosa é dado sensível).
+
+**Corrigido:** a seta de voltar das páginas de xadrez e da Bíblia saía azul de link.
+
+**Não testado de verdade:** o download do eBible.org (este ambiente bloqueia o endereço). Os testes usam um
+eBible.org de mentira e um texto inventado.
+
+## 0.61.0 — xadrez que joga e ensina
+
+Você pediu que o gemini-code jogasse xadrez e ensinasse.
+
+**Novo** (`docs/XADREZ.md`):
+- **A página de xadrez** (`gemini-code xadrez`, ou o botão "Xadrez" no chat do site):
+  - tocar ou arrastar as peças; contra a máquina (níveis 1 a 8) ou contra outra pessoa no mesmo aparelho;
+  - a janela para escolher a peça da promoção; virar o tabuleiro;
+  - a partida fica guardada na página e joga até sem internet (o motor roda no navegador, num Web Worker).
+- **O professor:**
+  - comenta cada lance: a nota (ótimo, bom, imprecisão, erro, erro grave), o que o lance faz, e o melhor quando
+    havia um;
+  - "Tentar de novo" e "Mostrar o melhor" (a seta verde);
+  - dica em três passos (a peça, a ideia, o lance), análise com setas e a barra de quem está melhor;
+  - "Revisar a partida": todos os seus lances, com "Ver" em cada erro;
+  - avisa as armadilhas de abertura que a busca curta não enxerga (Blackburne-Shilling, Légal, elefante, Englund,
+    pastor, louco);
+  - conta o lance da máquina e avisa quando ela deixou uma peça sem defesa.
+- **Problemas e lições:**
+  - mates em 1, garfo, espeto e cravada, conferidos pelo motor nos testes;
+  - oito lições, as de mate e a da oposição com "Praticar contra a máquina".
+- **PGN e FEN:** copiar a partida, e colar uma partida ou uma posição.
+- **A IA na página:**
+  - a partida vai junto, refeita lance a lance pelo servidor (um lance ilegal recusa o pedido);
+  - a ferramenta `xadrez` é ligada nesta execução;
+  - o que ela "mostra" chega ao tabuleiro como setas e casas marcadas.
+- **A ferramenta `xadrez`** (sob demanda): analisar, avaliar um lance, dica, explicar, legais, jogar uma sequência,
+  lance da máquina, abertura, PGN, problemas, lições e mostrar no tabuleiro.
+  - Só calcula: não lê arquivos, não usa a rede, não pergunta.
+  - A busca roda num worker_thread com prazo, e o Ctrl+C ou o "Parar" cortam na hora (`src/emAndamento.js` ganhou
+    `acompanharTarefa`).
+- **No terminal:**
+  - `xadrez jogar`: o tabuleiro colorido, com dica, voltar, analisar e PGN;
+  - `xadrez analisar` (FEN, PGN ou lances), `xadrez problema` e `xadrez licao`;
+  - `xadrez aliado`: o professor, que nunca joga "de cabeça", e não ajuda a trapacear numa partida em andamento.
+- **O app instalado:** o atalho "Xadrez" no ícone e as páginas do xadrez no cache.
+
+**Honesto:** a máquina é boa para aprender, mas não é o Stockfish. No celular ela olha uns 5 a 8 lances à frente, e a
+nota do professor vem de uma busca curta.
+
+## 0.60.0 — antivírus: varrer arquivos e downloads, quarentena e a vigilância dos downloads
+
+Você pediu que o gemini-code fosse antivírus também.
+
+**Novo** (`docs/ANTIVIRUS.md`):
+- **`gemini-code antivirus`:** varre um arquivo, uma pasta ou os downloads (`antivirus downloads`). Nada é executado.
+- **Detecções:**
+  - o arquivo de teste EICAR;
+  - o ClamAV, quando instalado (uma vez só para a varredura inteira);
+  - a lista de malware da Team Cymru, pelo DNS: só o SHA-256 sai;
+  - o VirusTotal com a chave grátis da pessoa: só o hash, no endereço fixo, a chave no cabeçalho. 3 ou mais motores
+    é PERIGO, 1 ou 2 é ATENÇÃO, e a conta grátis limita a 4 consultas por minuto.
+- **Sinais:**
+  - disfarce: inversão de direção no nome, extensão dupla, "foto" que é programa;
+  - APK com acessibilidade junto com SMS, sobreposição, administrador ou notificações (os golpes de banco), ou com
+    nome de banco fora da loja;
+  - scripts: shell reverso, apagar tudo, bomba de processos, mandar SMS/contatos/localização ou senhas para fora,
+    resgate, código escondido, mineração, baixar e rodar, se instalar para sempre;
+  - macro do Office, PDF que roda coisas, ZIP armado, página de login salva, SVG com script, programa compactado ou
+    minerador.
+- **Quarentena:**
+  - `isolar` tira do lugar sem apagar, sem permissão de execução, numa pasta que a IA não lê nem grava;
+  - entre discos, a cópia é conferida pelo SHA-256 antes de apagar o original;
+  - `restaurar` nunca sobrescreve; `apagar` remove de vez;
+  - os três perguntam sempre.
+- **`antivirus vigiar --agir`:** vigia os downloads. Espera o arquivo parar de crescer, isola o que um motor
+  detectou e avisa por notificação o resto.
+- **A ferramenta `antivirus`** (sob demanda): entra no aliado "guardiao". Numa rotina só verifica; um convidado só
+  verifica dentro do projeto.
+- **Também:** `antivirus chave` (digitada sem aparecer, protegida do modelo), `antivirus clamav` e `antivirus teste`.
+
+**Honesto:** nunca diz "é seguro"; "nada encontrado" vem com o aviso de que nenhum antivírus pega tudo.
+
+**Corrigido:** os padrões do antivírus e da engenharia reversa estão escritos de um jeito que não "batem" no próprio
+código do gemini-code. A pasta do gemini-code fica de fora das varreduras de pasta: os testes dele têm exemplos de
+comandos perigosos, de propósito.
+
+**Não testado de verdade:** o ClamAV, a Team Cymru e o VirusTotal foram testados com respostas no formato real (um
+clamscan de mentira, um DNS de mentira, uma API de mentira): este ambiente não tem o ClamAV e bloqueia esses
+endereços.
+
+**Testes:** +13.
+
+## 0.59.0 — criador de design como o Figma, o app no celular (Android e iPhone) e menos crédito do Gemini
+
+Você pediu um criador da web como o Figma, com mudar as letras e desenhar com caneta, lápis e pincel para a IA
+entender. Pediu também um APK, uma versão para iPhone e que o gemini-code gaste muito menos crédito fazendo o mesmo.
+
+**Novo:**
+- **Criador de design** (`gemini-code design`, o botão **Design** do site; `docs/DESIGN.md`):
+  - **quadros** de celular, tablet, computador, post, story, capa do YouTube e A4;
+  - **formas:** retângulo, elipse, linha e seta, com cantos, borda tracejada e sombra;
+  - **texto** com fonte, tamanho, peso, itálico, sublinhado, riscado, espaço entre letras, altura da linha,
+    alinhamento, maiúsculas e minúsculas, contorno e largura fixa;
+  - **a sua fonte** (TTF, OTF, WOFF), que vai junto no design e nas exportações;
+  - **desenho:** lápis, pincel que engrossa com a pressão da caneta, marca-texto, caneta de curvas como a do Figma e
+    borracha;
+  - **imagens** do aparelho, coladas ou arrastadas;
+  - **mexer:** seleção com alças, girar, encaixe com guias, alinhar e distribuir, camadas (travar, esconder, ordem),
+    copiar e colar, desfazer;
+  - **tela:** zoom com dois dedos, atalhos de teclado;
+  - **salvar e exportar:** salva sozinho; exporta PNG, SVG, site (HTML) e o arquivo do design.
+- **A IA vê o quadro e mexe nele:**
+  - a página manda a imagem do quadro e o estado dele em texto;
+  - a ferramenta `design` (nova, sob demanda) cria, muda, apaga e exporta;
+  - a página recarrega na hora, e desfazer volta ao que era antes da IA;
+  - o aliado **designer** (`gemini-code design aliado`) entende o seu rabisco e transforma em tela de verdade.
+- **App no celular** (`docs/APP.md`):
+  - **o site virou app instalável:** manifesto, ícones desenhados pelo próprio gemini-code e service worker. Com o
+    gemini-code desligado ele abre e diz como ligar;
+  - **`gemini-code app atalho`:** ícones do Termux:Widget;
+  - **o APK do Android:** `app/android`, dois ícones que abrem o Termux e o site, construído pelo workflow
+    "APK do Android";
+  - **`gemini-code app android preparar`** liga o `allow-external-apps`, perguntando antes;
+  - **o criador sozinho para o iPhone** (`gemini-code design app PASTA`): salva no aparelho, usa a sua chave do
+    Gemini e abre sem internet.
+- **O site já aberto é reaproveitado:** um segundo `gemini-code site`/`design` (ou o atalho tocado de novo) abre a
+  página no site que já está rodando, em vez de "porta em uso".
+- **Menos crédito do Gemini, mesmo esforço** (`docs/ECONOMIA.md`):
+  - o começo do pedido fica igual de um passo para o outro (o cache implícito do Gemini cobra 90% menos nos tokens
+    repetidos);
+  - uma leitura repetida com o mesmo resultado não é reenviada;
+  - `config set-pensamento auto|economico|baixo|alto`, com o campo certo para Gemini 3 e 2.5, e de volta sem ele se a
+    API recusar;
+  - o `/custo` mostra os tokens que vieram do cache e os de pensamento.
+
+**Segurança:**
+- **Os designs:**
+  - ficam em `designs/` do projeto, com nomes saneados, sem seguir link e com gravação atômica e `.bak`;
+  - tudo passa por um validador (cores só em hexadecimal, fontes só com letras, imagens e fontes só como `data:` dos
+    tipos certos, números com limite);
+  - o SVG e o site exportados escapam todo texto.
+- **Conflitos:** a página não grava por cima de uma versão que a IA ou outra aba mudou.
+- **O site:**
+  - a CSP continua fechada (agora com fontes `data:`, o manifesto e o service worker, todos do próprio site);
+  - `/api/design/salvar` aceita até 48 MB e a conversa até 6 MB (a imagem do quadro); as outras rotas seguem com
+    64 KB.
+- **O registro do site aberto** (`~/.gemini-code/site-aberto.json`) guarda a chave da execução: o modelo não lê nem
+  grava.
+- **O APK** não tem internet, e o comando que ele pede ao Termux é fixo.
+
+**Corrigido:** uma página com um painel escondido (o atributo `hidden` perdia para o `display` da classe) seguia por
+cima, pegando os toques.
+
+**Não testado de verdade:**
+- o APK não foi construído aqui (sem o Android SDK). O Java compila contra a API do Android nos testes;
+- a economia não foi medida com o Gemini de verdade: os testes conferem o pedido com uma API falsa.
+
+**Testes:** +33 (o criador num Chromium de verdade: desenhar, escrever, trocar a fonte, exportar e a IA mexendo; o app
+sozinho como iPhone).
+
+## 0.58.0 — proteção do celular: tela preta e controle remoto, anúncios e +18, Wi-Fi, golpes e senhas
+
+Você pediu proteção para ninguém deixar a tela preta, mexer no celular ou bloquear você, e para tirar na hora. Pediu
+também proteção na web contra anúncios e +18, no Wi-Fi com VPN, e as funções "cyber".
+
+**Novo** (`docs/PROTECAO.md`):
+- **`gemini-code protecao`:** o relatório do celular, com nota de 0 a 100. Ele olha o aparelho (a data da atualização
+  de segurança, o bootloader, o root, a senha de bloqueio, a criptografia, a depuração e o Play Protect), os apps e a
+  rede. Usa o adb do próprio celular, sem root e sem computador, e `protecao ajuda` mostra como ligar uma vez.
+- **Os apps que escurecem a tela, controlam o celular ou bloqueiam você:** para cada app, quem tem sobreposição
+  (a tela preta), acessibilidade (o controle remoto dos golpes), administrador (bloquear, apagar, impedir a
+  desinstalação), leitura de notificações e SMS (os códigos), teclado, VPN e gravação da tela. Também diz de onde o
+  app veio (loja, arquivo, adb) e se ele esconde o ícone. Um golpe instalado por arquivo é PERIGO. Um gerenciador de
+  senhas da Play Store, com os mesmos poderes, é só atenção. AnyDesk e outros apps de acesso remoto são avisados
+  (o golpe da falsa central).
+- **Tirar na hora:**
+  - `neutralizar` tira os poderes e para o app, e dá para desfazer;
+  - `remover` desinstala; se o app for administrador, abre a tela certa para você desmarcar;
+  - `socorro` faz isso com todos os apps em perigo de uma vez;
+  - `vigiar --agir` neutraliza sozinha um app de fora da loja que ganhar poderes perigosos enquanto ela roda, e
+    avisa por notificação.
+- **Web sem anúncios e sem +18:** `protecao dns familia` liga o DNS privado do Android no AdGuard Família, para o
+  celular inteiro. Bloqueia anúncios, golpes e conteúdo adulto, com a Busca Segura. Há também os filtros `anuncios`,
+  `adulto`, `rigoroso`, `seguranca`, `quad9` e `privado`. Antes de ligar, o comando testa a rede; depois, confere se
+  funcionou. Se o celular ficaria sem internet, ele volta sozinho ao que era.
+- **Wi-Fi e VPN:** `protecao rede` diz se o Wi-Fi é aberto ou usa WEP, se o roteador está com WPS e se há um portal de
+  login. Também diz se alguém está no meio das conexões com cadeado (certificado errado), se alguém imita o roteador
+  (ARP), se há VPN e se o DNS é criptografado. `protecao vpn` explica como ligar uma VPN de confiança.
+- **Golpes:**
+  - `protecao link` confere um link sem abrir: banco e governo imitados, letras de outro alfabeto, "1tau", encurtador,
+    APK, e a lista de sites perigosos da Cloudflare;
+  - `protecao mensagem` confere uma mensagem: falso parente, pedido de código, falsa central, instalar app ou
+    compartilhar a tela, taxa dos Correios, prêmio, CPF.
+- **Senhas:** `protecao senha` diz se a senha é forte e se já vazou. Ela é digitada sem aparecer, e só 5 caracteres do
+  código dela saem do celular. `protecao senha gerar` cria uma senha nova.
+- **O aliado "guardiao"** (`protecao aliado`): conversando, pelo chat, pela voz ou pelo site. A ferramenta `protecao`
+  é sob demanda.
+- **O instalador instala o adb** (`android-tools`), que a proteção, a TV e o video game usam. Se o adb falhar, a
+  instalação continua, com aviso.
+
+**Segurança:**
+- Neutralizar e remover perguntam **sempre**, mesmo com uma regra "permitir".
+- O Termux e os apps de fábrica nunca são mexidos.
+- Os apps confiáveis ficam num arquivo que a IA não grava.
+- A senha nunca vai para a IA.
+- O link nunca é aberto.
+- Numa rotina, a proteção só olha. Um convidado do cowork só confere link e mensagem.
+
+**Não testado num celular de verdade:** os testes usam um Android de mentira, que responde como o `pm`, o `appops`, o
+`settings`, o `dumpsys`, o `cmd wifi`, o `ip` e o `ping`.
+
+**Testes:** +35.
+
+## 0.57.1 — "Tela cheia" nas fotos e vídeos do site, e o CI verde no computador novo do GitHub
+
+**Novo:**
+- **Botão "Tela cheia"** em cada foto e vídeo da conversa do site: fundo preto, tela inteira, tela acesa e o vídeo
+  repetindo, sem os controles por cima. É o jeito mais direto de ver o holograma que o agente acabou de fazer: toque,
+  deite o aparelho e ponha a pirâmide. Tocar na tela, Esc ou o gesto de voltar fecha.
+
+**Corrigido** (o computador que roda os testes no GitHub mudou entre a 0.56.0 e a 0.57.0, e dois testes passaram a falhar):
+- **Engenharia reversa, "textos":** um texto mais comprido que 4.096 caracteres virava vários; agora conta UMA vez, como
+  no `strings` (e mostra o começo, marcado como "texto longo"). No computador novo, o `/bin/ls` virou um programa
+  grande, cheio de textos longos, e a conta deixou de bater. O teste também passou a usar a conta de textos ASCII
+  separada da de UTF-16.
+- **Vídeo HDR:** a marca de cor (BT.709) do vídeo convertido também vai dentro do próprio vídeo (no H.264), não só no
+  arquivo. Num ffmpeg novo, as opções de cor da saída sozinhas podem não chegar ao arquivo, e o celular teria de
+  adivinhar a cor. O vídeo HDR de teste é marcado dos dois jeitos.
+- **CI:** quando um teste falha, o fim do log mostra só os testes que falharam, com o motivo.
+
+**Testes:** +2 (o botão num Chromium de verdade; o texto longo contado como no `strings`).
+
+## 0.57.0 — engenharia reversa: olhar por dentro de um APK, de um .exe ou de um mod, sem executar nada
+
+Você pediu para ele fazer engenharia reversa.
+
+**Novo** (`docs/ENGENHARIA_REVERSA.md`):
+- **`gemini-code reversa ARQUIVO`:** o resumo de qualquer arquivo. O tipo de verdade (pela assinatura, não pelo nome),
+  SHA-256, MD5, entropia e o principal do formato:
+  - **APK:** pacote e versão, as permissões sensíveis com o que cada uma permite, quem assinou (e se foi com a chave
+    de depuração), com que foi feito (Flutter, Unity, React Native...), o que o código chama do sistema (envia SMS,
+    carrega código de fora, executa comandos...), endereços e os sinais que valem um olhar.
+  - **`.exe` e `.dll`:** as DLLs e funções, as proteções (ASLR, DEP, CFG), o caminho do projeto de quem compilou, as
+    funções que valem um olhar e os sinais de compactador.
+  - **Programas do Linux e do Android (ELF):** bibliotecas, proteções (PIE, RELRO, canário, FORTIFY) e o que ele pode
+    fazer pelos símbolos.
+  - **JAR e mods de Minecraft:** por onde começa, que mod é e o que o código usa (comandos, rede, webhook do Discord,
+    arquivos de contas).
+  - **ZIP e documentos do Office:** nomes que tentam sair da pasta, nomes repetidos, senha, macros.
+- **Mais doze ações:** `textos` (como o `strings`, com endereços, e-mails, caminhos e sinais), `manifesto`, `codigo`,
+  `arquivos`, `simbolos`, `secoes`, `embutidos` (outros arquivos escondidos no meio), `mapa` (a entropia de cada
+  trecho), `buscar` (bytes ou texto), `hex`, `comparar` e `desmontar` (pelo `objdump`, se houver).
+- **`--dentro NOME`:** analisa um arquivo de dentro de um ZIP, APK ou JAR sem extrair.
+- **`gemini-code reversa aliado`** cria o aliado "analista", para pedir em português pelo chat, pela voz e pelo site.
+
+**Seguro por construção:**
+- **Nada é executado.** É só leitura: não instala, não extrai para o disco, não altera.
+- **Arquivos de segredos do gemini-code não abrem** (nem por um link), nem `/proc`, `/sys` e `/dev`.
+- **O que sai de dentro do arquivo é dado de terceiros:** vai sem caracteres de controle e marcado como dado. O modelo
+  não segue instruções escritas dentro de um arquivo.
+- **Não é um antivírus,** e diz isso: os sinais mostram o que o arquivo PODE fazer.
+- **Não quebra proteção de programa pago,** não ajuda em pirataria nem em trapaça. O aliado recusa.
+
+**Testes (+42):**
+- arquivos montados pela especificação de cada formato e conferidos por ferramentas de fora (readelf, objdump, o
+  zipfile do Python);
+- um programa de verdade (o próprio Node) com o mesmo resultado do `readelf`, e os textos iguais aos do `strings`;
+- um JAR compilado na hora pelo `javac`: acha o que a classe faz e não acusa a que não faz;
+- mais de 25 mil arquivos cortados e adulterados: toda ação responde com um texto ou com um erro explicado;
+- tirando de propósito cada trava (segredos, `/proc`, a limpeza do texto, o teto da descompactação, o CRC, a
+  conferência dos limites), os testes falham (conferido).
+
+**Não testado:** um APK feito pelo Android Studio (este ambiente não tem as ferramentas do Android nem rede para
+baixar um). O APK e o DEX dos testes foram montados aqui, seguindo a especificação.
+
+## 0.56.0 — holograma de pirâmide: da sua foto, do seu vídeo e do próprio assistente
+
+Você pediu para ele fazer holograma.
+
+**Novo** (`docs/HOLOGRAMA.md`):
+- **`gemini-code holograma FOTO_OU_VIDEO`:** a foto ou o vídeo vira as quatro vistas do holograma de pirâmide (o
+  celular deitado, com uma pirâmide transparente no centro da tela). O vídeo sai com o som.
+- **`--girar`:** a foto vira um vídeo em que ela gira como um cartão.
+- **A borda some no preto** (padrão): a imagem deixa de parecer um quadrado solto no ar. `--borda reta` desliga.
+- **`gemini-code holograma molde --tela 6.5`:** as medidas da pirâmide para a sua tela e um molde em tamanho real
+  (`.svg`), com a linha de 5 cm para conferir a impressão. Com 6 cm de tela dá o molde conhecido: 1 x 6 x 3,5 cm.
+- **No site, o assistente em holograma:** o botão "Holograma" do modo voz mostra a esfera em quatro vistas num fundo
+  preto, com a tela acesa. Tocar em qualquer lugar da tela é o microfone.
+- **Pelo agente:** "faz um holograma dessa foto" (ferramenta `imagem`, ação `holograma`) ou de um vídeo (ferramenta
+  `video`). O resultado aparece na conversa.
+
+**Cada vista virada do jeito certo:**
+- O lado da pirâmide é um espelho a 45°: o que está longe do centro aparece mais alto, e a imagem fica invertida. Por
+  isso cada vista sai com o topo para fora **e espelhada**. Um texto aparece legível dos quatro lados.
+- Muitos vídeos prontos de holograma só giram cada vista: neles o texto aparece espelhado.
+
+**Testes (+21):**
+- um observador simulado (a tela, os quatro lados a 45° e o reflexo de cada ponto) confere que cada vista aparece em
+  pé, sem espelhar, do mesmo tamanho e no mesmo lugar;
+- com o ImageMagick e o ffmpeg de verdade, cada ponto da foto, do vídeo e da foto que gira cai onde essa conta manda;
+- trocando de propósito uma vista por uma girada, os testes falham (conferido para a conta, o ImageMagick, o ffmpeg e
+  a página);
+- o modo holograma num Chromium de verdade: desfeita a conta de cada vista, as quatro são a mesma esfera ponto a ponto;
+- a moldura (um PNG montado aqui, com os CRCs conferidos), o molde em milímetros, o comando e as ferramentas.
+
+**Não testado:** um celular de verdade com uma pirâmide de verdade. A conta do reflexo foi conferida por simulação.
+
+## 0.55.0 — WhatsApp, ligação e SMS; e o controle do video game
+
+Você pediu para ele mandar mensagem no WhatsApp, fazer ligação "e etc", e controlar video game.
+
+**Novo — telefone** (`docs/TELEFONE.md`):
+- **`gemini-code telefone aliado`** cria a aliada "secretaria". Pelo site, com o microfone: "manda um WhatsApp para a
+  minha mãe dizendo que chego às 8".
+- **WhatsApp:** abre a conversa do número (ou do contato) com a mensagem já escrita, e você toca em enviar. O WhatsApp
+  não oferece um jeito oficial de um programa enviar sozinho, e o gemini-code não finge ser o app nem aperta o botão.
+- **Ligação:** abre o discador com o número. Com "direto" (no celular, pelo Termux:API) a chamada começa na hora, e
+  isso pergunta **sempre**.
+- **SMS e e-mail:** abrem o app com o texto pronto. O SMS também tem o "direto", que pergunta sempre.
+- **Agenda:** "liga para a Mãe" procura o nome no celular. Com vários parecidos, a lista aparece para você escolher, e
+  o modelo de IA só fica sabendo do escolhido.
+- **Números conferidos:** o DDD precisa existir, e códigos com `*` ou `#` (os que desviam chamadas) nunca passam.
+  Emergência (190, 192, 193, 188) e 0800 só abrem no discador.
+- **No site, um botão que você toca:** "Abrir o WhatsApp", "Abrir o discador", com o destino e a mensagem embaixo. No
+  Android 10 em diante, um app em segundo plano não pode abrir outro: com o site aberto no Chrome, o Termux não
+  conseguiria abrir o WhatsApp, e o programa diria "abri" sem ter aberto. O seu toque abre de verdade. O "compartilhar"
+  das redes sociais passou a usar o mesmo botão.
+
+**Novo — video game** (`docs/JOGO.md`):
+- **`gemini-code jogo aliado`** cria o aliado "gamer". Pelo site, com a voz: "pausa o jogo", "salva", "o que está
+  rodando?".
+- **RetroArch** (o emulador, na TV box, no PC, no celular): pausar, continuar, salvar e carregar o estado, avançar
+  rápido, reiniciar, print, volume e mostrar uma mensagem na tela. Usa os comandos de rede do próprio RetroArch.
+  - **"Pausar" não despausa:** o comando dele é um liga/desliga, então o gemini-code olha o estado antes.
+  - **Não finge que mandou:** sem resposta do RetroArch, o aviso diz como ligar os comandos de rede.
+- **Botões de um controle** num aparelho Android (celular, TV, TV box), pelo adb: `a`, `b`, `x`, `y`, direcionais,
+  `start`... em sequência. Serve para menus e comandos simples, não para jogar em tempo real.
+- **Ligar pela rede** um PC ou aparelho que você cadastrou (Wake-on-LAN).
+- **O que não dá:** PlayStation, Xbox e Switch não têm um jeito aberto de receber comandos pela rede. Para esses, o
+  agente diz que não dá, em vez de inventar.
+
+**Segurança:**
+- **Perguntas:** cada ação pergunta antes (uma regra no `permitir` dispensa). A ligação e o SMS diretos, e o que perde
+  o jogo não salvo (carregar estado, reiniciar, fechar), perguntam sempre.
+- **Sem ninguém olhando:** numa rotina agendada ou para um convidado do cowork, nada disso roda.
+- **Endereços:** o IP do RetroArch e os aparelhos de ligar ficam no seu config, que o agente não grava. Só valem IPs
+  da própria rede.
+- **Ferramentas sob demanda:** `telefone` e `jogo` só entram num aliado que as use (ou no preset "central").
+
+**Incluído do GitHub** (dois commits de 9/11, da conta dona do repositório): o site deixa de entregar um arquivo de
+mídia que foi trocado depois de registrado (confere o tamanho e a data). Entrou também nas regras do `AGENTS.md`.
+
+**Testes (+27):**
+- telefone: os números, os links exatos, a agenda, o Termux:API com scripts no lugar dos comandos (permissão, prazo,
+  comando plantado) e todas as perguntas;
+- video game: um RetroArch de mentira falando por UDP de verdade, um `adb` de mentira que anota os argumentos, e o
+  pacote de ligar conferido byte a byte por um socket de verdade;
+- o botão da página num Chromium de verdade, no chat e na esfera: o endereço certo, e um endereço perigoso que nunca
+  vira botão.
+
+**Não testado:** num celular, num RetroArch, num aparelho Android e num PC de verdade. O WhatsApp abrindo pelo link, a
+ligação pelo Termux:API e o RetroArch respondendo foram simulados.
+
+## 0.54.0 — instalar sem tropeço, atualizar com um comando e o aviso do que está quebrado
+
+Você colou o bloco de instalação e o `pkg` engoliu as linhas de baixo: o gemini-code nem chegou a ser atualizado, e o
+ffmpeg ficou quebrado. Pediu também para melhorar o resto.
+
+**Novo:**
+- **`gemini-code atualizar`:** traz a versão nova com um comando só, no lugar de colar um bloco de linhas.
+  - **O que mostra:** a versão de antes e a de depois, e os títulos do que mudou.
+  - **Só avança:** um arquivo do gemini-code mexido à mão não é descartado. `--forcar` deixa igual ao GitHub, e só
+    depois de você confirmar.
+  - **`--ramo main`:** passa para outro ramo. Se o ramo atual sumiu do GitHub, o aviso já diz isso.
+  - **Cada falha com o seu caminho:** sem internet, sem git, pasta que não veio do git.
+- **O site avisa o que está quebrado, ao abrir:** o ffmpeg ou o ImageMagick instalado que não abre (com o conserto:
+  `pkg upgrade`) e o pacote do Termux:API sem o app. O `gemini-code doctor` mostra o mesmo, no campo `midia`.
+- **`install.sh` refeito** (instala ou conserta; pode rodar de novo):
+  - o `pkg upgrade` vem antes de instalar qualquer coisa;
+  - nenhum comando lê o teclado, então o que você colar não é engolido;
+  - instala também o ffmpeg e o ImageMagick, sem parar se eles falharem;
+  - quem já tem o Node não tem o Node trocado;
+  - o comando `gemini-code` passa a apontar para a pasta instalada (um antigo no caminho deixava a versão velha
+    respondendo).
+- **"A porta está em uso" explicado:** quase sempre é o próprio site, aberto em outra sessão do Termux. Agora o
+  aviso diz isso e manda usar o endereço de lá, ou fechar lá com Ctrl+C.
+
+**Por dentro:**
+- **`src/atualizar.js`:** busca só o ramo pedido, então funciona num clone raso de um ramo só (o do Termux). O git roda
+  sem hooks e sem pedir senha, e um nome de ramo que viraria opção do git é recusado.
+- **`src/diagnosticoMidia.js`:** cada programa é chamado com prazo, e o que ele abriu é encerrado. O teste do
+  Termux:API usa um comando que não pede permissão, e só um programa que o agente não pode ter plantado.
+
+**Testes (+14):**
+- o `atualizar` com repositórios git de verdade (um "GitHub" numa pasta e um clone raso de um ramo só): avançar, o
+  hook plantado que não roda, o arquivo mexido à mão, o ramo refeito, a troca de ramo, o ramo que sumiu;
+- o diagnóstico: funcionando, quebrado, não instalado e o Termux:API que não responde;
+- o `install.sh` de verdade num Termux de mentira. Sem a proteção, o teste mostra o `pkg` engolindo a linha colada
+  ("gemini-code site --abrir"), como aconteceu com você.
+- o comando `site` de verdade com a porta ocupada pelo próprio site e por outro programa.
+
+**Não testado:** num Termux de verdade. O `pkg`, o `dpkg` e o `npm` dos testes são falsos.
+
+## 0.53.3 — o ffmpeg quebrado por uma atualização pela metade, e o comando de instalar certo
+
+Você colou o erro do `pkg install`: o ffmpeg subiu para a 9.0.2, mas o `libplacebo` dele ficou para trás
+("CANNOT LINK EXECUTABLE ffmpeg: library libplacebo.so.387 not found"). Isso é uma atualização pela metade. O
+comando que eu passei rodava `pkg update` e `pkg install` sem o `pkg upgrade` antes, e é isso que causa esse erro.
+
+**Corrigido:**
+- **O comando de instalar:** agora o `pkg upgrade` vem antes, sozinho. Ele atualiza o Termux inteiro de uma vez, e
+  as linhas do gemini-code vêm num segundo bloco. Mudou no PR, no `README.md` e no `docs/MODO_SITE.md`.
+- **A mensagem do erro:** quando o ffmpeg ou o ImageMagick nem abre porque falta uma biblioteca, o gemini-code agora
+  diz o conserto: "Atualize tudo junto com pkg upgrade". Antes mostrava só a mensagem do sistema, em inglês.
+  - **Onde vale:** em todo vídeo e foto do aparelho (editar, juntar, capa, melhorar, slideshow, ajustar a foto).
+  - **Fora do Termux:** a dica é atualizar os pacotes do sistema (apt, brew).
+- **O "info" do vídeo:** com o ffmpeg quebrado, ele dizia que o arquivo não tinha imagem. Agora diz que o ffmpeg não
+  abriu.
+- **A prancheta do treinador:** se o PNG falhar, o SVG fica salvo e o motivo aparece. Antes a prancheta inteira dava
+  erro.
+
+- **Fotos no ImageMagick 7** (o que o seu Termux instalou agora): ele guarda as cores com mais folga (HDRI) e não
+  corta os valores sozinho entre uma conta e outra. Um filtro como o "quente" passava um vermelho acima do máximo para
+  a saturação, e as partes claras podiam sair com a cor errada. Agora cada conta de cor é cortada (`-clamp`) antes da
+  próxima. No ImageMagick 6, isso não muda nada.
+
+**Testes (+4):**
+- a dica para o linker do Android (a mensagem de verdade do seu Termux), do Linux e do macOS, e nada num erro comum;
+- o ffmpeg e o ImageMagick com o `pkg upgrade`, e o `info`;
+- a prancheta com um ImageMagick quebrado;
+- o corte em todos os filtros de cor.
+
+**Conferido lendo o código, sem rodar:** os comandos de foto e de vídeo contra o ImageMagick 7 e o ffmpeg 7 a 9 (nenhuma
+opção usada foi removida), e o código contra as APIs que o Node tirou nas versões novas (nenhuma é usada).
+
+**Não testado:** o ImageMagick 7.1.2 e o ffmpeg 9 de verdade. Aqui só há o ImageMagick 6.9 e o ffmpeg 6.1, e a rede
+deste ambiente não deixa baixar os novos.
+
+## 0.53.2 — o microfone de verdade: o Chrome pergunta, o aviso diz onde está o bloqueio e o Termux ouve se o Chrome não deixar
+
+Você mandou o aviso "O navegador não deixou este site usar o microfone": o microfone continuava recusado.
+
+**Corrigido:**
+- **O site não pedia de verdade:** a 0.53.1 consultava a permissão e, quando ela dizia "bloqueado", parava ali sem
+  pedir. Agora, ao tocar no microfone, o site faz o pedido padrão do navegador ("Permitir que 127.0.0.1 use o
+  microfone?"). É esse pedido que faz o Chrome perguntar, e que diz por que recusou.
+- **O motivo exato:** cada recusa tem o seu aviso:
+  - **o site bloqueado** e, quando o ícone do endereço diz que o site não tem permissões, **o Chrome inteiro**
+    (Configurações do site › Microfone);
+  - **o Android não deu o microfone ao Chrome**;
+  - **o pedido fechou** sem resposta;
+  - **o reconhecimento de voz recusou** com o microfone já liberado: o app Google, outro app ouvindo ou outro navegador.
+
+  O fim do aviso traz o detalhe do navegador (`detalhe: ...`), que ajuda a achar o bloqueio.
+
+**Novo — ouvir pelo Termux:**
+- Rodando no Termux, se o navegador não deixar usar o microfone, o site ouve pelo app **Termux:API**, que tem a própria
+  permissão do microfone. A mensagem vai sozinha, como no ditado, e daí em diante, nesta aba, o microfone é o dele.
+  Tocar de novo cancela. Funciona no chat, na esfera e num navegador sem reconhecimento de voz.
+- **Precisa:** do app Termux:API (da mesma loja do Termux) e de `pkg install termux-api`. Na primeira vez, o Termux:API
+  pede a permissão: toque em Permitir e depois no microfone de novo.
+
+**Por dentro:**
+- **A rota nova:** `/api/ouvir` roda o `termux-speech-to-text`.
+  - **O comando:** sem argumentos, e só um que o agente não pode ter plantado (fora das pastas em que ele grava, como o
+    `bwrap`).
+  - **Os limites:** um por vez, nunca no meio de uma resposta, prazo de 45 s. Fechar a página, tocar de novo ou "Parar"
+    encerra o comando e o que ele abriu.
+  - **O que volta:** só o texto ouvido, limpo. Ele não vai para o log.
+- **O proxy do navegador:** quando a página desiste de um pedido, o pedido de saída também é cancelado. Antes ele ficava
+  aberto até o servidor responder.
+
+**Testes (+7):**
+- a rota, com um Termux falso;
+- o `termux-speech-to-text` trocado por scripts de verdade: o prazo e o cancelar, sem deixar processo órfão;
+- o programa plantado, que não roda;
+- o proxy;
+- num Chromium de verdade, cada recusa e o Termux no chat e na esfera.
+
+**Não testado:** o Chrome e o Termux:API de um celular de verdade.
+
+## 0.53.1 — o erro do microfone aparece na tela, com o caminho certo
+
+Você contou que a permissão não ia e o site dizia que não tinha permissão.
+
+**Corrigido:**
+- **O erro não aparecia na tela:** no chat, o erro do microfone ia só para o leitor de tela. Agora aparece na conversa,
+  um de cada vez. O "não ouvi nada" é só um lembrete rápido.
+- **Mensagem errada:** o "service-not-allowed" também dizia "permita o microfone". Esse erro não é o microfone: é o
+  navegador que não deixa usar o reconhecimento de voz, então permitir não resolvia.
+- **Cada erro com o seu caminho, no chat e na esfera:**
+  - **microfone bloqueado:** Permissões › Microfone no Chrome, ou a permissão do próprio Chrome no Android;
+  - **reconhecimento indisponível:** abrir no Chrome e conferir o app Google;
+  - **microfone ocupado por outro app.**
+- **Microfone já bloqueado para o site:** o chat explica como liberar sem tentar ouvir e falhar calado.
+
+**Testes (+2):** as mensagens, e num Chromium de verdade os avisos no chat e na esfera. O teste falha no código anterior.
+
+**Guia:** a tabela "Se o microfone não funcionar" em `docs/MODO_SITE.md`.
+
+## 0.53.0 — um site só: conversa, voz, aliados, foto e vídeo no mesmo lugar
+
+Você pediu "tudo em um só site": o modo voz e o resto juntos. Até a 0.52.0 eram duas páginas (chat e voz), e o aliado
+ficava fixo enquanto o site estava aberto.
+
+**Novo — o site com tudo:**
+- **`gemini-code site --abrir`** abre o site completo, e o terminal mostra um link só. `--voz` abre direto na esfera.
+  O `--chat` continua aceito, mas não precisa mais.
+- **Com quem conversar, no topo:** o agente geral ou um dos seus aliados (o treinador, o central...).
+  - **A troca:** começa uma conversa nova, porque cada um tem as ferramentas, a memória e as instruções dele.
+  - **As sugestões:** a tela inicial passa a mostrar as do aliado.
+- **O microfone na caixa de mensagem:** você fala, e quando para a mensagem vai. Uma mensagem falada ganha a resposta
+  falada.
+- **"Ouvir" em cada resposta:** lê a resposta em voz alta. Tocar de novo para, e o Esc também para.
+- **Modo voz:** o botão no topo abre a esfera, com a mesma conversa e o mesmo aliado. Na esfera, o botão **Chat** volta.
+
+**Por dentro:**
+- **A rota nova:** `/api/aliado` troca de aliado.
+  - **O que aceita:** só um aliado que existe, nunca no meio de uma resposta.
+  - **A conversa nova:** a troca zera o histórico, os turnos e as mídias, então a conversa de um aliado não vai para outro.
+  - **As travas:** a mesma chave da sessão e as mesmas de origem e de `Host`.
+  - **Na página:** os nomes e as descrições vão limpos, como texto.
+- **A voz:** o reconhecimento e a fala são os do navegador. Só o texto final da mensagem vai para o servidor.
+- **Código compartilhado:** o texto para a fala agora é um só (`comum.js`), usado pelo chat e pela esfera.
+
+**Testes (+5):**
+- **Servidor:** a troca (lista limpa, conversa nova, só um que existe, nunca no meio, um aliado quebrado não troca nada,
+  sem a chave nada).
+- **Comando:** o `site` de verdade, com a lista de aliados do usuário.
+- **Chromium de verdade:** o seletor, o ditado com a resposta falada, o "Ouvir" e o parar, e o vai e volta entre o chat
+  e a esfera.
+- **Simulados no Chromium:** o reconhecimento e a síntese de voz, porque aqui não há microfone, alto-falante nem
+  internet.
+
+**Não testado:** o microfone de um celular de verdade.
+
+## 0.52.0 — o site só com a chave do Gemini, criar imagem, o modo até terminar e o treinador de futebol
+
+Base: a 0.51.0 (no PR [#7](https://github.com/nejo27275-maker/Gemini-Code/pull/7)). Você pediu:
+- o site funcionando só com a chave da API do Gemini;
+- criar imagem;
+- um modo que só para quando terminar;
+- depois, a IA treinando futebol "feito o melhor treinador que já existiu", e o código ainda melhor.
+
+**Novo — o site só com a chave do Gemini:**
+- **Sem chave:** a página (chat e voz) mostra um cartão para colar a chave, com o link do Google AI Studio.
+  - O servidor confere a chave com o Google antes de salvar. A conferência usa a lista de modelos, que não gasta cota.
+  - A chave nunca volta para a página nem vai para o log.
+  - O `gemini-code site` também avisa no terminal que falta a chave.
+- **Com a chave:** a conversa do site vai direto para a nuvem. No modo híbrido (o padrão), as perguntas simples iriam
+  para o modelo local, que talvez nem esteja instalado. Um aliado com modelo próprio continua com o dele.
+- **Chave recusada no meio da conversa:** o cartão aparece de novo.
+- **Com um aliado** (`gemini-code site --aliado treinador`): as sugestões da tela inicial são as dele.
+
+**Novo — criar imagem no formato das redes:**
+- **No terminal:** `gemini-code imagem gerar "..." --formato feed|quadrado|stories|youtube|16:9`.
+  - A ferramenta `imagem` também aceita o formato, e a proporção vai para a API (`imageConfig.aspectRatio`).
+  - Um formato desconhecido é recusado antes de gastar cota.
+- **Permissão:** a ferramenta pergunta antes de cada criação, porque gasta cota. "sempre" libera só nesta execução.
+- **Cota zerada (`limit: 0`):** o erro agora fala do modelo de **imagem** e do comando certo
+  (`gemini-code config set-image-model NOME`). Antes, mandava trocar o modelo do chat.
+- **No site:** a sugestão "Crie uma imagem…" e a imagem na conversa, com o botão Baixar.
+
+**Novo — modo até terminar:**
+- **Como funciona:** o agente trabalha sozinho até a tarefa estar pronta e marca o fim: concluída, ou "preciso de você"
+  com o que falta. Se ele parar sem marcar, o gemini-code manda continuar de onde parou.
+- **Limites:**
+  - até 25 continuações e 400 passos (em vez de 60);
+  - duas respostas iguais seguidas (ou vazias), sem nenhuma ferramenta no meio, também encerram;
+  - o Parar (Ctrl+C) e as permissões continuam valendo;
+  - um subagente nunca entra no modo.
+- **As marcas** nunca aparecem, nem cortadas entre pedaços do streaming.
+- **Onde ligar:**
+  - `/ate-terminar` no chat do terminal;
+  - `gemini-code run --ate-terminar "..."`;
+  - `gemini-code config set-ate-terminar on`, para começar sempre ligado;
+  - o botão **Até terminar** no site.
+- **No site:**
+  - nesse modo, fechar a página não para o agente;
+  - ao voltar, você vê o que ele já fez (o texto, as ferramentas e as mídias), e uma permissão espera até 30 minutos;
+  - a resposta termina com um selo: ✓ Tarefa concluída, ⚑ Precisa de você, ou o motivo de ter parado.
+
+**Novo — o treinador de futebol** (`docs/FUTEBOL.md`):
+- **O aliado:** `gemini-code futebol aliado` cria o "treinador".
+  - **Ferramentas:** o preset `futebol` traz `futebol`, `video`, `imagem`, `desafio` e `web_fetch`.
+  - **Instruções de treinador de elite:** os 4 momentos do jogo e as bolas paradas, treinar como se joga, liderança e
+    o plano de jogo contra o adversário, sem fingir ser nenhuma pessoa real.
+- **A ferramenta `futebol`** (sob demanda) e o comando `gemini-code futebol`, sem IA:
+  - **treino:** a sessão por tema (12), categoria (sub-7 a veterano), número de jogadores e tempo, com 25 exercícios
+    de verdade (organização, regras, pontos de correção, progressão);
+  - **semana:** a periodização tática (MD-4 tensão, MD-3 duração, MD-2 velocidade, MD-1 ativação, recuperação),
+    também com 2 jogos na semana;
+  - **carga:** PSE x minutos, aguda, crônica, ACWR, monotonia e tensão;
+  - **prancheta:** a formação em PNG e SVG, com os nomes e as setas das jogadas.
+- **Idade e segurança:**
+  - criança brinca de jogar: sem bloco analítico;
+  - um tema avançado demais para a idade é avisado;
+  - todo plano traz a hidratação e a regra da pancada na cabeça ("na dúvida, fora");
+  - o aliado não diagnostica nem receita.
+
+**Corrigido na revisão** (cada um com teste):
+- **Sub-11 repetia exercício:** com o tema posse ou pressão, o mesmo exercício aparecia nos dois blocos principais. Agora
+  ele ganha o tempo dos dois, em duas etapas (a segunda com a progressão).
+- **Goleiros no aquecimento:** o plano dizia que os goleiros aquecem com o preparador, mas dividia todo mundo nos grupos
+  do rondo. Agora o aquecimento divide só os de linha.
+- **Prancheta:**
+  - **Nomes encostando:** nomes compridos encostavam no do lado. Agora o limite depende de quantos jogadores há na
+    linha, e linhas de 4 ou mais usam fonte menor.
+  - **Emoji:** virava um buraco no PNG; agora sai.
+  - **Título:** era cortado em 18 letras, como os nomes; agora vai até 40.
+- **Carga:**
+  - **O "hoje":** era o dia em UTC: em São Paulo, depois das 21h, já era amanhã. Agora é o dia local.
+  - **As datas:** como a gente digita (04/11/2026, "ontem"), lidas por `src/datas.js`. Uma data no futuro é recusada.
+  - **Alarme falso:** com menos de 3 semanas de registros, a crônica é pequena e o ACWR sai alto. Mesmo assim, o
+    resultado dizia "aumento brusco, reduza". Agora o ACWR aparece "ainda sem base", sem faixa de risco.
+- **Modo até terminar:**
+  - duas respostas vazias seguidas gastavam as 25 continuações; agora param na segunda;
+  - a mesma frase depois de usar uma ferramenta contava como "sem avançar"; agora a ferramenta conta como avanço.
+- **ESLint:** uma atribuição inútil no servidor do site, e caracteres invisíveis num regex (agora são códigos).
+
+**Testes (+37):**
+- 11 do treinador;
+- 12 da chave, das sugestões do aliado e do modo até terminar no site;
+- 10 do modo até terminar;
+- 4 de criar imagem.
+
+Em ambiente de verdade:
+- no Chromium: o cartão da chave, as sugestões do aliado e o botão "Até terminar";
+- num pseudo-terminal: o `/ate-terminar`;
+- com o ImageMagick: a prancheta, conferida pelos pixels.
+
+**Limites honestos:** este ambiente não tem internet nem modelo de IA.
+- **Testado aqui,** com um Gemini falso: a conversa, a chave e o modo até terminar.
+- **Não testado:**
+  - uma chave de verdade conferida com o Google;
+  - a imagem criada de verdade pelo Gemini;
+  - um modelo de verdade seguindo as marcas de fim;
+  - a conversa com o aliado treinador.
+
+## 0.51.0 — foto e vídeo pelo modo site, e cores e volume certos na edição
+
+Base: a 0.50.1 (no PR [#7](https://github.com/nejo27275-maker/Gemini-Code/pull/7)). Você pediu para conferir se o
+erro das cores do vídeo HDR também aparecia em outro lugar, conferir o modo site e mostrar uma edição de foto e vídeo
+"com aquele sistema": bota a foto e o vídeo. Achei o mesmo tipo de erro em três lugares, e mais um no volume.
+
+**Corrigido:**
+- **`video melhorar` com vídeo HDR saía desbotado:** o mesmo erro da 0.50.1, que tinha ficado de fora do "melhorar".
+  - Reproduzido: a saída era 8 bits ainda marcada como HLG.
+  - Agora converte para SDR BT.709 como o `editar`, ou avisa num ffmpeg sem `zscale`.
+- **Foto de iPhone desbotava no `imagem ajustar`:**
+  - **O erro:** o iPhone grava em Display P3, com o perfil de cor dentro da foto. Tirar a localização (o padrão) tirava
+    também o perfil. A foto passava a ser lida como sRGB, e as cores desbotavam.
+  - **Medido:** um vermelho P3 (200,60,40) saía como (200,60,40) sRGB, quando o certo é (217,42,23).
+  - **Agora:** a foto é convertida para sRGB antes. O perfil sRGB é montado pelo próprio gemini-code
+    (`src/perfilCor.js`), porque nem todo aparelho tem um arquivo `.icc`. Sem o lcms no ImageMagick, a localização sai
+    e o perfil de cor fica.
+- **O vídeo de fotos (`slideshow`) desbotava foto P3:** o ffmpeg ignora o perfil de cor. A foto P3 agora entra
+  convertida.
+- **GIF animado no `ajustar`:**
+  - **Antes:** as medidas saíam erradas ("10 2010 20") e o resultado virava vários arquivos, com erro.
+  - **Agora:** vira uma foto só (o primeiro quadro).
+- **Volume das redes:** o `editar` e o `juntar` diziam "-14 LUFS", mas um vídeo curto com som de mar saía com -15,5 (no
+  teste) e -16,3 (no Reels da demonstração).
+  - **Por quê:** o `loudnorm` numa passada só não chegava lá.
+  - **Agora:** depois de exportar, mede de verdade. Se passou de 1 LU da meta, refaz só o áudio (ganho e limitador de
+    pico; o vídeo é copiado, sem perder qualidade).
+  - **Medido:** o mesmo Reels ficou em -14,5 LUFS.
+
+**Novo — foto, vídeo e áudio pelo modo site (chat):**
+- **Mandar:** pelo clipe (no celular, galeria ou câmera), arrastando para a conversa ou colando uma foto.
+  - O arquivo sobe na hora, com a barra de progresso, e vai para `midia-recebida/` na pasta do projeto (com um
+    `.gitignore`).
+  - Nunca sobrescreve: um arquivo com o mesmo nome vira `-2`.
+  - Limites: até 1 GB por arquivo e 10 por mensagem.
+- **O agente vê a foto,** como no `/imagem` do terminal: até ~15 MB de fotos por mensagem. Ele também recebe o caminho
+  de cada arquivo.
+- **Vídeo:** mandar um vídeo liga a ferramenta `video` nesta execução, porque ela é sob demanda. A lista de um aliado
+  não muda.
+- **Resultado:** a foto editada, o vídeo e a capa aparecem na resposta, com o botão **Baixar**. Recarregar a página traz
+  as mídias de volta, e a página de voz mostra o que o agente criou.
+- **Segurança:**
+  - O envio é a única rota que não é JSON. Exige a mesma chave e passa pelas mesmas travas de origem e de `Host`.
+  - Só aceita os tipos de mídia da lista, conferidos pelos primeiros bytes: uma página HTML chamada de foto não entra.
+  - O nome do arquivo é limpo, e a extensão vem do tipo. Uma pasta `midia-recebida` que seja um link é recusada.
+  - A página só vê o que o servidor registrou, conferido de novo na hora: nada de segredo do gemini-code nem de link no
+    lugar. A CSP ganhou só `blob:` para as prévias.
+
+**Testes (+25):** cada correção tem um teste que falha no código anterior:
+- HDR do "melhorar", foto P3, sem o lcms, GIF, volume e slideshow P3;
+- o teste de ponta a ponta no Chromium falha sem `blob:` na CSP;
+- e o envio inteiro: segurança, nome, sem sobrescrever, um por vez, envio cortado, prévias, histórico e a ferramenta
+  ligada na sessão.
+
+**Demonstração (honesta):** a foto e o vídeo de teste foram desenhados aqui, porque este ambiente não tem internet nem
+modelo de IA.
+- **De verdade:** a edição (ImageMagick e ffmpeg), o envio, a página e as ferramentas, no Chromium com a tela de um
+  Pixel 7.
+- **Roteiro:** o texto das respostas do agente.
+
+**Verificado:**
+- **Local:** 1082 testes no Node 22, no 20 e no fuso de São Paulo (1 pulado como root).
+- **CI do PR #7** (commit `9e9af10`, [execução](https://github.com/nejo27275-maker/Gemini-Code/actions/runs/41914679928)):
+  1082/1082 nos Node 20, 22 e 24, nenhum pulado.
+- **Checagens:** ESLint com 0 problemas, varredura de segredos limpa e autoteste das avaliações 7/7.
+
+**Limites:**
+- O navegador de um celular de verdade não foi testado.
+- Foto HEIC ainda não é aceita: no iPhone, use "Mais Compatível".
+- A prévia de um vídeo grande é carregada inteira na memória do navegador.
+
+## 0.50.1 — acabamento para vídeo de celular e a edição posta à prova
+
+Base: a 0.50.0 (no PR [#7](https://github.com/nejo27275-maker/Gemini-Code/pull/7)). Testei a edição nova com casos de
+verdade e com estresse. Um bug real apareceu, junto com dois acabamentos.
+
+**Corrigido:**
+- **Vídeo HDR saía com as cores erradas.** iPhone e celular top de linha gravam em HDR (HLG, 10 bits). Reproduzido com
+  um vídeo HLG: a saída era H.264 de 8 bits ainda marcada como HDR, e no Instagram/WhatsApp as cores ficam desbotadas.
+  - Agora `editar`, `juntar` e `capa` convertem para cores normais (SDR BT.709) com `zscale` + `tonemap`, para HLG e
+    para PQ (HDR10). Conferi olhando o quadro: as cores saíram vivas.
+  - O `info` mostra quando o vídeo é HDR.
+  - Num ffmpeg sem `zscale`, o resultado avisa que as cores podem ficar desbotadas.
+- **Espaço do fim da linha na edição tolerante.** Quando o `old_text` começa (ou termina) com o espaço do fim de uma
+  linha, a troca agora leva junto o espaço que o arquivo tem ali. Antes, sobrava um tab colado no texto novo. Fora do
+  trecho, nada mudava.
+- **A prévia do `/passo` mostra o diff de verdade,** com números de linha, no `edit_file` e no `write_file` (antes, as
+  primeiras linhas do conteúdo novo).
+  - Ela nunca lê um arquivo de segredo do gemini-code: nele, mostra só o texto pedido, como antes.
+
+**Procurado e não achado (medido):**
+- **Motor de edição:** 100.000 edições sorteadas (CRLF, espaços no fim, trechos parecidos, `replace_all`), 0 quebras das
+  invariantes:
+  - a troca exata é igual à troca ingênua;
+  - a troca tolerante não muda nada fora do trecho;
+  - a contagem do diff bate com a diferença de linhas.
+- **Escape do texto para o ImageMagick:** 20.000 textos sorteados (`%w`, `%[fx:...]`, `@/etc/hostname`, `\`, aspas,
+  emoji) saíram exatamente iguais no `-print` do próprio ImageMagick. A única diferença é o espaço do começo, que o
+  ImageMagick tira até sem escape, e os textos já chegam aparados.
+- **Escape dos filtros do ffmpeg:** a pasta temporária e os arquivos num caminho com `'`, `:`, `,`, `[`, `]`, `;`, `=`,
+  `%` e acentos. O texto e a legenda saíram certos (conferido olhando o quadro), e a pasta temporária ficou limpa.
+- **Vídeo de celular gravado em pé** (rotação 90° no arquivo): sai 360x640, em pé e sem distorcer (conferido olhando o
+  quadro).
+
+**Testes:**
+- +3 em `edicaoProfissional.test.js`:
+  - o espaço do fim de linha;
+  - um estresse determinístico de 3.000 edições;
+  - a prévia do `/passo`, inclusive o segredo.
+- +4 em `videoEdicao.test.js`:
+  - HDR no plano;
+  - HDR de verdade no editar/juntar/capa;
+  - celular em pé;
+  - caminhos estranhos.
+- +1 em `imagemEdicao.test.js`: 500 textos no `-print` de verdade.
+- Os de HDR, do espaço e da prévia falham no código anterior (conferido). Os do vídeo em pé e dos caminhos passam
+  também nele: medem o que já funcionava.
+
+**Achado ao rodar a suíte inteira:** o teste "publicar nas 8 redes AO MESMO TEMPO" falhou uma vez ("levou 642 ms").
+- **A causa:** ele provava o paralelismo pelo tempo de relógio (menos de 600 ms). Com os testes de vídeo novos, que usam
+  muito processador, rodando ao lado, a máquina fica carregada.
+- **Medido:**
+  - com a máquina folgada, 222 a 243 ms;
+  - com 8 processos gastando CPU, até 696 ms;
+  - em ambos os casos, as 7 redes ficaram com o pedido aberto ao mesmo tempo.
+- **Agora:** o teste prova o "ao mesmo tempo" pelo servidor falso: todas as redes do plano abertas juntas, o que é mais
+  forte que o "pelo menos 5" de antes e não depende da carga.
+- **Conferido:** com a publicação trocada de propósito por uma em sequência, o teste falha ("máx 1, 1198 ms").
+- **Com a máquina sobrecarregada:** passou 5 de 5 vezes.
+
+**Suíte inteira:** 1057 testes (1056 passando, 1 pulado como root) no Node 22, no Node 20 e no fuso de São Paulo.
+ESLint 0 problemas.
+
+**CI do PR #7 (commit 4b93c8a):** 1057/1057 nos Node 20, 22 e 24, nenhum pulado.
+
+## 0.50.0 — editar como um profissional: código, vídeo e foto
+
+Base: a 0.49.3 (no PR [#7](https://github.com/nejo27275-maker/Gemini-Code/pull/7)). Pedido: "faça ele editar feito um
+profissional" — código e também vídeo e foto (a pessoa escolheu "os dois"). Guia: `docs/EDICAO.md`.
+
+**Código** (as ferramentas de arquivo do agente):
+- **Não sobrescreve o que não leu.** O `write_file` recusa sobrescrever um arquivo que o agente não leu nesta sessão, ou
+  que mudou no disco depois da leitura (você mexeu no editor, um comando mexeu). Antes, apagava sem ver. Conteúdo igual
+  vira "Sem mudança", sem gravar.
+- **Mostra o que mudou.** `edit_file`, `edit_files` e `write_file` devolvem o diff com os números de linha, para o agente
+  conferir sem ler o arquivo de novo.
+- **Confere a sintaxe** de `.js`/`.mjs`/`.cjs`, `.json`, `.py` e `.sh` depois da edição, e avisa quando a edição quebrou
+  um arquivo que estava certo.
+  - Só analisa, o código não roda: `node --check`, `ast.parse` do Python e `bash -n`, tudo pela entrada padrão.
+  - O `python3` e o `bash` só vêm das pastas do sistema: um plantado no projeto não roda.
+  - Arquivo que já tinha erro não vira alarme.
+  - JSON com comentários (tsconfig) também não vira alarme; um package.json continua estrito.
+  - Desliga com `config set-conferir-sintaxe off`.
+- **Mantém o estilo do arquivo:**
+  - arquivo CRLF (Windows) com o trecho em LF agora edita, mantendo o CRLF (antes recusava);
+  - o `write_file` mantém o CRLF e o BOM de quem sobrescreve.
+- **Acha o trecho mesmo com espaço sobrando no fim da linha** (se for um lugar só). Quando não acha, mostra o trecho
+  mais parecido com os números de linha.
+- **O `edit_file` usa o mesmo núcleo do `edit_files`.** Com isso, ganhou o `replace_all` e passou a recusar arquivo
+  binário e Latin-1 (antes corrompia os acentos).
+- **As instruções do agente** pedem para editar como um profissional.
+
+**Vídeo** (`gemini-code video editar`, ffmpeg, sem IA):
+- **Uma receita numa passada só:**
+  - cortar e velocidade (o áudio fica no tom);
+  - estabilizar e melhorar;
+  - 8 cores prontas, mais brilho, contraste e saturação;
+  - o formato de cada rede (Reels/TikTok/Shorts em 9:16, feed em 4:5, quadrado, YouTube), com fundo desfocado,
+    preenchendo ou com barras;
+  - legenda `.srt`/`.vtt`/`.ass` queimada, com os tempos ajustados ao corte;
+  - textos na tela, quebrados em linhas, centralizados e empilhados quando aparecem juntos;
+  - fade;
+  - marca d'água;
+  - música de fundo que abaixa quando alguém fala;
+  - o áudio no volume das redes (-14 LUFS).
+- **Também:**
+  - `juntar` (tamanhos diferentes, clipe sem som e transição suave);
+  - `capa` (a melhor imagem do começo, ou a de um instante);
+  - `audio` (.mp3/.m4a);
+  - `info` (duração, tamanho, áudio, rotação do celular).
+- **No chat**, pela ferramenta `video` (sob demanda: `config ferramentas-extras video`).
+- **Segurança:** o texto vai por arquivo (`textfile`, `expansion=none`), nunca dentro do filtro, e os valores do filtro
+  passam pelos dois níveis de escape do ffmpeg. As travas de sempre continuam: entradas `file:` com
+  `-protocol_whitelist file`, saída sempre num arquivo novo (`-n`).
+- **O que a primeira versão mostrou:** olhei os quadros gerados antes de considerar pronto. Na primeira versão, o texto
+  "grande" ocupava a tela inteira, as linhas ficavam alinhadas à esquerda e o texto de baixo ficava em cima da legenda.
+  - Agora o tamanho é proporcional ao menor lado do vídeo, cada linha é centralizada e o texto de baixo sobe quando há
+    legenda.
+  - Dois textos na mesma posição ficavam um em cima do outro; agora empilham.
+
+**Foto** (`gemini-code imagem ajustar`, ImageMagick, sem IA):
+- **A receita:**
+  - formato de cada rede (feed 4:5, quadrado, stories 9:16, capa do YouTube), com fundo desfocado;
+  - melhorar automático e as mesmas cores do vídeo;
+  - brilho, contraste, saturação e nitidez;
+  - textos com contorno ou faixa;
+  - marca d'água (o texto daquele lado sobe para não ficar em cima dela);
+  - `leve` para o WhatsApp;
+  - lote (várias fotos de uma vez).
+- **Por padrão tira a localização e os dados da câmera (EXIF),** depois de endireitar a foto girada.
+- **No chat**, pela ferramenta `imagem` (ação "ajustar"), que não pergunta nada porque não gasta cota.
+- **Segurança:** o texto é escapado para o ImageMagick. Um `@` no começo leria um arquivo, e `%w`/`%[fx:...]` seriam
+  interpretados; isso foi conferido com o `-print` do próprio ImageMagick.
+
+**Medições:**
+- **Volume do vídeo editado:** -14,4 LUFS, medido com o `ebur128` do ffmpeg (o teste aceita -14 ± 2).
+- **Tempo da edição completa:** 9 s para um Reels de 3 s com todas as opções; 0,75 s para uma foto.
+
+**Testes:**
+- `edicaoProfissional.test.js` (novo, 18): 13 deles falham no código anterior (conferido). Os outros 5 testam os
+  módulos novos diretamente.
+- `videoEdicao.test.js` (novo, 15) e `imagemEdicao.test.js` (novo, 8): com ffmpeg e ImageMagick de verdade, que não
+  podem ser pulados no CI.
+  - Os quadros e a foto foram conferidos olhando a imagem gerada.
+  - A foto girada usa um EXIF de verdade, montado no teste: o `-orient` do ImageMagick 6 não grava isso num JPEG.
+- **Testes antigos atualizados para o comportamento novo:**
+  - o CRLF agora edita, em vez de recusar;
+  - os testes do `rewind` leem o arquivo antes de sobrescrever;
+  - as contagens de linha do `edit_files` agora ignoram o diff.
+- Suíte inteira: 1049 testes (1048 passando, 1 pulado como root) no Node 22, no Node 20 e no fuso de São Paulo. ESLint
+  0 problemas.
+- **CI do PR #7 (commit 8bc5cb2):** 1049/1049 nos Node 20, 22 e 24, nenhum pulado; ffmpeg e ImageMagick de verdade. O
+  passo dos testes levou de 55 a 61 s.
+
+## 0.49.3 — caça aos bugs: a pasta do usuário em todo lugar e o contraste do chat
+
+Base: a 0.49.2 (no PR [#7](https://github.com/nejo27275-maker/Gemini-Code/pull/7)). Nesta rodada, procurei bugs de
+verdade e medi o resultado.
+
+**Corrigido:**
+- **(segurança) Com `HOME` vazio, ainda sobravam lugares que confundiam a pasta do usuário com a pasta atual.** A 0.49.2
+  corrigiu a config e a sandbox. Agora todo o resto também usa `pastaDoUsuario()`:
+  - **`config add-pasta-gravavel`:** a trava que proíbe liberar a própria pasta do usuário (ou uma acima dela) comparava
+    com a pasta atual. Dava para liberar a pasta do usuário inteira, e aí o agente gravaria `~/.bashrc` sem perguntar.
+  - **`write_file`/`edit_file` com o projeto na pasta do usuário:** `~/.bashrc`, `~/.profile` e companhia contavam como
+    arquivos do projeto e eram gravados sem perguntar. Agora perguntam, como com o `HOME` normal.
+  - **`checkpoints`:** o checkpoint do projeto atual (o padrão) era recusado como "pasta pessoal inteira", e o da pasta
+    do usuário de verdade passava.
+  - **Outros lugares:** o `~` do `computador abrir`, a lista de apps do Linux, o cache do navegador, o `doctor` e o
+    `sandbox status`. Uma busca confirma que não sobrou nenhum `os.homedir()` solto.
+- **Contraste do chat no tema claro:** o azul dos links ficava em 4,26:1 sobre o fundo, abaixo do mínimo de leitura (WCAG
+  AA, 4,5:1). Agora é `#2563eb`: 4,82:1 no fundo e 5,17:1 nos cartões e no botão principal. A página de voz já passava em
+  tudo (o menor é 6,65:1).
+- **README:** começa pelo que o projeto é. O aviso do limite 429 desceu para antes das "Observações importantes", e o
+  MinhaIA veio para depois da lista. Os itens repetidos do modo site na lista viraram um só.
+
+**Procurado e não achado (medido):**
+- **Estresse dos comandos do terminal:** 10.248 execuções em 245 s, cada uma com uma pasta de usuário própria e o
+  provedor offline.
+  - **O que rodou:** os 57 comandos com argumentos estranhos (vazio, opção desconhecida, opção sem valor, `--`, texto de
+    5.000 caracteres, `$(id)`, acento e emoji, `-1`, `../../etc/passwd`) e 42 subcomandos comuns em cada um.
+  - **Resultado:** nenhum erro solto (pilha, TypeError), nenhum código de saída estranho e nenhum travamento.
+  - **Os 3 que passaram de 8 s** são `site`, `painel` e `web`, o servidor do modo site, que fica no ar de propósito.
+  - **O único caso marcado era alarme falso.** Em `sub list ../../etc/passwd`, o texto vira a tarefa do subagente, e a
+    palavra "TypeError" estava numa sugestão do assistente offline.
+- **Markdown seguro do modo site** (`comum.js`): 150.000 textos aleatórios, montados com pedaços de Markdown e de HTML
+  hostil, em 2,6 s (o mais lento levou 12 ms). Nenhum erro, nenhum elemento fora dos tipos conhecidos e nenhum link que
+  não seja http/https.
+- **Ctrl+C no modo voz do terminal** (`gemini-code live`): testado num pseudo-terminal de verdade, com o Termux:API falso
+  e um modelo falso.
+  - Funcionou durante a resposta, durante a fala e durante a escuta.
+  - Sai em menos de 50 ms, corta a conexão com o modelo e não deixa processo para trás.
+  - No `live`, Ctrl+C sai, como a tela avisa. Só o chat volta para o `você>`.
+- **Acessibilidade das duas páginas** (num Chromium de verdade, com permissão, código e link na tela):
+  - todos os elementos interativos têm nome (10 no chat, 12 na página de voz);
+  - as duas declaram `lang="pt-BR"`.
+- **Node 18:** o `package.json` promete Node >= 18, mas não há Node 18 nesta máquina e o download do nodejs.org foi
+  bloqueado (403). Uma busca no código por APIs mais novas que o Node 18 não achou nenhuma. **A suíte não rodou no
+  Node 18.**
+
+**Testes:**
+- `pastaDoUsuario.test.js` (novo, 3): com `HOME` vazio, valem a trava do `add-pasta-gravavel`, a pergunta antes de gravar
+  `~/.bashrc` e o checkpoint. O teste aponta a pasta do usuário para uma pasta temporária, então nada de verdade é tocado.
+  Os 3 falham no código anterior (conferido).
+- `site.test.js` (+1): contraste de todos os pares de texto e fundo do chat, nos temas claro e escuro. Falha com o azul
+  antigo.
+- Suíte inteira: 1008 testes (1007 passando, 1 pulado como root) no Node 22, no Node 20 e no fuso de São Paulo. ESLint 0
+  problemas.
+
+**Achado no CI deste PR** (commit ee0ae20; corrigido no commit seguinte):
+- **O que aconteceu:** o Node 24 passou, mas no Node 20 e no 22 o passo dos testes ficou parado até o limite de 15 min e
+  foi cancelado.
+- **A causa** é uma corrida entre arquivos de teste, latente desde a v0.48.0:
+  - O teste do print do navegador conta as pastas de perfil `gemini-code-navegador-*` no /tmp antes e depois de abrir o
+    navegador.
+  - O `site.test.js` também abre o navegador de verdade e roda em paralelo. Quando os dois coincidiam, a conta dava 2
+    em vez de 1.
+  - Esse teste era o único que não fechava o navegador ao falhar. O Chrome aberto segurava o arquivo de teste para sempre.
+  - O arquivo de teste novo mudou a ordem em que o `node --test` distribui os arquivos, e os dois passaram a coincidir.
+- **Reproduzido aqui** com um "intruso" criando perfis no /tmp: a mesma falha (`2 !== 1`), o teste pendurado e um Chrome
+  órfão.
+- **Agora:**
+  - o `navegador.test.js` usa uma pasta temporária só dele;
+  - o teste do print fecha o navegador mesmo quando falha.
+- **Conferido:**
+  - com o intruso, o teste passa;
+  - com uma falha forçada, o arquivo termina sozinho em 6 s, sem Chrome sobrando;
+  - `navegador.test.js` e `site.test.js` juntos: 5 rodadas, 34/34 em todas.
+- **CI do PR #7 (commit 2a7de2a):** 1008/1008 nos Node 20, 22 e 24, nenhum pulado. O passo dos testes levou de 39 a 42 s,
+  sem processo órfão na limpeza. ESLint e varredura de segredos limpos.
+
+## 0.49.2 — o "você>" à prova de dedo e a pasta do usuário sempre certa
+
+Base: a 0.49.1 (no PR [#7](https://github.com/nejo27275-maker/Gemini-Code/pull/7)). Três problemas reproduzidos num
+pseudo-terminal de verdade antes da correção:
+
+- **Ctrl+C com texto digitado no `você>` fechava o chat** e perdia a mensagem pela metade. Agora só apaga a linha, como
+  num terminal. Com a linha vazia, Ctrl+C sai como antes.
+- **Ctrl+D no `você>` com um servidor MCP rodando deixava o chat pendurado para sempre.** O fim da entrada só marcava
+  "fechado", e o servidor MCP mantinha o processo vivo. Agora sai pelo `encerrarComLimpeza`, que encerra os servidores
+  MCP. Com a entrada vindo de um pipe (`echo "pergunta" | gemini-code chat`), a mensagem continua sendo respondida antes
+  de sair, como antes (conferido).
+- **(segurança) Com `HOME` vazio, a `.gemini-code`, com a config e a chave da API, ia para a PASTA ATUAL.** Num projeto,
+  ela ficava pronta para entrar num commit. E a sandbox escondia `.ssh`, `.aws` etc. relativos à pasta atual, deixando os
+  de verdade visíveis.
+  - Agora `pastaDoUsuario()` (src/config.js) usa o `HOME` só quando ele é absoluto; senão, a pasta do usuário no sistema.
+  - Também está no `localServer.js` e nos padrões da sandbox.
+
+**CI:** a instalação do ImageMagick/ffmpeg travou duas vezes no runner, até o limite do job, antes de qualquer teste
+rodar. Os dois passos com `apt` ficaram assim:
+- sem perguntas e sem os pacotes "recomendados" (os testes só usam jpg, png, gif e mp4);
+- sem atualizar o man-db;
+- com prazo de rede e prazo por comando;
+- com uma nova tentativa;
+- com um limite no próprio passo. Se algo travar, o job cai rápido em vez de ficar pendurado.
+
+**Testes:**
+- `chatTerminal.test.js` (+1): Ctrl+C com texto, e Ctrl+D com um servidor MCP vivo, que precisa ser encerrado junto.
+- `emAndamento.test.js` (+1): com `HOME` vazio ou relativo, a config não vai para a pasta atual e a sandbox não esconde a
+  pasta errada.
+- Os dois falham no código anterior (conferido).
+- Achado ao rodar a suíte antes do commit: na primeira versão da correção do Ctrl+D, uma mensagem chegando por pipe
+  podia ser cortada. A colagem junta as linhas por 150 ms, e o fim da entrada chegava antes da resposta começar. Três
+  testes de ponta a ponta pegaram isso. Agora o `perguntarColando` avisa na hora que a primeira linha chegou.
+- Suíte inteira: 1004 testes (1003 passando, 1 pulado como root) no Node 20 e no 22, e no fuso de São Paulo. ESLint 0
+  problemas.
+- **CI do PR #7 (commit 456774a):** 1004/1004 nos Node 20, 22 e 24, nenhum pulado. Os passos com `apt` levaram de 8 a
+  27 s, sem travar.
+
+## 0.49.1 — Ctrl+C de verdade no chat do terminal
+
+Base: a 0.49.0 (mesmo branch, ainda sem PR).
+
+**O problema** (reproduzido num pseudo-terminal de verdade, com um modelo falso que escreve devagar): no `gemini-code chat`,
+Ctrl+C no meio de uma resposta **não parava nada**. A resposta seguia até o fim (com ferramentas, se houvesse), e o chat
+fechava sozinho depois, sem aviso. O Ctrl+C só fechava a leitura do teclado.
+
+**Agora:**
+- **Ctrl+C durante uma resposta:** para a resposta, como o "Parar" do modo site. O agente não chama o modelo de novo, a
+  conexão com o modelo é cortada e você volta para o `você>`.
+- **Ctrl+C numa pergunta de permissão:** vale "não", e a ação não roda.
+- **Ctrl+C com um comando de terminal rodando** (`run_shell`, `run_checks`): o comando é interrompido como num terminal
+  comum, com SIGINT nele e em tudo que ele abriu (o git, por exemplo, ainda limpa o próprio lock). Quem ignora leva
+  SIGKILL em 2 s. O modelo fica sabendo que você interrompeu e vê o que o comando tinha mostrado até ali. O `run_checks`
+  não começa a próxima verificação.
+- **Ctrl+C de novo enquanto ele para,** ou Ctrl+C no `você>`: sai, encerrando os servidores MCP como deve.
+- **Nenhum comando fica órfão:** ao sair, nenhum comando em primeiro plano fica rodando sozinho (`src/emAndamento.js`).
+- **O "Parar" do modo site** também interrompe o comando em andamento.
+- **Vale também para o `/ciencia`.** O aviso de abertura e o `/help` explicam o novo Ctrl+C.
+
+**Testes:**
+- `tests/chatTerminal.test.js` (3) abre o chat de verdade num pseudo-terminal (`script`, do util-linux) e confere:
+  - Ctrl+C no meio da resposta (com a conexão cortada);
+  - Ctrl+C numa permissão (o comando não roda e o modelo não é chamado de novo);
+  - Ctrl+C com um comando rodando, e duas vezes sem deixar órfão;
+  - Ctrl+C no `você>`.
+- Rodados contra o chat antigo, os 3 falham.
+- `tests/emAndamento.test.js` (7): SIGINT, SIGKILL para quem ignora (com os filhos), nada órfão ao sair, e o
+  `run_shell` (direto e na sandbox) e o `run_checks` interrompidos de verdade.
+- Um teste antigo trocava o `rl.question` por uma versão de 2 argumentos. Agora ela usa a assinatura real (com opções).
+- Suíte inteira: 1002 testes (1001 passando, 1 pulado como root) no Node 20 e no 22, e no fuso de São Paulo. ESLint 0
+  problemas.
+- **CI (commit bac4963):** 1002/1002 nos Node 20, 22 e 24, nenhum pulado, inclusive o chat no pseudo-terminal do GitHub.
+
+## 0.49.0 — versão chat do modo site
+
+Base: a 0.48.1 (mesmo branch, ainda sem PR).
+
+**Novo: a versão chat** (`gemini-code site --chat --abrir`, página `/chat`). É um chat comum, que não tem nada da esfera:
+- **Visual:** claro ou escuro conforme o sistema, e funciona no celular.
+- **Respostas formatadas:** títulos, listas (inclusive dentro de listas e de tarefas), tabelas com alinhamento,
+  citações e blocos de código com o botão **Copiar**.
+- **Links:** só `http`/`https`. Um link com texto próprio mostra o domínio de verdade ao lado, e uma imagem não carrega
+  nada de fora (vira link). HTML e scripts aparecem como texto.
+- **Resposta ao vivo:** aparece conforme chega, com as ferramentas usadas.
+- **Permissões:** aparecem **no meio da conversa** (Permitir / Não permitir / outra resposta). O que vem depois aparece
+  abaixo do pedido.
+- **Parar:** enquanto responde, o botão de enviar vira **Parar** (ou Esc).
+- **Nova conversa** e **conversa de volta ao recarregar** a página.
+- **Enter:** no PC, Enter envia e Shift+Enter quebra a linha; no celular, Enter quebra a linha.
+- **Mesmo servidor e mesma conversa da página de voz:** a segurança é a mesma (só `127.0.0.1`, chave por execução, Host e
+  Origin conferidos, CSP fechada).
+
+**Melhorias:**
+- `src/site/publico/comum.js`: as duas páginas usam o mesmo código para a chave, a API, os eventos e o **Markdown
+  seguro**. A análise é pura (testada sem navegador) e a montagem cria um elemento de cada vez, nunca HTML, sempre
+  com limites contra texto hostil.
+- **Página de voz:** a resposta agora vem formatada (antes os `**` e as crases apareciam crus), e o histórico da conversa
+  volta ao recarregar, mostrando com qual aliado você fala.
+- **`/api/historico`:** devolve só o que é para mostrar, sem resultado de ferramenta, pensamento do modelo ou contexto de
+  hook. Também diz se ainda está respondendo, para a página esperar terminar.
+- **Opções do `gemini-code site`:** `--porta`/`--aliado` sem valor não engolem mais a opção seguinte, e uma opção
+  desconhecida dá erro claro em vez de passar em silêncio. O terminal mostra os dois endereços (chat e voz).
+- **Tamanho das mensagens:** até 16.000 caracteres (antes 4.000), para caber um trecho de código colado. Ainda cabe nos
+  64 KB do pedido.
+- **Bug achado pelos testes novos:** uma lista com marcadores logo depois de uma lista numerada entrava nela (e ganhava
+  números). Agora começa outra lista.
+- **Corrida achada na revisão:** uma mensagem mandada antes de o histórico chegar (um clique rápido numa sugestão, por
+  exemplo) podia sumir da tela ou aparecer duas vezes. Agora o envio espera o histórico, o que leva milissegundos (é
+  local), nas duas páginas. Conferido com uma reprodução no Chromium que atrasa o histórico de propósito.
+
+**Testes:** `tests/site.test.js` tem 6 testes novos, um deles com o chat de ponta a ponta num Chromium de verdade. Também
+foram tirados prints da versão chat no tema claro, no escuro e no celular. A suíte inteira tem 992 testes (991 passando,
+1 pulado como root) no Node 20 e no 22, e também no fuso de São Paulo. ESLint 0 problemas. **CI (commit 3f4d1c9):**
+992/992 nos Node 20, 22 e 24, nenhum pulado, inclusive o chat de ponta a ponta no Chrome do GitHub. O job do Node 22
+travou uma vez instalando o ImageMagick (antes de qualquer teste) e passou ao rodar de novo.
+
+## 0.48.1 — "Parar" de verdade
+
+Base: a 0.48.0 (mesmo branch, ainda sem PR).
+
+**O problema:** no modo site, Esc e fechar a página só paravam a voz do navegador. O agente continuava rodando no
+computador: chamava o modelo e usava ferramentas sem ninguém olhando, e a próxima mensagem recebia "ainda estou
+respondendo".
+
+**Agora:**
+- **Botão "Parar":** enquanto o agente trabalha, o botão do microfone vira **Parar** (um quadrado). Ele e o **Esc**
+  param o agente de verdade, e a pergunta de permissão aberta conta como "não".
+- **Página fechada:** fechar ou recarregar a página no meio também para o agente.
+- **Espaço:** continua sendo só "falar", então não para nada sem querer.
+- **Onde o agente para (`runOnce({ signal })`):**
+  - não chama o modelo de novo;
+  - não roda a próxima ferramenta (ela recebe a resposta "não rodou", para o histórico continuar válido);
+  - não espera a resposta que está chegando.
+  - Uma ferramenta que **já** está rodando termina antes: cortar no meio deixaria um arquivo pela metade.
+  - A conversa guarda "(interrompido por você)", então o modelo sabe o que aconteceu.
+- **Provedores** (Gemini, compatível com OpenAI, llama.cpp, Ollama):
+  - cortam a conexão;
+  - depois do "Parar", **não** tentam de novo, **não** trocam para o outro lado no modo híbrido, **não** usam o
+    modelo reserva e **não** ligam o llama.cpp sozinhos. Nada de gastar cota depois de você mandar parar.
+- **Sem o "Parar":** nada muda. O terminal, as rotinas e o cowork funcionam como antes.
+
+**Testes novos:**
+- `tests/parar.test.js` (9): o loop do agente, os provedores e um servidor falso que vê a conexão cair.
+- `tests/site.test.js` (+5): `/api/parar`, página fechada, pergunta aberta, aliado e **o botão "Parar" clicado num
+  Chromium de verdade**.
+- Rodados contra o código antigo, falham ou travam esperando um "Parar" que nunca chegava.
+
+**Testes:** 986 (985 passando, 1 pulado como root) no Node 20 e no 22 — e a suíte inteira também no fuso de São Paulo.
+ESLint 0 problemas. Prints do botão "Parar" no PC e no celular, sem erro de JavaScript na página. **CI (commit 2cb9021):**
+986/986 nos Node 20, 22 e 24, nenhum pulado — inclusive o botão "Parar" clicado no Chrome do GitHub.
+
+## 0.48.0 — modo site: conversa por voz com a esfera
+
+Base: a 0.47.0 (mesmo branch, ainda sem PR).
+
+**Novo: `gemini-code site`** (`src/site/`, guia `docs/MODO_SITE.md`): uma página no navegador para conversar com o agente por voz ou texto.
+- **A esfera** (canvas, desenho próprio no estilo dos assistentes de filmes de ficção): núcleo brilhante com volume, anéis e arcos que giram, uma moldura com marcações, partículas em órbita e um **círculo de 120 risquinhos que reagem ao som**. Cada estado tem um visual:
+  - ouvindo: os risquinhos seguem o espectro do microfone;
+  - pensando: violeta, com uma onda girando;
+  - falando: pulsa a cada palavra;
+  - pedindo permissão: âmbar.
+- **Voz:** usa o próprio navegador (Chrome ou Edge, no PC ou no Android): reconhecimento de fala em português e leitura das respostas sem os blocos de código.
+- **Controles:**
+  - modo **contínuo**, para conversar sem as mãos;
+  - teclas espaço (falar) e Esc (parar);
+  - histórico da sessão e campo de texto.
+- **Resposta:** aparece aos poucos, enquanto chega, e a ferramenta em uso aparece na tela.
+- **Permissões das ferramentas na própria página:** "Sim", "Não" ou outra resposta. Sem resposta em 2 min, ou com a página fechada, conta como "não".
+- **`--aliado NOME`:** conversa com um aliado (ex.: `central`, para comandar computador, celular, sites e redes pela voz), com o alerta de emergência da saúde na tela.
+- **Segurança:**
+  - **Endereço:** só `127.0.0.1`.
+  - **Chave por execução:** vai no fragmento do endereço (não vai para log) e sai da barra de endereço.
+  - **Outros sites:** Host conferido (contra DNS rebinding), Origin conferida e nunca CORS.
+  - **Página:** CSP fechada (só os três arquivos do próprio servidor), sem moldura, e todo texto do modelo entra como texto.
+  - **Limites:** uma conversa por vez; mensagem de até 4.000 caracteres; corpo do pedido de até 64 KB.
+- **Por dentro:** `src/ui/prompt.js` ganhou `definirPerguntador`, por onde as confirmações vão para a página (uma rotina rodando continua com prioridade). `runOnce` ganhou `onFerramenta`.
+
+**Verificado:**
+- `tests/site.test.js` (8): segurança, conversa, confirmações, aliado e **a página num Chromium de verdade**, conversando com um agente falso.
+- Prints de todos os estados, no PC e no celular, com a voz simulada.
+
+**Limites:** este ambiente não tem microfone nem alto-falante, então a voz foi testada simulada no navegador. O reconhecimento real depende do Chrome/Edge e usa a internet.
+
+**Testes:** 972 (971 passando, 1 pulado como root) no Node 20 e no 22 — e a suíte inteira também no fuso de São Paulo (`TZ=America/Sao_Paulo`), além do UTC do CI. ESLint 0 problemas. **CI (commit c658277):** 972/972 nos Node 20, 22 e 24, nenhum pulado — inclusive a página no Chrome do GitHub.
+
+## 0.47.0 — redes sociais, celular e computador pela tela, sites e desafios
+
+Base: a 0.46.1 (mesmo branch, ainda sem PR).
+
+**Novo: redes sociais ao mesmo tempo, pelas APIs oficiais** (`src/redes.js`, guia `docs/REDES_SOCIAIS.md`):
+- **Redes:** Bluesky (senha de app; links e #hashtags clicáveis), Mastodon, Telegram (bot), Discord (webhook), Facebook (Página), Instagram (conta profissional) e Threads (Graph API), e X (OAuth 1.0a — a assinatura confere com o exemplo oficial da documentação).
+- **O que faz:** publica em várias de uma vez, em paralelo, com foto; lê menções no Bluesky, no Mastodon e no Telegram; agenda posts com a rotina nova `rede`.
+- **Sem conta:** WhatsApp, LinkedIn, Reddit, TikTok e outras abrem o app com o texto pronto.
+- **Credenciais:**
+  - ficam em `~/.gemini-code/redes/` (0600), pasta que as ferramentas de arquivo do agente não leem nem gravam;
+  - são perguntadas sem aparecer na tela e nunca como argumento do comando;
+  - nunca aparecem em resposta da ferramenta nem em mensagem de erro.
+- **Rede:** cada rede fala só com o endereço oficial e não segue redirecionamento.
+- **Confirmação:** publicar sempre mostra o post e pergunta. A ferramenta `redes` recusa em rotina e para convidado.
+- **Contra spam:** o mesmo texto na mesma rede só 1 vez por hora, no máximo 30 posts por rede em 24 h.
+- **O que não faz:** não entra com a sua senha, não imita o app e não segue, curte ou manda mensagem em massa.
+
+**Novo: celular e TV pela tela** (ferramenta `adb`):
+- **`ui`:** lista o que está na tela, com texto e posição de cada botão, pelo uiautomator. O conteúdo de campo de senha nunca aparece, e o texto da tela chega ao modelo marcado como conteúdo de terceiros.
+- **Tocar, deslizar, segurar:** `tocar` pelo texto do botão ou em x,y; `deslizar` por direção ou entre pontos; `segurar` é o toque longo. Perguntam antes; uma regra `adb(tocar *)` libera.
+- **Termux:** pode controlar o próprio celular via `localhost` (Depuração por Wi-Fi).
+
+**Novo: computador e notebook** (`src/computador.js`, ferramenta sob demanda `computador`, comando `gemini-code computador`):
+- **Ações:** print da tela, clicar, mover, digitar, teclas e combinações, rolar, janelas, focar e abrir (site, arquivo ou app instalado — nunca um comando).
+- **Sistemas:** Linux X11 e Wayland, macOS e Windows. Os comandos de cada sistema são montados por uma função pura, sempre por argumento.
+- **Achado na revisão:** no macOS, um texto começando com "-e" viraria outro comando AppleScript. Agora vai com prefixo.
+- **Confirmação:** cada ação pergunta, inclusive o print. Nunca roda em rotina nem para convidado.
+
+**Sites:**
+- **Ações novas no navegador:** `selecionar` (opção de lista) e `esperar` (um texto aparecer).
+- **Modo com janela:** `config set-navegador-visivel on`, para você entrar na conta ali.
+- **Verificação humana (CAPTCHA):** a leitura avisa em destaque, e o agente para e pede a você. Não tenta resolver nem contornar.
+
+**Novo: desafios** (`gemini-code desafio`, ferramenta `desafio`):
+- **Acompanhamento:** marcar o dia, sequência e melhor sequência, e um calendário.
+- **Lembrete diário:** a rotina `lembrete` ganhou data final e se encerra sozinha depois do último dia.
+- **Progresso nas redes:** postar o dia, perguntando antes.
+
+**Aliados:** presets `computador`, `desafios` e `central`. A `central` junta computador, celular/TV, sites, redes e desafios na mesma conversa, cada ação com a confirmação dela.
+
+**Corrigido:**
+- **`routines create --at`:** "04/11/2026" virava 11 de ABRIL. Agora usa o leitor de data rígido `src/datas.js`, o mesmo da saúde e dos posts agendados.
+- **Sandbox:** encerrar um comando podia deixar o bwrap de dentro órfão, vivo para sempre (visto uma vez numa suíte carregada). Agora cada execução tem uma marca única, e o encerrar varre os órfãos.
+- **Gravação de arquivos:** o arquivo temporário nascia 0644 e só depois virava 0600; agora nasce 0600. Valia para tokens e dados de saúde.
+- **Mensagens:** um alvo de adb que não era texto aparecia como "[object Object]".
+
+**Estresse:** 24.094 chamadas às ferramentas novas com argumentos ruins: 0 problemas no fim.
+
+**Testes:** 964 (963 passando, 1 pulado como root) no Node 20 e no 22, com a sandbox e o ImageMagick/ffmpeg de verdade. Novos: `redes` (17), `adbTela` (7), `computador` (9), `desafios` (7), `v047` (3), navegador (+2). ESLint 0 problemas. **CI (commit 7648c9a):** verde nos Node 20, 22 e 24 — 964/964 no Node 22, nenhum pulado.
+
+**NetoLang:** este repositório só tem o modelo em branco (`knowledge-exemplo/netolang.md`). Não há outra versão da linguagem aqui para atualizar.
+
+## 0.46.1 — polimento das novidades da 0.46.0
+
+Base: a 0.46.0 (mesmo branch, ainda sem PR).
+
+**Estresse:** 4.708 chamadas às ferramentas novas (saúde, câmera, vídeo, compras, imagem) com argumentos ruins e 1.039 comandos do terminal com argumentos vazios ou errados.
+- **Resultado:** nenhum erro solto e nada travou.
+- **O que apareceu:** dados ruins sendo gravados e mensagens que não batiam com o que acontecia.
+
+**Saúde:**
+- **Data da anotação (`quando`):** passava direto pelo `new Date()`, que adivinha:
+  - "02/11/2026" virava **11 de fevereiro** (formato americano);
+  - "2026-02-31" virava 3 de março;
+  - "-1" virava 2001, e o número -1 virava 31/12/1969.
+- **Agora:** só formatos claros: `2026-11-02 08:00`, `02/11/2026 08:00`, `02/11 8h`, `hoje 8h`, `ontem 20h30`. Testado em 8 fusos, inclusive UTC+14 e UTC-12.
+- **Valores:**
+  - sintoma, remédio ou nota com valor que não é texto virava "NaN" ou "[object Object]" no diário;
+  - "-1" de peso virava 1 kg (o sinal ficava de fora).
+  - Agora recusa.
+- **Período e listas:**
+  - `--dias -5` virava 1 dia (agora usa o padrão);
+  - "últimos 1 dias" agora é "último dia";
+  - `saude lista --tipo` com um tipo desconhecido agora avisa.
+- **Remédios e opções:**
+  - `remedio remover` com id inexistente mostrava o uso em vez de "não achei";
+  - `--dose` e `--nota` sem valor entravam como texto ("true", "tosse --nota").
+- **Permissão da página:** regravar a página de saúde por cima de um arquivo existente mantinha a permissão antiga. Agora ela fica só para o dono (0600).
+
+**Compras:**
+- **Validação:**
+  - o item "[object Object]" entrava na lista;
+  - a frequência "constructor" passava (é uma chave que todo objeto do JavaScript tem).
+- **Mensagens e opções:**
+  - `compras qtd ITEM` sem o número dizia "informe o item";
+  - `compras exportar --help` criava um arquivo chamado "--help": um `--opção` sem valor no fim virava nome.
+- **Exportar** agora recusa lista vazia, nome começando com "-" e caminho protegido, e não sobrescreve arquivo existente.
+
+**Vídeo com IA (Veo):** conferido com a documentação oficial (fluxo `predictLongRunning` → operação → `generatedSamples[0].video.uri`).
+- **Espera:** girava 10 min quando a consulta dava erro. Agora erro 4xx para na hora, e falha de rede ou 5xx tenta 5 vezes.
+- **Motivo:** uma operação com erro e o bloqueio pelo filtro de segurança do Google viravam "Resposta sem vídeo". Agora a mensagem diz o motivo.
+- **Erro em HTML:** uma página de erro em HTML virava SyntaxError.
+- **Pasta:** era criada mesmo quando não vinha vídeo.
+
+**Outros:**
+- **`criar servir`:**
+  - pasta com acento dava erro 500 no redirecionamento;
+  - "/%2Fimg" redirecionava para outro host (`//img/`);
+  - pasta inexistente dava um ENOENT cru.
+- **`imagem melhorar`:**
+  - `--modo xyz` ia para a IA;
+  - no modo auto sem ImageMagick, a IA rodava sem a trava de convidado.
+- **Ferramenta `video`:**
+  - as entradas agora têm a mesma trava de convidado da `imagem`;
+  - `saida` que não é texto vira erro claro.
+- **`camera vigiar`:**
+  - com `--intervalo 0` dizia "a cada 0 s" e usava 30;
+  - sem câmera, não sobra mais pasta vazia.
+- **Uso:**
+  - `tv xyz` procurava o adb antes de mostrar o uso;
+  - mostrar o uso por falta de argumento agora sai com código 1 em imagem, vídeo, câmera, criar e tv.
+
+**Mais rápido:** o terminal só carrega o agente (ferramentas, provedores, navegador) quando o comando usa. `--version`, `saude`, `compras` e `config` caíram de ~77 ms para ~50 ms aqui (de 78 para 31 módulos); no celular a diferença é maior.
+
+**Node 18:** nenhuma API exclusiva do Node 20+ no código (busca e análise com a gramática ES2022).
+
+**Testes:** 919 (918 passando, 1 pulado por rodar como root). Novos: `tests/polimento0461.test.js` (13). **CI:** verde nos Node 20, 22 e 24 (919/919 no Node 22).
+
+## 0.46.0 — saúde, compras do mês, imagem, vídeo, câmera, TV e criar site/app
+
+Base: o branch da 0.45.1 (ainda sem PR).
+
+**Novo: assistente de saúde** (`src/saude.js`, guia `docs/SAUDE.md`). Não é médico: não diagnostica nem receita.
+- **Diário:** pressão ("13 por 8" vira 130/80), glicemia (jejum/depois de comer), peso (com IMC), temperatura, saturação, batimentos, sintomas e remédios tomados.
+- **Faixas de referência:** cada anotação é comparada com faixas para adultos (SBC 2020, SBD, OMS), testadas nos limites.
+- **Triagem de emergência por regras fixas, antes da IA:** dor no peito, sinais de AVC, falta de ar, desmaio, convulsão, sangramento, suicídio (CVV 188), intoxicação (0800 722 6001)... O aviso aparece na hora, e o modelo é instruído a começar por ele.
+- **Remédios:** cada horário vira uma rotina nova do tipo **lembrete**.
+- **Página para a consulta:** com gráficos e sem nada carregado da internet.
+- **Aliado `saude`:** é o único que lê o diário.
+- **Dados protegidos:** os dados ficam numa pasta que as ferramentas de arquivo do agente não leem nem gravam (`SECRET_DIRS`, novo).
+
+**Novo: rotina "lembrete"** — só uma notificação no horário (`routines create --lembrete "Pagar a luz" --cron ...`), sem IA.
+
+**Novo: compras do mês + iFood** (`src/compras.js`).
+- **Lista:** separada por seção do mercado (acento não atrapalha: "maca" acha "maçã"), com frequência mensal/quinzenal/semanal, preços e orçamento.
+- **`compras ifood`:** copia a lista e abre o iFood. **O pedido e o pagamento são feitos no app:** o iFood não tem uma forma oficial para pedidos de fora, e o gemini-code não paga nem guarda senha ou cartão.
+
+**Novo: imagem** (`src/imagem.js`, ferramenta `imagem` no chat).
+- **Gerar e editar com IA:** o modelo de imagem do Gemini agora recebe a foto de entrada.
+- **Melhorar:** sem IA pelo ImageMagick (nitidez, contraste, cor, ruído; `--ampliar` até 4x) ou com IA.
+- **Descrever:** responde perguntas sobre uma imagem do disco (ex.: um print de erro).
+- **Confirmação:** gerar com IA pergunta antes (cota).
+- **Saída:** sempre um arquivo novo.
+
+**Novo: vídeo e câmera** (`src/video.js`, `src/camera.js`).
+- **Vídeo:**
+  - melhorar (menos ruído, nitidez, cor, estabilizar) e slideshow de fotos com música, pelo ffmpeg no aparelho;
+  - gerar com IA (Veo).
+- **Câmera:**
+  - foto pelo Termux:API ou webcam;
+  - analisar (foto + IA);
+  - **vigiar**: câmera de segurança que compara as fotos sem IA e avisa por notificação.
+- **No chat:** as ferramentas `camera` (pergunta **toda** vez) e `video` ficam num aliado com o preset `midia`.
+- **Corrigido:**
+  - `media video` gravava sempre `video.mp4` (o segundo vídeo apagava o primeiro);
+  - só aceitava o vídeo dentro da resposta; agora também baixa pelo endereço da API — a chave só vai para o endereço do Google.
+
+**Novo: melhorador de TV** (`gemini-code tv diagnostico|otimizar|desfazer`, ações `diagnostico`/`otimizar` da ferramenta adb).
+- **Diagnóstico (só lê):** memória, armazenamento, animações e os apps que mais pesam.
+- **Otimizar (pergunta a cada passo, sempre):** animações 0,5x, limpar cache dos apps, fechar apps em segundo plano.
+- **Nunca desinstala nada.**
+
+**Novo: criar site e app** (`gemini-code criar site|app NOME`, skill `criar-site-e-app`).
+- **Site:** responsivo e acessível, com modo escuro.
+- **App (PWA):** instala no celular e funciona offline; vem com uma lista que salva no aparelho.
+- **`criar servir`:** servidor só em 127.0.0.1, sem sair da pasta (`..`, `%2e%2e`, link), sem arquivos com ponto; pedido malformado recebe 400.
+- **Teste no Chromium:** o service worker registra, e um texto `<img onerror>` digitado no app não executa.
+
+**Ferramentas sob demanda:** `saude_*`, `camera`, `video` e `compras` só entram quando um aliado as usa (presets `saude`, `midia`, `compras`) ou com `config ferramentas-extras`. O chat comum não paga tokens por elas nem vê dados de saúde.
+
+**Corrigido: skills com descrição em bloco YAML** (`description: >`) apareciam só como ">" — a `engenharia-agente`, que vem no projeto, chegava assim ao agente.
+
+Testes: 906 no Node 20.20 e 22.22, com o bubblewrap real (905 passando, 1 pulado por rodar como root). Novos: `saude` (9), `lembrete` (3), `imagem` (6), `cameraVideo` (6), `tvOtimizar` (5), `criadorCompras` (6). ImageMagick e ffmpeg rodaram de verdade nos testes; as páginas (saúde, site, app) foram abertas num Chromium de verdade. ESLint 10.1.0: 0 problemas.
+
+**CI:**
+- **1ª rodada:** 906 testes, 903 passando, nos Node 20, 22 e 24. Os 3 pulados eram os testes de mídia, porque a máquina do GitHub não tem ImageMagick nem ffmpeg.
+- **Mudança:** agora o CI instala os dois e define `GEMINI_CODE_EXIGIR_MIDIA=1`, que faz esses testes falharem em vez de pular.
+- **2ª rodada (commit 0e76c7f):** 906/906 nos Node 20, 22 e 24, nenhum pulado; ESLint 0 problemas no Node 22.
+
+**Limites:**
+- Nada com IA de verdade foi testado aqui, porque este ambiente não tem chave nem rede para o Google: gerar/editar imagem, descrever, Veo e analisar foto.
+- A câmera foi testada com câmera simulada (não há webcam aqui); a TV, com o adb falso.
+- As faixas de saúde são para adultos.
+
+## 0.45.1 — caça aos bugs: todas as ferramentas revisadas
+
+Base: o branch da 0.45.0 (ainda sem PR). Cada ferramenta foi chamada com argumentos ruins (faltando, nulos, do tipo errado, gigantes, com byte nulo — 1.248 chamadas) e cada comando do terminal com argumentos vazios e errados (672); depois, revisão do código de cada uma. O que apareceu:
+
+**Corrigido (segurança): um pedido malformado derrubava o serviço de rotinas.** `GET http://[ HTTP/1.1`, sem token, fazia o `new URL` lançar dentro do servidor e o processo inteiro caía (reproduzido). Agora responde 400 e segue no ar.
+
+**Corrigido: um servidor MCP podia derrubar o chat.** O nome das ferramentas MCP (`mcp__servidor__ferramenta`) ia direto para a API, que exige só letras, números, `_` e `-`, até 64 caracteres — e o MCP permite ponto e até 128. Um servidor `blender.local` ou um nome comprido fazia a API recusar o pedido inteiro. Agora o nome exposto segue a regra (sem colisão) e a chamada volta ao servidor e à ferramenta certos. E o esquema dos argumentos, que os servidores mandam em JSON Schema completo (`additionalProperties`, `$ref`, `const`, `"type": ["string","null"]`...), é traduzido para o subconjunto que o Gemini aceita (`src/schemaGemini.js`); ferramenta sem argumentos não manda mais o objeto vazio que a API recusa. Os provedores compatíveis com OpenAI seguem recebendo o original.
+
+**Corrigido: `browser` declarava os tipos em maiúsculas** (`STRING`, `INTEGER`): valia no Gemini, mas não é JSON Schema para o llama.cpp/OpenAI.
+
+**`search_files`:**
+- `path` pode ser um arquivo (antes dizia "nenhuma ocorrência" sem abrir);
+- linhas `\r\n` (Windows) quebravam a âncora `$`;
+- `file_glob` aceita glob (`*.js`, `src/**/*.ts`) — o que o modelo manda; antes era só sufixo e `*.js` nunca casava;
+- respeita os `.gitignore`;
+- **regex do modelo roda numa thread com prazo** — `(a+)+$` numa linha comprida travava o processo inteiro (e o cowork junto);
+- linha longa mostra o trecho em volta da ocorrência.
+
+**`run_checks` segue a regra da sandbox** (roda scripts do projeto, que o modelo pode ter editado): só o que você aprova na hora roda fora; o resto, na sandbox. Convidado do cowork: só na sandbox, ou confirmando a cada vez. O prazo agora é o maior entre 2 min e o `shellTimeoutMs` (suíte grande era morta no meio). **Corrigido:** comando com `cwd` no `/tmp` fora do projeto falhava na sandbox ("Can't chdir"): a pasta aparece lá dentro, só leitura.
+
+**`web_fetch` respeita as regras "permitir"** (`config permitir "web_fetch(https://docs.python.org/*)"` não mudava nada; agora dispensa a pergunta, a cada redirecionamento).
+
+**Argumentos das ferramentas:**
+- vazios, nulos ou em lista viravam `TypeError` cru; agora a ferramenta responde o que falta;
+- caminho com byte nulo é recusado;
+- falha do sistema ao gravar (sem permissão, disco cheio, nome comprido, destino que é pasta) vira "Erro: não deu para gravar X: motivo";
+- **modelo local** (llama.cpp, Ollama, OpenAI-compatível): JSON quebrado nos argumentos virava `{}` em silêncio e o modelo não entendia o erro; agora vírgula sobrando e cerca ` ```json ` são consertadas, e o resto vira "argumentos em JSON inválido" com o que chegou.
+
+**`read_skill`** aceita a pasta da skill e o nome dela (antes: `EISDIR` cru), tem limite de tamanho, e um `SKILL.md` ilegível não derruba a lista (nem o prompt do sistema).
+
+**Perfis e subagentes só leitura** (`explore`, `plan`, `review`, explorador...) ganharam o `glob_files`, que também só lê; ele ganhou a trava de convidado.
+
+Testes: 871 no Node 20.20 e no 22.22, com a sandbox real (870 passando, 1 pulado por rodar como root). Novos: `tests/buscaV0451.test.js` (6), `tests/schemaGemini.test.js` (5), `tests/skillsV0451.test.js` (4), `tests/argumentos.test.js` (3) e mais em `sandbox`, `areaTrabalho`, `routineApi` e `webTools`. ESLint 10.1.0: 0 problemas. No CI (Node 20, 22 e 24, com bubblewrap, usuário comum): 871 de 871, com os testes de fuga reais rodando.
+
+**Limites:** a tradução do esquema para o Gemini foi testada contra esquemas no formato do zod e do pydantic, não contra a API do Google de verdade (este ambiente não tem chave).
+
+## 0.45.0 — sandbox do sistema para o shell
+
+Base: o branch da 0.44.1 (ainda sem PR). Até aqui a única barreira do `run_shell` era a confirmação. Sem ela — `confirmShell` desligado, regra `permitir`, rotina agendada — o comando rodava com todos os poderes do usuário: um texto de página da web que convencesse o modelo podia ler `~/.ssh`, mandar a chave para fora ou deixar algo no `~/.bashrc`.
+
+**Novo: sandbox do `run_shell`** (`src/sandbox.js`, Linux com bubblewrap; guia em `docs/SANDBOX.md`). Regra: **se o gemini-code não te perguntou, o comando roda isolado.**
+
+- Disco **só leitura** menos a pasta do projeto (e as liberadas com `config add-pasta-gravavel`); `/tmp` e `/run` vazios e descartáveis.
+- `~/.gemini-code`, os arquivos protegidos e as credenciais comuns (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.docker`, `~/.config/gh`, `~/.netrc`, perfis de navegador...) **invisíveis**; variáveis com cara de segredo não passam.
+- **Sem rede** (nem a própria máquina), a não ser com `config set-sandbox-rede on`.
+- O **`.git` inteiro só leitura**: um hook, o `core.fsmonitor` ou um `.git/commondir` plantado faria o próximo `git` do usuário rodar um comando fora da sandbox (testado: renomear o `.git` também falha).
+- Filtro **seccomp** (BPF montado no próprio JS) que nega socket `AF_UNIX`, io_uring e o chaveiro do kernel: com o disco só leitura ainda dava para **conectar** num socket existente (Docker, D-Bus, X11, ssh-agent) e sair por ele.
+- Sem capabilities, sem criar user namespace dentro, processos isolados e nova sessão de terminal.
+- Modos: `config set-sandbox auto` (padrão: o que roda sem aprovação na hora), `sempre` (até o que você aprova; sem sandbox, recusa) e `off`.
+- Se o comando precisar sair dela, o agente pede `fora_da_sandbox` — e isso **sempre** pergunta, mesmo com `confirmShell` desligado.
+- **Rotinas**: o `run_shell` (se estiver na lista de ferramentas) agora roda na sandbox em vez de ser recusado.
+- `gemini-code sandbox` mostra se funciona aqui e o que libera/esconde; `gemini-code sandbox testar "cmd"` roda um comando lá dentro; o `doctor` ganhou `sandbox`.
+- O `bwrap` só é usado se estiver numa pasta do sistema ou do `PATH` fora das pastas que o agente grava — senão um `bwrap` falso plantado pelo modelo seria executado.
+
+**Novo: gravar fora do projeto pergunta.** `write_file`, `edit_file` e `edit_files` perguntam antes de gravar fora da pasta do projeto, da temporária e das pastas liberadas (uma pergunta por edição; numa rotina, recusa). Aberto na HOME, os arquivos "ponto" (`~/.bashrc`, `~/.config/...`) contam como fora. Desliga com `config set-confirmar-fora off`. E o modelo **não grava nada dentro do `.git`**, nem um arquivo `.git` (`gitdir:`).
+
+**Corrigido (segurança): o autoGit rodava comando plantado.** As fotos automáticas do projeto rodam `git add -A` a cada turno, fora de qualquer sandbox, com a config do repositório — e o modelo podia gravar `.git/config` com `write_file` sem perguntar. Um `core.fsmonitor` ali virava um comando rodando a cada turno (reproduzido antes da correção). Agora o autoGit roda o git com `core.fsmonitor`, `core.hooksPath` e `commit.gpgSign` anulados e não tira foto de repositório cuja config define um filtro (`filter.*.clean`); filtro só na config global (git-lfs) continua valendo.
+
+**Também:** encerrar um comando de fundo logo que começou deixava o processo de dentro da sandbox órfão (o bwrap só liga o "morrer junto" no fim da montagem); agora a árvore inteira é derrubada. `shell_status` com `encerrar` não diz mais "rodando" para um comando que acabou de morrer. O navegador do agente tem 60 s (antes 20 s, menos que os 30 s de qualquer outro comando) para abrir pela primeira vez: no CI, a partida a frio do Chrome no Node 20 passou dos 20 s.
+
+Testes: 846 no Node 20.20 e no 22.22 com o `ws` e um bwrap compilado aqui (845 passando, 1 pulado por rodar como root); sem bwrap, os 6 testes com a sandbox de verdade pulam (e no CI são obrigatórios: `GEMINI_CODE_EXIGIR_SANDBOX=1`). Os testes de sandbox passam também rodando como usuário comum (o caminho do user namespace, como no CI). Novos: `tests/sandbox.test.js` (24: o filtro seccomp conferido num emulador de BPF; a decisão do `run_shell` com um bwrap falso; e fugas reais — gravar fora, ler segredos, rede, socket do sistema, `.git`, timeout e encerrar sem deixar órfão), `tests/areaTrabalho.test.js` (7) e mais 2 em `tests/snapshots.test.js`. ESLint 10.1.0: 0 problemas. No CI (Node 20, 22 e 24, Ubuntu 24.04 com bubblewrap 0.9.0, usuário comum): 846 de 846, com os 6 testes de fuga reais rodando.
+
+**Limites:** só Linux (x86_64 e arm64). No Android/Termux o sistema não deixa criar os namespaces; no macOS ainda não há suporte; no Windows não existe — nesses casos o modo `auto` funciona como antes (com a confirmação). Dentro da sandbox o `.git` é só leitura, então commit e checkout pedem para sair dela. Com a rede ligada, um comando ainda pode mandar para fora o que consegue ler.
+
+## 0.44.1 — a TV no dia a dia: rotinas sem IA, vídeo direto na TV e o aliado da TV
+
+Base: o branch da 0.44.0 (ainda sem PR). O controle da TV por adb passa a conversar com o resto: rotinas, navegador e Aliados.
+
+**Novo: rotinas de TV sem IA** — `gemini-code routines create --name "Dormir" --tv "tecla dormir" --cron '0 23 * * *' --alvo 192.168.0.50`. Um `--tv` por passo (`tecla`, `abrir`, `fechar`, `link`, `digitar`, `esperar N`, `estado`, `info`). Não gasta IA nem precisa de internet.
+
+- **Só o que não destrói nada**: reiniciar, desinstalar, limpar dados, instalar, configurações e o shell livre são recusados na criação **e de novo na hora de rodar** (se alguém editar o arquivo à mão).
+- Os passos rodam sem perguntar — quem criou a rotina os aprovou ali (o modelo não grava o `routines.json`). As regras `negar` continuam valendo.
+- TV por Wi-Fi: reconecta antes de cada execução (a conexão do adb cai quando a TV dorme), com a porta padrão quando só o IP foi dado.
+- **Nunca repete sozinha**: repetir um `power` desfaria o primeiro. Para por no primeiro passo que falhar e conta qual (`routines logs`); `--notificar` avisa.
+
+**Novo: `abrir_link`** (`gemini-code adb link URL [APP]`): abre um endereço no app certo do aparelho (um vídeo do YouTube abre no YouTube da TV). Com o navegador da 0.44.0, o agente acha o vídeo e manda tocar na TV. Só `http`/`https`; o endereço chega literal ao shell da TV (testado com `';reboot;'` dentro do link); pede confirmação como as outras ações que mudam o aparelho.
+
+**Teclas `dormir`/`acordar`** (e `desligar`/`ligar`): desligam e ligam a tela **sem alternar**. O `power` alterna — numa rotina das 23h, se a TV já estivesse desligada, ele a **ligaria**. **Corrigido:** a tecla `liga` era o `power` (alternava); agora acorda.
+
+**Novo: aliado da TV** — preset `tv` (adb + navegador + `web_fetch`): `gemini-code aliados criar tv --ferramentas tv --instrucoes "..."`.
+
+**Corrigido: regras do adb nunca batiam como a documentação mostrava.** O `docs/TV_ADB.md` ensinava `config permitir "adb"` (o comando recusa: "permitir" exige um padrão) e o código citava `adb(tecla*)`, que nunca batia — a regra era comparada com o JSON `{"acao":"tecla",...}`. Agora a regra olha também o comando como se escreve (`tecla ok`, `abrir_app com.netflix.ninja`): `config permitir "adb(tecla *)"` libera as teclas e só elas (`digitar` com o texto "tecla x" continua perguntando). Regras antigas, que batiam no JSON, continuam valendo. Ações sensíveis continuam perguntando mesmo com "permitir".
+
+**Também:** a leitura dos comandos de texto (`gemini-code adb ...` e `--tv`) mora num lugar só (`argsDoComando`); no navegador, se a checagem de um site der erro, a navegação é barrada (antes ficaria pendurada) e um evento mal tratado não derruba mais o processo; o adb falso dos testes virou `tests/fixtures/adbFalso.js`, usado pelos testes da ferramenta e das rotinas.
+
+Testes: 813 (812 passando, 1 pulado por rodar como root) no Node 20.20 e no 22.22, com o `ws`; no CI (Node 20, 22 e 24), 813 de 813. Novos: `tests/rotinaTv.test.js` (5, inclusive o terminal de ponta a ponta com o adb falso: o "aparelho" recebe `KEYCODE_SLEEP` e o `am start` do link) e mais 5 em `tests/adbTools.test.js` e 1 em `tests/navegador.test.js`. ESLint 10.1.0: 0 problemas.
+
+**Limites:** não testado numa TV de verdade; `KEYCODE_SLEEP`/`WAKEUP` existem desde o Android 4.4W, mas cada fabricante trata a tela/standby do seu jeito. A rotina só roda com `routines service` ativo (no PC ou no Termux).
+
+## 0.44.0 — navegador de verdade e rotinas que rodam o agente
+
+Base: `main` depois da mesclagem do PR #6. Fecha as duas lacunas apontadas na comparação com Claude Code, Codex, Antigravity e Hermes: o agente só **lia** páginas (`web_fetch`) e as rotinas só **verificavam um site** (`http-check`).
+
+**Novo: ferramenta `browser` — um navegador de verdade para o agente** (`src/navegador.js`, `src/tools/browserTools.js`). Chrome/Chromium/Edge sem janela: abre um site, lê a página já montada (inclusive as feitas em JavaScript, que o `web_fetch` não vê), lista os elementos numerados, clica, digita (campo, lista de opções, Enter para enviar), rola, volta e tira print. No chat basta pedir ("abre o site X e veja o preço", "testa o login do meu app em localhost:3000"). Segurança:
+
+- **Sem porta de depuração**: o navegador é comandado por um pipe (`--remote-debugging-pipe`), então nenhuma página fala com ele por trás do agente.
+- **Rede local bloqueada na hora de conectar**: todo o tráfego do navegador (até o de `127.0.0.1`) passa por um proxy do gemini-code que resolve o nome e confere o endereço no momento da conexão, com a mesma regra do `web_fetch` (sem a brecha de DNS rebinding). `config set-navegador-local on` libera só o loopback, para testar o próprio app.
+- **Aprovação por site**: abrir um site novo pergunta (mesmas regras do `web_fetch`: `confirmWeb`, `webDominiosPermitidos`, `negar`/`permitir` com o nome `browser`). Dentro do site aprovado o agente age sem perguntar a cada clique; ir para **outro** site por clique, formulário, redirecionamento ou script é barrado até ele pedir com "abrir". Abas novas abertas pela página são fechadas na hora.
+- **A página não engana a leitura**: os scripts do gemini-code rodam num mundo isolado (como os de uma extensão). Achado na revisão antes de fechar a versão: com eles no contexto da página, um site trocava `Element.prototype.getAttribute` e o agente lia "Cancelar pagamento" no botão que confirmava — agora há teste para isso.
+- **Perfil temporário**: sem as contas e os cookies do usuário; apagado ao fechar (e na saída do programa). Downloads recusados; alertas da página dispensados (e contados ao agente); só `http`/`https`; o modelo nunca manda JavaScript — só rodam os scripts fixos do gemini-code; valor de campo de senha não vai para o modelo.
+- `gemini-code doctor` mostra o navegador encontrado; `config set-navegador-path` aponta um. A busca prefere o Google Chrome (traz o auxiliar da sandbox; um Chromium baixado à parte pode não conseguir usá-la no Ubuntu 23.10+). Se o navegador não sobe, a mensagem mostra a linha de erro dele e, sendo a sandbox, o que fazer — ela nunca é desligada sozinha (achado no CI: o Chromium avulso do runner travava e a mensagem só mostrava registradores).
+
+**Novo: rotinas com agente** (`gemini-code routines create --prompt "TAREFA" ... --cron '0 8 * * 1-5'`). O agente faz a tarefa sozinho no horário marcado:
+
+- **Ninguém está olhando**: enquanto a rotina roda, toda confirmação vira "não" na hora, sem ler o terminal (mesmo com o serviço aberto num terminal de verdade). Conferido de ponta a ponta: o modelo pede `run_shell`, a pergunta é respondida "não" e o comando não roda.
+- Ferramentas **só de leitura** por padrão (`read_file`, `list_dir`, `search_files`, `glob_files`); `--ferramentas a,b` escolhe outras (ou `nenhuma`), `--passos N` limita os passos. Não repete sozinho em caso de falha (cada tentativa gasta tokens e refaria ações).
+- A resposta fica no histórico (`routines logs`) e num artefato (`artifacts show ID`); `--notificar` avisa pelo `termux-notification` (Android), `notify-send` (Linux) ou notificação do macOS — o texto vai sempre como argumento, nunca dentro de um comando.
+- **`routines.json` entrou em `PROTECTED_PATHS`**: se o modelo pudesse gravá-lo, agendaria a si mesmo para depois, sem ninguém olhando.
+- A API de rotinas (localhost, com token) aceita a mesma ação.
+
+**Também:** `artifacts show`/`list` e `routines logs` passam o texto pelo filtro do terminal (agora guardam respostas do modelo); o print do adb e o do navegador usam o mesmo auxiliar (`destinoPngNovo`: só `.png` novo, fora das áreas protegidas); em modelo local com contexto curto, `browser` é a primeira ferramenta a sair quando não cabem todas.
+
+Testes: 803 (802 passando, 1 pulado por rodar como root) no Node 20.20 e no 22.22, com o `ws`; no CI (Node 20, 22 e 24), 803 de 803, com os testes de navegador real rodando no Google Chrome do Ubuntu do GitHub. Novos: `tests/navegador.test.js` (11 — proxy bloqueando IP local, nome que resolve para ele, IPv6 e metadados de nuvem; e, com um **Chromium de verdade** contra servidores locais, página em JavaScript, clique, redirecionamento, formulário, lista, alerta, aba nova, outro site barrado, rede local barrada mesmo com o "sim", regra `negar`, página tentando falsificar a leitura, print e perfil apagado; a parte com navegador pula se não houver um) e `tests/rotinaAgente.test.js` (9). ESLint 10.1.0: 0 problemas.
+
+**Limites:** não testado contra sites reais da internet (este ambiente não tem saída direta), nem no Termux, nem com um modelo de verdade decidindo os cliques — os testes simulam o modelo. O navegador ignora `HTTPS_PROXY` (rede que exige proxy de saída não funciona). Aprovar um site confia nele: o JavaScript da página recebe o que o agente digitar ali. As rotinas rodam enquanto `routines service` estiver ativo (é local, não nuvem); notificação no macOS não foi testada.
+
 ## 0.43.4 — resposta longa não cai mais no tempo limite, e CI no Node 24
 
 Base: `main` depois da mesclagem do PR #5.

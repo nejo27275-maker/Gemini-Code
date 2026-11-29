@@ -1,0 +1,156 @@
+'use strict';
+// v0.59.0: o gemini-code gastando menos crédito (src/economia.js, src/usage.js, src/gemini.js, src/agent.js).
+// O pedido que vai ao Gemini é conferido de verdade (o fetch é trocado): o pensamento só vai quando o modo pede e
+// com o campo certo, a API que recusa recebe o pedido de novo sem ele, a leitura repetida não é reenviada e o
+// começo do pedido (sistema, ferramentas e histórico) fica igual de um passo para o outro — é o que o cache do
+// Gemini precisa para cobrar 90% menos.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-economia-'));
+process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;
+fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
+const gravarConfig = (extra) => fs.writeFileSync(path.join(HOME, '.gemini-code', 'config.json'), JSON.stringify({ apiKey: 'K', model: 'gemini-3.6-flash', configVersion: 99, ...extra }));
+gravarConfig({});
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const economia = require('../src/economia');
+const usage = require('../src/usage');
+const gemini = require('../src/gemini');
+const { runOnce } = require('../src/agent');
+
+test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
+
+test('pensamento: "auto" deixa o modelo decidir; "economico" só baixa depois do 1º passo; o campo certo por família', () => {
+  const c = economia.configDoPensamento;
+  assert.equal(c({ modelo: 'gemini-3.6-flash', passo: 3, modo: 'auto' }), null);
+  assert.equal(c({ modelo: 'gemini-3.6-flash', passo: 0, modo: 'economico' }), null, 'o 1º passo de cada pedido pensa à vontade');
+  assert.deepEqual(c({ modelo: 'gemini-3.6-flash', passo: 1, modo: 'economico' }), { thinkingLevel: 'low' });
+  assert.deepEqual(c({ modelo: 'models/gemini-3.1-pro-preview', passo: 0, modo: 'baixo' }), { thinkingLevel: 'low' });
+  assert.deepEqual(c({ modelo: 'gemini-4-argon', passo: 0, modo: 'alto' }), { thinkingLevel: 'high' });
+  assert.deepEqual(c({ modelo: 'gemini-2.5-flash', passo: 2, modo: 'economico' }), { thinkingBudget: 1024 });
+  assert.deepEqual(c({ modelo: 'gemini-2.5-pro', passo: 0, modo: 'alto' }), { thinkingBudget: -1 });
+  for (const m of ['gemma-3-27b-it', 'gemini-flash-latest', 'gemini-2.0-flash', 'qwen3', '']) assert.equal(c({ modelo: m, passo: 5, modo: 'baixo' }), null, m);
+  assert.equal(c({ modelo: 'gemini-3.6-flash', passo: 5, modo: 'qualquer' }), null);
+});
+
+test('leituras repetidas: a mesma leitura com o mesmo resultado vira um aviso curto; mudou, vai inteira', () => {
+  const m = economia.criarMemoriaDeLeituras();
+  const grande = 'x'.repeat(2000);
+  assert.equal(m.conferir('read_file', { path: 'a.js' }, grande, 0), null);
+  const aviso = m.conferir('read_file', { path: 'a.js' }, grande, 3);
+  assert.match(aviso, /mesmo resultado da chamada igual no passo 1/);
+  assert.ok(aviso.length < 200);
+  assert.equal(m.conferir('read_file', { path: 'a.js' }, `${grande}!`, 4), null, 'o arquivo mudou');
+  assert.equal(m.conferir('search_files', { b: 1, a: 2 }, grande, 0), null);
+  assert.match(m.conferir('search_files', { a: 2, b: 1 }, grande, 1), /passo 1/, 'a ordem dos argumentos não importa');
+  assert.equal(m.conferir('run_shell', { command: 'ls' }, grande, 0), null);
+  assert.equal(m.conferir('run_shell', { command: 'ls' }, grande, 1), null, 'só leituras: um comando pode ter efeito');
+  assert.equal(m.conferir('list_dir', { path: '.' }, 'curto', 0), null);
+  assert.equal(m.conferir('list_dir', { path: '.' }, 'curto', 1), null, 'curto não vale a troca');
+  m.esquecer();
+  assert.equal(m.conferir('read_file', { path: 'a.js' }, `${grande}!`, 9), null, 'depois de esquecer, vai inteira');
+  assert.equal(m.economizados, 4000);
+});
+
+test('uso: conta o que veio do cache do Gemini e o pensamento, e mostra a economia', () => {
+  usage.zerar();
+  usage.registrar({ modelo: 'gemini-3.6-flash', uso: { promptTokenCount: 10000, cachedContentTokenCount: 8000, candidatesTokenCount: 300, thoughtsTokenCount: 700, totalTokenCount: 11000 } });
+  usage.registrar({ modelo: 'gemini-3.6-flash', uso: { promptTokenCount: 10000, totalTokenCount: 10100 } });
+  const e = usage.estado();
+  assert.equal(e.cache, 8000);
+  assert.equal(e.pensamento, 700);
+  assert.equal(e.porModelo['gemini-3.6-flash'].cache, 8000);
+  assert.equal(Math.round(usage.economiaDaEntrada() * 100), 36);
+  const r = usage.resumo();
+  assert.match(r, /Do cache do Gemini: 8\.000 dos 20\.000 tokens de entrada/);
+  assert.match(r, /~36% mais barata/);
+  assert.match(r, /Pensamento do modelo: 700 tokens/);
+  usage.zerar();
+  usage.registrar({ modelo: 'x', uso: { promptTokenCount: 10, cachedContentTokenCount: 999 } });
+  assert.equal(usage.estado().cache, 10, 'nunca mais cache que entrada');
+  usage.zerar();
+});
+
+function respostaOk() {
+  return {
+    ok: true, status: 200, headers: { get: () => null },
+    json: async () => ({ candidates: [{ content: { parts: [{ text: 'feito' }] } }], usageMetadata: { promptTokenCount: 5000, cachedContentTokenCount: 4500, totalTokenCount: 5010 } }),
+  };
+}
+
+test('o pedido ao Gemini: com "economico" vai o thinkingLevel no passo 2; a API que recusa recebe o pedido de novo sem ele', async () => {
+  gravarConfig({ pensamento: 'economico' });
+  const corpos = [];
+  global.fetch = async (url, o) => { corpos.push(JSON.parse(o.body)); return respostaOk(); };
+  await gemini.chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }], systemInstruction: 's', tools: [], passo: 0 });
+  await gemini.chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }], systemInstruction: 's', tools: [], passo: 1 });
+  assert.equal(corpos[0].generationConfig, undefined);
+  assert.deepEqual(corpos[1].generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+
+  // um modelo que não aceita: 400 citando o thinking -> de novo sem, e não manda mais
+  gravarConfig({ pensamento: 'baixo', model: 'gemini-3.9-teste' });
+  corpos.length = 0;
+  let vez = 0;
+  global.fetch = async (url, o) => {
+    corpos.push(JSON.parse(o.body));
+    vez++;
+    if (vez === 1) return { ok: false, status: 400, statusText: 'Bad Request', headers: { get: () => null }, json: async () => ({ error: { code: 400, status: 'INVALID_ARGUMENT', message: 'thinking_level is not supported by this model.' } }) };
+    return respostaOk();
+  };
+  const r = await gemini.chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }], systemInstruction: 's', tools: [], passo: 1 });
+  assert.equal(r.text(), 'feito');
+  assert.equal(corpos.length, 2);
+  assert.deepEqual(corpos[0].generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  assert.equal(corpos[1].generationConfig, undefined);
+  await gemini.chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }], systemInstruction: 's', tools: [], passo: 2 });
+  assert.equal(corpos[2].generationConfig, undefined, 'o modelo ficou anotado');
+  // outro erro 400 (sem falar de thinking) não é repetido
+  gravarConfig({ pensamento: 'baixo', model: 'gemini-3.6-flash' });
+  global.fetch = async () => ({ ok: false, status: 400, statusText: 'x', headers: { get: () => null }, json: async () => ({ error: { message: 'contents is required' } }) });
+  await assert.rejects(() => gemini.chatWithTools({ history: [], systemInstruction: 's', tools: [], passo: 1 }), /contents is required/);
+  gravarConfig({});
+});
+
+test('no agente: a leitura repetida não é reenviada, o passo chega ao modelo e o começo do pedido fica igual (cache)', async () => {
+  const pedidos = [];
+  const roteiro = [
+    [{ name: 'read_file', args: { path: 'grande.js' }, id: 'a1' }],
+    [{ name: 'read_file', args: { path: 'grande.js' }, id: 'a2' }],
+    null,
+  ];
+  let i = 0;
+  const chatWithTools = async (args) => {
+    pedidos.push(JSON.parse(JSON.stringify({ passo: args.passo, sistema: args.systemInstruction, ferramentas: args.tools, historico: args.history })));
+    const c = roteiro[i++];
+    if (!c) return { functionCalls: () => [], text: () => 'pronto', rawParts: () => [{ text: 'pronto' }] };
+    return { functionCalls: () => c, text: () => '', rawParts: () => c.map((x) => ({ functionCall: x })) };
+  };
+  const conteudo = 'linha de código\n'.repeat(200);
+  const execute = async () => conteudo;
+  const declaracoes = [{ name: 'read_file', description: 'lê', parameters: { type: 'object', properties: { path: { type: 'string' } } } }];
+  const { text, history } = await runOnce('leia duas vezes', { deps: { loadConfig: () => ({}), getAllDeclarations: async () => declaracoes, buildSystemInstruction: () => 'sistema fixo', chatWithTools, execute } });
+  assert.equal(text, 'pronto');
+  assert.deepEqual(pedidos.map((p) => p.passo), [0, 1, 2]);
+  const respostas = history.flatMap((m) => (m.parts || []).filter((p) => p.functionResponse)).map((p) => p.functionResponse.response.result);
+  assert.equal(respostas[0], conteudo, 'a primeira leitura vai inteira');
+  assert.match(respostas[1], /mesmo resultado da chamada igual no passo 1/);
+  assert.ok(respostas[1].length < 200);
+  // cada pedido começa exatamente como o anterior: só cresce no fim
+  for (let k = 1; k < pedidos.length; k++) {
+    assert.equal(pedidos[k].sistema, pedidos[k - 1].sistema);
+    assert.deepEqual(pedidos[k].ferramentas, pedidos[k - 1].ferramentas);
+    assert.deepEqual(pedidos[k].historico.slice(0, pedidos[k - 1].historico.length), pedidos[k - 1].historico);
+  }
+});
+
+test('config set-pensamento: só os modos conhecidos', () => {
+  const { aplicar } = require('../src/configCommands');
+  const salvos = [];
+  assert.match(aplicar('set-pensamento', ['economico'], (o) => salvos.push(o)), /bem menos crédito/);
+  assert.deepEqual(salvos, [{ pensamento: 'economico' }]);
+  assert.match(aplicar('set-pensamento', ['turbo'], (o) => salvos.push(o)), /^Uso:/);
+  assert.equal(salvos.length, 1);
+});

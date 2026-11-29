@@ -74,7 +74,10 @@ function createRoutineApiServer({ store, runner, token = getOrCreateToken().toke
   const porIp = criarLimitador({ max: rateLimit, janelaMs: rateWindowMs });
   const falhasAuth = criarLimitador({ max: maxFalhasAuth, janelaMs: janelaFalhasMs });
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    // v0.45.1: um pedido sem token com endereço malformado ("GET http://[ HTTP/1.1") fazia o new URL lançar dentro
+    // do handler assíncrono — rejeição não tratada, e o processo do serviço de rotinas caía inteiro.
+    let url;
+    try { url = new URL(req.url, 'http://localhost'); } catch { return sendJson(res, 400, { error: 'invalid_request', message: 'Endereço inválido.' }); }
     if (req.method === 'GET' && url.pathname === '/health') {
       return sendJson(res, 200, { ok: true, service: 'gemini-code-routines', time: new Date().toISOString() });
     }
@@ -136,7 +139,10 @@ function startRoutineApi({ store, runner, host = process.env.ROUTINE_API_HOST ||
   const server = createRoutineApiServer({ store, runner, token: tokenInfo.token });
   server.listen(port, host, () => {
     console.log(`[rotinas] API disponível em http://${host}:${server.address().port}`);
-    console.log(`[rotinas] token: ${tokenInfo.created ? tokenInfo.token : `já configurado (${tokenInfo.source}); não será exibido novamente`}`);
+    // v0.64.0: sem um terminal (o serviço ligado pela página ou pelo Termux:Boot), a saída pode ir para um log: o token
+    // novo só aparece numa tela de verdade
+    const mostrar = tokenInfo.created && process.stdout.isTTY;
+    console.log(`[rotinas] token: ${mostrar ? tokenInfo.token : tokenInfo.created ? `criado e guardado em ${TOKEN_PATH} (não é mostrado sem um terminal)` : `já configurado (${tokenInfo.source}); não será exibido novamente`}`);
     console.log('[rotinas] /health é público; todas as rotas /api exigem o bearer token. Use HTTPS/proxy seguro para acesso remoto.');
   });
   return { server, tokenInfo };

@@ -75,3 +75,25 @@ test('rotina http-check: o IP da conexão também é conferido (DNS rebinding)',
     await new Promise((ok) => servidor.close(ok));
   }
 });
+
+// v0.63.0: um IP escrito na URL não passa pelo `lookup` (o Node conecta direto nele). O fetchComDnsFixado só barrava
+// nomes; quem chamava precisava lembrar de conferir o IP antes (as rotinas e o web_fetch conferiam). Agora ele mesmo confere.
+test('fetchComDnsFixado: IP privado escrito na URL é recusado sem conectar (e liberado só com permitirPrivado)', async () => {
+  const http = require('http');
+  const { fetchComDnsFixado } = require('../src/redeSegura');
+  let pedidos = 0;
+  const servidor = http.createServer((req, res) => { pedidos++; res.end('ok'); });
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
+  const porta = servidor.address().port;
+  try {
+    for (const u of [`http://127.0.0.1:${porta}/`, `http://2130706433:${porta}/`, `http://0x7f.1:${porta}/`, `http://[::1]:${porta}/`, `http://[::ffff:127.0.0.1]:${porta}/`, `http://[64:ff9b::7f00:1]:${porta}/`, 'http://169.254.169.254/latest/meta-data/', 'http://10.0.0.1/']) {
+      await assert.rejects(fetchComDnsFixado(u), (e) => e.code === 'ERR_DESTINO_PRIVADO', u);
+    }
+    assert.equal(pedidos, 0, 'nenhuma requisição chegou ao serviço local');
+    const r = await fetchComDnsFixado(`http://127.0.0.1:${porta}/`, { permitirPrivado: true });
+    assert.equal(r.status, 200);
+    assert.equal(await r.text(), 'ok');
+  } finally {
+    await new Promise((ok) => servidor.close(ok));
+  }
+});

@@ -20,6 +20,34 @@ function ambienteSemSegredosDoGeminiCode(env = process.env) {
   return limpo;
 }
 
+// v0.75.0: "${segredo:NOME}" no env (servidor local) ou num cabeçalho (servidor remoto) vem do cofre de segredos
+// (src/cofre.js) na hora de ligar — o mcp.json só tem a referência. Num cabeçalho, um segredo com endereços (o do URI,
+// ou os que a pessoa deu) só vai para eles: o token de uma API não sai para outro servidor por um mcp.json trocado.
+const REF_SEGREDO = /\$\{segredo:([A-Z][A-Z0-9_]{1,63})\}/g;
+let abrirCofre = () => require('../cofre').padrao();
+function comSegredos(valor, { servidor, host = null } = {}) {
+  const texto = String(valor);
+  const nomes = [...new Set([...texto.matchAll(REF_SEGREDO)].map((m) => m[1]))];
+  if (!nomes.length) return texto;
+  const cofre = abrirCofre();
+  let valores;
+  try { valores = cofre.usar(nomes); } catch (err) { throw new Error(`Servidor MCP "${servidor}": ${err.message}`, { cause: err }); }
+  if (host) {
+    for (const n of nomes) {
+      const hosts = cofre.hostsDe(n) || [];
+      if (hosts.length && !hosts.some((h) => host === h || host.endsWith(`.${h}`))) {
+        throw new Error(`Servidor MCP "${servidor}": o segredo ${n} só vale para ${hosts.join(', ')}, não para ${host}.`);
+      }
+    }
+  }
+  return texto.replace(REF_SEGREDO, (_, n) => valores[n]);
+}
+function envComSegredos(env, servidor) {
+  const fora = {};
+  for (const [k, v] of Object.entries(env || {})) fora[k] = comSegredos(v, { servidor });
+  return fora;
+}
+
 let VERSAO = '0.0.0';
 try { VERSAO = require('../../package.json').version; } catch { /* sem package.json: segue */ }
 
@@ -59,7 +87,7 @@ class McpConnection {
 
   start() {
     this.proc = spawn(this.cfg.command, this.cfg.args || [], {
-      env: { ...ambienteSemSegredosDoGeminiCode(), ...(this.cfg.env || {}) },
+      env: { ...ambienteSemSegredosDoGeminiCode(), ...envComSegredos(this.cfg.env, this.name) },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.proc.stdout.on('data', (chunk) => this._onData(chunk));
@@ -212,7 +240,9 @@ class McpHttpConnection {
 
   _cabecalhos() {
     const h = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
-    for (const [k, v] of Object.entries(this.cfg.headers || {})) h[k] = expandirVariaveis(v);
+    let host = null;
+    try { host = new URL(this.cfg.url).hostname.toLowerCase(); } catch { /* start() já recusou a URL */ }
+    for (const [k, v] of Object.entries(this.cfg.headers || {})) h[k] = comSegredos(expandirVariaveis(v), { servidor: this.name, host });
     if (this.sessao) h['Mcp-Session-Id'] = this.sessao;
     if (this.protocolo) h['MCP-Protocol-Version'] = this.protocolo;
     return h;
@@ -286,7 +316,9 @@ class McpHttpConnection {
   stop() {
     // Encerra a sessão no servidor (opcional na especificação); não espera a resposta.
     if (!this.sessao) return;
-    const h = this._cabecalhos();
+    let h;
+    // v0.75.0: um segredo do cabeçalho que saiu do cofre no meio do caminho não pode derrubar o encerramento
+    try { h = this._cabecalhos(); } catch { this.sessao = null; return; }
     this.sessao = null;
     Promise.resolve().then(() => this.fetchFn(this.cfg.url, { method: 'DELETE', headers: h, redirect: 'manual' })).catch(() => {});
   }
@@ -334,30 +366,66 @@ async function loadAllMcpTools() {
   return connections;
 }
 
+// v0.45.1: o nome que o modelo vê precisa caber nas regras das APIs (Gemini e OpenAI: só letras, números, "_" e
+// "-", até 64 caracteres) — senão a API recusa o pedido INTEIRO e o chat para. O MCP permite "." e até 128
+// caracteres, e o nome do servidor é o que o usuário escreveu no mcp.json. Nome trocado ganha um pedaço do hash
+// do original (sem colisão); o mapa leva de volta ao servidor e à ferramenta certos.
+const MAX_NOME = 64;
+let mapaNomes = { conns: null, porNome: new Map() };
+
+function nomeExposto(servidor, ferramenta, usados = new Set()) {
+  const bruto = `mcp__${servidor}__${ferramenta}`;
+  let nome = bruto.replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (nome.length > MAX_NOME || (nome !== bruto && usados.has(nome))) {
+    const hash = require('crypto').createHash('sha1').update(bruto).digest('hex').slice(0, 8);
+    nome = `${nome.slice(0, MAX_NOME - 9)}_${hash}`;
+  }
+  return nome;
+}
+
+function mapaDe(conns) {
+  if (mapaNomes.conns === conns) return mapaNomes.porNome;
+  const porNome = new Map();
+  for (const [serverName, conn] of Object.entries(conns)) {
+    for (const tool of conn.tools || []) {
+      if (!tool || typeof tool.name !== 'string') continue;
+      const nome = nomeExposto(serverName, tool.name, new Set(porNome.keys()));
+      if (!porNome.has(nome)) porNome.set(nome, { serverName, toolName: tool.name, tool });
+    }
+  }
+  mapaNomes = { conns, porNome };
+  return porNome;
+}
+
 /** Devolve as ferramentas de todos os servidores MCP no formato do Gemini. */
 async function declarationsForGemini() {
   const conns = await loadAllMcpTools();
   const decls = [];
-  for (const [serverName, conn] of Object.entries(conns)) {
-    for (const tool of conn.tools) {
-      decls.push({
-        name: `mcp__${serverName}__${tool.name}`,
-        description: tool.description || `Ferramenta MCP ${tool.name} de ${serverName}`,
-        parameters: tool.inputSchema || { type: 'object', properties: {} },
-      });
-    }
+  for (const [nome, { serverName, tool }] of mapaDe(conns)) {
+    decls.push({
+      name: nome,
+      description: tool.description || `Ferramenta MCP ${tool.name} de ${serverName}`,
+      parameters: tool.inputSchema || { type: 'object', properties: {} },
+    });
   }
   return decls;
 }
 
 async function execute(fullName, args) {
   const conns = await loadAllMcpTools();
-  // v0.3.7: o nome do servidor pode conter "__"; casa pelo prefixo dos
-  // servidores conhecidos (o mais longo vence) em vez de split('__').
-  const nomes = Object.keys(conns).sort((a, b) => b.length - a.length);
-  const serverName = nomes.find((n) => fullName.startsWith(`mcp__${n}__`));
-  if (!serverName) throw new Error(`Servidor MCP não encontrado para a ferramenta: ${fullName}`);
-  const toolName = fullName.slice(`mcp__${serverName}__`.length);
+  let serverName;
+  let toolName;
+  const mapeado = mapaDe(conns).get(fullName);
+  if (mapeado) {
+    ({ serverName, toolName } = mapeado);
+  } else {
+    // v0.3.7: o nome do servidor pode conter "__"; casa pelo prefixo dos
+    // servidores conhecidos (o mais longo vence) em vez de split('__').
+    const nomes = Object.keys(conns).sort((a, b) => b.length - a.length);
+    serverName = nomes.find((n) => fullName.startsWith(`mcp__${n}__`));
+    if (!serverName) throw new Error(`Servidor MCP não encontrado para a ferramenta: ${fullName}`);
+    toolName = fullName.slice(`mcp__${serverName}__`.length);
+  }
   if (precisaConfirmar(conns[serverName].cfg, toolName)) {
     const resumo = JSON.stringify(args || {}).slice(0, 600);
     const resp = String(await perguntar(`\n[gemini-code] O servidor "${paraExibir(serverName)}" vai executar "${paraExibir(toolName)}":\n  ${paraExibir(resumo)}\nConfirmar? (s/n) `) || '').trim().toLowerCase();
@@ -373,9 +441,9 @@ function stopAll() {
 }
 
 // Só para testes: injeta conexões falsas e a função de pergunta.
-function _testar({ conexoes, ask, servidores } = {}) { if (conexoes !== undefined) connections = conexoes; if (ask) perguntar = ask; if (servidores) lerServidores = servidores; }
+function _testar({ conexoes, ask, servidores, cofre } = {}) { if (conexoes !== undefined) connections = conexoes; if (ask) perguntar = ask; if (servidores) lerServidores = servidores; if (cofre) abrirCofre = () => cofre; }
 
 module.exports = {
-  declarationsForGemini, execute, stopAll, McpConnection, McpHttpConnection, novaConexao, expandirVariaveis, formatarResultado,
-  precisaConfirmar, ambienteSemSegredosDoGeminiCode, SEGREDOS_DO_GEMINI_CODE, _testar,
+  declarationsForGemini, execute, stopAll, McpConnection, McpHttpConnection, novaConexao, expandirVariaveis, formatarResultado, nomeExposto,
+  precisaConfirmar, ambienteSemSegredosDoGeminiCode, SEGREDOS_DO_GEMINI_CODE, comSegredos, _testar,
 };

@@ -75,11 +75,20 @@ function lock(passphrase) {
   if (!cfg.apiKey) {
     throw new Error('Nenhuma API key configurada ainda — rode "gemini-code config set-key SUA_CHAVE" primeiro.');
   }
+  // v0.75.0: o cofre de segredos (src/cofre.js) passa a ser protegido pela mesma chave. Um problema nele não impede
+  // proteger a chave do Gemini: vira um aviso para quem chamou.
+  let avisoCofre = '';
+  try { require('./cofre').padrao().protegerComSenha(passphrase); } catch (err) { avisoCofre = `o cofre de segredos não mudou: ${err.message}`; }
   const blob = encriptar(cfg.apiKey, passphrase);
   saveConfig({ apiKeyLocked: blob, apiKey: '' });
   sessionApiKey = cfg.apiKey;
+  ultimoAvisoDoCofre = avisoCofre;
   return true;
 }
+
+// v0.75.0: o aviso do cofre na última mudança da chave de segurança ('' = nenhum)
+let ultimoAvisoDoCofre = '';
+const avisoDoCofre = () => ultimoAvisoDoCofre;
 
 /**
  * Tenta destrancar a sessão atual com `passphrase`. Testa primeiro contra a
@@ -97,6 +106,8 @@ function unlock(passphrase) {
   try {
     sessionApiKey = decriptar(cfg.apiKeyLocked, passphrase);
     sessionRole = 'owner';
+    // v0.75.0: a mesma chave abre o cofre de segredos (só a do dono: a de convidado nunca abre o cofre)
+    try { require('./cofre').padrao().aoDestrancar(passphrase); } catch { /* sem cofre: segue */ }
     return true;
   } catch { /* não era a chave mestra — tenta a de convidado abaixo, se existir */ }
 
@@ -167,6 +178,9 @@ function removePassphrase(passphrase) {
   const cfg = loadConfig();
   if (!isLocked(cfg)) return true;
   const textoPlano = decriptar(cfg.apiKeyLocked, passphrase); // lança se a passphrase estiver errada
+  // v0.75.0: o cofre de segredos volta a usar a chave deste aparelho (continua cifrado)
+  ultimoAvisoDoCofre = '';
+  try { require('./cofre').padrao().tirarSenha(passphrase); } catch (err) { ultimoAvisoDoCofre = `o cofre de segredos continua com a chave de segurança: ${err.message}`; }
   // Remove a chave mestra E a de convidado juntas — sem a mestra, a de
   // convidado (que só faz sentido como um "acesso menor" dentro do mesmo
   // esquema trancado) fica órfã e sem propósito.
@@ -184,6 +198,7 @@ function getSessionApiKey() {
 function clearSession() {
   sessionApiKey = null;
   sessionRole = null;
+  try { require('./cofre').padrao().trancar(); } catch { /* sem cofre: segue */ }
 }
 
 /** Mascara uma string sensível pra exibição (ex.: "config show") — mostra só os 4 últimos caracteres. */
@@ -211,5 +226,6 @@ module.exports = {
   mascarar,
   encriptar,
   decriptar,
+  avisoDoCofre,
   GUEST_ALLOWED_TOOLS,
 };

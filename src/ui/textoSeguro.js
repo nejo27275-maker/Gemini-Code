@@ -14,7 +14,7 @@
 // C0 sem \t (09) e \n (0a), DEL e C1 (80–9f). \r (0d) e ESC (1b) estão aqui.
 // eslint-disable-next-line no-control-regex
 const CONTROLES = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
-const DIRECAO = /[؜‎‏‪-‮⁦-⁩]/g;
+const DIRECAO = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 const MAX_BRANCAS = 2;
 
 const hex = (c, n) => c.charCodeAt(0).toString(16).toUpperCase().padStart(n, '0');
@@ -41,11 +41,11 @@ function paraExibir(texto) {
 
 /** Remove (em vez de mostrar) controles de direção e C1 — para texto que vai ser GUARDADO. */
 function semControlesInvisiveis(texto) {
-  return String(texto ?? '').replace(/[\u0080-\u009f‪-‮⁦-⁩]/g, '');
+  return String(texto ?? '').replace(/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g, '');
 }
 
 // Só os que REORDENAM trechos (embedding/override/isolate); as marcas LRM/RLM/ALM são comuns em texto RTL.
-const REORDENA = /[‪-‮⁦-⁩]/g;
+const REORDENA = /[\u202a-\u202e\u2066-\u2069]/g;
 
 /**
  * Resposta do modelo (ou relatório de subagente/workflow) impressa no terminal. Um modelo manipulado por uma

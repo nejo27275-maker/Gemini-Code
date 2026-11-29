@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#18181b">
+<meta name="gc-modo" content="site">
+<title>Gemini Code — Design</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/design.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topo">
+    <h1 class="so-leitor">Design</h1>
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <input id="nome" class="nome" value="Meu design" maxlength="80" aria-label="Nome do design" spellcheck="false">
+    <span id="salvo" class="salvo" role="status" aria-live="polite"></span>
+    <div class="topo-acoes">
+      <button id="btn-desfazer" class="botao icone" type="button" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+      </button>
+      <button id="btn-refazer" class="botao icone" type="button" title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+      </button>
+      <button id="btn-zoom" class="botao zoom" type="button" title="Zoom: toque para ver tudo (Shift+1)">100%</button>
+      <button id="btn-abrir" class="botao com-icone" type="button" title="Abrir, criar ou importar um design" aria-label="Abrir">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+        <span>Abrir</span>
+      </button>
+      <button id="btn-exportar" class="botao com-icone" type="button" title="Exportar: PNG, SVG, site ou o arquivo do design" aria-label="Exportar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg>
+        <span>Exportar</span>
+      </button>
+      <button id="btn-ia" class="botao ia" type="button" title="Pedir à IA: ela vê o desenho e mexe no quadro" aria-label="IA" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+        <span>IA</span>
+      </button>
+    </div>
+  </header>
+
+  <nav id="ferramentas" class="ferramentas" role="toolbar" aria-label="Ferramentas">
+    <button class="ferramenta" type="button" data-ferramenta="mover" title="Mover e selecionar (V)" aria-label="Mover e selecionar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6 1.6L10 19z"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="mao" title="Mão: arrastar a tela (H ou espaço)" aria-label="Mão">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3 15.4a1.5 1.5 0 0 1 2.4-1.8L8 16"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="quadro" title="Quadro: uma tela, um post, uma página (F)" aria-label="Quadro">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v18M17 3v18M3 7h18M3 17h18"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="retangulo" title="Retângulo (R)" aria-label="Retângulo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="1.5"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="elipse" title="Elipse (O)" aria-label="Elipse">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8.5" ry="7.5"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="linha" title="Linha (L)" aria-label="Linha">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="seta" title="Seta (Shift+L)" aria-label="Seta">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M10 5h9v9"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="texto" title="Texto (T)" aria-label="Texto">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="caneta" title="Caneta de curvas: toque para cada ponto, arraste para curvar (P)" aria-label="Caneta de curvas">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6 8-6 10-6-10z"/><circle cx="12" cy="12" r="1.6"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="lapis" title="Lápis: desenhe à mão (Shift+P)" aria-label="Lápis">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="pincel" title="Pincel: mais grosso onde a caneta aperta (B)" aria-label="Pincel">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6-7 7-6-6z"/><path d="M7 11c-3 0-4 2-4 4 0 2.5-1 3.5-1 3.5S8 20 9.5 17"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="marcador" title="Marca-texto: grosso e transparente (M)" aria-label="Marca-texto">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14l6-10 4 2.5-6 10z"/><path d="M9 14l-2 4h4l2-1.5"/><path d="M3 21h18"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="borracha" title="Borracha: apaga os traços em que passar (E)" aria-label="Borracha">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20h12M5.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L12 19H8.5z"/><path d="M9 12l5 5"/></svg></button>
+    <button class="ferramenta" type="button" data-ferramenta="imagem" title="Imagem: uma foto do aparelho (I)" aria-label="Imagem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5L6 19.5"/></svg></button>
+    <label class="cor-rapida" title="Cor do lápis, do pincel, da linha e do texto">
+      <input id="cor-rapida" type="color" value="#18181b" aria-label="Cor do traço">
+    </label>
+  </nav>
+
+  <main id="area" class="area">
+    <svg id="tela" class="tela" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Quadro de desenho">
+      <defs id="defs"></defs>
+      <g id="vista"><g id="mundo"></g></g>
+      <g id="sobre"></g>
+    </svg>
+    <textarea id="editor-texto" class="editor-texto" hidden spellcheck="true" aria-label="Editar o texto"></textarea>
+    <p id="dica" class="dica" role="status" aria-live="polite"></p>
+    <div id="faixa-ia" class="faixa-ia" hidden>A IA está trabalhando no quadro… <button id="btn-parar-faixa" class="botao" type="button">Parar</button></div>
+  </main>
+
+  <aside id="painel" class="painel" aria-label="Propriedades e camadas">
+    <div class="abas" role="tablist">
+      <button id="aba-btn-prop" class="aba" type="button" role="tab" aria-selected="true" data-aba="propriedades">Propriedades</button>
+      <button id="aba-btn-camadas" class="aba" type="button" role="tab" aria-selected="false" data-aba="camadas">Camadas</button>
+      <button id="btn-painel" class="botao icone recolher" type="button" title="Mostrar ou esconder o painel" aria-label="Mostrar ou esconder o painel" aria-expanded="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    </div>
+    <section id="aba-propriedades" class="aba-conteudo" role="tabpanel"></section>
+    <section id="aba-camadas" class="aba-conteudo" role="tabpanel" hidden>
+      <ol id="camadas" class="camadas" aria-label="Camadas"></ol>
+    </section>
+  </aside>
+
+  <section id="ia" class="ia-painel" aria-label="IA" hidden>
+    <header class="ia-topo">
+      <strong>IA</strong>
+      <span id="ia-com" class="ia-com"></span>
+      <button id="btn-fechar-ia" class="botao icone" type="button" title="Fechar" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <ol id="ia-mensagens" class="ia-mensagens" role="log" aria-label="Conversa com a IA"></ol>
+    <div id="ia-chips" class="ia-chips">
+      <button class="chip" type="button" data-pedido="O que é este desenho? Explique o que você entendeu.">O que é este desenho?</button>
+      <button class="chip" type="button" data-pedido="Transforme o meu rascunho num design limpo: troque os traços à mão por formas, textos e alinhamentos de verdade, no mesmo lugar.">Transformar o rascunho</button>
+      <button class="chip" type="button" data-pedido="Melhore o design deste quadro: alinhamento, espaços, cores e tipografia. Mude no quadro.">Melhorar o design</button>
+      <button class="chip" type="button" data-pedido="Escreva os textos que faltam neste design (títulos, botões, descrições), em português, e coloque no quadro.">Escrever os textos</button>
+      <button class="chip" type="button" data-pedido="Transforme este quadro num site e salve no projeto.">Criar um site</button>
+    </div>
+    <form id="ia-form" class="ia-form" autocomplete="off">
+      <textarea id="ia-texto" rows="2" maxlength="8000" placeholder="Peça algo sobre o desenho… (a IA vê o quadro)" aria-label="Pedido para a IA"></textarea>
+      <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
+    </form>
+    <p id="ia-chave" class="ia-chave" hidden>
+      Para a IA funcionar aqui, ponha a sua chave do Gemini (fica só neste aparelho):
+      <input id="ia-chave-campo" type="password" autocomplete="off" placeholder="Chave do Gemini" aria-label="Chave do Gemini">
+      <button id="ia-chave-salvar" class="botao" type="button">Salvar</button>
+    </p>
+  </section>
+
+  <dialog id="dlg-exportar" class="dialogo" aria-labelledby="exp-titulo">
+    <form method="dialog" class="dialogo-corpo">
+      <h2 id="exp-titulo">Exportar</h2>
+      <label class="campo">O quê
+        <select id="exp-alvo"></select>
+      </label>
+      <fieldset class="formatos">
+        <legend>Formato</legend>
+        <label><input type="radio" name="exp-formato" value="png" checked> PNG (imagem)</label>
+        <label><input type="radio" name="exp-formato" value="svg"> SVG (vetor)</label>
+        <label><input type="radio" name="exp-formato" value="site"> Site (HTML)</label>
+        <label><input type="radio" name="exp-formato" value="json"> Arquivo do design (.json)</label>
+      </fieldset>
+      <label class="campo" id="exp-escala-campo">Tamanho do PNG
+        <select id="exp-escala"><option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option><option value="4">4x</option></select>
+      </label>
+      <p class="nota">O site é um arquivo só, que acompanha a largura da tela. Para ver no aparelho: <code>gemini-code criar servir PASTA</code>.</p>
+      <div class="dialogo-acoes">
+        <button value="cancelar" class="botao" type="submit">Cancelar</button>
+        <button id="exp-baixar" class="botao primario" type="button">Baixar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-abrir" class="dialogo" aria-labelledby="abrir-titulo">
+    <form method="dialog" class="dialogo-corpo">
+      <h2 id="abrir-titulo">Seus designs</h2>
+      <ol id="abrir-lista" class="abrir-lista"></ol>
+      <div class="dialogo-acoes">
+        <button id="abrir-novo" class="botao" type="button">Novo design</button>
+        <button id="abrir-arquivo" class="botao" type="button">Importar arquivo</button>
+        <button value="fechar" class="botao primario" type="submit">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input id="arq-imagem" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+  <input id="arq-fonte" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden>
+  <input id="arq-design" type="file" accept=".json,application/json" hidden>
+</div>
+<script src="/comum.js"></script>
+<script src="/design-nucleo.js"></script>
+<script src="/design.js"></script>
+</body>
+</html>

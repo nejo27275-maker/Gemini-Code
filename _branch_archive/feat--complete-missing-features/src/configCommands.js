@@ -1,0 +1,199 @@
+// src/configCommands.js (v0.31.0)
+// Comandos simples `gemini-code config set-*` fora do bin/gemini-code.js, para poderem ser testados sem abrir o
+// terminal. Devolve a linha de texto pronta, ou null se o subcomando não é um destes (o bin trata o resto:
+// set-key, passphrases, unlock, show). Novidade: endereços (URL) agora são validados antes de salvar.
+'use strict';
+
+const PROVEDORES = ['gemini', 'openai', 'ollama', 'llamacpp', 'code-ia', 'hybrid'];
+
+function urlValida(v) {
+  if (typeof v !== 'string') return false;
+  try { const u = new URL(v); return u.protocol === 'http:' || u.protocol === 'https:'; } catch { return false; }
+}
+
+const SETTERS = {
+  'set-model': { campo: 'model', ok: (v) => `Modelo principal definido: ${v}`, uso: 'gemini-code config set-model NOME' },
+  'set-fast-model': { campo: 'fastModel', ok: (v) => `Modelo rápido definido: ${v}`, uso: 'gemini-code config set-fast-model NOME' },
+  'set-llamacpp-model': { campo: 'llamaCppModel', ok: (v) => `Modelo llama.cpp definido: ${v}`, uso: 'gemini-code config set-llamacpp-model local-model' },
+  'set-llamacpp-path': { campo: 'llamaCppModelPath', ok: (v) => `Arquivo GGUF local definido: ${v}`, uso: 'gemini-code config set-llamacpp-path /caminho/para/modelo.gguf' },
+  'set-ollama-model': { campo: 'ollamaModel', ok: (v) => `Modelo local definido: ${v}`, uso: 'gemini-code config set-ollama-model NOME (ex.: qwen3:4b-instruct)' },
+  'set-llamacpp-url': { campo: 'llamaCppUrl', url: true, ok: (v) => `Endereço do llama.cpp definido: ${v}`, uso: 'gemini-code config set-llamacpp-url http://127.0.0.1:8080' },
+  'set-ollama-url': { campo: 'ollamaUrl', url: true, ok: (v) => `Endereço do Ollama definido: ${v}`, uso: 'gemini-code config set-ollama-url http://127.0.0.1:11434' },
+  'set-openai-url': { campo: 'openaiBaseUrl', url: true, ok: (v) => `API compatível com OpenAI: ${v}`, uso: 'gemini-code config set-openai-url https://openrouter.ai/api/v1' },
+  'set-openai-model': { campo: 'openaiModel', ok: (v) => `Modelo da API OpenAI-compatível: ${v}`, uso: 'gemini-code config set-openai-model NOME (ex.: anthropic/claude-sonnet-4.5 no OpenRouter)' },
+  // v0.43.0: ADB (controlar TV/celular do usuário).
+  'set-adb-path': { campo: 'adbPath', ok: (v) => `Caminho do adb definido: ${v}`, uso: 'gemini-code config set-adb-path /caminho/do/adb' },
+  'set-adb-serial': { campo: 'adbSerial', ok: (v) => `Aparelho adb padrão definido: ${v}`, uso: 'gemini-code config set-adb-serial SERIAL_OU_IP[:PORTA]' },
+  // v0.44.0: navegador do agente.
+  'set-navegador-path': { campo: 'navegadorPath', ok: (v) => `Navegador do agente: ${v}`, uso: 'gemini-code config set-navegador-path /caminho/do/chrome' },
+};
+
+/** @returns {string|null} texto para mostrar, ou null se `sub` não é daqui. */
+function aplicar(sub, args, saveConfig) {
+  const a = Array.isArray(args) ? args : [];
+  if (SETTERS[sub]) {
+    const s = SETTERS[sub];
+    if (!a[0] || (sub === 'set-llamacpp-path' && (a[0].includes('\0') || /[\r\n]/.test(a[0])))) return `Uso: ${s.uso}`;
+    if (s.url && !urlValida(a[0])) return `Endereço inválido: "${a[0]}" (precisa começar com http:// ou https://).\nUso: ${s.uso}`;
+    saveConfig({ [s.campo]: a[0] });
+    return s.ok(a[0]);
+  }
+  if (sub === 'set-navegador-local') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-navegador-local on|off   (on: o navegador do agente abre 127.0.0.1/localhost; o resto da rede local continua bloqueado)';
+    saveConfig({ navegadorPermitirLocal: a[0] === 'on' });
+    return a[0] === 'on' ? 'O navegador do agente agora abre 127.0.0.1/localhost (para testar o seu app). O resto da rede local continua bloqueado.' : 'O navegador do agente voltou a bloquear 127.0.0.1/localhost.';
+  }
+  // v0.47.0: navegador do agente com janela (a pessoa vê, entra na conta, resolve uma verificação humana)
+  if (sub === 'set-navegador-visivel') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-navegador-visivel on|off   (on: o Chrome do agente abre com janela — você acompanha, entra na conta ou resolve um CAPTCHA ali)';
+    saveConfig({ navegadorVisivel: a[0] === 'on' });
+    return a[0] === 'on' ? 'O navegador do agente agora abre com janela (precisa de tela; as mesmas regras de sites aprovados e de rede valem).' : 'O navegador do agente voltou a rodar sem janela.';
+  }
+  // v0.50.0: conferir a sintaxe depois de cada edição (src/tools/sintaxe.js; só analisa, nunca roda o código)
+  if (sub === 'set-conferir-sintaxe') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-conferir-sintaxe on|off   (on: depois de editar .js/.json/.py/.sh, avisa o agente se a edição quebrou a sintaxe)';
+    saveConfig({ conferirSintaxe: a[0] === 'on' });
+    return a[0] === 'on' ? 'Depois de cada edição, a sintaxe de .js, .json, .py e .sh é conferida (só análise, o código não roda).' : 'A conferência de sintaxe depois das edições foi desligada.';
+  }
+  // v0.52.0: o modelo de imagem (criar/editar imagem com IA) é separado do modelo do chat
+  if (sub === 'set-image-model') {
+    const nome = String(a[0] || '').trim();
+    if (!/^[a-z0-9][a-z0-9._-]{2,80}$/i.test(nome)) return 'Uso: gemini-code config set-image-model NOME   (ex.: gemini-2.5-flash-image; veja os seus com: gemini-code models)';
+    saveConfig({ imageModel: nome });
+    return `Modelo de imagem: ${nome} (vale para criar e editar imagem com IA).`;
+  }
+  // v0.52.0: modo até terminar (src/agent.js): o agente continua sozinho até a tarefa estar feita
+  if (sub === 'set-ate-terminar') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-ate-terminar on|off   (on: o chat e o modo site começam no modo até terminar — o agente só para quando a tarefa estiver feita)';
+    saveConfig({ modoAteTerminar: a[0] === 'on' });
+    return a[0] === 'on'
+      ? 'Modo até terminar ligado por padrão: o agente continua sozinho até a tarefa estar feita (o Parar e as permissões continuam valendo). No chat: /ate-terminar off desliga só na conversa.'
+      : 'Modo até terminar desligado por padrão (no chat: /ate-terminar liga na conversa).';
+  }
+  // v0.45.0: sandbox do run_shell (src/sandbox.js) e pastas onde o agente grava sem perguntar.
+  if (sub === 'set-sandbox') {
+    if (!['auto', 'sempre', 'off'].includes(a[0])) {
+      return 'Uso: gemini-code config set-sandbox auto|sempre|off\n' +
+        '  auto   (padrão) comando que roda sem você aprovar na hora (confirmShell desligado, regra "permitir", rotinas) vai para a sandbox\n' +
+        '  sempre todo comando roda na sandbox, mesmo os que você aprova\n' +
+        '  off    sem sandbox (como antes da v0.45.0)';
+    }
+    saveConfig({ shellSandbox: a[0] });
+    return a[0] === 'off' ? 'Sandbox do run_shell desligada: os comandos rodam com todos os seus poderes (a confirmação continua valendo).'
+      : `Sandbox do run_shell: ${a[0]}. Veja se funciona nesta máquina com: gemini-code sandbox`;
+  }
+  if (sub === 'set-sandbox-rede') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-sandbox-rede on|off   (on: comandos na sandbox acessam a internet — mais útil, menos isolado)';
+    saveConfig({ shellSandboxRede: a[0] === 'on' });
+    return a[0] === 'on' ? 'Comandos na sandbox agora acessam a rede (npm install, git pull...). Os segredos continuam invisíveis.' : 'Comandos na sandbox voltaram a ficar sem rede.';
+  }
+  if (sub === 'add-pasta-gravavel' || sub === 'rm-pasta-gravavel') {
+    const path = require('path');
+    const bruto = a.join(' ').trim();
+    if (!bruto) return `Uso: gemini-code config ${sub} /caminho/da/pasta`;
+    // v0.49.3: a pasta do usuário de verdade (com HOME vazio, o os.homedir() dava '' e a checagem abaixo comparava com a pasta atual)
+    const casa = require('./config').pastaDoUsuario();
+    const dir = path.resolve(bruto.replace(/^~(?=$|\/)/, casa));
+    const { loadConfig } = require('./config');
+    const atuais = Array.isArray(loadConfig().pastasGravaveis) ? loadConfig().pastasGravaveis : [];
+    if (sub === 'rm-pasta-gravavel') {
+      if (!atuais.includes(dir)) return `Essa pasta não estava liberada: ${dir}`;
+      saveConfig({ pastasGravaveis: atuais.filter((d) => d !== dir) });
+      return `Pasta removida: ${dir}`;
+    }
+    const home = path.resolve(casa);
+    if (dir === path.parse(dir).root || home === dir || home.startsWith(dir + path.sep)) return `Não dá para liberar ${dir}: ela contém a sua HOME (~/.bashrc e companhia rodariam o que o agente gravasse).`;
+    if (!atuais.includes(dir)) saveConfig({ pastasGravaveis: [...atuais, dir] });
+    return `Pasta liberada: ${dir} — o agente grava ali sem perguntar (write_file e a sandbox do run_shell).`;
+  }
+  // v0.46.0: ferramentas sob demanda (saude_*, compras, camera, video) também no chat comum
+  if (sub === 'ferramentas-extras') {
+    const disponiveis = require('./tools').nomesSobDemanda();
+    const bruto = a.join(',').trim();
+    if (!bruto) {
+      const atuais = require('./config').loadConfig().ferramentasExtras || [];
+      return `Ferramentas extras no chat comum: ${atuais.length ? atuais.join(', ') : '(nenhuma)'}\nDisponíveis: ${disponiveis.join(', ')}\nUso: gemini-code config ferramentas-extras compras,video   (ou "nenhuma")`;
+    }
+    const lista = ['nenhuma', 'none'].includes(bruto.toLowerCase()) ? [] : [...new Set(bruto.split(/[\s,]+/).filter(Boolean))];
+    const desconhecida = lista.find((n) => !disponiveis.includes(n));
+    if (desconhecida) return `Ferramenta "${desconhecida}" não é sob demanda. Disponíveis: ${disponiveis.join(', ')}`;
+    saveConfig({ ferramentasExtras: lista });
+    return lista.length ? `No chat comum agora: ${lista.join(', ')}${lista.some((n) => n.startsWith('saude_')) ? ' (ATENÇÃO: o chat comum passa a ler o seu diário de saúde)' : ''}` : 'Ferramentas extras desligadas: elas só aparecem nos aliados que as usam.';
+  }
+  if (sub === 'set-confirmar-midia') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-confirmar-midia on|off   (on: pergunta antes de gerar imagem/vídeo com IA — gasta a cota da chave)';
+    saveConfig({ confirmarMidia: a[0] === 'on' });
+    return a[0] === 'on' ? 'Gerar imagem/vídeo com IA volta a perguntar antes.' : 'Gerar imagem/vídeo com IA não pergunta mais (a câmera continua perguntando sempre).';
+  }
+  if (sub === 'set-confirmar-fora') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-confirmar-fora on|off   (on: write_file/edit_file perguntam antes de gravar fora da pasta do projeto)';
+    saveConfig({ confirmarForaDoProjeto: a[0] === 'on' });
+    return a[0] === 'on' ? 'Gravar fora da pasta do projeto volta a pedir confirmação.' : 'ATENÇÃO: o agente agora grava em qualquer lugar sem perguntar (inclusive ~/.bashrc).';
+  }
+  if (sub === 'set-fallback-model') {
+    saveConfig({ fallbackModel: a[0] || '' });
+    return a[0] ? `Modelo reserva definido: ${a[0]}` : 'Modelo reserva desligado.';
+  }
+  // v0.41.0: regras de permissão (src/permissions.js). Só o usuário muda: o config.json é protegido do modelo.
+  if (sub === 'permitir' || sub === 'negar' || sub === 'remover-regra' || sub === 'regras') {
+    const { loadConfig } = require('./config');
+    const atuais = loadConfig().permissoes || {};
+    const perm = { permitir: [...(atuais.permitir || [])], negar: [...(atuais.negar || [])] };
+    if (sub === 'regras') {
+      return [`negar: ${perm.negar.length ? perm.negar.join(' | ') : '(nenhuma)'}`,
+        `permitir: ${perm.permitir.length ? perm.permitir.join(' | ') : '(nenhuma)'}`].join('\n');
+    }
+    const regra = a.join(' ').trim();
+    if (!regra) return `Uso: gemini-code config ${sub} "FERRAMENTA(PADRÃO)"   ex.: config negar "run_shell(git push*)"`;
+    if (sub === 'remover-regra') {
+      const antes = perm.permitir.length + perm.negar.length;
+      perm.permitir = perm.permitir.filter((r) => r !== regra);
+      perm.negar = perm.negar.filter((r) => r !== regra);
+      if (perm.permitir.length + perm.negar.length === antes) return `Regra não encontrada: ${regra}`;
+      saveConfig({ permissoes: perm });
+      return `Regra removida: ${regra}`;
+    }
+    const erro = require('./permissions').validar(regra);
+    if (erro) return erro;
+    if (sub === 'permitir' && !/\(.+\)$/.test(regra)) return 'Em "permitir", informe o padrão do comando: config permitir "run_shell(npm test*)" (liberar o shell inteiro é o mesmo que desligar a confirmação).';
+    if (!perm[sub].includes(regra)) perm[sub].push(regra);
+    saveConfig({ permissoes: perm });
+    return sub === 'negar' ? `Regra de bloqueio adicionada: ${regra}` : `Regra de permissão adicionada: ${regra} (só comandos simples; destrutivos continuam pedindo confirmação)`;
+  }
+  if (sub === 'set-openai-key') {
+    if (!a[0] || /\s/.test(a[0])) return 'Uso: gemini-code config set-openai-key SUA_CHAVE (ou defina GEMINI_CODE_OPENAI_KEY)';
+    saveConfig({ openaiApiKey: a[0] });
+    return 'Chave da API OpenAI-compatível salva (só seu usuário lê o config; o modelo não consegue ler).';
+  }
+  if (sub === 'set-hybrid-cloud') {
+    if (!['gemini', 'openai'].includes(a[0])) return 'Uso: gemini-code config set-hybrid-cloud gemini|openai';
+    saveConfig({ hybridCloud: a[0] });
+    return `Lado nuvem do modo hybrid: ${a[0]}.`;
+  }
+  if (sub === 'set-provider') {
+    if (require('./solo').ativo() && a[0] !== 'code-ia') return 'Modo solo ligado: só o code-ia é usado. Para trocar de provedor, rode antes: gemini-code solo off';
+    if (!PROVEDORES.includes(a[0])) return 'Uso: gemini-code config set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia';
+    saveConfig({ provider: a[0] });
+    return `Provedor definido: ${a[0]}`;
+  }
+  if (sub === 'set-wait-quota') {
+    const n = Number(a[0]);
+    if (a[0] === undefined || !Number.isFinite(n) || n < 0 || n > 300) return 'Uso: config set-wait-quota SEGUNDOS (0 desliga; máximo 300). Ex.: 60';
+    saveConfig({ esperarCotaSegundos: Math.floor(n) });
+    return n > 0 ? `Cota por minuto (429): espera até ${Math.floor(n)}s e repete UMA vez.` : 'Espera automática do 429 desligada.';
+  }
+  if (sub === 'set-llamacpp-ctx') {
+    const n = Number(a[0]);
+    if (a[0] === undefined || !Number.isInteger(n) || n < 1024 || n > 131072) return 'Uso: config set-llamacpp-ctx TOKENS (1024 a 131072; precisa ser o mesmo do servidor). Ex.: 4096';
+    saveConfig({ llamaCppCtx: n });
+    return `Contexto do llama.cpp definido: ${n} tokens. Reinicie o servidor com LLAMA_CTX=${n} (gemini-code llamacpp stop && gemini-code llamacpp start).`;
+  }
+  if (sub === 'set-llamacpp-autostart') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: config set-llamacpp-autostart on|off';
+    saveConfig({ llamaCppAutoStart: a[0] === 'on' });
+    return a[0] === 'on' ? 'Servidor local sobe sozinho quando o chat precisar dele.' : 'Servidor local só sobe com: gemini-code llamacpp start.';
+  }
+  return null;
+}
+
+module.exports = { aplicar, urlValida, PROVEDORES };

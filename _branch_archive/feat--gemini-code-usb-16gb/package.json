@@ -1,0 +1,32 @@
+{
+  "name": "gemini-code",
+  "version": "0.43.4",
+  "description": "Agente Gemini Code com modelo local llama.cpp no Android/Termux, modo híbrido online/offline e base de conhecimento personalizável.",
+  "type": "commonjs",
+  "bin": {
+    "gemini-code": "./bin/gemini-code.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "lint": "node scripts/lint.js",
+    "start:routines": "node bin/gemini-code.js routines service",
+    "security:scan": "node bin/gemini-code.js security scan .",
+    "eval": "node evals/run.js",
+    "eval:self-test": "node evals/run.js --self-test",
+    "cyber:web": "node cyber-web/server.js",
+    "web": "node cyber-web/server.js",
+    "security:audit": "node scripts/defensive-audit.js .",
+    "usb:check": "node usb/launcher.js --check",
+    "usb:doctor": "node usb/doctor.js",
+    "usb:manager": "node usb/manager.js",
+    "usb:content": "node usb/content-manager.js",
+    "usb:device-check": "node usb/device-optimizer.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "license": "MIT"
+}

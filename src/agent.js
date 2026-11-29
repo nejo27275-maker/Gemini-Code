@@ -49,6 +49,24 @@ function resumoContextoProjeto(cwd) {
   return '';
 }
 
+// v0.75.0: o cofre de segredos (src/cofre.js) — só os NOMES (nunca um valor) e como usar, para a IA não pedir que a
+// pessoa cole uma chave no chat. Nunca numa sessão de convidado (o convidado não usa o cofre).
+function linhaDoCofre() {
+  try {
+    if (security.getSessionRole() === 'guest') return '';
+    const nomes = require('./cofre').padrao().nomesSeAberto();
+    const base = 'Chaves de projeto (string do MongoDB, chaves de API, senhas de banco): nunca peça para a pessoa colar uma chave ' +
+      'no chat nem escreva uma chave no código; o código lê de variável de ambiente (process.env.NOME). Quando faltar uma chave, ' +
+      'use pedir_segredo: a pessoa digita num campo escondido e o valor vai direto para o cofre de segredos (você não vê). ' +
+      'Antes de rodar ou entregar um projeto que lê chaves do ambiente, use pedir_segredo com "todas": true: o gemini-code ' +
+      'acha todas as que faltam (no .env.example e no código) e pede de uma vez, num cartão só.';
+    if (!nomes.length) return `${base}\n\n`;
+    const lista = nomes.slice(0, 30).join(', ');
+    return `${base} No cofre agora (você nunca vê os valores): ${lista}. Para um comando receber algum deles, use run_shell com ` +
+      '"segredos": ["NOME"] (a pessoa confirma; na saída o valor aparece como «segredo NOME»).\n\n';
+  } catch { return ''; }
+}
+
 function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
   let linhaWorkflows = '';
   try { linhaWorkflows = require('./tools/workflowTools').resumoParaPrompt(); } catch { /* sem workflows */ }
@@ -66,11 +84,21 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
     'conectadas e consultar skills para seguir boas práticas em tarefas específicas. ' +
     'Seja direto, explique o que vai fazer antes de rodar comandos que alteram o ' +
     'sistema, e prefira soluções simples e corretas.\n\n' +
+    // v0.73.0: a conduta (src/site/publico/seguranca-nucleo.js) — respeito, sem palavrão nem ofensa, recusar o que faz mal
+    `${require('./seguranca').REGRAS}\n\n` +
+    'Edite como um profissional: leia o arquivo antes de mudá-lo; para mudar um trecho use edit_file (ou ' +
+    'edit_files, várias edições de uma vez) em vez de reescrever o arquivo inteiro; siga o estilo do arquivo ' +
+    '(indentação, aspas, nomes). Cada edição volta com o diff e os números de linha: confira se ficou como você ' +
+    'queria. Se a ferramenta avisar erro de sintaxe, corrija na hora.\n\n' +
     'Depois de editar ou criar código (write_file/edit_file em arquivos de código, não em ' +
     'documentos soltos), chame run_checks para rodar os testes/lint do projeto que está sendo ' +
     'editado. Se algo falhar, leia a saída, corrija e rode run_checks de novo antes de dizer que a ' +
     'tarefa está concluída — não pare no primeiro erro. Se run_checks disser que não há verificação ' +
     'reconhecida, siga em frente normalmente.\n\n' +
+    // v0.76.0: o print do que fez (a pessoa vê no chat) e os erros do console, para conferir o próprio trabalho
+    'Depois de criar ou mudar um site ou uma página do projeto, use print_site: o print aparece no chat para a pessoa ' +
+    '(como uma foto) e você recebe os erros do console da página e uma revisão do visual do print, para corrigir antes ' +
+    'de dizer que terminou.\n\n' +
     'Para investigações grandes (ler/buscar em muitos arquivos), revisões ou subtarefas independentes, use ' +
     'delegate_task: o subagente trabalha em contexto próprio e devolve só um relatório. Para tarefas ' +
     'pequenas, faça você mesmo — delegar custa uma chamada extra.\n\n' +
@@ -78,6 +106,7 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
     'tarefa in_progress e marque cada uma como completed assim que terminar. Em pedido simples, não use.\n\n' +
     (linhaWorkflows ? linhaWorkflows + ' Se o pedido combina com um deles, chame run_workflow sem "name" para ver as descrições e depois com o nome.\n\n' : '') +
     (contextoProjeto ? contextoProjeto + '\n\n' : '') +
+    linhaDoCofre() +
     'Skills disponíveis:\n' + skillsList
   );
 
@@ -181,6 +210,89 @@ function podarHistorico(convo) {
   return [...inicio, aviso, ...convo.slice(corte)];
 }
 
+// v0.52.0: MODO ATÉ TERMINAR — a pessoa liga, e o agente trabalha sozinho até a tarefa estar feita. Quando ele
+// fecha o turno sem dizer que terminou, o loop manda continuar (como o hook Stop). Tetos: continuações, passos e a
+// mesma resposta duas vezes (sem progresso). O "Parar" da pessoa continua valendo, e as permissões das ferramentas
+// também (quem pergunta é o sistema, não o modelo). As marcas saem do texto, inclusive no meio do streaming.
+const MARCA_CONCLUIDA = '[TAREFA CONCLUÍDA]';
+const MARCA_PRECISA = '[PRECISO DE VOCÊ]';
+// v0.74.0: e a de encerrar a conversa (a IA foi ofendida; src/site/publico/seguranca-nucleo.js), em qualquer modo
+const MARCA_ENCERRAR = '[ENCERRAR CONVERSA]';
+const RE_MARCAS = /\[\s*(TAREFA\s+CONCLU[IÍ]DA|PRECISO\s+DE\s+VOC[EÊ]|ENCERRAR\s+CONVERSA)\s*\]/gi;
+const MAX_CONTINUACOES_ATE_TERMINAR = 25;
+const PASSOS_ATE_TERMINAR = 400;
+const INSTRUCAO_ATE_TERMINAR = 'MODO ATÉ TERMINAR (a pessoa ligou): trabalhe sozinho até a tarefa estar completa. Não pare no ' +
+  'meio para perguntar "posso continuar?" ou "quer que eu faça X?": escolha o caminho razoável e siga. As permissões das ' +
+  'ferramentas continuam sendo pedidas pelo sistema; isso não depende de você. Antes de dizer que terminou, confira o ' +
+  'resultado (rode os testes, leia o arquivo gravado, veja a imagem criada). Quando a tarefa estiver feita de verdade, ' +
+  `escreva na última linha exatamente ${MARCA_CONCLUIDA}. Se só a pessoa puder destravar (uma informação que você não ` +
+  `tem, uma decisão de gosto, um acesso), diga exatamente o que precisa e termine com ${MARCA_PRECISA}.`;
+const CONTINUAR_ATE_TERMINAR = '[modo até terminar] Você parou sem marcar a tarefa como concluída. Continue de onde parou, ' +
+  'sem repetir o que já fez nem pedir confirmação. Se ela já está pronta, confira o resultado e termine com ' +
+  `${MARCA_CONCLUIDA}; se só a pessoa pode destravar, diga o quê e termine com ${MARCA_PRECISA}.`;
+
+/**
+ * Tira as marcas do texto. @returns {{ limpo: string, marca: 'concluida'|'precisa'|'encerrar'|null }} (a última marca
+ * vale; a de encerrar vale sobre as outras)
+ */
+function marcaDoFim(texto) {
+  let marca = null;
+  let encerrar = false;
+  const limpo = String(texto || '').replace(RE_MARCAS, (m, qual) => {
+    if (/^ENCERRAR/i.test(qual)) encerrar = true;
+    else marca = /^TAREFA/i.test(qual) ? 'concluida' : 'precisa';
+    return '';
+  }).replace(/[ \t]+$/gm, '').trimEnd();
+  return { limpo, marca: encerrar ? 'encerrar' : marca };
+}
+
+const semAcento = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const INICIOS_DE_MARCA = ['TAREFA CONCLUIDA]', 'PRECISO DE VOCE]', 'ENCERRAR CONVERSA]'];
+/** O texto depois do último "[" ainda pode virar uma marca? ("[TAREFA CONC", "[PRECISO DE V") */
+function podeVirarMarca(resto) {
+  if (resto.length > 24 || resto.includes(']')) return false;
+  const r = semAcento(resto.slice(1)).toUpperCase().replace(/\s+/g, ' ').replace(/^ /, '');
+  return INICIOS_DE_MARCA.some((m) => m.startsWith(r));
+}
+
+/** onText sem as marcas: segura um possível começo de marca no fim de um pedaço até saber o que é. */
+function filtrarMarcas(onText) {
+  let pendente = '';
+  return {
+    escrever(pedaco) {
+      let s = (pendente + String(pedaco)).replace(RE_MARCAS, '');
+      pendente = '';
+      const i = s.lastIndexOf('[');
+      if (i >= 0 && podeVirarMarca(s.slice(i))) { pendente = s.slice(i); s = s.slice(0, i); }
+      if (s) onText(s);
+    },
+    fim() { if (pendente) { const s = pendente.replace(RE_MARCAS, ''); pendente = ''; if (s) onText(s); } },
+  };
+}
+
+// v0.48.1: "Parar" de verdade (o modo site manda; ver src/site/servidor.js). Com `signal` (AbortSignal) o agente
+// para no próximo ponto seguro: não chama o modelo de novo, não roda a próxima ferramenta e não espera a resposta
+// que está chegando (o provedor recebe o mesmo signal e corta a conexão). Uma ferramenta que JÁ está rodando
+// termina antes — cortar no meio deixaria arquivo pela metade.
+const AVISO_INTERROMPIDO = '(interrompido por você)';
+// v0.73.0: a resposta que parou por um erro do modelo (o "Continuar" segue dali); não foi a pessoa que parou
+const AVISO_ERRO = '(parou por um erro)';
+const NAO_RODOU = 'Não rodou: o usuário mandou parar antes desta ferramenta. Não tente de novo sem ele pedir.';
+const PARADO = Symbol('parado');
+
+/** A resposta do modelo, ou PARADO assim que o signal disparar (a chamada que estava no ar é descartada). */
+function esperarOuParar(promessa, signal) {
+  if (!signal) return promessa;
+  return new Promise((resolve, reject) => {
+    const aoParar = () => resolve(PARADO);
+    if (signal.aborted) aoParar(); else signal.addEventListener('abort', aoParar, { once: true });
+    promessa.then(
+      (v) => { signal.removeEventListener('abort', aoParar); resolve(v); },
+      (e) => { signal.removeEventListener('abort', aoParar); if (signal.aborted) resolve(PARADO); else reject(e); },
+    );
+  });
+}
+
 /**
  * Roda uma única "rodada" do agente para uma instrução do usuário.
  *
@@ -194,10 +306,23 @@ function podarHistorico(convo) {
  * — existe só para testar o loop sem chamar a API do Gemini, o sistema de
  * arquivos real ou ferramentas de verdade (ver tests/agent.test.js). Em uso
  * normal (CLI) ninguém passa `deps` e o comportamento é idêntico ao de antes.
+ *
+ * `signal` (v0.48.1), se passado, para o agente no próximo ponto seguro; o resultado vem com `interrompido: true`
+ * e o histórico continua consistente (toda chamada de ferramenta tem resposta e o turno fecha com texto).
  */
 async function runOnce(userMessage, opts = {}) {
   // `imagens` (v0.41.0): [{ inlineData: {mimeType, data} }] de src/imagens.js, enviadas junto com a mensagem.
-  const { history = [], modelName, extraSystemInstruction, allowedTools, onText, deps = {}, maxSteps = 60, logPrefix = '', imagens = [] } = opts;
+  // `onFerramenta` (v0.48.0): avisa o nome de cada ferramenta usada (o modo site mostra na tela)
+  // `ateTerminar` (v0.52.0): o modo até terminar (ver INSTRUCAO_ATE_TERMINAR); `onContinuar(n)` avisa cada continuação.
+  // `antesDeEscrever` (v0.73.0): chamado antes de cada aviso do agente na tela (a ferramenta, a continuação, os
+  // hooks), para quem mostra o texto aos poucos soltar o que estava segurando (o filtro de palavrões segura a última
+  // palavra até o próximo pedaço): sem isso, o fim da fala saía depois do aviso.
+  const { history = [], modelName, extraSystemInstruction, allowedTools, onFerramenta, deps = {}, logPrefix = '', imagens = [], signal, onContinuar, antesDeEscrever } = opts;
+  const naTela = (...linhas) => {
+    if (typeof antesDeEscrever === 'function') { try { antesDeEscrever(); } catch { /* quem mostra não derruba o agente */ } }
+    console.log(...linhas);
+  };
+  const parado = () => Boolean(signal && signal.aborted);
   const loadConfigFn = deps.loadConfig || loadConfig;
   const chatWithToolsFn = deps.chatWithTools || chatWithTools;
   const getAllDeclarationsFn = deps.getAllDeclarations || tools.getAllDeclarations;
@@ -214,20 +339,31 @@ async function runOnce(userMessage, opts = {}) {
   // v0.41.0: hooks SessionStart (contexto no prompt do sistema, 1x por processo) e UserPromptSubmit
   // (código 2 bloqueia o pedido; saída com código 0 vira contexto extra) — ver src/hooks.js.
   const inicio = hooks.contextoDeInicio();
-  inicio.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook SessionStart] ${a}`)));
-  const systemInstruction = buildSystemInstructionFn(extraSystemInstruction) +
-    (inicio.texto ? `\n\nContexto adicionado pelo hook SessionStart do usuário:\n${inicio.texto}` : '');
+  inicio.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook SessionStart] ${a}`)));
   // UserPromptSubmit e Stop são do pedido do USUÁRIO: dentro de um subagente (delegate_task) não rodam —
   // senão um Stop "npm test ainda falha" obrigava até o explorador somente leitura a continuar.
   const dentroDeSubagente = subagent.profundidadeAtual() > 0;
+  // o modo até terminar é do pedido da pessoa: um subagente não fica "continuando" sozinho
+  const ateTerminar = opts.ateTerminar === true && !dentroDeSubagente;
+  const maxSteps = opts.maxSteps !== undefined ? opts.maxSteps : (ateTerminar ? PASSOS_ATE_TERMINAR : 60);
+  // v0.74.0: as marcas saem do texto em qualquer modo (a de encerrar a conversa pode vir em qualquer resposta)
+  const filtro = typeof opts.onText === 'function' ? filtrarMarcas(opts.onText) : null;
+  const onText = filtro ? filtro.escrever : opts.onText;
+  const systemInstruction = buildSystemInstructionFn(extraSystemInstruction) +
+    (inicio.texto ? `\n\nContexto adicionado pelo hook SessionStart do usuário:\n${inicio.texto}` : '') +
+    (ateTerminar ? `\n\n${INSTRUCAO_ATE_TERMINAR}` : '');
   const envio = dentroDeSubagente ? { avisos: [], bloqueado: false, saidas: [] } : hooks.executar('UserPromptSubmit', { extra: { prompt: userMessage } });
-  envio.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook UserPromptSubmit] ${a}`)));
+  envio.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook UserPromptSubmit] ${a}`)));
   if (envio.bloqueado) return { text: `Pedido bloqueado por hook do usuário (UserPromptSubmit): ${envio.mensagem}`, history: [...history] };
   const mensagemFinal = envio.saidas.length ? `${userMessage}\n\n[contexto adicionado por hook do usuário]\n${envio.saidas.join('\n')}` : userMessage;
 
   const convo = podarHistorico([...history, { role: 'user', parts: partesComImagens(mensagemFinal, imagens) }]);
   // Imagens valem para ESTE pedido; no histórico devolvido viram um marcador curto.
   const fechar = (resultado) => (imagens.length ? { ...resultado, history: tirarImagensDoHistorico(resultado.history) } : resultado);
+  const interromper = () => {
+    convo.push({ role: 'model', parts: [{ text: AVISO_INTERROMPIDO }] });
+    return fechar({ text: AVISO_INTERROMPIDO, history: convo, interrompido: true });
+  };
 
   // Limite alto (não removido de propósito): sem nenhum teto, se o modelo
   // entrar num loop chamando ferramenta sem nunca fechar com texto, o
@@ -237,41 +373,97 @@ async function runOnce(userMessage, opts = {}) {
   // v0.32.0: corta o modelo repetindo a mesma chamada com o mesmo resultado (ver src/loopGuard.js).
   const guarda = loopGuard.criar();
   let loopDetectado = '';
+  // v0.59.0: a mesma leitura com o mesmo resultado, no mesmo pedido, não é reenviada (src/economia.js)
+  const leituras = require('./economia').criarMemoriaDeLeituras();
+  let passoAtual = 0;
   // v0.41.0: orçamento do histórico enviado a cada passo (ver enxugarResultadosAntigos). 0 desliga.
   const maxCharsContexto = cfg.contextoMaxChars === 0 ? 0 : Number(cfg.contextoMaxChars) || 300000;
   let avisouEnxugar = false;
   let continuacoesStop = 0;
+  let continuacoesAte = 0;
+  let ultimaRespostaAte = null;
   for (let step = 0; step < maxSteps; step++) {
+    if (parado()) return interromper();
     const enxuto = enxugarResultadosAntigos(podarHistorico(convo), { maxChars: maxCharsContexto });
+    passoAtual = step;
+    // resultado antigo virou resumo no que vai ser enviado: uma leitura repetida tem de ir inteira de novo
+    if (enxuto.enxugados) leituras.esquecer();
     if (enxuto.enxugados && !avisouEnxugar) {
       avisouEnxugar = true;
-      console.log(chalk.dim(`${logPrefix}(contexto grande: resultados antigos de ferramenta viraram resumo curto para caber e gastar menos)`));
+      naTela(chalk.dim(`${logPrefix}(contexto grande: resultados antigos de ferramenta viraram resumo curto para caber e gastar menos)`));
     }
-    const response = await chatWithToolsFn({
-      modelName, // undefined = o roteador (src/provider.js) escolhe conforme o config
-      systemInstruction,
-      history: enxuto.history,
-      tools: declarations,
-      onText,
-    });
+    let response;
+    try {
+      response = await esperarOuParar(chatWithToolsFn({
+        modelName, // undefined = o roteador (src/provider.js) escolhe conforme o config
+        systemInstruction,
+        history: enxuto.history,
+        tools: declarations,
+        passo: step, // v0.59.0: o pensamento por modo (src/economia.js)
+        // v0.73.0: o modo Ultra pede o pensamento no máximo só neste pedido (sem mudar a config)
+        ...(opts.modoPensamento ? { modoPensamento: opts.modoPensamento } : {}),
+        onText,
+        ...(signal ? { signal } : {}),
+      }), signal);
+    } catch (err) {
+      // v0.73.0: o que já foi feito neste pedido não se perde — o histórico até aqui (com a marca de interrompido)
+      // vai junto do erro, e quem chamou pode guardar e continuar dali (o "Continuar" do site)
+      if (err && typeof err === 'object') {
+        try { err.historicoParcial = fechar({ history: [...convo, { role: 'model', parts: [{ text: AVISO_ERRO }] }] }).history; } catch { /* sem o parcial */ }
+      }
+      throw err;
+    }
+    if (filtro) filtro.fim();
+    if (response === PARADO) return interromper();
 
     const calls = response.functionCalls ? response.functionCalls() : [];
     if (!calls || calls.length === 0) {
-      const text = response.text();
+      // fora do modo até terminar, o texto só perde a marca de encerrar (o resto vai como veio)
+      const bruto = response.text();
+      const seg = require('./seguranca');
+      const fim = ateTerminar ? marcaDoFim(bruto) : seg.encerrou(bruto) ? { limpo: seg.semMarcaEncerrar(bruto), marca: 'encerrar' } : { limpo: bruto, marca: null };
+      const text = fim.limpo;
+      // v0.74.0: a IA encerrou a conversa (foi ofendida): a marca fica no histórico (é ela que mantém a conversa
+      // encerrada, até ao reabrir), sem hook Stop nem continuação
+      if (fim.marca === 'encerrar') {
+        convo.push({ role: 'model', parts: [{ text: `${text}\n\n${MARCA_ENCERRAR}`.trim() }] });
+        return fechar({ text, history: convo, encerrada: true });
+      }
       convo.push({ role: 'model', parts: [{ text }] });
       // v0.41.0: hook Stop com código 2 obriga a continuar (ex.: "os testes não passaram"), até 3 vezes.
       const parada = !dentroDeSubagente && continuacoesStop < MAX_CONTINUACOES_STOP ? hooks.executar('Stop', { extra: { resposta: text } }) : null;
-      if (parada) parada.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook Stop] ${a}`)));
+      if (parada) parada.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook Stop] ${a}`)));
       if (parada && parada.bloqueado) {
         continuacoesStop++;
-        console.log(chalk.yellow(`${logPrefix}[hook Stop] ainda não terminou: ${parada.mensagem}`));
+        naTela(chalk.yellow(`${logPrefix}[hook Stop] ainda não terminou: ${parada.mensagem}`));
         convo.push({ role: 'user', parts: [{ text: `[hook Stop do usuário] A tarefa ainda não terminou: ${parada.mensagem}\nContinue até resolver isso.` }] });
         continue;
       }
-      return fechar({ text, history: convo });
+      if (ateTerminar && !fim.marca) {
+        // sem avançar = a mesma resposta (inclusive vazia) logo depois da anterior, sem nenhuma ferramenta no meio
+        const repetiu = ultimaRespostaAte !== null && text.trim() === ultimaRespostaAte;
+        if (repetiu || continuacoesAte >= MAX_CONTINUACOES_ATE_TERMINAR) {
+          const aviso = !repetiu
+            ? `(modo até terminar: parei depois de ${MAX_CONTINUACOES_ATE_TERMINAR} continuações sem a tarefa ser marcada como concluída)`
+            : text.trim() ? '(modo até terminar: parei — o agente deu a mesma resposta duas vezes seguidas, sem avançar)'
+              : '(modo até terminar: parei — o agente respondeu vazio duas vezes seguidas)';
+          naTela(chalk.yellow(`${logPrefix}${aviso}`));
+          return fechar({ text: text ? `${text}\n\n${aviso}` : aviso, history: convo, fim: repetiu ? 'repetiu' : 'teto' });
+        }
+        ultimaRespostaAte = text.trim();
+        continuacoesAte++;
+        naTela(chalk.dim(`\n${logPrefix}(modo até terminar: ainda não terminou — continuando, ${continuacoesAte}/${MAX_CONTINUACOES_ATE_TERMINAR})`));
+        if (typeof onContinuar === 'function') { try { onContinuar(continuacoesAte); } catch { /* quem ouve não derruba o agente */ } }
+        if (onText && text) onText('\n\n'); // o que ele escrever depois é outro parágrafo
+        convo.push({ role: 'user', parts: [{ text: CONTINUAR_ATE_TERMINAR }] });
+        continue;
+      }
+      return fechar({ text, history: convo, ...(ateTerminar ? { fim: fim.marca } : {}) });
     }
 
-    // O modelo pediu para usar uma ou mais ferramentas.
+    // O modelo pediu para usar uma ou mais ferramentas. (Modo até terminar: usar ferramenta é avançar — a próxima
+    // resposta igual à anterior não conta como "repetiu".)
+    ultimaRespostaAte = null;
     // Ecoa os parts exatamente como o Google devolveu (preserva o "id" de
     // cada functionCall e qualquer outro campo, como thoughtSignature).
     // Gemini 3.5+ exige que a functionResponse devolva o mesmo id — só
@@ -281,14 +473,17 @@ async function runOnce(userMessage, opts = {}) {
 
     // Executa UMA chamada e devolve o functionResponse correspondente.
     const executarChamada = async (call) => {
-      console.log(chalk.dim(`\n${logPrefix}→ usando ferramenta: ${paraTerminal(call.name)}(${paraTerminal(JSON.stringify(call.args))})`));
+      // parou antes desta: ela não roda, mas ganha resposta (a API exige uma resposta por chamada)
+      if (parado()) return { functionResponse: { name: call.name, ...(call.id ? { id: call.id } : {}), response: { result: NAO_RODOU } } };
+      naTela(chalk.dim(`\n${logPrefix}→ usando ferramenta: ${paraTerminal(call.name)}(${paraTerminal(require('./cofre').mascararSaida(JSON.stringify(call.args)))})`));
+      if (typeof onFerramenta === 'function') { try { onFerramenta(String(call.name)); } catch { /* quem ouve não derruba o agente */ } }
       let result;
       let ap;
       // v0.41.0: regras "negar" do config (src/permissions.js) valem antes de tudo.
       const regraNegar = permissions.negada(call.name, call.args || {}, cfg);
       // v0.13.0: hooks do usuário (~/.gemini-code/hooks.json) — ver src/hooks.js.
       const pre = regraNegar ? { avisos: [], bloqueado: false } : hooks.executar('PreToolUse', { tool: call.name, args: call.args || {} });
-      pre.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook] ${a}`)));
+      pre.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook] ${a}`)));
       if (regraNegar) {
         result = `Bloqueado pela regra de permissão "${regraNegar}" (config.json → permissoes.negar). Não tente contornar; peça ao usuário se precisar.`;
         logAcao({ tool: call.name, args: call.args, erro: result });
@@ -301,14 +496,16 @@ async function runOnce(userMessage, opts = {}) {
         logAcao({ tool: call.name, args: call.args, erro: result });
       } else {
         try {
-          result = await executeFn(call.name, call.args || {}, allowedToolsEfetivo);
+          // v0.75.0: os segredos do cofre (e as chaves do próprio gemini-code) saem de toda saída de ferramenta antes de
+          // a IA, o log ou um hook verem: no lugar do valor, «segredo NOME» (src/cofre.js)
+          result = require('./cofre').mascararSaida(await executeFn(call.name, call.args || {}, allowedToolsEfetivo));
           logAcao({ tool: call.name, args: call.args, resultado: result });
         } catch (err) {
-          result = `Erro: ${err.message}`;
-          logAcao({ tool: call.name, args: call.args, erro: err.message });
+          result = require('./cofre').mascararSaida(`Erro: ${err.message}`);
+          logAcao({ tool: call.name, args: call.args, erro: result });
         }
         const post = hooks.executar('PostToolUse', { tool: call.name, args: call.args || {}, resultado: typeof result === 'string' ? result : textoDe(result) });
-        post.avisos.forEach((a) => console.log(chalk.yellow(`${logPrefix}[hook] ${a}`)));
+        post.avisos.forEach((a) => naTela(chalk.yellow(`${logPrefix}[hook] ${a}`)));
         if (post.bloqueado) result = `${typeof result === 'string' ? result : textoDe(result)}\n[hook] ${post.mensagem}`;
       }
       // Item 6 da revisão (set/2026): o corte vem com um aviso explícito
@@ -316,8 +513,10 @@ async function runOnce(userMessage, opts = {}) {
       // v0.3.7: String(objeto) virava "[object Object]" para o modelo.
       let texto = typeof result === 'string' ? result : textoDe(result);
       const v = guarda.registrar(call.name, call.args, texto);
+      const repetido = v.aviso ? null : leituras.conferir(call.name, call.args, texto, passoAtual);
+      if (repetido) texto = repetido;
       if (v.aviso) {
-        console.log(chalk.yellow(`${logPrefix}${v.aviso}`));
+        naTela(chalk.yellow(`${logPrefix}${v.aviso}`));
         texto += `\n${v.aviso}`;
         if (v.parar) loopDetectado = v.aviso;
       }
@@ -356,6 +555,7 @@ async function runOnce(userMessage, opts = {}) {
       convo.push({ role: 'model', parts: [{ text: loopDetectado }] });
       return fechar({ text: loopDetectado, history: convo });
     }
+    if (parado()) return interromper();
   }
 
   // Se chegou aqui, o modelo ficou 60 rodadas seguidas só chamando
@@ -364,9 +564,14 @@ async function runOnce(userMessage, opts = {}) {
   // — na próxima chamada de `runOnce` com esse `history`, o modelo perdia o
   // fio: via os `functionResponse` das ferramentas mas nenhuma fala do
   // "assistente" fechando aquele turno, o que deixa o histórico inconsistente.
-  const aviso = '(número máximo de passos de ferramenta atingido)';
+  const aviso = ateTerminar
+    ? `(modo até terminar: parei no limite de ${maxSteps} passos de ferramenta — a tarefa pode não estar completa)`
+    : '(número máximo de passos de ferramenta atingido)';
   convo.push({ role: 'model', parts: [{ text: aviso }] });
-  return fechar({ text: aviso, history: convo });
+  return fechar({ text: aviso, history: convo, ...(ateTerminar ? { fim: 'passos' } : {}) });
 }
 
-module.exports = { runOnce, buildSystemInstruction, podarHistorico, cortarResultado };
+module.exports = {
+  runOnce, buildSystemInstruction, podarHistorico, cortarResultado, AVISO_INTERROMPIDO, AVISO_ERRO,
+  marcaDoFim, filtrarMarcas, MARCA_CONCLUIDA, MARCA_PRECISA, MARCA_ENCERRAR, CONTINUAR_ATE_TERMINAR, MAX_CONTINUACOES_ATE_TERMINAR, PASSOS_ATE_TERMINAR,
+};

@@ -1,0 +1,91 @@
+// src/economia.js (v0.59.0) — o gemini-code gastando menos crédito do Gemini, sem fazer pior.
+// Onde vai o dinheiro num agente: a cada passo (cada ferramenta) a conversa INTEIRA é reenviada, e o "pensamento" do
+// modelo é cobrado como texto de saída (o mais caro). O que este módulo faz:
+//  - leituras repetidas: a mesma leitura (read_file, list_dir, search_files...) com o mesmo resultado, no mesmo
+//    pedido, não vai de novo — vai um aviso curto apontando o passo em que ela já está. O modelo continua vendo tudo
+//    (o resultado anterior segue no histórico); se o arquivo mudou, o resultado é outro e vai inteiro;
+//  - pensamento por modo (config set-pensamento): "auto" (o padrão) deixa o modelo decidir — esforço máximo;
+//    "economico" pensa no máximo no primeiro passo de cada pedido e pouco nos passos de ferramenta; "baixo" e "alto"
+//    fixam. O campo certo para cada família (Gemini 3: thinkingLevel; 2.5: thinkingBudget); se a API recusar, o
+//    pedido volta sem ele e o modelo fica anotado para não receber mais (nesta execução);
+//  - o cache do próprio Gemini (implícito, 90% mais barato nos tokens repetidos) só funciona se o começo do pedido
+//    for igual de um passo para o outro: o prompt do sistema e as ferramentas não mudam dentro de um pedido, e o
+//    histórico só cresce no fim. src/usage.js mostra quanto veio do cache.
+'use strict';
+
+const crypto = require('crypto');
+
+const MODOS_PENSAMENTO = Object.freeze(['auto', 'economico', 'baixo', 'alto']);
+const semPensamento = new Set();
+
+/** 'nivel' (Gemini 3 em diante: thinkingLevel), 'orcamento' (2.5: thinkingBudget) ou null (não mexe). */
+function familia(modelo) {
+  const m = String(modelo || '').toLowerCase().replace(/^models\//, '');
+  if (/^gemini-([3-9]|[1-9]\d)(\.\d+)?-/.test(m)) return 'nivel';
+  if (/^gemini-2\.5-/.test(m)) return 'orcamento';
+  return null;
+}
+
+/**
+ * O thinkingConfig deste passo, ou null (o modelo decide). Só "low" e "high": são os dois níveis que todos os
+ * modelos Gemini 3 aceitam (minimal e medium não valem em todos).
+ */
+function configDoPensamento({ modelo, passo = 0, modo = 'auto' } = {}) {
+  if (!MODOS_PENSAMENTO.includes(modo) || modo === 'auto') return null;
+  const f = familia(modelo);
+  if (!f || semPensamento.has(String(modelo))) return null;
+  const nivel = modo === 'alto' ? 'high' : modo === 'baixo' ? 'low' : (passo > 0 ? 'low' : null);
+  if (!nivel) return null;
+  if (f === 'nivel') return { thinkingLevel: nivel };
+  // 2.5: -1 = dinâmico (o padrão); 1024 cabe no mínimo e no máximo de todos (Pro, Flash e Flash-Lite)
+  return { thinkingBudget: nivel === 'high' ? -1 : 1024 };
+}
+
+/** A API recusou o thinkingConfig? Anota o modelo (não manda mais nesta execução) e diz se vale tentar sem. */
+function recusouPensamento(erro, modelo) {
+  const msg = String((erro && erro.message) || erro || '');
+  if (!/HTTP 400/.test(msg) || !/thinking/i.test(msg)) return false;
+  semPensamento.add(String(modelo));
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Leituras repetidas
+// ---------------------------------------------------------------------------
+const LEITURAS = new Set(['read_file', 'list_dir', 'search_files', 'glob_files', 'read_skill']);
+const MIN_REPETIDO = 600; // menor que isso, o aviso custaria quase o mesmo
+
+function ordenado(v) {
+  if (Array.isArray(v)) return v.map(ordenado);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordenado(v[k])]));
+  return v;
+}
+const chaveDe = (nome, args) => `${nome}:${JSON.stringify(ordenado(args || {}))}`;
+
+/**
+ * A memória de um pedido: quem leu o quê, com que resultado. `esquecer` quando o histórico enviado foi enxugado (o
+ * resultado antigo pode ter virado resumo: aí a leitura repetida tem de ir inteira).
+ */
+function criarMemoriaDeLeituras() {
+  const vistos = new Map();
+  let economizados = 0;
+  return {
+    /** @returns {string|null} o aviso curto no lugar do resultado, ou null (vai o resultado inteiro) */
+    conferir(nome, args, resultado, passo) {
+      if (!LEITURAS.has(nome) || typeof resultado !== 'string' || resultado.length < MIN_REPETIDO) return null;
+      const k = chaveDe(nome, args);
+      const hash = crypto.createHash('sha1').update(resultado).digest('hex');
+      const antes = vistos.get(k);
+      if (antes && antes.hash === hash) {
+        economizados += resultado.length;
+        return `[mesmo resultado da chamada igual no passo ${antes.passo + 1} (nada mudou desde então): use aquele. ${resultado.length.toLocaleString('pt-BR')} caracteres não reenviados, para gastar menos.]`;
+      }
+      vistos.set(k, { hash, passo });
+      return null;
+    },
+    esquecer() { vistos.clear(); },
+    get economizados() { return economizados; },
+  };
+}
+
+module.exports = { MODOS_PENSAMENTO, LEITURAS, MIN_REPETIDO, familia, configDoPensamento, recusouPensamento, criarMemoriaDeLeituras, chaveDe, _semPensamento: semPensamento };

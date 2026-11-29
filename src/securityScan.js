@@ -14,9 +14,12 @@ const RULES = [
   { name: 'chave OpenAI', regex: /\bsk-(?:proj-)?[A-Za-z0-9_-]{28,}\b/g },
   { name: 'chave AWS', regex: /\bAKIA[0-9A-Z]{16}\b/g },
   { name: 'token Slack', regex: /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/g },
+  // v0.75.0: a string de conexão de um banco com a senha dentro (a do MongoDB Atlas é a mais colada em código)
+  { name: 'string de conexão com senha', regex: /\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|mariadb|rediss?|amqps?):\/\/[^\s:@/"'`]+:([^\s@"'`]{3,})@/gi, group: 1 },
+  { name: 'chave Stripe', regex: /\b[sr]k_live_[0-9A-Za-z]{16,}\b/g },
   { name: 'segredo em atribuição', regex: /\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd|secret)\b\s*[:=]\s*["']([A-Za-z0-9/+_.=-]{24,})["']/gi, group: 1 },
 ];
-const PLACEHOLDER = /(?:your[_ -]?|replace|example|placeholder|changeme|change[_ -]?me|process\.env|os\.environ|dummy|fake|test[_ -]?secret)/i;
+const PLACEHOLDER = /(?:your[_ -]?|replace|example|placeholder|changeme|change[_ -]?me|process\.env|os\.environ|dummy|fake|test[_ -]?secret|<[^>]*>|\$\{|^(?:senha|password|pass|usuario|user|secret|segredo)$|exemplo|sua[_ -]senha)/i;
 
 function walk(root) {
   const output = [];
