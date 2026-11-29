@@ -128,8 +128,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/cases') {
       const cases = readCases().map((item) => ({
         ...item,
-        auditIntegrity: cyberSecurity.verificarTrilha(item.auditTrail),
-        evidenceIntegrity: cyberSecurity.verificarEvidencias(item.evidence)
+        auditIntegrity: cyberSecurity.verificarConsistenciaCaso(item),
+        evidenceIntegrity: cyberSecurity.verificarEvidencias(item.evidence, item.auditTrail)
       }));
       return send(res, 200, { cases });
     }
@@ -158,7 +158,15 @@ const server = http.createServer(async (req, res) => {
         notes: 'Recebido. Evidências ainda não foram verificadas; nenhuma acusação foi confirmada.'
       };
       cyberSecurity.registrarEvento(item, 'case_created', {
-        domain: item.domain, category: item.category, evidenceCount: item.evidence.length
+        domain: item.domain,
+        category: item.category,
+        state: item.state,
+        reasonHash: cyberSecurity.fingerprintText(item.reason),
+        notesHash: cyberSecurity.fingerprintText(item.notes),
+        evidenceCount: item.evidence.length,
+        evidenceRecords: item.evidence.filter(entry => entry.id && entry.fingerprint).map(entry => ({
+          id: entry.id, fingerprint: entry.fingerprint
+        }))
       }, { legado: false });
       items.unshift(item);
       save(items);
@@ -174,7 +182,10 @@ const server = http.createServer(async (req, res) => {
       const items = readCases();
       const item = items.find(entry => entry.id === match[1]);
       if (!item) return send(res, 404, { error: 'Caso não encontrado.' });
-      if (cyberSecurity.verificarEvidencias(item.evidence) === 'invalid') {
+      if (cyberSecurity.verificarConsistenciaCaso(item) === 'invalid') {
+        return send(res, 409, { error: 'A integridade do histórico ou dos dados principais deste caso foi alterada. Preserve o caso e exporte os registros para revisão.' });
+      }
+      if (cyberSecurity.verificarEvidencias(item.evidence, item.auditTrail) === 'invalid') {
         return send(res, 409, { error: 'A integridade dos metadados de evidência foi alterada. Preserve o caso e exporte os registros para revisão.' });
       }
       const previousEvidenceCount = (item.evidence || []).length;
@@ -204,15 +215,22 @@ const server = http.createServer(async (req, res) => {
       cyberSecurity.registrarEvento(item, 'case_updated', {
         from: previousState,
         to: item.state,
+        domain: item.domain,
+        category: item.category,
+        reasonHash: cyberSecurity.fingerprintText(item.reason),
+        notesHash: cyberSecurity.fingerprintText(item.notes),
         evidenceAdded: Math.max(0, item.evidence.length - previousEvidenceCount),
+        evidenceRecords: item.evidence.slice(previousEvidenceCount).filter(entry => entry.id && entry.fingerprint).map(entry => ({
+          id: entry.id, fingerprint: entry.fingerprint
+        })),
         notesChanged: body.notes !== undefined
       });
       save(items);
       return send(res, 200, {
         case: {
           ...item,
-          auditIntegrity: cyberSecurity.verificarTrilha(item.auditTrail),
-          evidenceIntegrity: cyberSecurity.verificarEvidencias(item.evidence)
+          auditIntegrity: cyberSecurity.verificarConsistenciaCaso(item),
+          evidenceIntegrity: cyberSecurity.verificarEvidencias(item.evidence, item.auditTrail)
         }
       });
     }
