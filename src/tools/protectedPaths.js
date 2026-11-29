@@ -74,10 +74,36 @@ function dentroDePastaProtegida(p, pastas = PROTECTED_DIRS) {
   } catch { return false; }
 }
 
-/** O modelo não pode GRAVAR (config, mcp.json, hooks.json, tokens, agentes pessoais). */
-const isProtected = (p) => bateCom(PROTECTED_PATHS, p) || dentroDePastaProtegida(p);
-/** O modelo não pode nem LER (API key, segredos de MCP, tokens; v0.46.0: a pasta dos dados de saúde). */
-const isSecret = (p) => bateCom(SECRET_PATHS, p) || dentroDePastaProtegida(p, SECRET_DIRS);
+/** Configurações do Git podem conter credenciais embutidas em URLs remotas. */
+function isGitCredentialConfig(p) {
+  const candidatos = [path.resolve(String(p)), caminhoReal(String(p))];
+  return candidatos.some((candidato) => {
+    const partes = candidato.split(path.sep).filter(Boolean).map((parte) => parte.toLowerCase());
+    return partes.some((parte, indice) =>
+      parte === '.git' && ['config', 'config.worktree'].includes(partes[indice + 1] || '')
+    ) || ['.gitconfig', '.git-credentials'].includes(path.basename(candidato).toLowerCase());
+  });
+}
+
+/** Arquivos e diretórios internos do Git podem executar hooks/configuração no próximo uso do Git. */
+function dentroDeMetadataGit(p) {
+  const candidatos = [path.resolve(String(p)), caminhoReal(String(p))];
+  return candidatos.some((candidato) =>
+    candidato.split(path.sep).some((parte) => parte.toLowerCase() === '.git')
+  );
+}
+
+/** O modelo não pode GRAVAR (config, MCP, tokens, agentes pessoais ou metadados/credenciais do Git). */
+const isProtected = (p) =>
+  bateCom(PROTECTED_PATHS, p) ||
+  dentroDePastaProtegida(p) ||
+  dentroDeMetadataGit(p) ||
+  isGitCredentialConfig(p);
+/** O modelo não pode nem LER API keys, segredos de MCP, tokens ou credenciais locais do Git. */
+const isSecret = (p) =>
+  bateCom(SECRET_PATHS, p) ||
+  dentroDePastaProtegida(p, SECRET_DIRS) ||
+  isGitCredentialConfig(p);
 
 /**
  * Para varreduras (search_files): calcula UMA vez os inodes dos segredos que existem e
@@ -186,11 +212,11 @@ async function confirmarForaDaArea(caminhos, { cfg, perguntar } = {}) {
 }
 
 const MSG_SEGREDO =
-  'Bloqueado: este arquivo (ou o destino deste link) guarda segredos do próprio gemini-code ' +
-  '(API key, segredos de MCP ou token de acesso) e não pode ser lido por ferramentas do modelo. ' +
+  'Bloqueado: este arquivo (ou o destino deste link) guarda segredos locais (API key, segredos de MCP, token de acesso ou credenciais/configuração do Git) e não pode ser lido por ferramentas do modelo. ' +
   'Para ver a configuração, peça ao usuário para rodar "gemini-code config show" (mostra mascarado).';
 
 module.exports = {
   caminhoReal, mesmoInode, isProtected, isSecret, dentroDePastaProtegida, verificadorDeSegredos, foraDoProjetoParaConvidado, destinoPngNovo,
+  isGitCredentialConfig, dentroDeMetadataGit,
   arquivoQueRodaNoGit, foraDaAreaDeTrabalho, confirmarForaDaArea, MSG_SEGREDO, MSG_GIT,
 };
