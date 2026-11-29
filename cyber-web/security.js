@@ -124,16 +124,45 @@ function mesclarEvidenciasAtuais(atuais, recebidas) {
   return resultado;
 }
 
-function verificarEvidencias(evidencias) {
+function fingerprintText(value) {
+  return hash(String(value ?? ''));
+}
+
+function verificarEvidencias(evidencias, trilha = []) {
   if (!Array.isArray(evidencias)) return 'invalid';
+  const esperadas = new Map();
+  for (const evento of Array.isArray(trilha) ? trilha : []) {
+    const registros = evento?.details?.evidenceRecords;
+    if (!Array.isArray(registros)) continue;
+    for (const registro of registros) {
+      if (!registro?.id || !HASH.test(String(registro.fingerprint || ''))) return 'invalid';
+      const anterior = esperadas.get(registro.id);
+      if (anterior && anterior !== registro.fingerprint) return 'invalid';
+      esperadas.set(registro.id, registro.fingerprint);
+    }
+  }
+
+  let legado = false;
   for (const item of evidencias) {
-    if (!item.id || !item.recordedAt || !HASH.test(String(item.fingerprint || ''))) return 'legacy';
+    if (!item?.id || !item.recordedAt || !HASH.test(String(item.fingerprint || ''))) {
+      legado = true;
+      continue;
+    }
     const expected = hash(JSON.stringify({
       id: item.id, recordedAt: item.recordedAt, label: item.label, url: item.url
     }));
     if (expected !== item.fingerprint) return 'invalid';
+    const fingerprintRegistrado = esperadas.get(item.id);
+    if (fingerprintRegistrado && fingerprintRegistrado !== item.fingerprint) return 'invalid';
   }
-  return 'verified';
+
+  // O histórico registra cada fonte nova. Se uma fonte for removida da lista
+  // atual, a trilha continua apontando para ela e a inconsistência aparece.
+  for (const [id, fingerprint] of esperadas) {
+    const item = evidencias.find((entry) => entry?.id === id);
+    if (!item || item.fingerprint !== fingerprint) return 'invalid';
+  }
+  return legado ? 'legacy' : 'verified';
 }
 
 function hashEvento(evento) {
@@ -147,7 +176,9 @@ function hashEvento(evento) {
 }
 
 function verificarTrilha(trilha) {
-  if (!Array.isArray(trilha) || trilha.length === 0) return 'legacy';
+  if (trilha === undefined || trilha === null) return 'legacy';
+  if (!Array.isArray(trilha)) return 'invalid';
+  if (trilha.length === 0) return 'legacy';
   let previousHash = '0'.repeat(64);
   for (let index = 0; index < trilha.length; index++) {
     const entry = trilha[index];
@@ -157,6 +188,27 @@ function verificarTrilha(trilha) {
     }
     previousHash = entry.hash;
   }
+  return 'verified';
+}
+
+function verificarConsistenciaCaso(caso) {
+  const status = verificarTrilha(caso?.auditTrail);
+  if (status !== 'verified') return status;
+  const criacao = (caso.auditTrail || []).find((entry) => entry.action === 'case_created');
+  const referencia = criacao || [...caso.auditTrail].reverse().find((entry) => entry.action === 'case_updated');
+  const detalhes = referencia?.details || {};
+
+  if (detalhes.domain !== undefined && detalhes.domain !== caso.domain) return 'invalid';
+  if (detalhes.category !== undefined && detalhes.category !== caso.category) return 'invalid';
+  if (detalhes.reasonHash && detalhes.reasonHash !== fingerprintText(caso.reason)) return 'invalid';
+
+  const ultimaAlteracao = [...caso.auditTrail].reverse().find((entry) =>
+    entry.action === 'case_created' || entry.action === 'case_updated'
+  );
+  const estadoEsperado = ultimaAlteracao?.details?.to ?? ultimaAlteracao?.details?.state;
+  if (estadoEsperado !== undefined && estadoEsperado !== caso.state) return 'invalid';
+  const notasHash = ultimaAlteracao?.details?.notesHash;
+  if (notasHash && notasHash !== fingerprintText(caso.notes)) return 'invalid';
   return 'verified';
 }
 
@@ -174,7 +226,10 @@ function novoEvento(trilha, action, details = {}, agora = new Date().toISOString
 }
 
 function registrarEvento(caso, action, details = {}, { legado = true } = {}) {
-  if (!Array.isArray(caso.auditTrail)) caso.auditTrail = [];
+  if (Object.prototype.hasOwnProperty.call(caso, 'auditTrail') && !Array.isArray(caso.auditTrail)) {
+    throw erro(409, 'A trilha de auditoria deste caso tem formato inválido e foi protegida contra alterações.');
+  }
+  if (!Object.prototype.hasOwnProperty.call(caso, 'auditTrail')) caso.auditTrail = [];
   const status = verificarTrilha(caso.auditTrail);
   if (status === 'invalid') throw erro(409, 'A trilha de auditoria deste caso foi alterada. O caso foi protegido contra novas mudanças.');
   if (status === 'legacy' && legado) {
@@ -195,5 +250,7 @@ module.exports = {
   mesclarEvidenciasAtuais,
   verificarEvidencias,
   verificarTrilha,
+  verificarConsistenciaCaso,
+  fingerprintText,
   registrarEvento
 };
