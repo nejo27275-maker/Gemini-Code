@@ -69,22 +69,34 @@ test('script de segurança só referencia arquivos de teste que existem', () => 
   }
 });
 
-test('workflows do Nítido executam a validação real do protótipo antes de compilar', () => {
-  const validator = path.join(root, 'nitido-gpu-v2', 'tests', 'validate_prototype.py');
+test('workflows do Nítido GPU Pro validam, compilam e executam Android Lint', () => {
+  const validator = path.join(root, 'nitido-gpu-v2', 'tests', 'validate_pro.py');
   assert.ok(fs.existsSync(validator));
-  for (const workflow of ['nitido-gpu-v2.26.yml', 'nitido-gpu-apk.yml']) {
-    const content = fs.readFileSync(path.join(root, '.github/workflows', workflow), 'utf8');
-    assert.ok(content.includes('python3 tests/validate_prototype.py'));
-    assert.match(content, /gradle :app:assembleDebug/);
-    assert.match(content, /prototype/i);
-  }
+  const canonical = fs.readFileSync(path.join(root, '.github/workflows', 'nitido-gpu-apk.yml'), 'utf8');
+  assert.ok(canonical.includes('python3 tests/validate_pro.py'));
+  assert.match(canonical, /gradle :app:assembleDebug/);
+  assert.match(canonical, /gradle :app:lintDebug/);
+  assert.match(canonical, /nitido-gpu-pro-3\.0-debug/);
+
+  const manual = fs.readFileSync(path.join(root, '.github/workflows', 'nitido-gpu-v2.26.yml'), 'utf8');
+  assert.ok(manual.includes('workflow_dispatch:'));
+  assert.ok(manual.includes('python3 tests/validate_pro.py'));
+  assert.match(manual, /gradle :app:assembleDebug/);
+  assert.match(manual, /gradle :app:lintDebug/);
+  assert.doesNotMatch(manual, /pull_request:/);
 });
 
-test('Nítido deixa claro que o app atual ainda é protótipo e não registra serviço ausente', () => {
+test('Nítido GPU Pro implementa OpenGL ES 3.0 sem serviço privilegiado de sistema', () => {
   const base = path.join(root, 'nitido-gpu-v2', 'app', 'src', 'main');
   const manifest = fs.readFileSync(path.join(base, 'AndroidManifest.xml'), 'utf8');
   const activity = fs.readFileSync(path.join(base, 'java/com/nitido/gpu/MainActivity.kt'), 'utf8');
-  assert.match(activity, /Protótipo/);
-  assert.match(activity, /otimização real da GPU ainda não está incluída/i);
-  assert.doesNotMatch(manifest, /ScalerService/);
+  const renderer = fs.readFileSync(path.join(base, 'java/com/nitido/gpu/GpuRenderer.kt'), 'utf8');
+  const gradle = fs.readFileSync(path.join(root, 'nitido-gpu-v2/app/build.gradle.kts'), 'utf8');
+  assert.match(manifest, /glEsVersion="0x00030000"/);
+  assert.match(activity, /FrameMetrics\.GPU_DURATION/);
+  assert.match(activity, /PowerManager\.OnThermalStatusChangedListener/);
+  assert.match(renderer, /GLES30\.glFramebufferTexture2D/);
+  assert.match(renderer, /COMPOSITE_FRAGMENT_SHADER/);
+  assert.match(gradle, /versionName = "3\.0\.0-pro"/);
+  assert.doesNotMatch(manifest, /AccessibilityService|ScalerService/);
 });
