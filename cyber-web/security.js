@@ -175,10 +175,10 @@ function hashEvento(evento) {
   }));
 }
 
-function verificarTrilha(trilha) {
-  if (trilha === undefined || trilha === null) return 'legacy';
+function verificarTrilha(trilha, versao = 0) {
+  if (trilha === undefined || trilha === null) return Number(versao) > 0 ? 'invalid' : 'legacy';
   if (!Array.isArray(trilha)) return 'invalid';
-  if (trilha.length === 0) return 'legacy';
+  if (trilha.length === 0) return Number(versao) > 0 ? 'invalid' : 'legacy';
   let previousHash = '0'.repeat(64);
   for (let index = 0; index < trilha.length; index++) {
     const entry = trilha[index];
@@ -192,7 +192,7 @@ function verificarTrilha(trilha) {
 }
 
 function verificarConsistenciaCaso(caso) {
-  const status = verificarTrilha(caso?.auditTrail);
+  const status = verificarTrilha(caso?.auditTrail, caso?.auditVersion);
   if (status !== 'verified') return status;
   const criacao = (caso.auditTrail || []).find((entry) => entry.action === 'case_created');
   const referencia = criacao || [...caso.auditTrail].reverse().find((entry) => entry.action === 'case_updated');
@@ -229,14 +229,17 @@ function registrarEvento(caso, action, details = {}, { legado = true } = {}) {
   if (Object.prototype.hasOwnProperty.call(caso, 'auditTrail') && !Array.isArray(caso.auditTrail)) {
     throw erro(409, 'A trilha de auditoria deste caso tem formato inválido e foi protegida contra alterações.');
   }
+  const versao = Number(caso.auditVersion) || 0;
+  const status = verificarTrilha(caso.auditTrail, versao);
+  if (status === 'invalid') throw erro(409, 'A trilha de auditoria deste caso foi removida ou alterada. O caso foi protegido contra novas mudanças.');
   if (!Object.prototype.hasOwnProperty.call(caso, 'auditTrail')) caso.auditTrail = [];
-  const status = verificarTrilha(caso.auditTrail);
   if (status === 'invalid') throw erro(409, 'A trilha de auditoria deste caso foi alterada. O caso foi protegido contra novas mudanças.');
   if (status === 'legacy' && legado) {
     caso.auditTrail.push(novoEvento(caso.auditTrail, 'legacy_import', {
       note: 'Registro anterior à trilha de auditoria; o histórico anterior não pode ser verificado.'
     }));
   }
+  caso.auditVersion = 1;
   caso.auditTrail.push(novoEvento(caso.auditTrail, action, details));
   return caso.auditTrail[caso.auditTrail.length - 1];
 }
