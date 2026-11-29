@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-test('npm start:web inicia a interface web real em localhost', async (t) => {
+test('o servidor web alternativo, somente leitura, inicia em localhost', async (t) => {
   const root = path.resolve(__dirname, '..');
   const child = spawn(process.execPath, [path.join(root, 'web', 'server.js')], {
     cwd: root,
