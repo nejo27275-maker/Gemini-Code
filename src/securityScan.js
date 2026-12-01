@@ -10,7 +10,7 @@ const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'co
 const RULES = [
   { name: 'chave privada', regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g },
   { name: 'token GitHub', regex: /\b(?:gh[pousr]_[A-Za-z0-9_]{25,}|github_pat_[A-Za-z0-9_]{25,})\b/g },
-  { name: 'chave Google API', regex: /\bAIza[0-9A-Za-z_-]{30,}\b/g },
+  { name: 'chave Google API', regex: /\bAIza[0-9A-Za-z_-]{20,}\b/g }, // v0.82.0: nem toda chave tem 39
   { name: 'chave OpenAI', regex: /\bsk-(?:proj-)?[A-Za-z0-9_-]{28,}\b/g },
   { name: 'chave AWS', regex: /\bAKIA[0-9A-Z]{16}\b/g },
   { name: 'token Slack', regex: /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/g },

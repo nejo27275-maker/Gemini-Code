@@ -50,6 +50,25 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   um servidor parado.
 - **O `print_site`:** "Parou: a página não carregou (... nada está rodando nesse endereço ...)", e nenhum print.
 
+## A chave do Gemini de outro tamanho (o commit `879ca5f`, de você)
+
+- **A sua correção** (`src/web/publico/web-nucleo.js`): a versão web aceitava só "AIza" e mais 35 (39 no total). Agora
+  aceita "AIza" e de 20 a 100 de `[0-9A-Za-z_-]`, com a mensagem "formato de chave inválido: confira se você copiou a
+  chave completa do Google AI Studio (começa com AIza), sem espaços ou texto extra".
+- **O que faltava em volta dela:**
+  - **a página da versão web** (`web.js`) ainda mostrava "tem 39 letras e números": agora é a mesma mensagem;
+  - **a chave colada no chat** (`segredos-nucleo.js`, `acharSegredos` e `tipoDoValor`): o padrão era só "AIza" e mais
+    35. Uma chave de outro tamanho colada no chat do site, no terminal ou na versão web passava sem ser achada, direto
+    para a IA e para a conversa guardada. Agora vale de 20 a 100;
+  - **`npm run security:scan`:** pega "AIza" e mais 20 ou mais (era 30). Duas chaves de mentira dos testes
+    (`designNavegador`, `globTools`) passaram a ser montadas em partes, como as outras do projeto;
+  - **o site do Termux** já aceitava qualquer tamanho de 20 a 200 (`/api/chave`), e a redação do `testar` já pegava
+    "AIza" e mais 10 ou mais.
+- **Os testes:**
+  - `tests/web.test.js` esperava a mensagem antiga e falhava depois do commit: foi ajustado, e agora confere chaves de
+    20, 30, 45 e 100 (aceitas) e de 19, 101, com espaço, com texto antes e com um caractere invisível (recusadas);
+  - `tests/cofre.test.js`: a chave colada de 20, 30, 35, 45 e 100 é achada; "AIzaCurto" e "AIza123" não.
+
 ## Os testes
 
 - **`tests/siteForaDoAr.test.js` (novo, num Chromium de verdade):**

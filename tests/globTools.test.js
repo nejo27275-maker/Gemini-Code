@@ -377,7 +377,7 @@ test('entrada inválida devolve "Erro: ..." sem lançar; nome desconhecido lanç
 });
 
 // --- Segurança -------------------------------------------------------------
-const SEGREDO = 'AIza-segredo-de-teste-glob';
+const SEGREDO = 'AI' + 'za-segredo-de-teste-glob'; // em partes: a varredura de segredos acusaria o texto inteiro
 function gravarConfigFalsa() {
   fs.mkdirSync(config.HOME_DIR, { recursive: true });
   // Linha "segredo.txt" também vale como regra de .gitignore: serve para provar que não foi lida.

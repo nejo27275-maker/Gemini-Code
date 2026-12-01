@@ -113,7 +113,8 @@
     { tipo: 'openai', re: /\bsk-(?!ant-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g },
     { tipo: 'github', re: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/g },
     { tipo: 'gitlab', re: /\bglpat-[A-Za-z0-9_-]{20,}/g },
-    { tipo: 'google', re: /\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/g },
+    // v0.82.0: a chave do Google nem sempre tem 39 ("AIza" e 35): uma de outro tamanho passava sem ser achada
+    { tipo: 'google', re: /\bAIza[0-9A-Za-z_-]{20,100}(?![0-9A-Za-z_-])/g },
     { tipo: 'aws', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
     { tipo: 'slack', re: /\bxox[baprs]-[A-Za-z0-9-]{10,}/g },
     { tipo: 'sendgrid', re: /\bSG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{16,64}/g },

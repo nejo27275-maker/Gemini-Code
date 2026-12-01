@@ -113,7 +113,12 @@ test('o cofre: a chave só cifrada no armazenamento, a chave mestra não export�
   const cofre = cofreDeTeste(guardado);
   assert.deepEqual(await cofre.estado(), { guardada: false, comSenha: false, trancado: false });
   await assert.rejects(cofre.usarChave(async () => 'x'), (e) => e.semChave === true);
-  await assert.rejects(cofre.guardarChave('sk-outra-coisa'), /não parece uma chave do Gemini/);
+  await assert.rejects(cofre.guardarChave('sk-outra-coisa'), /formato de chave inválido: confira se você copiou a chave completa/);
+  // v0.82.0 (a correção da pessoa): a chave do Google nem sempre tem 39; vale "AIza" e de 20 a 100 letras, números, _ e -
+  for (const n of [20, 30, 45, 100]) assert.ok(W.CHAVE_OK.test(`AIza${'Ab1_-'.repeat(20).slice(0, n)}`), `AIza + ${n}`);
+  for (const ruim of [`AIza${'a'.repeat(19)}`, `AIza${'a'.repeat(101)}`, `AIza${'a'.repeat(30)} x`, `xAIza${'a'.repeat(35)}`, `AIza${'a'.repeat(30)}\u200b`]) {
+    assert.equal(W.CHAVE_OK.test(ruim), false, JSON.stringify(ruim.slice(-6)));
+  }
   const chave = `AIza${'Ab1_-'.repeat(7)}`;
   assert.equal(chave.length, 39);
   await cofre.guardarChave(`  ${chave} `);

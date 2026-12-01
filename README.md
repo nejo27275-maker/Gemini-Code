@@ -98,6 +98,8 @@ qualquer PC/Linux com Node.js.
   "network error" quando o Termux fecha no meio de uma resposta.
 - **O navegador do agente e o print:** um site parado é "nada está rodando nesse endereço", não "Bloqueado", e nenhum
   print sai de uma página de erro.
+- **A chave do Gemini de outro tamanho:** a versão web aceita "AIza" e de 20 a 100 caracteres (a sua correção), e a
+  chave colada no chat é achada em qualquer desses tamanhos.
 
 ## O que o leitor de tela e a voz usam, conferido — v0.81.0
 

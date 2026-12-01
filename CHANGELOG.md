@@ -26,6 +26,14 @@ Android fecha para poupar bateria) ou quando o gemini-code é aberto de novo.
     endereço loja.invalid não existe" ou "sem internet". Nenhum print sai de uma página de erro, e o agente não lê a
     página de erro do Chrome (em inglês);
   - **o que a regra barra** (a rede local, outro site no print) continua "Bloqueado", como antes.
+- **A chave do Gemini de outro tamanho (a sua correção, commit `879ca5f`, e o que faltava em volta dela):**
+  - **a sua correção:** a versão web recusava uma chave que não tivesse exatamente 39 caracteres. Agora aceita "AIza" e
+    de 20 a 100 letras, números, `_` e `-`;
+  - **a mensagem da página** da versão web ainda dizia "tem 39 letras e números"; agora é a mesma da sua correção;
+  - **a chave colada no chat:** a detecção também só achava chaves de 39. Uma chave de outro tamanho colada no chat
+    passava direto para a IA e para a conversa guardada. Agora ela é achada, e o gemini-code pergunta antes;
+  - **a varredura de segredos do projeto** (`npm run security:scan`) também pega esses tamanhos;
+  - **o teste da versão web** esperava a mensagem antiga e falhava. Foi ajustado, e agora confere chaves de 20 a 100.
 - **Os testes novos:**
   - o site parado com o app instalado: cada página vem do cache e mostra a faixa certa;
   - o mesmo site de volta, e um novo na mesma porta (outra chave);
