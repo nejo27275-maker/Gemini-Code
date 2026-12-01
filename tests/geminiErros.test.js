@@ -60,6 +60,10 @@ test('sem os detalhes (o erro do meio do streaming, um proxy): o motivo pela fra
   assert.equal(tipo(500, 'An internal error has occurred.'), 'ocupado');
   assert.equal(tipo(418, 'teapot'), 'outro');
   assert.equal(tipo(0, ''), 'outro');
+  // o status HTTP vence o nome do status do Google (um 404 com "UNAVAILABLE" é o modelo, não o Gemini ocupado)
+  assert.equal(E.lerErro({ status: 404, corpo: { error: { status: 'UNAVAILABLE', message: 'not found' } } }).tipo, 'modelo-sumiu');
+  assert.equal(E.lerErro({ status: 0, corpo: { error: { status: 'UNAVAILABLE', message: 'x' } } }).tipo, 'ocupado');
+  assert.equal(E.lerErro({ status: 400, corpo: { error: { status: 'UNAVAILABLE', message: 'x' } } }).tipo, 'outro');
   // o ocupado repete sozinho (quem chama escolhe a espera)
   assert.deepEqual([E.lerErro({ status: 503 }).repetir, E.lerErro({ status: 503 }).esperaMs], [true, 0]);
 });

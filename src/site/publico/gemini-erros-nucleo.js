@@ -179,10 +179,11 @@
     if (!tipo && (st === 429 || d.status === 'RESOURCE_EXHAUSTED')) tipo = limiteZero ? 'sem-cota' : doDia ? 'cota-do-dia' : (espera != null && espera <= MAX_ESPERA_S) || d.cotas.some((c) => /PerMinute/i.test(c.id)) ? 'cota-do-minuto' : 'cota';
     if (!tipo) for (const [re, t] of DA_FRASE) if (re.test(frase)) { tipo = t; break; }
     if (!tipo) {
-      if ([500, 502, 503, 504].includes(st) || d.status === 'UNAVAILABLE' || d.status === 'INTERNAL' || d.status === 'DEADLINE_EXCEEDED') tipo = 'ocupado';
-      else if (st === 404) tipo = 'modelo-sumiu';
+      // o status HTTP decide primeiro; o nome do status do Google ("UNAVAILABLE") só sem ele ou num 5xx
+      if (st === 404) tipo = 'modelo-sumiu';
       else if (st === 401) tipo = 'chave-invalida';
       else if (st === 403) tipo = 'sem-permissao';
+      else if ([500, 502, 503, 504].includes(st) || ((!st || st >= 500) && ['UNAVAILABLE', 'INTERNAL', 'DEADLINE_EXCEEDED'].includes(d.status))) tipo = 'ocupado';
       else tipo = 'outro';
     }
 
