@@ -96,7 +96,12 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   - com o proxy antigo (403 para tudo), o teste do app falha logo na primeira página, porque ela não vem do cache;
   - com o leitor antigo da resposta, ele falha no "caiu no meio da resposta".
 - **Ajustado:** `tests/design.test.js`, com a versão do APK.
-- **As suítes inteiras:** SUITES_AQUI
+- **As suítes inteiras:** 1686 testes no Node 22, no Node 24 e no fuso de São Paulo, já com o seu commit `879ca5f`.
+  - 1685 passam e nenhum falha.
+  - 1 é pulado: o da pasta sem permissão, que só vale fora do root.
+  - Os testes de navegador rodaram de verdade nas três, não foram pulados (o do app sem o servidor, o do navegador com
+    um site parado, o do print e a auditoria das páginas).
+  - O Node 20 não estava disponível neste ambiente.
 - **Os prints** no celular Android: a faixa no chat com o site parado (claro e escuro) e no "Meu dia" depois de o site
   ser aberto de novo.
 - **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
