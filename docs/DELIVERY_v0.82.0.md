@@ -50,7 +50,7 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   um servidor parado.
 - **O `print_site`:** "Parou: a página não carregou (... nada está rodando nesse endereço ...)", e nenhum print.
 
-## A chave do Gemini de outro tamanho (o commit `879ca5f`, de você)
+## A chave do Gemini de outro tamanho (o seu commit `879ca5f`)
 
 - **A sua correção** (`src/web/publico/web-nucleo.js`): a versão web aceitava só "AIza" e mais 35 (39 no total). Agora
   aceita "AIza" e de 20 a 100 de `[0-9A-Za-z_-]`, com a mensagem "formato de chave inválido: confira se você copiou a
@@ -110,6 +110,8 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   que mudou lá é a faixa em todas as páginas. A correção do proxy vale para o navegador do agente, o `print_site` e os
   testes.
 - **"Abrir o Termux"** usa o link de intent do Chrome do Android. Outro navegador pode não abrir o app.
+- **A chave do Gemini:** nenhuma chave de verdade foi usada nos testes. O intervalo de 20 a 100 é o da sua correção.
+  Quem diz se a chave vale é o Google: a versão web e o site perguntam a ele antes de guardar.
 - **O motivo** vem do que o proxy viu ao conectar. Um site que responde com erro (500, 404) não é "fora do ar" e
   aparece como a página dele.
 - **O Node 20** não estava disponível neste ambiente, e o CI do GitHub não roda (cobrança da conta).
