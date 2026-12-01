@@ -58,6 +58,18 @@ test('rodarUltra: sem cota para o pro, roda com o de sempre e avisa; depois de m
   await assert.rejects(U.rodarUltra({ pro: 'p', padrao: 'f', rodar: async () => { throw semCota; }, emitiu: () => true }), /limit: 0/, 'já mostrou texto: não repete');
   await assert.rejects(U.rodarUltra({ pro: 'p', padrao: 'f', rodar: async () => { throw semCota; }, parado: () => true }), /limit: 0/);
   await assert.rejects(U.rodarUltra({ pro: 'p', padrao: 'f', rodar: async () => { throw new Error('HTTP 500'); } }), /HTTP 500/, 'outro erro não troca de modelo');
+  // v0.83.0: a cota do dia do pro acabou (o erro de verdade de src/gemini.js): também roda com o de sempre, e avisa
+  const { erroDaApi } = require('../src/gemini');
+  const doDia = erroDaApi({ status: 429, model: 'gemini-3.6-pro', contexto: 'Erro ao chamar o modelo', data: { error: { status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded ... limit: 50. Please retry in 33s.', details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '50' }] }] } } });
+  assert.equal(U.cotaDoDia(doDia), true);
+  assert.equal(U.cotaDoDia(semCota), false);
+  const avisosDia = [];
+  const pedidosDia = [];
+  assert.equal(await U.rodarUltra({ pro: 'gemini-3.6-pro', padrao: 'gemini-3.6-flash', rodar: async (m) => { pedidosDia.push(m); if (m === 'gemini-3.6-pro') throw doDia; return 'ok'; }, avisar: (t) => avisosDia.push(t) }), 'ok');
+  assert.deepEqual(pedidosDia, ['gemini-3.6-pro', 'gemini-3.6-flash']);
+  assert.deepEqual(avisosDia, ['A cota do dia do gemini-3.6-pro acabou: usei o modelo de sempre, pensando no máximo.']);
+  await assert.rejects(U.rodarUltra({ pro: 'p', padrao: 'f', rodar: async () => { throw doDia; }, emitiu: () => true }), (e) => e === doDia, 'já mostrou texto: não repete');
   const sem = [];
   assert.equal(await U.rodarUltra({ pro: null, padrao: undefined, rodar: async (m) => { sem.push(m); return 'x'; } }), 'x');
   assert.deepEqual(sem, [undefined], 'sem o pro: o roteador escolhe');

@@ -76,10 +76,11 @@ test('o streaming: \\r\\n partido entre pedaços, várias linhas de data, [DONE]
   assert.ok(W.FIM_BLOQUEADO.has('SAFETY') && !W.FIM_BLOQUEADO.has('STOP') && !W.FIM_BLOQUEADO.has('MAX_TOKENS'));
 });
 
-test('os erros: o passageiro repete (com a espera pedida, até 60 s); "limit: 0", a chave ruim e o modelo sumido não; a mensagem sai limpa', () => {
+test('os erros: o passageiro repete (com a espera pedida, até 60 s); "limit: 0", a cota do dia, a chave ruim e o modelo sumido não; a mensagem sai limpa', () => {
   const ESC = String.fromCodePoint(27);
   const RLO = String.fromCodePoint(0x202e);
-  assert.deepEqual(W.classificarErro({ status: 503, corpo: { error: { message: 'overloaded' } } }), { repetir: true, esperaMs: 0, mensagem: 'o Gemini está ocupado' });
+  // v0.83.0: o motivo vem do núcleo comum (tests/geminiErros.test.js); aqui, o que a versão web faz com ele
+  assert.deepEqual(W.classificarErro({ status: 503, corpo: { error: { message: 'overloaded' } } }), { repetir: true, esperaMs: 0, tipo: 'ocupado', mensagem: 'o Gemini está ocupado agora (é do Google, não da sua chave)' });
   const espera = W.classificarErro({ status: 429, corpo: { error: { message: 'Quota exceeded', details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '12.4s' }] } } });
   assert.deepEqual([espera.repetir, espera.esperaMs], [true, 14000]);
   assert.equal(W.classificarErro({ status: 429, corpo: { error: { message: 'x' } }, retryAfter: '30' }).esperaMs, 31000);
@@ -92,7 +93,17 @@ test('os erros: o passageiro repete (com a espera pedida, até 60 s); "limit: 0"
   assert.equal(W.classificarErro({ status: 400, corpo: { error: { message: 'API key not valid. Please pass a valid API key.' } } }).chaveRuim, true);
   assert.equal(W.classificarErro({ status: 403, corpo: {} }).chaveRuim, true);
   assert.equal(W.classificarErro({ status: 404, corpo: { error: { message: 'models/x is not found' } } }).modeloSumiu, true);
-  assert.match(W.classificarErro({ status: 418, corpo: { error: { message: 'x'.repeat(500) } } }).mensagem, /HTTP 418\) \(o Google disse: x{200}\)$/);
+  assert.match(W.classificarErro({ status: 418, corpo: { error: { message: 'x'.repeat(500) } } }).mensagem, /^O Gemini respondeu com erro \(HTTP 418\)\. \(o Google disse: x{300}\)$/);
+  // a cota do dia: o Google pede "tente em 33 s", mas ela só volta à meia-noite do horário do Pacífico: não repete
+  const dia = W.classificarErro({ status: 429, corpo: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 50, model: gemini-3.6-pro. Please retry in 33s.', details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '50' }] },
+    { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '33s' }] } } });
+  assert.deepEqual([dia.repetir, dia.cotaDoDia, dia.tipo], [false, true, 'cota-do-dia']);
+  assert.match(dia.mensagem, /^A cota do dia desse modelo acabou\. Ela volta à meia-noite do horário do Pacífico/);
+  // a chave restrita a outras APIs: o motivo e onde guardar a nova
+  const restrita = W.classificarErro({ status: 403, corpo: { error: { message: 'Requests to this API generativelanguage.googleapis.com method x are blocked.', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_SERVICE_BLOCKED' }] } } });
+  assert.equal(restrita.chaveRuim, true);
+  assert.match(restrita.mensagem, /^A chave está restrita a outras APIs.*Generative Language API.*Guarde a nova na aba Chave\./);
   // continuar: o que já veio e o pedido para seguir
   assert.deepEqual(W.pedidoParaContinuar([{ role: 'user', parts: [{ text: 'a' }] }], 'meio'), [
     { role: 'user', parts: [{ text: 'a' }] }, { role: 'model', parts: [{ text: 'meio' }] }, { role: 'user', parts: [{ text: W.CONTINUAR }] },

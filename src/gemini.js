@@ -5,6 +5,8 @@
 
 const { loadConfig } = require('./config');
 const usage = require('./usage');
+// v0.83.0: o motivo de cada recusa do Google (o mesmo núcleo da versão web e do "Testar tudo")
+const GE = require('./site/publico/gemini-erros-nucleo');
 
 function exigirApiKey(cfg) {
   if (!cfg.apiKey) {
@@ -45,6 +47,8 @@ async function esperaDo429(res, max) {
   try { data = await res.clone().json(); } catch { /* corpo ilegível: sem tempo informado */ }
   const msg = String(data?.error?.message || '');
   if (/limit:\s*0\b/i.test(msg)) return null;
+  // v0.83.0: a cota do dia também não: o Google às vezes pede "tente em 33 s", mas ela só volta no dia seguinte
+  if (GE.lerErro({ status: 429, corpo: data, retryAfter: res.headers?.get?.('retry-after') }).tipo === 'cota-do-dia') return null;
   const s = extrairRetryDepois(data, res.headers?.get?.('retry-after'));
   if (s == null || s > max) return null;
   return Math.ceil(s) + 1;
@@ -130,10 +134,25 @@ function extrairRetryDepois(data, retryAfter) {
   return naMensagem ? Number(naMensagem[1]) : null;
 }
 
+// v0.83.0: onde trocar a chave e o modelo (o terminal e o site); o que houve e o que fazer vêm do núcleo comum
+const DICA_CHAVE = 'Troque a chave na página Chaves do site ou com: gemini-code config set-key';
+const DICA_MODELO = 'Para trocar o modelo: /model NOME no chat do terminal, ou gemini-code config set-model NOME';
+
 function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
-  const msgOriginal = data?.error?.message || (data && Object.keys(data).length ? JSON.stringify(data) : '') || statusText || '';
+  const lido = GE.lerErro({ status, corpo: data, retryAfter });
+  // v0.83.0: a frase do Google sem chave, token nem IP (uma conta suspensa vem com "api_key:AIza..." nela, e a
+  // restrição de IP cita o endereço da pessoa): ela vai para a tela, para a página e para os logs
+  const msgOriginal = GE.semChaves(data?.error?.message || (data && Object.keys(data).length ? JSON.stringify(data) : '') || statusText || '');
   const statusApi = data?.error?.status || '';
   const cabecalho = `[Gemini] ${contexto} (HTTP ${status}${statusApi ? ' ' + statusApi : ''}, modelo ${model})`;
+  // o motivo para quem chama (o site mostra `paraPessoa`, curto, e pede a chave de novo com `trocarChave`)
+  const marcar = (e) => {
+    e.status = status;
+    e.motivoGoogle = lido.tipo;
+    e.trocarChave = lido.trocarChave;
+    e.paraPessoa = GE.textoParaPessoa(lido, { chave: `${DICA_CHAVE}.`, modelo: `${DICA_MODELO}.` });
+    return e;
+  };
 
   if (status === 429 || statusApi === 'RESOURCE_EXHAUSTED') {
     const limiteZero = msgOriginal.match(/limit:\s*0\b/i);
@@ -143,8 +162,15 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
     const retrySeconds = extrairRetryDepois(data, retryAfter);
     const waitSeconds = retrySeconds == null ? null : Math.ceil(retrySeconds);
     let orientacao;
+    const doDia = lido.tipo === 'cota-do-dia';
 
-    if (limiteZero && /imagem/i.test(contexto)) {
+    if (doDia) {
+      // v0.83.0: a cota do dia (o plano grátis dá poucos pedidos por dia a cada modelo): o "tente em N s" do Google não
+      // vale para ela
+      orientacao =
+        `A cota do dia do modelo ${model} acabou. ${lido.oQueFazer}\n` +
+        `Não adianta repetir agora: mesmo quando o Google pede "tente em alguns segundos", a cota do dia só volta no horário acima. ${DICA_MODELO}\n`;
+    } else if (limiteZero && /imagem/i.test(contexto)) {
       // v0.52.0: no caso da imagem, o comando certo é outro (o modelo de imagem é separado do modelo do chat)
       orientacao =
         `O Google informou limit: 0: o modelo de imagem ${model} não tem cota liberada para a sua chave (no plano grátis, alguns modelos de imagem exigem faturamento ativo no projeto).\n` +
@@ -174,11 +200,11 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
       `Consulte https://ai.google.dev/gemini-api/docs/rate-limits e https://aistudio.google.com/ para verificar os limites do projeto.\n` +
       `Mensagem original: ${msgOriginal}`
     );
-    e.status = status;
     e.quotaExceeded = true;
-    if (waitSeconds != null) e.retryAfterSeconds = waitSeconds;
+    if (waitSeconds != null && !doDia) e.retryAfterSeconds = waitSeconds;
+    if (doDia) e.cotaDoDia = true;
     if (metricMatch) e.quotaMetric = metricMatch[1];
-    return e;
+    return marcar(e);
   }
   if (STATUS_TRANSITORIOS.has(status)) {
     const err = new Error(
@@ -187,15 +213,21 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
       `Mensagem original: ${msgOriginal}`
     );
     err.transitorio = true; // usado pelo fallbackModel (chatWithTools)
-    return err;
+    return marcar(err);
   }
-  if (status === 401 || status === 403) {
-    return new Error(`${cabecalho}: chave recusada ou sem permissão. Confira a chave (gemini-code config set-key) e se a API Gemini está habilitada no projeto.\nMensagem original: ${msgOriginal}`);
+  // v0.83.0: o motivo de verdade de cada recusa (antes, todo 401/403 era "chave recusada ou sem permissão"): a chave
+  // inválida ou vencida, restrita a outras APIs, a sites, a IPs ou a apps, a API desligada no projeto
+  if (lido.trocarChave) {
+    return marcar(new Error(`${cabecalho}: chave recusada — ${lido.titulo}. ${lido.oQueFazer} ${DICA_CHAVE}.\nMensagem original: ${msgOriginal}`));
   }
-  if (status === 404) {
-    return new Error(`${cabecalho}: modelo não encontrado ou não disponível pra contas novas (o Google desativa modelos antigos). Troque: gemini-code config set-model gemini-3.6-flash\nMensagem original: ${msgOriginal}`);
+  if (lido.tipo === 'modelo-sumiu') {
+    return marcar(new Error(`${cabecalho}: modelo não encontrado ou não disponível pra contas novas (o Google desativa modelos antigos). Troque: gemini-code config set-model gemini-3.6-flash\nMensagem original: ${msgOriginal}`));
   }
-  return new Error(`${cabecalho}: ${msgOriginal}`);
+  if (lido.tipo !== 'outro') {
+    // a conta suspensa, o faturamento, a região, o plano grátis fora do país, a conversa grande demais
+    return marcar(new Error(`${cabecalho}: ${lido.titulo}. ${lido.oQueFazer}\nMensagem original: ${msgOriginal}`));
+  }
+  return marcar(new Error(`${cabecalho}: ${msgOriginal}`));
 }
 
 /**

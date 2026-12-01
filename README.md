@@ -91,6 +91,15 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Cada recusa do Google com o motivo e o que fazer — v0.83.0
+
+- **O motivo de verdade:** a chave que não vale ou venceu, restrita a outras APIs, a sites, a IPs ou a apps, a API
+  desligada no projeto, a conta suspensa, a região, a conversa grande demais. Cada uma com o conserto.
+- **A cota do dia:** o gemini-code diz a hora em que ela volta e não fica tentando de novo; o Ultra cai para o modelo de
+  sempre.
+- **O mesmo texto** no site, no terminal, na versão web, no "Testar tudo" e na página Chaves, sem a chave nem o IP que o
+  Google às vezes põe na frase dele.
+
 ## O site fora do ar ou aberto de novo: um aviso claro — v0.82.0
 
 - **Em todas as páginas:** com o Termux fechado, uma faixa diz que o gemini-code não está rodando e qual comando abre

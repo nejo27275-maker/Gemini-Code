@@ -153,22 +153,36 @@ test('Gemini Code Web no navegador: a chave só de escrita, conversar (repetir, 
   assert.deepEqual(ps[1].corpo.generationConfig, { thinkingConfig: { thinkingLevel: 'high' }, maxOutputTokens: 65536 });
   assert.match(await texto(nav, 'estado'), /gemini-3\.6-pro não tem cota na sua chave: usei o gemini-3\.6-flash, pensando no máximo/);
   assert.match(await js(nav, 'document.querySelectorAll(".msg.ia .rodape")[1].textContent'), /gemini-3\.6-flash · ultra/);
+  // v0.83.0: a cota do dia do pro acabou (o Google pede "tente em 33 s", mas ela só volta à meia-noite do horário do
+  // Pacífico): sem esperar, cai para o flash e avisa
+  const antesDoDia = (await pedidos(nav)).length;
+  await fila(nav, { status: 429, corpo: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 50, model: gemini-3.6-pro. Please retry in 33s.', details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '50' }] },
+    { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '33s' }] } } }, { sse: ['Resposta do dia.'] });
+  const inicioDoDia = Date.now();
+  await enviar(nav, 'pensa de novo');
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 3', 30000);
+  assert.ok(Date.now() - inicioDoDia < 20000, 'não esperou os 33 s');
+  ps = (await pedidos(nav)).slice(antesDoDia).filter((p) => p.url.includes(':streamGenerateContent'));
+  assert.deepEqual(ps.map((p) => /models\/(gemini-3\.6-(?:pro|flash)):/.exec(p.url)[1]), ['gemini-3.6-pro', 'gemini-3.6-flash']);
+  assert.match(await texto(nav, 'estado'), /A cota do dia do gemini-3\.6-pro acabou: usei o gemini-3\.6-flash, pensando no máximo/);
   await clicar(nav, 'ultra');
 
   // 4) um erro que não passa sozinho: a resposta para, e o "Continuar" segue de onde parou
   await fila(nav, { sse: ['Começo da resposta'], cortar: true }, { status: 429, corpo: { error: { message: 'Resource exhausted' } } });
   await enviar(nav, 'explica devagar');
   await esperar(nav, '!document.getElementById("caixa-continuar").hidden', 30000);
-  assert.match(await texto(nav, 'erro-conversa'), /^Parou: muitos pedidos agora/);
+  // v0.83.0: a frase inteira, com o que fazer (o núcleo de erros comum)
+  assert.match(await texto(nav, 'erro-conversa'), /^Parou\. A cota da sua chave acabou por agora\. Espere um pouco e tente de novo/);
   await fila(nav, { sse: [', e o fim.'] });
   await clicar(nav, 'btn-continuar');
-  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 3', 30000);
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg.ia .corpo")[2].innerText.trim()'), 'Começo da resposta, e o fim.');
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 4', 30000);
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg.ia .corpo")[3].innerText.trim()'), 'Começo da resposta, e o fim.');
   assert.equal(await visivel(nav, 'caixa-continuar'), false);
   // recarregando, a conversa volta (do armazenamento deste navegador)
   await js(nav, 'window.__paginaAntiga = true; location.reload()');
-  await esperar(nav, '!window.__paginaAntiga && document.querySelectorAll(".msg.ia").length === 3');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg.voce").length'), 3);
+  await esperar(nav, '!window.__paginaAntiga && document.querySelectorAll(".msg.ia").length === 4');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg.voce").length'), 4);
 
   // 5) criar site: a prévia roda o código isolada (sem o armazenamento do app, sem rede); pedir mudança e voltar
   await js(nav, 'document.querySelector(".aba[data-aba=site]").click()');
@@ -199,7 +213,7 @@ test('Gemini Code Web no navegador: a chave só de escrita, conversar (repetir, 
   await js(nav, 'document.querySelector(".aba[data-aba=conversa]").click()');
   await fila(nav, { sse: ['ok'] });
   await enviar(nav, 'oi');
-  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 4', 30000);
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 5', 30000);
   assert.deepEqual((await pedidos(nav)).at(-1).corpo.safetySettings, Seg.configDeSeguranca('familia'));
 
   // 7) apagar a chave: dois toques; depois, nada guardado

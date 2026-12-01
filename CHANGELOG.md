@@ -1,3 +1,41 @@
+## 0.83.0 — cada recusa do Google com o motivo e o que fazer
+
+Você pediu para melhorar ainda mais. O seu último commit foi sobre a chave do Gemini, então desta vez o foco foi o que
+o gemini-code diz quando o Google recusa um pedido.
+
+- **O motivo de verdade:** antes, todo 403 virava "chave recusada ou sem permissão". Agora o gemini-code lê o motivo
+  que o Google manda junto do erro e diz o que fazer:
+  - **a chave não vale ou venceu:** criar outra em aistudio.google.com/apikey;
+  - **a chave restrita a outras APIs** (quem cria a chave no Google Cloud e marca só algumas): incluir a "Generative
+    Language API" na lista dela;
+  - **a chave restrita a sites, a IPs ou a apps:** tirar a restrição. Os pedidos do gemini-code não levam o endereço de
+    um site, e o IP do celular muda entre o Wi-Fi e o 4G;
+  - **a API do Gemini desligada no projeto da chave:** ligar, com o link que o próprio Google manda, ou criar a chave
+    no AI Studio, que já vem com ela ligada;
+  - **outros casos:**
+    - o projeto ou a conta suspensos;
+    - o faturamento que falta;
+    - a região bloqueada (uma VPN muda a região);
+    - o plano grátis fora do país;
+    - a conversa grande demais para o modelo.
+- **A cota do dia:**
+  - **antes:** quando ela acaba, o Google às vezes pede "tente em 33 s". A versão web tentava de novo e dizia "a cota
+    por minuto acabou", e o terminal mandava esperar os segundos;
+  - **agora:** o gemini-code diz que é a do dia e a hora em que ela volta, a meia-noite do horário do Pacífico (5h em
+    Brasília de novembro a março, 4h no resto do ano);
+  - **o Ultra** cai para o modelo de sempre, como já fazia com o "limit: 0".
+- **O mesmo texto em todo lugar:** o chat e a voz do site, o terminal, a versão web, o "Testar tudo" e a página Chaves
+  (ao conferir uma chave nova) leem o erro pelo mesmo núcleo. No site, a mensagem é curta, sem o cabeçalho técnico do
+  terminal, e o campo da chave só aparece de novo quando o problema é a chave.
+- **Nada de chave nem IP no texto:** quando o Google suspende uma conta, a frase dele traz a chave ("api_key:AIza...").
+  A da restrição de IP traz o seu endereço. Os dois saem trocados por [chave] e [seu IP], na tela, na página e nos
+  registros.
+- **Os testes:**
+  - os erros nos formatos que o Google devolve: cada motivo, a cota do dia e a do minuto, a hora da volta (no fuso de
+    São Paulo, 5h e 4h), a limpeza da chave e do IP, e entradas estranhas;
+  - o terminal, o site, a página Chaves, o "Testar tudo" e o Ultra;
+  - a versão web num Chromium de verdade: com a cota do dia do pro acabada, ela cai para o flash sem esperar os 33 s.
+
 ## 0.82.0 — o site fora do ar ou aberto de novo: um aviso claro em todas as páginas
 
 Você pediu para continuar e melhorar ainda mais. Desta vez, o que acontece com a página aberta quando o Termux fecha (o

@@ -185,7 +185,15 @@ function chavesPadrao() {
         headers: { 'x-goog-api-key': chave }, signal: AbortSignal.timeout(15000), redirect: 'error',
       });
       if (res.ok) return true;
-      if (res.status === 400 || res.status === 401 || res.status === 403) throw Object.assign(new Error('chave recusada'), { recusada: true });
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        // v0.83.0: o motivo de verdade (a chave restrita a outras APIs, a sites, a API desligada no projeto...), não só
+        // "recusada"; a frase do Google vem sem chave nem IP
+        let corpo = null;
+        try { corpo = await res.json(); } catch { /* sem corpo: fica o motivo pelo status */ }
+        const GE = require('./publico/gemini-erros-nucleo');
+        const lido = GE.lerErro({ status: res.status, corpo });
+        throw Object.assign(new Error('chave recusada'), { recusada: true, motivo: GE.textoParaPessoa(lido) });
+      }
       return false; // 429, 5xx: não deu para conferir agora
     },
     salvar(chave) { config().saveConfig({ apiKey: chave }); },
@@ -2020,7 +2028,7 @@ function criarServidorSite({
     let conferida;
     try {
       try { conferida = Boolean(await chaves.validar(chave)); } catch (err) {
-        if (err && err.recusada) return json(res, 400, { erro: 'o Gemini recusou essa chave: confira se copiou inteira (aistudio.google.com/apikey)' });
+        if (err && err.recusada) return json(res, 400, { erro: err.motivo ? `o Gemini recusou essa chave. ${err.motivo}` : 'o Gemini recusou essa chave: confira se copiou inteira (aistudio.google.com/apikey)' });
         conferida = false; // sem internet agora: salva sem conferir (a primeira conversa confere)
       }
       chaves.salvar(chave);
@@ -2357,7 +2365,9 @@ function criarServidorSite({
         const guardada = guardarConversa(escritoParaLog || 'Conversa');
         if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }
-      enviar({ tipo: 'erro', texto: `Erro: ${msg}`, ...(erroDeChave(msg) ? { chave: true } : {}), ...(parcial ? { continuar: true } : {}) });
+      // v0.83.0: o erro do Gemini vem com a frase curta para a pessoa (o que houve e o que fazer) e diz se é a chave
+      const paraPessoa = e && typeof e.paraPessoa === 'string' && e.paraPessoa ? e.paraPessoa : msg;
+      enviar({ tipo: 'erro', texto: `Erro: ${paraPessoa}`, ...((e && e.trocarChave) || erroDeChave(msg) ? { chave: true } : {}), ...(parcial ? { continuar: true } : {}) });
     } finally {
       terminou = true;
       andamento = null;

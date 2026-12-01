@@ -10,9 +10,10 @@
  *     chave de volta (nem para o dono);
  *   - o criador de site: as regras e o HTML tirado da resposta. */
 (function (raiz, fabrica) {
-  if (typeof module === 'object' && module.exports) module.exports = fabrica();
-  else raiz.GeminiWeb = fabrica();
-})(typeof self !== 'undefined' ? self : this, function () {
+  // v0.83.0: os erros do Gemini vêm do núcleo comum (o mesmo do site e do terminal)
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'));
+  else raiz.GeminiWeb = fabrica(raiz.GeminiErros);
+})(typeof self !== 'undefined' ? self : this, function (E) {
   'use strict';
 
   const API = 'https://generativelanguage.googleapis.com/v1beta';
@@ -129,39 +130,23 @@
   // ---------------------------------------------------------------------------
   // Os erros: o que tenta de novo sozinho, e o que vira um texto claro
   // ---------------------------------------------------------------------------
-  function segundosDe(valor) {
-    if (typeof valor === 'number' && Number.isFinite(valor) && valor >= 0) return valor;
-    const m = /^(\d+(?:\.\d+)?)s?$/.exec(String(valor || '').trim());
-    return m ? Number(m[1]) : null;
-  }
-  function esperaPedida(corpo, retryAfter) {
-    const detalhes = corpo && corpo.error && Array.isArray(corpo.error.details) ? corpo.error.details : [];
-    for (const d of detalhes) if (d && d.retryDelay != null) { const s = segundosDe(d.retryDelay); if (s != null) return s; }
-    const h = segundosDe(retryAfter);
-    if (h != null) return h;
-    const m = /retry\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*s/i.exec(String((corpo && corpo.error && corpo.error.message) || ''));
-    return m ? Number(m[1]) : null;
-  }
-  const limpo = (t, max) => Array.from(String(t || ''), (c) => { const cp = c.codePointAt(0); return cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) ? ' ' : c; }).join('').replace(/\s+/g, ' ').trim().slice(0, max);
-
   /**
-   * Um erro do Gemini -> { repetir, esperaMs, mensagem, limiteZero?, chaveRuim?, modeloSumiu? }. A mensagem original do
-   * Google vai junto, curta e limpa (ela nunca traz a chave).
+   * Um erro do Gemini -> { repetir, esperaMs, mensagem, tipo, limiteZero?, cotaDoDia?, chaveRuim?, modeloSumiu? }.
+   * v0.83.0: o motivo vem de gemini-erros-nucleo.js (o mesmo do site e do terminal): o `reason` que o Google manda nos
+   * detalhes, a cota que estourou (a do minuto ou a do dia) e a frase dele, sem chave nem IP. A cota do dia não repete
+   * sozinha (o Google às vezes pede "tente em 33 s", mas ela só volta à meia-noite do horário do Pacífico).
    */
-  function classificarErro({ status, corpo, retryAfter } = {}) {
-    const original = limpo(corpo && corpo.error && corpo.error.message, 200);
-    const com = (texto) => (original ? `${texto} (o Google disse: ${original})` : texto);
-    if (status === 429) {
-      if (/limit:\s*0\b/i.test(original)) return { repetir: false, limiteZero: true, mensagem: com('esse modelo não tem cota na sua chave (o plano grátis não inclui)') };
-      const s = esperaPedida(corpo, retryAfter);
-      if (s != null && s <= 60) return { repetir: true, esperaMs: (Math.ceil(s) + 1) * 1000, mensagem: 'a cota por minuto da sua chave acabou' };
-      return { repetir: false, mensagem: com('muitos pedidos agora (a cota da sua chave): espere um pouco e toque em Continuar') };
-    }
-    if ([500, 502, 503, 504].includes(status)) return { repetir: true, esperaMs: 0, mensagem: 'o Gemini está ocupado' };
-    if (status === 400 && /api key not valid|api_key_invalid/i.test(original)) return { repetir: false, chaveRuim: true, mensagem: 'a chave não vale: confira em aistudio.google.com/apikey e guarde de novo na aba Chave' };
-    if (status === 401 || status === 403) return { repetir: false, chaveRuim: true, mensagem: com('o Google negou a chave') };
-    if (status === 404) return { repetir: false, modeloSumiu: true, mensagem: com('esse modelo não existe mais para a sua chave') };
-    return { repetir: false, mensagem: com(`o Gemini respondeu com erro (HTTP ${Number(status) || '?'})`) };
+  function classificarErro({ status, corpo, retryAfter, agora } = {}) {
+    const r = E.lerErro({ status, corpo, retryAfter, agora });
+    return {
+      repetir: r.repetir, esperaMs: r.esperaMs, tipo: r.tipo,
+      // o que repete vira "<isto>: tentando de novo em N s"; o resto é a frase inteira, com o que fazer
+      mensagem: r.repetir ? r.titulo : E.textoParaPessoa(r, { chave: 'Guarde a nova na aba Chave.' }),
+      ...(r.tipo === 'sem-cota' ? { limiteZero: true } : {}),
+      ...(r.tipo === 'cota-do-dia' ? { cotaDoDia: true } : {}),
+      ...(r.trocarChave ? { chaveRuim: true } : {}),
+      ...(r.tipo === 'modelo-sumiu' ? { modeloSumiu: true } : {}),
+    };
   }
 
   /** O histórico para continuar uma resposta cortada: o que já veio, e o pedido para seguir dali. */
@@ -376,7 +361,7 @@
 
   return {
     API, CHAVE_OK, MODELO_OK, PADRAO, ESPERAS_MS, MAX_CONTINUACOES, MAX_HTML, MAX_SAIDA_ULTRA, CONTINUAR, REGRAS_DO_CRIADOR, FIM_BLOQUEADO,
-    escolherModelos, pensamentoPara, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, esperaPedida, classificarErro,
+    escolherModelos, pensamentoPara, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, classificarErro,
     pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA,
   };
 });

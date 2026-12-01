@@ -28,6 +28,8 @@
   const Sg = window.GeminiSegredos; // v0.75.0: reconhecer uma chave colada (a string do MongoDB, um token)
   const G = window.GeminiSite;
   const $ = (id) => document.getElementById(id);
+  // v0.83.0: uma frase de erro com a primeira letra maiúscula e o ponto final (as do núcleo de erros já vêm com ponto)
+  const frase = (t) => { const s = String(t || '').trim(); const c = s.charAt(0).toUpperCase() + s.slice(1); return /[.!?)…]$/.test(c) ? c : `${c}.`; };
   const criar = (tag, classe, texto) => {
     const e = document.createElement(tag);
     if (classe) e.className = classe;
@@ -254,9 +256,12 @@
         if (e && (e.semChave || e.trancado)) { soltar(); return { texto, modelo, erro: e.message, semChave: Boolean(e.semChave), trancado: Boolean(e.trancado) }; }
         const c = (e && e.classe) || { repetir: false, mensagem: String((e && e.message) || e) };
         if (texto.length > antes) tentativas = 0; // andou: as tentativas recomeçam
-        if (c.limiteZero && ultra && !texto && !trocouModelo && modelo !== escolhida.normal) {
+        // v0.83.0: também quando a cota do dia do pro acaba (o plano grátis dá poucos pedidos por dia a ele)
+        if ((c.limiteZero || c.cotaDoDia) && ultra && !texto && !trocouModelo && modelo !== escolhida.normal) {
           trocouModelo = true;
-          aviso = `O ${modelo} não tem cota na sua chave: usei o ${escolhida.normal}, pensando no máximo.`;
+          aviso = c.cotaDoDia
+            ? `A cota do dia do ${modelo} acabou: usei o ${escolhida.normal}, pensando no máximo.`
+            : `O ${modelo} não tem cota na sua chave: usei o ${escolhida.normal}, pensando no máximo.`;
           modelo = escolhida.normal;
           aoEstado(aviso);
           continue;
@@ -438,7 +443,7 @@
     if (r.semChave || r.chaveRuim) mostrarSemChave(true);
     if (r.erro && r.pendente) {
       pendente = { parcial: r.texto, ultra, bolha: alvo };
-      $('erro-conversa').textContent = `Parou: ${r.erro}.`;
+      $('erro-conversa').textContent = `Parou. ${frase(r.erro)}`;
       $('caixa-continuar').hidden = false;
       if (!r.texto) alvo.div.remove();
       return;
@@ -447,7 +452,7 @@
       conversa.push({ role: 'model', parts: [{ text: r.texto }], modelo: r.modelo });
       preencherResposta(alvo.div, alvo.corpo, r.texto, r.modelo + (ultra ? ' · ultra' : ''));
     } else alvo.div.remove();
-    if (r.erro) status(r.erro, true);
+    if (r.erro) status(frase(r.erro), true);
     else if (r.parado) status('Resposta parada.');
     else status('');
     await guardarConversa();
@@ -586,13 +591,13 @@
     if (r.semChave || r.chaveRuim) mostrarSemChave(true);
     if (r.erro && r.pendente) {
       pendenteSite = { base, parcial: r.texto, ultra };
-      $('site-erro').textContent = `Parou: ${r.erro}.`;
+      $('site-erro').textContent = `Parou. ${frase(r.erro)}`;
       $('site-caixa-continuar').hidden = false;
       estadoDoSite('');
       return;
     }
     if (r.parado) { estadoDoSite('Parado.'); return; }
-    if (r.erro) { estadoDoSite(''); status(r.erro, true); return; }
+    if (r.erro) { estadoDoSite(''); status(frase(r.erro), true); return; }
     const html = W.extrairHtml(Seg.semMarcaEncerrar(r.texto));
     if (!html) { estadoDoSite('Não veio um site: tente descrever de outro jeito.'); return; }
     versoes.push(html);
@@ -699,7 +704,7 @@
       conferida = true;
     } catch (e) {
       const c = e && e.classe;
-      if (c && c.chaveRuim) { $('btn-guardar-chave').disabled = false; status(`O Google recusou essa chave: ${c.mensagem}.`, true); return; }
+      if (c && c.chaveRuim) { $('btn-guardar-chave').disabled = false; status(`O Google recusou essa chave. ${c.mensagem}`, true); return; }
     }
     try {
       await cofre.guardarChave(t);

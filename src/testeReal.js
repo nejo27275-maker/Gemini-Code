@@ -68,28 +68,34 @@ async function pedirGemini(fetchFn, caminho, { chave, corpo = null, prazoMs = PR
   return { status: Number(r.status) || 0, ok: Boolean(r.ok), json: json && typeof json === 'object' ? json : {} };
 }
 
-/** O erro do Gemini em texto nosso (a frase do Google vai junto só quando ajuda, limpa e curta). */
+/**
+ * O erro do Gemini em texto nosso (a frase do Google vai junto só quando ajuda, limpa e curta). v0.83.0: o motivo vem
+ * do núcleo comum (src/site/publico/gemini-erros-nucleo.js, o mesmo do chat e da versão web): a chave restrita a outras
+ * APIs, a sites ou a IPs, a API desligada no projeto, a conta suspensa e a cota do dia têm texto e conserto próprios.
+ */
 function erroDoGemini({ status, json }, { modelo = '' } = {}) {
-  const e = json && json.error && typeof json.error === 'object' ? json.error : {};
-  const bruto = String(e.message || '');
-  const razoes = (Array.isArray(e.details) ? e.details : []).map((x) => String((x && x.reason) || '')).join(' ');
-  const original = limpo(bruto, 160);
+  const GE = require('./site/publico/gemini-erros-nucleo');
+  const lido = GE.lerErro({ status, corpo: json });
+  const original = limpo(lido.original, 160);
   const disse = original ? ` (o Google disse: "${original}")` : '';
   const sobre = modelo ? ` o ${modelo}` : ' esse modelo';
-  if (status === 429 && /limit:\s*0\b/i.test(bruto)) {
-    return { semCota: true, estado: 'falhou', texto: `sem cota para${sobre} na sua chave (o plano grátis não inclui)` };
+  const doModelo = modelo ? ` do ${modelo}` : ' desse modelo';
+  switch (lido.tipo) {
+    case 'sem-cota': return { semCota: true, estado: 'falhou', texto: `sem cota para${sobre} na sua chave (o plano grátis não inclui)` };
+    case 'cota-do-dia': return { cotaDoDia: true, estado: 'falhou', texto: `a cota do dia${doModelo} acabou`, dica: lido.oQueFazer };
+    case 'cota-do-minuto': return { estado: 'falhou', texto: 'a cota por minuto da sua chave acabou', dica: 'espere um minuto e teste de novo' };
+    case 'cota': return { estado: 'falhou', texto: 'a cota da sua chave acabou por agora (pedidos demais por minuto ou por dia)', dica: 'espere um pouco e teste de novo' };
+    case 'chave-invalida': return { chaveRuim: true, estado: 'falhou', texto: 'o Google recusou a chave (não vale)', dica: DICA_CHAVE };
+    case 'chave-vencida': return { chaveRuim: true, estado: 'falhou', texto: 'o Google recusou a chave (venceu)', dica: DICA_CHAVE };
+    case 'sem-permissao': return { chaveRuim: true, estado: 'falhou', texto: `o Google negou a chave${disse}`, dica: DICA_CHAVE };
+    case 'regiao': return { estado: 'falhou', texto: `o Google não libera a API do Gemini na região de onde o pedido saiu${disse}`, dica: 'uma VPN ligada muda a região: desligue e teste de novo' };
+    case 'modelo-sumiu': return { estado: 'falhou', texto: `${sobre.trim()} não existe ou não está liberado para a sua chave`, dica: 'veja os liberados com: gemini-code models (e troque com: gemini-code config set-model NOME)' };
+    case 'ocupado': return { estado: 'falhou', texto: `o Gemini está ocupado ou fora do ar agora (HTTP ${status || '?'})`, dica: 'tente de novo daqui a pouco' };
+    case 'outro': return { estado: 'falhou', texto: `o Gemini respondeu com erro (HTTP ${status || '?'})${disse}` };
+    default:
+      // a chave restrita (a outras APIs, a sites, a IPs, a apps), a API desligada, a conta suspensa, o faturamento...
+      return { ...(lido.trocarChave ? { chaveRuim: true } : {}), estado: 'falhou', texto: `${lido.titulo}${disse}`, dica: lido.oQueFazer };
   }
-  if (status === 429) return { estado: 'falhou', texto: 'a cota da sua chave acabou por agora (pedidos demais por minuto ou por dia)', dica: 'espere um pouco e teste de novo' };
-  if (status === 400 && /API_KEY_INVALID|API_KEY_EXPIRED|api key (?:not valid|expired)/i.test(`${razoes} ${bruto}`)) {
-    return { chaveRuim: true, estado: 'falhou', texto: 'o Google recusou a chave (não vale ou expirou)', dica: DICA_CHAVE };
-  }
-  if (status === 400 && /location is not supported/i.test(bruto)) {
-    return { estado: 'falhou', texto: `o Google não libera a API do Gemini na região de onde o pedido saiu${disse}`, dica: 'uma VPN ligada muda a região: desligue e teste de novo' };
-  }
-  if (status === 401 || status === 403) return { chaveRuim: true, estado: 'falhou', texto: `o Google negou a chave${disse}`, dica: DICA_CHAVE };
-  if (status === 404) return { estado: 'falhou', texto: `${sobre.trim()} não existe ou não está liberado para a sua chave`, dica: 'veja os liberados com: gemini-code models (e troque com: gemini-code config set-model NOME)' };
-  if (status >= 500) return { estado: 'falhou', texto: `o Gemini está ocupado ou fora do ar agora (HTTP ${status})`, dica: 'tente de novo daqui a pouco' };
-  return { estado: 'falhou', texto: `o Gemini respondeu com erro (HTTP ${status || '?'})${disse}` };
 }
 
 /** Uma resposta curtinha (o pedido mínimo: "ok"). @returns {{ ms, texto, motivo } | { erro }} */
@@ -172,6 +178,9 @@ async function testarGemini(d, cfg, o, anotar) {
     const g = await gerar(d, chave, ultra);
     if (g.erro && g.erro.semCota) {
       anotar(resultado('aviso', 'Modo Ultra', `sem cota para o ${ultra} na sua chave (o plano grátis não inclui): o Ultra usa o modelo de sempre, pensando no máximo`));
+    } else if (g.erro && g.erro.cotaDoDia) {
+      // v0.83.0: até a cota do dia voltar, o Ultra cai para o modelo de sempre (como na conversa)
+      anotar(resultado('aviso', 'Modo Ultra', `a cota do dia do ${ultra} acabou: até ela voltar, o Ultra usa o modelo de sempre, pensando no máximo`, g.erro.dica));
     } else if (g.erro) anotar(resultado(g.erro.estado, 'Modo Ultra', comNome(ultra, g.erro.texto), g.erro.dica));
     else anotar(resultado(g.texto ? 'ok' : 'aviso', 'Modo Ultra', g.texto ? `${ultra} respondeu em ${segundos(g.ms)}` : `${ultra} respondeu sem texto${g.motivo ? ` (${g.motivo})` : ''}`));
   }

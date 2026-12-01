@@ -155,6 +155,28 @@ test('uma conversa por vez (409); erro do agente vira evento de erro, e a próxi
   assert.equal(eventos(await api(porta, '/api/conversa', { texto: 'y' })).find((e) => e.tipo === 'resposta').texto, 'ok');
 });
 
+test('v0.83.0: o erro do Gemini chega à página com a frase curta (o que houve e o que fazer) e pede a chave só quando é a chave', async () => {
+  const { erroDaApi } = require('../src/gemini');
+  const restrita = { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.StreamGenerateContent are blocked.', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_SERVICE_BLOCKED' }] } };
+  const dia = { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded ... limit: 50. Please retry in 33s.', details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '50' }] },
+    { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '33s' }] } };
+  let vez = 0;
+  const { porta } = await subir({
+    conversar: async () => {
+      vez++;
+      throw erroDaApi({ status: vez === 1 ? 403 : 429, data: vez === 1 ? restrita : dia, model: 'gemini-3.6-flash', contexto: 'Erro ao chamar o modelo (streaming)' });
+    },
+  });
+  const e1 = eventos(await api(porta, '/api/conversa', { texto: 'oi' })).find((e) => e.tipo === 'erro');
+  assert.match(e1.texto, /^Erro: A chave está restrita a outras APIs, e a do Gemini não está na lista\. .*Generative Language API.*página Chaves/);
+  assert.doesNotMatch(e1.texto, /\[Gemini\]|Mensagem original|HTTP 403/, 'sem o cabeçalho técnico do terminal');
+  assert.equal(e1.chave, true, 'a página mostra de novo o campo da chave');
+  const e2 = eventos(await api(porta, '/api/conversa', { texto: 'oi' })).find((e) => e.tipo === 'erro');
+  assert.match(e2.texto, /^Erro: A cota do dia desse modelo acabou\. Ela volta à meia-noite do horário do Pacífico/);
+  assert.equal(e2.chave, undefined, 'a cota não é a chave');
+});
+
 /** Lê os eventos conforme chegam (para responder uma pergunta no meio da conversa). */
 function conversaAoVivo(porta, texto, aoEvento) {
   return new Promise((resolve, reject) => {

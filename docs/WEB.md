@@ -63,12 +63,16 @@ vê a chave de ninguém.
 - O pensamento vai no máximo: nos Gemini 3 em diante, `thinkingLevel: high`; nos 2.5, um orçamento de 32768 (pro) ou
   24576 (flash).
 - A resposta pode ser bem maior (até 65536 tokens, ou o limite do modelo).
-- **Sem cota para o pro** (o "limit: 0" do plano grátis): ele responde com o modelo de sempre, ainda pensando no
-  máximo, e avisa.
+- **Sem cota para o pro** (o "limit: 0" do plano grátis) ou **com a cota do dia dele acabada** (v0.83.0): ele responde
+  com o modelo de sempre, ainda pensando no máximo, e avisa.
 
 ### Continuar depois de um erro (web)
 
 - **Um erro passageiro** (o Gemini ocupado, a cota por minuto) é repetido sozinho, com espera, até algumas vezes.
+- **A cota do dia** (v0.83.0) não é repetida, mesmo quando o Google pede "tente em 33 s": ela só volta à meia-noite do
+  horário do Pacífico, e a mensagem diz a hora daqui.
+- **Uma recusa do Google** (v0.83.0) vem com o motivo e o que fazer: a chave que não vale ou venceu, restrita a outras
+  APIs, a sites ou a IPs, a API desligada no projeto, a conta suspensa, a região.
 - **Uma resposta longa** que bate no limite de tamanho continua sozinha de onde parou.
 - **Se mesmo assim parar**, o que já veio fica na tela e aparece o botão **Continuar**.
 
