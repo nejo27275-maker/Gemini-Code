@@ -86,24 +86,40 @@ function isGitCredentialConfig(p) {
   });
 }
 
+// v0.84.0 (do ramo cyber-external-benchmarks): nomes comuns de arquivos e pastas que costumam guardar credenciais
+// ou chaves privadas. Os .env de exemplo (.env.example, .env.sample, .env.template...) ficam de fora: só têm os nomes
+// das chaves, e o modelo precisa deles para saber o que o projeto usa.
+const NOMES_DE_SEGREDO = /^(?:\.env(?:\..*)?|\.gitconfig|\.git-credentials|\.npmrc|\.pypirc|\.netrc|\.aws|\.ssh|\.gnupg|credentials(?:\..*)?|secrets(?:\..*)?|id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|p12|pfx|jks|keystore))$/i;
+const ENV_DE_EXEMPLO = /^\.env\.(?:example|sample|template|dist|tpl|modelo|exemplo)$/i;
+const isSecretName = (nome) => typeof nome === 'string' && NOMES_DE_SEGREDO.test(nome) && !ENV_DE_EXEMPLO.test(nome);
+
 /** O modelo não pode GRAVAR (config, MCP, tokens, agentes pessoais ou metadados/credenciais do Git). */
 const isProtected = (p) =>
   bateCom(PROTECTED_PATHS, p) ||
   dentroDePastaProtegida(p) ||
   arquivoQueRodaNoGit(p) ||
   isGitCredentialConfig(p);
-/** O modelo não pode nem LER API keys, segredos de MCP, tokens ou credenciais locais do Git. */
-const isSecret = (p) =>
+/**
+ * Os segredos do próprio gemini-code (API key, segredos de MCP, tokens, as pastas secretas) e as credenciais do Git.
+ * É o que o código do gemini-code nunca abre ao procurar as chaves de um projeto (src/chavesDoProjeto.js), que lê
+ * os .env da pessoa só para levar os valores direto ao cofre.
+ */
+const isSecretDoGemini = (p) =>
   bateCom(SECRET_PATHS, p) ||
   dentroDePastaProtegida(p, SECRET_DIRS) ||
   isGitCredentialConfig(p);
+/** O modelo não pode nem LER: os segredos do gemini-code e, pelo nome, os arquivos que costumam guardar chaves. */
+const isSecret = (p) =>
+  isSecretDoGemini(p) ||
+  isSecretName(path.basename(String(p))) ||
+  isSecretName(path.basename(caminhoReal(String(p))));
 
 /**
  * Para varreduras (search_files): calcula UMA vez os inodes dos segredos que existem e
  * compara com o stat de cada arquivo (stat segue links, então pega symlink e hard link).
  * Sem inode (alguns sistemas de arquivos), cai na comparação completa.
  */
-function verificadorDeSegredos() {
+function verificadorDeSegredos({ porNome = true } = {}) {
   const inodes = new Set();
   for (const p of SECRET_PATHS) {
     try { const s = fs.statSync(p); if (s.ino) inodes.add(`${s.dev}:${s.ino}`); } catch { /* não existe */ }
@@ -112,8 +128,10 @@ function verificadorDeSegredos() {
   const pastas = SECRET_DIRS.map((d) => caminhoReal(d));
   for (const k of inodesDasPastas(pastas)) inodes.add(k);
   const naPasta = (arquivo) => { const r = path.resolve(arquivo); return pastas.some((d) => r === d || r.startsWith(d + path.sep)); };
-  return (arquivo, stat) => naPasta(arquivo) || isGitCredentialConfig(arquivo)
-    || (stat && stat.ino ? inodes.has(`${stat.dev}:${stat.ino}`) : isSecret(arquivo));
+  // v0.84.0: pelo nome também (.env, chave privada...), menos para quem só procura nomes de chaves (porNome: false)
+  const peloNome = (arquivo) => porNome && (isSecretName(path.basename(arquivo)) || isSecretName(path.basename(caminhoReal(arquivo))));
+  return (arquivo, stat) => naPasta(arquivo) || isGitCredentialConfig(arquivo) || peloNome(arquivo)
+    || (stat && stat.ino ? inodes.has(`${stat.dev}:${stat.ino}`) : isSecretDoGemini(arquivo));
 }
 
 /**
@@ -208,11 +226,13 @@ async function confirmarForaDaArea(caminhos, { cfg, perguntar } = {}) {
 }
 
 const MSG_SEGREDO =
-  'Bloqueado: este arquivo (ou o destino deste link) guarda segredos locais (API key, segredos de MCP, token de acesso ou credenciais/configuração do Git) e não pode ser lido por ferramentas do modelo. ' +
-  'Para ver a configuração, peça ao usuário para rodar "gemini-code config show" (mostra mascarado).';
+  'Bloqueado: este arquivo (ou o destino deste link) guarda ou costuma guardar segredos (API key, segredos de MCP, ' +
+  'token de acesso, credenciais do Git, um .env ou uma chave privada) e não pode ser lido por ferramentas do modelo. ' +
+  'Para ver a configuração do gemini-code, peça ao usuário para rodar "gemini-code config show" (mostra mascarado); ' +
+  'para as chaves de um .env, use pedir_segredo com "todas" (o valor vai do arquivo para o cofre, sem passar pela IA).';
 
 module.exports = {
-  caminhoReal, mesmoInode, isProtected, isSecret, dentroDePastaProtegida, verificadorDeSegredos, foraDoProjetoParaConvidado, destinoPngNovo,
-  isGitCredentialConfig,
+  caminhoReal, mesmoInode, isProtected, isSecret, isSecretDoGemini, isSecretName, dentroDePastaProtegida,
+  verificadorDeSegredos, foraDoProjetoParaConvidado, destinoPngNovo, isGitCredentialConfig,
   arquivoQueRodaNoGit, foraDaAreaDeTrabalho, confirmarForaDaArea, MSG_SEGREDO, MSG_GIT,
 };

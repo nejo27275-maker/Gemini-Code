@@ -5,8 +5,11 @@
 Execute na raiz do repositório:
 
 ```bash
-npm run security:audit
+npm run security:defensive
 ```
+
+(Até a v0.84.0 este atalho se chamava `security:audit`, o mesmo nome do atalho de `gemini-code security audit .`; agora
+cada um tem o seu: `security:audit` é o `gemini-code security audit .` e `security:defensive` é este auditor.)
 
 Para gerar um relatório JSON:
 
@@ -36,6 +39,7 @@ Essas ferramentas não são instaladas nem executadas automaticamente por este p
 ```bash
 npm test
 npm run lint
+npm run security:defensive
 npm run security:audit
 npm audit
 ```

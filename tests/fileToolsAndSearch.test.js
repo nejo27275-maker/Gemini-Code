@@ -6,17 +6,27 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const fileTools = require('../src/tools/fileTools');
 const searchTools = require('../src/tools/searchTools');
 
+const diretoriosTemporarios = new Set();
+
+test.after(() => {
+  for (const dir of diretoriosTemporarios) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 function pastaTemp() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-test-'));
+  // As ferramentas de arquivo/busca só podem acessar o workspace. Coloque os
+  // fixtures dentro do diretório do projeto e remova-os ao final da suíte.
+  const dir = fs.mkdtempSync(path.join(process.cwd(), '.gemini-code-test-'));
+  diretoriosTemporarios.add(dir);
+  return dir;
 }
 
 test('read_file avisa quando o arquivo não existe (em vez de lançar exceção crua)', async () => {
-  const resultado = await fileTools.execute('read_file', { path: path.join(os.tmpdir(), 'nao-existe-' + Date.now()) });
+  const dir = pastaTemp();
+  const resultado = await fileTools.execute('read_file', { path: path.join(dir, 'nao-existe-' + Date.now()) });
   assert.match(resultado, /não existe/);
 });
 
@@ -35,7 +45,8 @@ test('read_file detecta conteúdo binário e não tenta ler como texto', async (
 });
 
 test('list_dir avisa quando o diretório não existe', async () => {
-  const resultado = await fileTools.execute('list_dir', { path: path.join(os.tmpdir(), 'nao-existe-' + Date.now()) });
+  const dir = pastaTemp();
+  const resultado = await fileTools.execute('list_dir', { path: path.join(dir, 'nao-existe-' + Date.now()) });
   assert.match(resultado, /não existe/);
 });
 

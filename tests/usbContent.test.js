@@ -27,7 +27,7 @@ test('validador recusa URL HTTP e hosts fora da lista aprovada', () => {
 test('validador recusa extensões executáveis e caminhos em nomes de arquivo', () => {
   const base = content.loadCatalog().resources[0];
   assert.throws(() => content.validateResource({ ...base, fileName: '../program.exe', format: 'gguf' }), /Nome de arquivo/);
-  assert.throws(() => content.validateResource({ ...base, format: 'exe', fileName: 'program.exe' }), /formato não permitido/);
+  assert.throws(() => content.validateResource({ ...base, format: 'exe', fileName: 'program.exe' }), /formato não permitido/i);
 });
 
 test('destino precisa existir e ser uma pasta', () => {

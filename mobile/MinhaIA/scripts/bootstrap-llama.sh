@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="$ROOT/external/llama.cpp"
-REF="${LLAMA_CPP_REF:-master}"
+REF="${LLAMA_CPP_REF:-cf9a9957dae4801dde95d174ec1ac1b4cac84bf8}"
 
 command -v git >/dev/null 2>&1 || { echo "ERRO: instale git para buscar o código oficial do llama.cpp." >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { echo "ERRO: instale Python 3 para validar e ajustar a configuração nativa." >&2; exit 2; }

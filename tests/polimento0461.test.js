@@ -180,49 +180,36 @@ async function comFetch(fn, corpo) {
   try { return await corpo(); } finally { global.fetch = original; }
 }
 
-test('Veo: operação com erro, 4xx e falhas seguidas param com o motivo (antes: 10 min girando)', async () => {
+// v0.84.0: o vídeo por IA é o Gemini Omni Flash (Interactions API): o Veo 3.1 Preview foi desligado pelo Google em
+// 22/10/2026. Os mesmos cuidados de antes, no módulo novo: o motivo de cada falha, e nenhuma pasta vazia sobrando.
+test('vídeo por IA: erro da API, página de erro em HTML, rede caída e interação que falhou dizem o motivo', async () => {
   config.saveConfig({ apiKey: CHAVE_FICTICIA });
-  const dormir = async () => {};
-  await comFetch(async () => respostaFalsa(200, { done: true, error: { message: 'cota esgotada' } }), () => (
-    assert.rejects(() => media.pollOperation('operations/x', { dormir }), /A geração falhou: cota esgotada/)
+  await comFetch(async () => respostaFalsa(403, { error: { message: 'sem permissão' } }), () => (
+    assert.rejects(() => media.makeVideo('um gato', path.join(PROJ, 'videos-a')), /HTTP 403\. sem permissão/)
   ));
-  let n = 0;
-  await comFetch(async () => { n++; return respostaFalsa(403, { error: { message: 'sem permissão' } }); }, () => (
-    assert.rejects(() => media.pollOperation('operations/x', { dormir }), /HTTP 403\): sem permissão/)
-  ));
-  assert.equal(n, 1, '4xx não repete');
-  n = 0;
-  await comFetch(async () => { n++; return respostaFalsa(503, {}); }, () => (
-    assert.rejects(() => media.pollOperation('operations/x', { dormir }), /HTTP 503/)
-  ));
-  assert.equal(n, 5, '5xx tenta 5 vezes');
-  n = 0;
-  await comFetch(async () => { n++; throw new Error('rede caiu'); }, () => (
-    assert.rejects(() => media.pollOperation('operations/x', { dormir }), /rede caiu/)
-  ));
-  n = 0;
-  const pronto = await comFetch(async () => { n++; return n === 1 ? respostaFalsa(500, {}) : respostaFalsa(200, n < 3 ? { done: false } : { done: true, response: { ok: 1 } }); },
-    () => media.pollOperation('operations/x', { dormir }));
-  assert.deepEqual(pronto.response, { ok: 1 });
-  // página de erro em HTML no início: mensagem clara, sem SyntaxError cru
   await comFetch(async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError('Unexpected token <'); } }), () => (
-    assert.rejects(() => media.makeVideo('um gato', path.join(PROJ, 'videos-a'), { dormir }), /status 502/)
+    assert.rejects(() => media.makeVideo('um gato', path.join(PROJ, 'videos-a')), /não é JSON/)
+  ));
+  await comFetch(async () => { throw new Error('rede caiu'); }, () => (
+    assert.rejects(() => media.makeVideo('um gato', path.join(PROJ, 'videos-a')), /Não foi possível conectar à API de vídeo: rede caiu/)
+  ));
+  await comFetch(async () => respostaFalsa(200, { status: 'failed' }), () => (
+    assert.rejects(() => media.makeVideo('um gato', path.join(PROJ, 'videos-a')), /terminou com status failed; o vídeo não foi gravado/)
   ));
   assert.ok(!fs.existsSync(path.join(PROJ, 'videos-a')), 'sem vídeo, sem pasta vazia');
 });
 
-test('Veo: o filtro de segurança do Google diz o motivo (antes: "Resposta sem vídeo")', async () => {
+test('vídeo por IA: resposta sem vídeo diz o que conferir, e a chave vai só no cabeçalho', async () => {
   config.saveConfig({ apiKey: CHAVE_FICTICIA });
-  const fetchFalso = async (url) => (String(url).endsWith(':predictLongRunning')
-    ? respostaFalsa(200, { name: 'operations/abc' })
-    : respostaFalsa(200, { done: true, response: { generateVideoResponse: { raiMediaFilteredCount: 1, raiMediaFilteredReasons: ['Contém pessoa famosa.'] } } }));
-  await comFetch(fetchFalso, () => (
-    assert.rejects(() => media.makeVideo('x', path.join(PROJ, 'videos-b'), { dormir: async () => {} }), /filtro de segurança: Contém pessoa famosa\./)
+  const vistos = [];
+  await comFetch(async (url, opcoes) => { vistos.push({ url: String(url), chave: opcoes && opcoes.headers && opcoes.headers['x-goog-api-key'] }); return respostaFalsa(200, { status: 'completed', steps: [] }); }, () => (
+    assert.rejects(() => media.makeVideo('x', path.join(PROJ, 'videos-b')), /terminou sem um vídeo incorporado/)
   ));
   assert.ok(!fs.existsSync(path.join(PROJ, 'videos-b')));
-  await comFetch(async () => respostaFalsa(200, {}), () => (
-    assert.rejects(() => media.makeVideo('x', path.join(PROJ, 'videos-c')), /não devolveu a operação/)
-  ));
+  assert.equal(vistos.length, 1);
+  assert.equal(vistos[0].chave, CHAVE_FICTICIA);
+  assert.ok(!vistos[0].url.includes(CHAVE_FICTICIA), 'a chave nunca vai na URL');
+  assert.match(vistos[0].url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/interactions$/);
 });
 
 test('câmera-vigia: a mensagem e o laço usam os mesmos valores; sem câmera não sobra pasta', async () => {

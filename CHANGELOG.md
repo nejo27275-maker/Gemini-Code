@@ -2313,6 +2313,16 @@ Testes: 803 (802 passando, 1 pulado por rodar como root) no Node 20.20 e no 22.2
 
 **Limites:** não testado contra sites reais da internet (este ambiente não tem saída direta), nem no Termux, nem com um modelo de verdade decidindo os cliques — os testes simulam o modelo. O navegador ignora `HTTPS_PROXY` (rede que exige proxy de saída não funciona). Aprovar um site confia nele: o JavaScript da página recebe o que o agente digitar ali. As rotinas rodam enquanto `routines service` estiver ativo (é local, não nuvem); notificação no macOS não foi testada.
 
+## 0.43.5 — isolamento do ambiente MCP e confiança de projetos fail-closed (ramo feat/cyber-external-benchmarks; entrou neste ramo na 0.84.0)
+
+**Segurança de subprocessos MCP.** Servidores MCP stdio deixam de herdar todo o ambiente do processo Gemini Code. Agora recebem apenas PATH, HOME, diretórios temporários, locale e variáveis básicas do sistema. Tokens de GitHub/cloud, chaves de API e NODE_OPTIONS só chegam a um servidor quando configurados explicitamente em `mcp.json`.
+
+**Instruções de repositórios não confiáveis.** `AGENTS.md`, `GEMINI.md`, comandos e subagentes do projeto ficam bloqueados por padrão quando não existe uma decisão explícita. O chat continua perguntando; em `run`, cowork e CI sem terminal, a falta de resposta não vira confiança implícita. `confiancaProjeto: "sempre"` continua disponível como opção global deliberada.
+
+**Execução automática de testes.** Com `confirmShell: false`, `run_checks` só executa scripts do projeto quando a pasta está explicitamente confiada. A confirmação lembrada é por pasta, não global para todo o processo.
+
+**Runtime suportado.** A versão mínima passa para Node.js 22. A matriz CI usa Node 22, 24 e 26; Node 18 e 20 estão fora de suporte oficial.
+
 ## 0.43.4 — resposta longa não cai mais no tempo limite, e CI no Node 24
 
 Base: `main` depois da mesclagem do PR #5.

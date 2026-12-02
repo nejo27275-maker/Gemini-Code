@@ -1,1 +1,5 @@
-Este arquivo é gerado por scripts/bootstrap-llama.sh após clonar o repositório upstream. Ele registra o commit real utilizado e os patches locais. Não há commit registrado nesta distribuição inicial porque a origem GitHub não pôde ser acessada pelo ambiente de criação.
+Repositório: https://github.com/ggml-org/llama.cpp
+Commit utilizado por padrão: cf9a9957dae4801dde95d174ec1ac1b4cac84bf8
+Ref solicitada por padrão: cf9a9957dae4801dde95d174ec1ac1b4cac84bf8
+Patch local: DEFAULT_CONTEXT_SIZE=2048; BATCH_SIZE=128; redefinição do prompt entre turnos no wrapper Kotlin
+Observação: scripts/bootstrap-llama.sh grava novamente o commit efetivamente preparado. Para uma compilação reproduzível, mantenha a revisão padrão fixada ou informe LLAMA_CPP_REF com um commit/tag compatível.

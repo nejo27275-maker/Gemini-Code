@@ -76,8 +76,8 @@ const TIPOS = {
 
 // ---------------------------------------------------------------------------
 // v0.41.0 — subagentes do usuário, no formato do Claude Code: um .md por subagente em
-// ~/.gemini-code/subagentes/ ou <projeto>/.gemini-code/subagentes/ (este só se o usuário não
-// negou confiança no projeto — src/trust.js):
+// ~/.gemini-code/subagentes/ ou <projeto>/.gemini-code/subagentes/ (os do projeto só se houver
+// confiança explícita — src/trust.js):
 //   ---
 //   name: testador
 //   description: escreve e roda testes

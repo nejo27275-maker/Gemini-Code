@@ -172,6 +172,8 @@ async function execute(name, args) {
     }
     case 'write_file': {
       if (typeof args.path !== 'string' || !args.path) return 'Erro: write_file precisa de "path".';
+      const foraW = foraDoProjetoParaConvidado(args.path);
+      if (foraW) return foraW;
       // Antes, um `content` ausente gravava a string "undefined" no arquivo.
       if (typeof args.content !== 'string') return 'Erro: write_file precisa de "content" (texto). Nada foi gravado.';
       // v0.84.0: o .git antes (agora também protegido), para a mensagem dizer o motivo certo.
@@ -179,8 +181,8 @@ async function execute(name, args) {
       if (isProtected(args.path)) {
         return (
           'Bloqueado: este arquivo (ou o destino deste link) é configuração protegida do próprio ' +
-          'gemini-code — config.json, mcp.json, hooks.json, um token de acesso ou um agente pessoal ' +
-          '(~/.gemini-code/aliados) — e não pode ser sobrescrito por write_file. Para mudar ' +
+          'gemini-code — config.json, mcp.json, hooks.json, um token de acesso, um agente pessoal ' +
+          '(~/.gemini-code/aliados) ou credenciais do Git — e não pode ser sobrescrito por write_file. Para mudar ' +
           'model/fastModel/imageModel/etc, peça ao usuário para rodar "gemini-code config set-model NOME" ' +
           '(ou o subcomando equivalente); hooks, MCP e agentes pessoais (gemini-code aliados editar) só o ' +
           'próprio usuário edita. Para guardar algo na memória de um agente pessoal, use memory_save.'

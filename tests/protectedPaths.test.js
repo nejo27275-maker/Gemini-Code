@@ -9,6 +9,10 @@ const path = require('path');
 const HOME_FALSO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-protegidos-'));
 process.env.HOME = HOME_FALSO;
 process.env.USERPROFILE = HOME_FALSO;
+// Este arquivo testa as travas próprias de arquivos protegidos. Use HOME_FALSO
+// como workspace de teste para separar essas travas da regra de confinamento.
+const CWD_ORIGINAL = process.cwd();
+process.chdir(HOME_FALSO);
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -29,6 +33,7 @@ const HOOKS_PATH = path.join(HOME_DIR, 'hooks.json');
 const PROTECTED_PATHS = ['config.json', 'config.json.bak', 'config.json.tmp', 'mcp.json', 'mcp.json.bak', 'mcp.json.tmp', 'hooks.json', 'cowork-token.txt', 'routine-api-token.txt', 'confianca.json', 'routines.json', 'protecao.json', 'site-aberto.json', 'site-aberto.json.tmp', 'virustotal-chave.txt', 'virustotal-chave.txt.tmp', 'rotinas-servico.json']
   .map((nome) => path.join(HOME_DIR, nome));
 const semSymlink = process.platform === 'win32';
+test.after(() => process.chdir(CWD_ORIGINAL));
 const projeto = () => fs.mkdtempSync(path.join(HOME_FALSO, 'projeto-'));
 const gravar = (p, content = 'x') => fileTools.execute('write_file', { path: p, content });
 

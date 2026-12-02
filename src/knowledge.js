@@ -64,7 +64,8 @@ function arquivosDeProjeto(cwd) {
  * protege o contexto do modelo — o que não couber é cortado com aviso.
  */
 function loadKnowledge({ cwd = process.cwd(), maxChars = 10000 } = {}) {
-  // v0.41.0: projeto em que o usuário negou confiança (src/trust.js) só usa o conhecimento global.
+  // Só injeta instruções do repositório quando há confiança explícita; em run/cowork sem terminal,
+  // uma pasta ainda não decidida fica bloqueada (src/trust.js).
   const doProjeto = require('./trust').projetoLiberado(cwd) ? arquivosDeProjeto(cwd) : [];
   const candidatos = [...doProjeto, ...arquivosDaPasta(knowledgeDir())];
   const vistos = new Set();

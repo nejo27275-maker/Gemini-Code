@@ -5,6 +5,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+
+// v0.84.0: a pasta do usuário é temporária (o teste do convidado grava a configuração; nunca a de verdade)
+const TEST_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-shell-sec-home-'));
+process.env.HOME = TEST_HOME;
+process.env.USERPROFILE = TEST_HOME;
+test.after(() => fs.rmSync(TEST_HOME, { recursive: true, force: true }));
 const shellTools = require('../src/tools/shellTools');
 
 test('run_shell redige tokens conhecidos antes de devolver stdout e stderr', { skip: process.platform === 'win32' }, async (t) => {
@@ -61,34 +67,39 @@ test('run_shell não herda credenciais nem opções de inicialização do agente
   });
 });
 
-test('run_shell com sandbox falha fechado se Bubblewrap não estiver disponível', { skip: process.platform !== 'linux' }, async (t) => {
+test('run_shell com sandbox falha fechado quando a sandbox não funciona', async (t) => {
+  // v0.84.0: a sandbox é a do src/sandbox.js; aqui ela responde como num sistema sem bwrap (o macOS), e nada roda
+  const sandbox = require('../src/sandbox');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-shell-no-bwrap-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const binDir = path.join(root, 'bin');
-  fs.mkdirSync(binDir);
-  fs.symlinkSync('/bin/sh', path.join(binDir, 'sh'));
   const marker = path.join(root, 'NAO_EXECUTAR');
-  const previousPath = process.env.PATH;
-  process.env.PATH = binDir;
-  try {
-    const output = await shellTools.runCommand(`touch ${JSON.stringify(marker)}`, {
-      timeoutMs: 5000,
-      maxBuffer: 1024 * 1024,
-      cwd: root,
-      sandbox: true
-    });
-    assert.match(output, /Execução bloqueada: sandbox obrigatório indisponível/);
-    assert.equal(fs.existsSync(marker), false, 'nenhum comando pode rodar fora do sandbox');
-  } finally {
-    if (previousPath === undefined) delete process.env.PATH;
-    else process.env.PATH = previousPath;
-  }
+  const output = await shellTools.runCommand(`touch ${JSON.stringify(marker)}`, {
+    timeoutMs: 5000,
+    maxBuffer: 1024 * 1024,
+    cwd: root,
+    sandbox: true,
+    verificarSandbox: () => sandbox.verificar({ plataforma: 'darwin' }),
+  });
+  assert.match(output, /Execução bloqueada: sandbox obrigatório indisponível/);
+  assert.equal(fs.existsSync(marker), false, 'nenhum comando pode rodar fora do sandbox');
 });
 
-
-test('run_shell bloqueia cwd fora do workspace antes de pedir confirmação', async (t) => {
+test('run_shell do convidado: cwd fora do projeto é bloqueado antes de perguntar', async (t) => {
+  // v0.84.0: só o convidado fica preso ao projeto (o dono escolhe a pasta, e o comando pede confirmação)
+  const config = require('../src/config');
+  const security = require('../src/security');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-shell-outside-cwd-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const projeto = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-shell-projeto-'));
+  const cwdAntes = process.cwd();
+  t.after(() => {
+    security.clearSession();
+    process.chdir(cwdAntes);
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(projeto, { recursive: true, force: true });
+  });
+  config.saveConfig({ apiKeyLocked: security.encriptar('K', 'dono'), apiKeyLockedGuest: security.encriptar('K', 'convidado'), apiKey: '' });
+  process.chdir(projeto);
+  assert.equal(security.unlock('convidado'), true);
   const output = await shellTools.execute('run_shell', { command: 'echo NAO_EXECUTAR', cwd: root });
-  assert.match(output, /Execução bloqueada: Bloqueado: ferramentas de leitura da IA/);
+  assert.match(output, /^Execução bloqueada: Bloqueado: a sessão de convidado só lê arquivos dentro do projeto/);
 });

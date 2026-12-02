@@ -327,15 +327,26 @@ test('edição local, efeito 2D e formato de pirâmide 4 vistas produzem MP4s re
   assert.ok(fs.statSync(hologramPath).size > 1000);
   assert.equal(fs.readFileSync(hologramPath).subarray(4, 8).toString('ascii'), 'ftyp');
 
+  // v0.84.0: o formato da pirâmide é o do src/holograma.js (as quatro vistas em cruz, num quadrado)
   const pyramidPath = path.join(root, 'hologram-pyramid-4-view.mp4');
-  const pyramid = media.makePyramidHologramVideo(input, pyramidPath);
+  const pyramid = await media.makePyramidHologramVideo(input, pyramidPath);
   assert.equal(pyramid.effect, 'pyramid-reflection-4-view');
-  assert.equal(pyramid.tileSize, 360);
-  assert.equal(pyramid.metadata.width, 720);
-  assert.equal(pyramid.metadata.height, 720);
+  assert.equal(pyramid.outPath, pyramidPath);
+  assert.equal(pyramid.metadata.width, pyramid.lado);
+  assert.equal(pyramid.metadata.height, pyramid.lado);
+  assert.ok(pyramid.vista > 0 && pyramid.vista < pyramid.lado / 2);
   assert.ok(pyramid.metadata.durationSeconds >= 2.8 && pyramid.metadata.durationSeconds <= 3.2);
   assert.ok(fs.statSync(pyramidPath).size > 1000);
   assert.equal(fs.readFileSync(pyramidPath).subarray(4, 8).toString('ascii'), 'ftyp');
+
+  // v0.84.0: nunca sobrescreve — com a saída já existindo, o resultado vai para um nome novo ("-2")
+  const existente = path.join(root, 'ja-existe.mp4');
+  fs.writeFileSync(existente, 'nao mexer');
+  const outro = media.editVideoLocal(input, existente, { duration: 1 });
+  assert.equal(outro.outPath, path.join(root, 'ja-existe-2.mp4'));
+  assert.equal(fs.readFileSync(existente, 'utf8'), 'nao mexer');
+  const efeito = media.makeHologramVideo(input, hologramPath);
+  assert.equal(efeito.outPath, path.join(root, 'hologram-style-2d-2.mp4'));
 });
 
 test('edição local protege o original contra mesmo caminho e hardlink', () => {

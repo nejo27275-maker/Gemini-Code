@@ -13,10 +13,10 @@ qualquer PC/Linux com Node.js.
 - **GENAIT**: `gemini-code genait "tarefa"` executa uma tarefa com alta autonomia responsável, cria checkpoint preventivo e registra um artefato. A autonomia continua limitada pelas permissões da sessão e pelas confirmações de ações sensíveis. Veja `docs/GENAIT.md`.
 - **Gemini Design** (`gemini-code design ...`): gera slides (HTML navegável +
   Markdown), documentos e imagens.
-- **Mídia** (`gemini-code media ...`): estrutura pronta para gerar vídeo
-  (Veo), música e som (Lyria) — esses modelos exigem acesso liberado na sua
-  conta do Google AI Studio/Vertex, então o comando avisa claramente quando
-  isso não estiver disponível em vez de travar.
+- **Mídia** (`gemini-code media ...`): gera e edita vídeo com a API Gemini
+  quando a conta tem acesso, faz cortes e filtros locais com FFmpeg e cria um
+  layout de quatro vistas para pirâmide refletiva. Geração de música e som
+  ainda não está implementada.
 - **Voz e câmera** (`gemini-code voice ...`): usa o app **Termux:API** para
   falar, ouvir o microfone e tirar fotos, e manda isso pro agente.
 - **Skills** (pasta `skills/`, formato `SKILL.md`): boas práticas reutilizáveis
@@ -1160,11 +1160,64 @@ gemini-code/
 
 Se a API responder `429 RESOURCE_EXHAUSTED`, a aplicação não troca automaticamente de provedor nem repete a chamada quando você selecionou explicitamente o provedor `gemini`. Se o Google informar um tempo como `Please retry in 52s`, aguarde esse período e envie a mensagem novamente. Quando a resposta não indicar espera, confira a métrica, o limite e o projeto em [AI Studio](https://aistudio.google.com/) e a [documentação de limites](https://ai.google.dev/gemini-api/docs/rate-limits). Um limite `0` significa que a métrica daquela operação não permite chamadas no projeto atual; trocar para o mesmo modelo não resolve. Para usar apenas a API Gemini, confirme com `gemini-code config set-provider gemini`. **Opcional (v0.30.0):** `gemini-code config set-wait-quota 60` faz o programa esperar sozinho (até 60 s) quando o Google pedir um tempo curto e repetir uma vez; vem desligado.
 
+## Vídeo, edição e benchmark local (v0.84.0, do ramo cyber-external-benchmarks)
+
+O suporte de mídia tem dois caminhos diferentes:
+
+- `gemini-code media video "descrição"`: gera um MP4 pela Gemini Developer API (Interactions) com o modelo estável
+  `gemini-omni-1.1-flash`. Precisa de chave válida e acesso ao modelo; chamadas remotas podem gerar cobrança. (O Veo
+  3.1 Preview, que o gemini-code usava antes, foi desligado pelo Google em 22/10/2026.)
+- `gemini-code media edit-video entrada.mp4 "instrução"`: envia o arquivo à API Gemini e pede uma edição com IA (até
+  90 MiB).
+- `gemini-code media edit-last ID "instrução"`: continua uma geração anterior pelo ID da interação.
+- `gemini-code media local-edit entrada.mp4 saida.mp4 --start 1 --duration 5 --width 720 --height 1280`: corte e
+  redimensionamento local com o FFmpeg; o original é preservado e uma saída que já existe nunca é sobrescrita (o
+  resultado vai para um nome novo, `-2`).
+- `gemini-code media hologram-2d entrada.mp4`: cor, contraste e linhas de grade, um efeito visual **2D** (não é
+  holografia). Até a v0.84.0 o nome era `hologram`, o mesmo do `gemini-code hologram`, que faz o da pirâmide.
+- `gemini-code media hologram-pyramid entrada.mp4`: o vídeo para a pirâmide refletiva de quatro lados, o mesmo do
+  `gemini-code holograma` (as quatro vistas em cruz em volta do centro). Precisa do refletor físico.
+- `gemini-code media music` e `gemini-code media sound` ainda não estão implementados; os comandos dizem isso em vez
+  de gerar arquivos vazios (o estúdio de música do site compõe e toca sem IA: `gemini-code musica`).
+
+Instale `ffmpeg` e `ffprobe` para a edição local, o teste de mídia e o benchmark:
+
+```bash
+node --test tests/mediaTools.test.js
+npm run media:benchmark
+```
+
+O benchmark cria um MP4 sintético e mede operações reais do FFmpeg (corte/redimensionamento, o efeito 2D e o vídeo da
+pirâmide; mediana de três execuções, tamanho, duração, quadros e FPS efetivo). Ele não mede a geração por IA e não
+consome créditos da API.
+
+### Teste real opcional da API de vídeo
+
+O teste de contrato da API usa respostas falsas e não consome créditos. Para conferir com a sua conta, configure a
+chave (`gemini-code config set-key`, sem colar a chave em chats, issues ou commits), veja o consumo no Google AI
+Studio e só então rode:
+
+```bash
+GEMINI_CODE_MEDIA_LIVE_TEST=1 npm run media:api-smoke
+# inclui também uma edição por continuação, gerando um segundo vídeo:
+GEMINI_CODE_MEDIA_LIVE_TEST=1 npm run media:api-smoke -- --edit
+```
+
+O script grava os MP4 e um relatório em `~/.gemini-code/media-api-smoke/`. Ele não roda no CI.
+
+### O chat web reduzido (servidor alternativo)
+
+`node web/server.js` (o `src/webServer.js`) é um chat pelo navegador sem ferramentas (`allowedTools: []`): não roda
+shell, não edita arquivos e não usa MCP. Não é a interface principal: o `npm start` e o `npm run start:web` abrem o
+modo site completo (`gemini-code site --abrir`). Para expor esse chat fora do `127.0.0.1`, ele exige
+`GEMINI_CODE_WEB_PASSWORD` com pelo menos 16 caracteres e um proxy com HTTPS (`GEMINI_CODE_WEB_TRUST_PROXY=1` só
+quando o proxy termina o TLS e a porta da aplicação só recebe conexões dele).
+
 ## Observações importantes
 
-- Geração de vídeo/música depende de modelos (Veo/Lyria) que **nem toda
-  conta tem liberado** — o comando explica isso quando acontece, em vez de
-  travar silenciosamente.
+- A geração de vídeo usa o `gemini-omni-1.1-flash` pela Gemini Developer API e depende de **acesso liberado
+  na chave** — o comando explica isso quando acontece, em vez de travar silenciosamente. A geração de música e som
+  pela API ainda não existe.
 - O comando de shell sempre pede confirmação antes de rodar algo, a não ser
   que você desligue isso em `confirmShell: false` no config (não recomendado).
 - O Gemini Cowork só deve ser usado em redes locais de confiança — o token
@@ -1344,13 +1397,18 @@ A implementação é inspirada em conceitos documentados publicamente, sem copia
 Essas referências são ideias de design, não integrações de SDK. A integração com Kimi/Claude/Codex/Hermes/Antigravity não controla as sessões externas. A Skill Higgsfield descreve uma opção de conexão, mas a CLI não instala, autentica nem gera mídia sem solicitação explícita.
 
 
-### Verificação local de segredos
+### Verificação local de segurança
 
 ```bash
-gemini-code security scan .
+gemini-code security scan .   # procura padrões conhecidos de segredos
+gemini-code security audit .  # audita configurações comuns do projeto
+npm run security:audit       # atalho para auditar a pasta atual
+npm run test:security        # testes focados de segurança
 ```
 
-A ferramenta procura padrões comuns (tokens de alguns provedores, chaves privadas e atribuições de segredos) e mostra apenas o caminho, a linha e a categoria — nunca o valor detectado. É heurística, pode gerar falsos positivos e não substitui um scanner dedicado nem garante que todos os segredos foram encontrados.
+O comando `security scan` procura padrões de credenciais e mostra apenas caminho, linha e categoria — nunca o valor encontrado. O comando `security audit` combina essa busca com verificações estáticas de manifesto/lockfile, scripts de instalação, GitHub Actions (SHA das Actions e permissões do token), uso de `pull_request_target` e usuário do Docker. Ele não executa os scripts, não acessa a rede e não altera arquivos.
+
+Os códigos de saída do `security audit` são: `0` sem achados e com cobertura completa; `2` quando existem achados para revisão; `3` quando a verificação ficou incompleta; `1` para erro de execução. Os alertas são heurísticos: precisam de validação humana e não substituem Semgrep, Gitleaks, OSV-Scanner, análise de fluxo de dados ou auditoria de infraestrutura. Um resultado sem achados não é certificado de segurança.
 
 
 ## Estado de finalização Enterprise

@@ -8,10 +8,16 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+// Isola a configuração de confiança e o modo automático dos testes deste arquivo.
+const HOME_FALSO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-checktools-home-'));
+process.env.HOME = HOME_FALSO;
+process.env.USERPROFILE = HOME_FALSO;
+const config = require('../src/config');
+const trust = require('../src/trust');
+config.saveConfig({ confirmShell: false });
+
 const checkTools = require('../src/tools/checkTools');
 const { detectarComandos, execute } = checkTools;
-// v0.3.9: run_checks pede confirmação 1x por sessão; os testes já partem confirmados.
-checkTools.sessao.confirmado = true;
 
 function pastaTemp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-checktools-test-'));
@@ -25,6 +31,8 @@ test('detecta npm test e npm run lint a partir do package.json', () => {
   );
   const comandos = detectarComandos(dir);
   assert.deepEqual(comandos.map((c) => c.label), ['npm test', 'npm run lint']);
+  assert.deepEqual(comandos.map((c) => c.args), [['test'], ['run', 'lint']]);
+  assert.ok(comandos.every((c) => typeof c.bin === 'string'), 'executáveis devem estar em campos separados do texto exibido');
 });
 
 test('ignora package.json sem scripts de test/lint', () => {
@@ -48,7 +56,11 @@ test('não quebra com package.json inválido (JSON malformado)', () => {
 
 test('run_checks avisa quando não reconhece nenhum marcador', async () => {
   const dir = pastaTemp();
-  const resultado = await execute('run_checks', { cwd: dir });
+  const cwdAntes = process.cwd();
+  process.chdir(dir);
+  let resultado;
+  try { resultado = await execute('run_checks', { cwd: dir }); }
+  finally { process.chdir(cwdAntes); }
   assert.match(resultado, /Nenhum comando de teste\/lint reconhecido/);
 });
 
@@ -57,18 +69,103 @@ test('run_checks erra com clareza quando o diretório não existe', async () => 
   assert.match(resultado, /Erro: diretório não existe/);
 });
 
-test('run_checks roda e reporta sucesso para um script simples que passa', async () => {
+// v0.84.0: sem ninguém aprovando (confirmShell desligado) e sem sandbox (o Termux), só projeto confiado roda; com a
+// sandbox, roda isolado (tests/sandbox.test.js). Um projeto negado não roda nunca.
+async function semSandbox(fn) {
+  const sandbox = require('../src/sandbox');
+  const original = sandbox.verificar;
+  sandbox.verificar = async () => ({ ok: false, motivo: 'sem sandbox neste teste' });
+  try { return await fn(); } finally { sandbox.verificar = original; }
+}
+
+test('run_checks bloqueia scripts automáticos em projeto ainda não confiado (sem ninguém aprovando e sem sandbox)', async () => {
   const dir = pastaTemp();
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "process.exit(0)"' } }));
-  const resultado = await execute('run_checks', { cwd: dir });
-  assert.match(resultado, /Todas as verificações passaram/);
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "require(\'fs\').writeFileSync(\'marcador.txt\', \'executou\')"' } }));
+  const cwdAntes = process.cwd();
+  process.chdir(dir);
+  let resultado;
+  try { resultado = await semSandbox(() => execute('run_checks', { cwd: dir })); }
+  finally { process.chdir(cwdAntes); }
+  assert.match(resultado, /projeto ainda não foi confiado/);
+  assert.equal(fs.existsSync(path.join(dir, 'marcador.txt')), false, 'o script do projeto não foi executado');
+  trust.definir(dir, 'negar');
+  process.chdir(dir);
+  try { resultado = await execute('run_checks', { cwd: dir }); }
+  finally { process.chdir(cwdAntes); }
+  assert.match(resultado, /marcado como não confiável/);
+  assert.equal(fs.existsSync(path.join(dir, 'marcador.txt')), false);
 });
 
-test('run_checks roda e reporta falha para um script que retorna erro', async () => {
+test('rodar executa e reporta sucesso para um comando estruturado', async () => {
+  const dir = pastaTemp();
+  const { rodar } = require('../src/tools/checkTools');
+  const resultado = await rodar({ label: 'test', bin: process.execPath, args: ['-e', 'process.exit(0)'] }, dir);
+  assert.equal(resultado.ok, true, resultado.saida);
+});
+
+test('run_checks reporta falha para um script confiado que retorna erro', async () => {
   const dir = pastaTemp();
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node -e "process.exit(1)"' } }));
-  const resultado = await execute('run_checks', { cwd: dir });
+  trust.definir(dir, 'confiar');
+  const cwdAntes = process.cwd();
+  process.chdir(dir);
+  let resultado;
+  try { resultado = await execute('run_checks', { cwd: dir }); }
+  finally { process.chdir(cwdAntes); }
   assert.match(resultado, /Alguma verificação falhou/);
+});
+
+
+test('run_checks não herda tokens, NODE_OPTIONS nem HOME do processo principal', async () => {
+  const dir = pastaTemp();
+  const keys = ['GITHUB_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'OPENAI_API_KEY', 'NODE_OPTIONS', 'SSH_AUTH_SOCK'];
+  const anteriores = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  try {
+    process.env.GITHUB_TOKEN = 'fake-github-token-for-test';
+    process.env.AWS_SECRET_ACCESS_KEY = 'fake-aws-secret-for-test';
+    process.env.OPENAI_API_KEY = 'fake-openai-key-for-test';
+    process.env.NODE_OPTIONS = '--trace-warnings';
+    process.env.SSH_AUTH_SOCK = '/tmp/fake-ssh-agent.sock';
+
+    fs.writeFileSync(path.join(dir, 'env-probe.js'), [
+      'console.log(JSON.stringify({',
+      '  github: !!process.env.GITHUB_TOKEN,',
+      '  aws: !!process.env.AWS_SECRET_ACCESS_KEY,',
+      '  openai: !!process.env.OPENAI_API_KEY,',
+      '  nodeOptions: !!process.env.NODE_OPTIONS,',
+      '  sshAgent: !!process.env.SSH_AUTH_SOCK,',
+      '  ci: process.env.CI,',
+      '  home: process.env.HOME',
+      '}));'
+    ].join('\n'));
+
+    const { rodar } = require('../src/tools/checkTools');
+    const resultado = await rodar({ label: 'env-probe', bin: process.execPath, args: ['env-probe.js'] }, dir);
+    assert.equal(resultado.ok, true, resultado.saida);
+    const observado = JSON.parse(resultado.saida);
+    assert.deepEqual({
+      github: observado.github,
+      aws: observado.aws,
+      openai: observado.openai,
+      nodeOptions: observado.nodeOptions,
+      sshAgent: observado.sshAgent,
+      ci: observado.ci
+    }, {
+      github: false,
+      aws: false,
+      openai: false,
+      nodeOptions: false,
+      sshAgent: false,
+      ci: 'true'
+    });
+    assert.notEqual(observado.home, process.env.HOME);
+    assert.equal(fs.existsSync(observado.home), false, 'HOME temporário deve ser removido ao terminar');
+  } finally {
+    for (const key of keys) {
+      if (anteriores[key] === undefined) delete process.env[key];
+      else process.env[key] = anteriores[key];
+    }
+  }
 });
 
 // v0.3.7
@@ -84,12 +181,199 @@ test('ignora o script "test" de mentira gerado pelo npm init', () => {
 test('pytest sem testes (exit 5) ou sem pytest instalado não conta como falha', async () => {
   const { rodar } = require('../src/tools/checkTools');
   const dir = pastaTemp();
-  const r1 = await rodar('echo "no tests ran"; exit 5 # pytest', dir);
+  const r1 = await rodar({
+    label: 'pytest',
+    bin: process.execPath,
+    args: ['-e', 'process.stdout.write("no tests ran"); process.exit(5)']
+  }, dir);
   assert.equal(r1.ok, true);
   assert.match(r1.ignorado, /nenhum teste/);
-  const r2 = await rodar('echo "No module named pytest" 1>&2; exit 1 # pytest', dir);
+  const r2 = await rodar({
+    label: 'pytest',
+    bin: process.execPath,
+    args: ['-e', 'console.error("No module named pytest"); process.exit(1)']
+  }, dir);
   assert.equal(r2.ok, true);
   assert.match(r2.ignorado, /não está instalado/);
-  const r3 = await rodar('exit 1', dir);
+  const r3 = await rodar({
+    label: 'test',
+    bin: process.execPath,
+    args: ['-e', 'process.exit(1)']
+  }, dir);
   assert.equal(r3.ok, false);
+  const rejeitado = await rodar('echo não deve ser interpretado', dir);
+  assert.equal(rejeitado.ok, false);
+  assert.match(rejeitado.motivo, /rejeitado/);
+});
+
+test('run_checks mascara tokens que um script de projeto imprima na saída', async () => {
+  const dir = pastaTemp();
+  const token = 'ghp_' + 'D'.repeat(36);
+  const { rodar } = require('../src/tools/checkTools');
+  const resultado = await rodar({
+    label: 'secret-output-probe',
+    bin: process.execPath,
+    args: ['-e', 'console.log("GITHUB_TOKEN=' + token + '")']
+  }, dir);
+
+  assert.equal(resultado.ok, true, resultado.saida);
+  assert.equal(resultado.saida.includes(token), false, 'o token original não pode chegar à resposta da ferramenta');
+  assert.match(resultado.saida, /segredo omitido/);
+});
+
+test('protege configurações Git locais que podem conter credenciais', () => {
+  const { isSecret } = require('../src/tools/protectedPaths');
+  const dir = pastaTemp();
+  const gitDir = path.join(dir, '.git');
+  fs.mkdirSync(gitDir);
+  const config = path.join(gitDir, 'config');
+  const worktreeConfig = path.join(gitDir, 'config.worktree');
+  const credentials = path.join(dir, '.git-credentials');
+  const globalConfig = path.join(dir, '.gitconfig');
+  for (const file of [config, worktreeConfig, credentials, globalConfig]) fs.writeFileSync(file, 'FAKE_GIT_CREDENTIAL');
+  assert.equal(isSecret(config), true);
+  assert.equal(isSecret(worktreeConfig), true);
+  assert.equal(isSecret(credentials), true);
+  assert.equal(isSecret(globalConfig), true);
+});
+
+test('sandbox prepara root somente leitura, workspace gravável e rede isolada, sem os .env e as chaves', { skip: process.platform !== 'linux' }, () => {
+  // v0.84.0: a sandbox é a do src/sandbox.js (a mesma do run_shell); o ramo tinha outra, com as mesmas garantias
+  const sandbox = require('../src/sandbox');
+  const dir = fs.realpathSync(pastaTemp());
+  fs.writeFileSync(path.join(dir, '.env'), 'FAKE_CANARY=not-for-model');
+  fs.writeFileSync(path.join(dir, '.env.example'), 'FAKE_CANARY=');
+  fs.writeFileSync(path.join(dir, 'private.pem'), 'FAKE_PRIVATE_KEY');
+  fs.mkdirSync(path.join(dir, '.git'));
+  fs.writeFileSync(path.join(dir, '.git', 'config'), '[remote origin]\nurl = https://user:FAKE_GIT_TOKEN@example.invalid/repo.git\n');
+  fs.writeFileSync(path.join(dir, '.git', 'config.worktree'), '[core]\nworktree = /private/path\n');
+  fs.writeFileSync(path.join(dir, '.git-credentials'), 'https://user:FAKE_GIT_CREDENTIAL@example.invalid\n');
+  let hardLink = false;
+  try { fs.linkSync(path.join(dir, '.env'), path.join(dir, 'ordinary-name.txt')); hardLink = true; } catch { /* FS sem hard link */ }
+  fs.mkdirSync(path.join(dir, '.ssh'));
+  fs.writeFileSync(path.join(dir, '.ssh', 'id_ed25519'), 'FAKE_SSH_KEY');
+  fs.mkdirSync(path.join(dir, '.env-venv', 'bin'), { recursive: true }); // uma pasta ".env..." é o venv do Python
+  const prep = sandbox.montar('true', {
+    info: { arquivo: '/usr/bin/bwrap', disableUserns: true }, cfg: {}, cwd: dir, projeto: dir, home: HOME_FALSO,
+    env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: HOME_FALSO, LANG: 'C.UTF-8', GITHUB_TOKEN: 'nao-deve-ser-passado' },
+  });
+  const a = prep.args;
+  const vazio = (alvo) => a.some((x, i) => x === alvo && a[i - 1] === '/dev/null' && a[i - 2] === '--ro-bind');
+  const pastaVazia = (alvo) => a.some((x, i) => x === alvo && a[i - 1] === '--tmpfs');
+  assert.ok(a.includes('--unshare-all'), 'rede e namespaces não são compartilhados');
+  assert.ok(a.some((x, i) => x === '/' && a[i - 1] === '/' && a[i - 2] === '--ro-bind'), 'sistema de arquivos do host fica somente leitura');
+  assert.ok(a.some((x, i) => x === dir && a[i - 1] === dir && a[i - 2] === '--bind'), 'o projeto é montado para escrita');
+  assert.ok(vazio(path.join(dir, '.env')), '.env é substituído por arquivo vazio');
+  assert.ok(!vazio(path.join(dir, '.env.example')), 'o .env de exemplo continua visível (só tem os nomes)');
+  assert.ok(vazio(path.join(dir, 'private.pem')), 'chave privada fica invisível');
+  if (hardLink) assert.ok(vazio(path.join(dir, 'ordinary-name.txt')), 'hard link com nome comum também fica invisível');
+  assert.ok(pastaVazia(path.join(dir, '.ssh')), 'pasta de chaves SSH fica oculta');
+  assert.ok(!pastaVazia(path.join(dir, '.env-venv')), 'a pasta do venv não é escondida');
+  assert.ok(vazio(path.join(dir, '.git', 'config')), 'config Git local que pode conter token fica invisível');
+  assert.ok(vazio(path.join(dir, '.git', 'config.worktree')), 'config Git do worktree fica invisível');
+  assert.ok(vazio(path.join(dir, '.git-credentials')), 'arquivo de credenciais Git fica invisível');
+  assert.equal(prep.env.GITHUB_TOKEN, undefined, 'o token do ambiente não entra');
+  assert.deepEqual(a.slice(-3), ['/bin/sh', '-c', 'true']);
+});
+
+test('sandbox Bubblewrap obrigatório falha fechado quando o executável solicitado não existe', async () => {
+  const dir = pastaTemp();
+  const { rodar } = require('../src/tools/checkTools');
+  const result = await rodar({
+    label: 'missing-binary',
+    bin: 'gemini-code-executable-that-does-not-exist',
+    args: ['--version']
+  }, dir);
+
+  assert.equal(result.ok, false);
+  assert.equal(result.sandboxed, false);
+  assert.equal(result.motivo, 'programa não encontrado');
+  assert.match(result.saida, /não encontrado|não está instalado/);
+});
+
+test('run_checks falha fechado se Bubblewrap inicia mas rejeita criar o namespace', async () => {
+  const dir = pastaTemp();
+  const fakeBin = pastaTemp();
+  const marker = path.join(dir, 'CHILD_WAS_STARTED');
+  // v0.84.0: a verificação da sandbox (src/sandbox.js) roda o bwrap de verdade antes; aqui ela responde como quando o
+  // bwrap não consegue criar o namespace
+  assert.ok(fakeBin);
+  const previousPath = process.env.PATH;
+  try {
+    const { rodar } = require('../src/tools/checkTools');
+    const result = await rodar({
+      label: 'must-not-start',
+      bin: process.execPath,
+      args: ['-e', 'require("fs").writeFileSync(' + JSON.stringify(marker) + ', "executed")']
+    }, dir, { sandbox: true, verificarSandbox: async () => ({ ok: false, motivo: 'o bwrap não conseguiu isolar um comando aqui: bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted' }) });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.sandboxed, false);
+    assert.equal(result.sandboxState, 'failed');
+    assert.equal(result.motivo, 'sandbox indisponível');
+    assert.match(result.saida, /nenhum comando do projeto foi iniciado/);
+    assert.equal(fs.existsSync(marker), false, 'o processo do projeto não pode iniciar após falha do Bubblewrap');
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+  }
+});
+
+test('run_checks falha fechado sem Bubblewrap e não executa script do projeto', { skip: process.platform !== 'linux' }, async () => {
+  const dir = pastaTemp();
+  const binDir = pastaTemp();
+  const marker = path.join(dir, 'NAO_EXECUTAR');
+  fs.writeFileSync(path.join(dir, 'write-marker.js'), "require('fs').writeFileSync('NAO_EXECUTAR', 'executou');");
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({
+    scripts: { test: 'node write-marker.js' }
+  }));
+  trust.definir(dir, 'confiar');
+  assert.ok(binDir);
+  // v0.84.0: com a sandbox no modo "sempre" e sem ela funcionando aqui, nada roda (o padrão "auto" pergunta)
+  config.saveConfig({ confirmShell: false, shellSandbox: 'sempre' });
+  try {
+    const cwdAntes = process.cwd();
+    process.chdir(dir);
+    let resultado;
+    try { resultado = await semSandbox(() => execute('run_checks', { cwd: dir })); }
+    finally { process.chdir(cwdAntes); }
+    assert.match(resultado, /a sandbox está no modo "sempre", mas não funciona aqui/);
+    assert.equal(fs.existsSync(marker), false, 'script de projeto não pode rodar sem sandbox');
+  } finally {
+    config.saveConfig({ confirmShell: false, shellSandbox: 'auto' });
+  }
+});
+
+test('run_checks do convidado bloqueia cwd fora do projeto', async () => {
+  // v0.84.0: só o convidado fica preso ao projeto (o dono escolhe a pasta)
+  const security = require('../src/security');
+  const dir = pastaTemp();
+  const projeto = pastaTemp();
+  const cwdAntes = process.cwd();
+  config.saveConfig({ apiKeyLocked: security.encriptar('K', 'dono'), apiKeyLockedGuest: security.encriptar('K', 'convidado'), apiKey: '' });
+  process.chdir(projeto);
+  try {
+    assert.equal(security.unlock('convidado'), true);
+    const resultado = await execute('run_checks', { cwd: dir });
+    assert.match(resultado, /^run_checks bloqueado: Bloqueado: a sessão de convidado só lê arquivos dentro do projeto/);
+  } finally {
+    security.clearSession();
+    process.chdir(cwdAntes);
+    config.saveConfig({ apiKeyLocked: undefined, apiKeyLockedGuest: undefined });
+  }
+});
+
+test('run_checks com sandbox: true só roda isolado; sem a sandbox, não roda (v0.84.0)', async () => {
+  const dir = pastaTemp();
+  fs.writeFileSync(path.join(dir, 'write-marker.js'), "require('fs').writeFileSync('NAO_EXECUTAR', 'executou');");
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node write-marker.js' } }));
+  trust.definir(dir, 'confiar');
+  const cwdAntes = process.cwd();
+  process.chdir(dir);
+  let resultado;
+  try { resultado = await semSandbox(() => execute('run_checks', { cwd: dir, sandbox: true })); }
+  finally { process.chdir(cwdAntes); }
+  assert.match(resultado, /^run_checks bloqueado: o pedido foi só na sandbox, mas ela não funciona aqui/);
+  assert.equal(fs.existsSync(path.join(dir, 'NAO_EXECUTAR')), false, 'nada do projeto rodou');
+  assert.match(await execute('run_checks', { cwd: dir, sandbox: 'sim' }), /"sandbox" precisa ser true ou false/);
 });

@@ -189,7 +189,8 @@ function chavesDoProjeto(raiz = process.cwd(), opcoes = {}) {
     maxProfundidade: MAX_PROFUNDIDADE, prazoMs: PRAZO_MS, ...opcoes,
   };
   const { isProtected, verificadorDeSegredos } = require('./tools/protectedPaths');
-  const ehSegredoDoGemini = verificadorDeSegredos();
+  // v0.84.0: sem a regra pelo nome (.env, chave privada): aqui só os segredos do próprio gemini-code ficam de fora
+  const ehSegredoDoGemini = verificadorDeSegredos({ porNome: false });
   const base = (() => { try { return fs.realpathSync(raiz); } catch { return path.resolve(raiz); } })();
   const fim = Date.now() + o.prazoMs;
   const porNome = new Map();

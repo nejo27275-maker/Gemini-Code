@@ -5,8 +5,8 @@
 // uma vez por pasta se confia; "negar" mantém só o conhecimento global.
 // Decisão vale para a pasta e as subpastas (a mais específica vence). Fica em
 // ~/.gemini-code/confianca.json, que está em PROTECTED_PATHS: o modelo não se dá confiança.
-// Sem terminal (run, cowork), pasta ainda não decidida carrega, como o `claude -p`; para
-// bloquear de vez: gemini-code confianca negar [PASTA].
+// Em execução sem terminal (run, cowork, CI), projeto sem decisão é tratado como NÃO confiável.
+// O chat pergunta e grava a decisão; `confiancaProjeto: "sempre"` é a opção global explícita.
 'use strict';
 
 const fs = require('fs');
@@ -57,11 +57,15 @@ function definir(dir, decisao) {
 const negadasNestaSessao = new Set();
 function negarNestaSessao(dir = process.cwd()) { negadasNestaSessao.add(real(dir)); }
 
-/** Instruções/comandos do projeto podem ser carregados? (só "negar" bloqueia). */
+/** Só carrega instruções/comandos após confiança explícita ou opção global "sempre". */
 function projetoLiberado(dir = process.cwd()) {
   const r = real(dir);
   for (const negada of negadasNestaSessao) if (r === negada || r.startsWith(negada + path.sep)) return false;
-  return estado(dir) !== 'negar';
+  const decisao = estado(dir);
+  if (decisao === 'negar') return false;
+  if (decisao === 'confiar') return true;
+  // "perguntar" não pode virar confiança implícita em run/cowork sem terminal.
+  return require('./config').loadConfig().confiancaProjeto === 'sempre';
 }
 
 /** Arquivos do PROJETO que entrariam no prompt (exclui o conhecimento global de ~/.gemini-code). */
