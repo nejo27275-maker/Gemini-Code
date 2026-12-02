@@ -27,8 +27,8 @@ const SERVICOS_GOOGLE = Object.freeze(['gmail', 'agenda', 'tarefas', 'drive']);
 const DICA_SEM_CHAVE = 'pegue uma grátis em aistudio.google.com/apikey e guarde com: gemini-code config set-key (ou na página Chaves do site)';
 const DICA_CHAVE = 'confira em aistudio.google.com/apikey e guarde de novo com: gemini-code config set-key (ou na página Chaves do site)';
 
-// nada com cara de chave do Google (AIza...), de token de acesso (ya29....) ou de "Bearer ..." sai num texto
-const semSegredos = (t) => String(t).replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave]').replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]').replace(/Bearer\s+\S+/gi, 'Bearer [token]');
+// nada com cara de chave do Google (AIza... ou, v0.84.0, AQ....), de token de acesso (ya29....) ou de "Bearer ..." sai num texto
+const semSegredos = (t) => String(t).replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave]').replace(/AQ\.[0-9A-Za-z_-]{6,}(?:\.[0-9A-Za-z_-]+)*/g, '[chave]').replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]').replace(/Bearer\s+\S+/gi, 'Bearer [token]');
 /** Uma linha, sem controles nem invisíveis, sem segredos, cortada. */
 const limpo = (t, max = 300) => semSegredos(linha(t, max * 2)).slice(0, max);
 const resultado = (estado, nome, texto, dica = '') => ({

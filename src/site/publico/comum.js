@@ -768,7 +768,7 @@
     campo.type = 'password';
     campo.autocomplete = 'off';
     campo.spellcheck = false;
-    campo.placeholder = 'Cole a chave aqui (começa com AIza)';
+    campo.placeholder = 'Cole a chave aqui (começa com AQ. ou AIza)';
     campo.setAttribute('aria-label', 'Chave da API do Gemini');
     const botao = el('button', 'botao botao-primario', 'Salvar e começar');
     botao.type = 'submit';

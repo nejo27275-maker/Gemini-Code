@@ -1759,7 +1759,7 @@
   }
   $('ia-chave-salvar').addEventListener('click', () => {
     const v = $('ia-chave-campo').value.trim();
-    if (!/^[A-Za-z0-9_.-]{20,200}$/.test(v)) { dica('Essa não parece uma chave do Gemini.'); return; }
+    if (!/^[A-Za-z0-9_.-]{20,300}$/.test(v)) { dica('Essa não parece uma chave do Gemini.'); return; }
     localStorage.setItem('gc-design-chave', v);
     $('ia-chave-campo').value = '';
     $('ia-chave').hidden = true;

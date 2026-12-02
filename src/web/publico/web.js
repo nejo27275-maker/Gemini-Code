@@ -694,7 +694,7 @@
     const campo = $('chave');
     const t = campo.value.trim();
     campo.value = ''; // sai da tela na hora
-    if (!W.CHAVE_OK.test(t)) { status('Formato de chave inválido: confira se você copiou a chave completa do Google AI Studio (começa com AIza), sem espaços ou texto extra.', true); return; }
+    if (!W.CHAVE_OK.test(t)) { status('Formato de chave inválido: confira se você copiou a chave completa do Google AI Studio (começa com AQ. ou AIza), sem espaços ou texto extra.', true); return; }
     $('btn-guardar-chave').disabled = true;
     status('Conferindo a chave com o Google…');
     let conferida = false;

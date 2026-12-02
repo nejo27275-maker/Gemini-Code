@@ -127,6 +127,11 @@ test('o cofre: a chave só cifrada no armazenamento, a chave mestra não export�
   await assert.rejects(cofre.guardarChave('sk-outra-coisa'), /formato de chave inválido: confira se você copiou a chave completa/);
   // v0.82.0 (a correção da pessoa): a chave do Google nem sempre tem 39; vale "AIza" e de 20 a 100 letras, números, _ e -
   for (const n of [20, 30, 45, 100]) assert.ok(W.CHAVE_OK.test(`AIza${'Ab1_-'.repeat(20).slice(0, n)}`), `AIza + ${n}`);
+  // v0.84.0: as chaves novas do Google começam com "AQ." (com ou sem mais pontos no meio)
+  for (const nova of [`AQ.${'Ab8RN6Lx_-'.repeat(4)}`, `AQ.Ab8RN6Lx.${'Qw3rTy-_9z'.repeat(5)}`, `AQ.${'x'.repeat(300)}`]) assert.ok(W.CHAVE_OK.test(nova), nova.slice(0, 20));
+  for (const ruim of ['AQ.curta', `AQ.${'x'.repeat(301)}`, `AQ.${'x'.repeat(30)} y`, `AQ.${'x'.repeat(30)}\u200b`, `aq.${'x'.repeat(30)}`, `BQ.${'x'.repeat(30)}`]) {
+    assert.equal(W.CHAVE_OK.test(ruim), false, JSON.stringify(ruim.slice(0, 12)));
+  }
   for (const ruim of [`AIza${'a'.repeat(19)}`, `AIza${'a'.repeat(101)}`, `AIza${'a'.repeat(30)} x`, `xAIza${'a'.repeat(35)}`, `AIza${'a'.repeat(30)}\u200b`]) {
     assert.equal(W.CHAVE_OK.test(ruim), false, JSON.stringify(ruim.slice(-6)));
   }

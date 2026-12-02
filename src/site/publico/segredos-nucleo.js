@@ -115,6 +115,9 @@
     { tipo: 'gitlab', re: /\bglpat-[A-Za-z0-9_-]{20,}/g },
     // v0.82.0: a chave do Google nem sempre tem 39 ("AIza" e 35): uma de outro tamanho passava sem ser achada
     { tipo: 'google', re: /\bAIza[0-9A-Za-z_-]{20,100}(?![0-9A-Za-z_-])/g },
+    // v0.84.0: as chaves novas do Google: "AQ." e pelo menos 20 depois (os pontos do meio contam, o ponto final de
+    // uma frase não entra)
+    { tipo: 'google', re: /\bAQ\.(?=(?:[0-9A-Za-z_-]|\.[0-9A-Za-z_-]){20})[0-9A-Za-z_-]{1,300}(?:\.[0-9A-Za-z_-]{1,300}){0,20}(?![0-9A-Za-z_-])/g },
     { tipo: 'aws', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
     { tipo: 'slack', re: /\bxox[baprs]-[A-Za-z0-9-]{10,}/g },
     { tipo: 'sendgrid', re: /\bSG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{16,64}/g },

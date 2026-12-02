@@ -1606,7 +1606,7 @@ async function main() {
           require('../src/ui/prompt').closeShared();
         }
         if (!chave) return console.log('Nada mudou: a chave veio vazia. Pegue uma grátis em aistudio.google.com/apikey.');
-        if (!/^[\x21-\x7e]{10,200}$/.test(chave)) return console.log('Isso não parece uma chave da API (só letras, números e símbolos, sem espaço). Nada mudou.');
+        if (!/^[\x21-\x7e]{10,300}$/.test(chave)) return console.log('Isso não parece uma chave da API (só letras, números e símbolos, sem espaço). Nada mudou.');
         saveConfig({ apiKey: chave });
         console.log('API key salva (ela não aparece mais). Para conferir com o Google: gemini-code testar');
         if (args[0]) console.log(chalk.dim('Dica: da próxima vez, rode só "gemini-code config set-key": a chave é pedida sem aparecer na tela nem ficar no histórico do terminal (ou use a página Chaves: gemini-code chaves).'));

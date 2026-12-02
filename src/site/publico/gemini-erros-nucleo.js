@@ -38,6 +38,7 @@
   function semChaves(texto) {
     let t = String(texto == null ? '' : texto)
       .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave]')
+      .replace(/AQ\.[0-9A-Za-z_-]{6,}(?:\.[0-9A-Za-z_-]+)*/g, '[chave]') // v0.84.0: as chaves novas
       .replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]')
       .replace(/Bearer\s+\S+/gi, 'Bearer [token]')
       .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[seu IP]');
@@ -101,6 +102,10 @@
   const TEXTOS = {
     'chave-invalida': ['o Google não reconheceu a chave', `Confira se copiou a chave inteira, ou crie outra em ${ESTUDIO}.`],
     'chave-vencida': ['a chave venceu', `Crie uma chave nova em ${ESTUDIO}.`],
+    // v0.84.0: a chave nova ("AQ.") que o Google recusa com ACCESS_TOKEN_TYPE_UNSUPPORTED: um problema conhecido dele com
+    // algumas contas (o gemini-code já manda a chave do jeito certo, no cabeçalho x-goog-api-key, nunca como "Bearer")
+    'chave-nova-recusada': ['o Google recusou a chave nova (a que começa com AQ.) com o erro ACCESS_TOKEN_TYPE_UNSUPPORTED',
+      `É um problema conhecido do Google com algumas contas, não do gemini-code. Crie outra chave em ${ESTUDIO}, de preferência num projeto novo (se a sua conta ainda gerar uma chave "AIza", ela também serve). Se continuar, avise o Google no fórum discuss.ai.google.dev.`],
     'chave-sem-esta-api': ['a chave está restrita a outras APIs, e a do Gemini não está na lista',
       `No Google Cloud (Credenciais › a sua chave › Restrições de API), inclua a "Generative Language API", ou crie uma chave nova em ${ESTUDIO}.`],
     'chave-so-em-sites': ['a chave só aceita pedidos de alguns sites (restrição de sites)',
@@ -127,15 +132,17 @@
     outro: ['o Gemini recusou o pedido', ''],
   };
   // os que se resolvem com outra chave (a página mostra de novo o campo da chave)
-  const TROCAR_CHAVE = new Set(['chave-invalida', 'chave-vencida', 'chave-sem-esta-api', 'chave-so-em-sites', 'chave-so-em-ips', 'chave-so-em-apps', 'api-desligada', 'sem-permissao']);
+  const TROCAR_CHAVE = new Set(['chave-invalida', 'chave-vencida', 'chave-nova-recusada', 'chave-sem-esta-api', 'chave-so-em-sites', 'chave-so-em-ips', 'chave-so-em-apps', 'api-desligada', 'sem-permissao']);
   const DO_MOTIVO = {
     API_KEY_INVALID: 'chave-invalida', API_KEY_EXPIRED: 'chave-vencida', API_KEY_SERVICE_BLOCKED: 'chave-sem-esta-api',
+    ACCESS_TOKEN_TYPE_UNSUPPORTED: 'chave-nova-recusada',
     API_KEY_HTTP_REFERRER_BLOCKED: 'chave-so-em-sites', API_KEY_IP_ADDRESS_BLOCKED: 'chave-so-em-ips',
     API_KEY_ANDROID_APP_BLOCKED: 'chave-so-em-apps', API_KEY_IOS_APP_BLOCKED: 'chave-so-em-apps',
     SERVICE_DISABLED: 'api-desligada', CONSUMER_SUSPENDED: 'conta-suspensa', BILLING_DISABLED: 'faturamento',
   };
   // o plano B: a frase da mensagem (um erro sem os detalhes, como o que vem no meio do streaming)
   const DA_FRASE = [
+    [/ACCESS_TOKEN_TYPE_UNSUPPORTED|expected OAuth 2 access token/i, 'chave-nova-recusada'],
     [/api[ _]key not valid|API_KEY_INVALID/i, 'chave-invalida'],
     [/api[ _]key expired|API_KEY_EXPIRED/i, 'chave-vencida'],
     [/API_KEY_SERVICE_BLOCKED|requests to this api .{0,200}are blocked/i, 'chave-sem-esta-api'],

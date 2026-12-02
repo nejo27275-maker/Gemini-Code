@@ -17,6 +17,16 @@ test('secret scan detects common patterns without revealing values', () => {
   assert.equal(result.findings.some((f) => f.file === 'ok.txt'), false);
 });
 
+test('v0.84.0: a varredura acha as chaves novas do Google ("AQ.") e as antigas ("AIza"), sem mostrar o valor', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-secret-scan-aq-'));
+  const nova = ['AQ', '.Ab8RN6LxQw3rTy-_9zQw3rTy-_9zQw3rTy'].join('');
+  const antiga = ['AIza', 'SyAbcdefghijklmnopqrstuvwxyz012345'].join('');
+  fs.writeFileSync(path.join(root, 'app.js'), `const a = "${nova}";\nconst b = "${antiga}";\n`);
+  const result = scanSecrets(root);
+  assert.deepEqual(result.findings.map((f) => f.type).sort(), ['chave Google API', 'chave Google API (AQ.)']);
+  assert.ok(!JSON.stringify(result).includes(nova) && !JSON.stringify(result).includes(antiga));
+});
+
 test('secret scan skips binary content and dependency trees', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-secret-scan-skip-'));
   fs.mkdirSync(path.join(root, 'node_modules', 'package'), { recursive: true });

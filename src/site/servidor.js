@@ -158,7 +158,8 @@ const AVISO_ERRO = '(parou por um erro)'; // v0.73.0: o mesmo de src/agent.js (c
 const MARCA_HOOK = '\n\n[contexto adicionado por hook do usuário]\n';
 const MARCA_IMAGEM = /^\[imagem [\w.+/-]+ enviada nesta mensagem; já analisada\]$/; // src/imagens.js, depois do turno
 const PRAZO_PERGUNTA_ATE_TERMINAR_MS = 30 * 60 * 1000; // no modo até terminar, a pergunta espera a pessoa voltar
-const CHAVE_OK = /^[A-Za-z0-9_.-]{20,200}$/;
+// v0.84.0: até 300 (as chaves novas, "AQ.", podem ser mais longas que as "AIza")
+const CHAVE_OK = /^[A-Za-z0-9_.-]{20,300}$/;
 const MAX_TENTATIVAS_CHAVE = 10; // por 10 minutos (cada uma é uma chamada ao Google)
 
 /**
@@ -2015,7 +2016,7 @@ function criarServidorSite({
   /** POST /api/chave {chave}: confere com o Gemini e salva (como o "config set-key"). A chave nunca volta nem vai para o log. */
   async function salvarChave(res, corpo) {
     const chave = typeof corpo.chave === 'string' ? corpo.chave.trim() : '';
-    if (!CHAVE_OK.test(chave)) return json(res, 400, { erro: 'isso não parece uma chave da API do Gemini: copie a chave inteira (ela começa com "AIza")' });
+    if (!CHAVE_OK.test(chave)) return json(res, 400, { erro: 'isso não parece uma chave da API do Gemini: copie a chave inteira (ela começa com "AQ." ou "AIza")' });
     let e;
     try { e = chaves.estado(); } catch { e = {}; }
     if (e.protegida) return json(res, 409, { erro: 'a chave atual está protegida por senha mestra: troque pelo terminal (gemini-code config remove-passphrase e depois set-key)' });

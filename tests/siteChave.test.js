@@ -98,6 +98,12 @@ test('/api/chave: formato, chave recusada não salva, sem internet salva sem con
   modo = 'ok';
   assert.deepEqual(json(await pedir(s.porta, '/api/chave', { chave: `${CHAVE}x` })), { ok: true, conferida: true });
   assert.deepEqual(f.salvas, [CHAVE, `${CHAVE}x`]);
+  // v0.84.0: a chave nova do Google ("AQ.", mais longa) passa pelo formato e vai conferir
+  const nova = ['AQ', '.Ab8RN6LxQw3rTy-_9z.', 'Qw3rTy-_9z'.repeat(20)].join('');
+  assert.ok(nova.length > 200);
+  assert.deepEqual(json(await pedir(s.porta, '/api/chave', { chave: nova })), { ok: true, conferida: true });
+  assert.equal(f.salvas.at(-1), nova);
+  f.salvas.pop();
   const tudo = JSON.stringify([offline.corpo, logs, json(await pedir(s.porta, '/api/historico', {}))]);
   assert.ok(!tudo.includes('AIzaSy'), 'a chave nunca volta para a página nem vai para o log');
   f.protegida = true;

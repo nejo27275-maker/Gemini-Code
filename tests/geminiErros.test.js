@@ -110,6 +110,18 @@ test('a cota: a do dia não repete (mesmo com o "tente em 33 s" do Google) e diz
   assert.equal(E.lerErro({ status: 429, corpo: erro(429, 'RESOURCE_EXHAUSTED', 'x', [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '0' }] }]) }).tipo, 'sem-cota');
 });
 
+test('v0.84.0: a chave nova ("AQ.") sai da frase do Google, e o ACCESS_TOKEN_TYPE_UNSUPPORTED tem o seu motivo', () => {
+  const nova = 'AQ' + '.Ab8RN6LxQw3rTy-_9zQw3rTy-_9zQw3rTy';
+  assert.equal(E.semChaves(`key ${nova}. fim`), 'key [chave]. fim');
+  assert.equal(E.semChaves(`key ${'AQ'}.Ab8RN6LxQw3r.Ty-_9zQw3rTy fim`), 'key [chave] fim'); // em partes: a varredura acusaria
+  const recusada = E.lerErro({ status: 401, corpo: erro(401, 'UNAUTHENTICATED', 'Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential.', [info('ACCESS_TOKEN_TYPE_UNSUPPORTED')]) });
+  assert.equal(recusada.tipo, 'chave-nova-recusada');
+  assert.equal(recusada.trocarChave, true);
+  assert.match(E.textoParaPessoa(recusada), /^O Google recusou a chave nova \(a que começa com AQ\.\) com o erro ACCESS_TOKEN_TYPE_UNSUPPORTED\. É um problema conhecido do Google/);
+  // sem os detalhes, pela frase
+  assert.equal(E.lerErro({ status: 401, corpo: { error: { message: 'Expected OAuth 2 access token, login cookie or other valid authentication credential.' } } }).tipo, 'chave-nova-recusada');
+});
+
 test('a frase do Google sai sem chave, token nem IP, sem controles nem bidi, numa linha e no máximo 300', () => {
   const suspensa = E.lerErro({ status: 403, corpo: erro(403, 'PERMISSION_DENIED', `Permission denied: Consumer 'api_key:${CHAVE}' has been suspended.`, [info('CONSUMER_SUSPENDED')]) });
   assert.ok(!JSON.stringify(suspensa).includes(CHAVE), 'a chave que o Google devolve não aparece');
