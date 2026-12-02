@@ -97,7 +97,15 @@ Os erros que isso causava:
   - `tests/web.test.js`: o formato novo do `classificarErro`, a cota do dia e a chave restrita;
   - `tests/webNavegador.test.js`, num Chromium de verdade: com a cota do dia do pro, cai para o flash sem esperar os
     33 s. A mensagem do "Parou." é a frase inteira.
-- **As suítes inteiras:** SUITES_AQUI
+- **As suítes inteiras:** 1699 testes no Node 22, no Node 24 e no fuso de São Paulo.
+  - 1698 passam e nenhum falha.
+  - 1 é pulado: o da pasta sem permissão, que só vale fora do root.
+  - Os testes de navegador rodaram de verdade nas três, não foram pulados (os três da versão web, o do app sem o
+    servidor e a auditoria das páginas).
+  - **Pegou um erro meu:** na primeira rodada, o `tests/geminiFallback.test.js` acusou um 404 com "UNAVAILABLE" no
+    corpo saindo como "o Gemini está ocupado". O núcleo dava prioridade ao nome do status do Google sobre o status
+    HTTP. Corrigido (o status HTTP decide primeiro) e coberto no `geminiErros`. As três suítes rodaram de novo do zero.
+  - O Node 20 não estava disponível neste ambiente.
 - **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
   de higiene do código.
 
