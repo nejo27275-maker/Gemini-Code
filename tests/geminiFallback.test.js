@@ -15,7 +15,9 @@ const cfgPath = path.join(home, '.gemini-code', 'config.json');
 const escreverCfg = (extra) =>
   fs.writeFileSync(cfgPath, JSON.stringify({ apiKey: 'K', model: 'principal', configVersion: 99, ...extra }));
 
-const { chatWithTools, listarModelos } = require('../src/gemini');
+const { chatWithTools, listarModelos, _esquecerTrocas } = require('../src/gemini');
+// v0.84.0: cada teste começa sem modelos pausados nem a lista da chave guardada (o modo contínuo lembra os dois)
+test.beforeEach(() => _esquecerTrocas());
 
 const ok = (texto) => ({
   ok: true, status: 200, statusText: 'OK',
@@ -50,16 +52,16 @@ test('sem fallbackModel: o 503 vira erro (não inventa modelo)', async () => {
   } finally { console.error = orig; }
 });
 
-test('erro NÃO transitório (404) não aciona o reserva', async () => {
-  escreverCfg({ fallbackModel: 'reserva' });
+test('modo contínuo desligado: erro NÃO transitório (404) não aciona o reserva', async () => {
+  escreverCfg({ fallbackModel: 'reserva', modoContinuo: false });
   const urls = [];
   global.fetch = async (url) => { urls.push(url); return erro(404, 'not found'); };
   await assert.rejects(() => chatWithTools({ history: [] }), /modelo não encontrado/);
   assert.ok(!urls.some((u) => u.includes('/reserva:')));
 });
 
-test('cota sem modelo identificado não aciona o reserva nem repete a chamada', async () => {
-  escreverCfg({ fallbackModel: 'reserva' });
+test('modo contínuo desligado: cota sem modelo identificado não aciona o reserva nem repete a chamada', async () => {
+  escreverCfg({ fallbackModel: 'reserva', modoContinuo: false });
   const urls = [];
   global.fetch = async (url) => {
     urls.push(url);
@@ -117,4 +119,134 @@ test('listarModelos: só gemini com generateContent, ordenado', async () => {
   const lista = await listarModelos();
   assert.deepStrictEqual(lista.map((m) => m.name), ['gemini-a', 'gemini-b']);
   assert.strictEqual(lista[0].displayName, 'A');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// v0.84.0: o modo contínuo (ligado por padrão): o mesmo pedido vai para outro modelo quando outro modelo resolve
+// ---------------------------------------------------------------------------------------------------------------
+const cotaDoDia = (modelo) => ({
+  ok: false, status: 429, statusText: 'Too Many Requests',
+  headers: { get: () => null },
+  json: async () => ({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota, please check your plan and billing details.',
+    details: [
+      { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests',
+        quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaDimensions: { location: 'global', model: modelo }, quotaValue: '250' }] },
+      { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '33s' },
+    ] } }),
+});
+const listaDaChave = (nomes) => ({
+  ok: true, status: 200,
+  json: async () => ({ models: nomes.map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] })) }),
+});
+const modeloDaUrl = (url) => (/\/models\/([^:/?]+):/.exec(String(url)) || [])[1];
+
+test('modo contínuo: a cota do dia do modelo vai para o próximo da chave, avisa, e o esgotado fica de lado', async () => {
+  escreverCfg({ model: 'gemini-3-flash' });
+  const chamados = [];
+  global.fetch = async (url) => {
+    if (String(url).includes('/models?')) return listaDaChave(['gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-pro', 'gemini-2.5-flash-image']);
+    const m = modeloDaUrl(url);
+    chamados.push(m);
+    return m === 'gemini-3-flash' ? cotaDoDia('gemini-3-flash') : ok(`veio do ${m}`);
+  };
+  const avisos = [];
+  const r = await chatWithTools({ history: [], onAviso: (t) => avisos.push(t) });
+  assert.strictEqual(r.text(), 'veio do gemini-2.5-flash');
+  assert.strictEqual(r.modeloUsado, 'gemini-2.5-flash');
+  assert.deepStrictEqual(chamados, ['gemini-3-flash', 'gemini-2.5-flash']);
+  assert.strictEqual(avisos.length, 1);
+  assert.match(avisos[0], /O gemini-3-flash parou: a cota do dia dele acabou.*Continuando com o gemini-2\.5-flash\./);
+  // o próximo passo nem tenta o esgotado (não gasta um pedido nem repete o aviso)
+  const r2 = await chatWithTools({ history: [], onAviso: (t) => avisos.push(t) });
+  assert.strictEqual(r2.text(), 'veio do gemini-2.5-flash');
+  assert.deepStrictEqual(chamados, ['gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash']);
+  assert.strictEqual(avisos.length, 1);
+});
+
+test('modo contínuo: o reserva da config vem primeiro; o 404 (modelo que sumiu) também troca', async () => {
+  escreverCfg({ model: 'gemini-3-flash', fallbackModel: 'gemini-2.5-pro' });
+  const chamados = [];
+  global.fetch = async (url) => {
+    if (String(url).includes('/models?')) return listaDaChave(['gemini-2.5-flash']);
+    const m = modeloDaUrl(url);
+    chamados.push(m);
+    return m === 'gemini-3-flash' ? erro(404, 'models/gemini-3-flash is not found') : ok(`veio do ${m}`);
+  };
+  const avisos = [];
+  const r = await chatWithTools({ history: [], onAviso: (t) => avisos.push(t) });
+  assert.strictEqual(r.text(), 'veio do gemini-2.5-pro');
+  assert.deepStrictEqual(chamados, ['gemini-3-flash', 'gemini-2.5-pro']);
+  assert.match(avisos[0], /não oferece mais esse modelo\. Continuando com o gemini-2\.5-pro/);
+});
+
+test('modo contínuo: vários modelos esgotados seguem a ordem; sem mais nenhum, o erro diz quais tentou', async () => {
+  escreverCfg({ model: 'gemini-3-flash' });
+  const chamados = [];
+  global.fetch = async (url) => {
+    if (String(url).includes('/models?')) return listaDaChave(['gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
+    const m = modeloDaUrl(url);
+    chamados.push(m);
+    return cotaDoDia(m);
+  };
+  const avisos = [];
+  const e = await chatWithTools({ history: [], onAviso: (t) => avisos.push(t) }).then(() => null, (err) => err);
+  assert.ok(e, 'sem nenhum modelo com cota, o erro sobe');
+  assert.deepStrictEqual(chamados, ['gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
+  assert.deepStrictEqual(e.modelosTentados, ['gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
+  assert.strictEqual(avisos.length, 2);
+  // a mensagem e o texto curto do site dizem o que o modo contínuo já tentou
+  assert.match(e.message, /\nModo contínuo: tentei gemini-3-flash, gemini-2\.5-flash, gemini-2\.5-flash-lite; nenhum respondeu agora\.$/);
+  assert.match(e.paraPessoa, / Modo contínuo: tentei gemini-3-flash, gemini-2\.5-flash, gemini-2\.5-flash-lite; nenhum respondeu agora\.$/);
+});
+
+test('modo contínuo: a cota sem modelo identificado troca uma vez só (pode ser a do projeto)', async () => {
+  escreverCfg({ model: 'principal', fallbackModel: 'reserva' });
+  const urls = [];
+  global.fetch = async (url) => {
+    urls.push(url);
+    return {
+      ok: false, status: 429, statusText: 'Too Many Requests',
+      headers: { get: () => null },
+      json: async () => ({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message:
+        'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5. Please retry in 8.2s.' } }),
+    };
+  };
+  const e = await chatWithTools({ history: [], onAviso: () => {} }).then(() => null, (err) => err);
+  assert.match(e.message, /aguardar aproximadamente 9 segundo/);
+  assert.deepStrictEqual(urls.map(modeloDaUrl), ['principal', 'reserva']);
+  assert.deepStrictEqual(e.modelosTentados, ['principal', 'reserva'], 'parou na segunda e diz as duas');
+});
+
+test('modo contínuo: a chave recusada, a conta ou o "Parar" não trocam de modelo', async () => {
+  escreverCfg({ model: 'gemini-3-flash', fallbackModel: 'gemini-2.5-flash' });
+  let urls = [];
+  global.fetch = async (url) => {
+    urls.push(url);
+    return { ok: false, status: 400, statusText: 'x', headers: { get: () => null },
+      json: async () => ({ error: { code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid. Please pass a valid API key.',
+        details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID', domain: 'googleapis.com' }] } }) };
+  };
+  const e = await chatWithTools({ history: [], onAviso: () => {} }).then(() => null, (err) => err);
+  assert.match(e.message, /chave/);
+  assert.deepStrictEqual(urls.map(modeloDaUrl), ['gemini-3-flash']);
+  assert.strictEqual(e.modelosTentados, undefined, 'um modelo só: nada de nota');
+  assert.doesNotMatch(e.message, /Modo contínuo/);
+  urls = [];
+  const controle = new AbortController();
+  global.fetch = async (url) => { urls.push(url); controle.abort(); return cotaDoDia('gemini-3-flash'); };
+  await assert.rejects(() => chatWithTools({ history: [], signal: controle.signal, onAviso: () => {} }));
+  assert.deepStrictEqual(urls.map(modeloDaUrl), ['gemini-3-flash'], 'depois do "Parar" nada é tentado');
+});
+
+test('o comando: config set-continuo on|off (e o uso quando o valor não presta)', async () => {
+  escreverCfg({});
+  const { loadConfig, saveConfig } = require('../src/config');
+  const cc = require('../src/configCommands');
+  const rodar = async ([sub, ...args]) => String(cc.aplicar(sub, args, saveConfig));
+  assert.match(await rodar(['set-continuo', 'off']), /Modo contínuo: desligado/);
+  assert.strictEqual(loadConfig().modoContinuo, false);
+  assert.match(await rodar(['set-continuo', 'on']), /Modo contínuo: ligado/);
+  assert.strictEqual(loadConfig().modoContinuo, true);
+  assert.match(await rodar(['set-continuo', 'sim']), /^Uso: gemini-code config set-continuo on\|off/);
+  assert.strictEqual(loadConfig().modoContinuo, true);
 });

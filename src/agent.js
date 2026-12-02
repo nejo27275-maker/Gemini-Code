@@ -386,6 +386,10 @@ async function runOnce(userMessage, opts = {}) {
     if (typeof antesDeEscrever === 'function') { try { antesDeEscrever(); } catch { /* quem mostra não derruba o agente */ } }
     console.log(...linhas);
   };
+  // v0.84.0: o modo contínuo avisa quando o Gemini troca de modelo e continua (o site manda o aviso para a página)
+  const avisar = typeof opts.onAviso === 'function'
+    ? (t) => { try { opts.onAviso(t); } catch { /* quem mostra não derruba o agente */ } }
+    : (t) => naTela(chalk.yellow(`${logPrefix}[gemini-code] ${t}`));
   const parado = () => Boolean(signal && signal.aborted);
   const loadConfigFn = deps.loadConfig || loadConfig;
   const chatWithToolsFn = deps.chatWithTools || chatWithTools;
@@ -467,6 +471,7 @@ async function runOnce(userMessage, opts = {}) {
         // v0.73.0: o modo Ultra pede o pensamento no máximo só neste pedido (sem mudar a config)
         ...(opts.modoPensamento ? { modoPensamento: opts.modoPensamento } : {}),
         onText,
+        onAviso: avisar,
         ...(signal ? { signal } : {}),
       }), signal);
     } catch (err) {

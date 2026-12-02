@@ -30,7 +30,7 @@
   // ---------------------------------------------------------------------------
   // Os modelos
   // ---------------------------------------------------------------------------
-  const DO_NOME = /^gemini-(\d+(?:\.\d+)?)-(pro|flash)(?:-(preview|exp|latest)[a-z0-9.-]*|-\d{3})?$/;
+  const DO_NOME = /^gemini-(\d+(?:\.\d+)?)-(pro|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/; // v0.84.0: depois da prévia, só uma data (nada de "-preview-tts")
   /**
    * Da lista da API (models.list) para { normal, ultra, limites, todos }: só os que geram texto (generateContent),
    * "flash" e "pro" (sem lite, imagem, voz ou embedding). O mais novo ganha; na mesma versão, o estável ganha da prévia.

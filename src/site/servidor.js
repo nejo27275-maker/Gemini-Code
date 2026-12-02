@@ -703,7 +703,9 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
     let emitiu = false;
     // só o Ultra precisa saber se já saiu texto (para não repetir com outro modelo depois de mostrar algo)
     const onTextVisto = ultra && typeof onText === 'function' ? (t) => { emitiu = true; onText(t); } : onText;
-    const comuns = { onText: onTextVisto, onFerramenta, signal, imagens, ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}), ...(ultra ? { modoPensamento: 'alto' } : {}) };
+    // v0.84.0: o aviso do modo contínuo (o Gemini trocou de modelo e continuou) aparece como alerta na conversa
+    const onAviso = (t) => { if (typeof onAlerta === 'function') onAlerta(t); };
+    const comuns = { onText: onTextVisto, onFerramenta, onAviso, signal, imagens, ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}), ...(ultra ? { modoPensamento: 'alto' } : {}) };
     const pa = aliado ? require('../personalAgents') : null;
     const turno = aliado ? pa.prepararTurno(aliado.store, aliado.agente, texto, {}) : null;
     if (turno && turno.alerta) onAlerta(turno.alerta);

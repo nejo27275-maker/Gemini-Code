@@ -114,7 +114,8 @@ test('hybrid: cota Gemini esgotada usa o modelo local sem repetir a chamada à n
     const r = await chatWithTools({ history: H('refatore esse módulo de autenticação') });
     assert.equal(r.text(), 'resposta local sem cota da nuvem');
   } finally { console.error = orig; }
-  assert.equal(urls.filter((u) => u.includes('googleapis')).length, 1);
+  // v0.84.0: o modo contínuo pode olhar a lista de modelos da chave (um GET), mas o pedido de resposta não se repete
+  assert.equal(urls.filter((u) => u.includes('googleapis') && /:(stream)?[gG]enerateContent/.test(u)).length, 1);
   assert.ok(urls.some((u) => u.includes('/v1/chat/completions')));
 });
 

@@ -85,17 +85,88 @@
     return m ? Number(m[1]) : null;
   }
 
-  /** A hora daqui em que a cota do dia volta (a meia-noite do horário do Pacífico), "HH:MM", ou '' sem fuso no Intl. */
-  function horaDaVolta(agora = Date.now()) {
+  /** v0.84.0: o instante (ms) em que a cota do dia volta — a próxima meia-noite do horário do Pacífico —, ou null. */
+  function voltaDaCota(agora = Date.now()) {
     try {
       const partes = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(agora));
       const n = (tipo) => Number((partes.find((p) => p.type === tipo) || {}).value || 0);
       const passados = n('hour') * 3600 + n('minute') * 60 + n('second');
-      const volta = new Date(agora + (24 * 3600 - passados) * 1000);
-      return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(volta);
+      return agora + (24 * 3600 - passados) * 1000;
+    } catch {
+      return null;
+    }
+  }
+
+  /** A hora daqui em que a cota do dia volta (a meia-noite do horário do Pacífico), "HH:MM", ou '' sem fuso no Intl. */
+  function horaDaVolta(agora = Date.now()) {
+    try {
+      const volta = voltaDaCota(agora);
+      if (volta === null) return '';
+      return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(volta));
     } catch {
       return '';
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // v0.84.0: o modo contínuo — quando um pedido falha por um motivo que outro modelo resolve, o gemini-code troca de
+  // modelo sozinho e continua o mesmo pedido (src/gemini.js no terminal e no site; web-nucleo.js na versão web).
+  // A chave, a conta, o faturamento e a região não mudam com outro modelo: nesses, nada de trocar.
+  // ---------------------------------------------------------------------------------------------------------------
+  const TROCA_RESOLVE = new Set(['cota-do-dia', 'cota-do-minuto', 'cota', 'sem-cota', 'ocupado', 'modelo-sumiu']);
+  /** Outro modelo resolve este tipo de erro (cada modelo tem a cota dele; um ocupado ou sumido não é o único)? */
+  const trocaDeModelo = (tipo) => TROCA_RESOLVE.has(tipo);
+
+  /** Até quando (ms) não vale tentar de novo o modelo que falhou com este tipo. */
+  function pausaDoModelo(tipo, { agora = Date.now(), esperaMs = 0 } = {}) {
+    if (tipo === 'cota-do-dia') return voltaDaCota(agora) || agora + 6 * 3600 * 1000;
+    if (tipo === 'cota-do-minuto' || tipo === 'cota') return agora + Math.max(Number(esperaMs) || 0, 60 * 1000);
+    if (tipo === 'ocupado') return agora + 2 * 60 * 1000;
+    return agora + 24 * 3600 * 1000; // sem-cota ("limit: 0") e modelo-sumiu: não voltam sozinhos no mesmo dia
+  }
+
+  // o nome que serve de reserva: gemini-<versão>-pro|flash|flash-lite, com ou sem prévia; depois da prévia, só uma data
+  // ("-preview-09-2025"): nada de voz ("-preview-tts"), imagem ("-exp-image-generation"), áudio ao vivo ou embedding
+  const DA_RESERVA = /^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/;
+  const ORDEM_DOS_TIPOS = ['flash', 'flash-lite', 'pro'];
+
+  /**
+   * Os modelos para tentar depois de `atual`, em ordem: o mesmo tipo dele primeiro (outra versão), depois flash,
+   * flash-lite e pro; em cada um, o mais novo antes e, na mesma versão, o estável antes da prévia (como a escolha do
+   * modelo da versão web). `pular`: os que já falharam ou estão pausados. `lista`: os nomes que a chave enxerga (com
+   * ou sem "models/").
+   */
+  function modelosDeReserva(lista, atual, { pular = [] } = {}) {
+    const fora = new Set([String(atual || '').replace(/^models\//, ''), ...pular.map((m) => String(m || '').replace(/^models\//, ''))]);
+    const doAtual = DA_RESERVA.exec(String(atual || '').replace(/^models\//, ''));
+    const tipos = doAtual ? [doAtual[2], ...ORDEM_DOS_TIPOS.filter((t) => t !== doAtual[2])] : ORDEM_DOS_TIPOS;
+    const vistos = new Set();
+    const ok = [];
+    for (const item of Array.isArray(lista) ? lista : []) {
+      const nome = String((item && item.name) || item || '').replace(/^models\//, '');
+      const v = DA_RESERVA.exec(nome);
+      if (!v || fora.has(nome) || vistos.has(nome)) continue;
+      vistos.add(nome);
+      ok.push({ nome, versao: Number(v[1]), tipo: v[2], previa: Boolean(v[3]) });
+    }
+    ok.sort((a, b) => (tipos.indexOf(a.tipo) - tipos.indexOf(b.tipo)) || (b.versao - a.versao)
+      || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome));
+    return ok.map((x) => x.nome);
+  }
+
+  /** O aviso curto da troca, para a tela e a página: "o X ... (motivo); continuando com o Y". */
+  const MOTIVOS_DA_TROCA = new Map([
+    ['cota-do-minuto', 'a cota por minuto dele acabou'],
+    ['cota', 'a cota dele acabou por agora'],
+    ['sem-cota', 'a sua chave não tem cota para ele'],
+    ['ocupado', 'o Google está sem capacidade para ele agora'],
+    ['modelo-sumiu', 'o Google não oferece mais esse modelo'],
+  ]);
+  function avisoDaTroca({ de, para, tipo, agora = Date.now() } = {}) {
+    const volta = tipo === 'cota-do-dia' ? horaDaVolta(agora) : '';
+    const motivo = tipo === 'cota-do-dia' ? `a cota do dia dele acabou${volta ? ` (volta às ${volta})` : ''}`
+      : (MOTIVOS_DA_TROCA.get(tipo) || 'ele não respondeu');
+    return `O ${limpar(de, 60)} parou: ${motivo}. Continuando com o ${limpar(para, 60)}.`;
   }
 
   // cada tipo: o que houve e o que fazer (o lugar de trocar a chave ou o modelo, cada lugar põe o seu)
@@ -233,5 +304,8 @@
     return partes.join(' ');
   }
 
-  return { lerErro, textoParaPessoa, semChaves, limpar, horaDaVolta, segundos, TEXTOS, TROCAR_CHAVE, DO_MOTIVO, MAX_ESPERA_S, LINK_DO_CONSOLE };
+  return {
+    lerErro, textoParaPessoa, semChaves, limpar, horaDaVolta, voltaDaCota, segundos, TEXTOS, TROCAR_CHAVE, DO_MOTIVO, MAX_ESPERA_S,
+    LINK_DO_CONSOLE, trocaDeModelo, pausaDoModelo, modelosDeReserva, avisoDaTroca, TROCA_RESOLVE,
+  };
 });

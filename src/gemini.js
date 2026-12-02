@@ -331,31 +331,113 @@ function montarBody({ history, tools, systemInstruction, pensamento = null, segu
  * requisição, uma resposta completa) — usado por chamadas não-interativas
  * (workflows, cowork server, voice listen) onde não há pra quem imprimir.
  */
+// v0.84.0: o modo contínuo (config modoContinuo, ligado por padrão; gemini-code config set-continuo on|off). Quando o
+// Gemini recusa por um motivo que outro modelo resolve (a cota do dia, a do minuto, o "limit: 0", sem capacidade, o
+// modelo que sumiu: gemini-erros-nucleo.js trocaDeModelo), o mesmo pedido vai para outro modelo da chave, com um aviso,
+// e o que falhou fica de lado até a cota dele voltar (pausaDoModelo), para não ser tentado de novo a cada passo.
+// A chave, a conta, o faturamento e a região não mudam com outro modelo: esses erros sobem como antes.
+const pausados = new Map(); // modelo -> até quando (ms) não vale tentar de novo, neste processo
+let listaDaChave = null; // { em, nomes } — os modelos que a chave enxerga, lidos no máximo uma vez por hora
+const MAX_TROCAS = 4;
+const HORA_MS = 60 * 60 * 1000;
+
+const semPrefixo = (m) => String(m || '').replace(/^models\//, '');
+function pausado(modelo, agora = Date.now()) {
+  const ate = pausados.get(semPrefixo(modelo));
+  if (!ate) return false;
+  if (ate > agora) return true;
+  pausados.delete(semPrefixo(modelo));
+  return false;
+}
+
+async function modelosDaChave({ listar = listarModelos } = {}) {
+  if (listaDaChave && Date.now() - listaDaChave.em < listaDaChave.validaMs) return listaDaChave.nomes;
+  let nomes;
+  try { nomes = (await listar()).map((m) => m.name); } catch { nomes = []; } // sem a lista: só o reserva da config
+  // a lista que não veio (a rede caiu um instante) é lida de novo em 5 minutos, não numa hora
+  listaDaChave = { em: Date.now(), nomes, validaMs: nomes.length ? HORA_MS : 5 * 60 * 1000 };
+  return nomes;
+}
+
+/** O erro depois das trocas: diz os modelos que o modo contínuo já tentou (para ninguém tentar de novo à toa). */
+function comTentados(err, tentados) {
+  if (tentados.length < 2) return err;
+  err.modelosTentados = [...tentados];
+  const nota = `Modo contínuo: tentei ${tentados.map((m) => GE.limpar(m, 60)).join(', ')}; nenhum respondeu agora.`;
+  try { err.message = `${err.message}\n${nota}`; } catch { /* mensagem só de leitura */ }
+  if (typeof err.paraPessoa === 'string') err.paraPessoa = `${err.paraPessoa} ${nota}`;
+  return err;
+}
+
+/** O próximo modelo para tentar: o reserva da config primeiro (a escolha da pessoa), depois a ordem do núcleo. */
+async function proximoModelo(cfg, atual, tentados, deps = {}) {
+  const pular = [...tentados, ...[...pausados.keys()].filter((m) => pausado(m))];
+  const reserva = semPrefixo(cfg.fallbackModel);
+  if (reserva && reserva !== semPrefixo(atual) && !pular.includes(reserva)) return reserva;
+  const lista = await modelosDaChave(deps);
+  return GE.modelosDeReserva(lista, atual, { pular })[0] || null;
+}
+
 async function chatWithTools(args) {
   const cfg = loadConfig();
   if (!cfg.apiKey) exigirApiKey(cfg);
-  const modelo = args.modelName || cfg.model;
-
-  // Se o usuário definiu um modelo reserva, tenta-o uma vez quando o principal
-  // falha por indisponibilidade transitória ou por cota explicitamente específica
-  // daquele modelo — nunca repete a chamada esgotada nem muda por cota global.
-  // Só faz isso antes de imprimir texto, para não duplicar uma resposta parcial.
+  const pedido = semPrefixo(args.modelName || cfg.model);
+  const continuo = cfg.modoContinuo !== false;
+  // Só troca antes de imprimir texto (senão a resposta parcial sairia duplicada) e nunca depois do "Parar".
   let emitiu = false;
   const onText = args.onText ? (t) => { emitiu = true; args.onText(t); } : undefined;
-  try {
-    return await chatUmModelo({ ...args, modelName: modelo, onText }, cfg);
-  } catch (err) {
-    const reserva = cfg.fallbackModel;
-    const normalizarModelo = (valor) => String(valor || '').replace(/^models\//, '');
-    const quotaDoModelo = Boolean(err?.quotaExceeded && err.quotaModel
-      && normalizarModelo(err.quotaModel) === normalizarModelo(modelo));
-    if (err && (err.transitorio || quotaDoModelo) && reserva && normalizarModelo(reserva) !== normalizarModelo(modelo) && !emitiu && !(args.signal && args.signal.aborted)) {
-      console.error(`[gemini] ${modelo} continua indisponível; tentando o modelo reserva ${reserva}.`);
-      return chatUmModelo({ ...args, modelName: reserva, onText }, cfg);
+  const avisar = typeof args.onAviso === 'function' ? args.onAviso : (t) => console.error(`[gemini] ${t}`);
+  const parado = () => Boolean(args.signal && args.signal.aborted);
+  const tentados = [];
+  let cotaSemModelo = false; // uma cota que o Google não diz de qual modelo é pode ser a do projeto inteiro
+  let modelo = pedido;
+  // o modelo pedido está de lado (a cota do dia dele acabou há pouco, neste processo): começa direto por outro
+  if (continuo && pausado(modelo)) {
+    const proximo = await proximoModelo(cfg, modelo, [modelo], args.deps);
+    if (proximo) { tentados.push(modelo); modelo = proximo; }
+  }
+
+  for (let trocas = 0; ; trocas++) {
+    try {
+      const r = await chatUmModelo({ ...args, modelName: modelo, onText }, cfg);
+      if (r && typeof r === 'object' && modelo !== pedido) r.modeloUsado = modelo;
+      return r;
+    } catch (err) {
+      if (parado() || emitiu || !err) throw err;
+      const tipo = err.motivoGoogle;
+      // a cota sem modelo identificado (a correção do Termux de 19/11: ela pode ser a do projeto) troca uma vez só;
+      // se o outro modelo também bater na cota, para ali, sem gastar mais pedidos
+      const semModelo = Boolean(err.quotaExceeded && !err.quotaModel && tipo !== 'sem-cota');
+      if (continuo && GE.trocaDeModelo(tipo) && trocas < MAX_TROCAS && !(semModelo && cotaSemModelo)) {
+        if (semModelo) cotaSemModelo = true;
+        pausados.set(modelo, GE.pausaDoModelo(tipo, { esperaMs: (Number(err.retryAfterSeconds) || 0) * 1000 }));
+        tentados.push(modelo);
+        const proximo = await proximoModelo(cfg, modelo, tentados, args.deps);
+        if (proximo && !parado()) {
+          avisar(GE.avisoDaTroca({ de: modelo, para: proximo, tipo }));
+          modelo = proximo;
+          continue;
+        }
+        throw comTentados(err, tentados);
+      }
+      // um erro que outro modelo não resolve, o limite de trocas ou a segunda cota sem modelo: para aqui
+      if (continuo) throw comTentados(err, [...tentados, modelo]);
+      // Modo contínuo desligado: o modelo reserva da config, uma vez, quando o principal falha por indisponibilidade
+      // transitória ou por cota explicitamente específica daquele modelo — nunca repete a chamada esgotada nem muda
+      // por cota global.
+      const reserva = semPrefixo(cfg.fallbackModel);
+      const quotaDoModelo = Boolean(err.quotaExceeded && err.quotaModel && semPrefixo(err.quotaModel) === modelo);
+      if ((err.transitorio || quotaDoModelo) && reserva && reserva !== modelo) {
+        avisar(`${modelo} continua indisponível; tentando o modelo reserva ${reserva}.`);
+        return chatUmModelo({ ...args, modelName: reserva, onText }, cfg);
+      }
+      throw err;
     }
-    throw err;
   }
 }
+
+/** Para os testes: esquece os modelos pausados e a lista da chave. */
+function _esquecerTrocas() { pausados.clear(); listaDaChave = null; }
 
 async function chatUmModelo(args, cfg) {
   const economia = require('./economia');
@@ -608,4 +690,4 @@ async function listarModelos() {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, respostaDePartes };
+module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, respostaDePartes, _esquecerTrocas };

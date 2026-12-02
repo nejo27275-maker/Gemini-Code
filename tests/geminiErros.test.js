@@ -169,3 +169,69 @@ test('entradas estranhas não quebram: sem corpo, detalhes que não são lista, 
   // um motivo que não é nome de motivo (minúsculas, grande demais) é ignorado
   assert.equal(E.lerErro({ status: 403, corpo: erro(403, 'PERMISSION_DENIED', 'x', [{ reason: 'api_key_invalid' }, { reason: 'A'.repeat(80) }]) }).tipo, 'sem-permissao');
 });
+
+// v0.84.0: o modo contínuo — o que outro modelo resolve, quanto tempo o modelo que falhou fica de lado, a ordem dos
+// modelos de reserva e o aviso da troca (o mesmo núcleo no terminal, no site e na versão web)
+test('o modo contínuo: só troca de modelo no que outro modelo resolve (cota, sem capacidade, modelo que sumiu)', () => {
+  for (const tipo of ['cota-do-dia', 'cota-do-minuto', 'cota', 'sem-cota', 'ocupado', 'modelo-sumiu']) assert.equal(E.trocaDeModelo(tipo), true, tipo);
+  // a chave, a conta, o faturamento, a região, o pedido grande demais ou recusado: outro modelo não muda nada
+  for (const tipo of ['chave-invalida', 'chave-vencida', 'sem-permissao', 'api-desligada', 'faturamento', 'regiao', 'pedido-invalido', 'grande-demais', 'outro', undefined, null, '__proto__', 'constructor']) {
+    assert.equal(E.trocaDeModelo(tipo), false, String(tipo));
+  }
+  // e cada tipo que o núcleo conhece e troca tem um texto
+  for (const tipo of E.TROCA_RESOLVE) assert.ok(E.TEXTOS[tipo], tipo);
+});
+
+test('o modo contínuo: o modelo que falhou fica de lado até a cota voltar (a do dia: a meia-noite do Pacífico)', () => {
+  const agora = Date.parse('2026-12-01T15:00:00Z'); // 07:00 em Los Angeles: a cota do dia volta 08:00 UTC do dia 2
+  assert.equal(E.voltaDaCota(agora), Date.parse('2026-12-02T08:00:00Z'));
+  assert.equal(E.pausaDoModelo('cota-do-dia', { agora }), Date.parse('2026-12-02T08:00:00Z'));
+  assert.equal(E.voltaDaCota(Date.parse('2026-07-01T15:00:00Z')), Date.parse('2026-07-02T07:00:00Z'), 'no horário de verão de lá');
+  // a do minuto: pelo menos 1 minuto, ou a espera que o Google pediu, se for maior
+  assert.equal(E.pausaDoModelo('cota-do-minuto', { agora }), agora + 60000);
+  assert.equal(E.pausaDoModelo('cota', { agora, esperaMs: 90000 }), agora + 90000);
+  assert.equal(E.pausaDoModelo('cota', { agora, esperaMs: 'x' }), agora + 60000);
+  assert.equal(E.pausaDoModelo('ocupado', { agora }), agora + 120000);
+  // sem cota ("limit: 0") e o modelo que sumiu não voltam sozinhos no mesmo dia
+  assert.equal(E.pausaDoModelo('sem-cota', { agora }), agora + 24 * 3600000);
+  assert.equal(E.pausaDoModelo('modelo-sumiu', { agora }), agora + 24 * 3600000);
+});
+
+test('o modo contínuo: os modelos de reserva — o mesmo tipo primeiro, o mais novo antes, o estável antes da prévia; nada de voz, imagem ou embedding', () => {
+  const lista = ['models/gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3.6-flash', 'gemini-3.6-flash-preview-09-2026', 'gemini-3.6-pro-preview',
+    'gemini-3.6-flash-lite', 'gemini-2.5-flash-lite-preview-06-17', 'gemini-2.0-flash-001',
+    // nada disto serve para continuar uma conversa de texto
+    'gemini-2.5-pro-preview-tts', 'gemini-2.5-flash-preview-tts', 'gemini-2.0-flash-exp-image-generation', 'gemini-2.5-flash-image-preview',
+    'gemini-3.6-flash-image', 'gemini-2.0-flash-live-001', 'gemini-2.5-flash-preview-native-audio-dialog', 'gemini-embedding-001', 'text-embedding-004',
+    'gemini-2.5-computer-use-preview-10-2025', '../../evil', '', null, 42, { name: 'models/gemini-3.6-pro' }, 'gemini-3.6-flash'];
+  assert.deepEqual(E.modelosDeReserva(lista, 'gemini-3.6-flash'), [
+    'gemini-3.6-flash-preview-09-2026', 'gemini-2.5-flash', 'gemini-2.0-flash-001',
+    'gemini-3.6-flash-lite', 'gemini-2.5-flash-lite-preview-06-17',
+    'gemini-3.6-pro', 'gemini-3.6-pro-preview', 'gemini-2.5-pro',
+  ]);
+  // do pro, o primeiro é outro pro; o que já falhou ou está de lado não volta
+  assert.deepEqual(E.modelosDeReserva(lista, 'models/gemini-3.6-pro', { pular: ['gemini-2.5-pro', 'models/gemini-3.6-flash-preview-09-2026'] }).slice(0, 3),
+    ['gemini-3.6-pro-preview', 'gemini-3.6-flash', 'gemini-2.5-flash']);
+  // um modelo de fora do padrão (o reserva da config, por exemplo) começa pelo flash
+  assert.equal(E.modelosDeReserva(lista, 'meu-modelo')[0], 'gemini-3.6-flash');
+  assert.deepEqual(E.modelosDeReserva(null, 'gemini-3.6-flash'), []);
+  assert.deepEqual(E.modelosDeReserva(['gemini-3.6-flash'], 'gemini-3.6-flash'), [], 'sem outro modelo: nada');
+});
+
+test('o modo contínuo: o aviso da troca diz o motivo e o modelo novo, sem nada que esconda texto', () => {
+  const agora = Date.parse('2026-12-01T15:00:00Z');
+  const hora = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date('2026-12-02T08:00:00Z'));
+  assert.equal(E.avisoDaTroca({ de: 'gemini-3.6-pro', para: 'gemini-3.6-flash', tipo: 'cota-do-dia', agora }),
+    `O gemini-3.6-pro parou: a cota do dia dele acabou (volta às ${hora}). Continuando com o gemini-3.6-flash.`);
+  assert.equal(E.avisoDaTroca({ de: 'a', para: 'b', tipo: 'cota-do-minuto' }), 'O a parou: a cota por minuto dele acabou. Continuando com o b.');
+  assert.equal(E.avisoDaTroca({ de: 'a', para: 'b', tipo: 'cota' }), 'O a parou: a cota dele acabou por agora. Continuando com o b.');
+  assert.equal(E.avisoDaTroca({ de: 'a', para: 'b', tipo: 'sem-cota' }), 'O a parou: a sua chave não tem cota para ele. Continuando com o b.');
+  assert.equal(E.avisoDaTroca({ de: 'a', para: 'b', tipo: 'ocupado' }), 'O a parou: o Google está sem capacidade para ele agora. Continuando com o b.');
+  assert.equal(E.avisoDaTroca({ de: 'a', para: 'b', tipo: 'modelo-sumiu' }), 'O a parou: o Google não oferece mais esse modelo. Continuando com o b.');
+  assert.equal(E.avisoDaTroca({ de: 'a', para: 'b', tipo: '__proto__' }), 'O a parou: ele não respondeu. Continuando com o b.');
+  // o nome do modelo vem da lista da chave: sem controles nem bidi, e curto
+  const aviso = E.avisoDaTroca({ de: `x${ESC}[2J${RLO}y`, para: 'z'.repeat(200), tipo: 'cota' });
+  const controle = (c) => { const n = c.codePointAt(0); return n < 0x20 || (n >= 0x7f && n <= 0x9f) || (n >= 0x202a && n <= 0x202e) || (n >= 0x2066 && n <= 0x2069); };
+  assert.equal([...aviso].some(controle), false, 'sem controles nem bidi');
+  assert.ok(aviso.length < 200);
+});

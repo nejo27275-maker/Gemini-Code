@@ -25,6 +25,7 @@
   const W = window.GeminiWeb;
   const Seg = window.GeminiSeguranca;
   const Mel = window.GeminiMelhorar;
+  const GE = window.GeminiErros; // v0.84.0: o modo contínuo (trocaDeModelo, pausaDoModelo, modelosDeReserva, avisoDaTroca)
   const Sg = window.GeminiSegredos; // v0.75.0: reconhecer uma chave colada (a string do MongoDB, um token)
   const G = window.GeminiSite;
   const $ = (id) => document.getElementById(id);
@@ -106,7 +107,7 @@
   // ---------------------------------------------------------------------------
   // Os ajustes
   // ---------------------------------------------------------------------------
-  const AJUSTES_PADRAO = { seguranca: 'padrao', filtro: true, modeloNormal: '', modeloUltra: '', ultra: false, siteUltra: false, melhorar: true };
+  const AJUSTES_PADRAO = { seguranca: 'padrao', filtro: true, modeloNormal: '', modeloUltra: '', ultra: false, siteUltra: false, melhorar: true, continuo: true };
   let ajustes = { ...AJUSTES_PADRAO };
   const modeloOk = (m) => m === '' || W.MODELO_OK.test(String(m));
   function aplicarAjustes(a) {
@@ -119,12 +120,14 @@
       ultra: x.ultra === true,
       siteUltra: x.siteUltra === true,
       melhorar: x.melhorar !== false,
+      continuo: x.continuo !== false,
     };
     for (const r of document.querySelectorAll('input[name="seguranca"]')) r.checked = r.value === ajustes.seguranca;
     $('filtro').checked = ajustes.filtro;
     $('ultra').checked = ajustes.ultra;
     $('site-ultra').checked = ajustes.siteUltra;
     $('melhorar').checked = ajustes.melhorar;
+    $('continuo').checked = ajustes.continuo;
     $('nota-ultra').hidden = !ajustes.ultra;
   }
   const guardarAjustes = () => dados.guardar('ajustes', ajustes);
@@ -218,6 +221,11 @@
    * (o que já veio fica em `texto`). O que aparece aos pedaços (`aoVisivel`) sai sem a marca de encerrar e, com
    * `filtrar`, sem palavrão; `texto` guarda a resposta inteira (com a marca, que mantém a conversa encerrada).
    */
+  const pausados = {}; // v0.84.0: modelo -> até quando (ms) não vale tentar de novo (o modo contínuo)
+  const pausado = (m) => { const ate = pausados[m]; if (!ate) return false; if (ate > Date.now()) return true; delete pausados[m]; return false; };
+  const modelosPausados = () => Object.keys(pausados).filter(pausado);
+  // mexer no Ultra ou na escolha do modelo é a pessoa pedindo outra tentativa: os modelos de lado voltam
+  const esquecerPausados = () => { for (const m of Object.keys(pausados)) delete pausados[m]; };
   async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado, sinal, parcial = '' }) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
@@ -232,6 +240,14 @@
     let continuacoes = 0;
     let voltas = 0;
     let trocouModelo = false;
+    // v0.84.0: o modo contínuo — os modelos que já falharam neste pedido e quantas trocas houve
+    const tentados = [];
+    let trocas = 0;
+    // o escolhido está de lado (a cota do dia dele acabou há pouco): começa direto por outro
+    if (ajustes.continuo && pausado(modelo)) {
+      const outro = GE.modelosDeReserva(escolhida.todos, modelo, { pular: [modelo, ...modelosPausados()] })[0];
+      if (outro) { tentados.push(modelo); modelo = outro; }
+    }
     while (voltas++ < 30) {
       const antes = texto.length;
       try {
@@ -256,6 +272,27 @@
         if (e && (e.semChave || e.trancado)) { soltar(); return { texto, modelo, erro: e.message, semChave: Boolean(e.semChave), trancado: Boolean(e.trancado) }; }
         const c = (e && e.classe) || { repetir: false, mensagem: String((e && e.message) || e) };
         if (texto.length > antes) tentativas = 0; // andou: as tentativas recomeçam
+        // v0.84.0: o modo contínuo — a cota (do dia, do minuto, "limit: 0"), sem capacidade ou o modelo que sumiu: o
+        // mesmo pedido segue em outro modelo da chave (o que já veio continua dali), e o que falhou fica de lado
+        // (o "ocupado" passa antes pelas tentativas de sempre no mesmo modelo, como no terminal: costuma voltar logo)
+        if (ajustes.continuo && GE.trocaDeModelo(c.tipo) && trocas < 4 && (c.tipo !== 'ocupado' || tentativas >= W.ESPERAS_MS.length)) {
+          pausados[modelo] = GE.pausaDoModelo(c.tipo, { esperaMs: c.esperaMs });
+          tentados.push(modelo);
+          const outro = GE.modelosDeReserva(escolhida.todos, modelo, { pular: [...tentados, ...modelosPausados()] })[0];
+          if (outro) {
+            trocas++;
+            // no Ultra, cair do pro para o modelo de sempre mantém o pensamento no máximo: o aviso diz isso
+            aviso = ultra && (c.limiteZero || c.cotaDoDia) && outro === escolhida.normal
+              ? (c.cotaDoDia
+                ? `A cota do dia do ${modelo} acabou: usei o ${outro}, pensando no máximo.`
+                : `O ${modelo} não tem cota na sua chave: usei o ${outro}, pensando no máximo.`)
+              : GE.avisoDaTroca({ de: modelo, para: outro, tipo: c.tipo });
+            aoEstado(aviso);
+            modelo = outro;
+            tentativas = 0;
+            continue;
+          }
+        }
         // v0.83.0: também quando a cota do dia do pro acaba (o plano grátis dá poucos pedidos por dia a ele)
         if ((c.limiteZero || c.cotaDoDia) && ultra && !texto && !trocouModelo && modelo !== escolhida.normal) {
           trocouModelo = true;
@@ -538,7 +575,7 @@
   }
   $('btn-nova').addEventListener('click', conversaNova);
   $('btn-nova-encerrada').addEventListener('click', () => { conversaNova(); $('texto').focus(); });
-  $('ultra').addEventListener('change', () => { ajustes.ultra = $('ultra').checked; $('nota-ultra').hidden = !ajustes.ultra; guardarAjustes(); });
+  $('ultra').addEventListener('change', () => { ajustes.ultra = $('ultra').checked; $('nota-ultra').hidden = !ajustes.ultra; esquecerPausados(); guardarAjustes(); });
 
   // ---------------------------------------------------------------------------
   // O criador de site
@@ -844,8 +881,9 @@
   for (const r of document.querySelectorAll('input[name="seguranca"]')) r.addEventListener('change', () => { if (r.checked) { ajustes.seguranca = r.value; guardarAjustes(); status('Segurança da conversa: ' + (r.value === 'familia' ? 'família.' : 'padrão.')); } });
   $('filtro').addEventListener('change', () => { ajustes.filtro = $('filtro').checked; guardarAjustes(); });
   $('melhorar').addEventListener('change', () => { ajustes.melhorar = $('melhorar').checked; guardarAjustes(); status(ajustes.melhorar ? 'Melhorar o pedido: ligado.' : 'Melhorar o pedido: desligado.'); });
-  $('modelo-normal').addEventListener('change', () => { ajustes.modeloNormal = $('modelo-normal').value; guardarAjustes(); });
-  $('modelo-ultra').addEventListener('change', () => { ajustes.modeloUltra = $('modelo-ultra').value; guardarAjustes(); });
+  $('continuo').addEventListener('change', () => { ajustes.continuo = $('continuo').checked; esquecerPausados(); guardarAjustes(); status(ajustes.continuo ? 'Modo contínuo: ligado.' : 'Modo contínuo: desligado.'); });
+  $('modelo-normal').addEventListener('change', () => { ajustes.modeloNormal = $('modelo-normal').value; esquecerPausados(); guardarAjustes(); });
+  $('modelo-ultra').addEventListener('change', () => { ajustes.modeloUltra = $('modelo-ultra').value; esquecerPausados(); guardarAjustes(); });
   async function apagarTudo(mensagem) {
     if (parador) parador.abort();
     await cofre.apagarTudo().catch(() => {});

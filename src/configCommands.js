@@ -172,6 +172,15 @@ function aplicar(sub, args, saveConfig) {
       ? 'Melhorar o pedido: ligado. Antes de ir para a IA, cada pedido fica mais claro e completo (a IA recebe o seu original junto, e ele sempre vale).'
       : 'Melhorar o pedido: desligado. Os pedidos vão como você escreveu.';
   }
+  // v0.84.0: o modo contínuo (src/gemini.js): quando o Gemini recusa por cota, sem capacidade ou um modelo que sumiu,
+  // o mesmo pedido continua em outro modelo da chave, com um aviso
+  if (sub === 'set-continuo') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-continuo on|off   (on: quando o Gemini recusa por cota ou fica sem capacidade, continua em outro modelo da sua chave — o padrão)';
+    saveConfig({ modoContinuo: a[0] === 'on' });
+    return a[0] === 'on'
+      ? 'Modo contínuo: ligado. Quando um modelo do Gemini recusa por cota (do dia ou do minuto), fica sem capacidade ou sai do ar, o mesmo pedido continua em outro modelo da sua chave, com um aviso. O modelo reserva (set-fallback-model) é o primeiro a ser tentado.'
+      : 'Modo contínuo: desligado. Uma recusa do Gemini para o pedido (só o modelo reserva, se houver, é tentado uma vez).';
+  }
   if (sub === 'set-fallback-model') {
     saveConfig({ fallbackModel: a[0] || '' });
     return a[0] ? `Modelo reserva definido: ${a[0]}` : 'Modelo reserva desligado.';

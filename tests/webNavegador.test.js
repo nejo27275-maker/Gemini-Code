@@ -2,8 +2,9 @@
 // v0.73.0: a versão web num Chrome/Chromium de verdade, com o Gemini de mentira (o fetch da página trocado só para o
 // endereço do Google; a rede do teste não sai). O que precisa valer: a chave some da tela depois de guardada e fica só
 // cifrada; a chave ruim é recusada; o erro passageiro repete sozinho e a resposta cortada continua de onde parou; o
-// filtro esconde o palavrão; o ultra usa o pro pensando no máximo e cai para o flash sem cota; o "Continuar" segue
-// depois de um erro; o site criado roda isolado (sem o armazenamento do app e sem rede); apagar a chave apaga.
+// filtro esconde o palavrão; o ultra usa o pro pensando no máximo e cai para o flash sem cota; o modo contínuo (v0.84.0)
+// segue em outro modelo quando a cota acaba no meio da resposta; desligado, o "Continuar" segue depois de um erro; o
+// site criado roda isolado (sem o armazenamento do app e sem rede); apagar a chave apaga.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -98,7 +99,7 @@ const pedidos = (nav) => js(nav, 'window.__pedidos.map((p) => ({ url: p.url, cha
 const enviar = async (nav, t) => { await js(nav, `document.getElementById('texto').value = ${JSON.stringify(t)}`); await js(nav, 'document.getElementById("form-conversa").requestSubmit()'); };
 const lerBanco = (nav) => js(nav, `new Promise((ok) => { const r = indexedDB.open('gemini-code-web', 1); r.onsuccess = () => { const tx = r.result.transaction('cofre', 'readonly'); const c = tx.objectStore('cofre').get('chave'); const m = tx.objectStore('cofre').get('mestra'); tx.oncomplete = () => ok({ temChave: Boolean(c.result), claro: c.result ? new TextDecoder('latin1').decode(c.result.dados).includes('AIza') : false, extraivel: m.result ? m.result.extractable : null }); }; })`);
 
-test('Gemini Code Web no navegador: a chave só de escrita, conversar (repetir, continuar, filtrar), ultra, Continuar, criar site isolado e apagar', { skip: pular, timeout: 240000 }, async (t) => {
+test('Gemini Code Web no navegador: a chave só de escrita, conversar (repetir, continuar, filtrar), ultra, modo contínuo, Continuar, criar site isolado e apagar', { skip: pular, timeout: 240000 }, async (t) => {
   const srv = wc.criarServidor();
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   t.after(() => srv.close());
@@ -153,6 +154,16 @@ test('Gemini Code Web no navegador: a chave só de escrita, conversar (repetir, 
   assert.deepEqual(ps[1].corpo.generationConfig, { thinkingConfig: { thinkingLevel: 'high' }, maxOutputTokens: 65536 });
   assert.match(await texto(nav, 'estado'), /gemini-3\.6-pro não tem cota na sua chave: usei o gemini-3\.6-flash, pensando no máximo/);
   assert.match(await js(nav, 'document.querySelectorAll(".msg.ia .rodape")[1].textContent'), /gemini-3\.6-flash · ultra/);
+  // v0.84.0: o modo contínuo deixa de lado o pro sem cota — o próximo pedido Ultra nem tenta (não gasta um pedido)
+  const antesDoLado = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Direto no flash.'] });
+  await enviar(nav, 'e agora?');
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 3', 30000);
+  ps = (await pedidos(nav)).slice(antesDoLado).filter((p) => p.url.includes(':streamGenerateContent'));
+  assert.deepEqual(ps.map((p) => /models\/(gemini-3\.6-(?:pro|flash)):/.exec(p.url)[1]), ['gemini-3.6-flash']);
+  // mexer no Ultra é pedir outra tentativa: o pro volta a ser tentado
+  await clicar(nav, 'ultra');
+  await clicar(nav, 'ultra');
   // v0.83.0: a cota do dia do pro acabou (o Google pede "tente em 33 s", mas ela só volta à meia-noite do horário do
   // Pacífico): sem esperar, cai para o flash e avisa
   const antesDoDia = (await pedidos(nav)).length;
@@ -161,28 +172,52 @@ test('Gemini Code Web no navegador: a chave só de escrita, conversar (repetir, 
     { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '33s' }] } } }, { sse: ['Resposta do dia.'] });
   const inicioDoDia = Date.now();
   await enviar(nav, 'pensa de novo');
-  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 3', 30000);
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 4', 30000);
   assert.ok(Date.now() - inicioDoDia < 20000, 'não esperou os 33 s');
   ps = (await pedidos(nav)).slice(antesDoDia).filter((p) => p.url.includes(':streamGenerateContent'));
   assert.deepEqual(ps.map((p) => /models\/(gemini-3\.6-(?:pro|flash)):/.exec(p.url)[1]), ['gemini-3.6-pro', 'gemini-3.6-flash']);
   assert.match(await texto(nav, 'estado'), /A cota do dia do gemini-3\.6-pro acabou: usei o gemini-3\.6-flash, pensando no máximo/);
   await clicar(nav, 'ultra');
 
-  // 4) um erro que não passa sozinho: a resposta para, e o "Continuar" segue de onde parou
+  // 4) v0.84.0: o modo contínuo (ligado por padrão) — a resposta corta e, ao continuar, a cota do flash acaba: o mesmo
+  // pedido segue no pro, de onde parou, com o aviso
+  const antesDaTroca = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Começo da resposta'], cortar: true }, { status: 429, corpo: { error: { message: 'Resource exhausted' } } }, { sse: [', e o pro termina.'] });
+  await enviar(nav, 'explica com calma');
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 5', 30000);
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg.ia .corpo")[4].innerText.trim()'), 'Começo da resposta, e o pro termina.');
+  ps = (await pedidos(nav)).slice(antesDaTroca).filter((p) => p.url.includes(':streamGenerateContent'));
+  assert.deepEqual(ps.map((p) => /models\/(gemini-3\.6-(?:pro|flash)):/.exec(p.url)[1]), ['gemini-3.6-flash', 'gemini-3.6-flash', 'gemini-3.6-pro']);
+  assert.equal(ps[2].corpo.contents.at(-2).parts[0].text, 'Começo da resposta', 'o pro continua do que já veio');
+  assert.equal(ps[2].chave, CHAVE);
+  assert.match(await texto(nav, 'estado'), /O gemini-3\.6-flash parou: a cota dele acabou por agora\. Continuando com o gemini-3\.6-pro\./);
+  assert.match(await js(nav, 'document.querySelectorAll(".msg.ia .rodape")[4].textContent'), /gemini-3\.6-pro/);
+  assert.equal(await visivel(nav, 'caixa-continuar'), false);
+
+  // com o modo contínuo desligado (Ajustes), o erro que não passa sozinho para a resposta, e o "Continuar" segue de
+  // onde parou
+  await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
+  await clicar(nav, 'continuo');
+  assert.match(await texto(nav, 'status'), /Modo contínuo: desligado/);
+  await js(nav, 'document.querySelector(".aba[data-aba=conversa]").click()');
+  const antesDoParou = (await pedidos(nav)).length;
   await fila(nav, { sse: ['Começo da resposta'], cortar: true }, { status: 429, corpo: { error: { message: 'Resource exhausted' } } });
   await enviar(nav, 'explica devagar');
   await esperar(nav, '!document.getElementById("caixa-continuar").hidden', 30000);
   // v0.83.0: a frase inteira, com o que fazer (o núcleo de erros comum)
   assert.match(await texto(nav, 'erro-conversa'), /^Parou\. A cota da sua chave acabou por agora\. Espere um pouco e tente de novo/);
+  ps = (await pedidos(nav)).slice(antesDoParou).filter((p) => p.url.includes(':streamGenerateContent'));
+  assert.ok(ps.every((p) => p.url.includes('/gemini-3.6-flash:')), 'desligado, não troca de modelo');
   await fila(nav, { sse: [', e o fim.'] });
   await clicar(nav, 'btn-continuar');
-  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 4', 30000);
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg.ia .corpo")[3].innerText.trim()'), 'Começo da resposta, e o fim.');
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 6', 30000);
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg.ia .corpo")[5].innerText.trim()'), 'Começo da resposta, e o fim.');
   assert.equal(await visivel(nav, 'caixa-continuar'), false);
-  // recarregando, a conversa volta (do armazenamento deste navegador)
+  // recarregando, a conversa volta (do armazenamento deste navegador), e o ajuste também
   await js(nav, 'window.__paginaAntiga = true; location.reload()');
-  await esperar(nav, '!window.__paginaAntiga && document.querySelectorAll(".msg.ia").length === 4');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg.voce").length'), 4);
+  await esperar(nav, '!window.__paginaAntiga && document.querySelectorAll(".msg.ia").length === 6');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg.voce").length'), 6);
+  await esperar(nav, 'document.getElementById("continuo").checked === false');
 
   // 5) criar site: a prévia roda o código isolada (sem o armazenamento do app, sem rede); pedir mudança e voltar
   await js(nav, 'document.querySelector(".aba[data-aba=site]").click()');
@@ -210,10 +245,12 @@ test('Gemini Code Web no navegador: a chave só de escrita, conversar (repetir, 
   await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
   assert.deepEqual(await js(nav, '[...document.querySelectorAll("#modelo-ultra option")].map((o) => o.textContent)'), ['Automático (gemini-3.6-pro)', 'gemini-3.6-flash', 'gemini-3.6-pro']);
   await js(nav, 'document.querySelector("input[name=seguranca][value=familia]").click()');
+  await clicar(nav, 'continuo'); // e o modo contínuo volta a ligar
+  assert.match(await texto(nav, 'status'), /Modo contínuo: ligado/);
   await js(nav, 'document.querySelector(".aba[data-aba=conversa]").click()');
   await fila(nav, { sse: ['ok'] });
   await enviar(nav, 'oi');
-  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 5', 30000);
+  await esperar(nav, 'document.querySelectorAll(".msg.ia .rodape").length === 7', 30000);
   assert.deepEqual((await pedidos(nav)).at(-1).corpo.safetySettings, Seg.configDeSeguranca('familia'));
 
   // 7) apagar a chave: dois toques; depois, nada guardado

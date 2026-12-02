@@ -32,6 +32,8 @@ test('os modelos: o flash mais novo no normal e o pro mais novo no ultra (sem li
     modelo('gemini-2.5-pro'), modelo('gemini-2.5-flash'), modelo('gemini-3.6-flash'), modelo('gemini-3.6-flash-preview-09-2026'),
     modelo('gemini-3.6-pro-preview'), modelo('gemini-3.6-flash-lite'), modelo('gemini-3.6-flash-image'), modelo('gemini-3.6-pro-tts'),
     modelo('gemini-4-ultra'), { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
+    // v0.84.0: voz e imagem com "prévia" no nome também ficam de fora (depois da prévia, só uma data)
+    modelo('gemini-9.9-pro-preview-tts'), modelo('gemini-9.9-flash-exp-image-generation'), modelo('gemini-9.9-flash-preview-native-audio-dialog'),
     modelo('gemini-9.9-pro', { supportedGenerationMethods: ['embedContent'] }), modelo('../../evil'), null, { name: 42 },
   ]);
   assert.equal(e.normal, 'gemini-3.6-flash', 'o estável ganha da prévia na mesma versão');
