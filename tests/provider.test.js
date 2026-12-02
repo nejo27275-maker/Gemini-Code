@@ -94,6 +94,30 @@ test('hybrid: nuvem cai (sem internet) e volta resposta do local', async () => {
   assert.ok(urls.some((u) => u.includes('/v1/chat/completions')));
 });
 
+test('hybrid: cota Gemini esgotada usa o modelo local sem repetir a chamada à nuvem', async () => {
+  cfg({ provider: 'hybrid', model: 'nuvem', ollamaModel: 'local' });
+  const urls = [];
+  global.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).includes('googleapis')) {
+      return {
+        ok: false, status: 429, statusText: 'Too Many Requests',
+        headers: { get: () => null },
+        json: async () => ({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message:
+          'Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: nuvem.' } }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'resposta local sem cota da nuvem' } }] }) };
+  };
+  const orig = console.error; console.error = () => {};
+  try {
+    const r = await chatWithTools({ history: H('refatore esse módulo de autenticação') });
+    assert.equal(r.text(), 'resposta local sem cota da nuvem');
+  } finally { console.error = orig; }
+  assert.equal(urls.filter((u) => u.includes('googleapis')).length, 1);
+  assert.ok(urls.some((u) => u.includes('/v1/chat/completions')));
+});
+
 test('hybrid: local desligado e resposta vem da nuvem', async () => {
   cfg({ provider: 'hybrid', model: 'nuvem', ollamaModel: 'local' });
   global.fetch = async (url) => {

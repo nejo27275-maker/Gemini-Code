@@ -541,6 +541,17 @@ Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.
 - A página num Chromium, com o relógio fixo: o banner, o tempo (e a cidade guardada), o versículo e o "Ouvir".
 - Não foi testado contra o Google nem contra o Open-Meteo de verdade, nem num celular.
 
+## Rede no Termux e contingência de cota (ramo fix/termux-dns-and-quota-fallback; entrou pelo main e por este ramo na 0.84.0)
+
+- No Termux, o CLI aplica automaticamente `ipv4first` para o DNS do processo, evitando exigir
+  `NODE_OPTIONS=--dns-result-order=ipv4first` nas redes em que o Node escolhe um endereço IPv6 sem rota funcional.
+- O modelo reserva configurado pode assumir uma vez quando a API identifica claramente que a cota esgotada
+  pertence ao modelo principal; cotas sem identificação do modelo continuam sem repetição/fallback automático.
+- No modo híbrido, a cota Gemini esgotada é tratada como indisponibilidade recuperável e o agente tenta o
+  provedor local. A tentativa à nuvem não é repetida.
+
+Os testes estão em tests/redeTermux.test.js, tests/geminiFallback.test.js e tests/provider.test.js.
+
 ## 0.69.0 — "Meu dia": a agenda, as tarefas e os e-mails do Google numa página, e o resumo da manhã
 
 Você pediu para melhorar mais. Esta versão deixa o Google fácil de usar no celular. Guias: `docs/GOOGLE.md`,

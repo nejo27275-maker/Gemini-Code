@@ -336,9 +336,10 @@ async function chatWithTools(args) {
   if (!cfg.apiKey) exigirApiKey(cfg);
   const modelo = args.modelName || cfg.model;
 
-  // Se o usuário definiu um modelo reserva (gemini-code config set-fallback-model)
-  // e o principal segue indisponível (503/500...) depois dos retries, tenta o
-  // reserva UMA vez — mas só se nada foi impresso ainda (senão duplicaria texto).
+  // Se o usuário definiu um modelo reserva, tenta-o uma vez quando o principal
+  // falha por indisponibilidade transitória ou por cota explicitamente específica
+  // daquele modelo — nunca repete a chamada esgotada nem muda por cota global.
+  // Só faz isso antes de imprimir texto, para não duplicar uma resposta parcial.
   let emitiu = false;
   const onText = args.onText ? (t) => { emitiu = true; args.onText(t); } : undefined;
   try {
