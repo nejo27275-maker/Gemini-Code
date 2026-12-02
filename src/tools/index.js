@@ -60,6 +60,12 @@ const automacaoTools = require('./automacaoTools');
 // do site do projeto (aparece no chat; os erros do console voltam para ela)
 const segredosTools = require('./segredosTools');
 const printTools = require('./printTools');
+// v0.84.0 (dos ramos gemini-code-completion e ci-hdr-test-metadata) — sob demanda, como as outras especiais (cada
+// declaração custa tokens em todo pedido; o pendrive é hardware): liga pela página Plugins ou pelo ferramentasExtras
+const godotTools = require('./godotTools'); // Godot sem janela: validar, importar, testar e executar (pergunta antes)
+const securityTools = require('./securityTools'); // varredura de segredos do projeto (sem mostrar os valores)
+const model3dTools = require('./model3dTools'); // objetos 3D (GLB, OBJ, STL) a partir de formas
+const usbTools = require('./usbTools'); // pendrives: listar, copiar e ejetar (cópia e ejeção perguntam antes)
 
 // v0.41.0: lista VAZIA significa "nenhuma ferramenta"; só a AUSÊNCIA de lista
 // (undefined/null) libera todas. Antes `[]` liberava tudo: um passo de workflow
@@ -69,7 +75,7 @@ const semRestricao = (allowedNames) => allowedNames == null;
 // v0.46.0: ferramentas SOB DEMANDA — só entram quando a lista de ferramentas as cita (um aliado com o preset
 // "saude", "compras" ou "midia") ou quando o usuário as liga no config (ferramentasExtras). O chat comum não as
 // carrega: cada declaração custa tokens em todo pedido, e dado de saúde não entra numa conversa qualquer.
-const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, academiaTools, telefoneTools, jogoTools, reversaTools, protecaoTools, criadorTools, antivirusTools, xadrezTools, bibliaTools, automacaoTools, musicaTools, googleTools];
+const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, academiaTools, telefoneTools, jogoTools, reversaTools, protecaoTools, criadorTools, antivirusTools, xadrezTools, bibliaTools, automacaoTools, musicaTools, googleTools, godotTools, securityTools, model3dTools, usbTools];
 const nomeSobDemanda = (nome) => SOB_DEMANDA.some((m) => m.declarations.some((d) => d.name === nome));
 // v0.51.0: ligadas só nesta execução do programa, como se estivessem no ferramentasExtras — o modo site liga o
 // "video" quando a pessoa manda um vídeo (ou um áudio, para a trilha) pela página: ali ela pediu para mexer num vídeo.
@@ -142,7 +148,7 @@ async function getAllDeclarations(allowedNames) {
 function normalizarArgs(args) {
   return args && typeof args === 'object' && !Array.isArray(args) ? args : {};
 }
-const CAMPOS_DE_CAMINHO = ['path', 'cwd', 'arquivo'];
+const CAMPOS_DE_CAMINHO = ['path', 'cwd', 'arquivo', 'pasta', 'destino'];
 
 // v0.77.0: depois de gravar código, a IA fica sabendo das chaves que o texto NOVO lê do ambiente e ainda não estão no
 // cofre (só os nomes), para pedir com pedir_segredo sem depender de lembrar; e de um nome público com cara de segredo

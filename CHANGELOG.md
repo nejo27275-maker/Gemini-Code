@@ -1326,6 +1326,21 @@ opção usada foi removida), e o código contra as APIs que o Node tirou nas ver
 **Não testado:** o ImageMagick 7.1.2 e o ffmpeg 9 de verdade. Aqui só há o ImageMagick 6.9 e o ffmpeg 6.1, e a rede
 deste ambiente não deixa baixar os novos.
 
+## Pendrives USB (ramo fix/ci-hdr-test-metadata, onde se chamava 0.57.0; entrou neste ramo na 0.84.0, sob demanda)
+
+**Novo — ferramenta USB nativa:**
+- Detecta unidades removíveis em Linux, volumes removíveis no Windows, volumes USB/externos no macOS e pontos OTG que o Android/Termux expõe.
+- Lista pastas/arquivos e copia arquivos do projeto para o pendrive ou do pendrive para o projeto.
+- Pode solicitar ejeção segura em Linux/macOS. No Windows e no Android/Termux, orienta a ejeção pelo sistema.
+- A ferramenta pede confirmação para cada cópia e ejeção, bloqueia caminhos que escapem das áreas autorizadas, arquivos secretos e sobrescrita.
+- Não formata, particiona nem apaga unidades.
+
+**Testes e limites:**
+- Testes automatizados usam volumes, respostas de lsblk e comandos simulados; não houve teste físico em pendrive.
+- No Android/Termux, a detecção depende do OTG estar montado e acessível ao Termux. O acesso via Android Storage Access Framework ainda não foi implementado.
+- A compatibilidade de ejeção depende do suporte do sistema (udisksctl no Linux; diskutil no macOS).
+
+Guia: docs/PENDRIVE_USB.md.
 ## 0.53.2 — o microfone de verdade: o Chrome pergunta, o aviso diz onde está o bloqueio e o Termux ouve se o Chrome não deixar
 
 Você mandou o aviso "O navegador não deixou este site usar o microfone": o microfone continuava recusado.

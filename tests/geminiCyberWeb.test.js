@@ -15,14 +15,17 @@ test('Gemini Cyber web API registra casos e exige fonte HTTPS para confirmar',as
   let ready=false;
   for(let i=0;i<50;i++){try{const r=await fetch(base+'/api/health');if(r.ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}
   assert.equal(ready,true,'servidor iniciou');
+  // v0.84.0: as mudanças exigem a origem do próprio painel (proteção contra CSRF); sem ela, 403
+  const semOrigem=await fetch(base+'/api/usb/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'test-api'})});
+  assert.equal(semOrigem.status,403);
   const usbStatus=await (await fetch(base+'/api/usb/status')).json();
   assert.ok(Array.isArray(usbStatus.modules));
   assert.ok(usbStatus.permissionScopes.includes('create_local_api'));
-  const denied=await fetch(base+'/api/usb/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'test-api'})});
+  const denied=await fetch(base+'/api/usb/api',{method:'POST',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({name:'test-api'})});
   assert.equal(denied.status,400);
-  const grant=await fetch(base+'/api/usb/permissions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({scope:'create_local_api',allowed:true})});
+  const grant=await fetch(base+'/api/usb/permissions',{method:'POST',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({scope:'create_local_api',allowed:true})});
   assert.equal(grant.status,200);
-  const built=await fetch(base+'/api/usb/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'test-api'})});
+  const built=await fetch(base+'/api/usb/api',{method:'POST',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({name:'test-api'})});
   assert.equal(built.status,201);
   assert.equal(fs.existsSync(path.join(home,'Gemini-Code-APIs','test-api','server.js')),true);
   const page=await (await fetch(base+'/')).text();
@@ -35,14 +38,19 @@ test('Gemini Cyber web API registra casos e exige fonte HTTPS para confirmar',as
   assert.match(page,/Modo pendrive/);
   const initial=await (await fetch(base+'/api/cases')).json();
   assert.deepEqual(initial.cases.map(x=>x.domain).sort(),['pornhub.com','xvideos.com']);
-  const created=await fetch(base+'/api/cases',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({domain:'example.org',category:'phishing',reason:'Relato de página que imita a tela de login e pode coletar credenciais.'})});
+  const created=await fetch(base+'/api/cases',{method:'POST',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({domain:'example.org',category:'phishing',reason:'Relato de página que imita a tela de login e pode coletar credenciais.'})});
   assert.equal(created.status,201);
   const item=(await created.json()).case;
-  const noProof=await fetch(base+'/api/cases/'+item.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({state:'substantiated'})});
+  // v0.84.0: a conclusão passa pela revisão humana (pendente -> em análise -> fundamentado), como o servidor exige
+  const pulando=await fetch(base+'/api/cases/'+item.id,{method:'PATCH',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({state:'substantiated'})});
+  assert.equal(pulando.status,409);
+  const emAnalise=await fetch(base+'/api/cases/'+item.id,{method:'PATCH',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({state:'reviewing'})});
+  assert.equal(emAnalise.status,200);
+  const noProof=await fetch(base+'/api/cases/'+item.id,{method:'PATCH',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({state:'substantiated'})});
   assert.equal(noProof.status,400);
-  const withProof=await fetch(base+'/api/cases/'+item.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({state:'substantiated',evidence:[{label:'Relatório público',url:'https://example.org/report'}]})});
+  const withProof=await fetch(base+'/api/cases/'+item.id,{method:'PATCH',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({state:'substantiated',evidence:[{label:'Relatório público',url:'https://example.org/report'}]})});
   assert.equal(withProof.status,200);
   assert.equal((await withProof.json()).case.state,'substantiated');
-  const invalid=await fetch(base+'/api/cases',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({domain:'not a domain',reason:'Uma justificativa suficientemente longa para testar validação.'})});
+  const invalid=await fetch(base+'/api/cases',{method:'POST',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({domain:'not a domain',reason:'Uma justificativa suficientemente longa para testar validação.'})});
   assert.equal(invalid.status,400);
 });

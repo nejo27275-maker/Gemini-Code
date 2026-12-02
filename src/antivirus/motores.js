@@ -31,13 +31,13 @@ function ehEicar(cabeca, tamanho) {
 // ---------------------------------------------------------------------------
 // ClamAV
 // ---------------------------------------------------------------------------
-/** O clamscan confiável (fora das pastas que o modelo pode gravar), ou null. */
-function acharClamscan() {
+/** O clamscan confiável (fora das pastas que o modelo pode gravar), ou null. v0.84.0: `env` (o PATH a olhar). */
+function acharClamscan({ env = process.env } = {}) {
   try {
     const sb = require('../sandbox');
     let extras = [];
     try { extras = require('../config').loadConfig().pastasGravaveis || []; } catch { /* só as áreas de sempre */ }
-    return sb.acharProgramaConfiavel('clamscan', { proibidas: sb.areasDoModelo({ extras }) });
+    return sb.acharProgramaConfiavel('clamscan', { env, proibidas: sb.areasDoModelo({ extras }) });
   } catch { return null; }
 }
 

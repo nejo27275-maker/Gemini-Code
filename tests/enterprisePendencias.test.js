@@ -28,7 +28,9 @@ test('atalhos do Cyber e USB apontam para módulos existentes', () => {
     'usb:device-check': 'usb/device-optimizer.js',
   };
   for (const [script, relative] of Object.entries(expected)) {
-    assert.equal(pkg.scripts[script], 'node ' + relative, script);
+    // v0.84.0: o atalho pode levar opções depois do módulo (o usb:check roda "usb/launcher.js --check")
+    const comando = String(pkg.scripts[script] || '');
+    assert.ok(comando === 'node ' + relative || comando.startsWith('node ' + relative + ' '), script + ': ' + comando);
     assert.ok(fs.existsSync(path.join(root, relative)), 'arquivo do script ausente: ' + relative);
   }
 });

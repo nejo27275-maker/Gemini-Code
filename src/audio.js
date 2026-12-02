@@ -7,16 +7,16 @@ const { execFile } = require('child_process');
 const MAX_TEXT = 10000;
 const TIMEOUT_MS = 120000;
 
+// v0.84.0: o programa roda sem ninguém aprovar na hora — só de pasta do sistema ou do PATH fora das áreas do modelo
+// (um programa plantado no projeto rodaria no lugar do de verdade), como o clamscan do antivírus e o objdump
 function acharPrograma(nomes, env = process.env) {
-  const dirs = String(env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d));
-  for (const nome of nomes) {
-    for (const dir of dirs) {
-      const arquivo = path.join(dir, nome);
-      try {
-        fs.accessSync(arquivo, fs.constants.X_OK);
-        if (fs.statSync(arquivo).isFile()) return arquivo;
-      } catch { /* tenta o próximo */ }
-    }
+  const sb = require('./sandbox');
+  let extras = [];
+  try { extras = require('./config').loadConfig().pastasGravaveis || []; } catch { /* só as áreas de sempre */ }
+  const proibidas = sb.areasDoModelo({ extras });
+  for (const nome of [].concat(nomes)) {
+    const p = sb.acharProgramaConfiavel(nome, { env, proibidas });
+    if (p) return p;
   }
   return null;
 }

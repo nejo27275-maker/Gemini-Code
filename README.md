@@ -6,6 +6,16 @@ qualquer PC/Linux com Node.js.
 
 ## O que tem aqui
 
+- **Criação de modelos 3D** (v0.55.0): ferramenta model3d, com geometria procedural e exportação GLB 2.0, OBJ/MTL ou STL. Desde a v0.84.0 ela é sob demanda: ligue em Plugins ("Modelos 3D") ou com `gemini-code config ferramentas-extras model3d`. Veja docs/MODELOS_3D.md.
+- **Sem clonagem de voz** (v0.84.0): a ferramenta voice_clone de outro ramo não foi trazida. As regras do projeto não
+  deixam clonar a voz de alguém nem imitar uma pessoa (o risco de golpe é alto); a voz sintética (`audio`, eSpeak) continua.
+
+- **Áudio e legendas locais** (v0.54.0): gere fala WAV com espeak-ng/espeak e transcreva áudio/vídeo com Whisper.cpp instalado localmente. O agente também pode queimar legendas automáticas durante a edição.
+- **Godot headless** (v0.54.0): valide, importe, execute e teste projetos com `project.godot`, pedindo confirmação antes de rodar scripts.
+- **Verificação antivírus opcional** (v0.54.0): `security_scan` combina o scanner de segredos com ClamAV quando instalado; nunca afirma garantia absoluta de ausência de malware.
+- **Publicação de vídeos** (v0.54.0): envio confirmado de MP4 para TikTok e YouTube pelas APIs oficiais, com OAuth, privacidade e declaração de conteúdo sintético. Requer credenciais e aprovação nas plataformas.
+
+
 - **Agente de terminal** (`gemini-code chat` / `gemini-code run`): conversa,
   lê e escreve arquivos, roda comandos de shell (com confirmação, ou numa
   sandbox no Linux), e usa
@@ -18,7 +28,8 @@ qualquer PC/Linux com Node.js.
   layout de quatro vistas para pirâmide refletiva. Geração de música e som
   ainda não está implementada.
 - **Voz e câmera** (`gemini-code voice ...`): usa o app **Termux:API** para
-  falar, ouvir o microfone e tirar fotos, e manda isso pro agente.
+  falar, ouvir o microfone e tirar fotos, e manda isso pro agente. A clonagem
+  autorizada usa um ambiente Python local com Qwen3-TTS; não é parte do Termux:API.
 - **Skills** (pasta `skills/`, formato `SKILL.md`): boas práticas reutilizáveis
   que o agente consulta quando relevante.
 - **Agentes e workflows** (`agents/`, `workflows/`, comando `agent run`):

@@ -59,6 +59,18 @@ const CATALOGO = Object.freeze([
     aviso: 'A IA pode ler os seus e-mails, a agenda, as tarefas e (com o Drive conectado) os seus arquivos: cada leitura pergunta antes, e o que ela ler vai para o modelo de IA. Ela não envia e-mail, não apaga e não muda nada no Google.' },
   { id: 'musica', nome: 'Estúdio de música', ferramentas: ['musica'], sensivel: false,
     descricao: 'Compõe músicas (bateria, baixo, acordes e melodia), explica acordes e escalas, e mede um áudio (andamento, tom e melodia).' },
+  // v0.84.0: as ferramentas que vieram dos outros ramos
+  { id: 'audio', nome: 'Voz sintética', ferramentas: ['audio'], sensivel: false,
+    descricao: 'Fala um texto com uma voz sintética do aparelho (eSpeak) e grava um WAV; não imita a voz de ninguém.' },
+  { id: 'security_scan', nome: 'Varredura de segredos', ferramentas: ['security_scan'], sensivel: false,
+    descricao: 'Procura chaves e senhas esquecidas nos arquivos do projeto (mostra onde, nunca o valor).' },
+  { id: 'model3d', nome: 'Modelos 3D', ferramentas: ['model3d'], sensivel: false,
+    descricao: 'Cria objetos 3D (GLB, OBJ ou STL) a partir de formas; nunca sobrescreve um arquivo.' },
+  { id: 'godot', nome: 'Godot', ferramentas: ['godot'], sensivel: false,
+    descricao: 'Valida, importa e testa um projeto Godot sem abrir a janela (com o Godot instalado; rodar pergunta antes).' },
+  { id: 'usb', nome: 'Pendrive (USB)', ferramentas: ['usb'], sensivel: true,
+    descricao: 'Lista os pendrives ligados, copia arquivos entre o projeto e o pendrive e ejeta com segurança.',
+    aviso: 'A IA passa a ver os pendrives ligados e os arquivos deles. Cada cópia e a ejeção perguntam antes; ela nunca formata nem apaga.' },
 ]);
 
 // numa linha só: também sem os controles C0 (um nome de conector ou de skill vem de um arquivo)
