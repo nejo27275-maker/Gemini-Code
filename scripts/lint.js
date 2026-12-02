@@ -19,7 +19,7 @@ if (fs.existsSync(eslintCli)) {
   process.exit(run.status ?? 1);
 }
 
-const ignored = new Set(['node_modules', '.git', 'coverage', 'dist']);
+const ignored = new Set(['node_modules', '.git', 'coverage', 'dist', '_branch_archive']);
 const files = [];
 function visit(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

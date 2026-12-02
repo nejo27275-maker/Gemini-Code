@@ -74,10 +74,29 @@ function dentroDePastaProtegida(p, pastas = PROTECTED_DIRS) {
   } catch { return false; }
 }
 
-/** O modelo não pode GRAVAR (config, mcp.json, hooks.json, tokens, agentes pessoais). */
-const isProtected = (p) => bateCom(PROTECTED_PATHS, p) || dentroDePastaProtegida(p);
-/** O modelo não pode nem LER (API key, segredos de MCP, tokens; v0.46.0: a pasta dos dados de saúde). */
-const isSecret = (p) => bateCom(SECRET_PATHS, p) || dentroDePastaProtegida(p, SECRET_DIRS);
+/** Configurações do Git podem conter credenciais embutidas em URLs remotas. */
+function isGitCredentialConfig(p) {
+  const candidatos = [path.resolve(String(p)), caminhoReal(String(p))];
+  return candidatos.some((candidato) => {
+    const partes = candidato.split(path.sep).filter(Boolean).map((parte) => parte.toLowerCase());
+    const dentroDeGitDir = partes.includes('.git');
+    const nome = path.basename(candidato).toLowerCase();
+    return (dentroDeGitDir && ['config', 'config.worktree', 'config.lock', 'config.worktree.lock'].includes(nome))
+      || ['.gitconfig', '.git-credentials'].includes(nome);
+  });
+}
+
+/** O modelo não pode GRAVAR (config, MCP, tokens, agentes pessoais ou metadados/credenciais do Git). */
+const isProtected = (p) =>
+  bateCom(PROTECTED_PATHS, p) ||
+  dentroDePastaProtegida(p) ||
+  arquivoQueRodaNoGit(p) ||
+  isGitCredentialConfig(p);
+/** O modelo não pode nem LER API keys, segredos de MCP, tokens ou credenciais locais do Git. */
+const isSecret = (p) =>
+  bateCom(SECRET_PATHS, p) ||
+  dentroDePastaProtegida(p, SECRET_DIRS) ||
+  isGitCredentialConfig(p);
 
 /**
  * Para varreduras (search_files): calcula UMA vez os inodes dos segredos que existem e
@@ -93,7 +112,8 @@ function verificadorDeSegredos() {
   const pastas = SECRET_DIRS.map((d) => caminhoReal(d));
   for (const k of inodesDasPastas(pastas)) inodes.add(k);
   const naPasta = (arquivo) => { const r = path.resolve(arquivo); return pastas.some((d) => r === d || r.startsWith(d + path.sep)); };
-  return (arquivo, stat) => naPasta(arquivo) || (stat && stat.ino ? inodes.has(`${stat.dev}:${stat.ino}`) : isSecret(arquivo));
+  return (arquivo, stat) => naPasta(arquivo) || isGitCredentialConfig(arquivo)
+    || (stat && stat.ino ? inodes.has(`${stat.dev}:${stat.ino}`) : isSecret(arquivo));
 }
 
 /**
@@ -130,7 +150,9 @@ function destinoPngNovo(arquivo, prefixo = 'tela') {
  * repositório, usa o comando git (run_shell, que pergunta ou roda na sandbox com o .git só leitura).
  */
 function arquivoQueRodaNoGit(p) {
-  return caminhoReal(p).split(path.sep).some((x) => x.toLowerCase() === '.git');
+  // v0.84.0 (do main): confere o caminho escrito e o real; um ".git" que é link para outra pasta também conta.
+  const temGit = (c) => c.split(path.sep).some((x) => x.toLowerCase() === '.git');
+  return temGit(path.resolve(String(p))) || temGit(caminhoReal(String(p)));
 }
 
 const MSG_GIT =
@@ -186,11 +208,11 @@ async function confirmarForaDaArea(caminhos, { cfg, perguntar } = {}) {
 }
 
 const MSG_SEGREDO =
-  'Bloqueado: este arquivo (ou o destino deste link) guarda segredos do próprio gemini-code ' +
-  '(API key, segredos de MCP ou token de acesso) e não pode ser lido por ferramentas do modelo. ' +
+  'Bloqueado: este arquivo (ou o destino deste link) guarda segredos locais (API key, segredos de MCP, token de acesso ou credenciais/configuração do Git) e não pode ser lido por ferramentas do modelo. ' +
   'Para ver a configuração, peça ao usuário para rodar "gemini-code config show" (mostra mascarado).';
 
 module.exports = {
   caminhoReal, mesmoInode, isProtected, isSecret, dentroDePastaProtegida, verificadorDeSegredos, foraDoProjetoParaConvidado, destinoPngNovo,
+  isGitCredentialConfig,
   arquivoQueRodaNoGit, foraDaAreaDeTrabalho, confirmarForaDaArea, MSG_SEGREDO, MSG_GIT,
 };

@@ -10,6 +10,7 @@ qualquer PC/Linux com Node.js.
   lê e escreve arquivos, roda comandos de shell (com confirmação, ou numa
   sandbox no Linux), e usa
   ferramentas MCP conectadas — igual ao fluxo do Claude Code.
+- **GENAIT**: `gemini-code genait "tarefa"` executa uma tarefa com alta autonomia responsável, cria checkpoint preventivo e registra um artefato. A autonomia continua limitada pelas permissões da sessão e pelas confirmações de ações sensíveis. Veja `docs/GENAIT.md`.
 - **Gemini Design** (`gemini-code design ...`): gera slides (HTML navegável +
   Markdown), documentos e imagens.
 - **Mídia** (`gemini-code media ...`): estrutura pronta para gerar vídeo
@@ -58,6 +59,8 @@ qualquer PC/Linux com Node.js.
 - **Versão web** (v0.73.0): `gemini-code webapp` é o gemini-code para qualquer navegador, sem Termux: a conversa com
   o Gemini (com o modo Ultra) e o criador de sites, com a chave de quem usa, que depois de guardada não aparece mais.
   `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
+- **Painel local Gemini Cyber**: `npm run cyber:web` (ou `npm run web`) inicia o painel defensivo em `http://127.0.0.1:4177`. Valida Host/Origin no loopback, limita corpos HTTP, registra fontes HTTPS append-only, detecta alterações na trilha SHA-256, permite exportar dossiês JSON e mantém revisão humana; não faz varredura invasiva nem executa ataques. Veja `docs/GEMINI_CYBER.md`.
+- **Gerenciador USB**: `npm run usb:check` verifica os requisitos; `npm run usb:doctor` faz diagnóstico somente leitura; `npm run usb:manager -- status` mostra módulos e permissões; `npm run usb:content -- list` lista conteúdos GGUF opcionais; `npm run usb:device-check` mostra informações do dispositivo sem alterar configurações. Gravação e criação de API exigem permissões separadas e confirmação.
 - **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
   antes) e prepara compromissos para você salvar. Desde a v0.71.0, também o Google Drive, se você pedir
   (`gemini-code google entrar --drive`). A secretaria também usa. Veja `docs/GOOGLE.md`.
@@ -1348,3 +1351,8 @@ gemini-code security scan .
 ```
 
 A ferramenta procura padrões comuns (tokens de alguns provedores, chaves privadas e atribuições de segredos) e mostra apenas o caminho, a linha e a categoria — nunca o valor detectado. É heurística, pode gerar falsos positivos e não substitui um scanner dedicado nem garante que todos os segredos foram encontrados.
+
+
+## Estado de finalização Enterprise
+
+Consulte [`RELATORIO_FINALIZACAO_ENTERPRISE.md`](RELATORIO_FINALIZACAO_ENTERPRISE.md) para as correções desta rodada, os limites reais de validação e as pendências que dependem de runners, Windows, Android e hardware.

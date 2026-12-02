@@ -171,13 +171,14 @@ async function editar(edits, { unica = false } = {}) {
     const p = edits[i].path;
     let arq = porCaminho.get(p);
     if (!arq) {
-      // Segredo primeiro: editar exige LER o arquivo, e esses nem leitura podem ter.
+      // O .git primeiro (v0.84.0: o config dele agora também é segredo), para a mensagem dizer o motivo certo;
+      // depois o segredo: editar exige LER o arquivo, e esses nem leitura podem ter.
+      if (arquivoQueRodaNoGit(p)) return unica ? MSG_GIT : `${MSG_GIT} Recusado na ${rotulo(i)}; nada foi gravado.`;
       if (isSecret(p)) return unica ? MSG_SEGREDO : `${MSG_SEGREDO} Recusado na ${rotulo(i)}; nada foi gravado.`;
       if (isProtected(p)) {
         const msg = 'este arquivo (ou o destino deste link) é configuração protegida do próprio gemini-code (config, MCP, hooks, token ou agente pessoal) e não pode ser editado diretamente.';
         return unica ? `Bloqueado: ${msg}` : `Bloqueado: ${rotulo(i)}: ${msg} Nada foi gravado.`;
       }
-      if (arquivoQueRodaNoGit(p)) return unica ? MSG_GIT : `${MSG_GIT} Recusado na ${rotulo(i)}; nada foi gravado.`;
       const r = carregar(p);
       if (r.erro) return erro(i, r.erro);
       arq = porChave.get(r.arquivo.chave);

@@ -15,7 +15,19 @@
     "start:routines": "node bin/gemini-code.js routines service",
     "security:scan": "node bin/gemini-code.js security scan .",
     "eval": "node evals/run.js",
-    "eval:self-test": "node evals/run.js --self-test"
+    "eval:self-test": "node evals/run.js --self-test",
+    "start": "node bin/gemini-code.js site --abrir",
+    "start:web": "node bin/gemini-code.js site --abrir",
+    "test:security": "node --test tests/fileToolsAndSearch.test.js tests/jsonStoreSecurity.test.js tests/sandbox.test.js tests/enterprisePendencias.test.js tests/sessionStorePermissions.test.js tests/protectedPaths.test.js tests/security.test.js tests/securityScan.test.js tests/securityAudit.test.js tests/securityAuditFuzz.test.js tests/cyberDefenseSkill.test.js tests/vazamentoSegredos.test.js tests/leituraDeSegredos.test.js tests/convidadoNoProjeto.test.js tests/allowlistVazia.test.js tests/coworkCifrado.test.js tests/checkTools.test.js tests/cyberWebSecurity.test.js tests/cyberWebHttp.test.js tests/webServer.test.js tests/mediaApiSmoke.test.js tests/shellToolsSecurity.test.js tests/confiancaProjeto.test.js tests/skillsLoader.test.js",
+    "security:fuzz": "node --test tests/securityAuditFuzz.test.js",
+    "security:audit": "node scripts/defensive-audit.js .",
+    "web": "node cyber-web/server.js",
+    "cyber:web": "node cyber-web/server.js",
+    "usb:check": "node usb/launcher.js --check",
+    "usb:doctor": "node usb/doctor.js",
+    "usb:manager": "node usb/manager.js",
+    "usb:content": "node usb/content-manager.js",
+    "usb:device-check": "node usb/device-optimizer.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

@@ -116,3 +116,29 @@ test('search_files com ignore_case encontra independente de maiúsculas e valida
   assert.match(await searchTools.execute('search_files', { pattern: 'mundo', path: dir, ignore_case: true }), /x\.txt:1/);
   assert.match(await searchTools.execute('search_files', { path: dir }), /precisa de "pattern"/);
 });
+
+
+test('search_files não expõe credenciais de .git/config, config.worktree ou Git global', async (t) => {
+  const dir = pastaTemp();
+  const gitDir = path.join(dir, '.git');
+  fs.mkdirSync(gitDir, { recursive: true });
+  const segredo = 'ghp_' + 'S'.repeat(36);
+  const files = [
+    path.join(gitDir, 'config'),
+    path.join(gitDir, 'config.worktree'),
+    path.join(dir, '.gitconfig'),
+    path.join(dir, '.git-credentials'),
+  ];
+  for (const file of files) {
+    fs.writeFileSync(file, '[credential]\n  helper = store\nurl = https://user:' + segredo + '@example.invalid/repo.git\n');
+    // v0.84.0: procura um texto que ESTÁ no arquivo (buscar o próprio segredo só repetia o padrão na resposta):
+    // o arquivo não é lido, então nada dele aparece
+    for (const pattern of ['example.invalid', 'helper']) {
+      const resultado = await searchTools.execute('search_files', { pattern, path: file });
+      assert.match(resultado, /Nenhuma ocorrência/);
+      assert.doesNotMatch(resultado, new RegExp(segredo));
+    }
+  }
+  const tudo = await searchTools.execute('search_files', { pattern: 'example.invalid', path: dir });
+  assert.doesNotMatch(tudo, new RegExp(segredo));
+});

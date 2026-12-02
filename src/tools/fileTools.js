@@ -174,6 +174,8 @@ async function execute(name, args) {
       if (typeof args.path !== 'string' || !args.path) return 'Erro: write_file precisa de "path".';
       // Antes, um `content` ausente gravava a string "undefined" no arquivo.
       if (typeof args.content !== 'string') return 'Erro: write_file precisa de "content" (texto). Nada foi gravado.';
+      // v0.84.0: o .git antes (agora também protegido), para a mensagem dizer o motivo certo.
+      if (arquivoQueRodaNoGit(args.path)) return MSG_GIT;
       if (isProtected(args.path)) {
         return (
           'Bloqueado: este arquivo (ou o destino deste link) é configuração protegida do próprio ' +
@@ -184,7 +186,6 @@ async function execute(name, args) {
           'próprio usuário edita. Para guardar algo na memória de um agente pessoal, use memory_save.'
         );
       }
-      if (arquivoQueRodaNoGit(args.path)) return MSG_GIT;
       // v0.50.0: como um editor profissional — não sobrescreve o que não leu (nem o que mudou depois da leitura),
       // mantém o fim de linha e o BOM do arquivo, e mostra o que mudou.
       const p = path.resolve(args.path);

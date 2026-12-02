@@ -24,6 +24,7 @@ const emAndamento = require('../emAndamento');
 const TIMEOUT_MS = 120000;
 const MAX_BUFFER = 1024 * 1024 * 10;
 
+
 // Ordem importa: primeiro achado vence. Cada entrada roda só se o arquivo
 // marcador existir no cwd.
 function detectarComandos(cwd) {

@@ -201,6 +201,10 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
       `Mensagem original: ${msgOriginal}`
     );
     e.quotaExceeded = true;
+    // v0.84.0 (do main, a correção do Termux de 19/11): o reserva só entra quando a API diz QUAL modelo esgotou (pela
+    // frase ou pelos detalhes da cota); uma cota global sem modelo não troca de modelo sozinha
+    const modeloDaCota = (modeloMatch && modeloMatch[1]) || lido.detalhes.modelo;
+    if (modeloDaCota) e.quotaModel = String(modeloDaCota).replace(/[.,;]+$/, '').replace(/^models\//, '');
     if (waitSeconds != null && !doDia) e.retryAfterSeconds = waitSeconds;
     if (doDia) e.cotaDoDia = true;
     if (metricMatch) e.quotaMetric = metricMatch[1];
@@ -341,7 +345,10 @@ async function chatWithTools(args) {
     return await chatUmModelo({ ...args, modelName: modelo, onText }, cfg);
   } catch (err) {
     const reserva = cfg.fallbackModel;
-    if (err && err.transitorio && reserva && reserva !== modelo && !emitiu && !(args.signal && args.signal.aborted)) {
+    const normalizarModelo = (valor) => String(valor || '').replace(/^models\//, '');
+    const quotaDoModelo = Boolean(err?.quotaExceeded && err.quotaModel
+      && normalizarModelo(err.quotaModel) === normalizarModelo(modelo));
+    if (err && (err.transitorio || quotaDoModelo) && reserva && normalizarModelo(reserva) !== normalizarModelo(modelo) && !emitiu && !(args.signal && args.signal.aborted)) {
       console.error(`[gemini] ${modelo} continua indisponível; tentando o modelo reserva ${reserva}.`);
       return chatUmModelo({ ...args, modelName: reserva, onText }, cfg);
     }

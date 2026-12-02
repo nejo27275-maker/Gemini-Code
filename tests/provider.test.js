@@ -107,6 +107,30 @@ test('hybrid: local desligado e resposta vem da nuvem', async () => {
   } finally { console.error = orig; }
 });
 
+test('hybrid: cota específica da nuvem cai uma vez para o provedor local', async () => {
+  cfg({ provider: 'hybrid', model: 'nuvem', ollamaModel: 'local' });
+  const urls = [];
+  global.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).includes('googleapis')) {
+      return {
+        ok: false, status: 429, statusText: 'Too Many Requests',
+        headers: { get: () => null },
+        json: async () => ({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message:
+          'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5, model: nuvem.' } }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'resposta local após cota' } }] }) };
+  };
+  const originalError = console.error; console.error = () => {};
+  try {
+    const response = await chatWithTools({ history: H('refatore a arquitetura deste projeto') });
+    assert.equal(response.text(), 'resposta local após cota');
+  } finally { console.error = originalError; }
+  assert.equal(urls.filter((url) => url.includes('googleapis')).length, 1);
+  assert.equal(urls.filter((url) => url.includes('/v1/chat/completions')).length, 1);
+});
+
 test('provider gemini fixo NÃO cai pro local sozinho', async () => {
   cfg({ provider: 'gemini', model: 'nuvem' });
   global.fetch = async () => { throw new TypeError('fetch failed'); };

@@ -93,7 +93,7 @@ function escolher({ cfg, modelName, history }) {
 
 function erroRecuperavel(err) {
   if (!err) return false;
-  return Boolean(err.rede || err.transitorio || err.contexto || err.name === 'TypeError' || /cota da API atingida|Nenhuma API key/.test(err.message || ''));
+  return Boolean(err.rede || err.transitorio || err.quotaExceeded || err.contexto || err.name === 'TypeError' || /cota da API atingida|Nenhuma API key/.test(err.message || ''));
 }
 
 async function chamar(escolha, args) {

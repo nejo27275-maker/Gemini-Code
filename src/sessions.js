@@ -20,7 +20,7 @@ function cleanName(name) {
 }
 
 // `mode` (v0.42.0): permissão do arquivo (os agentes pessoais gravam as conversas com 0o600).
-function createSessionStore({ dataPath = SESSIONS_PATH, clock = () => new Date(), mode } = {}) {
+function createSessionStore({ dataPath = SESSIONS_PATH, clock = () => new Date(), mode = 0o600 } = {}) {
   function read() {
     return lerJson(dataPath,
       (data) => data && data.version === 1 && Array.isArray(data.sessions)

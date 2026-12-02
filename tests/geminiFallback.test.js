@@ -58,7 +58,7 @@ test('erro NÃO transitório (404) não aciona o reserva', async () => {
   assert.ok(!urls.some((u) => u.includes('/reserva:')));
 });
 
-test('429 de cota não repete chamada nem aciona modelo reserva', async () => {
+test('cota sem modelo identificado não aciona o reserva nem repete a chamada', async () => {
   escreverCfg({ fallbackModel: 'reserva' });
   const urls = [];
   global.fetch = async (url) => {
@@ -67,13 +67,38 @@ test('429 de cota não repete chamada nem aciona modelo reserva', async () => {
       ok: false, status: 429, statusText: 'Too Many Requests',
       headers: { get: () => null },
       json: async () => ({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message:
-        'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5, model: principal. Please retry in 8.2s.' } }),
+        'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5. Please retry in 8.2s.' } }),
     };
   };
   await assert.rejects(() => chatWithTools({ history: [] }), /aguardar aproximadamente 9 segundo/);
   assert.equal(urls.length, 1, '429 deve parar depois de uma única chamada');
   assert.ok(urls[0].includes('/principal:'), 'usa o modelo Gemini configurado');
-  assert.ok(!urls.some((url) => url.includes('/reserva:')), 'não troca de modelo automaticamente por cota');
+  assert.ok(!urls.some((url) => url.includes('/reserva:')), 'cota sem modelo não troca de provedor');
+});
+
+test('cota explicitamente atribuída ao modelo principal usa fallback uma única vez', async () => {
+  escreverCfg({ fallbackModel: 'reserva' });
+  const urls = [];
+  global.fetch = async (url) => {
+    urls.push(url);
+    if (url.includes('/principal:')) {
+      return {
+        ok: false, status: 429, statusText: 'Too Many Requests',
+        headers: { get: () => null },
+        json: async () => ({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message:
+          'Quota exceeded for metric: generate_content_free_tier_requests, limit: 5, model: principal. Please retry in 8.2s.' } }),
+      };
+    }
+    return ok('resposta do modelo reserva');
+  };
+  const originalError = console.error; console.error = () => {};
+  try {
+    const response = await chatWithTools({ history: [] });
+    assert.equal(response.text(), 'resposta do modelo reserva');
+  } finally { console.error = originalError; }
+  assert.equal(urls.length, 2, 'usa somente uma chamada de fallback');
+  assert.ok(urls[0].includes('/principal:'));
+  assert.ok(urls[1].includes('/reserva:'));
 });
 
 test('listarModelos: só gemini com generateContent, ordenado', async () => {
