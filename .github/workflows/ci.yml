@@ -63,7 +63,7 @@ jobs:
           ffmpeg -version | head -1
       - name: Syntax checks
         run: |
-          find src bin tests scripts -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+          find src bin tests usb cyber-web scripts -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
       - name: Unit tests
         # inclui o cowork por WebSocket real (tests/coworkWebSocket.test.js), que precisa do "ws" do npm ci
         # v0.57.1: a saída também vai para um arquivo, para o passo seguinte mostrar só o que falhou
