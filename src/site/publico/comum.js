@@ -637,6 +637,34 @@
     return el;
   }
 
+  // v0.84.0: a página tem uma tela cheia só, e a foto, o vídeo e o holograma pedem a mesma. O Chrome aceita na hora um
+  // pedido feito enquanto a anterior ainda está saindo, e a saída, quando termina, tira a nova também: fechar uma foto e
+  // abrir um vídeo logo em seguida fazia o vídeo fechar sozinho (o CI pegou; no navegador de verdade, 10 vezes em 10).
+  // Por isso quem sai guarda a saída, e quem pede espera ela terminar (no máximo PRAZO_SAIDA_TELA_CHEIA_MS).
+  const PRAZO_SAIDA_TELA_CHEIA_MS = 2000;
+  let saidaDaTelaCheia = null;
+  function guardarSaida(promessa) {
+    const saida = Promise.race([Promise.resolve(promessa).catch(() => {}), new Promise((ok) => setTimeout(ok, PRAZO_SAIDA_TELA_CHEIA_MS))]);
+    saidaDaTelaCheia = saida;
+    saida.then(() => { if (saidaDaTelaCheia === saida) saidaDaTelaCheia = null; });
+    return saida;
+  }
+  /** Sai da tela cheia quando `de` é quem está nela, e guarda a saída para o próximo pedido esperar. */
+  function sairDaTelaCheia(doc, de) {
+    if (!doc.fullscreenElement || doc.fullscreenElement !== de || !doc.exitFullscreen) return saidaDaTelaCheia || Promise.resolve();
+    return guardarSaida(doc.exitFullscreen());
+  }
+  /** Pede a tela cheia para `el` depois que a saída anterior terminar, se `ainda()` continuar verdadeiro. */
+  function pedirTelaCheia(el, ainda) {
+    const pedir = () => {
+      if (!ainda()) throw new Error('não é mais para pedir');
+      return el.requestFullscreen({ navigationUI: 'hide' });
+    };
+    // sem saída pendente, pede na hora, ainda dentro do toque (como antes: há navegador que só aceita assim)
+    if (!saidaDaTelaCheia) { try { return Promise.resolve(pedir()); } catch (e) { return Promise.reject(e); } }
+    return saidaDaTelaCheia.then(pedir);
+  }
+
   /**
    * v0.57.1: uma foto ou um vídeo na tela inteira, num fundo preto, com a tela acesa e o vídeo em repetição. É como se
    * vê um holograma (o aparelho deitado, a pirâmide em cima), e serve para qualquer foto ou vídeo da conversa.
@@ -660,6 +688,7 @@
     let trava = null;
     let aberto = true;
     let entrou = false;
+    let pedido = null;
     const sumirDica = setTimeout(() => { dica.hidden = true; }, 3000); // texto aceso na tela vira reflexo na pirâmide
     function fechar() {
       if (!aberto) return;
@@ -668,9 +697,11 @@
       doc.removeEventListener('keydown', aoTeclar, true);
       doc.removeEventListener('fullscreenchange', aoMudar);
       if (midia === 'video') { try { el.pause(); } catch { /* já parou */ } }
+      // sai ANTES de tirar o fundo da página, para a saída ter uma promessa que a próxima abertura espera; ainda
+      // entrando, quem sai é o próprio pedido quando terminar, e é ele que fica guardado
+      if (entrou) sairDaTelaCheia(doc, fundo); else if (pedido) guardarSaida(pedido);
       fundo.remove();
       if (trava) { const t = trava; trava = null; Promise.resolve(t.release()).catch(() => {}); }
-      if (entrou && doc.fullscreenElement && doc.exitFullscreen) Promise.resolve(doc.exitFullscreen()).catch(() => {});
     }
     function aoTeclar(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); fechar(); } }
     function aoMudar() { if (entrou && !doc.fullscreenElement) fechar(); }
@@ -679,7 +710,11 @@
     doc.addEventListener('fullscreenchange', aoMudar);
     doc.body.append(fundo);
     try { fundo.focus(); } catch { /* sem foco: o toque fecha do mesmo jeito */ }
-    if (fundo.requestFullscreen) Promise.resolve(fundo.requestFullscreen({ navigationUI: 'hide' })).then(() => { entrou = true; if (!aberto && doc.exitFullscreen) doc.exitFullscreen().catch(() => {}); }).catch(() => { /* sem tela cheia: o fundo preto já cobre a página */ });
+    if (fundo.requestFullscreen) {
+      pedido = pedirTelaCheia(fundo, () => aberto)
+        .then(() => { entrou = true; return aberto ? undefined : sairDaTelaCheia(doc, fundo); })
+        .catch(() => { /* sem tela cheia (ou fechou antes): o fundo preto já cobre a página */ });
+    }
     if (nav.wakeLock && nav.wakeLock.request) {
       Promise.resolve(nav.wakeLock.request('screen')).then((t) => { if (aberto) trava = t; else Promise.resolve(t.release()).catch(() => {}); }).catch(() => { /* sem a trava: a tela apaga no tempo normal */ });
     }
@@ -1117,7 +1152,8 @@
 
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
-    tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
+    tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
+    MAX_ENVIO, cartaoChave, seloDoFim,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,

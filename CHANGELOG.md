@@ -82,7 +82,8 @@ mesmo nome e que tudo dissesse ok.
   - **o Node 22 em todo lugar:** o modo pendrive (o manifesto e os inicializadores), o Codespaces e os guias ainda
     pediam o Node 18 ou 20. O Codespaces passou para a imagem do Node 22 e para o usuário `node`, que é o que essa
     imagem tem (o `vscode` não existe nela); ele não foi aberto daqui. O guia dele dizia que o `npm start` não existia.
-- **O CI do GitHub voltou a rodar** (antes nem começava, pela cobrança) e achou cinco coisas que vieram com os ramos:
+- **O CI do GitHub voltou a rodar** (antes nem começava, pela cobrança) e achou seis coisas: cinco vieram com os ramos,
+  e uma já existia:
   - **o teste real do Bubblewrap** (`scripts/bubblewrap-integration.test.js`) foi escrito para a segunda sandbox, que
     ficou de fora. Agora ele confere a sandbox única pelo `run_checks` e pelo `run_shell`: grava só no projeto; o disco
     e a HOME só leem; sem rede e sem o token; as credenciais da HOME e o `.env` do projeto ficam invisíveis;
@@ -95,9 +96,16 @@ mesmo nome e que tudo dissesse ok.
     testes passaram no Node 22, e o job foi cortado no lint. Agora são 45 minutos, com 30 para o passo dos testes;
   - **o `ws` 8.21.3 tinha uma falha alta** (GHSA-37g9-w4hg-h9qr): quem mandava ping e não lia as respostas enchia a
     memória do servidor do cowork, que aceita o WebSocket antes da autenticação. O `package-lock.json`, refeito pelo
-    npm, traz o 8.23.1, que derruba essa conexão com 60 respostas pendentes.
+    npm, traz o 8.23.1, que derruba essa conexão com 60 respostas pendentes;
+  - **a "Tela cheia" fechava sozinha** (um teste de navegador no Node 24; esta já existia, desde a v0.57.1): fechar uma
+    foto e abrir um vídeo logo em seguida fazia o vídeo fechar. O Chrome aceita na hora um pedido de tela cheia feito
+    enquanto a anterior ainda está saindo, e a saída, quando termina, tira a nova. Aqui, 10 vezes em 10. Agora quem
+    sai guarda a saída, e o próximo pedido espera ela terminar (no máximo 2 s). O holograma usa o mesmo caminho, e
+    desligar e ligar de novo não o deixa mais sem tela cheia.
 - **Os testes:**
   - o cowork derruba quem manda ping sem ler (com o `ws` 8.21.3, o teste falha);
+  - a tela cheia aberta logo depois de fechar outra (com um toque e com Esc), e o holograma desligado e ligado na mesma
+    hora (com o código antigo, os dois falham);
   - o modo contínuo: os auxiliares do núcleo; no Node, a cota do dia, o 404, vários esgotados, e a chave e o "Parar"
     que não trocam; a versão web num Chromium, ligada e desligada;
   - as chaves "AQ.": versão web, cofre, erros do Google, página Chaves e varredura;

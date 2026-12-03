@@ -164,8 +164,8 @@ Cada um rodou neste ambiente, os que abrem alguma coisa numa pasta pessoal tempo
 
 ## O CI do GitHub
 
-Ele voltou a rodar (antes nem começava, pela cobrança da conta) e achou cinco problemas que vieram com os ramos. Todos
-foram corrigidos aqui:
+Ele voltou a rodar (antes nem começava, pela cobrança da conta) e achou seis problemas: cinco vieram com os ramos, e um
+já existia no site. Todos foram corrigidos aqui:
 
 - **O teste real do Bubblewrap** (`scripts/bubblewrap-integration.test.js`) tinha sido escrito para a segunda sandbox,
   que ficou de fora:
@@ -204,11 +204,23 @@ foram corrigidos aqui:
     falha (o `apt` dele levou 401 s).
   - **A correção:** o job agora tem 45 minutos. O passo dos testes tem 30 minutos dele: um teste pendurado falha ali, e
     o passo seguinte ainda mostra o que falhou.
+- **A "Tela cheia" fechava sozinha** (um teste de navegador falhou no Node 24; o defeito existia desde a v0.57.1):
+  - **O que acontecia:** fechar uma foto e abrir um vídeo logo em seguida fazia o vídeo fechar. O Chrome aceita na hora
+    um pedido de tela cheia feito enquanto a anterior ainda está saindo. A saída, quando termina, tira a nova, e o
+    visualizador fecha junto, porque ele fecha quando a tela cheia acaba (é assim que o gesto de voltar o fecha).
+  - **A reprodução:** no Chromium daqui, fechando a foto com um toque ou com Esc e abrindo o vídeo na mesma hora, o
+    vídeo fechou 10 vezes em 10. No holograma, desligar e ligar de novo o deixava sem tela cheia, 6 vezes em 6.
+  - **A correção** (`comum.js`): a página tem uma tela cheia só. Quem sai guarda a saída (`sairDaTelaCheia`), e quem
+    pede espera ela terminar (`pedirTelaCheia`, no máximo 2 s). Sem saída pendente, o pedido continua na hora, dentro
+    do toque. O holograma usa o mesmo caminho.
+  - **Os testes:** os dois testes de navegador do holograma ganharam esses casos, e com o código antigo os dois falham.
+    As 21 suítes que abrem as páginas passaram (143 testes).
 
 ## Os testes
 
 - **Novos:**
   - o modo contínuo: os auxiliares do núcleo, as trocas no Node e a versão web num Chromium, ligada e desligada;
+  - a tela cheia aberta logo depois de fechar outra, e o holograma desligado e ligado na mesma hora;
   - as chaves "AQ.": a versão web, o cofre, os erros do Google, a página Chaves e a varredura;
   - o auditor defensivo;
   - o `LD_PRELOAD` do Termux no `run_shell` e no `run_checks`;

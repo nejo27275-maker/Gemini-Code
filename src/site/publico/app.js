@@ -802,13 +802,17 @@
       app.dataset.dica = 'true';
       elEstado.textContent = 'Deite o aparelho e ponha a pirâmide no centro. Toque na tela para falar.';
       dicaDoHolograma = setTimeout(() => { delete app.dataset.dica; if (holograma) elEstado.textContent = ROTULOS[estadoAtual] || ''; }, 7000);
+      // v0.84.0: pela tela cheia comum, que espera a saída de uma anterior (a de uma foto, ou deste mesmo botão
+      // tocado duas vezes): senão a saída que chega depois tirava o holograma junto
       const raiz = document.documentElement;
-      if (raiz.requestFullscreen && !document.fullscreenElement) {
-        raiz.requestFullscreen({ navigationUI: 'hide' }).then(() => { entrouEmTelaCheia = true; }).catch(() => { /* sem tela cheia: funciona igual */ });
+      if (raiz.requestFullscreen) {
+        G.pedirTelaCheia(raiz, () => holograma && !document.fullscreenElement)
+          .then(() => { if (holograma) entrouEmTelaCheia = true; else G.sairDaTelaCheia(document, raiz); })
+          .catch(() => { /* sem tela cheia: funciona igual */ });
       }
     } else {
       elEstado.textContent = ROTULOS[estadoAtual] || '';
-      if (entrouEmTelaCheia && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      if (entrouEmTelaCheia) G.sairDaTelaCheia(document, document.documentElement);
       entrouEmTelaCheia = false;
     }
   }

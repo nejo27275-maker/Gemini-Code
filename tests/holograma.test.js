@@ -595,7 +595,8 @@ test('navegador real: o botão "Holograma" do modo voz mostra a esfera em quatro
   const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const pagina = async (expr) => {
     const r = await nav.enviar('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+    // v0.84.0: a exceção de verdade (o CI só mostrava "Uncaught")
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
   const esperar = async (expr, ms = 10000) => {
@@ -699,6 +700,17 @@ test('navegador real: o botão "Holograma" do modo voz mostra a esfera em quatro
   await dormir(150);
   assert.equal(await pagina('window.__ouvindo'), 1);
   assert.deepEqual(pedidos, []);
+
+  // v0.84.0: desligar e ligar de novo na mesma hora. O pedido novo espera a saída da tela cheia anterior terminar;
+  // antes ele via a tela ainda cheia e nem pedia, e o holograma voltava sem tela cheia
+  await pagina("document.getElementById('btn-holo').click()");
+  assert.ok(await esperar('document.fullscreenElement === document.documentElement'), 'o holograma entra em tela cheia');
+  await pagina("document.getElementById('btn-holo').click(); document.getElementById('btn-holo').click()");
+  await dormir(800);
+  assert.deepEqual(await pagina("[document.getElementById('app').dataset.holo, document.fullscreenElement === document.documentElement]"), ['true', true],
+    'voltou ligado e em tela cheia');
+  await pagina("document.getElementById('btn-holo').click()");
+  assert.ok(await esperar("!document.fullscreenElement && !document.getElementById('app').dataset.holo"), 'e sai normalmente');
 });
 
 // v0.57.1: o botão "Tela cheia" das fotos e vídeos da conversa — é por ele que se vê o holograma no próprio site
@@ -726,7 +738,8 @@ test('navegador real: "Tela cheia" numa foto e num vídeo da conversa — fundo 
   const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const pagina = async (expr) => {
     const r = await nav.enviar('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+    // v0.84.0: a exceção de verdade (o CI só mostrava "Uncaught")
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
   const esperar = async (expr, ms = 10000) => {
@@ -775,4 +788,22 @@ test('navegador real: "Tela cheia" numa foto e num vídeo da conversa — fundo 
   // fechado, o Esc volta a ser da página, e nada ficou para trás
   assert.equal(await pagina("document.querySelectorAll('.cheia').length"), 0);
   assert.equal(await pagina("document.querySelectorAll('.midia-cheia').length"), 2, 'os cartões continuam na conversa');
+
+  // v0.84.0: fechar uma e abrir outra na mesma hora (o CI pegou o vídeo fechando sozinho aqui em cima). O Chrome aceitava
+  // o pedido novo enquanto a tela cheia anterior ainda saía, e a saída que chegava depois tirava a nova junto
+  const fechamentos = {
+    toque: "document.querySelector('.cheia').click()",
+    Esc: "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+  };
+  for (const [como, fecharCom] of Object.entries(fechamentos)) {
+    await pagina("document.querySelector('.midia-imagem .midia-cheia').click()");
+    assert.ok(await esperar("document.fullscreenElement === document.querySelector('.cheia')"), `a foto entrou em tela cheia (${como})`);
+    await pagina(`${fecharCom}; document.querySelector('.midia-video .midia-cheia').click()`);
+    await dormir(800);
+    assert.deepEqual(await pagina("[document.querySelectorAll('.cheia').length, !!document.querySelector('.cheia video'), document.fullscreenElement === document.querySelector('.cheia')]"),
+      [1, true, true], `fechada a foto com ${como}, o vídeo aberto logo depois continua, em tela cheia`);
+    await pagina("document.querySelector('.cheia').click()");
+    assert.ok(await esperar("!document.querySelector('.cheia') && !document.fullscreenElement"), `e fecha normalmente (${como})`);
+  }
+  assert.ok(await esperar('window.__travas === 6 && window.__soltas === 6'), 'cada trava da tela foi solta');
 });
