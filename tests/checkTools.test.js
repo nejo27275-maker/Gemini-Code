@@ -255,7 +255,7 @@ test('sandbox prepara root somente leitura, workspace gravável e rede isolada, 
   fs.mkdirSync(path.join(dir, '.env-venv', 'bin'), { recursive: true }); // uma pasta ".env..." é o venv do Python
   const prep = sandbox.montar('true', {
     info: { arquivo: '/usr/bin/bwrap', disableUserns: true }, cfg: {}, cwd: dir, projeto: dir, home: HOME_FALSO,
-    env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: HOME_FALSO, LANG: 'C.UTF-8', GITHUB_TOKEN: 'nao-deve-ser-passado' },
+    env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: HOME_FALSO, LANG: 'C.UTF-8', GITHUB_TOKEN: 'falso-nao-deve-ser-passado' },
   });
   const a = prep.args;
   const vazio = (alvo) => a.some((x, i) => x === alvo && a[i - 1] === '/dev/null' && a[i - 2] === '--ro-bind');

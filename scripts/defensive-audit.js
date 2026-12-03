@@ -60,9 +60,17 @@ function walk(dir, files = []) {
   return files;
 }
 
+// Valores de mentira: pelo começo (em inglês e, desde a v0.84.0, em português, a língua dos testes deste projeto) ou
+// por um marcador como palavra inteira em qualquer posição (entre - _ . / + = ou nas pontas). Só marcadores que nenhuma
+// chave de verdade traz: o "test" fica só no começo, porque "sk_test_..." é uma chave de verdade (a do modo de teste).
+const PLACEHOLDER_INICIO = /^(?:your|replace|example|dummy|fake|test|change[-_]?me|placeholder|seu|sua|troque|exemplo|ficticio|ficticia|falso|falsa|teste|mentira|errado|errada)(?:[-_]|$)/i;
+const PLACEHOLDER_PALAVRA = /(?:^|[-_./+=])(?:ficticio|ficticia|falso|falsa|fake|mentira|dummy|placeholder|exemplo|example|teste|errado|errada)(?=$|[-_./+=])/i;
 function isPlaceholder(value) {
-  return /^(?:your|replace|example|dummy|fake|test|change[-_]?me|placeholder)(?:[-_]|$)/i.test(value);
+  return PLACEHOLDER_INICIO.test(value) || PLACEHOLDER_PALAVRA.test(value);
 }
+// Uma linha marcada de propósito, com o motivo ao lado (um vetor público de documentação, por exemplo): fica de fora
+// de todas as regras. A marca aparece na revisão do código, como qualquer outra linha.
+const IGNORAR_LINHA = /auditoria-defensiva:\s*ignorar\b/;
 
 if (process.argv.includes('--help')) {
   console.log('Uso: node scripts/defensive-audit.js [pasta] [--json]');
@@ -82,7 +90,7 @@ for (const file of files) {
   for (const rule of RULES) {
     rule.re.lastIndex = 0;
     for (let i = 0; i < lines.length; i++) {
-      if (rule.re.test(lines[i])) {
+      if (rule.re.test(lines[i]) && !IGNORAR_LINHA.test(lines[i])) {
         findings.push({
           rule: rule.id,
           severity: rule.severity,
@@ -98,7 +106,7 @@ for (const file of files) {
     for (const pattern of SECRET_PATTERNS) {
       pattern.lastIndex = 0;
       const match = pattern.exec(lines[i]);
-      if (match && !isPlaceholder(match[1] || '')) {
+      if (match && !isPlaceholder(match[1] || '') && !IGNORAR_LINHA.test(lines[i])) {
         findings.push({
           rule: 'SECRET-LITERAL',
           severity: 'high',

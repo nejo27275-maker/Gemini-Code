@@ -83,7 +83,7 @@ test('redirecionamento não é seguido: o token não vai para outro endereço', 
   const recebidos = [];
   await comServidor((req, res) => { recebidos.push(req.headers); res.end('{}'); }, (outro) =>
     comServidor((req, res) => { res.writeHead(307, { location: `${outro}/mcp` }); res.end(); }, async (base) => {
-      const c = new mcp.McpHttpConnection('remoto', { url: `${base}/mcp`, headers: { 'X-Api-Key': 'chave-que-nao-pode-sair' } });
+      const c = new mcp.McpHttpConnection('remoto', { url: `${base}/mcp`, headers: { 'X-Api-Key': 'chave-ficticia-que-nao-pode-sair' } });
       await assert.rejects(c.initialize(), /redirecionou \(HTTP 307\).*URL final no mcp\.json/);
       assert.deepEqual(recebidos, [], 'o outro servidor não recebeu nada');
     }));

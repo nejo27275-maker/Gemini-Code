@@ -312,10 +312,10 @@ test('/passo (v0.50.1): a prévia mostra o diff de verdade, com números de linh
   // segredo do gemini-code: a prévia nunca lê o arquivo
   const { CONFIG_PATH } = require('../src/config');
   fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
-  fs.writeFileSync(CONFIG_PATH, '{\n  "apiKey": "SEGREDO-DA-PREVIA"\n}\n');
+  fs.writeFileSync(CONFIG_PATH, '{\n  "apiKey": "SEGREDO-FICTICIO-DA-PREVIA"\n}\n');
   try {
-    assert.doesNotMatch(sa.previa('edit_file', { path: CONFIG_PATH, old_text: '"apiKey"', new_text: '"x"' }), /SEGREDO-DA-PREVIA/);
-    assert.doesNotMatch(sa.previa('write_file', { path: CONFIG_PATH, content: '{}' }), /SEGREDO-DA-PREVIA/);
+    assert.doesNotMatch(sa.previa('edit_file', { path: CONFIG_PATH, old_text: '"apiKey"', new_text: '"x"' }), /SEGREDO-FICTICIO-DA-PREVIA/);
+    assert.doesNotMatch(sa.previa('write_file', { path: CONFIG_PATH, content: '{}' }), /SEGREDO-FICTICIO-DA-PREVIA/);
   } finally { fs.rmSync(CONFIG_PATH, { force: true }); }
 });
 

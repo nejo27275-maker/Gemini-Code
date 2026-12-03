@@ -191,9 +191,9 @@ test('X: assinatura OAuth 1.0a igual ao exemplo oficial da documentação', () =
     params: {
       include_entities: 'true', status: 'Hello Ladies + Gentlemen, a signed OAuth request!',
       oauth_consumer_key: 'xvz1evFS4wEEPTGEFPHBog', oauth_nonce: 'kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgmZeNu2VS4cg',
-      oauth_signature_method: 'HMAC-SHA1', oauth_timestamp: '1318622958', oauth_token: '370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb', oauth_version: '1.0',
+      oauth_signature_method: 'HMAC-SHA1', oauth_timestamp: '1318622958', oauth_token: '370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb', oauth_version: '1.0', // auditoria-defensiva: ignorar (exemplo público da documentação do OAuth do X)
     },
-    consumerSecret: 'kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw', tokenSecret: 'LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE',
+    consumerSecret: 'kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw', tokenSecret: 'LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE', // auditoria-defensiva: ignorar (exemplo público da documentação do OAuth do X)
   });
   assert.equal(sig, 'hCtSmYh+iHYCEqBWrE7C7hYmtUk=');
   const cab = redes.cabecalhoOAuth1({ metodo: 'POST', url: 'https://api.x.com/2/tweets', chave: 'k', chaveSegredo: 's', token: 't', tokenSegredo: 'u', nonce: 'n', timestamp: 1 });

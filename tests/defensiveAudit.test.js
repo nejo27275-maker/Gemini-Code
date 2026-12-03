@@ -76,3 +76,38 @@ test('auditoria rejeita um caminho que não seja diretório', () => {
   assert.equal(run.status, 2);
   assert.match(run.stderr, /Diretório de análise inválido/);
 });
+
+// v0.84.0: os testes deste projeto são em português — "token-de-teste", "chave FICTÍCIA", "falso" são valores de
+// mentira; o "test" do inglês continua só no começo ("sk_test_..." é uma chave de verdade, a do modo de teste); e uma
+// linha marcada de propósito (um vetor público de documentação) fica de fora
+test('auditoria entende os marcadores em português, mantém a chave sk_test_ e respeita a linha marcada', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-audit-pt-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const tokenName = ['to', 'ken'].join('');
+  const keyName = ['api', 'Key'].join('');
+  const stripeLike = ['sk', 'test', 'A1b2C3d4E5f6G7h8I9j0K1l2'].join('_');
+  const publico = ['370773112', 'GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb'].join('-');
+  const marca = ['auditoria', 'defensiva: ignorar'].join('-');
+  fs.writeFileSync(path.join(dir, 'mentiras.js'), [
+    `const a = { ${tokenName}: 'token-de-teste-1234567890' };`,
+    `const b = { ${keyName}: 'chave-FICTICIA-do-exemplo-123' };`,
+    `const c = { ${tokenName}: 'errado-errado-errado-errado' };`,
+    // (a chave Google de mentira vai em partes: a varredura de segredos do projeto acusaria o texto inteiro)
+    `const d = { ${keyName}: '${['AIza', 'SECRET-falso-v0310-abc'].join('')}' };`,
+    `const e = { ${tokenName}: '${publico}' }; // ${marca} (exemplo público da documentação)`,
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'reais.js'), [
+    `const s = { ${keyName}: '${stripeLike}' };`,
+    `const p = { ${tokenName}: '${publico}' };`,
+    // "testemunha" não é o marcador "teste": a palavra tem que estar inteira
+    `const q = { ${tokenName}: 'testemunha${'9'.repeat(12)}' };`,
+  ].join('\n'));
+
+  const run = runAudit(dir);
+  assert.equal(run.status, 1);
+  const report = JSON.parse(run.stdout);
+  const achados = report.findings.filter(f => f.rule === 'SECRET-LITERAL');
+  assert.deepEqual(achados.map(f => `${f.file}:${f.line}`).sort(), ['reais.js:1', 'reais.js:2', 'reais.js:3']);
+  assert.equal(run.stdout.includes(stripeLike), false);
+  assert.equal(run.stdout.includes(publico), false);
+});
