@@ -68,7 +68,13 @@ vê a chave de ninguém.
 
 ### Continuar depois de um erro (web)
 
-- **Um erro passageiro** (o Gemini ocupado, a cota por minuto) é repetido sozinho, com espera, até algumas vezes.
+- **O modo contínuo** (v0.84.0, a caixa "Modo contínuo" nos Ajustes, ligada por padrão): quando a cota de um modelo
+  acaba (a do dia, a do minuto, o "limit: 0"), ele fica sem capacidade ou deixa de existir, a mesma conversa segue num
+  outro modelo da sua chave, até no meio da resposta (o novo continua de onde o outro parou), com um aviso. O que
+  falhou fica de lado até a cota voltar; mexer no Ultra, nos modelos ou na própria caixa esquece essa lista. A chave, a
+  conta, o faturamento e a região não mudam com outro modelo: nesses, ele não troca e diz o que fazer.
+- **Um erro passageiro** (o Gemini ocupado, a cota por minuto), com o modo contínuo desligado ou sem outro modelo que
+  responda, é repetido sozinho, com espera, até algumas vezes.
 - **A cota do dia** (v0.83.0) não é repetida, mesmo quando o Google pede "tente em 33 s": ela só volta à meia-noite do
   horário do Pacífico, e a mensagem diz a hora daqui.
 - **Uma recusa do Google** (v0.83.0) vem com o motivo e o que fazer: a chave que não vale ou venceu, restrita a outras
@@ -177,6 +183,12 @@ Também pelo link "Chaves" na lista do chat e na página "Meu dia".
 - **No site:** aparece o botão **Continuar de onde parou**.
 - **No chat do terminal:** escreva `continue`.
 - Parar pela própria pessoa ("Parar", Ctrl+C) continua sendo parar, não erro.
+- **O modo contínuo** (v0.84.0, ligado por padrão; `gemini-code config set-continuo on|off`): antes de virar erro, a
+  cota acabada (a do dia, a do minuto, o "limit: 0"), o modelo sem capacidade ou o modelo que deixou de existir trocam
+  de modelo sozinhos. Primeiro o reserva da config (`fallbackModel`), depois o mesmo tipo do modelo atual, o mais novo
+  e o estável antes. Ele troca até 4 vezes, só antes de aparecer texto e nunca depois do "Parar", e o aviso aparece
+  no terminal (amarelo) e no site. Se nenhum responder, o erro diz os modelos tentados. Desligado, vale o reserva da
+  config de antes (uma vez).
 
 ## 6. O teste de verdade: `gemini-code testar`
 

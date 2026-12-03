@@ -4,7 +4,7 @@ O pacote usa um inicializador comum em `launcher.js`, um manifesto em `manifest.
 
 ## Requisitos
 
-- Node.js 18 ou superior.
+- Node.js 22 ou superior (o mesmo mínimo do gemini-code desde a v0.84.0).
 - Windows, Linux, macOS ou Android com Termux.
 - Para Android, adaptador USB OTG e permissão de acesso aos arquivos.
 - Dependências do projeto instaladas quando necessárias.

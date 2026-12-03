@@ -4,7 +4,7 @@ A interface recomendada é o **Modo Site completo**, o mesmo que a CLI oferece. 
 
 ## Iniciar no Windows com VS Code
 
-Requisitos: Node.js 18 ou superior. Abra o terminal integrado do VS Code na pasta raiz do Gemini Code e execute:
+Requisitos: Node.js 22 ou superior. Abra o terminal integrado do VS Code na pasta raiz do Gemini Code e execute:
 
 ```powershell
 npm ci

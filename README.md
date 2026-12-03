@@ -28,8 +28,7 @@ qualquer PC/Linux com Node.js.
   layout de quatro vistas para pirâmide refletiva. Geração de música e som
   ainda não está implementada.
 - **Voz e câmera** (`gemini-code voice ...`): usa o app **Termux:API** para
-  falar, ouvir o microfone e tirar fotos, e manda isso pro agente. A clonagem
-  autorizada usa um ambiente Python local com Qwen3-TTS; não é parte do Termux:API.
+  falar, ouvir o microfone e tirar fotos, e manda isso pro agente.
 - **Skills** (pasta `skills/`, formato `SKILL.md`): boas práticas reutilizáveis
   que o agente consulta quando relevante.
 - **Agentes e workflows** (`agents/`, `workflows/`, comando `agent run`):
@@ -104,6 +103,19 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## As chaves novas, o modo contínuo e todos os ramos num só — v0.84.0
+
+- **As chaves que começam com "AQ.":** aceitas em todo lugar (versão web, página Chaves, `config set-key`, app do
+  design), achadas quando coladas no chat e tiradas dos textos. Se o Google recusar a sua (o erro
+  ACCESS_TOKEN_TYPE_UNSUPPORTED, um problema conhecido dele em algumas contas), o gemini-code diz o que fazer.
+- **O modo contínuo (ligado por padrão):** quando a cota de um modelo acaba, ele fica sem capacidade ou deixa de
+  existir, o pedido segue em outro modelo da sua chave, com um aviso, e o que falhou fica de lado até a cota voltar.
+  Problema de chave, conta, faturamento ou região não troca de modelo. Desliga com
+  `gemini-code config set-continuo off` ou na caixa "Modo contínuo" dos Ajustes da versão web.
+- **Todos os ramos neste:** o painel Cyber, o pendrive, o Nítido GPU, a segurança dos outros ramos e as ferramentas
+  sob demanda `usb`, `model3d`, `godot`, `security_scan` e `audio` (ligue em Plugins). Sem clonagem de voz, e nada com
+  o mesmo nome duas vezes. Veja o CHANGELOG.
 
 ## Cada recusa do Google com o motivo e o que fazer — v0.83.0
 
@@ -1180,7 +1192,7 @@ gemini-code/
 
 ## Limite de uso da API Gemini (HTTP 429)
 
-Se a API responder `429 RESOURCE_EXHAUSTED`, a aplicação não troca automaticamente de provedor nem repete a chamada quando você selecionou explicitamente o provedor `gemini`. Se o Google informar um tempo como `Please retry in 52s`, aguarde esse período e envie a mensagem novamente. Quando a resposta não indicar espera, confira a métrica, o limite e o projeto em [AI Studio](https://aistudio.google.com/) e a [documentação de limites](https://ai.google.dev/gemini-api/docs/rate-limits). Um limite `0` significa que a métrica daquela operação não permite chamadas no projeto atual; trocar para o mesmo modelo não resolve. Para usar apenas a API Gemini, confirme com `gemini-code config set-provider gemini`. **Opcional (v0.30.0):** `gemini-code config set-wait-quota 60` faz o programa esperar sozinho (até 60 s) quando o Google pedir um tempo curto e repetir uma vez; vem desligado.
+Se a API responder `429 RESOURCE_EXHAUSTED`, a aplicação não troca de provedor quando você selecionou explicitamente o provedor `gemini`. **Desde a v0.84.0, o modo contínuo (ligado por padrão) segue o mesmo pedido em outro modelo Gemini da sua chave**, com um aviso, e deixa o que falhou de lado até a cota voltar; `gemini-code config set-continuo off` desliga. Com ele desligado, ou quando nenhum outro modelo responde: se o Google informar um tempo como `Please retry in 52s`, aguarde esse período e envie a mensagem novamente. Quando a resposta não indicar espera, confira a métrica, o limite e o projeto em [AI Studio](https://aistudio.google.com/) e a [documentação de limites](https://ai.google.dev/gemini-api/docs/rate-limits). Um limite `0` significa que a métrica daquela operação não permite chamadas no projeto atual; trocar para o mesmo modelo não resolve. Para usar apenas a API Gemini, confirme com `gemini-code config set-provider gemini`. **Opcional (v0.30.0):** `gemini-code config set-wait-quota 60` faz o programa esperar sozinho (até 60 s) quando o Google pedir um tempo curto e repetir uma vez; vem desligado.
 
 ## Vídeo, edição e benchmark local (v0.84.0, do ramo cyber-external-benchmarks)
 

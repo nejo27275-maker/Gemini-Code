@@ -220,7 +220,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code site --design --abrir            Abre o site direto no criador de design
   gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
   gemini-code imagem gerar|editar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
-  gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Veo)
+  gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Gemini Omni Flash)
   gemini-code camera foto|analisar|vigiar      Câmera do celular/webcam; vigiar avisa quando algo muda
   gemini-code tv diagnostico | otimizar        Melhorador de TV: animações, cache e apps em segundo plano (pergunta)
   gemini-code criar site|app NOME | servir PASTA   Site ou app (PWA, instala no celular) prontos para personalizar
@@ -2039,7 +2039,7 @@ async function main() {
 
     case 'video':
     case 'vídeo': {
-      // v0.46.0: melhorar vídeo, slideshow de fotos (ffmpeg, local) e vídeo com IA (Veo) — src/video.js
+      // v0.46.0: melhorar vídeo, slideshow de fotos (ffmpeg, local) e vídeo com IA (Gemini Omni Flash desde a v0.84.0) — src/video.js
       // v0.50.0: editar como um editor profissional, juntar, capa, áudio e info — src/videoEdicao.js
       const [sub, ...resto] = rest;
       const BOOLEANOS = new Set(['estabilizar', 'melhorar', 'sem-normalizar', 'fundo']);
@@ -2118,7 +2118,7 @@ async function main() {
             '     gemini-code video info VIDEO.mp4                      Duração, tamanho, áudio',
             '     gemini-code video melhorar VIDEO.mp4 [--estabilizar]  Menos ruído, mais nitidez',
             '     gemini-code video slideshow foto1.jpg foto2.jpg ... [--segundos 3] [--musica musica.mp3]',
-            '     gemini-code video gerar "descrição"                   Com IA (Veo)',
+            '     gemini-code video gerar "descrição"                   Com IA (Gemini Omni Flash)',
             '     Sempre cria um arquivo novo (--saida escolhe o nome). Termux: pkg install ffmpeg',
           ].join('\n'));
           return;

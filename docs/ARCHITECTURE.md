@@ -45,7 +45,7 @@ documento é sobre como o código por trás disso está organizado.
 - **v0.46.0** — `src/saude.js` + `src/saudeCommands.js` (assistente de saúde: diário, faixas de
   referência, triagem de emergência por regras, remédios com lembrete, página para a consulta; guia
   `docs/SAUDE.md`), `src/compras.js` + `src/comprasCommands.js` (lista do mês e a ponte para o iFood),
-  `src/imagem.js` (gerar/editar/melhorar/descrever; ImageMagick ou Gemini), `src/video.js` (ffmpeg e Veo),
+  `src/imagem.js` (gerar/editar/melhorar/descrever; ImageMagick ou Gemini), `src/video.js` (ffmpeg; o vídeo com IA era o Veo e, desde a v0.84.0, é o Gemini Omni Flash),
   `src/camera.js` (Termux:API/webcam e vigia), `src/tvOtimizar.js` (diagnóstico e otimização da TV),
   `src/criador.js` (site/app PWA e o servidor local), `src/schemaGemini.js` (v0.45.1) e `src/abrir.js`
   (abrir arquivo/link e copiar). Ferramentas novas: `imagem` (sempre) e, sob demanda, `saude_*`,
@@ -302,7 +302,7 @@ o loop do agente:
   a readline compartilhada (`src/ui/prompt.js`).
 - `searchTools.js` — busca (web e/ou local, conforme configurado).
 - `designTools.js` / `mediaTools.js` — geração de slides/documentos/imagem
-  e a estrutura para vídeo (Veo) e áudio (Lyria).
+  e a estrutura para vídeo (Gemini Omni Flash desde a v0.84.0; antes, o Veo) e áudio (Lyria).
 - `mcpClient.js` — conecta a servidores MCP externos (`mcp.example.json`) e
   expõe as ferramentas deles ao agente do mesmo jeito que as nativas. Processos MCP stdio
   recebem apenas uma allowlist de variáveis básicas (PATH/HOME/temporários/locale); tokens e

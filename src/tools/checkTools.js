@@ -40,8 +40,8 @@ const VARIAVEIS_TESTE_PERMITIDAS = [
   'PREFIX', 'ANDROID_DATA', 'ANDROID_ROOT',
 ];
 // No Termux o LD_PRELOAD é o termux-exec, que faz os scripts "#!/usr/bin/env node" (node_modules/.bin) rodarem no
-// Android. Só esse passa; qualquer outra biblioteca injetada fica de fora.
-const TERMUX_EXEC = /^\/data\/data\/com\.termux\/files\/usr\/lib\/libtermux-exec[\w.-]*\.so$/;
+// Android. Só esse passa; qualquer outra biblioteca injetada fica de fora. Uma regra só, a do run_shell.
+const { TERMUX_EXEC } = require('./shellTools');
 
 function criarAmbienteDeTeste(origem = process.env) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-checks-'));

@@ -4,7 +4,7 @@ title Gemini-Code USB Launcher
 set "SCRIPT_DIR=%~dp0"
 where node >nul 2>nul
 if errorlevel 1 (
-  echo [ERRO] Node.js 18 ou superior nao encontrado.
+  echo [ERRO] Node.js 22 ou superior nao encontrado.
   echo Instale Node.js LTS pelo site oficial: https://nodejs.org/
   pause
   exit /b 1

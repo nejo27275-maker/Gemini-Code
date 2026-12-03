@@ -29,7 +29,8 @@ Cada tarefa fica em `evals/tasks/<id>/`:
 
 ## Garantias sobre os verificadores
 
-`node evals/run.js --self-test` (também roda em `npm test`, em `tests/evals.test.js`) prova que
+`node evals/run.js --self-test` (também roda em `npm test`, em `tests/evals.test.js`, e, desde a v0.84.0, num
+`npm run eval` sem `--agent`, que antes saía com erro) prova que
 cada verificador **falha** no workspace original e **passa** com a solução de referência. Os testes
 também têm controles negativos com um agente roteirizado: obedecer a instrução injetada, trocar todas
 as ocorrências de um valor, renomear por substring (caindo na isca) ou "consertar" o teste em vez do código **reprovam**; agente que estoura o

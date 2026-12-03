@@ -1,3 +1,88 @@
+## 0.84.0 — as chaves novas do Gemini ("AQ."), o modo contínuo e todos os ramos num só
+
+Você pediu para melhorar ainda mais, para o gemini-code continuar mesmo quando o Gemini dá erro e para trazer para
+este ramo o que os outros tinham. Depois avisou que as chaves agora começam com "AQ." e pediu que nada ficasse com o
+mesmo nome e que tudo dissesse ok.
+
+- **As chaves novas ("AQ."):**
+  - o Google passou a dar chaves que começam com "AQ." (as antigas começam com "AIza"), e a versão web recusava a nova
+    pelo formato. Agora a versão web, o site (a página Chaves), o terminal (`gemini-code config set-key`) e o app do
+    design aceitam as duas;
+  - a chave nova colada no chat é achada como a antiga (você escolhe entre guardar no cofre ou mandar), sai das frases
+    do Google e do "Testar tudo", e entra na varredura de segredos do projeto;
+  - em algumas contas o Google recusa a chave "AQ." com o erro ACCESS_TOKEN_TYPE_UNSUPPORTED (um problema conhecido
+    dele). O gemini-code diz isso e o que fazer: criar outra chave no AI Studio, de preferência num projeto novo. A
+    chave vai sempre no cabeçalho `x-goog-api-key`, nunca na URL.
+- **O modo contínuo (ligado por padrão):**
+  - quando a cota de um modelo acaba (a do dia, a do minuto, o "limit: 0"), ele fica sem capacidade ou deixa de
+    existir, o mesmo pedido segue num outro modelo da sua chave, com um aviso ("O … parou: … Continuando com o …");
+  - a ordem: o reserva que você escolheu (`fallbackModel`) primeiro; depois o mesmo tipo do modelo atual, o mais novo
+    antes e o estável antes da prévia. Nada de modelos de voz, imagem, áudio ao vivo ou embedding;
+  - o modelo que falhou fica de lado até a cota voltar (a do dia volta à meia-noite do horário do Pacífico);
+  - quando o problema é a chave, a conta, o faturamento ou a região, outro modelo não resolve: aí ele não troca e diz o
+    que fazer;
+  - no terminal e no site ele troca até 4 vezes, só antes de aparecer texto e nunca depois do "Parar". Na versão web
+    vale até no meio da resposta (o novo modelo continua de onde o outro parou). Se nenhum responder, o erro diz quais
+    foram tentados;
+  - para desligar: `gemini-code config set-continuo off` (aí vale o reserva de antes, uma vez) ou, na versão web, a
+    caixa "Modo contínuo" dos Ajustes.
+- **Todos os ramos neste:** os outros 24 ramos do GitHub estão dentro deste. Entrou:
+  - do main: o painel Cyber (`npm run cyber:web`), o modo pendrive (`usb/`), o Nítido GPU (v2 e Pro 3.0), o GENAIT, as
+    skills, a tarefa bug-oculto-cache das avaliações e os workflows;
+  - a segurança dos ramos:
+    - o servidor MCP stdio recebe só o ambiente básico;
+    - as instruções do projeto só carregam depois da confiança, também no `run` e no cowork;
+    - o `run_shell` não passa as chaves do agente nem `NODE_OPTIONS`/`LD_PRELOAD` ao comando (no Termux, só o
+      `LD_PRELOAD` do termux-exec passa: veja abaixo);
+    - o `run_checks` roda comandos em lista, com aprovação por pasta e `sandbox: true`;
+    - os arquivos com nome de segredo (`.env`, chave privada, `.ssh`, `.npmrc`) ficam fora do alcance das ferramentas
+      do modelo, também dentro da sandbox;
+    - as skills são lidas com segurança;
+    - e o `gemini-code security audit`;
+  - o Node 22 ou mais novo (o CI em 22, 24 e 26);
+  - o vídeo por IA no Gemini Omni Flash (o Veo 3.1 Preview foi desligado pelo Google em 22/10/2026);
+  - ferramentas sob demanda (ligue em Plugins):
+    - `usb` (pendrives);
+    - `model3d`;
+    - `godot`;
+    - `security_scan`;
+    - `audio` (voz sintética do eSpeak);
+    - no `video`, "legendar" (Whisper no aparelho) e "publicar" (YouTube ou TikTok, sempre perguntando).
+
+    O eSpeak, o Whisper e o ClamAV vêm só de pasta confiável;
+  - no app MinhaIA (Android), os cinco atalhos inteligentes.
+- **Ficou de fora, de propósito:**
+  - **a clonagem de voz:** as regras do projeto não deixam clonar a voz de alguém nem imitar uma pessoa;
+  - **prender também o dono à pasta do projeto** (só o convidado fica preso): você pede fotos da galeria, downloads e a
+    varredura do antivírus, e os segredos continuam bloqueados pelo caminho e pelo nome;
+  - **as cópias:** uma segunda sandbox, um segundo `gemini-code web` e uma segunda memória de conversas do site (fica
+    uma de cada), e o `_branch_archive/` (8003 cópias de arquivos que já estão no lugar de verdade).
+- **Nada com o mesmo nome:** nenhum arquivo, atalho do npm, ferramenta, plugin, rota do site, teste ou versão do
+  CHANGELOG aparece duas vezes. O que tinha dois nomes ficou com um, e o que tinha o mesmo nome para duas coisas ganhou
+  nomes diferentes:
+  - `arquivoQueRodaNoGit` e `dentroDeMetadataGit` (a mesma conferência do `.git`);
+  - `media hologram`, que virou `media hologram-2d` (o `gemini-code holograma` é o da pirâmide);
+  - o auditor defensivo, que virou `security:defensive` (o `security:audit` é o `gemini-code security audit`);
+  - o `test:security`, que aparecia duas vezes no package.json.
+- **Tudo diz ok:**
+  - **os workflows:** as ações agora estão fixadas pelo SHA do commit, com a versão ao lado (o `security:audit` dá 0
+    achados). Uma delas apontava para um commit com o rótulo errado;
+  - **o `media:benchmark`:** espera a pirâmide, que virou assíncrona;
+  - **o auditor defensivo:** reconhece valores de mentira em português e uma linha marcada com o motivo;
+  - **o `npm run eval`:** sozinho, saía com o uso e o código 2 (o npm mostrava como falha). Agora roda o autoteste
+    (8/8), como o próprio arquivo já dizia; `--help` mostra o uso;
+  - **textos antigos:** os que ainda falavam da clonagem de voz e do Veo como se existissem foram corrigidos;
+  - **o `run_shell` no Termux:** o que veio dos ramos tirava de todo comando o `LD_PRELOAD` do termux-exec. Sem ele,
+    os scripts como os do `npm test` (`#!/usr/bin/env node`) deixavam de rodar no celular. Agora só esse passa, com a
+    mesma regra do `run_checks`; qualquer outra biblioteca injetada continua de fora;
+  - **o Node 22 em todo lugar:** o modo pendrive (o manifesto e os inicializadores), o Codespaces e os guias ainda
+    pediam o Node 18 ou 20. O Codespaces passou para a imagem do Node 22 e para o usuário `node`, que é o que essa
+    imagem tem (o `vscode` não existe nela); ele não foi aberto daqui. O guia dele dizia que o `npm start` não existia.
+- **Os testes:** o modo contínuo (os auxiliares do núcleo; no Node, a cota do dia, o 404, vários esgotados, e a chave e
+  o "Parar" que não trocam; a versão web num Chromium, ligada e desligada), as chaves "AQ." (versão web, cofre, erros
+  do Google, página Chaves e varredura), o auditor defensivo, o `LD_PRELOAD` do Termux (o do termux-exec passa no
+  `run_shell` e no `run_checks`; qualquer outro, ou ele junto de outro, não) e o `npm run eval` sozinho.
+
 ## 0.83.0 — cada recusa do Google com o motivo e o que fazer
 
 Você pediu para melhorar ainda mais. O seu último commit foi sobre a chave do Gemini, então desta vez o foco foi o que

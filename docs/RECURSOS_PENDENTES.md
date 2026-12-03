@@ -24,7 +24,7 @@ A ferramenta `security_scan` e o comando `gemini-code security scan [pasta]` com
 
 ## Limites mantidos intencionalmente
 
-- A clonagem de voz (v0.56.0) está implementada localmente com Qwen3-TTS Base e só é liberada após confirmação interativa de voz própria ou autorização documentada do titular. Não autoriza imitação enganosa, fraude, falas falsas ou bypass de autenticação por voz. Não foi validada em Termux/Android.
+- Não há clonagem de voz: a do outro ramo (com Qwen3-TTS) ficou de fora na v0.84.0, porque as regras do projeto não deixam clonar a voz de alguém nem imitar uma pessoa. A fala continua só com a voz sintética do eSpeak (`audio`).
 - A câmera pode detectar mudanças/movimento e alertar, mas não identifica alguém como ladrão.
 - O ADB só controla aparelhos pareados e autorizados pelo proprietário.
 - O terminal continua sujeito às proteções, confirmações e limitações da sandbox.

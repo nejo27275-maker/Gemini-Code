@@ -1,7 +1,7 @@
 {
   "name": "Gemini Code - Codespaces",
-  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-20-bookworm",
-  "remoteUser": "vscode",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:5-22-bookworm",
+  "remoteUser": "node",
   "hostRequirements": {
     "cpus": 2
   },

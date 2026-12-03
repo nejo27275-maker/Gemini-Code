@@ -244,11 +244,14 @@ async function avaliarAgente({ agente, ids, timeoutSec, manter, log = console.lo
   };
 }
 
+const USO = 'Uso: node evals/run.js [--self-test] | --agent "COMANDO {prompt}" [--tasks a,b] [--timeout SEG] [--out arquivo.json] [--keep]\n(sem --agent, roda o autoteste)';
+
 function lerArgs(argv) {
   const o = { ids: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--self-test') o.autoTeste = true;
+    else if (a === '--help' || a === '-h') o.ajuda = true;
     else if (a === '--keep') o.manter = true;
     else if (['--agent', '--tasks', '--timeout', '--out'].includes(a)) {
       if (argv[i + 1] === undefined) throw new Error(`${a} precisa de um valor.`);
@@ -270,25 +273,25 @@ function lerArgs(argv) {
 
 async function main(argv) {
   const o = lerArgs(argv);
-  if (o.autoTeste) {
+  if (o.ajuda) { console.log(USO); return 0; }
+  // v0.84.0: sem --agent, o autoteste (como diz o topo deste arquivo): o "npm run eval" sozinho saía com o uso e o
+  // código 2, e o npm mostrava isso como falha. Ele não chama nenhum modelo e não custa nada.
+  if (!o.autoTeste && !o.agente) console.log('Sem --agent: rodando o autoteste. Para medir um agente: --agent "COMANDO {prompt}".\n');
+  if (o.autoTeste || !o.agente) {
     const r = autoTeste({ ids: o.ids });
     for (const x of r) console.log(`${x.ok ? 'ok ' : 'ERRO'} ${x.id}${x.ok ? '' : ` (falha sem solução: ${x.falhaSemSolucao}, passa com solução: ${x.passaComSolucao})\n${x.detalhe}`}`);
     console.log(`\n${r.filter((x) => x.ok).length}/${r.length} verificadores válidos.`);
     return r.every((x) => x.ok) ? 0 : 1;
   }
-  if (o.agente) {
-    const rel = await avaliarAgente(o);
-    console.log(`\n${rel.resumo.passaram}/${rel.resumo.tarefas} tarefas passaram (${o.agente}).`);
-    if (o.saida) { fs.writeFileSync(o.saida, JSON.stringify(rel, null, 2)); console.log(`Relatório: ${o.saida}`); }
-    else console.log(JSON.stringify(rel, null, 2));
-    return 0;
-  }
-  console.log('Uso: node evals/run.js --self-test | --agent "COMANDO {prompt}" [--tasks a,b] [--timeout SEG] [--out arquivo.json] [--keep]');
-  return 2;
+  const rel = await avaliarAgente(o);
+  console.log(`\n${rel.resumo.passaram}/${rel.resumo.tarefas} tarefas passaram (${o.agente}).`);
+  if (o.saida) { fs.writeFileSync(o.saida, JSON.stringify(rel, null, 2)); console.log(`Relatório: ${o.saida}`); }
+  else console.log(JSON.stringify(rel, null, 2));
+  return 0;
 }
 
 if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.message); process.exitCode = 2; });
 }
 
-module.exports = { listarTarefas, prepararWorkspace, verificar, autoTeste, avaliarAgente, lerArgs, separarComando, prepararComando, rodarAgente };
+module.exports = { listarTarefas, prepararWorkspace, verificar, autoTeste, avaliarAgente, lerArgs, separarComando, prepararComando, rodarAgente, main };

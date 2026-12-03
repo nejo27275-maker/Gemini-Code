@@ -1,5 +1,5 @@
 // src/video.js (v0.46.0) — criar e melhorar vídeos
-//   gerar      descrição -> vídeo com IA (Veo, src/tools/mediaTools.js; exige acesso liberado na conta)
+//   gerar      descrição -> vídeo com IA (Gemini Omni Flash desde a v0.84.0, src/tools/mediaTools.js; exige acesso liberado na conta)
 //   melhorar   vídeo -> menos ruído, mais nitidez e cor (e, se pedir, estabilizado) — ffmpeg, local, sem custo
 //   slideshow  fotos (+ música opcional) -> vídeo 1280x720 — ffmpeg, local
 // Entradas com prefixo "file:" e -protocol_whitelist file: o ffmpeg não sai buscando endereço de rede escondido
@@ -124,7 +124,7 @@ async function slideshow(fotos, { segundos = 3, musica, saida, cwd = process.cwd
   return { arquivo: destino, fotos: lista.length, segundos: seg, ...(convertidas ? { coresConvertidas: convertidas } : {}) };
 }
 
-/** Vídeo com IA (Veo). Exige o modelo liberado na conta; pode ter custo. */
+/** Vídeo com IA (Gemini Omni Flash, src/tools/mediaTools.js). Exige o modelo liberado na conta; pode ter custo. */
 async function gerar(prompt, { pasta = 'videos', cwd = process.cwd(), makeVideo = (p, d) => require('./tools/mediaTools').makeVideo(p, d) } = {}) {
   const p = String(prompt || '').trim();
   if (!p) throw new Error('descreva o vídeo que você quer.');

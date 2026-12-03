@@ -81,6 +81,22 @@ test('argumentos: tarefa desconhecida e comando sem {prompt} são recusados', as
   }
 });
 
+test('npm run eval sem --agent roda o autoteste (não sai com erro) e --help mostra o uso', async (t) => {
+  // v0.84.0: antes, sem argumentos, ele mostrava o uso e saía com o código 2 (o npm mostrava como falha)
+  const linhas = [];
+  const log = console.log;
+  console.log = (...a) => linhas.push(a.join(' '));
+  t.after(() => { console.log = log; });
+  assert.equal(await evals.main(['--tasks', 'implementar-slug']), 0);
+  assert.match(linhas.join('\n'), /Sem --agent: rodando o autoteste/);
+  assert.match(linhas.join('\n'), /1\/1 verificadores válidos/);
+  linhas.length = 0;
+  assert.equal(await evals.main(['--help']), 0);
+  assert.match(linhas.join('\n'), /^Uso: node evals\/run\.js/);
+  console.log = log;
+  await assert.rejects(evals.main(['--nada']), /Argumento desconhecido/);
+});
+
 test('parser de comando agrupa argumentos e rejeita aspas incompletas', () => {
   assert.deepEqual(evals.separarComando('"node path" \'dois itens\' {prompt}'), ['node path', 'dois itens', '{prompt}']);
   assert.throws(() => evals.separarComando('"node'), /aspas não fechadas/);
