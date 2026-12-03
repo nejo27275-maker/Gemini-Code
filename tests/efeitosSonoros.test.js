@@ -1,12 +1,13 @@
 'use strict';
-// v0.85.0: os efeitos sonoros feitos no aparelho (src/musica/efeitos.js) e o leitor de descrições
-// (src/musica/descricao.js), que também transforma o texto de "gemini-code media music" em estilo, tom e andamento.
+// v0.85.0: os efeitos sonoros feitos no aparelho (src/site/publico/efeitos-nucleo.js) e o leitor de descrições
+// (src/site/publico/descricao-nucleo.js), que também transforma o texto de "gemini-code media music" em estilo, tom
+// e andamento.
 // Cada som é conferido pela análise do próprio áudio — a altura, o ritmo, a direção, o espectro, a cor do ruído e o
 // lado do estéreo —, não de ouvido. Nenhum arquivo de áudio no repositório: tudo é feito aqui.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const E = require('../src/musica/efeitos');
-const D = require('../src/musica/descricao');
+const E = require('../src/site/publico/efeitos-nucleo');
+const D = require('../src/site/publico/descricao-nucleo');
 const N = require('../src/site/publico/musica-nucleo');
 
 const TAXA = E.TAXA;
@@ -200,6 +201,118 @@ test('ritmo: relógio por segundo (meio a 120 bpm), coração tum-tá a 70 bpm (
   assert.equal(ataques(som('uma batida na porta').x).length, 1);
   assert.equal(ataques(som('3 bips').x).length, 3);
   assert.equal(ataques(som('bip bip bip bip').x).length, 4);
+});
+
+/** O período (ms) mais forte do volume entre `de` e `ate` ms (a autocorrelação do RMS em quadros de 1 ms). */
+function periodoDoVolume(x, de, ate) {
+  const w = Math.round(TAXA / 1000);
+  const env = [];
+  for (let i = 0; i + w <= x.length; i += w) env.push(rms(x.subarray(i, i + w)));
+  const media = env.reduce((a, b) => a + b, 0) / env.length;
+  const e = env.map((v) => v - media);
+  let melhor = de;
+  let maior = -Infinity;
+  for (let lag = de; lag <= ate; lag++) {
+    let s = 0;
+    for (let i = 0; i + lag < e.length; i++) s += e[i] * e[i + lag];
+    if (s / (e.length - lag) > maior) { maior = s / (e.length - lag); melhor = lag; }
+  }
+  return melhor;
+}
+/** A semelhança entre os dois lados (1 = iguais; perto de 0 = som largo). */
+function correlacao(a, b) {
+  let ab = 0;
+  let aa = 0;
+  let bb = 0;
+  for (let i = 0; i < a.length; i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
+  return ab / Math.sqrt(aa * bb);
+}
+
+test('v0.86.0: grilos agudos em pulsos de 32 ms e largos; telefone "trrrim" de dois sinos a 20 batidas por segundo', () => {
+  const g = som('grilos');
+  const f = pico(g.x, 1000, 9000);
+  assert.ok(f > 3700 && f < 5300, `grilos: ${Math.round(f)} Hz`);
+  perto(periodoDoVolume(g.x, 20, 45), 32, 2, 'grilos: um pulso a cada 32 ms');
+  // cada grilo num lugar: há trechos claramente à esquerda e outros claramente à direita
+  const lados = { e: 0, d: 0 };
+  for (let s = 0; s + 0.04 <= 10; s += 0.04) {
+    const l = rms(corte(g.L, s, s + 0.04));
+    const r = rms(corte(g.R, s, s + 0.04));
+    if (l > r * 1.6) lados.e++;
+    else if (r > l * 1.6) lados.d++;
+  }
+  assert.ok(lados.e >= 5 && lados.d >= 5, `grilos: trechos à esquerda ${lados.e}, à direita ${lados.d}`);
+  assert.ok(correlacao(g.L, g.R) < 0.95, 'grilos: os dois lados diferentes');
+  // o telefone: 2 toques de 1 s, 3 s de um começo ao outro, com silêncio no meio; "3 vezes" dá 3
+  const t2 = som('telefone tocando');
+  assert.equal(t2.plano.efeitos[0].vezes, 2);
+  const toque = corte(t2.x, 0.05, 0.95);
+  const fr = pico(toque, 800, 3000);
+  assert.ok(Math.abs(fr - 1250) < 40 || Math.abs(fr - 1610) < 50, `telefone: ${Math.round(fr)} Hz`);
+  perto(periodoDoVolume(toque, 30, 80), 50, 3, 'telefone: o martelinho bate 20 vezes por segundo');
+  assert.ok(rms(corte(t2.x, 1.8, 2.8)) < rms(toque) * 0.02, 'telefone: silêncio entre os toques');
+  perto(rms(corte(t2.x, 3.05, 3.95)) / rms(toque), 1, 0.2, 'telefone: o segundo toque igual ao primeiro');
+  const t3 = som('telefone tocando 3 vezes');
+  assert.equal(t3.plano.efeitos[0].vezes, 3);
+  assert.ok(rms(corte(t3.x, 6.05, 6.95)) > rms(corte(t3.x, 0.05, 0.95)) * 0.8, 'telefone: o terceiro toque');
+});
+
+test('v0.86.0: passos alternando os pés no andamento (110, correndo 170, devagar 80); digitação em rajadas de teclas agudas', () => {
+  for (const [descricao, bpm] of [['passos', 110], ['passos correndo', 170], ['passos devagar', 80], ['passos a 140 bpm', 140]]) {
+    const p = som(descricao, { segundos: 6 });
+    assert.match(p.entendido, new RegExp(`\\(${bpm} bpm\\)`), descricao);
+    const t = ataques(p.x, { ms: 5, sobe: 0.4, desce: 0.05 });
+    const iv = intervalos(t);
+    assert.ok(Math.abs(t.length - Math.round((6 * bpm) / 60)) <= 1, `${descricao}: ${t.length} passos`);
+    for (const d of iv) perto(d, 60 / bpm, 0.03, `${descricao}: de um passo ao outro`);
+    // um pé de cada lado: o passo par mais à esquerda, o ímpar mais à direita
+    t.forEach((ini, k) => {
+      const l = rms(corte(p.L, ini, ini + 0.1));
+      const r = rms(corte(p.R, ini, ini + 0.1));
+      assert.ok(k % 2 ? r > l * 1.3 : l > r * 1.3, `${descricao}: passo ${k} (E ${l.toFixed(3)} D ${r.toFixed(3)})`);
+    });
+    assert.ok(centroide(p.x) < 1500, `${descricao}: grave (${Math.round(centroide(p.x))} Hz)`);
+  }
+  const normal = som('digitando', { segundos: 20 });
+  const rapida = som('digitando rápido', { segundos: 20 });
+  const devagar = som('digitando devagar', { segundos: 20 });
+  assert.equal(rapida.entendido, 'digitação (rápida), 20 s');
+  assert.equal(devagar.entendido, 'digitação (devagar), 20 s');
+  const teclas = (r) => ataques(r.x, { ms: 2, sobe: 0.2, desce: 0.03 }).length / 20;
+  const [n, rp, dv] = [teclas(normal), teclas(rapida), teclas(devagar)];
+  assert.ok(n > 4 && n < 9, `digitação: ${n.toFixed(1)} teclas por segundo`);
+  assert.ok(rp > n * 1.25 && dv < n * 0.75, `digitação: rápida ${rp.toFixed(1)}, normal ${n.toFixed(1)}, devagar ${dv.toFixed(1)}`);
+  assert.ok(centroide(normal.x) > 1500, `digitação: aguda (${Math.round(centroide(normal.x))} Hz)`);
+  assert.ok(curtoseAguda(normal.x) > 20, 'digitação: feita de estalos');
+});
+
+test('v0.86.0: o rio corre sem parar e é mais grave que a chuva (a cachoeira mais ainda); a buzina é uma terça de 415 e 519 Hz', () => {
+  const riacho = som('riacho');
+  const cachoeira = som('cachoeira');
+  assert.equal(riacho.entendido, 'rio leve, 12 s');
+  assert.equal(cachoeira.entendido, 'rio forte, 12 s');
+  for (const r of [riacho, cachoeira]) {
+    const vols = [];
+    for (let t = 0.6; t < 11.3; t += 0.1) vols.push(rms(corte(r.x, t, t + 0.1)));
+    const media = vols.reduce((a, b) => a + b, 0) / vols.length;
+    assert.ok(Math.min(...vols) > media * 0.35, `${r.entendido}: sem buracos (${(Math.min(...vols) / media).toFixed(2)})`);
+  }
+  const chuva = som('chuva');
+  assert.ok(centroide(riacho.x) < centroide(chuva.x) * 0.7, `rio ${Math.round(centroide(riacho.x))} Hz x chuva ${Math.round(centroide(chuva.x))} Hz`);
+  const grave = (r) => banda(r.x, 20, 400) / banda(r.x, 20, 10000);
+  assert.ok(grave(cachoeira) > grave(riacho) * 1.5, `a cachoeira é mais grave: ${grave(cachoeira).toFixed(3)} x ${grave(riacho).toFixed(3)}`);
+  assert.ok(curtoseAguda(riacho.x) > curtoseAguda(cachoeira.x), 'o riacho tem mais bolhas que a cachoeira');
+  // a buzina: as duas notas e as repetições
+  const b = som('buzina');
+  const p1 = pico(corte(b.x, 0.05, 0.4), 300, 470);
+  const p2 = pico(corte(b.x, 0.05, 0.4), 470, 700);
+  perto(p1, 415, 6, 'buzina: a nota de baixo');
+  perto(p2 / p1, 1.25, 0.02, 'buzina: uma terça maior');
+  assert.equal(ataques(som('buzina 3 vezes').x).length, 3);
+  const longa = som('buzina, 2 segundos');
+  assert.equal(longa.entendido, 'buzina, 2 s');
+  assert.ok(rms(corte(longa.x, 1.6, 1.9)) > rms(corte(longa.x, 0.1, 0.4)) * 0.8, 'a buzina pedida com 2 s dura 2 s');
+  perto(pico(corte(som('buzina grave').x, 0.05, 0.4), 150, 235), 207.5, 4, 'buzina grave: uma oitava abaixo');
 });
 
 test('a cor do ruído: branco sobe 3 dB por oitava, rosa fica igual, marrom cai 3 dB (energia de cada oitava)', () => {
@@ -435,11 +548,18 @@ test('ler o tom: "em lá menor", "fá sustenido", "tom de ré", "Am", "F#m", "E 
 
 test('a música descrita: estilo (ou o mais perto, com aviso), tom, escala pelo clima, andamento e tamanho pela duração', () => {
   const m = (t) => D.entenderMusica(t, N);
-  const bossa = m('bossa nova calma em lá menor, 30 segundos');
+  const bossa = m('bossa nova em lá menor, 30 segundos');
   assert.deepEqual([bossa.opcoes.estilo, bossa.opcoes.tom, bossa.opcoes.escala, bossa.opcoes.bpm, bossa.opcoes.compassos], ['bossa', 'A', 'menor', 120, 15]);
   assert.deepEqual(bossa.avisos, []);
   const composta = N.compor(bossa.opcoes);
   assert.equal(D.textoDoEntendido(composta, 'bossa', N), 'Bossa nova, Lá menor, 120 bpm, 15 compassos (30 s)');
+  // v0.86.0: "calma" num gênero deixa um pouco mais lenta (x 0,85); "pop calmo" é pop, e só "calma" é o estilo Calma
+  const calma = m('bossa nova calma em lá menor, 30 segundos');
+  assert.deepEqual([calma.opcoes.estilo, calma.opcoes.bpm, calma.opcoes.compassos], ['bossa', 102, 13]);
+  assert.equal(D.textoDoEntendido(N.compor(calma.opcoes), 'bossa', N), 'Bossa nova, Lá menor, 102 bpm, 13 compassos (31 s)');
+  assert.deepEqual([m('pop calmo').opcoes.estilo, m('pop calmo').opcoes.bpm], ['pop', 85]);
+  assert.deepEqual([m('música calma para dormir').opcoes.estilo, m('música calma para dormir').opcoes.bpm], ['calma', 70]);
+  assert.equal(m('rock calmo e rápido').opcoes.bpm, 150, 'o andamento escrito ganha do clima');
   const samba = m('samba animado');
   assert.deepEqual([samba.opcoes.estilo, samba.opcoes.escala], ['bossa', 'maior']);
   assert.match(samba.avisos[0], /não tenho "samba": usei o estilo mais perto, Bossa nova/);
@@ -463,6 +583,22 @@ test('a música descrita: estilo (ou o mais perto, com aviso), tom, escala pelo 
   assert.ok(t.length <= 60 && !t.includes(BID) && !t.includes('\u0007') && t.startsWith('Bossa'), t);
   assert.equal(m('bossa').opcoes.semente, m('bossa').opcoes.semente, 'a mesma descrição, a mesma música');
   assert.throws(() => m('  '), /descreva a música/);
+  // v0.86.0: o instrumento da melodia pelo nome; o que o estúdio não tem vira o mais perto, com aviso
+  const instr = (d) => { const r = m(d); return [r.opcoes.instrumento || null, N.compor(r.opcoes).faixas.find((f) => f.nome === 'Melodia').instrumento, r.avisos]; };
+  assert.deepEqual(instr('bossa nova no violão'), ['violao', 'violao', []]);
+  assert.deepEqual(instr('lofi de piano elétrico'), ['eletrico', 'eletrico', []]);
+  assert.deepEqual(instr('pop no piano'), ['piano', 'piano', []]);
+  assert.deepEqual(instr('eletrônica com cordas'), ['pad', 'pad', []]);
+  assert.deepEqual(instr('calma de caixinha de música'), ['sino', 'sino', []]);
+  assert.deepEqual(instr('rock'), [null, 'sintetizador', []], 'sem pedir, o do estilo');
+  const [flauta, tocada, avisoFlauta] = instr('sertanejo com flauta');
+  assert.deepEqual([flauta, tocada], ['sintetizador', 'sintetizador']);
+  assert.deepEqual(avisoFlauta, ['não tenho "flauta": a melodia vai no sintetizador, o mais perto.']);
+  assert.match(instr('rock de guitarra')[2][0], /não tenho "guitarra": a melodia vai no violão/);
+  const violao = m('bossa nova no violão, 20 segundos');
+  assert.equal(D.textoDoEntendido(N.compor(violao.opcoes), 'bossa', N, violao.opcoes.instrumento), 'Bossa nova com a melodia no violão, Dó maior, 120 bpm, 10 compassos (20 s)');
+  // o compor nunca põe a melodia na bateria nem num instrumento copiado (pedido de fora)
+  for (const i of ['bateria', 'amostra', '__proto__', 'toString', 7]) assert.equal(N.compor({ estilo: 'pop', instrumento: i }).faixas.find((f) => f.nome === 'Melodia').instrumento, 'piano', String(i));
   // toda descrição dá uma música válida
   for (const d of ['samba', 'sertanejo em sol', 'eletrônica 128 bpm', 'calma para dormir 1 minuto', 'rock em C#m', 'pop alegre']) {
     const r = m(d);

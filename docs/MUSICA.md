@@ -1,4 +1,4 @@
-# Estúdio de música — v0.67.0 (efeitos sonoros e música por descrição: v0.85.0)
+# Estúdio de música — v0.67.0 (efeitos sonoros e música por descrição: v0.85.0; a aba Efeitos: v0.86.0)
 
 ```bash
 gemini-code musica                              # abre o estúdio no navegador (ou: o ☰ do chat › Música)
@@ -9,11 +9,12 @@ gemini-code musica acorde Am7                   # as notas de um acorde
 gemini-code musica exportar chuva.musica.json   # uma música (.musica.json ou .mid) vira .mid e .wav
 gemini-code media sound "chuva forte com trovão, 20 segundos" [pasta]      # um efeito sonoro, sem IA (v0.85.0)
 gemini-code media music "bossa nova calma em lá menor, 30 segundos" [pasta]   # uma música por descrição, sem IA
+gemini-code media music "bossa nova no violão" [pasta]       # com o instrumento da melodia (v0.86.0)
 ```
 
-O estúdio tem três abas: **Criar**, **Copiar instrumento** e **Ver música**. Tudo roda no navegador do aparelho:
-tocar, gravar e medir funcionam até com o gemini-code desligado (o app instalado guarda a página). Só a IA precisa do
-gemini-code rodando.
+O estúdio tem quatro abas: **Criar**, **Copiar instrumento**, **Ver música** e **Efeitos** (v0.86.0). Tudo roda no
+navegador do aparelho: tocar, gravar, medir e fazer efeitos funcionam até com o gemini-code desligado (o app
+instalado guarda a página). Só a IA precisa do gemini-code rodando.
 
 ## Criar
 
@@ -80,17 +81,33 @@ dele).
 - **Músicas originais:** a IA não copia a melodia nem a letra de uma música conhecida.
 - **Fora do estúdio:** a ferramenta é sob demanda. Ligue o plugin **Estúdio de música** para usar no chat comum.
 
-## Efeitos sonoros (v0.85.0)
+## Efeitos
+
+A aba **Efeitos** (v0.86.0) faz um efeito sonoro na própria página:
+
+- **Escreva o som** ("chuva forte com trovão") ou toque numa das ideias. Os segundos são opcionais (0,1 a 60).
+- **Fazer o som:** o som é feito num Web Worker (a tela não trava) e toca na hora. **Baixar o .wav** salva o arquivo.
+- **Sem IA e sem internet:** nada sai do aparelho, e com o app instalado funciona até com o gemini-code desligado.
+- **O mesmo som do terminal:** a página usa o mesmo núcleo do `gemini-code media sound`, e o .wav sai igual, byte a
+  byte.
+- **Nada é gravado sozinho:** o som fica só na página até você baixar.
+
+## Efeitos sonoros (v0.85.0; mais seis na v0.86.0)
 
 - **Feitos no aparelho, sem IA e sem crédito:** cada som é sintetizado pelo gemini-code (ruído filtrado, tons,
   parciais de sino e de madeira), num WAV estéreo de 44,1 kHz.
-- **A lista:** chuva, trovão, vento, mar, fogueira, sino, campainha, notificação, bip, alarme, sirene, laser, moeda,
-  pulo, explosão, aplausos, relógio, coração, pássaros, clique, whoosh, batida na porta, gota e ruído (branco, rosa
-  ou marrom). "Tempestade" (ou "temporal") vira chuva forte, vento e trovão.
+- **A lista (30):**
+  - chuva, trovão, vento, mar, fogueira, sino, campainha, notificação, bip, alarme, sirene, laser, moeda, pulo,
+    explosão, aplausos, relógio, coração, pássaros, clique, whoosh, batida na porta, gota e ruído (branco, rosa ou
+    marrom);
+  - v0.86.0: grilos, passos, digitação, telefone, rio ("riacho" é leve, "cachoeira" é forte) e buzina;
+  - "tempestade" (ou "temporal") vira chuva forte, vento e trovão.
 - **A descrição escolhe dessa lista:**
   - a força, perto de cada efeito: "chuva forte com trovão leve";
-  - as vezes: "3 bips", "toc toc toc", "trovão 2 vezes" (1 a 20);
-  - grave ou agudo, e o bpm do coração ("acelerado", "calmo") e do relógio;
+  - as vezes: "3 bips", "toc toc toc", "trovão 2 vezes", "telefone tocando 3 vezes" (1 a 20);
+  - grave ou agudo;
+  - o bpm do coração ("acelerado", "calmo"), do relógio e dos passos ("correndo", "devagar", "a 140 bpm");
+  - a digitação "rápida" ou "devagar";
   - a duração: "20 segundos", "meio minuto", "1 minuto" (0,1 a 60 s). Sem ela, cada efeito tem o seu tamanho;
   - até 4 efeitos juntos. Cada um entra na mistura pelo seu trecho mais alto, então um tique de relógio não some
     debaixo da chuva.
@@ -99,24 +116,39 @@ dele).
   perto ("quis dizer "trovão"?") e a lista do que ele sabe fazer. O erro nunca repete o seu texto.
 - **A mesma descrição dá o mesmo som.**
 - **Onde vai:**
+  - a aba **Efeitos** do estúdio: toca na página e baixa o .wav quando você pede;
   - `gemini-code media sound "..." [pasta]`: um .wav novo na pasta (sem ela, `./saida-media`);
   - a IA, pela ação `efeito` da ferramenta `musica`: um .wav novo em `musicas/` do projeto, que aparece no chat do
     site para ouvir. O convidado do cowork não grava: a ferramenta só diz o que faria.
+- **A IA não trava o site (v0.86.0):**
+  - o efeito, o .wav de uma música e a análise de um áudio da ferramenta `musica` são feitos à parte (num
+    worker_thread), com prazo de 2 minutos;
+  - o site segue respondendo, e "Parar" (ou o Ctrl+C do chat) corta na hora, sem gravar nada.
 - **Nunca sobrescreve:** o mesmo nome vira `-2`, `-3`... e um link com o nome do arquivo não é seguido. A pasta da
   configuração do gemini-code (e o que é protegido) é recusada, e uma descrição que não serve não cria a pasta.
 
-## Música por descrição (v0.85.0)
+## Música por descrição (v0.85.0; o instrumento: v0.86.0)
 
 - **`gemini-code media music "..." [pasta]`:** a descrição vira as opções do "Compor um começo":
   - **o estilo:** pop, rock, funk, lo-fi, sertanejo, eletrônica, bossa nova ou calma. Um estilo que não existe aqui
     ("samba") usa o mais perto, com aviso;
   - **o tom e a escala:** "em lá menor", "Am", "F#m", "tom de ré", "key of C"; sem tom, o clima escolhe a escala
     ("triste" é menor);
-  - **o andamento:** "140 bpm", ou o do estilo: mais rápido com "rápida" ou "agitada", mais lento com "lenta" ou
-    "devagar" ("alegre" e "animada" escolhem a escala maior, sem mudar o andamento);
+  - **o andamento:** "140 bpm", ou o do estilo:
+    - mais rápido com "rápida" ou "agitada", mais lento com "lenta" ou "devagar";
+    - "calma" num gênero deixa um pouco mais lenta (v0.86.0): "bossa nova calma" é bossa nova a 102 bpm. Só "música
+      calma" é o estilo Calma;
+    - "alegre" e "animada" escolhem a escala maior, sem mudar o andamento;
+  - **o instrumento da melodia (v0.86.0):** "no piano", "no piano elétrico", "no sintetizador", "nas cordas", "no
+    violão" ou "no sino" ("caixinha de música" também). O baixo, os acordes e a bateria continuam os do estilo.
+    - Um instrumento que o estúdio não tem vira o mais perto, com aviso: "flauta" e "saxofone" vão no sintetizador,
+      "guitarra" e "cavaquinho" no violão, "violino" e "harpa" nas cordas;
   - **o tamanho:** a duração pedida vira compassos inteiros ("15 segundos" a 100 bpm são 6 compassos, 14 s).
 - **Sai:** .wav, .mid e .musica.json novos (abra o .musica.json no estúdio para mudar as notas).
-- **Exemplo:** "bossa nova calma em lá menor, 30 segundos" vira "Bossa nova, Lá menor, 120 bpm, 15 compassos (30 s)".
+- **Exemplos:**
+  - "bossa nova em lá menor, 30 segundos" vira "Bossa nova, Lá menor, 120 bpm, 15 compassos (30 s)";
+  - "bossa nova calma em lá menor, 30 segundos" vira "Bossa nova, Lá menor, 102 bpm, 13 compassos (31 s)";
+  - "bossa nova no violão" vira "Bossa nova com a melodia no violão, Dó maior, 120 bpm, 8 compassos (16 s)".
 
 Os dois comandos não pedem a senha da chave e funcionam no modo solo: não usam nenhuma IA.
 
@@ -141,7 +173,24 @@ A análise foi conferida em sons gerados pelo próprio estúdio, com a resposta 
   - **a cor do ruído:** a energia de cada oitava sobe 3 dB no branco, fica igual no rosa e cai no marrom;
   - **o estéreo:** o whoosh passa da esquerda para a direita, a chuva é larga e o bip fica no meio;
   - **todo efeito:** sem valor inválido nem nível DC, começa e termina no zero, e o pico fica em -1 dBFS;
-  - **o tempo:** aqui (4 núcleos), uma tempestade de 60 s fica pronta em 1,5 s, e 4 efeitos juntos por 60 s em 3,4 s.
+  - **o tempo:** aqui (4 núcleos), uma tempestade de 60 s fica pronta em 1,5 a 2,2 s, e 4 efeitos juntos por 60 s em
+    2,5 a 3,4 s.
+- **Os efeitos novos (v0.86.0),** medidos do mesmo jeito:
+  - **os grilos:** agudos (3,7 a 5,3 kHz), um pulso a cada 32 ms, e cada grilo num lado;
+  - **o telefone:** dois sinos (1250 e 1610 Hz) batidos 20 vezes por segundo. Cada toque dura 1 s e começa 3 s depois
+    do anterior, com silêncio no meio;
+  - **os passos:** um a cada batida (110 bpm, 170 correndo, 80 devagar), um pé à esquerda e o outro à direita;
+  - **a digitação:** a normal tem de 4 a 9 teclas por segundo; a rápida, mais de 25% a mais; a devagar, mais de 25%
+    a menos. É aguda e feita de estalos;
+  - **o rio:** corre sem buracos e é mais grave que a chuva. A cachoeira é mais grave ainda, e o riacho tem mais
+    bolhas;
+  - **a buzina:** 415 Hz e uma terça maior acima (519 Hz); "grave" fica uma oitava abaixo.
+- **A página e o site (v0.86.0):**
+  - o .wav da aba Efeitos é igual, byte a byte, ao do Node (`tests/musicaNavegador.test.js`), e a aba faz o som com o
+    site fora do ar (`tests/siteForaDoAr.test.js`);
+  - a tempestade de 60 s feita para a IA ficou pronta em 2,2 s aqui, e enquanto isso um relógio de 5 ms da linha
+    principal bateu 434 vezes. Com a conta feita direto na linha principal, o relógio não bate nenhuma vez. O teste
+    (`tests/musicaContas.test.js`) confere isso com uma tempestade de 20 s.
 
 ## Limites
 
@@ -154,9 +203,14 @@ A análise foi conferida em sons gerados pelo próprio estúdio, com a resposta 
   arquivo.
 - **No celular,** o som só toca depois de um toque na tela (regra dos navegadores).
 - **Não foi testado num celular de verdade:** os testes rodam no Chromium e no Node, com sons gerados.
-- **Os efeitos (v0.85.0) são sintetizados, não gravados:** soam como os efeitos de um sintetizador, não como uma
-  gravação de verdade. Eles foram conferidos por medidas no áudio (notas, ritmo, cor do ruído, estéreo); daqui
-  ninguém ouviu. Só os efeitos da lista existem, e a descrição é lida em português (com poucas palavras em inglês,
-  como "storm").
-- **Enquanto o efeito é feito** (de menos de 1 s até uns 4 s num efeito longo de 60 s), o gemini-code espera. Num
-  celular mais lento, demora mais.
+- **Os efeitos são sintetizados, não gravados:** soam como os efeitos de um sintetizador, não como uma gravação de
+  verdade.
+  - Eles foram conferidos por medidas no áudio (notas, ritmo, cor do ruído, estéreo); daqui ninguém ouviu.
+  - O telefone é o de campainha antiga, a buzina é de carro, e os passos são de sapato num chão duro.
+  - Só os efeitos da lista existem, e a descrição é lida em português (com poucas palavras em inglês, como "storm").
+- **O tempo de um efeito:** de menos de 1 s até uns 3 s num efeito longo de 60 s, aqui. Num celular mais lento, demora
+  mais.
+  - Na página e no site, nada trava enquanto isso.
+  - O `gemini-code media sound` do terminal espera o som ficar pronto.
+- **A aba Efeitos não guarda o som:** ao recarregar a página, ele some. Baixe o .wav para ficar com ele.
+- **O instrumento da melodia** muda só a melodia. O resto da banda é o do estilo.

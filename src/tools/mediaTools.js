@@ -612,27 +612,27 @@ async function makePyramidHologramVideo(inputPath, outputPath) {
 
 /**
  * v0.85.0: "gemini-code media music": a música é feita no aparelho, sem IA e sem crédito. A descrição vira estilo,
- * tom, escala, andamento e tamanho (src/musica/descricao.js) para o compositor do estúdio, e a música sai como
+ * tom, escala, andamento e tamanho (src/site/publico/descricao-nucleo.js) para o compositor do estúdio, e a música sai como
  * .musica.json, .mid e .wav novos na pasta escolhida. Era um aviso de "ainda não implementado" (a Lyria do Google
  * toca em tempo real por outro protocolo e não devolve um arquivo).
  */
 async function makeMusic(prompt, outDir = './saida-media') {
   const N = require('../site/publico/musica-nucleo');
-  const D = require('../musica/descricao');
+  const D = require('../site/publico/descricao-nucleo');
   const arquivos = require('../musica/arquivos');
   const { opcoes, avisos } = D.entenderMusica(prompt, N); // um erro na descrição antes de criar qualquer pasta
   const pasta = arquivos.pastaDeSaida(outDir);
   const m = N.compor(opcoes);
   const r = arquivos.salvar(m, { pasta });
-  return { outPath: r.arquivos.find((f) => f.endsWith('.wav')), arquivos: r.arquivos, segundos: r.segundos, entendido: D.textoDoEntendido(m, opcoes.estilo, N), avisos, local: true };
+  return { outPath: r.arquivos.find((f) => f.endsWith('.wav')), arquivos: r.arquivos, segundos: r.segundos, entendido: D.textoDoEntendido(m, opcoes.estilo, N, opcoes.instrumento), avisos, local: true };
 }
 
 /**
- * v0.85.0: "gemini-code media sound": o efeito sonoro é sintetizado no aparelho (src/musica/efeitos.js: chuva,
+ * v0.85.0: "gemini-code media sound": o efeito sonoro é sintetizado no aparelho (src/site/publico/efeitos-nucleo.js: chuva,
  * trovão, sino, alarme...), sem IA e sem crédito, e sai como um .wav novo na pasta escolhida.
  */
 async function makeSound(prompt, outDir = './saida-media', { segundos } = {}) {
-  const efeitos = require('../musica/efeitos');
+  const efeitos = require('../site/publico/efeitos-nucleo');
   const arquivos = require('../musica/arquivos');
   const { avisos } = efeitos.entenderEfeito(prompt, { segundos }); // idem: o erro vem antes da pasta
   const pasta = arquivos.pastaDeSaida(outDir);

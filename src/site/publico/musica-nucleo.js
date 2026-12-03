@@ -420,7 +420,10 @@
         });
       }
     }
-    m.faixas.push({ nome: 'Melodia', instrumento: e.melodia, volume: 0.8, notas: melodia });
+    // v0.86.0: o instrumento da melodia pode ser escolhido (um dos que tocam notas; nunca a bateria nem o copiado)
+    const daMelodia = typeof o.instrumento === 'string' && Object.prototype.hasOwnProperty.call(INSTRUMENTOS, o.instrumento)
+      && o.instrumento !== 'bateria' && o.instrumento !== 'amostra' ? o.instrumento : e.melodia;
+    m.faixas.push({ nome: 'Melodia', instrumento: daMelodia, volume: 0.8, notas: melodia });
     return validarMusica(m);
   }
 

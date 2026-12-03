@@ -104,6 +104,13 @@ const ESTADOS = [
   }],
   ['/musica', 'copiar instrumento', async (ses) => { await ses.js(clicar('#aba-copiar')); }],
   ['/musica', 'ver música', async (ses) => { await ses.js(clicar('#aba-ver')); }],
+  // v0.86.0: a aba Efeitos com um efeito feito (o som é feito no Web Worker da página)
+  ['/musica', 'um efeito feito', async (ses) => {
+    await ses.js(clicar('#aba-efeitos'));
+    await ses.esperar('document.querySelectorAll("#ef-ideias .chip").length > 3');
+    await ses.js(clicar('#ef-ideias .chip'));
+    await ses.esperar('!document.getElementById("ef-resultado").hidden', 30000);
+  }],
   ['/automacoes', 'os modelos', async (ses) => { await ses.js(clicar('#btn-nova')); await ses.esperar('Boolean(document.querySelector("#dlg-nova[open]"))'); }],
   ['/automacoes', 'um modelo aberto com um nó escolhido', async (ses) => {
     await ses.js(clicar('#btn-nova'));

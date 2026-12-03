@@ -1,3 +1,50 @@
+## 0.86.0 — a aba Efeitos do estúdio, mais seis sons e o instrumento da melodia
+
+Você pediu para melhorar ainda mais. O CI da v0.85.0 terminou todo verde. Desta vez os efeitos sonoros chegaram ao
+estúdio de música do site, e a IA parou de travar o site enquanto faz um som.
+
+- **A aba Efeitos do estúdio de música** (`gemini-code musica`, ou o ☰ do chat › Música):
+  - escreva o som ("chuva forte com trovão") ou toque numa das 12 ideias, ponha os segundos se quiser, ouça na hora e
+    baixe o .wav;
+  - é feito num Web Worker da página (a tela não trava), sem IA e sem internet. Com o app instalado, funciona até com
+    o gemini-code desligado;
+  - o .wav é igual, byte a byte, ao do `gemini-code media sound`: a página e o Node usam os mesmos arquivos
+    (`src/site/publico/efeitos-nucleo.js` e `descricao-nucleo.js`, que saíram de `src/musica/`).
+- **Seis efeitos novos (agora são 30):**
+  - grilos;
+  - passos ("correndo", "devagar", "a 140 bpm");
+  - digitação ("rápido", "devagar");
+  - telefone tocando;
+  - rio ("riacho" leve, "cachoeira" forte);
+  - buzina.
+- **O instrumento da melodia na música por descrição:** "bossa nova no violão", "lo-fi no piano elétrico".
+  - Um instrumento que o estúdio não tem vira o mais perto, com aviso ("saxofone" vai no sintetizador).
+  - O baixo, os acordes e a bateria continuam os do estilo.
+- **"Calma" num gênero:** "bossa nova calma" agora é bossa nova um pouco mais lenta (102 bpm). Antes, ela ficava no
+  andamento normal (120). Só "música calma" é o estilo Calma.
+- **A IA não trava mais o site enquanto faz um som:**
+  - o efeito, o .wav de uma música e a análise de um áudio da ferramenta `musica` rodam à parte, num worker_thread com
+    prazo de 2 minutos (`src/musica/contas.js`);
+  - antes, um efeito de 60 s ou a análise de um áudio longo deixavam o site parado, e nem o "Parar" chegava. Agora o
+    site segue respondendo, e "Parar" (ou o Ctrl+C do chat) corta na hora, sem gravar nada.
+- **Os testes:**
+  - os efeitos novos medidos no próprio áudio:
+    - os grilos em pulsos de 32 ms, cada um num lado;
+    - o telefone com dois sinos batidos 20 vezes por segundo;
+    - os passos no andamento, alternando os pés;
+    - a digitação em rajadas;
+    - o rio mais grave que a chuva;
+    - a buzina numa terça de 415 e 519 Hz;
+  - o worker: o mesmo som, byte a byte, com a linha principal livre; "Parar", o Ctrl+C, o sinal e o prazo cortam;
+  - a ferramenta parada no meio não grava nada;
+  - a aba Efeitos num Chromium de verdade:
+    - o mesmo .wav do Node;
+    - o download;
+    - os segundos fora do limite;
+    - o erro sem repetir o texto;
+    - os estados na auditoria das páginas;
+    - o som feito com o site fora do ar.
+
 ## 0.85.0 — efeitos sonoros e música por descrição, sem IA
 
 Você pediu para melhorar ainda mais e continuar de onde parou. O CI da v0.84.0 terminou todo verde. Desta vez o foco

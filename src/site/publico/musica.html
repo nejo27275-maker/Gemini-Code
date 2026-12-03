@@ -41,6 +41,7 @@
       <button id="aba-criar" class="aba" type="button" role="tab" aria-selected="true" aria-controls="painel-criar">Criar</button>
       <button id="aba-copiar" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-copiar">Copiar instrumento</button>
       <button id="aba-ver" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-ver">Ver música</button>
+      <button id="aba-efeitos" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-efeitos">Efeitos</button>
     </div>
 
     <!-- criar: a música (andamento, tom), as faixas e o editor de notas -->
@@ -150,6 +151,33 @@
         <p class="explica pequeno">O andamento e o tom são estimativas medidas no som (o dobro ou a metade do andamento, e o tom relativo, às vezes se parecem). A melodia sai bem de uma voz ou de um instrumento sozinho; numa música com banda inteira, ela pega só pedaços.</p>
       </div>
     </section>
+
+    <!-- efeitos (v0.86.0): um efeito sonoro pela descrição, feito aqui no aparelho (efeitos-nucleo.js, num Web Worker) -->
+    <section id="painel-efeitos" class="painel" role="tabpanel" aria-labelledby="aba-efeitos" hidden>
+      <div class="cartao">
+        <p class="explica">Escreva o som que você quer: ele é feito aqui no aparelho, sem IA e sem internet. Dá para juntar até 4 sons ("chuva forte com trovão") e dizer a força, quantas vezes, o ritmo, grave ou agudo e os segundos.</p>
+        <form id="ef-form">
+          <div class="campos">
+            <label class="campo largo2">O som<input id="ef-descricao" type="text" maxlength="300" autocomplete="off" enterkeyhint="go" placeholder="chuva forte com trovão"></label>
+            <label class="campo">Segundos (se quiser)<input id="ef-segundos" type="number" min="0.1" max="60" step="0.1" inputmode="decimal"></label>
+          </div>
+          <div class="botoes">
+            <button id="btn-ef-fazer" class="botao primario" type="submit">Fazer o som</button>
+          </div>
+        </form>
+        <h2 id="ef-ideias-titulo" class="subtitulo-cartao ef-ideias-titulo">Ideias</h2>
+        <div id="ef-ideias" class="ef-ideias" role="group" aria-labelledby="ef-ideias-titulo"></div>
+        <p id="ef-lista" class="explica pequeno"></p>
+      </div>
+      <div id="ef-resultado" class="cartao" hidden>
+        <h2 id="ef-nome" class="subtitulo-cartao"></h2>
+        <p id="ef-avisos" class="explica pequeno" hidden></p>
+        <audio id="ef-audio" class="ef-audio" controls preload="auto" aria-label="Ouvir o efeito"></audio>
+        <div class="botoes">
+          <button id="btn-ef-baixar" class="botao" type="button">Baixar o .wav</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <dialog id="dlg-confirmar" class="dialogo" aria-labelledby="dlg-confirmar-texto">
@@ -216,6 +244,8 @@
 </div>
 <script src="/comum.js"></script>
 <script src="/musica-nucleo.js"></script>
+<script src="/descricao-nucleo.js"></script>
+<script src="/efeitos-nucleo.js"></script>
 <script src="/musica.js"></script>
 </body>
 </html>

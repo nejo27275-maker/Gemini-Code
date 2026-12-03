@@ -267,3 +267,53 @@ test('estúdio no navegador: desfazer e refazer, repetir os compassos, e cantar 
   assert.equal(await est(nav, 'M.est.musica.faixas.at(-1).notas.map((n) => n.n).join()'), '76,74,72,74,76,76');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+test('estúdio no navegador (v0.86.0): a aba Efeitos faz o som no Web Worker, igual byte a byte ao do Node, e baixa o .wav', { skip: pular, timeout: 180000 }, async (t) => {
+  const E = require('../src/site/publico/efeitos-nucleo');
+  const hash = (b) => require('crypto').createHash('sha256').update(Buffer.from(b)).digest('hex');
+  const s = await subir(t);
+  const nav = await abrir(s.endereco('/musica'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'Boolean(window.EfeitosNucleo) && document.querySelectorAll("#ef-ideias .chip").length === 12');
+  // quem cria Web Workers (o som tem de ser feito fora da tela)
+  await js(nav, 'window.__workers = []; const __W = window.Worker; window.Worker = function (u, o) { __workers.push(String(u)); return new __W(u, o); }; true');
+  await clicar(nav, 'aba-efeitos');
+  assert.equal(await js(nav, 'document.getElementById("painel-efeitos").hidden'), false);
+  assert.match(await texto(nav, 'ef-lista'), /^Sei fazer: chuva, trovão, .*grilos, passos, digitação, telefone, rio, buzina, ruído, tempestade \(chuva, vento e trovão\)\.$/);
+  // escrito à mão, com os segundos no campo
+  await js(nav, 'document.getElementById("ef-descricao").value = "sino"; document.getElementById("ef-segundos").value = "2"; document.getElementById("ef-form").requestSubmit(); true');
+  await esperar(nav, '!document.getElementById("ef-resultado").hidden');
+  assert.equal(await texto(nav, 'ef-nome'), 'Sino, 2 s');
+  assert.equal(await texto(nav, 'status'), 'Pronto: sino, 2 s.');
+  assert.deepEqual(await js(nav, 'window.__workers'), ['/efeitos-nucleo.js']);
+  const daPagina = async () => js(nav, `(async () => { const b = await __blobs.get(document.getElementById('ef-audio').src).arrayBuffer();
+    const h = await crypto.subtle.digest('SHA-256', b); return { tamanho: b.byteLength, hash: Array.from(new Uint8Array(h)).map((x) => x.toString(16).padStart(2, '0')).join('') }; })()`);
+  const noNode = E.wavDoEfeito('sino', { segundos: 2 }).bytes;
+  assert.deepEqual(await daPagina(), { tamanho: noNode.length, hash: hash(noNode) }, 'o mesmo WAV, byte a byte, que o "gemini-code media sound"');
+  // baixar
+  await clicar(nav, 'btn-ef-baixar');
+  await esperar(nav, 'window.__baixados.length === 1');
+  assert.deepEqual(await js(nav, 'window.__baixados[0]'), { nome: 'sino.wav', tamanho: noNode.length, inicio: [82, 73, 70, 70], texto: '' });
+  // uma ideia pronta: um toque faz o som
+  await js(nav, `[...document.querySelectorAll('#ef-ideias .chip')].find((b) => b.textContent === 'Passos correndo').click(); true`);
+  await esperar(nav, 'document.getElementById("ef-nome").textContent === "Passos (170 bpm), 2 s"');
+  assert.equal(await js(nav, 'document.getElementById("ef-descricao").value'), 'Passos correndo');
+  await js(nav, 'document.getElementById("ef-segundos").value = ""; true');
+  // o que não serve: o erro na linha de status, sem repetir o texto, e o último som continua lá
+  await js(nav, 'document.getElementById("ef-descricao").value = "xyzzy plugh"; document.getElementById("ef-form").requestSubmit(); true');
+  await esperar(nav, 'document.getElementById("status").classList.contains("erro")');
+  assert.match(await texto(nav, 'status'), /^Não deu: não reconheci nenhum efeito na descrição\. Sem IA, sei fazer: /);
+  assert.ok(!(await texto(nav, 'status')).includes('xyzzy'));
+  assert.equal(await texto(nav, 'ef-nome'), 'Passos (170 bpm), 2 s');
+  // no campo, o próprio navegador barra mais de 60 s (e nada muda)
+  await js(nav, 'document.getElementById("ef-descricao").value = "bip"; document.getElementById("ef-segundos").value = "90"; document.getElementById("ef-form").requestSubmit(); true');
+  assert.equal(await js(nav, 'document.getElementById("ef-segundos").validity.rangeOverflow'), true);
+  assert.equal(await texto(nav, 'ef-nome'), 'Passos (170 bpm), 2 s');
+  // escrito no texto, vale o limite, com o aviso junto do som
+  await js(nav, 'document.getElementById("ef-segundos").value = ""; document.getElementById("ef-descricao").value = "bip, 90 segundos"; document.getElementById("ef-form").requestSubmit(); true');
+  await esperar(nav, 'document.getElementById("ef-nome").textContent === "Bip, 60 s"');
+  assert.equal(await texto(nav, 'ef-avisos'), 'um efeito tem de 0,1 a 60 segundos: usei 60.');
+  assert.equal(await js(nav, 'document.getElementById("ef-avisos").hidden'), false);
+  assert.deepEqual(await js(nav, 'window.__workers'), ['/efeitos-nucleo.js'], 'um Worker só, reaproveitado');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});

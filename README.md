@@ -25,8 +25,9 @@ qualquer PC/Linux com Node.js.
   Markdown), documentos e imagens.
 - **Mídia** (`gemini-code media ...`): gera e edita vídeo com a API Gemini
   quando a conta tem acesso, faz cortes e filtros locais com FFmpeg e cria um
-  layout de quatro vistas para pirâmide refletiva. Geração de música e som
-  ainda não está implementada.
+  layout de quatro vistas para pirâmide refletiva. Música e efeitos sonoros
+  são feitos no aparelho, sem IA (`media music` e `media sound`, v0.85.0), e o
+  estúdio de música tem a aba Efeitos (v0.86.0).
 - **Voz e câmera** (`gemini-code voice ...`): usa o app **Termux:API** para
   falar, ouvir o microfone e tirar fotos, e manda isso pro agente.
 - **Skills** (pasta `skills/`, formato `SKILL.md`): boas práticas reutilizáveis
@@ -103,6 +104,30 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## A aba Efeitos do estúdio e mais sons — v0.86.0
+
+- **A aba Efeitos do estúdio de música** (`gemini-code musica`, ou o ☰ do chat › Música): escreva o som ("chuva
+  forte com trovão") ou toque numa das ideias, ponha os segundos se quiser, ouça na hora e baixe o .wav.
+  - É feito na própria página, num Web Worker (a tela não trava), sem IA e sem internet: com o app instalado,
+    funciona até com o gemini-code desligado.
+  - O som é o mesmo, byte a byte, do `gemini-code media sound`. Nada sai do aparelho, e o .wav só é salvo quando você
+    toca em "Baixar".
+- **Seis efeitos novos (agora são 30):**
+  - grilos;
+  - passos ("correndo", "devagar" ou "a 140 bpm");
+  - digitação ("rápido" ou "devagar");
+  - telefone tocando;
+  - rio ("riacho" é leve, "cachoeira" é forte);
+  - buzina.
+- **A música por descrição escolhe o instrumento da melodia:** "bossa nova no violão", "lo-fi no piano elétrico".
+  - Um instrumento que o estúdio não tem vira o mais perto, com aviso: "saxofone" vai no sintetizador.
+  - "Calma" num gênero deixa a música um pouco mais lenta: "bossa nova calma" é bossa nova a 102 bpm. Só "música
+    calma" é o estilo Calma.
+- **O site não trava enquanto a IA faz um som:**
+  - a ferramenta `musica` faz o efeito, o .wav de uma música e a análise de um áudio à parte, com prazo;
+  - o site segue respondendo, e "Parar" (ou o Ctrl+C do chat) corta na hora, sem gravar nada.
+- Guia: `docs/MUSICA.md`.
 
 ## Efeitos sonoros e música por descrição, sem IA — v0.85.0
 
@@ -1237,9 +1262,9 @@ O suporte de mídia tem dois caminhos diferentes:
 - `gemini-code media hologram-pyramid entrada.mp4`: o vídeo para a pirâmide refletiva de quatro lados, o mesmo do
   `gemini-code holograma` (as quatro vistas em cruz em volta do centro). Precisa do refletor físico.
 - `gemini-code media sound "descrição" [pasta]` (v0.85.0): um efeito sonoro feito no aparelho, sem IA e sem crédito
-  (chuva, trovão, sino, alarme...), num .wav novo. `gemini-code media music "descrição" [pasta]`: a descrição vira
-  estilo, tom e andamento para o compositor local (.wav, .mid e .musica.json). Sem `[pasta]`, vão para
-  `./saida-media`. Veja `docs/MUSICA.md`.
+  (chuva, trovão, sino, alarme, grilos, telefone...), num .wav novo. `gemini-code media music "descrição" [pasta]`: a
+  descrição vira estilo, instrumento, tom e andamento para o compositor local (.wav, .mid e .musica.json). Sem
+  `[pasta]`, vão para `./saida-media`. Veja `docs/MUSICA.md`.
 
 Instale `ffmpeg` e `ffprobe` para a edição local, o teste de mídia e o benchmark:
 
@@ -1277,8 +1302,8 @@ quando o proxy termina o TLS e a porta da aplicação só recebe conexões dele)
 ## Observações importantes
 
 - A geração de vídeo usa o `gemini-omni-1.1-flash` pela Gemini Developer API e depende de **acesso liberado
-  na chave** — o comando explica isso quando acontece, em vez de travar silenciosamente. A geração de música e som
-  pela API ainda não existe.
+  na chave** — o comando explica isso quando acontece, em vez de travar silenciosamente. A música e o som não usam
+  a API: são sintetizados no aparelho (`media music`, `media sound` e a aba Efeitos do estúdio).
 - O comando de shell sempre pede confirmação antes de rodar algo, a não ser
   que você desligue isso em `confirmShell: false` no config (não recomendado).
 - O Gemini Cowork só deve ser usado em redes locais de confiança — o token

@@ -2188,8 +2188,8 @@ async function main() {
         const result = await mediaTools.makePyramidHologramVideo(input, output);
         console.log(`Formato para pirâmide refletiva 4 lados: ${result.outPath} (${result.metadata.width}x${result.metadata.height})`);
       } else if (sub === 'music' || sub === 'sound') {
-        // v0.85.0: feitos no aparelho, sem IA e sem crédito (src/musica): a descrição só escolhe de listas fixas, e a
-        // resposta diz o que foi entendido e o que foi trocado
+        // v0.85.0: feitos no aparelho, sem IA e sem crédito (src/site/publico/efeitos-nucleo.js e descricao-nucleo.js):
+        // a descrição só escolhe de listas fixas, e a resposta diz o que foi entendido e o que foi trocado
         const [descricao, outDir = './saida-media', ...sobra] = args;
         if (!descricao || !String(descricao).trim() || sobra.length) {
           console.error(chalk.red(`Uso: gemini-code media ${sub} "descrição" [pasta]  (ex.: ${sub === 'music' ? '"bossa nova calma em lá menor, 30 segundos"' : '"chuva forte com trovão, 20 segundos"'})`));

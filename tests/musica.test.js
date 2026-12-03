@@ -371,7 +371,7 @@ test('ferramenta: teoria, compor (aparece no estúdio, grava arquivos novos), pr
 
 test('ferramenta: o efeito sonoro (v0.85.0) é feito aqui, num .wav novo em musicas/ que aparece no chat; o convidado não grava', async (t) => {
   const mt = require('../src/tools/musicaTools');
-  const E = require('../src/musica/efeitos');
+  const E = require('../src/site/publico/efeitos-nucleo');
   assert.ok(mt.declarations[0].parameters.properties.acao.enum.includes('efeito'));
   const anunciados = [];
   t.after(require('../src/midiaGerada').observar((p) => anunciados.push(p)));
@@ -488,20 +488,21 @@ function pedir(porta, caminho, { metodo = 'POST', corpo, token } = {}) {
   });
 }
 
-test('site: a página /musica (e o núcleo, que também é o Worker) com a CSP fechada e o ícone', async (t) => {
+test('site: a página /musica (e os núcleos, que também são os Workers) com a CSP fechada e o ícone', async (t) => {
   const site = require('../src/site/servidor');
   const s = site.criarServidorSite({ token: 't'.repeat(32), chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }) });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   const porta = s.servidor.address().port;
-  for (const caminho of ['/musica', '/musica.js', '/musica.css', '/musica-nucleo.js', '/icone-musica-192.png']) {
+  // v0.86.0: também os núcleos dos efeitos (descricao-nucleo.js e efeitos-nucleo.js, que também é o Worker da aba Efeitos)
+  for (const caminho of ['/musica', '/musica.js', '/musica.css', '/musica-nucleo.js', '/descricao-nucleo.js', '/efeitos-nucleo.js', '/icone-musica-192.png']) {
     const r = await pedir(porta, caminho, { metodo: 'GET' });
     assert.equal(r.status, 200, caminho);
     assert.match(r.headers['content-security-policy'], /default-src 'none'/);
     assert.match(r.headers['content-security-policy'], /worker-src 'self'/);
   }
   const html = (await pedir(porta, '/musica', { metodo: 'GET' })).corpo;
-  assert.match(html, /<script src="\/comum\.js"><\/script>\s*<script src="\/musica-nucleo\.js"><\/script>\s*<script src="\/musica\.js"><\/script>/);
+  assert.match(html, /<script src="\/comum\.js"><\/script>\s*<script src="\/musica-nucleo\.js"><\/script>\s*<script src="\/descricao-nucleo\.js"><\/script>\s*<script src="\/efeitos-nucleo\.js"><\/script>\s*<script src="\/musica\.js"><\/script>/);
   assert.doesNotMatch(html, /<script>|\son[a-z]+="/, 'nenhum script na página nem atributo de evento');
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'musica.js'), 'utf8'), /innerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
   assert.match(s.endereco('/musica'), /\/musica#t=/);

@@ -7,7 +7,8 @@
 //   - no Android, a faixa tem o "Abrir o Termux"; no tema escuro ela fica clara (e acompanha a troca de tema);
 //   - o mesmo site de volta (a mesma chave): "Tentar de novo" e a faixa some; um pedido que dá certo também a tira;
 //   - o site aberto de novo (outra chave): a faixa diz que a página é de uma vez anterior; pelo endereço novo, nenhuma;
-//   - o Termux fechado no meio de uma resposta: o chat diz em português que a conexão caiu (antes, "network error").
+//   - o Termux fechado no meio de uma resposta: o chat diz em português que a conexão caiu (antes, "network error");
+//   - v0.86.0: a aba Efeitos do estúdio faz o som com o site fora do ar (a página e o Web Worker vêm do cache).
 // Antes da 0.82.0, o proxy do navegador respondia "Bloqueado pelo gemini-code: connect ECONNREFUSED" a um destino fora
 // do ar, e o service worker não usava o cache (só usa quando o pedido falha de verdade).
 const fs = require('fs');
@@ -106,6 +107,18 @@ test('o app com o site fora do ar e depois aberto de novo: a faixa com o comando
     assert.deepEqual(achados, [], `${onde} com a faixa:\n  - ${achados.join('\n  - ')}`);
   };
   for (const pagina of A.PAGINAS) await conferirPagina(pagina, 'servidor');
+
+  // v0.86.0: com o site fora do ar, a aba Efeitos faz o som (a página e o Web Worker /efeitos-nucleo.js vêm do cache)
+  nav.tirarErros();
+  await ses.abrir(`${origem}/musica`);
+  await ses.js('document.getElementById("aba-efeitos").click(); true');
+  await ses.esperar('document.querySelectorAll("#ef-ideias .chip").length > 0');
+  await ses.js('document.querySelector("#ef-ideias .chip").click(); true');
+  await ses.esperar('!document.getElementById("ef-resultado").hidden', 30000);
+  assert.equal(await ses.js('document.getElementById("ef-nome").textContent'), 'Chuva forte + trovão, 10 s');
+  assert.ok(await ses.js('document.getElementById("ef-audio").src.startsWith("blob:")'), 'o som tocando na página');
+  assert.equal(await ses.js(FAIXA), null, 'o efeito não precisa do servidor');
+  assert.deepEqual(nav.tirarErros().filter((e) => !/Failed to load resource|net::ERR_/.test(e)), [], 'o efeito sem o servidor: erros no console');
 
   // 3) no Android, a faixa também abre o Termux
   await nav.enviar('Emulation.setUserAgentOverride', { userAgent: ANDROID });

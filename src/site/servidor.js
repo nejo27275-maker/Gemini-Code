@@ -103,6 +103,9 @@ const ARQUIVOS = Object.freeze({
   '/musica.js': ['musica.js', JS],
   '/musica.css': ['musica.css', CSS],
   '/musica-nucleo.js': ['musica-nucleo.js', JS],
+  // v0.86.0: os efeitos sonoros na página (o núcleo dos efeitos também é o Web Worker que faz o som)
+  '/descricao-nucleo.js': ['descricao-nucleo.js', JS],
+  '/efeitos-nucleo.js': ['efeitos-nucleo.js', JS],
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA)
   '/dia': ['dia.html', HTML],
   '/dia.js': ['dia.js', JS],

@@ -5,7 +5,7 @@
 //    o nome ocupado, "-2", "-3"...).
 //  - v0.85.0: o "gemini-code media music|sound" grava na pasta que a pessoa escolhe (pastaDeSaida: criada se precisar,
 //    nunca a da configuração nem o que é protegido do gemini-code), também só com arquivos novos; e o efeito sonoro
-//    (src/musica/efeitos.js) vira um .wav novo (salvarEfeito), na pasta escolhida ou em <projeto>/musicas.
+//    (src/site/publico/efeitos-nucleo.js) vira um .wav novo (salvarEfeito), na pasta escolhida ou em <projeto>/musicas.
 //  - ler um áudio para analisar: .wav pelo próprio núcleo; .mid vira a música; o resto (mp3, ogg, m4a...) o ffmpeg
 //    decodifica para um arquivo temporário (entrada "file:" com -protocol_whitelist file, saída nova com -n, prazo),
 //    pelo video.rodar. O arquivo de entrada nunca é segredo do gemini-code e precisa ser um arquivo comum.
@@ -88,20 +88,22 @@ function ehLink(p) {
 
 /**
  * Grava a música (validada) em <projeto>/musicas (ou na `pasta` já conferida por pastaDeSaida): o .musica.json, o
- * .mid e, se `wav`, o .wav. Nada é sobrescrito. @returns {{ arquivos: string[], segundos: number }}
+ * .mid e, se `wav`, o .wav. Nada é sobrescrito. v0.86.0: `wav` também pode ser o WAV já pronto (os bytes que a
+ * ferramenta fez no worker, src/musica/contas.js). @returns {{ arquivos: string[], segundos: number }}
  */
 function salvar(musica, { nome, raiz = process.cwd(), wav = true, pasta } = {}) {
   const N = nucleo();
   const m = N.validarMusica(musica);
   const d = pasta || pastaDasMusicas(raiz);
   const partes = [['.musica.json', `${JSON.stringify(m, null, 1)}\n`], ['.mid', Buffer.from(N.midi(m))]];
-  if (wav) partes.push(['.wav', Buffer.from(N.wav(N.renderizar(m, { taxa: 44100 })))]);
+  if (wav instanceof Uint8Array) partes.push(['.wav', Buffer.from(wav)]);
+  else if (wav) partes.push(['.wav', Buffer.from(N.wav(N.renderizar(m, { taxa: 44100 })))]);
   // o mesmo número para os três arquivos: "nome-2.musica.json", "nome-2.mid", "nome-2.wav"
   return { arquivos: gravarNovos(d, nomeDeArquivo(nome || m.titulo), partes), segundos: N.duracao(m) };
 }
 
 /**
- * v0.85.0: o efeito sonoro pronto (wavDoEfeito de src/musica/efeitos.js) vira um .wav novo em <projeto>/musicas (ou
+ * v0.85.0: o efeito sonoro pronto (wavDoEfeito de src/site/publico/efeitos-nucleo.js) vira um .wav novo em <projeto>/musicas (ou
  * na `pasta` já conferida por pastaDeSaida). @returns {string} o caminho do arquivo
  */
 function salvarEfeito(efeito, { nome, raiz = process.cwd(), pasta } = {}) {

@@ -64,9 +64,10 @@
   }
 
   // ---------------------------------------------------------------------------
-  // O trabalho pesado num Web Worker (o próprio musica-nucleo.js). Sem Worker: faz aqui mesmo, um pouco depois.
+  // O trabalho pesado num Web Worker (o próprio musica-nucleo.js; v0.86.0: e o efeitos-nucleo.js para os efeitos).
+  // Sem Worker: faz aqui mesmo (`aqui`), um pouco depois.
   // ---------------------------------------------------------------------------
-  const trabalhador = (() => {
+  function criarTrabalhador(arquivo, aqui) {
     let w = null;
     let quebrado = false;
     let seq = 0;
@@ -74,7 +75,7 @@
     function iniciar() {
       if (quebrado || typeof Worker !== 'function') return;
       try {
-        w = new Worker('/musica-nucleo.js');
+        w = new Worker(arquivo);
         w.onmessage = (ev) => {
           const m = ev.data || {};
           const p = espera.get(m.id);
@@ -86,19 +87,20 @@
           if (ev && ev.preventDefault) ev.preventDefault();
           quebrado = true;
           w = null;
-          for (const [id, p] of espera) { espera.delete(id); setTimeout(() => { try { p.resolve(N.trabalhar(p.msg).r); } catch (e) { p.reject(e); } }, 0); }
+          for (const [id, p] of espera) { espera.delete(id); setTimeout(() => { try { p.resolve(aqui(p.msg)); } catch (e) { p.reject(e); } }, 0); }
         };
       } catch { w = null; quebrado = true; }
     }
     return {
       pedir(msg, transferir = []) {
         if (!w) iniciar();
-        if (!w) return new Promise((resolve, reject) => setTimeout(() => { try { resolve(N.trabalhar(msg).r); } catch (e) { reject(e); } }, 20));
+        if (!w) return new Promise((resolve, reject) => setTimeout(() => { try { resolve(aqui(msg)); } catch (e) { reject(e); } }, 20));
         const id = ++seq;
         return new Promise((resolve, reject) => { espera.set(id, { resolve, reject, msg }); w.postMessage({ ...msg, id }, transferir); });
       },
     };
-  })();
+  }
+  const trabalhador = criarTrabalhador('/musica-nucleo.js', (msg) => N.trabalhar(msg).r);
 
   // ---------------------------------------------------------------------------
   // O som (Web Audio): criado no primeiro toque (regra dos navegadores)
@@ -624,13 +626,77 @@
   // ---------------------------------------------------------------------------
   // As abas
   // ---------------------------------------------------------------------------
+  const ABAS = ['criar', 'copiar', 'ver', 'efeitos'];
   function mostrarAba(qual) {
-    for (const a of ['criar', 'copiar', 'ver']) {
+    for (const a of ABAS) {
       $(`aba-${a}`).setAttribute('aria-selected', String(a === qual));
       $(`painel-${a}`).hidden = a !== qual;
     }
+    if (qual !== 'efeitos') $('ef-audio').pause();
   }
-  for (const a of ['criar', 'copiar', 'ver']) $(`aba-${a}`).addEventListener('click', () => mostrarAba(a));
+  for (const a of ABAS) $(`aba-${a}`).addEventListener('click', () => mostrarAba(a));
+
+  // ---------------------------------------------------------------------------
+  // v0.86.0: os efeitos sonoros (efeitos-nucleo.js): a descrição é entendida aqui, o som é feito no Web Worker (a
+  // tela não trava), e a pessoa ouve e baixa o .wav. Tudo no aparelho: nada vai para o servidor nem para a IA.
+  // ---------------------------------------------------------------------------
+  const EF = window.EfeitosNucleo;
+  const trabalhadorDeEfeitos = criarTrabalhador('/efeitos-nucleo.js', (msg) => EF.sintetizarEfeito(msg.plano));
+  const efeito = { url: '', bytes: null, nome: '', ocupado: false };
+  const IDEIAS = ['Chuva forte com trovão', 'Mar calmo', 'Fogueira', 'Grilos', 'Riacho com pássaros', 'Passos correndo',
+    'Telefone tocando 3 vezes', 'Buzina 2 vezes', 'Coração acelerado', 'Digitando', 'Moeda', '3 bips agudos'];
+  async function fazerEfeito(descricao) {
+    if (efeito.ocupado) return;
+    const texto = String(descricao || '').trim();
+    if (!texto) { status('Escreva o som (ex.: "chuva forte com trovão").', true); $('ef-descricao').focus(); return; }
+    const campo = $('ef-segundos').value.trim().replace(',', '.');
+    const segundos = campo === '' ? undefined : Number(campo);
+    let plano;
+    try {
+      plano = EF.entenderEfeito(texto, { segundos: Number.isFinite(segundos) ? segundos : undefined });
+    } catch (e) { status(`Não deu: ${e.message}`, true); return; }
+    efeito.ocupado = true;
+    $('btn-ef-fazer').disabled = true;
+    status(`Fazendo: ${EF.textoDoPlano(plano, EF.duracaoDoPlano(plano))}…`);
+    try {
+      const som = await trabalhadorDeEfeitos.pedir({ plano });
+      mostrarEfeito(N.wav(som), plano, som.segundos);
+      status(`Pronto: ${EF.textoDoPlano(plano, som.segundos)}.`);
+    } catch (e) {
+      status(`Não deu para fazer o som: ${e.message}`, true);
+    } finally {
+      efeito.ocupado = false;
+      $('btn-ef-fazer').disabled = false;
+    }
+  }
+  function mostrarEfeito(bytes, plano, segundos) {
+    if (efeito.url) URL.revokeObjectURL(efeito.url);
+    efeito.url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+    efeito.bytes = bytes;
+    efeito.nome = `${nomeDeArquivo(EF.nomeDoPlano(plano))}.wav`;
+    const texto = EF.textoDoPlano(plano, segundos);
+    $('ef-nome').textContent = texto.charAt(0).toUpperCase() + texto.slice(1);
+    $('ef-avisos').textContent = plano.avisos.join(' ');
+    $('ef-avisos').hidden = !plano.avisos.length;
+    const audioEl = $('ef-audio');
+    audioEl.src = efeito.url;
+    $('ef-resultado').hidden = false;
+    audioEl.play().catch(() => { /* sem permissão para tocar sozinho: o botão de tocar está ali */ });
+  }
+  if (EF) {
+    for (const ideia of IDEIAS) {
+      const b = h('button', { class: 'chip', type: 'button' }, ideia);
+      b.addEventListener('click', () => { $('ef-descricao').value = ideia; fazerEfeito(ideia); });
+      $('ef-ideias').append(b);
+    }
+    $('ef-lista').textContent = `Sei fazer: ${EF.nomesDosEfeitos()}.`;
+    $('ef-form').addEventListener('submit', (e) => { e.preventDefault(); fazerEfeito($('ef-descricao').value); });
+    $('btn-ef-baixar').addEventListener('click', () => {
+      if (!efeito.bytes) return;
+      baixar(efeito.bytes, 'audio/wav', efeito.nome);
+      status(`Pronto: ${efeito.nome}.`);
+    });
+  } else $('aba-efeitos').hidden = true;
 
   // ---------------------------------------------------------------------------
   // Desenhos: a onda e o espectrograma
