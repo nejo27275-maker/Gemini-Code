@@ -170,7 +170,10 @@ Cada um rodou neste ambiente, os que abrem alguma coisa numa pasta pessoal tempo
   - o auditor defensivo;
   - o `LD_PRELOAD` do Termux no `run_shell` e no `run_checks`;
   - o `npm run eval` sozinho e o `--help`.
-- **As suítes inteiras:** (os números entram aqui depois da rodada).
+- **As suítes inteiras:** 1916 testes no Node 22, no Node 24 e no fuso de São Paulo (`TZ=America/Sao_Paulo`). Nas
+  três, 1915 passam, nenhum falha e 1 é pulado (o da pasta sem permissão, que só vale fora do root). A primeira rodada
+  do Node 22 teve uma falha, a do teste do holograma que olhava o `/tmp` de todos (acima); depois da correção, o Node 22
+  rodou de novo, inteiro.
 
 ## Limites
 
