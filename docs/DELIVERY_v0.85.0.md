@@ -131,7 +131,13 @@ Nos próprios arquivos de áudio (`tests/efeitosSonoros.test.js`):
     convidado);
   - `tests/coworkTransporte.test.js` (3): as versões que servem, os erros com o comando, o `doctor`, e o
     `cowork server` e o `cowork connect` de verdade com um `ws` 8.21.3 de mentira (o token não é criado).
-- **As suítes inteiras:** veja abaixo.
+- **As suítes:**
+  - **no Node 22, a suíte inteira:** 1941 testes (24 novos). Passam 1940, nenhum falha e 1 é pulado (o da pasta sem
+    permissão, que só vale fora do root);
+  - **no Node 24, as suítes tocadas** (os efeitos, a música, o cowork, o `doctor`, a mídia, o CLI e os plugins): 141 de
+    141;
+  - **a segurança:** o `test:security` (214 de 214), o `security:scan` e o `security:audit` (0 achados), o `npm audit`
+    (0 falhas), a varredura de nomes repetidos (0) e o ESLint (sem aviso).
 
 ## Limites
 
