@@ -4,6 +4,9 @@
 //   propor    a música inteira em JSON (as notas uma a uma), conferida pelo validador
 //   teoria    escala, acordes, campo harmônico e progressões — a conta certa, para a IA não inventar acorde errado
 //   analisar  um áudio (wav, mp3...), um MIDI ou uma .musica.json: volume, andamento, tom e melodia, medidos
+//   efeito    (v0.85.0) um efeito sonoro feito no aparelho, sem IA e sem crédito (src/musica/efeitos.js): a descrição
+//             escolhe de uma lista fixa (chuva, trovão, sino, alarme...), e o som vira um .wav NOVO em musicas/, que
+//             aparece no chat do site para ouvir
 // Sob demanda: entra com ferramentasExtras (o plugin "Estúdio de música") ou quando a pessoa conversa pelo estúdio do
 // site. A música composta aparece no estúdio ("Ouvir" e "Usar esta música": a pessoa escolhe); com "salvar", vira
 // arquivos NOVOS em <projeto>/musicas (.musica.json, .mid e .wav). Um convidado do cowork não grava e só analisa
@@ -16,10 +19,11 @@ let deps = {
   nucleo: () => require('../site/publico/musica-nucleo'),
   arquivos: () => require('../musica/arquivos'),
   eventos: () => require('../musica/eventos'),
+  efeitos: () => require('../musica/efeitos'),
   papel: () => { try { return require('../security').getSessionRole(); } catch { return null; } },
 };
 
-const ACOES = ['compor', 'propor', 'teoria', 'analisar'];
+const ACOES = ['compor', 'propor', 'teoria', 'analisar', 'efeito'];
 
 const declarations = [
   {
@@ -36,7 +40,12 @@ const declarations = [
       'e escolher usar; "salvar" grava .musica.json, .mid e .wav na pasta musicas do projeto. "teoria": as notas da ' +
       'escala ("tom", "escala"), de um acorde ("acorde": Am7, F#m7b5...), o campo harmônico e as progressões ' +
       '("progressao": pop, anos-50, jazz, blues, menor, lofi). "analisar": um áudio, MIDI ou .musica.json do disco ' +
-      '("arquivo"): volume, andamento, tom e a melodia, medidos (estimativas, com a alternativa). Componha sempre ' +
+      '("arquivo"): volume, andamento, tom e a melodia, medidos (estimativas, com a alternativa). "efeito": um efeito ' +
+      'sonoro sintetizado aqui, sem IA ("descricao" em português; "segundos" opcional, 0,1 a 60): chuva, trovão, ' +
+      'tempestade, vento, mar, fogueira, sino, campainha, notificação, bip, alarme, sirene, laser, moeda, pulo, ' +
+      'explosão, aplausos, relógio, coração, pássaros, clique, whoosh, batida na porta, gota e ruído branco, rosa ou ' +
+      'marrom — com força (forte, leve), repetições ("3 bips", "toc toc toc"), grave ou agudo e bpm; até 4 juntos ' +
+      '("chuva forte com trovão"). Grava um .wav novo em musicas/, que aparece no chat. Componha sempre ' +
       'músicas originais: não reproduza a melodia nem a letra de uma música conhecida.',
     parameters: {
       type: 'object',
@@ -55,8 +64,10 @@ const declarations = [
         acorde: { type: 'string', description: 'teoria: um acorde (C, Am, G7, Fmaj7, Bm7b5, Dsus4...)' },
         progressao: { type: 'string', description: 'teoria: pop, anos-50, jazz, blues, menor ou lofi' },
         arquivo: { type: 'string', description: 'analisar: o caminho do áudio, do MIDI ou da .musica.json' },
+        descricao: { type: 'string', description: 'efeito: o som, em português (ex.: "chuva forte com trovão, 20 segundos", "3 bips agudos", "toc toc toc")' },
+        segundos: { type: 'number', description: 'efeito: a duração, de 0,1 a 60 s (sem ela, o tamanho natural do efeito)' },
         salvar: { type: 'boolean', description: 'compor/propor: grava .musica.json, .mid e .wav em musicas/ (arquivos novos)' },
-        nome: { type: 'string', description: 'compor/propor com salvar: o nome dos arquivos' },
+        nome: { type: 'string', description: 'compor/propor com salvar, e efeito: o nome dos arquivos' },
       },
       required: ['acao'],
     },
@@ -79,6 +90,28 @@ function entregar(m, a, origem) {
   }
   L.push('', N.resumoParaIA(m, 2500));
   return L.join('\n');
+}
+
+/** "segundos" do modelo: um número (ou um texto só com um número); qualquer outra coisa vale como "não pediu". */
+function segundosDoModelo(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v !== 'string' || !/^\s*\d{1,4}([.,]\d{1,3})?\s*$/.test(v)) return undefined;
+  return Number(v.trim().replace(',', '.'));
+}
+
+/** v0.85.0: o efeito sonoro: sintetizado aqui (sem IA), gravado como .wav novo em musicas/ e mostrado no chat. */
+function efeito(a) {
+  if (typeof a.descricao !== 'string' || !a.descricao.trim()) return 'Erro: "efeito" precisa de "descricao" (ex.: "chuva forte com trovão, 20 segundos").';
+  const E = deps.efeitos();
+  const segundos = segundosDoModelo(a.segundos);
+  const plano = E.entenderEfeito(a.descricao, { segundos });
+  const avisos = plano.avisos.map((x) => `Aviso: ${x}`);
+  // o convidado não grava: só diz o que seria feito (sem sintetizar à toa)
+  if (deps.papel() === 'guest') return [`Entendi: ${E.textoDoPlano(plano, E.duracaoDoPlano(plano))}.`, ...avisos, 'Não gravei: a sessão de convidado não grava arquivos do dono.'].join('\n');
+  const r = E.wavDoEfeito(a.descricao, { segundos });
+  const arquivo = deps.arquivos().salvarEfeito(r, { nome: a.nome });
+  require('../midiaGerada').registrar([arquivo]);
+  return [`Efeito feito no aparelho, sem IA: ${r.entendido}.`, ...avisos, `Gravado: ${path.relative(process.cwd(), arquivo) || arquivo} (aparece no chat do site para ouvir).`].join('\n');
 }
 
 function teoria(a) {
@@ -121,6 +154,7 @@ async function execute(name, args = {}) {
       return entregar(N.validarMusica(a.musica), a, 'Proposta');
     }
     if (acao === 'teoria') return teoria(a);
+    if (acao === 'efeito') return efeito(a);
     if (acao === 'analisar') {
       if (typeof a.arquivo !== 'string' || !a.arquivo.trim()) return 'Erro: "analisar" precisa de "arquivo".';
       const fora = require('./protectedPaths').foraDoProjetoParaConvidado(a.arquivo);

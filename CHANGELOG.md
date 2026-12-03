@@ -1,3 +1,42 @@
+## 0.85.0 — efeitos sonoros e música por descrição, sem IA
+
+Você pediu para melhorar ainda mais e continuar de onde parou. O CI da v0.84.0 terminou todo verde. Desta vez o foco
+foram os dois comandos que ainda diziam "não implementado": o `media sound` e o `media music`.
+
+- **Efeitos sonoros de verdade, feitos no aparelho** (`gemini-code media sound "descrição" [pasta]`):
+  - sem IA, sem crédito e sem internet: o gemini-code sintetiza o som (ruído filtrado, tons, parciais de sino e de
+    madeira) num WAV estéreo novo;
+  - 24 efeitos: chuva, trovão, vento, mar, fogueira, sino, campainha, notificação, bip, alarme, sirene, laser, moeda,
+    pulo, explosão, aplausos, relógio, coração, pássaros, clique, whoosh, batida na porta, gota e ruído (branco, rosa
+    ou marrom). "Tempestade" junta a chuva forte, o vento e o trovão;
+  - a descrição escolhe a força de cada um ("chuva forte com trovão leve"), as vezes ("3 bips", "toc toc toc"),
+    grave ou agudo, o bpm do coração e do relógio e a duração (0,1 a 60 s), até 4 juntos;
+  - ele diz o que entendeu ("chuva forte + trovão, 20 s"). Sem nenhum efeito da lista, o erro sugere o mais perto e
+    mostra a lista, sem repetir o seu texto.
+- **Música por descrição** (`gemini-code media music "descrição" [pasta]`): a descrição vira o estilo, o tom, a
+  escala e o andamento do compositor do estúdio. "bossa nova calma em lá menor, 30 segundos" vira "Bossa nova, Lá
+  menor, 120 bpm, 15 compassos (30 s)", em .wav, .mid e .musica.json. Um estilo que não existe aqui ("samba") usa o
+  mais perto, com aviso.
+- **A IA também faz efeitos:** a ferramenta `musica` ganhou a ação `efeito`. O .wav novo vai para `musicas/` do
+  projeto e aparece no chat do site para ouvir. O convidado do cowork não grava: a ferramenta só diz o que faria.
+- **Sempre arquivos novos:** o mesmo nome vira `-2`, e um link com o nome do arquivo não é seguido. A pasta da
+  configuração do gemini-code é recusada, e uma descrição que não serve não cria a pasta.
+- **Sem a senha e no modo solo:** os comandos locais do `media` (`music`, `sound`, `local-edit`, `hologram-2d` e
+  `hologram-pyramid`) não pedem a senha da chave e funcionam no modo solo, porque não usam nenhuma IA. O vídeo por IA
+  continua pedindo.
+- **O cowork não abre com um `ws` antigo:** o `ws` 8 abaixo do 8.23.0 tem a falha GHSA-37g9-w4hg-h9qr. Quem puxava o
+  código novo sem rodar o `npm install` ficava com o `ws` de antes. Agora o servidor e o cliente do cowork se recusam
+  a abrir, antes de criar o token, e dizem o comando (`cd <pasta do gemini-code> && npm install --omit=dev`). O
+  `gemini-code doctor` mostra a versão do `ws` e se ela serve.
+- **Os testes:**
+  - os efeitos medidos no próprio áudio: as notas (o bip em 1000 Hz, o sino em Dó 5, a moeda em Dó, Mi e Sol), a
+    altura que sobe ou desce, o ritmo do relógio, do coração, do alarme e da porta, a cor do ruído, o estéreo, o
+    começo e o fim no zero e o pico em -1 dBFS;
+  - a leitura da descrição (números, tons, força, vezes), os limites e os erros que não repetem o texto;
+  - os comandos `media sound` e `media music` de verdade, com o link no lugar do arquivo e a pasta da configuração;
+  - a ação `efeito` da ferramenta, com o convidado;
+  - o cowork com um `ws` 8.21.3 de mentira: o servidor e o cliente recusam, e o token não é criado.
+
 ## 0.84.0 — as chaves novas do Gemini ("AQ."), o modo contínuo e todos os ramos num só
 
 Você pediu para melhorar ainda mais, para o gemini-code continuar mesmo quando o Gemini dá erro e para trazer para

@@ -16,6 +16,7 @@ const os = require('os');
 const { loadConfig, HOME_DIR, COWORK_TOKEN_PATH } = require('../config');
 const { runOnce } = require('../agent');
 const canalSeguro = require('./canalSeguro');
+const { carregarWs } = require('./transporte');
 const { criarLimitador } = require('../limitador');
 
 const TOKEN_PATH = COWORK_TOKEN_PATH;
@@ -201,14 +202,8 @@ function criarConexao({ token, enviar, fechar, ip = 'desconhecido', falhas = nul
 function startServer(port, { host, runOnceFn = runOnce, log = console.log } = {}) {
   // Verifica a dependência de transporte antes de criar configurações ou tokens.
   // Assim, uma instalação incompleta não deixa arquivos laterais ao falhar.
-  let WebSocket;
-  try {
-    WebSocket = require('ws');
-  } catch (err) {
-    const error = new Error('O recurso Cowork por WebSocket precisa da dependência ws. Execute `npm install` com acesso à internet e tente novamente.');
-    error.cause = err;
-    throw error;
-  }
+  // v0.85.0: e recusa um ws com a falha GHSA-37g9-w4hg-h9qr (src/cowork/transporte.js), dizendo o comando.
+  const WebSocket = carregarWs('servidor');
 
   const cfg = loadConfig();
   const finalPort = port === 0 ? 0 : port || cfg.coworkPort;

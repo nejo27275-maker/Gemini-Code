@@ -610,15 +610,35 @@ async function makePyramidHologramVideo(inputPath, outputPath) {
   return { outPath: r.arquivo, metadata: probeVideo(r.arquivo), effect: 'pyramid-reflection-4-view', lado: r.lado, vista: r.vista };
 }
 
-async function makeMusic(prompt, outDir, { model = 'models/lyria-realtime-exp' } = {}) {
-  fs.mkdirSync(outDir, { recursive: true });
-  throw new Error(
-    'Geração de música via Lyria usa um fluxo de áudio separado. Este comando ainda não está implementado.'
-  );
+/**
+ * v0.85.0: "gemini-code media music": a música é feita no aparelho, sem IA e sem crédito. A descrição vira estilo,
+ * tom, escala, andamento e tamanho (src/musica/descricao.js) para o compositor do estúdio, e a música sai como
+ * .musica.json, .mid e .wav novos na pasta escolhida. Era um aviso de "ainda não implementado" (a Lyria do Google
+ * toca em tempo real por outro protocolo e não devolve um arquivo).
+ */
+async function makeMusic(prompt, outDir = './saida-media') {
+  const N = require('../site/publico/musica-nucleo');
+  const D = require('../musica/descricao');
+  const arquivos = require('../musica/arquivos');
+  const { opcoes, avisos } = D.entenderMusica(prompt, N); // um erro na descrição antes de criar qualquer pasta
+  const pasta = arquivos.pastaDeSaida(outDir);
+  const m = N.compor(opcoes);
+  const r = arquivos.salvar(m, { pasta });
+  return { outPath: r.arquivos.find((f) => f.endsWith('.wav')), arquivos: r.arquivos, segundos: r.segundos, entendido: D.textoDoEntendido(m, opcoes.estilo, N), avisos, local: true };
 }
 
-async function makeSound(prompt, outDir) {
-  return makeMusic(prompt, outDir);
+/**
+ * v0.85.0: "gemini-code media sound": o efeito sonoro é sintetizado no aparelho (src/musica/efeitos.js: chuva,
+ * trovão, sino, alarme...), sem IA e sem crédito, e sai como um .wav novo na pasta escolhida.
+ */
+async function makeSound(prompt, outDir = './saida-media', { segundos } = {}) {
+  const efeitos = require('../musica/efeitos');
+  const arquivos = require('../musica/arquivos');
+  const { avisos } = efeitos.entenderEfeito(prompt, { segundos }); // idem: o erro vem antes da pasta
+  const pasta = arquivos.pastaDeSaida(outDir);
+  const r = efeitos.wavDoEfeito(prompt, { segundos });
+  const outPath = arquivos.salvarEfeito(r, { pasta });
+  return { outPath, arquivos: [outPath], segundos: r.segundos, entendido: r.entendido, avisos, local: true };
 }
 
 module.exports = {

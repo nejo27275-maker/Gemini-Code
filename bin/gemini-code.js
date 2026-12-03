@@ -123,8 +123,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code media local-edit input.mp4 output.mp4 [opções]   Corta/redimensiona com FFmpeg
   gemini-code media hologram-2d input.mp4 [output.mp4]   Aplica um efeito visual 2D (cor e linhas)
   gemini-code media hologram-pyramid input.mp4 [output.mp4]   O vídeo para a pirâmide (o mesmo do "holograma")
-  gemini-code media music "descrição" [pasta]   (ainda não implementado)
-  gemini-code media sound "descrição" [pasta]   (ainda não implementado)
+  gemini-code media music "descrição" [pasta]   Compõe no aparelho, sem IA e sem crédito (estilo, tom, andamento): .wav, .mid e .musica.json
+  gemini-code media sound "descrição" [pasta]   Efeito sonoro no aparelho, sem IA e sem crédito (chuva, trovão, sino, alarme...): .wav
 
   gemini-code voice say "texto"               Fala um texto (Termux:API)
   gemini-code voice listen                    Ouve o microfone e roda como comando
@@ -980,6 +980,9 @@ const COMANDOS_AUTOMACAO = new Set(['automacao', 'automacoes', 'automação', 'a
 const COMANDOS_TREINO = new Set(['treino', 'treinos', 'training']);
 // v0.67.0: do estúdio de música, só a página (onde a IA compõe) usa a chave; compor, analisar, teoria e exportar não
 const COMANDOS_MUSICA = new Set(['musica', 'música', 'music', 'estudio', 'estúdio']);
+// v0.85.0: o que o "media" faz no aparelho (música e efeito sintetizados, edição e holograma pelo FFmpeg): não usa a
+// API key (não pede a chave de segurança) nem outra IA (roda no modo solo)
+const MEDIA_LOCAL = new Set(['music', 'sound', 'local-edit', 'hologram-2d', 'hologram-pyramid']);
 
 // v0.42.0: de "aliados", só conversar (chat/run) e criar com --ia chamam o modelo.
 function aliadosUsaModelo() {
@@ -995,6 +998,7 @@ async function garantirDesbloqueio() {
   if (COMANDOS_AUTOMACAO.has(cmd) && !xadrezUsaModelo() && rest[0] !== 'rodar') return;
   if (COMANDOS_TREINO.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_MUSICA.has(cmd) && !xadrezUsaModelo()) return;
+  if (cmd === 'media' && MEDIA_LOCAL.has(rest[0])) return;
   const cfg = loadConfig();
   if (!security.isLocked(cfg) || security.getSessionApiKey()) return;
 
@@ -1052,7 +1056,8 @@ async function main() {
   const solo = require('../src/solo');
   if (solo.ativo()) {
     const bloqueado = new Set(['design', 'media', 'live', 'models', 'ollama']);
-    if (bloqueado.has(cmd) || (cmd === 'llamacpp' && rest[0] === 'start')) {
+    const mediaLocal = cmd === 'media' && MEDIA_LOCAL.has(rest[0]);
+    if ((bloqueado.has(cmd) && !mediaLocal) || (cmd === 'llamacpp' && rest[0] === 'start')) {
       console.log(chalk.yellow(`[solo] "${cmd}" depende de outra IA e está bloqueado no modo solo (só o code-ia roda). Para sair: gemini-code solo off`));
       process.exitCode = 1;
       return;
@@ -2134,8 +2139,10 @@ async function main() {
 
     case 'media': {
       const [sub, ...args] = rest;
-      if (['video', 'edit-video', 'edit-last', 'music', 'sound'].includes(sub)
+      if (['video', 'edit-video', 'edit-last'].includes(sub)
         && bloquearSeConvidado('geração/edição de mídia por IA (pode consumir créditos da API).')) return;
+      // v0.85.0: a música e o efeito são feitos no aparelho (sem IA), mas gravam arquivos onde a pessoa disser
+      if (['music', 'sound'].includes(sub) && bloquearSeConvidado('gravar arquivos de música e de som.')) return;
 
       if (sub === 'video') {
         const [prompt, outDir = './saida-media'] = args;
@@ -2180,12 +2187,24 @@ async function main() {
         );
         const result = await mediaTools.makePyramidHologramVideo(input, output);
         console.log(`Formato para pirâmide refletiva 4 lados: ${result.outPath} (${result.metadata.width}x${result.metadata.height})`);
-      } else if (sub === 'music') {
-        const [prompt, outDir = './saida-media'] = args;
-        console.log((await mediaTools.makeMusic(prompt, outDir)).outPath);
-      } else if (sub === 'sound') {
-        const [prompt, outDir = './saida-media'] = args;
-        console.log((await mediaTools.makeSound(prompt, outDir)).outPath);
+      } else if (sub === 'music' || sub === 'sound') {
+        // v0.85.0: feitos no aparelho, sem IA e sem crédito (src/musica): a descrição só escolhe de listas fixas, e a
+        // resposta diz o que foi entendido e o que foi trocado
+        const [descricao, outDir = './saida-media', ...sobra] = args;
+        if (!descricao || !String(descricao).trim() || sobra.length) {
+          console.error(chalk.red(`Uso: gemini-code media ${sub} "descrição" [pasta]  (ex.: ${sub === 'music' ? '"bossa nova calma em lá menor, 30 segundos"' : '"chuva forte com trovão, 20 segundos"'})`));
+          process.exitCode = 1;
+          return;
+        }
+        try {
+          const r = sub === 'music' ? await mediaTools.makeMusic(descricao, outDir) : await mediaTools.makeSound(descricao, outDir);
+          for (const a of r.avisos) console.log(chalk.yellow(`Aviso: ${a}`));
+          console.log(chalk.green(`${sub === 'music' ? 'Música feita' : 'Efeito feito'} no aparelho, sem IA: ${r.entendido}`));
+          for (const f of r.arquivos) console.log(f);
+        } catch (err) {
+          console.error(chalk.red(`Erro: ${err.message}`));
+          process.exitCode = 1;
+        }
       } else {
         console.log('Uso: gemini-code media [video|edit-video|edit-last|local-edit|hologram-2d|hologram-pyramid|music|sound] ...');
       }
@@ -2417,7 +2436,8 @@ async function main() {
       const [sub, ...args] = rest;
       if (sub === 'server') {
         const port = args[0] && !args[0].startsWith('--') ? Number(args[0]) : undefined;
-        require('../src/cowork/server').startServer(port);
+        // v0.85.0: sem o ws, ou com um ws que tem a falha, o erro diz o comando (sem a pilha do "Erro fatal")
+        try { require('../src/cowork/server').startServer(port); } catch (err) { console.error(chalk.red(`Erro: ${err.message}`)); process.exitCode = 1; }
         return;
       }
       if (sub === 'connect') {
@@ -2430,7 +2450,7 @@ async function main() {
         const token = tokenIdx >= 0 ? args[tokenIdx + 1] : '';
         const portIdx = args.indexOf('--port');
         const port = portIdx >= 0 ? Number(args[portIdx + 1]) : loadConfig().coworkPort;
-        require('../src/cowork/client').connect(ip, port, token);
+        try { require('../src/cowork/client').connect(ip, port, token); } catch (err) { console.error(chalk.red(`Erro: ${err.message}`)); process.exitCode = 1; }
         return;
       }
       if (sub === 'novo-token') {
@@ -2615,7 +2635,8 @@ async function main() {
         // v0.44.0: navegador do agente (ferramenta browser)
         navegador: (() => { const p = require('../src/navegador').acharNavegador({ caminho: cfg.navegadorPath || '' }); return { encontrado: Boolean(p), caminho: p || cfg.navegadorPath || null, abreLocalhost: cfg.navegadorPermitirLocal === true }; })(),
         adb: (() => { const p = cfg.adbPath || 'adb'; const achado = p.includes('/') || p.includes('\\') ? (fs.existsSync(p) ? p : null) : which(p); return { encontrado: Boolean(achado), caminho: achado || p, aparelhoPadrao: cfg.adbSerial || null, confirmar: cfg.adbConfirm !== false }; })(),
-        cowork: (() => { try { require.resolve('ws'); return { ws: true }; } catch { return { ws: false, dica: 'rode npm install na pasta do gemini-code' }; } })(),
+        // v0.85.0: também a versão do ws (abaixo da 8.23.0 o cowork não abre: GHSA-37g9-w4hg-h9qr)
+        cowork: require('../src/cowork/transporte').estadoDoWs(),
         // v0.54.0: o ffmpeg, o ImageMagick e o app Termux:API abrem de verdade? (instalado e quebrado é comum depois de um "pkg install" pela metade)
         midia: await (async () => { const d = require('../src/diagnosticoMidia'); const e = await d.checarMidia(); return { ...e, avisos: d.avisosDeMidia(e) }; })(),
         // v0.45.0: sandbox do run_shell (src/sandbox.js)

@@ -104,6 +104,31 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Efeitos sonoros e música por descrição, sem IA — v0.85.0
+
+```bash
+gemini-code media sound "chuva forte com trovão, 20 segundos"     # um .wav novo em ./saida-media
+gemini-code media music "bossa nova calma em lá menor, 30 segundos" [pasta]   # .wav, .mid e .musica.json
+```
+
+- **Efeitos sonoros feitos no aparelho, sem IA e sem crédito:** chuva, trovão, tempestade, vento, mar, fogueira, sino,
+  campainha, notificação, bip, alarme, sirene, laser, moeda, pulo, explosão, aplausos, relógio, coração, pássaros,
+  clique, whoosh, batida na porta, gota e ruído branco, rosa ou marrom.
+  - A descrição escolhe dessa lista: a força ("forte", "leve"), as vezes ("3 bips", "toc toc toc"), grave ou agudo,
+    o bpm do coração e do relógio e a duração (0,1 a 60 s). Até 4 juntos ("chuva forte com trovão").
+  - O gemini-code diz o que entendeu ("chuva forte + trovão, 20 s"): o que não está na lista fica de fora. Sem nenhum
+    efeito da lista, é um erro com a sugestão mais perto e a lista do que ele sabe fazer.
+- **Música por descrição:** a descrição vira o estilo, o tom, a escala e o andamento para o compositor do estúdio (o
+  mesmo da v0.67.0). Um estilo que ele não tem ("samba") usa o mais perto, com aviso.
+- **A IA também faz efeitos:** a ação `efeito` da ferramenta `musica` grava um .wav novo em `musicas/`, que aparece no
+  chat do site para ouvir.
+- **Sempre arquivos novos:** nada é sobrescrito (o mesmo nome vira `-2`), e a pasta da configuração do gemini-code é
+  recusada. Esses comandos não pedem a senha nem usam outra IA (funcionam no modo solo).
+- **O cowork não abre com um `ws` antigo:** abaixo do 8.23.0, ele tem a falha GHSA-37g9-w4hg-h9qr. Quem atualizou o
+  código sem atualizar as dependências agora vê o comando que resolve (`npm install --omit=dev` na pasta do
+  gemini-code), e o `gemini-code doctor` mostra a versão.
+- Guia: `docs/MUSICA.md`.
+
 ## As chaves novas, o modo contínuo e todos os ramos num só — v0.84.0
 
 - **As chaves que começam com "AQ.":** aceitas em todo lugar (versão web, página Chaves, `config set-key`, app do
@@ -1211,8 +1236,10 @@ O suporte de mídia tem dois caminhos diferentes:
   holografia). Até a v0.84.0 o nome era `hologram`, o mesmo do `gemini-code hologram`, que faz o da pirâmide.
 - `gemini-code media hologram-pyramid entrada.mp4`: o vídeo para a pirâmide refletiva de quatro lados, o mesmo do
   `gemini-code holograma` (as quatro vistas em cruz em volta do centro). Precisa do refletor físico.
-- `gemini-code media music` e `gemini-code media sound` ainda não estão implementados; os comandos dizem isso em vez
-  de gerar arquivos vazios (o estúdio de música do site compõe e toca sem IA: `gemini-code musica`).
+- `gemini-code media sound "descrição" [pasta]` (v0.85.0): um efeito sonoro feito no aparelho, sem IA e sem crédito
+  (chuva, trovão, sino, alarme...), num .wav novo. `gemini-code media music "descrição" [pasta]`: a descrição vira
+  estilo, tom e andamento para o compositor local (.wav, .mid e .musica.json). Sem `[pasta]`, vão para
+  `./saida-media`. Veja `docs/MUSICA.md`.
 
 Instale `ffmpeg` e `ffprobe` para a edição local, o teste de mídia e o benchmark:
 

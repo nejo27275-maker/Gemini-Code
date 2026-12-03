@@ -15,6 +15,9 @@ const AJUDA = [
   '  gemini-code musica acorde NOME               as notas de um acorde (Am7, F#m7b5, Gsus4...)',
   '  gemini-code musica exportar ARQUIVO          um .musica.json ou .mid vira .musica.json, .mid e .wav em musicas/',
   '  A melodia em texto: nota:passos (4 passos = 1 tempo; "-" é pausa). Os arquivos são sempre novos (nada é sobrescrito).',
+  'Por descrição, também sem IA (v0.85.0):',
+  '  gemini-code media music "bossa nova calma em lá menor, 30 segundos" [pasta]   a descrição vira estilo, tom e andamento',
+  '  gemini-code media sound "chuva forte com trovão, 20 segundos" [pasta]         um efeito sonoro (chuva, trovão, sino, alarme...)',
 ];
 
 const COM_VALOR = new Set(['estilo', 'tom', 'escala', 'bpm', 'compassos', 'acordes', 'melodia', 'titulo', 'nome', 'semente', 'progressao']);
