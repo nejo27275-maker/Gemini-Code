@@ -82,10 +82,29 @@ mesmo nome e que tudo dissesse ok.
   - **o Node 22 em todo lugar:** o modo pendrive (o manifesto e os inicializadores), o Codespaces e os guias ainda
     pediam o Node 18 ou 20. O Codespaces passou para a imagem do Node 22 e para o usuário `node`, que é o que essa
     imagem tem (o `vscode` não existe nela); ele não foi aberto daqui. O guia dele dizia que o `npm start` não existia.
-- **Os testes:** o modo contínuo (os auxiliares do núcleo; no Node, a cota do dia, o 404, vários esgotados, e a chave e
-  o "Parar" que não trocam; a versão web num Chromium, ligada e desligada), as chaves "AQ." (versão web, cofre, erros
-  do Google, página Chaves e varredura), o auditor defensivo, o `LD_PRELOAD` do Termux (o do termux-exec passa no
-  `run_shell` e no `run_checks`; qualquer outro, ou ele junto de outro, não) e o `npm run eval` sozinho.
+- **O CI do GitHub voltou a rodar** (antes nem começava, pela cobrança) e achou cinco coisas que vieram com os ramos:
+  - **o teste real do Bubblewrap** (`scripts/bubblewrap-integration.test.js`) foi escrito para a segunda sandbox, que
+    ficou de fora. Agora ele confere a sandbox única pelo `run_checks` e pelo `run_shell`: grava só no projeto; o disco
+    e a HOME só leem; sem rede e sem o token; as credenciais da HOME e o `.env` do projeto ficam invisíveis;
+  - **o Nítido GPU v2 não compilava:** o `withTopMargin` devolvia `View` onde os campos são `TextView`. Agora devolve o
+    próprio tipo;
+  - **o lint do Android reprovava o atalho do Nítido:** a chamada antiga do `startActivityAndCollapse`, que não funciona
+    do Android 14 em diante, já só rodava abaixo da API 34, mas numa função que o lint não liga à conferência de versão.
+    O aviso agora é calado só ali, com o motivo;
+  - **o job dos testes tinha 15 minutos,** e só a suíte leva uns 15 no runner de 2 vCPUs (um arquivo por vez): os 1916
+    testes passaram no Node 22, e o job foi cortado no lint. Agora são 45 minutos, com 30 para o passo dos testes;
+  - **o `ws` 8.21.3 tinha uma falha alta** (GHSA-37g9-w4hg-h9qr): quem mandava ping e não lia as respostas enchia a
+    memória do servidor do cowork, que aceita o WebSocket antes da autenticação. O `package-lock.json`, refeito pelo
+    npm, traz o 8.23.1, que derruba essa conexão com 60 respostas pendentes.
+- **Os testes:**
+  - o cowork derruba quem manda ping sem ler (com o `ws` 8.21.3, o teste falha);
+  - o modo contínuo: os auxiliares do núcleo; no Node, a cota do dia, o 404, vários esgotados, e a chave e o "Parar"
+    que não trocam; a versão web num Chromium, ligada e desligada;
+  - as chaves "AQ.": versão web, cofre, erros do Google, página Chaves e varredura;
+  - o auditor defensivo;
+  - o `LD_PRELOAD` do Termux: o do termux-exec passa no `run_shell` e no `run_checks`; qualquer outro, ou ele junto de
+    outro, não;
+  - o `npm run eval` sozinho.
 
 ## 0.83.0 — cada recusa do Google com o motivo e o que fazer
 

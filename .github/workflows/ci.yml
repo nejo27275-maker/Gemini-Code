@@ -16,7 +16,10 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # v0.84.0: eram 15 minutos, e só os testes já levam uns 15 no Node 22 (no 24, mais): o runner de um repositório
+    # privado tem 2 vCPUs, e o node --test roda um arquivo por vez (núcleos - 1). O job foi cortado no lint, depois
+    # dos 1916 testes passarem. O passo dos testes tem o seu próprio prazo, abaixo.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -67,6 +70,8 @@ jobs:
       - name: Unit tests
         # inclui o cowork por WebSocket real (tests/coworkWebSocket.test.js), que precisa do "ws" do npm ci
         # v0.57.1: a saída também vai para um arquivo, para o passo seguinte mostrar só o que falhou
+        # v0.84.0: um teste pendurado falha aqui, e o passo seguinte ainda mostra o que falhou
+        timeout-minutes: 30
         run: |
           set -o pipefail
           npm test 2>&1 | tee "$RUNNER_TEMP/testes.tap"

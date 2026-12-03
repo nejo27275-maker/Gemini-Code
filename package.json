@@ -33,7 +33,7 @@
     "usb:device-check": "node usb/device-optimizer.js"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.23.1"
   },
   "license": "MIT"
 }

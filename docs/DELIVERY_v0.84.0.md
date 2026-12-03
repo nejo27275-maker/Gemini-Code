@@ -135,7 +135,7 @@ Cada um rodou neste ambiente, os que abrem alguma coisa numa pasta pessoal tempo
 | `media:benchmark` | ok (antes quebrava: a pirâmide virou assíncrona e ele não esperava) |
 | `web` e `cyber:web` | o painel abre (200) e recusa um `Host` estranho (403) |
 | `usb:check`, `usb:manager -- status`, `usb:content -- list` e `usb:device-check` | ok |
-| `usb:doctor` | tudo ok menos "dependencies: ws": este ambiente não instala pacotes (o registro do npm é bloqueado aqui). No celular, o `install.sh` instala |
+| `usb:doctor` | ok em tudo, também nas dependências (o `ws` agora foi instalado aqui pelo `npm ci`; veja "O CI do GitHub") |
 | `media:api-smoke` | não rodou, de propósito: gasta crédito e só roda com `GEMINI_CODE_MEDIA_LIVE_TEST=1` e uma chave. Sem isso, sai com 1 e diz por quê (o teste dele exige isso, para ninguém achar que passou) |
 
 ## Corrigido no caminho
@@ -162,6 +162,49 @@ Cada um rodou neste ambiente, os que abrem alguma coisa numa pasta pessoal tempo
   `docs/ARCHITECTURE.md` ainda falavam da clonagem de voz ou do Veo como se existissem.
 - **O README, o `docs/WEB.md` e o AGENTS.md:** o modo contínuo, as chaves "AQ." e as regras do que veio dos ramos.
 
+## O CI do GitHub
+
+Ele voltou a rodar (antes nem começava, pela cobrança da conta) e achou cinco problemas que vieram com os ramos. Todos
+foram corrigidos aqui:
+
+- **O teste real do Bubblewrap** (`scripts/bubblewrap-integration.test.js`) tinha sido escrito para a segunda sandbox,
+  que ficou de fora:
+  - ele esperava gravar numa pasta do `/tmp` fora do projeto, o contrário do que a sandbox única garante;
+  - o regex que quebrava as linhas da saída estava errado.
+
+  Agora ele confere a sandbox única pelo `run_checks` e pelo `run_shell`: grava só no projeto; o disco e a HOME só leem;
+  o `/tmp` é descartável; não há rede nem token; as credenciais da HOME e o `.env` do projeto ficam invisíveis. Se o
+  `.ssh` sai da lista de credenciais ou a rede é liberada, ele falha. No CI, passou.
+- **O Nítido GPU v2 não compilava:** o `withTopMargin` devolvia `View` onde os campos são `TextView`. O main tem o mesmo
+  erro, de quando o CI não rodava. Agora a função devolve o próprio tipo. No CI, a compilação passou.
+- **O lint do Android reprovava o atalho do Nítido** (`NitidoTile.kt`), por causa do `startActivityAndCollapse(Intent)`,
+  que não funciona do Android 14 em diante:
+  - o app já usava a versão com `PendingIntent` na API 34 ou mais;
+  - a versão antiga só era chamada abaixo da 34, numa função à parte, e o lint não liga essa função à conferência de
+    versão de quem a chama.
+
+  O aviso agora é calado só nessa função, com o motivo escrito ao lado.
+- **O `ws` 8.21.3 tinha uma falha alta** (GHSA-37g9-w4hg-h9qr, CVSS 7,5): quem mandava ping e não lia as respostas
+  enchia a memória do servidor.
+  - **No gemini-code:** o servidor do cowork escuta na rede local e aceita o WebSocket antes da autenticação, que vem
+    depois, pelo canal cifrado.
+  - **A correção:** o `ws` 8.23 derruba a conexão com 60 respostas pendentes. O registro do npm foi liberado neste
+    ambiente, com a sua aprovação, e o npm refez o `package-lock.json` com o 8.23.1 (o `package.json` pede `^8.23.1`).
+  - **A conferência aqui:** o `npm audit` dava 1 falha alta antes e dá 0 depois, e o `npm ci` conferiu a integridade do
+    pacote.
+  - **O teste novo** (`tests/coworkWebSocket.test.js`): um par cru faz o upgrade, para de ler e manda pings.
+    - Com o 8.23.1, o cowork derruba a conexão (código 1006) em 10 a 15 ms, depois de 0,4 MB.
+    - Com o 8.21.3, numa cópia, o teste falha: o servidor recebeu 64 MB e seguiu respondendo.
+  - **O nosso código:** não manda ping, então a trava nova não atrapalha o uso normal.
+- **O job dos testes tinha 15 minutos:**
+  - **O tempo da suíte:** no Node 22, os 1916 testes passaram, mas levaram 860 s. O repositório é privado, então o
+    runner tem 2 vCPUs e o `node --test` roda um arquivo por vez. O job ainda faz o lint, a varredura e um
+    `docker build`, e foi cortado no lint.
+  - **Os outros Node:** o 24 tinha 1764 testes prontos, sem falha, quando foi cortado. O 26 tinha 1073, também sem
+    falha (o `apt` dele levou 401 s).
+  - **A correção:** o job agora tem 45 minutos. O passo dos testes tem 30 minutos dele: um teste pendurado falha ali, e
+    o passo seguinte ainda mostra o que falhou.
+
 ## Os testes
 
 - **Novos:**
@@ -169,20 +212,30 @@ Cada um rodou neste ambiente, os que abrem alguma coisa numa pasta pessoal tempo
   - as chaves "AQ.": a versão web, o cofre, os erros do Google, a página Chaves e a varredura;
   - o auditor defensivo;
   - o `LD_PRELOAD` do Termux no `run_shell` e no `run_checks`;
-  - o `npm run eval` sozinho e o `--help`.
-- **As suítes inteiras:** 1916 testes no Node 22, no Node 24 e no fuso de São Paulo (`TZ=America/Sao_Paulo`). Nas
-  três, 1915 passam, nenhum falha e 1 é pulado (o da pasta sem permissão, que só vale fora do root). A primeira rodada
-  do Node 22 teve uma falha, a do teste do holograma que olhava o `/tmp` de todos (acima); depois da correção, o Node 22
-  rodou de novo, inteiro.
+  - o `npm run eval` sozinho e o `--help`;
+  - o cowork derruba quem manda ping sem ler as respostas (com o `ws` 8.21.3, ele falha);
+  - o teste real do Bubblewrap, pelos dois caminhos da sandbox única.
+- **As suítes inteiras:**
+  - **antes da troca do `ws`:** 1916 testes no Node 22, no Node 24 e no fuso de São Paulo (`TZ=America/Sao_Paulo`).
+    Nas três, 1915 passam, nenhum falha e 1 é pulado (o da pasta sem permissão, que só vale fora do root). A primeira
+    rodada do Node 22 teve uma falha, a do teste do holograma que olhava o `/tmp` de todos (acima); depois da correção,
+    o Node 22 rodou de novo, inteiro;
+  - **com o `ws` 8.23.1 de verdade e o teste novo do cowork:** 1917 testes no Node 22. Passam 1916, nenhum falha e o
+    mesmo 1 é pulado. Os testes do cowork também passaram no Node 24;
+  - **no CI do GitHub,** no commit `9b9d319` (antes da troca do `ws`): os 1916 testes do Node 22 passaram, sem nenhum
+    pulado, porque lá não é root.
 
 ## Limites
 
 - **Nenhuma chave "AQ." de verdade foi usada.** O formato e a recusa seguem os relatos das fontes acima.
 - **O modo contínuo foi testado com respostas simuladas do Google**, nos formatos que ele devolve, não com uma cota
   acabando de verdade.
-- **Os apps Android** (MinhaIA e Nítido GPU) não foram compilados: não há SDK do Android neste ambiente.
+- **Os apps Android não foram compilados aqui** (não há SDK do Android neste ambiente). O CI do GitHub compila os dois:
+  - o MinhaIA passou ("Compile APK and run Android unit tests");
+  - o Nítido GPU compilou e parou no lint, corrigido depois daquela rodada. Só a próxima rodada do CI confere o lint.
+
+  A correção do Nítido foi conferida aqui com o compilador de Kotlin do Gradle e classes de mentira no lugar das do
+  Android.
+- **O OSV-Scanner não está instalado aqui.** Aqui rodou o `npm audit`, com 0 falhas; o OSV confere no CI.
 - **O Codespaces não foi aberto.**
 - **O celular de verdade não foi testado.**
-- **O CI do GitHub não roda** (a cobrança da conta).
-- **O `ws`:** este ambiente não instalou as dependências (o registro do npm é bloqueado aqui). As suítes usaram o `ws`
-  que vem embutido no Playwright (por um atalho local), como nas versões anteriores.
