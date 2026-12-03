@@ -153,6 +153,11 @@ Cada um rodou neste ambiente, os que abrem alguma coisa numa pasta pessoal tempo
   agora é o v6.2.0 de verdade.
 - **O auditor defensivo:** os valores de mentira em português (fictício, falso, teste, errado...) e uma linha marcada
   com `auditoria-defensiva: ignorar` e o motivo. O `sk_test_...` continua apontado: é uma chave de verdade.
+- **Um teste que dependia do `/tmp` de todos:** o das entradas recusadas do holograma confere que nenhuma pasta
+  `gemini-code-holograma-*` ficou para trás, e procurava no `/tmp` inteiro. Na primeira rodada das suítes ele falhou
+  no Node 22 por causa de duas pastas vazias que sobraram, horas antes, da rodada do `media:benchmark` antigo (o que não
+  esperava a pirâmide). Ele também podia pegar a pirâmide do `mediaTools.test.js`, que roda ao mesmo tempo. Agora o
+  arquivo usa uma pasta temporária só dele, como o do navegador, e passa com as sobras lá e com os dois em paralelo.
 - **Textos antigos:** o README, o `docs/FUNCOES.md`, o `docs/RECURSOS_PENDENTES.md`, a ajuda do comando `video` e o
   `docs/ARCHITECTURE.md` ainda falavam da clonagem de voz ou do Veo como se existissem.
 - **O README, o `docs/WEB.md` e o AGENTS.md:** o modo contínuo, as chaves "AQ." e as regras do que veio dos ramos.

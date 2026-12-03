@@ -69,6 +69,10 @@ mesmo nome e que tudo dissesse ok.
     achados). Uma delas apontava para um commit com o rótulo errado;
   - **o `media:benchmark`:** espera a pirâmide, que virou assíncrona;
   - **o auditor defensivo:** reconhece valores de mentira em português e uma linha marcada com o motivo;
+  - **um teste que dependia do `/tmp` de todos:** o das entradas recusadas do holograma procurava pastas
+    `gemini-code-holograma-*` no `/tmp` inteiro e falhava com a sobra de uma rodada antiga (ou com a pirâmide do
+    `mediaTools.test.js`, que roda ao mesmo tempo). Agora o arquivo usa uma pasta temporária só dele, como o do
+    navegador;
   - **o `npm run eval`:** sozinho, saía com o uso e o código 2 (o npm mostrava como falha). Agora roda o autoteste
     (8/8), como o próprio arquivo já dizia; `--help` mostra o uso;
   - **textos antigos:** os que ainda falavam da clonagem de voz e do Veo como se existissem foram corrigidos;

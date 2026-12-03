@@ -13,6 +13,11 @@ const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-holograma-'));
 process.env.HOME = HOME;
 process.env.USERPROFILE = HOME;
 const PROJ = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-holograma-proj-'));
+// v0.84.0: uma pasta temporária só deste arquivo (os.tmpdir() lê o TMPDIR), como no navegador.test.js. O teste das
+// entradas recusadas confere que nenhuma "gemini-code-holograma-*" ficou para trás; no /tmp de todos ele pegava a
+// pirâmide do mediaTools.test.js (que roda em paralelo e usa o src/holograma.js) e a sobra de uma rodada interrompida.
+const TMP_PROPRIO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-teste-holo-tmp-'));
+process.env.TMPDIR = TMP_PROPRIO;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,7 +33,7 @@ const exigirMidia = process.env.GEMINI_CODE_EXIGIR_MIDIA === '1';
 const semMagick = magick || exigirMidia ? false : 'sem ImageMagick';
 const semOsDois = (magick && ffmpeg) || exigirMidia ? false : 'sem ImageMagick ou sem ffmpeg';
 const CLI = path.join(__dirname, '..', 'bin', 'gemini-code.js');
-test.after(() => { for (const d of [HOME, PROJ]) fs.rmSync(d, { recursive: true, force: true }); });
+test.after(() => { for (const d of [HOME, PROJ, TMP_PROPRIO]) fs.rmSync(d, { recursive: true, force: true }); });
 
 const p = (n) => path.join(PROJ, n);
 const perto = (a, b, folga, msg) => assert.ok(Math.abs(a - b) <= folga, `${msg}: ${a} (esperado ${b} ± ${folga})`);
@@ -366,8 +371,9 @@ test('entradas recusadas: formato, vídeo com "girar", arquivo que não existe, 
   await assert.rejects(h.criar(fonte, {}, { cwd: PROJ, saida: path.join(protegida, 'h.png') }), /protegido/);
   await assert.rejects(h.criar(fonte, { girar: true }, { cwd: PROJ, saida: path.join(protegida, 'h.mp4') }), /protegido/);
   assert.deepEqual(fs.readdirSync(protegida), []);
-  // nada disso deixou pasta temporária para trás
-  assert.deepEqual(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('gemini-code-holograma-') && n !== path.basename(HOME) && n !== path.basename(PROJ)), []);
+  // nada disso deixou pasta temporária para trás (as que o src/holograma.js cria vão para a pasta só deste arquivo)
+  assert.equal(os.tmpdir(), TMP_PROPRIO);
+  assert.deepEqual(fs.readdirSync(TMP_PROPRIO).filter((n) => n.startsWith('gemini-code-holograma-')), []);
 });
 
 test('os argumentos: formato explícito em cada arquivo, cores de iPhone convertidas e nenhum texto de fora no filtro', () => {
