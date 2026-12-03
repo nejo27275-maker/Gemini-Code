@@ -181,5 +181,5 @@ Cada um rodou neste ambiente, os que abrem alguma coisa numa pasta pessoal tempo
 - **O Codespaces não foi aberto.**
 - **O celular de verdade não foi testado.**
 - **O CI do GitHub não roda** (a cobrança da conta).
-- **O `ws`:** este ambiente não instalou as dependências (o registro do npm é bloqueado aqui). As suítes usaram um
-  substituto local do `ws`, como nas versões anteriores.
+- **O `ws`:** este ambiente não instalou as dependências (o registro do npm é bloqueado aqui). As suítes usaram o `ws`
+  que vem embutido no Playwright (por um atalho local), como nas versões anteriores.
