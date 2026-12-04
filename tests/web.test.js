@@ -44,6 +44,28 @@ test('os modelos: o flash mais novo no normal e o pro mais novo no ultra (sem li
   assert.deepEqual([W.escolherModelos([modelo('gemini-3.6-flash')]).ultra, W.escolherModelos([]).normal, W.escolherModelos(null).ultra], ['gemini-3.6-flash', W.PADRAO.normal, W.PADRAO.normal]);
 });
 
+test('o histórico da API remove metadados internos como modelo sem alterar a conversa salva', () => {
+  const historico = [
+    { role: 'user', parts: [{ text: 'Oi', interno: true }], idLocal: 'u1' },
+    { role: 'model', parts: [{ text: 'Olá' }], modelo: 'gemini-3.6-flash', idLocal: 'm1' },
+    { role: 'user', parts: [{ text: 'Continue' }], modelo: 'metadado indevido' },
+    { role: 'function', parts: [{ text: 'resultado interno' }], modelo: 'não permitido' },
+    { role: 'model', parts: [{ text: 'Fim', metadado: 'não enviar' }, { inlineData: { mimeType: 'image/png', data: 'x' } }] },
+    null,
+  ];
+  const esperado = [
+    { role: 'user', parts: [{ text: 'Oi' }] },
+    { role: 'model', parts: [{ text: 'Olá' }] },
+    { role: 'user', parts: [{ text: 'Continue' }] },
+    { role: 'model', parts: [{ text: 'Fim' }] },
+  ];
+  const original = structuredClone(historico);
+  assert.deepEqual(W.limparHistorico(historico), esperado);
+  assert.deepEqual(W.montarPedido({ historico }).contents, esperado);
+  assert.deepEqual(historico, original, 'a limpeza não modifica o histórico persistido');
+  assert.deepEqual(W.limparHistorico(null), []);
+});
+
 test('o pedido: o normal deixa o modelo decidir; o ultra pensa no máximo e escreve até o limite; a segurança e o sistema vão junto', () => {
   const hist = [{ role: 'user', parts: [{ text: 'oi' }] }];
   const seg = [{ category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' }];
