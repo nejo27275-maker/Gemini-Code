@@ -30,7 +30,8 @@
     "usb:doctor": "node usb/doctor.js",
     "usb:manager": "node usb/manager.js",
     "usb:content": "node usb/content-manager.js",
-    "usb:device-check": "node usb/device-optimizer.js"
+    "usb:device-check": "node usb/device-optimizer.js",
+    "build:vercel": "node bin/gemini-code.js webapp exportar ./dist"
   },
   "dependencies": {
     "ws": "^8.23.1"
