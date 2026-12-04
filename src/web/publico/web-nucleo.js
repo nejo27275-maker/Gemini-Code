@@ -65,6 +65,22 @@
     return null;
   }
 
+  /**
+   * Limpa o histórico para a API. O app guarda metadados próprios (por exemplo, "modelo")
+   * para a interface; esses campos não pertencem ao schema de Content do Google.
+   * A conversa Web atual é textual, então só enviamos role + parts[].text.
+   */
+  function limparHistorico(historico) {
+    if (!Array.isArray(historico)) return [];
+    return historico.map((mensagem) => {
+      if (!mensagem || !['user', 'model'].includes(mensagem.role) || !Array.isArray(mensagem.parts)) return null;
+      const parts = mensagem.parts
+        .filter((parte) => parte && typeof parte.text === 'string')
+        .map((parte) => ({ text: parte.text }));
+      return parts.length ? { role: mensagem.role, parts } : null;
+    }).filter(Boolean);
+  }
+
   /** O corpo do pedido ao Gemini. */
   function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null } = {}) {
     const gen = {};
@@ -75,7 +91,7 @@
       gen.maxOutputTokens = lim ? Math.min(lim, MAX_SAIDA_ULTRA) : 32768;
     }
     return {
-      contents: Array.isArray(historico) ? historico : [],
+      contents: limparHistorico(historico),
       ...(sistema ? { systemInstruction: { parts: [{ text: String(sistema) }] } } : {}),
       ...(Object.keys(gen).length ? { generationConfig: gen } : {}),
       ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
@@ -362,7 +378,7 @@
 
   return {
     API, CHAVE_OK, MODELO_OK, PADRAO, ESPERAS_MS, MAX_CONTINUACOES, MAX_HTML, MAX_SAIDA_ULTRA, CONTINUAR, REGRAS_DO_CRIADOR, FIM_BLOQUEADO,
-    escolherModelos, pensamentoPara, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, classificarErro,
+    escolherModelos, pensamentoPara, limparHistorico, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, classificarErro,
     pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA,
   };
 });
