@@ -32,6 +32,8 @@ const ATALHOS = Object.freeze([
   { nome: 'Gemini Treino', comando: 'gemini-code treino', o: 'o modo treino (o treino no campo e a carga do time)', icone: 'treino' },
   // v0.67.0: o estúdio de música
   { nome: 'Gemini Música', comando: 'gemini-code musica', o: 'o estúdio de música (compor, copiar um instrumento, ver uma música)', icone: 'musica' },
+  // v0.87.0: o modo de estudo (cartões com revisão espaçada, quiz, foco e o tutor)
+  { nome: 'Gemini Estudo', comando: 'gemini-code estudo', o: 'o modo de estudo (cartões, quiz, foco e o tutor)', icone: 'estudo' },
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google)
   { nome: 'Gemini Meu dia', comando: 'gemini-code dia', o: '"Meu dia" (a agenda, as tarefas e os e-mails do Google)', icone: 'dia' },
 ]);

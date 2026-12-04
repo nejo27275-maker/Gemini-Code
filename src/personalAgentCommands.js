@@ -52,6 +52,16 @@ const DESCRICAO_PRESETS = {
   central: 'computador, celular/TV (adb), sites (navegador), redes sociais e desafios na mesma conversa — cada ação com a confirmação dela',
   desafios: 'acompanha seus desafios (marca o dia, lembrete, sequência) e posta o progresso nas redes (pergunta antes)',
   futebol: 'treinador de futebol: treinos, semana até o jogo, carga, prancheta tática, cortes do vídeo do jogo e artes + web',
+  // v0.87.0: os que faltavam (apareciam como "undefined" em aliados ver) e o do professor
+  telefone: 'WhatsApp com a mensagem pronta, ligação, SMS, e-mail e a agenda de contatos (cada um com a confirmação dele) + web',
+  secretaria: 'o telefone e o Google (agenda, e-mails e tarefas, só para ler; cada leitura pergunta) + web',
+  jogo: 'video game: RetroArch pela rede, botões de controle no Android (adb) e ligar o PC pela rede + web',
+  reversa: 'engenharia reversa só de leitura (o que um arquivo, programa ou APK é por dentro) + leitura dos arquivos e web',
+  protecao: 'proteção do celular (apps perigosos, DNS, Wi-Fi, golpes), engenharia reversa de APK e o antivírus',
+  design: 'o criador de design (vê o quadro e mexe nele), imagens com IA, os arquivos do projeto e a web',
+  xadrez: 'professor de xadrez: joga, analisa e ensina com o motor do gemini-code + web',
+  biblia: 'a Bíblia instalada (ler, buscar, versículo do dia), o plano de leitura e os favoritos + web',
+  estudo: 'o tutor do modo de estudo: cartões de revisão, quiz e o plano até a prova (não grava nada) + web',
   completo: 'todas as ferramentas da sessão (grava arquivos e roda comandos, com as confirmações de sempre)',
 };
 
@@ -487,4 +497,5 @@ function mencao(linha, store = personalAgents.defaultStore) {
   return agente ? { agente, mensagem: m[2].trim() } : null;
 }
 
-module.exports = { USO, cli, chat, mencao, boasVindas, iniciadorEscolhido, descrever, lerOpcoes, sanitizarSugestao, INSTRUCAO_IA };
+module.exports = {
+  DESCRICAO_PRESETS, USO, cli, chat, mencao, boasVindas, iniciadorEscolhido, descrever, lerOpcoes, sanitizarSugestao, INSTRUCAO_IA };

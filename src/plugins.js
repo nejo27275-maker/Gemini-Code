@@ -59,6 +59,9 @@ const CATALOGO = Object.freeze([
     aviso: 'A IA pode ler os seus e-mails, a agenda, as tarefas e (com o Drive conectado) os seus arquivos: cada leitura pergunta antes, e o que ela ler vai para o modelo de IA. Ela não envia e-mail, não apaga e não muda nada no Google.' },
   { id: 'musica', nome: 'Estúdio de música', ferramentas: ['musica'], sensivel: false,
     descricao: 'Compõe músicas (bateria, baixo, acordes e melodia), faz efeitos sonoros sem IA (chuva, trovão, sino, alarme...), explica acordes e escalas, e mede um áudio (andamento, tom e melodia).' },
+  // v0.87.0: o modo de estudo (o tutor cria cartões, quiz e o plano até a prova; guardar é na página)
+  { id: 'estudo', nome: 'Modo de estudo', ferramentas: ['estudo'], sensivel: false,
+    descricao: 'O tutor cria cartões de revisão, um quiz de múltipla escolha e o plano até a prova, com as datas certas. Só propõe: guardar e fazer é na página do modo de estudo.' },
   // v0.84.0: as ferramentas que vieram dos outros ramos
   { id: 'audio', nome: 'Voz sintética', ferramentas: ['audio'], sensivel: false,
     descricao: 'Fala um texto com uma voz sintética do aparelho (eSpeak) e grava um WAV; não imita a voz de ninguém.' },

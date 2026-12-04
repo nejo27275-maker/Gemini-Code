@@ -30,18 +30,30 @@
   const elAte = $('btn-ate');
   const elUltra = $('btn-ultra'); // v0.73.0
   const elMelhorar = $('btn-melhorar'); // v0.74.0
+  const elEstudo = $('btn-estudo'); // v0.87.0: o modo de estudo (a IA vira um tutor)
+  const elFaixaEstudo = $('estudo-faixa');
+  const EN = window.EstudoNucleo; // o núcleo do modo de estudo (o mesmo da página /estudo e do servidor)
   const elMic = $('btn-mic');
   const elModoVoz = $('btn-modo-voz');
   const elAliadoCaixa = $('aliado-caixa');
   const elSelAliado = $('sel-aliado');
   // as sugestões da página (voltam quando a conversa é com o agente geral)
   const SUGESTOES_PADRAO = Array.from(document.querySelectorAll('.sugestao'), (b) => b.textContent);
+  // v0.87.0: com o modo de estudo ligado, as sugestões são de estudo (as do aliado voltam quando ele desliga)
+  const SUGESTOES_ESTUDO = [
+    'Me explique frações passo a passo',
+    'Faça um quiz de 5 perguntas sobre o sistema solar',
+    'Crie cartões de revisão de verbos irregulares em inglês',
+    'Monte um plano de estudo até a minha prova',
+  ];
+  let sugestoesBase = SUGESTOES_PADRAO;
   // no PC, Enter envia; no celular, Enter quebra a linha e quem envia é o botão
   const ponteiroFino = Boolean(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
 
   let ocupado = false;
   let parando = false;
   let esperando = false;
+  let estudo = null; // v0.87.0: o modo de estudo ligado: { nivel, materia } (fica lembrado nesta aba)
   const pendentes = new Map(); // perguntas abertas: id -> fechar(texto)
 
   function criar(tag, classe, texto) {
@@ -399,7 +411,7 @@
     elTexto.disabled = encerrada;
     elAnexar.disabled = encerrada;
     elMic.disabled = encerrada;
-    elTexto.placeholder = encerrada ? 'Conversa encerrada: comece uma nova' : 'Escreva ou fale uma mensagem…';
+    elTexto.placeholder = encerrada ? 'Conversa encerrada: comece uma nova' : placeholderPadrao();
     if (caixaEncerrada) { caixaEncerrada.remove(); caixaEncerrada = null; }
     if (!encerrada) return;
     const li = criar('li', 'msg msg-encerrada');
@@ -499,7 +511,7 @@
     let fechou = false; // v0.74.0: a IA encerrou a conversa nesta resposta (ou ela já estava encerrada)
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
     try {
-      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
+      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
         if (e.encerrada) fechou = true;
@@ -550,6 +562,14 @@
             elLista.insertBefore(li, segmento().li);
             rolar();
             anunciar(`${ev.rotulo}: toque no botão.`);
+          }
+        } else if (ev.tipo === 'estudo') {
+          // v0.87.0: os cartões que o tutor fez (guardar no modo de estudo é escolha da pessoa): acima do texto que chega
+          const li = ev.baralho ? cartaoEstudo(ev.baralho) : null;
+          if (li) {
+            elLista.insertBefore(li, segmento().li);
+            rolar();
+            anunciar(li.dataset.anuncio);
           }
         } else if (ev.tipo === 'conversa') {
           // v0.65.0: a conversa ficou guardada (a lista do lado ganha ela, ou ela sobe para o topo)
@@ -612,6 +632,7 @@
     elAnexar.disabled = true;
     elAte.disabled = true;
     elUltra.disabled = true;
+    elEstudo.disabled = true;
     elMic.disabled = true;
     elSelAliado.disabled = true;
   }
@@ -665,6 +686,151 @@
     marcarMelhorar(!melhorar);
     anunciar(melhorar ? 'Melhorar o pedido ligado: cada pedido fica mais claro antes de ir para a IA (o seu original vai junto).' : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.');
   });
+  // ---------------------------------------------------------------------------
+  // v0.87.0: o modo de estudo — a IA vira um tutor: explica passo a passo no nível da pessoa, pergunta para conferir e
+  // não entrega a resposta de cara (a instrução é do servidor; daqui vão só o nível, de uma lista fixa, e a matéria).
+  // O nível e a matéria são os mesmos da página /estudo, e os cartões que a IA fizer podem ser guardados lá.
+  // ---------------------------------------------------------------------------
+  function placeholderPadrao() {
+    return estudo ? 'Pergunte o que você quer aprender…' : 'Escreva ou fale uma mensagem…';
+  }
+  /** O que a página /estudo guardou neste navegador ({ estado, estragado }; conferido pelo núcleo). */
+  function lerEstudo() {
+    let json = null;
+    try { json = localStorage.getItem(EN.CHAVE_LOCAL); } catch { /* sem armazenamento */ }
+    return EN.lerGuardado(json);
+  }
+  /** Grava o estado da página /estudo. Quem chama confere antes que ele não estava estragado (a página guarda uma cópia). */
+  function gravarEstudo(estado) {
+    localStorage.setItem(EN.CHAVE_LOCAL, JSON.stringify(estado));
+  }
+  function marcarEstudo(valor, { lembrar = true } = {}) {
+    estudo = valor && typeof valor === 'object' && EN
+      ? { nivel: EN.nivelValido(valor.nivel), materia: EN.linha(valor.materia, EN.LIMITES.materia) }
+      : null;
+    elEstudo.setAttribute('aria-pressed', String(Boolean(estudo)));
+    elFaixaEstudo.hidden = !estudo;
+    if (estudo) $('estudo-faixa-texto').textContent = `Modo de estudo · ${EN.NIVEIS[estudo.nivel].rotulo}${estudo.materia ? ` · ${estudo.materia}` : ''}`;
+    if (!encerrada && !(ouvinte && ouvinte.ouvindo)) elTexto.placeholder = placeholderPadrao();
+    trocarSugestoes(sugestoesBase);
+    if (lembrar) {
+      try {
+        if (estudo) sessionStorage.setItem('gc-estudo', JSON.stringify(estudo));
+        else sessionStorage.removeItem('gc-estudo');
+      } catch { /* sem armazenamento */ }
+    }
+  }
+  /** O nível e a matéria (o diálogo). Ligar grava os dois também na página /estudo, se os dados dela estiverem bons. */
+  async function escolherEstudo() {
+    const sel = $('estudo-nivel');
+    if (!sel.options.length) {
+      for (const [k, n] of Object.entries(EN.NIVEIS)) {
+        const o = criar('option', '', n.rotulo);
+        o.value = k;
+        sel.append(o);
+      }
+    }
+    const atual = estudo || (() => { const { estado } = lerEstudo(); return { nivel: estado.nivel, materia: estado.materia }; })();
+    const { valor, dados } = await G.abrirDialogo($('dlg-estudo'), {
+      antes: () => {
+        sel.value = EN.nivelValido(atual.nivel);
+        $('estudo-materia').value = atual.materia || '';
+      },
+      ler: () => ({ nivel: sel.value, materia: $('estudo-materia').value }),
+    });
+    if (valor !== 'ligar' || !dados) return false;
+    marcarEstudo(dados);
+    const r = lerEstudo();
+    if (!r.estragado) {
+      try { gravarEstudo({ ...r.estado, nivel: estudo.nivel, materia: estudo.materia }); } catch { /* sem espaço: vale nesta aba */ }
+    }
+    return true;
+  }
+  if (!EN) elEstudo.hidden = true; // sem o núcleo (um cache antigo), o botão não aparece
+  elEstudo.addEventListener('click', async () => {
+    if (estudo) {
+      marcarEstudo(null);
+      anunciar('Modo de estudo desligado: as respostas voltam ao normal.');
+      return;
+    }
+    if (await escolherEstudo()) {
+      anunciar(`Modo de estudo ligado (${EN.NIVEIS[estudo.nivel].rotulo}): a IA explica passo a passo e confere se você entendeu.`);
+      if (ponteiroFino) elTexto.focus({ preventScroll: true });
+    }
+  });
+  $('btn-estudo-mudar').addEventListener('click', async () => {
+    if (await escolherEstudo()) anunciar(`${$('estudo-faixa-texto').textContent}.`);
+  });
+  $('btn-estudo-desligar').addEventListener('click', () => {
+    marcarEstudo(null);
+    anunciar('Modo de estudo desligado: as respostas voltam ao normal.');
+    elEstudo.focus();
+  });
+
+  /** Os cartões que o tutor fez, com "Guardar no modo de estudo" (a revisão espaçada é na página /estudo). */
+  let cartoesDoTutor = 0;
+  function cartaoEstudo(bruto) {
+    if (!EN) return null;
+    let b;
+    try { b = EN.validarBaralho(bruto, {}); } catch { return null; } // conferido de novo antes de desenhar
+    const n = b.cartoes.length;
+    const nCartoes = (k) => `${k} ${k === 1 ? 'cartão' : 'cartões'}`;
+    const li = criar('li', 'msg msg-estudo');
+    const caixa = criar('div', 'cartao cartao-estudo');
+    const idTitulo = `cartoes-tutor-${++cartoesDoTutor}`;
+    caixa.setAttribute('role', 'group');
+    caixa.setAttribute('aria-labelledby', idTitulo);
+    const titulo = criar('p', 'cartao-titulo', `${nCartoes(n)} de revisão: ${b.nome}`);
+    titulo.id = idTitulo;
+    const lista = criar('ol', 'estudo-lista');
+    for (const c of b.cartoes.slice(0, 5)) {
+      const item = criar('li');
+      item.append(criar('span', 'estudo-frente', c.frente), criar('span', 'estudo-verso', c.verso));
+      lista.append(item);
+    }
+    caixa.append(titulo, lista);
+    if (n > 5) caixa.append(criar('p', 'cartao-aviso', `E mais ${nCartoes(n - 5)}.`));
+    const situacao = criar('p', 'cartao-aviso');
+    situacao.hidden = true;
+    const botoes = criar('div', 'cartao-botoes');
+    const guardar = criar('button', 'botao botao-primario', 'Guardar no modo de estudo');
+    guardar.type = 'button';
+    guardar.addEventListener('click', () => {
+      const dizer = (t) => { situacao.hidden = false; situacao.textContent = t; anunciar(t); };
+      const r = lerEstudo();
+      if (r.estragado) { dizer('Os dados do modo de estudo deste navegador estão estragados: abra a página do modo de estudo (ela guarda uma cópia) e tente de novo.'); return; }
+      let g;
+      try {
+        g = EN.guardarBaralho(r.estado, { nome: b.nome, ...(b.materia ? { materia: b.materia } : {}), cartoes: b.cartoes.map((c) => ({ frente: c.frente, verso: c.verso })) });
+        gravarEstudo(g.estado);
+      } catch (e) {
+        dizer(e && e.name === 'QuotaExceededError'
+          ? 'Não coube no navegador: apague um baralho antigo no modo de estudo e tente de novo.'
+          : `Não guardei: ${String((e && e.message) || e)}.`);
+        return;
+      }
+      const partes = [g.novos ? `${g.novos === 1 ? '1 cartão novo' : `${g.novos} cartões novos`} no baralho "${g.nome}"` : `Nada novo para o baralho "${g.nome}"`];
+      if (g.repetidos) partes.push(g.repetidos === 1 ? '1 já estava lá' : `${g.repetidos} já estavam lá`);
+      if (g.cortados) partes.push(`${g.cortados === 1 ? '1 não coube' : `${g.cortados} não couberam`} (o limite do modo de estudo)`);
+      const abrir = criar('a', 'botao botao-primario', 'Revisar agora');
+      abrir.href = '/estudo';
+      abrir.addEventListener('click', (ev) => {
+        if (!token) return;
+        ev.preventDefault();
+        pararDeFalar();
+        location.href = `/estudo#t=${encodeURIComponent(token)}`;
+      });
+      botoes.replaceChildren(abrir);
+      dizer(`Guardado: ${partes.join('; ')}. A revisão começa hoje.`);
+      abrir.focus();
+    });
+    botoes.append(guardar);
+    caixa.append(situacao, botoes);
+    li.append(caixa);
+    li.dataset.anuncio = `O tutor fez ${nCartoes(n)} de revisão: toque em "Guardar no modo de estudo" para revisar depois.`;
+    return li;
+  }
+
   elUltra.addEventListener('click', () => {
     marcarUltra(!ultra);
     anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
@@ -721,7 +887,6 @@
   // outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele.
   let ouvinte = null;
   let usarAparelho = G.micPeloAparelho();
-  const textoDoCampo = elTexto.placeholder;
 
   function recusou(codigo, detalhe) {
     if (ouvinte && G.navegadorRecusou(codigo)) {
@@ -744,7 +909,7 @@
     const r = await ouvinte.ouvir();
     elMic.setAttribute('aria-pressed', 'false');
     delete app.dataset.ouvindo;
-    elTexto.placeholder = textoDoCampo;
+    elTexto.placeholder = placeholderPadrao();
     if (r.cancelado) { anunciar('Parei de ouvir.'); return; }
     if (r.erro) {
       // o Termux:API pediu a permissão dele: na próxima, é só falar; outro erro: na próxima, tenta o navegador de novo
@@ -879,6 +1044,13 @@
     pararDeFalar();
     location.href = `/biblia#t=${encodeURIComponent(token)}`;
   });
+  // v0.87.0: o modo de estudo (cartões, quiz, foco e o tutor), com a mesma chave (os dados ficam neste navegador)
+  $('btn-pagina-estudo').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = `/estudo#t=${encodeURIComponent(token)}`;
+  });
   // v0.63.0: as automações por nós, com a mesma chave (a IA da página só propõe; quem salva é você)
   $('btn-automacoes').addEventListener('click', (ev) => {
     if (!token) return;
@@ -935,9 +1107,10 @@
 
   /** v0.52.0: as sugestões do aliado no lugar das da página (como texto, cada uma um botão). */
   function trocarSugestoes(lista) {
+    sugestoesBase = lista;
     const caixa = document.querySelector('.sugestoes');
     if (!caixa) return;
-    caixa.replaceChildren(...lista.slice(0, 4).map((t) => {
+    caixa.replaceChildren(...(estudo ? SUGESTOES_ESTUDO : lista).slice(0, 4).map((t) => {
       const b = criar('button', 'sugestao', String(t));
       b.type = 'button';
       b.addEventListener('click', () => enviar(b.textContent));
@@ -975,6 +1148,10 @@
     let melhorarLembrado = null;
     try { melhorarLembrado = localStorage.getItem('gc-melhorar'); } catch { /* sem armazenamento */ }
     marcarMelhorar(melhorarLembrado === null ? d.melhorarPadrao !== false : melhorarLembrado === '1', { lembrar: false });
+    // v0.87.0: o modo de estudo desta aba (conferido de novo: nível de uma lista fixa, matéria limpa)
+    let estudoLembrado = null;
+    try { estudoLembrado = JSON.parse(sessionStorage.getItem('gc-estudo') || 'null'); } catch { /* sem armazenamento ou estragado */ }
+    marcarEstudo(estudoLembrado, { lembrar: false });
     if (substituir) elLista.replaceChildren();
     const depois = elLista.firstChild;
     const inicio = elLista.childElementCount;

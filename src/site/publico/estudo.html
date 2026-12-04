@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#065f46">
+<title>Gemini Code — Modo de estudo</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-estudo-192.png">
+<link rel="apple-touch-icon" href="/icone-estudo-192.png">
+<link rel="stylesheet" href="/estudo.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header id="topo" class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <div class="titulos">
+      <h1 class="titulo">Modo de estudo</h1>
+      <span id="subtitulo" class="subtitulo">Por conta própria</span>
+    </div>
+    <div class="topo-acoes">
+      <button id="btn-nivel" class="botao com-icone" type="button" title="O seu nível e a matéria (o tutor explica do seu jeito)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 4.5l10 5-10 5z"/><path d="M6 11.5v4.5c3.5 2.5 8.5 2.5 12 0v-4.5M20.5 10.5v5"/></svg>
+        <span>Nível</span>
+      </button>
+      <button id="btn-ia" class="botao botao-ia com-icone" type="button" title="Perguntar ao tutor (a IA vê o que está aberto)" aria-expanded="false" aria-controls="ia">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+        <span>Tutor</span>
+      </button>
+    </div>
+  </header>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <p id="anuncio" class="so-leitor" aria-live="assertive"></p>
+
+  <main id="principal" class="principal">
+    <div class="abas" role="tablist" aria-label="O que fazer">
+      <button id="aba-cartoes" class="aba" type="button" role="tab" aria-selected="true" aria-controls="painel-cartoes">Cartões</button>
+      <button id="aba-quiz" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-quiz">Quiz</button>
+      <button id="aba-foco" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-foco">Foco</button>
+      <button id="aba-progresso" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-progresso">Progresso</button>
+    </div>
+
+    <!-- os cartões (flashcards) com revisão espaçada -->
+    <section id="painel-cartoes" class="painel" role="tabpanel" aria-labelledby="aba-cartoes">
+      <div id="vista-lista" class="vista">
+        <section class="cartao hoje" aria-labelledby="t-hoje">
+          <h2 id="t-hoje" class="cartao-titulo">Hoje</h2>
+          <p id="hoje-resumo" class="hoje-resumo"></p>
+          <p id="hoje-plano" class="hoje-plano" hidden></p>
+          <div class="botoes">
+            <button id="btn-revisar-tudo" class="botao primario grande" type="button">Revisar agora</button>
+          </div>
+        </section>
+        <!-- o que estava guardado e não abriu: a página guardou uma cópia à parte antes de começar do zero -->
+        <section id="copia" class="cartao copia" aria-labelledby="t-copia" hidden>
+          <h2 id="t-copia" class="cartao-titulo">Uma cópia do que não abriu</h2>
+          <p class="explica">O que estava guardado neste navegador não abriu (estragado ou de outra versão). Antes de começar do zero, a página guardou uma cópia à parte: baixe para não perder. Depois, se quiser, apague a cópia para liberar espaço.</p>
+          <div class="botoes">
+            <button id="btn-baixar-copia" class="botao primario" type="button">Baixar a cópia</button>
+            <button id="btn-apagar-copia" class="botao perigo" type="button">Apagar a cópia</button>
+          </div>
+        </section>
+        <h2 class="lista-titulo">Baralhos</h2>
+        <p id="lista-vazia" class="explica" hidden>Nenhum baralho ainda. Crie um com as perguntas e as respostas do que você está estudando, cole uma lista ("pergunta ; resposta", uma por linha) ou peça ao tutor para criar os cartões.</p>
+        <ul id="baralhos" class="baralhos"></ul>
+        <div class="botoes">
+          <button id="btn-novo-baralho" class="botao primario" type="button">+ Novo baralho</button>
+          <button id="btn-importar" class="botao" type="button">Importar</button>
+          <button id="btn-exportar" class="botao" type="button">Exportar</button>
+        </div>
+        <p class="explica pequeno">Os cartões ficam guardados neste navegador (nada vai para a internet). Exporte de vez em quando para não perder se limpar os dados do navegador.</p>
+        <input id="arquivo" type="file" accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv,text/tab-separated-values" hidden>
+      </div>
+
+      <div id="vista-baralho" class="vista" hidden>
+        <section class="cartao" aria-labelledby="bar-nome">
+          <h2 id="bar-nome" class="cartao-titulo"></h2>
+          <p id="bar-meta" class="meta"></p>
+          <div class="botoes">
+            <button id="btn-revisar" class="botao primario" type="button">Revisar</button>
+            <button id="btn-quiz-baralho" class="botao" type="button">Quiz dos cartões</button>
+            <button id="btn-renomear" class="botao" type="button">Renomear</button>
+            <button id="btn-apagar-baralho" class="botao perigo" type="button">Apagar o baralho</button>
+            <button id="btn-fechar-baralho" class="botao" type="button">Voltar aos baralhos</button>
+          </div>
+        </section>
+        <form id="form-cartao" class="cartao">
+          <h3 id="t-form-cartao" class="cartao-titulo">Novo cartão</h3>
+          <label class="campo">Frente (a pergunta)<textarea id="novo-frente" rows="2" maxlength="600"></textarea></label>
+          <label class="campo">Verso (a resposta)<textarea id="novo-verso" rows="2" maxlength="1200"></textarea></label>
+          <div class="botoes">
+            <button id="btn-salvar-cartao" class="botao primario" type="submit">Adicionar</button>
+            <button id="btn-cancelar-edicao" class="botao" type="button" hidden>Cancelar</button>
+          </div>
+          <details class="colar">
+            <summary>Colar vários de uma vez</summary>
+            <p class="explica pequeno">Um cartão por linha: pergunta ; resposta (também vale tab, | ou dois-pontos). As linhas que começam com # não contam.</p>
+            <label class="campo">Os cartões<textarea id="colar-texto" rows="5" maxlength="200000"></textarea></label>
+            <div class="botoes"><button id="btn-colar" class="botao" type="button">Adicionar estes</button></div>
+          </details>
+          <p id="cartao-erro" class="erro" role="alert" hidden></p>
+        </form>
+        <h3 class="lista-titulo">Os cartões</h3>
+        <p id="cartoes-vazio" class="explica" hidden>Nenhum cartão ainda: escreva o primeiro acima.</p>
+        <ul id="lista-cartoes" class="lista-cartoes"></ul>
+        <div class="botoes"><button id="btn-mais-cartoes" class="botao" type="button" hidden>Mostrar mais</button></div>
+      </div>
+
+      <div id="vista-revisao" class="vista revisao" hidden>
+        <div class="revisao-topo">
+          <p id="rev-progresso" class="rev-progresso"></p>
+          <button id="btn-parar-revisao" class="botao pequeno" type="button">Parar</button>
+        </div>
+        <div class="barra" aria-hidden="true"><div id="rev-barra" class="barra-trecho"></div></div>
+        <section id="flashcard" class="flashcard" aria-labelledby="rev-rotulo">
+          <h2 id="rev-rotulo" class="flash-rotulo">Pergunta</h2>
+          <p id="rev-baralho" class="flash-baralho"></p>
+          <p id="rev-frente" class="rev-frente"></p>
+          <div id="rev-verso-caixa" class="rev-verso-caixa" hidden>
+            <p class="flash-rotulo">Resposta</p>
+            <p id="rev-verso" class="rev-verso"></p>
+          </div>
+        </section>
+        <button id="btn-virar" class="botao primario grande largo" type="button">Mostrar a resposta</button>
+        <div id="rev-notas" class="notas" role="group" aria-label="Como você foi neste cartão?" hidden>
+          <button id="btn-errei" class="botao nota errei" type="button"><span class="nota-nome">Errei</span><span class="nota-quando">de novo hoje</span></button>
+          <button id="btn-dificil" class="botao nota dificil" type="button"><span class="nota-nome">Difícil</span><span class="nota-quando">amanhã</span></button>
+          <button id="btn-acertei" class="botao nota acertei" type="button"><span class="nota-nome">Acertei</span><span id="quando-acertei" class="nota-quando">em 1 dia</span></button>
+        </div>
+        <p class="explica pequeno centro">Atalhos: espaço vira o cartão; 1 errei, 2 difícil, 3 acertei.</p>
+        <div class="botoes centro"><button id="btn-dica" class="botao" type="button">Pedir uma dica ao tutor</button></div>
+      </div>
+
+      <section id="vista-fim-revisao" class="vista cartao" aria-labelledby="t-fim-revisao" hidden>
+        <h2 id="t-fim-revisao" class="cartao-titulo">Revisão feita!</h2>
+        <p id="fim-rev-texto"></p>
+        <div class="botoes">
+          <button id="btn-fim-rev-ok" class="botao primario" type="button">Voltar aos baralhos</button>
+          <button id="btn-fim-rev-quiz" class="botao" type="button">Fazer um quiz dos cartões</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- o quiz: dos próprios cartões (sem IA) ou o que o tutor montar -->
+    <section id="painel-quiz" class="painel" role="tabpanel" aria-labelledby="aba-quiz" hidden>
+      <div id="quiz-inicio" class="vista">
+        <section id="quiz-proposto" class="cartao destaque" aria-labelledby="t-quiz-proposto" hidden>
+          <h2 id="t-quiz-proposto" class="cartao-titulo">O tutor fez um quiz</h2>
+          <p id="quiz-proposto-texto"></p>
+          <div class="botoes">
+            <button id="btn-quiz-proposto" class="botao primario" type="button">Fazer agora</button>
+            <button id="btn-quiz-descartar" class="botao" type="button">Descartar</button>
+          </div>
+        </section>
+        <form id="form-quiz-cartoes" class="cartao">
+          <h2 class="cartao-titulo">Quiz dos seus cartões</h2>
+          <p class="explica">Sem IA: a pergunta é a frente de um cartão e as alternativas são respostas de outros cartões do baralho. Vêm primeiro os que você mais erra.</p>
+          <div class="campos">
+            <label class="campo">Baralho<select id="quiz-baralho"></select></label>
+            <label class="campo">Perguntas<input id="quiz-n" type="number" min="2" max="30" step="1" value="10" inputmode="numeric"></label>
+          </div>
+          <button id="btn-quiz-cartoes" class="botao primario" type="submit">Começar</button>
+          <p id="quiz-erro" class="erro" role="alert" hidden></p>
+        </form>
+        <form id="form-quiz-ia" class="cartao">
+          <h2 class="cartao-titulo">Quiz do tutor</h2>
+          <p class="explica">Sobre qualquer assunto, no seu nível: o tutor monta as perguntas com a explicação de cada uma, e o quiz aparece aqui.</p>
+          <label class="campo">Assunto<input id="quiz-assunto" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: frações, verbo to be, Revolução Francesa"></label>
+          <div class="botoes"><button id="btn-quiz-ia" class="botao" type="submit">Pedir ao tutor</button></div>
+        </form>
+      </div>
+
+      <div id="quiz-rodando" class="vista" hidden>
+        <div class="revisao-topo">
+          <p id="quiz-progresso" class="rev-progresso"></p>
+          <button id="btn-parar-quiz" class="botao pequeno" type="button">Parar</button>
+        </div>
+        <div class="barra" aria-hidden="true"><div id="quiz-barra" class="barra-trecho"></div></div>
+        <section class="cartao" aria-labelledby="quiz-titulo">
+          <h2 id="quiz-titulo" class="quiz-titulo"></h2>
+          <p id="quiz-pergunta" class="quiz-pergunta"></p>
+          <div id="quiz-opcoes" class="quiz-opcoes" role="group" aria-labelledby="quiz-pergunta"></div>
+          <div id="quiz-retorno" class="quiz-retorno" hidden>
+            <p id="quiz-retorno-texto" class="quiz-retorno-texto"></p>
+            <p id="quiz-explicacao" class="quiz-explicacao"></p>
+          </div>
+          <div class="botoes"><button id="btn-quiz-proxima" class="botao primario" type="button" hidden>Próxima</button></div>
+        </section>
+      </div>
+
+      <section id="quiz-resultado" class="vista cartao" aria-labelledby="t-quiz-resultado" hidden>
+        <h2 id="t-quiz-resultado" class="cartao-titulo">Resultado</h2>
+        <p id="quiz-nota" class="quiz-nota"></p>
+        <ol id="quiz-erradas" class="quiz-erradas"></ol>
+        <div class="botoes">
+          <button id="btn-quiz-explicar" class="botao primario" type="button">O tutor explica as que errei</button>
+          <button id="btn-quiz-outro" class="botao" type="button">Fazer outro</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- o cronômetro de foco (pomodoro): pelo relógio do aparelho, como o modo treino -->
+    <section id="painel-foco" class="painel" role="tabpanel" aria-labelledby="aba-foco" hidden>
+      <h2 class="so-leitor">Cronômetro de foco</h2>
+      <div id="foco-palco" class="foco-palco" data-fase="foco">
+        <p id="foco-fase" class="foco-fase">Foco</p>
+        <p id="foco-tempo" class="foco-tempo" role="timer" aria-live="off">25:00</p>
+        <div class="foco-barra" aria-hidden="true"><div id="foco-barra" class="foco-barra-trecho"></div></div>
+        <p id="foco-ciclo" class="foco-ciclo"></p>
+      </div>
+      <div class="botoes centro">
+        <button id="btn-foco" class="botao primario grande" type="button">Começar</button>
+        <button id="btn-foco-pular" class="botao" type="button">Pular esta parte</button>
+        <button id="btn-foco-zerar" class="botao" type="button">Zerar</button>
+      </div>
+      <p id="foco-hoje" class="explica centro"></p>
+      <details id="foco-ajustes" class="cartao ajustes">
+        <summary>Ajustar os tempos</summary>
+        <div class="campos">
+          <label class="campo">Foco (min)<input id="foco-min" type="number" min="5" max="90" step="1" inputmode="numeric"></label>
+          <label class="campo">Pausa (min)<input id="pausa-min" type="number" min="1" max="30" step="1" inputmode="numeric"></label>
+          <label class="campo">Pausa longa (min)<input id="longa-min" type="number" min="5" max="60" step="1" inputmode="numeric"></label>
+          <label class="campo">Focos até a longa<input id="ciclos-n" type="number" min="2" max="8" step="1" inputmode="numeric"></label>
+        </div>
+        <label class="interruptor"><input id="foco-som" type="checkbox" checked> Som no fim de cada parte</label>
+        <p id="foco-ajuste-dica" class="explica pequeno">O padrão é 25 minutos de foco e 5 de pausa, com uma pausa longa a cada 4 focos.</p>
+      </details>
+    </section>
+
+    <!-- o progresso: a sequência, os dias, o plano até a prova e os quizzes -->
+    <section id="painel-progresso" class="painel" role="tabpanel" aria-labelledby="aba-progresso" hidden>
+      <section class="cartao" aria-labelledby="t-numeros">
+        <h2 id="t-numeros" class="cartao-titulo">O seu estudo</h2>
+        <dl id="numeros" class="numeros"></dl>
+        <h3 class="sub">Os últimos 14 dias</h3>
+        <ol id="dias" class="dias"></ol>
+      </section>
+      <section class="cartao" aria-labelledby="t-plano">
+        <h2 id="t-plano" class="cartao-titulo">Plano até a prova</h2>
+        <div id="plano-mostrado" hidden>
+          <p id="plano-hoje" class="plano-hoje"></p>
+          <ol id="plano-dias" class="plano-dias"></ol>
+          <div class="botoes">
+            <button id="btn-plano-outro" class="botao" type="button">Fazer outro plano</button>
+            <button id="btn-plano-apagar" class="botao perigo" type="button">Apagar o plano</button>
+          </div>
+        </div>
+        <form id="form-plano">
+          <p class="explica">A data da prova e os assuntos (um por linha, na ordem em que quer estudar). O plano reparte os dias, revisa cada assunto 1, 3 e 7 dias depois e deixa a véspera para a revisão geral e o simulado.</p>
+          <div class="campos">
+            <label class="campo">Data da prova<input id="plano-prova" type="date"></label>
+            <label class="campo">Minutos por dia<input id="plano-minutos" type="number" min="10" max="240" step="5" value="40" inputmode="numeric"></label>
+          </div>
+          <label class="campo">Os assuntos (um por linha)<textarea id="plano-assuntos" rows="4" maxlength="4000"></textarea></label>
+          <div class="botoes"><button id="btn-plano" class="botao primario" type="submit">Montar o plano</button><button id="btn-plano-cancelar" class="botao" type="button" hidden>Cancelar</button></div>
+          <p id="plano-erro" class="erro" role="alert" hidden></p>
+        </form>
+      </section>
+      <section class="cartao" aria-labelledby="t-historico">
+        <h2 id="t-historico" class="cartao-titulo">Quizzes feitos</h2>
+        <p id="historico-vazio" class="explica">Nenhum ainda.</p>
+        <ul id="historico" class="historico"></ul>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="dlg-nivel" class="dialogo" aria-labelledby="t-dlg-nivel">
+    <form method="dialog">
+      <h2 id="t-dlg-nivel" class="cartao-titulo">O seu nível</h2>
+      <p class="explica pequeno">O tutor explica do jeito de quem está estudando: palavras, exemplos e o tipo de exercício.</p>
+      <label class="campo">Quem está estudando<select id="nivel"></select></label>
+      <label class="campo">Matéria ou assunto (opcional)<input id="materia" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: Matemática, Inglês, ENEM"></label>
+      <div class="botoes">
+        <button class="botao" value="" type="submit">Cancelar</button>
+        <button class="botao primario" value="salvar" type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-baralho" class="dialogo" aria-labelledby="t-dlg-baralho">
+    <form method="dialog">
+      <h2 id="t-dlg-baralho" class="cartao-titulo">Novo baralho</h2>
+      <label class="campo">Nome (o assunto)<input id="baralho-nome" type="text" maxlength="80" autocomplete="off" placeholder="Ex.: Verbos irregulares"></label>
+      <label class="campo">Matéria (opcional)<input id="baralho-materia" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: Inglês"></label>
+      <p id="baralho-dica" class="explica pequeno" hidden>O nome de um baralho que já existe junta os cartões nele (sem repetir os que já estão lá).</p>
+      <p id="baralho-erro" class="erro" role="alert" hidden></p>
+      <div class="botoes">
+        <button class="botao" value="" type="submit">Cancelar</button>
+        <button class="botao primario" value="salvar" type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-confirmar" class="dialogo" aria-labelledby="dlg-confirmar-texto">
+    <form method="dialog">
+      <p id="dlg-confirmar-texto"></p>
+      <div class="botoes">
+        <button class="botao" value="nao" type="submit">Cancelar</button>
+        <button id="dlg-confirmar-sim" class="botao primario" value="sim" type="submit">Sim</button>
+      </div>
+    </form>
+  </dialog>
+
+  <section id="ia" class="painel-ia" aria-labelledby="ia-titulo" hidden>
+    <header class="ia-topo">
+      <h2 id="ia-titulo" class="ia-titulo">Tutor (IA)</h2>
+      <span class="ia-dica">vê o que está aberto</span>
+      <button id="btn-fechar-ia" class="botao icone" type="button" title="Fechar o tutor" aria-label="Fechar o tutor">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <ul id="ia-lista" class="ia-lista" aria-live="polite"></ul>
+    <div id="ia-chips" class="ia-chips">
+      <button class="chip" type="button" data-pedido="Me explique este assunto do começo, no meu nível, em passos pequenos, e confira se entendi com uma pergunta de cada vez.">Explicar</button>
+      <button class="chip" type="button" data-pedido="Me faça perguntas sobre o que estou estudando, uma de cada vez, e corrija com calma.">Me pergunte</button>
+      <button class="chip" type="button" data-pedido="Crie cartões de revisão sobre o que estamos estudando (ou sobre a matéria que escolhi), com perguntas curtas e respostas certas.">Criar cartões</button>
+      <button class="chip" type="button" data-pedido="Monte um quiz de 5 perguntas de múltipla escolha sobre a matéria, no meu nível, com a explicação de cada uma.">Quiz</button>
+      <button class="chip" type="button" data-pedido="Quero um plano de estudo até a minha prova. Pergunte a data e os assuntos que caem.">Plano até a prova</button>
+    </div>
+    <form id="ia-form" class="ia-form">
+      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Pergunte ao tutor…" aria-label="Pergunta para o tutor"></textarea>
+      <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
+    </form>
+  </section>
+</div>
+<script src="/comum.js"></script>
+<script src="/estudo-nucleo.js"></script>
+<script src="/estudo.js"></script>
+</body>
+</html>

@@ -53,6 +53,32 @@ async function subirSite(t) {
   return s;
 }
 
+// v0.87.0: um estado do modo de estudo (dois baralhos com cartões para hoje, um plano até a prova e dias estudados)
+const hojeLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const maisDias = (dia, n) => { const d = new Date(`${dia}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const ESTUDO_EXEMPLO = JSON.stringify((() => {
+  const hoje = hojeLocal();
+  const cartao = (i, frente, verso) => ({ id: `c${i}`, frente, verso, caixa: i % 3, proxima: hoje, acertos: i % 2, erros: i % 3 });
+  return {
+    nivel: 'medio', materia: 'Física',
+    baralhos: [
+      { id: 'b1', nome: 'Leis de Newton', materia: 'Física', criado: maisDias(hoje, -5), cartoes: [
+        cartao(1, 'O que diz a 1ª lei de Newton?', 'Um corpo fica parado ou em movimento retilíneo uniforme se a força resultante for zero (inércia).'),
+        cartao(2, 'Fórmula da 2ª lei', 'F = m · a'),
+        cartao(3, 'O que diz a 3ª lei?', 'Toda ação tem uma reação de mesma intensidade e sentido oposto.'),
+        cartao(4, 'Unidade de força no SI', 'newton (N)'),
+      ] },
+      { id: 'b2', nome: 'Energia', materia: 'Física', criado: maisDias(hoje, -3), cartoes: [
+        cartao(5, 'Energia cinética', 'Ec = m · v² / 2'),
+        cartao(6, 'Energia potencial gravitacional', 'Ep = m · g · h'),
+      ] },
+    ],
+    dias: { [maisDias(hoje, -2)]: { cartoes: 12, acertos: 9, foco: 50, quizzes: 1 }, [maisDias(hoje, -1)]: { cartoes: 8, acertos: 7, foco: 25, quizzes: 0 } },
+    historico: [],
+    plano: { criado: hoje, prova: maisDias(hoje, 6), assuntos: ['Leis de Newton', 'Energia'], minutos: 45 },
+  };
+})());
+
 // cada estado: a página e o que fazer nela (ses = a sessão de tests/auditoriaPagina.js; tela = a tela emulada)
 const clicar = (seletor) => `document.querySelector(${JSON.stringify(seletor)}).click()`;
 const ESTADOS = [
@@ -110,6 +136,55 @@ const ESTADOS = [
     await ses.esperar('document.querySelectorAll("#ef-ideias .chip").length > 3');
     await ses.js(clicar('#ef-ideias .chip'));
     await ses.esperar('!document.getElementById("ef-resultado").hidden', 30000);
+  }],
+  // v0.87.0: o modo de estudo — a revisão com o verso à mostra, um quiz no meio, o foco rodando, o progresso com o plano
+  // e o painel do tutor aberto (o estado entra pelo gancho de teste da página, passando pelo validador)
+  ['/estudo', 'uma revisão com o verso à mostra', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#btn-revisar-tudo'));
+    await ses.esperar('!document.getElementById("vista-revisao").hidden');
+    await ses.js(clicar('#btn-virar'));
+    await ses.esperar('!document.getElementById("rev-notas").hidden');
+  }],
+  ['/estudo', 'um quiz respondido', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#aba-quiz'));
+    await ses.js(`document.getElementById('form-quiz-cartoes').requestSubmit()`);
+    await ses.esperar('document.querySelectorAll("#quiz-opcoes .opcao").length >= 2');
+    await ses.js(clicar('#quiz-opcoes .opcao'));
+    await ses.esperar('!document.getElementById("quiz-retorno").hidden');
+  }],
+  ['/estudo', 'o foco rodando', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(clicar('#aba-foco'));
+    await ses.js(clicar('#btn-foco'));
+    await ses.esperar('/Pausar/.test(document.getElementById("btn-foco").textContent)');
+  }],
+  ['/estudo', 'o progresso com o plano', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#aba-progresso'));
+    await ses.esperar('!document.getElementById("plano-mostrado").hidden');
+  }],
+  // a cópia do que não abriu (o guardado estragado que a página pôs à parte): o aviso com "Baixar a cópia"
+  ['/estudo', 'a cópia do que não abriu', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`(() => { localStorage.setItem('gemini-code-estudo-estragado', '{"baralhos": [estragado'); window.__estudo.trocarAba('cartoes'); })()`);
+    await ses.esperar('!document.getElementById("copia").hidden');
+  }],
+  ['/estudo', 'o tutor aberto', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(clicar('#btn-ia'));
+    await ses.esperar('!document.getElementById("ia").hidden');
+  }],
+  ['/chat', 'o modo de estudo ligado', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-estudo").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-estudo'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-estudo[open]"))');
+    await ses.js(`(() => { document.getElementById('estudo-nivel').value = 'medio'; document.getElementById('estudo-materia').value = 'Física'; document.querySelector('#dlg-estudo button[value="ligar"]').click(); })()`);
+    await ses.esperar('!document.getElementById("estudo-faixa").hidden');
   }],
   ['/automacoes', 'os modelos', async (ses) => { await ses.js(clicar('#btn-nova')); await ses.esperar('Boolean(document.querySelector("#dlg-nova[open]"))'); }],
   ['/automacoes', 'um modelo aberto com um nó escolhido', async (ses) => {

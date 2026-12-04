@@ -146,6 +146,11 @@ function sdTrapezio(x, y, y0, y1, w0, w1) {
   return Math.max((Math.abs(x) - (w0 + (w1 - w0) * t)) / k, y0 - y, y - y1);
 }
 
+/** Um losango centrado na origem, com meias diagonais `a` (deitada) e `b` (em pé): a distância até o lado mais perto. */
+function sdLosango(x, y, a, b) {
+  return (Math.abs(x) / a + Math.abs(y) / b - 1) * (a * b) / Math.hypot(a, b);
+}
+
 const BRANCO = [248, 250, 252];
 const CIANO = [103, 232, 249];
 const VIOLETA_ESCURO = [91, 33, 182];
@@ -212,6 +217,17 @@ const SIMBOLOS = Object.freeze({
     { forma: (u, v) => Math.min(sdCaixa(u, v, -0.4, -0.7, 0.075, 0.17, 0.06), sdCaixa(u, v, 0.4, -0.7, 0.075, 0.17, 0.06)), cor: [226, 232, 240] },
     { forma: (u, v) => Math.min(sdSegmento(u, v, -0.36, 0.26, -0.1, 0.5, 0.16), sdSegmento(u, v, -0.1, 0.5, 0.38, -0.02, 0.16)), cor: [22, 163, 74] },
   ],
+  // v0.87.0: o modo de estudo — o capelo de formatura (a copa, o tampo em losango e a borla dourada) num disco verde
+  estudo: [
+    { forma: (u, v) => sdCirculo(u, v, 0, 0, 0.96), cor: (u, v) => [misturar(16, 4, (v + 1) / 2), misturar(185, 120, (v + 1) / 2), misturar(129, 87, (v + 1) / 2)] },
+    { forma: (u, v) => sdTrapezio(u, v, -0.12, 0.4, 0.46, 0.4) - 0.04, cor: [30, 41, 59] },
+    { forma: (u, v) => sdLosango(u, v + 0.2, 0.92, 0.4), cor: NOITE },
+    {
+      forma: (u, v) => Math.min(sdSegmento(u, v, 0, -0.2, 0.62, 0.02, 0.07), sdSegmento(u, v, 0.62, 0.02, 0.62, 0.4, 0.07),
+        sdTrapezio(u - 0.62, v, 0.34, 0.64, 0.05, 0.13), sdCirculo(u, v, 0, -0.2, 0.08)),
+      cor: OURO,
+    },
+  ],
 });
 
 /** RGBA de um ícone de símbolo n x n. */
@@ -249,7 +265,7 @@ function desenharSimbolo(tipo, n, { mascaravel = false } = {}) {
   return px;
 }
 
-/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0), 'musica' (v0.67.0) ou 'dia' (v0.69.0). */
+/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0), 'musica' (v0.67.0), 'dia' (v0.69.0) ou 'estudo' (v0.87.0). */
 function iconeDe(tipo, n, { mascaravel = false } = {}) {
   if (tipo === 'esfera') return icone(n, { mascaravel });
   const chave = `${tipo}:${n}:${mascaravel}`;

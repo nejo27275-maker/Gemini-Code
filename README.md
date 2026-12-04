@@ -61,6 +61,9 @@ qualquer PC/Linux com Node.js.
     também cria imagens no formato das redes.
 - **Modo até terminar** (v0.52.0): o agente trabalha sozinho até a tarefa estar pronta, sem parar para perguntar "posso
   continuar?". Liga pelo botão do site, por `/ate-terminar` no chat ou por `run --ate-terminar`.
+- **Modo de estudo** (v0.87.0): `gemini-code estudo` abre a página com cartões de revisão espaçada, quiz, foco
+  (pomodoro), o progresso e o plano até a prova. A IA vira um tutor que ensina passo a passo no seu nível (botão com o
+  chapéu no chat, `/estudo` no terminal, ou o aliado "professor"). Veja `docs/ESTUDO.md`.
 - **Treinador de futebol** (v0.52.0): `gemini-code futebol aliado` cria o aliado "treinador". Ele monta treinos por
   categoria, planeja a semana até o jogo, controla a carga, desenha a formação e corta os lances do vídeo. Veja
   `docs/FUTEBOL.md`.
@@ -104,6 +107,30 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## Modo de estudo: a IA vira professor particular — v0.87.0
+
+```bash
+gemini-code estudo                           # a página: cartões, quiz, foco, progresso e o tutor
+gemini-code estudo plano --prova 10/12 --assuntos "Frações, Porcentagem"   # o plano até a prova, sem IA
+gemini-code estudo aliado                    # o aliado "professor"
+```
+
+- **O tutor:** com o modo de estudo ligado, a IA explica passo a passo no seu nível (do 1º ano à faculdade, ENEM e
+  concurso), confere com uma pergunta por vez e, num exercício, dá dicas antes da resposta.
+  - Ele não escreve o trabalho inteiro para você entregar nem responde uma prova que está acontecendo.
+  - Liga pelo botão com o chapéu no chat do site, por `/estudo enem Física` no chat do terminal, ou pelo aliado
+    "professor".
+- **Cartões que voltam no dia certo:** revisão espaçada (as caixas de Leitner: 1, 2, 4, 8, 16 e 32 dias), até 20 novos
+  por dia, com atalhos de teclado. Escreva, cole vários de uma vez, importe um .csv ou peça ao tutor.
+- **Quiz:** dos seus próprios cartões (sem IA) ou feito pelo tutor, corrigido na hora com a explicação.
+- **Foco (pomodoro):** 25 e 5 minutos por padrão, pelo relógio do aparelho (recarregar não perde o lugar).
+- **Progresso e o plano até a prova:** dias seguidos, minutos de foco, cartões dominados e um plano dia a dia com as
+  datas certas (aprender, revisar depois de 1, 3 e 7 dias, simulado na véspera).
+- **Os seus dados ficam no navegador:** nada vai para a internet, e só o tutor recebe um resumo do que está aberto,
+  quando você pergunta. Com o app instalado, a página funciona até com o gemini-code desligado (menos o tutor). Se o
+  que estava guardado não abrir, a página guarda uma cópia à parte e oferece **Baixar a cópia**.
+- Guia: `docs/ESTUDO.md`.
 
 ## A aba Efeitos do estúdio e mais sons — v0.86.0
 

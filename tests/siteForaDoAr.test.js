@@ -29,13 +29,14 @@ const CHROME = acharNavegador();
 const pular = CHROME ? false : 'nenhum Chrome/Chromium instalado';
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
-// o comando que cada página mostra (COMANDO_DA_PAGINA em src/site/publico/comum.js); o xadrez e a música não precisam
+// o comando que cada página mostra (COMANDO_DA_PAGINA em src/site/publico/comum.js); o xadrez, a música e o estudo
+// (v0.87.0: cartões, quiz e foco no navegador) não precisam
 const COMANDO = Object.freeze({
   '/': 'gemini-code site --abrir', '/chat': 'gemini-code site --abrir', '/plugins': 'gemini-code site --abrir', '/chaves': 'gemini-code chaves',
   '/dia': 'gemini-code dia', '/design': 'gemini-code design', '/biblia': 'gemini-code biblia', '/treino': 'gemini-code treino',
   '/automacoes': 'gemini-code automacao',
 });
-const SEM_SERVIDOR = ['/xadrez', '/musica'];
+const SEM_SERVIDOR = ['/xadrez', '/musica', '/estudo'];
 const INGLES = /Failed to fetch|NetworkError|network error|TypeError|HTTP 401|Load failed/;
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 

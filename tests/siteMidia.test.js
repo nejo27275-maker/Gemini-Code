@@ -338,7 +338,8 @@ test('ferramenta "video" ligada nesta execução: entra no chat comum, nunca ala
   // nem roda) pela página de automações
   // v0.66.0: + o futebol e a academia, pela página do modo treino (montam treinos e leem o registro; nada sensível)
   // v0.67.0: e a "musica" pelo estúdio de música
-  assert.deepEqual(tools.LIGAVEIS_NA_SESSAO, ['video', 'design', 'xadrez', 'biblia', 'automacao', 'futebol', 'academia', 'musica']);
+  // v0.87.0: e o "estudo" pela página do modo de estudo, pelo botão Estudo do chat e pelo /estudo (só propõe)
+  assert.deepEqual(tools.LIGAVEIS_NA_SESSAO, ['video', 'design', 'xadrez', 'biblia', 'automacao', 'futebol', 'academia', 'musica', 'estudo']);
 });
 
 // ---------------------------------------------------------------------------

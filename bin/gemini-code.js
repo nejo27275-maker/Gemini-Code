@@ -202,6 +202,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code futebol treino|semana|carga|prancheta|aliado   O treinador de futebol: treinos, semana até o jogo, carga e prancheta
   gemini-code treino [registrar|carga|lista|apagar]   Modo treino: o treino no campo (cronômetro, apito, voz) e a carga do time
   gemini-code musica [compor|analisar|teoria|acorde|exportar]   Estúdio de música: compor, copiar um instrumento, ver um áudio
+  gemini-code estudo [plano|niveis|aliado]     Modo de estudo: cartões com revisão espaçada, quiz, foco (pomodoro) e um tutor
   gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
   gemini-code google configurar|entrar|status|sair|hoje|emails|email|agenda|evento|tarefas|arquivos|arquivo   O Gmail, a Agenda, as Tarefas e o Drive do Google (só leitura)
   gemini-code dia                              "Meu dia" no navegador: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos
@@ -305,6 +306,8 @@ Comandos disponíveis no chat:
   /ate-terminar [on|off]  modo até terminar: o agente continua sozinho até a tarefa estar feita (Ctrl+C ainda para)
   /ultra [on|off]         modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, gasta mais cota)
   /melhorar [on|off]      melhora cada pedido antes de ir para a IA (o seu original vai junto e sempre vale)
+  /estudo [nível] [matéria]  modo de estudo: a IA vira um tutor (passo a passo, no seu nível, sem entregar a resposta
+                     de cara; cartões, quiz e plano até a prova); /estudo off desliga, /estudo niveis lista os níveis
   /workflows         lista os workflows salvos que o agente pode acionar sozinho (run_workflow)
   /workflows rodar <nome> [var=valor ...]   roda um workflow direto, sem o modelo escolher
   /workflows validar <nome>                 confere o workflow sem rodar (erros e avisos)
@@ -422,6 +425,9 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   let ultra = false; // v0.73.0: o modo Ultra (src/ultra.js)
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): começa como a config diz (ligado por padrão)
   let melhorarPedidos = require('../src/melhorarPedido').ligado(loadConfig());
+  // v0.87.0: o modo de estudo (src/estudo/terminal.js): { nivel, materia } ligado, null desligado; vale só neste chat
+  let estudoNoChat = null;
+  let ultimoEstudo = null;
   stepApproval.configurar({ ativo: loadConfig().confirmarEscrita === true, perguntar: (q) => (fechado ? Promise.resolve('n') : require('../src/ui/prompt').ask(q)) });
   // v0.49.2: Ctrl+D no "você>" (fim da entrada) sai pelo encerrarComLimpeza. Antes só marcava `fechado`: com um
   // servidor MCP vivo o processo ficava pendurado para sempre. Com uma mensagem a caminho (entrada por pipe, colagem),
@@ -562,6 +568,16 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         ? 'Melhorar o pedido LIGADO: cada pedido fica mais claro antes de ir para a IA (o seu original vai junto e sempre vale).\n'
         : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.\n'));
       return ask();
+    }
+    {
+      // v0.87.0: /estudo — a IA vira um tutor (a mesma instrução do site; a ferramenta "estudo" fica ligada nesta sessão)
+      const e = require('../src/estudo/terminal').interpretar(cmd, { atual: estudoNoChat, ultimo: ultimoEstudo });
+      if (e) {
+        estudoNoChat = e.estudo;
+        if (estudoNoChat) { ultimoEstudo = estudoNoChat; require('../src/tools').ligarNaSessao('estudo'); }
+        console.log(chalk.dim(`${paraTerminal(e.aviso)}\n`));
+        return ask();
+      }
     }
     if (cmd === '/ultra' || cmd.startsWith('/ultra ')) {
       const arg = cmd.slice('/ultra'.length).trim().toLowerCase();
@@ -863,7 +879,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     try {
       // Com agente pessoal: instruções, memória, trechos do conhecimento, ferramentas e modelo dele; o modo
       // plano só restringe (interseção das ferramentas). O modelo do agente, se definido, vale sobre o /model.
-      const restricao = planMode.opcoes(modoPlano);
+      const restricao = require('../src/estudo/terminal').opcoes(planMode.opcoes(modoPlano), estudoNoChat); // v0.87.0: + o tutor
       const turno = agenteDoTurno ? personalAgents.prepararTurno(aliadosStore, agenteDoTurno, textoEnviado, { restricao }) : null;
       // v0.46.0: aliado de saúde — aviso de emergência por regras fixas, antes da resposta da IA
       if (turno && turno.alerta) console.log(chalk.red(`\n${turno.alerta}`));
@@ -948,7 +964,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     if (rw) console.log(chalk.dim(`(${rw.arquivos} arquivo(s) gravado(s) neste turno — /rewind desfaz)\n`));
     ask();
   };
-  const rotulo = () => [agenteAtivo && agenteAtivo.name, modoPlano && 'plano', ateTerminar && !modoPlano && 'até terminar'].filter(Boolean).join(' · ');
+  const rotulo = () => [agenteAtivo && agenteAtivo.name, modoPlano && 'plano', ateTerminar && !modoPlano && 'até terminar', estudoNoChat && 'estudo'].filter(Boolean).join(' · ');
   const ask = () => {
     if (fechado) return encerrarComLimpeza();
     noPrompt = true;
@@ -978,6 +994,8 @@ const COMANDOS_BIBLIA = new Set(['biblia', 'bíblia', 'bible']);
 const COMANDOS_AUTOMACAO = new Set(['automacao', 'automacoes', 'automação', 'automações', 'nodes', 'fluxos']);
 // v0.66.0: do modo treino, só a página (onde a IA ajuda) usa a chave; registrar, carga, lista e apagar não
 const COMANDOS_TREINO = new Set(['treino', 'treinos', 'training']);
+// v0.87.0: do modo de estudo, só a página (onde o tutor conversa) usa a chave; plano, niveis e aliado não
+const COMANDOS_ESTUDO = new Set(['estudo', 'estudar', 'study']);
 // v0.67.0: do estúdio de música, só a página (onde a IA compõe) usa a chave; compor, analisar, teoria e exportar não
 const COMANDOS_MUSICA = new Set(['musica', 'música', 'music', 'estudio', 'estúdio']);
 // v0.85.0: o que o "media" faz no aparelho (música e efeito sintetizados, edição e holograma pelo FFmpeg): não usa a
@@ -998,6 +1016,7 @@ async function garantirDesbloqueio() {
   if (COMANDOS_AUTOMACAO.has(cmd) && !xadrezUsaModelo() && rest[0] !== 'rodar') return;
   if (COMANDOS_TREINO.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_MUSICA.has(cmd) && !xadrezUsaModelo()) return;
+  if (COMANDOS_ESTUDO.has(cmd) && !xadrezUsaModelo()) return;
   if (cmd === 'media' && MEDIA_LOCAL.has(rest[0])) return;
   const cfg = loadConfig();
   if (!security.isLocked(cfg) || security.getSessionApiKey()) return;
@@ -1580,6 +1599,30 @@ async function main() {
         return;
       }
       const r = await require('../src/musicaCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'estudo':
+    case 'estudar':
+    case 'study': {
+      // v0.87.0: o modo de estudo (src/estudoCommands.js). Sem subcomando, abre a página no navegador.
+      if (xadrezUsaModelo()) {
+        const args = rest[0] === 'abrir' ? rest.slice(1) : rest;
+        let porta = 8765;
+        let semAbrir = false;
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '--sem-abrir') semAbrir = true;
+          else if (args[i] === '--porta' && i + 1 < args.length) porta = Number(args[++i]);
+          else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(args[i]))}. Veja: gemini-code estudo ajuda`)); process.exitCode = 1; return; }
+        }
+        if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/estudo', porta, abrir: !semAbrir, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      const r = await require('../src/estudoCommands').executar(rest);
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
       return;

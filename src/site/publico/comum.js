@@ -38,6 +38,7 @@
   const COMANDO_DA_PAGINA = Object.freeze({
     '/xadrez': 'gemini-code xadrez', '/biblia': 'gemini-code biblia', '/automacoes': 'gemini-code automacao', '/dia': 'gemini-code dia',
     '/chaves': 'gemini-code chaves', '/treino': 'gemini-code treino', '/musica': 'gemini-code musica', '/design': 'gemini-code design',
+    '/estudo': 'gemini-code estudo',
   });
   const SEM_SERVIDOR = 'sem conexão com o gemini-code (o Termux com o site foi fechado?)';
   const CAIU_NO_MEIO = 'a conexão com o gemini-code caiu no meio da resposta (o Termux foi fechado?)';

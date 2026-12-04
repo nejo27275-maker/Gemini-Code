@@ -92,6 +92,18 @@ async function modeloFalso(t) {
         res.end('data: [DONE]\n\n');
         return;
       }
+      // v0.87.0: o /estudo: o pedido leva a instrução do tutor (no nível e na matéria escolhidos) e a ferramenta "estudo"
+      if (ultima.role === 'user' && String(ultima.content || '') === 'estuda-comigo') {
+        const sistema = String((msgs[0] && msgs[0].role === 'system' && msgs[0].content) || '');
+        const nomes = (JSON.parse(corpo || '{}').tools || []).map((x) => x && x.function && x.function.name);
+        const nivel = /Nível: ([^.]+)\./.exec(sistema);
+        eventos.push(sistema.includes('MODO DE ESTUDO LIGADO')
+          ? `tutor (${nivel ? nivel[1] : '?'}${sistema.includes('"Física"') ? ', Física' : ''})${nomes.includes('estudo') ? ' com a ferramenta estudo' : ''}`
+          : 'sem o tutor');
+        ev({ choices: [{ delta: { content: 'tutor pronto' } }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       if (ultima.role === 'user' && String(ultima.content || '') === 'oi de novo') {
         eventos.push(`respondeu com ${msgs.filter((m) => m.role === 'user').length} fala(s) na conversa`);
         ev({ choices: [{ delta: { content: 'olá de novo' } }] });
@@ -356,6 +368,23 @@ test('chat no terminal: a IA pede duas chaves — uma pergunta escondida por cha
   assert.deepEqual(modelo.eventos, ['pediu as chaves', 'guardou (e não deu a do Stripe)'], 'o modelo soube só o que foi guardado');
   const tela = chat.tela();
   assert.ok(!tela.includes(SENHA_DB) && !tela.includes(encodeURIComponent(SENHA_DB)), 'a chave não apareceu na tela');
+  chat.escrever('\x04');
+  assert.equal(await chat.esperarSair(5000), true);
+});
+
+test('chat no terminal: /estudo liga o tutor no nível e na matéria pedidos (a instrução e a ferramenta "estudo"); /estudo off desliga (v0.87.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta);
+  let pos = await chat.esperar(/você> /, 20000);
+  chat.escrever('/estudo enem Física\r');
+  pos = await chat.esperar(/Modo de estudo LIGADO \(Ensino médio, ENEM e vestibular · Física\)[\s\S]*você \[estudo\]> /, 10000, pos);
+  chat.escrever('estuda-comigo\r');
+  pos = await chat.esperar(/tutor pronto[\s\S]*você \[estudo\]> /, 15000, pos);
+  chat.escrever('/estudo off\r');
+  pos = await chat.esperar(/Modo de estudo desligado[\s\S]*você> /, 10000, pos);
+  chat.escrever('estuda-comigo\r');
+  await chat.esperar(/tutor pronto[\s\S]*você> /, 15000, pos);
+  assert.deepEqual(modelo.eventos, ['tutor (Ensino médio, ENEM e vestibular, Física) com a ferramenta estudo', 'sem o tutor']);
   chat.escrever('\x04');
   assert.equal(await chat.esperarSair(5000), true);
 });

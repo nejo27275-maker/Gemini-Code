@@ -1,3 +1,65 @@
+## 0.87.0 — o modo de estudo: a IA vira professor particular
+
+Você pediu para melhorar ainda mais e pôr o modo de estudo. O CI da v0.86.0 terminou todo verde. Desta vez veio o modo
+de estudo: a IA ensina passo a passo, no seu nível, e uma página nova traz cartões que voltam no dia certo, quiz, um
+cronômetro de foco e o plano até a prova.
+
+- **O tutor:**
+  - explica passo a passo, no seu nível, com um exemplo e uma pergunta por vez, e espera a sua resposta;
+  - num exercício, dá uma dica, depois outra mais forte, e só então a resolução, com um exercício parecido para você
+    fazer sozinho;
+  - no fim de cada assunto, um mini-quiz e um resumo;
+  - não escreve o trabalho valendo nota para você entregar como seu, nem responde uma prova que está acontecendo;
+  - seis níveis (anos iniciais, anos finais, médio e ENEM, superior, concurso e livre) e a sua matéria.
+- **Onde ligar:**
+  - no chat do site, o botão com o chapéu: ele pergunta o nível e a matéria, e uma faixa mostra o modo, com
+    **Mudar** e **Desligar**;
+  - no chat do terminal, `/estudo` (`/estudo enem Física`, `/estudo off`);
+  - na página do estudo, o botão **Tutor**;
+  - no aliado "professor" (`gemini-code estudo aliado`).
+- **A página do estudo** (`gemini-code estudo`, o ☰ do chat › Estudo, o atalho "Gemini Estudo" ou o app instalado):
+  - **cartões com revisão espaçada:** as caixas de Leitner (1, 2, 4, 8, 16 e 32 dias), até 20 cartões novos por dia, o
+    **Hoje** com todos os baralhos, colar vários de uma vez e revisar pelo teclado (espaço vira; 1, 2 e 3 dão a nota);
+  - **quiz:** dos seus cartões, sem IA, ou feito pelo tutor;
+  - **foco:** o pomodoro conta pelo relógio do aparelho (recarregar não perde o lugar), para no fim de cada parte com
+    três notas e anota os minutos do dia;
+  - **progresso:** os dias seguidos, o foco, os cartões dominados, os quizzes e o plano até a prova, com as datas
+    certas;
+  - **exportar e importar:** a cópia inteira, uma lista, um .txt, um .tsv ou um .csv de planilha;
+  - **o tutor ao lado:** ele vê o que está aberto. Um cartão que você ainda não virou leva a instrução de dar só dica;
+  - **sem o servidor:** com o app instalado, cartões, quiz, foco e progresso funcionam com o gemini-code desligado.
+    Só o tutor precisa dele.
+- **Os seus dados ficam no navegador:** nada vai para o servidor. O tutor recebe só o resumo do que está aberto,
+  quando você pergunta. Se o que estava guardado não abrir, a página guarda uma cópia à parte e oferece **Baixar a
+  cópia**.
+- **A ferramenta `estudo` só propõe:** os cartões, o quiz e o plano aparecem com botões (**Guardar 2 cartões**,
+  **Fazer o quiz**, **Guardar o plano**), e guardar é sempre você. No chat do site, os cartões vêm com **Guardar no modo de
+  estudo** e, depois, **Revisar agora**. No terminal, a lista para colar. Em Plugins, "Modo de estudo".
+- **No terminal, sem IA:** `gemini-code estudo plano --prova 10/12 --assuntos "Frações, Porcentagem"` monta o plano, e
+  `gemini-code estudo niveis` mostra os níveis.
+- **`gemini-code aliados ver` mostrava "undefined"** no lugar da descrição de 8 presets (telefone, secretaria, jogo,
+  reversa, proteção, design, xadrez e Bíblia). Agora cada preset tem a sua, e um teste confere todos.
+- **Escrever e rodar o teste no navegador achou cinco coisas na página nova, já corrigidas:**
+  - o fim da revisão dizia que os errados voltavam hoje, até o que você errou e depois acertou (esse já tinha subido
+    de caixa). Agora só fica para hoje o que terminou em **Errei**;
+  - um "Guardei..." cobria o aviso de que o navegador não guardou (sem espaço, ou com o guardado estragado);
+  - importar uma lista com o nome de um baralho que já existe era recusado. Agora junta nele, sem repetir;
+  - no primeiro meio segundo do foco, os tempos ainda mudavam, e a parte que corria ficava com o fim antigo;
+  - a cópia do que não abriu não tinha como sair do navegador.
+- **Os testes:**
+  - o núcleo (`tests/estudo.test.js`, 15): a agenda de cada nota, a fila, o quiz dos cartões, o plano, o guardado
+    estragado, os limites e o texto sem caracteres de controle;
+  - o servidor (`tests/estudoSite.test.js`, 8): o contexto conferido (400 antes do modelo), a instrução do tutor, o
+    histórico sem o contexto, os eventos conferidos de novo;
+  - o terminal (`tests/estudoTerminal.test.js`, 6, e o `/estudo` no chat de verdade);
+  - a página num Chromium de verdade (`tests/estudoNavegador.test.js`, 5): a agenda de cada cartão depois de uma
+    revisão pelo teclado, o treino que não mexe nela, o quiz, o foco no celular com a página recarregada, exportar e
+    importar, a cópia do que não abriu, o navegador que não grava, as propostas da ferramenta de verdade e o
+    **Guardar** do chat;
+  - a auditoria das páginas com sete estados novos, o app sem o servidor e o atalho;
+  - 13 defeitos postos de propósito, um por vez (o fim da revisão, os tempos do foco, o "Guardei", a cópia, a agenda, o
+    contexto, as regras do tutor, o cache do app...): os testes pegaram todos.
+
 ## 0.86.0 — a aba Efeitos do estúdio, mais seis sons e o instrumento da melodia
 
 Você pediu para melhorar ainda mais. O CI da v0.85.0 terminou todo verde. Desta vez os efeitos sonoros chegaram ao
