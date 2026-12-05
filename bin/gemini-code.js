@@ -99,9 +99,9 @@ Uso:
   gemini-code doctor                            Diagnóstico local de dependências e provedores
   gemini-code chaves [--porta N] [--sem-abrir]  A página Chaves do site: a chave do Gemini e o app do Google (só de escrita) e "Testar tudo" (v0.73.0)
   gemini-code segredos [guardar NOME|importar .env|rodar -- CMD|mcp|apagar NOME]
+                                                O cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos), cifradas; a IA usa sem ver (v0.75.0)
   gemini-code criptografia criptografar|decifrar ARQUIVO [--saida CAMINHO]
                                                 Protege arquivos no formato GCCRYPT, sem RSA; senha oculta (v1)
-                                                O cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos), cifradas; a IA usa sem ver (v0.75.0)
   gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
                                                 Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
   gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
