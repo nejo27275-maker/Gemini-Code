@@ -21,7 +21,8 @@
     "security:fuzz": "node --test tests/securityAuditFuzz.test.js",
     "media:benchmark": "node scripts/media-benchmark.js",
     "start:web": "node bin/gemini-code.js web",
-    "media:api-smoke": "node scripts/media-api-smoke.js"
+    "media:api-smoke": "node scripts/media-api-smoke.js",
+    "security:dependencies": "node scripts/check-dependencies.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
