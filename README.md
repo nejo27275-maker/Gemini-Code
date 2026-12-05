@@ -6,6 +6,9 @@ qualquer PC/Linux com Node.js.
 
 ## O que tem aqui
 
+- **Criação de modelos 3D** (v0.55.0): ferramenta nativa model3d, com geometria procedural e exportação GLB 2.0, OBJ/MTL ou STL. Basta pedir no chat. Veja docs/MODELOS_3D.md.
+- **Clonagem de voz autorizada** (v0.56.0): ferramenta local voice_clone com Qwen3-TTS Base (0.6B/1.7B), referência de áudio e geração WAV em português. Exige confirmação interativa de voz própria ou autorização documentada; metadados identificam a saída como sintética. Veja docs/CLONAGEM_DE_VOZ.md.
+
 - **Áudio e legendas locais** (v0.54.0): gere fala WAV com espeak-ng/espeak e transcreva áudio/vídeo com Whisper.cpp instalado localmente. O agente também pode queimar legendas automáticas durante a edição.
 - **Godot headless** (v0.54.0): valide, importe, execute e teste projetos com `project.godot`, pedindo confirmação antes de rodar scripts.
 - **Verificação antivírus opcional** (v0.54.0): `security_scan` combina o scanner de segredos com ClamAV quando instalado; nunca afirma garantia absoluta de ausência de malware.
@@ -23,7 +26,8 @@ qualquer PC/Linux com Node.js.
   conta do Google AI Studio/Vertex, então o comando avisa claramente quando
   isso não estiver disponível em vez de travar.
 - **Voz e câmera** (`gemini-code voice ...`): usa o app **Termux:API** para
-  falar, ouvir o microfone e tirar fotos, e manda isso pro agente.
+  falar, ouvir o microfone e tirar fotos, e manda isso pro agente. A clonagem
+  autorizada usa um ambiente Python local com Qwen3-TTS; não é parte do Termux:API.
 - **Skills** (pasta `skills/`, formato `SKILL.md`): boas práticas reutilizáveis
   que o agente consulta quando relevante.
 - **Agentes e workflows** (`agents/`, `workflows/`, comando `agent run`):
@@ -117,6 +121,10 @@ node bin/gemini-code.js chat
 O script pede que `termux-setup-storage` já tenha sido executado e usa o armazenamento compartilhado `Download`. Para usar o arquivo no app Android, compile/instale `mobile/MinhaIA` e escolha **Modelo → Importar outro GGUF**; por segurança, o app copia o modelo para o armazenamento privado, então é necessário espaço adicional.
 
 O modelo GGUF é o mesmo, mas os históricos e as memórias do CLI e do app ainda são independentes. A integração não compila o APK automaticamente nem afirma funcionamento no Galaxy A55 sem build e teste no aparelho. Veja `docs/MINHAIA_INTEGRACAO.md`.
+
+## Clonagem de voz autorizada — v0.56.0
+
+Configure Python 3.12, FFmpeg e o pacote qwen-tts conforme docs/CLONAGEM_DE_VOZ.md. Depois, ligue a ferramenta no chat com `gemini-code config ferramentas-extras voice_clone` ou use `gemini-code voice clone --referencia voz.wav --transcricao "frase exata da gravação" --texto "nova fala" --autorizacao minha_voz`. O comando sempre pede confirmação humana. A voz de outra pessoa só pode ser usada com autorização explícita, informada e documentada para aquele uso. O áudio de referência permanece local; o primeiro uso pode baixar os pesos do modelo. Não use para se passar por alguém, enganar terceiros ou criar declarações falsas atribuídas a outra pessoa.
 
 ## Editar como um profissional: código, vídeo e foto — v0.50.0
 

@@ -106,8 +106,30 @@ const declarations = [
     },
   },
   {
+    name: 'voice_clone',
+    description:
+      'Clona SOMENTE uma voz própria ou uma voz com autorização explícita, informada e documentada do titular. ' +
+      'Requer gravação local de referência, transcrição exata, idioma e confirmação interativa do usuário em toda geração. ' +
+      'Usa Qwen3-TTS Base local; pode baixar pesos de modelo na primeira execução, mas não envia a gravação para API remota. ' +
+      'Não use para fingir ser outra pessoa, atribuir falas falsas, fraude, enganar terceiros ou contornar autenticação por voz. ' +
+      'A saída WAV inclui metadados indicando áudio sintético. A rotina agendada não consegue aprovar o consentimento.',
+    parameters: {
+      type: 'object',
+      properties: {
+        texto: { type: 'string', description: 'Texto a ser falado na voz autorizada.' },
+        referencia_audio: { type: 'string', description: 'Caminho local da gravação de referência (3 a 30 segundos).' },
+        texto_referencia: { type: 'string', description: 'Transcrição exata do que é dito no áudio de referência.' },
+        idioma: { type: 'string', enum: ['Portuguese', 'English', 'Spanish', 'French', 'German', 'Italian', 'Russian', 'Chinese', 'Japanese', 'Korean'], description: 'Idioma do texto gerado; padrão Portuguese.' },
+        saida: { type: 'string', description: 'Caminho de saída WAV; não sobrescreve arquivos.' },
+        modelo: { type: 'string', enum: ['Qwen/Qwen3-TTS-12Hz-0.6B-Base', 'Qwen/Qwen3-TTS-12Hz-1.7B-Base'], description: '0.6B padrão (menos memória) ou 1.7B (mais pesado).' },
+        base_autorizacao: { type: 'string', enum: ['minha_voz', 'permissao_documentada'], description: 'Declare se a gravação é sua voz ou se existe autorização documentada do titular.' },
+      },
+      required: ['texto', 'referencia_audio', 'texto_referencia', 'base_autorizacao'],
+    },
+  },
+  {
     name: 'audio',
-    description: 'Gera um arquivo WAV com fala sintética local (espeak-ng/espeak). Não clona vozes reais. Requer sintetizador instalado.',
+    description: 'Gera WAV sintético local via espeak-ng/espeak. Para voz própria/autorizada, use a ferramenta voice_clone com consentimento confirmado. Requer sintetizador instalado.',
     parameters: {
       type: 'object',
       properties: {
@@ -233,11 +255,51 @@ async function executeVideo(a) {
   return `Slideshow criado: ${path.relative(process.cwd(), r.arquivo) || r.arquivo} (${r.fotos} fotos, ${String(r.segundos).replace('.', ',')} s cada${cores})`;
 }
 
+
+async function executeVoiceClone(a) {
+  const { foraDoProjetoParaConvidado, isSecret } = require('./protectedPaths');
+  if (typeof a.texto !== 'string' || !a.texto.trim()) return 'Erro: informe texto para gerar.';
+  if (typeof a.referencia_audio !== 'string' || !a.referencia_audio.trim()) return 'Erro: informe referencia_audio local.';
+  if (typeof a.texto_referencia !== 'string' || !a.texto_referencia.trim()) return 'Erro: informe texto_referencia com a transcrição exata do áudio.';
+  if (!['minha_voz', 'permissao_documentada'].includes(a.base_autorizacao)) {
+    return 'Erro: base_autorizacao precisa ser minha_voz ou permissao_documentada.';
+  }
+  const referencia = path.resolve(a.referencia_audio);
+  const bloqueio = foraDoProjetoParaConvidado(referencia);
+  if (bloqueio) return bloqueio;
+  if (isSecret(referencia)) return 'Erro: a gravação de referência está em uma pasta privada e não pode ser usada.';
+  const motivo = a.base_autorizacao === 'minha_voz'
+    ? 'Você confirma que a gravação contém a SUA própria voz?'
+    : 'Você confirma que possui autorização explícita, informada e documentada da pessoa titular da voz para esta clonagem e este uso específico?';
+  const confirmacao = await deps.ask(
+    '\n[gemini-code] ' + motivo + ' Confirme também que não vai se passar pela pessoa, criar falas falsas atribuídas a ela, enganar terceiros ou contornar autenticação por voz. ' +
+    'O áudio de referência será processado localmente; o Qwen3-TTS pode baixar os pesos do modelo na primeira execução. (s/n) '
+  );
+  if (!sim(confirmacao)) return 'Clonagem cancelada. Nenhum áudio foi gerado.';
+  const engine = deps.voiceClone || require('../voiceClone');
+  const destino = engine.destinoNovo(a.saida);
+  const bloqueioDestino = foraDoProjetoParaConvidado(destino);
+  if (bloqueioDestino) return bloqueioDestino;
+  const recusaDestino = await require('./protectedPaths').confirmarForaDaArea([destino], { perguntar: deps.ask });
+  if (recusaDestino) return recusaDestino;
+  const r = await engine.gerar({
+    texto: a.texto, referencia, textoReferencia: a.texto_referencia,
+    idioma: a.idioma || 'Portuguese', saida: destino, modelo: a.modelo,
+    baseAutorizacao: a.base_autorizacao, consentimentoConfirmado: true,
+  });
+  require('../midiaGerada').registrar(r.arquivo);
+  return 'Áudio de voz autorizada gerado localmente: ' +
+    path.relative(process.cwd(), r.arquivo) + ' (' + r.bytes + ' bytes). ' +
+    'Metadados de áudio sintético: ' + path.relative(process.cwd(), r.metadados) +
+    '. Não apresente o resultado como gravação autêntica da pessoa.';
+}
+
 async function execute(name, args = {}) {
   const a = args && typeof args === 'object' ? args : {};
   try {
     if (name === 'camera') return await executeCamera(a);
     if (name === 'video') return await executeVideo(a);
+    if (name === 'voice_clone') return await executeVoiceClone(a);
     if (name === 'audio') {
       const r = await require('../audio').gerarFala({ texto: a.texto, saida: a.saida, voz: a.voz || 'pt-br', velocidade: a.velocidade });
       require('../midiaGerada').registrar(r.arquivo);
