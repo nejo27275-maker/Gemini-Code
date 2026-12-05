@@ -10,6 +10,7 @@ const usbPermissions = require('../usb/permissions');
 const { checkEnvironment } = require('../usb/launcher');
 const { buildApi } = require('../usb/api-builder');
 const cyberSecurity = require('./security');
+const { criarLimitador } = require('../src/limitador');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.GEMINI_CYBER_PORT || 4177);
@@ -20,6 +21,7 @@ const PUB = path.join(__dirname, 'public');
 const MAX_BODY = 24 * 1024;
 const CATEGORIES = new Set(['child_safety_review', 'phishing', 'malware_report', 'fraud', 'harassment', 'other']);
 const STATES = new Set(['pending', 'reviewing', 'substantiated', 'not_substantiated', 'referred']);
+const apiRateLimit = criarLimitador({ max: 120, janelaMs: 60000, maxChaves: 256 });
 
 function init() {
   fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
@@ -102,6 +104,8 @@ const server = http.createServer(async (req, res) => {
     cyberSecurity.verificarHost(req, PORT);
     const url = new URL(req.url, 'http://' + HOST + ':' + PORT);
     if (url.pathname.startsWith('/api/')) {
+      const ip = req.socket.remoteAddress || 'unknown';
+      if (!apiRateLimit.registrar(ip)) return send(res, 429, { error: 'Muitas requisições; aguarde antes de tentar novamente.' });
       cyberSecurity.verificarOrigem(req, PORT, {
         obrigatoria: ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)
       });
