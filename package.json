@@ -14,5 +14,8 @@
     "ws": "^8.18.0",
     "chalk": "^4.1.2"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "scripts": {
+    "security:dependencies": "node scripts/check-dependencies.js"
+  }
 }
