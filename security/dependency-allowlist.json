@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "purpose": "Allowlist auditada dos pacotes atuais destas variantes do Gemini Code; dependências novas exigem revisão humana.",
+  "allowedPackages": [
+    "@google/generative-ai",
+    "ansi-styles",
+    "chalk",
+    "color-convert",
+    "color-name",
+    "has-flag",
+    "supports-color",
+    "ws"
+  ],
+  "allowedRegistries": [
+    "https://registry.npmjs.org/"
+  ],
+  "packagesWithInstallScripts": []
+}
