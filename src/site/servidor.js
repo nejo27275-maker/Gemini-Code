@@ -26,6 +26,8 @@
 // não para o agente, as perguntas esperam a página voltar, e /api/historico mostra o andamento.
 'use strict';
 
+const { criarLimitador } = require('../limitador');
+
 const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
@@ -856,6 +858,8 @@ function criarServidorSite({
     res.end(JSON.stringify(obj));
   };
 
+  const limiteHttpPorIp = criarLimitador({ max: 240, janelaMs: 60000, maxChaves: 512 });
+  const limiteApiPorIp = criarLimitador({ max: 90, janelaMs: 60000, maxChaves: 512 });
   const servidor = http.createServer((req, res) => {
     atender(req, res).catch(() => {
       // nunca deixa um erro escapar do callback (derrubaria o processo)
@@ -864,6 +868,11 @@ function criarServidorSite({
   });
 
   async function atender(req, res) {
+    const ip = String(req.socket.remoteAddress || 'unknown').toLowerCase();
+    if (!limiteHttpPorIp.registrar(ip)) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(limiteHttpPorIp.restanteMs(ip) / 1000))));
+      return json(res, 429, { erro: 'muitas requisições deste endereço; aguarde um pouco' });
+    }
     const porta = servidor.address().port;
     const host = String(req.headers.host || '').toLowerCase();
     if (host !== `127.0.0.1:${porta}` && host !== `localhost:${porta}`) return json(res, 421, { erro: 'Host inválido' });
@@ -871,6 +880,10 @@ function criarServidorSite({
     if (origem !== undefined && origem !== `http://127.0.0.1:${porta}` && origem !== `http://localhost:${porta}`) return json(res, 403, { erro: 'origem não permitida' });
     let caminho;
     try { caminho = new URL(req.url, 'http://x').pathname; } catch { return json(res, 400, { erro: 'endereço inválido' }); }
+    if (caminho.startsWith('/api/') && !limiteApiPorIp.registrar(ip)) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(limiteApiPorIp.restanteMs(ip) / 1000))));
+      return json(res, 429, { erro: 'limite da API atingido; aguarde antes de tentar novamente' });
+    }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
       const a = ARQUIVOS[caminho];
