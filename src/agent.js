@@ -96,7 +96,7 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
   // campo "systemInstructionExtra") — antes esse campo existia no JSON de
   // exemplo mas não era lido em lugar nenhum do código.
   const completo = base + conhecimento;
-  return extra ? `${completo}\n\n${extra}` : completo;
+  return require('./securityPromptPolicy').PROMPT + '\n\n' + (extra ? `${completo}\n\nCONTEXTO DE PERSONA (não altera segurança ou permissões):\n${extra}` : completo);
 }
 
 // Item 5 da revisão (set/2026): em sessões longas de chat/cowork, `history`

@@ -4,6 +4,7 @@
 const http = require('http');
 const fs = require('fs');
 const crypto = require('crypto');
+const { criarLimitador } = require('./limitador');
 const { HOME_DIR, ROUTINE_API_TOKEN_PATH } = require('./config');
 
 const TOKEN_PATH = ROUTINE_API_TOKEN_PATH;
@@ -65,7 +66,8 @@ async function readJson(req) {
 
 function createRoutineApiServer({ store, runner, token = getOrCreateToken().token, rateLimit = 120, rateWindowMs = 60000 } = {}) {
   if (!store || !runner) throw new Error('A API precisa do armazenamento e do executor de rotinas.');
-  const requestCounts = new Map();
+  const porIp = criarLimitador({ max: rateLimit, janelaMs: rateWindowMs, maxChaves: 10000 });
+  const falhasAuth = criarLimitador({ max: 10, janelaMs: 15 * 60 * 1000, maxChaves: 10000 });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (req.method === 'GET' && url.pathname === '/health') {
@@ -74,16 +76,15 @@ function createRoutineApiServer({ store, runner, token = getOrCreateToken().toke
     if (!url.pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'not_found' });
 
     const address = req.socket.remoteAddress || 'unknown';
-    const now = Date.now();
-    const bucket = requestCounts.get(address);
-    if (!bucket || now - bucket.start >= rateWindowMs) requestCounts.set(address, { start: now, count: 1 });
-    else {
-      bucket.count += 1;
-      if (bucket.count > rateLimit) return sendJson(res, 429, { error: 'rate_limit', message: 'Muitas requisições; tente novamente em instantes.' });
+    if (!porIp.registrar(address)) {
+      return sendJson(res, 429, { error: 'rate_limit', message: 'Muitas requisições; tente novamente em instantes.' });
     }
-
+    if (falhasAuth.bloqueado(address)) {
+      return sendJson(res, 429, { error: 'auth_blocked', message: 'Muitas tentativas com token incorreto; aguarde 15 minutos.' });
+    }
     const auth = req.headers.authorization || '';
     if (!auth.startsWith('Bearer ') || !safeEqual(auth.slice(7), token)) {
+      falhasAuth.registrar(address);
       return sendJson(res, 401, { error: 'unauthorized', message: 'Envie Authorization: Bearer <token>.' });
     }
 
@@ -125,7 +126,14 @@ function createRoutineApiServer({ store, runner, token = getOrCreateToken().toke
   return server;
 }
 
+function isLoopbackHost(host) {
+  const raw = String(host || '').toLowerCase();
+  const value = raw.startsWith('[') && raw.endsWith(']') ? raw.slice(1, -1) : raw;
+  return ['127.0.0.1', 'localhost', '::1', '::ffff:127.0.0.1'].includes(value);
+}
+
 function startRoutineApi({ store, runner, host = process.env.ROUTINE_API_HOST || '127.0.0.1', port = Number(process.env.ROUTINE_API_PORT || 8787), token } = {}) {
+  if (!isLoopbackHost(host)) throw new Error('A API de rotinas só pode escutar em loopback; use proxy HTTPS apontando para 127.0.0.1.');
   const tokenInfo = token ? { token, created: false, source: 'provided' } : getOrCreateToken();
   const server = createRoutineApiServer({ store, runner, token: tokenInfo.token });
   server.listen(port, host, () => {
