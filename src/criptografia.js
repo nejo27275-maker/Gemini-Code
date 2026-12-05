@@ -5,25 +5,74 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const FORMATO = 'GCCRYPT';
-const VERSAO = 1;
+const VERSAO = 2;
 const ALGORITMO = 'aes-256-gcm';
-const KDF = Object.freeze({ nome: 'scrypt', N: 32768, r: 8, p: 3 });
+const KDF_LEGADO = Object.freeze({ name: 'scrypt', N: 32768, r: 8, p: 3 });
+const KDF_ARGON2ID = Object.freeze({ name: 'argon2id', memory: 65536, passes: 3, parallelism: 2 });
+const KDF = typeof crypto.argon2Sync === 'function' ? KDF_ARGON2ID : KDF_LEGADO;
 const MAX_PLAINTEXT_BYTES = 64 * 1024 * 1024;
 const MAX_ENVELOPE_BYTES = 90 * 1024 * 1024;
-const AAD = Buffer.from('GEMINI-CODE/GCCRYPT/v1', 'utf8');
-const MAXMEM = 128 * 1024 * 1024;
+const AAD_V1 = Buffer.from('GEMINI-CODE/GCCRYPT/v1', 'utf8');
+const AAD_V2 = Buffer.from('GEMINI-CODE/GCCRYPT/v2', 'utf8');
 
 function validarSenha(senha, criar = false) {
   if (typeof senha !== 'string' || senha.length === 0 || Buffer.byteLength(senha, 'utf8') > 1024) {
     throw new Error('Informe uma senha válida (até 1024 bytes).');
   }
-  if (criar && senha.length < 12) throw new Error('Use uma senha com pelo menos 12 caracteres.');
+  if (criar && senha.length < 16) throw new Error('Use uma senha com pelo menos 16 caracteres.');
 }
 
-function derivarChave(senha, salt) {
-  return crypto.scryptSync(Buffer.from(senha, 'utf8'), salt, 32, {
-    N: KDF.N, r: KDF.r, p: KDF.p, maxmem: MAXMEM,
-  });
+function criarParametrosKdf(salt) {
+  return { ...KDF, salt: salt.toString('hex') };
+}
+
+function normalizarKdfLegado(kdf) {
+  if (!kdf || typeof kdf !== 'object') throw new Error('Parâmetros de derivação de chave inválidos.');
+  return {
+    name: kdf.name || kdf.nome,
+    N: kdf.N,
+    r: kdf.r,
+    p: kdf.p,
+  };
+}
+
+function validarParametrosKdf(kdf) {
+  const normalizado = normalizarKdfLegado(kdf);
+  if (normalizado.name === 'argon2id') {
+    if (kdf.memory !== 65536 || kdf.passes !== 3 || kdf.parallelism !== 2) {
+      throw new Error('Parâmetros Argon2id inválidos ou não suportados.');
+    }
+    if (typeof crypto.argon2Sync !== 'function') {
+      throw new Error('Este Node.js não oferece Argon2id nativo. Atualize para Node.js 24.7 ou superior para abrir este arquivo.');
+    }
+    return 'argon2id';
+  }
+  if (normalizado.name === 'scrypt' && normalizado.N === 32768 && normalizado.r === 8 && normalizado.p === 3) {
+    return 'scrypt';
+  }
+  throw new Error('Parâmetros de derivação de chave inválidos ou não suportados.');
+}
+
+function derivarChave(senha, salt, kdf) {
+  const tipo = validarParametrosKdf(kdf);
+  const material = Buffer.from(senha, 'utf8');
+  try {
+    if (tipo === 'argon2id') {
+      return crypto.argon2Sync('argon2id', {
+        message: material,
+        nonce: salt,
+        parallelism: 2,
+        tagLength: 32,
+        memory: 65536,
+        passes: 3,
+      });
+    }
+    return crypto.scryptSync(material, salt, 32, {
+      N: 32768, r: 8, p: 3, maxmem: 128 * 1024 * 1024,
+    });
+  } finally {
+    material.fill(0);
+  }
 }
 
 function cifrarBuffer(dados, senha) {
@@ -36,15 +85,16 @@ function cifrarBuffer(dados, senha) {
 
   const salt = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
-  const chave = derivarChave(senha, salt);
+  const kdf = criarParametrosKdf(salt);
+  const chave = derivarChave(senha, salt, kdf);
   try {
     const cipher = crypto.createCipheriv(ALGORITMO, chave, iv, { authTagLength: 16 });
-    cipher.setAAD(AAD);
+    cipher.setAAD(AAD_V2);
     const payload = Buffer.concat([cipher.update(plano), cipher.final()]);
     const envelope = {
       format: FORMATO,
       version: VERSAO,
-      kdf: { ...KDF, salt: salt.toString('hex') },
+      kdf,
       cipher: {
         name: ALGORITMO,
         iv: iv.toString('hex'),
@@ -75,27 +125,34 @@ function decifrarBuffer(arquivoCifrado, senha) {
   try { doc = JSON.parse(entrada.toString('utf8')); }
   catch { throw new Error('Arquivo inválido: não é um envelope GCCRYPT válido.'); }
 
-  if (!doc || doc.format !== FORMATO || doc.version !== VERSAO) {
+  if (!doc || doc.format !== FORMATO || ![1, VERSAO].includes(doc.version)) {
     throw new Error('Formato de criptografia desconhecido ou versão não suportada.');
   }
-  if (!doc.kdf || doc.kdf.name !== KDF.nome || doc.kdf.N !== KDF.N || doc.kdf.r !== KDF.r || doc.kdf.p !== KDF.p) {
-    throw new Error('Parâmetros de derivação de chave inválidos.');
+  if (!doc.kdf || !doc.cipher || doc.cipher.name !== ALGORITMO) {
+    throw new Error('Parâmetros ou algoritmo de criptografia inválidos.');
   }
-  if (!doc.cipher || doc.cipher.name !== ALGORITMO) throw new Error('Algoritmo de criptografia não suportado.');
-  if (typeof doc.payload !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(doc.payload)) {
-    throw new Error('Arquivo GCCRYPT inválido: conteúdo codificado incorretamente.');
-  }
-
   const salt = hexBuffer(doc.kdf.salt, 16, 'salt');
   const iv = hexBuffer(doc.cipher.iv, 12, 'iv');
   const tag = hexBuffer(doc.cipher.tag, 16, 'tag');
-  const payload = Buffer.from(doc.payload, 'base64');
-  if (payload.length > MAX_PLAINTEXT_BYTES) throw new Error('Conteúdo maior que o limite permitido.');
+  const payload = Buffer.from(typeof doc.payload === 'string' ? doc.payload : '', 'base64');
+  if (typeof doc.payload !== 'string' || payload.length > MAX_PLAINTEXT_BYTES || payload.toString('base64') !== doc.payload) {
+    throw new Error('Arquivo GCCRYPT inválido: conteúdo codificado incorretamente ou acima do limite.');
+  }
 
-  const chave = derivarChave(senha, salt);
+  let kdf;
+  if (doc.version === 1) {
+    const legado = normalizarKdfLegado(doc.kdf);
+    if (legado.name !== 'scrypt' || legado.N !== 32768 || legado.r !== 8 || legado.p !== 3) {
+      throw new Error('Parâmetros de derivação de chave legados inválidos.');
+    }
+    kdf = { name: 'scrypt', N: 32768, r: 8, p: 3 };
+  } else {
+    kdf = doc.kdf;
+  }
+  const chave = derivarChave(senha, salt, kdf);
   try {
     const decipher = crypto.createDecipheriv(ALGORITMO, chave, iv, { authTagLength: 16 });
-    decipher.setAAD(AAD);
+    decipher.setAAD(doc.version === 1 ? AAD_V1 : AAD_V2);
     decipher.setAuthTag(tag);
     try {
       const resultado = Buffer.concat([decipher.update(payload), decipher.final()]);
@@ -176,5 +233,6 @@ function decifrarArquivo(entrada, saida, senha) {
 
 module.exports = {
   FORMATO, VERSAO, KDF, MAX_PLAINTEXT_BYTES,
+  criarParametrosKdf, derivarChave, validarSenha,
   cifrarBuffer, decifrarBuffer, cifrarArquivo, decifrarArquivo,
 };

@@ -101,7 +101,8 @@ Uso:
   gemini-code segredos [guardar NOME|importar .env|rodar -- CMD|mcp|apagar NOME]
                                                 O cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos), cifradas; a IA usa sem ver (v0.75.0)
   gemini-code criptografia criptografar|decifrar ARQUIVO [--saida CAMINHO]
-                                                Protege arquivos no formato GCCRYPT, sem RSA; senha oculta (v1)
+  gemini-code criptografia criptografar-pasta|decifrar-pasta PASTA/COFRE [--saida CAMINHO]
+                                                Protege arquivos e pastas com GCCRYPT v2; sem RSA; senha oculta
   gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
                                                 Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
   gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
@@ -1404,7 +1405,7 @@ async function main() {
 
     case 'criptografia':
     case 'crypto': {
-      // GCCRYPT v1: formato de arquivo próprio sobre AES-GCM e scrypt (sem RSA).
+      // GCCRYPT v2/DIR: AES-256-GCM, Argon2id ou scrypt compatível, sem RSA.
       const r = await require('../src/criptografiaCommands').executar(rest);
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;

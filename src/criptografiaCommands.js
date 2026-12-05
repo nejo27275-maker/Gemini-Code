@@ -3,15 +3,19 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const criptografia = require('./criptografia');
+const criptografiaPasta = require('./criptografiaPasta');
 
 const USO = [
   'Uso:',
   '  gemini-code criptografia criptografar ARQUIVO [--saida ARQUIVO.gcc]',
   '  gemini-code criptografia decifrar ARQUIVO.gcc [--saida ARQUIVO]',
+  '  gemini-code criptografia criptografar-pasta PASTA [--saida PASTA.gccvault]',
+  '  gemini-code criptografia decifrar-pasta PASTA.gccvault [--saida PASTA]',
   '  gemini-code criptografia status',
   '',
+  'Pastas: um cofre protege recursivamente os arquivos comuns; nomes e caminhos ficam cifrados.',
   'A senha é digitada de forma oculta. Não a coloque nos argumentos do comando.',
-  'A saída nunca sobrescreve arquivos existentes.',
+  'A saída nunca sobrescreve arquivos existentes; a origem permanece intacta.',
 ].join('\n');
 
 function linha(nivel, texto) { return { nivel, texto }; }
@@ -29,15 +33,17 @@ function interpretarArgs(args) {
       posicionais.push(args[i]);
     }
   }
-  if (posicionais.length !== 1) throw new Error('Informe exatamente um arquivo de entrada.');
+  if (posicionais.length !== 1) throw new Error('Informe exatamente um arquivo ou uma pasta de entrada.');
   return { entrada: posicionais[0], saida };
 }
 
-function verificarEntrada(caminho) {
+function verificarEntrada(caminho, pasta) {
   const absoluto = path.resolve(caminho);
   const st = fs.lstatSync(absoluto);
-  if (st.isSymbolicLink() || !st.isFile()) {
-    throw new Error('A origem precisa ser um arquivo comum, sem link simbólico.');
+  if (st.isSymbolicLink() || (pasta ? !st.isDirectory() : !st.isFile())) {
+    throw new Error(pasta
+      ? 'A origem precisa ser uma pasta comum, sem link simbólico.'
+      : 'A origem precisa ser um arquivo comum, sem link simbólico.');
   }
   return absoluto;
 }
@@ -48,48 +54,61 @@ async function executar(args = []) {
     return { linhas: [linha('texto', USO)] };
   }
   if (acao === 'status') {
+    const kdf = criptografia.KDF.name === 'argon2id'
+      ? 'Argon2id (64 MiB, 3 passagens, 2 lanes)'
+      : 'scrypt (N=32768, r=8, p=3; alternativa compatível)';
     return {
       linhas: [
-        linha('ok', 'Formato: ' + criptografia.FORMATO + ' v' + criptografia.VERSAO),
-        linha('texto', 'Cifra: AES-256-GCM; derivação de chave: scrypt; RSA: não utilizado.'),
-        linha('texto', 'Formato de arquivo próprio do Gemini Code sobre primitivas padronizadas.'),
-        linha('texto', 'Limite: 64 MiB por arquivo. A saída nunca sobrescreve arquivos existentes.'),
+        linha('ok', 'Formato de arquivo: GCCRYPT v' + criptografia.VERSAO + ' / cofre de pastas: GCCRYPT-DIR v1'),
+        linha('texto', 'Cifra autenticada: AES-256-GCM; derivação de senha: ' + kdf + '; RSA: não utilizado.'),
+        linha('texto', 'Senha nova: mínimo de 16 caracteres. Salt e nonce aleatórios; chave derivada apagada da memória após uso.'),
+        linha('texto', 'Pastas: até 50.000 arquivos e 45 MiB no total. A origem não é apagada.'),
       ],
     };
   }
 
   const cifrar = ['criptografar', 'cifrar', 'encrypt'].includes(acao);
   const decifrar = ['decifrar', 'descriptografar', 'decrypt'].includes(acao);
-  if (!cifrar && !decifrar) return { codigo: 1, linhas: [linha('erro', USO)] };
+  const cifrarPasta = ['criptografar-pasta', 'cifrar-pasta', 'encrypt-dir'].includes(acao);
+  const decifrarPasta = ['decifrar-pasta', 'descriptografar-pasta', 'decrypt-dir'].includes(acao);
+  if (!cifrar && !decifrar && !cifrarPasta && !decifrarPasta) {
+    return { codigo: 1, linhas: [linha('erro', USO)] };
+  }
 
+  let senha;
   try {
     const { entrada, saida } = interpretarArgs(resto);
-    verificarEntrada(entrada);
+    verificarEntrada(entrada, cifrarPasta);
     const prompt = require('./ui/prompt');
-    let senha;
-    if (cifrar) {
+    if (cifrar || cifrarPasta) {
       const respostas = await prompt.perguntarSegredos([
-        'Nova senha (mínimo 12 caracteres): ',
+        'Nova senha (mínimo 16 caracteres): ',
         'Repita a senha: ',
       ]);
-      if (respostas[0] !== respostas[1]) throw new Error('As senhas não coincidem. Nenhum arquivo foi criado.');
+      if (respostas[0] !== respostas[1]) throw new Error('As senhas não coincidem. Nenhum arquivo ou cofre foi criado.');
       senha = respostas[0];
     } else {
       [senha] = await prompt.perguntarSegredos(['Senha para decifrar: ']);
     }
 
-    const resultado = cifrar
-      ? criptografia.cifrarArquivo(entrada, saida, senha)
-      : criptografia.decifrarArquivo(entrada, saida, senha);
+    let resultado;
+    if (cifrar) resultado = criptografia.cifrarArquivo(entrada, saida, senha);
+    else if (decifrar) resultado = criptografia.decifrarArquivo(entrada, saida, senha);
+    else if (cifrarPasta) resultado = await criptografiaPasta.criptografarPasta(entrada, saida || (path.resolve(entrada) + '.gccvault'), senha);
+    else resultado = await criptografiaPasta.decifrarPasta(entrada, saida || (path.resolve(entrada) + '.recuperada'), senha);
 
     senha = '';
+    const ePasta = cifrarPasta || decifrarPasta;
     return {
       linhas: [
-        linha('ok', (cifrar ? 'Arquivo criptografado' : 'Arquivo decifrado') + ': ' + resultado.caminho),
-        linha('texto', resultado.bytes + ' bytes processados. A origem foi mantida sem alteração.'),
+        linha('ok', (cifrar || cifrarPasta ? 'Proteção criada' : 'Conteúdo recuperado') + ': ' + resultado.caminho),
+        linha('texto', ePasta
+          ? `${resultado.arquivos} arquivos protegidos/recuperados; ${resultado.bytes} bytes. A estrutura e o índice ficam autenticados; a origem não foi apagada.`
+          : `${resultado.bytes} bytes processados. A origem foi mantida sem alteração.`),
       ],
     };
   } catch (erro) {
+    senha = '';
     return { codigo: 1, linhas: [linha('erro', erro.message)] };
   }
 }

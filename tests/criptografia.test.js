@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('../src/criptografia');
+const nodeCrypto = require('node:crypto');
 
 const SENHA = 'uma senha longa e exclusiva 2026';
 
@@ -14,6 +15,9 @@ test('GCCRYPT preserva bytes binários no ciclo de ida e volta', () => {
   const envelope = crypto.cifrarBuffer(original, SENHA);
   const recuperado = crypto.decifrarBuffer(envelope, SENHA);
   assert.deepEqual(recuperado, original);
+  const doc = JSON.parse(envelope.toString('utf8'));
+  assert.equal(doc.version, 2);
+  assert.ok(['argon2id', 'scrypt'].includes(doc.kdf.name));
   assert.match(envelope.toString('utf8'), /GCCRYPT/);
 });
 
@@ -24,7 +28,7 @@ test('GCCRYPT preserva UTF-8 e aceita arquivo vazio', () => {
 });
 
 test('senha fraca não cria um novo arquivo cifrado', () => {
-  assert.throws(() => crypto.cifrarBuffer(Buffer.from('teste'), 'curta'), /12 caracteres/);
+  assert.throws(() => crypto.cifrarBuffer(Buffer.from('teste'), 'curta'), /16 caracteres/);
 });
 
 test('senha incorreta não revela o conteúdo', () => {
@@ -75,4 +79,23 @@ test('não aceita origem que seja link simbólico', { skip: process.platform ===
   } finally {
     fs.rmSync(pasta, { recursive: true, force: true });
   }
+});
+
+
+test('GCCRYPT v1 continua decifrável após a atualização', () => {
+  const salt = nodeCrypto.randomBytes(16);
+  const iv = nodeCrypto.randomBytes(12);
+  const chave = nodeCrypto.scryptSync(SENHA, salt, 32, { N: 32768, r: 8, p: 3, maxmem: 128 * 1024 * 1024 });
+  const cipher = nodeCrypto.createCipheriv('aes-256-gcm', chave, iv, { authTagLength: 16 });
+  cipher.setAAD(Buffer.from('GEMINI-CODE/GCCRYPT/v1'));
+  const original = Buffer.from('arquivo legado GCCRYPT v1');
+  const payload = Buffer.concat([cipher.update(original), cipher.final()]);
+  const legado = {
+    format: 'GCCRYPT', version: 1,
+    kdf: { nome: 'scrypt', N: 32768, r: 8, p: 3, salt: salt.toString('hex') },
+    cipher: { name: 'aes-256-gcm', iv: iv.toString('hex'), tag: cipher.getAuthTag().toString('hex') },
+    payload: payload.toString('base64'),
+  };
+  chave.fill(0);
+  assert.deepEqual(crypto.decifrarBuffer(Buffer.from(JSON.stringify(legado)), SENHA), original);
 });

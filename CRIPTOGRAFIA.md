@@ -1,30 +1,40 @@
-# Criptografia de arquivos no Gemini Code
+# Criptografia de arquivos e pastas do Gemini Code
 
-O comando `gemini-code criptografia` cria arquivos no formato **GCCRYPT v1**, um contêiner próprio do Gemini Code. Ele usa **AES-256-GCM** para confidencialidade e autenticação e **scrypt** para derivar a chave a partir da senha. Não usa RSA e não implementa uma cifra caseira.
+O Gemini Code usa **GCCRYPT v2** para arquivos e **GCCRYPT-DIR v1** para pastas inteiras. Não usa RSA e não implementa uma cifra caseira.
 
-## Uso
+## Criptografar um arquivo
 
 ```bash
-# Criptografa e cria nota.txt.gcc
-gemini-code criptografia criptografar nota.txt
-
-# Escolhe outro nome para o arquivo cifrado
-gemini-code criptografia criptografar nota.txt --saida nota-protegida.gcc
-
-# Decifra para nota.txt (ou informe --saida)
-gemini-code criptografia decifrar nota.txt.gcc
-gemini-code criptografia decifrar nota.txt.gcc --saida nota-recuperada.txt
-
-# Mostra os parâmetros do formato
-gemini-code criptografia status
+gemini-code criptografia criptografar documento.txt
+gemini-code criptografia decifrar documento.txt.gcc
 ```
 
-A senha é solicitada de forma oculta e não deve ser passada como argumento. Na criação, o programa pede a confirmação da senha, que precisa ter pelo menos 12 caracteres. O arquivo original é mantido, e a saída é criada sem sobrescrever um arquivo existente.
+## Criptografar uma pasta inteira
 
-## Formato e limites
+```bash
+# Cria um arquivo-cofre ao lado da pasta original
+gemini-code criptografia criptografar-pasta ./meu-projeto
 
-Cada arquivo contém uma versão do formato, parâmetros scrypt, salt aleatório, nonce, etiqueta de autenticação e conteúdo cifrado. O nonce e o salt são gerados novamente para cada arquivo. O limite atual é de 64 MiB por arquivo; a derivação usa scrypt com N=32768, r=8 e p=3.
+# Recupera todos os arquivos para uma pasta nova
+gemini-code criptografia decifrar-pasta ./meu-projeto.gccvault --saida ./meu-projeto-recuperado
+```
 
-O formato é específico do Gemini Code, mas os algoritmos criptográficos são padronizados. **Formato próprio não significa algoritmo criptográfico novo.** Esta implementação ainda não passou por auditoria criptográfica independente. Para informações extremamente importantes, mantenha cópias de segurança protegidas e use soluções amplamente auditadas.
+O cofre de pasta reúne os arquivos comuns e seus caminhos em um conteúdo autenticado e cifrado. Assim, nomes, caminhos e conteúdos não aparecem em texto aberto no arquivo-cofre. A rotina percorre as subpastas. Ela recusa links simbólicos e itens especiais em vez de segui-los ou ignorá-los.
 
-Perder a senha significa perder o acesso ao arquivo. Não existe recuperação automática.
+**Limites do cofre de pasta:** 50.000 arquivos e 45 MiB no total. A implementação mantém os dados em memória durante a preparação; não é indicada para pastas maiores. Pastas vazias, permissões e horários dos arquivos não são preservados. A restauração usa uma pasta temporária e só publica o destino depois de validar o conteúdo. O destino não pode existir previamente.
+
+## Criptografia
+
+- **AES-256-GCM** para confidencialidade e autenticação; alterações no conteúdo são detectadas.
+- **Argon2id** nativo do Node.js (64 MiB, 3 passagens, 2 lanes) quando disponível (Node.js 24.7 ou superior).
+- **scrypt** como alternativa compatível (N=2^15, r=8, p=3) em versões do Node sem Argon2id nativo.
+- Salt de 16 bytes, nonce AES-GCM aleatório de 12 bytes e etiqueta de autenticação de 16 bytes.
+- Chaves derivadas são apagadas da memória após o uso, na medida permitida pelo runtime.
+
+As senhas novas precisam ter pelo menos **16 caracteres**. Use uma frase-senha longa, exclusiva e não reutilizada. A senha é solicitada de forma oculta; nunca a passe como argumento do terminal.
+
+## Compatibilidade e cuidados
+
+A versão atual cria arquivos GCCRYPT v2 e continua lendo arquivos v1 do formato anterior. A senha não pode ser recuperada: perdê-la significa perder o acesso. O programa mantém a origem; criar o cofre não apaga nem criptografa os arquivos originais no próprio lugar. Para proteger os dados contra acesso ao disco, guarde o cofre em local protegido e remova cópias sem proteção somente depois de validar a restauração e manter um backup seguro.
+
+Nenhuma criptografia impede acesso caso a senha seja capturada, o dispositivo esteja comprometido enquanto os dados estiverem abertos, ou exista uma falha na implementação. Esta implementação ainda precisa de auditoria criptográfica independente; não deve ser descrita como inviolável.
