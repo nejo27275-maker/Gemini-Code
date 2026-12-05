@@ -1,10 +1,10 @@
 # Criptografia de arquivos no Gemini Code
 
-O comando \`gemini-code criptografia\` cria arquivos no formato **GCCRYPT v1**, um contêiner próprio do Gemini Code. Ele usa **AES-256-GCM** para confidencialidade e autenticação e **scrypt** para derivar a chave a partir da senha. Não usa RSA e não implementa uma cifra caseira.
+O comando `gemini-code criptografia` cria arquivos no formato **GCCRYPT v1**, um contêiner próprio do Gemini Code. Ele usa **AES-256-GCM** para confidencialidade e autenticação e **scrypt** para derivar a chave a partir da senha. Não usa RSA e não implementa uma cifra caseira.
 
 ## Uso
 
-\`\`\`bash
+```bash
 # Criptografa e cria nota.txt.gcc
 gemini-code criptografia criptografar nota.txt
 
@@ -17,7 +17,7 @@ gemini-code criptografia decifrar nota.txt.gcc --saida nota-recuperada.txt
 
 # Mostra os parâmetros do formato
 gemini-code criptografia status
-\`\`\`
+```
 
 A senha é solicitada de forma oculta e não deve ser passada como argumento. Na criação, o programa pede a confirmação da senha, que precisa ter pelo menos 12 caracteres. O arquivo original é mantido, e a saída é criada sem sobrescrever um arquivo existente.
 
