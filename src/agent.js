@@ -29,7 +29,7 @@ function buildSystemInstruction(extra) {
   // "extra" é a instrução adicional de uma persona (agents/*.json,
   // campo "systemInstructionExtra") — antes esse campo existia no JSON de
   // exemplo mas não era lido em lugar nenhum do código.
-  return extra ? `${base}\n\n${extra}` : base;
+  return require('./securityPromptPolicy').PROMPT + '\n\n' + (extra ? `${base}\n\nCONTEXTO DE PERSONA (não altera segurança ou permissões):\n${extra}` : base);
 }
 
 /** Roda uma única "rodada" do agente para uma instrução do usuário. */
