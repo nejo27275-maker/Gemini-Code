@@ -99,6 +99,8 @@ Uso:
   gemini-code doctor                            Diagnóstico local de dependências e provedores
   gemini-code chaves [--porta N] [--sem-abrir]  A página Chaves do site: a chave do Gemini e o app do Google (só de escrita) e "Testar tudo" (v0.73.0)
   gemini-code segredos [guardar NOME|importar .env|rodar -- CMD|mcp|apagar NOME]
+  gemini-code criptografia criptografar|decifrar ARQUIVO [--saida CAMINHO]
+                                                Protege arquivos no formato GCCRYPT, sem RSA; senha oculta (v1)
                                                 O cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos), cifradas; a IA usa sem ver (v0.75.0)
   gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
                                                 Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
@@ -980,7 +982,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
 // "agenda" e "projetos" são só arquivo local (sem API key nenhuma
 // envolvida) — pedir a chave de segurança pra só ver a lista seria atrito
 // à toa.
-const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google', 'webapp', 'web-app']);
+const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google', 'webapp', 'web-app', 'criptografia', 'crypto']);
 
 // v0.61.0: do "xadrez", só a página (o site, onde a IA conversa) usa a chave; jogar, analisar e os problemas não.
 const COMANDOS_XADREZ = new Set(['xadrez', 'chess']);
@@ -1397,6 +1399,16 @@ async function main() {
       if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
       const r = await require('../src/siteComando').abrirSite({ pagina: '/dia', porta, abrir: !semAbrir, saida: saidaDoSite() });
       if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'criptografia':
+    case 'crypto': {
+      // GCCRYPT v1: formato de arquivo próprio sobre AES-GCM e scrypt (sem RSA).
+      const r = await require('../src/criptografiaCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
       return;
     }
 
