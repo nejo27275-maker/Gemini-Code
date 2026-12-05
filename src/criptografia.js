@@ -123,7 +123,7 @@ function lerArquivoRegular(caminho, limite) {
     if (st.size > limite) throw new Error('Arquivo maior que o limite de ' + limite + ' bytes.');
     return fs.readFileSync(fd);
   } catch (erro) {
-    if (erro.code === 'ELOOP') throw new Error('Por segurança, não leio links simbólicos.');
+    if (erro.code === 'ELOOP') throw new Error('Por segurança, não leio um link simbólico.');
     throw erro;
   } finally {
     if (fd !== undefined) fs.closeSync(fd);

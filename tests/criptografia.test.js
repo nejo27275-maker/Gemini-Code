@@ -54,7 +54,7 @@ test('arquivos cifrados e decifrados não sobrescrevem o destino nem apagam a or
     fs.writeFileSync(original, 'texto privado ✓');
     const cifrado = crypto.cifrarArquivo(original, undefined, SENHA);
     assert.equal(fs.existsSync(cifrado.caminho), true);
-    assert.throws(() => crypto.cifrarArquivo(original), /já existe/);
+    assert.throws(() => crypto.cifrarArquivo(original, undefined, SENHA), /já existe/);
     const recuperado = crypto.decifrarArquivo(cifrado.caminho, path.join(pasta, 'recuperado.txt'), SENHA);
     assert.equal(fs.readFileSync(recuperado.caminho, 'utf8'), 'texto privado ✓');
     assert.equal(fs.readFileSync(original, 'utf8'), 'texto privado ✓');
