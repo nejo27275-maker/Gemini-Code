@@ -23,6 +23,22 @@ O cofre de pasta reúne os arquivos comuns e seus caminhos em um conteúdo auten
 
 **Limites do cofre de pasta:** 50.000 arquivos e 45 MiB no total. A implementação mantém os dados em memória durante a preparação; não é indicada para pastas maiores. Pastas vazias, permissões e horários dos arquivos não são preservados. A restauração usa uma pasta temporária e só publica o destino depois de validar o conteúdo. O destino não pode existir previamente.
 
+## Criar um snapshot criptografado do branch Git
+
+Na raiz do repositório, execute:
+
+```bash
+# Criptografa todos os arquivos rastreados no commit HEAD
+gemini-code criptografia criptografar-branch
+
+# Restaura o snapshot em outra pasta
+gemini-code criptografia decifrar-pasta ../Gemini-Code.gccbranchvault --saida ../Gemini-Code-restaurado
+```
+
+O snapshot registra o nome do branch e o SHA do commit dentro do conteúdo autenticado. Ele inclui os arquivos do commit `HEAD`, mas não inclui o histórico interno de `.git`, alterações ainda não commitadas, arquivos não rastreados, submódulos nem links simbólicos. A restauração mantém permissões executáveis de arquivos quando o sistema permite.
+
+O arquivo-cofre é criado fora do repositório. **Isso não criptografa nem substitui os arquivos do branch no GitHub**: o código-fonte permanece legível e executável. O snapshot é uma cópia protegida para armazenamento ou transferência. O limite continua sendo 50.000 arquivos e 45 MiB no total.
+
 ## Criptografia
 
 - **AES-256-GCM** para confidencialidade e autenticação; alterações no conteúdo são detectadas.

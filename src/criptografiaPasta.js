@@ -92,7 +92,7 @@ function decifrarPasta(arquivo, destino, senha) {
   let total = 0;
   const vistos = new Set();
   for (const item of manifest.files) {
-    if (!item || !caminhoSeguro(item.path) || vistos.has(item.path) || !Number.isSafeInteger(item.size) || item.size < 0 || typeof item.data !== 'string') {
+    if (!item || !caminhoSeguro(item.path) || vistos.has(item.path) || !Number.isSafeInteger(item.size) || item.size < 0 || typeof item.data !== 'string' || (item.mode !== undefined && ![0o644, 0o755].includes(item.mode))) {
       json.fill(0); throw new Error('O índice do cofre contém um caminho ou arquivo inválido.');
     }
     vistos.add(item.path);
@@ -114,7 +114,7 @@ function decifrarPasta(arquivo, destino, senha) {
       if (!resolvido.startsWith(path.resolve(staging) + path.sep)) throw new Error('Caminho bloqueado durante a extração.');
       fs.mkdirSync(path.dirname(destinoArquivo), { recursive: true, mode: 0o700 });
       const dados = Buffer.from(item.data, 'base64');
-      try { const fd = fs.openSync(destinoArquivo, 'wx', 0o600); try { fs.writeFileSync(fd, dados); } finally { fs.closeSync(fd); } }
+      try { const fd = fs.openSync(destinoArquivo, 'wx', item.mode === 0o755 ? 0o700 : 0o600); try { fs.writeFileSync(fd, dados); } finally { fs.closeSync(fd); } }
       finally { dados.fill(0); }
     }
     if (fs.existsSync(saida)) throw new Error('O destino apareceu durante a extração; nada foi sobrescrito.');
@@ -128,4 +128,88 @@ function decifrarPasta(arquivo, destino, senha) {
   }
 }
 
-module.exports = { FORMATO, VERSAO, criptografarPasta, decifrarPasta };
+
+function executarGit(args, cwd, opcoes = {}) {
+  const { execFileSync } = require('node:child_process');
+  return execFileSync('git', args, {
+    cwd,
+    maxBuffer: 64 * 1024 * 1024,
+    ...opcoes,
+  });
+}
+
+function criptografarBranch(diretorio, destino, senha) {
+  criptografia.validarSenha(senha, true);
+  const solicitado = path.resolve(diretorio || '.');
+  const raiz = executarGit(['rev-parse', '--show-toplevel'], solicitado, { encoding: 'utf8' }).trim();
+  const commit = executarGit(['rev-parse', 'HEAD'], raiz, { encoding: 'utf8' }).trim();
+  const branch = executarGit(['branch', '--show-current'], raiz, { encoding: 'utf8' }).trim() || '(detached HEAD)';
+  const lista = executarGit(['ls-tree', '-rz', '--full-tree', 'HEAD'], raiz);
+  const saida = path.resolve(destino || (raiz + '.gccbranchvault'));
+  if (saida === raiz || saida.startsWith(raiz + path.sep) || raiz.startsWith(saida + path.sep)) {
+    throw new Error('O arquivo-cofre precisa ficar fora da pasta do repositório.');
+  }
+  if (fs.existsSync(saida)) throw new Error('O destino já existe. Nada foi sobrescrito: ' + saida);
+
+  const entradas = lista.toString('utf8').split('\0').filter(Boolean);
+  if (!entradas.length) throw new Error('O branch não possui arquivos rastreados no commit atual.');
+  if (entradas.length > MAX_ARQUIVOS) throw new Error('O branch excede 50.000 arquivos.');
+  const arquivos = [];
+  for (const linha of entradas) {
+    const tab = linha.indexOf('\t');
+    if (tab < 0) throw new Error('O índice Git contém uma entrada inválida.');
+    const metadados = linha.slice(0, tab).split(' ');
+    const modo = metadados[0];
+    const tipo = metadados[1];
+    const blob = metadados[2];
+    const relativo = linha.slice(tab + 1);
+    if (!caminhoSeguro(relativo) || tipo !== 'blob' || !['100644', '100755'].includes(modo) || !/^[0-9a-f]{40,64}$/i.test(blob || '')) {
+      throw new Error('O branch contém um caminho, link simbólico ou submódulo não suportado: ' + relativo);
+    }
+    arquivos.push({ caminho: relativo, blob, mode: modo === '100755' ? 0o755 : 0o644 });
+  }
+
+  // Lê todos os blobs em uma única chamada do Git, sem iniciar um processo por arquivo.
+  const resposta = executarGit(['cat-file', '--batch'], raiz, {
+    input: Buffer.from(arquivos.map((item) => item.blob).join('\n') + '\n'),
+  });
+  const manifest = { format: FORMATO, version: VERSAO, kind: 'git-branch', branch, commit, files: [] };
+  let total = 0;
+  let offset = 0;
+  try {
+    for (const item of arquivos) {
+      const fimCabecalho = resposta.indexOf(10, offset);
+      if (fimCabecalho < 0) throw new Error('Resposta incompleta do banco de objetos Git.');
+      const cabecalho = resposta.subarray(offset, fimCabecalho).toString('ascii').split(' ');
+      if (cabecalho[1] !== 'blob') throw new Error('O Git retornou um objeto que não é arquivo.');
+      const tamanho = Number(cabecalho[2]);
+      if (!Number.isSafeInteger(tamanho) || tamanho < 0 || offset + (fimCabecalho - offset) + 1 + tamanho >= resposta.length + 1) {
+        throw new Error('Tamanho de blob inválido na leitura do Git.');
+      }
+      const inicioDados = fimCabecalho + 1;
+      const fimDados = inicioDados + tamanho;
+      const dados = resposta.subarray(inicioDados, fimDados);
+      if (resposta[fimDados] !== 10) throw new Error('Separador de blob inválido na resposta do Git.');
+      total += tamanho;
+      if (total > MAX_TOTAL) throw new Error('O branch excede o limite total de 45 MiB.');
+      manifest.files.push({
+        path: item.caminho,
+        data: dados.toString('base64'),
+        size: tamanho,
+        mode: item.mode,
+      });
+      offset = fimDados + 1;
+    }
+
+    const json = Buffer.from(JSON.stringify(manifest), 'utf8');
+    try {
+      const envelope = criptografia.cifrarBuffer(json, senha);
+      try {
+        const caminho = gravarNovo(saida, envelope);
+        return { caminho, arquivos: manifest.files.length, bytes: total, branch, commit };
+      } finally { envelope.fill(0); }
+    } finally { json.fill(0); }
+  } finally { resposta.fill(0); }
+}
+
+module.exports = { FORMATO, VERSAO, criptografarPasta, decifrarPasta, criptografarBranch };

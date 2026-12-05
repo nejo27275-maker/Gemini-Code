@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const vault = require('../src/criptografiaPasta');
 
 const SENHA = 'senha mestra longa e exclusiva para o cofre 2026';
@@ -59,4 +60,46 @@ test('links simbólicos são recusados e o cofre existente não é sobrescrito',
     fs.writeFileSync(cofre, 'ocupado');
     assert.throws(() => vault.criptografarPasta(origem, cofre, SENHA), /já existe/);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+
+test('snapshot GCCRYPT inclui exatamente os arquivos commitados no HEAD do branch', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'gccrypt-git-'));
+  const repo = path.join(base, 'repo');
+  fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+  const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
+  try {
+    git('init', '-q', '-b', 'branch-protegido');
+    git('config', 'user.name', 'GCCRYPT Tests');
+    git('config', 'user.email', 'gccrypt-tests@example.invalid');
+    fs.writeFileSync(path.join(repo, 'README.md'), 'Conteúdo privado do branch');
+    fs.writeFileSync(path.join(repo, 'src', 'app.js'), 'module.exports = 42;\n');
+    fs.writeFileSync(path.join(repo, 'script.sh'), '#!/bin/sh\necho protegido\n');
+    if (process.platform !== 'win32') fs.chmodSync(path.join(repo, 'script.sh'), 0o755);
+    git('add', '--all');
+    git('commit', '-q', '-m', 'snapshot fixture');
+    const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(repo, 'nao-rastreado.txt'), 'não deve entrar no snapshot');
+
+    const arquivoCofre = path.join(base, 'branch.gccbranchvault');
+    const criado = vault.criptografarBranch(repo, arquivoCofre, SENHA);
+    assert.equal(criado.branch, 'branch-protegido');
+    assert.equal(criado.commit, commit);
+    assert.equal(criado.arquivos, 3);
+    const bytesCofre = fs.readFileSync(arquivoCofre);
+    assert.equal(bytesCofre.includes(Buffer.from('README.md')), false);
+    assert.equal(bytesCofre.includes(Buffer.from('Conteúdo privado do branch')), false);
+
+    const destino = path.join(base, 'branch-restaurado');
+    const recuperado = vault.decifrarPasta(arquivoCofre, destino, SENHA);
+    assert.equal(recuperado.arquivos, 3);
+    assert.equal(fs.readFileSync(path.join(destino, 'README.md'), 'utf8'), 'Conteúdo privado do branch');
+    assert.equal(fs.readFileSync(path.join(destino, 'src', 'app.js'), 'utf8'), 'module.exports = 42;\n');
+    assert.equal(fs.existsSync(path.join(destino, 'nao-rastreado.txt')), false);
+    if (process.platform !== 'win32') {
+      assert.notEqual(fs.statSync(path.join(destino, 'script.sh')).mode & 0o111, 0);
+    }
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });

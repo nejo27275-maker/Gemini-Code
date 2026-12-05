@@ -11,16 +11,18 @@ const USO = [
   '  gemini-code criptografia decifrar ARQUIVO.gcc [--saida ARQUIVO]',
   '  gemini-code criptografia criptografar-pasta PASTA [--saida PASTA.gccvault]',
   '  gemini-code criptografia decifrar-pasta PASTA.gccvault [--saida PASTA]',
+  '  gemini-code criptografia criptografar-branch [PASTA_GIT] [--saida BRANCH.gccbranchvault]',
   '  gemini-code criptografia status',
   '',
   'Pastas: um cofre protege recursivamente os arquivos comuns; nomes e caminhos ficam cifrados.',
+  'Branch: cria um snapshot cifrado de todos os blobs do commit HEAD, sem incluir .git nem arquivos não rastreados.',
   'A senha é digitada de forma oculta. Não a coloque nos argumentos do comando.',
   'A saída nunca sobrescreve arquivos existentes; a origem permanece intacta.',
 ].join('\n');
 
 function linha(nivel, texto) { return { nivel, texto }; }
 
-function interpretarArgs(args) {
+function interpretarArgs(args, entradaPadrao) {
   const posicionais = [];
   let saida;
   for (let i = 0; i < args.length; i++) {
@@ -33,6 +35,7 @@ function interpretarArgs(args) {
       posicionais.push(args[i]);
     }
   }
+  if (posicionais.length === 0 && entradaPadrao) return { entrada: entradaPadrao, saida };
   if (posicionais.length !== 1) throw new Error('Informe exatamente um arquivo ou uma pasta de entrada.');
   return { entrada: posicionais[0], saida };
 }
@@ -71,16 +74,17 @@ async function executar(args = []) {
   const decifrar = ['decifrar', 'descriptografar', 'decrypt'].includes(acao);
   const cifrarPasta = ['criptografar-pasta', 'cifrar-pasta', 'encrypt-dir'].includes(acao);
   const decifrarPasta = ['decifrar-pasta', 'descriptografar-pasta', 'decrypt-dir'].includes(acao);
-  if (!cifrar && !decifrar && !cifrarPasta && !decifrarPasta) {
+  const cifrarBranch = ['criptografar-branch', 'cifrar-branch', 'encrypt-branch'].includes(acao);
+  if (!cifrar && !decifrar && !cifrarPasta && !decifrarPasta && !cifrarBranch) {
     return { codigo: 1, linhas: [linha('erro', USO)] };
   }
 
   let senha;
   try {
-    const { entrada, saida } = interpretarArgs(resto);
-    verificarEntrada(entrada, cifrarPasta);
+    const { entrada, saida } = interpretarArgs(resto, cifrarBranch ? '.' : undefined);
+    verificarEntrada(entrada, cifrarPasta || cifrarBranch);
     const prompt = require('./ui/prompt');
-    if (cifrar || cifrarPasta) {
+    if (cifrar || cifrarPasta || cifrarBranch) {
       const respostas = await prompt.perguntarSegredos([
         'Nova senha (mínimo 16 caracteres): ',
         'Repita a senha: ',
@@ -95,15 +99,16 @@ async function executar(args = []) {
     if (cifrar) resultado = criptografia.cifrarArquivo(entrada, saida, senha);
     else if (decifrar) resultado = criptografia.decifrarArquivo(entrada, saida, senha);
     else if (cifrarPasta) resultado = await criptografiaPasta.criptografarPasta(entrada, saida || (path.resolve(entrada) + '.gccvault'), senha);
+    else if (cifrarBranch) resultado = criptografiaPasta.criptografarBranch(entrada, saida, senha);
     else resultado = await criptografiaPasta.decifrarPasta(entrada, saida || (path.resolve(entrada) + '.recuperada'), senha);
 
     senha = '';
-    const ePasta = cifrarPasta || decifrarPasta;
+    const ePasta = cifrarPasta || decifrarPasta || cifrarBranch;
     return {
       linhas: [
-        linha('ok', (cifrar || cifrarPasta ? 'Proteção criada' : 'Conteúdo recuperado') + ': ' + resultado.caminho),
+        linha('ok', (cifrar || cifrarPasta || cifrarBranch ? 'Proteção criada' : 'Conteúdo recuperado') + ': ' + resultado.caminho),
         linha('texto', ePasta
-          ? `${resultado.arquivos} arquivos protegidos/recuperados; ${resultado.bytes} bytes. A estrutura e o índice ficam autenticados; a origem não foi apagada.`
+          ? `${resultado.arquivos} arquivos protegidos/recuperados; ${resultado.bytes} bytes. ${resultado.branch ? 'Branch: ' + resultado.branch + ' (' + resultado.commit + '). ' : ''}A estrutura e o índice ficam autenticados; a origem não foi apagada.`
           : `${resultado.bytes} bytes processados. A origem foi mantida sem alteração.`),
       ],
     };
