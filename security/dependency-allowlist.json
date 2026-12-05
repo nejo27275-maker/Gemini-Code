@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "purpose": "Allowlist deliberada de pacotes npm aprovados; nome novo exige revisão humana.",
+  "allowedPackages": [
+    "ws"
+  ],
+  "allowedRegistries": [
+    "https://registry.npmjs.org/"
+  ],
+  "packagesWithInstallScripts": []
+}

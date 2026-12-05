@@ -59,8 +59,14 @@ const config = JSON.parse(localStorage.getItem('config') || '{}');
 async function carregar() {
   const r = await fetch('https://api.exemplo.com/lista');
   const itens = await r.json();
-  document.querySelector('#lista').innerHTML = itens.map((i) => `<li>${i.nome}</li>`).join('');
+  const lista = document.querySelector('#lista');
+  lista.replaceChildren();
+  for (const item of itens) {
+    const li = document.createElement('li');
+    li.textContent = String(item.nome ?? '');
+    lista.append(li);
+  }
 }
 carregar();
 ```
-Sempre escape texto vindo de fora antes de usar em innerHTML, ou use textContent.
+Nunca injete texto recebido de uma API com innerHTML. Crie elementos e use textContent para inserir texto externo.

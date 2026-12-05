@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createRoutineStore } = require('../src/routines');
 const { createRoutineRunner } = require('../src/routineRunner');
-const { createRoutineApiServer, safeEqual } = require('../src/routineApi');
+const { createRoutineApiServer, safeEqual, startRoutineApi } = require('../src/routineApi');
 
 function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-api-'));
@@ -59,4 +59,14 @@ test('pedido com endereço malformado recebe 400 e o serviço continua no ar', a
   assert.match(resposta, /^HTTP\/1\.1 400/);
   const saude = await fetch(`http://127.0.0.1:${port}/health`);
   assert.equal(saude.status, 200, 'o serviço segue respondendo');
+});
+
+
+test('a API de rotinas recusa bind fora do loopback para não expor Bearer token em HTTP', () => {
+  const store = setup();
+  const runner = createRoutineRunner({ store, maxRetries: 0 });
+  assert.throws(
+    () => startRoutineApi({ store, runner, host: '0.0.0.0' }),
+    /só pode escutar em loopback/
+  );
 });

@@ -134,7 +134,16 @@ function createRoutineApiServer({ store, runner, token = getOrCreateToken().toke
   return server;
 }
 
+function isLoopbackHost(host) {
+  const raw = String(host || '').toLowerCase();
+  const value = raw.startsWith('[') && raw.endsWith(']') ? raw.slice(1, -1) : raw;
+  return ['127.0.0.1', 'localhost', '::1', '::ffff:127.0.0.1'].includes(value);
+}
+
 function startRoutineApi({ store, runner, host = process.env.ROUTINE_API_HOST || '127.0.0.1', port = Number(process.env.ROUTINE_API_PORT || 8787), token } = {}) {
+  if (!isLoopbackHost(host)) {
+    throw new Error('A API de rotinas só pode escutar em loopback; para acesso externo, use proxy HTTPS apontando para 127.0.0.1.');
+  }
   const tokenInfo = token ? { token, created: false, source: 'provided' } : getOrCreateToken();
   const server = createRoutineApiServer({ store, runner, token: tokenInfo.token });
   server.listen(port, host, () => {
@@ -143,9 +152,9 @@ function startRoutineApi({ store, runner, host = process.env.ROUTINE_API_HOST ||
     // novo só aparece numa tela de verdade
     const mostrar = tokenInfo.created && process.stdout.isTTY;
     console.log(`[rotinas] token: ${mostrar ? tokenInfo.token : tokenInfo.created ? `criado e guardado em ${TOKEN_PATH} (não é mostrado sem um terminal)` : `já configurado (${tokenInfo.source}); não será exibido novamente`}`);
-    console.log('[rotinas] /health é público; todas as rotas /api exigem o bearer token. Use HTTPS/proxy seguro para acesso remoto.');
+    console.log('[rotinas] API restrita ao loopback; /health é público e todas as rotas /api exigem Bearer token. Use proxy HTTPS para acesso externo.');
   });
   return { server, tokenInfo };
 }
 
-module.exports = { TOKEN_PATH, LIMITES_HTTP, getOrCreateToken, safeEqual, readJson, createRoutineApiServer, startRoutineApi };
+module.exports = { TOKEN_PATH, LIMITES_HTTP, getOrCreateToken, safeEqual, readJson, createRoutineApiServer, startRoutineApi, isLoopbackHost };
