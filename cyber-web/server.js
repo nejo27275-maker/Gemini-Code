@@ -140,6 +140,10 @@ const server = http.createServer(async (req, res) => {
     if (![ '127.0.0.1:' + PORT, 'localhost:' + PORT ].includes(hostHeader)) {
       throw Object.assign(new Error('Host não permitido.'), { status: 403 });
     }
+    const hostHeader = String(req.headers.host || '').toLowerCase();
+    if (hostHeader !== '127.0.0.1:' + PORT && hostHeader !== 'localhost:' + PORT) {
+      return send(res, 421, { error: 'Host não autorizado.' });
+    }
     const url = new URL(req.url, 'http://' + HOST + ':' + PORT);
     if (url.pathname.startsWith('/api/')) {
       const ip = req.socket.remoteAddress || 'unknown';
@@ -201,6 +205,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, error.status || 400, { error: error.message || 'Erro inesperado.' });
   }
 });
+Object.assign(server, { headersTimeout: 10000, requestTimeout: 30000, keepAliveTimeout: 5000, maxHeadersCount: 64, maxConnections: 128 });
 
 server.listen(PORT, HOST, () => {
   init();

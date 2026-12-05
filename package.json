@@ -18,7 +18,8 @@
     "eval:self-test": "node evals/run.js --self-test",
     "cyber:web": "node cyber-web/server.js",
     "security:audit": "node scripts/defensive-audit.js .",
-    "web": "node cyber-web/server.js"
+    "web": "node cyber-web/server.js",
+    "security:dependencies": "node scripts/check-dependencies.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
