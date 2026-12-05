@@ -151,16 +151,15 @@ async function execute(name, args) {
     }
     case 'write_file': {
       if (typeof args.path !== 'string' || !args.path) return 'Erro: write_file precisa de "path".';
+      const foraW = foraDoProjetoParaConvidado(args.path);
+      if (foraW) return foraW;
       // Antes, um `content` ausente gravava a string "undefined" no arquivo.
       if (typeof args.content !== 'string') return 'Erro: write_file precisa de "content" (texto). Nada foi gravado.';
       if (isProtected(args.path)) {
         return (
-          'Bloqueado: este arquivo (ou o destino deste link) é configuração protegida do próprio ' +
-          'gemini-code — config.json, mcp.json, hooks.json, um token de acesso ou um agente pessoal ' +
-          '(~/.gemini-code/aliados) — e não pode ser sobrescrito por write_file. Para mudar ' +
-          'model/fastModel/imageModel/etc, peça ao usuário para rodar "gemini-code config set-model NOME" ' +
-          '(ou o subcomando equivalente); hooks, MCP e agentes pessoais (gemini-code aliados editar) só o ' +
-          'próprio usuário edita. Para guardar algo na memória de um agente pessoal, use memory_save.'
+          'Bloqueado: este arquivo (ou o destino deste link) é protegido — configuração do Gemini-Code, ' +
+          'tokens, agentes pessoais ou metadados internos do Git (.git) — e não pode ser sobrescrito. ' +
+          'Use os comandos próprios do Gemini-Code para alterar configurações; não edite diretamente hooks, MCP, agentes ou metadados do Git.'
         );
       }
       fs.mkdirSync(path.dirname(path.resolve(args.path)), { recursive: true });
@@ -173,8 +172,10 @@ async function execute(name, args) {
     }
     case 'edit_file': {
       if (typeof args.path !== 'string' || !args.path) return 'Erro: edit_file precisa de "path".';
+      const foraE = foraDoProjetoParaConvidado(args.path);
+      if (foraE) return foraE;
       if (isProtected(args.path)) {
-        return 'Bloqueado: este arquivo (ou o destino deste link) é configuração protegida do próprio gemini-code (config, MCP, hooks, token ou agente pessoal) e não pode ser editado diretamente.';
+        return 'Bloqueado: este arquivo (ou o destino deste link) é protegido (configuração do Gemini-Code, token, agente pessoal ou metadados internos do Git) e não pode ser editado diretamente.';
       }
       if (typeof args.old_text !== 'string' || args.old_text === '') {
         return 'Erro: old_text não pode ser vazio — informe o trecho exato a substituir.';
