@@ -4,9 +4,9 @@
 
 - Computador com Android Studio e Android SDK, ou ambiente equivalente.
 - JDK 17+.
-- Android SDK Platform 36 (o mesmo baseline da biblioteca Android oficial do llama.cpp).
-- Android NDK `29.0.13113456`.
-- CMake `3.31.6` instalado pelo SDK Manager.
+- Android SDK Platform 37.0 (`platforms;android-37.0`, canal canary; necessário para o Jetpack Compose 1.12.x). O script cria o alias `platforms/android-37` exigido pelo AGP.
+- Android NDK `r29-beta1` (revisão `29.0.13113456-beta1`; instalado no SDK em `ndk/29.0.13113456`).
+- CMake `3.31.6` instalado no Android SDK (`cmake;3.31.6`); a biblioteca `llama.android` exige a versão registrada no SDK.
 - Git, Python 3, `curl`, `unzip` e `sha256sum`.
 - Rede durante a primeira preparação/compilação para obter o código de `llama.cpp`, a distribuição Gradle (se necessária) e dependências Maven.
 
@@ -16,6 +16,7 @@
 unzip MinhaIA.zip
 cd MinhaIA
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"  # ajuste para a pasta real do SDK
+sdkmanager --channel=3 "platforms;android-37.0" "build-tools;36.0.0" "cmake;3.31.6" "ndk;29.0.13113456"
 bash scripts/check-environment.sh
 bash scripts/bootstrap-llama.sh
 bash scripts/build-apk.sh

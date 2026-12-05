@@ -2,6 +2,10 @@ name: MinhaIA Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/MinhaIA/**"
+      - ".github/workflows/minhaia-android.yml"
   push:
     branches:
       - feat/5-skills-app-ui
@@ -29,20 +33,15 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK platform
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-
-      - name: Set up Android NDK
-        uses: nttld/setup-ndk@v1
         with:
-          ndk-version: 29.0.13113456
-          link-to-sdk: true
+          # "tools" foi removido do repositório do SDK; instalar apenas platform-tools aqui.
+          packages: platform-tools
+          accept-android-sdk-licenses: true
 
-      - name: Set up CMake
-        uses: jwlawson/actions-setup-cmake@v2
-        with:
-          cmake-version: "3.31.6"
+      - name: Install Android SDK platform, build-tools and NDK
+        # O SDK Manager instala o NDK beta pela revisão oficial do pacote (não pelo nome do ZIP).
+        run: |
+          sdkmanager --channel=3 "platforms;android-37.0" "build-tools;36.0.0" "cmake;3.31.6" "ndk;29.0.13113456"
 
       - name: Prepare llama.cpp dependency
         working-directory: mobile/MinhaIA

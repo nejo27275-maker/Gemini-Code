@@ -17,7 +17,7 @@ Aplicativo Android em Kotlin + Jetpack Compose para conversar com um modelo GGUF
 
 ## Primeira configuração
 
-1. Use um computador com Android Studio atualizado (ou um ambiente com Android SDK instalado). Instale Android SDK Platform 36, Android NDK `29.0.13113456`, CMake `3.31.6` e Java 17 ou superior.
+1. Use um computador com Android Studio atualizado (ou um ambiente com Android SDK instalado). Instale Android SDK Platform 37.0 (`platforms;android-37.0`), Android NDK `r29-beta1` (revisão `29.0.13113456-beta1`; diretório do SDK `ndk/29.0.13113456`), CMake `3.31.6` e Java 17 ou superior.
 2. Extraia o ZIP e entre na pasta `MinhaIA`.
 3. Configure `ANDROID_SDK_ROOT` ou `ANDROID_HOME` para a pasta do SDK.
 4. Execute `bash scripts/bootstrap-llama.sh`. Esse passo baixa **código-fonte** de `https://github.com/ggml-org/llama.cpp`, não baixa o modelo. A conexão é necessária somente na preparação/compilação.
