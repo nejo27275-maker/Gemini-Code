@@ -74,7 +74,8 @@ function createRoutineApiServer({ store, runner, token = getOrCreateToken().toke
   const porIp = criarLimitador({ max: rateLimit, janelaMs: rateWindowMs });
   const falhasAuth = criarLimitador({ max: maxFalhasAuth, janelaMs: janelaFalhasMs });
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    let url;
+    try { url = new URL(req.url, 'http://localhost'); } catch { return sendJson(res, 400, { error: 'invalid_request', message: 'Endereço inválido.' }); }
     if (req.method === 'GET' && url.pathname === '/health') {
       return sendJson(res, 200, { ok: true, service: 'gemini-code-routines', time: new Date().toISOString() });
     }
@@ -131,13 +132,20 @@ function createRoutineApiServer({ store, runner, token = getOrCreateToken().toke
   return server;
 }
 
+function isLoopbackHost(host) {
+  const raw = String(host || '').toLowerCase();
+  const value = raw.startsWith('[') && raw.endsWith(']') ? raw.slice(1, -1) : raw;
+  return ['127.0.0.1', 'localhost', '::1', '::ffff:127.0.0.1'].includes(value);
+}
+
 function startRoutineApi({ store, runner, host = process.env.ROUTINE_API_HOST || '127.0.0.1', port = Number(process.env.ROUTINE_API_PORT || 8787), token } = {}) {
+  if (!isLoopbackHost(host)) throw new Error('A API de rotinas só pode escutar em loopback; use proxy HTTPS apontando para 127.0.0.1.');
   const tokenInfo = token ? { token, created: false, source: 'provided' } : getOrCreateToken();
   const server = createRoutineApiServer({ store, runner, token: tokenInfo.token });
   server.listen(port, host, () => {
     console.log(`[rotinas] API disponível em http://${host}:${server.address().port}`);
     console.log(`[rotinas] token: ${tokenInfo.created ? tokenInfo.token : `já configurado (${tokenInfo.source}); não será exibido novamente`}`);
-    console.log('[rotinas] /health é público; todas as rotas /api exigem o bearer token. Use HTTPS/proxy seguro para acesso remoto.');
+    console.log('[rotinas] /health é público; todas as rotas /api exigem o bearer token. A API escuta só em loopback; use um proxy HTTPS local para acesso remoto.');
   });
   return { server, tokenInfo };
 }
