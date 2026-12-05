@@ -38,7 +38,7 @@ jobs:
         run: npm ci
       - name: Syntax checks
         run: |
-          find src bin tests -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+          find src bin tests usb cyber-web scripts -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
       - name: Unit tests
         # inclui o cowork por WebSocket real (tests/coworkWebSocket.test.js), que precisa do "ws" do npm ci
         run: npm test

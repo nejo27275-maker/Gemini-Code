@@ -120,19 +120,64 @@ $('#caseForm').addEventListener('submit', async event => {
 
 
 function viewFromHash() {
-  return window.location.hash === '#cyber' ? 'cyber' : 'home';
+  if (window.location.hash === '#cyber') return 'cyber';
+  if (window.location.hash === '#usb') return 'usb';
+  return 'home';
 }
+
+async function loadUsb() {
+  const status = $('#usbStatus');
+  if (!status) return;
+  status.textContent = 'Carregando diagnóstico...';
+  try {
+    const data = await api('/api/usb/status');
+    status.textContent = JSON.stringify(data.environment, null, 2);
+    $('#usbModules').innerHTML = data.modules.map(item => '<div class="usb-item"><strong>' + escapeHtml(item.id) + '</strong><span>' + (item.available ? 'Disponível' : 'Não instalado') + '</span><small>' + escapeHtml(item.path) + '</small></div>').join('');
+    $('#usbPermissions').innerHTML = data.permissionScopes.map(scope => '<div class="usb-item"><div><strong>' + escapeHtml(scope) + '</strong><small>' + (data.permissions[scope] ? 'Autorizado' : 'Bloqueado') + '</small></div><button type="button" data-permission="' + escapeHtml(scope) + '" data-allowed="' + (!data.permissions[scope]) + '">' + (data.permissions[scope] ? 'Revogar' : 'Autorizar') + '</button></div>').join('');
+  } catch (error) { status.textContent = error.message; }
+}
+
+async function changeUsbPermission(button) {
+  button.disabled = true;
+  try {
+    await api('/api/usb/permissions', { method: 'POST', body: JSON.stringify({ scope: button.dataset.permission, allowed: button.dataset.allowed === 'true' }) });
+    await loadUsb();
+  } catch (error) { window.alert(error.message); }
+  finally { button.disabled = false; }
+}
+
+$('#usbPermissions')?.addEventListener('click', event => {
+  const button = event.target.closest('button[data-permission]');
+  if (button) changeUsbPermission(button);
+});
+$('#usbRefresh')?.addEventListener('click', loadUsb);
+$('#usbApiForm')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const name = String(new FormData(form).get('name') || '').trim();
+  button.disabled = true;
+  $('#usbApiMsg').textContent = 'Criando API local...';
+  try {
+    const result = await api('/api/usb/api', { method: 'POST', body: JSON.stringify({ name }) });
+    $('#usbApiMsg').textContent = 'API criada em ' + result.api.directory + '. Inicie com node server.js.';
+    form.reset();
+  } catch (error) { $('#usbApiMsg').textContent = error.message; }
+  finally { button.disabled = false; }
+});
 
 let currentView = null;
 
 function setView(name, updateHash = true) {
-  const view = name === 'cyber' ? 'cyber' : 'home';
+  const view = ['cyber', 'usb'].includes(name) ? name : 'home';
   const home = $('#homeView');
   const cyber = $('#cyberView');
-  if (!home || !cyber) return;
+  const usb = $('#usbView');
+  if (!home || !cyber || !usb) return;
 
   home.hidden = view !== 'home';
   cyber.hidden = view !== 'cyber';
+  usb.hidden = view !== 'usb';
 
   document.querySelectorAll('[data-view]').forEach(button => {
     const active = button.dataset.view === view;
@@ -142,13 +187,14 @@ function setView(name, updateHash = true) {
   });
 
   currentView = view;
-  document.title = view === 'cyber' ? 'Gemini Cyber · Gemini-Code' : 'Gemini-Code';
+  document.title = view === 'cyber' ? 'Gemini Cyber · Gemini-Code' : view === 'usb' ? 'USB Manager · Gemini-Code' : 'Gemini-Code';
 
   if (updateHash && window.location.hash !== '#' + view) {
     window.history.replaceState(null, '', '#' + view);
   }
 
   if (view === 'cyber') loadCases();
+  if (view === 'usb') loadUsb();
 }
 
 document.querySelectorAll('[data-view]').forEach(button => {

@@ -5,6 +5,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
+const { criarLimitador } = require('../src/limitador');
+const usbModules = require('../usb/modules');
+const usbPermissions = require('../usb/permissions');
+const { checkEnvironment } = require('../usb/launcher');
+const { buildApi } = require('../usb/api-builder');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.GEMINI_CYBER_PORT || 4177);
@@ -15,6 +20,7 @@ const PUB = path.join(__dirname, 'public');
 const MAX_BODY = 24 * 1024;
 const CATEGORIES = new Set(['child_safety_review', 'phishing', 'malware_report', 'fraud', 'harassment', 'other']);
 const STATES = new Set(['pending', 'reviewing', 'substantiated', 'not_substantiated', 'referred']);
+const apiRateLimit = criarLimitador({ max: 120, janelaMs: 60000, maxChaves: 256 });
 
 function init() {
   fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
@@ -116,20 +122,62 @@ function parseEvidence(value) {
   });
 }
 
-function checkOrigin(req) {
+function checkOrigin(req, required = false) {
   const origin = req.headers.origin;
-  if (!origin) return;
+  if (!origin) {
+    if (required) throw Object.assign(new Error('Origem ausente; alteração recusada para proteção contra CSRF.'), { status: 403 });
+    return;
+  }
   let parsed;
   try { parsed = new URL(origin); } catch { throw Object.assign(new Error('Origem não permitida.'), { status: 403 }); }
-  if (!['http://127.0.0.1:' + PORT, 'http://localhost:' + PORT].includes(parsed.origin)) {
+  if (parsed.username || parsed.password || !['http://127.0.0.1:' + PORT, 'http://localhost:' + PORT].includes(parsed.origin)) {
     throw Object.assign(new Error('Origem não permitida.'), { status: 403 });
+  }
+  if (String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'cross-site') {
+    throw Object.assign(new Error('Requisição cross-site recusada.'), { status: 403 });
   }
 }
 
 const server = http.createServer(async (req, res) => {
   try {
+    const hostHeader = String(req.headers.host || '').toLowerCase();
+    if (![ '127.0.0.1:' + PORT, 'localhost:' + PORT ].includes(hostHeader)) {
+      throw Object.assign(new Error('Host não permitido.'), { status: 403 });
+    }
     const url = new URL(req.url, 'http://' + HOST + ':' + PORT);
-    if (url.pathname.startsWith('/api/')) checkOrigin(req);
+    if (url.pathname.startsWith('/api/')) {
+      const ip = req.socket.remoteAddress || 'unknown';
+      if (!apiRateLimit.registrar(ip)) return send(res, 429, { error: 'Muitas requisições; aguarde antes de tentar novamente.' });
+      checkOrigin(req, ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/usb/status') {
+      return send(res, 200, {
+        environment: checkEnvironment(),
+        modules: usbModules.inspectModules(),
+        permissions: usbPermissions.read(),
+        permissionScopes: usbPermissions.SCOPES,
+      });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/usb/permissions') {
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+        return send(res, 415, { error: 'Use Content-Type application/json.' });
+      }
+      const body = await readBody(req);
+      if (typeof body.allowed !== 'boolean') return send(res, 400, { error: 'Informe allowed como true ou false.' });
+      return send(res, 200, { permissions: usbPermissions.set(body.scope, body.allowed) });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/usb/api') {
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+        return send(res, 415, { error: 'Use Content-Type application/json.' });
+      }
+      const body = await readBody(req);
+      const name = String(body.name || '').trim();
+      if (!/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(name)) {
+        return send(res, 400, { error: 'Use um nome simples com letras, números, hífen ou sublinhado.' });
+      }
+      const target = path.join(os.homedir(), 'Gemini-Code-APIs', name);
+      return send(res, 201, { api: buildApi(target) });
+    }
     if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, service: 'gemini-cyber-local' });
     if (req.method === 'GET' && url.pathname === '/api/cases') return send(res, 200, { cases: readCases() });
     if (req.method === 'POST' && url.pathname === '/api/cases') {

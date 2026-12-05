@@ -15,9 +15,21 @@ test('Gemini Cyber web API registra casos e exige fonte HTTPS para confirmar',as
   let ready=false;
   for(let i=0;i<50;i++){try{const r=await fetch(base+'/api/health');if(r.ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}
   assert.equal(ready,true,'servidor iniciou');
+  const usbStatus=await (await fetch(base+'/api/usb/status')).json();
+  assert.ok(Array.isArray(usbStatus.modules));
+  assert.ok(usbStatus.permissionScopes.includes('create_local_api'));
+  const denied=await fetch(base+'/api/usb/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'test-api'})});
+  assert.equal(denied.status,400);
+  const grant=await fetch(base+'/api/usb/permissions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({scope:'create_local_api',allowed:true})});
+  assert.equal(grant.status,200);
+  const built=await fetch(base+'/api/usb/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'test-api'})});
+  assert.equal(built.status,201);
+  assert.equal(fs.existsSync(path.join(home,'Gemini-Code-APIs','test-api','server.js')),true);
   const page=await (await fetch(base+'/')).text();
   assert.match(page,/id="homeView"/);
   assert.match(page,/id="cyberView"/);
+  assert.match(page,/id="usbView"/);
+  assert.match(page,/USB Manager/);
   assert.match(page,/data-view="cyber"/);
   assert.match(page,/CENTRAL GEMINI-CODE/);
   assert.match(page,/Modo pendrive/);

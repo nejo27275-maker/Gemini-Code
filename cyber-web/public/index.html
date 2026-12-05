@@ -17,6 +17,7 @@
   <nav class="main-nav" aria-label="Navegação principal">
     <button class="nav-button active" type="button" data-view="home" aria-current="page">Início</button>
     <button class="nav-button" type="button" data-view="cyber">Gemini Cyber</button>
+    <button class="nav-button" type="button" data-view="usb">USB Manager</button>
   </nav>
   <span class="local"><i></i> AMBIENTE LOCAL</span>
 </header>
@@ -124,6 +125,20 @@
   </section>
   <section class="bottom"><div><p class="eyebrow">OPERAÇÃO SEGURA</p><h2>Defesa real.<br>Sem ataques.</h2></div><p>O painel mantém histórico local, documenta fontes, prepara relatórios e organiza encaminhamentos aos provedores ou autoridades competentes. Bloqueios são locais, apenas nos dispositivos administrados pelo usuário.</p></section>
   <footer>GEMINI CYBER <span>·</span> PRIVACIDADE LOCAL <span>·</span> v0.1.0 <span>·</span> <button type="button" class="footer-link" data-view="home">Voltar ao início</button></footer>
+</main>
+<main id="usbView" class="view usb-view" hidden>
+  <section class="home-hero">
+    <div><p class="eyebrow">GEMINI-CODE PORTABLE</p><h1>USB <em>Manager.</em></h1><p class="intro">Veja o ambiente, confira módulos, controle permissões e crie uma API local com autorização explícita.</p></div>
+    <div class="hero-art"><div class="ring">USB</div><span>DEVICE MANAGER</span></div>
+  </section>
+  <div class="home-notice"><strong>Execução segura</strong><span>O pendrive não inicia programas sozinho. Esta página só controla recursos locais e não clica nem controla outros aplicativos.</span></div>
+  <section class="usb-layout">
+    <article class="panel"><div class="panel-head"><div><p class="eyebrow">DISPOSITIVO</p><h2>Diagnóstico</h2></div><span class="tag">01 / STATUS</span></div><pre id="usbStatus" class="usb-output">Carregando...</pre><button id="usbRefresh" type="button">Atualizar diagnóstico</button></article>
+    <article class="panel"><div class="panel-head"><div><p class="eyebrow">COMPONENTES</p><h2>Módulos disponíveis</h2></div><span class="tag">02 / MODULES</span></div><div id="usbModules" class="usb-list">Carregando módulos...</div></article>
+    <article class="panel"><div class="panel-head"><div><p class="eyebrow">CONTROLE</p><h2>Permissões</h2></div><span class="tag">03 / ACCESS</span></div><p class="muted">Todas começam desativadas. Ative somente o necessário e revogue quando terminar.</p><div id="usbPermissions" class="usb-list">Carregando permissões...</div></article>
+    <article class="panel"><div class="panel-head"><div><p class="eyebrow">GERADOR LOCAL</p><h2>Criar uma API</h2></div><span class="tag">04 / API</span></div><form id="usbApiForm"><label>Nome da API<input name="name" required maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,39}" placeholder="minha-api"></label><button type="submit">Criar API local</button><p id="usbApiMsg" class="form-msg" role="status"></p></form></article>
+  </section>
+  <footer>GEMINI-CODE USB <span>·</span> PERMISSÕES EXPLÍCITAS <span>·</span> EXECUÇÃO LOCAL</footer>
 </main>
 <script src="/app.js" defer></script>
 </body>
