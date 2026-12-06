@@ -348,6 +348,14 @@ test('estudo no navegador: o foco no celular — recarregar sem perder, cada par
   await responder(nav, 'dlg-confirmar', 'sim');
   await esperar(nav, 'document.getElementById("foco-tempo").textContent === "25:00"');
 
+  // o foco inteiro anda 36 minutos no relógio da página: perto da meia-noite, os minutos cairiam em dois dias (o CI
+  // rodou às 23:28 e o "Hoje" da página virou o dia seguinte no meio). Faltando menos de uma hora, a página passa da
+  // meia-noite antes, e o dia conferido é o da página.
+  const paraMeiaNoite = await js(nav, '(() => { const d = new Date(Date.now() + window.__estudo.est.desvio); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d; })()');
+  if (paraMeiaNoite < 60 * 60 * 1000) await js(nav, `window.__estudo.avancar(${Math.ceil(paraMeiaNoite / 1000) + 60})`);
+  const hojeNaPagina = () => js(nav, 'window.EstudoNucleo.diaLocal(new Date(Date.now() + window.__estudo.est.desvio))');
+  const diaDoFoco = await hojeNaPagina();
+
   // o foco inteiro: a parte para no fim, toca o som e anota 25 minutos; a pausa espera o toque
   const sons = await js(nav, 'window.__estudo.est.sons');
   await clicar(nav, 'btn-foco');
@@ -355,12 +363,12 @@ test('estudo no navegador: o foco no celular — recarregar sem perder, cada par
   await esperar(nav, 'document.getElementById("btn-foco").textContent === "Começar a pausa"');
   assert.match(await texto(nav, 'status'), /^Hora da pausa \(5:00\): levante, beba água e olhe para longe\./);
   assert.equal(await js(nav, 'window.__estudo.est.sons'), sons + 1, 'o som do fim da parte');
-  assert.equal((await estado(nav)).dias[hoje()].foco, 25);
+  assert.equal((await estado(nav)).dias[diaDoFoco].foco, 25);
   await clicar(nav, 'btn-foco');
   await js(nav, 'window.__estudo.avancar(5 * 60)');
   await esperar(nav, 'document.getElementById("btn-foco").textContent === "Começar o foco"');
   assert.match(await texto(nav, 'status'), /^A pausa acabou/);
-  assert.equal((await estado(nav)).dias[hoje()].foco, 25, 'a pausa não conta como foco');
+  assert.equal((await estado(nav)).dias[diaDoFoco].foco, 25, 'a pausa não conta como foco');
   // pular no meio do foco: só o minuto feito conta
   await clicar(nav, 'btn-foco');
   await js(nav, 'window.__estudo.avancar(60)');
@@ -368,7 +376,8 @@ test('estudo no navegador: o foco no celular — recarregar sem perder, cada par
   await esperar(nav, '/^Pausa/.test(document.getElementById("foco-fase").textContent)');
   await js(nav, 'window.__estudo.avancar(5 * 60)');
   await esperar(nav, 'document.getElementById("btn-foco").textContent === "Começar o foco"');
-  assert.equal((await estado(nav)).dias[hoje()].foco, 26, 'o minuto feito conta; os 24 pulados, não');
+  assert.equal((await estado(nav)).dias[diaDoFoco].foco, 26, 'o minuto feito conta; os 24 pulados, não');
+  assert.equal(await hojeNaPagina(), diaDoFoco, 'tudo no mesmo dia da página');
   assert.match(await texto(nav, 'foco-hoje'), /^Hoje: 26 min de foco · 1 dia seguido estudando\.$/);
   // zerar e trocar o tempo do foco (fora da faixa, fica no limite)
   await clicar(nav, 'btn-foco-zerar');
