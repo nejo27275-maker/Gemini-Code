@@ -38,6 +38,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Check dependency allowlist and lockfile integrity
+        run: npm run security:dependencies
       - name: Install bubblewrap (sandbox do run_shell)
         # v0.45.0: os testes de fuga da sandbox (tests/sandbox.test.js) rodam com o bwrap de verdade. O Ubuntu 24.04
         # restringe user namespaces sem privilégio pelo AppArmor; o pacote traz um perfil que libera o bwrap — e,

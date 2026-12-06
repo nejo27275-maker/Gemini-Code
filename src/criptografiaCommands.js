@@ -102,7 +102,6 @@ async function executar(args = []) {
     else if (cifrarBranch) resultado = criptografiaPasta.criptografarBranch(entrada, saida, senha);
     else resultado = await criptografiaPasta.decifrarPasta(entrada, saida || (path.resolve(entrada) + '.recuperada'), senha);
 
-    senha = '';
     const ePasta = cifrarPasta || decifrarPasta || cifrarBranch;
     return {
       linhas: [
@@ -113,7 +112,6 @@ async function executar(args = []) {
       ],
     };
   } catch (erro) {
-    senha = '';
     return { codigo: 1, linhas: [linha('erro', erro.message)] };
   }
 }

@@ -102,4 +102,5 @@ jobs:
         with:
           scan-args: |-
             -r
+            --x-exclude=_branch_archive
             ./

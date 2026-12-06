@@ -45,6 +45,7 @@ As respostas de `run_checks`, `run_shell` e `shell_status` mascaram padrões con
 - **Deterministic adversarial fuzz tests**: robustez, determinismo, ordenacao, limites e redacao de dados sinteticos.
 - **Semgrep**: `p/ci` como gate de alta precisao e `p/security-audit` + `p/owasp-top-ten` como relatorio mais amplo sujeito a triagem.
 - **Gitleaks**: procura segredos no conteudo e historico Git. Se uma credencial real for exposta, remova-a do uso e faca rotacao/revogacao; apagar o arquivo do ultimo commit nao invalida copias no historico.
+  As excecoes ficam so em `.gitleaks.toml`: todas as regras padrao valem, e cada excecao e uma `[[rules.allowlists]]` com `condition = "AND"` (UM arquivo de teste E os valores exatos, inventados ou de documentacao publica). Um valor que so existe no historico leva `histórico: <commit>` na linha. Nunca um `[allowlist]` global: ate a 8.24 ele ignora o `condition` e vira OU (o arquivo inteiro passaria, e o valor passaria em qualquer arquivo). `tests/gitleaksConfig.test.js` confere essa forma.
 - **OSV-Scanner**: compara dependencias/lockfiles com avisos conhecidos.
 
 O fluxo roda em pull requests para main, pushes em main, agendamento semanal e acionamento manual. O token do GitHub tem permissoes minimas por job; o job do Gitleaks recebe permissao limitada para comentar em PRs.

@@ -47,14 +47,14 @@ function verificar(packageJson, lock, policy) {
   for (const [caminho, entrada] of Object.entries(lock.packages)) {
     if (!caminho.startsWith('node_modules/')) continue;
     const nome = nomeDoPacoteNoLock(caminho, entrada);
-    if (!nome || !permitidos.has(nome)) {
-      erros.push('Dependência transitiva não aprovada na allowlist: ' + (nome || caminho));
-      continue;
-    }
-    if (entrada.link) erros.push('Link local no lockfile não permitido: ' + nome);
+    const aprovado = Boolean(nome) && permitidos.has(nome);
+    if (!aprovado) erros.push('Dependência transitiva não aprovada na allowlist: ' + (nome || caminho));
+    // o script de instalação é avisado mesmo num pacote fora da lista: é o risco que mais pesa (roda no npm install)
     if (entrada.hasInstallScript && !(policy.packagesWithInstallScripts || []).includes(nome)) {
-      erros.push('Pacote com script de instalação exige aprovação explícita: ' + nome);
+      erros.push('Pacote com script de instalação exige aprovação explícita: ' + (nome || caminho));
     }
+    if (!aprovado) continue;
+    if (entrada.link) erros.push('Link local no lockfile não permitido: ' + nome);
     if (entrada.resolved) {
       let origem;
       try { origem = new URL(entrada.resolved); } catch { origem = null; }

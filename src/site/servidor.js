@@ -56,13 +56,12 @@
 // guardar ou fazer; no chat, o quiz é feito na conversa).
 'use strict';
 
-const { criarLimitador } = require('../limitador');
-
 const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const stream = require('stream');
+const { criarLimitador } = require('../limitador');
 
 const PUBLICO = path.join(__dirname, 'publico');
 const HTML = 'text/html; charset=utf-8';
@@ -1072,8 +1071,11 @@ function criarServidorSite({
     res.end(JSON.stringify(obj));
   };
 
-  const limiteHttpPorIp = criarLimitador({ max: 240, janelaMs: 60000, maxChaves: 512 });
-  const limiteApiPorIp = criarLimitador({ max: 90, janelaMs: 60000, maxChaves: 512 });
+  // Freio para um laço desgovernado, não para a pessoa: só contam chamadas da API com a chave da página, e cada
+  // página faz algumas ao abrir (abrir as páginas uma atrás da outra passava de 90 por minuto e o site devolvia 429
+  // à própria pessoa). Uma rajada de 100 num segundo ou 1200 num minuto não é uso normal.
+  const limiteHttpPorIp = criarLimitador({ max: 100, janelaMs: 1000, maxChaves: 512 });
+  const limiteApiPorIp = criarLimitador({ max: 1200, janelaMs: 60000, maxChaves: 512 });
   const servidor = http.createServer((req, res) => {
     atender(req, res).catch(() => {
       // nunca deixa um erro escapar do callback (derrubaria o processo)
@@ -1082,11 +1084,6 @@ function criarServidorSite({
   });
 
   async function atender(req, res) {
-    const ip = String(req.socket.remoteAddress || 'unknown').toLowerCase();
-    if (!limiteHttpPorIp.registrar(ip)) {
-      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(limiteHttpPorIp.restanteMs(ip) / 1000))));
-      return json(res, 429, { erro: 'muitas requisições deste endereço; aguarde um pouco' });
-    }
     const porta = servidor.address().port;
     const host = String(req.headers.host || '').toLowerCase();
     if (host !== `127.0.0.1:${porta}` && host !== `localhost:${porta}`) return json(res, 421, { erro: 'Host inválido' });
@@ -1094,10 +1091,6 @@ function criarServidorSite({
     if (origem !== undefined && origem !== `http://127.0.0.1:${porta}` && origem !== `http://localhost:${porta}`) return json(res, 403, { erro: 'origem não permitida' });
     let caminho;
     try { caminho = new URL(req.url, 'http://x').pathname; } catch { return json(res, 400, { erro: 'endereço inválido' }); }
-    if (caminho.startsWith('/api/') && !limiteApiPorIp.registrar(ip)) {
-      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(limiteApiPorIp.restanteMs(ip) / 1000))));
-      return json(res, 429, { erro: 'limite da API atingido; aguarde antes de tentar novamente' });
-    }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
       const icone = ICONES[caminho];
@@ -1115,6 +1108,19 @@ function criarServidorSite({
     if (req.method !== 'POST') return json(res, 405, { erro: 'método não permitido' });
     const auth = String(req.headers.authorization || '');
     const autorizado = auth.startsWith('Bearer ') && iguais(auth.slice(7), token);
+    // v0.87.1: os limites por endereço valem só para a API e só para quem tem a chave da página. Os arquivos do
+    // próprio site (a lista fixa acima) não contam: o app instalado pede os 56 de uma vez ao se instalar e cada
+    // página carrega uns 10, e o limite neles devolvia 429 ao próprio site (scripts e manifesto). Contar só depois
+    // da chave impede que uma página de fora (sem a chave) gaste a cota da pessoa e a tranque fora do site.
+    if (autorizado) {
+      const ip = String(req.socket.remoteAddress || 'desconhecido').toLowerCase();
+      const limite = !limiteHttpPorIp.registrar(ip) ? limiteHttpPorIp : !limiteApiPorIp.registrar(ip) ? limiteApiPorIp : null;
+      if (limite) {
+        res.setHeader('Retry-After', String(Math.max(1, Math.ceil(limite.restanteMs(ip) / 1000))));
+        if (caminho === '/api/enviar') res.setHeader('connection', 'close'); // sem ler o arquivo enviado
+        return json(res, 429, { erro: 'limite da API atingido; aguarde antes de tentar novamente' });
+      }
+    }
     // v0.82.0: sem "token" (a pessoa vê este texto na página, junto da faixa de comum.js)
     const SEM_CHAVE = { erro: 'a chave desta página não vale mais (o gemini-code foi aberto de novo): abra o endereço que o terminal mostrou' };
     // v0.51.0: a única rota que não é JSON (o arquivo cru); a chave vem antes de ler qualquer byte

@@ -21,14 +21,15 @@ const API_RATE_LIMIT = 120;
 const API_RATE_WINDOW_MS = 60 * 1000;
 const CHAT_RATE_LIMIT = 10;
 const CHAT_RATE_WINDOW_MS = 60 * 1000;
+const TRUSTED_PROXY_DEFAULTS = Object.freeze(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 function parseHostHeader(raw) {
-  if (typeof raw !== 'string' || !raw || raw.length > 255 || /[\\s\\/@?#\\\\]/.test(raw)) return null;
+  if (typeof raw !== 'string' || !raw || raw.length > 255 || /[\s/@?#\\]/.test(raw)) return null;
   try {
     const parsed = new URL('http://' + raw);
     if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
     return {
-      hostname: parsed.hostname.toLowerCase().replace(/^\\[|\\]$/g, ''),
+      hostname: parsed.hostname.toLowerCase().replace(/^\[|\]$/g, ''),
       port: Number(parsed.port || 80),
     };
   } catch {
@@ -157,9 +158,11 @@ function createWebServer(options = {}) {
   const proxyAddresses = options.trustedProxyAddresses ?? process.env.GEMINI_CODE_WEB_TRUSTED_PROXY_ADDRESSES;
   const trustedProxyAddresses = Array.isArray(proxyAddresses)
     ? proxyAddresses.map(normalizeIp)
-    : String(proxyAddresses || '127.0.0.1,::1,::ffff:127.0.0.1').split(',').map((value) => normalizeIp(value.trim())).filter(Boolean);
-  const apiLimiter = criarLimitador({ max: options.apiRateLimit ?? API_RATE_LIMIT, janelaMs: options.apiRateWindowMs ?? API_RATE_WINDOW_MS });
-  const chatLimiter = criarLimitador({ max: options.chatRateLimit ?? CHAT_RATE_LIMIT, janelaMs: options.chatRateWindowMs ?? CHAT_RATE_WINDOW_MS });
+    : String(proxyAddresses || TRUSTED_PROXY_DEFAULTS.join(',')).split(',').map((value) => normalizeIp(value.trim())).filter(Boolean);
+  const apiRateLimit = options.apiRateLimit ?? API_RATE_LIMIT;
+  const apiRateWindowMs = options.apiRateWindowMs ?? API_RATE_WINDOW_MS;
+  const chatRateLimit = options.chatRateLimit ?? CHAT_RATE_LIMIT;
+  const chatRateWindowMs = options.chatRateWindowMs ?? CHAT_RATE_WINDOW_MS;
   const password = options.password ?? process.env.GEMINI_CODE_WEB_PASSWORD ?? '';
   const cwd = path.resolve(options.cwd || process.cwd());
   const store = options.store || sessions;
@@ -173,11 +176,13 @@ function createWebServer(options = {}) {
     throw new Error('Para expor o chat fora do localhost, defina GEMINI_CODE_WEB_PASSWORD com pelo menos 16 caracteres.');
   }
   if (remote && allowedHosts.length === 0) {
-    throw new Error('Acesso remoto exige GEMINI_CODE_WEB_ALLOWED_HOSTS com hosts autorizados.');
+    throw new Error('Acesso remoto exige GEMINI_CODE_WEB_ALLOWED_HOSTS com os nomes de host públicos autorizados.');
   }
 
   const loginSessions = new Map();
   const loginAttempts = new Map();
+  const apiLimiter = criarLimitador({ max: apiRateLimit, janelaMs: apiRateWindowMs });
+  const chatLimiter = criarLimitador({ max: chatRateLimit, janelaMs: chatRateWindowMs });
   let busy = false;
   const passwordDigest = remote ? crypto.createHash('sha256').update(password).digest() : null;
 
@@ -259,18 +264,21 @@ function createWebServer(options = {}) {
       return json(res, 426, { error: 'Acesso remoto exige HTTPS por um proxy confiável.' });
     }
 
-    const ip = normalizeIp(req.socket.remoteAddress || 'unknown');
     const url = new URL(req.url || '/', 'http://localhost');
     const pathname = url.pathname;
-    if (pathname.startsWith('/api/') && !apiLimiter.registrar(ip)) {
-      return json(res, 429, { error: 'Limite da API atingido. Aguarde antes de tentar novamente.' }, {
-        'Retry-After': String(Math.max(1, Math.ceil(apiLimiter.restanteMs(ip) / 1000))),
-      });
-    }
-    if (pathname === '/api/chat' && !chatLimiter.registrar(ip)) {
-      return json(res, 429, { error: 'Limite de mensagens atingido. Aguarde antes de tentar novamente.' }, {
-        'Retry-After': String(Math.max(1, Math.ceil(chatLimiter.restanteMs(ip) / 1000))),
-      });
+
+    if (pathname.startsWith('/api/')) {
+      const ip = normalizeIp(req.socket.remoteAddress || 'unknown');
+      if (!apiLimiter.registrar(ip)) {
+        return json(res, 429, { error: 'Limite de requisições da API atingido. Aguarde antes de tentar novamente.' }, {
+          'Retry-After': String(Math.max(1, Math.ceil(apiLimiter.restanteMs(ip) / 1000))),
+        });
+      }
+      if (pathname === '/api/chat' && !chatLimiter.registrar(ip)) {
+        return json(res, 429, { error: 'Limite de mensagens atingido. Aguarde antes de enviar outra.' }, {
+          'Retry-After': String(Math.max(1, Math.ceil(chatLimiter.restanteMs(ip) / 1000))),
+        });
+      }
     }
 
     if (req.method === 'GET' && pathname === '/healthz') {
@@ -342,10 +350,6 @@ function createWebServer(options = {}) {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && pathname !== '/api/login' && !originAllowed(req)) {
       return json(res, 403, { error: 'Origem não autorizada.' });
     }
-    if (remote && !requireSecureTransport(req)) {
-      return json(res, 426, { error: 'Acesso remoto exige HTTPS no proxy.' });
-    }
-
     const login = currentLogin(req);
     if (!login) return json(res, 401, { error: 'Faça login para continuar.', authenticationRequired: true });
 
@@ -476,7 +480,7 @@ async function startWebServer(options = {}) {
   const shownHost = app.host === '0.0.0.0' ? 'localhost' : app.host;
   console.log('[gemini-code] Chat web disponível em http://' + shownHost + ':' + actualPort);
   if (app.remote) {
-    console.log('[gemini-code] Remoto: senha, GEMINI_CODE_WEB_ALLOWED_HOSTS e HTTPS por proxy confiável obrigatórios; bloqueie acesso direto à porta.');
+    console.log('[gemini-code] Exposição remota: senha, Host allowlist e HTTPS por proxy confiável são obrigatórios. Defina GEMINI_CODE_WEB_ALLOWED_HOSTS; se usar proxy, configure GEMINI_CODE_WEB_TRUST_PROXY=1.');
   } else {
     console.log('[gemini-code] Acesso local apenas. Para acesso remoto, use HTTPS + GEMINI_CODE_WEB_PASSWORD (16+ caracteres).');
   }

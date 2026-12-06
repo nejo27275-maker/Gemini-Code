@@ -5,10 +5,24 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
+const http = require('node:http');
 const { createSessionStore } = require('../src/sessions');
 const { createWebServer } = require('../src/webServer');
 
 const TEST_WEB_PASSWORD = 'test-secret-for-unit-tests-32-chars';
+
+/** Um pedido com o Host que quisermos: o fetch do Node ignora o cabeçalho Host (manda sempre o do endereço). */
+function pedirComHost(base, caminho, host) {
+  const { port } = new URL(base);
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: caminho, method: 'GET', headers: { host } }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
 
 async function start(options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-web-'));
@@ -19,6 +33,7 @@ async function start(options = {}) {
     cwd: dir,
     store,
     logger: { error() {} },
+    ...(options.forceRemote && !options.allowedHosts ? { allowedHosts: ['127.0.0.1'] } : {}),
     ...options,
   });
   await app.start();
@@ -229,4 +244,75 @@ test('chat remoto rejeita mutações sem Origin e aceita a própria origem', asy
     body: JSON.stringify({ name: 'Origem válida' }),
   });
   assert.equal(sameOriginMutation.status, 201);
+});
+
+test('chat web valida o Host contra DNS rebinding e hosts remotos explicitamente permitidos', async (t) => {
+  assert.throws(
+    () => createWebServer({ forceRemote: true, password: TEST_WEB_PASSWORD }),
+    /GEMINI_CODE_WEB_ALLOWED_HOSTS/
+  );
+  const env = await start();
+  t.after(env.close);
+  assert.equal(await pedirComHost(env.base, '/healthz', 'attacker.example'), 421, 'outro Host (DNS rebinding)');
+  assert.equal(await pedirComHost(env.base, '/healthz', '127.0.0.1:' + new URL(env.base).port), 200, 'o próprio endereço passa');
+});
+
+test('chat web aplica limite geral da API e limite separado para mensagens', async (t) => {
+  let chamadas = 0;
+  const env = await start({
+    apiRateLimit: 2,
+    apiRateWindowMs: 60000,
+    chatRateLimit: 1,
+    chatRateWindowMs: 60000,
+    runOnce: async (message, options) => {
+      chamadas++;
+      const history = [...options.history, { role: 'user', parts: [{ text: message }] }, { role: 'model', parts: [{ text: 'ok' }] }];
+      return { text: 'ok', history };
+    },
+  });
+  t.after(env.close);
+
+  assert.equal((await fetch(env.base + '/api/config')).status, 200);
+  assert.equal((await fetch(env.base + '/api/sessions')).status, 200);
+  const blockedApi = await fetch(env.base + '/api/config');
+  assert.equal(blockedApi.status, 429);
+  assert.ok(Number(blockedApi.headers.get('retry-after')) >= 1);
+  assert.equal(chamadas, 0);
+});
+
+test('chat web não confia em X-Forwarded-Proto vindo de endereço que não está na allowlist de proxy', async (t) => {
+  const env = await start({
+    forceRemote: true,
+    trustProxy: true,
+    trustedProxyAddresses: [],
+    password: TEST_WEB_PASSWORD,
+  });
+  t.after(env.close);
+  const response = await fetch(env.base + '/api/config', {
+    headers: { 'x-forwarded-proto': 'https' },
+  });
+  assert.equal(response.status, 426);
+});
+
+test('chat web aplica limite específico a envio de mensagens mesmo sem esgotar a API geral', async (t) => {
+  let chamadas = 0;
+  const env = await start({
+    apiRateLimit: 20,
+    chatRateLimit: 1,
+    chatRateWindowMs: 60000,
+    runOnce: async (message, options) => {
+      chamadas++;
+      const history = [...options.history, { role: 'user', parts: [{ text: message }] }, { role: 'model', parts: [{ text: 'ok' }] }];
+      return { text: 'ok', history };
+    },
+  });
+  t.after(env.close);
+  const created = await env.store.create('Rate limit', { cwd: env.dir });
+  const payload = JSON.stringify({ sessionId: created.id, message: 'teste' });
+  const enviar = () => fetch(env.base + '/api/chat', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: payload,
+  });
+  assert.equal((await enviar()).status, 200);
+  assert.equal((await enviar()).status, 429);
+  assert.equal(chamadas, 1);
 });

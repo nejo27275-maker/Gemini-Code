@@ -180,7 +180,7 @@ function lerArquivoRegular(caminho, limite) {
     if (st.size > limite) throw new Error('Arquivo maior que o limite de ' + limite + ' bytes.');
     return fs.readFileSync(fd);
   } catch (erro) {
-    if (erro.code === 'ELOOP') throw new Error('Por segurança, não leio um link simbólico.');
+    if (erro.code === 'ELOOP') throw new Error('Por segurança, não leio um link simbólico.', { cause: erro });
     throw erro;
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
@@ -201,7 +201,7 @@ function gravarArquivoNovo(caminho, dados) {
     if (criado) {
       try { fs.unlinkSync(absoluto); } catch { /* limpeza best-effort */ }
     }
-    if (erro.code === 'EEXIST') throw new Error('O arquivo de saída já existe: ' + absoluto + '. Nada foi sobrescrito.');
+    if (erro.code === 'EEXIST') throw new Error('O arquivo de saída já existe: ' + absoluto + '. Nada foi sobrescrito.', { cause: erro });
     throw erro;
   } finally {
     if (fd !== undefined) fs.closeSync(fd);

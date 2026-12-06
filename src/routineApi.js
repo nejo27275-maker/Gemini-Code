@@ -155,4 +155,4 @@ function startRoutineApi({ store, runner, host = process.env.ROUTINE_API_HOST ||
   return { server, tokenInfo };
 }
 
-module.exports = { TOKEN_PATH, LIMITES_HTTP, getOrCreateToken, safeEqual, readJson, createRoutineApiServer, startRoutineApi };
+module.exports = { TOKEN_PATH, LIMITES_HTTP, getOrCreateToken, safeEqual, readJson, createRoutineApiServer, startRoutineApi, isLoopbackHost };

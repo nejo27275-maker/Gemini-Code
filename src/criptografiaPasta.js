@@ -10,10 +10,13 @@ const VERSAO = 1;
 const MAX_ARQUIVOS = 50000;
 const MAX_TOTAL = 45 * 1024 * 1024;
 
+// eslint-disable-next-line no-control-regex -- recusar caracteres de controle num nome de arquivo é o objetivo
+const PROIBIDOS_NO_NOME = /[<>:"|?*\x00-\x1f]/;
+
 function caminhoSeguro(relativo) {
   if (typeof relativo !== 'string' || !relativo || relativo.length > 4096 || relativo.includes('\\') || path.isAbsolute(relativo)) return false;
   const partes = relativo.split('/');
-  return partes.every((p) => p && p !== '.' && p !== '..' && !/[<>:"|?*\x00-\x1f]/.test(p) && !/[. ]$/.test(p));
+  return partes.every((p) => p && p !== '.' && p !== '..' && !PROIBIDOS_NO_NOME.test(p) && !/[. ]$/.test(p));
 }
 
 function listarArquivos(raiz) {

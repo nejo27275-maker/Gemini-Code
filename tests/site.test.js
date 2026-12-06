@@ -105,6 +105,25 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
   assert.equal((await api(porta, '/api/conversa', { texto: 'oi' }, { host: `localhost:${porta}`, origin: `http://localhost:${porta}` })).status, 200, 'localhost na porta certa vale');
 });
 
+test('limite por endereço: só a API com a chave conta; os arquivos do site e um pedido sem a chave nunca gastam a cota', async () => {
+  const { porta } = await subir({ conversar: async () => ({ texto: 'x', historico: [] }) });
+  const juntos = (n, fazer) => Promise.all(Array.from({ length: n }, fazer));
+  // o app instalado pede todos os arquivos do site de uma vez: nenhum conta
+  const arquivos = await juntos(250, () => pedir(porta, { caminho: '/comum.js' }));
+  assert.deepEqual([...new Set(arquivos.map((r) => r.status))], [200]);
+  assert.equal((await api(porta, '/api/historico', {})).status, 200, 'os arquivos não gastaram a cota da API');
+  // uma página de fora, sem a chave, não tranca a pessoa fora do próprio site
+  const deFora = await juntos(250, () => pedir(porta, { metodo: 'POST', caminho: '/api/historico', corpo: '{}', headers: { 'content-type': 'application/json' } }));
+  assert.deepEqual([...new Set(deFora.map((r) => r.status))], [401]);
+  assert.equal((await api(porta, '/api/historico', {})).status, 200, 'os pedidos sem a chave não gastaram a cota');
+  // um laço desgovernado com a chave é freado (100 por segundo; 350 de uma vez passam disso em qualquer janela)
+  const rajada = await juntos(350, () => api(porta, '/api/historico', {}));
+  const negados = rajada.filter((r) => r.status === 429);
+  assert.ok(negados.length >= 1, 'a rajada com a chave foi freada');
+  assert.ok(Number(negados[0].headers['retry-after']) >= 1, 'diz quando tentar de novo');
+  assert.ok(rajada.every((r) => r.status === 200 || r.status === 429));
+});
+
 test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim); histórico entre mensagens; limpar', async () => {
   const historicos = [];
   const { porta } = await subir({
