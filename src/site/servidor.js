@@ -842,6 +842,9 @@ function criarServidorSite({
   rotinas = null,
   // v0.75.0: o cofre de segredos (src/cofre.js; trocável nos testes)
   cofreSegredos = null,
+  // v0.88.0: o relógio do "Meu dia" (o que já passou, as tarefas de hoje, os avisos); trocável nos testes, que põem a
+  // página e o servidor na mesma hora
+  agora = () => new Date(),
 } = {}) {
   const { paraExibir, semControlesInvisiveis } = require('../ui/textoSeguro');
   // v0.52.0: as sugestões do aliado (ex.: o "treinador"); texto guardado pelo usuário, mas limpo e curto mesmo assim
@@ -1351,7 +1354,7 @@ function criarServidorSite({
   const DIA_VALE_MS = 60 * 1000;
   // v0.72.0: os avisos antes dos compromissos (rotinas "lembrete" de uma vez, da categoria "meu-dia")
   let avisosCache = null;
-  const avisosGoogle = () => avisosCache || (avisosCache = require('../google/avisos').criarAvisos(rotinas ? { rotinas } : {}));
+  const avisosGoogle = () => avisosCache || (avisosCache = require('../google/avisos').criarAvisos(rotinas ? { rotinas, agora } : { agora }));
   const listarAvisos = () => { try { return avisosGoogle().listar(); } catch { return []; } };
   let procurandoGoogle = false; // uma busca por vez
   /** Os avisos marcados (fora do cache do dia: mudam na hora) e, se houver algum, se o serviço de rotinas está ligado. */
@@ -1394,30 +1397,30 @@ function criarServidorSite({
         const conta = contaGoogle();
         const e = conta.estado();
         if (!e.conectado) { diaGuardado = null; return json(res, 200, { conectado: false, estado: estadoGoogle() }); }
-        const chaveDoDia = `${new Date().toDateString()}|${e.servicos.join(',')}|${e.conta}`;
+        const momento = agora();
+        const chaveDoDia = `${momento.toDateString()}|${e.servicos.join(',')}|${e.conta}`;
         if (corpo.forcar !== true && diaGuardado && diaGuardado.chave === chaveDoDia && Date.now() - diaGuardado.em < DIA_VALE_MS) {
           return json(res, 200, { ...diaGuardado.dados, guardado: true, ...(await avisosDoDia()) });
         }
         const tem = (x) => e.servicos.includes(x);
         const api = apiGoogle(conta);
-        const agora = new Date();
-        const d0 = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+        const d0 = new Date(momento.getFullYear(), momento.getMonth(), momento.getDate());
         const d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1);
         const d2 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 2);
-        const out = { conectado: true, agora: agora.toISOString(), servicos: e.servicos, conta: semControlesInvisiveis(e.conta || ''), erros: {} };
+        const out = { conectado: true, agora: momento.toISOString(), servicos: e.servicos, conta: semControlesInvisiveis(e.conta || ''), erros: {} };
         const parte = async (nome, fn) => { try { await fn(); } catch (err) { out.erros[nome] = textoDeErro(err); } };
         await Promise.all([
           tem('agenda') && parte('agenda', async () => {
-            const r = await S.eventos(api, { intervalo: { ini: d0, fim: d2, rotulo: 'hoje e amanhã' }, max: S.MAX_EVENTOS, agora });
+            const r = await S.eventos(api, { intervalo: { ini: d0, fim: d2, rotulo: 'hoje e amanhã' }, max: S.MAX_EVENTOS, agora: momento });
             const doDia = (a, b) => r.eventos.filter((x) => x.inicio < b && (Number.isNaN(x.fim.getTime()) ? x.inicio >= a : x.fim > a));
-            const paraPagina = eventoParaPagina(S, agora);
+            const paraPagina = eventoParaPagina(S, momento);
             out.hoje = doDia(d0, d1).map(paraPagina);
             out.amanha = doDia(d1, d2).map(paraPagina);
             if (r.falhas.length) out.erros.agendas = `não consegui ler: ${r.falhas.join(', ')}`;
           }),
           tem('tarefas') && parte('tarefas', async () => {
             const itens = [];
-            for (const l of await S.tarefas(api)) for (const t of l.itens) itens.push({ titulo: t.titulo, notas: t.notas, prazo: t.prazo, lista: l.lista, situacao: S.situacaoDaTarefa(t, agora) });
+            for (const l of await S.tarefas(api)) for (const t of l.itens) itens.push({ titulo: t.titulo, notas: t.notas, prazo: t.prazo, lista: l.lista, situacao: S.situacaoDaTarefa(t, momento) });
             itens.sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999'));
             out.tarefas = itens.slice(0, 50);
           }),
@@ -1455,17 +1458,17 @@ function criarServidorSite({
         try {
           const tem = (x) => c.e.servicos.includes(x);
           const api = apiGoogle(c.conta);
-          const agora = new Date();
+          const momento = agora();
           const out = { termo, servicos: c.e.servicos, erros: {} };
           const parte = async (nome, fn) => { try { await fn(); } catch (err) { out.erros[nome] = textoDeErro(err); } };
           await Promise.all([
             tem('gmail') && parte('emails', async () => { out.emails = (await S.buscarEmails(api, { busca: termo, max: 10 })).emails.map(emailParaPagina(S)); }),
             tem('drive') && parte('arquivos', async () => { out.arquivos = (await S.arquivos(api, { busca: termo, max: 10 })).map(arquivoParaPagina); }),
             tem('agenda') && parte('compromissos', async () => {
-              const ini = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - 30);
+              const ini = new Date(momento.getFullYear(), momento.getMonth(), momento.getDate() - 30);
               const fim = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + 365);
-              const r = await S.eventos(api, { intervalo: { ini, fim, rotulo: 'de 30 dias atrás a 11 meses à frente' }, busca: termo, max: 10, agora });
-              out.compromissos = r.eventos.map(eventoParaPagina(S, agora));
+              const r = await S.eventos(api, { intervalo: { ini, fim, rotulo: 'de 30 dias atrás a 11 meses à frente' }, busca: termo, max: 10, agora: momento });
+              out.compromissos = r.eventos.map(eventoParaPagina(S, momento));
               if (r.falhas.length) out.erros.agendas = `não consegui ler: ${r.falhas.join(', ')}`;
             }),
           ]);
