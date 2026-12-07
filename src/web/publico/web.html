@@ -3,23 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src https://generativelanguage.googleapis.com; frame-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: mediastream:; connect-src https://generativelanguage.googleapis.com; frame-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0e1226">
-<title>Gemini Code Web</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icone-192.png">
-<link rel="apple-touch-icon" href="icone-192.png">
-<link rel="stylesheet" href="web.css">
+<title>Gemini Code Web — criar site, chave e ajustes</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/web.css">
 </head>
 <body>
 <div class="app">
   <header class="topo">
-    <h1 class="titulo">Gemini Code <span class="selo-web">web</span></h1>
+    <div class="topo-linha">
+      <h1 class="titulo">Gemini Code <span class="selo-web">web</span></h1>
+      <!-- v0.88.0: a conversa é o chat do site (a página principal); aqui ficam o criador de site, a chave e os ajustes -->
+      <a id="link-chat" class="botao discreto" href="/">Voltar ao chat</a>
+    </div>
     <nav class="abas" role="tablist" aria-label="Partes do app">
-      <button class="aba" type="button" role="tab" data-aba="conversa" aria-selected="true">Conversa</button>
-      <button class="aba" type="button" role="tab" data-aba="site" aria-selected="false">Criar site</button>
+      <button class="aba" type="button" role="tab" data-aba="site" aria-selected="true">Criar site</button>
       <button class="aba" type="button" role="tab" data-aba="chave" aria-selected="false">Chave</button>
       <button class="aba" type="button" role="tab" data-aba="ajustes" aria-selected="false">Ajustes</button>
     </nav>
@@ -31,51 +34,18 @@
     <!-- v0.74.0: o app trancado pela senha do app (nada abre antes dela) -->
     <section id="trava" class="painel cartao trava" aria-labelledby="t-trava" hidden>
       <h2 id="t-trava">App trancado</h2>
-      <p id="trava-motivo" class="explica">A sua chave e as suas conversas estão criptografadas neste aparelho. Digite a senha do app para abrir.</p>
+      <p id="trava-motivo" class="explica">A sua chave, as conversas e os sites estão criptografados neste aparelho. Digite a senha do app para abrir.</p>
       <form id="form-destrancar" class="linha" novalidate autocomplete="off">
         <input id="senha-abrir" type="password" autocomplete="current-password" maxlength="200" placeholder="Senha do app" aria-label="Senha do app">
         <button id="btn-destrancar" class="botao primario" type="submit">Abrir</button>
       </form>
       <p id="trava-erro" class="erro" role="status" aria-live="polite"></p>
-      <button id="btn-esqueci" class="botao perigo" type="button">Esqueci a senha: apagar tudo deste aparelho</button>
+      <button id="btn-esqueci" class="botao perigo" type="button">Esqueci a senha: apagar o que está criptografado</button>
     </section>
     <p id="sem-chave" class="aviso" hidden>Para começar, ponha a sua chave do Gemini na aba <strong>Chave</strong> (é grátis em aistudio.google.com/apikey).</p>
 
-    <!-- a conversa -->
-    <section id="aba-conversa" class="painel" aria-label="Conversa">
-      <div id="mensagens" class="mensagens"></div>
-      <p id="estado" class="estado" role="status" aria-live="polite" hidden></p>
-      <div id="caixa-continuar" class="continuar" hidden>
-        <p id="erro-conversa" class="erro"></p>
-        <button id="btn-continuar" class="botao primario" type="button">Continuar</button>
-      </div>
-      <div id="caixa-encerrada" class="encerrada" role="status" hidden>
-        <p>Esta conversa foi encerrada porque a IA foi ofendida. Para continuar, comece uma conversa nova.</p>
-        <button id="btn-nova-encerrada" class="botao primario" type="button">Começar uma conversa nova</button>
-      </div>
-      <div id="caixa-chave" class="caixa-chave" role="alertdialog" aria-labelledby="caixa-chave-titulo" hidden>
-        <p id="caixa-chave-titulo" class="caixa-chave-titulo"></p>
-        <p class="explica">A IA não precisa ver a chave, e ela ficaria guardada na conversa. Para usar a chave num projeto, guarde no cofre do gemini-code do Termux (<code>gemini-code segredos guardar NOME</code>): lá a IA usa sem ver.</p>
-        <div class="acoes">
-          <button id="chave-tirar" class="botao primario" type="button">Tirar a chave e mandar</button>
-          <button id="chave-mandar" class="botao" type="button">Mandar com a chave</button>
-          <button id="chave-cancelar" class="botao discreto" type="button">Cancelar</button>
-        </div>
-      </div>
-      <form id="form-conversa" class="compor" novalidate>
-        <textarea id="texto" rows="2" maxlength="20000" placeholder="Escreva aqui…" aria-label="A sua mensagem"></textarea>
-        <div class="linha-compor">
-          <label class="ultra" title="O modelo mais forte da sua chave, pensando no máximo"><input id="ultra" type="checkbox"> <span>Ultra</span></label>
-          <button id="btn-nova" class="botao discreto" type="button">Nova conversa</button>
-          <button id="btn-parar" class="botao" type="button" hidden>Parar</button>
-          <button id="btn-enviar" class="botao primario" type="submit">Enviar</button>
-        </div>
-        <p id="nota-ultra" class="explica" hidden>Ultra: o modelo mais forte que a sua chave tem, pensando no máximo. Mais lento, e gasta mais da sua cota.</p>
-      </form>
-    </section>
-
     <!-- criar site -->
-    <section id="aba-site" class="painel" aria-label="Criar site" hidden>
+    <section id="aba-site" class="painel" aria-label="Criar site">
       <form id="form-site" class="compor" novalidate>
         <textarea id="site-pedido" rows="3" maxlength="8000" placeholder="Descreva o site. Ex.: uma página para a minha padaria, com o cardápio, o horário e um botão do WhatsApp" aria-label="Descrição do site"></textarea>
         <div class="linha-compor">
@@ -132,7 +102,7 @@
           <button id="btn-tirar-senha" class="botao discreto" type="button" hidden>Tirar a senha</button>
         </div>
       </form>
-      <p class="explica">Tudo o que o app guarda (a chave, as conversas e os sites) fica criptografado neste aparelho. <strong>Com a senha</strong>, nada abre sem ela, nem para quem pegar este navegador aberto, e o app tranca sozinho depois de 15 minutos sem uso. <strong>Esqueceu? Não tem como recuperar</strong>: só apagando tudo deste aparelho.</p>
+      <p class="explica">Tudo o que o app guarda (a chave, as conversas, os sites, os designs e os treinos anotados) fica criptografado neste aparelho. <strong>Com a senha</strong>, nada abre sem ela, em nenhuma página do site, nem para quem pegar este navegador aberto, e tudo tranca sozinho depois de 15 minutos sem uso. <strong>Esqueceu? Não tem como recuperar</strong>: só apagando o que está criptografado.</p>
     </section>
 
     <!-- ajustes -->
@@ -159,16 +129,17 @@
         <label class="campo"><span>Ultra</span><select id="modelo-ultra"><option value="">Automático (o pro mais novo)</option></select></label>
         <p id="modelos-estado" class="explica"></p>
       </fieldset>
-      <button id="btn-apagar-tudo" class="botao perigo" type="button">Apagar tudo deste aparelho (a chave, a conversa e o site)</button>
+      <button id="btn-apagar-tudo" class="botao perigo" type="button">Apagar tudo deste aparelho (a chave, as conversas, os sites e o que as páginas guardam)</button>
     </section>
   </main>
 </div>
-<script src="comum.js"></script>
-<script src="seguranca-nucleo.js"></script>
-<script src="melhorar-nucleo.js"></script>
-<script src="segredos-nucleo.js"></script>
-<script src="gemini-erros-nucleo.js"></script>
-<script src="web-nucleo.js"></script>
-<script src="web.js"></script>
+<script src="/comum.js"></script>
+<script src="/seguranca-nucleo.js"></script>
+<script src="/melhorar-nucleo.js"></script>
+<script src="/segredos-nucleo.js"></script>
+<script src="/gemini-erros-nucleo.js"></script>
+<script src="/web-nucleo.js"></script>
+<script src="/web-base.js"></script>
+<script src="/web.js"></script>
 </body>
 </html>

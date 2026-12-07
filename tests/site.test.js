@@ -69,8 +69,9 @@ test('páginas: só os nossos arquivos (voz e chat), com CSP fechada, sem moldur
   }
   const paginaChat = (await pedir(porta, { caminho: '/chat' })).corpo;
   assert.doesNotMatch(paginaChat, /<canvas|id="orbe"/i, 'a versão chat não desenha a esfera');
-  // v0.53.0: um site só — o chat leva ao modo voz, e o modo voz volta para o chat
-  assert.match(paginaChat, /<a id="btn-modo-voz" class="botao-sec" href="\/" aria-label="Modo voz"/);
+  // v0.53.0: um site só — o chat leva ao modo voz, e o modo voz volta para o chat (v0.88.0: o modo voz é só do celular; a
+  // versão web esconde o que tem data-so-celular)
+  assert.match(paginaChat, /<a id="btn-modo-voz" class="botao-sec" href="\/" data-so-celular aria-label="Modo voz"/);
   assert.match((await pedir(porta, { caminho: '/' })).corpo, /<a id="btn-chat" class="chip" href="\/chat"/);
   for (const c of ['/app.js', '/chat.js', '/comum.js']) assert.match((await pedir(porta, { caminho: c })).headers['content-type'], /javascript/, c);
   for (const c of ['/app.css', '/chat.css']) assert.match((await pedir(porta, { caminho: c })).headers['content-type'], /text\/css/, c);
@@ -405,7 +406,7 @@ test('histórico para a página: falas, respostas e ferramentas; nada de resulta
     { role: 'model', parts: [{ text: 'pensando alto', thought: true }, { functionCall: { name: 'browser', args: {} } }, { functionCall: { name: 'read_file', args: {} } }] },
     { role: 'user', parts: [{ functionResponse: { name: 'browser', response: {} } }, { functionResponse: { name: 'read_file', response: {} } }] },
     { role: 'user', parts: [{ text: '[hook Stop do usuário] A tarefa ainda não terminou' }] },
-    { role: 'model', parts: [{ text: 'Pronto: o arquivo diz **oi**.‮' }] },
+    { role: 'model', parts: [{ text: 'Pronto: o arquivo diz **oi**.\u202e' }] },
     { role: 'user', parts: [{ text: '[...histórico do meio da conversa foi omitido para economizar contexto...]' }] },
     { role: 'user', parts: [{ text: 'faz outra coisa' }] },
     { role: 'model', parts: [{ text: AVISO_INTERROMPIDO }] },
@@ -427,7 +428,7 @@ test('histórico para a página: falas, respostas e ferramentas; nada de resulta
 test('/api/historico: a conversa volta para a página (e diz se ainda está respondendo e com qual aliado)', async () => {
   let liberar;
   const { porta } = await subir({
-    aliado: 'central‮',
+    aliado: 'central\u202e',
     conversar: async (texto, { historico }) => {
       if (texto === 'longa') await new Promise((r) => { liberar = r; });
       return { texto: `resposta a ${texto}`, historico: [...historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: `resposta a ${texto}` }] }] };

@@ -1,0 +1,203 @@
+/* conversas-nucleo.js (v0.88.0) — o que as conversas guardadas têm de igual no celular e na versão web: o título de
+ * uma conversa nova, o corte de uma conversa grande demais, a entrada da lista (com a prévia e a busca), as mais antigas
+ * que saem quando passam do limite, o que a página mostra de um histórico (paraExibicao) e o Markdown de exportar.
+ * Antes ficava em src/conversas.js e em src/site/servidor.js; agora o mesmo código roda no Node (o site do celular, que
+ * guarda em ~/.gemini-code/conversas) e no navegador (src/web/publico/web-api.js, que guarda cifrado no IndexedDB).
+ * Puro, sem DOM e sem disco. Depende só dos núcleos do "Melhorar o pedido" e da segurança da conversa. */
+(function (raiz, fabrica) {
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('./melhorar-nucleo'), require('./seguranca-nucleo'));
+  else raiz.GeminiConversas = fabrica(raiz.GeminiMelhorar, raiz.GeminiSeguranca);
+})(globalThis, function (Mel, Seg) {
+  'use strict';
+
+  const ID_OK = /^c_[a-z0-9]{6,12}_[a-f0-9]{8}$/;
+  const MAX_CONVERSAS = 1000;
+  const MAX_BYTES = 8 * 1024 * 1024;
+  const MAX_TITULO = 80;
+  const AVISO_CORTE = '[...histórico do meio da conversa foi omitido para caber: as primeiras mensagens ficaram de fora]';
+  // as respostas que pararam (as mesmas de src/agent.js: conferido em teste)
+  const AVISO_INTERROMPIDO = '(interrompido por você)';
+  const AVISO_ERRO = '(parou por um erro)';
+
+  // o mesmo que src/ui/textoSeguro.js semControlesInvisiveis: sem C1 e sem os que reordenam o texto (bidi)
+  const semControlesInvisiveis = (t) => String(t ?? '').replace(/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g, '');
+  // numa linha só (título, nome): também sem os controles C0 (o ESC de uma sequência de terminal, o NUL, o BEL)
+  // eslint-disable-next-line no-control-regex
+  const C0 = /[\u0000-\u001f\u007f]/g;
+  const limpar = (t, max) => semControlesInvisiveis(String(t ?? '')).replace(C0, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  /** O título de uma conversa nova: a primeira mensagem, cortada numa palavra. */
+  function tituloDe(texto) {
+    const t = limpar(texto, 400);
+    if (!t) return 'Conversa';
+    if (t.length <= 60) return t;
+    const corte = t.slice(0, 60);
+    const espaco = corte.lastIndexOf(' ');
+    return `${(espaco > 30 ? corte.slice(0, espaco) : corte).replace(/[\s,.;:!?-]+$/, '')}…`;
+  }
+
+  const historicoOk = (h) => Array.isArray(h) && h.every((m) => m && typeof m === 'object' && ['user', 'model'].includes(m.role) && Array.isArray(m.parts));
+
+  /** O que a pessoa escreveu (o texto das mensagens dela), para a prévia e a busca. */
+  function falasDaPessoa(historico) {
+    const out = [];
+    for (const m of historico) {
+      if (m.role !== 'user' || m.parts.some((p) => p && p.functionResponse)) continue;
+      // v0.74.0: só o que a pessoa escreveu (o pedido melhorado que foi junto para a IA fica de fora)
+      const t = Mel.separar(m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(' ')).original;
+      if (t.trim() && !t.startsWith('[')) out.push(t);
+    }
+    return out;
+  }
+
+  /** O tamanho em bytes (UTF-8) do JSON de `x`, no Node e no navegador. */
+  function bytesDe(x) {
+    const s = JSON.stringify(x);
+    if (typeof Buffer === 'function' && typeof Buffer.byteLength === 'function') return Buffer.byteLength(s);
+    return new TextEncoder().encode(s).length;
+  }
+
+  /**
+   * Corta o começo de um histórico grande demais, por mensagens inteiras: o novo começo é sempre uma fala da pessoa (nunca
+   * o resultado de uma ferramenta sem a chamada dela), com o aviso do corte na frente.
+   */
+  function encurtar(historico, maxBytes = MAX_BYTES) {
+    let h = historico;
+    if (bytesDe(h) <= maxBytes) return { historico: h, cortada: false };
+    const inicioDeFala = (m) => m.role === 'user' && !m.parts.some((p) => p && p.functionResponse) && m.parts.some((p) => p && typeof p.text === 'string');
+    while (h.length > 2 && bytesDe(h) > maxBytes) {
+      let i = 1;
+      while (i < h.length && !inicioDeFala(h[i])) i++;
+      if (i >= h.length) break;
+      h = h.slice(i);
+    }
+    return { historico: [{ role: 'user', parts: [{ text: AVISO_CORTE }] }, { role: 'model', parts: [{ text: 'Certo.' }] }, ...h], cortada: true };
+  }
+
+  /** Uma conversa lida de fora (um arquivo, o IndexedDB) conferida: só os campos conhecidos, textos limpos. null se não serve. */
+  function validar(c) {
+    if (!c || typeof c !== 'object' || !ID_OK.test(String(c.id)) || !historicoOk(c.historico)) return null;
+    return {
+      id: c.id, titulo: limpar(c.titulo, MAX_TITULO) || 'Conversa', aliado: typeof c.aliado === 'string' ? limpar(c.aliado, 80) : null,
+      criadaEm: String(c.criadaEm || ''), atualizadaEm: String(c.atualizadaEm || ''), fixada: Boolean(c.fixada),
+      historico: c.historico,
+      turnos: (Array.isArray(c.turnos) ? c.turnos : []).filter((t) => t && typeof t.texto === 'string').slice(-200).map((t) => ({
+        texto: t.texto, sufixo: typeof t.sufixo === 'string' ? t.sufixo : '',
+        anexos: (Array.isArray(t.anexos) ? t.anexos : []).filter((x) => typeof x === 'string').slice(0, 20),
+        gerados: (Array.isArray(t.gerados) ? t.gerados : []).filter((x) => typeof x === 'string').slice(0, 20),
+      })),
+      ...(c.cortada ? { cortada: true } : {}),
+    };
+  }
+
+  /** A entrada da lista de uma conversa (o que a lista mostra e onde a busca procura). */
+  function entradaDe(c) {
+    const falas = falasDaPessoa(c.historico);
+    return {
+      id: c.id, titulo: c.titulo, aliado: c.aliado || null, criadaEm: c.criadaEm, atualizadaEm: c.atualizadaEm,
+      fixada: Boolean(c.fixada), mensagens: falas.length, previa: limpar(falas.join(' · '), 400),
+    };
+  }
+
+  /** A lista (as fixadas primeiro, depois a mais recente); `busca` olha o título e o que a pessoa escreveu. */
+  function filtrarLista(lista, { busca = '', limite = MAX_CONVERSAS } = {}) {
+    const termo = semAcento(limpar(busca, 100));
+    return (Array.isArray(lista) ? lista : [])
+      .filter((e) => e && ID_OK.test(String(e.id)))
+      .filter((e) => !termo || semAcento(`${e.titulo} ${e.previa || ''}`).includes(termo))
+      .sort((a, b) => (Number(b.fixada) - Number(a.fixada)) || String(b.atualizadaEm).localeCompare(String(a.atualizadaEm)))
+      .slice(0, limite);
+  }
+
+  /** Muitas: as mais antigas que não estão fixadas (nem a que acabou de ser guardada) saem. @returns {{ lista, sair: string[] }} */
+  function podar(lista, max, manter) {
+    if (lista.length <= max) return { lista, sair: [] };
+    const sobrando = lista.filter((e) => !e.fixada && e.id !== manter).sort((a, b) => String(a.atualizadaEm).localeCompare(String(b.atualizadaEm)));
+    const sair = new Set(sobrando.slice(0, lista.length - max).map((e) => e.id));
+    return { lista: lista.filter((e) => !sair.has(e.id)), sair: [...sair] };
+  }
+
+  // as falas que não são de ninguém (o hook Stop, a continuação do modo até terminar)
+  const NAO_E_FALA = ['[hook Stop do usuário]', '[modo até terminar]'];
+
+  /**
+   * O histórico (formato do Gemini) -> o que a página mostra: as falas da pessoa e as respostas do agente, com as
+   * ferramentas que ele usou. Resultados de ferramenta, pensamentos do modelo e o que foi junto do pedido (o contexto de
+   * uma página, depois de uma das `marcas`) ficam de fora. Um turno com vários textos (antes e depois das ferramentas)
+   * vira uma mensagem só, como aparece ao vivo. `ignorarParte` (uma RegExp): partes de texto que não aparecem (o
+   * marcador de uma imagem já analisada, no celular). Uma resposta da versão web pode trazer `interrompido`/`erro` ao
+   * lado do texto (o que já tinha vindo fica na tela).
+   * @returns {{ quem: 'voce'|'agente'|'aviso', texto: string, melhorado?: string, ferramentas?: string[], interrompido?: true, erro?: true, encerrada?: true }[]}
+   */
+  function paraExibicao(historico, { max = 200, filtrar = false, marcas = [], ignorarParte = null } = {}) {
+    const out = [];
+    let agente = null;
+    const fecharAgente = () => {
+      if (agente && (agente.texto || agente.ferramentas.length || agente.interrompido || agente.erro || agente.encerrada)) out.push(agente);
+      agente = null;
+    };
+    for (const m of Array.isArray(historico) ? historico : []) {
+      if (!m || !Array.isArray(m.parts)) continue;
+      const textos = m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought && !(ignorarParte && ignorarParte.test(p.text))).map((p) => p.text);
+      if (m.role === 'user') {
+        if (m.parts.some((p) => p && p.functionResponse)) continue; // resultado de ferramenta: não é fala de ninguém
+        const t = textos.join('\n');
+        if (!t.trim() || NAO_E_FALA.some((x) => t.startsWith(x))) continue;
+        fecharAgente();
+        if (t.startsWith('[...histórico do meio da conversa foi omitido')) { out.push({ quem: 'aviso', texto: 'O meio desta conversa foi resumido para caber.' }); continue; }
+        // o que foi junto do pedido (o contexto de uma página, o design aberto) não é fala da pessoa
+        const cortes = marcas.map((x) => t.indexOf(x)).filter((i) => i >= 0);
+        // v0.74.0: o pedido melhorado vai junto para a IA, mas a fala é o que a pessoa escreveu (o melhorado, à parte)
+        const { original, melhorado } = Mel.separar(cortes.length ? t.slice(0, Math.min(...cortes)) : t);
+        out.push({ quem: 'voce', texto: original, ...(melhorado ? { melhorado } : {}) });
+      } else if (m.role === 'model') {
+        if (!agente) agente = { quem: 'agente', texto: '', ferramentas: [] };
+        for (const p of m.parts) {
+          const nome = p && p.functionCall && p.functionCall.name;
+          if (nome && agente.ferramentas.length < 20 && !agente.ferramentas.includes(String(nome).slice(0, 80))) agente.ferramentas.push(String(nome).slice(0, 80));
+        }
+        let t = textos.join('').trim();
+        // v0.74.0: a resposta com que a IA encerrou a conversa: a marca não aparece, a mensagem fica marcada
+        if (Seg.encerrou(t)) { agente.encerrada = true; t = Seg.semMarcaEncerrar(t); }
+        if (m.interrompido === true) agente.interrompido = true;
+        if (m.erro === true) agente.erro = true;
+        if (t === AVISO_INTERROMPIDO) agente.interrompido = true;
+        else if (t === AVISO_ERRO) agente.erro = true;
+        else if (t) agente.texto = agente.texto ? `${agente.texto}\n\n${t}` : t;
+      }
+    }
+    fecharAgente();
+    // v0.73.0: as falas do agente sem palavrão (as da pessoa ficam como ela escreveu)
+    return out.slice(-max).map((x) => {
+      const limpo = semControlesInvisiveis(String(x.texto)).slice(0, 50000);
+      const y = { ...x, texto: filtrar && x.quem === 'agente' ? Seg.filtrarPalavroes(limpo) : limpo };
+      if (y.quem === 'agente' && !y.ferramentas.length) delete y.ferramentas;
+      if (y.melhorado) y.melhorado = semControlesInvisiveis(String(y.melhorado)).slice(0, 4000);
+      return y;
+    });
+  }
+
+  /** A conversa em Markdown (para exportar): as falas, sem resultados de ferramentas nem contexto interno. */
+  function paraMarkdown(conversa, mensagens) {
+    const linhas = [`# ${conversa.titulo}`, '', `_${new Date(conversa.criadaEm).toLocaleString('pt-BR')}${conversa.aliado ? ` · com o aliado ${conversa.aliado}` : ''}_`, ''];
+    for (const m of mensagens) {
+      if (m.quem === 'voce') linhas.push('## Você', '', m.texto, '', ...(m.melhorado ? [`> Pedido melhorado: ${String(m.melhorado).replace(/\n/g, '\n> ')}`, ''] : []));
+      else if (m.quem === 'agente') linhas.push('## Gemini Code', '', m.texto || '(usou ferramentas)', '');
+      else linhas.push(`> ${m.texto}`, '');
+    }
+    return `${linhas.join('\n').trim()}\n`;
+  }
+
+  /** Um id novo de conversa (`aleatorio`: 4 bytes, do crypto do Node ou do navegador). */
+  function novoId(aleatorio, agora = Date.now()) {
+    const hex = Array.from(aleatorio, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `c_${Number(agora).toString(36)}_${hex}`;
+  }
+
+  return Object.freeze({
+    ID_OK, MAX_CONVERSAS, MAX_BYTES, MAX_TITULO, AVISO_CORTE, AVISO_INTERROMPIDO, AVISO_ERRO,
+    semControlesInvisiveis, limpar, semAcento, tituloDe, historicoOk, falasDaPessoa, bytesDe, encurtar, validar, entradaDe,
+    filtrarLista, podar, paraExibicao, paraMarkdown, novoId,
+  });
+});

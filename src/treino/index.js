@@ -80,11 +80,13 @@ const maisNovoPrimeiro = (a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 :
 
 /**
  * O registro dos treinos (um arquivo só, `registro.json`, gravado de uma vez, 0600).
- * @param {{ pasta?: string, agora?: () => Date }} o
+ * v0.88.0: `armazem` ({ ler(): string|null, gravar(texto, { estragado }) }, os dois sem esperar) — a versão web guarda
+ * o mesmo texto cifrado no navegador (src/web/publico/web-api.js); com ele, nenhuma pasta é tocada.
+ * @param {{ pasta?: string, agora?: () => Date, armazem?: { ler(): string|null, gravar(texto: string, o: { estragado: boolean }): void } }} o
  */
-function criarRegistro({ pasta, agora = () => new Date() } = {}) {
-  const dir = pasta || require('../config').TREINOS_DIR;
-  const arquivo = path.join(dir, 'registro.json');
+function criarRegistro({ pasta, agora = () => new Date(), armazem = null } = {}) {
+  const dir = armazem ? null : pasta || require('../config').TREINOS_DIR;
+  const arquivo = armazem ? null : path.join(dir, 'registro.json');
 
   /** A pasta existe e é uma pasta de verdade (nunca um link, que levaria a leitura e a escrita para outro lugar). */
   function pastaPronta({ criar }) {
@@ -99,23 +101,34 @@ function criarRegistro({ pasta, agora = () => new Date() } = {}) {
     return true;
   }
 
-  /** { sessoes, estragado }: um arquivo estragado não some — vai para o lado na próxima gravação. */
-  function ler() {
-    if (!pastaPronta({ criar: false })) return { sessoes: [], estragado: false };
-    let txt;
+  /** O texto guardado (null se ainda não há), ou { estragado: true } se é grande demais. */
+  function lerTexto() {
+    if (armazem) {
+      const t = armazem.ler();
+      if (t === null || t === undefined) return null;
+      return String(t).length > 16 * 1024 * 1024 ? { estragado: true } : String(t);
+    }
+    if (!pastaPronta({ criar: false })) return null;
     try {
       const fd = fs.openSync(arquivo, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
       try {
         const st = fs.fstatSync(fd);
         if (!st.isFile()) throw erro('o registro de treinos não é um arquivo comum', 500);
-        if (st.size > 16 * 1024 * 1024) return { sessoes: [], estragado: true };
-        txt = fs.readFileSync(fd, 'utf8');
+        if (st.size > 16 * 1024 * 1024) return { estragado: true };
+        return fs.readFileSync(fd, 'utf8');
       } finally { fs.closeSync(fd); }
     } catch (e) {
-      if (e.code === 'ENOENT') return { sessoes: [], estragado: false };
+      if (e.code === 'ENOENT') return null;
       if (e.code === 'ELOOP') throw erro('o registro de treinos é um link: não abro', 500);
       throw e;
     }
+  }
+
+  /** { sessoes, estragado }: um arquivo estragado não some — vai para o lado na próxima gravação. */
+  function ler() {
+    const txt = lerTexto();
+    if (txt === null) return { sessoes: [], estragado: false };
+    if (typeof txt !== 'string') return { sessoes: [], estragado: true };
     let d;
     try { d = JSON.parse(txt); } catch { return { sessoes: [], estragado: true }; }
     if (!d || typeof d !== 'object' || !Array.isArray(d.sessoes)) return { sessoes: [], estragado: true };
@@ -129,6 +142,11 @@ function criarRegistro({ pasta, agora = () => new Date() } = {}) {
   }
 
   function gravar(sessoes, { estragado }) {
+    if (armazem) {
+      // a versão web guarda o estragado à parte (o "-estragado"), como a pasta guarda o arquivo de lado
+      armazem.gravar(`${JSON.stringify({ versao: 1, sessoes }, null, 1)}\n`, { estragado: Boolean(estragado) });
+      return estragado ? 'o registro antigo estava estragado: ficou guardado à parte' : null;
+    }
     pastaPronta({ criar: true });
     let guardado = null;
     if (estragado) {

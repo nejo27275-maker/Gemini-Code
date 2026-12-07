@@ -986,8 +986,16 @@
     anunciar(t);
   }
   let relogio = null;
-  function garantirRelogio() { if (!relogio) relogio = setInterval(tique, 250); }
-  function pararRelogio() { if (relogio) { clearInterval(relogio); relogio = null; } }
+  // v0.88.0: na versão web, a trava (15 minutos sem uso) espera o cronômetro parar: ela cobriria o tempo no meio do foco
+  let ocupado = null;
+  function garantirRelogio() {
+    if (!relogio) relogio = setInterval(tique, 250);
+    if (!ocupado && window.GeminiWebBase) ocupado = window.GeminiWebBase.ocupar();
+  }
+  function pararRelogio() {
+    if (relogio) { clearInterval(relogio); relogio = null; }
+    if (ocupado) { ocupado(); ocupado = null; }
+  }
   function tique() {
     const f = est.foco;
     if (focoRodando() && f.fimDaFase !== null && decorridoFoco() >= f.fimDaFase) {
@@ -1544,7 +1552,7 @@
           if (ev.quiz) propostaDeQuiz(ev.quiz);
           if (ev.plano) propostaDePlano(ev.plano);
         } else if (ev.tipo === 'resposta') { if (ev.texto) resposta = ev.texto; if (ev.interrompido) resposta = `${resposta}\n\n(parado)`; } else if (ev.tipo === 'erro') {
-          msg('erro', ev.chave ? 'Falta a chave da API do Gemini (ou ela foi recusada): ponha pelo chat do site ou no terminal com "gemini-code config set-key".' : (ev.texto || 'Erro.'));
+          msg('erro', ev.chave ? G.FALTA_CHAVE : (ev.texto || 'Erro.'));
         }
       }
       mostrar(true);
@@ -1567,7 +1575,7 @@
   $('btn-voltar').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
-    location.href = `/chat#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/chat', token);
   });
 
   // outra aba (o "Guardar" do chat, outra página do estudo) mudou o que está guardado: lê de novo

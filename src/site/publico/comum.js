@@ -6,6 +6,17 @@
 (function () {
   'use strict';
 
+  // v0.88.0: a versão web (o site publicado, sem o gemini-code rodando em lugar nenhum): o "servidor" é o próprio
+  // navegador (src/web/publico/web-api.js, carregado antes deste arquivo). Os pedidos /api/... vão para ele, sem rede, e
+  // voltam do mesmo jeito (um Response; a conversa em NDJSON). Não há chave da sessão nem faixa de "servidor fora do ar".
+  const WEB = typeof window !== 'undefined' && window.GeminiWebApi && typeof window.GeminiWebApi.pedir === 'function' ? window.GeminiWebApi : null;
+  // A mesma página nas duas versões: na web, o que é só do celular (data-so-celular) some e o que é só da web (data-so-web,
+  // escondido no celular) aparece. O CSS da versão web (web-paginas.css) também esconde o do celular.
+  if (WEB && typeof document !== 'undefined') {
+    for (const e of document.querySelectorAll('[data-so-celular]')) e.hidden = true;
+    for (const e of document.querySelectorAll('[data-so-web]')) e.hidden = false;
+  }
+
   // ---------------------------------------------------------------------------
   // Chave: vem no fragmento (#t=...), que não vai para o servidor nem para log. Sai da barra de endereço e fica só
   // nesta aba (sessionStorage), valendo para as duas páginas do mesmo endereço.
@@ -14,6 +25,11 @@
   // (o site na tela inicial) abre sem o #t= e ainda conversa enquanto o mesmo gemini-code estiver rodando. Quando ele
   // é aberto de novo a chave muda, a antiga recebe 401 e a página pede o endereço novo.
   function lerToken() {
+    // v0.88.0: na versão web nada vai para um servidor: não há chave (um "#t=" de um link do celular só sai da barra)
+    if (WEB) {
+      if (/[#&]t=/.test(location.hash)) history.replaceState(null, '', location.pathname);
+      return 'web';
+    }
     const m = /[#&]t=([A-Za-z0-9_-]{16,})/.exec(location.hash);
     let t = m ? m[1] : '';
     try {
@@ -25,7 +41,9 @@
 
   /** v0.59.0: o app instalável (service worker): a página abre mesmo com o gemini-code desligado e diz como ligar. */
   function registrarApp() {
-    if (!('serviceWorker' in navigator) || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+    if (!('serviceWorker' in navigator)) return;
+    // v0.88.0: a versão web publicada (https, ou este aparelho) também abre sem internet e se instala como app
+    if (WEB ? !window.isSecureContext : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
     navigator.serviceWorker.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
   }
 
@@ -45,7 +63,8 @@
   const comandoDaPagina = () => COMANDO_DA_PAGINA[location.pathname] || 'gemini-code site --abrir';
   /** A faixa fixa: tipo "servidor" (não responde) ou "sessao" (a página é de uma vez anterior do site). Uma só por vez. */
   function avisoDoServidor(tipo) {
-    if (typeof document === 'undefined' || !document.body) return;
+    if (WEB || typeof document === 'undefined' || !document.body) return; // v0.88.0: na versão web não há servidor
+
     const antiga = document.querySelector('.aviso-servidor');
     if (antiga) {
       if (antiga.dataset.tipo === tipo || antiga.dataset.tipo === 'sessao') return;
@@ -104,6 +123,8 @@
     if (tema && tema.addEventListener) tema.addEventListener('change', pintar);
   }
   function criarApi(token) {
+    // v0.88.0: a versão web responde aqui mesmo (web-api.js), com a mesma forma de resposta, sem rede
+    if (WEB) return (caminho, corpo, { signal } = {}) => WEB.pedir(caminho, corpo || {}, { signal });
     return async (caminho, corpo, { signal } = {}) => {
       let r;
       try {
@@ -139,7 +160,7 @@
       try { parte = await leitor.read(); } catch (e) {
         // v0.82.0: a conexão caiu no meio da resposta (o Android fechou o Termux): em português e com a faixa, em vez do
         // "network error" do navegador. O "Parar" (AbortError) passa como antes.
-        if (e && e.name === 'AbortError') throw e;
+        if ((e && e.name === 'AbortError') || WEB) throw e;
         avisoDoServidor('servidor');
         throw Object.assign(new Error(CAIU_NO_MEIO), { semServidor: true });
       }
@@ -590,6 +611,12 @@
    * @returns {{ promessa: Promise<object>, cancelar: () => void }} a promessa resolve com { id, nome, midia, tamanho, caminho }
    */
   function enviarArquivo(token, arquivo, tipo, { aoProgresso } = {}) {
+    // v0.88.0: na versão web não há servidor para receber o arquivo (o chat nem chega aqui; isto é só a garantia)
+    if (WEB) {
+      const promessa = Promise.reject(new Error('mandar fotos, vídeos e áudios é só no gemini-code do celular (no Termux)'));
+      promessa.catch(() => { /* quem chamou trata */ });
+      return { promessa, cancelar() { /* nada foi mandado */ } };
+    }
     const xhr = new XMLHttpRequest();
     const promessa = new Promise((resolve, reject) => {
       xhr.open('POST', '/api/enviar');
@@ -812,13 +839,17 @@
     estado.setAttribute('role', 'status');
     caixa.append(
       el('p', 'chave-titulo', motivo || 'Falta só a chave da API do Gemini'),
-      el('p', 'chave-texto', 'Com ela o site funciona sozinho: conversa, vê as suas fotos, edita e cria imagens. A chave fica guardada neste aparelho (no config do gemini-code) e nunca volta para a página.'),
+      el('p', 'chave-texto', WEB
+        ? 'Com ela a IA responde aqui: a conversa, o tutor do estudo, o professor de xadrez e as outras páginas. A chave fica cifrada neste navegador e só vai para o Google, dentro de cada pedido: ela não aparece mais, nem para você.'
+        : 'Com ela o site funciona sozinho: conversa, vê as suas fotos, edita e cria imagens. A chave fica guardada neste aparelho (no config do gemini-code) e nunca volta para a página.'),
       link, campo, botao, estado,
     );
     caixa.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const chave = campo.value.trim();
       if (!chave) { campo.focus(); return; }
+      // v0.88.0: na web, a chave sai da página na hora (vai para o cofre cifrado e não volta); recusada, cola de novo
+      if (WEB) campo.value = '';
       botao.disabled = true;
       estado.textContent = 'Conferindo com o Gemini…';
       try {
@@ -829,7 +860,7 @@
         estado.textContent = d.conferida ? 'Pronto! Chave conferida e salva.' : 'Chave salva (não deu para conferir agora; a primeira conversa confere).';
         caixa.dataset.salva = 'true';
         if (aoSalvar) aoSalvar(d);
-      } catch { estado.textContent = 'Sem conexão com o agente.'; botao.disabled = false; }
+      } catch { estado.textContent = WEB ? 'Não deu para guardar a chave neste navegador.' : 'Sem conexão com o agente.'; botao.disabled = false; }
     });
     return caixa;
   }
@@ -859,7 +890,12 @@
   function frases(texto, max = 200) {
     const out = [];
     let atual = '';
-    for (const f of texto.split(/(?<=[.!?;:])\s+/)) {
+    // corta nos espaços depois de . ! ? ; ou : (o sinal fica no pedaço de antes), sem lookbehind: o Safari antigo não lê o
+    // arquivo inteiro com ele (o mesmo corte de antes, conferido em teste)
+    const pedacos = texto.split(/([.!?;:])\s+/);
+    const juntos = [];
+    for (let i = 0; i < pedacos.length; i += 2) juntos.push(pedacos[i] + (pedacos[i + 1] || ''));
+    for (const f of juntos) {
       if ((atual + ' ' + f).length > max && atual) { out.push(atual); atual = f; } else atual = atual ? `${atual} ${f}` : f;
       while (atual.length > max) { out.push(atual.slice(0, max)); atual = atual.slice(max); }
     }
@@ -1151,6 +1187,13 @@
     return (1.05 / (l + 0.05)) >= ((l + 0.05) / (luminancia('#111111') + 0.05)) ? '#ffffff' : '#111111';
   }
 
+  // v0.88.0: o que as páginas dizem quando falta a chave do Gemini (ou o Google recusou a que está guardada)
+  const FALTA_CHAVE = WEB
+    ? 'Falta a chave do Gemini (ou o Google recusou a sua): ponha em Chave, no menu do chat. É grátis em aistudio.google.com/apikey.'
+    : 'Falta a chave da API do Gemini (ou ela foi recusada): ponha pelo chat do site ou no terminal com "gemini-code config set-key".';
+  /** v0.88.0: o endereço de outra página levando a chave da sessão (na versão web não há chave: só o caminho). */
+  const enderecoCom = (caminho, token) => (WEB || !token ? caminho : `${caminho}#t=${encodeURIComponent(token)}`);
+
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
@@ -1158,6 +1201,6 @@
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
-    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR,
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site',
   });
 })();

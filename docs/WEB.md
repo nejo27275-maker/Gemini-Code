@@ -1,9 +1,12 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular)
 
 ## 1. A versão web: `gemini-code webapp`
 
-É o gemini-code para **qualquer navegador**, sem Termux: a conversa com o Gemini (com o modo Ultra) e o criador de
-sites. Não tem as ferramentas do celular (arquivos, comandos, TV, Google): essas são só do gemini-code do Termux.
+É o gemini-code para **qualquer navegador**, sem Termux. Desde a v0.88.0 ela é **o próprio site do celular**, com as
+mesmas páginas e o mesmo jeito de usar: o chat é a página principal, e o menu (☰) leva às conversas guardadas, ao
+Estudo, ao Xadrez, à Música, ao Treino, ao Design, ao Criar site, à Chave e senha e aos Ajustes. Não tem as ferramentas
+do celular (arquivos, comandos, TV, Google, Bíblia, automações): essas são só do gemini-code do Termux, e os botões
+delas não aparecem.
 
 **Usar neste aparelho:**
 
@@ -18,26 +21,68 @@ gemini-code webapp --porta 8091 --sem-abrir
 gemini-code webapp exportar ./gemini-web
 ```
 
-- Cria uma pasta nova com o app, um `LEIA-ME.txt`, um `README.md` e (v0.74.0) os arquivos de hospedagem: o
-  `_headers` (os cabeçalhos de segurança, para Netlify e Cloudflare Pages) e o `.nojekyll` (para o GitHub Pages servir
-  tudo como está).
-- Publique de graça onde quiser: Netlify Drop (arraste a pasta), GitHub Pages ou Cloudflare Pages. Precisa de um
-  endereço https. Veja a parte 7.
+- Cria uma pasta nova com o site (as páginas, os scripts, os ícones e o service worker), um `LEIA-ME.txt`, um
+  `README.md` e os arquivos de hospedagem: o `_headers` (os cabeçalhos de segurança, para Netlify e Cloudflare Pages) e
+  o `.nojekyll` (para o GitHub Pages servir tudo como está).
+- Publique de graça **na raiz de um endereço https** (as páginas usam endereços como `/estudo` e `/web`): Vercel (o
+  `vercel.json` do repositório monta o site sozinho, com `npm run build:vercel`), Netlify Drop (arraste a pasta),
+  Cloudflare Pages ou GitHub Pages (`SEU-USUARIO.github.io`). Veja a parte 7.
 - **O comando não publica nada sozinho:** publicar é com a sua conta no serviço que você escolher.
 - A pasta não pode ser a da configuração (`~/.gemini-code`), nem ter coisa dentro.
 
-**O app não tem servidor:** a conversa vai do navegador direto para o Google, com a chave de quem usa. Quem publica não
+**O site não tem servidor:** a conversa vai do navegador direto para o Google, com a chave de quem usa. Quem publica não
 vê a chave de ninguém.
 
-### A aba "Chave" (o cofre)
+### As páginas (v0.88.0)
 
-- Cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/apikey).
+| Endereço | O que é | A IA lá (sem as ferramentas do celular) |
+| --- | --- | --- |
+| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo | a conversa |
+| `/estudo` | cartões com revisão espaçada, quiz, foco, progresso, plano | o tutor propõe cartões, e a página oferece "Guardar N cartões" |
+| `/xadrez` | jogar contra o motor, analisar, problemas | o professor recebe a posição e a análise do motor |
+| `/musica` | o estúdio: compor, tocar, gravar, efeitos | explica e sugere em texto (cifras, escalas, ritmos) |
+| `/treino` | montar (futebol e academia), cronômetro, anotar, carga | explica e ajusta em texto; montar e anotar são botões da página |
+| `/design` | o quadro de design | vê o quadro e mexe nele (os elementos que ela devolve) |
+| `/web` | o app: Criar site, Chave e senha, Ajustes | o criador de sites |
+
+- **O "servidor" fica no próprio navegador** (`web-api.js`): as páginas fazem os mesmos pedidos que fazem no celular
+  (`/api/conversa`, `/api/historico`, `/api/conversas/...`), e ele responde ali mesmo, conferindo o que cada página
+  manda com os mesmos núcleos do celular (`contexto-nucleo.js`, `conversas-nucleo.js`, os das páginas). A única
+  conexão que sai é com o Google: a CSP de cada página só deixa `generativelanguage.googleapis.com`.
+- **Cada página, sem ferramentas:**
+  - **o tutor do estudo** escreve os cartões num bloco ` ```cartoes ` (um por linha, "pergunta ; resposta"); o núcleo
+    do estudo confere, e a página mostra a oferta de guardar no lugar do bloco. Guardar é você quem faz;
+  - **o professor de xadrez** recebe a partida refeita pelo motor (um lance ilegal é recusado antes da IA) e a análise
+    do motor (num Web Worker, com prazo). Sem a análise, ele explica ideias sem afirmar qual é o melhor lance;
+  - **o treino** monta e anota com o mesmo código do celular (`treino-web.js`, montado de `src/treino`,
+    `src/futebol.js` e `src/academia.js`), com as linhas fixas de segurança em todo treino;
+  - **o design** manda a imagem do quadro junto do pedido, e a IA responde em JSON (o esquema pedido ao Gemini); cada
+    elemento passa pelo validador do design antes de entrar no quadro, e o design guardado tem versão (uma mudança no
+    meio não é sobrescrita).
+- **A conversa é da aba**, como no celular: passar do chat para o xadrez continua a mesma conversa. Uma aba nova começa
+  uma conversa nova, e as anteriores ficam na lista do menu.
+- **O que é só do celular não aparece:** Meu dia, a página Chaves do celular, a Bíblia, as Automações, os Plugins, o
+  modo voz, o "até terminar" e os anexos (fotos e vídeos). Uma rota dessas responde "isso é só no gemini-code do
+  celular".
+- **Sem internet** (o service worker guarda as páginas e os scripts): os cartões, o quiz, o foco, o xadrez contra o
+  motor, o estúdio, o treino e o design abrem e funcionam. Só a IA precisa da internet.
+- **Nunca dentro de outro site:** aberta dentro da página de outro site (um `iframe`), cada página fica coberta e sem
+  toque, só com o link "Abrir direto". Vale também no GitHub Pages, que não manda o cabeçalho `frame-ancestors`.
+- **O limite, com honestidade:** o cofre (abaixo) cifra a chave, as conversas, os ajustes, os designs e o registro dos
+  treinos. O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
+  navegador sem a cifra do cofre, como no celular.
+
+### Chave e senha (o cofre)
+
+- Cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/apikey): no cartão que o chat mostra quando
+  falta, ou em **Chave e senha** (no menu, `/web#chave`). Na hora de guardar, o campo já se esvazia.
 - O app confere com o Google antes de guardar: uma chave recusada não fica.
 - **Depois de guardada, a chave não aparece mais na tela, nem para você.** Para trocar, guarde outra por cima.
   "Apagar a chave" pede dois toques.
 - **Como fica guardada (v0.74.0: tudo criptografado):**
-  - uma **chave dos dados** (AES-GCM de 256 bits) cifra a chave do Gemini **e tudo o que o app guarda**: a conversa,
-    os sites, os ajustes e a lista de modelos. Nada fica em texto no IndexedDB;
+  - uma **chave dos dados** (AES-GCM de 256 bits) cifra a chave do Gemini **e tudo o que o app guarda**: as conversas,
+    os sites, os ajustes, a lista de modelos e (v0.88.0) os designs e o registro dos treinos. Nada disso fica em texto
+    no IndexedDB;
   - a chave dos dados fica guardada só cifrada por uma chave de cima: sem senha, a **mestra do navegador** (AES-GCM
     criada como não exportável, `extractable: false`: nem a própria página lê os bytes dela); com a **senha do app**,
     uma chave tirada da senha (PBKDF2-SHA256, 600 mil voltas, sal aleatório), que só existe na memória;
@@ -45,11 +90,17 @@ vê a chave de ninguém.
     `x-goog-api-key` (a CSP da página não deixa conectar em nenhum outro endereço), por https;
   - o que um aparelho guardou na v0.73.0 (em texto, ou a chave cifrada direto pela mestra) passa a ficar cifrado
     sozinho na primeira vez que o app abre.
-- **A senha do app (opcional, na aba Chave):**
+- **A senha do app (opcional, em Chave e senha):**
   - **pondo:** nada abre sem ela (nem a chave, nem as conversas), nem para quem pegar o seu navegador aberto. A
     mestra do navegador é apagada; a senha não fica guardada em lugar nenhum;
-  - **ao abrir o app:** a tela "App trancado" pede a senha. Errar espera mais a cada vez (até 30 s);
-  - **tranca sozinho** depois de 15 minutos sem uso (nunca no meio de uma resposta), e há o botão **Trancar agora**;
+  - **ao abrir qualquer página** (v0.88.0: o chat, o estudo, o xadrez...): a tela da senha cobre a página, que fica sem
+    toque e sem os dados. Errar espera mais a cada vez (até 30 s);
+  - **uma vez por aba** (v0.88.0): cada página é um documento novo, então destrancar cria uma sessão da aba — a chave
+    dos dados cifrada por uma chave que só existe juntando duas metades: uma (não exportável) no armazenamento do
+    navegador e a outra no `sessionStorage` da aba. Trocar de página na mesma aba não pede de novo; uma aba nova pede;
+    quem copiar o armazenamento não tem a metade da aba;
+  - **tranca sozinho** depois de 15 minutos sem uso (nunca no meio de uma resposta), e há o botão **Trancar agora**,
+    que apaga as sessões de todas as abas;
   - **trocar ou tirar** pede a senha atual. Trocar só recifra a chave dos dados, numa gravação só (ou tudo, ou nada);
   - **esqueceu a senha? Não tem como recuperar.** O botão "Esqueci a senha" apaga tudo deste aparelho (dois toques).
 - **O limite, com honestidade:** sem a senha do app, o cofre impede que a chave seja LIDA ou mostrada, não que seja
@@ -59,7 +110,7 @@ vê a chave de ninguém.
 
 ### O modo Ultra (web)
 
-- O botão **Ultra** usa o "pro" mais novo que a sua chave enxerga (lido da lista do Google, uma vez por dia).
+- O botão **Ultra** do chat usa o "pro" mais novo que a sua chave enxerga (lido da lista do Google, uma vez por dia).
 - O pensamento vai no máximo: nos Gemini 3 em diante, `thinkingLevel: high`; nos 2.5, um orçamento de 32768 (pro) ou
   24576 (flash).
 - A resposta pode ser bem maior (até 65536 tokens, ou o limite do modelo).
@@ -71,7 +122,8 @@ vê a chave de ninguém.
 - **O modo contínuo** (v0.84.0, a caixa "Modo contínuo" nos Ajustes, ligada por padrão): quando a cota de um modelo
   acaba (a do dia, a do minuto, o "limit: 0"), ele fica sem capacidade ou deixa de existir, a mesma conversa segue num
   outro modelo da sua chave, até no meio da resposta (o novo continua de onde o outro parou), com um aviso. O que
-  falhou fica de lado até a cota voltar; mexer no Ultra, nos modelos ou na própria caixa esquece essa lista. A chave, a
+  falhou fica de lado até a cota voltar; mexer no Ultra (o botão do chat), nos modelos ou na própria caixa esquece essa
+  lista. A chave, a
   conta, o faturamento e a região não mudam com outro modelo: nesses, ele não troca e diz o que fazer.
 - **Um erro passageiro** (o Gemini ocupado, a cota por minuto), com o modo contínuo desligado ou sem outro modelo que
   responda, é repetido sozinho, com espera, até algumas vezes.
@@ -80,11 +132,13 @@ vê a chave de ninguém.
 - **Uma recusa do Google** (v0.83.0) vem com o motivo e o que fazer: a chave que não vale ou venceu, restrita a outras
   APIs, a sites ou a IPs, a API desligada no projeto, a conta suspensa, a região.
 - **Uma resposta longa** que bate no limite de tamanho continua sozinha de onde parou.
-- **Se mesmo assim parar**, o que já veio fica na tela e aparece o botão **Continuar**.
+- **Se mesmo assim parar**, o que já veio fica na tela (e na conversa guardada) e aparece o botão **Continuar de onde
+  parou**.
 
 ### Criar site (web)
 
-- Você descreve o site; o Gemini escreve um HTML só (com CSS e JavaScript dentro).
+- No menu, **Criar site** (o app, `/web#site`). Você descreve o site; o Gemini escreve um HTML só (com CSS e JavaScript
+  dentro).
 - **A prévia é isolada:** roda num quadro `sandbox` sem `allow-same-origin` (uma origem à parte: não vê a chave nem os
   dados do app), com uma política própria: sem internet (`connect-src 'none'`), sem enviar formulários, sem abrir
   janelas.
@@ -97,8 +151,9 @@ vê a chave de ninguém.
 ### Melhorar o pedido (web)
 
 - Em **Ajustes**, a caixa **"✨ Melhorar cada pedido automaticamente"** (ligada por padrão).
-- Na conversa e no criador de site: antes de ir para a IA, o seu pedido vira um pedido mais claro e completo (veja a
-  parte 8). O seu original aparece na conversa; o melhorado fica embaixo, fechado ("Pedido melhorado").
+- No chat (o botão ✨, como no celular) e no criador de site: antes de ir para a IA, o seu pedido vira um pedido mais
+  claro e completo (veja a parte 8). O seu original aparece na conversa; o melhorado fica embaixo, fechado ("Pedido
+  melhorado").
 - **Parar** enquanto melhora: nada vai, e o seu pedido volta para a caixa.
 
 ## 2. A segurança da conversa (Termux e web)
@@ -232,17 +287,23 @@ gemini-code testar --cidade Recife --json
 **Sem internet**, as linhas da rede viram "não testado" e o aparelho é testado mesmo assim. Cada parte tem prazo: uma
 que trava vira "não terminou". Sai com o código 1 quando alguma linha tem problema.
 
-## 7. Hospedar de verdade (v0.74.0)
+## 7. Hospedar de verdade (v0.74.0; v0.88.0: o site todo)
 
-O app é só um punhado de arquivos: qualquer hospedagem com https serve, e nenhuma vê a chave de ninguém.
+O site é só um punhado de arquivos: qualquer hospedagem com https serve, e nenhuma vê a chave de ninguém. Ele precisa
+ficar **na raiz** do endereço (`https://exemplo.com/`, não `https://exemplo.com/pasta/`): as páginas se chamam por
+`/estudo`, `/xadrez`, `/web`.
 
+- **Vercel** (v0.88.0): o `vercel.json` do repositório já diz tudo — o build (`npm run build:vercel`, que exporta para
+  `dist`), os endereços sem `.html` (`cleanUrls`) e os cabeçalhos de segurança de cada endereço. Importe o repositório
+  na Vercel e pronto. O site publicado é o do ramo de produção que você escolher lá.
 - **GitHub Pages:** um repositório público chamado `SEU-USUARIO.github.io` com os arquivos da pasta exportada vira o
-  site `https://SEU-USUARIO.github.io/`. O GitHub Pages não deixa mandar cabeçalhos: por isso o próprio app se recusa
-  a rodar dentro da página de outro site (que poderia enganar os seus toques), e a prévia do criador leva a política
-  dela na própria página.
+  site `https://SEU-USUARIO.github.io/`. O GitHub Pages não deixa mandar cabeçalhos: por isso cada página se recusa a
+  rodar dentro da página de outro site (que poderia enganar os seus toques), cada uma leva a CSP na própria página, e
+  a prévia do criador leva a política dela.
 - **Netlify ou Cloudflare Pages:** arraste ou envie a pasta. Eles leem o `_headers` e mandam os cabeçalhos de
   segurança (a CSP com `frame-ancestors 'none'`, o `X-Frame-Options`, o `nosniff`).
-- **Atualizar:** exporte de novo (`gemini-code webapp exportar ./nova-pasta`) e troque os arquivos no repositório.
+- **Atualizar:** exporte de novo (`gemini-code webapp exportar ./nova-pasta`) e troque os arquivos no repositório (na
+  Vercel, basta o push). O service worker troca o cache sozinho a cada versão.
 
 ## 8. Melhorar o pedido (v0.74.0)
 
@@ -270,8 +331,9 @@ restrições e o formato da resposta. É automático e vale no chat do site, no 
 
 A versão web não tem o cofre de segredos (ele é do gemini-code do Termux). Por isso:
 
-- **Na conversa:** colar uma chave (a string do MongoDB, um token de API, um `.env`) mostra o aviso antes de mandar:
-  **Tirar a chave e mandar** (ela vira "[chave (MongoDB) tirada]"), **Mandar com a chave** ou **Cancelar**.
+- **No chat:** colar uma chave (a string do MongoDB, um token de API, um `.env`) mostra o aviso antes de mandar:
+  **Tirar a chave e mandar** (ela vira "[chave (MongoDB) tirada]", também na conversa guardada), **Mandar com a chave
+  mesmo assim** ou **Cancelar** (nada vai, e o texto volta para a caixa).
 - **No criador de site:** a descrição com uma chave só vai sem ela. Se o código gerado tiver uma chave dentro, aparece o
   aviso (um site de uma página é público: quem abrir vê tudo), e baixar ou copiar pergunta antes.
 - **A regra do criador:** a IA não escreve chave, senha ou string de conexão no código do site; quando o site precisa

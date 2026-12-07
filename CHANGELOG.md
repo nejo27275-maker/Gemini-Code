@@ -1,3 +1,57 @@
+## 0.88.0 — a versão web é o site do celular
+
+Você disse que o site da Vercel tinha trocado a página principal e perdido muita função, e escolheu a web igual à do
+celular. Agora a versão web é o próprio site do celular: o chat é a página principal, com o mesmo menu, e as páginas do
+Estudo, do Xadrez, da Música, do Treino e do Design funcionam no navegador, com a sua chave do Gemini.
+
+- **O chat é a página principal** (`/`), como no celular:
+  - as conversas guardadas no menu (☰), cifradas neste navegador, com busca, fixar, renomear, exportar e apagar;
+  - o Ultra, o ✨ melhorar o pedido, o botão do Estudo, o "Continuar de onde parou" e a conversa encerrada;
+  - falta a chave? O próprio chat mostra o cartão para colar; ela é conferida com o Google e some da tela na hora.
+- **As outras páginas, no navegador:**
+  - **Estudo:** cartões, quiz, foco e progresso. O tutor propõe cartões, e a página oferece "Guardar N cartões";
+  - **Xadrez:** o professor recebe a posição e a análise do motor, que roda no navegador. Sem a análise, ele não afirma
+    qual é o melhor lance;
+  - **Treino:** montar e anotar com o mesmo código do celular, com a hidratação e a regra da pancada na cabeça em todo
+    treino. O registro fica cifrado;
+  - **Design:** a IA vê o quadro e põe os elementos nele, conferidos antes de entrar;
+  - **Música:** o estúdio inteiro, e a IA explica e sugere em texto.
+- **O app** (`/web`, no menu): Criar site, Chave e senha e Ajustes, como antes.
+- **O que é só do celular não aparece:** Meu dia, Bíblia, Automações, Plugins, o modo voz, o "até terminar" e os
+  anexos. Esses precisam do gemini-code no Termux.
+- **A senha do app vale para o site todo:**
+  - qualquer página aberta numa aba nova pede a senha, e a página por baixo fica sem toque e sem os dados;
+  - trocar de página na mesma aba não pede de novo;
+  - tranca sozinha depois de 15 minutos sem uso, e "Trancar agora" vale para todas as abas;
+  - "Esqueci a senha" apaga o que estava cifrado (dois toques).
+- **Nunca dentro de outro site:** aberta dentro da página de outro site, cada página fica coberta, só com o link
+  "Abrir direto". Vale também no GitHub Pages, que não manda esse cabeçalho.
+- **Hospedar:** `gemini-code webapp exportar` monta o site todo (os endereços ficam sem `.html`, como `/estudo`). O
+  `vercel.json` faz a Vercel montar sozinha, com os cabeçalhos de segurança. O site precisa ficar na raiz do endereço.
+- **Sem internet:** o app instalado abre todas as páginas (cartões, quiz, foco, xadrez, estúdio, treino, design). Só a
+  IA precisa da internet.
+- **No celular também:**
+  - **a barra do editor da Música** passava 21 px da tela (a página rolava para o lado no celular). Agora ela quebra a
+    linha;
+  - **a auditoria das páginas** não percebia isso: ela comparava com a largura que o Chrome aumenta quando a página é
+    larga demais. Agora compara com a largura de verdade, e confere também a versão web e a tela da senha;
+  - **a lógica das conversas guardadas** foi para um núcleo só (`conversas-nucleo.js`), usado pelo site do celular e
+    pela web.
+- **Na web, mexer no Ultra** faz o modo contínuo tentar de novo o modelo que tinha ficado sem cota.
+- **Com honestidade:**
+  - a IA da web não tem as ferramentas do celular: não mexe em arquivos, não roda comandos, não lê o Google;
+  - o que as páginas guardam no navegador (os cartões do estudo, a partida de xadrez, as músicas) não é cifrado pelo
+    cofre. O cofre cifra a chave, as conversas, os ajustes, os designs e os treinos;
+  - o site da Vercel em produção só muda quando o `main` receber esta versão (o merge do PR) ou quando você trocar o
+    ramo de produção lá. As prévias dos commits do Claude falham no plano grátis da Vercel.
+- **Testes:** o site inteiro num Chromium de verdade, com:
+  - a chave pelo cartão, a conversa (repetir, continuar e filtrar), o Ultra, o modo contínuo e recarregar;
+  - a conversa encerrada, o pedido melhorado e a senha em todas as páginas;
+  - o tutor, o xadrez, o treino e o design;
+  - 390 px sem rolar para o lado, e as páginas dentro de outro site.
+- **Mais testes:** o service worker (o que guarda, o que nunca intercepta, sem rede), o `vercel.json` igual ao gerado,
+  a auditoria e o Tab em todas as páginas da web, e o teste do cofre no chat.
+
 ## 0.87.0 — o modo de estudo: a IA vira professor particular
 
 Você pediu para melhorar ainda mais e pôr o modo de estudo. O CI da v0.86.0 terminou todo verde. Desta vez veio o modo

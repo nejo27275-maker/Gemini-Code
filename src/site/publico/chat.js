@@ -10,6 +10,9 @@
   'use strict';
 
   const G = window.GeminiSite;
+  // v0.88.0: a versão web (sem o Termux): a mesma página, conversando direto com o Gemini (web-api.js); o que é só do
+  // celular (anexos, aliados, o modo até terminar, o modo voz) não aparece
+  const WEB = G.modo === 'web';
   const token = G.lerToken();
   G.registrarApp(); // v0.59.0: o site como app instalável
   const api = G.criarApi(token);
@@ -37,8 +40,14 @@
   const elModoVoz = $('btn-modo-voz');
   const elAliadoCaixa = $('aliado-caixa');
   const elSelAliado = $('sel-aliado');
-  // as sugestões da página (voltam quando a conversa é com o agente geral)
-  const SUGESTOES_PADRAO = Array.from(document.querySelectorAll('.sugestao'), (b) => b.textContent);
+  // as sugestões da página (voltam quando a conversa é com o agente geral); na versão web, as que não usam o celular
+  const SUGESTOES_WEB = [
+    'O que você consegue fazer?',
+    'Me ajude a escrever um e-mail',
+    'Explique como funciona a energia solar',
+    'Monte um roteiro de 3 dias no Rio de Janeiro',
+  ];
+  const SUGESTOES_PADRAO = WEB ? SUGESTOES_WEB : Array.from(document.querySelectorAll('.sugestao'), (b) => b.textContent);
   // v0.87.0: com o modo de estudo ligado, as sugestões são de estudo (as do aliado voltam quando ele desliga)
   const SUGESTOES_ESTUDO = [
     'Me explique frações passo a passo',
@@ -444,15 +453,18 @@
         ul.replaceChildren();
         const vistos = new Set();
         for (const a of achados) {
-          if (vistos.has(a.nome)) continue;
-          vistos.add(a.nome);
+          // v0.88.0: na versão web não há o cofre: a chave sai do texto (o que é cada uma, sem o valor)
+          const chave = WEB ? a.rotulo : a.nome;
+          if (vistos.has(chave)) continue;
+          vistos.add(chave);
           const li = criar('li');
-          li.append(document.createTextNode(`${a.rotulo}: vai como `), criar('code', '', `$${a.nome}`));
+          if (WEB) li.textContent = a.rotulo;
+          else li.append(document.createTextNode(`${a.rotulo}: vai como `), criar('code', '', `$${a.nome}`));
           ul.append(li);
         }
       },
     });
-    return valor === 'guardar' || valor === 'mandar' ? valor : '';
+    return (WEB ? ['tirar', 'mandar'] : ['guardar', 'mandar']).includes(valor) ? valor : '';
   }
   /** A fala da pessoa com a chave trocada pelo nome (o texto que o servidor mandou) e o aviso do cofre embaixo. */
   function mostrarNoCofre(li, texto, guardados) {
@@ -496,8 +508,9 @@
     marcarOcupado(true);
     // o histórico entra primeiro: se a mensagem fosse antes, ela voltaria junto com o histórico e apareceria duas vezes
     await pronto;
-    // com "guardar", a chave já sai da tela agora (o nome certo chega com o evento "segredos")
-    const textoNaTela = escolhaSegredo === 'guardar' ? S.tirarDoTexto(texto, achados) : texto;
+    // com "guardar", a chave já sai da tela agora (o nome certo chega com o evento "segredos"); com "tirar" (a versão
+    // web), ela sai do texto que vai
+    const textoNaTela = escolhaSegredo === 'guardar' || escolhaSegredo === 'tirar' ? S.tirarDoTexto(texto, achados) : texto;
     const liVoce = msgVoce(textoNaTela, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
     for (const a of prontos) tirarAnexo(a, { manterPrevia: true }); // a prévia agora é da mensagem
     let atual = msgAgente();
@@ -520,8 +533,9 @@
       for await (const ev of G.eventos(res)) {
         if (ev.tipo === 'parcial') segmento().parcial(ev.texto);
         else if (ev.tipo === 'estado') {
-          // v0.74.0: antes de pensar, o pedido fica mais claro
-          if (!parando) anunciar(ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
+          // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
+          // xadrez analisando, o modelo trocado no modo contínuo)
+          if (!parando) anunciar(typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
         } else if (ev.tipo === 'melhorado') {
           mostrarMelhorado(liVoce, String(ev.texto || ''), String(ev.motivo || ''));
           rolar();
@@ -818,7 +832,7 @@
         if (!token) return;
         ev.preventDefault();
         pararDeFalar();
-        location.href = `/estudo#t=${encodeURIComponent(token)}`;
+        location.href = G.enderecoCom('/estudo', token);
       });
       botoes.replaceChildren(abrir);
       dizer(`Guardado: ${partes.join('; ')}. A revisão começa hoje.`);
@@ -833,6 +847,9 @@
 
   elUltra.addEventListener('click', () => {
     marcarUltra(!ultra);
+    // v0.88.0: na web, mexer no Ultra é a pessoa pedindo outra tentativa: os modelos que o modo contínuo deixou de lado
+    // (sem cota) voltam a ser tentados, como nos Ajustes do app
+    if (WEB && window.GeminiWebBase) window.GeminiWebBase.esquecerPausados();
     anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
   });
   elAte.addEventListener('click', () => {
@@ -1000,63 +1017,63 @@
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/design#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/design', token);
   });
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA), com a mesma chave
   $('btn-dia').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/dia#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/dia', token);
   });
   // v0.73.0: as chaves (a do Gemini e o app do Google), com a mesma chave da sessão
   $('btn-chaves').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/chaves#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/chaves', token);
   });
   // v0.61.0: o xadrez (jogar e aprender), com a mesma chave (a IA da página vê o tabuleiro)
   $('btn-xadrez').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/xadrez#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/xadrez', token);
   });
   // v0.66.0: o modo treino (o treino no campo e a carga do time), com a mesma chave (a IA da página vê o treino)
   $('btn-treino').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/treino#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/treino', token);
   });
   // v0.67.0: o estúdio de música (compor, copiar um instrumento, ver uma música), com a mesma chave
   $('btn-musica').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/musica#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/musica', token);
   });
   // v0.62.0: a Bíblia (ler, ouvir, planos), com a mesma chave (a IA da página lê o capítulo aberto)
   $('btn-biblia').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/biblia#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/biblia', token);
   });
   // v0.87.0: o modo de estudo (cartões, quiz, foco e o tutor), com a mesma chave (os dados ficam neste navegador)
   $('btn-pagina-estudo').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/estudo#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/estudo', token);
   });
   // v0.63.0: as automações por nós, com a mesma chave (a IA da página só propõe; quem salva é você)
   $('btn-automacoes').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/automacoes#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/automacoes', token);
   });
 
   // v0.65.0: os plugins (as ferramentas extras, os conectores e as skills), com a mesma chave
@@ -1064,7 +1081,7 @@
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/plugins#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/plugins', token);
   });
 
   let aliadoAtual = null;
@@ -1309,6 +1326,8 @@
   }
 
   function adicionarArquivos(lista) {
+    // v0.88.0: a versão web não recebe arquivos (ver e editar fotos e vídeos é do gemini-code do celular)
+    if (WEB) { if (lista && lista.length) avisarNaBandeja('Mandar fotos, vídeos e áudios é só no gemini-code do celular (no Termux).'); return; }
     for (const arquivo of Array.from(lista || [])) {
       if (anexos.length >= MAX_ANEXOS) { avisarNaBandeja(`No máximo ${MAX_ANEXOS} arquivos por mensagem.`); break; }
       const { tipo, midia } = G.tipoDoArquivo(arquivo);
@@ -1387,7 +1406,7 @@
   // arrastar para qualquer lugar da página
   const temArquivos = (ev) => ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes('Files');
   let arrastos = 0;
-  document.addEventListener('dragenter', (ev) => { if (!temArquivos(ev)) return; arrastos++; app.dataset.arrastando = 'true'; });
+  document.addEventListener('dragenter', (ev) => { if (WEB || !temArquivos(ev)) return; arrastos++; app.dataset.arrastando = 'true'; });
   document.addEventListener('dragleave', () => { if (--arrastos <= 0) { arrastos = 0; delete app.dataset.arrastando; } });
   document.addEventListener('dragover', (ev) => { if (temArquivos(ev)) ev.preventDefault(); });
   document.addEventListener('drop', (ev) => {

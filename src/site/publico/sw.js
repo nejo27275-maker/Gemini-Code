@@ -3,7 +3,7 @@
  * página mostra como ligar (abrir o Termux e rodar o comando). A API nunca passa por aqui (só GET das nossas páginas):
  * nada de conversa, chave ou design fica guardado no cache. Rede primeiro: a versão nova do gemini-code vale na hora. */
 'use strict';
-const CACHE = 'gemini-code-0.87.0';
+const CACHE = 'gemini-code-0.88.0';
 // v0.61.0: o xadrez abre e joga contra a máquina mesmo com o gemini-code desligado (o motor roda no navegador)
 // v0.66.0: o modo treino também — o cronômetro e o apito funcionam no campo com o gemini-code desligado
 // v0.67.0: e o estúdio de música (compor, tocar, copiar instrumento e ver um áudio rodam no navegador)

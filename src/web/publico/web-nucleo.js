@@ -81,8 +81,16 @@
     }).filter(Boolean);
   }
 
-  /** O corpo do pedido ao Gemini. */
-  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null } = {}) {
+  // v0.88.0: a imagem que vai junto da última fala (o quadro do design, só na memória): PNG, JPEG ou WebP em base64
+  const IMAGEM_OK = /^image\/(?:png|jpeg|webp)$/;
+  const BASE64_OK = /^[A-Za-z0-9+/]+={0,2}$/;
+  const MAX_IMAGEM = 6 * 1024 * 1024; // em caracteres de base64 (uns 4,5 MB de imagem)
+
+  /**
+   * O corpo do pedido ao Gemini. v0.88.0: `imagem` ({ mimeType, data }) vai na última fala da pessoa (nunca no
+   * histórico guardado); `esquema` (o responseSchema do Gemini) pede a resposta em JSON nesse formato.
+   */
+  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null } = {}) {
     const gen = {};
     const p = pensamentoPara(modelo, ultra);
     if (p) gen.thinkingConfig = p;
@@ -90,8 +98,18 @@
       const lim = Number(limites && Object.prototype.hasOwnProperty.call(limites, modelo) ? limites[modelo] : 0) || 0;
       gen.maxOutputTokens = lim ? Math.min(lim, MAX_SAIDA_ULTRA) : 32768;
     }
+    if (esquema && typeof esquema === 'object' && !Array.isArray(esquema)) {
+      gen.responseMimeType = 'application/json';
+      gen.responseSchema = esquema;
+    }
+    const contents = limparHistorico(historico);
+    const ultima = contents[contents.length - 1];
+    if (imagem && ultima && ultima.role === 'user' && IMAGEM_OK.test(String(imagem.mimeType)) && typeof imagem.data === 'string'
+      && imagem.data.length <= MAX_IMAGEM && BASE64_OK.test(imagem.data)) {
+      ultima.parts.push({ inlineData: { mimeType: imagem.mimeType, data: imagem.data } });
+    }
     return {
-      contents: limparHistorico(historico),
+      contents,
       ...(sistema ? { systemInstruction: { parts: [{ text: String(sistema) }] } } : {}),
       ...(Object.keys(gen).length ? { generationConfig: gen } : {}),
       ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
@@ -183,20 +201,24 @@
   // Aberta, a DK é importada não exportável. Do v0.73.0 (a chave cifrada direto pela mestra) passa sozinho.
   const PBKDF2_VOLTAS = 600000;
   const MIN_SENHA = 8;
+  const SESSAO_MS = 15 * 60 * 1000; // v0.88.0: o mesmo tempo sem uso que tranca o app
   const erroTrancado = () => Object.assign(new Error('o app está trancado: digite a senha do app'), { trancado: true });
   const erroSemChave = () => Object.assign(new Error('falta a chave do Gemini: ponha na aba Chave'), { semChave: true });
 
   /**
    * `cripto`: o crypto do navegador (getRandomValues e subtle); `ler(id)`, `guardar(id, valor)` e `apagar(id)`: a loja
    * do cofre no IndexedDB (nos testes, um Map); `lote(ops)`: as gravações juntas, numa transação ({ k, v } ou
-   * { k, apagar: true }; sem ele, uma depois da outra). `voltas`: as do PBKDF2 (só os testes mudam).
+   * { k, apagar: true }; sem ele, uma depois da outra). `voltas`: as do PBKDF2 (só os testes mudam). `sessao`
+   * (v0.88.0, `{ ler(), guardar(texto), apagar() }`): onde a aba guarda a metade dela da sessão (o sessionStorage na
+   * página); sem ela, cada documento pede a senha de novo. `sessaoMs` e `agora`: o prazo da sessão e o relógio.
    */
-  function criarCofre({ cripto, guardar, ler, apagar, lote = null, voltas = PBKDF2_VOLTAS }) {
+  function criarCofre({ cripto, guardar, ler, apagar, lote = null, voltas = PBKDF2_VOLTAS, sessao = null, sessaoMs = SESSAO_MS, agora = () => Date.now() }) {
     const subtle = cripto.subtle;
     const enc = new TextEncoder();
     const dec = new TextDecoder();
     const gravar = lote || (async (ops) => { for (const o of ops) { if (o.apagar) await apagar(o.k); else await guardar(o.k, o.v); } });
     let dk = null; // a chave dos dados, aberta (não exportável), só na memória
+    let idDaSessao = null; // a sessão desta aba (v0.88.0)
 
     const aleatorio = (n) => cripto.getRandomValues(new Uint8Array(n));
     async function cifrarBytes(chave, bytes) {
@@ -211,6 +233,64 @@
     }
     const novaMestra = () => subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 
+    // -------------------------------------------------------------------------
+    // v0.88.0: a sessão da aba. Com a senha do app, o site tem várias páginas (o chat, o estudo, o xadrez...), e cada
+    // uma é um documento novo: a chave dos dados aberta na memória some ao trocar de página. Destrancar cria uma
+    // sessão — a chave dos dados cifrada por uma chave que só existe juntando duas metades: a base (não exportável,
+    // aqui no armazenamento, em "sessoes") e o sal (na aba: o sessionStorage). Uma aba nova não tem o sal; quem copiar
+    // o armazenamento não tem o sal; a sessão vence depois de `sessaoMs` sem uso, e trancar apaga as sessões.
+    // -------------------------------------------------------------------------
+    const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    const doHex = (t) => new Uint8Array(String(t).match(/../g).map((x) => parseInt(x, 16)));
+    const TOKEN_OK = /^([0-9a-f]{24})\.([0-9a-f]{64})$/;
+    const INFO_SESSAO = enc.encode('gemini-code-web sessao v1');
+    const chaveDaSessao = (base, sal) => subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: sal, info: INFO_SESSAO }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const lerTokenDaAba = () => { try { return sessao ? sessao.ler() : null; } catch { return null; } };
+    const apagarTokenDaAba = () => { try { if (sessao) sessao.apagar(); } catch { /* sem armazenamento */ } };
+    const MAX_SESSOES = 20;
+    /** As sessões guardadas, sem as vencidas (no máximo `max`: as que vencem por último). */
+    async function lerSessoes(max = MAX_SESSOES) {
+      const todas = await ler('sessoes');
+      const agoraMs = agora();
+      const vivas = Object.entries(todas && typeof todas === 'object' ? todas : {})
+        .filter(([id, x]) => /^[0-9a-f]{24}$/.test(id) && x && x.base && x.envelope && Number(x.ate) > agoraMs)
+        .sort((a, b) => b[1].ate - a[1].ate).slice(0, max);
+      return Object.fromEntries(vivas);
+    }
+    /** Depois de destrancar com a senha (os bytes da chave dos dados ainda na mão): a sessão desta aba. */
+    async function novaSessao(bytesDK) {
+      if (!sessao) return;
+      const bruta = aleatorio(32);
+      const base = await subtle.importKey('raw', bruta, 'HKDF', false, ['deriveKey']);
+      bruta.fill(0);
+      const sal = aleatorio(32);
+      const id = hex(aleatorio(12));
+      const envelopeDaSessao = await cifrarBytes(await chaveDaSessao(base, sal), bytesDK);
+      const todas = await lerSessoes(MAX_SESSOES - 1);
+      todas[id] = { base, envelope: envelopeDaSessao, ate: agora() + sessaoMs };
+      await guardar('sessoes', todas);
+      try { sessao.guardar(`${id}.${hex(sal)}`); } catch { /* sem armazenamento: esta página só */ }
+      idDaSessao = id;
+    }
+    /** A chave dos dados pela sessão da aba (sem a senha), ou null (sem sessão, vencida, de outro cofre). */
+    async function retomarSessao() {
+      const m = TOKEN_OK.exec(lerTokenDaAba() || '');
+      if (!m) return null;
+      const todas = await lerSessoes();
+      const s = todas[m[1]];
+      if (!s) { apagarTokenDaAba(); return null; }
+      try {
+        const bytesDK = await decifrarBytes(await chaveDaSessao(s.base, doHex(m[2])), s.envelope);
+        const k = await importarDK(bytesDK);
+        bytesDK.fill(0);
+        idDaSessao = m[1];
+        return k;
+      } catch {
+        apagarTokenDaAba();
+        return null;
+      }
+    }
+
     /** A DK aberta (cria tudo na primeira vez se `criar`), ou null sem nada guardado. Trancado: erro. */
     async function abrir({ criar = false } = {}) {
       if (dk) return dk;
@@ -218,6 +298,8 @@
       const envelope = await ler('envelope');
       if (senha) {
         if (!envelope) throw new Error('o cofre está incompleto: apague tudo deste aparelho e comece de novo');
+        const k = await retomarSessao();
+        if (k) { dk = k; return dk; }
         throw erroTrancado();
       }
       const mestra = await ler('mestra');
@@ -251,6 +333,8 @@
       async estado() {
         const c = await ler('chave');
         const comSenha = Boolean(await ler('senha'));
+        // v0.88.0: outra página desta aba já destrancou (a sessão): abre sem pedir a senha de novo
+        if (comSenha && !dk) { const k = await retomarSessao(); if (k) dk = k; }
         return { guardada: Boolean(c && c.dados), ...(c && c.dados ? { desde: Number(c.desde) || 0 } : {}), comSenha, trancado: comSenha && !dk };
       },
       async guardarChave(texto) {
@@ -302,8 +386,10 @@
         const sal = aleatorio(16);
         const kekNova = await chaveDaSenha(s, sal, voltas);
         const novoEnvelope = await cifrarBytes(kekNova, bytesDK);
-        await gravar([{ k: 'senha', v: { sal, voltas } }, { k: 'envelope', v: novoEnvelope }, { k: 'mestra', apagar: true }]);
+        // v0.88.0: a senha nova vale para todas as abas: as sessões de antes acabam (esta aba ganha uma nova)
+        await gravar([{ k: 'senha', v: { sal, voltas } }, { k: 'envelope', v: novoEnvelope }, { k: 'mestra', apagar: true }, { k: 'sessoes', apagar: true }]);
         dk = await importarDK(bytesDK);
+        try { await novaSessao(bytesDK); } catch { /* sem a sessão: as outras páginas pedem a senha */ }
         bytesDK.fill(0);
         return true;
       },
@@ -315,9 +401,11 @@
         let bytesDK;
         try { bytesDK = await decifrarBytes(kek, await ler('envelope')); } catch { throw new Error('a senha atual não confere'); }
         const mestra = await novaMestra();
-        await gravar([{ k: 'mestra', v: mestra }, { k: 'envelope', v: await cifrarBytes(mestra, bytesDK) }, { k: 'senha', apagar: true }]);
+        await gravar([{ k: 'mestra', v: mestra }, { k: 'envelope', v: await cifrarBytes(mestra, bytesDK) }, { k: 'senha', apagar: true }, { k: 'sessoes', apagar: true }]);
         dk = await importarDK(bytesDK);
         bytesDK.fill(0);
+        apagarTokenDaAba();
+        idDaSessao = null;
         return true;
       },
       /** Destranca com a senha do app. @returns {Promise<boolean>} false = senha errada */
@@ -328,20 +416,46 @@
         let bytesDK;
         try { bytesDK = await decifrarBytes(kek, await ler('envelope')); } catch { return false; }
         dk = await importarDK(bytesDK);
+        try { await novaSessao(bytesDK); } catch { /* sem a sessão: as outras páginas pedem a senha de novo */ }
         bytesDK.fill(0);
         return true;
       },
-      /** Tranca (com senha): a chave dos dados sai da memória. Sem senha, não há o que trancar. */
-      async trancar() {
-        if (await ler('senha')) dk = null;
-        return dk === null;
+      /**
+       * Tranca (com senha): a chave dos dados sai da memória. Sem senha, não há o que trancar. v0.88.0: `todas` (o
+       * botão Trancar) acaba as sessões de todas as abas; sem ela (o tempo sem uso desta aba), só a desta.
+       */
+      async trancar({ todas = true } = {}) {
+        if (!(await ler('senha'))) return dk === null;
+        dk = null;
+        if (todas) await apagar('sessoes');
+        else if (idDaSessao) {
+          const vivas = await lerSessoes();
+          delete vivas[idDaSessao];
+          await guardar('sessoes', vivas);
+        }
+        idDaSessao = null;
+        apagarTokenDaAba();
+        return true;
       },
+      /** v0.88.0: a pessoa está usando: a sessão desta aba vale por mais `sessaoMs`. */
+      async tocarSessao() {
+        if (!idDaSessao || !dk) return false;
+        const vivas = await lerSessoes();
+        if (!vivas[idDaSessao]) return false;
+        vivas[idDaSessao].ate = agora() + sessaoMs;
+        await guardar('sessoes', vivas);
+        return true;
+      },
+      /** v0.88.0: outra aba trancou tudo: esta esquece a chave dos dados (sem mexer no armazenamento). */
+      esquecer() { dk = null; idDaSessao = null; apagarTokenDaAba(); },
       /** Apaga só a chave do Gemini (os dados do app continuam abrindo). */
       async apagarChave() { await apagar('chave'); },
       /** Apaga tudo do cofre (depois disso, os dados cifrados não abrem mais: apague-os junto). */
       async apagarTudo() {
-        await gravar([{ k: 'chave', apagar: true }, { k: 'envelope', apagar: true }, { k: 'mestra', apagar: true }, { k: 'senha', apagar: true }]);
+        await gravar([{ k: 'chave', apagar: true }, { k: 'envelope', apagar: true }, { k: 'mestra', apagar: true }, { k: 'senha', apagar: true }, { k: 'sessoes', apagar: true }]);
         dk = null;
+        idDaSessao = null;
+        apagarTokenDaAba();
       },
     };
   }
@@ -379,6 +493,6 @@
   return {
     API, CHAVE_OK, MODELO_OK, PADRAO, ESPERAS_MS, MAX_CONTINUACOES, MAX_HTML, MAX_SAIDA_ULTRA, CONTINUAR, REGRAS_DO_CRIADOR, FIM_BLOQUEADO,
     escolherModelos, pensamentoPara, limparHistorico, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, classificarErro,
-    pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA,
+    pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA, SESSAO_MS,
   };
 });

@@ -126,24 +126,47 @@ test('auditoria das páginas num navegador de verdade: celular, 320 px e computa
   }
 });
 
-test('auditoria da versão web (gemini-code webapp) num navegador de verdade: cada aba, no celular, 320 px e computador, claro e escuro', { skip: pular, timeout: 180000 }, async (t) => {
+test('auditoria da versão web (gemini-code webapp) num navegador de verdade (v0.88.0: as páginas do celular no modo web, cada aba do app e a tela da senha), no celular, 320 px e computador, claro e escuro', { skip: pular, timeout: 300000 }, async (t) => {
   const web = require('../src/webCommands');
   const s = web.criarServidor();
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   t.after(() => s.close());
+  const base = `http://127.0.0.1:${s.address().port}`;
   const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
   await nav.iniciar();
   t.after(() => nav.fechar());
   const { js, esperar, abrir, emular, problemas } = A.criarSessao(nav);
+  const conferir = async (onde) => {
+    const achados = await problemas();
+    assert.deepEqual(achados, [], `web ${onde}:\n  - ${achados.join('\n  - ')}`);
+  };
   for (const [tela, tema] of COMBINACOES) {
     await emular(tela, tema);
-    await abrir(`http://127.0.0.1:${s.address().port}/`);
+    // o chat (a página principal, com o cartão da chave: ainda não há uma), as outras páginas e o app
+    for (const pagina of ['/', '/estudo', '/xadrez', '/musica', '/treino', '/design']) {
+      await abrir(`${base}${pagina}`);
+      await conferir(`${tela.nome}/${tema} ${pagina}`);
+    }
+    await abrir(`${base}/web`);
     await esperar('Boolean(document.querySelector("button.aba"))');
-    for (const aba of ['conversa', 'site', 'chave', 'ajustes']) {
+    for (const aba of ['site', 'chave', 'ajustes']) {
       await js(`document.querySelector('button.aba[data-aba="${aba}"]').click()`);
       await A.dormir(300);
-      const achados = await problemas();
-      assert.deepEqual(achados, [], `web ${tela.nome}/${tema} aba ${aba}:\n  - ${achados.join('\n  - ')}`);
+      await conferir(`${tela.nome}/${tema} /web aba ${aba}`);
+    }
+  }
+  // a tela da senha do app por cima das páginas (com as cores de cada uma): uma senha, e a aba "nova" (sem a sessão)
+  await emular(A.TELAS.celular, 'light');
+  await abrir(`${base}/web#chave`);
+  await js(`(() => { document.querySelector('.aba[data-aba=chave]').click(); document.getElementById('senha-nova').value = 'senha forte 123'; document.getElementById('senha-repetir').value = 'senha forte 123'; document.getElementById('form-senha').requestSubmit(); })()`);
+  await esperar('/só abrem com a senha do app/.test(document.getElementById("status").textContent)', 60000);
+  await js('sessionStorage.clear()');
+  for (const [tela, tema] of COMBINACOES) {
+    await emular(tela, tema);
+    for (const pagina of ['/', '/xadrez', '/musica']) {
+      await abrir(`${base}${pagina}`);
+      await esperar('Boolean(document.querySelector(".trava-web #trava-web-senha"))');
+      await conferir(`${tela.nome}/${tema} ${pagina} trancada`);
     }
   }
 });
@@ -163,7 +186,7 @@ test('menos movimento (v0.81.0): com prefers-reduced-motion, nenhuma página do 
   await emular(A.TELAS.celular, 'light', { menosMovimento: true });
   await abrir(s.endereco('/'));
   const porta = s.servidor.address().port;
-  for (const [nome, url] of [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ['versão web', `http://127.0.0.1:${web.address().port}/`]]) {
+  for (const [nome, url] of [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ...['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/web'].map((p) => [`versão web ${p}`, `http://127.0.0.1:${web.address().port}${p}`])]) {
     await abrir(url);
     const achados = await animacoes();
     assert.deepEqual(achados, [], `${nome}:\n  - ${achados.join('\n  - ')}`);

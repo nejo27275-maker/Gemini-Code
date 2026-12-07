@@ -1040,7 +1040,7 @@
         else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
         else if (ev.tipo === 'musica' && ev.musica) cartaoProposta(ev.musica);
         else if (ev.tipo === 'resposta') { if (ev.texto) resposta = ev.texto; if (ev.interrompido) resposta = `${resposta}\n\n(parado)`; } else if (ev.tipo === 'erro') {
-          msg('erro', ev.chave ? 'Falta a chave da API do Gemini (ou ela foi recusada): ponha pelo chat do site ou no terminal com "gemini-code config set-key SUA_CHAVE".' : (ev.texto || 'Erro.'));
+          msg('erro', ev.chave ? G.FALTA_CHAVE : (ev.texto || 'Erro.'));
         }
       }
       mostrar(true);
@@ -1063,7 +1063,7 @@
   $('btn-voltar').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
-    location.href = `/chat#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/chat', token);
   });
 
   // ---------------------------------------------------------------------------

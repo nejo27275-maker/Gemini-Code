@@ -32,7 +32,7 @@
   // ---------------------------------------------------------------------------
   // Constantes
   // ---------------------------------------------------------------------------
-  const VS = '︎'; // "desenho de texto": sem isto, o ♟ vira emoji em alguns celulares
+  const VS = '\ufe0e'; // "desenho de texto": sem isto, o ♟ vira emoji em alguns celulares
   const GLIFO = ['', '♟', '♞', '♝', '♜', '♛', '♚']; // o desenho cheio para as duas cores, pintado pelo CSS
   const NOME = { 1: ['peão', 'm'], 2: ['cavalo', 'm'], 3: ['bispo', 'm'], 4: ['torre', 'f'], 5: ['dama', 'f'], 6: ['rei', 'm'] };
   const VALOR = [0, 1, 3, 3, 5, 9, 0];
@@ -785,7 +785,7 @@
 
   function falar(texto) {
     if (!G || !G.podeFalar()) return;
-    try { G.pararFala(); G.falar(String(texto).replace(/[♔-♟]︎?/g, '')); } catch { /* sem voz */ }
+    try { G.pararFala(); G.falar(String(texto).replace(/[♔-♟]\ufe0e?/g, '')); } catch { /* sem voz */ }
   }
 
   // ---------------------------------------------------------------------------
@@ -1099,7 +1099,7 @@
         else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
         else if (ev.tipo === 'pergunta-expirou') expirarPergunta(ev.id);
         else if (ev.tipo === 'resposta') { if (ev.texto) resposta = ev.texto; if (ev.interrompido) resposta = `${resposta}\n\n(parado)`; } else if (ev.tipo === 'erro') {
-          msg('erro', ev.chave ? 'Falta a chave da API do Gemini (ou ela foi recusada): ponha pelo chat do site ou no terminal com "gemini-code config set-key SUA_CHAVE".' : (ev.texto || 'Erro.'));
+          msg('erro', ev.chave ? G.FALTA_CHAVE : (ev.texto || 'Erro.'));
         }
       }
       mostrar(true);

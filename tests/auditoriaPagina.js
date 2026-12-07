@@ -49,7 +49,10 @@ function auditar() {
 
   if (!document.documentElement.lang) problemas.push('a página não diz a língua (<html lang>)');
   if (!document.title.trim()) problemas.push('a página não tem título');
-  if (document.documentElement.scrollWidth > vw + 1) problemas.push(`rola para o lado (${document.documentElement.scrollWidth} px numa tela de ${vw})`);
+  // v0.88.0: contra a largura do layout (clientWidth), não a da janela: no celular, uma página larga demais faz o Chrome
+  // afastar o zoom, e a janela (innerWidth) cresce junto com ela — a Música saía 21 px para o lado e passava
+  const largura = document.documentElement.clientWidth;
+  if (document.documentElement.scrollWidth > largura + 1) problemas.push(`rola para o lado (${document.documentElement.scrollWidth} px numa tela de ${largura})`);
 
   // títulos e regiões (WCAG 1.3.1 e 2.4.6): uma região principal, um h1 (pode ser só para o leitor de tela) e os
   // níveis sem pular (h1 → h3 sem h2)

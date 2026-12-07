@@ -1220,7 +1220,7 @@
           linha(selecao('Fonte', opcoesDeFonte(el.fonte), el.fonte, (v) => mudar({ fonte: v })), botao('Enviar fonte…', () => $('arq-fonte').click(), 'Use uma fonte sua (TTF, OTF, WOFF)')),
           linha(numero('Tamanho', el.tamanho, (n) => mudar({ tamanho: n }), { min: 1, max: 2000 }),
             selecao('Peso', [[100, 'Fina'], [200, 'Extra leve'], [300, 'Leve'], [400, 'Normal'], [500, 'Média'], [600, 'Seminegrito'], [700, 'Negrito'], [800, 'Extra negrito'], [900, 'Preta']].map(([v, t]) => [String(v), t]), String(el.peso), (v) => mudar({ peso: Number(v) }))),
-          linha(alternar([['italico', 'I', 'Itálico'], ['sublinhado', 'S̲', 'Sublinhado'], ['riscado', 'R̶', 'Riscado']].map(([k, t, tit]) => [k, t, tit]), null, () => {}),
+          linha(alternar([['italico', 'I', 'Itálico'], ['sublinhado', 'S\u0332', 'Sublinhado'], ['riscado', 'R\u0336', 'Riscado']].map(([k, t, tit]) => [k, t, tit]), null, () => {}),
             alternar([['esquerda', '⇤', 'Alinhar à esquerda'], ['centro', '↔', 'Centralizar'], ['direita', '⇥', 'Alinhar à direita'], ['justificado', '☰', 'Justificar']], el.alinhamento, (v) => mudar({ alinhamento: v }))),
           linha(numero('Espaço entre letras', el.espacamento, (n) => mudar({ espacamento: n }), { passo: 0.5 }), numero('Altura da linha', el.alturaLinha, (n) => mudar({ alturaLinha: n }), { min: 0.5, max: 5, passo: 0.05 })),
           linha(selecao('Letras', [['normal', 'Como escrito'], ['maiusculas', 'MAIÚSCULAS'], ['minusculas', 'minúsculas'], ['titulo', 'Cada Palavra']], el.caixa, (v) => mudar({ caixa: v })),
@@ -1437,7 +1437,7 @@
       tx.onerror = () => rej(tx.error);
     });
   }
-  const slug = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'design';
+  const slug = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'design';
   async function salvarLocal() {
     if (!est.arquivo) {
       const existentes = new Set((await bd('readonly', (s) => s.getAllKeys())) || []);
@@ -1582,7 +1582,8 @@
     if (MODO === 'sozinho') { alvo.textContent = 'com o Gemini (a sua chave)'; $('ia-chave').hidden = Boolean(localStorage.getItem('gc-design-chave')); return; }
     try {
       const j = await chamar('/api/historico', {});
-      alvo.replaceChildren(document.createTextNode(j.aliado ? `com o aliado "${j.aliado}"` : 'com o agente (vê o quadro e mexe nele)'));
+      // v0.88.0: na versão web, a IA vê o quadro e devolve as mudanças (sem as ferramentas do celular)
+      alvo.replaceChildren(document.createTextNode(j.aliado ? `com o aliado "${j.aliado}"` : G.modo === 'web' ? 'com o Gemini (vê o quadro e mexe nele)' : 'com o agente (vê o quadro e mexe nele)'));
       if (j.aliado) alvo.append(' ', h('button', { class: 'botao', type: 'button', texto: 'Usar o agente geral', title: 'O aliado só mexe no quadro se tiver a ferramenta "design". Trocar começa uma conversa nova.', onclick: async () => { try { await chamar('/api/aliado', { nome: null }); atualizarComQuem(); } catch (e) { dica(e.message); } } }));
     } catch { alvo.textContent = ''; }
   }
@@ -1661,7 +1662,7 @@
         else if (ev.tipo === 'design') { if (ev.arquivo === est.arquivo) await recarregarDoServidor(); } else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
         else if (ev.tipo === 'pergunta-expirou') expirarPergunta(ev.id);
         else if (ev.tipo === 'resposta') { if (ev.texto) resposta = ev.texto; if (ev.interrompido) resposta = `${resposta}\n\n(parado)`; } else if (ev.tipo === 'erro') {
-          msg('erro', ev.chave ? 'Falta a chave da API do Gemini (ou ela foi recusada): ponha pelo chat do site ou no terminal com "gemini-code config set-key SUA_CHAVE".' : (ev.texto || 'Erro.'));
+          msg('erro', ev.chave ? G.FALTA_CHAVE : (ev.texto || 'Erro.'));
         }
       }
       mostrar(true);
@@ -1782,7 +1783,7 @@
       if (!token) return;
       ev.preventDefault();
       if (est.sujo) await salvarAgora();
-      location.href = `/chat#t=${encodeURIComponent(token)}`;
+      location.href = G.enderecoCom('/chat', token);
     });
   }
   if (window.matchMedia && window.matchMedia('(max-width: 899px)').matches) $('painel').classList.add('recolhido');

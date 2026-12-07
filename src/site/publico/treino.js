@@ -478,7 +478,14 @@
     try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(padrao); } catch { /* sem vibração */ }
   }
   let trava = null;
+  // v0.88.0: na versão web, a trava da senha (15 minutos sem uso) espera o treino: ela cobriria o relógio no meio dele
+  let ocupado = null;
+  function ocupar(sim) {
+    if (sim && !ocupado && window.GeminiWebBase) ocupado = window.GeminiWebBase.ocupar();
+    else if (!sim && ocupado) { ocupado(); ocupado = null; }
+  }
   async function manterTelaAcesa(sim) {
+    ocupar(sim);
     try {
       if (sim && !trava && navigator.wakeLock && document.visibilityState === 'visible') {
         trava = await navigator.wakeLock.request('screen');
@@ -521,7 +528,7 @@
   function pausarOuContinuar() {
     const a = est.aoVivo;
     if (!a || a.fimEm) return;
-    if (a.rodandoDesde !== null) { a.acumulado = decorrido(); a.rodandoDesde = null; anunciar('Pausado'); } else {
+    if (a.rodandoDesde !== null) { a.acumulado = decorrido(); a.rodandoDesde = null; ocupar(false); anunciar('Pausado'); } else {
       audio();
       a.rodandoDesde = agora();
       manterTelaAcesa(true);
@@ -1270,7 +1277,7 @@
         else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
         else if (ev.tipo === 'treino' && ev.sessao) cartaoProposta(ev.sessao);
         else if (ev.tipo === 'resposta') { if (ev.texto) resposta = ev.texto; if (ev.interrompido) resposta = `${resposta}\n\n(parado)`; } else if (ev.tipo === 'erro') {
-          msg('erro', ev.chave ? 'Falta a chave da API do Gemini (ou ela foi recusada): ponha pelo chat do site ou no terminal com "gemini-code config set-key SUA_CHAVE".' : (ev.texto || 'Erro.'));
+          msg('erro', ev.chave ? G.FALTA_CHAVE : (ev.texto || 'Erro.'));
         }
       }
       mostrar(true);
@@ -1293,7 +1300,7 @@
   $('btn-voltar').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
-    location.href = `/chat#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/chat', token);
   });
 
   // ---------------------------------------------------------------------------

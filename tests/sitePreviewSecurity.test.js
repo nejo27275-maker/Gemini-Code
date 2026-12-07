@@ -8,7 +8,8 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 
 test('prévia gerada permanece em iframe sandbox sem same-origin e sem scripts remotos', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'src/web/publico/index.html'), 'utf8');
+  // v0.88.0: a página do app é web.html (o "/" da versão web é o chat do celular)
+  const html = fs.readFileSync(path.join(ROOT, 'src/web/publico/web.html'), 'utf8');
   assert.match(html, /<iframe[^>]+id="site-previa"[^>]+sandbox="allow-scripts"/);
   assert.doesNotMatch(html.match(/<iframe[^>]+id="site-previa"[^>]*>/)?.[0] || '', /allow-same-origin/);
 
