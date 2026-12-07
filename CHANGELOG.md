@@ -103,7 +103,8 @@ Estudo, do Xadrez, da Música, do Treino e do Design funcionam no navegador, com
   - o que as páginas guardam no navegador (os cartões do estudo, a partida de xadrez, as músicas) não é cifrado pelo
     cofre. O cofre cifra a chave, as conversas, os ajustes, os designs e os treinos;
   - o site da Vercel em produção só muda quando o `main` receber esta versão (o merge do PR) ou quando você trocar o
-    ramo de produção lá. As prévias dos commits do Claude falham no plano grátis da Vercel.
+    ramo de produção lá. A prévia de cada commit deste ramo fica pronta na Vercel desde esta versão (nos commits
+    anteriores, o deploy da prévia falhava).
 - **Testes:** o site inteiro num Chromium de verdade, com:
   - a chave pelo cartão, a conversa (repetir, continuar e filtrar), o Ultra, o modo contínuo e recarregar;
   - a conversa encerrada, o pedido melhorado e a senha em todas as páginas;

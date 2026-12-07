@@ -125,7 +125,8 @@ Meu dia, Chaves (a página), Bíblia, Automações, Plugins, o modo voz, o "até
 - **O que as páginas guardam no navegador não é cifrado:** os cartões do estudo, a partida de xadrez e as músicas. O
   cofre cifra a chave, as conversas, os ajustes, os designs e os treinos.
 - **O site da Vercel em produção** só muda quando o `main` receber esta versão (o merge do PR), ou quando o ramo de
-  produção for trocado lá. As prévias dos commits do Claude falham no plano grátis da Vercel.
+  produção for trocado lá. A prévia de cada commit deste ramo fica pronta na Vercel desde esta versão (nos commits
+  anteriores, o deploy da prévia falhava).
 - **O site precisa ficar na raiz de um domínio** (os endereços são `/estudo`, `/xadrez`...).
 - **Nenhum modelo de verdade rodou nos testes:** o Gemini foi simulado. O quanto cada IA segue as instruções não foi
   medido.
