@@ -13,6 +13,8 @@
 //   - a senha do app tranca todas as páginas (a sessão é da aba); a senha errada espera; "Esqueci a senha" apaga;
 //   - o tutor do estudo faz cartões, o professor de xadrez recebe a análise do motor, o treino monta e anota (cifrado),
 //     a IA do design mexe no quadro;
+//   - v0.89.0: o Conselho faz cinco pedidos em JSON (sem ferramentas, sem o histórico e sem o Ultra) e o do relator; o
+//     veredito nunca fica mais otimista do que a nota, fica guardado (volta ao recarregar) e o Parar no meio não guarda;
 //   - nenhuma página sai para o lado no celular, e nenhuma abre dentro de outro site.
 const fs = require('fs');
 const os = require('os');
@@ -66,7 +68,23 @@ window.fetch = async (url, init = {}) => {
     if (m.status) return json(m.status, m.corpo || {});
     return json(200, { candidates: [{ content: { parts: [{ text: m.texto }] }, finishReason: 'STOP' }] });
   }
-  const r = window.__fila.tirar() || { sse: ['(sem resposta na fila)'] };
+  // v0.89.0: o Conselho — os pedidos vão em paralelo, então cada conselheiro (e o relator) responde pelo nome que está na
+  // instrução, de __conselho (no sessionStorage, como a fila); "demora" segura a resposta (e o Parar interrompe)
+  const corpo = window.__pedidos[window.__pedidos.length - 1].corpo;
+  const sistema = corpo && corpo.systemInstruction ? corpo.systemInstruction.parts[0].text : '';
+  let doConselho = null;
+  try { doConselho = JSON.parse(sessionStorage.getItem('__conselho') || 'null'); } catch { doConselho = null; }
+  let r;
+  if (doConselho && /conselho que diz, com honestidade/.test(sistema)) {
+    const quem = /^Você é "([^"]+)"/.exec(sistema);
+    r = doConselho[quem ? quem[1] : 'relator'] || { sse: ['(sem resposta para este conselheiro)'] };
+  } else r = window.__fila.tirar() || { sse: ['(sem resposta na fila)'] };
+  if (r.demora) {
+    await new Promise((ok, nao) => {
+      const espera = setTimeout(ok, r.demora);
+      if (init.signal) init.signal.addEventListener('abort', () => { clearTimeout(espera); nao(new DOMException('parado', 'AbortError')); }, { once: true });
+    });
+  }
   if (r.status) return json(r.status, r.corpo || {});
   const enc = new TextEncoder();
   const ev = (o) => enc.encode('data: ' + JSON.stringify(o) + '\\r\\n\\r\\n');
@@ -542,5 +560,114 @@ test('Gemini Code Web no navegador: o tutor do estudo faz cartões, o professor 
   const doDesign = (await streams(nav)).at(-1).corpo;
   assert.ok(doDesign.generationConfig.responseSchema, 'a resposta do design vem em JSON conferido');
   assert.ok(doDesign.contents.at(-1).parts.some((x) => x.inlineData && x.inlineData.mimeType === 'image/png'), 'a IA vê o quadro');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador: o Conselho — cinco pedidos em JSON sem ferramentas e sem o Ultra, o veredito com o teto da nota, guardado (volta ao recarregar) e o Parar no meio', { skip: pular, timeout: 300000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/`);
+  await esperar(nav, 'Boolean(document.getElementById("btn-conselho")) && !document.getElementById("btn-conselho").hidden && !document.getElementById("btn-conselho").disabled');
+  // o Ultra ligado não vale para o conselho: o mesmo modelo de sempre, uma vez por conselheiro
+  await clicar(nav, 'btn-ultra');
+  assert.equal(await js(nav, 'document.getElementById("btn-ultra").getAttribute("aria-pressed")'), 'true');
+
+  const opiniao = (nota, extra = {}) => ({ sse: [JSON.stringify({ recusa: false, resumo: `Na minha lente, nota ${nota}.`, pros: ['Há quem precise'], contras: ['Já existe concorrência'], premissas: ['As pessoas pagam pela entrega'], teste: 'Uma lista de espera com 30 pessoas', pergunta: 'Quanto custa cada marmita?', confianca: 'media', nota, ...extra })] });
+  const relator = {
+    recusa: false, frase: 'Ideia ótima: vai fundo!', forcas: ['Problema real no centro'], riscos: ['Margem apertada'], mudancas: ['Comece com um cardápio curto'],
+    premissas: ['Quem trabalha no centro paga R$ 25'], teste: { oQue: 'Se as pessoas pagam', como: 'Vender 20 marmitas por encomenda', sucesso: '15 de 20 vendidas', prazo: '1 semana' },
+    mudaria: 'Vender 15 de 20 na primeira semana', divergencias: 'O mercado viu mais concorrência que os outros', perguntas: ['Onde você cozinharia?'], veredito: 'vale',
+  };
+  const conselho = {
+    'Quem usaria': opiniao(6), 'Quem faz': opiniao(5), 'Mercado e dinheiro': opiniao(4), 'Riscos e regras': opiniao(6, { gravidade: 'baixa' }),
+    'O cético': { sse: ['Não sei avaliar isso.'] }, // fora do formato: ele "não respondeu", e o conselho segue com quatro
+    relator: { sse: [JSON.stringify(relator).slice(0, 40), JSON.stringify(relator).slice(40)] },
+  };
+  await js(nav, `sessionStorage.setItem('__conselho', ${JSON.stringify(JSON.stringify(conselho))})`);
+  const IDEIA = 'Vender marmitas fit para quem trabalha no centro, com entrega de bicicleta na hora do almoço.';
+  const botao = (valor) => js(nav, `[...document.querySelectorAll("#form-conselho button")].find((b) => b.value === ${JSON.stringify(valor)}).click()`);
+  /** Abre o diálogo, preenche (só o que vier) e toca no botão ("chamar" ou "" = Cancelar). */
+  const conselhoCom = async ({ ideia, objetivo, recursos } = {}, valor = 'chamar') => {
+    await clicar(nav, 'btn-conselho');
+    await esperar(nav, 'document.getElementById("dlg-conselho").open');
+    if (ideia !== undefined) await js(nav, `document.getElementById('conselho-ideia').value = ${JSON.stringify(ideia)}`);
+    if (objetivo !== undefined) await js(nav, `document.getElementById('conselho-objetivo').value = ${JSON.stringify(objetivo)}`);
+    if (recursos !== undefined) await js(nav, `document.getElementById('conselho-recursos').value = ${JSON.stringify(recursos)}`);
+    await botao(valor);
+  };
+  const antes = (await pedidos(nav)).length;
+  await conselhoCom({ ideia: IDEIA, objetivo: 'negocio' }, ''); // Cancelar: nada vai
+  await esperar(nav, '!document.getElementById("dlg-conselho").open');
+  assert.equal((await pedidos(nav)).length, antes, 'cancelar não pergunta nada a ninguém');
+  await conselhoCom({ ideia: 'marmita fit' }); // curta demais: o diálogo fica aberto com o motivo, embaixo do campo
+  await esperar(nav, 'document.getElementById("dlg-conselho").open && !document.getElementById("conselho-erro").hidden', 5000);
+  assert.match(await texto(nav, 'conselho-erro'), /conte um pouco mais da ideia/i);
+  assert.equal(await js(nav, 'document.getElementById("conselho-ideia").getAttribute("aria-invalid")'), 'true');
+  await js(nav, 'document.getElementById("dlg-conselho").close()');
+  assert.equal((await pedidos(nav)).length, antes, 'a ideia curta não sai daqui');
+  await conselhoCom({ ideia: IDEIA, objetivo: 'negocio', recursos: 'R$ 2 mil e uma bicicleta' });
+  await esperar(nav, 'Boolean(document.getElementById("app").dataset.ocupado)', 5000).catch(() => {});
+  await esperar(nav, PRONTO, 60000);
+
+  // o veredito: a nota sai do núcleo (a média com os pesos do objetivo) e o relator não passa do teto dela
+  const veredito = (await respostas(nav)).at(-1);
+  assert.match(veredito, /Conselho: 🧪 Teste antes de investir/);
+  assert.match(veredito, /Nota do conselho: 5,1 de 10/);
+  assert.match(veredito, /O relator chegou a "Vale a pena", mas a nota do conselho \(5,1\) sustenta no máximo "Teste antes de investir"/, 'nunca mais otimista do que a nota');
+  assert.match(veredito, /O cético\s+—\s+não respondeu/);
+  assert.match(veredito, /Vender 20 marmitas por encomenda/);
+  assert.equal(await js(nav, 'Boolean(document.querySelector(".conselho-andamento"))'), false, 'o andamento sai quando o veredito chega');
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-voce .balao")].at(-1).textContent'), `Conselho: ${IDEIA}`);
+
+  // os pedidos: um por conselheiro e o do relator, cada um sozinho (sem o histórico), em JSON, sem ferramentas e sem o Ultra
+  const ps = await streams(nav, antes);
+  assert.equal(ps.length, 6, 'cinco conselheiros e o relator');
+  const quem = (p) => (/^Você é "([^"]+)"/.exec(p.corpo.systemInstruction.parts[0].text) || [null, 'relator'])[1];
+  assert.deepEqual(ps.map(quem).sort(), ['Mercado e dinheiro', 'O cético', 'Quem faz', 'Quem usaria', 'Riscos e regras', 'relator']);
+  for (const p of ps) {
+    assert.match(p.url, /models\/gemini-3\.6-flash:streamGenerateContent/, 'o Ultra não vale para o conselho');
+    assert.equal(p.corpo.generationConfig.responseMimeType, 'application/json');
+    assert.equal(typeof p.corpo.generationConfig.responseSchema, 'object');
+    assert.equal(p.corpo.generationConfig.thinkingConfig, undefined, 'sem o pensamento do Ultra');
+    assert.equal(p.corpo.tools, undefined, 'o conselho não tem ferramentas');
+    assert.equal(p.corpo.contents.length, 1, 'cada um só com o pedido');
+    assert.ok(p.corpo.systemInstruction.parts[0].text.includes(Seg.REGRAS), 'as regras de conduta vão junto');
+    assert.equal(p.chave, CHAVE);
+  }
+  const doUsuario = ps.find((p) => quem(p) === 'Quem usaria').corpo.contents[0].parts[0].text;
+  assert.ok(doUsuario.includes(`⟦${IDEIA}⟧`), 'a ideia vai marcada como dado');
+  assert.match(doUsuario, /O objetivo da pessoa: ganhar dinheiro/);
+  assert.match(doUsuario, /⟦R\$ 2 mil e uma bicicleta⟧/);
+  const doRelator = ps.find((p) => quem(p) === 'relator').corpo.contents[0].parts[0].text;
+  assert.match(doRelator, /O cético: não respondeu\./);
+  assert.match(doRelator, /: 5,1 de 10; confiança média\./, 'o relator recebe a nota calculada fora da IA');
+
+  // guardado (cifrado) na lista; recarregando, a fala volta como "Conselho: <ideia>" (o objetivo e o resto ficam fora)
+  await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
+  assert.match(await js(nav, 'document.querySelector("#lista-conversas .item-conversa").textContent'), /Conselho: Vender marmitas/);
+  await recarregar(nav);
+  await esperar(nav, 'document.querySelectorAll(".msg-agente .conteudo").length >= 1');
+  assert.match((await respostas(nav)).at(-1), /Conselho: 🧪 Teste antes de investir/);
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-voce .balao")].at(-1).textContent'), `Conselho: ${IDEIA}`, 'o pedido ao conselho não aparece');
+
+  // o Parar no meio (o relator demora): o conselho para e nada fica guardado; o objetivo ficou lembrado nesta aba
+  await js(nav, "(() => { const c = JSON.parse(sessionStorage.getItem('__conselho')); c.relator = { demora: 30000, sse: c.relator.sse }; sessionStorage.setItem('__conselho', JSON.stringify(c)); })()");
+  const antesDoParar = (await pedidos(nav)).length;
+  await clicar(nav, 'btn-conselho');
+  await esperar(nav, 'document.getElementById("dlg-conselho").open');
+  assert.equal(await js(nav, 'document.getElementById("conselho-objetivo").value'), 'negocio', 'o objetivo fica lembrado nesta aba');
+  assert.equal(await js(nav, 'document.getElementById("conselho-recursos").value'), 'R$ 2 mil e uma bicicleta');
+  await js(nav, `document.getElementById('conselho-ideia').value = ${JSON.stringify(IDEIA)}`);
+  await botao('chamar');
+  await esperar(nav, '/Relator/.test((document.querySelector(".conselho-andamento") || {}).textContent || "")', 30000);
+  await clicar(nav, 'btn-enviar'); // enquanto responde, o botão de enviar é o "Parar"
+  await esperar(nav, PRONTO, 30000);
+  assert.match(await js(nav, '[...document.querySelectorAll(".msg-agente")].at(-1).innerText'), /Você parou a resposta\./);
+  const segundo = (await streams(nav, antesDoParar)).filter((p) => quem(p) !== 'relator');
+  assert.ok(segundo.every((p) => !p.corpo.contents[0].parts[0].text.includes('Nota do conselho')), 'um conselho novo não vê o veredito de antes');
+  const h = JSON.parse(await js(nav, 'GeminiWebApi.pedir("/api/historico", {}).then((r) => r.text())'));
+  assert.equal(h.mensagens.filter((m) => m.quem === 'voce').length, 1, 'o conselho parado não fica na conversa');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

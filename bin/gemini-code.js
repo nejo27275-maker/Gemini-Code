@@ -207,6 +207,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code treino [registrar|carga|lista|apagar]   Modo treino: o treino no campo (cronômetro, apito, voz) e a carga do time
   gemini-code musica [compor|analisar|teoria|acorde|exportar]   Estúdio de música: compor, copiar um instrumento, ver um áudio
   gemini-code estudo [plano|niveis|aliado]     Modo de estudo: cartões com revisão espaçada, quiz, foco (pomodoro) e um tutor
+  gemini-code conselho "ideia" [--objetivo X]  O Conselho: cinco conselheiros dizem se a ideia é boa de verdade (nota, veredito,
+                                               o que mudar e o teste mais barato); --tem, --para, --json (gemini-code conselho ajuda)
   gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
   gemini-code google configurar|entrar|status|sair|hoje|emails|email|agenda|evento|tarefas|arquivos|arquivo   O Gmail, a Agenda, as Tarefas e o Drive do Google (só leitura)
   gemini-code dia                              "Meu dia" no navegador: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos
@@ -312,6 +314,9 @@ Comandos disponíveis no chat:
   /melhorar [on|off]      melhora cada pedido antes de ir para a IA (o seu original vai junto e sempre vale)
   /estudo [nível] [matéria]  modo de estudo: a IA vira um tutor (passo a passo, no seu nível, sem entregar a resposta
                      de cara; cartões, quiz e plano até a prova); /estudo off desliga, /estudo niveis lista os níveis
+  /conselho IDEIA    o Conselho: cinco conselheiros avaliam a ideia (cada um pela sua lente, sem ver os outros) e o
+                     relator dá o veredito com nota; sem opções, pergunta o objetivo, o que você tem e para quem é
+                     (ou: --objetivo negocio|pessoal|social|trabalho|outro, --tem ..., --para ...); o veredito fica na conversa
   /workflows         lista os workflows salvos que o agente pode acionar sozinho (run_workflow)
   /workflows rodar <nome> [var=valor ...]   roda um workflow direto, sem o modelo escolher
   /workflows validar <nome>                 confere o workflow sem rodar (erros e avisos)
@@ -582,6 +587,28 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         console.log(chalk.dim(`${paraTerminal(e.aviso)}\n`));
         return ask();
       }
+    }
+    if (/^\/conselho(\s|$)/i.test(cmd)) {
+      // v0.89.0: o Conselho (src/conselhoCommands.js): cinco conselheiros dizem se a ideia é boa de verdade; o veredito
+      // entra na conversa (e na sessão), para ela seguir dali. Ctrl+C para (nas perguntas também), e nada fica guardado.
+      const parar = new AbortController();
+      respostaEmAndamento = parar;
+      try {
+        const seguranca = require('../src/seguranca');
+        const r = await require('../src/conselhoCommands').noChat(cmd, {
+          history, modelName: modeloAtual, signal: parar.signal, ultra,
+          escrever: (l) => imprimirLinhas([l]),
+          perguntar: (t) => require('../src/ui/prompt').ask(t),
+          filtrar: (t) => (seguranca.filtroLigado(loadConfig()) ? seguranca.filtrarPalavroes(t) : t),
+        });
+        if (r && r.history) { history = r.history; sessaoAtual = sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual }); }
+      } catch (err) {
+        console.error(chalk.red(`Erro: ${paraTerminal(err && err.message ? err.message : String(err))}`));
+      } finally {
+        respostaEmAndamento = null;
+      }
+      console.log('');
+      return ask();
     }
     if (cmd === '/ultra' || cmd.startsWith('/ultra ')) {
       const arg = cmd.slice('/ultra'.length).trim().toLowerCase();
@@ -1000,6 +1027,12 @@ const COMANDOS_AUTOMACAO = new Set(['automacao', 'automacoes', 'automação', 'a
 const COMANDOS_TREINO = new Set(['treino', 'treinos', 'training']);
 // v0.87.0: do modo de estudo, só a página (onde o tutor conversa) usa a chave; plano, niveis e aliado não
 const COMANDOS_ESTUDO = new Set(['estudo', 'estudar', 'study']);
+// v0.89.0: do Conselho, a ajuda e a lista dos objetivos não chamam a IA
+const COMANDOS_CONSELHO = new Set(['conselho', 'council']);
+function conselhoUsaModelo() {
+  const sub = String(rest[0] || '').toLowerCase();
+  return rest.length > 0 && !['ajuda', 'help', '--help', '-h'].includes(sub) && !(sub === 'objetivos' && rest.length === 1);
+}
 // v0.67.0: do estúdio de música, só a página (onde a IA compõe) usa a chave; compor, analisar, teoria e exportar não
 const COMANDOS_MUSICA = new Set(['musica', 'música', 'music', 'estudio', 'estúdio']);
 // v0.85.0: o que o "media" faz no aparelho (música e efeito sintetizados, edição e holograma pelo FFmpeg): não usa a
@@ -1021,6 +1054,7 @@ async function garantirDesbloqueio() {
   if (COMANDOS_TREINO.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_MUSICA.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_ESTUDO.has(cmd) && !xadrezUsaModelo()) return;
+  if (COMANDOS_CONSELHO.has(cmd) && !conselhoUsaModelo()) return;
   if (cmd === 'media' && MEDIA_LOCAL.has(rest[0])) return;
   const cfg = loadConfig();
   if (!security.isLocked(cfg) || security.getSessionApiKey()) return;
@@ -1637,6 +1671,20 @@ async function main() {
         return;
       }
       const r = await require('../src/estudoCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'conselho':
+    case 'council': {
+      // v0.89.0: o Conselho pelo terminal (src/conselhoCommands.js). O andamento vai para o stderr (o --json sai limpo).
+      const seguranca = require('../src/seguranca');
+      const r = await require('../src/conselhoCommands').executar(rest, {
+        aoAndamento: (l) => console.error((CORES_NIVEL[l.nivel] || chalk.dim)(paraTerminal(l.texto))),
+        aoAviso: (t) => console.error(chalk.yellow(paraTerminal(t))),
+        filtrar: (t) => (seguranca.filtroLigado(loadConfig()) ? seguranca.filtrarPalavroes(t) : t),
+      });
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
       return;

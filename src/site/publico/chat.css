@@ -428,6 +428,10 @@ svg { display: block; }
 .md .md-tabela { margin: 0 0 0.75em; overflow-x: auto; border: 1px solid var(--borda); border-radius: 10px; }
 .md table { border-collapse: collapse; width: 100%; font-size: 14px; }
 .md th, .md td { border-bottom: 1px solid var(--borda); padding: 7px 10px; text-align: left; vertical-align: top; }
+/* v0.89.0: numa tabela, uma palavra não quebra no meio (com "anywhere", a coluna estreita virava uma letra por linha:
+   "N/o/t/a", "6,/5"); a tabela larga demais rola de lado dentro da caixa dela */
+.md th, .md td { overflow-wrap: normal; }
+.md th { white-space: nowrap; }
 .md th { background: var(--superficie-2); font-weight: 600; }
 .md tr:last-child td { border-bottom: 0; }
 .md .md-centro { text-align: center; }
@@ -473,6 +477,32 @@ a.botao-sec { color: inherit; text-decoration: none; }
    modos ficam só com o ícone (cada um com o seu nome para o leitor de tela, e a cor quando ligado) */
 @media (max-width: 420px) { .botao-ate span { display: none; } }
 @media (pointer: coarse) { .dica { display: none; } }
+
+/* ---- v0.89.0: o Conselho (o botão, o diálogo e o andamento na resposta) ---- */
+.anexar.conselho { margin-left: -4px; }
+.dlg-conselho { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+/* os campos acompanham a largura do diálogo (um item de grade não encolhe sozinho: a opção mais longa passava da borda) */
+.dlg-conselho .campo-nome > * { min-width: 0; width: 100%; }
+.campo-nome textarea {
+  border: 1px solid var(--borda); background: var(--superficie-2); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 15px;
+  color: var(--texto); resize: vertical; min-height: 96px; max-height: 40vh;
+}
+.conselho-erro { margin: -6px 0 12px; color: var(--erro-texto); font-size: 14px; font-weight: 600; }
+.conselho-erro[hidden] { display: none; }
+.conselho-andamento { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.conselho-andamento li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--texto-2); }
+.conselho-andamento .c-nome { color: var(--texto); font-weight: 600; }
+.conselho-andamento li[data-estado="pronto"] .c-estado { color: var(--texto); }
+.conselho-andamento li[data-estado="falhou"] .c-estado,
+.conselho-andamento li[data-estado="recusou"] .c-estado { color: var(--erro-texto); }
+/* no celular, os botões da caixa ficam numa linha em cima e o texto ganha a largura toda embaixo: com quatro botões
+   numa linha só, sobravam uns 60 px para escrever num celular de 320 px. A ordem na tela é a mesma do teclado (os
+   botões, o texto, o microfone e o enviar). */
+@media (max-width: 480px) {
+  .caixa { flex-wrap: wrap; row-gap: 2px; padding: 4px 6px 6px 8px; }
+  .caixa .anexar { margin-left: 0; }
+  .caixa textarea { flex: 1 1 calc(100% - 96px); padding: 7px 4px 7px 8px; }
+}
 @media (prefers-reduced-motion: reduce) { .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"] { animation: none; } }
 
 /* ---- v0.55.0: o botão para abrir um app (WhatsApp, discador, SMS, e-mail) ---- */

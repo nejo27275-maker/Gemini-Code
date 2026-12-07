@@ -12,6 +12,8 @@
  *    (design-nucleo.js) antes de gravar.
  *  - O que só existe no celular (as confirmações, o cofre de segredos, os aliados, mandar arquivos, ouvir pelo
  *    aparelho, a Bíblia, as automações) responde 404 com o motivo.
+ *  - v0.89.0: o Conselho (o botão 👥 do chat) roda aqui também, com o mesmo núcleo do celular (conselho-nucleo.js):
+ *    cinco pedidos ao Gemini (um por conselheiro, sem um ver o outro) e o do relator; a nota e o veredito saem do núcleo.
  * Sem lookbehind e sem nada de fora: roda em qualquer navegador que abre a versão web. */
 (function () {
   'use strict';
@@ -33,7 +35,9 @@
   const NOME_DESIGN_OK = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
   const PRAZO_MOTOR_MS = 6000;
   const MARCA_DESIGN = '\n\n[design aberto na página:'; // a mesma do servidor
-  const MARCAS = Object.freeze([MARCA_DESIGN, CTX.MARCA_XADREZ, CTX.MARCA_TREINO, CTX.MARCA_MUSICA, CTX.MARCA_ESTUDO]);
+  // v0.89.0: a mesma do núcleo do conselho (conselho-nucleo.js, que só o chat carrega: a conversa aparece em toda página)
+  const MARCA_CONSELHO = '\n\n[pedido ao conselho:';
+  const MARCAS = Object.freeze([MARCA_DESIGN, CTX.MARCA_XADREZ, CTX.MARCA_TREINO, CTX.MARCA_MUSICA, CTX.MARCA_ESTUDO, MARCA_CONSELHO]);
   const SO_NO_CELULAR = 'isso é só no gemini-code do celular (no Termux)';
 
   const SISTEMA = [
@@ -472,11 +476,109 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // v0.89.0: o Conselho (o botão 👥 do chat) — o mesmo núcleo do celular (conselho-nucleo.js): cinco conselheiros, cada
+  // um num pedido ao Gemini com o esquema JSON e sem ver os outros, e o relator. A nota e o teto do veredito saem do
+  // núcleo, não da IA. Sem o Ultra e sem melhorar o pedido; o veredito entra na conversa como a resposta do modelo.
+  // ---------------------------------------------------------------------------
+  const OUTRAS_PAGINAS = Object.freeze(['design', 'xadrez', 'treino', 'musica', 'estudo']);
+  /** O pedido ao conselho, conferido (null: a mensagem não é para ele). Um problema é um erro com `status`. */
+  function pedidoAoConselho(corpo, escrito) {
+    if (corpo.conselho === undefined || corpo.conselho === null || corpo.conselho === false) return null;
+    const N = window.GeminiConselho;
+    if (!N) throw erro(400, 'o conselho é só no chat');
+    if (OUTRAS_PAGINAS.some((k) => corpo[k] !== undefined && corpo[k] !== null)) throw erro(400, 'o conselho avalia só a ideia escrita, sem o que está aberto em outra página');
+    let pedido;
+    try { pedido = N.validarPedido(corpo.conselho); N.lerIdeia(escrito); } catch (e) { throw erro(400, `conselho: ${limpo(e && e.message, 200)}`); }
+    // uma chave nos campos curtos iria para a IA sem a pessoa escolher (o aviso da chave colada olha só a ideia)
+    if (Sg && Sg.acharSegredos(`${pedido.recursos}\n${pedido.publico}`).length) throw erro(400, 'conselho: tire a chave dos campos "o que você já tem" e "para quem é" (ela iria para a IA)');
+    return pedido;
+  }
+  /**
+   * Uma pergunta do conselho ao Gemini (B.gerar): sem histórico, sem o Ultra e com o esquema JSON. O que nenhum outro
+   * conselheiro resolveria é `fatal` e para o conselho na hora: a chave, a trava, um erro que não passa (a cota de todos
+   * os modelos, a conta, a região). O que passa (a rede, o Gemini ocupado) fica só com este conselheiro.
+   */
+  async function perguntaDoConselho({ sistema, texto, esquema, signal }, aoAviso) {
+    const r = await B.gerar({
+      base: [{ role: 'user', parts: [{ text: texto }] }], sistema, ultra: false, filtrar: false, sinal: signal, esquema,
+      aoVisivel: () => {}, aoEstado: (t, o) => { if (o && o.aviso) aoAviso(t); },
+    });
+    if (r.parado) throw Object.assign(new Error('parado'), { name: 'AbortError', parado: true });
+    if (r.trancado) throw Object.assign(new Error('o app trancou no meio: destranque e mande de novo'), { fatal: true, trancado: true });
+    if (r.semChave) throw Object.assign(new Error(r.erro || 'falta a chave do Gemini'), { fatal: true, semChave: true });
+    if (r.grande) throw new Error('a resposta de um conselheiro passou do tamanho');
+    if (r.erro) throw Object.assign(new Error(r.erro), { fatal: Boolean(r.chaveRuim || (r.pendente && !r.passageiro)), ...(r.chaveRuim ? { trocarChave: true } : {}) });
+    return r.texto || '';
+  }
+  /** O conselho em NDJSON (os mesmos eventos do site do celular). Quem chama já marcou `ocupado` e o `parador`. */
+  function respostaDoConselho({ N, ideia, pedido, paraTitulo, aba, aj, ctrl, sinalDoPedido }) {
+    const fluxo = criarFluxo(() => ctrl.abort());
+    if (sinalDoPedido) sinalDoPedido.addEventListener('abort', () => ctrl.abort(), { once: true });
+    const { enviar } = fluxo;
+    (async () => {
+      const total = N.CONSELHEIROS.length;
+      let feitos = 0;
+      const contar = () => enviar({ tipo: 'estado', estado: 'conselho', texto: `O conselho está avaliando a sua ideia (${feitos} de ${total} já opinaram)…` });
+      // a troca de modelo (o modo contínuo) aparece uma vez, mesmo que vários conselheiros passem por ela
+      const avisados = new Set();
+      const aoAviso = (t) => { const v = limpo(t, 300); if (v && !avisados.has(v)) { avisados.add(v); enviar({ tipo: 'alerta', texto: v }); } };
+      try {
+        contar();
+        const r = await N.reunir({
+          ideia, pedido, conversa: exibir(aba.historico, false), signal: ctrl.signal, regras: Seg.REGRAS,
+          perguntar: (q) => perguntaDoConselho(q, aoAviso),
+          // só o que o núcleo fixa vai para a página: os ids e nomes da lista, o estado de uma lista curta e a nota
+          aoEvento: (ev) => {
+            if (!objeto(ev)) return;
+            if (ev.etapa === 'inicio') {
+              enviar({ tipo: 'conselho', etapa: 'inicio', conselheiros: N.CONSELHEIROS.map((c) => ({ id: c.id, nome: c.nome, emoji: c.emoji })) });
+            } else if (ev.etapa === 'conselheiro' && typeof ev.id === 'string' && Object.prototype.hasOwnProperty.call(N.POR_ID, ev.id)) {
+              const estado = ['pronto', 'recusou', 'falhou'].includes(ev.estado) ? ev.estado : 'falhou';
+              const nota = estado === 'pronto' && typeof ev.nota === 'number' && Number.isFinite(ev.nota) ? Math.max(0, Math.min(10, ev.nota)) : null;
+              feitos = Math.min(total, feitos + 1);
+              enviar({ tipo: 'conselho', etapa: 'conselheiro', id: ev.id, estado, ...(nota !== null ? { nota } : {}) });
+              contar();
+            } else if (ev.etapa === 'relator') {
+              enviar({ tipo: 'conselho', etapa: 'relator' });
+              enviar({ tipo: 'estado', estado: 'conselho', texto: 'O relator está juntando as opiniões no veredito…' });
+            }
+          },
+        });
+        const md = N.paraMarkdown(r);
+        if (!md) throw new Error('o conselho não chegou a um veredito');
+        const historico = [...aba.historico, { role: 'user', parts: [{ text: N.falaDaPessoa(ideia, pedido) }] }, { role: 'model', parts: [{ text: md }] }];
+        try {
+          const guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(`${N.PREFIXO}${paraTitulo}`) });
+          definirIdDaAba(guardada.id);
+          enviar({ tipo: 'conversa', id: guardada.id, titulo: guardada.titulo });
+        } catch (e) {
+          enviar({ tipo: 'alerta', texto: e && e.trancado ? 'O app trancou: este veredito não ficou guardado.' : 'Não deu para guardar a conversa neste navegador (sem espaço?).' });
+        }
+        enviar({ tipo: 'resposta', texto: aj.filtro ? Seg.filtrarPalavroes(md) : md });
+      } catch (e) {
+        if (ctrl.signal.aborted || (e && e.parado)) enviar({ tipo: 'resposta', texto: '', interrompido: true });
+        else {
+          const msg = e && e.trancado ? 'o app trancou no meio: destranque e mande de novo' : limpo((e && e.message) || e, 600) || 'deu errado';
+          enviar({ tipo: 'erro', texto: `Erro no conselho: ${frase(msg)}`, ...(e && (e.semChave || e.trocarChave) ? { chave: true } : {}) });
+        }
+      } finally {
+        if (parador === ctrl) parador = null;
+        ocupado = false;
+        enviar({ tipo: 'fim' });
+        fluxo.fechar();
+      }
+    })();
+    return new Response(fluxo.corpo, { status: 200, headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } });
+  }
+
   async function conversa(corpo, sinalDoPedido) {
     let escrito = typeof corpo.texto === 'string' ? C.semControlesInvisiveis(corpo.texto).trim() : '';
     if (Array.isArray(corpo.anexos) ? corpo.anexos.length : corpo.anexos !== undefined) return json(400, { erro: `mandar fotos e arquivos: ${SO_NO_CELULAR}` });
     if (!escrito || escrito.length > MAX_TEXTO) return json(400, { erro: `mensagem vazia ou longa demais (máx. ${MAX_TEXTO})` });
     for (const k of ['biblia', 'automacao']) if (corpo[k] !== undefined && corpo[k] !== null) return json(400, { erro: SO_NO_CELULAR });
+    let paraOConselho;
+    try { paraOConselho = pedidoAoConselho(corpo, escrito); } catch (e) { return json(e.status || 400, { erro: limpo(e.message, 300) }); }
     if (ocupado) return json(409, { erro: 'ainda estou respondendo a mensagem anterior' });
     ocupado = true;
     const ctrl = new AbortController();
@@ -503,6 +605,13 @@
         // o título da conversa nunca leva a chave (as posições valem para o texto como veio)
         paraTitulo = Sg.tirarDoTexto(escrito, achados);
         if (escolha === 'tirar') escrito = paraTitulo;
+      }
+      if (paraOConselho) {
+        const N = window.GeminiConselho;
+        let ideia;
+        try { ideia = N.lerIdeia(escrito); } catch (e) { return json(400, { erro: `conselho: ${limpo(e && e.message, 200)}` }); }
+        entregue = true;
+        return respostaDoConselho({ N, ideia, pedido: paraOConselho, paraTitulo, aba, aj, ctrl, sinalDoPedido });
       }
       // o que a página mandou junto (cada página manda o dela), conferido antes de responder
       let design = null;

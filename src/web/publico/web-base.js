@@ -228,8 +228,9 @@
   // mexer no Ultra ou na escolha do modelo é a pessoa pedindo outra tentativa: os modelos de lado voltam
   function esquecerPausados() { for (const m of Object.keys(pausados)) delete pausados[m]; }
   /**
-   * @returns {{ texto, modelo, aviso?, erro?, pendente?, parado?, semChave?, trancado?, chaveRuim? }} `pendente`: dá
-   * para continuar (o que já veio fica em `texto`). O que aparece aos pedaços (`aoVisivel`) sai sem a marca de encerrar
+   * @returns {{ texto, modelo, aviso?, erro?, pendente?, passageiro?, grande?, parado?, semChave?, trancado?, chaveRuim? }}
+   * `pendente`: dá para continuar (o que já veio fica em `texto`); `passageiro` (v0.89.0): o erro era dos que passam (a
+   * rede, o Gemini ocupado) e as tentativas acabaram; `grande`: o JSON pedido (`esquema`) passou do tamanho. O que aparece aos pedaços (`aoVisivel`) sai sem a marca de encerrar
    * e, com `filtrar`, sem palavrão; `texto` guarda a resposta inteira (com a marca, que mantém a conversa encerrada).
    * `aoEstado(texto, { aviso })` recebe os avisos do caminho: repetindo e continuando (passageiros) e, com `aviso: true`,
    * a troca de modelo (o chat mostra como um alerta que fica na conversa). v0.88.0: `imagem` vai junto da última fala
@@ -270,7 +271,7 @@
           });
           if (r.bloqueio) { soltar(); return { texto, modelo, erro: 'O pedido foi bloqueado pelo filtro de segurança. Escreva de outro jeito.' }; }
           if (W.FIM_BLOQUEADO.has(r.fim)) { soltar(); return { texto, modelo, erro: 'A resposta foi bloqueada pelo filtro de segurança.' }; }
-          if (r.fim === 'MAX_TOKENS' && esquema && texto) { soltar(); return { texto: '', modelo, erro: 'A resposta ficou grande demais: peça uma mudança menor de cada vez.' }; }
+          if (r.fim === 'MAX_TOKENS' && esquema && texto) { soltar(); return { texto: '', modelo, erro: 'A resposta ficou grande demais: peça uma mudança menor de cada vez.', grande: true }; }
           if (r.fim === 'MAX_TOKENS' || !r.fim) {
             if (!texto) throw Object.assign(new Error('vazio'), { classe: { repetir: true, mensagem: 'a resposta veio vazia' } });
             if (esquema) throw Object.assign(new Error('cortou'), { classe: { repetir: true, mensagem: 'a conexão cortou a resposta' } });
@@ -334,11 +335,11 @@
             continue;
           }
           soltar();
-          return { texto, modelo, erro: c.mensagem, pendente: true, chaveRuim: Boolean(c.chaveRuim) };
+          return { texto, modelo, erro: c.mensagem, pendente: true, chaveRuim: Boolean(c.chaveRuim), passageiro: Boolean(c.repetir) };
         }
       }
       soltar();
-      return { texto, modelo, erro: 'tentei muitas vezes e não terminou', pendente: true };
+      return { texto, modelo, erro: 'tentei muitas vezes e não terminou', pendente: true, passageiro: true };
     } finally {
       livre();
     }

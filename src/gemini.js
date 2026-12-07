@@ -302,13 +302,18 @@ function respostaDePartes(parts) {
   };
 }
 
-function montarBody({ history, tools, systemInstruction, pensamento = null, seguranca = null }) {
+function montarBody({ history, tools, systemInstruction, pensamento = null, seguranca = null, respostaJson = null }) {
+  const geracao = {
+    // v0.59.0: o pensamento por modo (src/economia.js); sem ele, o modelo decide (esforço máximo)
+    ...(pensamento ? { thinkingConfig: pensamento } : {}),
+    // v0.89.0: a resposta em JSON neste esquema (o Conselho: src/conselho.js); quem chama confere o que voltar
+    ...(respostaJson && typeof respostaJson === 'object' && !Array.isArray(respostaJson) ? { responseMimeType: 'application/json', responseSchema: respostaJson } : {}),
+  };
   return {
     contents: history,
     // v0.73.0: os filtros de segurança (src/seguranca.js); desde o 2.5 o padrão do Google é "Off"
     ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
-    // v0.59.0: o pensamento por modo (src/economia.js); sem ele, o modelo decide (esforço máximo)
-    ...(pensamento ? { generationConfig: { thinkingConfig: pensamento } } : {}),
+    ...(Object.keys(geracao).length ? { generationConfig: geracao } : {}),
     // v0.45.1: esquema JSON completo (MCP) traduzido para o subconjunto que a API aceita — src/schemaGemini.js
     ...(tools && tools.length ? { tools: [{ functionDeclarations: require('./schemaGemini').declaracoesParaGemini(tools) }] } : {}),
     ...(systemInstruction
@@ -450,11 +455,19 @@ async function chatUmModelo(args, cfg) {
   } catch (err) {
     // a API não aceitou o pensamento para este modelo: vai de novo sem ele (e não manda mais nesta execução)
     if (pensamento && !(args.signal && args.signal.aborted) && economia.recusouPensamento(err, model)) return chatUmModeloCom({ ...args, pensamento: null }, cfg);
+    // v0.89.0: o modelo não aceita a resposta em JSON (o modo JSON não existe nele): vai de novo sem o esquema; o pedido
+    // já diz o formato por escrito, e quem chama confere o JSON que voltar
+    if (args.respostaJson && !(args.signal && args.signal.aborted) && recusouJson(err)) return chatUmModeloCom({ ...args, pensamento, respostaJson: null }, cfg);
     throw err;
   }
 }
 
-async function chatUmModeloCom({ modelName, systemInstruction, history, tools, onText, signal, pensamento }, cfg) {
+/** v0.89.0: o Google recusou o pedido por causa da resposta em JSON (o modelo não tem o modo JSON, ou o esquema). */
+function recusouJson(err) {
+  return Boolean(err && Number(err.status) === 400 && /json|schema|mime/i.test(String(err.message || '')));
+}
+
+async function chatUmModeloCom({ modelName, systemInstruction, history, tools, onText, signal, pensamento, respostaJson = null }, cfg) {
   if (!cfg.apiKey) {
     throw new Error(
       'Nenhuma API key configurada. Rode: gemini-code config set-key SUA_CHAVE\n' +
@@ -464,7 +477,7 @@ async function chatUmModeloCom({ modelName, systemInstruction, history, tools, o
 
   const model = modelName || cfg.model;
   const seg = require('./seguranca');
-  const body = montarBody({ history, tools, systemInstruction, pensamento, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(cfg)) });
+  const body = montarBody({ history, tools, systemInstruction, pensamento, respostaJson, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(cfg)) });
 
   if (onText && cfg.enableStreaming !== false) {
     return chatWithToolsStream({ model, body, apiKey: cfg.apiKey, onText, signal });
@@ -690,4 +703,4 @@ async function listarModelos() {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, respostaDePartes, _esquecerTrocas };
+module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, respostaDePartes, montarBody, recusouJson, _esquecerTrocas };

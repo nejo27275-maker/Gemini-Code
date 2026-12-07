@@ -3,14 +3,15 @@
  * página mostra como ligar (abrir o Termux e rodar o comando). A API nunca passa por aqui (só GET das nossas páginas):
  * nada de conversa, chave ou design fica guardado no cache. Rede primeiro: a versão nova do gemini-code vale na hora. */
 'use strict';
-const CACHE = 'gemini-code-0.88.0';
+const CACHE = 'gemini-code-0.89.0';
 // v0.61.0: o xadrez abre e joga contra a máquina mesmo com o gemini-code desligado (o motor roda no navegador)
 // v0.66.0: o modo treino também — o cronômetro e o apito funcionam no campo com o gemini-code desligado
 // v0.67.0: e o estúdio de música (compor, tocar, copiar instrumento e ver um áudio rodam no navegador)
 // v0.69.0: e a página "Meu dia" (sem o gemini-code ligado ela abre e diz como ligar; os dados vêm só da API)
 // v0.86.0: e os efeitos sonoros do estúdio (feitos no navegador)
 // v0.87.0: e o modo de estudo (cartões, quiz e o cronômetro de foco rodam no navegador; o tutor precisa do gemini-code)
-const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/segredos-nucleo.js', '/design', '/design.js',
+// v0.89.0: o núcleo do Conselho (o chat confere o pedido com ele; o conselho em si precisa do gemini-code)
+const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/segredos-nucleo.js', '/conselho-nucleo.js', '/design', '/design.js',
   '/design.css', '/design-nucleo.js', '/xadrez', '/xadrez.js', '/xadrez.css', '/xadrez-motor.js', '/biblia', '/biblia.js', '/biblia.css',
   '/automacoes', '/automacoes.js', '/automacoes.css', '/plugins', '/plugins.js', '/plugins.css',
   '/treino', '/treino.js', '/treino.css', '/treino-nucleo.js', '/musica', '/musica.js', '/musica.css', '/musica-nucleo.js',

@@ -132,6 +132,30 @@
       <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Cancelar</button></div>
     </form>
   </dialog>
+  <!-- v0.89.0: o Conselho (o botão com as pessoas, na caixa de mensagem): cinco conselheiros dizem se a ideia é boa -->
+  <dialog id="dlg-conselho" class="dlg-conversa dlg-conselho" aria-labelledby="dlg-conselho-titulo" aria-describedby="dlg-conselho-dica">
+    <form id="form-conselho" method="dialog">
+      <h2 id="dlg-conselho-titulo">Conselho: a ideia é boa de verdade?</h2>
+      <p id="dlg-conselho-dica" class="dlg-dica">Cinco conselheiros avaliam a sua ideia, cada um por um lado (quem usaria, quem faz, o dinheiro, os riscos e o cético) e sem ver o que os outros disseram. Depois o relator junta tudo numa nota e num veredito honesto, com o teste mais barato para conferir antes de gastar.</p>
+      <label class="campo-nome">A sua ideia
+        <textarea id="conselho-ideia" rows="5" maxlength="3000" autocomplete="off" placeholder="O que é, para quem e como funciona. Ex.: vender marmitas fit para quem trabalha no centro, com entrega de bicicleta."></textarea>
+      </label>
+      <label class="campo-nome">Para que é
+        <select id="conselho-objetivo"></select>
+      </label>
+      <label class="campo-nome">O que você já tem (se quiser)
+        <input id="conselho-recursos" type="text" maxlength="300" autocomplete="off" placeholder="ex.: R$ 2 mil, um notebook, 10 horas por semana">
+      </label>
+      <label class="campo-nome">Para quem é (se quiser)
+        <input id="conselho-publico" type="text" maxlength="200" autocomplete="off" placeholder="ex.: mães que trabalham fora, no meu bairro">
+      </label>
+      <p id="conselho-erro" class="conselho-erro" role="alert" hidden></p>
+      <div class="acoes-conversa">
+        <button class="botao botao-primario" value="chamar" type="submit">Chamar o conselho</button>
+      </div>
+      <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Cancelar</button></div>
+    </form>
+  </dialog>
   <div class="principal">
   <header class="topo">
     <div class="identidade">
@@ -203,6 +227,9 @@
       <button id="btn-estudo" class="anexar estudo" type="button" aria-pressed="false" aria-label="Modo de estudo" title="Modo de estudo: a IA vira um tutor que explica passo a passo, no seu nível, e confere se você entendeu">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5"/><path d="M22 9.5v5"/></svg>
       </button>
+      <button id="btn-conselho" class="anexar conselho" type="button" aria-haspopup="dialog" aria-label="Conselho" title="Conselho: cinco conselheiros dizem, com honestidade, se a sua ideia é boa de verdade (e o teste mais barato para conferir)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3"/><circle cx="5" cy="10" r="2.2"/><circle cx="19" cy="10" r="2.2"/><path d="M6.5 20v-1.5a5.5 5.5 0 0 1 11 0V20"/><path d="M1.5 19.5v-.8a3.6 3.6 0 0 1 4.6-3.4M22.5 19.5v-.8a3.6 3.6 0 0 0-4.6-3.4"/></svg>
+      </button>
       <textarea id="texto" rows="1" maxlength="16000" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" enterkeyhint="send"></textarea>
       <button id="btn-mic" class="mic-chat" type="button" aria-pressed="false" aria-label="Falar a mensagem" title="Falar: dite a mensagem; quando você parar, ela vai, e a resposta vem falada" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
@@ -212,14 +239,15 @@
         <svg class="icone-parar" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
       </button>
     </form>
-    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · o microfone dita · arraste ou cole uma foto para mandar</p>
-    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · o microfone dita</p>
+    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto para mandar</p>
+    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita</p>
   </footer>
   </div>
 </div>
 <script src="/comum.js"></script>
 <script src="/segredos-nucleo.js"></script>
 <script src="/estudo-nucleo.js"></script>
+<script src="/conselho-nucleo.js"></script>
 <script src="/chat.js"></script>
 </body>
 </html>

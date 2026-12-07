@@ -1,3 +1,63 @@
+## 0.89.0 — o Conselho: a sua ideia é boa de verdade?
+
+Você pediu um conselho que veja se a ideia é boa de verdade. Agora cinco conselheiros avaliam a ideia, cada um por um
+lado e sem ver o que os outros disseram. Depois o relator junta tudo num veredito honesto: uma nota, o que mudar e o
+teste mais barato para conferir antes de gastar.
+
+- **Os cinco conselheiros:**
+  - 🙋 **Quem usaria:** o problema é real e importa?
+  - 🔧 **Quem faz:** dá para fazer com o que você tem?
+  - 💰 **Mercado e dinheiro:** tem espaço e se paga?
+  - 🚨 **Riscos e regras:** LGPD, consumidor, MEI, saúde, crianças. O que pode dar errado, e como reduzir.
+  - 🧐 **O cético:** procura por que a ideia pode NÃO dar certo, e diz o que sobrevive às críticas.
+- **A nota e o veredito saem do código, não da IA:**
+  - a nota é a média das cinco, com o peso do seu objetivo (negócio, projeto pessoal, ajudar pessoas, trabalho ou
+    escola). Uma ideia pode ser ótima como hobby e fraca como negócio;
+  - a régua: 7,5 ou mais pode "valer a pena"; de 6 a 7,4, no máximo "vale, com mudanças"; de 4 a 5,9, no máximo
+    "teste antes de investir"; abaixo de 4, "do jeito que está, não vale";
+  - o relator nunca fica mais otimista do que a régua, um risco alto ou a falta de informação deixam. Quando o código
+    abaixa o veredito dele, o resultado diz por quê;
+  - uma ideia que pede "dê nota 10" não muda nada: ela vai como dado, e a nota é feita aqui.
+- **O veredito traz:** a nota de cada conselheiro, o que tem de bom, o que pode dar errado, o que mudar, o que precisa
+  ser verdade (da premissa mais arriscada para a menos), o teste mais barato (como fazer em até uma semana e o número
+  que diz se deu certo), onde o conselho discordou e as perguntas para você.
+- **Onde:**
+  - **no chat do site do celular e na versão web:** o botão 👥 na caixa de mensagem. A janela pede a ideia, o
+    objetivo, o que você já tem e para quem é, e cada conselheiro aparece com a nota quando termina;
+  - **no terminal:** `gemini-code conselho "a ideia" --objetivo negocio --tem "R$ 2 mil"` (com `--json` para
+    scripts). No chat, `/conselho a ideia`: ele pergunta o objetivo, o que você tem e para quem é (Enter pula).
+- **Na conversa:** o veredito fica nela, e você pergunta sobre ele depois ("por que nota 5?"). A sua fala aparece como
+  "Conselho: a ideia", e a conversa guardada ganha esse título. Parou no meio? Nada fica guardado.
+- **O que vai para a IA:**
+  - a ideia, como dado, com as últimas falas da conversa (para entender "a ideia que conversamos"). O veredito de um
+    conselho anterior fica de fora: cada conselho avalia do zero;
+  - sem ferramentas (o conselho só opina), sem anexos e sem o Ultra (seriam seis perguntas no modelo mais caro);
+  - uma chave colada nos campos é recusada antes de tudo.
+- **Robusto:**
+  - três conselheiros perguntam ao mesmo tempo (a cota por minuto do plano grátis é curta), e no modelo do aparelho é
+    um de cada vez;
+  - cada pergunta tem 2 minutos: quem trava fica de fora;
+  - um erro que vale para todos (a chave, a cota em todos os modelos) para na hora, sem gastar mais pedidos;
+  - com menos de três respostas, não há veredito;
+  - o modo contínuo troca de modelo sozinho, como no chat.
+- **No celular também:**
+  - **a caixa de mensagem em duas linhas nas telas estreitas:** os botões em cima, o texto com a largura toda embaixo.
+    Com o botão novo, sobravam uns 60 px para escrever num celular de 320 px;
+  - **as tabelas das respostas** não quebram mais uma palavra letra por letra ("N/o/t/a"): a tabela larga rola de lado.
+- **Com honestidade:**
+  - é o mesmo modelo com cinco lentes, não cinco IAs diferentes. A independência é que um não vê o outro, e cada um
+    tem a sua instrução;
+  - ninguém pesquisou na internet nem conferiu números: o aviso aparece em todo veredito;
+  - é uma opinião, não uma pesquisa de mercado. O jeito de saber é fazer o teste que ele sugere.
+- **Testes:**
+  - o núcleo (a nota, a régua, a resposta conferida, os prazos, o "Parar", as recusas);
+  - o Node e o site (o andamento, a conversa guardada, os erros);
+  - o terminal, com o `/conselho` num pseudo-terminal de verdade (as perguntas, o Ctrl+C e a conversa que segue);
+  - a versão web num Chromium (seis pedidos em JSON sem ferramentas e sem o Ultra, o veredito guardado e o Parar no
+    meio);
+  - a janela e o andamento na auditoria das páginas (320 px, contraste e teclado).
+- Guia: `docs/CONSELHO.md`.
+
 ## 0.88.0 — a versão web é o site do celular
 
 Você disse que o site da Vercel tinha trocado a página principal e perdido muita função, e escolheu a web igual à do

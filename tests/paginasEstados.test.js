@@ -2,6 +2,7 @@
 // v0.80.0: a auditoria (tests/auditoriaPagina.js) em estados que só aparecem depois de mexer na página, num Chrome/Chromium
 // de verdade, no celular e no computador, nos temas claro e escuro, e o teclado em todas as páginas:
 //   - os estados: a conversa aberta na voz, o menu de uma conversa e a chave colada no chat, ligar um plugin sensível,
+//     (v0.89.0) o Conselho no chat (o diálogo com o motivo, os conselheiros avaliando e o veredito com a tabela),
 //     o "Testar tudo" com os quatro resultados, um retângulo selecionado no Design, o xadrez depois de um lance e nas
 //     abas, a música com notas e nas abas, os modelos e um modelo aberto (com um nó escolhido) nas Automações, e o
 //     treino montado, rodando e o de futebol. Cada um num navegador limpo (sem o que outro estado guardou);
@@ -28,6 +29,7 @@ const pular = CHROME ? false : 'nenhum Chrome/Chromium instalado';
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const URI = 'mongodb+srv://joao:' + 'Senh4' + 'Forte9@cluster0.ab1cd.mongodb.net/loja';
+const IDEIA_CONSELHO = 'Vender marmitas fit para quem trabalha no centro, com entrega de bicicleta e assinatura semanal.';
 
 /** O site com um agente e um "Testar tudo" de mentira, num projeto com duas chaves. */
 async function subirSite(t) {
@@ -47,7 +49,25 @@ async function subirSite(t) {
     { estado: 'falhou', nome: 'Google', texto: 'a entrada no Google acabou', dica: 'entre de novo: gemini-code google entrar' },
     { estado: 'pulado', nome: 'Notificação', texto: 'não testada', dica: 'marque "Mandar uma notificação de teste" e teste de novo' },
   ];
-  const s = site.criarServidorSite({ conversar, testarTudo, pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  // v0.89.0: o Conselho com uma IA de mentira (o núcleo de verdade); a ideia com "DEMORAR" deixa o cético pensando
+  const N = require('../src/site/publico/conselho-nucleo');
+  const notas = { usuario: 7, executor: 6.5, mercado: 5, riscos: 6, cetico: 4 };
+  const conselho = async (o) => N.reunir({
+    ideia: o.ideia, pedido: o.pedido, aoEvento: o.aoEvento, signal: o.signal, concorrencia: 2,
+    perguntar: async ({ esquema, papel, signal }) => {
+      if (papel === 'cetico' && /DEMORAR/.test(o.ideia)) {
+        await new Promise((resolve, reject) => {
+          const tempo = setTimeout(resolve, 20000);
+          signal.addEventListener('abort', () => { clearTimeout(tempo); reject(Object.assign(new Error('parado'), { name: 'AbortError' })); }, { once: true });
+        });
+      }
+      if (esquema === N.ESQUEMA_RELATOR) {
+        return JSON.stringify({ recusa: false, frase: 'Dá para testar antes de investir: a demanda existe, a margem é a dúvida.', forcas: ['demanda no almoço'], riscos: ['margem apertada'], mudancas: ['começar com um prédio só'], premissas: ['as pessoas assinam por semana'], teste: { oQue: 'a recorrência', como: 'pré-venda no WhatsApp', sucesso: '15 assinaturas pagas', prazo: '1 semana' }, mudaria: 'o custo por marmita', divergencias: 'O cético achou o mercado saturado.', perguntas: ['qual o preço?'], veredito: 'testar-antes' });
+      }
+      return JSON.stringify({ recusa: false, resumo: `Na lente ${papel}, a ideia tem público, mas a margem é apertada.`, pros: ['demanda no almoço'], contras: ['margem apertada'], premissas: ['gente pagaria toda semana'], teste: 'vender 20 marmitas numa semana', pergunta: 'quanto custa cada marmita?', gravidade: 'baixa', confianca: 'media', nota: notas[papel] });
+    },
+  });
+  const s = site.criarServidorSite({ conversar, testarTudo, conselho, pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   return s;
@@ -185,6 +205,29 @@ const ESTADOS = [
     await ses.esperar('Boolean(document.querySelector("#dlg-estudo[open]"))');
     await ses.js(`(() => { document.getElementById('estudo-nivel').value = 'medio'; document.getElementById('estudo-materia').value = 'Física'; document.querySelector('#dlg-estudo button[value="ligar"]').click(); })()`);
     await ses.esperar('!document.getElementById("estudo-faixa").hidden');
+  }],
+  // v0.89.0: o Conselho — o diálogo com o motivo embaixo da ideia curta, os conselheiros avaliando e o veredito
+  ['/chat', 'o conselho com a ideia curta', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-conselho'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = 'curta'; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    await ses.esperar('!document.getElementById("conselho-erro").hidden');
+  }],
+  ['/chat', 'o conselho avaliando', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-conselho'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(`${IDEIA_CONSELHO} DEMORAR`)}; document.getElementById('conselho-objetivo').value = 'negocio'; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    await ses.esperar('document.querySelectorAll(".conselho-andamento li[data-estado=pronto]").length >= 4');
+  }],
+  ['/chat', 'o veredito do conselho', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-conselho'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(IDEIA_CONSELHO)}; document.getElementById('conselho-recursos').value = 'R$ 2 mil e uma bicicleta'; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    await ses.esperar('Boolean(document.querySelector(".msg-agente .conteudo table"))');
+    await ses.js(`document.querySelector('.msg-agente .md-tabela').scrollIntoView({ block: 'center' })`);
   }],
   ['/automacoes', 'os modelos', async (ses) => { await ses.js(clicar('#btn-nova')); await ses.esperar('Boolean(document.querySelector("#dlg-nova[open]"))'); }],
   ['/automacoes', 'um modelo aberto com um nó escolhido', async (ses) => {

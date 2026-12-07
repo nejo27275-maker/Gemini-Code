@@ -117,6 +117,8 @@ const ARQUIVOS = Object.freeze({
   '/estudo.js': ['estudo.js', JS],
   '/estudo.css': ['estudo.css', CSS],
   '/estudo-nucleo.js': ['estudo-nucleo.js', JS],
+  // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
+  '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA)
   '/dia': ['dia.html', HTML],
   '/dia.js': ['dia.js', JS],
@@ -480,7 +482,11 @@ function lerCorpo(req, max) {
  * v0.88.0: o mesmo código da versão web (conversas-nucleo.js); aqui, as marcas do que o servidor junta ao pedido.
  * @returns {{ quem: 'voce'|'agente'|'aviso', texto: string, ferramentas?: string[], interrompido?: true }[]}
  */
-const MARCAS_DO_PEDIDO = Object.freeze([MARCA_HOOK, MARCA_DESIGN, MARCA_XADREZ, MARCA_BIBLIA, MARCA_AUTOMACAO, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUDO, MARCA_COFRE]);
+// v0.89.0: o pedido ao Conselho (o objetivo e o resto) fica fora do que a página mostra: ela vê "Conselho: <ideia>"
+const { MARCA_CONSELHO } = require('./publico/conselho-nucleo');
+const MARCAS_DO_PEDIDO = Object.freeze([MARCA_HOOK, MARCA_DESIGN, MARCA_XADREZ, MARCA_BIBLIA, MARCA_AUTOMACAO, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUDO, MARCA_COFRE, MARCA_CONSELHO]);
+// v0.89.0: os contextos das outras páginas (o conselho avalia só a ideia escrita)
+const CONTEXTOS_DE_PAGINA = Object.freeze(['design', 'xadrez', 'biblia', 'automacao', 'treino', 'musica', 'estudo']);
 function paraExibicao(historico, { max = 200, filtrar = false } = {}) {
   return require('./publico/conversas-nucleo').paraExibicao(historico, { max, filtrar, marcas: MARCAS_DO_PEDIDO, ignorarParte: MARCA_IMAGEM });
 }
@@ -730,6 +736,8 @@ function criarServidorSite({
   // v0.88.0: o relógio do "Meu dia" (o que já passou, as tarefas de hoje, os avisos); trocável nos testes, que põem a
   // página e o servidor na mesma hora
   agora = () => new Date(),
+  // v0.89.0: o Conselho (src/conselho.js; trocável nos testes)
+  conselho = (o) => require('../conselho').avaliar(o),
 } = {}) {
   const { paraExibir, semControlesInvisiveis } = require('../ui/textoSeguro');
   // v0.52.0: as sugestões do aliado (ex.: o "treinador"); texto guardado pelo usuário, mas limpo e curto mesmo assim
@@ -2018,6 +2026,18 @@ function criarServidorSite({
     // v0.75.0: uma chave colada (a string do MongoDB, um token de API) não vai para a IA nem para a conversa guardada sem
     // a pessoa escolher: "guardar" leva ao cofre de segredos e manda só o nome ($MONGODB_URI); "mandar" vai como está
     const S = require('./publico/segredos-nucleo');
+    // v0.89.0: o Conselho é conferido antes do cofre (nada vai para o cofre por um pedido que seria recusado)
+    let pedidoAoConselho = null;
+    if (corpo.conselho !== undefined && corpo.conselho !== null && corpo.conselho !== false) {
+      const C = require('./publico/conselho-nucleo');
+      if (anexos.length) return json(res, 400, { erro: 'o conselho avalia só a ideia escrita: tire os anexos' });
+      if (CONTEXTOS_DE_PAGINA.some((k) => corpo[k] !== undefined && corpo[k] !== null)) return json(res, 400, { erro: 'o conselho avalia só a ideia escrita, sem o que está aberto em outra página' });
+      try { pedidoAoConselho = C.validarPedido(corpo.conselho); C.lerIdeia(escrito); } catch (e) { return json(res, 400, { erro: `conselho: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
+      // uma chave nos campos curtos iria para a IA sem a pessoa escolher (o aviso da chave colada olha só a ideia)
+      if (S.acharSegredos(`${pedidoAoConselho.recursos}\n${pedidoAoConselho.publico}`).length) {
+        return json(res, 400, { erro: 'conselho: tire a chave dos campos "o que você já tem" e "para quem é" (ela iria para a IA)' });
+      }
+    }
     const achados = escrito ? S.acharSegredos(escrito) : [];
     let notaDoCofre = '';
     let guardadosNoCofre = [];
@@ -2046,6 +2066,7 @@ function criarServidorSite({
         log('[site] a pessoa mandou uma chave no chat mesmo assim (ela vai para a IA e fica na conversa)');
       }
     }
+    if (pedidoAoConselho) return conselhoNaConversa(res, { escrito, escritoParaLog, guardadosNoCofre, pedido: pedidoAoConselho });
     // v0.59.0: pedido feito pela página de design — o design aberto, o quadro em foco e a imagem dele (só na memória)
     let design = null;
     if (corpo.design !== undefined && corpo.design !== null) {
@@ -2372,6 +2393,81 @@ function criarServidorSite({
       enviar({ tipo: 'fim' });
       if (!res.writableEnded) res.end();
       log(ctrl.signal.aborted ? '[site] conversa parada' : '[site] resposta enviada');
+    }
+  }
+
+  /**
+   * v0.89.0: o Conselho na conversa (o botão 👥 do chat) — cinco conselheiros dão a opinião, cada um pela sua lente e
+   * sem ver os outros, e o relator junta (src/conselho.js; as perguntas vão sem ferramentas: o conselho só opina). A
+   * nota e o teto do veredito saem do núcleo, não da IA. Sem o Ultra, sem melhorar o pedido e sem o modo até terminar.
+   * O veredito entra na conversa como a resposta do modelo (a conversa segue dali) e a fala da pessoa fica
+   * "Conselho: <ideia>" (o objetivo e o resto vão depois de MARCA_CONSELHO, fora do que a página mostra).
+   */
+  async function conselhoNaConversa(res, { escrito, escritoParaLog, guardadosNoCofre, pedido }) {
+    const C = require('./publico/conselho-nucleo');
+    let ideia;
+    try { ideia = C.lerIdeia(escrito); } catch (e) { return json(res, 400, { erro: `conselho: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
+    ocupado = true;
+    const ctrl = new AbortController();
+    parador = ctrl;
+    res.writeHead(200, { ...BASE, 'content-type': 'application/x-ndjson; charset=utf-8' });
+    let aberto = true;
+    let terminou = false;
+    // a página fechou no meio: ninguém vai ler o veredito, então o conselho para (não gasta a cota à toa)
+    res.on('close', () => { aberto = false; if (!terminou) parar('a página fechou'); });
+    const enviar = (ev) => { if (aberto && !res.writableEnded) res.write(`${JSON.stringify(ev)}\n`); };
+    log(`[site] você (conselho, ${pedido.objetivo}): ${String(escritoParaLog || '').slice(0, 200)}`);
+    andamento = { texto: '', ferramentas: [], gerados: [], continuacoes: 0, ateTerminar: false };
+    if (guardadosNoCofre.length) enviar({ tipo: 'segredos', guardados: guardadosNoCofre, texto: `${C.PREFIXO}${escrito}` });
+    const total = C.CONSELHEIROS.length;
+    let feitos = 0;
+    const contar = () => enviar({ tipo: 'estado', estado: 'conselho', texto: `O conselho está avaliando a sua ideia (${feitos} de ${total} já opinaram)…` });
+    contar();
+    const seguranca = require('../seguranca');
+    try {
+      const r = await conselho({
+        ideia, pedido, conversa: paraExibicao(historico), signal: ctrl.signal,
+        aoAviso: (t) => enviar({ tipo: 'alerta', texto: semControlesInvisiveis(String(t)).slice(0, 500) }),
+        // só o que o núcleo fixa vai para a página: os ids e nomes da lista, o estado de uma lista curta e a nota
+        aoEvento: (ev) => {
+          if (!ev || typeof ev !== 'object') return;
+          if (ev.etapa === 'inicio') {
+            enviar({ tipo: 'conselho', etapa: 'inicio', conselheiros: C.CONSELHEIROS.map((c) => ({ id: c.id, nome: c.nome, emoji: c.emoji })) });
+          } else if (ev.etapa === 'conselheiro' && typeof ev.id === 'string' && Object.prototype.hasOwnProperty.call(C.POR_ID, ev.id)) {
+            const estado = ['pronto', 'recusou', 'falhou'].includes(ev.estado) ? ev.estado : 'falhou';
+            const nota = estado === 'pronto' && typeof ev.nota === 'number' && Number.isFinite(ev.nota) ? Math.max(0, Math.min(10, ev.nota)) : null;
+            feitos = Math.min(total, feitos + 1);
+            enviar({ tipo: 'conselho', etapa: 'conselheiro', id: ev.id, estado, ...(nota !== null ? { nota } : {}) });
+            contar();
+          } else if (ev.etapa === 'relator') {
+            enviar({ tipo: 'conselho', etapa: 'relator' });
+            enviar({ tipo: 'estado', estado: 'conselho', texto: 'O relator está juntando as opiniões no veredito…' });
+          }
+        },
+      });
+      const md = C.paraMarkdown(r);
+      if (!md) throw new Error('o conselho não chegou a um veredito');
+      historico = [...historico, { role: 'user', parts: [{ text: C.falaDaPessoa(ideia, pedido) }] }, { role: 'model', parts: [{ text: md }] }];
+      const guardada = guardarConversa(`${C.PREFIXO}${escritoParaLog || ideia}`);
+      if (guardada) enviar({ tipo: 'conversa', ...guardada });
+      enviar({ tipo: 'resposta', texto: filtroPalavroesLigado() ? seguranca.filtrarPalavroes(md) : md });
+      log(`[site] veredito do conselho: ${r.recusa ? 'recusou avaliar' : `${r.veredito} (nota ${C.fmt(r.nota)})`}`);
+    } catch (e) {
+      if (ctrl.signal.aborted || (e && e.parado)) {
+        enviar({ tipo: 'resposta', texto: '', interrompido: true });
+      } else {
+        const msg = e && e.message ? e.message : String(e);
+        const paraPessoa = e && typeof e.paraPessoa === 'string' && e.paraPessoa ? e.paraPessoa : msg;
+        enviar({ tipo: 'erro', texto: `Erro no conselho: ${semControlesInvisiveis(String(paraPessoa)).slice(0, 600)}`, ...((e && e.trocarChave) || erroDeChave(msg) ? { chave: true } : {}) });
+      }
+    } finally {
+      terminou = true;
+      andamento = null;
+      if (parador === ctrl) parador = null;
+      ocupado = false;
+      enviar({ tipo: 'fim' });
+      if (!res.writableEnded) res.end();
+      log(ctrl.signal.aborted ? '[site] conselho parado' : '[site] conselho terminou');
     }
   }
 

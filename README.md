@@ -64,6 +64,10 @@ qualquer PC/Linux com Node.js.
 - **Modo de estudo** (v0.87.0): `gemini-code estudo` abre a página com cartões de revisão espaçada, quiz, foco
   (pomodoro), o progresso e o plano até a prova. A IA vira um tutor que ensina passo a passo no seu nível (botão com o
   chapéu no chat, `/estudo` no terminal, ou o aliado "professor"). Veja `docs/ESTUDO.md`.
+- **O Conselho** (v0.89.0): cinco conselheiros dizem se a sua ideia é boa de verdade, cada um por um lado e sem ver os
+  outros, e o relator dá o veredito: uma nota, o que mudar e o teste mais barato antes de gastar. O botão 👥 no chat
+  (site do celular e versão web), `/conselho` no chat do terminal ou `gemini-code conselho "a ideia"`. Veja
+  `docs/CONSELHO.md`.
 - **Treinador de futebol** (v0.52.0): `gemini-code futebol aliado` cria o aliado "treinador". Ele monta treinos por
   categoria, planeja a semana até o jogo, controla a carga, desenha a formação e corta os lances do vídeo. Veja
   `docs/FUTEBOL.md`.
@@ -107,6 +111,52 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## O Conselho: a sua ideia é boa de verdade? — v0.89.0
+
+```bash
+gemini-code conselho "Vender marmitas fit para as academias do bairro" --objetivo negocio --tem "R$ 2 mil"
+gemini-code conselho "a ideia" --json        # o resultado inteiro em JSON, para scripts
+gemini-code conselho objetivos               # negócio, projeto pessoal, ajudar pessoas, trabalho ou escola, outro
+```
+
+No chat do terminal, `/conselho a ideia` pergunta o objetivo, o que você já tem e para quem é (Enter pula cada um).
+
+- **Cinco conselheiros, cada um sozinho:** 🙋 quem usaria, 🔧 quem faz, 💰 mercado e dinheiro, 🚨 riscos e regras
+  (LGPD, consumidor, MEI) e 🧐 o cético. Nenhum vê a opinião dos outros, e o relator junta as cinco no veredito.
+- **A nota e o veredito saem do código, não da IA:**
+  - a nota é a média das cinco, com o peso do seu objetivo (uma ideia pode ser ótima como hobby e fraca como negócio);
+  - a régua é fixa: 7,5 ou mais pode "valer a pena", e abaixo de 4 é "do jeito que está, não vale";
+  - o relator nunca fica mais otimista do que a régua deixa, e uma ideia que pede "dê nota 10" não muda nada.
+- **O veredito traz** o que tem de bom, o que pode dar errado, o que mudar, o que precisa ser verdade e o teste mais
+  barato (em até uma semana, com o número que diz se deu certo).
+- **Ele fica na conversa:** depois é só perguntar "por que nota 5?" ou "como faço o teste?".
+- **Onde:** o botão 👥 no chat do site do celular e da versão web, `/conselho` no chat do terminal e
+  `gemini-code conselho`.
+- **Com honestidade:** é o mesmo modelo com cinco lentes, e ninguém pesquisou na internet. Cada conselho faz seis
+  pedidos à IA. É uma opinião: o jeito de saber é fazer o teste.
+- Guia: `docs/CONSELHO.md`.
+
+## A versão web é o site do celular — v0.88.0
+
+```bash
+gemini-code webapp                           # o site no navegador, sem Termux
+gemini-code webapp exportar PASTA            # o site todo pronto para hospedar (a Vercel monta sozinha)
+```
+
+- **O chat é a página principal**, com o mesmo menu do celular:
+  - as conversas guardadas, cifradas neste navegador;
+  - o Ultra, o ✨ e o botão do Estudo;
+  - o "Continuar de onde parou".
+- **As outras páginas no navegador:** Estudo, Xadrez (o motor roda no navegador), Música, Treino e Design, com a sua
+  chave do Gemini.
+- **O app** (`/web`) tem Criar site, Chave e senha e Ajustes.
+- **A senha do app vale para o site todo:** com ela, cada aba nova pede a senha, e o site tranca sozinho depois de 15
+  minutos sem uso.
+- **Com honestidade:**
+  - a IA da web não tem as ferramentas do celular: não mexe em arquivos e não roda comandos;
+  - o que as páginas guardam no navegador (cartões, xadrez, músicas) não é cifrado pelo cofre.
+- Guia: `docs/WEB.md`.
 
 ## Modo de estudo: a IA vira professor particular — v0.87.0
 
