@@ -531,9 +531,10 @@ async function lerArquivo(api, id) {
     }
   };
   let lido = null;
-  if (EXPORTAR[meta.mimeType]) lido = await baixar(`${base}/export?${new URLSearchParams({ mimeType: EXPORTAR[meta.mimeType] })}`);
+  // v0.92.0: o mimeType vem do arquivo (o dono escolhe): só um DA tabela ("constructor" vinha do Object)
+  if (typeof meta.mimeType === 'string' && Object.prototype.hasOwnProperty.call(EXPORTAR, meta.mimeType)) lido = await baixar(`${base}/export?${new URLSearchParams({ mimeType: EXPORTAR[meta.mimeType] })}`);
   else if (a.tipo === 'texto') lido = await baixar(`${base}?alt=media`);
-  if (!lido) return { ...a, texto: '', motivo: `${NAO_LIDO[a.tipo] || 'esse tipo de arquivo'} não é lido por aqui: abra no Drive.` };
+  if (!lido) return { ...a, texto: '', motivo: `${(Object.prototype.hasOwnProperty.call(NAO_LIDO, a.tipo) && NAO_LIDO[a.tipo]) || 'esse tipo de arquivo'} não é lido por aqui: abra no Drive.` };
   const inteiro = texto(lido.texto, Infinity);
   const cortado = lido.cortado || inteiro.length > MAX_TEXTO_ARQUIVO;
   return { ...a, texto: inteiro.length > MAX_TEXTO_ARQUIVO ? `${inteiro.slice(0, MAX_TEXTO_ARQUIVO)}…` : inteiro, cortado };

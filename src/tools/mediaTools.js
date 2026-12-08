@@ -498,6 +498,10 @@ function probeVideo(filePath) {
 
 function validarEdicao(inputPath, outputPath, options, { requireTransform = true } = {}) {
   const { isSecret } = require('./protectedPaths');
+  // v0.92.0: sem o vídeo ou a saída, a frase diz o que falta (era o erro cru do Node: 'The "paths[0]" argument must be
+  // of type string. Received undefined')
+  if (typeof inputPath !== 'string' || !inputPath.trim()) throw new Error('Diga o vídeo de entrada (ex.: entrada.mp4).');
+  if (typeof outputPath !== 'string' || !outputPath.trim()) throw new Error('Diga o arquivo de saída, terminado em .mp4 (ex.: saida.mp4).');
   const input = path.resolve(inputPath);
   let output = path.resolve(outputPath);
   if (isSecret(input)) throw new Error('Esse arquivo é protegido do gemini-code.');

@@ -61,9 +61,13 @@
   // ---------------------------------------------------------------------------
   // As peças: sorteio, ruídos, filtros, envelopes
   // ---------------------------------------------------------------------------
+  // v0.92.0: só número ou texto viram número: Number() de um objeto vindo de fora ({"valueOf":1}) quebrava com o erro
+  // interno do V8 (o texto da descrição passa pelo normalizar do descricao-nucleo.js)
+  const numeroDe = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+
   /** Sorteio mulberry32: rápido, bom para ruído e sempre igual para a mesma semente. */
   function aleatorio(semente) {
-    let a = (Number(semente) >>> 0) || 0x9e3779b9;
+    let a = (numeroDe(semente) >>> 0) || 0x9e3779b9;
     return () => {
       a = (a + 0x6d2b79f5) | 0;
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -987,7 +991,7 @@
     const fator = temGrave && !temAgudo ? 0.5 : (temAgudo && !temGrave ? 2 : 1);
     let bpm = lerBpm(norm);
     if (bpm !== null && (bpm < BPM[0] || bpm > BPM[1])) { avisos.push(`o bpm vai de ${BPM[0]} a ${BPM[1]}: usei o mais perto.`); bpm = limitar(bpm, BPM[0], BPM[1]); }
-    let pedidos = segundos !== undefined && segundos !== null ? Number(segundos) : lerSegundos(norm);
+    let pedidos = segundos !== undefined && segundos !== null ? numeroDe(segundos) : lerSegundos(norm);
     if (pedidos !== null && !Number.isFinite(pedidos)) pedidos = null;
     if (pedidos !== null && (pedidos < MIN_SEGUNDOS || pedidos > MAX_SEGUNDOS)) {
       pedidos = limitar(pedidos, MIN_SEGUNDOS, MAX_SEGUNDOS);
@@ -1000,18 +1004,20 @@
       fator,
       bpm,
       ritmo,
-      semente: semente === undefined || semente === null ? sementeDoTexto(norm) : (Number(semente) >>> 0),
+      semente: semente === undefined || semente === null ? sementeDoTexto(norm) : (numeroDe(semente) >>> 0),
       avisos,
     };
   }
 
   /** Um efeito do plano, conferido (o plano pode vir de fora: sintetizarEfeito é exportado). */
   function conferirEfeito(e) {
-    if (!e || typeof e !== 'object' || !Object.prototype.hasOwnProperty.call(EFEITOS, e.id)) throw new Error('plano de efeito inválido.');
+    if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !Object.prototype.hasOwnProperty.call(EFEITOS, e.id)) throw new Error('plano de efeito inválido.');
     const d = EFEITOS[e.id];
-    const forca = Number.isFinite(Number(e.forca)) ? limitar(Number(e.forca), 0, 1) : 0.5;
-    const vezes = Number.isFinite(Number(e.vezes)) && Number(e.vezes) >= 1 ? limitar(Math.round(Number(e.vezes)), 1, MAX_VEZES) : d.vezes;
-    return { d, id: e.id, forca, vezes, pedidas: Number.isFinite(Number(e.vezes)) && Number(e.vezes) >= 1, cor: CORES.includes(e.cor) ? e.cor : 'branco' };
+    const f = numeroDe(e.forca);
+    const v = numeroDe(e.vezes);
+    const forca = Number.isFinite(f) ? limitar(f, 0, 1) : 0.5;
+    const vezes = Number.isFinite(v) && v >= 1 ? limitar(Math.round(v), 1, MAX_VEZES) : d.vezes;
+    return { d, id: e.id, forca, vezes, pedidas: Number.isFinite(v) && v >= 1, cor: CORES.includes(e.cor) ? e.cor : 'branco' };
   }
 
   /** O tamanho de um efeito sozinho, em segundos: o padrão (ambiente) ou o das repetições (pontual). */
@@ -1027,8 +1033,8 @@
   function duracaoDoPlano(plano) {
     const lista = plano && plano.efeitos;
     if (!Array.isArray(lista) || !lista.length || lista.length > MAX_JUNTOS) throw new Error('plano de efeito inválido.');
-    const pedidos = Number(plano.segundos);
-    const temPedido = plano.segundos !== null && plano.segundos !== undefined && Number.isFinite(pedidos);
+    const pedidos = numeroDe(plano.segundos);
+    const temPedido = Number.isFinite(pedidos);
     return limitar(temPedido ? pedidos : Math.max(...lista.map(tamanhoNatural)), MIN_SEGUNDOS, MAX_SEGUNDOS);
   }
 
@@ -1054,8 +1060,8 @@
     const L = new Float32Array(n);
     const R = new Float32Array(n);
     const fator = [0.5, 1, 2].includes(plano.fator) ? plano.fator : 1;
-    const bpmPedido = Number.isFinite(Number(plano.bpm)) && plano.bpm !== null ? limitar(Number(plano.bpm), BPM[0], BPM[1]) : null;
-    const semente = Number(plano.semente) >>> 0;
+    const bpmPedido = Number.isFinite(numeroDe(plano.bpm)) ? limitar(numeroDe(plano.bpm), BPM[0], BPM[1]) : null;
+    const semente = numeroDe(plano.semente) >>> 0;
     const temAmbiente = efeitos.some((e) => e.d.tipo === 'ambiente');
     efeitos.forEach((e, k) => {
       const { d } = e;

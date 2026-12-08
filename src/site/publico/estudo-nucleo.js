@@ -73,13 +73,18 @@
   // controles C0/C1 (menos \t, \n e \r, tratados à parte), de largura zero e de direção (bidi)
   // eslint-disable-next-line no-control-regex
   const CONTROLES = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+  // v0.92.0: só texto ou número viram texto; um objeto, uma lista ou um booleano vira '' (String() de um objeto vindo de
+  // um JSON dava "[object Object]" no resultado, ou quebrava com o erro interno do V8)
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+  // o mesmo para números: só número ou texto ("12", "7,5"); o resto é NaN (Number() de um objeto também quebrava)
+  const numeroDe = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v.trim().replace(',', '.')) : NaN);
   /** Numa linha só, sem controles, espaços juntados, cortado em `max`. */
   function linha(t, max) {
-    return String(t ?? '').replace(CONTROLES, ' ').replace(/[\t\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+    return comoTexto(t).replace(CONTROLES, ' ').replace(/[\t\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   }
   /** Várias linhas (no máximo uma em branco seguida), sem controles, cortado em `max`. */
   function texto(t, max) {
-    return String(t ?? '').replace(/\r\n?/g, '\n').replace(CONTROLES, ' ').replace(/\t/g, ' ')
+    return comoTexto(t).replace(/\r\n?/g, '\n').replace(CONTROLES, ' ').replace(/\t/g, ' ')
       .split('\n').map((l) => l.replace(/ {2,}/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
   }
   const vazio = (v) => v === undefined || v === null || v === '';
@@ -91,7 +96,7 @@
       if (padrao === undefined) throw new Error(`falta ${rotulo}`);
       return padrao;
     }
-    const n = typeof v === 'number' ? v : Number(String(v).trim().replace(',', '.'));
+    const n = numeroDe(v);
     if (!Number.isFinite(n)) throw new Error(`${rotulo} precisa ser um número`);
     const r = Math.round(n);
     if (r < faixa[0] || r > faixa[1]) throw new Error(`${rotulo}: de ${faixa[0]} a ${faixa[1]}`);
@@ -398,7 +403,7 @@
    * acha "Ação"). Cada letra do original vira a sua forma de comparar, e o que casa volta para as letras originais.
    */
   function trechosDaBusca(texto, busca) {
-    const original = String(texto === undefined || texto === null ? '' : texto);
+    const original = comoTexto(texto);
     const ts = termosDaBusca(busca);
     if (!original || !ts.length) return original ? [{ texto: original, achou: false }] : [];
     // cada letra com os acentos escritos à parte que vêm depois dela (o <mark> nunca separa a letra do acento)
@@ -433,6 +438,191 @@
     return dificeis(baralho, TREINO_DIFICEIS).map((c) => c.id);
   }
 
+  // ---------------------------------------------------------------------------
+  // v0.92.0: responder antes de virar. A página compara o que a pessoa escreveu (ou falou) com o verso e SUGERE uma
+  // nota; quem dá a nota é sempre a pessoa (um sinônimo ou a mesma ideia com outras palavras só ela sabe julgar)
+  // ---------------------------------------------------------------------------
+  const MAX_RESPOSTA = 300; // o que a pessoa escreve ou dita
+  // mais que isso, o verso é uma explicação e não uma resposta curta: a pessoa compara (nada de "diferente")
+  const VERSO_CURTO = Object.freeze({ letras: 80, palavras: 12 });
+  // um artigo no começo não conta ("a mitocôndria" = "mitocôndria")
+  const ARTIGO = /^(?:o|a|os|as|um|uma|uns|umas|the|an|el|la|los|las|le|les|un|une|der|die|das) /;
+  // pontuação que não muda a resposta (o ponto e o hífen têm regra própria; %, +, = e afins ficam)
+  const PONTUACAO = /["'“”‘’«»„‚‹›()[\]{}¿¡!?…;:,–—]/g;
+  const SO_NUMERO = /^-?\d+(?:\.\d+)?$/;
+  // o expoente vira "^2" (10² = 10^2, nunca 102) e o índice vira o número comum (H₂O = H2O)
+  const SOBRESCRITOS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const SUBSCRITOS = '₀₁₂₃₄₅₆₇₈₉';
+  // a resposta inteira com o mesmo sentido (certo ou errado, verdadeiro ou falso, como nas provas de concurso)
+  const MESMO_SENTIDO = Object.freeze({
+    c: 'certo', certa: 'certo', correto: 'certo', correta: 'certo', e: 'errado', errada: 'errado', incorreto: 'errado',
+    incorreta: 'errado', v: 'verdadeiro', verdadeira: 'verdadeiro', true: 'verdadeiro', f: 'falso', falsa: 'falso',
+    false: 'falso', s: 'sim', n: 'nao',
+  });
+  // as alternativas de uma resposta curta, só entre palavras: "Paris ou Roma", "H2O / água" ("2 ou -2" são duas
+  // soluções e "1 / 2" é uma fração). ";", a vírgula e um item por linha são PARTES de uma resposta, não alternativas:
+  // um item só é "em parte"
+  const OU = / ou | or /i;
+  const BARRA = / \/ /;
+  // "Lisboa — a capital": o que vem depois do travessão explica a resposta ("1914 – 1918" é um intervalo: fica inteiro)
+  const TRACO = / [—–] /;
+  const LETRA = /\p{L}/u;
+  // as palavras que só ligam ou acompanham os itens ("Lisboa e Porto" = "Porto; Lisboa", "1914 a 1918" = "1914 – 1918")
+  const LIGACOES = Object.freeze(['e', 'and', 'y', 'et', 'und', 'a', 'o', 'ate', 'to']);
+  // palavras comuns demais para dizer que "algumas palavras batem" (as de 1 e 2 letras já não contam)
+  const COMUNS = Object.freeze(['das', 'dos', 'nos', 'nas', 'uma', 'uns', 'umas', 'que', 'por', 'para', 'pela', 'pelo', 'com', 'sem', 'como', 'mais', 'the', 'and', 'for', 'with']);
+  const RESULTADOS = Object.freeze(['vazia', 'igual', 'quase', 'parte', 'diferente', 'longa']);
+
+  /** A resposta do jeito de comparar: sem acento, maiúscula, pontuação nem artigo no começo; "3,14" = "3.14". */
+  function normalizarResposta(t) {
+    const s = paraComparar(comoTexto(t).replace(/[⁰¹²³⁴-⁹₀-₉]/g,
+      (ch) => (SOBRESCRITOS.includes(ch) ? `^${SOBRESCRITOS.indexOf(ch)}` : String(SUBSCRITOS.indexOf(ch)))).normalize('NFKD'))
+      .replace(/(\d)\.(?=\d{3}(?:\D|$))/g, '$1') // o ponto de milhar (1.500 = 1500), antes da vírgula virar ponto
+      .replace(/\d+(?:,\d+){2,}/g, (m) => m.replace(/,/g, ' ')) // uma lista sem espaços ("2,3,5" = "2, 3, 5")
+      .replace(/(\d),(?=\d)/g, '$1.') // a vírgula decimal (3,14 = 3.14)
+      .replace(/(^|[\s(=+-])[.,](?=\d)/g, '$10.') // .5 = ,5 = 0.5
+      .replace(/(\d)\.(?=\d)|\./g, (m, d) => (d === undefined ? '' : `${d}.`)) // outro ponto só fica entre números (E.U.A. = EUA)
+      .replace(/([^\s\d])[-‐‑](?=[^\s\d])/g, '$1 ') // guarda-chuva = guarda chuva
+      .replace(PONTUACAO, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(ARTIGO, '');
+    return Object.prototype.hasOwnProperty.call(MESMO_SENTIDO, s) ? MESMO_SENTIDO[s] : s;
+  }
+  const numerosDe = (s) => (s.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+  const mesmosNumeros = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
+  const tolerancia = (n) => (n <= 3 ? 0 : n <= 7 ? 1 : n <= 15 ? 2 : 3);
+  const palavrasDe = (s) => (s ? s.split(' ').length : 0);
+  /** As palavras de uma resposta já normalizada, sem as que só ligam os itens ("e", "and"). */
+  const semLigacoes = (s) => (s ? s.split(' ').filter((w) => w && !LIGACOES.includes(w)) : []);
+  const emOrdem = (w) => w.slice().sort().join(' ');
+  /** Uma palavra que diz algo (3 letras ou mais, não é número nem palavra comum demais). */
+  const forte = (w) => Array.from(w).length >= 3 && !SO_NUMERO.test(w) && !COMUNS.includes(w);
+
+  /**
+   * Quantas edições (pôr, tirar ou trocar uma letra, ou inverter duas vizinhas) levam de `a` a `b`; para de contar
+   * passado o `teto` (devolve teto + 1).
+   */
+  function distancia(a, b, teto) {
+    const x = Array.from(a);
+    const y = Array.from(b);
+    if (Math.abs(x.length - y.length) > teto) return teto + 1;
+    let anterior = null;
+    let antes = [];
+    for (let j = 0; j <= y.length; j++) antes.push(j);
+    for (let i = 1; i <= x.length; i++) {
+      const atual = [i];
+      let menor = i;
+      for (let j = 1; j <= y.length; j++) {
+        let v = Math.min(antes[j] + 1, atual[j - 1] + 1, antes[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+        if (anterior && j > 1 && x[i - 1] === y[j - 2] && x[i - 2] === y[j - 1]) v = Math.min(v, anterior[j - 2] + 1);
+        atual.push(v);
+        if (v < menor) menor = v;
+      }
+      if (menor > teto) return teto + 1;
+      anterior = antes;
+      antes = atual;
+    }
+    return Math.min(antes[y.length], teto + 1);
+  }
+
+  /**
+   * As respostas aceitas do verso (já do jeito de comparar): o verso inteiro, sem os parênteses, sem a explicação depois
+   * do travessão e, numa resposta curta, cada alternativa ("ou", e a barra entre palavras).
+   */
+  function respostasDoVerso(verso) {
+    const bruto = texto(verso, LIMITES.verso);
+    const semParenteses = (t) => t.replace(/\([^()]*\)|\[[^[\]]*\]/g, ' ');
+    const brutas = [bruto, semParenteses(bruto)];
+    // "Lisboa — a capital": vale o que vem antes do travessão; "1914 – 1918" (sem letra depois) é um intervalo inteiro
+    const traco = bruto.split(TRACO);
+    if (traco.length === 2 && traco[0].trim() && LETRA.test(traco[1])) brutas.push(traco[0], semParenteses(traco[0]));
+    for (const b of brutas.slice()) {
+      const n = normalizarResposta(b);
+      // as alternativas só numa resposta curta: numa frase longa, o "ou" é parte da frase (e metade dela não é a resposta)
+      if (!n || n.length > VERSO_CURTO.letras || palavrasDe(n) > VERSO_CURTO.palavras) continue;
+      // só entre palavras: "2 ou -2" e "x = 2 ou x = -2" são as duas soluções juntas, e "1 / 2" é uma fração
+      const entrePalavras = (partes) => partes.length > 1 && partes.every((p) => LETRA.test(p) && !p.includes('='));
+      for (const partes of [b.split(OU), b.split(BARRA)]) {
+        if (entrePalavras(partes)) for (const p of partes) brutas.push(p, semParenteses(p));
+      }
+    }
+    const vistas = new Set();
+    const out = [];
+    for (const b of brutas) {
+      const n = normalizarResposta(b);
+      if (n && !vistas.has(n)) { vistas.add(n); out.push({ bruta: linha(b, LIMITES.verso), n }); }
+    }
+    return out;
+  }
+
+  /**
+   * Compara a resposta da pessoa com o verso do cartão. Devolve { resultado, nota, texto, diferencas? }:
+   *  - "igual" (sugere "acertei"): a mesma resposta, sem contar acentos, maiúsculas, pontuação, espaços e um artigo no
+   *    começo; números iguais valem ("07" = "7", "3,14" = "3.14");
+   *  - "quase" (sugere "dificil"): poucas letras de diferença (um erro de digitação), nunca com um número diferente;
+   *  - "igual" também com os itens em outra ordem ("Lisboa e Porto" = "Porto; Lisboa");
+   *  - "parte": a resposta é um pedaço do verso, tem o verso e mais coisas, ou algumas palavras batem (sem sugestão: a
+   *    pessoa julga);
+   *  - "diferente" (sugere "errei"): não bate com nenhuma resposta curta do verso;
+   *  - "longa": o verso é uma explicação longa (sem sugestão: a pessoa compara);
+   *  - "vazia": nada escrito.
+   * Nunca dá a nota sozinho: `nota` é só a sugestão que a página mostra.
+   */
+  function conferirResposta(digitada, verso) {
+    const t = normalizarResposta(comoTexto(digitada).slice(0, MAX_RESPOSTA * 2)).slice(0, MAX_RESPOSTA);
+    if (!t) return { resultado: 'vazia', nota: null, texto: '' };
+    const respostas = respostasDoVerso(verso);
+    const semEspaco = t.replace(/ /g, '');
+    const numero = SO_NUMERO.test(t);
+    const crua = linha(digitada, MAX_RESPOSTA);
+    for (const r of respostas) {
+      if (numero && SO_NUMERO.test(r.n) && Number(t) === Number(r.n)) {
+        return { resultado: 'igual', nota: 'acertei', texto: t === r.n ? 'Certo: igual à resposta do cartão.' : 'Certo: o mesmo número da resposta do cartão.' };
+      }
+      if (t === r.n || semEspaco === r.n.replace(/ /g, '')) {
+        const exata = crua === r.bruta;
+        return { resultado: 'igual', nota: 'acertei', texto: exata ? 'Certo: igual à resposta do cartão.' : 'Certo: igual à resposta do cartão (sem contar acentos, maiúsculas e pontuação).' };
+      }
+    }
+    const curtas = respostas.filter((r) => r.n.length <= VERSO_CURTO.letras && palavrasDe(r.n) <= VERSO_CURTO.palavras);
+    if (!curtas.length) {
+      // um verso só de pontuação não tem o que comparar: a frase não diz que ele é longo
+      return { resultado: 'longa', nota: null, texto: respostas.length ? 'A resposta do cartão é longa: compare você mesmo.' : 'Compare você mesmo com a resposta do cartão.' };
+    }
+    // os itens em outra ordem, ou com "e" no lugar da vírgula: "Lisboa e Porto" = "Porto; Lisboa"
+    const minhas = semLigacoes(t);
+    if (minhas.length > 1 && curtas.some((r) => emOrdem(semLigacoes(r.n)) === emOrdem(minhas))) {
+      return { resultado: 'igual', nota: 'acertei', texto: 'Certo: as mesmas palavras da resposta do cartão (sem contar a ordem).' };
+    }
+    const nums = numerosDe(t);
+    let melhor = null;
+    for (const r of curtas) {
+      if (numero || SO_NUMERO.test(r.n) || !mesmosNumeros(nums, numerosDe(r.n))) continue; // um número diferente nunca é "quase"
+      const teto = tolerancia(Math.max(Array.from(t).length, Array.from(r.n).length));
+      if (!teto) continue;
+      const d = distancia(t, r.n, teto);
+      if (d <= teto && (!melhor || d < melhor)) melhor = d;
+    }
+    if (melhor) {
+      return { resultado: 'quase', nota: 'dificil', diferencas: melhor, texto: `Quase: ${melhor === 1 ? 'uma letra' : `${melhor} letras`} de diferença da resposta do cartão.` };
+    }
+    const tenho = new Set(minhas);
+    // todas as palavras do verso estão na resposta, e mais alguma
+    if (curtas.some((r) => { const w = semLigacoes(r.n); return w.length > 0 && w.every((x) => tenho.has(x)); })) {
+      return { resultado: 'parte', nota: null, texto: 'A sua resposta tem a do cartão e mais coisas: confira se o resto também está certo.' };
+    }
+    // todas as palavras da resposta estão no verso (um item de uma lista, o sobrenome...): um pedaço de 3 letras ou mais
+    if (semEspaco.length >= 3 && minhas.length && curtas.some((r) => { const w = new Set(semLigacoes(r.n)); return minhas.every((x) => w.has(x)); })) {
+      return { resultado: 'parte', nota: null, texto: 'Em parte: a sua resposta é só um pedaço da resposta do cartão.' };
+    }
+    // uma palavra que diz algo bate, com os mesmos números ("Pedro Segundo" e "Dom Pedro II"): a pessoa julga
+    if (curtas.some((r) => mesmosNumeros(nums, numerosDe(r.n)) && semLigacoes(r.n).some((x) => forte(x) && tenho.has(x)))) {
+      return { resultado: 'parte', nota: null, texto: 'Em parte: algumas palavras batem com a resposta do cartão. Confira e escolha a nota.' };
+    }
+    return { resultado: 'diferente', nota: 'errei', texto: 'Diferente da resposta do cartão. Se você disse o mesmo com outras palavras, a nota é sua.' };
+  }
+
   // separadores de "frente ; verso" numa linha, em ordem (o hífen não, que é o menos das contas)
   const SEPARADORES = Object.freeze(['\t', ';', '|', ' \u2014 ', ' \u2013 ', ':', '=']);
   /**
@@ -440,7 +630,7 @@
    * as que começam com # não contam; as sem separador voltam em `ignoradas`.
    */
   function lerCartoesDeTexto(t) {
-    const linhas = String(t ?? '').replace(/\r\n?/g, '\n').split('\n').slice(0, LIMITES.importar);
+    const linhas = comoTexto(t).replace(/\r\n?/g, '\n').split('\n').slice(0, LIMITES.importar);
     const cartoes = [];
     let ignoradas = 0;
     for (const bruta of linhas) {
@@ -570,7 +760,7 @@
    */
   function posicaoNoFoco(cfg, decorrido) {
     const c = validarFoco(cfg);
-    const t = Math.max(0, Number(decorrido) || 0);
+    const t = Math.max(0, numeroDe(decorrido) || 0);
     const periodo = (c.ciclos * c.foco + (c.ciclos - 1) * c.pausa + c.longa) * 60;
     const voltas = Math.floor(t / periodo);
     let resto = t - voltas * periodo;
@@ -591,7 +781,7 @@
 
   /** "25:00", "1:05:00" */
   function formatarTempo(seg) {
-    const s = Math.max(0, Math.ceil(Number(seg) || 0));
+    const s = Math.max(0, Math.ceil(numeroDe(seg) || 0));
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
     const x = s % 60;
@@ -617,7 +807,7 @@
     for (const [k, v] of Object.entries(objeto(dias) ? dias : {})) if (diaValido(k)) out[k] = validarDia(v);
     const atual = out[dia] || validarDia({});
     for (const k of CAMPOS_DO_DIA) {
-      const n = Number(soma[k]) || 0;
+      const n = (objeto(soma) && numeroDe(soma[k])) || 0;
       if (n > 0) atual[k] = Math.min(100000, atual[k] + Math.round(n));
     }
     out[dia] = atual;
@@ -636,7 +826,7 @@
     if (!diaValido(dia) || !out[dia]) return out;
     const atual = out[dia];
     for (const k of CAMPOS_DO_DIA) {
-      const n = Number(soma[k]) || 0;
+      const n = (objeto(soma) && numeroDe(soma[k])) || 0;
       if (n > 0) atual[k] = Math.max(0, atual[k] - Math.round(n));
     }
     if (CAMPOS_DO_DIA.every((k) => atual[k] === 0)) delete out[dia];
@@ -879,7 +1069,12 @@
       if (!objeto(c)) throw new Error('cartão inválido');
       const frente = linha(c.frente, LIMITES.frente);
       const verso = linha(c.verso, LIMITES.verso);
-      if (frente && verso) out.cartao = { frente, verso, revelado: c.revelado === true };
+      if (frente && verso) {
+        out.cartao = { frente, verso, revelado: c.revelado === true };
+        // v0.92.0: a resposta que a pessoa deu antes de virar, só com o cartão virado (antes, o tutor só dá dicas)
+        const resposta = out.cartao.revelado ? linha(c.resposta, MAX_RESPOSTA) : '';
+        if (resposta) out.cartao.resposta = resposta;
+      }
     }
     if (!vazio(x.quiz)) {
       const q = x.quiz;
@@ -923,6 +1118,10 @@
     if (ctx.cartao) {
       L.push(`Cartão na tela: frente "${ctx.cartao.frente}", verso "${ctx.cartao.verso}". `
         + (ctx.cartao.revelado ? 'Ela já viu a resposta.' : 'Ela AINDA NÃO virou o cartão: ajude com dicas e não diga a resposta, a menos que ela peça.'));
+      if (ctx.cartao.resposta) {
+        const conf = conferirResposta(ctx.cartao.resposta, ctx.cartao.verso);
+        L.push(`Antes de virar, ela respondeu "${ctx.cartao.resposta}" (a comparação automática da página: ${conf.resultado}; ela é quem dá a nota). Se ela pedir uma explicação, parta do que ela respondeu.`);
+      }
     }
     if (ctx.quiz) {
       const q = ctx.quiz;
@@ -950,5 +1149,6 @@
     montarPlano, textoDoPlano, validarContexto, temPagina, resumoParaIA, CHAVE_LOCAL, MAX_GUARDADO, lerGuardado,
     guardarBaralho, validarPlano, planoDoDia,
     TREINO_DIFICEIS, MAX_BUSCA, paraComparar, termosDaBusca, buscarCartoes, trechosDaBusca, filaDosDificeis,
+    MAX_RESPOSTA, VERSO_CURTO, RESULTADOS, normalizarResposta, distancia, respostasDoVerso, conferirResposta,
   });
 });

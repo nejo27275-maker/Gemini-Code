@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { PLANOS, POR_ID, leiturasDoPlano, textoDaLeitura, formatarReferencia, deCodigo, lerReferencia } = require('./livros');
+const { PLANOS, planoValido, POR_ID, leiturasDoPlano, textoDaLeitura, formatarReferencia, deCodigo, lerReferencia } = require('./livros');
 
 const MAX_FAVORITOS = 1000;
 const pasta = () => require('../config').BIBLIA_PESSOAL_DIR;
@@ -43,13 +43,13 @@ const DATA_OK = /^\d{4}-\d{2}-\d{2}$/;
 // ---------------------------------------------------------------------------
 function planoGuardado() {
   const p = lerArquivo('plano.json', null);
-  if (!p || typeof p !== 'object' || !PLANOS[p.id] || !DATA_OK.test(String(p.inicio)) || !Array.isArray(p.lidos)) return null;
+  if (!p || typeof p !== 'object' || !planoValido(p.id) || !DATA_OK.test(String(p.inicio)) || !Array.isArray(p.lidos)) return null;
   return { id: p.id, inicio: p.inicio, canon: p.canon === '73' ? '73' : '66', lidos: [...new Set(p.lidos.filter((n) => Number.isInteger(n) && n >= 1 && n <= 400))].sort((a, b) => a - b) };
 }
 
 /** Começa um plano (troca o que havia). `inicio`: 'AAAA-MM-DD' (padrão: hoje). */
 function iniciarPlano(id, { inicio = diaLocal(), canon = '66' } = {}) {
-  if (!PLANOS[id]) throw new Error(`plano desconhecido (planos: ${Object.keys(PLANOS).join(', ')})`);
+  if (!planoValido(id)) throw new Error(`plano desconhecido (planos: ${Object.keys(PLANOS).join(', ')})`);
   if (!DATA_OK.test(String(inicio))) throw new Error('a data de início é AAAA-MM-DD');
   gravarArquivo('plano.json', { id, inicio, canon: canon === '73' ? '73' : '66', lidos: [] });
   return estadoDoPlano();

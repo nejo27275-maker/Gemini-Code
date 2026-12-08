@@ -130,7 +130,7 @@ async function execute(name, args = {}) {
       if (acao === 'plano') return textoDoPlano(B, B.estadoDoPlano({ hoje }));
       if (acao === 'iniciar') {
         const id = String(a.plano || '');
-        if (!B.PLANOS[id]) return `Erro: "plano" precisa ser um de: ${Object.keys(B.PLANOS).join(', ')}.`;
+        if (!B.planoValido(id)) return `Erro: "plano" precisa ser um de: ${Object.keys(B.PLANOS).join(', ')}.`;
         const atual = B.estadoDoPlano({ hoje });
         if (atual) {
           const r = await deps.ask(`${require('../ui/textoSeguro').paraExibir(`O assistente quer trocar o seu plano de leitura ("${atual.nome}", ${atual.porcentagem}% feito) por "${B.PLANOS[id].nome}". O progresso do plano atual se perde. Trocar?`)} (s/N) `);

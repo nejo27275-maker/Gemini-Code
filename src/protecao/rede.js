@@ -332,7 +332,7 @@ function avaliarRede(d) {
     } else if (w.seguranca === 'owe') {
       a.push(achado('info', `Wi-Fi ${nome} é aberto, mas criptografado (OWE)`, 'Ninguém lê o seu tráfego, mas qualquer um pode entrar na rede.'));
     } else if (w.seguranca) {
-      a.push(achado('ok', `Wi-Fi ${nome}: ${NOME_SEGURANCA[w.seguranca] || w.seguranca}`));
+      a.push(achado('ok', `Wi-Fi ${nome}: ${Object.prototype.hasOwnProperty.call(NOME_SEGURANCA, w.seguranca) ? NOME_SEGURANCA[w.seguranca] : w.seguranca}`));
     } else {
       a.push(achado('info', `Wi-Fi ${nome}: não deu para ver se tem senha`, d.pelo === 'local' ? 'Com o adb (ou o Termux:API com a localização ligada) dá para ver.' : ''));
     }

@@ -237,14 +237,19 @@ const BIBLIOTECA = Object.freeze([
 // ---------------------------------------------------------------------------
 // Validação
 // ---------------------------------------------------------------------------
-const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
+// v0.92.0: só texto ou número (String() num objeto com "toString" que não é função lança "Cannot convert object to
+// primitive value"), e só um tema ou uma categoria DA tabela ("constructor" vinha do Object: "Treino de undefined")
+const comoTexto = (v) => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const semAcento = (s) => comoTexto(s).normalize('NFD').replace(/[̀-ͯ]/g, '');
 const chave = (s) => semAcento(s).trim().toLowerCase().replace(/[\s_]+/g, '-');
+const tem = (tabela, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(tabela, k);
+const mostrar = (v) => comoTexto(v).slice(0, 60) || '?';
 
 function lerTema(t) {
   if (t === undefined || t === null || t === '') return 'posse';
   const k = chave(t);
-  const tema = TEMAS[k] ? k : APELIDOS_TEMA[k];
-  if (!tema) throw new Error(`tema desconhecido ("${t}"). Use: ${Object.keys(TEMAS).join(', ')}.`);
+  const tema = tem(TEMAS, k) ? k : tem(APELIDOS_TEMA, k) ? APELIDOS_TEMA[k] : null;
+  if (!tema) throw new Error(`tema desconhecido ("${mostrar(t)}"). Use: ${Object.keys(TEMAS).join(', ')}.`);
   return tema;
 }
 
@@ -257,7 +262,7 @@ function lerCategoria(c) {
     const idade = Number(k);
     k = Object.keys(CATEGORIAS).find((n) => CATEGORIAS[n].idade >= idade) || 'adulto';
   }
-  if (!CATEGORIAS[k]) throw new Error(`categoria desconhecida ("${c}"). Use: ${Object.keys(CATEGORIAS).join(', ')} (ou a idade, ex.: 12).`);
+  if (!tem(CATEGORIAS, k)) throw new Error(`categoria desconhecida ("${mostrar(c)}"). Use: ${Object.keys(CATEGORIAS).join(', ')} (ou a idade, ex.: 12).`);
   return k;
 }
 

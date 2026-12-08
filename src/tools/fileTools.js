@@ -49,7 +49,10 @@ function lerIntervalo(text, args) {
   const fim = args.end_line == null ? total : Math.floor(Number(args.end_line));
   if (Number.isFinite(ini) && ini > total) return `Erro: start_line (${ini}) passa do fim do arquivo, que tem ${total} linhas.`;
   if (!Number.isFinite(ini) || !Number.isFinite(fim) || ini < 1 || fim < ini) {
-    return `Erro: intervalo inválido (start_line=${args.start_line}, end_line=${args.end_line}). Use inteiros com 1 <= start_line <= end_line.`;
+    // v0.92.0: só o que veio (um end_line ausente aparecia como "end_line=undefined"), curto
+    const mostrar = (v) => String(v).slice(0, 40);
+    const veio = [args.start_line != null ? `start_line=${mostrar(args.start_line)}` : '', args.end_line != null ? `end_line=${mostrar(args.end_line)}` : ''].filter(Boolean).join(', ');
+    return `Erro: intervalo inválido (${veio}). Use inteiros com 1 <= start_line <= end_line.`;
   }
   const ate = Math.min(fim, total);
   const largura = String(ate).length;

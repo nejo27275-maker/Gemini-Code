@@ -17,6 +17,8 @@
   --errado-texto: #7f1d1d;
   --errado-borda: #dc2626;
   --dificil-borda: #d97706;
+  --quase-fundo: #fef3c7;
+  --quase-texto: #78350f;
   --aviso-fundo: #fff7d6;
   --aviso-borda: #f2c94c;
   --sombra: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 18px rgba(15, 23, 42, 0.08);
@@ -42,6 +44,8 @@
     --errado-texto: #fee2e2;
     --errado-borda: #f87171;
     --dificil-borda: #fbbf24;
+    --quase-fundo: #451a03;
+    --quase-texto: #fde68a;
     --aviso-fundo: #2c2408;
     --aviso-borda: #a16207;
     --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -172,8 +176,8 @@ details > summary { cursor: pointer; min-height: 32px; font-weight: 600; padding
 /* ---- a revisão */
 .revisao { display: flex; flex-direction: column; gap: 12px; }
 .revisao-topo { display: flex; align-items: center; gap: 10px; }
-.rev-progresso { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.revisao-topo .botao { margin-left: auto; }
+.rev-progresso { margin: 0 auto 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+#btn-ouvir-cartao[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
 .barra { height: 8px; border-radius: 999px; background: var(--superficie-2); overflow: hidden; }
 .barra-trecho { height: 100%; width: 0; background: var(--acento); border-radius: 999px; }
 .flashcard {
@@ -194,6 +198,30 @@ details > summary { cursor: pointer; min-height: 32px; font-weight: 600; padding
 .nota.errei { border-color: var(--errado-borda); }
 .nota.dificil { border-color: var(--dificil-borda); }
 .nota.acertei { border-color: var(--certo-borda); }
+/* v0.92.0: responder antes de virar. A nota sugerida ganha um anel E a palavra "sugerida" (nunca só a cor) */
+.nota.sugerida { box-shadow: 0 0 0 3px var(--acento); }
+.nota-sugerida { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texto); }
+.rev-resposta { display: flex; flex-direction: column; gap: 4px; }
+.rev-resposta-rotulo { font-size: 13px; color: var(--texto-2); }
+.rev-resposta-linha { display: flex; gap: 8px; }
+.rev-resposta-linha input {
+  flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 12px;
+  background: var(--superficie); font-size: 17px; color: var(--texto);
+}
+.rev-resposta-linha input:focus-visible { outline: 3px solid var(--acento); outline-offset: 1px; }
+.rev-resposta-linha .botao.icone { min-height: 44px; flex: none; }
+.rev-resposta .explica.pequeno, .rev-resposta .erro { margin: 0; }
+#btn-ditar-resposta[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+.rev-conferencia { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rev-sua { margin: 0; font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; }
+.rev-sua-rotulo { color: var(--texto-2); }
+.rev-veredito {
+  margin: 0; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--borda); background: var(--superficie-2);
+  color: var(--texto); font-size: 15px; font-weight: 600; overflow-wrap: anywhere;
+}
+.rev-veredito.igual { background: var(--certo-fundo); border-color: var(--certo-borda); color: var(--certo-texto); }
+.rev-veredito.quase { background: var(--quase-fundo); border-color: var(--dificil-borda); color: var(--quase-texto); }
+.rev-veredito.diferente { background: var(--errado-fundo); border-color: var(--errado-borda); color: var(--errado-texto); }
 
 /* ---- o quiz */
 .quiz-titulo { margin: 0 0 4px; font-size: 14px; font-weight: 700; color: var(--texto-2); text-transform: uppercase; letter-spacing: 0.04em; overflow-wrap: anywhere; }

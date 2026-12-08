@@ -105,7 +105,7 @@ function lerSubagentesDe(dir, origem) {
     const meta = {};
     for (const linha of m[1].split(/\r?\n/)) { const i = linha.indexOf(':'); if (i > 0) meta[linha.slice(0, i).trim().toLowerCase()] = linha.slice(i + 1).trim(); }
     const nome = String(meta.name || path.basename(arq, '.md')).toLowerCase();
-    if (!/^[a-z0-9][a-z0-9_-]{0,30}$/.test(nome) || TIPOS[nome] || !m[2].trim()) continue;
+    if (!/^[a-z0-9][a-z0-9_-]{0,30}$/.test(nome) || Object.prototype.hasOwnProperty.call(TIPOS, nome) || !m[2].trim()) continue;
     const tools = (meta.tools ? meta.tools.split(/[,\s]+/).filter(Boolean) : SO_LEITURA).filter((t) => !PROIBIDAS.has(t));
     out[nome] = {
       descricao: `${meta.description || 'subagente do usuário'} (${origem})`,
@@ -187,8 +187,9 @@ async function execute(name, args = {}, opts = {}) {
   }
   const nomeTipo = args.type || 'explorador';
   const tipos = todosOsTipos();
-  const tipo = tipos[nomeTipo];
-  if (!tipo) return `Erro: tipo de subagente desconhecido: "${nomeTipo}". Use: ${Object.keys(tipos).join(', ')}.`;
+  // v0.92.0: só um tipo DA lista ("__proto__" e "constructor" vinham do Object e o subagente quebrava com TypeError)
+  const tipo = typeof nomeTipo === 'string' && Object.prototype.hasOwnProperty.call(tipos, nomeTipo) ? tipos[nomeTipo] : null;
+  if (!tipo) return `Erro: tipo de subagente desconhecido: "${typeof nomeTipo === 'string' ? nomeTipo.slice(0, 40) : typeof nomeTipo}". Use: ${Object.keys(tipos).join(', ')}.`;
   if (profundidadeAtual() >= MAX_PROFUNDIDADE) {
     return 'Erro: um subagente não pode criar outro subagente. Faça o trabalho você mesmo.';
   }

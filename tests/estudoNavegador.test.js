@@ -781,3 +781,203 @@ test('estudo no navegador: o botão Estudo do chat leva o tutor no nível escolh
   assert.equal(N.lerGuardado(await js(nav, `localStorage.getItem(${q(N.CHAVE_LOCAL)})`)).estado.aberto, undefined);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+// v0.92.0: a voz falsa (o Chromium do teste não tem microfone nem voz): um reconhecimento que o teste comanda, o
+// microfone que o teste solta quando quer e a fala anotada (nada toca de verdade)
+const VOZ_FALSA = 'window.__reconhecedores = []; window.__falas = []; window.__cancelados = 0; window.__estadoMic = "granted"; '
+  + 'if (navigator.permissions) navigator.permissions.query = async () => ({ state: window.__estadoMic }); '
+  + 'if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => new Promise((ok) => { window.__soltarMic = () => ok({ getTracks: () => [] }); }); '
+  + 'class __Reconhecimento { constructor() { this.parado = ""; window.__reconhecedores.push(this); } '
+  + 'start() { setTimeout(() => this.onstart && this.onstart(), 0); } '
+  + 'stop() { this.parado = "stop"; setTimeout(() => this.onend && this.onend(), 0); } '
+  + 'abort() { this.parado = "abort"; setTimeout(() => { if (this.onerror) this.onerror({ error: "aborted" }); if (this.onend) this.onend(); }, 0); } } '
+  + 'window.SpeechRecognition = __Reconhecimento; window.webkitSpeechRecognition = __Reconhecimento; '
+  + 'speechSynthesis.speak = (u) => { window.__falas.push(u.text); window.__ultimaFala = u; }; '
+  + 'speechSynthesis.cancel = () => { window.__cancelados++; };';
+/** O reconhecedor n "ouve": cada parte é [texto, final?] (a lista inteira, como o Chrome manda). */
+const reconhecer = (nav, n, partes) => js(nav, `window.__reconhecedores[${n}].onresult({ resultIndex: 0, results: ${q(partes)}.map(([t, f]) => Object.assign([{ transcript: t }], { isFinal: f })) })`);
+const pressionado = (nav, id) => js(nav, `document.getElementById(${q(id)}).getAttribute("aria-pressed")`);
+/** As notas sugeridas: a marca (a classe) e a palavra "sugerida" sempre juntas. */
+const sugeridas = (nav) => js(nav, `(() => {
+  const b = [...document.querySelectorAll("#rev-notas .nota")];
+  const marcadas = b.filter((x) => x.classList.contains("sugerida")).map((x) => x.id);
+  const escritas = b.filter((x) => !x.querySelector(".nota-sugerida").hidden).map((x) => x.id);
+  if (marcadas.join() !== escritas.join()) throw new Error("a marca e a palavra não batem: " + marcadas + " / " + escritas);
+  return marcadas;
+})()`);
+const noCampo = (nav) => js(nav, 'document.getElementById("rev-resposta").value');
+
+test('estudo no navegador (v0.92.0): responder antes de virar — digitar e Enter, a comparação e a nota sugerida (a nota é da pessoa), o tutor só depois de virar, falar a resposta e ouvir o cartão', { skip: pular, timeout: 180000 }, async (t) => {
+  const pedidos = [];
+  const s = await subir(t, {
+    conversar: async (txt, op) => {
+      pedidos.push(txt);
+      op.onText('Certo.');
+      return resposta('Certo.')(txt, op);
+    },
+  });
+  const nav = await abrir(s.endereco('/estudo'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'Boolean(window.__estudo)');
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: VOZ_FALSA });
+  await recarregar(nav);
+  assert.deepEqual(await js(nav, 'window.__reconhecedores'), [], 'a voz falsa entrou antes da página');
+  await js(nav, `window.__estudo.usar(${JSON.stringify(CAPITAIS)})`);
+  const inicio = agenda((await estado(nav)).baralhos[0]);
+  await clicar(nav, 'btn-revisar-tudo');
+  await esperar(nav, '!document.getElementById("vista-revisao").hidden && document.getElementById("rev-frente").textContent === "França"');
+  assert.equal(await oculto(nav, 'rev-resposta-caixa'), false, 'antes de virar, o campo da resposta');
+  assert.equal(await oculto(nav, 'btn-ditar-resposta'), false, 'com reconhecimento de voz, o microfone');
+  assert.equal(await oculto(nav, 'btn-ouvir-cartao'), false, 'com a voz do aparelho, o "Ouvir"');
+  assert.equal(await js(nav, 'document.getElementById("btn-ouvir-cartao").getAttribute("aria-label")'), 'Ouvir a pergunta');
+  assert.equal(await oculto(nav, 'rev-conferencia'), true);
+
+  // no campo, as teclas escrevem: o "1" e o espaço não dão nota nem viram o cartão
+  await js(nav, 'document.getElementById("rev-resposta").focus()');
+  for (const k of '1 ') await tecla(nav, k);
+  assert.equal(await noCampo(nav), '1 ');
+  assert.equal(await oculto(nav, 'rev-notas'), true, 'no campo, "1" e espaço são texto');
+  await valor(nav, 'rev-resposta', '');
+  for (const k of 'paris') await tecla(nav, k);
+  assert.equal(await noCampo(nav), 'paris');
+  // a dica antes de virar: o que ela escreveu NÃO vai para o tutor (antes de virar, ele só dá dicas)
+  await clicar(nav, 'btn-dica');
+  await esperar(nav, '!window.__estudo.est.iaOcupada && document.querySelectorAll("#ia-lista .ia-msg.voce").length === 1');
+  assert.match(pedidos.at(-1), /Ela AINDA NÃO virou o cartão/);
+  assert.ok(!/Antes de virar|"paris"/.test(pedidos.at(-1)), 'antes de virar, a resposta dela fica na página');
+
+  // Enter no campo: vira, compara e sugere "Acertei"; a agenda só muda com a nota que ela der
+  await js(nav, 'document.getElementById("rev-resposta").focus()');
+  await tecla(nav, 'Enter');
+  await esperar(nav, '!document.getElementById("rev-notas").hidden');
+  assert.equal(await oculto(nav, 'rev-resposta-caixa'), true);
+  assert.equal(await oculto(nav, 'rev-conferencia'), false);
+  assert.equal(await texto(nav, 'rev-sua-resposta'), 'paris');
+  assert.equal(await texto(nav, 'rev-veredito'), 'Certo: igual à resposta do cartão (sem contar acentos, maiúsculas e pontuação).');
+  assert.equal(await js(nav, 'document.getElementById("rev-veredito").className'), 'rev-veredito igual');
+  assert.deepEqual(await sugeridas(nav), ['btn-acertei']);
+  assert.equal(await texto(nav, 'anuncio'), 'Resposta: Paris. Certo: igual à resposta do cartão (sem contar acentos, maiúsculas e pontuação). Nota sugerida: Acertei.');
+  assert.equal(await js(nav, 'document.activeElement.id'), 'flashcard', 'virado, o foco vai para o cartão (1, 2 e 3 dão a nota)');
+  assert.equal(await js(nav, 'document.getElementById("btn-ouvir-cartao").getAttribute("aria-label")'), 'Ouvir a resposta');
+  assert.deepEqual(agenda((await estado(nav)).baralhos[0]), inicio, 'sugerir não é dar a nota');
+  // depois de virar, o tutor recebe a resposta dela e a comparação (como dado)
+  await clicar(nav, 'btn-dica');
+  await esperar(nav, '!window.__estudo.est.iaOcupada && document.querySelectorAll("#ia-lista .ia-msg.voce").length === 2');
+  assert.match(pedidos.at(-1), /^Me explique a resposta deste cartão/);
+  assert.ok(pedidos.at(-1).includes('Antes de virar, ela respondeu "paris" (a comparação automática da página: igual; ela é quem dá a nota).'));
+  await tecla(nav, '3');
+
+  // quem respondeu no campo continua nele: o próximo cartão vem com o campo vazio e com o foco
+  await esperar(nav, 'document.getElementById("rev-frente").textContent === "Itália" && !document.getElementById("btn-virar").hidden');
+  assert.equal(await js(nav, 'document.activeElement.id'), 'rev-resposta');
+  assert.equal(await noCampo(nav), '');
+  assert.equal(await oculto(nav, 'rev-conferencia'), true);
+  assert.deepEqual(await sugeridas(nav), [], 'a sugestão era do cartão anterior');
+  assert.deepEqual(agenda((await estado(nav)).baralhos[0])[0], { frente: 'França', caixa: 2, proxima: dia(2), acertos: 1, erros: 0 });
+  // um erro de digitação: "quase", sugere "Difícil"; ela dá "Errei" e vale a dela
+  for (const k of 'Rma') await tecla(nav, k);
+  await tecla(nav, 'Enter');
+  await esperar(nav, '!document.getElementById("rev-notas").hidden');
+  assert.equal(await texto(nav, 'rev-veredito'), 'Quase: uma letra de diferença da resposta do cartão.');
+  assert.equal(await js(nav, 'document.getElementById("rev-veredito").className'), 'rev-veredito quase');
+  assert.deepEqual(await sugeridas(nav), ['btn-dificil']);
+  await tecla(nav, '1');
+  await esperar(nav, 'document.getElementById("rev-frente").textContent === "Japão" && !document.getElementById("btn-virar").hidden');
+  let italia = (await estado(nav)).baralhos[0].cartoes.find((c) => c.frente === 'Itália');
+  assert.deepEqual([italia.acertos, italia.erros], [0, 1], 'a nota é a que ela deu ("Errei"), não a sugerida');
+
+  // falar a resposta: o reconhecedor recusa (o site já tem o microfone) — a mensagem certa, o campo como estava
+  assert.equal(await js(nav, 'document.activeElement.id'), 'rev-resposta');
+  await clicar(nav, 'btn-ditar-resposta');
+  await esperar(nav, 'window.__reconhecedores.length === 1 && document.getElementById("btn-ditar-resposta").getAttribute("aria-pressed") === "true"');
+  assert.equal(await js(nav, 'window.__reconhecedores[0].lang'), 'pt-BR');
+  await reconhecer(nav, 0, [['tóqui', false]]);
+  assert.equal(await noCampo(nav), 'tóqui', 'o que está sendo ouvido aparece no campo');
+  await js(nav, 'window.__reconhecedores[0].onerror({ error: "not-allowed" }); window.__reconhecedores[0].onend()');
+  assert.match(await texto(nav, 'rev-resposta-aviso'), /^O reconhecimento de voz recusou: /);
+  assert.equal(await oculto(nav, 'rev-resposta-aviso'), false);
+  assert.equal(await noCampo(nav), '', 'nada ouvido de certo: o campo volta ao que era');
+  assert.equal(await pressionado(nav, 'btn-ditar-resposta'), 'false');
+  assert.equal(await oculto(nav, 'rev-notas'), true, 'não virou');
+  // de novo: ouviu "Tóquio" de certo, o fim da fala vira o cartão sozinho (como um Enter)
+  await clicar(nav, 'btn-ditar-resposta');
+  await esperar(nav, 'window.__reconhecedores.length === 2 && document.getElementById("btn-ditar-resposta").getAttribute("aria-pressed") === "true"');
+  assert.equal(await oculto(nav, 'rev-resposta-aviso'), true, 'tentar de novo tira o aviso');
+  await reconhecer(nav, 1, [['Tóquio', true]]);
+  await js(nav, 'window.__reconhecedores[1].onend()');
+  await esperar(nav, '!document.getElementById("rev-notas").hidden');
+  assert.equal(await texto(nav, 'rev-sua-resposta'), 'Tóquio');
+  assert.equal(await texto(nav, 'rev-veredito'), 'Certo: igual à resposta do cartão.');
+  assert.deepEqual(await sugeridas(nav), ['btn-acertei']);
+
+  // ouvir: a resposta (virado); tocar de novo para; dar a nota cala a voz; o fim atrasado de uma fala velha não
+  // mexe no botão da fala de agora
+  await clicar(nav, 'btn-ouvir-cartao');
+  assert.equal(await js(nav, 'window.__falas.at(-1)'), 'Tóquio');
+  assert.equal(await pressionado(nav, 'btn-ouvir-cartao'), 'true');
+  await js(nav, 'window.__ultimaFala.dispatchEvent(new Event("end"))');
+  assert.equal(await pressionado(nav, 'btn-ouvir-cartao'), 'false', 'acabou de falar');
+  await clicar(nav, 'btn-ouvir-cartao');
+  assert.equal(await pressionado(nav, 'btn-ouvir-cartao'), 'true');
+  await js(nav, 'window.__falaVelha = window.__ultimaFala');
+  const cancelados = await js(nav, 'window.__cancelados');
+  await tecla(nav, '2');
+  await esperar(nav, 'document.getElementById("rev-frente").textContent === "Alemanha" && !document.getElementById("btn-virar").hidden');
+  assert.equal(await js(nav, 'window.__cancelados'), cancelados + 1, 'a nota cala a voz');
+  assert.equal(await pressionado(nav, 'btn-ouvir-cartao'), 'false');
+  await clicar(nav, 'btn-ouvir-cartao');
+  assert.equal(await js(nav, 'window.__falas.at(-1)'), 'Alemanha', 'antes de virar, a pergunta');
+  await js(nav, 'window.__falaVelha.dispatchEvent(new Event("end"))');
+  assert.equal(await pressionado(nav, 'btn-ouvir-cartao'), 'true', 'a fala velha não manda na de agora');
+  await clicar(nav, 'btn-ouvir-cartao');
+  assert.equal(await pressionado(nav, 'btn-ouvir-cartao'), 'false', 'tocar de novo para de falar');
+
+  // virar no meio da fala: para de ouvir, e vale o que ela está vendo no campo
+  await clicar(nav, 'btn-ditar-resposta');
+  await esperar(nav, 'window.__reconhecedores.length === 3 && document.getElementById("btn-ditar-resposta").getAttribute("aria-pressed") === "true"');
+  await reconhecer(nav, 2, [['Berlim', false]]);
+  await clicar(nav, 'btn-virar');
+  await esperar(nav, '!document.getElementById("rev-notas").hidden');
+  assert.equal(await js(nav, 'window.__reconhecedores[2].parado'), 'abort', 'virar para de ouvir');
+  assert.equal(await pressionado(nav, 'btn-ditar-resposta'), 'false');
+  assert.equal(await texto(nav, 'rev-sua-resposta'), 'Berlim');
+  assert.equal(await texto(nav, 'rev-veredito'), 'Certo: igual à resposta do cartão.');
+  await tecla(nav, '3');
+
+  // o errado volta no fim; o microfone pedido (ainda sem resposta) e ela vira sem responder: ao chegar a permissão,
+  // ele não começa a ouvir (o cartão já virou), e virar sem resposta não compara nada
+  await esperar(nav, 'document.getElementById("rev-frente").textContent === "Itália" && !document.getElementById("btn-virar").hidden');
+  assert.equal(await texto(nav, 'rev-progresso'), '5 de 5');
+  assert.equal(await js(nav, 'document.activeElement.id'), 'rev-resposta');
+  await js(nav, 'window.__estadoMic = "prompt"; window.__soltarMic = null');
+  await clicar(nav, 'btn-ditar-resposta');
+  await esperar(nav, 'typeof window.__soltarMic === "function"');
+  await tecla(nav, 'Enter');
+  await esperar(nav, '!document.getElementById("rev-notas").hidden');
+  await js(nav, 'window.__soltarMic()');
+  await new Promise((r) => setTimeout(r, 700)); // o pedido do microfone espera 300 ms depois de soltar
+  assert.equal(await js(nav, 'window.__reconhecedores.length'), 3, 'o cartão virou enquanto pedia o microfone: não ouve');
+  assert.equal(await pressionado(nav, 'btn-ditar-resposta'), 'false');
+  assert.equal(await oculto(nav, 'rev-conferencia'), true, 'sem resposta, nada para comparar');
+  assert.deepEqual(await sugeridas(nav), []);
+  assert.equal(await texto(nav, 'anuncio'), 'Resposta: Roma');
+  await tecla(nav, '3');
+  await esperar(nav, '!document.getElementById("vista-fim-revisao").hidden');
+
+  // desfazer a última nota: o cartão volta virado, sem a comparação e sem o campo
+  await comCtrl(nav, 'z');
+  await esperar(nav, '!document.getElementById("vista-revisao").hidden && !document.getElementById("rev-notas").hidden');
+  assert.equal(await texto(nav, 'rev-frente'), 'Itália');
+  assert.equal(await oculto(nav, 'rev-resposta-caixa'), true);
+  assert.equal(await oculto(nav, 'rev-conferencia'), true);
+  assert.deepEqual(await sugeridas(nav), []);
+  const fim = agenda((await estado(nav)).baralhos[0]);
+  assert.deepEqual([fim[0], fim[2], fim[3]], [
+    { frente: 'França', caixa: 2, proxima: dia(2), acertos: 1, erros: 0 },
+    { frente: 'Japão', caixa: 1, proxima: dia(1), acertos: 1, erros: 0 },
+    { frente: 'Alemanha', caixa: 2, proxima: dia(2), acertos: 1, erros: 0 },
+  ], 'cada cartão com a nota que ela deu');
+  italia = (await estado(nav)).baralhos[0].cartoes.find((c) => c.frente === 'Itália');
+  assert.deepEqual([italia.acertos, italia.erros], [0, 1], 'desfeito o último "Acertei", fica o "Errei"');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});

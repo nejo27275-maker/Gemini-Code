@@ -19,9 +19,13 @@
   const MINUTO = /^(min|mins|minuto|minutos|minute|minutes)$/;
   const HORA = /^(h|hora|horas|hour|hours)$/;
 
+  // v0.92.0: só texto ou número viram texto: String() de um objeto vindo de fora ({"toString":1}) quebrava com o erro
+  // interno do V8
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+
   /** "Chuva FORTE, com trovões!" -> "chuva forte com trovoes": sem acento e minúsculo; o número "2,5" vira "2.5". */
   function normalizar(texto) {
-    return String(texto || '').slice(0, MAX_TEXTO).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    return comoTexto(texto).slice(0, MAX_TEXTO).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/(\d),(\d)/g, '$1.$2')
       .replace(/[^a-z0-9.]+/g, ' ')
       .replace(/(^|[^0-9])\.+/g, '$1 ')
@@ -144,7 +148,7 @@
       if (contexto || acidente || escala) return { tom: nome + acidente, escala };
     }
     // letras: o texto original (a maiúscula importa: "E" no começo da frase é "e", não Mi)
-    const texto = String(original || '').slice(0, MAX_TEXTO);
+    const texto = comoTexto(original).slice(0, MAX_TEXTO);
     const re = /(^|[\s,(])([A-G])(#|\u266f|b|\u266d)?(m(?![a-zà-ú])|min(?![a-zà-ú])|maj(?![a-zà-ú]))?(?=$|[\s,.;:!?)])/g;
     let m;
     while ((m = re.exec(texto))) {

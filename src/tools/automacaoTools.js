@@ -16,6 +16,8 @@ const SAIDAS = Object.freeze({
   http: 'status (0 = não respondeu), ok (true/false), ms, texto, erro e, se a resposta for JSON, json (use {{no.json.caminho.0}}, ex.: {{tempo.json.daily.temperature_2m_max.0}})',
   condicao: 'valor, resultado', agente: 'texto', biblia: 'referencia, texto', antivirus: 'perigo, atencao, total, resumo',
   adb: 'texto', registrar: 'texto',
+  // v0.92.0: faltava o "Meu dia" (v0.69.0) e a lista dizia "Saída: undefined."
+  google: 'texto, eventos, tarefas, naoLidos (só o número de e-mails não lidos)',
 });
 
 const declarations = [
@@ -59,7 +61,11 @@ function lerFluxo(a) {
   if (typeof a.fluxo_json !== 'string' || !a.fluxo_json.trim()) throw new Error('"fluxo_json" precisa da automação em JSON');
   if (a.fluxo_json.length > 100000) throw new Error('a automação passa de 100 mil letras');
   let bruto;
-  try { bruto = JSON.parse(a.fluxo_json); } catch (e) { throw new Error(`o JSON da automação não abre (${limpar(e.message, 120)})`, { cause: e }); }
+  // v0.92.0: o motivo em português e só a posição (era o texto cru do V8, em inglês e com um pedaço do que veio)
+  try { bruto = JSON.parse(a.fluxo_json); } catch (e) {
+    const pos = String(e && e.message).match(/position (\d+)/);
+    throw new Error(`o JSON da automação não abre${pos ? ` (perto do caractere ${Number(pos[1]) + 1})` : ''}: confira as aspas duplas, as vírgulas e as chaves`, { cause: e });
+  }
   return deps.fluxos().validarFluxo(bruto);
 }
 

@@ -133,10 +133,56 @@ navegador: com o app instalado, até com o gemini-code desligado. Só o tutor pr
   diz quantos cartões têm o que você procurou. Abrir outro baralho começa sem busca, e um cartão que você escreve ou
   cola aparece em cima mesmo com uma busca aberta (ela se limpa sozinha); editar um cartão mantém a busca. Nada sai do
   aparelho.
+- **Responder antes de virar** (v0.92.0): embaixo da pergunta fica o campo **Responder antes de virar (se quiser)**.
+  Escreva a resposta e aperte Enter, ou toque no microfone e fale. O cartão vira e a página compara a sua resposta com
+  a do cartão (`conferirResposta`, no núcleo).
+  - **O que a comparação ignora:** acento, maiúscula, pontuação, o artigo do começo ("a", "o", "the"...) e espaço a
+    mais.
+  - **O que ela entende:**
+    - vírgula ou ponto nos números ("3,14" é "3.14", "1.500" é "1500", ",5" é "0,5");
+    - expoente e índice escritos de outro jeito ("H2O" é "H₂O", "x^2" é "x²");
+    - o que está entre parênteses e o que vem depois de um travessão ("Lisboa — a capital") como explicação: "Lisboa"
+      basta. Com só um número depois ("1914 – 1918"), é um intervalo, e vale inteiro;
+    - as alternativas de uma resposta curta, entre palavras: "Paris ou Roma", "H2O / água";
+    - os itens de uma lista em qualquer ordem: "Lisboa e Porto" é "Porto; Lisboa";
+    - "c" e "e" para certo e errado, "v" e "f" para verdadeiro e falso.
+  - **O que ela NÃO separa:**
+    - ";", a vírgula e um item por linha são partes da resposta: um item só é **em parte**;
+    - numa conta, o "ou" junta as soluções ("x = 2 ou x = -2" pede as duas) e "1 / 2" é uma fração;
+    - numa frase longa, o "ou" é da frase.
+  - **Os resultados:**
+    - **Certo** sugere **Acertei**;
+    - **Quase** (um erro de digitação: uma letra trocada, sobrando, faltando ou duas invertidas, até 3 numa resposta
+      maior) sugere **Difícil**;
+    - **Diferente** sugere **Errei**;
+    - **Em parte** não sugere nota: a sua tem a do cartão e mais coisas, é só um pedaço dela, ou algumas palavras batem
+      ("Pedro Segundo" e "Dom Pedro II");
+    - numa resposta longa (mais de 12 palavras ou 80 letras), a página diz para **comparar você mesmo**.
+
+    Um número diferente nunca é "quase" nem "em parte": 1998 não é 1999, e 10² não é 102.
+  - **A nota é sempre sua:** a página só marca a sugerida, com um anel e a palavra "sugerida" (nunca só a cor). A agenda
+    não muda até você escolher. Se você disse o mesmo com outras palavras, dê a nota que achar justa.
+  - **O campo é opcional:** com ele vazio, Enter (ou espaço fora dele) vira o cartão como antes. Quem respondeu no campo
+    continua nele no próximo cartão: no celular, o teclado não fecha a cada cartão. Dentro do campo, "1", "2", "3" e o
+    espaço são texto, não nota.
+  - **Falar a resposta:** o botão do microfone usa o reconhecimento de voz do próprio navegador. Sem ele, o botão nem
+    aparece.
+    - A página não manda a sua voz a lugar nenhum: quem ouve é o navegador. No Chrome, esse reconhecimento usa a
+      internet (o serviço do próprio navegador, como no chat).
+    - A página pede o microfone e o solta na hora.
+    - O que está sendo ouvido aparece no campo, e o cartão vira sozinho no fim da fala.
+    - Se nada for ouvido de certo (um erro, o silêncio), o campo volta ao que era. Se você virar no meio da fala, vale
+      o que está no campo.
+    - Um cartão que você virou enquanto o microfone era pedido não começa a ouvir.
+  - **Ouvir:** lê a pergunta (antes de virar) ou a resposta (depois) com as vozes do sistema, pelo navegador. Tocar
+    de novo para, e dar a nota também.
+  - **O tutor:** só depois de virar ele recebe o que você respondeu e o resultado da comparação, para explicar a partir
+    da sua resposta. Antes de virar, a sua resposta fica na página, e ele só dá dicas. O servidor e a versão web
+    conferem isso de novo (`validarContexto` só aceita a resposta com o cartão virado, em uma linha, até 300 letras).
 - **Pedir uma dica ao tutor:** antes de você virar o cartão, ele dá uma dica sem dizer a resposta. Depois de virar, ele
   explica um jeito fácil de lembrar.
-- **Atalhos:** espaço ou Enter vira o cartão; 1, 2 e 3 dão a nota; Ctrl+Z (Cmd+Z no Mac) desfaz a última nota. Eles nunca
-  valem dentro de um campo (lá, o Ctrl+Z é do campo).
+- **Atalhos:** espaço ou Enter vira o cartão (no campo da resposta, Enter vira e compara); 1, 2 e 3 dão a nota; Ctrl+Z
+  (Cmd+Z no Mac) desfaz a última nota. Eles nunca valem dentro de um campo (lá, o Ctrl+Z é do campo).
 
 ### Quiz
 

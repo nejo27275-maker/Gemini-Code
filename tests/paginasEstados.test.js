@@ -167,6 +167,27 @@ const ESTADOS = [
     await ses.js(clicar('#btn-virar'));
     await ses.esperar('!document.getElementById("rev-notas").hidden');
   }],
+  // v0.92.0: responder antes de virar — o campo com a resposta escrita (o microfone e o "Ouvir" ao lado) e, virado, a
+  // comparação ("quase", nas cores dela) com a nota sugerida marcada
+  ['/estudo', 'a revisão antes de virar, com a resposta escrita', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#btn-revisar-tudo'));
+    await ses.esperar('!document.getElementById("vista-revisao").hidden && !document.getElementById("rev-resposta-caixa").hidden');
+    await ses.js(`(() => { const el = document.getElementById('rev-resposta'); el.value = 'inércia'; el.focus(); })()`);
+  }],
+  ['/estudo', 'a resposta conferida antes de virar, com a nota sugerida', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#btn-revisar-tudo'));
+    await ses.esperar('!document.getElementById("vista-revisao").hidden');
+    await ses.js(clicar('#btn-virar'));
+    await ses.esperar('!document.getElementById("rev-notas").hidden');
+    await ses.js(clicar('#btn-acertei'));
+    await ses.esperar('document.getElementById("rev-frente").textContent === "Unidade de força no SI" && !document.getElementById("btn-virar").hidden');
+    await ses.js(`(() => { document.getElementById('rev-resposta').value = 'nweton'; document.getElementById('btn-virar').click(); })()`);
+    await ses.esperar('!document.getElementById("rev-conferencia").hidden && document.getElementById("rev-veredito").classList.contains("quase") && document.getElementById("btn-dificil").classList.contains("sugerida")');
+  }],
   // v0.91.0: um baralho aberto com a busca achando (o trecho marcado nos dois temas) e o "Treinar os que mais erro"
   ['/estudo', 'a busca nos cartões, com o achado marcado', async (ses) => {
     await ses.esperar('Boolean(window.__estudo)');

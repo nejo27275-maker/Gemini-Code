@@ -69,9 +69,11 @@ function validarCliente({ id, segredo } = {}) {
 /** Os serviços pedidos ("gmail,agenda") -> a lista conferida (sem nada pedido: os do PADRAO, sem o Drive). */
 function lerServicos(valor) {
   if (valor === undefined || valor === null || valor === '') return [...PADRAO];
-  const lista = (Array.isArray(valor) ? valor : String(valor).split(/[\s,]+/)).map((s) => String(s).trim().toLowerCase()).filter(Boolean);
-  const fora = lista.filter((s) => !ESCOPOS[s]);
-  if (fora.length) throw new Error(`serviço desconhecido: ${fora.join(', ')} (use ${Object.keys(ESCOPOS).join(', ')}).`);
+  // v0.92.0: só texto e só um serviço DA tabela ("constructor" vinha do Object e virava um escopo pedido ao Google)
+  const comoTexto = (v) => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '?');
+  const lista = (Array.isArray(valor) ? valor : comoTexto(valor).split(/[\s,]+/)).map((s) => comoTexto(s).trim().toLowerCase()).filter(Boolean);
+  const fora = lista.filter((s) => !Object.prototype.hasOwnProperty.call(ESCOPOS, s));
+  if (fora.length) throw new Error(`serviço desconhecido: ${fora.map((s) => s.slice(0, 30)).join(', ')} (use ${Object.keys(ESCOPOS).join(', ')}).`);
   return [...new Set(lista)];
 }
 

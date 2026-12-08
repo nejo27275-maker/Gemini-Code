@@ -31,7 +31,9 @@ const SETTERS = {
 /** @returns {string|null} texto para mostrar, ou null se `sub` não é daqui. */
 function aplicar(sub, args, saveConfig) {
   const a = Array.isArray(args) ? args : [];
-  if (SETTERS[sub]) {
+  // v0.92.0: só um comando DA tabela: "config toString x" vinha do Object, gravava "undefined": "x" no config.json e
+  // quebrava ("s.ok is not a function"); "config constructor" respondia "Uso: undefined"
+  if (typeof sub === 'string' && Object.prototype.hasOwnProperty.call(SETTERS, sub)) {
     const s = SETTERS[sub];
     if (!a[0] || (sub === 'set-llamacpp-path' && (a[0].includes('\0') || /[\r\n]/.test(a[0])))) return `Uso: ${s.uso}`;
     if (s.url && !urlValida(a[0])) return `Endereço inválido: "${a[0]}" (precisa começar com http:// ou https://).\nUso: ${s.uso}`;

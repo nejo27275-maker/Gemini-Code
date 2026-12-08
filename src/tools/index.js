@@ -159,7 +159,7 @@ const CAMPOS_DE_CAMINHO = ['path', 'cwd', 'arquivo', 'pasta', 'destino'];
 // Um número num campo de texto passa (a idade "12", um telefone sem aspas), uma lista também (os lances do xadrez), um
 // campo sim/não fica com a ferramenta (cada uma lê "sim" do jeito dela), e um campo "..._json" que veio como objeto
 // vira o JSON dele (a IA mandou a automação pronta em vez do texto).
-const TIPOS_SIMPLES = Object.freeze({ string: 'texto', number: 'um número', integer: 'um número inteiro', boolean: 'true ou false' });
+const TIPOS_SIMPLES = Object.freeze({ string: 'texto', number: 'um número', integer: 'um número inteiro', boolean: 'true ou false', array: 'uma lista' });
 let declaracoesNativas = null;
 function declaracaoNativa(nome) {
   if (!declaracoesNativas) {
@@ -171,6 +171,42 @@ function declaracaoNativa(nome) {
   }
   return declaracoesNativas.get(nome) || null;
 }
+// v0.92.0: o mesmo DENTRO de listas e objetos. Uma lista num campo de texto só passa com textos e números (os lances do
+// xadrez); com um objeto dentro, cada ferramenta fazia String() nele e a IA lia "[object Object]" ou o erro cru do V8
+// ("Cannot convert object to primitive value", de um {"toString":1}). Um item de uma lista de textos que veio como
+// objeto, um campo de texto dentro de um item (todos[0].content) e um objeto onde a declaração pede uma lista também.
+const tipoDeclarado = (p) => (p && typeof p.type === 'string' ? p.type.toLowerCase() : '');
+function valorComTipoErrado(campo, v, p, nivel) {
+  if (v === null || v === undefined || nivel > 8) return null;
+  const tipo = tipoDeclarado(p);
+  if (tipo === 'string' || tipo === 'number' || tipo === 'integer') {
+    if (typeof v === 'boolean') return { campo, tipo, veio: String(v) };
+    if (Array.isArray(v)) {
+      if (tipo !== 'string') return { campo, tipo, veio: 'uma lista' };
+      const dentro = v.find((x) => x !== null && typeof x === 'object');
+      return dentro === undefined ? null : { campo, tipo, veio: Array.isArray(dentro) ? 'uma lista com outra lista dentro' : 'uma lista com um objeto dentro' };
+    }
+    return typeof v === 'object' ? { campo, tipo, veio: 'um objeto' } : null;
+  }
+  if (tipo === 'array') {
+    if (!Array.isArray(v)) return typeof v === 'object' ? { campo, tipo, veio: 'um objeto' } : null;
+    if (!p.items || typeof p.items !== 'object') return null;
+    for (let i = 0; i < v.length && i < 1000; i++) {
+      const e = valorComTipoErrado(`${campo}[${i}]`, v[i], p.items, nivel + 1);
+      if (e) return e;
+    }
+    return null;
+  }
+  if (tipo === 'object' && typeof v === 'object' && !Array.isArray(v) && p.properties && typeof p.properties === 'object') {
+    for (const [k, sub] of Object.entries(p.properties)) {
+      if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
+      const e = valorComTipoErrado(`${campo}.${k}`, v[k], sub, nivel + 1);
+      if (e) return e;
+    }
+  }
+  return null;
+}
+
 /** O primeiro campo com o tipo errado ({ campo, tipo, veio }), ou null; `args` já normalizado (um objeto). */
 function campoComTipoErrado(nome, args) {
   const d = declaracaoNativa(nome);
@@ -179,16 +215,14 @@ function campoComTipoErrado(nome, args) {
   for (const [campo, p] of Object.entries(props)) {
     if (!Object.prototype.hasOwnProperty.call(args, campo)) continue;
     const v = args[campo];
-    const tipo = p && typeof p.type === 'string' ? p.type.toLowerCase() : '';
+    const tipo = tipoDeclarado(p);
+    // um campo sim/não fica com a ferramenta (cada uma lê "sim" do jeito dela)
     if (v === null || v === undefined || !Object.prototype.hasOwnProperty.call(TIPOS_SIMPLES, tipo) || tipo === 'boolean') continue;
-    let veio = null;
-    if (typeof v === 'boolean') veio = String(v);
-    else if (Array.isArray(v)) { if (tipo !== 'string') veio = 'uma lista'; } else if (typeof v === 'object') {
-      if (tipo === 'string' && /_json$/.test(campo)) {
-        try { args[campo] = JSON.stringify(v); } catch { veio = 'um objeto'; }
-      } else veio = 'um objeto';
+    if (tipo === 'string' && /_json$/.test(campo) && typeof v === 'object' && !Array.isArray(v)) {
+      try { args[campo] = JSON.stringify(v); continue; } catch { return { campo, tipo, veio: 'um objeto' }; }
     }
-    if (veio) return { campo, tipo, veio };
+    const errado = valorComTipoErrado(campo, v, p, 0);
+    if (errado) return errado;
   }
   return null;
 }

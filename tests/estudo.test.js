@@ -552,3 +552,148 @@ test('estudo: o "Treinar os que mais erro" junta até 20 cartões errados, os ma
   assert.deepEqual(E.filaDosDificeis({ cartoes: [{ id: 'a', erros: 0, acertos: 3 }] }), [], 'nenhum errado: nada para treinar');
   assert.deepEqual(E.filaDosDificeis(null), []);
 });
+
+// v0.92.0: responder antes de virar o cartão
+test('estudo: a resposta digitada antes de virar é comparada sem ligar para acento, maiúscula, pontuação ou artigo', () => {
+  const igual = (a, b) => assert.equal(E.conferirResposta(a, b).resultado, 'igual', `${a} = ${b}`);
+  igual('Mitocôndria', 'Mitocôndria');
+  igual('mitocondria', 'Mitocôndria');
+  igual('a mitocôndria', 'Mitocôndria.');
+  igual('  PARIS!  ', '"Paris"');
+  igual('paris', 'Paris (capital da França)'); // o que está entre parênteses é explicação
+  igual('guarda chuva', 'guarda-chuva');
+  igual('EUA', 'E.U.A.');
+  igual('5 cm', '5cm');
+  igual('ｐａｒｉｓ', 'Paris'); // letras largas do teclado do celular
+  igual(`Pa${ZW}ris`, `Pa${BID}ris`); // caracteres invisíveis não contam
+  // as alternativas do verso, entre palavras: " ou ", " / " e o que vem antes do travessão (o depois explica)
+  for (const v of ['Porto / Lisboa', 'Porto ou Lisboa', 'Lisboa — a capital']) igual('lisboa', v);
+  const r = E.conferirResposta('Mitocôndria', 'Mitocôndria');
+  assert.deepEqual(r, { resultado: 'igual', nota: 'acertei', texto: 'Certo: igual à resposta do cartão.' });
+  assert.match(E.conferirResposta('mitocondria', 'Mitocôndria').texto, /sem contar acentos, maiúsculas e pontuação/);
+});
+
+test('estudo: números na resposta: vírgula e ponto decimal, milhar, zero à esquerda, expoente e índice; um número diferente nunca é "quase"', () => {
+  const resultado = (a, b) => E.conferirResposta(a, b).resultado;
+  assert.equal(resultado('3,14', '3.14'), 'igual');
+  assert.equal(resultado('07', '7'), 'igual');
+  assert.equal(resultado('1500', '1.500'), 'igual');
+  assert.equal(resultado('1.000.000', '1000000'), 'igual');
+  assert.equal(resultado('3,141', '3,141'), 'igual');
+  assert.equal(resultado('0,5', '.5'), 'igual');
+  assert.equal(resultado(',5', '0,5'), 'igual');
+  assert.equal(resultado('1,000,000', '1.000.000'), 'igual', 'o milhar com vírgula, do jeito inglês');
+  assert.equal(resultado('-2', '-2'), 'igual');
+  assert.equal(resultado('x = -2', 'x=-2'), 'igual');
+  assert.equal(resultado('H2O', 'H₂O'), 'igual', 'o índice vira o número comum');
+  assert.equal(resultado('x^2', 'x²'), 'igual', 'o expoente vira ^2');
+  assert.equal(resultado('102', '10²'), 'diferente', '10² nunca é 102');
+  assert.match(E.conferirResposta('7', '07').texto, /o mesmo número/);
+  // um número diferente é outra resposta, mesmo com uma letra só de diferença
+  assert.equal(resultado('1999', '1998'), 'diferente');
+  assert.equal(resultado('2', '-2'), 'diferente');
+  assert.equal(resultado('Revolução de 1788', 'Revolução de 1789'), 'diferente');
+});
+
+test('estudo: um erro de digitação é "quase" (sugere Difícil); palavra curta, pedaço e verso longo não sugerem nota errada', () => {
+  const q = E.conferirResposta('mitocondira', 'Mitocôndria');
+  assert.deepEqual(q, { resultado: 'quase', nota: 'dificil', diferencas: 1, texto: 'Quase: uma letra de diferença da resposta do cartão.' });
+  assert.equal(E.conferirResposta('fotosintese', 'Fotossíntese').resultado, 'quase', 'uma letra a menos');
+  assert.equal(E.conferirResposta('fotosisnetse', 'Fotossíntese').resultado, 'quase', 'duas vizinhas trocadas contam como uma edição');
+  assert.equal(E.conferirResposta('dom pedro ii', 'D. Pedro II').diferencas, 2);
+  assert.equal(E.conferirResposta('sim', 'som').resultado, 'diferente', 'em palavra de até 3 letras, uma letra muda tudo');
+  assert.equal(E.conferirResposta('fotoxyntexe', 'Fotossíntese').resultado, 'diferente', 'longe demais');
+  // um pedaço do verso, ou o verso e mais coisas: a pessoa julga (nenhuma nota sugerida)
+  const pedaco = E.conferirResposta('Cabral', 'Pedro Álvares Cabral');
+  assert.equal(pedaco.resultado, 'parte');
+  assert.equal(pedaco.nota, null);
+  assert.match(pedaco.texto, /só um pedaço/);
+  const mais = E.conferirResposta('foi Pedro Álvares Cabral em 1500', 'Pedro Álvares Cabral');
+  assert.equal(mais.resultado, 'parte');
+  assert.match(mais.texto, /e mais coisas/);
+  assert.equal(E.conferirResposta('de', 'Rio de Janeiro').resultado, 'diferente', 'um pedaço de 2 letras não conta como parte');
+  // o verso longo é uma explicação: a página não diz "diferente"
+  const longo = 'A fotossíntese é o processo em que as plantas, as algas e algumas bactérias transformam a luz do sol em energia química';
+  assert.deepEqual(E.conferirResposta('luz', longo), { resultado: 'longa', nota: null, texto: 'A resposta do cartão é longa: compare você mesmo.' });
+  assert.equal(E.conferirResposta(longo.toUpperCase(), longo).resultado, 'igual', 'o verso longo inteiro, igual, ainda é igual');
+  // diferente sugere "errei", com a frase de que um sinônimo é a pessoa quem julga
+  const dif = E.conferirResposta('Rio', 'São Paulo');
+  assert.equal(dif.nota, 'errei');
+  assert.match(dif.texto, /Se você disse o mesmo com outras palavras, a nota é sua/);
+});
+
+test('estudo: partes e alternativas — um item de uma lista é "em parte", a ordem dos itens não conta, e o "ou" de uma frase longa ou de uma conta não separa respostas', () => {
+  const conf = (a, b) => E.conferirResposta(a, b);
+  // ";", a vírgula e um por linha são PARTES da resposta: um item só nunca é "Certo"
+  for (const v of ['Porto; Lisboa', 'Porto\nLisboa', 'Porto, Lisboa']) {
+    assert.deepEqual(conf('lisboa', v), { resultado: 'parte', nota: null, texto: 'Em parte: a sua resposta é só um pedaço da resposta do cartão.' }, JSON.stringify(v));
+    assert.deepEqual(conf('Lisboa e Porto', v), { resultado: 'igual', nota: 'acertei', texto: 'Certo: as mesmas palavras da resposta do cartão (sem contar a ordem).' }, JSON.stringify(v));
+  }
+  assert.equal(conf('2,3,5', '2, 3 e 5').resultado, 'igual', 'uma lista de números sem espaços');
+  assert.equal(conf('Pedro Grande', 'Pedro, o Grande').resultado, 'igual');
+  // depois do travessão vem a explicação; com só um número depois, é um intervalo e fica inteiro
+  assert.equal(conf('capital', 'Lisboa — a capital').resultado, 'parte');
+  assert.equal(conf('1914', '1914 — o assassinato do arquiduque').resultado, 'igual');
+  assert.equal(conf('1914', '1914 – 1918').resultado, 'parte', 'só o começo do intervalo');
+  assert.equal(conf('1914 a 1918', '1914 – 1918').resultado, 'igual');
+  // numa frase longa, o "ou" é da frase: metade dela não é a resposta
+  const lei = 'Um corpo fica parado ou em movimento retilíneo uniforme se a força resultante for zero (inércia).';
+  assert.equal(conf('em movimento retilíneo uniforme se a força resultante for zero', lei).resultado, 'longa');
+  // numa conta, o "ou" junta as soluções e a barra é uma fração
+  assert.equal(conf('x = 2', 'x = 2 ou x = -2').resultado, 'parte', 'uma raiz só');
+  assert.equal(conf('x = -2 ou x = 2', 'x = 2 ou x = -2').resultado, 'igual');
+  assert.equal(conf('2', '2 ou -2').nota, 'errei', 'uma raiz só não é a resposta');
+  assert.equal(conf('1', '1 / 2').resultado, 'diferente');
+  assert.equal(conf('1/2', '1 / 2').resultado, 'igual');
+  assert.equal(conf('água', 'H2O / água').resultado, 'igual', 'a barra entre palavras separa alternativas');
+  // algumas palavras batem: a página não sugere nota (a pessoa julga), a não ser que um número seja outro
+  assert.deepEqual(conf('Pedro Segundo', 'Dom Pedro II'), { resultado: 'parte', nota: null, texto: 'Em parte: algumas palavras batem com a resposta do cartão. Confira e escolha a nota.' });
+  assert.equal(conf('Revolução de 1788', 'Revolução de 1789').nota, 'errei', 'o ano é outro');
+  assert.equal(conf('de', 'Rio de Janeiro').nota, 'errei', 'uma palavra curta não conta');
+  assert.equal(conf('para', 'Para sempre').resultado, 'parte', 'um pedaço do verso ainda é "em parte"');
+  assert.equal(conf('com certeza', 'Sem dúvida').nota, 'errei', 'nenhuma palavra que diz algo em comum');
+});
+
+test('estudo: certo ou errado e verdadeiro ou falso com uma letra; nada escrito, um objeto ou um nome herdado não quebram', () => {
+  const resultado = (a, b) => E.conferirResposta(a, b).resultado;
+  assert.equal(resultado('c', 'Certo.'), 'igual');
+  assert.equal(resultado('E', 'Errado'), 'igual');
+  assert.equal(resultado('v', 'Verdadeiro'), 'igual');
+  assert.equal(resultado('falso', 'F'), 'igual');
+  assert.equal(resultado('c', 'Errado'), 'diferente');
+  for (const v of ['', '   ', ' ... ', undefined, null, 42n, { toString: 1, valueOf: 1 }, ['x'], true]) {
+    assert.deepEqual(E.conferirResposta(v, 'Paris'), { resultado: 'vazia', nota: null, texto: '' }, String(typeof v));
+  }
+  // o "constructor" escrito é só uma palavra (nunca a função herdada de uma tabela)
+  assert.equal(resultado('constructor', 'constructor'), 'igual');
+  assert.equal(resultado('constructor', 'certo'), 'diferente');
+  assert.equal(resultado('__proto__', 'x'), 'diferente');
+  for (const verso of [{ toString: 1 }, '...', '']) {
+    assert.deepEqual(E.conferirResposta('paris', verso), { resultado: 'longa', nota: null, texto: 'Compare você mesmo com a resposta do cartão.' }, 'sem verso, não há o que comparar');
+  }
+  // tamanhos: a resposta é cortada e a conta da distância para cedo
+  const t0 = Date.now();
+  const r = E.conferirResposta('a'.repeat(100000), 'b'.repeat(5000));
+  assert.ok(Date.now() - t0 < 500, 'rápido mesmo com textos enormes');
+  assert.ok(E.RESULTADOS.includes(r.resultado));
+  assert.equal(E.distancia('abc', 'abc', 2), 0);
+  assert.equal(E.distancia('ab', 'ba', 2), 1, 'vizinhas trocadas');
+  assert.equal(E.distancia('kitten', 'sitting', 5), 3);
+  assert.equal(E.distancia('a', 'abcdef', 2), 3, 'passou do teto: teto + 1');
+  for (const r2 of [E.conferirResposta('Paris', 'Paris'), E.conferirResposta('Pariz', 'Paris'), E.conferirResposta('x', 'Paris')]) {
+    assert.ok(E.RESULTADOS.includes(r2.resultado));
+    assert.ok(r2.nota === null || E.NOTAS.includes(r2.nota));
+  }
+});
+
+test('estudo: a resposta dada antes de virar vai para o tutor só com o cartão virado, limpa e cortada', () => {
+  const cartao = (extra) => E.validarContexto({ nivel: 'medio', aba: 'cartoes', cartao: { frente: 'Capital da França', verso: 'Paris', ...extra } }).cartao;
+  assert.deepEqual(cartao({ revelado: true, resposta: `Pa${BID}riz` }), { frente: 'Capital da França', verso: 'Paris', revelado: true, resposta: 'Pa riz' });
+  assert.equal(cartao({ revelado: false, resposta: 'Pariz' }).resposta, undefined, 'antes de virar, a resposta não vai (o tutor só dá dicas)');
+  assert.equal(cartao({ revelado: true, resposta: { toString: 1 } }).resposta, undefined);
+  assert.equal(cartao({ revelado: true, resposta: '   ' }).resposta, undefined);
+  assert.equal(cartao({ revelado: true, resposta: 'x'.repeat(5000) }).resposta.length, E.MAX_RESPOSTA);
+  const r = E.resumoParaIA(E.validarContexto({ nivel: 'medio', aba: 'cartoes', cartao: { frente: 'Capital da França', verso: 'Paris', revelado: true, resposta: 'Pariz' } }));
+  assert.match(r, /Antes de virar, ela respondeu "Pariz" \(a comparação automática da página: quase; ela é quem dá a nota\)/);
+  assert.doesNotMatch(E.resumoParaIA(E.validarContexto({ nivel: 'medio', aba: 'cartoes', cartao: { frente: 'a', verso: 'b', revelado: true } })), /respondeu/);
+});

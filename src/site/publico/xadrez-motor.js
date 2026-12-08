@@ -20,6 +20,11 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // v0.92.0: só texto ou número viram texto, e só número ou texto viram número: String()/Number() de um objeto vindo de
+  // fora ({"toString":1,"valueOf":1}) quebrava com o erro interno do V8
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+  const numeroDe = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+
   // ---------------------------------------------------------------------------
   // Peças e casas. Casa 0 = a8 ... 7 = h8, 56 = a1 ... 63 = h1 (a ordem do FEN).
   // ---------------------------------------------------------------------------
@@ -39,7 +44,7 @@
   const col = (s) => s & 7;
   const lin = (s) => s >> 3; // 0 = oitava fileira
   const nomeCasa = (s) => `${'abcdefgh'[col(s)]}${8 - lin(s)}`;
-  const casaDe = (t) => { const m = /^([a-h])([1-8])$/.exec(String(t)); return m ? (8 - Number(m[2])) * 8 + 'abcdefgh'.indexOf(m[1]) : -1; };
+  const casaDe = (t) => { const m = /^([a-h])([1-8])$/.exec(comoTexto(t)); return m ? (8 - Number(m[2])) * 8 + 'abcdefgh'.indexOf(m[1]) : -1; };
 
   // ---------------------------------------------------------------------------
   // Tabelas de movimento
@@ -679,7 +684,7 @@
 
   /** O lance da máquina no nível pedido. @returns {{ uci, san, sanEn, avaliacao, profundidade, nivel }} */
   function lanceDaMaquina(p, { nivel = 4, aleatorio = Math.random } = {}) {
-    const n = NIVEIS[Math.max(1, Math.min(8, Math.round(Number(nivel) || 4)))];
+    const n = NIVEIS[Math.max(1, Math.min(8, Math.round(numeroDe(nivel) || 4)))];
     const legais = lancesLegais(p);
     if (!legais.length) return null;
     const r = buscar(p, { profundidade: n.profundidade, tempoMs: n.tempoMs, multi: 64 });
@@ -689,7 +694,7 @@
       const candidatos = r.todos.filter((x) => x.v >= r.todos[0].v - n.ruido);
       escolhido = candidatos[Math.floor(aleatorio() * candidatos.length)];
     }
-    return { uci: uci(escolhido.m), san: san(p, escolhido.m), sanEn: san(p, escolhido.m, { idioma: 'en' }), avaliacao: escolhido.v, profundidade: r.profundidade, nivel: Math.round(Number(nivel) || 4) };
+    return { uci: uci(escolhido.m), san: san(p, escolhido.m), sanEn: san(p, escolhido.m, { idioma: 'en' }), avaliacao: escolhido.v, profundidade: r.profundidade, nivel: Math.round(numeroDe(nivel) || 4) };
   }
 
   // ---------------------------------------------------------------------------
@@ -1037,22 +1042,22 @@
    */
   function responder(m) {
     const pedido = m && typeof m === 'object' ? m : {};
-    const p = deFen(String(pedido.fen || '').slice(0, 120));
+    const p = deFen(comoTexto(pedido.fen).slice(0, 120));
     if (Array.isArray(pedido.historico)) {
       const h = pedido.historico.filter((x) => typeof x === 'number' && Number.isFinite(x)).slice(-400);
       if (h.length && h[h.length - 1] === p.historico[0]) p.historico = h; // só se terminar nesta posição
     }
-    const prof = (v, padrao) => Math.max(1, Math.min(8, Math.round(Number(v) || padrao)));
-    const tempo = (v, padrao) => Math.max(50, Math.min(10000, Math.round(Number(v) || padrao)));
-    const lanceDe = () => { const l = lerLance(p, String(pedido.lance || '').slice(0, 12)); if (!l) throw new Error('lance ilegal nesta posição'); return l; };
-    const anteriores = Array.isArray(pedido.anteriores) ? pedido.anteriores.slice(0, 600).map((x) => String(x).slice(0, 12)) : null;
+    const prof = (v, padrao) => Math.max(1, Math.min(8, Math.round(numeroDe(v) || padrao)));
+    const tempo = (v, padrao) => Math.max(50, Math.min(10000, Math.round(numeroDe(v) || padrao)));
+    const lanceDe = () => { const l = lerLance(p, comoTexto(pedido.lance).slice(0, 12)); if (!l) throw new Error('lance ilegal nesta posição'); return l; };
+    const anteriores = Array.isArray(pedido.anteriores) ? pedido.anteriores.slice(0, 600).map((x) => comoTexto(x).slice(0, 12)) : null;
     switch (pedido.tipo) {
-      case 'analisar': return analisar(p, { profundidade: prof(pedido.profundidade, 5), tempoMs: tempo(pedido.tempoMs, 2500), linhas: Math.max(1, Math.min(5, Number(pedido.linhas) || 3)) });
+      case 'analisar': return analisar(p, { profundidade: prof(pedido.profundidade, 5), tempoMs: tempo(pedido.tempoMs, 2500), linhas: Math.max(1, Math.min(5, numeroDe(pedido.linhas) || 3)) });
       case 'avaliar': return avaliarLance(p, lanceDe(), { profundidade: prof(pedido.profundidade, 4), tempoMs: tempo(pedido.tempoMs, 2000), anteriores });
-      case 'dica': return dica(p, { passo: Math.max(1, Math.min(3, Number(pedido.passo) || 1)), profundidade: prof(pedido.profundidade, 4), tempoMs: tempo(pedido.tempoMs, 2000) });
+      case 'dica': return dica(p, { passo: Math.max(1, Math.min(3, numeroDe(pedido.passo) || 1)), profundidade: prof(pedido.profundidade, 4), tempoMs: tempo(pedido.tempoMs, 2000) });
       case 'explicar': return explicar(p, lanceDe(), { deQuem: pedido.deQuem === 'adversario' ? 'adversario' : 'eu' });
       case 'lance': case undefined: return lanceDaMaquina(p, { nivel: pedido.nivel });
-      default: throw new Error(`pedido desconhecido: ${String(pedido.tipo).slice(0, 20)}`);
+      default: throw new Error(`pedido desconhecido: ${comoTexto(pedido.tipo).slice(0, 20) || typeof pedido.tipo}`);
     }
   }
 

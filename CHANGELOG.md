@@ -1,3 +1,78 @@
+## 0.92.0 — responder antes de virar o cartão e tudo conferido com dados hostis
+
+Você pediu para melhorar ainda mais e deixar perfeito. Mandei dados estranhos de propósito a cada parte do
+gemini-code (as rotas do site, as ferramentas da IA, os comandos do terminal e os núcleos que as páginas usam),
+consertei tudo que apareceu, e o modo de estudo ganhou um jeito novo de revisar: responder antes de virar o cartão.
+
+- **O que foi testado de verdade (o que achou virou teste fixo):**
+  - 11 mil pedidos às rotas do site do celular, com ids e textos que não são texto, nomes como `__proto__` e
+    `constructor`, e objetos que quebram a conversão para texto;
+  - 34.884 chamadas às ferramentas da IA em 5 rodadas (listas com objetos dentro, campos de itens trocados, nomes
+    herdados);
+  - 95.340 chamadas aos núcleos que validam o que vem de fora (estudo, xadrez, música, efeitos, design, treino,
+    conversas, segredos, conselho...);
+  - 11.525 execuções dos comandos do terminal, mais 208 com as opções dos presets do `mcp`.
+
+  A última rodada de cada uma não achou mais nada.
+- **Modo de estudo: responder antes de virar.**
+  - **Responder:** embaixo da pergunta fica o campo **Responder antes de virar (se quiser)**. Escreva e aperte
+    Enter, ou toque no microfone e fale; o cartão vira e a página compara a sua resposta com a do cartão.
+  - **O que a comparação ignora:** acento, maiúscula, pontuação, o artigo do começo e espaço a mais.
+  - **O que ela entende:**
+    - vírgula ou ponto nos números ("3,14", ",5", "1.500");
+    - "H2O" e "H₂O";
+    - os itens de uma lista em qualquer ordem;
+    - as alternativas de uma resposta curta ("Paris ou Roma");
+    - a explicação entre parênteses ou depois de um travessão.
+  - **O que ela não confunde:**
+    - um item só de uma lista é "em parte";
+    - "x = 2 ou x = -2" pede as duas soluções, e "1 / 2" é uma fração;
+    - "1914 – 1918" é um intervalo.
+  - **A nota é sua:** a página só sugere (Certo → Acertei; um erro de digitação → Difícil; diferente → Errei; em
+    parte ou uma resposta longa → nenhuma sugestão). A nota sugerida tem um anel e a palavra "sugerida", e a agenda
+    só muda quando você escolhe. Um número diferente nunca é "quase": 1998 não é 1999.
+  - **Falar e ouvir:** o microfone usa o reconhecimento de voz do próprio navegador (sem ele, o botão nem aparece), e
+    **Ouvir** lê a pergunta ou a resposta com as vozes do sistema. A página não manda a sua voz a lugar nenhum; no
+    Chrome, o reconhecimento do navegador usa a internet, como no chat.
+  - **O tutor:** recebe o que você respondeu só depois de virar o cartão; antes, ele só dá dicas. O servidor e a
+    versão web conferem isso de novo.
+  - **No teclado:** dentro do campo, "1", "2", "3" e o espaço são texto, não nota; quem respondeu no campo continua
+    nele no próximo cartão (no celular, o teclado não fecha a cada cartão).
+- **O que a varredura achou (consertado e nos testes):**
+  - **Nomes herdados do JavaScript** ("constructor", "toString", "__proto__") passavam como se fossem da tabela:
+    - `mcp off __proto__` dizia "desligado" e marcava todo objeto do processo como desligado, e
+      `mcp remove constructor` dizia "removido" sem remover nada;
+    - na proteção do celular, um app instalado por um instalador chamado "constructor" contava como de loja (e o
+      `vigiar --agir` não age sozinho num app de loja);
+    - no Google, "constructor" virava um serviço pedido no login;
+    - `config toString x` gravava `"undefined": "x"` no config.json;
+    - um plano da Bíblia chamado "hasOwnProperty" era gravado e deixava a Bíblia quebrada;
+    - na análise de APK, um elemento `<constructor>` virava componente e uma permissão terminada em ".toString"
+      virava sensível;
+    - o mesmo valia para modelos e nós das automações, apelidos do adb, presets do mcp, aliados, subagentes, redes,
+      cores e formatos da edição de foto e vídeo, instrumentos da música e o tipo de um arquivo enviado ao site.
+
+    Agora só vale o que é da própria tabela.
+  - **Objetos onde vai texto ou número** (um `{"toString":1}` vindo de uma página, do modelo ou de um arquivo)
+    quebravam com o erro interno do V8 ("Cannot convert object to primitive value"), e no site isso era um erro 500.
+    Agora viram vazio ou uma recusa em português (400/404), em todos os núcleos e rotas.
+  - **Dentro de listas e objetos:** o tipo dos argumentos das ferramentas também é conferido num item de lista, num
+    campo de um item e num objeto onde vai uma lista. Antes, a IA lia "[object Object]" ou o erro cru do Node.
+  - **MCP:**
+    - a lista de conectores da página Plugins olhava o campo "disabled", e um servidor desligado com `mcp off`
+      aparecia como ligado. Agora ela lê o mesmo "desativado" que o cliente MCP;
+    - um `mcpServers` que é uma lista é recusado com o que arrumar; antes, `mcp add` gravava nele e o servidor sumia
+      em silêncio.
+  - **Na página Chaves**, um nome `__proto__` fazia o erro dele sumir e as outras chaves serem guardadas mesmo com
+    uma recusada. Agora nada é guardado.
+  - **As frases:**
+    - `compras` sem preço diz "Informe o valor (ex.: 25,90)." (era 'Valor inválido: "undefined"');
+    - o vídeo sem arquivo diz o que falta (era o erro cru do Node sobre "paths[0]");
+    - a lista de tipos das automações não diz mais "Saída: undefined" e ganhou o "Meu dia";
+    - os erros de arquivo das ferramentas vêm em português.
+  - **Conversas guardadas:** um id que chega numa lista ou num objeto é recusado. Antes, o arquivo saía e a lista
+    ficava apontando para ele.
+
 ## 0.91.0 — procurar nos cartões, treinar os que mais erra e o conselho que volta
 
 Você pediu para melhorar ainda mais e deixar perfeito. Passei por todas as páginas num navegador de verdade com

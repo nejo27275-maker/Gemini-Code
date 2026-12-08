@@ -58,7 +58,7 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
   function lerIndice() {
     try {
       const d = lerArquivo(arquivoIndice(), 16 * 1024 * 1024);
-      if (d && d.versao === 1 && Array.isArray(d.conversas)) return d.conversas.filter((e) => e && ID_OK.test(String(e.id)));
+      if (d && d.versao === 1 && Array.isArray(d.conversas)) return d.conversas.filter((e) => e && typeof e.id === 'string' && ID_OK.test(e.id));
     } catch { /* refaz abaixo */ }
     let nomes;
     try { nomes = fs.readdirSync(dir()).filter((n) => /^c_[a-z0-9_]+\.json$/.test(n)); } catch { return []; }
@@ -77,7 +77,7 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
   }
 
   function abrir(id) {
-    if (!ID_OK.test(String(id))) throw Object.assign(new Error('id de conversa inválido'), { status: 400 });
+    if (typeof id !== 'string' || !ID_OK.test(id)) throw Object.assign(new Error('id de conversa inválido'), { status: 400 });
     let c;
     try { c = validar(lerArquivo(arquivoDe(id), 64 * 1024 * 1024)); } catch { c = null; }
     if (!c) throw Object.assign(new Error('essa conversa não existe mais'), { status: 404 });
@@ -94,7 +94,7 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
     const quando = agora().toISOString();
     let anterior = null;
     if (id) {
-      if (!ID_OK.test(String(id))) throw new Error('id de conversa inválido');
+      if (typeof id !== 'string' || !ID_OK.test(id)) throw new Error('id de conversa inválido');
       try { anterior = abrir(id); } catch { anterior = null; }
     }
     const novoId = anterior ? anterior.id : N.novoId(crypto.randomBytes(4));
@@ -135,7 +135,7 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
   const fixar = (id, sim = true) => mudar(id, (c) => ({ ...c, fixada: Boolean(sim) }));
 
   function apagar(id) {
-    if (!ID_OK.test(String(id))) throw Object.assign(new Error('id de conversa inválido'), { status: 400 });
+    if (typeof id !== 'string' || !ID_OK.test(id)) throw Object.assign(new Error('id de conversa inválido'), { status: 400 });
     const lista = lerIndice();
     const existia = lista.some((e) => e.id === id) || fs.existsSync(arquivoDe(id));
     if (!existia) throw Object.assign(new Error('essa conversa não existe mais'), { status: 404 });

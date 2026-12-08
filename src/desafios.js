@@ -26,7 +26,9 @@ function diasEntre(de, ate) {
   return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86400000);
 }
 
-const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+// v0.92.0: só texto ou número viram texto (String() de um objeto vindo de fora quebrava com o erro interno do V8)
+const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+const semAcento = (s) => comoTexto(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 function limpar(t, max) {
   if (typeof t !== 'string') return '';
@@ -102,10 +104,10 @@ function createDesafiosStore({ arquivo, clock = () => new Date() } = {}) {
     const total = Number(dias);
     if (!Number.isInteger(total) || total < 1 || total > MAX_DIAS) throw new Error(`"dias" vai de 1 a ${MAX_DIAS}.`);
     let h = '';
-    if (hora !== undefined && hora !== null && hora !== '') h = require('./saude').lerHorario(String(hora));
+    if (hora !== undefined && hora !== null && hora !== '') h = require('./saude').lerHorario(comoTexto(hora));
     const lista = Array.isArray(redes) ? redes : typeof redes === 'string' ? redes.split(/[\s,]+/) : [];
     const { REDES } = require('./redes');
-    const rs = [...new Set(lista.map((r) => String(r).trim().toLowerCase()).filter(Boolean))];
+    const rs = [...new Set(lista.map((r) => comoTexto(r).trim().toLowerCase()).filter(Boolean))];
     const ruim = rs.find((r) => !Object.prototype.hasOwnProperty.call(REDES, r));
     if (ruim) throw new Error(`Rede "${ruim}" não publica por API aqui. Use: ${Object.keys(REDES).join(', ')}.`);
     const tag = typeof hashtag === 'string' ? hashtag.replace(/^#/, '').trim() : '';
@@ -134,7 +136,7 @@ function createDesafiosStore({ arquivo, clock = () => new Date() } = {}) {
   function feito(ref, { dia, nota } = {}) {
     const x = ler();
     const d = achar(x, ref);
-    if (!d) throw new Error(`Não achei o desafio "${limpar(String(ref), 60)}". Veja os seus com: gemini-code desafio lista`);
+    if (!d) throw new Error(`Não achei o desafio "${limpar(comoTexto(ref), 60)}". Veja os seus com: gemini-code desafio lista`);
     const hoje = diaLocal(clock());
     const k = dia || hoje;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) throw new Error('"dia" é uma data AAAA-MM-DD.');

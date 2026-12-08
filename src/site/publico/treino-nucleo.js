@@ -49,13 +49,18 @@
   // controles C0/C1 (menos \t, \n e \r, tratados à parte), de largura zero e de direção (bidi)
   // eslint-disable-next-line no-control-regex
   const CONTROLES = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+  // v0.92.0: só texto ou número viram texto; um objeto, uma lista ou um booleano vira '' (String() de um objeto vindo de
+  // um JSON dava "[object Object]" no resultado, ou quebrava com o erro interno do V8)
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+  // o mesmo para números: só número ou texto ("12", "7,5"); o resto é NaN (Number() de um objeto também quebrava)
+  const numeroDe = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v.trim().replace(',', '.')) : NaN);
   /** Numa linha só, sem controles, espaços juntados, cortado em `max`. */
   function linha(t, max) {
-    return String(t ?? '').replace(CONTROLES, ' ').replace(/[\t\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+    return comoTexto(t).replace(CONTROLES, ' ').replace(/[\t\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   }
   /** Várias linhas (no máximo uma em branco seguida), sem controles, cortado em `max`. */
   function texto(t, max) {
-    return String(t ?? '').replace(/\r\n?/g, '\n').replace(CONTROLES, ' ').replace(/\t/g, ' ')
+    return comoTexto(t).replace(/\r\n?/g, '\n').replace(CONTROLES, ' ').replace(/\t/g, ' ')
       .split('\n').map((l) => l.replace(/ {2,}/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
   }
   const vazio = (v) => v === undefined || v === null || v === '';
@@ -65,7 +70,7 @@
       if (padrao === undefined) throw new Error(`falta ${rotulo}`);
       return padrao;
     }
-    const n = typeof v === 'number' ? v : Number(String(v).trim().replace(',', '.'));
+    const n = numeroDe(v);
     if (!Number.isFinite(n)) throw new Error(`${rotulo} precisa ser um número`);
     const r = Math.round(n);
     if (r < faixa[0] || r > faixa[1]) throw new Error(`${rotulo}: de ${faixa[0]} a ${faixa[1]}`);
@@ -73,7 +78,7 @@
   }
   /** A PSE: de 0 a 10, de meio em meio ponto. */
   function lerPse(v, rotulo = 'a PSE') {
-    const n = typeof v === 'number' ? v : Number(String(v ?? '').trim().replace(',', '.'));
+    const n = numeroDe(v);
     if (vazio(v) || !Number.isFinite(n) || n < 0 || n > 10) throw new Error(`${rotulo} vai de 0 a 10`);
     return Math.round(n * 2) / 2;
   }
@@ -139,7 +144,7 @@
 
   /** As repetições: "10", "8-12" (uma faixa) ou um número. @returns {{ min, max }} */
   function lerReps(v, rotulo) {
-    const t = String(v ?? '').trim().replace(/\s+/g, '').replace(/[–—a]/g, '-');
+    const t = comoTexto(v).trim().replace(/\s+/g, '').replace(/[–—a]/g, '-');
     const m = /^(\d{1,3})(?:-(\d{1,3}))?$/.exec(t);
     if (!m) throw new Error(`${rotulo}: use um número (10) ou uma faixa (8-12)`);
     const min = Number(m[1]);
@@ -161,9 +166,9 @@
       series: inteiro(e.series, `${n}: as séries`, L.series, 3),
     };
     if (!vazio(e.tempo)) out.tempo = inteiro(e.tempo, `${n}: o tempo de cada série (segundos)`, L.tempo); // prancha, esteira
-    else out.reps = lerReps(e.reps === undefined ? '10' : (typeof e.reps === 'object' && e.reps ? `${e.reps.min}-${e.reps.max}` : e.reps), `${n}: as repetições`);
+    else out.reps = lerReps(e.reps === undefined ? '10' : (typeof e.reps === 'object' && e.reps ? `${comoTexto(e.reps.min)}-${comoTexto(e.reps.max)}` : e.reps), `${n}: as repetições`);
     if (!vazio(e.carga)) {
-      const c = typeof e.carga === 'number' ? e.carga : Number(String(e.carga).trim().replace(',', '.'));
+      const c = numeroDe(e.carga);
       if (!Number.isFinite(c) || c < L.carga[0] || c > L.carga[1]) throw new Error(`${n}: a carga vai de ${L.carga[0]} a ${L.carga[1]} kg`);
       out.carga = Math.round(c * 2) / 2;
     }
@@ -254,7 +259,7 @@
       } else partes.push({ tipo: 'bloco', serie: 0, segundos: b.segundos });
       for (const p of partes) {
         const i = segmentos.length;
-        const mais = Math.min(LIMITES.extra, Math.max(0, Math.round(Number(extras && extras[i]) || 0)));
+        const mais = Math.min(LIMITES.extra, Math.max(0, Math.round(numeroDe(extras && extras[i]) || 0)));
         const dur = p.segundos + mais;
         segmentos.push({ indice: i, bloco: bi, tipo: p.tipo, serie: p.serie, de: b.series ? b.series.vezes : 0, inicio: t, fim: t + dur, segundos: dur });
         t += dur;
@@ -267,7 +272,7 @@
   function posicao(linhaTempo, t) {
     const seg = linhaTempo.segmentos;
     if (!seg.length) return null;
-    const tt = Math.max(0, Number(t) || 0);
+    const tt = Math.max(0, numeroDe(t) || 0);
     if (tt >= linhaTempo.total) {
       const ultimo = seg[seg.length - 1];
       return { fim: true, indice: ultimo.indice, segmento: ultimo, decorrido: linhaTempo.total, noSegmento: ultimo.segundos, restante: 0 };
@@ -284,7 +289,7 @@
 
   /** "8:05", "1:02:30". */
   function formatarTempo(seg) {
-    const s = Math.max(0, Math.round(Number(seg) || 0));
+    const s = Math.max(0, Math.round(numeroDe(seg) || 0));
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
     const r = String(s % 60).padStart(2, '0');
@@ -292,7 +297,7 @@
   }
   /** "8 minutos", "1 minuto e 30 segundos", "45 segundos" (para a voz). */
   function tempoFalado(seg) {
-    const s = Math.max(0, Math.round(Number(seg) || 0));
+    const s = Math.max(0, Math.round(numeroDe(seg) || 0));
     const m = Math.floor(s / 60);
     const r = s % 60;
     const min = m ? `${m} ${m === 1 ? 'minuto' : 'minutos'}` : '';
@@ -321,7 +326,7 @@
 
   /** O rótulo de uma nota de PSE (6, 8 e 9 ficam entre os vizinhos, como na escala). */
   function rotuloPse(v) {
-    const n = Math.round(Number(v));
+    const n = Math.round(numeroDe(v));
     if (!Number.isFinite(n) || n < 0 || n > 10) return '';
     if (PSE[n]) return PSE[n];
     if (n === 6) return 'Entre difícil e muito difícil';
@@ -339,7 +344,7 @@
     });
     if (andamento && Number.isInteger(andamento.bloco) && andamento.bloco >= 0 && andamento.bloco < sessao.blocos.length) {
       const b = sessao.blocos[andamento.bloco];
-      const decorrido = Math.max(0, Math.min(sessao.total, Number(andamento.decorrido) || 0));
+      const decorrido = Math.max(0, Math.min(sessao.total, numeroDe(andamento.decorrido) || 0));
       L.push(`Agora: bloco ${andamento.bloco + 1} ("${b.nome}"), ${formatarTempo(decorrido)} de ${formatarTempo(sessao.total)} de treino${andamento.pausado ? ' (pausado)' : ''}.`);
       if (b.texto) L.push(`O bloco atual: ${b.texto.replace(/\n+/g, ' / ')}`);
     }

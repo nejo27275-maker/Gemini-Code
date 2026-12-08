@@ -2350,6 +2350,8 @@ async function main() {
       } else if (sub === 'hologram-2d') {
         // v0.84.0: "hologram-2d" (era "hologram", o mesmo nome do "gemini-code hologram", que faz o da pirâmide)
         const [input, requestedOutput] = args;
+        // v0.92.0: sem o vídeo, o uso (era o erro cru do Node sobre "paths[0]")
+        if (!input || !String(input).trim()) throw new Error('Diga o vídeo. Uso: gemini-code media hologram-2d entrada.mp4 [saida.mp4]');
         const output = requestedOutput || path.join(
           path.dirname(path.resolve(input)),
           path.basename(input, path.extname(input)) + '-efeito-2d.mp4'
@@ -2358,6 +2360,7 @@ async function main() {
         console.log(`Efeito holográfico 2D aplicado: ${result.outPath} (${result.metadata.width}x${result.metadata.height})`);
       } else if (sub === 'hologram-pyramid') {
         const [input, requestedOutput] = args;
+        if (!input || !String(input).trim()) throw new Error('Diga o vídeo. Uso: gemini-code media hologram-pyramid entrada.mp4 [saida.mp4]');
         const output = requestedOutput || path.join(
           path.dirname(path.resolve(input)),
           path.basename(input, path.extname(input)) + '-piramide-4-vistas.mp4'

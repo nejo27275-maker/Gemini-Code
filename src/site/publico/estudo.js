@@ -215,8 +215,14 @@
   // ---------------------------------------------------------------------------
   // As abas
   // ---------------------------------------------------------------------------
+  // v0.92.0: a voz da revisão (declarada antes de tudo que pode chamar pararDitado/pararDeOuvir): o reconhecimento em
+  // andamento, se o microfone está sendo pedido, e a fala do cartão (ímpar = falando; cada fala nova soma)
+  let ditado = null;
+  let preparandoDitado = false;
+  let falaDoCartao = 0;
   function trocarAba(qual) {
     if (!N.ABAS.includes(qual)) qual = 'cartoes';
+    if (qual !== est.aba) { pararDitado(); pararDeOuvir(); } // o microfone e a voz não continuam em outra aba
     est.aba = qual;
     for (const a of N.ABAS) {
       $(`aba-${a}`).setAttribute('aria-selected', String(a === qual));
@@ -253,6 +259,7 @@
   // Os cartões: a lista dos baralhos e o "Hoje"
   // ---------------------------------------------------------------------------
   function mostrarVista(v) {
+    if (v !== 'revisao') { pararDitado(); pararDeOuvir(); } // fora da revisão, o microfone e a voz do cartão param
     est.vista = v;
     for (const [k, id] of Object.entries(VISTAS)) $(id).hidden = k !== v;
     desenharCartoes();
@@ -649,6 +656,7 @@
     // vistos: os cartões diferentes desta revisão; pendentes: os que ficaram com "errei" na última resposta (voltam hoje)
     // desfazer: o que cada nota mudou, a mais recente no fim (o "Desfazer a última nota" volta uma por vez)
     est.rev = { fila, i: 0, revelado: false, feitos: 0, acertos: 0, erros: 0, voltas: {}, vistos: new Set(), pendentes: new Set(), desfazer: [], baralho: id || null, pratica, dificeis: Boolean(id && so) };
+    limparResposta();
     status('');
     if (est.aba !== 'cartoes') trocarAba('cartoes');
     mostrarVista('revisao');
@@ -683,16 +691,169 @@
     ['btn-errei', 'btn-dificil', 'btn-acertei'].forEach((id, i) => { const s = $(id).querySelector('.nota-quando'); if (s.textContent !== quandos[i]) s.textContent = quandos[i]; });
     mudar('btn-dica', r.revelado ? 'O tutor explica este cartão' : 'Pedir uma dica ao tutor');
     $('btn-desfazer-nota').hidden = !r.desfazer.length;
+    // v0.92.0: o campo da resposta antes de virar; depois de virar, o que a pessoa respondeu e a comparação (o núcleo
+    // compara; a nota sugerida ganha a palavra "sugerida", e quem dá a nota continua sendo a pessoa)
+    $('rev-resposta-caixa').hidden = r.revelado;
+    const conf = r.revelado ? r.conferencia : null;
+    $('rev-conferencia').hidden = !conf;
+    if (conf) {
+      mudar('rev-sua-resposta', r.resposta);
+      mudar('rev-veredito', conf.texto);
+      $('rev-veredito').className = `rev-veredito ${conf.resultado}`;
+    }
+    ['btn-errei', 'btn-dificil', 'btn-acertei'].forEach((id, i) => {
+      const sugerida = Boolean(conf && conf.nota === N.NOTAS[i]);
+      $(id).classList.toggle('sugerida', sugerida);
+      $(id).querySelector('.nota-sugerida').hidden = !sugerida;
+    });
+    $('btn-ouvir-cartao').setAttribute('aria-label', r.revelado ? 'Ouvir a resposta' : 'Ouvir a pergunta');
   }
   function textoDosDias(n) { return n <= 0 ? 'de novo hoje' : n === 1 ? 'amanhã' : `em ${n} dias`; }
+  const NOME_DA_NOTA = Object.freeze({ errei: 'Errei', dificil: 'Difícil', acertei: 'Acertei' });
   function virar() {
     if (!est.rev || est.rev.revelado) return;
-    est.rev.revelado = true;
-    desenharRevisao();
+    pararDitado();
+    pararDeOuvir();
+    const r = est.rev;
     const atual = cartaoAtual();
-    if (atual) anunciar(`Resposta: ${atual.c.verso}`);
+    // o que a pessoa escreveu (ou falou) antes de virar: o núcleo compara com o verso e sugere uma nota
+    const digitada = N.linha($('rev-resposta').value, N.MAX_RESPOSTA);
+    const conf = atual && digitada ? N.conferirResposta(digitada, atual.c.verso) : null;
+    r.resposta = digitada;
+    r.conferencia = conf && conf.resultado !== 'vazia' ? conf : null;
+    r.usandoCampo = Boolean(digitada); // no próximo cartão, o foco volta para o campo
+    r.revelado = true;
+    avisoDaResposta('');
+    desenharRevisao();
+    if (atual) {
+      const c = r.conferencia;
+      anunciar(`Resposta: ${atual.c.verso}${c ? `. ${c.texto}${c.nota ? ` Nota sugerida: ${NOME_DA_NOTA[c.nota]}.` : ''}` : ''}`);
+    }
     focarTitulo('flashcard');
   }
+  /** O campo da resposta vazio para o próximo cartão (e nada da comparação anterior). */
+  function limparResposta() {
+    pararDitado();
+    $('rev-resposta').value = '';
+    avisoDaResposta('');
+    if (est.rev) { est.rev.resposta = ''; est.rev.conferencia = null; }
+  }
+  function avisoDaResposta(t) {
+    const el = $('rev-resposta-aviso');
+    if (el.textContent !== (t || '')) el.textContent = t || '';
+    el.hidden = !t;
+  }
+  $('rev-resposta').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    virar();
+  });
+
+  // falar a resposta: só o reconhecimento de voz do navegador (o microfone é pedido antes e solto na hora); sem ele, o
+  // botão nem aparece. O que foi ouvido vai para o campo e o cartão vira sozinho, como um Enter.
+  const Reconhecimento = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+  /**
+   * Para o ditado em andamento (virar, ouvir, sair da revisão ou da aba): o campo fica como a pessoa está vendo, e é
+   * isso que vale se ela virou o cartão no meio da fala.
+   */
+  function pararDitado() {
+    const d = ditado;
+    ditado = null;
+    if (d) { try { d.abort(); } catch { /* já parou */ } }
+    $('btn-ditar-resposta').setAttribute('aria-pressed', 'false');
+  }
+  function erroDeVoz(codigo, detalhe) {
+    const m = G.mensagemDeErroDeVoz(codigo);
+    if (m) avisoDaResposta(`${m.titulo}: ${m.texto}${detalhe && m.grave ? ` (detalhe: ${detalhe})` : ''}`);
+  }
+  async function ditarResposta() {
+    if (ditado) { try { ditado.stop(); } catch { /* já parou */ } return; } // tocar de novo: confere o que já ouviu
+    const R = Reconhecimento();
+    const rev = est.rev;
+    if (!R || preparandoDitado || !rev || rev.revelado) return;
+    const noCartao = rev.i;
+    avisoDaResposta('');
+    preparandoDitado = true;
+    let pedido;
+    try { pedido = await G.pedirMicrofone(); } finally { preparandoDitado = false; }
+    if (!pedido.ok) { erroDeVoz(pedido.codigo, pedido.detalhe); return; }
+    // enquanto o microfone era pedido, a pessoa pode ter virado, dado a nota ou saído: só ouve no mesmo cartão
+    const mesmoCartao = () => est.rev === rev && !rev.revelado && rev.i === noCartao && est.aba === 'cartoes' && est.vista === 'revisao';
+    if (ditado || !mesmoCartao()) return;
+    pararDeOuvir();
+    const campo = $('rev-resposta');
+    const botao = $('btn-ditar-resposta');
+    const antes = campo.value.trim();
+    let final = '';
+    const juntar = (ouvido) => N.linha([antes, ouvido.trim()].filter(Boolean).join(' '), N.MAX_RESPOSTA);
+    const rec = new R();
+    const ativo = () => ditado === rec;
+    ditado = rec;
+    rec.lang = 'pt-BR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    rec.onstart = () => {
+      if (!ativo()) return;
+      botao.setAttribute('aria-pressed', 'true');
+      anunciar('Ouvindo… fale a resposta.');
+    };
+    rec.onresult = (ev) => {
+      if (!ativo()) return;
+      // a lista inteira a cada vez (sem "continuous", ela tem tudo desta fala): o que é certo e o que ainda muda
+      let ouvido = '';
+      let parcial = '';
+      const lista = (ev && ev.results) || [];
+      for (let i = 0; i < lista.length; i++) {
+        const alt = lista[i] && lista[i][0];
+        const tr = String((alt && alt.transcript) || '');
+        if (lista[i].isFinal) ouvido += tr; else parcial += tr;
+      }
+      final = ouvido;
+      campo.value = juntar(`${ouvido}${parcial}`);
+    };
+    rec.onerror = (ev) => {
+      if (!ativo()) return;
+      // o site já tem o microfone e mesmo assim "not-allowed": quem recusou foi o reconhecedor do Android
+      const codigo = ev && ev.error;
+      erroDeVoz(codigo === 'not-allowed' && pedido.conferido ? 'reconhecedor-recusou' : codigo);
+    };
+    rec.onend = () => {
+      if (!ativo()) return;
+      ditado = null;
+      botao.setAttribute('aria-pressed', 'false');
+      // terminou sozinho: fica o que foi ouvido de certo (nada certo, como num erro ou no silêncio: o campo volta ao que era)
+      campo.value = juntar(final);
+      if (final.trim() && mesmoCartao()) virar(); // ouviu a resposta: vira, como um Enter
+    };
+    try { rec.start(); } catch { ditado = null; botao.setAttribute('aria-pressed', 'false'); }
+  }
+  $('btn-ditar-resposta').addEventListener('click', ditarResposta);
+  $('btn-ditar-resposta').hidden = !Reconhecimento();
+
+  // ouvir o cartão: a pergunta antes de virar, a resposta depois, com a voz que o navegador tiver (G.falar). A página
+  // não manda o texto a lugar nenhum; uma voz "Google" do Chrome no computador é do próprio navegador e usa a internet
+  function pararDeOuvir() {
+    if (falaDoCartao % 2) G.pararFala();
+    falaDoCartao += falaDoCartao % 2; // par = calado
+    $('btn-ouvir-cartao').setAttribute('aria-pressed', 'false');
+  }
+  $('btn-ouvir-cartao').addEventListener('click', () => {
+    if (falaDoCartao % 2) { pararDeOuvir(); return; }
+    const atual = cartaoAtual();
+    if (!atual || !G.podeFalar()) return;
+    pararDitado();
+    const minha = ++falaDoCartao; // ímpar = falando
+    $('btn-ouvir-cartao').setAttribute('aria-pressed', 'true');
+    G.falar(est.rev.revelado ? atual.c.verso : atual.c.frente, {
+      aoTerminar: () => {
+        if (minha !== falaDoCartao) return;
+        falaDoCartao++;
+        $('btn-ouvir-cartao').setAttribute('aria-pressed', 'false');
+      },
+    });
+  });
+  $('btn-ouvir-cartao').hidden = !G.podeFalar();
   function notar(nota) {
     const r = est.rev;
     if (!r || !r.revelado || !N.NOTAS.includes(nota)) return;
@@ -727,11 +888,14 @@
     }
     r.i++;
     r.revelado = false;
+    limparResposta();
+    pararDeOuvir();
     if (r.i >= r.fila.length) { terminarRevisao(); return; }
     desenharRevisao();
     const proximo = cartaoAtual();
     if (proximo) anunciar(`Próximo: ${proximo.c.frente}`);
-    focarTitulo('flashcard');
+    // quem respondeu no campo continua nele (no celular, o teclado não fecha a cada cartão)
+    if (r.usandoCampo) $('rev-resposta').focus(); else focarTitulo('flashcard');
   }
   /**
    * Desfaz a última nota desta revisão (também do fim dela, que volta para a revisão): o cartão volta para a agenda de
@@ -750,6 +914,8 @@
     if (!v.visto) r.vistos.delete(v.chave);
     if (v.pendente) r.pendentes.add(v.chave); else r.pendentes.delete(v.chave);
     if (v.voltas === undefined) delete r.voltas[v.c]; else r.voltas[v.c] = v.voltas;
+    limparResposta(); // a comparação era do cartão de agora; desfeita a nota, fica só a resposta do cartão
+    pararDeOuvir();
     r.revelado = Boolean(cartaoAtual()); // apagado em outra aba: o próximo aparece sem a resposta
     mostrarVista('revisao');
     anunciar(`Desfiz a nota de "${v.frente}". Escolha de novo.`);
@@ -761,6 +927,8 @@
     return Boolean(r && r.desfazer.length);
   }
   function terminarRevisao() {
+    pararDitado();
+    pararDeOuvir();
     const r = est.rev;
     est.rev = null;
     est.fimRev = r && r.feitos ? { feitos: r.feitos, cartoes: r.vistos.size, pendentes: r.pendentes.size, acertos: r.acertos, erros: r.erros, baralho: r.baralho, pratica: r.pratica, rev: r } : null;
@@ -1586,7 +1754,12 @@
       };
       if (b.materia) ctx.baralho.materia = b.materia;
     }
-    if (atual && est.aba === 'cartoes') ctx.cartao = { frente: atual.c.frente, verso: atual.c.verso, revelado: Boolean(est.rev && est.rev.revelado) };
+    if (atual && est.aba === 'cartoes') {
+      const revelado = Boolean(est.rev && est.rev.revelado);
+      ctx.cartao = { frente: atual.c.frente, verso: atual.c.verso, revelado };
+      // v0.92.0: o que a pessoa respondeu antes de virar vai só DEPOIS de virar (antes, o tutor dá dicas sem julgar)
+      if (revelado && est.rev.resposta) ctx.cartao.resposta = est.rev.resposta;
+    }
     const resumoQuiz = (q, respostas, terminado) => {
       const r = N.corrigir(q, respostas);
       const respondidas = r.itens.filter((x) => x.escolhida !== null || terminado);

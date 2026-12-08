@@ -393,7 +393,9 @@ function saveConfig(partial) {
 function loadMcpServers() {
   if (!fs.existsSync(MCP_PATH)) return {};
   try {
-    return JSON.parse(fs.readFileSync(MCP_PATH, 'utf8')).mcpServers || {};
+    // v0.92.0: só um objeto de servidores (um texto ou uma lista virava servidores "0", "1"... que falhavam ao subir)
+    const s = JSON.parse(fs.readFileSync(MCP_PATH, 'utf8')).mcpServers;
+    return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
   } catch {
     return {};
   }

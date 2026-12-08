@@ -34,8 +34,14 @@ async function execute(name, args = {}, deps = {}) {
     if (m.output) linhas.push('Relatório ClamAV:\n' + m.output.slice(0, 5000));
     return linhas.join('\n');
   } catch (e) {
-    return 'Erro na verificação: ' + e.message;
+    // v0.92.0: o motivo em português (era o texto cru do Node: "ENOENT: no such file or directory, lstat '...'")
+    const motivo = MOTIVOS[e && e.code];
+    return 'Erro na verificação: ' + (motivo ? `${motivo} (${e.code})` : e.message);
   }
 }
+const MOTIVOS = Object.freeze({
+  ENOENT: 'essa pasta não existe', ENOTDIR: 'isso não é uma pasta', EACCES: 'sem permissão para ler essa pasta',
+  EPERM: 'sem permissão para ler essa pasta', ENAMETOOLONG: 'o caminho é comprido demais', ELOOP: 'o caminho dá voltas (link que aponta para si mesmo)',
+});
 
 module.exports = { declarations, execute };

@@ -684,7 +684,9 @@ const ALIASES = Object.freeze({
  */
 function argsDoComando(palavras) {
   const [primeira = 'dispositivos', ...resto] = palavras;
-  const acao = ALIASES[String(primeira).toLowerCase()];
+  // v0.92.0: só um apelido DA tabela ("adb constructor" mostrava 'ação de adb desconhecida: "function Object()..."')
+  const pedida = String(primeira).toLowerCase();
+  const acao = Object.prototype.hasOwnProperty.call(ALIASES, pedida) ? ALIASES[pedida] : null;
   if (!acao) return null;
   const args = { acao };
   if (acao === 'conectar' || acao === 'desconectar') { if (resto[0]) args.alvo = resto[0]; }

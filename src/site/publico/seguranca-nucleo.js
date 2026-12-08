@@ -35,7 +35,7 @@
   });
   /** Os safetySettings do nível (um nível desconhecido vale "padrao"); null = não mandar nada. */
   function configDeSeguranca(nivel) {
-    const n = Object.prototype.hasOwnProperty.call(NIVEIS, nivel) ? nivel : 'padrao';
+    const n = typeof nivel === 'string' && Object.prototype.hasOwnProperty.call(NIVEIS, nivel) ? nivel : 'padrao';
     const t = NIVEIS[n];
     return t ? CATEGORIAS.map((category) => ({ category, threshold: t[category] })) : null;
   }

@@ -109,10 +109,10 @@
   // ---------------------------------------------------------------------------
   async function lerIndice() {
     const l = await B.dados.ler('conversas');
-    return Array.isArray(l) ? l.filter((e) => e && C.ID_OK.test(String(e.id))) : [];
+    return Array.isArray(l) ? l.filter((e) => e && typeof e.id === 'string' && C.ID_OK.test(e.id)) : [];
   }
   async function abrirGuardada(id) {
-    if (!C.ID_OK.test(String(id))) throw erro(400, 'id de conversa inválido');
+    if (typeof id !== 'string' || !C.ID_OK.test(id)) throw erro(400, 'id de conversa inválido');
     const c = C.validar(await B.dados.ler(`conversa:${id}`));
     if (!c) throw erro(404, 'essa conversa não existe mais');
     return c;

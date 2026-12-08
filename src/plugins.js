@@ -111,7 +111,9 @@ function conectores({ loadMcpServers = () => require('./config').loadMcpServers(
   let servidores;
   try { servidores = loadMcpServers() || {}; } catch { servidores = {}; }
   return Object.entries(servidores).slice(0, 100).map(([nome, s]) => ({
-    nome: limpar(nome, 80), tipo: s && typeof s === 'object' && (s.url || s.httpUrl) ? 'na rede' : 'no aparelho', ligado: !(s && s.disabled === true),
+    // v0.92.0: os mesmos campos que o cliente MCP lê (src/tools/mcpClient.js): "url" é remoto e "desativado"
+    // (o que "mcp off" grava) é desligado; olhava "disabled", e um servidor desligado aparecia como ligado
+    nome: limpar(nome, 80), tipo: s && typeof s === 'object' && s.url ? 'na rede' : 'no aparelho', ligado: !(s && s.desativado === true),
   }));
 }
 

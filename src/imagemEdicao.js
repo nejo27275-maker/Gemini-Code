@@ -62,8 +62,13 @@ function textoMagick(t) {
   return s.startsWith('@') ? `\\${s}` : s;
 }
 
+// v0.92.0: só o que é DA tabela ("constructor" e "toString" vinham do Object e passavam como cor, formato ou posição) e
+// só texto ou número (Number() e String() num objeto com "toString" que não é função lançam o erro cru do V8)
+const daTabela = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+const comoTexto = (v) => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const mostrar = (v) => comoTexto(v).slice(0, 60);
 const numero = (v, rotulo, min, max) => {
-  const n = Number(v);
+  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
   if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${rotulo} precisa ficar entre ${min} e ${max}.`);
   return n;
 };
@@ -75,20 +80,20 @@ function normalizarReceita(r = {}, { cwd = process.cwd() } = {}) {
   const x = { enquadrar: 'fundo-desfocado', qualidade: 'normal', tirarLocalizacao: r.manter_localizacao !== true, melhorar: r.melhorar === true };
   if (tem('intensidade')) {
     const { INTENSIDADES } = require('./clarear');
-    if (!INTENSIDADES[r.intensidade]) throw new Error(`intensidade: use ${lista(INTENSIDADES)}.`);
+    if (!daTabela(INTENSIDADES, r.intensidade)) throw new Error(`intensidade: use ${lista(INTENSIDADES)}.`);
     x.intensidade = r.intensidade;
   }
-  if (tem('formato') && String(r.formato).toLowerCase() !== 'original') {
-    const f = String(r.formato).toLowerCase();
-    x.formato = FORMATOS[f] ? f : APELIDOS_FORMATO[f];
-    if (!x.formato) throw new Error(`formato desconhecido ("${r.formato}"). Use: ${lista(FORMATOS)} (ou reels, instagram, capa), ou original.`);
+  if (tem('formato') && comoTexto(r.formato).toLowerCase() !== 'original') {
+    const f = comoTexto(r.formato).toLowerCase();
+    x.formato = daTabela(FORMATOS, f) ? f : daTabela(APELIDOS_FORMATO, f) ? APELIDOS_FORMATO[f] : undefined;
+    if (!x.formato) throw new Error(`formato desconhecido ("${mostrar(r.formato)}"). Use: ${lista(FORMATOS)} (ou reels, instagram, capa), ou original.`);
   }
   if (tem('enquadrar')) {
     if (!ENQUADRAMENTOS.includes(r.enquadrar)) throw new Error(`enquadrar: use ${ENQUADRAMENTOS.join(', ')}.`);
     x.enquadrar = r.enquadrar;
   }
   if (tem('cor') && r.cor !== 'nenhuma') {
-    if (!CORES[r.cor]) throw new Error(`cor desconhecida ("${r.cor}"). Use: ${lista(CORES)} ou nenhuma.`);
+    if (!daTabela(CORES, r.cor)) throw new Error(`cor desconhecida ("${mostrar(r.cor)}"). Use: ${lista(CORES)} ou nenhuma.`);
     x.cor = r.cor;
   }
   if (tem('brilho')) x.brilho = numero(r.brilho, 'o brilho', -1, 1);
@@ -96,28 +101,28 @@ function normalizarReceita(r = {}, { cwd = process.cwd() } = {}) {
   if (tem('saturacao')) x.saturacao = numero(r.saturacao, 'a saturação', 0, 3);
   if (tem('nitidez')) x.nitidez = numero(r.nitidez, 'a nitidez', 0, 3);
   if (tem('qualidade')) {
-    if (!QUALIDADES[r.qualidade]) throw new Error(`qualidade: use ${lista(QUALIDADES)}.`);
+    if (!daTabela(QUALIDADES, r.qualidade)) throw new Error(`qualidade: use ${lista(QUALIDADES)}.`);
     x.qualidade = r.qualidade;
   }
   const textos = typeof r.textos === 'string' ? [{ texto: r.textos }] : (Array.isArray(r.textos) ? r.textos : []);
   if (textos.length > MAX_TEXTOS) throw new Error(`no máximo ${MAX_TEXTOS} textos por foto.`);
   x.textos = textos.map((t, i) => {
     const o = typeof t === 'string' ? { texto: t } : (t && typeof t === 'object' ? t : {});
-    const texto = String(o.texto ?? '').trim();
+    const texto = comoTexto(o.texto).trim();
     if (!texto) throw new Error(`o texto ${i + 1} está vazio.`);
     if (texto.length > 300) throw new Error(`o texto ${i + 1} passa de 300 caracteres.`);
     const posicao = o.posicao || 'baixo';
-    if (!POSICOES_TEXTO[posicao]) throw new Error(`posição do texto ${i + 1}: use ${lista(POSICOES_TEXTO)}.`);
+    if (!daTabela(POSICOES_TEXTO, posicao)) throw new Error(`posição do texto ${i + 1}: use ${lista(POSICOES_TEXTO)}.`);
     const tamanho = o.tamanho || 'medio';
-    if (!TAMANHOS_TEXTO[tamanho]) throw new Error(`tamanho do texto ${i + 1}: use ${lista(TAMANHOS_TEXTO)}.`);
+    if (!daTabela(TAMANHOS_TEXTO, tamanho)) throw new Error(`tamanho do texto ${i + 1}: use ${lista(TAMANHOS_TEXTO)}.`);
     return { texto, posicao, tamanho, fundo: o.fundo === true };
   });
   if (tem('marca_dagua')) {
-    x.marca = path.resolve(cwd, String(r.marca_dagua));
+    x.marca = path.resolve(cwd, comoTexto(r.marca_dagua));
     require('./imagens').lerImagem(x.marca); // as mesmas travas da entrada
     if (!IMAGENS.has(path.extname(x.marca).toLowerCase())) throw new Error("a marca d'água precisa ser .png, .jpg ou .webp.");
     x.posicaoMarca = r.posicao_marca || 'canto-inferior-direito';
-    if (!GRAVIDADE_MARCA[x.posicaoMarca]) throw new Error(`posição da marca d'água: use ${lista(GRAVIDADE_MARCA)}.`);
+    if (!daTabela(GRAVIDADE_MARCA, x.posicaoMarca)) throw new Error(`posição da marca d'água: use ${lista(GRAVIDADE_MARCA)}.`);
     x.tamanhoMarca = tem('tamanho_marca') ? numero(r.tamanho_marca, "o tamanho da marca d'água", 0.05, 0.5) : 0.18;
     x.opacidadeMarca = tem('opacidade_marca') ? numero(r.opacidade_marca, "a opacidade da marca d'água", 0.1, 1) : 0.85;
   }

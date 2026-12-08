@@ -102,7 +102,10 @@ function carregar(p) {
   try {
     st = fs.statSync(p);
   } catch (err) {
-    return { erro: err.code === 'ENOENT' ? 'arquivo não existe (só dá para editar arquivos que existem; use write_file para criar).' : `não deu para acessar o arquivo (${err.code || err.message}).` };
+    if (err.code === 'ENOENT') return { erro: 'arquivo não existe (só dá para editar arquivos que existem; use write_file para criar).' };
+    // v0.92.0: o motivo em português, como na gravação (o código sozinho, "ENAMETOOLONG", não dizia o que fazer)
+    const motivo = { ENAMETOOLONG: 'o caminho é comprido demais', ENOTDIR: 'uma parte do caminho é um arquivo, não uma pasta', EACCES: 'sem permissão para ler esse arquivo', EPERM: 'sem permissão para ler esse arquivo', ELOOP: 'o caminho dá voltas (link que aponta para si mesmo)' }[err.code];
+    return { erro: motivo ? `não deu para acessar o arquivo: ${motivo} (${err.code}).` : `não deu para acessar o arquivo (${err.code || err.message}).` };
   }
   if (st.isDirectory()) return { erro: 'é um diretório, não um arquivo.' };
   if (!st.isFile()) return { erro: 'não é um arquivo regular.' };

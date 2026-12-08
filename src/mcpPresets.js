@@ -103,7 +103,8 @@ const PRESETS = {
 
 // ---- util ----------------------------------------------------------------------------------------------
 function lerFlags(args) {
-  const flags = {}; const posicionais = [];
+  // sem protótipo: "--__proto__ x" vira uma opção desconhecida (num {} a atribuição era ignorada sem aviso)
+  const flags = Object.create(null); const posicionais = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a.startsWith('--')) {
@@ -118,9 +119,17 @@ function lerFlags(args) {
 function lerMcp(mcpPath) {
   if (!fs.existsSync(mcpPath)) return { mcpServers: {} };
   const bruto = JSON.parse(fs.readFileSync(mcpPath, 'utf8')); // JSON quebrado: deixa lançar (não sobrescrever!)
-  if (!bruto || typeof bruto !== 'object') throw new Error('mcp.json inválido (não é um objeto).');
+  if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) throw new Error('mcp.json inválido (não é um objeto).');
+  // v0.92.0: uma LISTA em mcpServers não é trocada: "mcp add" gravava o servidor nela e o JSON o perdia em silêncio
+  if (Array.isArray(bruto.mcpServers)) throw new Error('mcp.json inválido: "mcpServers" é uma lista; precisa ser um objeto { "nome": { ... } }. Arrume o arquivo à mão (nada foi gravado).');
   if (!bruto.mcpServers || typeof bruto.mcpServers !== 'object') bruto.mcpServers = {};
   return bruto;
+}
+
+// v0.92.0: só um servidor que o mcp.json TEM ("mcp off __proto__" dizia "desligado" e punha desativado=true
+// no protótipo de todo objeto do processo; "mcp remove constructor" dizia "removido" sem remover nada)
+function servidorDe(dados, nome) {
+  return typeof nome === 'string' && Object.prototype.hasOwnProperty.call(dados.mcpServers, nome) ? dados.mcpServers[nome] : null;
 }
 
 function gravarMcp(mcpPath, dados) {
@@ -202,8 +211,9 @@ function comando(args, { mcpPath, env = process.env, pathEnv } = {}) {
 
   if (sub === 'add') {
     const nome = posicionais[0];
-    const p = PRESETS[nome];
-    if (!p) return `Preset desconhecido: "${nome || ''}". Disponíveis: ${Object.keys(PRESETS).join(', ')}.`;
+    // v0.92.0: só um preset DA tabela ("mcp add constructor" quebrava com "p.flags is not iterable")
+    const p = typeof nome === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, nome) ? PRESETS[nome] : null;
+    if (!p) return `Preset desconhecido: "${String(nome || '').slice(0, 40)}". Disponíveis: ${Object.keys(PRESETS).join(', ')}.`;
     const desconhecidas = Object.keys(flags).filter((k) => k !== 'forcar' && !p.flags.includes(k));
     if (desconhecidas.length) return `Opção(ões) não existe(m) para ${nome}: ${desconhecidas.map((k) => '--' + k).join(', ')}. Aceita: ${p.flags.map((k) => '--' + k).join(' ')} --forcar`;
     for (const k of p.flags) if (flags[k] === true && !(p.booleanas || []).includes(k)) return `A opção --${k} precisa de um valor.`;
@@ -211,7 +221,7 @@ function comando(args, { mcpPath, env = process.env, pathEnv } = {}) {
     if (flags.port !== undefined && !(Number(flags.port) >= 1 && Number(flags.port) <= 65535)) return 'Porta inválida (use 1-65535).';
     { const problema = typeof p.validar === 'function' ? p.validar(flags) : ''; if (problema) return problema; }
     const dados = lerMcp(mcpPath);
-    if (dados.mcpServers[nome] && !flags.forcar) return `Já existe um servidor "${nome}" no mcp.json. Use --forcar para substituir (o arquivo antigo fica em mcp.json.bak).`;
+    if (servidorDe(dados, nome) && !flags.forcar) return `Já existe um servidor "${nome}" no mcp.json. Use --forcar para substituir (o arquivo antigo fica em mcp.json.bak).`;
     const entrada = p.montar(flags, env);
     dados.mcpServers[nome] = entrada;
     gravarMcp(mcpPath, dados);
@@ -224,7 +234,8 @@ function comando(args, { mcpPath, env = process.env, pathEnv } = {}) {
     const nome = posicionais[0];
     if (!nome) return 'Uso: gemini-code mcp remove NOME';
     const dados = lerMcp(mcpPath);
-    if (!dados.mcpServers[nome]) return `Não existe servidor "${nome}" no mcp.json.`;
+    // uma entrada estragada (null, um texto) também sai: basta o mcp.json TER o nome
+    if (!Object.prototype.hasOwnProperty.call(dados.mcpServers, nome)) return `Não existe servidor "${nome}" no mcp.json.`;
     delete dados.mcpServers[nome];
     gravarMcp(mcpPath, dados);
     return `Servidor "${nome}" removido.`;
@@ -235,8 +246,8 @@ function comando(args, { mcpPath, env = process.env, pathEnv } = {}) {
     const nome = posicionais[0];
     if (!nome) return `Uso: gemini-code mcp ${ligar ? 'on' : 'off'} NOME`;
     const dados = lerMcp(mcpPath);
-    const e = dados.mcpServers[nome];
-    if (!e) return `Não existe servidor "${nome}" no mcp.json.`;
+    const e = servidorDe(dados, nome);
+    if (!e || typeof e !== 'object') return `Não existe servidor "${nome}" no mcp.json.`;
     if (ligar) delete e.desativado; else e.desativado = true;
     gravarMcp(mcpPath, dados);
     return ligar ? `Servidor "${nome}" ligado.` : `Servidor "${nome}" desligado (continua no mcp.json; não sobe nem gasta tokens). Religue com: mcp on ${nome}`;

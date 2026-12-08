@@ -371,8 +371,9 @@ test('plugins: o catálogo cobre cada ferramenta sob demanda uma vez; ligar entr
 
 test('plugins: os conectores só com nome e tipo (nada do comando, das variáveis ou do endereço) e as skills', () => {
   const P = require('../src/plugins');
-  const c = P.conectores({ loadMcpServers: () => ({ drive: { command: 'node', args: ['servidor-secreto.js'], env: { TOKEN: 'abc123' } }, clima: { url: 'https://usuario:senha@exemplo.com/mcp', disabled: true }, 'nome\u202e': {} }) });
-  assert.deepEqual(c, [{ nome: 'drive', tipo: 'no aparelho', ligado: true }, { nome: 'clima', tipo: 'na rede', ligado: false }, { nome: 'nome', tipo: 'no aparelho', ligado: true }]);
+  // v0.92.0: "desativado" \u00e9 o campo que "mcp off" grava e o cliente MCP respeita ("disabled" o cliente ignora: o servidor sobe)
+  const c = P.conectores({ loadMcpServers: () => ({ drive: { command: 'node', args: ['servidor-secreto.js'], env: { TOKEN: 'abc123' } }, clima: { url: 'https://usuario:senha@exemplo.com/mcp', desativado: true }, 'nome\u202e': {}, outro: { command: 'x', disabled: true } }) });
+  assert.deepEqual(c, [{ nome: 'drive', tipo: 'no aparelho', ligado: true }, { nome: 'clima', tipo: 'na rede', ligado: false }, { nome: 'nome', tipo: 'no aparelho', ligado: true }, { nome: 'outro', tipo: 'no aparelho', ligado: true }]);
   assert.doesNotMatch(JSON.stringify(c), /abc123|segredo|senha|node/);
   assert.deepEqual(P.conectores({ loadMcpServers: () => { throw new Error('ilegível'); } }), []);
   assert.deepEqual(P.skills({ listSkills: () => [{ name: 'receitas', description: 'Como escrever\u202e receitas', path: '/x' }] }), [{ nome: 'receitas', descricao: 'Como escrever receitas' }]);

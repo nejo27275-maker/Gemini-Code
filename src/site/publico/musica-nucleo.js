@@ -24,6 +24,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // v0.92.0: só o que é DA tabela. "constructor", "toString" e "__proto__" vinham do Object: passavam como instrumento
+  // e escala numa música de fora, e compor({ estilo: "constructor" }) quebrava ("Cannot read properties of undefined").
+  function daTabela(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   const LIMITES = Object.freeze({
     faixas: 8, notas: 2000, compassos: Object.freeze([1, 64]), bpm: Object.freeze([40, 220]), compasso: Object.freeze([2, 7]),
     titulo: 60, nome: 30, amostraSegundos: 3, amostraTaxa: Object.freeze([8000, 48000]), segundosAnalise: 360,
@@ -65,9 +68,14 @@
   // controles C0/C1, de largura zero e de direção (bidi), montados pelo código do caractere (nenhum invisível no fonte)
   const faixa = (a, b) => `${String.fromCharCode(a)}-${String.fromCharCode(b)}`;
   const CONTROLES = new RegExp(`[${faixa(0, 31)}${faixa(127, 159)}${faixa(0x200b, 0x200f)}${faixa(0x202a, 0x202e)}${faixa(0x2060, 0x2069)}${String.fromCharCode(0xfeff)}${String.fromCharCode(0x061c)}]`, 'g');
+  // v0.92.0: só texto ou número viram texto; um objeto, uma lista ou um booleano vira '' (String() de um objeto vindo de
+  // um JSON dava "[object Object]" no resultado, ou quebrava com o erro interno do V8)
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+  // o mesmo para números: só número ou texto ("12"); o resto é NaN (Number() de um objeto também quebrava)
+  const numeroDe = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
   /** Numa linha só, sem controles, espaços juntados, cortado em `max`. */
   function linha(t, max) {
-    return String(t ?? '').replace(CONTROLES, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+    return comoTexto(t).replace(CONTROLES, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   }
   const limitar = (v, min, max) => Math.min(max, Math.max(min, v));
   /** Número dentro do limite (ou o padrão, se não for número). */
@@ -88,10 +96,10 @@
     return curto ? `${(bemol ? NOMES_B : NOMES)[c]}${oitava}` : `${(bemol ? NOMES_PT_B : NOMES_PT)[c]} ${oitava}`;
   }
   const RAIZES = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11, do: 0, re: 2, mi: 4, fa: 5, sol: 7, la: 9, si: 11 };
-  const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const semAcento = (t) => comoTexto(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   /** A classe da nota (0-11) de "C", "C#", "Db", "Dó", "Fá#", "Sib"... ou null. */
   function classeDaNota(t) {
-    const m = /^(do|re|mi|fa|sol|la|si|[a-g])\s*([#b♯♭]?)$/i.exec(semAcento(String(t || '').trim()));
+    const m = /^(do|re|mi|fa|sol|la|si|[a-g])\s*([#b♯♭]?)$/i.exec(semAcento(comoTexto(t).trim()));
     if (!m) return null;
     const base = RAIZES[m[1].toLowerCase()];
     const ac = m[2] === '#' || m[2] === '♯' ? 1 : (m[2] === 'b' || m[2] === '♭' ? -1 : 0);
@@ -99,7 +107,7 @@
   }
   /** "C4", "Dó#3", "A" (oitava 4) -> número MIDI; null se não for nota. */
   function notaDoNome(t) {
-    const m = /^(.+?)\s*(-?\d)?$/.exec(String(t || '').trim());
+    const m = /^(.+?)\s*(-?\d)?$/.exec(comoTexto(t).trim());
     if (!m) return null;
     const c = classeDaNota(m[1]);
     if (c === null) return null;
@@ -112,9 +120,9 @@
   function comBemol(tom, escala = 'maior') {
     const c = classeDaNota(tom);
     if (c === null) return false;
-    if (/^[a-g](b|♭)$/i.test(String(tom).trim()) || /^(do|re|mi|fa|sol|la|si)\s*(b|♭)$/i.test(semAcento(String(tom).trim()))) return true;
-    if (/#|♯/.test(String(tom))) return false;
-    return /menor|dorica/.test(String(escala)) ? [2, 7, 0, 5, 10, 3].includes(c) : [5, 10, 3, 8, 1, 6].includes(c);
+    if (/^[a-g](b|♭)$/i.test(comoTexto(tom).trim()) || /^(do|re|mi|fa|sol|la|si)\s*(b|♭)$/i.test(semAcento(comoTexto(tom).trim()))) return true;
+    if (/#|♯/.test(comoTexto(tom))) return false;
+    return /menor|dorica/.test(comoTexto(escala)) ? [2, 7, 0, 5, 10, 3].includes(c) : [5, 10, 3, 8, 1, 6].includes(c);
   }
   /** O nome da tônica no jeito do tom: "Mib", "Fá#", "Dó". */
   function nomeDoTom(tom, escala = 'maior', { curto = false } = {}) {
@@ -127,18 +135,18 @@
   function notasDaEscala(tom, escala = 'maior', oitava = 4) {
     const c = classeDaNota(tom);
     if (c === null) throw new Error(`tom desconhecido: "${linha(tom, 12)}" (use C, D, E, F, G, A, B, com # ou b).`);
-    const passos = ESCALAS[escala];
+    const passos = daTabela(ESCALAS, escala) ? ESCALAS[escala] : null;
     if (!passos) throw new Error(`escala desconhecida: use ${Object.keys(ESCALAS).join(', ')}.`);
     return passos.map((i) => (oitava + 1) * 12 + c + i);
   }
   /** "Am7" -> { nome: "Am7", raiz: 9, notas: [57, 60, 64, 67] } (a fundamental na oitava 3), ou erro claro. */
   function acorde(nome, oitava = 3) {
-    const t = String(nome || '').trim();
+    const t = comoTexto(nome).trim();
     const m = /^([A-Ga-g])([#b♯♭]?)(.*)$/.exec(t);
     if (!m) throw new Error(`acorde desconhecido: "${linha(t, 16)}" (ex.: C, Am, G7, Fmaj7, Bm7b5).`);
     const raiz = classeDaNota(m[1] + m[2]);
     const tipo = m[3].replace(/^min$/i, 'm').replace(/^M7$/, 'maj7');
-    const intervalos = ACORDES[tipo];
+    const intervalos = daTabela(ACORDES, tipo) ? ACORDES[tipo] : null;
     if (!intervalos) throw new Error(`acorde desconhecido: "${linha(t, 16)}" (tipos: ${Object.keys(ACORDES).filter(Boolean).join(', ')}).`);
     const base = (oitava + 1) * 12 + raiz;
     // o nome como foi escrito: Bb fica Bb (não A#)
@@ -147,7 +155,7 @@
   const GRAUS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
   /** O campo harmônico (acordes de três notas, ou com sétima) de um tom maior ou menor: [{ grau, nome, notas }]. */
   function campoHarmonico(tom, escala = 'maior', { setimas = false } = {}) {
-    const passos = ESCALAS[escala];
+    const passos = daTabela(ESCALAS, escala) ? ESCALAS[escala] : null;
     if (!passos || passos.length !== 7) throw new Error('campo harmônico: use uma escala de 7 notas (maior, menor, menor-harmonica, dorica ou mixolidia).');
     const c = classeDaNota(tom);
     if (c === null) throw new Error(`tom desconhecido: "${linha(tom, 12)}".`);
@@ -196,7 +204,7 @@
   }
   /** base64 -> bytes; erro se tiver qualquer coisa fora do alfabeto. */
   function deBase64(s) {
-    const t = String(s).replace(/=+$/, '');
+    const t = comoTexto(s).replace(/=+$/, '');
     if (t.length % 4 === 1) throw new Error('base64 inválido');
     const out = new Uint8Array(Math.floor((t.length * 3) / 4));
     let o = 0;
@@ -234,7 +242,7 @@
   /** Uma faixa: o instrumento, o nome, volume, posição (pan), mudo e as notas (dentro da música). */
   function validarFaixa(x, total, i) {
     if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error(`a faixa ${i + 1} está vazia.`);
-    const instrumento = INSTRUMENTOS[x.instrumento] ? x.instrumento : null;
+    const instrumento = daTabela(INSTRUMENTOS, x.instrumento) ? x.instrumento : null;
     if (!instrumento) throw new Error(`a faixa ${i + 1}: instrumento desconhecido (use ${Object.keys(INSTRUMENTOS).join(', ')}).`);
     const f = {
       nome: linha(x.nome, LIMITES.nome) || INSTRUMENTOS[instrumento],
@@ -249,8 +257,8 @@
     const vistas = new Map();
     for (const nota of lista) {
       if (!nota || typeof nota !== 'object' || Array.isArray(nota)) continue;
-      const p = Number(nota.p);
-      const n = Number(nota.n);
+      const p = numeroDe(nota.p);
+      const n = numeroDe(nota.n);
       if (!Number.isInteger(p) || p < 0 || p >= total || !Number.isInteger(n) || n < 0 || n > 127) continue;
       const d = inteiro(nota.d, 1, total - p, 1);
       const v = Number(numero(nota.v, 0.05, 1, 0.8).toFixed(2));
@@ -271,10 +279,10 @@
       titulo: linha(x.titulo, LIMITES.titulo) || 'Música sem nome',
       bpm: inteiro(x.bpm, LIMITES.bpm[0], LIMITES.bpm[1], 100),
       compasso: inteiro(x.compasso, LIMITES.compasso[0], LIMITES.compasso[1], 4),
-      divisao: DIVISOES.includes(Number(x.divisao)) ? Number(x.divisao) : 4,
+      divisao: DIVISOES.includes(numeroDe(x.divisao)) ? numeroDe(x.divisao) : 4,
       compassos: inteiro(x.compassos, LIMITES.compassos[0], LIMITES.compassos[1], 4),
       tom: classeDaNota(x.tom) === null ? '' : NOMES[classeDaNota(x.tom)],
-      escala: ESCALAS[x.escala] ? x.escala : '',
+      escala: daTabela(ESCALAS, x.escala) ? x.escala : '',
       faixas: [],
     };
     const faixas = Array.isArray(x.faixas) ? x.faixas : [];
@@ -295,7 +303,7 @@
   // O compositor: um começo de música por estilo (bateria, baixo, acordes e melodia), sempre igual para a mesma semente
   // ---------------------------------------------------------------------------
   function sorteio(semente) {
-    let s = (Number(semente) >>> 0) || 1;
+    let s = (numeroDe(semente) >>> 0) || 1;
     return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   }
   // as batidas por compasso de 16 passos (4 tempos x 4): [passos do bumbo], [caixa/palmas], [chimbal], ...
@@ -312,13 +320,13 @@
 
   /** Lê "C G Am F" (um acorde por compasso). */
   function lerAcordes(t) {
-    return String(t || '').trim().split(/[\s,|]+/).filter(Boolean).slice(0, 64).map((a) => acorde(a));
+    return comoTexto(t).trim().split(/[\s,|]+/).filter(Boolean).slice(0, 64).map((a) => acorde(a));
   }
   /** Lê uma melodia "E5:4 D5:2 C5:2 -:4 G5:8" (nota:passos; "-" é pausa; sem ":", 2 passos). */
   function lerMelodia(t, total) {
     const notas = [];
     let p = 0;
-    for (const tok of String(t || '').trim().split(/\s+/).filter(Boolean).slice(0, 512)) {
+    for (const tok of comoTexto(t).trim().split(/\s+/).filter(Boolean).slice(0, 512)) {
       const [nome, dur] = tok.split(':');
       const d = dur === undefined ? 2 : Number(dur);
       if (!Number.isInteger(d) || d < 1 || d > 64) throw new Error(`melodia: duração inválida em "${linha(tok, 16)}" (passos de 1 a 64).`);
@@ -336,10 +344,11 @@
    * Compõe o começo de uma música no estilo: bateria, baixo, acordes (a progressão do estilo, ou `acordes`) e uma
    * melodia (sorteada nas notas do acorde e da escala, ou `melodia`). Sempre a mesma para a mesma semente.
    */
-  function compor(o = {}) {
-    const e = ESTILOS[o.estilo] || ESTILOS.pop;
+  function compor(entrada) {
+    const o = entrada && typeof entrada === 'object' && !Array.isArray(entrada) ? entrada : {};
+    const e = daTabela(ESTILOS, o.estilo) ? ESTILOS[o.estilo] : ESTILOS.pop;
     const menorPadrao = e.progressao === 'menor';
-    const escala = ESCALAS[o.escala] && ESCALAS[o.escala].length === 7 ? o.escala : (menorPadrao ? 'menor' : 'maior');
+    const escala = daTabela(ESCALAS, o.escala) && ESCALAS[o.escala].length === 7 ? o.escala : (menorPadrao ? 'menor' : 'maior');
     const tom = classeDaNota(o.tom) === null ? (escala === 'menor' ? 'A' : 'C') : NOMES[classeDaNota(o.tom)];
     const compassos = inteiro(o.compassos, 1, LIMITES.compassos[1], 8);
     const m = {

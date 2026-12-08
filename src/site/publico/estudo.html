@@ -119,6 +119,7 @@
       <div id="vista-revisao" class="vista revisao" hidden>
         <div class="revisao-topo">
           <p id="rev-progresso" class="rev-progresso"></p>
+          <button id="btn-ouvir-cartao" class="botao pequeno" type="button" aria-pressed="false" hidden>Ouvir</button>
           <button id="btn-parar-revisao" class="botao pequeno" type="button">Parar</button>
         </div>
         <div class="barra" aria-hidden="true"><div id="rev-barra" class="barra-trecho"></div></div>
@@ -129,15 +130,30 @@
           <div id="rev-verso-caixa" class="rev-verso-caixa" hidden>
             <p class="flash-rotulo">Resposta</p>
             <p id="rev-verso" class="rev-verso"></p>
+            <div id="rev-conferencia" class="rev-conferencia" hidden>
+              <p class="rev-sua"><span class="rev-sua-rotulo">Você respondeu:</span> <span id="rev-sua-resposta"></span></p>
+              <p id="rev-veredito" class="rev-veredito"></p>
+            </div>
           </div>
         </section>
+        <div id="rev-resposta-caixa" class="rev-resposta">
+          <label for="rev-resposta" class="rev-resposta-rotulo">Responder antes de virar (se quiser)</label>
+          <div class="rev-resposta-linha">
+            <input id="rev-resposta" type="text" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="rev-resposta-dica">
+            <button id="btn-ditar-resposta" class="botao icone" type="button" aria-pressed="false" aria-label="Falar a resposta" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+            </button>
+          </div>
+          <p id="rev-resposta-dica" class="explica pequeno">Enter mostra a resposta e compara com a sua. A página só sugere a nota: quem escolhe é você.</p>
+          <p id="rev-resposta-aviso" class="erro" role="alert" hidden></p>
+        </div>
         <button id="btn-virar" class="botao primario grande largo" type="button">Mostrar a resposta</button>
         <div id="rev-notas" class="notas" role="group" aria-label="Como você foi neste cartão?" hidden>
-          <button id="btn-errei" class="botao nota errei" type="button"><span class="nota-nome">Errei</span><span class="nota-quando">de novo hoje</span></button>
-          <button id="btn-dificil" class="botao nota dificil" type="button"><span class="nota-nome">Difícil</span><span class="nota-quando">amanhã</span></button>
-          <button id="btn-acertei" class="botao nota acertei" type="button"><span class="nota-nome">Acertei</span><span id="quando-acertei" class="nota-quando">em 2 dias</span></button>
+          <button id="btn-errei" class="botao nota errei" type="button"><span class="nota-nome">Errei</span><span class="nota-quando">de novo hoje</span><span class="nota-sugerida" hidden>sugerida</span></button>
+          <button id="btn-dificil" class="botao nota dificil" type="button"><span class="nota-nome">Difícil</span><span class="nota-quando">amanhã</span><span class="nota-sugerida" hidden>sugerida</span></button>
+          <button id="btn-acertei" class="botao nota acertei" type="button"><span class="nota-nome">Acertei</span><span id="quando-acertei" class="nota-quando">em 2 dias</span><span class="nota-sugerida" hidden>sugerida</span></button>
         </div>
-        <p class="explica pequeno centro">Atalhos: espaço vira o cartão; 1 errei, 2 difícil, 3 acertei; Ctrl+Z desfaz a última nota.</p>
+        <p class="explica pequeno centro">Atalhos: espaço vira o cartão (no campo da resposta, Enter); 1 errei, 2 difícil, 3 acertei; Ctrl+Z desfaz a última nota.</p>
         <div class="botoes centro">
           <button id="btn-dica" class="botao" type="button">Pedir uma dica ao tutor</button>
           <button id="btn-desfazer-nota" class="botao" type="button" hidden>Desfazer a última nota</button>

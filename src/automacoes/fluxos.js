@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const { TIPOS, limpar } = require('./nos');
+const { TIPOS, limpar, comoTexto, numeroDe } = require('./nos');
 
 const ID_OK = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const NO_OK = /^[a-z0-9_-]{1,20}$/;
@@ -38,7 +38,7 @@ function validarGatilho(g, { agora = new Date(), exigirFuturo = false } = {}) {
       return { tipo: 'uma_vez', quando: d.toISOString() };
     }
     case 'diario': {
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(g.hora || ''))) throw new Error('gatilho "todo dia": a hora é HH:MM (ex.: 07:30)');
+      if (typeof g.hora !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(g.hora)) throw new Error('gatilho "todo dia": a hora é HH:MM (ex.: 07:30)');
       let dias = null;
       if (g.dias !== undefined && g.dias !== null) {
         if (!Array.isArray(g.dias) || !g.dias.length || !g.dias.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) throw new Error('gatilho "todo dia": os dias vão de 0 (domingo) a 6 (sábado)');
@@ -48,7 +48,7 @@ function validarGatilho(g, { agora = new Date(), exigirFuturo = false } = {}) {
       return { tipo: 'diario', hora: g.hora, ...(dias ? { dias } : {}) };
     }
     case 'intervalo': {
-      const n = Number(g.minutos);
+      const n = numeroDe(g.minutos);
       if (!Number.isInteger(n) || n < 5 || n > 10080) throw new Error('gatilho "a cada": de 5 minutos a 7 dias (10080 minutos)');
       return { tipo: 'intervalo', minutos: n };
     }
@@ -89,7 +89,7 @@ function validarFluxo(entrada, { agora } = {}) {
   const nome = limpar(entrada.nome, 81);
   if (!nome) throw new Error('falta o nome da automação');
   if (nome.length > 80) throw new Error('o nome passa de 80 letras');
-  const id = entrada.id === undefined || entrada.id === null || entrada.id === '' ? null : String(entrada.id);
+  const id = entrada.id === undefined || entrada.id === null || entrada.id === '' ? null : comoTexto(entrada.id);
   if (id !== null && !ID_OK.test(id)) throw new Error('id da automação inválido');
   const descricao = limpar(entrada.descricao || '', 300);
   const gatilho = validarGatilho(entrada.gatilho, { agora });
@@ -97,14 +97,14 @@ function validarFluxo(entrada, { agora } = {}) {
   if (entrada.nos.length > MAX_NOS) throw new Error(`no máximo ${MAX_NOS} nós`);
   const nos = [];
   const ids = new Set();
-  const pos = (v) => (Number.isFinite(Number(v)) ? Math.max(-5000, Math.min(5000, Math.round(Number(v)))) : 0);
+  const pos = (v) => (Number.isFinite(numeroDe(v)) ? Math.max(-5000, Math.min(5000, Math.round(numeroDe(v)))) : 0);
   entrada.nos.forEach((n, i) => {
     const onde = `nó ${i + 1}`;
     if (!n || typeof n !== 'object' || Array.isArray(n)) throw new Error(`${onde}: inválido`);
-    if (!NO_OK.test(String(n.id || ''))) throw new Error(`${onde}: o id é de 1 a 20 letras minúsculas, números, - ou _`);
+    if (typeof n.id !== 'string' || !NO_OK.test(n.id)) throw new Error(`${onde}: o id é de 1 a 20 letras minúsculas, números, - ou _`);
     if (ids.has(n.id)) throw new Error(`${onde}: id repetido (${n.id})`);
     ids.add(n.id);
-    if (!Object.prototype.hasOwnProperty.call(TIPOS, n.tipo)) throw new Error(`${onde} (${n.id}): tipo desconhecido (tipos: ${Object.keys(TIPOS).join(', ')})`);
+    if (typeof n.tipo !== 'string' || !Object.prototype.hasOwnProperty.call(TIPOS, n.tipo)) throw new Error(`${onde} (${n.id}): tipo desconhecido (tipos: ${Object.keys(TIPOS).join(', ')})`);
     const tipo = TIPOS[n.tipo];
     let config;
     try { config = tipo.validar(n.config && typeof n.config === 'object' && !Array.isArray(n.config) ? n.config : {}); } catch (e) { throw new Error(`${onde} (${n.id}, ${tipo.nome}): ${e.message}`, { cause: e }); }
@@ -118,7 +118,7 @@ function validarFluxo(entrada, { agora } = {}) {
       if (typeof no[k] !== 'string' || !ids.has(no[k])) throw new Error(`nó ${no.id}: "${k}" aponta para um nó que não existe`);
     }
   }
-  const inicio = entrada.inicio === undefined || entrada.inicio === null || entrada.inicio === '' ? nos[0].id : String(entrada.inicio);
+  const inicio = entrada.inicio === undefined || entrada.inicio === null || entrada.inicio === '' ? nos[0].id : comoTexto(entrada.inicio);
   if (!ids.has(inicio)) throw new Error('"inicio" aponta para um nó que não existe');
   // sem laço: toda automação termina
   const porId = new Map(nos.map((n) => [n.id, n]));
@@ -170,14 +170,14 @@ const CIDADES = Object.freeze([
   ['Rio Branco', -9.97, -67.81], ['Rio de Janeiro', -22.91, -43.17], ['Salvador', -12.97, -38.5], ['São Luís', -2.53, -44.3],
   ['São Paulo', -23.55, -46.63], ['Teresina', -5.09, -42.8], ['Vitória', -20.32, -40.34],
 ].map(([nome, lat, lon]) => Object.freeze({ nome, lat, lon })));
-const semAcento = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const semAcento = (t) => comoTexto(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 function cidade(nome) {
   const c = CIDADES.find((x) => semAcento(x.nome) === semAcento(nome));
   if (!c) throw new Error(`cidade fora da lista (as capitais: ${CIDADES.map((x) => x.nome).join(', ')}); para outra, use --lat e --lon`);
   return c;
 }
 function coordenada(v, nome, max) {
-  const n = Number(String(v).replace(',', '.'));
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v.replace(',', '.')) : NaN;
   if (!Number.isFinite(n) || Math.abs(n) > max) throw new Error(`${nome} inválida (de -${max} a ${max})`);
   return Math.round(n * 100) / 100;
 }
@@ -299,11 +299,11 @@ function criarStore({ pasta = null, rotinas = null, timezone = null, agora = () 
     fs.writeFileSync(tmp, JSON.stringify(valor, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, p);
   }
-  const lerTudo = () => { const d = lerJson(arquivo(), null); return d && Array.isArray(d.fluxos) ? d.fluxos.filter((f) => f && ID_OK.test(String(f.id))) : []; };
+  const lerTudo = () => { const d = lerJson(arquivo(), null); return d && Array.isArray(d.fluxos) ? d.fluxos.filter((f) => f && typeof f.id === 'string' && ID_OK.test(f.id)) : []; };
   const gravarTudo = (lista) => gravarJson(arquivo(), { versao: 1, fluxos: lista });
 
   function listar() { return lerTudo(); }
-  function obter(id) { return lerTudo().find((f) => f.id === String(id)) || null; }
+  function obter(id) { return lerTudo().find((f) => f.id === comoTexto(id)) || null; }
 
   function desagendar(f) {
     if (!f || !f.rotinaId) return;
@@ -409,7 +409,7 @@ function criarStore({ pasta = null, rotinas = null, timezone = null, agora = () 
   }
   function execucoes(id = null, max = 20) {
     const lista = lerJson(arquivoExec(), []);
-    return (Array.isArray(lista) ? lista : []).filter((e) => !id || e.fluxo === String(id)).slice(-max).reverse();
+    return (Array.isArray(lista) ? lista : []).filter((e) => !id || e.fluxo === comoTexto(id)).slice(-max).reverse();
   }
 
   return { listar, obter, salvar, remover, ativar, pausar, terminouUmaVez, registrarExecucao, execucoes };
@@ -417,12 +417,13 @@ function criarStore({ pasta = null, rotinas = null, timezone = null, agora = () 
 
 /** Um modelo pronto, com as opções da pessoa (hora, url, minutos, quando; v0.64.0: cidade ou lat/lon no do tempo). */
 function modelo(id, { hora, url, minutos, quando, nome, cidade: nomeCidade, lat, lon } = {}, agora = new Date()) {
-  const fabrica = MODELOS[id];
+  // v0.92.0: só os modelos da própria lista ("automacao criar constructor" achava o que o objeto herda e quebrava)
+  const fabrica = typeof id === 'string' && Object.prototype.hasOwnProperty.call(MODELOS, id) ? MODELOS[id] : null;
   if (!fabrica) throw new Error(`modelo desconhecido (modelos: ${Object.keys(MODELOS).join(', ')})`);
   const f = fabrica(agora);
-  if (nome) f.nome = String(nome).slice(0, 80);
+  if (typeof nome === 'string' || (typeof nome === 'number' && Number.isFinite(nome))) f.nome = String(nome).slice(0, 80);
   if (hora && f.gatilho.tipo === 'diario') f.gatilho.hora = hora;
-  if (minutos && f.gatilho.tipo === 'intervalo') f.gatilho.minutos = Number(minutos);
+  if (minutos && f.gatilho.tipo === 'intervalo') f.gatilho.minutos = numeroDe(minutos);
   if (quando && f.gatilho.tipo === 'uma_vez') f.gatilho.quando = quando;
   const http = f.nos.find((x) => x.tipo === 'http');
   if (http && ehDoTempo(http.config.url) && (nomeCidade || lat !== undefined || lon !== undefined)) {

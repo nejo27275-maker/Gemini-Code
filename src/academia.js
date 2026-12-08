@@ -99,11 +99,13 @@ const AQUECIMENTO = { nome: 'Aquecimento: esteira, bicicleta ou elíptico leve',
 const AQUECIMENTO_CASA = { nome: 'Aquecimento: marcha no lugar e mobilidade', grupo: 'cardio', series: 1, tempo: 300, descanso: 60, texto: 'Marcha no lugar, giros de ombro e de quadril, agachamentos leves.' };
 const ALONGAMENTO = { nome: 'Volta à calma: alongamento leve', grupo: 'alongamento', series: 1, tempo: 300, descanso: 0, texto: 'Alongue os músculos que treinou, uns 20 a 30 segundos cada, sem dor.' };
 
-const chave = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+// v0.92.0: só texto ou número viram texto (String() de um objeto vindo de fora quebrava com o erro interno do V8)
+const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+const chave = (s) => comoTexto(s).normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/[\s_]+/g, '-');
 function lerOpcao(valor, lista, rotulo, padrao) {
   if (valor === undefined || valor === null || valor === '') return padrao;
   const k = chave(valor).replace(/^a-?b-?c$/, 'abc').replace(/^a-?b$/, 'ab').replace(/^(corpo-inteiro|full-?body)$/, 'corpo-todo');
-  if (!Object.prototype.hasOwnProperty.call(lista, k)) throw new Error(`${rotulo} desconhecido ("${String(valor).slice(0, 30)}"). Use: ${Object.keys(lista).join(', ')}.`);
+  if (!Object.prototype.hasOwnProperty.call(lista, k)) throw new Error(`${rotulo} desconhecido ("${comoTexto(valor).slice(0, 30)}"). Use: ${Object.keys(lista).join(', ')}.`);
   return k;
 }
 
@@ -119,7 +121,7 @@ function planejarAcademia(o = {}) {
   const nivel = lerOpcao(o.nivel, NIVEIS, 'nível', 'iniciante');
   const divisao = lerOpcao(o.divisao, DIVISOES, 'divisão', nivel === 'iniciante' ? 'corpo-todo' : 'abc');
   const dias = DIVISOES[divisao].dias;
-  const dia = String(o.dia || 'A').trim().toUpperCase();
+  const dia = (comoTexto(o.dia) || 'A').trim().toUpperCase();
   if (!dias[dia]) throw new Error(`a divisão "${divisao}" tem os dias ${Object.keys(dias).join(', ')}.`);
   const minutos = N.inteiro(o.minutos, 'os minutos', [20, 120], 60);
   const obj = OBJETIVOS[objetivo];

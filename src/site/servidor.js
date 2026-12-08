@@ -332,6 +332,10 @@ const MIDIA_POR_EXT = Object.freeze({
 const ROTULO_MIDIA = Object.freeze({ imagem: 'foto', video: 'vídeo', audio: 'áudio' });
 
 const comStatus = (status, mensagem) => Object.assign(new Error(mensagem), { status });
+// v0.92.0: um id ou um texto do corpo só como texto (ou número). String() num objeto com "toString" ou "valueOf" que não
+// é função lança "Cannot convert object to primitive value": fora de um try virava 500, dentro, uma resposta com o texto
+// interno do V8.
+const textoDoCorpo = (v) => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
 
 /** "2,4 MB" */
 function tamanhoLegivel(n) {
@@ -878,7 +882,8 @@ function criarServidorSite({
     if (tipo === 'image/heic' || tipo === 'image/heif') {
       return recusar(415, 'foto HEIC (do iPhone) ainda não dá para editar aqui: no iPhone, Ajustes > Câmera > Formatos > "Mais Compatível", ou mande pela galeria como JPEG');
     }
-    const ext = TIPOS_ENVIO[tipo];
+    // v0.92.0: só o que é DA tabela ("constructor" e "__proto__" vinham do Object e o nome saía "arquivofunction Object()...")
+    const ext = Object.prototype.hasOwnProperty.call(TIPOS_ENVIO, tipo) ? TIPOS_ENVIO[tipo] : null;
     if (!ext) return recusar(415, 'tipo de arquivo não aceito: mande foto (jpg, png, webp, gif), vídeo (mp4, mov, webm, mkv, 3gp) ou áudio (mp3, m4a, aac, ogg, wav)');
     if (Number(req.headers['content-length']) > maxEnvio) return recusar(413, `arquivo grande demais (máx. ${tamanhoLegivel(maxEnvio)})`);
     if (enviando) return recusar(409, 'espere o envio anterior terminar');
@@ -1041,7 +1046,7 @@ function criarServidorSite({
 
     if (caminho === '/api/conversa') return conversa(res, corpo);
     if (caminho === '/api/confirmar') {
-      const p = pendentes.get(String(corpo.id));
+      const p = pendentes.get(textoDoCorpo(corpo.id));
       if (!p) return json(res, 404, { erro: 'essa pergunta não existe mais (expirou?)' });
       p.responder(typeof corpo.resposta === 'string' ? corpo.resposta.slice(0, 200) : '');
       return json(res, 200, { ok: true });
@@ -1232,7 +1237,7 @@ function criarServidorSite({
       }
       if (acao === 'ligar') {
         if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar para mudar os plugins' });
-        const id = String(corpo.id || '');
+        const id = textoDoCorpo(corpo.id);
         if (!/^[a-z_]{2,30}$/.test(id)) return json(res, 400, { erro: 'plugin inválido' });
         const p = P.ligar(id, corpo.ligado === true, { confirmado: corpo.confirmado === true });
         log(`[site] plugin ${p.ligado ? 'ligado' : 'desligado'}: ${id}`);
@@ -1484,7 +1489,7 @@ function criarServidorSite({
   }
 
   async function rotaConversas(res, acao, corpo) {
-    const idDe = () => { const id = String(corpo.id || ''); if (!require('../conversas').ID_OK.test(id)) throw Object.assign(new Error('id de conversa inválido'), { status: 400 }); return id; };
+    const idDe = () => { const id = textoDoCorpo(corpo.id); if (!require('../conversas').ID_OK.test(id)) throw Object.assign(new Error('id de conversa inválido'), { status: 400 }); return id; };
     try {
       if (acao === 'lista') {
         const busca = typeof corpo.busca === 'string' ? corpo.busca.slice(0, 100) : '';
@@ -1519,7 +1524,7 @@ function criarServidorSite({
    */
   async function rotaAutomacoes(res, acao, corpo) {
     const A = aut();
-    const idDe = () => { const id = String(corpo.id || ''); if (!A.fluxos.ID_OK.test(id)) throw Object.assign(new Error('id inválido'), { status: 400 }); return id; };
+    const idDe = () => { const id = textoDoCorpo(corpo.id); if (!A.fluxos.ID_OK.test(id)) throw Object.assign(new Error('id inválido'), { status: 400 }); return id; };
     const publico = (f) => ({ ...f, textoGatilho: A.fluxos.textoDoGatilho(f.gatilho) });
     try {
       if (acao === 'tipos') {
@@ -1629,12 +1634,12 @@ function criarServidorSite({
       if (acao === 'ler') return json(res, 200, B.ler(ref(), { traducao, maxVersos: 200 }));
       if (acao === 'buscar') {
         const livro = typeof corpo.livro === 'string' && corpo.livro ? B.livroDe(corpo.livro) : null;
-        return json(res, 200, B.buscar(String(corpo.termo || ''), { traducao, livro, max: 60 }));
+        return json(res, 200, B.buscar(textoDoCorpo(corpo.termo), { traducao, livro, max: 60 }));
       }
       if (acao === 'plano') {
         const op = corpo.acao;
         if (op === 'iniciar') {
-          if (typeof corpo.id !== 'string' || !B.PLANOS[corpo.id]) return json(res, 400, { erro: 'plano desconhecido' });
+          if (!B.planoValido(corpo.id)) return json(res, 400, { erro: 'plano desconhecido' });
           let canon = '66';
           try { if (B.traducao(traducao).livros.some((l) => B.POR_ID.get(l.id) && B.POR_ID.get(l.id).deutero)) canon = '73'; } catch { /* sem tradução */ }
           return json(res, 200, { plano: B.iniciarPlano(corpo.id, { canon }) });
@@ -1841,7 +1846,9 @@ function criarServidorSite({
       if (!corpo.valores || typeof corpo.valores !== 'object' || Array.isArray(corpo.valores)) return json(res, 400, { erro: 'valores inválidos' });
       const S = require('./publico/segredos-nucleo');
       const { conferirValor } = require('../tools/segredosTools');
-      const erros = {};
+      // v0.92.0: sem protótipo: o erro de um nome "__proto__" sumia (a atribuição a __proto__ é ignorada) e as outras
+      // chaves eram guardadas mesmo com uma recusada
+      const erros = Object.create(null);
       const prontos = [];
       for (const [nome, bruto] of Object.entries(corpo.valores).slice(0, 30)) {
         const problemaNome = S.problemaNoNome(nome);
@@ -1888,7 +1895,7 @@ function criarServidorSite({
    * resultado (as guardadas, as que a pessoa não deu, os erros do cofre) volta para a página e para a ferramenta.
    */
   function responderSegredo(res, corpo) {
-    const p = pendentesSegredo.get(String(corpo.id));
+    const p = pendentesSegredo.get(textoDoCorpo(corpo.id));
     if (!p) return json(res, 404, { erro: 'esse pedido não existe mais (expirou?)' });
     let valores;
     if (corpo.valores !== undefined) {
@@ -2215,19 +2222,19 @@ function criarServidorSite({
         : (pedido && pedido.nome ? [{ nome: pedido.nome, motivo: pedido.motivo }] : []);
       const chaves = [];
       for (const c of brutas.slice(0, MAX_CHAVES_POR_PEDIDO)) {
-        const nome = c && /^[A-Z][A-Z0-9_]{1,63}$/.test(String(c.nome)) ? String(c.nome) : '';
+        const nome = c && /^[A-Z][A-Z0-9_]{1,63}$/.test(textoDoCorpo(c.nome)) ? c.nome : '';
         if (!nome || chaves.some((x) => x.nome === nome)) continue;
         chaves.push({
           nome,
-          motivo: semControlesInvisiveis(String((c && c.motivo) || '')).replace(/\s+/g, ' ').trim().slice(0, 200),
-          onde: (Array.isArray(c && c.onde) ? c.onde : []).slice(0, 3).map((o) => semControlesInvisiveis(String(o || '')).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean),
+          motivo: semControlesInvisiveis(textoDoCorpo(c && c.motivo)).replace(/\s+/g, ' ').trim().slice(0, 200),
+          onde: (Array.isArray(c && c.onde) ? c.onde : []).slice(0, 3).map((o) => semControlesInvisiveis(textoDoCorpo(o)).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean),
           trocar: Boolean(c && c.trocar),
         });
       }
       const nenhuma = () => ({ guardadas: [], naoDeu: chaves.map((c) => c.nome), erros: {} });
       if (!chaves.length || ctrl.signal.aborted || (!aberto && !ateTerminar)) return resolve(nenhuma());
       const id = crypto.randomBytes(8).toString('hex');
-      const aviso = semControlesInvisiveis(String((pedido && pedido.aviso) || '')).slice(0, 300);
+      const aviso = semControlesInvisiveis(textoDoCorpo(pedido && pedido.aviso)).slice(0, 300);
       const prazo = ateTerminar ? prazoPerguntaAteTerminarMs : prazoSegredoMs;
       const timer = setTimeout(() => { pendentesSegredo.delete(id); enviar({ tipo: 'segredo-expirou', id }); resolve(nenhuma()); }, prazo);
       pendentesSegredo.set(id, {

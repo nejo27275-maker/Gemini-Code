@@ -119,7 +119,8 @@ async function melhorarLocal(arquivo, { saida, ampliar, intensidade = 'normal', 
 }
 
 async function salvarDaIa(inlineData, opcoes) {
-  const ext = EXT_DE_MIME[inlineData.mimeType] || '.png';
+  // v0.92.0: só um tipo DA tabela (o mimeType vem da resposta; "constructor" vinha do Object)
+  const ext = (Object.prototype.hasOwnProperty.call(EXT_DE_MIME, inlineData.mimeType) && EXT_DE_MIME[inlineData.mimeType]) || '.png';
   const destino = destinoNovo({ ...opcoes, ext });
   return gravarNovo(destino, Buffer.from(inlineData.data, 'base64'));
 }
@@ -130,9 +131,10 @@ const PROPORCOES_ACEITAS = new Set(['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5
 /** "feed", "stories", "16:9"... -> a proporção para a API; undefined sem formato. Erro claro para um desconhecido. */
 function proporcao(formato) {
   if (formato === undefined || formato === null || formato === '' || formato === 'original') return undefined;
-  const f = String(formato).trim().toLowerCase();
-  const r = PROPORCOES[f] || (PROPORCOES_ACEITAS.has(f) ? f : null);
-  if (!r) throw new Error(`formato "${formato}" desconhecido para criar imagem: use feed, quadrado, stories, youtube ou uma proporção (${[...PROPORCOES_ACEITAS].join(', ')}).`);
+  // v0.92.0: só texto e só uma proporção DA tabela ("constructor" vinha do Object e ia para a API)
+  const f = (typeof formato === 'string' ? formato : typeof formato === 'number' ? String(formato) : '').trim().toLowerCase();
+  const r = (Object.prototype.hasOwnProperty.call(PROPORCOES, f) && PROPORCOES[f]) || (PROPORCOES_ACEITAS.has(f) ? f : null);
+  if (!r) throw new Error(`formato "${f.slice(0, 40)}" desconhecido para criar imagem: use feed, quadrado, stories, youtube ou uma proporção (${[...PROPORCOES_ACEITAS].join(', ')}).`);
   return r;
 }
 

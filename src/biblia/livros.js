@@ -219,8 +219,12 @@ const PLANOS = Object.freeze({
  * Os capítulos de cada dia do plano. `canon`: '66' (protestante) ou '73' (com os deuterocanônicos).
  * @returns {Array<Array<{livro: string, capitulo: number}>>} um item por dia
  */
+// v0.92.0: só um plano DA lista. "hasOwnProperty" e "constructor" vinham do Object: iniciarPlano gravava o plano.json
+// e depois quebrava ("ids is not iterable"), e a Bíblia ficava quebrada até a pessoa parar o plano.
+const planoValido = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(PLANOS, id);
+
 function leiturasDoPlano(idPlano, { canon = '66' } = {}) {
-  const plano = PLANOS[idPlano];
+  const plano = planoValido(idPlano) ? PLANOS[idPlano] : null;
   if (!plano) throw new Error(`plano desconhecido: ${String(idPlano).slice(0, 30)} (planos: ${Object.keys(PLANOS).join(', ')})`);
   const base = canon === '73' ? CANON_73 : CANON_66;
   const ids = plano.livros === 'todos' ? base : plano.livros === 'NT' ? base.filter((id) => POR_ID.get(id).testamento === 'NT') : plano.livros;
@@ -242,6 +246,6 @@ function textoDaLeitura(caps) {
 }
 
 module.exports = {
-  LIVROS, POR_ID, CANON_66, CANON_73, PLANOS, VERSICULOS_DO_DIA,
+  LIVROS, POR_ID, CANON_66, CANON_73, PLANOS, VERSICULOS_DO_DIA, planoValido,
   normalizar, livroDe, lerReferencia, formatarReferencia, deCodigo, versiculoDoDia, leiturasDoPlano, textoDaLeitura,
 };

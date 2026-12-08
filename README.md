@@ -112,6 +112,18 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Responder antes de virar o cartão e tudo conferido com dados hostis — v0.92.0
+
+- **Modo de estudo: responder antes de virar.** Escreva a resposta (ou fale, com o microfone do navegador) antes de
+  virar o cartão. A página compara com a do cartão, sem ligar para acento, maiúscula, a ordem dos itens ou "3,14" e
+  "3.14", e **sugere** a nota (Certo, um erro de digitação, em parte ou diferente). Quem dá a nota é sempre você.
+  **Ouvir** lê a pergunta ou a resposta, e o tutor só recebe o que você respondeu depois de virar.
+- **Dados hostis em tudo:** 11 mil pedidos às rotas do site, 34.884 chamadas às ferramentas da IA, 95.340 aos núcleos
+  das páginas e 11.525 execuções dos comandos do terminal, com nomes como `__proto__` e `constructor` e objetos que
+  quebram a conversão para texto. O que apareceu foi consertado e ficou nos testes. Por exemplo, `mcp off __proto__`
+  não mexe mais em todo objeto do processo, e um app de instalador "constructor" não conta mais como de loja.
+- Detalhes: `CHANGELOG.md` e `docs/ESTUDO.md`.
+
 ## Procurar nos cartões, treinar os que mais erra e o conselho que volta — v0.91.0
 
 - **Modo de estudo:**

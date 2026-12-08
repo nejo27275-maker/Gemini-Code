@@ -74,24 +74,30 @@ function escaparValor(v) {
 }
 
 /** "75", "75.5", "1:15", "01:02:03.5" -> segundos. */
+// v0.92.0: só o que é DA tabela ("constructor" e "toString" vinham do Object e passavam como cor, formato ou posição) e
+// só texto ou número (Number() e String() num objeto com "toString" que não é função lançam o erro cru do V8)
+const daTabela = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+const comoTexto = (v) => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const mostrar = (v) => comoTexto(v).slice(0, 60);
+
 function lerTempo(v, rotulo = 'o tempo') {
   if (typeof v === 'number') {
     if (Number.isFinite(v) && v >= 0) return v;
     throw new Error(`${rotulo} precisa ser um número de segundos (0 ou mais).`);
   }
-  const partes = String(v ?? '').trim().replace(',', '.').split(':');
+  const partes = comoTexto(v).trim().replace(',', '.').split(':');
   if (partes.length > 3 || partes.some((p) => !/^\d+(\.\d+)?$/.test(p)) || partes.slice(0, -1).some((p) => p.includes('.'))) {
-    throw new Error(`${rotulo} é inválido ("${v}"): use segundos (75), mm:ss (1:15) ou hh:mm:ss.`);
+    throw new Error(`${rotulo} é inválido ("${mostrar(v)}"): use segundos (75), mm:ss (1:15) ou hh:mm:ss.`);
   }
   const nums = partes.map(Number);
-  if (nums.slice(1).some((n) => n >= 60)) throw new Error(`${rotulo} é inválido ("${v}"): minutos e segundos vão até 59.`);
+  if (nums.slice(1).some((n) => n >= 60)) throw new Error(`${rotulo} é inválido ("${mostrar(v)}"): minutos e segundos vão até 59.`);
   return nums.reduce((acc, n) => acc * 60 + n, 0);
 }
 
 /** "0:05-0:35", "5 a 35", "0:05 até 0:35" -> { inicio, fim }. */
 function lerCorte(v) {
-  const partes = String(v || '').trim().split(/\s*(?:–|—|\s-\s|-|\s+a\s+|\s+até\s+)\s*/);
-  if (partes.length !== 2 || !partes[0] || !partes[1]) throw new Error(`o corte é inválido ("${v}"): use INICIO-FIM, por exemplo 0:05-0:35.`);
+  const partes = comoTexto(v).trim().split(/\s*(?:–|—|\s-\s|-|\s+a\s+|\s+até\s+)\s*/);
+  if (partes.length !== 2 || !partes[0] || !partes[1]) throw new Error(`o corte é inválido ("${mostrar(v)}"): use INICIO-FIM, por exemplo 0:05-0:35.`);
   const inicio = lerTempo(partes[0], 'o início do corte');
   const fim = lerTempo(partes[1], 'o fim do corte');
   if (fim <= inicio) throw new Error('o fim do corte precisa vir depois do início.');
@@ -111,7 +117,7 @@ function cadeiaAtempo(fator) {
 const fmt = (s) => Number(s).toFixed(3).replace(/\.?0+$/, '') || '0';
 const par = (n) => Math.max(2, 2 * Math.round(n / 2));
 const numero = (v, rotulo, min, max) => {
-  const n = Number(v);
+  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
   if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${rotulo} precisa ficar entre ${min} e ${max}.`);
   return n;
 };
@@ -131,7 +137,7 @@ function quebrarLinhas(texto, max) {
 }
 
 function conferirArquivo(arquivo, tipos, rotulo, cwd) {
-  return video.conferirEntrada(path.resolve(cwd, String(arquivo || '')), tipos, rotulo);
+  return video.conferirEntrada(path.resolve(cwd, comoTexto(arquivo)), tipos, rotulo);
 }
 
 /**
@@ -146,10 +152,10 @@ function normalizarReceita(r = {}, { cwd = process.cwd() } = {}) {
   if (tem('fim')) x.fim = lerTempo(r.fim, 'o fim');
   if (x.fim !== undefined && x.fim <= (x.inicio || 0)) throw new Error('o fim do corte precisa vir depois do início.');
   if (tem('velocidade')) x.velocidade = numero(r.velocidade, 'a velocidade', 0.25, 4);
-  if (tem('formato') && String(r.formato).toLowerCase() !== 'original') {
-    const f = String(r.formato).toLowerCase();
-    x.formato = FORMATOS[f] ? f : APELIDOS_FORMATO[f];
-    if (!x.formato) throw new Error(`formato desconhecido ("${r.formato}"). Use: ${lista(FORMATOS)} (ou tiktok, shorts, stories, instagram, horizontal), ou original.`);
+  if (tem('formato') && comoTexto(r.formato).toLowerCase() !== 'original') {
+    const f = comoTexto(r.formato).toLowerCase();
+    x.formato = daTabela(FORMATOS, f) ? f : daTabela(APELIDOS_FORMATO, f) ? APELIDOS_FORMATO[f] : undefined;
+    if (!x.formato) throw new Error(`formato desconhecido ("${mostrar(r.formato)}"). Use: ${lista(FORMATOS)} (ou tiktok, shorts, stories, instagram, horizontal), ou original.`);
   }
   x.enquadrar = 'fundo-desfocado';
   if (tem('enquadrar')) {
@@ -157,7 +163,7 @@ function normalizarReceita(r = {}, { cwd = process.cwd() } = {}) {
     x.enquadrar = r.enquadrar;
   }
   if (tem('cor') && r.cor !== 'nenhuma') {
-    if (!CORES[r.cor]) throw new Error(`cor desconhecida ("${r.cor}"). Use: ${lista(CORES)} ou nenhuma.`);
+    if (!daTabela(CORES, r.cor)) throw new Error(`cor desconhecida ("${mostrar(r.cor)}"). Use: ${lista(CORES)} ou nenhuma.`);
     x.cor = r.cor;
   }
   if (tem('brilho') || tem('contraste') || tem('saturacao')) {
@@ -171,20 +177,20 @@ function normalizarReceita(r = {}, { cwd = process.cwd() } = {}) {
   x.melhorar = r.melhorar === true;
   if (tem('fade') && r.fade !== false) x.fade = r.fade === true ? 0.5 : numero(r.fade, 'o fade', 0.1, 5);
   if (tem('qualidade')) {
-    if (!QUALIDADES[r.qualidade]) throw new Error(`qualidade: use ${lista(QUALIDADES)}.`);
+    if (!daTabela(QUALIDADES, r.qualidade)) throw new Error(`qualidade: use ${lista(QUALIDADES)}.`);
     x.qualidade = r.qualidade;
   }
   const textos = typeof r.textos === 'string' ? [{ texto: r.textos }] : (Array.isArray(r.textos) ? r.textos : []);
   if (textos.length > MAX_TEXTOS) throw new Error(`no máximo ${MAX_TEXTOS} textos por vídeo.`);
   x.textos = textos.map((t, i) => {
     const o = typeof t === 'string' ? { texto: t } : (t && typeof t === 'object' ? t : {});
-    const texto = String(o.texto ?? '').trim();
+    const texto = comoTexto(o.texto).trim();
     if (!texto) throw new Error(`o texto ${i + 1} está vazio.`);
     if (texto.length > 300) throw new Error(`o texto ${i + 1} passa de 300 caracteres (use legenda para falas longas).`);
     const posicao = o.posicao || 'baixo';
     if (!POSICOES_TEXTO.includes(posicao)) throw new Error(`posição do texto ${i + 1}: use ${POSICOES_TEXTO.join(', ')}.`);
     const tamanho = o.tamanho || 'medio';
-    if (!TAMANHOS_TEXTO[tamanho]) throw new Error(`tamanho do texto ${i + 1}: use ${lista(TAMANHOS_TEXTO)}.`);
+    if (!daTabela(TAMANHOS_TEXTO, tamanho)) throw new Error(`tamanho do texto ${i + 1}: use ${lista(TAMANHOS_TEXTO)}.`);
     const inicio = o.inicio !== undefined && o.inicio !== null && o.inicio !== '' ? lerTempo(o.inicio, `o início do texto ${i + 1}`) : null;
     const fim = o.fim !== undefined && o.fim !== null && o.fim !== '' ? lerTempo(o.fim, `o fim do texto ${i + 1}`) : null;
     if (inicio !== null && fim !== null && fim <= inicio) throw new Error(`o texto ${i + 1} termina antes de começar.`);
@@ -202,7 +208,7 @@ function normalizarReceita(r = {}, { cwd = process.cwd() } = {}) {
   if (tem('marca_dagua')) {
     x.marca = conferirArquivo(r.marca_dagua, IMAGENS, "a marca d'água", cwd);
     x.posicaoMarca = r.posicao_marca || 'canto-inferior-direito';
-    if (!POSICOES_MARCA[x.posicaoMarca]) throw new Error(`posição da marca d'água: use ${lista(POSICOES_MARCA)}.`);
+    if (!daTabela(POSICOES_MARCA, x.posicaoMarca)) throw new Error(`posição da marca d'água: use ${lista(POSICOES_MARCA)}.`);
     x.tamanhoMarca = tem('tamanho_marca') ? numero(r.tamanho_marca, "o tamanho da marca d'água", 0.05, 0.5) : 0.18;
     x.opacidadeMarca = tem('opacidade_marca') ? numero(r.opacidade_marca, "a opacidade da marca d'água", 0.1, 1) : 0.85;
   }
@@ -442,7 +448,7 @@ function lerInfo(saida) {
 function info(arquivo, { cwd = process.cwd(), ffmpeg = video.acharFfmpeg(), execFileFn = execFile } = {}) {
   if (!ffmpeg) return Promise.reject(new Error(`ver o vídeo ${video.SEM_FFMPEG}`));
   let abs;
-  try { abs = video.conferirEntrada(path.resolve(cwd, String(arquivo || '')), video.VIDEOS, 'o vídeo'); } catch (e) { return Promise.reject(e); }
+  try { abs = video.conferirEntrada(path.resolve(cwd, comoTexto(arquivo)), video.VIDEOS, 'o vídeo'); } catch (e) { return Promise.reject(e); }
   return new Promise((resolve, reject) => {
     // sem arquivo de saída o ffmpeg só descreve a entrada e sai com código 1: normal
     execFileFn(ffmpeg, ['-hide_banner', '-protocol_whitelist', 'file', '-i', `file:${abs}`], { timeout: 60000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -530,7 +536,7 @@ const saidaVideo = (q, temAudio) => [
 /** Edita o vídeo com a receita. @returns {Promise<{arquivo, duracao, largura, altura, passos}>} */
 async function editar(arquivo, receita = {}, { saida, cwd = process.cwd(), ffmpeg = video.acharFfmpeg(), execFileFn = execFile } = {}) {
   if (!ffmpeg) throw new Error(`editar vídeo ${video.SEM_FFMPEG}`);
-  const abs = video.conferirEntrada(path.resolve(cwd, String(arquivo || '')), video.VIDEOS, 'o vídeo');
+  const abs = video.conferirEntrada(path.resolve(cwd, comoTexto(arquivo)), video.VIDEOS, 'o vídeo');
   const x = normalizarReceita(receita, { cwd });
   const inf = await info(abs, { ffmpeg, execFileFn });
   if (!inf.largura) throw new Error('não achei imagem nesse arquivo (é só áudio?).');
@@ -581,12 +587,12 @@ async function editar(arquivo, receita = {}, { saida, cwd = process.cwd(), ffmpe
 /** Junta clipes num vídeo só. transicao: "nenhuma" ou "suave" (fade entre eles). */
 async function juntar(arquivos, { transicao = 'nenhuma', formato, enquadrar = 'barras', normalizar = true, qualidade = 'normal', saida, cwd = process.cwd(), ffmpeg = video.acharFfmpeg(), execFileFn = execFile } = {}) {
   if (!ffmpeg) throw new Error(`juntar vídeos ${video.SEM_FFMPEG}`);
-  const clipes = (Array.isArray(arquivos) ? arquivos : []).map((a, i) => video.conferirEntrada(path.resolve(cwd, String(a || '')), video.VIDEOS, `o vídeo ${i + 1}`));
+  const clipes = (Array.isArray(arquivos) ? arquivos : []).map((a, i) => video.conferirEntrada(path.resolve(cwd, comoTexto(a)), video.VIDEOS, `o vídeo ${i + 1}`));
   if (clipes.length < 2) throw new Error('informe pelo menos 2 vídeos para juntar.');
   if (clipes.length > MAX_CLIPES) throw new Error(`no máximo ${MAX_CLIPES} vídeos por vez.`);
   if (!['nenhuma', 'suave'].includes(transicao)) throw new Error('transição: use nenhuma ou suave.');
   if (!ENQUADRAMENTOS.includes(enquadrar)) throw new Error(`enquadrar: use ${ENQUADRAMENTOS.join(', ')}.`);
-  if (!QUALIDADES[qualidade]) throw new Error(`qualidade: use ${lista(QUALIDADES)}.`);
+  if (!daTabela(QUALIDADES, qualidade)) throw new Error(`qualidade: use ${lista(QUALIDADES)}.`);
   const x = normalizarReceita({ formato, qualidade }, { cwd });
   const infos = [];
   for (const c of clipes) {
@@ -647,7 +653,7 @@ async function juntar(arquivos, { transicao = 'nenhuma', formato, enquadrar = 'b
 /** A capa: a imagem de um instante (tempo) ou a mais representativa do começo do vídeo, em .jpg. */
 async function capa(arquivo, { tempo, saida, cwd = process.cwd(), ffmpeg = video.acharFfmpeg(), execFileFn = execFile } = {}) {
   if (!ffmpeg) throw new Error(`tirar a capa ${video.SEM_FFMPEG}`);
-  const abs = video.conferirEntrada(path.resolve(cwd, String(arquivo || '')), video.VIDEOS, 'o vídeo');
+  const abs = video.conferirEntrada(path.resolve(cwd, comoTexto(arquivo)), video.VIDEOS, 'o vídeo');
   const inf = await info(abs, { ffmpeg, execFileFn });
   const t = tempo !== undefined && tempo !== null && tempo !== '' ? lerTempo(tempo, 'o tempo da capa') : null;
   if (t !== null && inf.duracao && t >= inf.duracao) throw new Error(`o vídeo tem ${fmt(inf.duracao)} s; escolha um tempo antes disso.`);
@@ -664,7 +670,7 @@ async function capa(arquivo, { tempo, saida, cwd = process.cwd(), ffmpeg = video
 /** Só o áudio: .mp3 (padrão) ou .m4a. */
 async function extrairAudio(arquivo, { saida, cwd = process.cwd(), ffmpeg = video.acharFfmpeg(), execFileFn = execFile } = {}) {
   if (!ffmpeg) throw new Error(`tirar o áudio ${video.SEM_FFMPEG}`);
-  const abs = video.conferirEntrada(path.resolve(cwd, String(arquivo || '')), video.VIDEOS, 'o vídeo');
+  const abs = video.conferirEntrada(path.resolve(cwd, comoTexto(arquivo)), video.VIDEOS, 'o vídeo');
   const inf = await info(abs, { ffmpeg, execFileFn });
   if (!inf.temAudio) throw new Error('esse vídeo não tem áudio.');
   const ext = saida && path.extname(String(saida)).toLowerCase() === '.m4a' ? '.m4a' : '.mp3';

@@ -21,8 +21,10 @@ const ID_OK = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO_OK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 // sem os controles C0 (o ESC, a quebra de linha) nem os invisíveis e de direção: uma linha, curta
-const semC0 = (t) => Array.from(String(t), (c) => { const cp = c.codePointAt(0); return cp < 0x20 || cp === 0x7f ? ' ' : c; }).join('');
-const umaLinha = (t, max) => semC0(semControlesInvisiveis(String(t ?? ''))).replace(/\s+/g, ' ').trim().slice(0, max);
+// v0.92.0: só texto ou número viram texto (String() de um objeto que a página mandou quebrava com o erro interno do V8)
+const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+const semC0 = (t) => Array.from(comoTexto(t), (c) => { const cp = c.codePointAt(0); return cp < 0x20 || cp === 0x7f ? ' ' : c; }).join('');
+const umaLinha = (t, max) => semC0(semControlesInvisiveis(comoTexto(t))).replace(/\s+/g, ' ').trim().slice(0, max);
 const p2 = (n) => String(n).padStart(2, '0');
 const hora = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
 /** "15 min", "1 hora", "2 horas" */

@@ -173,7 +173,7 @@ async function executar(args = [], deps = {}) {
         if (acao === 'planos') return ok(...Object.entries(B.PLANOS).map(([id, p]) => L('texto', `${id.padEnd(13)} ${p.nome} (${p.dias} dias)`)));
         if (acao === 'iniciar') {
           const id = f._[0];
-          if (!B.PLANOS[id]) return falha(`diga o plano: ${Object.keys(B.PLANOS).join(', ')}`);
+          if (!B.planoValido(id)) return falha(`diga o plano: ${Object.keys(B.PLANOS).join(', ')}`);
           const atual = B.estadoDoPlano({ hoje: dia });
           if (atual) {
             const r = await ask(`Trocar o plano "${atual.nome}" (${atual.porcentagem}% feito) por "${B.PLANOS[id].nome}"? O progresso se perde. (s/N) `);

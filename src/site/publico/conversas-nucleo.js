@@ -19,13 +19,16 @@
   const AVISO_INTERROMPIDO = '(interrompido por você)';
   const AVISO_ERRO = '(parou por um erro)';
 
+  // v0.92.0: só texto ou número viram texto; um objeto, uma lista ou um booleano vira '' (String() de um objeto vindo de
+  // um arquivo estragado dava "[object Object]", ou quebrava a lista inteira com o erro interno do V8)
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
   // o mesmo que src/ui/textoSeguro.js semControlesInvisiveis: sem C1 e sem os que reordenam o texto (bidi)
-  const semControlesInvisiveis = (t) => String(t ?? '').replace(/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g, '');
+  const semControlesInvisiveis = (t) => comoTexto(t).replace(/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g, '');
   // numa linha só (título, nome): também sem os controles C0 (o ESC de uma sequência de terminal, o NUL, o BEL)
   // eslint-disable-next-line no-control-regex
   const C0 = /[\u0000-\u001f\u007f]/g;
-  const limpar = (t, max) => semControlesInvisiveis(String(t ?? '')).replace(C0, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-  const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const limpar = (t, max) => semControlesInvisiveis(t).replace(C0, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const semAcento = (t) => comoTexto(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
   /** O título de uma conversa nova: a primeira mensagem, cortada numa palavra. */
   function tituloDe(texto) {
@@ -77,10 +80,10 @@
 
   /** Uma conversa lida de fora (um arquivo, o IndexedDB) conferida: só os campos conhecidos, textos limpos. null se não serve. */
   function validar(c) {
-    if (!c || typeof c !== 'object' || !ID_OK.test(String(c.id)) || !historicoOk(c.historico)) return null;
+    if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !ID_OK.test(c.id) || !historicoOk(c.historico)) return null;
     return {
       id: c.id, titulo: limpar(c.titulo, MAX_TITULO) || 'Conversa', aliado: typeof c.aliado === 'string' ? limpar(c.aliado, 80) : null,
-      criadaEm: String(c.criadaEm || ''), atualizadaEm: String(c.atualizadaEm || ''), fixada: Boolean(c.fixada),
+      criadaEm: comoTexto(c.criadaEm), atualizadaEm: comoTexto(c.atualizadaEm), fixada: Boolean(c.fixada),
       historico: c.historico,
       turnos: (Array.isArray(c.turnos) ? c.turnos : []).filter((t) => t && typeof t.texto === 'string').slice(-200).map((t) => ({
         texto: t.texto, sufixo: typeof t.sufixo === 'string' ? t.sufixo : '',
@@ -107,16 +110,16 @@
   function filtrarLista(lista, { busca = '', limite = MAX_CONVERSAS } = {}) {
     const termo = semAcento(limpar(busca, 100));
     return (Array.isArray(lista) ? lista : [])
-      .filter((e) => e && ID_OK.test(String(e.id)))
-      .filter((e) => !termo || semAcento(`${e.titulo} ${e.previa || ''}`).includes(termo))
-      .sort((a, b) => (Number(b.fixada) - Number(a.fixada)) || String(b.atualizadaEm).localeCompare(String(a.atualizadaEm)))
+      .filter((e) => e && typeof e.id === 'string' && ID_OK.test(e.id))
+      .filter((e) => !termo || semAcento(`${comoTexto(e.titulo)} ${comoTexto(e.previa)}`).includes(termo))
+      .sort((a, b) => (Number(b.fixada === true) - Number(a.fixada === true)) || comoTexto(b.atualizadaEm).localeCompare(comoTexto(a.atualizadaEm)))
       .slice(0, limite);
   }
 
   /** Muitas: as mais antigas que não estão fixadas (nem a que acabou de ser guardada) saem. @returns {{ lista, sair: string[] }} */
   function podar(lista, max, manter) {
     if (lista.length <= max) return { lista, sair: [] };
-    const sobrando = lista.filter((e) => !e.fixada && e.id !== manter).sort((a, b) => String(a.atualizadaEm).localeCompare(String(b.atualizadaEm)));
+    const sobrando = lista.filter((e) => !e.fixada && e.id !== manter).sort((a, b) => comoTexto(a.atualizadaEm).localeCompare(comoTexto(b.atualizadaEm)));
     const sair = new Set(sobrando.slice(0, lista.length - max).map((e) => e.id));
     return { lista: lista.filter((e) => !sair.has(e.id)), sair: [...sair] };
   }
@@ -158,7 +161,7 @@
         if (!agente) agente = { quem: 'agente', texto: '', ferramentas: [] };
         for (const p of m.parts) {
           const nome = p && p.functionCall && p.functionCall.name;
-          if (nome && agente.ferramentas.length < 20 && !agente.ferramentas.includes(String(nome).slice(0, 80))) agente.ferramentas.push(String(nome).slice(0, 80));
+          if (comoTexto(nome) && agente.ferramentas.length < 20 && !agente.ferramentas.includes(comoTexto(nome).slice(0, 80))) agente.ferramentas.push(comoTexto(nome).slice(0, 80));
         }
         let t = textos.join('').trim();
         // v0.74.0: a resposta com que a IA encerrou a conversa: a marca não aparece, a mensagem fica marcada
@@ -173,10 +176,10 @@
     fecharAgente();
     // v0.73.0: as falas do agente sem palavrão (as da pessoa ficam como ela escreveu)
     return out.slice(-max).map((x) => {
-      const limpo = semControlesInvisiveis(String(x.texto)).slice(0, 50000);
+      const limpo = semControlesInvisiveis(x.texto).slice(0, 50000);
       const y = { ...x, texto: filtrar && x.quem === 'agente' ? Seg.filtrarPalavroes(limpo) : limpo };
       if (y.quem === 'agente' && !y.ferramentas.length) delete y.ferramentas;
-      if (y.melhorado) y.melhorado = semControlesInvisiveis(String(y.melhorado)).slice(0, 4000);
+      if (y.melhorado) y.melhorado = semControlesInvisiveis(y.melhorado).slice(0, 4000);
       return y;
     });
   }

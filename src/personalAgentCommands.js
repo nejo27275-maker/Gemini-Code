@@ -87,6 +87,9 @@ const BOOLEANAS = {
   '--sem-iniciadores': 'semIniciadores', '--no-starters': 'semIniciadores',
 };
 
+// v0.92.0: só as opções da própria tabela ("aliados criar constructor" virava a opção herdada "constructor")
+const daTabela = (tabela, k) => Object.prototype.hasOwnProperty.call(tabela, k);
+
 /** Separa flags (`--x valor`, `--x=valor`, repetíveis) dos argumentos posicionais. */
 function lerOpcoes(args) {
   const op = { starters: [] };
@@ -95,7 +98,7 @@ function lerOpcoes(args) {
     const arg = String(args[i]);
     const igual = arg.indexOf('=');
     const flag = arg.startsWith('--') && igual > 0 ? arg.slice(0, igual) : arg;
-    if (COM_VALOR[flag]) {
+    if (daTabela(COM_VALOR, flag)) {
       let valor;
       if (flag !== arg) valor = arg.slice(igual + 1);
       else {
@@ -104,7 +107,7 @@ function lerOpcoes(args) {
       }
       if (COM_VALOR[flag] === 'starter') op.starters.push(valor);
       else op[COM_VALOR[flag]] = valor;
-    } else if (BOOLEANAS[arg]) op[BOOLEANAS[arg]] = true;
+    } else if (daTabela(BOOLEANAS, arg)) op[BOOLEANAS[arg]] = true;
     else if (arg.startsWith('--')) throw new Error(`Opção desconhecida: ${arg}. Veja: gemini-code aliados ajuda`);
     else posicionais.push(arg);
   }
@@ -282,8 +285,9 @@ async function cli(args = [], deps = {}) {
   const antesDePerguntar = (linhas) => { if (!deps.mostrar) return linhas; deps.mostrar(linhas); return []; };
 
   const [subBruto, ...resto] = args;
-  const sub = subBruto === undefined ? 'listar' : SUB[String(subBruto).toLowerCase()];
-  if (!sub) return falha(L('erro', `Subcomando desconhecido: ${subBruto}`), L('dim', USO));
+  // v0.92.0: só um subcomando DA tabela ("aliados constructor" mostrava "Uso: gemini-code aliados function Object()...")
+  const sub = subBruto === undefined ? 'listar' : daTabela(SUB, String(subBruto).toLowerCase()) ? SUB[String(subBruto).toLowerCase()] : null;
+  if (!sub) return falha(L('erro', `Subcomando desconhecido: ${String(subBruto).slice(0, 60)}`), L('dim', USO));
   let op; let pos;
   try { ({ op, posicionais: pos } = lerOpcoes(resto)); } catch (e) { return falha(L('erro', e.message)); }
 

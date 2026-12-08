@@ -166,7 +166,9 @@ function lerComIcone(texto) {
 function origemDe(instalador, terceiro) {
   if (!terceiro) return { origem: 'sistema', nome: 'veio de fábrica' };
   if (!instalador) return { origem: 'desconhecida', nome: 'origem não registrada (instalado por arquivo, pelo adb ou por outra via)' };
-  if (LOJAS[instalador]) return { origem: 'loja', nome: LOJAS[instalador] };
+  // v0.92.0: só uma loja DA tabela: um instalador chamado "constructor" vinha do Object e o app contava como de loja
+  // (o vigiar --agir não age sozinho num app de loja)
+  if (Object.prototype.hasOwnProperty.call(LOJAS, instalador)) return { origem: 'loja', nome: LOJAS[instalador] };
   if (INSTALADORES_DE_ARQUIVO.includes(instalador)) return { origem: 'arquivo', nome: 'instalado de um arquivo APK' };
   if (instalador === 'com.android.shell') return { origem: 'adb', nome: 'instalado pelo adb (de um computador)' };
   return { origem: 'outro-app', nome: `instalado por outro app (${instalador})` };
@@ -272,7 +274,7 @@ function avaliarApp(app) {
   if (fora) sozinho('tela', 'atencao', 'pode gravar ou transmitir a tela sem perguntar');
   if (fora) sozinho('arquivos', 'info', 'tem acesso a todos os arquivos');
   if (app.escondido && fora && !explicados.has('escondido')) subir('atencao', 'não tem ícone na tela de apps (fica escondido)', ['escondido']);
-  if (ACESSO_REMOTO[app.pacote]) subir('atencao', `é um app de acesso remoto (${ACESSO_REMOTO[app.pacote]}): com ele, outra pessoa vê e controla o celular. O golpe da "falsa central do banco" manda instalar um desses; banco nenhum pede isso`);
+  if (Object.prototype.hasOwnProperty.call(ACESSO_REMOTO, app.pacote)) subir('atencao', `é um app de acesso remoto (${ACESSO_REMOTO[app.pacote]}): com ele, outra pessoa vê e controla o celular. O golpe da "falsa central do banco" manda instalar um desses; banco nenhum pede isso`);
   if (fora && !motivos.length) subir('info', app.nomeOrigem);
   if (app.confiavel && nivel !== 'ok') { motivos.unshift('você marcou como confiável'); nivel = 'ok'; }
   return { nivel, motivos };

@@ -124,7 +124,7 @@ async function statusRetroarch(end, o = {}) {
  * @returns {Promise<string>} o que aconteceu, para a pessoa
  */
 async function comandoRetroarch(end, nome, { texto, ...o } = {}) {
-  if (nome !== 'mensagem' && !Object.prototype.hasOwnProperty.call(COMANDOS, nome)) throw erro(`comando desconhecido: use um de ${[...Object.keys(COMANDOS), 'mensagem'].join(', ')}.`);
+  if (nome !== 'mensagem' && !(typeof nome === 'string' && Object.prototype.hasOwnProperty.call(COMANDOS, nome))) throw erro(`comando desconhecido: use um de ${[...Object.keys(COMANDOS), 'mensagem'].join(', ')}.`);
   const st = await statusRetroarch(end, o);
   if (nome === 'mensagem') {
     const msg = limparDoJogo(texto, 100);
@@ -175,14 +175,16 @@ const APELIDOS = Object.freeze({
 });
 const MAX_APERTOS = 60;
 
-const semAcento = (s) => Array.from(String(s).normalize('NFD')).filter((c) => { const cp = c.codePointAt(0); return cp < 0x300 || cp > 0x36f; }).join('').toLowerCase().trim();
+// v0.92.0: só texto ou número viram texto (String() de um objeto vindo de fora quebrava com o erro interno do V8)
+const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+const semAcento = (s) => Array.from(comoTexto(s).normalize('NFD')).filter((c) => { const cp = c.codePointAt(0); return cp < 0x300 || cp > 0x36f; }).join('').toLowerCase().trim();
 
 /**
  * "a a baixo start" (ou uma lista) → os nomes certos, na ordem. `repetir`: a sequência inteira N vezes.
  * @returns {string[]} nomes de BOTOES
  */
 function lerBotoes(entrada, { repetir = 1 } = {}) {
-  const partes = (Array.isArray(entrada) ? entrada : String(entrada ?? '').split(/[\s,;]+/)).map((p) => semAcento(p)).filter(Boolean);
+  const partes = (Array.isArray(entrada) ? entrada : comoTexto(entrada).split(/[\s,;]+/)).map((p) => semAcento(p)).filter(Boolean);
   if (!partes.length) throw erro(`faltaram os botões. Use: ${Object.keys(BOTOES).join(', ')}.`);
   const nomes = partes.map((p) => {
     const nome = Object.prototype.hasOwnProperty.call(BOTOES, p) ? p : Object.prototype.hasOwnProperty.call(APELIDOS, p) ? APELIDOS[p] : null;

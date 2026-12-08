@@ -20,9 +20,12 @@
   const LANCES_NO_CONTEXTO = 120; // o que vai para o modelo (o resto, no servidor, ele pede à ferramenta)
   const UCI_OK = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 
+  // v0.92.0: só texto ou número viram texto; um objeto, uma lista ou um booleano vira '' (String() de um objeto que a
+  // página mandou dava "[object Object]", ou quebrava com o erro interno do V8)
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
   // o mesmo que src/ui/textoSeguro.js semControlesInvisiveis: sem C1 e sem os que reordenam o texto (bidi)
-  const semControlesInvisiveis = (t) => String(t ?? '').replace(/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g, '');
-  const limpo = (t, max) => semControlesInvisiveis(String(t)).replace(/\s+/g, ' ').trim().slice(0, max);
+  const semControlesInvisiveis = (t) => comoTexto(t).replace(/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g, '');
+  const limpo = (t, max) => semControlesInvisiveis(t).replace(/\s+/g, ' ').trim().slice(0, max);
   const objeto = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 
   /**
@@ -95,7 +98,7 @@
     } else if (sessao && x.andamento !== undefined && x.andamento !== null) {
       const a = x.andamento;
       if (!objeto(a) || !Number.isInteger(a.bloco) || a.bloco < 0 || a.bloco >= sessao.blocos.length) throw new Error('andamento inválido');
-      const decorrido = Number(a.decorrido);
+      const decorrido = typeof a.decorrido === 'number' || typeof a.decorrido === 'string' ? Number(a.decorrido) : NaN;
       if (!Number.isFinite(decorrido) || decorrido < 0 || decorrido > 24 * 3600) throw new Error('andamento inválido');
       andamento = { bloco: a.bloco, decorrido, pausado: a.pausado === true };
     }

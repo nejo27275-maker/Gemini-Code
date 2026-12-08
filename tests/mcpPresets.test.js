@@ -100,7 +100,12 @@ test('list mascara segredos; remove e check', () => {
 
 test('mascarar e lerFlags', () => {
   assert.equal(mascarar({ A_TOKEN: 'x', HOST: 'h' }), 'A_TOKEN=********, HOST=h');
-  assert.deepEqual(lerFlags(['spotify', '--forcar', '--port', '1']), { flags: { forcar: true, port: '1' }, posicionais: ['spotify'] });
+  const lidos = lerFlags(['spotify', '--forcar', '--port', '1']);
+  assert.deepEqual({ ...lidos.flags }, { forcar: true, port: '1' });
+  assert.deepEqual(lidos.posicionais, ['spotify']);
+  // v0.92.0: as opções num objeto sem protótipo ("--__proto__ x" vira uma opção desconhecida, nunca o protótipo)
+  assert.equal(Object.getPrototypeOf(lidos.flags), null);
+  assert.deepEqual(Object.keys(lerFlags(['--__proto__', 'x']).flags), ['__proto__']);
   assert.ok(PRESETS.spotify && PRESETS.blender && PRESETS.roblox);
 });
 
