@@ -62,6 +62,7 @@
     editando: null, // o cartão em edição
     editandoPlano: false,
     mostrar: POR_PAGINA,
+    busca: '', // v0.91.0: o que a pessoa procura nos cartões do baralho aberto
     rev: null, // a revisão em andamento: { fila: [{ b, c }], i, revelado, feitos, acertos, erros, voltas, vistos, pendentes, desfazer, baralho, pratica }
     fimRev: null, // o fim da revisão (e a revisão, em .rev, para o "Desfazer a última nota")
     quiz: null, // o quiz em andamento: { q, respostas, i, respondida }
@@ -335,10 +336,16 @@
   // ---------------------------------------------------------------------------
   // Um baralho: os cartões, escrever, colar, editar e apagar
   // ---------------------------------------------------------------------------
+  /** Sem a busca nos cartões (o campo vazio e a lista inteira de novo). */
+  function semBusca() {
+    est.busca = '';
+    $('busca-cartoes').value = '';
+  }
   function abrirBaralho(id) {
     if (!baralhoPorId(id)) return;
     est.aberto = id;
     est.mostrar = POR_PAGINA;
+    semBusca();
     limparFormCartao();
     mostrarVista('baralho');
     focarTitulo('bar-nome');
@@ -362,10 +369,21 @@
     mudar('btn-revisar', paraHoje ? `Revisar (${paraHoje})` : 'Praticar todos');
     rev.title = paraHoje ? '' : 'Nada vence hoje: um treino com todos os cartões, sem mudar quando cada um volta';
     rev.disabled = !k.total;
+    // v0.91.0: treinar só os que a pessoa mais erra (só treino: a agenda deles não muda)
+    const dificeis = N.filaDosDificeis(b);
+    $('btn-dificeis').hidden = !dificeis.length;
+    if (dificeis.length) mudar('btn-dificeis', `Treinar os que mais erro (${dificeis.length})`);
     $('btn-quiz-baralho').disabled = !podeQuiz(b);
     $('cartoes-vazio').hidden = b.cartoes.length > 0;
+    // v0.91.0: procurar nos cartões (aparece a partir de 2 cartões; sem acento e sem maiúscula)
+    $('busca-caixa').hidden = b.cartoes.length < 2 && !est.busca;
+    const achados = est.busca ? N.buscarCartoes(b, est.busca) : b.cartoes;
+    const termos = N.termosDaBusca(est.busca);
+    mudar('busca-resultado', !termos.length ? ''
+      : achados.length ? `${pl(achados.length, 'cartão tem', 'cartões têm')} “${N.linha(est.busca, 60)}” (de ${b.cartoes.length}).`
+        : `Nenhum cartão tem “${N.linha(est.busca, 60)}”.`);
     // os mais novos primeiro: o cartão que a pessoa acabou de escrever aparece em cima
-    const lista = b.cartoes.slice().reverse();
+    const lista = achados.slice().reverse();
     $('lista-cartoes').replaceChildren(...lista.slice(0, est.mostrar).map((c) => itemCartao(c, dia)));
     const resto = lista.length - est.mostrar;
     $('btn-mais-cartoes').hidden = resto <= 0;
@@ -378,10 +396,14 @@
     if (c.caixa >= N.DOMINADO) meta.push('dominado');
     if (c.acertos || c.erros) meta.push(`${pl(c.acertos, 'acerto', 'acertos')}, ${pl(c.erros, 'erro', 'erros')}`);
     const curta = N.linha(c.frente, 60);
+    // v0.91.0: o que a busca achou fica marcado (<mark>, montado pedaço por pedaço com textContent)
+    const comMarcas = (classe, texto) => (est.busca
+      ? h('p', { class: classe }, ...N.trechosDaBusca(texto, est.busca).map((t) => (t.achou ? h('mark', { texto: t.texto }) : t.texto)))
+      : h('p', { class: classe, texto }));
     return h('li', { class: 'ci' },
       h('div', { class: 'ci-texto' },
-        h('p', { class: 'ci-frente', texto: c.frente }),
-        h('p', { class: 'ci-verso', texto: c.verso }),
+        comMarcas('ci-frente', c.frente),
+        comMarcas('ci-verso', c.verso),
         h('p', { class: 'ci-meta', texto: meta.join(' · ') })),
       h('div', { class: 'ci-acoes' },
         botao('Editar', () => editarCartao(c.id), 'botao pequeno', { 'aria-label': `Editar: ${curta}` }),
@@ -448,6 +470,7 @@
       const novo = { id: N.novoId('c'), frente: c.frente, verso: c.verso, caixa: 0, proxima: hoje(), acertos: 0, erros: 0 };
       trocarBaralho(b.id, (x) => ({ ...x, cartoes: [...x.cartoes, novo] }));
       anunciar('Cartão adicionado.');
+      semBusca(); // v0.91.0: o cartão novo aparece em cima, mesmo que a busca aberta não ache ele
     }
     salvar();
     limparFormCartao();
@@ -468,6 +491,7 @@
     const r = guardar({ nome: b.nome, cartoes: cartoes.slice(0, N.LIMITES.cartoesPorBaralho) });
     if (r.erro) { erroCartao(r.erro); return; }
     $('colar-texto').value = '';
+    if (r.novos) semBusca(); // os colados aparecem em cima, como um cartão novo (guardados ou só na página)
     const fora = cartoes.length - Math.min(cartoes.length, N.LIMITES.cartoesPorBaralho) + r.cortados;
     if (r.salvo) status(`${textoGuardado({ ...r, cortados: fora }).replace(/\.$/, '')}${ignoradas ? `; ${pl(ignoradas, 'linha ficou', 'linhas ficaram')} de fora (sem separador)` : ''}.`);
     desenharBaralho();
@@ -482,6 +506,16 @@
     comecarRevisao(b.id, { pratica: !paraHoje });
   });
   $('btn-quiz-baralho').addEventListener('click', () => { const b = baralhoPorId(est.aberto); if (b) quizDosCartoes(b, 10); });
+  // v0.91.0: treinar só os que mais erra; procurar nos cartões do baralho aberto
+  $('btn-dificeis').addEventListener('click', () => {
+    const b = baralhoPorId(est.aberto);
+    if (b) comecarRevisao(b.id, { pratica: true, so: N.filaDosDificeis(b) });
+  });
+  $('busca-cartoes').addEventListener('input', () => {
+    est.busca = $('busca-cartoes').value.slice(0, N.MAX_BUSCA);
+    est.mostrar = POR_PAGINA;
+    desenharBaralho();
+  });
   $('btn-revisar-tudo').addEventListener('click', () => comecarRevisao(null));
 
   // ---------------------------------------------------------------------------
@@ -577,8 +611,15 @@
   // ---------------------------------------------------------------------------
   // A revisão (o cartão na tela, virar e a nota)
   // ---------------------------------------------------------------------------
-  function montarFila(ids, { pratica = false } = {}) {
+  function montarFila(ids, { pratica = false, so = null } = {}) {
     const dia = hoje();
+    // v0.91.0: só estes cartões (os que mais erra), nesta ordem: só treino
+    if (pratica && Array.isArray(so)) {
+      const b = baralhoPorId(ids[0]);
+      if (!b) return [];
+      const existe = new Set(b.cartoes.map((c) => c.id));
+      return so.filter((id) => existe.has(id)).map((c) => ({ b: b.id, c })).slice(0, MAX_FILA);
+    }
     if (pratica) {
       const fila = [];
       for (const id of ids) {
@@ -601,13 +642,13 @@
     vistos.sort((x, y) => (x.proxima < y.proxima ? -1 : x.proxima > y.proxima ? 1 : x.caixa - y.caixa));
     return [...vistos.map(({ b, c }) => ({ b, c })), ...novos].slice(0, MAX_FILA);
   }
-  function comecarRevisao(id, { pratica = false } = {}) {
+  function comecarRevisao(id, { pratica = false, so = null } = {}) {
     const ids = id ? [id] : est.estado.baralhos.map((b) => b.id);
-    const fila = montarFila(ids, { pratica });
+    const fila = montarFila(ids, { pratica, so: id ? so : null });
     if (!fila.length) { status('Nada para revisar agora.'); desenharCartoes(); return false; }
     // vistos: os cartões diferentes desta revisão; pendentes: os que ficaram com "errei" na última resposta (voltam hoje)
     // desfazer: o que cada nota mudou, a mais recente no fim (o "Desfazer a última nota" volta uma por vez)
-    est.rev = { fila, i: 0, revelado: false, feitos: 0, acertos: 0, erros: 0, voltas: {}, vistos: new Set(), pendentes: new Set(), desfazer: [], baralho: id || null, pratica };
+    est.rev = { fila, i: 0, revelado: false, feitos: 0, acertos: 0, erros: 0, voltas: {}, vistos: new Set(), pendentes: new Set(), desfazer: [], baralho: id || null, pratica, dificeis: Boolean(id && so) };
     status('');
     if (est.aba !== 'cartoes') trocarAba('cartoes');
     mostrarVista('revisao');
@@ -628,7 +669,7 @@
     while (r.i < r.fila.length && !cartaoAtual()) r.i++; // apagado em outra aba
     if (r.i >= r.fila.length) { terminarRevisao(); return; }
     const { b, c } = cartaoAtual();
-    mudar('rev-progresso', `${r.i + 1} de ${r.fila.length}${r.pratica ? ' · só treino' : ''}`);
+    mudar('rev-progresso', `${r.i + 1} de ${r.fila.length}${r.dificeis ? ' · os que mais erro (só treino)' : r.pratica ? ' · só treino' : ''}`);
     $('rev-barra').style.setProperty('width', `${Math.round((r.i / r.fila.length) * 100)}%`);
     mudar('rev-baralho', b.nome);
     mudar('rev-frente', c.frente);

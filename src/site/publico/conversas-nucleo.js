@@ -88,6 +88,9 @@
         gerados: (Array.isArray(t.gerados) ? t.gerados : []).filter((x) => typeof x === 'string').slice(0, 20),
       })),
       ...(c.cortada ? { cortada: true } : {}),
+      // v0.91.0: a memória do último veredito do conselho (escrita só pelo servidor ou pela aba da versão web); quem usa
+      // confere de novo com o núcleo do conselho (lerMemoria) antes de qualquer coisa
+      ...(c.conselho && typeof c.conselho === 'object' && !Array.isArray(c.conselho) ? { conselho: c.conselho } : {}),
     };
   }
 

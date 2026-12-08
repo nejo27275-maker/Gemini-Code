@@ -146,8 +146,8 @@ ver se a ideia melhorou.
   - A janela abre com as mudanças sugeridas no fim da ideia: tire as que não quiser e ajuste o texto.
   - Cada pergunta do conselho vem com um campo de resposta. As sem resposta ficam de fora.
   - A ideia igual à de antes não vai (nada mudou: seria pagar seis pedidos pela mesma avaliação).
-  - O botão vem com o veredito que acabou de chegar. Depois de recarregar a página ou reabrir a conversa da lista, ele
-    não volta: chame o conselho pelo 👥 (aí sem a nota de antes).
+  - O botão fica embaixo do último veredito da conversa (v0.91.0): ele volta depois de recarregar a página, de
+    reabrir a conversa da lista e de reiniciar o site, com a nota de antes valendo (veja "Onde fica a memória").
 - **No chat do terminal:** `/conselho de novo`. Para cada mudança, Enter inclui e "n" deixa de fora; cada pergunta
   aceita uma resposta (Enter pula). Uma chave colada numa resposta não vai.
 - **O resultado mostra a nota de antes ao lado da nova:** "Antes das mudanças: 5 de 10 (🧪 Teste antes de
@@ -166,6 +166,17 @@ ver se a ideia melhorou.
 - **Os conselheiros não veem nada disso.** Eles recebem só a ideia nova (com as mudanças escolhidas e as respostas
   como parte dela). A nota de antes e o veredito de antes ficam de fora, como em todo conselho. A nota de antes não
   muda a nota nem o veredito novos: ela só aparece ao lado.
+- **Onde fica a memória (v0.91.0):** junto da conversa guardada. No site do celular, no arquivo da conversa na pasta
+  protegida (`~/.gemini-code/conversas`, que a IA não lê nem escreve); na versão web, dentro do registro cifrado da
+  conversa no navegador. Ela guarda só o que o código fez: a nota, o veredito, o texto exato do veredito, o objetivo,
+  a ideia, o pedido e as mudanças e perguntas sugeridas.
+  - **Só o código escreve, e ela é conferida inteira a cada leitura:** a nota entre 0 e 10, um veredito conhecido, a
+    ideia e o pedido validados de novo, o mesmo objetivo do pedido. Um campo estragado descarta a memória inteira.
+  - **Ela só vale enquanto o texto exato daquele veredito ainda é uma mensagem da IA na conversa.** Uma memória
+    plantada no arquivo que não bate com a conversa não vira botão nem nota de antes.
+  - **Continuar a conversa mantém a memória; um veredito novo troca ela;** **Nova conversa** e trocar de aliado
+    começam sem ela.
+  - No terminal, a memória continua só enquanto o chat está aberto.
 
 ## Onde
 
@@ -207,7 +218,11 @@ Cada conselho faz **seis pedidos** (cinco conselheiros e o relator).
   - o que vai para a IA, e a resposta conferida;
   - a nota, a régua e o veredito;
   - o conselho inteiro (`reunir`);
-  - o Markdown do chat e o texto do terminal.
+  - o Markdown do chat e o texto do terminal;
+  - (v0.91.0) a memória do veredito: `memoriaDoVeredito` a escreve, `lerMemoria` a confere a cada leitura,
+    `vereditoNoHistorico` acha o veredito na conversa, e `deNovoParaPagina`/`lerDeNovoDaPagina` levam o botão para a
+    página que recarregou.
+- **`src/conversas.js`** e **`conversas-nucleo.js`:** (v0.91.0) a memória guardada junto da conversa.
 - **`src/conselho.js`:** o conselho no Node. Escolhe o modelo, recusa o modo solo e o code-ia, e põe um conselheiro
   por vez no aparelho.
 - **`src/conselhoCommands.js`:** o terminal (`gemini-code conselho` e o `/conselho` do chat).
@@ -217,7 +232,9 @@ Cada conselho faz **seis pedidos** (cinco conselheiros e o relator).
   novo" embaixo do veredito, com as perguntas do conselho na janela.
 - **Os testes:**
   - `tests/conselho.test.js`: o núcleo;
-  - `tests/conselhoSite.test.js`: o Node e o site;
+  - `tests/conselhoSite.test.js`: o Node e o site (v0.91.0: o botão depois de recarregar, num site reiniciado e com uma
+    memória plantada no arquivo);
+  - `tests/conversas.test.js`: a memória guardada, mantida, trocada e recusada;
   - `tests/conselhoTerminal.test.js`: o terminal;
   - `tests/chatTerminal.test.js`: o `/conselho` num pseudo-terminal de verdade;
   - `tests/webNavegador.test.js`: a versão web num Chromium;

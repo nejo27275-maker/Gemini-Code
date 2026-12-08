@@ -222,6 +222,124 @@ test('estudo no navegador: criar e colar, revisar pelo teclado (a agenda de cada
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+test('estudo no navegador (v0.91.0): procurar nos cartões (sem acento, marcado, com a conta) e treinar só os que mais erro, sem mudar a agenda', { skip: pular, timeout: 180000 }, async (t) => {
+  const s = await subir(t);
+  const nav = await abrir(s.endereco('/estudo'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'Boolean(window.__estudo)');
+  await js(nav, `window.__estudo.usar(${JSON.stringify({
+    nivel: 'medio', materia: 'Química',
+    baralhos: [
+      { id: 'b-quimica', nome: 'Química', materia: 'Química', cartoes: [
+        { id: 'q1', frente: 'O que é uma reação?', verso: 'Transformação da matéria', caixa: 2, proxima: dia(3), acertos: 2, erros: 0 },
+        { id: 'q2', frente: 'Ação e reação', verso: 'A terceira lei de Newton', caixa: 1, proxima: dia(1), acertos: 0, erros: 4 },
+        { id: 'q3', frente: 'Símbolo do sódio', verso: 'Na', caixa: 1, proxima: dia(2), acertos: 1, erros: 2 },
+        { id: 'q4', frente: 'Número atômico do carbono', verso: '6', caixa: 3, proxima: dia(5), acertos: 3, erros: 1 },
+        { id: 'q5', frente: 'Uma tag <b>negrito</b> no texto', verso: 'só texto', caixa: 4, proxima: dia(9), acertos: 4, erros: 0 },
+      ] },
+      { id: 'b-um', nome: 'Um só', cartoes: [{ id: 'u1', frente: 'Um', verso: 'cartão', caixa: 1, proxima: dia(1), acertos: 1, erros: 1 }] },
+      CAPITAIS.baralhos[0],
+    ],
+  })})`);
+  const inicio = agenda((await estado(nav)).baralhos[0]);
+  const abrirBaralho = async (nome) => {
+    await js(nav, `[...document.querySelectorAll('#baralhos button')].find((b) => b.getAttribute('aria-label') === ${q(`Abrir: ${nome}`)}).click()`);
+    await esperar(nav, `!document.getElementById("vista-baralho").hidden && document.getElementById("bar-nome").textContent === ${q(nome)}`);
+  };
+  const procurar = (v) => js(nav, `(() => { const el = document.getElementById('busca-cartoes'); el.value = ${q(v)}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const frentes = () => js(nav, '[...document.querySelectorAll("#lista-cartoes .ci-frente")].map((p) => p.textContent)');
+  const marcas = () => js(nav, '[...document.querySelectorAll("#lista-cartoes mark")].map((m) => m.textContent)');
+
+  await abrirBaralho('Química');
+  assert.equal(await oculto(nav, 'busca-caixa'), false, 'com 2 cartões ou mais, a busca aparece');
+  assert.equal(await oculto(nav, 'btn-dificeis'), false);
+  assert.equal(await texto(nav, 'btn-dificeis'), 'Treinar os que mais erro (3)', 'só os 3 que já errou');
+  // sem acento e sem maiúscula; o trecho achado fica marcado com as letras do cartão; a conta diz quantos de quantos
+  await procurar('REACAO');
+  assert.deepEqual(await frentes(), ['Ação e reação', 'O que é uma reação?'], 'os mais novos primeiro, como na lista inteira');
+  assert.deepEqual(await marcas(), ['reação', 'reação']);
+  assert.equal(await texto(nav, 'busca-resultado'), '2 cartões têm “REACAO” (de 5).');
+  // todas as palavras, na frente ou no verso
+  await procurar('newton acao');
+  assert.deepEqual(await frentes(), ['Ação e reação']);
+  assert.deepEqual(await marcas(), ['Ação', 'ação', 'Newton']);
+  assert.equal(await texto(nav, 'busca-resultado'), '1 cartão tem “newton acao” (de 5).');
+  // o texto do cartão é texto: uma "tag" escrita nele não vira elemento, nem com a marca no meio
+  await procurar('negrito');
+  assert.deepEqual(await marcas(), ['negrito']);
+  assert.equal(await js(nav, 'document.querySelector("#lista-cartoes b")'), null);
+  assert.equal(await js(nav, 'document.querySelector("#lista-cartoes .ci-frente").textContent'), 'Uma tag <b>negrito</b> no texto');
+  await procurar('zzz');
+  assert.deepEqual(await frentes(), []);
+  assert.equal(await texto(nav, 'busca-resultado'), 'Nenhum cartão tem “zzz”.');
+  assert.equal(await oculto(nav, 'cartoes-vazio'), true, 'o baralho não está vazio: só a busca não achou');
+  // as teclas no campo de busca escrevem (não viram atalho)
+  await procurar('');
+  await js(nav, 'document.getElementById("busca-cartoes").focus()');
+  await tecla(nav, '1');
+  await esperar(nav, 'document.getElementById("busca-cartoes").value === "1"');
+  assert.equal(await oculto(nav, 'vista-baralho'), false);
+  await procurar('');
+  assert.equal((await frentes()).length, 5);
+  assert.equal(await texto(nav, 'busca-resultado'), '');
+  assert.deepEqual(await marcas(), []);
+  // outro baralho começa sem busca; um baralho de um cartão não tem busca; sem erros, nada de "Treinar os que mais erro"
+  await procurar('reacao');
+  await clicar(nav, 'btn-fechar-baralho');
+  await abrirBaralho('Capitais');
+  assert.equal(await js(nav, 'document.getElementById("busca-cartoes").value'), '');
+  assert.equal((await frentes()).length, 4);
+  assert.equal(await oculto(nav, 'btn-dificeis'), true, 'nenhum cartão errado');
+  // um cartão novo (escrito ou colado) aparece em cima, mesmo com uma busca aberta que não acharia ele
+  await procurar('zzz');
+  await js(nav, `(() => { document.getElementById('novo-frente').value = 'Capital do Peru'; document.getElementById('novo-verso').value = 'Lima'; document.getElementById('form-cartao').requestSubmit(); })()`);
+  await esperar(nav, 'document.getElementById("busca-cartoes").value === ""');
+  assert.deepEqual((await frentes()).slice(0, 1), ['Capital do Peru']);
+  assert.equal((await frentes()).length, 5);
+  assert.equal(await texto(nav, 'busca-resultado'), '');
+  await procurar('zzz');
+  await js(nav, `(() => { document.getElementById('colar-texto').value = 'Capital do Chile ; Santiago'; document.getElementById('btn-colar').click(); })()`);
+  await esperar(nav, 'document.getElementById("busca-cartoes").value === ""');
+  assert.deepEqual((await frentes()).slice(0, 1), ['Capital do Chile']);
+  assert.equal((await frentes()).length, 6);
+  // editar um cartão mantém a busca (ele continua no lugar dele)
+  await procurar('peru');
+  await js(nav, `[...document.querySelectorAll('#lista-cartoes button')].find((b) => /^Editar/.test(b.getAttribute('aria-label') || b.textContent)).click()`);
+  await esperar(nav, 'document.getElementById("novo-frente").value === "Capital do Peru"');
+  await js(nav, `(() => { document.getElementById('novo-verso').value = 'Lima, no Peru'; document.getElementById('form-cartao').requestSubmit(); })()`);
+  await esperar(nav, 'document.getElementById("novo-frente").value === ""');
+  assert.equal(await js(nav, 'document.getElementById("busca-cartoes").value'), 'peru');
+  assert.deepEqual(await frentes(), ['Capital do Peru']);
+  await clicar(nav, 'btn-fechar-baralho');
+  await abrirBaralho('Um só');
+  assert.equal(await oculto(nav, 'busca-caixa'), true, 'um cartão só: nada para procurar');
+  assert.equal(await texto(nav, 'btn-dificeis'), 'Treinar os que mais erro (1)');
+  await clicar(nav, 'btn-fechar-baralho');
+
+  // "Treinar os que mais erro": só esses, os mais difíceis primeiro, como treino (a agenda deles não muda)
+  await abrirBaralho('Química');
+  await clicar(nav, 'btn-dificeis');
+  await esperar(nav, '!document.getElementById("vista-revisao").hidden');
+  assert.equal(await texto(nav, 'rev-progresso'), '1 de 3 · os que mais erro (só treino)');
+  const virarENotar = async (frente, nota) => {
+    await esperar(nav, `document.getElementById("rev-frente").textContent === ${q(frente)} && !document.getElementById("btn-virar").hidden`);
+    await tecla(nav, ' ');
+    await esperar(nav, '!document.getElementById("rev-notas").hidden');
+    await tecla(nav, nota);
+  };
+  await virarENotar('Ação e reação', '1'); // errei: volta no fim desta vez
+  await esperar(nav, 'document.getElementById("rev-progresso").textContent === "2 de 4 · os que mais erro (só treino)"');
+  await virarENotar('Símbolo do sódio', '3');
+  await virarENotar('Número atômico do carbono', '3');
+  await virarENotar('Ação e reação', '3');
+  await esperar(nav, '!document.getElementById("vista-fim-revisao").hidden');
+  assert.match(await texto(nav, 'fim-rev-texto'), /Foi só treino: a agenda dos cartões não mudou\./);
+  const e = await estado(nav);
+  assert.deepEqual(agenda(e.baralhos[0]), inicio, 'a caixa, a data, os acertos e os erros de cada cartão ficaram iguais');
+  assert.equal(e.dias[hoje()].cartoes, 4, 'o treino conta no dia (4 respostas)');
+  assert.deepEqual(await js(nav, 'window.__erros || []'), []);
+});
+
 test('estudo no navegador: desfazer a última nota (o botão e o Ctrl+Z), uma por vez, também depois do fim da revisão', { skip: pular, timeout: 180000 }, async (t) => {
   const s = await subir(t);
   const nav = await abrir(s.endereco('/estudo'));

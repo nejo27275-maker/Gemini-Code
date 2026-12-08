@@ -83,6 +83,7 @@
           <p id="bar-meta" class="meta"></p>
           <div class="botoes">
             <button id="btn-revisar" class="botao primario" type="button">Revisar</button>
+            <button id="btn-dificeis" class="botao" type="button" hidden>Treinar os que mais erro</button>
             <button id="btn-quiz-baralho" class="botao" type="button">Quiz dos cartões</button>
             <button id="btn-renomear" class="botao" type="button">Renomear</button>
             <button id="btn-apagar-baralho" class="botao perigo" type="button">Apagar o baralho</button>
@@ -106,6 +107,10 @@
           <p id="cartao-erro" class="erro" role="alert" hidden></p>
         </form>
         <h3 class="lista-titulo">Os cartões</h3>
+        <div id="busca-caixa" class="busca-cartoes" role="search" hidden>
+          <label class="campo">Procurar nos cartões<input id="busca-cartoes" type="search" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Uma palavra da pergunta ou da resposta"></label>
+          <p id="busca-resultado" class="explica pequeno" aria-live="polite"></p>
+        </div>
         <p id="cartoes-vazio" class="explica" hidden>Nenhum cartão ainda: escreva o primeiro acima.</p>
         <ul id="lista-cartoes" class="lista-cartoes"></ul>
         <div class="botoes"><button id="btn-mais-cartoes" class="botao" type="button" hidden>Mostrar mais</button></div>

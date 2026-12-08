@@ -30,7 +30,7 @@ const nova = (o = {}) => C.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 's
 // ---------------------------------------------------------------------------
 test('título: a primeira mensagem, cortada numa palavra, sem controles; vazio vira "Conversa"', () => {
   assert.equal(C.tituloDe('Oi'), 'Oi');
-  assert.equal(C.tituloDe('  Me ajude‮ a planejar   uma viagem\n'), 'Me ajude a planejar uma viagem');
+  assert.equal(C.tituloDe('  Me ajude\u202e a planejar   uma viagem\n'), 'Me ajude a planejar uma viagem');
   const longo = C.tituloDe('Quero montar um plano de estudos para o ENEM com matemática, redação e ciências da natureza');
   assert.ok(longo.endsWith('…') && longo.length <= 61, longo);
   assert.doesNotMatch(longo, / …$/);
@@ -57,7 +57,7 @@ test('guardar, listar (fixadas primeiro, depois a mais recente), buscar sem acen
   assert.deepEqual(s.listar({ busca: 'futebol' }).map((e) => e.id), [b.id]);
   assert.deepEqual(s.listar({ busca: 'xadrez' }), []);
   // renomear (limpo; vazio recusado), fixar (vai para o topo)
-  assert.equal(s.renomear(b.id, '  Treinos‮ do sub-11 ').titulo, 'Treinos do sub-11');
+  assert.equal(s.renomear(b.id, '  Treinos\u202e do sub-11 ').titulo, 'Treinos do sub-11');
   assert.throws(() => s.renomear(b.id, '   '), /não pode ficar vazio/);
   assert.equal(s.fixar(b.id).fixada, true);
   assert.deepEqual(s.listar().map((e) => e.id), [b.id, a.id], 'a fixada primeiro');
@@ -74,6 +74,39 @@ test('guardar, listar (fixadas primeiro, depois a mais recente), buscar sem acen
   const arq = path.join(s.pasta(), `${b.id}.json`);
   assert.equal(fs.statSync(arq).mode & 0o777, 0o600);
   assert.equal(fs.statSync(path.join(s.pasta(), 'indice.json')).mode & 0o777, 0o600);
+});
+
+test('a memória do último veredito do conselho (v0.91.0): guardada com a conversa, conferida, e fica ao continuar, renomear e fixar', () => {
+  const Cn = require('../src/site/publico/conselho-nucleo');
+  const s = nova();
+  const ideia = 'Um aplicativo que avisa quando o ônibus está chegando no ponto.';
+  const md = '## 👥 Conselho: 🟡 Vale, com mudanças\n\n**Nota do conselho: 7 de 10**';
+  const memoria = { nota: 7, veredito: 'vale-com-mudancas', md, objetivo: 'outro', ideia, pedido: Cn.validarPedido(null), mudancas: ['começar por uma linha'], perguntas: ['onde?'] };
+  const h = [fala(`Conselho: ${ideia}`), resposta(md)];
+  const e = s.salvar(null, { historico: h, titulo: 'Conselho', conselho: memoria });
+  assert.deepEqual(s.abrir(e.id).conselho, Cn.lerMemoria(memoria), 'guardada já conferida');
+  // continuar sem dizer nada do conselho: a memória fica
+  s.salvar(e.id, { historico: [...h, fala('e agora?'), resposta('teste primeiro')] });
+  assert.deepEqual(s.abrir(e.id).conselho, Cn.lerMemoria(memoria));
+  // renomear e fixar não mexem nela
+  s.renomear(e.id, 'Ônibus');
+  s.fixar(e.id);
+  assert.deepEqual(s.abrir(e.id).conselho, Cn.lerMemoria(memoria));
+  // null tira; uma memória estragada não é guardada (e a que estava sai: o código mandou trocar)
+  s.salvar(e.id, { historico: h, conselho: null });
+  assert.equal(s.abrir(e.id).conselho, undefined);
+  s.salvar(e.id, { historico: h, conselho: memoria });
+  s.salvar(e.id, { historico: h, conselho: { ...memoria, nota: 99 } });
+  assert.equal(s.abrir(e.id).conselho, undefined, 'a nota fora de 0 a 10 não entra');
+  for (const ruim of ['texto', [], { ...memoria, objetivo: 'negocio' }, { ...memoria, md: '' }]) {
+    const x = s.salvar(null, { historico: h, titulo: 'x', conselho: ruim });
+    assert.equal(s.abrir(x.id).conselho, undefined, JSON.stringify(ruim).slice(0, 60));
+  }
+  // o arquivo da conversa não guarda nada além dos campos conferidos
+  const outra = s.salvar(null, { historico: h, titulo: 'y', conselho: { ...memoria, extra: 'fora', mudancas: ['a\u202e', 'b'] } });
+  const lida = s.abrir(outra.id).conselho;
+  assert.equal(lida.extra, undefined);
+  assert.deepEqual(lida.mudancas, ['a', 'b']);
 });
 
 test('o índice estragado ou apagado é refeito dos arquivos; um arquivo ruim fica de fora', () => {
@@ -338,11 +371,11 @@ test('plugins: o catálogo cobre cada ferramenta sob demanda uma vez; ligar entr
 
 test('plugins: os conectores só com nome e tipo (nada do comando, das variáveis ou do endereço) e as skills', () => {
   const P = require('../src/plugins');
-  const c = P.conectores({ loadMcpServers: () => ({ drive: { command: 'node', args: ['servidor-secreto.js'], env: { TOKEN: 'abc123' } }, clima: { url: 'https://usuario:senha@exemplo.com/mcp', disabled: true }, 'nome‮': {} }) });
+  const c = P.conectores({ loadMcpServers: () => ({ drive: { command: 'node', args: ['servidor-secreto.js'], env: { TOKEN: 'abc123' } }, clima: { url: 'https://usuario:senha@exemplo.com/mcp', disabled: true }, 'nome\u202e': {} }) });
   assert.deepEqual(c, [{ nome: 'drive', tipo: 'no aparelho', ligado: true }, { nome: 'clima', tipo: 'na rede', ligado: false }, { nome: 'nome', tipo: 'no aparelho', ligado: true }]);
   assert.doesNotMatch(JSON.stringify(c), /abc123|segredo|senha|node/);
   assert.deepEqual(P.conectores({ loadMcpServers: () => { throw new Error('ilegível'); } }), []);
-  assert.deepEqual(P.skills({ listSkills: () => [{ name: 'receitas', description: 'Como escrever‮ receitas', path: '/x' }] }), [{ nome: 'receitas', descricao: 'Como escrever receitas' }]);
+  assert.deepEqual(P.skills({ listSkills: () => [{ name: 'receitas', description: 'Como escrever\u202e receitas', path: '/x' }] }), [{ nome: 'receitas', descricao: 'Como escrever receitas' }]);
 });
 
 test('plugins no site: a lista, ligar (o sensível só com o "sim"), nunca no meio de uma resposta', async (t) => {

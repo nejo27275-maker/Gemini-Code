@@ -461,3 +461,65 @@ test('conselho no site (v0.90.0): "Avaliar de novo" — a nota de antes é a que
   const h = JSON.parse((await api('/api/historico', {})).corpo);
   assert.match(h.mensagens.filter((m) => m.quem === 'agente').at(-1).texto, /Antes das mudanças/);
 });
+
+test('conselho no site (v0.91.0): o "Avaliar de novo" volta depois de recarregar e num servidor novo ao reabrir a conversa; limpar e trocar de aliado tiram', async (t) => {
+  const { criarStore } = require('../src/conversas');
+  const store = criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 'conselho-memoria-')) });
+  let nota = 5;
+  const conselhoFalso = async (o) => N.reunir({
+    ideia: o.ideia, pedido: o.pedido, conversa: o.conversa, aoEvento: o.aoEvento, signal: o.signal,
+    perguntar: async ({ esquema }) => (esquema === N.ESQUEMA_RELATOR ? relator('testar-antes') : opiniao(nota)),
+  });
+  const conversar = async (texto, op) => ({ texto: 'ok', historico: [...op.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] });
+  const aliados = { listar: () => [{ nome: 'treinador', descricao: '' }], abrir: (nome) => ({ nome, conversar, sugestoes: [] }) };
+  const negocio = { objetivo: 'negocio' };
+  const ANTES = /\*\*Antes das mudanças:\*\* 5 de 10 \(🧪 Teste antes de investir\) → \*\*agora:\*\* 7 de 10 \(\+2\)/;
+  const historico = async (api) => JSON.parse((await api('/api/historico', {})).corpo);
+
+  // o servidor de antes: um conselho; o histórico (o que a página lê ao recarregar) manda o botão, no índice do veredito
+  const a = await abrirSite(t, { conversas: store, conselho: conselhoFalso, aliados });
+  await a.api('/api/conversa', { texto: 'oi' });
+  await a.api('/api/conversa', { texto: IDEIA, conselho: negocio });
+  let h = await historico(a.api);
+  assert.deepEqual(h.conselhoDeNovo, { indice: 3, ideia: IDEIA, pedido: { objetivo: 'negocio', recursos: '', publico: '' }, mudancas: ['começar com um prédio'], perguntas: ['qual o preço?'] });
+  assert.match(h.mensagens[h.conselhoDeNovo.indice].texto, /^## 👥 Conselho/);
+  // uma conversa depois do veredito não tira o botão (ele continua debaixo do veredito)
+  await a.api('/api/conversa', { texto: 'e agora?' });
+  h = await historico(a.api);
+  assert.equal(h.conselhoDeNovo.indice, 3);
+  const id = h.conversa.id;
+  assert.equal(store.abrir(id).conselho.nota, 5, 'a memória foi guardada com a conversa');
+
+  // um servidor novo (o site reiniciado): a conversa nova não tem o botão; reabrir a antiga traz ele e a nota de antes
+  const b = await abrirSite(t, { conversas: store, conselho: conselhoFalso, aliados });
+  assert.equal((await historico(b.api)).conselhoDeNovo, undefined);
+  assert.equal((await b.api('/api/conversas/abrir', { id })).status, 200);
+  h = await historico(b.api);
+  assert.equal(h.conselhoDeNovo.indice, 3);
+  nota = 7;
+  const comMudanca = N.ideiaComMudancas({ ideia: IDEIA, mudancas: h.conselhoDeNovo.mudancas, perguntas: h.conselhoDeNovo.perguntas, respostas: ['R$ 25'] }).texto;
+  let r = await b.api('/api/conversa', { texto: comMudanca, conselho: negocio, conselhoDeNovo: true });
+  assert.match(linhas(r).find((e) => e.tipo === 'resposta').texto, ANTES, 'a nota de antes veio do que estava guardado');
+  h = await historico(b.api);
+  assert.equal(h.conselhoDeNovo.indice, 7, 'agora o botão é o do veredito novo');
+  assert.equal(h.conselhoDeNovo.ideia, comMudanca);
+  assert.equal(store.abrir(id).conselho.nota, 7);
+
+  // limpar começa outra conversa: nada de botão; reabrir traz de novo
+  await b.api('/api/limpar', {});
+  assert.equal((await historico(b.api)).conselhoDeNovo, undefined);
+  await b.api('/api/conversas/abrir', { id });
+  assert.equal((await historico(b.api)).conselhoDeNovo.indice, 7);
+  // trocar de aliado também começa outra conversa
+  assert.equal((await b.api('/api/aliado', { nome: 'treinador' })).status, 200);
+  assert.equal((await historico(b.api)).conselhoDeNovo, undefined);
+  // uma memória plantada no arquivo que não bate com o veredito da conversa não vira botão nem nota de antes
+  const c = store.abrir(id);
+  fs.writeFileSync(path.join(store.pasta(), `${id}.json`), JSON.stringify({ ...c, conselho: { ...c.conselho, md: 'outro texto' } }));
+  await b.api('/api/aliado', { nome: null });
+  await b.api('/api/conversas/abrir', { id });
+  assert.equal((await historico(b.api)).conselhoDeNovo, undefined);
+  nota = 7;
+  r = await b.api('/api/conversa', { texto: comMudanca, conselho: negocio, conselhoDeNovo: true });
+  assert.doesNotMatch(linhas(r).find((e) => e.tipo === 'resposta').texto, /Antes das mudanças/);
+});

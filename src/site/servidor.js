@@ -788,9 +788,11 @@ function criarServidorSite({
   let conversasCache = null;
   const conv = () => conversasCache || (conversasCache = conversas || require('../conversas').criarStore());
   let conversaAtual = null;
-  // v0.90.0: o último veredito do conselho NESTA execução (a nota e o veredito que o núcleo calculou, e o texto que
-  // entrou na conversa). O "Avaliar de novo" mostra a nota de antes só enquanto esse texto ainda está na conversa
-  // aberta (uma conversa nova, outra aberta da lista ou outro aliado não têm o veredito: nada de "antes")
+  // v0.90.0: o último veredito do conselho da conversa aberta (a nota e o veredito que o núcleo calculou, e o texto
+  // que entrou na conversa). O "Avaliar de novo" mostra a nota de antes só enquanto esse texto ainda está na conversa
+  // aberta. v0.91.0: a memória (C.memoriaDoVeredito: também a ideia, o pedido, as mudanças e as perguntas) vai junto
+  // da conversa guardada e volta quando ela é reaberta (C.lerMemoria confere); uma conversa nova ou outro aliado
+  // começam sem ela
   let ultimoConselho = null;
   let ocupado = false;
   let parador = null; // AbortController da conversa em andamento
@@ -1060,6 +1062,9 @@ function criarServidorSite({
         ...(ocupado && andamento ? { andamento: retratoDoAndamento() } : {}),
         perguntas: [...pendentes].map(([id, p]) => ({ id, texto: p.texto })),
         ...(pendentesSegredo.size ? { pedidosDeSegredo: [...pendentesSegredo].map(([id, p]) => ({ id, chaves: p.chaves, aviso: p.aviso, nome: p.chaves[0].nome, motivo: p.chaves[0].motivo })) } : {}),
+        // v0.91.0: o "Avaliar de novo com as mudanças" do último veredito volta depois de recarregar a página (a posição
+        // dele entre as mensagens mostradas, a ideia, o pedido, as mudanças e as perguntas, da memória deste servidor)
+        ...conselhoDeNovoDaConversa(),
       });
     }
     if (caminho === '/api/chave') return salvarChave(res, corpo);
@@ -1076,6 +1081,7 @@ function criarServidorSite({
       turnos = [];
       midias.clear(); // os arquivos ficam no disco; a página só deixa de mostrá-los
       conversaAtual = null; // v0.65.0: a de antes continua guardada na lista
+      ultimoConselho = null; // v0.91.0: a memória do veredito é da conversa (a de antes guardou a dela)
       return json(res, 200, { ok: true });
     }
     if (caminho === '/api/aliado') return trocarAliado(res, corpo);
@@ -1098,6 +1104,14 @@ function criarServidorSite({
     if (!conversaAtual) return null;
     try { const e = conv().listar().find((x) => x.id === conversaAtual); return e ? { id: e.id, titulo: e.titulo } : null; } catch { return null; }
   }
+  /** v0.91.0: { conselhoDeNovo } para o histórico, se o veredito da memória ainda está na conversa aberta. */
+  function conselhoDeNovoDaConversa() {
+    if (!ultimoConselho) return {};
+    try {
+      const d = require('./publico/conselho-nucleo').deNovoParaPagina(ultimoConselho, historico, (h) => paraExibicao(h, { max: Infinity }));
+      return d ? { conselhoDeNovo: d } : {};
+    } catch { return {}; }
+  }
   /** Os turnos com mídia, para guardar: no lugar dos ids desta execução, o caminho dos arquivos. */
   const turnosParaGuardar = () => turnos.map((t) => ({
     texto: t.texto, sufixo: t.sufixo,
@@ -1105,12 +1119,14 @@ function criarServidorSite({
     gerados: t.gerados.map((id) => midias.get(id)).filter(Boolean).map((m) => m.caminho),
   }));
   /** Guarda a conversa aberta (ou cria, com o título da primeira mensagem). Um erro aqui não atrapalha a resposta. */
-  function guardarConversa(primeiraFala) {
+  function guardarConversa(primeiraFala, { conselho } = {}) {
     if (!historico.length) return null;
     try {
       const e = conv().salvar(conversaAtual, {
         historico, turnos: turnosParaGuardar(), aliado: atual.nome,
         ...(conversaAtual ? {} : { titulo: require('../conversas').tituloDe(primeiraFala) }),
+        // v0.91.0: só depois de um veredito; sem ele, a conversa guardada mantém a memória que já tinha
+        ...(conselho !== undefined ? { conselho } : {}),
       });
       conversaAtual = e.id;
       return { id: e.id, titulo: e.titulo };
@@ -1137,6 +1153,8 @@ function criarServidorSite({
     const registrar = (lista, origem) => lista.map((caminho) => { const m = registrarMidia(caminho, origem); return m ? m.id : null; }).filter(Boolean);
     turnos = c.turnos.map((t) => ({ texto: t.texto, sufixo: t.sufixo, anexos: registrar(t.anexos, 'voce'), gerados: registrar(t.gerados, 'agente') }));
     conversaAtual = c.id;
+    // v0.91.0: a memória do último veredito desta conversa (gravada por este servidor; conferida de novo)
+    ultimoConselho = require('./publico/conselho-nucleo').lerMemoria(c.conselho);
     log(`[site] conversa aberta: ${c.id}`);
     return json(res, 200, { ok: true, conversa: { id: c.id, titulo: c.titulo }, aliado: atual.nome, sugestoes: atual.sugestoes, ...(aviso ? { aviso } : {}) });
   }
@@ -1481,7 +1499,7 @@ function criarServidorSite({
         conv().apagar(id);
         log(`[site] conversa apagada: ${id}`);
         // a aberta foi apagada: a tela vira uma conversa nova
-        if (id === conversaAtual) { historico = []; turnos = []; midias.clear(); conversaAtual = null; return json(res, 200, { ok: true, eraAAtual: true }); }
+        if (id === conversaAtual) { historico = []; turnos = []; midias.clear(); conversaAtual = null; ultimoConselho = null; return json(res, 200, { ok: true, eraAAtual: true }); }
         return json(res, 200, { ok: true });
       }
       if (acao === 'exportar') {
@@ -1697,6 +1715,7 @@ function criarServidorSite({
     turnos = [];
     midias.clear();
     conversaAtual = null;
+    ultimoConselho = null;
     log(atual.nome ? `[site] agora com o aliado "${atual.nome}"` : '[site] agora com o agente geral');
     return json(res, 200, { ok: true, aliado: atual.nome, sugestoes: atual.sugestoes });
   }
@@ -2413,8 +2432,8 @@ function criarServidorSite({
     const C = require('./publico/conselho-nucleo');
     // v0.90.0: a nota de antes, só a que ESTE servidor calculou, se o veredito dela ainda está na conversa e com o mesmo
     // objetivo (outro objetivo muda o peso de cada conselheiro: as duas notas não seriam comparáveis)
-    const anterior = deNovo && ultimoConselho && ultimoConselho.objetivo === pedido.objetivo
-      && historico.some((m) => m && m.role === 'model' && Array.isArray(m.parts) && m.parts.length === 1 && m.parts[0] && m.parts[0].text === ultimoConselho.md)
+    // v0.91.0: a memória também volta da conversa guardada (o servidor gravou; lerMemoria confere de novo)
+    const anterior = deNovo && ultimoConselho && ultimoConselho.objetivo === pedido.objetivo && C.vereditoNoHistorico(historico, ultimoConselho) >= 0
       ? { nota: ultimoConselho.nota, veredito: ultimoConselho.veredito } : null;
     let ideia;
     try { ideia = C.lerIdeia(escrito); } catch (e) { return json(res, 400, { erro: `conselho: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
@@ -2460,8 +2479,9 @@ function criarServidorSite({
       const md = C.paraMarkdown(final);
       if (!md) throw new Error('o conselho não chegou a um veredito');
       historico = [...historico, { role: 'user', parts: [{ text: C.falaDaPessoa(ideia, pedido) }] }, { role: 'model', parts: [{ text: md }] }];
-      ultimoConselho = final.recusa ? null : { nota: final.nota, veredito: final.veredito, md, objetivo: pedido.objetivo };
-      const guardada = guardarConversa(`${C.PREFIXO}${escritoParaLog || ideia}`);
+      // v0.91.0: a memória vai junto da conversa guardada (o "Avaliar de novo" volta depois de recarregar ou reabrir)
+      ultimoConselho = C.memoriaDoVeredito(final, { md, ideia, pedido });
+      const guardada = guardarConversa(`${C.PREFIXO}${escritoParaLog || ideia}`, { conselho: ultimoConselho });
       if (guardada) enviar({ tipo: 'conversa', ...guardada });
       // v0.90.0: o que o botão "Avaliar de novo com as mudanças" precisa (as mudanças e as perguntas, limpas pelo núcleo)
       const deNovoDados = C.paraAvaliarDeNovo(final);

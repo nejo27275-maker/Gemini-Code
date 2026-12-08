@@ -782,6 +782,86 @@
     return { ...r, anterior: { nota, veredito } };
   }
 
+  // ---------------------------------------------------------------------------
+  // v0.91.0: a memória do último veredito, guardada junto da conversa por quem chamou o conselho (o servidor do site,
+  // a aba da versão web): a nota e o veredito que o NÚCLEO calculou, o texto que entrou na conversa, a ideia, o pedido
+  // e o que dá para avaliar de novo. Nunca vem do texto da conversa; é conferida de novo a cada leitura (lerMemoria).
+  // ---------------------------------------------------------------------------
+  const MAX_MD_MEMORIA = 60000;
+  /** A memória de um veredito (null numa recusa ou sem nota): o que quem chamou guarda junto da conversa. */
+  function memoriaDoVeredito(final, { md, ideia, pedido } = {}) {
+    if (!final || typeof final !== 'object' || final.recusa || !Number.isFinite(final.nota)) return null;
+    const deNovo = paraAvaliarDeNovo(final) || { mudancas: [], perguntas: [] };
+    return lerMemoria({ nota: final.nota, veredito: final.veredito, md, objetivo: pedido && pedido.objetivo, ideia, pedido, ...deNovo });
+  }
+  /**
+   * A memória conferida: nota de 0 a 10, veredito da lista, o texto do veredito (até MAX_MD_MEMORIA), a ideia (lerIdeia),
+   * o pedido (validarPedido, com o mesmo objetivo) e as mudanças e perguntas limpas. Qualquer coisa fora disso: null.
+   */
+  function lerMemoria(m) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+    if (typeof m.nota !== 'number' || !Number.isFinite(m.nota) || m.nota < 0 || m.nota > 10) return null;
+    if (typeof m.veredito !== 'string' || !VEREDITOS.includes(m.veredito)) return null;
+    if (typeof m.md !== 'string' || !m.md.trim() || m.md.length > MAX_MD_MEMORIA) return null;
+    let ideia;
+    let pedido;
+    try {
+      ideia = lerIdeia(typeof m.ideia === 'string' ? m.ideia : '');
+      if (!m.pedido || typeof m.pedido !== 'object' || Array.isArray(m.pedido)) return null; // o código sempre guarda um objeto
+      pedido = validarPedido(m.pedido);
+    } catch { return null; }
+    if (typeof m.objetivo !== 'string' || pedido.objetivo !== m.objetivo) return null;
+    return {
+      nota: Math.round(m.nota * 10) / 10, veredito: m.veredito, md: m.md, objetivo: pedido.objetivo, ideia, pedido,
+      mudancas: lista(m.mudancas, 4, 220), perguntas: lista(m.perguntas, 3, 220),
+    };
+  }
+  /**
+   * Onde está o veredito da memória no histórico: o índice da última mensagem do modelo com exatamente aquele texto
+   * (uma parte só), ou -1 (a conversa já não tem o veredito: nada de "antes" nem de botão).
+   */
+  function vereditoNoHistorico(historico, m) {
+    if (!m || !Array.isArray(historico)) return -1;
+    for (let i = historico.length - 1; i >= 0; i--) {
+      const x = historico[i];
+      if (x && typeof x === 'object' && x.role === 'model' && Array.isArray(x.parts) && x.parts.length === 1
+        && x.parts[0] && typeof x.parts[0] === 'object' && x.parts[0].text === m.md) return i;
+    }
+    return -1;
+  }
+
+  /**
+   * O botão "Avaliar de novo" para quem recarrega a página: o que o servidor (ou a aba da versão web) manda no histórico
+   * — `indice` é a posição do veredito entre as mensagens mostradas (`quantas`). null sem veredito na conversa, sem
+   * mudança nem pergunta, ou com o veredito fora das mensagens mostradas.
+   */
+  function deNovoParaPagina(m, historico, exibir) {
+    const mem = lerMemoria(m);
+    if (!mem || (!mem.mudancas.length && !mem.perguntas.length) || typeof exibir !== 'function') return null;
+    const k = vereditoNoHistorico(historico, mem);
+    if (k < 0) return null;
+    const total = exibir(historico).length;
+    const indice = exibir(historico.slice(0, k + 1)).length - 1 - Math.max(0, total - MAX_MOSTRADAS);
+    if (indice < 0 || indice >= total) return null;
+    return { indice, ideia: mem.ideia, pedido: mem.pedido, mudancas: mem.mudancas, perguntas: mem.perguntas };
+  }
+  const MAX_MOSTRADAS = 200; // as mensagens que o histórico mostra (as últimas)
+  /** A página confere de novo o que chegou: o índice dentro das `quantas` mostradas, a ideia, o pedido e as listas. */
+  function lerDeNovoDaPagina(x, quantas) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+    if (!Number.isInteger(x.indice) || x.indice < 0 || x.indice >= quantas) return null;
+    const dados = paraAvaliarDeNovo({ mudancas: x.mudancas, perguntas: x.perguntas });
+    if (!dados) return null;
+    let ideia;
+    let pedido;
+    try {
+      ideia = lerIdeia(typeof x.ideia === 'string' ? x.ideia : '');
+      if (x.pedido !== undefined && (!x.pedido || typeof x.pedido !== 'object' || Array.isArray(x.pedido))) return null;
+      pedido = validarPedido(x.pedido === undefined ? {} : x.pedido);
+    } catch { return null; }
+    return { indice: x.indice, dados: { ...dados, ideia, pedido } };
+  }
+
   /** As linhas "antes → agora" (o Markdown e o texto usam as mesmas), ou null sem uma nota de antes. */
   function linhasDoAnterior(r) {
     const a = r && r.anterior;
@@ -818,5 +898,6 @@
     lerJson, lerNota, lerConselheiro, lerRelator, fmt, tetoDaNota, notaDoConselho, decidir, comPrazo, reunir,
     paraMarkdown, paraTexto, falaDaPessoa,
     MAX_RESPOSTA_DA_PESSOA, TITULO_MUDANCAS, TITULO_RESPOSTAS, paraAvaliarDeNovo, ideiaComMudancas, comAnterior,
+    MAX_MD_MEMORIA, MAX_MOSTRADAS, memoriaDoVeredito, lerMemoria, vereditoNoHistorico, deNovoParaPagina, lerDeNovoDaPagina,
   };
 });

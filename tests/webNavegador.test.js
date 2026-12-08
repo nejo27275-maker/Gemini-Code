@@ -33,6 +33,7 @@ const Seg = require('../src/site/publico/seguranca-nucleo');
 
 const CHROME = acharNavegador();
 const pular = CHROME ? false : 'nenhum Chrome/Chromium instalado';
+const CHAVE_DA_ABA_WEB = 'gc-web-conversa'; // a conversa aberta desta aba (sessionStorage), como em web-api.js
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const CHAVE = `AIza${'Ab1_-'.repeat(7)}`;
@@ -421,6 +422,14 @@ test('Gemini Code Web no navegador: o pedido melhorado vai junto, a conversa enc
   // 3) tudo cifrado no IndexedDB (as conversas, a lista, os modelos): nada em texto
   const lista = JSON.parse(await js(nav, 'GeminiWebApi.pedir("/api/conversas/lista", {}).then((r) => r.text())')).conversas;
   assert.equal(lista.length, 2);
+  // v0.91.0 (achado da varredura com corpos estranhos): um id que não é texto é recusado (400), nunca um erro interno
+  for (const rota of ['apagar', 'abrir', 'renomear', 'fixar', 'exportar']) {
+    for (const id of ['Object.create(null)', '{ toString: () => lista }', '[]', '5', 'null']) {
+      const r = await js(nav, `(() => { const lista = ${JSON.stringify(lista[0].id)}; return GeminiWebApi.pedir("/api/conversas/${rota}", { id: ${id}, titulo: "x", fixada: true }).then((r) => r.status); })()`);
+      assert.equal(r, 400, `${rota} com ${id}`);
+    }
+  }
+  assert.equal(JSON.parse(await js(nav, 'GeminiWebApi.pedir("/api/conversas/lista", {}).then((r) => r.text())')).conversas.length, 2, 'nada apagado');
   for (const c of lista) {
     const reg = await lerLoja(nav, 'dados', `conversa:${c.id}`);
     assert.equal(reg.cifrado, 2);
@@ -767,6 +776,28 @@ test('Gemini Code Web no navegador: "Avaliar de novo com as mudanças" — o di�
   await chamar();
   assert.match((await respostas(nav)).at(-1), /Nota do conselho: 7 de 10/);
   assert.doesNotMatch((await respostas(nav)).at(-1), /Antes das mudanças/, 'outro objetivo: sem "antes"');
+
+  // v0.91.0: a memória do veredito vai cifrada junto da conversa (nada dela em claro no IndexedDB)
+  const idDaAba = await js(nav, `sessionStorage.getItem(${JSON.stringify(CHAVE_DA_ABA_WEB)})`);
+  const registro = await lerLoja(nav, 'dados', `conversa:${idDaAba}`);
+  assert.equal(registro.cifrado, 2);
+  assert.equal(registro.claro.includes('Comece com um cardápio curto'), false, 'as mudanças só cifradas');
+  // recarregar a página: o botão volta embaixo do mesmo veredito, e a nota de antes continua valendo
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+  await recarregar(nav);
+  await esperar(nav, `Boolean(document.querySelector(${JSON.stringify(DE_NOVO)}))`, 20000);
+  assert.equal(await js(nav, 'document.querySelectorAll(".conselho-de-novo").length'), 1);
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-agente")].at(-1).contains(document.querySelector(".conselho-de-novo"))'), true);
+  await js(nav, `document.querySelector(${JSON.stringify(DE_NOVO)}).click()`);
+  await esperar(nav, 'document.getElementById("dlg-conselho").open');
+  assert.equal(await texto(nav, 'dlg-conselho-titulo'), 'Avaliar de novo com as mudanças');
+  assert.ok((await js(nav, 'document.getElementById("conselho-ideia").value')).startsWith(ideiaNova), 'a ideia do último conselho');
+  assert.equal(await js(nav, 'document.getElementById("conselho-objetivo").value'), 'pessoal', 'o pedido do último conselho');
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#conselho-perguntas label")].map((l) => l.textContent)'), ['Onde você cozinharia?', 'Quanto custa cada marmita?']);
+  await js(nav, "document.getElementById('conselho-resposta-1').value = 'R$ 25'");
+  await js(nav, `sessionStorage.setItem('__conselho', ${comNota(9)})`);
+  await chamar();
+  assert.match((await respostas(nav)).at(-1), /Antes das mudanças: 7 de 10 \(🧪 Teste antes de investir\) → agora: 9 de 10 \(\+2\)/, 'a nota de antes veio da memória guardada');
 
   // o diálogo de sempre volta ao normal (o título, sem perguntas, a ideia da caixa ou a última)
   await clicar(nav, 'btn-conselho');

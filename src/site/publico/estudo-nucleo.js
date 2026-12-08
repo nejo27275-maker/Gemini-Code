@@ -361,6 +361,78 @@
       .slice(0, max);
   }
 
+  // ---------------------------------------------------------------------------
+  // v0.91.0: procurar nos cartões e treinar os que você mais erra
+  // ---------------------------------------------------------------------------
+  const TREINO_DIFICEIS = 20; // quantos cartões o "Treinar os que mais erro" junta (os mais difíceis primeiro)
+  const MAX_BUSCA = 100;
+  const MARCA_DE_LETRA = /^\p{M}$/u; // um acento (ou outra marca) escrito à parte, que vai junto da letra de antes
+  /**
+   * Sem acento e em minúsculas, igual no texto inteiro e letra por letra (a busca e a marca concordam): o sigma final
+   * do grego vira o comum, porque o toLowerCase do texto inteiro escolhe a forma final no fim da palavra.
+   */
+  function dobrar(t) {
+    return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\u03c2/g, '\u03c3');
+  }
+  /** Para comparar: minúsculas, sem acento (NFD sem as marcas), sem controles nem caracteres invisíveis. */
+  function paraComparar(t) {
+    return dobrar(linha(t, 2000));
+  }
+  /** As palavras da busca (até 8, cada uma até 40 letras), já para comparar; [] sem busca. */
+  function termosDaBusca(busca) {
+    const t = paraComparar(typeof busca === 'string' ? busca.slice(0, MAX_BUSCA) : '');
+    return [...new Set(t.split(/\s+/).filter(Boolean).map((p) => p.slice(0, 40)))].slice(0, 8);
+  }
+  /** Os cartões do baralho em que TODAS as palavras aparecem (na frente ou no verso, sem ligar para acento). */
+  function buscarCartoes(baralho, busca) {
+    const cartoes = baralho && Array.isArray(baralho.cartoes) ? baralho.cartoes : [];
+    const ts = termosDaBusca(busca);
+    if (!ts.length) return cartoes.slice();
+    return cartoes.filter((c) => {
+      const alvo = `${paraComparar(c.frente)}\n${paraComparar(c.verso)}`;
+      return ts.every((p) => alvo.includes(p));
+    });
+  }
+  /**
+   * O texto em pedaços para mostrar o que a busca achou: [{ texto, achou }] (sem ligar para acento e maiúscula: "acao"
+   * acha "Ação"). Cada letra do original vira a sua forma de comparar, e o que casa volta para as letras originais.
+   */
+  function trechosDaBusca(texto, busca) {
+    const original = String(texto === undefined || texto === null ? '' : texto);
+    const ts = termosDaBusca(busca);
+    if (!original || !ts.length) return original ? [{ texto: original, achou: false }] : [];
+    // cada letra com os acentos escritos à parte que vêm depois dela (o <mark> nunca separa a letra do acento)
+    const letras = [];
+    for (const ch of original) {
+      if (letras.length && MARCA_DE_LETRA.test(ch)) letras[letras.length - 1] += ch; else letras.push(ch);
+    }
+    let comparar = '';
+    const deOnde = []; // para cada posição de `comparar`, a letra do original
+    letras.forEach((ch, i) => {
+      const n = dobrar(ch);
+      for (let k = 0; k < n.length; k++) deOnde.push(i);
+      comparar += n;
+    });
+    const marcadas = new Array(letras.length).fill(false);
+    for (const p of ts) {
+      let de = comparar.indexOf(p);
+      while (de >= 0) {
+        for (let k = de; k < de + p.length; k++) marcadas[deOnde[k]] = true;
+        de = comparar.indexOf(p, de + p.length);
+      }
+    }
+    const out = [];
+    letras.forEach((ch, i) => {
+      const ultimo = out[out.length - 1];
+      if (ultimo && ultimo.achou === marcadas[i]) ultimo.texto += ch; else out.push({ texto: ch, achou: marcadas[i] });
+    });
+    return out;
+  }
+  /** Os cartões do "Treinar os que mais erro": os difíceis do baralho (os ids), os mais difíceis primeiro. */
+  function filaDosDificeis(baralho) {
+    return dificeis(baralho, TREINO_DIFICEIS).map((c) => c.id);
+  }
+
   // separadores de "frente ; verso" numa linha, em ordem (o hífen não, que é o menos das contas)
   const SEPARADORES = Object.freeze(['\t', ';', '|', ' \u2014 ', ' \u2013 ', ':', '=']);
   /**
@@ -877,5 +949,6 @@
     validarFoco, posicaoNoFoco, formatarTempo, validarDia, anotarNoDia, tirarDoDia, sequencia, validarEstado,
     montarPlano, textoDoPlano, validarContexto, temPagina, resumoParaIA, CHAVE_LOCAL, MAX_GUARDADO, lerGuardado,
     guardarBaralho, validarPlano, planoDoDia,
+    TREINO_DIFICEIS, MAX_BUSCA, paraComparar, termosDaBusca, buscarCartoes, trechosDaBusca, filaDosDificeis,
   });
 });

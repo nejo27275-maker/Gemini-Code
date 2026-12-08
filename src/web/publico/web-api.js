@@ -99,9 +99,10 @@
   }
   let ocupado = false;
   let parador = null;
-  // v0.90.0: o último veredito do conselho nesta aba (a nota e o veredito que o núcleo calculou e o texto que entrou na
-  // conversa): o "Avaliar de novo" mostra a nota de antes só enquanto esse texto ainda está na conversa aberta
-  let ultimoConselho = null;
+  // v0.90.0: o último veredito do conselho (a nota e o veredito que o núcleo calculou e o texto que entrou na conversa):
+  // o "Avaliar de novo" mostra a nota de antes só enquanto esse texto ainda está na conversa aberta. v0.91.0: a memória
+  // fica no registro cifrado da conversa (campo `conselho`, escrito só aqui, conferido por lerMemoria a cada leitura),
+  // então volta depois de recarregar a página ou reabrir a conversa da lista
 
   // ---------------------------------------------------------------------------
   // As conversas guardadas: o índice ("conversas") e cada uma ("conversa:<id>"), cifrados (B.dados)
@@ -117,7 +118,7 @@
     return c;
   }
   /** Guarda (nova, com `id` null, ou a mesma). O título fica o que já era (a pessoa pode ter renomeado). */
-  async function salvarConversa(id, { historico, titulo = '' }) {
+  async function salvarConversa(id, { historico, titulo = '', conselho }) {
     if (!C.historicoOk(historico)) throw new Error('histórico inválido');
     const lista = await lerIndice();
     const quando = new Date().toISOString();
@@ -131,6 +132,8 @@
       aliado: null, criadaEm: anterior ? anterior.criadaEm : quando, atualizadaEm: quando,
       fixada: anterior ? anterior.fixada : false, historico: h, turnos: [],
       ...(cortada || (anterior && anterior.cortada) ? { cortada: true } : {}),
+      // v0.91.0: a memória do último veredito; sem `conselho`, fica a que a conversa já tinha (null tira)
+      ...memoriaDoConselho(conselho, anterior),
     };
     await B.dados.guardar(`conversa:${novoId}`, conversa);
     const entrada = C.entradaDe(conversa);
@@ -138,6 +141,12 @@
     for (const x of sair) await B.dados.apagar(`conversa:${x}`);
     await B.dados.guardar('conversas', nova);
     return entrada;
+  }
+  /** v0.91.0: o campo `conselho` do registro: o novo, nenhum (null) ou, sem ele, o que a conversa já tinha. */
+  function memoriaDoConselho(conselho, anterior) {
+    const m = conselho === undefined ? (anterior && anterior.conselho) : conselho;
+    const ok = m && window.GeminiConselho ? window.GeminiConselho.lerMemoria(m) : null;
+    return ok ? { conselho: ok } : {};
   }
   async function mudarConversa(id, fn) {
     const c = await abrirGuardada(id);
@@ -170,7 +179,7 @@
     if (!id) return { id: null, historico: [], titulo: '' };
     try {
       const c = await abrirGuardada(id);
-      return { id: c.id, historico: c.historico, titulo: c.titulo };
+      return { id: c.id, historico: c.historico, titulo: c.titulo, ...(c.conselho ? { conselho: c.conselho } : {}) };
     } catch (e) {
       if (e && e.trancado) throw e;
       definirIdDaAba(null);
@@ -520,9 +529,9 @@
   function respostaDoConselho({ N, ideia, pedido, deNovo = false, paraTitulo, aba, aj, ctrl, sinalDoPedido }) {
     // v0.90.0: a nota de antes, só a que esta aba calculou, se o veredito dela ainda está na conversa e com o mesmo
     // objetivo (outro objetivo muda o peso de cada conselheiro: as duas notas não seriam comparáveis)
-    const anterior = deNovo && ultimoConselho && ultimoConselho.objetivo === pedido.objetivo
-      && aba.historico.some((m) => objeto(m) && m.role === 'model' && Array.isArray(m.parts) && m.parts.length === 1 && objeto(m.parts[0]) && m.parts[0].text === ultimoConselho.md)
-      ? { nota: ultimoConselho.nota, veredito: ultimoConselho.veredito } : null;
+    const memoria = N.lerMemoria(aba.conselho); // v0.91.0: a do registro cifrado da conversa (conferida de novo)
+    const anterior = deNovo && memoria && memoria.objetivo === pedido.objetivo && N.vereditoNoHistorico(aba.historico, memoria) >= 0
+      ? { nota: memoria.nota, veredito: memoria.veredito } : null;
     const fluxo = criarFluxo(() => ctrl.abort());
     if (sinalDoPedido) sinalDoPedido.addEventListener('abort', () => ctrl.abort(), { once: true });
     const { enviar } = fluxo;
@@ -559,9 +568,9 @@
         const md = N.paraMarkdown(final);
         if (!md) throw new Error('o conselho não chegou a um veredito');
         const historico = [...aba.historico, { role: 'user', parts: [{ text: N.falaDaPessoa(ideia, pedido) }] }, { role: 'model', parts: [{ text: md }] }];
-        ultimoConselho = final.recusa ? null : { nota: final.nota, veredito: final.veredito, md, objetivo: pedido.objetivo };
         try {
-          const guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(`${N.PREFIXO}${paraTitulo}`) });
+          const conselho = N.memoriaDoVeredito(final, { md, ideia, pedido });
+          const guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(`${N.PREFIXO}${paraTitulo}`), conselho });
           definirIdDaAba(guardada.id);
           enviar({ tipo: 'conversa', id: guardada.id, titulo: guardada.titulo });
         } catch (e) {
@@ -773,10 +782,21 @@
       ateTerminarPadrao: false, melhorarPadrao: aj.melhorar !== false,
       ...(Seg.historicoEncerrado(aba.historico) ? { encerrada: true } : {}),
       ouvirNoAparelho: false, perguntas: [],
+      // v0.91.0: o "Avaliar de novo com as mudanças" do último veredito volta depois de recarregar a página
+      ...conselhoDeNovoDaAba(aba),
     });
   }
+  function conselhoDeNovoDaAba(aba) {
+    const N = window.GeminiConselho;
+    if (!N || !aba.conselho) return {};
+    try {
+      const d = N.deNovoParaPagina(aba.conselho, aba.historico, (h) => exibir(h, false, Infinity));
+      return d ? { conselhoDeNovo: d } : {};
+    } catch { return {}; }
+  }
   async function rotaConversas(acao, corpo) {
-    const idDe = () => { const id = String(corpo.id || ''); if (!C.ID_OK.test(id)) throw erro(400, 'id de conversa inválido'); return id; };
+    // só um texto (v0.91.0): um objeto sem protótipo virava "Cannot convert object to primitive value" (500)
+    const idDe = () => { const id = typeof corpo.id === 'string' ? corpo.id : ''; if (!C.ID_OK.test(id)) throw erro(400, 'id de conversa inválido'); return id; };
     await migrarAntiga().catch(() => {});
     if (acao === 'lista') {
       const busca = typeof corpo.busca === 'string' ? corpo.busca.slice(0, 100) : '';

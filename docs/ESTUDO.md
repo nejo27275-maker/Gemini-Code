@@ -123,6 +123,16 @@ navegador: com o app instalado, até com o gemini-code desligado. Só o tutor pr
 - **Hoje:** quantos cartões vencem hoje em todos os baralhos, e **Revisar agora** revisa todos eles juntos.
 - **Até 20 cartões novos por dia,** somando todos os baralhos, para a revisão não virar uma montanha.
 - **Nada para hoje?** **Revisar** num baralho vira "só treino": passa por todos os cartões sem mudar a agenda deles.
+- **Treinar os que mais erro** (v0.91.0): no baralho aberto, o botão **Treinar os que mais erro (N)** junta até 20
+  cartões que você já errou, os mais difíceis primeiro (mais erros, descontando metade dos acertos). É só treino: a
+  agenda, os acertos e os erros de cada cartão não mudam, e o fim da revisão diz isso. O botão só aparece quando algum
+  cartão do baralho já foi errado.
+- **Procurar nos cartões** (v0.91.0): com 2 cartões ou mais, o campo **Procurar nos cartões** filtra a lista do baralho
+  aberto enquanto você escreve. Não liga para acento nem maiúscula ("acao" acha "Ação"), procura na pergunta e na
+  resposta, e com várias palavras mostra só os cartões que têm todas. O trecho achado fica marcado, e a linha de baixo
+  diz quantos cartões têm o que você procurou. Abrir outro baralho começa sem busca, e um cartão que você escreve ou
+  cola aparece em cima mesmo com uma busca aberta (ela se limpa sozinha); editar um cartão mantém a busca. Nada sai do
+  aparelho.
 - **Pedir uma dica ao tutor:** antes de você virar o cartão, ele dá uma dica sem dizer a resposta. Depois de virar, ele
   explica um jeito fácil de lembrar.
 - **Atalhos:** espaço ou Enter vira o cartão; 1, 2 e 3 dão a nota; Ctrl+Z (Cmd+Z no Mac) desfaz a última nota. Eles nunca

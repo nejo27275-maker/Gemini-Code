@@ -18,6 +18,16 @@ const N = require('./site/publico/conversas-nucleo');
 const { ID_OK, MAX_CONVERSAS, MAX_BYTES, MAX_TITULO, AVISO_CORTE, limpar, tituloDe, historicoOk, falasDaPessoa, encurtar, validar, entradaDe, paraMarkdown } = N;
 
 /**
+ * v0.91.0: o campo `conselho` do arquivo (a memória do último veredito, que o servidor calculou): o novo, nenhum (null)
+ * ou, sem o campo, o que a conversa já tinha. Só passa o que o núcleo do conselho confere (lerMemoria).
+ */
+function memoriaDoConselho(conselho, anterior) {
+  const m = conselho === undefined ? (anterior && anterior.conselho) : conselho;
+  const ok = m ? require('./site/publico/conselho-nucleo').lerMemoria(m) : null;
+  return ok ? { conselho: ok } : {};
+}
+
+/**
  * @param {{ pasta?: string, agora?: () => Date, maxConversas?: number }} [o]
  */
 function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX_CONVERSAS } = {}) {
@@ -78,7 +88,7 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
    * Guarda (nova, com `id` null, ou a mesma). Devolve a entrada da lista. O título fica o que já era (a pessoa pode
    * ter renomeado); numa nova, vem de `titulo`.
    */
-  function salvar(id, { historico, turnos = [], aliado = null, titulo = null } = {}) {
+  function salvar(id, { historico, turnos = [], aliado = null, titulo = null, conselho } = {}) {
     if (!historicoOk(historico)) throw new Error('histórico inválido');
     const lista = lerIndice();
     const quando = agora().toISOString();
@@ -97,6 +107,8 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
       fixada: anterior ? anterior.fixada : false,
       historico: h, turnos: Array.isArray(turnos) ? turnos.slice(-200) : [],
       ...(cortada || (anterior && anterior.cortada) ? { cortada: true } : {}),
+      // v0.91.0: a memória do último veredito do conselho; sem `conselho`, fica a que a conversa já tinha (null tira)
+      ...memoriaDoConselho(conselho, anterior),
     };
     gravar(arquivoDe(novoId), conversa);
     const entrada = entradaDe(conversa);

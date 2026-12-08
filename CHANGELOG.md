@@ -1,3 +1,40 @@
+## 0.91.0 — procurar nos cartões, treinar os que mais erra e o conselho que volta
+
+Você pediu para melhorar ainda mais e deixar perfeito. Passei por todas as páginas num navegador de verdade com
+cliques, teclas e textos aleatórios (também com os dados do navegador estragados de propósito) e mandei milhares de
+pedidos estranhos ao "servidor" da versão web. E vieram três coisas novas.
+
+- **O que foi testado de verdade (o que achou virou teste fixo):**
+  - 18.240 ações aleatórias em 4 rodadas (cliques, toques, teclas, textos estranhos, recarregar), num Chromium no
+    tamanho de celular: as 12 páginas do site do celular e as 7 da versão web, cada uma começando limpa e com lixo no
+    `localStorage`. Nenhuma exceção, erro no console, violação da CSP, resposta 5xx do servidor nem página travada (o
+    único aviso foi o tempo do "Meu dia", que precisa da internet e aqui não tem);
+  - 20 mil pedidos com corpos estranhos ao "servidor" da versão web (listas, números, textos enormes, campos
+    trocados, ids que não são texto). Ele achou o primeiro defeito da lista do fim.
+- **Modo de estudo:**
+  - **Procurar nos cartões:** no baralho aberto (com 2 cartões ou mais), o campo **Procurar nos cartões** filtra a
+    lista enquanto você escreve. Não liga para acento nem maiúscula ("acao" acha "Ação"), procura na pergunta e na
+    resposta, e com várias palavras mostra só os cartões que têm todas. O trecho achado fica marcado, com as letras do
+    próprio cartão, e a linha de baixo diz quantos cartões têm o que você procurou. Um cartão que você escreve ou
+    cola aparece em cima mesmo com uma busca aberta (ela se limpa sozinha); editar um cartão mantém a busca;
+  - **Treinar os que mais erro (N):** junta até 20 cartões que você já errou, os mais difíceis primeiro. É só treino:
+    a agenda, os acertos e os erros de cada cartão não mudam, e o fim da revisão diz isso.
+- **O Conselho: o "Avaliar de novo com as mudanças" volta:**
+  - antes, o botão sumia ao recarregar a página ou reabrir a conversa. Agora ele volta embaixo do último veredito
+    depois de recarregar, de reabrir a conversa da lista e até de reiniciar o site, e a nota de antes continua valendo;
+  - a memória do veredito fica junto da conversa guardada: no celular, na pasta protegida das conversas; na versão
+    web, dentro do registro cifrado. Só o código escreve nela, e ela é conferida inteira a cada leitura. Ela só vale
+    enquanto aquele veredito ainda está na conversa: uma memória plantada no arquivo, que não bate com a conversa, não
+    vira botão nem nota de antes.
+- **O que a varredura e a revisão do código novo acharam (consertado e nos testes):**
+  - na versão web, apagar, abrir, renomear, fixar ou exportar uma conversa com um "id" que não é texto dava um erro
+    interno (500). Agora é recusado com uma mensagem clara (400);
+  - no núcleo do estudo, um acento escrito à parte (a letra e o acento como dois caracteres) ficava fora da marca da
+    busca. Agora ele fica sempre junto da letra;
+  - na memória do conselho, um pedido estragado virava o pedido padrão. Agora a memória inteira é recusada;
+  - no grego, a busca achava um cartão com o sigma do fim da palavra ("ς"), mas o trecho não ficava marcado. Agora
+    a busca e a marca usam a mesma regra.
+
 ## 0.90.0 — tudo conferido de verdade, desfazer a nota e o conselho de novo
 
 Você pediu para ver todas as funções e deixar tudo perfeito. Rodei cada comando, cada comando de barra do chat, cada

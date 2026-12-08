@@ -112,6 +112,21 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Procurar nos cartões, treinar os que mais erra e o conselho que volta — v0.91.0
+
+- **Modo de estudo:**
+  - **Procurar nos cartões:** no baralho aberto, o campo filtra os cartões enquanto você escreve, sem ligar para
+    acento nem maiúscula ("acao" acha "Ação"), na pergunta e na resposta. O trecho achado fica marcado;
+  - **Treinar os que mais erro:** até 20 cartões que você já errou, os mais difíceis primeiro. É só treino: a agenda
+    deles não muda.
+- **Conselho:** o botão "Avaliar de novo com as mudanças" volta depois de recarregar a página, de reabrir a conversa
+  da lista e de reiniciar o site, com a nota de antes valendo. A memória do veredito fica junto da conversa (no
+  celular, na pasta protegida; na versão web, cifrada) e é conferida a cada leitura.
+- **Varredura das páginas:** cliques, teclas e textos aleatórios em todas as páginas do site e da versão web num
+  navegador de verdade, também com os dados do navegador estragados, e milhares de pedidos estranhos ao "servidor"
+  da versão web. O que apareceu foi consertado e ficou nos testes.
+- Detalhes: `CHANGELOG.md`, `docs/ESTUDO.md` e `docs/CONSELHO.md`.
+
 ## Tudo conferido de verdade, desfazer a nota e o conselho de novo — v0.90.0
 
 - **Cada função foi testada com erros de propósito:** a ajuda de cada comando, cada `/comando` do chat, 77 mil pedidos

@@ -475,3 +475,80 @@ test('estudo: o plano guardado é conferido de novo e diz o que fazer em cada di
   assert.equal(E.planoDoDia(p, '2026-12-08').situacao, 'prova');
   assert.equal(E.planoDoDia(p, '2026-12-09').situacao, 'passou');
 });
+
+test('estudo: procurar nos cartões acha sem ligar para acento e maiúscula, com todas as palavras, na frente ou no verso', () => {
+  const b = {
+    cartoes: [
+      { id: 'c1', frente: 'O que é a Reação de combustão?', verso: 'Queima com oxigênio' },
+      { id: 'c2', frente: 'Capital do Pará', verso: 'Belém' },
+      { id: 'c3', frente: 'Ação e reação', verso: 'A terceira lei de Newton' },
+      { id: 'c4', frente: 'Fotossíntese', verso: 'Luz + água + gás carbônico' },
+    ],
+  };
+  assert.deepEqual(E.buscarCartoes(b, 'reacao').map((c) => c.id), ['c1', 'c3'], 'sem acento acha com acento');
+  assert.deepEqual(E.buscarCartoes(b, 'REAÇÃO').map((c) => c.id), ['c1', 'c3'], 'maiúscula e acento não importam');
+  assert.deepEqual(E.buscarCartoes(b, 'acao  newton').map((c) => c.id), ['c3'], 'todas as palavras, frente e verso juntos');
+  assert.deepEqual(E.buscarCartoes(b, 'belem').map((c) => c.id), ['c2'], 'o verso também conta');
+  assert.deepEqual(E.buscarCartoes(b, 'zzz').map((c) => c.id), [], 'nada achado');
+  assert.equal(E.buscarCartoes(b, '   ').length, 4, 'sem busca: todos (uma cópia)');
+  assert.notEqual(E.buscarCartoes(b, ''), b.cartoes, 'a lista devolvida é outra (a página pode inverter)');
+  assert.deepEqual(E.buscarCartoes(null, 'x'), []);
+  assert.deepEqual(E.buscarCartoes({ cartoes: 'x' }, 'x'), []);
+  // a busca é limpa e tem limites: sem controles nem invisíveis, até 8 palavras de até 40 letras, até MAX_BUSCA letras
+  // um invisível no meio separa as palavras (como no cartão guardado, em que ele vira espaço): ainda acha "Reação"
+  assert.deepEqual(E.termosDaBusca(`Re${ZW}ação${BID}  `), ['re', 'acao']);
+  assert.deepEqual(E.buscarCartoes(b, `Re${ZW}ação`).map((c) => c.id), ['c1', 'c3']);
+  assert.deepEqual(E.termosDaBusca(`${BID}Reação${ZW}`), ['reacao']);
+  assert.deepEqual(E.termosDaBusca('a a A á'), ['a'], 'sem repetir');
+  assert.equal(E.termosDaBusca(Array.from({ length: 20 }, (_, i) => `p${i}`).join(' ')).length, 8);
+  assert.equal(E.termosDaBusca('x'.repeat(500))[0].length, 40);
+  assert.deepEqual(E.termosDaBusca(`${'a'.repeat(E.MAX_BUSCA)}zzz`), ['a'.repeat(40)], 'o que passa do limite nem entra');
+  for (const estranho of [null, undefined, 5, {}, ['reacao']]) assert.deepEqual(E.termosDaBusca(estranho), []);
+});
+
+test('estudo: o trecho achado é marcado nas letras do original (também com acento), e o texto volta inteiro', () => {
+  const juntar = (ps) => ps.map((p) => p.texto).join('');
+  const achados = (ps) => ps.filter((p) => p.achou).map((p) => p.texto);
+  const t = 'Ação e REAÇÃO: ação!';
+  const ps = E.trechosDaBusca(t, 'acao');
+  assert.equal(juntar(ps), t, 'nenhuma letra some nem muda');
+  assert.deepEqual(achados(ps), ['Ação', 'AÇÃO', 'ação'], 'cada ocorrência, com o acento e a maiúscula do original');
+  assert.deepEqual(achados(E.trechosDaBusca('banana', 'an')), ['anan'], 'ocorrências coladas viram um trecho só');
+  assert.deepEqual(achados(E.trechosDaBusca('O gato e o rato', 'gato rato')), ['gato', 'rato'], 'cada palavra da busca');
+  // o acento escrito à parte (decomposto) fica junto com a letra marcada
+  const decomposto = `Rea${'c'}${String.fromCharCode(0x327)}a${String.fromCharCode(0x303)}o`;
+  const pd = E.trechosDaBusca(decomposto, 'reacao');
+  assert.equal(juntar(pd), decomposto);
+  assert.deepEqual(pd.map((p) => p.achou), [true], 'tudo num trecho marcado');
+  const fimComAcento = `de${String.fromCharCode(0x301)} ca${String.fromCharCode(0x301)}`; // "dé cá", os acentos à parte
+  assert.deepEqual(achados(E.trechosDaBusca(fimComAcento, 'ca')), [`ca${String.fromCharCode(0x301)}`], 'o acento do fim vai junto');
+  assert.deepEqual(achados(E.trechosDaBusca(fimComAcento, 'd')), ['d'], 'a letra de antes do acento não leva o acento da outra');
+  // emoji e letras fora do básico não desalinham as marcas
+  const emoji = `${String.fromCodePoint(0x1f600)} sol e lua`;
+  assert.deepEqual(achados(E.trechosDaBusca(emoji, 'lua')), ['lua']);
+  assert.equal(juntar(E.trechosDaBusca(emoji, 'lua')), emoji);
+  assert.deepEqual(E.trechosDaBusca('texto', ''), [{ texto: 'texto', achou: false }], 'sem busca: um trecho, sem marca');
+  assert.deepEqual(E.trechosDaBusca('', 'x'), []);
+  assert.deepEqual(E.trechosDaBusca(undefined, 'x'), []);
+  assert.deepEqual(E.trechosDaBusca('sem nada', 'zzz'), [{ texto: 'sem nada', achou: false }]);
+  // a busca e a marca usam a mesma regra: o sigma final do grego (que o toLowerCase do texto inteiro escolhe no fim da
+  // palavra, e o de uma letra só não) acha e marca dos dois jeitos
+  const grego = 'O \u0394\u03a1\u039f\u039c\u039f\u03a3'; // "O ΔΡΟΜΟΣ"
+  for (const busca of ['\u03b4\u03c1\u03bf\u03bc\u03bf\u03c2', '\u03b4\u03c1\u03bf\u03bc\u03bf\u03c3']) { // "δρομος" com ς e com σ
+    assert.deepEqual(E.buscarCartoes({ cartoes: [{ id: 'g', frente: grego, verso: 'a estrada' }] }, busca).map((c) => c.id), ['g']);
+    assert.deepEqual(achados(E.trechosDaBusca(grego, busca)), ['\u0394\u03a1\u039f\u039c\u039f\u03a3']);
+  }
+});
+
+test('estudo: o "Treinar os que mais erro" junta até 20 cartões errados, os mais difíceis primeiro, sem os que nunca errou', () => {
+  const cartoes = Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, frente: `f${i}`, verso: 'v', erros: i % 3 === 0 ? 0 : i, acertos: i % 5 }));
+  const fila = E.filaDosDificeis({ cartoes });
+  assert.equal(fila.length, E.TREINO_DIFICEIS);
+  assert.equal(E.TREINO_DIFICEIS, 20);
+  for (const id of fila) assert.ok(cartoes.find((c) => c.id === id).erros > 0, `${id}: só os que já errou`);
+  const peso = (id) => { const c = cartoes.find((x) => x.id === id); return c.erros - c.acertos * 0.5; };
+  for (let i = 1; i < fila.length; i++) assert.ok(peso(fila[i - 1]) >= peso(fila[i]), 'os mais difíceis primeiro');
+  assert.deepEqual(fila, E.dificeis({ cartoes }, 20).map((c) => c.id), 'a mesma conta dos difíceis que a IA vê');
+  assert.deepEqual(E.filaDosDificeis({ cartoes: [{ id: 'a', erros: 0, acertos: 3 }] }), [], 'nenhum errado: nada para treinar');
+  assert.deepEqual(E.filaDosDificeis(null), []);
+});

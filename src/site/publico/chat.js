@@ -1402,19 +1402,26 @@
     let estudoLembrado = null;
     try { estudoLembrado = JSON.parse(sessionStorage.getItem('gc-estudo') || 'null'); } catch { /* sem armazenamento ou estragado */ }
     marcarEstudo(estudoLembrado, { lembrar: false });
-    if (substituir) elLista.replaceChildren();
+    if (substituir) { elLista.replaceChildren(); tirarDeNovo(); }
     const depois = elLista.firstChild;
     const inicio = elLista.childElementCount;
-    for (const m of d.mensagens || []) {
-      if (m.quem === 'voce') { const li = msgVoce(m.texto, m.midias || []); if (m.melhorado) mostrarMelhorado(li, m.melhorado); }
+    const mensagens = Array.isArray(d.mensagens) ? d.mensagens : [];
+    const feitas = []; // v0.91.0: cada mensagem mostrada (a resposta do agente), para o "Avaliar de novo" achar o veredito
+    for (const m of mensagens) {
+      if (m.quem === 'voce') { const li = msgVoce(m.texto, m.midias || []); if (m.melhorado) mostrarMelhorado(li, m.melhorado); feitas.push(null); }
       else if (m.quem === 'agente') {
         const a = msgAgente();
         for (const f of m.ferramentas || []) a.ferramenta(f);
         for (const x of m.midias || []) a.midia(x);
         a.fim({ final: m.texto, nota: m.interrompido ? 'Você parou esta resposta.' : m.erro ? 'Esta resposta parou por um erro (escreva "continue" para seguir de onde parou).' : '' });
-      } else aviso(m.texto);
+        feitas.push(a);
+      } else { aviso(m.texto); feitas.push(null); }
     }
     if (depois) for (const n of [...elLista.children].slice(inicio)) elLista.insertBefore(n, depois);
+    // v0.91.0: o "Avaliar de novo com as mudanças" do último veredito volta depois de recarregar ou reabrir a conversa
+    // (o servidor guardou; a página confere de novo com o núcleo: a posição, a ideia, o pedido e as listas)
+    const deNovo = CN && d.conselhoDeNovo ? CN.lerDeNovoDaPagina(d.conselhoDeNovo, mensagens.length) : null;
+    if (deNovo && feitas[deNovo.indice]) { tirarDeNovo(); oferecerDeNovo(feitas[deNovo.indice], deNovo.dados); }
     marcarEncerrada(d.encerrada === true); // v0.74.0: reaberta pela lista, uma conversa encerrada continua travada
     atualizarVazio();
     rolar(true);

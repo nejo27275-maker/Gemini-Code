@@ -159,6 +159,15 @@ details > summary { cursor: pointer; min-height: 32px; font-weight: 600; padding
 .ci-verso { margin: 2px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 .ci-meta { margin: 4px 0 0; font-size: 13px; color: var(--texto-2); }
 .ci-acoes { display: flex; flex-direction: column; gap: 6px; flex: none; }
+/* a busca nos cartões (v0.91.0): o trecho achado ganha um fundo com cor própria em cada tema (contraste ≥ 4.5:1) */
+.busca-cartoes { margin: 0 0 10px; }
+.busca-cartoes .campo { margin-bottom: 4px; }
+.busca-cartoes .explica.pequeno { margin: 0; }
+.busca-cartoes .explica.pequeno:empty { display: none; }
+.ci mark { background: #fde68a; color: #0f172a; border-radius: 3px; padding: 0 1px; }
+@media (prefers-color-scheme: dark) {
+  .ci mark { background: #854d0e; color: #fef9c3; }
+}
 
 /* ---- a revisão */
 .revisao { display: flex; flex-direction: column; gap: 12px; }

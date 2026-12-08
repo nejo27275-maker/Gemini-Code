@@ -167,6 +167,15 @@ const ESTADOS = [
     await ses.js(clicar('#btn-virar'));
     await ses.esperar('!document.getElementById("rev-notas").hidden');
   }],
+  // v0.91.0: um baralho aberto com a busca achando (o trecho marcado nos dois temas) e o "Treinar os que mais erro"
+  ['/estudo', 'a busca nos cartões, com o achado marcado', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('[aria-label="Abrir: Leis de Newton"]'));
+    await ses.esperar('!document.getElementById("vista-baralho").hidden && !document.getElementById("busca-caixa").hidden');
+    await ses.js(`(() => { const el = document.getElementById('busca-cartoes'); el.value = 'lei acao'; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await ses.esperar('document.querySelectorAll("#lista-cartoes mark").length >= 2 && !document.getElementById("btn-dificeis").hidden');
+  }],
   ['/estudo', 'um quiz respondido', async (ses) => {
     await ses.esperar('Boolean(window.__estudo)');
     await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);

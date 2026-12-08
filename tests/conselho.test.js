@@ -521,3 +521,101 @@ test('conselho (v0.90.0): a nota de antes aparece ao lado da nova (subiu, caiu o
   const recusa = { recusa: true, motivo: 'prejudica alguém' };
   assert.equal(N.comAnterior(recusa, { nota: 5, veredito: 'vale' }), recusa);
 });
+
+test('conselho (v0.91.0): a memória do veredito guarda só o que o código fez, e é conferida inteira em cada leitura', async () => {
+  const r = await N.reunir({ ideia: IDEIA, pedido: null, perguntar: iaDeMentira().perguntar });
+  const md = N.paraMarkdown(r);
+  const pedido = N.validarPedido(null);
+  const m = N.memoriaDoVeredito(r, { md, ideia: IDEIA, pedido });
+  assert.deepEqual(Object.keys(m).sort(), ['ideia', 'md', 'mudancas', 'nota', 'objetivo', 'pedido', 'perguntas', 'veredito']);
+  assert.equal(m.nota, r.nota);
+  assert.equal(m.veredito, r.veredito);
+  assert.equal(m.md, md);
+  assert.equal(m.objetivo, pedido.objetivo);
+  assert.deepEqual(m.mudancas, ['começar por uma linha']);
+  assert.deepEqual(m.perguntas, ['quantas linhas a cidade tem?']);
+  assert.deepEqual(N.lerMemoria(JSON.parse(JSON.stringify(m))), m, 'guardada em JSON e lida de novo, igual');
+  // um veredito sem mudança nem pergunta ainda guarda a nota (para o "antes" de um conselho seguinte)
+  const semListas = N.memoriaDoVeredito({ ...r, mudancas: [], perguntas: [] }, { md, ideia: IDEIA, pedido });
+  assert.deepEqual([semListas.mudancas, semListas.perguntas], [[], []]);
+  // nada numa recusa, sem nota ou sem o texto do veredito
+  for (const final of [null, 'x', { recusa: true, nota: 5, veredito: 'vale' }, { ...r, nota: undefined }, { ...r, nota: NaN }]) {
+    assert.equal(N.memoriaDoVeredito(final, { md, ideia: IDEIA, pedido }), null, JSON.stringify(final));
+  }
+  assert.equal(N.memoriaDoVeredito(r, { md: '', ideia: IDEIA, pedido }), null);
+  assert.equal(N.memoriaDoVeredito(r, { md, ideia: 'curta', pedido }), null, 'a ideia passa por lerIdeia de novo');
+  // cada campo estragado derruba a memória inteira (nada de "meia memória")
+  const ruins = [
+    null, 'texto', [], 5,
+    { ...m, nota: 11 }, { ...m, nota: -0.1 }, { ...m, nota: '7' }, { ...m, nota: NaN }, { ...m, nota: Infinity },
+    { ...m, veredito: 'otimo' }, { ...m, veredito: '__proto__' }, { ...m, veredito: undefined },
+    { ...m, md: '' }, { ...m, md: '   ' }, { ...m, md: 5 }, { ...m, md: 'x'.repeat(N.MAX_MD_MEMORIA + 1) },
+    { ...m, objetivo: 'pessoal' }, { ...m, objetivo: undefined }, { ...m, pedido: { ...pedido, objetivo: 'inventado' } },
+    { ...m, pedido: { ...pedido, extra: 1 } }, { ...m, pedido: 'negocio' }, { ...m, pedido: [] }, { ...m, pedido: undefined }, { ...m, ideia: '' },
+    { ...m, ideia: 'x'.repeat(N.MAX_IDEIA + 1) },
+  ];
+  for (const ruim of ruins) assert.equal(N.lerMemoria(ruim), null, JSON.stringify(ruim && typeof ruim === 'object' ? Object.keys(ruim) : ruim));
+  // as listas e os textos são limpos de novo, com os limites
+  const sujas = N.lerMemoria({ ...m, nota: 6.66, mudancas: [`a${BID}`, 'a', 'b', 'c', 'd', 'e', 'x'.repeat(500)], perguntas: ['p?', { x: 1 }, `q?${ZW}`, 'r?', 's?'], outro: 'fora' });
+  assert.equal(sujas.nota, 6.7);
+  assert.deepEqual(sujas.mudancas, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(sujas.perguntas, ['p?', 'q?', 'r?']);
+  assert.equal(sujas.outro, undefined, 'campo desconhecido não passa');
+  assert.equal(N.lerMemoria({ ...m, ideia: `  ${IDEIA}${BID}` }).ideia, IDEIA);
+});
+
+test('conselho (v0.91.0): o veredito é achado no histórico só pelo texto exato numa mensagem da IA, e o índice segue o que a página mostra', async () => {
+  const r = await N.reunir({ ideia: IDEIA, pedido: null, perguntar: iaDeMentira().perguntar });
+  const md = N.paraMarkdown(r);
+  const m = N.memoriaDoVeredito(r, { md, ideia: IDEIA, pedido: N.validarPedido(null) });
+  const fala = (role, text) => ({ role, parts: [{ text }] });
+  const h = [fala('user', 'oi'), fala('model', 'olá'), fala('user', N.falaDaPessoa ? 'Conselho: ideia' : 'x'), fala('model', md), fala('user', 'e agora?'), fala('model', 'agora teste')];
+  assert.equal(N.vereditoNoHistorico(h, m), 3);
+  assert.equal(N.vereditoNoHistorico([...h, fala('model', md)], m), 6, 'o último, se o mesmo texto aparece duas vezes');
+  assert.equal(N.vereditoNoHistorico(h.map((x, i) => (i === 3 ? fala('user', md) : x)), m), -1, 'a pessoa colar o texto não conta');
+  assert.equal(N.vereditoNoHistorico(h.map((x, i) => (i === 3 ? fala('model', `${md} `) : x)), m), -1, 'só o texto exato');
+  assert.equal(N.vereditoNoHistorico(h.map((x, i) => (i === 3 ? { role: 'model', parts: [{ text: md }, { text: 'mais' }] } : x)), m), -1, 'numa parte só');
+  for (const estranho of [null, 'x', {}, [null, 5, 'x', { role: 'model' }, { role: 'model', parts: 'x' }, { role: 'model', parts: [null] }]]) {
+    assert.equal(N.vereditoNoHistorico(estranho, m), -1);
+  }
+  assert.equal(N.vereditoNoHistorico(h, null), -1);
+  // o índice entre as mensagens mostradas (paraExibicao junta os turnos da IA e pula os resultados de ferramenta)
+  const exibir = (x) => conversas.paraExibicao(x, { max: Infinity });
+  const comFerramenta = [fala('user', 'oi'), { role: 'model', parts: [{ functionCall: { name: 'ler', args: {} } }] }, { role: 'user', parts: [{ functionResponse: { name: 'ler', response: {} } }] }, fala('model', 'li'), fala('user', 'Conselho: ideia'), fala('model', md), fala('user', 'valeu')];
+  const d = N.deNovoParaPagina(m, comFerramenta, exibir);
+  assert.equal(d.indice, 3);
+  assert.equal(exibir(comFerramenta)[d.indice].texto, md.trim());
+  assert.deepEqual({ ...d, indice: undefined }, { indice: undefined, ideia: m.ideia, pedido: m.pedido, mudancas: m.mudancas, perguntas: m.perguntas });
+  // numa conversa longa a página mostra só as últimas 200: o índice conta a partir delas, e um veredito que ficou de fora não volta
+  const longa = [];
+  for (let i = 0; i < 150; i++) longa.push(fala('user', `p${i}`), fala('model', i === 125 ? md : `r${i}`));
+  assert.equal(exibir(longa).length, 300);
+  const dl = N.deNovoParaPagina(m, longa, exibir);
+  assert.equal(dl.indice, 251 - 100, 'a mensagem 251 de 300, entre as últimas 200');
+  assert.equal(conversas.paraExibicao(longa)[dl.indice].texto, md.trim(), 'o que a página recebe (as últimas 200) tem o veredito nesse índice');
+  const antiga = [];
+  for (let i = 0; i < 150; i++) antiga.push(fala('user', `p${i}`), fala('model', i === 10 ? md : `r${i}`));
+  assert.equal(N.deNovoParaPagina(m, antiga, exibir), null, 'fora das mensagens mostradas');
+  // sem veredito na conversa, sem mudança nem pergunta, ou uma memória estragada: nada
+  assert.equal(N.deNovoParaPagina(m, [fala('user', 'oi')], exibir), null);
+  assert.equal(N.deNovoParaPagina({ ...m, mudancas: [], perguntas: [] }, comFerramenta, exibir), null);
+  assert.equal(N.deNovoParaPagina({ ...m, nota: 99 }, comFerramenta, exibir), null);
+  assert.equal(N.deNovoParaPagina(m, comFerramenta, null), null);
+});
+
+test('conselho (v0.91.0): a página confere de novo o que o histórico manda para o "Avaliar de novo" (índice, ideia, pedido e listas)', () => {
+  const bom = { indice: 2, ideia: IDEIA, pedido: { objetivo: 'negocio', recursos: '', publico: '' }, mudancas: ['começar por uma linha'], perguntas: ['onde?'] };
+  const d = N.lerDeNovoDaPagina(bom, 5);
+  assert.deepEqual(d, { indice: 2, dados: { mudancas: ['começar por uma linha'], perguntas: ['onde?'], ideia: IDEIA, pedido: { objetivo: 'negocio', recursos: '', publico: '' } } });
+  assert.equal(N.lerDeNovoDaPagina(bom, 3).indice, 2);
+  for (const ruim of [
+    null, 'x', [], { ...bom, indice: 3 }, { ...bom, indice: -1 }, { ...bom, indice: 1.5 }, { ...bom, indice: '2' },
+    { ...bom, mudancas: [], perguntas: [] }, { ...bom, mudancas: 'x', perguntas: undefined }, { ...bom, ideia: 'curta' }, { ...bom, ideia: 5 },
+    { ...bom, pedido: { objetivo: 'inventado' } }, { ...bom, pedido: { extra: 1 } }, { ...bom, pedido: 'negocio' }, { ...bom, pedido: [] }, { ...bom, pedido: null },
+  ]) assert.equal(N.lerDeNovoDaPagina(ruim, 3), null, JSON.stringify(ruim));
+  // um pedido ausente vira o padrão; os textos chegam limpos
+  const limpo = N.lerDeNovoDaPagina({ ...bom, pedido: undefined, ideia: `${IDEIA}${BID}`, mudancas: [`a${ZW}`], perguntas: [] }, 5);
+  assert.deepEqual(limpo.dados.pedido, N.validarPedido(null));
+  assert.equal(limpo.dados.ideia, IDEIA);
+  assert.deepEqual(limpo.dados.mudancas, ['a']);
+});
