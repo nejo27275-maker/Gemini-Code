@@ -80,6 +80,18 @@ function udp(host, porta, texto, { esperar = false, prazoMs = PRAZO_RESPOSTA_MS,
 
 const LIGAR_COMANDOS = 'Abra o RetroArch e ligue: Configurações › Rede › Comandos de Rede (em inglês: Settings › Network › Network Commands).';
 
+/**
+ * v0.93.0: por que um envio por UDP falhou, para a pessoa. EPERM/EACCES é o PRÓPRIO aparelho barrando o UDP (um
+ * firewall, um app de VPN ou de proteção, ou um ambiente que bloqueia UDP): perguntar "o aparelho está na rede?"
+ * mandava a pessoa procurar o problema no lugar errado. Só o código do erro entra no texto (nunca a mensagem do sistema).
+ */
+function motivoDoUdp(e) {
+  const codigo = typeof (e && e.code) === 'string' ? e.code.replace(/[^A-Z0-9_]/g, '').slice(0, 24) : '';
+  if (codigo === 'EPERM' || codigo === 'EACCES') return `Este aparelho barrou o envio por UDP (${codigo}): um firewall, um app de VPN ou de proteção, ou o próprio ambiente está bloqueando o UDP.`;
+  if (['ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN', 'EADDRNOTAVAIL'].includes(codigo)) return `Não há rede até esse endereço (${codigo}): o aparelho está no Wi-Fi?`;
+  return `O envio falhou${codigo ? ` (${codigo})` : ''}: o aparelho está na rede?`;
+}
+
 /** Texto que veio do jogo/emulador (nome do arquivo do jogo): sem controles, curto. */
 function limparDoJogo(texto, max = 120) {
   const { semControlesInvisiveis } = require('./ui/textoSeguro');
@@ -107,7 +119,7 @@ function lerStatus(resposta) {
 async function statusRetroarch(end, o = {}) {
   let versao;
   try { versao = await udp(end.host, end.porta, 'VERSION', { esperar: true, ...o }); } catch (e) {
-    throw erro(`Não consegui mandar nada para ${end.host}:${end.porta} (${String((e && e.code) || (e && e.message) || e).slice(0, 60)}): o aparelho está na rede?`);
+    throw erro(`Não consegui mandar nada para ${end.host}:${end.porta}. ${motivoDoUdp(e)}`);
   }
   if (versao === null) {
     // no mesmo celular, o Android pausa o RetroArch quando ele sai da frente (e ele para de ouvir a rede)
@@ -256,18 +268,25 @@ async function acordar(mac, { broadcast, porta = PORTA_WOL, interfaces, criar = 
   const pacote = pacoteMagico(mac);
   const destinos = enderecosDeBroadcast({ extra: broadcast, interfaces });
   const s = criar();
-  await new Promise((resolve, reject) => { s.once('error', reject); s.bind(0, () => { s.removeListener('error', reject); resolve(); }); });
+  // v0.93.0: o UDP barrado neste aparelho (o bind falha) vira o motivo para a pessoa, e não o erro cru do sistema
+  try {
+    await new Promise((resolve, reject) => { s.once('error', reject); s.bind(0, () => { s.removeListener('error', reject); resolve(); }); });
+  } catch (e) {
+    try { s.close(); } catch { /* nem abriu */ }
+    throw erro(`não consegui mandar o sinal de ligar. ${motivoDoUdp(e)}`);
+  }
   s.on('error', () => { /* um destino que falha não derruba os outros */ });
   try { s.setBroadcast(true); } catch { /* sem permissão para o geral: os da rede ainda vão */ }
   let enviados = 0;
+  let ultimoErro = null;
   for (let vez = 0; vez < 3; vez++) {
     for (const d of destinos) {
-      await new Promise((resolve) => s.send(pacote, porta, d, (e) => { if (!e) enviados++; resolve(); }));
+      await new Promise((resolve) => s.send(pacote, porta, d, (e) => { if (!e) enviados++; else ultimoErro = e; resolve(); }));
     }
     if (vez < 2) await new Promise((r) => setTimeout(r, 100));
   }
   await new Promise((resolve) => s.close(resolve));
-  if (!enviados) throw erro('não consegui mandar o pacote para a rede (o aparelho está no Wi-Fi?).');
+  if (!enviados) throw erro(`não consegui mandar o sinal de ligar para a rede. ${ultimoErro ? motivoDoUdp(ultimoErro) : 'O aparelho está no Wi-Fi?'}`);
   return enviados;
 }
 
@@ -318,6 +337,6 @@ const INICIADORES_GAMER = Object.freeze(['O que está rodando agora?', 'Pausa o 
 module.exports = {
   INSTRUCOES_GAMER, INICIADORES_GAMER,
   RETROARCH_PORTA, RETROARCH_PADRAO, COMANDOS, PERDEM_PROGRESSO, O_QUE_FAZ, BOTOES, APELIDOS, MAX_APERTOS, NOME_APARELHO_OK, LIGAR_COMANDOS,
-  ipDaRede, lerEndereco, udp, lerStatus, statusRetroarch, comandoRetroarch, textoDoStatus, limparDoJogo,
+  ipDaRede, lerEndereco, udp, motivoDoUdp, lerStatus, statusRetroarch, comandoRetroarch, textoDoStatus, limparDoJogo,
   lerBotoes, apertar, lerMac, pacoteMagico, enderecosDeBroadcast, acordar, aparelhosDoConfig, enderecoDoConfig, textoDaAcao,
 };

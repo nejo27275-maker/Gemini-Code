@@ -9,17 +9,29 @@ const { execFileSync } = require('child_process');
 const snap = require('../src/snapshots');
 
 const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+// v0.93.0: cada repositório numa pasta própria (os arquivos "ao lado" dele também), apagada no fim: o /tmp de um
+// ambiente pequeno não enche com o que os testes deixavam para trás
+const pastas = [];
+test.after(() => { for (const p of pastas) fs.rmSync(p, { recursive: true, force: true }); });
+function pastaNova(prefixo) {
+  const p = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefixo)));
+  pastas.push(p);
+  return p;
+}
 function repo() {
-  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gc-snap-repo-')));
+  const d = path.join(pastaNova('gc-snap-'), 'repo');
+  fs.mkdirSync(d);
   sh(d, 'init', '-q');
   sh(d, 'config', 'user.email', 'a@b.c'); sh(d, 'config', 'user.name', 'x');
+  // v0.93.0: o commit da base não depende da assinatura do Git desta máquina (um gpg que não responde o fazia falhar)
+  sh(d, 'config', 'commit.gpgsign', 'false');
   fs.writeFileSync(path.join(d, 'a.txt'), 'v1');
   sh(d, 'add', '.'); sh(d, 'commit', '-qm', 'base');
   return d;
 }
 
 test('fora de um repositório git não faz nada', () => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-snap-nogit-'));
+  const d = pastaNova('gc-snap-nogit-');
   assert.equal(snap.tirar({ cwd: d }), null);
   assert.deepEqual(snap.listar({ cwd: d }), []);
   assert.throws(() => snap.restaurar({ cwd: d }), /não é um repositório/);

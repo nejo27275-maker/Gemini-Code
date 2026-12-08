@@ -82,6 +82,8 @@ jobs:
           GEMINI_CODE_EXIGIR_SANDBOX: '1'
           # idem para os testes com ImageMagick e ffmpeg de verdade
           GEMINI_CODE_EXIGIR_MIDIA: '1'
+          # v0.93.0: e para os de UDP de verdade (o RetroArch e o ligar pela rede): aqui o UDP funciona
+          GEMINI_CODE_EXIGIR_UDP: '1'
       - name: Testes que falharam (resumo)
         # o relatório tem milhares de linhas: aqui ficam só os testes que falharam, com o motivo de cada um
         if: failure()

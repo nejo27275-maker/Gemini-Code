@@ -161,6 +161,50 @@ test('falha na partida: mostra a linha FATAL (não o despejo de registradores) e
   assert.match(r, /instale o Google Chrome/);
   assert.equal(explicarFalha(''), '');
   assert.match(explicarFalha('linha 1\nalgo deu errado'), / — algo deu errado\.$/);
+  // v0.93.0: o soquete que não coube (TMPDIR comprido) diz o que fazer, e não fala de sandbox
+  const soquete = explicarFalha('[1208/163834.9:FATAL:process_singleton_posix.cc(512)] Socket path too long: /tmp/' + 'x'.repeat(90) + '/SingletonSocket');
+  assert.match(soquete, /^ — Socket path too long: /);
+  assert.match(soquete, /TMPDIR mais curto, por exemplo TMPDIR=\/tmp\.$/);
+  assert.ok(!/sandbox/.test(soquete));
+});
+
+test('pasta temporária do Chrome (v0.93.0): o soquete sempre cabe — dentro do perfil quando dá, senão numa base curta, e nada sobra', () => {
+  const { pastaTemporariaDoChrome, cabeOSoquete } = require('../src/navegador');
+  const raiz = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gc-soq-')));
+  try {
+    const resto = Buffer.byteLength('/' + 'm'.repeat(32) + '/SingletonSocket');
+    // o limite de verdade: 103 bytes (o macOS, sem o '\0'); "/tmp" cabe com folga, 60 caracteres a mais não
+    assert.equal(cabeOSoquete('/tmp'), true);
+    assert.equal(cabeOSoquete('/tmp/' + 'x'.repeat(60)), false);
+    assert.equal(cabeOSoquete('/tmp/' + 'é'.repeat(25)), false, 'conta bytes, não letras');
+
+    // o perfil curto o bastante: a pasta fica DENTRO dele (some junto ao fechar), só do dono
+    const perfil = fs.mkdtempSync(path.join(raiz, 'p-'));
+    const justo = Buffer.byteLength(path.join(perfil, 'tmp')) + resto;
+    const r1 = pastaTemporariaDoChrome(perfil, { max: justo, bases: [] });
+    assert.deepEqual(r1, { pasta: path.join(perfil, 'tmp'), apagar: null });
+    assert.equal(fs.statSync(r1.pasta).mode & 0o777, 0o700);
+
+    // o perfil comprido: a primeira base que existe, é pasta e cabe; a que não existe e o arquivo são pulados
+    const comprido = path.join(raiz, 'x'.repeat(60));
+    fs.mkdirSync(comprido);
+    const base = fs.mkdtempSync(path.join(raiz, 'b-'));
+    const arquivo = path.join(raiz, 'arquivo');
+    fs.writeFileSync(arquivo, '');
+    const max = Buffer.byteLength(path.join(base, 'gc-chrome-XXXXXX')) + resto;
+    const r2 = pastaTemporariaDoChrome(comprido, { max, bases: [path.join(raiz, 'nao-existe'), arquivo, base] });
+    assert.ok(r2.pasta.startsWith(path.join(base, 'gc-chrome-')), r2.pasta);
+    assert.equal(r2.apagar, r2.pasta, 'esta o perfil não leva junto: quem fecha apaga');
+    assert.equal(cabeOSoquete(r2.pasta, max), true);
+    assert.equal(fs.statSync(r2.pasta).mode & 0o777, 0o700);
+    assert.deepEqual(fs.readdirSync(comprido), [], 'nada criado dentro do perfil comprido');
+
+    // nenhuma base cabe: o Chrome fica com o TMPDIR de sempre, e a tentativa não deixa pasta para trás
+    assert.deepEqual(pastaTemporariaDoChrome(comprido, { max: 10, bases: [base] }), { pasta: null, apagar: null });
+    assert.deepEqual(fs.readdirSync(base), [path.basename(r2.pasta)]);
+  } finally {
+    fs.rmSync(raiz, { recursive: true, force: true });
+  }
 });
 
 test('navegação da página principal: se a checagem do site falhar, barra (não deixa pendurada nem passa)', async () => {
@@ -376,6 +420,30 @@ test('navegador real: print só cria .png novo fora das áreas protegidas; fecha
   await new Promise((ok) => setTimeout(ok, 300));
   assert.equal(fs.existsSync(path.join(os.tmpdir(), novos[0])), false, 'perfil apagado e não recriado');
   assert.match(await f.execute('browser', { acao: 'ler' }), /Nenhuma página aberta/);
+});
+
+test('navegador real (v0.93.0): com um TMPDIR comprido o Chrome abre mesmo assim, e fechar não deixa nada para trás', { skip: pular }, async (t) => {
+  const { cabeOSoquete } = require('../src/navegador');
+  // mais de 103 bytes até o soquete: antes, o Chrome morria com "Socket path too long"
+  const comprido = path.join(TMP_PROPRIO, 'pasta-temporaria-com-um-nome-bem-comprido-' + 'x'.repeat(40));
+  fs.mkdirSync(comprido);
+  assert.equal(cabeOSoquete(comprido), false);
+  const { srv } = site();
+  const porta = await escutar(srv);
+  const n = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
+  t.after(async () => { await n.fechar(); srv.close(); });
+  const antes = process.env.TMPDIR;
+  process.env.TMPDIR = comprido;
+  try { await n.iniciar(); } finally { process.env.TMPDIR = antes; }
+  const proprio = n.tmpDoChrome;
+  assert.ok(proprio && fs.statSync(proprio).isDirectory(), 'uma pasta curta só do Chrome');
+  assert.equal(cabeOSoquete(proprio), true);
+  assert.ok(n.perfil.startsWith(comprido + path.sep), 'o perfil continua na pasta temporária da pessoa');
+  await n.abrir(`http://127.0.0.1:${porta}/`);
+  assert.match(String(await n.avaliar('document.body.innerText')), /Feito em JavaScript/);
+  await n.fechar();
+  assert.equal(fs.existsSync(proprio), false, 'a pasta curta some ao fechar');
+  assert.deepEqual(fs.readdirSync(comprido), [], 'nem o perfil nem pastas do Chrome ficam');
 });
 
 // ---------------------------------------------------------------------------

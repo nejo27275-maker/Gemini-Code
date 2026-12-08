@@ -2827,6 +2827,8 @@ async function main() {
         cowork: require('../src/cowork/transporte').estadoDoWs(),
         // v0.54.0: o ffmpeg, o ImageMagick e o app Termux:API abrem de verdade? (instalado e quebrado é comum depois de um "pkg install" pela metade)
         midia: await (async () => { const d = require('../src/diagnosticoMidia'); const e = await d.checarMidia(); return { ...e, avisos: d.avisosDeMidia(e) }; })(),
+        // v0.93.0: o que já pareceu defeito e era do ambiente: o UDP (a ferramenta "jogo"), o espaço na pasta temporária e a versão do Git
+        ambiente: await (async () => { const d = require('../src/diagnosticoAmbiente'); const e = await d.checarAmbiente(); return { ...e, avisos: d.avisosDoAmbiente(e) }; })(),
         // v0.45.0: sandbox do run_shell (src/sandbox.js)
         sandbox: await (async () => { const sb = require('../src/sandbox'); const i = await sb.verificar(); return { modo: sb.modoDe(cfg), funciona: i.ok, ...(i.ok ? { bwrap: i.arquivo } : { motivo: i.motivo }), rede: cfg.shellSandboxRede === true, confirmarForaDoProjeto: cfg.confirmarForaDoProjeto !== false }; })(),
         note: 'A presença de um executável só indica disponibilidade local; não comprova login, acesso à nuvem ou que a ferramenta funcione corretamente.' };

@@ -74,6 +74,7 @@
           <button id="btn-exportar" class="botao" type="button">Exportar</button>
         </div>
         <p class="explica pequeno">Os cartões ficam guardados neste navegador (nada vai para a internet). Exporte de vez em quando para não perder se limpar os dados do navegador.</p>
+        <p class="explica pequeno">Importar aceita a cópia daqui (.json), o Anki (no Anki: Exportar › Notas em texto simples), uma planilha (.csv) ou uma lista "pergunta ; resposta".</p>
         <input id="arquivo" type="file" accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv,text/tab-separated-values" hidden>
       </div>
 
@@ -85,6 +86,7 @@
             <button id="btn-revisar" class="botao primario" type="button">Revisar</button>
             <button id="btn-dificeis" class="botao" type="button" hidden>Treinar os que mais erro</button>
             <button id="btn-quiz-baralho" class="botao" type="button">Quiz dos cartões</button>
+            <button id="btn-exportar-baralho" class="botao" type="button">Exportar o baralho</button>
             <button id="btn-renomear" class="botao" type="button">Renomear</button>
             <button id="btn-apagar-baralho" class="botao perigo" type="button">Apagar o baralho</button>
             <button id="btn-fechar-baralho" class="botao" type="button">Voltar aos baralhos</button>
@@ -317,6 +319,22 @@
       <div class="botoes">
         <button class="botao" value="" type="submit">Cancelar</button>
         <button class="botao primario" value="salvar" type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-exportar" class="dialogo" aria-labelledby="t-dlg-exportar">
+    <form method="dialog">
+      <h2 id="t-dlg-exportar" class="cartao-titulo">Exportar o baralho</h2>
+      <fieldset class="formatos">
+        <legend>Para onde vão os cartões</legend>
+        <label class="formato"><input type="radio" name="exportar-formato" value="anki" checked><span class="formato-texto"><span class="formato-nome">Anki (.txt)</span><span class="formato-explica">No Anki: Arquivo › Importar. Os cartões chegam num baralho com este nome.</span></span></label>
+        <label class="formato"><input type="radio" name="exportar-formato" value="planilha"><span class="formato-texto"><span class="formato-nome">Planilha (.csv)</span><span class="formato-explica">Excel, Google Planilhas ou LibreOffice: a 1ª coluna é a pergunta, a 2ª a resposta.</span></span></label>
+      </fieldset>
+      <p class="explica pequeno">Vão a pergunta e a resposta de cada cartão. A agenda das revisões fica aqui: para uma cópia com tudo, use "Exportar" na lista de baralhos.</p>
+      <div class="botoes">
+        <button class="botao" value="" type="submit">Cancelar</button>
+        <button class="botao primario" value="baixar" type="submit">Baixar</button>
       </div>
     </form>
   </dialog>

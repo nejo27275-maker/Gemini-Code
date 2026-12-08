@@ -125,7 +125,9 @@ function availableBytes(directory) {
   }
 }
 
-function makePlan(id, targetInput) {
+// v0.93.0: `espacoLivre` (para os testes) troca a leitura do disco: o teste do planejamento dependia do espaço livre da
+// máquina que roda a suíte (550 MiB no /tmp) e falhava num ambiente pequeno, sem nada de errado no código.
+function makePlan(id, targetInput, { espacoLivre = availableBytes } = {}) {
   const catalog = loadCatalog();
   const resource = catalog.resources.find(item => item.id === id);
   if (!resource) throw new Error('Recurso não encontrado no catálogo: ' + id);
@@ -145,13 +147,16 @@ function makePlan(id, targetInput) {
   const budgetGiB = Number(manifest.content?.budgetGiB || manifest.targetStorageGiB || 16);
   const budgetBytes = Math.floor(budgetGiB * GIB);
   const usedBytes = directoryBytes(modelsPath);
-  const freeBytes = availableBytes(target);
+  const livre = espacoLivre(target);
+  const freeBytes = Number.isFinite(livre) && livre >= 0 ? livre : null;
 
   if (usedBytes + resource.maxBytes > budgetBytes) {
     throw new Error('O limite máximo deste modelo ultrapassaria o orçamento de conteúdo de ' + budgetGiB + ' GiB.');
   }
   if (freeBytes !== null && freeBytes < resource.maxBytes) {
-    throw new Error('Espaço livre insuficiente para o limite máximo seguro do download.');
+    // v0.93.0: diz quanto precisa e quanto há (antes, só "insuficiente": não dava para saber quanto liberar)
+    throw new Error('Espaço livre insuficiente para o limite máximo seguro do download: o arquivo pode chegar a ' +
+      formatBytes(resource.maxBytes) + ' e há ' + formatBytes(freeBytes) + ' livres nesse destino. Libere espaço ou escolha outro.');
   }
 
   return {

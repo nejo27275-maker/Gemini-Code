@@ -723,6 +723,104 @@ test('estudo no navegador: exportar e importar (sem repetir, o .csv junta no bar
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+/** v0.93.0: um baralho com o que costuma quebrar uma exportação (quebra de linha, HTML, fórmula, # no começo). */
+const PARA_EXPORTAR = Object.freeze({
+  nivel: 'medio', materia: 'Inglês',
+  baralhos: [{ id: 'b-verbos', nome: 'Inglês: verbos', materia: 'Inglês', cartoes: [
+    { id: 'v1', frente: 'go', verso: 'went\ngone' },
+    { id: 'v2', frente: '#1 <b> & "x"', verso: 'a < b' },
+    { id: 'v3', frente: '-3 + 5', verso: '=SOMA(A1)' },
+    { id: 'v4', frente: "'-ing' é sufixo", verso: '+55; @mail' },
+  ] }],
+});
+
+test('estudo no navegador (v0.93.0): exportar o baralho para o Anki e para planilha, e importar os dois de volta (o nome, os mesmos cartões, sem repetir)', { skip: pular, timeout: 180000 }, async (t) => {
+  const s = await subir(t);
+  const nav = await abrir(s.endereco('/estudo'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'Boolean(window.__estudo)');
+  await js(nav, `window.__estudo.usar(${JSON.stringify(PARA_EXPORTAR)})`);
+  await js(nav, `document.querySelector('[aria-label="Abrir: Inglês: verbos"]').click()`);
+  await esperar(nav, '!document.getElementById("vista-baralho").hidden');
+  const b = (await estado(nav)).baralhos[0];
+  const pares = (x) => x.cartoes.map((c) => [c.frente, c.verso]);
+
+  // cancelar não baixa nada; o Anki vem marcado
+  await clicar(nav, 'btn-exportar-baralho');
+  await esperar(nav, 'document.getElementById("dlg-exportar").open');
+  assert.equal(await js(nav, `document.querySelector('input[name="exportar-formato"]:checked').value`), 'anki');
+  await responder(nav, 'dlg-exportar', '');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await js(nav, 'window.__baixados.length'), 0, 'cancelar não baixa');
+
+  // o Anki: o texto que o núcleo monta (os cabeçalhos com o nome do baralho dentro)
+  await clicar(nav, 'btn-exportar-baralho');
+  await responder(nav, 'dlg-exportar', 'baixar');
+  await esperar(nav, 'window.__baixados.length === 1');
+  const anki = (await js(nav, 'window.__baixados'))[0];
+  assert.deepEqual(anki, { nome: 'ingles-verbos-anki.txt', texto: N.paraAnki(b) });
+  assert.match(anki.texto, /^#separator:tab\n#html:true\n#deck:Inglês: verbos\n/);
+  assert.equal(await texto(nav, 'status'), 'Baixei os 4 cartões de "Inglês: verbos" para o Anki (ingles-verbos-anki.txt). No Anki: Arquivo › Importar.');
+
+  // a planilha: o .csv com o BOM nos bytes (o Blob.text() o tira ao ler), o tipo certo, e a fórmula neutralizada
+  await clicar(nav, 'btn-exportar-baralho');
+  await esperar(nav, 'document.getElementById("dlg-exportar").open');
+  await js(nav, `document.querySelector('#dlg-exportar input[value="planilha"]').click()`);
+  await responder(nav, 'dlg-exportar', 'baixar');
+  await esperar(nav, 'window.__baixados.length === 2');
+  const planilha = (await js(nav, 'window.__baixados'))[1];
+  assert.equal(planilha.nome, 'ingles-verbos.csv');
+  assert.equal(planilha.texto.replace(/^\ufeff/, ''), N.paraPlanilha(b).replace(/^\ufeff/, ''));
+  assert.deepEqual(await js(nav, '[...window.__blobs.values()].pop().arrayBuffer().then((a) => [...new Uint8Array(a).slice(0, 3)])'), [0xef, 0xbb, 0xbf], 'o BOM está no arquivo');
+  assert.equal(await js(nav, '[...window.__blobs.values()].pop().type'), 'text/csv;charset=utf-8');
+  assert.ok(planilha.texto.split('\r\n').slice(1).every((l) => !/^"[=+@-]|;"[=+@-]/.test(l)), 'nenhuma célula começa como fórmula');
+  assert.equal(await texto(nav, 'status'), 'Baixei os 4 cartões de "Inglês: verbos" para planilha (ingles-verbos.csv): a 1ª coluna é a pergunta, a 2ª a resposta.');
+  // o diálogo lembra a última escolha (na mesma página)
+  await clicar(nav, 'btn-exportar-baralho');
+  await esperar(nav, 'document.getElementById("dlg-exportar").open');
+  assert.equal(await js(nav, `document.querySelector('input[name="exportar-formato"]:checked').value`), 'planilha');
+  await responder(nav, 'dlg-exportar', '');
+
+  // a volta do Anki: num navegador limpo o nome vem de dentro do arquivo, e os cartões são os mesmos
+  const arqAnki = path.join(HOME, anki.nome);
+  fs.writeFileSync(arqAnki, anki.texto);
+  const arqPlanilha = path.join(HOME, planilha.nome);
+  fs.writeFileSync(arqPlanilha, `\ufeff${planilha.texto.replace(/^\ufeff/, '')}`);
+  await js(nav, 'localStorage.clear()');
+  await recarregar(nav);
+  assert.equal((await estado(nav)).baralhos.length, 0);
+  await arquivo(nav, '#arquivo', arqAnki);
+  await esperar(nav, 'document.getElementById("dlg-baralho").open');
+  assert.equal(await js(nav, 'document.getElementById("baralho-nome").value'), 'Inglês: verbos', 'o #deck: do Anki dá o nome');
+  await responder(nav, 'dlg-baralho', 'salvar');
+  await esperar(nav, '/^Guardei/.test(document.getElementById("status").textContent)');
+  assert.equal(await texto(nav, 'status'), 'Guardei 4 cartões novos em "Inglês: verbos".');
+  assert.deepEqual(pares((await estado(nav)).baralhos[0]), pares(b));
+
+  // a planilha por cima, no mesmo baralho: nada se repete (o ' que protegia a fórmula sai ao importar)
+  await arquivo(nav, '#arquivo', arqPlanilha);
+  await esperar(nav, 'document.getElementById("dlg-baralho").open');
+  assert.equal(await js(nav, 'document.getElementById("baralho-nome").value'), 'ingles-verbos', 'a planilha não tem nome dentro: vem do arquivo');
+  await valor(nav, 'baralho-nome', 'Inglês: verbos');
+  await responder(nav, 'dlg-baralho', 'salvar');
+  await esperar(nav, '/^Guardei 0/.test(document.getElementById("status").textContent)');
+  assert.equal(await texto(nav, 'status'), 'Guardei 0 cartões novos em "Inglês: verbos" (4 já estavam lá).');
+  const depois = await estado(nav);
+  assert.equal(depois.baralhos.length, 1);
+  assert.deepEqual(pares(depois.baralhos[0]), pares(b));
+
+  // um baralho sem cartões: a página explica em vez de baixar um arquivo vazio
+  await js(nav, `window.__estudo.usar(${JSON.stringify({ ...PARA_EXPORTAR, baralhos: [{ id: 'b-vazio', nome: 'Vazio', cartoes: [] }] })})`);
+  await js(nav, `document.querySelector('[aria-label="Abrir: Vazio"]').click()`);
+  await esperar(nav, '!document.getElementById("vista-baralho").hidden');
+  await js(nav, 'window.__baixados = []');
+  await clicar(nav, 'btn-exportar-baralho');
+  assert.equal(await texto(nav, 'status'), 'Este baralho ainda não tem cartões para exportar.');
+  assert.equal(await js(nav, 'document.getElementById("dlg-exportar").open'), false);
+  assert.deepEqual(await js(nav, 'window.__baixados'), []);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
 test('estudo no navegador: o botão Estudo do chat leva o tutor no nível escolhido; os cartões guardados abrem na página', { skip: pular, timeout: 180000 }, async (t) => {
   let pedido = null;
   let quizDevolvido = '';

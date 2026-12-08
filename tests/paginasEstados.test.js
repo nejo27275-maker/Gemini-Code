@@ -197,6 +197,16 @@ const ESTADOS = [
     await ses.js(`(() => { const el = document.getElementById('busca-cartoes'); el.value = 'lei acao'; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await ses.esperar('document.querySelectorAll("#lista-cartoes mark").length >= 2 && !document.getElementById("btn-dificeis").hidden');
   }],
+  // v0.93.0: exportar o baralho — o diálogo com os dois formatos (Anki e planilha), a planilha marcada
+  ['/estudo', 'o diálogo de exportar o baralho', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('[aria-label="Abrir: Leis de Newton"]'));
+    await ses.esperar('!document.getElementById("vista-baralho").hidden && !document.getElementById("btn-exportar-baralho").hidden');
+    await ses.js(clicar('#btn-exportar-baralho'));
+    await ses.esperar('document.getElementById("dlg-exportar").open');
+    await ses.js(`(() => { const el = document.querySelector('#dlg-exportar input[value="planilha"]'); el.checked = true; el.focus(); })()`);
+  }],
   ['/estudo', 'um quiz respondido', async (ses) => {
     await ses.esperar('Boolean(window.__estudo)');
     await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);

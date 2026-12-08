@@ -289,6 +289,19 @@ details > summary { cursor: pointer; min-height: 32px; font-weight: 600; padding
 .dialogo { border: 1px solid var(--borda); border-radius: 16px; padding: 18px; width: min(440px, calc(100vw - 24px)); background: var(--superficie); color: var(--texto); }
 .dialogo::backdrop { background: rgba(0, 0, 0, 0.5); }
 .dialogo p { margin: 0 0 6px; }
+/* v0.93.0: os formatos de "Exportar o baralho" */
+.formatos { border: 0; margin: 0 0 10px; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.formatos legend { padding: 0; margin-bottom: 6px; font-size: 13px; color: var(--texto-2); }
+.formato {
+  display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px;
+  border: 1px solid var(--borda); border-radius: 12px; cursor: pointer; font-size: 15px;
+}
+.formato:has(input:checked) { border-color: var(--acento); }
+.formato input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--acento); }
+.formato input:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.formato-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.formato-nome { font-weight: 600; }
+.formato-explica { font-size: 13px; color: var(--texto-2); }
 
 /* ---- o tutor */
 .painel-ia {

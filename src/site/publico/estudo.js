@@ -1474,8 +1474,8 @@
   // ---------------------------------------------------------------------------
   // Importar e exportar
   // ---------------------------------------------------------------------------
-  function baixar(nome, texto) {
-    const url = URL.createObjectURL(new Blob([texto], { type: 'application/json;charset=utf-8' }));
+  function baixar(nome, texto, tipo = 'application/json;charset=utf-8') {
+    const url = URL.createObjectURL(new Blob([texto], { type: tipo }));
     const a = h('a', { href: url, download: nome });
     document.body.append(a);
     a.click();
@@ -1517,34 +1517,25 @@
     focarTitulo('t-hoje');
   });
   $('btn-importar').addEventListener('click', () => $('arquivo').click());
-  /** Um CSV de planilha: a 1ª coluna é a frente e a 2ª o verso (vírgula ou ponto e vírgula, aspas como no Excel). */
-  function lerCsv(txt) {
-    const t = String(txt).replace(/\r\n?/g, '\n');
-    const primeira = t.split('\n', 1)[0];
-    const sep = primeira.split(';').length > primeira.split(',').length ? ';' : ',';
-    const linhas = [];
-    let campo = '';
-    let linha = [];
-    let aspas = false;
-    for (let i = 0; i < t.length && linhas.length < N.LIMITES.importar; i++) {
-      const ch = t[i];
-      if (aspas) {
-        if (ch === '"' && t[i + 1] === '"') { campo += '"'; i++; } else if (ch === '"') aspas = false; else campo += ch;
-      } else if (ch === '"' && !campo) aspas = true;
-      else if (ch === sep) { linha.push(campo); campo = ''; } else if (ch === '\n') { linha.push(campo); linhas.push(linha); linha = []; campo = ''; } else campo += ch;
-    }
-    if (campo || linha.length) { linha.push(campo); linhas.push(linha); }
-    const cartoes = [];
-    let ignoradas = 0;
-    linhas.forEach((l, i) => {
-      const frente = N.linha(l[0], N.LIMITES.frente);
-      const verso = N.linha(l[1], N.LIMITES.verso);
-      if (i === 0 && /^(frente|pergunta|front|question|termo|term)$/i.test(frente)) return; // o cabeçalho
-      if (frente && verso && !frente.startsWith('#')) cartoes.push({ frente, verso });
-      else if (l.some((x) => x.trim())) ignoradas++;
+  // v0.93.0: um baralho para o Anki ou para planilha (o núcleo monta o texto; nada sai do navegador)
+  $('btn-exportar-baralho').addEventListener('click', async () => {
+    const b = baralhoPorId(est.aberto);
+    if (!b) return;
+    if (!b.cartoes.length) { status('Este baralho ainda não tem cartões para exportar.', true); return; }
+    const { valor, dados } = await G.abrirDialogo($('dlg-exportar'), {
+      ler: () => { const r = document.querySelector('input[name="exportar-formato"]:checked'); return { formato: r ? r.value : '' }; },
     });
-    return { cartoes, ignoradas };
-  }
+    if (valor !== 'baixar' || !dados) return;
+    const base = N.nomeDeArquivo(b.nome);
+    const quantos = pl(b.cartoes.length, 'cartão', 'cartões');
+    if (dados.formato === 'planilha') {
+      baixar(`${base}.csv`, N.paraPlanilha(b), 'text/csv;charset=utf-8');
+      status(`Baixei os ${quantos} de "${b.nome}" para planilha (${base}.csv): a 1ª coluna é a pergunta, a 2ª a resposta.`);
+    } else if (dados.formato === 'anki') {
+      baixar(`${base}-anki.txt`, N.paraAnki(b), 'text/plain;charset=utf-8');
+      status(`Baixei os ${quantos} de "${b.nome}" para o Anki (${base}-anki.txt). No Anki: Arquivo › Importar.`);
+    }
+  });
   /** Uma cópia inteira (a exportação): junta os baralhos pelo nome, sem repetir cartões, e soma o que faltar. */
   function mesclar(x) {
     const dia = hoje();
@@ -1594,7 +1585,7 @@
       + `${fora ? `; ${pl(fora, 'não coube', 'não couberam')} (o limite)` : ''}`
       + `${descartados ? `; ${pl(descartados, 'baralho estragado ficou', 'baralhos estragados ficaram')} de fora` : ''}.`);
   }
-  async function importarCartoes(cartoes, ignoradas, nomeBase) {
+  async function importarCartoes(cartoes, ignoradas, nomeBase, motivo = 'sem separador') {
     if (!cartoes.length) { status('Nenhum cartão no arquivo (uma linha por cartão: pergunta ; resposta).', true); return; }
     const d = await pedirBaralho({ titulo: `Importar ${pl(cartoes.length, 'cartão', 'cartões')} para o baralho`, nome: nomeBase, materia: est.estado.materia, juntar: true });
     if (!d) return;
@@ -1602,7 +1593,7 @@
     const cabe = cartoes.slice(0, N.LIMITES.cartoesPorBaralho);
     const r = guardar({ nome: d.nome, ...(d.materia && !existente ? { materia: d.materia } : {}), cartoes: cabe });
     if (r.erro) { status(r.erro, true); return; }
-    if (r.salvo) status(`${textoGuardado({ ...r, cortados: r.cortados + cartoes.length - cabe.length }).replace(/\.$/, '')}${ignoradas ? `; ${pl(ignoradas, 'linha ficou', 'linhas ficaram')} de fora (sem separador)` : ''}.`);
+    if (r.salvo) status(`${textoGuardado({ ...r, cortados: r.cortados + cartoes.length - cabe.length }).replace(/\.$/, '')}${ignoradas ? `; ${pl(ignoradas, 'linha ficou', 'linhas ficaram')} de fora (${motivo})` : ''}.`);
   }
   $('arquivo').addEventListener('change', async () => {
     const f = $('arquivo').files && $('arquivo').files[0];
@@ -1620,8 +1611,9 @@
       else if (x && typeof x === 'object' && Array.isArray(x.cartoes)) await importarCartoes(x.cartoes.filter((c) => c && typeof c === 'object'), 0, N.linha(x.nome, N.LIMITES.nome) || nomeBase);
       else { status('Este .json não é dos cartões do modo de estudo.', true); return; }
     } else {
-      const { cartoes, ignoradas } = /\.csv$/i.test(f.name) ? lerCsv(txt) : N.lerCartoesDeTexto(txt);
-      await importarCartoes(cartoes, ignoradas, nomeBase);
+      // v0.93.0: o Anki (os cabeçalhos dele), uma planilha ou a lista "pergunta ; resposta" — o núcleo decide
+      const r = N.lerArquivoDeCartoes(txt, f.name);
+      await importarCartoes(r.cartoes, r.ignoradas, r.nome || nomeBase, r.formato === 'texto' ? 'sem separador' : 'sem pergunta ou sem resposta');
     }
     redesenhar();
   });

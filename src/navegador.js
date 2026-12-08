@@ -310,9 +310,12 @@ function explicarFalha(saida) {
   const uteis = linhas.filter((l) => /FATAL|ERROR:|sandbox|error while loading|cannot open shared|No such file/i.test(l));
   const detalhe = (uteis.length ? uteis.slice(0, 2) : linhas.slice(-1)).join(' ').replace(/^\[[^\]]*\]\s*/, '').slice(0, 400);
   if (!detalhe) return '';
-  const dica = /sandbox|namespace/i.test(saida)
-    ? ' Este Chrome/Chromium não consegue usar a própria sandbox (comum no Ubuntu 23.10+ com um Chromium baixado à parte): instale o Google Chrome ou o Chromium do sistema, ou aponte outro com gemini-code config set-navegador-path.'
-    : '';
+  const dica = /Socket path too long/i.test(saida)
+    // v0.93.0: só acontece quando nenhuma pasta curta deu (pastaTemporariaDoChrome)
+    ? ' A pasta temporária (TMPDIR) tem um caminho comprido demais para o Chrome: rode com um TMPDIR mais curto, por exemplo TMPDIR=/tmp.'
+    : /sandbox|namespace/i.test(saida)
+      ? ' Este Chrome/Chromium não consegue usar a própria sandbox (comum no Ubuntu 23.10+ com um Chromium baixado à parte): instale o Google Chrome ou o Chromium do sistema, ou aponte outro com gemini-code config set-navegador-path.'
+      : '';
   return ` — ${detalhe}.${dica}`;
 }
 
@@ -336,6 +339,39 @@ function argsDoChrome({ perfil, portaProxy, visivel = false, root = typeof proce
   if (root) args.push('--no-sandbox');
   args.push('about:blank');
   return args;
+}
+
+// v0.93.0: o soquete de instância única do Chrome. Ele cria TMPDIR/<marca>.XXXXXX/SingletonSocket, e o endereço de um
+// soquete Unix cabe em 108 bytes no Linux e 104 no macOS, contando o '\0'. Com um TMPDIR comprido (um executor de testes,
+// um contêiner) o Chrome nem abria: "Socket path too long". Agora ele ganha uma pasta temporária só dele: dentro do perfil
+// quando cabe (some junto com ele), senão uma pasta curta numa das BASES_CURTAS, apagada ao fechar. Sem nenhuma, fica o
+// TMPDIR de sempre e explicarFalha diz o que fazer. De quebra, o Chrome morto à força não deixa mais pastas no /tmp.
+const MAX_SOQUETE = 103; // o menor dos dois limites (macOS), sem o '\0'
+const RESTO_DO_SOQUETE = 1 + 32 + 1 + 'SingletonSocket'.length; // "/<marca>.XXXXXX/SingletonSocket"; a marca mais longa conhecida tem 29
+const BASES_CURTAS = ['/tmp', '/var/tmp', '/dev/shm'];
+
+const cabeOSoquete = (pasta, max = MAX_SOQUETE) => Buffer.byteLength(String(pasta)) + RESTO_DO_SOQUETE <= max;
+
+/**
+ * A pasta temporária do Chrome (o TMPDIR dele). `apagar` é a pasta que só o perfil não leva junto ao fechar.
+ * @returns {{ pasta: string|null, apagar: string|null }} pasta null: nenhuma curta deu, o Chrome fica com o TMPDIR de sempre
+ */
+function pastaTemporariaDoChrome(perfil, { bases = BASES_CURTAS, max = MAX_SOQUETE } = {}) {
+  const dentro = path.join(perfil, 'tmp');
+  if (cabeOSoquete(dentro, max)) {
+    try { fs.mkdirSync(dentro, { mode: 0o700 }); return { pasta: dentro, apagar: null }; } catch { /* tenta as bases */ }
+  }
+  for (const base of bases) {
+    let pasta = null;
+    try {
+      const real = fs.realpathSync(base);
+      if (!fs.statSync(real).isDirectory()) continue;
+      pasta = fs.mkdtempSync(path.join(real, 'gc-chrome-')); // 0700, nome novo: nunca a pasta de outra pessoa
+      if (cabeOSoquete(pasta, max)) return { pasta, apagar: pasta };
+    } catch { /* não existe, sem permissão: a próxima */ }
+    if (pasta) try { fs.rmSync(pasta, { recursive: true, force: true }); } catch { /* melhor esforço */ }
+  }
+  return { pasta: null, apagar: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -386,8 +422,13 @@ class Navegador {
     });
     await new Promise((ok, falha) => { this.proxy.once('error', falha); this.proxy.listen(0, '127.0.0.1', ok); });
     this.perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-navegador-'));
+    const temporaria = pastaTemporariaDoChrome(this.perfil);
+    this.tmpDoChrome = temporaria.apagar;
     const args = argsDoChrome({ perfil: this.perfil, portaProxy: this.proxy.address().port, visivel: this.visivel });
-    this.processo = spawn(this.executavel, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+    this.processo = spawn(this.executavel, args, {
+      stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
+      env: temporaria.pasta ? { ...process.env, TMPDIR: temporaria.pasta } : process.env,
+    });
     let erroSaida = '';
     this.processo.stderr.on('data', (d) => { if (erroSaida.length < 20000) erroSaida += d; });
     const terminou = (motivo) => {
@@ -639,7 +680,14 @@ class Navegador {
       try { fs.rmSync(this.perfil, { recursive: true, force: true, maxRetries: 3 }); } catch { /* melhor esforço */ }
       this.perfil = null;
     }
+    if (this.tmpDoChrome) {
+      try { fs.rmSync(this.tmpDoChrome, { recursive: true, force: true, maxRetries: 3 }); } catch { /* melhor esforço */ }
+      this.tmpDoChrome = null;
+    }
   }
 }
 
-module.exports = { Navegador, acharNavegador, criarProxy, conectarConferido, explicarFalha, argsDoChrome, motivoDeRede, chaveDoDestino, TECLAS, NOMES };
+module.exports = {
+  Navegador, acharNavegador, criarProxy, conectarConferido, explicarFalha, argsDoChrome, motivoDeRede, chaveDoDestino,
+  pastaTemporariaDoChrome, cabeOSoquete, TECLAS, NOMES,
+};

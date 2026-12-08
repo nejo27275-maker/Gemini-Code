@@ -112,6 +112,22 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Os erros do outro ambiente e o baralho que vai para o Anki e para planilha — v0.93.0
+
+- **Modo de estudo:** **Exportar o baralho** baixa o baralho aberto para o **Anki** (.txt, com o nome do baralho
+  dentro) ou para **planilha** (.csv para Excel, Google Planilhas e LibreOffice, sem virar fórmula). **Importar**
+  também lê o arquivo de "Notas em texto simples" do Anki (com HTML e cartões de lacuna) e planilhas .csv e .tsv.
+- **Os erros do outro ambiente:**
+  - **UDP barrado:** os testes que precisam dele pulam com o motivo, e a ferramenta `jogo` diz que o próprio aparelho
+    barrou o UDP, em vez de perguntar se ele está na rede;
+  - **Git antigo:** o cofre do branch funciona num Git anterior ao 2.22;
+  - **/tmp pequeno:** `npm test` usa uma pasta temporária só da rodada, apagada no fim, e o Chrome abre mesmo com uma
+    pasta temporária de caminho comprido;
+  - **a pirâmide:** não deu para reproduzir aqui. O teste do molde não depende mais da ordem dos testes.
+
+  O `gemini-code doctor` mostra o UDP, o espaço da pasta temporária e a versão do Git, com o que fazer.
+- Detalhes: `CHANGELOG.md` e `docs/ESTUDO.md`.
+
 ## Responder antes de virar o cartão e tudo conferido com dados hostis — v0.92.0
 
 - **Modo de estudo: responder antes de virar.** Escreva a resposta (ou fale, com o microfone do navegador) antes de

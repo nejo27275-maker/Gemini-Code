@@ -475,9 +475,13 @@ test('comando: ajuda, molde, opção desconhecida e o que fazer depois de criar'
   const texto = (r) => r.linhas.map((l) => l.texto).join('\n');
   assert.match(texto(await comandos.executar([])), /Holograma de pirâmide/);
   assert.equal((await comandos.executar(['ajuda'])).codigo, 0);
-  const m = await comandos.executar(['molde', '--tela', '7'], { cwd: PROJ });
+  // v0.93.0: numa pasta só dele: o nome ("-3") dependia dos moldes que o teste anterior deixou na mesma pasta, e
+  // rodado sozinho (ou depois de uma falha naquele) o teste falhava sem nada de errado no comando
+  const pasta = fs.mkdtempSync(path.join(PROJ, 'comando-'));
+  const m = await comandos.executar(['molde', '--tela', '7'], { cwd: pasta });
   assert.equal(m.codigo, 0);
-  assert.match(texto(m), /tela de 7,0 cm[\s\S]*Molde em tamanho real: molde-piramide-3\.svg/);
+  assert.match(texto(m), /tela de 7,0 cm[\s\S]*Molde em tamanho real: molde-piramide\.svg/);
+  assert.ok(fs.statSync(path.join(pasta, 'molde-piramide.svg')).size > 0);
   for (const [args, erro] of [
     [['foto.png', '--x', '1'], /opção desconhecida: --x/],
     [['a.png', 'b.png'], /um arquivo só/],

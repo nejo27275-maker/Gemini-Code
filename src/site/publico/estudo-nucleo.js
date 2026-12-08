@@ -651,6 +651,241 @@
   }
 
   // ---------------------------------------------------------------------------
+  // v0.93.0: o Anki e as planilhas — exportar um baralho; importar o que eles exportam
+  // ---------------------------------------------------------------------------
+  const MAX_COLUNAS = 50; // colunas lidas por linha de uma tabela (o resto fica de fora)
+  // a 1ª linha de uma planilha que é o cabeçalho, não um cartão
+  const CABECALHO_DA_PLANILHA = /^(frente|pergunta|front|question|termo|term|texto|text)$/i;
+  // o que uma planilha leria como fórmula (=, +, -, @) sai com um ' na frente, e a importação tira. Um ' no começo que
+  // já vem antes de um destes também ganha outro, para a volta ser exata ("'-ing" sai "''-ing" e volta "'-ing").
+  const VIRA_FORMULA = /^(?:[=+@-]|'[=+@'-])/;
+  const SEPARADORES_DO_ANKI = Object.freeze({ tab: '\t', comma: ',', semicolon: ';', space: ' ', pipe: '|', colon: ':' });
+  // os cabeçalhos do arquivo de texto do Anki ("Notas em texto simples"), e o nome de cada um aqui
+  const CABECALHOS_DO_ANKI = Object.freeze({
+    separator: 'separador', html: 'html', deck: 'baralho', columns: 'colunas', notetype: 'tipo', tags: 'etiquetas',
+    'deck column': 'colunaDoBaralho', 'notetype column': 'colunaDoTipo', 'tags column': 'colunaDasEtiquetas', 'guid column': 'colunaDoGuid',
+  });
+  const ENTIDADES = Object.freeze({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' });
+  const tem = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+  const semBom = (s) => (s.charCodeAt(0) === 0xfeff ? s.slice(1) : s);
+
+  /**
+   * As linhas e colunas de um texto em tabela (CSV, TSV, o Anki). As aspas como no Excel e no Anki: "a;b", "diz ""oi""",
+   * e uma quebra de linha dentro delas fica no campo. Uma linha que começa com # (fora de aspas) é comentário, como no
+   * Anki. No máximo `maxLinhas` linhas e MAX_COLUNAS colunas; uma passada só, pulando de aspa em aspa (8 MB entre
+   * aspas abertas não travam a página).
+   */
+  function lerTabela(t, sep, { maxLinhas = LIMITES.importar } = {}) {
+    const s = semBom(comoTexto(t)).replace(/\r\n?/g, '\n');
+    const n = s.length;
+    const linhas = [];
+    let atual = [];
+    let i = 0;
+    // até o separador ou a quebra de linha (o fim do campo)
+    const fimDoCampo = (k) => { while (k < n && s[k] !== sep && s[k] !== '\n') k++; return k; };
+    while (i < n && linhas.length < maxLinhas) {
+      if (!atual.length && s[i] === '#') { const q = s.indexOf('\n', i); i = q < 0 ? n : q + 1; continue; } // comentário
+      let campo = '';
+      if (s[i] === '"') {
+        i++;
+        for (;;) {
+          const q = s.indexOf('"', i);
+          if (q < 0) { campo += s.slice(i); i = n; break; }
+          campo += s.slice(i, q);
+          if (s[q + 1] === '"') { campo += '"'; i = q + 2; continue; }
+          i = q + 1;
+          break;
+        }
+      }
+      const fim = fimDoCampo(i); // depois das aspas fechadas, o resto até o separador entra no campo (como no Excel)
+      campo += s.slice(i, fim);
+      i = fim + 1;
+      if (atual.length < MAX_COLUNAS) atual.push(campo);
+      if (fim >= n || s[fim] === '\n') { linhas.push(atual); atual = []; } else if (i >= n) {
+        // um separador no fim do texto: o último campo é vazio, e a linha conta
+        if (atual.length < MAX_COLUNAS) atual.push('');
+        linhas.push(atual);
+        atual = [];
+      }
+    }
+    return linhas;
+  }
+
+  const MAX_HTML = 64 * 1024; // um campo em HTML (o texto que aparece é cortado bem antes: LIMITES.verso)
+  /** Tira os comentários <!-- --> com indexOf (uma expressão com "*?" voltaria atrás demais com muitos sem fechar). */
+  function semComentarios(s) {
+    let out = '';
+    let i = 0;
+    for (;;) {
+      const a = s.indexOf('<!--', i);
+      if (a < 0) return out + s.slice(i);
+      out += s.slice(i, a);
+      const b = s.indexOf('-->', a + 4);
+      if (b < 0) return out;
+      i = b + 3;
+    }
+  }
+  /**
+   * O texto de um campo HTML (o Anki): <br> e cada grupo de <div>, <p>, <li>... seguidos viram uma quebra de linha; as
+   * outras tags e o [sound:...] somem; as entidades viram o caractere. Só expressões que não voltam atrás (o campo vem
+   * de um arquivo qualquer).
+   */
+  function textoDoHtml(h) {
+    return semComentarios(comoTexto(h).slice(0, MAX_HTML))
+      .replace(/<br\b[^<>]*>/gi, '\n')
+      .replace(/(?:<\/?(?:div|p|li|tr|h[1-6])\b[^<>]*>\s*)+/gi, '\n')
+      .replace(/<\/?[a-z][^<>]*>/gi, '')
+      .replace(/\[sound:[^[\]]*\]/gi, '')
+      .replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,6});/gi, (inteira, e) => {
+        const k = e.toLowerCase();
+        if (k[0] !== '#') return tem(ENTIDADES, k) ? ENTIDADES[k] : inteira;
+        const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
+        return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '';
+      });
+  }
+
+  // um cartão de lacunas do Anki: {{c1::resposta}} ou {{c1::resposta::dica}} (sem chaves dentro: nunca volta atrás demais)
+  const LACUNA = /\{\{c\d{1,3}::([^{}]*?)(?:::([^{}]*))?\}\}/g;
+  const temLacuna = (t) => /\{\{c\d{1,3}::/.test(t);
+  /** A frente esconde cada lacuna ("[...]" ou "[dica]"); o verso mostra a resposta e o "Extra" do Anki embaixo. */
+  function cartaoDeLacunas(textoDoAnki, extra) {
+    const t = texto(textoDoAnki, LIMITES.verso);
+    const frente = texto(t.replace(LACUNA, (m, resposta, dica) => `[${linha(dica, 60) || '...'}]`), LIMITES.frente);
+    const mostrado = t.replace(LACUNA, (m, resposta) => resposta);
+    const resto = texto(extra, LIMITES.verso);
+    return { frente, verso: texto(resto ? `${mostrado}\n${resto}` : mostrado, LIMITES.verso) };
+  }
+
+  /** Os cabeçalhos do Anki no começo do arquivo (#separator:tab, #html:true, #deck column:3...); {} sem nenhum. */
+  function cabecalhosDoAnki(t) {
+    const out = {};
+    const s = semBom(comoTexto(t));
+    let i = 0;
+    for (let n = 0; n < 40 && i < s.length; n++) {
+      let fim = s.indexOf('\n', i);
+      if (fim < 0) fim = s.length;
+      const l = s.slice(i, Math.min(fim, i + 400)).replace(/\r$/, '');
+      i = fim + 1;
+      const m = /^#([a-z ]{2,20}):(.*)$/i.exec(l);
+      if (!m) break;
+      const chave = m[1].trim().toLowerCase().replace(/\s+/g, ' ');
+      if (tem(CABECALHOS_DO_ANKI, chave)) out[CABECALHOS_DO_ANKI[chave]] = m[2];
+    }
+    return out;
+  }
+  function separadorDoAnki(v) {
+    if (typeof v !== 'string') return null;
+    if (v.length === 1 && v !== '"' && v !== '#') return v; // um caractere (até o espaço)
+    const k = v.trim().toLowerCase();
+    if (tem(SEPARADORES_DO_ANKI, k)) return SEPARADORES_DO_ANKI[k];
+    return k.length === 1 && k !== '"' && k !== '#' ? k : null;
+  }
+  const quantos = (l, ch) => { let n = 0; for (let k = l.indexOf(ch); k >= 0; k = l.indexOf(ch, k + 1)) n++; return n; };
+  /** O separador mais provável pela 1ª linha que não é comentário: tab, depois ";" e ","; null sem nenhuma linha. */
+  function adivinharSeparador(t) {
+    const s = semBom(comoTexto(t));
+    let i = 0;
+    for (let n = 0; n < 60 && i < s.length; n++) {
+      let fim = s.indexOf('\n', i);
+      if (fim < 0) fim = s.length;
+      const l = s.slice(i, fim);
+      i = fim + 1;
+      if (!l.trim() || l[0] === '#') continue;
+      if (l.includes('\t')) return '\t';
+      return quantos(l, ';') > quantos(l, ',') ? ';' : ',';
+    }
+    return null;
+  }
+  // a coluna de um cabeçalho "#... column:N" (começa em 1), ou -1
+  const coluna = (v) => { const n = numeroDe(v); return Number.isInteger(n) && n >= 1 && n <= MAX_COLUNAS ? n - 1 : -1; };
+  // o nome do baralho do Anki ("Inglês::Verbos" vira "Inglês › Verbos"); um número é o id do baralho, não o nome
+  const nomeDoAnki = (v) => { const n = linha(comoTexto(v).replace(/::/g, ' › '), LIMITES.nome); return /^\d+$/.test(n) ? '' : n; };
+
+  /** O arquivo de texto do Anki (com os cabeçalhos): as colunas de controle (guid, tipo, baralho, etiquetas) ficam de fora. */
+  function lerAnki(t, cab) {
+    const sep = separadorDoAnki(cab.separador) || adivinharSeparador(t) || '\t';
+    const html = /^\s*true\s*$/i.test(comoTexto(cab.html));
+    const colBaralho = coluna(cab.colunaDoBaralho);
+    const fora = new Set([colBaralho, coluna(cab.colunaDoTipo), coluna(cab.colunaDasEtiquetas), coluna(cab.colunaDoGuid)]);
+    const cartoes = [];
+    let ignoradas = 0;
+    let nome = nomeDoAnki(cab.baralho);
+    for (const l of lerTabela(t, sep)) {
+      if (!nome && colBaralho >= 0) nome = nomeDoAnki(l[colBaralho]);
+      const campos = l.filter((c, i) => !fora.has(i)).map((c) => (html ? textoDoHtml(c) : c));
+      const c = temLacuna(comoTexto(campos[0]))
+        ? cartaoDeLacunas(campos[0], campos[1])
+        : { frente: texto(campos[0], LIMITES.frente), verso: texto(campos[1], LIMITES.verso) };
+      if (c.frente && c.verso) cartoes.push(c);
+      else if (l.some((x) => comoTexto(x).trim())) ignoradas++;
+    }
+    return nome ? { cartoes, ignoradas, nome } : { cartoes, ignoradas };
+  }
+
+  // o ' que a exportação pôs antes de uma fórmula (e só ele) sai na volta
+  const semProtecao = (v) => { const s = comoTexto(v); return /^'[=+@'-]/.test(s) ? s.slice(1) : s; };
+  /** Uma planilha (.csv, .tsv): a 1ª coluna é a frente, a 2ª o verso; a 1ª linha pode ser o cabeçalho. */
+  function lerPlanilha(t, sep) {
+    const cartoes = [];
+    let ignoradas = 0;
+    lerTabela(t, sep || adivinharSeparador(t) || ',').forEach((l, i) => {
+      if (i === 0 && CABECALHO_DA_PLANILHA.test(linha(l[0], 40))) return;
+      const frente = texto(semProtecao(l[0]), LIMITES.frente);
+      const verso = texto(semProtecao(l[1]), LIMITES.verso);
+      if (frente && verso) cartoes.push({ frente, verso });
+      else if (l.some((x) => comoTexto(x).trim())) ignoradas++;
+    });
+    return { cartoes, ignoradas };
+  }
+
+  /**
+   * Os cartões de um arquivo de texto, pelo formato: o do Anki (os cabeçalhos #separator:, #html:...), uma planilha
+   * (.csv, .tsv, ou um texto com tab na 1ª linha) ou a lista "frente ; verso" de sempre (lerCartoesDeTexto).
+   * @returns {{ cartoes: {frente: string, verso: string}[], ignoradas: number, formato: 'anki'|'planilha'|'texto', nome?: string }}
+   */
+  function lerArquivoDeCartoes(t, nomeDoArquivo) {
+    const s = comoTexto(t);
+    const arquivo = comoTexto(nomeDoArquivo);
+    const cab = cabecalhosDoAnki(s);
+    if (Object.keys(cab).length) return { ...lerAnki(s, cab), formato: 'anki' };
+    if (/\.csv$/i.test(arquivo)) return { ...lerPlanilha(s, null), formato: 'planilha' };
+    if (/\.tsv$/i.test(arquivo) || adivinharSeparador(s) === '\t') return { ...lerPlanilha(s, '\t'), formato: 'planilha' };
+    return { ...lerCartoesDeTexto(s), formato: 'texto' };
+  }
+
+  // o campo do Anki em HTML: o texto aparece igual (& < > " escapados) e cada quebra de linha vira <br>
+  const htmlDoAnki = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\n/g, '<br>');
+  /**
+   * Um baralho para o Anki (no Anki: Arquivo › Importar): texto com os cabeçalhos e um cartão por linha (frente, tab,
+   * verso). Uma frente que começa com # vai entre aspas (o Anki leria a linha como comentário).
+   */
+  function paraAnki(b) {
+    const v = validarBaralho(b, { vazio: true });
+    const linhas = ['#separator:tab', '#html:true', `#deck:${v.nome}`, '#columns:Frente\tVerso'];
+    for (const c of v.cartoes) {
+      const frente = htmlDoAnki(c.frente);
+      linhas.push(`${frente[0] === '#' ? `"${frente}"` : frente}\t${htmlDoAnki(c.verso)}`);
+    }
+    return `${linhas.join('\n')}\n`;
+  }
+  /**
+   * Um baralho para planilha (Excel, Google Planilhas, LibreOffice): ";" (o padrão do Excel em português), o BOM (para
+   * os acentos) e CRLF; cada campo entre aspas, e o que viraria fórmula ganha um ' na frente (VIRA_FORMULA).
+   */
+  function paraPlanilha(b) {
+    const v = validarBaralho(b, { vazio: true });
+    const campo = (t) => `"${(VIRA_FORMULA.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+    const linhas = ['Frente;Verso', ...v.cartoes.map((c) => `${campo(c.frente)};${campo(c.verso)}`)];
+    return `\ufeff${linhas.join('\r\n')}\r\n`;
+  }
+  /** O nome do arquivo baixado: o do baralho sem acentos, só letras, números e "-" (nunca um caminho). */
+  function nomeDeArquivo(nome) {
+    const n = linha(nome, LIMITES.nome).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+    return n || 'baralho';
+  }
+
+  // ---------------------------------------------------------------------------
   // Quiz
   // ---------------------------------------------------------------------------
   const LETRAS = 'ABCDE';
@@ -1150,5 +1385,7 @@
     guardarBaralho, validarPlano, planoDoDia,
     TREINO_DIFICEIS, MAX_BUSCA, paraComparar, termosDaBusca, buscarCartoes, trechosDaBusca, filaDosDificeis,
     MAX_RESPOSTA, VERSO_CURTO, RESULTADOS, normalizarResposta, distancia, respostasDoVerso, conferirResposta,
+    MAX_COLUNAS, lerTabela, textoDoHtml, cartaoDeLacunas, cabecalhosDoAnki, lerArquivoDeCartoes, paraAnki, paraPlanilha,
+    nomeDeArquivo,
   });
 });

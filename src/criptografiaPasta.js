@@ -146,7 +146,10 @@ function criptografarBranch(diretorio, destino, senha) {
   const solicitado = path.resolve(diretorio || '.');
   const raiz = executarGit(['rev-parse', '--show-toplevel'], solicitado, { encoding: 'utf8' }).trim();
   const commit = executarGit(['rev-parse', 'HEAD'], raiz, { encoding: 'utf8' }).trim();
-  const branch = executarGit(['branch', '--show-current'], raiz, { encoding: 'utf8' }).trim() || '(detached HEAD)';
+  // v0.93.0: "symbolic-ref" e não "branch --show-current" (só existe a partir do Git 2.22): num Git mais antigo, o
+  // comando falhava e o cofre do branch não era criado. Com o HEAD solto, ele sai com erro e quieto (-q).
+  let branch = '(detached HEAD)';
+  try { branch = executarGit(['symbolic-ref', '--short', '-q', 'HEAD'], raiz, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || branch; } catch { /* HEAD solto */ }
   const lista = executarGit(['ls-tree', '-rz', '--full-tree', 'HEAD'], raiz);
   const saida = path.resolve(destino || (raiz + '.gccbranchvault'));
   if (saida === raiz || saida.startsWith(raiz + path.sep) || raiz.startsWith(saida + path.sep)) {

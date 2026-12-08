@@ -217,15 +217,44 @@ navegador: com o app instalado, até com o gemini-code desligado. Só o tutor pr
 
 ### Importar e exportar
 
-- **Exportar** baixa um .json com tudo: os baralhos, a agenda de cada cartão, os dias, os quizzes e o plano.
+- **Exportar** (na lista de baralhos) baixa um .json com tudo: os baralhos, a agenda de cada cartão, os dias, os
+  quizzes e o plano.
+- **Exportar o baralho** (v0.93.0, no baralho aberto) baixa só aquele baralho, num de dois formatos. Vão a pergunta e
+  a resposta de cada cartão; a agenda das revisões fica no navegador.
+  - **Anki (.txt):** o formato "Notas em texto simples" do Anki (`paraAnki`), com os cabeçalhos `#separator:tab`,
+    `#html:true`, `#deck:` (o nome do baralho) e `#columns:`. No Anki: Arquivo › Importar, e os cartões chegam num
+    baralho com esse nome. A quebra de linha vira `<br>`; `<`, `>`, `&` e aspas vão como entidades; uma pergunta que
+    começa com `#` vai entre aspas (o Anki leria a linha como comentário).
+  - **Planilha (.csv):** para o Excel, o Google Planilhas ou o LibreOffice (`paraPlanilha`). A 1ª coluna é a pergunta e
+    a 2ª a resposta, com ";" entre elas, todo campo entre aspas, o fim de linha do Windows e o BOM (o Excel lê os
+    acentos). Um campo que começa com `=`, `+`, `-` ou `@` ganha um `'` na frente, para a planilha não o ler como
+    fórmula (injeção de fórmula). Ao importar de volta, o `'` sai.
+  - **O nome do arquivo** vem do baralho, só com letras sem acento, números e "-" (`nomeDeArquivo`): nunca um caminho.
 - **Importar** aceita:
-  - essa cópia: junta os baralhos pelo nome, sem repetir cartões, e importar a mesma cópia duas vezes não conta os dias
-    em dobro;
+  - a cópia do **Exportar**: junta os baralhos pelo nome, sem repetir cartões, e importar a mesma cópia duas vezes não
+    conta os dias em dobro;
   - uma lista de cartões em .json;
-  - um .txt ou .tsv com um cartão por linha;
-  - um .csv de planilha (a 1ª coluna é a frente e a 2ª o verso).
-- **Uma lista de cartões vira um baralho:** a página pergunta o nome (o do arquivo vem sugerido). O nome de um baralho
-  que já existe junta os cartões nele, sem repetir os que já estão lá.
+  - **um arquivo do Anki** (v0.93.0; no Anki: Exportar › Notas em texto simples). Basta um cabeçalho do Anki na frente
+    (`#separator:`, `#html:`, `#deck:`...):
+    - o separador vem do `#separator:` (o nome, como `Tab` ou `Comma`, ou o próprio caractere);
+    - as colunas de controle (`#guid column:`, `#notetype column:`, `#deck column:`, `#tags column:`) ficam de fora,
+      e a pergunta e a resposta são as duas primeiras que sobram;
+    - com `#html:true`, o HTML vira texto: `<br>` e os blocos viram quebra de linha, as outras tags e o `[sound:...]`
+      saem, e as entidades (`&amp;`, `&#233;`) viram o caractere. Uma tag escrita como texto (`&lt;b&gt;`) continua
+      texto;
+    - um cartão de lacuna (`{{c1::Paris}}`, `{{c2::França::país}}`) vira a pergunta com `[...]` (ou a dica) no
+      lugar de cada lacuna, e a resposta com o texto inteiro e o "Extra";
+    - o nome do baralho vem do `#deck:` ou da coluna de baralho da 1ª linha (o `::` do Anki vira `›`); um número é o
+      id do baralho, não o nome;
+  - **uma planilha** (.csv, ou .tsv, ou um .txt com tab na 1ª linha): o separador vem da 1ª linha (`;`, `,` ou tab), a
+    linha de cabeçalho sai ("Frente;Verso", "Pergunta", "Front"...), e aspas com quebra de linha dentro funcionam;
+  - um .txt com um cartão por linha (`pergunta ; resposta`).
+- **Uma lista de cartões vira um baralho:** a página pergunta o nome (o de dentro do arquivo do Anki, ou o do
+  arquivo, vem sugerido). O nome de um baralho que já existe junta os cartões nele, sem repetir os que já estão lá.
+- **Arquivos hostis:** o leitor (`lerArquivoDeCartoes`, `lerTabela`) passa pelo texto uma vez só, sem expressões que
+  voltam atrás; o HTML de um campo é lido até 64 KB; uma linha tem no máximo 50 colunas. Nos testes, 8 MB numa aspa
+  aberta e HTML que não fecha levam menos de 2 s. Tudo o que entra passa pelo validador de cartões, e a página monta
+  com `textContent`: nada do arquivo vira HTML.
 - **Os limites:** 60 baralhos, 1000 cartões num baralho, 5000 no total, e arquivos até 8 MB. O que não cabe é avisado.
 
 ### O tutor na página

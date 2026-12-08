@@ -1,3 +1,77 @@
+## 0.93.0 — os erros do outro ambiente e o baralho que vai para o Anki e para planilha
+
+Você mandou os 7 erros que aparecem no seu outro ambiente (1 da pirâmide, 4 de UDP bloqueado, 1 do Git e 1 de falta
+de espaço no /tmp) e pediu coisas novas. Reproduzi aqui cada erro que deu para reproduzir e consertei o que era do
+código. O que é do ambiente, o `gemini-code doctor` agora explica. E o modo de estudo passou a exportar e importar
+baralhos do Anki e de planilhas.
+
+- **UDP bloqueado (os 4):**
+  - **Nos testes:** os 4 testes que mandam UDP de verdade (os comandos do RetroArch e o "ligar pela rede") falhavam
+    num ambiente que barra o UDP. Agora eles pulam e dizem o motivo. Os outros 10 testes da ferramenta `jogo` não
+    precisam do UDP de verdade e rodam sempre. No CI os 4 não podem pular (`GEMINI_CODE_EXIGIR_UDP=1`): lá, um UDP
+    que não funciona vira falha.
+  - **Na ferramenta `jogo`:** com o UDP barrado no próprio aparelho (EPERM ou EACCES: um firewall, um app de VPN ou de
+    proteção, ou o ambiente), ela diz isso. Antes, perguntava "o aparelho está na rede?" e mandava procurar o problema
+    no lugar errado. Sem caminho até o endereço, ela pergunta do Wi-Fi. Só o código do erro entra no texto, nunca a
+    mensagem do sistema.
+- **O Git (1):**
+  - **O cofre do branch:** ele usava `git branch --show-current`, que só existe a partir do Git 2.22, e num Git mais
+    antigo falhava. Agora usa `git symbolic-ref`, que todo Git tem. Num Git 2.21 simulado, o código antigo falhou
+    ("unknown option 'show-current'") e o novo passou. Com o HEAD solto, o cofre sai com "(detached HEAD)".
+  - **Os testes que criam repositórios** não dependem mais do Git da máquina: não usam `init -b` (só existe a partir do
+    Git 2.28) e desligam a assinatura de commit (um gpg que não responde fazia o commit falhar).
+- **Falta de espaço no /tmp (1):**
+  - **`npm test`** roda com uma pasta temporária só daquela rodada, apagada no fim, também com Ctrl+C ou com o CI
+    cancelando. As pastas que os testes esqueciam ficavam para trás e enchiam o /tmp a cada rodada (neste ambiente já
+    eram 1,7 GB). `npm run test:security` e `npm run security:fuzz` também.
+  - **O teste do download do pendrive** dependia do espaço livre da máquina (pedia 550 MiB). Agora o teste informa o
+    espaço, e a mensagem de erro diz quanto o arquivo pode ocupar e quanto há livre, para você saber quanto liberar.
+  - **O navegador dos prints e da ferramenta `browser`:** com uma pasta temporária de caminho comprido, o Chrome não
+    abria ("Socket path too long"), porque o caminho do soquete dele tem limite de 108 bytes no Linux e de 104 no
+    macOS. Agora a pasta temporária do Chrome fica dentro do perfil quando cabe; senão, numa pasta curta (`/tmp`,
+    `/var/tmp` ou `/dev/shm`), apagada ao fechar. Se mesmo assim falhar, o erro explica e diz o que fazer.
+  - **Conferido num /tmp pequeno:** os 42 testes do navegador de verdade passaram num /tmp de 512 MB (antes falhavam),
+    e nada sobrou nele.
+- **A pirâmide (1):** não consegui reproduzir. O teste passa aqui com o ffmpeg 6.1 e com o 4.2.2, também com um
+  processador só. O outro teste da pirâmide, o do molde (`molde-piramide-3.svg`), dependia da ordem dos testes; agora
+  roda numa pasta só dele. Se ainda falhar aí, me mande o texto do erro.
+- **`gemini-code doctor` mostra o ambiente:**
+  - se o UDP funciona;
+  - quanto espaço tem a pasta temporária que ele usa de verdade;
+  - a versão do Git.
+
+  Cada problema vem com o que fazer.
+- **Dependências:** já estavam todas na última versão (`npm outdated` vazio; o `ws` na 8.23.1).
+- **Modo de estudo: o baralho vai e volta do Anki e de planilhas.**
+  - **Exportar o baralho** (um botão novo no baralho aberto) baixa um de dois formatos:
+    - **Anki (.txt):** o formato "Notas em texto simples" do Anki, com o nome do baralho dentro. No Anki: Arquivo ›
+      Importar, e os cartões chegam num baralho com esse nome. A quebra de linha vira `<br>`, e `<`, `>`, `&` e aspas
+      vão escapados.
+    - **Planilha (.csv):** para o Excel, o Google Planilhas ou o LibreOffice. A 1ª coluna é a pergunta e a 2ª a
+      resposta, separadas por ";", com os acentos certos no Excel. Um cartão que começa com `=`, `+`, `-` ou `@`
+      ganha um `'` na frente, para a planilha não o ler como fórmula (a "injeção de fórmula"). Ao importar de volta, o
+      `'` sai.
+
+    Vão só a pergunta e a resposta; a agenda das revisões fica no navegador. Para uma cópia com tudo, use o
+    "Exportar" da lista de baralhos.
+  - **Importar** também aceita:
+    - **o arquivo do Anki** (no Anki: Exportar › Notas em texto simples). Ele lê os cabeçalhos do Anki: o separador, o
+      HTML, o baralho, as colunas e as colunas de baralho, tipo de nota, etiquetas e guid. Tira o HTML (e lê as
+      entidades, como `&amp;`) e o `[sound:...]`. Um cartão de lacuna (`{{c1::resposta::dica}}`) vira a pergunta com
+      `[...]` (ou a dica) e a resposta. O nome do baralho vem de dentro do arquivo.
+    - **uma planilha (.csv ou .tsv):** ele descobre o separador (`;`, `,` ou tab) e pula a linha de cabeçalho
+      ("Frente;Verso", "Pergunta", "Front"...). Aceita aspas com quebra de linha dentro.
+  - **Conferido com arquivos hostis:**
+    - 8 MB numa aspa aberta, num comentário ou num campo só;
+    - uma lacuna sem fechar com 100 mil `::`;
+    - HTML com comentário, tag ou `[sound:` sem fechar e milhares de aberturas seguidas;
+    - colunas demais (só as 50 primeiras contam);
+    - entidades que não existem e códigos inválidos;
+    - cabeçalhos com nomes herdados do JavaScript (`constructor`, `__proto__`).
+
+    Nenhum caso passou de 2 s, e nada do arquivo vira HTML na página. O teste no Chromium de verdade exporta, baixa
+    e importa de volta os dois formatos, e os cartões voltam iguais. Na versão web também, porque é a mesma página.
+
 ## 0.92.0 — responder antes de virar o cartão e tudo conferido com dados hostis
 
 Você pediu para melhorar ainda mais e deixar perfeito. Mandei dados estranhos de propósito a cada parte do

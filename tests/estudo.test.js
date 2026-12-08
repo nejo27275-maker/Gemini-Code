@@ -697,3 +697,173 @@ test('estudo: a resposta dada antes de virar vai para o tutor só com o cartão 
   assert.match(r, /Antes de virar, ela respondeu "Pariz" \(a comparação automática da página: quase; ela é quem dá a nota\)/);
   assert.doesNotMatch(E.resumoParaIA(E.validarContexto({ nivel: 'medio', aba: 'cartoes', cartao: { frente: 'a', verso: 'b', revelado: true } })), /respondeu/);
 });
+
+// ---------------------------------------------------------------------------
+// v0.93.0: o Anki e as planilhas — exportar um baralho e importar o que eles exportam
+// ---------------------------------------------------------------------------
+const PARA_EXPORTAR = {
+  nome: 'Inglês: verbos',
+  cartoes: [
+    { frente: 'go', verso: 'went\ngone' },
+    { frente: '#1 <b> & "x"', verso: 'a < b' },
+    { frente: '-3 + 5', verso: '=SOMA(A1)' },
+    { frente: "'-ing' é sufixo", verso: '+55; @mail' },
+    { frente: "''x", verso: "'normal" },
+  ],
+};
+const sóTexto = (r) => r.cartoes.map((c) => [c.frente, c.verso]);
+
+test('estudo (v0.93.0): para o Anki — os cabeçalhos, o HTML escapado, a quebra de linha como <br>, e a volta exata', () => {
+  const t = E.paraAnki(PARA_EXPORTAR);
+  assert.equal(t, [
+    '#separator:tab', '#html:true', '#deck:Inglês: verbos', '#columns:Frente\tVerso',
+    'go\twent<br>gone',
+    '"#1 &lt;b&gt; &amp; &quot;x&quot;"\ta &lt; b', // a frente com # vai entre aspas (o Anki leria a linha como comentário)
+    '-3 + 5\t=SOMA(A1)', // o Anki não calcula fórmulas: nada muda
+    "'-ing' é sufixo\t+55; @mail",
+    "''x\t'normal",
+  ].join('\n') + '\n');
+  const volta = E.lerArquivoDeCartoes(t, 'qualquer.txt');
+  assert.equal(volta.formato, 'anki');
+  assert.equal(volta.nome, 'Inglês: verbos', 'o nome do baralho vem junto');
+  assert.deepEqual(sóTexto(volta), PARA_EXPORTAR.cartoes.map((c) => [c.frente, c.verso]));
+  assert.equal(volta.ignoradas, 0);
+  // um baralho vazio, um nome com controles: só o que o validador deixa passar
+  assert.equal(E.paraAnki({ nome: `Vazio${BID}`, cartoes: [] }), '#separator:tab\n#html:true\n#deck:Vazio\n#columns:Frente\tVerso\n');
+  assert.throws(() => E.paraAnki({ cartoes: [] }), /falta o nome do baralho/);
+});
+
+test('estudo (v0.93.0): para planilha — ";", BOM e CRLF, tudo entre aspas, a fórmula neutralizada com um \', e a volta exata', () => {
+  const t = E.paraPlanilha(PARA_EXPORTAR);
+  assert.equal(t.charCodeAt(0), 0xfeff, 'o BOM: o Excel lê os acentos');
+  assert.equal(t.slice(1), [
+    'Frente;Verso',
+    '"go";"went\ngone"',
+    '"#1 <b> & ""x""";"a < b"',
+    `"'-3 + 5";"'=SOMA(A1)"`, // o que a planilha leria como fórmula começa com '
+    `"''-ing' é sufixo";"'+55; @mail"`, // um ' antes de um - também ganha outro, para a volta ser exata
+    `"'''x";"'normal"`,
+  ].join('\r\n') + '\r\n');
+  const volta = E.lerArquivoDeCartoes(t, 'Verbos.csv');
+  assert.equal(volta.formato, 'planilha');
+  assert.deepEqual(sóTexto(volta), PARA_EXPORTAR.cartoes.map((c) => [c.frente, c.verso]));
+  // nenhuma célula exportada começa com o que vira fórmula
+  for (const linha of E.lerTabela(t, ';').slice(1)) for (const celula of linha) assert.doesNotMatch(celula, /^[=+@-]/, celula);
+});
+
+test('estudo (v0.93.0): o arquivo do Anki de verdade — colunas de controle, HTML, lacunas, o baralho e as entidades', () => {
+  const anki = [
+    '#separator:tab', '#html:true', '#guid column:1', '#notetype column:2', '#deck column:3', '#tags column:6',
+    'abc123\tBasic\tInglês::Verbos\t<b>go</b>\twent<br>gone&nbsp;(past)\tverbos',
+    'def456\tCloze\tInglês::Verbos\t{{c1::Paris}} é a capital da {{c2::França::país}}\tFica no rio Sena\t',
+    'ghi789\tBasic\tInglês::Verbos\t<img src="a.jpg">\t[sound:a.mp3]\t',
+    'jkl\tBasic\tInglês::Verbos\t&lt;b&gt; deixa negrito &#233; &#x1F600; &#0; &bogus;\t"tem, vírgula\ne quebra"\t',
+    '<!-- só um comentário -->x\tBasic\tD\t<div>linha 1</div><div>linha 2</div>\t<ul><li>a</li><li>b</li></ul>\t',
+  ].join('\n');
+  const r = E.lerArquivoDeCartoes(anki, 'Inglês.txt');
+  assert.equal(r.formato, 'anki');
+  assert.equal(r.nome, 'Inglês › Verbos', 'o baralho da 1ª linha, com o "::" do Anki trocado');
+  assert.deepEqual(sóTexto(r), [
+    ['go', 'went\ngone (past)'],
+    ['[...] é a capital da [país]', 'Paris é a capital da França\nFica no rio Sena'], // a lacuna: frente esconde, verso mostra e traz o Extra
+    ['<b> deixa negrito é \u{1F600} &bogus;', 'tem, vírgula\ne quebra'], // a tag escrita como texto continua texto
+    ['linha 1\nlinha 2', 'a\nb'],
+  ]);
+  assert.equal(r.ignoradas, 1, 'a nota só com imagem e som (nada de texto) fica de fora, contada');
+  // outros separadores: o nome, o caractere, e sem #html o texto fica como está
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes('#separator:Comma\n#html:false\n"a, b","c ""d"""\nx,<b>y</b>\n', 'a.txt')), [['a, b', 'c "d"'], ['x', '<b>y</b>']]);
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes('#separator:|\nA|B|C\n', 'a.txt')), [['A', 'B']]);
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes('#separator: \nA B\n', 'a.txt')), [['A', 'B']], 'até o espaço como separador');
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes('#deck:1234567890\n#separator:semicolon\nx;y\n', 'a.txt')), [['x', 'y']]);
+  assert.equal(E.lerArquivoDeCartoes('#deck:1234567890\nx\ty\n', 'a.txt').nome, undefined, 'um número é o id do baralho, não o nome');
+  // cabeçalhos estranhos: uma coluna 0, negativa ou enorme não tira nada; um separador que não dá (a aspa) vira o palpite
+  for (const c of ['0', '-1', '999', 'abc', '1.5']) {
+    assert.deepEqual(sóTexto(E.lerArquivoDeCartoes(`#deck column:${c}\n#separator:"\na\tb\n`, 'x')), [['a', 'b']], c);
+  }
+  // um cabeçalho herdado não é um cabeçalho do Anki
+  assert.equal(E.lerArquivoDeCartoes('#constructor:x\n#__proto__:y\na;b\n', 'x.csv').formato, 'planilha');
+});
+
+test('estudo (v0.93.0): a lacuna (cloze) com dica, várias, sem fechar e com chaves; o HTML que vira texto', () => {
+  assert.deepEqual(E.cartaoDeLacunas('{{c1::H}}{{c2::2}}O é a {{c3::água::o quê?}}', ''), { frente: '[...][...]O é a [o quê?]', verso: 'H2O é a água' });
+  assert.deepEqual(E.cartaoDeLacunas('Sem lacuna nenhuma', 'extra'), { frente: 'Sem lacuna nenhuma', verso: 'Sem lacuna nenhuma\nextra' });
+  // sem fechar: fica o texto como está (nunca some), e o tempo é curto mesmo com milhares de "::"
+  const inicio = Date.now();
+  const aberta = E.cartaoDeLacunas(`{{c1::${'a::'.repeat(100000)}`, '');
+  assert.ok(Date.now() - inicio < 1000, 'sem voltar atrás demais');
+  assert.ok(aberta.frente.startsWith('{{c1::a::a::'));
+  assert.equal(E.textoDoHtml('a<br>b<br/>c<BR />d'), 'a\nb\nc\nd');
+  assert.equal(E.textoDoHtml('x < 3 e y > 2'), 'x < 3 e y > 2', 'um sinal de menor solto não é tag');
+  assert.equal(E.textoDoHtml('&amp;lt;'), '&lt;', 'decodifica uma vez só');
+  assert.equal(E.textoDoHtml('&#xD800;&#1114112;&#65;'), 'A', 'código inválido some');
+  assert.equal(E.textoDoHtml({ toString: () => '<b>x</b>' }), '', 'um objeto não vira texto');
+  // HTML hostil (o que faria uma expressão regular voltar atrás sem fim): um comentário, uma tag e um [sound: sem
+  // fechar, e milhares de aberturas seguidas — cada um em pouco tempo, e o texto nunca passa do teto
+  for (const [nome, h] of [
+    ['comentário sem fim', `<!--${'x'.repeat(1e6)}`],
+    ['tag sem fim', `<div ${'a="b" '.repeat(2e5)}`],
+    ['muitas aberturas', '<'.repeat(1e6)],
+    ['muitos comentários', '<!--'.repeat(2e5)],
+    ['som sem fim', `[sound:${'['.repeat(1e6)}`],
+    ['entidades sem fim', '&#'.repeat(5e5)],
+    ['blocos seguidos', '</div><div>'.repeat(1e5)],
+  ]) {
+    const inicio = Date.now();
+    const r = E.textoDoHtml(h);
+    assert.ok(Date.now() - inicio < 500, `${nome}: ${Date.now() - inicio} ms`);
+    assert.ok(r.length <= 64 * 1024, nome);
+  }
+});
+
+test('estudo (v0.93.0): a planilha e o texto — o formato pelo nome e pela 1ª linha, o cabeçalho, as aspas e os limites', () => {
+  // .csv: ";" ou "," pela 1ª linha; o cabeçalho sai; as aspas do Excel; a quebra de linha dentro das aspas fica
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes('frente;verso\n"Brasil";"Brasília"\n"a;b";"diz ""oi""\ne tchau"\n', 'x.csv')), [['Brasil', 'Brasília'], ['a;b', 'diz "oi"\ne tchau']]);
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes('Pergunta,Resposta,Etiqueta\nx,y,z\n', 'x.csv')), [['x', 'y']]);
+  // uma linha só com pergunta conta como de fora; uma linha vazia não conta
+  assert.deepEqual(E.lerArquivoDeCartoes('a;b\nsó a pergunta\n\n', 'x.csv'), { cartoes: [{ frente: 'a', verso: 'b' }], ignoradas: 1, formato: 'planilha' });
+  // .tsv, ou um .txt com tab na 1ª linha: as colunas (a 3ª, das etiquetas, fica de fora)
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes('see\tsaw\ttag1\n', 'lista.txt')), [['see', 'saw']]);
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes('"a\tb"\tc\n', 'x.tsv')), [['a b', 'c']]);
+  // a lista de sempre
+  assert.deepEqual(E.lerArquivoDeCartoes('go ; went\nsem separador\n# comentário\n', 'lista.txt'), { cartoes: [{ frente: 'go', verso: 'went' }], ignoradas: 1, formato: 'texto' });
+  // o ' de uma planilha de outra pessoa: só sai antes do que viraria fórmula
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes("'Cause;porque\n'=1;um\n", 'x.csv')), [["'Cause", 'porque'], ['=1', 'um']]);
+  // controles, largura zero e bidi saem; nada além dos limites
+  assert.deepEqual(sóTexto(E.lerArquivoDeCartoes(`a${BID}b;c${ZW}d\n`, 'x.csv')), [['a b', 'c d']]);
+  assert.equal(E.lerArquivoDeCartoes('a;b\n'.repeat(5000), 'x.csv').cartoes.length, E.LIMITES.importar);
+  const [c] = E.lerArquivoDeCartoes(`${'f'.repeat(5000)};${'v'.repeat(5000)}\n`, 'x.csv').cartoes;
+  assert.deepEqual([c.frente.length, c.verso.length], [E.LIMITES.frente, E.LIMITES.verso]);
+  // entradas estranhas: nada quebra
+  for (const ruim of [null, undefined, 7, {}, [], { toString: () => 'a;b' }]) {
+    const r = E.lerArquivoDeCartoes(ruim, ruim);
+    assert.deepEqual(r.cartoes, [], String(typeof ruim));
+  }
+});
+
+test('estudo (v0.93.0): o leitor de tabela — uma passada só, rápido com 8 MB numa aspa aberta, num comentário ou num campo', () => {
+  assert.deepEqual(E.lerTabela('a;b;', ';'), [['a', 'b', '']]);
+  assert.deepEqual(E.lerTabela('a;b;\nc', ';'), [['a', 'b', ''], ['c']]);
+  assert.deepEqual(E.lerTabela('"x"y;z', ';'), [['xy', 'z']], 'o que vem depois das aspas fechadas entra no campo (como no Excel)');
+  assert.deepEqual(E.lerTabela('"aberta', ';'), [['aberta']]);
+  assert.deepEqual(E.lerTabela('\ufeffa\tb\r\nc\td\r\n', '\t'), [['a', 'b'], ['c', 'd']]);
+  assert.deepEqual(E.lerTabela('a\n#c\nb', ';'), [['a'], ['b']]);
+  assert.equal(E.lerTabela(`x${';'.repeat(80)}`, ';')[0].length, E.MAX_COLUNAS);
+  for (const [nome, t] of [
+    ['aspa aberta', `"${'x'.repeat(8e6)}`],
+    ['comentário', `#${'x'.repeat(8e6)}`],
+    ['campo', `a;${'b'.repeat(8e6)}`],
+    ['aspas dobradas', `x;"${'""'.repeat(2e6)}"`],
+  ]) {
+    const inicio = Date.now();
+    E.lerArquivoDeCartoes(t, 'x.csv');
+    assert.ok(Date.now() - inicio < 2000, `${nome}: ${Date.now() - inicio} ms`);
+  }
+});
+
+test('estudo (v0.93.0): o nome do arquivo baixado é o do baralho, só letras, números e "-" (nunca um caminho)', () => {
+  assert.equal(E.nomeDeArquivo('Inglês: verbos irregulares'), 'ingles-verbos-irregulares');
+  assert.equal(E.nomeDeArquivo('../../etc/passwd'), 'etc-passwd');
+  assert.equal(E.nomeDeArquivo(`C${BID}#${ZW} básico`), 'c-basico');
+  assert.equal(E.nomeDeArquivo('x'.repeat(200)).length, 40);
+  for (const vazio of ['', '***', null, {}, '̀']) assert.equal(E.nomeDeArquivo(vazio), 'baralho');
+});

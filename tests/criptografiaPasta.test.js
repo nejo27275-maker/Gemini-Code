@@ -69,9 +69,13 @@ test('snapshot GCCRYPT inclui exatamente os arquivos commitados no HEAD do branc
   fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
   const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
   try {
-    git('init', '-q', '-b', 'branch-protegido');
+    // v0.93.0: sem "init -b" (só existe a partir do Git 2.28) e sem a assinatura de commit do Git desta máquina (um
+    // gpg que não responde falhava o commit): o teste roda igual em qualquer Git
+    git('init', '-q');
+    git('symbolic-ref', 'HEAD', 'refs/heads/branch-protegido');
     git('config', 'user.name', 'GCCRYPT Tests');
     git('config', 'user.email', 'gccrypt-tests@example.invalid');
+    git('config', 'commit.gpgsign', 'false');
     fs.writeFileSync(path.join(repo, 'README.md'), 'Conteúdo privado do branch');
     fs.writeFileSync(path.join(repo, 'src', 'app.js'), 'module.exports = 42;\n');
     fs.writeFileSync(path.join(repo, 'script.sh'), '#!/bin/sh\necho protegido\n');
@@ -99,6 +103,12 @@ test('snapshot GCCRYPT inclui exatamente os arquivos commitados no HEAD do branc
     if (process.platform !== 'win32') {
       assert.notEqual(fs.statSync(path.join(destino, 'script.sh')).mode & 0o111, 0);
     }
+    // com o HEAD solto: o cofre sai igual, com "(detached HEAD)" no lugar do nome do branch
+    git('checkout', '-q', '--detach');
+    const solto = vault.criptografarBranch(repo, path.join(base, 'solto.gccbranchvault'), SENHA);
+    assert.equal(solto.branch, '(detached HEAD)');
+    assert.equal(solto.commit, commit);
+    assert.equal(solto.arquivos, 3);
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
