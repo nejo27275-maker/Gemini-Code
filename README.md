@@ -112,6 +112,23 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Tudo conferido de verdade, desfazer a nota e o conselho de novo — v0.90.0
+
+- **Cada função foi testada com erros de propósito:** a ajuda de cada comando, cada `/comando` do chat, 77 mil pedidos
+  às rotas do site e cerca de 96 mil chamadas às ferramentas da IA com argumentos errados (com a pessoa dizendo "não"
+  e como rotina sem ninguém). Nada travou; as mensagens confusas viraram claras.
+- **A ajuda certa:** `gemini-code COMANDO --help` mostra a ajuda dele e não roda nada; um comando que não existe sai com
+  erro e sugere o mais parecido ("Você quis dizer: gemini-code conselho?"). No chat, um `/comando` errado não vai para
+  a IA.
+- **As ferramentas da IA:** um argumento do tipo errado é recusado antes de rodar, com o campo e o tipo certo; no
+  `adb`, o que falta é dito antes da confirmação.
+- **Modo de estudo:** **Desfazer a última nota** (ou Ctrl+Z), uma por vez; num cartão novo, as três notas sempre dão
+  datas diferentes (hoje, amanhã, 2 dias).
+- **Conselho — "Avaliar de novo com as mudanças":** o botão embaixo do veredito (ou `/conselho de novo` no terminal)
+  traz as mudanças sugeridas e as perguntas do conselho. Um conselho novo avalia do zero, e a nota de antes aparece ao
+  lado ("5 de 10 → agora: 7 de 10"), com o lembrete de que a nota subir não prova que vai dar certo.
+- Detalhes: `CHANGELOG.md`, `docs/CONSELHO.md` e `docs/ESTUDO.md`.
+
 ## O Conselho: a sua ideia é boa de verdade? — v0.89.0
 
 ```bash
@@ -172,7 +189,9 @@ gemini-code estudo aliado                    # o aliado "professor"
   - Liga pelo botão com o chapéu no chat do site, por `/estudo enem Física` no chat do terminal, ou pelo aliado
     "professor".
 - **Cartões que voltam no dia certo:** revisão espaçada (as caixas de Leitner: 1, 2, 4, 8, 16 e 32 dias), até 20 novos
-  por dia, com atalhos de teclado. Escreva, cole vários de uma vez, importe um .csv ou peça ao tutor.
+  por dia, com atalhos de teclado. As três notas sempre dão datas diferentes (de novo hoje, amanhã ou mais dias), e
+  **Desfazer a última nota** (ou Ctrl+Z) volta uma nota por vez. Escreva, cole vários de uma vez, importe um .csv ou
+  peça ao tutor.
 - **Quiz:** dos seus próprios cartões (sem IA) ou feito pelo tutor, corrigido na hora com a explicação.
 - **Foco (pomodoro):** 25 e 5 minutos por padrão, pelo relógio do aparelho (recarregar não perde o lugar).
 - **Progresso e o plano até a prova:** dias seguidos, minutos de foco, cartões dominados e um plano dia a dia com as

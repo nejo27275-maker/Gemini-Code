@@ -201,7 +201,7 @@ test('/conselho no chat: pergunta o objetivo, o que a pessoa tem e para quem é 
   assert.ok(enviado.includes('Pessoa: quero vender marmitas fit no meu bairro') && enviado.includes('Assistente: Boa! Conte para quem você venderia.'), 'a conversa vai junto, como dado');
   for (const fora of ['SEGREDO-DO-HOOK', 'RESULTADO-DA-FERRAMENTA', 'VEREDITO-ANTIGO', 'senhaFalsa']) assert.ok(!JSON.stringify(ia.pedidos).includes(fora), `${fora} não vai para o conselho`);
   assert.ok(textos.includes('Conselho: 🧪 Teste antes de investir'));
-  assert.equal(textos[textos.length - 1], '(o veredito ficou na conversa: pode perguntar sobre ele)');
+  assert.equal(textos[textos.length - 1], '(o veredito ficou na conversa: pode perguntar sobre ele; /conselho de novo avalia com as mudanças)');
 
   // o veredito entra na conversa: a fala "Conselho: <ideia>" (o resto atrás da marca) e o Markdown do site
   assert.equal(r.history.length, anterior.length + 2);
@@ -269,4 +269,67 @@ test('/conselho no chat: com opções não pergunta nada; a ajuda, a conversa en
   const r5 = await C.noChat(`/conselho ${IDEIA} --objetivo negocio`, { avaliar: async () => { throw Object.assign(new Error(`quota acabou${ESC}]52;c;x`), { status: 429 }); }, escrever: (l) => erro.push(l) });
   assert.deepEqual(r5, {});
   assert.deepEqual(erro, [{ nivel: 'erro', texto: 'Erro no conselho: quota acabou]52;c;x' }], 'o texto do erro sai sem os controles do terminal');
+});
+
+test('/conselho de novo (v0.90.0): escolhe as mudanças e responde às perguntas; um conselho novo do zero, com a nota de antes ao lado; sem o veredito na conversa, nada vai', async () => {
+  assert.deepEqual(C.interpretarNoChat('/conselho de novo'), { deNovo: true });
+  assert.deepEqual(C.interpretarNoChat('/conselho  De   Novo '), { deNovo: true });
+  assert.equal(C.interpretarNoChat('/conselho de novo vender bolo na feira do bairro aos domingos').ideia, 'de novo vender bolo na feira do bairro aos domingos', 'com mais texto, é uma ideia');
+  assert.match(C.interpretarNoChat('/conselho ajuda').linhas.map((l) => l.texto).join('\n'), /\/conselho de novo: avalia de novo com as mudanças/);
+
+  const ia1 = comIaDeMentira({ nota: 5, veredito: 'testar-antes' });
+  const r1 = await C.noChat(`/conselho ${IDEIA} --objetivo negocio`, { avaliar: ia1.avaliar, escrever: () => {}, perguntar: nunca });
+  const md1 = r1.history.at(-1).parts[0].text;
+  assert.deepEqual({ ...r1.memoria, pedido: r1.memoria.pedido.objetivo }, { ideia: IDEIA, pedido: 'negocio', nota: 5, veredito: 'testar-antes', md: md1, mudancas: ['começar com uma academia'], perguntas: ['qual o preço?'] });
+
+  // sem a memória, ou com o veredito fora desta conversa: nada vai (e nada é perguntado)
+  for (const [history, anterior] of [[r1.history, null], [[], r1.memoria], [r1.history.slice(0, -1), r1.memoria], [r1.history, { ...r1.memoria, md: 'outro texto' }]]) {
+    const avisos = [];
+    assert.deepEqual(await C.noChat('/conselho de novo', { history, anterior, avaliar: nunca, perguntar: nunca, escrever: (l) => avisos.push(l.texto) }), {});
+    assert.deepEqual(avisos, ['Não há um veredito do conselho nesta conversa para avaliar de novo: use /conselho A IDEIA.']);
+  }
+  // um veredito sem mudanças nem perguntas
+  const semNada = [];
+  assert.deepEqual(await C.noChat('/conselho de novo', { history: r1.history, anterior: { ...r1.memoria, mudancas: [], perguntas: [] }, avaliar: nunca, perguntar: nunca, escrever: (l) => semNada.push(l.texto) }), {});
+  assert.match(semNada[0], /O último veredito não deixou mudanças nem perguntas/);
+  // tudo de fora e nada respondido: a ideia é a mesma, e o conselho não é chamado
+  const iguais = [];
+  const fila0 = ['n', ''];
+  assert.deepEqual(await C.noChat('/conselho de novo', { history: r1.history, anterior: r1.memoria, avaliar: nunca, perguntar: async () => fila0.shift(), escrever: (l) => iguais.push(l.texto) }), {});
+  assert.match(iguais.at(-1), /A ideia ficou igual à de antes/);
+
+  // a mudança entra (Enter) e a pergunta é respondida (uma chave colada pede de novo, e não vai)
+  const ia2 = comIaDeMentira({ nota: 7, veredito: 'vale' });
+  const perguntas = [];
+  const fila = ['', `custa ${URI_FALSA}`, 'R$ 25'];
+  const linhas = [];
+  const r2 = await C.noChat('/conselho de novo', { history: r1.history, anterior: r1.memoria, avaliar: ia2.avaliar, escrever: (l) => linhas.push(l.texto), perguntar: async (t) => { perguntas.push(t); return fila.shift(); } });
+  assert.deepEqual(perguntas, ['  Incluir "começar com uma academia"? (S/n): ', '  qual o preço? ', '  qual o preço? ']);
+  assert.ok(linhas.includes('Isso parece uma chave (uma senha, um token): ela iria para a IA. Escreva sem a chave.'));
+  const ideiaNova = N.ideiaComMudancas({ ideia: IDEIA, mudancas: ['começar com uma academia'], perguntas: ['qual o preço?'], respostas: ['R$ 25'] }).texto;
+  const conselheiros = ia2.pedidos.filter((o) => o.respostaJson !== N.ESQUEMA_RELATOR);
+  assert.equal(conselheiros.length, 5);
+  for (const o of conselheiros) {
+    const enviado = JSON.stringify(o.history);
+    assert.ok(o.history[0].parts[0].text.includes(`⟦${ideiaNova}⟧`), 'a ideia nova vai como dado');
+    assert.ok(enviado.includes('O objetivo da pessoa: ganhar dinheiro'), 'o mesmo objetivo de antes');
+    assert.ok(!enviado.includes('Nota do conselho') && !enviado.includes('Antes das mudanças'), 'nenhum conselheiro vê o veredito nem a nota de antes');
+  }
+  assert.ok(!JSON.stringify(ia2.pedidos).includes('senhaFalsa'), 'a chave colada não vai');
+  assert.ok(linhas.includes('Antes das mudanças: 5 de 10 (🧪 Teste antes de investir) → agora: 7 de 10 (+2)'));
+  assert.ok(linhas.some((t) => /a nota subir não prova que vai dar certo/.test(t)));
+  assert.equal(r2.history.length, r1.history.length + 2);
+  assert.equal(r2.history.at(-2).parts[0].text, N.falaDaPessoa(ideiaNova, r1.memoria.pedido));
+  assert.match(r2.history.at(-1).parts[0].text, /\*\*Antes das mudanças:\*\* 5 de 10/);
+  assert.equal(r2.memoria.nota, 7);
+  assert.equal(r2.memoria.md, r2.history.at(-1).parts[0].text, 'a memória nova é a deste veredito');
+
+  // Ctrl+C no meio das perguntas: nada vai
+  const ctrl = new AbortController();
+  const canc = [];
+  assert.deepEqual(await C.noChat('/conselho de novo', { history: r2.history, anterior: r2.memoria, signal: ctrl.signal, avaliar: nunca, escrever: (l) => canc.push(l.texto), perguntar: async () => { ctrl.abort(); return ''; } }), {});
+  assert.ok(canc.includes('(conselho cancelado: nada foi enviado)'));
+  // a conversa encerrada: também não
+  const encerrada = [...r2.history, { role: 'model', parts: [{ text: `Chega.${seguranca.MARCA_ENCERRAR}` }] }];
+  assert.deepEqual(await C.noChat('/conselho de novo', { history: encerrada, anterior: r2.memoria, avaliar: nunca, perguntar: nunca, escrever: () => {} }), {});
 });

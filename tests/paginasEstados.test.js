@@ -229,6 +229,17 @@ const ESTADOS = [
     await ses.esperar('Boolean(document.querySelector(".msg-agente .conteudo table"))');
     await ses.js(`document.querySelector('.msg-agente .md-tabela').scrollIntoView({ block: 'center' })`);
   }],
+  // v0.90.0: "Avaliar de novo com as mudanças": o diálogo com as mudanças na ideia e as perguntas, cada uma com o seu campo
+  ['/chat', 'avaliar de novo com as mudanças', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-conselho'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(IDEIA_CONSELHO)}; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    await ses.esperar('Boolean(document.querySelector(".conselho-de-novo button")) && !document.querySelector(".conselho-de-novo button").disabled');
+    await ses.js(clicar('.conselho-de-novo button'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open] #conselho-resposta-0"))');
+    await ses.js("document.getElementById('conselho-resposta-0').value = 'R$ 25 a marmita'");
+  }],
   ['/automacoes', 'os modelos', async (ses) => { await ses.js(clicar('#btn-nova')); await ses.esperar('Boolean(document.querySelector("#dlg-nova[open]"))'); }],
   ['/automacoes', 'um modelo aberto com um nó escolhido', async (ses) => {
     await ses.js(clicar('#btn-nova'));

@@ -449,3 +449,31 @@ test('chat no terminal: /conselho pergunta o objetivo, o que a pessoa tem e para
   chat.escrever('\x04');
   assert.equal(await chat.esperarSair(5000), true);
 });
+
+test('chat no terminal: um /comando que não existe não vai para a IA (sugere o parecido); /, /imagem sozinho e /ajuda ajudam; um caminho vai (v0.90.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta);
+  let pos = await chat.esperar(/você> /, 20000);
+  for (const [linha, re] of [
+    ['/xyz', /Comando desconhecido: \/xyz\. Todos os comandos: \/help\n[\s\S]*você> /],
+    ['/estudoo física', /Comando desconhecido: \/estudoo\. Você quis dizer: \/estudo\? Todos os comandos: \/help\n[\s\S]*você> /],
+    ['/conselh uma ideia', /Você quis dizer: \/conselho\?[\s\S]*você> /],
+    ['/', /Digite \/help para ver os comandos do chat\.\n[\s\S]*você> /],
+    ['/imagem', /Uso: \/imagem ARQUIVO \[pergunta\][\s\S]*você> /],
+    ['/ajuda', /Comandos disponíveis no chat:[\s\S]*\/help \(ou \/ajuda\)[\s\S]*você> /],
+  ]) {
+    chat.escrever(`${linha}\r`);
+    pos = await chat.esperar(re, 10000, pos);
+  }
+  assert.deepEqual(modelo.eventos, [], 'nada disso chamou o modelo');
+  // um comando seu (.md) com nome parecido também é sugerido; um caminho de arquivo vai para a IA como mensagem
+  const cmds = path.join(chat.projeto, '.gemini-code', 'commands');
+  fs.mkdirSync(cmds, { recursive: true });
+  fs.writeFileSync(path.join(cmds, 'revisar-codigo.md'), 'Revise: $ARGUMENTS');
+  chat.escrever('/revisar-codig a.js\r');
+  pos = await chat.esperar(/Você quis dizer: \/revisar-codigo\?[\s\S]*você> /, 10000, pos);
+  chat.escrever('/etc/hosts o que é isto?\r');
+  await chat.esperar(/palavra 1 /, 15000, pos);
+  assert.deepEqual(modelo.eventos.slice(0, 1), ['texto: /etc/hosts o que é isto?']);
+  chat.escrever('\x03');
+});

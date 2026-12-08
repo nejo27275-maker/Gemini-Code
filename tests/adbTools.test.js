@@ -293,3 +293,34 @@ test('regras do adb escritas como o comando: "adb(tecla *)" libera as teclas e s
   config.saveConfig({ permissoes: { permitir: ['adb(reiniciar*)'], negar: [] } });
   assert.equal(await run({ acao: 'reiniciar' }, nao), 'Ação de adb cancelada pelo usuário.', 'sensível pergunta mesmo com "permitir"');
 });
+
+test('v0.90.0: o que falta ou não serve é dito ANTES da confirmação (ela mostrava "parear com undefined")', async () => {
+  const casos = [
+    [{ acao: 'parear' }, /informe "codigo" com os 6 dígitos/],
+    [{ acao: 'parear', codigo: '123456' }, /informe "alvo" como ip:porta DE PAREAMENTO/],
+    [{ acao: 'conectar' }, /informe "alvo" com o ip do aparelho/],
+    [{ acao: 'abrir_app' }, /informe "app": o nome/],
+    [{ acao: 'fechar_app' }, /informe "app" \(o nome/],
+    [{ acao: 'desinstalar' }, /informe "app"\./],
+    [{ acao: 'limpar' }, /informe "app"\./],
+    [{ acao: 'instalar', arquivo: 'nao-e-apk.txt' }, /informe "arquivo" com um \.apk/],
+    [{ acao: 'tecla', tecla: 'constructor' }, /tecla "constructor" desconhecida/],
+    [{ acao: 'tecla', tecla: '__proto__' }, /tecla "__proto__" desconhecida/],
+    [{ acao: 'digitar' }, /informe "texto"/],
+    [{ acao: 'config', espaco: 'outro', chave: 'x' }, /"espaco" deve ser system, secure ou global/],
+    [{ acao: 'shell' }, /informe "comando"/],
+    [{ acao: 'tocar' }, /"x" precisa ser um número inteiro/],
+    [{ acao: 'deslizar', x: 1, y: 2 }, /"x2" precisa ser um número inteiro/],
+    [{ acao: 'abrir_link', link: 'javascript:alert(1)' }, /http:\/\/ ou https:\/\//],
+  ];
+  for (const [args, esperado] of casos) {
+    fs.writeFileSync(LOG, '');
+    const r = await run(args, proibido);
+    assert.match(r, esperado, JSON.stringify(args));
+    assert.equal(chamadas().length, 0, `${JSON.stringify(args)}: nada chega ao adb`);
+  }
+  // com tudo certo, continua perguntando como antes
+  let perguntou = '';
+  await run({ acao: 'parear', alvo: '192.168.0.5:37000', codigo: '123456' }, async (q) => { perguntou = q; return 'n'; });
+  assert.match(perguntou, /parear com 192\.168\.0\.5:37000/);
+});

@@ -1,3 +1,56 @@
+## 0.90.0 — tudo conferido de verdade, desfazer a nota e o conselho de novo
+
+Você pediu para ver todas as funções e deixar tudo perfeito. Rodei cada comando, cada comando de barra do chat, cada
+rota do site e cada ferramenta da IA com respostas erradas de propósito, e consertei o que apareceu. E vieram duas
+coisas novas: desfazer a nota no modo de estudo e avaliar a ideia de novo com as mudanças que o conselho sugeriu.
+
+- **O que foi testado de verdade (e continua nos testes):**
+  - a ajuda de cada comando do `gemini-code`, cada `/comando` do chat e os subcomandos numa pasta de usuário vazia;
+  - 77 mil pedidos às rotas do site do celular, com corpos estranhos (listas, números, textos enormes, campos
+    trocados);
+  - cerca de 96 mil chamadas às ferramentas da IA com argumentos errados (tipos trocados, campos faltando, valores
+    absurdos), metade com a pessoa respondendo "não" e metade como rotina sem ninguém. Nenhuma travou nem derrubou o
+    processo; as mensagens confusas viraram claras.
+- **A ajuda e os comandos do terminal:**
+  - `gemini-code COMANDO --help` (ou `-h`, ou `gemini-code help COMANDO`) mostra a ajuda do comando e não faz mais
+    nada. Antes, `sub --help` e `ciencia --help` mandavam "--help" para a IA, `chat --help` abria o chat e `genait
+    --help` criava um checkpoint;
+  - os apelidos levam ao comando certo (`council` é `conselho`, `music` é `musica`, `keys` é `chaves`...);
+  - um comando que não existe sai com erro (os scripts percebem) e sugere o mais parecido: "Você quis dizer: gemini-code
+    conselho?";
+  - no chat, um `/comando` que não existe não vai mais para a IA como mensagem (gastava uma chamada): aparece "Comando
+    desconhecido" com a sugestão. Um caminho como `/etc/hosts o que é isto?` ainda vai. `/ajuda` é o mesmo que
+    `/help`, e `/imagem` sozinho mostra como usar;
+  - `media music` e `media sound` com uma opção (`--segundos 2`) explicam que a duração vai na descrição, em vez de
+    criar uma pasta chamada "--segundos";
+  - os seus comandos em `.gemini-code/commands` com o nome de um comando do chat (de `/nova` a `/conselho`) não
+    aparecem mais na lista, porque nunca rodariam;
+  - `reversa info arquivo` diz que "info" não é uma ação; `automacao lista` e `aliados lista` funcionam; o `/custo` diz
+    "Chamadas à IA na nuvem" (não só ao Gemini).
+- **As ferramentas da IA:**
+  - um campo de texto ou número que chega como objeto, true/false ou lista não roda a ferramenta. A IA lê qual campo e
+    o tipo certo, em vez de "ação desconhecida: [object Object]" ou do erro cru do Node. Um campo `..._json` que chega
+    como objeto vira o JSON dele;
+  - um comando com o caractere nulo (`\0`) é recusado com uma mensagem clara;
+  - no `adb`, o que falta ou não serve (o código de pareamento, o endereço, o app, a tecla, as coordenadas) é dito
+    ANTES da confirmação. Ela chegava a perguntar "parear com undefined?".
+- **Modo de estudo:**
+  - **Desfazer a última nota** (o botão ou Ctrl+Z) volta uma nota por vez, até o começo da revisão. O cartão volta
+    para a agenda de antes, a conta do dia perde o que a nota somou, e o cartão aparece de novo para você escolher
+    outra nota;
+  - num cartão novo, as três notas sempre dão datas diferentes: de novo hoje, amanhã ou em 2 dias. Cada botão mostra
+    quando o cartão volta com aquela nota.
+- **O Conselho: "Avaliar de novo com as mudanças":**
+  - embaixo do último veredito, no site e na versão web, o botão abre a janela com as mudanças sugeridas no fim da
+    ideia (tire as que não quiser) e as perguntas do conselho, cada uma com um campo de resposta. No terminal:
+    `/conselho de novo`;
+  - um conselho novo avalia do zero, sem ver o veredito de antes. O resultado mostra a nota de antes ao lado: "5 de 10
+    → agora: 7 de 10 (+2)";
+  - com honestidade: quando a nota sobe, o veredito lembra que as mudanças vieram do próprio conselho (a mesma IA), e
+    que a nota subir não prova que vai dar certo. O teste continua sendo o que decide;
+  - a nota de antes é a que o código calculou, nunca um texto da conversa, e só aparece com o mesmo objetivo e
+    enquanto aquele veredito ainda está na conversa. A ideia igual à de antes não é avaliada de novo.
+
 ## 0.89.0 — o Conselho: a sua ideia é boa de verdade?
 
 Você pediu um conselho que veja se a ideia é boa de verdade. Agora cinco conselheiros avaliam a ideia, cada um por um

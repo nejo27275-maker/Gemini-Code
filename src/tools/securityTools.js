@@ -14,6 +14,8 @@ const declarations = [{
 
 async function execute(name, args = {}, deps = {}) {
   if (name !== 'security_scan') throw new Error('Ferramenta de segurança desconhecida: ' + name);
+  // v0.90.0: só um caminho em texto (um número virava o erro cru do Node, "paths[0] must be of type string")
+  if (args.pasta !== undefined && args.pasta !== null && typeof args.pasta !== 'string') return 'Erro: "pasta" deve ser o caminho de uma pasta (texto).';
   const root = args.pasta || process.cwd();
   try {
     const s = secrets.scanSecrets(root);

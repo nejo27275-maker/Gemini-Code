@@ -79,6 +79,13 @@ async function tecla(nav, key) {
   await nav.enviar('Input.dispatchKeyEvent', escrito ? { type: 'keyDown', ...base, text: escrito } : { type: 'rawKeyDown', ...base });
   await nav.enviar('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
 }
+/** Ctrl + uma letra (o Ctrl+Z): o modificador 2 do DevTools é o Ctrl. */
+async function comCtrl(nav, key) {
+  const n = key.toUpperCase().charCodeAt(0);
+  const base = { key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: n, nativeVirtualKeyCode: n, modifiers: 2 };
+  await nav.enviar('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+  await nav.enviar('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+}
 async function recarregar(nav) {
   await js(nav, 'window.__antes = true');
   await nav.eEsperar(() => nav.enviar('Page.reload', {}));
@@ -155,7 +162,8 @@ test('estudo no navegador: criar e colar, revisar pelo teclado (a agenda de cada
     await esperar(nav, '!document.getElementById("rev-notas").hidden');
     if (i === 0) {
       assert.equal(await texto(nav, 'rev-rotulo'), 'Pergunta · cartão novo');
-      assert.deepEqual(await js(nav, '[...document.querySelectorAll("#rev-notas .nota-quando")].map((x) => x.textContent)'), ['de novo hoje', 'amanhã', 'amanhã']);
+      assert.deepEqual(await js(nav, '[...document.querySelectorAll("#rev-notas .nota-quando")].map((x) => x.textContent)'), ['de novo hoje', 'amanhã', 'em 2 dias'],
+        'num cartão novo, as três notas dão datas diferentes');
     }
     if (i === 4) assert.equal(await js(nav, 'document.querySelector("#btn-acertei .nota-quando").textContent'), 'em 2 dias', 'errado hoje, ele está na caixa 1: acertar leva para a de 2 dias');
     await tecla(nav, nota);
@@ -165,10 +173,10 @@ test('estudo no navegador: criar e colar, revisar pelo teclado (a agenda de cada
     'o errado que depois você acertou não volta hoje');
   let e = await estado(nav);
   assert.deepEqual(agenda(e.baralhos[0]), [
-    { frente: 'França', caixa: 1, proxima: dia(1), acertos: 1, erros: 0 },
+    { frente: 'França', caixa: 2, proxima: dia(2), acertos: 1, erros: 0 },
     { frente: 'Itália', caixa: 2, proxima: dia(2), acertos: 1, erros: 1 },
     { frente: 'Japão', caixa: 1, proxima: dia(1), acertos: 1, erros: 0 },
-    { frente: 'Alemanha', caixa: 1, proxima: dia(1), acertos: 1, erros: 0 },
+    { frente: 'Alemanha', caixa: 2, proxima: dia(2), acertos: 1, erros: 0 },
   ]);
   assert.deepEqual(e.dias[hoje()], { cartoes: 5, acertos: 4, foco: 0, quizzes: 0, novos: 4 });
 
@@ -211,6 +219,96 @@ test('estudo no navegador: criar e colar, revisar pelo teclado (a agenda de cada
   assert.deepEqual(agenda((await estado(nav)).baralhos[0]), agenda(e.baralhos[0]));
   assert.equal(await texto(nav, 'hoje-resumo'), `Tudo revisado! O próximo cartão volta ${N.diaCurto(dia(2))} (em 2 dias). Hoje: 6 cartões revisados. 1 dia seguido estudando.`,
     'a revisão do dia 2 conta naquele dia; hoje ficam as 5 respostas e a do treino');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('estudo no navegador: desfazer a última nota (o botão e o Ctrl+Z), uma por vez, também depois do fim da revisão', { skip: pular, timeout: 180000 }, async (t) => {
+  const s = await subir(t);
+  const nav = await abrir(s.endereco('/estudo'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'Boolean(window.__estudo)');
+  await js(nav, `window.__estudo.usar(${JSON.stringify(CAPITAIS)})`);
+  const inicio = agenda((await estado(nav)).baralhos[0]);
+  const virarENotar = async (frente, nota) => {
+    await esperar(nav, `document.getElementById("rev-frente").textContent === ${q(frente)} && !document.getElementById("btn-virar").hidden`);
+    await tecla(nav, ' ');
+    await esperar(nav, '!document.getElementById("rev-notas").hidden');
+    await tecla(nav, nota);
+  };
+  const naResposta = (frente) => esperar(nav, `document.getElementById("rev-frente").textContent === ${q(frente)} && !document.getElementById("rev-notas").hidden && document.getElementById("btn-virar").hidden`);
+
+  await clicar(nav, 'btn-revisar-tudo');
+  await esperar(nav, '!document.getElementById("vista-revisao").hidden');
+  assert.equal(await oculto(nav, 'btn-desfazer-nota'), true, 'nada para desfazer ainda');
+  // "errei" na França: ela volta no fim (1 de 4 vira 2 de 5); desfazer volta para ela, com a resposta, e a fila de antes
+  await virarENotar('França', '1');
+  await esperar(nav, 'document.getElementById("rev-frente").textContent === "Itália"');
+  assert.equal(await texto(nav, 'rev-progresso'), '2 de 5');
+  assert.equal(await oculto(nav, 'btn-desfazer-nota'), false);
+  await clicar(nav, 'btn-desfazer-nota');
+  await naResposta('França');
+  assert.equal(await texto(nav, 'rev-progresso'), '1 de 4', 'a França que voltava para o fim sai da fila');
+  assert.equal(await texto(nav, 'anuncio'), 'Desfiz a nota de "França". Escolha de novo.');
+  assert.equal(await oculto(nav, 'btn-desfazer-nota'), true, 'só havia uma nota');
+  let e = await estado(nav);
+  assert.deepEqual(agenda(e.baralhos[0]), inicio, 'a agenda de antes');
+  assert.equal(e.baralhos[0].cartoes[0].visto, undefined);
+  assert.equal(e.dias[hoje()], undefined, 'o dia que só tinha essa nota some (a sequência volta a zero)');
+  // outra nota no lugar; "difícil" na Itália e o Ctrl+Z
+  await tecla(nav, '3');
+  await virarENotar('Itália', '2');
+  await esperar(nav, 'document.getElementById("rev-frente").textContent === "Japão"');
+  await comCtrl(nav, 'z');
+  await naResposta('Itália');
+  e = await estado(nav);
+  assert.deepEqual(agenda(e.baralhos[0]).map((c) => [c.frente, c.caixa, c.proxima]), [['França', 2, dia(2)], ['Itália', 0, hoje()], ['Japão', 0, hoje()], ['Alemanha', 0, hoje()]]);
+  assert.deepEqual(e.dias[hoje()], { cartoes: 1, acertos: 1, foco: 0, quizzes: 0, novos: 1 }, 'só a nota da França');
+  // até o fim: o último "errei" volta no fim e o "Desfazer" do fim traz a revisão de volta nele
+  await tecla(nav, '3');
+  await virarENotar('Japão', '3');
+  await virarENotar('Alemanha', '1');
+  await virarENotar('Alemanha', '1');
+  await esperar(nav, 'document.getElementById("rev-frente").textContent === "Alemanha" && document.getElementById("rev-progresso").textContent === "6 de 6"');
+  await virarENotar('Alemanha', '3');
+  await esperar(nav, '!document.getElementById("vista-fim-revisao").hidden');
+  assert.match(await texto(nav, 'fim-rev-texto'), /^Você revisou 4 cartões \(6 respostas, contando os que voltaram\): 4 acertos e 2 erros\./);
+  assert.equal(await oculto(nav, 'btn-fim-rev-desfazer'), false);
+  await clicar(nav, 'btn-fim-rev-desfazer');
+  await naResposta('Alemanha');
+  assert.equal(await oculto(nav, 'vista-fim-revisao'), true);
+  assert.equal(await texto(nav, 'rev-progresso'), '6 de 6');
+  e = await estado(nav);
+  assert.deepEqual(agenda(e.baralhos[0])[3], { frente: 'Alemanha', caixa: 1, proxima: hoje(), acertos: 0, erros: 2 }, 'errada duas vezes, como antes da última nota');
+  assert.deepEqual(e.dias[hoje()], { cartoes: 5, acertos: 3, foco: 0, quizzes: 0, novos: 4 });
+  // mais um Ctrl+Z: a segunda "errei" da Alemanha também sai (e a volta que ela tinha posto no fim)
+  await comCtrl(nav, 'z');
+  await naResposta('Alemanha');
+  assert.equal(await texto(nav, 'rev-progresso'), '5 de 5');
+  e = await estado(nav);
+  assert.deepEqual(agenda(e.baralhos[0])[3], { frente: 'Alemanha', caixa: 1, proxima: hoje(), acertos: 0, erros: 1 });
+  assert.deepEqual(e.dias[hoje()], { cartoes: 4, acertos: 3, foco: 0, quizzes: 0, novos: 4 });
+  // "difícil" agora termina a revisão; num campo, o Ctrl+Z é do campo (a nota fica)
+  await tecla(nav, '2');
+  await esperar(nav, '!document.getElementById("vista-fim-revisao").hidden');
+  assert.match(await texto(nav, 'fim-rev-texto'), /^Você revisou 4 cartões \(5 respostas, contando os que voltaram\): 4 acertos e 1 erro\. O próximo volta amanhã\./);
+  await js(nav, '(() => { const c = document.createElement("input"); c.id = "campo-teste"; c.setAttribute("aria-label", "teste"); document.getElementById("vista-fim-revisao").append(c); c.focus(); })()');
+  await comCtrl(nav, 'z');
+  assert.equal(await oculto(nav, 'vista-fim-revisao'), false, 'o Ctrl+Z num campo é do campo: a nota fica');
+  await js(nav, 'document.getElementById("campo-teste").remove()');
+  // "Voltar aos baralhos" encerra: não há mais o que desfazer, e recarregar mostra o mesmo
+  await clicar(nav, 'btn-fim-rev-ok');
+  await comCtrl(nav, 'z');
+  assert.equal(await oculto(nav, 'vista-lista'), false);
+  e = await estado(nav);
+  assert.deepEqual(agenda(e.baralhos[0]), [
+    { frente: 'França', caixa: 2, proxima: dia(2), acertos: 1, erros: 0 },
+    { frente: 'Itália', caixa: 2, proxima: dia(2), acertos: 1, erros: 0 },
+    { frente: 'Japão', caixa: 2, proxima: dia(2), acertos: 1, erros: 0 },
+    { frente: 'Alemanha', caixa: 1, proxima: dia(1), acertos: 1, erros: 1 },
+  ]);
+  await recarregar(nav);
+  assert.deepEqual(agenda((await estado(nav)).baralhos[0]), agenda(e.baralhos[0]));
+  assert.deepEqual((await estado(nav)).dias, e.dias);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 

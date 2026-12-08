@@ -75,7 +75,8 @@ async function executar(args = [], deps = {}) {
       case 'help':
       case '--help':
         return ok(...AJUDA.map((t) => L('texto', t)));
-      case 'listar': {
+      case 'listar':
+      case 'lista': {
         const lista = store.listar();
         if (!lista.length) return ok(L('texto', 'Nenhuma automação ainda.'), L('dim', 'Comece por um modelo: gemini-code automacao modelos'));
         return ok(...lista.map((x) => L(x.ativo ? 'ok' : 'texto', `${x.ativo ? '●' : '○'} ${x.id}: ${x.nome} — ${F.textoDoGatilho(x.gatilho)} (${x.nos.length} ${x.nos.length === 1 ? 'nó' : 'nós'}${x.ativo ? ', ativa' : ''})`)));

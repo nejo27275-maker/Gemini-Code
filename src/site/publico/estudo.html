@@ -130,10 +130,13 @@
         <div id="rev-notas" class="notas" role="group" aria-label="Como você foi neste cartão?" hidden>
           <button id="btn-errei" class="botao nota errei" type="button"><span class="nota-nome">Errei</span><span class="nota-quando">de novo hoje</span></button>
           <button id="btn-dificil" class="botao nota dificil" type="button"><span class="nota-nome">Difícil</span><span class="nota-quando">amanhã</span></button>
-          <button id="btn-acertei" class="botao nota acertei" type="button"><span class="nota-nome">Acertei</span><span id="quando-acertei" class="nota-quando">em 1 dia</span></button>
+          <button id="btn-acertei" class="botao nota acertei" type="button"><span class="nota-nome">Acertei</span><span id="quando-acertei" class="nota-quando">em 2 dias</span></button>
         </div>
-        <p class="explica pequeno centro">Atalhos: espaço vira o cartão; 1 errei, 2 difícil, 3 acertei.</p>
-        <div class="botoes centro"><button id="btn-dica" class="botao" type="button">Pedir uma dica ao tutor</button></div>
+        <p class="explica pequeno centro">Atalhos: espaço vira o cartão; 1 errei, 2 difícil, 3 acertei; Ctrl+Z desfaz a última nota.</p>
+        <div class="botoes centro">
+          <button id="btn-dica" class="botao" type="button">Pedir uma dica ao tutor</button>
+          <button id="btn-desfazer-nota" class="botao" type="button" hidden>Desfazer a última nota</button>
+        </div>
       </div>
 
       <section id="vista-fim-revisao" class="vista cartao" aria-labelledby="t-fim-revisao" hidden>
@@ -142,6 +145,7 @@
         <div class="botoes">
           <button id="btn-fim-rev-ok" class="botao primario" type="button">Voltar aos baralhos</button>
           <button id="btn-fim-rev-quiz" class="botao" type="button">Fazer um quiz dos cartões</button>
+          <button id="btn-fim-rev-desfazer" class="botao" type="button" hidden>Desfazer a última nota</button>
         </div>
       </section>
     </section>

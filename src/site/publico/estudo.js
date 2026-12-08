@@ -62,8 +62,8 @@
     editando: null, // o cartão em edição
     editandoPlano: false,
     mostrar: POR_PAGINA,
-    rev: null, // a revisão em andamento: { fila: [{ b, c }], i, revelado, feitos, acertos, erros, voltas, vistos, pendentes, baralho, pratica }
-    fimRev: null,
+    rev: null, // a revisão em andamento: { fila: [{ b, c }], i, revelado, feitos, acertos, erros, voltas, vistos, pendentes, desfazer, baralho, pratica }
+    fimRev: null, // o fim da revisão (e a revisão, em .rev, para o "Desfazer a última nota")
     quiz: null, // o quiz em andamento: { q, respostas, i, respondida }
     vistaQuiz: 'inicio',
     ultimoQuiz: null, // { q, r } do último quiz terminado (o resultado e o contexto do tutor)
@@ -606,7 +606,8 @@
     const fila = montarFila(ids, { pratica });
     if (!fila.length) { status('Nada para revisar agora.'); desenharCartoes(); return false; }
     // vistos: os cartões diferentes desta revisão; pendentes: os que ficaram com "errei" na última resposta (voltam hoje)
-    est.rev = { fila, i: 0, revelado: false, feitos: 0, acertos: 0, erros: 0, voltas: {}, vistos: new Set(), pendentes: new Set(), baralho: id || null, pratica };
+    // desfazer: o que cada nota mudou, a mais recente no fim (o "Desfazer a última nota" volta uma por vez)
+    est.rev = { fila, i: 0, revelado: false, feitos: 0, acertos: 0, erros: 0, voltas: {}, vistos: new Set(), pendentes: new Set(), desfazer: [], baralho: id || null, pratica };
     status('');
     if (est.aba !== 'cartoes') trocarAba('cartoes');
     mostrarVista('revisao');
@@ -636,11 +637,13 @@
     mudar('rev-rotulo', c.caixa > 0 ? 'Pergunta' : 'Pergunta · cartão novo');
     $('btn-virar').hidden = r.revelado;
     $('rev-notas').hidden = !r.revelado;
-    const proxima = N.CAIXAS[Math.min(N.CAIXAS.length - 1, (c.caixa || 0) + 1)];
-    const quandos = r.pratica ? ['só treino', 'só treino', 'só treino'] : ['de novo hoje', 'amanhã', proxima === 1 ? 'amanhã' : `em ${proxima} dias`];
+    // quando o cartão volta com cada nota: a conta é a do núcleo (a mesma que a nota faz)
+    const quandos = r.pratica ? ['só treino', 'só treino', 'só treino'] : N.diasDeCadaNota(c, hoje()).map(textoDosDias);
     ['btn-errei', 'btn-dificil', 'btn-acertei'].forEach((id, i) => { const s = $(id).querySelector('.nota-quando'); if (s.textContent !== quandos[i]) s.textContent = quandos[i]; });
     mudar('btn-dica', r.revelado ? 'O tutor explica este cartão' : 'Pedir uma dica ao tutor');
+    $('btn-desfazer-nota').hidden = !r.desfazer.length;
   }
+  function textoDosDias(n) { return n <= 0 ? 'de novo hoje' : n === 1 ? 'amanhã' : `em ${n} dias`; }
   function virar() {
     if (!est.rev || est.rev.revelado) return;
     est.rev.revelado = true;
@@ -656,17 +659,24 @@
     if (atual) {
       const { b, c } = atual;
       const certo = nota !== 'errei';
+      const dia = hoje();
       const soma = { cartoes: 1, acertos: certo ? 1 : 0 };
+      if (!r.pratica && !(c.caixa > 0)) soma.novos = 1;
+      const chave = `${b.id}/${c.id}`;
+      // o que esta nota muda, para desfazer depois: a agenda do cartão, a conta do dia e a revisão
+      r.desfazer.push({
+        b: b.id, c: c.id, frente: c.frente, dia, soma, agenda: r.pratica ? null : N.agendaDoCartao(c),
+        i: r.i, feitos: r.feitos, acertos: r.acertos, erros: r.erros, tamanho: r.fila.length,
+        chave, visto: r.vistos.has(chave), pendente: r.pendentes.has(chave), voltas: r.voltas[c.id],
+      });
       if (!r.pratica) {
-        if (!(c.caixa > 0)) soma.novos = 1;
-        const novo = N.revisar(c, nota, hoje());
+        const novo = N.revisar(c, nota, dia);
         trocarBaralho(b.id, (x) => ({ ...x, cartoes: x.cartoes.map((y) => (y.id === c.id ? novo : y)) }));
       }
-      est.estado = { ...est.estado, dias: N.anotarNoDia(est.estado.dias, hoje(), soma) };
+      est.estado = { ...est.estado, dias: N.anotarNoDia(est.estado.dias, dia, soma) };
       salvar();
       r.feitos++;
       if (certo) r.acertos++; else r.erros++;
-      const chave = `${b.id}/${c.id}`;
       r.vistos.add(chave);
       if (certo) r.pendentes.delete(chave); else r.pendentes.add(chave);
       if (!certo && (r.voltas[c.id] || 0) < MAX_VOLTAS) {
@@ -682,10 +692,37 @@
     if (proximo) anunciar(`Próximo: ${proximo.c.frente}`);
     focarTitulo('flashcard');
   }
+  /**
+   * Desfaz a última nota desta revisão (também do fim dela, que volta para a revisão): o cartão volta para a agenda de
+   * antes, a conta do dia perde o que a nota somou, e o cartão aparece de novo com a resposta, para escolher outra nota.
+   */
+  function desfazerNota() {
+    if (!podeDesfazer()) return;
+    if (est.vista === 'fim') { est.rev = est.fimRev.rev; est.fimRev = null; }
+    const r = est.rev;
+    const v = r.desfazer.pop();
+    if (v.agenda) trocarBaralho(v.b, (x) => ({ ...x, cartoes: x.cartoes.map((y) => (y.id === v.c ? N.voltarAgenda(y, v.agenda) : y)) }));
+    est.estado = { ...est.estado, dias: N.tirarDoDia(est.estado.dias, v.dia, v.soma) };
+    salvar();
+    Object.assign(r, { i: v.i, feitos: v.feitos, acertos: v.acertos, erros: v.erros });
+    r.fila.length = v.tamanho; // o errado que tinha voltado para o fim sai da fila
+    if (!v.visto) r.vistos.delete(v.chave);
+    if (v.pendente) r.pendentes.add(v.chave); else r.pendentes.delete(v.chave);
+    if (v.voltas === undefined) delete r.voltas[v.c]; else r.voltas[v.c] = v.voltas;
+    r.revelado = Boolean(cartaoAtual()); // apagado em outra aba: o próximo aparece sem a resposta
+    mostrarVista('revisao');
+    anunciar(`Desfiz a nota de "${v.frente}". Escolha de novo.`);
+    focarTitulo('flashcard');
+  }
+  /** A pilha do "Desfazer" que vale agora: a da revisão na tela ou a do fim dela. */
+  function podeDesfazer() {
+    const r = est.vista === 'revisao' ? est.rev : est.vista === 'fim' && est.fimRev ? est.fimRev.rev : null;
+    return Boolean(r && r.desfazer.length);
+  }
   function terminarRevisao() {
     const r = est.rev;
     est.rev = null;
-    est.fimRev = r && r.feitos ? { feitos: r.feitos, cartoes: r.vistos.size, pendentes: r.pendentes.size, acertos: r.acertos, erros: r.erros, baralho: r.baralho, pratica: r.pratica } : null;
+    est.fimRev = r && r.feitos ? { feitos: r.feitos, cartoes: r.vistos.size, pendentes: r.pendentes.size, acertos: r.acertos, erros: r.erros, baralho: r.baralho, pratica: r.pratica, rev: r } : null;
     if (!est.fimRev) { mostrarVista(est.aberto && baralhoPorId(est.aberto) ? 'baralho' : 'lista'); return; }
     mostrarVista('fim');
     focarTitulo('t-fim-revisao');
@@ -717,12 +754,15 @@
     if (seq) partes.push(`${pl(seq, 'dia seguido', 'dias seguidos')} estudando.`);
     mudar('fim-rev-texto', partes.join(' '));
     $('btn-fim-rev-quiz').hidden = !podeQuiz(baralhoDoFim());
+    $('btn-fim-rev-desfazer').hidden = !(f.rev && f.rev.desfazer.length);
   }
   $('btn-virar').addEventListener('click', virar);
   $('btn-errei').addEventListener('click', () => notar('errei'));
   $('btn-dificil').addEventListener('click', () => notar('dificil'));
   $('btn-acertei').addEventListener('click', () => notar('acertei'));
   $('btn-parar-revisao').addEventListener('click', () => terminarRevisao());
+  $('btn-desfazer-nota').addEventListener('click', desfazerNota);
+  $('btn-fim-rev-desfazer').addEventListener('click', desfazerNota);
   $('btn-fim-rev-ok').addEventListener('click', () => { est.fimRev = null; est.aberto = null; mostrarVista('lista'); focarTitulo('t-hoje'); });
   $('btn-fim-rev-quiz').addEventListener('click', () => quizDosCartoes(baralhoDoFim(), 10));
   $('btn-dica').addEventListener('click', () => {
@@ -732,9 +772,14 @@
   });
   // os atalhos da revisão e do quiz (nunca dentro de um campo, de um diálogo ou do painel do tutor)
   document.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]')) return;
+    if (e.altKey || document.querySelector('dialog[open]')) return;
     const t = e.target;
     if (t && t.closest && (t.closest('input, textarea, select, [contenteditable="true"]') || t.closest('#ia'))) return;
+    if (e.ctrlKey || e.metaKey) {
+      // Ctrl+Z (Cmd+Z no Mac): desfaz a última nota, na revisão e no fim dela
+      if (!e.shiftKey && String(e.key).toLowerCase() === 'z' && est.aba === 'cartoes' && podeDesfazer()) { e.preventDefault(); desfazerNota(); }
+      return;
+    }
     const noBotao = Boolean(t && t.closest && t.closest('button, a, summary'));
     if (est.aba === 'cartoes' && est.vista === 'revisao' && est.rev) {
       if ((e.key === ' ' || e.key === 'Enter') && !est.rev.revelado && !noBotao) { e.preventDefault(); virar(); return; }

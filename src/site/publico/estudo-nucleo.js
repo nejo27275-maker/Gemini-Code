@@ -268,7 +268,8 @@
 
   /**
    * A nota de um cartão revisado hoje: "errei" volta para a caixa 1 (de novo hoje), "dificil" fica na caixa (amanhã)
-   * e "acertei" sobe uma caixa (que espera mais dias). Devolve um cartão NOVO.
+   * e "acertei" sobe uma caixa (que espera mais dias). Num cartão novo, "acertei" vai direto para a caixa 2 (em 2 dias):
+   * assim as três notas sempre dão datas diferentes. Devolve um cartão NOVO.
    */
   function revisar(cartao, nota, hoje) {
     if (!NOTAS.includes(nota)) throw new Error(`nota inválida: use ${NOTAS.join(', ')}`);
@@ -284,11 +285,39 @@
       c.proxima = somarDias(dia, 1);
       c.acertos = inteiroOu(c.acertos, 0, 1000000, 0) + 1;
     } else {
-      c.caixa = Math.min(CAIXAS.length - 1, caixa + 1);
+      c.caixa = Math.min(CAIXAS.length - 1, Math.max(2, caixa + 1));
       c.proxima = somarDias(dia, CAIXAS[c.caixa]);
       c.acertos = inteiroOu(c.acertos, 0, 1000000, 0) + 1;
     }
     c.visto = dia;
+    return c;
+  }
+
+  /** Em quantos dias o cartão volta com cada nota (na ordem de NOTAS): o que os botões da revisão mostram. */
+  function diasDeCadaNota(cartao, hoje) {
+    const dia = hojeOu(hoje);
+    return NOTAS.map((nota) => diasEntre(dia, revisar(cartao, nota, dia).proxima));
+  }
+
+  const CAMPOS_DA_AGENDA = Object.freeze(['caixa', 'proxima', 'acertos', 'erros', 'visto']);
+  /** A agenda de um cartão (o que uma nota muda), para desfazer a nota depois. */
+  function agendaDoCartao(cartao) {
+    const c = objeto(cartao) ? cartao : {};
+    const out = {};
+    for (const k of CAMPOS_DA_AGENDA) if (c[k] !== undefined) out[k] = c[k];
+    return out;
+  }
+  /**
+   * Desfazer uma nota: o cartão de AGORA (com o texto de agora, que pode ter mudado em outra aba) com a agenda de ANTES.
+   * Devolve um cartão NOVO.
+   */
+  function voltarAgenda(cartao, antes) {
+    const c = { ...cartao };
+    const a = objeto(antes) ? antes : {};
+    for (const k of CAMPOS_DA_AGENDA) {
+      if (a[k] === undefined) delete c[k];
+      else c[k] = a[k];
+    }
     return c;
   }
 
@@ -522,6 +551,23 @@
     out[dia] = atual;
     const chaves = Object.keys(out).sort();
     for (const k of chaves.slice(0, Math.max(0, chaves.length - LIMITES.dias))) delete out[k];
+    return out;
+  }
+
+  /**
+   * Tira do dia o que uma nota somou (desfazer a nota): nunca abaixo de zero, e um dia que fica todo em zero some (como
+   * antes da nota). Devolve um objeto NOVO; um dia que não existe não é criado.
+   */
+  function tirarDoDia(dias, dia, soma = {}) {
+    const out = {};
+    for (const [k, v] of Object.entries(objeto(dias) ? dias : {})) if (diaValido(k)) out[k] = validarDia(v);
+    if (!diaValido(dia) || !out[dia]) return out;
+    const atual = out[dia];
+    for (const k of CAMPOS_DO_DIA) {
+      const n = Number(soma[k]) || 0;
+      if (n > 0) atual[k] = Math.max(0, atual[k] - Math.round(n));
+    }
+    if (CAMPOS_DO_DIA.every((k) => atual[k] === 0)) delete out[dia];
     return out;
   }
 
@@ -825,9 +871,10 @@
     VERSAO, LIMITES, CAIXAS, DOMINADO, NOTAS, NOVOS_POR_DIA, FOCO_PADRAO, FAIXAS_FOCO, NIVEIS, NIVEL_PADRAO, SEPARADORES,
     ABAS, ROTULO_TAREFA,
     linha, texto, inteiro, diaValido, diaLocal, somarDias, diasEntre, diaDaSemana, diaCurto, aleatorio, novoId, embaralhar,
-    nivelValido, instrucaoDoTutor, validarCartao, validarBaralho, revisar, filaDeRevisao, contagem, dificeis,
+    nivelValido, instrucaoDoTutor, validarCartao, validarBaralho, revisar, diasDeCadaNota, agendaDoCartao, voltarAgenda,
+    filaDeRevisao, contagem, dificeis,
     lerCartoesDeTexto, validarPergunta, validarQuiz, corrigir, mensagemDoResultado, quizDoBaralho,
-    validarFoco, posicaoNoFoco, formatarTempo, validarDia, anotarNoDia, sequencia, validarEstado,
+    validarFoco, posicaoNoFoco, formatarTempo, validarDia, anotarNoDia, tirarDoDia, sequencia, validarEstado,
     montarPlano, textoDoPlano, validarContexto, temPagina, resumoParaIA, CHAVE_LOCAL, MAX_GUARDADO, lerGuardado,
     guardarBaralho, validarPlano, planoDoDia,
   });

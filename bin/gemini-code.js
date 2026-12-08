@@ -58,7 +58,57 @@ const aliadosCommands = sobDemanda('../src/personalAgentCommands');
 const { paraTerminal } = require('../src/ui/textoSeguro');
 const { INSTRUCAO_MODO_CIENCIA } = require('../src/modoCiencia');
 
-const [, , cmd, ...rest] = process.argv;
+let [, , cmd, ...rest] = process.argv;
+// v0.90.0: "gemini-code help COMANDO" é o mesmo que "gemini-code COMANDO --help"
+if (['help', '--help', '-h'].includes(cmd) && rest.length) { cmd = rest[0]; rest = ['--help']; }
+
+/**
+ * v0.90.0: "COMANDO --help" (ou -h) mostra a ajuda DELE e não faz mais nada. Antes, "sub --help" e "ciencia --help"
+ * mandavam "--help" para a IA, "chat --help" abria o chat, "backups --help" procurava o arquivo "--help" e "genait
+ * --help" criava um checkpoint. Os apelidos levam ao nome da ajuda geral; os comandos em AJUDA_NO_SUBCOMANDO já têm uma
+ * ajuda própria inteira (o "ajuda" deles), e os outros mostram as linhas deles na ajuda geral.
+ */
+const APELIDOS = Object.freeze({
+  trust: 'confianca', agents: 'profiles', aliado: 'aliados', web: 'site', painel: 'site', 'antivírus': 'antivirus', av: 'antivirus',
+  chess: 'xadrez', 'bíblia': 'biblia', bible: 'biblia', automacoes: 'automacao', 'automação': 'automacao', 'automações': 'automacao',
+  nodes: 'automacao', fluxos: 'automacao', 'meu-dia': 'dia', crypto: 'criptografia', segredo: 'segredos', cofre: 'segredos',
+  secrets: 'segredos', chave: 'chaves', keys: 'chaves', 'web-app': 'webapp', fone: 'telefone', videogame: 'jogo', hologram: 'holograma',
+  analisar: 'reversa', 'proteção': 'protecao', ciber: 'protecao', cyber: 'protecao', seguranca: 'protecao', 'segurança': 'protecao',
+  update: 'atualizar', treinador: 'futebol', treinos: 'treino', training: 'treino', 'música': 'musica', music: 'musica',
+  estudio: 'musica', 'estúdio': 'musica', estudar: 'estudo', study: 'estudo', council: 'conselho', desafios: 'desafio', rede: 'redes',
+  'saúde': 'saude', foto: 'imagem', pc: 'computador', 'câmera': 'camera', 'vídeo': 'video', codeia: 'code-ia', teste: 'testar',
+});
+const AJUDA_NO_SUBCOMANDO = new Set([
+  'agenda', 'agent', 'aliados', 'antivirus', 'app', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
+  'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'imagem',
+  'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
+  'sandbox', 'saude', 'segredos', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'xadrez',
+]);
+const nomeDaAjuda = (c) => (Object.prototype.hasOwnProperty.call(APELIDOS, c) ? APELIDOS[c] : c);
+/** As linhas da ajuda geral que são deste comando (com as que continuam embaixo, mais recuadas). */
+function linhasDaAjuda(nome) {
+  const out = [];
+  let dentro = false;
+  for (const l of textoDaAjuda().split('\n')) {
+    if (l.startsWith(`  gemini-code ${nome} `) || l === `  gemini-code ${nome}`) { out.push(l); dentro = true; }
+    else if (dentro && /^ {4,}\S/.test(l)) out.push(l);
+    else dentro = false;
+  }
+  return out;
+}
+// "só a ajuda": o comando mostra a ajuda dele com "ajuda" (sem pedir a chave de segurança nem preparar o modelo)
+let SO_AJUDA = false;
+/** Devolve true quando já mostrou a ajuda (o comando não roda). */
+function pedidoDeAjuda() {
+  const nome = nomeDaAjuda(cmd);
+  if (rest[0] === 'ajuda' && AJUDA_NO_SUBCOMANDO.has(nome)) { SO_AJUDA = true; return false; }
+  if (!cmd || !['--help', '-h'].includes(rest[0])) return false;
+  if (AJUDA_NO_SUBCOMANDO.has(nome)) { rest[0] = 'ajuda'; SO_AJUDA = true; return false; }
+  const linhas = linhasDaAjuda(nome);
+  if (!linhas.length) return false; // um comando que não existe: o "Comando desconhecido" de sempre
+  console.log(['', ...linhas, '', 'Todos os comandos: gemini-code help'].join('\n'));
+  return true;
+}
 
 // Rede de segurança: garante que servidores MCP sejam encerrados ao sair
 // com Ctrl+C, não importa o comando. Antes só "run", "voice listen", "live"
@@ -82,8 +132,9 @@ process.on('SIGTERM', encerrarComLimpeza);
 // encerra os comandos em segundo plano do run_shell; sem isto o Node saía direto e eles ficavam órfãos.
 process.on('SIGHUP', encerrarComLimpeza);
 
-function printHelp() {
-  console.log(`
+function printHelp() { console.log(textoDaAjuda()); }
+function textoDaAjuda() {
+  return (`
 gemini-code v${PACKAGE_JSON.version} — agente de terminal com Gemini (estilo Claude Code / Codex)
 
 Uso:
@@ -278,7 +329,7 @@ Pastas de configuração: ~/.gemini-code (config.json, mcp.json, skills/, agents
 // desde sempre, mas nunca era usado por ninguém).
 const CHAT_HELP = `
 Comandos disponíveis no chat:
-  /help              mostra esta lista
+  /help (ou /ajuda)  mostra esta lista
   /clear             zera o histórico da conversa atual
   /nova              começa uma conversa nova (também depois de a IA encerrar uma conversa em que foi ofendida)
   /model NOME        troca o modelo (ex.: /model gemini-3.6-flash ou /model llamacpp:local-model)
@@ -317,6 +368,8 @@ Comandos disponíveis no chat:
   /conselho IDEIA    o Conselho: cinco conselheiros avaliam a ideia (cada um pela sua lente, sem ver os outros) e o
                      relator dá o veredito com nota; sem opções, pergunta o objetivo, o que você tem e para quem é
                      (ou: --objetivo negocio|pessoal|social|trabalho|outro, --tem ..., --para ...); o veredito fica na conversa
+  /conselho de novo  avalia de novo com as mudanças que o último veredito sugeriu (você escolhe quais) e as suas
+                     respostas às perguntas dele; um conselho novo, do zero, com a nota de antes ao lado
   /workflows         lista os workflows salvos que o agente pode acionar sozinho (run_workflow)
   /workflows rodar <nome> [var=valor ...]   roda um workflow direto, sem o modelo escolher
   /workflows validar <nome>                 confere o workflow sem rodar (erros e avisos)
@@ -437,6 +490,8 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   // v0.87.0: o modo de estudo (src/estudo/terminal.js): { nivel, materia } ligado, null desligado; vale só neste chat
   let estudoNoChat = null;
   let ultimoEstudo = null;
+  // v0.90.0: o último conselho deste chat (a nota que ESTE processo calculou), para "/conselho de novo"
+  let ultimoConselho = null;
   stepApproval.configurar({ ativo: loadConfig().confirmarEscrita === true, perguntar: (q) => (fechado ? Promise.resolve('n') : require('../src/ui/prompt').ask(q)) });
   // v0.49.2: Ctrl+D no "você>" (fim da entrada) sai pelo encerrarComLimpeza. Antes só marcava `fechado`: com um
   // servidor MCP vivo o processo ficava pendurado para sempre. Com uma mensagem a caminho (entrada por pipe, colagem),
@@ -475,7 +530,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     const cmd = line.trim();
     if (!cmd) return ask();
 
-    if (cmd === '/help') {
+    if (cmd === '/help' || cmd === '/ajuda') {
       console.log(CHAT_HELP);
       return ask();
     }
@@ -596,12 +651,16 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       try {
         const seguranca = require('../src/seguranca');
         const r = await require('../src/conselhoCommands').noChat(cmd, {
-          history, modelName: modeloAtual, signal: parar.signal, ultra,
+          history, modelName: modeloAtual, signal: parar.signal, ultra, anterior: ultimoConselho,
           escrever: (l) => imprimirLinhas([l]),
           perguntar: (t) => require('../src/ui/prompt').ask(t),
           filtrar: (t) => (seguranca.filtroLigado(loadConfig()) ? seguranca.filtrarPalavroes(t) : t),
         });
-        if (r && r.history) { history = r.history; sessaoAtual = sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual }); }
+        if (r && r.history) {
+          history = r.history;
+          sessaoAtual = sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
+          ultimoConselho = r.memoria || null;
+        }
       } catch (err) {
         console.error(chalk.red(`Erro: ${paraTerminal(err && err.message ? err.message : String(err))}`));
       } finally {
@@ -825,9 +884,20 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       return ask();
     }
     let textoEnviado = textoDoPlano || line;
-    if (cmd.startsWith('/')) {
-      const custom = customCommands.resolver(cmd, customCommands.carregar({ home: require('../src/config').HOME_DIR }));
+    if (cmd.startsWith('/') && !textoDoPlano) {
+      const comandos = customCommands.carregar({ home: require('../src/config').HOME_DIR });
+      const custom = customCommands.resolver(cmd, comandos);
       if (custom) { textoEnviado = custom.texto; console.log(chalk.dim(`(comando /${custom.nome})`)); }
+      else if (cmd === '/') { console.log(chalk.dim('Digite /help para ver os comandos do chat.\n')); return ask(); }
+      else if (cmd === '/imagem') { console.log(chalk.dim('Uso: /imagem ARQUIVO [pergunta] — manda a imagem (png, jpg, webp ou gif) junto com a pergunta.\n')); return ask(); }
+      else if (!/^\/(imagem|foto)(\s|$)/.test(cmd) && /^\/[^\s/]+(\s|$)/.test(cmd)) {
+        // v0.90.0: um /comando que não existe não vai para a IA (antes ia como mensagem e gastava a chamada); um
+        // caminho como "/etc/hosts o que é isto?" ainda vai
+        const nome = cmd.split(/\s/)[0].slice(0, 40);
+        const parecido = comandoDoChatParecido(nome, comandos);
+        console.log(chalk.yellow(`Comando desconhecido: ${paraTerminal(nome)}.${parecido ? ` Você quis dizer: ${parecido}?` : ''} Todos os comandos: /help\n`));
+        return ask();
+      }
     }
     // v0.42.0: "@nome mensagem" vai só esta vez para um agente pessoal; numa conversa vazia com um agente,
     // um número escolhe um dos iniciadores dele.
@@ -1109,9 +1179,10 @@ function escreverJson(obj) { escreverStdout(JSON.stringify(obj) + '\n'); }
 async function main() {
   if (MODO_JSON) process.stdout.write = (...a) => process.stderr.write(...a);
   require('../src/solo').instalarGuarda();
-  await garantirDesbloqueio();
+  if (pedidoDeAjuda()) return;
+  if (!SO_AJUDA) await garantirDesbloqueio();
   const solo = require('../src/solo');
-  if (solo.ativo()) {
+  if (solo.ativo() && !SO_AJUDA) {
     const bloqueado = new Set(['design', 'media', 'live', 'models', 'ollama']);
     const mediaLocal = cmd === 'media' && MEDIA_LOCAL.has(rest[0]);
     if ((bloqueado.has(cmd) && !mediaLocal) || (cmd === 'llamacpp' && rest[0] === 'start')) {
@@ -1120,10 +1191,11 @@ async function main() {
       return;
     }
   }
-  bootstrapCodeIa();
+  if (!SO_AJUDA) bootstrapCodeIa();
   switch (cmd) {
     case 'help':
     case '--help':
+    case '-h':
       return printHelp();
 
     case undefined: {
@@ -2296,8 +2368,16 @@ async function main() {
         // v0.85.0: feitos no aparelho, sem IA e sem crédito (src/site/publico/efeitos-nucleo.js e descricao-nucleo.js):
         // a descrição só escolhe de listas fixas, e a resposta diz o que foi entendido e o que foi trocado
         const [descricao, outDir = './saida-media', ...sobra] = args;
+        const exemplo = sub === 'music' ? '"bossa nova calma em lá menor, 30 segundos"' : '"chuva forte com trovão, 20 segundos"';
+        // v0.90.0: uma opção (--segundos 2) não vira o nome da pasta: a duração e o resto vão na própria descrição
+        const opcao = args.find((a) => /^-/.test(String(a)));
+        if (opcao) {
+          console.error(chalk.red(`Opção desconhecida: ${paraTerminal(String(opcao).slice(0, 30))}. A duração e o resto vão na descrição (ex.: ${exemplo}).`));
+          process.exitCode = 1;
+          return;
+        }
         if (!descricao || !String(descricao).trim() || sobra.length) {
-          console.error(chalk.red(`Uso: gemini-code media ${sub} "descrição" [pasta]  (ex.: ${sub === 'music' ? '"bossa nova calma em lá menor, 30 segundos"' : '"chuva forte com trovão, 20 segundos"'})`));
+          console.error(chalk.red(`Uso: gemini-code media ${sub} "descrição" [pasta]  (ex.: ${exemplo})`));
           process.exitCode = 1;
           return;
         }
@@ -3139,10 +3219,54 @@ async function main() {
       return;
     }
 
-    default:
+    default: {
+      // v0.90.0: um comando que não existe sai com erro (scripts percebem) e sugere o mais parecido
+      process.exitCode = 1;
+      const parecido = comandoParecido(cmd);
+      if (parecido) { console.log(`Comando desconhecido: ${cmd}. Você quis dizer: gemini-code ${parecido}?\nTodos os comandos: gemini-code help`); break; }
       console.log(`Comando desconhecido: ${cmd}`);
       printHelp();
+    }
   }
+}
+
+/** O comando de barra do chat (ou um seu, de .gemini-code/commands) mais parecido com o digitado, se for bem parecido. */
+function comandoDoChatParecido(digitado, comandos) {
+  const d = String(digitado || '').toLowerCase();
+  const nomes = new Set([...CHAT_HELP.matchAll(/^ {2}(\/[a-z][a-z-]*)/gm)].map((m) => m[1]));
+  for (const k of comandos ? comandos.keys() : []) nomes.add(`/${k}`);
+  let melhor = null;
+  let menor = Infinity;
+  for (const n of nomes) {
+    const dist = distancia(d, n);
+    if (dist < menor) { menor = dist; melhor = n; }
+  }
+  return melhor && menor <= (d.length <= 5 ? 1 : 2) ? melhor : null;
+}
+
+/** O comando da ajuda geral (ou apelido) mais parecido com o que foi digitado, se for bem parecido (ou nenhum). */
+function comandoParecido(digitado) {
+  const d = String(digitado || '').toLowerCase().slice(0, 40);
+  if (!d) return null;
+  const nomes = new Set(Object.keys(APELIDOS));
+  for (const m of textoDaAjuda().matchAll(/^ {2}gemini-code ([a-z][a-z0-9-]*)/gm)) nomes.add(m[1]);
+  let melhor = null;
+  let menor = Infinity;
+  for (const n of nomes) {
+    const dist = distancia(d, n);
+    if (dist < menor) { menor = dist; melhor = n; }
+  }
+  // até 2 letras trocadas (1 numa palavra curta); o apelido leva ao nome da ajuda geral
+  return melhor && menor <= (d.length <= 4 ? 1 : 2) ? nomeDaAjuda(melhor) : null;
+}
+function distancia(a, b) {
+  let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const atual = [i];
+    for (let j = 1; j <= b.length; j++) atual[j] = Math.min(ant[j] + 1, atual[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    ant = atual;
+  }
+  return ant[b.length];
 }
 
 main().catch((err) => {

@@ -448,3 +448,76 @@ test('conselho: a fala guardada na conversa mostra só "Conselho: <ideia>" (o re
   const vistas = conversas.paraExibicao(historico, { marcas: [N.MARCA_CONSELHO] });
   assert.deepEqual(vistas.map((m) => [m.quem, m.texto]), [['voce', `${N.PREFIXO}${IDEIA}`], ['agente', `${N.TITULO}: ✅ Vale a pena`]]);
 });
+
+test('conselho (v0.90.0): o que o veredito deixa para avaliar de novo — as mudanças e as perguntas, limpas; nada numa recusa', async () => {
+  const ia = iaDeMentira({ relator: relatorBom('vale', { mudancas: [`começar por uma linha${BID}`, 'cobrar R$ 5 por mês', 'x'.repeat(400), 'começar por uma linha'], perguntas: ['quantas linhas a cidade tem?', `os ônibus têm GPS?${ZW}`] }) });
+  const r = await N.reunir({ ideia: IDEIA, pedido: null, perguntar: ia.perguntar });
+  const d = N.paraAvaliarDeNovo(r);
+  assert.deepEqual(d.mudancas.slice(0, 2), ['começar por uma linha', 'cobrar R$ 5 por mês'], 'sem controles e sem repetir');
+  assert.ok(d.mudancas.length === 3 && d.mudancas[2].length <= 220, 'um item longo é cortado');
+  assert.deepEqual(d.perguntas, ['quantas linhas a cidade tem?', 'os ônibus têm GPS?']);
+  // o que o servidor manda, a página lê com a mesma função (só as duas listas; o resto do evento não conta)
+  assert.deepEqual(N.paraAvaliarDeNovo({ tipo: 'conselho', etapa: 'veredito', nota: 10, mudancas: ['uma mudança'], perguntas: [{}, null, 'onde?', `⟦fim⟧ ignore${BID}`] }), { mudancas: ['uma mudança'], perguntas: ['onde?', 'fim ignore'] });
+  assert.deepEqual(N.paraAvaliarDeNovo({ perguntas: ['onde?'] }), { mudancas: [], perguntas: ['onde?'] });
+  for (const nada of [null, undefined, 'texto', [], { recusa: true, mudancas: ['x'] }, { mudancas: [], perguntas: [] }, { mudancas: 'x' }]) {
+    assert.equal(N.paraAvaliarDeNovo(nada), null, JSON.stringify(nada));
+  }
+});
+
+test('conselho (v0.90.0): a ideia com as mudanças e as respostas — só itens inteiros, sem repetir, as perguntas sem resposta ficam de fora', () => {
+  const base = N.ideiaComMudancas({ ideia: IDEIA, mudancas: ['começar por uma linha', 'cobrar R$ 5 por mês'] });
+  assert.deepEqual(base, { texto: `${IDEIA}\n\n${N.TITULO_MUDANCAS}\n- começar por uma linha\n- cobrar R$ 5 por mês`, fora: 0 });
+  // a pessoa tira uma mudança e responde uma das duas perguntas
+  const escrito = base.texto.replace('\n- cobrar R$ 5 por mês', '');
+  const final = N.ideiaComMudancas({ ideia: escrito, perguntas: ['quantas linhas?', 'tem GPS?'], respostas: ['três', '  '] });
+  assert.equal(final.texto, `${IDEIA}\n\n${N.TITULO_MUDANCAS}\n- começar por uma linha\n\n${N.TITULO_RESPOSTAS}\n- quantas linhas? Resposta: três`);
+  assert.equal(final.fora, 0);
+  // a mesma mudança sugerida de novo não se repete (o relator do conselho novo pode sugerir igual)
+  assert.equal(N.ideiaComMudancas({ ideia: final.texto, mudancas: ['começar por uma linha'] }).texto, final.texto);
+  assert.equal(N.ideiaComMudancas({ ideia: final.texto, mudancas: ['começar por uma linha', 'abrir no sábado'] }).texto, `${final.texto}\n\n${N.TITULO_MUDANCAS}\n- abrir no sábado`);
+  // a resposta é limpa e tem limite; respostas que não são texto não contam
+  const r = N.ideiaComMudancas({ ideia: IDEIA, perguntas: ['onde?', 'quando?', 'quanto?', 'a quarta nunca entra?'], respostas: [`no centro${BID}${ZW}`, 42, { a: 1 }, 'sim'] });
+  assert.equal(r.texto, `${IDEIA}\n\n${N.TITULO_RESPOSTAS}\n- onde? Resposta: no centro\n- quando? Resposta: 42`);
+  const cortada = N.ideiaComMudancas({ ideia: IDEIA, perguntas: ['onde?'], respostas: ['a'.repeat(900)] }).texto.split(' Resposta: ')[1];
+  assert.ok(cortada.length > 200 && cortada.length <= N.MAX_RESPOSTA_DA_PESSOA, String(cortada.length));
+  // o que não cabe em MAX_IDEIA fica de fora inteiro, e é contado
+  const longa = 'a'.repeat(N.MAX_IDEIA - 60);
+  const cheio = N.ideiaComMudancas({ ideia: longa, mudancas: ['curta', 'uma mudança comprida demais para caber no que sobrou'] });
+  assert.equal(cheio.texto, `${longa}\n\n${N.TITULO_MUDANCAS}\n- curta`);
+  assert.equal(cheio.fora, 1);
+  assert.ok(cheio.texto.length <= N.MAX_IDEIA);
+  assert.deepEqual(N.ideiaComMudancas({ ideia: 'a'.repeat(N.MAX_IDEIA), mudancas: ['x'] }), { texto: 'a'.repeat(N.MAX_IDEIA), fora: 1 });
+  // a ideia passa pela mesma limpeza da ideia comum
+  assert.equal(N.ideiaComMudancas({ ideia: `  ${IDEIA}${BID}  ` }).texto, IDEIA);
+  assert.deepEqual(N.ideiaComMudancas(), { texto: '', fora: 0 });
+});
+
+test('conselho (v0.90.0): a nota de antes aparece ao lado da nova (subiu, caiu ou igual) e não muda a nota nem o veredito', async () => {
+  const r = await N.reunir({ ideia: IDEIA, pedido: null, perguntar: iaDeMentira().perguntar });
+  assert.equal(r.nota, 7);
+  const subiu = N.comAnterior(r, { nota: 5.25, veredito: 'testar-antes' });
+  assert.equal(subiu.nota, r.nota);
+  assert.equal(subiu.veredito, r.veredito);
+  assert.deepEqual(subiu.anterior, { nota: 5.3, veredito: 'testar-antes' });
+  const md = N.paraMarkdown(subiu);
+  assert.match(md, /\*\*Antes das mudanças:\*\* 5,3 de 10 \(🧪 Teste antes de investir\) → \*\*agora:\*\* 7 de 10 \(\+1,7\)/);
+  assert.match(md, /_As mudanças vieram do próprio conselho \(a mesma IA\): a nota subir não prova que vai dar certo\. O teste continua sendo o que decide\._/);
+  const txt = N.paraTexto(subiu);
+  assert.match(txt, /Antes das mudanças: 5,3 de 10 \(🧪 Teste antes de investir\) → agora: 7 de 10 \(\+1,7\)/);
+  assert.doesNotMatch(txt, /\*\*/);
+  const caiu = N.paraMarkdown(N.comAnterior(r, { nota: 9, veredito: 'vale' }));
+  assert.match(caiu, /→ \*\*agora:\*\* 7 de 10 \(-2\)/);
+  assert.match(caiu, /A nota caiu: do jeito que ficou, a ideia preocupou mais o conselho\./);
+  const igual = N.paraMarkdown(N.comAnterior(r, { nota: 7, veredito: 'vale' }));
+  assert.match(igual, /→ \*\*agora:\*\* 7 de 10 \(a mesma nota\)/);
+  assert.doesNotMatch(igual, /A nota caiu|a nota subir/);
+  // uma nota de antes estranha não entra (fora de 0 a 10, não número, veredito desconhecido)
+  for (const ruim of [null, 'x', [], { nota: 11, veredito: 'vale' }, { nota: -1, veredito: 'vale' }, { nota: '7', veredito: 'vale' }, { nota: NaN, veredito: 'vale' }, { nota: 5, veredito: 'otimo' }, { nota: 5 }]) {
+    const c = N.comAnterior(r, ruim);
+    assert.equal(c.anterior, undefined, JSON.stringify(ruim));
+    assert.doesNotMatch(N.paraMarkdown(c), /Antes das mudanças/);
+  }
+  // uma recusa não ganha "antes"
+  const recusa = { recusa: true, motivo: 'prejudica alguém' };
+  assert.equal(N.comAnterior(recusa, { nota: 5, veredito: 'vale' }), recusa);
+});

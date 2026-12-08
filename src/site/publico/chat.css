@@ -489,6 +489,16 @@ a.botao-sec { color: inherit; text-decoration: none; }
 }
 .conselho-erro { margin: -6px 0 12px; color: var(--erro-texto); font-size: 14px; font-weight: 600; }
 .conselho-erro[hidden] { display: none; }
+/* v0.90.0: "Avaliar de novo com as mudanças" (embaixo do veredito) e as perguntas do conselho no diálogo */
+.conselho-perguntas { min-width: 0; margin: 0 0 12px; padding: 8px 12px 0; border: 1px solid var(--borda); border-radius: 12px; }
+.conselho-perguntas[hidden] { display: none; }
+.conselho-perguntas legend { padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--texto); }
+.conselho-de-novo {
+  margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie);
+}
+.conselho-de-novo-dica { margin: 0; flex: 1 1 220px; font-size: 14px; color: var(--texto-2); }
+.conselho-de-novo .botao:disabled { opacity: 0.5; cursor: default; }
 .conselho-andamento { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; font-size: 14px; }
 .conselho-andamento li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--texto-2); }
 .conselho-andamento .c-nome { color: var(--texto); font-weight: 600; }

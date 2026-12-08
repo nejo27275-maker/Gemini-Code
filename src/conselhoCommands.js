@@ -37,6 +37,8 @@ const AJUDA_CHAT = Object.freeze([
   '  Sem opções, eu pergunto o objetivo, o que você já tem e para quem é (Enter pula). As últimas falas desta conversa',
   '  vão junto (para entender "a ideia que conversamos"), e o veredito fica na conversa: depois, pergunte sobre ele.',
   '  Ex.: /conselho Vender marmitas fit para as academias do bairro --objetivo negocio --tem R$ 2 mil e uma bicicleta',
+  '  /conselho de novo: avalia de novo com as mudanças que o último veredito sugeriu (você escolhe quais) e as suas',
+  '  respostas às perguntas dele. É um conselho novo, do zero; com o mesmo objetivo, a nota de antes aparece ao lado.',
 ]);
 
 // ---------------------------------------------------------------------------
@@ -263,6 +265,7 @@ function interpretarNoChat(cmd) {
   if (!m) return null;
   const resto = String(m[1] || '').trim();
   if (!resto || /^(ajuda|help|\?)$/i.test(resto)) return ok(...AJUDA_CHAT.map((t) => L('dim', t)));
+  if (/^de\s+novo$/i.test(resto)) return { deNovo: true };
   if (/^objetivos$/i.test(resto)) return ok(...linhasDosObjetivos().map((t) => L('dim', t)));
   let o;
   try { o = lerDoChat(resto); } catch (e) { return falha(mensagemDoErro(e)); }
@@ -308,6 +311,48 @@ async function perguntarPedido({ perguntar, escrever = () => {}, parado = () => 
 }
 
 /**
+ * v0.90.0: a memória do último conselho deste chat (guardada por quem chama, com a nota que ESTE processo calculou)
+ * vale só enquanto o veredito dela ainda está na conversa (uma conversa nova ou outra sessão não têm "antes").
+ */
+function memoriaNaConversa(anterior, history) {
+  if (!anterior || typeof anterior !== 'object' || typeof anterior.md !== 'string' || !anterior.md) return null;
+  const esta = Array.isArray(history) && history.some((m) => m && m.role === 'model' && Array.isArray(m.parts) && m.parts.length === 1 && m.parts[0] && m.parts[0].text === anterior.md);
+  return esta ? anterior : null;
+}
+
+/**
+ * v0.90.0: "/conselho de novo" — cada mudança do último veredito (Enter inclui, "n" deixa de fora) e cada pergunta
+ * (Enter pula; uma chave colada não vai). Devolve { ideia, fora, igual } (igual: nada mudou) ou null quando `parado()`.
+ */
+async function perguntarDeNovo({ anterior, perguntar, escrever = () => {}, parado = () => false }) {
+  const { paraExibir } = require('./ui/textoSeguro');
+  const d = N.paraAvaliarDeNovo(anterior) || { mudancas: [], perguntas: [] };
+  const escolhidas = [];
+  if (d.mudancas.length) escrever(L('dim', 'As mudanças que o conselho sugeriu (Enter inclui; "n" deixa de fora):'));
+  for (const mudanca of d.mudancas) {
+    const r = String(await perguntar(`  Incluir "${paraExibir(mudanca)}"? (S/n): `) || '').trim();
+    if (parado()) return null;
+    if (!/^n(ao|ão)?$/i.test(r)) escolhidas.push(mudanca);
+  }
+  const respostas = [];
+  if (d.perguntas.length) escrever(L('dim', 'As perguntas do conselho (responda as que souber; Enter pula):'));
+  for (const pergunta of d.perguntas) {
+    let resposta = '';
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      const bruto = String(await perguntar(`  ${paraExibir(pergunta)} `) || '');
+      if (parado()) return null;
+      const r = N.limpar(bruto, N.MAX_RESPOSTA_DA_PESSOA + 1);
+      if (temChave(bruto)) escrever(L('aviso', 'Isso parece uma chave (uma senha, um token): ela iria para a IA. Escreva sem a chave.'));
+      else if (r.length > N.MAX_RESPOSTA_DA_PESSOA) escrever(L('aviso', `Passou de ${N.MAX_RESPOSTA_DA_PESSOA} caracteres: resuma.`));
+      else { resposta = r; break; }
+    }
+    respostas.push(resposta);
+  }
+  const { texto, fora } = N.ideiaComMudancas({ ideia: anterior.ideia, mudancas: escolhidas, perguntas: d.perguntas, respostas });
+  return { ideia: texto, fora, igual: texto === N.limparTexto(anterior.ideia, N.MAX_IDEIA) };
+}
+
+/**
  * As falas da conversa do terminal como o conselho as lê: o mesmo filtro das conversas do site (sem resultados de
  * ferramenta e pensamentos, sem o que foi junto do pedido, como o contexto de um hook ou a nota do cofre).
  */
@@ -318,11 +363,12 @@ function conversaDoHistorico(history) {
 /**
  * O "/conselho" no chat do terminal, do pedido ao veredito. `escrever(L)`: mostra uma linha; `perguntar(texto)`: uma
  * pergunta ao teclado; `history`: a conversa (o conselho lê as últimas falas, e o veredito entra nela). `ultra`: o
- * modo Ultra do chat (o conselho não usa: avisa). Devolve { history } com o pedido e o veredito no fim; null quando
- * a linha não é o comando; {} quando nada mudou (ajuda, erro, Ctrl+C).
+ * modo Ultra do chat (o conselho não usa: avisa). `anterior`: a `memoria` que o último conselho deste chat devolveu
+ * (v0.90.0, para "/conselho de novo"). Devolve { history, resultado, memoria } com o pedido e o veredito no fim; null
+ * quando a linha não é o comando; {} quando nada mudou (ajuda, erro, Ctrl+C).
  */
 async function noChat(cmd, {
-  history = [], modelName, signal = null, ultra = false,
+  history = [], modelName, signal = null, ultra = false, anterior = null,
   escrever = () => {}, perguntar = async () => '', filtrar = (t) => t,
   avaliar = (o) => require('./conselho').avaliar(o),
   encerrada = (h) => require('./seguranca').historicoEncerrado(h),
@@ -333,13 +379,27 @@ async function noChat(cmd, {
   // a IA encerrou esta conversa (foi ofendida): o conselho também só numa conversa nova
   if (encerrada(history)) { escrever(L('aviso', `${require('./seguranca').AVISO_ENCERRADA} Digite /nova.`)); return {}; }
   const parado = () => Boolean(signal && signal.aborted);
+  let ideia = i.ideia;
   let pedido = i.pedido;
-  if (i.perguntar) {
+  let antes = null;
+  if (i.deNovo) {
+    // v0.90.0: a mesma ideia e o mesmo pedido (o objetivo igual: as notas se comparam), com o que a pessoa escolher
+    const memoria = memoriaNaConversa(anterior, history);
+    if (!memoria) { escrever(L('aviso', 'Não há um veredito do conselho nesta conversa para avaliar de novo: use /conselho A IDEIA.')); return {}; }
+    if (!N.paraAvaliarDeNovo(memoria)) { escrever(L('aviso', 'O último veredito não deixou mudanças nem perguntas: para avaliar outra versão, use /conselho A IDEIA NOVA.')); return {}; }
+    const escolha = await perguntarDeNovo({ anterior: memoria, perguntar, escrever, parado });
+    if (!escolha) { escrever(L('aviso', '(conselho cancelado: nada foi enviado)')); return {}; }
+    if (escolha.igual) { escrever(L('aviso', 'A ideia ficou igual à de antes (nenhuma mudança e nenhuma resposta): o conselho não foi chamado.')); return {}; }
+    if (escolha.fora) escrever(L('aviso', `${escolha.fora === 1 ? 'Um item não coube' : `${escolha.fora} itens não couberam`} no limite da ideia (${N.MAX_IDEIA} caracteres) e ficou de fora.`));
+    ideia = escolha.ideia;
+    pedido = memoria.pedido;
+    antes = { nota: memoria.nota, veredito: memoria.veredito };
+  } else if (i.perguntar) {
     pedido = await perguntarPedido({ perguntar, escrever, parado });
     if (!pedido) { escrever(L('aviso', '(conselho cancelado: nada foi enviado)')); return {}; }
   }
   let c;
-  try { c = conferir({ ideia: i.ideia, pedido }); } catch (e) { escrever(L('erro', `Erro: ${mensagemDoErro(e)}`)); return {}; }
+  try { c = conferir({ ideia, pedido }); } catch (e) { escrever(L('erro', `Erro: ${mensagemDoErro(e)}`)); return {}; }
   if (ultra) escrever(L('dim', '(o conselho usa o modelo de sempre, sem o Ultra: são seis perguntas, e o Ultra gastaria a cota seis vezes)'));
   let r;
   try {
@@ -354,20 +414,24 @@ async function noChat(cmd, {
     escrever(L('erro', `Erro no conselho: ${mensagemDoErro(e)}`));
     return {};
   }
-  const md = N.paraMarkdown(r);
-  const linhas = linhasDoVeredito(r, { filtrar });
+  const final = N.comAnterior(r, antes);
+  const md = N.paraMarkdown(final);
+  const linhas = linhasDoVeredito(final, { filtrar });
   if (!md || !linhas.length) { escrever(L('erro', 'Erro no conselho: ele não chegou a um veredito')); return {}; }
   escrever(L('texto', ''));
   linhas.forEach(escrever);
-  escrever(L('dim', '(o veredito ficou na conversa: pode perguntar sobre ele)'));
+  const deNovo = N.paraAvaliarDeNovo(final);
+  escrever(L('dim', `(o veredito ficou na conversa: pode perguntar sobre ele${deNovo ? '; /conselho de novo avalia com as mudanças' : ''})`));
   return {
     history: [...history, { role: 'user', parts: [{ text: N.falaDaPessoa(c.ideia, c.pedido) }] }, { role: 'model', parts: [{ text: md }] }],
-    resultado: r,
+    resultado: final,
+    // v0.90.0: o que "/conselho de novo" precisa (a nota que este processo calculou; nunca lida de um texto da conversa)
+    memoria: final.recusa ? null : { ideia: c.ideia, pedido: c.pedido, nota: final.nota, veredito: final.veredito, md, ...(deNovo || {}) },
   };
 }
 
 module.exports = {
   AJUDA, AJUDA_CHAT, APELIDOS_OBJETIVO, OBJETIVOS_NO_MENU,
   acharObjetivo, lerArgs, lerDoChat, conferir, linhaDoAndamento, linhasDoVeredito, paraJson,
-  executar, interpretarNoChat, perguntarPedido, conversaDoHistorico, noChat,
+  executar, interpretarNoChat, perguntarPedido, conversaDoHistorico, noChat, memoriaNaConversa, perguntarDeNovo,
 };

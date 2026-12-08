@@ -106,7 +106,15 @@ navegador: com o app instalado, até com o gemini-code desligado. Só o tutor pr
 - **A revisão:** a pergunta, **Mostrar a resposta** e a sua nota:
   - **Errei:** o cartão volta ainda nesta revisão e de novo hoje (caixa 1);
   - **Difícil:** fica na caixa e volta amanhã;
-  - **Acertei:** sobe uma caixa, que espera mais dias.
+  - **Acertei:** sobe uma caixa, que espera mais dias. Um cartão novo vai direto para a caixa de 2 dias, então as três
+    notas sempre dão datas diferentes: de novo hoje, amanhã ou em 2 dias.
+
+  Cada botão mostra quando o cartão volta com aquela nota, pela mesma conta que a nota faz.
+- **Desfazer a última nota:** apertou a nota errada? O botão **Desfazer a última nota** (ou Ctrl+Z) volta uma nota por
+  vez, até o começo da revisão. O cartão volta para a agenda de antes, a conta do dia perde o que a nota somou, e o
+  cartão aparece de novo com a resposta, para você escolher outra nota. Um errado que tinha voltado para o fim da fila
+  sai dela. Também vale no fim da revisão, que volta para o último cartão. Depois de **Voltar aos baralhos**, não dá
+  mais para desfazer.
 - **O fim da revisão:** quantos cartões você revisou (e quantas respostas, contando os que voltaram), os acertos, os
   erros e quando volta o próximo. Só fica "para rever ainda hoje" o cartão que terminou em **Errei**: um errado que
   você acertou depois, na mesma revisão, já subiu de caixa.
@@ -117,7 +125,8 @@ navegador: com o app instalado, até com o gemini-code desligado. Só o tutor pr
 - **Nada para hoje?** **Revisar** num baralho vira "só treino": passa por todos os cartões sem mudar a agenda deles.
 - **Pedir uma dica ao tutor:** antes de você virar o cartão, ele dá uma dica sem dizer a resposta. Depois de virar, ele
   explica um jeito fácil de lembrar.
-- **Atalhos:** espaço ou Enter vira o cartão; 1, 2 e 3 dão a nota. Eles nunca valem dentro de um campo.
+- **Atalhos:** espaço ou Enter vira o cartão; 1, 2 e 3 dão a nota; Ctrl+Z (Cmd+Z no Mac) desfaz a última nota. Eles nunca
+  valem dentro de um campo (lá, o Ctrl+Z é do campo).
 
 ### Quiz
 

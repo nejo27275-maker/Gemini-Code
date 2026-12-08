@@ -49,7 +49,8 @@ function zerar() { est = novo(); avisou = false; }
 const fmt = (x) => x.toLocaleString('pt-BR');
 
 function resumo({ limite = 0 } = {}) {
-  const linhas = [`Chamadas ao Gemini: ${est.chamadas} | tokens: ${fmt(est.prompt)} de entrada + ${fmt(est.saida)} de saída = ${fmt(total())}`];
+  // v0.90.0: "na nuvem" (antes dizia "ao Gemini" também com o provedor compatível com a OpenAI)
+  const linhas = [`Chamadas à IA na nuvem: ${est.chamadas} | tokens: ${fmt(est.prompt)} de entrada + ${fmt(est.saida)} de saída = ${fmt(total())}`];
   if (est.cache) linhas.push(`Do cache do Gemini: ${fmt(est.cache)} dos ${fmt(est.prompt)} tokens de entrada (90% mais baratos) — a entrada saiu ~${Math.round(economiaDaEntrada() * 100)}% mais barata`);
   if (est.pensamento) linhas.push(`Pensamento do modelo: ${fmt(est.pensamento)} tokens (cobrados como saída; menos com: gemini-code config set-pensamento economico)`);
   linhas.push(`Chamadas locais (Ollama/code-ia, sem custo): ${est.locais}`);

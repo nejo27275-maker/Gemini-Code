@@ -671,3 +671,113 @@ test('Gemini Code Web no navegador: o Conselho — cinco pedidos em JSON sem fer
   assert.equal(h.mensagens.filter((m) => m.quem === 'voce').length, 1, 'o conselho parado não fica na conversa');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+test('Gemini Code Web no navegador: "Avaliar de novo com as mudanças" — o diálogo traz as mudanças e as perguntas, um conselho novo avalia do zero e a nota de antes aparece ao lado (só com o mesmo objetivo)', { skip: pular, timeout: 300000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/`);
+  await esperar(nav, 'Boolean(document.getElementById("btn-conselho")) && !document.getElementById("btn-conselho").hidden && !document.getElementById("btn-conselho").disabled');
+  const opiniao = (nota) => ({ sse: [JSON.stringify({ recusa: false, resumo: `Na minha lente, nota ${nota}.`, pros: ['Há quem precise'], contras: ['Já existe concorrência'], premissas: ['As pessoas pagam pela entrega'], teste: 'Uma lista de espera com 30 pessoas', pergunta: 'Quanto custa cada marmita?', confianca: 'media', nota })] });
+  const relator = {
+    recusa: false, frase: 'Dá para testar antes de investir.', forcas: ['Problema real no centro'], riscos: ['Margem apertada'], mudancas: ['Comece com um cardápio curto', 'Venda só por encomenda'],
+    premissas: ['Quem trabalha no centro paga R$ 25'], teste: { oQue: 'Se as pessoas pagam', como: 'Vender 20 marmitas por encomenda', sucesso: '15 de 20 vendidas', prazo: '1 semana' },
+    mudaria: 'Vender 15 de 20 na primeira semana', divergencias: '', perguntas: ['Onde você cozinharia?', 'Quanto custa cada marmita?'], veredito: 'testar-antes',
+  };
+  // todos os conselheiros com a mesma nota: a nota do conselho é ela (5, depois 7)
+  const comNota = (n) => JSON.stringify(JSON.stringify({ 'Quem usaria': opiniao(n), 'Quem faz': opiniao(n), 'Mercado e dinheiro': opiniao(n), 'Riscos e regras': opiniao(n), 'O cético': opiniao(n), relator: { sse: [JSON.stringify(relator)] } }));
+  const quem = (p) => (/^Você é "([^"]+)"/.exec(p.corpo.systemInstruction.parts[0].text) || [null, 'relator'])[1];
+  const chamar = async () => {
+    await js(nav, 'document.querySelector(\'#dlg-conselho button[value="chamar"]\').click()');
+    await esperar(nav, 'Boolean(document.getElementById("app").dataset.ocupado)', 5000).catch(() => {});
+    await esperar(nav, PRONTO, 60000);
+  };
+  const IDEIA = 'Vender marmitas fit para quem trabalha no centro, com entrega de bicicleta na hora do almoço.';
+  // o "servidor" da versão web confere o pedido como o do celular
+  const recusado = await js(nav, `GeminiWebApi.pedir('/api/conversa', { texto: ${JSON.stringify(IDEIA)}, conselho: { objetivo: 'negocio' }, conselhoDeNovo: 'sim' }).then(async (r) => ({ status: r.status, erro: (await r.json()).erro }))`);
+  assert.deepEqual(recusado, { status: 400, erro: 'conselho: "conselhoDeNovo" é true ou false' });
+  await js(nav, `sessionStorage.setItem('__conselho', ${comNota(5)})`);
+  await clicar(nav, 'btn-conselho');
+  await esperar(nav, 'document.getElementById("dlg-conselho").open');
+  assert.equal(await visivel(nav, 'conselho-perguntas'), false, 'o conselho de sempre não tem perguntas');
+  await js(nav, `document.getElementById('conselho-ideia').value = ${JSON.stringify(IDEIA)}; document.getElementById('conselho-objetivo').value = 'negocio'`);
+  await chamar();
+  assert.match((await respostas(nav)).at(-1), /Nota do conselho: 5 de 10/);
+  assert.doesNotMatch((await respostas(nav)).at(-1), /Antes das mudanças/, 'o primeiro conselho não tem "antes"');
+
+  // o botão fica embaixo do veredito e abre o diálogo com as mudanças no fim da ideia e as perguntas, cada uma com o campo dela
+  const DE_NOVO = '.msg-agente .conselho-de-novo button';
+  await esperar(nav, `Boolean(document.querySelector(${JSON.stringify(DE_NOVO)}))`);
+  assert.equal(await js(nav, `document.querySelector(${JSON.stringify(DE_NOVO)}).textContent`), 'Avaliar de novo com as mudanças');
+  await js(nav, `document.querySelector(${JSON.stringify(DE_NOVO)}).click()`);
+  await esperar(nav, 'document.getElementById("dlg-conselho").open');
+  assert.equal(await texto(nav, 'dlg-conselho-titulo'), 'Avaliar de novo com as mudanças');
+  assert.match(await texto(nav, 'dlg-conselho-dica'), /Um conselho novo avalia do zero/);
+  assert.equal(await js(nav, 'document.getElementById("conselho-ideia").value'), `${IDEIA}\n\nCom estas mudanças (sugeridas pelo conselho):\n- Comece com um cardápio curto\n- Venda só por encomenda`);
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#conselho-perguntas label")].map((l) => l.textContent)'), ['Onde você cozinharia?', 'Quanto custa cada marmita?']);
+  assert.equal(await js(nav, 'document.getElementById("conselho-resposta-0").maxLength'), 300);
+  assert.equal(await js(nav, 'document.getElementById("conselho-objetivo").value'), 'negocio', 'o mesmo pedido de antes');
+  assert.equal(await js(nav, 'document.querySelector(\'#dlg-conselho button[value="chamar"]\').textContent'), 'Avaliar de novo');
+  // Cancelar: nada vai, e o foco volta para o botão do veredito
+  const antes = (await pedidos(nav)).length;
+  await js(nav, 'document.querySelector(\'#dlg-conselho button[value=""]\').click()');
+  await esperar(nav, '!document.getElementById("dlg-conselho").open');
+  assert.equal((await pedidos(nav)).length, antes);
+  await esperar(nav, `document.activeElement === document.querySelector(${JSON.stringify(DE_NOVO)})`, 5000);
+
+  // tirando todas as mudanças, sem responder nada: a ideia é a mesma de antes, e o diálogo diz isso (nada vai)
+  await js(nav, `document.querySelector(${JSON.stringify(DE_NOVO)}).click()`);
+  await esperar(nav, 'document.getElementById("dlg-conselho").open');
+  await js(nav, `document.getElementById('conselho-ideia').value = ${JSON.stringify(IDEIA)}`);
+  await js(nav, 'document.querySelector(\'#dlg-conselho button[value="chamar"]\').click()');
+  await esperar(nav, 'document.getElementById("dlg-conselho").open && !document.getElementById("conselho-erro").hidden', 5000);
+  assert.match(await texto(nav, 'conselho-erro'), /A ideia está igual à de antes/);
+  assert.equal((await pedidos(nav)).length, antes);
+  await js(nav, 'document.getElementById("dlg-conselho").close()');
+  await esperar(nav, '!document.getElementById("dlg-conselho").open');
+
+  // a pessoa tira uma mudança e responde uma pergunta (a outra fica sem resposta: fica de fora)
+  await js(nav, `document.querySelector(${JSON.stringify(DE_NOVO)}).click()`);
+  await esperar(nav, 'document.getElementById("dlg-conselho").open');
+  await js(nav, "(() => { const c = document.getElementById('conselho-ideia'); c.value = c.value.replace('\\n- Venda só por encomenda', ''); document.getElementById('conselho-resposta-0').value = 'Na cozinha de casa, com alvará'; })()");
+  await js(nav, `sessionStorage.setItem('__conselho', ${comNota(7)})`);
+  await chamar();
+  const ideiaNova = `${IDEIA}\n\nCom estas mudanças (sugeridas pelo conselho):\n- Comece com um cardápio curto\n\nRespostas às perguntas do conselho:\n- Onde você cozinharia? Resposta: Na cozinha de casa, com alvará`;
+  const ps = await streams(nav, antes);
+  assert.equal(ps.length, 6, 'um conselho novo inteiro: cinco conselheiros e o relator');
+  for (const p of ps.filter((x) => quem(x) !== 'relator')) {
+    const pedido = p.corpo.contents[0].parts[0].text;
+    assert.ok(pedido.includes(`⟦${ideiaNova}⟧`), 'a ideia com a mudança escolhida e a resposta vai como dado');
+    assert.ok(!pedido.includes('Nota do conselho') && !pedido.includes('Antes das mudanças'), 'nenhum conselheiro vê o veredito nem a nota de antes');
+  }
+  const veredito = (await respostas(nav)).at(-1);
+  assert.match(veredito, /Nota do conselho: 7 de 10/);
+  assert.match(veredito, /Antes das mudanças: 5 de 10 \(🧪 Teste antes de investir\) → agora: 7 de 10 \(\+2\)/);
+  assert.match(veredito, /a nota subir não prova que vai dar certo/);
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-voce .balao")].at(-1).textContent'), `Conselho: ${ideiaNova}`);
+  // só o último veredito tem o botão (a nota de antes agora é a dele)
+  assert.equal(await js(nav, 'document.querySelectorAll(".conselho-de-novo").length'), 1);
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-agente")].at(-1).contains(document.querySelector(".conselho-de-novo"))'), true);
+
+  // com outro objetivo, os pesos mudam: a nota não é comparada
+  await js(nav, `document.querySelector(${JSON.stringify(DE_NOVO)}).click()`);
+  await esperar(nav, 'document.getElementById("dlg-conselho").open');
+  await js(nav, "document.getElementById('conselho-objetivo').value = 'pessoal'");
+  await chamar();
+  assert.match((await respostas(nav)).at(-1), /Nota do conselho: 7 de 10/);
+  assert.doesNotMatch((await respostas(nav)).at(-1), /Antes das mudanças/, 'outro objetivo: sem "antes"');
+
+  // o diálogo de sempre volta ao normal (o título, sem perguntas, a ideia da caixa ou a última)
+  await clicar(nav, 'btn-conselho');
+  await esperar(nav, 'document.getElementById("dlg-conselho").open');
+  assert.equal(await texto(nav, 'dlg-conselho-titulo'), 'Conselho: a ideia é boa de verdade?');
+  assert.equal(await visivel(nav, 'conselho-perguntas'), false);
+  assert.equal(await js(nav, 'document.querySelector(\'#dlg-conselho button[value="chamar"]\').textContent'), 'Chamar o conselho');
+  await js(nav, 'document.querySelector(\'#dlg-conselho button[value=""]\').click()');
+  await esperar(nav, '!document.getElementById("dlg-conselho").open');
+  // uma conversa nova: o botão some com o veredito
+  await clicar(nav, 'btn-nova');
+  await esperar(nav, '!document.querySelector(".conselho-de-novo")');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});

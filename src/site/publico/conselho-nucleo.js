@@ -638,6 +638,8 @@
     };
     L.push(`${TITULO}: ${rotulo(r.veredito)}`, '');
     L.push(`**Nota do conselho: ${fmt(r.nota)} de 10** · confiança ${ROTULOS_CONFIANCA[r.confianca] || 'média'}${r.objetivo && r.objetivo !== OBJETIVO_PADRAO && tem(ROTULOS_OBJETIVO, r.objetivo) ? ` · objetivo: ${ROTULOS_OBJETIVO[r.objetivo].toLowerCase()}` : ''}`);
+    const antes = linhasDoAnterior(r);
+    if (antes) L.push('', `**${antes.titulo}** ${antes.de} → **agora:** ${antes.para}`, ...(antes.nota ? ['', `_${antes.nota}_`] : []));
     if (r.frase) L.push('', `> ${r.frase}`);
     if (r.ajustado && r.motivoDoAjuste) L.push('', `_${r.motivoDoAjuste}_`);
     else if (r.maisDuro) L.push('', '_O relator foi mais duro do que a média das notas: veja onde o conselho discordou._');
@@ -681,6 +683,8 @@
     };
     L.push(`Conselho: ${rotulo(r.veredito)}`);
     L.push(`Nota do conselho: ${fmt(r.nota)} de 10 (confiança ${ROTULOS_CONFIANCA[r.confianca] || 'média'})`);
+    const antes = linhasDoAnterior(r);
+    if (antes) L.push(`${antes.titulo} ${antes.de} → agora: ${antes.para}`, ...(antes.nota ? [antes.nota] : []));
     if (r.frase) L.push('', r.frase);
     if (r.ajustado && r.motivoDoAjuste) L.push('', r.motivoDoAjuste);
     else if (r.maisDuro) L.push('', 'O relator foi mais duro do que a média das notas: veja onde o conselho discordou.');
@@ -712,6 +716,85 @@
   }
 
   // ---------------------------------------------------------------------------
+  // v0.90.0: "Avaliar de novo com as mudanças" — a pessoa pega o que o relator sugeriu (e responde às perguntas), e um
+  // conselho NOVO avalia do zero: ninguém vê o veredito de antes (contextoDaConversa já o deixa de fora). A nota de
+  // antes, guardada por quem chamou (o servidor, a versão web, o chat do terminal: a que ELES calcularam, nunca um
+  // texto da conversa), só aparece ao lado da nova; ela não muda a nota nem o veredito novos.
+  // ---------------------------------------------------------------------------
+  const MAX_RESPOSTA_DA_PESSOA = 300;
+  const TITULO_MUDANCAS = 'Com estas mudanças (sugeridas pelo conselho):';
+  const TITULO_RESPOSTAS = 'Respostas às perguntas do conselho:';
+
+  /**
+   * O que o veredito deixa para avaliar de novo: as mudanças e as perguntas, limpas (o servidor manda à página, e a
+   * página confere de novo com esta mesma função). null quando não há nada (uma recusa, nem mudança nem pergunta).
+   */
+  function paraAvaliarDeNovo(r) {
+    if (!r || typeof r !== 'object' || Array.isArray(r) || r.recusa) return null;
+    const mudancas = lista(r.mudancas, 4, 220);
+    const perguntas = lista(r.perguntas, 3, 220);
+    return mudancas.length || perguntas.length ? { mudancas, perguntas } : null;
+  }
+
+  /**
+   * A ideia para o conselho novo: a de antes, as mudanças que a pessoa quis e as perguntas que ela respondeu (uma
+   * pergunta sem resposta fica de fora; `respostas[i]` responde `perguntas[i]`). Só itens inteiros: o que não cabe em
+   * MAX_IDEIA fica de fora e é contado em `fora` (quem chama avisa); um item que já está no texto (o relator sugeriu a
+   * mesma mudança de novo) não se repete. Devolve { texto, fora }.
+   */
+  function ideiaComMudancas({ ideia = '', mudancas = [], perguntas = [], respostas = [] } = {}) {
+    let texto = limparTexto(ideia, MAX_IDEIA);
+    let fora = 0;
+    const bloco = (titulo, itens) => {
+      const cabecalho = `\n\n${titulo}`;
+      let corpo = '';
+      for (const item of itens) {
+        const l = `\n- ${item}`;
+        if (texto.includes(l) || corpo.includes(l)) continue;
+        if (texto.length + cabecalho.length + corpo.length + l.length <= MAX_IDEIA) corpo += l;
+        else fora++;
+      }
+      if (corpo) texto += cabecalho + corpo;
+    };
+    bloco(TITULO_MUDANCAS, lista(mudancas, 4, 220));
+    const ps = Array.isArray(perguntas) ? perguntas.slice(0, 3) : [];
+    const rs = Array.isArray(respostas) ? respostas : [];
+    const respondidas = [];
+    ps.forEach((p, i) => {
+      const pergunta = limpar(p, 220);
+      const resposta = limpar(rs[i], MAX_RESPOSTA_DA_PESSOA);
+      if (pergunta && resposta) respondidas.push(`${pergunta} Resposta: ${resposta}`);
+    });
+    bloco(TITULO_RESPOSTAS, respondidas);
+    return { texto, fora };
+  }
+
+  /**
+   * O resultado com a nota de antes (`anterior`: { nota, veredito } do conselho anterior, guardado por quem chama),
+   * só para mostrar a diferença. Uma nota fora de 0 a 10 ou um veredito desconhecido não entram.
+   */
+  function comAnterior(r, anterior) {
+    if (!r || typeof r !== 'object' || r.recusa || !Number.isFinite(r.nota)) return r;
+    if (!anterior || typeof anterior !== 'object' || Array.isArray(anterior)) return r;
+    const nota = typeof anterior.nota === 'number' && Number.isFinite(anterior.nota) && anterior.nota >= 0 && anterior.nota <= 10 ? Math.round(anterior.nota * 10) / 10 : null;
+    const veredito = typeof anterior.veredito === 'string' && VEREDITOS.includes(anterior.veredito) ? anterior.veredito : null;
+    if (nota === null || !veredito) return r;
+    return { ...r, anterior: { nota, veredito } };
+  }
+
+  /** As linhas "antes → agora" (o Markdown e o texto usam as mesmas), ou null sem uma nota de antes. */
+  function linhasDoAnterior(r) {
+    const a = r && r.anterior;
+    if (!a || !Number.isFinite(a.nota) || !VEREDITOS.includes(a.veredito) || !Number.isFinite(r.nota)) return null;
+    const d = Math.round((r.nota - a.nota) * 10) / 10;
+    const dif = d > 0 ? `+${fmt(d)}` : d < 0 ? `-${fmt(-d)}` : 'a mesma nota';
+    let nota = '';
+    if (d > 0) nota = 'As mudanças vieram do próprio conselho (a mesma IA): a nota subir não prova que vai dar certo. O teste continua sendo o que decide.';
+    else if (d < 0) nota = 'A nota caiu: do jeito que ficou, a ideia preocupou mais o conselho. Veja o que pode dar errado.';
+    return { titulo: 'Antes das mudanças:', de: `${fmt(a.nota)} de 10 (${rotulo(a.veredito)})`, para: `${fmt(r.nota)} de 10 (${dif})`, nota };
+  }
+
+  // ---------------------------------------------------------------------------
   // O pedido guardado na conversa (a fala da pessoa, para o modelo seguir a conversa depois do veredito)
   // ---------------------------------------------------------------------------
   const PREFIXO = 'Conselho: ';
@@ -734,5 +817,6 @@
     instrucaoDoConselheiro, instrucaoDoRelator, pedidoParaConselheiro, pedidoParaRelator,
     lerJson, lerNota, lerConselheiro, lerRelator, fmt, tetoDaNota, notaDoConselho, decidir, comPrazo, reunir,
     paraMarkdown, paraTexto, falaDaPessoa,
+    MAX_RESPOSTA_DA_PESSOA, TITULO_MUDANCAS, TITULO_RESPOSTAS, paraAvaliarDeNovo, ideiaComMudancas, comAnterior,
   };
 });

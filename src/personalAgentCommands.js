@@ -251,7 +251,7 @@ async function assistente(nome, perguntar, perguntarVarias) {
 // ---------------------------------------------------------------------------
 
 const SUB = {
-  listar: 'listar', list: 'listar', ls: 'listar',
+  listar: 'listar', lista: 'listar', list: 'listar', ls: 'listar',
   criar: 'criar', create: 'criar', novo: 'criar', new: 'criar',
   ver: 'ver', show: 'ver', mostrar: 'ver',
   editar: 'editar', edit: 'editar',

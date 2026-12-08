@@ -99,6 +99,9 @@
   }
   let ocupado = false;
   let parador = null;
+  // v0.90.0: o último veredito do conselho nesta aba (a nota e o veredito que o núcleo calculou e o texto que entrou na
+  // conversa): o "Avaliar de novo" mostra a nota de antes só enquanto esse texto ainda está na conversa aberta
+  let ultimoConselho = null;
 
   // ---------------------------------------------------------------------------
   // As conversas guardadas: o índice ("conversas") e cada uma ("conversa:<id>"), cifrados (B.dados)
@@ -492,6 +495,8 @@
     try { pedido = N.validarPedido(corpo.conselho); N.lerIdeia(escrito); } catch (e) { throw erro(400, `conselho: ${limpo(e && e.message, 200)}`); }
     // uma chave nos campos curtos iria para a IA sem a pessoa escolher (o aviso da chave colada olha só a ideia)
     if (Sg && Sg.acharSegredos(`${pedido.recursos}\n${pedido.publico}`).length) throw erro(400, 'conselho: tire a chave dos campos "o que você já tem" e "para quem é" (ela iria para a IA)');
+    // v0.90.0: "Avaliar de novo com as mudanças" (o botão debaixo do veredito): só sim ou não
+    if (corpo.conselhoDeNovo !== undefined && typeof corpo.conselhoDeNovo !== 'boolean') throw erro(400, 'conselho: "conselhoDeNovo" é true ou false');
     return pedido;
   }
   /**
@@ -512,7 +517,12 @@
     return r.texto || '';
   }
   /** O conselho em NDJSON (os mesmos eventos do site do celular). Quem chama já marcou `ocupado` e o `parador`. */
-  function respostaDoConselho({ N, ideia, pedido, paraTitulo, aba, aj, ctrl, sinalDoPedido }) {
+  function respostaDoConselho({ N, ideia, pedido, deNovo = false, paraTitulo, aba, aj, ctrl, sinalDoPedido }) {
+    // v0.90.0: a nota de antes, só a que esta aba calculou, se o veredito dela ainda está na conversa e com o mesmo
+    // objetivo (outro objetivo muda o peso de cada conselheiro: as duas notas não seriam comparáveis)
+    const anterior = deNovo && ultimoConselho && ultimoConselho.objetivo === pedido.objetivo
+      && aba.historico.some((m) => objeto(m) && m.role === 'model' && Array.isArray(m.parts) && m.parts.length === 1 && objeto(m.parts[0]) && m.parts[0].text === ultimoConselho.md)
+      ? { nota: ultimoConselho.nota, veredito: ultimoConselho.veredito } : null;
     const fluxo = criarFluxo(() => ctrl.abort());
     if (sinalDoPedido) sinalDoPedido.addEventListener('abort', () => ctrl.abort(), { once: true });
     const { enviar } = fluxo;
@@ -545,9 +555,11 @@
             }
           },
         });
-        const md = N.paraMarkdown(r);
+        const final = N.comAnterior(r, anterior);
+        const md = N.paraMarkdown(final);
         if (!md) throw new Error('o conselho não chegou a um veredito');
         const historico = [...aba.historico, { role: 'user', parts: [{ text: N.falaDaPessoa(ideia, pedido) }] }, { role: 'model', parts: [{ text: md }] }];
+        ultimoConselho = final.recusa ? null : { nota: final.nota, veredito: final.veredito, md, objetivo: pedido.objetivo };
         try {
           const guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(`${N.PREFIXO}${paraTitulo}`) });
           definirIdDaAba(guardada.id);
@@ -555,6 +567,9 @@
         } catch (e) {
           enviar({ tipo: 'alerta', texto: e && e.trancado ? 'O app trancou: este veredito não ficou guardado.' : 'Não deu para guardar a conversa neste navegador (sem espaço?).' });
         }
+        // v0.90.0: o que o botão "Avaliar de novo com as mudanças" precisa (as mudanças e as perguntas, limpas pelo núcleo)
+        const deNovoDados = N.paraAvaliarDeNovo(final);
+        if (deNovoDados) enviar({ tipo: 'conselho', etapa: 'veredito', ...deNovoDados });
         enviar({ tipo: 'resposta', texto: aj.filtro ? Seg.filtrarPalavroes(md) : md });
       } catch (e) {
         if (ctrl.signal.aborted || (e && e.parado)) enviar({ tipo: 'resposta', texto: '', interrompido: true });
@@ -611,7 +626,7 @@
         let ideia;
         try { ideia = N.lerIdeia(escrito); } catch (e) { return json(400, { erro: `conselho: ${limpo(e && e.message, 200)}` }); }
         entregue = true;
-        return respostaDoConselho({ N, ideia, pedido: paraOConselho, paraTitulo, aba, aj, ctrl, sinalDoPedido });
+        return respostaDoConselho({ N, ideia, pedido: paraOConselho, deNovo: corpo.conselhoDeNovo === true, paraTitulo, aba, aj, ctrl, sinalDoPedido });
       }
       // o que a página mandou junto (cada página manda o dela), conferido antes de responder
       let design = null;

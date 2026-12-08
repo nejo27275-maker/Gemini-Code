@@ -97,6 +97,8 @@ async function execute(name, args = {}) {
   const { foraDoProjetoParaConvidado, confirmarForaDaArea } = require('./protectedPaths');
   const im = deps.imagem();
   if (!ACOES.includes(acao)) return `Erro: imagem precisa de "acao": ${ACOES.join(', ')}.`;
+  // v0.90.0: a saída é um caminho em texto (uma lista virava o erro cru do Node, "paths[0] must be of type string")
+  if (a.saida !== undefined && a.saida !== null && typeof a.saida !== 'string') return 'Erro: "saida" deve ser o caminho do arquivo novo (texto).';
   if (acao === 'ajustar') {
     // v0.50.0: edição profissional sem IA (src/imagemEdicao.js) — não gasta cota, então não pergunta; fora do projeto, sim
     const fotos = Array.isArray(a.fotos) && a.fotos.length ? a.fotos : [a.arquivo];

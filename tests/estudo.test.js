@@ -80,12 +80,12 @@ test('estudo: o baralho de fora é conferido (frente e verso, textos limpos, rep
   assert.equal(longo.cartoes[0].verso.length, E.LIMITES.verso);
 });
 
-test('estudo: a revisão espaçada sobe uma caixa por acerto, volta para a 1 no erro e não passa da última', () => {
+test('estudo: a revisão espaçada sobe uma caixa por acerto (o novo vai direto para a de 2 dias), volta para a 1 no erro e não passa da última', () => {
   let c = E.validarCartao({ frente: '7 x 8', verso: '56' }, 0, HOJE);
   assert.equal(c.caixa, 0);
   assert.equal(c.proxima, HOJE, 'novo: para hoje');
   const original = { ...c };
-  const esperados = [[1, 1], [2, 2], [3, 4], [4, 8], [5, 16], [6, 32], [6, 32]];
+  const esperados = [[2, 2], [3, 4], [4, 8], [5, 16], [6, 32], [6, 32]];
   let dia = HOJE;
   for (const [caixa, dias] of esperados) {
     c = E.revisar(c, 'acertei', dia);
@@ -104,6 +104,7 @@ test('estudo: a revisão espaçada sobe uma caixa por acerto, volta para a 1 no 
   assert.equal(dificil.caixa, 4, 'difícil: fica na caixa');
   assert.equal(dificil.proxima, '2026-12-04', 'difícil: amanhã');
   assert.equal(E.revisar({ frente: 'a', verso: 'b', caixa: 0 }, 'dificil', HOJE).caixa, 1);
+  assert.equal(E.revisar({ frente: 'a', verso: 'b', caixa: 1 }, 'acertei', HOJE).caixa, 2, 'da caixa 1, acertar também leva para a 2');
   assert.throws(() => E.revisar(c, 'facil', HOJE), /nota inválida/);
   // a virada do mês e do ano, e o horário de verão não atrapalham
   assert.equal(E.somarDias('2026-12-31', 1), '2027-01-01');
@@ -114,6 +115,48 @@ test('estudo: a revisão espaçada sobe uma caixa por acerto, volta para a 1 no 
   assert.equal(E.diaCurto('2026-12-15'), 'ter 15/12');
   assert.equal(E.diaValido('2026-02-30'), false);
   assert.equal(E.diaValido('2026-1-01'), false);
+});
+
+test('estudo: as três notas sempre dão datas diferentes (também num cartão novo), e é a mesma conta que a nota faz', () => {
+  const novo = E.validarCartao({ frente: 'a', verso: 'b' }, 0, HOJE);
+  assert.deepEqual(E.diasDeCadaNota(novo, HOJE), [0, 1, 2], 'novo: de novo hoje, amanhã, em 2 dias');
+  for (let caixa = 0; caixa < E.CAIXAS.length; caixa++) {
+    const c = { ...novo, caixa };
+    const dias = E.diasDeCadaNota(c, HOJE);
+    assert.equal(new Set(dias).size, 3, `caixa ${caixa}: ${dias}`);
+    assert.ok(dias[0] < dias[1] && dias[1] < dias[2], `caixa ${caixa}: errei antes de difícil antes de acertei`);
+    E.NOTAS.forEach((nota, i) => assert.equal(E.revisar(c, nota, HOJE).proxima, E.somarDias(HOJE, dias[i])));
+  }
+  assert.deepEqual(E.diasDeCadaNota({ ...novo, caixa: 6 }, HOJE), [0, 1, 32]);
+});
+
+test('estudo: desfazer a nota devolve a agenda de antes (com o texto de agora) e tira do dia só o que a nota somou', () => {
+  const antes = E.validarCartao({ id: 'c1', frente: 'Capital da França?', verso: 'Paris' }, 0, HOJE);
+  assert.equal(antes.visto, undefined);
+  const agenda = E.agendaDoCartao(antes);
+  assert.deepEqual(agenda, { caixa: 0, proxima: HOJE, acertos: 0, erros: 0 });
+  const depois = { ...E.revisar(antes, 'acertei', HOJE), verso: 'Paris (a cidade luz)' }; // o verso mudou em outra aba
+  const voltou = E.voltarAgenda(depois, agenda);
+  assert.deepEqual(voltou, { ...antes, verso: 'Paris (a cidade luz)' }, 'a agenda de antes, o texto de agora, sem o "visto"');
+  assert.equal(depois.caixa, 2, 'voltarAgenda devolve um cartão novo (o de antes não muda)');
+  // um cartão já visto: o "visto" de antes volta
+  const visto = E.revisar(antes, 'dificil', HOJE);
+  const deNovo = E.revisar(visto, 'errei', E.somarDias(HOJE, 1));
+  assert.deepEqual(E.voltarAgenda(deNovo, E.agendaDoCartao(visto)), visto);
+
+  // a conta do dia: a nota soma; desfazer tira (nunca abaixo de zero) e o dia que ficou vazio some
+  const soma = { cartoes: 1, acertos: 1, novos: 1 };
+  const comFoco = E.anotarNoDia({}, HOJE, { foco: 25 });
+  const comNota = E.anotarNoDia(comFoco, HOJE, soma);
+  assert.deepEqual(E.tirarDoDia(comNota, HOJE, soma), comFoco, 'o foco do dia fica');
+  assert.deepEqual(E.tirarDoDia(E.anotarNoDia({}, HOJE, soma), HOJE, soma), {}, 'o dia que só tinha a nota some');
+  const dois = E.anotarNoDia(comFoco, HOJE, { cartoes: 2 });
+  assert.deepEqual(E.tirarDoDia(dois, HOJE, { cartoes: 5 })[HOJE], { cartoes: 0, acertos: 0, foco: 25, quizzes: 0, novos: 0 }, 'nunca abaixo de zero');
+  assert.deepEqual(E.tirarDoDia(comFoco, HOJE, { foco: 100 }), {}, 'tudo em zero: o dia some');
+  assert.deepEqual(E.tirarDoDia(comNota, '2026-12-01', soma), comNota, 'outro dia: nada muda (e não cria o dia)');
+  assert.deepEqual(E.tirarDoDia(comNota, 'ontem', soma), comNota);
+  assert.deepEqual(E.tirarDoDia(comNota, HOJE, { cartoes: -3 }), comNota, 'um número negativo não soma');
+  assert.equal(E.sequencia(E.tirarDoDia(E.anotarNoDia({}, HOJE, soma), HOJE, soma), HOJE), 0, 'a sequência volta a ser a de antes');
 });
 
 test('estudo: a fila de hoje põe os atrasados antes e limita os novos por dia', () => {

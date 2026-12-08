@@ -788,6 +788,10 @@ function criarServidorSite({
   let conversasCache = null;
   const conv = () => conversasCache || (conversasCache = conversas || require('../conversas').criarStore());
   let conversaAtual = null;
+  // v0.90.0: o último veredito do conselho NESTA execução (a nota e o veredito que o núcleo calculou, e o texto que
+  // entrou na conversa). O "Avaliar de novo" mostra a nota de antes só enquanto esse texto ainda está na conversa
+  // aberta (uma conversa nova, outra aberta da lista ou outro aliado não têm o veredito: nada de "antes")
+  let ultimoConselho = null;
   let ocupado = false;
   let parador = null; // AbortController da conversa em andamento
   const pendentes = new Map();
@@ -2033,6 +2037,8 @@ function criarServidorSite({
       if (anexos.length) return json(res, 400, { erro: 'o conselho avalia só a ideia escrita: tire os anexos' });
       if (CONTEXTOS_DE_PAGINA.some((k) => corpo[k] !== undefined && corpo[k] !== null)) return json(res, 400, { erro: 'o conselho avalia só a ideia escrita, sem o que está aberto em outra página' });
       try { pedidoAoConselho = C.validarPedido(corpo.conselho); C.lerIdeia(escrito); } catch (e) { return json(res, 400, { erro: `conselho: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
+      // v0.90.0: "Avaliar de novo com as mudanças" (o botão debaixo do veredito): só sim ou não
+      if (corpo.conselhoDeNovo !== undefined && typeof corpo.conselhoDeNovo !== 'boolean') return json(res, 400, { erro: 'conselho: "conselhoDeNovo" é true ou false' });
       // uma chave nos campos curtos iria para a IA sem a pessoa escolher (o aviso da chave colada olha só a ideia)
       if (S.acharSegredos(`${pedidoAoConselho.recursos}\n${pedidoAoConselho.publico}`).length) {
         return json(res, 400, { erro: 'conselho: tire a chave dos campos "o que você já tem" e "para quem é" (ela iria para a IA)' });
@@ -2066,7 +2072,7 @@ function criarServidorSite({
         log('[site] a pessoa mandou uma chave no chat mesmo assim (ela vai para a IA e fica na conversa)');
       }
     }
-    if (pedidoAoConselho) return conselhoNaConversa(res, { escrito, escritoParaLog, guardadosNoCofre, pedido: pedidoAoConselho });
+    if (pedidoAoConselho) return conselhoNaConversa(res, { escrito, escritoParaLog, guardadosNoCofre, pedido: pedidoAoConselho, deNovo: corpo.conselhoDeNovo === true });
     // v0.59.0: pedido feito pela página de design — o design aberto, o quadro em foco e a imagem dele (só na memória)
     let design = null;
     if (corpo.design !== undefined && corpo.design !== null) {
@@ -2403,8 +2409,13 @@ function criarServidorSite({
    * O veredito entra na conversa como a resposta do modelo (a conversa segue dali) e a fala da pessoa fica
    * "Conselho: <ideia>" (o objetivo e o resto vão depois de MARCA_CONSELHO, fora do que a página mostra).
    */
-  async function conselhoNaConversa(res, { escrito, escritoParaLog, guardadosNoCofre, pedido }) {
+  async function conselhoNaConversa(res, { escrito, escritoParaLog, guardadosNoCofre, pedido, deNovo = false }) {
     const C = require('./publico/conselho-nucleo');
+    // v0.90.0: a nota de antes, só a que ESTE servidor calculou, se o veredito dela ainda está na conversa e com o mesmo
+    // objetivo (outro objetivo muda o peso de cada conselheiro: as duas notas não seriam comparáveis)
+    const anterior = deNovo && ultimoConselho && ultimoConselho.objetivo === pedido.objetivo
+      && historico.some((m) => m && m.role === 'model' && Array.isArray(m.parts) && m.parts.length === 1 && m.parts[0] && m.parts[0].text === ultimoConselho.md)
+      ? { nota: ultimoConselho.nota, veredito: ultimoConselho.veredito } : null;
     let ideia;
     try { ideia = C.lerIdeia(escrito); } catch (e) { return json(res, 400, { erro: `conselho: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
     ocupado = true;
@@ -2445,11 +2456,16 @@ function criarServidorSite({
           }
         },
       });
-      const md = C.paraMarkdown(r);
+      const final = C.comAnterior(r, anterior);
+      const md = C.paraMarkdown(final);
       if (!md) throw new Error('o conselho não chegou a um veredito');
       historico = [...historico, { role: 'user', parts: [{ text: C.falaDaPessoa(ideia, pedido) }] }, { role: 'model', parts: [{ text: md }] }];
+      ultimoConselho = final.recusa ? null : { nota: final.nota, veredito: final.veredito, md, objetivo: pedido.objetivo };
       const guardada = guardarConversa(`${C.PREFIXO}${escritoParaLog || ideia}`);
       if (guardada) enviar({ tipo: 'conversa', ...guardada });
+      // v0.90.0: o que o botão "Avaliar de novo com as mudanças" precisa (as mudanças e as perguntas, limpas pelo núcleo)
+      const deNovoDados = C.paraAvaliarDeNovo(final);
+      if (deNovoDados) enviar({ tipo: 'conselho', etapa: 'veredito', ...deNovoDados });
       enviar({ tipo: 'resposta', texto: filtroPalavroesLigado() ? seguranca.filtrarPalavroes(md) : md });
       log(`[site] veredito do conselho: ${r.recusa ? 'recusou avaliar' : `${r.veredito} (nota ${C.fmt(r.nota)})`}`);
     } catch (e) {

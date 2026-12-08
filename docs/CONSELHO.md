@@ -1,4 +1,4 @@
-# O Conselho — v0.89.0
+# O Conselho — v0.89.0 (v0.90.0: avaliar de novo com as mudanças)
 
 O Conselho diz se uma ideia é boa de verdade. Cinco conselheiros avaliam a ideia, cada um por um lado e sem ver o que os
 outros disseram. Depois o relator junta tudo num veredito honesto: uma nota, o que mudar e o teste mais barato para
@@ -18,10 +18,13 @@ No chat do terminal (`gemini-code chat`):
     pergunta o objetivo (1 a 5), o que você já tem e para quem é; Enter pula cada pergunta
 /conselho Vender marmitas fit --objetivo negocio --tem R$ 2 mil e uma bicicleta
     com qualquer opção, não pergunta nada
+/conselho de novo
+    avalia de novo com as mudanças do último veredito (você escolhe quais) e as suas respostas às perguntas dele
 /conselho objetivos | /conselho ajuda
 ```
 
-No site do celular e na versão web: o botão **👥** na caixa de mensagem do chat.
+No site do celular e na versão web: o botão **👥** na caixa de mensagem do chat, e o **"Avaliar de novo com as
+mudanças"** embaixo do último veredito.
 
 ## Os cinco conselheiros
 
@@ -133,6 +136,37 @@ Cada um tem a sua lente (`CONSELHEIROS`, em `src/site/publico/conselho-nucleo.js
 - **Parou no meio:** nada é guardado.
 - **Conversa encerrada:** se a IA encerrou a conversa (foi ofendida), o conselho também só funciona numa conversa nova.
 
+## Avaliar de novo com as mudanças (v0.90.0)
+
+O veredito sugere o que mudar e faz perguntas. "Avaliar de novo" pega isso e chama **um conselho novo, do zero**, para
+ver se a ideia melhorou.
+
+- **No site e na versão web:** embaixo do último veredito aparece o botão **"Avaliar de novo com as mudanças"** (ou
+  "Responder e avaliar de novo", quando o veredito só deixou perguntas).
+  - A janela abre com as mudanças sugeridas no fim da ideia: tire as que não quiser e ajuste o texto.
+  - Cada pergunta do conselho vem com um campo de resposta. As sem resposta ficam de fora.
+  - A ideia igual à de antes não vai (nada mudou: seria pagar seis pedidos pela mesma avaliação).
+  - O botão vem com o veredito que acabou de chegar. Depois de recarregar a página ou reabrir a conversa da lista, ele
+    não volta: chame o conselho pelo 👥 (aí sem a nota de antes).
+- **No chat do terminal:** `/conselho de novo`. Para cada mudança, Enter inclui e "n" deixa de fora; cada pergunta
+  aceita uma resposta (Enter pula). Uma chave colada numa resposta não vai.
+- **O resultado mostra a nota de antes ao lado da nova:** "Antes das mudanças: 5 de 10 (🧪 Teste antes de
+  investir) → agora: 7 de 10 (+2)".
+  - Quando a nota sobe, o veredito lembra que as mudanças vieram do próprio conselho (a mesma IA): **a nota subir não
+    prova que vai dar certo.** O teste continua sendo o que decide.
+  - Quando a nota cai, ele diz isso também.
+- **O que garante a comparação:**
+  - **A nota de antes é a que o código calculou,** guardada por quem chamou (o servidor, a aba da versão web ou o chat
+    do terminal). Nunca é lida de um texto da conversa, então nada escrito na ideia ou numa conversa importada muda ela.
+  - **Ela só aparece enquanto aquele veredito ainda está na conversa aberta.** Uma conversa nova ou outra conversa da
+    lista não têm "antes".
+  - **Só com o mesmo objetivo.** Outro objetivo muda o peso de cada conselheiro, e as duas notas não seriam
+    comparáveis.
+  - **Só o último veredito tem o botão:** um veredito novo passa a ser o "antes".
+- **Os conselheiros não veem nada disso.** Eles recebem só a ideia nova (com as mudanças escolhidas e as respostas
+  como parte dela). A nota de antes e o veredito de antes ficam de fora, como em todo conselho. A nota de antes não
+  muda a nota nem o veredito novos: ela só aparece ao lado.
+
 ## Onde
 
 - **No site do celular** (`gemini-code site --abrir`, o chat), pelo botão 👥:
@@ -146,7 +180,8 @@ Cada um tem a sua lente (`CONSELHEIROS`, em `src/site/publico/conselho-nucleo.js
 - **No terminal:**
   - **`gemini-code conselho`:** o andamento sai no stderr, o veredito no stdout, e o `--json` sai limpo para scripts;
   - **`/conselho` no chat:** usa o modelo deste chat (`/model`, `/local`, `/cloud`) e lê as últimas falas, e o veredito
-    fica na sessão.
+    fica na sessão;
+  - **`/conselho de novo` no chat:** avalia de novo com as mudanças e as respostas (v0.90.0).
 
 ## Custo
 
@@ -178,7 +213,8 @@ Cada conselho faz **seis pedidos** (cinco conselheiros e o relator).
 - **`src/conselhoCommands.js`:** o terminal (`gemini-code conselho` e o `/conselho` do chat).
 - **`src/site/servidor.js`:** `conselho` em `/api/conversa` (o andamento chega no evento `conselho`).
 - **`src/web/publico/web-api.js`:** o mesmo na versão web.
-- **`src/site/publico/chat.html`, `chat.js` e `chat.css`:** o botão, a janela e o andamento.
+- **`src/site/publico/chat.html`, `chat.js` e `chat.css`:** o botão, a janela, o andamento e (v0.90.0) o "Avaliar de
+  novo" embaixo do veredito, com as perguntas do conselho na janela.
 - **Os testes:**
   - `tests/conselho.test.js`: o núcleo;
   - `tests/conselhoSite.test.js`: o Node e o site;

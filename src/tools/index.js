@@ -153,6 +153,46 @@ function normalizarArgs(args) {
 }
 const CAMPOS_DE_CAMINHO = ['path', 'cwd', 'arquivo', 'pasta', 'destino'];
 
+// v0.90.0: um campo que a declaração diz ser texto ou número e veio como objeto, true/false (ou lista, num número)
+// não faz sentido em ferramenta nenhuma: a mensagem saía "ação desconhecida: [object Object]" ou o erro cru do Node
+// ("The "paths[0]" argument must be of type string"). Agora a ferramenta nem roda e a IA lê qual campo e o tipo certo.
+// Um número num campo de texto passa (a idade "12", um telefone sem aspas), uma lista também (os lances do xadrez), um
+// campo sim/não fica com a ferramenta (cada uma lê "sim" do jeito dela), e um campo "..._json" que veio como objeto
+// vira o JSON dele (a IA mandou a automação pronta em vez do texto).
+const TIPOS_SIMPLES = Object.freeze({ string: 'texto', number: 'um número', integer: 'um número inteiro', boolean: 'true ou false' });
+let declaracoesNativas = null;
+function declaracaoNativa(nome) {
+  if (!declaracoesNativas) {
+    declaracoesNativas = new Map();
+    for (const m of [fileTools, multiEditTools, globTools, webTools, shellTools, searchTools, checkTools, todoTools, workflowTools,
+      skillLoader, subagent, adbTools, browserTools, imagemTools, segredosTools, printTools, ...SOB_DEMANDA]) {
+      for (const d of m.declarations) declaracoesNativas.set(d.name, d);
+    }
+  }
+  return declaracoesNativas.get(nome) || null;
+}
+/** O primeiro campo com o tipo errado ({ campo, tipo, veio }), ou null; `args` já normalizado (um objeto). */
+function campoComTipoErrado(nome, args) {
+  const d = declaracaoNativa(nome);
+  const props = d && d.parameters && d.parameters.properties;
+  if (!props || typeof props !== 'object') return null;
+  for (const [campo, p] of Object.entries(props)) {
+    if (!Object.prototype.hasOwnProperty.call(args, campo)) continue;
+    const v = args[campo];
+    const tipo = p && typeof p.type === 'string' ? p.type.toLowerCase() : '';
+    if (v === null || v === undefined || !Object.prototype.hasOwnProperty.call(TIPOS_SIMPLES, tipo) || tipo === 'boolean') continue;
+    let veio = null;
+    if (typeof v === 'boolean') veio = String(v);
+    else if (Array.isArray(v)) { if (tipo !== 'string') veio = 'uma lista'; } else if (typeof v === 'object') {
+      if (tipo === 'string' && /_json$/.test(campo)) {
+        try { args[campo] = JSON.stringify(v); } catch { veio = 'um objeto'; }
+      } else veio = 'um objeto';
+    }
+    if (veio) return { campo, tipo, veio };
+  }
+  return null;
+}
+
 // v0.77.0: depois de gravar código, a IA fica sabendo das chaves que o texto NOVO lê do ambiente e ainda não estão no
 // cofre (só os nomes), para pedir com pedir_segredo sem depender de lembrar; e de um nome público com cara de segredo
 // (VITE_OPENAI_API_KEY), que vaza para o navegador. Cada nome é avisado uma vez por processo. Nunca numa rotina nem
@@ -266,8 +306,16 @@ async function execute(name, args, allowedNames) {
     return `Erro: os argumentos de ${name} vieram em JSON inválido e a ferramenta não rodou. Reenvie a chamada com um ` +
       `objeto JSON válido (aspas duplas, sem vírgula sobrando). Recebido: ${args.__argsInvalidos}`;
   }
+  const errado = campoComTipoErrado(name, args);
+  if (errado) {
+    return `Erro: "${errado.campo}" deve ser ${TIPOS_SIMPLES[errado.tipo]}, mas veio ${errado.veio}; a ferramenta ${name} não rodou. ` +
+      'Reenvie a chamada com o valor no tipo certo.';
+  }
   const comNulo = CAMPOS_DE_CAMINHO.find((c) => typeof args[c] === 'string' && args[c].includes('\0'));
   if (comNulo) return `Erro: "${comNulo}" tem um caractere nulo (\\0) — isso não é um caminho válido.`;
+  // v0.90.0: nem num comando (o sistema recusa e a mensagem era o código cru do Node, ERR_INVALID_ARG_VALUE)
+  const comandoComNulo = ['command', 'comando'].find((c) => typeof args[c] === 'string' && args[c].includes('\0'));
+  if (comandoComNulo) return `Erro: "${comandoComNulo}" tem um caractere nulo (\\0) — um comando não pode ter esse caractere.`;
   if (fileTools.declarations.some((d) => d.name === name)) return notaDeChaves(name, args, await fileTools.execute(name, args));
   if (multiEditTools.declarations.some((d) => d.name === name)) return notaDeChaves(name, args, await multiEditTools.execute(name, args));
   if (globTools.declarations.some((d) => d.name === name)) return globTools.execute(name, args);

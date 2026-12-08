@@ -400,3 +400,64 @@ test('conselho no site: o núcleo é servido com a CSP fechada, o chat o carrega
   assert.match(web['sw.js'], /"\/conselho-nucleo\.js"/);
   assert.match(web['index.html'], /<script src="\/conselho-nucleo\.js"><\/script>\s*<script src="\/chat\.js"><\/script>/);
 });
+
+test('conselho no site (v0.90.0): "Avaliar de novo" — a nota de antes é a que o servidor calculou, só com o veredito ainda na conversa e o mesmo objetivo; o evento "veredito" leva só as mudanças e as perguntas', async (t) => {
+  let nota = 5;
+  const vistos = [];
+  const { api } = await abrirSite(t, {
+    conselho: async (o) => {
+      vistos.push(o);
+      return N.reunir({
+        ideia: o.ideia, pedido: o.pedido, conversa: o.conversa, aoEvento: o.aoEvento, signal: o.signal,
+        perguntar: async ({ esquema }) => (esquema === N.ESQUEMA_RELATOR ? relator('testar-antes') : opiniao(nota)),
+      });
+    },
+  });
+  const negocio = { objetivo: 'negocio' };
+  const resposta = (r) => linhas(r).find((e) => e.tipo === 'resposta').texto;
+  const ANTES = /\*\*Antes das mudanças:\*\*/;
+  // "conselhoDeNovo" é true ou false (conferido antes de chamar o conselho)
+  let r = await api('/api/conversa', { texto: IDEIA, conselho: negocio, conselhoDeNovo: 'sim' });
+  assert.equal(r.status, 400);
+  assert.equal(JSON.parse(r.corpo).erro, 'conselho: "conselhoDeNovo" é true ou false');
+  assert.equal(vistos.length, 0);
+
+  // "de novo" sem um conselho antes: nada de "antes"; o evento "veredito" vem antes da resposta, só com as duas listas
+  r = await api('/api/conversa', { texto: IDEIA, conselho: negocio, conselhoDeNovo: true });
+  let evs = linhas(r);
+  assert.doesNotMatch(evs.find((e) => e.tipo === 'resposta').texto, ANTES);
+  const iVeredito = evs.findIndex((e) => e.tipo === 'conselho' && e.etapa === 'veredito');
+  assert.deepEqual(evs[iVeredito], { tipo: 'conselho', etapa: 'veredito', mudancas: ['começar com um prédio'], perguntas: ['qual o preço?'] });
+  assert.ok(iVeredito < evs.findIndex((e) => e.tipo === 'resposta'));
+
+  // com o veredito na conversa e o mesmo objetivo: a nota de antes aparece ao lado (a nova é do conselho novo)
+  nota = 7;
+  const comMudanca = N.ideiaComMudancas({ ideia: IDEIA, mudancas: ['começar com um prédio'], perguntas: ['qual o preço?'], respostas: ['R$ 25'] }).texto;
+  r = await api('/api/conversa', { texto: comMudanca, conselho: negocio, conselhoDeNovo: true });
+  let md = resposta(r);
+  assert.match(md, /\*\*Antes das mudanças:\*\* 5 de 10 \(🧪 Teste antes de investir\) → \*\*agora:\*\* 7 de 10 \(\+2\)/);
+  assert.match(md, /a nota subir não prova que vai dar certo/);
+  assert.equal(vistos.at(-1).ideia, comMudanca);
+  assert.equal(N.contextoDaConversa(vistos.at(-1).conversa).includes('Antes das mudanças'), false, 'o conselho novo não vê a nota de antes');
+  assert.equal(N.contextoDaConversa(vistos.at(-1).conversa).includes(N.TITULO), false, 'nem o veredito de antes');
+  // sem "conselhoDeNovo", nada de "antes" (um conselho comum)
+  r = await api('/api/conversa', { texto: IDEIA, conselho: negocio });
+  assert.doesNotMatch(resposta(r), ANTES);
+  // outro objetivo muda os pesos: as notas não se comparam
+  nota = 4;
+  r = await api('/api/conversa', { texto: IDEIA, conselho: { objetivo: 'pessoal' }, conselhoDeNovo: true });
+  assert.doesNotMatch(resposta(r), ANTES);
+  // uma conversa nova não tem o veredito: nada de "antes"
+  await api('/api/limpar', {});
+  r = await api('/api/conversa', { texto: IDEIA, conselho: { objetivo: 'pessoal' }, conselhoDeNovo: true });
+  assert.doesNotMatch(resposta(r), ANTES);
+  // a nota que cai também aparece, com o aviso
+  nota = 3;
+  r = await api('/api/conversa', { texto: IDEIA, conselho: { objetivo: 'pessoal' }, conselhoDeNovo: true });
+  md = resposta(r);
+  assert.match(md, /\*\*Antes das mudanças:\*\* 4 de 10 \(.+\) → \*\*agora:\*\* 3 de 10 \(-1\)/);
+  assert.match(md, /A nota caiu/);
+  // o histórico guarda o veredito com a linha "antes" (é o que a pessoa viu)
+  const h = JSON.parse((await api('/api/historico', {})).corpo);
+  assert.match(h.mensagens.filter((m) => m.quem === 'agente').at(-1).texto, /Antes das mudanças/);
+});

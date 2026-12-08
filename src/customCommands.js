@@ -9,7 +9,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const RESERVADOS = new Set(['help', 'imagem', 'foto', 'clear', 'model', 'codeia', 'ensinar', 'ensinados', 'esquecer', 'local', 'cloud', 'auto', 'save', 'session', 'ciencia', 'agenda', 'projetos', 'compact', 'commands', 'todo', 'tarefas', 'rewind', 'snapshots', 'hooks', 'plano', 'aprovar', 'custo', 'passo', 'workflows']);
+// os comandos do próprio chat: um .md com um destes nomes nunca rodaria (o do chat vem antes), então nem aparece no /commands
+// (v0.90.0: também os mais novos, de /nova a /conselho)
+const RESERVADOS = new Set(['help', 'imagem', 'foto', 'clear', 'model', 'codeia', 'ensinar', 'ensinados', 'esquecer', 'local', 'cloud', 'auto', 'save', 'session', 'ciencia', 'agenda', 'projetos', 'compact', 'commands', 'todo', 'tarefas', 'rewind', 'snapshots', 'hooks', 'plano', 'aprovar', 'custo', 'passo', 'workflows',
+  'ajuda', 'nova', 'ate-terminar', 'ultra', 'melhorar', 'estudo', 'conselho', 'aliados', 'aliado', 'memoria']);
 const TAM_MAX = 20 * 1024;
 
 function lerDir(dir) {

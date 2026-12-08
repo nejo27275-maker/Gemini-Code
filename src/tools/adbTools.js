@@ -51,6 +51,13 @@ const TECLAS = Object.freeze({
 });
 const MAX_LINK = 2000;
 const ESPACOS_CONFIG = new Set(['system', 'secure', 'global']);
+/** v0.90.0: o código da tecla (um nome da lista, KEYCODE_* ou um número), ou null; só as chaves da própria lista
+ * ("constructor" e "__proto__" davam a função e o protótipo do objeto como tecla). */
+function teclaDe(bruta) {
+  const k = String(bruta || '').trim();
+  if (Object.prototype.hasOwnProperty.call(TECLAS, k.toLowerCase())) return TECLAS[k.toLowerCase()];
+  return /^(KEYCODE_[A-Z0-9_]+|\d{1,4})$/.test(k) ? k : null;
+}
 
 // Ações que só LEEM o aparelho (não pedem confirmação). "tela" grava nesta máquina, mas só um .png NOVO,
 // fora das áreas protegidas (destinoDoPrint) — como criar um arquivo novo, que também não pergunta.
@@ -197,6 +204,60 @@ function ehSensivel(acao, args) {
   return acao === 'config' && args.valor !== undefined && String(args.espaco || '').trim() !== 'system';
 }
 
+/**
+ * v0.90.0: o erro de um campo que falta ou não serve, conferido sem falar com o aparelho (os mesmos textos dos casos de
+ * execute), para a confirmação nunca perguntar por uma ação que não ia rodar. null quando está tudo certo.
+ */
+function erroAntesDePerguntar(acao, a, cfg) {
+  const app = () => (PACOTE_OK.test(String(a.app || '')) ? null : 'Erro: informe "app".');
+  try {
+    switch (acao) {
+      case 'parear':
+        if (!/^\d{6}$/.test(String(a.codigo ?? '').trim())) return 'Erro: informe "codigo" com os 6 dígitos mostrados no aparelho.';
+        if (!/:\d+$/.test(validarAlvo(a.alvo))) return 'Erro: informe "alvo" como ip:porta DE PAREAMENTO (aparece junto com o código; não é a porta de conectar).';
+        return null;
+      case 'conectar':
+        if (!String(a.alvo ?? '').trim()) return 'Erro: informe "alvo" com o ip do aparelho (ou ip:porta, como aparece em "Depuração por Wi-Fi").';
+        hostPorta(a.alvo, a.porta || cfg.adbPorta);
+        return null;
+      case 'abrir_app': return PACOTE_OK.test(String(a.app || '')) ? null : 'Erro: informe "app": o nome (ex.: "WhatsApp") ou o pacote (ex.: com.netflix.ninja). Veja os instalados com acao:"apps".';
+      case 'fechar_app': return PACOTE_OK.test(String(a.app || '')) ? null : 'Erro: informe "app" (o nome, ex.: "WhatsApp", ou o pacote).';
+      case 'desinstalar': case 'limpar': return app();
+      case 'abrir_link':
+        validarLink(a.link);
+        return a.app !== undefined && !PACOTE_OK.test(String(a.app)) ? 'Erro: "app" inválido (ex.: com.google.android.youtube.tv).' : null;
+      case 'instalar': {
+        const apk = path.resolve(String(a.arquivo || ''));
+        if (!a.arquivo || path.extname(apk).toLowerCase() !== '.apk') return 'Erro: informe "arquivo" com um .apk.';
+        return fs.existsSync(apk) ? null : `Erro: .apk não encontrado: ${apk}`;
+      }
+      case 'tecla': {
+        const bruta = String(a.tecla || '').trim();
+        const ok = teclaDe(bruta);
+        return ok ? null : `Erro: tecla "${paraExibir(bruta)}" desconhecida. Use uma de: ${Object.keys(TECLAS).join(', ')}, ou um KEYCODE_*/número.`;
+      }
+      case 'digitar': {
+        const texto = String(a.texto ?? '');
+        if (!texto) return 'Erro: informe "texto".';
+        return texto.length > MAX_TEXTO ? `Erro: texto longo demais (máx. ${MAX_TEXTO} caracteres).` : null;
+      }
+      case 'config':
+        if (!ESPACOS_CONFIG.has(String(a.espaco || '').trim())) return 'Erro: "espaco" deve ser system, secure ou global.';
+        return CHAVE_OK.test(String(a.chave || '').trim()) ? null : 'Erro: informe uma "chave" válida (letras, números, _ e .).';
+      case 'shell': return String(a.comando ?? '').trim() ? null : 'Erro: informe "comando" para o shell do aparelho.';
+      case 'tocar': case 'segurar':
+        if (String(a.texto ?? '').trim()) return null; // o elemento é achado na tela (lendo o aparelho), depois
+        coord(a.x, 'x'); coord(a.y, 'y');
+        return null;
+      case 'deslizar':
+        if (a.direcao !== undefined && a.direcao !== null && a.direcao !== '') return null;
+        coord(a.x, 'x'); coord(a.y, 'y'); coord(a.x2, 'x2'); coord(a.y2, 'y2');
+        return null;
+      default: return null;
+    }
+  } catch (e) { return `Erro: ${e.message}`; }
+}
+
 /** Uma linha dizendo o que a ação vai fazer (para a confirmação). Exibida com paraExibir. */
 function descreverAcao(acao, args, alvo, nomeDoApp = '') {
   const onde = alvo ? ` em ${alvo}` : '';
@@ -268,6 +329,11 @@ async function execute(name, args = {}, deps = {}) {
     const regra = permissions.negada('adb', a, cfg);
     if (regra) return `Bloqueado pela regra de permissão "${regra}" (config.json → permissoes.negar). Não tente contornar; peça ao usuário se precisar.`;
   }
+
+  // v0.90.0: o que dá para conferir sem o aparelho é conferido ANTES da confirmação (com os mesmos textos dos casos
+  // abaixo): a pergunta mostrava "parear com undefined" e o erro só vinha depois do "sim"
+  const antes = erroAntesDePerguntar(acao, a, cfg);
+  if (antes) return antes;
 
   if (!SO_LEITURA.has(acao) && !PASSO_A_PASSO.has(acao)) {
     const sensivel = ehSensivel(acao, a);
@@ -380,7 +446,7 @@ async function execute(name, args = {}, deps = {}) {
         return textoSaida(await rodarAdb(adbPath, comAlvo(alvo, noAparelho('pm', 'clear', a.app))));
       case 'tecla': {
         const bruta = String(a.tecla || '').trim();
-        const key = TECLAS[bruta.toLowerCase()] || (/^(KEYCODE_[A-Z0-9_]+|\d{1,4})$/.test(bruta) ? bruta : null);
+        const key = teclaDe(bruta);
         if (!key) return `Erro: tecla "${paraExibir(bruta)}" desconhecida. Use uma de: ${Object.keys(TECLAS).join(', ')}, ou um KEYCODE_*/número.`;
         return textoSaida(await rodarAdb(adbPath, comAlvo(alvo, noAparelho('input', 'keyevent', key))), `Tecla ${bruta} enviada.`);
       }

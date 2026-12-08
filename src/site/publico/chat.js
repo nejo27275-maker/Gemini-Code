@@ -235,6 +235,8 @@
         }
         rolar();
       },
+      /** v0.90.0: um bloco no fim da resposta, antes de "Copiar resposta" (o "Avaliar de novo" do conselho). */
+      anexar(el) { corpo.insertBefore(el, acoes); rolar(); },
       /** v0.52.0: modo até terminar — ele parou sem terminar e segue sozinho. */
       continuando(n) {
         seguindo.hidden = false;
@@ -451,6 +453,7 @@
     elNova.disabled = sim;
     elMic.disabled = sim;
     elConselho.disabled = sim || encerrada;
+    if (botaoDeNovo) botaoDeNovo.disabled = sim || encerrada;
     elSelAliado.disabled = sim; // trocar de aliado no meio de uma resposta, não
   }
 
@@ -458,12 +461,15 @@
   const AVISO_ENCERRADA = 'Esta conversa foi encerrada porque a IA foi ofendida. Para continuar, comece uma conversa nova.';
   let encerrada = false;
   let caixaEncerrada = null;
+  // v0.90.0: o "Avaliar de novo com as mudanças" do último veredito (só o último: o servidor guarda só a nota dele)
+  let botaoDeNovo = null;
   function marcarEncerrada(sim) {
     encerrada = Boolean(sim);
     elTexto.disabled = encerrada;
     elAnexar.disabled = encerrada;
     elMic.disabled = encerrada;
     elConselho.disabled = encerrada || ocupado;
+    if (botaoDeNovo) botaoDeNovo.disabled = encerrada || ocupado;
     elTexto.placeholder = encerrada ? 'Conversa encerrada: comece uma nova' : placeholderPadrao();
     if (caixaEncerrada) { caixaEncerrada.remove(); caixaEncerrada = null; }
     if (!encerrada) return;
@@ -526,8 +532,9 @@
   }
 
   // v0.89.0: `conselho` — o pedido ao conselho (o objetivo e os dois campos, já conferidos): a ideia vai para os cinco
-  // conselheiros em vez da conversa de sempre (sem anexos, Ultra, melhorar, modo até terminar nem o modo de estudo)
-  async function enviar(texto, { conselho = null } = {}) {
+  // conselheiros em vez da conversa de sempre (sem anexos, Ultra, melhorar, modo até terminar nem o modo de estudo).
+  // v0.90.0: `deNovo` — a ideia com as mudanças: o servidor mostra a nota de antes ao lado (se ela ainda vale)
+  async function enviar(texto, { conselho = null, deNovo = false } = {}) {
     texto = String(texto || '').trim();
     const pedidoAoConselho = conselho && typeof conselho === 'object' ? conselho : null;
     const prontos = pedidoAoConselho ? [] : anexos.filter((a) => a.estado === 'pronto');
@@ -569,10 +576,13 @@
     let selo = '';
     let podeContinuar = false;
     let fechou = false; // v0.74.0: a IA encerrou a conversa nesta resposta (ou ela já estava encerrada)
+    // v0.90.0: o que o veredito deixa para avaliar de novo, e a ideia como ela foi (com $NOME no lugar de uma chave)
+    let paraDeNovo = null;
+    let ideiaDoConselho = pedidoAoConselho ? textoNaTela : '';
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
     try {
       const corpoDoPedido = pedidoAoConselho
-        ? { texto, conselho: pedidoAoConselho }
+        ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
         : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}) };
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
@@ -591,6 +601,7 @@
           rolar();
         } else if (ev.tipo === 'segredos') {
           mostrarNoCofre(liVoce, String(ev.texto || ''), Array.isArray(ev.guardados) ? ev.guardados.filter((g) => g && typeof g.nome === 'string') : []);
+          if (pedidoAoConselho && typeof ev.texto === 'string' && ev.texto.startsWith(CN.PREFIXO)) ideiaDoConselho = ev.texto.slice(CN.PREFIXO.length);
           rolar();
         } else if (ev.tipo === 'ferramenta') {
           segmento().ferramenta(ev.nome);
@@ -636,8 +647,10 @@
             anunciar(li.dataset.anuncio);
           }
         } else if (ev.tipo === 'conselho') {
-          // v0.89.0: o andamento do conselho (quem já opinou, com a nota; o relator)
-          segmento().conselho(ev);
+          // v0.89.0: o andamento do conselho (quem já opinou, com a nota; o relator). v0.90.0: no fim, as mudanças e as
+          // perguntas do veredito (conferidas de novo pelo núcleo da página)
+          if (ev.etapa === 'veredito') paraDeNovo = pedidoAoConselho ? CN.paraAvaliarDeNovo(ev) : null;
+          else segmento().conselho(ev);
         } else if (ev.tipo === 'conversa') {
           // v0.65.0: a conversa ficou guardada (a lista do lado ganha ela, ou ela sobe para o topo)
           conversaAtual = { id: ev.id, titulo: ev.titulo };
@@ -665,6 +678,11 @@
     const m = atual || ((final && !interrompida) || nota || erro ? msgAgente() : null);
     if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo });
     if (m && responderFalando && final && !interrompida && !erro) m.falar(final);
+    // v0.90.0: um veredito novo tira o botão do anterior (a nota de antes passa a ser a deste) e ganha o seu
+    if (pedidoAoConselho && final && !interrompida && !erro) {
+      tirarDeNovo();
+      if (m && paraDeNovo) oferecerDeNovo(m, { ...paraDeNovo, ideia: ideiaDoConselho, pedido: pedidoAoConselho });
+    }
     if (erro && podeContinuar && !fechou) mostrarContinuar();
     parando = false;
     marcarOcupado(false);
@@ -850,10 +868,28 @@
     } catch { return CN.validarPedido(null); }
   }
   const pedidoDoDialogo = () => ({ objetivo: selObjetivo.value, recursos: $('conselho-recursos').value, publico: $('conselho-publico').value });
+  // v0.90.0: o mesmo diálogo faz o "Avaliar de novo com as mudanças". Aberto assim, `emDeNovo` guarda as perguntas do
+  // veredito: as respostas da pessoa (cada uma opcional) entram no fim da ideia na hora de chamar
+  let emDeNovo = null;
+  // cada vez que o diálogo abre ganha um número: só a vez mais recente limpa `emDeNovo` (fechar e abrir de novo bem
+  // rápido termina a vez anterior DEPOIS de a nova abrir, e ela apagava as perguntas da nova)
+  let vezesDoConselho = 0;
+  const botaoChamar = $('form-conselho').querySelector('button[value="chamar"]');
+  const TEXTOS_DO_DIALOGO = { titulo: $('dlg-conselho-titulo').textContent, dica: $('dlg-conselho-dica').textContent, botao: botaoChamar.textContent };
+  const respostasDoDialogo = () => (emDeNovo ? emDeNovo.perguntas.map((_, i) => { const c = $(`conselho-resposta-${i}`); return c ? c.value : ''; }) : []);
+  /** A ideia que vai: a do campo e, no "de novo", as perguntas respondidas ({ texto, fora: as que não couberam }). */
+  const ideiaDoDialogo = () => (emDeNovo
+    ? CN.ideiaComMudancas({ ideia: $('conselho-ideia').value, perguntas: emDeNovo.perguntas, respostas: respostasDoDialogo() })
+    : { texto: $('conselho-ideia').value, fora: 0 });
   /** O que impede o pedido (a ideia curta, um campo longo, uma chave num campo curto): { campo, texto } ou null. */
   function problemaNoConselho() {
     const frase = (e) => { const t = String((e && e.message) || e); return `${t.charAt(0).toUpperCase()}${t.slice(1)}.`; };
-    try { CN.lerIdeia($('conselho-ideia').value); } catch (e) { return { campo: 'conselho-ideia', texto: frase(e) }; }
+    const { texto, fora } = ideiaDoDialogo();
+    if (fora) return { campo: 'conselho-ideia', texto: `A ideia com as respostas passou de ${CN.MAX_IDEIA} caracteres: resuma o texto.` };
+    if (emDeNovo && CN.limparTexto(texto, CN.MAX_IDEIA) === CN.limparTexto(emDeNovo.ideia, CN.MAX_IDEIA)) {
+      return { campo: 'conselho-ideia', texto: 'A ideia está igual à de antes: deixe uma mudança, responda a uma pergunta ou mude o texto.' };
+    }
+    try { CN.lerIdeia(texto); } catch (e) { return { campo: 'conselho-ideia', texto: frase(e) }; }
     try { CN.validarPedido(pedidoDoDialogo()); } catch (e) { return { campo: /para quem/.test(String(e.message)) ? 'conselho-publico' : 'conselho-recursos', texto: frase(e) }; }
     const S = window.GeminiSegredos;
     for (const id of ['conselho-recursos', 'conselho-publico']) {
@@ -883,7 +919,31 @@
     mostrarProblemaNoConselho(p);
   });
   for (const id of camposDoConselho) $(id).addEventListener('input', () => { if (!$('conselho-erro').hidden) mostrarProblemaNoConselho(null); });
-  async function chamarConselho() {
+  /** As perguntas do veredito, cada uma com o seu campo (a pergunta é o rótulo), ou nenhuma fora do "de novo". */
+  function montarPerguntas(perguntas) {
+    const caixa = $('conselho-perguntas');
+    for (const l of Array.from(caixa.querySelectorAll('label'))) l.remove();
+    caixa.hidden = !perguntas.length;
+    perguntas.forEach((pergunta, i) => {
+      const rotulo = criar('label', 'campo-nome', pergunta);
+      const campo = criar('input');
+      campo.id = `conselho-resposta-${i}`;
+      campo.type = 'text';
+      campo.maxLength = CN.MAX_RESPOSTA_DA_PESSOA;
+      campo.autocomplete = 'off';
+      campo.addEventListener('input', () => { if (!$('conselho-erro').hidden) mostrarProblemaNoConselho(null); });
+      rotulo.append(campo);
+      caixa.append(rotulo);
+    });
+  }
+  const dicaDeNovo = (d, fora) => [
+    d.mudancas.length ? 'As mudanças que o conselho sugeriu já estão no fim da ideia: tire as que não quiser e ajuste do seu jeito.' : 'Se a ideia mudou, ajuste o texto.',
+    d.perguntas.length ? 'Responda às perguntas que souber (as sem resposta ficam de fora).' : '',
+    fora ? 'Nem todas as mudanças couberam no limite da ideia.' : '',
+    'Um conselho novo avalia do zero, sem ver o veredito de antes; com o mesmo objetivo, a nota de antes aparece ao lado.',
+  ].filter(Boolean).join(' ');
+  // `deNovo`: { ideia, pedido, mudancas, perguntas } do último veredito (o botão "Avaliar de novo com as mudanças")
+  async function chamarConselho({ deNovo = null } = {}) {
     if (!CN || ocupado) return;
     if (encerrada) { anunciar(AVISO_ENCERRADA); return; }
     if (!token) { semChave(); return; }
@@ -894,30 +954,65 @@
         selObjetivo.append(o);
       }
     }
-    const lembrado = lembradoDoConselho();
-    const daCaixa = elTexto.value.trim();
+    const lembrado = deNovo ? deNovo.pedido : lembradoDoConselho();
+    const daCaixa = deNovo ? '' : elTexto.value.trim();
+    const comMudancas = deNovo ? CN.ideiaComMudancas({ ideia: deNovo.ideia, mudancas: deNovo.mudancas }) : null;
+    // o foco volta para quem abriu: o botão do conselho ou o "Avaliar de novo" do veredito
+    const voltar = () => { (deNovo && botaoDeNovo && botaoDeNovo.isConnected ? botaoDeNovo : elConselho).focus(); };
+    let minhaVez = 0;
     const { valor, dados } = await G.abrirDialogo($('dlg-conselho'), {
       antes: () => {
-        $('conselho-ideia').value = (daCaixa || ultimaIdeia).slice(0, CN.MAX_IDEIA);
+        minhaVez = ++vezesDoConselho;
+        emDeNovo = deNovo;
+        $('dlg-conselho-titulo').textContent = deNovo ? 'Avaliar de novo com as mudanças' : TEXTOS_DO_DIALOGO.titulo;
+        $('dlg-conselho-dica').textContent = deNovo ? dicaDeNovo(deNovo, comMudancas.fora) : TEXTOS_DO_DIALOGO.dica;
+        botaoChamar.textContent = deNovo ? 'Avaliar de novo' : TEXTOS_DO_DIALOGO.botao;
+        montarPerguntas(deNovo ? deNovo.perguntas : []);
+        $('conselho-ideia').value = deNovo ? comMudancas.texto : (daCaixa || ultimaIdeia).slice(0, CN.MAX_IDEIA);
         selObjetivo.value = lembrado.objetivo;
         $('conselho-recursos').value = lembrado.recursos;
         $('conselho-publico').value = lembrado.publico;
         mostrarProblemaNoConselho(null);
       },
-      ler: () => ({ ideia: $('conselho-ideia').value, ...pedidoDoDialogo() }),
+      ler: () => ({ ideia: ideiaDoDialogo().texto, ...pedidoDoDialogo() }),
     });
-    if (valor !== 'chamar' || !dados) { elConselho.focus(); return; }
+    const ultima = minhaVez === vezesDoConselho;
+    if (ultima) emDeNovo = null;
+    // terminada porque o diálogo abriu de novo: a vez nova está na tela (o foco fica nela)
+    if (valor !== 'chamar' || !dados) { if (ultima) voltar(); return; }
     let pedido;
-    try { pedido = CN.validarPedido({ objetivo: dados.objetivo, recursos: dados.recursos, publico: dados.publico }); } catch { elConselho.focus(); return; }
+    try { pedido = CN.validarPedido({ objetivo: dados.objetivo, recursos: dados.recursos, publico: dados.publico }); } catch { voltar(); return; }
     try { sessionStorage.setItem('gc-conselho', JSON.stringify(pedido)); } catch { /* sem armazenamento: vale só agora */ }
     const ideia = String(dados.ideia || '').trim();
     ultimaIdeia = ideia;
     // a ideia veio da caixa de mensagem: ela vai para o conselho (e não fica esperando lá)
     if (daCaixa && ideia === daCaixa) { elTexto.value = ''; ajustarAltura(); }
-    enviar(ideia, { conselho: pedido });
+    enviar(ideia, { conselho: pedido, deNovo: Boolean(deNovo) });
   }
   if (!CN) elConselho.hidden = true; // sem o núcleo (um cache antigo), o botão não aparece
   elConselho.addEventListener('click', () => { chamarConselho(); });
+
+  /** Tira o "Avaliar de novo" do veredito anterior (chegou outro: a nota de antes agora é a dele). */
+  function tirarDeNovo() {
+    if (!botaoDeNovo) return;
+    if (botaoDeNovo.parentElement) botaoDeNovo.parentElement.remove();
+    botaoDeNovo = null;
+  }
+  /** O "Avaliar de novo com as mudanças" embaixo do veredito: o diálogo abre com as mudanças e as perguntas dele. */
+  function oferecerDeNovo(m, dados) {
+    const caixa = criar('div', 'conselho-de-novo');
+    const soPerguntas = !dados.mudancas.length;
+    caixa.append(criar('p', 'conselho-de-novo-dica', soPerguntas
+      ? 'O conselho deixou perguntas. Com as respostas, a ideia fica melhor?'
+      : 'Com as mudanças que o conselho sugeriu, a ideia fica melhor?'));
+    const b = criar('button', 'botao', soPerguntas ? 'Responder e avaliar de novo' : 'Avaliar de novo com as mudanças');
+    b.type = 'button';
+    b.disabled = ocupado || encerrada;
+    b.addEventListener('click', () => { chamarConselho({ deNovo: dados }); });
+    caixa.append(b);
+    m.anexar(caixa);
+    botaoDeNovo = b;
+  }
 
   /** Os cartões que o tutor fez, com "Guardar no modo de estudo" (a revisão espaçada é na página /estudo). */
   let cartoesDoTutor = 0;
