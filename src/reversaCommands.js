@@ -41,6 +41,16 @@ function lerFlags(itens) {
   return flags;
 }
 
+/** Se o caminho existe (só para escolher a mensagem de erro: nada é lido). */
+function existe(cwd, caminho) {
+  try {
+    require('fs').statSync(require('path').resolve(cwd, String(caminho)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * @param {string[]} args depois de "reversa"
  * @param {{ cwd?: string, reversa?: object, aliados?: object }} deps
@@ -67,8 +77,9 @@ async function executar(args, deps = {}) {
     if (f._.length !== precisa) {
       if (acao === 'comparar') return falha('informe os dois arquivos: gemini-code reversa comparar ARQUIVO1 ARQUIVO2');
       if (!f._.length) return falha('informe o arquivo. Veja: gemini-code reversa ajuda');
-      // v0.90.0: "reversa info a.txt": o primeiro não é uma ação (o resumo de um arquivo é "reversa ARQUIVO")
-      if (acao !== sub) return falha(`"${String(sub).slice(0, 40)}" não é uma ação da reversa (${[...SUBCOMANDOS].join(', ')}). O resumo de um arquivo: gemini-code reversa ARQUIVO`);
+      // v0.90.0: "reversa info a.txt": o primeiro não é uma ação nem um arquivo (o resumo de um arquivo é "reversa
+      // ARQUIVO"). Se ele existe, são dois arquivos ("reversa lib.so app.apk"): um só.
+      if (acao !== sub && !existe(cwd, sub)) return falha(`"${String(sub).slice(0, 40)}" não é uma ação da reversa (${[...SUBCOMANDOS].join(', ')}). O resumo de um arquivo: gemini-code reversa ARQUIVO`);
       return falha('informe um arquivo só.');
     }
     const o = { ...f, cwd };
