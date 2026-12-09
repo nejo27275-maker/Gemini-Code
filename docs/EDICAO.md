@@ -102,13 +102,27 @@ gemini-code imagem ajustar foto.jpg --qualidade leve                # menor, par
 gemini-code imagem gerar "um café aconchegante, luz da manhã" --formato feed
 ```
 
-- **Formatos:** `feed` (4:5), `quadrado` (1:1), `stories`/`reels` (9:16), `youtube`/`capa` (16:9), ou a proporção
-  direto: 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9 e 21:9.
+- **Formatos:** `feed` (4:5), `quadrado` (1:1), `stories`/`reels` (9:16), `youtube`/`capa` (16:9), `cinema` (21:9),
+  `faixa` (4:1), ou a proporção direto: 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9 e, nos modelos que aceitam,
+  as compridas 1:4, 4:1, 1:8 e 8:1.
+- **O modelo (v0.94.0):** o melhor Nano Banana que a sua chave enxerga (Nano Banana 3, Pro, 2.1, 2, 2 Lite e o antigo
+  2.5 Flash Image, nessa ordem). Para fixar um: `gemini-code config set-image-model NOME_DO_MODELO`.
+- **Tamanho e qualidade (v0.94.0):**
+  - `--tamanho 512|1K|2K|4K|8K|max` (o padrão é 2K; o 8K só no Nano Banana 3);
+  - `--fundo transparente` (só o Nano Banana 3);
+  - `--qualidade rapida|normal|maxima` (quanto o modelo pensa antes de desenhar).
+  - O que o modelo não aceita vira o mais próximo, com um aviso: o pedido nunca leva um campo que daria erro.
+- **Mais resolução (v0.94.0):** `gemini-code imagem aumentar FOTO --tamanho 4K` refaz a mesma foto maior (com IA, só no
+  Nano Banana 3).
+- **O preço antes:** a pergunta mostra o modelo, o tamanho e o preço estimado no plano pago. No plano grátis o Google
+  não libera os modelos de imagem.
 - **Pelo agente:** a ferramenta `imagem` pergunta antes de cada criação. Responda "sempre" para não perguntar de novo
   nesta execução.
 - **Sem cota para imagens:** quando o Google responde `limit: 0` para o modelo de imagem, o erro explica: a chave não
   tem cota para esse modelo, e repetir não adianta. Ative o faturamento no Google AI Studio ou troque o modelo de imagem
   (`gemini-code config set-image-model NOME_DO_MODELO`).
+- **Sem repetir sozinho:** um pedido que chegou ao Google e ficou sem resposta (tempo esgotado, conexão caída, "Parar")
+  não é repetido, porque pode ter sido feito e cobrado; a mensagem aponta os registros do AI Studio.
 
 ## Holograma (v0.56.0)
 

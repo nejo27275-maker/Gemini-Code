@@ -83,7 +83,7 @@ async function fetchComRetry(url, init, opts = {}) {
       if (init && init.signal && init.signal.aborted) throw err;
       // erro de rede (sem internet, DNS...): só 1 nova tentativa, pra não
       // deixar o usuário esperando à toa quando está offline de verdade.
-      if (i >= Math.min(1, esperas.length)) throw err;
+      if (opts.semRepetirFalhaDeRede || i >= Math.min(1, esperas.length)) throw err;
       motivo = `falha de rede: ${err.message}`;
     }
     aviso(`[gemini] servidor indisponível (${motivo}). Tentando de novo em ${esperas[i] / 1000}s (${i + 1}/${esperas.length})...`);
@@ -173,8 +173,8 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
     } else if (limiteZero && /imagem/i.test(contexto)) {
       // v0.52.0: no caso da imagem, o comando certo é outro (o modelo de imagem é separado do modelo do chat)
       orientacao =
-        `O Google informou limit: 0: o modelo de imagem ${model} não tem cota liberada para a sua chave (no plano grátis, alguns modelos de imagem exigem faturamento ativo no projeto).\n` +
-        `Não adianta repetir. Ative o faturamento no Google AI Studio ou troque o modelo de imagem: gemini-code config set-image-model NOME_DO_MODELO\n`;
+        `O Google informou limit: 0: o modelo de imagem ${model} não tem cota liberada para a sua chave (hoje o Google só libera a geração de imagem no plano pago, com o faturamento ativo no projeto da chave).\n` +
+        `Não adianta repetir. Ative o faturamento no Google AI Studio ou troque o modelo de imagem: gemini-code config set-image-model NOME_DO_MODELO (ou auto, o melhor que a chave tiver)\n`;
     } else if (limiteZero) {
       orientacao =
         `O Google informou limit: 0 para esta cota; esse modelo/operação não tem requisições liberadas nessa métrica para o projeto atual.\n` +
@@ -639,31 +639,54 @@ async function generateText({ prompt, modelName }) {
     .join('');
 }
 
-/**
- * Geração de imagem. Depende do modelo de imagem estar habilitado na conta
- * do Google AI Studio / Vertex ligada à sua API key. Se não estiver, a API
- * retorna erro claro — trate isso na camada de cima. Migrada para `fetch`
- * pelo mesmo motivo de generateText (item 14 da revisão).
- */
-async function generateImage({ prompt, modelName, imagens = [], aspecto }) {
-  const cfg = loadConfig();
-  exigirApiKey(cfg);
-  const model = modelName || cfg.imageModel;
-  // v0.52.0: a proporção (feed 4:5, stories 9:16...) vai no imageConfig — sem ela, o modelo escolhe (quase sempre 1:1)
-  const generationConfig = { responseModalities: ['TEXT', 'IMAGE'], ...(aspecto ? { imageConfig: { aspectRatio: aspecto } } : {}) };
+// v0.94.0: o nome do modelo vai na URL: só letras, números, ponto, hífen e sublinhado
+const MODELO_DE_IMAGEM_OK = /^[a-z0-9][a-z0-9._-]{1,80}$/i;
+// no máximo 3 modelos por foto (o primeiro e 2 reservas de mesmo tamanho e preço até o aprovado)
+const MAX_TENTATIVAS_IMAGEM = 3;
+
+/** A imagem final da resposta: a primeira parte com imagem que NÃO é pensamento (o Nano Banana 3 manda "imagens de
+ *  rascunho" com thought: true antes da final; elas não são cobradas e não são o resultado). */
+function imagemFinal(parts) {
+  return (Array.isArray(parts) ? parts : []).find((p) => p && p.thought !== true && p.inlineData && typeof p.inlineData.data === 'string') || null;
+}
+
+/** O fetch passou do prazo do Node (5 min sem resposta): 4K e 8K pensando no máximo podem levar minutos. */
+function demorouDemais(err) {
+  const c = err && (err.cause || err);
+  return Boolean(c && (c.code === 'UND_ERR_HEADERS_TIMEOUT' || c.code === 'UND_ERR_BODY_TIMEOUT' || c.name === 'HeadersTimeoutError' || c.name === 'TimeoutError'));
+}
+
+async function pedirImagem(cfg, plano, prompt, imagens, signal) {
+  const model = plano.modelo;
+  if (!MODELO_DE_IMAGEM_OK.test(model)) throw new Error(`nome de modelo de imagem inválido: "${GE.limpar(model, 60)}". Use: gemini-code config set-image-model auto`);
+  const generationConfig = { responseModalities: ['TEXT', 'IMAGE'] };
+  if (Object.keys(plano.imageConfig || {}).length) generationConfig.imageConfig = { ...plano.imageConfig };
+  // v0.94.0: o pensamento (thinkingLevel) só nos modelos que o aceitam; os pensamentos não voltam na resposta
+  if (plano.thinkingConfig) generationConfig.thinkingConfig = { ...plano.thinkingConfig, includeThoughts: false };
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
   // v0.46.0: `imagens` ([{ inlineData }], de src/imagens.js) entram antes do texto: é assim que se pede para
   // EDITAR uma foto ("melhore a nitidez", "tire o fundo") no modelo de imagem do Gemini.
-  const partesPedido = [...imagens.map((i) => ({ inlineData: i.inlineData })), { text: prompt }];
-  const res = await fetchComRetry(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': cfg.apiKey,
-    },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: partesPedido }], generationConfig }),
-  });
+  // v0.94.0: a ampliação (task UPSCALE) vai só com as imagens: um texto no pedido é um 400
+  const aumentar = plano.imageConfig && plano.imageConfig.task === 'UPSCALE';
+  const partesPedido = [...imagens.map((i) => ({ inlineData: i.inlineData })), ...(aumentar ? [] : [{ text: prompt }])];
+  let res;
+  try {
+    res = await fetchComRetry(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': cfg.apiKey,
+      },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: partesPedido }], generationConfig }),
+      ...(signal ? { signal } : {}),
+    }, { semRepetirFalhaDeRede: true }); // v0.94.0: sem resposta, o Google pode ter feito (e cobrado) a imagem: não repete sozinho
+  } catch (err) {
+    if (demorouDemais(err)) {
+      throw new Error(`[Gemini] O ${plano.nome} levou mais de 5 minutos e a conexão foi encerrada sem a imagem. Imagens 4K e 8K pensando no máximo podem demorar assim: tente de novo com um tamanho menor (2K) ou sem a qualidade máxima.`, { cause: err });
+    }
+    throw err;
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -671,16 +694,55 @@ async function generateImage({ prompt, modelName, imagens = [], aspecto }) {
   }
 
   const parts = data?.candidates?.[0]?.content?.parts || [];
-  const imagePart = parts.find((p) => p.inlineData);
+  const imagePart = imagemFinal(parts);
   if (!imagePart) {
     // v0.46.0: quando o modelo recusa ou só comenta, o motivo vem em texto — mostra (antes sumia)
-    const explicacao = parts.filter((p) => typeof p.text === 'string').map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim().slice(0, 400);
+    const explicacao = GE.limpar(parts.filter((p) => p && p.thought !== true && typeof p.text === 'string').map((p) => p.text).join(' '), 400);
+    const motivo = data?.candidates?.[0]?.finishReason;
     throw new Error(
-      'O modelo não retornou imagem.' + (explicacao ? ` Ele disse: "${explicacao}"` : ' Verifique se sua conta tem acesso a geração ' +
-      'de imagem (Imagen/Gemini image) no Google AI Studio.')
+      'O modelo não retornou imagem.' + (explicacao ? ` Ele disse: "${explicacao}"` : (typeof motivo === 'string' && /SAFETY|PROHIBITED|BLOCK|IMAGE_OTHER|RECITATION/i.test(motivo)
+        ? ` O Google barrou o pedido (${GE.limpar(motivo, 40)}): mude a descrição.`
+        : ' Verifique se sua conta tem acesso à geração de imagem no Google AI Studio (só no plano pago).'))
     );
   }
-  return imagePart.inlineData; // { mimeType, data (base64) }
+  return { mimeType: imagePart.inlineData.mimeType, data: imagePart.inlineData.data };
+}
+
+/**
+ * Geração de imagem. v0.94.0: o plano (src/modelosDeMidia.js) diz o modelo — o da config, ou o melhor Nano Banana
+ * que a chave enxerga — e só o que ele aceita (tamanho até 8K, proporção, fundo transparente, pensamento). Se o
+ * modelo não puder agora (cota, ocupado, saiu do ar) e a escolha for automática, tenta um reserva do MESMO tamanho
+ * e preço até o aprovado, e avisa. `plano` vem pronto da confirmação (o que a pessoa viu é o que roda).
+ * Volta { mimeType, data (base64), modelo, nomeDoModelo, tamanho, avisos }.
+ */
+async function generateImage({ prompt, modelName, imagens = [], aspecto, tamanho, fundo, qualidade, plano, avisar, signal } = {}) {
+  const cfg = loadConfig();
+  exigirApiKey(cfg);
+  const MM = require('./modelosDeMidia');
+  const pedido = { aspecto, tamanho: tamanho === undefined || tamanho === null ? undefined : (MM.lerTamanho(tamanho) || undefined), fundo, qualidade };
+  let p = plano;
+  if (!p) {
+    if (modelName) p = { ...MM.planoDaImagem(modelName, { ...pedido, tamanho: pedido.tamanho || MM.lerTamanho(cfg.imagemTamanho) || '2K' }), reservas: [] };
+    else p = await MM.planejarImagem(cfg, pedido);
+  }
+  const tentativas = [p, ...(cfg.modoContinuo === false ? [] : (p.reservas || []))].slice(0, MAX_TENTATIVAS_IMAGEM);
+  const tentados = [];
+  let ultimo;
+  for (const t of tentativas) {
+    if (ultimo && typeof avisar === 'function') {
+      avisar(`O ${tentados[tentados.length - 1]} não pôde agora (${GE.limpar(ultimo.motivoGoogle || 'erro', 30)}): usei o ${t.nome}, no mesmo tamanho e sem custar mais.`);
+    }
+    try {
+      const img = await pedirImagem(cfg, t, prompt, imagens, signal);
+      return { ...img, modelo: t.modelo, nomeDoModelo: t.nome, tamanho: t.tamanho, avisos: [...(t.avisos || [])] };
+    } catch (e) {
+      ultimo = e;
+      tentados.push(t.nome);
+      if (signal && signal.aborted) throw e;
+      if (!(e && e.motivoGoogle && GE.trocaDeModelo(e.motivoGoogle))) throw e;
+    }
+  }
+  throw comTentados(ultimo, tentados);
 }
 
 /**

@@ -68,7 +68,7 @@ const CATALOGO = Object.freeze([
   { id: 'security_scan', nome: 'Varredura de segredos', ferramentas: ['security_scan'], sensivel: false,
     descricao: 'Procura chaves e senhas esquecidas nos arquivos do projeto (mostra onde, nunca o valor).' },
   { id: 'model3d', nome: 'Modelos 3D', ferramentas: ['model3d'], sensivel: false,
-    descricao: 'Cria objetos 3D (GLB, OBJ ou STL) a partir de formas; nunca sobrescreve um arquivo.' },
+    descricao: 'Cria objetos 3D (GLB, OBJ ou STL) com peças e materiais, e mostra uma prévia em quatro vistas; nunca sobrescreve um arquivo.' },
   { id: 'godot', nome: 'Godot', ferramentas: ['godot'], sensivel: false,
     descricao: 'Valida, importa e testa um projeto Godot sem abrir a janela (com o Godot instalado; rodar pergunta antes).' },
   { id: 'usb', nome: 'Pendrive (USB)', ferramentas: ['usb'], sensivel: true,

@@ -16,7 +16,9 @@ const { loadConfig } = require('../config');
 const { mascararSegredos } = require('../securityScan');
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-const DEFAULT_VIDEO_MODEL = 'gemini-omni-1.1-flash';
+// v0.94.0: o Omni 1.2 (o Google manda o 1.1 para ele desde 03/12/2026, mais barato); a tabela é src/modelosDeMidia.js
+const DEFAULT_VIDEO_MODEL = require('../modelosDeMidia').VIDEO.modelo;
+const LOGS_DO_AI_STUDIO = 'https://aistudio.google.com/logs';
 const MAX_VIDEO_UPLOAD_BYTES = 90 * 1024 * 1024;
 const MAX_VIDEO_OUTPUT_BYTES = 256 * 1024 * 1024;
 const VIDEO_MIME_TYPES = Object.freeze({
@@ -101,11 +103,29 @@ function extrairVideoDaInteracao(data) {
   return null;
 }
 
-async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = global.fetch } = {}) {
+/**
+ * v0.94.0: a conexão caiu esperando a resposta. O fetch do Node espera no máximo 5 minutos pelos cabeçalhos (o padrão
+ * do undici); um vídeo longo em 4K pode passar disso. O pedido já tinha chegado ao Google, que pode terminar (e cobrar)
+ * o vídeo mesmo assim: por isso nada é repetido sozinho.
+ */
+function conexaoEsgotada(error) {
+  const causa = error && typeof error === 'object' ? error.cause : null;
+  const codigo = (causa && causa.code) || (error && error.code);
+  return codigo === 'UND_ERR_HEADERS_TIMEOUT' || codigo === 'UND_ERR_BODY_TIMEOUT'
+    || Boolean(causa && (causa.name === 'HeadersTimeoutError' || causa.name === 'BodyTimeoutError'));
+}
+
+const TALVEZ_COBRADO = `O pedido já tinha chegado ao Google, que pode ter feito (e cobrado) o vídeo mesmo assim: antes de pedir de novo, ` +
+  `confira na página de registros do Google AI Studio (${LOGS_DO_AI_STUDIO}).`;
+
+async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = global.fetch, signal } = {}) {
   const cfg = loadConfig();
   if (!cfg.apiKey) throw new Error('Configure a API key primeiro: gemini-code config set-key SUA_CHAVE');
   if (typeof fetchImpl !== 'function') throw new Error('A API fetch não está disponível neste Node.js.');
+  if (signal && signal.aborted) throw new Error('Parado antes de pedir o vídeo ao Google; nada foi cobrado.');
 
+  // v0.94.0: o "Parar" do site e o Ctrl+C cortam a espera (o signal de quem chama), além do prazo
+  const prazo = AbortSignal.timeout(timeoutMs);
   let response;
   try {
     response = await fetchImpl(`${API_BASE}/interactions`, {
@@ -116,11 +136,18 @@ async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = g
       },
       body: JSON.stringify(body),
       redirect: 'error',
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: signal ? AbortSignal.any([prazo, signal]) : prazo
     });
   } catch (error) {
+    if (signal && signal.aborted) {
+      throw new Error(`Parado por você. ${TALVEZ_COBRADO}`, { cause: error });
+    }
     if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-      throw new Error('A geração/edição de vídeo excedeu o tempo limite. Confira a conexão e tente novamente.', { cause: error });
+      throw new Error(`A geração/edição de vídeo passou de ${Math.round(timeoutMs / 60000)} minutos e a espera parou. ${TALVEZ_COBRADO}`, { cause: error });
+    }
+    if (conexaoEsgotada(error)) {
+      throw new Error(`O Google demorou demais para responder e a conexão caiu antes de o vídeo chegar. ${TALVEZ_COBRADO} ` +
+        'Para não acontecer de novo, peça menos segundos ou 720p.', { cause: error });
     }
     throw new Error('Não foi possível conectar à API de vídeo: ' + mascararSegredos(error?.message || 'erro de rede'), { cause: error });
   }
@@ -134,11 +161,23 @@ async function callInteraction(body, { timeoutMs = 15 * 60 * 1000, fetchImpl = g
 
   if (!response.ok) {
     const detail = data?.error?.message || data?.message || 'sem detalhe fornecido';
-    throw new Error(
+    // v0.94.0: o motivo pelo leitor único dos erros do Gemini (o "limit: 0" é o plano grátis, que não faz vídeo)
+    const GE = require('../site/publico/gemini-erros-nucleo');
+    const lido = GE.lerErro({ status: response.status, corpo: data });
+    const modelo = typeof body?.model === 'string' ? body.model : DEFAULT_VIDEO_MODEL;
+    const disponivel = `Confira se o modelo ${modelo} está disponível para sua chave e região.`;
+    const explicacao = lido.tipo === 'sem-cota'
+      ? `O vídeo com IA (${modelo}) só funciona no plano pago do Gemini, com o faturamento ativo no projeto da chave.`
+      : lido.tipo === 'outro' ? disponivel : `${GE.textoParaPessoa(lido, { comOriginal: false })} ${disponivel}`;
+    // a frase do Google sem chave, sem IP, sem controles nem bidi, numa linha (a regra do leitor único)
+    const erro = new Error(
       `A API Gemini respondeu HTTP ${response.status}. ` +
-      `${mascararSegredos(String(detail).slice(0, 1200))} ` +
-      'Confira se o modelo gemini-omni-1.1-flash está disponível para sua chave e região.'
+      `${mascararSegredos(GE.limpar(GE.semChaves(typeof detail === 'string' ? detail : 'sem detalhe fornecido'), 600))} ` +
+      explicacao
     );
+    erro.status = response.status;
+    erro.motivoGoogle = lido.tipo;
+    throw erro;
   }
 
   if (data?.status && !['completed', 'succeeded'].includes(String(data.status).toLowerCase())) {
@@ -253,21 +292,46 @@ async function uploadVideoFile(filePath, { fetchImpl = global.fetch, timeoutMs =
   return { uri: file.uri, mimeType, name: file.name || null };
 }
 
+/**
+ * Grava o MP4 num arquivo NOVO. v0.94.0: o rename trocava o vídeo anterior de mesmo nome (o segundo "video gerar"
+ * apagava o primeiro video.mp4). Agora: temporário com "wx", publicado com link (falha se o nome já existe; então
+ * "-2", "-3"...) ou, onde não há link (o armazenamento do Android), uma cópia com COPYFILE_EXCL; nunca numa área
+ * protegida.
+ */
 function salvarBytesVideo(bytes, outDir, fileName = 'video.mp4') {
   bytes = validarBytesMP4(bytes);
-  fs.mkdirSync(outDir, { recursive: true });
   const safeName = path.basename(fileName);
   if (!safeName.toLowerCase().endsWith('.mp4')) throw new Error('O arquivo de saída deve usar a extensão .mp4.');
-  const outPath = path.resolve(outDir, safeName);
-  const tempPath = path.join(path.dirname(outPath), `.${safeName}.${process.pid}.${require('node:crypto').randomBytes(8).toString('hex')}.tmp`);
+  const { isProtected, isSecret } = require('./protectedPaths');
+  const pasta = path.resolve(outDir);
+  if (isProtected(pasta) || isSecret(pasta) || isProtected(path.join(pasta, safeName))) {
+    throw new Error('Essa pasta é protegida do gemini-code; escolha outro lugar para o vídeo.');
+  }
+  fs.mkdirSync(pasta, { recursive: true });
+  const raiz = safeName.slice(0, -4);
+  const tempPath = path.join(pasta, `.${safeName}.${process.pid}.${require('node:crypto').randomBytes(8).toString('hex')}.tmp`);
   try {
     fs.writeFileSync(tempPath, bytes, { flag: 'wx' });
-    fs.renameSync(tempPath, outPath);
+    for (let i = 1; i <= 1000; i++) {
+      const outPath = path.join(pasta, i === 1 ? safeName : `${raiz}-${i}.mp4`);
+      try {
+        try {
+          fs.linkSync(tempPath, outPath);
+        } catch (e) {
+          if (!['EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EOPNOTSUPP'].includes(e.code)) throw e;
+          fs.copyFileSync(tempPath, outPath, fs.constants.COPYFILE_EXCL);
+        }
+        return outPath;
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+      }
+    }
+    throw new Error('há vídeos demais com esse nome nessa pasta.');
   } catch (error) {
-    try { fs.rmSync(tempPath, { force: true }); } catch { /* limpeza best-effort */ }
     throw new Error('Não foi possível salvar o MP4: ' + error.message, { cause: error });
+  } finally {
+    try { fs.rmSync(tempPath, { force: true }); } catch { /* limpeza best-effort */ }
   }
-  return outPath;
 }
 
 function salvarVideo(data, outDir, fileName = 'video.mp4') {
@@ -340,21 +404,27 @@ async function salvarSaidaVideo(video, outDir, fileName = 'video.mp4', options =
   throw new Error('A API não devolveu dados nem URI de vídeo válidos.');
 }
 
+/**
+ * Vídeo com IA (Omni). v0.94.0: `segundos` (3 a 15; o Google faz 10 sem ele) vai em response_format.duration e vale
+ * mais que uma duração escrita no prompt; `signal` corta a espera ("Parar", Ctrl+C).
+ */
 async function makeVideo(prompt, outDir, {
   model = DEFAULT_VIDEO_MODEL,
   resolution = '720p',
   aspectRatio = '16:9',
-  timeoutMs
+  segundos,
+  timeoutMs,
+  signal
 } = {}) {
   prompt = validarTexto(prompt);
   model = validarModelo(model);
   validarFormatoVideo(resolution, aspectRatio);
+  const plano = require('../modelosDeMidia').planoDoVideo({ resolucao: resolution, segundos });
+  const formato = { type: 'video', delivery: 'uri', resolution, aspect_ratio: aspectRatio };
+  if (segundos !== undefined && segundos !== null && segundos !== '') formato.duration = `${plano.segundos}s`;
 
-  const data = await callInteraction({
-    model,
-    input: prompt,
-    response_format: { type: 'video', delivery: 'uri', resolution, aspect_ratio: aspectRatio }
-  }, timeoutMs ? { timeoutMs } : {});
+  const opcoes = { ...(timeoutMs ? { timeoutMs } : {}), ...(signal ? { signal } : {}) };
+  const data = await callInteraction({ model, input: prompt, response_format: formato }, opcoes);
   const video = extrairVideoDaInteracao(data);
   if (!video) {
     throw new Error('A interação terminou sem um vídeo incorporado. Verifique o acesso ao modelo e a resposta da API.');
@@ -364,7 +434,9 @@ async function makeVideo(prompt, outDir, {
     model,
     interactionId: data.id || null,
     resolution,
-    aspectRatio
+    aspectRatio,
+    segundos: plano.segundos,
+    preco: plano.preco
   };
 }
 
@@ -409,7 +481,9 @@ async function editVideoFile(inputPath, prompt, outDir, {
   const data = await callInteraction({
     model,
     input: [
-      { type: 'document', uri: file.uri },
+      // v0.94.0: o vídeo enviado é um bloco "video" (a referência da Interactions API e o exemplo do Omni); ia como
+      // "document", o bloco dos PDFs
+      { type: 'video', uri: file.uri },
       { type: 'text', text: prompt }
     ],
     generation_config: { video_config: { task: 'edit' } },
@@ -418,7 +492,8 @@ async function editVideoFile(inputPath, prompt, outDir, {
   const video = extrairVideoDaInteracao(data);
   if (!video) throw new Error('A API não devolveu o vídeo editado.');
   return {
-    outPath: salvarVideo(video, outDir, 'video-editado.mp4'),
+    // v0.94.0: a resposta pedida é por URI (delivery "uri"); salvarVideo só sabia ler o vídeo dentro do JSON
+    outPath: await salvarSaidaVideo(video, outDir, 'video-editado.mp4', timeoutMs ? { timeoutMs } : {}),
     model,
     interactionId: data.id || null,
     uploadedFileName: file.name
@@ -662,6 +737,7 @@ module.exports = {
   makeMusic,
   makeSound,
   callInteraction,
+  conexaoEsgotada,
   extrairVideoDaInteracao,
   validarRespostaMP4,
   localizarExecutavel,

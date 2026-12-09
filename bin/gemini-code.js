@@ -172,13 +172,14 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code design doc "assunto" [pasta]      Gera um documento (md)
   gemini-code design image "descrição" [pasta]  Gera uma imagem (requer acesso liberado)
 
-  gemini-code media video "descrição" [pasta]   Gera vídeo com Gemini Omni Flash 1.1
+  gemini-code media video "descrição" [pasta] [--segundos 3..15] [--resolucao 720p] [--formato reels]   Vídeo com som (Gemini Omni 1.2 Flash, plano pago)
   gemini-code media edit-video arquivo.mp4 "edição" [pasta]   Edita vídeo com IA
   gemini-code media edit-last ID "edição" [pasta]   Refina uma geração anterior
   gemini-code media local-edit input.mp4 output.mp4 [opções]   Corta/redimensiona com FFmpeg
   gemini-code media hologram-2d input.mp4 [output.mp4]   Aplica um efeito visual 2D (cor e linhas)
   gemini-code media hologram-pyramid input.mp4 [output.mp4]   O vídeo para a pirâmide (o mesmo do "holograma")
   gemini-code media music "descrição" [pasta]   Compõe no aparelho, sem IA e sem crédito (estilo, tom, andamento): .wav, .mid e .musica.json
+  gemini-code media music "descrição" [pasta] --ia [--trecho] [--wav]   Instrumental com IA (Lyria 3.5 do Google, plano pago; --trecho: 30 s): .mp3 ou .wav
   gemini-code media sound "descrição" [pasta]   Efeito sonoro no aparelho, sem IA e sem crédito (chuva, trovão, sino, alarme...): .wav
 
   gemini-code voice say "texto"               Fala um texto (Termux:API)
@@ -277,8 +278,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code site --design --abrir            Abre o site direto no criador de design
   gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
-  gemini-code imagem gerar|editar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
-  gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Gemini Omni Flash)
+  gemini-code imagem gerar|editar|aumentar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
+  gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Gemini Omni 1.2 Flash, até 15 s, até 4K)
   gemini-code camera foto|analisar|vigiar      Câmera do celular/webcam; vigiar avisa quando algo muda
   gemini-code tv diagnostico | otimizar        Melhorador de TV: animações, cache e apps em segundo plano (pergunta)
   gemini-code criar site|app NOME | servir PASTA   Site ou app (PWA, instala no celular) prontos para personalizar
@@ -1108,6 +1109,11 @@ const COMANDOS_MUSICA = new Set(['musica', 'música', 'music', 'estudio', 'estú
 // v0.85.0: o que o "media" faz no aparelho (música e efeito sintetizados, edição e holograma pelo FFmpeg): não usa a
 // API key (não pede a chave de segurança) nem outra IA (roda no modo solo)
 const MEDIA_LOCAL = new Set(['music', 'sound', 'local-edit', 'hologram-2d', 'hologram-pyramid']);
+// v0.94.0: "media music --ia" é a Lyria do Google (usa a API key e a cota paga): não é local
+function mediaEhLocal() {
+  if (cmd !== 'media' || !MEDIA_LOCAL.has(rest[0])) return false;
+  return !(rest[0] === 'music' && rest.slice(1).some((a) => a === '--ia' || a === '--ai'));
+}
 
 // v0.42.0: de "aliados", só conversar (chat/run) e criar com --ia chamam o modelo.
 function aliadosUsaModelo() {
@@ -1125,7 +1131,7 @@ async function garantirDesbloqueio() {
   if (COMANDOS_MUSICA.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_ESTUDO.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_CONSELHO.has(cmd) && !conselhoUsaModelo()) return;
-  if (cmd === 'media' && MEDIA_LOCAL.has(rest[0])) return;
+  if (mediaEhLocal()) return;
   const cfg = loadConfig();
   if (!security.isLocked(cfg) || security.getSessionApiKey()) return;
 
@@ -1184,7 +1190,7 @@ async function main() {
   const solo = require('../src/solo');
   if (solo.ativo() && !SO_AJUDA) {
     const bloqueado = new Set(['design', 'media', 'live', 'models', 'ollama']);
-    const mediaLocal = cmd === 'media' && MEDIA_LOCAL.has(rest[0]);
+    const mediaLocal = mediaEhLocal();
     if ((bloqueado.has(cmd) && !mediaLocal) || (cmd === 'llamacpp' && rest[0] === 'start')) {
       console.log(chalk.yellow(`[solo] "${cmd}" depende de outra IA e está bloqueado no modo solo (só o code-ia roda). Para sair: gemini-code solo off`));
       process.exitCode = 1;
@@ -1905,7 +1911,7 @@ async function main() {
       }
       return console.log(
         'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME | set-fast-model NOME | ' +
-        'set-pensamento auto|economico|baixo|alto | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-melhorar on|off | set-continuo on|off | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
+        'set-pensamento auto|economico|baixo|alto | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-image-model auto|NOME | set-imagem-tamanho 512|1K|2K|4K|8K|max | set-imagem-qualidade rapida|normal|maxima | set-melhorar on|off | set-continuo on|off | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
         'set-llamacpp-url URL | set-llamacpp-model NOME | set-llamacpp-path CAMINHO | set-llamacpp-ctx TOKENS | set-llamacpp-autostart on|off | set-ollama-model NOME | ' +
         'set-ollama-url URL | set-passphrase | unlock | remove-passphrase | ' +
         'set-guest-passphrase | remove-guest-passphrase | show'
@@ -1958,7 +1964,7 @@ async function main() {
       const [sub, ...resto] = rest;
       const flags = { _: [] };
       for (let i = 0; i < resto.length; i++) {
-        if (['--saida', '--modo', '--ampliar', '--formato', '--intensidade'].includes(resto[i]) && i + 1 < resto.length) flags[resto[i].slice(2)] = resto[++i];
+        if (['--saida', '--modo', '--ampliar', '--formato', '--intensidade', '--tamanho', '--fundo', '--qualidade'].includes(resto[i]) && i + 1 < resto.length) flags[resto[i].slice(2)] = resto[++i];
         else flags._.push(resto[i]);
       }
       const im = require('../src/imagem');
@@ -1970,8 +1976,11 @@ async function main() {
         '       --intensidade leve|normal|forte (do --melhorar)',
         '       --texto "Oferta" (pode repetir) [--posicao-texto topo|centro|baixo] [--fundo]   --marca logo.png [--posicao-marca ...]',
         '       --qualidade alta|normal|leve   --manter-localizacao (por padrão a localização/EXIF sai)',
-        '     gemini-code imagem gerar "descrição" [--formato feed|quadrado|stories|youtube|16:9]   (com IA; usa a cota da sua chave)',
-        '     gemini-code imagem editar FOTO "o que mudar"              (com IA)',
+        '     gemini-code imagem gerar "descrição" [--formato feed|quadrado|stories|youtube|cinema|faixa|16:9|1:4...]   (com IA; usa a cota da sua chave)',
+        '       --tamanho 512|1K|2K|4K|8K|max   --fundo auto|transparente|opaco   --qualidade rapida|normal|maxima',
+        '       (o melhor Nano Banana da sua chave; mostra o modelo, o tamanho e o preço antes. 8K e o fundo transparente: Nano Banana 3)',
+        '     gemini-code imagem editar FOTO "o que mudar" [--tamanho 2K] [--fundo transparente] [--qualidade maxima]   (com IA)',
+        '     gemini-code imagem aumentar FOTO [--tamanho 2K|4K|8K]   A mesma foto em mais resolução (com IA, só o Nano Banana 3)',
         '     gemini-code imagem melhorar FOTO [--modo local|ia] [--ampliar 2] [--intensidade leve|normal|forte]',
         '       (local = ImageMagick, grátis e offline: mede a foto e clareia a escura, tira o granulado, o véu e o contraluz)',
         '     gemini-code imagem descrever FOTO ["pergunta"]',
@@ -2007,14 +2016,30 @@ async function main() {
           if (feito.passos.length) console.log(chalk.dim(feito.passos.join(', ')));
           return;
         }
+        // v0.94.0: o plano da foto com IA (modelo, tamanho, preço) aparece antes; os avisos e uma troca de modelo também
+        const avisarImagem = (m) => console.log(chalk.yellow(`Aviso: ${paraTerminal(m)}`));
+        const jaAvisados = new Set();
+        const planoDaFoto = async (editar, aumentar = false) => {
+          const plano = await im.planejar({ formato: flags.formato, tamanho: flags.tamanho, fundo: flags.fundo, qualidade: flags.qualidade, editar, aumentar });
+          console.log(chalk.dim(`Com ${paraTerminal(require('../src/modelosDeMidia').resumoDaImagem(plano))}...`));
+          for (const a of plano.avisos) { jaAvisados.add(a); avisarImagem(a); }
+          return plano;
+        };
         if (sub === 'gerar') {
           if (bloquearSeConvidado('geração de imagem (custa cota da API do dono).')) return;
           if (!flags._.length) return uso();
-          r = await im.gerar(flags._.join(' '), { saida: flags.saida, formato: flags.formato });
+          const plano = await planoDaFoto(false);
+          r = await im.gerar(flags._.join(' '), { saida: flags.saida, formato: flags.formato, plano, avisar: avisarImagem });
         } else if (sub === 'editar') {
           if (bloquearSeConvidado('edição de imagem com IA (custa cota da API do dono).')) return;
           if (flags._.length < 2) return uso();
-          r = await im.editar(flags._[0], flags._.slice(1).join(' '), { saida: flags.saida });
+          const plano = await planoDaFoto(true);
+          r = await im.editar(flags._[0], flags._.slice(1).join(' '), { saida: flags.saida, plano, avisar: avisarImagem });
+        } else if (sub === 'aumentar') {
+          if (bloquearSeConvidado('aumentar imagem com IA (custa cota da API do dono).')) return;
+          if (!flags._[0]) return uso();
+          const plano = await planoDaFoto(true, true);
+          r = await im.aumentar(flags._[0], { saida: flags.saida, plano, avisar: avisarImagem });
         } else if (sub === 'melhorar') {
           if (!flags._[0]) return uso();
           // v0.46.1: "--modo xyz" caía na IA; e no "auto" sem ImageMagick a IA rodava sem a trava de convidado
@@ -2022,13 +2047,15 @@ async function main() {
           const modo = flags.modo || 'auto';
           const usaIa = modo === 'ia' || (modo === 'auto' && !im.acharMagick());
           if (usaIa && bloquearSeConvidado('melhorar com IA (custa cota da API do dono).')) return;
-          r = await im.melhorar(flags._[0], { modo, saida: flags.saida, ampliar: flags.ampliar, intensidade: flags.intensidade });
+          const plano = usaIa ? await planoDaFoto(true) : null;
+          r = await im.melhorar(flags._[0], { modo, saida: flags.saida, ampliar: flags.ampliar, intensidade: flags.intensidade, plano, avisar: avisarImagem });
         } else if (sub === 'descrever') {
           if (!flags._[0]) return uso();
           console.log(paraTerminal(await im.descrever(flags._[0], flags._.slice(1).join(' ') || undefined)));
           return;
         } else return uso();
-        console.log(chalk.green(`Imagem criada (${r.modo === 'ia' ? 'com IA' : 'sem IA, pelo ImageMagick'}): ${r.arquivo}`));
+        console.log(chalk.green(`Imagem criada (${r.modo === 'ia' ? `com IA${r.modelo ? `, ${r.modelo}${r.tamanho ? ` ${r.tamanho}` : ''}` : ''}` : 'sem IA, pelo ImageMagick'}): ${r.arquivo}`));
+        if (Array.isArray(r.avisos)) for (const a of r.avisos) if (!jaAvisados.has(a)) avisarImagem(a);
         // v0.67.0: o "melhorar" sem IA diz o que fez e o antes e depois medidos
         if (r.resumo) console.log(chalk.dim(`Medido: ${r.resumo}`));
         if (r.passos && r.passos.length) console.log(chalk.dim(`Feito: ${r.passos.join('; ')}`));
@@ -2227,7 +2254,7 @@ async function main() {
       const BOOLEANOS = new Set(['estabilizar', 'melhorar', 'sem-normalizar', 'fundo']);
       const COM_VALOR = new Set(['saida', 'segundos', 'musica', 'cortar', 'formato', 'enquadrar', 'cor', 'texto', 'posicao-texto',
         'legenda', 'volume-musica', 'marca', 'posicao-marca', 'velocidade', 'fade', 'qualidade', 'brilho', 'contraste', 'saturacao',
-        'transicao', 'tempo']);
+        'transicao', 'tempo', 'resolucao']);
       const flags = { _: [], textos: [] };
       let erroFlag = null;
       for (let i = 0; i < resto.length; i++) {
@@ -2284,7 +2311,12 @@ async function main() {
         else if (sub === 'slideshow' && flags._.length) r = await v.slideshow(flags._, { segundos: flags.segundos, musica: flags.musica, saida: flags.saida });
         else if (sub === 'gerar' && flags._.length) {
           if (bloquearSeConvidado('geração de vídeo (custa cota da API do dono).')) return;
-          r = await v.gerar(flags._.join(' '));
+          // v0.94.0: Omni 1.2, de 3 a 15 s, 360p a 4K, deitado ou em pé; o modelo e o preço antes de pedir
+          const MM = require('../src/modelosDeMidia');
+          const plano = MM.planoDoVideo({ resolucao: flags.resolucao, segundos: flags.segundos });
+          const proporcao = MM.formatoDoVideo(flags.formato);
+          console.log(chalk.dim(`Com ${MM.resumoDoVideo(plano, proporcao)}. Pode levar alguns minutos.`));
+          r = await v.gerar(flags._.join(' '), { resolucao: plano.resolucao, segundos: plano.segundos, proporcao });
         } else {
           if (sub && !['ajuda', 'help', '--help'].includes(sub)) process.exitCode = 1;
           console.log([
@@ -2300,7 +2332,8 @@ async function main() {
             '     gemini-code video info VIDEO.mp4                      Duração, tamanho, áudio',
             '     gemini-code video melhorar VIDEO.mp4 [--estabilizar]  Menos ruído, mais nitidez',
             '     gemini-code video slideshow foto1.jpg foto2.jpg ... [--segundos 3] [--musica musica.mp3]',
-            '     gemini-code video gerar "descrição"                   Com IA (Gemini Omni Flash)',
+            '     gemini-code video gerar "descrição" [--segundos 3..15] [--resolucao 360p|720p|1080p|4k] [--formato youtube|reels]',
+            '                                                        Com IA (Gemini Omni 1.2 Flash, com som; plano pago; mostra o preço)',
             '     Sempre cria um arquivo novo (--saida escolhe o nome). Termux: pkg install ffmpeg',
           ].join('\n'));
           return;
@@ -2319,12 +2352,37 @@ async function main() {
       if (['video', 'edit-video', 'edit-last'].includes(sub)
         && bloquearSeConvidado('geração/edição de mídia por IA (pode consumir créditos da API).')) return;
       // v0.85.0: a música e o efeito são feitos no aparelho (sem IA), mas gravam arquivos onde a pessoa disser
-      if (['music', 'sound'].includes(sub) && bloquearSeConvidado('gravar arquivos de música e de som.')) return;
+      // v0.94.0: o --ia ainda gasta a cota de IA do dono (a Lyria), e o motivo diz isso
+      if (['music', 'sound'].includes(sub) && bloquearSeConvidado(sub === 'music' && args.includes('--ia')
+        ? 'instrumental com IA (custa cota da API do dono).'
+        : 'gravar arquivos de música e de som.')) return;
 
       if (sub === 'video') {
-        const [prompt, outDir = './saida-media'] = args;
-        const result = await mediaTools.makeVideo(prompt, outDir);
-        console.log(`Vídeo gerado (${result.model}): ${result.outPath}`);
+        // v0.94.0: --segundos, --resolucao e --formato como no "video gerar", e o modelo e o preço antes de pedir
+        const posicionais = [];
+        const op = {};
+        for (let i = 0; i < args.length; i++) {
+          const a = typeof args[i] === 'string' ? args[i] : '';
+          if (/^--(segundos|resolucao|formato)$/.test(a) && i + 1 < args.length) { op[a.slice(2)] = args[++i]; continue; }
+          if (a.startsWith('--')) {
+            console.error(chalk.red(`Erro: opção desconhecida: ${paraTerminal(a.slice(0, 30))}. Use --segundos 3..15, --resolucao 360p|720p|1080p|4k ou --formato youtube|reels.`));
+            process.exitCode = 1;
+            return;
+          }
+          posicionais.push(a);
+        }
+        const [prompt, outDir = './saida-media'] = posicionais;
+        try {
+          const MM = require('../src/modelosDeMidia');
+          const plano = MM.planoDoVideo({ resolucao: op.resolucao, segundos: op.segundos });
+          const proporcao = MM.formatoDoVideo(op.formato);
+          console.log(`Com ${MM.resumoDoVideo(plano, proporcao)}. Pode levar alguns minutos.`);
+          const result = await mediaTools.makeVideo(prompt, outDir, { resolution: plano.resolucao, aspectRatio: proporcao, segundos: plano.segundos });
+          console.log(`Vídeo gerado (${result.model}, ${result.segundos} s): ${result.outPath}`);
+        } catch (err) {
+          console.error(chalk.red(`Erro: ${err.message}`));
+          process.exitCode = 1;
+        }
       } else if (sub === 'edit-video') {
         const [input, prompt, outDir = './saida-media'] = args;
         const result = await mediaTools.editVideoFile(input, prompt, outDir);
@@ -2369,19 +2427,49 @@ async function main() {
         console.log(`Formato para pirâmide refletiva 4 lados: ${result.outPath} (${result.metadata.width}x${result.metadata.height})`);
       } else if (sub === 'music' || sub === 'sound') {
         // v0.85.0: feitos no aparelho, sem IA e sem crédito (src/site/publico/efeitos-nucleo.js e descricao-nucleo.js):
-        // a descrição só escolhe de listas fixas, e a resposta diz o que foi entendido e o que foi trocado
-        const [descricao, outDir = './saida-media', ...sobra] = args;
-        const exemplo = sub === 'music' ? '"bossa nova calma em lá menor, 30 segundos"' : '"chuva forte com trovão, 20 segundos"';
+        // a descrição só escolhe de listas fixas, e a resposta diz o que foi entendido e o que foi trocado.
+        // v0.94.0: "media music ... --ia" é o instrumental com IA (a Lyria do Google, plano pago): --trecho (30 s) e --wav
+        const daIa = sub === 'music' ? new Set(['--ia', '--ai', '--trecho', '--wav']) : new Set();
+        const ia = args.some((a) => a === '--ia' || a === '--ai') && sub === 'music';
+        const semOpcoesDaIa = args.filter((a) => !daIa.has(a));
+        const [descricao, outDir = './saida-media', ...sobra] = semOpcoesDaIa;
+        const exemplo = ia ? '"Lo-fi hip hop, 80 BPM, D minor, warm Rhodes piano, vinyl crackle, soft drums"'
+          : sub === 'music' ? '"bossa nova calma em lá menor, 30 segundos"' : '"chuva forte com trovão, 20 segundos"';
         // v0.90.0: uma opção (--segundos 2) não vira o nome da pasta: a duração e o resto vão na própria descrição
-        const opcao = args.find((a) => /^-/.test(String(a)));
+        const opcao = semOpcoesDaIa.find((a) => /^-/.test(String(a)));
         if (opcao) {
-          console.error(chalk.red(`Opção desconhecida: ${paraTerminal(String(opcao).slice(0, 30))}. A duração e o resto vão na descrição (ex.: ${exemplo}).`));
+          const daMusica = sub === 'music' ? ' Com IA: --ia (e --trecho ou --wav).' : '';
+          console.error(chalk.red(`Opção desconhecida: ${paraTerminal(String(opcao).slice(0, 30))}. A duração e o resto vão na descrição (ex.: ${exemplo}).${daMusica}`));
+          process.exitCode = 1;
+          return;
+        }
+        if (!ia && args.some((a) => a === '--trecho' || a === '--wav')) {
+          console.error(chalk.red('--trecho e --wav são da música com IA: use junto com --ia.'));
           process.exitCode = 1;
           return;
         }
         if (!descricao || !String(descricao).trim() || sobra.length) {
-          console.error(chalk.red(`Uso: gemini-code media ${sub} "descrição" [pasta]  (ex.: ${exemplo})`));
+          console.error(chalk.red(`Uso: gemini-code media ${sub} "descrição" [pasta]${sub === 'music' ? ' [--ia [--trecho] [--wav]]' : ''}  (ex.: ${exemplo})`));
           process.exitCode = 1;
+          return;
+        }
+        if (ia) {
+          try {
+            const MM = require('../src/modelosDeMidia');
+            const lyria = require('../src/musica/lyria');
+            const plano = MM.planoDaMusica({ tipo: args.includes('--trecho') ? 'trecho' : 'completa', wav: args.includes('--wav') });
+            lyria.promptInstrumental(descricao); // um erro na descrição antes de qualquer coisa
+            console.log(`Com ${MM.resumoDaMusica(plano)}. Pode levar alguns minutos.`);
+            // a pasta é conferida e criada lá dentro, só depois da chave (sem chave, nenhuma pasta nova)
+            const r = await lyria.gerar({ descricao, tipo: plano.tipo, wav: plano.formato === 'wav', saida: outDir });
+            for (const a of r.avisos) console.log(chalk.yellow(`Aviso: ${a}`));
+            console.log(chalk.green(`Instrumental feito com IA (${r.nome}${r.segundos ? `, ${lyria.tempo(r.segundos)}` : ''}, ${r.formato.toUpperCase()}; com a marca d'água SynthID do Google, que não se ouve):`));
+            console.log(r.arquivo);
+            if (r.estrutura) console.log(chalk.dim(`O que a Lyria descreveu da música:\n${paraTerminal(r.estrutura)}`));
+          } catch (err) {
+            console.error(chalk.red(`Erro: ${err.message}`));
+            process.exitCode = 1;
+          }
           return;
         }
         try {

@@ -30,6 +30,21 @@ test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const URI = 'mongodb+srv://joao:' + 'Senh4' + 'Forte9@cluster0.ab1cd.mongodb.net/loja';
 const IDEIA_CONSELHO = 'Vender marmitas fit para quem trabalha no centro, com entrega de bicicleta e assinatura semanal.';
+// v0.94.0: o servidor é um só para todos os estados, e a página traz de volta o veredito do estado anterior (e o
+// "Avaliar de novo" dele, v0.91.0). Esperar só "existe um botão habilitado" achava esse botão velho no instante entre
+// "chamar" e a página ficar ocupada, e o clique caía nele já desabilitado: o diálogo nunca abria (falhou na suíte cheia).
+// Cada rodada do conselho tem agora uma ideia única, e a espera é pelo que vem DEPOIS da mensagem desta rodada, com a
+// página livre. A página marca "ocupado" antes de mostrar a mensagem e só desmarca no fim da resposta.
+let rodadasDoConselho = 0;
+const ideiaDaRodada = () => `${IDEIA_CONSELHO} Rodada ${++rodadasDoConselho}.`;
+const depoisDaRodada = (ideia, seletor, { habilitado = false } = {}) => `(() => {
+  const minhas = [...document.querySelectorAll('.msg-voce')].filter((li) => li.textContent.includes(${JSON.stringify(ideia)}));
+  const todos = document.querySelectorAll(${JSON.stringify(seletor)});
+  const el = todos[todos.length - 1];
+  if (!minhas.length || !el || document.getElementById('app').dataset.ocupado) return false;
+  if (${habilitado} && el.disabled) return false;
+  return Boolean(minhas[minhas.length - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+})()`;
 
 /** O site com um agente e um "Testar tudo" de mentira, num projeto com duas chaves. */
 async function subirSite(t) {
@@ -262,20 +277,24 @@ const ESTADOS = [
     await ses.esperar('document.querySelectorAll(".conselho-andamento li[data-estado=pronto]").length >= 4');
   }],
   ['/chat', 'o veredito do conselho', async (ses) => {
+    const ideia = ideiaDaRodada();
     await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
     await ses.js(clicar('#btn-conselho'));
     await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
-    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(IDEIA_CONSELHO)}; document.getElementById('conselho-recursos').value = 'R$ 2 mil e uma bicicleta'; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
-    await ses.esperar('Boolean(document.querySelector(".msg-agente .conteudo table"))');
-    await ses.js(`document.querySelector('.msg-agente .md-tabela').scrollIntoView({ block: 'center' })`);
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(ideia)}; document.getElementById('conselho-recursos').value = 'R$ 2 mil e uma bicicleta'; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    // a tabela DESTE veredito (a do estado anterior volta com o histórico e vem antes da mensagem desta rodada)
+    await ses.esperar(depoisDaRodada(ideia, '.msg-agente .conteudo table'));
+    await ses.js(`[...document.querySelectorAll('.msg-agente .md-tabela')].pop().scrollIntoView({ block: 'center' })`);
   }],
   // v0.90.0: "Avaliar de novo com as mudanças": o diálogo com as mudanças na ideia e as perguntas, cada uma com o seu campo
   ['/chat', 'avaliar de novo com as mudanças', async (ses) => {
     await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
     await ses.js(clicar('#btn-conselho'));
     await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
-    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(IDEIA_CONSELHO)}; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
-    await ses.esperar('Boolean(document.querySelector(".conselho-de-novo button")) && !document.querySelector(".conselho-de-novo button").disabled');
+    const ideia = ideiaDaRodada();
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(ideia)}; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    // o botão DESTE veredito, com a resposta terminada (o do estado anterior volta com o histórico e fica antes)
+    await ses.esperar(depoisDaRodada(ideia, '.conselho-de-novo button', { habilitado: true }));
     await ses.js(clicar('.conselho-de-novo button'));
     await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open] #conselho-resposta-0"))');
     await ses.js("document.getElementById('conselho-resposta-0').value = 'R$ 25 a marmita'");

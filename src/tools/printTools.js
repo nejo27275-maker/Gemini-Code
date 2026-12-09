@@ -139,4 +139,4 @@ async function execute(name, args) {
   return printSite(args && typeof args === 'object' ? args : {});
 }
 
-module.exports = { declarations, execute, printSite, resumo, perguntaDeRevisao };
+module.exports = { declarations, execute, printSite, resumo, perguntaDeRevisao, limparLinhas };

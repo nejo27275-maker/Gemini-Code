@@ -189,7 +189,8 @@ test('ferramenta "imagem": ajustar sem IA e sem perguntar; a lista de ações in
     const r = await imagemTools.execute('imagem', { acao: 'ajustar', arquivo: 'loja.jpg', formato: 'youtube', textos: [{ texto: 'Novidade', posicao: 'centro', tamanho: 'grande' }] });
     assert.match(r, /^Foto editada \(sem IA\): loja-editada\.jpg \(1280x720; formato capa do YouTube/);
     assert.deepEqual(perguntas, [], 'sem IA: não pergunta nada (dentro do projeto)');
-    assert.match(await imagemTools.execute('imagem', { acao: 'pintar' }), /precisa de "acao": ajustar, gerar, editar, melhorar, descrever/);
+    // v0.94.0: "aumentar" (ampliar com IA) entrou entre "melhorar" e "descrever"
+    assert.match(await imagemTools.execute('imagem', { acao: 'pintar' }), /precisa de "acao": ajustar, gerar, editar, melhorar, aumentar, descrever/);
     assert.match(await imagemTools.execute('imagem', { acao: 'ajustar', arquivo: f, cor: 'roxo' }), /^Erro: cor desconhecida/);
   } finally { process.chdir(antes); }
 });

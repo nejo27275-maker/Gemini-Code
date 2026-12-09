@@ -118,7 +118,7 @@ test('ferramentas: câmera pergunta SEMPRE (e não fotografa sem o sim); vídeo 
   assert.equal(await midia.execute('camera', { pergunta: 'tem leite?', camera: 1 }), 'uma geladeira');
   assert.match(perguntas[1], /câmera frontal/);
   // confirmarMidia:false não desliga a pergunta da câmera — só a do custo da IA
-  assert.equal(await midia.execute('video', { acao: 'gerar', prompt: 'um pôr do sol' }), 'Vídeo criado com IA: videos/v.mp4');
+  assert.equal(await midia.execute('video', { acao: 'gerar', prompt: 'um pôr do sol' }), 'Vídeo criado com IA (Gemini Omni 1.2 Flash, 720p, 10 s): videos/v.mp4');
   assert.equal(perguntas.length, 2);
   assert.match(await midia.execute('video', { acao: 'melhorar', arquivo: 'x.mp4' }), /^Vídeo melhorado: x-melhorado\.mp4$/);
   assert.match(await midia.execute('video', { acao: 'slideshow', fotos: ['a.jpg', 'b.jpg'] }), /2 fotos, 1,5 s cada/);

@@ -45,8 +45,15 @@ const declarations = [
       '"capa": a imagem para a capa do post. "audio": só o som em .mp3. "info": duração e tamanho. Também "melhorar", ' +
       '"slideshow" (fotos + música), "holograma" (o vídeo em quatro vistas para a pirâmide de holograma com o celular ' +
       'deitado; fica melhor com fundo preto), "legendar" (transcreve com o Whisper local e cria o .srt), "publicar" (envia ' +
-      'ao YouTube ou ao TikTok com o token da pessoa; sempre pergunta antes) e "gerar" (com IA, Gemini Omni Flash; só se a ' +
-      'conta tiver acesso). Nunca sobrescreve: cria um arquivo novo. Tempos: segundos (75) ou mm:ss (1:15).',
+      'ao YouTube ou ao TikTok com o token da pessoa; sempre pergunta antes) e "gerar" (com IA: Gemini Omni 1.2 Flash, ' +
+      'vídeo COM SOM de 3 a 15 s, só no plano pago do Gemini; pergunta antes mostrando o preço). Nunca sobrescreve: cria ' +
+      'um arquivo novo. Tempos: segundos (75) ou mm:ss (1:15). ' +
+      'Prompt do "gerar" (o Omni domina o INGLÊS: traduza a ideia da pessoa, mas deixe em português, entre aspas, o texto ' +
+      'que deve aparecer na tela ou ser falado): escreva como um roteiro — o que acontece, o lugar, a câmera (ex.: slow ' +
+      'dolly-in, handheld, drone shot), a luz e o clima, e o SOM (música, ruídos; "No dialogue." se não quiser fala). ' +
+      'Uma tomada só: "single continuous shot, no scene cuts". O que não quer, no próprio texto: "Do not ...". Tempos ' +
+      'por trechos: "[0-5s] ... [5-10s] ...". Ponha "segundos" quando a pessoa disser a duração (ele vale mais que a ' +
+      'duração escrita no prompt).',
     parameters: {
       type: 'object',
       properties: {
@@ -54,7 +61,8 @@ const declarations = [
         arquivo: { type: 'string', description: 'editar/capa/audio/info/melhorar/holograma: o vídeo' },
         arquivos: { type: 'array', items: { type: 'string' }, description: 'juntar: os vídeos, na ordem' },
         cortar: { type: 'string', description: 'editar: trecho a manter, INICIO-FIM (ex.: "0:05-0:35")' },
-        formato: { type: 'string', enum: ['reels', 'feed', 'quadrado', 'youtube', 'original'], description: 'editar/juntar: reels = Reels/TikTok/Shorts/Stories (9:16)' },
+        formato: { type: 'string', enum: ['reels', 'feed', 'quadrado', 'youtube', 'original'], description: 'editar/juntar: reels = Reels/TikTok/Shorts/Stories (9:16); gerar: só reels (em pé) ou youtube (deitado, o padrão)' },
+        resolucao: { type: 'string', enum: ['360p', '720p', '1080p', '4k'], description: 'gerar: 720p é o padrão; 1080p e 4k saem ampliados pelo Google e custam mais (por segundo: 360p US$ 0,023, 720p 0,07, 1080p 0,104, 4k 0,209)' },
         enquadrar: { type: 'string', enum: ['fundo-desfocado', 'preencher', 'barras'], description: 'como caber no formato (padrão: fundo-desfocado; juntar: barras)' },
         cor: { type: 'string', enum: ['natural', 'vivo', 'quente', 'frio', 'cinema', 'pb', 'vintage', 'dramatico', 'nenhuma'] },
         brilho: { type: 'number', description: 'editar: -1 a 1 (0 = igual)' },
@@ -101,7 +109,7 @@ const declarations = [
         transicao: { type: 'string', enum: ['nenhuma', 'suave'], description: 'juntar: suave = fade entre os clipes' },
         tempo: { type: 'string', description: 'capa: o instante (ex.: "0:12"); sem ele, escolhe a melhor imagem do começo' },
         fotos: { type: 'array', items: { type: 'string' }, description: 'slideshow: as fotos, na ordem' },
-        segundos: { type: 'number', description: 'slideshow: segundos por foto (padrão 3)' },
+        segundos: { type: 'number', description: 'slideshow: segundos por foto (padrão 3); gerar: duração do vídeo, de 3 a 15 (padrão 10)' },
         prompt: { type: 'string', description: 'gerar: o que mostrar no vídeo' },
         borda: { type: 'string', enum: ['suave', 'reta'], description: 'holograma: suave (padrão) faz a borda do vídeo sumir no preto' },
         saida: { type: 'string', description: 'arquivo novo (opcional): .mp4; capa .jpg; audio .mp3 ou .m4a' },
@@ -232,14 +240,34 @@ async function executeVideo(a) {
   }
   if (acao === 'gerar') {
     if (typeof a.prompt !== 'string' || !a.prompt.trim()) return 'Erro: "gerar" precisa de "prompt".';
+    // v0.94.0: resolução, duração e formato conferidos ANTES de perguntar; a pergunta diz o modelo e o preço
+    const MM = require('../modelosDeMidia');
+    let plano;
+    let proporcao;
+    try {
+      plano = MM.planoDoVideo({ resolucao: a.resolucao, segundos: a.segundos });
+      proporcao = MM.formatoDoVideo(a.formato);
+    } catch (e) {
+      return `Erro: ${e.message}`;
+    }
     let cfg = {};
     try { cfg = deps.loadConfig() || {}; } catch { /* pergunta */ }
-    if (cfg.confirmarMidia !== false && !sim(await deps.ask(`\n[gemini-code] Gerar um vídeo com IA (Gemini Omni Flash; usa a cota da sua chave e pode demorar minutos): "${paraExibir(a.prompt.slice(0, 300))}"? (s/n) `))) {
+    const demora = plano.resolucao === '4k' || plano.segundos > 10 ? ' Pode levar vários minutos.' : ' Pode levar alguns minutos.';
+    if (cfg.confirmarMidia !== false && !sim(await deps.ask(`\n[gemini-code] Gerar um vídeo com IA: "${paraExibir(a.prompt.slice(0, 300))}"\n` +
+      `  ${paraExibir(MM.resumoDoVideo(plano, proporcao))}.${demora}\n  Usa a cota da sua chave. Confirma? (s/n) `))) {
       return 'Cancelado pelo usuário.';
     }
-    const r = await v.gerar(a.prompt);
+    // "Parar" no site e Ctrl+C no terminal cortam a espera (o Google pode terminar e cobrar mesmo assim: a mensagem diz)
+    const ctrl = new AbortController();
+    const tarefa = require('../emAndamento').acompanharTarefa(() => ctrl.abort());
+    let r;
+    try {
+      r = await v.gerar(a.prompt, { resolucao: plano.resolucao, segundos: plano.segundos, proporcao, signal: ctrl.signal });
+    } finally {
+      tarefa.fim();
+    }
     gerou(r.arquivo);
-    return `Vídeo criado com IA: ${r.arquivo}`;
+    return `Vídeo criado com IA (${MM.VIDEO.nome}, ${plano.resolucao === '4k' ? '4K' : plano.resolucao}, ${plano.segundos} s): ${rel(r.arquivo)}`;
   }
   if (acao === 'melhorar') {
     const r = await v.melhorar(a.arquivo, { saida: a.saida, estabilizar: a.estabilizar === true });

@@ -1,4 +1,4 @@
-# Estúdio de música — v0.67.0 (efeitos sonoros e música por descrição: v0.85.0; a aba Efeitos: v0.86.0)
+# Estúdio de música — v0.67.0 (efeitos sonoros e música por descrição: v0.85.0; a aba Efeitos: v0.86.0; a mixagem e o instrumental com IA: v0.94.0)
 
 ```bash
 gemini-code musica                              # abre o estúdio no navegador (ou: o ☰ do chat › Música)
@@ -10,6 +10,7 @@ gemini-code musica exportar chuva.musica.json   # uma música (.musica.json ou .
 gemini-code media sound "chuva forte com trovão, 20 segundos" [pasta]      # um efeito sonoro, sem IA (v0.85.0)
 gemini-code media music "bossa nova calma em lá menor, 30 segundos" [pasta]   # uma música por descrição, sem IA
 gemini-code media music "bossa nova no violão" [pasta]       # com o instrumento da melodia (v0.86.0)
+gemini-code media music "lo-fi calmo com piano e chuva" --ia [--trecho] [--wav]   # instrumental com IA (Lyria 3.5, plano pago)
 ```
 
 O estúdio tem quatro abas: **Criar**, **Copiar instrumento**, **Ver música** e **Efeitos** (v0.86.0). Tudo roda no
@@ -152,6 +153,36 @@ A aba **Efeitos** (v0.86.0) faz um efeito sonoro na própria página:
 
 Os dois comandos não pedem a senha da chave e funcionam no modo solo: não usam nenhuma IA.
 
+## Instrumental com IA (v0.94.0)
+
+Para um instrumental feito por IA, o gemini-code pede à Lyria do Google. É o único caminho da música que usa a API
+(e a cota paga):
+
+- **No terminal:** `gemini-code media music "descrição" --ia [pasta]`.
+  - **A música inteira:** com a Lyria 3.5, cerca de 2 minutos ou o que a descrição pedir. Custa cerca de US$ 0,08.
+  - **`--trecho`:** 30 s com a Lyria 3 Clip, cerca de US$ 0,04. É bom para testar a ideia antes.
+  - **`--wav`:** grava WAV (só na música inteira). O padrão é MP3.
+- **No chat:** a ação `instrumental` da ferramenta `musica`. Ela pergunta antes, com o modelo e o preço.
+- **Só instrumental:** o pedido sempre termina com "Instrumental only, no vocals." Pedir voz ou letra vira um aviso.
+  Nada de voz de ninguém, e a IA não copia a melodia de uma música conhecida.
+- **O arquivo:** o áudio é conferido pelos bytes (MP3 ou WAV de verdade), com a duração medida no arquivo. Ele vira um
+  arquivo novo em `musicas/` (ou na pasta escolhida no terminal), nunca por cima de outro. No site, ele aparece no
+  chat. A estrutura que a Lyria devolve junto (as partes da música) chega limpa e curta.
+- **A chave** vai só no cabeçalho, para o endereço fixo do Google. O `--ia` pede a senha da chave, se houver, e não
+  roda no modo solo. Um convidado não pode usar.
+- **Nunca repete sozinho:** um pedido que caiu no meio (o "Parar", o prazo de 10 minutos ou a conexão) pode ter sido
+  feito e cobrado mesmo assim. A mensagem manda conferir nos registros do Google AI Studio antes de pedir de novo.
+- **Sem gastar à toa:** sem chave, ou com a pasta `musicas` trocada por um link, nenhum pedido sai.
+
+## Mixagem (v0.94.0)
+
+A música do aparelho (o estúdio, o `media music` sem `--ia` e a ferramenta) passou a sair mixada:
+
+- **Uma sala (reverb):** dá espaço ao som, com um eco diferente em cada lado (som largo). O baixo e o bumbo ficam
+  secos, porque grave com eco embola a mistura. O eco some em cerca de 1,2 s.
+- **Um limitador:** segura os picos (até 3 dB) em vez de baixar a música inteira por causa de um pico só. Nada passa
+  de 0,89 (cerca de -1 dBFS), e o ganho desce e volta suave, sem estalo.
+
 ## Medido
 
 A análise foi conferida em sons gerados pelo próprio estúdio, com a resposta conhecida (`tests/musica.test.js`):
@@ -164,6 +195,16 @@ A análise foi conferida em sons gerados pelo próprio estúdio, com a resposta 
 - **Melodia:** a mesma frase tocada no sintetizador, no piano e no violão volta nota por nota, inclusive notas
   repetidas. Uma voz cantarolando com vibrato também.
 - **MIDI:** de ida e volta, as mesmas notas. 3 mil arquivos MIDI estragados nunca travam o leitor.
+- **A mixagem (v0.94.0),** medida no áudio (`tests/musica.test.js`):
+  - **o eco** de uma nota de piano fica entre -55 e -18 dB logo depois dela, cai mais 6 dB no segundo seguinte e some
+    (abaixo de -60 dB) antes do fim do arquivo;
+  - **os lados:** a correlação do eco entre a esquerda e a direita fica abaixo de 0,7 (som largo);
+  - **seco:** o baixo e o bumbo saem iguais com e sem a mixagem;
+  - **o limitador:** num rock com tudo no máximo, nenhum pico passa de 0,89 e a música sai pelo menos 1,5 dB mais
+    alta no mesmo teto. Um estouro de 50 ms é segurado sem mudar nada antes dele, e meio segundo depois o som
+    voltou;
+  - **o analisador com o eco:** a troca de notas não vira nota falsa, o eco fraco não dá altura a um tambor, e o
+    andamento é o mesmo com a música 4 vezes mais baixa ou mais alta.
 - **Efeitos sonoros (v0.85.0),** medidos no próprio áudio (`tests/efeitosSonoros.test.js`):
   - **as notas:** o bip em 1000 Hz (grave 500, agudo 2000); o sino em Dó 5; a campainha Mi 5 e depois Dó 5; a
     notificação Sol 5 e depois Dó 6; a moeda Dó 6, Mi 6 e Sol 6;
@@ -203,6 +244,9 @@ A análise foi conferida em sons gerados pelo próprio estúdio, com a resposta 
   arquivo.
 - **No celular,** o som só toca depois de um toque na tela (regra dos navegadores).
 - **Não foi testado num celular de verdade:** os testes rodam no Chromium e no Node, com sons gerados.
+- **O instrumental com IA (v0.94.0)** só funciona no plano pago da API do Gemini. Ele foi testado com respostas
+  simuladas, que seguem a documentação oficial, porque não há uma chave paga aqui. Não é o Suno: é a Lyria do Google,
+  só instrumental, e o áudio sai com a marca d'água invisível do Google (SynthID).
 - **Os efeitos são sintetizados, não gravados:** soam como os efeitos de um sintetizador, não como uma gravação de
   verdade.
   - Eles foram conferidos por medidas no áudio (notas, ritmo, cor do ruído, estéreo); daqui ninguém ouviu.

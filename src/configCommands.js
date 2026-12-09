@@ -58,11 +58,33 @@ function aplicar(sub, args, saveConfig) {
     return a[0] === 'on' ? 'Depois de cada edição, a sintaxe de .js, .json, .py e .sh é conferida (só análise, o código não roda).' : 'A conferência de sintaxe depois das edições foi desligada.';
   }
   // v0.52.0: o modelo de imagem (criar/editar imagem com IA) é separado do modelo do chat
+  // v0.94.0: "auto" (o padrão) usa o melhor Nano Banana que a chave enxerga (src/modelosDeMidia.js)
   if (sub === 'set-image-model') {
-    const nome = String(a[0] || '').trim();
-    if (!/^[a-z0-9][a-z0-9._-]{2,80}$/i.test(nome)) return 'Uso: gemini-code config set-image-model NOME   (ex.: gemini-2.5-flash-image; veja os seus com: gemini-code models)';
+    const nome = typeof a[0] === 'string' ? a[0].trim() : '';
+    if (nome.toLowerCase() === 'auto') {
+      saveConfig({ imageModel: '' });
+      return 'Modelo de imagem: automático (o melhor Nano Banana que a sua chave tiver: Nano Banana 3, Pro, 2.1, 2...).';
+    }
+    // um modelo de IMAGEM: o nome do Google sempre tem "image" ou "banana" (um modelo de chat aqui só daria erro)
+    if (!/^[a-z0-9][a-z0-9._-]{2,80}$/i.test(nome) || !/image|banana/i.test(nome)) return 'Uso: gemini-code config set-image-model auto|NOME   (um modelo de imagem, com "image" ou "banana" no nome: gemini-nano-banana-3, gemini-3-pro-image...)';
     saveConfig({ imageModel: nome });
-    return `Modelo de imagem: ${nome} (vale para criar e editar imagem com IA).`;
+    const info = require('./modelosDeMidia').infoDaImagem(nome);
+    return `Modelo de imagem: ${nome}${info ? ` (${info.nome})` : ''} (vale para criar e editar imagem com IA).`;
+  }
+  // v0.94.0: o tamanho e a qualidade da foto com IA (o modelo que não fizer o tamanho usa o maior que faz, com aviso)
+  if (sub === 'set-imagem-tamanho') {
+    const t = require('./modelosDeMidia').lerTamanho(a[0]);
+    if (!t) return 'Uso: gemini-code config set-imagem-tamanho 512|1K|2K|4K|8K|max   (8K só no Nano Banana 3; max = o maior que o modelo fizer)';
+    saveConfig({ imagemTamanho: t });
+    return `Tamanho da foto com IA: ${t === 'MAX' ? 'o maior que o modelo fizer (8K no Nano Banana 3, cerca de US$ 0,34 por foto)' : t}. A confirmação mostra o preço de cada foto.`;
+  }
+  if (sub === 'set-imagem-qualidade') {
+    const q = typeof a[0] === 'string' ? a[0].trim().toLowerCase().replace('á', 'a') : '';
+    if (!['rapida', 'normal', 'maxima'].includes(q)) return 'Uso: gemini-code config set-imagem-qualidade rapida|normal|maxima   (maxima: o modelo pensa mais na composição; demora mais)';
+    saveConfig({ imagemQualidade: q });
+    return q === 'maxima'
+      ? 'Qualidade da foto com IA: máxima (o modelo pensa mais antes de desenhar; 4K e 8K podem levar alguns minutos).'
+      : q === 'rapida' ? 'Qualidade da foto com IA: rápida (pensa o mínimo).' : 'Qualidade da foto com IA: normal (a do modelo).';
   }
   // v0.52.0: modo até terminar (src/agent.js): o agente continua sozinho até a tarefa estar feita
   if (sub === 'set-ate-terminar') {

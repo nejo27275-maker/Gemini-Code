@@ -567,11 +567,16 @@
     return out;
   }
 
+  /** A peça da bateria pela nota do General MIDI (o que não é peça conhecida toca como chimbal). */
+  function pecaDaBateria(n) {
+    return [35, 36].includes(n) ? 'bumbo' : [38, 40].includes(n) ? 'caixa' : n === 37 ? 'aro' : n === 39 ? 'palmas'
+      : [46].includes(n) ? 'aberto' : [49, 51, 52, 55, 57, 59].includes(n) ? 'prato' : [41, 43, 45, 47, 48, 50].includes(n) ? 'tom' : 'chimbal';
+  }
+
   /** Uma batida da bateria (a peça pela nota do General MIDI). */
   function batida(n, v, taxa, rnd) {
     const ruido = () => rnd() * 2 - 1;
-    const peca = [35, 36].includes(n) ? 'bumbo' : [38, 40].includes(n) ? 'caixa' : n === 37 ? 'aro' : n === 39 ? 'palmas'
-      : [46].includes(n) ? 'aberto' : [49, 51, 52, 55, 57, 59].includes(n) ? 'prato' : [41, 43, 45, 47, 48, 50].includes(n) ? 'tom' : 'chimbal';
+    const peca = pecaDaBateria(n);
     const dur = { bumbo: 0.6, caixa: 0.3, aro: 0.08, palmas: 0.35, chimbal: 0.1, aberto: 0.5, prato: 1.6, tom: 0.5 }[peca];
     const len = Math.floor(dur * taxa);
     const out = new Float32Array(len);
@@ -612,17 +617,136 @@
     return out;
   }
 
+  // ---------------------------------------------------------------------------
+  // A mixagem final (v0.94.0): uma sala (reverb) dá espaço ao som, com o grave seco, e um limitador segura os picos
+  // em vez de baixar a música inteira por causa de um pico só. Medido em tests/musica.test.js.
+  // ---------------------------------------------------------------------------
+  // quanto de cada instrumento vai para a sala (0 a 1); o baixo e o bumbo ficam secos: grave com eco embola a mistura
+  const SALA = Object.freeze({ piano: 0.22, eletrico: 0.24, sintetizador: 0.22, baixo: 0, pad: 0.4, violao: 0.2, sino: 0.2, amostra: 0.16 });
+  const SALA_BATERIA = Object.freeze({ bumbo: 0, caixa: 0.2, aro: 0.14, palmas: 0.22, chimbal: 0.05, aberto: 0.08, prato: 0.1, tom: 0.16 });
+  const TETO = 0.89; // o pico máximo da música (cerca de -1 dBFS)
+  const LIMITADOR_DB = 3; // o limitador segura até 3 dB de pico; o que passar disso desce a música inteira, como antes
+  // a sala: os atrasos do Freeverb (Jezar, domínio público), em amostras a 44,1 kHz; a direita tem 23 a mais (som largo)
+  const PENTES = Object.freeze([1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]);
+  const PASSA_TUDO = Object.freeze([556, 441, 341, 225]);
+  const ABERTURA = 23;
+  const REALIMENTACAO = 0.84; // o tamanho da sala (o som leva cerca de 1,2 s para sumir)
+  const AMORTECIMENTO = 0.3; // os agudos do eco apagam antes dos graves, como numa sala de verdade
+  const GANHO_SALA = 0.4; // com envio 1, o eco de um som cheio tem mais ou menos o volume dele
+
   /**
-   * Toca a música inteira (offline): { canais: [esquerda, direita], taxa, segundos }. O volume final é medido: se
-   * passar de 0,89, tudo desce junto (nada estoura). `faixaSo` toca só uma faixa (a prévia de um instrumento).
+   * A sala: o reverb de Schroeder-Moorer do Freeverb (8 filtros-pente com amortecimento e 4 passa-tudo por lado),
+   * alimentado pelo `envio` (mono) com 15 ms de pré-atraso e sem os graves (passa-alta em 180 Hz). Soma o eco em L e R.
    */
-  function renderizar(entrada, { taxa = 44100, faixaSo = null } = {}) {
+  function sala(envio, L, R, taxa) {
+    const n = envio.length;
+    const k = taxa / 44100;
+    const np = PENTES.length;
+    const nt = PASSA_TUDO.length;
+    // as linhas de atraso de um lado ficam todas num bloco só (mais rápido que uma lista de listas)
+    const lado = (extra) => {
+      const tp = PENTES.map((d) => Math.max(1, Math.round((d + extra) * k)));
+      const tt = PASSA_TUDO.map((d) => Math.max(1, Math.round((d + extra) * k)));
+      const ini = (t) => t.reduce((acc, v, j) => { acc.push(j ? acc[j - 1] + t[j - 1] : 0); return acc; }, []);
+      return {
+        bp: new Float32Array(tp.reduce((a, b) => a + b, 0)), ip: Int32Array.from(ini(tp)), tp: Int32Array.from(tp), pp: new Int32Array(np), fp: new Float64Array(np),
+        bt: new Float32Array(tt.reduce((a, b) => a + b, 0)), it: Int32Array.from(ini(tt)), tt: Int32Array.from(tt), pt: new Int32Array(nt),
+      };
+    };
+    const lados = [lado(0), lado(ABERTURA)];
+    const preAtraso = Math.round(0.015 * taxa);
+    const aHp = Math.exp((-TAU * 180) / taxa);
+    const ganho = GANHO_SALA / np;
+    let xAnt = 0;
+    let yAnt = 0;
+    for (let i = 0; i < n; i++) {
+      const x = i >= preAtraso ? envio[i - preAtraso] : 0;
+      yAnt = aHp * (yAnt + x - xAnt);
+      xAnt = x;
+      const entrada = yAnt * ganho;
+      L[i] += eco(lados[0], entrada, np, nt);
+      R[i] += eco(lados[1], entrada, np, nt);
+    }
+  }
+  /** Um passo de um lado da sala: os pentes em paralelo, depois os passa-tudo em série. */
+  function eco(ld, entrada, np, nt) {
+    const { bp, ip, tp, pp, fp, bt, it, tt, pt } = ld;
+    let s = 0;
+    for (let j = 0; j < np; j++) {
+      const o = ip[j] + pp[j];
+      const v = bp[o];
+      const f = v * (1 - AMORTECIMENTO) + fp[j] * AMORTECIMENTO;
+      fp[j] = f;
+      bp[o] = entrada + f * REALIMENTACAO;
+      pp[j] = pp[j] + 1 === tp[j] ? 0 : pp[j] + 1;
+      s += v;
+    }
+    for (let j = 0; j < nt; j++) {
+      const o = it[j] + pt[j];
+      const v = bt[o];
+      bt[o] = s + v * 0.5;
+      pt[j] = pt[j] + 1 === tt[j] ? 0 : pt[j] + 1;
+      s = v - s;
+    }
+    return s;
+  }
+
+  /**
+   * O limitador (olha 5 ms à frente): nenhum pico passa do `teto`. O ganho desce suave antes do pico (sem estalo) e
+   * volta em ~80 ms. Prova: o ganho aplicado a uma amostra é a média de D+1 valores, e cada um deles já é o menor
+   * ganho pedido numa janela que contém essa amostra; então nenhum passa do que ela pede.
+   */
+  function limitador(L, R, taxa, teto) {
+    const n = L.length;
+    const D = Math.max(1, Math.round(0.005 * taxa));
+    const W = D + 1;
+    const volta = 1 - Math.exp(-1 / (0.08 * taxa));
+    // o menor ganho pedido nos últimos W passos (fila monotônica num anel)
+    const cap = W + 2;
+    const fi = new Int32Array(cap);
+    const fv = new Float64Array(cap);
+    let ini = 0;
+    let fim = 0;
+    const caixa = new Float64Array(W).fill(1);
+    let soma = W;
+    let g = 1;
+    for (let i = 0; i < n + D; i++) {
+      const x = i < n ? Math.max(Math.abs(L[i]), Math.abs(R[i])) : 0;
+      const pedido = x > teto ? teto / x : 1;
+      while (fim !== ini && fv[(fim - 1 + cap) % cap] >= pedido) fim = (fim - 1 + cap) % cap;
+      fi[fim] = i;
+      fv[fim] = pedido;
+      fim = (fim + 1) % cap;
+      while (fi[ini] <= i - W) ini = (ini + 1) % cap;
+      const menor = fv[ini];
+      g = menor < g ? menor : g + (menor - g) * volta;
+      soma += g - caixa[i % W];
+      caixa[i % W] = g;
+      const j = i - D;
+      if (j >= 0) {
+        const ganho = soma / W;
+        // a conta em ponto flutuante pode passar uma fração do teto: o corte final garante
+        L[j] = limitar(L[j] * ganho, -teto, teto);
+        R[j] = limitar(R[j] * ganho, -teto, teto);
+      }
+    }
+  }
+
+  /**
+   * Toca a música inteira (offline): { canais: [esquerda, direita], taxa, segundos }. A mixagem final põe cada
+   * instrumento na sala (o baixo e o bumbo secos) e segura os picos acima de 0,89 com o limitador (até 3 dB; o que
+   * passar disso desce a música inteira). `mixagem: false` toca seco, só baixando tudo junto se passar de 0,89 (o som
+   * de antes da v0.94.0). `faixaSo` toca só uma faixa (a prévia de um instrumento).
+   */
+  function renderizar(entrada, { taxa = 44100, faixaSo = null, mixagem = true } = {}) {
     const m = validarMusica(entrada);
     const taxaOk = inteiro(taxa, 8000, 96000, 44100);
     const sp = segundosPorPasso(m);
     const n = Math.ceil((totalDePassos(m) * sp + 2) * taxaOk);
     const L = new Float32Array(n);
     const R = new Float32Array(n);
+    const comSala = mixagem !== false;
+    let envio = null;
     const rnd = sorteio(20260);
     m.faixas.forEach((f, idx) => {
       if (f.mudo || (faixaSo !== null && faixaSo !== idx)) return;
@@ -631,14 +755,24 @@
       const amostra = f.instrumento === 'amostra' ? { ...f.amostra, som: somDaAmostra(f.amostra) } : null;
       for (const nota of f.notas) {
         const ini = Math.round(nota.p * sp * taxaOk);
-        const som = f.instrumento === 'bateria' ? batida(nota.n, nota.v, taxaOk, rnd) : voz(f.instrumento, nota.n, nota.v, nota.d * sp, taxaOk, rnd, amostra);
+        const bateria = f.instrumento === 'bateria';
+        const som = bateria ? batida(nota.n, nota.v, taxaOk, rnd) : voz(f.instrumento, nota.n, nota.v, nota.d * sp, taxaOk, rnd, amostra);
         const fim = Math.min(som.length, n - ini);
         for (let i = 0; i < fim; i++) { L[ini + i] += som[i] * gl; R[ini + i] += som[i] * gr; }
+        const quanto = comSala ? (bateria ? SALA_BATERIA[pecaDaBateria(nota.n)] : SALA[f.instrumento]) * f.volume : 0;
+        if (quanto > 0) {
+          if (!envio) envio = new Float32Array(n);
+          for (let i = 0; i < fim; i++) envio[ini + i] += som[i] * quanto;
+        }
       }
     });
+    if (envio) sala(envio, L, R, taxaOk);
     let pico = 0;
     for (let i = 0; i < n; i++) pico = Math.max(pico, Math.abs(L[i]), Math.abs(R[i]));
-    if (pico > 0.89) { const g = 0.89 / pico; for (let i = 0; i < n; i++) { L[i] *= g; R[i] *= g; } }
+    // sem a mixagem, o teto vale para a música inteira (o limitador não entra)
+    const alcance = comSala ? TETO * Math.pow(10, LIMITADOR_DB / 20) : TETO;
+    if (pico > alcance) { const g = alcance / pico; for (let i = 0; i < n; i++) { L[i] *= g; R[i] *= g; } }
+    if (comSala && pico > TETO) limitador(L, R, taxaOk, TETO);
     return { canais: [L, R], taxa: taxaOk, segundos: n / taxaOk };
   }
 
@@ -995,6 +1129,8 @@
     return out;
   }
 
+  // quantos semitons abaixo de uma nota ficam 1/3, 1/4, 1/5 e 1/6 da frequência dela (o grave comum de duas notas)
+  const SUB_HARMONICOS = Object.freeze([3, 4, 5, 6].map((k) => 12 * Math.log2(k)));
   /**
    * A melodia (uma voz: cantarolada, assobiada ou um instrumento) virando notas: a altura quadro a quadro, alisada
    * (mediana de 5), cortada onde ela pula mais de meio tom ou some; notas de menos de 80 ms saem.
@@ -1036,17 +1172,40 @@
       atual.ref = atual.ns.length < 4 ? n : atual.ref;
     });
     fechar(q.length ? q[q.length - 1].t + passo : 0);
-    // um pedaço curto (até 150 ms) uma oitava acima ou abaixo de uma nota vizinha mais longa, encostado nela, é o
-    // ataque do instrumento lido na oitava errada: vira parte da vizinha
+    // um pedaço curto (até 150 ms) encostado numa nota vizinha mais longa não é nota: uma oitava acima ou abaixo dela
+    // é o ataque do instrumento lido na oitava errada; e (v0.94.0) um grave que é sub-harmônico da vizinha (1/3 a 1/6
+    // da frequência: 19, 24, 28 ou 31 semitons abaixo) é a troca de nota, quando o fim de uma (e o eco da sala) soa
+    // junto com o começo da outra e a mistura vibra nesse grave comum às duas. Vira parte da vizinha.
+    const parte = (a, b) => {
+      const d = b.n - a.n;
+      return Math.abs(Math.abs(d) - 12) <= 1 || SUB_HARMONICOS.some((h) => Math.abs(d - h) <= 1);
+    };
     for (let i = 0; i < notas.length; i++) {
       const a = notas[i];
       if (a.fim - a.inicio > 0.15) continue;
-      const viz = [notas[i + 1], notas[i - 1]].find((b) => b && b.fim - b.inicio > a.fim - a.inicio && Math.abs(Math.abs(b.n - a.n) - 12) <= 1
+      const viz = [notas[i + 1], notas[i - 1]].find((b) => b && b.fim - b.inicio > a.fim - a.inicio && parte(a, b)
         && Math.min(Math.abs(b.inicio - a.fim), Math.abs(a.inicio - b.fim)) < 0.05);
       if (!viz) continue;
       viz.inicio = Math.min(viz.inicio, a.inicio);
       viz.fim = Math.max(viz.fim, a.fim);
       notas.splice(i--, 1);
+    }
+    // v0.94.0: na troca de nota sem pausa, os quadros da mistura (altura instável, pedaços curtos demais para virar
+    // nota) atrasavam o começo da nota nova. Se o som não caiu no meio (nenhum quadro abaixo da metade do volume da
+    // mais forte das duas na emenda; uma nota que apagou antes da outra deixa um vale) e o buraco é curto (até 150 ms),
+    // a nova começa onde a anterior acabou.
+    const quadro = (t) => limitar(Math.round(t / passo), 0, q.length - 1);
+    for (let i = 1; i < notas.length; i++) {
+      const a = notas[i - 1];
+      const b = notas[i];
+      const buraco = b.inicio - a.fim;
+      if (buraco <= 0 || buraco > 0.15) continue;
+      const ia = quadro(a.fim);
+      const ib = quadro(b.inicio);
+      const piso = 0.5 * Math.max(q[Math.max(0, ia - 1)].energia, q[ib].energia);
+      let cheio = true;
+      for (let k = ia; k < ib; k++) if (q[k].energia < piso) { cheio = false; break; }
+      if (cheio) b.inicio = a.fim;
     }
     return notas;
   }
@@ -1064,6 +1223,9 @@
     return out;
   }
 
+  // quanto o log comprime o espectro no fluxo do andamento (o quadro forte vale 100: as batidas fortes pesam mais que
+  // as notas fracas no meio delas, em qualquer volume)
+  const COMPRESSAO_DO_FLUXO = 100;
   // os perfis de Krumhansl e Kessler (quanto cada grau "pertence" ao tom maior e ao menor)
   const PERFIL_MAIOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
   const PERFIL_MENOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
@@ -1093,16 +1255,21 @@
   /**
    * O andamento pelo "fluxo" do espectro (quanto a energia sobe de um quadro para o outro: as batidas), na
    * autocorrelação entre 60 e 200 bpm, com preferência pelos andamentos do meio (o dobro e a metade se parecem).
+   * v0.94.0: o volume do arquivo não muda o resultado. O log comprime o espectro medido em relação aos quadros mais
+   * fortes (o pico de 95% dos quadros fica abaixo da referência): antes, a mesma música mais alta dava o dobro.
    */
   function andamento(esp) {
     const { quadros, taxa, salto } = esp;
     if (quadros.length < 64) return { bpm: 0, confianca: 0 };
+    const picos = quadros.map((q) => { let m = 0; for (let i = 1; i < q.length; i++) if (q[i] > m) m = q[i]; return m; }).sort((a, b) => a - b);
+    const referencia = picos[Math.min(picos.length - 1, Math.floor(picos.length * 0.95))];
+    const escala = referencia > 0 ? COMPRESSAO_DO_FLUXO / referencia : 0;
     const fluxo = new Float32Array(quadros.length);
     for (let k = 1; k < quadros.length; k++) {
       let s = 0;
       const a = quadros[k];
       const b = quadros[k - 1];
-      for (let i = 1; i < a.length; i++) { const d = Math.log1p(a[i]) - Math.log1p(b[i]); if (d > 0) s += d; }
+      for (let i = 1; i < a.length; i++) { const d = Math.log1p(escala * a[i]) - Math.log1p(escala * b[i]); if (d > 0) s += d; }
       fluxo[k] = s;
     }
     const media = fluxo.reduce((s, v) => s + v, 0) / fluxo.length;
@@ -1205,15 +1372,24 @@
       if (i >= som.length - saida) g *= (som.length - i) / saida;
       som[i] *= g;
     }
-    // a nota: a mediana das alturas firmes entre 50 ms e 600 ms do começo
-    const fs = [];
+    // a nota: a mediana das alturas firmes entre 50 ms e 600 ms do começo. v0.94.0: só no corpo do som (o quadro com
+    // pelo menos 10% do volume do mais forte), e o som só tem altura se a maior parte da energia dele tem altura: o
+    // eco fraco de uma sala, que vibra numa nota depois da batida, não dá altura a um tambor
+    const lidos = [];
     const janela = 1024;
     for (let i = Math.floor(tx * 0.05); i + janela <= Math.min(som.length, Math.floor(tx * 0.6) + janela); i += 256) {
-      const r = yin(som.subarray(i, i + janela), tx);
-      if (r.f0 && r.confianca >= 0.85) fs.push(notaDaFrequencia(r.f0));
+      const trecho = som.subarray(i, i + janela);
+      let e = 0;
+      for (let k = 0; k < janela; k++) e += trecho[k] * trecho[k];
+      const r = yin(trecho, tx);
+      lidos.push({ e: Math.sqrt(e / janela), n: r.f0 && r.confianca >= 0.85 ? notaDaFrequencia(r.f0) : 0 });
     }
+    const corpo = lidos.reduce((m, x) => Math.max(m, x.e), 0) * 0.1;
+    const fs = lidos.filter((x) => x.n && x.e >= corpo).map((x) => x.n);
     fs.sort((a, b) => a - b);
-    const semAltura = fs.length < 3;
+    const energia = (lista) => lista.reduce((t, x) => t + x.e * x.e, 0);
+    const total = energia(lidos);
+    const semAltura = fs.length < 3 || !(total > 0) || energia(lidos.filter((x) => x.n)) / total < 0.5;
     const base = semAltura ? 60 : fs[fs.length >> 1];
     const pcm = new Uint8Array(som.length * 2);
     for (let i = 0; i < som.length; i++) {
@@ -1305,7 +1481,7 @@
     LIMITES, DIVISOES, INSTRUMENTOS, PROGRAMA_GM, BATERIA, PECAS, NOMES, NOMES_PT, NOMES_B, NOMES_PT_B, ESCALAS, ACORDES, PROGRESSOES, ESTILOS,
     linha, nomeDaNota, classeDaNota, notaDoNome, comBemol, nomeDoTom, notasDaEscala, acorde, campoHarmonico,
     totalDePassos, segundosPorPasso, duracao, paraBase64, deBase64, validarAmostra, validarFaixa, validarMusica, novaMusica,
-    sorteio, lerAcordes, lerMelodia, compor, frequencia, renderizar, previa, wav, lerWav, midi, deMidi,
+    sorteio, lerAcordes, lerMelodia, compor, frequencia, renderizar, limitador, previa, wav, lerWav, midi, deMidi,
     paraMono, fft, espectro, yin, notaDaFrequencia, alturas, melodia, melodiaNaGrade, tomDoCroma, andamento, analisarAudio,
     criarAmostra, nomeDaBase, resumoParaIA, trabalhar,
   });

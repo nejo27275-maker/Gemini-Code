@@ -124,13 +124,25 @@ async function slideshow(fotos, { segundos = 3, musica, saida, cwd = process.cwd
   return { arquivo: destino, fotos: lista.length, segundos: seg, ...(convertidas ? { coresConvertidas: convertidas } : {}) };
 }
 
-/** Vídeo com IA (Gemini Omni Flash, src/tools/mediaTools.js). Exige o modelo liberado na conta; pode ter custo. */
-async function gerar(prompt, { pasta = 'videos', cwd = process.cwd(), makeVideo = (p, d) => require('./tools/mediaTools').makeVideo(p, d) } = {}) {
-  const p = String(prompt || '').trim();
+/**
+ * Vídeo com IA (Gemini Omni Flash, src/tools/mediaTools.js). Exige o modelo liberado na conta (plano pago); tem custo.
+ * v0.94.0: `resolucao` (360p, 720p, 1080p, 4k), `segundos` (3 a 15) e `proporcao` ('16:9' ou '9:16'); sempre um
+ * arquivo novo na pasta (video.mp4, video-2.mp4...).
+ */
+async function gerar(prompt, {
+  pasta = 'videos', cwd = process.cwd(), resolucao, segundos, proporcao, signal,
+  makeVideo = (p, d, o) => require('./tools/mediaTools').makeVideo(p, d, o),
+} = {}) {
+  const p = typeof prompt === 'string' ? prompt.trim() : '';
   if (!p) throw new Error('descreva o vídeo que você quer.');
   const dir = path.resolve(cwd, pasta);
-  const r = await makeVideo(p, dir);
-  return { arquivo: r.outPath };
+  const opcoes = {};
+  if (resolucao) opcoes.resolution = resolucao;
+  if (proporcao) opcoes.aspectRatio = proporcao;
+  if (segundos !== undefined && segundos !== null && segundos !== '') opcoes.segundos = segundos;
+  if (signal) opcoes.signal = signal;
+  const r = await makeVideo(p, dir, opcoes);
+  return { arquivo: r.outPath, segundos: r.segundos, resolucao: r.resolution, modelo: r.model };
 }
 
 module.exports = {

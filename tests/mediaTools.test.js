@@ -46,7 +46,7 @@ test.after(() => {
   try { fs.rmSync(TEST_HOME, { recursive: true, force: true }); } catch { /* cleanup best-effort */ }
 });
 
-test('geração por IA monta pedido Gemini Developer API 1.1 e salva o MP4 da resposta', async (t) => {
+test('geração por IA monta o pedido do Omni 1.2 e salva o MP4 da resposta', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-ai-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
@@ -59,11 +59,11 @@ test('geração por IA monta pedido Gemini Developer API 1.1 e salva o MP4 da re
   };
   t.after(() => { global.fetch = originalFetch; });
 
-  assert.equal(media.DEFAULT_VIDEO_MODEL, 'gemini-omni-1.1-flash');
+  assert.equal(media.DEFAULT_VIDEO_MODEL, 'gemini-omni-1.2-flash');
   const result = await media.makeVideo('Um cenário futurista ao entardecer.', root);
   assert.equal(request.url, `${media.API_BASE}/interactions`);
   assert.equal(request.headers['x-goog-api-key'], 'fake-media-api-key-for-tests');
-  assert.equal(request.body.model, 'gemini-omni-1.1-flash');
+  assert.equal(request.body.model, 'gemini-omni-1.2-flash');
   assert.equal(request.body.input, 'Um cenário futurista ao entardecer.');
   assert.deepEqual(request.body.response_format, { type: 'video', delivery: 'uri', resolution: '720p', aspect_ratio: '16:9' });
   assert.equal(result.interactionId, 'v1_generated123');
@@ -134,7 +134,7 @@ test('edição de geração anterior envia previous_interaction_id e grava o nov
   t.after(() => { global.fetch = originalFetch; });
 
   const result = await media.editGeneratedVideo('v1_original123', 'Mude apenas a iluminação.', root);
-  assert.equal(request.body.model, 'gemini-omni-1.1-flash');
+  assert.equal(request.body.model, 'gemini-omni-1.2-flash');
   assert.equal(request.body.previous_interaction_id, 'v1_original123');
   assert.deepEqual(request.body.generation_config, { video_config: { task: 'edit' } });
   assert.equal(request.body.input, 'Mude apenas a iluminação.');
@@ -166,11 +166,11 @@ test('edição de arquivo faz upload resumível e passa o URI de vídeo ao model
     }
     const body = JSON.parse(init.body);
     assert.equal(String(url), `${media.API_BASE}/interactions`);
-    assert.equal(body.model, 'gemini-omni-1.1-flash');
+    assert.equal(body.model, 'gemini-omni-1.2-flash');
     assert.deepEqual(body.generation_config, { video_config: { task: 'edit' } });
     assert.deepEqual(body.response_format, { type: 'video', delivery: 'uri', resolution: '720p', aspect_ratio: '16:9' });
     assert.deepEqual(body.input, [
-      { type: 'document', uri: uploadedUri },
+      { type: 'video', uri: uploadedUri },
       { type: 'text', text: 'Remova apenas o fundo.' }
     ]);
     return apiResponse({ id: 'v1_fileedit123', output_video: { data: fixture.toString('base64') } });
@@ -363,4 +363,146 @@ test('edição local protege o original contra mesmo caminho e hardlink', () => 
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+// v0.94.0: o Omni 1.2 com duração, o arquivo sempre novo, o prazo da conexão, o "Parar" e o plano grátis
+test('vídeo por IA: a duração vai em response_format.duration, só quando pedida, e o resultado diz o preço', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-duracao-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  const corpos = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, init) => {
+    corpos.push(JSON.parse(init.body));
+    return apiResponse({ id: 'v1_duracao1', output_video: { data: fixture.toString('base64') } });
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const r = await media.makeVideo('A paper airplane gliding through a library. Single continuous shot.', root, { segundos: 15, resolution: '1080p', aspectRatio: '9:16' });
+  assert.deepEqual(corpos[0].response_format, { type: 'video', delivery: 'uri', resolution: '1080p', aspect_ratio: '9:16', duration: '15s' });
+  assert.equal(r.segundos, 15);
+  assert.ok(Math.abs(r.preco - 1.56) < 1e-9, `15 s em 1080p a US$ 0,104/s: ${r.preco}`);
+  // sem segundos, o pedido não leva duration (o Google faz 10 s ou o que o prompt disser)
+  await media.makeVideo('Um vídeo curto.', root);
+  assert.equal('duration' in corpos[1].response_format, false);
+  // fora de 3 a 15 s: erro antes de qualquer pedido
+  await assert.rejects(media.makeVideo('x', root, { segundos: 20 }), /de 3 a 15 segundos/);
+  await assert.rejects(media.makeVideo('x', root, { segundos: { toString: 1 } }), /duração inválida/);
+  assert.equal(corpos.length, 2);
+});
+
+test('vídeo por IA: um segundo vídeo nunca grava por cima do primeiro', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-novo-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const primeiro = mp4Fixture();
+  const segundo = Buffer.concat([mp4Fixture(), Buffer.from('segundo')]);
+  const originalFetch = global.fetch;
+  let vez = 0;
+  global.fetch = async () => {
+    vez += 1;
+    return apiResponse({ output_video: { data: (vez === 1 ? primeiro : segundo).toString('base64') } });
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const a = await media.makeVideo('primeiro', root);
+  const b = await media.makeVideo('segundo', root);
+  assert.equal(a.outPath, path.join(root, 'video.mp4'));
+  assert.equal(b.outPath, path.join(root, 'video-2.mp4'));
+  assert.deepEqual(fs.readFileSync(a.outPath), primeiro, 'o primeiro vídeo ficou intacto');
+  assert.deepEqual(fs.readFileSync(b.outPath), segundo);
+  assert.deepEqual(fs.readdirSync(root).sort(), ['video-2.mp4', 'video.mp4'], 'nenhum temporário sobrou');
+});
+
+test('vídeo por IA: conexão que cai esperando o Google diz que pode ter sido cobrado e não repete', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-prazo-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const originalFetch = global.fetch;
+  let chamadas = 0;
+  global.fetch = async () => {
+    chamadas += 1;
+    // o que o fetch do Node lança quando passam 5 minutos sem os cabeçalhos da resposta
+    const causa = Object.assign(new Error('Headers Timeout Error'), { name: 'HeadersTimeoutError', code: 'UND_ERR_HEADERS_TIMEOUT' });
+    throw new TypeError('fetch failed', { cause: causa });
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  await assert.rejects(media.makeVideo('A drone shot of mountains at sunrise.', root, { resolution: '4k', segundos: 15 }), (e) => {
+    assert.match(e.message, /demorou demais/);
+    assert.match(e.message, /pode ter feito \(e cobrado\) o vídeo/);
+    assert.match(e.message, /aistudio\.google\.com\/logs/);
+    assert.match(e.message, /menos segundos ou 720p/);
+    return true;
+  });
+  assert.equal(chamadas, 1, 'nada é repetido sozinho');
+  assert.deepEqual(fs.readdirSync(root), []);
+});
+
+test('vídeo por IA: "Parar" corta a espera, e um sinal já parado nem pede', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-parar-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const originalFetch = global.fetch;
+  let chamadas = 0;
+  global.fetch = (url, init) => new Promise((resolve, reject) => {
+    chamadas += 1;
+    init.signal.addEventListener('abort', () => reject(init.signal.reason));
+  });
+  t.after(() => { global.fetch = originalFetch; });
+
+  const ctrl = new AbortController();
+  const pedido = media.makeVideo('um gato', root, { signal: ctrl.signal });
+  setTimeout(() => ctrl.abort(), 20);
+  await assert.rejects(pedido, /Parado por você\. O pedido já tinha chegado ao Google/);
+  assert.equal(chamadas, 1);
+  await assert.rejects(media.makeVideo('um gato', root, { signal: AbortSignal.abort() }), /nada foi cobrado/);
+  assert.equal(chamadas, 1, 'com o sinal já parado, nenhum pedido sai');
+});
+
+test('vídeo por IA: o limit: 0 do plano grátis vira a explicação do plano pago, com o modelo certo', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-cota-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const originalFetch = global.fetch;
+  global.fetch = async () => apiResponse({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-omni-1.2-flash' } }, 429);
+  t.after(() => { global.fetch = originalFetch; });
+
+  await assert.rejects(media.makeVideo('um gato', root), (e) => {
+    assert.match(e.message, /HTTP 429\./);
+    assert.match(e.message, /só funciona no plano pago do Gemini/);
+    assert.match(e.message, /gemini-omni-1\.2-flash/);
+    assert.doesNotMatch(e.message, /1\.1-flash/);
+    assert.equal(e.motivoGoogle, 'sem-cota');
+    return true;
+  });
+});
+
+test('edição de arquivo por IA salva a resposta por URI (a entrega pedida)', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-edit-uri-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const input = path.join(root, 'entrada.mp4');
+  const fixture = mp4Fixture();
+  fs.writeFileSync(input, fixture);
+  const uploadUrl = 'https://generativelanguage.googleapis.com/upload/session/test';
+  const uploadedUri = 'https://generativelanguage.googleapis.com/v1beta/files/file_up';
+  const gerado = 'https://generativelanguage.googleapis.com/v1beta/files/file_out';
+  const originalFetch = global.fetch;
+  const urls = [];
+  global.fetch = async (url) => {
+    urls.push(String(url));
+    if (urls.length === 1) return apiResponse({}, 200, { 'x-goog-upload-url': uploadUrl });
+    if (urls.length === 2) return apiResponse({ file: { name: 'files/file_up', uri: uploadedUri, state: 'ACTIVE' } });
+    if (urls.length === 3) return apiResponse({ id: 'v1_editadouri', output_video: { uri: gerado } });
+    if (urls.length === 4) return apiResponse({ file: { name: 'files/file_out', state: 'ACTIVE' } });
+    return apiBinaryResponse(fixture);
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const r = await media.editVideoFile(input, 'Make this video anime. Keep everything else the same.', path.join(root, 'saida'));
+  assert.equal(r.outPath, path.join(root, 'saida', 'video-editado.mp4'));
+  assert.deepEqual(fs.readFileSync(r.outPath), fixture);
+  assert.equal(urls[4], `${media.API_BASE}/files/file_out:download?alt=media`);
 });

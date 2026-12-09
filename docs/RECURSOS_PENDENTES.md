@@ -32,6 +32,6 @@ A ferramenta `security_scan` e o comando `gemini-code security scan [pasta]` com
 - Instagram já usa a API oficial para contas profissionais, sujeita às permissões e limitações da Meta.
 
 
-## Modelos 3D (v0.55.0)
+## Modelos 3D (v0.55.0; refeita na v0.94.0)
 
-A ferramenta nativa model3d cria arquivos 3D reais em GLB 2.0, OBJ com MTL e STL. O agente compõe cenas com cubos, esferas, cilindros, cones, toros, planos e malhas definidas por vértices/faces; valida limites, nunca sobrescreve um arquivo e respeita as proteções de caminho. Não executa scripts gerados pelo modelo. A geração é procedural por primitivas/malhas, não é um modelo neural de escultura: não oferece automaticamente rigging, animação, UV unwrap, texturas pintadas, retopologia ou CAD paramétrico. Consulte docs/MODELOS_3D.md.
+A ferramenta nativa model3d cria arquivos 3D reais em GLB 2.0, OBJ com MTL e STL. O agente compõe cenas com cubos, esferas, cilindros, cones, toros, planos, cápsulas, caixas arredondadas, perfis girados (lathe), contornos com espessura (extrude) e malhas definidas por vértices/faces, com materiais PBR e uma prévia em PNG de 4 vistas; valida limites, nunca sobrescreve um arquivo e respeita as proteções de caminho. Não executa scripts gerados pelo modelo. A geração é procedural por primitivas/malhas, não é um modelo neural de escultura: não oferece automaticamente rigging, animação, UV unwrap, texturas pintadas, retopologia ou CAD paramétrico. Consulte docs/MODELOS_3D.md.

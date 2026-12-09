@@ -176,7 +176,14 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
 function abrirChat(t, porta, { mcp = false } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-pty-home-'));
   const projeto = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-pty-proj-'));
-  t.after(() => { fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(projeto, { recursive: true, force: true }); });
+  // A limpeza primeiro mata o chat e espera ele sair, e só então apaga as pastas. Os t.after rodam na ordem em que foram
+  // registrados: antes, a pasta era apagada com o chat ainda gravando em ~/.gemini-code (ENOTEMPTY, v0.94.0). O
+  // maxRetries cobre o node dentro do "script", que ainda pode fechar um arquivo logo depois que o "script" saiu.
+  let encerrar = async () => {};
+  t.after(async () => {
+    await encerrar();
+    for (const d of [home, projeto]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
   fs.mkdirSync(path.join(home, '.gemini-code'));
   fs.writeFileSync(path.join(home, '.gemini-code', 'config.json'), JSON.stringify({
     configVersion: 99, provider: 'openai', openaiBaseUrl: `http://127.0.0.1:${porta}/v1`, openaiApiKey: 'sk-teste',
@@ -193,8 +200,11 @@ function abrirChat(t, porta, { mcp = false } = {}) {
   let tela = '';
   let saiu = false;
   p.stdout.on('data', (d) => { tela += String(d).replace(LIMPAR, ''); });
-  p.on('exit', () => { saiu = true; });
-  t.after(() => { if (!saiu) p.kill('SIGKILL'); });
+  const saida = new Promise((r) => p.on('exit', () => { saiu = true; r(); }));
+  encerrar = async () => {
+    if (!saiu) p.kill('SIGKILL');
+    await Promise.race([saida, dormir(5000)]);
+  };
   const esperar = async (re, ms, desde = 0) => {
     const fim = Date.now() + ms;
     while (Date.now() < fim) {

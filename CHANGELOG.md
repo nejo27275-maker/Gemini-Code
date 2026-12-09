@@ -1,3 +1,102 @@
+## 0.94.0 — foto, vídeo, instrumental e 3D com a melhor qualidade que dá de verdade
+
+Você pediu vídeo, foto, instrumental e modelagem 3D "tão bons, mas tão bons" quanto os melhores. Fiz o que dá de
+verdade: a foto e o vídeo usam os modelos mais novos do Google que a sua chave tiver, o instrumental ganhou a Lyria
+3.5, o sintetizador do aparelho ganhou mixagem, e o 3D foi refeito. Também conto o que não dá (no fim).
+
+- **Foto com IA: o melhor Nano Banana da sua chave.**
+  - **O modelo:** o automático (o novo padrão) escolhe o melhor que a chave enxerga: Nano Banana 3, Pro, 2.1, 2, 2
+    Lite e, por último, o antigo 2.5 Flash Image. A lista do Google é lida no máximo uma vez por dia.
+    `gemini-code config set-image-model auto|NOME` fixa um. Quem tinha o antigo padrão gravado
+    (`gemini-2.5-flash-image`, que sai do ar em 15/03/2027) passa para o automático, com aviso. Um modelo que você
+    escolheu fica.
+  - **O tamanho:** 512, 1K, 2K (o novo padrão), 4K e 8K (só o Nano Banana 3), ou `max` (o maior que o modelo faz):
+    `--tamanho` no `imagem gerar|editar` e `config set-imagem-tamanho`.
+  - **A qualidade:** `--qualidade rapida|normal|maxima` (máxima: o modelo pensa mais na composição) e
+    `config set-imagem-qualidade`.
+  - **O fundo:** `--fundo transparente` (só o Nano Banana 3).
+  - **Formatos novos:** `cinema` (21:9), `faixa` (4:1) e as proporções compridas 1:4, 4:1, 1:8 e 8:1.
+  - **Aumentar com IA (novo):** `gemini-code imagem aumentar FOTO --tamanho 2K|4K|8K` faz a mesma foto em mais
+    resolução, mantendo a composição (a ampliação do Nano Banana 3).
+  - **Cada modelo recebe só o que aceita.** Um campo que o modelo não aceita seria um erro 400 e nenhuma foto. O que
+    ele não faz vira o mais próximo (um tamanho menor, a proporção mais parecida), com um aviso. Os testes passam
+    todas as combinações de modelo, tamanho, proporção e fundo.
+  - **Antes de gastar:** a confirmação mostra o modelo, o tamanho e o preço de cada foto (plano pago, em dólar).
+  - **Quando o modelo não pode** (cota, ocupado), o automático tenta outro que faz o mesmo tamanho, a mesma proporção
+    e o mesmo fundo, sem custar mais que o aprovado, no máximo 3 modelos por foto, e avisa.
+  - **Sem resposta em 5 minutos,** o pedido não é repetido sozinho, porque o Google pode ter feito e cobrado a foto.
+    A mensagem diz onde conferir (os registros do Google AI Studio).
+  - **A foto salva é a final,** nunca o rascunho do pensamento do modelo.
+- **Vídeo com IA: o Gemini Omni 1.2 Flash.**
+  - **O modelo:** o Google passou o 1.1 para o 1.2 em 03/12/2026 (mais barato).
+  - **Duração:** de 3 a 15 s (`--segundos`).
+  - **Resolução:** 360p, 720p (o padrão), 1080p e 4K (`--resolucao`). O 1080p e o 4K são ampliados pelo Google.
+  - **Formato:** deitado ou em pé (`--formato reels`).
+  - **Som:** o vídeo sai com o som que o Omni gera.
+  - **Antes de gastar:** a confirmação mostra o modelo, a resolução, a duração e o preço estimado (por exemplo,
+    720p com 10 s: cerca de US$ 0,70).
+  - **Parar:** o "Parar" e o Ctrl+C cortam a espera. Uma conexão que cai esperando o Google diz que ele pode ter
+    cobrado, e o pedido não é repetido.
+  - **Nada por cima:** um segundo vídeo nunca grava por cima do primeiro.
+  - **Plano grátis:** o "limit: 0" do Google vira a explicação de que vídeo é do plano pago.
+- **Instrumental com IA: a Lyria 3.5 do Google (novo).**
+  - **No chat:** a ação `instrumental` da ferramenta `musica` pergunta antes, com o modelo e o preço.
+  - **No terminal:** `gemini-code media music "descrição" --ia` (a música inteira, cerca de 2 minutos, ~US$ 0,08).
+    `--trecho` faz 30 s com a Lyria 3 Clip (~US$ 0,04), para testar a ideia. `--wav` grava WAV (só na Lyria 3.5); o
+    padrão é MP3.
+  - **Só instrumental:** o pedido sempre termina com "Instrumental only, no vocals." Pedir voz ou letra vira um aviso.
+    Nada de voz de ninguém.
+  - **Conferido:** o áudio é conferido pelos bytes (MP3 ou WAV de verdade), com a duração medida no arquivo. Ele vira
+    um arquivo NOVO em `musicas/` e aparece no site.
+  - **A chave** vai só no cabeçalho, para o endereço fixo do Google.
+  - **Sem repetir:** um pedido que caiu no meio não é repetido (pode ter sido cobrado).
+  - **Sem gastar à toa:** sem chave, ou com a pasta trocada por um link, nenhum pedido sai.
+  - **Convidado:** a ação e o `media music --ia` são recusados para um convidado, com o motivo (a cota é do dono).
+  - **Sem senha para o local:** o `media music` sem `--ia` continua local e grátis, sem pedir a senha.
+- **A música do aparelho (sem IA) com mixagem.**
+  - **Uma sala (reverb):** dá espaço ao som. O baixo e o bumbo ficam secos, porque grave com eco embola a mistura.
+  - **Um limitador:** segura os picos em vez de baixar a música inteira por causa de um pico só. Nada passa de -1 dBFS.
+  - **Medido nos testes:** o eco some depois da nota, o som abre dos lados e o ganho muda suave.
+  - **O analisador** ("analisar áudio") ficou mais firme com o eco:
+    - o grave que aparece na troca de duas notas não vira nota falsa;
+    - a nota nova começa onde a anterior acabou;
+    - o eco fraco não dá altura a um tambor;
+    - o andamento não muda com o volume do arquivo (a mesma música 4 vezes mais baixa ou mais alta dá o mesmo
+      resultado).
+- **3D refeito: mais detalhe, materiais e uma prévia que a IA confere.**
+  - **Formas novas:**
+    - `capsule` (braços, pernas);
+    - `rounded_box` (móveis, aparelhos);
+    - `lathe` (um perfil girado: vasos, garrafas, rodas);
+    - `extrude` (um contorno com espessura: placas, estrelas, logos);
+    - e `lados` no cilindro e no cone (prisma, pirâmide, sextavado).
+  - **Materiais PBR:** 16 predefinições (madeira, vidro, cromo, ouro, cerâmica, luz...) ou metal, rugosidade, emissão
+    e opacidade à mão. A cor #RRGGBB agora é convertida para a cor linear que o glTF e o MTL pedem; antes ia crua e o
+    modelo abria desbotado.
+  - **`detalhe`:** baixo, medio, alto ou ultra. No ultra, a esfera, o toro, a cápsula, a caixa arredondada e o lathe
+    ficam a menos de 1% do volume exato.
+  - **`suavizar`:** o "auto smooth" dos editores. Liso até 60°, quina acima, e 0 deixa facetado.
+  - **Normais certas e faces para fora:** antes a borda do cilindro saía "inchada", e a malha escrita à mão saía sem
+    normais.
+  - **O validador oficial do glTF** (Khronos 2.0.0-dev.3.10) acusava 3 erros no arquivo antigo: as normais dos polos
+    da esfera e o mínimo dos índices. O novo dá 0 erros, 0 avisos, 0 informações e 0 dicas.
+  - **A prévia (nova):** um PNG com 4 vistas (perspectiva, frente, lado e de cima), que a pessoa vê no chat. Com
+    `conferir` (o padrão), a IA recebe o que dá para ver de errado (peça solta, proporção estranha) para corrigir.
+  - **Sem travar o site:** o modelo é montado num worker com prazo, e o "Parar" corta.
+  - **Limites:** 200 mil triângulos por cena (antes 40 mil) e 80 peças.
+  - **Nunca por cima:** nada é gravado por cima de um arquivo. Pedir OBJ com o nome `mesa.glb` grava `mesa.obj` (antes,
+    `mesa.glb.obj`).
+  - **Tempo:** um robô de 13 peças no `alto` levou ~0,7 s com a prévia, neste contêiner. Veja `docs/MODELOS_3D.md`.
+- **O que não dá (para ser honesto):**
+  - **Não é o Suno nem um "X7 8K":** o instrumental é a Lyria do Google e o 3D é um modelador por peças, sem
+    escultura, textura pintada, rigging ou animação.
+  - **Plano pago:** foto, vídeo e música com IA só funcionam no plano pago da API do Gemini; no grátis o Google não
+    libera esses modelos.
+  - **Os preços** vêm da tabela oficial de dezembro de 2026; a conta de verdade é a do Google.
+  - **Marca d'água:** as fotos, os vídeos e as músicas do Google saem com a marca d'água invisível dele (SynthID).
+  - **Não testado no Google de verdade:** os pedidos e as respostas seguem a documentação oficial e foram testados
+    com respostas simuladas, porque não há uma chave paga neste ambiente.
+
 ## 0.93.0 — os erros do outro ambiente e o baralho que vai para o Anki e para planilha
 
 Você mandou os 7 erros que aparecem no seu outro ambiente (1 da pirâmide, 4 de UDP bloqueado, 1 do Git e 1 de falta

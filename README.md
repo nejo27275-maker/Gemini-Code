@@ -6,7 +6,7 @@ qualquer PC/Linux com Node.js.
 
 ## O que tem aqui
 
-- **Criação de modelos 3D** (v0.55.0): ferramenta model3d, com geometria procedural e exportação GLB 2.0, OBJ/MTL ou STL. Desde a v0.84.0 ela é sob demanda: ligue em Plugins ("Modelos 3D") ou com `gemini-code config ferramentas-extras model3d`. Veja docs/MODELOS_3D.md.
+- **Criação de modelos 3D** (v0.55.0; refeita na v0.94.0): ferramenta model3d, com peças (inclusive cápsula, caixa arredondada, perfil girado e contorno com espessura), materiais PBR, detalhe até "ultra", normais com quinas certas e exportação GLB 2.0, OBJ/MTL ou STL. Grava também uma prévia em PNG com 4 vistas, que a pessoa vê no chat e a IA confere. Desde a v0.84.0 ela é sob demanda: ligue em Plugins ("Modelos 3D") ou com `gemini-code config ferramentas-extras model3d`. Veja docs/MODELOS_3D.md.
 - **Sem clonagem de voz** (v0.84.0): a ferramenta voice_clone de outro ramo não foi trazida. As regras do projeto não
   deixam clonar a voz de alguém nem imitar uma pessoa (o risco de golpe é alto); a voz sintética (`audio`, eSpeak) continua.
 
@@ -1387,9 +1387,10 @@ Se a API responder `429 RESOURCE_EXHAUSTED`, a aplicação não troca de provedo
 
 O suporte de mídia tem dois caminhos diferentes:
 
-- `gemini-code media video "descrição"`: gera um MP4 pela Gemini Developer API (Interactions) com o modelo estável
-  `gemini-omni-1.1-flash`. Precisa de chave válida e acesso ao modelo; chamadas remotas podem gerar cobrança. (O Veo
-  3.1 Preview, que o gemini-code usava antes, foi desligado pelo Google em 22/10/2026.)
+- `gemini-code media video "descrição" [--segundos 3..15] [--resolucao 360p|720p|1080p|4k] [--formato reels]`: gera um
+  MP4 com som pela Gemini Developer API (Interactions) com o `gemini-omni-1.2-flash` (v0.94.0; o Google passou o 1.1
+  para ele em 03/12/2026). Precisa de chave do plano pago; a confirmação mostra o preço estimado antes. (O Veo 3.1
+  Preview, que o gemini-code usava antes, foi desligado pelo Google em 22/10/2026.)
 - `gemini-code media edit-video entrada.mp4 "instrução"`: envia o arquivo à API Gemini e pede uma edição com IA (até
   90 MiB).
 - `gemini-code media edit-last ID "instrução"`: continua uma geração anterior pelo ID da interação.
@@ -1440,9 +1441,10 @@ quando o proxy termina o TLS e a porta da aplicação só recebe conexões dele)
 
 ## Observações importantes
 
-- A geração de vídeo usa o `gemini-omni-1.1-flash` pela Gemini Developer API e depende de **acesso liberado
-  na chave** — o comando explica isso quando acontece, em vez de travar silenciosamente. A música e o som não usam
-  a API: são sintetizados no aparelho (`media music`, `media sound` e a aba Efeitos do estúdio).
+- A geração de vídeo usa o `gemini-omni-1.2-flash` pela Gemini Developer API e depende de **acesso liberado
+  na chave** (plano pago) — o comando explica isso quando acontece, em vez de travar silenciosamente. A música e o
+  som são sintetizados no aparelho (`media music`, `media sound` e a aba Efeitos do estúdio); só o
+  `media music --ia` (v0.94.0) pede um instrumental à Lyria 3.5 do Google, perguntando antes, com o preço.
 - O comando de shell sempre pede confirmação antes de rodar algo, a não ser
   que você desligue isso em `confirmShell: false` no config (não recomendado).
 - O Gemini Cowork só deve ser usado em redes locais de confiança — o token

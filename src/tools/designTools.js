@@ -111,12 +111,13 @@ async function makeDoc(prompt, outDir) {
   return { outPath };
 }
 
-async function makeImage(prompt, outDir, fileName = 'imagem.png') {
-  fs.mkdirSync(outDir, { recursive: true });
+// v0.94.0: a extensão vem do tipo que o modelo devolveu (o Nano Banana 3 manda JPEG quando o fundo é opaco) e o
+// arquivo é sempre novo (imagem-2.jpg...), como no resto da mídia
+async function makeImage(prompt, outDir, nome = 'imagem') {
   const image = await generateImage({ prompt });
-  const outPath = path.join(outDir, fileName);
-  fs.writeFileSync(outPath, Buffer.from(image.data, 'base64'));
-  return { outPath, mimeType: image.mimeType };
+  const base = path.join(path.resolve(outDir), path.basename(String(nome), path.extname(String(nome))) || 'imagem');
+  const outPath = await require('../imagem').salvarDaIa(image, { base, sufixo: '' });
+  return { outPath, mimeType: image.mimeType, modelo: image.nomeDoModelo || null };
 }
 
 module.exports = { makeSlides, makeDoc, makeImage, mdToHtml, escapeHtml };

@@ -144,6 +144,101 @@ test('renderizar: a duração certa, sem estourar, silêncio sem notas, mudo cal
   assert.deepEqual(Array.from(N.renderizar(forte, { taxa: 22050 }).canais[0].subarray(0, 4000)), Array.from(r.canais[0].subarray(0, 4000)));
 });
 
+// v0.94.0: a mixagem final (a sala e o limitador), medida no som
+const rmsDe = (x, a, b) => { let s = 0; for (let i = a; i < b; i++) s += x[i] * x[i]; return Math.sqrt(s / Math.max(1, b - a)); };
+const dB = (v) => 20 * Math.log10(v);
+const correlacaoLR = (L, R, a, b) => { let lr = 0; let ll = 0; let rr = 0; for (let i = a; i < b; i++) { lr += L[i] * R[i]; ll += L[i] * L[i]; rr += R[i] * R[i]; } return lr / Math.sqrt(ll * rr); };
+const iguais = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+test('mixagem: a sala deixa um eco que some depois da nota e abre o som dos lados; o baixo e o bumbo ficam secos', () => {
+  const taxa = 44100;
+  // um Lá do piano de 1 s, no meio: seco, o som acaba em 1,3 s (o fim natural do piano é 0,3 s) e a esquerda é a direita
+  const piano = so('piano', [{ p: 0, d: 4, n: 69 }]);
+  const seco = N.renderizar(piano, { taxa, mixagem: false });
+  const mix = N.renderizar(piano, { taxa });
+  const seg = (s) => Math.floor(s * taxa);
+  assert.equal(mix.canais[0].length, seco.canais[0].length, 'o mesmo tamanho (o eco cabe nos 2 s do fim)');
+  assert.ok(seco.canais[0].subarray(seg(1.31)).every((v) => v === 0), 'seco: silêncio depois da nota');
+  assert.ok(iguais(seco.canais[0], seco.canais[1]), 'seco: o piano no meio é igual nos dois lados');
+  const nota = rmsDe(mix.canais[0], seg(0.05), seg(1));
+  const cauda = dB(rmsDe(mix.canais[0], seg(1.4), seg(1.7)) / nota);
+  const depois = dB(rmsDe(mix.canais[0], seg(2.4), seg(2.7)) / nota);
+  assert.ok(cauda > -55 && cauda < -18, `o eco depois da nota: ${cauda.toFixed(1)} dB`);
+  assert.ok(depois < cauda - 6, `e ele vai sumindo: ${depois.toFixed(1)} dB um segundo depois`);
+  assert.ok(dB(rmsDe(mix.canais[0], seg(5.5), seg(6)) / nota) < -60, 'e some antes do fim do arquivo');
+  const lados = correlacaoLR(mix.canais[0], mix.canais[1], seg(1.4), seg(2.4));
+  assert.ok(lados < 0.7, `o eco é diferente em cada lado (som largo): correlação ${lados.toFixed(2)}`);
+  // durante a nota, o eco fica bem abaixo dela (a nota continua clara)
+  const eco = mix.canais[0].map((v, i) => v - seco.canais[0][i]);
+  const relacao = dB(rmsDe(eco, seg(0.1), seg(1)) / rmsDe(seco.canais[0], seg(0.1), seg(1)));
+  assert.ok(relacao > -24 && relacao < -8, `o eco durante a nota: ${relacao.toFixed(1)} dB abaixo dela`);
+  // o grave fica seco: o baixo e o bumbo saem iguais com e sem a mixagem; a caixa ganha a sala
+  for (const [inst, notas] of [['baixo', [{ p: 0, d: 4, n: 40 }]], ['bateria', [{ p: 0, d: 1, n: 36 }, { p: 8, d: 1, n: 36 }]]]) {
+    const m = so(inst, notas);
+    const a = N.renderizar(m, { taxa });
+    const b = N.renderizar(m, { taxa, mixagem: false });
+    assert.ok(iguais(a.canais[0], b.canais[0]) && iguais(a.canais[1], b.canais[1]), `${inst}: seco`);
+  }
+  const caixa = so('bateria', [{ p: 0, d: 1, n: 38 }]);
+  assert.ok(!iguais(N.renderizar(caixa, { taxa }).canais[0], N.renderizar(caixa, { taxa, mixagem: false }).canais[0]), 'a caixa tem sala');
+});
+
+test('mixagem: o limitador segura os picos sem baixar a música inteira; nada passa de 0,89 e o ganho muda suave', () => {
+  // a mesma música densa (rock, tudo no máximo): mais alta com a mixagem, no mesmo teto
+  const forte = N.compor({ estilo: 'rock', compassos: 4 });
+  forte.faixas.forEach((f) => { f.volume = 1; f.notas.forEach((n) => { n.v = 1; }); });
+  const mix = N.renderizar(forte, { taxa: 22050 });
+  const seco = N.renderizar(forte, { taxa: 22050, mixagem: false });
+  let pico = 0;
+  for (const c of mix.canais) for (const v of c) pico = Math.max(pico, Math.abs(v));
+  assert.ok(pico <= 0.89 + 1e-6, `pico ${pico}`);
+  const n = mix.canais[0].length;
+  const ganhou = dB(rmsDe(mix.canais[0], 0, n) / rmsDe(seco.canais[0], 0, n));
+  assert.ok(ganhou >= 1.5, `mais alta no mesmo pico: +${ganhou.toFixed(1)} dB`);
+  // o limitador sozinho: um Lá a 0,5 com um estouro de 50 ms a 1,2 no meio
+  const taxa = 44100;
+  const tom = (i) => Math.sin((2 * Math.PI * 220 * i) / taxa);
+  const original = Float32Array.from({ length: taxa * 2 }, (_, i) => tom(i) * (i >= taxa && i < taxa * 1.05 ? 1.2 : 0.5));
+  const L = original.slice();
+  const R = original.slice();
+  N.limitador(L, R, taxa, 0.89);
+  assert.ok(L.every((v) => Math.abs(v) <= 0.89) && iguais(L, R), 'nenhum pico passa do teto');
+  assert.ok(iguais(L.subarray(0, Math.floor(taxa * 0.994)), original.subarray(0, Math.floor(taxa * 0.994))), 'antes do estouro (5 ms à frente), nada muda');
+  const fimDaVolta = Math.floor(taxa * 1.6);
+  let longe = 0;
+  for (let i = fimDaVolta; i < L.length; i++) longe = Math.max(longe, Math.abs(L[i] - original[i]));
+  assert.ok(longe < 0.005, `meio segundo depois, o som voltou (diferença ${longe})`);
+  // o ganho (saída / entrada) nunca pula: desce em 5 ms (221 amostras) e volta em ~80 ms; um degrau de uma amostra
+  // para a outra seria um estalo (a medida pula os zeros do seno, onde a divisão não diz nada)
+  let rampa = 0;
+  let anterior = 1;
+  let iAnterior = 0;
+  for (let i = 0; i < L.length; i++) {
+    if (Math.abs(original[i]) < 0.2) continue;
+    const g = L[i] / original[i];
+    rampa = Math.max(rampa, Math.abs(g - anterior) / Math.max(1, i - iAnterior));
+    anterior = g;
+    iAnterior = i;
+  }
+  assert.ok(rampa < 0.003, `o ganho muda suave (no máximo ${rampa.toFixed(5)} por amostra)`);
+  // abaixo do teto, o limitador não toca em nada
+  const baixo = Float32Array.from({ length: 4410 }, (_, i) => tom(i) * 0.8);
+  const copia = baixo.slice();
+  N.limitador(baixo, baixo.slice(), taxa, 0.89);
+  assert.ok(iguais(baixo, copia));
+});
+
+test('andamento: o volume do arquivo não muda o resultado (a mesma música 4 vezes mais baixa ou mais alta)', () => {
+  for (const [estilo, bpm] of [['lofi', 80], ['pop', 100], ['sertanejo', 90]]) {
+    const m = N.compor({ estilo, compassos: 8 });
+    const { amostras, taxa } = mono(N.renderizar(m, { taxa: 22050 }));
+    const medidos = [0.25, 1, 4].map((g) => N.analisarAudio(amostras.map((v) => v * g), taxa).andamento);
+    assert.ok(medidos.every((a) => a.bpm === medidos[0].bpm && a.alternativa === medidos[0].alternativa), `${estilo}: ${medidos.map((a) => a.bpm).join(' / ')}`);
+    const { bpm: medido, alternativa } = medidos[0];
+    assert.ok(Math.abs(medido - bpm) <= 2 || Math.abs(alternativa - bpm) <= 2, `${estilo}: ${medido} (ou ${alternativa}) bpm, tocada a ${bpm}`);
+  }
+});
+
 test('instrumento copiado: a gravação toca outras notas (mais aguda ou mais grave) pela nota base dela', () => {
   // um "violão" gravado em Lá 2 (110 Hz) vira instrumento; tocado no Lá 4, soa 440 Hz
   const gravacao = N.renderizar(so('violao', [{ p: 1, d: 8, n: 45 }]), { taxa: 44100 });
