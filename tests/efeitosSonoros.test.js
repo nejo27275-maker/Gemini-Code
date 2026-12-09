@@ -552,11 +552,12 @@ test('a música descrita: estilo (ou o mais perto, com aviso), tom, escala pelo 
   assert.deepEqual([bossa.opcoes.estilo, bossa.opcoes.tom, bossa.opcoes.escala, bossa.opcoes.bpm, bossa.opcoes.compassos], ['bossa', 'A', 'menor', 120, 15]);
   assert.deepEqual(bossa.avisos, []);
   const composta = N.compor(bossa.opcoes);
-  assert.equal(D.textoDoEntendido(composta, 'bossa', N), 'Bossa nova, Lá menor, 120 bpm, 15 compassos (30 s)');
+  // v0.95.0: com 6 compassos ou mais a música tem forma, e o texto diz as partes na ordem
+  assert.equal(D.textoDoEntendido(composta, 'bossa', N), 'Bossa nova, Lá menor, 120 bpm, 15 compassos (30 s); introdução, verso, refrão e final');
   // v0.86.0: "calma" num gênero deixa um pouco mais lenta (x 0,85); "pop calmo" é pop, e só "calma" é o estilo Calma
   const calma = m('bossa nova calma em lá menor, 30 segundos');
   assert.deepEqual([calma.opcoes.estilo, calma.opcoes.bpm, calma.opcoes.compassos], ['bossa', 102, 13]);
-  assert.equal(D.textoDoEntendido(N.compor(calma.opcoes), 'bossa', N), 'Bossa nova, Lá menor, 102 bpm, 13 compassos (31 s)');
+  assert.equal(D.textoDoEntendido(N.compor(calma.opcoes), 'bossa', N), 'Bossa nova, Lá menor, 102 bpm, 13 compassos (31 s); introdução, verso, refrão e final');
   assert.deepEqual([m('pop calmo').opcoes.estilo, m('pop calmo').opcoes.bpm], ['pop', 85]);
   assert.deepEqual([m('música calma para dormir').opcoes.estilo, m('música calma para dormir').opcoes.bpm], ['calma', 70]);
   assert.equal(m('rock calmo e rápido').opcoes.bpm, 150, 'o andamento escrito ganha do clima');
@@ -596,7 +597,7 @@ test('a música descrita: estilo (ou o mais perto, com aviso), tom, escala pelo 
   assert.deepEqual(avisoFlauta, ['não tenho "flauta": a melodia vai no sintetizador, o mais perto.']);
   assert.match(instr('rock de guitarra')[2][0], /não tenho "guitarra": a melodia vai no violão/);
   const violao = m('bossa nova no violão, 20 segundos');
-  assert.equal(D.textoDoEntendido(N.compor(violao.opcoes), 'bossa', N, violao.opcoes.instrumento), 'Bossa nova com a melodia no violão, Dó maior, 120 bpm, 10 compassos (20 s)');
+  assert.equal(D.textoDoEntendido(N.compor(violao.opcoes), 'bossa', N, violao.opcoes.instrumento), 'Bossa nova com a melodia no violão, Dó maior, 120 bpm, 10 compassos (20 s); verso, refrão e final');
   // o compor nunca põe a melodia na bateria nem num instrumento copiado (pedido de fora)
   for (const i of ['bateria', 'amostra', '__proto__', 'toString', 7]) assert.equal(N.compor({ estilo: 'pop', instrumento: i }).faixas.find((f) => f.nome === 'Melodia').instrumento, 'piano', String(i));
   // toda descrição dá uma música válida

@@ -16,9 +16,10 @@ let deps = {
   video: () => require('../video'),
   videoEdicao: () => require('../videoEdicao'),
   holograma: () => require('../holograma'),
+  papel: () => { try { return require('../security').getSessionRole(); } catch { return null; } },
 };
 
-const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar', 'holograma', 'legendar', 'publicar'];
+const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar', 'recuperar', 'holograma', 'legendar', 'publicar'];
 
 const declarations = [
   {
@@ -46,7 +47,9 @@ const declarations = [
       '"slideshow" (fotos + música), "holograma" (o vídeo em quatro vistas para a pirâmide de holograma com o celular ' +
       'deitado; fica melhor com fundo preto), "legendar" (transcreve com o Whisper local e cria o .srt), "publicar" (envia ' +
       'ao YouTube ou ao TikTok com o token da pessoa; sempre pergunta antes) e "gerar" (com IA: Gemini Omni 1.2 Flash, ' +
-      'vídeo COM SOM de 3 a 15 s, só no plano pago do Gemini; pergunta antes mostrando o preço). Nunca sobrescreve: cria ' +
+      'vídeo COM SOM de 3 a 15 s, só no plano pago do Gemini; pergunta antes mostrando o preço). "recuperar": baixa de ' +
+      'novo um vídeo com IA que já foi feito (e cobrado) mas não chegou ao arquivo, pelo número do pedido (v1_...) que o ' +
+      'erro do "gerar" mostrou; não gera nada nem cobra. Nunca sobrescreve: cria ' +
       'um arquivo novo. Tempos: segundos (75) ou mm:ss (1:15). ' +
       'Prompt do "gerar" (o Omni domina o INGLÊS: traduza a ideia da pessoa, mas deixe em português, entre aspas, o texto ' +
       'que deve aparecer na tela ou ser falado): escreva como um roteiro — o que acontece, o lugar, a câmera (ex.: slow ' +
@@ -111,6 +114,7 @@ const declarations = [
         fotos: { type: 'array', items: { type: 'string' }, description: 'slideshow: as fotos, na ordem' },
         segundos: { type: 'number', description: 'slideshow: segundos por foto (padrão 3); gerar: duração do vídeo, de 3 a 15 (padrão 10)' },
         prompt: { type: 'string', description: 'gerar: o que mostrar no vídeo' },
+        id: { type: 'string', description: 'recuperar: o número do pedido (começa com v1_) que o erro do "gerar" mostrou' },
         borda: { type: 'string', enum: ['suave', 'reta'], description: 'holograma: suave (padrão) faz a borda do vídeo sumir no preto' },
         saida: { type: 'string', description: 'arquivo novo (opcional): .mp4; capa .jpg; audio .mp3 ou .m4a' },
       },
@@ -237,6 +241,25 @@ async function executeVideo(a) {
     gerou(r.arquivo);
     return `Holograma criado: ${rel(r.arquivo)} (${r.passos.join('; ')}). Para ver: abrir em tela cheia, deitar o aparelho com a tela para cima e ` +
       'apoiar a ponta menor da pirâmide transparente no centro da tela; olhar de lado, no escuro. As medidas da pirâmide: ferramenta "imagem", acao "molde_holograma".';
+  }
+  // v0.95.0: o vídeo com IA usa a chave (e a cota) do dono: o convidado do cowork não gera nem recupera, como no terminal
+  if ((acao === 'gerar' || acao === 'recuperar') && deps.papel() === 'guest') {
+    return 'Erro: a sessão de convidado não usa a chave nem a cota de IA do dono.';
+  }
+  if (acao === 'recuperar') {
+    const mm = require('./mediaTools');
+    const id = typeof a.id === 'string' ? a.id.trim() : '';
+    if (!mm.ID_DA_INTERACAO.test(id)) return 'Erro: "recuperar" precisa de "id": o número do pedido (começa com v1_) que o erro do "gerar" mostrou.';
+    const ctrl = new AbortController();
+    const tarefa = require('../emAndamento').acompanharTarefa(() => ctrl.abort());
+    let r;
+    try {
+      r = await v.recuperar(id, { signal: ctrl.signal });
+    } finally {
+      tarefa.fim();
+    }
+    gerou(r.arquivo);
+    return `Vídeo recuperado (sem gerar de novo nem cobrar): ${rel(r.arquivo)}`;
   }
   if (acao === 'gerar') {
     if (typeof a.prompt !== 'string' || !a.prompt.trim()) return 'Erro: "gerar" precisa de "prompt".';

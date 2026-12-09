@@ -280,6 +280,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
   gemini-code imagem gerar|editar|aumentar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
   gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Gemini Omni 1.2 Flash, até 15 s, até 4K)
+  gemini-code video recuperar v1_...           Baixa de novo um vídeo com IA já feito (e cobrado) que não chegou ao arquivo
   gemini-code camera foto|analisar|vigiar      Câmera do celular/webcam; vigiar avisa quando algo muda
   gemini-code tv diagnostico | otimizar        Melhorador de TV: animações, cache e apps em segundo plano (pergunta)
   gemini-code criar site|app NOME | servir PASTA   Site ou app (PWA, instala no celular) prontos para personalizar
@@ -2307,6 +2308,25 @@ async function main() {
           console.log(`${i.arquivo}\n  duração ${dur} · ${i.largura}x${i.altura}${i.fps ? ` · ${i.fps} fps` : ''} · ${i.temAudio ? 'com áudio' : 'sem áudio'}${i.rotacao ? ` · gravado girado ${i.rotacao}°` : ''}${i.hdr ? ` · HDR (${i.hdr.toUpperCase()})` : ''}`);
           return;
         }
+        if (sub === 'recuperar') {
+          // v0.95.0: um vídeo com IA feito (e cobrado) que não chegou ao arquivo: baixa de novo pelo número do pedido
+          if (bloquearSeConvidado('baixar um vídeo do Google com a chave do dono.')) return;
+          const id = flags._[0] || '';
+          if (!require('../src/tools/mediaTools').ID_DA_INTERACAO.test(id) || flags._.length > 1) {
+            console.error(chalk.red('Erro: diga o número do pedido do vídeo (começa com v1_), o que a mensagem de erro mostrou: gemini-code video recuperar v1_...'));
+            process.exitCode = 1;
+            return;
+          }
+          // --saida: uma pasta, ou o nome do arquivo .mp4 (nunca grava por cima: -2, -3...)
+          const saida = typeof flags.saida === 'string' && flags.saida.trim() ? flags.saida.trim() : '';
+          const ehArquivo = /\.mp4$/i.test(saida);
+          const pasta = !saida ? 'videos' : ehArquivo ? (path.dirname(saida) || '.') : saida;
+          // (o Ctrl+C sai pela limpeza de sempre: o arquivo só é escrito com o vídeo inteiro na memória)
+          console.log(chalk.dim('Lendo o pedido no Google (não gera nada nem cobra)...'));
+          const rr = await require('../src/tools/mediaTools').recuperarVideo(id, path.resolve(pasta), ehArquivo ? { fileName: path.basename(saida) } : {});
+          console.log(chalk.green(`Vídeo recuperado: ${rr.outPath}`));
+          return;
+        }
         if (sub === 'melhorar' && flags._[0]) r = await v.melhorar(flags._[0], { saida: flags.saida, estabilizar: flags.estabilizar });
         else if (sub === 'slideshow' && flags._.length) r = await v.slideshow(flags._, { segundos: flags.segundos, musica: flags.musica, saida: flags.saida });
         else if (sub === 'gerar' && flags._.length) {
@@ -2334,6 +2354,8 @@ async function main() {
             '     gemini-code video slideshow foto1.jpg foto2.jpg ... [--segundos 3] [--musica musica.mp3]',
             '     gemini-code video gerar "descrição" [--segundos 3..15] [--resolucao 360p|720p|1080p|4k] [--formato youtube|reels]',
             '                                                        Com IA (Gemini Omni 1.2 Flash, com som; plano pago; mostra o preço)',
+            '     gemini-code video recuperar v1_... [--saida pasta]  Baixa de novo um vídeo com IA já feito (e cobrado) que não',
+            '                                                        chegou ao arquivo, pelo número do pedido (não gera nem cobra)',
             '     Sempre cria um arquivo novo (--saida escolhe o nome). Termux: pkg install ffmpeg',
           ].join('\n'));
           return;
@@ -2458,11 +2480,15 @@ async function main() {
             const MM = require('../src/modelosDeMidia');
             const lyria = require('../src/musica/lyria');
             const plano = MM.planoDaMusica({ tipo: args.includes('--trecho') ? 'trecho' : 'completa', wav: args.includes('--wav') });
-            lyria.promptInstrumental(descricao); // um erro na descrição antes de qualquer coisa
+            const pedido = lyria.promptInstrumental(descricao, plano); // um erro na descrição antes de qualquer coisa
+            // v0.95.0: o que vai junto em inglês e os avisos aparecem antes de gastar; depois, só os novos
+            if (pedido.acrescimo) console.log(chalk.dim(`Vai junto, em inglês, para a Lyria entender melhor: ${pedido.acrescimo}`));
+            const vistos = new Set([...pedido.avisos, ...plano.avisos]);
+            for (const a of vistos) console.log(chalk.yellow(`Aviso: ${a}`));
             console.log(`Com ${MM.resumoDaMusica(plano)}. Pode levar alguns minutos.`);
             // a pasta é conferida e criada lá dentro, só depois da chave (sem chave, nenhuma pasta nova)
             const r = await lyria.gerar({ descricao, tipo: plano.tipo, wav: plano.formato === 'wav', saida: outDir });
-            for (const a of r.avisos) console.log(chalk.yellow(`Aviso: ${a}`));
+            for (const a of r.avisos) if (!vistos.has(a)) console.log(chalk.yellow(`Aviso: ${a}`));
             console.log(chalk.green(`Instrumental feito com IA (${r.nome}${r.segundos ? `, ${lyria.tempo(r.segundos)}` : ''}, ${r.formato.toUpperCase()}; com a marca d'água SynthID do Google, que não se ouve):`));
             console.log(r.arquivo);
             if (r.estrutura) console.log(chalk.dim(`O que a Lyria descreveu da música:\n${paraTerminal(r.estrutura)}`));

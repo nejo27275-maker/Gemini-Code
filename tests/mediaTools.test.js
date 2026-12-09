@@ -11,6 +11,7 @@ const path = require('node:path');
 const TEST_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-home-'));
 process.env.HOME = TEST_HOME;
 process.env.USERPROFILE = TEST_HOME;
+const { ReadableStream } = require('node:stream/web');
 const config = require('../src/config');
 const media = require('../src/tools/mediaTools');
 
@@ -100,7 +101,9 @@ test('geração recebe output_video.uri, aguarda ACTIVE e baixa MP4 validado', a
   assert.equal(result.interactionId, 'v1_uri12345');
   assert.deepEqual(fs.readFileSync(result.outPath), fixture);
   assert.equal(calls.length, 3);
-  assert.ok(calls.every((call) => call.init.redirect === 'error'));
+  // v0.95.0: o download segue um redirecionamento pelas nossas regras (só para o Google, sem a chave fora do host
+  // oficial): "manual"; os pedidos à API nunca seguem
+  assert.deepEqual(calls.map((call) => call.init.redirect), ['error', 'error', 'manual']);
   assert.ok(calls.every((call) => call.init.headers['x-goog-api-key'] === 'fake-media-api-key-for-tests'));
 });
 
@@ -505,4 +508,305 @@ test('edição de arquivo por IA salva a resposta por URI (a entrega pedida)', a
   assert.equal(r.outPath, path.join(root, 'saida', 'video-editado.mp4'));
   assert.deepEqual(fs.readFileSync(r.outPath), fixture);
   assert.equal(urls[4], `${media.API_BASE}/files/file_out:download?alt=media`);
+});
+
+// v0.95.0: o vídeo pronto como a documentação devolve, a segunda via pelo pedido guardado e o recuperar
+/** Uma resposta binária com corpo de verdade (ReadableStream), em pedaços; travarDepois para de mandar depois de N. */
+function respostaEmPartes(bytes, { status = 200, headers = {}, sinal, travarDepois = null } = {}) {
+  const partes = [];
+  for (let i = 0; i < bytes.length; i += 7) partes.push(bytes.subarray(i, i + 7));
+  let i = 0;
+  const body = new ReadableStream({
+    start(controller) {
+      if (sinal) {
+        sinal.addEventListener('abort', () => {
+          try { controller.error(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })); } catch { /* já fechou */ }
+        }, { once: true });
+      }
+    },
+    pull(controller) {
+      if (travarDepois !== null && i >= travarDepois) return new Promise(() => {});
+      if (i < partes.length) controller.enqueue(new Uint8Array(partes[i++]));
+      else controller.close();
+      return undefined;
+    },
+  });
+  return { ok: status >= 200 && status < 300, status, headers: { get: (n) => headers[String(n).toLowerCase()] ?? null }, body };
+}
+
+test('vídeo por IA (0.95.0): o endereço como a documentação devolve (:download?alt=media) é baixado, com a revisão da API', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-doc-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  const uri = 'https://generativelanguage.googleapis.com/v1beta/files/omni_doc1:download?alt=media';
+  const calls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) {
+      return apiResponse({ id: 'v1_docuri123', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', uri }] }] });
+    }
+    if (calls.length === 2) return apiResponse({ name: 'files/omni_doc1', state: 'ACTIVE' });
+    if (calls.length === 3) return respostaEmPartes(fixture, { headers: { 'content-length': String(fixture.length) } });
+    throw new Error('chamada de API inesperada');
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const r = await media.makeVideo('Um farol na tempestade.', root);
+  assert.deepEqual(fs.readFileSync(r.outPath), fixture);
+  assert.equal(calls[0].init.headers['Api-Revision'], '2026-05-20');
+  assert.equal(calls[1].url, `${media.API_BASE}/files/omni_doc1`);
+  assert.equal(calls[2].url, `${media.API_BASE}/files/omni_doc1:download?alt=media`);
+  assert.ok(calls.every((c) => c.init.headers['x-goog-api-key'] === 'fake-media-api-key-for-tests'));
+  assert.ok(calls.every((c) => !c.url.includes('fake-media-api-key')), 'a chave nunca vai na URL');
+});
+
+test('vídeo por IA (0.95.0): só o serviço oficial vira download, e a forma antiga da resposta (outputs) também é lida', () => {
+  for (const u of [
+    'https://generativelanguage.googleapis.com/v1beta/files/abc_1:download?alt=media',
+    'https://generativelanguage.googleapis.com/v1beta/files/abc_1:download',
+    'https://generativelanguage.googleapis.com/v1beta/files/abc_1',
+    'files/abc_1',
+  ]) assert.equal(media.arquivoDoVideo(u), 'files/abc_1', u);
+  for (const u of [
+    'https://example.invalid/v1beta/files/abc_1:download?alt=media',
+    'http://generativelanguage.googleapis.com/v1beta/files/abc_1',
+    'https://generativelanguage.googleapis.com:8443/v1beta/files/abc_1',
+    'https://u:p@generativelanguage.googleapis.com/v1beta/files/abc_1',
+    'https://generativelanguage.googleapis.com/v1beta/files/abc_1:download?alt=json',
+    'https://generativelanguage.googleapis.com/v1beta/files/abc_1?alt=media',
+    'https://generativelanguage.googleapis.com/v1beta/files/abc_1#x',
+    'https://generativelanguage.googleapis.com/v1beta/files/a%2Fb',
+    'https://generativelanguage.googleapis.com/v1/files/abc_1',
+    'https://generativelanguage.googleapis.com.example.invalid/v1beta/files/abc_1',
+    'files/../x', '', null, {}, 42,
+  ]) assert.equal(media.arquivoDoVideo(u), null, String(u));
+  const b64 = mp4Fixture().toString('base64');
+  assert.equal(media.extrairVideoDaInteracao({ outputs: [{ type: 'text', text: 'oi' }, { type: 'video', mime_type: 'video/mp4', data: b64 }] }), b64);
+  assert.deepEqual(media.extrairVideoDaInteracao({ outputs: [{ type: 'video', uri: 'files/x1' }] }), { uri: 'files/x1' });
+  assert.equal(media.extrairVideoDaInteracao({ outputs: [{ type: 'video', mime_type: 'video/webm', data: b64 }] }), null);
+  for (const d of [null, 'x', [], { outputs: 'x' }, { outputs: [null, 1, { type: {} }] }, { steps: [null, { type: 'model_output', content: 'x' }] },
+    { output_video: 'x' }, { response: { generateVideoResponse: { generatedSamples: [{ video: { encodedVideo: {} } }] } } }]) {
+    assert.equal(media.extrairVideoDaInteracao(d), null, JSON.stringify(d));
+  }
+});
+
+test('vídeo por IA (0.95.0): um redirecionamento do download só vai para o Google, e sem a chave', async () => {
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) return apiResponse({ file: { name: 'files/redir1', state: 'ACTIVE' } });
+    if (calls.length === 2) return apiResponse(null, 302, { location: 'https://storage.googleapis.com/balde/redir1.mp4?X-Goog-Signature=abc' });
+    if (calls.length === 3) return apiBinaryResponse(fixture);
+    throw new Error('chamada de API inesperada');
+  };
+  assert.deepEqual(await media.baixarVideoPorUri('files/redir1', { fetchImpl, esperaMs: 1 }), fixture);
+  assert.equal(calls[1].init.redirect, 'manual');
+  assert.equal(calls[1].init.headers['x-goog-api-key'], 'fake-media-api-key-for-tests');
+  assert.equal(calls[2].url, 'https://storage.googleapis.com/balde/redir1.mp4?X-Goog-Signature=abc');
+  assert.equal(calls[2].init.headers['x-goog-api-key'], undefined, 'a chave nunca sai do host oficial');
+
+  // para fora do Google: bloqueado, e nada é pedido lá
+  calls.length = 0;
+  const fetchFora = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) return apiResponse({ file: { name: 'files/redir2', state: 'ACTIVE' } });
+    return apiResponse(null, 302, { location: 'https://example.invalid/roubar' });
+  };
+  await assert.rejects(media.baixarVideoPorUri('files/redir2', { fetchImpl: fetchFora, esperaMs: 1 }), /endereço que não é dele/);
+  assert.ok(calls.every((c) => !c.url.includes('example.invalid')));
+  assert.equal(calls.length, 2, 'um destino recusado não é tentado de novo');
+});
+
+test('vídeo por IA (0.95.0): o download falhou depois de pronto: a segunda via pelo pedido, e sem ela o número para recuperar', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-segunda-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  const uri = 'https://generativelanguage.googleapis.com/v1beta/files/falha1:download?alt=media';
+  let comVideo = true;
+  const calls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, init = {}) => {
+    const u = String(url);
+    calls.push({ url: u, init });
+    if (u === `${media.API_BASE}/interactions` && init.method === 'POST') return apiResponse({ id: 'v1_falha12345', status: 'completed', output_video: { uri } });
+    if (u === `${media.API_BASE}/files/falha1`) return apiResponse({ file: { name: 'files/falha1', state: 'ACTIVE' } });
+    if (u === `${media.API_BASE}/files/falha1:download?alt=media`) return apiResponse({ error: { message: 'not found' } }, 404);
+    if (u === `${media.API_BASE}/interactions/v1_falha12345`) {
+      return apiResponse(comVideo
+        ? { id: 'v1_falha12345', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'video', data: fixture.toString('base64') }] }] }
+        : { id: 'v1_falha12345', status: 'completed', output_video: { uri } });
+    }
+    throw new Error('chamada de API inesperada: ' + u);
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const r = await media.makeVideo('Um barco no mar.', root);
+  assert.deepEqual(fs.readFileSync(r.outPath), fixture);
+  const segunda = calls.find((c) => c.url === `${media.API_BASE}/interactions/v1_falha12345`);
+  assert.equal(segunda.init.method, undefined, 'a segunda via só lê (GET)');
+  assert.equal(segunda.init.body, undefined);
+  assert.equal(segunda.init.headers['Api-Revision'], '2026-05-20');
+  assert.equal(segunda.init.headers['x-goog-api-key'], 'fake-media-api-key-for-tests');
+  assert.equal(calls.filter((c) => c.init.method === 'POST').length, 1, 'nunca pede o vídeo de novo');
+  assert.equal(calls.filter((c) => c.url.endsWith(':download?alt=media')).length, 1, 'um 404 não é baixado de novo');
+
+  comVideo = false;
+  calls.length = 0;
+  await assert.rejects(media.makeVideo('Um barco no mar.', root), (e) => {
+    assert.match(e.message, /Falha ao baixar o vídeo gerado \(HTTP 404\)/);
+    assert.match(e.message, /sem pagar de novo/);
+    assert.match(e.message, /gemini-code video recuperar v1_falha12345/);
+    assert.equal(e.interactionId, 'v1_falha12345');
+    return true;
+  });
+  assert.equal(calls.filter((c) => c.init.method === 'POST').length, 1);
+  assert.deepEqual(fs.readdirSync(root).filter((f) => f.endsWith('.mp4')), ['video.mp4'], 'só o vídeo da primeira vez');
+});
+
+test('vídeo por IA (0.95.0): "Parar" no meio do download corta, não grava nada e diz como recuperar', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-parar-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  const ctrl = new AbortController();
+  const urls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, init = {}) => {
+    const u = String(url);
+    urls.push(u);
+    if (u === `${media.API_BASE}/interactions`) return apiResponse({ id: 'v1_parado1234', output_video: { uri: 'files/parado1' } });
+    if (u === `${media.API_BASE}/files/parado1`) return apiResponse({ file: { name: 'files/parado1', state: 'ACTIVE' } });
+    if (u.endsWith(':download?alt=media')) {
+      setTimeout(() => ctrl.abort(), 20);
+      return respostaEmPartes(fixture, { sinal: init.signal, travarDepois: 1 });
+    }
+    throw new Error('chamada de API inesperada: ' + u);
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  await assert.rejects(media.makeVideo('Um trem.', root, { signal: ctrl.signal }), (e) => {
+    assert.match(e.message, /Parado por você/);
+    assert.match(e.message, /gemini-code video recuperar v1_parado1234/);
+    return true;
+  });
+  assert.deepEqual(fs.readdirSync(root), [], 'nada gravado, nem temporário');
+  assert.ok(!urls.includes(`${media.API_BASE}/interactions/v1_parado1234`), 'parado não busca a segunda via');
+});
+
+test('vídeo por IA (0.95.0): o download parado, o grande demais e o processamento que falhou param sem gravar', async () => {
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  let downloads = 0;
+  const fetchParado = async (url, init = {}) => {
+    if (String(url).endsWith('/files/lento1')) return apiResponse({ file: { name: 'files/lento1', state: 'ACTIVE' } });
+    downloads += 1;
+    return respostaEmPartes(fixture, { sinal: init.signal, travarDepois: 1 });
+  };
+  await assert.rejects(media.baixarVideoPorUri('files/lento1', { fetchImpl: fetchParado, prazoSemDadosMs: 40, esperaMs: 1 }),
+    /download do vídeo não terminou: a resposta parou/);
+  assert.equal(downloads, 3, 'baixar não é cobrado: tenta de novo, no máximo 3 vezes');
+
+  const fetchGrande = async (url) => {
+    if (String(url).endsWith('/files/grande1')) return apiResponse({ file: { name: 'files/grande1', state: 'ACTIVE' } });
+    return respostaEmPartes(fixture, { headers: { 'content-length': String(300 * 1024 * 1024) } });
+  };
+  await assert.rejects(media.baixarVideoPorUri('files/grande1', { fetchImpl: fetchGrande, esperaMs: 1 }), /passou de 256 MiB/);
+
+  let vez = 0;
+  const fetchFalhou = async () => {
+    vez += 1;
+    return apiResponse({ file: { name: 'files/proc1', state: vez < 3 ? 'PROCESSING' : 'FAILED' } });
+  };
+  await assert.rejects(media.baixarVideoPorUri('files/proc1', { fetchImpl: fetchFalhou, esperaMs: 1 }), /falhou ao processar/);
+  assert.equal(vez, 3, 'consultou até o Google dizer que falhou');
+
+  const fetchOutro = async () => apiResponse({ file: { name: 'files/outro', state: 'ACTIVE' } });
+  await assert.rejects(media.baixarVideoPorUri('files/meu1', { fetchImpl: fetchOutro, esperaMs: 1 }), /identificador de arquivo diferente/);
+});
+
+test('vídeo por IA (0.95.0): recuperar pelo número do pedido baixa sem gerar de novo, nunca por cima', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-media-recuperar-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  config.saveConfig({ apiKey: 'fake-media-api-key-for-tests' });
+  const fixture = mp4Fixture();
+  const calls = [];
+  let resposta = { id: 'v1_recupera12', status: 'completed', model: 'models/gemini-omni-1.2-flash',
+    steps: [{ type: 'model_output', content: [{ type: 'video', data: fixture.toString('base64') }] }] };
+  let status = 200;
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (String(url) === `${media.API_BASE}/files/rec_uri1`) return apiResponse({ file: { name: 'files/rec_uri1', state: 'ACTIVE' } });
+    if (String(url).endsWith(':download?alt=media')) return apiBinaryResponse(fixture);
+    return apiResponse(resposta, status);
+  };
+  const r1 = await media.recuperarVideo('v1_recupera12', root, { fetchImpl });
+  assert.equal(path.basename(r1.outPath), 'video-recuperado.mp4');
+  assert.deepEqual(fs.readFileSync(r1.outPath), fixture);
+  assert.equal(r1.model, 'gemini-omni-1.2-flash');
+  assert.equal(calls[0].url, `${media.API_BASE}/interactions/v1_recupera12`);
+  assert.equal(calls[0].init.method, undefined);
+  assert.equal(calls[0].init.body, undefined);
+  assert.equal(calls[0].init.redirect, 'error');
+  assert.equal(calls[0].init.headers['Api-Revision'], '2026-05-20');
+  assert.equal(calls[0].init.headers['x-goog-api-key'], 'fake-media-api-key-for-tests');
+  const r2 = await media.recuperarVideo(' v1_recupera12 ', root, { fetchImpl });
+  assert.equal(path.basename(r2.outPath), 'video-recuperado-2.mp4', 'nunca grava por cima');
+
+  // o pedido aponta um arquivo: baixa pelo URI
+  resposta = { id: 'v1_recupera12', status: 'completed', output_video: { uri: 'https://generativelanguage.googleapis.com/v1beta/files/rec_uri1:download?alt=media' } };
+  const r3 = await media.recuperarVideo('v1_recupera12', root, { fetchImpl, esperaMs: 1 });
+  assert.equal(path.basename(r3.outPath), 'video-recuperado-3.mp4');
+  assert.equal(calls.at(-1).url, `${media.API_BASE}/files/rec_uri1:download?alt=media`);
+
+  resposta = { status: 'in_progress' };
+  await assert.rejects(media.recuperarVideo('v1_recupera12', root, { fetchImpl }), /ainda está fazendo/);
+  resposta = { status: 'failed' };
+  await assert.rejects(media.recuperarVideo('v1_recupera12', root, { fetchImpl }), /não terminou esse vídeo/);
+  resposta = { status: 'completed', steps: [] };
+  await assert.rejects(media.recuperarVideo('v1_recupera12', root, { fetchImpl }), /não tem um vídeo/);
+  resposta = { error: { code: 404, message: 'not found' } };
+  status = 404;
+  await assert.rejects(media.recuperarVideo('v1_recupera12', root, { fetchImpl }), /não achou esse pedido/);
+  const antes = calls.length;
+  for (const ruim of ['', 'abc', 'v1_x', '../v1_abcdef', 'v1_abcdef/../x', {}, null, 7]) {
+    await assert.rejects(media.recuperarVideo(ruim, root, { fetchImpl }), /começa com v1_/);
+  }
+  assert.equal(calls.length, antes, 'um número inválido nem chega ao Google');
+  assert.deepEqual(fs.readdirSync(root).sort(), ['video-recuperado-2.mp4', 'video-recuperado-3.mp4', 'video-recuperado.mp4']);
+});
+
+test('ferramentas (0.95.0): o convidado não gera nem recupera vídeo nem gera foto com IA; recuperar sem número diz o que falta', async () => {
+  const midia = require('../src/tools/midiaTools');
+  const imagemTools = require('../src/tools/imagemTools');
+  const usos = [];
+  midia._testar({
+    papel: () => 'guest',
+    ask: async () => 's',
+    loadConfig: () => ({ confirmarMidia: false }),
+    video: () => ({
+      gerar: async () => { usos.push('gerar'); return { arquivo: path.join(os.tmpdir(), 'v.mp4') }; },
+      recuperar: async (id) => { usos.push(['recuperar', id]); return { arquivo: path.join(process.cwd(), 'videos', 'video-recuperado.mp4') }; },
+    }),
+  });
+  assert.match(await midia.execute('video', { acao: 'gerar', prompt: 'um gato' }), /convidado não usa a chave nem a cota/);
+  assert.match(await midia.execute('video', { acao: 'recuperar', id: 'v1_abcdef12' }), /convidado não usa a chave nem a cota/);
+  assert.deepEqual(usos, []);
+  midia._testar({ papel: () => null });
+  assert.match(await midia.execute('video', { acao: 'recuperar' }), /precisa de "id"/);
+  assert.match(await midia.execute('video', { acao: 'recuperar', id: { toString: 1 } }), /precisa de "id"/);
+  assert.equal(await midia.execute('video', { acao: 'recuperar', id: ' v1_abcdef12 ' }),
+    `Vídeo recuperado (sem gerar de novo nem cobrar): ${path.join('videos', 'video-recuperado.mp4')}`);
+  assert.deepEqual(usos, [['recuperar', 'v1_abcdef12']]);
+
+  imagemTools._testar({ papel: () => 'guest', loadConfig: () => ({ confirmarMidia: false }) });
+  try {
+    assert.match(await imagemTools.execute('imagem', { acao: 'gerar', prompt: 'um gato' }), /convidado não usa a chave nem a cota/);
+  } finally {
+    imagemTools._testar({ papel: () => null });
+  }
 });

@@ -45,6 +45,10 @@ const VIDEO = Object.freeze({
   padraoSegundos: 10,
 });
 
+// v0.95.0: a revisão da Interactions API dos exemplos oficiais (a resposta em "steps"), a mesma no vídeo e na música;
+// as outras formas da resposta também são lidas
+const REVISAO_DA_API = '2026-05-20';
+
 // Música (Lyria, pela Interactions API): preço por música
 const MUSICA = Object.freeze({
   completa: Object.freeze({ id: 'lyria-3.5', nome: 'Lyria 3.5', preco: 0.08, descricao: 'música inteira (cerca de 2 minutos ou o que você pedir)' }),
@@ -346,7 +350,7 @@ function resumoDaMusica(plano) {
 function _esquecer() { guardado = null; }
 
 module.exports = {
-  PROPORCOES_CLASSICAS, PROPORCOES_COMPRIDAS, TAMANHOS, QUALIDADES, FUNDOS, MODELOS_IMAGEM, VIDEO, MUSICA,
+  PROPORCOES_CLASSICAS, PROPORCOES_COMPRIDAS, TAMANHOS, QUALIDADES, FUNDOS, MODELOS_IMAGEM, VIDEO, MUSICA, REVISAO_DA_API,
   infoDaImagem, lerTamanho, tamanhoParaModelo, proporcaoParaModelo, planoDaImagem, planoDeAumentar, ordemDaImagem, reservasDaImagem,
   automatico, planejarImagem, dinheiro, resumoDaImagem, planoDoVideo, formatoDoVideo, resumoDoVideo, planoDaMusica, resumoDaMusica, _esquecer,
 };

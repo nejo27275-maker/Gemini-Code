@@ -1,8 +1,9 @@
-# Estúdio de música — v0.67.0 (efeitos sonoros e música por descrição: v0.85.0; a aba Efeitos: v0.86.0; a mixagem e o instrumental com IA: v0.94.0)
+# Estúdio de música — v0.67.0 (efeitos sonoros e música por descrição: v0.85.0; a aba Efeitos: v0.86.0; a mixagem e o instrumental com IA: v0.94.0; a forma da música, o balanço, o estéreo e o pedido da Lyria: v0.95.0)
 
 ```bash
 gemini-code musica                              # abre o estúdio no navegador (ou: o ☰ do chat › Música)
 gemini-code musica compor --estilo lofi --tom Am --escala menor --titulo "Chuva"   # grava .musica.json, .mid e .wav
+gemini-code musica compor --estilo bossa --balanco 58 --loop   # v0.95.0: com balanço (swing) e sem forma (uma base que repete)
 gemini-code musica analisar gravacao.mp3        # volume, andamento, tom e melodia de um áudio (ou de um MIDI)
 gemini-code musica teoria G maior               # a escala, os acordes do tom e as progressões
 gemini-code musica acorde Am7                   # as notas de um acorde
@@ -19,8 +20,8 @@ instalado guarda a página). Só a IA precisa do gemini-code rodando.
 
 ## Criar
 
-- **A música:** o nome, o andamento (bpm), quantos compassos, os tempos por compasso, o tom e a escala. As linhas das
-  notas do tom ficam mais claras no quadriculado.
+- **A música:** o nome, o andamento (bpm), quantos compassos, os tempos por compasso, o tom, a escala e o balanço
+  (v0.95.0: reto, leve, médio ou forte). As linhas das notas do tom ficam mais claras no quadriculado.
 - **As faixas:** até 8. Cada uma tem um instrumento, o volume e o botão de mudo (M).
   - **Os instrumentos:** piano, piano elétrico, sintetizador, baixo, cordas (pad), violão, sino, bateria e o
     instrumento copiado de uma gravação.
@@ -30,13 +31,24 @@ instalado guarda a página). Só a IA precisa do gemini-code rodando.
   chimbal fechado e aberto, tom e prato).
   - Toque num quadrado para pôr a nota (e ouvir); toque de novo para tirar.
   - A duração da nota nova é escolhida em "Nota de" (1 passo a 4 tempos).
-  - ▲ e ▼ mudam as oitavas; ‹ e › mudam os compassos.
+  - ▲ e ▼ mudam as oitavas; ‹ e › mudam os compassos. Numa música com forma, o topo mostra a parte (Verso,
+    Refrão...).
   - **Repetir →** copia as notas da faixa nos compassos mostrados para os próximos (a música cresce, se precisar).
   - **↶ e ↷** desfazem e refazem (também Ctrl+Z e Ctrl+Shift+Z), até 40 passos, inclusive trocar a música inteira.
 - **Tocar:** o botão do topo (ou a barra de espaço). O passo que toca fica marcado, e as barras mostram as
   frequências. Mudar uma nota tocando faz a música recomeçar do mesmo ponto. "Repetir" toca em loop.
-- **Compor um começo…:** bateria, baixo, acordes e uma melodia no estilo escolhido: pop, rock, funk, lo-fi,
-  sertanejo, eletrônica, bossa nova ou calma. Depois é só mudar as notas do seu jeito.
+- **Compor…** (até a v0.94.0, "Compor um começo…"): bateria, baixo, acordes e uma melodia no estilo escolhido: pop,
+  rock, funk, lo-fi, sertanejo, eletrônica, bossa nova ou calma. Depois é só mudar as notas do seu jeito.
+  - **A forma (v0.95.0):** com 6 compassos ou mais (16 é o padrão), a música tem partes: introdução, verso, refrão,
+    ponte (nas mais longas) e final.
+    - **A bateria:** a introdução começa só com o chimbal, cada parte termina com uma virada e a seguinte abre com o
+      prato.
+    - **A força:** o refrão soa mais forte que o verso, e a introdução começa baixa.
+    - **A melodia:** feita de motivos que voltam (o refrão se repete igual, o verso é outro), andando, sem mais de
+      duas notas iguais seguidas. O final segura a tônica.
+    - **Sem a forma:** desmarque "Com introdução, refrão e final" e sai uma base que repete.
+  - **O limite de notas:** toda música composta cabe nele (até 64 compassos em qualquer estilo). Quando aperta, sai
+    primeiro o que menos faz falta, por igual na música toda, nunca o bumbo do primeiro tempo.
 - **Abrir:** uma música salva (.json) ou um arquivo MIDI (.mid).
 - **Exportar:**
   - **WAV:** o áudio, para ouvir e mandar;
@@ -130,7 +142,7 @@ A aba **Efeitos** (v0.86.0) faz um efeito sonoro na própria página:
 
 ## Música por descrição (v0.85.0; o instrumento: v0.86.0)
 
-- **`gemini-code media music "..." [pasta]`:** a descrição vira as opções do "Compor um começo":
+- **`gemini-code media music "..." [pasta]`:** a descrição vira as opções do "Compor…":
   - **o estilo:** pop, rock, funk, lo-fi, sertanejo, eletrônica, bossa nova ou calma. Um estilo que não existe aqui
     ("samba") usa o mais perto, com aviso;
   - **o tom e a escala:** "em lá menor", "Am", "F#m", "tom de ré", "key of C"; sem tom, o clima escolhe a escala
@@ -144,12 +156,20 @@ A aba **Efeitos** (v0.86.0) faz um efeito sonoro na própria página:
     violão" ou "no sino" ("caixinha de música" também). O baixo, os acordes e a bateria continuam os do estilo.
     - Um instrumento que o estúdio não tem vira o mais perto, com aviso: "flauta" e "saxofone" vão no sintetizador,
       "guitarra" e "cavaquinho" no violão, "violino" e "harpa" nas cordas;
-  - **o tamanho:** a duração pedida vira compassos inteiros ("15 segundos" a 100 bpm são 6 compassos, 14 s).
+  - **o tamanho:** a duração pedida vira compassos inteiros ("15 segundos" a 100 bpm são 6 compassos, 14 s). Sem
+    duração, são 16 compassos (v0.95.0; antes, 8);
+  - **a forma (v0.95.0):** com introdução, verso, refrão e final. "Loop", "em loop" ou "base que repete" fazem uma base
+    sem forma;
+  - **o balanço (v0.95.0):** "com swing", "suingado" ou "shuffle" (58%). "Sem swing" deixa reto, até no lo-fi.
 - **Sai:** .wav, .mid e .musica.json novos (abra o .musica.json no estúdio para mudar as notas).
 - **Exemplos:**
-  - "bossa nova em lá menor, 30 segundos" vira "Bossa nova, Lá menor, 120 bpm, 15 compassos (30 s)";
-  - "bossa nova calma em lá menor, 30 segundos" vira "Bossa nova, Lá menor, 102 bpm, 13 compassos (31 s)";
-  - "bossa nova no violão" vira "Bossa nova com a melodia no violão, Dó maior, 120 bpm, 8 compassos (16 s)".
+  - "bossa nova em lá menor, 30 segundos" vira "Bossa nova, Lá menor, 120 bpm, 15 compassos (30 s); introdução,
+    verso, refrão e final";
+  - "bossa nova calma em lá menor, 30 segundos" vira "Bossa nova, Lá menor, 102 bpm, 13 compassos (31 s); introdução,
+    verso, refrão e final";
+  - "bossa nova no violão" vira "Bossa nova com a melodia no violão, Dó maior, 120 bpm, 16 compassos (32 s);
+    introdução, verso, refrão e final";
+  - "lofi em loop" vira "Lo-fi, Dó maior, 80 bpm, 16 compassos (48 s), com balanço (swing)".
 
 Os dois comandos não pedem a senha da chave e funcionam no modo solo: não usam nenhuma IA.
 
@@ -163,8 +183,22 @@ Para um instrumental feito por IA, o gemini-code pede à Lyria do Google. É o �
   - **`--trecho`:** 30 s com a Lyria 3 Clip, cerca de US$ 0,04. É bom para testar a ideia antes.
   - **`--wav`:** grava WAV (só na música inteira). O padrão é MP3.
 - **No chat:** a ação `instrumental` da ferramenta `musica`. Ela pergunta antes, com o modelo e o preço.
-- **Só instrumental:** o pedido sempre termina com "Instrumental only, no vocals." Pedir voz ou letra vira um aviso.
-  Nada de voz de ninguém, e a IA não copia a melodia de uma música conhecida.
+- **Só instrumental:** o pedido sempre termina com "Instrumental only, no vocals." Pedir voz ou letra (ou um coral,
+  v0.95.0) vira um aviso. Nada de voz de ninguém, e a IA não copia a melodia de uma música conhecida.
+- **O pedido nas palavras do guia do Google (v0.95.0):** o guia de prompts da Lyria pede o gênero, o clima, os
+  instrumentos, o andamento ("120 BPM"), o tom ("in D minor"), as partes ([Intro], [Chorus]...) e a duração.
+  - **O seu texto vai primeiro, inteiro, e manda.** Depois dele vai um bloco curto, em inglês, com o que você disse em
+    português. Por exemplo, "bossa nova calma em lá menor, com violão" leva junto "Mood: calm", "Key: A minor" e
+    "Instruments: acoustic guitar".
+  - **Só o que o texto ainda não diz:** uma descrição já em inglês (como os exemplos do próprio guia) vai igual.
+  - **Nada é inventado:** sem andamento, tom, partes ou duração escritos, a Lyria escolhe.
+  - **O "sem" vale:** "sem bateria e baixo" vira "Leave out: drums, bass", e "nada triste" não vira um clima.
+  - **"Volume baixo" não é um baixo,** e "no final das contas" não é o final da música.
+  - **A duração** só vai na música inteira, nunca a de uma parte ("introdução de 20 segundos"). O trecho tem sempre
+    30 s, e pedir outro tamanho nele vira um aviso.
+  - **Em WAV,** uma música de mais de 5 minutos é recusada antes de pedir, porque o arquivo passaria de 64 MB e o
+    Google cobraria uma música que não daria para gravar. Em MP3 (o padrão), cabe.
+  - **Antes de gastar,** a pergunta (e o terminal) mostra o que vai junto em inglês e os avisos.
 - **O arquivo:** o áudio é conferido pelos bytes (MP3 ou WAV de verdade), com a duração medida no arquivo. Ele vira um
   arquivo novo em `musicas/` (ou na pasta escolhida no terminal), nunca por cima de outro. No site, ele aparece no
   chat. A estrutura que a Lyria devolve junto (as partes da música) chega limpa e curta.
@@ -182,6 +216,17 @@ A música do aparelho (o estúdio, o `media music` sem `--ia` e a ferramenta) pa
   secos, porque grave com eco embola a mistura. O eco some em cerca de 1,2 s.
 - **Um limitador:** segura os picos (até 3 dB) em vez de baixar a música inteira por causa de um pico só. Nada passa
   de 0,89 (cerca de -1 dBFS), e o ganho desce e volta suave, sem estalo.
+- **O estéreo (v0.95.0):**
+  - **A bateria** fica aberta, como a plateia ouve: o chimbal à direita, o prato à esquerda e os tons do agudo (à
+    direita) ao grave (à esquerda). O bumbo, a caixa e as palmas ficam no meio.
+  - **Numa música composta,** os acordes vão um pouco à esquerda e a melodia um pouco à direita.
+- **Os instrumentos (v0.95.0):**
+  - **O piano** tem duas cordas um pouco desafinadas por nota e brilha mais quando é tocado forte.
+  - **O chimbal e o prato** ganharam o som de metal (seis ondas quadradas em frequências que não combinam entre si),
+    não só chiado.
+- **O balanço (swing, v0.95.0):** a segunda colcheia de cada tempo atrasa, de 50% (reto) a 62% (forte). O lo-fi já
+  vem com 58%. O MIDI exportado toca com o mesmo balanço e, lido de volta, as notas voltam à grade.
+- **O MIDI (v0.95.0)** leva o volume (CC 7) e o lado (CC 10) de cada faixa, e o estúdio lê os dois de volta.
 
 ## Medido
 
@@ -205,6 +250,24 @@ A análise foi conferida em sons gerados pelo próprio estúdio, com a resposta 
     voltou;
   - **o analisador com o eco:** a troca de notas não vira nota falsa, o eco fraco não dá altura a um tambor, e o
     andamento é o mesmo com a música 4 vezes mais baixa ou mais alta.
+- **A forma, o balanço e o estéreo (v0.95.0),** medidos em todos os estilos (`tests/musica.test.js`):
+  - **a força:** o refrão soa pelo menos 1 dB acima do verso em cada estilo (1,5 dB em média), e a introdução começa
+    pelo menos 6 dB abaixo do verso;
+  - **a melodia:** o segundo refrão repete o primeiro nota por nota, os versos também voltam, o verso é outro e o
+    refrão começa mais agudo. Nunca há três notas iguais seguidas;
+  - **o limite:** cada estilo com 64 compassos, com e sem forma, cabe em 2000 notas, com o bumbo no primeiro tempo de
+    cada compasso;
+  - **o balanço:** cada segunda colcheia atrasa o que deve (com erro menor que 1 ms), e o começo do tempo fica no
+    lugar. No MIDI, a 60% elas caem em 288 tiques em vez de 240, e lido de volta tudo volta à grade;
+  - **os lados:** o chimbal fica mais de 3 dB à direita, o prato mais de 3 dB à esquerda, e o bumbo, a caixa e o baixo
+    no meio. Os acordes ficam mais de 2 dB à esquerda e a melodia mais de 1 dB à direita;
+  - **o piano tocado forte** é mais de 1,3 vez mais brilhante que tocado fraco, e o chimbal e o prato têm picos de
+    metal mais de 18 dB acima da mediana do espectro (um chiado puro fica abaixo de 14 dB).
+- **O pedido da Lyria (v0.95.0),** conferido em `tests/lyria.test.js`:
+  - as descrições em português viram as linhas certas em inglês, e cinco descrições em inglês (três delas exemplos
+    do próprio guia do Google) vão sem nenhuma linha a mais;
+  - nada é inventado: sem número, sem tom e sem partes escritas, nenhuma dessas linhas aparece;
+  - os textos hostis (2000 caracteres de "piano", "A", "sem"...) terminam em menos de 1 s (aqui, de 1 a 10 ms).
 - **Efeitos sonoros (v0.85.0),** medidos no próprio áudio (`tests/efeitosSonoros.test.js`):
   - **as notas:** o bip em 1000 Hz (grave 500, agudo 2000); o sino em Dó 5; a campainha Mi 5 e depois Dó 5; a
     notificação Sol 5 e depois Dó 6; a moeda Dó 6, Mi 6 e Sol 6;
@@ -247,6 +310,9 @@ A análise foi conferida em sons gerados pelo próprio estúdio, com a resposta 
 - **O instrumental com IA (v0.94.0)** só funciona no plano pago da API do Gemini. Ele foi testado com respostas
   simuladas, que seguem a documentação oficial, porque não há uma chave paga aqui. Não é o Suno: é a Lyria do Google,
   só instrumental, e o áudio sai com a marca d'água invisível do Google (SynthID).
+  - **O bloco em inglês (v0.95.0)** segue o guia de prompts do Google, mas ninguém ouviu daqui se a Lyria acerta mais
+    com ele: não há uma chave paga para comparar. As listas conhecem as palavras mais comuns (83 gêneros, 37 climas
+    e 84 instrumentos e sons); o que não está nelas fica só no seu texto.
 - **Os efeitos são sintetizados, não gravados:** soam como os efeitos de um sintetizador, não como uma gravação de
   verdade.
   - Eles foram conferidos por medidas no áudio (notas, ritmo, cor do ruído, estéreo); daqui ninguém ouviu.

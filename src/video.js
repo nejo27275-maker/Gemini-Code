@@ -145,7 +145,20 @@ async function gerar(prompt, {
   return { arquivo: r.outPath, segundos: r.segundos, resolucao: r.resolution, modelo: r.model };
 }
 
+/**
+ * v0.95.0: baixa de novo um vídeo com IA que o Google já fez (e cobrou), pelo número do pedido ("v1_..."), sem gerar
+ * nada (src/tools/mediaTools.js recuperarVideo). Sempre um arquivo novo: video-recuperado.mp4, -2, -3...
+ */
+async function recuperar(id, {
+  pasta = 'videos', cwd = process.cwd(), signal,
+  recuperarVideo = (i, d, o) => require('./tools/mediaTools').recuperarVideo(i, d, o),
+} = {}) {
+  const dir = path.resolve(cwd, pasta);
+  const r = await recuperarVideo(typeof id === 'string' ? id.trim() : '', dir, signal ? { signal } : {});
+  return { arquivo: r.outPath, id: r.interactionId, modelo: r.model };
+}
+
 module.exports = {
-  VIDEOS, FOTOS, AUDIOS, SEM_FFMPEG, acharFfmpeg, filtrosMelhorar, listaConcat, melhorar, slideshow, gerar, destinoVideo,
+  VIDEOS, FOTOS, AUDIOS, SEM_FFMPEG, acharFfmpeg, filtrosMelhorar, listaConcat, melhorar, slideshow, gerar, recuperar, destinoVideo,
   conferirEntrada, rodar, entrada,
 };

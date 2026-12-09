@@ -54,9 +54,10 @@
           <label class="campo">Tempos por compasso<select id="m-compasso"></select></label>
           <label class="campo">Tom<select id="m-tom"></select></label>
           <label class="campo">Escala<select id="m-escala"></select></label>
+          <label class="campo">Balanço<select id="m-balanco"></select></label>
         </div>
         <div class="botoes">
-          <button id="btn-compor" class="botao" type="button" title="Um começo de música no estilo escolhido">Compor um começo…</button>
+          <button id="btn-compor" class="botao" type="button" title="Uma música no estilo escolhido, com introdução, refrão e final">Compor…</button>
           <button id="btn-nova" class="botao" type="button">Nova</button>
           <label class="botao arquivo" title="Abrir uma música (.json) ou um arquivo MIDI (.mid)">Abrir…<input id="m-abrir" type="file" accept=".json,.mid,.midi,application/json,audio/midi,audio/x-midi"></label>
           <button id="btn-exportar" class="botao" type="button">Exportar…</button>
@@ -192,13 +193,14 @@
 
   <dialog id="dlg-compor" class="dialogo" aria-labelledby="dlg-compor-titulo">
     <form method="dialog">
-      <h2 id="dlg-compor-titulo" class="subtitulo-cartao">Compor um começo</h2>
-      <p class="explica pequeno">Bateria, baixo, acordes e uma melodia no estilo. Depois é só mudar as notas do seu jeito.</p>
+      <h2 id="dlg-compor-titulo" class="subtitulo-cartao">Compor uma música</h2>
+      <p class="explica pequeno">Bateria, baixo, acordes e uma melodia no estilo. Com 6 compassos ou mais, ela tem introdução, verso, refrão, ponte e final; sem a forma, sai uma base que repete. Depois é só mudar as notas do seu jeito.</p>
       <div class="campos">
         <label class="campo">Estilo<select id="cp-estilo"></select></label>
         <label class="campo">Tom<select id="cp-tom"></select></label>
         <label class="campo">Escala<select id="cp-escala"><option value="maior">maior</option><option value="menor">menor</option></select></label>
-        <label class="campo">Compassos<input id="cp-compassos" type="number" min="1" max="64" value="8" inputmode="numeric"></label>
+        <label class="campo">Compassos<input id="cp-compassos" type="number" min="1" max="64" value="16" inputmode="numeric"></label>
+        <label class="campo inline"><input id="cp-forma" type="checkbox" checked> Com introdução, refrão e final</label>
       </div>
       <div class="botoes">
         <button class="botao" value="nao" type="submit">Cancelar</button>

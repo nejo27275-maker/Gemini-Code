@@ -1,3 +1,95 @@
+## 0.95.0 — o vídeo que se perdia, música com forma, prévia 3D com sombra e o pedido da Lyria nas palavras do Google
+
+Você pediu "melhora ainda mais, deixa perfeito". Primeiro revisei o código da 0.94.0 atrás de defeitos e achei um
+sério: o vídeo com IA podia ser feito (e cobrado) pelo Google e não chegar ao arquivo. Consertei, e agora dá para
+baixar de novo um vídeo assim sem pagar outra vez. Depois:
+- a música do aparelho ganhou forma de música (introdução, verso, refrão e final), balanço e estéreo;
+- a prévia do 3D ganhou bordas lisas e sombra;
+- o pedido para a Lyria passou a levar, em inglês, o que o guia do Google pede.
+
+- **O vídeo com IA que se perdia (consertado).**
+  - **O defeito:** a documentação do Omni entrega o vídeo pronto num endereço `.../files/ID:download?alt=media`, e a
+    0.94.0 recusava esse endereço. O Google fazia e cobrava o vídeo, e ele não era salvo.
+  - **O endereço do vídeo:** agora o documentado é aceito, assim como `.../files/ID` e `files/ID`, sempre só como um
+    arquivo do serviço oficial. Outro servidor, outra porta, senha, fragmento ou parâmetro no endereço é recusado.
+  - **A chave:** o endereço do download é montado por nós, e a chave vai só para o endereço oficial. Um
+    redirecionamento só pode ir para o Google, e sem a chave.
+  - **O download:** chega aos poucos, com limite de tamanho e um prazo para quando os dados param de chegar. Antes
+    era um prazo total de minutos, que podia cortar um vídeo grande no meio.
+  - **A segunda via:** se o download falhar, o vídeo é lido do pedido guardado no Google. Ler não é cobrado.
+  - **Baixar de novo (novo):** se nem assim der, a mensagem diz o número do pedido e o comando
+    `gemini-code video recuperar v1_...` (no chat, a ação `recuperar` da ferramenta `video`). Ele só lê o pedido
+    guardado (não gera nada nem cobra) e sempre grava um arquivo novo.
+  - **"Parar"** corta o download, e nada fica gravado pela metade.
+  - **As duas formas da resposta:** a API do Google responde em `steps` (a forma dos exemplos oficiais, cuja revisão
+    agora vai no cabeçalho) ou em `outputs` (a forma anterior). O vídeo e a música leem as duas.
+- **A foto com IA.**
+  - **O aviso da troca de modelo** só aparece depois que o outro modelo entregou a foto, e cita todos os que não
+    puderam. Antes dizia "usei o X" antes de o X responder, e o X também podia falhar.
+  - **O convidado** do cowork não gera foto nem vídeo com IA, nem recupera vídeo, porque a chave e a cota são do
+    dono. O terminal já era assim.
+  - **Um pedido que não é texto** (um objeto vindo de fora) vira um erro claro, em vez de derrubar a ferramenta.
+- **A música do aparelho com forma de música.**
+  - **As partes:** "Compor…" faz introdução, verso, refrão, ponte (nas mais longas) e final, a partir de 6
+    compassos. O padrão passou a ser 16 compassos (antes, 8).
+  - **A bateria:** a introdução começa só com o chimbal, cada parte termina com uma virada e a seguinte abre com o
+    prato.
+  - **A força:** o refrão soa mais forte que o verso, e a introdução começa baixa.
+  - **A melodia:** feita de motivos que voltam (o refrão se repete igual), sem mais de duas notas iguais seguidas. O
+    final segura a tônica.
+  - **Loop:** para uma base que repete, sem partes, desmarque "Com introdução, refrão e final" na página, use
+    `--loop` ou escreva "loop" na descrição.
+  - **O balanço (swing, novo):** reto, leve, médio ou forte (de 50% a 62%). No terminal é `--balanco`, e na
+    descrição, "com swing" ou "shuffle". O lo-fi já vem com 58%.
+  - **O estéreo:** a bateria fica aberta como a plateia ouve, com o chimbal à direita e o prato à esquerda. Os acordes
+    ficam um pouco à esquerda e a melodia um pouco à direita.
+  - **Os instrumentos:** o piano tem duas cordas por nota e brilha mais tocado forte. O chimbal e o prato soam como
+    metal, não só como chiado.
+  - **O MIDI** toca com o mesmo balanço e leva o volume (CC 7) e o lado (CC 10) de cada faixa. Lido de volta, as notas
+    voltam à grade, e o estúdio lê o volume e o lado.
+  - **O limite de notas:** toda música composta cabe nele, até 64 compassos em qualquer estilo. Quando aperta, sai
+    primeiro o que menos faz falta, nunca o bumbo do primeiro tempo.
+  - **Medido** (`tests/musica.test.js`):
+    - o refrão fica pelo menos 1 dB acima do verso em cada estilo (1,5 dB em média);
+    - a introdução começa pelo menos 6 dB abaixo do verso;
+    - o balanço atrasa cada nota com erro menor que 1 ms;
+    - o chimbal fica mais de 3 dB à direita, e o prato mais de 3 dB à esquerda;
+    - o piano tocado forte é mais de 1,3 vez mais brilhante que tocado fraco.
+- **A prévia do 3D com sombra.**
+  - **Bordas mais lisas:** 9 amostras por pixel (antes, 4). Numa caixa girada, a borda se afasta 0,116 px da reta,
+    contra 0,174 px antes.
+  - **A sombra:** cada peça faz sombra nas outras que olham para cima, como o chão do modelo ou o tampo de uma mesa,
+    nunca nela mesma. A sombra é firme perto do contato e macia longe dele.
+  - **Conferido:** uma caixa apoiada escurece o chão junto dela mais de 8%, e a mesma caixa no ar deixa uma sombra
+    mais fraca e mais longe.
+  - **O nome de cada vista** fica dentro dela, mesmo numa prévia pequena.
+  - **Tempo:** o robô de 13 peças leva 1,4 s (0,7 s na 0.94.0), longe do prazo de 90 s.
+  - **O arquivo:** o GLB continua com 0 erros no validador oficial.
+- **O pedido da Lyria nas palavras do guia do Google.**
+  - **O seu texto vai primeiro, inteiro, e manda.** Depois dele vai um bloco curto, em inglês, com o que você disse
+    em português:
+    - o gênero, o clima, o andamento, o tom e o balanço;
+    - os instrumentos e os sons;
+    - o que deixar de fora;
+    - as partes ou o loop, e a duração.
+
+    Por exemplo, "bossa nova calma em lá menor, com violão" leva junto "Mood: calm", "Key: A minor" e "Instruments:
+    acoustic guitar".
+  - **Só o que o texto ainda não diz:** uma descrição já em inglês vai igual.
+  - **Nada inventado:** sem andamento, tom, partes ou duração escritos, a Lyria escolhe.
+  - **O "sem" vale:** "sem bateria e baixo" vira "Leave out: drums, bass", e "volume baixo" não é um baixo.
+  - **Antes de gastar,** a pergunta mostra o que vai junto em inglês e os avisos. Pedir um coral também vira aviso de
+    voz, e o trecho tem sempre 30 s.
+  - **WAV longo:** em WAV, uma música de mais de 5 minutos é recusada antes de pedir. Ela passaria de 64 MB, e o
+    Google cobraria uma música que não daria para gravar. Em MP3 (o padrão), cabe.
+- **O que não deu para conferir (para ser honesto):**
+  - **O Google de verdade:** o vídeo, a foto e a Lyria seguem a documentação oficial e foram testados com respostas
+    simuladas, porque não há uma chave paga neste ambiente.
+  - **Ninguém ouviu** se a Lyria acerta mais com o bloco em inglês, nem a música nova do aparelho: o que está medido
+    são os números acima.
+  - **A prévia do 3D** é um desenho para conferir a forma, sem reflexos de verdade. O visualizador de glTF mostra o
+    modelo com mais luz.
+
 ## 0.94.0 — foto, vídeo, instrumental e 3D com a melhor qualidade que dá de verdade
 
 Você pediu vídeo, foto, instrumental e modelagem 3D "tão bons, mas tão bons" quanto os melhores. Fiz o que dá de

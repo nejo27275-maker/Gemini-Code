@@ -183,7 +183,8 @@ function sobreAImagem(img, plano) {
 }
 
 async function gerar(prompt, { saida, cwd, formato, tamanho, fundo, qualidade, plano, avisar, generateImage = (o) => require('./gemini').generateImage(o) } = {}) {
-  const p = String(prompt || '').trim();
+  // v0.95.0: só texto (um objeto com toString estragado derrubava o String())
+  const p = texto(prompt).trim();
   if (!p) throw new Error('descreva a imagem que você quer.');
   const aspecto = proporcao(formato);
   const pedido = plano ? { plano } : { ...(aspecto ? { aspecto } : {}), ...(tamanho ? { tamanho } : {}), ...(fundo ? { fundo } : {}), ...(qualidade ? { qualidade } : {}) };
@@ -192,7 +193,7 @@ async function gerar(prompt, { saida, cwd, formato, tamanho, fundo, qualidade, p
 }
 
 async function editar(arquivo, instrucao, { saida, cwd, plano, avisar, generateImage = (o) => require('./gemini').generateImage(o), sufixo = '-editada' } = {}) {
-  const i = String(instrucao || '').trim();
+  const i = texto(instrucao).trim();
   if (!i) throw new Error('diga o que mudar na imagem.');
   const entrada = path.resolve(cwd || process.cwd(), arquivo);
   const foto = require('./imagens').lerImagem(entrada);
@@ -222,13 +223,13 @@ async function descrever(arquivo, pergunta, { cwd, signal, chatWithTools = (o) =
   const foto = require('./imagens').lerImagem(entrada);
   const r = await chatWithTools({
     systemInstruction: 'Você descreve imagens com precisão, em português do Brasil. Diga só o que dá para ver; se não der para saber, diga.',
-    history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: String(pergunta || 'Descreva esta imagem.').slice(0, 2000) }] }],
+    history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: (texto(pergunta).trim() || 'Descreva esta imagem.').slice(0, 2000) }] }],
     tools: [],
     // v0.77.0: o print_site corta a revisão do print no prazo e no "Parar"
     ...(signal ? { signal } : {}),
   });
-  const texto = typeof r.text === 'function' ? r.text() : String(r.text || '');
-  return texto.trim() || '(o modelo não respondeu nada sobre a imagem)';
+  const resposta = typeof r.text === 'function' ? r.text() : texto(r.text);
+  return texto(resposta).trim() || '(o modelo não respondeu nada sobre a imagem)';
 }
 
 module.exports = {

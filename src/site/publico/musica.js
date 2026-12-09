@@ -253,7 +253,10 @@
     $('m-escala').append(h('option', { value: '', texto: 'nenhuma' }));
     for (const e of Object.keys(N.ESCALAS)) $('m-escala').append(h('option', { value: e, texto: e.replace('-', ' ') }));
     for (const [k, e] of Object.entries(N.ESTILOS)) $('cp-estilo').append(h('option', { value: k, texto: e.nome }));
+    // v0.95.0: o balanço (swing): a segunda colcheia de cada tempo um pouco atrasada
+    for (const [v, t] of BALANCOS) $('m-balanco').append(h('option', { value: String(v), texto: t }));
   }
+  const BALANCOS = [[50, 'reto'], [54, 'leve (54%)'], [58, 'médio (58%)'], [62, 'forte (62%)']];
   function desenharCabecalho() {
     const m = est.musica;
     $('m-titulo').value = m.titulo;
@@ -262,6 +265,10 @@
     $('m-compasso').value = String(m.compasso);
     $('m-tom').value = m.tom;
     $('m-escala').value = m.escala;
+    // um balanço de arquivo fora da lista (56, por exemplo) ganha a sua opção
+    const b = String(m.balanco || 50);
+    if (![...$('m-balanco').options].some((o) => o.value === b)) $('m-balanco').append(h('option', { value: b, texto: `${b}%` }));
+    $('m-balanco').value = b;
     desenharSubtitulo();
   }
   function lerCabecalho() {
@@ -272,11 +279,12 @@
     m.compasso = Number($('m-compasso').value) || m.compasso;
     m.tom = $('m-tom').value;
     m.escala = $('m-escala').value;
+    m.balanco = Number($('m-balanco').value) || 50;
     est.pagina = Math.min(est.pagina, Math.max(0, Math.ceil(m.compassos / 2) - 1));
     mudou();
     desenharCabecalho();
   }
-  for (const id of ['m-titulo', 'm-bpm', 'm-compassos', 'm-compasso', 'm-tom', 'm-escala']) $(id).addEventListener('change', lerCabecalho);
+  for (const id of ['m-titulo', 'm-bpm', 'm-compassos', 'm-compasso', 'm-tom', 'm-escala', 'm-balanco']) $(id).addEventListener('change', lerCabecalho);
 
   // ---------------------------------------------------------------------------
   // As faixas
@@ -377,7 +385,9 @@
     const { ini, fim, pc } = janela();
     const paginas = Math.ceil(est.musica.compassos / 2);
     const c1 = est.pagina * 2 + 1;
-    $('ed-pagina').textContent = `Compasso ${c1}${fim - ini > pc ? `–${c1 + 1}` : ''} de ${est.musica.compassos}`;
+    // v0.95.0: e a parte da música desses compassos (Verso, Refrão...), quando ela tem forma
+    const partes = (est.musica.partes || []).filter((s) => s.ini < c1 - 1 + Math.ceil((fim - ini) / pc) && s.fim > c1 - 1);
+    $('ed-pagina').textContent = `Compasso ${c1}${fim - ini > pc ? `–${c1 + 1}` : ''} de ${est.musica.compassos}${partes.length ? ` · ${partes.map((s) => N.PARTES[s.parte]).join(' → ')}` : ''}`;
     $('ed-antes').disabled = est.pagina <= 0;
     $('ed-depois').disabled = est.pagina >= paginas - 1;
     const cor = CORES[est.faixa % CORES.length];
@@ -473,7 +483,7 @@
   }
   async function tocar(offset = 0) {
     const ac = audio();
-    if (!temNotas()) { status('A música ainda não tem notas: toque no quadriculado ou em "Compor um começo…".'); return; }
+    if (!temNotas()) { status('A música ainda não tem notas: toque no quadriculado ou em "Compor…".'); return; }
     status('Preparando o som…');
     let buffer;
     try { buffer = await bufferDaMusica(); } catch (e) { status(`Não deu para tocar: ${e.message}`, true); return; }
@@ -566,10 +576,10 @@
   $('btn-compor').addEventListener('click', async () => {
     const { valor, dados } = await G.abrirDialogo($('dlg-compor'), {
       antes: () => { $('cp-tom').value = est.musica.tom || 'C'; $('cp-escala').value = est.musica.escala === 'menor' ? 'menor' : 'maior'; },
-      ler: () => ({ estilo: $('cp-estilo').value, tom: $('cp-tom').value, escala: $('cp-escala').value, compassos: Number($('cp-compassos').value) || 8 }),
+      ler: () => ({ estilo: $('cp-estilo').value, tom: $('cp-tom').value, escala: $('cp-escala').value, compassos: Number($('cp-compassos').value) || 16, forma: $('cp-forma').checked }),
     });
     if (valor !== 'sim' || !dados) return;
-    if (temNotas() && !(await confirmar('Trocar a música aberta pelo começo composto?'))) return;
+    if (temNotas() && !(await confirmar('Trocar a música aberta pela composta?'))) return;
     try {
       const m = N.compor({ ...dados, semente: Date.now() % 100000 });
       est.faixa = m.faixas.length - 1;

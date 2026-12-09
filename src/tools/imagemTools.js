@@ -15,6 +15,7 @@ let deps = {
   imagem: () => require('../imagem'),
   imagemEdicao: () => require('../imagemEdicao'),
   holograma: () => require('../holograma'),
+  papel: () => { try { return require('../security').getSessionRole(); } catch { return null; } },
 };
 
 const ACOES = ['ajustar', 'gerar', 'editar', 'melhorar', 'aumentar', 'descrever', 'holograma', 'molde_holograma'];
@@ -188,6 +189,8 @@ async function execute(name, args = {}) {
     if (recusa) return recusa;
     let plano = null;
     const trocas = [];
+    // v0.95.0: a foto com IA usa a chave (e a cota) do dono: o convidado do cowork não gera, como no terminal
+    if (usaIa && deps.papel() === 'guest') return 'Erro: a sessão de convidado não usa a chave nem a cota de IA do dono.';
     if (usaIa) {
       // v0.94.0: o plano antes da pergunta: o que a pessoa aprova (modelo, tamanho, preço) é o que roda
       let cfg = {};

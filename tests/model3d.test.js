@@ -387,6 +387,85 @@ test('prévia: PNG com as quatro vistas, a cor da peça aparece, o fundo fica cl
   assert.ok(!fs.existsSync(path.join(dir, 'outra-previa.png')));
 });
 
+const lumDe = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+test('prévia (v0.95.0): a sombra cai no chão e no que olha para cima, nunca na própria peça; de frente e de lado não há chão', () => {
+  const previa = require('../src/model3dPrevia');
+  // um chão de 4x4 no próprio modelo e uma caixa (apoiada nele ou solta no ar); a luz da sombra vem de cima, da esquerda
+  // e de trás. De CIMA (vista ortográfica): 102,4 pixels por metro, x para a direita e z para baixo, o centro em (768, 768)
+  const deCima = (altura) => {
+    const img = lerPng(previa.renderizarPrevia(model3d.buildScene({ objects: [
+      { nome: 'chao', forma: 'plane', escala: [4, 1, 4], cor: '#DDDDDD', material: 'fosco' },
+      { nome: 'caixa', forma: 'box', escala: [0.8, 0.8, 0.8], posicao: [0, altura, 0], cor: '#3366CC', material: 'fosco' },
+    ] })).png);
+    return (x, z) => lumDe(img.cor(Math.round(768 + 102.4 * x), Math.round(768 + 102.4 * z)));
+  };
+  const apoiada = deCima(0.4), solta = deCima(1);
+  const longe = [apoiada(-1.5, -1.5), apoiada(1.5, -1.5), apoiada(-1.5, 1.5), apoiada(-1.2, 0)];
+  assert.ok(Math.max(...longe) - Math.min(...longe) <= 2, 'longe da caixa o chão é igual (sem sombra de si mesmo): ' + longe);
+  // a caixa apoiada faz a sombra forte no contato, à direita e para baixo dela (o chão é uma peça do modelo)
+  assert.ok(apoiada(0.45, 0.2) < 0.92 * longe[0], 'a sombra no contato: ' + apoiada(0.45, 0.2) + ' x ' + longe[0]);
+  // a caixa solta no ar faz a sombra mais clara ali e mais espalhada (a borda macia cresce com a altura)
+  assert.ok(solta(0.45, 0.2) > apoiada(0.45, 0.2) + 2, 'a solta é mais clara no contato: ' + solta(0.45, 0.2));
+  assert.ok(solta(0.65, 0.5) < 0.95 * longe[0], 'e chega mais longe: ' + solta(0.65, 0.5));
+  assert.ok(apoiada(-0.65, -0.5) > longe[0] - 2 && solta(-0.65, -0.5) > longe[0] - 2, 'do lado da luz não há sombra');
+  // a tampa da caixa não faz sombra em si mesma: igual de ponta a ponta
+  const tampa = [];
+  for (const x of [-0.3, 0, 0.3]) for (const z of [-0.3, 0, 0.3]) tampa.push(apoiada(x, z));
+  assert.ok(Math.max(...tampa) - Math.min(...tampa) <= 2, 'a tampa da caixa fica igual: ' + tampa);
+
+  // sem chão no modelo: a sombra cai no fundo (o chão do estúdio) na perspectiva e de cima, nunca de frente nem de lado
+  const so = lerPng(previa.renderizarPrevia(model3d.buildScene({ objects: [
+    { forma: 'box', escala: [1, 1, 1], posicao: [0, 0.5, 0], cor: '#3366CC', material: 'fosco' },
+  ] })).png);
+  // de CIMA a caixa de 1 m ocupa 409,6 pixels; à direita dela (o lado da sombra) o fundo é mais escuro que à esquerda
+  const fundoDeCima = (x) => lumDe(so.cor(Math.round(768 + 409.6 * x), 809));
+  assert.ok(fundoDeCima(0.55) < fundoDeCima(-0.55) - 5, 'a sombra no chão do estúdio: ' + fundoDeCima(0.55) + ' x ' + fundoDeCima(-0.55));
+  // de FRENTE e de LADO o chão fica de perfil: o fundo dos dois lados da caixa é igual em cada linha
+  for (const [ox, oy] of [[512, 0], [0, 512]]) {
+    for (const y of [150, 300, 430]) {
+      const e = lumDe(so.cor(ox + 25, oy + y)), d = lumDe(so.cor(ox + 487, oy + y));
+      assert.ok(Math.abs(e - d) <= 1, `sem chão na vista em ${ox},${oy} (linha ${y}): ${e} x ${d}`);
+    }
+  }
+});
+
+test('prévia (v0.95.0): bordas lisas (9 amostras em linhas e colunas diferentes) e o nome de cada vista dentro dela', () => {
+  const previa = require('../src/model3dPrevia');
+  // uma caixa girada 12°: a borda de cima, de FRENTE, é uma reta quase deitada. Em cada coluna, onde a luz cruza o meio
+  // do caminho entre o fundo e o escuro (interpolado entre os dois pixels); sem antisserrilhado essa posição anda em
+  // degraus de um pixel (desvio de 0,29 px da reta), com 2x2 em grade (a v0.94.0) 0,17 px
+  const img = lerPng(previa.renderizarPrevia(model3d.buildScene({ objects: [
+    { forma: 'box', escala: [1.6, 1, 1], rotacao: [0, 0, 12], cor: '#3366CC', material: 'fosco' },
+  ] })).png);
+  const pontos = [];
+  for (let x = 672; x < 872; x++) {
+    const fundo = lumDe(img.cor(x, 20)), limite = fundo - 40;
+    let y = 20;
+    while (y < 480 && lumDe(img.cor(x, y)) >= limite) y++;
+    assert.ok(y < 480, 'a borda aparece na coluna ' + x);
+    const a0 = lumDe(img.cor(x, y - 1)), a1 = lumDe(img.cor(x, y));
+    pontos.push([x, y - 1 + (a0 - limite) / (a0 - a1)]);
+  }
+  const n = pontos.length, mx = pontos.reduce((s, p) => s + p[0], 0) / n, my = pontos.reduce((s, p) => s + p[1], 0) / n;
+  let num = 0, den = 0;
+  for (const [x, y] of pontos) { num += (x - mx) * (y - my); den += (x - mx) ** 2; }
+  const b = num / den, desvio = Math.sqrt(pontos.reduce((s, [x, y]) => s + (y - (my + b * (x - mx))) ** 2, 0) / n);
+  assert.ok(Math.abs(b + Math.tan((12 * Math.PI) / 180)) < 0.01, 'a borda tem a inclinação da caixa: ' + b);
+  assert.ok(desvio < 0.14, 'a borda inclinada fica lisa (desvio da reta em pixels): ' + desvio);
+
+  // numa prévia pequena (64 pixels por vista) "PERSPECTIVA" não cabe: ela para na linha entre as vistas, e o começo de
+  // FRENTE (x 65 e 66) continua fundo claro
+  const pequena = lerPng(previa.renderizarPrevia(model3d.buildScene({ objects: [{ forma: 'cube' }] }), { lado: 64 }).png);
+  assert.deepEqual([pequena.w, pequena.h], [128, 128]);
+  for (let y = 3; y <= 13; y++) {
+    for (const x of [65, 66]) assert.ok(pequena.cor(x, y).every((c) => c > 150), `o nome da perspectiva invadiu FRENTE em ${x},${y}: ${pequena.cor(x, y)}`);
+  }
+  let letras = 0;
+  for (let y = 5; y <= 11; y++) for (let x = 5; x < 63; x++) if (pequena.cor(x, y).every((c) => c < 120)) letras++;
+  assert.ok(letras > 40, 'o nome continua escrito dentro da vista: ' + letras);
+});
+
 test('ferramenta: grava o modelo e a prévia, avisa o chat, a IA confere a prévia e nada é sobrescrito', async () => {
   const dir = tmp();
   const avisadas = [], perguntas = [];

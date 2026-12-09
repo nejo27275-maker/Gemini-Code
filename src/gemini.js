@@ -729,11 +729,14 @@ async function generateImage({ prompt, modelName, imagens = [], aspecto, tamanho
   const tentados = [];
   let ultimo;
   for (const t of tentativas) {
-    if (ultimo && typeof avisar === 'function') {
-      avisar(`O ${tentados[tentados.length - 1]} não pôde agora (${GE.limpar(ultimo.motivoGoogle || 'erro', 30)}): usei o ${t.nome}, no mesmo tamanho e sem custar mais.`);
-    }
     try {
       const img = await pedirImagem(cfg, t, prompt, imagens, signal);
+      // v0.95.0: o aviso só depois que o reserva DEU a foto (antes dizia "usei o X" e o X também podia falhar),
+      // com todos os que não puderam
+      if (ultimo && typeof avisar === 'function') {
+        const quem = tentados.length === 1 ? `O ${tentados[0]} não pôde` : `O ${tentados.slice(0, -1).join(', o ')} e o ${tentados[tentados.length - 1]} não puderam`;
+        avisar(`${quem} agora (${GE.limpar(ultimo.motivoGoogle || 'erro', 30)}): usei o ${t.nome}, no mesmo tamanho e sem custar mais.`);
+      }
       return { ...img, modelo: t.modelo, nomeDoModelo: t.nome, tamanho: t.tamanho, avisos: [...(t.avisos || [])] };
     } catch (e) {
       ultimo = e;

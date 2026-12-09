@@ -86,7 +86,8 @@ const musicas = (raiz = PROJ) => { try { return fs.readdirSync(path.join(raiz, '
 // O pedido, o plano e a resposta
 // ---------------------------------------------------------------------------
 test('Lyria: o pedido é só instrumental, limpo e curto (e avisa quando pedem voz ou letra)', () => {
-  assert.deepEqual(L.promptInstrumental('lofi calmo com piano'), { prompt: 'lofi calmo com piano\n\nInstrumental only, no vocals.', avisos: [] });
+  // v0.95.0: com o bloco em inglês do que o texto ainda não diz assim ("calmo" vira "Mood: calm"; "piano" já está dito)
+  assert.deepEqual(L.promptInstrumental('lofi calmo com piano'), { prompt: 'lofi calmo com piano\n\nMood: calm\n\nInstrumental only, no vocals.', avisos: [], acrescimo: 'Mood: calm' });
   assert.equal(L.promptInstrumental('Jazz trio, brushes. Instrumental only, no vocals.').prompt, 'Jazz trio, brushes. Instrumental only, no vocals.', 'não repete o fim');
   assert.equal(L.promptInstrumental(`a${ZW}b${BIDI}c${BOM} d${BEL}e`).prompt.split('\n')[0], 'abc de', 'sem invisíveis nem controles');
   assert.equal(L.promptInstrumental('  linha 1  \n\n\n\n  linha 2 ').prompt, 'linha 1\n\nlinha 2\n\nInstrumental only, no vocals.');
@@ -103,6 +104,132 @@ test('Lyria: o pedido é só instrumental, limpo e curto (e avisa quando pedem v
     assert.throws(() => L.promptInstrumental(ruim), /descreva a música/);
   }
   assert.equal(L.promptInstrumental(42).prompt.split('\n')[0], '42');
+});
+
+test('Lyria (v0.95.0): o pedido ganha, em inglês, o gênero, o clima, o andamento, o tom, os instrumentos e as partes — sem inventar', async () => {
+  const P = (t, plano) => L.promptInstrumental(t, plano);
+  /** só o bloco: as linhas entre o texto da pessoa e o "Instrumental only, no vocals." */
+  const bloco = (t, plano) => {
+    const { prompt } = P(t, plano);
+    assert.ok(prompt.endsWith(`\n\n${L.INSTRUMENTAL}`) || prompt === t, prompt);
+    const meio = prompt.slice(0, prompt.length - L.INSTRUMENTAL.length).trim().split('\n\n');
+    return meio.length > 1 ? meio[meio.length - 1].split('\n') : [];
+  };
+  // a descrição em português vira os termos do guia do Google, depois do texto da pessoa (que vai inteiro e primeiro)
+  const pt = 'bossa nova calma em lá menor, 96 bpm, com violão e piano elétrico, com introdução, refrão e final';
+  assert.deepEqual(P(pt), {
+    prompt: `${pt}\n\nMood: calm\nKey: A minor\nInstruments: acoustic guitar, electric piano\nSections: [Intro], [Chorus], [Outro]\n\n${L.INSTRUMENTAL}`,
+    avisos: [],
+    acrescimo: 'Mood: calm; Key: A minor; Instruments: acoustic guitar, electric piano; Sections: [Intro], [Chorus], [Outro]',
+  });
+  assert.deepEqual(bloco('chuva com vento e piano triste para dormir, sem bateria, em fá sustenido menor'),
+    ['Mood: sad, soothing', 'Key: F# minor', 'Sound textures: rain, wind', 'Leave out: drums']);
+  assert.deepEqual(bloco('música clássica com violino e violoncelo, ritmo reto, refrão forte e introdução calma'),
+    ['Genre: classical', 'Mood: calm', 'Feel: straight, no swing', 'Instruments: violin, cello', 'Sections: [Intro], [Chorus]'], 'as partes na ordem de uma música, não na do texto');
+  assert.deepEqual(bloco('forró bem rápido com sanfona, zabumba e triângulo'), ['Tempo: fast', 'Instruments: accordion, triangle'], '"zabumba" já está dito');
+  assert.deepEqual(bloco('trilha sonora épica com orquestra'), ['Genre: cinematic film score, orchestral', 'Mood: epic']);
+  assert.deepEqual(bloco('sertanejo romântico'), ['Genre: sertanejo (Brazilian country)', 'Mood: romantic']);
+  assert.deepEqual(bloco('piano em si bemol maior'), ['Key: Bb major']);
+  assert.deepEqual(bloco('jazz em Am'), ['Key: A minor']);
+  assert.deepEqual(bloco('rock sem swing em E, 140bpm'), ['Tempo: 140 BPM', 'Key: E', 'Feel: straight, no swing'], 'uma letra só sempre vai');
+  assert.deepEqual(bloco('base de trap em loop, jazz suingado'), ['Feel: swing', 'Structure: seamless loop, with no intro and no ending']);
+
+  // uma descrição em inglês (os exemplos do próprio guia do Google) sai igual: nada a traduzir
+  for (const en of [
+    'A 30-second lofi hip hop beat with dusty vinyl crackle, mellow Rhodes piano chords, a relaxed boom-bap drum groove at 82 BPM, and a warm upright bassline. Instrumental only.',
+    'An upbeat, feel-good indie-pop song in G major at 122 BPM, 2 minutes',
+    'Dark, cinematic cyberpunk synthwave at 110 BPM in D minor with pulsing synth bass and gated drums',
+    'Lo-fi hip hop, 80 BPM, D minor, warm Rhodes piano, vinyl crackle, soft drums',
+    'Jazz trio, brushes, strings, intro and chorus',
+  ]) {
+    assert.deepEqual(bloco(en), [], en);
+    assert.equal(P(en).acrescimo, '');
+  }
+
+  // nada é inventado: sem andamento, tom, partes ou duração escritos, nenhuma dessas linhas
+  assert.deepEqual(bloco('samba animado'), ['Mood: upbeat']);
+  for (const t of ['samba animado', 'rock', 'piano', 'qualquer coisa bonita']) {
+    assert.ok(!/^(Tempo|Key|Sections|Structure|Length):/m.test(P(t).prompt), t);
+  }
+  // a negação: "sem bateria e baixo" tira os dois; "nada triste" e "não quero eletrônica" não viram clima nem gênero
+  assert.deepEqual(bloco('samba sem bateria e baixo, nada triste'), ['Leave out: drums, bass']);
+  assert.deepEqual(bloco('não quero eletrônica, quero violão'), ['Instruments: acoustic guitar']);
+  assert.deepEqual(bloco('rock sem introdução'), ['Leave out: intro']);
+  // o que parece instrumento ou parte e não é
+  assert.deepEqual(bloco('piano com volume baixo'), []);
+  assert.deepEqual(bloco('no final das contas, um rock'), []);
+  // o andamento fora do normal fica só no texto da pessoa
+  for (const t of ['rock a 500 bpm', 'rock a 20 bpm']) assert.ok(!/^Tempo:/m.test(P(t).prompt), t);
+
+  // a duração: só na música inteira, nunca a de uma parte, nem uma curta demais (quase sempre é de uma parte)
+  assert.deepEqual(bloco('piano calmo, 2 minutos'), ['Mood: calm', 'Length: about 2 minutes']);
+  assert.deepEqual(bloco('piano calmo, 90 segundos'), ['Mood: calm', 'Length: about 1 minute 30 seconds']);
+  assert.deepEqual(bloco('eletrônica com uma introdução de 20 segundos e um drop'), ['Genre: electronic', 'Sections: [Intro]']);
+  assert.deepEqual(bloco('piano calmo, 10 segundos'), ['Mood: calm']);
+  const trecho = P('piano calmo, 90 segundos', { tipo: 'trecho' });
+  assert.ok(!/Length/.test(trecho.prompt));
+  assert.deepEqual(trecho.avisos, ['o trecho tem sempre 30 s: para outro tamanho, peça a música inteira.']);
+  assert.deepEqual(P('piano calmo, 30 segundos', { tipo: 'trecho' }).avisos, []);
+  assert.match(P('piano calmo, 10 minutos').avisos.join(' '), /a Lyria 3\.5 faz músicas de alguns minutos: uma de 10:00 pode sair mais curta/);
+  // em WAV, uma música longa demais passaria do limite do arquivo: recusada ANTES de pedir (e de pagar)
+  assert.throws(() => P('piano calmo, 10 minutos', { tipo: 'completa', formato: 'wav' }), /em WAV, a música inteira cabe até 5 minutos aqui .*peça em MP3/);
+  assert.match(P('piano calmo, 4 minutos', { tipo: 'completa', formato: 'wav' }).prompt, /Length: about 4 minutes/);
+  assert.equal(L.MAX_WAV_SEGUNDOS * 48000 * 2 * 2 < L.MAX_AUDIO, true, '5 minutos em 48 kHz, 16 bits, estéreo cabem');
+
+  // um coral é voz: vira aviso (a música sai sem voz)
+  assert.match(P('trilha épica com coral').avisos.join(' '), /só instrumental: sai sem voz e sem letra/);
+  assert.deepEqual(P('trilha épica sem coral').avisos, []);
+  // o fim já escrito não se repete, nem com o bloco no meio
+  const comFim = P('bossa nova calma. Instrumental only, no vocals.').prompt;
+  assert.equal(comFim, `bossa nova calma.\n\nMood: calm\n\n${L.INSTRUMENTAL}`);
+
+  // um texto longo é lido até o fim (o andamento e o tom depois dos 300 primeiros caracteres)
+  assert.deepEqual(bloco(`${'uma música bonita '.repeat(40)}rock 150bpm em lá menor`), ['Tempo: 150 BPM', 'Key: A minor']);
+  // textos hostis terminam rápido e sem repetir itens
+  for (const hostil of ['piano '.repeat(400), 'A '.repeat(1000), 'sem '.repeat(500), 'baixo '.repeat(400), `${'violao e '.repeat(220)}`, 'C# '.repeat(600)]) {
+    const t0 = process.hrtime.bigint();
+    const r = P(hostil);
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    assert.ok(ms < 1000, `${hostil.slice(0, 12)}: ${ms.toFixed(0)} ms`);
+    for (const linha of r.prompt.split('\n')) {
+      const itens = linha.replace(/^[A-Za-z ]+: /, '').split(', ');
+      assert.equal(new Set(itens).size, itens.length, linha.slice(0, 60));
+    }
+  }
+
+  // as listas: apelidos já normalizados, nenhum em dois lugares, e os termos em inglês sem controles
+  const D = require('../src/site/publico/descricao-nucleo');
+  const vistos = new Map();
+  for (const [tipo, tabela] of L.TABELAS) {
+    assert.ok(Object.isFrozen(tabela), tipo);
+    for (const [termo, apelidos] of tabela) {
+      if (termo !== null) assert.match(termo, /^[A-Za-z0-9&()' ,.\u00C0-\u00FF-]+$/, termo);
+      for (const a of apelidos) {
+        assert.equal(D.normalizar(a), a, `apelido não normalizado: ${a}`);
+        assert.ok(!vistos.has(a), `"${a}" em ${vistos.get(a)} e em ${tipo}/${termo}`);
+        vistos.set(a, `${tipo}/${termo}`);
+      }
+    }
+  }
+
+  // o pedido que vai ao Google leva o bloco
+  const f = falso(() => json(comAudio(mp3())));
+  await L.gerar({ descricao: 'bossa nova calma em lá menor', chave: CHAVE, fetchImpl: f });
+  assert.equal(f.pedidos[0].corpo.input, `bossa nova calma em lá menor\n\nMood: calm\nKey: A minor\n\n${L.INSTRUMENTAL}`);
+  const wavLongo = falso(() => json(comAudio(mp3())));
+  await assert.rejects(L.gerar({ descricao: 'piano, 8 minutos', wav: true, chave: CHAVE, fetchImpl: wavLongo }), /em WAV, a música inteira cabe até 5 minutos/);
+  assert.equal(wavLongo.pedidos.length, 0, 'nenhum pedido sai');
+
+  // a pergunta da ferramenta mostra o que vai junto e os avisos ANTES de gastar
+  const mt = require('../src/tools/musicaTools');
+  const perguntas = [];
+  mt._testar({ papel: () => null, loadConfig: () => ({}), ask: async (q) => { perguntas.push(q); return 'n'; }, lyria: () => L });
+  assert.equal(await mt.execute('musica', { acao: 'instrumental', descricao: 'bossa nova calma com coral', trecho: true, wav: true }), 'Cancelado pelo usuário.');
+  assert.match(perguntas[0], /\n {2}Vai junto, em inglês, para a Lyria entender melhor: Mood: calm\n/);
+  assert.match(perguntas[0], /\n {2}Aviso: aqui a música com IA é só instrumental: sai sem voz e sem letra\.\n/);
+  assert.match(perguntas[0], /\n {2}Aviso: o trecho de 30 s só sai em MP3/);
+  assert.match(await mt.execute('musica', { acao: 'instrumental', descricao: 'piano, 8 minutos', wav: true }), /^Erro: em WAV, a música inteira cabe até 5 minutos/);
+  assert.equal(perguntas.length, 1, 'recusado antes da pergunta');
 });
 
 test('Lyria: o plano diz o modelo, o formato e o preço (WAV só na música inteira)', () => {
@@ -430,6 +557,17 @@ test('Lyria: "media music --ia" confere as opções, pede a chave do Gemini e n�
   assert.match(r.stdout, /Com Lyria 3 Clip, trecho de 30 segundos, instrumental, MP3 — cerca de US\$ 0,04 no plano pago\./);
   assert.match(r.stderr, /Erro: Configure a chave do Gemini primeiro/);
   assert.equal(fs.existsSync(path.join(PROJ, 'faixas-ia')), false, 'sem chave, nenhuma pasta nova');
+
+  // v0.95.0: o que vai junto em inglês aparece antes; um WAV longo demais é recusado antes da chave (e de pagar)
+  r = cli(['media', 'music', 'bossa nova calma em lá menor', 'faixas-ia', '--ia']);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /Vai junto, em inglês, para a Lyria entender melhor: Mood: calm; Key: A minor\n/);
+  assert.match(r.stderr, /Erro: Configure a chave do Gemini primeiro/);
+  r = cli(['media', 'music', 'piano calmo, 10 minutos', 'faixas-ia', '--ia', '--wav']);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Erro: em WAV, a música inteira cabe até 5 minutos aqui/);
+  assert.doesNotMatch(r.stdout, /Com Lyria/);
+  assert.equal(fs.existsSync(path.join(PROJ, 'faixas-ia')), false, 'nenhuma pasta nova');
 
   r = cli(['media', 'music', 'Lo-fi hip hop', '--ia'], { GEMINI_CODE_SOLO: '1' });
   assert.equal(r.status, 1);

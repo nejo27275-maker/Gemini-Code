@@ -1,6 +1,7 @@
 // src/tools/musicaTools.js (v0.67.0) — a ferramenta "musica" (o estúdio, src/site/publico/musica-nucleo.js):
-//   compor    um começo de música por estilo (bateria, baixo, acordes e melodia), com os acordes e a melodia que a IA
-//             escrever (texto curto: "C G Am F" e "E5:4 D5:2 ...")
+//   compor    uma música por estilo (bateria, baixo, acordes e melodia), com os acordes e a melodia que a IA
+//             escrever (texto curto: "C G Am F" e "E5:4 D5:2 ..."); v0.95.0: com forma (introdução, verso, refrão,
+//             ponte e final) a partir de 6 compassos, ou uma base que repete com forma: false, e o balanço (swing)
 //   propor    a música inteira em JSON (as notas uma a uma), conferida pelo validador
 //   teoria    escala, acordes, campo harmônico e progressões — a conta certa, para a IA não inventar acorde errado
 //   analisar  um áudio (wav, mp3...), um MIDI ou uma .musica.json: volume, andamento, tom e melodia, medidos
@@ -40,14 +41,16 @@ const declarations = [
   {
     name: 'musica',
     description:
-      'Estúdio de música (o mesmo da página /musica do site). "compor": um começo de música ORIGINAL no estilo ' +
+      'Estúdio de música (o mesmo da página /musica do site). "compor": uma música ORIGINAL no estilo ' +
       '(pop, rock, funk, lofi, sertanejo, eletronica, bossa, calma), no tom e escala, com bateria, baixo, acordes e ' +
-      'melodia; "acordes" (um por compasso, ex.: "C G Am F") e "melodia" (notas com passos, ex.: "E5:4 D5:2 C5:2 -:4 ' +
+      'melodia; com 6 compassos ou mais ela tem introdução, verso, refrão, ponte e final, com viradas da bateria ' +
+      '("forma": false = uma base que repete); "balanco" é o swing (50 reto a 62; o lofi já vem com 58); ' +
+      '"acordes" (um por compasso, ex.: "C G Am F") e "melodia" (notas com passos, ex.: "E5:4 D5:2 C5:2 -:4 ' +
       'G5:8"; 4 passos = 1 tempo; "-" é pausa) trocam os do estilo. "propor": a música inteira em JSON ' +
       '({titulo, bpm, compasso, divisao, compassos, tom, escala, faixas:[{nome, instrumento, volume, notas:[{p, d, n, ' +
       'v}]}]}: p = passo de início, d = passos, n = nota MIDI, v = força 0-1; instrumentos: piano, eletrico, ' +
       'sintetizador, baixo, pad, violao, sino, bateria — na bateria n é a peça: 36 bumbo, 38 caixa, 37 aro, 39 palmas, ' +
-      '42 chimbal fechado, 46 aberto, 45 tom, 49 prato). Com o estúdio aberto, a música aparece lá para a pessoa ouvir ' +
+      '42 chimbal fechado, 46 aberto, 50 tom agudo, 45 tom médio, 43 tom grave, 49 prato). Com o estúdio aberto, a música aparece lá para a pessoa ouvir ' +
       'e escolher usar; "salvar" grava .musica.json, .mid e .wav na pasta musicas do projeto. "teoria": as notas da ' +
       'escala ("tom", "escala"), de um acorde ("acorde": Am7, F#m7b5...), o campo harmônico e as progressões ' +
       '("progressao": pop, anos-50, jazz, blues, menor, lofi). "analisar": um áudio, MIDI ou .musica.json do disco ' +
@@ -80,6 +83,8 @@ const declarations = [
         acordes: { type: 'string', description: 'compor: um acorde por compasso, repetindo (ex.: "Am F C G")' },
         melodia: { type: 'string', description: 'compor: a melodia em texto, nota:passos (ex.: "E5:4 D5:2 C5:2 -:4")' },
         semente: { type: 'integer', description: 'compor: outra semente dá outra melodia sorteada' },
+        forma: { type: 'boolean', description: 'compor: false = uma base que repete, sem introdução, refrão e final (padrão: com forma a partir de 6 compassos)' },
+        balanco: { type: 'integer', description: 'compor: o balanço (swing), de 50 (reto) a 62; sem ele, o do estilo' },
         musica: { type: 'object', description: 'propor: a música inteira (o formato acima)' },
         acorde: { type: 'string', description: 'teoria: um acorde (C, Am, G7, Fmaj7, Bm7b5, Dsus4...)' },
         progressao: { type: 'string', description: 'teoria: pop, anos-50, jazz, blues, menor ou lofi' },
@@ -154,17 +159,21 @@ async function instrumental(a) {
   const MM = require('../modelosDeMidia');
   const L = deps.lyria();
   let plano;
+  let pedido;
   try {
     plano = MM.planoDaMusica({ tipo: a.trecho === true ? 'trecho' : 'completa', wav: a.wav === true });
-    L.promptInstrumental(a.descricao);
+    pedido = L.promptInstrumental(a.descricao, plano);
   } catch (e) {
     return `Erro: ${e.message}`;
   }
   let cfg = {};
   try { cfg = deps.loadConfig() || {}; } catch { /* sem a configuração: pergunta */ }
   const { paraExibir } = require('../ui/textoSeguro');
+  // v0.95.0: a pergunta mostra o que vai junto em inglês (blocoDoPedido) e os avisos antes de gastar
+  const junto = pedido.acrescimo ? `  Vai junto, em inglês, para a Lyria entender melhor: ${paraExibir(pedido.acrescimo)}\n` : '';
+  const avisos = [...pedido.avisos, ...plano.avisos].map((x) => `  Aviso: ${paraExibir(x)}\n`).join('');
   if (cfg.confirmarMidia !== false && !sim(await deps.ask(`\n[gemini-code] Gerar um instrumental com IA: "${paraExibir(a.descricao.slice(0, 300))}"\n` +
-    `  ${paraExibir(MM.resumoDaMusica(plano))}. Pode levar alguns minutos.\n  Usa a cota da sua chave. Confirma? (s/n) `))) {
+    `${junto}${avisos}  ${paraExibir(MM.resumoDaMusica(plano))}. Pode levar alguns minutos.\n  Usa a cota da sua chave. Confirma? (s/n) `))) {
     return 'Cancelado pelo usuário.';
   }
   const ctrl = new AbortController();

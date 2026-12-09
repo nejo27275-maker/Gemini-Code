@@ -121,6 +121,31 @@ test('o modelo não pôde (cota, ocupado): o automático tenta o reserva do mesm
   assert.equal(pedidosDeImagem(p400).length, 1);
 });
 
+test('troca de modelo (0.95.0): o aviso só sai depois que o reserva deu a foto, com todos os que não puderam', async (t) => {
+  const TRES = { models: ['gemini-nano-banana-3', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image'].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] })) };
+  const semCota = (m) => ({ status: 429, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: `Quota exceeded for metric: generate_content_paid_tier_requests, limit: 0, model: ${m}` } } });
+  let darNoTerceiro = true;
+  const pedidos = fetchFalso(t, (p) => {
+    if (ehLista(p)) return { json: TRES };
+    const m = p.url.match(/models\/([^:]+)/)[1];
+    return m === 'gemini-3.1-flash-lite-image' && darNoTerceiro ? { json: imagemOk } : semCota(m);
+  });
+  const gemini = require('../src/gemini');
+  const avisos = [];
+  // em 1K os três custam o mesmo: dois reservas
+  const img = await gemini.generateImage({ prompt: 'um farol', tamanho: '1K', avisar: (m) => avisos.push(m) });
+  assert.equal(img.nomeDoModelo, 'Nano Banana 2 Lite');
+  assert.deepEqual(avisos, ['O Nano Banana 3 e o Nano Banana 2.1 não puderam agora (sem-cota): usei o Nano Banana 2 Lite, no mesmo tamanho e sem custar mais.']);
+  // nenhum deu: nenhum "usei", e o erro diz quem foi tentado
+  darNoTerceiro = false;
+  avisos.length = 0;
+  const antes = pedidosDeImagem(pedidos).length;
+  await assert.rejects(() => gemini.generateImage({ prompt: 'um farol', tamanho: '1K', avisar: (m) => avisos.push(m) }),
+    /Modo contínuo: tentei Nano Banana 3, Nano Banana 2\.1, Nano Banana 2 Lite; nenhum respondeu agora\./);
+  assert.deepEqual(avisos, [], 'sem dizer que usou um modelo que também falhou');
+  assert.equal(pedidosDeImagem(pedidos).length - antes, 3, 'no máximo 3 modelos por foto');
+});
+
 test('sem resposta em 5 minutos: a mensagem diz o que fazer e o pedido NÃO é repetido (o Google pode ter cobrado)', async (t) => {
   const original = global.fetch;
   let imagens = 0;
@@ -180,6 +205,10 @@ test('imagem.gerar: formato da rede vira a proporção certa; formato desconheci
   }
   const antes = pedidos.length;
   await assert.rejects(() => imagem.gerar('x', { formato: 'banner', cwd: PROJ, generateImage }), /formato "banner" desconhecido/);
+  // v0.95.0: um objeto com toString estragado no pedido é "sem descrição", nunca o erro do V8
+  const hostil = { toString: 1, valueOf: 1 };
+  await assert.rejects(() => imagem.gerar(hostil, { cwd: PROJ, generateImage }), /descreva a imagem que você quer/);
+  await assert.rejects(() => imagem.editar(path.join(PROJ, 'nada.png'), hostil, { cwd: PROJ, generateImage }), /diga o que mudar na imagem/);
   assert.equal(pedidos.length, antes, 'não chamou a API');
 });
 

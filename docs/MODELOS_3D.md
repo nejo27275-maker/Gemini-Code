@@ -1,4 +1,4 @@
-# Modelos 3D no Gemini Code (v0.94.0)
+# Modelos 3D no Gemini Code (v0.94.0; a prévia com sombras: v0.95.0)
 
 A ferramenta `model3d` cria arquivos 3D de verdade no próprio aparelho. Não instala bibliotecas e nunca roda código
 escrito pela IA. Basta pedir no chat. Por exemplo: "Crie um modelo 3D de um robô simpático, com corpo azul, cabeça
@@ -9,7 +9,8 @@ Ela é uma ferramenta sob demanda. Para ligar: `gemini-code plugins ligar model3
 ## Como funciona
 
 A IA decompõe o pedido em peças. Cada peça é uma forma, com posição, rotação (graus), escala, cor e material. A
-ferramenta junta as peças, confere a malha e grava o arquivo. Depois desenha uma **prévia em PNG com quatro vistas**:
+ferramenta junta as peças, confere a malha e grava o arquivo. Depois desenha uma **prévia em PNG com quatro vistas**,
+com sombras (v0.95.0):
 
 - perspectiva;
 - frente;
@@ -103,6 +104,25 @@ cor ia crua, e o modelo abria desbotado nos visualizadores.
 
   A prévia leva cerca de 0,8 s. O robô de 13 peças no `alto` ficou em cerca de 0,7 s no total, com 18.002 triângulos,
   9.514 vértices e um GLB de 347 KB.
+
+## O que mudou na v0.95.0, medido
+
+A prévia ficou mais fiel (`tests/model3d.test.js`):
+
+- **Bordas mais lisas:** são 9 amostras por pixel, cada uma numa linha e numa coluna diferentes (antes, 4 numa grade
+  2x2). Numa caixa girada 12°, a borda se afasta em média 0,116 px da reta. Antes eram 0,174 px, e sem nenhuma
+  suavização seriam 0,287 px.
+- **A sombra no chão do próprio modelo e nas peças que olham para cima** (o tampo de uma mesa, o chão de uma cena):
+  - **Como funciona:** uma luz de cima projeta a sombra de cada peça nas outras, nunca nela mesma. A sombra é firme
+    perto do contato e macia longe dele.
+  - **O teste:** uma caixa apoiada no chão escurece o chão junto dela mais de 8%. A mesma caixa no ar deixa uma sombra
+    mais fraca e mais longe. O topo da caixa fica liso, e o lado da luz fica claro.
+- **A sombra no chão de fundo** continua na perspectiva e na vista de cima. De frente e de lado não há chão, e o
+  fundo fica igual dos dois lados.
+- **O nome de cada vista** fica dentro dela, mesmo numa prévia pequena (128 px).
+- **Tempo:** a prévia ficou mais cara, mas cabe com folga no prazo de 90 s. Aqui, o robô de 13 peças leva 1,4 s no
+  total (0,7 s na v0.94.0), a caixa de teste 1,7 s e a mesa 1,1 s.
+- **O arquivo não mudou:** o robô continua com 0 erros no validador oficial do glTF.
 
 ## Limites
 

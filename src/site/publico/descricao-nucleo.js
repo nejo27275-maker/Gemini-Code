@@ -23,9 +23,12 @@
   // interno do V8
   const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
 
-  /** "Chuva FORTE, com trovões!" -> "chuva forte com trovoes": sem acento e minúsculo; o número "2,5" vira "2.5". */
-  function normalizar(texto) {
-    return comoTexto(texto).slice(0, MAX_TEXTO).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  /**
+   * "Chuva FORTE, com trovões!" -> "chuva forte com trovoes": sem acento e minúsculo; o número "2,5" vira "2.5". Lê os
+   * primeiros MAX_TEXTO caracteres (v0.95.0: o pedido da Lyria, até 2000, passa o seu limite).
+   */
+  function normalizar(texto, max = MAX_TEXTO) {
+    return comoTexto(texto).slice(0, max).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/(\d),(\d)/g, '$1.$2')
       .replace(/[^a-z0-9.]+/g, ' ')
       .replace(/(^|[^0-9])\.+/g, '$1 ')
@@ -107,6 +110,11 @@
   const ALEGRE = ['alegre', 'feliz', 'animada', 'animado', 'happy', 'festa', 'verao', 'divertida', 'divertido'];
   const RAPIDA = ['rapida', 'rapido', 'acelerada', 'acelerado', 'agitada', 'agitado', 'energetica', 'energetico', 'fast'];
   const LENTA = ['lenta', 'lento', 'devagar', 'slow', 'arrastada', 'arrastado'];
+  // v0.95.0: o balanço (swing) e a base que repete (sem introdução nem final)
+  const SWING = ['swing', 'suingue', 'suingado', 'suingada', 'com balanco', 'balancado', 'balancada', 'shuffle'];
+  const SEM_SWING = ['sem swing', 'sem suingue', 'sem balanco'];
+  const LOOP = ['loop', 'em loop', 'base que repete', 'base para repetir', 'beat para repetir'];
+  const NA_FORMA = Object.freeze({ intro: 'introdução', verso: 'verso', refrao: 'refrão', ponte: 'ponte', final: 'final' });
   // v0.86.0: num estilo que não é o "Calma", estas palavras deixam a música um pouco mais lenta (x 0,85)
   const CALMA = ['calma', 'calmo', 'tranquila', 'tranquilo', 'relaxante', 'suave', 'calm', 'chill out'];
   // v0.86.0: o instrumento da melodia (INSTRUMENTOS de musica-nucleo.js); o mais longo primeiro ("piano elétrico")
@@ -134,7 +142,7 @@
    * "key of" ("rock em E"). Uma letra sozinha ("A calm song", "E no fim") não conta.
    * @returns {{ tom: string, escala: ('maior'|'menor'|null) } | null}
    */
-  function lerTom(original, norm) {
+  function lerTom(original, norm, max = MAX_TEXTO) {
     const t = norm.split(' ');
     for (let i = 0; i < t.length; i++) {
       const nome = NOTAS_PT[t[i]];
@@ -148,14 +156,18 @@
       if (contexto || acidente || escala) return { tom: nome + acidente, escala };
     }
     // letras: o texto original (a maiúscula importa: "E" no começo da frase é "e", não Mi)
-    const texto = comoTexto(original).slice(0, MAX_TEXTO);
+    const texto = comoTexto(original).slice(0, max);
     const re = /(^|[\s,(])([A-G])(#|\u266f|b|\u266d)?(m(?![a-zà-ú])|min(?![a-zà-ú])|maj(?![a-zà-ú]))?(?=$|[\s,.;:!?)])/g;
     let m;
     while ((m = re.exec(texto))) {
-      const antes = normalizar(texto.slice(0, m.index + m[1].length)).split(' ');
+      // v0.95.0: só as palavras perto da letra (as duas de antes e a de depois): num texto longo, normalizar tudo o que
+      // vem antes de cada letra custava o quadrado do tamanho; a primeira palavra da janela pode estar cortada e sai
+      const ini = Math.max(0, m.index + m[1].length - 60);
+      const antes = normalizar(texto.slice(ini, m.index + m[1].length), max).split(' ');
+      if (ini > 0) antes.shift();
       const ultima = antes[antes.length - 1] || '';
       const penultima = antes[antes.length - 2] || '';
-      const depois = normalizar(texto.slice(m.index + m[0].length)).split(' ')[0] || '';
+      const depois = normalizar(texto.slice(m.index + m[0].length, m.index + m[0].length + 40), max).split(' ')[0] || '';
       const acidente = m[3] === '\u266f' ? '#' : (m[3] === '\u266d' ? 'b' : (m[3] || ''));
       const marca = m[4] || '';
       const escalaDepois = /^(maior|major)$/.test(depois) ? 'maior' : (/^(menor|minor)$/.test(depois) ? 'menor' : null);
@@ -203,7 +215,8 @@
       bpm = Math.min(bpmMax, Math.max(bpmMin, bpm));
     }
     const [cMin, cMax] = N.LIMITES.compassos;
-    let compassos = 8;
+    // v0.95.0: sem tamanho pedido, 16 compassos (dá para ter introdução, verso, refrão e final)
+    let compassos = 16;
     const pedidos = /(?:^| )(\d{1,3}) compassos?(?= |$)/.exec(norm);
     const segundos = lerSegundos(norm);
     if (pedidos) compassos = Number(pedidos[1]);
@@ -225,6 +238,9 @@
     if (tom && N.classeDaNota(tom.tom) !== null) opcoes.tom = tom.tom;
     if (escala) opcoes.escala = escala;
     if (instrumento && N.INSTRUMENTOS[instrumento]) opcoes.instrumento = instrumento;
+    if (SEM_SWING.some((a) => tem(norm, a))) opcoes.balanco = 50;
+    else if (SWING.some((a) => tem(norm, a))) opcoes.balanco = 58;
+    if (LOOP.some((a) => tem(norm, a))) opcoes.forma = false;
     return { opcoes, avisos };
   }
 
@@ -241,7 +257,11 @@
    */
   function textoDoEntendido(m, estilo, N, instrumento) {
     const com = instrumento && NO_INSTRUMENTO[instrumento] ? ` com a melodia ${NO_INSTRUMENTO[instrumento]}` : '';
-    return `${N.ESTILOS[estilo].nome}${com}, ${N.nomeDoTom(m.tom, m.escala)} ${m.escala}, ${m.bpm} bpm, ${m.compassos} compassos (${Math.round(N.duracao(m))} s)`;
+    // v0.95.0: o balanço e as partes da música (na ordem em que aparecem), quando ela tem
+    const balanco = m.balanco > 50 ? ', com balanço (swing)' : '';
+    const partes = Array.isArray(m.partes) ? [...new Set(m.partes.map((s) => s.parte))].filter((p) => Object.prototype.hasOwnProperty.call(NA_FORMA, p)).map((p) => NA_FORMA[p]) : [];
+    const forma = partes.length > 1 ? `; ${partes.slice(0, -1).join(', ')} e ${partes[partes.length - 1]}` : '';
+    return `${N.ESTILOS[estilo].nome}${com}, ${N.nomeDoTom(m.tom, m.escala)} ${m.escala}, ${m.bpm} bpm, ${m.compassos} compassos (${Math.round(N.duracao(m))} s)${balanco}${forma}`;
   }
 
   return Object.freeze({ normalizar, numero, lerSegundos, lerVezes, lerBpm, lerTom, tem, entenderMusica, textoDoEntendido, semente, MAX_TEXTO });
