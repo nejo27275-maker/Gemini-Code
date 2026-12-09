@@ -211,7 +211,7 @@ function filtroVideo({ g, entradaMoldura = null, sdr = '', girar = false, segund
   } else {
     partes.push(`[0:v]${sdr ? `${sdr},` : ''}scale=${t}:${t}:force_original_aspect_ratio=decrease,pad=${t}:${t}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,split=4[c0][c1][c2][c3]`);
   }
-  g.casas.forEach((c, i) => partes.push(`[c${i}]${c.ffmpeg}[v${i}]`));
+  g.casas.forEach((c, i) => partes.push(`[c${i}]${c.ffmpeg},setsar=1[v${i}]`));
   partes.push(`[v0]pad=${g.lado}:${g.lado}:${g.casas[0].x}:${g.casas[0].y}:color=black[q0]`);
   for (let i = 1; i < g.casas.length; i++) partes.push(`[q${i - 1}][v${i}]overlay=${g.casas[i].x}:${g.casas[i].y}[q${i}]`);
   const ultimo = `q${g.casas.length - 1}`;
