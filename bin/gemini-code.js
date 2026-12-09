@@ -3153,31 +3153,36 @@ async function main() {
             console.log(chalk.dim('[rotinas] Para parar o que está rodando: gemini-code routines parar'));
             return;
           }
+          let api = null;
+          let scheduler = null;
+          let acordado = null;
+          let parando = false;
+          const stop = async (codigo = 0) => {
+            if (parando) return;
+            parando = true;
+            if (scheduler) scheduler.stop();
+            if (acordado) await acordado.soltar();
+            liberarTrava();
+            setTimeout(() => process.exit(codigo), 5000).unref();
+            if (api && api.server.listening) api.server.close(() => process.exit(codigo)); else process.exit(codigo);
+          };
+          // A troca dos handlers é síncrona: nenhum sinal pode cair entre soltar o handler global e instalar o do serviço.
+          process.on('exit', () => { liberarTrava(); if (acordado) acordado.soltarSync(); });
+          process.once('SIGINT', () => { void stop(0); });
+          process.once('SIGTERM', () => { void stop(0); });
+          process.removeListener('SIGINT', encerrarComLimpeza);
+          process.removeListener('SIGTERM', encerrarComLimpeza);
+
           const runner = createRoutineRunner({ store: routines });
-          const api = require('../src/routineApi').startRoutineApi({
+          api = require('../src/routineApi').startRoutineApi({
             store: routines, runner,
             host: flags.host || process.env.ROUTINE_API_HOST || '127.0.0.1', port,
           });
           // a API é um extra: com a porta ocupada, o agendador continua (as rotinas não dependem dela)
           api.server.on('error', (e) => console.log(chalk.yellow(`[rotinas] A API não abriu (${paraTerminal(e.code || e.message)}); o agendador continua. Outra porta: --port N`)));
           // v0.64.0: no Termux, o celular não congela o serviço com a tela apagada
-          const acordado = semAcordar ? { acordado: false, soltar: async () => {}, soltarSync: () => {} } : await servico.acordar();
-          // Ctrl+C e SIGTERM param o serviço com calma (a limpeza geral sairia na hora, sem soltar a trava); e qualquer
-          // saída (o terminal fechado, um erro) ainda solta a trava e o wake lock
-          process.removeListener('SIGINT', encerrarComLimpeza);
-          process.removeListener('SIGTERM', encerrarComLimpeza);
-          process.on('exit', () => { liberarTrava(); acordado.soltarSync(); });
-          let parando = false;
-          let scheduler = null;
-          const stop = async (codigo = 0) => {
-            if (parando) return;
-            parando = true;
-            if (scheduler) scheduler.stop();
-            await acordado.soltar();
-            liberarTrava();
-            setTimeout(() => process.exit(codigo), 5000).unref();
-            if (api.server.listening) api.server.close(() => process.exit(codigo)); else process.exit(codigo);
-          };
+          acordado = semAcordar ? { acordado: false, soltar: async () => {}, soltarSync: () => {} } : await servico.acordar();
+          if (parando) { if (acordado) await acordado.soltar(); return; }
           scheduler = runner.start({
             pollIntervalMs: Number(flags['poll-ms'] || 15000),
             // outro serviço assumiu a trava (achou que a deste era velha): este para, para nenhuma rotina rodar duas vezes
@@ -3187,8 +3192,6 @@ async function main() {
           if (acordado.acordado) console.log('[rotinas] O Termux fica acordado enquanto o serviço roda (termux-wake-lock); ao parar, ele solta.');
           console.log('[rotinas] O serviço continua enquanto este processo/host estiver ativo; não é hospedagem cloud por si só.');
           console.log(chalk.dim('[rotinas] Parar: Ctrl+C (ou gemini-code routines parar). Ligar junto com o celular: gemini-code routines boot'));
-          process.once('SIGINT', () => { void stop(0); });
-          process.once('SIGTERM', () => { void stop(0); });
           return;
         }
         if (sub === 'parar' || sub === 'stop') {
