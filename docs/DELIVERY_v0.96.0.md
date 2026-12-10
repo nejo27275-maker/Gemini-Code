@@ -130,15 +130,16 @@ perfeito".
      memória da página).
   8. **Cinco chamadas seguidas:** 4 imagens; o quinto pedido vai sem a ferramenta, com as chamadas anteriores em texto,
      e a resposta é "Pronto: as imagens estão aí em cima.".
-- **A suíte inteira, no Node 22** (`npm test`): SUITE_AQUI.
+- **A suíte inteira, no Node 22** (`npm test`): 2222 testes (18 novos), no código do commit `6680c9e`: passaram
+  2221 e 1 foi pulado (o da pasta sem permissão de leitura, que só vale fora do root); nenhum falhou.
 
 ## As checagens
 
 - **a segurança:**
-  - o `test:security`: SEC_AQUI, com a sandbox de verdade (o bubblewrap);
+  - o `test:security`: 218 de 218, com a sandbox de verdade (o bubblewrap);
   - o `security:scan` e o `security:audit`: 0 achados;
   - o `npm audit`: 0 vulnerabilidades;
-  - o Gitleaks no que foi para o commit: GITLEAKS_AQUI;
+  - o Gitleaks no que foi para o commit: nenhum vazamento;
   - o auditor defensivo: 655 avisos médios (0 altos), os mesmos da 0.95.0 (conferido lado a lado por arquivo e regra,
     sem contar o número da linha). Ele tinha achado 1 a mais no teste novo do Chromium: era o `RegExp.exec` lido como
     "execução de processo". O teste passou a usar `.match`, com o mesmo resultado;
