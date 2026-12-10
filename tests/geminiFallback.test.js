@@ -216,12 +216,12 @@ test('modo contínuo: vários modelos esgotados seguem a ordem; sem mais nenhum,
   const avisos = [];
   const e = await chatWithTools({ history: [], onAviso: (t) => avisos.push(t) }).then(() => null, (err) => err);
   assert.ok(e, 'sem nenhum modelo com cota, o erro sobe');
-  assert.deepStrictEqual(chamados, ['gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
-  assert.deepStrictEqual(e.modelosTentados, ['gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
-  assert.strictEqual(avisos.length, 2);
-  // a mensagem e o texto curto do site dizem o que o modo contínuo já tentou
-  assert.match(e.message, /\nModo contínuo: tentei gemini-3-flash, gemini-2\.5-flash, gemini-2\.5-flash-lite; nenhum respondeu agora\.$/);
-  assert.match(e.paraPessoa, / Modo contínuo: tentei gemini-3-flash, gemini-2\.5-flash, gemini-2\.5-flash-lite; nenhum respondeu agora\.$/);
+  assert.deepStrictEqual(chamados, ['gemini-3-flash', 'gemini-2.5-flash']);
+  assert.deepStrictEqual(e.modelosTentados, ['gemini-3-flash', 'gemini-2.5-flash']);
+  assert.strictEqual(avisos.length, 1);
+  // uma reserva basta: o pedido não percorre uma cadeia de modelos esgotados
+  assert.match(e.message, /\nModo contínuo: tentei gemini-3-flash, gemini-2\.5-flash; nenhum respondeu agora\.$/);
+  assert.match(e.paraPessoa, / Modo contínuo: tentei gemini-3-flash, gemini-2\.5-flash; nenhum respondeu agora\.$/);
 });
 
 test('modo contínuo: a cota sem modelo identificado troca uma vez só (pode ser a do projeto)', async () => {
