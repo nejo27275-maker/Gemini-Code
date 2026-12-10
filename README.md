@@ -8,21 +8,22 @@ Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usand
 **API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
 qualquer PC/Linux com Node.js.
 
-## Gemini 4 Hydrogen — v0.97.0
+## Gemini 4 Hydrogen — v0.98.0
 
 Para selecionar o Hydrogen que a sua própria chave listar:
 
 ```bash
 gemini-code config set-model hidrogenio
-# Também aceitos: hydrogen e gemini-4-hydrogen
+# Também aceitos: hidrogen, hydrogen e gemini-4-hydrogen
 ```
 
 - O ID real vem da lista paginada de modelos de texto da chave; o programa não presume nem inventa esse ID.
 - No chat do terminal, `/model hydrogen` troca o modelo da sessão pela mesma resolução.
-- No fallback automático, Pro, Carbon e Argon continuam acima de Hydrogen; Hydrogen fica antes do Gemini 3.8 Flash e dos Flash antigos.
-- Em pensamento automático ou alto, tenta `XHIGH` (o máximo documentado), depois `HIGH`, `MEDIUM`, `LOW` e, se necessário, sem `thinkingConfig` quando a API rejeitar.
+- Quando Hydrogen está no catálogo, o ranking automático mantém Pro, Carbon e Argon acima dele; ao falhar o próprio Hydrogen, só Flash e Flash-Lite entram como reservas.
+- Quando Hydrogen não aparece no catálogo, o fallback tradicional prioriza outra versão da mesma família (Flash antes de Pro).
+- Em pensamento automático ou alto, tenta `XHIGH`, `HIGH` e `MEDIUM`; se a API recusar todos, continua sem `thinkingConfig`.
 - Se a lista não mostrar Hydrogen, a configuração atual é preservada e aparece o aviso: “sua chave ainda não enxerga o Gemini 4 Hydrogen”.
-- Se Hydrogen receber 429, o modo contínuo tenta o próximo modelo que a chave listar.
+- O modo contínuo faz no máximo duas tentativas: o modelo pedido e um único reserva.
 
 **Atenção sobre custo:** a lista só informa quais modelos a chave consegue enxergar; ela não informa se há cota grátis para cada modelo. A disponibilidade e os limites dependem da conta/projeto. O Gemini Code não ativa faturamento nem solicita cartão.
 
