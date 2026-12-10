@@ -2,7 +2,7 @@
 
 // Resolve os apelidos do Gemini 4 Hydrogen usando somente nomes retornados pela API da chave.
 // O ID real varia conforme o catálogo liberado para cada chave; por isso não existe ID fixo aqui.
-const APELIDOS_HYDROGEN = new Set(['hidrogenio', 'hydrogen', 'gemini-4-hydrogen']);
+const APELIDOS_HYDROGEN = new Set(['hidrogenio', 'hidrogen', 'hydrogen', 'gemini-4-hydrogen']);
 const NAO_TEXTO = /(?:image|audio|embedding|tts|speech|video|live|realtime)/i;
 
 function normalizarApelido(valor) {
