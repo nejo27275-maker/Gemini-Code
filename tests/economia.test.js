@@ -179,13 +179,13 @@ test('Gemini 4 Hydrogen tenta o raciocínio mais alto aceito e memoriza o nível
     const historico = [{ role: 'user', parts: [{ text: 'oi' }] }];
     const r = await gemini.chatWithTools({ history: historico, onAviso: (m) => avisos.push(m) });
     assert.equal(r.text(), 'feito');
-    assert.deepEqual(corpos.map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['high', 'medium']);
-    assert.match(avisos[0], /não aceitou raciocínio alto; tentando médio/);
+    assert.deepEqual(corpos.map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['XHIGH', 'HIGH']);
+    assert.match(avisos[0], /não aceitou raciocínio máximo \(XHIGH\); tentando alto/);
 
     corpos.length = 0;
     global.fetch = async (_url, opcoes) => { corpos.push(JSON.parse(opcoes.body)); return respostaOk(); };
     await gemini.chatWithTools({ history: historico, onAviso: (m) => avisos.push(m) });
-    assert.deepEqual(corpos.map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['medium']);
+    assert.deepEqual(corpos.map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['HIGH']);
   } finally {
     global.fetch = antigoFetch;
     gravarConfig({});
@@ -203,7 +203,7 @@ test('Gemini 4 Hydrogen tenta níveis menores e continua sem thinkingConfig se t
     global.fetch = async (_url, opcoes) => {
       corpos.push(JSON.parse(opcoes.body));
       chamadas++;
-      return chamadas <= 3 ? respostaRecusaPensamento(['high', 'medium', 'low'][chamadas - 1]) : respostaOk();
+      return chamadas <= 3 ? respostaRecusaPensamento(['XHIGH', 'HIGH', 'MEDIUM'][chamadas - 1]) : respostaOk();
     };
     const avisos = [];
     const r = await gemini.chatWithTools({
@@ -211,7 +211,7 @@ test('Gemini 4 Hydrogen tenta níveis menores e continua sem thinkingConfig se t
       onAviso: (m) => avisos.push(m),
     });
     assert.equal(r.text(), 'feito');
-    assert.deepEqual(corpos.slice(0, 3).map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['high', 'medium', 'low']);
+    assert.deepEqual(corpos.slice(0, 3).map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['XHIGH', 'HIGH', 'MEDIUM']);
     assert.equal(corpos[3].generationConfig, undefined);
     assert.equal(avisos.length, 3);
   } finally {
