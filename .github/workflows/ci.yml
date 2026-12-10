@@ -168,7 +168,7 @@ jobs:
         run: npm run media:benchmark
 
   source-zip:
-    name: Source ZIP v0.97.0
+    name: Source ZIP v0.98.0
     needs: test
     if: ${{ always() && needs.test.result != 'cancelled' }}
     runs-on: ubuntu-latest
@@ -194,18 +194,18 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./package.json').version")"
-          test "$VERSION" = "0.97.0"
+          test "$VERSION" = "0.98.0"
           mkdir -p "$RUNNER_TEMP/gemini-code-zip"
           ZIP="$RUNNER_TEMP/gemini-code-zip/gemini-code-v${VERSION}.zip"
           git archive --format=zip --prefix="gemini-code-v${VERSION}/" --output="$ZIP" HEAD
-          zip -q -j "$ZIP" docs/RESUMO_v0.97.0.md
+          zip -q -j "$ZIP" docs/RESUMO_v0.98.0.md
           unzip -t "$ZIP"
           sha256sum "$ZIP"
       - name: Upload versioned source ZIP
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gemini-code-v0.97.0
-          path: "$RUNNER_TEMP/gemini-code-zip/gemini-code-v0.97.0.zip"
+          name: gemini-code-v0.98.0
+          path: "$RUNNER_TEMP/gemini-code-zip/gemini-code-v0.98.0.zip"
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
