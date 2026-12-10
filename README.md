@@ -8,7 +8,7 @@ Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usand
 **API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
 qualquer PC/Linux com Node.js.
 
-## Gemini 4 Hydrogen — v0.98.0
+## Gemini 4 Hydrogen — v0.98.1
 
 Para selecionar o Hydrogen que a sua própria chave listar:
 
