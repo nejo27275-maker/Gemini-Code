@@ -7,6 +7,7 @@ const { loadConfig } = require('./config');
 const usage = require('./usage');
 // v0.83.0: o motivo de cada recusa do Google (o mesmo núcleo da versão web e do "Testar tudo")
 const GE = require('./site/publico/gemini-erros-nucleo');
+const MH = require('./modeloHydrogen');
 
 function exigirApiKey(cfg) {
   if (!cfg.apiKey) {
@@ -150,7 +151,9 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
     e.status = status;
     e.motivoGoogle = lido.tipo;
     e.trocarChave = lido.trocarChave;
-    e.paraPessoa = GE.textoParaPessoa(lido, { chave: `${DICA_CHAVE}.`, modelo: `${DICA_MODELO}.` });
+    e.paraPessoa = MH.ehModeloHydrogen(model) && (status === 429 || statusApi === 'RESOURCE_EXHAUSTED')
+      ? 'A cota do Gemini 4 Hydrogen para esta chave acabou. O gemini-code tenta outro modelo disponível; não ativa faturamento nem pede cartão.'
+      : GE.textoParaPessoa(lido, { chave: `${DICA_CHAVE}.`, modelo: `${DICA_MODELO}.` });
     return e;
   };
 
@@ -342,7 +345,9 @@ function montarBody({ history, tools, systemInstruction, pensamento = null, segu
 // e o que falhou fica de lado até a cota dele voltar (pausaDoModelo), para não ser tentado de novo a cada passo.
 // A chave, a conta, o faturamento e a região não mudam com outro modelo: esses erros sobem como antes.
 const pausados = new Map(); // modelo -> até quando (ms) não vale tentar de novo, neste processo
-let listaDaChave = null; // { em, nomes } — os modelos que a chave enxerga, lidos no máximo uma vez por hora
+let listaDaChave = null; // { em, nomes, consultaOk, validaMs } — catálogo cacheado da chave
+const pensamentoHydrogen = new Map(); // modelo -> nível de raciocínio que a API já aceitou
+let hydrogenAusenteAvisado = false;
 const MAX_TROCAS = 4;
 const HORA_MS = 60 * 60 * 1000;
 
@@ -357,11 +362,21 @@ function pausado(modelo, agora = Date.now()) {
 
 async function modelosDaChave({ listar = listarModelos } = {}) {
   if (listaDaChave && Date.now() - listaDaChave.em < listaDaChave.validaMs) return listaDaChave.nomes;
-  let nomes;
-  try { nomes = (await listar()).map((m) => m.name); } catch { nomes = []; } // sem a lista: só o reserva da config
-  // a lista que não veio (a rede caiu um instante) é lida de novo em 5 minutos, não numa hora
-  listaDaChave = { em: Date.now(), nomes, validaMs: nomes.length ? HORA_MS : 5 * 60 * 1000 };
+  let nomes = [];
+  let consultaOk = false;
+  try {
+    const modelos = await listar();
+    nomes = Array.isArray(modelos) ? modelos.map((m) => (typeof m === 'string' ? m : m && m.name)).filter((n) => typeof n === 'string') : [];
+    consultaOk = true;
+  } catch { /* sem lista: não concluir que a chave não tem Hydrogen */ }
+  // uma consulta que falhou é lida de novo em 5 minutos; uma lista válida, em uma hora
+  listaDaChave = { em: Date.now(), nomes, consultaOk, validaMs: consultaOk && nomes.length ? HORA_MS : 5 * 60 * 1000 };
   return nomes;
+}
+
+async function resolverModeloHydrogen(deps = {}) {
+  const nomes = await modelosDaChave(deps);
+  return { modelo: MH.encontrarModeloHydrogen(nomes), consultaOk: Boolean(listaDaChave && listaDaChave.consultaOk) };
 }
 
 /** O erro depois das trocas: diz os modelos que o modo contínuo já tentou (para ninguém tentar de novo à toa). */
@@ -375,11 +390,15 @@ function comTentados(err, tentados) {
 }
 
 /** O próximo modelo para tentar: o reserva da config primeiro (a escolha da pessoa), depois a ordem do núcleo. */
-async function proximoModelo(cfg, atual, tentados, deps = {}) {
+async function proximoModelo(cfg, atual, tentados, deps = {}, avisar = () => {}) {
   const pular = [...tentados, ...[...pausados.keys()].filter((m) => pausado(m))];
   const reserva = semPrefixo(cfg.fallbackModel);
   if (reserva && reserva !== semPrefixo(atual) && !pular.includes(reserva)) return reserva;
   const lista = await modelosDaChave(deps);
+  if (listaDaChave?.consultaOk && !MH.encontrarModeloHydrogen(lista) && !hydrogenAusenteAvisado) {
+    hydrogenAusenteAvisado = true;
+    avisar('sua chave ainda não enxerga o Gemini 4 Hydrogen. Continuando com o próximo modelo que ela lista.');
+  }
   return GE.modelosDeReserva(lista, atual, { pular })[0] || null;
 }
 
@@ -394,11 +413,14 @@ async function chatWithTools(args) {
   const avisar = typeof args.onAviso === 'function' ? args.onAviso : (t) => console.error(`[gemini] ${t}`);
   const parado = () => Boolean(args.signal && args.signal.aborted);
   const tentados = [];
+  if (MH.ehModeloHydrogen(pedido) && (Number(args.passo) || 0) === 0) {
+    avisar('Gemini 4 Hydrogen em uso. A cota disponível depende da sua chave; não há garantia de uso grátis ilimitado.');
+  }
   let cotaSemModelo = false; // uma cota que o Google não diz de qual modelo é pode ser a do projeto inteiro
   let modelo = pedido;
   // o modelo pedido está de lado (a cota do dia dele acabou há pouco, neste processo): começa direto por outro
   if (continuo && pausado(modelo)) {
-    const proximo = await proximoModelo(cfg, modelo, [modelo], args.deps);
+    const proximo = await proximoModelo(cfg, modelo, [modelo], args.deps, avisar);
     if (proximo) { tentados.push(modelo); modelo = proximo; }
   }
 
@@ -417,9 +439,15 @@ async function chatWithTools(args) {
         if (semModelo) cotaSemModelo = true;
         pausados.set(modelo, GE.pausaDoModelo(tipo, { esperaMs: (Number(err.retryAfterSeconds) || 0) * 1000 }));
         tentados.push(modelo);
-        const proximo = await proximoModelo(cfg, modelo, tentados, args.deps);
+        const proximo = await proximoModelo(cfg, modelo, tentados, args.deps, avisar);
         if (proximo && !parado()) {
-          avisar(GE.avisoDaTroca({ de: modelo, para: proximo, tipo }));
+          if (MH.ehModeloHydrogen(proximo)) {
+            avisar(`Modelo trocado para Gemini 4 Hydrogen (${proximo}) após ${modelo} ficar indisponível.`);
+          } else if (MH.ehModeloHydrogen(modelo)) {
+            avisar(`Gemini 4 Hydrogen ficou indisponível; continuando com ${proximo}.`);
+          } else {
+            avisar(GE.avisoDaTroca({ de: modelo, para: proximo, tipo }));
+          }
           modelo = proximo;
           continue;
         }
@@ -441,14 +469,60 @@ async function chatWithTools(args) {
   }
 }
 
-/** Para os testes: esquece os modelos pausados e a lista da chave. */
-function _esquecerTrocas() { pausados.clear(); listaDaChave = null; }
+/** Para os testes: esquece pausas, lista da chave, aviso de ausência e nível Hydrogen negociado. */
+function _esquecerTrocas() { pausados.clear(); listaDaChave = null; hydrogenAusenteAvisado = false; pensamentoHydrogen.clear(); }
+
+function recusouPensamentoHydrogen(err) {
+  return Boolean(err && Number(err.status) === 400 && /thinking/i.test(String(err.message || '')));
+}
+
+async function chatHydrogenComPensamento(args, cfg, model) {
+  const niveis = ['high', 'medium', 'low', null];
+  const guardado = pensamentoHydrogen.get(model);
+  const inicio = guardado === undefined ? 0 : guardado === null ? 3 : Math.max(0, niveis.indexOf(guardado));
+  const avisar = typeof args.onAviso === 'function' ? args.onAviso : (t) => console.error(`[gemini] ${t}`);
+  let ultimoNivel = null;
+  for (let i = inicio; i < niveis.length; i++) {
+    const nivel = niveis[i];
+    const pensamento = nivel ? { thinkingLevel: nivel } : null;
+    try {
+      const resposta = await chatUmModeloCom({ ...args, pensamento }, cfg);
+      pensamentoHydrogen.set(model, nivel);
+      return resposta;
+    } catch (err) {
+      if (args.signal && args.signal.aborted) throw err;
+      if (nivel && recusouPensamentoHydrogen(err)) {
+        ultimoNivel = nivel;
+        const proximo = niveis[i + 1];
+        if (proximo) {
+          const texto = nivel === 'high' ? 'alto' : nivel === 'medium' ? 'médio' : 'baixo';
+          const seguinte = proximo === 'medium' ? 'médio' : 'baixo';
+          avisar(`O Gemini 4 Hydrogen não aceitou raciocínio ${texto}; tentando ${seguinte}.`);
+        } else {
+          avisar('O Gemini 4 Hydrogen não aceitou os níveis de raciocínio; tentando sem configuração extra.');
+        }
+        pensamentoHydrogen.set(model, proximo);
+        continue;
+      }
+      if (args.respostaJson && recusouJson(err)) {
+        return chatUmModeloCom({ ...args, pensamento, respostaJson: null }, cfg);
+      }
+      throw err;
+    }
+  }
+  pensamentoHydrogen.set(model, null);
+  // O laço só termina depois da tentativa sem thinkingConfig; esta linha protege contra alterações futuras.
+  return chatUmModeloCom({ ...args, pensamento: null }, cfg);
+}
 
 async function chatUmModelo(args, cfg) {
   const economia = require('./economia');
   const model = args.modelName || cfg.model;
-  // v0.73.0: o modo Ultra manda o pensamento no máximo só neste pedido (args.modoPensamento)
+  // O Hydrogen tenta o nível mais alto aceito quando o usuário deixa o pensamento automático ou pede alto.
   const modo = economia.MODOS_PENSAMENTO.includes(args.modoPensamento) ? args.modoPensamento : (cfg.pensamento || 'auto');
+  if (MH.ehModeloHydrogen(model) && (modo === 'auto' || modo === 'alto')) {
+    return chatHydrogenComPensamento(args, cfg, model);
+  }
   const pensamento = economia.configDoPensamento({ modelo: model, passo: Number(args.passo) || 0, modo });
   try {
     return await chatUmModeloCom({ ...args, pensamento }, cfg);
@@ -756,4 +830,4 @@ async function listarModelos() {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, respostaDePartes, montarBody, recusouJson, _esquecerTrocas };
+module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, modelosDaChave, resolverModeloHydrogen, respostaDePartes, montarBody, recusouJson, _esquecerTrocas };
