@@ -1,3 +1,13 @@
+## 0.97.0 — suporte dinâmico ao Gemini 4 Hydrogen
+
+- A lista paginada da chave é a fonte do ID real: nenhum ID do Hydrogen fica presumido no código.
+- `config set-model hidrogenio` (também `hydrogen` e `gemini-4-hydrogen`) e `/model hydrogen` resolvem o modelo pela lista e salvam/selecionam o ID retornado.
+- No fallback automático, Pro, Carbon e Argon continuam acima de Hydrogen; Hydrogen fica acima do Gemini 3.8 Flash e dos Flash antigos.
+- Se a chave não listar Hydrogen, o Gemini Code avisa e mantém o modelo atual. O catálogo não informa se a cota é grátis ou paga; isso depende dos limites da chave.
+- Com 429 no Hydrogen, o modo contínuo tenta o próximo modelo listado e avisa em português. Não ativa faturamento nem pede cartão.
+- Em pensamento automático/alto, tenta `high`, `medium`, `low` e, se necessário, sem `thinkingConfig`, guardando o nível aceito para a sessão.
+- Testes mockados cobrem os apelidos, o ID retornado, a ausência do Hydrogen, o ranking, o fallback por cota, a persistência e a negociação de raciocínio.
+
 ## 0.96.0 — o Nano Banana 3 para criar imagem em todo lugar, também no chat da versão web
 
 Você pediu "faça ele usar o Nano Banana 3 pra criar imagem" e "melhora ainda mais, deixa perfeito". O Nano Banana 3 já
