@@ -477,7 +477,8 @@ function recusouPensamentoHydrogen(err) {
 }
 
 async function chatHydrogenComPensamento(args, cfg, model) {
-  const niveis = ['high', 'medium', 'low', null];
+  // Hydrogen aceita XHIGH (o máximo), HIGH, MEDIUM e LOW; a API decide se a chave/modelo aceita cada nível.
+  const niveis = ['XHIGH', 'HIGH', 'MEDIUM', 'LOW', null];
   const guardado = pensamentoHydrogen.get(model);
   const inicio = guardado === undefined ? 0 : guardado === null ? 3 : Math.max(0, niveis.indexOf(guardado));
   const avisar = typeof args.onAviso === 'function' ? args.onAviso : (t) => console.error(`[gemini] ${t}`);
@@ -495,8 +496,8 @@ async function chatHydrogenComPensamento(args, cfg, model) {
         ultimoNivel = nivel;
         const proximo = niveis[i + 1];
         if (proximo) {
-          const texto = nivel === 'high' ? 'alto' : nivel === 'medium' ? 'médio' : 'baixo';
-          const seguinte = proximo === 'medium' ? 'médio' : 'baixo';
+          const texto = nivel === 'XHIGH' ? 'máximo (XHIGH)' : nivel.toLowerCase();
+          const seguinte = proximo === 'HIGH' ? 'alto' : proximo === 'MEDIUM' ? 'médio' : 'baixo';
           avisar(`O Gemini 4 Hydrogen não aceitou raciocínio ${texto}; tentando ${seguinte}.`);
         } else {
           avisar('O Gemini 4 Hydrogen não aceitou os níveis de raciocínio; tentando sem configuração extra.');
