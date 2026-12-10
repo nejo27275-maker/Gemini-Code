@@ -20,7 +20,7 @@ gemini-code config set-model hidrogenio
 - O ID real vem da lista paginada de modelos de texto da chave; o programa não presume nem inventa esse ID.
 - No chat do terminal, `/model hydrogen` troca o modelo da sessão pela mesma resolução.
 - No fallback automático, Pro, Carbon e Argon continuam acima de Hydrogen; Hydrogen fica antes do Gemini 3.8 Flash e dos Flash antigos.
-- Em pensamento automático ou alto, o programa tenta o nível mais alto e desce para médio, baixo ou sem parâmetro se a API rejeitar.
+- Em pensamento automático ou alto, tenta `XHIGH` (o máximo documentado), depois `HIGH`, `MEDIUM`, `LOW` e, se necessário, sem `thinkingConfig` quando a API rejeitar.
 - Se a lista não mostrar Hydrogen, a configuração atual é preservada e aparece o aviso: “sua chave ainda não enxerga o Gemini 4 Hydrogen”.
 - Se Hydrogen receber 429, o modo contínuo tenta o próximo modelo que a chave listar.
 
