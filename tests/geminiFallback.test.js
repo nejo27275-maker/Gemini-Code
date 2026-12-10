@@ -277,7 +277,7 @@ test('o comando: config set-continuo on|off (e o uso quando o valor não presta)
 });
 
 
-test('ranking automático: Pro, Carbon e Argon ficam acima de Hydrogen, que fica acima dos Flash antigos', () => {
+test('ranking: Pro/Carbon/Argon precedem Hydrogen no fallback geral; Hydrogen esgotado recua só para Flash', () => {
   const GE = require('../src/site/publico/gemini-erros-nucleo');
   const lista = [
     'gemini-3.6-flash',
