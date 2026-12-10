@@ -1,3 +1,12 @@
+## 0.98.0 — correções do Hydrogen, pensamento e fallback
+
+- `hidrogen` (também `HIDROGEN`) agora é aceito como apelido, com normalização sem distinção de maiúsculas.
+- A recusa de `XHIGH` avisa claramente que o raciocínio máximo não foi aceito e tenta `HIGH`; depois tenta `MEDIUM` e, se também for recusado, continua sem `thinkingConfig`.
+- O aviso de uso do Hydrogen não encobre mais a mensagem específica da negociação de pensamento.
+- O fallback após cota faz no máximo duas tentativas totais (modelo inicial + uma reserva).
+- Sem Hydrogen no catálogo, a reserva mantém a mesma família primeiro (Flash antes de Pro). Quando Hydrogen aparece no catálogo, o ranking automático mantém Pro/Carbon/Argon acima de Hydrogen; após falha do próprio Hydrogen, só Flash/Flash-Lite são elegíveis.
+- Nenhum ID Hydrogen é fixado no código; o ID continua vindo do catálogo real da chave. Não há ativação de faturamento nem promessa de cota grátis.
+
 ## 0.97.0 — suporte dinâmico ao Gemini 4 Hydrogen
 
 - A lista paginada da chave é a fonte do ID real: nenhum ID do Hydrogen fica presumido no código.
