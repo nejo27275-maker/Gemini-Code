@@ -23,7 +23,7 @@ const ID_REAL_MOCKADO = 'gemini-4-hydrogen-preview-2026-12-10';
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 test('apelidos Hydrogen reconhecidos sem gravar um ID presumido', () => {
-  for (const alias of ['hidrogenio', 'hydrogen', 'gemini-4-hydrogen', 'HIDROGEN']) {
+  for (const alias of ['hidrogenio', 'hidrogen', 'hydrogen', 'gemini-4-hydrogen', 'HIDROGEN']) {
     assert.equal(MH.ehApelidoHydrogen(alias), true, alias);
   }
   assert.equal(MH.ehApelidoHydrogen('gemini-3.8-flash'), false);
