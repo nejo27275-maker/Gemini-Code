@@ -1,5 +1,9 @@
 # gemini-code
 
+## Site em produção
+
+Acesse o Gemini Code: [Abrir o site](https://gemini-code-neto-s-projects8.vercel.app) — hospedado na Vercel.
+
 Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usando a
 **API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
 qualquer PC/Linux com Node.js.
