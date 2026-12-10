@@ -1,3 +1,9 @@
+## 0.98.1 — ajustes finais de avisos do Hydrogen
+
+- Não emite o aviso genérico de uso do Hydrogen quando a negociação já esgotou os níveis de pensamento e a chamada precisou seguir sem `thinkingConfig`; preserva os três avisos específicos de downgrade.
+- O aviso de que a chave não lista Hydrogen só aparece quando o modelo que falhou era o próprio Hydrogen, não durante fallback iniciado por outro modelo.
+- Nenhuma política de tentativas, ranking, ID de modelo ou configuração de faturamento foi alterada.
+
 ## 0.98.0 — correções do Hydrogen, pensamento e fallback
 
 - `hidrogen` (também `HIDROGEN`) agora é aceito como apelido, com normalização sem distinção de maiúsculas.

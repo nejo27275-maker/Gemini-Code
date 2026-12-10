@@ -395,7 +395,8 @@ async function proximoModelo(cfg, atual, tentados, deps = {}, avisar = () => {})
   const reserva = semPrefixo(cfg.fallbackModel);
   if (reserva && reserva !== semPrefixo(atual) && !pular.includes(reserva)) return reserva;
   const lista = await modelosDaChave(deps);
-  if (listaDaChave?.consultaOk && !MH.encontrarModeloHydrogen(lista) && !hydrogenAusenteAvisado) {
+  if (MH.ehModeloHydrogen(atual) && listaDaChave?.consultaOk
+    && !MH.encontrarModeloHydrogen(lista) && !hydrogenAusenteAvisado) {
     hydrogenAusenteAvisado = true;
     avisar('sua chave ainda não enxerga o Gemini 4 Hydrogen. Continuando com o próximo modelo que ela lista.');
   }
@@ -418,7 +419,8 @@ async function chatWithTools(args) {
   let modelo = pedido;
   const avisarHydrogenEmUso = () => {
     // Adia o aviso genérico para não esconder a recusa específica de pensamento (por exemplo, XHIGH).
-    if (avisoHydrogenEnviado || !MH.ehModeloHydrogen(pedido) || !MH.ehModeloHydrogen(modelo)
+    if (avisoHydrogenEnviado || pensamentoHydrogen.get(modelo) === null
+      || !MH.ehModeloHydrogen(pedido) || !MH.ehModeloHydrogen(modelo)
       || (Number(args.passo) || 0) !== 0) return;
     avisar('Gemini 4 Hydrogen em uso. A cota disponível depende da sua chave; não há garantia de uso grátis ilimitado.');
     avisoHydrogenEnviado = true;
