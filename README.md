@@ -8,6 +8,24 @@ Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usand
 **API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
 qualquer PC/Linux com Node.js.
 
+## Gemini 4 Hydrogen — v0.97.0
+
+Para selecionar o Hydrogen que a sua própria chave listar:
+
+```bash
+gemini-code config set-model hidrogenio
+# Também aceitos: hydrogen e gemini-4-hydrogen
+```
+
+- O ID real vem da lista paginada de modelos de texto da chave; o programa não presume nem inventa esse ID.
+- No chat do terminal, `/model hydrogen` troca o modelo da sessão pela mesma resolução.
+- No fallback automático, Pro, Carbon e Argon continuam acima de Hydrogen; Hydrogen fica antes do Gemini 3.8 Flash e dos Flash antigos.
+- Em pensamento automático ou alto, o programa tenta o nível mais alto e desce para médio, baixo ou sem parâmetro se a API rejeitar.
+- Se a lista não mostrar Hydrogen, a configuração atual é preservada e aparece o aviso: “sua chave ainda não enxerga o Gemini 4 Hydrogen”.
+- Se Hydrogen receber 429, o modo contínuo tenta o próximo modelo que a chave listar.
+
+**Atenção sobre custo:** a lista só informa quais modelos a chave consegue enxergar; ela não informa se há cota grátis para cada modelo. A disponibilidade e os limites dependem da conta/projeto. O Gemini Code não ativa faturamento nem solicita cartão.
+
 ## O que tem aqui
 
 - **Criação de modelos 3D** (v0.55.0; refeita na v0.94.0): ferramenta model3d, com peças (inclusive cápsula, caixa arredondada, perfil girado e contorno com espessura), materiais PBR, detalhe até "ultra", normais com quinas certas e exportação GLB 2.0, OBJ/MTL ou STL. Grava também uma prévia em PNG com 4 vistas, que a pessoa vê no chat e a IA confere. Desde a v0.84.0 ela é sob demanda: ligue em Plugins ("Modelos 3D") ou com `gemini-code config ferramentas-extras model3d`. Veja docs/MODELOS_3D.md.
