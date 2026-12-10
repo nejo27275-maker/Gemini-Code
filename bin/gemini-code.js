@@ -214,7 +214,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
 
   gemini-code knowledge add <arquivo|pasta>   Ensina o agente: copia .md/.txt (ex.: spec da NetoLang)
   gemini-code knowledge list                  Mostra o conhecimento fixo carregado agora
-  gemini-code config set-fallback-model NOME  Modelo reserva se o principal ficar indisponível (503)
+  gemini-code config set-model hidrogenio|hydrogen|gemini-4-hydrogen   Procura o Hydrogen na lista real da sua chave\n  gemini-code config set-fallback-model NOME  Modelo reserva se o principal ficar indisponível (503)
   gemini-code config set-pensamento auto|economico|baixo|alto   Quanto o modelo pensa (economico gasta bem menos crédito)
   gemini-code config set-seguranca padrao|familia|desligada   Os filtros de segurança do Gemini (v0.73.0)
   gemini-code webapp [exportar PASTA]   A versão web para qualquer navegador: conversa (com Ultra) e criar site (v0.73.0)
@@ -334,7 +334,7 @@ Comandos disponíveis no chat:
   /help (ou /ajuda)  mostra esta lista
   /clear             zera o histórico da conversa atual
   /nova              começa uma conversa nova (também depois de a IA encerrar uma conversa em que foi ofendida)
-  /model NOME        troca o modelo (ex.: /model gemini-3.6-flash ou /model llamacpp:local-model)
+  /model NOME        troca o modelo (ex.: /model hydrogen usa o ID Hydrogen que a sua chave listar)
   /codeia            usa o code-ia (modelo próprio, local, sem internet)
   /ensinar P :: R    ensina o code-ia na hora (pergunta :: resposta); mesma pergunta de novo substitui
   /local             força o modelo local (Ollama) a partir de agora
@@ -759,6 +759,17 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       const novoModelo = cmd.slice('/model'.length).trim();
       if (!novoModelo) {
         console.log(chalk.dim(`Modelo atual: ${modeloAtual || loadConfig().model} (uso: /model NOME)\n`));
+      } else if (require('../src/modeloHydrogen').ehApelidoHydrogen(novoModelo)) {
+        const resolvido = await require('../src/gemini').resolverModeloHydrogen();
+        if (!resolvido.consultaOk) {
+          console.log(chalk.yellow('Não consegui consultar os modelos da sua chave agora; mantive o modelo atual.\n'));
+        } else if (!resolvido.modelo) {
+          console.log(chalk.yellow('sua chave ainda não enxerga o Gemini 4 Hydrogen. Mantive o modelo atual.\n'));
+        } else {
+          modeloAtual = resolvido.modelo;
+          sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
+          console.log(chalk.dim(`Modelo trocado para: Gemini 4 Hydrogen (${modeloAtual})\n`));
+        }
       } else {
         modeloAtual = novoModelo;
         sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
@@ -1828,6 +1839,12 @@ async function main() {
         return;
       }
       {
+        if (sub === 'set-model') {
+          const linha = await configCommands.aplicarSetModel(args, saveConfig, {
+            resolverModeloHydrogen: () => require('../src/gemini').resolverModeloHydrogen(),
+          });
+          return console.log(linha);
+        }
         const linha = configCommands.aplicar(sub, args, saveConfig);
         if (linha !== null) return console.log(linha);
       }
@@ -1911,7 +1928,7 @@ async function main() {
         return console.log(JSON.stringify(mostrar, null, 2));
       }
       return console.log(
-        'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME | set-fast-model NOME | ' +
+        'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME (ou hidrogenio|hydrogen|gemini-4-hydrogen, se a chave listar) | set-fast-model NOME | ' +
         'set-pensamento auto|economico|baixo|alto | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-image-model auto|nb3|pro|2.1|2|lite|NOME | set-imagem-tamanho 512|1K|2K|4K|8K|max | set-imagem-qualidade rapida|normal|maxima | set-melhorar on|off | set-continuo on|off | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
         'set-llamacpp-url URL | set-llamacpp-model NOME | set-llamacpp-path CAMINHO | set-llamacpp-ctx TOKENS | set-llamacpp-autostart on|off | set-ollama-model NOME | ' +
         'set-ollama-url URL | set-passphrase | unlock | remove-passphrase | ' +
