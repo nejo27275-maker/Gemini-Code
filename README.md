@@ -4,6 +4,10 @@ Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usand
 **API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
 qualquer PC/Linux com Node.js.
 
+## Site em produção
+
+Acesse o Gemini Code: [Abrir o site](https://gemini-code-neto-s-projects8.vercel.app) — hospedado na Vercel.
+
 ## O que tem aqui
 
 - **Agente de terminal** (`gemini-code chat` / `gemini-code run`): conversa,
