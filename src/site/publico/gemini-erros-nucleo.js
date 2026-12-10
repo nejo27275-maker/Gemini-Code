@@ -146,10 +146,10 @@
   }
 
   /**
-   * Os modelos para tentar depois de `atual`, em ordem: o mesmo tipo dele primeiro (outra versão), depois flash,
-   * flash-lite e pro; em cada um, o mais novo antes e, na mesma versão, o estável antes da prévia (como a escolha do
-   * modelo da versão web). `pular`: os que já falharam ou estão pausados. `lista`: os nomes que a chave enxerga (com
-   * ou sem "models/").
+   * A ordem depende do catálogo: com Hydrogen disponível, Pro/Carbon/Argon vêm antes de Hydrogen e Flash;
+   * sem Hydrogen, preserva-se a reserva tradicional (mesma família primeiro, Flash antes de Pro). Se Hydrogen falhar,
+   * só Flash/Flash-Lite são elegíveis. Em cada família, o mais novo vem antes e o estável antes da prévia. `pular` são
+   * os que já falharam ou estão pausados; `lista` contém os nomes que a chave enxerga (com ou sem "models/").
    */
   function modelosDeReserva(lista, atual, { pular = [] } = {}) {
     const fora = new Set([String(atual || '').replace(/^models\//, ''), ...pular.map((m) => String(m || '').replace(/^models\//, ''))]);
