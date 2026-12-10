@@ -130,15 +130,19 @@
   const DA_RESERVA = /^gemini-(\d+(?:\.\d+)?)-(pro|carbon|argon|hydrogen|flash-lite|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/;
   const ORDEM_DOS_TIPOS = ['pro', 'carbon', 'argon', 'hydrogen', 'flash', 'flash-lite'];
 
-  function ordemDosTipos(atual) {
-    if (!atual) return ORDEM_DOS_TIPOS;
-    const tipo = atual[2];
-    // Esgotou Hydrogen? Tenta a família Flash seguinte (p.ex. Gemini 3.8 Flash), sem voltar para modelos premium.
-    if (tipo === 'hydrogen') return ['hydrogen', 'flash', 'flash-lite'];
-    // Partindo de um Flash antigo, busca primeiro as famílias premium, depois Hydrogen, antes dos Flash antigos.
-    if (tipo === 'flash' || tipo === 'flash-lite') return ORDEM_DOS_TIPOS;
-    // Em Pro/Carbon/Argon, mantém a família atual à frente e não empurra as outras famílias premium para trás de Hydrogen.
-    return [tipo, ...ORDEM_DOS_TIPOS.filter((t) => t !== tipo)];
+  function ordemDosTipos(atual, hydrogenDisponivel) {
+    const tipo = atual && atual[2];
+    // Com Hydrogen no catálogo, o ranking automático mantém Pro/Carbon/Argon acima de Hydrogen e dos Flash.
+    if (hydrogenDisponivel) {
+      if (tipo === 'hydrogen') return ['hydrogen', 'flash', 'flash-lite'];
+      if (!atual || tipo === 'flash' || tipo === 'flash-lite') return ORDEM_DOS_TIPOS;
+      return [tipo, ...ORDEM_DOS_TIPOS.filter((t) => t !== tipo)];
+    }
+    // Sem Hydrogen no catálogo, conserva o fallback tradicional: mesma família primeiro e Flash antes de Pro.
+    const tradicionais = ['flash', 'flash-lite', 'pro', 'carbon', 'argon', 'hydrogen'];
+    if (!tipo || tipo === 'flash') return tradicionais;
+    if (tipo === 'flash-lite') return ['flash-lite', 'flash', 'pro', 'carbon', 'argon', 'hydrogen'];
+    return [tipo, 'flash', 'flash-lite', ...['pro', 'carbon', 'argon', 'hydrogen'].filter((t) => t !== tipo)];
   }
 
   /**
@@ -150,17 +154,28 @@
   function modelosDeReserva(lista, atual, { pular = [] } = {}) {
     const fora = new Set([String(atual || '').replace(/^models\//, ''), ...pular.map((m) => String(m || '').replace(/^models\//, ''))]);
     const doAtual = DA_RESERVA.exec(String(atual || '').replace(/^models\//, ''));
-    const tipos = ordemDosTipos(doAtual);
+    const hydrogenDisponivel = (Array.isArray(lista) ? lista : []).some((item) => {
+      const nome = String((item && item.name) || item || '').replace(/^models\//, '');
+      const modelo = DA_RESERVA.exec(nome);
+      return Boolean(modelo && modelo[2] === 'hydrogen');
+    });
+    const tipos = ordemDosTipos(doAtual, hydrogenDisponivel);
     const vistos = new Set();
     const ok = [];
     for (const item of Array.isArray(lista) ? lista : []) {
       const nome = String((item && item.name) || item || '').replace(/^models\//, '');
       const v = DA_RESERVA.exec(nome);
       if (!v || fora.has(nome) || vistos.has(nome)) continue;
+      // Depois que Hydrogen falha, a fila aceita só Flash/Flash-Lite, nunca outro modelo premium.
+      if (doAtual && doAtual[2] === 'hydrogen' && v[2] !== 'flash' && v[2] !== 'flash-lite') continue;
       vistos.add(nome);
       ok.push({ nome, versao: Number(v[1]), tipo: v[2], previa: Boolean(v[3]) });
     }
-    ok.sort((a, b) => (tipos.indexOf(a.tipo) - tipos.indexOf(b.tipo)) || (b.versao - a.versao)
+    const prioridade = (tipo) => {
+      const indice = tipos.indexOf(tipo);
+      return indice < 0 ? Number.MAX_SAFE_INTEGER : indice;
+    };
+    ok.sort((a, b) => (prioridade(a.tipo) - prioridade(b.tipo)) || (b.versao - a.versao)
       || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome));
     return ok.map((x) => x.nome);
   }
