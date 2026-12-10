@@ -348,7 +348,7 @@ const pausados = new Map(); // modelo -> até quando (ms) não vale tentar de no
 let listaDaChave = null; // { em, nomes, consultaOk, validaMs } — catálogo cacheado da chave
 const pensamentoHydrogen = new Map(); // modelo -> nível de raciocínio que a API já aceitou
 let hydrogenAusenteAvisado = false;
-const MAX_TROCAS = 4;
+const MAX_TROCAS = 1;
 const HORA_MS = 60 * 60 * 1000;
 
 const semPrefixo = (m) => String(m || '').replace(/^models\//, '');
@@ -413,11 +413,16 @@ async function chatWithTools(args) {
   const avisar = typeof args.onAviso === 'function' ? args.onAviso : (t) => console.error(`[gemini] ${t}`);
   const parado = () => Boolean(args.signal && args.signal.aborted);
   const tentados = [];
-  if (MH.ehModeloHydrogen(pedido) && (Number(args.passo) || 0) === 0) {
-    avisar('Gemini 4 Hydrogen em uso. A cota disponível depende da sua chave; não há garantia de uso grátis ilimitado.');
-  }
+  let avisoHydrogenEnviado = false;
   let cotaSemModelo = false; // uma cota que o Google não diz de qual modelo é pode ser a do projeto inteiro
   let modelo = pedido;
+  const avisarHydrogenEmUso = () => {
+    // Adia o aviso genérico para não esconder a recusa específica de pensamento (por exemplo, XHIGH).
+    if (avisoHydrogenEnviado || !MH.ehModeloHydrogen(pedido) || !MH.ehModeloHydrogen(modelo)
+      || (Number(args.passo) || 0) !== 0) return;
+    avisar('Gemini 4 Hydrogen em uso. A cota disponível depende da sua chave; não há garantia de uso grátis ilimitado.');
+    avisoHydrogenEnviado = true;
+  };
   // o modelo pedido está de lado (a cota do dia dele acabou há pouco, neste processo): começa direto por outro
   if (continuo && pausado(modelo)) {
     const proximo = await proximoModelo(cfg, modelo, [modelo], args.deps, avisar);
@@ -428,8 +433,10 @@ async function chatWithTools(args) {
     try {
       const r = await chatUmModelo({ ...args, modelName: modelo, onText }, cfg);
       if (r && typeof r === 'object' && modelo !== pedido) r.modeloUsado = modelo;
+      avisarHydrogenEmUso();
       return r;
     } catch (err) {
+      avisarHydrogenEmUso();
       if (parado() || emitiu || !err) throw err;
       const tipo = err.motivoGoogle;
       // a cota sem modelo identificado (a correção do Termux de 19/11: ela pode ser a do projeto) troca uma vez só;
@@ -477,8 +484,8 @@ function recusouPensamentoHydrogen(err) {
 }
 
 async function chatHydrogenComPensamento(args, cfg, model) {
-  // Hydrogen aceita XHIGH (o máximo), HIGH, MEDIUM e LOW; a API decide se a chave/modelo aceita cada nível.
-  const niveis = ['XHIGH', 'HIGH', 'MEDIUM', 'LOW', null];
+  // Hydrogen tenta XHIGH (o máximo), HIGH e MEDIUM; se todos forem recusados, omite thinkingConfig.
+  const niveis = ['XHIGH', 'HIGH', 'MEDIUM', null];
   const guardado = pensamentoHydrogen.get(model);
   const inicio = guardado === undefined ? 0 : guardado === null ? niveis.length - 1 : Math.max(0, niveis.indexOf(guardado));
   const avisar = typeof args.onAviso === 'function' ? args.onAviso : (t) => console.error(`[gemini] ${t}`);
