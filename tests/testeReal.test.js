@@ -136,6 +136,25 @@ test('tudo funcionando: cada parte, na ordem, saindo aos poucos; o que gasta ou 
   assert.match(de(lista, 'Chave guardada').dica, /gemini-code config set-passphrase/);
 });
 
+test('a lista de modelos com nomes que não são texto (v0.96.0): eles são ignorados, e o resto do teste segue', async () => {
+  const hostis = { models: [
+    { name: { toString: 1 }, supportedGenerationMethods: ['generateContent'] },
+    { name: { valueOf: 1, toString: 1 }, supportedGenerationMethods: ['generateContent'] },
+    { name: ['models/gemini-3.6-pro'], supportedGenerationMethods: ['generateContent'] },
+    { name: 42, supportedGenerationMethods: ['generateContent'] },
+    ...MODELOS.models,
+  ] };
+  const m = montar();
+  m.deps.fetchFn = fetchFalso([
+    [/\/v1beta\/models\?pageSize=200$/, () => resposta(200, hostis)],
+    [/:generateContent$/, () => resposta(200, OK_TEXTO)],
+  ], m.pedidos);
+  const lista = await T.testarTudo({}, m.deps);
+  assert.equal(de(lista, 'Chave do Gemini').estado, 'ok');
+  assert.match(de(lista, 'Chave do Gemini').texto, /o Google aceitou \(3 modelos liberados para ela\)/);
+  assert.equal(de(lista, 'Modelo de sempre').estado, 'ok');
+});
+
 test('--ultra e --notificar: a resposta do modelo do Ultra e a notificação de teste; sem cota para o pro, só um aviso', async () => {
   const m = montar();
   let lista = await T.testarTudo({ ultra: true, notificar: true }, m.deps);

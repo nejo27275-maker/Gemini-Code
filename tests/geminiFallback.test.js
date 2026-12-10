@@ -121,6 +121,31 @@ test('listarModelos: só gemini com generateContent, ordenado', async () => {
   assert.strictEqual(lista[0].displayName, 'A');
 });
 
+test('listarModelos (v0.96.0): segue as páginas da lista (o Nano Banana 3 pode estar na segunda), no máximo 5, e só com um token que cabe', async () => {
+  escreverCfg({});
+  const urls = [];
+  const pagina = (models, nextPageToken) => ({ ok: true, status: 200, json: async () => ({ models, ...(nextPageToken === undefined ? {} : { nextPageToken }) }) });
+  let respostas = [
+    pagina([{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }], 'pagina-2_tok=='),
+    pagina([{ name: 'models/gemini-nano-banana-3', supportedGenerationMethods: ['generateContent'] }]),
+  ];
+  global.fetch = async (url) => { urls.push(String(url)); return respostas.shift(); };
+  assert.deepStrictEqual((await listarModelos()).map((m) => m.name), ['gemini-3.6-flash', 'gemini-nano-banana-3']);
+  assert.deepStrictEqual(urls, [
+    'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+    'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&pageToken=pagina-2_tok%3D%3D',
+  ]);
+  // um token que não cabe (outro endereço, espaço) para ali; uma lista que nunca acaba para na quinta página
+  urls.length = 0;
+  respostas = [pagina([{ name: 'models/gemini-a', supportedGenerationMethods: ['generateContent'] }], '../x&key=1 2')];
+  assert.deepStrictEqual((await listarModelos()).map((m) => m.name), ['gemini-a']);
+  assert.equal(urls.length, 1);
+  urls.length = 0;
+  respostas = Array.from({ length: 9 }, (_, i) => pagina([{ name: `models/gemini-${i}`, supportedGenerationMethods: ['generateContent'] }], `p${i + 1}`));
+  assert.equal((await listarModelos()).length, 5);
+  assert.equal(urls.length, 5);
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // v0.84.0: o modo contínuo (ligado por padrão): o mesmo pedido vai para outro modelo quando outro modelo resolve
 // ---------------------------------------------------------------------------------------------------------------

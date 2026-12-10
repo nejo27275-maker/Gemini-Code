@@ -105,8 +105,18 @@ gemini-code imagem gerar "um café aconchegante, luz da manhã" --formato feed
 - **Formatos:** `feed` (4:5), `quadrado` (1:1), `stories`/`reels` (9:16), `youtube`/`capa` (16:9), `cinema` (21:9),
   `faixa` (4:1), ou a proporção direto: 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9 e, nos modelos que aceitam,
   as compridas 1:4, 4:1, 1:8 e 8:1.
-- **O modelo (v0.94.0):** o melhor Nano Banana que a sua chave enxerga (Nano Banana 3, Pro, 2.1, 2, 2 Lite e o antigo
-  2.5 Flash Image, nessa ordem). Para fixar um: `gemini-code config set-image-model NOME_DO_MODELO`.
+- **O modelo (v0.94.0; v0.96.0: o Nano Banana 3 é o padrão):** o Nano Banana 3. Quando a lista de modelos da sua chave
+  não o tem, vai o melhor que ela tem (Pro, 2.1, 2, 2 Lite e o antigo 2.5 Flash Image, nessa ordem), e a pergunta avisa
+  qual vai no lugar.
+  - **Fixar um** (v0.96.0, também pelo apelido): `gemini-code config set-image-model nb3` (ou `"nano banana 3"`, `pro`,
+    `2.1`, `2`, `lite`, ou o nome do Google, como `gemini-3-pro-image`). `auto` volta ao padrão.
+  - **Um fixo que não é o Nano Banana 3:** a pergunta de cada foto lembra o comando para voltar ao padrão.
+  - **Recusados na hora:** um modelo de texto (`gemini-3.6-flash`) ou de outra empresa (`gpt-image-1`, `dall-e-3`):
+    o pedido vai ao Google, e só daria erro depois de perguntar.
+  - **A lista da chave** (v0.96.0): lida em páginas (até 5 de 1000 modelos), uma vez por dia. Antes só a primeira
+    página, de 200, era lida.
+- **Na versão web** (v0.96.0): o chat também cria imagem com o Nano Banana 3, perguntando antes do mesmo jeito (veja
+  `docs/WEB.md`, "Criar imagem no chat").
 - **Tamanho e qualidade (v0.94.0):**
   - `--tamanho 512|1K|2K|4K|8K|max` (o padrão é 2K; o 8K só no Nano Banana 3);
   - `--fundo transparente` (só o Nano Banana 3);
@@ -121,6 +131,9 @@ gemini-code imagem gerar "um café aconchegante, luz da manhã" --formato feed
 - **Sem cota para imagens:** quando o Google responde `limit: 0` para o modelo de imagem, o erro explica: a chave não
   tem cota para esse modelo, e repetir não adianta. Ative o faturamento no Google AI Studio ou troque o modelo de imagem
   (`gemini-code config set-image-model NOME_DO_MODELO`).
+- **A troca de modelo** (no automático, com o modo contínuo ligado): quando o modelo não pode agora, vai um reserva no mesmo tamanho, na mesma
+  proporção e no mesmo fundo, sem custar mais. O aviso sai depois da foto e diz o motivo em palavras (v0.96.0): "O Nano
+  Banana 3 não pôde agora (a cota do dia acabou): usei o Nano Banana 2.1, no mesmo tamanho e sem custar mais."
 - **Sem repetir sozinho:** um pedido que chegou ao Google e ficou sem resposta (tempo esgotado, conexão caída, "Parar")
   não é repetido, porque pode ter sido feito e cobrado; a mensagem aponta os registros do AI Studio.
 

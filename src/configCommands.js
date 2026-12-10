@@ -59,17 +59,21 @@ function aplicar(sub, args, saveConfig) {
   }
   // v0.52.0: o modelo de imagem (criar/editar imagem com IA) é separado do modelo do chat
   // v0.94.0: "auto" (o padrão) usa o melhor Nano Banana que a chave enxerga (src/modelosDeMidia.js)
+  // v0.96.0: também pelo apelido (nb3, "nano banana 3", pro, 2.1, 2, lite...: src/site/publico/imagem-nucleo.js)
   if (sub === 'set-image-model') {
-    const nome = typeof a[0] === 'string' ? a[0].trim() : '';
-    if (nome.toLowerCase() === 'auto') {
+    const escrito = a.filter((x) => typeof x === 'string').join(' ').trim();
+    const nome = require('./site/publico/imagem-nucleo').modeloDoApelido(escrito);
+    if (nome === 'auto') {
       saveConfig({ imageModel: '' });
-      return 'Modelo de imagem: automático (o melhor Nano Banana que a sua chave tiver: Nano Banana 3, Pro, 2.1, 2...).';
+      return 'Modelo de imagem: automático, o padrão (o Nano Banana 3 quando a sua chave tem; se não tiver, o melhor que ela tiver: Pro, 2.1, 2...). A confirmação de cada foto mostra qual vai.';
     }
-    // um modelo de IMAGEM: o nome do Google sempre tem "image" ou "banana" (um modelo de chat aqui só daria erro)
-    if (!/^[a-z0-9][a-z0-9._-]{2,80}$/i.test(nome) || !/image|banana/i.test(nome)) return 'Uso: gemini-code config set-image-model auto|NOME   (um modelo de imagem, com "image" ou "banana" no nome: gemini-nano-banana-3, gemini-3-pro-image...)';
+    // um modelo de IMAGEM do Google: o nome sempre tem "image" ou "banana" (um modelo de chat, ou o de outra empresa,
+    // aqui só daria erro depois de perguntar)
+    if (!nome) return 'Uso: gemini-code config set-image-model auto|nb3|pro|2.1|2|lite|NOME   (um modelo de imagem do Google: o apelido ou o nome, como gemini-nano-banana-3 ou gemini-3-pro-image)';
     saveConfig({ imageModel: nome });
     const info = require('./modelosDeMidia').infoDaImagem(nome);
-    return `Modelo de imagem: ${nome}${info ? ` (${info.nome})` : ''} (vale para criar e editar imagem com IA).`;
+    const padrao = info && info.id === 'gemini-nano-banana-3' ? ' É o padrão: o mesmo que "auto" escolhe quando a sua chave tem.' : ' O padrão é o Nano Banana 3: gemini-code config set-image-model auto.';
+    return `Modelo de imagem: ${nome}${info ? ` (${info.nome})` : ''} (vale para criar e editar imagem com IA).${padrao}`;
   }
   // v0.94.0: o tamanho e a qualidade da foto com IA (o modelo que não fizer o tamanho usa o maior que faz, com aviso)
   if (sub === 'set-imagem-tamanho') {

@@ -1,4 +1,4 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat)
 
 ## 1. A versão web: `gemini-code webapp`
 
@@ -37,7 +37,7 @@ vê a chave de ninguém.
 
 | Endereço | O que é | A IA lá (sem as ferramentas do celular) |
 | --- | --- | --- |
-| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo | a conversa |
+| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo | a conversa, e cria imagens com o Nano Banana 3 (v0.96.0: pergunta antes) |
 | `/estudo` | cartões com revisão espaçada, quiz, foco, progresso, plano | o tutor propõe cartões, e a página oferece "Guardar N cartões" |
 | `/xadrez` | jogar contra o motor, analisar, problemas | o professor recebe a posição e a análise do motor |
 | `/musica` | o estúdio: compor, tocar, gravar, efeitos | explica e sugere em texto (cifras, escalas, ritmos) |
@@ -49,7 +49,8 @@ vê a chave de ninguém.
   (`/api/conversa`, `/api/historico`, `/api/conversas/...`), e ele responde ali mesmo, conferindo o que cada página
   manda com os mesmos núcleos do celular (`contexto-nucleo.js`, `conversas-nucleo.js`, os das páginas). A única
   conexão que sai é com o Google: a CSP de cada página só deixa `generativelanguage.googleapis.com`.
-- **Cada página, sem ferramentas:**
+- **Cada página** (sem as ferramentas do celular; o chat tem uma só, a de criar imagem, explicada abaixo em "Criar
+  imagem no chat"):
   - **o tutor do estudo** escreve os cartões num bloco ` ```cartoes ` (um por linha, "pergunta ; resposta"); o núcleo
     do estudo confere, e a página mostra a oferta de guardar no lugar do bloco. Guardar é você quem faz;
   - **o professor de xadrez** recebe a partida refeita pelo motor (um lance ilegal é recusado antes da IA) e a análise
@@ -68,8 +69,8 @@ vê a chave de ninguém.
   motor, o estúdio, o treino e o design abrem e funcionam. Só a IA precisa da internet.
 - **Nunca dentro de outro site:** aberta dentro da página de outro site (um `iframe`), cada página fica coberta e sem
   toque, só com o link "Abrir direto". Vale também no GitHub Pages, que não manda o cabeçalho `frame-ancestors`.
-- **O limite, com honestidade:** o cofre (abaixo) cifra a chave, as conversas, os ajustes, os designs e o registro dos
-  treinos. O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
+- **O limite, com honestidade:** o cofre (abaixo) cifra a chave, as conversas, os ajustes, os designs, o registro dos
+  treinos e as imagens criadas no chat (v0.96.0). O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
   navegador sem a cifra do cofre, como no celular.
 
 ### Chave e senha (o cofre)
@@ -134,6 +135,49 @@ vê a chave de ninguém.
 - **Uma resposta longa** que bate no limite de tamanho continua sozinha de onde parou.
 - **Se mesmo assim parar**, o que já veio fica na tela (e na conversa guardada) e aparece o botão **Continuar de onde
   parou**.
+
+### Criar imagem no chat (v0.96.0)
+
+- **Peça no chat:** "cria uma imagem de um gato astronauta", "faz um logo com fundo transparente". A IA chama a
+  ferramenta `criar_imagem`, a única que ela tem aqui, com a descrição, o formato, o tamanho, o fundo e a qualidade.
+- **O modelo:** o Nano Banana 3. Quando a lista de modelos da sua chave não o tem, vai o melhor que ela tem (Pro, 2.1,
+  2...), e a pergunta avisa qual. A lista do Google é lida em páginas (até 5 de 1000 modelos), uma vez por dia.
+- **Antes de cada imagem, a página pergunta** com o modelo, o tamanho e o preço estimado no plano pago, por exemplo:
+
+  > Criar uma imagem com IA: "um gato astronauta"
+  > Nano Banana 3, 2K, 1:1 — cerca de US$ 0,05 no plano pago.
+
+  - **Permitir** cria. **Não permitir** não cria nada (a IA é avisada para não tentar de novo sem você pedir).
+  - **"sempre"** (em "Outra resposta") não pergunta de novo nesta página até esse preço: uma imagem mais cara pergunta
+    de novo.
+  - **Sem resposta em 2 minutos,** conta como "não".
+- **O tamanho:** o padrão é 2K e vai até 4K (uma 8K pesa demais para o navegador: vira 4K, com aviso). Os formatos são
+  os do terminal (quadrado, feed, stories, youtube, cinema, faixa ou uma proporção); o fundo transparente só no Nano
+  Banana 3; a qualidade máxima pensa mais e demora mais.
+- **A imagem aparece na conversa** com **Tela cheia** e **Baixar**, e volta quando você reabre a conversa (também
+  depois de recarregar).
+- **Cifrada neste navegador:** os bytes da imagem ficam no cofre, cifrados como a conversa (nunca o PNG aberto no
+  armazenamento). No máximo 40 imagens ou 200 MB: as mais antigas saem. Apagar a conversa apaga as imagens dela,
+  também a cópia que a página guarda na memória (as últimas 6, para a imagem aparecer na hora). Quando o navegador não
+  deixa guardar (sem espaço, ou o app trancou no meio), a imagem aparece assim mesmo, com o
+  aviso para baixar agora.
+- **Exportar** a conversa em Markdown lista cada imagem pelo nome do arquivo, `(imagem: imagem-20261210-101010.png)`.
+- **As regras do terminal valem aqui:**
+  - **troca de modelo** (com o modo contínuo ligado): quando o modelo não pode agora (a cota acabou, sem capacidade,
+    fora do ar), vai um reserva no mesmo tamanho, na mesma proporção e no mesmo fundo, sem custar mais, no máximo 3
+    modelos; o aviso ("O Nano Banana 3 não pôde agora (a cota do dia acabou): usei o Nano Banana 2.1...") só aparece
+    depois que o reserva fez a imagem;
+  - **nunca repete sozinho** um pedido que chegou ao Google e ficou sem resposta (5 minutos, a conexão caiu, Parar):
+    ele pode ter sido feito e cobrado, e a mensagem aponta os registros do Google AI Studio;
+  - **a chave** só vai no cabeçalho `x-goog-api-key`, só para `generativelanguage.googleapis.com`, sem
+    redirecionamento.
+- **Só no chat:** com o contexto de outra página (estudo, xadrez, música, treino, design), a IA continua sem
+  ferramentas. Numa resposta, a IA usa a ferramenta no máximo 4 vezes: o pedido seguinte vai sem ela, e a IA termina
+  em texto. Uma chamada que venha sem a ferramenta oferecida nunca roda.
+- **No plano grátis** o Google não libera os modelos de imagem: a recusa vem com o motivo (veja "Continuar depois de um
+  erro").
+- **O mesmo núcleo do terminal:** a tabela dos modelos, a pergunta, o pedido ao Google e a leitura da resposta são o
+  mesmo arquivo do celular (`imagem-nucleo.js`).
 
 ### Criar site (web)
 

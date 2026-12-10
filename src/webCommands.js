@@ -36,9 +36,10 @@ const PAGINAS_DO_SITE = Object.freeze({
   'musica.html': 'musica.html', 'treino.html': 'treino.html', 'design.html': 'design.html',
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa,
-// o cofre (web-base), o "servidor" no navegador (web-api) e a trava da senha do app (web-trava).
-const MOTOR = Object.freeze(['seguranca-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'web-nucleo.js',
-  'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'web-api.js', 'web-trava.js']);
+// o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do Node), o cofre (web-base), o "servidor" no navegador
+// (web-api) e a trava da senha do app (web-trava).
+const MOTOR = Object.freeze(['seguranca-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
+  'web-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'web-api.js', 'web-trava.js']);
 const DO_MOTOR_POR_PAGINA = Object.freeze({ 'treino.html': ['treino-web.js'] }); // o código do treino do celular (só nessa página)
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 const OUTROS = Object.freeze(['previa.html', 'previa.js']);
@@ -207,8 +208,10 @@ const LEIA_ME = `Gemini Code Web (v${VERSAO}) — o gemini-code para qualquer na
 "Melhorar o pedido", o modo Ultra e o ditado), o modo de estudo, o xadrez, o estúdio de música, o modo treino e o
 design. No menu do chat também ficam o criador de sites, a chave e os ajustes. O que precisa do celular (os arquivos,
 os comandos, o "Meu dia", as automações, a Bíblia, os aliados, mandar fotos) fica só no gemini-code do Termux.
-Aqui a IA não tem ferramentas: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro com a análise do
-motor, o treino, a música, o cartão do estudo, o quadro do design).
+Aqui a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
+com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design). No chat ela cria imagens com o
+Nano Banana 3 (ou o melhor modelo de imagem da chave): antes de cada uma, a página pergunta com o modelo, o tamanho e o
+preço; criar imagem só funciona no plano pago da chave do Gemini, e a imagem fica cifrada neste navegador.
 
 A chave: cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/apikey) em "Chave e senha", no menu do
 chat. Ela não aparece mais na tela, nem para o dono. Quem publica este site não vê a chave de ninguém: ele não tem

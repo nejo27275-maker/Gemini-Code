@@ -108,7 +108,7 @@ test('o modelo não pôde (cota, ocupado): o automático tenta o reserva do mesm
   const img = await gemini.generateImage({ prompt: 'um farol', avisar: (m) => avisos.push(m) });
   assert.equal(img.nomeDoModelo, 'Nano Banana 2.1', 'o Pro custaria mais: pulou');
   assert.deepEqual(pedidosDeImagem(pedidos).map((p) => p.url.match(/models\/([^:]+)/)[1]), ['gemini-nano-banana-3', 'gemini-nano-banana-2.1']);
-  assert.match(avisos[0], /O Nano Banana 3 não pôde agora \(sem-cota\): usei o Nano Banana 2\.1, no mesmo tamanho e sem custar mais\./);
+  assert.match(avisos[0], /O Nano Banana 3 não pôde agora \(sem cota na sua chave\): usei o Nano Banana 2\.1, no mesmo tamanho e sem custar mais\./);
   // com o modo contínuo desligado, não troca
   gravarConfig({ modoContinuo: false });
   require('../src/modelosDeMidia')._esquecer();
@@ -135,7 +135,7 @@ test('troca de modelo (0.95.0): o aviso só sai depois que o reserva deu a foto,
   // em 1K os três custam o mesmo: dois reservas
   const img = await gemini.generateImage({ prompt: 'um farol', tamanho: '1K', avisar: (m) => avisos.push(m) });
   assert.equal(img.nomeDoModelo, 'Nano Banana 2 Lite');
-  assert.deepEqual(avisos, ['O Nano Banana 3 e o Nano Banana 2.1 não puderam agora (sem-cota): usei o Nano Banana 2 Lite, no mesmo tamanho e sem custar mais.']);
+  assert.deepEqual(avisos, ['O Nano Banana 3 e o Nano Banana 2.1 não puderam agora (sem cota na sua chave): usei o Nano Banana 2 Lite, no mesmo tamanho e sem custar mais.']);
   // nenhum deu: nenhum "usei", e o erro diz quem foi tentado
   darNoTerceiro = false;
   avisos.length = 0;
@@ -232,13 +232,19 @@ test('cota de imagem zerada (limit: 0): a mensagem fala do modelo de IMAGEM, do 
   assert.match(cc.aplicar('set-image-model', ['AUTO'], (x) => salvos.push(x)), /automático/);
   assert.deepEqual(salvos.at(-1), { imageModel: '' });
   assert.match(cc.aplicar('set-image-model', ['gemini-nano-banana-3'], (x) => salvos.push(x)), /\(Nano Banana 3\)/);
+  // v0.96.0: pelo apelido (o padrão diz que é o padrão; outro diz como voltar ao padrão)
+  assert.match(cc.aplicar('set-image-model', ['nano', 'banana', '3'], (x) => salvos.push(x)), /^Modelo de imagem: gemini-nano-banana-3 \(Nano Banana 3\) .*É o padrão/);
+  assert.deepEqual(salvos.at(-1), { imageModel: 'gemini-nano-banana-3' });
+  assert.match(cc.aplicar('set-image-model', ['pro'], (x) => salvos.push(x)), /^Modelo de imagem: gemini-3-pro-image \(Nano Banana Pro\) .*O padrão é o Nano Banana 3: gemini-code config set-image-model auto\.$/);
+  assert.deepEqual(salvos.at(-1), { imageModel: 'gemini-3-pro-image' });
+  assert.match(cc.aplicar('set-image-model', ['NB3'], (x) => salvos.push(x)), /Nano Banana 3/);
   assert.match(cc.aplicar('set-imagem-tamanho', ['8k'], (x) => salvos.push(x)), /Tamanho da foto com IA: 8K/);
   assert.deepEqual(salvos.at(-1), { imagemTamanho: '8K' });
   assert.match(cc.aplicar('set-imagem-tamanho', ['max'], (x) => salvos.push(x)), /o maior que o modelo fizer/);
   assert.match(cc.aplicar('set-imagem-qualidade', ['máxima'], (x) => salvos.push(x)), /máxima/);
   assert.deepEqual(salvos.at(-1), { imagemQualidade: 'maxima' });
   const antes = salvos.length;
-  for (const ruim of [['16K'], [], [{ toString() { throw new Error('x'); } }], ['__proto__']]) {
+  for (const ruim of [['16K'], [], [{ toString() { throw new Error('x'); } }], ['__proto__'], ['gpt-image-1'], ['gemini-3.6-flash']]) {
     assert.match(cc.aplicar('set-imagem-tamanho', ruim, (x) => salvos.push(x)), /^Uso:/);
     assert.match(cc.aplicar('set-imagem-qualidade', ruim, (x) => salvos.push(x)), /^Uso:/);
     assert.match(cc.aplicar('set-image-model', ruim, (x) => salvos.push(x)), /^Uso:/);

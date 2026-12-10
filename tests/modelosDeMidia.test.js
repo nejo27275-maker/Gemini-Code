@@ -152,6 +152,32 @@ test('planejarImagem: a lista do Google lida uma vez por dia; sem lista, a tabel
   MM._esquecer();
 });
 
+test('planejarImagem (v0.96.0): o Nano Banana 3 é o padrão — a chave que não o lista ganha o aviso com o que vai no lugar; uma lista só de modelos de texto não conta como lida', async () => {
+  MM._esquecer();
+  const comNb3 = await MM.planejarImagem({}, {}, { listar: async () => [{ name: 'models/gemini-3.6-flash' }, { name: 'models/gemini-nano-banana-3' }] });
+  assert.equal(comNb3.modelo, 'gemini-nano-banana-3');
+  assert.equal(comNb3.tamanho, '2K');
+  assert.deepEqual(comNb3.avisos, []);
+  MM._esquecer();
+  const semNb3 = await MM.planejarImagem({}, { aspecto: '1:1' }, { listar: async () => [{ name: 'models/gemini-nano-banana-2.1' }] });
+  assert.equal(semNb3.modelo, 'gemini-nano-banana-2.1');
+  assert.deepEqual(semNb3.avisos, ['o Nano Banana 3 (o padrão) não aparece na lista de modelos da sua chave: vou usar o Nano Banana 2.1, o melhor que ela tem.']);
+  MM._esquecer();
+  let vezes = 0;
+  const soTexto = async () => { vezes++; return [{ name: 'models/gemini-3.6-flash' }]; };
+  const p1 = await MM.planejarImagem({}, {}, { listar: soTexto });
+  assert.equal(p1.modelo, 'gemini-nano-banana-3', 'sem nenhum modelo de imagem na lista: tenta o padrão');
+  assert.deepEqual(p1.avisos, [], 'e não avisa (essa lista não diz nada sobre imagem)');
+  await MM.planejarImagem({}, {}, { listar: soTexto });
+  assert.equal(vezes, 2, 'essa lista não fica guardada');
+  const naoLista = async () => { throw new Error('não deveria listar'); };
+  const fixo = await MM.planejarImagem({ imageModel: 'gemini-3-pro-image' }, {}, { listar: naoLista });
+  assert.deepEqual(fixo.avisos, ['modelo fixo na config (Nano Banana Pro); o padrão é o Nano Banana 3: gemini-code config set-image-model auto.']);
+  const fixoNb3 = await MM.planejarImagem({ imageModel: 'gemini-nano-banana-3' }, {}, { listar: naoLista });
+  assert.deepEqual(fixoNb3.avisos, [], 'fixo no padrão: nada a dizer');
+  MM._esquecer();
+});
+
 test('dinheiro, vídeo e música: o preço que a confirmação mostra', () => {
   assert.equal(MM.dinheiro(0.0504), 'US$ 0,05');
   assert.equal(MM.dinheiro(0.3402), 'US$ 0,34');

@@ -66,6 +66,79 @@ test('o histórico da API remove metadados internos como modelo sem alterar a co
   assert.deepEqual(W.limparHistorico(null), []);
 });
 
+test('as ferramentas do chat (v0.96.0): a chamada (com o id e a assinatura do pensamento) e o resultado vão como vieram, sem o cartão da imagem; sem ferramentas no pedido, viram texto; nunca junto do esquema JSON', () => {
+  const chamada = { functionCall: { name: 'criar_imagem', args: { descricao: 'um gato', formato: 'quadrado' }, id: 'c1' }, thoughtSignature: 'YXNzaW5h+/_-=' };
+  const resultado = { functionResponse: { name: 'criar_imagem', response: { resultado: 'Imagem criada e mostrada na conversa.' }, id: 'c1' }, midia: { id: 'img_00112233aabbccdd', nome: 'imagem-20261210-101010.png', tamanho: 1234 } };
+  const historico = [
+    { role: 'user', parts: [{ text: 'cria um gato' }] },
+    { role: 'model', parts: [{ text: 'Vou criar.' }, chamada] },
+    { role: 'user', parts: [resultado] },
+    { role: 'model', parts: [{ text: 'Pronto.' }] },
+  ];
+  const original = structuredClone(historico);
+  const DECL = { name: 'criar_imagem', description: 'x', parameters: { type: 'object', properties: {} } };
+  const com = W.montarPedido({ historico, ferramentas: [DECL] });
+  assert.deepEqual(com.tools, [{ functionDeclarations: [DECL] }]);
+  assert.deepEqual(com.contents, [
+    { role: 'user', parts: [{ text: 'cria um gato' }] },
+    { role: 'model', parts: [{ text: 'Vou criar.' }, { functionCall: { name: 'criar_imagem', args: { descricao: 'um gato', formato: 'quadrado' }, id: 'c1' }, thoughtSignature: 'YXNzaW5h+/_-=' }] },
+    { role: 'user', parts: [{ functionResponse: { name: 'criar_imagem', response: { resultado: 'Imagem criada e mostrada na conversa.' }, id: 'c1' } }] },
+    { role: 'model', parts: [{ text: 'Pronto.' }] },
+  ], 'o cartão da imagem (midia) fica só na conversa guardada');
+  assert.deepEqual(historico, original, 'a conversa guardada não muda');
+  // as outras páginas (sem ferramentas no pedido): a mesma conversa, com as ferramentas em texto (um pedido com uma
+  // chamada e sem ferramentas é um 400)
+  const sem = W.montarPedido({ historico });
+  assert.equal(sem.tools, undefined);
+  assert.deepEqual(sem.contents.slice(1, 3), [
+    { role: 'model', parts: [{ text: 'Vou criar.' }, { text: '[usei a ferramenta criar_imagem: "um gato"]' }] },
+    { role: 'user', parts: [{ text: '[resultado de criar_imagem: Imagem criada e mostrada na conversa.]' }] },
+  ]);
+  // o esquema JSON (o design) nunca vai com ferramentas
+  const esquema = { type: 'object', properties: { resposta: { type: 'string' } } };
+  const design = W.montarPedido({ historico, ferramentas: [DECL], esquema });
+  assert.equal(design.tools, undefined);
+  assert.equal(design.contents[1].parts[1].text, '[usei a ferramenta criar_imagem: "um gato"]');
+  assert.equal(W.montarPedido({ historico, ferramentas: [] }).tools, undefined, 'lista vazia: nenhuma ferramenta');
+  // o que não serve fica de fora: um nome inválido, argumentos grandes demais ou que não viram JSON, um id ou uma
+  // assinatura estranhos (a parte fica, sem eles), a chamada no papel da pessoa e o resultado no da IA
+  const ciclo = {};
+  ciclo.eu = ciclo;
+  const estranhos = W.limparHistorico([
+    { role: 'model', parts: [
+      { functionCall: { name: '../evil', args: {} } },
+      { functionCall: { name: 'criar_imagem', args: { descricao: 'x'.repeat(20000) } } },
+      { functionCall: { name: 'criar_imagem', args: ciclo } },
+      { functionCall: { name: 'criar_imagem', args: { a: 1 }, id: 'id com espaço' }, thoughtSignature: 'não é base64!' },
+      { functionResponse: { name: 'criar_imagem', response: { ok: 1 } } },
+    ] },
+    { role: 'user', parts: [{ functionCall: { name: 'criar_imagem', args: {} } }, { functionResponse: { name: 'criar_imagem', response: 'texto solto' } }] },
+  ]);
+  assert.deepEqual(estranhos, [{ role: 'model', parts: [{ functionCall: { name: 'criar_imagem', args: { a: 1 } } }] }]);
+  // o streaming: a chamada vem inteira num evento, junto do texto; o pensamento não é texto
+  const ev = { candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Vou criar.' }, chamada, { functionCall: { name: 'x y' } }] }, finishReason: 'STOP' }] };
+  assert.deepEqual(W.partesDoEvento(ev), { texto: 'Vou criar.', chamadas: [{ functionCall: chamada.functionCall, thoughtSignature: chamada.thoughtSignature }], fim: 'STOP', bloqueio: '' });
+});
+
+test('os modelos de imagem da chave (v0.96.0): para a foto escolher o Nano Banana 3 (ou o melhor que a chave tem), sem entrar na lista do chat', () => {
+  const e = W.escolherModelos([
+    modelo('gemini-3.6-flash'), modelo('gemini-3.6-pro'), modelo('gemini-nano-banana-3'), modelo('gemini-3-pro-image-preview'),
+    modelo('gemini-3.1-flash-image'), modelo('imagen-4.0-generate-001', { supportedGenerationMethods: ['predict'] }),
+    modelo('gemini-9-image', { supportedGenerationMethods: ['countTokens'] }), modelo('nano-banana-sem-gemini'), modelo('../gemini-image'),
+  ]);
+  assert.deepEqual(e.imagens, ['gemini-3-pro-image-preview', 'gemini-3.1-flash-image', 'gemini-nano-banana-3']);
+  assert.deepEqual(e.todos, ['gemini-3.6-flash', 'gemini-3.6-pro'], 'os de imagem não entram na lista do chat');
+  assert.equal(W.escolherModelos([]).imagens, null, 'lista vazia: não foi lida (a foto tenta a tabela, sem avisar)');
+  assert.equal(W.escolherModelos(null).imagens, null);
+  assert.deepEqual(W.escolherModelos([modelo('gemini-3.6-flash')]).imagens, [], 'lida, sem nenhum de imagem');
+  // um nome que não é texto (na resposta ou na lista guardada) é ignorado: antes, um objeto com toString estragado
+  // derrubava a lista inteira ("Cannot convert object to primitive value")
+  const hostis = [{ name: { toString: 1 } }, { name: { valueOf: 1, toString: 1 } }, { name: ['models/gemini-nano-banana-3'] }, { name: 42 }, null, 'gemini-3.6-flash'];
+  const comHostis = W.escolherModelos([...hostis, modelo('gemini-3.6-flash'), modelo('gemini-nano-banana-3')]);
+  assert.deepEqual([comHostis.todos, comHostis.imagens], [['gemini-3.6-flash'], ['gemini-nano-banana-3']]);
+  assert.deepEqual(W.escolherModelos(hostis).imagens, [], 'só hostis: lida, nenhum modelo');
+});
+
 test('o pedido: o normal deixa o modelo decidir; o ultra pensa no máximo e escreve até o limite; a segurança e o sistema vão junto', () => {
   const hist = [{ role: 'user', parts: [{ text: 'oi' }] }];
   const seg = [{ category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' }];
@@ -94,9 +167,10 @@ test('o streaming: \\r\\n partido entre pedaços, várias linhas de data, [DONE]
   const l = W.criarLeitorSSE();
   assert.deepEqual([...bruto].flatMap((c) => l.empurrar(c)).concat(l.fim()), esperado, 'letra por letra');
   // as partes de um evento: o pensamento fica de fora
-  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Olá' }, { inlineData: {} }, { text: '!' }] }, finishReason: 'STOP' }] }), { texto: 'Olá!', fim: 'STOP', bloqueio: '' });
-  assert.deepEqual(W.partesDoEvento({ promptFeedback: { blockReason: 'SAFETY' } }), { texto: '', fim: '', bloqueio: 'SAFETY' });
-  assert.deepEqual(W.partesDoEvento(null), { texto: '', fim: '', bloqueio: '' });
+  // v0.96.0: e as chamadas de ferramenta do evento (nenhuma aqui)
+  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Olá' }, { inlineData: {} }, { text: '!' }] }, finishReason: 'STOP' }] }), { texto: 'Olá!', chamadas: [], fim: 'STOP', bloqueio: '' });
+  assert.deepEqual(W.partesDoEvento({ promptFeedback: { blockReason: 'SAFETY' } }), { texto: '', chamadas: [], fim: '', bloqueio: 'SAFETY' });
+  assert.deepEqual(W.partesDoEvento(null), { texto: '', chamadas: [], fim: '', bloqueio: '' });
   assert.ok(W.FIM_BLOQUEADO.has('SAFETY') && !W.FIM_BLOQUEADO.has('STOP') && !W.FIM_BLOQUEADO.has('MAX_TOKENS'));
 });
 
@@ -197,6 +271,33 @@ test('o cofre: a chave só cifrada no armazenamento, a chave mestra não export�
   assert.deepEqual(await cofre.decifrar(reg), conversa);
   await cofre.apagarTudo();
   assert.equal(guardado.size, 0);
+});
+
+test('o cofre (v0.96.0): os bytes de uma imagem criada só cifrados (sem passar por JSON) e de volta iguais; mexidos ou com o app trancado, não abrem', async () => {
+  const guardado = new Map();
+  const cofre = cofreDeTeste(guardado);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Buffer.from('IHDR a foto da pessoa')]);
+  const reg = await cofre.cifrarBinario(png);
+  assert.equal(reg.cifrado, 3);
+  assert.equal(cofre.ehCifradoBinario(reg), true);
+  assert.equal(cofre.ehCifrado(reg), false, 'não é um registro de JSON');
+  assert.equal(cofre.ehCifradoBinario(await cofre.cifrar({ x: 1 })), false);
+  assert.equal(reg.iv.length, 12);
+  assert.ok(!bytesTem(reg, 'IHDR') && !bytesTem(reg, 'a foto da pessoa'), 'no armazenamento, só cifrados');
+  assert.deepEqual(new Uint8Array(await cofre.decifrarBinario(reg)), png);
+  await assert.rejects(cofre.cifrarBinario('texto'), TypeError);
+  await assert.rejects(cofre.cifrarBinario([0x89, 0x50]), TypeError);
+  // outro carregamento da página abre; um byte mexido não (a etiqueta do AES-GCM)
+  assert.deepEqual(new Uint8Array(await cofreDeTeste(guardado).decifrarBinario(reg)), png);
+  const mexido = { ...reg, dados: Uint8Array.from(reg.dados, (b, i) => (i === 5 ? b ^ 1 : b)) };
+  await assert.rejects(cofre.decifrarBinario(mexido));
+  // com a senha do app: a página recarregada está trancada (nada abre) até destrancar
+  await cofre.definirSenha('minha senha forte');
+  const trancado = cofreDeTeste(guardado);
+  await assert.rejects(trancado.decifrarBinario(reg), (e) => e.trancado === true);
+  await assert.rejects(trancado.cifrarBinario(png), (e) => e.trancado === true);
+  assert.equal(await trancado.destrancar('minha senha forte'), true);
+  assert.deepEqual(new Uint8Array(await trancado.decifrarBinario(reg)), png, 'a imagem de antes da senha continua abrindo');
 });
 
 test('a senha do app: sem ela nada abre (nem a chave, nem os dados); a errada não abre; trocar e tirar pedem a atual', async () => {
@@ -483,7 +584,10 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.match(leiaMe, /Quem publica este site não vê a\s+chave de ninguém/);
   assert.match(leiaMe, /Criptografado:/);
   assert.match(leiaMe, /raiz do domínio/);
-  assert.match(leiaMe, /Aqui a IA não tem ferramentas/);
+  assert.match(leiaMe, /Aqui a IA não mexe em arquivos nem no aparelho/);
+  // v0.96.0: o chat da versão web cria imagens (pergunta antes, com o modelo, o tamanho e o preço)
+  assert.match(leiaMe, /cria imagens com o\s+Nano Banana 3/);
+  assert.match(leiaMe, /pergunta com o modelo, o tamanho e o\s+preço/);
   // v0.74.0: hospedar de verdade — os cabeçalhos para Netlify/Cloudflare (a CSP com frame-ancestors só nas páginas; a
   // da prévia só nela, para uma não somar com a outra), o .nojekyll do GitHub Pages e a prévia com a CSP na meta.
   // v0.88.0: cada página pelos dois endereços (com e sem ".html")

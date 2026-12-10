@@ -14,6 +14,7 @@
   const MAX_CONVERSAS = 1000;
   const MAX_BYTES = 8 * 1024 * 1024;
   const MAX_TITULO = 80;
+  const MAX_MIDIAS_POR_RESPOSTA = 20; // v0.96.0: os cartões de mídia de uma resposta do agente (paraExibicao midiaDe)
   const AVISO_CORTE = '[...histórico do meio da conversa foi omitido para caber: as primeiras mensagens ficaram de fora]';
   // as respostas que pararam (as mesmas de src/agent.js: conferido em teste)
   const AVISO_INTERROMPIDO = '(interrompido por você)';
@@ -133,21 +134,32 @@
    * uma página, depois de uma das `marcas`) ficam de fora. Um turno com vários textos (antes e depois das ferramentas)
    * vira uma mensagem só, como aparece ao vivo. `ignorarParte` (uma RegExp): partes de texto que não aparecem (o
    * marcador de uma imagem já analisada, no celular). Uma resposta da versão web pode trazer `interrompido`/`erro` ao
-   * lado do texto (o que já tinha vindo fica na tela).
-   * @returns {{ quem: 'voce'|'agente'|'aviso', texto: string, melhorado?: string, ferramentas?: string[], interrompido?: true, erro?: true, encerrada?: true }[]}
+   * lado do texto (o que já tinha vindo fica na tela). v0.96.0: `midiaDe(parte)` (uma função) lê o cartão de mídia que
+   * vai ao lado de um resultado de ferramenta (a imagem que o criar_imagem da versão web fez): ele aparece na resposta
+   * do agente (no máximo MAX_MIDIAS_POR_RESPOSTA, sem repetir o id), como ao vivo.
+   * @returns {{ quem: 'voce'|'agente'|'aviso', texto: string, melhorado?: string, ferramentas?: string[], midias?: object[], interrompido?: true, erro?: true, encerrada?: true }[]}
    */
-  function paraExibicao(historico, { max = 200, filtrar = false, marcas = [], ignorarParte = null } = {}) {
+  function paraExibicao(historico, { max = 200, filtrar = false, marcas = [], ignorarParte = null, midiaDe = null } = {}) {
     const out = [];
     let agente = null;
     const fecharAgente = () => {
-      if (agente && (agente.texto || agente.ferramentas.length || agente.interrompido || agente.erro || agente.encerrada)) out.push(agente);
+      if (agente && (agente.texto || agente.ferramentas.length || agente.midias.length || agente.interrompido || agente.erro || agente.encerrada)) out.push(agente);
       agente = null;
     };
     for (const m of Array.isArray(historico) ? historico : []) {
       if (!m || !Array.isArray(m.parts)) continue;
       const textos = m.parts.filter((p) => p && typeof p.text === 'string' && !p.thought && !(ignorarParte && ignorarParte.test(p.text))).map((p) => p.text);
       if (m.role === 'user') {
-        if (m.parts.some((p) => p && p.functionResponse)) continue; // resultado de ferramenta: não é fala de ninguém
+        if (m.parts.some((p) => p && p.functionResponse)) {
+          // resultado de ferramenta: não é fala de ninguém (v0.96.0: a imagem que ele trouxe vai para a resposta do agente)
+          if (typeof midiaDe === 'function' && agente) {
+            for (const p of m.parts) {
+              const x = p && p.functionResponse ? midiaDe(p) : null;
+              if (x && typeof x.id === 'string' && agente.midias.length < MAX_MIDIAS_POR_RESPOSTA && !agente.midias.some((y) => y.id === x.id)) agente.midias.push(x);
+            }
+          }
+          continue;
+        }
         const t = textos.join('\n');
         if (!t.trim() || NAO_E_FALA.some((x) => t.startsWith(x))) continue;
         fecharAgente();
@@ -158,7 +170,7 @@
         const { original, melhorado } = Mel.separar(cortes.length ? t.slice(0, Math.min(...cortes)) : t);
         out.push({ quem: 'voce', texto: original, ...(melhorado ? { melhorado } : {}) });
       } else if (m.role === 'model') {
-        if (!agente) agente = { quem: 'agente', texto: '', ferramentas: [] };
+        if (!agente) agente = { quem: 'agente', texto: '', ferramentas: [], midias: [] };
         for (const p of m.parts) {
           const nome = p && p.functionCall && p.functionCall.name;
           if (comoTexto(nome) && agente.ferramentas.length < 20 && !agente.ferramentas.includes(comoTexto(nome).slice(0, 80))) agente.ferramentas.push(comoTexto(nome).slice(0, 80));
@@ -179,6 +191,7 @@
       const limpo = semControlesInvisiveis(x.texto).slice(0, 50000);
       const y = { ...x, texto: filtrar && x.quem === 'agente' ? Seg.filtrarPalavroes(limpo) : limpo };
       if (y.quem === 'agente' && !y.ferramentas.length) delete y.ferramentas;
+      if (y.quem === 'agente' && !y.midias.length) delete y.midias;
       if (y.melhorado) y.melhorado = semControlesInvisiveis(y.melhorado).slice(0, 4000);
       return y;
     });
@@ -189,7 +202,12 @@
     const linhas = [`# ${conversa.titulo}`, '', `_${new Date(conversa.criadaEm).toLocaleString('pt-BR')}${conversa.aliado ? ` · com o aliado ${conversa.aliado}` : ''}_`, ''];
     for (const m of mensagens) {
       if (m.quem === 'voce') linhas.push('## Você', '', m.texto, '', ...(m.melhorado ? [`> Pedido melhorado: ${String(m.melhorado).replace(/\n/g, '\n> ')}`, ''] : []));
-      else if (m.quem === 'agente') linhas.push('## Gemini Code', '', m.texto || '(usou ferramentas)', '');
+      else if (m.quem === 'agente') {
+        // v0.96.0: as imagens da resposta (o nome do arquivo; os bytes ficam onde estão)
+        const midias = (Array.isArray(m.midias) ? m.midias : []).map((x) => limpar(x && x.nome, 120)).filter(Boolean).map((n) => `(imagem: ${n})`);
+        const corpo = m.texto || (midias.length ? '' : '(usou ferramentas)');
+        linhas.push('## Gemini Code', '', ...(corpo ? [corpo, ''] : []), ...midias.flatMap((x) => [x, '']));
+      }
       else linhas.push(`> ${m.texto}`, '');
     }
     return `${linhas.join('\n').trim()}\n`;
@@ -202,7 +220,7 @@
   }
 
   return Object.freeze({
-    ID_OK, MAX_CONVERSAS, MAX_BYTES, MAX_TITULO, AVISO_CORTE, AVISO_INTERROMPIDO, AVISO_ERRO,
+    ID_OK, MAX_CONVERSAS, MAX_BYTES, MAX_TITULO, MAX_MIDIAS_POR_RESPOSTA, AVISO_CORTE, AVISO_INTERROMPIDO, AVISO_ERRO,
     semControlesInvisiveis, limpar, semAcento, tituloDe, historicoOk, falasDaPessoa, bytesDe, encurtar, validar, entradaDe,
     filtrarLista, podar, paraExibicao, paraMarkdown, novoId,
   });

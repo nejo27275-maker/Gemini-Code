@@ -38,6 +38,9 @@ test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const CHAVE = `AIza${'Ab1_-'.repeat(7)}`;
 const CHAVE_RUIM = `AIza${'R'.repeat(35)}`;
+// v0.96.0: as imagens que o Nano Banana "faz" (PNGs de verdade): a final e um rascunho do pensamento, que não é o resultado
+const PNG_DA_IA = require('../src/site/icones').icone(48);
+const PNG_RASCUNHO = require('../src/site/icones').icone(16);
 const COLETOR = 'window.__erros = []; addEventListener("error", (e) => __erros.push(String(e.message))); addEventListener("unhandledrejection", (e) => __erros.push(String((e.reason && e.reason.message) || e.reason)));';
 // o Gemini de mentira: a lista de modelos e as respostas da fila (__respostas), em pedaços (um por leitura). A fila vive
 // no sessionStorage da aba: ela passa de uma página para a outra, como a conversa.
@@ -58,10 +61,26 @@ window.fetch = async (url, init = {}) => {
   const json = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
   if (u.includes('/models?')) {
     if (chave === ${JSON.stringify(CHAVE_RUIM)}) return json(400, { error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } });
+    // v0.96.0: os de imagem também (uma chave de verdade lista todos); eles nunca entram na lista do chat
     return json(200, { models: [
       { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 65536 },
       { name: 'models/gemini-3.6-pro', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 65536 },
+      { name: 'models/gemini-nano-banana-3', supportedGenerationMethods: ['generateContent', 'countTokens'], outputTokenLimit: 32768 },
+      { name: 'models/gemini-nano-banana-2.1', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 32768 },
+      { name: 'models/gemini-3.1-flash-image', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 32768 },
     ] });
+  }
+  // v0.96.0: a foto (generateContent num modelo de imagem), da fila __imagens; vazia, o rascunho do pensamento, um texto e
+  // a imagem final
+  if (u.includes(':generateContent') && /banana|-image/.test(u)) {
+    const im = fila('__imagens').tirar() || {};
+    if (im.status) return json(im.status, im.corpo || {});
+    if (im.texto) return json(200, { candidates: [{ content: { parts: [{ text: im.texto }] }, finishReason: 'STOP' }] });
+    return json(200, { candidates: [{ content: { parts: [
+      { inlineData: { mimeType: 'image/png', data: ${JSON.stringify(PNG_RASCUNHO.toString('base64'))} }, thought: true },
+      { text: 'Aqui está a imagem.' },
+      { inlineData: { mimeType: 'image/png', data: ${JSON.stringify(PNG_DA_IA.toString('base64'))} } },
+    ] }, finishReason: 'STOP' }] });
   }
   // o "Melhorar o pedido" (generateContent, sem streaming) usa a fila __melhoras (vazia, ele não melhora nada)
   if (u.includes(':generateContent')) {
@@ -91,7 +110,8 @@ window.fetch = async (url, init = {}) => {
   const ev = (o) => enc.encode('data: ' + JSON.stringify(o) + '\\r\\n\\r\\n');
   let i = 0;
   return new Response(new ReadableStream({ pull(c) {
-    if (i < r.sse.length) { c.enqueue(ev({ candidates: [{ content: { parts: [{ text: r.sse[i++] }] } }] })); return; }
+    // um pedaço é um texto ou, v0.96.0, { partes } (uma chamada de ferramenta, como o Gemini manda: inteira, num pedaço)
+    if (i < r.sse.length) { const x = r.sse[i++]; c.enqueue(ev({ candidates: [{ content: { parts: typeof x === 'string' ? [{ text: x }] : x.partes } }] })); return; }
     if (r.cortar) { c.error(new TypeError('network error')); return; }
     c.enqueue(ev({ candidates: [{ content: { parts: [] }, finishReason: r.fim || 'STOP' }] })); c.close();
   } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
@@ -810,5 +830,216 @@ test('Gemini Code Web no navegador: "Avaliar de novo com as mudanças" — o di�
   // uma conversa nova: o botão some com o veredito
   await clicar(nav, 'btn-nova');
   await esperar(nav, '!document.querySelector(".conselho-de-novo")');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+// v0.96.0: criar imagem no chat da versão web. A IA chama criar_imagem; antes de qualquer pedido de imagem, a página
+// pergunta (o cartão de permissão do chat) com o modelo, o tamanho e o preço; o Nano Banana 3 faz a foto (aqui, um PNG de
+// verdade, com um rascunho do pensamento antes, que não é o resultado); ela aparece com o Baixar, fica cifrada neste
+// navegador e volta ao recarregar; a IA recebe o resultado com o id da chamada (sem os bytes); "Não permitir" não pede
+// nada; "sempre" vale até aquele preço; sem cota no Nano Banana 3, o reserva do mesmo tamanho e preço faz, e o aviso vem
+// depois; sem espaço para guardar, ela aparece da memória da página e o aviso pede para baixar; apagar a conversa apaga as
+// imagens dela (as guardadas e a cópia da memória); numa resposta, no máximo 4 rodadas de ferramenta
+test('Gemini Code Web no navegador: criar imagem no chat — o Nano Banana 3 pergunta antes (modelo, tamanho e preço), a imagem aparece e volta ao recarregar (cifrada), "Não permitir" não cria, "sempre" vale até o preço, a reserva só avisa depois de fazer, sem espaço ela aparece e pede para baixar, apagar a conversa apaga as imagens (também a da memória) e no máximo 4 rodadas de ferramenta', { skip: pular, timeout: 300000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
+  await js(nav, 'if (document.getElementById("melhorar").checked) document.getElementById("melhorar").click()'); // um pedido a menos por fala
+  await ir(nav, `${base}/`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+
+  const ASSINATURA = 'YXNzaW5hdHVyYS1kby1wZW5zYW1lbnRv';
+  const chamada = (id, args) => ({ partes: [{ functionCall: { name: 'criar_imagem', args, id }, thoughtSignature: ASSINATURA }] });
+  const deImagem = async (desde) => (await pedidos(nav)).slice(desde).filter((p) => p.url.includes(':generateContent') && /banana|-image/.test(p.url));
+  const filaDeImagens = (...itens) => js(nav, `sessionStorage.setItem('__imagens', JSON.stringify(${JSON.stringify(itens)}))`);
+  const mandar = (t) => js(nav, `document.getElementById('texto').value = ${JSON.stringify(t)}; document.getElementById('form').requestSubmit()`);
+  const CARTAO_ABERTO = 'Boolean(document.querySelector(".msg-pergunta .cartao-botoes"))';
+  const textoDoCartao = () => js(nav, '[...document.querySelectorAll(".msg-pergunta .cartao-texto")].at(-1).textContent');
+  const tocar = (rotulo) => js(nav, `[...document.querySelectorAll(".msg-pergunta .cartao-botoes button")].find((b) => b.textContent === ${JSON.stringify(rotulo)}).click()`);
+  const IMAGENS_PRONTAS = (n) => `(() => { const i = [...document.querySelectorAll(".msg-agente figure.midia-imagem img")]; return i.length === ${n} && i.every((x) => x.complete && x.naturalWidth > 0); })()`;
+  const naTela = () => js(nav, '[...document.querySelectorAll(".msg-agente figure.midia-imagem")].map((f) => ({ nome: f.querySelector(".midia-nome").textContent, largura: f.querySelector("img").naturalWidth, baixar: f.querySelector("a.midia-baixar") ? f.querySelector("a.midia-baixar").getAttribute("download") : null }))');
+  const chavesDosDados = () => js(nav, 'new Promise((ok) => { const r = indexedDB.open("gemini-code-web", 1); r.onsuccess = () => { const q = r.result.transaction("dados", "readonly").objectStore("dados").getAllKeys(); q.onsuccess = () => ok(q.result.map(String).sort()); }; })');
+  const imagensGuardadas = async () => (await chavesDosDados()).filter((k) => k.startsWith('imagem:'));
+
+  // 1) a IA chama criar_imagem: o cartão diz o modelo (o Nano Banana 3, o padrão), o tamanho e o preço, e nenhum pedido
+  // de imagem sai antes de a pessoa permitir
+  let antes = (await pedidos(nav)).length;
+  const DESCRICAO = 'um gato astronauta flutuando perto da Lua, em aquarela, com "Miau" escrito no capacete';
+  await fila(nav, { sse: ['Vou criar a imagem.', chamada('c1', { descricao: DESCRICAO, formato: 'quadrado' })] }, { sse: ['Pronto: o gato astronauta ', 'ficou lindo!'] });
+  await mandar('cria uma imagem de um gato astronauta');
+  await esperar(nav, CARTAO_ABERTO, 30000);
+  const pergunta = await textoDoCartao();
+  assert.ok(pergunta.startsWith(`Criar uma imagem com IA: "${DESCRICAO}"\nNano Banana 3, 2K, 1:1 — cerca de US$ 0,05 no plano pago.\n`), pergunta);
+  assert.match(pergunta, /criar imagem só funciona no plano pago/);
+  assert.equal((await deImagem(antes)).length, 0, 'nenhuma imagem pedida antes de a pessoa permitir');
+  let ps = await streams(nav, antes);
+  assert.equal(ps.length, 1);
+  assert.deepEqual(ps[0].corpo.tools.flatMap((x) => x.functionDeclarations.map((f) => f.name)), ['criar_imagem'], 'a única ferramenta do chat');
+  assert.match(ps[0].corpo.systemInstruction.parts[0].text, /criar_imagem/);
+  assert.equal((await respostas(nav)).at(-1), 'Vou criar a imagem.', 'o que a IA escreveu antes fica acima do cartão');
+  await tocar('Permitir');
+  await esperar(nav, PRONTO, 60000);
+
+  // a foto: um pedido só, ao Nano Banana 3, com a chave no cabeçalho (nunca na URL), 2K e 1:1, só com a descrição
+  const im = await deImagem(antes);
+  assert.equal(im.length, 1);
+  assert.equal(im[0].url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent');
+  assert.equal(im[0].chave, CHAVE);
+  assert.deepEqual(im[0].corpo, { contents: [{ role: 'user', parts: [{ text: DESCRICAO }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: '2K' } } });
+  // a IA recebe a chamada como veio (com a assinatura do pensamento) e o resultado com o id dela, sem a imagem
+  ps = await streams(nav, antes);
+  assert.equal(ps.length, 2);
+  const [doModelo, resultado] = ps[1].corpo.contents.slice(-2);
+  assert.deepEqual(doModelo, { role: 'model', parts: [{ text: 'Vou criar a imagem.' }, { functionCall: { name: 'criar_imagem', args: { descricao: DESCRICAO, formato: 'quadrado' }, id: 'c1' }, thoughtSignature: ASSINATURA }] });
+  assert.equal(resultado.role, 'user');
+  assert.equal(resultado.parts.length, 1);
+  assert.deepEqual(Object.keys(resultado.parts[0]), ['functionResponse'], 'o cartão da imagem (o campo midia) não vai para o Google');
+  assert.deepEqual(resultado.parts[0].functionResponse, { name: 'criar_imagem', response: { resultado: 'Imagem criada e mostrada na conversa (Nano Banana 3, 2K, 1:1).' }, id: 'c1' });
+  // na tela: a imagem final (48 px; o rascunho do pensamento tem 16), com o Baixar, e a resposta depois dela
+  await esperar(nav, IMAGENS_PRONTAS(1), 20000);
+  const [primeira] = await naTela();
+  assert.match(primeira.nome, /^imagem-\d{8}-\d{6}\.png$/);
+  assert.deepEqual(primeira, { nome: primeira.nome, largura: 48, baixar: primeira.nome });
+  assert.equal((await respostas(nav)).at(-1), 'Pronto: o gato astronauta ficou lindo!');
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-pergunta .cartao-estado")].at(-1).textContent'), 'Você permitiu.');
+  // guardada só cifrada: os bytes (cifrado 3) e o índice (cifrado 2)
+  let guardadas = await imagensGuardadas();
+  assert.equal(guardadas.length, 1);
+  const bytes = await lerLoja(nav, 'dados', guardadas[0]);
+  assert.equal(bytes.cifrado, 3);
+  assert.equal(bytes.claro.includes('IHDR'), false, 'nada do PNG em claro');
+  assert.equal((await lerLoja(nav, 'dados', 'imagens')).cifrado, 2);
+
+  // 2) recarregando, a imagem volta (do armazenamento cifrado), no mesmo lugar da conversa
+  await recarregar(nav);
+  await esperar(nav, IMAGENS_PRONTAS(1), 20000);
+  assert.deepEqual(await naTela(), [primeira]);
+  assert.match((await respostas(nav)).at(-1), /Pronto: o gato astronauta ficou lindo!$/);
+
+  // 3) "Não permitir": nenhum pedido de imagem; a IA fica sabendo (com o id da chamada) e responde
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: [chamada('c2', { descricao: 'um cachorro surfista numa onda gigante', formato: 'stories', tamanho: '4K' })] }, { sse: ['Tudo bem, não criei.'] });
+  await mandar('agora um cachorro surfista em 4K para os stories');
+  await esperar(nav, CARTAO_ABERTO, 30000);
+  assert.match(await textoDoCartao(), /\nNano Banana 3, 4K, 9:16 — cerca de US\$ 0,11 no plano pago\.\n/);
+  await tocar('Não permitir');
+  await esperar(nav, PRONTO, 60000);
+  assert.equal((await deImagem(antes)).length, 0, 'não permitido: nenhuma imagem pedida (nem cobrada)');
+  ps = await streams(nav, antes);
+  assert.equal(ps.length, 2);
+  assert.equal(ps[1].corpo.contents.at(-1).parts[0].functionResponse.id, 'c2');
+  assert.match(ps[1].corpo.contents.at(-1).parts[0].functionResponse.response.erro, /A pessoa não permitiu criar a imagem/);
+  assert.equal((await respostas(nav)).at(-1), 'Tudo bem, não criei.');
+  assert.equal((await naTela()).length, 1);
+
+  // 4) "sempre" (pela "Outra resposta"), e o Nano Banana 3 sem a cota do dia: o Nano Banana 2.1 (o mesmo tamanho, a mesma
+  // proporção e o mesmo preço) faz, e o aviso vem só depois da foto
+  antes = (await pedidos(nav)).length;
+  await filaDeImagens({ status: 429, corpo: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_paid_tier_requests, limit: 250, model: gemini-nano-banana-3', details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel', quotaValue: '250' }] }] } } });
+  await fila(nav, { sse: [chamada('c3', { descricao: 'um farol ao pôr do sol', formato: 'quadrado' })] }, { sse: ['Fiz o farol.'] });
+  await mandar('e um farol ao pôr do sol');
+  await esperar(nav, CARTAO_ABERTO, 30000);
+  await js(nav, '(() => { const f = [...document.querySelectorAll(".msg-pergunta .cartao-outra")].at(-1); f.querySelector("input").value = "sempre"; f.requestSubmit(); })()');
+  await esperar(nav, PRONTO, 60000);
+  assert.deepEqual((await deImagem(antes)).map((p) => [p.url.match(/models\/([^:]+):/)[1], p.corpo.generationConfig.imageConfig]), [
+    ['gemini-nano-banana-3', { aspectRatio: '1:1', imageSize: '2K' }],
+    ['gemini-nano-banana-2.1', { aspectRatio: '1:1', imageSize: '2K' }],
+  ]);
+  assert.equal((await alertas(nav)).at(-1), 'O Nano Banana 3 não pôde agora (a cota do dia acabou): usei o Nano Banana 2.1, no mesmo tamanho e sem custar mais.');
+  await esperar(nav, IMAGENS_PRONTAS(2), 20000);
+  ps = await streams(nav, antes);
+  assert.match(ps[1].corpo.contents.at(-1).parts[0].functionResponse.response.resultado, /^Imagem criada e mostrada na conversa \(Nano Banana 2\.1, 2K, 1:1\)\. Aviso: O Nano Banana 3 não pôde agora/);
+  assert.equal((await respostas(nav)).at(-1), 'Fiz o farol.');
+
+  // 5) depois do "sempre", uma imagem até aquele preço não pergunta de novo (uma 1K custa menos); a resposta vazia depois
+  // da ferramenta vira o que aconteceu
+  const cartoes = await js(nav, 'document.querySelectorAll(".msg-pergunta").length');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Mais uma, menor.', chamada('c4', { descricao: 'um ícone de foguete', formato: 'quadrado', tamanho: '1K' })] }, { sse: [] });
+  await mandar('e um ícone de foguete pequeno');
+  await esperar(nav, PRONTO, 60000);
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-pergunta").length'), cartoes, 'até o preço do "sempre", não pergunta');
+  assert.deepEqual((await deImagem(antes)).map((p) => p.corpo.generationConfig.imageConfig), [{ aspectRatio: '1:1', imageSize: '1K' }]);
+  await esperar(nav, IMAGENS_PRONTAS(3), 20000);
+  assert.equal((await respostas(nav)).at(-1), 'Mais uma, menor.\n\nPronto: a imagem está aí em cima.');
+  guardadas = await imagensGuardadas();
+  assert.equal(guardadas.length, 3);
+
+  // 5b) o navegador não deixou guardar (sem espaço): a imagem aparece assim mesmo (da memória da página), o aviso pede para
+  // baixar agora, e a IA fica sabendo
+  await js(nav, 'window.__guardarBinario = GeminiWebBase.dados.guardarBinario; GeminiWebBase.dados.guardarBinario = () => Promise.reject(new DOMException("cheio", "QuotaExceededError"))');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: [chamada('c5', { descricao: 'uma xícara de café fumegante', formato: 'quadrado' })] }, { sse: ['Fiz o café.'] });
+  await mandar('e uma xícara de café');
+  await esperar(nav, PRONTO, 60000);
+  await js(nav, 'GeminiWebBase.dados.guardarBinario = window.__guardarBinario');
+  assert.equal((await deImagem(antes)).length, 1);
+  assert.equal((await alertas(nav)).at(-1), 'A imagem não ficou guardada neste navegador (sem espaço, ou o app trancou): baixe agora pelo botão Baixar.');
+  await esperar(nav, IMAGENS_PRONTAS(4), 20000);
+  ps = await streams(nav, antes);
+  assert.match(ps[1].corpo.contents.at(-1).parts[0].functionResponse.response.resultado, /Ela não ficou guardada neste navegador: a pessoa precisa baixar agora\.$/);
+  assert.equal((await respostas(nav)).at(-1), 'Fiz o café.');
+  assert.equal((await imagensGuardadas()).length, 3, 'nada novo guardado');
+
+  // 6) o menu da conversa (na lista do lado): exportar leva as imagens pelo nome; apagar (o navegador confirma) apaga as
+  // imagens dela, e cancelar não apaga nada
+  await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
+  const menu = async (acao) => {
+    await js(nav, 'document.querySelector("#lista-conversas .item-conversa .menu-conversa").click()');
+    await esperar(nav, 'document.getElementById("dlg-conversa").open');
+    await js(nav, `document.querySelector('#dlg-conversa button[value="${acao}"]').click()`);
+    await esperar(nav, '!document.getElementById("dlg-conversa").open');
+  };
+  await js(nav, 'window.__md = null; const criarUrl = URL.createObjectURL; URL.createObjectURL = (b) => { if (b && /markdown/.test(b.type)) b.text().then((t) => { window.__md = t; }); return criarUrl.call(URL, b); }');
+  await menu('exportar');
+  await esperar(nav, 'typeof window.__md === "string"');
+  const md = await js(nav, 'window.__md');
+  assert.equal((md.match(/^\(imagem: imagem-\d{8}-\d{6}\.png\)$/gm) || []).length, 4, md);
+  assert.ok(md.includes(`(imagem: ${primeira.nome})`));
+  assert.doesNotMatch(md, /iVBORw0KGgo|functionCall|thoughtSignature/, 'nem os bytes, nem as chamadas');
+  await js(nav, 'window.confirm = () => false');
+  await menu('apagar');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await js(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length'), 1, 'cancelado: a conversa fica');
+  assert.equal((await imagensGuardadas()).length, 3, 'cancelado: as imagens ficam');
+  // até apagar a conversa, as imagens dela servem pela /api/midia; depois, nenhuma (nem a cópia da memória da página,
+  // também a da imagem que não ficou guardada)
+  const ids = await js(nav, 'GeminiWebApi.pedir("/api/historico", {}).then((r) => r.json()).then((h) => h.mensagens.flatMap((m) => (m.midias || []).map((x) => x.id)))');
+  assert.equal(ids.length, 4);
+  const idsGuardados = (await imagensGuardadas()).map((k) => k.slice('imagem:'.length));
+  assert.equal(idsGuardados.length, 3);
+  assert.ok(idsGuardados.every((id) => ids.includes(id)));
+  assert.equal(ids.filter((id) => !idsGuardados.includes(id)).length, 1, 'uma só na memória da página');
+  const statusDa = (id) => js(nav, `GeminiWebApi.pedir("/api/midia", { id: ${JSON.stringify(id)} }).then((r) => r.status)`);
+  for (const id of ids) assert.equal(await statusDa(id), 200, id);
+  await js(nav, 'window.confirm = () => true');
+  await menu('apagar');
+  await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 0');
+  await esperar(nav, '!document.querySelector(".msg-agente figure.midia-imagem")');
+  const fim = Date.now() + 10000;
+  while ((await imagensGuardadas()).length && Date.now() < fim) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(await imagensGuardadas(), [], 'as imagens da conversa apagada saem do armazenamento');
+  for (const id of ids) assert.equal(await statusDa(id), 404, `${id} depois de apagar a conversa`);
+
+  // 7) numa resposta, no máximo 4 rodadas de ferramenta: o quinto pedido vai sem ela (as chamadas e os resultados
+  // anteriores viram texto), e uma chamada que venha mesmo assim não roda. Até o preço do "sempre", sem cartão
+  antes = (await pedidos(nav)).length;
+  await fila(nav, ...[1, 2, 3, 4, 5].map((n) => ({ sse: [chamada(`r${n}`, { descricao: `uma estrela número ${n}`, formato: 'quadrado' })] })));
+  await mandar('cria estrelas sem parar');
+  await esperar(nav, PRONTO, 90000);
+  assert.equal((await deImagem(antes)).length, 4, 'quatro imagens, nunca a quinta');
+  ps = await streams(nav, antes);
+  assert.equal(ps.length, 5);
+  assert.ok(ps.slice(0, 4).every((p) => Array.isArray(p.corpo.tools)), 'os quatro primeiros com a ferramenta');
+  assert.equal(ps[4].corpo.tools, undefined, 'o quinto sem ferramenta');
+  const partes = ps[4].corpo.contents.flatMap((c) => c.parts);
+  assert.ok(partes.every((x) => Object.keys(x).join() === 'text'), 'sem ferramenta, nenhuma chamada nem resultado vai como tal');
+  assert.ok(partes.some((x) => x.text === '[usei a ferramenta criar_imagem: "uma estrela número 4"]'));
+  assert.ok(partes.some((x) => x.text === '[resultado de criar_imagem: Imagem criada e mostrada na conversa (Nano Banana 3, 2K, 1:1).]'));
+  await esperar(nav, IMAGENS_PRONTAS(4), 20000);
+  assert.equal((await respostas(nav)).at(-1), 'Pronto: as imagens estão aí em cima.');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-pergunta").length'), 0, 'até o preço do "sempre", sem cartão');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

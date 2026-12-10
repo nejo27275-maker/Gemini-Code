@@ -5,13 +5,17 @@
  * chave da pessoa (web-base.js).
  *  - As conversas guardadas, os designs e o registro dos treinos ficam cifrados pelo cofre (web-base.js "dados"). A
  *    conversa aberta é da aba (sessionStorage): passar do chat para o xadrez continua a mesma conversa, como no celular.
- *  - A IA daqui não tem ferramentas (nada de arquivos, comandos ou aparelho). O que cada página manda junto da pergunta
+ *  - A IA daqui não mexe em arquivos, comandos ou aparelho. O que cada página manda junto da pergunta
  *    vai conferido pelos mesmos núcleos do servidor (contexto-nucleo.js) e termina com o que a IA pode fazer aqui: o
  *    xadrez leva a análise do motor (o mesmo da página, num Worker: a IA nunca afirma um lance sem ele), o estudo pede
  *    os cartões num bloco que a página oferece guardar, e o design recebe as mudanças em JSON, conferidas
  *    (design-nucleo.js) antes de gravar.
- *  - O que só existe no celular (as confirmações, o cofre de segredos, os aliados, mandar arquivos, ouvir pelo
- *    aparelho, a Bíblia, as automações) responde 404 com o motivo.
+ *  - v0.96.0: o chat (sem o contexto de outra página) tem uma ferramenta, criar_imagem (o Nano Banana 3, ou o melhor
+ *    modelo de imagem da chave, pelo núcleo imagem-nucleo.js, o mesmo do Node). Antes de cada imagem a página pergunta
+ *    com o modelo, o tamanho e o preço (o cartão de permissão do chat, respondido por /api/confirmar); a imagem fica
+ *    cifrada pelo cofre e aparece pelo /api/midia, também depois de recarregar.
+ *  - O que só existe no celular (o cofre de segredos, os aliados, mandar arquivos, ouvir pelo aparelho, a Bíblia, as
+ *    automações) responde 404 com o motivo.
  *  - v0.89.0: o Conselho (o botão 👥 do chat) roda aqui também, com o mesmo núcleo do celular (conselho-nucleo.js):
  *    cinco pedidos ao Gemini (um por conselheiro, sem um ver o outro) e o do relator; a nota e o veredito saem do núcleo.
  * Sem lookbehind e sem nada de fora: roda em qualquer navegador que abre a versão web. */
@@ -25,6 +29,7 @@
   const C = window.GeminiConversas;
   const CTX = window.GeminiContexto;
   if (!B || !Seg || !Mel || !C || !CTX) return; // sem o motor, comum.js segue no modo do celular (e avisa que não há servidor)
+  const I = window.GeminiImagem; // v0.96.0: o núcleo da foto (sem ele, o chat segue sem a ferramenta criar_imagem)
 
   const MAX_TEXTO = 16000; // o mesmo do site (src/site/servidor.js)
   const MAX_CONVERSAS = 500; // num navegador, menos que no celular (o IndexedDB tem cota)
@@ -47,6 +52,39 @@
     'Nunca diga que fez algo que não fez (abrir um app, salvar um arquivo, mudar a página, pesquisar na internet). Não invente fatos: quando não souber, diga.',
     Seg.REGRAS,
   ].join(' ');
+  // v0.96.0: o chat (sem o contexto de outra página) tem uma ferramenta: criar_imagem (o Nano Banana 3)
+  const SISTEMA_CHAT = [
+    'Você é o Gemini Code, um assistente útil, direto e gentil, em português do Brasil (ou no idioma da pessoa).',
+    'Use Markdown simples: parágrafos curtos, listas, negrito e blocos de código com a linguagem.',
+    'Esta é a versão web do Gemini Code (no navegador). Aqui você tem uma ferramenta só: criar_imagem, que cria uma imagem nova com IA (o Nano Banana 3, ou o melhor modelo de imagem da chave) quando a pessoa pede uma imagem, foto, desenho, ilustração, logo ou figura. A página pergunta antes à pessoa, com o modelo, o tamanho e o preço, e a imagem aparece na conversa. Descreva a imagem em detalhes na ferramenta (o assunto, o estilo, as cores, a luz, o enquadramento; o texto que deve aparecer nela, entre aspas). Ela só funciona no plano pago da chave do Gemini.',
+    'Você não tem internet, arquivos nem acesso ao aparelho da pessoa, e não edita fotos dela (aqui ela não manda arquivos). Nunca diga que fez algo que não fez; diga que criou uma imagem só depois que criar_imagem responder que criou. Não invente fatos: quando não souber, diga.',
+    Seg.REGRAS,
+  ].join(' ');
+  const FORMATOS_DA_IMAGEM = ['quadrado', 'feed', 'stories', 'youtube', 'cinema', 'faixa', '1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9', '1:4', '4:1', '1:8', '8:1'];
+  const FERRAMENTA_IMAGEM = Object.freeze({
+    name: 'criar_imagem',
+    description: 'Cria uma imagem nova com IA (o Nano Banana 3, ou o melhor modelo de imagem da chave) a partir de uma descrição. A página pergunta antes à pessoa (com o modelo, o tamanho e o preço) e mostra a imagem na conversa. Só no plano pago da chave.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        descricao: { type: 'STRING', description: 'O que desenhar, em detalhes: o assunto, o estilo (foto, ilustração, aquarela, 3D...), as cores, a luz e o enquadramento; o texto que deve aparecer na imagem vai entre aspas.' },
+        formato: { type: 'STRING', enum: FORMATOS_DA_IMAGEM, description: 'A proporção: quadrado (1:1), feed (4:5), stories (9:16), youtube (16:9), cinema (21:9), faixa (4:1) ou uma proporção. Sem formato, o modelo escolhe.' },
+        tamanho: { type: 'STRING', enum: ['1K', '2K', '4K'], description: 'A resolução: 2K (o padrão); 4K custa mais e demora mais.' },
+        fundo: { type: 'STRING', enum: ['auto', 'transparente', 'opaco'], description: 'transparente: PNG com fundo transparente de verdade (logo, adesivo, ícone; só no Nano Banana 3). Com transparente, não descreva cor de fundo.' },
+        qualidade: { type: 'STRING', enum: ['rapida', 'normal', 'maxima'], description: 'maxima: o modelo pensa mais (cena difícil, muitos objetos, texto na imagem) e demora mais.' },
+      },
+      required: ['descricao'],
+    },
+  });
+  const MAX_RODADAS = 4; // rodadas de ferramenta numa resposta; depois, a IA responde só em texto
+  const MAX_DESCRICAO = 4000;
+  const PRAZO_PERGUNTA_MS = 2 * 60 * 1000; // o mesmo do site do celular: sem resposta, conta como "não"
+  // as imagens criadas: os bytes cifrados em "imagem:<id>" e o índice em "imagens" (as mais antigas saem)
+  const ID_IMAGEM_OK = /^img_[a-f0-9]{16}$/;
+  const NOME_IMAGEM_OK = /^imagem-[0-9]{8}-[0-9]{6}\.(png|jpg|webp)$/;
+  const MAX_IMAGENS = 40;
+  const MAX_BYTES_IMAGENS = 200 * 1024 * 1024;
+  const MAX_NA_MEMORIA = 6;
   const NOTA_ESTUDO = 'Na versão web você não tem a ferramenta de estudo. Para cartões de revisão, escreva um bloco ```cartoes com um cartão por linha no formato "pergunta ; resposta" (sem numeração nem marcadores): a página oferece guardar no modo de estudo. '
     + 'O quiz, faça aqui na conversa, uma pergunta de cada vez. Para o plano até a prova, a pessoa usa "Plano até a prova", na aba Progresso do modo de estudo.';
   const SISTEMA_DESIGN = [
@@ -140,6 +178,7 @@
     const { lista: nova, sair } = C.podar([...lista.filter((e) => e.id !== novoId), entrada], MAX_CONVERSAS, novoId);
     for (const x of sair) await B.dados.apagar(`conversa:${x}`);
     await B.dados.guardar('conversas', nova);
+    if (sair.length) await apagarImagensDe(sair).catch(() => {}); // v0.96.0: as imagens das que saíram saem junto
     return entrada;
   }
   /** v0.91.0: o campo `conselho` do registro: o novo, nenhum (null) ou, sem ele, o que a conversa já tinha. */
@@ -186,7 +225,200 @@
       return { id: null, historico: [], titulo: '' };
     }
   }
-  const exibir = (historico, filtrar, max = 200) => C.paraExibicao(historico, { max, filtrar, marcas: MARCAS });
+  /** v0.96.0: a imagem que a ferramenta criou (o campo `midia` ao lado do resultado dela) -> o cartão que o chat mostra. */
+  function midiaDaParte(p) {
+    const x = p && p.midia;
+    if (!objeto(x) || typeof x.id !== 'string' || !ID_IMAGEM_OK.test(x.id)) return null;
+    const nome = typeof x.nome === 'string' && NOME_IMAGEM_OK.test(x.nome) ? x.nome : 'imagem.png';
+    const tamanho = typeof x.tamanho === 'number' && Number.isFinite(x.tamanho) && x.tamanho >= 0 ? Math.floor(x.tamanho) : 0;
+    return { id: x.id, nome, midia: 'imagem', tamanho };
+  }
+  const exibir = (historico, filtrar, max = 200) => C.paraExibicao(historico, { max, filtrar, marcas: MARCAS, midiaDe: midiaDaParte });
+
+  // ---------------------------------------------------------------------------
+  // v0.96.0: as imagens que o chat criou (criar_imagem). Os bytes ficam cifrados pelo cofre ("imagem:<id>", como
+  // bytes); o índice ("imagens", cifrado) diz de qual conversa cada uma é. No máximo MAX_IMAGENS e MAX_BYTES_IMAGENS:
+  // as mais antigas saem; apagar uma conversa apaga as imagens dela. As últimas ficam também na memória da página (a
+  // foto aparece mesmo quando o navegador não deixou guardar).
+  // ---------------------------------------------------------------------------
+  async function lerImagens() {
+    const l = await B.dados.ler('imagens');
+    return Array.isArray(l) ? l.filter((e) => objeto(e) && typeof e.id === 'string' && ID_IMAGEM_OK.test(e.id)) : [];
+  }
+  async function guardarImagem(imagem, bytes) {
+    await B.dados.guardarBinario(`imagem:${imagem.id}`, bytes);
+    const lista = [...(await lerImagens()).filter((e) => e.id !== imagem.id), { ...imagem, conversa: null }];
+    let total = lista.reduce((s, e) => s + (Number(e.tamanho) || 0), 0);
+    const sair = [];
+    while (lista.length > 1 && (lista.length > MAX_IMAGENS || total > MAX_BYTES_IMAGENS)) {
+      const e = lista.shift();
+      total -= Number(e.tamanho) || 0;
+      sair.push(e.id);
+    }
+    for (const id of sair) await B.dados.apagar(`imagem:${id}`);
+    await B.dados.guardar('imagens', lista);
+  }
+  /** As imagens deste turno passam a ser da conversa (só depois de guardada ela tem id). */
+  async function ligarImagens(ids, conversa) {
+    if (!ids.length) return;
+    const lista = await lerImagens();
+    await B.dados.guardar('imagens', lista.map((e) => (ids.includes(e.id) ? { ...e, conversa } : e)));
+  }
+  async function apagarImagensDe(conversas) {
+    const sair = new Set(conversas);
+    // apagada é apagada: nem a cópia da memória desta página serve mais (também a da imagem que não ficou guardada)
+    for (const [id, m] of naMemoria) if (sair.has(m.conversa)) naMemoria.delete(id);
+    const lista = await lerImagens();
+    const ficam = lista.filter((e) => !sair.has(e.conversa));
+    if (ficam.length === lista.length) return;
+    for (const e of lista) {
+      if (!sair.has(e.conversa)) continue;
+      naMemoria.delete(e.id);
+      await B.dados.apagar(`imagem:${e.id}`);
+    }
+    await B.dados.guardar('imagens', ficam);
+  }
+  const naMemoria = new Map();
+  function lembrar(id, x) {
+    naMemoria.delete(id);
+    naMemoria.set(id, x);
+    while (naMemoria.size > MAX_NA_MEMORIA) naMemoria.delete(naMemoria.keys().next().value);
+  }
+  /** /api/midia: os bytes de uma imagem criada aqui (o cartão do chat faz a prévia e o Baixar). */
+  async function rotaMidia(corpo) {
+    const id = typeof corpo.id === 'string' ? corpo.id : '';
+    if (!I || !ID_IMAGEM_OK.test(id)) return json(404, { erro: 'essa imagem não existe' });
+    let x = naMemoria.get(id);
+    if (!x) {
+      const e = (await lerImagens()).find((i) => i.id === id);
+      const bytes = e ? await B.dados.lerBinario(`imagem:${id}`) : undefined;
+      const tipo = bytes ? I.tipoDaImagem(bytes) : null;
+      if (!tipo) return json(404, { erro: 'essa imagem não está mais guardada neste navegador' });
+      x = { bytes, tipo };
+    }
+    return new Response(new Blob([x.bytes], { type: x.tipo }), { status: 200, headers: { 'content-type': x.tipo, 'cache-control': 'no-store' } });
+  }
+  function nomeDaImagem(em, tipo) {
+    const d = new Date(em);
+    const p = (n) => String(n).padStart(2, '0');
+    return `imagem-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${I.EXTENSOES[tipo] || '.png'}`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.96.0: as perguntas (o cartão "O agente pede a sua permissão" do chat, o mesmo do celular): a resposta chega por
+  // /api/confirmar. Sem resposta em 2 minutos, com o Parar ou com a página fechando, conta como "não".
+  // ---------------------------------------------------------------------------
+  const perguntasAbertas = new Map(); // id -> responder(texto)
+  function perguntar(enviar, texto, sinal) {
+    return new Promise((ok) => {
+      const id = `p_${hex(8)}`;
+      let feito = false;
+      const aoParar = () => fim('n');
+      const prazo = setTimeout(() => { enviar({ tipo: 'pergunta-expirou', id }); fim('n'); }, PRAZO_PERGUNTA_MS);
+      function fim(resposta) {
+        if (feito) return;
+        feito = true;
+        perguntasAbertas.delete(id);
+        clearTimeout(prazo);
+        if (sinal) sinal.removeEventListener('abort', aoParar);
+        ok(resposta);
+      }
+      if (sinal && sinal.aborted) { fim('n'); return; }
+      if (sinal) sinal.addEventListener('abort', aoParar, { once: true });
+      perguntasAbertas.set(id, fim);
+      enviar({ tipo: 'pergunta', id, texto });
+    });
+  }
+  /** /api/confirmar: a resposta do cartão (Permitir, Não permitir ou o texto de "Outra resposta"). Já fechada: 404. */
+  function rotaConfirmar(corpo) {
+    const id = typeof corpo.id === 'string' ? corpo.id : '';
+    const responder = perguntasAbertas.get(id);
+    if (!responder) return json(404, { erro: 'essa pergunta já tinha expirado' });
+    responder(typeof corpo.resposta === 'string' ? corpo.resposta.slice(0, 200) : 'n');
+    return json(200, { ok: true });
+  }
+  // "sempre": não pergunta de novo nesta página até esse preço (uma 4K depois de um "sempre" numa 2K pergunta de novo),
+  // como no terminal; sem preço conhecido, vale para qualquer um
+  let liberadaAte = -1;
+
+  /**
+   * v0.96.0: roda o criar_imagem que a IA pediu: o plano (o Nano Banana 3, ou o melhor da chave), a pergunta (o modelo,
+   * o tamanho e o preço), a foto, o cartão na conversa e o resultado para a IA (com o id da chamada).
+   * @returns {Promise<{ parte, perguntou: boolean, criada?: true, id?: string, imagem?: string|null, parado?: true, fatal?: { texto, chave?: true } }>}
+   *   `criada`: a foto veio (e aparece na conversa) com o `id`; `imagem`: o id dela, se ficou guardada neste navegador
+   */
+  async function rodarCriarImagem(chamada, { enviar, sinal }) {
+    const fc = chamada.functionCall;
+    const resultado = (response, extra = {}) => ({ functionResponse: { name: fc.name, response, ...(fc.id ? { id: fc.id } : {}) }, ...extra });
+    const a = objeto(fc.args) ? fc.args : {};
+    const descricao = typeof a.descricao === 'string' ? C.semControlesInvisiveis(a.descricao).trim().slice(0, MAX_DESCRICAO) : '';
+    if (!descricao) return { parte: resultado({ erro: 'criar_imagem precisa de "descricao" (o que desenhar).' }), perguntou: false };
+    let pedido;
+    try {
+      pedido = I.lerPedido({ formato: a.formato, tamanho: a.tamanho, fundo: a.fundo, qualidade: a.qualidade }, { maxTamanho: '4K' });
+    } catch (e) {
+      return { parte: resultado({ erro: limpo(e && e.message, 300) }), perguntou: false };
+    }
+    if (!pedido.tamanho) pedido.tamanho = '2K';
+    // os modelos de imagem que a chave enxerga (a lista guardada antes desta versão não os tinha: lê de novo)
+    let escolha;
+    try {
+      escolha = await B.modelos();
+      if (escolha && escolha.imagens === undefined) escolha = await B.modelos({ forcar: true });
+    } catch (e) {
+      const texto = e && e.trancado ? 'o app trancou no meio: destranque e mande de novo' : limpo((e && e.message) || e, 300) || 'falta a chave do Gemini';
+      return { parte: resultado({ erro: texto }), perguntou: false, fatal: { texto, ...(e && e.semChave ? { chave: true } : {}) } };
+    }
+    const { ordem, lida } = I.ordemDaChave(escolha && escolha.imagens);
+    const plano = I.planoAutomatico(ordem, pedido);
+    plano.avisos.unshift(...pedido.avisos);
+    const semNb3 = lida ? I.avisoSemNb3(ordem) : null;
+    if (semNb3) plano.avisos.unshift(semNb3);
+    const custo = typeof plano.preco === 'number' && Number.isFinite(plano.preco) ? plano.preco : Infinity;
+    let perguntou = false;
+    if (custo > liberadaAte) {
+      perguntou = true;
+      const demora = plano.tamanho === '4K' && plano.thinkingConfig && plano.thinkingConfig.thinkingLevel === 'HIGH' ? ' Pode levar alguns minutos.' : '';
+      const texto = [
+        `Criar uma imagem com IA: "${limpo(descricao, 300)}"`,
+        `${I.resumoDaImagem(plano)}.${demora}`,
+        ...(plano.avisos.length ? [`Aviso: ${plano.avisos.join(' ')}`] : []),
+        'Usa a cota da sua chave do Gemini (criar imagem só funciona no plano pago). Responda "sempre" para não perguntar de novo nesta página até esse preço.',
+      ].join('\n');
+      const r = String(await perguntar(enviar, texto, sinal)).trim().toLowerCase();
+      if (sinal.aborted) return { parte: resultado({ erro: 'parado pela pessoa' }), perguntou, parado: true };
+      if (r === 'sempre' || r === 'always') liberadaAte = Math.max(liberadaAte, custo);
+      else if (!['s', 'sim', 'y', 'yes'].includes(r)) {
+        return { parte: resultado({ erro: 'A pessoa não permitiu criar a imagem. Não tente de novo sem ela pedir.' }), perguntou };
+      }
+    }
+    enviar({ tipo: 'ferramenta', nome: fc.name });
+    enviar({ tipo: 'estado', estado: 'pensando', texto: `Criando a imagem com o ${plano.nome} (${plano.tamanho || '1K'})…` });
+    const r = await B.criarImagem({ plano, descricao, sinal });
+    if (r.parado) return { parte: resultado({ erro: 'parado pela pessoa' }), perguntou, parado: true };
+    if (r.erro) {
+      const texto = limpo(r.erro, 600);
+      return {
+        parte: resultado({ erro: texto }), perguntou,
+        ...(r.semChave || r.trancado || r.chaveRuim ? { fatal: { texto: r.trancado ? 'o app trancou no meio: destranque e mande de novo' : texto, ...(r.semChave || r.chaveRuim ? { chave: true } : {}) } } : {}),
+      };
+    }
+    const em = Date.now();
+    const imagem = { id: `img_${hex(8)}`, tipo: r.tipo, tamanho: r.bytes.length, nome: nomeDaImagem(em, r.tipo), em };
+    lembrar(imagem.id, { bytes: r.bytes, tipo: r.tipo });
+    let guardou = true;
+    try { await guardarImagem(imagem, r.bytes); } catch { guardou = false; }
+    // os avisos que a pergunta não mostrou (sem pergunta, todos; com ela, o do modelo reserva)
+    for (const av of perguntou ? r.avisos.filter((x) => !plano.avisos.includes(x)) : r.avisos) enviar({ tipo: 'alerta', texto: limpo(av, 300) });
+    if (!guardou) enviar({ tipo: 'alerta', texto: 'A imagem não ficou guardada neste navegador (sem espaço, ou o app trancou): baixe agora pelo botão Baixar.' });
+    enviar({ tipo: 'midia', id: imagem.id, nome: imagem.nome, midia: 'imagem', tamanho: imagem.tamanho });
+    const feito = `Imagem criada e mostrada na conversa (${r.nome}, ${r.tamanho || '1K'}${r.aspecto ? `, ${r.aspecto}` : ''}).`;
+    const avisos = r.avisos.length ? ` Aviso: ${r.avisos.join(' ')}` : '';
+    return {
+      parte: resultado({ resultado: `${feito}${avisos}${guardou ? '' : ' Ela não ficou guardada neste navegador: a pessoa precisa baixar agora.'}` }, { midia: { id: imagem.id, nome: imagem.nome, tipo: imagem.tipo, tamanho: imagem.tamanho } }),
+      perguntou, criada: true, id: imagem.id, imagem: guardou ? imagem.id : null,
+    };
+  }
 
   // ---------------------------------------------------------------------------
   // O que cada página manda junto da pergunta, conferido pelos núcleos (os mesmos do servidor), com o fim da web
@@ -681,18 +913,65 @@
           }
           const fala = { role: 'user', parts: [{ text: texto }] };
           const base = [...historico, fala];
-          const sistema = design ? SISTEMA_DESIGN : estudo ? `${SISTEMA}\n\n${estudo.instrucao}\n\n${NOTA_ESTUDO}` : SISTEMA;
+          // v0.96.0: o chat (sem o contexto de outra página: cada uma manda o dela) tem a ferramenta criar_imagem
+          const ferramentas = I && !design && !xadrez && !treino && !musica && !estudo ? [FERRAMENTA_IMAGEM] : null;
+          const sistema = design ? SISTEMA_DESIGN : estudo ? `${SISTEMA}\n\n${estudo.instrucao}\n\n${NOTA_ESTUDO}` : ferramentas ? SISTEMA_CHAT : SISTEMA;
           const aoEstado = (t, o) => enviar(o && o.aviso ? { tipo: 'alerta', texto: limpo(t, 300) } : { tipo: 'estado', estado: 'pensando', texto: limpo(t, 300) });
-          const r = await B.gerar({
-            base, sistema, ultra, filtrar: aj.filtro && !design, sinal: ctrl.signal,
-            aoVisivel: design ? () => {} : (v) => enviar({ tipo: 'parcial', texto: C.semControlesInvisiveis(v) }),
-            aoEstado,
-            ...(design ? { esquema: ESQUEMA_DESIGN, ...(design.previa ? { imagem: { mimeType: 'image/png', data: design.previa } } : {}) } : {}),
-          });
+          // entre duas rodadas sem pergunta no meio, o texto novo começa num parágrafo novo (vai para a mesma mensagem)
+          let separar = false;
+          const aoVisivel = design ? () => {} : (v) => {
+            const t = C.semControlesInvisiveis(v);
+            if (!t) return;
+            enviar({ tipo: 'parcial', texto: separar ? `\n\n${t}` : t });
+            separar = false;
+          };
+          // v0.96.0: as rodadas de ferramenta. Cada chamada da IA vira a pergunta, a imagem e o resultado (com o id da
+          // chamada); a conversa guarda as chamadas e os resultados (com a assinatura do pensamento, como vieram)
+          let turno = base;
+          const imagensDoTurno = []; // as guardadas (passam a ser da conversa)
+          const criadasNoTurno = []; // todas as criadas neste turno (guardadas ou só na memória da página)
+          let r;
+          let parou = null;
+          for (let rodada = 0; ; rodada++) {
+            // a última rodada vai sem a ferramenta: a IA termina em texto (e uma chamada que venha mesmo assim não roda)
+            const comFerramentas = Boolean(ferramentas) && rodada < MAX_RODADAS;
+            r = await B.gerar({
+              base: turno, sistema, ultra, filtrar: aj.filtro && !design, sinal: ctrl.signal, aoVisivel, aoEstado,
+              ...(design ? { esquema: ESQUEMA_DESIGN, ...(design.previa ? { imagem: { mimeType: 'image/png', data: design.previa } } : {}) } : {}),
+              ...(comFerramentas ? { ferramentas } : {}),
+            });
+            if (!comFerramentas || !r.chamadas || !r.chamadas.length || r.erro || r.parado) break;
+            const partes = [];
+            let perguntou = false;
+            for (const ch of r.chamadas) {
+              // toda chamada tem o seu resultado (as que ficaram para trás de um Parar também)
+              if (parou) { partes.push({ functionResponse: { name: ch.functionCall.name, response: { erro: 'não rodou: a resposta parou antes' }, ...(ch.functionCall.id ? { id: ch.functionCall.id } : {}) } }); continue; }
+              const x = ch.functionCall.name === FERRAMENTA_IMAGEM.name
+                ? await rodarCriarImagem(ch, { enviar, sinal: ctrl.signal })
+                : { parte: { functionResponse: { name: ch.functionCall.name, response: { erro: 'essa ferramenta não existe aqui' }, ...(ch.functionCall.id ? { id: ch.functionCall.id } : {}) } } };
+              partes.push(x.parte);
+              if (x.perguntou) perguntou = true;
+              if (x.criada) criadasNoTurno.push(x.id);
+              if (x.imagem) imagensDoTurno.push(x.imagem);
+              if (x.parado || x.fatal) parou = x;
+            }
+            turno = [...turno, { role: 'model', parts: [...(r.texto ? [{ text: r.texto }] : []), ...r.chamadas] }, { role: 'user', parts: partes }];
+            if (parou) break;
+            separar = Boolean(r.texto) && !perguntou;
+            enviar({ tipo: 'estado', estado: 'pensando' });
+          }
+          if (parou) r = parou.parado ? { texto: '', parado: true } : { texto: '', erro: parou.fatal.texto, ...(parou.fatal.chave ? { chaveRuim: true } : {}) };
           if (r.trancado) { enviar({ tipo: 'erro', texto: 'Erro: o app trancou no meio (o botão Trancar de outra aba). Destranque e mande de novo.' }); return; }
           if (r.semChave) { enviar({ tipo: 'erro', texto: `Erro: ${frase(r.erro || 'falta a chave do Gemini')}`, chave: true }); return; }
           // o que a IA respondeu (no design, o texto de "resposta" do JSON; as mudanças vão para o quadro)
           let resposta = r.texto || '';
+          // depois de uma ferramenta, uma resposta final vazia (sem erro) fica com o que aconteceu, na conversa e na tela (o
+          // "resposta" do fim só aparece quando nada veio antes)
+          if (!resposta && turno !== base && !r.erro && !r.parado) {
+            const criadas = criadasNoTurno.length;
+            resposta = criadas > 1 ? 'Pronto: as imagens estão aí em cima.' : criadas ? 'Pronto: a imagem está aí em cima.' : 'Não deu para criar a imagem.';
+            aoVisivel(resposta);
+          }
           if (design && !r.erro && !r.parado) {
             let j = null;
             try { j = JSON.parse(resposta); } catch { j = null; }
@@ -710,9 +989,11 @@
             }
             enviar({ tipo: 'parcial', texto: resposta });
           } else if (design) resposta = ''; // um JSON pela metade não vai para a conversa
-          // a conversa guardada: a fala e a resposta (a que parou leva a marca, e o que já tinha vindo fica)
+          // a conversa guardada: a fala e a resposta (a que parou leva a marca, e o que já tinha vindo fica). v0.96.0: com
+          // ferramenta no meio, o turno inteiro (as chamadas e os resultados, com a imagem ao lado) fica sempre: a imagem
+          // foi criada (e cobrada), e a conversa reaberta mostra o cartão dela
           const semNada = !resposta;
-          const guardar = r.parado || !r.erro || r.pendente || !semNada;
+          const guardar = r.parado || !r.erro || r.pendente || !semNada || turno !== base;
           let guardada = null;
           if (guardar) {
             const doModelo = r.parado
@@ -720,13 +1001,19 @@
               : r.erro
                 ? { role: 'model', parts: [{ text: resposta || C.AVISO_ERRO }], erro: true }
                 : { role: 'model', parts: [{ text: resposta }] };
-            historico = [...base, doModelo];
+            historico = [...turno, doModelo];
             try {
               guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(paraTitulo) });
               definirIdDaAba(guardada.id);
               enviar({ tipo: 'conversa', id: guardada.id, titulo: guardada.titulo });
             } catch (e) {
               enviar({ tipo: 'alerta', texto: e && e.trancado ? 'O app trancou: esta resposta não ficou guardada.' : 'Não deu para guardar a conversa neste navegador (sem espaço?).' });
+            }
+            // as imagens do turno passam a ser desta conversa (apagar a conversa apaga as imagens dela, as guardadas e a
+            // cópia da memória da página)
+            if (guardada) {
+              for (const id of criadasNoTurno) { const m = naMemoria.get(id); if (m) m.conversa = guardada.id; }
+              if (imagensDoTurno.length) await ligarImagens(imagensDoTurno, guardada.id).catch(() => {});
             }
           }
           // v0.87.0 (aqui sem a ferramenta): os cartões que o tutor escreveu no bloco ```cartoes. Na tela, o bloco cru dá
@@ -825,6 +1112,7 @@
       if (!lista.some((e) => e.id === id) && (await B.dados.ler(`conversa:${id}`)) === undefined) return json(404, { erro: 'essa conversa não existe mais' });
       await B.dados.apagar(`conversa:${id}`);
       await B.dados.guardar('conversas', lista.filter((e) => e.id !== id));
+      await apagarImagensDe([id]); // v0.96.0: as imagens que o chat criou nela
       if (eraAAtual) { definirIdDaAba(null); return json(200, { ok: true, eraAAtual: true }); }
       return json(200, { ok: true });
     }
@@ -870,6 +1158,8 @@
         return json(200, { ok: true });
       }
       if (rota === '/api/chave') return await rotaChave(c);
+      if (rota === '/api/confirmar') return rotaConfirmar(c);
+      if (rota === '/api/midia') return await rotaMidia(c);
       if (rota.startsWith('/api/conversas/')) return await rotaConversas(rota.slice('/api/conversas/'.length), c);
       if (rota.startsWith('/api/design/')) return await rotaDesign(rota.slice('/api/design/'.length), c);
       if (rota.startsWith('/api/treino/')) return await rotaTreino(rota.slice('/api/treino/'.length), c);

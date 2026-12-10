@@ -141,7 +141,8 @@ async function testarGemini(d, cfg, o, anotar) {
   }
   const lista = (Array.isArray(r.json.models) ? r.json.models : [])
     .filter((m) => m && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-    .map((m) => String(m.name || '').replace(/^models\//, ''))
+    // v0.96.0: o nome só quando é texto (um objeto com toString estragado na resposta derrubava a etapa)
+    .map((m) => (typeof m.name === 'string' ? m.name : '').replace(/^models\//, ''))
     .filter((n) => NOME_MODELO.test(n));
   anotar(resultado('ok', 'Chave do Gemini', `o Google aceitou (${plural(lista.length, 'modelo liberado', 'modelos liberados')} para ela)`));
 

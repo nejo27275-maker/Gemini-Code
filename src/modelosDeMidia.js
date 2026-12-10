@@ -6,33 +6,18 @@
 //   Foto: o melhor Nano Banana que a chave enxerga (a lista do Google, lida no máximo uma vez por dia), o tamanho
 //   (512 a 8K), a proporção (as 4 compridas só nos modelos que as aceitam), o fundo transparente (só o Nano Banana 3)
 //   e o nível de pensamento. O pedido nunca leva um campo que o modelo não aceita (seria um 400 e nada de foto):
-//   o que não dá vira o mais próximo, com um aviso.
+//   o que não dá vira o mais próximo, com um aviso. v0.96.0: o Nano Banana 3 é o padrão declarado (o primeiro da
+//   tabela); quando a lista da chave não o tem, ou um modelo fixo na config manda em outro, a confirmação avisa.
 //   Vídeo: o Omni 1.2 Flash (3 a 15 s, 360p a 4K, deitado ou em pé). Música: a Lyria 3.5 (a música inteira) ou a
 //   Lyria 3 Clip (30 s), sempre instrumental.
 
-const PROPORCOES_CLASSICAS = Object.freeze(['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']);
-const PROPORCOES_COMPRIDAS = Object.freeze(['1:4', '4:1', '1:8', '8:1']);
-// do menor para o maior; "512" é o 0,5K do Nano Banana 2 (sem o K, como a API pede)
-const TAMANHOS = Object.freeze(['512', '1K', '2K', '4K', '8K']);
-const QUALIDADES = Object.freeze(['rapida', 'normal', 'maxima']);
-const FUNDOS = Object.freeze(['auto', 'transparente', 'opaco']);
+// v0.96.0: a foto vem do núcleo comum (src/site/publico/imagem-nucleo.js, o mesmo da versão web): a tabela, o plano, as
+// reservas e o resumo da confirmação. Este arquivo continua exportando os mesmos nomes.
+const I = require('./site/publico/imagem-nucleo');
+
+const { PROPORCOES_CLASSICAS, PROPORCOES_COMPRIDAS, TAMANHOS, QUALIDADES, FUNDOS, MODELOS_IMAGEM, comoTexto, infoDaImagem, lerTamanho,
+  tamanhoParaModelo, proporcaoParaModelo, planoDaImagem, planoDeAumentar, ordemDaImagem, reservasDaImagem, dinheiro, resumoDaImagem } = I;
 const DIA_MS = 24 * 60 * 60 * 1000;
-
-function modelo(m) {
-  return Object.freeze({ ...m, tamanhos: Object.freeze(m.tamanhos), pensar: m.pensar ? Object.freeze(m.pensar) : null, precos: Object.freeze(m.precos) });
-}
-
-// Do melhor para o mais simples. Preço por imagem (US$), pelos tokens de saída de cada tamanho.
-const MODELOS_IMAGEM = Object.freeze([
-  // aumentar: a ampliação direta (imageConfig.task UPSCALE) para 2K, 4K ou 8K, só neste modelo
-  modelo({ id: 'gemini-nano-banana-3', nome: 'Nano Banana 3', tamanhos: ['1K', '2K', '4K', '8K'], compridas: true, fundo: true, aumentar: true, pensar: ['MINIMAL', 'MEDIUM', 'HIGH'], precos: { '1K': 0.0336, '2K': 0.0504, '4K': 0.1134, '8K': 0.3402 } }),
-  modelo({ id: 'gemini-3-pro-image', nome: 'Nano Banana Pro', tamanhos: ['1K', '2K', '4K'], compridas: false, fundo: false, pensar: null, precos: { '1K': 0.134, '2K': 0.134, '4K': 0.24 } }),
-  modelo({ id: 'gemini-nano-banana-2.1', nome: 'Nano Banana 2.1', tamanhos: ['1K', '2K', '4K'], compridas: true, fundo: false, pensar: ['MINIMAL', 'MEDIUM', 'HIGH'], precos: { '1K': 0.0336, '2K': 0.0504, '4K': 0.1134 } }),
-  modelo({ id: 'gemini-3.1-flash-image', nome: 'Nano Banana 2', tamanhos: ['512', '1K', '2K', '4K'], compridas: true, fundo: false, pensar: ['MINIMAL', 'HIGH'], precos: { 512: 0.045, '1K': 0.067, '2K': 0.101, '4K': 0.151 } }),
-  modelo({ id: 'gemini-3.1-flash-lite-image', nome: 'Nano Banana 2 Lite', tamanhos: ['1K'], compridas: false, fundo: false, pensar: ['MINIMAL', 'HIGH'], precos: { '1K': 0.0336 } }),
-  // o antigo: não aceita imageSize (sempre ~1024 px) e sai do ar em 15/03/2027
-  modelo({ id: 'gemini-2.5-flash-image', nome: 'Nano Banana (2.5 Flash Image)', tamanhos: [], compridas: false, fundo: false, pensar: null, precos: { '1K': 0.039 } }),
-]);
 
 // Vídeo (Omni Flash): preço por segundo em cada resolução (720p é o padrão; 1080p e 4K são ampliados pelo Google)
 const VIDEO = Object.freeze({
@@ -54,171 +39,6 @@ const MUSICA = Object.freeze({
   completa: Object.freeze({ id: 'lyria-3.5', nome: 'Lyria 3.5', preco: 0.08, descricao: 'música inteira (cerca de 2 minutos ou o que você pedir)' }),
   trecho: Object.freeze({ id: 'lyria-3-clip-preview', nome: 'Lyria 3 Clip', preco: 0.04, descricao: 'trecho de 30 segundos' }),
 });
-
-/** Texto de fora para texto: só string ou número finito (o resto, inclusive objetos hostis, vira ''). */
-function comoTexto(v) {
-  if (typeof v === 'string') return v;
-  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
-  return '';
-}
-
-/** O modelo da tabela para um nome (aceita "models/..." e as versões "-preview"), ou null. */
-function infoDaImagem(nome) {
-  const n = comoTexto(nome).trim().toLowerCase().replace(/^models\//, '');
-  if (!n) return null;
-  const base = n.replace(/-preview(?:-[a-z0-9-]+)?$/, '');
-  return MODELOS_IMAGEM.find((m) => m.id === base) || null;
-}
-
-/** "2k", "8K", "0.5K", "512", "máximo"... -> "2K", "8K", "512" ou "MAX"; null se não for um tamanho. */
-function lerTamanho(valor) {
-  const t = comoTexto(valor).trim().toUpperCase().replace(/\s+/g, '').replace(/PX$/, '');
-  if (!t) return null;
-  if (t === '512' || t === '0.5K' || t === '0,5K') return '512';
-  if (/^[1248]K$/.test(t)) return t;
-  if (['MAX', 'MAXIMO', 'MÁXIMO', 'MAXIMA', 'MÁXIMA'].includes(t)) return 'MAX';
-  return null;
-}
-
-const posTamanho = (t) => TAMANHOS.indexOf(t);
-
-/** O tamanho que o modelo faz para o pedido: o pedido, ou o maior que ele faz abaixo dele (ou o menor). */
-function tamanhoParaModelo(info, pedido) {
-  if (!info) return { tamanho: null, aviso: pedido && pedido !== '1K' ? 'modelo de imagem fora da tabela: usei o tamanho padrão dele.' : null };
-  if (!info.tamanhos.length) {
-    return { tamanho: null, aviso: pedido && pedido !== '1K' && pedido !== '512' ? `o ${info.nome} só faz cerca de 1024 px (1K).` : null };
-  }
-  const maior = info.tamanhos[info.tamanhos.length - 1];
-  if (!pedido) return { tamanho: null, aviso: null };
-  if (pedido === 'MAX') return { tamanho: maior, aviso: null };
-  if (info.tamanhos.includes(pedido)) return { tamanho: pedido, aviso: null };
-  const abaixo = info.tamanhos.filter((t) => posTamanho(t) < posTamanho(pedido));
-  const escolhido = abaixo.length ? abaixo[abaixo.length - 1] : info.tamanhos[0];
-  return {
-    tamanho: escolhido,
-    aviso: posTamanho(pedido) > posTamanho(maior)
-      ? `o ${info.nome} vai até ${maior}: usei ${escolhido}.`
-      : `o ${info.nome} não faz ${pedido}: usei ${escolhido}.`,
-  };
-}
-
-/** A proporção aceita mais parecida (pela razão largura/altura). */
-function proporcaoMaisPerto(aspecto, aceitas) {
-  const [w, h] = aspecto.split(':').map(Number);
-  const r = Math.log(w / h);
-  let melhor = aceitas[0];
-  let dist = Infinity;
-  for (const a of aceitas) {
-    const [aw, ah] = a.split(':').map(Number);
-    const d = Math.abs(Math.log(aw / ah) - r);
-    if (d < dist) { dist = d; melhor = a; }
-  }
-  return melhor;
-}
-
-function proporcaoParaModelo(info, aspecto) {
-  if (!aspecto) return { aspecto: null, aviso: null };
-  if (PROPORCOES_CLASSICAS.includes(aspecto)) return { aspecto, aviso: null };
-  if (PROPORCOES_COMPRIDAS.includes(aspecto)) {
-    if (info && info.compridas) return { aspecto, aviso: null };
-    const perto = proporcaoMaisPerto(aspecto, PROPORCOES_CLASSICAS);
-    return { aspecto: perto, aviso: `o ${info ? info.nome : 'modelo de imagem'} não faz ${aspecto}: usei ${perto}.` };
-  }
-  return { aspecto: null, aviso: null };
-}
-
-/**
- * O pedido de verdade para um modelo: imageConfig e thinkingConfig só com o que ele aceita, o preço estimado e os
- * avisos do que mudou. pedido: { tamanho, aspecto, fundo, qualidade } (já lidos e válidos).
- */
-function planoDaImagem(nome, pedido = {}) {
-  const info = infoDaImagem(nome);
-  const avisos = [];
-  const tam = tamanhoParaModelo(info, pedido.tamanho || null);
-  if (tam.aviso) avisos.push(tam.aviso);
-  const prop = proporcaoParaModelo(info, pedido.aspecto || null);
-  if (prop.aviso) avisos.push(prop.aviso);
-  const imageConfig = {};
-  if (prop.aspecto) imageConfig.aspectRatio = prop.aspecto;
-  if (tam.tamanho) imageConfig.imageSize = tam.tamanho;
-  const fundo = pedido.fundo || 'auto';
-  if (info && info.fundo) {
-    if (fundo === 'transparente') imageConfig.background = 'TRANSPARENT';
-    else if (fundo === 'opaco') imageConfig.background = 'OPAQUE';
-  } else if (fundo === 'transparente') {
-    avisos.push(`fundo transparente de verdade só no Nano Banana 3; o ${info ? info.nome : nome} faz a imagem com fundo.`);
-  }
-  let thinkingConfig = null;
-  const niveis = info && info.pensar;
-  if (niveis && pedido.qualidade === 'maxima' && niveis.includes('HIGH')) thinkingConfig = { thinkingLevel: 'HIGH' };
-  else if (niveis && pedido.qualidade === 'rapida' && niveis.includes('MINIMAL')) thinkingConfig = { thinkingLevel: 'MINIMAL' };
-  const tamanhoFinal = tam.tamanho || '1K';
-  const preco = info ? (info.precos[tamanhoFinal] ?? null) : null;
-  return {
-    modelo: comoTexto(nome).replace(/^models\//, ''),
-    nome: info ? info.nome : comoTexto(nome),
-    conhecido: Boolean(info),
-    tamanho: tam.tamanho,
-    aspecto: prop.aspecto,
-    imageConfig,
-    thinkingConfig,
-    preco,
-    avisos,
-  };
-}
-
-// a ampliação direta do Nano Banana 3: 2K, 4K ou 8K (8K pede uma foto de 2K para cima: cerca de 2 MP)
-const TAMANHOS_AUMENTAR = Object.freeze(['2K', '4K', '8K']);
-
-/**
- * O plano para AUMENTAR uma foto (a mesma imagem em mais resolução, sem texto no pedido nem proporção: a API
- * recusa os dois). Só o Nano Banana 3 faz; outro modelo é um erro claro antes de gastar.
- */
-function planoDeAumentar(nome, tamanho) {
-  const info = infoDaImagem(nome);
-  if (!info || !info.aumentar) {
-    throw new Error(`aumentar com IA só no Nano Banana 3 (gemini-nano-banana-3)${info ? `; a sua chave usa o ${info.nome}` : ''}. Sem IA: gemini-code imagem melhorar FOTO --ampliar 2`);
-  }
-  const avisos = [];
-  let t = tamanho === 'MAX' ? '8K' : tamanho || '4K';
-  if (!TAMANHOS_AUMENTAR.includes(t)) { avisos.push(`aumentar vai de 2K a 8K: usei 2K.`); t = '2K'; }
-  if (t === '8K') avisos.push('8K pede uma foto de 2K para cima (cerca de 2 MP); se a sua for menor, aumente para 4K primeiro.');
-  return {
-    modelo: comoTexto(nome).replace(/^models\//, ''), nome: info.nome, conhecido: true, tarefa: 'aumentar',
-    tamanho: t, aspecto: null, imageConfig: { task: 'UPSCALE', imageSize: t }, thinkingConfig: null, preco: info.precos[t], avisos,
-  };
-}
-
-/**
- * Os modelos de imagem da tabela que a chave enxerga, do melhor para o mais simples. Entre a versão estável e a
- * "-preview" do mesmo modelo, fica a estável. Sem lista (não deu para ler), a tabela inteira na ordem.
- */
-function ordemDaImagem(nomesDaChave) {
-  const lista = Array.isArray(nomesDaChave) ? nomesDaChave.map((n) => comoTexto(n && typeof n === 'object' ? n.name : n).replace(/^models\//, '')).filter(Boolean) : [];
-  if (!lista.length) return MODELOS_IMAGEM.map((m) => m.id);
-  const ordem = [];
-  for (const m of MODELOS_IMAGEM) {
-    if (lista.includes(m.id)) { ordem.push(m.id); continue; }
-    const previas = lista.filter((n) => n.startsWith(`${m.id}-preview`)).sort();
-    if (previas.length) ordem.push(previas[previas.length - 1]);
-  }
-  return ordem;
-}
-
-/**
- * Os modelos que podem substituir o primeiro sem mudar o que a pessoa aprovou: o mesmo tamanho, a mesma proporção,
- * o mesmo fundo e o mesmo pensamento, e o preço até o que ela viu na confirmação.
- */
-function reservasDaImagem(ordem, plano, pedido) {
-  if (!plano || !plano.conhecido || plano.preco == null) return [];
-  const tamanhoAprovado = plano.tamanho || '1K';
-  return ordem
-    .filter((nome) => nome !== plano.modelo)
-    .map((nome) => planoDaImagem(nome, pedido))
-    .filter((p) => p.conhecido && p.preco != null && p.preco <= plano.preco + 1e-9 && (p.tamanho || '1K') === tamanhoAprovado
-      && p.aspecto === plano.aspecto && (p.imageConfig.background || null) === (plano.imageConfig.background || null)
-      && JSON.stringify(p.thinkingConfig) === JSON.stringify(plano.thinkingConfig));
-}
 
 let guardado = null; // { em, ordem } — a lista do Google, lida no máximo uma vez por dia
 
@@ -247,43 +67,30 @@ async function planejarImagem(cfg, pedido = {}, { listar = () => require('./gemi
   if (p.tamanho === undefined || p.tamanho === null) p.tamanho = lerTamanho(cfg && cfg.imagemTamanho) || '2K';
   if (!automatico(cfg)) {
     const plano = planoDaImagem(comoTexto(cfg.imageModel).trim(), p);
+    // v0.96.0: o Nano Banana 3 é o padrão; um modelo fixo na config continua valendo, e a confirmação diz como voltar
+    const info = infoDaImagem(plano.modelo);
+    if (!info || info.id !== I.NB3) plano.avisos.push(`modelo fixo na config (${plano.nome}); o padrão é o Nano Banana 3: gemini-code config set-image-model auto.`);
     return { ...plano, reservas: [], automatico: false };
   }
   let ordem;
-  if (guardado && agora() - guardado.em < DIA_MS) ordem = guardado.ordem;
+  let lida = false; // a lista do Google foi lida (agora ou há menos de um dia)
+  if (guardado && agora() - guardado.em < DIA_MS) { ordem = guardado.ordem; lida = true; }
   else {
     try {
-      const lista = await listar();
-      ordem = ordemDaImagem(lista);
-      // uma lista vazia de modelos de imagem (chave sem nenhum) não fica guardada: tenta a tabela inteira
-      if (ordem.length) guardado = { em: agora(), ordem };
-      else ordem = ordemDaImagem([]);
+      // uma lista sem nenhum modelo de imagem da tabela não fica guardada: tenta a tabela inteira (a mesma regra da
+      // versão web: imagem-nucleo.js ordemDaChave)
+      const r = I.ordemDaChave(await listar());
+      ordem = r.ordem;
+      if (r.lida) { guardado = { em: agora(), ordem }; lida = true; }
     } catch {
       ordem = ordemDaImagem([]); // sem a lista (rede, chave): tenta na ordem da tabela
     }
   }
-  const plano = planoDaImagem(ordem[0], p);
-  return { ...plano, reservas: reservasDaImagem(ordem, plano, p), automatico: true };
-}
-
-/** "US$ 0,05" (duas casas; abaixo de 1 centavo, "menos de US$ 0,01"). */
-function dinheiro(usd) {
-  if (typeof usd !== 'number' || !Number.isFinite(usd) || usd < 0) return null;
-  if (usd > 0 && usd < 0.005) return 'menos de US$ 0,01';
-  // arredonda a metade para cima de verdade (3,135 em binário é 3,1349999...: o toFixed sozinho dava 3,13)
-  return `US$ ${(Math.round(usd * 100 + 1e-7) / 100).toFixed(2).replace('.', ',')}`;
-}
-
-/** O texto curto do plano para a confirmação: "Nano Banana 3, 2K, 16:9 — cerca de US$ 0,05". */
-function resumoDaImagem(plano) {
-  const partes = [plano.nome];
-  if (plano.tamanho) partes.push(plano.tamanho === '512' ? '512 px' : plano.tamanho);
-  if (plano.aspecto) partes.push(plano.aspecto);
-  if (plano.imageConfig && plano.imageConfig.background === 'TRANSPARENT') partes.push('fundo transparente');
-  if (plano.thinkingConfig && plano.thinkingConfig.thinkingLevel === 'HIGH') partes.push('qualidade máxima');
-  if (plano.tarefa === 'aumentar') partes.push('aumentar a foto');
-  const custo = dinheiro(plano.preco);
-  return `${partes.join(', ')}${custo ? ` — cerca de ${custo} no plano pago` : ''}`;
+  const plano = I.planoAutomatico(ordem, p);
+  // v0.96.0: a chave não lista o Nano Banana 3 (o padrão): a confirmação diz qual vai no lugar
+  const semNb3 = lida ? I.avisoSemNb3(ordem) : null;
+  if (semNb3) plano.avisos.unshift(semNb3);
+  return { ...plano, automatico: true };
 }
 
 /** Vídeo: a resolução e a duração aceitas (ou o erro claro), e o preço estimado. */

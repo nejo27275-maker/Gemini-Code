@@ -1,3 +1,89 @@
+## 0.96.0 — o Nano Banana 3 para criar imagem em todo lugar, também no chat da versão web
+
+Você pediu "faça ele usar o Nano Banana 3 pra criar imagem" e "melhora ainda mais, deixa perfeito". O Nano Banana 3 já
+era o primeiro da lista desde a 0.94.0. Agora:
+- ele é o padrão declarado, e a pergunta avisa quando vai outro no lugar dele;
+- a lista de modelos da chave é lida inteira;
+- o modelo se escolhe pelo apelido;
+- o chat da versão web (no navegador) também cria imagens.
+
+- **O Nano Banana 3 é o padrão.**
+  - **No automático** (o padrão), a foto com IA usa o Nano Banana 3 quando a sua chave tem.
+  - **A pergunta avisa quando vai outro:**
+    - a lista de modelos da sua chave não tem o Nano Banana 3: "vou usar o Nano Banana Pro, o melhor que ela tem";
+    - um modelo fixo na config manda em outro: a pergunta lembra `gemini-code config set-image-model auto`.
+  - **A lista inteira:** o Google manda a lista de modelos em páginas. O terminal lia só a primeira, de 200 modelos, e
+    a versão web só a primeira, de 1000: um modelo de imagem que ficasse numa página seguinte não era visto. Agora são
+    lidas até 5 páginas de 1000, no terminal, no site do celular e na versão web.
+  - **Uma lista sem nenhum modelo de imagem** (uma chave que só lista os de texto) não fica guardada por um dia: a foto
+    tenta a tabela inteira, começando pelo Nano Banana 3.
+- **`config set-image-model` pelo apelido.**
+  - **Os apelidos:** `nb3`, `"nano banana 3"`, `pro`, `2.1`, `2` e `lite`, além do nome do Google
+    (`gemini-nano-banana-3`). `auto` volta ao padrão.
+  - **A resposta** diz se o escolhido é o padrão ou como voltar a ele.
+  - **Recusados na hora:** um modelo de texto (`gemini-3.6-flash`) e um de outra empresa (`gpt-image-1`, `dall-e-3`).
+    Antes passavam e só davam erro depois da pergunta.
+- **O aviso da troca de modelo em palavras:** "O Nano Banana 3 não pôde agora (a cota do dia acabou): usei o Nano
+  Banana 2.1...". Antes vinha o código, "(cota-do-dia)".
+- **A lista de modelos à prova de nomes estranhos:** um nome que não é texto na resposta do Google é ignorado. Antes, um
+  objeto com `toString` estragado derrubava a lista inteira na versão web e a etapa "Chave do Gemini" do
+  `gemini-code testar`.
+- **Criar imagem no chat da versão web (novo).**
+  - **Peça no chat** ("cria uma imagem de um gato astronauta"): a IA usa a ferramenta `criar_imagem`, com o Nano Banana
+    3 ou o melhor modelo de imagem da chave.
+  - **Antes de cada imagem, a página pergunta** com o modelo, o tamanho e o preço estimado ("Nano Banana 3, 2K, 1:1 —
+    cerca de US$ 0,05 no plano pago").
+    - **"Não permitir"** não cria nada.
+    - **"sempre"** (em "Outra resposta") não pergunta de novo nesta página até esse preço. Uma imagem mais cara pergunta
+      de novo.
+    - **Sem resposta em 2 minutos,** conta como "não".
+  - **O tamanho:** o padrão é 2K e vai até 4K (uma 8K pesa demais para o navegador). Os formatos, o fundo transparente
+    e a qualidade são os do terminal.
+  - **A imagem aparece na conversa** com "Tela cheia" e "Baixar", e volta quando você reabre a conversa.
+  - **Cifrada:** fica neste navegador, cifrada pelo cofre como as conversas.
+    - **O limite:** no máximo 40 imagens ou 200 MB (as mais antigas saem).
+    - **Apagar a conversa** apaga as imagens dela, também a cópia que a página guarda na memória.
+    - **Sem espaço no navegador,** a imagem aparece assim mesmo, com o aviso para baixar agora.
+    - **Exportar a conversa** em Markdown lista cada imagem pelo nome do arquivo.
+  - **As regras do terminal valem aqui:**
+    - a troca para um modelo reserva só com o modo contínuo ligado: no mesmo tamanho, na mesma proporção e no mesmo
+      fundo, sem custar mais, no máximo 3 modelos, e o aviso só depois que ele fez a imagem;
+    - um pedido que chegou ao Google e ficou sem resposta não é repetido sozinho, porque pode ter sido cobrado (a
+      mensagem aponta os registros do AI Studio);
+    - a chave só vai no cabeçalho, só para o endereço do Google.
+  - **Só no chat:** com o contexto de outra página (estudo, xadrez, música, treino, design), a IA continua sem
+    ferramentas.
+  - **No máximo 4 rodadas de ferramenta por resposta:** o pedido seguinte vai sem a ferramenta e a IA termina em texto.
+    Uma chamada que venha sem a ferramenta oferecida nunca roda.
+- **Um núcleo da foto para os dois** (`imagem-nucleo.js`): o terminal, o site do celular e a versão web usam o mesmo
+  arquivo para:
+  - a tabela dos modelos, o plano, os reservas e o texto da pergunta;
+  - o corpo do pedido e a leitura da resposta;
+  - o aviso da troca.
+- **Conferido com testes:**
+  - **Num Chromium de verdade, com um Gemini simulado:**
+    - a pergunta com o texto exato, e nenhum pedido de imagem antes do "Permitir";
+    - o pedido exato ao Google (o endereço, a chave no cabeçalho, o corpo);
+    - a imagem na conversa e de volta depois de recarregar, cifrada (o PNG não aparece no armazenamento);
+    - "Não permitir", o "sempre" até o preço e a troca de modelo com o aviso depois;
+    - sem espaço para guardar: a imagem aparece, o aviso pede para baixar e a IA fica sabendo;
+    - exportar a conversa e apagar as imagens junto com ela, nenhuma servida depois, nem da memória (cancelar não
+      apaga);
+    - cinco chamadas seguidas: quatro imagens, e o quinto pedido sem a ferramenta.
+  - **No Node:**
+    - o núcleo da foto carrega como numa página, com as mesmas funções do Node;
+    - os apelidos, inclusive os recusados;
+    - as páginas da lista de modelos, incluindo um token estranho e uma lista sem fim;
+    - o aviso quando falta o Nano Banana 3;
+    - os bytes da imagem cifrados e recusados se forem mexidos;
+    - a imagem na resposta do agente, sem repetir e no máximo 20;
+    - os nomes de modelo que não são texto, na versão web e no `gemini-code testar`.
+- **O que não deu para conferir (para ser honesto):**
+  - **O Google de verdade:** não há uma chave paga neste ambiente. O pedido segue a documentação oficial e foi testado
+    com respostas simuladas.
+  - **O preço é uma estimativa** da tabela do plano pago. O que vale é a cobrança do Google.
+  - **No plano grátis** o Google não libera os modelos de imagem, nem no terminal nem no navegador.
+
 ## 0.95.0 — o vídeo que se perdia, música com forma, prévia 3D com sombra e o pedido da Lyria nas palavras do Google
 
 Você pediu "melhora ainda mais, deixa perfeito". Primeiro revisei o código da 0.94.0 atrás de defeitos e achei um

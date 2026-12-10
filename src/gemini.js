@@ -639,16 +639,11 @@ async function generateText({ prompt, modelName }) {
     .join('');
 }
 
-// v0.94.0: o nome do modelo vai na URL: só letras, números, ponto, hífen e sublinhado
-const MODELO_DE_IMAGEM_OK = /^[a-z0-9][a-z0-9._-]{1,80}$/i;
-// no máximo 3 modelos por foto (o primeiro e 2 reservas de mesmo tamanho e preço até o aprovado)
-const MAX_TENTATIVAS_IMAGEM = 3;
-
-/** A imagem final da resposta: a primeira parte com imagem que NÃO é pensamento (o Nano Banana 3 manda "imagens de
- *  rascunho" com thought: true antes da final; elas não são cobradas e não são o resultado). */
-function imagemFinal(parts) {
-  return (Array.isArray(parts) ? parts : []).find((p) => p && p.thought !== true && p.inlineData && typeof p.inlineData.data === 'string') || null;
-}
+// v0.94.0: o nome do modelo vai na URL só se passar MODELO_DE_IMAGEM_OK (letras, números, ponto, hífen e sublinhado);
+// no máximo MAX_TENTATIVAS_IMAGEM (3) modelos por foto. v0.96.0: os dois, o corpo do pedido, a imagem final da resposta
+// e o motivo de não ter vindo imagem saem do núcleo da foto (o mesmo da versão web)
+const IM = require('./site/publico/imagem-nucleo');
+const { MODELO_DE_IMAGEM_OK, MAX_TENTATIVAS_IMAGEM, imagemFinal } = IM;
 
 /** O fetch passou do prazo do Node (5 min sem resposta): 4K e 8K pensando no máximo podem levar minutos. */
 function demorouDemais(err) {
@@ -659,17 +654,11 @@ function demorouDemais(err) {
 async function pedirImagem(cfg, plano, prompt, imagens, signal) {
   const model = plano.modelo;
   if (!MODELO_DE_IMAGEM_OK.test(model)) throw new Error(`nome de modelo de imagem inválido: "${GE.limpar(model, 60)}". Use: gemini-code config set-image-model auto`);
-  const generationConfig = { responseModalities: ['TEXT', 'IMAGE'] };
-  if (Object.keys(plano.imageConfig || {}).length) generationConfig.imageConfig = { ...plano.imageConfig };
-  // v0.94.0: o pensamento (thinkingLevel) só nos modelos que o aceitam; os pensamentos não voltam na resposta
-  if (plano.thinkingConfig) generationConfig.thinkingConfig = { ...plano.thinkingConfig, includeThoughts: false };
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-
-  // v0.46.0: `imagens` ([{ inlineData }], de src/imagens.js) entram antes do texto: é assim que se pede para
-  // EDITAR uma foto ("melhore a nitidez", "tire o fundo") no modelo de imagem do Gemini.
-  // v0.94.0: a ampliação (task UPSCALE) vai só com as imagens: um texto no pedido é um 400
-  const aumentar = plano.imageConfig && plano.imageConfig.task === 'UPSCALE';
-  const partesPedido = [...imagens.map((i) => ({ inlineData: i.inlineData })), ...(aumentar ? [] : [{ text: prompt }])];
+  // v0.46.0: `imagens` ([{ inlineData }], de src/imagens.js) entram antes do texto: é assim que se pede para EDITAR uma
+  // foto. v0.94.0: o pensamento só nos modelos que o aceitam, e a ampliação (task UPSCALE) vai só com as imagens (um
+  // texto no pedido é um 400). v0.96.0: o corpo vem do núcleo da foto (o mesmo da versão web)
+  const corpo = IM.corpoDoPedido(plano, prompt, imagens);
   let res;
   try {
     res = await fetchComRetry(url, {
@@ -678,7 +667,7 @@ async function pedirImagem(cfg, plano, prompt, imagens, signal) {
         'Content-Type': 'application/json',
         'x-goog-api-key': cfg.apiKey,
       },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: partesPedido }], generationConfig }),
+      body: JSON.stringify(corpo),
       ...(signal ? { signal } : {}),
     }, { semRepetirFalhaDeRede: true }); // v0.94.0: sem resposta, o Google pode ter feito (e cobrado) a imagem: não repete sozinho
   } catch (err) {
@@ -693,18 +682,9 @@ async function pedirImagem(cfg, plano, prompt, imagens, signal) {
     throw erroDaApi({ status: res.status, data, statusText: res.statusText, retryAfter: res.headers?.get?.('retry-after'), model, contexto: 'Erro ao gerar imagem' });
   }
 
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const imagePart = imagemFinal(parts);
-  if (!imagePart) {
-    // v0.46.0: quando o modelo recusa ou só comenta, o motivo vem em texto — mostra (antes sumia)
-    const explicacao = GE.limpar(parts.filter((p) => p && p.thought !== true && typeof p.text === 'string').map((p) => p.text).join(' '), 400);
-    const motivo = data?.candidates?.[0]?.finishReason;
-    throw new Error(
-      'O modelo não retornou imagem.' + (explicacao ? ` Ele disse: "${explicacao}"` : (typeof motivo === 'string' && /SAFETY|PROHIBITED|BLOCK|IMAGE_OTHER|RECITATION/i.test(motivo)
-        ? ` O Google barrou o pedido (${GE.limpar(motivo, 40)}): mude a descrição.`
-        : ' Verifique se sua conta tem acesso à geração de imagem no Google AI Studio (só no plano pago).'))
-    );
-  }
+  const imagePart = imagemFinal(IM.partesDaResposta(data));
+  // v0.46.0: quando o modelo recusa ou só comenta, o motivo vem em texto — mostra (antes sumia)
+  if (!imagePart) throw new Error(IM.semImagem(data));
   return { mimeType: imagePart.inlineData.mimeType, data: imagePart.inlineData.data };
 }
 
@@ -733,10 +713,7 @@ async function generateImage({ prompt, modelName, imagens = [], aspecto, tamanho
       const img = await pedirImagem(cfg, t, prompt, imagens, signal);
       // v0.95.0: o aviso só depois que o reserva DEU a foto (antes dizia "usei o X" e o X também podia falhar),
       // com todos os que não puderam
-      if (ultimo && typeof avisar === 'function') {
-        const quem = tentados.length === 1 ? `O ${tentados[0]} não pôde` : `O ${tentados.slice(0, -1).join(', o ')} e o ${tentados[tentados.length - 1]} não puderam`;
-        avisar(`${quem} agora (${GE.limpar(ultimo.motivoGoogle || 'erro', 30)}): usei o ${t.nome}, no mesmo tamanho e sem custar mais.`);
-      }
+      if (ultimo && typeof avisar === 'function') avisar(IM.avisoDaReserva(tentados, ultimo.motivoGoogle, t.nome));
       return { ...img, modelo: t.modelo, nomeDoModelo: t.nome, tamanho: t.tamanho, avisos: [...(t.avisos || [])] };
     } catch (e) {
       ultimo = e;
@@ -753,18 +730,29 @@ async function generateImage({ prompt, modelName, imagens = [], aspecto, tamanho
  * porque o Google desativa/restringe modelos sem aviso (ex.: 404 "no longer
  * available to new users") — em vez de adivinhar nomes, pergunta pra API.
  */
+// v0.96.0: a lista vem em páginas (no máximo 1000 modelos cada; antes lia só os 200 primeiros): segue o nextPageToken
+// até MAX_PAGINAS_DE_MODELOS páginas
+const MAX_PAGINAS_DE_MODELOS = 5;
+const PAGINA_OK = /^[A-Za-z0-9_.~=-]{1,512}$/;
 async function listarModelos() {
   const cfg = loadConfig();
   exigirApiKey(cfg);
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200';
-  const res = await fetchComRetry(url, { headers: { 'x-goog-api-key': cfg.apiKey } });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw erroDaApi({ status: res.status, data, statusText: res.statusText, retryAfter: res.headers?.get?.('retry-after'), model: '(lista de modelos)', contexto: 'Erro ao listar modelos' });
+  const todos = [];
+  let pagina = '';
+  for (let i = 0; i < MAX_PAGINAS_DE_MODELOS; i++) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`;
+    const res = await fetchComRetry(url, { headers: { 'x-goog-api-key': cfg.apiKey } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw erroDaApi({ status: res.status, data, statusText: res.statusText, retryAfter: res.headers?.get?.('retry-after'), model: '(lista de modelos)', contexto: 'Erro ao listar modelos' });
+    }
+    if (Array.isArray(data.models)) todos.push(...data.models);
+    pagina = typeof data.nextPageToken === 'string' && PAGINA_OK.test(data.nextPageToken) ? data.nextPageToken : '';
+    if (!pagina) break;
   }
-  return (data.models || [])
-    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent') && /gemini/.test(m.name))
-    .map((m) => ({ name: m.name.replace(/^models\//, ''), displayName: m.displayName || '' }))
+  return todos
+    .filter((m) => m && typeof m.name === 'string' && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && /gemini/.test(m.name))
+    .map((m) => ({ name: m.name.replace(/^models\//, ''), displayName: typeof m.displayName === 'string' ? m.displayName : '' }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

@@ -35,9 +35,11 @@
    * Da lista da API (models.list) para { normal, ultra, limites, todos }: só os que geram texto (generateContent),
    * "flash" e "pro" (sem lite, imagem, voz ou embedding). O mais novo ganha; na mesma versão, o estável ganha da prévia.
    */
+  // v0.96.0: o nome só quando é texto (um objeto com toString estragado, na lista guardada ou na resposta, derrubava tudo)
+  const nomeDoModelo = (m) => (m && typeof m.name === 'string' ? m.name : '').replace(/^models\//, '');
   function escolherModelos(lista) {
     const ok = (Array.isArray(lista) ? lista : []).map((m) => {
-      const nome = String((m && m.name) || '').replace(/^models\//, '');
+      const nome = nomeDoModelo(m);
       const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
       const v = MODELO_OK.test(nome) && metodos.includes('generateContent') ? DO_NOME.exec(nome) : null;
       if (!v) return null;
@@ -47,11 +49,19 @@
     const melhor = (tipo) => ok.filter((x) => x.tipo === tipo).sort((a, b) => (b.versao - a.versao) || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome))[0];
     const normal = melhor('flash');
     const ultra = melhor('pro') || normal;
+    // v0.96.0: os de imagem (o Nano Banana 3 e os outros), para a foto escolher o melhor que a chave tem; null = a lista
+    // não foi lida (sem internet, a chave ainda não conferida): a foto tenta na ordem da tabela, sem avisar
+    const imagens = Array.isArray(lista) && lista.length ? lista.map((m) => {
+      const nome = nomeDoModelo(m);
+      const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+      return MODELO_OK.test(nome) && /image|banana/.test(nome) && metodos.includes('generateContent') ? nome : null;
+    }).filter(Boolean).sort() : null;
     return {
       normal: normal ? normal.nome : PADRAO.normal,
       ultra: ultra ? ultra.nome : PADRAO.normal,
       limites: Object.fromEntries(ok.map((x) => [x.nome, x.limite])),
       todos: ok.map((x) => x.nome).sort(),
+      imagens,
     };
   }
 
@@ -65,18 +75,73 @@
     return null;
   }
 
+  // v0.96.0: a chamada de ferramenta que o histórico guarda (a única da versão web é a criar_imagem do chat)
+  const NOME_DE_FERRAMENTA_OK = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
+  const ID_DE_CHAMADA_OK = /^[A-Za-z0-9_.:-]{1,128}$/;
+  const ASSINATURA_OK = /^[A-Za-z0-9+/_=-]{1,200000}$/;
+  const MAX_ARGS = 16000; // em caracteres de JSON
+  const objetoSimples = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+  /** Um objeto de argumentos ou de resultado que cabe (JSON de volta, sem nada que não seja dado), ou null. */
+  function dadoQueCabe(x) {
+    if (!objetoSimples(x)) return null;
+    let t;
+    try { t = JSON.stringify(x); } catch { return null; }
+    if (typeof t !== 'string' || t.length > MAX_ARGS) return null;
+    try { return JSON.parse(t); } catch { return null; }
+  }
   /**
-   * Limpa o histórico para a API. O app guarda metadados próprios (por exemplo, "modelo")
-   * para a interface; esses campos não pertencem ao schema de Content do Google.
-   * A conversa Web atual é textual, então só enviamos role + parts[].text.
+   * Uma parte de chamada (functionCall) ou de resultado (functionResponse), só com os campos do Google: o nome, os
+   * argumentos (ou o resultado), o id e, na chamada, a assinatura do pensamento (thoughtSignature: os modelos 3 pedem
+   * que ela volte no turno seguinte, como o terminal faz). null se não serve.
    */
-  function limparHistorico(historico) {
+  function parteDeFerramenta(parte) {
+    if (!objetoSimples(parte)) return null;
+    const assinatura = typeof parte.thoughtSignature === 'string' && ASSINATURA_OK.test(parte.thoughtSignature) ? { thoughtSignature: parte.thoughtSignature } : {};
+    const fc = parte.functionCall;
+    if (objetoSimples(fc) && typeof fc.name === 'string' && NOME_DE_FERRAMENTA_OK.test(fc.name)) {
+      const args = fc.args === undefined ? {} : dadoQueCabe(fc.args);
+      if (!args) return null;
+      return { functionCall: { name: fc.name, args, ...(typeof fc.id === 'string' && ID_DE_CHAMADA_OK.test(fc.id) ? { id: fc.id } : {}) }, ...assinatura };
+    }
+    const fr = parte.functionResponse;
+    if (objetoSimples(fr) && typeof fr.name === 'string' && NOME_DE_FERRAMENTA_OK.test(fr.name)) {
+      const resposta = dadoQueCabe(fr.response);
+      if (!resposta) return null;
+      return { functionResponse: { name: fr.name, response: resposta, ...(typeof fr.id === 'string' && ID_DE_CHAMADA_OK.test(fr.id) ? { id: fr.id } : {}) } };
+    }
+    return null;
+  }
+  /** O texto de uma chamada ou de um resultado, para um pedido sem ferramentas (as outras páginas da mesma conversa). */
+  function ferramentaEmTexto(p) {
+    if (p.functionCall) {
+      const d = p.functionCall.args && typeof p.functionCall.args.descricao === 'string' ? `: "${p.functionCall.args.descricao.slice(0, 300)}"` : '';
+      return `[usei a ferramenta ${p.functionCall.name}${d}]`;
+    }
+    const r = p.functionResponse.response;
+    const t = r && typeof r.resultado === 'string' ? r.resultado : r && typeof r.erro === 'string' ? r.erro : 'feito';
+    return `[resultado de ${p.functionResponse.name}: ${t.slice(0, 300)}]`;
+  }
+
+  /**
+   * Limpa o histórico para a API. O app guarda metadados próprios (por exemplo, "modelo", "interrompido") para a
+   * interface; esses campos não pertencem ao schema de Content do Google. Vão role + parts[].text e, v0.96.0, as chamadas
+   * de ferramenta e os resultados (com o id e a assinatura do pensamento, como vieram). `ferramentas: false` (um pedido
+   * sem ferramentas, como o das outras páginas): as chamadas e os resultados vão como texto, para o Google não recusar
+   * uma chamada sem a ferramenta declarada.
+   */
+  function limparHistorico(historico, { ferramentas = true } = {}) {
     if (!Array.isArray(historico)) return [];
     return historico.map((mensagem) => {
       if (!mensagem || !['user', 'model'].includes(mensagem.role) || !Array.isArray(mensagem.parts)) return null;
-      const parts = mensagem.parts
-        .filter((parte) => parte && typeof parte.text === 'string')
-        .map((parte) => ({ text: parte.text }));
+      const parts = [];
+      for (const parte of mensagem.parts) {
+        if (parte && typeof parte.text === 'string') { if (!parte.thought) parts.push({ text: parte.text }); continue; }
+        const f = parteDeFerramenta(parte);
+        if (!f) continue;
+        // a chamada é da IA e o resultado é da pessoa (é o que o Google espera em cada papel)
+        if ((f.functionCall && mensagem.role !== 'model') || (f.functionResponse && mensagem.role !== 'user')) continue;
+        parts.push(ferramentas ? f : { text: ferramentaEmTexto(f) });
+      }
       return parts.length ? { role: mensagem.role, parts } : null;
     }).filter(Boolean);
   }
@@ -90,7 +155,9 @@
    * O corpo do pedido ao Gemini. v0.88.0: `imagem` ({ mimeType, data }) vai na última fala da pessoa (nunca no
    * histórico guardado); `esquema` (o responseSchema do Gemini) pede a resposta em JSON nesse formato.
    */
-  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null } = {}) {
+  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null } = {}) {
+    // v0.96.0: as ferramentas da IA (só o criar_imagem do chat); nunca junto do esquema JSON (o design)
+    const declaradas = Array.isArray(ferramentas) && ferramentas.length && !esquema ? ferramentas : null;
     const gen = {};
     const p = pensamentoPara(modelo, ultra);
     if (p) gen.thinkingConfig = p;
@@ -102,7 +169,7 @@
       gen.responseMimeType = 'application/json';
       gen.responseSchema = esquema;
     }
-    const contents = limparHistorico(historico);
+    const contents = limparHistorico(historico, { ferramentas: Boolean(declaradas) });
     const ultima = contents[contents.length - 1];
     if (imagem && ultima && ultima.role === 'user' && IMAGEM_OK.test(String(imagem.mimeType)) && typeof imagem.data === 'string'
       && imagem.data.length <= MAX_IMAGEM && BASE64_OK.test(imagem.data)) {
@@ -111,6 +178,7 @@
     return {
       contents,
       ...(sistema ? { systemInstruction: { parts: [{ text: String(sistema) }] } } : {}),
+      ...(declaradas ? { tools: [{ functionDeclarations: declaradas }] } : {}),
       ...(Object.keys(gen).length ? { generationConfig: gen } : {}),
       ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
     };
@@ -150,12 +218,17 @@
     };
   }
 
-  /** O texto (sem os pensamentos), o motivo do fim e um bloqueio, de um evento. */
+  /**
+   * O texto (sem os pensamentos), o motivo do fim e um bloqueio, de um evento. v0.96.0: e as chamadas de ferramenta
+   * (`chamadas`: as partes functionCall, limpas, com o id e a assinatura do pensamento; o Google manda cada uma inteira,
+   * num pedaço só).
+   */
   function partesDoEvento(ev) {
     const c = ev && Array.isArray(ev.candidates) ? ev.candidates[0] : null;
     const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : [];
     return {
       texto: parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(''),
+      chamadas: parts.filter((p) => p && p.functionCall).map(parteDeFerramenta).filter((p) => p && p.functionCall),
       fim: (c && typeof c.finishReason === 'string' && c.finishReason) || '',
       bloqueio: (ev && ev.promptFeedback && typeof ev.promptFeedback.blockReason === 'string' && ev.promptFeedback.blockReason) || '',
     };
@@ -369,6 +442,19 @@
         return JSON.parse(dec.decode(await decifrarBytes(k, registro)));
       },
       ehCifrado: (v) => Boolean(v && typeof v === 'object' && v.cifrado === 2 && v.iv && v.dados),
+      /** v0.96.0: bytes do app (uma imagem criada) -> o registro cifrado, sem passar por JSON (uma foto 4K tem megas). */
+      async cifrarBinario(bytes) {
+        if (!(bytes instanceof Uint8Array)) throw new TypeError('bytes: um Uint8Array');
+        const k = await abrir({ criar: true });
+        return { cifrado: 3, ...(await cifrarBytes(k, bytes)) };
+      },
+      /** O contrário de cifrarBinario: os bytes. */
+      async decifrarBinario(registro) {
+        const k = await abrir();
+        if (!k) throw new Error('o cofre deste aparelho sumiu: os dados guardados não abrem mais');
+        return decifrarBytes(k, registro);
+      },
+      ehCifradoBinario: (v) => Boolean(v && typeof v === 'object' && v.cifrado === 3 && v.iv && v.dados),
       /** Põe (ou troca) a senha do app. Com senha já posta, precisa da `atual`. */
       async definirSenha(nova, { atual = null } = {}) {
         const s = String(nova || '');
@@ -492,7 +578,7 @@
 
   return {
     API, CHAVE_OK, MODELO_OK, PADRAO, ESPERAS_MS, MAX_CONTINUACOES, MAX_HTML, MAX_SAIDA_ULTRA, CONTINUAR, REGRAS_DO_CRIADOR, FIM_BLOQUEADO,
-    escolherModelos, pensamentoPara, limparHistorico, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, classificarErro,
+    escolherModelos, pensamentoPara, limparHistorico, parteDeFerramenta, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, classificarErro,
     pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA, SESSAO_MS,
   };
 });

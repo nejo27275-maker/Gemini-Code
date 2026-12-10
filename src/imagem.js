@@ -127,18 +127,8 @@ async function salvarDaIa(inlineData, opcoes) {
 
 // v0.52.0: a proporção de cada rede, para criar a imagem já no formato certo (as que o modelo de imagem aceita)
 // v0.94.0: também as compridas (1:4, 4:1, 1:8, 8:1: banner, marcador de página) — o modelo que não as fizer usa a
-// mais parecida, com aviso (src/modelosDeMidia.js)
-const PROPORCOES = Object.freeze({ feed: '4:5', instagram: '4:5', quadrado: '1:1', stories: '9:16', reels: '9:16', status: '9:16', vertical: '9:16', youtube: '16:9', capa: '16:9', horizontal: '16:9', cinema: '21:9', faixa: '4:1' });
-const PROPORCOES_ACEITAS = new Set(['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9', '1:4', '4:1', '1:8', '8:1']);
-/** "feed", "stories", "16:9"... -> a proporção para a API; undefined sem formato. Erro claro para um desconhecido. */
-function proporcao(formato) {
-  if (formato === undefined || formato === null || formato === '' || formato === 'original') return undefined;
-  // v0.92.0: só texto e só uma proporção DA tabela ("constructor" vinha do Object e ia para a API)
-  const f = (typeof formato === 'string' ? formato : typeof formato === 'number' ? String(formato) : '').trim().toLowerCase();
-  const r = (Object.prototype.hasOwnProperty.call(PROPORCOES, f) && PROPORCOES[f]) || (PROPORCOES_ACEITAS.has(f) ? f : null);
-  if (!r) throw new Error(`formato "${f.slice(0, 40)}" desconhecido para criar imagem: use feed, quadrado, stories, youtube, cinema, faixa ou uma proporção (${[...PROPORCOES_ACEITAS].join(', ')}).`);
-  return r;
-}
+// mais parecida, com aviso. v0.96.0: a tabela e a leitura do pedido vêm do núcleo da foto (o mesmo da versão web)
+const { PROPORCOES, proporcao, lerPedido } = require('./site/publico/imagem-nucleo');
 
 const texto = (v) => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
 
@@ -159,18 +149,8 @@ async function planejar({ formato, tamanho, fundo, qualidade, editar: paraEditar
     }
     return fazerPlano(config, { tarefa: 'aumentar', tamanho: t });
   }
-  const aspecto = paraEditar ? undefined : proporcao(formato);
-  let tam;
-  if (tamanho !== undefined && tamanho !== null && tamanho !== '') {
-    tam = MM.lerTamanho(tamanho);
-    if (!tam) throw new Error(`tamanho "${texto(tamanho).slice(0, 20)}" inválido: use 512, 1K, 2K, 4K, 8K ou max.`);
-  }
-  const f = fundo === undefined || fundo === null || fundo === '' ? 'auto' : texto(fundo).trim().toLowerCase();
-  if (!MM.FUNDOS.includes(f)) throw new Error(`fundo "${f.slice(0, 20)}" inválido: use auto, transparente ou opaco.`);
-  const qPedida = qualidade === undefined || qualidade === null || qualidade === '' ? texto(config.imagemQualidade) || 'normal' : texto(qualidade);
-  const q = qPedida.trim().toLowerCase().replace('á', 'a');
-  if (!MM.QUALIDADES.includes(q)) throw new Error(`qualidade "${q.slice(0, 20)}" inválida: use rapida, normal ou maxima.`);
-  return fazerPlano(config, { aspecto, tamanho: tam, fundo: f, qualidade: q });
+  const p = lerPedido({ formato, tamanho, fundo, qualidade }, { editar: paraEditar, qualidadePadrao: texto(config.imagemQualidade) });
+  return fazerPlano(config, { aspecto: p.aspecto, tamanho: p.tamanho, fundo: p.fundo, qualidade: p.qualidade });
 }
 
 /** O que a resposta diz além do arquivo: o modelo usado, o tamanho e o que mudou. */

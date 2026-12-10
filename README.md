@@ -112,6 +112,17 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## O Nano Banana 3 para criar imagem, também na versão web — v0.96.0
+
+- **O padrão é o Nano Banana 3** para a foto com IA. Quando a sua chave não o tem, vai o melhor que ela tem, e a
+  pergunta de cada foto avisa qual.
+- **Escolher pelo apelido:** `gemini-code config set-image-model nb3` (ou `pro`, `2.1`, `2`, `lite`; `auto` volta ao
+  padrão). Um modelo de texto ou de outra empresa é recusado na hora.
+- **Na versão web, o chat cria imagens:** peça "cria uma imagem de...". A página pergunta antes com o modelo, o tamanho
+  e o preço, mostra a imagem com "Baixar" e a guarda cifrada neste navegador.
+- **Só no plano pago:** no plano grátis o Google não libera os modelos de imagem.
+- Detalhes: `CHANGELOG.md`, `docs/EDICAO.md` e `docs/WEB.md`.
+
 ## Os erros do outro ambiente e o baralho que vai para o Anki e para planilha — v0.93.0
 
 - **Modo de estudo:** **Exportar o baralho** baixa o baralho aberto para o **Anki** (.txt, com o nome do baralho

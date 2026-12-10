@@ -14,6 +14,7 @@
   const Seg = window.GeminiSeguranca;
   const Mel = window.GeminiMelhorar;
   const GE = window.GeminiErros; // v0.84.0: o modo contínuo (trocaDeModelo, pausaDoModelo, modelosDeReserva, avisoDaTroca)
+  const I = window.GeminiImagem; // v0.96.0: o núcleo da foto (o mesmo do celular): a tabela dos Nano Banana e o pedido
 
   const dormir = (ms, sinal) => new Promise((ok) => {
     const t = setTimeout(ok, ms);
@@ -75,6 +76,8 @@
     async ler(k) {
       const v = await dadosCrus.ler(k);
       if (v === undefined || v === null) return undefined;
+      // v0.96.0: uma imagem (bytes cifrados) só sai pelo lerBinario; aqui ela nunca vira "texto antigo" a cifrar de novo
+      if (cofre.ehCifradoBinario(v)) return undefined;
       if (cofre.ehCifrado(v)) {
         try { return await cofre.decifrar(v); } catch (e) { if (e && e.trancado) throw e; return undefined; }
       }
@@ -84,6 +87,14 @@
     /** Guarda cifrado. Trancado ou sem espaço: o erro sobe (quem chamou decide se avisa). */
     async guardar(k, v) { await dadosCrus.guardar(k, await cofre.cifrar(v)); },
     apagar: (k) => dadosCrus.apagar(k),
+    /** v0.96.0: bytes (uma imagem criada), cifrados como bytes. Trancado ou sem espaço: o erro sobe. */
+    async guardarBinario(k, bytes) { await dadosCrus.guardar(k, await cofre.cifrarBinario(bytes)); },
+    /** Os bytes guardados por guardarBinario, ou undefined (não há, ou não abre mais). Trancado: o erro sobe. */
+    async lerBinario(k) {
+      const v = await dadosCrus.ler(k);
+      if (!cofre.ehCifradoBinario(v)) return undefined;
+      try { return await cofre.decifrarBinario(v); } catch (e) { if (e && e.trancado) throw e; return undefined; }
+    },
   };
 
   // ---------------------------------------------------------------------------
@@ -124,11 +135,22 @@
   // Os modelos que a chave enxerga (a lista do Google, guardada por 1 dia)
   // ---------------------------------------------------------------------------
   let escolha = null;
+  // v0.96.0: a lista vem em páginas (como no Node, src/gemini.js listarModelos): segue o nextPageToken, no máximo 5.
+  // Uma página que falha derruba a leitura inteira (uma lista pela metade avisaria sem razão que falta o Nano Banana 3)
+  const PAGINA_OK = /^[A-Za-z0-9_.~=-]{1,512}$/;
   async function lerListaDeModelos(chave) {
-    const res = await fetch(`${W.API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': chave }, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' });
-    const corpo = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error('lista'), { classe: W.classificarErro({ status: res.status, corpo, retryAfter: res.headers.get('retry-after') }) });
-    return W.escolherModelos(corpo.models);
+    const todos = [];
+    let pagina = '';
+    for (let i = 0; i < 5; i++) {
+      const url = `${W.API}/models?pageSize=1000${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`;
+      const res = await fetch(url, { headers: { 'x-goog-api-key': chave }, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' });
+      const corpo = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error('lista'), { classe: W.classificarErro({ status: res.status, corpo, retryAfter: res.headers.get('retry-after') }) });
+      if (corpo && Array.isArray(corpo.models)) todos.push(...corpo.models);
+      pagina = corpo && typeof corpo.nextPageToken === 'string' && PAGINA_OK.test(corpo.nextPageToken) ? corpo.nextPageToken : '';
+      if (!pagina) break;
+    }
+    return W.escolherModelos(todos);
   }
   async function modelos({ forcar = false } = {}) {
     if (escolha && !forcar) return escolha;
@@ -179,8 +201,8 @@
   // ---------------------------------------------------------------------------
   // Um pedido ao Gemini (streaming), e o gerar: repete o erro passageiro e continua a resposta cortada
   // ---------------------------------------------------------------------------
-  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema }, aoTexto) {
-    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema });
+  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas }, aoTexto) {
+    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas });
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
@@ -200,10 +222,12 @@
     const sse = W.criarLeitorSSE();
     let fim = '';
     let bloqueio = '';
+    const chamadas = []; // v0.96.0: as chamadas de ferramenta desta resposta (o criar_imagem do chat)
     const tratar = (eventos) => {
       for (const ev of eventos) {
         const p = W.partesDoEvento(ev);
         if (p.texto) aoTexto(p.texto);
+        if (p.chamadas.length) chamadas.push(...p.chamadas);
         if (p.fim) fim = p.fim;
         if (p.bloqueio) bloqueio = p.bloqueio;
       }
@@ -219,7 +243,7 @@
       if (sinal && sinal.aborted) throw e;
       throw Object.assign(new Error('cortou'), { classe: { repetir: true, mensagem: 'a conexão caiu no meio da resposta' } });
     }
-    return { fim, bloqueio };
+    return { fim, bloqueio, chamadas };
   }
 
   const pausados = {}; // v0.84.0: modelo -> até quando (ms) não vale tentar de novo (o modo contínuo)
@@ -237,7 +261,7 @@
    * (o quadro do design) e `esquema` pede a resposta em JSON (o design): um JSON cortado não continua — cada nova
    * tentativa recomeça do zero, e a resposta longa demais vira erro.
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null }) {
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null }) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
     let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
@@ -265,12 +289,16 @@
         if (esquema) texto = ''; // o JSON recomeça inteiro (um pedaço de JSON não continua)
         const antes = texto.length;
         try {
-          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema }, (p) => {
+          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas }, (p) => {
             texto += p;
             mostrar(marcas.empurrar(p));
           });
           if (r.bloqueio) { soltar(); return { texto, modelo, erro: 'O pedido foi bloqueado pelo filtro de segurança. Escreva de outro jeito.' }; }
           if (W.FIM_BLOQUEADO.has(r.fim)) { soltar(); return { texto, modelo, erro: 'A resposta foi bloqueada pelo filtro de segurança.' }; }
+          // v0.96.0: a IA pediu uma ferramenta (o criar_imagem do chat): quem chamou roda (perguntando antes) e pede de novo
+          // com o resultado. Uma chamada pode vir sem texto nenhum: não é resposta vazia. Só quando o pedido ofereceu
+          // ferramentas: uma chamada que vem sem elas (a última rodada, as outras páginas) não roda nada
+          if (ferramentas && r.chamadas.length) { soltar(); return { texto, modelo, aviso, chamadas: r.chamadas }; }
           if (r.fim === 'MAX_TOKENS' && esquema && texto) { soltar(); return { texto: '', modelo, erro: 'A resposta ficou grande demais: peça uma mudança menor de cada vez.', grande: true }; }
           if (r.fim === 'MAX_TOKENS' || !r.fim) {
             if (!texto) throw Object.assign(new Error('vazio'), { classe: { repetir: true, mensagem: 'a resposta veio vazia' } });
@@ -383,6 +411,124 @@
   }
 
   // ---------------------------------------------------------------------------
+  // v0.96.0: criar uma imagem (o Nano Banana 3, ou o melhor que a chave tem; o plano vem pronto da pergunta: o que a
+  // pessoa aprovou é o que roda). Um pedido só, sem streaming, com prazo e o "Parar". Sem resposta (a rede caiu, o
+  // prazo, o Parar), NUNCA repete sozinho: o pedido pode ter chegado ao Google, que pode ter feito (e cobrado) a foto.
+  // Um modelo que não pode agora (a cota, ocupado, saiu do ar) passa para um reserva do plano (o mesmo tamanho, a
+  // mesma proporção e o mesmo fundo, sem custar mais; no máximo 3 modelos), e o aviso só depois que ele fez a foto.
+  // ---------------------------------------------------------------------------
+  const PRAZO_IMAGEM_MS = 5 * 60 * 1000;
+  const MAX_RESPOSTA_IMAGEM = 64 * 1024 * 1024; // o JSON inteiro (a foto em base64): uma 4K fica bem abaixo
+  const LOGS_DO_AI_STUDIO = 'https://aistudio.google.com/logs';
+  const TALVEZ_COBRADA = 'O pedido pode ter chegado ao Google, que pode ter feito (e cobrado) a imagem mesmo assim: antes de pedir de novo, '
+    + `confira na página de registros do Google AI Studio (${LOGS_DO_AI_STUDIO}).`;
+  /** O corpo da resposta, no máximo `max` bytes (passou: erro `grande`), como JSON. */
+  async function jsonComTeto(res, max) {
+    const leitor = res.body.getReader();
+    const pedacos = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await leitor.read();
+      if (done) break;
+      total += value.length;
+      if (total > max) {
+        try { await leitor.cancel(); } catch { /* já fechou */ }
+        throw Object.assign(new Error('grande'), { grande: true });
+      }
+      pedacos.push(value);
+    }
+    const tudo = new Uint8Array(total);
+    let pos = 0;
+    for (const p of pedacos) { tudo.set(p, pos); pos += p.length; }
+    return JSON.parse(new TextDecoder().decode(tudo));
+  }
+  function deBase64(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  /**
+   * Um modelo, uma tentativa. @returns {{ bytes, tipo } | { erro, trocar?, motivo?, chaveRuim?, semChave?, trancado? } | { parado: true }}
+   * `trocar`: o erro é dos que outro modelo resolve (GE.trocaDeModelo).
+   */
+  async function umaImagem(plano, descricao, sinal) {
+    if (!I.MODELO_DE_IMAGEM_OK.test(plano.modelo)) return { erro: 'nome de modelo de imagem inválido' };
+    const ctrl = new AbortController();
+    const prazo = setTimeout(() => ctrl.abort(), PRAZO_IMAGEM_MS);
+    const parar = () => ctrl.abort();
+    if (sinal) { if (sinal.aborted) ctrl.abort(); else sinal.addEventListener('abort', parar, { once: true }); }
+    const semResposta = () => (sinal && sinal.aborted ? { parado: true }
+      : { erro: ctrl.signal.aborted
+        ? `o ${plano.nome} levou mais de 5 minutos e a conexão foi encerrada sem a imagem (fotos 4K pensando no máximo podem demorar assim: tente 2K ou sem a qualidade máxima). ${TALVEZ_COBRADA}`
+        : `a conexão caiu antes da imagem chegar. ${TALVEZ_COBRADA}` });
+    try {
+      let res;
+      try {
+        res = await cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(plano.modelo)}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(I.corpoDoPedido(plano, descricao, [])),
+          signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
+        }));
+      } catch (e) {
+        if (e && (e.semChave || e.trancado)) return { erro: e.message, semChave: Boolean(e.semChave), trancado: Boolean(e.trancado) };
+        return semResposta();
+      }
+      if (!res.ok) {
+        const corpo = await res.json().catch(() => ({}));
+        const c = W.classificarErro({ status: res.status, corpo, retryAfter: res.headers.get('retry-after') });
+        return { erro: c.mensagem, trocar: GE.trocaDeModelo(c.tipo), motivo: c.tipo || '', chaveRuim: Boolean(c.chaveRuim) };
+      }
+      let data;
+      try { data = await jsonComTeto(res, MAX_RESPOSTA_IMAGEM); } catch (e) {
+        if (e && e.grande) return { erro: 'a resposta do Google passou do tamanho que esta página aceita' };
+        return semResposta();
+      }
+      const parte = I.imagemFinal(I.partesDaResposta(data));
+      if (!parte) return { erro: I.semImagem(data) };
+      let bytes;
+      try { bytes = deBase64(parte.inlineData.data); } catch { return { erro: 'a imagem veio estragada do Google' }; }
+      const tipo = I.tipoDaImagem(bytes);
+      if (!tipo) return { erro: 'o Google mandou algo que não é uma imagem PNG, JPEG ou WebP' };
+      return { bytes, tipo };
+    } finally {
+      clearTimeout(prazo);
+      if (sinal) sinal.removeEventListener('abort', parar);
+    }
+  }
+  /**
+   * @param {{ plano, descricao: string, sinal?: AbortSignal }} o `plano` (I.planoAutomatico, com `reservas`)
+   * @returns {Promise<{ bytes: Uint8Array, tipo, modelo, nome, tamanho, aspecto, avisos: string[] } | { erro, semChave?, trancado?, chaveRuim? } | { parado: true }>}
+   */
+  async function criarImagem({ plano, descricao, sinal }) {
+    if (!I) return { erro: 'esta página não tem o núcleo da foto' };
+    const tentativas = [plano, ...(ajustes.continuo ? (plano.reservas || []) : [])].slice(0, I.MAX_TENTATIVAS_IMAGEM);
+    const tentados = [];
+    let motivo = '';
+    let ultimo = null;
+    const livre = ocupar(); // a trava espera a foto chegar
+    try {
+      for (const t of tentativas) {
+        const r = await umaImagem(t, descricao, sinal);
+        if (r.bytes) {
+          const avisos = [...(t.avisos || [])];
+          // o aviso só depois que o reserva DEU a foto, com todos os que não puderam
+          if (tentados.length) avisos.push(I.avisoDaReserva(tentados, motivo, t.nome));
+          return { bytes: r.bytes, tipo: r.tipo, modelo: t.modelo, nome: t.nome, tamanho: t.tamanho, aspecto: t.aspecto, avisos };
+        }
+        if (r.parado) return { parado: true };
+        ultimo = r;
+        tentados.push(t.nome);
+        if (!r.trocar) break;
+        motivo = r.motivo;
+      }
+      const tentou = tentados.length > 1 ? ` (tentei: ${tentados.join(', ')})` : '';
+      return { erro: `${ultimo.erro}${tentou}`, ...(ultimo.semChave ? { semChave: true } : {}), ...(ultimo.trancado ? { trancado: true } : {}), ...(ultimo.chaveRuim ? { chaveRuim: true } : {}) };
+    } finally {
+      livre();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // A trava (v0.74.0; v0.88.0: a mesma em todas as páginas). Com a senha do app, nada abre antes dela; destrancar cria
   // a sessão desta aba (as outras páginas da aba abrem sem pedir de novo). Tranca sozinha depois de 15 minutos sem uso
   // (só esta aba), nunca no meio de uma resposta; o "Trancar" tranca todas as abas (BroadcastChannel).
@@ -486,7 +632,7 @@
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
-    gerar, melhorarPedido, esquecerPausados,
+    gerar, melhorarPedido, esquecerPausados, criarImagem,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,
   });
 })();

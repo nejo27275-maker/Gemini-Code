@@ -153,6 +153,58 @@ test('o limite de conversas: as mais antigas não fixadas saem (a fixada fica)',
   assert.equal(fs.existsSync(path.join(s.pasta(), `${ids[1]}.json`)), false);
 });
 
+test('a exibição e o Markdown (v0.96.0): a imagem que uma ferramenta trouxe vai para a resposta do agente, sem repetir e no máximo 20, e o exportado diz só o nome', () => {
+  const N = require('../src/site/publico/conversas-nucleo');
+  const chamada = (id) => ({ role: 'model', parts: [{ functionCall: { name: 'criar_imagem', args: { descricao: 'um gato' }, id } }] });
+  const retorno = (id, ...midias) => ({ role: 'user', parts: midias.map((m) => ({ functionResponse: { name: 'criar_imagem', response: { resultado: 'ok' }, id }, ...(m ? { midia: m } : {}) })) });
+  const img = (n) => ({ id: `img${n}`, nome: `imagem-${n}.png` });
+  const midiaDe = (p) => (p.midia ? { id: p.midia.id, nome: p.midia.nome, midia: 'imagem' } : null);
+  const h = [
+    retorno('antes', img(0)), // um resultado sem uma resposta do agente antes dele: não vai para ninguém
+    fala('faz um gato'),
+    { role: 'model', parts: [{ text: 'Vou criar.' }, { functionCall: { name: 'criar_imagem', args: {}, id: 'c1' } }] },
+    retorno('c1', img(1), img(1), null), // a mesma imagem duas vezes e uma parte sem imagem
+    chamada('c2'),
+    retorno('c2', img(2)),
+    resposta('Pronto.'),
+    fala('obrigado'),
+    resposta('De nada!'),
+  ];
+  assert.deepEqual(N.paraExibicao(h), [
+    { quem: 'voce', texto: 'faz um gato' },
+    { quem: 'agente', texto: 'Vou criar.\n\nPronto.', ferramentas: ['criar_imagem'] },
+    { quem: 'voce', texto: 'obrigado' },
+    { quem: 'agente', texto: 'De nada!' },
+  ], 'sem midiaDe: nenhuma imagem (como antes)');
+  const com = N.paraExibicao(h, { midiaDe });
+  assert.equal(com.length, 4);
+  assert.deepEqual(com[1].midias, [{ id: 'img1', nome: 'imagem-1.png', midia: 'imagem' }, { id: 'img2', nome: 'imagem-2.png', midia: 'imagem' }], 'as duas, cada uma uma vez, na ordem');
+  assert.equal('midias' in com[3], false, 'a resposta seguinte não herda as imagens');
+  assert.equal('midias' in N.paraExibicao(h, { midiaDe: 'não é uma função' })[1], false);
+
+  // no máximo 20 por resposta: as primeiras ficam
+  const muitas = [fala('faz 25'), chamada('m'), retorno('m', ...Array.from({ length: 25 }, (_, i) => img(100 + i))), resposta('Feito.')];
+  assert.equal(N.MAX_MIDIAS_POR_RESPOSTA, 20);
+  assert.deepEqual(N.paraExibicao(muitas, { midiaDe })[1].midias.map((x) => x.id), Array.from({ length: 20 }, (_, i) => `img${100 + i}`));
+
+  // o que o midiaDe devolver sem um id de texto fica de fora (nunca quebra a lista)
+  for (const e of [null, 'img9', 7, { id: 7 }, { id: ['img9'] }, { nome: 'x.png' }]) {
+    const r = N.paraExibicao([fala('x'), chamada('e'), retorno('e', img(9)), resposta('ok')], { midiaDe: () => e })[1];
+    assert.equal('midias' in r, false, `midiaDe devolveu ${e === null ? 'null' : typeof e}`);
+  }
+
+  // o Markdown exportado: uma linha "(imagem: nome)" por imagem, o nome numa linha só, sem o id nem os bytes
+  const md = N.paraMarkdown({ titulo: 'Gato', criadaEm: Date.UTC(2026, 11, 10, 12), aliado: null }, [
+    { quem: 'voce', texto: 'faz um gato' },
+    { quem: 'agente', texto: 'Pronto.', midias: [img(1), { id: 'img2', nome: 'foto\nnova\u0085.png' }, { id: 'img3', nome: '' }, null] },
+    { quem: 'agente', texto: '', midias: [img(4)] },
+    { quem: 'agente', texto: '' },
+  ]);
+  assert.match(md, /## Gemini Code\n\nPronto\.\n\n\(imagem: imagem-1\.png\)\n\n\(imagem: foto nova\.png\)\n\n## Gemini Code\n\n\(imagem: imagem-4\.png\)\n\n## Gemini Code\n\n\(usou ferramentas\)\n$/);
+  assert.doesNotMatch(md, /img[0-9]/, 'o id interno não vai');
+  assert.equal(C.paraMarkdown, N.paraMarkdown, 'o armazenamento exporta com o mesmo');
+});
+
 test('a pasta: protegida (o modelo não grava) e secreta (não lê); um link no lugar dela é recusado', () => {
   const pp = require('../src/tools/protectedPaths');
   const arq = path.join(config.CONVERSAS_DIR, 'c_aaaaaaa_00000000.json');
