@@ -125,10 +125,21 @@
     return agora + 24 * 3600 * 1000; // sem-cota ("limit: 0") e modelo-sumiu: não voltam sozinhos no mesmo dia
   }
 
-  // o nome que serve de reserva: gemini-<versão>-pro|flash|flash-lite, com ou sem prévia; depois da prévia, só uma data
-  // ("-preview-09-2025"): nada de voz ("-preview-tts"), imagem ("-exp-image-generation"), áudio ao vivo ou embedding
-  const DA_RESERVA = /^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/;
-  const ORDEM_DOS_TIPOS = ['flash', 'flash-lite', 'pro'];
+  // Famílias de texto reconhecidas pelo ID que a própria chave devolve. O Hydrogen fica depois de Pro/Carbon/Argon
+  // e antes de Flash; áudio, imagem, embeddings e modelos ao vivo não entram na fila de texto.
+  const DA_RESERVA = /^gemini-(\d+(?:\.\d+)?)-(pro|carbon|argon|hydrogen|flash-lite|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/;
+  const ORDEM_DOS_TIPOS = ['pro', 'carbon', 'argon', 'hydrogen', 'flash', 'flash-lite'];
+
+  function ordemDosTipos(atual) {
+    if (!atual) return ORDEM_DOS_TIPOS;
+    const tipo = atual[2];
+    // Esgotou Hydrogen? Tenta a família Flash seguinte (p.ex. Gemini 3.8 Flash), sem voltar para modelos premium.
+    if (tipo === 'hydrogen') return ['hydrogen', 'flash', 'flash-lite'];
+    // Partindo de um Flash antigo, busca primeiro as famílias premium, depois Hydrogen, antes dos Flash antigos.
+    if (tipo === 'flash' || tipo === 'flash-lite') return ORDEM_DOS_TIPOS;
+    // Em Pro/Carbon/Argon, mantém a família atual à frente e não empurra as outras famílias premium para trás de Hydrogen.
+    return [tipo, ...ORDEM_DOS_TIPOS.filter((t) => t !== tipo)];
+  }
 
   /**
    * Os modelos para tentar depois de `atual`, em ordem: o mesmo tipo dele primeiro (outra versão), depois flash,
@@ -139,7 +150,7 @@
   function modelosDeReserva(lista, atual, { pular = [] } = {}) {
     const fora = new Set([String(atual || '').replace(/^models\//, ''), ...pular.map((m) => String(m || '').replace(/^models\//, ''))]);
     const doAtual = DA_RESERVA.exec(String(atual || '').replace(/^models\//, ''));
-    const tipos = doAtual ? [doAtual[2], ...ORDEM_DOS_TIPOS.filter((t) => t !== doAtual[2])] : ORDEM_DOS_TIPOS;
+    const tipos = ordemDosTipos(doAtual);
     const vistos = new Set();
     const ok = [];
     for (const item of Array.isArray(lista) ? lista : []) {
