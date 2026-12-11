@@ -52,6 +52,16 @@ const DESCRICAO_PRESETS = {
   central: 'computador, celular/TV (adb), sites (navegador), redes sociais e desafios na mesma conversa — cada ação com a confirmação dela',
   desafios: 'acompanha seus desafios (marca o dia, lembrete, sequência) e posta o progresso nas redes (pergunta antes)',
   futebol: 'treinador de futebol: treinos, semana até o jogo, carga, prancheta tática, cortes do vídeo do jogo e artes + web',
+  // v0.87.0: os que faltavam (apareciam como "undefined" em aliados ver) e o do professor
+  telefone: 'WhatsApp com a mensagem pronta, ligação, SMS, e-mail e a agenda de contatos (cada um com a confirmação dele) + web',
+  secretaria: 'o telefone e o Google (agenda, e-mails e tarefas, só para ler; cada leitura pergunta) + web',
+  jogo: 'video game: RetroArch pela rede, botões de controle no Android (adb) e ligar o PC pela rede + web',
+  reversa: 'engenharia reversa só de leitura (o que um arquivo, programa ou APK é por dentro) + leitura dos arquivos e web',
+  protecao: 'proteção do celular (apps perigosos, DNS, Wi-Fi, golpes), engenharia reversa de APK e o antivírus',
+  design: 'o criador de design (vê o quadro e mexe nele), imagens com IA, os arquivos do projeto e a web',
+  xadrez: 'professor de xadrez: joga, analisa e ensina com o motor do gemini-code + web',
+  biblia: 'a Bíblia instalada (ler, buscar, versículo do dia), o plano de leitura e os favoritos + web',
+  estudo: 'o tutor do modo de estudo: cartões de revisão, quiz e o plano até a prova (não grava nada) + web',
   completo: 'todas as ferramentas da sessão (grava arquivos e roda comandos, com as confirmações de sempre)',
 };
 
@@ -77,6 +87,9 @@ const BOOLEANAS = {
   '--sem-iniciadores': 'semIniciadores', '--no-starters': 'semIniciadores',
 };
 
+// v0.92.0: só as opções da própria tabela ("aliados criar constructor" virava a opção herdada "constructor")
+const daTabela = (tabela, k) => Object.prototype.hasOwnProperty.call(tabela, k);
+
 /** Separa flags (`--x valor`, `--x=valor`, repetíveis) dos argumentos posicionais. */
 function lerOpcoes(args) {
   const op = { starters: [] };
@@ -85,7 +98,7 @@ function lerOpcoes(args) {
     const arg = String(args[i]);
     const igual = arg.indexOf('=');
     const flag = arg.startsWith('--') && igual > 0 ? arg.slice(0, igual) : arg;
-    if (COM_VALOR[flag]) {
+    if (daTabela(COM_VALOR, flag)) {
       let valor;
       if (flag !== arg) valor = arg.slice(igual + 1);
       else {
@@ -94,7 +107,7 @@ function lerOpcoes(args) {
       }
       if (COM_VALOR[flag] === 'starter') op.starters.push(valor);
       else op[COM_VALOR[flag]] = valor;
-    } else if (BOOLEANAS[arg]) op[BOOLEANAS[arg]] = true;
+    } else if (daTabela(BOOLEANAS, arg)) op[BOOLEANAS[arg]] = true;
     else if (arg.startsWith('--')) throw new Error(`Opção desconhecida: ${arg}. Veja: gemini-code aliados ajuda`);
     else posicionais.push(arg);
   }
@@ -241,7 +254,7 @@ async function assistente(nome, perguntar, perguntarVarias) {
 // ---------------------------------------------------------------------------
 
 const SUB = {
-  listar: 'listar', list: 'listar', ls: 'listar',
+  listar: 'listar', lista: 'listar', list: 'listar', ls: 'listar',
   criar: 'criar', create: 'criar', novo: 'criar', new: 'criar',
   ver: 'ver', show: 'ver', mostrar: 'ver',
   editar: 'editar', edit: 'editar',
@@ -272,8 +285,9 @@ async function cli(args = [], deps = {}) {
   const antesDePerguntar = (linhas) => { if (!deps.mostrar) return linhas; deps.mostrar(linhas); return []; };
 
   const [subBruto, ...resto] = args;
-  const sub = subBruto === undefined ? 'listar' : SUB[String(subBruto).toLowerCase()];
-  if (!sub) return falha(L('erro', `Subcomando desconhecido: ${subBruto}`), L('dim', USO));
+  // v0.92.0: só um subcomando DA tabela ("aliados constructor" mostrava "Uso: gemini-code aliados function Object()...")
+  const sub = subBruto === undefined ? 'listar' : daTabela(SUB, String(subBruto).toLowerCase()) ? SUB[String(subBruto).toLowerCase()] : null;
+  if (!sub) return falha(L('erro', `Subcomando desconhecido: ${String(subBruto).slice(0, 60)}`), L('dim', USO));
   let op; let pos;
   try { ({ op, posicionais: pos } = lerOpcoes(resto)); } catch (e) { return falha(L('erro', e.message)); }
 
@@ -487,4 +501,5 @@ function mencao(linha, store = personalAgents.defaultStore) {
   return agente ? { agente, mensagem: m[2].trim() } : null;
 }
 
-module.exports = { USO, cli, chat, mencao, boasVindas, iniciadorEscolhido, descrever, lerOpcoes, sanitizarSugestao, INSTRUCAO_IA };
+module.exports = {
+  DESCRICAO_PRESETS, USO, cli, chat, mencao, boasVindas, iniciadorEscolhido, descrever, lerOpcoes, sanitizarSugestao, INSTRUCAO_IA };

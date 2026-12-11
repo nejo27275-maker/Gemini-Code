@@ -3,8 +3,8 @@
 //   - o chat do site: colar a string do MongoDB abre a pergunta antes de mandar; "Cancelar" não manda nada e devolve o
 //     texto; "Guardar no cofre" manda só o nome ($MONGODB_URI), e a chave some da tela (também depois de recarregar);
 //   - a página Chaves: guardar uma chave (o nome vem do tipo), o campo esvazia na hora, a lista nunca mostra o valor, apagar;
-//   - a versão web (sem o cofre): a chave colada sai do pedido com "Tirar a chave e mandar"; o site gerado com uma chave
-//     dentro mostra o aviso e pergunta antes de baixar.
+//   - a versão web (sem o cofre; v0.88.0: no chat, a página principal): a chave colada sai do pedido com "Tirar a chave e
+//     mandar"; o site gerado com uma chave dentro (no app, /web#site) mostra o aviso e pergunta antes de baixar.
 // Os valores de exemplo são montados em pedaços (a varredura de segredos do projeto não pode acusar este arquivo).
 const fs = require('fs');
 const os = require('os');
@@ -150,44 +150,55 @@ window.fetch = async (url, init = {}) => {
   } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
 };`;
 
-test('versão web no navegador: a chave colada sai com "Tirar a chave e mandar"; o site com uma chave dentro avisa e pergunta antes de baixar', { skip: pular, timeout: 180000 }, async (t) => {
+test('versão web no navegador (v0.88.0: no chat, a página principal): a chave colada sai com "Tirar a chave e mandar"; o site com uma chave dentro avisa e pergunta antes de baixar', { skip: pular, timeout: 180000 }, async (t) => {
   const wc = require('../src/webCommands');
   const srv = wc.criarServidor();
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   t.after(() => srv.close());
-  const nav = await abrir(`http://127.0.0.1:${srv.address().port}/`, GEMINI_FALSO);
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const nav = await abrir(`${base}/web#chave`, GEMINI_FALSO);
   t.after(() => nav.fechar());
-  await esperar(nav, '!document.getElementById("sem-chave").hidden && window.GeminiSegredos');
+  await esperar(nav, 'Boolean(document.getElementById("chave")) && window.GeminiSegredos');
   await js(nav, 'document.querySelector(".aba[data-aba=chave]").click()');
   await js(nav, `document.getElementById('chave').value = ${JSON.stringify(CHAVE)}`);
   await clicar(nav, 'btn-guardar-chave');
   await esperar(nav, '/guardada e conferida com o Google/.test(document.getElementById("status").textContent)');
-  await js(nav, 'document.querySelector(".aba[data-aba=conversa]").click()');
+  // o chat (a página principal): com a chave guardada, sem o cartão da chave
+  await js(nav, 'window.__antiga = true');
+  await nav.abrir(`${base}/`);
+  await esperar(nav, '!window.__antiga && document.readyState === "complete" && window.GeminiSegredos && !document.querySelector(".msg-chave")');
+  const dlg = 'document.getElementById("dlg-segredo")';
   const pedidosDeConversa = () => js(nav, 'window.__pedidos.filter((p) => p.url.includes(":streamGenerateContent")).map((p) => p.corpo)');
-  const mandar = (texto) => js(nav, `(() => { document.getElementById('texto').value = ${JSON.stringify(texto)}; document.getElementById('form-conversa').requestSubmit(); })()`);
+  const mandar = (texto) => js(nav, `(() => { document.getElementById('texto').value = ${JSON.stringify(texto)}; document.getElementById('form').requestSubmit(); })()`);
 
-  // Cancelar: nada vai, e o texto fica na caixa
+  // Cancelar: nada vai, e o texto volta para a caixa
   await mandar(`conecta no ${URI} e lista os pedidos`);
-  await esperar(nav, '!document.getElementById("caixa-chave").hidden');
-  assert.equal(await js(nav, 'document.getElementById("caixa-chave-titulo").textContent'), 'Isso parece uma chave (MongoDB).');
-  await clicar(nav, 'chave-cancelar');
-  await esperar(nav, 'document.getElementById("caixa-chave").hidden');
+  await esperar(nav, `${dlg}.open`);
+  assert.equal(await js(nav, 'document.getElementById("dlg-segredo-titulo").textContent'), 'Isso parece uma chave');
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#segredo-lista li")].map((li) => li.textContent)'), ['MongoDB'], 'o que é a chave, nunca o valor');
+  assert.deepEqual(await js(nav, `[...${dlg}.querySelectorAll('button')].filter((b) => b.checkVisibility()).map((b) => b.textContent)`), ['Tirar a chave e mandar', 'Mandar com a chave mesmo assim', 'Cancelar'], 'sem o cofre (só do celular)');
+  await js(nav, `${dlg}.querySelector('button[value=""]').click()`);
+  await esperar(nav, `!${dlg}.open && /conecta no mongodb/.test(document.getElementById("texto").value)`);
   assert.equal((await pedidosDeConversa()).length, 0);
-  assert.match(await js(nav, 'document.getElementById("texto").value'), /conecta no mongodb/);
-  // Tirar a chave e mandar
-  await js(nav, 'document.getElementById("form-conversa").requestSubmit()');
-  await esperar(nav, '!document.getElementById("caixa-chave").hidden');
-  await clicar(nav, 'chave-tirar');
-  await esperar(nav, 'window.__pedidos.some((p) => p.url.includes(":streamGenerateContent"))');
+  // Tirar a chave e mandar: nem o Gemini, nem a tela, nem a conversa guardada ficam com ela
+  await js(nav, 'document.getElementById("form").requestSubmit()');
+  await esperar(nav, `${dlg}.open`);
+  await js(nav, `${dlg}.querySelector('button[value=tirar]').click()`);
+  await esperar(nav, '!document.getElementById("app").dataset.ocupado && document.querySelectorAll(".msg-agente").length === 1 && !document.querySelector(".msg-agente[aria-busy=true]")', 30000);
   const corpo = (await pedidosDeConversa()).join(' ');
   assert.match(corpo, /conecta no \[chave \(MongoDB\) tirada\] e lista os pedidos/);
   assert.ok(!corpo.includes(SENHA_DB) && !corpo.includes(encodeURIComponent(SENHA_DB)), 'a chave não foi para o Gemini');
-  await esperar(nav, '!document.getElementById("btn-enviar").disabled || document.getElementById("btn-parar").hidden');
+  assert.equal(await js(nav, 'document.querySelector(".msg-voce .balao").textContent'), 'conecta no [chave (MongoDB) tirada] e lista os pedidos');
+  const guardada = await js(nav, 'GeminiWebApi.pedir("/api/historico", {}).then((r) => r.text())');
+  assert.ok(guardada.includes('[chave (MongoDB) tirada]') && !guardada.includes(encodeURIComponent(SENHA_DB)), 'a conversa guardada também não');
+  assert.deepEqual(JSON.parse(await js(nav, 'JSON.stringify(window.__erros)')), []);
 
-  // o site com uma chave dentro: o aviso, e baixar pergunta antes
+  // o site com uma chave dentro (o app, /web#site): o aviso, e baixar pergunta antes
+  await js(nav, 'window.__antiga = true');
+  await nav.abrir(`${base}/web#site`);
+  await esperar(nav, '!window.__antiga && document.readyState === "complete" && !document.getElementById("aba-site").hidden');
   const SITE = '```html\n<!doctype html><html><body><h1>Loja</h1><script>const stripe = "' + STRIPE + '";</script></body></html>\n```';
   await js(nav, `window.__respostas.push({ sse: [${JSON.stringify(SITE)}] })`);
-  await js(nav, 'document.querySelector(".aba[data-aba=site]").click()');
   await js(nav, `(() => { document.getElementById('site-pedido').value = 'uma loja com pagamento pelo Stripe'; document.getElementById('form-site').requestSubmit(); })()`);
   await esperar(nav, '!document.getElementById("site-resultado").hidden && !document.getElementById("site-chave").hidden', 30000);
   assert.match(await js(nav, 'document.getElementById("site-chave").textContent'), /O código do site tem uma chave dentro \(Stripe\): quem abrir o site vê/);

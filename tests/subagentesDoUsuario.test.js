@@ -55,9 +55,11 @@ test('sem "tools", o padrão é só leitura; nunca passa das ferramentas do pai'
   assert.deepEqual(opcoes.allowedTools, ['read_file']);
 });
 
-test('subagente do projeto vale só se o usuário não negou confiança no projeto', () => {
+test('subagente do projeto só fica disponível depois de confiança explícita', () => {
   const projeto = fs.mkdtempSync(path.join(HOME_FALSO, 'proj-'));
   escrever(path.join(projeto, '.gemini-code', 'subagentes'), 'do-repo', '---\ndescription: veio do repositório\n---\nInstrução do repositório.');
+  assert.equal(subagent.todosOsTipos(projeto)['do-repo'], undefined, 'sem decisão, conteúdo do projeto é ignorado');
+  trust.definir(projeto, 'confiar');
   assert.ok(subagent.todosOsTipos(projeto)['do-repo']);
   assert.match(subagent.todosOsTipos(projeto)['do-repo'].descricao, /\(projeto\)/);
   trust.definir(projeto, 'negar');

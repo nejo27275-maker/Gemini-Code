@@ -48,7 +48,8 @@ function raiz(p) {
 }
 
 function emitir(p, out) {
-  if (SIN[p]) { out.push(SIN[p]); return; }
+  // v0.92.0: só um sinônimo DA tabela ("constructor" num texto empurrava a função Object para os tokens)
+  if (Object.prototype.hasOwnProperty.call(SIN, p)) { out.push(SIN[p]); return; }
   if (p.length < 2 || STOPWORDS.has(p)) return;
   out.push(raiz(p));
 }

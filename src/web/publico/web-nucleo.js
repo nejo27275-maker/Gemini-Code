@@ -10,13 +10,15 @@
  *     chave de volta (nem para o dono);
  *   - o criador de site: as regras e o HTML tirado da resposta. */
 (function (raiz, fabrica) {
-  if (typeof module === 'object' && module.exports) module.exports = fabrica();
-  else raiz.GeminiWeb = fabrica();
-})(typeof self !== 'undefined' ? self : this, function () {
+  // v0.83.0: os erros do Gemini vêm do núcleo comum (o mesmo do site e do terminal)
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'));
+  else raiz.GeminiWeb = fabrica(raiz.GeminiErros);
+})(typeof self !== 'undefined' ? self : this, function (E) {
   'use strict';
 
   const API = 'https://generativelanguage.googleapis.com/v1beta';
-  const CHAVE_OK = /^AIza[0-9A-Za-z_-]{20,100}$/;
+  // v0.84.0: as chaves novas do Google começam com "AQ." (as antigas, com "AIza"); as duas valem
+  const CHAVE_OK = /^(?:AIza[0-9A-Za-z_-]{20,100}|AQ\.?[0-9A-Za-z_-][0-9A-Za-z_.-]{19,299})$/;
   const MODELO_OK = /^gemini-[a-z0-9.-]{1,60}$/;
   const PADRAO = Object.freeze({ normal: 'gemini-3.6-flash' });
   const ESPERAS_MS = Object.freeze([2000, 5000, 10000, 20000]);
@@ -28,14 +30,16 @@
   // ---------------------------------------------------------------------------
   // Os modelos
   // ---------------------------------------------------------------------------
-  const DO_NOME = /^gemini-(\d+(?:\.\d+)?)-(pro|flash)(?:-(preview|exp|latest)[a-z0-9.-]*|-\d{3})?$/;
+  const DO_NOME = /^gemini-(\d+(?:\.\d+)?)-(pro|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/; // v0.84.0: depois da prévia, só uma data (nada de "-preview-tts")
   /**
    * Da lista da API (models.list) para { normal, ultra, limites, todos }: só os que geram texto (generateContent),
    * "flash" e "pro" (sem lite, imagem, voz ou embedding). O mais novo ganha; na mesma versão, o estável ganha da prévia.
    */
+  // v0.96.0: o nome só quando é texto (um objeto com toString estragado, na lista guardada ou na resposta, derrubava tudo)
+  const nomeDoModelo = (m) => (m && typeof m.name === 'string' ? m.name : '').replace(/^models\//, '');
   function escolherModelos(lista) {
     const ok = (Array.isArray(lista) ? lista : []).map((m) => {
-      const nome = String((m && m.name) || '').replace(/^models\//, '');
+      const nome = nomeDoModelo(m);
       const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
       const v = MODELO_OK.test(nome) && metodos.includes('generateContent') ? DO_NOME.exec(nome) : null;
       if (!v) return null;
@@ -45,11 +49,19 @@
     const melhor = (tipo) => ok.filter((x) => x.tipo === tipo).sort((a, b) => (b.versao - a.versao) || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome))[0];
     const normal = melhor('flash');
     const ultra = melhor('pro') || normal;
+    // v0.96.0: os de imagem (o Nano Banana 3 e os outros), para a foto escolher o melhor que a chave tem; null = a lista
+    // não foi lida (sem internet, a chave ainda não conferida): a foto tenta na ordem da tabela, sem avisar
+    const imagens = Array.isArray(lista) && lista.length ? lista.map((m) => {
+      const nome = nomeDoModelo(m);
+      const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+      return MODELO_OK.test(nome) && /image|banana/.test(nome) && metodos.includes('generateContent') ? nome : null;
+    }).filter(Boolean).sort() : null;
     return {
       normal: normal ? normal.nome : PADRAO.normal,
       ultra: ultra ? ultra.nome : PADRAO.normal,
       limites: Object.fromEntries(ok.map((x) => [x.nome, x.limite])),
       todos: ok.map((x) => x.nome).sort(),
+      imagens,
     };
   }
 
@@ -63,8 +75,89 @@
     return null;
   }
 
-  /** O corpo do pedido ao Gemini. */
-  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null } = {}) {
+  // v0.96.0: a chamada de ferramenta que o histórico guarda (a única da versão web é a criar_imagem do chat)
+  const NOME_DE_FERRAMENTA_OK = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
+  const ID_DE_CHAMADA_OK = /^[A-Za-z0-9_.:-]{1,128}$/;
+  const ASSINATURA_OK = /^[A-Za-z0-9+/_=-]{1,200000}$/;
+  const MAX_ARGS = 16000; // em caracteres de JSON
+  const objetoSimples = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+  /** Um objeto de argumentos ou de resultado que cabe (JSON de volta, sem nada que não seja dado), ou null. */
+  function dadoQueCabe(x) {
+    if (!objetoSimples(x)) return null;
+    let t;
+    try { t = JSON.stringify(x); } catch { return null; }
+    if (typeof t !== 'string' || t.length > MAX_ARGS) return null;
+    try { return JSON.parse(t); } catch { return null; }
+  }
+  /**
+   * Uma parte de chamada (functionCall) ou de resultado (functionResponse), só com os campos do Google: o nome, os
+   * argumentos (ou o resultado), o id e, na chamada, a assinatura do pensamento (thoughtSignature: os modelos 3 pedem
+   * que ela volte no turno seguinte, como o terminal faz). null se não serve.
+   */
+  function parteDeFerramenta(parte) {
+    if (!objetoSimples(parte)) return null;
+    const assinatura = typeof parte.thoughtSignature === 'string' && ASSINATURA_OK.test(parte.thoughtSignature) ? { thoughtSignature: parte.thoughtSignature } : {};
+    const fc = parte.functionCall;
+    if (objetoSimples(fc) && typeof fc.name === 'string' && NOME_DE_FERRAMENTA_OK.test(fc.name)) {
+      const args = fc.args === undefined ? {} : dadoQueCabe(fc.args);
+      if (!args) return null;
+      return { functionCall: { name: fc.name, args, ...(typeof fc.id === 'string' && ID_DE_CHAMADA_OK.test(fc.id) ? { id: fc.id } : {}) }, ...assinatura };
+    }
+    const fr = parte.functionResponse;
+    if (objetoSimples(fr) && typeof fr.name === 'string' && NOME_DE_FERRAMENTA_OK.test(fr.name)) {
+      const resposta = dadoQueCabe(fr.response);
+      if (!resposta) return null;
+      return { functionResponse: { name: fr.name, response: resposta, ...(typeof fr.id === 'string' && ID_DE_CHAMADA_OK.test(fr.id) ? { id: fr.id } : {}) } };
+    }
+    return null;
+  }
+  /** O texto de uma chamada ou de um resultado, para um pedido sem ferramentas (as outras páginas da mesma conversa). */
+  function ferramentaEmTexto(p) {
+    if (p.functionCall) {
+      const d = p.functionCall.args && typeof p.functionCall.args.descricao === 'string' ? `: "${p.functionCall.args.descricao.slice(0, 300)}"` : '';
+      return `[usei a ferramenta ${p.functionCall.name}${d}]`;
+    }
+    const r = p.functionResponse.response;
+    const t = r && typeof r.resultado === 'string' ? r.resultado : r && typeof r.erro === 'string' ? r.erro : 'feito';
+    return `[resultado de ${p.functionResponse.name}: ${t.slice(0, 300)}]`;
+  }
+
+  /**
+   * Limpa o histórico para a API. O app guarda metadados próprios (por exemplo, "modelo", "interrompido") para a
+   * interface; esses campos não pertencem ao schema de Content do Google. Vão role + parts[].text e, v0.96.0, as chamadas
+   * de ferramenta e os resultados (com o id e a assinatura do pensamento, como vieram). `ferramentas: false` (um pedido
+   * sem ferramentas, como o das outras páginas): as chamadas e os resultados vão como texto, para o Google não recusar
+   * uma chamada sem a ferramenta declarada.
+   */
+  function limparHistorico(historico, { ferramentas = true } = {}) {
+    if (!Array.isArray(historico)) return [];
+    return historico.map((mensagem) => {
+      if (!mensagem || !['user', 'model'].includes(mensagem.role) || !Array.isArray(mensagem.parts)) return null;
+      const parts = [];
+      for (const parte of mensagem.parts) {
+        if (parte && typeof parte.text === 'string') { if (!parte.thought) parts.push({ text: parte.text }); continue; }
+        const f = parteDeFerramenta(parte);
+        if (!f) continue;
+        // a chamada é da IA e o resultado é da pessoa (é o que o Google espera em cada papel)
+        if ((f.functionCall && mensagem.role !== 'model') || (f.functionResponse && mensagem.role !== 'user')) continue;
+        parts.push(ferramentas ? f : { text: ferramentaEmTexto(f) });
+      }
+      return parts.length ? { role: mensagem.role, parts } : null;
+    }).filter(Boolean);
+  }
+
+  // v0.88.0: a imagem que vai junto da última fala (o quadro do design, só na memória): PNG, JPEG ou WebP em base64
+  const IMAGEM_OK = /^image\/(?:png|jpeg|webp)$/;
+  const BASE64_OK = /^[A-Za-z0-9+/]+={0,2}$/;
+  const MAX_IMAGEM = 6 * 1024 * 1024; // em caracteres de base64 (uns 4,5 MB de imagem)
+
+  /**
+   * O corpo do pedido ao Gemini. v0.88.0: `imagem` ({ mimeType, data }) vai na última fala da pessoa (nunca no
+   * histórico guardado); `esquema` (o responseSchema do Gemini) pede a resposta em JSON nesse formato.
+   */
+  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null } = {}) {
+    // v0.96.0: as ferramentas da IA (só o criar_imagem do chat); nunca junto do esquema JSON (o design)
+    const declaradas = Array.isArray(ferramentas) && ferramentas.length && !esquema ? ferramentas : null;
     const gen = {};
     const p = pensamentoPara(modelo, ultra);
     if (p) gen.thinkingConfig = p;
@@ -72,9 +165,20 @@
       const lim = Number(limites && Object.prototype.hasOwnProperty.call(limites, modelo) ? limites[modelo] : 0) || 0;
       gen.maxOutputTokens = lim ? Math.min(lim, MAX_SAIDA_ULTRA) : 32768;
     }
+    if (esquema && typeof esquema === 'object' && !Array.isArray(esquema)) {
+      gen.responseMimeType = 'application/json';
+      gen.responseSchema = esquema;
+    }
+    const contents = limparHistorico(historico, { ferramentas: Boolean(declaradas) });
+    const ultima = contents[contents.length - 1];
+    if (imagem && ultima && ultima.role === 'user' && IMAGEM_OK.test(String(imagem.mimeType)) && typeof imagem.data === 'string'
+      && imagem.data.length <= MAX_IMAGEM && BASE64_OK.test(imagem.data)) {
+      ultima.parts.push({ inlineData: { mimeType: imagem.mimeType, data: imagem.data } });
+    }
     return {
-      contents: Array.isArray(historico) ? historico : [],
+      contents,
       ...(sistema ? { systemInstruction: { parts: [{ text: String(sistema) }] } } : {}),
+      ...(declaradas ? { tools: [{ functionDeclarations: declaradas }] } : {}),
       ...(Object.keys(gen).length ? { generationConfig: gen } : {}),
       ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
     };
@@ -114,12 +218,17 @@
     };
   }
 
-  /** O texto (sem os pensamentos), o motivo do fim e um bloqueio, de um evento. */
+  /**
+   * O texto (sem os pensamentos), o motivo do fim e um bloqueio, de um evento. v0.96.0: e as chamadas de ferramenta
+   * (`chamadas`: as partes functionCall, limpas, com o id e a assinatura do pensamento; o Google manda cada uma inteira,
+   * num pedaço só).
+   */
   function partesDoEvento(ev) {
     const c = ev && Array.isArray(ev.candidates) ? ev.candidates[0] : null;
     const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : [];
     return {
       texto: parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(''),
+      chamadas: parts.filter((p) => p && p.functionCall).map(parteDeFerramenta).filter((p) => p && p.functionCall),
       fim: (c && typeof c.finishReason === 'string' && c.finishReason) || '',
       bloqueio: (ev && ev.promptFeedback && typeof ev.promptFeedback.blockReason === 'string' && ev.promptFeedback.blockReason) || '',
     };
@@ -129,39 +238,23 @@
   // ---------------------------------------------------------------------------
   // Os erros: o que tenta de novo sozinho, e o que vira um texto claro
   // ---------------------------------------------------------------------------
-  function segundosDe(valor) {
-    if (typeof valor === 'number' && Number.isFinite(valor) && valor >= 0) return valor;
-    const m = /^(\d+(?:\.\d+)?)s?$/.exec(String(valor || '').trim());
-    return m ? Number(m[1]) : null;
-  }
-  function esperaPedida(corpo, retryAfter) {
-    const detalhes = corpo && corpo.error && Array.isArray(corpo.error.details) ? corpo.error.details : [];
-    for (const d of detalhes) if (d && d.retryDelay != null) { const s = segundosDe(d.retryDelay); if (s != null) return s; }
-    const h = segundosDe(retryAfter);
-    if (h != null) return h;
-    const m = /retry\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*s/i.exec(String((corpo && corpo.error && corpo.error.message) || ''));
-    return m ? Number(m[1]) : null;
-  }
-  const limpo = (t, max) => Array.from(String(t || ''), (c) => { const cp = c.codePointAt(0); return cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) ? ' ' : c; }).join('').replace(/\s+/g, ' ').trim().slice(0, max);
-
   /**
-   * Um erro do Gemini -> { repetir, esperaMs, mensagem, limiteZero?, chaveRuim?, modeloSumiu? }. A mensagem original do
-   * Google vai junto, curta e limpa (ela nunca traz a chave).
+   * Um erro do Gemini -> { repetir, esperaMs, mensagem, tipo, limiteZero?, cotaDoDia?, chaveRuim?, modeloSumiu? }.
+   * v0.83.0: o motivo vem de gemini-erros-nucleo.js (o mesmo do site e do terminal): o `reason` que o Google manda nos
+   * detalhes, a cota que estourou (a do minuto ou a do dia) e a frase dele, sem chave nem IP. A cota do dia não repete
+   * sozinha (o Google às vezes pede "tente em 33 s", mas ela só volta à meia-noite do horário do Pacífico).
    */
-  function classificarErro({ status, corpo, retryAfter } = {}) {
-    const original = limpo(corpo && corpo.error && corpo.error.message, 200);
-    const com = (texto) => (original ? `${texto} (o Google disse: ${original})` : texto);
-    if (status === 429) {
-      if (/limit:\s*0\b/i.test(original)) return { repetir: false, limiteZero: true, mensagem: com('esse modelo não tem cota na sua chave (o plano grátis não inclui)') };
-      const s = esperaPedida(corpo, retryAfter);
-      if (s != null && s <= 60) return { repetir: true, esperaMs: (Math.ceil(s) + 1) * 1000, mensagem: 'a cota por minuto da sua chave acabou' };
-      return { repetir: false, mensagem: com('muitos pedidos agora (a cota da sua chave): espere um pouco e toque em Continuar') };
-    }
-    if ([500, 502, 503, 504].includes(status)) return { repetir: true, esperaMs: 0, mensagem: 'o Gemini está ocupado' };
-    if (status === 400 && /api key not valid|api_key_invalid/i.test(original)) return { repetir: false, chaveRuim: true, mensagem: 'a chave não vale: confira em aistudio.google.com/apikey e guarde de novo na aba Chave' };
-    if (status === 401 || status === 403) return { repetir: false, chaveRuim: true, mensagem: com('o Google negou a chave') };
-    if (status === 404) return { repetir: false, modeloSumiu: true, mensagem: com('esse modelo não existe mais para a sua chave') };
-    return { repetir: false, mensagem: com(`o Gemini respondeu com erro (HTTP ${Number(status) || '?'})`) };
+  function classificarErro({ status, corpo, retryAfter, agora } = {}) {
+    const r = E.lerErro({ status, corpo, retryAfter, agora });
+    return {
+      repetir: r.repetir, esperaMs: r.esperaMs, tipo: r.tipo,
+      // o que repete vira "<isto>: tentando de novo em N s"; o resto é a frase inteira, com o que fazer
+      mensagem: r.repetir ? r.titulo : E.textoParaPessoa(r, { chave: 'Guarde a nova na aba Chave.' }),
+      ...(r.tipo === 'sem-cota' ? { limiteZero: true } : {}),
+      ...(r.tipo === 'cota-do-dia' ? { cotaDoDia: true } : {}),
+      ...(r.trocarChave ? { chaveRuim: true } : {}),
+      ...(r.tipo === 'modelo-sumiu' ? { modeloSumiu: true } : {}),
+    };
   }
 
   /** O histórico para continuar uma resposta cortada: o que já veio, e o pedido para seguir dali. */
@@ -181,20 +274,24 @@
   // Aberta, a DK é importada não exportável. Do v0.73.0 (a chave cifrada direto pela mestra) passa sozinho.
   const PBKDF2_VOLTAS = 600000;
   const MIN_SENHA = 8;
+  const SESSAO_MS = 15 * 60 * 1000; // v0.88.0: o mesmo tempo sem uso que tranca o app
   const erroTrancado = () => Object.assign(new Error('o app está trancado: digite a senha do app'), { trancado: true });
   const erroSemChave = () => Object.assign(new Error('falta a chave do Gemini: ponha na aba Chave'), { semChave: true });
 
   /**
    * `cripto`: o crypto do navegador (getRandomValues e subtle); `ler(id)`, `guardar(id, valor)` e `apagar(id)`: a loja
    * do cofre no IndexedDB (nos testes, um Map); `lote(ops)`: as gravações juntas, numa transação ({ k, v } ou
-   * { k, apagar: true }; sem ele, uma depois da outra). `voltas`: as do PBKDF2 (só os testes mudam).
+   * { k, apagar: true }; sem ele, uma depois da outra). `voltas`: as do PBKDF2 (só os testes mudam). `sessao`
+   * (v0.88.0, `{ ler(), guardar(texto), apagar() }`): onde a aba guarda a metade dela da sessão (o sessionStorage na
+   * página); sem ela, cada documento pede a senha de novo. `sessaoMs` e `agora`: o prazo da sessão e o relógio.
    */
-  function criarCofre({ cripto, guardar, ler, apagar, lote = null, voltas = PBKDF2_VOLTAS }) {
+  function criarCofre({ cripto, guardar, ler, apagar, lote = null, voltas = PBKDF2_VOLTAS, sessao = null, sessaoMs = SESSAO_MS, agora = () => Date.now() }) {
     const subtle = cripto.subtle;
     const enc = new TextEncoder();
     const dec = new TextDecoder();
     const gravar = lote || (async (ops) => { for (const o of ops) { if (o.apagar) await apagar(o.k); else await guardar(o.k, o.v); } });
     let dk = null; // a chave dos dados, aberta (não exportável), só na memória
+    let idDaSessao = null; // a sessão desta aba (v0.88.0)
 
     const aleatorio = (n) => cripto.getRandomValues(new Uint8Array(n));
     async function cifrarBytes(chave, bytes) {
@@ -209,6 +306,64 @@
     }
     const novaMestra = () => subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 
+    // -------------------------------------------------------------------------
+    // v0.88.0: a sessão da aba. Com a senha do app, o site tem várias páginas (o chat, o estudo, o xadrez...), e cada
+    // uma é um documento novo: a chave dos dados aberta na memória some ao trocar de página. Destrancar cria uma
+    // sessão — a chave dos dados cifrada por uma chave que só existe juntando duas metades: a base (não exportável,
+    // aqui no armazenamento, em "sessoes") e o sal (na aba: o sessionStorage). Uma aba nova não tem o sal; quem copiar
+    // o armazenamento não tem o sal; a sessão vence depois de `sessaoMs` sem uso, e trancar apaga as sessões.
+    // -------------------------------------------------------------------------
+    const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    const doHex = (t) => new Uint8Array(String(t).match(/../g).map((x) => parseInt(x, 16)));
+    const TOKEN_OK = /^([0-9a-f]{24})\.([0-9a-f]{64})$/;
+    const INFO_SESSAO = enc.encode('gemini-code-web sessao v1');
+    const chaveDaSessao = (base, sal) => subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: sal, info: INFO_SESSAO }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const lerTokenDaAba = () => { try { return sessao ? sessao.ler() : null; } catch { return null; } };
+    const apagarTokenDaAba = () => { try { if (sessao) sessao.apagar(); } catch { /* sem armazenamento */ } };
+    const MAX_SESSOES = 20;
+    /** As sessões guardadas, sem as vencidas (no máximo `max`: as que vencem por último). */
+    async function lerSessoes(max = MAX_SESSOES) {
+      const todas = await ler('sessoes');
+      const agoraMs = agora();
+      const vivas = Object.entries(todas && typeof todas === 'object' ? todas : {})
+        .filter(([id, x]) => /^[0-9a-f]{24}$/.test(id) && x && x.base && x.envelope && Number(x.ate) > agoraMs)
+        .sort((a, b) => b[1].ate - a[1].ate).slice(0, max);
+      return Object.fromEntries(vivas);
+    }
+    /** Depois de destrancar com a senha (os bytes da chave dos dados ainda na mão): a sessão desta aba. */
+    async function novaSessao(bytesDK) {
+      if (!sessao) return;
+      const bruta = aleatorio(32);
+      const base = await subtle.importKey('raw', bruta, 'HKDF', false, ['deriveKey']);
+      bruta.fill(0);
+      const sal = aleatorio(32);
+      const id = hex(aleatorio(12));
+      const envelopeDaSessao = await cifrarBytes(await chaveDaSessao(base, sal), bytesDK);
+      const todas = await lerSessoes(MAX_SESSOES - 1);
+      todas[id] = { base, envelope: envelopeDaSessao, ate: agora() + sessaoMs };
+      await guardar('sessoes', todas);
+      try { sessao.guardar(`${id}.${hex(sal)}`); } catch { /* sem armazenamento: esta página só */ }
+      idDaSessao = id;
+    }
+    /** A chave dos dados pela sessão da aba (sem a senha), ou null (sem sessão, vencida, de outro cofre). */
+    async function retomarSessao() {
+      const m = TOKEN_OK.exec(lerTokenDaAba() || '');
+      if (!m) return null;
+      const todas = await lerSessoes();
+      const s = todas[m[1]];
+      if (!s) { apagarTokenDaAba(); return null; }
+      try {
+        const bytesDK = await decifrarBytes(await chaveDaSessao(s.base, doHex(m[2])), s.envelope);
+        const k = await importarDK(bytesDK);
+        bytesDK.fill(0);
+        idDaSessao = m[1];
+        return k;
+      } catch {
+        apagarTokenDaAba();
+        return null;
+      }
+    }
+
     /** A DK aberta (cria tudo na primeira vez se `criar`), ou null sem nada guardado. Trancado: erro. */
     async function abrir({ criar = false } = {}) {
       if (dk) return dk;
@@ -216,6 +371,8 @@
       const envelope = await ler('envelope');
       if (senha) {
         if (!envelope) throw new Error('o cofre está incompleto: apague tudo deste aparelho e comece de novo');
+        const k = await retomarSessao();
+        if (k) { dk = k; return dk; }
         throw erroTrancado();
       }
       const mestra = await ler('mestra');
@@ -249,11 +406,13 @@
       async estado() {
         const c = await ler('chave');
         const comSenha = Boolean(await ler('senha'));
+        // v0.88.0: outra página desta aba já destrancou (a sessão): abre sem pedir a senha de novo
+        if (comSenha && !dk) { const k = await retomarSessao(); if (k) dk = k; }
         return { guardada: Boolean(c && c.dados), ...(c && c.dados ? { desde: Number(c.desde) || 0 } : {}), comSenha, trancado: comSenha && !dk };
       },
       async guardarChave(texto) {
         const t = String(texto || '').trim();
-        if (!CHAVE_OK.test(t)) throw new Error('formato de chave inválido: confira se você copiou a chave completa do Google AI Studio (começa com AIza), sem espaços ou texto extra');
+        if (!CHAVE_OK.test(t)) throw new Error('formato de chave inválido: confira se você copiou a chave completa do Google AI Studio (começa com AQ. ou AIza), sem espaços ou texto extra');
         const k = await abrir({ criar: true });
         await guardar('chave', { ...(await cifrarBytes(k, enc.encode(t))), desde: Date.now(), dk: 1 });
         return true;
@@ -283,6 +442,19 @@
         return JSON.parse(dec.decode(await decifrarBytes(k, registro)));
       },
       ehCifrado: (v) => Boolean(v && typeof v === 'object' && v.cifrado === 2 && v.iv && v.dados),
+      /** v0.96.0: bytes do app (uma imagem criada) -> o registro cifrado, sem passar por JSON (uma foto 4K tem megas). */
+      async cifrarBinario(bytes) {
+        if (!(bytes instanceof Uint8Array)) throw new TypeError('bytes: um Uint8Array');
+        const k = await abrir({ criar: true });
+        return { cifrado: 3, ...(await cifrarBytes(k, bytes)) };
+      },
+      /** O contrário de cifrarBinario: os bytes. */
+      async decifrarBinario(registro) {
+        const k = await abrir();
+        if (!k) throw new Error('o cofre deste aparelho sumiu: os dados guardados não abrem mais');
+        return decifrarBytes(k, registro);
+      },
+      ehCifradoBinario: (v) => Boolean(v && typeof v === 'object' && v.cifrado === 3 && v.iv && v.dados),
       /** Põe (ou troca) a senha do app. Com senha já posta, precisa da `atual`. */
       async definirSenha(nova, { atual = null } = {}) {
         const s = String(nova || '');
@@ -300,8 +472,10 @@
         const sal = aleatorio(16);
         const kekNova = await chaveDaSenha(s, sal, voltas);
         const novoEnvelope = await cifrarBytes(kekNova, bytesDK);
-        await gravar([{ k: 'senha', v: { sal, voltas } }, { k: 'envelope', v: novoEnvelope }, { k: 'mestra', apagar: true }]);
+        // v0.88.0: a senha nova vale para todas as abas: as sessões de antes acabam (esta aba ganha uma nova)
+        await gravar([{ k: 'senha', v: { sal, voltas } }, { k: 'envelope', v: novoEnvelope }, { k: 'mestra', apagar: true }, { k: 'sessoes', apagar: true }]);
         dk = await importarDK(bytesDK);
+        try { await novaSessao(bytesDK); } catch { /* sem a sessão: as outras páginas pedem a senha */ }
         bytesDK.fill(0);
         return true;
       },
@@ -313,9 +487,11 @@
         let bytesDK;
         try { bytesDK = await decifrarBytes(kek, await ler('envelope')); } catch { throw new Error('a senha atual não confere'); }
         const mestra = await novaMestra();
-        await gravar([{ k: 'mestra', v: mestra }, { k: 'envelope', v: await cifrarBytes(mestra, bytesDK) }, { k: 'senha', apagar: true }]);
+        await gravar([{ k: 'mestra', v: mestra }, { k: 'envelope', v: await cifrarBytes(mestra, bytesDK) }, { k: 'senha', apagar: true }, { k: 'sessoes', apagar: true }]);
         dk = await importarDK(bytesDK);
         bytesDK.fill(0);
+        apagarTokenDaAba();
+        idDaSessao = null;
         return true;
       },
       /** Destranca com a senha do app. @returns {Promise<boolean>} false = senha errada */
@@ -326,20 +502,46 @@
         let bytesDK;
         try { bytesDK = await decifrarBytes(kek, await ler('envelope')); } catch { return false; }
         dk = await importarDK(bytesDK);
+        try { await novaSessao(bytesDK); } catch { /* sem a sessão: as outras páginas pedem a senha de novo */ }
         bytesDK.fill(0);
         return true;
       },
-      /** Tranca (com senha): a chave dos dados sai da memória. Sem senha, não há o que trancar. */
-      async trancar() {
-        if (await ler('senha')) dk = null;
-        return dk === null;
+      /**
+       * Tranca (com senha): a chave dos dados sai da memória. Sem senha, não há o que trancar. v0.88.0: `todas` (o
+       * botão Trancar) acaba as sessões de todas as abas; sem ela (o tempo sem uso desta aba), só a desta.
+       */
+      async trancar({ todas = true } = {}) {
+        if (!(await ler('senha'))) return dk === null;
+        dk = null;
+        if (todas) await apagar('sessoes');
+        else if (idDaSessao) {
+          const vivas = await lerSessoes();
+          delete vivas[idDaSessao];
+          await guardar('sessoes', vivas);
+        }
+        idDaSessao = null;
+        apagarTokenDaAba();
+        return true;
       },
+      /** v0.88.0: a pessoa está usando: a sessão desta aba vale por mais `sessaoMs`. */
+      async tocarSessao() {
+        if (!idDaSessao || !dk) return false;
+        const vivas = await lerSessoes();
+        if (!vivas[idDaSessao]) return false;
+        vivas[idDaSessao].ate = agora() + sessaoMs;
+        await guardar('sessoes', vivas);
+        return true;
+      },
+      /** v0.88.0: outra aba trancou tudo: esta esquece a chave dos dados (sem mexer no armazenamento). */
+      esquecer() { dk = null; idDaSessao = null; apagarTokenDaAba(); },
       /** Apaga só a chave do Gemini (os dados do app continuam abrindo). */
       async apagarChave() { await apagar('chave'); },
       /** Apaga tudo do cofre (depois disso, os dados cifrados não abrem mais: apague-os junto). */
       async apagarTudo() {
-        await gravar([{ k: 'chave', apagar: true }, { k: 'envelope', apagar: true }, { k: 'mestra', apagar: true }, { k: 'senha', apagar: true }]);
+        await gravar([{ k: 'chave', apagar: true }, { k: 'envelope', apagar: true }, { k: 'mestra', apagar: true }, { k: 'senha', apagar: true }, { k: 'sessoes', apagar: true }]);
         dk = null;
+        idDaSessao = null;
+        apagarTokenDaAba();
       },
     };
   }
@@ -376,7 +578,7 @@
 
   return {
     API, CHAVE_OK, MODELO_OK, PADRAO, ESPERAS_MS, MAX_CONTINUACOES, MAX_HTML, MAX_SAIDA_ULTRA, CONTINUAR, REGRAS_DO_CRIADOR, FIM_BLOQUEADO,
-    escolherModelos, pensamentoPara, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, esperaPedida, classificarErro,
-    pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA,
+    escolherModelos, pensamentoPara, limparHistorico, parteDeFerramenta, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, classificarErro,
+    pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA, SESSAO_MS,
   };
 });

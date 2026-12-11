@@ -6,6 +6,17 @@
 (function () {
   'use strict';
 
+  // v0.88.0: a versão web (o site publicado, sem o gemini-code rodando em lugar nenhum): o "servidor" é o próprio
+  // navegador (src/web/publico/web-api.js, carregado antes deste arquivo). Os pedidos /api/... vão para ele, sem rede, e
+  // voltam do mesmo jeito (um Response; a conversa em NDJSON). Não há chave da sessão nem faixa de "servidor fora do ar".
+  const WEB = typeof window !== 'undefined' && window.GeminiWebApi && typeof window.GeminiWebApi.pedir === 'function' ? window.GeminiWebApi : null;
+  // A mesma página nas duas versões: na web, o que é só do celular (data-so-celular) some e o que é só da web (data-so-web,
+  // escondido no celular) aparece. O CSS da versão web (web-paginas.css) também esconde o do celular.
+  if (WEB && typeof document !== 'undefined') {
+    for (const e of document.querySelectorAll('[data-so-celular]')) e.hidden = true;
+    for (const e of document.querySelectorAll('[data-so-web]')) e.hidden = false;
+  }
+
   // ---------------------------------------------------------------------------
   // Chave: vem no fragmento (#t=...), que não vai para o servidor nem para log. Sai da barra de endereço e fica só
   // nesta aba (sessionStorage), valendo para as duas páginas do mesmo endereço.
@@ -14,6 +25,11 @@
   // (o site na tela inicial) abre sem o #t= e ainda conversa enquanto o mesmo gemini-code estiver rodando. Quando ele
   // é aberto de novo a chave muda, a antiga recebe 401 e a página pede o endereço novo.
   function lerToken() {
+    // v0.88.0: na versão web nada vai para um servidor: não há chave (um "#t=" de um link do celular só sai da barra)
+    if (WEB) {
+      if (/[#&]t=/.test(location.hash)) history.replaceState(null, '', location.pathname);
+      return 'web';
+    }
     const m = /[#&]t=([A-Za-z0-9_-]{16,})/.exec(location.hash);
     let t = m ? m[1] : '';
     try {
@@ -25,7 +41,9 @@
 
   /** v0.59.0: o app instalável (service worker): a página abre mesmo com o gemini-code desligado e diz como ligar. */
   function registrarApp() {
-    if (!('serviceWorker' in navigator) || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+    if (!('serviceWorker' in navigator)) return;
+    // v0.88.0: a versão web publicada (https, ou este aparelho) também abre sem internet e se instala como app
+    if (WEB ? !window.isSecureContext : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
     navigator.serviceWorker.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
   }
 
@@ -38,13 +56,15 @@
   const COMANDO_DA_PAGINA = Object.freeze({
     '/xadrez': 'gemini-code xadrez', '/biblia': 'gemini-code biblia', '/automacoes': 'gemini-code automacao', '/dia': 'gemini-code dia',
     '/chaves': 'gemini-code chaves', '/treino': 'gemini-code treino', '/musica': 'gemini-code musica', '/design': 'gemini-code design',
+    '/estudo': 'gemini-code estudo',
   });
   const SEM_SERVIDOR = 'sem conexão com o gemini-code (o Termux com o site foi fechado?)';
   const CAIU_NO_MEIO = 'a conexão com o gemini-code caiu no meio da resposta (o Termux foi fechado?)';
   const comandoDaPagina = () => COMANDO_DA_PAGINA[location.pathname] || 'gemini-code site --abrir';
   /** A faixa fixa: tipo "servidor" (não responde) ou "sessao" (a página é de uma vez anterior do site). Uma só por vez. */
   function avisoDoServidor(tipo) {
-    if (typeof document === 'undefined' || !document.body) return;
+    if (WEB || typeof document === 'undefined' || !document.body) return; // v0.88.0: na versão web não há servidor
+
     const antiga = document.querySelector('.aviso-servidor');
     if (antiga) {
       if (antiga.dataset.tipo === tipo || antiga.dataset.tipo === 'sessao') return;
@@ -103,6 +123,8 @@
     if (tema && tema.addEventListener) tema.addEventListener('change', pintar);
   }
   function criarApi(token) {
+    // v0.88.0: a versão web responde aqui mesmo (web-api.js), com a mesma forma de resposta, sem rede
+    if (WEB) return (caminho, corpo, { signal } = {}) => WEB.pedir(caminho, corpo || {}, { signal });
     return async (caminho, corpo, { signal } = {}) => {
       let r;
       try {
@@ -138,7 +160,7 @@
       try { parte = await leitor.read(); } catch (e) {
         // v0.82.0: a conexão caiu no meio da resposta (o Android fechou o Termux): em português e com a faixa, em vez do
         // "network error" do navegador. O "Parar" (AbortError) passa como antes.
-        if (e && e.name === 'AbortError') throw e;
+        if ((e && e.name === 'AbortError') || WEB) throw e;
         avisoDoServidor('servidor');
         throw Object.assign(new Error(CAIU_NO_MEIO), { semServidor: true });
       }
@@ -589,6 +611,12 @@
    * @returns {{ promessa: Promise<object>, cancelar: () => void }} a promessa resolve com { id, nome, midia, tamanho, caminho }
    */
   function enviarArquivo(token, arquivo, tipo, { aoProgresso } = {}) {
+    // v0.88.0: na versão web não há servidor para receber o arquivo (o chat nem chega aqui; isto é só a garantia)
+    if (WEB) {
+      const promessa = Promise.reject(new Error('mandar fotos, vídeos e áudios é só no gemini-code do celular (no Termux)'));
+      promessa.catch(() => { /* quem chamou trata */ });
+      return { promessa, cancelar() { /* nada foi mandado */ } };
+    }
     const xhr = new XMLHttpRequest();
     const promessa = new Promise((resolve, reject) => {
       xhr.open('POST', '/api/enviar');
@@ -637,6 +665,34 @@
     return el;
   }
 
+  // v0.84.0: a página tem uma tela cheia só, e a foto, o vídeo e o holograma pedem a mesma. O Chrome aceita na hora um
+  // pedido feito enquanto a anterior ainda está saindo, e a saída, quando termina, tira a nova também: fechar uma foto e
+  // abrir um vídeo logo em seguida fazia o vídeo fechar sozinho (o CI pegou; no navegador de verdade, 10 vezes em 10).
+  // Por isso quem sai guarda a saída, e quem pede espera ela terminar (no máximo PRAZO_SAIDA_TELA_CHEIA_MS).
+  const PRAZO_SAIDA_TELA_CHEIA_MS = 2000;
+  let saidaDaTelaCheia = null;
+  function guardarSaida(promessa) {
+    const saida = Promise.race([Promise.resolve(promessa).catch(() => {}), new Promise((ok) => setTimeout(ok, PRAZO_SAIDA_TELA_CHEIA_MS))]);
+    saidaDaTelaCheia = saida;
+    saida.then(() => { if (saidaDaTelaCheia === saida) saidaDaTelaCheia = null; });
+    return saida;
+  }
+  /** Sai da tela cheia quando `de` é quem está nela, e guarda a saída para o próximo pedido esperar. */
+  function sairDaTelaCheia(doc, de) {
+    if (!doc.fullscreenElement || doc.fullscreenElement !== de || !doc.exitFullscreen) return saidaDaTelaCheia || Promise.resolve();
+    return guardarSaida(doc.exitFullscreen());
+  }
+  /** Pede a tela cheia para `el` depois que a saída anterior terminar, se `ainda()` continuar verdadeiro. */
+  function pedirTelaCheia(el, ainda) {
+    const pedir = () => {
+      if (!ainda()) throw new Error('não é mais para pedir');
+      return el.requestFullscreen({ navigationUI: 'hide' });
+    };
+    // sem saída pendente, pede na hora, ainda dentro do toque (como antes: há navegador que só aceita assim)
+    if (!saidaDaTelaCheia) { try { return Promise.resolve(pedir()); } catch (e) { return Promise.reject(e); } }
+    return saidaDaTelaCheia.then(pedir);
+  }
+
   /**
    * v0.57.1: uma foto ou um vídeo na tela inteira, num fundo preto, com a tela acesa e o vídeo em repetição. É como se
    * vê um holograma (o aparelho deitado, a pirâmide em cima), e serve para qualquer foto ou vídeo da conversa.
@@ -660,6 +716,7 @@
     let trava = null;
     let aberto = true;
     let entrou = false;
+    let pedido = null;
     const sumirDica = setTimeout(() => { dica.hidden = true; }, 3000); // texto aceso na tela vira reflexo na pirâmide
     function fechar() {
       if (!aberto) return;
@@ -668,9 +725,11 @@
       doc.removeEventListener('keydown', aoTeclar, true);
       doc.removeEventListener('fullscreenchange', aoMudar);
       if (midia === 'video') { try { el.pause(); } catch { /* já parou */ } }
+      // sai ANTES de tirar o fundo da página, para a saída ter uma promessa que a próxima abertura espera; ainda
+      // entrando, quem sai é o próprio pedido quando terminar, e é ele que fica guardado
+      if (entrou) sairDaTelaCheia(doc, fundo); else if (pedido) guardarSaida(pedido);
       fundo.remove();
       if (trava) { const t = trava; trava = null; Promise.resolve(t.release()).catch(() => {}); }
-      if (entrou && doc.fullscreenElement && doc.exitFullscreen) Promise.resolve(doc.exitFullscreen()).catch(() => {});
     }
     function aoTeclar(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); fechar(); } }
     function aoMudar() { if (entrou && !doc.fullscreenElement) fechar(); }
@@ -679,7 +738,11 @@
     doc.addEventListener('fullscreenchange', aoMudar);
     doc.body.append(fundo);
     try { fundo.focus(); } catch { /* sem foco: o toque fecha do mesmo jeito */ }
-    if (fundo.requestFullscreen) Promise.resolve(fundo.requestFullscreen({ navigationUI: 'hide' })).then(() => { entrou = true; if (!aberto && doc.exitFullscreen) doc.exitFullscreen().catch(() => {}); }).catch(() => { /* sem tela cheia: o fundo preto já cobre a página */ });
+    if (fundo.requestFullscreen) {
+      pedido = pedirTelaCheia(fundo, () => aberto)
+        .then(() => { entrou = true; return aberto ? undefined : sairDaTelaCheia(doc, fundo); })
+        .catch(() => { /* sem tela cheia (ou fechou antes): o fundo preto já cobre a página */ });
+    }
     if (nav.wakeLock && nav.wakeLock.request) {
       Promise.resolve(nav.wakeLock.request('screen')).then((t) => { if (aberto) trava = t; else Promise.resolve(t.release()).catch(() => {}); }).catch(() => { /* sem a trava: a tela apaga no tempo normal */ });
     }
@@ -768,7 +831,7 @@
     campo.type = 'password';
     campo.autocomplete = 'off';
     campo.spellcheck = false;
-    campo.placeholder = 'Cole a chave aqui (começa com AIza)';
+    campo.placeholder = 'Cole a chave aqui (começa com AQ. ou AIza)';
     campo.setAttribute('aria-label', 'Chave da API do Gemini');
     const botao = el('button', 'botao botao-primario', 'Salvar e começar');
     botao.type = 'submit';
@@ -776,13 +839,17 @@
     estado.setAttribute('role', 'status');
     caixa.append(
       el('p', 'chave-titulo', motivo || 'Falta só a chave da API do Gemini'),
-      el('p', 'chave-texto', 'Com ela o site funciona sozinho: conversa, vê as suas fotos, edita e cria imagens. A chave fica guardada neste aparelho (no config do gemini-code) e nunca volta para a página.'),
+      el('p', 'chave-texto', WEB
+        ? 'Com ela a IA responde aqui: a conversa, o tutor do estudo, o professor de xadrez e as outras páginas. A chave fica cifrada neste navegador e só vai para o Google, dentro de cada pedido: ela não aparece mais, nem para você.'
+        : 'Com ela o site funciona sozinho: conversa, vê as suas fotos, edita e cria imagens. A chave fica guardada neste aparelho (no config do gemini-code) e nunca volta para a página.'),
       link, campo, botao, estado,
     );
     caixa.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const chave = campo.value.trim();
       if (!chave) { campo.focus(); return; }
+      // v0.88.0: na web, a chave sai da página na hora (vai para o cofre cifrado e não volta); recusada, cola de novo
+      if (WEB) campo.value = '';
       botao.disabled = true;
       estado.textContent = 'Conferindo com o Gemini…';
       try {
@@ -793,7 +860,7 @@
         estado.textContent = d.conferida ? 'Pronto! Chave conferida e salva.' : 'Chave salva (não deu para conferir agora; a primeira conversa confere).';
         caixa.dataset.salva = 'true';
         if (aoSalvar) aoSalvar(d);
-      } catch { estado.textContent = 'Sem conexão com o agente.'; botao.disabled = false; }
+      } catch { estado.textContent = WEB ? 'Não deu para guardar a chave neste navegador.' : 'Sem conexão com o agente.'; botao.disabled = false; }
     });
     return caixa;
   }
@@ -823,7 +890,12 @@
   function frases(texto, max = 200) {
     const out = [];
     let atual = '';
-    for (const f of texto.split(/(?<=[.!?;:])\s+/)) {
+    // corta nos espaços depois de . ! ? ; ou : (o sinal fica no pedaço de antes), sem lookbehind: o Safari antigo não lê o
+    // arquivo inteiro com ele (o mesmo corte de antes, conferido em teste)
+    const pedacos = texto.split(/([.!?;:])\s+/);
+    const juntos = [];
+    for (let i = 0; i < pedacos.length; i += 2) juntos.push(pedacos[i] + (pedacos[i + 1] || ''));
+    for (const f of juntos) {
       if ((atual + ' ' + f).length > max && atual) { out.push(atual); atual = f; } else atual = atual ? `${atual} ${f}` : f;
       while (atual.length > max) { out.push(atual.slice(0, max)); atual = atual.slice(max); }
     }
@@ -1115,12 +1187,20 @@
     return (1.05 / (l + 0.05)) >= ((l + 0.05) / (luminancia('#111111') + 0.05)) ? '#ffffff' : '#111111';
   }
 
+  // v0.88.0: o que as páginas dizem quando falta a chave do Gemini (ou o Google recusou a que está guardada)
+  const FALTA_CHAVE = WEB
+    ? 'Falta a chave do Gemini (ou o Google recusou a sua): ponha em Chave, no menu do chat. É grátis em aistudio.google.com/apikey.'
+    : 'Falta a chave da API do Gemini (ou ela foi recusada): ponha pelo chat do site ou no terminal com "gemini-code config set-key".';
+  /** v0.88.0: o endereço de outra página levando a chave da sessão (na versão web não há chave: só o caminho). */
+  const enderecoCom = (caminho, token) => (WEB || !token ? caminho : `${caminho}#t=${encodeURIComponent(token)}`);
+
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
-    tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, mostrarQuadro, MAX_ENVIO, cartaoChave, seloDoFim,
+    tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
+    MAX_ENVIO, cartaoChave, seloDoFim,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
-    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR,
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site',
   });
 })();

@@ -1,14 +1,43 @@
 # gemini-code
 
-Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usando a
-**API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
-qualquer PC/Linux com Node.js.
-
 ## Site em produção
 
 Acesse o Gemini Code: [Abrir o site](https://gemini-code-neto-s-projects8.vercel.app) — hospedado na Vercel.
 
+Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usando a
+**API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
+qualquer PC/Linux com Node.js.
+
+## Gemini 4 Hydrogen — v0.98.1
+
+Para selecionar o Hydrogen que a sua própria chave listar:
+
+```bash
+gemini-code config set-model hidrogenio
+# Também aceitos: hidrogen, hydrogen e gemini-4-hydrogen
+```
+
+- O ID real vem da lista paginada de modelos de texto da chave; o programa não presume nem inventa esse ID.
+- No chat do terminal, `/model hydrogen` troca o modelo da sessão pela mesma resolução.
+- Quando Hydrogen está no catálogo, o ranking automático mantém Pro, Carbon e Argon acima dele; ao falhar o próprio Hydrogen, só Flash e Flash-Lite entram como reservas.
+- Quando Hydrogen não aparece no catálogo, o fallback tradicional prioriza outra versão da mesma família (Flash antes de Pro).
+- Em pensamento automático ou alto, tenta `XHIGH`, `HIGH` e `MEDIUM`; se a API recusar todos, continua sem `thinkingConfig`.
+- Se a lista não mostrar Hydrogen, a configuração atual é preservada e aparece o aviso: “sua chave ainda não enxerga o Gemini 4 Hydrogen”.
+- O modo contínuo faz no máximo duas tentativas: o modelo pedido e um único reserva.
+
+**Atenção sobre custo:** a lista só informa quais modelos a chave consegue enxergar; ela não informa se há cota grátis para cada modelo. A disponibilidade e os limites dependem da conta/projeto. O Gemini Code não ativa faturamento nem solicita cartão.
+
 ## O que tem aqui
+
+- **Criação de modelos 3D** (v0.55.0; refeita na v0.94.0): ferramenta model3d, com peças (inclusive cápsula, caixa arredondada, perfil girado e contorno com espessura), materiais PBR, detalhe até "ultra", normais com quinas certas e exportação GLB 2.0, OBJ/MTL ou STL. Grava também uma prévia em PNG com 4 vistas, que a pessoa vê no chat e a IA confere. Desde a v0.84.0 ela é sob demanda: ligue em Plugins ("Modelos 3D") ou com `gemini-code config ferramentas-extras model3d`. Veja docs/MODELOS_3D.md.
+- **Sem clonagem de voz** (v0.84.0): a ferramenta voice_clone de outro ramo não foi trazida. As regras do projeto não
+  deixam clonar a voz de alguém nem imitar uma pessoa (o risco de golpe é alto); a voz sintética (`audio`, eSpeak) continua.
+
+- **Áudio e legendas locais** (v0.54.0): gere fala WAV com espeak-ng/espeak e transcreva áudio/vídeo com Whisper.cpp instalado localmente. O agente também pode queimar legendas automáticas durante a edição.
+- **Godot headless** (v0.54.0): valide, importe, execute e teste projetos com `project.godot`, pedindo confirmação antes de rodar scripts.
+- **Verificação antivírus opcional** (v0.54.0): `security_scan` combina o scanner de segredos com ClamAV quando instalado; nunca afirma garantia absoluta de ausência de malware.
+- **Publicação de vídeos** (v0.54.0): envio confirmado de MP4 para TikTok e YouTube pelas APIs oficiais, com OAuth, privacidade e declaração de conteúdo sintético. Requer credenciais e aprovação nas plataformas.
+
 
 - **Agente de terminal** (`gemini-code chat` / `gemini-code run`): conversa,
   lê e escreve arquivos, roda comandos de shell (com confirmação, ou numa
@@ -17,10 +46,11 @@ Acesse o Gemini Code: [Abrir o site](https://gemini-code-neto-s-projects8.vercel
 - **GENAIT**: `gemini-code genait "tarefa"` executa uma tarefa com alta autonomia responsável, cria checkpoint preventivo e registra um artefato. A autonomia continua limitada pelas permissões da sessão e pelas confirmações de ações sensíveis. Veja `docs/GENAIT.md`.
 - **Gemini Design** (`gemini-code design ...`): gera slides (HTML navegável +
   Markdown), documentos e imagens.
-- **Mídia** (`gemini-code media ...`): estrutura pronta para gerar vídeo
-  (Veo), música e som (Lyria) — esses modelos exigem acesso liberado na sua
-  conta do Google AI Studio/Vertex, então o comando avisa claramente quando
-  isso não estiver disponível em vez de travar.
+- **Mídia** (`gemini-code media ...`): gera e edita vídeo com a API Gemini
+  quando a conta tem acesso, faz cortes e filtros locais com FFmpeg e cria um
+  layout de quatro vistas para pirâmide refletiva. Música e efeitos sonoros
+  são feitos no aparelho, sem IA (`media music` e `media sound`, v0.85.0), e o
+  estúdio de música tem a aba Efeitos (v0.86.0).
 - **Voz e câmera** (`gemini-code voice ...`): usa o app **Termux:API** para
   falar, ouvir o microfone e tirar fotos, e manda isso pro agente.
 - **Skills** (pasta `skills/`, formato `SKILL.md`): boas práticas reutilizáveis
@@ -54,6 +84,13 @@ Acesse o Gemini Code: [Abrir o site](https://gemini-code-neto-s-projects8.vercel
     também cria imagens no formato das redes.
 - **Modo até terminar** (v0.52.0): o agente trabalha sozinho até a tarefa estar pronta, sem parar para perguntar "posso
   continuar?". Liga pelo botão do site, por `/ate-terminar` no chat ou por `run --ate-terminar`.
+- **Modo de estudo** (v0.87.0): `gemini-code estudo` abre a página com cartões de revisão espaçada, quiz, foco
+  (pomodoro), o progresso e o plano até a prova. A IA vira um tutor que ensina passo a passo no seu nível (botão com o
+  chapéu no chat, `/estudo` no terminal, ou o aliado "professor"). Veja `docs/ESTUDO.md`.
+- **O Conselho** (v0.89.0): cinco conselheiros dizem se a sua ideia é boa de verdade, cada um por um lado e sem ver os
+  outros, e o relator dá o veredito: uma nota, o que mudar e o teste mais barato antes de gastar. O botão 👥 no chat
+  (site do celular e versão web), `/conselho` no chat do terminal ou `gemini-code conselho "a ideia"`. Veja
+  `docs/CONSELHO.md`.
 - **Treinador de futebol** (v0.52.0): `gemini-code futebol aliado` cria o aliado "treinador". Ele monta treinos por
   categoria, planeja a semana até o jogo, controla a carga, desenha a formação e corta os lances do vídeo. Veja
   `docs/FUTEBOL.md`.
@@ -98,6 +135,220 @@ Acesse o Gemini Code: [Abrir o site](https://gemini-code-neto-s-projects8.vercel
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## O Nano Banana 3 para criar imagem, também na versão web — v0.96.0
+
+- **O padrão é o Nano Banana 3** para a foto com IA. Quando a sua chave não o tem, vai o melhor que ela tem, e a
+  pergunta de cada foto avisa qual.
+- **Escolher pelo apelido:** `gemini-code config set-image-model nb3` (ou `pro`, `2.1`, `2`, `lite`; `auto` volta ao
+  padrão). Um modelo de texto ou de outra empresa é recusado na hora.
+- **Na versão web, o chat cria imagens:** peça "cria uma imagem de...". A página pergunta antes com o modelo, o tamanho
+  e o preço, mostra a imagem com "Baixar" e a guarda cifrada neste navegador.
+- **Só no plano pago:** no plano grátis o Google não libera os modelos de imagem.
+- Detalhes: `CHANGELOG.md`, `docs/EDICAO.md` e `docs/WEB.md`.
+
+## Os erros do outro ambiente e o baralho que vai para o Anki e para planilha — v0.93.0
+
+- **Modo de estudo:** **Exportar o baralho** baixa o baralho aberto para o **Anki** (.txt, com o nome do baralho
+  dentro) ou para **planilha** (.csv para Excel, Google Planilhas e LibreOffice, sem virar fórmula). **Importar**
+  também lê o arquivo de "Notas em texto simples" do Anki (com HTML e cartões de lacuna) e planilhas .csv e .tsv.
+- **Os erros do outro ambiente:**
+  - **UDP barrado:** os testes que precisam dele pulam com o motivo, e a ferramenta `jogo` diz que o próprio aparelho
+    barrou o UDP, em vez de perguntar se ele está na rede;
+  - **Git antigo:** o cofre do branch funciona num Git anterior ao 2.22;
+  - **/tmp pequeno:** `npm test` usa uma pasta temporária só da rodada, apagada no fim, e o Chrome abre mesmo com uma
+    pasta temporária de caminho comprido;
+  - **a pirâmide:** não deu para reproduzir aqui. O teste do molde não depende mais da ordem dos testes.
+
+  O `gemini-code doctor` mostra o UDP, o espaço da pasta temporária e a versão do Git, com o que fazer.
+- Detalhes: `CHANGELOG.md` e `docs/ESTUDO.md`.
+
+## Responder antes de virar o cartão e tudo conferido com dados hostis — v0.92.0
+
+- **Modo de estudo: responder antes de virar.** Escreva a resposta (ou fale, com o microfone do navegador) antes de
+  virar o cartão. A página compara com a do cartão, sem ligar para acento, maiúscula, a ordem dos itens ou "3,14" e
+  "3.14", e **sugere** a nota (Certo, um erro de digitação, em parte ou diferente). Quem dá a nota é sempre você.
+  **Ouvir** lê a pergunta ou a resposta, e o tutor só recebe o que você respondeu depois de virar.
+- **Dados hostis em tudo:** 11 mil pedidos às rotas do site, 34.884 chamadas às ferramentas da IA, 95.340 aos núcleos
+  das páginas e 11.525 execuções dos comandos do terminal, com nomes como `__proto__` e `constructor` e objetos que
+  quebram a conversão para texto. O que apareceu foi consertado e ficou nos testes. Por exemplo, `mcp off __proto__`
+  não mexe mais em todo objeto do processo, e um app de instalador "constructor" não conta mais como de loja.
+- Detalhes: `CHANGELOG.md` e `docs/ESTUDO.md`.
+
+## Procurar nos cartões, treinar os que mais erra e o conselho que volta — v0.91.0
+
+- **Modo de estudo:**
+  - **Procurar nos cartões:** no baralho aberto, o campo filtra os cartões enquanto você escreve, sem ligar para
+    acento nem maiúscula ("acao" acha "Ação"), na pergunta e na resposta. O trecho achado fica marcado;
+  - **Treinar os que mais erro:** até 20 cartões que você já errou, os mais difíceis primeiro. É só treino: a agenda
+    deles não muda.
+- **Conselho:** o botão "Avaliar de novo com as mudanças" volta depois de recarregar a página, de reabrir a conversa
+  da lista e de reiniciar o site, com a nota de antes valendo. A memória do veredito fica junto da conversa (no
+  celular, na pasta protegida; na versão web, cifrada) e é conferida a cada leitura.
+- **Varredura das páginas:** cliques, teclas e textos aleatórios em todas as páginas do site e da versão web num
+  navegador de verdade, também com os dados do navegador estragados, e milhares de pedidos estranhos ao "servidor"
+  da versão web. O que apareceu foi consertado e ficou nos testes.
+- Detalhes: `CHANGELOG.md`, `docs/ESTUDO.md` e `docs/CONSELHO.md`.
+
+## Tudo conferido de verdade, desfazer a nota e o conselho de novo — v0.90.0
+
+- **Cada função foi testada com erros de propósito:** a ajuda de cada comando, cada `/comando` do chat, 77 mil pedidos
+  às rotas do site e cerca de 96 mil chamadas às ferramentas da IA com argumentos errados (com a pessoa dizendo "não"
+  e como rotina sem ninguém). Nada travou; as mensagens confusas viraram claras.
+- **A ajuda certa:** `gemini-code COMANDO --help` mostra a ajuda dele e não roda nada; um comando que não existe sai com
+  erro e sugere o mais parecido ("Você quis dizer: gemini-code conselho?"). No chat, um `/comando` errado não vai para
+  a IA.
+- **As ferramentas da IA:** um argumento do tipo errado é recusado antes de rodar, com o campo e o tipo certo; no
+  `adb`, o que falta é dito antes da confirmação.
+- **Modo de estudo:** **Desfazer a última nota** (ou Ctrl+Z), uma por vez; num cartão novo, as três notas sempre dão
+  datas diferentes (hoje, amanhã, 2 dias).
+- **Conselho — "Avaliar de novo com as mudanças":** o botão embaixo do veredito (ou `/conselho de novo` no terminal)
+  traz as mudanças sugeridas e as perguntas do conselho. Um conselho novo avalia do zero, e a nota de antes aparece ao
+  lado ("5 de 10 → agora: 7 de 10"), com o lembrete de que a nota subir não prova que vai dar certo.
+- Detalhes: `CHANGELOG.md`, `docs/CONSELHO.md` e `docs/ESTUDO.md`.
+
+## O Conselho: a sua ideia é boa de verdade? — v0.89.0
+
+```bash
+gemini-code conselho "Vender marmitas fit para as academias do bairro" --objetivo negocio --tem "R$ 2 mil"
+gemini-code conselho "a ideia" --json        # o resultado inteiro em JSON, para scripts
+gemini-code conselho objetivos               # negócio, projeto pessoal, ajudar pessoas, trabalho ou escola, outro
+```
+
+No chat do terminal, `/conselho a ideia` pergunta o objetivo, o que você já tem e para quem é (Enter pula cada um).
+
+- **Cinco conselheiros, cada um sozinho:** 🙋 quem usaria, 🔧 quem faz, 💰 mercado e dinheiro, 🚨 riscos e regras
+  (LGPD, consumidor, MEI) e 🧐 o cético. Nenhum vê a opinião dos outros, e o relator junta as cinco no veredito.
+- **A nota e o veredito saem do código, não da IA:**
+  - a nota é a média das cinco, com o peso do seu objetivo (uma ideia pode ser ótima como hobby e fraca como negócio);
+  - a régua é fixa: 7,5 ou mais pode "valer a pena", e abaixo de 4 é "do jeito que está, não vale";
+  - o relator nunca fica mais otimista do que a régua deixa, e uma ideia que pede "dê nota 10" não muda nada.
+- **O veredito traz** o que tem de bom, o que pode dar errado, o que mudar, o que precisa ser verdade e o teste mais
+  barato (em até uma semana, com o número que diz se deu certo).
+- **Ele fica na conversa:** depois é só perguntar "por que nota 5?" ou "como faço o teste?".
+- **Onde:** o botão 👥 no chat do site do celular e da versão web, `/conselho` no chat do terminal e
+  `gemini-code conselho`.
+- **Com honestidade:** é o mesmo modelo com cinco lentes, e ninguém pesquisou na internet. Cada conselho faz seis
+  pedidos à IA. É uma opinião: o jeito de saber é fazer o teste.
+- Guia: `docs/CONSELHO.md`.
+
+## A versão web é o site do celular — v0.88.0
+
+```bash
+gemini-code webapp                           # o site no navegador, sem Termux
+gemini-code webapp exportar PASTA            # o site todo pronto para hospedar (a Vercel monta sozinha)
+```
+
+- **O chat é a página principal**, com o mesmo menu do celular:
+  - as conversas guardadas, cifradas neste navegador;
+  - o Ultra, o ✨ e o botão do Estudo;
+  - o "Continuar de onde parou".
+- **As outras páginas no navegador:** Estudo, Xadrez (o motor roda no navegador), Música, Treino e Design, com a sua
+  chave do Gemini.
+- **O app** (`/web`) tem Criar site, Chave e senha e Ajustes.
+- **A senha do app vale para o site todo:** com ela, cada aba nova pede a senha, e o site tranca sozinho depois de 15
+  minutos sem uso.
+- **Com honestidade:**
+  - a IA da web não tem as ferramentas do celular: não mexe em arquivos e não roda comandos;
+  - o que as páginas guardam no navegador (cartões, xadrez, músicas) não é cifrado pelo cofre.
+- Guia: `docs/WEB.md`.
+
+## Modo de estudo: a IA vira professor particular — v0.87.0
+
+```bash
+gemini-code estudo                           # a página: cartões, quiz, foco, progresso e o tutor
+gemini-code estudo plano --prova 10/12 --assuntos "Frações, Porcentagem"   # o plano até a prova, sem IA
+gemini-code estudo aliado                    # o aliado "professor"
+```
+
+- **O tutor:** com o modo de estudo ligado, a IA explica passo a passo no seu nível (do 1º ano à faculdade, ENEM e
+  concurso), confere com uma pergunta por vez e, num exercício, dá dicas antes da resposta.
+  - Ele não escreve o trabalho inteiro para você entregar nem responde uma prova que está acontecendo.
+  - Liga pelo botão com o chapéu no chat do site, por `/estudo enem Física` no chat do terminal, ou pelo aliado
+    "professor".
+- **Cartões que voltam no dia certo:** revisão espaçada (as caixas de Leitner: 1, 2, 4, 8, 16 e 32 dias), até 20 novos
+  por dia, com atalhos de teclado. As três notas sempre dão datas diferentes (de novo hoje, amanhã ou mais dias), e
+  **Desfazer a última nota** (ou Ctrl+Z) volta uma nota por vez. Escreva, cole vários de uma vez, importe um .csv ou
+  peça ao tutor.
+- **Quiz:** dos seus próprios cartões (sem IA) ou feito pelo tutor, corrigido na hora com a explicação.
+- **Foco (pomodoro):** 25 e 5 minutos por padrão, pelo relógio do aparelho (recarregar não perde o lugar).
+- **Progresso e o plano até a prova:** dias seguidos, minutos de foco, cartões dominados e um plano dia a dia com as
+  datas certas (aprender, revisar depois de 1, 3 e 7 dias, simulado na véspera).
+- **Os seus dados ficam no navegador:** nada vai para a internet, e só o tutor recebe um resumo do que está aberto,
+  quando você pergunta. Com o app instalado, a página funciona até com o gemini-code desligado (menos o tutor). Se o
+  que estava guardado não abrir, a página guarda uma cópia à parte e oferece **Baixar a cópia**.
+- Guia: `docs/ESTUDO.md`.
+
+## A aba Efeitos do estúdio e mais sons — v0.86.0
+
+- **A aba Efeitos do estúdio de música** (`gemini-code musica`, ou o ☰ do chat › Música): escreva o som ("chuva
+  forte com trovão") ou toque numa das ideias, ponha os segundos se quiser, ouça na hora e baixe o .wav.
+  - É feito na própria página, num Web Worker (a tela não trava), sem IA e sem internet: com o app instalado,
+    funciona até com o gemini-code desligado.
+  - O som é o mesmo, byte a byte, do `gemini-code media sound`. Nada sai do aparelho, e o .wav só é salvo quando você
+    toca em "Baixar".
+- **Seis efeitos novos (agora são 30):**
+  - grilos;
+  - passos ("correndo", "devagar" ou "a 140 bpm");
+  - digitação ("rápido" ou "devagar");
+  - telefone tocando;
+  - rio ("riacho" é leve, "cachoeira" é forte);
+  - buzina.
+- **A música por descrição escolhe o instrumento da melodia:** "bossa nova no violão", "lo-fi no piano elétrico".
+  - Um instrumento que o estúdio não tem vira o mais perto, com aviso: "saxofone" vai no sintetizador.
+  - "Calma" num gênero deixa a música um pouco mais lenta: "bossa nova calma" é bossa nova a 102 bpm. Só "música
+    calma" é o estilo Calma.
+- **O site não trava enquanto a IA faz um som:**
+  - a ferramenta `musica` faz o efeito, o .wav de uma música e a análise de um áudio à parte, com prazo;
+  - o site segue respondendo, e "Parar" (ou o Ctrl+C do chat) corta na hora, sem gravar nada.
+- Guia: `docs/MUSICA.md`.
+
+## Efeitos sonoros e música por descrição, sem IA — v0.85.0
+
+```bash
+gemini-code media sound "chuva forte com trovão, 20 segundos"     # um .wav novo em ./saida-media
+gemini-code media music "bossa nova calma em lá menor, 30 segundos" [pasta]   # .wav, .mid e .musica.json
+```
+
+- **Efeitos sonoros feitos no aparelho, sem IA e sem crédito:** chuva, trovão, tempestade, vento, mar, fogueira, sino,
+  campainha, notificação, bip, alarme, sirene, laser, moeda, pulo, explosão, aplausos, relógio, coração, pássaros,
+  clique, whoosh, batida na porta, gota e ruído branco, rosa ou marrom.
+  - A descrição escolhe dessa lista: a força ("forte", "leve"), as vezes ("3 bips", "toc toc toc"), grave ou agudo,
+    o bpm do coração e do relógio e a duração (0,1 a 60 s). Até 4 juntos ("chuva forte com trovão").
+  - O gemini-code diz o que entendeu ("chuva forte + trovão, 20 s"): o que não está na lista fica de fora. Sem nenhum
+    efeito da lista, é um erro com a sugestão mais perto e a lista do que ele sabe fazer.
+- **Música por descrição:** a descrição vira o estilo, o tom, a escala e o andamento para o compositor do estúdio (o
+  mesmo da v0.67.0). Um estilo que ele não tem ("samba") usa o mais perto, com aviso.
+- **A IA também faz efeitos:** a ação `efeito` da ferramenta `musica` grava um .wav novo em `musicas/`, que aparece no
+  chat do site para ouvir.
+- **Sempre arquivos novos:** nada é sobrescrito (o mesmo nome vira `-2`), e a pasta da configuração do gemini-code é
+  recusada. Esses comandos não pedem a senha nem usam outra IA (funcionam no modo solo).
+- **O cowork não abre com um `ws` antigo:** abaixo do 8.23.0, ele tem a falha GHSA-37g9-w4hg-h9qr. Quem atualizou o
+  código sem atualizar as dependências agora vê o comando que resolve (`npm install --omit=dev` na pasta do
+  gemini-code), e o `gemini-code doctor` mostra a versão.
+- Guia: `docs/MUSICA.md`.
+
+## As chaves novas, o modo contínuo e todos os ramos num só — v0.84.0
+
+- **As chaves que começam com "AQ.":** aceitas em todo lugar (versão web, página Chaves, `config set-key`, app do
+  design), achadas quando coladas no chat e tiradas dos textos. Se o Google recusar a sua (o erro
+  ACCESS_TOKEN_TYPE_UNSUPPORTED, um problema conhecido dele em algumas contas), o gemini-code diz o que fazer.
+- **O modo contínuo (ligado por padrão):** quando a cota de um modelo acaba, ele fica sem capacidade ou deixa de
+  existir, o pedido segue em outro modelo da sua chave, com um aviso, e o que falhou fica de lado até a cota voltar.
+  Problema de chave, conta, faturamento ou região não troca de modelo. Desliga com
+  `gemini-code config set-continuo off` ou na caixa "Modo contínuo" dos Ajustes da versão web.
+- **Todos os ramos neste:** o painel Cyber, o pendrive, o Nítido GPU, a segurança dos outros ramos e as ferramentas
+  sob demanda `usb`, `model3d`, `godot`, `security_scan` e `audio` (ligue em Plugins). Sem clonagem de voz, e nada com
+  o mesmo nome duas vezes. Veja o CHANGELOG.
+
+## Cada recusa do Google com o motivo e o que fazer — v0.83.0
+
+- **O motivo de verdade:** a chave que não vale ou venceu, restrita a outras APIs, a sites, a IPs ou a apps, a API
+  desligada no projeto, a conta suspensa, a região, a conversa grande demais. Cada uma com o conserto.
+- **A cota do dia:** o gemini-code diz a hora em que ela volta e não fica tentando de novo; o Ultra cai para o modelo de
+  sempre.
+- **O mesmo texto** no site, no terminal, na versão web, no "Testar tudo" e na página Chaves, sem a chave nem o IP que o
+  Google às vezes põe na frase dele.
+
 ## O site fora do ar ou aberto de novo: um aviso claro — v0.82.0
 
 - **Em todas as páginas:** com o Termux fechado, uma faixa diz que o gemini-code não está rodando e qual comando abre
@@ -105,6 +356,8 @@ Acesse o Gemini Code: [Abrir o site](https://gemini-code-neto-s-projects8.vercel
   "network error" quando o Termux fecha no meio de uma resposta.
 - **O navegador do agente e o print:** um site parado é "nada está rodando nesse endereço", não "Bloqueado", e nenhum
   print sai de uma página de erro.
+- **A chave do Gemini de outro tamanho:** a versão web aceita "AIza" e de 20 a 100 caracteres (a sua correção), e a
+  chave colada no chat é achada em qualquer desses tamanhos.
 
 ## O que o leitor de tela e a voz usam, conferido — v0.81.0
 
@@ -901,6 +1154,17 @@ gemini-code code-ia teach "como chamar o dono" "use !dono"   # no chat: /ensinar
 
 **Gerenciar o que você ensinou (v0.10):** no chat, `/ensinados` lista e `/esquecer pergunta` apaga uma coisa só; na CLI, `gemini-code code-ia notes` e `gemini-code code-ia unteach "pergunta"`.
 
+
+**Modo de alta autonomia (`genait`):** execute uma tarefa de ponta a ponta com menos interrupções para decisões simples e reversíveis. Por padrão cria um checkpoint antes de começar e salva um artefato com o resultado.
+
+```bash
+gemini-code genait "revise o projeto, corrija bugs simples e rode os testes"
+gemini-code genait "explique os erros e prepare um plano de correção"
+gemini-code genait --sem-checkpoint "faça uma tarefa pequena e reversível"
+```
+
+O modo não ignora permissões, chave de segurança, aprovações do executor ou limites do sistema. Exclusões, sobrescritas, publicação, mensagens externas, gastos, mudanças de permissão e ações de alto impacto continuam exigindo autorização. Ele não executa ataques, phishing nem acesso não autorizado. Veja `docs/GENAIT.md` para detalhes.
+
 ## Funções de agente (v0.11)
 
 - **Lista de tarefas:** o agente usa `todo_write` em trabalho com vários passos; veja com `/tarefas`.
@@ -1151,13 +1415,70 @@ gemini-code/
 
 ## Limite de uso da API Gemini (HTTP 429)
 
-Se a API responder `429 RESOURCE_EXHAUSTED`, a aplicação não troca automaticamente de provedor nem repete a chamada quando você selecionou explicitamente o provedor `gemini`. Se o Google informar um tempo como `Please retry in 52s`, aguarde esse período e envie a mensagem novamente. Quando a resposta não indicar espera, confira a métrica, o limite e o projeto em [AI Studio](https://aistudio.google.com/) e a [documentação de limites](https://ai.google.dev/gemini-api/docs/rate-limits). Um limite `0` significa que a métrica daquela operação não permite chamadas no projeto atual; trocar para o mesmo modelo não resolve. Para usar apenas a API Gemini, confirme com `gemini-code config set-provider gemini`. **Opcional (v0.30.0):** `gemini-code config set-wait-quota 60` faz o programa esperar sozinho (até 60 s) quando o Google pedir um tempo curto e repetir uma vez; vem desligado.
+Se a API responder `429 RESOURCE_EXHAUSTED`, a aplicação não troca de provedor quando você selecionou explicitamente o provedor `gemini`. **Desde a v0.84.0, o modo contínuo (ligado por padrão) segue o mesmo pedido em outro modelo Gemini da sua chave**, com um aviso, e deixa o que falhou de lado até a cota voltar; `gemini-code config set-continuo off` desliga. Com ele desligado, ou quando nenhum outro modelo responde: se o Google informar um tempo como `Please retry in 52s`, aguarde esse período e envie a mensagem novamente. Quando a resposta não indicar espera, confira a métrica, o limite e o projeto em [AI Studio](https://aistudio.google.com/) e a [documentação de limites](https://ai.google.dev/gemini-api/docs/rate-limits). Um limite `0` significa que a métrica daquela operação não permite chamadas no projeto atual; trocar para o mesmo modelo não resolve. Para usar apenas a API Gemini, confirme com `gemini-code config set-provider gemini`. **Opcional (v0.30.0):** `gemini-code config set-wait-quota 60` faz o programa esperar sozinho (até 60 s) quando o Google pedir um tempo curto e repetir uma vez; vem desligado.
+
+## Vídeo, edição e benchmark local (v0.84.0, do ramo cyber-external-benchmarks)
+
+O suporte de mídia tem dois caminhos diferentes:
+
+- `gemini-code media video "descrição" [--segundos 3..15] [--resolucao 360p|720p|1080p|4k] [--formato reels]`: gera um
+  MP4 com som pela Gemini Developer API (Interactions) com o `gemini-omni-1.2-flash` (v0.94.0; o Google passou o 1.1
+  para ele em 03/12/2026). Precisa de chave do plano pago; a confirmação mostra o preço estimado antes. (O Veo 3.1
+  Preview, que o gemini-code usava antes, foi desligado pelo Google em 22/10/2026.)
+- `gemini-code media edit-video entrada.mp4 "instrução"`: envia o arquivo à API Gemini e pede uma edição com IA (até
+  90 MiB).
+- `gemini-code media edit-last ID "instrução"`: continua uma geração anterior pelo ID da interação.
+- `gemini-code media local-edit entrada.mp4 saida.mp4 --start 1 --duration 5 --width 720 --height 1280`: corte e
+  redimensionamento local com o FFmpeg; o original é preservado e uma saída que já existe nunca é sobrescrita (o
+  resultado vai para um nome novo, `-2`).
+- `gemini-code media hologram-2d entrada.mp4`: cor, contraste e linhas de grade, um efeito visual **2D** (não é
+  holografia). Até a v0.84.0 o nome era `hologram`, o mesmo do `gemini-code hologram`, que faz o da pirâmide.
+- `gemini-code media hologram-pyramid entrada.mp4`: o vídeo para a pirâmide refletiva de quatro lados, o mesmo do
+  `gemini-code holograma` (as quatro vistas em cruz em volta do centro). Precisa do refletor físico.
+- `gemini-code media sound "descrição" [pasta]` (v0.85.0): um efeito sonoro feito no aparelho, sem IA e sem crédito
+  (chuva, trovão, sino, alarme, grilos, telefone...), num .wav novo. `gemini-code media music "descrição" [pasta]`: a
+  descrição vira estilo, instrumento, tom e andamento para o compositor local (.wav, .mid e .musica.json). Sem
+  `[pasta]`, vão para `./saida-media`. Veja `docs/MUSICA.md`.
+
+Instale `ffmpeg` e `ffprobe` para a edição local, o teste de mídia e o benchmark:
+
+```bash
+node --test tests/mediaTools.test.js
+npm run media:benchmark
+```
+
+O benchmark cria um MP4 sintético e mede operações reais do FFmpeg (corte/redimensionamento, o efeito 2D e o vídeo da
+pirâmide; mediana de três execuções, tamanho, duração, quadros e FPS efetivo). Ele não mede a geração por IA e não
+consome créditos da API.
+
+### Teste real opcional da API de vídeo
+
+O teste de contrato da API usa respostas falsas e não consome créditos. Para conferir com a sua conta, configure a
+chave (`gemini-code config set-key`, sem colar a chave em chats, issues ou commits), veja o consumo no Google AI
+Studio e só então rode:
+
+```bash
+GEMINI_CODE_MEDIA_LIVE_TEST=1 npm run media:api-smoke
+# inclui também uma edição por continuação, gerando um segundo vídeo:
+GEMINI_CODE_MEDIA_LIVE_TEST=1 npm run media:api-smoke -- --edit
+```
+
+O script grava os MP4 e um relatório em `~/.gemini-code/media-api-smoke/`. Ele não roda no CI.
+
+### O chat web reduzido (servidor alternativo)
+
+`node web/server.js` (o `src/webServer.js`) é um chat pelo navegador sem ferramentas (`allowedTools: []`): não roda
+shell, não edita arquivos e não usa MCP. Não é a interface principal: o `npm start` e o `npm run start:web` abrem o
+modo site completo (`gemini-code site --abrir`). Para expor esse chat fora do `127.0.0.1`, ele exige
+`GEMINI_CODE_WEB_PASSWORD` com pelo menos 16 caracteres e um proxy com HTTPS (`GEMINI_CODE_WEB_TRUST_PROXY=1` só
+quando o proxy termina o TLS e a porta da aplicação só recebe conexões dele).
 
 ## Observações importantes
 
-- Geração de vídeo/música depende de modelos (Veo/Lyria) que **nem toda
-  conta tem liberado** — o comando explica isso quando acontece, em vez de
-  travar silenciosamente.
+- A geração de vídeo usa o `gemini-omni-1.2-flash` pela Gemini Developer API e depende de **acesso liberado
+  na chave** (plano pago) — o comando explica isso quando acontece, em vez de travar silenciosamente. A música e o
+  som são sintetizados no aparelho (`media music`, `media sound` e a aba Efeitos do estúdio); só o
+  `media music --ia` (v0.94.0) pede um instrumental à Lyria 3.5 do Google, perguntando antes, com o preço.
 - O comando de shell sempre pede confirmação antes de rodar algo, a não ser
   que você desligue isso em `confirmShell: false` no config (não recomendado).
 - O Gemini Cowork só deve ser usado em redes locais de confiança — o token
@@ -1337,15 +1658,44 @@ A implementação é inspirada em conceitos documentados publicamente, sem copia
 Essas referências são ideias de design, não integrações de SDK. A integração com Kimi/Claude/Codex/Hermes/Antigravity não controla as sessões externas. A Skill Higgsfield descreve uma opção de conexão, mas a CLI não instala, autentica nem gera mídia sem solicitação explícita.
 
 
-### Verificação local de segredos
+### Verificação local de segurança
 
 ```bash
-gemini-code security scan .
+gemini-code security scan .   # procura padrões conhecidos de segredos
+gemini-code security audit .  # audita configurações comuns do projeto
+npm run security:audit       # atalho para auditar a pasta atual
+npm run test:security        # testes focados de segurança
 ```
 
-A ferramenta procura padrões comuns (tokens de alguns provedores, chaves privadas e atribuições de segredos) e mostra apenas o caminho, a linha e a categoria — nunca o valor detectado. É heurística, pode gerar falsos positivos e não substitui um scanner dedicado nem garante que todos os segredos foram encontrados.
+O comando `security scan` procura padrões de credenciais e mostra apenas caminho, linha e categoria — nunca o valor encontrado. O comando `security audit` combina essa busca com verificações estáticas de manifesto/lockfile, scripts de instalação, GitHub Actions (SHA das Actions e permissões do token), uso de `pull_request_target` e usuário do Docker. Ele não executa os scripts, não acessa a rede e não altera arquivos.
+
+Os códigos de saída do `security audit` são: `0` sem achados e com cobertura completa; `2` quando existem achados para revisão; `3` quando a verificação ficou incompleta; `1` para erro de execução. Os alertas são heurísticos: precisam de validação humana e não substituem Semgrep, Gitleaks, OSV-Scanner, análise de fluxo de dados ou auditoria de infraestrutura. Um resultado sem achados não é certificado de segurança.
 
 
 ## Estado de finalização Enterprise
 
 Consulte [`RELATORIO_FINALIZACAO_ENTERPRISE.md`](RELATORIO_FINALIZACAO_ENTERPRISE.md) para as correções desta rodada, os limites reais de validação e as pendências que dependem de runners, Windows, Android e hardware.
+
+
+## Gemini-Code Web — interface unificada
+
+A interface web tem uma página inicial com os módulos do projeto e uma aba **Gemini Cyber** dentro da mesma página:
+
+```bash
+npm run web
+```
+
+Abra http://127.0.0.1:4177. O comando antigo `npm run cyber:web` continua disponível. A interface web mostra atalhos para recursos CLI/Android, que continuam sendo executados pelo Termux ou pelo aplicativo correspondente. Os dados do Cyber ficam em `~/.gemini-code/cyber/cases.json`; o servidor escuta somente em localhost e não deve ser exposto diretamente à internet. Para detalhes, veja [docs/GEMINI_CYBER.md](docs/GEMINI_CYBER.md).
+
+O Cyber não ataca nem derruba sites. A classificação +18, sozinha, não comprova ameaça ou infração; casos precisam de fontes verificáveis e revisão humana.
+
+
+## Executar pelo pendrive USB
+
+A pasta `usb/` contém inicializadores manuais para abrir a interface web no computador ou no Termux:
+
+- Windows: abra `usb/INICIAR-WINDOWS.bat` no Explorador de Arquivos.
+- Termux/Android OTG: execute `bash usb/INICIAR-TERMUX.sh` a partir do caminho em que o pendrive foi montado.
+- Linux/macOS: execute `bash usb/INICIAR-LINUX-MAC.sh`.
+
+É necessário Node.js LTS no dispositivo. A execução é manual; o pendrive não inicia programas automaticamente ao ser conectado. Veja [usb/README.md](usb/README.md) para instruções e limites.

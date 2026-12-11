@@ -1,8 +1,0 @@
-.gradle/
-.idea/
-local.properties
-build/
-app/build/
-external/llama.cpp/
-*.iml
-.DS_Store

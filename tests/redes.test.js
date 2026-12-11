@@ -163,12 +163,14 @@ test('o modelo não lê nem grava as credenciais (nem os temporários da gravaç
 
 test('a gravação cria o temporário JÁ com a permissão final (antes nascia 0644 e só depois virava 0600)', () => {
   const { escreverJson } = require('../src/jsonStore');
-  const original = fs.writeFileSync;
+  // v0.84.0: o temporário é ABERTO já com a permissão final e com "wx" (não reaproveita um arquivo nem segue um link)
+  const abrir = fs.openSync;
   const vistos = [];
-  fs.writeFileSync = function (alvo, dados, opcoes) { vistos.push({ alvo: String(alvo), opcoes }); return original.apply(this, arguments); };
-  try { escreverJson(path.join(HOME, 'perm', 'x.json'), { a: 1 }, { mode: 0o600 }); } finally { fs.writeFileSync = original; }
+  fs.openSync = function (alvo, flags, modo) { vistos.push({ alvo: String(alvo), flags, modo }); return abrir.apply(this, arguments); };
+  try { escreverJson(path.join(HOME, 'perm', 'x.json'), { a: 1 }, { mode: 0o600 }); } finally { fs.openSync = abrir; }
   const tmp = vistos.find((v) => v.alvo.includes('.tmp-'));
-  assert.ok(tmp && tmp.opcoes && tmp.opcoes.mode === 0o600, JSON.stringify(vistos));
+  assert.ok(tmp && tmp.flags === 'wx' && tmp.modo === 0o600, JSON.stringify(vistos));
+  assert.equal(fs.statSync(path.join(HOME, 'perm', 'x.json')).mode & 0o777, 0o600);
 });
 
 test('tamanho do jeito de cada rede; links e #hashtags clicáveis no Bluesky (posição em bytes)', () => {
@@ -189,9 +191,9 @@ test('X: assinatura OAuth 1.0a igual ao exemplo oficial da documentação', () =
     params: {
       include_entities: 'true', status: 'Hello Ladies + Gentlemen, a signed OAuth request!',
       oauth_consumer_key: 'xvz1evFS4wEEPTGEFPHBog', oauth_nonce: 'kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgmZeNu2VS4cg',
-      oauth_signature_method: 'HMAC-SHA1', oauth_timestamp: '1318622958', oauth_token: '370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb', oauth_version: '1.0',
+      oauth_signature_method: 'HMAC-SHA1', oauth_timestamp: '1318622958', oauth_token: '370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb', oauth_version: '1.0', // auditoria-defensiva: ignorar (exemplo público da documentação do OAuth do X)
     },
-    consumerSecret: 'kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw', tokenSecret: 'LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE',
+    consumerSecret: 'kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw', tokenSecret: 'LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE', // auditoria-defensiva: ignorar (exemplo público da documentação do OAuth do X)
   });
   assert.equal(sig, 'hCtSmYh+iHYCEqBWrE7C7hYmtUk=');
   const cab = redes.cabecalhoOAuth1({ metodo: 'POST', url: 'https://api.x.com/2/tweets', chave: 'k', chaveSegredo: 's', token: 't', tokenSegredo: 'u', nonce: 'n', timestamp: 1 });

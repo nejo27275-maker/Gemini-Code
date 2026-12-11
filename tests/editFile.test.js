@@ -8,6 +8,12 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+// v0.84.0: a pasta do usuário é temporária: gravar deixa cópia de segurança em ~/.gemini-code/backups, e os testes
+// não podem encher a pasta de verdade de quem roda o npm test
+const HOME_DO_TESTE = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-teste-home-'));
+process.env.HOME = HOME_DO_TESTE;
+process.env.USERPROFILE = HOME_DO_TESTE;
+test.after(() => fs.rmSync(HOME_DO_TESTE, { recursive: true, force: true }));
 const { execute, isProtected } = require('../src/tools/fileTools');
 const { CONFIG_PATH } = require('../src/config');
 

@@ -1,109 +1,255 @@
 'use strict';
 // src/webCommands.js (v0.73.0) — "gemini-code webapp": a versão web do gemini-code, para qualquer navegador (sem Termux).
 //   gemini-code webapp [--porta 8090] [--sem-abrir]   serve neste aparelho (só 127.0.0.1) e abre no navegador
-//   gemini-code webapp exportar PASTA                 a pasta pronta para publicar de graça (GitHub Pages, Netlify, Cloudflare)
-// O app não tem servidor: a conversa vai do navegador direto para o Gemini, com a chave da própria pessoa (a aba
-// "Chave": cifrada no aparelho, nunca mostrada de volta). Nada do celular (arquivos, comandos, adb) existe nele.
+//   gemini-code webapp exportar PASTA                 a pasta pronta para publicar de graça (Vercel, Netlify, Cloudflare, GitHub Pages)
+// v0.88.0: a versão web é o site do celular. As mesmas páginas (src/site/publico): o chat (a página principal), o modo
+// de estudo, o xadrez, o estúdio de música, o modo treino e o design, mais o criador de sites, a chave e os ajustes
+// (src/web/publico/web.html). Não há servidor: o "servidor" das páginas é o próprio navegador (web-api.js), e a conversa
+// vai direto para o Gemini, com a chave da própria pessoa (cifrada no aparelho, nunca mostrada de volta). Nada do celular
+// (arquivos, comandos, adb, Google, automações) existe nela.
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
 
 const L = (nivel, texto) => ({ nivel, texto });
-const PUBLICO_WEB = path.join(__dirname, 'web', 'publico');
-const PUBLICO_SITE = path.join(__dirname, 'site', 'publico');
+const RAIZ = __dirname;
+const PUBLICO_WEB = path.join(RAIZ, 'web', 'publico');
+const PUBLICO_SITE = path.join(RAIZ, 'site', 'publico');
 const VERSAO = require('../package.json').version;
 
-// a mesma CSP da meta do index.html (aqui também como cabeçalho, mais frame-ancestors, que a meta não aceita)
-const CSP_APP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src https://generativelanguage.googleapis.com; frame-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// A CSP de todas as páginas, na meta de cada uma (o GitHub Pages não manda cabeçalhos). O cabeçalho (_headers, vercel.json,
+// o servidor deste aparelho) é a mesma mais o frame-ancestors, que a meta não aceita. A conversa só fala com o Gemini; o
+// microfone é o do ditado e o da gravação do estúdio (media-src mediastream:); frame-src 'self' é a prévia do criador.
+const CSP_PAGINA = [
+  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data: blob:", "font-src 'self' data:",
+  "media-src 'self' blob: mediastream:", 'connect-src https://generativelanguage.googleapis.com', "frame-src 'self'",
+  "manifest-src 'self'", "worker-src 'self'", "base-uri 'none'", "form-action 'none'",
+].join('; ');
+const CSP_APP = `${CSP_PAGINA}; frame-ancestors 'none'`;
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
 
-const MANIFESTO = {
-  name: 'Gemini Code Web', short_name: 'Gemini Web', description: 'Conversa com o Gemini e criador de sites, com a sua própria chave (fica só no aparelho).',
-  lang: 'pt-BR', start_url: './', scope: './', display: 'standalone', background_color: '#0e1226', theme_color: '#0e1226',
-  icons: [
-    { src: 'icone-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-    { src: 'icone-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-    { src: 'icone-mascara-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-  ],
-};
-const ARQUIVOS_DO_APP = ['index.html', 'web.js', 'web.css', 'web-nucleo.js', 'previa.html', 'previa.js', 'seguranca-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'comum.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png'];
-const SW = () => `/* sw.js — o Gemini Code Web abre sem internet (a conversa precisa de rede). Só os arquivos do próprio app; o Gemini
- * (outro endereço) nunca passa por aqui. A rede primeiro: uma versão nova aparece assim que publicada. */
-'use strict';
-const CACHE = 'gemini-code-web-${VERSAO}';
-const ARQUIVOS = ['./', ${ARQUIVOS_DO_APP.map((a) => `'${a}'`).join(', ')}];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+// As páginas do celular que rodam na versão web (o nome publicado -> o arquivo de src/site/publico). O chat também é o
+// index.html: o endereço principal abre a conversa.
+const PAGINAS_DO_SITE = Object.freeze({
+  'index.html': 'chat.html', 'chat.html': 'chat.html', 'estudo.html': 'estudo.html', 'xadrez.html': 'xadrez.html',
+  'musica.html': 'musica.html', 'treino.html': 'treino.html', 'design.html': 'design.html',
 });
-`;
-const LEIA_ME = `Gemini Code Web (v${VERSAO}) — a versão do gemini-code para qualquer navegador
+// O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa,
+// o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do Node), o cofre (web-base), o "servidor" no navegador
+// (web-api) e a trava da senha do app (web-trava).
+const MOTOR = Object.freeze(['seguranca-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
+  'web-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'web-api.js', 'web-trava.js']);
+const DO_MOTOR_POR_PAGINA = Object.freeze({ 'treino.html': ['treino-web.js'] }); // o código do treino do celular (só nessa página)
+// O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
+const OUTROS = Object.freeze(['previa.html', 'previa.js']);
+// O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
+const MODULOS_DO_TREINO = Object.freeze({
+  'treino/index.js': path.join(RAIZ, 'treino', 'index.js'), 'futebol.js': path.join(RAIZ, 'futebol.js'),
+  'academia.js': path.join(RAIZ, 'academia.js'), 'datas.js': path.join(RAIZ, 'datas.js'),
+});
+const ICONES = Object.freeze({
+  'icone-192.png': [192, false, 'esfera'], 'icone-512.png': [512, false, 'esfera'], 'icone-mascara-512.png': [512, true, 'esfera'],
+  'icone-estudo-192.png': [192, false, 'estudo'], 'icone-musica-192.png': [192, false, 'musica'],
+  'icone-treino-192.png': [192, false, 'treino'], 'icone-xadrez-192.png': [192, false, 'xadrez'],
+});
 
-O que tem: a conversa com o Gemini (com o modo Ultra e o "Melhorar o pedido"), o criador de sites (com a prévia e o
-download) e a aba da chave. Não tem as ferramentas do celular (arquivos, comandos, TV, Google): isso é só no
-gemini-code do Termux.
+const atalho = (name, short_name, description, url, icone) => ({ name, short_name, description, url, icons: [{ src: `/${icone}`, sizes: '192x192', type: 'image/png' }] });
+const MANIFESTO = Object.freeze({
+  name: 'Gemini Code Web', short_name: 'Gemini Code',
+  description: 'O gemini-code no navegador: o chat com o Gemini, o modo de estudo, o xadrez, a música, o treino, o design e o criador de sites, com a sua própria chave (cifrada no aparelho).',
+  lang: 'pt-BR', dir: 'ltr', id: '/', start_url: '/', scope: '/', display: 'standalone', orientation: 'any',
+  background_color: '#0e1226', theme_color: '#0e1226',
+  icons: [
+    { src: '/icone-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/icone-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/icone-mascara-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+  shortcuts: [
+    atalho('Modo de estudo', 'Estudo', 'Cartões com revisão espaçada, quiz, foco e o tutor', '/estudo', 'icone-estudo-192.png'),
+    atalho('Xadrez', 'Xadrez', 'Jogar contra a máquina e aprender com o professor', '/xadrez', 'icone-xadrez-192.png'),
+    atalho('Modo treino', 'Treino', 'O treino no campo: cronômetro, apito e a carga do time', '/treino', 'icone-treino-192.png'),
+    atalho('Estúdio de música', 'Música', 'Compor, copiar um instrumento, efeitos e ver uma música', '/musica', 'icone-musica-192.png'),
+    atalho('Design', 'Design', 'Criar e desenhar, com a IA vendo o quadro', '/design', 'icone-192.png'),
+    atalho('Criar site', 'Criar site', 'Descreva o site: a IA faz, com a prévia e o download', '/web#site', 'icone-192.png'),
+  ],
+});
 
-A chave: cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/apikey) na aba "Chave". Ela não aparece
-mais na tela, nem para o dono. Quem publica este app não vê a chave de ninguém: o app não tem servidor, e a conversa
-vai do navegador direto para o Google (por https).
+const ler = (pasta, nome) => fs.readFileSync(path.join(pasta, nome));
+const textoDe = (pasta, nome) => ler(pasta, nome).toString('utf8');
+const conta = (texto, trecho) => texto.split(trecho).length - 1;
+const tagDoScript = (nome) => `<script src="/${nome}"></script>`;
 
-Tudo criptografado: a chave, as conversas e os sites ficam cifrados (AES-GCM) no navegador de quem usa. Com a "senha
-do app" (aba Chave), nada abre sem ela, nem para quem pegar o navegador aberto; o app tranca sozinho depois de 15
-minutos sem uso. Esqueceu a senha? Não tem como recuperar: só apagando tudo do aparelho.
+/** Troca um trecho que tem de aparecer exatamente uma vez (o build falha alto, em vez de publicar uma página errada). */
+function trocarUmaVez(texto, trecho, novo, onde) {
+  if (conta(texto, trecho) !== 1) throw new Error(`versão web: ${onde} mudou (esperava um "${trecho.trim().slice(0, 60)}")`);
+  return texto.replace(trecho, () => novo);
+}
 
-Publicar de graça (precisa de um endereço https):
+/**
+ * Uma página do celular no modo web: a CSP na meta (antes de qualquer arquivo), o CSS da versão web e o motor antes do
+ * comum.js; um script do motor que a página já carregava depois (o segredos-nucleo do chat) sai, para rodar uma vez só.
+ */
+function paginaWeb(nome, html) {
+  const motor = [...MOTOR, ...(DO_MOTOR_POR_PAGINA[nome] || [])];
+  let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${CSP_PAGINA}">\n`, nome);
+  h = trocarUmaVez(h, '</head>', '<link rel="stylesheet" href="/web-paginas.css">\n</head>', nome);
+  const comum = tagDoScript('comum.js');
+  if (conta(h, comum) !== 1) throw new Error(`versão web: ${nome} não carrega o comum.js uma vez`);
+  const antes = h.slice(0, h.indexOf(comum));
+  let depois = h.slice(h.indexOf(comum) + comum.length);
+  if (antes.includes('<script')) throw new Error(`versão web: ${nome} carrega um script antes do comum.js`);
+  for (const m of motor) depois = depois.split(`${tagDoScript(m)}\n`).join('');
+  h = `${antes}${motor.map(tagDoScript).join('\n')}\n${comum}${depois}`;
+  for (const m of [...motor, 'comum.js']) if (conta(h, tagDoScript(m)) !== 1) throw new Error(`versão web: ${nome} carrega o ${m} mais de uma vez`);
+  return h;
+}
+
+/** Os arquivos locais que uma página carrega (scripts e links: CSS, ícones, manifesto), sem a barra do começo. */
+function arquivosDaPagina(html) {
+  const achados = new Set();
+  const tags = /<(script|link)\b[^>]*>/g;
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    const at = /\s(src|href)="\/([^"/][^"]*)"/.exec(m[0]);
+    if (at && !/^[a-z]+:/i.test(at[2])) achados.add(at[2].split(/[?#]/)[0]);
+  }
+  return [...achados];
+}
+
+/** O treino do celular para o navegador: os módulos no carregador (src/web/publico/treino-web.js). */
+function pacoteDoTreino() {
+  const fontes = Object.entries(MODULOS_DO_TREINO).map(([nome, arquivo]) => {
+    const codigo = fs.readFileSync(arquivo, 'utf8');
+    if (/^#!/.test(codigo)) throw new Error(`versão web: ${nome} começa com #!`);
+    return `    ${JSON.stringify(nome)}: function (module, exports, require, process) {\n${codigo}\n    },`;
+  });
+  return trocarUmaVez(textoDe(PUBLICO_WEB, 'treino-web.js'), '  const FONTES = {}; // webapp exportar: os módulos do celular\n',
+    `  const FONTES = {\n${fontes.join('\n')}\n  };\n`, 'treino-web.js');
+}
+
+/** Os endereços do site (sem ".html"; o index é "/"), na ordem dos arquivos. */
+const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.html$/, '')}`);
+
+/** O service worker (src/web/publico/web-sw.js) com a versão e os endereços. */
+function trabalhadorDoSite(nomes) {
+  let sw = textoDe(PUBLICO_WEB, 'web-sw.js');
+  sw = trocarUmaVez(sw, "const VERSAO = '0.0.0'; // webapp exportar: a versão\n", `const VERSAO = ${JSON.stringify(VERSAO)};\n`, 'web-sw.js');
+  sw = trocarUmaVez(sw, 'const ARQUIVOS = []; // webapp exportar: os endereços do site\n', `const ARQUIVOS = ${JSON.stringify(nomes.map(enderecoDe))};\n`, 'web-sw.js');
+  return sw;
+}
+
+/** Os arquivos da versão web (nome -> conteúdo). */
+function arquivosDaWeb() {
+  const { iconeDe } = require('./site/icones');
+  const arquivos = {};
+  for (const [nome, origem] of Object.entries(PAGINAS_DO_SITE)) arquivos[nome] = paginaWeb(nome, textoDe(PUBLICO_SITE, origem));
+  const app = textoDe(PUBLICO_WEB, 'web.html');
+  if (!app.includes(`<meta http-equiv="Content-Security-Policy" content="${CSP_PAGINA}">`)) throw new Error('versão web: a CSP do web.html não é a das páginas');
+  arquivos['web.html'] = app;
+  const gerados = {
+    'treino-web.js': pacoteDoTreino,
+    'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
+  };
+  for (const [nome, [n, mascaravel, tipo]] of Object.entries(ICONES)) gerados[nome] = () => iconeDe(tipo, n, { mascaravel });
+  const pedidos = new Set(OUTROS);
+  for (const html of Object.values(arquivos)) for (const a of arquivosDaPagina(html)) pedidos.add(a);
+  for (const nome of [...pedidos].sort()) {
+    if (arquivos[nome] !== undefined) continue;
+    if (Object.prototype.hasOwnProperty.call(gerados, nome)) arquivos[nome] = gerados[nome]();
+    else if (fs.existsSync(path.join(PUBLICO_WEB, nome))) arquivos[nome] = ler(PUBLICO_WEB, nome);
+    else if (fs.existsSync(path.join(PUBLICO_SITE, nome))) arquivos[nome] = ler(PUBLICO_SITE, nome);
+    else throw new Error(`versão web: não achei o arquivo "${nome}" que uma página carrega`);
+  }
+  for (const nome of Object.keys(ICONES)) if (arquivos[nome] === undefined) arquivos[nome] = gerados[nome](); // os ícones dos atalhos
+  arquivos['sw.js'] = trabalhadorDoSite(Object.keys(arquivos));
+  return arquivos;
+}
+
+// Para hospedar de verdade: o Netlify e o Cloudflare Pages leem o _headers (os cabeçalhos de segurança: a CSP com
+// frame-ancestors, que a meta não aceita); a Vercel lê o vercel.json do repositório (o mesmo, em configDaVercel); o
+// GitHub Pages não lê nada disso (por isso a página também se recusa a rodar dentro de outro site, por conta própria) e
+// precisa do .nojekyll para servir tudo como está. Cada endereço recebe uma CSP só: a das páginas ou a da prévia.
+const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter((n) => n !== 'index.html').map(enderecoDe), '/web'];
+const CABECALHOS_DA_PAGINA = () => [['Content-Security-Policy', CSP_APP], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES]];
+const CABECALHOS = () => {
+  const bloco = (rota, pares) => [rota, ...pares.map(([k, v]) => `  ${k}: ${v}`), ''];
+  const paginas = ENDERECOS_DAS_PAGINAS().flatMap((e) => (e === '/' ? ['/', '/index.html'] : [e, `${e}.html`]));
+  return [
+    ...bloco('/*', [['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer']]),
+    ...paginas.flatMap((rota) => bloco(rota, CABECALHOS_DA_PAGINA())),
+    ...['/previa', '/previa.html'].flatMap((rota) => bloco(rota, [['Content-Security-Policy', CSP_PREVIA]])),
+    // a prévia roda numa origem opaca (sandbox sem allow-same-origin): o script dela é "de outra origem" para o navegador
+    ...bloco('/previa.js', [['Cross-Origin-Resource-Policy', 'cross-origin']]),
+  ].join('\n');
+};
+/** O vercel.json do repositório (conferido em teste): o site estático em dist, os endereços sem ".html" e os cabeçalhos. */
+function configDaVercel() {
+  const cab = (pares) => pares.map(([key, value]) => ({ key, value }));
+  const nomes = ENDERECOS_DAS_PAGINAS().filter((e) => e !== '/').map((e) => e.slice(1));
+  return {
+    $schema: 'https://openapi.vercel.sh/vercel.json',
+    framework: null,
+    buildCommand: 'npm run build:vercel',
+    outputDirectory: 'dist',
+    cleanUrls: true,
+    headers: [
+      { source: '/(.*)', headers: cab([['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer']]) },
+      { source: '/', headers: cab(CABECALHOS_DA_PAGINA()) },
+      { source: `/:pagina(${nomes.join('|')})`, headers: cab(CABECALHOS_DA_PAGINA()) },
+      { source: '/previa', headers: cab([['Content-Security-Policy', CSP_PREVIA]]) },
+      { source: '/previa.js', headers: cab([['Cross-Origin-Resource-Policy', 'cross-origin']]) },
+    ],
+  };
+}
+
+const LEIA_ME = `Gemini Code Web (v${VERSAO}) — o gemini-code para qualquer navegador
+
+É o site do gemini-code do celular, sem precisar do Termux: o chat (a página principal, com as conversas guardadas, o
+"Melhorar o pedido", o modo Ultra e o ditado), o modo de estudo, o xadrez, o estúdio de música, o modo treino e o
+design. No menu do chat também ficam o criador de sites, a chave e os ajustes. O que precisa do celular (os arquivos,
+os comandos, o "Meu dia", as automações, a Bíblia, os aliados, mandar fotos) fica só no gemini-code do Termux.
+Aqui a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
+com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design). No chat ela cria imagens com o
+Nano Banana 3 (ou o melhor modelo de imagem da chave): antes de cada uma, a página pergunta com o modelo, o tamanho e o
+preço; criar imagem só funciona no plano pago da chave do Gemini, e a imagem fica cifrada neste navegador.
+
+A chave: cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/apikey) em "Chave e senha", no menu do
+chat. Ela não aparece mais na tela, nem para o dono. Quem publica este site não vê a chave de ninguém: ele não tem
+servidor, e a conversa vai do navegador direto para o Google (por https).
+
+Criptografado: a chave, as conversas, os sites criados, os designs e os treinos anotados ficam cifrados (AES-GCM) no
+navegador de quem usa. Com a "senha do app", nada disso abre sem ela, em nenhuma página; o site tranca sozinho depois de
+15 minutos sem uso. Esqueceu a senha? Não tem como recuperar: só apagando tudo deste navegador. Os cartões do estudo,
+as partidas de xadrez e as músicas ficam no armazenamento comum do navegador, como no celular.
+
+Publicar de graça (precisa de https e da raiz do domínio: os endereços das páginas começam com "/"):
+  - Vercel: importe o repositório do gemini-code (o vercel.json dele monta esta pasta e põe os cabeçalhos).
   - Netlify Drop: abra app.netlify.com/drop e arraste esta pasta.
-  - GitHub Pages: crie um repositório, envie os arquivos desta pasta e ligue o Pages (Settings > Pages).
   - Cloudflare Pages: crie um projeto e envie esta pasta.
+  - GitHub Pages: num repositório "SEU-USUARIO.github.io" (o site fica na raiz), com os arquivos desta pasta.
 Depois, no celular: abra o endereço e use "Instalar app" (Android) ou "Adicionar à Tela de Início" (iPhone).
 
 Testar no próprio aparelho: gemini-code webapp (abre em http://127.0.0.1).
 `;
-
-/** Os arquivos do app (nome -> conteúdo). */
-function arquivosDaWeb() {
-  const ler = (pasta, n) => fs.readFileSync(path.join(pasta, n));
-  const { icone } = require('./site/icones');
-  const html = ler(PUBLICO_WEB, 'index.html').toString('utf8');
-  if (!html.includes('http-equiv="Content-Security-Policy"')) throw new Error('o index.html da versão web perdeu a CSP');
-  return {
-    'index.html': html,
-    'web.js': ler(PUBLICO_WEB, 'web.js'), 'web.css': ler(PUBLICO_WEB, 'web.css'), 'web-nucleo.js': ler(PUBLICO_WEB, 'web-nucleo.js'),
-    'previa.html': ler(PUBLICO_WEB, 'previa.html'), 'previa.js': ler(PUBLICO_WEB, 'previa.js'),
-    'seguranca-nucleo.js': ler(PUBLICO_SITE, 'seguranca-nucleo.js'), 'melhorar-nucleo.js': ler(PUBLICO_SITE, 'melhorar-nucleo.js'), 'comum.js': ler(PUBLICO_SITE, 'comum.js'),
-    'segredos-nucleo.js': ler(PUBLICO_SITE, 'segredos-nucleo.js'),
-    'manifest.webmanifest': `${JSON.stringify(MANIFESTO, null, 2)}\n`, 'sw.js': SW(),
-    'icone-192.png': icone(192), 'icone-512.png': icone(512), 'icone-mascara-512.png': icone(512, { mascaravel: true }),
-  };
-}
-
-// v0.74.0: para hospedar de verdade. Netlify e Cloudflare Pages leem o _headers (os cabeçalhos de segurança: a CSP com
-// frame-ancestors, que a meta não aceita); o GitHub Pages não lê (por isso o app também se recusa a rodar dentro de
-// outro site, por conta própria) e precisa do .nojekyll para servir tudo como está.
-const CABECALHOS = () => [
-  '/*', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: no-referrer', '',
-  ...['/', '/index.html'].flatMap((rota) => [rota, `  Content-Security-Policy: ${CSP_APP}`, '  X-Frame-Options: DENY', '  Cross-Origin-Opener-Policy: same-origin',
-    '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()', '']),
-  '/previa.html', `  Content-Security-Policy: ${CSP_PREVIA}`, '',
-].join('\n');
 const README_DO_SITE = `# Gemini Code Web
 
-A versão do gemini-code para qualquer navegador: a conversa com o Gemini (com o modo Ultra e o "Melhorar o pedido") e
-o criador de sites.
+O gemini-code no navegador, sem Termux: o chat com o Gemini (a página principal), o modo de estudo, o xadrez, o
+estúdio de música, o modo treino, o design e o criador de sites.
 
-- **A sua chave, só sua:** cada pessoa põe a própria chave do Gemini (grátis em aistudio.google.com/apikey) na aba
-  "Chave". Este site não tem servidor: a conversa vai do navegador direto para o Google, e ninguém mais vê a chave.
-- **Tudo criptografado no seu aparelho:** a chave, as conversas e os sites (AES-GCM). Com a "senha do app", nada abre
-  sem ela.
+- **A sua chave, só sua:** cada pessoa põe a própria chave do Gemini (grátis em aistudio.google.com/apikey) em
+  "Chave e senha", no menu do chat. Este site não tem servidor: a conversa vai do navegador direto para o Google, e
+  ninguém mais vê a chave.
+- **Criptografado no seu aparelho:** a chave, as conversas, os sites, os designs e os treinos anotados (AES-GCM). Com a
+  "senha do app", nada disso abre sem ela, em nenhuma página.
+- **Funciona sem internet:** o estudo, o xadrez, a música, o treino e o design rodam no navegador; só a conversa com a
+  IA precisa de rede.
 - **Respeito:** a IA não xinga nem fala palavrão, recusa o que machuca e, se for ofendida de propósito, encerra a
   conversa (você continua numa conversa nova).
 
 Versão ${VERSAO}. Feito para o celular e para o computador; dá para instalar como app pelo menu do navegador.
 `;
 
-/** Grava o app em `pasta` (nova ou vazia), mais o LEIA-ME. @returns {string[]} os arquivos */
+/** Grava o site em `pasta` (nova ou vazia), mais o LEIA-ME. @returns {string[]} os arquivos */
 function exportar(pasta) {
   const destino = path.resolve(String(pasta || ''));
   const { isProtected, isSecret } = require('./tools/protectedPaths');
@@ -116,16 +262,36 @@ function exportar(pasta) {
     if (!st.isDirectory() || st.isSymbolicLink()) throw new Error(`${pasta} já existe e não é uma pasta`);
     if (fs.readdirSync(destino).length) throw new Error(`${pasta} não está vazia: escolha uma pasta nova`);
   }
-  fs.mkdirSync(destino, { recursive: true });
   const arquivos = { ...arquivosDaWeb(), 'LEIA-ME.txt': LEIA_ME, 'README.md': README_DO_SITE, '_headers': `${CABECALHOS()}\n`, '.nojekyll': '' };
+  fs.mkdirSync(destino, { recursive: true });
   for (const [nome, conteudo] of Object.entries(arquivos)) fs.writeFileSync(path.join(destino, nome), conteudo, { flag: 'wx' });
   return Object.keys(arquivos);
 }
 
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+
+/** O arquivo de um endereço: "/" é o index.html, "/chat" é o chat.html (como a Vercel com cleanUrls). null se não há. */
+function arquivoDoEndereco(arquivos, caminho) {
+  const tem = (n) => Object.prototype.hasOwnProperty.call(arquivos, n);
+  const nome = caminho.replace(/^\/+/, '');
+  if (!nome) return 'index.html';
+  if (tem(nome)) return nome;
+  if (!nome.includes('.') && tem(`${nome}.html`)) return `${nome}.html`;
+  return null;
+}
+
+/** Os cabeçalhos de um arquivo servido (os mesmos do _headers e do vercel.json). */
+function cabecalhosDe(nome) {
+  const cab = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache', 'cross-origin-resource-policy': 'same-origin' };
+  if (nome === 'previa.html') cab['content-security-policy'] = CSP_PREVIA;
+  else if (nome.endsWith('.html')) for (const [k, v] of CABECALHOS_DA_PAGINA()) cab[k.toLowerCase()] = v;
+  if (nome === 'previa.js') cab['cross-origin-resource-policy'] = 'cross-origin';
+  return cab;
+}
+
 /**
- * O servidor deste aparelho: só 127.0.0.1, só GET/HEAD, só os arquivos do app (da memória), o Host conferido
- * (DNS rebinding) e os cabeçalhos de segurança (a CSP do app; a da prévia, que deixa o site rodar isolado).
+ * O servidor deste aparelho: só 127.0.0.1, só GET/HEAD, só os arquivos do site (da memória), o Host conferido
+ * (DNS rebinding) e os cabeçalhos de segurança (a CSP das páginas; a da prévia, que deixa o site criado rodar isolado).
  */
 function criarServidor() {
   const arquivos = arquivosDaWeb();
@@ -134,29 +300,21 @@ function criarServidor() {
     const host = String(req.headers.host || '');
     if (host !== `127.0.0.1:${porta}` && host !== `localhost:${porta}`) { res.writeHead(421, { 'content-type': 'text/plain; charset=utf-8' }); res.end('endereço errado'); return; }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return; }
-    let nome;
-    try { nome = decodeURIComponent(new URL(req.url, `http://${host}`).pathname).replace(/^\/+/, '') || 'index.html'; } catch { res.writeHead(400); res.end(); return; }
-    if (!Object.prototype.hasOwnProperty.call(arquivos, nome)) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('não encontrado'); return; }
+    let caminho;
+    try { caminho = decodeURIComponent(new URL(req.url, `http://${host}`).pathname); } catch { res.writeHead(400); res.end(); return; }
+    const nome = arquivoDoEndereco(arquivos, caminho);
+    if (!nome) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('não encontrado'); return; }
     const corpo = Buffer.from(arquivos[nome]);
-    const cab = {
-      'content-type': TIPOS[path.extname(nome)] || 'application/octet-stream', 'content-length': corpo.length,
-      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache',
-      'cross-origin-resource-policy': 'same-origin',
-    };
-    if (nome === 'index.html') Object.assign(cab, { 'content-security-policy': CSP_APP, 'cross-origin-opener-policy': 'same-origin', 'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' });
-    if (nome === 'previa.html') cab['content-security-policy'] = CSP_PREVIA;
-    // a prévia roda numa origem opaca (sandbox sem allow-same-origin): o script dela é "de outra origem" para o navegador
-    if (nome === 'previa.js') cab['cross-origin-resource-policy'] = 'cross-origin';
-    res.writeHead(200, cab);
+    res.writeHead(200, { 'content-type': TIPOS[path.extname(nome)] || 'application/octet-stream', 'content-length': corpo.length, ...cabecalhosDe(nome) });
     res.end(req.method === 'HEAD' ? undefined : corpo);
   });
 }
 
 const AJUDA = [
-  'Gemini Code Web — a versão para qualquer navegador (sem Termux): conversa com o Gemini (com o modo Ultra) e criador de sites.',
+  'Gemini Code Web — o gemini-code para qualquer navegador (sem Termux): o chat, o estudo, o xadrez, a música, o treino, o design e o criador de sites.',
   '  gemini-code webapp [--porta 8090] [--sem-abrir]   serve neste aparelho (http://127.0.0.1) e abre no navegador',
-  '  gemini-code webapp exportar PASTA                 a pasta pronta para publicar de graça (Netlify Drop, GitHub Pages, Cloudflare Pages)',
-  '  A chave do Gemini vai na aba "Chave": fica cifrada só no navegador e não aparece mais, nem para você.',
+  '  gemini-code webapp exportar PASTA                 a pasta pronta para publicar de graça (Vercel, Netlify Drop, Cloudflare Pages, GitHub Pages)',
+  '  A chave do Gemini vai em "Chave e senha", no menu do chat: fica cifrada só no navegador e não aparece mais, nem para você.',
 ];
 
 /**
@@ -173,8 +331,8 @@ async function executar(args, deps = {}) {
       const feitos = (deps.exportar || exportar)(pasta);
       return ok(
         L('ok', `Gemini Code Web em ${path.resolve(pasta)}: ${feitos.length} arquivos.`),
-        L('texto', 'Publique de graça: arraste a pasta em app.netlify.com/drop (ou GitHub Pages / Cloudflare Pages). Veja o LEIA-ME.txt.'),
-        L('dim', 'Cada pessoa põe a própria chave do Gemini na aba "Chave": quem publica não vê a chave de ninguém.'),
+        L('texto', 'Publique de graça na raiz de um endereço https: Vercel (o vercel.json do repositório), Netlify Drop, Cloudflare Pages ou GitHub Pages. Veja o LEIA-ME.txt.'),
+        L('dim', 'Cada pessoa põe a própria chave do Gemini em "Chave e senha": quem publica não vê a chave de ninguém.'),
       );
     } catch (e) {
       return falha(e.message);
@@ -193,4 +351,7 @@ async function executar(args, deps = {}) {
   return { linhas: [], codigo: 0, servir: { porta, abrir: !flags.semAbrir } };
 }
 
-module.exports = { AJUDA, CSP_APP, CSP_PREVIA, MANIFESTO, ARQUIVOS_DO_APP, CABECALHOS, arquivosDaWeb, exportar, criarServidor, executar };
+module.exports = {
+  AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
+  paginaWeb, arquivosDaPagina, pacoteDoTreino, arquivosDaWeb, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
+};

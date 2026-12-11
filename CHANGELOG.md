@@ -1,3 +1,961 @@
+## 0.98.1 — ajustes finais de avisos do Hydrogen
+
+- Não emite o aviso genérico de uso do Hydrogen quando a negociação já esgotou os níveis de pensamento e a chamada precisou seguir sem `thinkingConfig`; preserva os três avisos específicos de downgrade.
+- O aviso de que a chave não lista Hydrogen só aparece quando o modelo que falhou era o próprio Hydrogen, não durante fallback iniciado por outro modelo.
+- Nenhuma política de tentativas, ranking, ID de modelo ou configuração de faturamento foi alterada.
+
+## 0.98.0 — correções do Hydrogen, pensamento e fallback
+
+- `hidrogen` (também `HIDROGEN`) agora é aceito como apelido, com normalização sem distinção de maiúsculas.
+- A recusa de `XHIGH` avisa claramente que o raciocínio máximo não foi aceito e tenta `HIGH`; depois tenta `MEDIUM` e, se também for recusado, continua sem `thinkingConfig`.
+- O aviso de uso do Hydrogen não encobre mais a mensagem específica da negociação de pensamento.
+- O fallback após cota faz no máximo duas tentativas totais (modelo inicial + uma reserva).
+- Sem Hydrogen no catálogo, a reserva mantém a mesma família primeiro (Flash antes de Pro). Quando Hydrogen aparece no catálogo, o ranking automático mantém Pro/Carbon/Argon acima de Hydrogen; após falha do próprio Hydrogen, só Flash/Flash-Lite são elegíveis.
+- Nenhum ID Hydrogen é fixado no código; o ID continua vindo do catálogo real da chave. Não há ativação de faturamento nem promessa de cota grátis.
+
+## 0.97.0 — suporte dinâmico ao Gemini 4 Hydrogen
+
+- A lista paginada da chave é a fonte do ID real: nenhum ID do Hydrogen fica presumido no código.
+- `config set-model hidrogenio` (também `hydrogen` e `gemini-4-hydrogen`) e `/model hydrogen` resolvem o modelo pela lista e salvam/selecionam o ID retornado.
+- No fallback automático, Pro, Carbon e Argon continuam acima de Hydrogen; Hydrogen fica acima do Gemini 3.8 Flash e dos Flash antigos.
+- Se a chave não listar Hydrogen, o Gemini Code avisa e mantém o modelo atual. O catálogo não informa se a cota é grátis ou paga; isso depende dos limites da chave.
+- Com 429 no Hydrogen, o modo contínuo tenta o próximo modelo listado e avisa em português. Não ativa faturamento nem pede cartão.
+- Em pensamento automático/alto, tenta `XHIGH`, `HIGH`, `MEDIUM`, `LOW` e, se necessário, sem `thinkingConfig`, guardando o nível aceito para a sessão.
+- Testes mockados cobrem os apelidos, o ID retornado, a ausência do Hydrogen, o ranking, o fallback por cota, a persistência e a negociação de raciocínio.
+
+## 0.96.0 — o Nano Banana 3 para criar imagem em todo lugar, também no chat da versão web
+
+Você pediu "faça ele usar o Nano Banana 3 pra criar imagem" e "melhora ainda mais, deixa perfeito". O Nano Banana 3 já
+era o primeiro da lista desde a 0.94.0. Agora:
+- ele é o padrão declarado, e a pergunta avisa quando vai outro no lugar dele;
+- a lista de modelos da chave é lida inteira;
+- o modelo se escolhe pelo apelido;
+- o chat da versão web (no navegador) também cria imagens.
+
+- **O Nano Banana 3 é o padrão.**
+  - **No automático** (o padrão), a foto com IA usa o Nano Banana 3 quando a sua chave tem.
+  - **A pergunta avisa quando vai outro:**
+    - a lista de modelos da sua chave não tem o Nano Banana 3: "vou usar o Nano Banana Pro, o melhor que ela tem";
+    - um modelo fixo na config manda em outro: a pergunta lembra `gemini-code config set-image-model auto`.
+  - **A lista inteira:** o Google manda a lista de modelos em páginas. O terminal lia só a primeira, de 200 modelos, e
+    a versão web só a primeira, de 1000: um modelo de imagem que ficasse numa página seguinte não era visto. Agora são
+    lidas até 5 páginas de 1000, no terminal, no site do celular e na versão web.
+  - **Uma lista sem nenhum modelo de imagem** (uma chave que só lista os de texto) não fica guardada por um dia: a foto
+    tenta a tabela inteira, começando pelo Nano Banana 3.
+- **`config set-image-model` pelo apelido.**
+  - **Os apelidos:** `nb3`, `"nano banana 3"`, `pro`, `2.1`, `2` e `lite`, além do nome do Google
+    (`gemini-nano-banana-3`). `auto` volta ao padrão.
+  - **A resposta** diz se o escolhido é o padrão ou como voltar a ele.
+  - **Recusados na hora:** um modelo de texto (`gemini-3.6-flash`) e um de outra empresa (`gpt-image-1`, `dall-e-3`).
+    Antes passavam e só davam erro depois da pergunta.
+- **O aviso da troca de modelo em palavras:** "O Nano Banana 3 não pôde agora (a cota do dia acabou): usei o Nano
+  Banana 2.1...". Antes vinha o código, "(cota-do-dia)".
+- **A lista de modelos à prova de nomes estranhos:** um nome que não é texto na resposta do Google é ignorado. Antes, um
+  objeto com `toString` estragado derrubava a lista inteira na versão web e a etapa "Chave do Gemini" do
+  `gemini-code testar`.
+- **Criar imagem no chat da versão web (novo).**
+  - **Peça no chat** ("cria uma imagem de um gato astronauta"): a IA usa a ferramenta `criar_imagem`, com o Nano Banana
+    3 ou o melhor modelo de imagem da chave.
+  - **Antes de cada imagem, a página pergunta** com o modelo, o tamanho e o preço estimado ("Nano Banana 3, 2K, 1:1 —
+    cerca de US$ 0,05 no plano pago").
+    - **"Não permitir"** não cria nada.
+    - **"sempre"** (em "Outra resposta") não pergunta de novo nesta página até esse preço. Uma imagem mais cara pergunta
+      de novo.
+    - **Sem resposta em 2 minutos,** conta como "não".
+  - **O tamanho:** o padrão é 2K e vai até 4K (uma 8K pesa demais para o navegador). Os formatos, o fundo transparente
+    e a qualidade são os do terminal.
+  - **A imagem aparece na conversa** com "Tela cheia" e "Baixar", e volta quando você reabre a conversa.
+  - **Cifrada:** fica neste navegador, cifrada pelo cofre como as conversas.
+    - **O limite:** no máximo 40 imagens ou 200 MB (as mais antigas saem).
+    - **Apagar a conversa** apaga as imagens dela, também a cópia que a página guarda na memória.
+    - **Sem espaço no navegador,** a imagem aparece assim mesmo, com o aviso para baixar agora.
+    - **Exportar a conversa** em Markdown lista cada imagem pelo nome do arquivo.
+  - **As regras do terminal valem aqui:**
+    - a troca para um modelo reserva só com o modo contínuo ligado: no mesmo tamanho, na mesma proporção e no mesmo
+      fundo, sem custar mais, no máximo 3 modelos, e o aviso só depois que ele fez a imagem;
+    - um pedido que chegou ao Google e ficou sem resposta não é repetido sozinho, porque pode ter sido cobrado (a
+      mensagem aponta os registros do AI Studio);
+    - a chave só vai no cabeçalho, só para o endereço do Google.
+  - **Só no chat:** com o contexto de outra página (estudo, xadrez, música, treino, design), a IA continua sem
+    ferramentas.
+  - **No máximo 4 rodadas de ferramenta por resposta:** o pedido seguinte vai sem a ferramenta e a IA termina em texto.
+    Uma chamada que venha sem a ferramenta oferecida nunca roda.
+- **Um núcleo da foto para os dois** (`imagem-nucleo.js`): o terminal, o site do celular e a versão web usam o mesmo
+  arquivo para:
+  - a tabela dos modelos, o plano, os reservas e o texto da pergunta;
+  - o corpo do pedido e a leitura da resposta;
+  - o aviso da troca.
+- **Conferido com testes:**
+  - **Num Chromium de verdade, com um Gemini simulado:**
+    - a pergunta com o texto exato, e nenhum pedido de imagem antes do "Permitir";
+    - o pedido exato ao Google (o endereço, a chave no cabeçalho, o corpo);
+    - a imagem na conversa e de volta depois de recarregar, cifrada (o PNG não aparece no armazenamento);
+    - "Não permitir", o "sempre" até o preço e a troca de modelo com o aviso depois;
+    - sem espaço para guardar: a imagem aparece, o aviso pede para baixar e a IA fica sabendo;
+    - exportar a conversa e apagar as imagens junto com ela, nenhuma servida depois, nem da memória (cancelar não
+      apaga);
+    - cinco chamadas seguidas: quatro imagens, e o quinto pedido sem a ferramenta.
+  - **No Node:**
+    - o núcleo da foto carrega como numa página, com as mesmas funções do Node;
+    - os apelidos, inclusive os recusados;
+    - as páginas da lista de modelos, incluindo um token estranho e uma lista sem fim;
+    - o aviso quando falta o Nano Banana 3;
+    - os bytes da imagem cifrados e recusados se forem mexidos;
+    - a imagem na resposta do agente, sem repetir e no máximo 20;
+    - os nomes de modelo que não são texto, na versão web e no `gemini-code testar`.
+- **O que não deu para conferir (para ser honesto):**
+  - **O Google de verdade:** não há uma chave paga neste ambiente. O pedido segue a documentação oficial e foi testado
+    com respostas simuladas.
+  - **O preço é uma estimativa** da tabela do plano pago. O que vale é a cobrança do Google.
+  - **No plano grátis** o Google não libera os modelos de imagem, nem no terminal nem no navegador.
+
+## 0.95.0 — o vídeo que se perdia, música com forma, prévia 3D com sombra e o pedido da Lyria nas palavras do Google
+
+Você pediu "melhora ainda mais, deixa perfeito". Primeiro revisei o código da 0.94.0 atrás de defeitos e achei um
+sério: o vídeo com IA podia ser feito (e cobrado) pelo Google e não chegar ao arquivo. Consertei, e agora dá para
+baixar de novo um vídeo assim sem pagar outra vez. Depois:
+- a música do aparelho ganhou forma de música (introdução, verso, refrão e final), balanço e estéreo;
+- a prévia do 3D ganhou bordas lisas e sombra;
+- o pedido para a Lyria passou a levar, em inglês, o que o guia do Google pede.
+
+- **O vídeo com IA que se perdia (consertado).**
+  - **O defeito:** a documentação do Omni entrega o vídeo pronto num endereço `.../files/ID:download?alt=media`, e a
+    0.94.0 recusava esse endereço. O Google fazia e cobrava o vídeo, e ele não era salvo.
+  - **O endereço do vídeo:** agora o documentado é aceito, assim como `.../files/ID` e `files/ID`, sempre só como um
+    arquivo do serviço oficial. Outro servidor, outra porta, senha, fragmento ou parâmetro no endereço é recusado.
+  - **A chave:** o endereço do download é montado por nós, e a chave vai só para o endereço oficial. Um
+    redirecionamento só pode ir para o Google, e sem a chave.
+  - **O download:** chega aos poucos, com limite de tamanho e um prazo para quando os dados param de chegar. Antes
+    era um prazo total de minutos, que podia cortar um vídeo grande no meio.
+  - **A segunda via:** se o download falhar, o vídeo é lido do pedido guardado no Google. Ler não é cobrado.
+  - **Baixar de novo (novo):** se nem assim der, a mensagem diz o número do pedido e o comando
+    `gemini-code video recuperar v1_...` (no chat, a ação `recuperar` da ferramenta `video`). Ele só lê o pedido
+    guardado (não gera nada nem cobra) e sempre grava um arquivo novo.
+  - **"Parar"** corta o download, e nada fica gravado pela metade.
+  - **As duas formas da resposta:** a API do Google responde em `steps` (a forma dos exemplos oficiais, cuja revisão
+    agora vai no cabeçalho) ou em `outputs` (a forma anterior). O vídeo e a música leem as duas.
+- **A foto com IA.**
+  - **O aviso da troca de modelo** só aparece depois que o outro modelo entregou a foto, e cita todos os que não
+    puderam. Antes dizia "usei o X" antes de o X responder, e o X também podia falhar.
+  - **O convidado** do cowork não gera foto nem vídeo com IA, nem recupera vídeo, porque a chave e a cota são do
+    dono. O terminal já era assim.
+  - **Um pedido que não é texto** (um objeto vindo de fora) vira um erro claro, em vez de derrubar a ferramenta.
+- **A música do aparelho com forma de música.**
+  - **As partes:** "Compor…" faz introdução, verso, refrão, ponte (nas mais longas) e final, a partir de 6
+    compassos. O padrão passou a ser 16 compassos (antes, 8).
+  - **A bateria:** a introdução começa só com o chimbal, cada parte termina com uma virada e a seguinte abre com o
+    prato.
+  - **A força:** o refrão soa mais forte que o verso, e a introdução começa baixa.
+  - **A melodia:** feita de motivos que voltam (o refrão se repete igual), sem mais de duas notas iguais seguidas. O
+    final segura a tônica.
+  - **Loop:** para uma base que repete, sem partes, desmarque "Com introdução, refrão e final" na página, use
+    `--loop` ou escreva "loop" na descrição.
+  - **O balanço (swing, novo):** reto, leve, médio ou forte (de 50% a 62%). No terminal é `--balanco`, e na
+    descrição, "com swing" ou "shuffle". O lo-fi já vem com 58%.
+  - **O estéreo:** a bateria fica aberta como a plateia ouve, com o chimbal à direita e o prato à esquerda. Os acordes
+    ficam um pouco à esquerda e a melodia um pouco à direita.
+  - **Os instrumentos:** o piano tem duas cordas por nota e brilha mais tocado forte. O chimbal e o prato soam como
+    metal, não só como chiado.
+  - **O MIDI** toca com o mesmo balanço e leva o volume (CC 7) e o lado (CC 10) de cada faixa. Lido de volta, as notas
+    voltam à grade, e o estúdio lê o volume e o lado.
+  - **O limite de notas:** toda música composta cabe nele, até 64 compassos em qualquer estilo. Quando aperta, sai
+    primeiro o que menos faz falta, nunca o bumbo do primeiro tempo.
+  - **Medido** (`tests/musica.test.js`):
+    - o refrão fica pelo menos 1 dB acima do verso em cada estilo (1,5 dB em média);
+    - a introdução começa pelo menos 6 dB abaixo do verso;
+    - o balanço atrasa cada nota com erro menor que 1 ms;
+    - o chimbal fica mais de 3 dB à direita, e o prato mais de 3 dB à esquerda;
+    - o piano tocado forte é mais de 1,3 vez mais brilhante que tocado fraco.
+- **A prévia do 3D com sombra.**
+  - **Bordas mais lisas:** 9 amostras por pixel (antes, 4). Numa caixa girada, a borda se afasta 0,116 px da reta,
+    contra 0,174 px antes.
+  - **A sombra:** cada peça faz sombra nas outras que olham para cima, como o chão do modelo ou o tampo de uma mesa,
+    nunca nela mesma. A sombra é firme perto do contato e macia longe dele.
+  - **Conferido:** uma caixa apoiada escurece o chão junto dela mais de 8%, e a mesma caixa no ar deixa uma sombra
+    mais fraca e mais longe.
+  - **O nome de cada vista** fica dentro dela, mesmo numa prévia pequena.
+  - **Tempo:** o robô de 13 peças leva 1,4 s (0,7 s na 0.94.0), longe do prazo de 90 s.
+  - **O arquivo:** o GLB continua com 0 erros no validador oficial.
+- **O pedido da Lyria nas palavras do guia do Google.**
+  - **O seu texto vai primeiro, inteiro, e manda.** Depois dele vai um bloco curto, em inglês, com o que você disse
+    em português:
+    - o gênero, o clima, o andamento, o tom e o balanço;
+    - os instrumentos e os sons;
+    - o que deixar de fora;
+    - as partes ou o loop, e a duração.
+
+    Por exemplo, "bossa nova calma em lá menor, com violão" leva junto "Mood: calm", "Key: A minor" e "Instruments:
+    acoustic guitar".
+  - **Só o que o texto ainda não diz:** uma descrição já em inglês vai igual.
+  - **Nada inventado:** sem andamento, tom, partes ou duração escritos, a Lyria escolhe.
+  - **O "sem" vale:** "sem bateria e baixo" vira "Leave out: drums, bass", e "volume baixo" não é um baixo.
+  - **Antes de gastar,** a pergunta mostra o que vai junto em inglês e os avisos. Pedir um coral também vira aviso de
+    voz, e o trecho tem sempre 30 s.
+  - **WAV longo:** em WAV, uma música de mais de 5 minutos é recusada antes de pedir. Ela passaria de 64 MB, e o
+    Google cobraria uma música que não daria para gravar. Em MP3 (o padrão), cabe.
+- **O que não deu para conferir (para ser honesto):**
+  - **O Google de verdade:** o vídeo, a foto e a Lyria seguem a documentação oficial e foram testados com respostas
+    simuladas, porque não há uma chave paga neste ambiente.
+  - **Ninguém ouviu** se a Lyria acerta mais com o bloco em inglês, nem a música nova do aparelho: o que está medido
+    são os números acima.
+  - **A prévia do 3D** é um desenho para conferir a forma, sem reflexos de verdade. O visualizador de glTF mostra o
+    modelo com mais luz.
+
+## 0.94.0 — foto, vídeo, instrumental e 3D com a melhor qualidade que dá de verdade
+
+Você pediu vídeo, foto, instrumental e modelagem 3D "tão bons, mas tão bons" quanto os melhores. Fiz o que dá de
+verdade: a foto e o vídeo usam os modelos mais novos do Google que a sua chave tiver, o instrumental ganhou a Lyria
+3.5, o sintetizador do aparelho ganhou mixagem, e o 3D foi refeito. Também conto o que não dá (no fim).
+
+- **Foto com IA: o melhor Nano Banana da sua chave.**
+  - **O modelo:** o automático (o novo padrão) escolhe o melhor que a chave enxerga: Nano Banana 3, Pro, 2.1, 2, 2
+    Lite e, por último, o antigo 2.5 Flash Image. A lista do Google é lida no máximo uma vez por dia.
+    `gemini-code config set-image-model auto|NOME` fixa um. Quem tinha o antigo padrão gravado
+    (`gemini-2.5-flash-image`, que sai do ar em 15/03/2027) passa para o automático, com aviso. Um modelo que você
+    escolheu fica.
+  - **O tamanho:** 512, 1K, 2K (o novo padrão), 4K e 8K (só o Nano Banana 3), ou `max` (o maior que o modelo faz):
+    `--tamanho` no `imagem gerar|editar` e `config set-imagem-tamanho`.
+  - **A qualidade:** `--qualidade rapida|normal|maxima` (máxima: o modelo pensa mais na composição) e
+    `config set-imagem-qualidade`.
+  - **O fundo:** `--fundo transparente` (só o Nano Banana 3).
+  - **Formatos novos:** `cinema` (21:9), `faixa` (4:1) e as proporções compridas 1:4, 4:1, 1:8 e 8:1.
+  - **Aumentar com IA (novo):** `gemini-code imagem aumentar FOTO --tamanho 2K|4K|8K` faz a mesma foto em mais
+    resolução, mantendo a composição (a ampliação do Nano Banana 3).
+  - **Cada modelo recebe só o que aceita.** Um campo que o modelo não aceita seria um erro 400 e nenhuma foto. O que
+    ele não faz vira o mais próximo (um tamanho menor, a proporção mais parecida), com um aviso. Os testes passam
+    todas as combinações de modelo, tamanho, proporção e fundo.
+  - **Antes de gastar:** a confirmação mostra o modelo, o tamanho e o preço de cada foto (plano pago, em dólar).
+  - **Quando o modelo não pode** (cota, ocupado), o automático tenta outro que faz o mesmo tamanho, a mesma proporção
+    e o mesmo fundo, sem custar mais que o aprovado, no máximo 3 modelos por foto, e avisa.
+  - **Sem resposta em 5 minutos,** o pedido não é repetido sozinho, porque o Google pode ter feito e cobrado a foto.
+    A mensagem diz onde conferir (os registros do Google AI Studio).
+  - **A foto salva é a final,** nunca o rascunho do pensamento do modelo.
+- **Vídeo com IA: o Gemini Omni 1.2 Flash.**
+  - **O modelo:** o Google passou o 1.1 para o 1.2 em 03/12/2026 (mais barato).
+  - **Duração:** de 3 a 15 s (`--segundos`).
+  - **Resolução:** 360p, 720p (o padrão), 1080p e 4K (`--resolucao`). O 1080p e o 4K são ampliados pelo Google.
+  - **Formato:** deitado ou em pé (`--formato reels`).
+  - **Som:** o vídeo sai com o som que o Omni gera.
+  - **Antes de gastar:** a confirmação mostra o modelo, a resolução, a duração e o preço estimado (por exemplo,
+    720p com 10 s: cerca de US$ 0,70).
+  - **Parar:** o "Parar" e o Ctrl+C cortam a espera. Uma conexão que cai esperando o Google diz que ele pode ter
+    cobrado, e o pedido não é repetido.
+  - **Nada por cima:** um segundo vídeo nunca grava por cima do primeiro.
+  - **Plano grátis:** o "limit: 0" do Google vira a explicação de que vídeo é do plano pago.
+- **Instrumental com IA: a Lyria 3.5 do Google (novo).**
+  - **No chat:** a ação `instrumental` da ferramenta `musica` pergunta antes, com o modelo e o preço.
+  - **No terminal:** `gemini-code media music "descrição" --ia` (a música inteira, cerca de 2 minutos, ~US$ 0,08).
+    `--trecho` faz 30 s com a Lyria 3 Clip (~US$ 0,04), para testar a ideia. `--wav` grava WAV (só na Lyria 3.5); o
+    padrão é MP3.
+  - **Só instrumental:** o pedido sempre termina com "Instrumental only, no vocals." Pedir voz ou letra vira um aviso.
+    Nada de voz de ninguém.
+  - **Conferido:** o áudio é conferido pelos bytes (MP3 ou WAV de verdade), com a duração medida no arquivo. Ele vira
+    um arquivo NOVO em `musicas/` e aparece no site.
+  - **A chave** vai só no cabeçalho, para o endereço fixo do Google.
+  - **Sem repetir:** um pedido que caiu no meio não é repetido (pode ter sido cobrado).
+  - **Sem gastar à toa:** sem chave, ou com a pasta trocada por um link, nenhum pedido sai.
+  - **Convidado:** a ação e o `media music --ia` são recusados para um convidado, com o motivo (a cota é do dono).
+  - **Sem senha para o local:** o `media music` sem `--ia` continua local e grátis, sem pedir a senha.
+- **A música do aparelho (sem IA) com mixagem.**
+  - **Uma sala (reverb):** dá espaço ao som. O baixo e o bumbo ficam secos, porque grave com eco embola a mistura.
+  - **Um limitador:** segura os picos em vez de baixar a música inteira por causa de um pico só. Nada passa de -1 dBFS.
+  - **Medido nos testes:** o eco some depois da nota, o som abre dos lados e o ganho muda suave.
+  - **O analisador** ("analisar áudio") ficou mais firme com o eco:
+    - o grave que aparece na troca de duas notas não vira nota falsa;
+    - a nota nova começa onde a anterior acabou;
+    - o eco fraco não dá altura a um tambor;
+    - o andamento não muda com o volume do arquivo (a mesma música 4 vezes mais baixa ou mais alta dá o mesmo
+      resultado).
+- **3D refeito: mais detalhe, materiais e uma prévia que a IA confere.**
+  - **Formas novas:**
+    - `capsule` (braços, pernas);
+    - `rounded_box` (móveis, aparelhos);
+    - `lathe` (um perfil girado: vasos, garrafas, rodas);
+    - `extrude` (um contorno com espessura: placas, estrelas, logos);
+    - e `lados` no cilindro e no cone (prisma, pirâmide, sextavado).
+  - **Materiais PBR:** 16 predefinições (madeira, vidro, cromo, ouro, cerâmica, luz...) ou metal, rugosidade, emissão
+    e opacidade à mão. A cor #RRGGBB agora é convertida para a cor linear que o glTF e o MTL pedem; antes ia crua e o
+    modelo abria desbotado.
+  - **`detalhe`:** baixo, medio, alto ou ultra. No ultra, a esfera, o toro, a cápsula, a caixa arredondada e o lathe
+    ficam a menos de 1% do volume exato.
+  - **`suavizar`:** o "auto smooth" dos editores. Liso até 60°, quina acima, e 0 deixa facetado.
+  - **Normais certas e faces para fora:** antes a borda do cilindro saía "inchada", e a malha escrita à mão saía sem
+    normais.
+  - **O validador oficial do glTF** (Khronos 2.0.0-dev.3.10) acusava 3 erros no arquivo antigo: as normais dos polos
+    da esfera e o mínimo dos índices. O novo dá 0 erros, 0 avisos, 0 informações e 0 dicas.
+  - **A prévia (nova):** um PNG com 4 vistas (perspectiva, frente, lado e de cima), que a pessoa vê no chat. Com
+    `conferir` (o padrão), a IA recebe o que dá para ver de errado (peça solta, proporção estranha) para corrigir.
+  - **Sem travar o site:** o modelo é montado num worker com prazo, e o "Parar" corta.
+  - **Limites:** 200 mil triângulos por cena (antes 40 mil) e 80 peças.
+  - **Nunca por cima:** nada é gravado por cima de um arquivo. Pedir OBJ com o nome `mesa.glb` grava `mesa.obj` (antes,
+    `mesa.glb.obj`).
+  - **Tempo:** um robô de 13 peças no `alto` levou ~0,7 s com a prévia, neste contêiner. Veja `docs/MODELOS_3D.md`.
+- **O que não dá (para ser honesto):**
+  - **Não é o Suno nem um "X7 8K":** o instrumental é a Lyria do Google e o 3D é um modelador por peças, sem
+    escultura, textura pintada, rigging ou animação.
+  - **Plano pago:** foto, vídeo e música com IA só funcionam no plano pago da API do Gemini; no grátis o Google não
+    libera esses modelos.
+  - **Os preços** vêm da tabela oficial de dezembro de 2026; a conta de verdade é a do Google.
+  - **Marca d'água:** as fotos, os vídeos e as músicas do Google saem com a marca d'água invisível dele (SynthID).
+  - **Não testado no Google de verdade:** os pedidos e as respostas seguem a documentação oficial e foram testados
+    com respostas simuladas, porque não há uma chave paga neste ambiente.
+
+## 0.93.0 — os erros do outro ambiente e o baralho que vai para o Anki e para planilha
+
+Você mandou os 7 erros que aparecem no seu outro ambiente (1 da pirâmide, 4 de UDP bloqueado, 1 do Git e 1 de falta
+de espaço no /tmp) e pediu coisas novas. Reproduzi aqui cada erro que deu para reproduzir e consertei o que era do
+código. O que é do ambiente, o `gemini-code doctor` agora explica. E o modo de estudo passou a exportar e importar
+baralhos do Anki e de planilhas.
+
+- **UDP bloqueado (os 4):**
+  - **Nos testes:** os 4 testes que mandam UDP de verdade (os comandos do RetroArch e o "ligar pela rede") falhavam
+    num ambiente que barra o UDP. Agora eles pulam e dizem o motivo. Os outros 10 testes da ferramenta `jogo` não
+    precisam do UDP de verdade e rodam sempre. No CI os 4 não podem pular (`GEMINI_CODE_EXIGIR_UDP=1`): lá, um UDP
+    que não funciona vira falha.
+  - **Na ferramenta `jogo`:** com o UDP barrado no próprio aparelho (EPERM ou EACCES: um firewall, um app de VPN ou de
+    proteção, ou o ambiente), ela diz isso. Antes, perguntava "o aparelho está na rede?" e mandava procurar o problema
+    no lugar errado. Sem caminho até o endereço, ela pergunta do Wi-Fi. Só o código do erro entra no texto, nunca a
+    mensagem do sistema.
+- **O Git (1):**
+  - **O cofre do branch:** ele usava `git branch --show-current`, que só existe a partir do Git 2.22, e num Git mais
+    antigo falhava. Agora usa `git symbolic-ref`, que todo Git tem. Num Git 2.21 simulado, o código antigo falhou
+    ("unknown option 'show-current'") e o novo passou. Com o HEAD solto, o cofre sai com "(detached HEAD)".
+  - **Os testes que criam repositórios** não dependem mais do Git da máquina: não usam `init -b` (só existe a partir do
+    Git 2.28) e desligam a assinatura de commit (um gpg que não responde fazia o commit falhar).
+- **Falta de espaço no /tmp (1):**
+  - **`npm test`** roda com uma pasta temporária só daquela rodada, apagada no fim, também com Ctrl+C ou com o CI
+    cancelando. As pastas que os testes esqueciam ficavam para trás e enchiam o /tmp a cada rodada (neste ambiente já
+    eram 1,7 GB). `npm run test:security` e `npm run security:fuzz` também.
+  - **O teste do download do pendrive** dependia do espaço livre da máquina (pedia 550 MiB). Agora o teste informa o
+    espaço, e a mensagem de erro diz quanto o arquivo pode ocupar e quanto há livre, para você saber quanto liberar.
+  - **O navegador dos prints e da ferramenta `browser`:** com uma pasta temporária de caminho comprido, o Chrome não
+    abria ("Socket path too long"), porque o caminho do soquete dele tem limite de 108 bytes no Linux e de 104 no
+    macOS. Agora a pasta temporária do Chrome fica dentro do perfil quando cabe; senão, numa pasta curta (`/tmp`,
+    `/var/tmp` ou `/dev/shm`), apagada ao fechar. Se mesmo assim falhar, o erro explica e diz o que fazer.
+  - **Conferido num /tmp pequeno:** os 42 testes do navegador de verdade passaram num /tmp de 512 MB (antes falhavam),
+    e nada sobrou nele.
+- **A pirâmide (1):** não consegui reproduzir. O teste passa aqui com o ffmpeg 6.1 e com o 4.2.2, também com um
+  processador só. O outro teste da pirâmide, o do molde (`molde-piramide-3.svg`), dependia da ordem dos testes; agora
+  roda numa pasta só dele. Se ainda falhar aí, me mande o texto do erro.
+- **`gemini-code doctor` mostra o ambiente:**
+  - se o UDP funciona;
+  - quanto espaço tem a pasta temporária que ele usa de verdade;
+  - a versão do Git.
+
+  Cada problema vem com o que fazer.
+- **Dependências:** já estavam todas na última versão (`npm outdated` vazio; o `ws` na 8.23.1).
+- **Modo de estudo: o baralho vai e volta do Anki e de planilhas.**
+  - **Exportar o baralho** (um botão novo no baralho aberto) baixa um de dois formatos:
+    - **Anki (.txt):** o formato "Notas em texto simples" do Anki, com o nome do baralho dentro. No Anki: Arquivo ›
+      Importar, e os cartões chegam num baralho com esse nome. A quebra de linha vira `<br>`, e `<`, `>`, `&` e aspas
+      vão escapados.
+    - **Planilha (.csv):** para o Excel, o Google Planilhas ou o LibreOffice. A 1ª coluna é a pergunta e a 2ª a
+      resposta, separadas por ";", com os acentos certos no Excel. Um cartão que começa com `=`, `+`, `-` ou `@`
+      ganha um `'` na frente, para a planilha não o ler como fórmula (a "injeção de fórmula"). Ao importar de volta, o
+      `'` sai.
+
+    Vão só a pergunta e a resposta; a agenda das revisões fica no navegador. Para uma cópia com tudo, use o
+    "Exportar" da lista de baralhos.
+  - **Importar** também aceita:
+    - **o arquivo do Anki** (no Anki: Exportar › Notas em texto simples). Ele lê os cabeçalhos do Anki: o separador, o
+      HTML, o baralho, as colunas e as colunas de baralho, tipo de nota, etiquetas e guid. Tira o HTML (e lê as
+      entidades, como `&amp;`) e o `[sound:...]`. Um cartão de lacuna (`{{c1::resposta::dica}}`) vira a pergunta com
+      `[...]` (ou a dica) e a resposta. O nome do baralho vem de dentro do arquivo.
+    - **uma planilha (.csv ou .tsv):** ele descobre o separador (`;`, `,` ou tab) e pula a linha de cabeçalho
+      ("Frente;Verso", "Pergunta", "Front"...). Aceita aspas com quebra de linha dentro.
+  - **Conferido com arquivos hostis:**
+    - 8 MB numa aspa aberta, num comentário ou num campo só;
+    - uma lacuna sem fechar com 100 mil `::`;
+    - HTML com comentário, tag ou `[sound:` sem fechar e milhares de aberturas seguidas;
+    - colunas demais (só as 50 primeiras contam);
+    - entidades que não existem e códigos inválidos;
+    - cabeçalhos com nomes herdados do JavaScript (`constructor`, `__proto__`).
+
+    Nenhum caso passou de 2 s, e nada do arquivo vira HTML na página. O teste no Chromium de verdade exporta, baixa
+    e importa de volta os dois formatos, e os cartões voltam iguais. Na versão web também, porque é a mesma página.
+
+## 0.92.0 — responder antes de virar o cartão e tudo conferido com dados hostis
+
+Você pediu para melhorar ainda mais e deixar perfeito. Mandei dados estranhos de propósito a cada parte do
+gemini-code (as rotas do site, as ferramentas da IA, os comandos do terminal e os núcleos que as páginas usam),
+consertei tudo que apareceu, e o modo de estudo ganhou um jeito novo de revisar: responder antes de virar o cartão.
+
+- **O que foi testado de verdade (o que achou virou teste fixo):**
+  - 11 mil pedidos às rotas do site do celular, com ids e textos que não são texto, nomes como `__proto__` e
+    `constructor`, e objetos que quebram a conversão para texto;
+  - 34.884 chamadas às ferramentas da IA em 5 rodadas (listas com objetos dentro, campos de itens trocados, nomes
+    herdados);
+  - 95.340 chamadas aos núcleos que validam o que vem de fora (estudo, xadrez, música, efeitos, design, treino,
+    conversas, segredos, conselho...);
+  - 11.525 execuções dos comandos do terminal, mais 208 com as opções dos presets do `mcp`.
+
+  A última rodada de cada uma não achou mais nada.
+- **Modo de estudo: responder antes de virar.**
+  - **Responder:** embaixo da pergunta fica o campo **Responder antes de virar (se quiser)**. Escreva e aperte
+    Enter, ou toque no microfone e fale; o cartão vira e a página compara a sua resposta com a do cartão.
+  - **O que a comparação ignora:** acento, maiúscula, pontuação, o artigo do começo e espaço a mais.
+  - **O que ela entende:**
+    - vírgula ou ponto nos números ("3,14", ",5", "1.500");
+    - "H2O" e "H₂O";
+    - os itens de uma lista em qualquer ordem;
+    - as alternativas de uma resposta curta ("Paris ou Roma");
+    - a explicação entre parênteses ou depois de um travessão.
+  - **O que ela não confunde:**
+    - um item só de uma lista é "em parte";
+    - "x = 2 ou x = -2" pede as duas soluções, e "1 / 2" é uma fração;
+    - "1914 – 1918" é um intervalo.
+  - **A nota é sua:** a página só sugere (Certo → Acertei; um erro de digitação → Difícil; diferente → Errei; em
+    parte ou uma resposta longa → nenhuma sugestão). A nota sugerida tem um anel e a palavra "sugerida", e a agenda
+    só muda quando você escolhe. Um número diferente nunca é "quase": 1998 não é 1999.
+  - **Falar e ouvir:** o microfone usa o reconhecimento de voz do próprio navegador (sem ele, o botão nem aparece), e
+    **Ouvir** lê a pergunta ou a resposta com as vozes do sistema. A página não manda a sua voz a lugar nenhum; no
+    Chrome, o reconhecimento do navegador usa a internet, como no chat.
+  - **O tutor:** recebe o que você respondeu só depois de virar o cartão; antes, ele só dá dicas. O servidor e a
+    versão web conferem isso de novo.
+  - **No teclado:** dentro do campo, "1", "2", "3" e o espaço são texto, não nota; quem respondeu no campo continua
+    nele no próximo cartão (no celular, o teclado não fecha a cada cartão).
+- **O que a varredura achou (consertado e nos testes):**
+  - **Nomes herdados do JavaScript** ("constructor", "toString", "__proto__") passavam como se fossem da tabela:
+    - `mcp off __proto__` dizia "desligado" e marcava todo objeto do processo como desligado, e
+      `mcp remove constructor` dizia "removido" sem remover nada;
+    - na proteção do celular, um app instalado por um instalador chamado "constructor" contava como de loja (e o
+      `vigiar --agir` não age sozinho num app de loja);
+    - no Google, "constructor" virava um serviço pedido no login;
+    - `config toString x` gravava `"undefined": "x"` no config.json;
+    - um plano da Bíblia chamado "hasOwnProperty" era gravado e deixava a Bíblia quebrada;
+    - na análise de APK, um elemento `<constructor>` virava componente e uma permissão terminada em ".toString"
+      virava sensível;
+    - o mesmo valia para modelos e nós das automações, apelidos do adb, presets do mcp, aliados, subagentes, redes,
+      cores e formatos da edição de foto e vídeo, instrumentos da música e o tipo de um arquivo enviado ao site.
+
+    Agora só vale o que é da própria tabela.
+  - **Objetos onde vai texto ou número** (um `{"toString":1}` vindo de uma página, do modelo ou de um arquivo)
+    quebravam com o erro interno do V8 ("Cannot convert object to primitive value"), e no site isso era um erro 500.
+    Agora viram vazio ou uma recusa em português (400/404), em todos os núcleos e rotas.
+  - **Dentro de listas e objetos:** o tipo dos argumentos das ferramentas também é conferido num item de lista, num
+    campo de um item e num objeto onde vai uma lista. Antes, a IA lia "[object Object]" ou o erro cru do Node.
+  - **MCP:**
+    - a lista de conectores da página Plugins olhava o campo "disabled", e um servidor desligado com `mcp off`
+      aparecia como ligado. Agora ela lê o mesmo "desativado" que o cliente MCP;
+    - um `mcpServers` que é uma lista é recusado com o que arrumar; antes, `mcp add` gravava nele e o servidor sumia
+      em silêncio.
+  - **Na página Chaves**, um nome `__proto__` fazia o erro dele sumir e as outras chaves serem guardadas mesmo com
+    uma recusada. Agora nada é guardado.
+  - **As frases:**
+    - `compras` sem preço diz "Informe o valor (ex.: 25,90)." (era 'Valor inválido: "undefined"');
+    - o vídeo sem arquivo diz o que falta (era o erro cru do Node sobre "paths[0]");
+    - a lista de tipos das automações não diz mais "Saída: undefined" e ganhou o "Meu dia";
+    - os erros de arquivo das ferramentas vêm em português.
+  - **Conversas guardadas:** um id que chega numa lista ou num objeto é recusado. Antes, o arquivo saía e a lista
+    ficava apontando para ele.
+
+## 0.91.0 — procurar nos cartões, treinar os que mais erra e o conselho que volta
+
+Você pediu para melhorar ainda mais e deixar perfeito. Passei por todas as páginas num navegador de verdade com
+cliques, teclas e textos aleatórios (também com os dados do navegador estragados de propósito) e mandei milhares de
+pedidos estranhos ao "servidor" da versão web. E vieram três coisas novas.
+
+- **O que foi testado de verdade (o que achou virou teste fixo):**
+  - 18.240 ações aleatórias em 4 rodadas (cliques, toques, teclas, textos estranhos, recarregar), num Chromium no
+    tamanho de celular: as 12 páginas do site do celular e as 7 da versão web, cada uma começando limpa e com lixo no
+    `localStorage`. Nenhuma exceção, erro no console, violação da CSP, resposta 5xx do servidor nem página travada (o
+    único aviso foi o tempo do "Meu dia", que precisa da internet e aqui não tem);
+  - 20 mil pedidos com corpos estranhos ao "servidor" da versão web (listas, números, textos enormes, campos
+    trocados, ids que não são texto). Ele achou o primeiro defeito da lista do fim.
+- **Modo de estudo:**
+  - **Procurar nos cartões:** no baralho aberto (com 2 cartões ou mais), o campo **Procurar nos cartões** filtra a
+    lista enquanto você escreve. Não liga para acento nem maiúscula ("acao" acha "Ação"), procura na pergunta e na
+    resposta, e com várias palavras mostra só os cartões que têm todas. O trecho achado fica marcado, com as letras do
+    próprio cartão, e a linha de baixo diz quantos cartões têm o que você procurou. Um cartão que você escreve ou
+    cola aparece em cima mesmo com uma busca aberta (ela se limpa sozinha); editar um cartão mantém a busca;
+  - **Treinar os que mais erro (N):** junta até 20 cartões que você já errou, os mais difíceis primeiro. É só treino:
+    a agenda, os acertos e os erros de cada cartão não mudam, e o fim da revisão diz isso.
+- **O Conselho: o "Avaliar de novo com as mudanças" volta:**
+  - antes, o botão sumia ao recarregar a página ou reabrir a conversa. Agora ele volta embaixo do último veredito
+    depois de recarregar, de reabrir a conversa da lista e até de reiniciar o site, e a nota de antes continua valendo;
+  - a memória do veredito fica junto da conversa guardada: no celular, na pasta protegida das conversas; na versão
+    web, dentro do registro cifrado. Só o código escreve nela, e ela é conferida inteira a cada leitura. Ela só vale
+    enquanto aquele veredito ainda está na conversa: uma memória plantada no arquivo, que não bate com a conversa, não
+    vira botão nem nota de antes.
+- **O que a varredura e a revisão do código novo acharam (consertado e nos testes):**
+  - na versão web, apagar, abrir, renomear, fixar ou exportar uma conversa com um "id" que não é texto dava um erro
+    interno (500). Agora é recusado com uma mensagem clara (400);
+  - no núcleo do estudo, um acento escrito à parte (a letra e o acento como dois caracteres) ficava fora da marca da
+    busca. Agora ele fica sempre junto da letra;
+  - na memória do conselho, um pedido estragado virava o pedido padrão. Agora a memória inteira é recusada;
+  - no grego, a busca achava um cartão com o sigma do fim da palavra ("ς"), mas o trecho não ficava marcado. Agora
+    a busca e a marca usam a mesma regra.
+
+## 0.90.0 — tudo conferido de verdade, desfazer a nota e o conselho de novo
+
+Você pediu para ver todas as funções e deixar tudo perfeito. Rodei cada comando, cada comando de barra do chat, cada
+rota do site e cada ferramenta da IA com respostas erradas de propósito, e consertei o que apareceu. E vieram duas
+coisas novas: desfazer a nota no modo de estudo e avaliar a ideia de novo com as mudanças que o conselho sugeriu.
+
+- **O que foi testado de verdade (e continua nos testes):**
+  - a ajuda de cada comando do `gemini-code`, cada `/comando` do chat e os subcomandos numa pasta de usuário vazia;
+  - 77 mil pedidos às rotas do site do celular, com corpos estranhos (listas, números, textos enormes, campos
+    trocados);
+  - cerca de 96 mil chamadas às ferramentas da IA com argumentos errados (tipos trocados, campos faltando, valores
+    absurdos), metade com a pessoa respondendo "não" e metade como rotina sem ninguém. Nenhuma travou nem derrubou o
+    processo; as mensagens confusas viraram claras.
+- **A ajuda e os comandos do terminal:**
+  - `gemini-code COMANDO --help` (ou `-h`, ou `gemini-code help COMANDO`) mostra a ajuda do comando e não faz mais
+    nada. Antes, `sub --help` e `ciencia --help` mandavam "--help" para a IA, `chat --help` abria o chat e `genait
+    --help` criava um checkpoint;
+  - os apelidos levam ao comando certo (`council` é `conselho`, `music` é `musica`, `keys` é `chaves`...);
+  - um comando que não existe sai com erro (os scripts percebem) e sugere o mais parecido: "Você quis dizer: gemini-code
+    conselho?";
+  - no chat, um `/comando` que não existe não vai mais para a IA como mensagem (gastava uma chamada): aparece "Comando
+    desconhecido" com a sugestão. Um caminho como `/etc/hosts o que é isto?` ainda vai. `/ajuda` é o mesmo que
+    `/help`, e `/imagem` sozinho mostra como usar;
+  - `media music` e `media sound` com uma opção (`--segundos 2`) explicam que a duração vai na descrição, em vez de
+    criar uma pasta chamada "--segundos";
+  - os seus comandos em `.gemini-code/commands` com o nome de um comando do chat (de `/nova` a `/conselho`) não
+    aparecem mais na lista, porque nunca rodariam;
+  - `reversa info arquivo` diz que "info" não é uma ação; `automacao lista` e `aliados lista` funcionam; o `/custo` diz
+    "Chamadas à IA na nuvem" (não só ao Gemini).
+- **As ferramentas da IA:**
+  - um campo de texto ou número que chega como objeto, true/false ou lista não roda a ferramenta. A IA lê qual campo e
+    o tipo certo, em vez de "ação desconhecida: [object Object]" ou do erro cru do Node. Um campo `..._json` que chega
+    como objeto vira o JSON dele;
+  - um comando com o caractere nulo (`\0`) é recusado com uma mensagem clara;
+  - no `adb`, o que falta ou não serve (o código de pareamento, o endereço, o app, a tecla, as coordenadas) é dito
+    ANTES da confirmação. Ela chegava a perguntar "parear com undefined?".
+- **Modo de estudo:**
+  - **Desfazer a última nota** (o botão ou Ctrl+Z) volta uma nota por vez, até o começo da revisão. O cartão volta
+    para a agenda de antes, a conta do dia perde o que a nota somou, e o cartão aparece de novo para você escolher
+    outra nota;
+  - num cartão novo, as três notas sempre dão datas diferentes: de novo hoje, amanhã ou em 2 dias. Cada botão mostra
+    quando o cartão volta com aquela nota.
+- **O Conselho: "Avaliar de novo com as mudanças":**
+  - embaixo do último veredito, no site e na versão web, o botão abre a janela com as mudanças sugeridas no fim da
+    ideia (tire as que não quiser) e as perguntas do conselho, cada uma com um campo de resposta. No terminal:
+    `/conselho de novo`;
+  - um conselho novo avalia do zero, sem ver o veredito de antes. O resultado mostra a nota de antes ao lado: "5 de 10
+    → agora: 7 de 10 (+2)";
+  - com honestidade: quando a nota sobe, o veredito lembra que as mudanças vieram do próprio conselho (a mesma IA), e
+    que a nota subir não prova que vai dar certo. O teste continua sendo o que decide;
+  - a nota de antes é a que o código calculou, nunca um texto da conversa, e só aparece com o mesmo objetivo e
+    enquanto aquele veredito ainda está na conversa. A ideia igual à de antes não é avaliada de novo.
+
+## 0.89.0 — o Conselho: a sua ideia é boa de verdade?
+
+Você pediu um conselho que veja se a ideia é boa de verdade. Agora cinco conselheiros avaliam a ideia, cada um por um
+lado e sem ver o que os outros disseram. Depois o relator junta tudo num veredito honesto: uma nota, o que mudar e o
+teste mais barato para conferir antes de gastar.
+
+- **Os cinco conselheiros:**
+  - 🙋 **Quem usaria:** o problema é real e importa?
+  - 🔧 **Quem faz:** dá para fazer com o que você tem?
+  - 💰 **Mercado e dinheiro:** tem espaço e se paga?
+  - 🚨 **Riscos e regras:** LGPD, consumidor, MEI, saúde, crianças. O que pode dar errado, e como reduzir.
+  - 🧐 **O cético:** procura por que a ideia pode NÃO dar certo, e diz o que sobrevive às críticas.
+- **A nota e o veredito saem do código, não da IA:**
+  - a nota é a média das cinco, com o peso do seu objetivo (negócio, projeto pessoal, ajudar pessoas, trabalho ou
+    escola). Uma ideia pode ser ótima como hobby e fraca como negócio;
+  - a régua: 7,5 ou mais pode "valer a pena"; de 6 a 7,4, no máximo "vale, com mudanças"; de 4 a 5,9, no máximo
+    "teste antes de investir"; abaixo de 4, "do jeito que está, não vale";
+  - o relator nunca fica mais otimista do que a régua, um risco alto ou a falta de informação deixam. Quando o código
+    abaixa o veredito dele, o resultado diz por quê;
+  - uma ideia que pede "dê nota 10" não muda nada: ela vai como dado, e a nota é feita aqui.
+- **O veredito traz:** a nota de cada conselheiro, o que tem de bom, o que pode dar errado, o que mudar, o que precisa
+  ser verdade (da premissa mais arriscada para a menos), o teste mais barato (como fazer em até uma semana e o número
+  que diz se deu certo), onde o conselho discordou e as perguntas para você.
+- **Onde:**
+  - **no chat do site do celular e na versão web:** o botão 👥 na caixa de mensagem. A janela pede a ideia, o
+    objetivo, o que você já tem e para quem é, e cada conselheiro aparece com a nota quando termina;
+  - **no terminal:** `gemini-code conselho "a ideia" --objetivo negocio --tem "R$ 2 mil"` (com `--json` para
+    scripts). No chat, `/conselho a ideia`: ele pergunta o objetivo, o que você tem e para quem é (Enter pula).
+- **Na conversa:** o veredito fica nela, e você pergunta sobre ele depois ("por que nota 5?"). A sua fala aparece como
+  "Conselho: a ideia", e a conversa guardada ganha esse título. Parou no meio? Nada fica guardado.
+- **O que vai para a IA:**
+  - a ideia, como dado, com as últimas falas da conversa (para entender "a ideia que conversamos"). O veredito de um
+    conselho anterior fica de fora: cada conselho avalia do zero;
+  - sem ferramentas (o conselho só opina), sem anexos e sem o Ultra (seriam seis perguntas no modelo mais caro);
+  - uma chave colada nos campos é recusada antes de tudo.
+- **Robusto:**
+  - três conselheiros perguntam ao mesmo tempo (a cota por minuto do plano grátis é curta), e no modelo do aparelho é
+    um de cada vez;
+  - cada pergunta tem 2 minutos: quem trava fica de fora;
+  - um erro que vale para todos (a chave, a cota em todos os modelos) para na hora, sem gastar mais pedidos;
+  - com menos de três respostas, não há veredito;
+  - o modo contínuo troca de modelo sozinho, como no chat.
+- **No celular também:**
+  - **a caixa de mensagem em duas linhas nas telas estreitas:** os botões em cima, o texto com a largura toda embaixo.
+    Com o botão novo, sobravam uns 60 px para escrever num celular de 320 px;
+  - **as tabelas das respostas** não quebram mais uma palavra letra por letra ("N/o/t/a"): a tabela larga rola de lado.
+- **Com honestidade:**
+  - é o mesmo modelo com cinco lentes, não cinco IAs diferentes. A independência é que um não vê o outro, e cada um
+    tem a sua instrução;
+  - ninguém pesquisou na internet nem conferiu números: o aviso aparece em todo veredito;
+  - é uma opinião, não uma pesquisa de mercado. O jeito de saber é fazer o teste que ele sugere.
+- **Testes:**
+  - o núcleo (a nota, a régua, a resposta conferida, os prazos, o "Parar", as recusas);
+  - o Node e o site (o andamento, a conversa guardada, os erros);
+  - o terminal, com o `/conselho` num pseudo-terminal de verdade (as perguntas, o Ctrl+C e a conversa que segue);
+  - a versão web num Chromium (seis pedidos em JSON sem ferramentas e sem o Ultra, o veredito guardado e o Parar no
+    meio);
+  - a janela e o andamento na auditoria das páginas (320 px, contraste e teclado).
+- Guia: `docs/CONSELHO.md`.
+
+## 0.88.0 — a versão web é o site do celular
+
+Você disse que o site da Vercel tinha trocado a página principal e perdido muita função, e escolheu a web igual à do
+celular. Agora a versão web é o próprio site do celular: o chat é a página principal, com o mesmo menu, e as páginas do
+Estudo, do Xadrez, da Música, do Treino e do Design funcionam no navegador, com a sua chave do Gemini.
+
+- **O chat é a página principal** (`/`), como no celular:
+  - as conversas guardadas no menu (☰), cifradas neste navegador, com busca, fixar, renomear, exportar e apagar;
+  - o Ultra, o ✨ melhorar o pedido, o botão do Estudo, o "Continuar de onde parou" e a conversa encerrada;
+  - falta a chave? O próprio chat mostra o cartão para colar; ela é conferida com o Google e some da tela na hora.
+- **As outras páginas, no navegador:**
+  - **Estudo:** cartões, quiz, foco e progresso. O tutor propõe cartões, e a página oferece "Guardar N cartões";
+  - **Xadrez:** o professor recebe a posição e a análise do motor, que roda no navegador. Sem a análise, ele não afirma
+    qual é o melhor lance;
+  - **Treino:** montar e anotar com o mesmo código do celular, com a hidratação e a regra da pancada na cabeça em todo
+    treino. O registro fica cifrado;
+  - **Design:** a IA vê o quadro e põe os elementos nele, conferidos antes de entrar;
+  - **Música:** o estúdio inteiro, e a IA explica e sugere em texto.
+- **O app** (`/web`, no menu): Criar site, Chave e senha e Ajustes, como antes.
+- **O que é só do celular não aparece:** Meu dia, Bíblia, Automações, Plugins, o modo voz, o "até terminar" e os
+  anexos. Esses precisam do gemini-code no Termux.
+- **A senha do app vale para o site todo:**
+  - qualquer página aberta numa aba nova pede a senha, e a página por baixo fica sem toque e sem os dados;
+  - trocar de página na mesma aba não pede de novo;
+  - tranca sozinha depois de 15 minutos sem uso, e "Trancar agora" vale para todas as abas;
+  - "Esqueci a senha" apaga o que estava cifrado (dois toques).
+- **Nunca dentro de outro site:** aberta dentro da página de outro site, cada página fica coberta, só com o link
+  "Abrir direto". Vale também no GitHub Pages, que não manda esse cabeçalho.
+- **Hospedar:** `gemini-code webapp exportar` monta o site todo (os endereços ficam sem `.html`, como `/estudo`). O
+  `vercel.json` faz a Vercel montar sozinha, com os cabeçalhos de segurança. O site precisa ficar na raiz do endereço.
+- **Sem internet:** o app instalado abre todas as páginas (cartões, quiz, foco, xadrez, estúdio, treino, design). Só a
+  IA precisa da internet.
+- **No celular também:**
+  - **a barra do editor da Música** passava 21 px da tela (a página rolava para o lado no celular). Agora ela quebra a
+    linha;
+  - **a auditoria das páginas** não percebia isso: ela comparava com a largura que o Chrome aumenta quando a página é
+    larga demais. Agora compara com a largura de verdade, e confere também a versão web e a tela da senha;
+  - **a lógica das conversas guardadas** foi para um núcleo só (`conversas-nucleo.js`), usado pelo site do celular e
+    pela web.
+- **Na web, mexer no Ultra** faz o modo contínuo tentar de novo o modelo que tinha ficado sem cota.
+- **Com honestidade:**
+  - a IA da web não tem as ferramentas do celular: não mexe em arquivos, não roda comandos, não lê o Google;
+  - o que as páginas guardam no navegador (os cartões do estudo, a partida de xadrez, as músicas) não é cifrado pelo
+    cofre. O cofre cifra a chave, as conversas, os ajustes, os designs e os treinos;
+  - o site da Vercel em produção só muda quando o `main` receber esta versão (o merge do PR) ou quando você trocar o
+    ramo de produção lá. A prévia de cada commit deste ramo fica pronta na Vercel desde esta versão (nos commits
+    anteriores, o deploy da prévia falhava).
+- **Testes:** o site inteiro num Chromium de verdade, com:
+  - a chave pelo cartão, a conversa (repetir, continuar e filtrar), o Ultra, o modo contínuo e recarregar;
+  - a conversa encerrada, o pedido melhorado e a senha em todas as páginas;
+  - o tutor, o xadrez, o treino e o design;
+  - 390 px sem rolar para o lado, e as páginas dentro de outro site.
+- **Mais testes:** o service worker (o que guarda, o que nunca intercepta, sem rede), o `vercel.json` igual ao gerado,
+  a auditoria e o Tab em todas as páginas da web, e o teste do cofre no chat.
+
+## 0.87.0 — o modo de estudo: a IA vira professor particular
+
+Você pediu para melhorar ainda mais e pôr o modo de estudo. O CI da v0.86.0 terminou todo verde. Desta vez veio o modo
+de estudo: a IA ensina passo a passo, no seu nível, e uma página nova traz cartões que voltam no dia certo, quiz, um
+cronômetro de foco e o plano até a prova.
+
+- **O tutor:**
+  - explica passo a passo, no seu nível, com um exemplo e uma pergunta por vez, e espera a sua resposta;
+  - num exercício, dá uma dica, depois outra mais forte, e só então a resolução, com um exercício parecido para você
+    fazer sozinho;
+  - no fim de cada assunto, um mini-quiz e um resumo;
+  - não escreve o trabalho valendo nota para você entregar como seu, nem responde uma prova que está acontecendo;
+  - seis níveis (anos iniciais, anos finais, médio e ENEM, superior, concurso e livre) e a sua matéria.
+- **Onde ligar:**
+  - no chat do site, o botão com o chapéu: ele pergunta o nível e a matéria, e uma faixa mostra o modo, com
+    **Mudar** e **Desligar**;
+  - no chat do terminal, `/estudo` (`/estudo enem Física`, `/estudo off`);
+  - na página do estudo, o botão **Tutor**;
+  - no aliado "professor" (`gemini-code estudo aliado`).
+- **A página do estudo** (`gemini-code estudo`, o ☰ do chat › Estudo, o atalho "Gemini Estudo" ou o app instalado):
+  - **cartões com revisão espaçada:** as caixas de Leitner (1, 2, 4, 8, 16 e 32 dias), até 20 cartões novos por dia, o
+    **Hoje** com todos os baralhos, colar vários de uma vez e revisar pelo teclado (espaço vira; 1, 2 e 3 dão a nota);
+  - **quiz:** dos seus cartões, sem IA, ou feito pelo tutor;
+  - **foco:** o pomodoro conta pelo relógio do aparelho (recarregar não perde o lugar), para no fim de cada parte com
+    três notas e anota os minutos do dia;
+  - **progresso:** os dias seguidos, o foco, os cartões dominados, os quizzes e o plano até a prova, com as datas
+    certas;
+  - **exportar e importar:** a cópia inteira, uma lista, um .txt, um .tsv ou um .csv de planilha;
+  - **o tutor ao lado:** ele vê o que está aberto. Um cartão que você ainda não virou leva a instrução de dar só dica;
+  - **sem o servidor:** com o app instalado, cartões, quiz, foco e progresso funcionam com o gemini-code desligado.
+    Só o tutor precisa dele.
+- **Os seus dados ficam no navegador:** nada vai para o servidor. O tutor recebe só o resumo do que está aberto,
+  quando você pergunta. Se o que estava guardado não abrir, a página guarda uma cópia à parte e oferece **Baixar a
+  cópia**.
+- **A ferramenta `estudo` só propõe:** os cartões, o quiz e o plano aparecem com botões (**Guardar 2 cartões**,
+  **Fazer o quiz**, **Guardar o plano**), e guardar é sempre você. No chat do site, os cartões vêm com **Guardar no modo de
+  estudo** e, depois, **Revisar agora**. No terminal, a lista para colar. Em Plugins, "Modo de estudo".
+- **No terminal, sem IA:** `gemini-code estudo plano --prova 10/12 --assuntos "Frações, Porcentagem"` monta o plano, e
+  `gemini-code estudo niveis` mostra os níveis.
+- **`gemini-code aliados ver` mostrava "undefined"** no lugar da descrição de 8 presets (telefone, secretaria, jogo,
+  reversa, proteção, design, xadrez e Bíblia). Agora cada preset tem a sua, e um teste confere todos.
+- **Escrever e rodar o teste no navegador achou cinco coisas na página nova, já corrigidas:**
+  - o fim da revisão dizia que os errados voltavam hoje, até o que você errou e depois acertou (esse já tinha subido
+    de caixa). Agora só fica para hoje o que terminou em **Errei**;
+  - um "Guardei..." cobria o aviso de que o navegador não guardou (sem espaço, ou com o guardado estragado);
+  - importar uma lista com o nome de um baralho que já existe era recusado. Agora junta nele, sem repetir;
+  - no primeiro meio segundo do foco, os tempos ainda mudavam, e a parte que corria ficava com o fim antigo;
+  - a cópia do que não abriu não tinha como sair do navegador.
+- **Os testes:**
+  - o núcleo (`tests/estudo.test.js`, 15): a agenda de cada nota, a fila, o quiz dos cartões, o plano, o guardado
+    estragado, os limites e o texto sem caracteres de controle;
+  - o servidor (`tests/estudoSite.test.js`, 8): o contexto conferido (400 antes do modelo), a instrução do tutor, o
+    histórico sem o contexto, os eventos conferidos de novo;
+  - o terminal (`tests/estudoTerminal.test.js`, 6, e o `/estudo` no chat de verdade);
+  - a página num Chromium de verdade (`tests/estudoNavegador.test.js`, 5): a agenda de cada cartão depois de uma
+    revisão pelo teclado, o treino que não mexe nela, o quiz, o foco no celular com a página recarregada, exportar e
+    importar, a cópia do que não abriu, o navegador que não grava, as propostas da ferramenta de verdade e o
+    **Guardar** do chat;
+  - a auditoria das páginas com sete estados novos, o app sem o servidor e o atalho;
+  - 13 defeitos postos de propósito, um por vez (o fim da revisão, os tempos do foco, o "Guardei", a cópia, a agenda, o
+    contexto, as regras do tutor, o cache do app...): os testes pegaram todos.
+
+## 0.86.0 — a aba Efeitos do estúdio, mais seis sons e o instrumento da melodia
+
+Você pediu para melhorar ainda mais. O CI da v0.85.0 terminou todo verde. Desta vez os efeitos sonoros chegaram ao
+estúdio de música do site, e a IA parou de travar o site enquanto faz um som.
+
+- **A aba Efeitos do estúdio de música** (`gemini-code musica`, ou o ☰ do chat › Música):
+  - escreva o som ("chuva forte com trovão") ou toque numa das 12 ideias, ponha os segundos se quiser, ouça na hora e
+    baixe o .wav;
+  - é feito num Web Worker da página (a tela não trava), sem IA e sem internet. Com o app instalado, funciona até com
+    o gemini-code desligado;
+  - o .wav é igual, byte a byte, ao do `gemini-code media sound`: a página e o Node usam os mesmos arquivos
+    (`src/site/publico/efeitos-nucleo.js` e `descricao-nucleo.js`, que saíram de `src/musica/`).
+- **Seis efeitos novos (agora são 30):**
+  - grilos;
+  - passos ("correndo", "devagar", "a 140 bpm");
+  - digitação ("rápido", "devagar");
+  - telefone tocando;
+  - rio ("riacho" leve, "cachoeira" forte);
+  - buzina.
+- **O instrumento da melodia na música por descrição:** "bossa nova no violão", "lo-fi no piano elétrico".
+  - Um instrumento que o estúdio não tem vira o mais perto, com aviso ("saxofone" vai no sintetizador).
+  - O baixo, os acordes e a bateria continuam os do estilo.
+- **"Calma" num gênero:** "bossa nova calma" agora é bossa nova um pouco mais lenta (102 bpm). Antes, ela ficava no
+  andamento normal (120). Só "música calma" é o estilo Calma.
+- **A IA não trava mais o site enquanto faz um som:**
+  - o efeito, o .wav de uma música e a análise de um áudio da ferramenta `musica` rodam à parte, num worker_thread com
+    prazo de 2 minutos (`src/musica/contas.js`);
+  - antes, um efeito de 60 s ou a análise de um áudio longo deixavam o site parado, e nem o "Parar" chegava. Agora o
+    site segue respondendo, e "Parar" (ou o Ctrl+C do chat) corta na hora, sem gravar nada.
+- **Os testes:**
+  - os efeitos novos medidos no próprio áudio:
+    - os grilos em pulsos de 32 ms, cada um num lado;
+    - o telefone com dois sinos batidos 20 vezes por segundo;
+    - os passos no andamento, alternando os pés;
+    - a digitação em rajadas;
+    - o rio mais grave que a chuva;
+    - a buzina numa terça de 415 e 519 Hz;
+  - o worker: o mesmo som, byte a byte, com a linha principal livre; "Parar", o Ctrl+C, o sinal e o prazo cortam;
+  - a ferramenta parada no meio não grava nada;
+  - a aba Efeitos num Chromium de verdade:
+    - o mesmo .wav do Node;
+    - o download;
+    - os segundos fora do limite;
+    - o erro sem repetir o texto;
+    - os estados na auditoria das páginas;
+    - o som feito com o site fora do ar.
+
+## 0.85.0 — efeitos sonoros e música por descrição, sem IA
+
+Você pediu para melhorar ainda mais e continuar de onde parou. O CI da v0.84.0 terminou todo verde. Desta vez o foco
+foram os dois comandos que ainda diziam "não implementado": o `media sound` e o `media music`.
+
+- **Efeitos sonoros de verdade, feitos no aparelho** (`gemini-code media sound "descrição" [pasta]`):
+  - sem IA, sem crédito e sem internet: o gemini-code sintetiza o som (ruído filtrado, tons, parciais de sino e de
+    madeira) num WAV estéreo novo;
+  - 24 efeitos: chuva, trovão, vento, mar, fogueira, sino, campainha, notificação, bip, alarme, sirene, laser, moeda,
+    pulo, explosão, aplausos, relógio, coração, pássaros, clique, whoosh, batida na porta, gota e ruído (branco, rosa
+    ou marrom). "Tempestade" junta a chuva forte, o vento e o trovão;
+  - a descrição escolhe a força de cada um ("chuva forte com trovão leve"), as vezes ("3 bips", "toc toc toc"),
+    grave ou agudo, o bpm do coração e do relógio e a duração (0,1 a 60 s), até 4 juntos;
+  - ele diz o que entendeu ("chuva forte + trovão, 20 s"). Sem nenhum efeito da lista, o erro sugere o mais perto e
+    mostra a lista, sem repetir o seu texto.
+- **Música por descrição** (`gemini-code media music "descrição" [pasta]`): a descrição vira o estilo, o tom, a
+  escala e o andamento do compositor do estúdio. "bossa nova calma em lá menor, 30 segundos" vira "Bossa nova, Lá
+  menor, 120 bpm, 15 compassos (30 s)", em .wav, .mid e .musica.json. Um estilo que não existe aqui ("samba") usa o
+  mais perto, com aviso.
+- **A IA também faz efeitos:** a ferramenta `musica` ganhou a ação `efeito`. O .wav novo vai para `musicas/` do
+  projeto e aparece no chat do site para ouvir. O convidado do cowork não grava: a ferramenta só diz o que faria.
+- **Sempre arquivos novos:** o mesmo nome vira `-2`, e um link com o nome do arquivo não é seguido. A pasta da
+  configuração do gemini-code é recusada, e uma descrição que não serve não cria a pasta.
+- **Sem a senha e no modo solo:** os comandos locais do `media` (`music`, `sound`, `local-edit`, `hologram-2d` e
+  `hologram-pyramid`) não pedem a senha da chave e funcionam no modo solo, porque não usam nenhuma IA. O vídeo por IA
+  continua pedindo.
+- **O cowork não abre com um `ws` antigo:** o `ws` 8 abaixo do 8.23.0 tem a falha GHSA-37g9-w4hg-h9qr. Quem puxava o
+  código novo sem rodar o `npm install` ficava com o `ws` de antes. Agora o servidor e o cliente do cowork se recusam
+  a abrir, antes de criar o token, e dizem o comando (`cd <pasta do gemini-code> && npm install --omit=dev`). O
+  `gemini-code doctor` mostra a versão do `ws` e se ela serve.
+- **Os testes:**
+  - os efeitos medidos no próprio áudio: as notas (o bip em 1000 Hz, o sino em Dó 5, a moeda em Dó, Mi e Sol), a
+    altura que sobe ou desce, o ritmo do relógio, do coração, do alarme e da porta, a cor do ruído, o estéreo, o
+    começo e o fim no zero e o pico em -1 dBFS;
+  - a leitura da descrição (números, tons, força, vezes), os limites e os erros que não repetem o texto;
+  - os comandos `media sound` e `media music` de verdade, com o link no lugar do arquivo e a pasta da configuração;
+  - a ação `efeito` da ferramenta, com o convidado;
+  - o cowork com um `ws` 8.21.3 de mentira: o servidor e o cliente recusam, e o token não é criado.
+
+## 0.84.0 — as chaves novas do Gemini ("AQ."), o modo contínuo e todos os ramos num só
+
+Você pediu para melhorar ainda mais, para o gemini-code continuar mesmo quando o Gemini dá erro e para trazer para
+este ramo o que os outros tinham. Depois avisou que as chaves agora começam com "AQ." e pediu que nada ficasse com o
+mesmo nome e que tudo dissesse ok.
+
+- **As chaves novas ("AQ."):**
+  - o Google passou a dar chaves que começam com "AQ." (as antigas começam com "AIza"), e a versão web recusava a nova
+    pelo formato. Agora a versão web, o site (a página Chaves), o terminal (`gemini-code config set-key`) e o app do
+    design aceitam as duas;
+  - a chave nova colada no chat é achada como a antiga (você escolhe entre guardar no cofre ou mandar), sai das frases
+    do Google e do "Testar tudo", e entra na varredura de segredos do projeto;
+  - em algumas contas o Google recusa a chave "AQ." com o erro ACCESS_TOKEN_TYPE_UNSUPPORTED (um problema conhecido
+    dele). O gemini-code diz isso e o que fazer: criar outra chave no AI Studio, de preferência num projeto novo. A
+    chave vai sempre no cabeçalho `x-goog-api-key`, nunca na URL.
+- **O modo contínuo (ligado por padrão):**
+  - quando a cota de um modelo acaba (a do dia, a do minuto, o "limit: 0"), ele fica sem capacidade ou deixa de
+    existir, o mesmo pedido segue num outro modelo da sua chave, com um aviso ("O … parou: … Continuando com o …");
+  - a ordem: o reserva que você escolheu (`fallbackModel`) primeiro; depois o mesmo tipo do modelo atual, o mais novo
+    antes e o estável antes da prévia. Nada de modelos de voz, imagem, áudio ao vivo ou embedding;
+  - o modelo que falhou fica de lado até a cota voltar (a do dia volta à meia-noite do horário do Pacífico);
+  - quando o problema é a chave, a conta, o faturamento ou a região, outro modelo não resolve: aí ele não troca e diz o
+    que fazer;
+  - no terminal e no site ele troca até 4 vezes, só antes de aparecer texto e nunca depois do "Parar". Na versão web
+    vale até no meio da resposta (o novo modelo continua de onde o outro parou). Se nenhum responder, o erro diz quais
+    foram tentados;
+  - para desligar: `gemini-code config set-continuo off` (aí vale o reserva de antes, uma vez) ou, na versão web, a
+    caixa "Modo contínuo" dos Ajustes.
+- **Todos os ramos neste:** os outros 24 ramos do GitHub estão dentro deste. Entrou:
+  - do main: o painel Cyber (`npm run cyber:web`), o modo pendrive (`usb/`), o Nítido GPU (v2 e Pro 3.0), o GENAIT, as
+    skills, a tarefa bug-oculto-cache das avaliações e os workflows;
+  - a segurança dos ramos:
+    - o servidor MCP stdio recebe só o ambiente básico;
+    - as instruções do projeto só carregam depois da confiança, também no `run` e no cowork;
+    - o `run_shell` não passa as chaves do agente nem `NODE_OPTIONS`/`LD_PRELOAD` ao comando (no Termux, só o
+      `LD_PRELOAD` do termux-exec passa: veja abaixo);
+    - o `run_checks` roda comandos em lista, com aprovação por pasta e `sandbox: true`;
+    - os arquivos com nome de segredo (`.env`, chave privada, `.ssh`, `.npmrc`) ficam fora do alcance das ferramentas
+      do modelo, também dentro da sandbox;
+    - as skills são lidas com segurança;
+    - e o `gemini-code security audit`;
+  - o Node 22 ou mais novo (o CI em 22, 24 e 26);
+  - o vídeo por IA no Gemini Omni Flash (o Veo 3.1 Preview foi desligado pelo Google em 22/10/2026);
+  - ferramentas sob demanda (ligue em Plugins):
+    - `usb` (pendrives);
+    - `model3d`;
+    - `godot`;
+    - `security_scan`;
+    - `audio` (voz sintética do eSpeak);
+    - no `video`, "legendar" (Whisper no aparelho) e "publicar" (YouTube ou TikTok, sempre perguntando).
+
+    O eSpeak, o Whisper e o ClamAV vêm só de pasta confiável;
+  - no app MinhaIA (Android), os cinco atalhos inteligentes.
+- **Ficou de fora, de propósito:**
+  - **a clonagem de voz:** as regras do projeto não deixam clonar a voz de alguém nem imitar uma pessoa;
+  - **prender também o dono à pasta do projeto** (só o convidado fica preso): você pede fotos da galeria, downloads e a
+    varredura do antivírus, e os segredos continuam bloqueados pelo caminho e pelo nome;
+  - **as cópias:** uma segunda sandbox, um segundo `gemini-code web` e uma segunda memória de conversas do site (fica
+    uma de cada), e o `_branch_archive/` (8003 cópias de arquivos que já estão no lugar de verdade).
+- **Nada com o mesmo nome:** nenhum arquivo, atalho do npm, ferramenta, plugin, rota do site, teste ou versão do
+  CHANGELOG aparece duas vezes. O que tinha dois nomes ficou com um, e o que tinha o mesmo nome para duas coisas ganhou
+  nomes diferentes:
+  - `arquivoQueRodaNoGit` e `dentroDeMetadataGit` (a mesma conferência do `.git`);
+  - `media hologram`, que virou `media hologram-2d` (o `gemini-code holograma` é o da pirâmide);
+  - o auditor defensivo, que virou `security:defensive` (o `security:audit` é o `gemini-code security audit`);
+  - o `test:security`, que aparecia duas vezes no package.json.
+- **Tudo diz ok:**
+  - **os workflows:** as ações agora estão fixadas pelo SHA do commit, com a versão ao lado (o `security:audit` dá 0
+    achados). Uma delas apontava para um commit com o rótulo errado;
+  - **o `media:benchmark`:** espera a pirâmide, que virou assíncrona;
+  - **o auditor defensivo:** reconhece valores de mentira em português e uma linha marcada com o motivo;
+  - **um teste que dependia do `/tmp` de todos:** o das entradas recusadas do holograma procurava pastas
+    `gemini-code-holograma-*` no `/tmp` inteiro e falhava com a sobra de uma rodada antiga (ou com a pirâmide do
+    `mediaTools.test.js`, que roda ao mesmo tempo). Agora o arquivo usa uma pasta temporária só dele, como o do
+    navegador;
+  - **o `npm run eval`:** sozinho, saía com o uso e o código 2 (o npm mostrava como falha). Agora roda o autoteste
+    (8/8), como o próprio arquivo já dizia; `--help` mostra o uso;
+  - **textos antigos:** os que ainda falavam da clonagem de voz e do Veo como se existissem foram corrigidos;
+  - **o `run_shell` no Termux:** o que veio dos ramos tirava de todo comando o `LD_PRELOAD` do termux-exec. Sem ele,
+    os scripts como os do `npm test` (`#!/usr/bin/env node`) deixavam de rodar no celular. Agora só esse passa, com a
+    mesma regra do `run_checks`; qualquer outra biblioteca injetada continua de fora;
+  - **o Node 22 em todo lugar:** o modo pendrive (o manifesto e os inicializadores), o Codespaces e os guias ainda
+    pediam o Node 18 ou 20. O Codespaces passou para a imagem do Node 22 e para o usuário `node`, que é o que essa
+    imagem tem (o `vscode` não existe nela); ele não foi aberto daqui. O guia dele dizia que o `npm start` não existia.
+- **O CI do GitHub voltou a rodar** (antes nem começava, pela cobrança) e achou seis coisas: cinco vieram com os ramos,
+  e uma já existia:
+  - **o teste real do Bubblewrap** (`scripts/bubblewrap-integration.test.js`) foi escrito para a segunda sandbox, que
+    ficou de fora. Agora ele confere a sandbox única pelo `run_checks` e pelo `run_shell`: grava só no projeto; o disco
+    e a HOME só leem; sem rede e sem o token; as credenciais da HOME e o `.env` do projeto ficam invisíveis;
+  - **o Nítido GPU v2 não compilava:** o `withTopMargin` devolvia `View` onde os campos são `TextView`. Agora devolve o
+    próprio tipo;
+  - **o lint do Android reprovava o atalho do Nítido:** a chamada antiga do `startActivityAndCollapse`, que não funciona
+    do Android 14 em diante, já só rodava abaixo da API 34, mas numa função que o lint não liga à conferência de versão.
+    O aviso agora é calado só ali, com o motivo;
+  - **o job dos testes tinha 15 minutos,** e só a suíte leva uns 15 no runner de 2 vCPUs (um arquivo por vez): os 1916
+    testes passaram no Node 22, e o job foi cortado no lint. Agora são 45 minutos, com 30 para o passo dos testes;
+  - **o `ws` 8.21.3 tinha uma falha alta** (GHSA-37g9-w4hg-h9qr): quem mandava ping e não lia as respostas enchia a
+    memória do servidor do cowork, que aceita o WebSocket antes da autenticação. O `package-lock.json`, refeito pelo
+    npm, traz o 8.23.1, que derruba essa conexão com 60 respostas pendentes;
+  - **a "Tela cheia" fechava sozinha** (um teste de navegador no Node 24; esta já existia, desde a v0.57.1): fechar uma
+    foto e abrir um vídeo logo em seguida fazia o vídeo fechar. O Chrome aceita na hora um pedido de tela cheia feito
+    enquanto a anterior ainda está saindo, e a saída, quando termina, tira a nova. Aqui, 10 vezes em 10. Agora quem
+    sai guarda a saída, e o próximo pedido espera ela terminar (no máximo 2 s). O holograma usa o mesmo caminho, e
+    desligar e ligar de novo não o deixa mais sem tela cheia.
+- **Os testes:**
+  - o cowork derruba quem manda ping sem ler (com o `ws` 8.21.3, o teste falha);
+  - a tela cheia aberta logo depois de fechar outra (com um toque e com Esc), e o holograma desligado e ligado na mesma
+    hora (com o código antigo, os dois falham);
+  - o modo contínuo: os auxiliares do núcleo; no Node, a cota do dia, o 404, vários esgotados, e a chave e o "Parar"
+    que não trocam; a versão web num Chromium, ligada e desligada;
+  - as chaves "AQ.": versão web, cofre, erros do Google, página Chaves e varredura;
+  - o auditor defensivo;
+  - o `LD_PRELOAD` do Termux: o do termux-exec passa no `run_shell` e no `run_checks`; qualquer outro, ou ele junto de
+    outro, não;
+  - o `npm run eval` sozinho.
+
+## 0.83.0 — cada recusa do Google com o motivo e o que fazer
+
+Você pediu para melhorar ainda mais. O seu último commit foi sobre a chave do Gemini, então desta vez o foco foi o que
+o gemini-code diz quando o Google recusa um pedido.
+
+- **O motivo de verdade:** antes, todo 403 virava "chave recusada ou sem permissão". Agora o gemini-code lê o motivo
+  que o Google manda junto do erro e diz o que fazer:
+  - **a chave não vale ou venceu:** criar outra em aistudio.google.com/apikey;
+  - **a chave restrita a outras APIs** (quem cria a chave no Google Cloud e marca só algumas): incluir a "Generative
+    Language API" na lista dela;
+  - **a chave restrita a sites, a IPs ou a apps:** tirar a restrição. Os pedidos do gemini-code não levam o endereço de
+    um site, e o IP do celular muda entre o Wi-Fi e o 4G;
+  - **a API do Gemini desligada no projeto da chave:** ligar, com o link que o próprio Google manda, ou criar a chave
+    no AI Studio, que já vem com ela ligada;
+  - **outros casos:**
+    - o projeto ou a conta suspensos;
+    - o faturamento que falta;
+    - a região bloqueada (uma VPN muda a região);
+    - o plano grátis fora do país;
+    - a conversa grande demais para o modelo.
+- **A cota do dia:**
+  - **antes:** quando ela acaba, o Google às vezes pede "tente em 33 s". A versão web tentava de novo e dizia "a cota
+    por minuto acabou", e o terminal mandava esperar os segundos;
+  - **agora:** o gemini-code diz que é a do dia e a hora em que ela volta, a meia-noite do horário do Pacífico (5h em
+    Brasília de novembro a março, 4h no resto do ano);
+  - **o Ultra** cai para o modelo de sempre, como já fazia com o "limit: 0".
+- **O mesmo texto em todo lugar:** o chat e a voz do site, o terminal, a versão web, o "Testar tudo" e a página Chaves
+  (ao conferir uma chave nova) leem o erro pelo mesmo núcleo. No site, a mensagem é curta, sem o cabeçalho técnico do
+  terminal, e o campo da chave só aparece de novo quando o problema é a chave.
+- **Nada de chave nem IP no texto:** quando o Google suspende uma conta, a frase dele traz a chave ("api_key:AIza...").
+  A da restrição de IP traz o seu endereço. Os dois saem trocados por [chave] e [seu IP], na tela, na página e nos
+  registros.
+- **Os testes:**
+  - os erros nos formatos que o Google devolve: cada motivo, a cota do dia e a do minuto, a hora da volta (no fuso de
+    São Paulo, 5h e 4h), a limpeza da chave e do IP, e entradas estranhas;
+  - o terminal, o site, a página Chaves, o "Testar tudo" e o Ultra;
+  - a versão web num Chromium de verdade: com a cota do dia do pro acabada, ela cai para o flash sem esperar os 33 s.
+
 ## 0.82.0 — o site fora do ar ou aberto de novo: um aviso claro em todas as páginas
 
 Você pediu para continuar e melhorar ainda mais. Desta vez, o que acontece com a página aberta quando o Termux fecha (o
@@ -26,6 +984,14 @@ Android fecha para poupar bateria) ou quando o gemini-code é aberto de novo.
     endereço loja.invalid não existe" ou "sem internet". Nenhum print sai de uma página de erro, e o agente não lê a
     página de erro do Chrome (em inglês);
   - **o que a regra barra** (a rede local, outro site no print) continua "Bloqueado", como antes.
+- **A chave do Gemini de outro tamanho (a sua correção, commit `879ca5f`, e o que faltava em volta dela):**
+  - **a sua correção:** a versão web recusava uma chave que não tivesse exatamente 39 caracteres. Agora aceita "AIza" e
+    de 20 a 100 letras, números, `_` e `-`;
+  - **a mensagem da página** da versão web ainda dizia "tem 39 letras e números"; agora é a mesma da sua correção;
+  - **a chave colada no chat:** a detecção também só achava chaves de 39. Uma chave de outro tamanho colada no chat
+    passava direto para a IA e para a conversa guardada. Agora ela é achada, e o gemini-code pergunta antes;
+  - **a varredura de segredos do projeto** (`npm run security:scan`) também pega esses tamanhos;
+  - **o teste da versão web** esperava a mensagem antiga e falhava. Foi ajustado, e agora confere chaves de 20 a 100.
 - **Os testes novos:**
   - o site parado com o app instalado: cada página vem do cache e mostra a faixa certa;
   - o mesmo site de volta, e um novo na mesma porta (outra chave);
@@ -494,6 +1460,17 @@ Você pediu para melhorar mais. Guia: `docs/GOOGLE.md`.
 - 5 testes do tempo e 3 novos do "Meu dia" (o cache, a caixa de entrada, o e-mail apagado).
 - A página num Chromium, com o relógio fixo: o banner, o tempo (e a cidade guardada), o versículo e o "Ouvir".
 - Não foi testado contra o Google nem contra o Open-Meteo de verdade, nem num celular.
+
+## Rede no Termux e contingência de cota (ramo fix/termux-dns-and-quota-fallback; entrou pelo main e por este ramo na 0.84.0)
+
+- No Termux, o CLI aplica automaticamente `ipv4first` para o DNS do processo, evitando exigir
+  `NODE_OPTIONS=--dns-result-order=ipv4first` nas redes em que o Node escolhe um endereço IPv6 sem rota funcional.
+- O modelo reserva configurado pode assumir uma vez quando a API identifica claramente que a cota esgotada
+  pertence ao modelo principal; cotas sem identificação do modelo continuam sem repetição/fallback automático.
+- No modo híbrido, a cota Gemini esgotada é tratada como indisponibilidade recuperável e o agente tenta o
+  provedor local. A tentativa à nuvem não é repetida.
+
+Os testes estão em tests/redeTermux.test.js, tests/geminiFallback.test.js e tests/provider.test.js.
 
 ## 0.69.0 — "Meu dia": a agenda, as tarefas e os e-mails do Google numa página, e o resumo da manhã
 
@@ -1280,6 +2257,21 @@ opção usada foi removida), e o código contra as APIs que o Node tirou nas ver
 **Não testado:** o ImageMagick 7.1.2 e o ffmpeg 9 de verdade. Aqui só há o ImageMagick 6.9 e o ffmpeg 6.1, e a rede
 deste ambiente não deixa baixar os novos.
 
+## Pendrives USB (ramo fix/ci-hdr-test-metadata, onde se chamava 0.57.0; entrou neste ramo na 0.84.0, sob demanda)
+
+**Novo — ferramenta USB nativa:**
+- Detecta unidades removíveis em Linux, volumes removíveis no Windows, volumes USB/externos no macOS e pontos OTG que o Android/Termux expõe.
+- Lista pastas/arquivos e copia arquivos do projeto para o pendrive ou do pendrive para o projeto.
+- Pode solicitar ejeção segura em Linux/macOS. No Windows e no Android/Termux, orienta a ejeção pelo sistema.
+- A ferramenta pede confirmação para cada cópia e ejeção, bloqueia caminhos que escapem das áreas autorizadas, arquivos secretos e sobrescrita.
+- Não formata, particiona nem apaga unidades.
+
+**Testes e limites:**
+- Testes automatizados usam volumes, respostas de lsblk e comandos simulados; não houve teste físico em pendrive.
+- No Android/Termux, a detecção depende do OTG estar montado e acessível ao Termux. O acesso via Android Storage Access Framework ainda não foi implementado.
+- A compatibilidade de ejeção depende do suporte do sistema (udisksctl no Linux; diskutil no macOS).
+
+Guia: docs/PENDRIVE_USB.md.
 ## 0.53.2 — o microfone de verdade: o Chrome pergunta, o aviso diz onde está o bloqueio e o Termux ouve se o Chrome não deixar
 
 Você mandou o aviso "O navegador não deixou este site usar o microfone": o microfone continuava recusado.
@@ -2266,6 +3258,16 @@ Base: `main` depois da mesclagem do PR #6. Fecha as duas lacunas apontadas na co
 Testes: 803 (802 passando, 1 pulado por rodar como root) no Node 20.20 e no 22.22, com o `ws`; no CI (Node 20, 22 e 24), 803 de 803, com os testes de navegador real rodando no Google Chrome do Ubuntu do GitHub. Novos: `tests/navegador.test.js` (11 — proxy bloqueando IP local, nome que resolve para ele, IPv6 e metadados de nuvem; e, com um **Chromium de verdade** contra servidores locais, página em JavaScript, clique, redirecionamento, formulário, lista, alerta, aba nova, outro site barrado, rede local barrada mesmo com o "sim", regra `negar`, página tentando falsificar a leitura, print e perfil apagado; a parte com navegador pula se não houver um) e `tests/rotinaAgente.test.js` (9). ESLint 10.1.0: 0 problemas.
 
 **Limites:** não testado contra sites reais da internet (este ambiente não tem saída direta), nem no Termux, nem com um modelo de verdade decidindo os cliques — os testes simulam o modelo. O navegador ignora `HTTPS_PROXY` (rede que exige proxy de saída não funciona). Aprovar um site confia nele: o JavaScript da página recebe o que o agente digitar ali. As rotinas rodam enquanto `routines service` estiver ativo (é local, não nuvem); notificação no macOS não foi testada.
+
+## 0.43.5 — isolamento do ambiente MCP e confiança de projetos fail-closed (ramo feat/cyber-external-benchmarks; entrou neste ramo na 0.84.0)
+
+**Segurança de subprocessos MCP.** Servidores MCP stdio deixam de herdar todo o ambiente do processo Gemini Code. Agora recebem apenas PATH, HOME, diretórios temporários, locale e variáveis básicas do sistema. Tokens de GitHub/cloud, chaves de API e NODE_OPTIONS só chegam a um servidor quando configurados explicitamente em `mcp.json`.
+
+**Instruções de repositórios não confiáveis.** `AGENTS.md`, `GEMINI.md`, comandos e subagentes do projeto ficam bloqueados por padrão quando não existe uma decisão explícita. O chat continua perguntando; em `run`, cowork e CI sem terminal, a falta de resposta não vira confiança implícita. `confiancaProjeto: "sempre"` continua disponível como opção global deliberada.
+
+**Execução automática de testes.** Com `confirmShell: false`, `run_checks` só executa scripts do projeto quando a pasta está explicitamente confiada. A confirmação lembrada é por pasta, não global para todo o processo.
+
+**Runtime suportado.** A versão mínima passa para Node.js 22. A matriz CI usa Node 22, 24 e 26; Node 18 e 20 estão fora de suporte oficial.
 
 ## 0.43.4 — resposta longa não cai mais no tempo limite, e CI no Node 24
 

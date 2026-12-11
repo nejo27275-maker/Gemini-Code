@@ -41,8 +41,10 @@ const ERROS_DE_CERTIFICADO = new Set(['SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_S
 
 /** "familia", "+18", "anúncios"... -> { chave, ...perfil } ou null */
 function escolherPerfil(nome) {
-  const n = String(nome || '').trim().toLowerCase();
-  const chave = PERFIS[n] ? n : APELIDOS[n];
+  // v0.92.0: só um perfil DA tabela ("constructor" vinha do Object e virava um perfil sem servidor) e só texto
+  const n = (typeof nome === 'string' ? nome : '').trim().toLowerCase();
+  const tem = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const chave = tem(PERFIS, n) ? n : tem(APELIDOS, n) ? APELIDOS[n] : null;
   return chave ? { chave, ...PERFIS[chave] } : null;
 }
 
@@ -164,7 +166,7 @@ async function voltar(executar, antes) {
   const passos = [];
   if (antes.host) passos.push(['settings', 'put', 'global', 'private_dns_specifier', antes.host]);
   else passos.push(['settings', 'delete', 'global', 'private_dns_specifier']);
-  passos.push(['settings', 'put', 'global', 'private_dns_mode', antes.modo && MODOS[antes.modo] ? antes.modo : 'opportunistic']);
+  passos.push(['settings', 'put', 'global', 'private_dns_mode', antes.modo && Object.prototype.hasOwnProperty.call(MODOS, antes.modo) ? antes.modo : 'opportunistic']);
   let erro = null;
   for (const argv of passos) erro = falhou(await executar(argv)) || erro;
   return erro;

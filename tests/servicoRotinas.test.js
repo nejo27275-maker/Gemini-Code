@@ -173,7 +173,7 @@ test('o serviço de verdade: o segundo não liga; "routines parar" e Ctrl+C solt
   };
   const um = ligar();
   t.after(() => morrer(um));
-  assert.ok(await esperar(() => fs.existsSync(trava) && /API disponível/.test(um.saida)), um.saida);
+  assert.ok(await esperar(() => fs.existsSync(trava) && /API disponível/.test(um.saida) && /token: criado e guardado/.test(um.saida)), um.saida);
   assert.equal(JSON.parse(fs.readFileSync(trava, 'utf8')).pid, um.pid);
   assert.doesNotMatch(um.saida, /token: [0-9a-f]{20,}/i, 'sem terminal, o token novo não aparece');
   assert.match(um.saida, /token: criado e guardado/);

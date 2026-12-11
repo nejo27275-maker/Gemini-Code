@@ -36,8 +36,15 @@ test('SKILL.md que é uma pasta (ilegível como arquivo) não derruba a lista', 
   } finally { fs.rmSync(path.dirname(quebrada), { recursive: true, force: true }); }
 });
 
-test('arquivo grande demais é recusado', async () => {
-  const grande = path.join(HOME, 'grande.md');
+test('arquivo grande demais é recusado; um arquivo qualquer não é skill (v0.84.0)', async () => {
+  const grande = path.join(SKILLS_DIR, 'grande', 'SKILL.md');
+  fs.mkdirSync(path.dirname(grande), { recursive: true });
   fs.writeFileSync(grande, 'x'.repeat(600 * 1024));
-  assert.match(await loader.execute('read_skill', { path: grande }), /grande demais para uma skill/);
+  try {
+    assert.match(await loader.execute('read_skill', { path: grande }), /grande demais para uma skill/);
+    assert.match(await loader.execute('read_skill', { path: path.dirname(grande) }), /grande demais para uma skill/);
+  } finally { fs.rmSync(path.dirname(grande), { recursive: true, force: true }); }
+  const qualquer = path.join(HOME, 'notas.md');
+  fs.writeFileSync(qualquer, 'não é uma skill');
+  assert.match(await loader.execute('read_skill', { path: qualquer }), /^Bloqueado: read_skill só pode ler SKILL\.md descoberta/);
 });

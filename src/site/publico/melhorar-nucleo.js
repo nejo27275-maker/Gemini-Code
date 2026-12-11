@@ -34,9 +34,13 @@
   // conversa curta, confirmação e o "continuar" não precisam de nada
   const CURTOS = /^(?:ok(?:ay)?|sim|s|n[aã]o|valeu|obrigad[oa]|continue|continua|pode|pode sim|isso|beleza|blz|certo|para|pare|oi|ol[aá]|bom dia|boa tarde|boa noite|tchau)[\s.!?]*$/i;
 
+  // v0.92.0: só texto ou número viram texto; um objeto, uma lista ou um booleano vira '' (String() de um objeto vindo de
+  // fora quebrava com o erro interno do V8)
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+
   /** Vale a pena melhorar este pedido? */
   function precisaMelhorar(texto) {
-    const t = String(texto == null ? '' : texto).trim();
+    const t = comoTexto(texto).trim();
     if (t.length < MIN_LETRAS || t.length > MAX_ORIGINAL) return false;
     if (t.charAt(0) === '/' || t.charAt(0) === '@') return false; // os comandos e os aliados do terminal
     if (t.indexOf('```') >= 0) return false; // código colado vai como está
@@ -47,7 +51,7 @@
 
   /** O pensamento mínimo de cada família (melhorar é rápido: o modelo quase não precisa pensar). */
   function pensamentoMinimo(modelo) {
-    const m = String(modelo || '');
+    const m = comoTexto(modelo);
     const v = /^gemini-(\d+(?:\.\d+)?)/.exec(m);
     const n = v ? Number(v[1]) : 0;
     if (n >= 3) return { thinkingLevel: 'low' };
@@ -57,7 +61,7 @@
 
   /** O corpo do pedido ao Gemini (generateContent). `seguranca`: os safetySettings (ou null). */
   function montarCorpo({ texto, modelo, seguranca = null } = {}) {
-    const pedido = String(texto == null ? '' : texto).replace(COLCHETES, '');
+    const pedido = comoTexto(texto).replace(COLCHETES, '');
     const p = pensamentoMinimo(modelo);
     return {
       systemInstruction: { parts: [{ text: INSTRUCAO }] },
@@ -67,20 +71,20 @@
     };
   }
 
-  const normal = (t) => String(t).toLowerCase().replace(/[\s.,;:!?"'“”]+/g, ' ').trim();
+  const normal = (t) => comoTexto(t).toLowerCase().replace(/[\s.,;:!?"'“”]+/g, ' ').trim();
 
   /**
    * O texto que a IA devolveu -> o pedido melhorado limpo, ou null (nada mudou, veio vazio, ou veio grande demais:
    * provavelmente ela respondeu em vez de reescrever).
    */
   function lerMelhorado(resposta, original) {
-    let t = String(resposta == null ? '' : resposta).trim();
+    let t = comoTexto(resposta).trim();
     t = t.replace(/^```[a-z]*[ \t]*\r?\n?/i, '').replace(/\r?\n?```$/, '').trim();
     // "Pedido melhorado:", "**Prompt melhorado:**" e "**Versão reescrita**:" no começo saem
     t = t.replace(/^(?:\*\*)?(?:pedido|prompt|vers[aã]o)\s+(?:melhorad[oa]|reescrit[oa])\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*/i, '').trim();
     t = t.replace(/^["“]([\s\S]*)["”]$/, '$1').trim();
     t = t.replace(COLCHETES, '').trim();
-    const o = String(original == null ? '' : original).trim();
+    const o = comoTexto(original).trim();
     if (t.length < 8) return null;
     if (t.length > Math.max(MAX_MELHORADO, o.length * 8)) return null;
     if (normal(t) === normal(o)) return null;
@@ -89,13 +93,13 @@
 
   /** O que vai para a IA que responde: o original e, depois da marca, o melhorado. */
   function juntar(original, melhorado) {
-    const o = String(original == null ? '' : original);
-    return melhorado ? `${o}\n\n${MARCA}\n${String(melhorado)}` : o;
+    const o = comoTexto(original);
+    return comoTexto(melhorado) ? `${o}\n\n${MARCA}\n${comoTexto(melhorado)}` : o;
   }
 
   /** O contrário de juntar: o que a pessoa escreveu e o melhorado (vazio se não houve). */
   function separar(texto) {
-    const t = String(texto == null ? '' : texto);
+    const t = comoTexto(texto);
     const i = t.indexOf(`\n\n${MARCA}\n`);
     if (i < 0) return { original: t, melhorado: '' };
     return { original: t.slice(0, i), melhorado: t.slice(i + MARCA.length + 3) };

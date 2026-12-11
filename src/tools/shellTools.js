@@ -25,6 +25,29 @@ const prompt = require('../ui/prompt'); // pelo objeto: os testes trocam prompt.
 const { paraExibir } = require('../ui/textoSeguro');
 const sandbox = require('../sandbox');
 const emAndamento = require('../emAndamento');
+const { mascararSegredos } = require('../securityScan');
+
+// v0.84.0 (do ramo cyber-external-benchmarks): o comando não herda as credenciais do processo do agente (as chaves
+// do gemini-code, tokens do shell) nem as variáveis que injetam código na inicialização (NODE_OPTIONS, BASH_ENV,
+// LD_PRELOAD...). Um comando que precisa de uma chave a recebe do cofre, pelo parâmetro "segredos" (v0.75.0), com
+// a pessoa aprovando na hora. A sandbox (src/sandbox.js) já montava o ambiente dela sem o que parece segredo.
+const VARIAVEIS_SHELL_SENSIVEIS = /(?:API[_-]?KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH(?:ORIZATION)?|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|COOKIE|BEARER)/i;
+const VARIAVEIS_SHELL_DE_INICIALIZACAO = /^(?:NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|ZDOTDIR|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_.*|GIT_CONFIG_.*|PYTHONPATH|PYTHONHOME|PERL5OPT|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|NPM_CONFIG_USERCONFIG)$/i;
+// No Termux o LD_PRELOAD é o termux-exec, que faz os scripts "#!/usr/bin/env node" (npm, npx, node_modules/.bin)
+// rodarem no Android: sem ele, o "npm test" do run_shell falhava no celular. Só esse passa; qualquer outra biblioteca
+// injetada fica de fora. A mesma regra vale para o run_checks (src/tools/checkTools.js usa esta).
+const TERMUX_EXEC = /^\/data\/data\/com\.termux\/files\/usr\/lib\/libtermux-exec[\w.-]*\.so$/;
+const ehTermuxExec = (key, value) => key === 'LD_PRELOAD' && typeof value === 'string' && TERMUX_EXEC.test(value);
+
+function criarAmbienteShell(source = process.env) {
+  const env = {};
+  for (const [key, value] of Object.entries(source || {})) {
+    if (value === undefined || VARIAVEIS_SHELL_SENSIVEIS.test(key)) continue;
+    if (VARIAVEIS_SHELL_DE_INICIALIZACAO.test(key) && !ehTermuxExec(key, value)) continue;
+    env[key] = value;
+  }
+  return env;
+}
 
 // Achado num teste (set/2026): com confirmShell:false, o agente rodou um
 // "node -e ...fs.writeFileSync(configPath...)" via run_shell e reescreveu
@@ -173,7 +196,7 @@ function iniciarSegundoPlano(command, cwd, prep = null, segredos = null) {
   // v0.45.0: na sandbox, o bwrap é o líder do grupo; com --die-with-parent o comando morre junto com ele.
   const filho = prep
     ? spawn(prep.arquivo, prep.args, { env: comSegredos ? { ...prep.env, ...segredos.valores } : prep.env, detached: true, stdio: ['ignore', saida, saida, 'pipe'] })
-    : spawn(command, { shell: true, cwd: cwd || undefined, env: comSegredos ? { ...process.env, ...segredos.valores } : undefined, detached: process.platform !== 'win32', stdio: ['ignore', saida, saida] });
+    : spawn(command, { shell: true, cwd: cwd || undefined, env: { ...criarAmbienteShell(), ...(comSegredos ? segredos.valores : {}) }, detached: process.platform !== 'win32', stdio: ['ignore', saida, saida] });
   if (comSegredos) {
     const N = require('../site/publico/segredos-nucleo');
     const m = N.criarMascara(segredos.pares);
@@ -205,7 +228,7 @@ function ultimasLinhas(arquivo, n) {
     fs.closeSync(fd);
     const linhas = buf.toString('utf8').split('\n');
     if (linhas[linhas.length - 1] === '') linhas.pop();
-    return linhas.slice(-n).join('\n') || '(sem saída ainda)';
+    return mascararSegredos(require('../cofre').mascararSaida(linhas.slice(-n).join('\n') || '(sem saída ainda)'));
   } catch { return '(sem saída ainda)'; }
 }
 
@@ -218,7 +241,7 @@ function estadoDe(item, prefixo = '') {
 function statusSegundoPlano(args) {
   if (!args.id) {
     if (!segundoPlano.size) return 'Nenhum comando em segundo plano nesta sessão.';
-    return [...segundoPlano.values()].map((i) => `${i.id}: ${estadoDe(i)} há ${Math.round((Date.now() - i.inicio) / 1000)}s — ${i.command}`).join('\n');
+    return [...segundoPlano.values()].map((i) => `${i.id}: ${estadoDe(i)} há ${Math.round((Date.now() - i.inicio) / 1000)}s — ${mascararSegredos(i.command)}`).join('\n');
   }
   const item = segundoPlano.get(String(args.id));
   if (!item) return `Erro: não há comando em segundo plano com id "${args.id}". Chame shell_status sem id para listar.`;
@@ -226,7 +249,7 @@ function statusSegundoPlano(args) {
   const n = Math.min(400, Math.max(1, Math.floor(Number(args.linhas)) || 40));
   // o grupo pode morrer antes do evento 'exit' chegar: sem código ainda, é "encerrando", não "rodando"
   const estado = args.encerrar && (item.codigo === null || grupoVivo(item)) ? 'encerrando (sinal enviado)' : estadoDe(item, 'exit ');
-  return `${item.id}: ${estado} — ${item.command}\n--- últimas linhas ---\n${ultimasLinhas(item.log, n)}`;
+  return `${item.id}: ${estado} — ${mascararSegredos(item.command)}\n--- últimas linhas ---\n${ultimasLinhas(item.log, n)}`;
 }
 
 // Item 7 da revisão (set/2026): antes não dava pra escolher `cwd` (todo
@@ -240,7 +263,9 @@ function formatarResultado(err, stdout, stderr, timeoutMs) {
   const partes = [];
   if (stdout) partes.push(stdout);
   if (stderr) partes.push(`[stderr]\n${stderr}`);
-  const saida = partes.join('\n').trim() || '(sem saída)';
+  // v0.84.0 (do ramo): tokens com formato conhecido (ghp_, AKIA, Bearer...) saem mascarados da saída. Os valores do
+  // cofre vão antes, inteiros (cortado pelo formato, o valor já não seria achado e sobraria um pedaço dele).
+  const saida = mascararSegredos(require('../cofre').mascararSaida(partes.join('\n').trim() || '(sem saída)'));
   if (!err) return `${saida}\n[exit code 0]`;
   // v0.3.8: estouro do maxBuffer aparecia como "exit code ERR_CHILD_PROCESS_..."
   const motivo = err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
@@ -251,12 +276,21 @@ function formatarResultado(err, stdout, stderr, timeoutMs) {
   return `Erro ao executar (${motivo}):\n${saida}`;
 }
 
-function runCommand(command, { timeoutMs, maxBuffer, cwd, env }) {
+/**
+ * Roda o comando. `env` (padrão: o ambiente limpo de criarAmbienteShell). `sandbox: true` (v0.84.0, a interface do
+ * ramo cyber-external-benchmarks) roda pela sandbox do src/sandbox.js e falha fechado: sem sandbox, nada roda.
+ */
+async function runCommand(command, { timeoutMs, maxBuffer, cwd, env, sandbox: naSandbox = false, verificarSandbox = () => sandbox.verificar() } = {}) {
+  if (naSandbox) {
+    const info = await verificarSandbox();
+    if (!info || !info.ok) return `Execução bloqueada: sandbox obrigatório indisponível — ${info ? info.motivo : 'sem resposta'}; nenhum comando foi executado.`;
+    return rodarNaSandbox(sandbox.montar(command, { info, cfg: loadConfig(), cwd }), { timeoutMs, maxBuffer });
+  }
   return new Promise((resolve) => {
     let acompanhado = null; // v0.49.1: o Ctrl+C/"Parar" interrompe (src/emAndamento.js)
     const child = exec(
       command,
-      { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined, ...(env ? { env } : {}) },
+      { encoding: 'utf8', maxBuffer, timeout: timeoutMs, killSignal: 'SIGKILL', cwd: cwd || undefined, env: env || criarAmbienteShell() },
       (err, stdout, stderr) => {
         if (acompanhado) acompanhado.fim();
         resolve(acompanhado && acompanhado.interrompido() ? emAndamento.textoInterrompido(stdout, stderr) : formatarResultado(err, stdout, stderr, timeoutMs));
@@ -293,6 +327,9 @@ async function execute(name, args) {
   if (args.cwd && !require('fs').existsSync(args.cwd)) {
     return `Erro: diretório cwd não existe: ${args.cwd}`;
   }
+  // v0.84.0 (do ramo): o convidado não monta outra pasta (a HOME, outro projeto) como área do comando
+  const foraDoWorkspace = require('./protectedPaths').foraDoProjetoParaConvidado(args.cwd || process.cwd());
+  if (foraDoWorkspace) return `Execução bloqueada: ${foraDoWorkspace}`;
 
   // v0.75.0: segredos do cofre (src/cofre.js) no ambiente do comando. A IA só escolhe os NOMES; a pessoa aprova na hora
   // (sempre, nenhuma regra dispensa), e a saída volta com «segredo NOME» no lugar de cada valor.
@@ -370,7 +407,7 @@ async function execute(name, args) {
     timeoutMs: cfg.shellTimeoutMs,
     maxBuffer: 1024 * 1024 * 10,
     cwd: args.cwd,
-    ...(segredos ? { env: { ...process.env, ...segredos.valores } } : {}),
+    ...(segredos ? { env: { ...criarAmbienteShell(), ...segredos.valores } } : {}),
   }));
 }
 
@@ -404,4 +441,7 @@ function prepararSegredos(pedido) {
   return { pares, valores, mascara: N.criarMascara(pares), descricao };
 }
 
-module.exports = { declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO };
+module.exports = {
+  declarations, execute, touchesProtectedFile, isDestructiveCommand, MAX_SEGUNDO_PLANO, runCommand, ultimasLinhas,
+  criarAmbienteShell, VARIAVEIS_SHELL_SENSIVEIS, VARIAVEIS_SHELL_DE_INICIALIZACAO, TERMUX_EXEC,
+};

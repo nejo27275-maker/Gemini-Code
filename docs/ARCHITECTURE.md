@@ -45,7 +45,7 @@ documento é sobre como o código por trás disso está organizado.
 - **v0.46.0** — `src/saude.js` + `src/saudeCommands.js` (assistente de saúde: diário, faixas de
   referência, triagem de emergência por regras, remédios com lembrete, página para a consulta; guia
   `docs/SAUDE.md`), `src/compras.js` + `src/comprasCommands.js` (lista do mês e a ponte para o iFood),
-  `src/imagem.js` (gerar/editar/melhorar/descrever; ImageMagick ou Gemini), `src/video.js` (ffmpeg e Veo),
+  `src/imagem.js` (gerar/editar/melhorar/descrever e, desde a v0.94.0, aumentar; ImageMagick ou Gemini), `src/video.js` (ffmpeg; o vídeo com IA era o Veo e, desde a v0.84.0, é o Gemini Omni Flash, o 1.2 desde a v0.94.0),
   `src/camera.js` (Termux:API/webcam e vigia), `src/tvOtimizar.js` (diagnóstico e otimização da TV),
   `src/criador.js` (site/app PWA e o servidor local), `src/schemaGemini.js` (v0.45.1) e `src/abrir.js`
   (abrir arquivo/link e copiar). Ferramentas novas: `imagem` (sempre) e, sob demanda, `saude_*`,
@@ -268,6 +268,16 @@ documento é sobre como o código por trás disso está organizado.
 - **v0.64.0** — **`src/servicoRotinas.js`**: o serviço de rotinas um só por vez (a trava com o pid e a linha de
   comando), o `termux-wake-lock`, ligar em segundo plano (o botão da página), parar e o script do Termux:Boot. As
   automações ganham o JSON das APIs (`{{no.json.caminho}}`) e os modelos da previsão do tempo (Open-Meteo).
+- **v0.94.0** — a qualidade da mídia:
+  - **`src/modelosDeMidia.js`:** a tabela única dos modelos de mídia do Google (as fotos do Nano Banana, o vídeo Omni
+    1.2 e a música Lyria), com o que cada um aceita (tamanhos, proporções compridas, fundo transparente, níveis de
+    pensamento, ampliar) e o preço no plano pago. `planoDaImagem`, `planoDoVideo` e `planoDaMusica` trocam o que o
+    modelo não aceita pelo mais perto, com aviso; os `resumo*` dão o modelo, o tamanho e o preço para a pergunta;
+  - **`src/musica/lyria.js`:** o instrumental com IA (Lyria 3.5 ou Lyria 3 Clip), só instrumental, a chave só no
+    cabeçalho, o áudio conferido pelos bytes e gravado num arquivo novo em `musicas/`;
+  - **`src/model3dTrabalho.js`** e **`src/model3dPrevia.js`:** o worker com prazo que monta a cena 3D e desenha a
+    prévia (z-buffer no aparelho, quatro vistas); `src/model3d.js` ganhou formas, materiais e níveis de detalhe;
+  - a mixagem do sintetizador local (a sala e o limitador) em `src/site/publico/musica-nucleo.js`.
 - **`src/routineRunner.js`** — executor das rotinas: `http-check` e, desde a v0.44.0,
   `agente` (o agente roda sozinho; `src/ui/prompt.js` responde "não" a toda confirmação); também `adb`, `lembrete`,
   `rede` e, desde a v0.63.0, `fluxo` (uma automação por nós).
@@ -281,6 +291,9 @@ documento é sobre como o código por trás disso está organizado.
 - **`src/config.js`** / **`config-manager.js`** — leitura/escrita da
   configuração do usuário (chave de API, modelo padrão, etc.), guardada em
   `~/.gemini-code/`.
+- **Confiança no projeto** (`src/trust.js`) — instruções, comandos, conhecimento e subagentes
+  do repositório só são carregados após confiança explícita; em modos não interativos, sem decisão,
+  o padrão é ignorar esse conteúdo.
 
 ## Ferramentas (`src/tools/`)
 
@@ -299,9 +312,12 @@ o loop do agente:
   a readline compartilhada (`src/ui/prompt.js`).
 - `searchTools.js` — busca (web e/ou local, conforme configurado).
 - `designTools.js` / `mediaTools.js` — geração de slides/documentos/imagem
-  e a estrutura para vídeo (Veo) e áudio (Lyria).
+  e o vídeo (Gemini Omni Flash desde a v0.84.0, o 1.2 desde a v0.94.0; antes, o Veo). O instrumental com a Lyria
+  (v0.94.0) é a ação `instrumental` de `musicaTools.js`, com `src/musica/lyria.js`.
 - `mcpClient.js` — conecta a servidores MCP externos (`mcp.example.json`) e
-  expõe as ferramentas deles ao agente do mesmo jeito que as nativas.
+  expõe as ferramentas deles ao agente do mesmo jeito que as nativas. Processos MCP stdio
+  recebem apenas uma allowlist de variáveis básicas (PATH/HOME/temporários/locale); tokens e
+  variáveis extras só são passados quando configurados explicitamente em `mcp.json`.
 - `index.js` — agrega tudo isso na lista de tools que `src/agent.js` passa
   pro Gemini.
 

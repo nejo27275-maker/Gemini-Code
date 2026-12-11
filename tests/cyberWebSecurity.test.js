@@ -27,9 +27,9 @@ test('Cyber: normaliza domínios e rejeita credenciais, localhost e endereços I
   assert.equal(cyber.parseDomain('HTTPS://Example.COM/path?q=1'), 'example.com');
   assert.equal(cyber.parseDomain('sub.example.com:443'), 'sub.example.com');
   assert.throws(() => cyber.parseDomain('https://usuario:senha@example.com'), /Domínio inválido/);
-  assert.throws(() => cyber.parseDomain('localhost'), /Domínio público válido/);
-  assert.throws(() => cyber.parseDomain('intranet.local'), /Domínio público válido/);
-  assert.throws(() => cyber.parseDomain('192.168.1.10'), /Domínio público válido/);
+  assert.throws(() => cyber.parseDomain('localhost'), /domínio público válido/i);
+  assert.throws(() => cyber.parseDomain('intranet.local'), /domínio público válido/i);
+  assert.throws(() => cyber.parseDomain('192.168.1.10'), /domínio público válido/i);
 });
 
 test('Cyber: evidências aceitam apenas HTTPS sem credenciais', () => {
@@ -39,6 +39,9 @@ test('Cyber: evidências aceitam apenas HTTPS sem credenciais', () => {
   assert.throws(() => cyber.parseEvidence([{ label: 'Inseguro', url: 'http://example.com' }]), /HTTPS/);
   assert.throws(() => cyber.parseEvidence([{ label: 'Credenciais', url: 'https://u:p@example.com' }]), /HTTPS/);
   assert.throws(() => cyber.parseEvidence([{ label: 'x'.repeat(501), url: 'https://example.com' }]), /muito longo/);
+  assert.throws(() => cyber.parseEvidence([{ label: 'x'.repeat(121), url: 'https://example.com' }]), /muito longo/);
+  assert.equal(cyber.parseEvidence([{ label: 'x'.repeat(120), url: 'https://example.com' }])[0].label.length, 120);
+  assert.throws(() => cyber.parseEvidence([{ label: 'longo', url: 'https://example.com/' + 'x'.repeat(500) }]), /muito longo/);
   assert.throws(() => cyber.parseEvidence(Array.from({ length: 9 }, (_, i) => ({ label: String(i) }))), /no máximo 8/);
 });
 
@@ -72,7 +75,7 @@ test('Cyber: trilha de auditoria encadeia eventos e detecta alteração posterio
   assert.equal(cyber.verificarTrilha(caso.auditTrail), 'verified');
   caso.auditTrail[0].details.domain = 'alterado.example';
   assert.equal(cyber.verificarTrilha(caso.auditTrail), 'invalid');
-  assert.throws(() => cyber.registrarEvento(caso, 'case_updated', {}), /foi alterada/);
+  assert.throws(() => cyber.registrarEvento(caso, 'case_updated', {}), /removida ou alterada/);
 });
 
 test('Cyber: trilhas antigas são identificadas antes de receber novos eventos', () => {

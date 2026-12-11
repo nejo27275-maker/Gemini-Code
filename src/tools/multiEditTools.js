@@ -102,7 +102,10 @@ function carregar(p) {
   try {
     st = fs.statSync(p);
   } catch (err) {
-    return { erro: err.code === 'ENOENT' ? 'arquivo não existe (só dá para editar arquivos que existem; use write_file para criar).' : `não deu para acessar o arquivo (${err.code || err.message}).` };
+    if (err.code === 'ENOENT') return { erro: 'arquivo não existe (só dá para editar arquivos que existem; use write_file para criar).' };
+    // v0.92.0: o motivo em português, como na gravação (o código sozinho, "ENAMETOOLONG", não dizia o que fazer)
+    const motivo = { ENAMETOOLONG: 'o caminho é comprido demais', ENOTDIR: 'uma parte do caminho é um arquivo, não uma pasta', EACCES: 'sem permissão para ler esse arquivo', EPERM: 'sem permissão para ler esse arquivo', ELOOP: 'o caminho dá voltas (link que aponta para si mesmo)' }[err.code];
+    return { erro: motivo ? `não deu para acessar o arquivo: ${motivo} (${err.code}).` : `não deu para acessar o arquivo (${err.code || err.message}).` };
   }
   if (st.isDirectory()) return { erro: 'é um diretório, não um arquivo.' };
   if (!st.isFile()) return { erro: 'não é um arquivo regular.' };
@@ -171,13 +174,14 @@ async function editar(edits, { unica = false } = {}) {
     const p = edits[i].path;
     let arq = porCaminho.get(p);
     if (!arq) {
-      // Segredo primeiro: editar exige LER o arquivo, e esses nem leitura podem ter.
+      // O .git primeiro (v0.84.0: o config dele agora também é segredo), para a mensagem dizer o motivo certo;
+      // depois o segredo: editar exige LER o arquivo, e esses nem leitura podem ter.
+      if (arquivoQueRodaNoGit(p)) return unica ? MSG_GIT : `${MSG_GIT} Recusado na ${rotulo(i)}; nada foi gravado.`;
       if (isSecret(p)) return unica ? MSG_SEGREDO : `${MSG_SEGREDO} Recusado na ${rotulo(i)}; nada foi gravado.`;
       if (isProtected(p)) {
         const msg = 'este arquivo (ou o destino deste link) é configuração protegida do próprio gemini-code (config, MCP, hooks, token ou agente pessoal) e não pode ser editado diretamente.';
         return unica ? `Bloqueado: ${msg}` : `Bloqueado: ${rotulo(i)}: ${msg} Nada foi gravado.`;
       }
-      if (arquivoQueRodaNoGit(p)) return unica ? MSG_GIT : `${MSG_GIT} Recusado na ${rotulo(i)}; nada foi gravado.`;
       const r = carregar(p);
       if (r.erro) return erro(i, r.erro);
       arq = porChave.get(r.arquivo.chave);

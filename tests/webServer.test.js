@@ -5,10 +5,24 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
+const http = require('node:http');
 const { createSessionStore } = require('../src/sessions');
 const { createWebServer } = require('../src/webServer');
 
 const TEST_WEB_PASSWORD = 'test-secret-for-unit-tests-32-chars';
+
+/** Um pedido com o Host que quisermos: o fetch do Node ignora o cabeçalho Host (manda sempre o do endereço). */
+function pedirComHost(base, caminho, host) {
+  const { port } = new URL(base);
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: caminho, method: 'GET', headers: { host } }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
 
 async function start(options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-web-'));
@@ -239,10 +253,8 @@ test('chat web valida o Host contra DNS rebinding e hosts remotos explicitamente
   );
   const env = await start();
   t.after(env.close);
-  const response = await fetch(env.base + '/healthz', {
-    headers: { host: 'attacker.example' },
-  });
-  assert.equal(response.status, 421);
+  assert.equal(await pedirComHost(env.base, '/healthz', 'attacker.example'), 421, 'outro Host (DNS rebinding)');
+  assert.equal(await pedirComHost(env.base, '/healthz', '127.0.0.1:' + new URL(env.base).port), 200, 'o próprio endereço passa');
 });
 
 test('chat web aplica limite geral da API e limite separado para mensagens', async (t) => {

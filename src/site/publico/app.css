@@ -116,6 +116,9 @@ a.chip { text-decoration: none; display: inline-block; } /* v0.53.0: "Chat" é u
 .resposta .md-tabela { margin: 0 0 0.6em; overflow-x: auto; }
 .resposta table { border-collapse: collapse; width: 100%; font-size: 14px; }
 .resposta th, .resposta td { border: 1px solid var(--borda); padding: 5px 8px; text-align: left; }
+/* v0.89.0: uma palavra da tabela não quebra no meio (a tabela larga rola de lado, como no chat) */
+.resposta th, .resposta td { overflow-wrap: normal; }
+.resposta th { white-space: nowrap; }
 .resposta .md-centro { text-align: center; }
 .resposta .md-direita { text-align: right; }
 .alerta {

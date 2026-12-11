@@ -1,0 +1,63 @@
+# Configuração do Gitleaks (o job "Gitleaks secret scan" de .github/workflows/security.yml lê este arquivo).
+# Vale TODAS as regras padrão do Gitleaks. As exceções são estreitas: só a regra generic-api-key, cada uma presa a
+# UM arquivo de teste e a valores exatos (condition = "AND": o caminho E o valor). Qualquer outro segredo, nesses
+# arquivos ou em outro, continua sendo acusado. Os valores abaixo são dados de teste inventados ou o exemplo
+# público de uma documentação; nenhum é credencial de alguém.
+# Não troque por um [allowlist] global: até a 8.24 o global ignora o "condition" e vira OU (o arquivo inteiro e
+# esses valores em qualquer arquivo passariam). tests/gitleaksConfig.test.js confere a forma deste arquivo.
+# Um valor que só existe no histórico (o arquivo de hoje já não o tem) leva "histórico: <commit>" na linha.
+# O prefixo opcional _branch_archive/<ramo>/ cobre o MESMO arquivo nas cópias de outros ramos que a main guardou
+# (commits f1733fd e 8c07db7): a varredura semanal lê o histórico inteiro, e essas cópias continuam nele.
+title = "Gemini Code"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Exemplo público da documentação do OAuth 1.0a do X (Creating a signature): o teste confere que a assinatura sai igual à da documentação."
+condition = "AND"
+paths = ['''^(?:_branch_archive/[^/]+/)?tests/redes\.test\.js$''']
+regexes = [
+  '''^xvz1evFS4wEEPTGEFPHBog$''', # auditoria-defensiva: ignorar (exemplo público da documentação do OAuth do X)
+  '''^kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgmZeNu2VS4cg$''', # auditoria-defensiva: ignorar (exemplo público da documentação do OAuth do X)
+  '''^370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb$''', # auditoria-defensiva: ignorar (exemplo público da documentação do OAuth do X)
+  '''^kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw$''', # auditoria-defensiva: ignorar (exemplo público da documentação do OAuth do X)
+  '''^LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE$''', # auditoria-defensiva: ignorar (exemplo público da documentação do OAuth do X)
+]
+
+[[rules.allowlists]]
+description = "Chave falsa do teste da v0.38 (o próprio valor diz falso)."
+condition = "AND"
+paths = ['''^(?:_branch_archive/[^/]+/)?tests/v038\.test\.js$''']
+regexes = [
+  '''^AIzaSECRET-falso-v0310$''',
+  '''^AIzaSECRET-v0310$''', # histórico: 2b9e08057a710db11a745cb6690ade5bf6768a99
+]
+
+[[rules.allowlists]]
+description = "Valores inventados para conferir a troca de uma chave já guardada no cofre."
+condition = "AND"
+paths = ['''^(?:_branch_archive/[^/]+/)?tests/todasAsChaves\.test\.js$''']
+regexes = [
+  '''^valor-antigo-123456$''',
+  '''^valor-novo-654321$''',
+]
+
+[[rules.allowlists]]
+description = "Id de arquivo do Drive inventado (o teste confere o que acontece com um arquivo que não existe)."
+condition = "AND"
+paths = ['''^(?:_branch_archive/[^/]+/)?tests/googleDrive\.test\.js$''']
+regexes = [
+  '''^1NaoExisteAbCdEfGh$''',
+]
+
+[[rules.allowlists]]
+description = "Chave inventada que o teste do auditor defensivo usava antes (só no histórico)."
+condition = "AND"
+paths = ['''^(?:_branch_archive/[^/]+/)?tests/defensiveAudit\.test\.js$''']
+regexes = [
+  '''^ABCDEF0123456789abcdef$''', # histórico: 0aabc886ae320a25b081ba226888776ef5de3f59
+]

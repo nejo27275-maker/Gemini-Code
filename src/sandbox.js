@@ -268,17 +268,27 @@ function caminhosEscondidos({ home = homeUsuario(), homeDir, protegidos = [] } =
 }
 
 /**
- * Localiza config/config.worktree dos repositórios de cada área gravável.
- * Esses arquivos ficam ocultos na sandbox: podem conter tokens em URLs e
- * também opções do Git capazes de executar programas em operações futuras.
+ * O que esconder dentro das áreas graváveis (um passeio só, sem seguir links, até MAX_ENTRADAS_AREAS entradas):
+ *  - config/config.worktree dos repositórios (também os de worktree e submódulo, pelo "gitdir:"): podem conter tokens
+ *    em URLs e opções do Git capazes de executar programas em operações futuras (do main);
+ *  - v0.84.0 (do ramo cyber-external-benchmarks): arquivos e pastas com nome de segredo (.env, chave privada, .ssh,
+ *    .npmrc, as credenciais do Git...: isSecretName) e os hard links para esses arquivos, mesmo com outro nome. O comando
+ *    na sandbox volta para a IA: sem isto, um "cat .env" isolado mostrava a chave que o read_file esconde.
+ * Os .env de exemplo continuam visíveis (só têm os nomes). Um projeto grande demais para o passeio vira um aviso.
  */
-function configsGitEscondidas(gravaveis = []) {
-  const encontrados = new Set();
-  const ignorar = new Set(['node_modules', '.cache', 'dist', 'build', 'coverage', '_branch_archive']);
+const MAX_ENTRADAS_AREAS = 20000;
+function escondidosNasAreas(gravaveis = []) {
+  const { isSecretName } = require('./tools/protectedPaths');
+  const encontrados = new Map(); // caminho -> pasta?
+  // pastas grandes que não guardam as chaves do projeto (dependências, caches, ambientes do Python)
+  const ignorar = new Set(['node_modules', '.cache', 'dist', 'build', 'coverage', '_branch_archive', '.venv', 'venv', '__pycache__', '.tox', '.mypy_cache', '.pytest_cache', '.next', '.gradle']);
   const pendentes = [...gravaveis];
   const visitados = new Set();
+  const inodesSecretos = new Set();
+  const arquivos = []; // { caminho, chave } dos arquivos comuns, para achar os hard links depois
   let contagem = 0;
-  const maxEntradas = 20000;
+  let cortado = false;
+  const esconder = (caminho, pasta) => { if (!encontrados.has(caminho)) encontrados.set(caminho, pasta); };
 
   function inspecionarMarcador(marcador) {
     let gitDir = null;
@@ -304,12 +314,12 @@ function configsGitEscondidas(gravaveis = []) {
       try {
         const stat = fs.lstatSync(candidato);
         if (!stat.isFile() && !stat.isSymbolicLink()) continue;
-        encontrados.add(real(candidato) || candidato);
+        esconder(real(candidato) || candidato, false);
       } catch { /* arquivo ausente é normal */ }
     }
   }
 
-  while (pendentes.length && contagem < maxEntradas) {
+  while (pendentes.length) {
     const diretorio = pendentes.pop();
     const caminho = real(diretorio) || path.resolve(diretorio);
     if (visitados.has(caminho)) continue;
@@ -318,17 +328,43 @@ function configsGitEscondidas(gravaveis = []) {
     try { entradas = fs.readdirSync(caminho, { withFileTypes: true }); }
     catch { continue; }
     for (const entrada of entradas) {
-      if (++contagem > maxEntradas) break;
+      if (++contagem > MAX_ENTRADAS_AREAS) { cortado = true; break; }
       const absoluto = path.join(caminho, entrada.name);
       if (entrada.name === '.git') {
         inspecionarMarcador(absoluto);
-      } else if (entrada.isDirectory() && !entrada.isSymbolicLink() && !ignorar.has(entrada.name)) {
-        pendentes.push(absoluto);
+        continue;
+      }
+      if (entrada.isSymbolicLink()) {
+        // o link não é seguido; um link com nome de segredo (ou para um segredo) fica vazio
+        const alvo = real(absoluto);
+        if (isSecretName(entrada.name) || (alvo && isSecretName(path.basename(alvo)))) esconder(absoluto, false);
+        continue;
+      }
+      if (entrada.isDirectory()) {
+        // uma pasta ".env" é quase sempre o ambiente do Python (venv), não um arquivo de chaves: nem esconde nem desce
+        if (/^\.env/i.test(entrada.name)) continue;
+        if (isSecretName(entrada.name)) esconder(absoluto, true);
+        else if (!ignorar.has(entrada.name)) pendentes.push(absoluto);
+        continue;
+      }
+      if (!entrada.isFile()) continue;
+      let st;
+      try { st = fs.lstatSync(absoluto); } catch { continue; }
+      const chave = st.ino ? `${st.dev}:${st.ino}` : null;
+      if (isSecretName(entrada.name)) {
+        esconder(absoluto, false);
+        if (chave) inodesSecretos.add(chave);
+      } else if (chave && st.nlink > 1) {
+        arquivos.push({ caminho: absoluto, chave });
       }
     }
+    if (cortado) break;
   }
+  for (const a of arquivos) if (inodesSecretos.has(a.chave)) esconder(a.caminho, false);
 
-  return [...encontrados].map((caminho) => ({ caminho, pasta: false }));
+  const lista = [...encontrados].map(([c, pasta]) => ({ caminho: c, pasta }));
+  if (cortado) lista.cortado = true;
+  return lista;
 }
 
 function ambiente(env = process.env) {
@@ -355,7 +391,11 @@ function resumo({ cfg = {}, projeto = process.cwd(), home = homeUsuario() } = {}
   const { gravaveis, avisos } = areasGravaveis({
     projeto, extras: cfg.pastasGravaveis, home, escondidos: escondidos.map((e) => e.caminho),
   });
-  escondidos.push(...configsGitEscondidas(gravaveis));
+  const nasAreas = escondidosNasAreas(gravaveis);
+  for (const e of nasAreas) if (!escondidos.some((x) => dentro(e.caminho, x.caminho))) escondidos.push(e);
+  if (nasAreas.cortado) {
+    avisos.push(`a pasta tem mais de ${MAX_ENTRADAS_AREAS} arquivos: .env e chaves em pastas mais fundas podem ficar visíveis`);
+  }
   return { rede: cfg.shellSandboxRede === true, escondidos, gravaveis, avisos };
 }
 
@@ -517,5 +557,5 @@ function descrever({ gravaveis = [], rede = false } = {}) {
 
 module.exports = {
   MODOS, CREDENCIAIS_HOME, LOCAIS_BWRAP, modoDe, filtroSeccomp, acharBwrap, acharProgramaConfiavel, areasDoModelo, verificar, limparCache, flagsIsolamento,
-  areasGravaveis, caminhosEscondidos, configsGitEscondidas, ambiente, resumo, montar, rodar, descrever, matarDescendentes, matarSandbox,
+  areasGravaveis, caminhosEscondidos, escondidosNasAreas, MAX_ENTRADAS_AREAS, ambiente, resumo, montar, rodar, descrever, matarDescendentes, matarSandbox,
 };

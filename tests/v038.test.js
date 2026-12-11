@@ -188,7 +188,7 @@ test('backups no mesmo milissegundo não se sobrescrevem e a ordem continua cron
 test('saveConfig não vaza a apiKey destrancada nem congela os padrões em disco', () => {
   const config = require('../src/config');
   const security = require('../src/security');
-  config.saveConfig({ apiKey: 'AIzaSECRET-v0310' });
+  config.saveConfig({ apiKey: 'AIzaSECRET-falso-v0310' });
   security.lock('senha-dono');
   assert.ok(security.unlock('senha-dono'));
   security.setGuestPassphrase('senha-dono', 'senha-convidado');
@@ -196,7 +196,7 @@ test('saveConfig não vaza a apiKey destrancada nem congela os padrões em disco
   assert.ok(!emDisco.apiKey, 'a chave não pode voltar para o disco em texto puro');
   assert.ok(emDisco.apiKeyLocked);
   assert.equal('model' in emDisco, false, 'padrões não devem ser congelados no arquivo');
-  assert.equal(config.loadConfig().apiKey, 'AIzaSECRET-v0310', 'a sessão destrancada continua funcionando');
+  assert.equal(config.loadConfig().apiKey, 'AIzaSECRET-falso-v0310', 'a sessão destrancada continua funcionando');
   security.clearSession();
 });
 

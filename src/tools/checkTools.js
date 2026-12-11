@@ -10,23 +10,90 @@
 // Detecção deliberadamente simples (só olha arquivos marcadores no cwd) —
 // não tenta adivinhar frameworks exóticos. Sem marcador conhecido, devolve
 // uma mensagem dizendo isso, em vez de inventar um comando.
+//
+// v0.84.0 (junção com o ramo cyber-external-benchmarks): cada comando é uma lista fixa (programa + argumentos,
+// execFile sem shell); fora da sandbox ele roda com um ambiente limpo (só PATH, idioma e terminal, uma pasta pessoal
+// temporária e CI=true: os scripts do projeto não herdam tokens nem o ~/.npmrc da pessoa); a saída mascara tokens
+// conhecidos; a aprovação vale por pasta; e, sem ninguém aprovando e sem sandbox, só roda em projeto confiado. A
+// sandbox é a do src/sandbox.js (a mesma do run_shell), que agora também esconde os .env e as chaves do projeto.
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 const { loadConfig } = require('../config');
 const prompt = require('../ui/prompt'); // pelo objeto: os testes trocam prompt.ask
 const { paraExibir } = require('../ui/textoSeguro');
 const sandbox = require('../sandbox');
 const emAndamento = require('../emAndamento');
+const { mascararSegredos } = require('../securityScan');
 
 const TIMEOUT_MS = 120000;
 const MAX_BUFFER = 1024 * 1024 * 10;
 
+// Scripts de teste pertencem ao projeto e podem ser arbitrários: o ambiente é montado por lista, não herdado.
+const VARIAVEIS_TESTE_PERMITIDAS = [
+  'PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATHEXT',
+  'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM',
+  // Termux: o "pkg" e os scripts dele precisam do PREFIX; o Android, destas duas
+  'PREFIX', 'ANDROID_DATA', 'ANDROID_ROOT',
+];
+// No Termux o LD_PRELOAD é o termux-exec, que faz os scripts "#!/usr/bin/env node" (node_modules/.bin) rodarem no
+// Android. Só esse passa; qualquer outra biblioteca injetada fica de fora. Uma regra só, a do run_shell.
+const { TERMUX_EXEC } = require('./shellTools');
+
+function criarAmbienteDeTeste(origem = process.env) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-checks-'));
+  const env = {};
+  for (const key of VARIAVEIS_TESTE_PERMITIDAS) {
+    if (origem[key] !== undefined) env[key] = origem[key];
+  }
+  if (typeof origem.LD_PRELOAD === 'string' && TERMUX_EXEC.test(origem.LD_PRELOAD)) env.LD_PRELOAD = origem.LD_PRELOAD;
+  env.HOME = home;
+  env.USERPROFILE = home;
+  env.TMPDIR = os.tmpdir();
+  env.TMP = os.tmpdir();
+  env.TEMP = os.tmpdir();
+  env.APPDATA = path.join(home, 'AppData', 'Roaming');
+  env.LOCALAPPDATA = path.join(home, 'AppData', 'Local');
+  fs.mkdirSync(env.APPDATA, { recursive: true });
+  fs.mkdirSync(env.LOCALAPPDATA, { recursive: true });
+  // CI=true evita o modo watch (jest/vitest/react-scripts) que ficava pendurado até o timeout.
+  env.CI = 'true';
+
+  let encerrado = false;
+  return {
+    env,
+    cleanup() {
+      if (encerrado) return;
+      encerrado = true;
+      try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* limpeza best-effort */ }
+    },
+  };
+}
+
+function localizarExecutavel(nome, searchPath = process.env.PATH || '') {
+  if (typeof nome !== 'string' || !nome) return null;
+  const candidatos = path.isAbsolute(nome)
+    ? [nome]
+    : searchPath.split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, nome));
+  for (const candidato of candidatos) {
+    try {
+      if (fs.statSync(candidato).isFile()) {
+        if (process.platform !== 'win32') fs.accessSync(candidato, fs.constants.X_OK);
+        return fs.realpathSync(candidato);
+      }
+    } catch { /* tenta o próximo diretório */ }
+  }
+  return null;
+}
+
+const npm = () => (process.platform === 'win32' ? 'npm.cmd' : 'npm');
 
 // Ordem importa: primeiro achado vence. Cada entrada roda só se o arquivo
-// marcador existir no cwd.
+// marcador existir no cwd. `cmd` é o texto mostrado na pergunta e o que a sandbox roda; `bin` + `args`, o que roda
+// fora dela (sem shell).
 function detectarComandos(cwd) {
   const tem = (nome) => fs.existsSync(path.join(cwd, nome));
   const comandos = [];
@@ -38,19 +105,19 @@ function detectarComandos(cwd) {
       // v0.3.7: o `npm init` gera "test": "echo \"Error: no test specified\" && exit 1".
       // Rodar isso sempre "falhava" e mandava o agente atrás de um erro
       // que não existe — script de teste de mentira não conta.
-      if (scripts.test && !/no test specified/i.test(scripts.test)) comandos.push({ label: 'npm test', cmd: 'npm test' });
-      if (scripts.lint) comandos.push({ label: 'npm run lint', cmd: 'npm run lint' });
+      if (scripts.test && !/no test specified/i.test(scripts.test)) comandos.push({ label: 'npm test', cmd: 'npm test', bin: npm(), args: ['test'] });
+      if (scripts.lint) comandos.push({ label: 'npm run lint', cmd: 'npm run lint', bin: npm(), args: ['run', 'lint'] });
     } catch { /* package.json inválido: ignora este marcador */ }
   }
   if (tem('pytest.ini') || tem('pyproject.toml') || tem('setup.py') || tem('requirements.txt')) {
-    comandos.push({ label: 'pytest', cmd: 'python3 -m pytest -q' });
+    comandos.push({ label: 'pytest', cmd: 'python3 -m pytest -q', bin: process.platform === 'win32' ? 'python' : 'python3', args: ['-m', 'pytest', '-q'] });
   }
   // v0.3.8: sem alvo "test" o make falha com "No rule to make target" — o mesmo
   // tipo de falso alarme que a v0.3.7 corrigiu no npm/pytest.
   if (tem('Makefile')) {
     try {
       if (/^test\s*:/m.test(fs.readFileSync(path.join(cwd, 'Makefile'), 'utf8'))) {
-        comandos.push({ label: 'make test', cmd: 'make test' });
+        comandos.push({ label: 'make test', cmd: 'make test', bin: 'make', args: ['test'] });
       }
     } catch { /* Makefile ilegível: ignora */ }
   }
@@ -58,22 +125,75 @@ function detectarComandos(cwd) {
   return comandos;
 }
 
-// v0.45.1: com `prep` (src/sandbox.js), roda pelo bwrap; sem, como sempre. `timeoutMs`: o maior entre 2 min e o
-// shellTimeoutMs do config (suíte grande passava dos 2 min fixos e era morta no meio).
-function rodar(cmd, cwd, { prep = null, timeoutMs = TIMEOUT_MS } = {}) {
+// Em POSIX, execFile usa shell:false; no Windows, só .cmd/.bat fixos passam pelo cmd.exe (o Windows não os executa
+// direto). bin e args vêm só das constantes do detector acima.
+function executarArquivo(bin, args, options, callback) {
+  if (process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(bin)) {
+    const comspec = process.env.ComSpec || 'cmd.exe';
+    return execFile(comspec, ['/d', '/s', '/c', [bin, ...args].join(' ')], options, callback);
+  }
+  return execFile(bin, args, { ...options, shell: false }, callback);
+}
+
+// o texto que a sandbox roda (sh -c): os argumentos entre aspas simples, nada interpretado
+const aspas = (a) => `'${String(a).replace(/'/g, "'\\''")}'`;
+const textoDoComando = (c) => c.cmd || [c.bin, ...c.args].map(aspas).join(' ');
+
+const valido = (c) => Boolean(c) && typeof c.bin === 'string' && Boolean(c.bin)
+  && Array.isArray(c.args) && c.args.every((a) => typeof a === 'string');
+
+/**
+ * Roda um comando do detector. Com `prep` (src/sandbox.js), pelo bwrap; com `sandbox: true` e sem `prep`, confere a
+ * sandbox antes e falha fechado (nada do projeto começa sem ela); sem nenhum dos dois, direto, com o ambiente limpo.
+ * v0.45.1: `timeoutMs` é o maior entre 2 min e o shellTimeoutMs do config (suíte grande passava dos 2 min fixos).
+ * @returns {Promise<{ok, ignorado, saida, motivo, sandboxed, sandboxState, interrompido?}>}
+ */
+async function rodar(comando, cwd, { prep = null, timeoutMs = TIMEOUT_MS, sandbox: exigirSandbox = false, verificarSandbox = () => sandbox.verificar(), cfg } = {}) {
+  if (!valido(comando)) {
+    return { ok: false, ignorado: null, saida: 'Comando interno inválido: esperado executável e lista de argumentos.', motivo: 'comando rejeitado', sandboxed: false, sandboxState: 'none' };
+  }
+  if (exigirSandbox && !prep) {
+    const info = await verificarSandbox();
+    if (!info || !info.ok) {
+      return {
+        ok: false, ignorado: null, sandboxed: false, sandboxState: 'failed', motivo: 'sandbox indisponível',
+        saida: `Execução bloqueada: sandbox obrigatório indisponível (${info ? info.motivo : 'sem resposta'}); nenhum comando do projeto foi iniciado.`,
+      };
+    }
+    let config = cfg;
+    if (!config) { try { config = loadConfig() || {}; } catch { config = {}; } }
+    prep = sandbox.montar(textoDoComando(comando), { info, cfg: config, cwd, env: { ...process.env, CI: 'true' } });
+  }
+
+  let ambiente = null;
+  let binario = null;
+  if (!prep) {
+    try { ambiente = criarAmbienteDeTeste(); } catch (error) {
+      return { ok: false, ignorado: null, saida: `Não foi possível criar o ambiente temporário para os testes: ${error.message}`, motivo: 'falha ao preparar ambiente temporário', sandboxed: false, sandboxState: 'none' };
+    }
+    binario = localizarExecutavel(comando.bin, ambiente.env.PATH);
+    if (!binario) {
+      ambiente.cleanup();
+      return { ok: false, ignorado: null, saida: `Executável não encontrado no PATH: ${comando.bin} (o programa não está instalado?)`, motivo: 'programa não encontrado', sandboxed: false, sandboxState: 'none' };
+    }
+  }
+
   return new Promise((resolve) => {
     let acompanhado = null; // v0.49.1: o Ctrl+C/"Parar" interrompe (src/emAndamento.js)
     const tratar = (err, stdout, stderr) => {
       if (acompanhado) acompanhado.fim();
+      if (ambiente) ambiente.cleanup();
+      const sandboxed = Boolean(prep);
       if (acompanhado && acompanhado.interrompido()) {
-        return resolve({ ok: false, ignorado: null, interrompido: true, saida: emAndamento.textoInterrompido(stdout, stderr), motivo: 'interrompido pelo usuário' });
+        return resolve({ ok: false, ignorado: null, interrompido: true, saida: mascararSegredos(require('../cofre').mascararSaida(emAndamento.textoInterrompido(stdout, stderr))), motivo: 'interrompido pelo usuário', sandboxed, sandboxState: sandboxed ? 'active' : 'none' });
       }
-      const saida = [stdout, stderr].filter(Boolean).join('\n').trim() || '(sem saída)';
+      // os valores do cofre inteiros antes dos tokens pelo formato (cortado pelo formato, o valor já não seria achado)
+      const saida = mascararSegredos(require('../cofre').mascararSaida([stdout, stderr].filter(Boolean).join('\n').trim() || '(sem saída)'));
       // v0.3.7: nem todo exit code != 0 é falha do código do usuário.
       //  - pytest sai com 5 quando não encontrou nenhum teste;
       //  - "No module named pytest" = ferramenta não instalada, não teste quebrado.
       let ignorado = null;
-      if (err && /pytest/.test(cmd)) {
+      if (err && comando.label === 'pytest') {
         if (err.code === 5) ignorado = 'nenhum teste encontrado';
         else if (/No module named pytest/i.test(saida)) ignorado = 'pytest não está instalado (pip install pytest)';
       }
@@ -81,6 +201,8 @@ function rodar(cmd, cwd, { prep = null, timeoutMs = TIMEOUT_MS } = {}) {
         ok: !err || !!ignorado,
         ignorado,
         saida,
+        sandboxed,
+        sandboxState: sandboxed ? 'active' : 'none',
         motivo: err ? (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'saída grande demais' : err.killed ? 'timeout' : `exit code ${err.code ?? '?'}`) : null,
       });
     };
@@ -89,9 +211,15 @@ function rodar(cmd, cwd, { prep = null, timeoutMs = TIMEOUT_MS } = {}) {
       sandbox.rodar(prep, { timeoutMs, maxBuffer: MAX_BUFFER, aoComecar }).then(({ err, stdout, stderr }) => tratar(err, stdout, stderr));
       return;
     }
-    // CI=true evita o modo watch (jest/vitest/react-scripts) que ficava pendurado até o timeout.
-    const filho = exec(cmd, { cwd, timeout: timeoutMs, maxBuffer: MAX_BUFFER, killSignal: 'SIGKILL', env: { ...process.env, CI: 'true' } }, tratar);
-    acompanhado = emAndamento.acompanhar(filho);
+    try {
+      const filho = executarArquivo(binario, comando.args, {
+        cwd, timeout: timeoutMs, maxBuffer: MAX_BUFFER, killSignal: 'SIGKILL', windowsHide: true, env: ambiente.env, encoding: 'utf8',
+      }, tratar);
+      acompanhado = emAndamento.acompanhar(filho);
+    } catch (error) {
+      ambiente.cleanup();
+      resolve({ ok: false, ignorado: null, saida: mascararSegredos(error.message), motivo: 'falha ao iniciar verificação', sandboxed: false, sandboxState: 'none' });
+    }
   });
 }
 
@@ -107,6 +235,11 @@ const declarations = [
       type: 'object',
       properties: {
         cwd: { type: 'string', description: 'Diretório do projeto a verificar (padrão: diretório atual)' },
+        sandbox: {
+          type: 'boolean',
+          description: 'true: roda só isolado (sem rede, gravando só no projeto, sem os .env e as chaves); sem a sandbox ' +
+            'aqui, não roda. Use para código não confiável ou recém-importado.',
+        },
       },
     },
   },
@@ -116,29 +249,54 @@ const declarations = [
 // package.json que o próprio modelo pode ter acabado de editar — sem passar
 // pela confirmação do run_shell. Agora, com confirmShell ligado, pergunta UMA
 // vez por sessão (mostrando os comandos exatos) antes da primeira execução.
-const sessao = { confirmado: false };
+// v0.84.0 (do ramo): a aprovação vale para a PASTA aprovada, não para qualquer outra. `confirmado` continua existindo
+// para os testes antigos: true aprova todas as pastas; false esquece todas.
+const sessao = {
+  confirmados: new Set(),
+  todas: false,
+  get confirmado() { return this.todas; },
+  set confirmado(v) { this.todas = Boolean(v); if (!v) this.confirmados.clear(); },
+};
+
+function chaveDaPasta(cwd) {
+  try { return fs.realpathSync(cwd); } catch { return path.resolve(cwd); }
+}
+const aprovada = (cwd) => sessao.todas || sessao.confirmados.has(chaveDaPasta(cwd));
 
 // v0.45.1: a aprovação da sessão vale para "npm test" — mas o script por trás é do projeto e o modelo pode tê-lo
 // editado DEPOIS. Mesma regra do run_shell (src/sandbox.js): o que roda sem uma pessoa aprovar NESTA chamada vai
 // para a sandbox (aprovação de antes, confirmShell desligado, rotina); "sempre" isola tudo. Convidado do cowork
 // (sessão "só leitura") roda os testes só na sandbox, ou com uma pergunta a cada vez se ela não existir aqui.
-async function decidir(comandos, cfg) {
+// v0.84.0 (do ramo): sem ninguém aprovando agora e sem sandbox (o Termux, por exemplo), os scripts só rodam num
+// projeto confiado ("gemini-code confianca confiar"): um repositório clonado não ganha execução automática.
+async function decidir(comandos, cfg, cwd, { soNaSandbox = false } = {}) {
   const convidado = (() => { try { return require('../security').getSessionRole() === 'guest'; } catch { return false; } })();
-  const modo = sandbox.modoDe(cfg);
+  // v0.84.0: "sandbox: true" pedido pela IA vale como o modo "sempre" nesta chamada (nunca afrouxa um "sempre" do config)
+  const modo = soNaSandbox ? 'sempre' : sandbox.modoDe(cfg);
   const info = modo === 'off' && !convidado ? null : await sandbox.verificar();
   const temSandbox = Boolean(info && info.ok);
   const semNinguem = prompt.perguntasSuspensas();
-  const precisaAprovar = convidado ? !temSandbox : (cfg.confirmShell !== false && !sessao.confirmado);
+  const precisaAprovar = convidado ? !temSandbox : (cfg.confirmShell !== false && !aprovada(cwd));
   if (modo === 'sempre' && !temSandbox) {
-    return { erro: `Erro: a sandbox está no modo "sempre", mas não funciona aqui (${info.motivo}). Os testes não rodaram.` };
+    return {
+      erro: soNaSandbox
+        ? `run_checks bloqueado: o pedido foi só na sandbox, mas ela não funciona aqui (${info.motivo}). Os testes não rodaram.`
+        : `Erro: a sandbox está no modo "sempre", mas não funciona aqui (${info.motivo}). Os testes não rodaram.`,
+    };
   }
   const perguntar = precisaAprovar && !(semNinguem && temSandbox);
   const naSandbox = temSandbox && (modo === 'sempre' || convidado || !perguntar);
+  if (!perguntar && !naSandbox && (cfg.confirmShell === false || semNinguem) && !require('../trust').projetoLiberado(cwd)) {
+    return {
+      erro: 'run_checks bloqueado: este projeto ainda não foi confiado, ninguém está aprovando agora e não há sandbox aqui. ' +
+        'Revise o repositório e rode "gemini-code confianca confiar" nesta pasta para permitir a execução automática dos scripts.',
+    };
+  }
   if (perguntar) {
     const lista = comandos.map((c) => `  ${paraExibir(c.cmd)}`).join('\n');
-    const resposta = String(await prompt.ask(`\n[gemini-code] run_checks vai executar:\n${lista}\n${convidado ? 'Permitir? (s/n) ' : 'Permitir nesta sessão? (s/n) '}`)).toLowerCase();
+    const resposta = String(await prompt.ask(`\n[gemini-code] run_checks vai executar:\n${lista}\n${convidado ? 'Permitir? (s/n) ' : 'Permitir nesta pasta nesta sessão? (s/n) '}`)).toLowerCase();
     if (resposta !== 's' && resposta !== 'y') return { cancelado: true };
-    if (!convidado) sessao.confirmado = true;
+    if (!convidado) sessao.confirmados.add(chaveDaPasta(cwd));
   }
   return { naSandbox, info };
 }
@@ -147,9 +305,17 @@ async function execute(name, args) {
   if (name !== 'run_checks') throw new Error(`Ferramenta de verificação desconhecida: ${name}`);
   args = args || {};
   if (args.cwd != null && typeof args.cwd !== 'string') return 'Erro: "cwd" precisa ser texto (a pasta do projeto).';
+  if (args.sandbox != null && typeof args.sandbox !== 'boolean') return 'Erro: "sandbox" precisa ser true ou false.';
   const cwd = args.cwd || process.cwd();
   if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
     return `Erro: diretório não existe: ${cwd}`;
+  }
+  // v0.84.0 (do ramo): o convidado não escolhe outra pasta (a HOME, outro projeto) para rodar os scripts
+  const foraDoWorkspace = require('./protectedPaths').foraDoProjetoParaConvidado(cwd);
+  if (foraDoWorkspace) return `run_checks bloqueado: ${foraDoWorkspace}`;
+  // um projeto marcado como não confiável não roda os scripts dele, nem com a pessoa aprovando
+  if (require('../trust').estado(cwd) === 'negar') {
+    return 'run_checks bloqueado: este projeto foi marcado como não confiável ("gemini-code confianca negar"). Os scripts dele não rodam.';
   }
 
   const comandos = detectarComandos(cwd);
@@ -163,7 +329,7 @@ async function execute(name, args) {
 
   let cfg = {};
   try { cfg = loadConfig() || {}; } catch { /* config ilegível: padrões seguros (pergunta) */ }
-  const decisao = await decidir(comandos, cfg);
+  const decisao = await decidir(comandos, cfg, cwd, { soNaSandbox: args.sandbox === true });
   if (decisao.erro) return decisao.erro;
   if (decisao.cancelado) return 'run_checks cancelado pelo usuário. Não rode os testes por outro meio sem o usuário pedir.';
   const timeoutMs = Math.max(TIMEOUT_MS, Number(cfg.shellTimeoutMs) || 0);
@@ -171,12 +337,12 @@ async function execute(name, args) {
   const partes = [];
   let algumFalhou = false;
   let interrompido = false;
-  for (const { label, cmd } of comandos) {
-    const prep = decisao.naSandbox ? sandbox.montar(cmd, { info: decisao.info, cfg, cwd, env: { ...process.env, CI: 'true' } }) : null;
-    const resultado = await rodar(cmd, cwd, { prep, timeoutMs });
+  for (const comando of comandos) {
+    const prep = decisao.naSandbox ? sandbox.montar(comando.cmd, { info: decisao.info, cfg, cwd, env: { ...process.env, CI: 'true' } }) : null;
+    const resultado = await rodar(comando, cwd, { prep, timeoutMs });
     if (!resultado.ok) algumFalhou = true;
     partes.push(
-      `--- ${label} (${resultado.ignorado ? `ignorado: ${resultado.ignorado}` : resultado.ok ? 'passou' : `falhou: ${resultado.motivo}`}) ---\n${resultado.saida}`
+      `--- ${comando.label} (${resultado.ignorado ? `ignorado: ${resultado.ignorado}` : resultado.ok ? 'passou' : `falhou: ${resultado.motivo}`}) ---\n${resultado.saida}`
     );
     // v0.49.1: Ctrl+C/"Parar" — não começa a próxima verificação
     if (resultado.interrompido) { interrompido = true; break; }
@@ -187,9 +353,12 @@ async function execute(name, args) {
     : 'Todas as verificações passaram.';
   const nota = !decisao.naSandbox ? ''
     : algumFalhou
-      ? '\n[sandbox: sem rede e gravando só na pasta do projeto. Se a falha veio disso (ex.: o teste baixa algo), rode o comando com run_shell e fora_da_sandbox: true — o usuário confirma.]'
+      ? '\n[sandbox: sem rede e gravando só na pasta do projeto; .env e chaves do projeto ficam invisíveis. Se a falha veio disso (ex.: o teste baixa algo ou lê o .env), rode o comando com run_shell e fora_da_sandbox: true — o usuário confirma.]'
       : '\n[rodou na sandbox]';
   return `${cabecalho}\n\n${partes.join('\n\n')}${nota}`;
 }
 
-module.exports = { declarations, execute, detectarComandos, rodar, sessao };
+module.exports = {
+  declarations, execute, detectarComandos, rodar, sessao, criarAmbienteDeTeste, VARIAVEIS_TESTE_PERMITIDAS,
+  localizarExecutavel,
+};

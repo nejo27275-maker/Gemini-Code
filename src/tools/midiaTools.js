@@ -16,9 +16,10 @@ let deps = {
   video: () => require('../video'),
   videoEdicao: () => require('../videoEdicao'),
   holograma: () => require('../holograma'),
+  papel: () => { try { return require('../security').getSessionRole(); } catch { return null; } },
 };
 
-const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar', 'holograma'];
+const ACOES_VIDEO = ['editar', 'juntar', 'capa', 'audio', 'info', 'melhorar', 'slideshow', 'gerar', 'recuperar', 'holograma', 'legendar', 'publicar'];
 
 const declarations = [
   {
@@ -44,8 +45,18 @@ const declarations = [
       'quando alguém fala e o áudio no volume das redes. "juntar": vários clipes num só (transição suave opcional). ' +
       '"capa": a imagem para a capa do post. "audio": só o som em .mp3. "info": duração e tamanho. Também "melhorar", ' +
       '"slideshow" (fotos + música), "holograma" (o vídeo em quatro vistas para a pirâmide de holograma com o celular ' +
-      'deitado; fica melhor com fundo preto) e "gerar" (com IA, Veo; só se a conta tiver acesso). Nunca sobrescreve: ' +
-      'cria um arquivo novo. Tempos: segundos (75) ou mm:ss (1:15).',
+      'deitado; fica melhor com fundo preto), "legendar" (transcreve com o Whisper local e cria o .srt), "publicar" (envia ' +
+      'ao YouTube ou ao TikTok com o token da pessoa; sempre pergunta antes) e "gerar" (com IA: Gemini Omni 1.2 Flash, ' +
+      'vídeo COM SOM de 3 a 15 s, só no plano pago do Gemini; pergunta antes mostrando o preço). "recuperar": baixa de ' +
+      'novo um vídeo com IA que já foi feito (e cobrado) mas não chegou ao arquivo, pelo número do pedido (v1_...) que o ' +
+      'erro do "gerar" mostrou; não gera nada nem cobra. Nunca sobrescreve: cria ' +
+      'um arquivo novo. Tempos: segundos (75) ou mm:ss (1:15). ' +
+      'Prompt do "gerar" (o Omni domina o INGLÊS: traduza a ideia da pessoa, mas deixe em português, entre aspas, o texto ' +
+      'que deve aparecer na tela ou ser falado): escreva como um roteiro — o que acontece, o lugar, a câmera (ex.: slow ' +
+      'dolly-in, handheld, drone shot), a luz e o clima, e o SOM (música, ruídos; "No dialogue." se não quiser fala). ' +
+      'Uma tomada só: "single continuous shot, no scene cuts". O que não quer, no próprio texto: "Do not ...". Tempos ' +
+      'por trechos: "[0-5s] ... [5-10s] ...". Ponha "segundos" quando a pessoa disser a duração (ele vale mais que a ' +
+      'duração escrita no prompt).',
     parameters: {
       type: 'object',
       properties: {
@@ -53,7 +64,8 @@ const declarations = [
         arquivo: { type: 'string', description: 'editar/capa/audio/info/melhorar/holograma: o vídeo' },
         arquivos: { type: 'array', items: { type: 'string' }, description: 'juntar: os vídeos, na ordem' },
         cortar: { type: 'string', description: 'editar: trecho a manter, INICIO-FIM (ex.: "0:05-0:35")' },
-        formato: { type: 'string', enum: ['reels', 'feed', 'quadrado', 'youtube', 'original'], description: 'editar/juntar: reels = Reels/TikTok/Shorts/Stories (9:16)' },
+        formato: { type: 'string', enum: ['reels', 'feed', 'quadrado', 'youtube', 'original'], description: 'editar/juntar: reels = Reels/TikTok/Shorts/Stories (9:16); gerar: só reels (em pé) ou youtube (deitado, o padrão)' },
+        resolucao: { type: 'string', enum: ['360p', '720p', '1080p', '4k'], description: 'gerar: 720p é o padrão; 1080p e 4k saem ampliados pelo Google e custam mais (por segundo: 360p US$ 0,023, 720p 0,07, 1080p 0,104, 4k 0,209)' },
         enquadrar: { type: 'string', enum: ['fundo-desfocado', 'preencher', 'barras'], description: 'como caber no formato (padrão: fundo-desfocado; juntar: barras)' },
         cor: { type: 'string', enum: ['natural', 'vivo', 'quente', 'frio', 'cinema', 'pb', 'vintage', 'dramatico', 'nenhuma'] },
         brilho: { type: 'number', description: 'editar: -1 a 1 (0 = igual)' },
@@ -81,7 +93,17 @@ const declarations = [
             required: ['texto'],
           },
         },
-        legenda: { type: 'string', description: 'editar: arquivo .srt/.vtt/.ass com os tempos do vídeo ORIGINAL (o corte e a velocidade são aplicados nela)' },
+        legenda: { type: 'string', description: 'editar: arquivo .srt/.vtt/.ass com os tempos do vídeo ORIGINAL; use "auto" para transcrever com Whisper local' },
+        idioma: { type: 'string', description: 'legendar/legenda auto: idioma Whisper, padrão pt' },
+        modelo_transcricao: { type: 'string', description: 'legendar/legenda auto: caminho para o modelo local Whisper .bin' },
+        rede: { type: 'string', enum: ['tiktok', 'youtube'], description: 'publicar: plataforma de destino' },
+        titulo: { type: 'string', description: 'publicar: título/legenda do vídeo' },
+        descricao: { type: 'string', description: 'publicar no YouTube: descrição' },
+        tags: { type: 'array', items: { type: 'string' }, description: 'publicar no YouTube: tags' },
+        privacidade: { type: 'string', description: 'publicar: TikTok usa opção obtida da conta; YouTube aceita private, unlisted ou public. O padrão é privado.' },
+        ia_gerado: { type: 'boolean', description: 'marque true se o vídeo foi gerado por IA, para declarar conteúdo sintético' },
+        parceria_paga: { type: 'boolean', description: 'TikTok: true se for uma parceria paga com terceiros' },
+        conteudo_de_marca: { type: 'boolean', description: 'TikTok: true se estiver promovendo a própria marca/negócio' },
         musica: { type: 'string', description: 'editar/slideshow: arquivo de áudio' },
         volume_musica: { type: 'number', description: 'editar: 0.02 a 1 (padrão 0.25)' },
         abaixar_musica: { type: 'boolean', description: 'editar: a música abaixa quando alguém fala (padrão: true)' },
@@ -90,12 +112,27 @@ const declarations = [
         transicao: { type: 'string', enum: ['nenhuma', 'suave'], description: 'juntar: suave = fade entre os clipes' },
         tempo: { type: 'string', description: 'capa: o instante (ex.: "0:12"); sem ele, escolhe a melhor imagem do começo' },
         fotos: { type: 'array', items: { type: 'string' }, description: 'slideshow: as fotos, na ordem' },
-        segundos: { type: 'number', description: 'slideshow: segundos por foto (padrão 3)' },
+        segundos: { type: 'number', description: 'slideshow: segundos por foto (padrão 3); gerar: duração do vídeo, de 3 a 15 (padrão 10)' },
         prompt: { type: 'string', description: 'gerar: o que mostrar no vídeo' },
+        id: { type: 'string', description: 'recuperar: o número do pedido (começa com v1_) que o erro do "gerar" mostrou' },
         borda: { type: 'string', enum: ['suave', 'reta'], description: 'holograma: suave (padrão) faz a borda do vídeo sumir no preto' },
         saida: { type: 'string', description: 'arquivo novo (opcional): .mp4; capa .jpg; audio .mp3 ou .m4a' },
       },
       required: ['acao'],
+    },
+  },
+  {
+    name: 'audio',
+    description: 'Fala um texto com uma voz sintética local (espeak-ng/espeak) e grava um WAV novo. Não imita a voz de ninguém. Precisa do sintetizador instalado.',
+    parameters: {
+      type: 'object',
+      properties: {
+        texto: { type: 'string', description: 'Texto a ser falado' },
+        saida: { type: 'string', description: 'Arquivo WAV novo; padrão audio-gerado.wav' },
+        voz: { type: 'string', description: 'Voz instalada no espeak, padrão pt-br' },
+        velocidade: { type: 'integer', description: '80 a 300 palavras por minuto, padrão 160' },
+      },
+      required: ['texto'],
     },
   },
 ];
@@ -122,11 +159,34 @@ async function executeVideo(a) {
   if (!ACOES_VIDEO.includes(acao)) return `Erro: video precisa de "acao": ${ACOES_VIDEO.join(', ')}.`;
   if (a.saida !== undefined && a.saida !== null && (typeof a.saida !== 'string' || !a.saida.trim())) return 'Erro: "saida" precisa ser o caminho de um arquivo novo.';
   // v0.46.1: as entradas passam pela mesma trava de convidado (cowork) da ferramenta "imagem"
-  const entradas = [a.arquivo, ...(Array.isArray(a.fotos) ? a.fotos : []), ...(Array.isArray(a.arquivos) ? a.arquivos : []), a.musica, a.legenda, a.marca_dagua]
+  const entradas = [a.arquivo, ...(Array.isArray(a.fotos) ? a.fotos : []), ...(Array.isArray(a.arquivos) ? a.arquivos : []), a.musica, a.legenda === 'auto' ? null : a.legenda, a.marca_dagua]
     .filter((e) => typeof e === 'string' && e);
   for (const e of entradas) {
     const fora = foraDoProjetoParaConvidado(e);
     if (fora) return fora;
+  }
+  if (acao === 'publicar') {
+    // v0.84.0: como a ferramenta redes, publicar nunca roda numa rotina (ninguém para aprovar) nem para o convidado
+    if (require('../ui/prompt').perguntasSuspensas()) return 'Erro: publicar só com a pessoa aprovando na hora; numa rotina agendada, não publica.';
+    let convidado = false;
+    try { convidado = require('../security').getSessionRole() === 'guest'; } catch { /* sem sessão: dono */ }
+    if (convidado) return 'Erro: a sessão de convidado não publica vídeos.';
+    const rede = String(a.rede || '').toLowerCase();
+    if (!['tiktok', 'youtube'].includes(rede)) return 'Erro: escolha rede "tiktok" ou "youtube".';
+    if (typeof a.arquivo !== 'string' || !a.arquivo.trim()) return 'Erro: informe "arquivo" com o vídeo .mp4.';
+    if (typeof a.titulo !== 'string' || !a.titulo.trim()) return 'Erro: informe o título/legenda em "titulo".';
+    const token = rede === 'tiktok' ? process.env.GEMINI_CODE_TIKTOK_ACCESS_TOKEN : process.env.GEMINI_CODE_YOUTUBE_ACCESS_TOKEN;
+    if (!token) return 'Erro: falta o token OAuth em ' + (rede === 'tiktok' ? 'GEMINI_CODE_TIKTOK_ACCESS_TOKEN (escopo video.publish).' : 'GEMINI_CODE_YOUTUBE_ACCESS_TOKEN (escopo youtube.upload).');
+    const privacidade = a.privacidade || (rede === 'tiktok' ? 'SELF_ONLY' : 'private');
+    const confirmacao = await deps.ask('\n[gemini-code] Enviar ' + paraExibir(a.arquivo) + ' para ' + rede.toUpperCase() + '? Privacidade: ' + paraExibir(privacidade) + '. Título: "' + paraExibir(a.titulo.slice(0, 160)) + '". O upload será feito na conta autorizada pelo token. Confirmar? (s/n) ');
+    if (!sim(confirmacao)) return 'Publicação cancelada; nenhum vídeo foi enviado.';
+    const r = await require('../videoPublicacao').publicar({
+      rede, arquivo: a.arquivo, titulo: a.titulo, descricao: a.descricao,
+      tags: a.tags, privacidade, iaGerado: a.ia_gerado === true,
+      parceria_paga: a.parceria_paga === true, conteudo_de_marca: a.conteudo_de_marca === true,
+    });
+    if (rede === 'youtube') return 'Vídeo enviado ao YouTube (' + r.privacidade + '): ' + r.url + ' — estado: ' + r.status;
+    return 'Vídeo enviado ao TikTok. ID: ' + r.publishId + ' — estado: ' + r.status + ' — privacidade: ' + r.privacidade + '. ' + r.observacao;
   }
   const rel = (f) => path.relative(process.cwd(), f) || f;
   const gerou = (f) => require('../midiaGerada').registrar(f); // v0.51.0: o modo site mostra o resultado na página
@@ -136,9 +196,21 @@ async function executeVideo(a) {
     const dur = i.duracao ? `${Math.floor(i.duracao / 60)}:${String(Math.round(i.duracao % 60)).padStart(2, '0')}` : 'duração desconhecida';
     return `${rel(i.arquivo)}: ${dur}, ${i.largura}x${i.altura}${i.fps ? `, ${i.fps} fps` : ''}, ${i.temAudio ? 'com áudio' : 'sem áudio'}${i.rotacao ? `, gravado girado ${i.rotacao}°` : ''}${i.hdr ? `, HDR (${i.hdr.toUpperCase()}; "editar" converte para cores normais)` : ''}.`;
   }
-  const base = acao === 'juntar' ? path.join(process.cwd(), 'juntado.mp4') : (typeof a.arquivo === 'string' && a.arquivo ? a.arquivo : path.join(process.cwd(), 'video.mp4'));
+  const base = acao === 'legendar'
+    ? (a.saida || path.join(process.cwd(), path.basename(String(a.arquivo || 'video'), path.extname(String(a.arquivo || ''))) + '.srt'))
+    : acao === 'juntar' ? path.join(process.cwd(), 'juntado.mp4')
+      : (typeof a.arquivo === 'string' && a.arquivo ? a.arquivo : path.join(process.cwd(), 'video.mp4'));
   const recusa = await confirmarForaDaArea([path.resolve(a.saida || base)]);
   if (recusa) return recusa;
+  if (acao === 'legendar' || (acao === 'editar' && a.legenda === 'auto')) {
+    const t = require('../transcricao');
+    const r = await t.transcrever(a.arquivo, { saida: acao === 'legendar' ? a.saida : undefined, modelo: a.modelo_transcricao, idioma: a.idioma || 'pt' });
+    if (acao === 'legendar') {
+      gerou(r.arquivo);
+      return 'Legenda SRT criada: ' + rel(r.arquivo) + ' (' + r.bytes + ' bytes). Revise o texto antes de publicar.';
+    }
+    a.legenda = r.arquivo;
+  }
   const ve = deps.videoEdicao();
   if (acao === 'editar') {
     const r = await ve.editar(a.arquivo, a, { saida: a.saida });
@@ -170,16 +242,55 @@ async function executeVideo(a) {
     return `Holograma criado: ${rel(r.arquivo)} (${r.passos.join('; ')}). Para ver: abrir em tela cheia, deitar o aparelho com a tela para cima e ` +
       'apoiar a ponta menor da pirâmide transparente no centro da tela; olhar de lado, no escuro. As medidas da pirâmide: ferramenta "imagem", acao "molde_holograma".';
   }
+  // v0.95.0: o vídeo com IA usa a chave (e a cota) do dono: o convidado do cowork não gera nem recupera, como no terminal
+  if ((acao === 'gerar' || acao === 'recuperar') && deps.papel() === 'guest') {
+    return 'Erro: a sessão de convidado não usa a chave nem a cota de IA do dono.';
+  }
+  if (acao === 'recuperar') {
+    const mm = require('./mediaTools');
+    const id = typeof a.id === 'string' ? a.id.trim() : '';
+    if (!mm.ID_DA_INTERACAO.test(id)) return 'Erro: "recuperar" precisa de "id": o número do pedido (começa com v1_) que o erro do "gerar" mostrou.';
+    const ctrl = new AbortController();
+    const tarefa = require('../emAndamento').acompanharTarefa(() => ctrl.abort());
+    let r;
+    try {
+      r = await v.recuperar(id, { signal: ctrl.signal });
+    } finally {
+      tarefa.fim();
+    }
+    gerou(r.arquivo);
+    return `Vídeo recuperado (sem gerar de novo nem cobrar): ${rel(r.arquivo)}`;
+  }
   if (acao === 'gerar') {
     if (typeof a.prompt !== 'string' || !a.prompt.trim()) return 'Erro: "gerar" precisa de "prompt".';
+    // v0.94.0: resolução, duração e formato conferidos ANTES de perguntar; a pergunta diz o modelo e o preço
+    const MM = require('../modelosDeMidia');
+    let plano;
+    let proporcao;
+    try {
+      plano = MM.planoDoVideo({ resolucao: a.resolucao, segundos: a.segundos });
+      proporcao = MM.formatoDoVideo(a.formato);
+    } catch (e) {
+      return `Erro: ${e.message}`;
+    }
     let cfg = {};
     try { cfg = deps.loadConfig() || {}; } catch { /* pergunta */ }
-    if (cfg.confirmarMidia !== false && !sim(await deps.ask(`\n[gemini-code] Gerar um vídeo com IA (Veo; usa a cota da sua chave e pode demorar minutos): "${paraExibir(a.prompt.slice(0, 300))}"? (s/n) `))) {
+    const demora = plano.resolucao === '4k' || plano.segundos > 10 ? ' Pode levar vários minutos.' : ' Pode levar alguns minutos.';
+    if (cfg.confirmarMidia !== false && !sim(await deps.ask(`\n[gemini-code] Gerar um vídeo com IA: "${paraExibir(a.prompt.slice(0, 300))}"\n` +
+      `  ${paraExibir(MM.resumoDoVideo(plano, proporcao))}.${demora}\n  Usa a cota da sua chave. Confirma? (s/n) `))) {
       return 'Cancelado pelo usuário.';
     }
-    const r = await v.gerar(a.prompt);
+    // "Parar" no site e Ctrl+C no terminal cortam a espera (o Google pode terminar e cobrar mesmo assim: a mensagem diz)
+    const ctrl = new AbortController();
+    const tarefa = require('../emAndamento').acompanharTarefa(() => ctrl.abort());
+    let r;
+    try {
+      r = await v.gerar(a.prompt, { resolucao: plano.resolucao, segundos: plano.segundos, proporcao, signal: ctrl.signal });
+    } finally {
+      tarefa.fim();
+    }
     gerou(r.arquivo);
-    return `Vídeo criado com IA: ${r.arquivo}`;
+    return `Vídeo criado com IA (${MM.VIDEO.nome}, ${plano.resolucao === '4k' ? '4K' : plano.resolucao}, ${plano.segundos} s): ${rel(r.arquivo)}`;
   }
   if (acao === 'melhorar') {
     const r = await v.melhorar(a.arquivo, { saida: a.saida, estabilizar: a.estabilizar === true });
@@ -192,11 +303,17 @@ async function executeVideo(a) {
   return `Slideshow criado: ${path.relative(process.cwd(), r.arquivo) || r.arquivo} (${r.fotos} fotos, ${String(r.segundos).replace('.', ',')} s cada${cores})`;
 }
 
+
 async function execute(name, args = {}) {
   const a = args && typeof args === 'object' ? args : {};
   try {
     if (name === 'camera') return await executeCamera(a);
     if (name === 'video') return await executeVideo(a);
+    if (name === 'audio') {
+      const r = await require('../audio').gerarFala({ texto: a.texto, saida: a.saida, voz: a.voz || 'pt-br', velocidade: a.velocidade });
+      require('../midiaGerada').registrar(r.arquivo);
+      return 'Áudio WAV criado: ' + path.relative(process.cwd(), r.arquivo) + ' (' + r.bytes + ' bytes, ' + r.mecanismo + ').';
+    }
   } catch (e) {
     return `Erro: ${e.message}`;
   }

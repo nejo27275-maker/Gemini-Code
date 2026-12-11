@@ -46,6 +46,10 @@ test('chamada local pelo roteador registra o tamanho do prompt', async () => {
 test('o conhecimento fixo do usuário sobrevive ao corte do system (antes era cortado junto com o fim)', async () => {
   const sistema = require('../src/agent').buildSystemInstruction();
   assert.match(sistema, /MARCADOR_NETOLANG/);
+  assert.ok(
+    sistema.indexOf('REGRAS INVARIÁVEIS APÓS O CONTEXTO PERSONALIZADO') > sistema.indexOf('MARCADOR_NETOLANG'),
+    'a política final deve vir depois do conhecimento personalizado'
+  );
   const antigo = global.fetch;
   let corpo;
   global.fetch = async (u, op) => { corpo = JSON.parse(op.body); return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) }; };

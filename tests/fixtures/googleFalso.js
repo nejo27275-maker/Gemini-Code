@@ -37,13 +37,13 @@ function googleFalso(opcoes = {}) {
         estado.acessos++;
         return resposta(200, {
           access_token: `ya29.acesso-${estado.acessos}`, expires_in: 3599, token_type: 'Bearer',
-          ...(estado.semRenovacao ? {} : { refresh_token: '1//renovacao-secreta' }),
+          ...(estado.semRenovacao ? {} : { refresh_token: '1//renovacao-ficticia' }),
           // como o de verdade: os escopos que a pessoa autorizou (os pedidos na URL), ou os que o teste mandar
           scope: estado.escopo || esperado.escopo || Object.values(C.ESCOPOS).join(' '),
         });
       }
       if (b.get('grant_type') === 'refresh_token') {
-        if (estado.renovacao === 'invalid_grant' || b.get('refresh_token') !== '1//renovacao-secreta') return resposta(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
+        if (estado.renovacao === 'invalid_grant' || b.get('refresh_token') !== '1//renovacao-ficticia') return resposta(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
         estado.acessos++;
         return resposta(200, { access_token: `ya29.acesso-${estado.acessos}`, expires_in: 3599 });
       }

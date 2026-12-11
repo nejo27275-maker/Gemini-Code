@@ -5,9 +5,9 @@ GRADLE_VERSION="9.6.0"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/minhaia"
 GRADLE_HOME_LOCAL="$CACHE/gradle-$GRADLE_VERSION"
 
-"$ROOT/scripts/check-environment.sh"
+bash "$ROOT/scripts/check-environment.sh"
 if [[ ! -d "$ROOT/external/llama.cpp/examples/llama.android/lib" ]]; then
-  "$ROOT/scripts/bootstrap-llama.sh"
+  bash "$ROOT/scripts/bootstrap-llama.sh"
 fi
 
 GRADLE_CMD=""

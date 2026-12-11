@@ -4,7 +4,7 @@
 
 - Computador com Android Studio e Android SDK, ou ambiente equivalente.
 - JDK 17+.
-- Android SDK Platform 36 (o mesmo baseline da biblioteca Android oficial do llama.cpp).
+- Android SDK Platform 37.2 (necessária para as versões atuais de Compose e AndroidX usadas pelo app).
 - Android NDK `29.0.13113456`.
 - CMake `3.31.6` instalado pelo SDK Manager.
 - Git, Python 3, `curl`, `unzip` e `sha256sum`.
@@ -16,6 +16,7 @@
 unzip MinhaIA.zip
 cd MinhaIA
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"  # ajuste para a pasta real do SDK
+sdkmanager --channel=3 "platforms;android-37.2" "build-tools;36.0.0" "cmake;3.31.6" "ndk;29.0.13113456"
 bash scripts/check-environment.sh
 bash scripts/bootstrap-llama.sh
 bash scripts/build-apk.sh

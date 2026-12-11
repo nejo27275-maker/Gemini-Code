@@ -24,6 +24,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // v0.92.0: só o que é DA tabela. "constructor", "toString" e "__proto__" vinham do Object: passavam como instrumento
+  // e escala numa música de fora, e compor({ estilo: "constructor" }) quebrava ("Cannot read properties of undefined").
+  function daTabela(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   const LIMITES = Object.freeze({
     faixas: 8, notas: 2000, compassos: Object.freeze([1, 64]), bpm: Object.freeze([40, 220]), compasso: Object.freeze([2, 7]),
     titulo: 60, nome: 30, amostraSegundos: 3, amostraTaxa: Object.freeze([8000, 48000]), segundosAnalise: 360,
@@ -37,10 +40,11 @@
   // o programa General MIDI de cada instrumento (o MIDI exportado abre com um som parecido em qualquer programa)
   const PROGRAMA_GM = Object.freeze({ piano: 0, eletrico: 4, sintetizador: 81, baixo: 33, pad: 48, violao: 24, sino: 14, amostra: 0 });
   // as peças da bateria pelas notas do General MIDI (canal 10)
+  // v0.95.0: três tons (agudo, médio e grave), os das viradas do compositor
   const BATERIA = Object.freeze({
-    36: 'Bumbo', 38: 'Caixa', 37: 'Aro', 39: 'Palmas', 42: 'Chimbal fechado', 46: 'Chimbal aberto', 45: 'Tom', 49: 'Prato',
+    36: 'Bumbo', 38: 'Caixa', 37: 'Aro', 39: 'Palmas', 42: 'Chimbal fechado', 46: 'Chimbal aberto', 50: 'Tom agudo', 45: 'Tom médio', 43: 'Tom grave', 49: 'Prato',
   });
-  const PECAS = Object.freeze([36, 38, 37, 39, 42, 46, 45, 49]);
+  const PECAS = Object.freeze([36, 38, 37, 39, 42, 46, 50, 45, 43, 49]);
   const NOMES = Object.freeze(['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']);
   const NOMES_PT = Object.freeze(['Dó', 'Dó#', 'Ré', 'Ré#', 'Mi', 'Fá', 'Fá#', 'Sol', 'Sol#', 'Lá', 'Lá#', 'Si']);
   // os mesmos com bemol, para os tons que se escrevem com bemol (Fá, Sib, Mib... maior; Ré, Sol, Dó... menor)
@@ -65,9 +69,14 @@
   // controles C0/C1, de largura zero e de direção (bidi), montados pelo código do caractere (nenhum invisível no fonte)
   const faixa = (a, b) => `${String.fromCharCode(a)}-${String.fromCharCode(b)}`;
   const CONTROLES = new RegExp(`[${faixa(0, 31)}${faixa(127, 159)}${faixa(0x200b, 0x200f)}${faixa(0x202a, 0x202e)}${faixa(0x2060, 0x2069)}${String.fromCharCode(0xfeff)}${String.fromCharCode(0x061c)}]`, 'g');
+  // v0.92.0: só texto ou número viram texto; um objeto, uma lista ou um booleano vira '' (String() de um objeto vindo de
+  // um JSON dava "[object Object]" no resultado, ou quebrava com o erro interno do V8)
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+  // o mesmo para números: só número ou texto ("12"); o resto é NaN (Number() de um objeto também quebrava)
+  const numeroDe = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
   /** Numa linha só, sem controles, espaços juntados, cortado em `max`. */
   function linha(t, max) {
-    return String(t ?? '').replace(CONTROLES, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+    return comoTexto(t).replace(CONTROLES, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   }
   const limitar = (v, min, max) => Math.min(max, Math.max(min, v));
   /** Número dentro do limite (ou o padrão, se não for número). */
@@ -88,10 +97,10 @@
     return curto ? `${(bemol ? NOMES_B : NOMES)[c]}${oitava}` : `${(bemol ? NOMES_PT_B : NOMES_PT)[c]} ${oitava}`;
   }
   const RAIZES = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11, do: 0, re: 2, mi: 4, fa: 5, sol: 7, la: 9, si: 11 };
-  const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const semAcento = (t) => comoTexto(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   /** A classe da nota (0-11) de "C", "C#", "Db", "Dó", "Fá#", "Sib"... ou null. */
   function classeDaNota(t) {
-    const m = /^(do|re|mi|fa|sol|la|si|[a-g])\s*([#b♯♭]?)$/i.exec(semAcento(String(t || '').trim()));
+    const m = /^(do|re|mi|fa|sol|la|si|[a-g])\s*([#b♯♭]?)$/i.exec(semAcento(comoTexto(t).trim()));
     if (!m) return null;
     const base = RAIZES[m[1].toLowerCase()];
     const ac = m[2] === '#' || m[2] === '♯' ? 1 : (m[2] === 'b' || m[2] === '♭' ? -1 : 0);
@@ -99,7 +108,7 @@
   }
   /** "C4", "Dó#3", "A" (oitava 4) -> número MIDI; null se não for nota. */
   function notaDoNome(t) {
-    const m = /^(.+?)\s*(-?\d)?$/.exec(String(t || '').trim());
+    const m = /^(.+?)\s*(-?\d)?$/.exec(comoTexto(t).trim());
     if (!m) return null;
     const c = classeDaNota(m[1]);
     if (c === null) return null;
@@ -112,9 +121,9 @@
   function comBemol(tom, escala = 'maior') {
     const c = classeDaNota(tom);
     if (c === null) return false;
-    if (/^[a-g](b|♭)$/i.test(String(tom).trim()) || /^(do|re|mi|fa|sol|la|si)\s*(b|♭)$/i.test(semAcento(String(tom).trim()))) return true;
-    if (/#|♯/.test(String(tom))) return false;
-    return /menor|dorica/.test(String(escala)) ? [2, 7, 0, 5, 10, 3].includes(c) : [5, 10, 3, 8, 1, 6].includes(c);
+    if (/^[a-g](b|♭)$/i.test(comoTexto(tom).trim()) || /^(do|re|mi|fa|sol|la|si)\s*(b|♭)$/i.test(semAcento(comoTexto(tom).trim()))) return true;
+    if (/#|♯/.test(comoTexto(tom))) return false;
+    return /menor|dorica/.test(comoTexto(escala)) ? [2, 7, 0, 5, 10, 3].includes(c) : [5, 10, 3, 8, 1, 6].includes(c);
   }
   /** O nome da tônica no jeito do tom: "Mib", "Fá#", "Dó". */
   function nomeDoTom(tom, escala = 'maior', { curto = false } = {}) {
@@ -127,18 +136,18 @@
   function notasDaEscala(tom, escala = 'maior', oitava = 4) {
     const c = classeDaNota(tom);
     if (c === null) throw new Error(`tom desconhecido: "${linha(tom, 12)}" (use C, D, E, F, G, A, B, com # ou b).`);
-    const passos = ESCALAS[escala];
+    const passos = daTabela(ESCALAS, escala) ? ESCALAS[escala] : null;
     if (!passos) throw new Error(`escala desconhecida: use ${Object.keys(ESCALAS).join(', ')}.`);
     return passos.map((i) => (oitava + 1) * 12 + c + i);
   }
   /** "Am7" -> { nome: "Am7", raiz: 9, notas: [57, 60, 64, 67] } (a fundamental na oitava 3), ou erro claro. */
   function acorde(nome, oitava = 3) {
-    const t = String(nome || '').trim();
+    const t = comoTexto(nome).trim();
     const m = /^([A-Ga-g])([#b♯♭]?)(.*)$/.exec(t);
     if (!m) throw new Error(`acorde desconhecido: "${linha(t, 16)}" (ex.: C, Am, G7, Fmaj7, Bm7b5).`);
     const raiz = classeDaNota(m[1] + m[2]);
     const tipo = m[3].replace(/^min$/i, 'm').replace(/^M7$/, 'maj7');
-    const intervalos = ACORDES[tipo];
+    const intervalos = daTabela(ACORDES, tipo) ? ACORDES[tipo] : null;
     if (!intervalos) throw new Error(`acorde desconhecido: "${linha(t, 16)}" (tipos: ${Object.keys(ACORDES).filter(Boolean).join(', ')}).`);
     const base = (oitava + 1) * 12 + raiz;
     // o nome como foi escrito: Bb fica Bb (não A#)
@@ -147,7 +156,7 @@
   const GRAUS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
   /** O campo harmônico (acordes de três notas, ou com sétima) de um tom maior ou menor: [{ grau, nome, notas }]. */
   function campoHarmonico(tom, escala = 'maior', { setimas = false } = {}) {
-    const passos = ESCALAS[escala];
+    const passos = daTabela(ESCALAS, escala) ? ESCALAS[escala] : null;
     if (!passos || passos.length !== 7) throw new Error('campo harmônico: use uma escala de 7 notas (maior, menor, menor-harmonica, dorica ou mixolidia).');
     const c = classeDaNota(tom);
     if (c === null) throw new Error(`tom desconhecido: "${linha(tom, 12)}".`);
@@ -196,7 +205,7 @@
   }
   /** base64 -> bytes; erro se tiver qualquer coisa fora do alfabeto. */
   function deBase64(s) {
-    const t = String(s).replace(/=+$/, '');
+    const t = comoTexto(s).replace(/=+$/, '');
     if (t.length % 4 === 1) throw new Error('base64 inválido');
     const out = new Uint8Array(Math.floor((t.length * 3) / 4));
     let o = 0;
@@ -234,7 +243,7 @@
   /** Uma faixa: o instrumento, o nome, volume, posição (pan), mudo e as notas (dentro da música). */
   function validarFaixa(x, total, i) {
     if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error(`a faixa ${i + 1} está vazia.`);
-    const instrumento = INSTRUMENTOS[x.instrumento] ? x.instrumento : null;
+    const instrumento = daTabela(INSTRUMENTOS, x.instrumento) ? x.instrumento : null;
     if (!instrumento) throw new Error(`a faixa ${i + 1}: instrumento desconhecido (use ${Object.keys(INSTRUMENTOS).join(', ')}).`);
     const f = {
       nome: linha(x.nome, LIMITES.nome) || INSTRUMENTOS[instrumento],
@@ -249,8 +258,8 @@
     const vistas = new Map();
     for (const nota of lista) {
       if (!nota || typeof nota !== 'object' || Array.isArray(nota)) continue;
-      const p = Number(nota.p);
-      const n = Number(nota.n);
+      const p = numeroDe(nota.p);
+      const n = numeroDe(nota.n);
       if (!Number.isInteger(p) || p < 0 || p >= total || !Number.isInteger(n) || n < 0 || n > 127) continue;
       const d = inteiro(nota.d, 1, total - p, 1);
       const v = Number(numero(nota.v, 0.05, 1, 0.8).toFixed(2));
@@ -271,10 +280,10 @@
       titulo: linha(x.titulo, LIMITES.titulo) || 'Música sem nome',
       bpm: inteiro(x.bpm, LIMITES.bpm[0], LIMITES.bpm[1], 100),
       compasso: inteiro(x.compasso, LIMITES.compasso[0], LIMITES.compasso[1], 4),
-      divisao: DIVISOES.includes(Number(x.divisao)) ? Number(x.divisao) : 4,
+      divisao: DIVISOES.includes(numeroDe(x.divisao)) ? numeroDe(x.divisao) : 4,
       compassos: inteiro(x.compassos, LIMITES.compassos[0], LIMITES.compassos[1], 4),
       tom: classeDaNota(x.tom) === null ? '' : NOMES[classeDaNota(x.tom)],
-      escala: ESCALAS[x.escala] ? x.escala : '',
+      escala: daTabela(ESCALAS, x.escala) ? x.escala : '',
       faixas: [],
     };
     const faixas = Array.isArray(x.faixas) ? x.faixas : [];
@@ -283,6 +292,11 @@
     m.faixas = faixas.map((f, i) => validarFaixa(f, total, i));
     const notas = m.faixas.reduce((s, f) => s + f.notas.length, 0);
     if (notas > LIMITES.notas) throw new Error(`no máximo ${LIMITES.notas} notas na música (tem ${notas}).`);
+    // v0.95.0: o balanço (swing, só quando não é reto) e as partes (introdução, verso, refrão...), se a música tiver
+    const balanco = inteiro(x.balanco, BALANCO[0], BALANCO[1], 50);
+    if (balanco > 50) m.balanco = balanco;
+    const partes = validarPartes(x.partes, m.compassos);
+    if (partes.length) m.partes = partes;
     return m;
   }
 
@@ -292,33 +306,97 @@
   }
 
   // ---------------------------------------------------------------------------
-  // O compositor: um começo de música por estilo (bateria, baixo, acordes e melodia), sempre igual para a mesma semente
+  // O compositor: uma música por estilo (bateria, baixo, acordes e melodia), sempre igual para a mesma semente.
+  // v0.95.0: com forma (introdução, verso, refrão, ponte e final), viradas da bateria e prato no começo de cada parte,
+  // a força de cada parte, uma melodia feita de motivos que voltam (o refrão se repete) e que termina na tônica,
+  // balanço (swing) no lo-fi e sempre dentro do limite de notas. Medido em tests/musica.test.js.
   // ---------------------------------------------------------------------------
   function sorteio(semente) {
-    let s = (Number(semente) >>> 0) || 1;
+    let s = (numeroDe(semente) >>> 0) || 1;
     return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   }
   // as batidas por compasso de 16 passos (4 tempos x 4): [passos do bumbo], [caixa/palmas], [chimbal], ...
+  // v0.95.0: `balanco` é o swing do estilo (50 = reto; 58 = a segunda colcheia de cada tempo a 58% dele)
   const ESTILOS = Object.freeze({
     pop: { nome: 'Pop', bpm: 100, progressao: 'pop', bumbo: [0, 8, 10], caixa: [4, 12], chimbal: [0, 2, 4, 6, 8, 10, 12, 14], acordes: 'piano', baixo: [0, 4, 8, 12], melodia: 'piano', ritmo: [0, 2, 4, 6, 8, 12] },
     rock: { nome: 'Rock', bpm: 120, progressao: 'pop', bumbo: [0, 6, 8], caixa: [4, 12], chimbal: [0, 2, 4, 6, 8, 10, 12, 14], aberto: [14], acordes: 'sintetizador', baixo: [0, 2, 4, 6, 8, 10, 12, 14], melodia: 'sintetizador', ritmo: [0, 4, 6, 8, 12] },
     funk: { nome: 'Funk', bpm: 130, progressao: 'menor', bumbo: [0, 3, 6, 10], palmas: [4, 12], chimbal: [2, 6, 10, 14], acordes: 'sino', baixo: [0, 3, 6, 10], melodia: 'sintetizador', ritmo: [0, 3, 6, 8, 10] },
-    lofi: { nome: 'Lo-fi', bpm: 80, progressao: 'lofi', setimas: true, bumbo: [0, 7, 10], caixa: [4, 12], chimbal: [0, 2, 4, 6, 8, 10, 12, 14], suave: true, acordes: 'eletrico', baixo: [0, 10], melodia: 'eletrico', ritmo: [0, 6, 10] },
+    lofi: { nome: 'Lo-fi', bpm: 80, progressao: 'lofi', setimas: true, bumbo: [0, 7, 10], caixa: [4, 12], chimbal: [0, 2, 4, 6, 8, 10, 12, 14], suave: true, balanco: 58, acordes: 'eletrico', baixo: [0, 10], melodia: 'eletrico', ritmo: [0, 6, 10] },
     sertanejo: { nome: 'Sertanejo', bpm: 90, progressao: 'pop', bumbo: [0, 8], caixa: [4, 12], chimbal: [2, 6, 10, 14], acordes: 'violao', arpejo: true, baixo: [0, 8], melodia: 'piano', ritmo: [0, 2, 4, 8, 12] },
     eletronica: { nome: 'Eletrônica', bpm: 124, progressao: 'menor', bumbo: [0, 4, 8, 12], palmas: [4, 12], aberto: [2, 6, 10, 14], acordes: 'pad', baixo: [2, 6, 10, 14], melodia: 'sintetizador', ritmo: [0, 3, 6, 8, 11, 14] },
     bossa: { nome: 'Bossa nova', bpm: 120, progressao: 'jazz', setimas: true, aro: [0, 3, 6, 10, 12], chimbal: [0, 2, 4, 6, 8, 10, 12, 14], bumbo: [0, 6, 8, 14], suave: true, acordes: 'violao', baixo: [0, 6, 8, 14], melodia: 'piano', ritmo: [0, 3, 6, 10] },
     calma: { nome: 'Calma', bpm: 70, progressao: 'anos-50', acordes: 'pad', baixo: [0], melodia: 'sino', ritmo: [0, 8] },
   });
 
+  // v0.95.0: as partes de uma música e a força (o volume das notas) de cada uma: o refrão é o ponto alto
+  const PARTES = Object.freeze({ intro: 'Introdução', verso: 'Verso', refrao: 'Refrão', ponte: 'Ponte', final: 'Final' });
+  const FORCA_DA_PARTE = Object.freeze({ intro: 0.7, verso: 0.78, refrao: 1, ponte: 0.74, final: 0.9 });
+  // o balanço (swing): de 50 (reto) a 62 (a segunda colcheia de cada tempo a 62% dele; mais que isso, o MIDI
+  // exportado já cairia na semicolcheia seguinte quando lido de volta)
+  const BALANCO = Object.freeze([50, 62]);
+  // as viradas da bateria no fim de uma parte ([passo no compasso, nota General MIDI, força]): a curta no último tempo,
+  // a longa nos dois últimos (antes do último refrão e do final), a leve nos estilos suaves e no meio de uma parte
+  const VIRADAS = Object.freeze({
+    curta: Object.freeze([[12, 38, 0.62], [13, 38, 0.7], [14, 50, 0.8], [15, 45, 0.9]]),
+    longa: Object.freeze([[8, 38, 0.58], [10, 38, 0.64], [11, 38, 0.7], [12, 50, 0.76], [13, 50, 0.8], [14, 45, 0.86], [15, 43, 0.95]]),
+    leve: Object.freeze([[13, 38, 0.36], [14, 38, 0.44], [15, 38, 0.52]]),
+  });
+  const arred = (v) => Number(limitar(v, 0.05, 1).toFixed(2));
+
+  /**
+   * v0.95.0: a forma de uma música de `compassos` compassos: [{ parte, ini, fim }] (em compassos; `fim` fica de fora).
+   * Abaixo de 6 compassos é uma base que repete (um verso só). Com 6 ou mais termina num final (2 compassos com 24 ou
+   * mais); com 12 ou mais começa com uma introdução (4 com 24 ou mais). O meio alterna verso e refrão em blocos de 4
+   * compassos (8 quando o meio tem 32 ou mais), com uma ponte antes do último refrão quando cabem 5 blocos, e sempre
+   * acaba num refrão; o último bloco leva o que sobrar.
+   */
+  function formaDaMusica(compassos) {
+    const n = inteiro(compassos, LIMITES.compassos[0], LIMITES.compassos[1], 8);
+    if (n < 6) return [{ parte: 'verso', ini: 0, fim: n }];
+    const intro = n >= 24 ? 4 : n >= 12 ? 2 : 0;
+    const final = n >= 24 ? 2 : 1;
+    const corpo = n - intro - final;
+    const bloco = corpo >= 32 ? 8 : 4;
+    const k = Math.max(1, Math.floor(corpo / bloco + 0.4));
+    const nomes = k === 1 ? ['verso'] : k === 2 ? ['verso', 'refrao'] : k === 3 ? ['verso', 'refrao', 'refrao']
+      : k === 4 ? ['verso', 'refrao', 'verso', 'refrao']
+        : [...Array.from({ length: k - 2 }, (_, i) => (i % 2 ? 'refrao' : 'verso')), 'ponte', 'refrao'];
+    const partes = intro ? [{ parte: 'intro', ini: 0, fim: intro }] : [];
+    let c = intro;
+    nomes.forEach((parte, i) => {
+      const t = i === k - 1 ? corpo - bloco * (k - 1) : bloco;
+      partes.push({ parte, ini: c, fim: c + t });
+      c += t;
+    });
+    partes.push({ parte: 'final', ini: c, fim: n });
+    return partes;
+  }
+
+  /** As partes de uma música de fora: só nomes da tabela, compassos inteiros dentro da música, em ordem e sem sobrepor. */
+  function validarPartes(x, compassos) {
+    if (!Array.isArray(x)) return [];
+    const partes = [];
+    let fimAnterior = 0;
+    for (const it of x.slice(0, 32)) {
+      if (!it || typeof it !== 'object' || Array.isArray(it) || !daTabela(PARTES, it.parte)) continue;
+      const ini = numeroDe(it.ini);
+      const fim = numeroDe(it.fim);
+      if (!Number.isInteger(ini) || !Number.isInteger(fim) || ini < fimAnterior || fim <= ini || ini >= compassos) continue;
+      fimAnterior = Math.min(fim, compassos);
+      partes.push({ parte: it.parte, ini, fim: fimAnterior });
+    }
+    return partes;
+  }
+
   /** Lê "C G Am F" (um acorde por compasso). */
   function lerAcordes(t) {
-    return String(t || '').trim().split(/[\s,|]+/).filter(Boolean).slice(0, 64).map((a) => acorde(a));
+    return comoTexto(t).trim().split(/[\s,|]+/).filter(Boolean).slice(0, 64).map((a) => acorde(a));
   }
   /** Lê uma melodia "E5:4 D5:2 C5:2 -:4 G5:8" (nota:passos; "-" é pausa; sem ":", 2 passos). */
   function lerMelodia(t, total) {
     const notas = [];
     let p = 0;
-    for (const tok of String(t || '').trim().split(/\s+/).filter(Boolean).slice(0, 512)) {
+    for (const tok of comoTexto(t).trim().split(/\s+/).filter(Boolean).slice(0, 512)) {
       const [nome, dur] = tok.split(':');
       const d = dur === undefined ? 2 : Number(dur);
       if (!Number.isInteger(d) || d < 1 || d > 64) throw new Error(`melodia: duração inválida em "${linha(tok, 16)}" (passos de 1 a 64).`);
@@ -332,95 +410,262 @@
     return notas;
   }
 
+  /** A bateria de um compasso `c` numa parte (sem a virada, que entra depois). */
+  function bateriaDoCompasso(e, parte, c, rnd) {
+    const notas = [];
+    const forca = (e.suave ? 0.65 : 0.85) * FORCA_DA_PARTE[parte];
+    const varia = () => 0.9 + 0.1 * rnd();
+    const pos = (lista, n, v) => (lista || []).forEach((s) => notas.push({ p: c * 16 + s, d: 1, n, v: arred(v * varia()) }));
+    // o chimbal com acento: mais forte no tempo, médio na colcheia, mais fraco na semicolcheia (a mão do baterista)
+    const chimbal = (lista, n, v) => (lista || []).forEach((s) => notas.push({ p: c * 16 + s, d: 1, n, v: arred(v * (s % 4 === 0 ? 1 : s % 2 === 0 ? 0.8 : 0.62) * varia()) }));
+    if (parte === 'final') {
+      pos([0], 36, forca + 0.1);
+      if (e.suave) chimbal(e.chimbal ? [0] : null, 42, forca * 0.6);
+      else pos([0], 49, 0.72);
+      return notas;
+    }
+    if (parte === 'intro') {
+      // só o chimbal (o aro na bossa; o chimbal aberto na eletrônica), mais baixo
+      if (e.chimbal) chimbal(e.chimbal, 42, forca * 0.6);
+      else if (e.aro) pos(e.aro, 37, forca * 0.8);
+      else chimbal(e.aberto, 46, forca * 0.5);
+      return notas;
+    }
+    if (parte === 'ponte' && !e.suave) {
+      // meio tempo: o bumbo no 1, a caixa (ou as palmas) no 3 e o chimbal só nos tempos
+      pos([0], 36, forca + 0.1);
+      pos(e.caixa ? [8] : null, 38, forca);
+      pos(e.palmas ? [8] : null, 39, forca);
+      chimbal((e.chimbal || e.aberto || []).filter((s) => s % 4 === 0), e.chimbal ? 42 : 46, forca * 0.55);
+      return notas;
+    }
+    pos(e.bumbo, 36, forca + 0.1);
+    pos(e.caixa, 38, forca);
+    pos(e.palmas, 39, forca);
+    pos(e.aro, 37, forca * 0.8);
+    // o chimbal aberto do estilo; no refrão, um no fim do compasso nos estilos de chimbal fechado (mais energia)
+    const abertos = parte === 'refrao' && e.chimbal && !e.aberto && !e.suave ? [14] : (e.aberto || []);
+    chimbal((e.chimbal || []).filter((s) => !abertos.includes(s)), 42, forca * 0.6); // aberto e fechado juntos não existe
+    chimbal(abertos, 46, forca * 0.5);
+    return notas;
+  }
+
+  /** A virada no fim do compasso `c`: sai o que a bateria tocava ali (menos o bumbo) e entram os tambores. */
+  function comVirada(notas, c, tipo, forca) {
+    const virada = VIRADAS[tipo];
+    const ini = c * 16 + virada[0][0];
+    const fim = c * 16 + 16;
+    const fica = notas.filter((nt) => nt.p < ini || nt.p >= fim || nt.n === 36);
+    for (const [s, n, v] of virada) fica.push({ p: c * 16 + s, d: 1, n, v: arred(v * forca) });
+    return fica;
+  }
+
+  // a melodia: um motivo de 2 compassos para cada parte (o verso tem o dele, o refrão outro, a ponte outro), repetido
+  // e ajustado ao acorde de cada compasso — é a repetição que faz a música ficar na cabeça. O refrão é mais agudo e de
+  // notas mais longas; a ponte, mais grave e mais espaçada. A frase sobe na primeira metade e desce na segunda.
+  const ANCORA_DA_PARTE = Object.freeze({ verso: 4, refrao: 7, ponte: 3 });
+  function criarMotivo(ritmo, rnd, parte) {
+    let r1 = ritmo.slice();
+    if (parte === 'refrao') { const longas = r1.filter((s) => s % 4 === 0); if (longas.length >= 2) r1 = longas; }
+    else if (parte === 'ponte') r1 = r1.filter((s, i) => i % 2 === 0);
+    // o segundo compasso responde ao primeiro com menos notas (as da primeira metade) e respira no fim
+    const r2 = r1.filter((s) => s < 8);
+    const pos = [...r1, ...(r2.length ? r2 : [0]).map((s) => s + 16)];
+    const meio = pos.length / 2;
+    let movAnterior = 1;
+    return pos.map((s, k) => {
+      const prox = k + 1 < pos.length ? pos[k + 1] : 32;
+      const tendencia = k === 0 ? 0 : k < meio ? 0.7 : -0.7;
+      let mov = k === 0 ? 0 : Math.round((rnd() - 0.5) * 3 + tendencia);
+      // a mesma nota duas vezes seguidas pode (é um gancho); três já soa parado: a terceira anda para o lado da frase
+      if (k > 0 && mov === 0 && movAnterior === 0) mov = tendencia < 0 ? -1 : 1;
+      movAnterior = k === 0 ? 1 : mov;
+      return { s, d: Math.max(1, k === pos.length - 1 ? Math.min(8, prox - s) : prox - s), mov };
+    });
+  }
   /**
-   * Compõe o começo de uma música no estilo: bateria, baixo, acordes (a progressão do estilo, ou `acordes`) e uma
-   * melodia (sorteada nas notas do acorde e da escala, ou `melodia`). Sempre a mesma para a mesma semente.
+   * O índice da escala com a nota do acorde mais perto de `i` (o tempo forte pousa numa nota do acorde). v0.95.0: procura
+   * primeiro para o lado em que a frase ia (`direcao`) e, quando ela ia andar, não volta para a nota de antes (`evitar`):
+   * sem isso, um passo para baixo voltava à mesma nota e o refrão ficava em notas repetidas aos pares.
    */
-  function compor(o = {}) {
-    const e = ESTILOS[o.estilo] || ESTILOS.pop;
+  function notaDoAcordePerto(escalaNotas, i, doAcorde, direcao = 0, evitar = -1) {
+    const serve = (j, comEvitar) => j >= 0 && j < escalaNotas.length && doAcorde.has(escalaNotas[j] % 12) && !(comEvitar && j === evitar);
+    for (const comEvitar of [true, false]) {
+      for (let d = 0; d <= 3; d++) {
+        for (const j of direcao < 0 ? [i - d, i + d] : [i + d, i - d]) if (serve(j, comEvitar)) return j;
+      }
+    }
+    return i;
+  }
+
+  // v0.95.0: a música composta cabe sempre no limite de notas (a bossa de 64 compassos passava de 2000 e dava erro):
+  // sai primeiro o que menos faz falta, sempre por igual na música toda — o chimbal fora do tempo nos versos, depois
+  // em toda parte, o aro fora do tempo, o baixo fora do tempo e, por último, a bateria fora das colcheias (menos o bumbo)
+  function caberNoLimite(faixas, parteDoPasso) {
+    const total = () => faixas.reduce((s, f) => s + f.notas.length, 0);
+    const chimbal = (nt) => nt.n === 42 || nt.n === 46;
+    const regras = [
+      (f, nt) => f.instrumento === 'bateria' && chimbal(nt) && nt.p % 4 !== 0 && parteDoPasso(nt.p) === 'verso',
+      (f, nt) => f.instrumento === 'bateria' && chimbal(nt) && nt.p % 4 !== 0,
+      (f, nt) => f.instrumento === 'bateria' && nt.n === 37 && nt.p % 4 !== 0,
+      (f, nt) => f.instrumento === 'baixo' && nt.p % 4 !== 0,
+      (f, nt) => f.instrumento === 'bateria' && nt.n !== 36 && nt.p % 2 !== 0,
+    ];
+    for (const regra of regras) {
+      if (total() <= LIMITES.notas) return;
+      for (const f of faixas) f.notas = f.notas.filter((nt) => !regra(f, nt));
+    }
+  }
+
+  /**
+   * Compõe uma música no estilo: bateria, baixo, acordes (a progressão do estilo, ou `acordes`) e uma melodia (feita
+   * de motivos, ou `melodia`). Com 6 compassos ou mais, tem forma (formaDaMusica: introdução, verso, refrão, ponte e
+   * final), a menos que `forma: false` (uma base que repete). `balanco` (50 a 62) muda o swing do estilo. Sempre a
+   * mesma música para a mesma semente.
+   */
+  function compor(entrada) {
+    const o = entrada && typeof entrada === 'object' && !Array.isArray(entrada) ? entrada : {};
+    const e = daTabela(ESTILOS, o.estilo) ? ESTILOS[o.estilo] : ESTILOS.pop;
     const menorPadrao = e.progressao === 'menor';
-    const escala = ESCALAS[o.escala] && ESCALAS[o.escala].length === 7 ? o.escala : (menorPadrao ? 'menor' : 'maior');
+    const escala = daTabela(ESCALAS, o.escala) && ESCALAS[o.escala].length === 7 ? o.escala : (menorPadrao ? 'menor' : 'maior');
     const tom = classeDaNota(o.tom) === null ? (escala === 'menor' ? 'A' : 'C') : NOMES[classeDaNota(o.tom)];
     const compassos = inteiro(o.compassos, 1, LIMITES.compassos[1], 8);
     const m = {
       titulo: linha(o.titulo, LIMITES.titulo) || `${e.nome} em ${nomeDoTom(o.tom || tom, escala, { curto: true })}${escala === 'menor' ? 'm' : ''}`,
       bpm: inteiro(o.bpm, LIMITES.bpm[0], LIMITES.bpm[1], e.bpm),
       compasso: 4, divisao: 4, compassos, tom, escala, faixas: [],
+      balanco: inteiro(o.balanco, BALANCO[0], BALANCO[1], e.balanco || 50),
     };
     const total = compassos * 16;
     const rnd = sorteio(o.semente ?? 7);
-    // os acordes: os pedidos (um por compasso, repetindo) ou a progressão do estilo
-    let acordes;
-    if (o.acordes) acordes = lerAcordes(o.acordes);
-    else {
-      const campo = campoHarmonico(tom, escala, { setimas: !!e.setimas });
-      acordes = PROGRESSOES[e.progressao].map((g) => ({ nome: campo[g].nome, raiz: (classeDaNota(tom) + ESCALAS[escala][g]) % 12, notas: campo[g].notas }));
-    }
-    if (!acordes.length) throw new Error('acordes: escreva pelo menos um (ex.: "C G Am F").');
-    const acordeDo = (c) => acordes[c % acordes.length];
-    const forca = e.suave ? 0.65 : 0.85;
-    // bateria
-    if (e.bumbo || e.caixa || e.palmas || e.chimbal || e.aberto || e.aro) {
-      const notas = [];
-      for (let c = 0; c < compassos; c++) {
-        const pos = (lista, n, v) => (lista || []).forEach((s) => notas.push({ p: c * 16 + s, d: 1, n, v: Number((v * (0.9 + 0.1 * rnd())).toFixed(2)) }));
-        pos(e.bumbo, 36, forca + 0.1);
-        pos(e.caixa, 38, forca);
-        pos(e.palmas, 39, forca);
-        pos(e.aro, 37, forca * 0.8);
-        pos(e.chimbal, 42, forca * 0.55);
-        pos(e.aberto, 46, forca * 0.5);
-        if (c % 4 === 0 && !e.suave && c > 0) notas.push({ p: c * 16, d: 1, n: 49, v: 0.6 });
+    const forma = o.forma === false ? [{ parte: 'verso', ini: 0, fim: compassos }] : formaDaMusica(compassos);
+    if (forma.length > 1) m.partes = forma;
+    const parteDe = (c) => forma.find((s) => c >= s.ini && c < s.fim) || forma[forma.length - 1];
+    const tonica = classeDaNota(tom);
+    // os acordes: os pedidos (um por compasso, repetindo, na música toda) ou a progressão do estilo, que recomeça em
+    // cada parte; a ponte usa a mesma progressão a partir do terceiro acorde (pop: vi-IV-I-V), e o final é a tônica
+    const campo = campoHarmonico(tom, escala, { setimas: !!e.setimas });
+    const doGrau = (g) => ({ nome: campo[g].nome, raiz: (tonica + ESCALAS[escala][g]) % 12, notas: campo[g].notas });
+    const pedidos = o.acordes ? lerAcordes(o.acordes) : null;
+    if (pedidos && !pedidos.length) throw new Error('acordes: escreva pelo menos um (ex.: "C G Am F").');
+    const progressao = PROGRESSOES[e.progressao];
+    const daPonte = progressao.map((_, i) => progressao[(i + 2) % progressao.length]);
+    const acordeDo = (c) => {
+      const s = parteDe(c);
+      if (pedidos) return s.parte === 'final' ? pedidos[0] : pedidos[c % pedidos.length];
+      if (s.parte === 'final') return doGrau(0);
+      const lista = s.parte === 'ponte' ? daPonte : progressao;
+      return doGrau(lista[(c - s.ini) % lista.length]);
+    };
+    // bateria (com as viradas no fim de cada parte e o prato no começo da seguinte)
+    const temBateria = Boolean(e.bumbo || e.caixa || e.palmas || e.chimbal || e.aberto || e.aro);
+    if (temBateria) {
+      let notas = [];
+      for (let c = 0; c < compassos; c++) notas.push(...bateriaDoCompasso(e, parteDe(c).parte, c, rnd));
+      if (forma.length > 1) {
+        forma.forEach((s, i) => {
+          const prox = forma[i + 1];
+          if (i > 0 && !e.suave && s.parte !== 'final') notas.push({ p: s.ini * 16, d: 1, n: 49, v: arred(0.62 * FORCA_DA_PARTE[s.parte] + 0.1) });
+          // no meio de uma parte longa, uma virada leve a cada 4 compassos
+          for (let c = s.ini + 3; c < s.fim - 1; c += 4) if (s.parte !== 'intro') notas = comVirada(notas, c, 'leve', FORCA_DA_PARTE[s.parte]);
+          if (!prox) return;
+          const ultimoRefrao = prox.parte === 'refrao' && !forma.slice(i + 2).some((x) => x.parte === 'refrao');
+          const tipo = e.suave ? 'leve' : prox.parte === 'final' || ultimoRefrao ? 'longa' : 'curta';
+          notas = comVirada(notas, s.fim - 1, tipo, FORCA_DA_PARTE[s.parte]);
+        });
+      } else {
+        // a base que repete: o prato a cada 4 compassos e uma virada curta no último de cada 4 (a volta fica natural)
+        for (let c = 4; c < compassos && !e.suave; c += 4) notas.push({ p: c * 16, d: 1, n: 49, v: 0.6 });
+        for (let c = 3; c < compassos; c += 4) notas = comVirada(notas, c, e.suave ? 'leve' : 'curta', FORCA_DA_PARTE.verso);
       }
       m.faixas.push({ nome: 'Bateria', instrumento: 'bateria', volume: 0.8, notas });
     }
-    // baixo: a fundamental do acorde (e a quinta no meio, em alguns tempos)
+    // baixo: a fundamental do acorde (e a quinta dele no meio, em alguns tempos); na introdução só entra na segunda
+    // metade, na ponte faz meio tempo, e no fim de cada parte passa por meio tom abaixo do acorde que vem
     const baixo = [];
     for (let c = 0; c < compassos; c++) {
+      const s = parteDe(c);
       const a = acordeDo(c);
       const raiz = 36 + a.raiz;
-      e.baixo.forEach((s, i) => {
-        const prox = e.baixo[i + 1] ?? 16;
-        const n = i % 4 === 2 && e.baixo.length >= 4 ? raiz + 7 : raiz;
-        baixo.push({ p: c * 16 + s, d: Math.max(1, Math.min(prox - s, 4)), n, v: 0.85 });
+      const quinta = a.notas.length >= 3 ? ((a.notas[2] - a.notas[0]) % 12) || 7 : 7;
+      const v = arred(0.85 * Math.max(0.78, FORCA_DA_PARTE[s.parte]));
+      if (s.parte === 'final') { if (c === s.ini) baixo.push({ p: c * 16, d: (s.fim - s.ini) * 16, n: raiz, v }); continue; }
+      if (s.parte === 'intro') { if (c - s.ini >= Math.floor((s.fim - s.ini) / 2)) baixo.push({ p: c * 16, d: 16, n: raiz, v }); continue; }
+      const padrao = s.parte === 'ponte' && !e.suave ? [0, 8] : e.baixo;
+      const doCompasso = padrao.map((st, i) => {
+        const prox = i + 1 < padrao.length ? padrao[i + 1] : 16;
+        const n = s.parte === 'ponte' && !e.suave ? (i ? raiz + quinta : raiz) : (i % 4 === 2 && padrao.length >= 4 ? raiz + quinta : raiz);
+        return { p: c * 16 + st, d: Math.max(1, Math.min(prox - st, s.parte === 'ponte' ? 8 : 4)), n, v };
       });
+      const ultimo = doCompasso[doCompasso.length - 1];
+      if (forma.length > 1 && c === s.fim - 1 && !e.suave && ultimo.p % 16 >= 12) {
+        const proxima = acordeDo(c + 1);
+        ultimo.n = 36 + ((proxima.raiz + 11) % 12); // a nota de passagem: meio tom abaixo do próximo acorde
+      }
+      baixo.push(...doCompasso);
     }
     m.faixas.push({ nome: 'Baixo', instrumento: 'baixo', volume: 0.75, notas: baixo });
-    // acordes: o compasso inteiro (ou arpejado no violão)
+    // acordes: o compasso inteiro (ou arpejado no violão); no refrão, batidos duas vezes por compasso; no final, a
+    // tônica segurada até o fim
     const harmonia = [];
     for (let c = 0; c < compassos; c++) {
+      const s = parteDe(c);
+      const forca = FORCA_DA_PARTE[s.parte];
       const notas = acordeDo(c).notas.map((n) => (n < 52 ? n + 12 : n));
-      if (e.arpejo) notas.concat(notas.map((n) => n + 12)).slice(0, 8).forEach((n, i) => harmonia.push({ p: c * 16 + i * 2, d: 2, n, v: 0.6 }));
-      else if (e.acordes === 'violao') [0, 6, 10].forEach((s, i) => notas.forEach((n) => harmonia.push({ p: c * 16 + s, d: i === 0 ? 6 : 4, n, v: 0.55 })));
-      else notas.forEach((n) => harmonia.push({ p: c * 16, d: 16, n, v: 0.5 }));
+      if (s.parte === 'final') {
+        if (c === s.ini) notas.forEach((n) => harmonia.push({ p: c * 16, d: (s.fim - s.ini) * 16, n, v: arred(0.5) }));
+      } else if (e.arpejo) notas.concat(notas.map((n) => n + 12)).slice(0, 8).forEach((n, i) => harmonia.push({ p: c * 16 + i * 2, d: 2, n, v: arred(0.6 * forca) }));
+      else if (e.acordes === 'violao') [0, 6, 10].forEach((st, i) => notas.forEach((n) => harmonia.push({ p: c * 16 + st, d: i === 0 ? 6 : 4, n, v: arred(0.55 * forca) })));
+      else if (s.parte === 'refrao' && e.acordes !== 'pad') [0, 8].forEach((st) => notas.forEach((n) => harmonia.push({ p: c * 16 + st, d: 8, n, v: arred(0.5 * forca) })));
+      else notas.forEach((n) => harmonia.push({ p: c * 16, d: 16, n, v: arred(0.5 * forca) }));
     }
-    m.faixas.push({ nome: 'Acordes', instrumento: e.acordes, volume: e.acordes === 'pad' ? 0.6 : 0.65, notas: harmonia });
-    // melodia: a pedida, ou sorteada (passo a passo pela escala, nota do acorde nos tempos fortes)
+    m.faixas.push({ nome: 'Acordes', instrumento: e.acordes, volume: e.acordes === 'pad' ? 0.6 : 0.65, pan: -0.3, notas: harmonia });
+    // melodia: a pedida, ou feita de motivos (verso, refrão e ponte), pousando numa nota do acorde nos tempos fortes e
+    // terminando na tônica; a introdução fica sem melodia
     let melodia;
     if (o.melodia) melodia = lerMelodia(o.melodia, total);
     else {
       melodia = [];
       const escalaNotas = [...notasDaEscala(tom, escala, 4), ...notasDaEscala(tom, escala, 5)];
-      let i = 7;
-      for (let c = 0; c < compassos; c++) {
-        const doAcorde = new Set(acordeDo(c).notas.map((n) => n % 12));
-        const ritmo = c % 4 === 3 ? e.ritmo.slice(0, 2) : e.ritmo; // o fim da frase respira
-        ritmo.forEach((s, k) => {
-          const prox = ritmo[k + 1] ?? 16;
-          i = limitar(i + Math.round((rnd() - 0.5) * 4), 2, escalaNotas.length - 3);
-          if (s % 4 === 0) { // tempo forte: a nota do acorde mais perto
-            let melhor = i;
-            for (let d = 0; d <= 3; d++) {
-              if (doAcorde.has(escalaNotas[i + d] % 12)) { melhor = i + d; break; }
-              if (i - d >= 0 && doAcorde.has(escalaNotas[i - d] % 12)) { melhor = i - d; break; }
-            }
-            i = limitar(melhor, 0, escalaNotas.length - 1);
+      const motivos = {};
+      for (const parte of ['verso', 'refrao', 'ponte']) motivos[parte] = criarMotivo(e.ritmo, rnd, parte);
+      let i = ANCORA_DA_PARTE.verso;
+      for (const s of forma) {
+        if (s.parte === 'intro') continue;
+        if (s.parte === 'final') {
+          // a última nota: a tônica (a fundamental do acorde final) mais perto de onde a melodia estava, segurada até o fim
+          const raizFinal = acordeDo(s.ini).raiz;
+          let melhor = 0;
+          escalaNotas.forEach((n, j) => { if (n % 12 === raizFinal && Math.abs(j - i) < Math.abs(melhor - i)) melhor = j; });
+          melodia.push({ p: s.ini * 16, d: (s.fim - s.ini) * 16, n: escalaNotas[melhor], v: arred(0.78) });
+          continue;
+        }
+        const motivo = motivos[s.parte];
+        const v = arred(0.8 * Math.max(0.8, FORCA_DA_PARTE[s.parte]));
+        for (let c = s.ini; c < s.fim; c += 2) {
+          // a resposta: na segunda metade de cada frase de 4 compassos, o motivo começa um degrau acima
+          i = limitar(ANCORA_DA_PARTE[s.parte] + (((c - s.ini) / 2) % 2 === 1 ? 1 : 0), 0, escalaNotas.length - 1);
+          for (const nota of motivo) {
+            const p = c * 16 + nota.s;
+            if (p >= s.fim * 16) break;
+            // o passo do motivo; na beira da extensão (duas oitavas), ele volta para dentro em vez de ficar parado
+            const antes = i;
+            const alvo = i + nota.mov;
+            i = alvo >= 1 && alvo <= escalaNotas.length - 2 ? alvo : limitar(i - nota.mov, 1, escalaNotas.length - 2);
+            const direcao = Math.sign(i - antes);
+            const doAcorde = new Set(acordeDo(Math.floor(p / 16)).notas.map((n) => n % 12));
+            const ultimaDaParte = p + nota.d >= s.fim * 16 || (nota === motivo[motivo.length - 1] && c + 2 >= s.fim);
+            if (nota.s % 4 === 0 || ultimaDaParte) i = notaDoAcordePerto(escalaNotas, i, doAcorde, direcao, direcao ? antes : -1);
+            melodia.push({ p, d: Math.max(1, Math.min(nota.d, s.fim * 16 - p)), n: escalaNotas[i], v });
           }
-          melodia.push({ p: c * 16 + s, d: Math.max(1, prox - s), n: escalaNotas[i], v: 0.8 });
-        });
+        }
       }
     }
-    m.faixas.push({ nome: 'Melodia', instrumento: e.melodia, volume: 0.8, notas: melodia });
+    // v0.86.0: o instrumento da melodia pode ser escolhido (um dos que tocam notas; nunca a bateria nem o copiado)
+    const daMelodia = typeof o.instrumento === 'string' && Object.prototype.hasOwnProperty.call(INSTRUMENTOS, o.instrumento)
+      && o.instrumento !== 'bateria' && o.instrumento !== 'amostra' ? o.instrumento : e.melodia;
+    m.faixas.push({ nome: 'Melodia', instrumento: daMelodia, volume: 0.8, pan: 0.2, notas: melodia });
+    caberNoLimite(m.faixas, (p) => parteDe(Math.floor(p / 16)).parte);
     return validarMusica(m);
   }
 
@@ -492,20 +737,64 @@
     const out = new Float32Array(len);
     const fimNota = (t) => (t > dur ? Math.max(0, 1 - (t - dur) / soltar) : 1);
     if (instrumento === 'piano') {
-      // harmônicos (levemente desafinados para cima, como numa corda dura), os agudos apagando antes
+      // v0.95.0: um piano mais vivo. Cada nota tem duas cordas um pouco desafinadas entre si (o som "bate" devagar,
+      // como no piano de verdade), até 8 harmônicos desafinados para cima (corda dura), o brilho pela força (tocar
+      // forte acende os agudos), a queda em dois tempos (cai depressa logo depois do martelo e depois segura) e o
+      // toque do martelo (um ruído curtinho no ataque). Cada harmônico é um oscilador por recorrência (sem um seno
+      // por amostra) e para de ser calculado quando já não se ouve.
       const tau = limitar(1.2 * Math.sqrt(261.6 / f), 0.25, 3);
-      const harm = [1, 0.55, 0.3, 0.18, 0.1, 0.06];
-      const parciais = [];
-      for (let k = 1; k <= harm.length; k++) {
+      const brilho = 0.45 + 0.55 * v;
+      const harm = [1, 0.55, 0.32, 0.2, 0.12, 0.08, 0.05, 0.03];
+      let nh = 0;
+      while (nh < harm.length && (nh + 1) * f * Math.sqrt(1 + 0.0004 * (nh + 1) * (nh + 1)) < nyq * 0.9) nh++;
+      // os osciladores (dois por harmônico, um por corda) e a queda de cada harmônico, em números corridos (rápido)
+      const C = new Float64Array(2 * nh);
+      const Y1 = new Float64Array(2 * nh);
+      const Y2 = new Float64Array(2 * nh);
+      const rapida = new Float64Array(nh);
+      const lenta = new Float64Array(nh);
+      const caiR = new Float64Array(nh);
+      const caiL = new Float64Array(nh);
+      for (let h = 0; h < nh; h++) {
+        const k = h + 1;
         const fk = k * f * Math.sqrt(1 + 0.0004 * k * k);
-        if (fk >= nyq * 0.9) break;
-        parciais.push({ amp: harm[k - 1], cai: Math.exp(-1 / ((tau / (1 + 0.6 * (k - 1))) * taxa)), w: (TAU * fk) / taxa });
+        const amp = harm[h] * Math.pow(brilho, h);
+        const rapido = tau / (1 + 0.6 * h);
+        rapida[h] = amp * 0.72;
+        lenta[h] = amp * 0.28;
+        caiR[h] = Math.exp(-1 / (rapido * taxa));
+        caiL[h] = Math.exp(-1 / (rapido * 3.5 * taxa));
+        // as duas cordas: 0,7 cent de diferença e uma mais forte que a outra (a batida fica leve, nunca some o som)
+        [[-0.35, 0.62], [0.35, 0.38]].forEach(([cents, peso], j) => {
+          const w = (TAU * fk * Math.pow(2, cents / 1200)) / taxa;
+          C[2 * h + j] = 2 * Math.cos(w);
+          Y2[2 * h + j] = -Math.sin(w) * peso;
+        });
       }
+      let martelo = 0;
+      const corteMartelo = 1 - Math.exp((-TAU * 2500) / taxa);
+      const fimMartelo = Math.floor(0.03 * taxa);
       for (let i = 0; i < len; i++) {
         const t = i / taxa;
         let s = 0;
-        for (const p of parciais) { s += p.amp * Math.sin(p.w * i); p.amp *= p.cai; }
-        out[i] = s * Math.min(1, t / 0.003) * fimNota(t) * v * 0.32;
+        let vivos = 0;
+        for (let h = 0; h < nh; h++) {
+          const a = rapida[h] + lenta[h];
+          if (a < 1e-5) continue;
+          vivos++;
+          const j = 2 * h;
+          const ya = C[j] * Y1[j] - Y2[j];
+          Y2[j] = Y1[j];
+          Y1[j] = ya;
+          const yb = C[j + 1] * Y1[j + 1] - Y2[j + 1];
+          Y2[j + 1] = Y1[j + 1];
+          Y1[j + 1] = yb;
+          s += (ya + yb) * a;
+          rapida[h] *= caiR[h];
+          lenta[h] *= caiL[h];
+        }
+        if (i < fimMartelo) { martelo += corteMartelo * ((rnd() * 2 - 1) - martelo); s += martelo * Math.exp(-t / 0.004) * 0.35 * brilho; } else if (!vivos) break;
+        out[i] = s * Math.min(1, t / 0.002) * fimNota(t) * v * 0.32;
       }
     } else if (instrumento === 'eletrico' || instrumento === 'sino') {
       // FM: a moduladora (na mesma frequência, ou 3,5x no sino) muda o brilho do som, que vai abrindo e apagando
@@ -555,11 +844,19 @@
     return out;
   }
 
+  /** A peça da bateria pela nota do General MIDI (o que não é peça conhecida toca como chimbal). */
+  function pecaDaBateria(n) {
+    return [35, 36].includes(n) ? 'bumbo' : [38, 40].includes(n) ? 'caixa' : n === 37 ? 'aro' : n === 39 ? 'palmas'
+      : [46].includes(n) ? 'aberto' : [49, 51, 52, 55, 57, 59].includes(n) ? 'prato' : [41, 43, 45, 47, 48, 50].includes(n) ? 'tom' : 'chimbal';
+  }
+
+  // as frequências (Hz) das seis ondas quadradas do metal dos pratos
+  const METAL = Object.freeze([205.3, 304.4, 369.6, 522.7, 540, 800]);
+
   /** Uma batida da bateria (a peça pela nota do General MIDI). */
   function batida(n, v, taxa, rnd) {
     const ruido = () => rnd() * 2 - 1;
-    const peca = [35, 36].includes(n) ? 'bumbo' : [38, 40].includes(n) ? 'caixa' : n === 37 ? 'aro' : n === 39 ? 'palmas'
-      : [46].includes(n) ? 'aberto' : [49, 51, 52, 55, 57, 59].includes(n) ? 'prato' : [41, 43, 45, 47, 48, 50].includes(n) ? 'tom' : 'chimbal';
+    const peca = pecaDaBateria(n);
     const dur = { bumbo: 0.6, caixa: 0.3, aro: 0.08, palmas: 0.35, chimbal: 0.1, aberto: 0.5, prato: 1.6, tom: 0.5 }[peca];
     const len = Math.floor(dur * taxa);
     const out = new Float32Array(len);
@@ -567,6 +864,12 @@
     let ant = 0;
     let ant2 = 0;
     const f0 = { 41: 80, 43: 95, 45: 110, 47: 130, 48: 150, 50: 175 }[n] || 110;
+    // v0.95.0: o metal do chimbal e do prato: seis ondas quadradas em frequências que não combinam entre si (a receita
+    // das baterias eletrônicas clássicas), só com o agudo, misturadas ao ruído — soa a metal, não a chiado
+    const metal = peca === 'chimbal' || peca === 'aberto' || peca === 'prato';
+    const fasesMetal = metal ? METAL.map(() => rnd()) : null;
+    let metalAnt = 0;
+    let metalAnt2 = 0;
     for (let i = 0; i < len; i++) {
       const t = i / taxa;
       const r = ruido();
@@ -590,43 +893,211 @@
       } else if (peca === 'palmas') {
         const rajada = [0, 0.01, 0.02].reduce((acc, ini) => acc + (t >= ini ? Math.exp(-(t - ini) / 0.006) : 0), 0);
         s = agudo * (Math.min(1, rajada) * 0.6 + 0.35 * Math.exp(-t / 0.12)) * 0.6;
-      } else if (peca === 'prato') {
-        s = agudo2 * Math.exp(-t / 0.9) * 0.22;
       } else {
-        s = agudo2 * Math.exp(-t / (peca === 'aberto' ? 0.25 : 0.035)) * 0.28;
+        let m = 0;
+        for (let k = 0; k < 6; k++) {
+          fasesMetal[k] += METAL[k] / taxa;
+          if (fasesMetal[k] >= 1) fasesMetal[k] -= 1;
+          m += fasesMetal[k] < 0.5 ? 1 : -1;
+        }
+        const d1 = m - metalAnt;
+        const d2 = d1 - metalAnt2;
+        metalAnt = m;
+        metalAnt2 = d1;
+        const fonte = 0.58 * agudo2 + 1.16 * d2; // o mesmo nível do ruído de antes, dois terços dele de metal
+        s = peca === 'prato' ? fonte * Math.exp(-t / 0.9) * 0.22 : fonte * Math.exp(-t / (peca === 'aberto' ? 0.25 : 0.035)) * 0.28;
       }
       out[i] = s * v;
     }
     return out;
   }
 
+  // ---------------------------------------------------------------------------
+  // A mixagem final (v0.94.0): uma sala (reverb) dá espaço ao som, com o grave seco, e um limitador segura os picos
+  // em vez de baixar a música inteira por causa de um pico só. Medido em tests/musica.test.js.
+  // ---------------------------------------------------------------------------
+  // quanto de cada instrumento vai para a sala (0 a 1); o baixo e o bumbo ficam secos: grave com eco embola a mistura
+  const SALA = Object.freeze({ piano: 0.22, eletrico: 0.24, sintetizador: 0.22, baixo: 0, pad: 0.4, violao: 0.2, sino: 0.2, amostra: 0.16 });
+  const SALA_BATERIA = Object.freeze({ bumbo: 0, caixa: 0.2, aro: 0.14, palmas: 0.22, chimbal: 0.05, aberto: 0.08, prato: 0.1, tom: 0.16 });
+  const TETO = 0.89; // o pico máximo da música (cerca de -1 dBFS)
+  const LIMITADOR_DB = 3; // o limitador segura até 3 dB de pico; o que passar disso desce a música inteira, como antes
+  // a sala: os atrasos do Freeverb (Jezar, domínio público), em amostras a 44,1 kHz; a direita tem 23 a mais (som largo)
+  const PENTES = Object.freeze([1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]);
+  const PASSA_TUDO = Object.freeze([556, 441, 341, 225]);
+  const ABERTURA = 23;
+  const REALIMENTACAO = 0.84; // o tamanho da sala (o som leva cerca de 1,2 s para sumir)
+  const AMORTECIMENTO = 0.3; // os agudos do eco apagam antes dos graves, como numa sala de verdade
+  const GANHO_SALA = 0.4; // com envio 1, o eco de um som cheio tem mais ou menos o volume dele
+
   /**
-   * Toca a música inteira (offline): { canais: [esquerda, direita], taxa, segundos }. O volume final é medido: se
-   * passar de 0,89, tudo desce junto (nada estoura). `faixaSo` toca só uma faixa (a prévia de um instrumento).
+   * A sala: o reverb de Schroeder-Moorer do Freeverb (8 filtros-pente com amortecimento e 4 passa-tudo por lado),
+   * alimentado pelo `envio` (mono) com 15 ms de pré-atraso e sem os graves (passa-alta em 180 Hz). Soma o eco em L e R.
    */
-  function renderizar(entrada, { taxa = 44100, faixaSo = null } = {}) {
+  function sala(envio, L, R, taxa) {
+    const n = envio.length;
+    const k = taxa / 44100;
+    const np = PENTES.length;
+    const nt = PASSA_TUDO.length;
+    // as linhas de atraso de um lado ficam todas num bloco só (mais rápido que uma lista de listas)
+    const lado = (extra) => {
+      const tp = PENTES.map((d) => Math.max(1, Math.round((d + extra) * k)));
+      const tt = PASSA_TUDO.map((d) => Math.max(1, Math.round((d + extra) * k)));
+      const ini = (t) => t.reduce((acc, v, j) => { acc.push(j ? acc[j - 1] + t[j - 1] : 0); return acc; }, []);
+      return {
+        bp: new Float32Array(tp.reduce((a, b) => a + b, 0)), ip: Int32Array.from(ini(tp)), tp: Int32Array.from(tp), pp: new Int32Array(np), fp: new Float64Array(np),
+        bt: new Float32Array(tt.reduce((a, b) => a + b, 0)), it: Int32Array.from(ini(tt)), tt: Int32Array.from(tt), pt: new Int32Array(nt),
+      };
+    };
+    const lados = [lado(0), lado(ABERTURA)];
+    const preAtraso = Math.round(0.015 * taxa);
+    const aHp = Math.exp((-TAU * 180) / taxa);
+    const ganho = GANHO_SALA / np;
+    let xAnt = 0;
+    let yAnt = 0;
+    for (let i = 0; i < n; i++) {
+      const x = i >= preAtraso ? envio[i - preAtraso] : 0;
+      yAnt = aHp * (yAnt + x - xAnt);
+      xAnt = x;
+      const entrada = yAnt * ganho;
+      L[i] += eco(lados[0], entrada, np, nt);
+      R[i] += eco(lados[1], entrada, np, nt);
+    }
+  }
+  /** Um passo de um lado da sala: os pentes em paralelo, depois os passa-tudo em série. */
+  function eco(ld, entrada, np, nt) {
+    const { bp, ip, tp, pp, fp, bt, it, tt, pt } = ld;
+    let s = 0;
+    for (let j = 0; j < np; j++) {
+      const o = ip[j] + pp[j];
+      const v = bp[o];
+      const f = v * (1 - AMORTECIMENTO) + fp[j] * AMORTECIMENTO;
+      fp[j] = f;
+      bp[o] = entrada + f * REALIMENTACAO;
+      pp[j] = pp[j] + 1 === tp[j] ? 0 : pp[j] + 1;
+      s += v;
+    }
+    for (let j = 0; j < nt; j++) {
+      const o = it[j] + pt[j];
+      const v = bt[o];
+      bt[o] = s + v * 0.5;
+      pt[j] = pt[j] + 1 === tt[j] ? 0 : pt[j] + 1;
+      s = v - s;
+    }
+    return s;
+  }
+
+  /**
+   * O limitador (olha 5 ms à frente): nenhum pico passa do `teto`. O ganho desce suave antes do pico (sem estalo) e
+   * volta em ~80 ms. Prova: o ganho aplicado a uma amostra é a média de D+1 valores, e cada um deles já é o menor
+   * ganho pedido numa janela que contém essa amostra; então nenhum passa do que ela pede.
+   */
+  function limitador(L, R, taxa, teto) {
+    const n = L.length;
+    const D = Math.max(1, Math.round(0.005 * taxa));
+    const W = D + 1;
+    const volta = 1 - Math.exp(-1 / (0.08 * taxa));
+    // o menor ganho pedido nos últimos W passos (fila monotônica num anel)
+    const cap = W + 2;
+    const fi = new Int32Array(cap);
+    const fv = new Float64Array(cap);
+    let ini = 0;
+    let fim = 0;
+    const caixa = new Float64Array(W).fill(1);
+    let soma = W;
+    let g = 1;
+    for (let i = 0; i < n + D; i++) {
+      const x = i < n ? Math.max(Math.abs(L[i]), Math.abs(R[i])) : 0;
+      const pedido = x > teto ? teto / x : 1;
+      while (fim !== ini && fv[(fim - 1 + cap) % cap] >= pedido) fim = (fim - 1 + cap) % cap;
+      fi[fim] = i;
+      fv[fim] = pedido;
+      fim = (fim + 1) % cap;
+      while (fi[ini] <= i - W) ini = (ini + 1) % cap;
+      const menor = fv[ini];
+      g = menor < g ? menor : g + (menor - g) * volta;
+      soma += g - caixa[i % W];
+      caixa[i % W] = g;
+      const j = i - D;
+      if (j >= 0) {
+        const ganho = soma / W;
+        // a conta em ponto flutuante pode passar uma fração do teto: o corte final garante
+        L[j] = limitar(L[j] * ganho, -teto, teto);
+        R[j] = limitar(R[j] * ganho, -teto, teto);
+      }
+    }
+  }
+
+  /**
+   * v0.95.0: onde cada passo cai no tempo, com o balanço (swing): dentro de cada tempo, a primeira metade estica e a
+   * segunda encolhe, então a segunda colcheia atrasa (58 = a 58% do tempo) e o começo de cada tempo fica no lugar. Reto
+   * (50) ou uma divisão ímpar (tercinas, que já balançam): o próprio passo. O WAV e o MIDI usam a mesma conta.
+   */
+  function passoNoTempo(m) {
+    const b = inteiro(m.balanco, BALANCO[0], BALANCO[1], 50);
+    if (b <= 50 || m.divisao % 2) return (p) => p;
+    const meio = m.divisao / 2;
+    const s = (b - 50) / 50;
+    return (p) => {
+      const tempo = Math.floor(p / m.divisao);
+      const x = p - tempo * m.divisao;
+      return tempo * m.divisao + (x <= meio ? x * (1 + s) : meio * (1 + s) + (x - meio) * (1 - s));
+    };
+  }
+  // v0.95.0: a bateria aberta no estéreo, como a plateia ouve: o chimbal à direita, os tons da direita (o agudo) para a
+  // esquerda (o grave), o prato à esquerda; bumbo, caixa e palmas no meio. Só na mixagem (sem ela, tudo como antes).
+  const PAN_DA_PECA = Object.freeze({ bumbo: 0, caixa: 0, palmas: 0, aro: 0.1, chimbal: 0.3, aberto: 0.3, prato: -0.3, tom: 0 });
+  const PAN_DO_TOM = Object.freeze({ 50: 0.35, 48: 0.2, 47: 0.1, 45: 0, 43: -0.25, 41: -0.35 });
+  const ganhosDoPan = (pan, volume) => [Math.cos(((pan + 1) * Math.PI) / 4) * volume * Math.SQRT2, Math.sin(((pan + 1) * Math.PI) / 4) * volume * Math.SQRT2];
+
+  /**
+   * Toca a música inteira (offline): { canais: [esquerda, direita], taxa, segundos }. A mixagem final põe cada
+   * instrumento na sala (o baixo e o bumbo secos) e segura os picos acima de 0,89 com o limitador (até 3 dB; o que
+   * passar disso desce a música inteira). `mixagem: false` toca seco, só baixando tudo junto se passar de 0,89 (o som
+   * de antes da v0.94.0). `faixaSo` toca só uma faixa (a prévia de um instrumento).
+   */
+  function renderizar(entrada, { taxa = 44100, faixaSo = null, mixagem = true } = {}) {
     const m = validarMusica(entrada);
     const taxaOk = inteiro(taxa, 8000, 96000, 44100);
     const sp = segundosPorPasso(m);
     const n = Math.ceil((totalDePassos(m) * sp + 2) * taxaOk);
     const L = new Float32Array(n);
     const R = new Float32Array(n);
+    const comSala = mixagem !== false;
+    let envio = null;
     const rnd = sorteio(20260);
+    const tempo = passoNoTempo(m);
     m.faixas.forEach((f, idx) => {
       if (f.mudo || (faixaSo !== null && faixaSo !== idx)) return;
-      const gl = Math.cos(((f.pan + 1) * Math.PI) / 4) * f.volume * Math.SQRT2;
-      const gr = Math.sin(((f.pan + 1) * Math.PI) / 4) * f.volume * Math.SQRT2;
+      const [glFaixa, grFaixa] = ganhosDoPan(f.pan, f.volume);
       const amostra = f.instrumento === 'amostra' ? { ...f.amostra, som: somDaAmostra(f.amostra) } : null;
       for (const nota of f.notas) {
-        const ini = Math.round(nota.p * sp * taxaOk);
-        const som = f.instrumento === 'bateria' ? batida(nota.n, nota.v, taxaOk, rnd) : voz(f.instrumento, nota.n, nota.v, nota.d * sp, taxaOk, rnd, amostra);
+        const comeco = tempo(nota.p);
+        const ini = Math.round(comeco * sp * taxaOk);
+        const bateria = f.instrumento === 'bateria';
+        const som = bateria ? batida(nota.n, nota.v, taxaOk, rnd) : voz(f.instrumento, nota.n, nota.v, (tempo(nota.p + nota.d) - comeco) * sp, taxaOk, rnd, amostra);
         const fim = Math.min(som.length, n - ini);
+        let gl = glFaixa;
+        let gr = grFaixa;
+        if (bateria && comSala) {
+          const peca = pecaDaBateria(nota.n);
+          const extra = peca === 'tom' ? (PAN_DO_TOM[nota.n] || 0) : (PAN_DA_PECA[peca] || 0);
+          if (extra) [gl, gr] = ganhosDoPan(limitar(f.pan + extra, -1, 1), f.volume);
+        }
         for (let i = 0; i < fim; i++) { L[ini + i] += som[i] * gl; R[ini + i] += som[i] * gr; }
+        const quanto = comSala ? (bateria ? SALA_BATERIA[pecaDaBateria(nota.n)] : SALA[f.instrumento]) * f.volume : 0;
+        if (quanto > 0) {
+          if (!envio) envio = new Float32Array(n);
+          for (let i = 0; i < fim; i++) envio[ini + i] += som[i] * quanto;
+        }
       }
     });
+    if (envio) sala(envio, L, R, taxaOk);
     let pico = 0;
     for (let i = 0; i < n; i++) pico = Math.max(pico, Math.abs(L[i]), Math.abs(R[i]));
-    if (pico > 0.89) { const g = 0.89 / pico; for (let i = 0; i < n; i++) { L[i] *= g; R[i] *= g; } }
+    // sem a mixagem, o teto vale para a música inteira (o limitador não entra)
+    const alcance = comSala ? TETO * Math.pow(10, LIMITADOR_DB / 20) : TETO;
+    if (pico > alcance) { const g = alcance / pico; for (let i = 0; i < n; i++) { L[i] *= g; R[i] *= g; } }
+    if (comSala && pico > TETO) limitador(L, R, taxaOk, TETO);
     return { canais: [L, R], taxa: taxaOk, segundos: n / taxaOk };
   }
 
@@ -733,6 +1204,7 @@
       { t: 0, ordem: 2, b: [0xff, 0x58, 0x04, m.compasso, 2, 24, 8] },
     ])];
     let canalLivre = 0;
+    const tempo = passoNoTempo(m); // v0.95.0: o balanço também no MIDI (ele toca como o WAV)
     for (const f of m.faixas) {
       const canal = f.instrumento === 'bateria' ? 9 : (canalLivre === 9 ? ++canalLivre : canalLivre) % 16;
       if (f.instrumento !== 'bateria') canalLivre++;
@@ -740,9 +1212,11 @@
       const ev = [{ t: 0, ordem: 0, b: [0xff, 0x03, ...vlq(nome.length), ...nome] }];
       if (f.instrumento !== 'bateria') ev.push({ t: 0, ordem: 1, b: [0xc0 | canal, PROGRAMA_GM[f.instrumento] ?? 0] });
       ev.push({ t: 0, ordem: 2, b: [0xb0 | canal, 7, Math.round(f.volume * 127)] });
+      // v0.95.0: o lado de cada faixa (0 = esquerda, 64 = meio, 127 = direita), que o deMidi lê de volta
+      ev.push({ t: 0, ordem: 2, b: [0xb0 | canal, 10, limitar(Math.round((f.pan + 1) * 63.5), 0, 127)] });
       for (const nt of f.notas) {
-        ev.push({ t: nt.p * tp, ordem: 4, b: [0x90 | canal, nt.n, Math.max(1, Math.round(nt.v * 127))] });
-        ev.push({ t: (nt.p + nt.d) * tp, ordem: 3, b: [0x80 | canal, nt.n, 0] }); // o fim vem antes de um começo no mesmo instante
+        ev.push({ t: Math.round(tempo(nt.p) * tp), ordem: 4, b: [0x90 | canal, nt.n, Math.max(1, Math.round(nt.v * 127))] });
+        ev.push({ t: Math.round(tempo(nt.p + nt.d) * tp), ordem: 3, b: [0x80 | canal, nt.n, 0] }); // o fim vem antes de um começo no mesmo instante
       }
       pistas.push(pista(ev));
     }
@@ -824,6 +1298,10 @@
         const c = canais.get(chave);
         if (!c.nome && nomePista) c.nome = nomePista;
         if (tipo === 0xc0) c.programa = d1;
+        // v0.95.0: o volume (CC 7) e o lado (CC 10) da faixa: só o primeiro de cada (o resto seria automação); o lado
+        // vai para a casa de 0,05 mais perto (o MIDI tem 128 degraus de esquerda a direita)
+        else if (tipo === 0xb0 && d1 === 7 && c.volume === undefined) c.volume = d2 / 127;
+        else if (tipo === 0xb0 && d1 === 10 && c.pan === undefined) c.pan = Math.round((d2 / 63.5 - 1) * 20) / 20;
         else if (tipo === 0x90 && d2 > 0) ligadas.set(`${canal}:${d1}`, { t, v: d2 });
         else if (tipo === 0x80 || (tipo === 0x90 && d2 === 0)) {
           const ini = ligadas.get(`${canal}:${d1}`);
@@ -849,7 +1327,7 @@
         maxPasso = Math.max(maxPasso, p + 1);
         total++;
       }
-      faixas.push({ nome: c.nome || INSTRUMENTOS[instrumento], instrumento, notas });
+      faixas.push({ nome: c.nome || INSTRUMENTOS[instrumento], instrumento, volume: c.volume, pan: c.pan, notas });
     }
     if (!faixas.length) throw new Error('o MIDI não tem notas.');
     const compassoOk = inteiro(compasso, LIMITES.compasso[0], LIMITES.compasso[1], 4);
@@ -983,6 +1461,8 @@
     return out;
   }
 
+  // quantos semitons abaixo de uma nota ficam 1/3, 1/4, 1/5 e 1/6 da frequência dela (o grave comum de duas notas)
+  const SUB_HARMONICOS = Object.freeze([3, 4, 5, 6].map((k) => 12 * Math.log2(k)));
   /**
    * A melodia (uma voz: cantarolada, assobiada ou um instrumento) virando notas: a altura quadro a quadro, alisada
    * (mediana de 5), cortada onde ela pula mais de meio tom ou some; notas de menos de 80 ms saem.
@@ -1024,17 +1504,40 @@
       atual.ref = atual.ns.length < 4 ? n : atual.ref;
     });
     fechar(q.length ? q[q.length - 1].t + passo : 0);
-    // um pedaço curto (até 150 ms) uma oitava acima ou abaixo de uma nota vizinha mais longa, encostado nela, é o
-    // ataque do instrumento lido na oitava errada: vira parte da vizinha
+    // um pedaço curto (até 150 ms) encostado numa nota vizinha mais longa não é nota: uma oitava acima ou abaixo dela
+    // é o ataque do instrumento lido na oitava errada; e (v0.94.0) um grave que é sub-harmônico da vizinha (1/3 a 1/6
+    // da frequência: 19, 24, 28 ou 31 semitons abaixo) é a troca de nota, quando o fim de uma (e o eco da sala) soa
+    // junto com o começo da outra e a mistura vibra nesse grave comum às duas. Vira parte da vizinha.
+    const parte = (a, b) => {
+      const d = b.n - a.n;
+      return Math.abs(Math.abs(d) - 12) <= 1 || SUB_HARMONICOS.some((h) => Math.abs(d - h) <= 1);
+    };
     for (let i = 0; i < notas.length; i++) {
       const a = notas[i];
       if (a.fim - a.inicio > 0.15) continue;
-      const viz = [notas[i + 1], notas[i - 1]].find((b) => b && b.fim - b.inicio > a.fim - a.inicio && Math.abs(Math.abs(b.n - a.n) - 12) <= 1
+      const viz = [notas[i + 1], notas[i - 1]].find((b) => b && b.fim - b.inicio > a.fim - a.inicio && parte(a, b)
         && Math.min(Math.abs(b.inicio - a.fim), Math.abs(a.inicio - b.fim)) < 0.05);
       if (!viz) continue;
       viz.inicio = Math.min(viz.inicio, a.inicio);
       viz.fim = Math.max(viz.fim, a.fim);
       notas.splice(i--, 1);
+    }
+    // v0.94.0: na troca de nota sem pausa, os quadros da mistura (altura instável, pedaços curtos demais para virar
+    // nota) atrasavam o começo da nota nova. Se o som não caiu no meio (nenhum quadro abaixo da metade do volume da
+    // mais forte das duas na emenda; uma nota que apagou antes da outra deixa um vale) e o buraco é curto (até 150 ms),
+    // a nova começa onde a anterior acabou.
+    const quadro = (t) => limitar(Math.round(t / passo), 0, q.length - 1);
+    for (let i = 1; i < notas.length; i++) {
+      const a = notas[i - 1];
+      const b = notas[i];
+      const buraco = b.inicio - a.fim;
+      if (buraco <= 0 || buraco > 0.15) continue;
+      const ia = quadro(a.fim);
+      const ib = quadro(b.inicio);
+      const piso = 0.5 * Math.max(q[Math.max(0, ia - 1)].energia, q[ib].energia);
+      let cheio = true;
+      for (let k = ia; k < ib; k++) if (q[k].energia < piso) { cheio = false; break; }
+      if (cheio) b.inicio = a.fim;
     }
     return notas;
   }
@@ -1052,6 +1555,9 @@
     return out;
   }
 
+  // quanto o log comprime o espectro no fluxo do andamento (o quadro forte vale 100: as batidas fortes pesam mais que
+  // as notas fracas no meio delas, em qualquer volume)
+  const COMPRESSAO_DO_FLUXO = 100;
   // os perfis de Krumhansl e Kessler (quanto cada grau "pertence" ao tom maior e ao menor)
   const PERFIL_MAIOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
   const PERFIL_MENOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
@@ -1081,16 +1587,21 @@
   /**
    * O andamento pelo "fluxo" do espectro (quanto a energia sobe de um quadro para o outro: as batidas), na
    * autocorrelação entre 60 e 200 bpm, com preferência pelos andamentos do meio (o dobro e a metade se parecem).
+   * v0.94.0: o volume do arquivo não muda o resultado. O log comprime o espectro medido em relação aos quadros mais
+   * fortes (o pico de 95% dos quadros fica abaixo da referência): antes, a mesma música mais alta dava o dobro.
    */
   function andamento(esp) {
     const { quadros, taxa, salto } = esp;
     if (quadros.length < 64) return { bpm: 0, confianca: 0 };
+    const picos = quadros.map((q) => { let m = 0; for (let i = 1; i < q.length; i++) if (q[i] > m) m = q[i]; return m; }).sort((a, b) => a - b);
+    const referencia = picos[Math.min(picos.length - 1, Math.floor(picos.length * 0.95))];
+    const escala = referencia > 0 ? COMPRESSAO_DO_FLUXO / referencia : 0;
     const fluxo = new Float32Array(quadros.length);
     for (let k = 1; k < quadros.length; k++) {
       let s = 0;
       const a = quadros[k];
       const b = quadros[k - 1];
-      for (let i = 1; i < a.length; i++) { const d = Math.log1p(a[i]) - Math.log1p(b[i]); if (d > 0) s += d; }
+      for (let i = 1; i < a.length; i++) { const d = Math.log1p(escala * a[i]) - Math.log1p(escala * b[i]); if (d > 0) s += d; }
       fluxo[k] = s;
     }
     const media = fluxo.reduce((s, v) => s + v, 0) / fluxo.length;
@@ -1193,15 +1704,24 @@
       if (i >= som.length - saida) g *= (som.length - i) / saida;
       som[i] *= g;
     }
-    // a nota: a mediana das alturas firmes entre 50 ms e 600 ms do começo
-    const fs = [];
+    // a nota: a mediana das alturas firmes entre 50 ms e 600 ms do começo. v0.94.0: só no corpo do som (o quadro com
+    // pelo menos 10% do volume do mais forte), e o som só tem altura se a maior parte da energia dele tem altura: o
+    // eco fraco de uma sala, que vibra numa nota depois da batida, não dá altura a um tambor
+    const lidos = [];
     const janela = 1024;
     for (let i = Math.floor(tx * 0.05); i + janela <= Math.min(som.length, Math.floor(tx * 0.6) + janela); i += 256) {
-      const r = yin(som.subarray(i, i + janela), tx);
-      if (r.f0 && r.confianca >= 0.85) fs.push(notaDaFrequencia(r.f0));
+      const trecho = som.subarray(i, i + janela);
+      let e = 0;
+      for (let k = 0; k < janela; k++) e += trecho[k] * trecho[k];
+      const r = yin(trecho, tx);
+      lidos.push({ e: Math.sqrt(e / janela), n: r.f0 && r.confianca >= 0.85 ? notaDaFrequencia(r.f0) : 0 });
     }
+    const corpo = lidos.reduce((m, x) => Math.max(m, x.e), 0) * 0.1;
+    const fs = lidos.filter((x) => x.n && x.e >= corpo).map((x) => x.n);
     fs.sort((a, b) => a - b);
-    const semAltura = fs.length < 3;
+    const energia = (lista) => lista.reduce((t, x) => t + x.e * x.e, 0);
+    const total = energia(lidos);
+    const semAltura = fs.length < 3 || !(total > 0) || energia(lidos.filter((x) => x.n)) / total < 0.5;
     const base = semAltura ? 60 : fs[fs.length >> 1];
     const pcm = new Uint8Array(som.length * 2);
     for (let i = 0; i < som.length; i++) {
@@ -1225,7 +1745,9 @@
   function resumoParaIA(entrada, max = 3000) {
     const m = validarMusica(entrada);
     const seg = duracao(m);
-    const L = [`"${m.titulo}" — ${m.bpm} bpm, ${m.compasso} tempos por compasso, ${m.compassos} compassos (${Math.round(seg)} s)${m.tom ? `, tom ${m.tom}${m.escala ? ` ${m.escala}` : ''}` : ''}. Grade: ${m.divisao} passos por tempo (passo 0 = começo).`];
+    const L = [`"${m.titulo}" — ${m.bpm} bpm, ${m.compasso} tempos por compasso, ${m.compassos} compassos (${Math.round(seg)} s)${m.tom ? `, tom ${m.tom}${m.escala ? ` ${m.escala}` : ''}` : ''}. Grade: ${m.divisao} passos por tempo (passo 0 = começo).${m.balanco ? ` Balanço (swing): ${m.balanco}% (a segunda colcheia de cada tempo atrasa).` : ''}`];
+    // v0.95.0: a forma, quando a música tem (os compassos de cada parte, contando do 1)
+    if (m.partes) L.push(`Forma: ${m.partes.map((s) => `${PARTES[s.parte]} ${s.ini + 1}${s.fim - s.ini > 1 ? `–${s.fim}` : ''}`).join(', ')}.`);
     m.faixas.forEach((f, i) => {
       const cab = `Faixa ${i + 1} "${f.nome}" (${INSTRUMENTOS[f.instrumento]}${f.mudo ? ', muda' : ''}${f.instrumento === 'amostra' ? `, gravação na nota ${nomeDaBase(f.amostra.base)}` : ''}): ${f.notas.length} notas`;
       if (!f.notas.length) { L.push(`${cab}.`); return; }
@@ -1293,7 +1815,8 @@
     LIMITES, DIVISOES, INSTRUMENTOS, PROGRAMA_GM, BATERIA, PECAS, NOMES, NOMES_PT, NOMES_B, NOMES_PT_B, ESCALAS, ACORDES, PROGRESSOES, ESTILOS,
     linha, nomeDaNota, classeDaNota, notaDoNome, comBemol, nomeDoTom, notasDaEscala, acorde, campoHarmonico,
     totalDePassos, segundosPorPasso, duracao, paraBase64, deBase64, validarAmostra, validarFaixa, validarMusica, novaMusica,
-    sorteio, lerAcordes, lerMelodia, compor, frequencia, renderizar, previa, wav, lerWav, midi, deMidi,
+    sorteio, lerAcordes, lerMelodia, compor, frequencia, renderizar, limitador, previa, wav, lerWav, midi, deMidi,
+    PARTES, FORCA_DA_PARTE, BALANCO, VIRADAS, formaDaMusica, validarPartes, passoNoTempo,
     paraMono, fft, espectro, yin, notaDaFrequencia, alturas, melodia, melodiaNaGrade, tomDoCroma, andamento, analisarAudio,
     criarAmostra, nomeDaBase, resumoParaIA, trabalhar,
   });

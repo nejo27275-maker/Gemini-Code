@@ -46,7 +46,13 @@
     privada: { rotulo: 'chave privada', nome: 'CHAVE_PRIVADA' },
     generico: { rotulo: 'chave', nome: 'SEGREDO' },
   };
-  const rotuloDe = (tipo) => (TIPOS[tipo] || TIPOS.generico).rotulo;
+  // v0.92.0: só as chaves da própria tabela. Um esquema "constructor://" ou um tipo "toString" achava o que o objeto herda
+  // (uma função), e acharSegredos quebrava com a mensagem inteira do chat (site, terminal e versão web).
+  function daTabela(tabela, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(tabela, k); }
+  // v0.92.0: só texto ou número viram texto; um objeto, uma lista ou um booleano vira '' (String() de um objeto que uma
+  // rota recebeu quebrava com o erro interno do V8). As saídas de comandos (Buffer) não passam por aqui.
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+  const rotuloDe = (tipo) => (daTabela(TIPOS, tipo) ? TIPOS[tipo] : TIPOS.generico).rotulo;
 
   const ESQUEMAS = {
     mongodb: 'mongodb', 'mongodb+srv': 'mongodb', postgres: 'postgres', postgresql: 'postgres', mysql: 'mysql', mariadb: 'mysql',
@@ -58,7 +64,7 @@
   const SENHA_DE_ENFEITE = /^(?:pass(?:word)?|senha|secret|segredo|\*+|x+|123456?|changeme|admin|user|usuario|password123)$/i;
 
   /** O valor é um marcador de exemplo, não uma chave de verdade? */
-  const ehMarcador = (valor) => MARCADOR.test(String(valor));
+  const ehMarcador = (valor) => MARCADOR.test(comoTexto(valor));
 
   /** "host1:27017,host2" -> ['host1', 'host2'], ou null se não for uma lista de endereços. */
   function listaDeHosts(autoridade) {
@@ -78,7 +84,7 @@
    * de verdade depois dele. Um "@" no caminho (https://site.com/@pessoa) não é senha: o usuário não tem "/".
    */
   function partesDoUri(uri) {
-    const m = /^([a-z][a-z0-9+.-]{0,30}):\/\/([^\s]*)$/i.exec(String(uri || '').trim());
+    const m = /^([a-z][a-z0-9+.-]{0,30}):\/\/([^\s]*)$/i.exec(comoTexto(uri).trim());
     if (!m) return null;
     const esquema = m[1].toLowerCase();
     const resto = m[2];
@@ -113,7 +119,11 @@
     { tipo: 'openai', re: /\bsk-(?!ant-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g },
     { tipo: 'github', re: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/g },
     { tipo: 'gitlab', re: /\bglpat-[A-Za-z0-9_-]{20,}/g },
-    { tipo: 'google', re: /\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/g },
+    // v0.82.0: a chave do Google nem sempre tem 39 ("AIza" e 35): uma de outro tamanho passava sem ser achada
+    { tipo: 'google', re: /\bAIza[0-9A-Za-z_-]{20,100}(?![0-9A-Za-z_-])/g },
+    // v0.84.0: as chaves novas do Google: "AQ." e pelo menos 20 depois (os pontos do meio contam, o ponto final de
+    // uma frase não entra)
+    { tipo: 'google', re: /\bAQ\.(?=(?:[0-9A-Za-z_-]|\.[0-9A-Za-z_-]){20})[0-9A-Za-z_-]{1,300}(?:\.[0-9A-Za-z_-]{1,300}){0,20}(?![0-9A-Za-z_-])/g },
     { tipo: 'aws', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
     { tipo: 'slack', re: /\bxox[baprs]-[A-Za-z0-9-]{10,}/g },
     { tipo: 'sendgrid', re: /\bSG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{16,64}/g },
@@ -126,7 +136,7 @@
     const p = partesDoUri(uri);
     if (!p || !p.usuario || !p.senha || p.senha.length < 3) return null;
     if (ehMarcador(p.senha) || SENHA_DE_ENFEITE.test(p.senha) || ehMarcador(p.usuario)) return null;
-    return ESQUEMAS[p.esquema] || 'uri';
+    return daTabela(ESQUEMAS, p.esquema) ? ESQUEMAS[p.esquema] : 'uri';
   }
 
   /**
@@ -134,9 +144,9 @@
    * ("mongodb+srv://cluster0..."): os endereços entram, para saber onde ele vale.
    */
   function tipoDoValor(valor) {
-    const v = String(valor == null ? '' : valor).trim();
+    const v = comoTexto(valor).trim();
     const p = partesDoUri(v);
-    if (p && ESQUEMAS[p.esquema]) {
+    if (p && daTabela(ESQUEMAS, p.esquema)) {
       const tipo = ESQUEMAS[p.esquema];
       return { tipo, rotulo: TIPOS[tipo].rotulo, nome: TIPOS[tipo].nome, hosts: p.hosts.slice(0, 20) };
     }
@@ -152,7 +162,7 @@
 
   /** Um texto qualquer como nome de variável ("mongo-uri" -> "MONGO_URI"); '' se não sobrar nada. */
   function nomeDeVariavel(texto) {
-    let n = String(texto == null ? '' : texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    let n = comoTexto(texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toUpperCase().replace(/[^A-Z0-9_]+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
     if (!n) return '';
     if (!/^[A-Z]/.test(n)) n = `S_${n}`;
@@ -162,7 +172,7 @@
 
   /** O nome é aceito no cofre? Devolve o motivo da recusa, ou ''. */
   function problemaNoNome(nome) {
-    const n = String(nome == null ? '' : nome);
+    const n = comoTexto(nome);
     if (!NOME_OK.test(n)) return 'use só letras maiúsculas, números e "_", começando com letra (ex.: MONGODB_URI), até 64 caracteres';
     if (n === 'GEMINI_API_KEY') return 'a chave do Gemini do próprio gemini-code vai em "gemini-code config set-key" (ou na página Chaves), não no cofre';
     if (NOME_DO_SISTEMA.test(n)) return `${n} é um nome do sistema (muda como os programas rodam): use outro, como MEU_${n.replace(/^_+/, '')}`;
@@ -174,8 +184,8 @@
 
   /** O que a pessoa colou, limpo: sem os espaços das pontas, sem "NOME=" (a linha inteira do .env) e sem as aspas. */
   function normalizarValor(nome, valor) {
-    let v = String(valor == null ? '' : valor).replace(/\r?\n$/, '').trim();
-    const n = String(nome == null ? '' : nome);
+    let v = comoTexto(valor).replace(/\r?\n$/, '').trim();
+    const n = comoTexto(nome);
     if (NOME_OK.test(n)) {
       const m = new RegExp(`^(?:export\\s+)?${n}\\s*=\\s*`).exec(v);
       if (m) v = v.slice(m[0].length).trim();
@@ -208,7 +218,7 @@
 
   /** O que o nome pede: { tipo, endereco } (MONGODB_URI -> mongodb, um endereço), ou null quando o nome não diz. */
   function tipoEsperado(nome) {
-    const n = String(nome == null ? '' : nome);
+    const n = comoTexto(nome);
     if (/(?:URL|URI|DSN|CONNECTION_?STRING)$/.test(n)) {
       for (const f of FAMILIA_DE_ENDERECO) if (f.re.test(n)) return { tipo: f.tipo, endereco: true };
       return null;
@@ -228,7 +238,7 @@
    * só avisa (parece a chave de outro serviço). Sem valor: nada.
    */
   function problemaNoValor(nome, valor) {
-    const v = String(valor == null ? '' : valor);
+    const v = comoTexto(valor);
     const r = (erro, aviso, tipo) => ({ erro: erro || '', aviso: aviso || '', tipo: tipo || null });
     if (!v) return r();
     if (v.includes('\u0000')) return r('isso não é uma chave (tem um caractere nulo)');
@@ -298,7 +308,7 @@
    * segurança para o caso comum (colar a string do MongoDB ou o .env no chat), não uma garantia.
    */
   function acharSegredos(texto) {
-    const t = String(texto == null ? '' : texto);
+    const t = comoTexto(texto);
     if (!t || t.length > 200000) return [];
     const achados = [];
     for (const { tipo, re } of PADROES) {
@@ -347,7 +357,7 @@
 
   /** Troca cada achado (com o `nome` escolhido) por "$NOME" no texto. */
   function trocarPorNomes(texto, achados) {
-    let t = String(texto == null ? '' : texto);
+    let t = comoTexto(texto);
     const lista = (Array.isArray(achados) ? achados : []).filter((a) => a && Number.isInteger(a.inicio) && Number.isInteger(a.fim) && NOME_OK.test(a.nome))
       .sort((x, y) => y.inicio - x.inicio);
     for (const a of lista) t = `${t.slice(0, a.inicio)}$${a.nome}${t.slice(a.fim)}`;
@@ -356,7 +366,7 @@
 
   /** Troca cada achado por um aviso curto ("[chave do MongoDB tirada]"): a versão web, que não tem o cofre. */
   function tirarDoTexto(texto, achados) {
-    let t = String(texto == null ? '' : texto);
+    let t = comoTexto(texto);
     const lista = (Array.isArray(achados) ? achados : []).filter((a) => a && Number.isInteger(a.inicio) && Number.isInteger(a.fim))
       .sort((x, y) => y.inicio - x.inicio);
     for (const a of lista) t = `${t.slice(0, a.inicio)}[${a.tipo === 'generico' ? 'chave' : `chave (${rotuloDe(a.tipo)})`} tirada]${t.slice(a.fim)}`;

@@ -64,9 +64,10 @@
   }
 
   // ---------------------------------------------------------------------------
-  // O trabalho pesado num Web Worker (o próprio musica-nucleo.js). Sem Worker: faz aqui mesmo, um pouco depois.
+  // O trabalho pesado num Web Worker (o próprio musica-nucleo.js; v0.86.0: e o efeitos-nucleo.js para os efeitos).
+  // Sem Worker: faz aqui mesmo (`aqui`), um pouco depois.
   // ---------------------------------------------------------------------------
-  const trabalhador = (() => {
+  function criarTrabalhador(arquivo, aqui) {
     let w = null;
     let quebrado = false;
     let seq = 0;
@@ -74,7 +75,7 @@
     function iniciar() {
       if (quebrado || typeof Worker !== 'function') return;
       try {
-        w = new Worker('/musica-nucleo.js');
+        w = new Worker(arquivo);
         w.onmessage = (ev) => {
           const m = ev.data || {};
           const p = espera.get(m.id);
@@ -86,19 +87,20 @@
           if (ev && ev.preventDefault) ev.preventDefault();
           quebrado = true;
           w = null;
-          for (const [id, p] of espera) { espera.delete(id); setTimeout(() => { try { p.resolve(N.trabalhar(p.msg).r); } catch (e) { p.reject(e); } }, 0); }
+          for (const [id, p] of espera) { espera.delete(id); setTimeout(() => { try { p.resolve(aqui(p.msg)); } catch (e) { p.reject(e); } }, 0); }
         };
       } catch { w = null; quebrado = true; }
     }
     return {
       pedir(msg, transferir = []) {
         if (!w) iniciar();
-        if (!w) return new Promise((resolve, reject) => setTimeout(() => { try { resolve(N.trabalhar(msg).r); } catch (e) { reject(e); } }, 20));
+        if (!w) return new Promise((resolve, reject) => setTimeout(() => { try { resolve(aqui(msg)); } catch (e) { reject(e); } }, 20));
         const id = ++seq;
         return new Promise((resolve, reject) => { espera.set(id, { resolve, reject, msg }); w.postMessage({ ...msg, id }, transferir); });
       },
     };
-  })();
+  }
+  const trabalhador = criarTrabalhador('/musica-nucleo.js', (msg) => N.trabalhar(msg).r);
 
   // ---------------------------------------------------------------------------
   // O som (Web Audio): criado no primeiro toque (regra dos navegadores)
@@ -251,7 +253,10 @@
     $('m-escala').append(h('option', { value: '', texto: 'nenhuma' }));
     for (const e of Object.keys(N.ESCALAS)) $('m-escala').append(h('option', { value: e, texto: e.replace('-', ' ') }));
     for (const [k, e] of Object.entries(N.ESTILOS)) $('cp-estilo').append(h('option', { value: k, texto: e.nome }));
+    // v0.95.0: o balanço (swing): a segunda colcheia de cada tempo um pouco atrasada
+    for (const [v, t] of BALANCOS) $('m-balanco').append(h('option', { value: String(v), texto: t }));
   }
+  const BALANCOS = [[50, 'reto'], [54, 'leve (54%)'], [58, 'médio (58%)'], [62, 'forte (62%)']];
   function desenharCabecalho() {
     const m = est.musica;
     $('m-titulo').value = m.titulo;
@@ -260,6 +265,10 @@
     $('m-compasso').value = String(m.compasso);
     $('m-tom').value = m.tom;
     $('m-escala').value = m.escala;
+    // um balanço de arquivo fora da lista (56, por exemplo) ganha a sua opção
+    const b = String(m.balanco || 50);
+    if (![...$('m-balanco').options].some((o) => o.value === b)) $('m-balanco').append(h('option', { value: b, texto: `${b}%` }));
+    $('m-balanco').value = b;
     desenharSubtitulo();
   }
   function lerCabecalho() {
@@ -270,11 +279,12 @@
     m.compasso = Number($('m-compasso').value) || m.compasso;
     m.tom = $('m-tom').value;
     m.escala = $('m-escala').value;
+    m.balanco = Number($('m-balanco').value) || 50;
     est.pagina = Math.min(est.pagina, Math.max(0, Math.ceil(m.compassos / 2) - 1));
     mudou();
     desenharCabecalho();
   }
-  for (const id of ['m-titulo', 'm-bpm', 'm-compassos', 'm-compasso', 'm-tom', 'm-escala']) $(id).addEventListener('change', lerCabecalho);
+  for (const id of ['m-titulo', 'm-bpm', 'm-compassos', 'm-compasso', 'm-tom', 'm-escala', 'm-balanco']) $(id).addEventListener('change', lerCabecalho);
 
   // ---------------------------------------------------------------------------
   // As faixas
@@ -375,7 +385,9 @@
     const { ini, fim, pc } = janela();
     const paginas = Math.ceil(est.musica.compassos / 2);
     const c1 = est.pagina * 2 + 1;
-    $('ed-pagina').textContent = `Compasso ${c1}${fim - ini > pc ? `–${c1 + 1}` : ''} de ${est.musica.compassos}`;
+    // v0.95.0: e a parte da música desses compassos (Verso, Refrão...), quando ela tem forma
+    const partes = (est.musica.partes || []).filter((s) => s.ini < c1 - 1 + Math.ceil((fim - ini) / pc) && s.fim > c1 - 1);
+    $('ed-pagina').textContent = `Compasso ${c1}${fim - ini > pc ? `–${c1 + 1}` : ''} de ${est.musica.compassos}${partes.length ? ` · ${partes.map((s) => N.PARTES[s.parte]).join(' → ')}` : ''}`;
     $('ed-antes').disabled = est.pagina <= 0;
     $('ed-depois').disabled = est.pagina >= paginas - 1;
     const cor = CORES[est.faixa % CORES.length];
@@ -471,7 +483,7 @@
   }
   async function tocar(offset = 0) {
     const ac = audio();
-    if (!temNotas()) { status('A música ainda não tem notas: toque no quadriculado ou em "Compor um começo…".'); return; }
+    if (!temNotas()) { status('A música ainda não tem notas: toque no quadriculado ou em "Compor…".'); return; }
     status('Preparando o som…');
     let buffer;
     try { buffer = await bufferDaMusica(); } catch (e) { status(`Não deu para tocar: ${e.message}`, true); return; }
@@ -564,10 +576,10 @@
   $('btn-compor').addEventListener('click', async () => {
     const { valor, dados } = await G.abrirDialogo($('dlg-compor'), {
       antes: () => { $('cp-tom').value = est.musica.tom || 'C'; $('cp-escala').value = est.musica.escala === 'menor' ? 'menor' : 'maior'; },
-      ler: () => ({ estilo: $('cp-estilo').value, tom: $('cp-tom').value, escala: $('cp-escala').value, compassos: Number($('cp-compassos').value) || 8 }),
+      ler: () => ({ estilo: $('cp-estilo').value, tom: $('cp-tom').value, escala: $('cp-escala').value, compassos: Number($('cp-compassos').value) || 16, forma: $('cp-forma').checked }),
     });
     if (valor !== 'sim' || !dados) return;
-    if (temNotas() && !(await confirmar('Trocar a música aberta pelo começo composto?'))) return;
+    if (temNotas() && !(await confirmar('Trocar a música aberta pela composta?'))) return;
     try {
       const m = N.compor({ ...dados, semente: Date.now() % 100000 });
       est.faixa = m.faixas.length - 1;
@@ -624,13 +636,77 @@
   // ---------------------------------------------------------------------------
   // As abas
   // ---------------------------------------------------------------------------
+  const ABAS = ['criar', 'copiar', 'ver', 'efeitos'];
   function mostrarAba(qual) {
-    for (const a of ['criar', 'copiar', 'ver']) {
+    for (const a of ABAS) {
       $(`aba-${a}`).setAttribute('aria-selected', String(a === qual));
       $(`painel-${a}`).hidden = a !== qual;
     }
+    if (qual !== 'efeitos') $('ef-audio').pause();
   }
-  for (const a of ['criar', 'copiar', 'ver']) $(`aba-${a}`).addEventListener('click', () => mostrarAba(a));
+  for (const a of ABAS) $(`aba-${a}`).addEventListener('click', () => mostrarAba(a));
+
+  // ---------------------------------------------------------------------------
+  // v0.86.0: os efeitos sonoros (efeitos-nucleo.js): a descrição é entendida aqui, o som é feito no Web Worker (a
+  // tela não trava), e a pessoa ouve e baixa o .wav. Tudo no aparelho: nada vai para o servidor nem para a IA.
+  // ---------------------------------------------------------------------------
+  const EF = window.EfeitosNucleo;
+  const trabalhadorDeEfeitos = criarTrabalhador('/efeitos-nucleo.js', (msg) => EF.sintetizarEfeito(msg.plano));
+  const efeito = { url: '', bytes: null, nome: '', ocupado: false };
+  const IDEIAS = ['Chuva forte com trovão', 'Mar calmo', 'Fogueira', 'Grilos', 'Riacho com pássaros', 'Passos correndo',
+    'Telefone tocando 3 vezes', 'Buzina 2 vezes', 'Coração acelerado', 'Digitando', 'Moeda', '3 bips agudos'];
+  async function fazerEfeito(descricao) {
+    if (efeito.ocupado) return;
+    const texto = String(descricao || '').trim();
+    if (!texto) { status('Escreva o som (ex.: "chuva forte com trovão").', true); $('ef-descricao').focus(); return; }
+    const campo = $('ef-segundos').value.trim().replace(',', '.');
+    const segundos = campo === '' ? undefined : Number(campo);
+    let plano;
+    try {
+      plano = EF.entenderEfeito(texto, { segundos: Number.isFinite(segundos) ? segundos : undefined });
+    } catch (e) { status(`Não deu: ${e.message}`, true); return; }
+    efeito.ocupado = true;
+    $('btn-ef-fazer').disabled = true;
+    status(`Fazendo: ${EF.textoDoPlano(plano, EF.duracaoDoPlano(plano))}…`);
+    try {
+      const som = await trabalhadorDeEfeitos.pedir({ plano });
+      mostrarEfeito(N.wav(som), plano, som.segundos);
+      status(`Pronto: ${EF.textoDoPlano(plano, som.segundos)}.`);
+    } catch (e) {
+      status(`Não deu para fazer o som: ${e.message}`, true);
+    } finally {
+      efeito.ocupado = false;
+      $('btn-ef-fazer').disabled = false;
+    }
+  }
+  function mostrarEfeito(bytes, plano, segundos) {
+    if (efeito.url) URL.revokeObjectURL(efeito.url);
+    efeito.url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+    efeito.bytes = bytes;
+    efeito.nome = `${nomeDeArquivo(EF.nomeDoPlano(plano))}.wav`;
+    const texto = EF.textoDoPlano(plano, segundos);
+    $('ef-nome').textContent = texto.charAt(0).toUpperCase() + texto.slice(1);
+    $('ef-avisos').textContent = plano.avisos.join(' ');
+    $('ef-avisos').hidden = !plano.avisos.length;
+    const audioEl = $('ef-audio');
+    audioEl.src = efeito.url;
+    $('ef-resultado').hidden = false;
+    audioEl.play().catch(() => { /* sem permissão para tocar sozinho: o botão de tocar está ali */ });
+  }
+  if (EF) {
+    for (const ideia of IDEIAS) {
+      const b = h('button', { class: 'chip', type: 'button' }, ideia);
+      b.addEventListener('click', () => { $('ef-descricao').value = ideia; fazerEfeito(ideia); });
+      $('ef-ideias').append(b);
+    }
+    $('ef-lista').textContent = `Sei fazer: ${EF.nomesDosEfeitos()}.`;
+    $('ef-form').addEventListener('submit', (e) => { e.preventDefault(); fazerEfeito($('ef-descricao').value); });
+    $('btn-ef-baixar').addEventListener('click', () => {
+      if (!efeito.bytes) return;
+      baixar(efeito.bytes, 'audio/wav', efeito.nome);
+      status(`Pronto: ${efeito.nome}.`);
+    });
+  } else $('aba-efeitos').hidden = true;
 
   // ---------------------------------------------------------------------------
   // Desenhos: a onda e o espectrograma
@@ -974,7 +1050,7 @@
         else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
         else if (ev.tipo === 'musica' && ev.musica) cartaoProposta(ev.musica);
         else if (ev.tipo === 'resposta') { if (ev.texto) resposta = ev.texto; if (ev.interrompido) resposta = `${resposta}\n\n(parado)`; } else if (ev.tipo === 'erro') {
-          msg('erro', ev.chave ? 'Falta a chave da API do Gemini (ou ela foi recusada): ponha pelo chat do site ou no terminal com "gemini-code config set-key SUA_CHAVE".' : (ev.texto || 'Erro.'));
+          msg('erro', ev.chave ? G.FALTA_CHAVE : (ev.texto || 'Erro.'));
         }
       }
       mostrar(true);
@@ -997,7 +1073,7 @@
   $('btn-voltar').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
-    location.href = `/chat#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/chat', token);
   });
 
   // ---------------------------------------------------------------------------

@@ -78,11 +78,74 @@ test('version, --version e -v mostram a versão do package.json', () => {
   }
 });
 
-test('comando desconhecido avisa e mostra a ajuda, sem travar', () => {
+test('comando desconhecido avisa e mostra a ajuda, sem travar (e sai com erro, para um script perceber)', () => {
   const { stdout, status } = runCli(['isso-nao-existe']);
-  assert.equal(status, 0);
-  assert.match(stdout, /Comando desconhecido: isso-nao-existe/);
+  assert.equal(status, 1);
+  assert.match(stdout, /Comando desconhecido: isso-nao-existe\n/);
   assert.match(stdout, /Uso:/);
+});
+
+test('comando digitado errado sugere o mais parecido (também pelo apelido), sem a ajuda inteira por cima', () => {
+  for (const [digitado, certo] of [['xadrezz', 'xadrez'], ['estdo', 'estudo'], ['conselo', 'conselho'], ['segredso', 'segredos'], ['chesss', 'xadrez']]) {
+    const { stdout, status } = runCli([digitado]);
+    assert.equal(status, 1, digitado);
+    assert.equal(stdout, `Comando desconhecido: ${digitado}. Você quis dizer: gemini-code ${certo}?\nTodos os comandos: gemini-code help\n`);
+  }
+});
+
+/**
+ * v0.90.0: "COMANDO --help" de cada comando da ajuda geral e de cada apelido mostra a ajuda e não faz mais nada (antes,
+ * "sub --help" e "ciencia --help" mandavam "--help" para a IA, "chat --help" abria o chat, "backups --help" procurava o
+ * arquivo "--help", "genait --help" criava um checkpoint e "models --help" ia buscar os modelos).
+ */
+test('COMANDO --help (e -h, e help COMANDO) mostra só a ajuda dele, sai com 0 e não cria nada na pasta, em todos os comandos', async () => {
+  const { execFile } = require('node:child_process');
+  const ajuda = runCli(['help']).stdout;
+  const comandos = [...new Set([...ajuda.matchAll(/^ {2}gemini-code ([a-z][a-z0-9-]*)/gm)].map((m) => m[1]))];
+  assert.ok(comandos.length >= 60, `${comandos.length} comandos na ajuda`);
+  // os apelidos (o mapa do bin): cada um leva à ajuda do comando dele
+  const fonte = fs.readFileSync(CLI_PATH, 'utf8');
+  const mapa = fonte.match(/const APELIDOS = Object\.freeze\(\{([\s\S]*?)\}\);/);
+  assert.ok(mapa, 'o mapa APELIDOS no bin');
+  const apelidos = [...mapa[1].matchAll(/(?:'([^']+)'|([a-z][a-z0-9-]*)): '([a-z-]+)'/g)].map((m) => [m[1] || m[2], m[3]]);
+  assert.ok(apelidos.length >= 40);
+  for (const [, nome] of apelidos) assert.ok(comandos.includes(nome), `o apelido leva a "${nome}", que está na ajuda`);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-cli-ajuda-'));
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-cli-ajuda-proj-'));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, GEMINI_API_KEY: '', GEMINI_CODE_FORCE_NO_TERMUX_API: '1' };
+  const rodar = (args) => new Promise((resolve) => {
+    const filho = execFile(process.execPath, [CLI_PATH, ...args], { cwd: pasta, env, encoding: 'utf8', timeout: 30000 }, (erro, stdout, stderr) => {
+      resolve({ status: erro ? (typeof erro.code === 'number' ? erro.code : -1) : 0, stdout, stderr });
+    });
+    filho.stdin.end();
+  });
+  const casos = [
+    ...comandos.map((c) => [[c, '--help'], c]),
+    ...apelidos.map(([a, c]) => [[a, '--help'], c]),
+    [['sub', '-h'], 'sub'], [['help', 'chat'], 'chat'], [['help', 'xadrez'], 'xadrez'], [['-h', 'run'], 'run'],
+  ];
+  const ERRO = /Erro fatal|TypeError|ReferenceError|is not a function|Cannot read prop|opção desconhecida|Opção desconhecida|Comando desconhecido|desconhecida: "--help"|Nenhum backup de|subagente explorador|modo conversa|ECONNREFUSED|Nenhuma API key/;
+  const falhas = [];
+  for (let i = 0; i < casos.length; i += 8) {
+    const lote = casos.slice(i, i + 8);
+    const respostas = await Promise.all(lote.map(([args]) => rodar(args)));
+    lote.forEach(([args, nome], k) => {
+      const r = respostas[k];
+      const tudo = `${r.stdout}\n${r.stderr}`;
+      if (r.status !== 0) falhas.push(`${args.join(' ')}: saiu com ${r.status}`);
+      else if (ERRO.test(tudo)) falhas.push(`${args.join(' ')}: ${tudo.match(ERRO)[0]}`);
+      else if (!/Uso|gemini-code|[A-Z][a-zçãé]+ —/.test(r.stdout)) falhas.push(`${args.join(' ')}: sem ajuda (${r.stdout.slice(0, 60)})`);
+      else if (!new RegExp(`(gemini-code|Uso:) ?${nome.replace(/-/g, '\\-')}|${nome}`, 'i').test(r.stdout)) falhas.push(`${args.join(' ')}: não fala de ${nome}`);
+    });
+  }
+  assert.deepEqual(falhas, []);
+  assert.deepEqual(fs.readdirSync(pasta), [], 'nada criado na pasta do projeto (nem checkpoint, nem o arquivo "--help")');
+  for (const nada of ['checkpoints', 'artifacts', 'sessions']) {
+    const d = path.join(home, '.gemini-code', nada);
+    assert.ok(!fs.existsSync(d) || fs.readdirSync(d).length === 0, `nada em ~/.gemini-code/${nada}`);
+  }
+  fs.rmSync(home, { recursive: true, force: true });
+  fs.rmSync(pasta, { recursive: true, force: true });
 });
 
 test('config show lista a configuração padrão (sem API key ainda)', () => {

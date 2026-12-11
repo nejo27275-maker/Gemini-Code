@@ -65,3 +65,21 @@ test('usa o cabeçalho Retry-After e não consome as tentativas do 503', async (
   assert.strictEqual(res.status, 200);
   assert.strictEqual(sonos[0], 8000);
 });
+
+test('v0.83.0: a cota do dia não espera nem repete, mesmo com o "retry in 33s" do Google (ela só volta no dia seguinte)', async () => {
+  let n = 0;
+  const diaria = {
+    ok: false, status: 429, headers: { get: () => null },
+    clone() {
+      return { json: async () => ({ error: { status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded ... limit: 50. Please retry in 33s.', details: [
+        { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '50' }] },
+        { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '33s' }] } }) };
+    },
+  };
+  global.fetch = async () => { n++; return diaria; };
+  const { o, sonos } = setup({ esperar429Max: 60 });
+  const res = await fetchComRetry('u', {}, o);
+  assert.strictEqual(res.status, 429);
+  assert.strictEqual(n, 1, 'uma chamada só');
+  assert.deepStrictEqual(sonos, [], 'sem esperar à toa');
+});

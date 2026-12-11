@@ -90,6 +90,16 @@ test('autenticação gravada e reenviada para outra sessão é recusada (nonce n
   assert.throws(() => s2.receberAuth(gravada), (e) => e.codigo === 'token');
 });
 
+
+test('AES-GCM recusa tag truncada e aceita a mensagem original sem avançar o contador', () => {
+  const { s, c } = apertoDeMao();
+  const original = ida(c.selar({ type: 'task', prompt: 'fixture de tag curta' }));
+  const corpoCurto = Buffer.from(original.c, 'base64').subarray(0, -1);
+  const truncada = { ...original, c: corpoCurto.toString('base64') };
+  assert.throws(() => s.abrir(truncada), /adulterada/);
+  assert.deepEqual(s.abrir(original), { type: 'task', prompt: 'fixture de tag curta' });
+});
+
 test('mensagem repetida, pulada, adulterada, refletida ou de outra sessão derruba a leitura', () => {
   const { s, c } = apertoDeMao();
   const m0 = ida(c.selar({ type: 'task', prompt: 'a' }));

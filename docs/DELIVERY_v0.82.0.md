@@ -50,6 +50,25 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   um servidor parado.
 - **O `print_site`:** "Parou: a página não carregou (... nada está rodando nesse endereço ...)", e nenhum print.
 
+## A chave do Gemini de outro tamanho (o seu commit `879ca5f`)
+
+- **A sua correção** (`src/web/publico/web-nucleo.js`): a versão web aceitava só "AIza" e mais 35 (39 no total). Agora
+  aceita "AIza" e de 20 a 100 de `[0-9A-Za-z_-]`, com a mensagem "formato de chave inválido: confira se você copiou a
+  chave completa do Google AI Studio (começa com AIza), sem espaços ou texto extra".
+- **O que faltava em volta dela:**
+  - **a página da versão web** (`web.js`) ainda mostrava "tem 39 letras e números": agora é a mesma mensagem;
+  - **a chave colada no chat** (`segredos-nucleo.js`, `acharSegredos` e `tipoDoValor`): o padrão era só "AIza" e mais
+    35. Uma chave de outro tamanho colada no chat do site, no terminal ou na versão web passava sem ser achada, direto
+    para a IA e para a conversa guardada. Agora vale de 20 a 100;
+  - **`npm run security:scan`:** pega "AIza" e mais 20 ou mais (era 30). Duas chaves de mentira dos testes
+    (`designNavegador`, `globTools`) passaram a ser montadas em partes, como as outras do projeto;
+  - **o site do Termux** já aceitava qualquer tamanho de 20 a 200 (`/api/chave`), e a redação do `testar` já pegava
+    "AIza" e mais 10 ou mais.
+- **Os testes:**
+  - `tests/web.test.js` esperava a mensagem antiga e falhava depois do commit: foi ajustado, e agora confere chaves de
+    20, 30, 45 e 100 (aceitas) e de 19, 101, com espaço, com texto antes e com um caractere invisível (recusadas);
+  - `tests/cofre.test.js`: a chave colada de 20, 30, 35, 45 e 100 é achada; "AIzaCurto" e "AIza123" não.
+
 ## Os testes
 
 - **`tests/siteForaDoAr.test.js` (novo, num Chromium de verdade):**
@@ -77,7 +96,12 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   - com o proxy antigo (403 para tudo), o teste do app falha logo na primeira página, porque ela não vem do cache;
   - com o leitor antigo da resposta, ele falha no "caiu no meio da resposta".
 - **Ajustado:** `tests/design.test.js`, com a versão do APK.
-- **As suítes inteiras:** SUITES_AQUI
+- **As suítes inteiras:** 1686 testes no Node 22, no Node 24 e no fuso de São Paulo, já com o seu commit `879ca5f`.
+  - 1685 passam e nenhum falha.
+  - 1 é pulado: o da pasta sem permissão, que só vale fora do root.
+  - Os testes de navegador rodaram de verdade nas três, não foram pulados (o do app sem o servidor, o do navegador com
+    um site parado, o do print e a auditoria das páginas).
+  - O Node 20 não estava disponível neste ambiente.
 - **Os prints** no celular Android: a faixa no chat com o site parado (claro e escuro) e no "Meu dia" depois de o site
   ser aberto de novo.
 - **As checagens:** ESLint sem nenhum problema, a varredura de segredos limpa, o autoteste das avaliações 7/7 e o teste
@@ -91,6 +115,8 @@ Pedido: "continua de onde parou e melhora ainda mais". O Android fecha o Termux 
   que mudou lá é a faixa em todas as páginas. A correção do proxy vale para o navegador do agente, o `print_site` e os
   testes.
 - **"Abrir o Termux"** usa o link de intent do Chrome do Android. Outro navegador pode não abrir o app.
+- **A chave do Gemini:** nenhuma chave de verdade foi usada nos testes. O intervalo de 20 a 100 é o da sua correção.
+  Quem diz se a chave vale é o Google: a versão web e o site perguntam a ele antes de guardar.
 - **O motivo** vem do que o proxy viu ao conectar. Um site que responde com erro (500, 404) não é "fora do ar" e
   aparece como a página dele.
 - **O Node 20** não estava disponível neste ambiente, e o CI do GitHub não roda (cobrança da conta).

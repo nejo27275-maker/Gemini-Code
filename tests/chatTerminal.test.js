@@ -21,6 +21,8 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 // v0.75.0: a chave colada no chat (montada em pedaços: a varredura de segredos do projeto não pode acusar este arquivo)
 const SENHA_DB = 'Senh4' + 'Forte!x9';
 const URI_DB = 'mongodb+srv://joao:' + encodeURIComponent(SENHA_DB) + '@cluster0.ab1cd.mongodb.net/loja';
+// v0.89.0: o /conselho (os nomes dos conselheiros vêm da lista fixa do núcleo)
+const N = require('../src/site/publico/conselho-nucleo');
 // eslint-disable-next-line no-control-regex -- tirar as cores e os controles do terminal da tela é o objetivo
 const LIMPAR = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r/g;
 
@@ -34,6 +36,22 @@ async function modeloFalso(t) {
     req.on('end', () => {
       const msgs = JSON.parse(corpo || '{}').messages || [];
       const ultima = msgs[msgs.length - 1] || {};
+      // v0.89.0: o /conselho — cada conselheiro e o relator respondem em JSON (o provedor OpenAI não tem o modo JSON do
+      // Gemini: o núcleo lê o objeto do texto); nenhum pedido do conselho leva ferramentas
+      const sistema0 = String((msgs[0] && msgs[0].role === 'system' && msgs[0].content) || '');
+      if (sistema0.includes('um conselho que diz, com honestidade')) {
+        const quem = /Você é "([^"]+)"/.exec(sistema0);
+        const texto = String(ultima.content || '');
+        const ferramentas = (JSON.parse(corpo || '{}').tools || []).length;
+        eventos.push(`conselho: ${quem ? quem[1] : 'relator'}${ferramentas ? ' COM FERRAMENTAS' : ''}${texto.includes('O objetivo da pessoa: ganhar dinheiro') ? ' (negócio' : ' (?'}${texto.includes('\u27e6R$ 2 mil\u27e7') ? ', R$ 2 mil)' : ')'}`);
+        const resposta = quem
+          ? { recusa: false, resumo: `opinião de ${quem[1]}`, pros: ['tem procura'], contras: ['margem apertada'], premissas: ['as academias aceitam'], teste: 'vender 10 numa semana', pergunta: 'qual o preço?', gravidade: 'baixa', confianca: 'media', nota: 5 }
+          : { recusa: false, frase: 'Teste antes: falta saber se as academias compram.', forcas: ['procura'], riscos: ['margem'], mudancas: ['comece com uma academia'], premissas: ['as academias aceitam'], teste: { oQue: 'a procura', como: 'oferecer em 3 academias', sucesso: '10 pedidos', prazo: '1 semana' }, mudaria: '10 pedidos na semana', divergencias: '', perguntas: ['qual o preço?'], veredito: 'vale' };
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(resposta) } }] })}\n\n`);
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       // v0.73.0: depois do comando "echo quebra-depois", o modelo falha uma vez (HTTP 400); no "continue", ele vê se o
       // resultado da ferramenta continuou na conversa
       const comFerramenta = msgs.some((m) => m.role === 'tool' && String(m.content || '').includes('quebra-depois'));
@@ -92,6 +110,27 @@ async function modeloFalso(t) {
         res.end('data: [DONE]\n\n');
         return;
       }
+      // v0.87.0: o /estudo: o pedido leva a instrução do tutor (no nível e na matéria escolhidos) e a ferramenta "estudo"
+      if (ultima.role === 'user' && String(ultima.content || '') === 'estuda-comigo') {
+        const sistema = String((msgs[0] && msgs[0].role === 'system' && msgs[0].content) || '');
+        const nomes = (JSON.parse(corpo || '{}').tools || []).map((x) => x && x.function && x.function.name);
+        const nivel = /Nível: ([^.]+)\./.exec(sistema);
+        eventos.push(sistema.includes('MODO DE ESTUDO LIGADO')
+          ? `tutor (${nivel ? nivel[1] : '?'}${sistema.includes('"Física"') ? ', Física' : ''})${nomes.includes('estudo') ? ' com a ferramenta estudo' : ''}`
+          : 'sem o tutor');
+        ev({ choices: [{ delta: { content: 'tutor pronto' } }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
+      // v0.89.0: a conversa segue do veredito do conselho: ele e a fala "Conselho: <ideia>" estão no histórico
+      if (ultima.role === 'user' && String(ultima.content || '') === 'e o conselho?') {
+        const viu = msgs.some((x) => x.role === 'assistant' && /Nota do conselho: 5 de 10/.test(String(x.content || '')));
+        const fala = msgs.find((x) => x.role === 'user' && String(x.content || '').startsWith('Conselho: '));
+        eventos.push(`${viu ? 'viu' : 'NÃO viu'} o veredito e a fala "${fala ? String(fala.content).split('\n')[0] : '?'}"`);
+        ev({ choices: [{ delta: { content: 'visto' } }] });
+        res.end('data: [DONE]\n\n');
+        return;
+      }
       if (ultima.role === 'user' && String(ultima.content || '') === 'oi de novo') {
         eventos.push(`respondeu com ${msgs.filter((m) => m.role === 'user').length} fala(s) na conversa`);
         ev({ choices: [{ delta: { content: 'olá de novo' } }] });
@@ -137,7 +176,14 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
 function abrirChat(t, porta, { mcp = false } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-pty-home-'));
   const projeto = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-pty-proj-'));
-  t.after(() => { fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(projeto, { recursive: true, force: true }); });
+  // A limpeza primeiro mata o chat e espera ele sair, e só então apaga as pastas. Os t.after rodam na ordem em que foram
+  // registrados: antes, a pasta era apagada com o chat ainda gravando em ~/.gemini-code (ENOTEMPTY, v0.94.0). O
+  // maxRetries cobre o node dentro do "script", que ainda pode fechar um arquivo logo depois que o "script" saiu.
+  let encerrar = async () => {};
+  t.after(async () => {
+    await encerrar();
+    for (const d of [home, projeto]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
   fs.mkdirSync(path.join(home, '.gemini-code'));
   fs.writeFileSync(path.join(home, '.gemini-code', 'config.json'), JSON.stringify({
     configVersion: 99, provider: 'openai', openaiBaseUrl: `http://127.0.0.1:${porta}/v1`, openaiApiKey: 'sk-teste',
@@ -154,8 +200,11 @@ function abrirChat(t, porta, { mcp = false } = {}) {
   let tela = '';
   let saiu = false;
   p.stdout.on('data', (d) => { tela += String(d).replace(LIMPAR, ''); });
-  p.on('exit', () => { saiu = true; });
-  t.after(() => { if (!saiu) p.kill('SIGKILL'); });
+  const saida = new Promise((r) => p.on('exit', () => { saiu = true; r(); }));
+  encerrar = async () => {
+    if (!saiu) p.kill('SIGKILL');
+    await Promise.race([saida, dormir(5000)]);
+  };
   const esperar = async (re, ms, desde = 0) => {
     const fim = Date.now() + ms;
     while (Date.now() < fim) {
@@ -358,4 +407,83 @@ test('chat no terminal: a IA pede duas chaves — uma pergunta escondida por cha
   assert.ok(!tela.includes(SENHA_DB) && !tela.includes(encodeURIComponent(SENHA_DB)), 'a chave não apareceu na tela');
   chat.escrever('\x04');
   assert.equal(await chat.esperarSair(5000), true);
+});
+
+test('chat no terminal: /estudo liga o tutor no nível e na matéria pedidos (a instrução e a ferramenta "estudo"); /estudo off desliga (v0.87.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta);
+  let pos = await chat.esperar(/você> /, 20000);
+  chat.escrever('/estudo enem Física\r');
+  pos = await chat.esperar(/Modo de estudo LIGADO \(Ensino médio, ENEM e vestibular · Física\)[\s\S]*você \[estudo\]> /, 10000, pos);
+  chat.escrever('estuda-comigo\r');
+  pos = await chat.esperar(/tutor pronto[\s\S]*você \[estudo\]> /, 15000, pos);
+  chat.escrever('/estudo off\r');
+  pos = await chat.esperar(/Modo de estudo desligado[\s\S]*você> /, 10000, pos);
+  chat.escrever('estuda-comigo\r');
+  await chat.esperar(/tutor pronto[\s\S]*você> /, 15000, pos);
+  assert.deepEqual(modelo.eventos, ['tutor (Ensino médio, ENEM e vestibular, Física) com a ferramenta estudo', 'sem o tutor']);
+  chat.escrever('\x04');
+  assert.equal(await chat.esperarSair(5000), true);
+});
+
+test('chat no terminal: /conselho pergunta o objetivo, o que a pessoa tem e para quem é; cinco conselheiros e o relator sem ferramentas; o veredito fica na conversa; Ctrl+C numa pergunta não manda nada (v0.89.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta);
+  const ideia = 'Vender marmitas fit para as academias do bairro';
+  let pos = await chat.esperar(/você> /, 20000);
+  // Ctrl+C numa pergunta: nada vai para a IA, e o chat segue
+  chat.escrever(`/conselho ${ideia}\r`);
+  pos = await chat.esperar(/Objetivo \(1 a 5; Enter pula\): /, 10000, pos);
+  chat.escrever('\x03');
+  pos = await chat.esperar(/conselho cancelado: nada foi enviado[\s\S]*você> /, 10000, pos);
+  assert.deepEqual(modelo.eventos, []);
+  // as três perguntas: 1 (ganhar dinheiro), o que tem e Enter pula para quem é
+  chat.escrever(`/conselho ${ideia}\r`);
+  pos = await chat.esperar(/Objetivo \(1 a 5; Enter pula\): /, 10000, pos);
+  chat.escrever('1\r');
+  pos = await chat.esperar(/O que você já tem para começar\?[^\n]*Enter pula\): /, 10000, pos);
+  chat.escrever('R$ 2 mil\r');
+  pos = await chat.esperar(/Para quem é\? \(Enter pula\): /, 10000, pos);
+  chat.escrever('\r');
+  pos = await chat.esperar(/Conselho: 🧪 Teste antes de investir[\s\S]*Nota do conselho: 5 de 10[\s\S]*o veredito ficou na conversa[\s\S]*você> /, 20000, pos);
+  const tela = chat.tela();
+  for (const c of N.CONSELHEIROS) assert.ok(tela.includes(`${c.emoji} ${c.nome}: nota 5`), `o andamento mostra ${c.nome}`);
+  const doConselho = modelo.eventos.filter((e) => e.startsWith('conselho: '));
+  assert.equal(doConselho.length, 6);
+  assert.deepEqual(doConselho.slice(0, 5).sort(), N.CONSELHEIROS.map((c) => `conselho: ${c.nome} (negócio, R$ 2 mil)`).sort(), 'cada conselheiro com a sua lente, sem ferramentas');
+  assert.equal(doConselho[5], 'conselho: relator (negócio, R$ 2 mil)', 'o relator por último');
+  // a conversa segue do veredito (ele e a fala "Conselho: <ideia>" ficaram no histórico)
+  chat.escrever('e o conselho?\r');
+  await chat.esperar(/visto[\s\S]*você> /, 15000, pos);
+  assert.equal(modelo.eventos[modelo.eventos.length - 1], `viu o veredito e a fala "Conselho: ${ideia}"`);
+  chat.escrever('\x04');
+  assert.equal(await chat.esperarSair(5000), true);
+});
+
+test('chat no terminal: um /comando que não existe não vai para a IA (sugere o parecido); /, /imagem sozinho e /ajuda ajudam; um caminho vai (v0.90.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta);
+  let pos = await chat.esperar(/você> /, 20000);
+  for (const [linha, re] of [
+    ['/xyz', /Comando desconhecido: \/xyz\. Todos os comandos: \/help\n[\s\S]*você> /],
+    ['/estudoo física', /Comando desconhecido: \/estudoo\. Você quis dizer: \/estudo\? Todos os comandos: \/help\n[\s\S]*você> /],
+    ['/conselh uma ideia', /Você quis dizer: \/conselho\?[\s\S]*você> /],
+    ['/', /Digite \/help para ver os comandos do chat\.\n[\s\S]*você> /],
+    ['/imagem', /Uso: \/imagem ARQUIVO \[pergunta\][\s\S]*você> /],
+    ['/ajuda', /Comandos disponíveis no chat:[\s\S]*\/help \(ou \/ajuda\)[\s\S]*você> /],
+  ]) {
+    chat.escrever(`${linha}\r`);
+    pos = await chat.esperar(re, 10000, pos);
+  }
+  assert.deepEqual(modelo.eventos, [], 'nada disso chamou o modelo');
+  // um comando seu (.md) com nome parecido também é sugerido; um caminho de arquivo vai para a IA como mensagem
+  const cmds = path.join(chat.projeto, '.gemini-code', 'commands');
+  fs.mkdirSync(cmds, { recursive: true });
+  fs.writeFileSync(path.join(cmds, 'revisar-codigo.md'), 'Revise: $ARGUMENTS');
+  chat.escrever('/revisar-codig a.js\r');
+  pos = await chat.esperar(/Você quis dizer: \/revisar-codigo\?[\s\S]*você> /, 10000, pos);
+  chat.escrever('/etc/hosts o que é isto?\r');
+  await chat.esperar(/palavra 1 /, 15000, pos);
+  assert.deepEqual(modelo.eventos.slice(0, 1), ['texto: /etc/hosts o que é isto?']);
+  chat.escrever('\x03');
 });

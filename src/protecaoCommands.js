@@ -66,7 +66,8 @@ async function executar(args, deps = {}) {
   const out = [];
   const falha = (texto, extra = []) => ({ linhas: [...out, L('erro', `Erro: ${texto}`), ...extra], codigo: 1 });
   const [bruto, ...resto] = args;
-  const sub = APELIDOS[String(bruto || '').toLowerCase()] || String(bruto || 'verificar').toLowerCase();
+  const pedidoSub = String(bruto || '').toLowerCase();
+  const sub = (Object.prototype.hasOwnProperty.call(APELIDOS, pedidoSub) ? APELIDOS[pedidoSub] : '') || pedidoSub || 'verificar';
   if (sub === 'ajuda') return { linhas: [...AJUDA_COMANDOS, '', ...p.COMO_LIGAR_ADB].map((t) => L('texto', t)), codigo: 0 };
   if (!SUBCOMANDOS.has(sub)) return falha(`não conheço "${bruto}". Veja: gemini-code protecao ajuda`);
   let f;

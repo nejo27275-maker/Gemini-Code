@@ -10,6 +10,9 @@
   'use strict';
 
   const G = window.GeminiSite;
+  // v0.88.0: a versão web (sem o Termux): a mesma página, conversando direto com o Gemini (web-api.js); o que é só do
+  // celular (anexos, aliados, o modo até terminar, o modo voz) não aparece
+  const WEB = G.modo === 'web';
   const token = G.lerToken();
   G.registrarApp(); // v0.59.0: o site como app instalável
   const api = G.criarApi(token);
@@ -30,18 +33,38 @@
   const elAte = $('btn-ate');
   const elUltra = $('btn-ultra'); // v0.73.0
   const elMelhorar = $('btn-melhorar'); // v0.74.0
+  const elEstudo = $('btn-estudo'); // v0.87.0: o modo de estudo (a IA vira um tutor)
+  const elFaixaEstudo = $('estudo-faixa');
+  const EN = window.EstudoNucleo; // o núcleo do modo de estudo (o mesmo da página /estudo e do servidor)
+  const elConselho = $('btn-conselho'); // v0.89.0: o Conselho (cinco conselheiros dizem se a ideia é boa)
+  const CN = window.GeminiConselho; // o núcleo do Conselho (o mesmo do servidor e da versão web)
   const elMic = $('btn-mic');
   const elModoVoz = $('btn-modo-voz');
   const elAliadoCaixa = $('aliado-caixa');
   const elSelAliado = $('sel-aliado');
-  // as sugestões da página (voltam quando a conversa é com o agente geral)
-  const SUGESTOES_PADRAO = Array.from(document.querySelectorAll('.sugestao'), (b) => b.textContent);
+  // as sugestões da página (voltam quando a conversa é com o agente geral); na versão web, as que não usam o celular
+  const SUGESTOES_WEB = [
+    'O que você consegue fazer?',
+    'Me ajude a escrever um e-mail',
+    'Explique como funciona a energia solar',
+    'Monte um roteiro de 3 dias no Rio de Janeiro',
+  ];
+  const SUGESTOES_PADRAO = WEB ? SUGESTOES_WEB : Array.from(document.querySelectorAll('.sugestao'), (b) => b.textContent);
+  // v0.87.0: com o modo de estudo ligado, as sugestões são de estudo (as do aliado voltam quando ele desliga)
+  const SUGESTOES_ESTUDO = [
+    'Me explique frações passo a passo',
+    'Faça um quiz de 5 perguntas sobre o sistema solar',
+    'Crie cartões de revisão de verbos irregulares em inglês',
+    'Monte um plano de estudo até a minha prova',
+  ];
+  let sugestoesBase = SUGESTOES_PADRAO;
   // no PC, Enter envia; no celular, Enter quebra a linha e quem envia é o botão
   const ponteiroFino = Boolean(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
 
   let ocupado = false;
   let parando = false;
   let esperando = false;
+  let estudo = null; // v0.87.0: o modo de estudo ligado: { nivel, materia } (fica lembrado nesta aba)
   const pendentes = new Map(); // perguntas abertas: id -> fechar(texto)
 
   function criar(tag, classe, texto) {
@@ -133,6 +156,18 @@
     let separar = false;
     let agendado = false;
     const usadas = new Set();
+    // v0.89.0: o andamento do conselho (um item por conselheiro, e o relator); sai quando o veredito chega (a tabela
+    // dele mostra tudo). Só ids e nomes da lista do núcleo da página: o servidor manda, a página confere de novo.
+    let andamento = null;
+    const itemDoConselho = (id, nome, emoji, estado) => {
+      const item = criar('li');
+      item.dataset.id = id;
+      item.dataset.estado = 'avaliando';
+      const e = criar('span', 'c-emoji', emoji);
+      e.setAttribute('aria-hidden', 'true');
+      item.append(e, criar('span', 'c-nome', nome), criar('span', 'c-estado', estado));
+      return item;
+    };
     const desenhar = () => {
       agendado = false;
       conteudo.replaceChildren(G.montarMarkdown(G.analisarMarkdown(texto), document));
@@ -173,6 +208,35 @@
         digitando.hidden = Boolean(texto);
         if (!agendado) { agendado = true; requestAnimationFrame(desenhar); }
       },
+      /** v0.89.0: o andamento do conselho: o começo (os conselheiros), cada opinião que chega (a nota) e o relator. */
+      conselho(ev) {
+        if (!CN || !ev || typeof ev !== 'object') return;
+        const tem = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(CN.POR_ID, id);
+        if (ev.etapa === 'inicio') {
+          if (andamento) return;
+          andamento = criar('ul', 'conselho-andamento');
+          andamento.setAttribute('aria-label', 'Andamento do conselho');
+          for (const c of CN.CONSELHEIROS) andamento.append(itemDoConselho(c.id, c.nome, c.emoji, 'avaliando…'));
+          digitando.hidden = true;
+          corpo.insertBefore(andamento, conteudo);
+          rolar();
+          return;
+        }
+        if (!andamento) return;
+        if (ev.etapa === 'conselheiro' && tem(ev.id)) {
+          const item = Array.from(andamento.children).find((x) => x.dataset.id === ev.id);
+          if (!item) return;
+          const estado = ['pronto', 'recusou', 'falhou'].includes(ev.estado) ? ev.estado : 'falhou';
+          const nota = estado === 'pronto' && typeof ev.nota === 'number' && Number.isFinite(ev.nota) ? Math.max(0, Math.min(10, ev.nota)) : null;
+          item.dataset.estado = estado;
+          item.querySelector('.c-estado').textContent = nota !== null ? `nota ${CN.fmt(nota)}` : estado === 'recusou' ? 'recusou avaliar' : 'não respondeu';
+        } else if (ev.etapa === 'relator' && !andamento.querySelector('[data-id="relator"]')) {
+          andamento.append(itemDoConselho('relator', 'Relator', '\u2696\uFE0F', 'juntando as opiniões no veredito…'));
+        }
+        rolar();
+      },
+      /** v0.90.0: um bloco no fim da resposta, antes de "Copiar resposta" (o "Avaliar de novo" do conselho). */
+      anexar(el) { corpo.insertBefore(el, acoes); rolar(); },
       /** v0.52.0: modo até terminar — ele parou sem terminar e segue sozinho. */
       continuando(n) {
         seguindo.hidden = false;
@@ -182,6 +246,7 @@
       /** Fim: o texto final (quando nada chegou aos pedaços), uma nota (parada), um erro ou o selo do modo até terminar. */
       fim({ final = '', nota = '', erro = '', selo = '' } = {}) {
         if (!texto && final) texto = final;
+        if (andamento && texto) { andamento.remove(); andamento = null; }
         digitando.hidden = true;
         seguindo.hidden = true;
         desenhar();
@@ -387,6 +452,8 @@
     elEnviar.title = sim ? 'Parar a resposta (Esc)' : 'Enviar';
     elNova.disabled = sim;
     elMic.disabled = sim;
+    elConselho.disabled = sim || encerrada;
+    if (botaoDeNovo) botaoDeNovo.disabled = sim || encerrada;
     elSelAliado.disabled = sim; // trocar de aliado no meio de uma resposta, não
   }
 
@@ -394,12 +461,16 @@
   const AVISO_ENCERRADA = 'Esta conversa foi encerrada porque a IA foi ofendida. Para continuar, comece uma conversa nova.';
   let encerrada = false;
   let caixaEncerrada = null;
+  // v0.90.0: o "Avaliar de novo com as mudanças" do último veredito (só o último: o servidor guarda só a nota dele)
+  let botaoDeNovo = null;
   function marcarEncerrada(sim) {
     encerrada = Boolean(sim);
     elTexto.disabled = encerrada;
     elAnexar.disabled = encerrada;
     elMic.disabled = encerrada;
-    elTexto.placeholder = encerrada ? 'Conversa encerrada: comece uma nova' : 'Escreva ou fale uma mensagem…';
+    elConselho.disabled = encerrada || ocupado;
+    if (botaoDeNovo) botaoDeNovo.disabled = encerrada || ocupado;
+    elTexto.placeholder = encerrada ? 'Conversa encerrada: comece uma nova' : placeholderPadrao();
     if (caixaEncerrada) { caixaEncerrada.remove(); caixaEncerrada = null; }
     if (!encerrada) return;
     const li = criar('li', 'msg msg-encerrada');
@@ -432,15 +503,18 @@
         ul.replaceChildren();
         const vistos = new Set();
         for (const a of achados) {
-          if (vistos.has(a.nome)) continue;
-          vistos.add(a.nome);
+          // v0.88.0: na versão web não há o cofre: a chave sai do texto (o que é cada uma, sem o valor)
+          const chave = WEB ? a.rotulo : a.nome;
+          if (vistos.has(chave)) continue;
+          vistos.add(chave);
           const li = criar('li');
-          li.append(document.createTextNode(`${a.rotulo}: vai como `), criar('code', '', `$${a.nome}`));
+          if (WEB) li.textContent = a.rotulo;
+          else li.append(document.createTextNode(`${a.rotulo}: vai como `), criar('code', '', `$${a.nome}`));
           ul.append(li);
         }
       },
     });
-    return valor === 'guardar' || valor === 'mandar' ? valor : '';
+    return (WEB ? ['tirar', 'mandar'] : ['guardar', 'mandar']).includes(valor) ? valor : '';
   }
   /** A fala da pessoa com a chave trocada pelo nome (o texto que o servidor mandou) e o aviso do cofre embaixo. */
   function mostrarNoCofre(li, texto, guardados) {
@@ -457,9 +531,13 @@
     if (partes.length) li.append(criar('p', 'no-cofre', `🔒 ${partes.join('. ')}. A IA recebeu só o nome.`));
   }
 
-  async function enviar(texto) {
+  // v0.89.0: `conselho` — o pedido ao conselho (o objetivo e os dois campos, já conferidos): a ideia vai para os cinco
+  // conselheiros em vez da conversa de sempre (sem anexos, Ultra, melhorar, modo até terminar nem o modo de estudo).
+  // v0.90.0: `deNovo` — a ideia com as mudanças: o servidor mostra a nota de antes ao lado (se ela ainda vale)
+  async function enviar(texto, { conselho = null, deNovo = false } = {}) {
     texto = String(texto || '').trim();
-    const prontos = anexos.filter((a) => a.estado === 'pronto');
+    const pedidoAoConselho = conselho && typeof conselho === 'object' ? conselho : null;
+    const prontos = pedidoAoConselho ? [] : anexos.filter((a) => a.estado === 'pronto');
     if ((!texto && !prontos.length) || ocupado) return;
     if (encerrada) { anunciar(AVISO_ENCERRADA); return; }
     if (!token) { semChave(); return; }
@@ -478,28 +556,35 @@
       }
     }
     // v0.53.0: a mensagem que veio do microfone ganha a resposta falada
-    const responderFalando = falarProxima;
+    const responderFalando = falarProxima && !pedidoAoConselho;
     falarProxima = false;
     pararDeFalar();
     marcarOcupado(true);
     // o histórico entra primeiro: se a mensagem fosse antes, ela voltaria junto com o histórico e apareceria duas vezes
     await pronto;
-    // com "guardar", a chave já sai da tela agora (o nome certo chega com o evento "segredos")
-    const textoNaTela = escolhaSegredo === 'guardar' ? S.tirarDoTexto(texto, achados) : texto;
-    const liVoce = msgVoce(textoNaTela, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
+    // com "guardar", a chave já sai da tela agora (o nome certo chega com o evento "segredos"); com "tirar" (a versão
+    // web), ela sai do texto que vai
+    const textoNaTela = escolhaSegredo === 'guardar' || escolhaSegredo === 'tirar' ? S.tirarDoTexto(texto, achados) : texto;
+    const liVoce = msgVoce(pedidoAoConselho ? `${CN.PREFIXO}${textoNaTela}` : textoNaTela, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
     for (const a of prontos) tirarAnexo(a, { manterPrevia: true }); // a prévia agora é da mensagem
     let atual = msgAgente();
     const segmento = () => { if (!atual) atual = msgAgente(); return atual; };
-    anunciar('Pensando…');
+    anunciar(pedidoAoConselho ? 'Chamando o conselho…' : 'Pensando…');
     let final = '';
     let interrompida = false;
     let erro = '';
     let selo = '';
     let podeContinuar = false;
     let fechou = false; // v0.74.0: a IA encerrou a conversa nesta resposta (ou ela já estava encerrada)
+    // v0.90.0: o que o veredito deixa para avaliar de novo, e a ideia como ela foi (com $NOME no lugar de uma chave)
+    let paraDeNovo = null;
+    let ideiaDoConselho = pedidoAoConselho ? textoNaTela : '';
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
     try {
-      const res = await api('/api/conversa', { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
+      const corpoDoPedido = pedidoAoConselho
+        ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}) };
+      const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
         if (e.encerrada) fechou = true;
@@ -508,13 +593,15 @@
       for await (const ev of G.eventos(res)) {
         if (ev.tipo === 'parcial') segmento().parcial(ev.texto);
         else if (ev.tipo === 'estado') {
-          // v0.74.0: antes de pensar, o pedido fica mais claro
-          if (!parando) anunciar(ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
+          // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
+          // xadrez analisando, o modelo trocado no modo contínuo)
+          if (!parando) anunciar(typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
         } else if (ev.tipo === 'melhorado') {
           mostrarMelhorado(liVoce, String(ev.texto || ''), String(ev.motivo || ''));
           rolar();
         } else if (ev.tipo === 'segredos') {
           mostrarNoCofre(liVoce, String(ev.texto || ''), Array.isArray(ev.guardados) ? ev.guardados.filter((g) => g && typeof g.nome === 'string') : []);
+          if (pedidoAoConselho && typeof ev.texto === 'string' && ev.texto.startsWith(CN.PREFIXO)) ideiaDoConselho = ev.texto.slice(CN.PREFIXO.length);
           rolar();
         } else if (ev.tipo === 'ferramenta') {
           segmento().ferramenta(ev.nome);
@@ -551,6 +638,19 @@
             rolar();
             anunciar(`${ev.rotulo}: toque no botão.`);
           }
+        } else if (ev.tipo === 'estudo') {
+          // v0.87.0: os cartões que o tutor fez (guardar no modo de estudo é escolha da pessoa): acima do texto que chega
+          const li = ev.baralho ? cartaoEstudo(ev.baralho) : null;
+          if (li) {
+            elLista.insertBefore(li, segmento().li);
+            rolar();
+            anunciar(li.dataset.anuncio);
+          }
+        } else if (ev.tipo === 'conselho') {
+          // v0.89.0: o andamento do conselho (quem já opinou, com a nota; o relator). v0.90.0: no fim, as mudanças e as
+          // perguntas do veredito (conferidas de novo pelo núcleo da página)
+          if (ev.etapa === 'veredito') paraDeNovo = pedidoAoConselho ? CN.paraAvaliarDeNovo(ev) : null;
+          else segmento().conselho(ev);
         } else if (ev.tipo === 'conversa') {
           // v0.65.0: a conversa ficou guardada (a lista do lado ganha ela, ou ela sobe para o topo)
           conversaAtual = { id: ev.id, titulo: ev.titulo };
@@ -578,6 +678,11 @@
     const m = atual || ((final && !interrompida) || nota || erro ? msgAgente() : null);
     if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo });
     if (m && responderFalando && final && !interrompida && !erro) m.falar(final);
+    // v0.90.0: um veredito novo tira o botão do anterior (a nota de antes passa a ser a deste) e ganha o seu
+    if (pedidoAoConselho && final && !interrompida && !erro) {
+      tirarDeNovo();
+      if (m && paraDeNovo) oferecerDeNovo(m, { ...paraDeNovo, ideia: ideiaDoConselho, pedido: pedidoAoConselho });
+    }
     if (erro && podeContinuar && !fechou) mostrarContinuar();
     parando = false;
     marcarOcupado(false);
@@ -612,6 +717,7 @@
     elAnexar.disabled = true;
     elAte.disabled = true;
     elUltra.disabled = true;
+    elEstudo.disabled = true;
     elMic.disabled = true;
     elSelAliado.disabled = true;
   }
@@ -665,8 +771,318 @@
     marcarMelhorar(!melhorar);
     anunciar(melhorar ? 'Melhorar o pedido ligado: cada pedido fica mais claro antes de ir para a IA (o seu original vai junto).' : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.');
   });
+  // ---------------------------------------------------------------------------
+  // v0.87.0: o modo de estudo — a IA vira um tutor: explica passo a passo no nível da pessoa, pergunta para conferir e
+  // não entrega a resposta de cara (a instrução é do servidor; daqui vão só o nível, de uma lista fixa, e a matéria).
+  // O nível e a matéria são os mesmos da página /estudo, e os cartões que a IA fizer podem ser guardados lá.
+  // ---------------------------------------------------------------------------
+  function placeholderPadrao() {
+    return estudo ? 'Pergunte o que você quer aprender…' : 'Escreva ou fale uma mensagem…';
+  }
+  /** O que a página /estudo guardou neste navegador ({ estado, estragado }; conferido pelo núcleo). */
+  function lerEstudo() {
+    let json = null;
+    try { json = localStorage.getItem(EN.CHAVE_LOCAL); } catch { /* sem armazenamento */ }
+    return EN.lerGuardado(json);
+  }
+  /** Grava o estado da página /estudo. Quem chama confere antes que ele não estava estragado (a página guarda uma cópia). */
+  function gravarEstudo(estado) {
+    localStorage.setItem(EN.CHAVE_LOCAL, JSON.stringify(estado));
+  }
+  function marcarEstudo(valor, { lembrar = true } = {}) {
+    estudo = valor && typeof valor === 'object' && EN
+      ? { nivel: EN.nivelValido(valor.nivel), materia: EN.linha(valor.materia, EN.LIMITES.materia) }
+      : null;
+    elEstudo.setAttribute('aria-pressed', String(Boolean(estudo)));
+    elFaixaEstudo.hidden = !estudo;
+    if (estudo) $('estudo-faixa-texto').textContent = `Modo de estudo · ${EN.NIVEIS[estudo.nivel].rotulo}${estudo.materia ? ` · ${estudo.materia}` : ''}`;
+    if (!encerrada && !(ouvinte && ouvinte.ouvindo)) elTexto.placeholder = placeholderPadrao();
+    trocarSugestoes(sugestoesBase);
+    if (lembrar) {
+      try {
+        if (estudo) sessionStorage.setItem('gc-estudo', JSON.stringify(estudo));
+        else sessionStorage.removeItem('gc-estudo');
+      } catch { /* sem armazenamento */ }
+    }
+  }
+  /** O nível e a matéria (o diálogo). Ligar grava os dois também na página /estudo, se os dados dela estiverem bons. */
+  async function escolherEstudo() {
+    const sel = $('estudo-nivel');
+    if (!sel.options.length) {
+      for (const [k, n] of Object.entries(EN.NIVEIS)) {
+        const o = criar('option', '', n.rotulo);
+        o.value = k;
+        sel.append(o);
+      }
+    }
+    const atual = estudo || (() => { const { estado } = lerEstudo(); return { nivel: estado.nivel, materia: estado.materia }; })();
+    const { valor, dados } = await G.abrirDialogo($('dlg-estudo'), {
+      antes: () => {
+        sel.value = EN.nivelValido(atual.nivel);
+        $('estudo-materia').value = atual.materia || '';
+      },
+      ler: () => ({ nivel: sel.value, materia: $('estudo-materia').value }),
+    });
+    if (valor !== 'ligar' || !dados) return false;
+    marcarEstudo(dados);
+    const r = lerEstudo();
+    if (!r.estragado) {
+      try { gravarEstudo({ ...r.estado, nivel: estudo.nivel, materia: estudo.materia }); } catch { /* sem espaço: vale nesta aba */ }
+    }
+    return true;
+  }
+  if (!EN) elEstudo.hidden = true; // sem o núcleo (um cache antigo), o botão não aparece
+  elEstudo.addEventListener('click', async () => {
+    if (estudo) {
+      marcarEstudo(null);
+      anunciar('Modo de estudo desligado: as respostas voltam ao normal.');
+      return;
+    }
+    if (await escolherEstudo()) {
+      anunciar(`Modo de estudo ligado (${EN.NIVEIS[estudo.nivel].rotulo}): a IA explica passo a passo e confere se você entendeu.`);
+      if (ponteiroFino) elTexto.focus({ preventScroll: true });
+    }
+  });
+  $('btn-estudo-mudar').addEventListener('click', async () => {
+    if (await escolherEstudo()) anunciar(`${$('estudo-faixa-texto').textContent}.`);
+  });
+  $('btn-estudo-desligar').addEventListener('click', () => {
+    marcarEstudo(null);
+    anunciar('Modo de estudo desligado: as respostas voltam ao normal.');
+    elEstudo.focus();
+  });
+
+  // ---------------------------------------------------------------------------
+  // v0.89.0: o Conselho — cinco conselheiros dizem, com honestidade, se a ideia é boa de verdade (o servidor faz as
+  // perguntas sem ferramentas; a nota e o teto do veredito saem do núcleo, não da IA). Daqui vão só a ideia e três
+  // campos curtos, conferidos pelo mesmo núcleo antes de sair (e de novo no servidor). O objetivo e os dois campos
+  // ficam lembrados nesta aba; a ideia, só na memória (para chamar de novo depois de responder às perguntas).
+  // ---------------------------------------------------------------------------
+  let ultimaIdeia = '';
+  const selObjetivo = $('conselho-objetivo');
+  const camposDoConselho = ['conselho-ideia', 'conselho-objetivo', 'conselho-recursos', 'conselho-publico'];
+  function lembradoDoConselho() {
+    try {
+      const x = JSON.parse(sessionStorage.getItem('gc-conselho') || 'null');
+      return CN.validarPedido(x && typeof x === 'object' && !Array.isArray(x) ? { objetivo: x.objetivo, recursos: x.recursos, publico: x.publico } : null);
+    } catch { return CN.validarPedido(null); }
+  }
+  const pedidoDoDialogo = () => ({ objetivo: selObjetivo.value, recursos: $('conselho-recursos').value, publico: $('conselho-publico').value });
+  // v0.90.0: o mesmo diálogo faz o "Avaliar de novo com as mudanças". Aberto assim, `emDeNovo` guarda as perguntas do
+  // veredito: as respostas da pessoa (cada uma opcional) entram no fim da ideia na hora de chamar
+  let emDeNovo = null;
+  // cada vez que o diálogo abre ganha um número: só a vez mais recente limpa `emDeNovo` (fechar e abrir de novo bem
+  // rápido termina a vez anterior DEPOIS de a nova abrir, e ela apagava as perguntas da nova)
+  let vezesDoConselho = 0;
+  const botaoChamar = $('form-conselho').querySelector('button[value="chamar"]');
+  const TEXTOS_DO_DIALOGO = { titulo: $('dlg-conselho-titulo').textContent, dica: $('dlg-conselho-dica').textContent, botao: botaoChamar.textContent };
+  const respostasDoDialogo = () => (emDeNovo ? emDeNovo.perguntas.map((_, i) => { const c = $(`conselho-resposta-${i}`); return c ? c.value : ''; }) : []);
+  /** A ideia que vai: a do campo e, no "de novo", as perguntas respondidas ({ texto, fora: as que não couberam }). */
+  const ideiaDoDialogo = () => (emDeNovo
+    ? CN.ideiaComMudancas({ ideia: $('conselho-ideia').value, perguntas: emDeNovo.perguntas, respostas: respostasDoDialogo() })
+    : { texto: $('conselho-ideia').value, fora: 0 });
+  /** O que impede o pedido (a ideia curta, um campo longo, uma chave num campo curto): { campo, texto } ou null. */
+  function problemaNoConselho() {
+    const frase = (e) => { const t = String((e && e.message) || e); return `${t.charAt(0).toUpperCase()}${t.slice(1)}.`; };
+    const { texto, fora } = ideiaDoDialogo();
+    if (fora) return { campo: 'conselho-ideia', texto: `A ideia com as respostas passou de ${CN.MAX_IDEIA} caracteres: resuma o texto.` };
+    if (emDeNovo && CN.limparTexto(texto, CN.MAX_IDEIA) === CN.limparTexto(emDeNovo.ideia, CN.MAX_IDEIA)) {
+      return { campo: 'conselho-ideia', texto: 'A ideia está igual à de antes: deixe uma mudança, responda a uma pergunta ou mude o texto.' };
+    }
+    try { CN.lerIdeia(texto); } catch (e) { return { campo: 'conselho-ideia', texto: frase(e) }; }
+    try { CN.validarPedido(pedidoDoDialogo()); } catch (e) { return { campo: /para quem/.test(String(e.message)) ? 'conselho-publico' : 'conselho-recursos', texto: frase(e) }; }
+    const S = window.GeminiSegredos;
+    for (const id of ['conselho-recursos', 'conselho-publico']) {
+      if (S && S.acharSegredos($(id).value).length) return { campo: id, texto: 'Isso parece uma chave: tire do campo (ela iria para a IA).' };
+    }
+    return null;
+  }
+  /** O motivo logo embaixo do campo que precisa mudar (ligado a ele: o leitor de tela lê junto), com o foco nele. */
+  function mostrarProblemaNoConselho(p) {
+    const el = $('conselho-erro');
+    for (const id of camposDoConselho) { $(id).removeAttribute('aria-invalid'); $(id).removeAttribute('aria-describedby'); }
+    el.hidden = !p;
+    el.textContent = p ? p.texto : '';
+    if (!p) return;
+    const campo = $(p.campo);
+    (campo.closest('label') || campo).after(el);
+    campo.setAttribute('aria-invalid', 'true');
+    campo.setAttribute('aria-describedby', 'conselho-erro');
+    campo.focus();
+  }
+  // "Chamar o conselho" com a ideia curta (ou uma chave num campo) não fecha o diálogo: o motivo aparece embaixo
+  $('form-conselho').addEventListener('submit', (e) => {
+    if (!CN || (e.submitter ? e.submitter.value : 'chamar') !== 'chamar') return;
+    const p = problemaNoConselho();
+    if (!p) return;
+    e.preventDefault();
+    mostrarProblemaNoConselho(p);
+  });
+  for (const id of camposDoConselho) $(id).addEventListener('input', () => { if (!$('conselho-erro').hidden) mostrarProblemaNoConselho(null); });
+  /** As perguntas do veredito, cada uma com o seu campo (a pergunta é o rótulo), ou nenhuma fora do "de novo". */
+  function montarPerguntas(perguntas) {
+    const caixa = $('conselho-perguntas');
+    for (const l of Array.from(caixa.querySelectorAll('label'))) l.remove();
+    caixa.hidden = !perguntas.length;
+    perguntas.forEach((pergunta, i) => {
+      const rotulo = criar('label', 'campo-nome', pergunta);
+      const campo = criar('input');
+      campo.id = `conselho-resposta-${i}`;
+      campo.type = 'text';
+      campo.maxLength = CN.MAX_RESPOSTA_DA_PESSOA;
+      campo.autocomplete = 'off';
+      campo.addEventListener('input', () => { if (!$('conselho-erro').hidden) mostrarProblemaNoConselho(null); });
+      rotulo.append(campo);
+      caixa.append(rotulo);
+    });
+  }
+  const dicaDeNovo = (d, fora) => [
+    d.mudancas.length ? 'As mudanças que o conselho sugeriu já estão no fim da ideia: tire as que não quiser e ajuste do seu jeito.' : 'Se a ideia mudou, ajuste o texto.',
+    d.perguntas.length ? 'Responda às perguntas que souber (as sem resposta ficam de fora).' : '',
+    fora ? 'Nem todas as mudanças couberam no limite da ideia.' : '',
+    'Um conselho novo avalia do zero, sem ver o veredito de antes; com o mesmo objetivo, a nota de antes aparece ao lado.',
+  ].filter(Boolean).join(' ');
+  // `deNovo`: { ideia, pedido, mudancas, perguntas } do último veredito (o botão "Avaliar de novo com as mudanças")
+  async function chamarConselho({ deNovo = null } = {}) {
+    if (!CN || ocupado) return;
+    if (encerrada) { anunciar(AVISO_ENCERRADA); return; }
+    if (!token) { semChave(); return; }
+    if (!selObjetivo.options.length) {
+      for (const k of Object.keys(CN.OBJETIVOS)) {
+        const o = criar('option', '', CN.ROTULOS_OBJETIVO[k]);
+        o.value = k;
+        selObjetivo.append(o);
+      }
+    }
+    const lembrado = deNovo ? deNovo.pedido : lembradoDoConselho();
+    const daCaixa = deNovo ? '' : elTexto.value.trim();
+    const comMudancas = deNovo ? CN.ideiaComMudancas({ ideia: deNovo.ideia, mudancas: deNovo.mudancas }) : null;
+    // o foco volta para quem abriu: o botão do conselho ou o "Avaliar de novo" do veredito
+    const voltar = () => { (deNovo && botaoDeNovo && botaoDeNovo.isConnected ? botaoDeNovo : elConselho).focus(); };
+    let minhaVez = 0;
+    const { valor, dados } = await G.abrirDialogo($('dlg-conselho'), {
+      antes: () => {
+        minhaVez = ++vezesDoConselho;
+        emDeNovo = deNovo;
+        $('dlg-conselho-titulo').textContent = deNovo ? 'Avaliar de novo com as mudanças' : TEXTOS_DO_DIALOGO.titulo;
+        $('dlg-conselho-dica').textContent = deNovo ? dicaDeNovo(deNovo, comMudancas.fora) : TEXTOS_DO_DIALOGO.dica;
+        botaoChamar.textContent = deNovo ? 'Avaliar de novo' : TEXTOS_DO_DIALOGO.botao;
+        montarPerguntas(deNovo ? deNovo.perguntas : []);
+        $('conselho-ideia').value = deNovo ? comMudancas.texto : (daCaixa || ultimaIdeia).slice(0, CN.MAX_IDEIA);
+        selObjetivo.value = lembrado.objetivo;
+        $('conselho-recursos').value = lembrado.recursos;
+        $('conselho-publico').value = lembrado.publico;
+        mostrarProblemaNoConselho(null);
+      },
+      ler: () => ({ ideia: ideiaDoDialogo().texto, ...pedidoDoDialogo() }),
+    });
+    const ultima = minhaVez === vezesDoConselho;
+    if (ultima) emDeNovo = null;
+    // terminada porque o diálogo abriu de novo: a vez nova está na tela (o foco fica nela)
+    if (valor !== 'chamar' || !dados) { if (ultima) voltar(); return; }
+    let pedido;
+    try { pedido = CN.validarPedido({ objetivo: dados.objetivo, recursos: dados.recursos, publico: dados.publico }); } catch { voltar(); return; }
+    try { sessionStorage.setItem('gc-conselho', JSON.stringify(pedido)); } catch { /* sem armazenamento: vale só agora */ }
+    const ideia = String(dados.ideia || '').trim();
+    ultimaIdeia = ideia;
+    // a ideia veio da caixa de mensagem: ela vai para o conselho (e não fica esperando lá)
+    if (daCaixa && ideia === daCaixa) { elTexto.value = ''; ajustarAltura(); }
+    enviar(ideia, { conselho: pedido, deNovo: Boolean(deNovo) });
+  }
+  if (!CN) elConselho.hidden = true; // sem o núcleo (um cache antigo), o botão não aparece
+  elConselho.addEventListener('click', () => { chamarConselho(); });
+
+  /** Tira o "Avaliar de novo" do veredito anterior (chegou outro: a nota de antes agora é a dele). */
+  function tirarDeNovo() {
+    if (!botaoDeNovo) return;
+    if (botaoDeNovo.parentElement) botaoDeNovo.parentElement.remove();
+    botaoDeNovo = null;
+  }
+  /** O "Avaliar de novo com as mudanças" embaixo do veredito: o diálogo abre com as mudanças e as perguntas dele. */
+  function oferecerDeNovo(m, dados) {
+    const caixa = criar('div', 'conselho-de-novo');
+    const soPerguntas = !dados.mudancas.length;
+    caixa.append(criar('p', 'conselho-de-novo-dica', soPerguntas
+      ? 'O conselho deixou perguntas. Com as respostas, a ideia fica melhor?'
+      : 'Com as mudanças que o conselho sugeriu, a ideia fica melhor?'));
+    const b = criar('button', 'botao', soPerguntas ? 'Responder e avaliar de novo' : 'Avaliar de novo com as mudanças');
+    b.type = 'button';
+    b.disabled = ocupado || encerrada;
+    b.addEventListener('click', () => { chamarConselho({ deNovo: dados }); });
+    caixa.append(b);
+    m.anexar(caixa);
+    botaoDeNovo = b;
+  }
+
+  /** Os cartões que o tutor fez, com "Guardar no modo de estudo" (a revisão espaçada é na página /estudo). */
+  let cartoesDoTutor = 0;
+  function cartaoEstudo(bruto) {
+    if (!EN) return null;
+    let b;
+    try { b = EN.validarBaralho(bruto, {}); } catch { return null; } // conferido de novo antes de desenhar
+    const n = b.cartoes.length;
+    const nCartoes = (k) => `${k} ${k === 1 ? 'cartão' : 'cartões'}`;
+    const li = criar('li', 'msg msg-estudo');
+    const caixa = criar('div', 'cartao cartao-estudo');
+    const idTitulo = `cartoes-tutor-${++cartoesDoTutor}`;
+    caixa.setAttribute('role', 'group');
+    caixa.setAttribute('aria-labelledby', idTitulo);
+    const titulo = criar('p', 'cartao-titulo', `${nCartoes(n)} de revisão: ${b.nome}`);
+    titulo.id = idTitulo;
+    const lista = criar('ol', 'estudo-lista');
+    for (const c of b.cartoes.slice(0, 5)) {
+      const item = criar('li');
+      item.append(criar('span', 'estudo-frente', c.frente), criar('span', 'estudo-verso', c.verso));
+      lista.append(item);
+    }
+    caixa.append(titulo, lista);
+    if (n > 5) caixa.append(criar('p', 'cartao-aviso', `E mais ${nCartoes(n - 5)}.`));
+    const situacao = criar('p', 'cartao-aviso');
+    situacao.hidden = true;
+    const botoes = criar('div', 'cartao-botoes');
+    const guardar = criar('button', 'botao botao-primario', 'Guardar no modo de estudo');
+    guardar.type = 'button';
+    guardar.addEventListener('click', () => {
+      const dizer = (t) => { situacao.hidden = false; situacao.textContent = t; anunciar(t); };
+      const r = lerEstudo();
+      if (r.estragado) { dizer('Os dados do modo de estudo deste navegador estão estragados: abra a página do modo de estudo (ela guarda uma cópia) e tente de novo.'); return; }
+      let g;
+      try {
+        g = EN.guardarBaralho(r.estado, { nome: b.nome, ...(b.materia ? { materia: b.materia } : {}), cartoes: b.cartoes.map((c) => ({ frente: c.frente, verso: c.verso })) });
+        gravarEstudo(g.estado);
+      } catch (e) {
+        dizer(e && e.name === 'QuotaExceededError'
+          ? 'Não coube no navegador: apague um baralho antigo no modo de estudo e tente de novo.'
+          : `Não guardei: ${String((e && e.message) || e)}.`);
+        return;
+      }
+      const partes = [g.novos ? `${g.novos === 1 ? '1 cartão novo' : `${g.novos} cartões novos`} no baralho "${g.nome}"` : `Nada novo para o baralho "${g.nome}"`];
+      if (g.repetidos) partes.push(g.repetidos === 1 ? '1 já estava lá' : `${g.repetidos} já estavam lá`);
+      if (g.cortados) partes.push(`${g.cortados === 1 ? '1 não coube' : `${g.cortados} não couberam`} (o limite do modo de estudo)`);
+      const abrir = criar('a', 'botao botao-primario', 'Revisar agora');
+      abrir.href = '/estudo';
+      abrir.addEventListener('click', (ev) => {
+        if (!token) return;
+        ev.preventDefault();
+        pararDeFalar();
+        location.href = G.enderecoCom('/estudo', token);
+      });
+      botoes.replaceChildren(abrir);
+      dizer(`Guardado: ${partes.join('; ')}. A revisão começa hoje.`);
+      abrir.focus();
+    });
+    botoes.append(guardar);
+    caixa.append(situacao, botoes);
+    li.append(caixa);
+    li.dataset.anuncio = `O tutor fez ${nCartoes(n)} de revisão: toque em "Guardar no modo de estudo" para revisar depois.`;
+    return li;
+  }
+
   elUltra.addEventListener('click', () => {
     marcarUltra(!ultra);
+    // v0.88.0: na web, mexer no Ultra é a pessoa pedindo outra tentativa: os modelos que o modo contínuo deixou de lado
+    // (sem cota) voltam a ser tentados, como nos Ajustes do app
+    if (WEB && window.GeminiWebBase) window.GeminiWebBase.esquecerPausados();
     anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
   });
   elAte.addEventListener('click', () => {
@@ -721,7 +1137,6 @@
   // outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele.
   let ouvinte = null;
   let usarAparelho = G.micPeloAparelho();
-  const textoDoCampo = elTexto.placeholder;
 
   function recusou(codigo, detalhe) {
     if (ouvinte && G.navegadorRecusou(codigo)) {
@@ -744,7 +1159,7 @@
     const r = await ouvinte.ouvir();
     elMic.setAttribute('aria-pressed', 'false');
     delete app.dataset.ouvindo;
-    elTexto.placeholder = textoDoCampo;
+    elTexto.placeholder = placeholderPadrao();
     if (r.cancelado) { anunciar('Parei de ouvir.'); return; }
     if (r.erro) {
       // o Termux:API pediu a permissão dele: na próxima, é só falar; outro erro: na próxima, tenta o navegador de novo
@@ -835,56 +1250,63 @@
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/design#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/design', token);
   });
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA), com a mesma chave
   $('btn-dia').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/dia#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/dia', token);
   });
   // v0.73.0: as chaves (a do Gemini e o app do Google), com a mesma chave da sessão
   $('btn-chaves').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/chaves#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/chaves', token);
   });
   // v0.61.0: o xadrez (jogar e aprender), com a mesma chave (a IA da página vê o tabuleiro)
   $('btn-xadrez').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/xadrez#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/xadrez', token);
   });
   // v0.66.0: o modo treino (o treino no campo e a carga do time), com a mesma chave (a IA da página vê o treino)
   $('btn-treino').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/treino#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/treino', token);
   });
   // v0.67.0: o estúdio de música (compor, copiar um instrumento, ver uma música), com a mesma chave
   $('btn-musica').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/musica#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/musica', token);
   });
   // v0.62.0: a Bíblia (ler, ouvir, planos), com a mesma chave (a IA da página lê o capítulo aberto)
   $('btn-biblia').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/biblia#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/biblia', token);
+  });
+  // v0.87.0: o modo de estudo (cartões, quiz, foco e o tutor), com a mesma chave (os dados ficam neste navegador)
+  $('btn-pagina-estudo').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = G.enderecoCom('/estudo', token);
   });
   // v0.63.0: as automações por nós, com a mesma chave (a IA da página só propõe; quem salva é você)
   $('btn-automacoes').addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/automacoes#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/automacoes', token);
   });
 
   // v0.65.0: os plugins (as ferramentas extras, os conectores e as skills), com a mesma chave
@@ -892,7 +1314,7 @@
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/plugins#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom('/plugins', token);
   });
 
   let aliadoAtual = null;
@@ -935,9 +1357,10 @@
 
   /** v0.52.0: as sugestões do aliado no lugar das da página (como texto, cada uma um botão). */
   function trocarSugestoes(lista) {
+    sugestoesBase = lista;
     const caixa = document.querySelector('.sugestoes');
     if (!caixa) return;
-    caixa.replaceChildren(...lista.slice(0, 4).map((t) => {
+    caixa.replaceChildren(...(estudo ? SUGESTOES_ESTUDO : lista).slice(0, 4).map((t) => {
       const b = criar('button', 'sugestao', String(t));
       b.type = 'button';
       b.addEventListener('click', () => enviar(b.textContent));
@@ -975,19 +1398,30 @@
     let melhorarLembrado = null;
     try { melhorarLembrado = localStorage.getItem('gc-melhorar'); } catch { /* sem armazenamento */ }
     marcarMelhorar(melhorarLembrado === null ? d.melhorarPadrao !== false : melhorarLembrado === '1', { lembrar: false });
-    if (substituir) elLista.replaceChildren();
+    // v0.87.0: o modo de estudo desta aba (conferido de novo: nível de uma lista fixa, matéria limpa)
+    let estudoLembrado = null;
+    try { estudoLembrado = JSON.parse(sessionStorage.getItem('gc-estudo') || 'null'); } catch { /* sem armazenamento ou estragado */ }
+    marcarEstudo(estudoLembrado, { lembrar: false });
+    if (substituir) { elLista.replaceChildren(); tirarDeNovo(); }
     const depois = elLista.firstChild;
     const inicio = elLista.childElementCount;
-    for (const m of d.mensagens || []) {
-      if (m.quem === 'voce') { const li = msgVoce(m.texto, m.midias || []); if (m.melhorado) mostrarMelhorado(li, m.melhorado); }
+    const mensagens = Array.isArray(d.mensagens) ? d.mensagens : [];
+    const feitas = []; // v0.91.0: cada mensagem mostrada (a resposta do agente), para o "Avaliar de novo" achar o veredito
+    for (const m of mensagens) {
+      if (m.quem === 'voce') { const li = msgVoce(m.texto, m.midias || []); if (m.melhorado) mostrarMelhorado(li, m.melhorado); feitas.push(null); }
       else if (m.quem === 'agente') {
         const a = msgAgente();
         for (const f of m.ferramentas || []) a.ferramenta(f);
         for (const x of m.midias || []) a.midia(x);
         a.fim({ final: m.texto, nota: m.interrompido ? 'Você parou esta resposta.' : m.erro ? 'Esta resposta parou por um erro (escreva "continue" para seguir de onde parou).' : '' });
-      } else aviso(m.texto);
+        feitas.push(a);
+      } else { aviso(m.texto); feitas.push(null); }
     }
     if (depois) for (const n of [...elLista.children].slice(inicio)) elLista.insertBefore(n, depois);
+    // v0.91.0: o "Avaliar de novo com as mudanças" do último veredito volta depois de recarregar ou reabrir a conversa
+    // (o servidor guardou; a página confere de novo com o núcleo: a posição, a ideia, o pedido e as listas)
+    const deNovo = CN && d.conselhoDeNovo ? CN.lerDeNovoDaPagina(d.conselhoDeNovo, mensagens.length) : null;
+    if (deNovo && feitas[deNovo.indice]) { tirarDeNovo(); oferecerDeNovo(feitas[deNovo.indice], deNovo.dados); }
     marcarEncerrada(d.encerrada === true); // v0.74.0: reaberta pela lista, uma conversa encerrada continua travada
     atualizarVazio();
     rolar(true);
@@ -1132,6 +1566,8 @@
   }
 
   function adicionarArquivos(lista) {
+    // v0.88.0: a versão web não recebe arquivos (ver e editar fotos e vídeos é do gemini-code do celular)
+    if (WEB) { if (lista && lista.length) avisarNaBandeja('Mandar fotos, vídeos e áudios é só no gemini-code do celular (no Termux).'); return; }
     for (const arquivo of Array.from(lista || [])) {
       if (anexos.length >= MAX_ANEXOS) { avisarNaBandeja(`No máximo ${MAX_ANEXOS} arquivos por mensagem.`); break; }
       const { tipo, midia } = G.tipoDoArquivo(arquivo);
@@ -1210,7 +1646,7 @@
   // arrastar para qualquer lugar da página
   const temArquivos = (ev) => ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes('Files');
   let arrastos = 0;
-  document.addEventListener('dragenter', (ev) => { if (!temArquivos(ev)) return; arrastos++; app.dataset.arrastando = 'true'; });
+  document.addEventListener('dragenter', (ev) => { if (WEB || !temArquivos(ev)) return; arrastos++; app.dataset.arrastando = 'true'; });
   document.addEventListener('dragleave', () => { if (--arrastos <= 0) { arrastos = 0; delete app.dataset.arrastando; } });
   document.addEventListener('dragover', (ev) => { if (temArquivos(ev)) ev.preventDefault(); });
   document.addEventListener('drop', (ev) => {

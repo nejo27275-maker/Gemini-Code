@@ -95,3 +95,16 @@ A ferramenta `browser` abre o Chrome/Chromium e navega: abrir, ler (com os eleme
 - Computador: os comandos de cada sistema são conferidos um a um nos testes e a execução foi testada com programas
   falsos no Linux; **não** foi testado numa tela de verdade (este ambiente não tem uma), nem no Mac ou no Windows.
 - Em tela Retina (Mac), as posições do print são o dobro das do clique.
+
+## Pendrive USB
+
+O agente também pode gerenciar um pendrive conectado ao próprio aparelho/computador. A ferramenta usb lista as unidades, mostra arquivos, copia um arquivo para o pendrive ou de volta para o projeto e pode pedir ejeção segura. Toda cópia e ejeção exigem confirmação e não há operação de formatar/apagar.
+
+Exemplos de pedidos no chat:
+- “Liste os pendrives conectados.”
+- “Mostre os arquivos do pendrive [ID].”
+- “Copie relatorio.pdf para o pendrive [ID].”
+- “Copie fotos/viagem.jpg do pendrive [ID] para o projeto.”
+- “Ejete o pendrive [ID].”
+
+Documentação, compatibilidade e limites: docs/PENDRIVE_USB.md. No Android/Termux, o Android precisa montar o OTG e permitir que o Termux leia o caminho; a ejeção continua sendo feita pela interface do Android.

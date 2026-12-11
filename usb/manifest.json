@@ -4,7 +4,7 @@
   "targetStorageGiB": 16,
   "recommendedDeviceGiB": 32,
   "runtime": {
-    "nodeMajor": 18,
+    "nodeMajor": 22,
     "dependencies": "Use as dependências declaradas no package.json; não instalar automaticamente."
   },
   "platforms": [

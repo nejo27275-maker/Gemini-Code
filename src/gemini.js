@@ -5,6 +5,9 @@
 
 const { loadConfig } = require('./config');
 const usage = require('./usage');
+// v0.83.0: o motivo de cada recusa do Google (o mesmo núcleo da versão web e do "Testar tudo")
+const GE = require('./site/publico/gemini-erros-nucleo');
+const MH = require('./modeloHydrogen');
 
 function exigirApiKey(cfg) {
   if (!cfg.apiKey) {
@@ -45,6 +48,8 @@ async function esperaDo429(res, max) {
   try { data = await res.clone().json(); } catch { /* corpo ilegível: sem tempo informado */ }
   const msg = String(data?.error?.message || '');
   if (/limit:\s*0\b/i.test(msg)) return null;
+  // v0.83.0: a cota do dia também não: o Google às vezes pede "tente em 33 s", mas ela só volta no dia seguinte
+  if (GE.lerErro({ status: 429, corpo: data, retryAfter: res.headers?.get?.('retry-after') }).tipo === 'cota-do-dia') return null;
   const s = extrairRetryDepois(data, res.headers?.get?.('retry-after'));
   if (s == null || s > max) return null;
   return Math.ceil(s) + 1;
@@ -79,7 +84,7 @@ async function fetchComRetry(url, init, opts = {}) {
       if (init && init.signal && init.signal.aborted) throw err;
       // erro de rede (sem internet, DNS...): só 1 nova tentativa, pra não
       // deixar o usuário esperando à toa quando está offline de verdade.
-      if (i >= Math.min(1, esperas.length)) throw err;
+      if (opts.semRepetirFalhaDeRede || i >= Math.min(1, esperas.length)) throw err;
       motivo = `falha de rede: ${err.message}`;
     }
     aviso(`[gemini] servidor indisponível (${motivo}). Tentando de novo em ${esperas[i] / 1000}s (${i + 1}/${esperas.length})...`);
@@ -130,10 +135,27 @@ function extrairRetryDepois(data, retryAfter) {
   return naMensagem ? Number(naMensagem[1]) : null;
 }
 
+// v0.83.0: onde trocar a chave e o modelo (o terminal e o site); o que houve e o que fazer vêm do núcleo comum
+const DICA_CHAVE = 'Troque a chave na página Chaves do site ou com: gemini-code config set-key';
+const DICA_MODELO = 'Para trocar o modelo: /model NOME no chat do terminal, ou gemini-code config set-model NOME';
+
 function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
-  const msgOriginal = data?.error?.message || (data && Object.keys(data).length ? JSON.stringify(data) : '') || statusText || '';
+  const lido = GE.lerErro({ status, corpo: data, retryAfter });
+  // v0.83.0: a frase do Google sem chave, token nem IP (uma conta suspensa vem com "api_key:AIza..." nela, e a
+  // restrição de IP cita o endereço da pessoa): ela vai para a tela, para a página e para os logs
+  const msgOriginal = GE.semChaves(data?.error?.message || (data && Object.keys(data).length ? JSON.stringify(data) : '') || statusText || '');
   const statusApi = data?.error?.status || '';
   const cabecalho = `[Gemini] ${contexto} (HTTP ${status}${statusApi ? ' ' + statusApi : ''}, modelo ${model})`;
+  // o motivo para quem chama (o site mostra `paraPessoa`, curto, e pede a chave de novo com `trocarChave`)
+  const marcar = (e) => {
+    e.status = status;
+    e.motivoGoogle = lido.tipo;
+    e.trocarChave = lido.trocarChave;
+    e.paraPessoa = MH.ehModeloHydrogen(model) && (status === 429 || statusApi === 'RESOURCE_EXHAUSTED')
+      ? 'A cota do Gemini 4 Hydrogen para esta chave acabou. O gemini-code tenta outro modelo disponível; não ativa faturamento nem pede cartão.'
+      : GE.textoParaPessoa(lido, { chave: `${DICA_CHAVE}.`, modelo: `${DICA_MODELO}.` });
+    return e;
+  };
 
   if (status === 429 || statusApi === 'RESOURCE_EXHAUSTED') {
     const limiteZero = msgOriginal.match(/limit:\s*0\b/i);
@@ -143,12 +165,19 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
     const retrySeconds = extrairRetryDepois(data, retryAfter);
     const waitSeconds = retrySeconds == null ? null : Math.ceil(retrySeconds);
     let orientacao;
+    const doDia = lido.tipo === 'cota-do-dia';
 
-    if (limiteZero && /imagem/i.test(contexto)) {
+    if (doDia) {
+      // v0.83.0: a cota do dia (o plano grátis dá poucos pedidos por dia a cada modelo): o "tente em N s" do Google não
+      // vale para ela
+      orientacao =
+        `A cota do dia do modelo ${model} acabou. ${lido.oQueFazer}\n` +
+        `Não adianta repetir agora: mesmo quando o Google pede "tente em alguns segundos", a cota do dia só volta no horário acima. ${DICA_MODELO}\n`;
+    } else if (limiteZero && /imagem/i.test(contexto)) {
       // v0.52.0: no caso da imagem, o comando certo é outro (o modelo de imagem é separado do modelo do chat)
       orientacao =
-        `O Google informou limit: 0: o modelo de imagem ${model} não tem cota liberada para a sua chave (no plano grátis, alguns modelos de imagem exigem faturamento ativo no projeto).\n` +
-        `Não adianta repetir. Ative o faturamento no Google AI Studio ou troque o modelo de imagem: gemini-code config set-image-model NOME_DO_MODELO\n`;
+        `O Google informou limit: 0: o modelo de imagem ${model} não tem cota liberada para a sua chave (hoje o Google só libera a geração de imagem no plano pago, com o faturamento ativo no projeto da chave).\n` +
+        `Não adianta repetir. Ative o faturamento no Google AI Studio ou troque o modelo de imagem: gemini-code config set-image-model NOME_DO_MODELO (ou auto, o melhor que a chave tiver)\n`;
     } else if (limiteZero) {
       orientacao =
         `O Google informou limit: 0 para esta cota; esse modelo/operação não tem requisições liberadas nessa métrica para o projeto atual.\n` +
@@ -174,14 +203,15 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
       `Consulte https://ai.google.dev/gemini-api/docs/rate-limits e https://aistudio.google.com/ para verificar os limites do projeto.\n` +
       `Mensagem original: ${msgOriginal}`
     );
-    e.status = status;
     e.quotaExceeded = true;
-    // Fallback só quando a API identifica explicitamente qual modelo esgotou.
-    // Cota global/métrica sem modelo não deve trocar de provedor automaticamente.
-    if (modeloMatch) e.quotaModel = modeloMatch[1].replace(/[.,;]+$/, '').replace(/^models\//, '');
-    if (waitSeconds != null) e.retryAfterSeconds = waitSeconds;
+    // v0.84.0 (do main, a correção do Termux de 19/11): o reserva só entra quando a API diz QUAL modelo esgotou (pela
+    // frase ou pelos detalhes da cota); uma cota global sem modelo não troca de modelo sozinha
+    const modeloDaCota = (modeloMatch && modeloMatch[1]) || lido.detalhes.modelo;
+    if (modeloDaCota) e.quotaModel = String(modeloDaCota).replace(/[.,;]+$/, '').replace(/^models\//, '');
+    if (waitSeconds != null && !doDia) e.retryAfterSeconds = waitSeconds;
+    if (doDia) e.cotaDoDia = true;
     if (metricMatch) e.quotaMetric = metricMatch[1];
-    return e;
+    return marcar(e);
   }
   if (STATUS_TRANSITORIOS.has(status)) {
     const err = new Error(
@@ -190,15 +220,21 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
       `Mensagem original: ${msgOriginal}`
     );
     err.transitorio = true; // usado pelo fallbackModel (chatWithTools)
-    return err;
+    return marcar(err);
   }
-  if (status === 401 || status === 403) {
-    return new Error(`${cabecalho}: chave recusada ou sem permissão. Confira a chave (gemini-code config set-key) e se a API Gemini está habilitada no projeto.\nMensagem original: ${msgOriginal}`);
+  // v0.83.0: o motivo de verdade de cada recusa (antes, todo 401/403 era "chave recusada ou sem permissão"): a chave
+  // inválida ou vencida, restrita a outras APIs, a sites, a IPs ou a apps, a API desligada no projeto
+  if (lido.trocarChave) {
+    return marcar(new Error(`${cabecalho}: chave recusada — ${lido.titulo}. ${lido.oQueFazer} ${DICA_CHAVE}.\nMensagem original: ${msgOriginal}`));
   }
-  if (status === 404) {
-    return new Error(`${cabecalho}: modelo não encontrado ou não disponível pra contas novas (o Google desativa modelos antigos). Troque: gemini-code config set-model gemini-3.6-flash\nMensagem original: ${msgOriginal}`);
+  if (lido.tipo === 'modelo-sumiu') {
+    return marcar(new Error(`${cabecalho}: modelo não encontrado ou não disponível pra contas novas (o Google desativa modelos antigos). Troque: gemini-code config set-model gemini-3.6-flash\nMensagem original: ${msgOriginal}`));
   }
-  return new Error(`${cabecalho}: ${msgOriginal}`);
+  if (lido.tipo !== 'outro') {
+    // a conta suspensa, o faturamento, a região, o plano grátis fora do país, a conversa grande demais
+    return marcar(new Error(`${cabecalho}: ${lido.titulo}. ${lido.oQueFazer}\nMensagem original: ${msgOriginal}`));
+  }
+  return marcar(new Error(`${cabecalho}: ${msgOriginal}`));
 }
 
 /**
@@ -269,13 +305,18 @@ function respostaDePartes(parts) {
   };
 }
 
-function montarBody({ history, tools, systemInstruction, pensamento = null, seguranca = null }) {
+function montarBody({ history, tools, systemInstruction, pensamento = null, seguranca = null, respostaJson = null }) {
+  const geracao = {
+    // v0.59.0: o pensamento por modo (src/economia.js); sem ele, o modelo decide (esforço máximo)
+    ...(pensamento ? { thinkingConfig: pensamento } : {}),
+    // v0.89.0: a resposta em JSON neste esquema (o Conselho: src/conselho.js); quem chama confere o que voltar
+    ...(respostaJson && typeof respostaJson === 'object' && !Array.isArray(respostaJson) ? { responseMimeType: 'application/json', responseSchema: respostaJson } : {}),
+  };
   return {
     contents: history,
     // v0.73.0: os filtros de segurança (src/seguranca.js); desde o 2.5 o padrão do Google é "Off"
     ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
-    // v0.59.0: o pensamento por modo (src/economia.js); sem ele, o modelo decide (esforço máximo)
-    ...(pensamento ? { generationConfig: { thinkingConfig: pensamento } } : {}),
+    ...(Object.keys(geracao).length ? { generationConfig: geracao } : {}),
     // v0.45.1: esquema JSON completo (MCP) traduzido para o subconjunto que a API aceita — src/schemaGemini.js
     ...(tools && tools.length ? { tools: [{ functionDeclarations: require('./schemaGemini').declaracoesParaGemini(tools) }] } : {}),
     ...(systemInstruction
@@ -298,47 +339,217 @@ function montarBody({ history, tools, systemInstruction, pensamento = null, segu
  * requisição, uma resposta completa) — usado por chamadas não-interativas
  * (workflows, cowork server, voice listen) onde não há pra quem imprimir.
  */
+// v0.84.0: o modo contínuo (config modoContinuo, ligado por padrão; gemini-code config set-continuo on|off). Quando o
+// Gemini recusa por um motivo que outro modelo resolve (a cota do dia, a do minuto, o "limit: 0", sem capacidade, o
+// modelo que sumiu: gemini-erros-nucleo.js trocaDeModelo), o mesmo pedido vai para outro modelo da chave, com um aviso,
+// e o que falhou fica de lado até a cota dele voltar (pausaDoModelo), para não ser tentado de novo a cada passo.
+// A chave, a conta, o faturamento e a região não mudam com outro modelo: esses erros sobem como antes.
+const pausados = new Map(); // modelo -> até quando (ms) não vale tentar de novo, neste processo
+let listaDaChave = null; // { em, nomes, consultaOk, validaMs } — catálogo cacheado da chave
+const pensamentoHydrogen = new Map(); // modelo -> nível de raciocínio que a API já aceitou
+let hydrogenAusenteAvisado = false;
+const MAX_TROCAS = 1;
+const HORA_MS = 60 * 60 * 1000;
+
+const semPrefixo = (m) => String(m || '').replace(/^models\//, '');
+function pausado(modelo, agora = Date.now()) {
+  const ate = pausados.get(semPrefixo(modelo));
+  if (!ate) return false;
+  if (ate > agora) return true;
+  pausados.delete(semPrefixo(modelo));
+  return false;
+}
+
+async function modelosDaChave({ listar = listarModelos } = {}) {
+  if (listaDaChave && Date.now() - listaDaChave.em < listaDaChave.validaMs) return listaDaChave.nomes;
+  let nomes = [];
+  let consultaOk = false;
+  try {
+    const modelos = await listar();
+    nomes = Array.isArray(modelos) ? modelos.map((m) => (typeof m === 'string' ? m : m && m.name)).filter((n) => typeof n === 'string') : [];
+    consultaOk = true;
+  } catch { /* sem lista: não concluir que a chave não tem Hydrogen */ }
+  // uma consulta que falhou é lida de novo em 5 minutos; uma lista válida, em uma hora
+  listaDaChave = { em: Date.now(), nomes, consultaOk, validaMs: consultaOk && nomes.length ? HORA_MS : 5 * 60 * 1000 };
+  return nomes;
+}
+
+async function resolverModeloHydrogen(deps = {}) {
+  const nomes = await modelosDaChave(deps);
+  return { modelo: MH.encontrarModeloHydrogen(nomes), consultaOk: Boolean(listaDaChave && listaDaChave.consultaOk) };
+}
+
+/** O erro depois das trocas: diz os modelos que o modo contínuo já tentou (para ninguém tentar de novo à toa). */
+function comTentados(err, tentados) {
+  if (tentados.length < 2) return err;
+  err.modelosTentados = [...tentados];
+  const nota = `Modo contínuo: tentei ${tentados.map((m) => GE.limpar(m, 60)).join(', ')}; nenhum respondeu agora.`;
+  try { err.message = `${err.message}\n${nota}`; } catch { /* mensagem só de leitura */ }
+  if (typeof err.paraPessoa === 'string') err.paraPessoa = `${err.paraPessoa} ${nota}`;
+  return err;
+}
+
+/** O próximo modelo para tentar: o reserva da config primeiro (a escolha da pessoa), depois a ordem do núcleo. */
+async function proximoModelo(cfg, atual, tentados, deps = {}, avisar = () => {}) {
+  const pular = [...tentados, ...[...pausados.keys()].filter((m) => pausado(m))];
+  const reserva = semPrefixo(cfg.fallbackModel);
+  if (reserva && reserva !== semPrefixo(atual) && !pular.includes(reserva)) return reserva;
+  const lista = await modelosDaChave(deps);
+  if (MH.ehModeloHydrogen(atual) && listaDaChave?.consultaOk
+    && !MH.encontrarModeloHydrogen(lista) && !hydrogenAusenteAvisado) {
+    hydrogenAusenteAvisado = true;
+    avisar('sua chave ainda não enxerga o Gemini 4 Hydrogen. Continuando com o próximo modelo que ela lista.');
+  }
+  return GE.modelosDeReserva(lista, atual, { pular })[0] || null;
+}
+
 async function chatWithTools(args) {
   const cfg = loadConfig();
   if (!cfg.apiKey) exigirApiKey(cfg);
-  const modelo = args.modelName || cfg.model;
-
-  // Se o usuário definiu um modelo reserva (gemini-code config set-fallback-model)
-  // e o principal segue indisponível (503/500...) depois dos retries, tenta o
-  // reserva UMA vez — mas só se nada foi impresso ainda (senão duplicaria texto).
+  const pedido = semPrefixo(args.modelName || cfg.model);
+  const continuo = cfg.modoContinuo !== false;
+  // Só troca antes de imprimir texto (senão a resposta parcial sairia duplicada) e nunca depois do "Parar".
   let emitiu = false;
   const onText = args.onText ? (t) => { emitiu = true; args.onText(t); } : undefined;
-  try {
-    return await chatUmModelo({ ...args, modelName: modelo, onText }, cfg);
-  } catch (err) {
-    const reserva = cfg.fallbackModel;
-    const normalizarModelo = (valor) => String(valor || '').replace(/^models\//, '');
-    const quotaDoModelo = Boolean(err?.quotaExceeded && err.quotaModel
-      && normalizarModelo(err.quotaModel) === normalizarModelo(modelo));
-    if (err && (err.transitorio || quotaDoModelo) && reserva && normalizarModelo(reserva) !== normalizarModelo(modelo) && !emitiu && !(args.signal && args.signal.aborted)) {
-      console.error(`[gemini] ${modelo} continua indisponível; tentando o modelo reserva ${reserva}.`);
-      return chatUmModelo({ ...args, modelName: reserva, onText }, cfg);
-    }
-    throw err;
+  const avisar = typeof args.onAviso === 'function' ? args.onAviso : (t) => console.error(`[gemini] ${t}`);
+  const parado = () => Boolean(args.signal && args.signal.aborted);
+  const tentados = [];
+  let avisoHydrogenEnviado = false;
+  let cotaSemModelo = false; // uma cota que o Google não diz de qual modelo é pode ser a do projeto inteiro
+  let modelo = pedido;
+  const avisarHydrogenEmUso = () => {
+    // Adia o aviso genérico para não esconder a recusa específica de pensamento (por exemplo, XHIGH).
+    if (avisoHydrogenEnviado || pensamentoHydrogen.get(modelo) === null
+      || !MH.ehModeloHydrogen(pedido) || !MH.ehModeloHydrogen(modelo)
+      || (Number(args.passo) || 0) !== 0) return;
+    avisar('Gemini 4 Hydrogen em uso. A cota disponível depende da sua chave; não há garantia de uso grátis ilimitado.');
+    avisoHydrogenEnviado = true;
+  };
+  // o modelo pedido está de lado (a cota do dia dele acabou há pouco, neste processo): começa direto por outro
+  if (continuo && pausado(modelo)) {
+    const proximo = await proximoModelo(cfg, modelo, [modelo], args.deps, avisar);
+    if (proximo) { tentados.push(modelo); modelo = proximo; }
   }
+
+  for (let trocas = 0; ; trocas++) {
+    try {
+      const r = await chatUmModelo({ ...args, modelName: modelo, onText }, cfg);
+      if (r && typeof r === 'object' && modelo !== pedido) r.modeloUsado = modelo;
+      avisarHydrogenEmUso();
+      return r;
+    } catch (err) {
+      avisarHydrogenEmUso();
+      if (parado() || emitiu || !err) throw err;
+      const tipo = err.motivoGoogle;
+      // a cota sem modelo identificado (a correção do Termux de 19/11: ela pode ser a do projeto) troca uma vez só;
+      // se o outro modelo também bater na cota, para ali, sem gastar mais pedidos
+      const semModelo = Boolean(err.quotaExceeded && !err.quotaModel && tipo !== 'sem-cota');
+      if (continuo && GE.trocaDeModelo(tipo) && trocas < MAX_TROCAS && !(semModelo && cotaSemModelo)) {
+        if (semModelo) cotaSemModelo = true;
+        pausados.set(modelo, GE.pausaDoModelo(tipo, { esperaMs: (Number(err.retryAfterSeconds) || 0) * 1000 }));
+        tentados.push(modelo);
+        const proximo = await proximoModelo(cfg, modelo, tentados, args.deps, avisar);
+        if (proximo && !parado()) {
+          if (MH.ehModeloHydrogen(proximo)) {
+            avisar(`Modelo trocado para Gemini 4 Hydrogen (${proximo}) após ${modelo} ficar indisponível.`);
+          } else if (MH.ehModeloHydrogen(modelo)) {
+            avisar(`Gemini 4 Hydrogen ficou indisponível; continuando com ${proximo}.`);
+          } else {
+            avisar(GE.avisoDaTroca({ de: modelo, para: proximo, tipo }));
+          }
+          modelo = proximo;
+          continue;
+        }
+        throw comTentados(err, tentados);
+      }
+      // um erro que outro modelo não resolve, o limite de trocas ou a segunda cota sem modelo: para aqui
+      if (continuo) throw comTentados(err, [...tentados, modelo]);
+      // Modo contínuo desligado: o modelo reserva da config, uma vez, quando o principal falha por indisponibilidade
+      // transitória ou por cota explicitamente específica daquele modelo — nunca repete a chamada esgotada nem muda
+      // por cota global.
+      const reserva = semPrefixo(cfg.fallbackModel);
+      const quotaDoModelo = Boolean(err.quotaExceeded && err.quotaModel && semPrefixo(err.quotaModel) === modelo);
+      if ((err.transitorio || quotaDoModelo) && reserva && reserva !== modelo) {
+        avisar(`${modelo} continua indisponível; tentando o modelo reserva ${reserva}.`);
+        return chatUmModelo({ ...args, modelName: reserva, onText }, cfg);
+      }
+      throw err;
+    }
+  }
+}
+
+/** Para os testes: esquece pausas, lista da chave, aviso de ausência e nível Hydrogen negociado. */
+function _esquecerTrocas() { pausados.clear(); listaDaChave = null; hydrogenAusenteAvisado = false; pensamentoHydrogen.clear(); }
+
+function recusouPensamentoHydrogen(err) {
+  return Boolean(err && Number(err.status) === 400 && /thinking/i.test(String(err.message || '')));
+}
+
+async function chatHydrogenComPensamento(args, cfg, model) {
+  // Hydrogen tenta XHIGH (o máximo), HIGH e MEDIUM; se todos forem recusados, omite thinkingConfig.
+  const niveis = ['XHIGH', 'HIGH', 'MEDIUM', null];
+  const guardado = pensamentoHydrogen.get(model);
+  const inicio = guardado === undefined ? 0 : guardado === null ? niveis.length - 1 : Math.max(0, niveis.indexOf(guardado));
+  const avisar = typeof args.onAviso === 'function' ? args.onAviso : (t) => console.error(`[gemini] ${t}`);
+  for (let i = inicio; i < niveis.length; i++) {
+    const nivel = niveis[i];
+    const pensamento = nivel ? { thinkingLevel: nivel } : null;
+    try {
+      const resposta = await chatUmModeloCom({ ...args, pensamento }, cfg);
+      pensamentoHydrogen.set(model, nivel);
+      return resposta;
+    } catch (err) {
+      if (args.signal && args.signal.aborted) throw err;
+      if (nivel && recusouPensamentoHydrogen(err)) {
+        const proximo = niveis[i + 1];
+        if (proximo) {
+          const texto = nivel === 'XHIGH' ? 'máximo (XHIGH)' : nivel === 'HIGH' ? 'alto' : nivel === 'MEDIUM' ? 'médio' : 'baixo';
+          const seguinte = proximo === 'HIGH' ? 'alto' : proximo === 'MEDIUM' ? 'médio' : 'baixo';
+          avisar(`O Gemini 4 Hydrogen não aceitou raciocínio ${texto}; tentando ${seguinte}.`);
+        } else {
+          avisar('O Gemini 4 Hydrogen não aceitou os níveis de raciocínio; tentando sem configuração extra.');
+        }
+        pensamentoHydrogen.set(model, proximo);
+        continue;
+      }
+      if (args.respostaJson && recusouJson(err)) {
+        return chatUmModeloCom({ ...args, pensamento, respostaJson: null }, cfg);
+      }
+      throw err;
+    }
+  }
+  pensamentoHydrogen.set(model, null);
+  // O laço só termina depois da tentativa sem thinkingConfig; esta linha protege contra alterações futuras.
+  return chatUmModeloCom({ ...args, pensamento: null }, cfg);
 }
 
 async function chatUmModelo(args, cfg) {
   const economia = require('./economia');
   const model = args.modelName || cfg.model;
-  // v0.73.0: o modo Ultra manda o pensamento no máximo só neste pedido (args.modoPensamento)
+  // O Hydrogen tenta o nível mais alto aceito quando o usuário deixa o pensamento automático ou pede alto.
   const modo = economia.MODOS_PENSAMENTO.includes(args.modoPensamento) ? args.modoPensamento : (cfg.pensamento || 'auto');
+  if (MH.ehModeloHydrogen(model) && (modo === 'auto' || modo === 'alto')) {
+    return chatHydrogenComPensamento(args, cfg, model);
+  }
   const pensamento = economia.configDoPensamento({ modelo: model, passo: Number(args.passo) || 0, modo });
   try {
     return await chatUmModeloCom({ ...args, pensamento }, cfg);
   } catch (err) {
     // a API não aceitou o pensamento para este modelo: vai de novo sem ele (e não manda mais nesta execução)
     if (pensamento && !(args.signal && args.signal.aborted) && economia.recusouPensamento(err, model)) return chatUmModeloCom({ ...args, pensamento: null }, cfg);
+    // v0.89.0: o modelo não aceita a resposta em JSON (o modo JSON não existe nele): vai de novo sem o esquema; o pedido
+    // já diz o formato por escrito, e quem chama confere o JSON que voltar
+    if (args.respostaJson && !(args.signal && args.signal.aborted) && recusouJson(err)) return chatUmModeloCom({ ...args, pensamento, respostaJson: null }, cfg);
     throw err;
   }
 }
 
-async function chatUmModeloCom({ modelName, systemInstruction, history, tools, onText, signal, pensamento }, cfg) {
+/** v0.89.0: o Google recusou o pedido por causa da resposta em JSON (o modelo não tem o modo JSON, ou o esquema). */
+function recusouJson(err) {
+  return Boolean(err && Number(err.status) === 400 && /json|schema|mime/i.test(String(err.message || '')));
+}
+
+async function chatUmModeloCom({ modelName, systemInstruction, history, tools, onText, signal, pensamento, respostaJson = null }, cfg) {
   if (!cfg.apiKey) {
     throw new Error(
       'Nenhuma API key configurada. Rode: gemini-code config set-key SUA_CHAVE\n' +
@@ -348,7 +559,7 @@ async function chatUmModeloCom({ modelName, systemInstruction, history, tools, o
 
   const model = modelName || cfg.model;
   const seg = require('./seguranca');
-  const body = montarBody({ history, tools, systemInstruction, pensamento, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(cfg)) });
+  const body = montarBody({ history, tools, systemInstruction, pensamento, respostaJson, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(cfg)) });
 
   if (onText && cfg.enableStreaming !== false) {
     return chatWithToolsStream({ model, body, apiKey: cfg.apiKey, onText, signal });
@@ -510,48 +721,90 @@ async function generateText({ prompt, modelName }) {
     .join('');
 }
 
-/**
- * Geração de imagem. Depende do modelo de imagem estar habilitado na conta
- * do Google AI Studio / Vertex ligada à sua API key. Se não estiver, a API
- * retorna erro claro — trate isso na camada de cima. Migrada para `fetch`
- * pelo mesmo motivo de generateText (item 14 da revisão).
- */
-async function generateImage({ prompt, modelName, imagens = [], aspecto }) {
-  const cfg = loadConfig();
-  exigirApiKey(cfg);
-  const model = modelName || cfg.imageModel;
-  // v0.52.0: a proporção (feed 4:5, stories 9:16...) vai no imageConfig — sem ela, o modelo escolhe (quase sempre 1:1)
-  const generationConfig = { responseModalities: ['TEXT', 'IMAGE'], ...(aspecto ? { imageConfig: { aspectRatio: aspecto } } : {}) };
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+// v0.94.0: o nome do modelo vai na URL só se passar MODELO_DE_IMAGEM_OK (letras, números, ponto, hífen e sublinhado);
+// no máximo MAX_TENTATIVAS_IMAGEM (3) modelos por foto. v0.96.0: os dois, o corpo do pedido, a imagem final da resposta
+// e o motivo de não ter vindo imagem saem do núcleo da foto (o mesmo da versão web)
+const IM = require('./site/publico/imagem-nucleo');
+const { MODELO_DE_IMAGEM_OK, MAX_TENTATIVAS_IMAGEM, imagemFinal } = IM;
 
-  // v0.46.0: `imagens` ([{ inlineData }], de src/imagens.js) entram antes do texto: é assim que se pede para
-  // EDITAR uma foto ("melhore a nitidez", "tire o fundo") no modelo de imagem do Gemini.
-  const partesPedido = [...imagens.map((i) => ({ inlineData: i.inlineData })), { text: prompt }];
-  const res = await fetchComRetry(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': cfg.apiKey,
-    },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: partesPedido }], generationConfig }),
-  });
+/** O fetch passou do prazo do Node (5 min sem resposta): 4K e 8K pensando no máximo podem levar minutos. */
+function demorouDemais(err) {
+  const c = err && (err.cause || err);
+  return Boolean(c && (c.code === 'UND_ERR_HEADERS_TIMEOUT' || c.code === 'UND_ERR_BODY_TIMEOUT' || c.name === 'HeadersTimeoutError' || c.name === 'TimeoutError'));
+}
+
+async function pedirImagem(cfg, plano, prompt, imagens, signal) {
+  const model = plano.modelo;
+  if (!MODELO_DE_IMAGEM_OK.test(model)) throw new Error(`nome de modelo de imagem inválido: "${GE.limpar(model, 60)}". Use: gemini-code config set-image-model auto`);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  // v0.46.0: `imagens` ([{ inlineData }], de src/imagens.js) entram antes do texto: é assim que se pede para EDITAR uma
+  // foto. v0.94.0: o pensamento só nos modelos que o aceitam, e a ampliação (task UPSCALE) vai só com as imagens (um
+  // texto no pedido é um 400). v0.96.0: o corpo vem do núcleo da foto (o mesmo da versão web)
+  const corpo = IM.corpoDoPedido(plano, prompt, imagens);
+  let res;
+  try {
+    res = await fetchComRetry(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': cfg.apiKey,
+      },
+      body: JSON.stringify(corpo),
+      ...(signal ? { signal } : {}),
+    }, { semRepetirFalhaDeRede: true }); // v0.94.0: sem resposta, o Google pode ter feito (e cobrado) a imagem: não repete sozinho
+  } catch (err) {
+    if (demorouDemais(err)) {
+      throw new Error(`[Gemini] O ${plano.nome} levou mais de 5 minutos e a conexão foi encerrada sem a imagem. Imagens 4K e 8K pensando no máximo podem demorar assim: tente de novo com um tamanho menor (2K) ou sem a qualidade máxima.`, { cause: err });
+    }
+    throw err;
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw erroDaApi({ status: res.status, data, statusText: res.statusText, retryAfter: res.headers?.get?.('retry-after'), model, contexto: 'Erro ao gerar imagem' });
   }
 
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const imagePart = parts.find((p) => p.inlineData);
-  if (!imagePart) {
-    // v0.46.0: quando o modelo recusa ou só comenta, o motivo vem em texto — mostra (antes sumia)
-    const explicacao = parts.filter((p) => typeof p.text === 'string').map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim().slice(0, 400);
-    throw new Error(
-      'O modelo não retornou imagem.' + (explicacao ? ` Ele disse: "${explicacao}"` : ' Verifique se sua conta tem acesso a geração ' +
-      'de imagem (Imagen/Gemini image) no Google AI Studio.')
-    );
+  const imagePart = imagemFinal(IM.partesDaResposta(data));
+  // v0.46.0: quando o modelo recusa ou só comenta, o motivo vem em texto — mostra (antes sumia)
+  if (!imagePart) throw new Error(IM.semImagem(data));
+  return { mimeType: imagePart.inlineData.mimeType, data: imagePart.inlineData.data };
+}
+
+/**
+ * Geração de imagem. v0.94.0: o plano (src/modelosDeMidia.js) diz o modelo — o da config, ou o melhor Nano Banana
+ * que a chave enxerga — e só o que ele aceita (tamanho até 8K, proporção, fundo transparente, pensamento). Se o
+ * modelo não puder agora (cota, ocupado, saiu do ar) e a escolha for automática, tenta um reserva do MESMO tamanho
+ * e preço até o aprovado, e avisa. `plano` vem pronto da confirmação (o que a pessoa viu é o que roda).
+ * Volta { mimeType, data (base64), modelo, nomeDoModelo, tamanho, avisos }.
+ */
+async function generateImage({ prompt, modelName, imagens = [], aspecto, tamanho, fundo, qualidade, plano, avisar, signal } = {}) {
+  const cfg = loadConfig();
+  exigirApiKey(cfg);
+  const MM = require('./modelosDeMidia');
+  const pedido = { aspecto, tamanho: tamanho === undefined || tamanho === null ? undefined : (MM.lerTamanho(tamanho) || undefined), fundo, qualidade };
+  let p = plano;
+  if (!p) {
+    if (modelName) p = { ...MM.planoDaImagem(modelName, { ...pedido, tamanho: pedido.tamanho || MM.lerTamanho(cfg.imagemTamanho) || '2K' }), reservas: [] };
+    else p = await MM.planejarImagem(cfg, pedido);
   }
-  return imagePart.inlineData; // { mimeType, data (base64) }
+  const tentativas = [p, ...(cfg.modoContinuo === false ? [] : (p.reservas || []))].slice(0, MAX_TENTATIVAS_IMAGEM);
+  const tentados = [];
+  let ultimo;
+  for (const t of tentativas) {
+    try {
+      const img = await pedirImagem(cfg, t, prompt, imagens, signal);
+      // v0.95.0: o aviso só depois que o reserva DEU a foto (antes dizia "usei o X" e o X também podia falhar),
+      // com todos os que não puderam
+      if (ultimo && typeof avisar === 'function') avisar(IM.avisoDaReserva(tentados, ultimo.motivoGoogle, t.nome));
+      return { ...img, modelo: t.modelo, nomeDoModelo: t.nome, tamanho: t.tamanho, avisos: [...(t.avisos || [])] };
+    } catch (e) {
+      ultimo = e;
+      tentados.push(t.nome);
+      if (signal && signal.aborted) throw e;
+      if (!(e && e.motivoGoogle && GE.trocaDeModelo(e.motivoGoogle))) throw e;
+    }
+  }
+  throw comTentados(ultimo, tentados);
 }
 
 /**
@@ -559,19 +812,30 @@ async function generateImage({ prompt, modelName, imagens = [], aspecto }) {
  * porque o Google desativa/restringe modelos sem aviso (ex.: 404 "no longer
  * available to new users") — em vez de adivinhar nomes, pergunta pra API.
  */
+// v0.96.0: a lista vem em páginas (no máximo 1000 modelos cada; antes lia só os 200 primeiros): segue o nextPageToken
+// até MAX_PAGINAS_DE_MODELOS páginas
+const MAX_PAGINAS_DE_MODELOS = 5;
+const PAGINA_OK = /^[A-Za-z0-9_.~=-]{1,512}$/;
 async function listarModelos() {
   const cfg = loadConfig();
   exigirApiKey(cfg);
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200';
-  const res = await fetchComRetry(url, { headers: { 'x-goog-api-key': cfg.apiKey } });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw erroDaApi({ status: res.status, data, statusText: res.statusText, retryAfter: res.headers?.get?.('retry-after'), model: '(lista de modelos)', contexto: 'Erro ao listar modelos' });
+  const todos = [];
+  let pagina = '';
+  for (let i = 0; i < MAX_PAGINAS_DE_MODELOS; i++) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`;
+    const res = await fetchComRetry(url, { headers: { 'x-goog-api-key': cfg.apiKey } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw erroDaApi({ status: res.status, data, statusText: res.statusText, retryAfter: res.headers?.get?.('retry-after'), model: '(lista de modelos)', contexto: 'Erro ao listar modelos' });
+    }
+    if (Array.isArray(data.models)) todos.push(...data.models);
+    pagina = typeof data.nextPageToken === 'string' && PAGINA_OK.test(data.nextPageToken) ? data.nextPageToken : '';
+    if (!pagina) break;
   }
-  return (data.models || [])
-    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent') && /gemini/.test(m.name))
-    .map((m) => ({ name: m.name.replace(/^models\//, ''), displayName: m.displayName || '' }))
+  return todos
+    .filter((m) => m && typeof m.name === 'string' && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && /gemini/.test(m.name))
+    .map((m) => ({ name: m.name.replace(/^models\//, ''), displayName: typeof m.displayName === 'string' ? m.displayName : '' }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, respostaDePartes };
+module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, modelosDaChave, resolverModeloHydrogen, respostaDePartes, montarBody, recusouJson, _esquecerTrocas };

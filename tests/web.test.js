@@ -32,6 +32,8 @@ test('os modelos: o flash mais novo no normal e o pro mais novo no ultra (sem li
     modelo('gemini-2.5-pro'), modelo('gemini-2.5-flash'), modelo('gemini-3.6-flash'), modelo('gemini-3.6-flash-preview-09-2026'),
     modelo('gemini-3.6-pro-preview'), modelo('gemini-3.6-flash-lite'), modelo('gemini-3.6-flash-image'), modelo('gemini-3.6-pro-tts'),
     modelo('gemini-4-ultra'), { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
+    // v0.84.0: voz e imagem com "prévia" no nome também ficam de fora (depois da prévia, só uma data)
+    modelo('gemini-9.9-pro-preview-tts'), modelo('gemini-9.9-flash-exp-image-generation'), modelo('gemini-9.9-flash-preview-native-audio-dialog'),
     modelo('gemini-9.9-pro', { supportedGenerationMethods: ['embedContent'] }), modelo('../../evil'), null, { name: 42 },
   ]);
   assert.equal(e.normal, 'gemini-3.6-flash', 'o estável ganha da prévia na mesma versão');
@@ -40,6 +42,101 @@ test('os modelos: o flash mais novo no normal e o pro mais novo no ultra (sem li
   assert.equal(e.limites['gemini-2.5-pro'], 65536);
   // sem pro: o ultra é o melhor flash; sem nada: o padrão
   assert.deepEqual([W.escolherModelos([modelo('gemini-3.6-flash')]).ultra, W.escolherModelos([]).normal, W.escolherModelos(null).ultra], ['gemini-3.6-flash', W.PADRAO.normal, W.PADRAO.normal]);
+});
+
+test('o histórico da API remove metadados internos como modelo sem alterar a conversa salva', () => {
+  const historico = [
+    { role: 'user', parts: [{ text: 'Oi', interno: true }], idLocal: 'u1' },
+    { role: 'model', parts: [{ text: 'Olá' }], modelo: 'gemini-3.6-flash', idLocal: 'm1' },
+    { role: 'user', parts: [{ text: 'Continue' }], modelo: 'metadado indevido' },
+    { role: 'function', parts: [{ text: 'resultado interno' }], modelo: 'não permitido' },
+    { role: 'model', parts: [{ text: 'Fim', metadado: 'não enviar' }, { inlineData: { mimeType: 'image/png', data: 'x' } }] },
+    null,
+  ];
+  const esperado = [
+    { role: 'user', parts: [{ text: 'Oi' }] },
+    { role: 'model', parts: [{ text: 'Olá' }] },
+    { role: 'user', parts: [{ text: 'Continue' }] },
+    { role: 'model', parts: [{ text: 'Fim' }] },
+  ];
+  const original = structuredClone(historico);
+  assert.deepEqual(W.limparHistorico(historico), esperado);
+  assert.deepEqual(W.montarPedido({ historico }).contents, esperado);
+  assert.deepEqual(historico, original, 'a limpeza não modifica o histórico persistido');
+  assert.deepEqual(W.limparHistorico(null), []);
+});
+
+test('as ferramentas do chat (v0.96.0): a chamada (com o id e a assinatura do pensamento) e o resultado vão como vieram, sem o cartão da imagem; sem ferramentas no pedido, viram texto; nunca junto do esquema JSON', () => {
+  const chamada = { functionCall: { name: 'criar_imagem', args: { descricao: 'um gato', formato: 'quadrado' }, id: 'c1' }, thoughtSignature: 'YXNzaW5h+/_-=' };
+  const resultado = { functionResponse: { name: 'criar_imagem', response: { resultado: 'Imagem criada e mostrada na conversa.' }, id: 'c1' }, midia: { id: 'img_00112233aabbccdd', nome: 'imagem-20261210-101010.png', tamanho: 1234 } };
+  const historico = [
+    { role: 'user', parts: [{ text: 'cria um gato' }] },
+    { role: 'model', parts: [{ text: 'Vou criar.' }, chamada] },
+    { role: 'user', parts: [resultado] },
+    { role: 'model', parts: [{ text: 'Pronto.' }] },
+  ];
+  const original = structuredClone(historico);
+  const DECL = { name: 'criar_imagem', description: 'x', parameters: { type: 'object', properties: {} } };
+  const com = W.montarPedido({ historico, ferramentas: [DECL] });
+  assert.deepEqual(com.tools, [{ functionDeclarations: [DECL] }]);
+  assert.deepEqual(com.contents, [
+    { role: 'user', parts: [{ text: 'cria um gato' }] },
+    { role: 'model', parts: [{ text: 'Vou criar.' }, { functionCall: { name: 'criar_imagem', args: { descricao: 'um gato', formato: 'quadrado' }, id: 'c1' }, thoughtSignature: 'YXNzaW5h+/_-=' }] },
+    { role: 'user', parts: [{ functionResponse: { name: 'criar_imagem', response: { resultado: 'Imagem criada e mostrada na conversa.' }, id: 'c1' } }] },
+    { role: 'model', parts: [{ text: 'Pronto.' }] },
+  ], 'o cartão da imagem (midia) fica só na conversa guardada');
+  assert.deepEqual(historico, original, 'a conversa guardada não muda');
+  // as outras páginas (sem ferramentas no pedido): a mesma conversa, com as ferramentas em texto (um pedido com uma
+  // chamada e sem ferramentas é um 400)
+  const sem = W.montarPedido({ historico });
+  assert.equal(sem.tools, undefined);
+  assert.deepEqual(sem.contents.slice(1, 3), [
+    { role: 'model', parts: [{ text: 'Vou criar.' }, { text: '[usei a ferramenta criar_imagem: "um gato"]' }] },
+    { role: 'user', parts: [{ text: '[resultado de criar_imagem: Imagem criada e mostrada na conversa.]' }] },
+  ]);
+  // o esquema JSON (o design) nunca vai com ferramentas
+  const esquema = { type: 'object', properties: { resposta: { type: 'string' } } };
+  const design = W.montarPedido({ historico, ferramentas: [DECL], esquema });
+  assert.equal(design.tools, undefined);
+  assert.equal(design.contents[1].parts[1].text, '[usei a ferramenta criar_imagem: "um gato"]');
+  assert.equal(W.montarPedido({ historico, ferramentas: [] }).tools, undefined, 'lista vazia: nenhuma ferramenta');
+  // o que não serve fica de fora: um nome inválido, argumentos grandes demais ou que não viram JSON, um id ou uma
+  // assinatura estranhos (a parte fica, sem eles), a chamada no papel da pessoa e o resultado no da IA
+  const ciclo = {};
+  ciclo.eu = ciclo;
+  const estranhos = W.limparHistorico([
+    { role: 'model', parts: [
+      { functionCall: { name: '../evil', args: {} } },
+      { functionCall: { name: 'criar_imagem', args: { descricao: 'x'.repeat(20000) } } },
+      { functionCall: { name: 'criar_imagem', args: ciclo } },
+      { functionCall: { name: 'criar_imagem', args: { a: 1 }, id: 'id com espaço' }, thoughtSignature: 'não é base64!' },
+      { functionResponse: { name: 'criar_imagem', response: { ok: 1 } } },
+    ] },
+    { role: 'user', parts: [{ functionCall: { name: 'criar_imagem', args: {} } }, { functionResponse: { name: 'criar_imagem', response: 'texto solto' } }] },
+  ]);
+  assert.deepEqual(estranhos, [{ role: 'model', parts: [{ functionCall: { name: 'criar_imagem', args: { a: 1 } } }] }]);
+  // o streaming: a chamada vem inteira num evento, junto do texto; o pensamento não é texto
+  const ev = { candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Vou criar.' }, chamada, { functionCall: { name: 'x y' } }] }, finishReason: 'STOP' }] };
+  assert.deepEqual(W.partesDoEvento(ev), { texto: 'Vou criar.', chamadas: [{ functionCall: chamada.functionCall, thoughtSignature: chamada.thoughtSignature }], fim: 'STOP', bloqueio: '' });
+});
+
+test('os modelos de imagem da chave (v0.96.0): para a foto escolher o Nano Banana 3 (ou o melhor que a chave tem), sem entrar na lista do chat', () => {
+  const e = W.escolherModelos([
+    modelo('gemini-3.6-flash'), modelo('gemini-3.6-pro'), modelo('gemini-nano-banana-3'), modelo('gemini-3-pro-image-preview'),
+    modelo('gemini-3.1-flash-image'), modelo('imagen-4.0-generate-001', { supportedGenerationMethods: ['predict'] }),
+    modelo('gemini-9-image', { supportedGenerationMethods: ['countTokens'] }), modelo('nano-banana-sem-gemini'), modelo('../gemini-image'),
+  ]);
+  assert.deepEqual(e.imagens, ['gemini-3-pro-image-preview', 'gemini-3.1-flash-image', 'gemini-nano-banana-3']);
+  assert.deepEqual(e.todos, ['gemini-3.6-flash', 'gemini-3.6-pro'], 'os de imagem não entram na lista do chat');
+  assert.equal(W.escolherModelos([]).imagens, null, 'lista vazia: não foi lida (a foto tenta a tabela, sem avisar)');
+  assert.equal(W.escolherModelos(null).imagens, null);
+  assert.deepEqual(W.escolherModelos([modelo('gemini-3.6-flash')]).imagens, [], 'lida, sem nenhum de imagem');
+  // um nome que não é texto (na resposta ou na lista guardada) é ignorado: antes, um objeto com toString estragado
+  // derrubava a lista inteira ("Cannot convert object to primitive value")
+  const hostis = [{ name: { toString: 1 } }, { name: { valueOf: 1, toString: 1 } }, { name: ['models/gemini-nano-banana-3'] }, { name: 42 }, null, 'gemini-3.6-flash'];
+  const comHostis = W.escolherModelos([...hostis, modelo('gemini-3.6-flash'), modelo('gemini-nano-banana-3')]);
+  assert.deepEqual([comHostis.todos, comHostis.imagens], [['gemini-3.6-flash'], ['gemini-nano-banana-3']]);
+  assert.deepEqual(W.escolherModelos(hostis).imagens, [], 'só hostis: lida, nenhum modelo');
 });
 
 test('o pedido: o normal deixa o modelo decidir; o ultra pensa no máximo e escreve até o limite; a segurança e o sistema vão junto', () => {
@@ -70,16 +167,18 @@ test('o streaming: \\r\\n partido entre pedaços, várias linhas de data, [DONE]
   const l = W.criarLeitorSSE();
   assert.deepEqual([...bruto].flatMap((c) => l.empurrar(c)).concat(l.fim()), esperado, 'letra por letra');
   // as partes de um evento: o pensamento fica de fora
-  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Olá' }, { inlineData: {} }, { text: '!' }] }, finishReason: 'STOP' }] }), { texto: 'Olá!', fim: 'STOP', bloqueio: '' });
-  assert.deepEqual(W.partesDoEvento({ promptFeedback: { blockReason: 'SAFETY' } }), { texto: '', fim: '', bloqueio: 'SAFETY' });
-  assert.deepEqual(W.partesDoEvento(null), { texto: '', fim: '', bloqueio: '' });
+  // v0.96.0: e as chamadas de ferramenta do evento (nenhuma aqui)
+  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Olá' }, { inlineData: {} }, { text: '!' }] }, finishReason: 'STOP' }] }), { texto: 'Olá!', chamadas: [], fim: 'STOP', bloqueio: '' });
+  assert.deepEqual(W.partesDoEvento({ promptFeedback: { blockReason: 'SAFETY' } }), { texto: '', chamadas: [], fim: '', bloqueio: 'SAFETY' });
+  assert.deepEqual(W.partesDoEvento(null), { texto: '', chamadas: [], fim: '', bloqueio: '' });
   assert.ok(W.FIM_BLOQUEADO.has('SAFETY') && !W.FIM_BLOQUEADO.has('STOP') && !W.FIM_BLOQUEADO.has('MAX_TOKENS'));
 });
 
-test('os erros: o passageiro repete (com a espera pedida, até 60 s); "limit: 0", a chave ruim e o modelo sumido não; a mensagem sai limpa', () => {
+test('os erros: o passageiro repete (com a espera pedida, até 60 s); "limit: 0", a cota do dia, a chave ruim e o modelo sumido não; a mensagem sai limpa', () => {
   const ESC = String.fromCodePoint(27);
   const RLO = String.fromCodePoint(0x202e);
-  assert.deepEqual(W.classificarErro({ status: 503, corpo: { error: { message: 'overloaded' } } }), { repetir: true, esperaMs: 0, mensagem: 'o Gemini está ocupado' });
+  // v0.83.0: o motivo vem do núcleo comum (tests/geminiErros.test.js); aqui, o que a versão web faz com ele
+  assert.deepEqual(W.classificarErro({ status: 503, corpo: { error: { message: 'overloaded' } } }), { repetir: true, esperaMs: 0, tipo: 'ocupado', mensagem: 'o Gemini está ocupado agora (é do Google, não da sua chave)' });
   const espera = W.classificarErro({ status: 429, corpo: { error: { message: 'Quota exceeded', details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '12.4s' }] } } });
   assert.deepEqual([espera.repetir, espera.esperaMs], [true, 14000]);
   assert.equal(W.classificarErro({ status: 429, corpo: { error: { message: 'x' } }, retryAfter: '30' }).esperaMs, 31000);
@@ -92,7 +191,17 @@ test('os erros: o passageiro repete (com a espera pedida, até 60 s); "limit: 0"
   assert.equal(W.classificarErro({ status: 400, corpo: { error: { message: 'API key not valid. Please pass a valid API key.' } } }).chaveRuim, true);
   assert.equal(W.classificarErro({ status: 403, corpo: {} }).chaveRuim, true);
   assert.equal(W.classificarErro({ status: 404, corpo: { error: { message: 'models/x is not found' } } }).modeloSumiu, true);
-  assert.match(W.classificarErro({ status: 418, corpo: { error: { message: 'x'.repeat(500) } } }).mensagem, /HTTP 418\) \(o Google disse: x{200}\)$/);
+  assert.match(W.classificarErro({ status: 418, corpo: { error: { message: 'x'.repeat(500) } } }).mensagem, /^O Gemini respondeu com erro \(HTTP 418\)\. \(o Google disse: x{300}\)$/);
+  // a cota do dia: o Google pede "tente em 33 s", mas ela só volta à meia-noite do horário do Pacífico: não repete
+  const dia = W.classificarErro({ status: 429, corpo: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 50, model: gemini-3.6-pro. Please retry in 33s.', details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '50' }] },
+    { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '33s' }] } } });
+  assert.deepEqual([dia.repetir, dia.cotaDoDia, dia.tipo], [false, true, 'cota-do-dia']);
+  assert.match(dia.mensagem, /^A cota do dia desse modelo acabou\. Ela volta à meia-noite do horário do Pacífico/);
+  // a chave restrita a outras APIs: o motivo e onde guardar a nova
+  const restrita = W.classificarErro({ status: 403, corpo: { error: { message: 'Requests to this API generativelanguage.googleapis.com method x are blocked.', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_SERVICE_BLOCKED' }] } } });
+  assert.equal(restrita.chaveRuim, true);
+  assert.match(restrita.mensagem, /^A chave está restrita a outras APIs.*Generative Language API.*Guarde a nova na aba Chave\./);
   // continuar: o que já veio e o pedido para seguir
   assert.deepEqual(W.pedidoParaContinuar([{ role: 'user', parts: [{ text: 'a' }] }], 'meio'), [
     { role: 'user', parts: [{ text: 'a' }] }, { role: 'model', parts: [{ text: 'meio' }] }, { role: 'user', parts: [{ text: W.CONTINUAR }] },
@@ -113,7 +222,17 @@ test('o cofre: a chave só cifrada no armazenamento, a chave mestra não export�
   const cofre = cofreDeTeste(guardado);
   assert.deepEqual(await cofre.estado(), { guardada: false, comSenha: false, trancado: false });
   await assert.rejects(cofre.usarChave(async () => 'x'), (e) => e.semChave === true);
-  await assert.rejects(cofre.guardarChave('sk-outra-coisa'), /não parece uma chave do Gemini/);
+  await assert.rejects(cofre.guardarChave('sk-outra-coisa'), /formato de chave inválido: confira se você copiou a chave completa/);
+  // v0.82.0 (a correção da pessoa): a chave do Google nem sempre tem 39; vale "AIza" e de 20 a 100 letras, números, _ e -
+  for (const n of [20, 30, 45, 100]) assert.ok(W.CHAVE_OK.test(`AIza${'Ab1_-'.repeat(20).slice(0, n)}`), `AIza + ${n}`);
+  // v0.84.0: as chaves novas do Google começam com "AQ." (com ou sem mais pontos no meio)
+  for (const nova of [`AQ.${'Ab8RN6Lx_-'.repeat(4)}`, `AQ.Ab8RN6Lx.${'Qw3rTy-_9z'.repeat(5)}`, `AQ.${'x'.repeat(300)}`]) assert.ok(W.CHAVE_OK.test(nova), nova.slice(0, 20));
+  for (const ruim of ['AQ.curta', `AQ.${'x'.repeat(301)}`, `AQ.${'x'.repeat(30)} y`, `AQ.${'x'.repeat(30)}\u200b`, `aq.${'x'.repeat(30)}`, `BQ.${'x'.repeat(30)}`]) {
+    assert.equal(W.CHAVE_OK.test(ruim), false, JSON.stringify(ruim.slice(0, 12)));
+  }
+  for (const ruim of [`AIza${'a'.repeat(19)}`, `AIza${'a'.repeat(101)}`, `AIza${'a'.repeat(30)} x`, `xAIza${'a'.repeat(35)}`, `AIza${'a'.repeat(30)}\u200b`]) {
+    assert.equal(W.CHAVE_OK.test(ruim), false, JSON.stringify(ruim.slice(-6)));
+  }
   const chave = `AIza${'Ab1_-'.repeat(7)}`;
   assert.equal(chave.length, 39);
   await cofre.guardarChave(`  ${chave} `);
@@ -152,6 +271,33 @@ test('o cofre: a chave só cifrada no armazenamento, a chave mestra não export�
   assert.deepEqual(await cofre.decifrar(reg), conversa);
   await cofre.apagarTudo();
   assert.equal(guardado.size, 0);
+});
+
+test('o cofre (v0.96.0): os bytes de uma imagem criada só cifrados (sem passar por JSON) e de volta iguais; mexidos ou com o app trancado, não abrem', async () => {
+  const guardado = new Map();
+  const cofre = cofreDeTeste(guardado);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Buffer.from('IHDR a foto da pessoa')]);
+  const reg = await cofre.cifrarBinario(png);
+  assert.equal(reg.cifrado, 3);
+  assert.equal(cofre.ehCifradoBinario(reg), true);
+  assert.equal(cofre.ehCifrado(reg), false, 'não é um registro de JSON');
+  assert.equal(cofre.ehCifradoBinario(await cofre.cifrar({ x: 1 })), false);
+  assert.equal(reg.iv.length, 12);
+  assert.ok(!bytesTem(reg, 'IHDR') && !bytesTem(reg, 'a foto da pessoa'), 'no armazenamento, só cifrados');
+  assert.deepEqual(new Uint8Array(await cofre.decifrarBinario(reg)), png);
+  await assert.rejects(cofre.cifrarBinario('texto'), TypeError);
+  await assert.rejects(cofre.cifrarBinario([0x89, 0x50]), TypeError);
+  // outro carregamento da página abre; um byte mexido não (a etiqueta do AES-GCM)
+  assert.deepEqual(new Uint8Array(await cofreDeTeste(guardado).decifrarBinario(reg)), png);
+  const mexido = { ...reg, dados: Uint8Array.from(reg.dados, (b, i) => (i === 5 ? b ^ 1 : b)) };
+  await assert.rejects(cofre.decifrarBinario(mexido));
+  // com a senha do app: a página recarregada está trancada (nada abre) até destrancar
+  await cofre.definirSenha('minha senha forte');
+  const trancado = cofreDeTeste(guardado);
+  await assert.rejects(trancado.decifrarBinario(reg), (e) => e.trancado === true);
+  await assert.rejects(trancado.cifrarBinario(png), (e) => e.trancado === true);
+  assert.equal(await trancado.destrancar('minha senha forte'), true);
+  assert.deepEqual(new Uint8Array(await trancado.decifrarBinario(reg)), png, 'a imagem de antes da senha continua abrindo');
 });
 
 test('a senha do app: sem ela nada abre (nem a chave, nem os dados); a errada não abre; trocar e tirar pedem a atual', async () => {
@@ -208,9 +354,9 @@ test('o cofre: trocar a senha grava tudo de uma vez (lote); o cofre do v0.73.0 p
   const cofre = cofreDeTeste(guardado, { lote: async (ops) => { lotes.push(ops.map((o) => `${o.apagar ? '-' : '+'}${o.k}`)); for (const o of ops) { if (o.apagar) guardado.delete(o.k); else guardado.set(o.k, o.v); } } });
   await cofre.guardarChave(`AIza${'Ab1_-'.repeat(7)}`);
   await cofre.definirSenha('uma senha longa');
-  assert.deepEqual(lotes.at(-1), ['+senha', '+envelope', '-mestra'], 'pôr a senha: numa transação só');
+  assert.deepEqual(lotes.at(-1), ['+senha', '+envelope', '-mestra', '-sessoes'], 'pôr a senha: numa transação só');
   await cofre.tirarSenha('uma senha longa');
-  assert.deepEqual(lotes.at(-1), ['+mestra', '+envelope', '-senha']);
+  assert.deepEqual(lotes.at(-1), ['+mestra', '+envelope', '-senha', '-sessoes']);
   // o v0.73.0: a chave cifrada direto pela mestra, sem envelope
   const antigo = new Map();
   const mestra = await globalThis.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -224,6 +370,116 @@ test('o cofre: trocar a senha grava tudo de uma vez (lote); o cofre do v0.73.0 p
   assert.equal(antigo.get('chave').dk, 1);
   assert.equal(antigo.get('chave').desde, 123, 'desde quando: mantido');
   assert.equal(await cofreDeTeste(antigo).usarChave(async (k) => k), chave, 'e abre de novo depois');
+});
+
+/** A "aba" dos testes: o sessionStorage de uma aba (um texto só). */
+function abaDeTeste() {
+  let t = null;
+  return { ler: () => t, guardar: (v) => { t = String(v); }, apagar: () => { t = null; }, get texto() { return t; } };
+}
+
+test('a sessão da aba (v0.88.0): com a senha, as outras páginas da mesma aba abrem sem pedir de novo; outra aba, o prazo e trancar pedem', async () => {
+  const guardado = new Map();
+  let relogio = 1_000_000;
+  const agora = () => relogio;
+  const aba = abaDeTeste();
+  const chave = `AIza${'Ab1_-'.repeat(7)}`;
+  const primeira = cofreDeTeste(guardado, { sessao: aba, agora });
+  await primeira.guardarChave(chave);
+  const reg = await primeira.cifrar({ texto: 'oi' });
+  await primeira.definirSenha('minha senha forte');
+  // a aba guarda só o id e o sal: nada que abra sozinho
+  assert.match(aba.texto, /^[0-9a-f]{24}\.[0-9a-f]{64}$/);
+  const [id] = aba.texto.split('.');
+  const sessoes = guardado.get('sessoes');
+  assert.deepEqual(Object.keys(sessoes), [id]);
+  assert.equal(sessoes[id].base.extractable, false, 'a base da sessão: não exportável');
+  assert.equal(sessoes[id].base.algorithm.name, 'HKDF');
+  assert.equal(sessoes[id].ate, relogio + W.SESSAO_MS);
+  assert.equal(W.SESSAO_MS, 15 * 60 * 1000);
+  assert.ok(!bytesTem(sessoes[id].envelope, 'AIza'));
+  // outra página da mesma aba: abre sem a senha (o estado já diz destrancado)
+  const segunda = cofreDeTeste(guardado, { sessao: aba, agora });
+  assert.equal((await segunda.estado()).trancado, false);
+  assert.equal(await segunda.usarChave(async (k) => k), chave);
+  assert.deepEqual(await segunda.decifrar(reg), { texto: 'oi' });
+  // outra aba (sem o sal): trancada; o armazenamento sozinho não abre
+  const outraAba = cofreDeTeste(guardado, { sessao: abaDeTeste(), agora });
+  assert.equal((await outraAba.estado()).trancado, true);
+  await assert.rejects(outraAba.usarChave(async (k) => k), (e) => e.trancado === true);
+  // um sal trocado (de outro lugar): não abre, e a aba esquece o que tinha
+  const estragada = abaDeTeste();
+  estragada.guardar(`${id}.${'0'.repeat(64)}`);
+  assert.equal((await cofreDeTeste(guardado, { sessao: estragada, agora }).estado()).trancado, true);
+  assert.equal(estragada.texto, null);
+  for (const lixo of ['', 'x', `${id}.`, `${id}.${'g'.repeat(64)}`, `${'A'.repeat(24)}.${'0'.repeat(64)}`]) {
+    const a2 = abaDeTeste();
+    a2.guardar(lixo);
+    assert.equal((await cofreDeTeste(guardado, { sessao: a2, agora }).estado()).trancado, true, JSON.stringify(lixo));
+  }
+  // a outra aba destranca: ganha a sessão dela (as duas valem)
+  const aba2 = abaDeTeste();
+  const daAba2 = cofreDeTeste(guardado, { sessao: aba2, agora });
+  assert.equal(await daAba2.destrancar('senha errada'), false);
+  assert.equal(aba2.texto, null, 'a senha errada não cria sessão');
+  assert.equal(await daAba2.destrancar('minha senha forte'), true);
+  assert.equal(Object.keys(guardado.get('sessoes')).length, 2);
+  // o prazo: sem uso por 15 minutos, a sessão vence; usar (tocar) estica
+  relogio += W.SESSAO_MS - 1000;
+  assert.equal(await segunda.tocarSessao(), true);
+  relogio += W.SESSAO_MS - 1000;
+  assert.equal((await cofreDeTeste(guardado, { sessao: aba, agora }).estado()).trancado, false, 'tocada: ainda vale');
+  assert.equal((await cofreDeTeste(guardado, { sessao: aba2, agora }).estado()).trancado, true, 'a da outra aba venceu');
+  assert.equal(aba2.texto, null);
+  // trancar só esta aba (o tempo sem uso desta página): a outra sessão continua
+  assert.equal(await daAba2.destrancar('minha senha forte'), true);
+  assert.equal(await segunda.trancar({ todas: false }), true);
+  assert.equal(aba.texto, null);
+  assert.deepEqual(Object.keys(guardado.get('sessoes')), [aba2.texto.split('.')[0]]);
+  await assert.rejects(segunda.usarChave(async (k) => k), (e) => e.trancado === true);
+  assert.equal((await cofreDeTeste(guardado, { sessao: aba2, agora }).estado()).trancado, false);
+  // trancar tudo (o botão Trancar): nenhuma sessão sobra; a página que já estava aberta esquece quando avisada
+  assert.equal(await cofreDeTeste(guardado, { sessao: aba2, agora }).trancar(), true);
+  assert.equal(guardado.has('sessoes'), false);
+  assert.equal(await daAba2.usarChave(async (k) => k), chave, 'na memória até o aviso');
+  daAba2.esquecer();
+  await assert.rejects(daAba2.usarChave(async (k) => k), (e) => e.trancado === true);
+  assert.equal((await cofreDeTeste(guardado, { sessao: aba2, agora }).estado()).trancado, true);
+  // trocar a senha acaba as sessões das outras abas; tirar a senha e apagar tudo também
+  const a3 = abaDeTeste();
+  const c3 = cofreDeTeste(guardado, { sessao: a3, agora });
+  assert.equal(await c3.destrancar('minha senha forte'), true);
+  const a4 = abaDeTeste();
+  assert.equal(await cofreDeTeste(guardado, { sessao: a4, agora }).destrancar('minha senha forte'), true);
+  await c3.definirSenha('outra senha boa', { atual: 'minha senha forte' });
+  assert.deepEqual(Object.keys(guardado.get('sessoes')), [a3.texto.split('.')[0]], 'só a de quem trocou');
+  assert.equal((await cofreDeTeste(guardado, { sessao: a4, agora }).estado()).trancado, true);
+  await c3.tirarSenha('outra senha boa');
+  assert.equal(guardado.has('sessoes'), false);
+  assert.equal(a3.texto, null);
+  await c3.definirSenha('mais uma senha');
+  assert.ok(guardado.has('sessoes'));
+  await c3.apagarTudo();
+  assert.equal(guardado.size, 0);
+  assert.equal(a3.texto, null);
+  // no máximo 20 sessões guardadas (as mais novas)
+  const muitas = new Map();
+  const cm = cofreDeTeste(muitas, { sessao: abaDeTeste(), agora });
+  await cm.definirSenha('uma senha longa');
+  for (let i = 0; i < 25; i++) { relogio += 1; await cofreDeTeste(muitas, { sessao: abaDeTeste(), agora }).destrancar('uma senha longa'); }
+  assert.equal(Object.keys(muitas.get('sessoes')).length, 20);
+  // sem o lugar da aba (o padrão): nada de sessão, como antes
+  const semAba = new Map();
+  const ca = cofreDeTeste(semAba);
+  await ca.definirSenha('uma senha longa');
+  assert.equal(semAba.has('sessoes'), false);
+  assert.equal((await cofreDeTeste(semAba).estado()).trancado, true);
+  // um armazenamento da aba que falha não derruba nada: só não há sessão
+  const quebrada = { ler() { throw new Error('x'); }, guardar() { throw new Error('x'); }, apagar() { throw new Error('x'); } };
+  const cq = cofreDeTeste(new Map(), { sessao: quebrada, agora });
+  await cq.definirSenha('uma senha longa');
+  assert.equal(await cq.destrancar('uma senha longa'), true);
+  assert.equal(await cq.trancar(), true);
 });
 
 test('o criador de site: o HTML da resposta (o bloco, mesmo cortado; o HTML solto; um pedaço vira página); nada que não seja site', () => {
@@ -253,7 +509,7 @@ function pedir(porta, caminho, { metodo = 'GET', host = `127.0.0.1:${porta}` } =
   });
 }
 
-test('o servidor deste aparelho: só os arquivos do app, a CSP do app e a da prévia, o Host conferido, só GET/HEAD', async (t) => {
+test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o chat é o principal), a CSP das páginas e a da prévia, o Host conferido, só GET/HEAD', async (t) => {
   const srv = wc.criarServidor();
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   t.after(() => srv.close());
@@ -263,19 +519,50 @@ test('o servidor deste aparelho: só os arquivos do app, a CSP do app e a da pr�
   assert.equal(raiz.cab['content-security-policy'], wc.CSP_APP);
   assert.match(raiz.cab['content-security-policy'], /connect-src https:\/\/generativelanguage\.googleapis\.com;/, 'a chave só pode ir para o Google');
   assert.match(raiz.cab['content-security-policy'], /frame-ancestors 'none'/);
+  assert.equal(raiz.cab['x-frame-options'], 'DENY');
+  assert.equal(raiz.cab['cross-origin-opener-policy'], 'same-origin');
+  assert.equal(raiz.cab['permissions-policy'], wc.PERMISSOES);
+  assert.match(wc.PERMISSOES, /microphone=\(self\)/, 'o ditado e a gravação do estúdio');
+  assert.match(wc.PERMISSOES, /camera=\(\)/);
   assert.equal(raiz.cab['x-content-type-options'], 'nosniff');
   assert.equal(raiz.cab['referrer-policy'], 'no-referrer');
-  assert.match(raiz.corpo, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self';/);
-  const previa = await pedir(porta, '/previa.html');
-  assert.equal(previa.cab['content-security-policy'], wc.CSP_PREVIA);
+  assert.ok(raiz.corpo.includes(`<meta http-equiv="Content-Security-Policy" content="${wc.CSP_PAGINA}">`));
+  assert.ok(raiz.corpo.includes('<title>Gemini Code — chat</title>'), 'o endereço principal abre a conversa');
+  // cada página pelo endereço sem ".html" (como a Vercel com cleanUrls) e pelo nome do arquivo; o app da chave em /web
+  const paginas = [['/chat', 'chat'], ['/estudo', 'Modo de estudo'], ['/estudo.html', 'Modo de estudo'], ['/xadrez', 'Xadrez'],
+    ['/musica', 'Estúdio de música'], ['/treino', 'Modo treino'], ['/design', 'Design'], ['/web', 'Gemini Code Web — criar site, chave e ajustes'], ['/index.html', 'chat']];
+  for (const [endereco, titulo] of paginas) {
+    const r = await pedir(porta, endereco);
+    assert.equal(r.status, 200, endereco);
+    assert.equal(r.cab['content-type'], 'text/html; charset=utf-8', endereco);
+    assert.equal(r.cab['content-security-policy'], wc.CSP_APP, endereco);
+    assert.equal(r.cab['x-frame-options'], 'DENY', endereco);
+    assert.ok(r.corpo.includes(`<title>${titulo.startsWith('Gemini Code Web') ? titulo : `Gemini Code — ${titulo}`}</title>`), endereco);
+  }
+  for (const previa of ['/previa', '/previa.html']) {
+    const r = await pedir(porta, previa);
+    assert.equal(r.cab['content-security-policy'], wc.CSP_PREVIA, previa);
+    assert.equal(r.cab['x-frame-options'], undefined, 'a prévia abre no quadro do criador');
+  }
   assert.match(wc.CSP_PREVIA, /connect-src 'none'/, 'o site da prévia não acessa a internet');
   assert.match(wc.CSP_PREVIA, /form-action 'none'/);
+  assert.match(wc.CSP_PREVIA, /frame-ancestors 'self'/);
   assert.equal((await pedir(porta, '/previa.js')).cab['cross-origin-resource-policy'], 'cross-origin', 'o quadro isolado (origem opaca) carrega o script dele');
-  assert.equal((await pedir(porta, '/web.js')).cab['cross-origin-resource-policy'], 'same-origin');
-  assert.match((await pedir(porta, '/sw.js')).corpo, /const CACHE = 'gemini-code-web-\d+\.\d+\.\d+';/);
+  const motor = await pedir(porta, '/web-api.js');
+  assert.equal(motor.cab['cross-origin-resource-policy'], 'same-origin');
+  assert.equal(motor.cab['content-security-policy'], undefined, 'um script não leva a CSP de página');
+  const sw = await pedir(porta, '/sw.js');
+  assert.equal(sw.cab['content-type'], 'text/javascript; charset=utf-8');
+  assert.ok(sw.corpo.includes(`const VERSAO = ${JSON.stringify(require('../package.json').version)};`));
+  assert.match(sw.corpo, /const ARQUIVOS = \["\/","\/chat","\/estudo",/);
   assert.equal((await pedir(porta, '/icone-192.png')).cab['content-type'], 'image/png');
-  for (const ruim of ['/../../etc/passwd', '/%2e%2e/package.json', '/.env', '/src/webCommands.js', '/nada']) assert.equal((await pedir(porta, ruim)).status, 404, ruim);
+  assert.equal((await pedir(porta, '/manifest.webmanifest')).cab['content-type'], 'application/manifest+json');
+  for (const ruim of ['/../../etc/passwd', '/%2e%2e/package.json', '/.env', '/src/webCommands.js', '/nada', '/dia', '/automacoes', '/api/historico', '/chat.css.html', '/chat/']) {
+    assert.equal((await pedir(porta, ruim)).status, 404, ruim);
+  }
+  assert.equal((await pedir(porta, '/%E0%A4%A')).status, 400, 'um endereço que não decodifica');
   assert.equal((await pedir(porta, '/', { host: 'evil.example' })).status, 421, 'outro Host (DNS rebinding)');
+  assert.equal((await pedir(porta, '/', { host: `localhost:${porta}` })).status, 200);
   assert.equal((await pedir(porta, '/', { metodo: 'POST' })).status, 405);
   const head = await pedir(porta, '/', { metodo: 'HEAD' });
   assert.equal(head.status, 200);
@@ -285,31 +572,55 @@ test('o servidor deste aparelho: só os arquivos do app, a CSP do app e a da pr�
 test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o comando e as opções', async () => {
   const pasta = path.join(HOME, 'gemini-web');
   const feitos = wc.exportar(pasta);
-  assert.deepEqual(feitos.sort(), [...wc.ARQUIVOS_DO_APP, 'sw.js', 'LEIA-ME.txt', 'README.md', '_headers', '.nojekyll'].sort());
-  assert.match(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8'), /http-equiv="Content-Security-Policy"/);
+  assert.deepEqual(feitos.sort(), [...Object.keys(wc.arquivosDaWeb()), 'LEIA-ME.txt', 'README.md', '_headers', '.nojekyll'].sort());
+  for (const nome of ['index.html', 'chat.html', 'estudo.html', 'xadrez.html', 'musica.html', 'treino.html', 'design.html', 'web.html', 'sw.js', 'treino-web.js', 'web-api.js', 'web-trava.js', 'previa.html']) {
+    assert.ok(feitos.includes(nome), nome);
+  }
+  assert.ok(!feitos.some((n) => /^(dia|automacoes|plugins|biblia|chaves|voz)\.html$|servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
+  assert.ok(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8').includes(`content="${wc.CSP_PAGINA}"`));
   const leiaMe = fs.readFileSync(path.join(pasta, 'LEIA-ME.txt'), 'utf8');
   assert.match(leiaMe, /Netlify Drop/);
-  assert.match(leiaMe, /Quem publica este app não vê a\s+chave de ninguém/);
-  assert.match(leiaMe, /Tudo criptografado/);
-  // v0.74.0: hospedar de verdade — os cabeçalhos para Netlify/Cloudflare (a CSP com frame-ancestors só no app; a da
-  // prévia só nela, para uma não somar com a outra), o .nojekyll do GitHub Pages e a prévia com a CSP na meta
+  assert.match(leiaMe, /Vercel/);
+  assert.match(leiaMe, /Quem publica este site não vê a\s+chave de ninguém/);
+  assert.match(leiaMe, /Criptografado:/);
+  assert.match(leiaMe, /raiz do domínio/);
+  assert.match(leiaMe, /Aqui a IA não mexe em arquivos nem no aparelho/);
+  // v0.96.0: o chat da versão web cria imagens (pergunta antes, com o modelo, o tamanho e o preço)
+  assert.match(leiaMe, /cria imagens com o\s+Nano Banana 3/);
+  assert.match(leiaMe, /pergunta com o modelo, o tamanho e o\s+preço/);
+  // v0.74.0: hospedar de verdade — os cabeçalhos para Netlify/Cloudflare (a CSP com frame-ancestors só nas páginas; a
+  // da prévia só nela, para uma não somar com a outra), o .nojekyll do GitHub Pages e a prévia com a CSP na meta.
+  // v0.88.0: cada página pelos dois endereços (com e sem ".html")
   const cab = fs.readFileSync(path.join(pasta, '_headers'), 'utf8');
   const bloco = (rota) => cab.split('\n\n').find((b) => b.split('\n')[0] === rota) || '';
   assert.match(bloco('/*'), /X-Content-Type-Options: nosniff/);
+  assert.match(bloco('/*'), /Referrer-Policy: no-referrer/);
   assert.ok(!/Content-Security-Policy/.test(bloco('/*')), 'nenhuma CSP para todos os arquivos (somaria com a da prévia)');
-  for (const rota of ['/', '/index.html']) {
+  for (const rota of ['/', '/index.html', '/chat', '/chat.html', '/estudo', '/estudo.html', '/xadrez', '/musica', '/treino', '/design', '/design.html', '/web', '/web.html']) {
     assert.ok(bloco(rota).includes(`Content-Security-Policy: ${wc.CSP_APP}`), rota);
-    assert.match(bloco(rota), /frame-ancestors 'none'/);
-    assert.match(bloco(rota), /X-Frame-Options: DENY/);
+    assert.match(bloco(rota), /X-Frame-Options: DENY/, rota);
+    assert.ok(bloco(rota).includes(`Permissions-Policy: ${wc.PERMISSOES}`), rota);
   }
-  assert.ok(bloco('/previa.html').includes(`Content-Security-Policy: ${wc.CSP_PREVIA}`));
+  for (const rota of ['/previa', '/previa.html']) {
+    assert.ok(bloco(rota).includes(`Content-Security-Policy: ${wc.CSP_PREVIA}`), rota);
+    assert.ok(!bloco(rota).includes('X-Frame-Options'), rota);
+  }
+  assert.match(bloco('/previa.js'), /Cross-Origin-Resource-Policy: cross-origin/);
   assert.equal(fs.readFileSync(path.join(pasta, '.nojekyll'), 'utf8'), '');
   assert.match(fs.readFileSync(path.join(pasta, 'previa.html'), 'utf8'), /http-equiv="Content-Security-Policy" content="[^"]*connect-src 'none'/);
   assert.match(fs.readFileSync(path.join(pasta, 'web.js'), 'utf8'), /window\.top !== window\.self/, 'o app não roda dentro de outro site');
+  assert.match(fs.readFileSync(path.join(pasta, 'web-trava.js'), 'utf8'), /window\.top !== window\.self/, 'nem as páginas');
   const readme = fs.readFileSync(path.join(pasta, 'README.md'), 'utf8');
   assert.match(readme, /^# Gemini Code Web/);
   assert.ok(!/@|AIza/.test(readme), 'nada de e-mail nem chave no README');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(pasta, 'manifest.webmanifest'), 'utf8')).start_url, './');
+  // o manifesto: o app instalado abre o chat; os atalhos levam às páginas, com ícones que existem
+  const manifesto = JSON.parse(fs.readFileSync(path.join(pasta, 'manifest.webmanifest'), 'utf8'));
+  assert.deepEqual([manifesto.id, manifesto.start_url, manifesto.scope], ['/', '/', '/']);
+  assert.deepEqual(manifesto.shortcuts.map((a) => a.url), ['/estudo', '/xadrez', '/treino', '/musica', '/design', '/web#site']);
+  for (const icone of [...manifesto.icons, ...manifesto.shortcuts.flatMap((a) => a.icons)]) {
+    assert.ok(feitos.includes(icone.src.slice(1)), icone.src);
+    assert.equal(fs.readFileSync(path.join(pasta, icone.src.slice(1))).subarray(1, 4).toString('latin1'), 'PNG', icone.src);
+  }
   assert.throws(() => wc.exportar(pasta), /não está vazia/);
   fs.writeFileSync(path.join(HOME, 'um-arquivo'), 'x');
   assert.throws(() => wc.exportar(path.join(HOME, 'um-arquivo')), /não é uma pasta/);
@@ -318,11 +629,215 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   // o comando
   const r = await wc.executar(['exportar', path.join(HOME, 'outra')]);
   assert.equal(r.codigo, 0);
-  assert.match(r.linhas.map((l) => l.texto).join('\n'), /netlify\.com\/drop/);
+  assert.match(r.linhas.map((l) => l.texto).join('\n'), /Vercel[\s\S]*Netlify Drop[\s\S]*Chave e senha/);
   assert.equal((await wc.executar(['exportar'])).codigo, 1);
   assert.deepEqual((await wc.executar([])).servir, { porta: 8090, abrir: true });
   assert.deepEqual((await wc.executar(['servir', '--porta', '0', '--sem-abrir'])).servir, { porta: 0, abrir: false });
   assert.equal((await wc.executar(['--porta', 'abc'])).codigo, 1);
   assert.equal((await wc.executar(['apagar-tudo'])).codigo, 1);
   assert.match((await wc.executar(['ajuda'])).linhas.map((l) => l.texto).join('\n'), /gemini-code webapp exportar PASTA/);
+});
+
+// ---------------------------------------------------------------------------
+// v0.88.0: as páginas do celular no modo web, o vercel.json, o treino no navegador e o service worker
+// ---------------------------------------------------------------------------
+const ARQUIVOS_WEB = wc.arquivosDaWeb();
+const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
+
+test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['chat.html', 'design.html', 'estudo.html', 'index.html', 'musica.html', 'treino.html', 'xadrez.html']);
+  assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
+  for (const nome of Object.keys(wc.PAGINAS_DO_SITE)) {
+    const html = ARQUIVOS_WEB[nome];
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${wc.CSP_PAGINA}">`;
+    assert.equal(html.split(meta).length - 1, 1, nome);
+    assert.ok(html.indexOf(meta) < html.search(/<(script|link)\b/), `${nome}: a CSP vale antes do primeiro arquivo`);
+    assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
+    assert.match(html, /<link rel="stylesheet" href="\/web-paginas\.css">\n<\/head>/, nome);
+    const scripts = scriptsDe(html);
+    const motor = [...wc.MOTOR, ...(nome === 'treino.html' ? ['treino-web.js'] : [])];
+    assert.deepEqual(scripts.slice(0, motor.length + 1), [...motor, 'comum.js'], `${nome}: o motor antes do comum.js`);
+    assert.equal(new Set(scripts).size, scripts.length, `${nome}: nenhum script duas vezes (o segredos-nucleo do chat roda uma vez)`);
+    assert.equal(scripts.includes('treino-web.js'), nome === 'treino.html', `${nome}: o treino do celular só na página do treino`);
+    for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
+    assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
+  }
+  // o app (criar site, chave e ajustes) já vem pronto, com a mesma CSP
+  const app = ARQUIVOS_WEB['web.html'];
+  assert.ok(app.includes(`<meta http-equiv="Content-Security-Policy" content="${wc.CSP_PAGINA}">`));
+  for (const a of wc.arquivosDaPagina(app)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `web.html carrega ${a}`);
+  assert.ok(!Object.keys(ARQUIVOS_WEB).some((n) => /\.test\.|^\.|\.\./.test(n)), 'nada de teste, arquivo oculto ou caminho');
+  // o build falha alto (em vez de publicar uma página errada) quando uma página muda de um jeito que ele não espera
+  const chat = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'site', 'publico', 'chat.html'), 'utf8');
+  assert.throws(() => wc.paginaWeb('chat.html', chat.replace('<meta charset="utf-8">\n', '')), /chat\.html mudou/);
+  assert.throws(() => wc.paginaWeb('chat.html', chat.replace('<script src="/comum.js"></script>', '')), /não carrega o comum\.js uma vez/);
+  assert.throws(() => wc.paginaWeb('chat.html', chat.replace('</head>', '<script src="/x.js"></script>\n</head>')), /carrega um script antes do comum\.js/);
+  assert.deepEqual(wc.arquivosDaPagina('<script src="/a.js?v=1"></script><link rel="icon" href="/b.png#x"><link href="https://x.example/c.css"><script src="//evil.example/d.js"></script><a href="/e.html">'), ['a.js', 'b.png']);
+});
+
+test('o vercel.json do repositório é o da versão web (site estático, endereços sem ".html", os mesmos cabeçalhos)', () => {
+  const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  assert.deepEqual(vercel, wc.configDaVercel(), 'gere de novo: JSON.stringify(require("./src/webCommands").configDaVercel(), null, 2)');
+  assert.equal(vercel.buildCommand, 'npm run build:vercel');
+  assert.equal(require('../package.json').scripts['build:vercel'], 'node bin/gemini-code.js webapp exportar ./dist');
+  assert.equal(vercel.outputDirectory, 'dist');
+  assert.equal(vercel.cleanUrls, true);
+  const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
+  assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP);
+  const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['chat', 'design', 'estudo', 'musica', 'treino', 'web', 'xadrez']);
+  assert.equal(cabDe(paginas.source)['Content-Security-Policy'], wc.CSP_APP);
+  assert.equal(cabDe(paginas.source)['Permissions-Policy'], wc.PERMISSOES);
+  assert.equal(cabDe('/previa')['Content-Security-Policy'], wc.CSP_PREVIA);
+  assert.equal(cabDe('/previa.js')['Cross-Origin-Resource-Policy'], 'cross-origin');
+  assert.equal(cabDe('/(.*)')['X-Content-Type-Options'], 'nosniff');
+  assert.ok(!cabDe('/(.*)')['Content-Security-Policy'], 'nenhuma CSP para todos os arquivos (somaria com a da prévia)');
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8').split('\n').includes('/dist/'), 'o build da Vercel não entra no repositório');
+});
+
+test('o treino da versão web (treino-web.js): o mesmo código do celular, sem arquivos nem o "process" do Node', async () => {
+  const vm = require('vm');
+  const ctx = { crypto: globalThis.crypto, TreinoNucleo: require('../src/site/publico/treino-nucleo') };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(ARQUIVOS_WEB['treino-web.js'], ctx, { filename: 'treino-web.js' });
+  const T = ctx.GeminiTreino;
+  assert.ok(Object.isFrozen(T));
+  const igual = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b), msg);
+  const futebol = require('../src/futebol');
+  const academia = require('../src/academia');
+  const treino = require('../src/treino');
+  igual(T.treino.opcoes(), treino.opcoes(), 'as opções do treino');
+  igual(T.academia.opcoes(), academia.opcoes(), 'as opções da academia');
+  for (const o of [{ tema: 'passe', categoria: 'sub-13', jogadores: 14, goleiros: 2, duracao: 75 }, { tema: 'finalizacao', categoria: 'sub-9', jogadores: 8, duracao: 40 }]) {
+    igual(T.futebol.planejarTreino(o), futebol.planejarTreino(o), JSON.stringify(o));
+  }
+  const a = { objetivo: 'hipertrofia', nivel: 'iniciante', divisao: 'ab', dia: 'A', minutos: 50 };
+  igual(T.academia.planejarAcademia(a), academia.planejarAcademia(a));
+  // o registro: só pelo "armazem" da página (o cofre); o id com os bytes aleatórios do navegador
+  let guardado = null;
+  const agora = () => new Date('2026-12-07T12:00:00');
+  const reg = T.treino.criarRegistro({ armazem: { ler: () => guardado, gravar: (t) => { guardado = t; } }, agora });
+  const r = reg.adicionar({ minutos: 60, pse: 6, data: '05/12/2026', grupo: 'time', titulo: 'Treino' });
+  assert.match(r.entrada.id, /^t_[0-9a-z]+_[0-9a-f]{6}$/);
+  assert.equal(JSON.parse(guardado).sessoes.length, 1);
+  let doNode = null;
+  const noNode = treino.criarRegistro({ armazem: { ler: () => doNode, gravar: (t) => { doNode = t; } }, agora });
+  noNode.adicionar({ minutos: 60, pse: 6, data: '05/12/2026', grupo: 'time', titulo: 'Treino' });
+  const semId = (o) => JSON.stringify(o).replace(/t_[0-9a-z]+_[0-9a-f]{6}/g, 'ID');
+  assert.equal(semId(reg.carga({ grupo: 'time' })), semId(noNode.carga({ grupo: 'time' })), 'a mesma carga (só o id aleatório muda)');
+  // o que é só do celular dá um erro claro, nunca um resultado pela metade
+  assert.throws(() => T.treino.criarRegistro({}).carga(), /config\.js não existe na versão web/);
+  await assert.rejects(T.futebol.desenharPrancheta({}), /não existe na versão web/);
+});
+
+/** O service worker publicado (sw.js) num vm, com o cache, a rede e o navegador de mentira. */
+function swDeTeste(rede) {
+  const vm = require('vm');
+  const ouvintes = {};
+  const caixas = new Map();
+  const caixa = (n) => { if (!caixas.has(n)) caixas.set(n, new Map()); return caixas.get(n); };
+  const caches = {
+    open: async (n) => { const c = caixa(n); return { put: async (k, r) => { c.set(String(k), r); } }; },
+    keys: async () => [...caixas.keys()],
+    delete: async (n) => caixas.delete(n),
+    // como o Cache do navegador: cada match é uma resposta nova (o corpo de uma não gasta o da outra)
+    match: async (k) => { for (const c of caixas.values()) if (c.has(String(k))) return c.get(String(k)).clone(); return undefined; },
+  };
+  const feitos = { pulou: 0, tomou: 0 };
+  const self = {
+    addEventListener: (tipo, f) => { ouvintes[tipo] = f; },
+    location: { origin: 'https://gemini.example' },
+    skipWaiting: async () => { feitos.pulou++; },
+    clients: { claim: async () => { feitos.tomou++; } },
+  };
+  vm.runInContext(ARQUIVOS_WEB['sw.js'], vm.createContext({ self, caches, fetch: rede, Response, URL, Promise }), { filename: 'sw.js' });
+  const evento = async (tipo, extra = {}) => {
+    let espera = null;
+    let resposta = null;
+    ouvintes[tipo]({ ...extra, waitUntil: (p) => { espera = p; }, respondWith: (p) => { resposta = p; } });
+    if (espera) await espera;
+    return resposta;
+  };
+  const pedido = (caminho, metodo = 'GET') => evento('fetch', { request: { method: metodo, url: caminho.startsWith('http') ? caminho : `https://gemini.example${caminho}` } });
+  return { caixas, feitos, evento, pedido };
+}
+/** Uma resposta da rede como o navegador entrega (type "basic" para a mesma origem; redirected quando houve um; o
+ * clone igual). */
+function comoDaRede(r, type, redirected) {
+  const clonar = r.clone.bind(r);
+  return Object.defineProperties(r, { type: { value: type }, redirected: { value: redirected }, clone: { value: () => comoDaRede(clonar(), type, redirected) } });
+}
+const respostaDaRede = (corpo, { status = 200, type = 'basic', redirected = false } = {}) => comoDaRede(new Response(corpo, { status, headers: { 'content-type': 'text/html' } }), type, redirected);
+
+test('o service worker da versão web: guarda as páginas e os arquivos do site (sem ".html"), nada de fora; sem rede, a cópia', async () => {
+  const sw = ARQUIVOS_WEB['sw.js'];
+  const enderecos = JSON.parse(/const ARQUIVOS = (\[.*\]);/.exec(sw)[1]);
+  const esperados = Object.keys(ARQUIVOS_WEB).filter((n) => n !== 'sw.js').map((n) => (n === 'index.html' ? '/' : `/${n.replace(/\.html$/, '')}`));
+  assert.deepEqual(enderecos, esperados, 'todo arquivo do site (o sw.js não se guarda)');
+  for (const e of ['/', '/chat', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/web', '/previa', '/web-api.js', '/treino-web.js', '/xadrez-motor.js']) assert.ok(enderecos.includes(e), e);
+  const CACHE = `gemini-code-web-${require('../package.json').version}`;
+  // instalar: um arquivo que falha não impede o resto; uma resposta redirecionada é refeita (o navegador recusa abrir a
+  // redirecionada como página); um 404 ou uma resposta de outra origem não ficam
+  const pedidos = [];
+  let online = true;
+  let motorFalha = true;
+  const rede = async (req, init) => {
+    const u = typeof req === 'string' ? req : req.url;
+    pedidos.push({ u, init });
+    if (!online) throw new TypeError('Failed to fetch');
+    const caminho = u.replace('https://gemini.example', '');
+    if (caminho === '/xadrez-motor.js' && motorFalha) throw new TypeError('Failed to fetch');
+    if (caminho === '/musica') return respostaDaRede('nada', { status: 404 });
+    if (caminho === '/design') return respostaDaRede('<p>outro</p>', { type: 'opaque' });
+    return respostaDaRede(`<p>${caminho}</p>`, { redirected: caminho === '/estudo' });
+  };
+  const { caixas, feitos, evento, pedido } = swDeTeste(rede);
+  caixas.set('gemini-code-web-0.0.1', new Map([['/', respostaDaRede('velho')]]));
+  caixas.set('outro-site', new Map());
+  await evento('install');
+  assert.deepEqual(pedidos.map((p) => p.u).sort(), [...enderecos].sort());
+  assert.ok(pedidos.every((p) => p.init && p.init.cache === 'reload'), 'a instalação pede a versão nova, não a do cache HTTP');
+  const nova = caixas.get(CACHE);
+  assert.ok(nova.has('/') && nova.has('/chat') && nova.has('/web-api.js'));
+  assert.ok(!nova.has('/xadrez-motor.js') && !nova.has('/musica') && !nova.has('/design'));
+  assert.equal(nova.get('/estudo').redirected, false, 'a redirecionada foi refeita');
+  assert.equal(await nova.get('/estudo').clone().text(), '<p>/estudo</p>');
+  assert.equal(feitos.pulou, 1);
+  // ativar: só os caches antigos desta versão web saem
+  await evento('activate');
+  assert.deepEqual([...caixas.keys()].sort(), [CACHE, 'outro-site'].sort());
+  assert.equal(feitos.tomou, 1);
+  // o que o service worker não toca: outro método, outro endereço (o Gemini), o que não é do site, o próprio sw.js
+  for (const [caminho, metodo] of [['/', 'POST'], ['https://generativelanguage.googleapis.com/v1beta/models?key=x', 'GET'], ['https://evil.example/', 'GET'],
+    ['/api/conversa', 'GET'], ['/nada', 'GET'], ['/sw.js', 'GET'], ['/chat.css.html', 'GET']]) {
+    assert.equal(await pedido(caminho, metodo), null, `${metodo} ${caminho}`);
+  }
+  // rede primeiro: a resposta nova vale e fica guardada (no endereço sem ".html"; "/chat/" e "/index.html" também); o
+  // arquivo que falhou na instalação fica guardado no primeiro pedido que a rede entregar
+  assert.equal((await pedido('/xadrez-motor.js')).status, 503, 'sem a rede e sem cópia');
+  motorFalha = false;
+  pedidos.length = 0;
+  for (const [caminho, chave] of [['/chat/', '/chat'], ['/chat.html', '/chat'], ['/index.html', '/'], ['/xadrez-motor.js', '/xadrez-motor.js'], ['/musica', null]]) {
+    const r = await pedido(caminho);
+    assert.ok(r, caminho);
+    const res = await r;
+    await new Promise((ok) => setTimeout(ok, 5));
+    if (chave) {
+      assert.equal(res.status, 200, caminho);
+      assert.equal(await nova.get(chave).clone().text(), `<p>${caminho}</p>`, caminho);
+    } else {
+      assert.equal(res.status, 404, 'a resposta da rede vale como veio');
+      assert.ok(!nova.has(caminho), 'um 404 não fica guardado');
+    }
+  }
+  assert.deepEqual(pedidos.map((p) => p.u), ['/chat/', '/chat.html', '/index.html', '/xadrez-motor.js', '/musica'].map((c) => `https://gemini.example${c}`), 'o pedido vai como a página fez');
+  // sem rede: a cópia guardada; o que nunca foi guardado responde 503 com o texto do que fazer
+  online = false;
+  assert.equal(await (await pedido('/chat')).text(), '<p>/chat.html</p>', 'a última cópia de /chat (a do pedido /chat.html)');
+  assert.equal(await (await pedido('/estudo/')).text(), '<p>/estudo</p>');
+  assert.equal(await (await pedido('/')).text(), '<p>/index.html</p>');
+  const semCopia = await pedido('/musica');
+  assert.equal(semCopia.status, 503);
+  assert.match(await semCopia.text(), /^Sem internet, e esta página ainda não ficou guardada neste aparelho/);
 });

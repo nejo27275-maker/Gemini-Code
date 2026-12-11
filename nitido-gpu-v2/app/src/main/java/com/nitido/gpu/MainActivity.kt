@@ -600,7 +600,8 @@ class MainActivity : Activity() {
             marginEnd = dp(5)
         }
 
-    private fun View.withTopMargin(margin: Int): View {
+    // Devolve o próprio tipo (TextView continua TextView): com ": View", os campos TextView não compilavam.
+    private fun <T : View> T.withTopMargin(margin: Int): T {
         val params = layoutParams
         if (params is LinearLayout.LayoutParams) {
             params.topMargin = dp(margin)

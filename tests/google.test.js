@@ -179,9 +179,9 @@ test('entrar: o fluxo inteiro — o navegador volta ao 127.0.0.1, o código vale
   assert.match(b.get('code_verifier'), /^[A-Za-z0-9_-]{64}$/);
   // o arquivo: 0600, com os tokens (e só lá)
   const salvo = JSON.parse(fs.readFileSync(conta.caminho, 'utf8'));
-  assert.equal(salvo.tokens.renovacao, '1//renovacao-secreta');
+  assert.equal(salvo.tokens.renovacao, '1//renovacao-ficticia');
   if (process.platform !== 'win32') assert.equal(fs.statSync(conta.caminho).mode & 0o777, 0o600);
-  assert.ok(!JSON.stringify(e).includes('ya29') && !JSON.stringify(e).includes('renovacao-secreta'));
+  assert.ok(!JSON.stringify(e).includes('ya29') && !JSON.stringify(e).includes('renovacao-ficticia'));
   assert.equal(await conta.acesso(), 'ya29.acesso-1');
 });
 
@@ -214,7 +214,7 @@ test('o acesso renova perto de vencer; a renovação recusada (7 dias do modo de
   avancar(3599 * 1000 - 30000); // falta menos de 1 minuto
   assert.equal(await conta.acesso(), 'ya29.acesso-2');
   const ren = g.pedidos.filter((x) => x.url === C.TOKEN).map((x) => new URLSearchParams(x.o.body)).find((b) => b.get('grant_type') === 'refresh_token');
-  assert.equal(ren.get('refresh_token'), '1//renovacao-secreta');
+  assert.equal(ren.get('refresh_token'), '1//renovacao-ficticia');
   assert.equal(await conta.acesso({ forcar: true }), 'ya29.acesso-3');
 
   g.estado.renovacao = 'invalid_grant';
@@ -230,7 +230,7 @@ test('o acesso renova perto de vencer; a renovação recusada (7 dias do modo de
 test('sair: revoga no Google (a renovação vai no corpo) e apaga daqui; sem rede, apaga do mesmo jeito e avisa', async () => {
   const { g, conta } = await contaConectada();
   assert.deepEqual(await conta.sair(), { revogado: true, tinha: true });
-  assert.deepEqual(g.estado.revogados, ['1//renovacao-secreta']);
+  assert.deepEqual(g.estado.revogados, ['1//renovacao-ficticia']);
   const p = g.pedidos.find((x) => x.url === C.REVOGAR);
   assert.equal(p.o.method, 'POST');
   assert.ok(!p.url.includes('renovacao'), 'o token nunca vai na URL');
@@ -240,7 +240,7 @@ test('sair: revoga no Google (a renovação vai no corpo) e apaga daqui; sem red
   const outra = await contaConectada({ revogarFalha: true });
   assert.deepEqual(await outra.conta.sair(), { revogado: false, tinha: true });
   assert.equal(outra.conta.estado().conectado, false);
-  assert.ok(!fs.readFileSync(outra.conta.caminho, 'utf8').includes('renovacao-secreta'));
+  assert.ok(!fs.readFileSync(outra.conta.caminho, 'utf8').includes('renovacao-ficticia'));
 });
 
 test('trocar de cliente desfaz a entrada (era do outro cliente); esquecer apaga o arquivo', async () => {

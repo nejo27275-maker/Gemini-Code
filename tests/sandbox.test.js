@@ -200,7 +200,7 @@ const fs = require('fs');
 const args = process.argv.slice(2);
 let filtro = 0;
 try { filtro = fs.readFileSync(3).length; } catch { /* sem fd 3 */ }
-fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ args, filtro, segredo: process.env.SEGREDO_TOKEN || null }) + '\n');
+fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ args, filtro, segredo: process.env.SEGREDO_TOKEN || null }) + '\\n');
 const i = args.indexOf('--');
 const dir = args[args.indexOf('--chdir') + 1];
 const r = require('child_process').spawnSync(args[i + 1], args.slice(i + 2), { cwd: dir, stdio: 'inherit' });
@@ -467,16 +467,22 @@ test('run_checks do convidado: na sandbox sem perguntar; sem sandbox, pergunta T
   checks.sessao.confirmado = false;
   config.saveConfig({ apiKeyLocked: security.encriptar('K', 'dono'), apiKeyLockedGuest: security.encriptar('K', 'convidado'), apiKey: '' });
   assert.equal(security.unlock('convidado'), true);
+  // v0.84.0: o convidado só roda os testes da pasta em que o gemini-code foi aberto
+  const cwdAntes = process.cwd();
   try {
     let perguntas = cenario({ cfg: { confirmShell: false } });
-    assert.match(await checks.execute('run_checks', { cwd: projetoComTeste() }), /\[rodou na sandbox\]/);
+    const p = projetoComTeste();
+    process.chdir(p);
+    assert.match(await checks.execute('run_checks', { cwd: p }), /\[rodou na sandbox\]/);
     assert.equal(perguntas.length, 0);
     perguntas = cenario({ cfg: { confirmShell: false }, disponivel: false, respostas: ['s', 'n'] });
     const d = projetoComTeste();
+    process.chdir(d);
     assert.match(await checks.execute('run_checks', { cwd: d }), /passaram/);
     assert.match(await checks.execute('run_checks', { cwd: d }), /cancelado/);
     assert.equal(perguntas.length, 2, 'a aprovação do convidado não vale para a sessão');
-  } finally { security.clearSession(); config.saveConfig({ apiKeyLocked: null, apiKeyLockedGuest: null }); }
+    assert.match(await checks.execute('run_checks', { cwd: p }), /^run_checks bloqueado: Bloqueado: a sessão de convidado/);
+  } finally { process.chdir(cwdAntes); security.clearSession(); config.saveConfig({ apiKeyLocked: null, apiKeyLockedGuest: null }); }
 });
 
 test('real: comando com cwd no /tmp (fora do projeto) roda lá, só leitura', async (t) => {

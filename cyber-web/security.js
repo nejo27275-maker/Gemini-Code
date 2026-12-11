@@ -60,7 +60,9 @@ function parseEvidence(value) {
   if (!Array.isArray(value)) throw new Error('Evidências devem ser uma lista.');
   if (value.length > 8) throw new Error('Registre no máximo 8 evidências por caso.');
   return value.map((item) => {
-    const label = String(item?.label || '').trim().slice(0, 120);
+    // v0.84.0: um texto longo é recusado, não cortado (a evidência registrada é exatamente a que foi enviada)
+    const label = String(item?.label || '').trim();
+    if (label.length > 120) throw new Error('O texto da evidência é muito longo (no máximo 120 caracteres).');
     const rawUrl = String(item?.url || '').trim();
     let url = '';
     if (rawUrl) {
@@ -96,13 +98,14 @@ function mesclarEvidenciasAtuais(atuais, recebidas) {
   const resultado = [];
 
   for (const item of incoming) {
-    const chaveEntrada = item.label + '\\n' + item.url;
+    // v0.84.0: a já registrada repetida tem a mensagem dela (antes caía na de "enviada mais de uma vez")
+    if (item.id && usados.has(item.id)) throw new Error('Uma evidência existente foi repetida.');
+    const chaveEntrada = item.label + '\n' + item.url;
     if (fingerprintsEntrada.has(chaveEntrada)) {
       throw new Error('A mesma evidência foi enviada mais de uma vez.');
     }
     fingerprintsEntrada.add(chaveEntrada);
     if (item.id) {
-      if (usados.has(item.id)) throw new Error('Uma evidência existente foi repetida.');
       const antigo = porId.get(item.id);
       if (!antigo) throw new Error('Uma evidência existente não foi reconhecida. Atualize a página e tente novamente.');
       if (antigo.label !== item.label || antigo.url !== item.url) {

@@ -69,8 +69,9 @@ test('páginas: só os nossos arquivos (voz e chat), com CSP fechada, sem moldur
   }
   const paginaChat = (await pedir(porta, { caminho: '/chat' })).corpo;
   assert.doesNotMatch(paginaChat, /<canvas|id="orbe"/i, 'a versão chat não desenha a esfera');
-  // v0.53.0: um site só — o chat leva ao modo voz, e o modo voz volta para o chat
-  assert.match(paginaChat, /<a id="btn-modo-voz" class="botao-sec" href="\/" aria-label="Modo voz"/);
+  // v0.53.0: um site só — o chat leva ao modo voz, e o modo voz volta para o chat (v0.88.0: o modo voz é só do celular; a
+  // versão web esconde o que tem data-so-celular)
+  assert.match(paginaChat, /<a id="btn-modo-voz" class="botao-sec" href="\/" data-so-celular aria-label="Modo voz"/);
   assert.match((await pedir(porta, { caminho: '/' })).corpo, /<a id="btn-chat" class="chip" href="\/chat"/);
   for (const c of ['/app.js', '/chat.js', '/comum.js']) assert.match((await pedir(porta, { caminho: c })).headers['content-type'], /javascript/, c);
   for (const c of ['/app.css', '/chat.css']) assert.match((await pedir(porta, { caminho: c })).headers['content-type'], /text\/css/, c);
@@ -103,6 +104,25 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
   assert.equal((await api(porta, '/api/nada', {})).status, 404);
   assert.equal(chamadas, 0, 'nenhum pedido barrado chegou ao agente');
   assert.equal((await api(porta, '/api/conversa', { texto: 'oi' }, { host: `localhost:${porta}`, origin: `http://localhost:${porta}` })).status, 200, 'localhost na porta certa vale');
+});
+
+test('limite por endereço: só a API com a chave conta; os arquivos do site e um pedido sem a chave nunca gastam a cota', async () => {
+  const { porta } = await subir({ conversar: async () => ({ texto: 'x', historico: [] }) });
+  const juntos = (n, fazer) => Promise.all(Array.from({ length: n }, fazer));
+  // o app instalado pede todos os arquivos do site de uma vez: nenhum conta
+  const arquivos = await juntos(250, () => pedir(porta, { caminho: '/comum.js' }));
+  assert.deepEqual([...new Set(arquivos.map((r) => r.status))], [200]);
+  assert.equal((await api(porta, '/api/historico', {})).status, 200, 'os arquivos não gastaram a cota da API');
+  // uma página de fora, sem a chave, não tranca a pessoa fora do próprio site
+  const deFora = await juntos(250, () => pedir(porta, { metodo: 'POST', caminho: '/api/historico', corpo: '{}', headers: { 'content-type': 'application/json' } }));
+  assert.deepEqual([...new Set(deFora.map((r) => r.status))], [401]);
+  assert.equal((await api(porta, '/api/historico', {})).status, 200, 'os pedidos sem a chave não gastaram a cota');
+  // um laço desgovernado com a chave é freado (100 por segundo; 350 de uma vez passam disso em qualquer janela)
+  const rajada = await juntos(350, () => api(porta, '/api/historico', {}));
+  const negados = rajada.filter((r) => r.status === 429);
+  assert.ok(negados.length >= 1, 'a rajada com a chave foi freada');
+  assert.ok(Number(negados[0].headers['retry-after']) >= 1, 'diz quando tentar de novo');
+  assert.ok(rajada.every((r) => r.status === 200 || r.status === 429));
 });
 
 test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim); histórico entre mensagens; limpar', async () => {
@@ -153,6 +173,28 @@ test('uma conversa por vez (409); erro do agente vira evento de erro, e a próxi
   assert.deepEqual(erro.map((e) => e.tipo), ['estado', 'erro', 'fim']);
   assert.match(erro[1].texto, /modelo fora do ar/);
   assert.equal(eventos(await api(porta, '/api/conversa', { texto: 'y' })).find((e) => e.tipo === 'resposta').texto, 'ok');
+});
+
+test('v0.83.0: o erro do Gemini chega à página com a frase curta (o que houve e o que fazer) e pede a chave só quando é a chave', async () => {
+  const { erroDaApi } = require('../src/gemini');
+  const restrita = { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.StreamGenerateContent are blocked.', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_SERVICE_BLOCKED' }] } };
+  const dia = { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded ... limit: 50. Please retry in 33s.', details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '50' }] },
+    { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '33s' }] } };
+  let vez = 0;
+  const { porta } = await subir({
+    conversar: async () => {
+      vez++;
+      throw erroDaApi({ status: vez === 1 ? 403 : 429, data: vez === 1 ? restrita : dia, model: 'gemini-3.6-flash', contexto: 'Erro ao chamar o modelo (streaming)' });
+    },
+  });
+  const e1 = eventos(await api(porta, '/api/conversa', { texto: 'oi' })).find((e) => e.tipo === 'erro');
+  assert.match(e1.texto, /^Erro: A chave está restrita a outras APIs, e a do Gemini não está na lista\. .*Generative Language API.*página Chaves/);
+  assert.doesNotMatch(e1.texto, /\[Gemini\]|Mensagem original|HTTP 403/, 'sem o cabeçalho técnico do terminal');
+  assert.equal(e1.chave, true, 'a página mostra de novo o campo da chave');
+  const e2 = eventos(await api(porta, '/api/conversa', { texto: 'oi' })).find((e) => e.tipo === 'erro');
+  assert.match(e2.texto, /^Erro: A cota do dia desse modelo acabou\. Ela volta à meia-noite do horário do Pacífico/);
+  assert.equal(e2.chave, undefined, 'a cota não é a chave');
 });
 
 /** Lê os eventos conforme chegam (para responder uma pergunta no meio da conversa). */
@@ -364,7 +406,7 @@ test('histórico para a página: falas, respostas e ferramentas; nada de resulta
     { role: 'model', parts: [{ text: 'pensando alto', thought: true }, { functionCall: { name: 'browser', args: {} } }, { functionCall: { name: 'read_file', args: {} } }] },
     { role: 'user', parts: [{ functionResponse: { name: 'browser', response: {} } }, { functionResponse: { name: 'read_file', response: {} } }] },
     { role: 'user', parts: [{ text: '[hook Stop do usuário] A tarefa ainda não terminou' }] },
-    { role: 'model', parts: [{ text: 'Pronto: o arquivo diz **oi**.‮' }] },
+    { role: 'model', parts: [{ text: 'Pronto: o arquivo diz **oi**.\u202e' }] },
     { role: 'user', parts: [{ text: '[...histórico do meio da conversa foi omitido para economizar contexto...]' }] },
     { role: 'user', parts: [{ text: 'faz outra coisa' }] },
     { role: 'model', parts: [{ text: AVISO_INTERROMPIDO }] },
@@ -386,7 +428,7 @@ test('histórico para a página: falas, respostas e ferramentas; nada de resulta
 test('/api/historico: a conversa volta para a página (e diz se ainda está respondendo e com qual aliado)', async () => {
   let liberar;
   const { porta } = await subir({
-    aliado: 'central‮',
+    aliado: 'central\u202e',
     conversar: async (texto, { historico }) => {
       if (texto === 'longa') await new Promise((r) => { liberar = r; });
       return { texto: `resposta a ${texto}`, historico: [...historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: `resposta a ${texto}` }] }] };
@@ -611,7 +653,7 @@ test('o app instalado: todo arquivo que as páginas carregam está no cache do s
 // "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {

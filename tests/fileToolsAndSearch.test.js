@@ -6,17 +6,34 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const os = require('os');
+// v0.84.0: a pasta do usuário é temporária: gravar deixa cópia de segurança em ~/.gemini-code/backups, e os testes
+// não podem encher a pasta de verdade de quem roda o npm test
+const HOME_DO_TESTE = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-teste-home-'));
+process.env.HOME = HOME_DO_TESTE;
+process.env.USERPROFILE = HOME_DO_TESTE;
+test.after(() => fs.rmSync(HOME_DO_TESTE, { recursive: true, force: true }));
 const fileTools = require('../src/tools/fileTools');
 const searchTools = require('../src/tools/searchTools');
 
+const diretoriosTemporarios = new Set();
+
+test.after(() => {
+  for (const dir of diretoriosTemporarios) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 function pastaTemp() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-test-'));
+  // As ferramentas de arquivo/busca só podem acessar o workspace. Coloque os
+  // fixtures dentro do diretório do projeto e remova-os ao final da suíte.
+  const dir = fs.mkdtempSync(path.join(process.cwd(), '.gemini-code-test-'));
+  diretoriosTemporarios.add(dir);
+  return dir;
 }
 
 test('read_file avisa quando o arquivo não existe (em vez de lançar exceção crua)', async () => {
-  const resultado = await fileTools.execute('read_file', { path: path.join(os.tmpdir(), 'nao-existe-' + Date.now()) });
+  const dir = pastaTemp();
+  const resultado = await fileTools.execute('read_file', { path: path.join(dir, 'nao-existe-' + Date.now()) });
   assert.match(resultado, /não existe/);
 });
 
@@ -35,7 +52,8 @@ test('read_file detecta conteúdo binário e não tenta ler como texto', async (
 });
 
 test('list_dir avisa quando o diretório não existe', async () => {
-  const resultado = await fileTools.execute('list_dir', { path: path.join(os.tmpdir(), 'nao-existe-' + Date.now()) });
+  const dir = pastaTemp();
+  const resultado = await fileTools.execute('list_dir', { path: path.join(dir, 'nao-existe-' + Date.now()) });
   assert.match(resultado, /não existe/);
 });
 
@@ -130,9 +148,15 @@ test('search_files não expõe credenciais de .git/config, config.worktree ou Gi
     path.join(dir, '.git-credentials'),
   ];
   for (const file of files) {
-    fs.writeFileSync(file, '[credential]\\n  helper = store\\nurl = https://user:' + segredo + '@example.invalid/repo.git\\n');
-    const resultado = await searchTools.execute('search_files', { pattern: segredo, path: file });
-    assert.match(resultado, /Nenhuma ocorrência/);
-    assert.doesNotMatch(resultado, new RegExp(segredo));
+    fs.writeFileSync(file, '[credential]\n  helper = store\nurl = https://user:' + segredo + '@example.invalid/repo.git\n');
+    // v0.84.0: procura um texto que ESTÁ no arquivo (buscar o próprio segredo só repetia o padrão na resposta):
+    // o arquivo não é lido, então nada dele aparece
+    for (const pattern of ['example.invalid', 'helper']) {
+      const resultado = await searchTools.execute('search_files', { pattern, path: file });
+      assert.match(resultado, /Nenhuma ocorrência/);
+      assert.doesNotMatch(resultado, new RegExp(segredo));
+    }
   }
+  const tudo = await searchTools.execute('search_files', { pattern: 'example.invalid', path: dir });
+  assert.doesNotMatch(tudo, new RegExp(segredo));
 });

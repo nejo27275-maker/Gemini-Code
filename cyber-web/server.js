@@ -152,7 +152,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 415, { error: 'Use Content-Type application/json.' });
       }
       const body = await readBody(req);
-      const domain = parseDomain(body.domain);
+      const domain = cyberSecurity.parseDomain(body.domain);
       if (body.category !== undefined && !CATEGORIES.has(body.category)) {
         return send(res, 400, { error: 'Categoria inválida.' });
       }

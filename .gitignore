@@ -20,3 +20,6 @@ teste-design/
 .env
 .env.*
 !.env.example
+
+# a versão web montada (npm run build:vercel; a Vercel monta a dela)
+/dist/

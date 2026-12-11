@@ -58,7 +58,22 @@ const CATALOGO = Object.freeze([
     descricao: 'Lê os seus e-mails, a agenda, as tarefas e, se você conectar o Drive, os seus arquivos do Google (depois de conectar com "gemini-code google entrar") e prepara compromissos para você salvar no Google Agenda.',
     aviso: 'A IA pode ler os seus e-mails, a agenda, as tarefas e (com o Drive conectado) os seus arquivos: cada leitura pergunta antes, e o que ela ler vai para o modelo de IA. Ela não envia e-mail, não apaga e não muda nada no Google.' },
   { id: 'musica', nome: 'Estúdio de música', ferramentas: ['musica'], sensivel: false,
-    descricao: 'Compõe músicas (bateria, baixo, acordes e melodia), explica acordes e escalas, e mede um áudio (andamento, tom e melodia).' },
+    descricao: 'Compõe músicas (bateria, baixo, acordes e melodia), faz efeitos sonoros sem IA (chuva, trovão, sino, alarme...), explica acordes e escalas, e mede um áudio (andamento, tom e melodia).' },
+  // v0.87.0: o modo de estudo (o tutor cria cartões, quiz e o plano até a prova; guardar é na página)
+  { id: 'estudo', nome: 'Modo de estudo', ferramentas: ['estudo'], sensivel: false,
+    descricao: 'O tutor cria cartões de revisão, um quiz de múltipla escolha e o plano até a prova, com as datas certas. Só propõe: guardar e fazer é na página do modo de estudo.' },
+  // v0.84.0: as ferramentas que vieram dos outros ramos
+  { id: 'audio', nome: 'Voz sintética', ferramentas: ['audio'], sensivel: false,
+    descricao: 'Fala um texto com uma voz sintética do aparelho (eSpeak) e grava um WAV; não imita a voz de ninguém.' },
+  { id: 'security_scan', nome: 'Varredura de segredos', ferramentas: ['security_scan'], sensivel: false,
+    descricao: 'Procura chaves e senhas esquecidas nos arquivos do projeto (mostra onde, nunca o valor).' },
+  { id: 'model3d', nome: 'Modelos 3D', ferramentas: ['model3d'], sensivel: false,
+    descricao: 'Cria objetos 3D (GLB, OBJ ou STL) com peças e materiais, e mostra uma prévia em quatro vistas; nunca sobrescreve um arquivo.' },
+  { id: 'godot', nome: 'Godot', ferramentas: ['godot'], sensivel: false,
+    descricao: 'Valida, importa e testa um projeto Godot sem abrir a janela (com o Godot instalado; rodar pergunta antes).' },
+  { id: 'usb', nome: 'Pendrive (USB)', ferramentas: ['usb'], sensivel: true,
+    descricao: 'Lista os pendrives ligados, copia arquivos entre o projeto e o pendrive e ejeta com segurança.',
+    aviso: 'A IA passa a ver os pendrives ligados e os arquivos deles. Cada cópia e a ejeção perguntam antes; ela nunca formata nem apaga.' },
 ]);
 
 // numa linha só: também sem os controles C0 (um nome de conector ou de skill vem de um arquivo)
@@ -96,7 +111,9 @@ function conectores({ loadMcpServers = () => require('./config').loadMcpServers(
   let servidores;
   try { servidores = loadMcpServers() || {}; } catch { servidores = {}; }
   return Object.entries(servidores).slice(0, 100).map(([nome, s]) => ({
-    nome: limpar(nome, 80), tipo: s && typeof s === 'object' && (s.url || s.httpUrl) ? 'na rede' : 'no aparelho', ligado: !(s && s.disabled === true),
+    // v0.92.0: os mesmos campos que o cliente MCP lê (src/tools/mcpClient.js): "url" é remoto e "desativado"
+    // (o que "mcp off" grava) é desligado; olhava "disabled", e um servidor desligado aparecia como ligado
+    nome: limpar(nome, 80), tipo: s && typeof s === 'object' && s.url ? 'na rede' : 'no aparelho', ligado: !(s && s.desativado === true),
   }));
 }
 

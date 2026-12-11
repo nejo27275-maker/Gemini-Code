@@ -30,9 +30,11 @@ function lerJson(caminho, valido, vazio) {
   return vazio();
 }
 
-// `mode` (v0.42.0): permissão do arquivo gravado — 0o600 para dados pessoais (memória e conversas).
-// O temporário nasce com a permissão pedida, usa nome imprevisível e é criado com flag exclusiva ("wx"):
-// não reutiliza arquivo antigo nem segue um symlink que outro processo tenha colocado no caminho.
+// `mode` (v0.42.0): permissão do arquivo gravado — 0o600 para dados pessoais (memória e conversas dos
+// agentes pessoais). v0.47.0: o temporário já NASCE com essa permissão (antes, por um instante, um token ou dado de
+// saúde ficava legível para outros usuários da máquina). v0.84.0 (do main, a finalização de 29/11): o temporário tem
+// nome imprevisível e é criado com flag exclusiva ("wx"): não reutiliza arquivo antigo nem segue um symlink que outro
+// processo tenha colocado no caminho; num erro, ele é apagado.
 function escreverJson(caminho, dados, { mode } = {}) {
   fs.mkdirSync(path.dirname(caminho), { recursive: true });
   // Nome imprevisível + criação exclusiva: não reutiliza temporários antigos nem segue symlinks

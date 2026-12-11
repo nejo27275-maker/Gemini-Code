@@ -49,7 +49,10 @@ function lerIntervalo(text, args) {
   const fim = args.end_line == null ? total : Math.floor(Number(args.end_line));
   if (Number.isFinite(ini) && ini > total) return `Erro: start_line (${ini}) passa do fim do arquivo, que tem ${total} linhas.`;
   if (!Number.isFinite(ini) || !Number.isFinite(fim) || ini < 1 || fim < ini) {
-    return `Erro: intervalo inválido (start_line=${args.start_line}, end_line=${args.end_line}). Use inteiros com 1 <= start_line <= end_line.`;
+    // v0.92.0: só o que veio (um end_line ausente aparecia como "end_line=undefined"), curto
+    const mostrar = (v) => String(v).slice(0, 40);
+    const veio = [args.start_line != null ? `start_line=${mostrar(args.start_line)}` : '', args.end_line != null ? `end_line=${mostrar(args.end_line)}` : ''].filter(Boolean).join(', ');
+    return `Erro: intervalo inválido (${veio}). Use inteiros com 1 <= start_line <= end_line.`;
   }
   const ate = Math.min(fim, total);
   const largura = String(ate).length;
@@ -172,19 +175,22 @@ async function execute(name, args) {
     }
     case 'write_file': {
       if (typeof args.path !== 'string' || !args.path) return 'Erro: write_file precisa de "path".';
+      const foraW = foraDoProjetoParaConvidado(args.path);
+      if (foraW) return foraW;
       // Antes, um `content` ausente gravava a string "undefined" no arquivo.
       if (typeof args.content !== 'string') return 'Erro: write_file precisa de "content" (texto). Nada foi gravado.';
+      // v0.84.0: o .git antes (agora também protegido), para a mensagem dizer o motivo certo.
+      if (arquivoQueRodaNoGit(args.path)) return MSG_GIT;
       if (isProtected(args.path)) {
         return (
           'Bloqueado: este arquivo (ou o destino deste link) é configuração protegida do próprio ' +
-          'gemini-code — config.json, mcp.json, hooks.json, um token de acesso ou um agente pessoal ' +
-          '(~/.gemini-code/aliados) — e não pode ser sobrescrito por write_file. Para mudar ' +
+          'gemini-code — config.json, mcp.json, hooks.json, um token de acesso, um agente pessoal ' +
+          '(~/.gemini-code/aliados) ou credenciais do Git — e não pode ser sobrescrito por write_file. Para mudar ' +
           'model/fastModel/imageModel/etc, peça ao usuário para rodar "gemini-code config set-model NOME" ' +
           '(ou o subcomando equivalente); hooks, MCP e agentes pessoais (gemini-code aliados editar) só o ' +
           'próprio usuário edita. Para guardar algo na memória de um agente pessoal, use memory_save.'
         );
       }
-      if (arquivoQueRodaNoGit(args.path)) return MSG_GIT;
       // v0.50.0: como um editor profissional — não sobrescreve o que não leu (nem o que mudou depois da leitura),
       // mantém o fim de linha e o BOM do arquivo, e mostra o que mudou.
       const p = path.resolve(args.path);

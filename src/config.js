@@ -157,8 +157,9 @@ const SECRET_PATHS = Object.freeze([
 // Versão do formato do config.json. v2: config parou de gravar todos os padrões
 // em disco (ver migrarConfig). v3: 'gemini-2.5-flash' também virou padrão
 // antigo (404 "no longer available to new users"). v4: o mesmo vale pro
-// `fastModel` gravado em disco (usado por "design").
-const CONFIG_VERSION = 5;
+// `fastModel` gravado em disco (usado por "design"). v6 (v0.94.0): o antigo padrão
+// de imagem gemini-2.5-flash-image (sai do ar em 15/03/2027) vira o automático.
+const CONFIG_VERSION = 6;
 
 const DEFAULT_CONFIG = {
   apiKey: process.env.GEMINI_API_KEY || '',
@@ -173,7 +174,11 @@ const DEFAULT_CONFIG = {
   // Modelo reserva usado se o principal ficar indisponível (503). Vazio = desligado.
   // Descubra os nomes válidos pra sua chave com: gemini-code models
   fallbackModel: '',
-  imageModel: 'gemini-2.5-flash-image',
+  // v0.94.0: '' = o automático, o melhor Nano Banana que a chave enxerga (src/modelosDeMidia.js); um nome fixa o modelo.
+  // imagemTamanho: 512, 1K, 2K, 4K, 8K (só o Nano Banana 3) ou MAX; imagemQualidade: rapida, normal ou maxima (pensa mais)
+  imageModel: '',
+  imagemTamanho: '2K',
+  imagemQualidade: 'normal',
   confirmShell: true,
   // v0.52.0: modo até terminar — o chat e o modo site começam com ele ligado (o agente só para quando terminar)
   modoAteTerminar: false,
@@ -283,6 +288,8 @@ const DEFAULT_CONFIG = {
   aliadosConhecimentoMaxChars: 8000,
 };
 
+// v0.94.0: o padrão antigo de imagem (o config gravava todos os padrões até a v2)
+const IMAGEM_PADRAO_ANTIGO = 'gemini-2.5-flash-image';
 // Padrões antigos de `model` que versões anteriores gravaram em disco.
 const MODELOS_PADRAO_ANTIGOS = ['gemini-3.1-pro-preview', 'gemini-2.5-pro', 'gemini-2.5-flash'];
 const FAST_MODELOS_PADRAO_ANTIGOS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
@@ -318,6 +325,13 @@ function migrarConfig(onDisk) {
       `agora usando '${DEFAULT_CONFIG.fastModel}'. Pra escolher outro: gemini-code config set-fast-model NOME`
     );
     delete config.fastModel;
+  }
+  if (Number(onDisk.configVersion || 1) < 6 && config.imageModel === IMAGEM_PADRAO_ANTIGO) {
+    avisos.push(
+      `[config] O modelo de imagem '${IMAGEM_PADRAO_ANTIGO}' era o padrão antigo (sai do ar em 15/03/2027); agora o ` +
+      'gemini-code usa o melhor Nano Banana que a sua chave tiver. Pra fixar um: gemini-code config set-image-model NOME'
+    );
+    delete config.imageModel;
   }
   if (Number(onDisk.configVersion || 1) < 5 && config.provider === 'ollama') {
     config.provider = 'hybrid';
@@ -393,7 +407,9 @@ function saveConfig(partial) {
 function loadMcpServers() {
   if (!fs.existsSync(MCP_PATH)) return {};
   try {
-    return JSON.parse(fs.readFileSync(MCP_PATH, 'utf8')).mcpServers || {};
+    // v0.92.0: só um objeto de servidores (um texto ou uma lista virava servidores "0", "1"... que falhavam ao subir)
+    const s = JSON.parse(fs.readFileSync(MCP_PATH, 'utf8')).mcpServers;
+    return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
   } catch {
     return {};
   }

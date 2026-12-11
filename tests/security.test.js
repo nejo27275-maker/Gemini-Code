@@ -20,6 +20,13 @@ test('decriptar com a passphrase errada lança (não devolve lixo silenciosament
   assert.throws(() => decriptar(blob, 'senha-errada'));
 });
 
+
+test('decriptar recusa uma tag de autenticação GCM menor que 16 bytes', () => {
+  const blob = encriptar('minha-chave-secreta-123', 'senha-forte');
+  const tagCurta = { ...blob, tag: blob.tag.slice(0, -2) };
+  assert.throws(() => decriptar(tagCurta, 'senha-forte'));
+});
+
 test('o blob criptografado não contém o texto original em nenhum campo', () => {
   const blob = encriptar('AIzaSyABCDEF1234567890', 'senha');
   const serializado = JSON.stringify(blob);

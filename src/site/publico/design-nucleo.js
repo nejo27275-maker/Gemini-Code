@@ -62,10 +62,13 @@
   const um = (v, lista, padrao) => (lista.includes(v) ? v : padrao);
   const bool = (v, padrao) => (typeof v === 'boolean' ? v : padrao);
 
+  // v0.92.0: só texto ou número viram texto; um objeto, uma lista ou um booleano vira '' (String() de um objeto vindo de
+  // um JSON dava "[object Object]" no resultado, ou quebrava com o erro interno do V8)
+  const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
   /** Texto de fora: sem controles (menos a quebra de linha e o tab) e sem os que reordenam a escrita; com limite. */
   function textoLimpo(t, max) {
     let out = '';
-    for (const ch of String(t == null ? '' : t)) {
+    for (const ch of comoTexto(t)) {
       const c = ch.codePointAt(0);
       if (c === 10 || c === 9) { out += ch; continue; }
       if (c < 0x20 || (c >= 0x7f && c <= 0x9f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) continue;
@@ -79,7 +82,7 @@
   /** Cor: #rgb, #rrggbb, #rrggbbaa (em minúsculas) ou "none". Qualquer outra coisa vira o padrão. */
   function cor(v, padrao) {
     if (v === 'none' || v === 'transparent' || v === null) return 'none';
-    const s = String(v == null ? '' : v).trim().toLowerCase();
+    const s = comoTexto(v).trim().toLowerCase();
     if (/^#[0-9a-f]{3}$/.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
     if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(s)) return s;
     return padrao;
@@ -87,7 +90,7 @@
 
   /** Nome de fonte: letras, números, espaço, hífen, ponto e sublinhado (nada que feche uma string de CSS). */
   function nomeDeFonte(v, padrao = 'sans-serif') {
-    const s = String(v == null ? '' : v).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const s = comoTexto(v).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60);
     return s || padrao;
   }
   /** A fonte para o CSS: genérica sem aspas; as outras entre aspas, com uma genérica de reserva. */
@@ -158,7 +161,7 @@
    */
   function validarElemento(e, { recursos = {} } = {}) {
     if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
-    const tipo = String(e.tipo || '');
+    const tipo = comoTexto(e.tipo);
     if (!TIPOS.includes(tipo)) return null;
     const p = padroes(tipo);
     const el = {

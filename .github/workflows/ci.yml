@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "feat/**", "claude/**"]
   pull_request:
   workflow_dispatch:
 
@@ -16,11 +16,14 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # v0.84.0: eram 15 minutos, e só os testes já levam uns 15 no Node 22 (no 24, mais): o runner de um repositório
+    # privado tem 2 vCPUs, e o node --test roda um arquivo por vez (núcleos - 1). O job foi cortado no lint, depois
+    # dos 1916 testes passarem. O passo dos testes tem o seu próprio prazo, abaixo.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # Linhas LTS atuais suportadas pelo projeto; valida também a linha ativa mais recente.
+        # Somente linhas LTS ainda suportadas: Node 22/24 (Maintenance LTS) e 26 (Active LTS).
         node-version: [22, 24, 26]
     steps:
       - name: Checkout
@@ -65,10 +68,12 @@ jobs:
           ffmpeg -version | head -1
       - name: Syntax checks
         run: |
-          find src bin tests -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+          find src bin tests usb cyber-web scripts -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
       - name: Unit tests
         # inclui o cowork por WebSocket real (tests/coworkWebSocket.test.js), que precisa do "ws" do npm ci
         # v0.57.1: a saída também vai para um arquivo, para o passo seguinte mostrar só o que falhou
+        # v0.84.0: um teste pendurado falha aqui, e o passo seguinte ainda mostra o que falhou
+        timeout-minutes: 30
         run: |
           set -o pipefail
           npm test 2>&1 | tee "$RUNNER_TEMP/testes.tap"
@@ -77,6 +82,8 @@ jobs:
           GEMINI_CODE_EXIGIR_SANDBOX: '1'
           # idem para os testes com ImageMagick e ffmpeg de verdade
           GEMINI_CODE_EXIGIR_MIDIA: '1'
+          # v0.93.0: e para os de UDP de verdade (o RetroArch e o ligar pela rede): aqui o UDP funciona
+          GEMINI_CODE_EXIGIR_UDP: '1'
       - name: Testes que falharam (resumo)
         # o relatório tem milhares de linhas: aqui ficam só os testes que falharam, com o motivo de cada um
         if: failure()
@@ -85,6 +92,8 @@ jobs:
             grep -c '^not ok' "$RUNNER_TEMP/testes.tap" || true
             grep -n -A 45 '^not ok' "$RUNNER_TEMP/testes.tap" | cut -c1-600 | head -400 || true
           fi
+      - name: Deterministic security fuzz tests
+        run: npm run security:fuzz
       - name: Install ESLint (versão fixa, só para a checagem; não entra no package.json)
         if: matrix.node-version == 22
         run: npm install --no-save --no-audit --no-fund eslint@10.1.0
@@ -93,3 +102,110 @@ jobs:
         run: npm run lint
       - name: Secret pattern scan
         run: npm run security:scan
+      - name: Validate Android XML with hardened parser
+        if: matrix.node-version == 22
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/minhaia-venv"
+          "${RUNNER_TEMP}/minhaia-venv/bin/python" -m pip install --disable-pip-version-check --require-hashes -r mobile/MinhaIA/scripts/requirements.txt
+          "${RUNNER_TEMP}/minhaia-venv/bin/python" -m unittest discover -s mobile/MinhaIA/scripts -p 'test_*.py'
+          "${RUNNER_TEMP}/minhaia-venv/bin/python" mobile/MinhaIA/scripts/validate-source.py
+      - name: Build production Docker image
+        if: matrix.node-version == 22
+        run: docker build --pull --tag gemini-code:ci .
+
+  bubblewrap-isolation:
+    name: Real Bubblewrap isolation
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Install Bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap
+          bwrap --version
+      - name: Execute real sandbox isolation probes
+        env:
+          REQUIRE_BWRAP: "1"
+        run: node --test scripts/bubblewrap-integration.test.js
+
+  media-integration:
+    name: Real FFmpeg media tests and benchmark
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+          ffmpeg -version
+          ffprobe -version
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Exercise actual MP4 generation, editing and hologram-style filter
+        run: node --test tests/mediaTools.test.js
+      - name: Run real local media benchmark
+        run: npm run media:benchmark
+
+  source-zip:
+    name: Source ZIP v0.98.1
+    needs: test
+    if: ${{ always() && needs.test.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies and run lint
+        run: |
+          npm ci
+          npm install --no-save --no-audit --no-fund eslint@10.1.0
+          npm run lint
+      - name: Create versioned source ZIP and include release summary
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          test "$VERSION" = "0.98.1"
+          mkdir -p "$RUNNER_TEMP/gemini-code-zip"
+          ZIP="$RUNNER_TEMP/gemini-code-zip/gemini-code-v${VERSION}.zip"
+          git archive --format=zip --prefix="gemini-code-v${VERSION}/" --output="$ZIP" HEAD
+          zip -q -j "$ZIP" docs/RESUMO_v0.98.1.md
+          unzip -t "$ZIP"
+          sha256sum "$ZIP"
+      - name: Upload versioned source ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gemini-code-v0.98.1
+          path: "$RUNNER_TEMP/gemini-code-zip/gemini-code-v0.98.1.zip"
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

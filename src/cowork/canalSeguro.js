@@ -94,7 +94,7 @@ function criarSelo(chave, direcao) {
   let n = 0;
   return (obj) => {
     const { iv, aad } = ivEAad(direcao, n);
-    const cifra = crypto.createCipheriv('aes-256-gcm', chave, iv);
+    const cifra = crypto.createCipheriv('aes-256-gcm', chave, iv, { authTagLength: 16 });
     cifra.setAAD(aad);
     const corpo = Buffer.concat([cifra.update(JSON.stringify(obj), 'utf8'), cifra.final(), cifra.getAuthTag()]);
     return { type: 'sec', n: n++, c: b64(corpo) };
@@ -112,7 +112,7 @@ function criarAbridor(chave, direcao) {
     if (corpo.length < 17) throw new ErroDeCanal('protocolo', 'mensagem cifrada curta demais');
     const { iv, aad } = ivEAad(direcao, esperado);
     try {
-      const decifra = crypto.createDecipheriv('aes-256-gcm', chave, iv);
+      const decifra = crypto.createDecipheriv('aes-256-gcm', chave, iv, { authTagLength: 16 });
       decifra.setAAD(aad);
       decifra.setAuthTag(corpo.subarray(corpo.length - 16));
       const texto = Buffer.concat([decifra.update(corpo.subarray(0, corpo.length - 16)), decifra.final()]).toString('utf8');

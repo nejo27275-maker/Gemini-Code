@@ -13,6 +13,11 @@ const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-holograma-'));
 process.env.HOME = HOME;
 process.env.USERPROFILE = HOME;
 const PROJ = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-holograma-proj-'));
+// v0.84.0: uma pasta temporária só deste arquivo (os.tmpdir() lê o TMPDIR), como no navegador.test.js. O teste das
+// entradas recusadas confere que nenhuma "gemini-code-holograma-*" ficou para trás; no /tmp de todos ele pegava a
+// pirâmide do mediaTools.test.js (que roda em paralelo e usa o src/holograma.js) e a sobra de uma rodada interrompida.
+const TMP_PROPRIO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-teste-holo-tmp-'));
+process.env.TMPDIR = TMP_PROPRIO;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,7 +33,7 @@ const exigirMidia = process.env.GEMINI_CODE_EXIGIR_MIDIA === '1';
 const semMagick = magick || exigirMidia ? false : 'sem ImageMagick';
 const semOsDois = (magick && ffmpeg) || exigirMidia ? false : 'sem ImageMagick ou sem ffmpeg';
 const CLI = path.join(__dirname, '..', 'bin', 'gemini-code.js');
-test.after(() => { for (const d of [HOME, PROJ]) fs.rmSync(d, { recursive: true, force: true }); });
+test.after(() => { for (const d of [HOME, PROJ, TMP_PROPRIO]) fs.rmSync(d, { recursive: true, force: true }); });
 
 const p = (n) => path.join(PROJ, n);
 const perto = (a, b, folga, msg) => assert.ok(Math.abs(a - b) <= folga, `${msg}: ${a} (esperado ${b} ± ${folga})`);
@@ -366,8 +371,9 @@ test('entradas recusadas: formato, vídeo com "girar", arquivo que não existe, 
   await assert.rejects(h.criar(fonte, {}, { cwd: PROJ, saida: path.join(protegida, 'h.png') }), /protegido/);
   await assert.rejects(h.criar(fonte, { girar: true }, { cwd: PROJ, saida: path.join(protegida, 'h.mp4') }), /protegido/);
   assert.deepEqual(fs.readdirSync(protegida), []);
-  // nada disso deixou pasta temporária para trás
-  assert.deepEqual(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('gemini-code-holograma-') && n !== path.basename(HOME) && n !== path.basename(PROJ)), []);
+  // nada disso deixou pasta temporária para trás (as que o src/holograma.js cria vão para a pasta só deste arquivo)
+  assert.equal(os.tmpdir(), TMP_PROPRIO);
+  assert.deepEqual(fs.readdirSync(TMP_PROPRIO).filter((n) => n.startsWith('gemini-code-holograma-')), []);
 });
 
 test('os argumentos: formato explícito em cada arquivo, cores de iPhone convertidas e nenhum texto de fora no filtro', () => {
@@ -469,9 +475,13 @@ test('comando: ajuda, molde, opção desconhecida e o que fazer depois de criar'
   const texto = (r) => r.linhas.map((l) => l.texto).join('\n');
   assert.match(texto(await comandos.executar([])), /Holograma de pirâmide/);
   assert.equal((await comandos.executar(['ajuda'])).codigo, 0);
-  const m = await comandos.executar(['molde', '--tela', '7'], { cwd: PROJ });
+  // v0.93.0: numa pasta só dele: o nome ("-3") dependia dos moldes que o teste anterior deixou na mesma pasta, e
+  // rodado sozinho (ou depois de uma falha naquele) o teste falhava sem nada de errado no comando
+  const pasta = fs.mkdtempSync(path.join(PROJ, 'comando-'));
+  const m = await comandos.executar(['molde', '--tela', '7'], { cwd: pasta });
   assert.equal(m.codigo, 0);
-  assert.match(texto(m), /tela de 7,0 cm[\s\S]*Molde em tamanho real: molde-piramide-3\.svg/);
+  assert.match(texto(m), /tela de 7,0 cm[\s\S]*Molde em tamanho real: molde-piramide\.svg/);
+  assert.ok(fs.statSync(path.join(pasta, 'molde-piramide.svg')).size > 0);
   for (const [args, erro] of [
     [['foto.png', '--x', '1'], /opção desconhecida: --x/],
     [['a.png', 'b.png'], /um arquivo só/],
@@ -589,7 +599,8 @@ test('navegador real: o botão "Holograma" do modo voz mostra a esfera em quatro
   const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const pagina = async (expr) => {
     const r = await nav.enviar('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+    // v0.84.0: a exceção de verdade (o CI só mostrava "Uncaught")
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
   const esperar = async (expr, ms = 10000) => {
@@ -693,6 +704,17 @@ test('navegador real: o botão "Holograma" do modo voz mostra a esfera em quatro
   await dormir(150);
   assert.equal(await pagina('window.__ouvindo'), 1);
   assert.deepEqual(pedidos, []);
+
+  // v0.84.0: desligar e ligar de novo na mesma hora. O pedido novo espera a saída da tela cheia anterior terminar;
+  // antes ele via a tela ainda cheia e nem pedia, e o holograma voltava sem tela cheia
+  await pagina("document.getElementById('btn-holo').click()");
+  assert.ok(await esperar('document.fullscreenElement === document.documentElement'), 'o holograma entra em tela cheia');
+  await pagina("document.getElementById('btn-holo').click(); document.getElementById('btn-holo').click()");
+  await dormir(800);
+  assert.deepEqual(await pagina("[document.getElementById('app').dataset.holo, document.fullscreenElement === document.documentElement]"), ['true', true],
+    'voltou ligado e em tela cheia');
+  await pagina("document.getElementById('btn-holo').click()");
+  assert.ok(await esperar("!document.fullscreenElement && !document.getElementById('app').dataset.holo"), 'e sai normalmente');
 });
 
 // v0.57.1: o botão "Tela cheia" das fotos e vídeos da conversa — é por ele que se vê o holograma no próprio site
@@ -720,7 +742,8 @@ test('navegador real: "Tela cheia" numa foto e num vídeo da conversa — fundo 
   const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   const pagina = async (expr) => {
     const r = await nav.enviar('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+    // v0.84.0: a exceção de verdade (o CI só mostrava "Uncaught")
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
   const esperar = async (expr, ms = 10000) => {
@@ -769,4 +792,22 @@ test('navegador real: "Tela cheia" numa foto e num vídeo da conversa — fundo 
   // fechado, o Esc volta a ser da página, e nada ficou para trás
   assert.equal(await pagina("document.querySelectorAll('.cheia').length"), 0);
   assert.equal(await pagina("document.querySelectorAll('.midia-cheia').length"), 2, 'os cartões continuam na conversa');
+
+  // v0.84.0: fechar uma e abrir outra na mesma hora (o CI pegou o vídeo fechando sozinho aqui em cima). O Chrome aceitava
+  // o pedido novo enquanto a tela cheia anterior ainda saía, e a saída que chegava depois tirava a nova junto
+  const fechamentos = {
+    toque: "document.querySelector('.cheia').click()",
+    Esc: "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+  };
+  for (const [como, fecharCom] of Object.entries(fechamentos)) {
+    await pagina("document.querySelector('.midia-imagem .midia-cheia').click()");
+    assert.ok(await esperar("document.fullscreenElement === document.querySelector('.cheia')"), `a foto entrou em tela cheia (${como})`);
+    await pagina(`${fecharCom}; document.querySelector('.midia-video .midia-cheia').click()`);
+    await dormir(800);
+    assert.deepEqual(await pagina("[document.querySelectorAll('.cheia').length, !!document.querySelector('.cheia video'), document.fullscreenElement === document.querySelector('.cheia')]"),
+      [1, true, true], `fechada a foto com ${como}, o vídeo aberto logo depois continua, em tela cheia`);
+    await pagina("document.querySelector('.cheia').click()");
+    assert.ok(await esperar("!document.querySelector('.cheia') && !document.fullscreenElement"), `e fecha normalmente (${como})`);
+  }
+  assert.ok(await esperar('window.__travas === 6 && window.__soltas === 6'), 'cada trava da tela foi solta');
 });

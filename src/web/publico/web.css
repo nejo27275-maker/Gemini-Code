@@ -24,6 +24,10 @@ pre code { background: none; padding: 0; }
 
 .topo { position: sticky; top: 0; z-index: 2; background: var(--superficie); border-bottom: 1px solid var(--borda); padding: max(8px, env(safe-area-inset-top)) 12px 0; }
 .titulo { margin: 0 4px 6px; font-size: 18px; }
+/* v0.88.0: o título e o "Voltar ao chat" (a conversa é a página principal do site) */
+.topo-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.topo-linha .titulo { margin-bottom: 0; }
+.topo-linha .botao { min-height: 40px; }
 .selo-web { font-size: 11px; font-weight: 700; color: var(--acento); border: 1px solid var(--acento); border-radius: 999px; padding: 0 7px; vertical-align: 2px; }
 .abas { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .aba { border: 0; background: none; padding: 8px 12px 10px; border-bottom: 3px solid transparent; color: var(--texto-2); white-space: nowrap; font-weight: 600; }

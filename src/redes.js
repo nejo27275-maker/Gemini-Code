@@ -171,8 +171,13 @@ function tamanhoX(t) {
   return n;
 }
 
+// v0.92.0: só uma rede DA tabela ("constructor" vinha do Object: passava como rede conhecida e o plano mostrava
+// "undefined: não conectado"; em validarConta quebrava com "def.campos is not iterable")
+const ehRede = (r) => typeof r === 'string' && Object.prototype.hasOwnProperty.call(REDES, r);
+const proprio = (tabela, k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(tabela, k) ? tabela[k] : '');
+
 function tamanho(rede, t) {
-  const r = REDES[rede];
+  const r = ehRede(rede) ? REDES[rede] : null;
   if (r && r.contagem === 'grafemas') return grafemas(t);
   if (r && r.contagem === 'x') return tamanhoX(t);
   if (r && r.contagem === 'mastodon') return [...t.replace(RE_LINK, 'x'.repeat(23))].length;
@@ -205,8 +210,8 @@ function webhookDiscord(valor) {
 
 /** Confere e normaliza o que vai ser guardado para uma rede. Lança Error com a mensagem para a pessoa. */
 function validarConta(rede, dados) {
-  const def = REDES[rede];
-  if (!def) throw new Error(`Rede desconhecida: "${rede}". Com conta: ${Object.keys(REDES).join(', ')}.`);
+  const def = ehRede(rede) ? REDES[rede] : null;
+  if (!def) throw new Error(`Rede desconhecida: "${(typeof rede === 'string' ? rede : typeof rede).slice(0, 40)}". Com conta: ${Object.keys(REDES).join(', ')}.`);
   const out = {};
   for (const c of def.campos) {
     const v = typeof dados[c.id] === 'string' ? dados[c.id].trim() : '';
@@ -265,14 +270,14 @@ function createRedesStore({ arquivo, clock = () => new Date() } = {}) {
   }
   function desconectar(rede) {
     const d = ler();
-    if (!Object.prototype.hasOwnProperty.call(d.contas, rede)) return false;
+    if (!ehRede(rede) || !Object.prototype.hasOwnProperty.call(d.contas, rede)) return false;
     delete d.contas[rede];
     gravar(d);
     return true;
   }
   function conta(rede) {
     const d = ler();
-    return Object.prototype.hasOwnProperty.call(d.contas, rede) ? d.contas[rede] : null;
+    return ehRede(rede) && Object.prototype.hasOwnProperty.call(d.contas, rede) ? d.contas[rede] : null;
   }
   function contas() {
     const d = ler();
@@ -565,7 +570,7 @@ function criarCliente({ fetchFn, bases = {}, agora = () => new Date(), dormir = 
       const s = await sessaoBluesky(c);
       const r = await pedir('Bluesky', `${s.base}/xrpc/app.bsky.notification.listNotifications?limit=${n}`, { headers: s.auth });
       return (r.notifications || []).map((x) => ({
-        tipo: TIPOS_BSKY[x.reason] || String(x.reason || ''), autor: `@${(x.author && x.author.handle) || '?'}`,
+        tipo: proprio(TIPOS_BSKY, x.reason) || limparTexto(typeof x.reason === 'string' ? x.reason : '').slice(0, 40), autor: `@${(x.author && x.author.handle) || '?'}`,
         texto: (x.record && typeof x.record.text === 'string' && x.record.text) || '', quando: x.indexedAt || '',
       }));
     },
@@ -573,7 +578,7 @@ function criarCliente({ fetchFn, bases = {}, agora = () => new Date(), dormir = 
       const base = urlDeServidor(c.instancia, 'Mastodon');
       const r = await pedir('Mastodon', `${base}/api/v1/notifications?limit=${n}`, { headers: { authorization: `Bearer ${c.token}` } });
       return (Array.isArray(r) ? r : []).map((x) => ({
-        tipo: TIPOS_MASTODON[x.type] || String(x.type || ''), autor: `@${(x.account && x.account.acct) || '?'}`,
+        tipo: proprio(TIPOS_MASTODON, x.type) || limparTexto(typeof x.type === 'string' ? x.type : '').slice(0, 40), autor: `@${(x.account && x.account.acct) || '?'}`,
         texto: x.status ? htmlParaTexto(x.status.content) : '', quando: x.created_at || '',
       }));
     },
@@ -601,10 +606,10 @@ function criarCliente({ fetchFn, bases = {}, agora = () => new Date(), dormir = 
 function planejar(pedido, { store, semLimites = false }) {
   const texto = limparTexto(pedido.texto);
   const lista = Array.isArray(pedido.redes) ? pedido.redes : String(pedido.redes || '').split(/[\s,]+/);
-  const redes = [...new Set(lista.map((r) => String(r || '').trim().toLowerCase()).filter(Boolean))];
+  const redes = [...new Set(lista.map((r) => (typeof r === 'string' ? r : '').trim().toLowerCase()).filter(Boolean))];
   if (!redes.length) throw new Error('Diga em quais redes (ex.: bluesky,mastodon). Veja as conectadas com: gemini-code redes');
-  const desconhecida = redes.find((r) => !REDES[r]);
-  if (desconhecida) throw new Error(`"${desconhecida}" não publica por API aqui. Com conta: ${Object.keys(REDES).join(', ')}. Para ${Object.keys(LINKS).join('/')}, use "compartilhar" (abre o app com o texto pronto).`);
+  const desconhecida = redes.find((r) => !ehRede(r));
+  if (desconhecida) throw new Error(`"${desconhecida.slice(0, 40)}" não publica por API aqui. Com conta: ${Object.keys(REDES).join(', ')}. Para ${Object.keys(LINKS).join('/')}, use "compartilhar" (abre o app com o texto pronto).`);
   let fotoUrl = '';
   if (typeof pedido.fotoUrl === 'string' && pedido.fotoUrl.trim()) {
     let u;
@@ -669,7 +674,7 @@ function textoDoPlano(plano) {
 /** Menções/respostas das redes que leem. O conteúdo é de TERCEIROS: quem mostrar ao modelo deve marcar como dado. */
 async function notificacoes({ redes, limite = 20 }, { store, cliente = criarCliente() }) {
   const n = Math.min(50, Math.max(1, Math.floor(Number(limite)) || 20));
-  const quais = (redes && redes.length ? redes : Object.keys(REDES)).filter((r) => REDES[r] && REDES[r].le && store.conta(r));
+  const quais = (Array.isArray(redes) && redes.length ? redes : Object.keys(REDES)).filter((r) => ehRede(r) && REDES[r].le && store.conta(r));
   const out = [];
   for (const rede of quais) {
     try {
@@ -684,7 +689,7 @@ async function notificacoes({ redes, limite = 20 }, { store, cliente = criarClie
 
 /** Link de compartilhar (sem conta): { url, copiar, nome }. */
 function linkDeCompartilhar(rede, texto) {
-  const r = String(rede || '').trim().toLowerCase();
+  const r = (typeof rede === 'string' ? rede : '').trim().toLowerCase();
   const def = Object.prototype.hasOwnProperty.call(LINKS, r) ? LINKS[r] : null;
   if (!def) throw new Error(`Para compartilhar: ${Object.keys(LINKS).join(', ')}.`);
   const t = limparTexto(texto);

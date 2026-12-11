@@ -8,10 +8,16 @@ const { execFile } = require('child_process');
 const ENTRADAS = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.3gp', '.mp3', '.m4a', '.aac', '.ogg', '.wav', '.opus', '.flac']);
 const TIMEOUT_MS = 30 * 60 * 1000;
 
-function acharPrograma(nome, env = process.env) {
-  for (const dir of String(env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d))) {
-    const arquivo = path.join(dir, nome);
-    try { fs.accessSync(arquivo, fs.constants.X_OK); if (fs.statSync(arquivo).isFile()) return arquivo; } catch { /* segue */ }
+// v0.84.0: o programa roda sem ninguém aprovar na hora — só de pasta do sistema ou do PATH fora das áreas do modelo
+// (um programa plantado no projeto rodaria no lugar do de verdade), como o clamscan do antivírus e o objdump
+function acharPrograma(nomes, env = process.env) {
+  const sb = require('./sandbox');
+  let extras = [];
+  try { extras = require('./config').loadConfig().pastasGravaveis || []; } catch { /* só as áreas de sempre */ }
+  const proibidas = sb.areasDoModelo({ extras });
+  for (const nome of [].concat(nomes)) {
+    const p = sb.acharProgramaConfiavel(nome, { env, proibidas });
+    if (p) return p;
   }
   return null;
 }

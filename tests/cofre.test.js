@@ -70,6 +70,25 @@ test('achar chaves num texto: o URI do MongoDB, os tokens com prefixo e o "NOME=
   assert.deepEqual(S.acharSegredos(''), []);
 });
 
+test('v0.84.0: a chave nova do Google ("AQ.") colada no chat é achada, sem levar o ponto final da frase', () => {
+  const nova = 'AQ' + '.Ab8RN6LxQw3rTy-_9zQw3rTy-_9zQw3rTy';
+  const comPontos = 'AQ' + '.Ab8RN6LxQw3rTy-_9z.Qw3rTy-_9zQw3rTy';
+  assert.deepEqual(S.acharSegredos(`usa a minha chave ${nova}. Valeu!`).map((x) => [x.tipo, x.valor]), [['google', nova]]);
+  assert.deepEqual(S.acharSegredos(`GEMINI_API_KEY=${comPontos}`).map((x) => [x.tipo, x.valor]), [['google', comPontos]]);
+  assert.equal(S.tipoDoValor(nova).tipo, 'google');
+  assert.deepEqual(S.acharSegredos('o AQ.curto e a AQUARELA não são chaves'), []);
+});
+
+test('a chave do Google de outro tamanho (v0.82.0): achada no texto colado com 20 a 100 depois do "AIza"', () => {
+  for (const n of [20, 30, 35, 45, 100]) {
+    const chave = 'AIza' + 'Sy0_-'.repeat(25).slice(0, n);
+    assert.deepEqual(S.acharSegredos(`usa a minha chave ${chave} no site`).map((x) => [x.tipo, x.valor]), [['google', chave]], `AIza + ${n}`);
+    assert.equal(S.tipoDoValor(chave).tipo, 'google');
+  }
+  // uma palavra que só começa igual não é chave
+  assert.deepEqual(S.acharSegredos('o AIzaCurto e o AIza123 do exemplo'), []);
+});
+
 test('o tipo e os endereços de um valor; os nomes aceitos (nunca os do sistema) e o nome livre', () => {
   assert.deepEqual(S.tipoDoValor(URI), { tipo: 'mongodb', rotulo: 'MongoDB', nome: 'MONGODB_URI', hosts: ['cluster0.ab1cd.mongodb.net'] });
   assert.deepEqual(S.hostsDoValor('mongodb://u:p@h1.exemplo.com:27017,h2.exemplo.com:27017/db?replicaSet=rs0'), ['h1.exemplo.com', 'h2.exemplo.com']);

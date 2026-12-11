@@ -136,6 +136,25 @@ test('tudo funcionando: cada parte, na ordem, saindo aos poucos; o que gasta ou 
   assert.match(de(lista, 'Chave guardada').dica, /gemini-code config set-passphrase/);
 });
 
+test('a lista de modelos com nomes que não são texto (v0.96.0): eles são ignorados, e o resto do teste segue', async () => {
+  const hostis = { models: [
+    { name: { toString: 1 }, supportedGenerationMethods: ['generateContent'] },
+    { name: { valueOf: 1, toString: 1 }, supportedGenerationMethods: ['generateContent'] },
+    { name: ['models/gemini-3.6-pro'], supportedGenerationMethods: ['generateContent'] },
+    { name: 42, supportedGenerationMethods: ['generateContent'] },
+    ...MODELOS.models,
+  ] };
+  const m = montar();
+  m.deps.fetchFn = fetchFalso([
+    [/\/v1beta\/models\?pageSize=200$/, () => resposta(200, hostis)],
+    [/:generateContent$/, () => resposta(200, OK_TEXTO)],
+  ], m.pedidos);
+  const lista = await T.testarTudo({}, m.deps);
+  assert.equal(de(lista, 'Chave do Gemini').estado, 'ok');
+  assert.match(de(lista, 'Chave do Gemini').texto, /o Google aceitou \(3 modelos liberados para ela\)/);
+  assert.equal(de(lista, 'Modelo de sempre').estado, 'ok');
+});
+
 test('--ultra e --notificar: a resposta do modelo do Ultra e a notificação de teste; sem cota para o pro, só um aviso', async () => {
   const m = montar();
   let lista = await T.testarTudo({ ultra: true, notificar: true }, m.deps);
@@ -158,6 +177,22 @@ test('--ultra e --notificar: a resposta do modelo do Ultra e a notificação de 
   assert.equal(de(lista, 'Modo Ultra').estado, 'aviso');
   assert.match(de(lista, 'Modo Ultra').texto, /sem cota para o gemini-3\.6-pro na sua chave \(o plano grátis não inclui\): o Ultra usa o modelo de sempre, pensando no máximo/);
   assert.equal(de(lista, 'Modelo de sempre').estado, 'ok');
+
+  // v0.83.0: a cota do dia do pro acabou -> aviso (o Ultra cai no de sempre até ela voltar), com a hora da volta
+  const doDia = { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 50, model: gemini-3.6-pro. Please retry in 33s.', details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '50' }] },
+    { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '33s' }] } };
+  const mDia = montar();
+  mDia.deps.fetchFn = fetchFalso([
+    [/\/models\?pageSize=200$/, () => resposta(200, MODELOS)],
+    [/gemini-3\.6-pro:generateContent$/, () => resposta(429, doDia)],
+    [/:generateContent$/, () => resposta(200, OK_TEXTO)],
+  ], mDia.pedidos);
+  lista = await T.testarTudo({ ultra: true }, mDia.deps);
+  assert.equal(de(lista, 'Modo Ultra').estado, 'aviso');
+  assert.match(de(lista, 'Modo Ultra').texto, /a cota do dia do gemini-3\.6-pro acabou: até ela voltar, o Ultra usa o modelo de sempre, pensando no máximo/);
+  assert.match(de(lista, 'Modo Ultra').dica, /meia-noite do horário do Pacífico/);
+  assert.equal(mDia.pedidos.filter((p) => /gemini-3\.6-pro:generateContent$/.test(p.url)).length, 1, 'uma tentativa só (sem esperar os 33 s)');
 
   // a notificação que não sai: o conserto do aparelho
   const m3 = montar({ notificar: async () => 'indisponível' });
@@ -215,6 +250,20 @@ test('os erros do Gemini em texto nosso, com o conserto, e nunca a chave (nem qu
   assert.equal(erro(429, 'Quota exceeded ... limit: 0, model: x').semCota, true);
   assert.match(erro(429, 'Quota exceeded ... limit: 15').texto, /a cota da sua chave acabou por agora/);
   assert.match(erro(503, 'overloaded').texto, /ocupado ou fora do ar agora \(HTTP 503\)/);
+  // v0.83.0: o motivo de cada recusa, pelo `reason` que o Google manda nos detalhes
+  const comMotivo = (status, message, reason) => T.erroDoGemini({ status, json: { error: { code: status, message, details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason }] } } }, { modelo: 'gemini-3.6-flash' });
+  e = comMotivo(403, 'Requests to this API generativelanguage.googleapis.com method x are blocked.', 'API_KEY_SERVICE_BLOCKED');
+  assert.equal(e.chaveRuim, true);
+  assert.match(e.texto, /^a chave está restrita a outras APIs, e a do Gemini não está na lista \(o Google disse: "Requests to this API/);
+  assert.match(e.dica, /Generative Language API/);
+  e = comMotivo(403, 'Generative Language API has not been used in project 123 before or it is disabled.', 'SERVICE_DISABLED');
+  assert.equal(e.chaveRuim, true);
+  assert.match(e.texto, /^a API do Gemini está desligada no projeto dessa chave/);
+  e = comMotivo(400, 'API key expired. Please renew the API key.', 'API_KEY_EXPIRED');
+  assert.deepEqual([e.chaveRuim, e.texto], [true, 'o Google recusou a chave (venceu)']);
+  e = comMotivo(403, 'The provided API key has an IP address restriction. The originating IP address of the call (203.0.113.7) violates this restriction.', 'API_KEY_IP_ADDRESS_BLOCKED');
+  assert.ok(!JSON.stringify(e).includes('203.0.113.7'), 'o IP da pessoa não aparece');
+  assert.match(e.texto, /restrição de IP/);
   // o resto leva a frase do Google, limpa: sem a chave, sem token, sem controles de terminal
   e = erro(418, `x ${CHAVE} ya29.abc-DEF Bearer qwe ${ESC}[31mvermelho${RLO}fim`);
   const tudo = JSON.stringify(e);

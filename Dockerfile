@@ -1,4 +1,4 @@
-FROM node:20-bookworm-slim
+FROM node:22-bookworm-slim
 
 ENV NODE_ENV=production \
     HOME=/data \
@@ -7,7 +7,7 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm install --omit=dev && mkdir -p /data/.gemini-code && chown -R node:node /data
+RUN npm ci --omit=dev && mkdir -p /data/.gemini-code && chown -R node:node /data
 COPY . .
 USER node
 EXPOSE 8787

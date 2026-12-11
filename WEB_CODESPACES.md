@@ -14,11 +14,13 @@ node bin/gemini-code.js doctor
 node bin/gemini-code.js chat
 ```
 
-Não use `npm start`: o `package.json` atual não define esse script.
+O `npm start` abre o site completo (`gemini-code site --abrir`), e o `npm run web`, o painel Cyber. Os dois só aceitam
+pedidos de 127.0.0.1/localhost na mesma porta, de propósito: o endereço que o Codespaces encaminha para o navegador
+(`*.app.github.dev`) é recusado. Pelo navegador, use o terminal (`chat`).
 
 ## O que já fica preparado
 
-- Node.js 20.
+- Node.js 22 (o mínimo do gemini-code desde a v0.84.0).
 - Dependências do projeto instaladas com `npm ci`.
 - FFmpeg instalado no ambiente.
 - Porta 8787 configurada para encaminhamento quando o serviço de rotinas for iniciado.

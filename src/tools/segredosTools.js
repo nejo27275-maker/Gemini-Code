@@ -82,7 +82,9 @@ function conferirValor(nome, bruto) {
 function levarDoEnv(cwd, arquivos, nomes, cofre) {
   const { lerPequeno } = require('../chavesDoProjeto');
   const { lerDotenv } = require('../segredosCommands');
-  const { isProtected, isSecret } = require('./protectedPaths');
+  // v0.84.0: isSecretDoGemini (os segredos do próprio gemini-code), não isSecret: este é o caminho que LEVA o .env
+  // para o cofre, sem passar pela IA; a regra pelo nome (.env, chave privada) é para as ferramentas do modelo
+  const { isProtected, isSecretDoGemini: isSecret } = require('./protectedPaths');
   const levadas = [];
   const erros = [];
   const base = path.resolve(cwd);

@@ -98,6 +98,12 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 }
 .aba[aria-selected="true"] { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); }
 
+/* ---- efeitos (v0.86.0) */
+.ef-ideias-titulo { margin-top: 16px; }
+.ef-ideias { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ef-ideias .chip { color: var(--texto); }
+.ef-audio { display: block; width: 100%; margin-top: 8px; }
+
 .campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .campo { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--texto-2); }
 .campo.largo2 { grid-column: span 2; }
@@ -132,7 +138,8 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 /* ---- editor (o quadriculado) */
 .editor-topo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ed-nome { font-size: 15px; margin-right: auto; }
-.ed-nav { display: flex; gap: 4px; align-items: center; }
+/* v0.88.0: no celular (390 px e menos) a barra quebra a linha em vez de empurrar a página para o lado */
+.ed-nav { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .ed-pagina { font-size: 13px; color: var(--texto-2); min-width: 92px; text-align: center; }
 .grade-rolagem { overflow-x: auto; overflow-y: auto; max-height: 62vh; border: 1px solid var(--borda); border-radius: 10px; -webkit-overflow-scrolling: touch; }
 .grade { display: grid; width: max-content; }
@@ -209,6 +216,8 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
   .app.com-ia .principal { margin-right: 430px; }
 }
 @media (max-width: 420px) {
+  /* v0.86.0: quatro abas em duas linhas */
+  .abas { display: grid; grid-template-columns: 1fr 1fr; }
   .com-icone span { display: none; }
   .com-icone { width: 42px; padding: 0; }
   .aba { font-size: 13px; }

@@ -6,6 +6,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const HOME_FALSO = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-agent-pattern-home-'));
+process.env.HOME = HOME_FALSO;
+process.env.USERPROFILE = HOME_FALSO;
+
+const trust = require('../src/trust');
 const todo = require('../src/tools/todoTools');
 const { compactar } = require('../src/compact');
 const custom = require('../src/customCommands');
@@ -80,6 +85,7 @@ test('comandos personalizados: projeto vence global, $ARGUMENTS/$1, reservados i
   fs.writeFileSync(path.join(proj, '.gemini-code', 'commands', 'clear.md'), 'não pode');
   fs.writeFileSync(path.join(proj, '.gemini-code', 'commands', 'resumo.md'), 'Resuma o projeto.');
   fs.writeFileSync(path.join(proj, '.gemini-code', 'commands', 'Nome Ruim.md'), 'x');
+  trust.definir(proj, 'confiar'); // este teste cobre comandos de um projeto explicitamente confiado
   const c = custom.carregar({ cwd: proj, home });
   assert.deepEqual([...c.keys()].sort(), ['resumo', 'revisar']);
   assert.equal(c.get('revisar').origem, 'projeto');

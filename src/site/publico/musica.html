@@ -41,6 +41,7 @@
       <button id="aba-criar" class="aba" type="button" role="tab" aria-selected="true" aria-controls="painel-criar">Criar</button>
       <button id="aba-copiar" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-copiar">Copiar instrumento</button>
       <button id="aba-ver" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-ver">Ver música</button>
+      <button id="aba-efeitos" class="aba" type="button" role="tab" aria-selected="false" aria-controls="painel-efeitos">Efeitos</button>
     </div>
 
     <!-- criar: a música (andamento, tom), as faixas e o editor de notas -->
@@ -53,9 +54,10 @@
           <label class="campo">Tempos por compasso<select id="m-compasso"></select></label>
           <label class="campo">Tom<select id="m-tom"></select></label>
           <label class="campo">Escala<select id="m-escala"></select></label>
+          <label class="campo">Balanço<select id="m-balanco"></select></label>
         </div>
         <div class="botoes">
-          <button id="btn-compor" class="botao" type="button" title="Um começo de música no estilo escolhido">Compor um começo…</button>
+          <button id="btn-compor" class="botao" type="button" title="Uma música no estilo escolhido, com introdução, refrão e final">Compor…</button>
           <button id="btn-nova" class="botao" type="button">Nova</button>
           <label class="botao arquivo" title="Abrir uma música (.json) ou um arquivo MIDI (.mid)">Abrir…<input id="m-abrir" type="file" accept=".json,.mid,.midi,application/json,audio/midi,audio/x-midi"></label>
           <button id="btn-exportar" class="botao" type="button">Exportar…</button>
@@ -150,6 +152,33 @@
         <p class="explica pequeno">O andamento e o tom são estimativas medidas no som (o dobro ou a metade do andamento, e o tom relativo, às vezes se parecem). A melodia sai bem de uma voz ou de um instrumento sozinho; numa música com banda inteira, ela pega só pedaços.</p>
       </div>
     </section>
+
+    <!-- efeitos (v0.86.0): um efeito sonoro pela descrição, feito aqui no aparelho (efeitos-nucleo.js, num Web Worker) -->
+    <section id="painel-efeitos" class="painel" role="tabpanel" aria-labelledby="aba-efeitos" hidden>
+      <div class="cartao">
+        <p class="explica">Escreva o som que você quer: ele é feito aqui no aparelho, sem IA e sem internet. Dá para juntar até 4 sons ("chuva forte com trovão") e dizer a força, quantas vezes, o ritmo, grave ou agudo e os segundos.</p>
+        <form id="ef-form">
+          <div class="campos">
+            <label class="campo largo2">O som<input id="ef-descricao" type="text" maxlength="300" autocomplete="off" enterkeyhint="go" placeholder="chuva forte com trovão"></label>
+            <label class="campo">Segundos (se quiser)<input id="ef-segundos" type="number" min="0.1" max="60" step="0.1" inputmode="decimal"></label>
+          </div>
+          <div class="botoes">
+            <button id="btn-ef-fazer" class="botao primario" type="submit">Fazer o som</button>
+          </div>
+        </form>
+        <h2 id="ef-ideias-titulo" class="subtitulo-cartao ef-ideias-titulo">Ideias</h2>
+        <div id="ef-ideias" class="ef-ideias" role="group" aria-labelledby="ef-ideias-titulo"></div>
+        <p id="ef-lista" class="explica pequeno"></p>
+      </div>
+      <div id="ef-resultado" class="cartao" hidden>
+        <h2 id="ef-nome" class="subtitulo-cartao"></h2>
+        <p id="ef-avisos" class="explica pequeno" hidden></p>
+        <audio id="ef-audio" class="ef-audio" controls preload="auto" aria-label="Ouvir o efeito"></audio>
+        <div class="botoes">
+          <button id="btn-ef-baixar" class="botao" type="button">Baixar o .wav</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <dialog id="dlg-confirmar" class="dialogo" aria-labelledby="dlg-confirmar-texto">
@@ -164,13 +193,14 @@
 
   <dialog id="dlg-compor" class="dialogo" aria-labelledby="dlg-compor-titulo">
     <form method="dialog">
-      <h2 id="dlg-compor-titulo" class="subtitulo-cartao">Compor um começo</h2>
-      <p class="explica pequeno">Bateria, baixo, acordes e uma melodia no estilo. Depois é só mudar as notas do seu jeito.</p>
+      <h2 id="dlg-compor-titulo" class="subtitulo-cartao">Compor uma música</h2>
+      <p class="explica pequeno">Bateria, baixo, acordes e uma melodia no estilo. Com 6 compassos ou mais, ela tem introdução, verso, refrão, ponte e final; sem a forma, sai uma base que repete. Depois é só mudar as notas do seu jeito.</p>
       <div class="campos">
         <label class="campo">Estilo<select id="cp-estilo"></select></label>
         <label class="campo">Tom<select id="cp-tom"></select></label>
         <label class="campo">Escala<select id="cp-escala"><option value="maior">maior</option><option value="menor">menor</option></select></label>
-        <label class="campo">Compassos<input id="cp-compassos" type="number" min="1" max="64" value="8" inputmode="numeric"></label>
+        <label class="campo">Compassos<input id="cp-compassos" type="number" min="1" max="64" value="16" inputmode="numeric"></label>
+        <label class="campo inline"><input id="cp-forma" type="checkbox" checked> Com introdução, refrão e final</label>
       </div>
       <div class="botoes">
         <button class="botao" value="nao" type="submit">Cancelar</button>
@@ -216,6 +246,8 @@
 </div>
 <script src="/comum.js"></script>
 <script src="/musica-nucleo.js"></script>
+<script src="/descricao-nucleo.js"></script>
+<script src="/efeitos-nucleo.js"></script>
 <script src="/musica.js"></script>
 </body>
 </html>

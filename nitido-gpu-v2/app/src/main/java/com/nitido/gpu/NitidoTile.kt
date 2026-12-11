@@ -1,5 +1,6 @@
 package com.nitido.gpu
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -33,6 +34,9 @@ class NitidoTile : TileService() {
         }
     }
 
+    // Só o onClick chama, e só abaixo da API 34: ali a versão com PendingIntent nem existe, e a com Intent funciona.
+    // O lint não enxerga a conferência de versão de quem chama, por isso o aviso é calado só aqui.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     @Suppress("DEPRECATION")
     private fun collapseLegacy(intent: Intent) {
         startActivityAndCollapse(intent)

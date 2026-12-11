@@ -33,6 +33,7 @@ const desafioTools = require('./desafioTools');
 const futebolTools = require('./futebolTools'); // v0.52.0: o treinador de futebol (sob demanda)
 const academiaTools = require('./academiaTools'); // v0.66.0: o treino de academia (sob demanda)
 const musicaTools = require('./musicaTools'); // v0.67.0: o estúdio de música (sob demanda)
+const estudoTools = require('./estudoTools'); // v0.87.0: o modo de estudo (cartões, quiz e o plano até a prova; sob demanda)
 const googleTools = require('./googleTools'); // v0.68.0: o Gmail, a Agenda e as Tarefas do Google, só leitura (sob demanda, sensível)
 // v0.55.0: o telefone (WhatsApp, ligação, SMS, e-mail, agenda) e o video game (RetroArch, controle no Android, ligar
 // pela rede) — sob demanda: mexem em dado pessoal (a agenda) e em aparelhos
@@ -60,6 +61,12 @@ const automacaoTools = require('./automacaoTools');
 // do site do projeto (aparece no chat; os erros do console voltam para ela)
 const segredosTools = require('./segredosTools');
 const printTools = require('./printTools');
+// v0.84.0 (dos ramos gemini-code-completion e ci-hdr-test-metadata) — sob demanda, como as outras especiais (cada
+// declaração custa tokens em todo pedido; o pendrive é hardware): liga pela página Plugins ou pelo ferramentasExtras
+const godotTools = require('./godotTools'); // Godot sem janela: validar, importar, testar e executar (pergunta antes)
+const securityTools = require('./securityTools'); // varredura de segredos do projeto (sem mostrar os valores)
+const model3dTools = require('./model3dTools'); // objetos 3D (GLB, OBJ, STL) a partir de formas
+const usbTools = require('./usbTools'); // pendrives: listar, copiar e ejetar (cópia e ejeção perguntam antes)
 
 // v0.41.0: lista VAZIA significa "nenhuma ferramenta"; só a AUSÊNCIA de lista
 // (undefined/null) libera todas. Antes `[]` liberava tudo: um passo de workflow
@@ -69,7 +76,7 @@ const semRestricao = (allowedNames) => allowedNames == null;
 // v0.46.0: ferramentas SOB DEMANDA — só entram quando a lista de ferramentas as cita (um aliado com o preset
 // "saude", "compras" ou "midia") ou quando o usuário as liga no config (ferramentasExtras). O chat comum não as
 // carrega: cada declaração custa tokens em todo pedido, e dado de saúde não entra numa conversa qualquer.
-const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, academiaTools, telefoneTools, jogoTools, reversaTools, protecaoTools, criadorTools, antivirusTools, xadrezTools, bibliaTools, automacaoTools, musicaTools, googleTools];
+const SOB_DEMANDA = [saudeTools, midiaTools, comprasTools, redesTools, computadorTools, desafioTools, futebolTools, academiaTools, telefoneTools, jogoTools, reversaTools, protecaoTools, criadorTools, antivirusTools, xadrezTools, bibliaTools, automacaoTools, musicaTools, estudoTools, googleTools, godotTools, securityTools, model3dTools, usbTools];
 const nomeSobDemanda = (nome) => SOB_DEMANDA.some((m) => m.declarations.some((d) => d.name === nome));
 // v0.51.0: ligadas só nesta execução do programa, como se estivessem no ferramentasExtras — o modo site liga o
 // "video" quando a pessoa manda um vídeo (ou um áudio, para a trilha) pela página: ali ela pediu para mexer num vídeo.
@@ -80,8 +87,10 @@ const nomeSobDemanda = (nome) => SOB_DEMANDA.some((m) => m.declarations.some((d)
 // v0.66.0: e o "futebol" e a "academia" pela página do modo treino (montam treinos e leem a carga e o progresso;
 // anotar no registro pergunta antes).
 // v0.67.0: e a "musica" pelo estúdio de música (compõe e mostra no estúdio; só grava arquivos novos em musicas/).
+// v0.87.0: e o "estudo" pela página do modo de estudo, pelo botão "Estudo" do chat e pelo /estudo do terminal (só
+// propõe cartões e quiz e monta o plano; não grava nada).
 // Só as desta lista (nunca câmera, saúde, redes, computador...) e nunca alargam a lista de ferramentas de um aliado.
-const LIGAVEIS_NA_SESSAO = Object.freeze(['video', 'design', 'xadrez', 'biblia', 'automacao', 'futebol', 'academia', 'musica']);
+const LIGAVEIS_NA_SESSAO = Object.freeze(['video', 'design', 'xadrez', 'biblia', 'automacao', 'futebol', 'academia', 'musica', 'estudo']);
 const extrasDaSessao = new Set();
 function ligarNaSessao(nome) {
   if (!LIGAVEIS_NA_SESSAO.includes(nome)) return false;
@@ -142,7 +151,81 @@ async function getAllDeclarations(allowedNames) {
 function normalizarArgs(args) {
   return args && typeof args === 'object' && !Array.isArray(args) ? args : {};
 }
-const CAMPOS_DE_CAMINHO = ['path', 'cwd', 'arquivo'];
+const CAMPOS_DE_CAMINHO = ['path', 'cwd', 'arquivo', 'pasta', 'destino'];
+
+// v0.90.0: um campo que a declaração diz ser texto ou número e veio como objeto, true/false (ou lista, num número)
+// não faz sentido em ferramenta nenhuma: a mensagem saía "ação desconhecida: [object Object]" ou o erro cru do Node
+// ("The "paths[0]" argument must be of type string"). Agora a ferramenta nem roda e a IA lê qual campo e o tipo certo.
+// Um número num campo de texto passa (a idade "12", um telefone sem aspas), uma lista também (os lances do xadrez), um
+// campo sim/não fica com a ferramenta (cada uma lê "sim" do jeito dela), e um campo "..._json" que veio como objeto
+// vira o JSON dele (a IA mandou a automação pronta em vez do texto).
+const TIPOS_SIMPLES = Object.freeze({ string: 'texto', number: 'um número', integer: 'um número inteiro', boolean: 'true ou false', array: 'uma lista' });
+let declaracoesNativas = null;
+function declaracaoNativa(nome) {
+  if (!declaracoesNativas) {
+    declaracoesNativas = new Map();
+    for (const m of [fileTools, multiEditTools, globTools, webTools, shellTools, searchTools, checkTools, todoTools, workflowTools,
+      skillLoader, subagent, adbTools, browserTools, imagemTools, segredosTools, printTools, ...SOB_DEMANDA]) {
+      for (const d of m.declarations) declaracoesNativas.set(d.name, d);
+    }
+  }
+  return declaracoesNativas.get(nome) || null;
+}
+// v0.92.0: o mesmo DENTRO de listas e objetos. Uma lista num campo de texto só passa com textos e números (os lances do
+// xadrez); com um objeto dentro, cada ferramenta fazia String() nele e a IA lia "[object Object]" ou o erro cru do V8
+// ("Cannot convert object to primitive value", de um {"toString":1}). Um item de uma lista de textos que veio como
+// objeto, um campo de texto dentro de um item (todos[0].content) e um objeto onde a declaração pede uma lista também.
+const tipoDeclarado = (p) => (p && typeof p.type === 'string' ? p.type.toLowerCase() : '');
+function valorComTipoErrado(campo, v, p, nivel) {
+  if (v === null || v === undefined || nivel > 8) return null;
+  const tipo = tipoDeclarado(p);
+  if (tipo === 'string' || tipo === 'number' || tipo === 'integer') {
+    if (typeof v === 'boolean') return { campo, tipo, veio: String(v) };
+    if (Array.isArray(v)) {
+      if (tipo !== 'string') return { campo, tipo, veio: 'uma lista' };
+      const dentro = v.find((x) => x !== null && typeof x === 'object');
+      return dentro === undefined ? null : { campo, tipo, veio: Array.isArray(dentro) ? 'uma lista com outra lista dentro' : 'uma lista com um objeto dentro' };
+    }
+    return typeof v === 'object' ? { campo, tipo, veio: 'um objeto' } : null;
+  }
+  if (tipo === 'array') {
+    if (!Array.isArray(v)) return typeof v === 'object' ? { campo, tipo, veio: 'um objeto' } : null;
+    if (!p.items || typeof p.items !== 'object') return null;
+    for (let i = 0; i < v.length && i < 1000; i++) {
+      const e = valorComTipoErrado(`${campo}[${i}]`, v[i], p.items, nivel + 1);
+      if (e) return e;
+    }
+    return null;
+  }
+  if (tipo === 'object' && typeof v === 'object' && !Array.isArray(v) && p.properties && typeof p.properties === 'object') {
+    for (const [k, sub] of Object.entries(p.properties)) {
+      if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
+      const e = valorComTipoErrado(`${campo}.${k}`, v[k], sub, nivel + 1);
+      if (e) return e;
+    }
+  }
+  return null;
+}
+
+/** O primeiro campo com o tipo errado ({ campo, tipo, veio }), ou null; `args` já normalizado (um objeto). */
+function campoComTipoErrado(nome, args) {
+  const d = declaracaoNativa(nome);
+  const props = d && d.parameters && d.parameters.properties;
+  if (!props || typeof props !== 'object') return null;
+  for (const [campo, p] of Object.entries(props)) {
+    if (!Object.prototype.hasOwnProperty.call(args, campo)) continue;
+    const v = args[campo];
+    const tipo = tipoDeclarado(p);
+    // um campo sim/não fica com a ferramenta (cada uma lê "sim" do jeito dela)
+    if (v === null || v === undefined || !Object.prototype.hasOwnProperty.call(TIPOS_SIMPLES, tipo) || tipo === 'boolean') continue;
+    if (tipo === 'string' && /_json$/.test(campo) && typeof v === 'object' && !Array.isArray(v)) {
+      try { args[campo] = JSON.stringify(v); continue; } catch { return { campo, tipo, veio: 'um objeto' }; }
+    }
+    const errado = valorComTipoErrado(campo, v, p, 0);
+    if (errado) return errado;
+  }
+  return null;
+}
 
 // v0.77.0: depois de gravar código, a IA fica sabendo das chaves que o texto NOVO lê do ambiente e ainda não estão no
 // cofre (só os nomes), para pedir com pedir_segredo sem depender de lembrar; e de um nome público com cara de segredo
@@ -257,8 +340,16 @@ async function execute(name, args, allowedNames) {
     return `Erro: os argumentos de ${name} vieram em JSON inválido e a ferramenta não rodou. Reenvie a chamada com um ` +
       `objeto JSON válido (aspas duplas, sem vírgula sobrando). Recebido: ${args.__argsInvalidos}`;
   }
+  const errado = campoComTipoErrado(name, args);
+  if (errado) {
+    return `Erro: "${errado.campo}" deve ser ${TIPOS_SIMPLES[errado.tipo]}, mas veio ${errado.veio}; a ferramenta ${name} não rodou. ` +
+      'Reenvie a chamada com o valor no tipo certo.';
+  }
   const comNulo = CAMPOS_DE_CAMINHO.find((c) => typeof args[c] === 'string' && args[c].includes('\0'));
   if (comNulo) return `Erro: "${comNulo}" tem um caractere nulo (\\0) — isso não é um caminho válido.`;
+  // v0.90.0: nem num comando (o sistema recusa e a mensagem era o código cru do Node, ERR_INVALID_ARG_VALUE)
+  const comandoComNulo = ['command', 'comando'].find((c) => typeof args[c] === 'string' && args[c].includes('\0'));
+  if (comandoComNulo) return `Erro: "${comandoComNulo}" tem um caractere nulo (\\0) — um comando não pode ter esse caractere.`;
   if (fileTools.declarations.some((d) => d.name === name)) return notaDeChaves(name, args, await fileTools.execute(name, args));
   if (multiEditTools.declarations.some((d) => d.name === name)) return notaDeChaves(name, args, await multiEditTools.execute(name, args));
   if (globTools.declarations.some((d) => d.name === name)) return globTools.execute(name, args);

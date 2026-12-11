@@ -24,7 +24,7 @@ const CHAT_RATE_WINDOW_MS = 60 * 1000;
 const TRUSTED_PROXY_DEFAULTS = Object.freeze(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 function parseHostHeader(raw) {
-  if (typeof raw !== 'string' || !raw || raw.length > 255 || /[\s\/@?#\\]/.test(raw)) return null;
+  if (typeof raw !== 'string' || !raw || raw.length > 255 || /[\s/@?#\\]/.test(raw)) return null;
   try {
     const parsed = new URL('http://' + raw);
     if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;

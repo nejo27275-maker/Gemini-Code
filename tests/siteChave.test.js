@@ -68,7 +68,12 @@ test('/api/historico diz se falta a chave (sem nunca mostrar a chave) e o padrã
 
 test('/api/chave: formato, chave recusada não salva, sem internet salva sem conferir, protegida recusa; nunca volta', async () => {
   let modo = 'ok';
-  const f = chavesFalsas({ validar: async () => { if (modo === 'recusa') throw Object.assign(new Error('x'), { recusada: true }); if (modo === 'offline') throw new Error('sem rede'); return true; } });
+  const f = chavesFalsas({ validar: async () => {
+    if (modo === 'recusa') throw Object.assign(new Error('x'), { recusada: true });
+    if (modo === 'motivo') throw Object.assign(new Error('x'), { recusada: true, motivo: 'A API do Gemini está desligada no projeto dessa chave. Ative...' });
+    if (modo === 'offline') throw new Error('sem rede');
+    return true;
+  } });
   const logs = [];
   const s = await subir({ chaves: f.api, log: (m) => logs.push(m) });
   assert.equal((await pedir(s.porta, '/api/chave', { chave: CHAVE }, { authorization: 'Bearer errado' })).status, 401);
@@ -80,6 +85,12 @@ test('/api/chave: formato, chave recusada não salva, sem internet salva sem con
   const recusada = await pedir(s.porta, '/api/chave', { chave: CHAVE });
   assert.equal(recusada.status, 400);
   assert.match(json(recusada).erro, /recusou essa chave/);
+  // v0.83.0: com o motivo do Google, a página mostra o motivo e o que fazer
+  modo = 'motivo';
+  const comMotivo = await pedir(s.porta, '/api/chave', { chave: CHAVE });
+  assert.equal(comMotivo.status, 400);
+  assert.equal(json(comMotivo).erro, 'o Gemini recusou essa chave. A API do Gemini está desligada no projeto dessa chave. Ative...');
+  modo = 'recusa';
   assert.deepEqual(f.salvas, []);
   modo = 'offline';
   const offline = await pedir(s.porta, '/api/chave', { chave: CHAVE });
@@ -87,6 +98,12 @@ test('/api/chave: formato, chave recusada não salva, sem internet salva sem con
   modo = 'ok';
   assert.deepEqual(json(await pedir(s.porta, '/api/chave', { chave: `${CHAVE}x` })), { ok: true, conferida: true });
   assert.deepEqual(f.salvas, [CHAVE, `${CHAVE}x`]);
+  // v0.84.0: a chave nova do Google ("AQ.", mais longa) passa pelo formato e vai conferir
+  const nova = ['AQ', '.Ab8RN6LxQw3rTy-_9z.', 'Qw3rTy-_9z'.repeat(20)].join('');
+  assert.ok(nova.length > 200);
+  assert.deepEqual(json(await pedir(s.porta, '/api/chave', { chave: nova })), { ok: true, conferida: true });
+  assert.equal(f.salvas.at(-1), nova);
+  f.salvas.pop();
   const tudo = JSON.stringify([offline.corpo, logs, json(await pedir(s.porta, '/api/historico', {}))]);
   assert.ok(!tudo.includes('AIzaSy'), 'a chave nunca volta para a página nem vai para o log');
   f.protegida = true;
@@ -114,6 +131,11 @@ test('chave de verdade (chavesPadrao): conferida pela lista de modelos, com a ch
   assert.equal(pedidos[0].init.redirect, 'error');
   status = 400;
   await assert.rejects(() => c.validar(CHAVE), (e) => e.recusada === true);
+  // v0.83.0: o motivo de verdade vem junto (a chave restrita a outras APIs), sem a chave e sem o IP
+  const corpoAntes = global.fetch;
+  global.fetch = async () => new Response(JSON.stringify({ error: { code: 403, status: 'PERMISSION_DENIED', message: `Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.ModelService.ListModels are blocked. ${CHAVE}`, details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_SERVICE_BLOCKED' }] } }), { status: 403 });
+  await assert.rejects(() => c.validar(CHAVE), (e) => e.recusada === true && /^A chave está restrita a outras APIs/.test(e.motivo) && !e.motivo.includes(CHAVE));
+  global.fetch = corpoAntes;
   status = 503;
   assert.equal(await c.validar(CHAVE), false, 'Google fora do ar: não deu para conferir');
   assert.equal(c.estado().configurada, false);

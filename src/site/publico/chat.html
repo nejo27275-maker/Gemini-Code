@@ -30,11 +30,11 @@
     <p id="conversas-vazio" class="conversas-vazio" hidden>As conversas ficam guardadas aqui.</p>
     <div class="lateral-rodape">
       <!-- as páginas do site (antes no topo; no celular não cabiam) -->
-      <a id="btn-dia" class="link-lateral" href="/dia" aria-label="Meu dia" title="Meu dia: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google">
+      <a id="btn-dia" class="link-lateral" href="/dia" data-so-celular aria-label="Meu dia" title="Meu dia: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>
         <span>Meu dia</span>
       </a>
-      <a id="btn-chaves" class="link-lateral" href="/chaves" aria-label="Chaves" title="Chaves: a do Gemini e o app do Google (depois de salvas, não aparecem mais)">
+      <a id="btn-chaves" class="link-lateral" href="/chaves" data-so-celular aria-label="Chaves" title="Chaves: a do Gemini e o app do Google (depois de salvas, não aparecem mais)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>
         <span>Chaves</span>
       </a>
@@ -46,6 +46,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6M12 2v4M8.5 9.5a3.5 3.5 0 1 1 7 0c0 1.5-1 2.5-1.8 3.5L15 18H9l1.3-5c-.8-1-1.8-2-1.8-3.5z"/><path d="M6.5 21h11M7.5 18h9"/></svg>
         <span>Xadrez</span>
       </a>
+      <a id="btn-pagina-estudo" class="link-lateral" href="/estudo" aria-label="Modo de estudo" title="Modo de estudo: cartões com revisão espaçada, quiz, foco (pomodoro) e um tutor que ensina passo a passo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5"/><path d="M22 9.5v5"/></svg>
+        <span>Estudo</span>
+      </a>
       <a id="btn-treino" class="link-lateral" href="/treino" aria-label="Modo treino" title="Modo treino: o treino no campo, com cronômetro, apito e voz, e a carga do time">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5l3-3M10 2.5h4M12 2.5v3.5M18.5 6.5l1.5-1.5"/></svg>
         <span>Treino</span>
@@ -54,17 +58,30 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
         <span>Música</span>
       </a>
-      <a id="btn-biblia" class="link-lateral" href="/biblia" aria-label="Bíblia" title="Bíblia: ler, ouvir, versículo do dia e plano de leitura">
+      <a id="btn-biblia" class="link-lateral" href="/biblia" data-so-celular aria-label="Bíblia" title="Bíblia: ler, ouvir, versículo do dia e plano de leitura">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15H7a2 2 0 0 1-2-2V5A1.5 1.5 0 0 1 6 3.5z"/><path d="M5 18a2 2 0 0 1 2-2h11.5M12 7v6M9.5 9.5h5"/></svg>
         <span>Bíblia</span>
       </a>
-      <a id="btn-automacoes" class="link-lateral" href="/automacoes" aria-label="Automações" title="Automações: o que o gemini-code faz sozinho, agora ou depois (nós ligados, como o n8n)">
+      <a id="btn-automacoes" class="link-lateral" href="/automacoes" data-so-celular aria-label="Automações" title="Automações: o que o gemini-code faz sozinho, agora ou depois (nós ligados, como o n8n)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="7" height="5" rx="1.5"/><rect x="14" y="15.5" width="7" height="5" rx="1.5"/><path d="M6.5 8.5v4a3 3 0 0 0 3 3h4.5"/></svg>
         <span>Automações</span>
       </a>
-      <a id="link-plugins" class="link-lateral" href="/plugins" title="Plugins: ligue as ferramentas extras (câmera, saúde, redes...), veja os conectores e as skills">
+      <a id="link-plugins" class="link-lateral" href="/plugins" data-so-celular title="Plugins: ligue as ferramentas extras (câmera, saúde, redes...), veja os conectores e as skills">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0z"/><path d="M12 16v5"/></svg>
         <span>Plugins</span>
+      </a>
+      <!-- v0.88.0: a versão web (sem o Termux) tem o app: criar site, a chave do Gemini com a senha do app e os ajustes -->
+      <a id="btn-criar-site" class="link-lateral" href="/web#site" data-so-web hidden aria-label="Criar site" title="Criar site: a IA faz um site de uma página, com a prévia, as mudanças e o download">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M10 13l-2.5 2.5L10 18M14 13l2.5 2.5L14 18"/></svg>
+        <span>Criar site</span>
+      </a>
+      <a id="btn-chave-web" class="link-lateral" href="/web#chave" data-so-web hidden aria-label="Chave e senha" title="Chave e senha: a sua chave do Gemini (cifrada neste navegador) e a senha do app">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>
+        <span>Chave e senha</span>
+      </a>
+      <a id="btn-ajustes-web" class="link-lateral" href="/web#ajustes" data-so-web hidden aria-label="Ajustes" title="Ajustes: a segurança da conversa, o Melhorar o pedido, o modo contínuo e os modelos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+        <span>Ajustes</span>
       </a>
     </div>
   </aside>
@@ -88,10 +105,57 @@
     <form method="dialog">
       <h2 id="dlg-segredo-titulo">Isso parece uma chave</h2>
       <ul id="segredo-lista" class="segredo-lista"></ul>
-      <p class="segredo-dica">A IA não precisa ver a chave. No cofre de segredos (cifrado, neste aparelho), ela recebe só o nome, e o código lê de <code>process.env</code>.</p>
+      <p class="segredo-dica" data-so-celular>A IA não precisa ver a chave. No cofre de segredos (cifrado, neste aparelho), ela recebe só o nome, e o código lê de <code>process.env</code>.</p>
+      <p class="segredo-dica" data-so-web hidden>A IA não precisa ver a chave, e ela ficaria guardada na conversa. Para usar a chave num projeto, guarde no cofre do gemini-code do celular (<code>gemini-code segredos guardar NOME</code>): lá a IA usa sem ver.</p>
       <div class="acoes-conversa">
-        <button class="botao botao-primario" value="guardar" type="submit">Guardar no cofre e mandar só o nome</button>
+        <button class="botao botao-primario" value="guardar" type="submit" data-so-celular>Guardar no cofre e mandar só o nome</button>
+        <button class="botao botao-primario" value="tirar" type="submit" data-so-web hidden>Tirar a chave e mandar</button>
         <button class="botao-sec" value="mandar" type="submit">Mandar com a chave mesmo assim</button>
+      </div>
+      <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Cancelar</button></div>
+    </form>
+  </dialog>
+  <!-- v0.87.0: o modo de estudo (o botão com o chapéu, na caixa de mensagem): o nível e a matéria -->
+  <dialog id="dlg-estudo" class="dlg-conversa" aria-labelledby="dlg-estudo-titulo">
+    <form method="dialog">
+      <h2 id="dlg-estudo-titulo">Modo de estudo</h2>
+      <p class="dlg-dica">A IA vira um tutor: explica passo a passo no seu nível, pergunta para ver se você entendeu e não entrega a resposta de cara. Ela também faz cartões de revisão e quizzes.</p>
+      <label class="campo-nome">Nível
+        <select id="estudo-nivel"></select>
+      </label>
+      <label class="campo-nome">Matéria (se quiser)
+        <input id="estudo-materia" type="text" maxlength="120" autocomplete="off" placeholder="ex.: Física, Inglês, Concurso do INSS">
+      </label>
+      <div class="acoes-conversa">
+        <button class="botao botao-primario" value="ligar" type="submit">Ligar o modo de estudo</button>
+      </div>
+      <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Cancelar</button></div>
+    </form>
+  </dialog>
+  <!-- v0.89.0: o Conselho (o botão com as pessoas, na caixa de mensagem): cinco conselheiros dizem se a ideia é boa -->
+  <dialog id="dlg-conselho" class="dlg-conversa dlg-conselho" aria-labelledby="dlg-conselho-titulo" aria-describedby="dlg-conselho-dica">
+    <form id="form-conselho" method="dialog">
+      <h2 id="dlg-conselho-titulo">Conselho: a ideia é boa de verdade?</h2>
+      <p id="dlg-conselho-dica" class="dlg-dica">Cinco conselheiros avaliam a sua ideia, cada um por um lado (quem usaria, quem faz, o dinheiro, os riscos e o cético) e sem ver o que os outros disseram. Depois o relator junta tudo numa nota e num veredito honesto, com o teste mais barato para conferir antes de gastar.</p>
+      <label class="campo-nome">A sua ideia
+        <textarea id="conselho-ideia" rows="5" maxlength="3000" autocomplete="off" placeholder="O que é, para quem e como funciona. Ex.: vender marmitas fit para quem trabalha no centro, com entrega de bicicleta."></textarea>
+      </label>
+      <!-- v0.90.0: "Avaliar de novo com as mudanças": as perguntas do veredito, cada uma com a sua resposta (opcional) -->
+      <fieldset id="conselho-perguntas" class="conselho-perguntas" hidden>
+        <legend>Perguntas do conselho (responda as que souber)</legend>
+      </fieldset>
+      <label class="campo-nome">Para que é
+        <select id="conselho-objetivo"></select>
+      </label>
+      <label class="campo-nome">O que você já tem (se quiser)
+        <input id="conselho-recursos" type="text" maxlength="300" autocomplete="off" placeholder="ex.: R$ 2 mil, um notebook, 10 horas por semana">
+      </label>
+      <label class="campo-nome">Para quem é (se quiser)
+        <input id="conselho-publico" type="text" maxlength="200" autocomplete="off" placeholder="ex.: mães que trabalham fora, no meu bairro">
+      </label>
+      <p id="conselho-erro" class="conselho-erro" role="alert" hidden></p>
+      <div class="acoes-conversa">
+        <button class="botao botao-primario" value="chamar" type="submit">Chamar o conselho</button>
       </div>
       <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Cancelar</button></div>
     </form>
@@ -113,11 +177,11 @@
       </div>
     </div>
     <div class="topo-acoes">
-    <a id="btn-modo-voz" class="botao-sec" href="/" aria-label="Modo voz" title="Modo voz: a esfera, para conversar sem as mãos (a mesma conversa)">
+    <a id="btn-modo-voz" class="botao-sec" href="/" data-so-celular aria-label="Modo voz" title="Modo voz: a esfera, para conversar sem as mãos (a mesma conversa)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>
       <span>Modo voz</span>
     </a>
-    <button id="btn-ate" class="botao-sec botao-ate" type="button" aria-pressed="false" aria-label="Modo até terminar" title="Modo até terminar: o agente continua sozinho até a tarefa estar feita (você ainda pode parar)">
+    <button id="btn-ate" class="botao-sec botao-ate" type="button" data-so-celular aria-pressed="false" aria-label="Modo até terminar" title="Modo até terminar: o agente continua sozinho até a tarefa estar feita (você ainda pode parar)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
       <span>Até terminar</span>
     </button>
@@ -135,7 +199,8 @@
   <main id="conversa" class="conversa">
     <section id="vazio" class="vazio" aria-labelledby="vazio-titulo">
       <h2 id="vazio-titulo">Como posso ajudar?</h2>
-      <p>Escreva o que você precisa, ou mande uma foto ou um vídeo pelo clipe para eu editar. Quando uma ação precisar da sua permissão, eu pergunto aqui mesmo.</p>
+      <p data-so-celular>Escreva o que você precisa, ou mande uma foto ou um vídeo pelo clipe para eu editar. Quando uma ação precisar da sua permissão, eu pergunto aqui mesmo.</p>
+      <p data-so-web hidden>Escreva o que você precisa: eu explico, escrevo, resumo, traduzo e ajudo a estudar. No menu (☰) ficam as conversas guardadas, o Estudo, o Xadrez, a Música, o Treino, o Design e o Criar site.</p>
       <div class="sugestoes">
         <button class="sugestao" type="button">O que você consegue fazer?</button>
         <button class="sugestao" type="button">Explique o projeto desta pasta</button>
@@ -149,13 +214,25 @@
   <footer class="rodape">
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <ul id="anexos" class="anexos" aria-label="Arquivos para mandar" hidden></ul>
+    <div id="estudo-faixa" class="estudo-faixa" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5"/><path d="M22 9.5v5"/></svg>
+      <span id="estudo-faixa-texto" class="estudo-faixa-texto">Modo de estudo</span>
+      <button id="btn-estudo-mudar" class="estudo-faixa-botao" type="button" aria-label="Mudar o nível e a matéria do modo de estudo">Mudar</button>
+      <button id="btn-estudo-desligar" class="estudo-faixa-botao" type="button" aria-label="Desligar o modo de estudo">Desligar</button>
+    </div>
     <form id="form" class="caixa" autocomplete="off">
       <input id="arquivo" type="file" accept="image/*,video/*,audio/*" multiple hidden>
-      <button id="btn-anexar" class="anexar" type="button" aria-label="Mandar foto, vídeo ou áudio" title="Mandar foto, vídeo ou áudio (ou arraste para a conversa)">
+      <button id="btn-anexar" class="anexar" type="button" data-so-celular aria-label="Mandar foto, vídeo ou áudio" title="Mandar foto, vídeo ou áudio (ou arraste para a conversa)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5 12.6 19.9a5.5 5.5 0 0 1-7.8-7.8l8.4-8.4a3.7 3.7 0 0 1 5.2 5.2l-8.4 8.4a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>
       </button>
       <button id="btn-melhorar" class="anexar melhorar" type="button" aria-pressed="true" aria-label="Melhorar o pedido" title="Melhorar o pedido: antes de ir para a IA, o seu pedido fica mais claro e completo (o seu original vai junto e sempre vale)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5"/></svg>
+      </button>
+      <button id="btn-estudo" class="anexar estudo" type="button" aria-pressed="false" aria-label="Modo de estudo" title="Modo de estudo: a IA vira um tutor que explica passo a passo, no seu nível, e confere se você entendeu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5"/><path d="M22 9.5v5"/></svg>
+      </button>
+      <button id="btn-conselho" class="anexar conselho" type="button" aria-haspopup="dialog" aria-label="Conselho" title="Conselho: cinco conselheiros dizem, com honestidade, se a sua ideia é boa de verdade (e o teste mais barato para conferir)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3"/><circle cx="5" cy="10" r="2.2"/><circle cx="19" cy="10" r="2.2"/><path d="M6.5 20v-1.5a5.5 5.5 0 0 1 11 0V20"/><path d="M1.5 19.5v-.8a3.6 3.6 0 0 1 4.6-3.4M22.5 19.5v-.8a3.6 3.6 0 0 0-4.6-3.4"/></svg>
       </button>
       <textarea id="texto" rows="1" maxlength="16000" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" enterkeyhint="send"></textarea>
       <button id="btn-mic" class="mic-chat" type="button" aria-pressed="false" aria-label="Falar a mensagem" title="Falar: dite a mensagem; quando você parar, ela vai, e a resposta vem falada" hidden>
@@ -166,12 +243,15 @@
         <svg class="icone-parar" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
       </button>
     </form>
-    <p class="dica">Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · o microfone dita · arraste ou cole uma foto para mandar</p>
+    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto para mandar</p>
+    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita</p>
   </footer>
   </div>
 </div>
 <script src="/comum.js"></script>
 <script src="/segredos-nucleo.js"></script>
+<script src="/estudo-nucleo.js"></script>
+<script src="/conselho-nucleo.js"></script>
 <script src="/chat.js"></script>
 </body>
 </html>

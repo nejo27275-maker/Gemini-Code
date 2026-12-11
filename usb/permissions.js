@@ -18,7 +18,7 @@ function read() {
     const data = JSON.parse(fs.readFileSync(STORE, 'utf8'));
     return { ...DENY_BY_DEFAULT, ...Object.fromEntries(SCOPES.map(scope => [scope, data[scope] === true])) };
   } catch (error) {
-    if (error.code !== 'ENOENT') throw new Error('Não foi possível ler as permissões; nenhuma alteração foi feita.');
+    if (error.code !== 'ENOENT') throw new Error('Não foi possível ler as permissões; nenhuma alteração foi feita.', { cause: error });
     return { ...DENY_BY_DEFAULT };
   }
 }

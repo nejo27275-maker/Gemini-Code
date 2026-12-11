@@ -5,6 +5,7 @@
 'use strict';
 
 const PROVEDORES = ['gemini', 'openai', 'ollama', 'llamacpp', 'code-ia', 'hybrid'];
+const MH = require('./modeloHydrogen');
 
 function urlValida(v) {
   if (typeof v !== 'string') return false;
@@ -31,7 +32,9 @@ const SETTERS = {
 /** @returns {string|null} texto para mostrar, ou null se `sub` não é daqui. */
 function aplicar(sub, args, saveConfig) {
   const a = Array.isArray(args) ? args : [];
-  if (SETTERS[sub]) {
+  // v0.92.0: só um comando DA tabela: "config toString x" vinha do Object, gravava "undefined": "x" no config.json e
+  // quebrava ("s.ok is not a function"); "config constructor" respondia "Uso: undefined"
+  if (typeof sub === 'string' && Object.prototype.hasOwnProperty.call(SETTERS, sub)) {
     const s = SETTERS[sub];
     if (!a[0] || (sub === 'set-llamacpp-path' && (a[0].includes('\0') || /[\r\n]/.test(a[0])))) return `Uso: ${s.uso}`;
     if (s.url && !urlValida(a[0])) return `Endereço inválido: "${a[0]}" (precisa começar com http:// ou https://).\nUso: ${s.uso}`;
@@ -56,11 +59,37 @@ function aplicar(sub, args, saveConfig) {
     return a[0] === 'on' ? 'Depois de cada edição, a sintaxe de .js, .json, .py e .sh é conferida (só análise, o código não roda).' : 'A conferência de sintaxe depois das edições foi desligada.';
   }
   // v0.52.0: o modelo de imagem (criar/editar imagem com IA) é separado do modelo do chat
+  // v0.94.0: "auto" (o padrão) usa o melhor Nano Banana que a chave enxerga (src/modelosDeMidia.js)
+  // v0.96.0: também pelo apelido (nb3, "nano banana 3", pro, 2.1, 2, lite...: src/site/publico/imagem-nucleo.js)
   if (sub === 'set-image-model') {
-    const nome = String(a[0] || '').trim();
-    if (!/^[a-z0-9][a-z0-9._-]{2,80}$/i.test(nome)) return 'Uso: gemini-code config set-image-model NOME   (ex.: gemini-2.5-flash-image; veja os seus com: gemini-code models)';
+    const escrito = a.filter((x) => typeof x === 'string').join(' ').trim();
+    const nome = require('./site/publico/imagem-nucleo').modeloDoApelido(escrito);
+    if (nome === 'auto') {
+      saveConfig({ imageModel: '' });
+      return 'Modelo de imagem: automático, o padrão (o Nano Banana 3 quando a sua chave tem; se não tiver, o melhor que ela tiver: Pro, 2.1, 2...). A confirmação de cada foto mostra qual vai.';
+    }
+    // um modelo de IMAGEM do Google: o nome sempre tem "image" ou "banana" (um modelo de chat, ou o de outra empresa,
+    // aqui só daria erro depois de perguntar)
+    if (!nome) return 'Uso: gemini-code config set-image-model auto|nb3|pro|2.1|2|lite|NOME   (um modelo de imagem do Google: o apelido ou o nome, como gemini-nano-banana-3 ou gemini-3-pro-image)';
     saveConfig({ imageModel: nome });
-    return `Modelo de imagem: ${nome} (vale para criar e editar imagem com IA).`;
+    const info = require('./modelosDeMidia').infoDaImagem(nome);
+    const padrao = info && info.id === 'gemini-nano-banana-3' ? ' É o padrão: o mesmo que "auto" escolhe quando a sua chave tem.' : ' O padrão é o Nano Banana 3: gemini-code config set-image-model auto.';
+    return `Modelo de imagem: ${nome}${info ? ` (${info.nome})` : ''} (vale para criar e editar imagem com IA).${padrao}`;
+  }
+  // v0.94.0: o tamanho e a qualidade da foto com IA (o modelo que não fizer o tamanho usa o maior que faz, com aviso)
+  if (sub === 'set-imagem-tamanho') {
+    const t = require('./modelosDeMidia').lerTamanho(a[0]);
+    if (!t) return 'Uso: gemini-code config set-imagem-tamanho 512|1K|2K|4K|8K|max   (8K só no Nano Banana 3; max = o maior que o modelo fizer)';
+    saveConfig({ imagemTamanho: t });
+    return `Tamanho da foto com IA: ${t === 'MAX' ? 'o maior que o modelo fizer (8K no Nano Banana 3, cerca de US$ 0,34 por foto)' : t}. A confirmação mostra o preço de cada foto.`;
+  }
+  if (sub === 'set-imagem-qualidade') {
+    const q = typeof a[0] === 'string' ? a[0].trim().toLowerCase().replace('á', 'a') : '';
+    if (!['rapida', 'normal', 'maxima'].includes(q)) return 'Uso: gemini-code config set-imagem-qualidade rapida|normal|maxima   (maxima: o modelo pensa mais na composição; demora mais)';
+    saveConfig({ imagemQualidade: q });
+    return q === 'maxima'
+      ? 'Qualidade da foto com IA: máxima (o modelo pensa mais antes de desenhar; 4K e 8K podem levar alguns minutos).'
+      : q === 'rapida' ? 'Qualidade da foto com IA: rápida (pensa o mínimo).' : 'Qualidade da foto com IA: normal (a do modelo).';
   }
   // v0.52.0: modo até terminar (src/agent.js): o agente continua sozinho até a tarefa estar feita
   if (sub === 'set-ate-terminar') {
@@ -172,6 +201,15 @@ function aplicar(sub, args, saveConfig) {
       ? 'Melhorar o pedido: ligado. Antes de ir para a IA, cada pedido fica mais claro e completo (a IA recebe o seu original junto, e ele sempre vale).'
       : 'Melhorar o pedido: desligado. Os pedidos vão como você escreveu.';
   }
+  // v0.84.0: o modo contínuo (src/gemini.js): quando o Gemini recusa por cota, sem capacidade ou um modelo que sumiu,
+  // o mesmo pedido continua em outro modelo da chave, com um aviso
+  if (sub === 'set-continuo') {
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-continuo on|off   (on: quando o Gemini recusa por cota ou fica sem capacidade, continua em outro modelo da sua chave — o padrão)';
+    saveConfig({ modoContinuo: a[0] === 'on' });
+    return a[0] === 'on'
+      ? 'Modo contínuo: ligado. Quando um modelo do Gemini recusa por cota (do dia ou do minuto), fica sem capacidade ou sai do ar, o mesmo pedido continua em outro modelo da sua chave, com um aviso. O modelo reserva (set-fallback-model) é o primeiro a ser tentado.'
+      : 'Modo contínuo: desligado. Uma recusa do Gemini para o pedido (só o modelo reserva, se houver, é tentado uma vez).';
+  }
   if (sub === 'set-fallback-model') {
     saveConfig({ fallbackModel: a[0] || '' });
     return a[0] ? `Modelo reserva definido: ${a[0]}` : 'Modelo reserva desligado.';
@@ -238,4 +276,27 @@ function aplicar(sub, args, saveConfig) {
   return null;
 }
 
-module.exports = { aplicar, urlValida, PROVEDORES };
+/**
+ * Setter assíncrono do modelo de texto. Só resolve apelidos Hydrogen se a consulta à lista da chave concluiu;
+ * sem modelo ou sem rede, não grava um nome presumido e preserva a configuração existente.
+ */
+async function aplicarSetModel(args, saveConfig, { resolverModeloHydrogen } = {}) {
+  const a = Array.isArray(args) ? args : [];
+  const escrito = a.join(' ').trim();
+  if (!MH.ehApelidoHydrogen(escrito)) return aplicar('set-model', a, saveConfig);
+  if (typeof resolverModeloHydrogen !== 'function') {
+    return 'Não consegui consultar os modelos da sua chave agora; nenhuma configuração foi alterada.';
+  }
+  let resolvido;
+  try { resolvido = await resolverModeloHydrogen(); } catch { resolvido = null; }
+  if (!resolvido || !resolvido.consultaOk) {
+    return 'Não consegui consultar os modelos da sua chave agora; nenhuma configuração foi alterada.';
+  }
+  if (!resolvido.modelo) {
+    return 'sua chave ainda não enxerga o Gemini 4 Hydrogen. Mantive o modelo atual.';
+  }
+  saveConfig({ model: resolvido.modelo });
+  return `Modelo principal definido: Gemini 4 Hydrogen (${resolvido.modelo}).`;
+}
+
+module.exports = { aplicar, aplicarSetModel, urlValida, PROVEDORES };

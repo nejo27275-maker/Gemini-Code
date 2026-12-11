@@ -52,7 +52,7 @@ function lerCombinacao(combo) {
 
 // Linux (xdotool) usa keysyms do X
 const XKEY = { enter: 'Return', tab: 'Tab', esc: 'Escape', space: 'space', backspace: 'BackSpace', delete: 'Delete', up: 'Up', down: 'Down', left: 'Left', right: 'Right', home: 'Home', end: 'End', pageup: 'Prior', pagedown: 'Next', print: 'Print', ctrl: 'ctrl', alt: 'alt', shift: 'shift', super: 'super', cmd: 'super' };
-const xkey = (t) => XKEY[t] || (/^f\d+$/.test(t) ? t.toUpperCase() : t);
+const xkey = (t) => (Object.prototype.hasOwnProperty.call(XKEY, t) ? XKEY[t] : (/^f\d+$/.test(t) ? t.toUpperCase() : t));
 
 // macOS: key codes (teclas sem letra) e os modificadores do AppleScript
 const MAC_CODIGO = { enter: 36, tab: 48, esc: 53, space: 49, backspace: 51, delete: 117, up: 126, down: 125, left: 123, right: 124, home: 115, end: 119, pageup: 116, pagedown: 121, f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111 };

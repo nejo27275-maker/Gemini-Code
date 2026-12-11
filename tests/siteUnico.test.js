@@ -113,7 +113,7 @@ test('troca de aliado: só um que existe, nunca no meio de uma resposta, e um al
   await conversa;
   assert.equal((await pedir(s.porta, '/api/aliado', { nome: 'treinador' })).status, 200);
   // sem a chave da sessão, nada
-  assert.equal((await pedir(s.porta, '/api/aliado', { nome: null }, { token: 'outra-chave-qualquer-123456' })).status, 401);
+  assert.equal((await pedir(s.porta, '/api/aliado', { nome: null }, { token: 'outra-chave-errada-123456' })).status, 401);
 });
 
 test('sem a troca ligada (servidor antigo, testes): /api/aliado responde que não existe e o histórico não lista aliados', async () => {
@@ -401,7 +401,7 @@ test('/api/ouvir: só o texto volta (limpo), um por vez, nunca no meio de uma re
   soltar();
   await conversa;
   // sem a chave da sessão, nada
-  assert.equal((await pedir(s.porta, '/api/ouvir', {}, { token: 'outra-chave-qualquer-123456' })).status, 401);
+  assert.equal((await pedir(s.porta, '/api/ouvir', {}, { token: 'outra-chave-errada-123456' })).status, 401);
   assert.equal(f.chamadas, chamadas, 'nem o 409 nem o 401 chegaram a ouvir');
 });
 

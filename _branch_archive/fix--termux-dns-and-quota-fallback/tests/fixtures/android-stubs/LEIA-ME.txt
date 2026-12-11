@@ -1,2 +1,0 @@
-Stubs mínimos da API do Android (só as assinaturas que o app/android usa, iguais às do android.jar), para o teste
-tests/design.test.js compilar o código Java do lançador com o javac, sem o Android SDK. Não vão para o APK.

@@ -97,12 +97,14 @@ test('ferramenta: IA pergunta antes (cota); sem IA e descrever não perguntam; r
     imagem: () => ({
       ...im,
       acharMagick: () => null,
+      // v0.94.0: o plano (modelo, tamanho, preço) vem antes da pergunta; aqui, sem ler a lista do Google
+      planejar: async () => ({ ...require('../src/modelosDeMidia').planoDaImagem('gemini-nano-banana-3', { tamanho: '2K' }), reservas: [] }),
       gerar: async (p) => { chamadas.push(['gerar', p]); return { arquivo: path.join(PROJ, 'nova.png'), modo: 'ia' }; },
       descrever: async () => 'uma imagem',
     }),
   });
   assert.equal(await imagemTools.execute('imagem', { acao: 'gerar', prompt: 'um gato' }), 'Cancelado pelo usuário.');
-  assert.match(perguntas[0], /Gerar uma imagem com IA: "um gato" \(usa a cota da sua chave\)/);
+  assert.match(perguntas[0], /Gerar uma imagem com IA: "um gato"\n {2}Nano Banana 3, 2K — cerca de US\$ 0,05 no plano pago\.\n {2}Usa a cota da sua chave\. Confirma\? \(s\/n\/sempre\) $/);
   assert.equal(chamadas.length, 0);
   respostas = ['s'];
   assert.match(await imagemTools.execute('imagem', { acao: 'gerar', prompt: 'um gato' }), /^Imagem criada \(com IA\): nova\.png$/);

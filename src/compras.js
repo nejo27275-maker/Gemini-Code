@@ -52,8 +52,11 @@ function textoCurto(v, max) {
 }
 
 function lerValor(v) {
-  const n = Number(String(v ?? '').replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
-  if (!(n > 0 && n < 100000)) throw new Error(`Valor inválido: "${v}" (use 25,90).`);
+  // v0.92.0: sem valor, a frase diz o que falta (era 'Valor inválido: "undefined"'); só texto ou número
+  const t = typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
+  if (!t.trim()) throw new Error('Informe o valor (ex.: 25,90).');
+  const n = Number(t.replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+  if (!(n > 0 && n < 100000)) throw new Error(`Valor inválido: "${textoCurto(t, 30)}" (use 25,90).`);
   return Math.round(n * 100) / 100;
 }
 

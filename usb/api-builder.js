@@ -41,7 +41,7 @@ function buildApi(targetDir, requireAccess = permissions.requirePermission) {
   try {
     fs.mkdirSync(destination, { mode: 0o700 });
   } catch (error) {
-    if (error.code === 'EEXIST') throw new Error('A pasta de destino já existe; nenhum arquivo foi sobrescrito.');
+    if (error.code === 'EEXIST') throw new Error('A pasta de destino já existe; nenhum arquivo foi sobrescrito.', { cause: error });
     throw error;
   }
   try {

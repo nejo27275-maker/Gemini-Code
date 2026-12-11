@@ -9,7 +9,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const RESERVADOS = new Set(['help', 'imagem', 'foto', 'clear', 'model', 'codeia', 'ensinar', 'ensinados', 'esquecer', 'local', 'cloud', 'auto', 'save', 'session', 'ciencia', 'agenda', 'projetos', 'compact', 'commands', 'todo', 'tarefas', 'rewind', 'snapshots', 'hooks', 'plano', 'aprovar', 'custo', 'passo', 'workflows']);
+// os comandos do próprio chat: um .md com um destes nomes nunca rodaria (o do chat vem antes), então nem aparece no /commands
+// (v0.90.0: também os mais novos, de /nova a /conselho)
+const RESERVADOS = new Set(['help', 'imagem', 'foto', 'clear', 'model', 'codeia', 'ensinar', 'ensinados', 'esquecer', 'local', 'cloud', 'auto', 'save', 'session', 'ciencia', 'agenda', 'projetos', 'compact', 'commands', 'todo', 'tarefas', 'rewind', 'snapshots', 'hooks', 'plano', 'aprovar', 'custo', 'passo', 'workflows',
+  'ajuda', 'nova', 'ate-terminar', 'ultra', 'melhorar', 'estudo', 'conselho', 'aliados', 'aliado', 'memoria']);
 const TAM_MAX = 20 * 1024;
 
 function lerDir(dir) {
@@ -43,7 +46,7 @@ function lerDir(dir) {
 function carregar({ cwd = process.cwd(), home } = {}) {
   const todos = new Map();
   if (home) for (const [k, v] of lerDir(path.join(home, 'commands'))) todos.set(k, { ...v, origem: 'global' });
-  // v0.41.0: comandos do projeto só se o usuário não negou confiança nele (src/trust.js).
+  // Comandos do projeto só entram após confiança explícita (src/trust.js).
   if (require('./trust').projetoLiberado(cwd)) {
     for (const [k, v] of lerDir(path.join(cwd, '.gemini-code', 'commands'))) todos.set(k, { ...v, origem: 'projeto' });
   }

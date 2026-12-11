@@ -132,7 +132,9 @@ async function chatWithTools(args) {
       ? { provider: 'llamacpp', model: cfg.llamaCppModel || 'local-model' }
       : n.temChave ? { provider: n.provider, model: n.model } : null;
     if (!outro) throw err;
-    console.error(`[router] ${escolha.provider} indisponível (${String(err.message).split('\n')[0]}). Usando ${outro.provider}:${outro.model}.`);
+    // v0.84.0: o aviso vai para onde o modo contínuo avisa (a tela ou a página); sem quem mostre, o terminal
+    const aviso = `${escolha.provider} indisponível (${String(err.message).split('\n')[0].slice(0, 200)}). Continuando com ${outro.provider}:${outro.model}.`;
+    if (typeof args.onAviso === 'function') { try { args.onAviso(aviso); } catch { /* quem mostra não derruba a troca */ } } else console.error(`[router] ${aviso}`);
     return chamar(outro, chamadaArgs);
   }
 }

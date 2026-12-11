@@ -143,6 +143,9 @@ const PERMISSOES_SENSIVEIS = {
   DISABLE_KEYGUARD: 'desligar o bloqueio de tela', BLUETOOTH_CONNECT: 'conectar a aparelhos Bluetooth', NFC: 'usar o NFC',
 };
 const TIPOS_DE_COMPONENTE = { activity: 'tela', 'activity-alias': 'tela (atalho)', service: 'serviço', receiver: 'receptor', provider: 'provedor de dados' };
+// v0.92.0: os nomes vêm do arquivo: só as chaves da própria tabela (um elemento <constructor> virava um componente, e uma
+// permissão "x.toString" uma permissão sensível, com o código da função herdada no resumo)
+const daTabela = (tabela, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(tabela, k);
 
 /** O resumo do manifesto a partir dos elementos do XML binário. Puro. */
 function resumirManifesto({ elementos }) {
@@ -171,10 +174,10 @@ function resumirManifesto({ elementos }) {
     } : null,
     componentes: [], principal: '',
   };
-  r.sensiveis = r.permissoes.map((p) => [p, PERMISSOES_SENSIVEIS[p.split('.').pop()]]).filter((x) => x[1]).map(([nome, oQue]) => ({ nome, oQue }));
+  r.sensiveis = r.permissoes.map((p) => [p, daTabela(PERMISSOES_SENSIVEIS, p.split('.').pop()) ? PERMISSOES_SENSIVEIS[p.split('.').pop()] : '']).filter((x) => x[1]).map(([nome, oQue]) => ({ nome, oQue }));
   if (!app) return r;
   for (const { e, k } of filhosDe(iApp)) {
-    if (!TIPOS_DE_COMPONENTE[e.nome]) continue;
+    if (!daTabela(TIPOS_DE_COMPONENTE, e.nome)) continue;
     const filtros = filhosDe(k).filter((o) => o.e.nome === 'intent-filter');
     const acoes = [];
     const categorias = [];

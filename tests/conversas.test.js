@@ -30,7 +30,7 @@ const nova = (o = {}) => C.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 's
 // ---------------------------------------------------------------------------
 test('título: a primeira mensagem, cortada numa palavra, sem controles; vazio vira "Conversa"', () => {
   assert.equal(C.tituloDe('Oi'), 'Oi');
-  assert.equal(C.tituloDe('  Me ajude‮ a planejar   uma viagem\n'), 'Me ajude a planejar uma viagem');
+  assert.equal(C.tituloDe('  Me ajude\u202e a planejar   uma viagem\n'), 'Me ajude a planejar uma viagem');
   const longo = C.tituloDe('Quero montar um plano de estudos para o ENEM com matemática, redação e ciências da natureza');
   assert.ok(longo.endsWith('…') && longo.length <= 61, longo);
   assert.doesNotMatch(longo, / …$/);
@@ -57,7 +57,7 @@ test('guardar, listar (fixadas primeiro, depois a mais recente), buscar sem acen
   assert.deepEqual(s.listar({ busca: 'futebol' }).map((e) => e.id), [b.id]);
   assert.deepEqual(s.listar({ busca: 'xadrez' }), []);
   // renomear (limpo; vazio recusado), fixar (vai para o topo)
-  assert.equal(s.renomear(b.id, '  Treinos‮ do sub-11 ').titulo, 'Treinos do sub-11');
+  assert.equal(s.renomear(b.id, '  Treinos\u202e do sub-11 ').titulo, 'Treinos do sub-11');
   assert.throws(() => s.renomear(b.id, '   '), /não pode ficar vazio/);
   assert.equal(s.fixar(b.id).fixada, true);
   assert.deepEqual(s.listar().map((e) => e.id), [b.id, a.id], 'a fixada primeiro');
@@ -74,6 +74,39 @@ test('guardar, listar (fixadas primeiro, depois a mais recente), buscar sem acen
   const arq = path.join(s.pasta(), `${b.id}.json`);
   assert.equal(fs.statSync(arq).mode & 0o777, 0o600);
   assert.equal(fs.statSync(path.join(s.pasta(), 'indice.json')).mode & 0o777, 0o600);
+});
+
+test('a memória do último veredito do conselho (v0.91.0): guardada com a conversa, conferida, e fica ao continuar, renomear e fixar', () => {
+  const Cn = require('../src/site/publico/conselho-nucleo');
+  const s = nova();
+  const ideia = 'Um aplicativo que avisa quando o ônibus está chegando no ponto.';
+  const md = '## 👥 Conselho: 🟡 Vale, com mudanças\n\n**Nota do conselho: 7 de 10**';
+  const memoria = { nota: 7, veredito: 'vale-com-mudancas', md, objetivo: 'outro', ideia, pedido: Cn.validarPedido(null), mudancas: ['começar por uma linha'], perguntas: ['onde?'] };
+  const h = [fala(`Conselho: ${ideia}`), resposta(md)];
+  const e = s.salvar(null, { historico: h, titulo: 'Conselho', conselho: memoria });
+  assert.deepEqual(s.abrir(e.id).conselho, Cn.lerMemoria(memoria), 'guardada já conferida');
+  // continuar sem dizer nada do conselho: a memória fica
+  s.salvar(e.id, { historico: [...h, fala('e agora?'), resposta('teste primeiro')] });
+  assert.deepEqual(s.abrir(e.id).conselho, Cn.lerMemoria(memoria));
+  // renomear e fixar não mexem nela
+  s.renomear(e.id, 'Ônibus');
+  s.fixar(e.id);
+  assert.deepEqual(s.abrir(e.id).conselho, Cn.lerMemoria(memoria));
+  // null tira; uma memória estragada não é guardada (e a que estava sai: o código mandou trocar)
+  s.salvar(e.id, { historico: h, conselho: null });
+  assert.equal(s.abrir(e.id).conselho, undefined);
+  s.salvar(e.id, { historico: h, conselho: memoria });
+  s.salvar(e.id, { historico: h, conselho: { ...memoria, nota: 99 } });
+  assert.equal(s.abrir(e.id).conselho, undefined, 'a nota fora de 0 a 10 não entra');
+  for (const ruim of ['texto', [], { ...memoria, objetivo: 'negocio' }, { ...memoria, md: '' }]) {
+    const x = s.salvar(null, { historico: h, titulo: 'x', conselho: ruim });
+    assert.equal(s.abrir(x.id).conselho, undefined, JSON.stringify(ruim).slice(0, 60));
+  }
+  // o arquivo da conversa não guarda nada além dos campos conferidos
+  const outra = s.salvar(null, { historico: h, titulo: 'y', conselho: { ...memoria, extra: 'fora', mudancas: ['a\u202e', 'b'] } });
+  const lida = s.abrir(outra.id).conselho;
+  assert.equal(lida.extra, undefined);
+  assert.deepEqual(lida.mudancas, ['a', 'b']);
 });
 
 test('o índice estragado ou apagado é refeito dos arquivos; um arquivo ruim fica de fora', () => {
@@ -118,6 +151,58 @@ test('o limite de conversas: as mais antigas não fixadas saem (a fixada fica)',
   const ficaram = s.listar().map((e) => e.titulo);
   assert.deepEqual(ficaram, ['c0', 'c3', 'c2'], 'a c1 (a mais antiga não fixada) saiu');
   assert.equal(fs.existsSync(path.join(s.pasta(), `${ids[1]}.json`)), false);
+});
+
+test('a exibição e o Markdown (v0.96.0): a imagem que uma ferramenta trouxe vai para a resposta do agente, sem repetir e no máximo 20, e o exportado diz só o nome', () => {
+  const N = require('../src/site/publico/conversas-nucleo');
+  const chamada = (id) => ({ role: 'model', parts: [{ functionCall: { name: 'criar_imagem', args: { descricao: 'um gato' }, id } }] });
+  const retorno = (id, ...midias) => ({ role: 'user', parts: midias.map((m) => ({ functionResponse: { name: 'criar_imagem', response: { resultado: 'ok' }, id }, ...(m ? { midia: m } : {}) })) });
+  const img = (n) => ({ id: `img${n}`, nome: `imagem-${n}.png` });
+  const midiaDe = (p) => (p.midia ? { id: p.midia.id, nome: p.midia.nome, midia: 'imagem' } : null);
+  const h = [
+    retorno('antes', img(0)), // um resultado sem uma resposta do agente antes dele: não vai para ninguém
+    fala('faz um gato'),
+    { role: 'model', parts: [{ text: 'Vou criar.' }, { functionCall: { name: 'criar_imagem', args: {}, id: 'c1' } }] },
+    retorno('c1', img(1), img(1), null), // a mesma imagem duas vezes e uma parte sem imagem
+    chamada('c2'),
+    retorno('c2', img(2)),
+    resposta('Pronto.'),
+    fala('obrigado'),
+    resposta('De nada!'),
+  ];
+  assert.deepEqual(N.paraExibicao(h), [
+    { quem: 'voce', texto: 'faz um gato' },
+    { quem: 'agente', texto: 'Vou criar.\n\nPronto.', ferramentas: ['criar_imagem'] },
+    { quem: 'voce', texto: 'obrigado' },
+    { quem: 'agente', texto: 'De nada!' },
+  ], 'sem midiaDe: nenhuma imagem (como antes)');
+  const com = N.paraExibicao(h, { midiaDe });
+  assert.equal(com.length, 4);
+  assert.deepEqual(com[1].midias, [{ id: 'img1', nome: 'imagem-1.png', midia: 'imagem' }, { id: 'img2', nome: 'imagem-2.png', midia: 'imagem' }], 'as duas, cada uma uma vez, na ordem');
+  assert.equal('midias' in com[3], false, 'a resposta seguinte não herda as imagens');
+  assert.equal('midias' in N.paraExibicao(h, { midiaDe: 'não é uma função' })[1], false);
+
+  // no máximo 20 por resposta: as primeiras ficam
+  const muitas = [fala('faz 25'), chamada('m'), retorno('m', ...Array.from({ length: 25 }, (_, i) => img(100 + i))), resposta('Feito.')];
+  assert.equal(N.MAX_MIDIAS_POR_RESPOSTA, 20);
+  assert.deepEqual(N.paraExibicao(muitas, { midiaDe })[1].midias.map((x) => x.id), Array.from({ length: 20 }, (_, i) => `img${100 + i}`));
+
+  // o que o midiaDe devolver sem um id de texto fica de fora (nunca quebra a lista)
+  for (const e of [null, 'img9', 7, { id: 7 }, { id: ['img9'] }, { nome: 'x.png' }]) {
+    const r = N.paraExibicao([fala('x'), chamada('e'), retorno('e', img(9)), resposta('ok')], { midiaDe: () => e })[1];
+    assert.equal('midias' in r, false, `midiaDe devolveu ${e === null ? 'null' : typeof e}`);
+  }
+
+  // o Markdown exportado: uma linha "(imagem: nome)" por imagem, o nome numa linha só, sem o id nem os bytes
+  const md = N.paraMarkdown({ titulo: 'Gato', criadaEm: Date.UTC(2026, 11, 10, 12), aliado: null }, [
+    { quem: 'voce', texto: 'faz um gato' },
+    { quem: 'agente', texto: 'Pronto.', midias: [img(1), { id: 'img2', nome: 'foto\nnova\u0085.png' }, { id: 'img3', nome: '' }, null] },
+    { quem: 'agente', texto: '', midias: [img(4)] },
+    { quem: 'agente', texto: '' },
+  ]);
+  assert.match(md, /## Gemini Code\n\nPronto\.\n\n\(imagem: imagem-1\.png\)\n\n\(imagem: foto nova\.png\)\n\n## Gemini Code\n\n\(imagem: imagem-4\.png\)\n\n## Gemini Code\n\n\(usou ferramentas\)\n$/);
+  assert.doesNotMatch(md, /img[0-9]/, 'o id interno não vai');
+  assert.equal(C.paraMarkdown, N.paraMarkdown, 'o armazenamento exporta com o mesmo');
 });
 
 test('a pasta: protegida (o modelo não grava) e secreta (não lê); um link no lugar dela é recusado', () => {
@@ -338,11 +423,12 @@ test('plugins: o catálogo cobre cada ferramenta sob demanda uma vez; ligar entr
 
 test('plugins: os conectores só com nome e tipo (nada do comando, das variáveis ou do endereço) e as skills', () => {
   const P = require('../src/plugins');
-  const c = P.conectores({ loadMcpServers: () => ({ drive: { command: 'node', args: ['servidor-secreto.js'], env: { TOKEN: 'abc123' } }, clima: { url: 'https://usuario:senha@exemplo.com/mcp', disabled: true }, 'nome‮': {} }) });
-  assert.deepEqual(c, [{ nome: 'drive', tipo: 'no aparelho', ligado: true }, { nome: 'clima', tipo: 'na rede', ligado: false }, { nome: 'nome', tipo: 'no aparelho', ligado: true }]);
+  // v0.92.0: "desativado" \u00e9 o campo que "mcp off" grava e o cliente MCP respeita ("disabled" o cliente ignora: o servidor sobe)
+  const c = P.conectores({ loadMcpServers: () => ({ drive: { command: 'node', args: ['servidor-secreto.js'], env: { TOKEN: 'abc123' } }, clima: { url: 'https://usuario:senha@exemplo.com/mcp', desativado: true }, 'nome\u202e': {}, outro: { command: 'x', disabled: true } }) });
+  assert.deepEqual(c, [{ nome: 'drive', tipo: 'no aparelho', ligado: true }, { nome: 'clima', tipo: 'na rede', ligado: false }, { nome: 'nome', tipo: 'no aparelho', ligado: true }, { nome: 'outro', tipo: 'no aparelho', ligado: true }]);
   assert.doesNotMatch(JSON.stringify(c), /abc123|segredo|senha|node/);
   assert.deepEqual(P.conectores({ loadMcpServers: () => { throw new Error('ilegível'); } }), []);
-  assert.deepEqual(P.skills({ listSkills: () => [{ name: 'receitas', description: 'Como escrever‮ receitas', path: '/x' }] }), [{ nome: 'receitas', descricao: 'Como escrever receitas' }]);
+  assert.deepEqual(P.skills({ listSkills: () => [{ name: 'receitas', description: 'Como escrever\u202e receitas', path: '/x' }] }), [{ nome: 'receitas', descricao: 'Como escrever receitas' }]);
 });
 
 test('plugins no site: a lista, ligar (o sensível só com o "sim"), nunca no meio de uma resposta', async (t) => {

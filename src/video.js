@@ -1,5 +1,5 @@
 // src/video.js (v0.46.0) — criar e melhorar vídeos
-//   gerar      descrição -> vídeo com IA (Veo, src/tools/mediaTools.js; exige acesso liberado na conta)
+//   gerar      descrição -> vídeo com IA (Gemini Omni Flash desde a v0.84.0, src/tools/mediaTools.js; exige acesso liberado na conta)
 //   melhorar   vídeo -> menos ruído, mais nitidez e cor (e, se pedir, estabilizado) — ffmpeg, local, sem custo
 //   slideshow  fotos (+ música opcional) -> vídeo 1280x720 — ffmpeg, local
 // Entradas com prefixo "file:" e -protocol_whitelist file: o ffmpeg não sai buscando endereço de rede escondido
@@ -124,16 +124,41 @@ async function slideshow(fotos, { segundos = 3, musica, saida, cwd = process.cwd
   return { arquivo: destino, fotos: lista.length, segundos: seg, ...(convertidas ? { coresConvertidas: convertidas } : {}) };
 }
 
-/** Vídeo com IA (Veo). Exige o modelo liberado na conta; pode ter custo. */
-async function gerar(prompt, { pasta = 'videos', cwd = process.cwd(), makeVideo = (p, d) => require('./tools/mediaTools').makeVideo(p, d) } = {}) {
-  const p = String(prompt || '').trim();
+/**
+ * Vídeo com IA (Gemini Omni Flash, src/tools/mediaTools.js). Exige o modelo liberado na conta (plano pago); tem custo.
+ * v0.94.0: `resolucao` (360p, 720p, 1080p, 4k), `segundos` (3 a 15) e `proporcao` ('16:9' ou '9:16'); sempre um
+ * arquivo novo na pasta (video.mp4, video-2.mp4...).
+ */
+async function gerar(prompt, {
+  pasta = 'videos', cwd = process.cwd(), resolucao, segundos, proporcao, signal,
+  makeVideo = (p, d, o) => require('./tools/mediaTools').makeVideo(p, d, o),
+} = {}) {
+  const p = typeof prompt === 'string' ? prompt.trim() : '';
   if (!p) throw new Error('descreva o vídeo que você quer.');
   const dir = path.resolve(cwd, pasta);
-  const r = await makeVideo(p, dir);
-  return { arquivo: r.outPath };
+  const opcoes = {};
+  if (resolucao) opcoes.resolution = resolucao;
+  if (proporcao) opcoes.aspectRatio = proporcao;
+  if (segundos !== undefined && segundos !== null && segundos !== '') opcoes.segundos = segundos;
+  if (signal) opcoes.signal = signal;
+  const r = await makeVideo(p, dir, opcoes);
+  return { arquivo: r.outPath, segundos: r.segundos, resolucao: r.resolution, modelo: r.model };
+}
+
+/**
+ * v0.95.0: baixa de novo um vídeo com IA que o Google já fez (e cobrou), pelo número do pedido ("v1_..."), sem gerar
+ * nada (src/tools/mediaTools.js recuperarVideo). Sempre um arquivo novo: video-recuperado.mp4, -2, -3...
+ */
+async function recuperar(id, {
+  pasta = 'videos', cwd = process.cwd(), signal,
+  recuperarVideo = (i, d, o) => require('./tools/mediaTools').recuperarVideo(i, d, o),
+} = {}) {
+  const dir = path.resolve(cwd, pasta);
+  const r = await recuperarVideo(typeof id === 'string' ? id.trim() : '', dir, signal ? { signal } : {});
+  return { arquivo: r.outPath, id: r.interactionId, modelo: r.model };
 }
 
 module.exports = {
-  VIDEOS, FOTOS, AUDIOS, SEM_FFMPEG, acharFfmpeg, filtrosMelhorar, listaConcat, melhorar, slideshow, gerar, destinoVideo,
+  VIDEOS, FOTOS, AUDIOS, SEM_FFMPEG, acharFfmpeg, filtrosMelhorar, listaConcat, melhorar, slideshow, gerar, recuperar, destinoVideo,
   conferirEntrada, rodar, entrada,
 };

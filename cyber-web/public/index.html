@@ -117,7 +117,7 @@
         <label>Categoria<select name="category"><option value="child_safety_review">Proteção de menores</option><option value="phishing">Phishing</option><option value="malware_report">Possível malware</option><option value="fraud">Fraude ou golpe</option><option value="harassment">Assédio online</option><option value="other">Outro</option></select></label>
         <label>Motivo e contexto<textarea name="reason" minlength="20" maxlength="1200" required placeholder="Descreva o que precisa ser investigado e por quê..."></textarea></label>
         <div class="evidence-head"><label>Evidência pública (opcional)</label><span>HTTPS apenas</span></div>
-        <div class="evidence-row"><input name="evidenceLabel" placeholder="O que esta fonte demonstra"><input name="evidenceUrl" placeholder="https://fonte-confiavel.example"></div>
+        <div class="evidence-row"><input name="evidenceLabel" maxlength="120" placeholder="O que esta fonte demonstra"><input name="evidenceUrl" maxlength="500" placeholder="https://fonte-confiavel.example"></div>
         <button type="submit">Adicionar à fila <span>↗</span></button><p class="form-msg" id="formMsg" role="status"></p>
       </form>
     </div>

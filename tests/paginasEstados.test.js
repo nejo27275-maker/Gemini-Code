@@ -2,6 +2,7 @@
 // v0.80.0: a auditoria (tests/auditoriaPagina.js) em estados que só aparecem depois de mexer na página, num Chrome/Chromium
 // de verdade, no celular e no computador, nos temas claro e escuro, e o teclado em todas as páginas:
 //   - os estados: a conversa aberta na voz, o menu de uma conversa e a chave colada no chat, ligar um plugin sensível,
+//     (v0.89.0) o Conselho no chat (o diálogo com o motivo, os conselheiros avaliando e o veredito com a tabela),
 //     o "Testar tudo" com os quatro resultados, um retângulo selecionado no Design, o xadrez depois de um lance e nas
 //     abas, a música com notas e nas abas, os modelos e um modelo aberto (com um nó escolhido) nas Automações, e o
 //     treino montado, rodando e o de futebol. Cada um num navegador limpo (sem o que outro estado guardou);
@@ -28,6 +29,22 @@ const pular = CHROME ? false : 'nenhum Chrome/Chromium instalado';
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const URI = 'mongodb+srv://joao:' + 'Senh4' + 'Forte9@cluster0.ab1cd.mongodb.net/loja';
+const IDEIA_CONSELHO = 'Vender marmitas fit para quem trabalha no centro, com entrega de bicicleta e assinatura semanal.';
+// v0.94.0: o servidor é um só para todos os estados, e a página traz de volta o veredito do estado anterior (e o
+// "Avaliar de novo" dele, v0.91.0). Esperar só "existe um botão habilitado" achava esse botão velho no instante entre
+// "chamar" e a página ficar ocupada, e o clique caía nele já desabilitado: o diálogo nunca abria (falhou na suíte cheia).
+// Cada rodada do conselho tem agora uma ideia única, e a espera é pelo que vem DEPOIS da mensagem desta rodada, com a
+// página livre. A página marca "ocupado" antes de mostrar a mensagem e só desmarca no fim da resposta.
+let rodadasDoConselho = 0;
+const ideiaDaRodada = () => `${IDEIA_CONSELHO} Rodada ${++rodadasDoConselho}.`;
+const depoisDaRodada = (ideia, seletor, { habilitado = false } = {}) => `(() => {
+  const minhas = [...document.querySelectorAll('.msg-voce')].filter((li) => li.textContent.includes(${JSON.stringify(ideia)}));
+  const todos = document.querySelectorAll(${JSON.stringify(seletor)});
+  const el = todos[todos.length - 1];
+  if (!minhas.length || !el || document.getElementById('app').dataset.ocupado) return false;
+  if (${habilitado} && el.disabled) return false;
+  return Boolean(minhas[minhas.length - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+})()`;
 
 /** O site com um agente e um "Testar tudo" de mentira, num projeto com duas chaves. */
 async function subirSite(t) {
@@ -47,11 +64,55 @@ async function subirSite(t) {
     { estado: 'falhou', nome: 'Google', texto: 'a entrada no Google acabou', dica: 'entre de novo: gemini-code google entrar' },
     { estado: 'pulado', nome: 'Notificação', texto: 'não testada', dica: 'marque "Mandar uma notificação de teste" e teste de novo' },
   ];
-  const s = site.criarServidorSite({ conversar, testarTudo, pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  // v0.89.0: o Conselho com uma IA de mentira (o núcleo de verdade); a ideia com "DEMORAR" deixa o cético pensando
+  const N = require('../src/site/publico/conselho-nucleo');
+  const notas = { usuario: 7, executor: 6.5, mercado: 5, riscos: 6, cetico: 4 };
+  const conselho = async (o) => N.reunir({
+    ideia: o.ideia, pedido: o.pedido, aoEvento: o.aoEvento, signal: o.signal, concorrencia: 2,
+    perguntar: async ({ esquema, papel, signal }) => {
+      if (papel === 'cetico' && /DEMORAR/.test(o.ideia)) {
+        await new Promise((resolve, reject) => {
+          const tempo = setTimeout(resolve, 20000);
+          signal.addEventListener('abort', () => { clearTimeout(tempo); reject(Object.assign(new Error('parado'), { name: 'AbortError' })); }, { once: true });
+        });
+      }
+      if (esquema === N.ESQUEMA_RELATOR) {
+        return JSON.stringify({ recusa: false, frase: 'Dá para testar antes de investir: a demanda existe, a margem é a dúvida.', forcas: ['demanda no almoço'], riscos: ['margem apertada'], mudancas: ['começar com um prédio só'], premissas: ['as pessoas assinam por semana'], teste: { oQue: 'a recorrência', como: 'pré-venda no WhatsApp', sucesso: '15 assinaturas pagas', prazo: '1 semana' }, mudaria: 'o custo por marmita', divergencias: 'O cético achou o mercado saturado.', perguntas: ['qual o preço?'], veredito: 'testar-antes' });
+      }
+      return JSON.stringify({ recusa: false, resumo: `Na lente ${papel}, a ideia tem público, mas a margem é apertada.`, pros: ['demanda no almoço'], contras: ['margem apertada'], premissas: ['gente pagaria toda semana'], teste: 'vender 20 marmitas numa semana', pergunta: 'quanto custa cada marmita?', gravidade: 'baixa', confianca: 'media', nota: notas[papel] });
+    },
+  });
+  const s = site.criarServidorSite({ conversar, testarTudo, conselho, pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   return s;
 }
+
+// v0.87.0: um estado do modo de estudo (dois baralhos com cartões para hoje, um plano até a prova e dias estudados)
+const hojeLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const maisDias = (dia, n) => { const d = new Date(`${dia}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const ESTUDO_EXEMPLO = JSON.stringify((() => {
+  const hoje = hojeLocal();
+  const cartao = (i, frente, verso) => ({ id: `c${i}`, frente, verso, caixa: i % 3, proxima: hoje, acertos: i % 2, erros: i % 3 });
+  return {
+    nivel: 'medio', materia: 'Física',
+    baralhos: [
+      { id: 'b1', nome: 'Leis de Newton', materia: 'Física', criado: maisDias(hoje, -5), cartoes: [
+        cartao(1, 'O que diz a 1ª lei de Newton?', 'Um corpo fica parado ou em movimento retilíneo uniforme se a força resultante for zero (inércia).'),
+        cartao(2, 'Fórmula da 2ª lei', 'F = m · a'),
+        cartao(3, 'O que diz a 3ª lei?', 'Toda ação tem uma reação de mesma intensidade e sentido oposto.'),
+        cartao(4, 'Unidade de força no SI', 'newton (N)'),
+      ] },
+      { id: 'b2', nome: 'Energia', materia: 'Física', criado: maisDias(hoje, -3), cartoes: [
+        cartao(5, 'Energia cinética', 'Ec = m · v² / 2'),
+        cartao(6, 'Energia potencial gravitacional', 'Ep = m · g · h'),
+      ] },
+    ],
+    dias: { [maisDias(hoje, -2)]: { cartoes: 12, acertos: 9, foco: 50, quizzes: 1 }, [maisDias(hoje, -1)]: { cartoes: 8, acertos: 7, foco: 25, quizzes: 0 } },
+    historico: [],
+    plano: { criado: hoje, prova: maisDias(hoje, 6), assuntos: ['Leis de Newton', 'Energia'], minutos: 45 },
+  };
+})());
 
 // cada estado: a página e o que fazer nela (ses = a sessão de tests/auditoriaPagina.js; tela = a tela emulada)
 const clicar = (seletor) => `document.querySelector(${JSON.stringify(seletor)}).click()`;
@@ -104,6 +165,140 @@ const ESTADOS = [
   }],
   ['/musica', 'copiar instrumento', async (ses) => { await ses.js(clicar('#aba-copiar')); }],
   ['/musica', 'ver música', async (ses) => { await ses.js(clicar('#aba-ver')); }],
+  // v0.86.0: a aba Efeitos com um efeito feito (o som é feito no Web Worker da página)
+  ['/musica', 'um efeito feito', async (ses) => {
+    await ses.js(clicar('#aba-efeitos'));
+    await ses.esperar('document.querySelectorAll("#ef-ideias .chip").length > 3');
+    await ses.js(clicar('#ef-ideias .chip'));
+    await ses.esperar('!document.getElementById("ef-resultado").hidden', 30000);
+  }],
+  // v0.87.0: o modo de estudo — a revisão com o verso à mostra, um quiz no meio, o foco rodando, o progresso com o plano
+  // e o painel do tutor aberto (o estado entra pelo gancho de teste da página, passando pelo validador)
+  ['/estudo', 'uma revisão com o verso à mostra', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#btn-revisar-tudo'));
+    await ses.esperar('!document.getElementById("vista-revisao").hidden');
+    await ses.js(clicar('#btn-virar'));
+    await ses.esperar('!document.getElementById("rev-notas").hidden');
+  }],
+  // v0.92.0: responder antes de virar — o campo com a resposta escrita (o microfone e o "Ouvir" ao lado) e, virado, a
+  // comparação ("quase", nas cores dela) com a nota sugerida marcada
+  ['/estudo', 'a revisão antes de virar, com a resposta escrita', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#btn-revisar-tudo'));
+    await ses.esperar('!document.getElementById("vista-revisao").hidden && !document.getElementById("rev-resposta-caixa").hidden');
+    await ses.js(`(() => { const el = document.getElementById('rev-resposta'); el.value = 'inércia'; el.focus(); })()`);
+  }],
+  ['/estudo', 'a resposta conferida antes de virar, com a nota sugerida', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#btn-revisar-tudo'));
+    await ses.esperar('!document.getElementById("vista-revisao").hidden');
+    await ses.js(clicar('#btn-virar'));
+    await ses.esperar('!document.getElementById("rev-notas").hidden');
+    await ses.js(clicar('#btn-acertei'));
+    await ses.esperar('document.getElementById("rev-frente").textContent === "Unidade de força no SI" && !document.getElementById("btn-virar").hidden');
+    await ses.js(`(() => { document.getElementById('rev-resposta').value = 'nweton'; document.getElementById('btn-virar').click(); })()`);
+    await ses.esperar('!document.getElementById("rev-conferencia").hidden && document.getElementById("rev-veredito").classList.contains("quase") && document.getElementById("btn-dificil").classList.contains("sugerida")');
+  }],
+  // v0.91.0: um baralho aberto com a busca achando (o trecho marcado nos dois temas) e o "Treinar os que mais erro"
+  ['/estudo', 'a busca nos cartões, com o achado marcado', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('[aria-label="Abrir: Leis de Newton"]'));
+    await ses.esperar('!document.getElementById("vista-baralho").hidden && !document.getElementById("busca-caixa").hidden');
+    await ses.js(`(() => { const el = document.getElementById('busca-cartoes'); el.value = 'lei acao'; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await ses.esperar('document.querySelectorAll("#lista-cartoes mark").length >= 2 && !document.getElementById("btn-dificeis").hidden');
+  }],
+  // v0.93.0: exportar o baralho — o diálogo com os dois formatos (Anki e planilha), a planilha marcada
+  ['/estudo', 'o diálogo de exportar o baralho', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('[aria-label="Abrir: Leis de Newton"]'));
+    await ses.esperar('!document.getElementById("vista-baralho").hidden && !document.getElementById("btn-exportar-baralho").hidden');
+    await ses.js(clicar('#btn-exportar-baralho'));
+    await ses.esperar('document.getElementById("dlg-exportar").open');
+    await ses.js(`(() => { const el = document.querySelector('#dlg-exportar input[value="planilha"]'); el.checked = true; el.focus(); })()`);
+  }],
+  ['/estudo', 'um quiz respondido', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#aba-quiz'));
+    await ses.js(`document.getElementById('form-quiz-cartoes').requestSubmit()`);
+    await ses.esperar('document.querySelectorAll("#quiz-opcoes .opcao").length >= 2');
+    await ses.js(clicar('#quiz-opcoes .opcao'));
+    await ses.esperar('!document.getElementById("quiz-retorno").hidden');
+  }],
+  ['/estudo', 'o foco rodando', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(clicar('#aba-foco'));
+    await ses.js(clicar('#btn-foco'));
+    await ses.esperar('/Pausar/.test(document.getElementById("btn-foco").textContent)');
+  }],
+  ['/estudo', 'o progresso com o plano', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`window.__estudo.usar(${ESTUDO_EXEMPLO})`);
+    await ses.js(clicar('#aba-progresso'));
+    await ses.esperar('!document.getElementById("plano-mostrado").hidden');
+  }],
+  // a cópia do que não abriu (o guardado estragado que a página pôs à parte): o aviso com "Baixar a cópia"
+  ['/estudo', 'a cópia do que não abriu', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(`(() => { localStorage.setItem('gemini-code-estudo-estragado', '{"baralhos": [estragado'); window.__estudo.trocarAba('cartoes'); })()`);
+    await ses.esperar('!document.getElementById("copia").hidden');
+  }],
+  ['/estudo', 'o tutor aberto', async (ses) => {
+    await ses.esperar('Boolean(window.__estudo)');
+    await ses.js(clicar('#btn-ia'));
+    await ses.esperar('!document.getElementById("ia").hidden');
+  }],
+  ['/chat', 'o modo de estudo ligado', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-estudo").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-estudo'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-estudo[open]"))');
+    await ses.js(`(() => { document.getElementById('estudo-nivel').value = 'medio'; document.getElementById('estudo-materia').value = 'Física'; document.querySelector('#dlg-estudo button[value="ligar"]').click(); })()`);
+    await ses.esperar('!document.getElementById("estudo-faixa").hidden');
+  }],
+  // v0.89.0: o Conselho — o diálogo com o motivo embaixo da ideia curta, os conselheiros avaliando e o veredito
+  ['/chat', 'o conselho com a ideia curta', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-conselho'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = 'curta'; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    await ses.esperar('!document.getElementById("conselho-erro").hidden');
+  }],
+  ['/chat', 'o conselho avaliando', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-conselho'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(`${IDEIA_CONSELHO} DEMORAR`)}; document.getElementById('conselho-objetivo').value = 'negocio'; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    await ses.esperar('document.querySelectorAll(".conselho-andamento li[data-estado=pronto]").length >= 4');
+  }],
+  ['/chat', 'o veredito do conselho', async (ses) => {
+    const ideia = ideiaDaRodada();
+    await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-conselho'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(ideia)}; document.getElementById('conselho-recursos').value = 'R$ 2 mil e uma bicicleta'; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    // a tabela DESTE veredito (a do estado anterior volta com o histórico e vem antes da mensagem desta rodada)
+    await ses.esperar(depoisDaRodada(ideia, '.msg-agente .conteudo table'));
+    await ses.js(`[...document.querySelectorAll('.msg-agente .md-tabela')].pop().scrollIntoView({ block: 'center' })`);
+  }],
+  // v0.90.0: "Avaliar de novo com as mudanças": o diálogo com as mudanças na ideia e as perguntas, cada uma com o seu campo
+  ['/chat', 'avaliar de novo com as mudanças', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-conselho").disabled && !document.getElementById("texto").disabled');
+    await ses.js(clicar('#btn-conselho'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open]"))');
+    const ideia = ideiaDaRodada();
+    await ses.js(`(() => { document.getElementById('conselho-ideia').value = ${JSON.stringify(ideia)}; document.querySelector('#dlg-conselho button[value="chamar"]').click(); })()`);
+    // o botão DESTE veredito, com a resposta terminada (o do estado anterior volta com o histórico e fica antes)
+    await ses.esperar(depoisDaRodada(ideia, '.conselho-de-novo button', { habilitado: true }));
+    await ses.js(clicar('.conselho-de-novo button'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open] #conselho-resposta-0"))');
+    await ses.js("document.getElementById('conselho-resposta-0').value = 'R$ 25 a marmita'");
+  }],
   ['/automacoes', 'os modelos', async (ses) => { await ses.js(clicar('#btn-nova')); await ses.esperar('Boolean(document.querySelector("#dlg-nova[open]"))'); }],
   ['/automacoes', 'um modelo aberto com um nó escolhido', async (ses) => {
     await ses.js(clicar('#btn-nova'));

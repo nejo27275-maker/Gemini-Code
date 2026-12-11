@@ -21,7 +21,7 @@ function usage() {
 }
 
 function run(args = process.argv.slice(2)) {
-  const [command, first, second] = args;
+  const [command, first] = args;
   if (command === 'status') {
     process.stdout.write(JSON.stringify(checkEnvironment(), null, 2) + '\n');
     return;

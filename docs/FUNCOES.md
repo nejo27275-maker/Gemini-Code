@@ -10,13 +10,13 @@ Resumo dos recursos identificados na versão 0.57.0. Recursos que dependem de AP
 - Backups por arquivo, rewind por turno e snapshots Git para recuperar mudanças.
 
 ## IA, design e mídia
-- Gemini Design para documentos, slides e imagens; criação, edição, descrição e melhoria de imagens.
-- Vídeo com IA via Veo quando a conta tem acesso; edição local via FFmpeg, cortes, formatos, cor, textos, fade, estabilização, redução de ruído, junção, capas, extração de áudio, slideshow e música de fundo a partir de arquivo.
+- Gemini Design para documentos, slides e imagens; criação, edição, descrição e melhoria de imagens. Desde a v0.94.0 a foto com IA usa o melhor Nano Banana que a chave tiver (até 8K e fundo transparente no Nano Banana 3), com o modelo, o tamanho e o preço mostrados antes, e `imagem aumentar` faz a mesma foto em mais resolução. Desde a v0.96.0 o padrão declarado é o Nano Banana 3 (a pergunta avisa quando vai outro), `config set-image-model` aceita apelidos (`nb3`, `pro`, `2.1`...) e o chat da versão web também cria imagens, perguntando antes.
+- Vídeo com IA pelo Gemini Omni Flash (`gemini-omni-1.2-flash` desde a v0.94.0, de 3 a 15 s, de 360p a 4K, com som; o 1.1 entrou na v0.84.0, e o Veo 3.1 Preview foi desligado pelo Google em 22/10/2026) quando a conta tem acesso (plano pago); edição local via FFmpeg, cortes, formatos, cor, textos, fade, estabilização, redução de ruído, junção, capas, extração de áudio, slideshow e música de fundo a partir de arquivo.
 - Transcrição local de áudio/vídeo e geração de legendas via Whisper.cpp, quando binário e modelo estão instalados.
 - Fala sintética WAV via espeak-ng/espeak.
-- Clonagem local e consentida via Qwen3-TTS Base 0.6B/1.7B, com gravação de referência + transcrição exata; exporta WAV e metadados de áudio sintético. Requer Python 3.12, FFmpeg e confirmação interativa. Não pode rodar aprovações de consentimento em rotinas agendadas.
-- Modelos 3D procedurais em GLB, OBJ/MTL e STL com primitivas e malhas personalizadas.
-- Lyria para geração de música não é garantido: depende de modelo/acesso compatível e pode estar indisponível.
+- Sem clonagem de voz (v0.84.0): as regras do projeto não deixam clonar a voz de alguém nem imitar uma pessoa.
+- Modelos 3D por peças em GLB, OBJ/MTL e STL (v0.94.0: cápsula, caixa arredondada, perfil girado, contorno com espessura, materiais PBR, detalhe até "ultra" e uma prévia em PNG com 4 vistas que a IA confere). Sem UVs, texturas pintadas, rigging ou animação.
+- Instrumental com IA pela Lyria 3.5 do Google (v0.94.0: a ação `instrumental` da ferramenta `musica` e `media music --ia`), só instrumental, perguntando antes com o preço; precisa do plano pago. A música sem IA (`media music`, o estúdio) é sintetizada no aparelho, com sala e limitador desde a v0.94.0.
 
 ## Desenvolvimento de jogos
 - Ferramenta Godot headless: validar projeto, importar recursos, executar por frames e chamar runner de testes quando existe.

@@ -92,6 +92,9 @@ const PRESETS = Object.freeze({
   // v0.62.0: o estudo bíblico — a Bíblia instalada (ler, buscar, versículo do dia), o plano de leitura e os favoritos
   // (pessoais) e a web para o contexto histórico
   biblia: Object.freeze(['biblia', 'biblia_plano', 'web_fetch']),
+  // v0.87.0: o professor — o tutor do modo de estudo (cartões, quiz e o plano até a prova; não grava nada) e a web para
+  // conferir um fato
+  estudo: Object.freeze(['estudo', 'web_fetch']),
   completo: null,
 });
 const PRESET_PADRAO = 'pesquisa';

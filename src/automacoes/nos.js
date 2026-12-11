@@ -10,7 +10,11 @@ const OPERADORES = Object.freeze(['igual', 'diferente', 'contem', 'nao_contem', 
 // para o resumo de cada execução, como a pessoa leria ("503" é igual a "200" → não)
 const OPERADOR_FRASE = Object.freeze({ igual: 'é igual a', diferente: 'é diferente de', contem: 'contém', nao_contem: 'não contém', maior: 'é maior que', menor: 'é menor que', vazio: 'está vazio', nao_vazio: 'não está vazio' });
 
-const limpar = (t, max = MAX_TEXTO) => require('../ui/textoSeguro').semControlesInvisiveis(String(t ?? '')).replace(/[ \t]+/g, ' ').trim().slice(0, max);
+// v0.92.0: só texto ou número viram texto, e só número ou texto viram número: String()/Number() de um objeto vindo de
+// fora ({"toString":1,"valueOf":1}) quebrava com o erro interno do V8, e uma lista ["07:30"] passava por texto
+const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
+const numeroDe = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+const limpar = (t, max = MAX_TEXTO) => require('../ui/textoSeguro').semControlesInvisiveis(comoTexto(t)).replace(/[ \t]+/g, ' ').trim().slice(0, max);
 const texto = (v, campo, { max, obrigatorio = true } = {}) => {
   if (v === undefined || v === null || v === '') { if (obrigatorio) throw new Error(`falta "${campo}"`); return ''; }
   if (typeof v !== 'string') throw new Error(`"${campo}" precisa ser texto`);
@@ -27,7 +31,7 @@ function lerJson(texto, tipo = '') {
 }
 const inteiro = (v, campo, min, max, padrao) => {
   if (v === undefined || v === null || v === '') return padrao;
-  const n = Number(v);
+  const n = numeroDe(v);
   if (!Number.isInteger(n) || n < min || n > max) throw new Error(`"${campo}" vai de ${min} a ${max}`);
   return n;
 };
@@ -55,7 +59,7 @@ function pegarCaminho(base, partes) {
  * dois sinais saem do valor, para um texto de fora (um site) não fechar o trecho e se passar por ordem.
  */
 function preencher(modelo, saidas, { delimitar = false } = {}) {
-  return String(modelo || '').replace(VARIAVEL, (_, no, caminho) => {
+  return comoTexto(modelo).replace(VARIAVEL, (_, no, caminho) => {
     const base = saidas && Object.prototype.hasOwnProperty.call(saidas, no) ? saidas[no] : undefined;
     const v = pegarCaminho(base, caminho.slice(1).split('.'));
     const t = limpar(v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v), MAX_TEXTO);
@@ -119,7 +123,7 @@ const TIPOS = {
     campos: { url: 'http(s)://... (sem senha no endereço)', metodo: 'GET ou HEAD', timeoutMs: 'de 1000 a 30000' },
     validar(c) {
       let u;
-      try { u = new URL(String(c.url || '')); } catch { throw new Error('"url" inválida'); }
+      try { u = new URL(comoTexto(c.url)); } catch { throw new Error('"url" inválida'); }
       if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) throw new Error('"url" precisa ser http/https, sem usuário e senha');
       if (u.href.length > 2000) throw new Error('"url" longa demais');
       const metodo = c.metodo === 'HEAD' ? 'HEAD' : 'GET';
@@ -247,4 +251,4 @@ const TIPOS = {
   },
 };
 
-module.exports = { TIPOS, OPERADORES, preencher, comparar, limpar, AVISO_DADOS };
+module.exports = { TIPOS, OPERADORES, preencher, comparar, limpar, AVISO_DADOS, comoTexto, numeroDe };

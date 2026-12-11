@@ -4,7 +4,7 @@ set -eu
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "[ERRO] Node.js nao foi encontrado. Instale Node.js 18 LTS ou superior."
+  echo "[ERRO] Node.js nao foi encontrado. Instale Node.js 22 LTS ou superior."
   exit 1
 fi
 

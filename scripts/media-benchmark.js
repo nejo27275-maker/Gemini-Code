@@ -35,16 +35,17 @@ function countFrames(filePath) {
   return frames;
 }
 
-function measure(label, work, outputForRun) {
+// v0.84.0: cada operação pode ser assíncrona (a pirâmide usa o src/holograma.js): espera terminar antes de medir
+async function measure(label, work, outputForRun) {
   const durations = [];
   let lastResult;
   let lastOutput;
   for (let i = 0; i < REPETITIONS; i++) {
     const output = outputForRun(i);
     const start = performance.now();
-    lastResult = work(output);
+    lastResult = await work(output);
     durations.push(performance.now() - start);
-    lastOutput = output;
+    lastOutput = (lastResult && lastResult.outPath) || output;
   }
   const elapsedMs = median(durations);
   const metadata = media.probeVideo(lastOutput);
@@ -67,7 +68,7 @@ function measure(label, work, outputForRun) {
   };
 }
 
-function main() {
+async function main() {
   if (!media.ffmpegAvailable()) {
     throw new Error('Benchmark indisponível: instale ffmpeg e ffprobe e tente novamente.');
   }
@@ -88,7 +89,7 @@ function main() {
     const sourceGenerationMs = Number((performance.now() - sourceStart).toFixed(2));
     const sourceMetadata = media.probeVideo(input);
 
-    const editing = measure(
+    const editing = await measure(
       'local-edit-trim-scale',
       (output) => media.editVideoLocal(input, output, {
         start: 0.5,
@@ -99,13 +100,13 @@ function main() {
       (index) => path.join(root, `edited-${index}.mp4`)
     );
 
-    const hologram = measure(
+    const hologram = await measure(
       'hologram-style-2d-filter',
       (output) => media.makeHologramVideo(input, output),
       (index) => path.join(root, `hologram-${index}.mp4`)
     );
 
-    const pyramid = measure(
+    const pyramid = await measure(
       'pyramid-reflection-4-view-layout',
       (output) => media.makePyramidHologramVideo(input, output),
       (index) => path.join(root, `pyramid-${index}.mp4`)
@@ -146,9 +147,7 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (error) {
+main().catch((error) => {
   process.stderr.write(`media:benchmark: ${error.message}\n`);
   process.exitCode = 1;
-}
+});

@@ -27,7 +27,7 @@ test('validador recusa URL HTTP e hosts fora da lista aprovada', () => {
 test('validador recusa extensões executáveis e caminhos em nomes de arquivo', () => {
   const base = content.loadCatalog().resources[0];
   assert.throws(() => content.validateResource({ ...base, fileName: '../program.exe', format: 'gguf' }), /Nome de arquivo/);
-  assert.throws(() => content.validateResource({ ...base, format: 'exe', fileName: 'program.exe' }), /formato não permitido/);
+  assert.throws(() => content.validateResource({ ...base, format: 'exe', fileName: 'program.exe' }), /formato não permitido/i);
 });
 
 test('destino precisa existir e ser uma pasta', () => {
@@ -40,13 +40,47 @@ test('destino precisa existir e ser uma pasta', () => {
   }
 });
 
+// v0.93.0: o espaço livre é o do teste (64 GiB), não o do disco de quem roda a suíte: num /tmp com menos de 550 MiB
+// livres, o planejamento recusava e o teste falhava sem nada de errado no código
+const GIB = 1024 ** 3;
+const espacoDeSobra = () => 64 * GIB;
+
 test('planejamento não grava nem baixa e respeita arquivo já existente', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-usb-plan-'));
   try {
-    const plan = content.makePlan('qwen25-05b-instruct-q4km', dir);
+    const plan = content.makePlan('qwen25-05b-instruct-q4km', dir, { espacoLivre: espacoDeSobra });
     assert.equal(plan.target, fs.realpathSync(dir));
     assert.ok(plan.sizeEstimateBytes > 0);
+    assert.equal(plan.freeBytes, 64 * GIB);
     assert.equal(fs.existsSync(path.join(dir, 'models')), false);
+    // o arquivo já existe: nada é sobrescrito, e o que estava lá fica igual
+    const models = path.join(dir, 'models');
+    fs.mkdirSync(models);
+    fs.writeFileSync(path.join(models, plan.fileName), 'já estava aqui');
+    assert.throws(() => content.makePlan('qwen25-05b-instruct-q4km', dir, { espacoLivre: espacoDeSobra }), /O arquivo já existe; nada será sobrescrito/);
+    assert.equal(fs.readFileSync(path.join(models, plan.fileName), 'utf8'), 'já estava aqui');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('planejamento sem espaço livre diz quanto o arquivo pode ocupar e quanto há; sem a medida do disco, segue', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-usb-espaco-'));
+  try {
+    const maximo = content.loadCatalog().resources.find((r) => r.id === 'qwen25-05b-instruct-q4km').maxBytes;
+    assert.throws(() => content.makePlan('qwen25-05b-instruct-q4km', dir, { espacoLivre: () => 40 * 1024 * 1024 }), (e) => {
+      assert.match(e.message, /^Espaço livre insuficiente para o limite máximo seguro do download: /);
+      assert.ok(e.message.includes(content.formatBytes(maximo)), e.message);
+      assert.match(e.message, /há 40\.0 MiB livres nesse destino\. Libere espaço ou escolha outro\.$/);
+      return true;
+    });
+    // exatamente o máximo cabe
+    assert.equal(content.makePlan('qwen25-05b-instruct-q4km', dir, { espacoLivre: () => maximo }).freeBytes, maximo);
+    // o sistema não diz o espaço (statfs indisponível) ou devolve algo estranho: o plano segue, sem inventar número
+    for (const estranho of [() => null, () => NaN, () => -1, () => 'muito']) {
+      assert.equal(content.makePlan('qwen25-05b-instruct-q4km', dir, { espacoLivre: estranho }).freeBytes, null);
+    }
+    assert.equal(fs.existsSync(path.join(dir, 'models')), false, 'nada foi criado');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

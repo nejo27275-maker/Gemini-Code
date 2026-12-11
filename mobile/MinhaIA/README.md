@@ -17,15 +17,16 @@ Aplicativo Android em Kotlin + Jetpack Compose para conversar com um modelo GGUF
 
 ## Primeira configuração
 
-1. Use um computador com Android Studio atualizado (ou um ambiente com Android SDK instalado). Instale Android SDK Platform 36, Android NDK `29.0.13113456`, CMake `3.31.6` e Java 17 ou superior.
+1. Use um computador com Android Studio atualizado (ou um ambiente com Android SDK instalado). Instale Android SDK Platform 37.2, Android NDK `29.0.13113456`, CMake `3.31.6` e Java 17 ou superior.
 2. Extraia o ZIP e entre na pasta `MinhaIA`.
 3. Configure `ANDROID_SDK_ROOT` ou `ANDROID_HOME` para a pasta do SDK.
 4. Execute `bash scripts/bootstrap-llama.sh`. Esse passo baixa **código-fonte** de `https://github.com/ggml-org/llama.cpp`, não baixa o modelo. A conexão é necessária somente na preparação/compilação.
 5. Execute `bash scripts/build-apk.sh`. O script verifica o ambiente, usa Gradle 9.6.0 se disponível ou baixa a distribuição oficial e verifica sua soma SHA-256, compila o APK de debug e executa os testes unitários.
 6. Se concluir com sucesso, o APK estará em `app/build/outputs/apk/debug/app-debug.apk`.
-7. Para instalar com um dispositivo autorizado via ADB, execute `bash scripts/install-apk.sh`. Alternativamente, transfira o APK para o celular, habilite a instalação desse arquivo nas configurações do Android e instale-o manualmente.
-8. Baixe o modelo de uma fonte oficial, confira licença e integridade, e importe o `.gguf` no app.
-9. Depois do primeiro carregamento, ative o modo avião e faça algumas perguntas para verificar o funcionamento offline real.
+7. O GitHub Actions também possui o workflow **Android APK**: ao alterar `mobile/MinhaIA/**` no PR, ele instala a toolchain fixada, compila o motor nativo, gera o APK de debug, executa os testes unitários Kotlin, verifica a assinatura/estrutura do APK e publica o artefato por 7 dias. Um artefato só estará disponível depois de uma execução verde.
+8. Para instalar com um dispositivo autorizado via ADB, execute `bash scripts/install-apk.sh`. Alternativamente, transfira o APK para o celular, habilite a instalação desse arquivo nas configurações do Android e instale-o manualmente.
+9. Baixe o modelo de uma fonte oficial, confira licença e integridade, e importe o `.gguf` no app.
+10. Depois do primeiro carregamento, ative o modo avião e faça algumas perguntas para verificar o funcionamento offline real.
 
 ## Modelo inicial recomendado
 
@@ -35,7 +36,7 @@ Não é promessa de velocidade ou qualidade: desempenho depende da versão do An
 
 ## Observações importantes
 
-- A biblioteca Android upstream pode mudar. O script valida os arquivos e constantes esperados e falha em vez de aplicar uma substituição ambígua. `docs/LLAMA_CPP_REVISION.txt` registra o commit efetivamente obtido.
+- A biblioteca Android upstream é fixada por padrão no commit `cf9a9957dae4801dde95d174ec1ac1b4cac84bf8`. O script valida os trechos Kotlin esperados e falha em vez de aplicar uma substituição ambígua. `docs/LLAMA_CPP_REVISION.txt` registra a revisão efetivamente obtida; `LLAMA_CPP_REF` permite substituir a revisão deliberadamente.
 - A fonte de `llama.cpp` é obtida separadamente; para reconstruir exatamente a mesma combinação, preserve `external/llama.cpp` e `docs/LLAMA_CPP_REVISION.txt`. Ao iniciar uma nova preparação, é possível definir `LLAMA_CPP_REF` para uma tag ou commit compatível.
 - Não há treinamento dos pesos neste app. Perfil, histórico, memórias e documentos são contexto local recuperado e inserido no prompt.
 - A busca em memórias/documentos é uma recuperação lexical simples, não embeddings semânticos.
@@ -49,3 +50,11 @@ Não é promessa de velocidade ou qualidade: desempenho depende da versão do An
 - `scripts/`: preparar e adaptar com segurança o motor nativo, validar ambiente, compilar e instalar.
 - `docs/`: arquitetura, instalação, offline, modelos, privacidade, testes e treinamento futuro.
 - `gradle/libs.versions.toml`: versões da toolchain e bibliotecas.
+
+## Atalhos inteligentes (branch de desenvolvimento)
+
+A tela principal inclui cinco atalhos: **Engenharia**, **Multiagentes**, **Planejamento**, **Proteção** e **Auditoria**. Eles enviam instruções predefinidas ao modelo local já carregado, usando o fluxo de chat existente.
+
+**Limite desta versão:** esses atalhos são prompts guiados, não uma ponte para executar o agente CLI Gemini-Code. O app Android continua sem permissão de internet e não acessa automaticamente o repositório, o terminal, os subagentes reais, Git, checkpoints ou scanners do CLI. Para auditoria, o usuário precisa fornecer o código ou contexto na conversa. As Skills em `skills/*/SKILL.md` são carregadas pelo CLI e ainda não são executadas diretamente pelo app Android.
+
+A interface e o projeto precisam ser compilados e testados em um ambiente com Android SDK, NDK, CMake e dispositivo/emulador antes de distribuir um APK.

@@ -3,8 +3,10 @@
 // modelo (runOnceFn falso). Precisa do pacote "ws" (dependência do projeto, instalada por `npm ci` no CI);
 // sem ele, os testes são pulados com o motivo. tests/coworkCifrado.test.js cobre o protocolo e as conexões
 // com uma rede em memória; aqui se confere o transporte: aperto de mão, cifra no fio, códigos de fechamento,
-// HTTP 429/503 antes do upgrade, teto de tamanho de mensagem e porta ocupada.
+// HTTP 429/503 antes do upgrade, teto de tamanho de mensagem, porta ocupada e (v0.84.0) a trava de pongs.
+const crypto = require('crypto');
 const fs = require('fs');
+const net = require('net');
 const os = require('os');
 const path = require('path');
 const HOME_FALSO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-cowork-ws-'));
@@ -138,4 +140,64 @@ test('porta ocupada: mensagem clara em vez de derrubar o processo', { skip: pula
     process.exitCode = exitAntes;
   }
   assert.match(erros.join('\n'), /já está em uso/);
+});
+
+test('quem manda ping e não lê as respostas é derrubado: os pongs não enchem a memória (ws ≥ 8.23, GHSA-37g9-w4hg-h9qr)', { skip: pular }, async (t) => {
+  // v0.84.0: até a 8.22.2, o ws guardava na memória um pong para cada ping enquanto o outro lado não lia, sem
+  // limite. O cowork aceita o WebSocket antes da autenticação (ela vem depois, pelo canal cifrado), então qualquer
+  // aparelho da rede local podia encher a memória do servidor. A 8.23 derruba a conexão (terminate, 1006) com 60
+  // pongs pendentes; o prazo de autenticação fecharia com 4408 só depois de PRAZO_AUTENTICACAO_MS.
+  const { wss } = await subir();
+  t.after(() => new Promise((ok) => wss.close(ok)));
+  const inicio = Date.now();
+  let fechamento = null;
+  let acordar = () => {};
+  wss.on('connection', (ws) => ws.on('close', (codigo) => { fechamento = { codigo, ms: Date.now() - inicio }; acordar(); }));
+
+  const porta = wss.address().port;
+  const sock = net.connect(porta, '127.0.0.1');
+  t.after(() => sock.destroy());
+  sock.on('error', () => {});
+  await new Promise((ok, falha) => { sock.once('connect', ok); sock.once('error', falha); });
+  sock.write([
+    'GET / HTTP/1.1', `Host: 127.0.0.1:${porta}`, 'Upgrade: websocket', 'Connection: Upgrade',
+    `Sec-WebSocket-Key: ${crypto.randomBytes(16).toString('base64')}`, 'Sec-WebSocket-Version: 13', '', '',
+  ].join('\r\n'));
+  let resposta = '';
+  await new Promise((ok, falha) => {
+    const ler = (b) => { resposta += b.toString('latin1'); if (resposta.includes('\r\n\r\n')) { sock.off('data', ler); ok(); } };
+    sock.on('data', ler);
+    sock.once('close', () => falha(new Error(`o servidor fechou antes do upgrade: ${resposta.split('\r\n')[0]}`)));
+  });
+  assert.match(resposta, /^HTTP\/1\.1 101 /);
+  sock.pause(); // daqui em diante este lado não lê nada: as respostas do servidor só se acumulam
+
+  // um ping do cliente (mascarado, com 125 bytes, o máximo de um quadro de controle), em blocos de 1024
+  const mascara = crypto.randomBytes(4);
+  const dados = Buffer.alloc(125);
+  for (let i = 0; i < dados.length; i++) dados[i] = 0x61 ^ mascara[i % 4];
+  const ping = Buffer.concat([Buffer.from([0x89, 0x80 | 125]), mascara, dados]);
+  const bloco = Buffer.concat(Array(1024).fill(ping));
+  const TETO = 64 * 1024 * 1024;
+  const ate = inicio + server.PRAZO_AUTENTICACAO_MS - 2000;
+  let enviados = 0;
+  while (!fechamento && !sock.destroyed && enviados < TETO && Date.now() < ate) {
+    if (!sock.write(bloco)) {
+      await new Promise((ok) => {
+        const fim = () => { sock.off('drain', fim); sock.off('close', fim); acordar = () => {}; ok(); };
+        acordar = fim;
+        sock.on('drain', fim);
+        sock.on('close', fim);
+      });
+    }
+    enviados += bloco.length;
+    await new Promise(setImmediate);
+  }
+  const folga = Date.now() + 3000;
+  while (!fechamento && Date.now() < folga) await new Promise((ok) => setTimeout(ok, 50));
+
+  const mb = (enviados / 1048576).toFixed(1);
+  assert.ok(fechamento, `o servidor recebeu ${mb} MB de pings de quem não lê e seguiu respondendo: o ws precisa ser ≥ 8.23.0`);
+  assert.equal(fechamento.codigo, 1006, 'derrubado pela trava de pongs (terminate), não pelo fechamento normal');
+  assert.ok(fechamento.ms < server.PRAZO_AUTENTICACAO_MS, `derrubado em ${fechamento.ms} ms, antes do prazo de autenticação`);
 });

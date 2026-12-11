@@ -226,12 +226,13 @@ test('app sozinho (o do iPhone): abre sem o gemini-code, salva no aparelho e a I
   await js(nav, 'window.__design.salvarAgora(true)');
   await nav.abrir(`http://127.0.0.1:${srv.address().port}/`);
   await esperar(nav, 'window.__design && window.__design.est.cena.elementos.some((e) => e.tipo === "caminho")');
-  // a IA com a chave da pessoa
+  // a IA com a chave da pessoa (montada em partes: a varredura de segredos do projeto acusaria o texto inteiro)
+  const CHAVE_TESTE = 'AI' + 'zaTESTE0123456789abcdefghijklmn';
   await js(nav, 'document.getElementById("btn-ia").click()');
-  await js(nav, '(() => { document.getElementById("ia-chave-campo").value = "AIzaTESTE0123456789abcdefghijklmn"; document.getElementById("ia-chave-salvar").click(); document.getElementById("ia-texto").value = "põe um título"; document.getElementById("ia-enviar").click(); })()');
+  await js(nav, '(() => { document.getElementById("ia-chave-campo").value = "' + CHAVE_TESTE + '"; document.getElementById("ia-chave-salvar").click(); document.getElementById("ia-texto").value = "põe um título"; document.getElementById("ia-enviar").click(); })()');
   await esperar(nav, 'window.__design.est.cena.elementos.some((e) => e.texto === "Meu App") && !window.__design.est.iaOcupada');
   const pedido = await js(nav, 'window.__pedidoGemini');
-  assert.equal(pedido.chave, 'AIzaTESTE0123456789abcdefghijklmn');
+  assert.equal(pedido.chave, CHAVE_TESTE);
   assert.ok(!pedido.url.includes('AIza'), 'a chave nunca vai no endereço');
   assert.match(pedido.url, /\/models\/gemini-3\.6-flash:generateContent$/);
   assert.ok(pedido.corpo.contents[0].parts.some((p) => p.inlineData && p.inlineData.mimeType === 'image/png'), 'a IA vê o quadro');

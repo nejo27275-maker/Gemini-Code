@@ -1092,6 +1092,8 @@ test('comando: sem subcomando é o resumo; cada subcomando com as suas opções;
   assert.match(texto(await rodar('simbolos', 'app.apk', '--dentro', 'lib/x86_64/libapp.so')), /minha_funcao\(\)/);
   for (const [args, erro] of [
     [['textos'], /informe o arquivo/], [['lib.so', 'app.apk'], /informe um arquivo só/], [['comparar', 'lib.so'], /informe os dois arquivos/],
+    // v0.90.0: uma palavra que não é ação nem arquivo, antes do arquivo, diz isso (e não "informe um arquivo só")
+    [['info', 'lib.so'], /"info" não é uma ação da reversa \(resumo, textos, .*\)\. O resumo de um arquivo: gemini-code reversa ARQUIVO/],
     [['textos', 'lib.so', '--cor', 'azul'], /opção desconhecida: --cor/], [['hex', 'lib.so', '--inicio'], /falta o valor de --inicio/],
     [['nao-existe.bin'], /não encontrei nao-existe\.bin/], [['manifesto', 'lib.so'], /o manifesto vale para um APK/],
   ]) {

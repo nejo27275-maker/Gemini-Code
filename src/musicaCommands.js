@@ -8,17 +8,22 @@ const AJUDA = [
   'Estúdio de música — criar, copiar um instrumento e ver uma música:',
   '  gemini-code musica                          abre o estúdio no navegador (compor no quadriculado, gravar um instrumento, ver um áudio, a IA)',
   '  gemini-code musica compor [--estilo pop|rock|funk|lofi|sertanejo|eletronica|bossa|calma] [--tom C] [--escala maior|menor]',
-  '                            [--bpm 100] [--compassos 8] [--acordes "C G Am F"] [--melodia "E5:4 D5:2 C5:2 -:4"] [--titulo "..."]',
-  '                            [--nome arquivo] [--semente 7] [--sem-wav]   grava .musica.json, .mid e .wav em musicas/',
+  '                            [--bpm 100] [--compassos 16] [--acordes "C G Am F"] [--melodia "E5:4 D5:2 C5:2 -:4"] [--titulo "..."]',
+  '                            [--balanco 50-62] [--loop] [--nome arquivo] [--semente 7] [--sem-wav]   grava .musica.json, .mid e .wav em musicas/',
+  '                            com 6 compassos ou mais: introdução, verso, refrão, ponte e final (--loop: uma base que repete)',
   '  gemini-code musica analisar ARQUIVO          volume, andamento, tom e melodia de um áudio (wav; mp3, ogg, m4a... com ffmpeg), MIDI ou .musica.json',
   '  gemini-code musica teoria TOM [ESCALA] [--progressao pop|anos-50|jazz|blues|menor|lofi]   a escala, o campo harmônico e as progressões',
   '  gemini-code musica acorde NOME               as notas de um acorde (Am7, F#m7b5, Gsus4...)',
   '  gemini-code musica exportar ARQUIVO          um .musica.json ou .mid vira .musica.json, .mid e .wav em musicas/',
   '  A melodia em texto: nota:passos (4 passos = 1 tempo; "-" é pausa). Os arquivos são sempre novos (nada é sobrescrito).',
+  'Por descrição, também sem IA (v0.85.0; v0.86.0: o instrumento da melodia e a aba Efeitos do estúdio):',
+  '  gemini-code media music "bossa nova no violão, 30 segundos" [pasta]   a descrição vira estilo, instrumento, tom e andamento',
+  '  gemini-code media sound "chuva forte com trovão, 20 segundos" [pasta]  um efeito sonoro (chuva, trovão, sino, grilos, telefone...)',
+  '  No estúdio (gemini-code musica), a aba Efeitos faz o mesmo som na página, sem internet, e baixa o .wav.',
 ];
 
-const COM_VALOR = new Set(['estilo', 'tom', 'escala', 'bpm', 'compassos', 'acordes', 'melodia', 'titulo', 'nome', 'semente', 'progressao']);
-const SEM_VALOR = new Set(['sem-wav']);
+const COM_VALOR = new Set(['estilo', 'tom', 'escala', 'bpm', 'compassos', 'acordes', 'melodia', 'titulo', 'nome', 'semente', 'progressao', 'balanco']);
+const SEM_VALOR = new Set(['sem-wav', 'loop']);
 
 /** Flags estritas: opção desconhecida é erro (não vira argumento sem querer). */
 function lerFlags(itens) {
@@ -57,7 +62,7 @@ async function executar(args, deps = {}) {
       case 'compor': {
         if (f._.length) return falha(`não entendi "${paraTerminal(f._.join(' '))}" (veja: gemini-code musica ajuda).`);
         if (f.estilo && !N.ESTILOS[f.estilo]) return falha(`estilo desconhecido: use ${Object.keys(N.ESTILOS).join(', ')}.`);
-        const m = N.compor({ ...f, semente: f.semente === undefined ? undefined : Number(f.semente) });
+        const m = N.compor({ ...f, semente: f.semente === undefined ? undefined : Number(f.semente), forma: f.loop !== true });
         const r = A.salvar(m, { nome: f.nome, raiz: cwd, wav: f['sem-wav'] !== true });
         return ok(L('ok', `Composta: "${paraTerminal(m.titulo)}" (${Math.round(r.segundos)} s, ${m.bpm} bpm).`),
           ...r.arquivos.map((a) => L('texto', `  ${rel(a)}`)),

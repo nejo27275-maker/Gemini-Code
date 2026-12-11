@@ -119,45 +119,82 @@ async function melhorarLocal(arquivo, { saida, ampliar, intensidade = 'normal', 
 }
 
 async function salvarDaIa(inlineData, opcoes) {
-  const ext = EXT_DE_MIME[inlineData.mimeType] || '.png';
+  // v0.92.0: só um tipo DA tabela (o mimeType vem da resposta; "constructor" vinha do Object)
+  const ext = (Object.prototype.hasOwnProperty.call(EXT_DE_MIME, inlineData.mimeType) && EXT_DE_MIME[inlineData.mimeType]) || '.png';
   const destino = destinoNovo({ ...opcoes, ext });
   return gravarNovo(destino, Buffer.from(inlineData.data, 'base64'));
 }
 
 // v0.52.0: a proporção de cada rede, para criar a imagem já no formato certo (as que o modelo de imagem aceita)
-const PROPORCOES = Object.freeze({ feed: '4:5', instagram: '4:5', quadrado: '1:1', stories: '9:16', reels: '9:16', status: '9:16', vertical: '9:16', youtube: '16:9', capa: '16:9', horizontal: '16:9' });
-const PROPORCOES_ACEITAS = new Set(['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']);
-/** "feed", "stories", "16:9"... -> a proporção para a API; undefined sem formato. Erro claro para um desconhecido. */
-function proporcao(formato) {
-  if (formato === undefined || formato === null || formato === '' || formato === 'original') return undefined;
-  const f = String(formato).trim().toLowerCase();
-  const r = PROPORCOES[f] || (PROPORCOES_ACEITAS.has(f) ? f : null);
-  if (!r) throw new Error(`formato "${formato}" desconhecido para criar imagem: use feed, quadrado, stories, youtube ou uma proporção (${[...PROPORCOES_ACEITAS].join(', ')}).`);
-  return r;
+// v0.94.0: também as compridas (1:4, 4:1, 1:8, 8:1: banner, marcador de página) — o modelo que não as fizer usa a
+// mais parecida, com aviso. v0.96.0: a tabela e a leitura do pedido vêm do núcleo da foto (o mesmo da versão web)
+const { PROPORCOES, proporcao, lerPedido } = require('./site/publico/imagem-nucleo');
+
+const texto = (v) => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+
+/**
+ * v0.94.0: o plano da foto com IA ANTES de pedir — o modelo (o da config ou o melhor da chave), o tamanho, a
+ * proporção, o fundo, a qualidade e o preço, para a confirmação mostrar e a geração usar exatamente isso.
+ * Valores errados são recusados aqui, antes de gastar cota.
+ */
+async function planejar({ formato, tamanho, fundo, qualidade, editar: paraEditar = false, aumentar: paraAumentar = false, cfg, planejarImagem } = {}) {
+  const MM = require('./modelosDeMidia');
+  const config = cfg || require('./config').loadConfig();
+  const fazerPlano = planejarImagem || ((c, p) => MM.planejarImagem(c, p));
+  if (paraAumentar) {
+    let t;
+    if (tamanho !== undefined && tamanho !== null && tamanho !== '') {
+      t = MM.lerTamanho(tamanho);
+      if (!t) throw new Error(`tamanho "${texto(tamanho).slice(0, 20)}" inválido: use 2K, 4K, 8K ou max.`);
+    }
+    return fazerPlano(config, { tarefa: 'aumentar', tamanho: t });
+  }
+  const p = lerPedido({ formato, tamanho, fundo, qualidade }, { editar: paraEditar, qualidadePadrao: texto(config.imagemQualidade) });
+  return fazerPlano(config, { aspecto: p.aspecto, tamanho: p.tamanho, fundo: p.fundo, qualidade: p.qualidade });
 }
 
-async function gerar(prompt, { saida, cwd, formato, generateImage = (o) => require('./gemini').generateImage(o) } = {}) {
-  const p = String(prompt || '').trim();
+/** O que a resposta diz além do arquivo: o modelo usado, o tamanho e o que mudou. */
+function sobreAImagem(img, plano) {
+  return {
+    modelo: (img && img.nomeDoModelo) || (plano && plano.nome) || null,
+    tamanho: (img && img.tamanho) || (plano && plano.tamanho) || null,
+    avisos: [...((img && img.avisos) || (plano && plano.avisos) || [])],
+  };
+}
+
+async function gerar(prompt, { saida, cwd, formato, tamanho, fundo, qualidade, plano, avisar, generateImage = (o) => require('./gemini').generateImage(o) } = {}) {
+  // v0.95.0: só texto (um objeto com toString estragado derrubava o String())
+  const p = texto(prompt).trim();
   if (!p) throw new Error('descreva a imagem que você quer.');
   const aspecto = proporcao(formato);
-  const img = await generateImage({ prompt: p, ...(aspecto ? { aspecto } : {}) });
-  return { arquivo: await salvarDaIa(img, { saida, base: null, sufixo: `-${Date.now()}`, cwd }), modo: 'ia' };
+  const pedido = plano ? { plano } : { ...(aspecto ? { aspecto } : {}), ...(tamanho ? { tamanho } : {}), ...(fundo ? { fundo } : {}), ...(qualidade ? { qualidade } : {}) };
+  const img = await generateImage({ prompt: p, ...pedido, ...(avisar ? { avisar } : {}) });
+  return { arquivo: await salvarDaIa(img, { saida, base: null, sufixo: `-${Date.now()}`, cwd }), modo: 'ia', ...sobreAImagem(img, plano) };
 }
 
-async function editar(arquivo, instrucao, { saida, cwd, generateImage = (o) => require('./gemini').generateImage(o), sufixo = '-editada' } = {}) {
-  const i = String(instrucao || '').trim();
+async function editar(arquivo, instrucao, { saida, cwd, plano, avisar, generateImage = (o) => require('./gemini').generateImage(o), sufixo = '-editada' } = {}) {
+  const i = texto(instrucao).trim();
   if (!i) throw new Error('diga o que mudar na imagem.');
   const entrada = path.resolve(cwd || process.cwd(), arquivo);
   const foto = require('./imagens').lerImagem(entrada);
-  const img = await generateImage({ prompt: i, imagens: [foto] });
-  return { arquivo: await salvarDaIa(img, { saida, base: entrada, sufixo, cwd }), modo: 'ia' };
+  const img = await generateImage({ prompt: i, imagens: [foto], ...(plano ? { plano } : {}), ...(avisar ? { avisar } : {}) });
+  return { arquivo: await salvarDaIa(img, { saida, base: entrada, sufixo, cwd }), modo: 'ia', ...sobreAImagem(img, plano) };
+}
+
+/** v0.94.0: a mesma foto em 2K, 4K ou 8K (a ampliação direta do Nano Banana 3: mantém a composição e a proporção). */
+async function aumentar(arquivo, { saida, cwd, plano, tamanho, avisar, generateImage = (o) => require('./gemini').generateImage(o) } = {}) {
+  const entrada = path.resolve(cwd || process.cwd(), arquivo);
+  const foto = require('./imagens').lerImagem(entrada);
+  const p = plano || await planejar({ aumentar: true, tamanho });
+  const img = await generateImage({ prompt: '', imagens: [foto], plano: p, ...(avisar ? { avisar } : {}) });
+  return { arquivo: await salvarDaIa(img, { saida, base: entrada, sufixo: `-${String(p.tamanho || '4K').toLowerCase()}`, cwd }), modo: 'ia', ...sobreAImagem(img, p) };
 }
 
 /** modo: "auto" (local se houver ImageMagick, senão IA), "local" ou "ia". intensidade (local): leve, normal ou forte. */
-async function melhorar(arquivo, { modo = 'auto', saida, ampliar, intensidade, cwd, generateImage, magick = acharMagick() } = {}) {
+async function melhorar(arquivo, { modo = 'auto', saida, ampliar, intensidade, cwd, generateImage, plano, avisar, magick = acharMagick() } = {}) {
   const usarLocal = modo === 'local' || (modo === 'auto' && magick);
   if (usarLocal) return melhorarLocal(arquivo, { saida, ampliar, intensidade: intensidade || 'normal', magick, cwd });
-  return editar(arquivo, INSTRUCAO_MELHORAR, { saida, cwd, generateImage, sufixo: '-melhorada' });
+  return editar(arquivo, INSTRUCAO_MELHORAR, { saida, cwd, generateImage, plano, avisar, sufixo: '-melhorada' });
 }
 
 /** Pergunta sobre a imagem ao modelo do chat (Gemini, ou um modelo local/OpenAI-compatível que enxergue imagem). */
@@ -166,16 +203,16 @@ async function descrever(arquivo, pergunta, { cwd, signal, chatWithTools = (o) =
   const foto = require('./imagens').lerImagem(entrada);
   const r = await chatWithTools({
     systemInstruction: 'Você descreve imagens com precisão, em português do Brasil. Diga só o que dá para ver; se não der para saber, diga.',
-    history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: String(pergunta || 'Descreva esta imagem.').slice(0, 2000) }] }],
+    history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: (texto(pergunta).trim() || 'Descreva esta imagem.').slice(0, 2000) }] }],
     tools: [],
     // v0.77.0: o print_site corta a revisão do print no prazo e no "Parar"
     ...(signal ? { signal } : {}),
   });
-  const texto = typeof r.text === 'function' ? r.text() : String(r.text || '');
-  return texto.trim() || '(o modelo não respondeu nada sobre a imagem)';
+  const resposta = typeof r.text === 'function' ? r.text() : texto(r.text);
+  return texto(resposta).trim() || '(o modelo não respondeu nada sobre a imagem)';
 }
 
 module.exports = {
   INSTRUCAO_MELHORAR, CODER, destinoNovo, acharMagick, argsMelhorar, rodar,
-  gerar, editar, melhorar, melhorarLocal, descrever, PROPORCOES, proporcao,
+  gerar, editar, aumentar, melhorar, melhorarLocal, descrever, PROPORCOES, proporcao, planejar, salvarDaIa,
 };
