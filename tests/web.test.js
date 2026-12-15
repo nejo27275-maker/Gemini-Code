@@ -530,7 +530,8 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   assert.ok(raiz.corpo.includes('<title>Gemini Code — chat</title>'), 'o endereço principal abre a conversa');
   // cada página pelo endereço sem ".html" (como a Vercel com cleanUrls) e pelo nome do arquivo; o app da chave em /web
   const paginas = [['/chat', 'chat'], ['/estudo', 'Modo de estudo'], ['/estudo.html', 'Modo de estudo'], ['/xadrez', 'Xadrez'],
-    ['/musica', 'Estúdio de música'], ['/treino', 'Modo treino'], ['/design', 'Design'], ['/web', 'Gemini Code Web — criar site, chave e ajustes'], ['/index.html', 'chat']];
+    ['/musica', 'Estúdio de música'], ['/treino', 'Modo treino'], ['/design', 'Design'], ['/bichinho', 'Bichinho'], ['/bichinho.html', 'Bichinho'], ['/voz', 'modo voz'], ['/voz.html', 'modo voz'],
+    ['/web', 'Gemini Code Web — criar site, chave e ajustes'], ['/index.html', 'chat']];
   for (const [endereco, titulo] of paginas) {
     const r = await pedir(porta, endereco);
     assert.equal(r.status, 200, endereco);
@@ -573,10 +574,10 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   const pasta = path.join(HOME, 'gemini-web');
   const feitos = wc.exportar(pasta);
   assert.deepEqual(feitos.sort(), [...Object.keys(wc.arquivosDaWeb()), 'LEIA-ME.txt', 'README.md', '_headers', '.nojekyll'].sort());
-  for (const nome of ['index.html', 'chat.html', 'estudo.html', 'xadrez.html', 'musica.html', 'treino.html', 'design.html', 'web.html', 'sw.js', 'treino-web.js', 'web-api.js', 'web-trava.js', 'previa.html']) {
+  for (const nome of ['index.html', 'chat.html', 'estudo.html', 'xadrez.html', 'musica.html', 'treino.html', 'design.html', 'bichinho.html', 'bichinho-nucleo.js', 'voz.html', 'app.js', 'app.css', 'ate-terminar-nucleo.js', 'web.html', 'sw.js', 'treino-web.js', 'web-api.js', 'web-trava.js', 'previa.html']) {
     assert.ok(feitos.includes(nome), nome);
   }
-  assert.ok(!feitos.some((n) => /^(dia|automacoes|plugins|biblia|chaves|voz)\.html$|servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
+  assert.ok(!feitos.some((n) => /^(dia|automacoes|plugins|biblia|chaves)\.html$|servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
   assert.ok(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8').includes(`content="${wc.CSP_PAGINA}"`));
   const leiaMe = fs.readFileSync(path.join(pasta, 'LEIA-ME.txt'), 'utf8');
   assert.match(leiaMe, /Netlify Drop/);
@@ -596,7 +597,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.match(bloco('/*'), /X-Content-Type-Options: nosniff/);
   assert.match(bloco('/*'), /Referrer-Policy: no-referrer/);
   assert.ok(!/Content-Security-Policy/.test(bloco('/*')), 'nenhuma CSP para todos os arquivos (somaria com a da prévia)');
-  for (const rota of ['/', '/index.html', '/chat', '/chat.html', '/estudo', '/estudo.html', '/xadrez', '/musica', '/treino', '/design', '/design.html', '/web', '/web.html']) {
+  for (const rota of ['/', '/index.html', '/chat', '/chat.html', '/estudo', '/estudo.html', '/xadrez', '/musica', '/treino', '/design', '/design.html', '/bichinho', '/bichinho.html', '/voz', '/voz.html', '/web', '/web.html']) {
     assert.ok(bloco(rota).includes(`Content-Security-Policy: ${wc.CSP_APP}`), rota);
     assert.match(bloco(rota), /X-Frame-Options: DENY/, rota);
     assert.ok(bloco(rota).includes(`Permissions-Policy: ${wc.PERMISSOES}`), rota);
@@ -616,7 +617,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   // o manifesto: o app instalado abre o chat; os atalhos levam às páginas, com ícones que existem
   const manifesto = JSON.parse(fs.readFileSync(path.join(pasta, 'manifest.webmanifest'), 'utf8'));
   assert.deepEqual([manifesto.id, manifesto.start_url, manifesto.scope], ['/', '/', '/']);
-  assert.deepEqual(manifesto.shortcuts.map((a) => a.url), ['/estudo', '/xadrez', '/treino', '/musica', '/design', '/web#site']);
+  assert.deepEqual(manifesto.shortcuts.map((a) => a.url), ['/estudo', '/xadrez', '/treino', '/musica', '/design', '/voz', '/bichinho', '/web#site']);
   for (const icone of [...manifesto.icons, ...manifesto.shortcuts.flatMap((a) => a.icons)]) {
     assert.ok(feitos.includes(icone.src.slice(1)), icone.src);
     assert.equal(fs.readFileSync(path.join(pasta, icone.src.slice(1))).subarray(1, 4).toString('latin1'), 'PNG', icone.src);
@@ -645,7 +646,7 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['chat.html', 'design.html', 'estudo.html', 'index.html', 'musica.html', 'treino.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'xadrez.html']);
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
   for (const nome of Object.keys(wc.PAGINAS_DO_SITE)) {
     const html = ARQUIVOS_WEB[nome];
@@ -685,7 +686,7 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
   assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['chat', 'design', 'estudo', 'musica', 'treino', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['bichinho', 'chat', 'design', 'estudo', 'musica', 'treino', 'voz', 'web', 'xadrez']);
   assert.equal(cabDe(paginas.source)['Content-Security-Policy'], wc.CSP_APP);
   assert.equal(cabDe(paginas.source)['Permissions-Policy'], wc.PERMISSOES);
   assert.equal(cabDe('/previa')['Content-Security-Policy'], wc.CSP_PREVIA);
@@ -775,7 +776,7 @@ test('o service worker da versão web: guarda as páginas e os arquivos do site 
   const enderecos = JSON.parse(/const ARQUIVOS = (\[.*\]);/.exec(sw)[1]);
   const esperados = Object.keys(ARQUIVOS_WEB).filter((n) => n !== 'sw.js').map((n) => (n === 'index.html' ? '/' : `/${n.replace(/\.html$/, '')}`));
   assert.deepEqual(enderecos, esperados, 'todo arquivo do site (o sw.js não se guarda)');
-  for (const e of ['/', '/chat', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/web', '/previa', '/web-api.js', '/treino-web.js', '/xadrez-motor.js']) assert.ok(enderecos.includes(e), e);
+  for (const e of ['/', '/chat', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/web', '/previa', '/web-api.js', '/treino-web.js', '/xadrez-motor.js', '/bichinho-nucleo.js', '/ate-terminar-nucleo.js', '/app.js']) assert.ok(enderecos.includes(e), e);
   const CACHE = `gemini-code-web-${require('../package.json').version}`;
   // instalar: um arquivo que falha não impede o resto; uma resposta redirecionada é refeita (o navegador recusa abrir a
   // redirecionada como página); um 404 ou uma resposta de outra origem não ficam

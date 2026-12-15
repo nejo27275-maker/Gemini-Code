@@ -58,7 +58,7 @@ test('o teclado em todas as páginas (e na versão web): o Tab dá a volta, cada
   for (const tela of [A.TELAS.computador, A.TELAS.celular]) {
     await ses.emular(tela, 'light');
     // v0.88.0: a versão web são as páginas do celular no modo web, mais o app (/web)
-    const enderecos = [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ...['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/web'].map((p) => [`versão web ${p}`, `http://127.0.0.1:${web.address().port}${p}`])];
+    const enderecos = [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ...['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/web'].map((p) => [`versão web ${p}`, `http://127.0.0.1:${web.address().port}${p}`])];
     for (const [nome, url] of enderecos) {
       await ses.abrir(url);
       const { achados, paradas } = await ses.teclado();

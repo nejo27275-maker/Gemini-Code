@@ -278,59 +278,29 @@ function podarHistorico(convo) {
 // fecha o turno sem dizer que terminou, o loop manda continuar (como o hook Stop). Tetos: continuações, passos e a
 // mesma resposta duas vezes (sem progresso). O "Parar" da pessoa continua valendo, e as permissões das ferramentas
 // também (quem pergunta é o sistema, não o modelo). As marcas saem do texto, inclusive no meio do streaming.
-const MARCA_CONCLUIDA = '[TAREFA CONCLUÍDA]';
-const MARCA_PRECISA = '[PRECISO DE VOCÊ]';
+// v0.99.0: as marcas, a instrução, a fala de continuar, os tetos e o filtro moram no núcleo (o mesmo da versão web)
+const AT = require('./site/publico/ate-terminar-nucleo');
+const MARCA_CONCLUIDA = AT.MARCA_CONCLUIDA;
+const MARCA_PRECISA = AT.MARCA_PRECISA;
 // v0.74.0: e a de encerrar a conversa (a IA foi ofendida; src/site/publico/seguranca-nucleo.js), em qualquer modo
-const MARCA_ENCERRAR = '[ENCERRAR CONVERSA]';
-const RE_MARCAS = /\[\s*(TAREFA\s+CONCLU[IÍ]DA|PRECISO\s+DE\s+VOC[EÊ]|ENCERRAR\s+CONVERSA)\s*\]/gi;
-const MAX_CONTINUACOES_ATE_TERMINAR = 25;
-const PASSOS_ATE_TERMINAR = 400;
-const INSTRUCAO_ATE_TERMINAR = 'MODO ATÉ TERMINAR (a pessoa ligou): trabalhe sozinho até a tarefa estar completa. Não pare no ' +
-  'meio para perguntar "posso continuar?" ou "quer que eu faça X?": escolha o caminho razoável e siga. As permissões das ' +
-  'ferramentas continuam sendo pedidas pelo sistema; isso não depende de você. Antes de dizer que terminou, confira o ' +
-  'resultado (rode os testes, leia o arquivo gravado, veja a imagem criada). Quando a tarefa estiver feita de verdade, ' +
-  `escreva na última linha exatamente ${MARCA_CONCLUIDA}. Se só a pessoa puder destravar (uma informação que você não ` +
-  `tem, uma decisão de gosto, um acesso), diga exatamente o que precisa e termine com ${MARCA_PRECISA}.`;
-const CONTINUAR_ATE_TERMINAR = '[modo até terminar] Você parou sem marcar a tarefa como concluída. Continue de onde parou, ' +
-  'sem repetir o que já fez nem pedir confirmação. Se ela já está pronta, confira o resultado e termine com ' +
-  `${MARCA_CONCLUIDA}; se só a pessoa pode destravar, diga o quê e termine com ${MARCA_PRECISA}.`;
+const MARCA_ENCERRAR = AT.MARCA_ENCERRAR;
+const MAX_CONTINUACOES_ATE_TERMINAR = AT.MAX_CONTINUACOES;
+const PASSOS_ATE_TERMINAR = AT.PASSOS;
+const INSTRUCAO_ATE_TERMINAR = AT.INSTRUCAO;
+const CONTINUAR_ATE_TERMINAR = AT.CONTINUAR;
 
 /**
  * Tira as marcas do texto. @returns {{ limpo: string, marca: 'concluida'|'precisa'|'encerrar'|null }} (a última marca
  * vale; a de encerrar vale sobre as outras)
  */
-function marcaDoFim(texto) {
-  let marca = null;
-  let encerrar = false;
-  const limpo = String(texto || '').replace(RE_MARCAS, (m, qual) => {
-    if (/^ENCERRAR/i.test(qual)) encerrar = true;
-    else marca = /^TAREFA/i.test(qual) ? 'concluida' : 'precisa';
-    return '';
-  }).replace(/[ \t]+$/gm, '').trimEnd();
-  return { limpo, marca: encerrar ? 'encerrar' : marca };
-}
-
-const semAcento = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const INICIOS_DE_MARCA = ['TAREFA CONCLUIDA]', 'PRECISO DE VOCE]', 'ENCERRAR CONVERSA]'];
-/** O texto depois do último "[" ainda pode virar uma marca? ("[TAREFA CONC", "[PRECISO DE V") */
-function podeVirarMarca(resto) {
-  if (resto.length > 24 || resto.includes(']')) return false;
-  const r = semAcento(resto.slice(1)).toUpperCase().replace(/\s+/g, ' ').replace(/^ /, '');
-  return INICIOS_DE_MARCA.some((m) => m.startsWith(r));
-}
+const marcaDoFim = (texto) => AT.marcaDoFim(String(texto || ''));
 
 /** onText sem as marcas: segura um possível começo de marca no fim de um pedaço até saber o que é. */
 function filtrarMarcas(onText) {
-  let pendente = '';
+  const f = AT.criarFiltro();
   return {
-    escrever(pedaco) {
-      let s = (pendente + String(pedaco)).replace(RE_MARCAS, '');
-      pendente = '';
-      const i = s.lastIndexOf('[');
-      if (i >= 0 && podeVirarMarca(s.slice(i))) { pendente = s.slice(i); s = s.slice(0, i); }
-      if (s) onText(s);
-    },
-    fim() { if (pendente) { const s = pendente.replace(RE_MARCAS, ''); pendente = ''; if (s) onText(s); } },
+    escrever(pedaco) { const s = f.empurrar(String(pedaco)); if (s) onText(s); },
+    fim() { const s = f.fim(); if (s) onText(s); },
   };
 }
 
@@ -510,16 +480,12 @@ async function runOnce(userMessage, opts = {}) {
       }
       if (ateTerminar && !fim.marca) {
         // sem avançar = a mesma resposta (inclusive vazia) logo depois da anterior, sem nenhuma ferramenta no meio
-        const repetiu = ultimaRespostaAte !== null && text.trim() === ultimaRespostaAte;
-        if (repetiu || continuacoesAte >= MAX_CONTINUACOES_ATE_TERMINAR) {
-          const aviso = !repetiu
-            ? `(modo até terminar: parei depois de ${MAX_CONTINUACOES_ATE_TERMINAR} continuações sem a tarefa ser marcada como concluída)`
-            : text.trim() ? '(modo até terminar: parei — o agente deu a mesma resposta duas vezes seguidas, sem avançar)'
-              : '(modo até terminar: parei — o agente respondeu vazio duas vezes seguidas)';
-          naTela(chalk.yellow(`${logPrefix}${aviso}`));
-          return fechar({ text: text ? `${text}\n\n${aviso}` : aviso, history: convo, fim: repetiu ? 'repetiu' : 'teto' });
+        const seguir = AT.seguir({ texto: text, anterior: ultimaRespostaAte, continuacoes: continuacoesAte });
+        if (seguir.parar) {
+          naTela(chalk.yellow(`${logPrefix}${seguir.aviso}`));
+          return fechar({ text: text ? `${text}\n\n${seguir.aviso}` : seguir.aviso, history: convo, fim: seguir.fim });
         }
-        ultimaRespostaAte = text.trim();
+        ultimaRespostaAte = seguir.anterior;
         continuacoesAte++;
         naTela(chalk.dim(`\n${logPrefix}(modo até terminar: ainda não terminou — continuando, ${continuacoesAte}/${MAX_CONTINUACOES_ATE_TERMINAR})`));
         if (typeof onContinuar === 'function') { try { onContinuar(continuacoesAte); } catch { /* quem ouve não derruba o agente */ } }

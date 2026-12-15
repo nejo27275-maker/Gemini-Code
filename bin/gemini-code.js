@@ -77,6 +77,7 @@ const APELIDOS = Object.freeze({
   update: 'atualizar', treinador: 'futebol', treinos: 'treino', training: 'treino', 'música': 'musica', music: 'musica',
   estudio: 'musica', 'estúdio': 'musica', estudar: 'estudo', study: 'estudo', council: 'conselho', desafios: 'desafio', rede: 'redes',
   'saúde': 'saude', foto: 'imagem', pc: 'computador', 'câmera': 'camera', 'vídeo': 'video', codeia: 'code-ia', teste: 'testar',
+  tuim: 'bichinho', companheiro: 'bichinho',
 });
 const AJUDA_NO_SUBCOMANDO = new Set([
   'agenda', 'agent', 'aliados', 'antivirus', 'app', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
@@ -259,6 +260,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code treino [registrar|carga|lista|apagar]   Modo treino: o treino no campo (cronômetro, apito, voz) e a carga do time
   gemini-code musica [compor|analisar|teoria|acorde|exportar]   Estúdio de música: compor, copiar um instrumento, ver um áudio
   gemini-code estudo [plano|niveis|aliado]     Modo de estudo: cartões com revisão espaçada, quiz, foco (pomodoro) e um tutor
+  gemini-code bichinho [--porta N] [--sem-abrir]   O bichinho companheiro no navegador: o Tuim animado (muda com o assunto,
+                                               nunca morre), com o nome que você der; conversa e atende quando você chama pelo nome
   gemini-code conselho "ideia" [--objetivo X]  O Conselho: cinco conselheiros dizem se a ideia é boa de verdade (nota, veredito,
                                                o que mudar e o teste mais barato); --tem, --para, --json (gemini-code conselho ajuda)
   gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
@@ -1513,6 +1516,23 @@ async function main() {
       }
       if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
       const r = await require('../src/siteComando').abrirSite({ pagina: '/dia', porta, abrir: !semAbrir, saida: saidaDoSite() });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'bichinho':
+    case 'tuim':
+    case 'companheiro': {
+      // v0.99.0: o bichinho companheiro — a página do site (o Tuim vive no navegador; a conversa usa o gemini-code)
+      let porta = 8765;
+      let semAbrir = false;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--sem-abrir') semAbrir = true;
+        else if (rest[i] === '--porta' && i + 1 < rest.length) porta = Number(rest[++i]);
+        else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(rest[i]))}. Use: gemini-code bichinho [--porta N] [--sem-abrir]`)); process.exitCode = 1; return; }
+      }
+      if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      const r = await require('../src/siteComando').abrirSite({ pagina: '/bichinho', porta, abrir: !semAbrir, saida: saidaDoSite() });
       if (r.codigo) process.exitCode = r.codigo;
       return;
     }

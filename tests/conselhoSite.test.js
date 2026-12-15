@@ -378,7 +378,8 @@ test('conselho no site: o núcleo é servido com a CSP fechada, o chat o carrega
   assert.match(r.headers['content-type'], /javascript/);
   assert.match(r.headers['content-security-policy'], /default-src 'none'/);
   const html = (await pedir(porta, '/chat', { metodo: 'GET' })).corpo;
-  assert.match(html, /<script src="\/estudo-nucleo\.js"><\/script>\s*<script src="\/conselho-nucleo\.js"><\/script>\s*<script src="\/chat\.js"><\/script>/);
+  // v0.99.0: entre o conselho e o chat.js entra o núcleo do bichinho (as figurinhas), então só a ordem importa
+  assert.match(html, /<script src="\/estudo-nucleo\.js"><\/script>\s*<script src="\/conselho-nucleo\.js"><\/script>(\s*<script src="\/[a-z0-9-]+\.js"><\/script>)*\s*<script src="\/chat\.js"><\/script>/);
   assert.match(html, /<button id="btn-conselho" class="anexar conselho" type="button" aria-haspopup="dialog" aria-label="Conselho"/);
   assert.match(html, /<dialog id="dlg-conselho"[^>]*aria-labelledby="dlg-conselho-titulo"/);
   assert.match(html, /<textarea id="conselho-ideia" rows="5" maxlength="3000"/);
@@ -398,7 +399,7 @@ test('conselho no site: o núcleo é servido com a CSP fechada, o chat o carrega
   const web = wc.arquivosDaWeb();
   assert.ok(Object.prototype.hasOwnProperty.call(web, 'conselho-nucleo.js'));
   assert.match(web['sw.js'], /"\/conselho-nucleo\.js"/);
-  assert.match(web['index.html'], /<script src="\/conselho-nucleo\.js"><\/script>\s*<script src="\/chat\.js"><\/script>/);
+  assert.match(web['index.html'], /<script src="\/conselho-nucleo\.js"><\/script>(\s*<script src="\/[a-z0-9-]+\.js"><\/script>)*\s*<script src="\/chat\.js"><\/script>/);
 });
 
 test('conselho no site (v0.90.0): "Avaliar de novo" — a nota de antes é a que o servidor calculou, só com o veredito ainda na conversa e o mesmo objetivo; o evento "veredito" leva só as mudanças e as perguntas', async (t) => {

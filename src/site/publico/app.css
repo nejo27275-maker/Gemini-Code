@@ -14,6 +14,12 @@
   --vermelho: #ff5a6e;
   --violeta: #9d8bff;
   --raio: 18px;
+  /* v0.99.0: os nomes que a tela da senha da versão web usa (web-paginas.css), com as cores desta página escura */
+  --fundo: #02070f;
+  --superficie: #061525;
+  --texto-2: #a6d8e6;
+  --acento: #3ee6ff;
+  --acento-texto: #02070f;
 }
 
 * { box-sizing: border-box; }
@@ -235,7 +241,8 @@ a.chip { text-decoration: none; display: inline-block; } /* v0.53.0: "Chat" é u
 .chave { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding: 12px; border: 1px solid var(--ambar); border-radius: 12px; background: rgba(2, 7, 15, 0.7); }
 .chave-titulo { margin: 0; font-weight: 700; color: var(--ambar); }
 .chave-texto { margin: 0; font-size: 13px; color: var(--texto-fraco); }
-.chave-link { color: var(--ciano-forte); }
+/* v0.99.0: alvo de 24 px (a versão web mostra este cartão no modo voz, sem chave ainda) */
+.chave-link { align-self: flex-start; padding: 4px 0; color: var(--ciano-forte); }
 .chave-campo { border: 1px solid var(--borda); border-radius: 10px; padding: 9px 11px; background: rgba(0, 0, 0, 0.4); color: var(--texto); font-family: ui-monospace, monospace; }
 .chave-estado { margin: 0; min-height: 1.2em; font-size: 13px; color: var(--texto-fraco); }
 .selo { display: inline-block; margin: 8px 0 0; padding: 2px 10px; border: 1px solid var(--borda); border-radius: 999px; font-size: 12px; color: var(--ciano-forte); }

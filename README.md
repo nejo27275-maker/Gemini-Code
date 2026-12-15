@@ -68,6 +68,10 @@ qualquer PC/Linux com Node.js.
 - **Modo de estudo** (v0.87.0): `gemini-code estudo` abre a página com cartões de revisão espaçada, quiz, foco
   (pomodoro), o progresso e o plano até a prova. A IA vira um tutor que ensina passo a passo no seu nível (botão com o
   chapéu no chat, `/estudo` no terminal, ou o aliado "professor"). Veja `docs/ESTUDO.md`.
+- **O bichinho companheiro** (v0.99.0): `gemini-code bichinho` abre a página com o Tuim, um passarinho desenhado aqui
+  mesmo, com o nome que você escolher ("Mestre Supremo", "Tuim"). Ele muda de jeito conforme o assunto da conversa
+  (556 416 combinações de desenho), atende quando você chama pelo nome, vai para outro aparelho por um código e
+  **nunca morre**. Veja `docs/BICHINHO.md`.
 - **O Conselho** (v0.89.0): cinco conselheiros dizem se a sua ideia é boa de verdade, cada um por um lado e sem ver os
   outros, e o relator dá o veredito: uma nota, o que mudar e o teste mais barato antes de gastar. O botão 👥 no chat
   (site do celular e versão web), `/conselho` no chat do terminal ou `gemini-code conselho "a ideia"`. Veja
@@ -115,6 +119,24 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## O bichinho companheiro, as figurinhas e o modo voz no navegador — v0.99.0
+
+```bash
+gemini-code bichinho        # a página do Tuim (ou: gemini-code tuim)
+```
+
+- **O Tuim:** um companheiro com os nomes que você escolher, que muda com o assunto, atende quando você chama pelo nome
+  e **nunca morre**. O desenho tem 556 416 combinações — muitas, não infinitas. Tudo fica no seu navegador, e um código
+  leva o bichinho para outro aparelho. Veja `docs/BICHINHO.md`.
+- **Figurinhas e reações no chat:** desenhos nossos (o Tuim em 20 poses), no chat do celular e no do navegador. A IA
+  manda uma de vez em quando; você manda pelo botão ao lado da caixa; e dá para pôr uma reação embaixo de cada resposta
+  (fica só neste navegador).
+- **O modo voz na versão web (`/voz`):** a esfera animada, o microfone, a fala e o holograma agora também no navegador.
+- **O modo até terminar na versão web:** o botão "Até terminar" também funciona lá, com um núcleo só para o terminal e
+  o navegador.
+- **Ainda não dá na versão web:** Automações, "Meu dia", Chaves, Plugins e Bíblia — o `CHANGELOG.md` diz por quê.
+- Detalhes: `CHANGELOG.md`, `docs/BICHINHO.md` e `docs/WEB.md`.
 
 ## O Nano Banana 3 para criar imagem, também na versão web — v0.96.0
 

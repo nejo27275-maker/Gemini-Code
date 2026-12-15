@@ -198,8 +198,10 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.equal(await js(nav, 'document.title'), 'Gemini Code — chat');
   // o que é só do celular não aparece; o que é só da web, sim
   const some = (id) => `getComputedStyle(document.getElementById(${JSON.stringify(id)})).display === 'none' || document.getElementById(${JSON.stringify(id)}).hidden`;
-  for (const id of ['btn-dia', 'btn-chaves', 'btn-biblia', 'btn-automacoes', 'link-plugins', 'btn-modo-voz', 'btn-ate', 'btn-anexar']) assert.ok(await js(nav, some(id)), `${id} é só do celular`);
-  for (const id of ['btn-criar-site', 'btn-chave-web', 'btn-ajustes-web']) assert.equal(await visivel(nav, id), true, id);
+  for (const id of ['btn-dia', 'btn-chaves', 'btn-biblia', 'btn-automacoes', 'link-plugins', 'btn-anexar']) assert.ok(await js(nav, some(id)), `${id} é só do celular`);
+  // v0.99.0: o modo voz (o /voz da versão web) e o modo até terminar também rodam aqui
+  for (const id of ['btn-criar-site', 'btn-chave-web', 'btn-ajustes-web', 'btn-modo-voz', 'btn-ate']) assert.ok(!(await js(nav, some(id))), `${id} aparece na versão web`);
+  assert.equal(await js(nav, 'document.getElementById("btn-modo-voz").getAttribute("href")'), '/voz');
   assert.equal(await js(nav, 'document.getElementById("btn-chave-web").getAttribute("href")'), '/web#chave');
 
   // 1) a chave pelo cartão do chat: a ruim é recusada (nada guardado); a boa some da tela e fica só cifrada
@@ -230,6 +232,15 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.equal(ps[0].corpo.generationConfig, undefined, 'no normal, o modelo decide quanto pensa');
   // a conversa ficou guardada na lista do lado
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
+  // v0.99.0: as figurinhas do Tuim — a instrução vai junto e a marca vira desenho (um id inventado fica escrito)
+  const Bic = require('../src/site/publico/bichinho-nucleo');
+  assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(Bic.INSTRUCAO_FIGURINHAS), 'a instrução das figurinhas vai junto');
+  await fila(nav, { sse: ['Boa! [figurinha:parabens] [figurinha:naoexiste]'] });
+  await enviar(nav, 'consegui!');
+  await esperar(nav, 'document.querySelector(".msg-agente .figurinha svg.tuim-svg")');
+  assert.equal(await js(nav, 'document.querySelector(".msg-agente .figurinha").getAttribute("aria-label")'), `Figurinha: ${Bic.FIGURINHAS.parabens.nome}`);
+  assert.ok((await respostas(nav)).at(-1).includes('[figurinha:naoexiste]'), 'id que não existe fica escrito');
+  assert.ok(await js(nav, 'document.querySelector(".msg-agente .figurinha svg").getBoundingClientRect().width > 20'));
 
   // 3) Ultra: o pro pensando no máximo; sem cota (limit: 0), cai para o flash pensando no máximo e avisa
   await clicar(nav, 'btn-ultra');
@@ -281,8 +292,9 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   await clicar(nav, 'continuo');
   assert.match(await texto(nav, 'status'), /Modo contínuo: desligado/);
   await ir(nav, `${base}/`);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 5');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 5, 'a conversa voltou (guardada neste navegador)');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 6');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 6, 'a conversa voltou (guardada neste navegador)');
+  assert.ok(await js(nav, 'document.querySelector(".msg-agente .figurinha svg.tuim-svg")'), 'a figurinha guardada volta desenhada');
   antes = (await pedidos(nav)).length;
   await fila(nav, { sse: ['Começo da resposta'], cortar: true }, { status: 429, corpo: { error: { message: 'Resource exhausted' } } });
   await enviar(nav, 'explica devagar o resto');
@@ -297,8 +309,8 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.deepEqual(ultimo.slice(-3).map((c) => [c.role, c.parts[0].text]), [['user', 'explica devagar o resto'], ['model', 'Começo da resposta'], ['user', 'Continue de onde parou.']], 'a IA vê o que já tinha vindo');
   // recarregando, a conversa volta (do armazenamento cifrado deste navegador)
   await recarregar(nav);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 7');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 7);
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 8');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 8);
 
   // 5) criar site (o app): a prévia roda o código isolada (sem o armazenamento do app, sem rede); pedir mudança e voltar
   await ir(nav, `${base}/web#site`);
@@ -326,7 +338,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   await clicar(nav, 'continuo');
   assert.match(await texto(nav, 'status'), /Modo contínuo: ligado/);
   await ir(nav, `${base}/`);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 7');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 8');
   await fila(nav, { sse: ['ok'] });
   await enviar(nav, 'oi de novo, tudo bem?');
   assert.deepEqual((await streams(nav)).at(-1).corpo.safetySettings, Seg.configDeSeguranca('familia'));
@@ -348,7 +360,7 @@ test('Gemini Code Web no celular: nenhuma página sai para o lado, e nenhuma abr
   const base = await servir(t);
   const cel = await abrir(`${base}/`, { largura: 390, altura: 844, celular: true });
   t.after(() => cel.fechar());
-  for (const caminho of ['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/web']) {
+  for (const caminho of ['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/web']) {
     if (caminho !== '/') await ir(cel, `${base}${caminho}`);
     await esperar(cel, 'document.readyState === "complete"');
     await new Promise((r) => setTimeout(r, 300));
@@ -380,7 +392,7 @@ test('Gemini Code Web no celular: nenhuma página sai para o lado, e nenhuma abr
   await new Promise((r) => semCabecalhos.listen(0, '127.0.0.1', r));
   t.after(() => semCabecalhos.close());
   const fora = `http://127.0.0.1:${semCabecalhos.address().port}`;
-  for (const caminho of ['/', '/estudo', '/xadrez', '/treino', '/design', '/web']) {
+  for (const caminho of ['/', '/estudo', '/xadrez', '/treino', '/design', '/bichinho', '/voz', '/web']) {
     await ir(cel, `${fora}/moldura${caminho}`);
     const dentro = 'document.querySelector("iframe").contentDocument';
     await esperar(cel, `${dentro} && ${dentro}.readyState === "complete" && /só abre direto no endereço dele/.test(${dentro}.body.innerText)`);
@@ -1041,5 +1053,178 @@ test('Gemini Code Web no navegador: criar imagem no chat — o Nano Banana 3 per
   await esperar(nav, IMAGENS_PRONTAS(4), 20000);
   assert.equal((await respostas(nav)).at(-1), 'Pronto: as imagens estão aí em cima.');
   assert.equal(await js(nav, 'document.querySelectorAll(".msg-pergunta").length'), 0, 'até o preço do "sempre", sem cartão');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador (v0.99.0): o bichinho conversa com o nome que a pessoa deu (a instrução vai junto, sem ferramentas), guarda o assunto e a conversa continua no chat', { skip: pular, timeout: 180000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
+  await js(nav, 'if (document.getElementById("melhorar").checked) document.getElementById("melhorar").click()'); // um pedido a menos
+  await ir(nav, `${base}/bichinho`);
+  await esperar(nav, 'Boolean(window.__bichinho)');
+  assert.equal(await texto(nav, 'subtitulo'), 'Mestre Supremo · Tuim · nível 1');
+  await fila(nav, { sse: ['Golaço! ', 'Eu vi tudo.'] });
+  await js(nav, `document.getElementById('texto').value = 'Viu o gol do time ontem?'; document.getElementById('form').requestSubmit()`);
+  await esperar(nav, '!window.__bichinho.est.ocupado && document.querySelectorAll("#falas .fala.ia").length === 1');
+  assert.equal(await texto(nav, 'balao'), 'Golaço! Eu vi tudo.');
+  const p = (await streams(nav)).at(-1).corpo;
+  const sistema = p.systemInstruction.parts[0].text;
+  assert.ok(sistema.includes(Seg.REGRAS), 'as regras de conduta continuam');
+  assert.match(sistema, /Nesta conversa você é o bichinho companheiro da pessoa: um Tuim \(um passarinho de tela, verde, nível 1\) que se chama "Mestre Supremo"/);
+  assert.match(sistema, /O assunto da conversa: esporte\./);
+  assert.equal(p.tools, undefined, 'o bichinho não declara ferramentas (nem o criar_imagem do chat)');
+  assert.equal(p.contents.at(-1).parts[0].text, 'Viu o gol do time ontem?', 'o texto da pessoa vai como veio');
+  const guardado = JSON.parse(await js(nav, 'localStorage.getItem("gemini-code-bichinho")'));
+  assert.deepEqual([guardado.tema, guardado.conversas, guardado.xp], ['esporte', 1, 3]);
+  // um contexto inventado é recusado antes do Gemini (o mesmo núcleo do celular)
+  const antes = (await pedidos(nav)).length;
+  const ruim = await js(nav, 'GeminiWebApi.pedir("/api/conversa", { texto: "oi", bichinho: { nomeDaIA: "x", humor: "furioso" } }).then(async (r) => ({ status: r.status, corpo: await r.json() }))');
+  assert.equal(ruim.status, 400);
+  assert.match(ruim.corpo.erro, /^bichinho inválido/);
+  assert.equal((await pedidos(nav)).length, antes);
+  // a mesma conversa do chat (a página do bichinho mostra só as últimas; o chat, tudo)
+  await ir(nav, `${base}/`);
+  await esperar(nav, '[...document.querySelectorAll(".msg-agente .conteudo")].some((c) => c.innerText.includes("Golaço"))');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador (v0.99.0): o modo até terminar — a IA segue sozinha até marcar que terminou (as marcas não aparecem), para quando repete, e a conversa guardada junta as partes', { skip: pular, timeout: 180000 }, async (t) => {
+  const AT = require('../src/site/publico/ate-terminar-nucleo');
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
+  await js(nav, 'if (document.getElementById("melhorar").checked) document.getElementById("melhorar").click()'); // um pedido a menos
+  await ir(nav, `${base}/`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  const ligado = () => js(nav, 'document.getElementById("btn-ate").getAttribute("aria-pressed")');
+  assert.equal(await ligado(), 'false', 'começa desligado (como no celular)');
+  await clicar(nav, 'btn-ate');
+  assert.equal(await ligado(), 'true');
+
+  // 1) a primeira parte sem a marca volta com a fala de continuar; a segunda marca que terminou (a marca chega partida
+  // em dois pedaços e não aparece)
+  let antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Comecei: ', 'fiz a parte 1.'] }, { sse: ['Fiz a parte 2. ', 'Conferi tudo.\n\n[TAREFA CONC', 'LUÍDA]'] });
+  await enviar(nav, 'faz a tarefa em duas partes');
+  let ps = await streams(nav, antes);
+  assert.equal(ps.length, 2);
+  for (const p of ps) assert.ok(p.corpo.systemInstruction.parts[0].text.endsWith(AT.INSTRUCAO), 'a instrução do modo vai no fim do prompt do sistema');
+  assert.deepEqual(ps[1].corpo.contents.slice(-3), [
+    { role: 'user', parts: [{ text: 'faz a tarefa em duas partes' }] },
+    { role: 'model', parts: [{ text: 'Comecei: fiz a parte 1.' }] },
+    { role: 'user', parts: [{ text: AT.CONTINUAR }] },
+  ]);
+  assert.equal((await respostas(nav)).at(-1), 'Comecei: fiz a parte 1.\n\nFiz a parte 2. Conferi tudo.');
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-agente .selo")].map((s) => s.textContent).at(-1)'), '✓ Tarefa concluída');
+  assert.equal(await js(nav, 'document.body.innerText.includes("[TAREFA") || document.body.innerText.includes("[modo até terminar]")'), false, 'nem a marca nem a fala de continuar aparecem');
+
+  // 2) a mesma resposta duas vezes seguidas: para, com o selo
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Ainda estou vendo.'] }, { sse: ['Ainda estou vendo.'] });
+  await enviar(nav, 'e agora a outra tarefa');
+  assert.equal((await streams(nav, antes)).length, 2);
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-agente .selo")].map((s) => s.textContent).at(-1)'), 'Parou: o agente repetiu a resposta');
+
+  // 3) recarregando: o modo continua ligado nesta aba, e a conversa junta as partes de cada resposta (sem a fala de
+  // continuar e sem as marcas)
+  await recarregar(nav);
+  await esperar(nav, 'document.querySelectorAll(".msg-agente .conteudo").length === 2');
+  assert.equal(await ligado(), 'true', 'a aba lembra do modo');
+  assert.deepEqual(await respostas(nav), ['Comecei: fiz a parte 1.\n\nFiz a parte 2. Conferi tudo.', 'Ainda estou vendo.\n\nAinda estou vendo.']);
+  assert.equal(await js(nav, 'document.body.innerText.includes("[TAREFA") || document.body.innerText.includes("[modo até terminar]")'), false);
+
+  // 4) desligado: um pedido só, sem a instrução, e uma marca que a IA escreva mesmo assim também não aparece
+  await clicar(nav, 'btn-ate');
+  assert.equal(await ligado(), 'false');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Feito. [TAREFA CONCLUÍDA]'] });
+  await enviar(nav, 'só uma coisa');
+  ps = await streams(nav, antes);
+  assert.equal(ps.length, 1);
+  assert.ok(!ps[0].corpo.systemInstruction.parts[0].text.includes('MODO ATÉ TERMINAR'));
+  assert.equal((await respostas(nav)).at(-1), 'Feito.');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-agente .selo").length'), 0, 'fora do modo, sem selo');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador (v0.99.0): o modo voz (/voz) — a esfera conversa e a voz do navegador fala a resposta, o até terminar, a pergunta antes da imagem, o holograma, e o Chat é a mesma conversa', { skip: pular, timeout: 240000 }, async (t) => {
+  const AT = require('../src/site/publico/ate-terminar-nucleo');
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
+  await js(nav, 'if (document.getElementById("melhorar").checked) document.getElementById("melhorar").click()'); // um pedido a menos
+  // do chat, o botão "Modo voz" abre o /voz
+  await ir(nav, `${base}/`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  await js(nav, 'window.__paginaAntiga = true; document.getElementById("btn-modo-voz").click()');
+  await esperar(nav, '!window.__paginaAntiga && document.readyState === "complete" && location.pathname === "/voz"');
+  assert.equal(await js(nav, 'document.title'), 'Gemini Code — modo voz');
+  assert.ok(await js(nav, 'Boolean(document.getElementById("orbe"))'), 'a esfera');
+  assert.equal(await js(nav, 'document.getElementById("btn-chat").getAttribute("href")'), '/chat');
+  const estado = () => texto(nav, 'estado');
+  const mandar = (t) => js(nav, `document.getElementById('texto').value = ${JSON.stringify(t)}; document.getElementById('form').requestSubmit()`);
+  const falou = (t) => esperar(nav, `window.__falas.join(' ').includes(${JSON.stringify(t)})`, 30000);
+
+  // 1) escrever (ou falar) e ouvir a resposta: a voz do próprio navegador
+  let antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Oi! ', 'Tudo certo por aqui.'] });
+  await mandar('oi, tudo bem?');
+  await falou('Tudo certo por aqui.');
+  assert.equal(await js(nav, 'document.getElementById("resposta").innerText.trim()'), 'Oi! Tudo certo por aqui.');
+  let ps = await streams(nav, antes);
+  assert.equal(ps.length, 1);
+  assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(Seg.REGRAS), 'as regras de conduta vão junto');
+  assert.equal(ps[0].corpo.contents.at(-1).parts[0].text, 'oi, tudo bem?');
+
+  // 2) o modo até terminar pela esfera: continua sozinho e fala o fim
+  await clicar(nav, 'btn-ate');
+  assert.equal(await js(nav, 'document.getElementById("btn-ate").getAttribute("aria-pressed")'), 'true');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Parte um.'] }, { sse: ['Parte dois. ', '[TAREFA CONCLUÍDA]'] });
+  await mandar('faz em duas partes');
+  await falou('Parte dois.');
+  ps = await streams(nav, antes);
+  assert.equal(ps.length, 2);
+  assert.ok(ps[0].corpo.systemInstruction.parts[0].text.endsWith(AT.INSTRUCAO));
+  assert.equal(ps[1].corpo.contents.at(-1).parts[0].text, AT.CONTINUAR);
+  assert.equal(await js(nav, 'document.querySelector("#resposta .selo").textContent'), '✓ Tarefa concluída');
+  assert.equal(await js(nav, 'window.__falas.some((f) => f.includes("[TAREFA"))'), false, 'a marca não é falada');
+  await clicar(nav, 'btn-ate');
+
+  // 3) criar uma imagem pela voz: a pergunta antes (o modelo, o tamanho e o preço), e a imagem no painel
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: [{ partes: [{ functionCall: { name: 'criar_imagem', args: { descricao: 'um farol na tempestade' }, id: 'v1' } }] }] }, { sse: ['Pronto: ', 'o farol está aí.'] });
+  await mandar('cria uma imagem de um farol na tempestade');
+  await esperar(nav, '!document.getElementById("pergunta").hidden', 30000);
+  assert.ok((await texto(nav, 'pergunta-texto')).startsWith('Criar uma imagem com IA: "um farol na tempestade"\nNano Banana 3, 2K'));
+  assert.equal((await pedidos(nav)).slice(antes).filter((p) => /banana/.test(p.url)).length, 0, 'nenhuma imagem antes de a pessoa permitir');
+  await clicar(nav, 'btn-sim');
+  await falou('o farol está aí.');
+  await esperar(nav, '(() => { const i = document.querySelector("#midias figure.midia-imagem img"); return Boolean(i) && i.complete && i.naturalWidth > 0; })()', 20000);
+  assert.equal((await pedidos(nav)).slice(antes).filter((p) => /banana/.test(p.url)).length, 1);
+
+  // 4) o holograma: a esfera em quatro vistas (e volta)
+  await clicar(nav, 'btn-holo');
+  assert.equal(await js(nav, 'document.body.classList.contains("holo") && document.getElementById("btn-holo").getAttribute("aria-pressed")'), 'true');
+  await clicar(nav, 'btn-holo');
+  await esperar(nav, '!document.body.classList.contains("holo")');
+  assert.match(await estado(), /\S/);
+
+  // 5) o Chat: a mesma conversa (as três falas e as respostas, com a imagem)
+  await js(nav, 'window.__paginaAntiga = true; document.getElementById("btn-chat").click()');
+  await esperar(nav, '!window.__paginaAntiga && document.readyState === "complete" && location.pathname === "/chat"');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente .conteudo").length === 3');
+  assert.deepEqual(await respostas(nav), ['Oi! Tudo certo por aqui.', 'Parte um.\n\nParte dois.', 'Pronto: o farol está aí.']);
+  await esperar(nav, 'document.querySelectorAll(".msg-agente figure.midia-imagem").length === 1');
+  // e de volta para a esfera, que mostra a conversa
+  await ir(nav, `${base}/voz`);
+  await esperar(nav, 'document.getElementById("historico-lista").textContent.includes("o farol está aí")');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

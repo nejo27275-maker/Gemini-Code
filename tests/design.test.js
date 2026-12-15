@@ -682,8 +682,8 @@ test('android: os ícones do APK (comum por densidade + adaptável do Android 8+
 
 test('os ícones de símbolo: o fundo de cantos redondos (transparente fora), cheio no adaptável, e o desenho no meio', () => {
   const { desenharSimbolo, SIMBOLOS } = require('../src/site/icones');
-  // v0.87.0: e o do modo de estudo
-  assert.deepEqual(Object.keys(SIMBOLOS), ['xadrez', 'biblia', 'automacoes', 'treino', 'musica', 'dia', 'estudo']);
+  // v0.87.0: e o do modo de estudo; v0.99.0: e o do bichinho companheiro
+  assert.deepEqual(Object.keys(SIMBOLOS), ['xadrez', 'biblia', 'automacoes', 'treino', 'musica', 'dia', 'estudo', 'bichinho']);
   for (const tipo of Object.keys(SIMBOLOS)) {
     const n = 96;
     const px = desenharSimbolo(tipo, n);

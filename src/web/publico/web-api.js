@@ -30,6 +30,9 @@
   const CTX = window.GeminiContexto;
   if (!B || !Seg || !Mel || !C || !CTX) return; // sem o motor, comum.js segue no modo do celular (e avisa que não há servidor)
   const I = window.GeminiImagem; // v0.96.0: o núcleo da foto (sem ele, o chat segue sem a ferramenta criar_imagem)
+  const AT = window.GeminiAteTerminar; // v0.99.0: o modo até terminar (o mesmo núcleo do agente do celular)
+  // v0.99.0: no título da conversa, uma figurinha vira o nome dela ("Oi!"), nunca a marca escrita
+  const semFigurinhas = (t) => (window.BichinhoNucleo ? window.BichinhoNucleo.figurinhasComoNome(t) : t);
 
   const MAX_TEXTO = 16000; // o mesmo do site (src/site/servidor.js)
   const MAX_CONVERSAS = 500; // num navegador, menos que no celular (o IndexedDB tem cota)
@@ -77,6 +80,7 @@
     },
   });
   const MAX_RODADAS = 4; // rodadas de ferramenta numa resposta; depois, a IA responde só em texto
+  const MAX_RODADAS_ATE_TERMINAR = 12; // v0.99.0: no modo até terminar, as rodadas da resposta inteira (cada imagem ainda pergunta)
   const MAX_DESCRICAO = 4000;
   const PRAZO_PERGUNTA_MS = 2 * 60 * 1000; // o mesmo do site do celular: sem resposta, conta como "não"
   // as imagens criadas: os bytes cifrados em "imagem:<id>" e o índice em "imagens" (as mais antigas saem)
@@ -205,7 +209,7 @@
         const historico = antiga.filter((m) => m && ['user', 'model'].includes(m.role) && Array.isArray(m.parts))
           .map((m) => ({ role: m.role, parts: m.parts.filter((p) => p && typeof p.text === 'string').map((p) => ({ text: p.text })) }))
           .filter((m) => m.parts.length);
-        if (historico.length) await salvarConversa(null, { historico, titulo: C.tituloDe(C.falasDaPessoa(historico)[0] || 'Conversa') });
+        if (historico.length) await salvarConversa(null, { historico, titulo: C.tituloDe(semFigurinhas(C.falasDaPessoa(historico)[0] || 'Conversa')) });
         await B.dados.apagar('conversa');
       })().catch((e) => { migrou = null; throw e; });
     }
@@ -496,6 +500,15 @@
     let r;
     try { r = CTX.estudo(x, N); } catch (e) { throw erro(400, `modo de estudo inválido: ${limpo(e.message, 200)}`); }
     return { instrucao: r.instrucao, pagina: r.pagina, materia: N.linha((x && x.materia) || '', N.LIMITES.materia), sufixo: r.pagina ? `${CTX.MARCA_ESTUDO} ${r.corpo}]` : '' };
+  }
+  // v0.99.0: o bichinho companheiro (os nomes, o humor, o assunto, a cor e o nível, conferidos pelo núcleo dele); só a
+  // instrução vai, no prompt do sistema (o pedido vai como a pessoa escreveu)
+  function contextoDoBichinho(x) {
+    const N = window.BichinhoNucleo;
+    if (!N) throw erro(400, 'o bichinho é só na página dele');
+    let r;
+    try { r = CTX.bichinho(x, N); } catch (e) { throw erro(400, `bichinho inválido: ${limpo(e.message, 200)}`); }
+    return { instrucao: r.instrucao };
   }
   const BLOCO_DE_CARTOES = /```cartoes[ \t]*\r?\n([\s\S]*?)(?:```|$)/i;
   /** Os cartões do bloco ```cartoes da resposta, conferidos pelo núcleo do estudo. null se não veio um bloco que preste. */
@@ -875,18 +888,23 @@
       let treino = null;
       let musica = null;
       let estudo = null;
+      let bichinho = null;
       try {
         if (corpo.design !== undefined && corpo.design !== null) design = await contextoDoDesign(corpo.design);
         if (corpo.xadrez !== undefined && corpo.xadrez !== null) xadrez = contextoDoXadrez(corpo.xadrez);
         if (corpo.treino !== undefined && corpo.treino !== null) treino = contextoDoTreino(corpo.treino);
         if (corpo.musica !== undefined && corpo.musica !== null) musica = contextoDaMusica(corpo.musica);
         if (corpo.estudo !== undefined && corpo.estudo !== null) estudo = contextoDoEstudo(corpo.estudo);
+        if (corpo.bichinho !== undefined && corpo.bichinho !== null) bichinho = contextoDoBichinho(corpo.bichinho);
       } catch (e) {
         if (e && e.trancado) throw e;
         return json(e.status || 400, { erro: limpo((e && e.message) || e, 300) });
       }
       const melhorarAgora = corpo.melhorar === true && !design;
       const ultra = corpo.ultra === true;
+      // v0.99.0: o modo até terminar (o chat e o modo voz ligam): a IA segue sozinha até marcar que terminou. O design
+      // responde em JSON (não há o que continuar)
+      const ateTerminar = corpo.ateTerminar === true && !design && Boolean(AT);
       const fluxo = criarFluxo(() => ctrl.abort());
       if (sinalDoPedido) sinalDoPedido.addEventListener('abort', () => ctrl.abort(), { once: true });
       entregue = true;
@@ -914,8 +932,14 @@
           const fala = { role: 'user', parts: [{ text: texto }] };
           const base = [...historico, fala];
           // v0.96.0: o chat (sem o contexto de outra página: cada uma manda o dela) tem a ferramenta criar_imagem
-          const ferramentas = I && !design && !xadrez && !treino && !musica && !estudo ? [FERRAMENTA_IMAGEM] : null;
-          const sistema = design ? SISTEMA_DESIGN : estudo ? `${SISTEMA}\n\n${estudo.instrucao}\n\n${NOTA_ESTUDO}` : ferramentas ? SISTEMA_CHAT : SISTEMA;
+          const ferramentas = I && !design && !xadrez && !treino && !musica && !estudo && !bichinho ? [FERRAMENTA_IMAGEM] : null;
+          // v0.99.0: pela página do bichinho, o jeito do companheiro (sem ferramentas, como as outras páginas)
+          const extra = [estudo && `${estudo.instrucao}\n\n${NOTA_ESTUDO}`, bichinho && bichinho.instrucao].filter(Boolean).join('\n\n');
+          // v0.99.0: as figurinhas do Tuim (a página do chat e o modo voz sabem desenhar; o design responde em JSON)
+          const figurinhas = corpo.figurinhas === true && !design && Boolean(window.BichinhoNucleo);
+          const sistema = (design ? SISTEMA_DESIGN : extra ? `${SISTEMA}\n\n${extra}` : ferramentas ? SISTEMA_CHAT : SISTEMA) +
+            (figurinhas ? `\n\n${window.BichinhoNucleo.INSTRUCAO_FIGURINHAS}` : '') +
+            (ateTerminar ? `\n\n${AT.INSTRUCAO}` : '');
           const aoEstado = (t, o) => enviar(o && o.aviso ? { tipo: 'alerta', texto: limpo(t, 300) } : { tipo: 'estado', estado: 'pensando', texto: limpo(t, 300) });
           // entre duas rodadas sem pergunta no meio, o texto novo começa num parágrafo novo (vai para a mesma mensagem)
           let separar = false;
@@ -932,15 +956,39 @@
           const criadasNoTurno = []; // todas as criadas neste turno (guardadas ou só na memória da página)
           let r;
           let parou = null;
-          for (let rodada = 0; ; rodada++) {
+          // v0.99.0: o modo até terminar. Uma resposta final sem marca volta com a fala de continuar (o mesmo núcleo do
+          // agente do celular: as marcas, a instrução, os tetos e o aviso de quando ele para)
+          const maxRodadas = ateTerminar ? MAX_RODADAS_ATE_TERMINAR : MAX_RODADAS;
+          let rodadas = 0;
+          let continuacoes = 0;
+          let anteriorAte = null;
+          let fimAte = null;
+          let avisoAte = '';
+          for (;;) {
             // a última rodada vai sem a ferramenta: a IA termina em texto (e uma chamada que venha mesmo assim não roda)
-            const comFerramentas = Boolean(ferramentas) && rodada < MAX_RODADAS;
+            const comFerramentas = Boolean(ferramentas) && rodadas < maxRodadas;
             r = await B.gerar({
               base: turno, sistema, ultra, filtrar: aj.filtro && !design, sinal: ctrl.signal, aoVisivel, aoEstado,
               ...(design ? { esquema: ESQUEMA_DESIGN, ...(design.previa ? { imagem: { mimeType: 'image/png', data: design.previa } } : {}) } : {}),
               ...(comFerramentas ? { ferramentas } : {}),
             });
-            if (!comFerramentas || !r.chamadas || !r.chamadas.length || r.erro || r.parado) break;
+            if (!comFerramentas || !r.chamadas || !r.chamadas.length || r.erro || r.parado) {
+              // uma resposta final: fora do modo até terminar (ou com erro, ou parada), termina aqui
+              if (!ateTerminar || r.erro || r.parado) break;
+              const fim = AT.marcaDoFim(r.texto || '');
+              if (fim.marca) { fimAte = fim.marca === 'encerrar' ? null : fim.marca; break; }
+              const seguir = AT.seguir({ texto: fim.limpo, anterior: anteriorAte, continuacoes });
+              if (seguir.parar) { fimAte = seguir.fim; avisoAte = seguir.aviso; break; }
+              anteriorAte = seguir.anterior;
+              continuacoes++;
+              enviar({ tipo: 'continuando', n: continuacoes });
+              turno = [...turno, { role: 'model', parts: [{ text: fim.limpo }] }, { role: 'user', parts: [{ text: AT.CONTINUAR }] }];
+              separar = Boolean(fim.limpo);
+              enviar({ tipo: 'estado', estado: 'pensando' });
+              continue;
+            }
+            rodadas++;
+            anteriorAte = null; // usar uma ferramenta é avançar (a próxima resposta igual à anterior não conta como repetir)
             const partes = [];
             let perguntou = false;
             for (const ch of r.chamadas) {
@@ -965,9 +1013,15 @@
           if (r.semChave) { enviar({ tipo: 'erro', texto: `Erro: ${frase(r.erro || 'falta a chave do Gemini')}`, chave: true }); return; }
           // o que a IA respondeu (no design, o texto de "resposta" do JSON; as mudanças vão para o quadro)
           let resposta = r.texto || '';
+          // v0.99.0: as marcas do modo até terminar não ficam na conversa (a de encerrar fica: é ela que mantém a conversa
+          // encerrada), em qualquer modo: o que aparece aos pedaços também sai sem elas
+          if (!design && AT) {
+            const fim = AT.marcaDoFim(resposta);
+            resposta = fim.marca === 'encerrar' ? `${fim.limpo}\n\n${AT.MARCA_ENCERRAR}`.trim() : fim.limpo;
+          }
           // depois de uma ferramenta, uma resposta final vazia (sem erro) fica com o que aconteceu, na conversa e na tela (o
           // "resposta" do fim só aparece quando nada veio antes)
-          if (!resposta && turno !== base && !r.erro && !r.parado) {
+          if (!resposta && rodadas > 0 && !r.erro && !r.parado) {
             const criadas = criadasNoTurno.length;
             resposta = criadas > 1 ? 'Pronto: as imagens estão aí em cima.' : criadas ? 'Pronto: a imagem está aí em cima.' : 'Não deu para criar a imagem.';
             aoVisivel(resposta);
@@ -1003,7 +1057,7 @@
                 : { role: 'model', parts: [{ text: resposta }] };
             historico = [...turno, doModelo];
             try {
-              guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(paraTitulo) });
+              guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(semFigurinhas(paraTitulo)) });
               definirIdDaAba(guardada.id);
               enviar({ tipo: 'conversa', id: guardada.id, titulo: guardada.titulo });
             } catch (e) {
@@ -1030,10 +1084,12 @@
           if (r.erro) {
             enviar({ tipo: 'erro', texto: `Erro: ${frase(r.erro)}`, ...(r.chaveRuim ? { chave: true } : {}), ...(r.pendente && guardada ? { continuar: true } : {}) });
           } else {
-            const visivel = Seg.semMarcaEncerrar(naTela);
+            // como no celular: no modo até terminar que parou sozinho (repetiu, o teto), o aviso vai junto do fim
+            const visivel = [Seg.semMarcaEncerrar(naTela), avisoAte].filter(Boolean).join('\n\n');
             enviar({
               tipo: 'resposta', texto: aj.filtro && !design ? Seg.filtrarPalavroes(visivel) : visivel,
               ...(r.parado ? { interrompido: true } : {}),
+              ...(ateTerminar && fimAte && !r.parado ? { fim: fimAte } : {}),
               ...(Seg.encerrou(resposta) ? { encerrada: true } : {}),
             });
           }

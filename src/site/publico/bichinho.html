@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#14532d">
+<title>Gemini Code — Bichinho</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-bichinho-192.png">
+<link rel="apple-touch-icon" href="/icone-bichinho-192.png">
+<link rel="stylesheet" href="/tuim.css">
+<link rel="stylesheet" href="/bichinho.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header id="topo" class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <div class="titulos">
+      <h1 class="titulo">Bichinho</h1>
+      <span id="subtitulo" class="subtitulo"></span>
+    </div>
+    <div class="topo-acoes">
+      <button id="btn-personalizar" class="botao com-icone" type="button" title="O nome da IA, o nome do aparelho, a cor e o enfeite">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        <span>Personalizar</span>
+      </button>
+      <button id="btn-levar" class="botao com-icone" type="button" title="Levar o bichinho para outro aparelho (um código, sem servidor no meio)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h12"/><path d="m12 6 6 6-6 6"/><path d="M20 4v16"/></svg>
+        <span>Levar</span>
+      </button>
+    </div>
+  </header>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+
+  <main id="principal" class="principal">
+    <section class="palco-area" aria-labelledby="t-palco">
+      <h2 id="t-palco" class="so-leitor">O seu bichinho</h2>
+      <div id="palco" class="palco">
+        <!-- o Tuim é desenhado pelo bichinho.js (formas fixas do núcleo); tocar nele é fazer carinho -->
+        <button id="btn-tuim" class="tuim-botao" type="button" aria-label="Fazer carinho" aria-describedby="humor"></button>
+        <p id="balao" class="balao" hidden></p>
+      </div>
+      <p id="humor" class="humor"></p>
+      <div class="barras">
+        <div class="barra"><span id="r-fome" class="barra-nome">Barriga</span><progress id="b-fome" max="100" value="80" aria-labelledby="r-fome"></progress></div>
+        <div class="barra"><span id="r-energia" class="barra-nome">Energia</span><progress id="b-energia" max="100" value="80" aria-labelledby="r-energia"></progress></div>
+        <div class="barra"><span id="r-alegria" class="barra-nome">Alegria</span><progress id="b-alegria" max="100" value="80" aria-labelledby="r-alegria"></progress></div>
+      </div>
+      <div class="acoes">
+        <button id="btn-comer" class="botao" type="button">Dar comida</button>
+        <button id="btn-brincar" class="botao" type="button">Brincar</button>
+        <button id="btn-dormir" class="botao" type="button">Dormir</button>
+      </div>
+    </section>
+
+    <section class="conversa-area" aria-labelledby="t-conversa">
+      <h2 id="t-conversa" class="secao-titulo">Conversar</h2>
+      <form id="form" class="conversa-form">
+        <label for="texto" class="so-leitor">Mensagem para o bichinho</label>
+        <textarea id="texto" rows="2" maxlength="4000" placeholder="Fale com o seu bichinho…"></textarea>
+        <div class="conversa-botoes">
+          <button id="btn-mic" class="botao icone" type="button" aria-label="Falar" title="Falar (o reconhecimento de voz do navegador)" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <button id="btn-enviar" class="botao primario" type="submit">Enviar</button>
+        </div>
+      </form>
+      <div class="interruptores">
+        <label class="interruptor" for="chk-falar"><input id="chk-falar" type="checkbox">Falar as respostas</label>
+        <label class="interruptor" id="linha-nome" for="chk-nome" hidden><input id="chk-nome" type="checkbox">Chamar pelo nome</label>
+      </div>
+      <p id="aviso-voz" class="aviso" hidden></p>
+      <ol id="falas" class="falas" aria-label="A conversa com o bichinho"></ol>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg-personalizar" class="dialogo" aria-labelledby="t-personalizar">
+  <form method="dialog">
+    <h2 id="t-personalizar" class="dialogo-titulo">Personalizar</h2>
+    <div class="campo">
+      <label for="p-nome">O nome da IA (como você vai chamar)</label>
+      <input id="p-nome" maxlength="32" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="campo">
+      <label for="p-aparelho">O nome do aparelho</label>
+      <input id="p-aparelho" maxlength="32" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="campo">
+      <label for="p-cor">A cor</label>
+      <select id="p-cor"></select>
+    </div>
+    <div class="campo">
+      <label for="p-enfeite">O enfeite</label>
+      <select id="p-enfeite"></select>
+    </div>
+    <p class="explica pequeno">O nome vale letras, números, espaço, ponto, apóstrofo e hífen (até 32). Pode mudar quando quiser.</p>
+    <p id="p-erro" class="erro" role="alert" hidden></p>
+    <div class="botoes">
+      <button class="botao primario" type="submit" value="salvar">Salvar</button>
+      <button class="botao" type="submit" value="cancelar">Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-levar" class="dialogo" aria-labelledby="t-levar">
+  <form method="dialog">
+    <h2 id="t-levar" class="dialogo-titulo">Levar para outro aparelho</h2>
+    <p class="explica">O bichinho mora neste navegador. Para continuar de onde parou no PC ou no celular, copie este código e cole no outro aparelho (nada passa por um servidor nosso).</p>
+    <div class="campo">
+      <label for="l-codigo">O código deste bichinho</label>
+      <textarea id="l-codigo" rows="3" readonly></textarea>
+    </div>
+    <div class="botoes">
+      <button id="l-copiar" class="botao" type="button">Copiar o código</button>
+    </div>
+    <div class="campo">
+      <label for="l-colar">Colar o código de outro aparelho</label>
+      <textarea id="l-colar" rows="3" spellcheck="false" placeholder="tuim1.…"></textarea>
+    </div>
+    <p id="l-erro" class="erro" role="alert" hidden></p>
+    <div class="botoes">
+      <button class="botao primario" type="submit" value="usar">Usar este código</button>
+      <button class="botao" type="submit" value="fechar">Fechar</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/comum.js"></script>
+<script src="/bichinho-nucleo.js"></script>
+<script src="/bichinho.js"></script>
+</body>
+</html>

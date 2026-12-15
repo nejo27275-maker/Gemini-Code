@@ -880,18 +880,8 @@ test('estudo no navegador: o botão Estudo do chat leva o tutor no nível escolh
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
-// v0.92.0: a voz falsa (o Chromium do teste não tem microfone nem voz): um reconhecimento que o teste comanda, o
-// microfone que o teste solta quando quer e a fala anotada (nada toca de verdade)
-const VOZ_FALSA = 'window.__reconhecedores = []; window.__falas = []; window.__cancelados = 0; window.__estadoMic = "granted"; '
-  + 'if (navigator.permissions) navigator.permissions.query = async () => ({ state: window.__estadoMic }); '
-  + 'if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => new Promise((ok) => { window.__soltarMic = () => ok({ getTracks: () => [] }); }); '
-  + 'class __Reconhecimento { constructor() { this.parado = ""; window.__reconhecedores.push(this); } '
-  + 'start() { setTimeout(() => this.onstart && this.onstart(), 0); } '
-  + 'stop() { this.parado = "stop"; setTimeout(() => this.onend && this.onend(), 0); } '
-  + 'abort() { this.parado = "abort"; setTimeout(() => { if (this.onerror) this.onerror({ error: "aborted" }); if (this.onend) this.onend(); }, 0); } } '
-  + 'window.SpeechRecognition = __Reconhecimento; window.webkitSpeechRecognition = __Reconhecimento; '
-  + 'speechSynthesis.speak = (u) => { window.__falas.push(u.text); window.__ultimaFala = u; }; '
-  + 'speechSynthesis.cancel = () => { window.__cancelados++; };';
+// v0.92.0: a voz falsa (o Chromium do teste não tem microfone nem voz): tests/vozFalsa.js
+const { VOZ_FALSA } = require('./vozFalsa');
 /** O reconhecedor n "ouve": cada parte é [texto, final?] (a lista inteira, como o Chrome manda). */
 const reconhecer = (nav, n, partes) => js(nav, `window.__reconhecedores[${n}].onresult({ resultIndex: 0, results: ${q(partes)}.map(([t, f]) => Object.assign([{ transcript: t }], { isFinal: f })) })`);
 const pressionado = (nav, id) => js(nav, `document.getElementById(${q(id)}).getAttribute("aria-pressed")`);

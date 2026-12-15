@@ -555,7 +555,7 @@
     let parcial = '';
     let interrompida = false;
     try {
-      const res = await api('/api/conversa', { texto, ...(ateTerminar ? { ateTerminar: true } : {}) });
+      const res = await api('/api/conversa', { texto, ...(ateTerminar ? { ateTerminar: true } : {}), ...(window.BichinhoNucleo ? { figurinhas: true } : {}) });
       if (!res.ok) {
         const erro = await res.json().catch(() => ({}));
         // v0.74.0: a conversa foi encerrada (a IA foi ofendida): o aviso, e o botão "Nova conversa" continua ali

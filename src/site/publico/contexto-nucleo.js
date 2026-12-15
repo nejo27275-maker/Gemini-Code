@@ -1,9 +1,11 @@
 /* contexto-nucleo.js (v0.88.0) — o que uma página manda junto da pergunta (a partida de xadrez, o treino, a música, o
- * modo de estudo), conferido e escrito para o modelo. O mesmo código no servidor do celular (src/site/servidor.js) e na
- * versão web (src/web/publico/web-api.js), para a IA receber a mesma coisa nos dois: cada um só põe o fim dele (o
+ * modo de estudo e, desde a v0.99.0, o bichinho companheiro), conferido e escrito para o modelo. O mesmo código no
+ * servidor do celular (src/site/servidor.js) e na versão web (src/web/publico/web-api.js), para a IA receber a mesma
+ * coisa nos dois: cada um só põe o fim dele (o
  * servidor diz qual ferramenta usar; a versão web, que não tem ferramentas, diz como responder sem elas).
  * Puro, sem DOM: o motor do xadrez e os núcleos das páginas entram como parâmetro (no Node, o require; no navegador,
- * window.XadrezMotor, TreinoNucleo, MusicaNucleo e EstudoNucleo). Nada da página entra sem conferência e limite. */
+ * window.XadrezMotor, TreinoNucleo, MusicaNucleo, EstudoNucleo e BichinhoNucleo). Nada da página entra sem conferência
+ * e limite. */
 (function (raiz, fabrica) {
   const api = fabrica();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -133,8 +135,19 @@
     };
   }
 
+  /**
+   * v0.99.0 (no servidor): o bichinho companheiro, conferido pelo núcleo `N` (validarContexto: os nomes, o humor, o
+   * assunto, a cor, o nível e se é por voz). Só a instrução vai, no prompt do sistema: o pedido da pessoa vai como ela
+   * escreveu (nada a esconder do histórico).
+   * @returns {{ instrucao: string, voz: boolean }}
+   */
+  function bichinho(x, N) {
+    const ctx = N.validarContexto(x);
+    return { instrucao: N.instrucaoDoBichinho(ctx), voz: ctx.voz };
+  }
+
   return Object.freeze({
     MARCA_XADREZ, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUDO, MAX_LANCES_XADREZ, LANCES_NO_CONTEXTO, UCI_OK,
-    semControlesInvisiveis, xadrez, treino, musica, estudo,
+    semControlesInvisiveis, xadrez, treino, musica, estudo, bichinho,
   });
 });

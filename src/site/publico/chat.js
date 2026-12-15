@@ -38,6 +38,7 @@
   const EN = window.EstudoNucleo; // o núcleo do modo de estudo (o mesmo da página /estudo e do servidor)
   const elConselho = $('btn-conselho'); // v0.89.0: o Conselho (cinco conselheiros dizem se a ideia é boa)
   const CN = window.GeminiConselho; // o núcleo do Conselho (o mesmo do servidor e da versão web)
+  const BI = window.BichinhoNucleo; // v0.99.0: o núcleo do bichinho (as figurinhas do Tuim e as reações)
   const elMic = $('btn-mic');
   const elModoVoz = $('btn-modo-voz');
   const elAliadoCaixa = $('aliado-caixa');
@@ -103,8 +104,16 @@
   function msgVoce(texto, midias = []) {
     const li = criar('li', 'msg msg-voce');
     if (midias.length) li.append(cartoes(midias));
-    if (texto) li.append(criar('div', 'balao', texto));
+    // v0.99.0: a sua figurinha aparece desenhada no balão (o resto vai como texto, sempre: nada vira HTML)
+    if (texto) li.append(balaoDaFala(texto));
     return adicionar(li, true);
+  }
+  /** O balão da sua fala, com as figurinhas desenhadas no meio do texto (só a figurinha, sem balão em volta). */
+  function balaoDaFala(texto) {
+    const balao = G.textoComFigurinhas(texto);
+    const so = balao.childNodes.length === 1 && balao.firstChild.nodeType === 1 && balao.firstChild.className === 'figurinha';
+    balao.className = so ? 'balao so-figurinha' : 'balao';
+    return balao;
   }
   /** v0.74.0: o pedido melhorado (o que foi junto para a IA), embaixo da sua fala, fechado; ou por que não deu. */
   function mostrarMelhorado(li, texto, motivo = '') {
@@ -147,7 +156,14 @@
       ouvir.setAttribute('aria-pressed', 'false');
       acoes.append(ouvir);
     }
-    corpo.append(ferramentas, digitando, conteudo, midias, seguindo, acoes);
+    // v0.99.0: reagir à resposta (como no WhatsApp): o emoji fica embaixo dela, guardado só neste navegador
+    const reagir = criar('button', 'acao acao-reagir', 'Reagir');
+    reagir.type = 'button';
+    reagir.setAttribute('aria-haspopup', 'dialog');
+    if (BI) acoes.append(reagir);
+    const reacoes = criar('div', 'reacoes');
+    reacoes.hidden = true;
+    corpo.append(ferramentas, digitando, conteudo, midias, seguindo, acoes, reacoes);
     li.append(avatar, corpo);
     li.setAttribute('aria-busy', 'true');
     adicionar(li, true);
@@ -175,6 +191,7 @@
     };
     copiar.addEventListener('click', () => G.copiarTexto(texto, copiar));
     if (ouvir) ouvir.addEventListener('click', () => falarResposta(texto, ouvir));
+    reagir.addEventListener('click', () => { escolherReacao(li); });
     return {
       li,
       /** v0.53.0: lê em voz alta (a resposta inteira, quando ela veio em mais de um pedaço). */
@@ -583,7 +600,7 @@
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
-        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}) };
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}) };
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
@@ -992,6 +1009,129 @@
   if (!CN) elConselho.hidden = true; // sem o núcleo (um cache antigo), o botão não aparece
   elConselho.addEventListener('click', () => { chamarConselho(); });
 
+  // ---------------------------------------------------------------------------
+  // v0.99.0: figurinhas e reações (como as do WhatsApp, só que o desenho é nosso — o Tuim do bichinho-nucleo.js).
+  //  - o botão abre a grade: tocar numa põe "[figurinha:id]" na mensagem, e a página desenha no balão;
+  //  - a IA também pode mandar uma (a instrução vai no pedido desta página);
+  //  - "Reagir" põe um emoji embaixo da resposta. Ele fica só neste navegador (localStorage), por conversa e pela
+  //    ordem da resposta; nada disso vai para o servidor nem para a IA.
+  // ---------------------------------------------------------------------------
+  const elFigurinhas = $('btn-figurinhas');
+  if (!BI) elFigurinhas.hidden = true; // sem o núcleo (um cache antigo), o botão não aparece
+  const CHAVE_REACOES = 'gemini-code-reacoes';
+  const MAX_REACOES_POR_CONVERSA = 200;
+  const MAX_CONVERSAS_COM_REACAO = 60;
+  /** Põe um texto na caixa de mensagem, onde o cursor estiver (sem juntar palavras). */
+  function porNaCaixa(marca) {
+    const valor = elTexto.value;
+    const i = typeof elTexto.selectionStart === 'number' ? elTexto.selectionStart : valor.length;
+    const j = typeof elTexto.selectionEnd === 'number' ? Math.max(i, elTexto.selectionEnd) : i;
+    const antes = valor.slice(0, i).replace(/[ \t]+$/, '');
+    const depois = valor.slice(j).replace(/^[ \t]+/, '');
+    const novo = `${antes}${antes ? ' ' : ''}${marca}${depois ? ' ' : ''}${depois}`;
+    elTexto.value = novo.slice(0, Number(elTexto.maxLength) > 0 ? Number(elTexto.maxLength) : novo.length);
+    const pos = Math.min(elTexto.value.length, (antes ? antes.length + 1 : 0) + marca.length);
+    try { elTexto.setSelectionRange(pos, pos); } catch { /* alguns navegadores não deixam */ }
+    ajustarAltura();
+    elTexto.focus();
+  }
+  /** A grade das figurinhas (desenhadas aqui mesmo), montada uma vez. */
+  function montarFigurinhas() {
+    const grade = $('figurinhas-grade');
+    if (!BI || grade.childElementCount) return;
+    for (const id of Object.keys(BI.FIGURINHAS)) {
+      const b = criar('button', 'fig-item');
+      b.type = 'submit';
+      b.value = id;
+      b.setAttribute('aria-label', `Figurinha ${BI.FIGURINHAS[id].nome}`);
+      const desenho = G.figurinha(id);
+      if (desenho) b.append(desenho);
+      b.append(criar('span', 'fig-nome', BI.FIGURINHAS[id].nome));
+      grade.append(b);
+    }
+  }
+  async function escolherFigurinha() {
+    if (!BI) return;
+    montarFigurinhas();
+    const { valor } = await G.abrirDialogo($('dlg-figurinhas'));
+    if (BI.figurinhaValida(valor)) porNaCaixa(`[figurinha:${valor}]`);
+  }
+  elFigurinhas.addEventListener('click', () => { escolherFigurinha(); });
+
+  /** Todas as reações guardadas neste navegador: { conversa: { ordem: reacao } }. */
+  function reacoesGuardadas() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(CHAVE_REACOES) || 'null'); } catch { /* estragado: nenhuma reação */ }
+    return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+  }
+  const daConversa = (todas, conversa) => (Object.prototype.hasOwnProperty.call(todas, conversa) && todas[conversa] && typeof todas[conversa] === 'object' && !Array.isArray(todas[conversa]) ? todas[conversa] : {});
+  /** A ordem desta resposta na conversa (a mesma depois de recarregar: as respostas voltam na mesma ordem). */
+  const ordemDaResposta = (li) => Array.prototype.indexOf.call(elLista.querySelectorAll('.msg-agente'), li);
+  function guardarReacao(ordem, reacao) {
+    const conversa = conversaAtual && conversaAtual.id ? String(conversaAtual.id) : '';
+    if (!conversa || ordem < 0) return; // conversa ainda não guardada: a reação vale só nesta tela
+    const todas = reacoesGuardadas();
+    const minhas = { ...daConversa(todas, conversa) };
+    if (reacao) {
+      if (!Object.prototype.hasOwnProperty.call(minhas, String(ordem)) && Object.keys(minhas).length >= MAX_REACOES_POR_CONVERSA) return;
+      minhas[String(ordem)] = reacao;
+    } else delete minhas[String(ordem)];
+    const nomes = Object.keys(todas).filter((x) => x !== conversa);
+    const guardar = {};
+    for (const n of nomes.slice(-(MAX_CONVERSAS_COM_REACAO - 1))) guardar[n] = todas[n];
+    if (Object.keys(minhas).length) guardar[conversa] = minhas;
+    try { localStorage.setItem(CHAVE_REACOES, JSON.stringify(guardar)); } catch { /* sem armazenamento: vale só nesta tela */ }
+  }
+  /** Mostra (ou tira) a reação embaixo de uma resposta. */
+  function mostrarReacao(li, reacao) {
+    const caixa = li.querySelector('.reacoes');
+    if (!caixa || !BI) return;
+    const r = BI.REACOES;
+    if (!reacao || !Object.prototype.hasOwnProperty.call(r, reacao)) { caixa.replaceChildren(); caixa.hidden = true; return; }
+    const b = criar('button', 'reacao');
+    b.type = 'button';
+    b.setAttribute('aria-label', `Tirar a reação ${r[reacao].nome}`);
+    b.append(criar('span', 'reacao-emoji', r[reacao].emoji));
+    b.addEventListener('click', () => { mostrarReacao(li, ''); guardarReacao(ordemDaResposta(li), ''); });
+    caixa.replaceChildren(b);
+    caixa.hidden = false;
+    li.dataset.reacao = reacao;
+  }
+  function montarReacoes() {
+    const grade = $('reacoes-grade');
+    if (!BI || grade.childElementCount) return;
+    for (const id of Object.keys(BI.REACOES)) {
+      const b = criar('button', 'reacao-item');
+      b.type = 'submit';
+      b.value = id;
+      b.setAttribute('aria-label', BI.REACOES[id].nome);
+      b.append(criar('span', 'reacao-emoji', BI.REACOES[id].emoji));
+      grade.append(b);
+    }
+  }
+  async function escolherReacao(li) {
+    if (!BI) return;
+    montarReacoes();
+    const { valor } = await G.abrirDialogo($('dlg-reacao'));
+    if (!valor) return;
+    const escolhida = valor === 'tirar' ? '' : valor;
+    if (escolhida && !Object.prototype.hasOwnProperty.call(BI.REACOES, escolhida)) return;
+    mostrarReacao(li, escolhida);
+    guardarReacao(ordemDaResposta(li), escolhida);
+  }
+  /** Depois de desenhar a conversa (ou de reabrir uma antiga): as reações que estavam guardadas voltam. */
+  function voltarReacoes() {
+    if (!BI) return;
+    const conversa = conversaAtual && conversaAtual.id ? String(conversaAtual.id) : '';
+    if (!conversa) return;
+    const minhas = daConversa(reacoesGuardadas(), conversa);
+    const respostas = elLista.querySelectorAll('.msg-agente');
+    for (let i = 0; i < respostas.length; i++) {
+      const r = Object.prototype.hasOwnProperty.call(minhas, String(i)) ? minhas[String(i)] : '';
+      if (typeof r === 'string' && r) mostrarReacao(respostas[i], r);
+    }
+  }
+
   /** Tira o "Avaliar de novo" do veredito anterior (chegou outro: a nota de antes agora é a dele). */
   function tirarDeNovo() {
     if (!botaoDeNovo) return;
@@ -1239,11 +1379,14 @@
   // v0.53.0: um site só — o modo voz (a esfera) e a troca de aliado
   // ---------------------------------------------------------------------------
   // a esfera é a mesma conversa: a chave vai pelo fragmento do endereço (nunca para o servidor nem para o histórico)
+  // v0.99.0: na versão web a esfera é o /voz (o "/" de lá é este chat)
+  const ENDERECO_DA_VOZ = G.modo === 'web' ? '/voz' : '/';
+  elModoVoz.setAttribute('href', ENDERECO_DA_VOZ);
   elModoVoz.addEventListener('click', (ev) => {
     if (!token) return;
     ev.preventDefault();
     pararDeFalar();
-    location.href = `/#t=${encodeURIComponent(token)}`;
+    location.href = G.enderecoCom(ENDERECO_DA_VOZ, token);
   });
   // v0.59.0: o criador de design (como o Figma), com a mesma chave
   $('btn-design').addEventListener('click', (ev) => {
@@ -1300,6 +1443,13 @@
     ev.preventDefault();
     pararDeFalar();
     location.href = G.enderecoCom('/estudo', token);
+  });
+  // v0.99.0: o bichinho companheiro, com a mesma chave (ele vive neste navegador; a conversa usa a mesma sessão)
+  $('btn-bichinho').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    pararDeFalar();
+    location.href = G.enderecoCom('/bichinho', token);
   });
   // v0.63.0: as automações por nós, com a mesma chave (a IA da página só propõe; quem salva é você)
   $('btn-automacoes').addEventListener('click', (ev) => {
@@ -1423,6 +1573,7 @@
     const deNovo = CN && d.conselhoDeNovo ? CN.lerDeNovoDaPagina(d.conselhoDeNovo, mensagens.length) : null;
     if (deNovo && feitas[deNovo.indice]) { tirarDeNovo(); oferecerDeNovo(feitas[deNovo.indice], deNovo.dados); }
     marcarEncerrada(d.encerrada === true); // v0.74.0: reaberta pela lista, uma conversa encerrada continua travada
+    voltarReacoes(); // v0.99.0: as reações desta conversa (guardadas só neste navegador)
     atualizarVazio();
     rolar(true);
     if (d.chave && d.chave.precisa) pedirChave();

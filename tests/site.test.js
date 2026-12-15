@@ -69,9 +69,9 @@ test('páginas: só os nossos arquivos (voz e chat), com CSP fechada, sem moldur
   }
   const paginaChat = (await pedir(porta, { caminho: '/chat' })).corpo;
   assert.doesNotMatch(paginaChat, /<canvas|id="orbe"/i, 'a versão chat não desenha a esfera');
-  // v0.53.0: um site só — o chat leva ao modo voz, e o modo voz volta para o chat (v0.88.0: o modo voz é só do celular; a
-  // versão web esconde o que tem data-so-celular)
-  assert.match(paginaChat, /<a id="btn-modo-voz" class="botao-sec" href="\/" data-so-celular aria-label="Modo voz"/);
+  // v0.53.0: um site só — o chat leva ao modo voz, e o modo voz volta para o chat (v0.99.0: o modo voz também está na
+  // versão web, como /voz, então o botão não é mais data-so-celular; o chat.js calcula o endereço pelo G.modo)
+  assert.match(paginaChat, /<a id="btn-modo-voz" class="botao-sec" href="\/" aria-label="Modo voz"/);
   assert.match((await pedir(porta, { caminho: '/' })).corpo, /<a id="btn-chat" class="chip" href="\/chat"/);
   for (const c of ['/app.js', '/chat.js', '/comum.js']) assert.match((await pedir(porta, { caminho: c })).headers['content-type'], /javascript/, c);
   for (const c of ['/app.css', '/chat.css']) assert.match((await pedir(porta, { caminho: c })).headers['content-type'], /text\/css/, c);
@@ -653,7 +653,7 @@ test('o app instalado: todo arquivo que as páginas carregam está no cache do s
 // "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {

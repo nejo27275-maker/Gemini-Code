@@ -228,6 +228,17 @@ const SIMBOLOS = Object.freeze({
       cor: OURO,
     },
   ],
+  // v0.99.0: o bichinho — o Tuim de frente: o topete, o corpo verde, a barriga clara, os olhos com brilho, as
+  // bochechas e o bico laranja
+  bichinho: [
+    { forma: (u, v) => Math.min(sdSegmento(u, v, -0.04, -0.7, -0.16, -0.98, 0.16), sdSegmento(u, v, 0.06, -0.7, 0.24, -0.94, 0.16)), cor: [21, 128, 61] },
+    { forma: (u, v) => sdCirculo(u, v, 0, 0.08, 0.86), cor: (u, v) => [misturar(74, 22, (v + 1) / 2), misturar(222, 163, (v + 1) / 2), misturar(128, 74, (v + 1) / 2)] },
+    { forma: (u, v) => Math.max(sdCirculo(u, v, 0, 0.5, 0.5), sdCirculo(u, v, 0, 0.08, 0.86)), cor: [220, 252, 231] },
+    { forma: (u, v) => Math.min(sdCirculo(u, v, -0.54, 0.14, 0.11), sdCirculo(u, v, 0.54, 0.14, 0.11)), cor: [251, 113, 133] },
+    { forma: (u, v) => Math.min(sdCirculo(u, v, -0.3, -0.12, 0.15), sdCirculo(u, v, 0.3, -0.12, 0.15)), cor: NOITE },
+    { forma: (u, v) => Math.min(sdCirculo(u, v, -0.25, -0.18, 0.055), sdCirculo(u, v, 0.35, -0.18, 0.055)), cor: BRANCO },
+    { forma: (u, v) => sdTrapezio(u, v, 0.02, 0.28, 0.18, 0) - 0.02, cor: [245, 158, 11] },
+  ],
 });
 
 /** RGBA de um ícone de símbolo n x n. */
@@ -265,7 +276,7 @@ function desenharSimbolo(tipo, n, { mascaravel = false } = {}) {
   return px;
 }
 
-/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0), 'musica' (v0.67.0), 'dia' (v0.69.0) ou 'estudo' (v0.87.0). */
+/** O PNG do ícone de um atalho: 'esfera' (o de sempre), 'xadrez', 'biblia', 'automacoes', 'treino' (v0.66.0), 'musica' (v0.67.0), 'dia' (v0.69.0), 'estudo' (v0.87.0) ou 'bichinho' (v0.99.0). */
 function iconeDe(tipo, n, { mascaravel = false } = {}) {
   if (tipo === 'esfera') return icone(n, { mascaravel });
   const chave = `${tipo}:${n}:${mascaravel}`;

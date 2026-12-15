@@ -40,7 +40,7 @@
       ]
     },
     {
-      "source": "/:pagina(chat|estudo|xadrez|musica|treino|design|web)",
+      "source": "/:pagina(chat|estudo|xadrez|musica|treino|design|bichinho|voz|web)",
       "headers": [
         {
           "key": "Content-Security-Policy",

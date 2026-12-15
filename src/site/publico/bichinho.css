@@ -1,0 +1,156 @@
+/* o bichinho companheiro do gemini-code (v0.99.0): o Tuim no palco, desenhado em SVG pelo bichinho.js com formas fixas
+ * do núcleo. O desenho em si (as cores, os efeitos e as animações) está no tuim.css, que esta página carrega antes
+ * deste arquivo e que o chat também usa nas figurinhas; aqui fica só o que é desta página. */
+:root {
+  --fundo: #f5f7fb;
+  --superficie: #ffffff;
+  --superficie-2: #eef2f7;
+  --borda: #d6dde8;
+  --texto: #0f172a;
+  --texto-2: #475569;
+  --acento: #15803d;
+  --acento-texto: #ffffff;
+  --perigo: #b91c1c;
+  --palco-1: #e0f2fe;
+  --palco-2: #f0fdf4;
+  --sombra: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 18px rgba(15, 23, 42, 0.08);
+  --aviso-fundo: #fff7d6;
+  --aviso-borda: #f2c94c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #0b1220;
+    --superficie: #111a2b;
+    --superficie-2: #1a2438;
+    --borda: #2b3850;
+    --texto: #e8eef7;
+    --texto-2: #a8b5c8;
+    --acento: #4ade80;
+    --acento-texto: #052e16;
+    --perigo: #f87171;
+    --palco-1: #0f1d33;
+    --palco-2: #10261c;
+    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
+    --aviso-fundo: #2c2408;
+    --aviso-borda: #a16207;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+[hidden] { display: none !important; }
+body {
+  background: var(--fundo); color: var(--texto);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- topo */
+.topo {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top));
+  background: var(--superficie); border-bottom: 1px solid var(--borda);
+}
+.titulos { display: flex; flex-direction: column; min-width: 0; }
+.titulo { font-size: 17px; margin: 0; line-height: 1.2; }
+.subtitulo { color: var(--texto-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo-acoes { margin-left: auto; display: flex; gap: 6px; flex: none; }
+
+/* ---- botões e campos */
+.botao {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 42px; padding: 8px 14px; border: 1px solid var(--borda); border-radius: 12px;
+  background: var(--superficie); cursor: pointer; text-decoration: none; touch-action: manipulation; color: var(--texto);
+}
+.botao:hover { background: var(--superficie-2); }
+.botao:focus-visible, .tuim-botao:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.botao:disabled { opacity: 0.55; cursor: default; }
+.botao svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.botao.icone { width: 42px; padding: 0; flex: none; } /* no celular, o Voltar encolhia para 23 px */
+.botao.primario { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); font-weight: 600; }
+.botao[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+.com-icone span { font-size: 14px; }
+.botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.campo { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--texto-2); margin-bottom: 10px; }
+.campo input, .campo select, .campo textarea {
+  min-height: 42px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 10px; background: var(--fundo);
+  font-size: 16px; color: var(--texto); width: 100%;
+}
+.campo textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-all; }
+.campo input:focus-visible, .campo select:focus-visible, .campo textarea:focus-visible { outline: 3px solid var(--acento); outline-offset: 1px; }
+.interruptores { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+.interruptor { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: 15px; cursor: pointer; }
+.interruptor input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--acento); margin: 0; }
+.interruptor input:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.explica { color: var(--texto-2); margin: 0 0 12px; }
+.explica.pequeno { font-size: 13px; }
+.erro { color: var(--perigo); margin: 8px 0 0; font-weight: 600; }
+.aviso { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--aviso-fundo); border: 1px solid var(--aviso-borda); font-size: 14px; }
+
+.status { margin: 0; padding: 0 12px; font-size: 14px; color: var(--texto-2); }
+.status:not(:empty) { padding: 8px 12px; }
+.status.erro { color: var(--perigo); }
+
+/* ---- o palco */
+.principal { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
+.palco-area, .conversa-area {
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 18px; padding: 14px; box-shadow: var(--sombra);
+}
+.conversa-area { margin-top: 12px; }
+.secao-titulo { margin: 0 0 8px; font-size: 17px; }
+.palco {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 10px 6px 4px; border-radius: 14px; background: linear-gradient(var(--palco-1), var(--palco-2));
+}
+.tuim-botao {
+  display: block; width: min(280px, 72vw); aspect-ratio: 1 / 1; padding: 0; border: 0; border-radius: 24px;
+  background: transparent; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.tuim-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.balao {
+  position: relative; margin: 2px 6px 8px; padding: 10px 14px; max-width: 520px; width: fit-content;
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borda); border-radius: 16px;
+  font-size: 16px; overflow-wrap: anywhere; box-shadow: var(--sombra);
+}
+.balao::before {
+  content: ""; position: absolute; top: -9px; left: 50%; width: 16px; height: 16px; margin-left: -8px;
+  background: var(--superficie); border-left: 1px solid var(--borda); border-top: 1px solid var(--borda); transform: rotate(45deg);
+}
+.balao.pensando { color: var(--texto-2); font-style: italic; }
+.humor { margin: 10px 0 6px; text-align: center; color: var(--texto-2); font-size: 15px; }
+.barras { display: grid; gap: 6px; margin: 8px 0 4px; }
+.barra { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; font-size: 14px; }
+.barra progress { width: 100%; height: 14px; accent-color: var(--acento); }
+.acoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+
+/* ---- a conversa */
+.conversa-form { display: flex; gap: 8px; align-items: flex-end; }
+.conversa-form textarea {
+  flex: 1; min-height: 46px; max-height: 160px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px;
+  background: var(--fundo); color: var(--texto); font-size: 16px; resize: vertical;
+}
+.conversa-form textarea:focus-visible { outline: 3px solid var(--acento); outline-offset: 1px; }
+.conversa-botoes { display: flex; gap: 6px; }
+.falas { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fala { padding: 8px 12px; border-radius: 14px; max-width: 88%; overflow-wrap: anywhere; }
+.fala.voce { align-self: flex-end; background: var(--acento); color: var(--acento-texto); }
+.fala.ia { align-self: flex-start; background: var(--superficie-2); color: var(--texto); }
+.fala.erro { align-self: stretch; max-width: none; background: transparent; color: var(--perigo); font-weight: 600; margin: 0; }
+.fala p { margin: 0 0 6px; }
+.fala p:last-child { margin-bottom: 0; }
+.pergunta { align-self: stretch; padding: 10px 12px; border: 1px solid var(--aviso-borda); background: var(--aviso-fundo); border-radius: 12px; }
+.pergunta pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; margin: 6px 0; }
+
+.dialogo { border: 1px solid var(--borda); border-radius: 16px; padding: 18px; width: min(440px, calc(100vw - 24px)); background: var(--superficie); color: var(--texto); }
+.dialogo::backdrop { background: rgba(0, 0, 0, 0.5); }
+.dialogo-titulo { margin: 0 0 12px; font-size: 18px; }
+
+
+@media (max-width: 380px) {
+  .com-icone span { display: none; }
+  .com-icone { width: 42px; padding: 0; }
+  .barra { grid-template-columns: 64px 1fr; }
+}

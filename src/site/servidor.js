@@ -54,6 +54,10 @@
 // do chat), a IA vira tutora: a instrução do tutor vai no prompt do sistema daquela pergunta (também com um aliado),
 // a ferramenta "estudo" é ligada, e os cartões e o quiz que ela fizer chegam no evento "estudo" (a pessoa escolhe
 // guardar ou fazer; no chat, o quiz é feito na conversa).
+// v0.99.0: o bichinho companheiro (/bichinho): o Tuim animado, as necessidades que passam com o tempo (nunca adoece
+// nem morre) e a conversa com o nome que a pessoa deu, tudo guardado no navegador (bichinho-nucleo.js confere o que
+// volta de lá). A pergunta pela página leva `bichinho` (os nomes, o humor, o assunto, a cor, o nível, se é por voz),
+// conferido pelo mesmo núcleo; a instrução do companheiro vai no prompt do sistema daquela pergunta.
 'use strict';
 
 const crypto = require('crypto');
@@ -119,6 +123,13 @@ const ARQUIVOS = Object.freeze({
   '/estudo-nucleo.js': ['estudo-nucleo.js', JS],
   // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
   '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
+  // v0.99.0: o bichinho companheiro (o núcleo é o mesmo arquivo que o servidor usa para conferir o contexto)
+  '/bichinho': ['bichinho.html', HTML],
+  '/bichinho.js': ['bichinho.js', JS],
+  '/bichinho.css': ['bichinho.css', CSS],
+  '/bichinho-nucleo.js': ['bichinho-nucleo.js', JS],
+  // o desenho do Tuim (cores, efeitos e animações): a página do bichinho e as figurinhas do chat e do modo voz
+  '/tuim.css': ['tuim.css', CSS],
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA)
   '/dia': ['dia.html', HTML],
   '/dia.js': ['dia.js', JS],
@@ -137,7 +148,7 @@ const ICONES = Object.freeze({
   '/icone-xadrez-192.png': [192, false, 'xadrez'], '/icone-biblia-192.png': [192, false, 'biblia'],
   '/icone-automacoes-192.png': [192, false, 'automacoes'], '/icone-treino-192.png': [192, false, 'treino'],
   '/icone-musica-192.png': [192, false, 'musica'], '/icone-dia-192.png': [192, false, 'dia'],
-  '/icone-estudo-192.png': [192, false, 'estudo'],
+  '/icone-estudo-192.png': [192, false, 'estudo'], '/icone-bichinho-192.png': [192, false, 'bichinho'],
 });
 const CSP = [
   // v0.51.0: blob: nas imagens — a prévia da foto (a que você escolheu, ou a que veio da API com a chave) é um blob local
@@ -586,6 +597,15 @@ function contextoDoEstudo(x) {
 }
 
 /**
+ * v0.99.0: o bichinho companheiro de um pedido, conferido por bichinho-nucleo.js (validarContexto: os nomes que a
+ * pessoa deu, o humor, o assunto e a cor de listas fixas, o nível de 1 a 99). Só a instrução do companheiro vai, no
+ * prompt do sistema; o pedido vai como a pessoa escreveu. @returns {{ instrucao: string, voz: boolean }}
+ */
+function contextoDoBichinho(x) {
+  return CONTEXTO.bichinho(x, require('./publico/bichinho-nucleo'));
+}
+
+/**
  * v0.63.0: a automação aberta no editor vai junto da pergunta (como rascunho; ela pode estar incompleta). Válida, vai o
  * resumo e o JSON; inválida, vai o motivo (a IA ajuda a consertar). Nada da página é salvo aqui. @returns {{ sufixo }}
  */
@@ -630,7 +650,8 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
   // v0.52.0: `ateTerminar`/`onContinuar` — o modo até terminar (src/agent.js)
   // v0.73.0: `ultra` — o modelo mais forte da chave, pensando no máximo (src/ultra.js); sem cota para ele, o de sempre
   // v0.87.0: `instrucaoExtra` — a instrução do modo de estudo (o tutor), somada ao prompt do sistema desta pergunta
-  // (com um aliado, depois da instrução dele, como o modo plano: src/personalAgents.js prepararTurno)
+  // (com um aliado, depois da instrução dele, como o modo plano: src/personalAgents.js prepararTurno); v0.99.0: também
+  // a do bichinho companheiro
   return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '' }) => {
     let modelName;
     let cfg = {};
@@ -1129,7 +1150,8 @@ function criarServidorSite({
     try {
       const e = conv().salvar(conversaAtual, {
         historico, turnos: turnosParaGuardar(), aliado: atual.nome,
-        ...(conversaAtual ? {} : { titulo: require('../conversas').tituloDe(primeiraFala) }),
+        // v0.99.0: uma figurinha no título vira o nome dela ("Oi!"), nunca a marca escrita
+        ...(conversaAtual ? {} : { titulo: require('../conversas').tituloDe(require('./publico/bichinho-nucleo').figurinhasComoNome(primeiraFala)) }),
         // v0.91.0: só depois de um veredito; sem ele, a conversa guardada mantém a memória que já tinha
         ...(conselho !== undefined ? { conselho } : {}),
       });
@@ -2158,6 +2180,12 @@ function criarServidorSite({
       try { estudoCtx = contextoDoEstudo(corpo.estudo); } catch (e) { return json(res, 400, { erro: `modo de estudo inválido: ${semControlesInvisiveis(String(e.message)).slice(0, 200)}` }); }
       ligarFerramenta('estudo');
     }
+    // v0.99.0: pedido feito pela página do bichinho — o companheiro (o nome que a pessoa deu, o humor, o assunto);
+    // a instrução dele vai no prompt do sistema desta pergunta
+    let bichinhoCtx = null;
+    if (corpo.bichinho !== undefined && corpo.bichinho !== null) {
+      try { bichinhoCtx = contextoDoBichinho(corpo.bichinho); } catch (e) { return json(res, 400, { erro: `bichinho inválido: ${semControlesInvisiveis(String(e.message)).slice(0, 200)}` }); }
+    }
     // v0.61.0: pedido feito pela página de xadrez — a partida (refeita pelo motor) e a posição que a pessoa vê
     let xadrez = null;
     if (corpo.xadrez !== undefined && corpo.xadrez !== null) {
@@ -2188,6 +2216,8 @@ function criarServidorSite({
     const ateTerminar = corpo.ateTerminar === true;
     // v0.73.0: o modo Ultra (o botão do chat): o modelo mais forte da chave, pensando no máximo
     const ultra = corpo.ultra === true;
+    // v0.99.0: a página sabe desenhar as figurinhas do Tuim (o chat e o modo voz): a IA pode mandar uma
+    const figurinhas = corpo.figurinhas === true;
     ocupado = true;
     const ctrl = new AbortController();
     parador = ctrl;
@@ -2372,7 +2402,7 @@ function criarServidorSite({
         imagens,
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
-        ...(estudoCtx ? { instrucaoExtra: estudoCtx.instrucao } : {}),
+        ...(estudoCtx || bichinhoCtx || figurinhas ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS].filter(Boolean).join('\n\n') } : {}),
       });
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;
@@ -2516,7 +2546,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/dia', '/chaves'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };
@@ -2545,6 +2575,6 @@ module.exports = {
   criarServidorSite, conversarComAgente, paraExibicao, CSP, MAX_TEXTO, AVISO_INTERROMPIDO, AVISO_ERRO,
   PASTA_RECEBIDA, MAX_ENVIO, TIPOS_ENVIO, nomeDoEnvio, assinaturaOk, tamanhoLegivel,
   modeloDoSite, chavesPadrao, erroDeChave, ICONES, MAX_CORPO_DESIGN, MAX_CORPO_CONVERSA, MAX_PREVIA, MARCA_DESIGN,
-  MARCA_XADREZ, contextoDoXadrez, MAX_LANCES_XADREZ, MARCA_BIBLIA, contextoDaBiblia, MARCA_AUTOMACAO, contextoDaAutomacao, MARCA_TREINO, contextoDoTreino, MARCA_MUSICA, contextoDaMusica, MARCA_ESTUDO, contextoDoEstudo, servicoDeRotinasPadrao,
+  MARCA_XADREZ, contextoDoXadrez, MAX_LANCES_XADREZ, MARCA_BIBLIA, contextoDaBiblia, MARCA_AUTOMACAO, contextoDaAutomacao, MARCA_TREINO, contextoDoTreino, MARCA_MUSICA, contextoDaMusica, MARCA_ESTUDO, contextoDoEstudo, contextoDoBichinho, servicoDeRotinasPadrao,
   lerSaidaDoTermux, ouvirCom, ouvirPadrao, erroDeOuvir, PRAZO_OUVIR_MS, ehOSite, MAX_BOTOES_POR_RESPOSTA,
 };

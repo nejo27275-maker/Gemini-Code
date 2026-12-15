@@ -15,6 +15,7 @@
   const Mel = window.GeminiMelhorar;
   const GE = window.GeminiErros; // v0.84.0: o modo contínuo (trocaDeModelo, pausaDoModelo, modelosDeReserva, avisoDaTroca)
   const I = window.GeminiImagem; // v0.96.0: o núcleo da foto (o mesmo do celular): a tabela dos Nano Banana e o pedido
+  const AT = window.GeminiAteTerminar; // v0.99.0: as marcas do modo até terminar saem do que aparece (como no agente)
 
   const dormir = (ms, sinal) => new Promise((ok) => {
     const t = setTimeout(ok, ms);
@@ -265,7 +266,8 @@
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
     let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
-    const marcas = Seg.criarFiltroDeMarca();
+    // as marcas do fim (encerrar e, v0.99.0, as do modo até terminar) saem do que aparece, em qualquer modo, como no agente
+    const marcas = AT ? AT.criarFiltro() : Seg.criarFiltroDeMarca();
     const filtro = filtrar ? Seg.criarFiltro() : null;
     const mostrar = (t) => { const v = filtro ? filtro.empurrar(t) : t; if (v) aoVisivel(v); };
     const soltar = () => { mostrar(marcas.fim()); if (filtro) { const v = filtro.fim(); if (v) aoVisivel(v); } };

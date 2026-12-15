@@ -56,7 +56,7 @@
   const COMANDO_DA_PAGINA = Object.freeze({
     '/xadrez': 'gemini-code xadrez', '/biblia': 'gemini-code biblia', '/automacoes': 'gemini-code automacao', '/dia': 'gemini-code dia',
     '/chaves': 'gemini-code chaves', '/treino': 'gemini-code treino', '/musica': 'gemini-code musica', '/design': 'gemini-code design',
-    '/estudo': 'gemini-code estudo',
+    '/estudo': 'gemini-code estudo', '/bichinho': 'gemini-code bichinho',
   });
   const SEM_SERVIDOR = 'sem conexão com o gemini-code (o Termux com o site foi fechado?)';
   const CAIU_NO_MEIO = 'a conexão com o gemini-code caiu no meio da resposta (o Termux foi fechado?)';
@@ -572,7 +572,58 @@
     const frag = doc.createDocumentFragment();
     const niveis = niveisDosTitulos(blocos, Math.max(2, Math.min(6, Number(base) || 2)));
     for (const b of blocos) frag.append(montarBloco(b, doc, niveis));
-    return frag;
+    return porFigurinhas(frag, doc);
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.99.0: as figurinhas do Tuim dentro do texto ("[figurinha:oi]", como as do WhatsApp). O desenho sai do núcleo do
+  // bichinho (formas de tabelas fixas, montadas com createElementNS): um id que não está na lista fica como foi
+  // escrito, e dentro de código a marca nunca vira desenho. Sem o núcleo na página, nada muda.
+  // ---------------------------------------------------------------------------
+  // o núcleo é lido a cada uso (a ordem dos <script> da página não importa)
+  const bicho = () => (typeof window !== 'undefined' && window.BichinhoNucleo ? window.BichinhoNucleo : null);
+  const SEM_FIGURINHA = new Set(['CODE', 'PRE', 'TEXTAREA', 'SCRIPT', 'STYLE', 'svg']);
+  /** Uma figurinha pronta para a página: o desenho num span com o nome dela (para quem ouve a tela). */
+  function figurinha(id, doc = document) {
+    const B = bicho();
+    const svg = B ? B.svgDaFigurinha(doc, id) : null;
+    if (!svg) return null;
+    const span = doc.createElement('span');
+    span.className = 'figurinha';
+    span.setAttribute('role', 'img');
+    span.setAttribute('aria-label', `Figurinha: ${B.FIGURINHAS[String(id).toLowerCase()].nome}`);
+    span.append(svg);
+    return span;
+  }
+  /** Troca as marcas de figurinha pelo desenho, no que já foi montado (texto por texto, nunca dentro de código). */
+  function porFigurinhas(raiz, doc = document) {
+    const B = bicho();
+    if (!B || !raiz) return raiz;
+    const alvos = [];
+    const andar = (no) => {
+      for (const filho of no.childNodes || []) {
+        if (filho.nodeType === 3) { if (/\[figurinha:/i.test(filho.nodeValue || '')) alvos.push(filho); } else if (filho.nodeType === 1 && !SEM_FIGURINHA.has(filho.tagName)) andar(filho);
+      }
+    };
+    andar(raiz);
+    for (const no of alvos) {
+      const partes = B.partesComFigurinhas(no.nodeValue);
+      if (!partes.some((p) => p.figurinha) || !no.parentNode) continue;
+      const pedaco = doc.createDocumentFragment();
+      for (const p of partes) {
+        const f = p.figurinha ? figurinha(p.figurinha, doc) : null;
+        if (f) pedaco.append(f);
+        else if (p.texto) pedaco.append(doc.createTextNode(p.texto));
+      }
+      no.parentNode.replaceChild(pedaco, no);
+    }
+    return raiz;
+  }
+  /** O texto de uma fala sua, com as figurinhas desenhadas (o balão do chat; o resto vai como texto). */
+  function textoComFigurinhas(texto, doc = document) {
+    const el = doc.createElement('div');
+    el.textContent = String(texto == null ? '' : texto);
+    return porFigurinhas(el, doc);
   }
 
   // ---------------------------------------------------------------------------
@@ -875,9 +926,11 @@
   // ---------------------------------------------------------------------------
   // v0.53.0: falar em voz alta (a síntese do próprio navegador), para o chat e para a página de voz
   // ---------------------------------------------------------------------------
-  /** Texto para ler em voz alta: sem blocos de código, sem marcações, links viram "(link na tela)". */
+  /** Texto para ler em voz alta: sem blocos de código, sem marcações, links viram "(link na tela)" e cada figurinha
+   * vira o nome dela ("Oi!"), para a voz não soletrar a marca. */
   function paraFala(texto) {
-    return String(texto)
+    const B = bicho();
+    return String(B ? B.figurinhasComoNome(texto) : texto)
       .replace(/```[\s\S]*?```/g, ' (o código está na tela) ')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -1197,7 +1250,7 @@
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
-    MAX_ENVIO, cartaoChave, seloDoFim,
+    MAX_ENVIO, cartaoChave, seloDoFim, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,

@@ -231,3 +231,86 @@ test('plugins no navegador: ligar, o sensível pergunta (cancelar não liga), co
   assert.deepEqual(abertos, ['treinador']);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+test('figurinhas e reações no navegador: a figurinha vira desenho, a grade põe na caixa, a reação fica guardada', { skip: pular, timeout: 240000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const C = require('../src/conversas');
+  const B = require('../src/site/publico/bichinho-nucleo');
+  const store = C.criarStore();
+  const pedidos = [];
+  const s = site.criarServidorSite({
+    conversas: store, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null,
+    conversar: async (texto, o) => {
+      pedidos.push({ texto, instrucao: o.instrucaoExtra || '' });
+      // a resposta volta com a figurinha que a pessoa pediu no texto (e uma marca inventada, que não desenha)
+      const r = texto.includes('código')
+        ? 'Olha:\n\n```js\nconst x = "[figurinha:oi]";\n```\n\nPronto.'
+        : `Boa! [figurinha:parabens] [figurinha:naoexiste]`;
+      o.onText(r);
+      return { texto: r, historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: r }] }] };
+    },
+  });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/chat'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.getElementById("btn-figurinhas") && !document.getElementById("btn-figurinhas").hidden');
+
+  // a resposta com [figurinha:parabens]: vira desenho, com nome para quem não enxerga; a marca inventada fica escrita
+  await mandar(nav, 'Terminei o trabalho!');
+  await esperar(nav, 'document.querySelector(".msg-agente .figurinha")');
+  const fig = 'document.querySelector(".msg-agente .figurinha")';
+  assert.equal(await js(nav, `${fig}.getAttribute("role")`), 'img');
+  assert.equal(await js(nav, `${fig}.getAttribute("aria-label")`), `Figurinha: ${B.FIGURINHAS.parabens.nome}`);
+  assert.equal(await js(nav, `${fig}.querySelector("svg").getAttribute("class")`), `tuim-svg cor-${B.FIGURINHAS.parabens.cor} paleta-${B.FIGURINHAS.parabens.paleta}`);
+  assert.ok(await js(nav, `${fig}.querySelector("svg").getBoundingClientRect().width > 20`), 'o desenho aparece de verdade');
+  assert.ok(await js(nav, 'document.querySelector(".msg-agente .conteudo").textContent.includes("[figurinha:naoexiste]")'), 'id que não existe fica escrito');
+  assert.ok(!(await js(nav, 'document.querySelector(".msg-agente .conteudo").textContent.includes("[figurinha:parabens]")')));
+  // a IA só recebe a instrução das figurinhas porque esta página sabe desenhar
+  assert.ok(pedidos[0].instrucao.includes('[figurinha:id]'), pedidos[0].instrucao);
+  // dentro de código a marca não vira desenho (o código vai como está)
+  await mandar(nav, 'me mostra o código');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 2');
+  assert.ok(await js(nav, '[...document.querySelectorAll(".msg-agente code")].some((c) => c.textContent.includes("[figurinha:oi]"))'));
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-agente:last-child .figurinha").length'), 0);
+
+  // a grade: escolher uma põe a marca na caixa de mensagem (não manda sozinha)
+  await clicar(nav, 'btn-figurinhas');
+  await esperar(nav, 'document.getElementById("dlg-figurinhas").open');
+  assert.equal(await js(nav, 'document.querySelectorAll("#figurinhas-grade .fig-item").length'), Object.keys(B.FIGURINHAS).length);
+  assert.ok(await js(nav, 'document.querySelectorAll("#figurinhas-grade .fig-item svg").length === document.querySelectorAll("#figurinhas-grade .fig-item").length'), 'cada uma desenhada');
+  await js(nav, 'document.querySelector(\'#figurinhas-grade .fig-item[value="oi"]\').click()');
+  // o Chrome dispara o close do <dialog> numa tarefa depois, e a caixa só é escrita quando o abrirDialogo resolve
+  await esperar(nav, '!document.getElementById("dlg-figurinhas").open && document.getElementById("texto").value !== ""');
+  assert.equal(await js(nav, 'document.getElementById("texto").value'), '[figurinha:oi]');
+  // mandada pela pessoa: o balão vira só o desenho
+  await js(nav, 'document.getElementById("form").requestSubmit()');
+  await esperar(nav, '[...document.querySelectorAll(".msg-voce")].pop().querySelector(".balao.so-figurinha")');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce .balao.so-figurinha .figurinha").length'), 1);
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-agente").length'), 3);
+
+  // a reação numa resposta: escolher, aparecer embaixo e ficar guardada neste navegador
+  await js(nav, 'document.querySelector(".msg-agente .acao-reagir").click()');
+  await esperar(nav, 'document.getElementById("dlg-reacao").open');
+  const primeira = Object.keys(B.REACOES)[0];
+  await js(nav, `document.querySelector('#reacoes-grade .reacao-item[value="${primeira}"]').click()`);
+  await esperar(nav, 'document.querySelector(".msg-agente .reacao")');
+  assert.equal(await js(nav, 'document.querySelector(".msg-agente .reacao .reacao-emoji").textContent'), B.REACOES[primeira].emoji);
+  assert.equal(await js(nav, 'document.querySelector(".msg-agente .reacao").getAttribute("aria-label")'), `Tirar a reação ${B.REACOES[primeira].nome}`);
+  const guardado = await js(nav, 'localStorage.getItem("gemini-code-reacoes")');
+  assert.deepEqual(Object.values(JSON.parse(guardado))[0], { 0: primeira }, guardado);
+  // sair para outra conversa e voltar: a reação volta na mesma resposta
+  await clicar(nav, 'btn-nova-lateral');
+  await esperar(nav, 'document.querySelectorAll("#mensagens li").length === 0');
+  await js(nav, '[...document.querySelectorAll(".abrir-conversa")].find((b) => b.textContent.includes("Terminei")).click()');
+  await esperar(nav, 'document.querySelector(".msg-agente .reacao")');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-agente .reacao").length'), 1);
+  assert.equal(await js(nav, 'document.querySelector(".msg-agente.msg-agente .reacao .reacao-emoji").textContent'), B.REACOES[primeira].emoji);
+  // as figurinhas da resposta guardada também voltam desenhadas
+  assert.ok(await js(nav, 'document.querySelectorAll(".msg-agente .figurinha").length >= 1'));
+  // tocar na reação tira ela (e sai do armazenamento)
+  await js(nav, 'document.querySelector(".msg-agente .reacao").click()');
+  await esperar(nav, '!document.querySelector(".msg-agente .reacao")');
+  assert.equal(await js(nav, 'localStorage.getItem("gemini-code-reacoes")'), '{}');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});

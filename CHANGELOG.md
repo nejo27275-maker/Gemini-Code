@@ -1,3 +1,58 @@
+## 0.99.0 — o bichinho companheiro, as figurinhas e o modo voz na versão web
+
+Você pediu um companheiro com "infinitas animações" que "muda dependendo do assunto" e "nunca morre", com o nome que
+você escolher ("tipo mestre supremo"), que "quando fala o nome ele escuta e responde ao vivo", um modo voz com animação,
+tudo também no navegador, e "figurinha no texto igual a do WhatsApp". Tudo isso está aqui. As outras IAs (Claude, GPT,
+DeepSeek) e o aparelho M5StickC Plus ficaram para a próxima versão.
+
+- **O bichinho companheiro (o Tuim).** `gemini-code bichinho` (ou `tuim`, ou `companheiro`) abre a página `/bichinho`.
+  - **Você dá os dois nomes:** o da IA que te acompanha ("Mestre Supremo", o padrão) e o do bichinho ("Tuim", o padrão).
+  - **Ele nunca morre e nunca adoece.** Sem você por perto ele fica com fome, com sono ou com saudade, e volta na hora
+    em que você aparece. Não existe nenhum caminho no código que o mate: o pior que acontece é ele ficar triste.
+  - **As animações não se repetem:** o desenho é montado por partes (14 corpos, 12 olhos, 8 bicos, 23 efeitos, 8
+    enfeites, 8 cores, 3 velocidades e 6 paletas), o que dá **556 416 combinações** — não é infinito, é isso mesmo, e
+    dá para ficar muito tempo sem ver a mesma duas vezes.
+  - **Ele muda com o assunto:** o que você fala vira o tema (música, futebol, estudo, código, comida, chuva... 22 temas)
+    e o Tuim responde com o efeito e a pose daquele assunto.
+  - **Ele continua de onde parou:** tudo fica guardado só no seu navegador (`localStorage`), e o tempo passa pelo
+    relógio do aparelho — recarregar a página não reinicia nada.
+  - **Levar para outro aparelho:** "Levar para outro aparelho" dá um código (`tuim1.…`); no outro navegador, "Trazer de
+    outro aparelho" cola o código e o bichinho continua igual. Nada disso passa por servidor nenhum.
+  - **Conversar com ele:** a página fala com o gemini-code como as outras (a mesma chave, a mesma conversa). O estado
+    dele (humor, assunto, cor, nível) vai junto como dado, nunca como ordem, e fica fora do `/api/historico`.
+  - **No celular e no computador:** a mesma página está na versão web (no navegador, sem o gemini-code rodando), com a
+    sua chave guardada cifrada ali.
+- **Ele atende quando você chama pelo nome.** Na página do bichinho, marque "Chamar pelo nome": ele
+  fica ouvindo e só responde quando a frase começa com o nome da IA ("Mestre Supremo, que horas são?"), aceitando "ei",
+  "ô" ou "bom dia" antes, sem acento, sem maiúscula e com um erro de letra (o reconhecedor erra). Só o nome, sem
+  pergunta: ele pia e espera a próxima frase. O resto (a conversa da sala, a TV) não vai para lugar nenhum.
+  - **O que isso não é:** não é uma palavra de ativação do sistema. A página precisa estar aberta e a tela ligada, e
+    quem ouve é o reconhecimento de voz do Chrome, que usa o serviço online do Google — a voz não fica no aparelho.
+- **Figurinhas e reações no chat.** São desenhos nossos, o próprio Tuim em 20 poses: nada do WhatsApp.
+  - **Na resposta da IA:** ela pode mandar uma figurinha (`[figurinha:parabens]`), e a página desenha. Um id que não
+    existe na tabela fica escrito como veio, e dentro de código nada vira desenho.
+  - **Na sua mensagem:** o botão do balão sorrindo, ao lado da caixa, abre a grade com as 20; a escolhida entra na
+    caixa de mensagem (você manda quando quiser). Sozinha, ela aparece grande, sem balão.
+  - **Reagir a uma resposta:** o botão "Reagir" põe uma reação (8) embaixo dela. Fica guardada só neste navegador, por
+    conversa, e volta quando você reabre a conversa; tocar nela tira.
+  - **Quem não enxerga:** cada figurinha tem nome ("Parabéns!"), e é esse nome que o "Ouvir" fala e que vira o título da
+    conversa.
+  - **No navegador também:** a versão web desenha as mesmas figurinhas, no chat e no modo voz.
+- **O modo voz na versão web (`/voz`).** A esfera animada, o microfone, a fala, o holograma e o "Ouvir" agora rodam no
+  navegador, não só no celular. O botão "Modo voz" do chat leva a `/voz`, e o de lá volta ao chat.
+- **O modo até terminar na versão web.** O botão "Até terminar" também funciona no navegador: a IA continua sozinha até
+  marcar a tarefa como concluída, com os mesmos tetos do celular (25 continuações, e para quando repete a resposta).
+  - **Um núcleo só** (`src/site/publico/ate-terminar-nucleo.js`): as marcas, a instrução, a fala de continuar, os tetos
+    e o filtro que tira as marcas do texto são o mesmo código no agente do terminal e no navegador — antes havia duas
+    cópias, e só a do celular tirava as marcas do meio do streaming.
+- **O que a auditoria das páginas achou e foi corrigido:** o botão do bichinho espremendo os outros no cabeçalho, o
+  título da página sem "Gemini Code" na frente, e o link "Pegar a minha chave grátis" com menos de 24 px de alvo no modo
+  voz da versão web.
+- **O que ainda não dá na versão web** (e por quê): Automações (precisam do serviço de rotinas rodando no aparelho),
+  "Meu dia" (a entrada no Google é por um endereço local, e o tempo vem de outro site, que o CSP da versão web não
+  deixa), Chaves e Plugins (mexem no `~/.gemini-code`, que só existe no celular) e Bíblia (precisa de uma tradução
+  importada; talvez na próxima versão).
+
 ## 0.96.0 — o Nano Banana 3 para criar imagem em todo lugar, também no chat da versão web
 
 Você pediu "faça ele usar o Nano Banana 3 pra criar imagem" e "melhora ainda mais, deixa perfeito". O Nano Banana 3 já

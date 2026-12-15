@@ -5,7 +5,8 @@
 //     (v0.89.0) o Conselho no chat (o diálogo com o motivo, os conselheiros avaliando e o veredito com a tabela),
 //     o "Testar tudo" com os quatro resultados, um retângulo selecionado no Design, o xadrez depois de um lance e nas
 //     abas, a música com notas e nas abas, os modelos e um modelo aberto (com um nó escolhido) nas Automações, e o
-//     treino montado, rodando e o de futebol. Cada um num navegador limpo (sem o que outro estado guardou);
+//     treino montado, rodando e o de futebol, (v0.99.0) a grade das figurinhas e uma reação numa resposta. Cada um num
+//     navegador limpo (sem o que outro estado guardou);
 //   - o teclado está em tests/paginasTeclado.test.js (roda em paralelo).
 // O que estes testes acharam na 0.80.0: as notas do lance no xadrez ("Ótimo lance!" com 2,9:1), o "!" branco no âmbar
 // dos nós (2,15:1) e os botões de variável (22 px) nas Automações, a caixa "Com sombra" (18 px) e o "⤒" (23 px) no
@@ -298,6 +299,22 @@ const ESTADOS = [
     await ses.js(clicar('.conselho-de-novo button'));
     await ses.esperar('Boolean(document.querySelector("#dlg-conselho[open] #conselho-resposta-0"))');
     await ses.js("document.getElementById('conselho-resposta-0').value = 'R$ 25 a marmita'");
+  }],
+  // v0.99.0: as figurinhas do Tuim — a grade aberta (cada uma desenhada) e a reação embaixo de uma resposta
+  ['/chat', 'a grade das figurinhas', async (ses) => {
+    await ses.esperar('!document.getElementById("btn-figurinhas").hidden');
+    await ses.js(clicar('#btn-figurinhas'));
+    await ses.esperar('document.getElementById("dlg-figurinhas").open && document.querySelectorAll("#figurinhas-grade .fig-item svg").length > 10');
+  }],
+  ['/chat', 'uma reação numa resposta', async (ses) => {
+    await ses.esperar('!document.getElementById("texto").disabled');
+    await ses.js(`(() => { document.getElementById('texto').value = 'me dá uma ideia'; document.getElementById('form').requestSubmit(); })()`);
+    await ses.esperar('Boolean(document.querySelector(".msg-agente .acao-reagir")) && !document.getElementById("app").dataset.ocupado');
+    await ses.js(clicar('.msg-agente .acao-reagir'));
+    await ses.esperar('document.getElementById("dlg-reacao").open && document.querySelectorAll("#reacoes-grade .reacao-item").length > 3');
+    await ses.js(clicar('#reacoes-grade .reacao-item'));
+    await ses.esperar('Boolean(document.querySelector(".msg-agente .reacao"))');
+    await ses.js(`document.querySelector('.msg-agente .reacao').scrollIntoView({ block: 'center' })`);
   }],
   ['/automacoes', 'os modelos', async (ses) => { await ses.js(clicar('#btn-nova')); await ses.esperar('Boolean(document.querySelector("#dlg-nova[open]"))'); }],
   ['/automacoes', 'um modelo aberto com um nó escolhido', async (ses) => {

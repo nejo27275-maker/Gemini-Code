@@ -143,7 +143,7 @@ test('auditoria da versão web (gemini-code webapp) num navegador de verdade (v0
   for (const [tela, tema] of COMBINACOES) {
     await emular(tela, tema);
     // o chat (a página principal, com o cartão da chave: ainda não há uma), as outras páginas e o app
-    for (const pagina of ['/', '/estudo', '/xadrez', '/musica', '/treino', '/design']) {
+    for (const pagina of ['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz']) {
       await abrir(`${base}${pagina}`);
       await conferir(`${tela.nome}/${tema} ${pagina}`);
     }
@@ -186,7 +186,7 @@ test('menos movimento (v0.81.0): com prefers-reduced-motion, nenhuma página do 
   await emular(A.TELAS.celular, 'light', { menosMovimento: true });
   await abrir(s.endereco('/'));
   const porta = s.servidor.address().port;
-  for (const [nome, url] of [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ...['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/web'].map((p) => [`versão web ${p}`, `http://127.0.0.1:${web.address().port}${p}`])]) {
+  for (const [nome, url] of [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ...['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/web'].map((p) => [`versão web ${p}`, `http://127.0.0.1:${web.address().port}${p}`])]) {
     await abrir(url);
     const achados = await animacoes();
     assert.deepEqual(achados, [], `${nome}:\n  - ${achados.join('\n  - ')}`);

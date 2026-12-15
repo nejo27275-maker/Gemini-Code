@@ -552,3 +552,29 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 .cartao-segredo-form input[aria-invalid="true"] { border-color: var(--erro-borda); }
 .cartao-estado p { margin: 0 0 4px; }
 .cartao-estado p:last-child { margin-bottom: 0; }
+
+/* ---- v0.99.0: as figurinhas do Tuim e as reações (como as do WhatsApp, com desenho nosso) ---- */
+.anexar.figurinhas { margin-left: -4px; }
+.dlg-figurinhas, .dlg-reacao { width: min(460px, calc(100vw - 24px)); }
+.figurinhas-grade {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px;
+  max-height: min(52vh, 420px); overflow-y: auto; margin-bottom: 14px;
+}
+.fig-item {
+  display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border: 1px solid transparent; border-radius: 12px;
+  background: transparent; color: var(--texto-2); font-size: 12px; min-height: 24px;
+}
+.fig-item:hover { background: var(--superficie-2); border-color: var(--borda); }
+.fig-item .figurinha { --figurinha: 64px; }
+.fig-nome { overflow-wrap: anywhere; }
+.reacoes { margin-top: 4px; display: flex; gap: 6px; }
+.reacao, .reacao-item {
+  min-width: 34px; min-height: 30px; padding: 2px 8px; border: 1px solid var(--borda); border-radius: 999px;
+  background: var(--superficie-2); color: var(--texto); font-size: 15px; line-height: 1.4;
+}
+.reacao:hover, .reacao-item:hover { border-color: var(--acento); }
+.reacao-emoji { font-size: 17px; }
+.reacoes-grade { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.reacao-item { min-width: 44px; min-height: 40px; display: grid; place-items: center; }
+.msg-voce .figurinha { --figurinha: 96px; }
+.balao.so-figurinha { background: transparent; padding: 0; border: 0; box-shadow: none; }

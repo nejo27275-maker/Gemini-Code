@@ -10,6 +10,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/tuim.css">
 <link rel="stylesheet" href="/chat.css">
 </head>
 <body>
@@ -49,6 +50,11 @@
       <a id="btn-pagina-estudo" class="link-lateral" href="/estudo" aria-label="Modo de estudo" title="Modo de estudo: cartões com revisão espaçada, quiz, foco (pomodoro) e um tutor que ensina passo a passo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5"/><path d="M22 9.5v5"/></svg>
         <span>Estudo</span>
+      </a>
+      <!-- v0.99.0: o bichinho companheiro (o Tuim animado, com o nome que a pessoa der) -->
+      <a id="btn-bichinho" class="link-lateral" href="/bichinho" aria-label="Bichinho" title="Bichinho: o companheiro animado com o nome que você der; conversa, muda com o assunto e atende pelo nome">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5c-4.1 0-7 3.1-7 7.2 0 3.9 2.9 7.3 7 7.3s7-3.4 7-7.3c0-4.1-2.9-7.2-7-7.2z"/><path d="M11 4.6 10 2.5M13 4.6l1.4-1.8"/><circle cx="9.3" cy="10.5" r=".9"/><circle cx="14.7" cy="10.5" r=".9"/><path d="M10.6 13h2.8L12 15z"/><path d="M9 21h6"/></svg>
+        <span>Bichinho</span>
       </a>
       <a id="btn-treino" class="link-lateral" href="/treino" aria-label="Modo treino" title="Modo treino: o treino no campo, com cronômetro, apito e voz, e a carga do time">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5l3-3M10 2.5h4M12 2.5v3.5M18.5 6.5l1.5-1.5"/></svg>
@@ -160,6 +166,26 @@
       <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Cancelar</button></div>
     </form>
   </dialog>
+  <!-- v0.99.0: as figurinhas do Tuim (o bichinho). Os desenhos são nossos, feitos aqui mesmo pelo bichinho-nucleo.js -->
+  <dialog id="dlg-figurinhas" class="dlg-conversa dlg-figurinhas" aria-labelledby="dlg-figurinhas-titulo" aria-describedby="dlg-figurinhas-dica">
+    <form method="dialog">
+      <h2 id="dlg-figurinhas-titulo">Figurinhas do Tuim</h2>
+      <p id="dlg-figurinhas-dica" class="dlg-dica">Toque numa figurinha para pôr na sua mensagem. Ela aparece desenhada na conversa, e a IA entende qual é.</p>
+      <div id="figurinhas-grade" class="figurinhas-grade" role="group" aria-labelledby="dlg-figurinhas-titulo"></div>
+      <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Fechar</button></div>
+    </form>
+  </dialog>
+  <dialog id="dlg-reacao" class="dlg-conversa dlg-reacao" aria-labelledby="dlg-reacao-titulo" aria-describedby="dlg-reacao-dica">
+    <form method="dialog">
+      <h2 id="dlg-reacao-titulo">Reagir à resposta</h2>
+      <p id="dlg-reacao-dica" class="dlg-dica">A reação fica embaixo da resposta, só para você: ela não vai para a IA nem sai deste navegador.</p>
+      <div id="reacoes-grade" class="reacoes-grade" role="group" aria-labelledby="dlg-reacao-titulo"></div>
+      <div class="acoes-conversa">
+        <button class="botao-sec" value="tirar" type="submit">Tirar a reação</button>
+      </div>
+      <div class="fechar-dlg"><button class="botao-sec" value="" type="submit">Fechar</button></div>
+    </form>
+  </dialog>
   <div class="principal">
   <header class="topo">
     <div class="identidade">
@@ -177,11 +203,11 @@
       </div>
     </div>
     <div class="topo-acoes">
-    <a id="btn-modo-voz" class="botao-sec" href="/" data-so-celular aria-label="Modo voz" title="Modo voz: a esfera, para conversar sem as mãos (a mesma conversa)">
+    <a id="btn-modo-voz" class="botao-sec" href="/" aria-label="Modo voz" title="Modo voz: a esfera, para conversar sem as mãos (a mesma conversa)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>
       <span>Modo voz</span>
     </a>
-    <button id="btn-ate" class="botao-sec botao-ate" type="button" data-so-celular aria-pressed="false" aria-label="Modo até terminar" title="Modo até terminar: o agente continua sozinho até a tarefa estar feita (você ainda pode parar)">
+    <button id="btn-ate" class="botao-sec botao-ate" type="button" aria-pressed="false" aria-label="Modo até terminar" title="Modo até terminar: o agente continua sozinho até a tarefa estar feita (você ainda pode parar)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
       <span>Até terminar</span>
     </button>
@@ -234,6 +260,9 @@
       <button id="btn-conselho" class="anexar conselho" type="button" aria-haspopup="dialog" aria-label="Conselho" title="Conselho: cinco conselheiros dizem, com honestidade, se a sua ideia é boa de verdade (e o teste mais barato para conferir)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3"/><circle cx="5" cy="10" r="2.2"/><circle cx="19" cy="10" r="2.2"/><path d="M6.5 20v-1.5a5.5 5.5 0 0 1 11 0V20"/><path d="M1.5 19.5v-.8a3.6 3.6 0 0 1 4.6-3.4M22.5 19.5v-.8a3.6 3.6 0 0 0-4.6-3.4"/></svg>
       </button>
+      <button id="btn-figurinhas" class="anexar figurinhas" type="button" aria-haspopup="dialog" aria-label="Figurinhas" title="Figurinhas: desenhos do Tuim para pôr na sua mensagem (a IA também manda uma de vez em quando)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H8A4.5 4.5 0 0 0 3.5 8v8A4.5 4.5 0 0 0 8 20.5h4l8.5-8.5V8a4.5 4.5 0 0 0-4.5-4.5z"/><path d="M12 20.4V16a4 4 0 0 1 4-4h4.4"/><path d="M8.6 9.5v.8M13.4 9.5v.8"/><path d="M8.4 14a3.4 3.4 0 0 0 4.8.3"/></svg>
+      </button>
       <textarea id="texto" rows="1" maxlength="16000" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" enterkeyhint="send"></textarea>
       <button id="btn-mic" class="mic-chat" type="button" aria-pressed="false" aria-label="Falar a mensagem" title="Falar: dite a mensagem; quando você parar, ela vai, e a resposta vem falada" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
@@ -252,6 +281,7 @@
 <script src="/segredos-nucleo.js"></script>
 <script src="/estudo-nucleo.js"></script>
 <script src="/conselho-nucleo.js"></script>
+<script src="/bichinho-nucleo.js"></script>
 <script src="/chat.js"></script>
 </body>
 </html>

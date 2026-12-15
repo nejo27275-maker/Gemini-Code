@@ -19,10 +19,15 @@ vez**: abra o endereço completo e não compartilhe.
     ferramentas, a memória e as instruções dele, e trocar começa uma conversa nova;
   - **Modo voz:** abre a esfera, para conversar sem as mãos, com a mesma conversa. Na esfera, o botão **Chat** volta;
   - **Até terminar** e **Nova conversa**.
+- **Na lista do lado** (as conversas guardadas), os atalhos das outras páginas: Meu dia, Chaves, Design, Xadrez, Estudo,
+  **Bichinho** (v0.99.0: o Tuim, o companheiro que fica com você), Treino, Música, Bíblia, Automações e Plugins.
 - **Na caixa de mensagem:**
   - o **microfone** dita a mensagem: fale, e quando você parar ela vai. Uma mensagem falada ganha a resposta falada;
   - o **clipe** manda foto, vídeo ou áudio.
-- **Em cada resposta:** **Ouvir** lê a resposta em voz alta. Tocar de novo para.
+- **Em cada resposta:** **Ouvir** lê a resposta em voz alta. Tocar de novo para. Desde a v0.99.0, **Reagir** põe uma
+  reação embaixo dela (fica só neste navegador, por conversa).
+- **Figurinhas** (v0.99.0): o botão do balão sorrindo, ao lado da caixa, abre a grade com as 20 figurinhas do Tuim (os
+  nossos desenhos). A IA também manda uma de vez em quando. Veja `docs/BICHINHO.md`.
 - **O microfone e a fala:** usam o reconhecimento e a voz do próprio navegador (Chrome ou Edge). No celular, se o
   navegador não deixar usar o microfone, o site ouve pelo app **Termux:API** (v0.53.2, veja abaixo). Sem nenhum dos
   dois, o microfone não aparece.

@@ -1,0 +1,135 @@
+/* o Tuim desenhado (v0.99.0): as cores, os efeitos e as animações do bichinho, num arquivo só — a página do bichinho
+ * (/bichinho) e as figurinhas do chat e do modo voz usam este mesmo desenho. As formas vêm do bichinho-nucleo.js; aqui
+ * só as classes: a cor do corpo (cor-*), a paleta dos efeitos (paleta-*), o jeito de mexer (corpo-*), a velocidade
+ * (vel-*) e o movimento de cada partícula (mexe-*). Com "reduzir movimento" no aparelho, nada fica se mexendo. */
+:root { --sombra-tuim: rgba(15, 23, 42, 0.16); }
+@media (prefers-color-scheme: dark) { :root { --sombra-tuim: rgba(0, 0, 0, 0.45); } }
+
+/* ---- o Tuim: cores (a pessoa escolhe) */
+.tuim-svg { --corpo: #4ade80; --corpo-2: #15803d; --barriga: #dcfce7; --p1: #f97316; --p2: #facc15; }
+.cor-azul { --corpo: #60a5fa; --corpo-2: #1d4ed8; --barriga: #dbeafe; }
+.cor-amarelo { --corpo: #fde047; --corpo-2: #a16207; --barriga: #fef9c3; }
+.cor-rosa { --corpo: #f9a8d4; --corpo-2: #be185d; --barriga: #fce7f3; }
+.cor-roxo { --corpo: #c4b5fd; --corpo-2: #6d28d9; --barriga: #ede9fe; }
+.cor-laranja { --corpo: #fdba74; --corpo-2: #c2410c; --barriga: #ffedd5; }
+.cor-vermelho { --corpo: #fca5a5; --corpo-2: #b91c1c; --barriga: #fee2e2; }
+.cor-cinza { --corpo: #d1d5db; --corpo-2: #4b5563; --barriga: #f9fafb; }
+.tuim-svg .sombra { fill: var(--sombra-tuim); }
+.tuim-svg .corpo { fill: var(--corpo); stroke: var(--corpo-2); stroke-width: 2.5; }
+.tuim-svg .barriga { fill: var(--barriga); }
+.tuim-svg .asa, .tuim-svg .cauda, .tuim-svg .topete { fill: var(--corpo-2); }
+.tuim-svg .pe { fill: none; stroke: #d97706; stroke-width: 3.5; stroke-linecap: round; }
+.tuim-svg .bico { fill: #f59e0b; stroke: #92400e; stroke-width: 1.2; stroke-linejoin: round; }
+.tuim-svg .boca { fill: #7f1d1d; }
+.tuim-svg .lingua { fill: #fb7185; }
+.tuim-svg .linha-boca, .tuim-svg .olho-linha { fill: none; stroke: #111827; stroke-width: 3; stroke-linecap: round; }
+.tuim-svg .olho { fill: #111827; }
+.tuim-svg .olho-branco { fill: #ffffff; stroke: #111827; stroke-width: 1.5; }
+.tuim-svg .brilho-olho { fill: #ffffff; }
+.tuim-svg .olho-coracao { fill: #e11d48; }
+.tuim-svg .olho-estrela { fill: #f59e0b; stroke: #92400e; stroke-width: 1; }
+.tuim-svg .bochecha { fill: #fb7185; opacity: 0.5; }
+.tuim-svg .enfeite-laco { fill: #ec4899; stroke: #9d174d; stroke-width: 1; }
+.tuim-svg .enfeite-no { fill: #9d174d; }
+.tuim-svg .enfeite-oculos { fill: none; stroke: #111827; stroke-width: 3; }
+.tuim-svg .enfeite-chapeu { fill: #1f2937; }
+.tuim-svg .enfeite-faixa { fill: #dc2626; }
+.tuim-svg .enfeite-coroa { fill: #facc15; stroke: #a16207; stroke-width: 1.5; stroke-linejoin: round; }
+.tuim-svg .enfeite-joia { fill: #e11d48; }
+.tuim-svg .enfeite-fone-arco { fill: none; stroke: #334155; stroke-width: 6; }
+.tuim-svg .enfeite-fone { fill: #334155; }
+.tuim-svg .enfeite-cachecol { fill: #ef4444; stroke: #991b1b; stroke-width: 1; }
+.tuim-svg .enfeite-flor { fill: #f9a8d4; stroke: #db2777; stroke-width: 0.8; }
+.tuim-svg .enfeite-miolo { fill: #facc15; }
+
+/* ---- os efeitos: a paleta (o assunto puxa uma) */
+.paleta-quente { --p1: #ea580c; --p2: #facc15; }
+.paleta-fria { --p1: #0284c7; --p2: #818cf8; }
+.paleta-doce { --p1: #db2777; --p2: #c084fc; }
+.paleta-neon { --p1: #0891b2; --p2: #84cc16; }
+.paleta-terra { --p1: #a16207; --p2: #65a30d; }
+.paleta-ceu { --p1: #2563eb; --p2: #eab308; }
+.tuim-svg .p-brilho, .tuim-svg .p-estrela, .tuim-svg .p-lampada, .tuim-svg .p-moeda, .tuim-svg .p-tinta { fill: var(--p2); }
+.tuim-svg .p-nota, .tuim-svg .p-coracao, .tuim-svg .p-pixel, .tuim-svg .p-confete, .tuim-svg .p-aviao, .tuim-svg .p-gota,
+.tuim-svg .p-fruta, .tuim-svg .p-pata, .tuim-svg .p-livro, .tuim-svg .p-curativo, .tuim-svg .p-engrenagem, .tuim-svg .p-bola { fill: var(--p1); }
+.tuim-svg .p-folha { fill: #22c55e; }
+.tuim-svg .p-bola-mancha, .tuim-svg .p-engrenagem-furo, .tuim-svg .p-curativo-meio, .tuim-svg .p-lampada-base { fill: #f8fafc; }
+.tuim-svg .p-nota-haste, .tuim-svg .p-pincel, .tuim-svg .p-abraco, .tuim-svg .p-livro-linha, .tuim-svg .p-folha-linha { fill: none; stroke: var(--p1); stroke-width: 2.5; stroke-linecap: round; }
+.tuim-svg .p-livro-linha, .tuim-svg .p-folha-linha { stroke: #f8fafc; stroke-width: 1.5; }
+.tuim-svg .p-bit, .tuim-svg .p-zzz, .tuim-svg .p-riso, .tuim-svg .p-moeda-texto { fill: var(--p1); font: 700 15px system-ui, sans-serif; text-anchor: middle; }
+.tuim-svg .p-moeda-texto { fill: #713f12; font-size: 11px; }
+
+/* ---- as animações (só a classe muda; o núcleo sorteia qual) */
+.tuim { transform-box: fill-box; transform-origin: 50% 100%; animation: none var(--dur, 1.5s) ease-in-out infinite; }
+.vel-lenta { --dur: 2.6s; }
+.vel-normal { --dur: 1.5s; }
+.vel-rapida { --dur: 0.9s; }
+.corpo-respira { animation-name: respira; }
+.corpo-pulinho { animation-name: pulinho; }
+.corpo-balanca { animation-name: balanca; }
+.corpo-gira { animation-name: gira; transform-origin: 50% 60%; }
+.corpo-estica { animation-name: estica; }
+.corpo-treme { animation-name: treme; }
+.corpo-flutua, .corpo-bate-asas { animation-name: flutua; }
+.corpo-danca { animation-name: danca; }
+.corpo-acena { animation-name: respira; }
+.corpo-cambalhota { animation-name: cambalhota; transform-origin: 50% 60%; }
+.corpo-inclina { animation-name: inclina; }
+.corpo-quica { animation-name: quica; }
+.corpo-rodopio { animation-name: rodopio; transform-origin: 50% 60%; }
+.tuim .asa-e { transform-box: fill-box; transform-origin: 85% 15%; }
+.tuim .asa-d { transform-box: fill-box; transform-origin: 15% 15%; }
+.corpo-bate-asas .asa-e { animation: asa-e 0.32s ease-in-out infinite; }
+.corpo-bate-asas .asa-d { animation: asa-d 0.32s ease-in-out infinite; }
+.corpo-acena .asa-d { animation: acena 0.7s ease-in-out infinite; }
+.tuim .olhos.piscar { transform-box: fill-box; transform-origin: 50% 50%; animation: piscar 3.4s infinite; }
+.tuim .bico-g { transform-box: fill-box; transform-origin: 50% 0; }
+.tuim.falando .bico-g { animation: falar 0.28s ease-in-out infinite alternate; }
+
+@keyframes respira { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, 0.97); } }
+@keyframes pulinho { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-18px) scale(0.98, 1.03); } 55% { transform: translateY(0) scale(1.05, 0.94); } 72% { transform: translateY(-5px); } }
+@keyframes balanca { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes gira { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes estica { 0%, 100% { transform: scale(1, 1); } 40% { transform: scale(0.92, 1.12); } 70% { transform: scale(1.06, 0.95); } }
+@keyframes treme { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-3px); } 40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
+@keyframes flutua { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes danca { 0%, 100% { transform: rotate(0deg) translateY(0); } 25% { transform: rotate(-10deg) translateY(-6px); } 50% { transform: rotate(0deg) translateY(0); } 75% { transform: rotate(10deg) translateY(-6px); } }
+@keyframes cambalhota { 0% { transform: translateY(0) rotate(0deg); } 45% { transform: translateY(-28px) rotate(180deg); } 85%, 100% { transform: translateY(0) rotate(360deg); } }
+@keyframes inclina { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-12deg); } }
+@keyframes quica { 0%, 100% { transform: translateY(0) scale(1, 1); } 45% { transform: translateY(-24px) scale(0.96, 1.04); } 90% { transform: translateY(0) scale(1.08, 0.92); } }
+@keyframes rodopio { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(0.9); } 100% { transform: rotate(360deg) scale(1); } }
+@keyframes asa-e { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(28deg); } }
+@keyframes asa-d { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-28deg); } }
+@keyframes acena { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-55deg); } }
+@keyframes piscar { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes falar { from { transform: scaleY(1); } to { transform: scaleY(1.35); } }
+
+/* as partículas: cada uma no seu lugar (o grupo de fora) e com o seu jeito de mexer (o de dentro) */
+.part { transform-box: fill-box; transform-origin: 50% 50%; animation: none 2.4s ease-in-out infinite; }
+.mexe-sobe { animation-name: sobe; }
+.mexe-cai { animation-name: cai; }
+.mexe-pisca { animation-name: pisca; }
+.mexe-quica { animation-name: quica-p; }
+.mexe-flutua { animation-name: flutua-p; }
+.mexe-pulsa { animation-name: pulsa; }
+.mexe-voa { animation-name: voa; }
+.mexe-gira { animation-name: gira; animation-timing-function: linear; }
+.atraso-1 { animation-delay: -0.6s; }
+.atraso-2 { animation-delay: -1.2s; }
+.atraso-3 { animation-delay: -1.8s; }
+@keyframes sobe { 0% { transform: translateY(8px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-26px); opacity: 0; } }
+@keyframes cai { 0% { transform: translateY(-20px) rotate(0deg); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(24px) rotate(60deg); opacity: 0; } }
+@keyframes pisca { 0%, 100% { transform: scale(0.6); opacity: 0.25; } 50% { transform: scale(1.15); opacity: 1; } }
+@keyframes quica-p { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+@keyframes flutua-p { 0%, 100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-8px) rotate(5deg); } }
+@keyframes pulsa { 0%, 100% { transform: scale(0.85); } 50% { transform: scale(1.2); } }
+@keyframes voa { 0% { transform: translate(-12px, 6px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(16px, -12px); opacity: 0; } }
+
+/* reduzir movimento: o bichinho só troca de pose, nada fica se mexendo */
+@media (prefers-reduced-motion: reduce) {
+  .tuim, .tuim *, .part { animation: none !important; }
+}
+
+/* ---- as figurinhas (no chat e no modo voz): o mesmo Tuim, pequeno e sem fundo */
+.figurinha { display: inline-block; width: var(--figurinha, 124px); height: var(--figurinha, 124px); vertical-align: middle; }
+.figurinha .tuim-svg { display: block; width: 100%; height: 100%; overflow: visible; }

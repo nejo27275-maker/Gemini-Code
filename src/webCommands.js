@@ -33,12 +33,13 @@ const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), us
 // index.html: o endereço principal abre a conversa.
 const PAGINAS_DO_SITE = Object.freeze({
   'index.html': 'chat.html', 'chat.html': 'chat.html', 'estudo.html': 'estudo.html', 'xadrez.html': 'xadrez.html',
-  'musica.html': 'musica.html', 'treino.html': 'treino.html', 'design.html': 'design.html',
+  'musica.html': 'musica.html', 'treino.html': 'treino.html', 'design.html': 'design.html', 'bichinho.html': 'bichinho.html',
+  'voz.html': 'index.html', // v0.99.0: o modo voz (a esfera, o holograma e a voz do próprio navegador)
 });
-// O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa,
-// o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do Node), o cofre (web-base), o "servidor" no navegador
-// (web-api) e a trava da senha do app (web-trava).
-const MOTOR = Object.freeze(['seguranca-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
+// O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
+// (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
+// Node), o cofre (web-base), o "servidor" no navegador (web-api) e a trava da senha do app (web-trava).
+const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
   'web-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'web-api.js', 'web-trava.js']);
 const DO_MOTOR_POR_PAGINA = Object.freeze({ 'treino.html': ['treino-web.js'] }); // o código do treino do celular (só nessa página)
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
@@ -52,12 +53,13 @@ const ICONES = Object.freeze({
   'icone-192.png': [192, false, 'esfera'], 'icone-512.png': [512, false, 'esfera'], 'icone-mascara-512.png': [512, true, 'esfera'],
   'icone-estudo-192.png': [192, false, 'estudo'], 'icone-musica-192.png': [192, false, 'musica'],
   'icone-treino-192.png': [192, false, 'treino'], 'icone-xadrez-192.png': [192, false, 'xadrez'],
+  'icone-bichinho-192.png': [192, false, 'bichinho'],
 });
 
 const atalho = (name, short_name, description, url, icone) => ({ name, short_name, description, url, icons: [{ src: `/${icone}`, sizes: '192x192', type: 'image/png' }] });
 const MANIFESTO = Object.freeze({
   name: 'Gemini Code Web', short_name: 'Gemini Code',
-  description: 'O gemini-code no navegador: o chat com o Gemini, o modo de estudo, o xadrez, a música, o treino, o design e o criador de sites, com a sua própria chave (cifrada no aparelho).',
+  description: 'O gemini-code no navegador: o chat com o Gemini, o modo voz, o modo de estudo, o xadrez, a música, o treino, o design, o bichinho e o criador de sites, com a sua própria chave (cifrada no aparelho).',
   lang: 'pt-BR', dir: 'ltr', id: '/', start_url: '/', scope: '/', display: 'standalone', orientation: 'any',
   background_color: '#0e1226', theme_color: '#0e1226',
   icons: [
@@ -71,6 +73,8 @@ const MANIFESTO = Object.freeze({
     atalho('Modo treino', 'Treino', 'O treino no campo: cronômetro, apito e a carga do time', '/treino', 'icone-treino-192.png'),
     atalho('Estúdio de música', 'Música', 'Compor, copiar um instrumento, efeitos e ver uma música', '/musica', 'icone-musica-192.png'),
     atalho('Design', 'Design', 'Criar e desenhar, com a IA vendo o quadro', '/design', 'icone-192.png'),
+    atalho('Modo voz', 'Voz', 'Conversar falando, com a esfera (e o holograma)', '/voz', 'icone-192.png'),
+    atalho('Bichinho', 'Bichinho', 'O companheiro animado com o nome que você der', '/bichinho', 'icone-bichinho-192.png'),
     atalho('Criar site', 'Criar site', 'Descreva o site: a IA faz, com a prévia e o download', '/web#site', 'icone-192.png'),
   ],
 });
@@ -205,8 +209,9 @@ function configDaVercel() {
 const LEIA_ME = `Gemini Code Web (v${VERSAO}) — o gemini-code para qualquer navegador
 
 É o site do gemini-code do celular, sem precisar do Termux: o chat (a página principal, com as conversas guardadas, o
-"Melhorar o pedido", o modo Ultra e o ditado), o modo de estudo, o xadrez, o estúdio de música, o modo treino e o
-design. No menu do chat também ficam o criador de sites, a chave e os ajustes. O que precisa do celular (os arquivos,
+"Melhorar o pedido", o modo Ultra, o modo até terminar e o ditado), o modo voz (a esfera e o holograma), o modo de
+estudo, o xadrez, o estúdio de música, o modo treino, o design e o bichinho. No menu do chat também ficam o criador de
+sites, a chave e os ajustes. O que precisa do celular (os arquivos,
 os comandos, o "Meu dia", as automações, a Bíblia, os aliados, mandar fotos) fica só no gemini-code do Termux.
 Aqui a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
 com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design). No chat ela cria imagens com o
@@ -233,8 +238,8 @@ Testar no próprio aparelho: gemini-code webapp (abre em http://127.0.0.1).
 `;
 const README_DO_SITE = `# Gemini Code Web
 
-O gemini-code no navegador, sem Termux: o chat com o Gemini (a página principal), o modo de estudo, o xadrez, o
-estúdio de música, o modo treino, o design e o criador de sites.
+O gemini-code no navegador, sem Termux: o chat com o Gemini (a página principal), o modo voz, o modo de estudo, o
+xadrez, o estúdio de música, o modo treino, o design, o bichinho e o criador de sites.
 
 - **A sua chave, só sua:** cada pessoa põe a própria chave do Gemini (grátis em aistudio.google.com/apikey) em
   "Chave e senha", no menu do chat. Este site não tem servidor: a conversa vai do navegador direto para o Google, e

@@ -28,7 +28,7 @@ Resumo dos recursos identificados na versão 0.57.0. Recursos que dependem de AP
 - Navegador Chromium com perfil temporário e controles de navegação.
 - Gemini Cowork para encaminhar tarefas entre aparelhos na mesma rede local com token.
 - Rotinas agendadas e notificações por Termux:API ou integração local disponível.
-- Site local com chat, modo voz, anexos de foto/vídeo/áudio, aliados e controles de sessão.
+- Site local com chat, modo voz, anexos de foto/vídeo/áudio, aliados e controles de sessão. Desde a v0.99.0 o modo voz e o modo até terminar também rodam na versão web (no navegador), e há a página do bichinho companheiro (`gemini-code bichinho`): o Tuim, com os nomes que a pessoa escolhe, muda conforme o assunto, atende quando ela chama pelo nome, vai para outro aparelho por um código e nunca morre (ver docs/BICHINHO.md). O chat tem figurinhas e reações, desenhadas aqui mesmo.
 
 ## Redes e utilitários
 - Publicação e leitura por APIs oficiais de Bluesky, Mastodon, Telegram, Discord, Facebook Pages, Instagram profissional, Threads e X, com limites e confirmação.

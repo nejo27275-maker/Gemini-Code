@@ -1,4 +1,4 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas)
 
 ## 1. A versão web: `gemini-code webapp`
 
@@ -43,6 +43,8 @@ vê a chave de ninguém.
 | `/musica` | o estúdio: compor, tocar, gravar, efeitos | explica e sugere em texto (cifras, escalas, ritmos) |
 | `/treino` | montar (futebol e academia), cronômetro, anotar, carga | explica e ajusta em texto; montar e anotar são botões da página |
 | `/design` | o quadro de design | vê o quadro e mexe nele (os elementos que ela devolve) |
+| `/voz` | o modo voz (v0.99.0): a esfera animada, o microfone, a fala e o holograma | a conversa, falada (as figurinhas viram o nome delas) |
+| `/bichinho` | o bichinho companheiro (v0.99.0): o Tuim, os nomes, chamar pelo nome, levar para outro aparelho | responde como o companheiro (o estado dele vai junto, como dado) |
 | `/web` | o app: Criar site, Chave e senha, Ajustes | o criador de sites |
 
 - **O "servidor" fica no próprio navegador** (`web-api.js`): as páginas fazem os mesmos pedidos que fazem no celular
@@ -62,9 +64,19 @@ vê a chave de ninguém.
     meio não é sobrescrita).
 - **A conversa é da aba**, como no celular: passar do chat para o xadrez continua a mesma conversa. Uma aba nova começa
   uma conversa nova, e as anteriores ficam na lista do menu.
-- **O que é só do celular não aparece:** Meu dia, a página Chaves do celular, a Bíblia, as Automações, os Plugins, o
-  modo voz, o "até terminar" e os anexos (fotos e vídeos). Uma rota dessas responde "isso é só no gemini-code do
-  celular".
+- **O que é só do celular não aparece:** Meu dia, a página Chaves do celular, a Bíblia, as Automações, os Plugins e os
+  anexos (fotos e vídeos). Uma rota dessas responde "isso é só no gemini-code do celular". Por quê:
+  - **Automações:** uma automação ligada precisa do serviço de rotinas rodando no aparelho; num navegador não há onde
+    rodar o que ficou marcado.
+  - **Meu dia:** a entrada no Google é por um endereço local (`http://127.0.0.1:porta/`), que uma página na internet não
+    tem, e o tempo vem de outro site (`api.open-meteo.com`), que a CSP da versão web não deixa (só o Google).
+  - **Chaves e Plugins:** mexem no `~/.gemini-code` (a chave do Google, o cofre, as ferramentas extras), que só existe
+    no celular. A chave do Gemini da versão web fica no cofre do navegador, na aba "Chave e senha".
+  - **A Bíblia:** precisa de uma tradução instalada (um arquivo baixado ou importado). No navegador daria para guardar
+    uma tradução importada; ficou para depois.
+  - **Os anexos:** a foto e o vídeo são editados por programas do aparelho (ffmpeg, ImageMagick), que não existem no
+    navegador.
+- **O modo voz e o "até terminar"** eram só do celular até a v0.96.0; desde a v0.99.0 funcionam aqui também.
 - **Sem internet** (o service worker guarda as páginas e os scripts): os cartões, o quiz, o foco, o xadrez contra o
   motor, o estúdio, o treino e o design abrem e funcionam. Só a IA precisa da internet.
 - **Nunca dentro de outro site:** aberta dentro da página de outro site (um `iframe`), cada página fica coberta e sem
