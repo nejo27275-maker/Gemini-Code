@@ -154,3 +154,69 @@ test('config set-pensamento: só os modos conhecidos', () => {
   assert.match(aplicar('set-pensamento', ['turbo'], (o) => salvos.push(o)), /^Uso:/);
   assert.equal(salvos.length, 1);
 });
+
+
+function respostaRecusaPensamento(nivel) {
+  return {
+    ok: false, status: 400, statusText: 'Bad Request', headers: { get: () => null },
+    json: async () => ({ error: { code: 400, status: 'INVALID_ARGUMENT', message: `thinkingLevel ${nivel} is not supported by this model` } }),
+  };
+}
+
+test('Gemini 4 Hydrogen tenta o raciocínio mais alto aceito e memoriza o nível compatível', async () => {
+  const antigoFetch = global.fetch;
+  const avisos = [];
+  const corpos = [];
+  try {
+    gravarConfig({ model: 'gemini-4-hydrogen', pensamento: 'auto' });
+    gemini._esquecerTrocas();
+    let chamadas = 0;
+    global.fetch = async (_url, opcoes) => {
+      corpos.push(JSON.parse(opcoes.body));
+      chamadas++;
+      return chamadas === 1 ? respostaRecusaPensamento('high') : respostaOk();
+    };
+    const historico = [{ role: 'user', parts: [{ text: 'oi' }] }];
+    const r = await gemini.chatWithTools({ history: historico, onAviso: (m) => avisos.push(m) });
+    assert.equal(r.text(), 'feito');
+    assert.deepEqual(corpos.map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['XHIGH', 'HIGH']);
+    assert.match(avisos[0], /não aceitou raciocínio máximo \(XHIGH\); tentando alto/);
+
+    corpos.length = 0;
+    global.fetch = async (_url, opcoes) => { corpos.push(JSON.parse(opcoes.body)); return respostaOk(); };
+    await gemini.chatWithTools({ history: historico, onAviso: (m) => avisos.push(m) });
+    assert.deepEqual(corpos.map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['HIGH']);
+  } finally {
+    global.fetch = antigoFetch;
+    gravarConfig({});
+    gemini._esquecerTrocas();
+  }
+});
+
+test('Gemini 4 Hydrogen tenta níveis menores e continua sem thinkingConfig se todos forem recusados', async () => {
+  const antigoFetch = global.fetch;
+  const corpos = [];
+  try {
+    gravarConfig({ model: 'gemini-4-hydrogen', pensamento: 'alto' });
+    gemini._esquecerTrocas();
+    let chamadas = 0;
+    global.fetch = async (_url, opcoes) => {
+      corpos.push(JSON.parse(opcoes.body));
+      chamadas++;
+      return chamadas <= 3 ? respostaRecusaPensamento(['XHIGH', 'HIGH', 'MEDIUM'][chamadas - 1]) : respostaOk();
+    };
+    const avisos = [];
+    const r = await gemini.chatWithTools({
+      history: [{ role: 'user', parts: [{ text: 'oi' }] }],
+      onAviso: (m) => avisos.push(m),
+    });
+    assert.equal(r.text(), 'feito');
+    assert.deepEqual(corpos.slice(0, 3).map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['XHIGH', 'HIGH', 'MEDIUM']);
+    assert.equal(corpos[3].generationConfig, undefined);
+    assert.equal(avisos.length, 3);
+  } finally {
+    global.fetch = antigoFetch;
+    gravarConfig({});
+    gemini._esquecerTrocas();
+  }
+});

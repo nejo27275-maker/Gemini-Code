@@ -8,6 +8,9 @@ texto igual a do WhatsApp", "bota todos os modos na web", "melhora ainda mais, d
 
 - **De onde partiu:** o commit `fa91850` (a 0.96.0 mais o seu ajuste do link do README). O CI do GitHub continua parado
   pela cobrança da conta (os trabalhos nem começam, falham em 2–4 s). Tudo abaixo foi rodado aqui.
+- **Por que 0.99.0 e não 0.97.0:** enquanto eu trabalhava, o PR 7 foi mesclado e o `main` ganhou a 0.97.0, a 0.98.0 e a
+  0.98.1 (o suporte ao Gemini 4 Hydrogen, de outra pessoa). Como nome de versão não se repete, esta entrega virou a
+  0.99.0, e o `main` (0.98.1) está juntado aqui dentro — o Hydrogen e o bichinho vão na mesma versão.
 - **O que ficou para a próxima versão:** as outras IAs (Claude, GPT, DeepSeek, OpenRouter) e o firmware do M5StickC Plus — este
   último eu não consigo testar daqui (não tenho o aparelho), então ele vai com esse aviso quando for feito.
 

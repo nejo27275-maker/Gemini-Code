@@ -5,6 +5,7 @@
 'use strict';
 
 const PROVEDORES = ['gemini', 'openai', 'ollama', 'llamacpp', 'code-ia', 'hybrid'];
+const MH = require('./modeloHydrogen');
 
 function urlValida(v) {
   if (typeof v !== 'string') return false;
@@ -275,4 +276,27 @@ function aplicar(sub, args, saveConfig) {
   return null;
 }
 
-module.exports = { aplicar, urlValida, PROVEDORES };
+/**
+ * Setter assíncrono do modelo de texto. Só resolve apelidos Hydrogen se a consulta à lista da chave concluiu;
+ * sem modelo ou sem rede, não grava um nome presumido e preserva a configuração existente.
+ */
+async function aplicarSetModel(args, saveConfig, { resolverModeloHydrogen } = {}) {
+  const a = Array.isArray(args) ? args : [];
+  const escrito = a.join(' ').trim();
+  if (!MH.ehApelidoHydrogen(escrito)) return aplicar('set-model', a, saveConfig);
+  if (typeof resolverModeloHydrogen !== 'function') {
+    return 'Não consegui consultar os modelos da sua chave agora; nenhuma configuração foi alterada.';
+  }
+  let resolvido;
+  try { resolvido = await resolverModeloHydrogen(); } catch { resolvido = null; }
+  if (!resolvido || !resolvido.consultaOk) {
+    return 'Não consegui consultar os modelos da sua chave agora; nenhuma configuração foi alterada.';
+  }
+  if (!resolvido.modelo) {
+    return 'sua chave ainda não enxerga o Gemini 4 Hydrogen. Mantive o modelo atual.';
+  }
+  saveConfig({ model: resolvido.modelo });
+  return `Modelo principal definido: Gemini 4 Hydrogen (${resolvido.modelo}).`;
+}
+
+module.exports = { aplicar, aplicarSetModel, urlValida, PROVEDORES };

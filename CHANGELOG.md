@@ -52,6 +52,34 @@ DeepSeek) e o aparelho M5StickC Plus ficaram para a próxima versão.
   "Meu dia" (a entrada no Google é por um endereço local, e o tempo vem de outro site, que o CSP da versão web não
   deixa), Chaves e Plugins (mexem no `~/.gemini-code`, que só existe no celular) e Bíblia (precisa de uma tradução
   importada; talvez na próxima versão).
+- **Por que 0.99.0:** enquanto isto era feito, o `main` ganhou a 0.97.0, a 0.98.0 e a 0.98.1 (o suporte ao Gemini 4
+  Hydrogen). Nome de versão não se repete, então esta entrega é a 0.99.0, com o `main` (0.98.1) juntado aqui dentro: o
+  Hydrogen e o bichinho vão na mesma versão. As regras do Hydrogen para quem mexer no código estão no `AGENTS.md`.
+
+## 0.98.1 — ajustes finais de avisos do Hydrogen
+
+- Não emite o aviso genérico de uso do Hydrogen quando a negociação já esgotou os níveis de pensamento e a chamada precisou seguir sem `thinkingConfig`; preserva os três avisos específicos de downgrade.
+- O aviso de que a chave não lista Hydrogen só aparece quando o modelo que falhou era o próprio Hydrogen, não durante fallback iniciado por outro modelo.
+- Nenhuma política de tentativas, ranking, ID de modelo ou configuração de faturamento foi alterada.
+
+## 0.98.0 — correções do Hydrogen, pensamento e fallback
+
+- `hidrogen` (também `HIDROGEN`) agora é aceito como apelido, com normalização sem distinção de maiúsculas.
+- A recusa de `XHIGH` avisa claramente que o raciocínio máximo não foi aceito e tenta `HIGH`; depois tenta `MEDIUM` e, se também for recusado, continua sem `thinkingConfig`.
+- O aviso de uso do Hydrogen não encobre mais a mensagem específica da negociação de pensamento.
+- O fallback após cota faz no máximo duas tentativas totais (modelo inicial + uma reserva).
+- Sem Hydrogen no catálogo, a reserva mantém a mesma família primeiro (Flash antes de Pro). Quando Hydrogen aparece no catálogo, o ranking automático mantém Pro/Carbon/Argon acima de Hydrogen; após falha do próprio Hydrogen, só Flash/Flash-Lite são elegíveis.
+- Nenhum ID Hydrogen é fixado no código; o ID continua vindo do catálogo real da chave. Não há ativação de faturamento nem promessa de cota grátis.
+
+## 0.97.0 — suporte dinâmico ao Gemini 4 Hydrogen
+
+- A lista paginada da chave é a fonte do ID real: nenhum ID do Hydrogen fica presumido no código.
+- `config set-model hidrogenio` (também `hydrogen` e `gemini-4-hydrogen`) e `/model hydrogen` resolvem o modelo pela lista e salvam/selecionam o ID retornado.
+- No fallback automático, Pro, Carbon e Argon continuam acima de Hydrogen; Hydrogen fica acima do Gemini 3.8 Flash e dos Flash antigos.
+- Se a chave não listar Hydrogen, o Gemini Code avisa e mantém o modelo atual. O catálogo não informa se a cota é grátis ou paga; isso depende dos limites da chave.
+- Com 429 no Hydrogen, o modo contínuo tenta o próximo modelo listado e avisa em português. Não ativa faturamento nem pede cartão.
+- Em pensamento automático/alto, tenta `XHIGH`, `HIGH`, `MEDIUM`, `LOW` e, se necessário, sem `thinkingConfig`, guardando o nível aceito para a sessão.
+- Testes mockados cobrem os apelidos, o ID retornado, a ausência do Hydrogen, o ranking, o fallback por cota, a persistência e a negociação de raciocínio.
 
 ## 0.96.0 — o Nano Banana 3 para criar imagem em todo lugar, também no chat da versão web
 

@@ -125,31 +125,57 @@
     return agora + 24 * 3600 * 1000; // sem-cota ("limit: 0") e modelo-sumiu: não voltam sozinhos no mesmo dia
   }
 
-  // o nome que serve de reserva: gemini-<versão>-pro|flash|flash-lite, com ou sem prévia; depois da prévia, só uma data
-  // ("-preview-09-2025"): nada de voz ("-preview-tts"), imagem ("-exp-image-generation"), áudio ao vivo ou embedding
-  const DA_RESERVA = /^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/;
-  const ORDEM_DOS_TIPOS = ['flash', 'flash-lite', 'pro'];
+  // Famílias de texto reconhecidas pelo ID que a própria chave devolve. O Hydrogen fica depois de Pro/Carbon/Argon
+  // e antes de Flash; áudio, imagem, embeddings e modelos ao vivo não entram na fila de texto.
+  const DA_RESERVA = /^gemini-(\d+(?:\.\d+)?)-(pro|carbon|argon|hydrogen|flash-lite|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/;
+  const ORDEM_DOS_TIPOS = ['pro', 'carbon', 'argon', 'hydrogen', 'flash', 'flash-lite'];
+
+  function ordemDosTipos(atual, hydrogenDisponivel) {
+    const tipo = atual && atual[2];
+    // Com Hydrogen no catálogo, o ranking automático mantém Pro/Carbon/Argon acima de Hydrogen e dos Flash.
+    if (hydrogenDisponivel) {
+      if (tipo === 'hydrogen') return ['hydrogen', 'flash', 'flash-lite'];
+      if (!atual || tipo === 'flash' || tipo === 'flash-lite') return ORDEM_DOS_TIPOS;
+      return [tipo, ...ORDEM_DOS_TIPOS.filter((t) => t !== tipo)];
+    }
+    // Sem Hydrogen no catálogo, conserva o fallback tradicional: mesma família primeiro e Flash antes de Pro.
+    const tradicionais = ['flash', 'flash-lite', 'pro', 'carbon', 'argon', 'hydrogen'];
+    if (!tipo || tipo === 'flash') return tradicionais;
+    if (tipo === 'flash-lite') return ['flash-lite', 'flash', 'pro', 'carbon', 'argon', 'hydrogen'];
+    return [tipo, 'flash', 'flash-lite', ...['pro', 'carbon', 'argon', 'hydrogen'].filter((t) => t !== tipo)];
+  }
 
   /**
-   * Os modelos para tentar depois de `atual`, em ordem: o mesmo tipo dele primeiro (outra versão), depois flash,
-   * flash-lite e pro; em cada um, o mais novo antes e, na mesma versão, o estável antes da prévia (como a escolha do
-   * modelo da versão web). `pular`: os que já falharam ou estão pausados. `lista`: os nomes que a chave enxerga (com
-   * ou sem "models/").
+   * A ordem depende do catálogo: com Hydrogen disponível, Pro/Carbon/Argon vêm antes de Hydrogen e Flash;
+   * sem Hydrogen, preserva-se a reserva tradicional (mesma família primeiro, Flash antes de Pro). Se Hydrogen falhar,
+   * só Flash/Flash-Lite são elegíveis. Em cada família, o mais novo vem antes e o estável antes da prévia. `pular` são
+   * os que já falharam ou estão pausados; `lista` contém os nomes que a chave enxerga (com ou sem "models/").
    */
   function modelosDeReserva(lista, atual, { pular = [] } = {}) {
     const fora = new Set([String(atual || '').replace(/^models\//, ''), ...pular.map((m) => String(m || '').replace(/^models\//, ''))]);
     const doAtual = DA_RESERVA.exec(String(atual || '').replace(/^models\//, ''));
-    const tipos = doAtual ? [doAtual[2], ...ORDEM_DOS_TIPOS.filter((t) => t !== doAtual[2])] : ORDEM_DOS_TIPOS;
+    const hydrogenDisponivel = (Array.isArray(lista) ? lista : []).some((item) => {
+      const nome = String((item && item.name) || item || '').replace(/^models\//, '');
+      const modelo = DA_RESERVA.exec(nome);
+      return Boolean(modelo && modelo[2] === 'hydrogen');
+    });
+    const tipos = ordemDosTipos(doAtual, hydrogenDisponivel);
     const vistos = new Set();
     const ok = [];
     for (const item of Array.isArray(lista) ? lista : []) {
       const nome = String((item && item.name) || item || '').replace(/^models\//, '');
       const v = DA_RESERVA.exec(nome);
       if (!v || fora.has(nome) || vistos.has(nome)) continue;
+      // Depois que Hydrogen falha, a fila aceita só Flash/Flash-Lite, nunca outro modelo premium.
+      if (doAtual && doAtual[2] === 'hydrogen' && v[2] !== 'flash' && v[2] !== 'flash-lite') continue;
       vistos.add(nome);
       ok.push({ nome, versao: Number(v[1]), tipo: v[2], previa: Boolean(v[3]) });
     }
-    ok.sort((a, b) => (tipos.indexOf(a.tipo) - tipos.indexOf(b.tipo)) || (b.versao - a.versao)
+    const prioridade = (tipo) => {
+      const indice = tipos.indexOf(tipo);
+      return indice < 0 ? Number.MAX_SAFE_INTEGER : indice;
+    };
+    ok.sort((a, b) => (prioridade(a.tipo) - prioridade(b.tipo)) || (b.versao - a.versao)
       || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome));
     return ok.map((x) => x.nome);
   }

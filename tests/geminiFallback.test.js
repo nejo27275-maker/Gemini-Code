@@ -216,12 +216,12 @@ test('modo contínuo: vários modelos esgotados seguem a ordem; sem mais nenhum,
   const avisos = [];
   const e = await chatWithTools({ history: [], onAviso: (t) => avisos.push(t) }).then(() => null, (err) => err);
   assert.ok(e, 'sem nenhum modelo com cota, o erro sobe');
-  assert.deepStrictEqual(chamados, ['gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
-  assert.deepStrictEqual(e.modelosTentados, ['gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
-  assert.strictEqual(avisos.length, 2);
-  // a mensagem e o texto curto do site dizem o que o modo contínuo já tentou
-  assert.match(e.message, /\nModo contínuo: tentei gemini-3-flash, gemini-2\.5-flash, gemini-2\.5-flash-lite; nenhum respondeu agora\.$/);
-  assert.match(e.paraPessoa, / Modo contínuo: tentei gemini-3-flash, gemini-2\.5-flash, gemini-2\.5-flash-lite; nenhum respondeu agora\.$/);
+  assert.deepStrictEqual(chamados, ['gemini-3-flash', 'gemini-2.5-flash']);
+  assert.deepStrictEqual(e.modelosTentados, ['gemini-3-flash', 'gemini-2.5-flash']);
+  assert.strictEqual(avisos.length, 1);
+  // uma reserva basta: o pedido não percorre uma cadeia de modelos esgotados
+  assert.match(e.message, /\nModo contínuo: tentei gemini-3-flash, gemini-2\.5-flash; nenhum respondeu agora\.$/);
+  assert.match(e.paraPessoa, / Modo contínuo: tentei gemini-3-flash, gemini-2\.5-flash; nenhum respondeu agora\.$/);
 });
 
 test('modo contínuo: a cota sem modelo identificado troca uma vez só (pode ser a do projeto)', async () => {
@@ -274,4 +274,44 @@ test('o comando: config set-continuo on|off (e o uso quando o valor não presta)
   assert.strictEqual(loadConfig().modoContinuo, true);
   assert.match(await rodar(['set-continuo', 'sim']), /^Uso: gemini-code config set-continuo on\|off/);
   assert.strictEqual(loadConfig().modoContinuo, true);
+});
+
+
+test('ranking: Pro/Carbon/Argon precedem Hydrogen no fallback geral; Hydrogen esgotado recua só para Flash', () => {
+  const GE = require('../src/site/publico/gemini-erros-nucleo');
+  const lista = [
+    'gemini-3.6-flash',
+    'gemini-3.8-flash',
+    'gemini-4-hydrogen',
+    'gemini-4-argon',
+    'gemini-4-carbon',
+    'gemini-4-pro',
+  ];
+  assert.deepStrictEqual(
+    GE.modelosDeReserva(lista, 'gemini-3.6-flash'),
+    ['gemini-4-pro', 'gemini-4-carbon', 'gemini-4-argon', 'gemini-4-hydrogen', 'gemini-3.8-flash'],
+  );
+  assert.deepStrictEqual(
+    GE.modelosDeReserva(lista, 'gemini-4-hydrogen'),
+    ['gemini-3.8-flash', 'gemini-3.6-flash'],
+  );
+});
+
+test('cota 429 do Hydrogen troca automaticamente para o próximo Flash disponível e avisa em uma linha', async () => {
+  const hydrogen = 'gemini-4-hydrogen-preview-2026-12-10';
+  escreverCfg({ model: hydrogen });
+  const chamadas = [];
+  global.fetch = async (url) => {
+    if (String(url).includes('/models?')) return listaDaChave([hydrogen, 'gemini-3.8-flash', 'gemini-3.6-flash']);
+    const modelo = modeloDaUrl(url);
+    chamadas.push(modelo);
+    return modelo === hydrogen ? cotaDoDia(hydrogen) : ok('resposta do Flash');
+  };
+  const avisos = [];
+  const resposta = await chatWithTools({ history: [], onAviso: (m) => avisos.push(m) });
+  assert.equal(resposta.text(), 'resposta do Flash');
+  assert.deepStrictEqual(chamadas, [hydrogen, 'gemini-3.8-flash']);
+  assert.equal(avisos.length, 2);
+  assert.match(avisos[0], /Gemini 4 Hydrogen em uso/);
+  assert.match(avisos[1], /Gemini 4 Hydrogen ficou indisponível; continuando com gemini-3\.8-flash/);
 });

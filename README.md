@@ -138,6 +138,25 @@ gemini-code bichinho        # a página do Tuim (ou: gemini-code tuim)
 - **Ainda não dá na versão web:** Automações, "Meu dia", Chaves, Plugins e Bíblia — o `CHANGELOG.md` diz por quê.
 - Detalhes: `CHANGELOG.md`, `docs/BICHINHO.md` e `docs/WEB.md`.
 
+## Gemini 4 Hydrogen — v0.98.1
+
+Para selecionar o Hydrogen que a sua própria chave listar:
+
+```bash
+gemini-code config set-model hidrogenio
+# Também aceitos: hidrogen, hydrogen e gemini-4-hydrogen
+```
+
+- O ID real vem da lista paginada de modelos de texto da chave; o programa não presume nem inventa esse ID.
+- No chat do terminal, `/model hydrogen` troca o modelo da sessão pela mesma resolução.
+- Quando Hydrogen está no catálogo, o ranking automático mantém Pro, Carbon e Argon acima dele; ao falhar o próprio Hydrogen, só Flash e Flash-Lite entram como reservas.
+- Quando Hydrogen não aparece no catálogo, o fallback tradicional prioriza outra versão da mesma família (Flash antes de Pro).
+- Em pensamento automático ou alto, tenta `XHIGH`, `HIGH` e `MEDIUM`; se a API recusar todos, continua sem `thinkingConfig`.
+- Se a lista não mostrar Hydrogen, a configuração atual é preservada e aparece o aviso: “sua chave ainda não enxerga o Gemini 4 Hydrogen”.
+- O modo contínuo faz no máximo duas tentativas: o modelo pedido e um único reserva.
+
+**Atenção sobre custo:** a lista só informa quais modelos a chave consegue enxergar; ela não informa se há cota grátis para cada modelo. A disponibilidade e os limites dependem da conta/projeto. O Gemini Code não ativa faturamento nem solicita cartão.
+
 ## O Nano Banana 3 para criar imagem, também na versão web — v0.96.0
 
 - **O padrão é o Nano Banana 3** para a foto com IA. Quando a sua chave não o tem, vai o melhor que ela tem, e a
