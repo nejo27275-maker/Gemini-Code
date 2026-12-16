@@ -183,7 +183,10 @@
     for (const x of sair) await B.dados.apagar(`conversa:${x}`);
     await B.dados.guardar('conversas', nova);
     if (sair.length) await apagarImagensDe(sair).catch(() => {}); // v0.96.0: as imagens das que saíram saem junto
-    return entrada;
+    // v0.99.0: a chave da resposta que acabou de entrar (as reações seguem ela), do histórico guardado: é ele que
+    // /api/historico lê de volta (o de uma conversa muito longa perde o começo)
+    const resposta = chaveDaUltimaResposta(h);
+    return resposta ? { ...entrada, resposta } : entrada;
   }
   /** v0.91.0: o campo `conselho` do registro: o novo, nenhum (null) ou, sem ele, o que a conversa já tinha. */
   function memoriaDoConselho(conselho, anterior) {
@@ -237,7 +240,12 @@
     const tamanho = typeof x.tamanho === 'number' && Number.isFinite(x.tamanho) && x.tamanho >= 0 ? Math.floor(x.tamanho) : 0;
     return { id: x.id, nome, midia: 'imagem', tamanho };
   }
-  const exibir = (historico, filtrar, max = 200) => C.paraExibicao(historico, { max, filtrar, marcas: MARCAS, midiaDe: midiaDaParte });
+  const exibir = (historico, filtrar, max = 200, chaves = false) => C.paraExibicao(historico, { max, filtrar, chaves, marcas: MARCAS, midiaDe: midiaDaParte });
+  // v0.99.0: a chave da última resposta (as reações da página seguem a resposta, não a ordem do balão na tela)
+  function chaveDaUltimaResposta(historico) {
+    const m = exibir(historico, false, 1, true);
+    return m.length && m[0].quem === 'agente' && typeof m[0].chave === 'string' ? m[0].chave : '';
+  }
 
   // ---------------------------------------------------------------------------
   // v0.96.0: as imagens que o chat criou (criar_imagem). Os bytes ficam cifrados pelo cofre ("imagem:<id>", como
@@ -817,7 +825,7 @@
           const conselho = N.memoriaDoVeredito(final, { md, ideia, pedido });
           const guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(`${N.PREFIXO}${paraTitulo}`), conselho });
           definirIdDaAba(guardada.id);
-          enviar({ tipo: 'conversa', id: guardada.id, titulo: guardada.titulo });
+          enviar({ tipo: 'conversa', id: guardada.id, titulo: guardada.titulo, ...(guardada.resposta ? { resposta: guardada.resposta } : {}) });
         } catch (e) {
           enviar({ tipo: 'alerta', texto: e && e.trancado ? 'O app trancou: este veredito não ficou guardado.' : 'Não deu para guardar a conversa neste navegador (sem espaço?).' });
         }
@@ -1059,7 +1067,7 @@
             try {
               guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(semFigurinhas(paraTitulo)) });
               definirIdDaAba(guardada.id);
-              enviar({ tipo: 'conversa', id: guardada.id, titulo: guardada.titulo });
+              enviar({ tipo: 'conversa', id: guardada.id, titulo: guardada.titulo, ...(guardada.resposta ? { resposta: guardada.resposta } : {}) });
             } catch (e) {
               enviar({ tipo: 'alerta', texto: e && e.trancado ? 'O app trancou: esta resposta não ficou guardada.' : 'Não deu para guardar a conversa neste navegador (sem espaço?).' });
             }
@@ -1120,7 +1128,7 @@
     const est = await B.cofre.estado();
     const aba = await historicoDaAba();
     return json(200, {
-      mensagens: exibir(aba.historico, aj.filtro), ocupado, aliado: null, conversa: aba.id ? { id: aba.id, titulo: aba.titulo } : null,
+      mensagens: exibir(aba.historico, aj.filtro, 200, true), ocupado, aliado: null, conversa: aba.id ? { id: aba.id, titulo: aba.titulo } : null,
       chave: { configurada: Boolean(est.guardada), precisa: !est.guardada },
       ateTerminarPadrao: false, melhorarPadrao: aj.melhorar !== false,
       ...(Seg.historicoEncerrado(aba.historico) ? { encerrada: true } : {}),

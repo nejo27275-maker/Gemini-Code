@@ -139,7 +139,51 @@
    * do agente (no máximo MAX_MIDIAS_POR_RESPOSTA, sem repetir o id), como ao vivo.
    * @returns {{ quem: 'voce'|'agente'|'aviso', texto: string, melhorado?: string, ferramentas?: string[], midias?: object[], interrompido?: true, erro?: true, encerrada?: true }[]}
    */
-  function paraExibicao(historico, { max = 200, filtrar = false, marcas = [], ignorarParte = null, midiaDe = null } = {}) {
+  /**
+   * v0.99.0: um resumo curto de um texto (53 bits, como o cyrb53; não é segredo nem assinatura, só uma identidade).
+   * Puro e igual no Node e no navegador.
+   */
+  function resumo53(texto) {
+    const s = comoTexto(texto);
+    let h1 = 0xdeadbeef;
+    let h2 = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761);
+      h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  // a chave de uma resposta: o resumo e quantas respostas iguais vieram antes ("k3j2l1.0")
+  const CHAVE_RESPOSTA_OK = /^[0-9a-z]{1,11}\.\d{1,5}$/;
+
+  /**
+   * v0.99.0: a identidade de cada resposta do agente, para as reações da página (guardadas só no navegador). A ordem do
+   * balão na tela não serve: ao vivo, uma pergunta de permissão divide uma resposta em dois balões, e ao reabrir o
+   * histórico junta os dois num só (o achado da revisão); e o começo de uma conversa muito longa sai (encurtar). A
+   * chave vem do conteúdo: a fala da pessoa que a resposta respondeu, o texto da resposta (antes do filtro de
+   * palavrões, que a pessoa liga e desliga) e as ferramentas que ela usou; mais quantas iguais (a mesma pergunta e a
+   * mesma resposta) vieram antes. Recebe a lista de paraExibicao inteira (antes do corte das últimas `max`).
+   */
+  function marcarChaves(mensagens) {
+    const vistas = Object.create(null);
+    let pergunta = '';
+    for (const m of Array.isArray(mensagens) ? mensagens : []) {
+      if (!m || typeof m !== 'object') continue;
+      if (m.quem === 'voce') { pergunta = comoTexto(m.texto); continue; }
+      if (m.quem !== 'agente') { pergunta = ''; continue; } // um aviso (o meio resumido) separa a pergunta da resposta
+      const ferramentas = (Array.isArray(m.ferramentas) ? m.ferramentas : []).map(comoTexto).join('\u0001');
+      const r = resumo53([pergunta, comoTexto(m.texto), ferramentas].map((x) => semControlesInvisiveis(x).slice(0, 50000)).join('\u0000'));
+      const n = vistas[r] || 0;
+      vistas[r] = n + 1;
+      m.chave = `${r}.${Math.min(n, 99999)}`;
+    }
+    return mensagens;
+  }
+
+  function paraExibicao(historico, { max = 200, filtrar = false, marcas = [], ignorarParte = null, midiaDe = null, chaves = false } = {}) {
     const out = [];
     let agente = null;
     const fecharAgente = () => {
@@ -186,6 +230,8 @@
       }
     }
     fecharAgente();
+    // v0.99.0: a chave de cada resposta sai da conversa inteira (antes do corte das últimas `max` e do filtro)
+    if (chaves) marcarChaves(out);
     // v0.73.0: as falas do agente sem palavrão (as da pessoa ficam como ela escreveu)
     return out.slice(-max).map((x) => {
       const limpo = semControlesInvisiveis(x.texto).slice(0, 50000);
@@ -222,6 +268,6 @@
   return Object.freeze({
     ID_OK, MAX_CONVERSAS, MAX_BYTES, MAX_TITULO, MAX_MIDIAS_POR_RESPOSTA, AVISO_CORTE, AVISO_INTERROMPIDO, AVISO_ERRO,
     semControlesInvisiveis, limpar, semAcento, tituloDe, historicoOk, falasDaPessoa, bytesDe, encurtar, validar, entradaDe,
-    filtrarLista, podar, paraExibicao, paraMarkdown, novoId,
+    filtrarLista, podar, paraExibicao, paraMarkdown, novoId, resumo53, CHAVE_RESPOSTA_OK, marcarChaves,
   });
 });

@@ -584,8 +584,13 @@
     const textoNaTela = escolhaSegredo === 'guardar' || escolhaSegredo === 'tirar' ? S.tirarDoTexto(texto, achados) : texto;
     const liVoce = msgVoce(pedidoAoConselho ? `${CN.PREFIXO}${textoNaTela}` : textoNaTela, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
     for (const a of prontos) tirarAnexo(a, { manterPrevia: true }); // a prévia agora é da mensagem
-    let atual = msgAgente();
-    const segmento = () => { if (!atual) atual = msgAgente(); return atual; };
+    // v0.99.0: os balões desta resposta (uma pergunta de permissão no meio divide em dois) e a chave dela, que chega
+    // quando a conversa é guardada: as reações seguem a resposta, como ela volta ao reabrir (um balão só)
+    const doTurno = [];
+    let chaveDoTurno = '';
+    const balaoDoTurno = () => { const b = msgAgente(); doTurno.push(b.li); if (chaveDoTurno) b.li.dataset.resposta = chaveDoTurno; return b; };
+    let atual = balaoDoTurno();
+    const segmento = () => { if (!atual) atual = balaoDoTurno(); return atual; };
     anunciar(pedidoAoConselho ? 'Chamando o conselho…' : 'Pensando…');
     let final = '';
     let interrompida = false;
@@ -673,6 +678,9 @@
           conversaAtual = { id: ev.id, titulo: ev.titulo };
           atualizarTitulo();
           carregarConversas();
+          // v0.99.0: a chave desta resposta (a mesma que ela terá ao reabrir): os balões dela ganham, e a reação feita
+          // antes de a resposta terminar é guardada agora
+          if (typeof ev.resposta === 'string' && CHAVE_RESPOSTA_OK.test(ev.resposta)) { chaveDoTurno = ev.resposta; chaveNoTurno(doTurno, chaveDoTurno); }
         } else if (ev.tipo === 'continuando') {
           segmento().continuando(ev.n);
           if (!parando) anunciar(`Continuando sozinho (${ev.n})…`);
@@ -692,7 +700,7 @@
     }
     fecharPerguntas(interrompida ? 'Parado: contou como "não".' : 'A conversa terminou: contou como "não".');
     const nota = interrompida ? 'Você parou a resposta.' : '';
-    const m = atual || ((final && !interrompida) || nota || erro ? msgAgente() : null);
+    const m = atual || ((final && !interrompida) || nota || erro ? balaoDoTurno() : null);
     if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo });
     if (m && responderFalando && final && !interrompida && !erro) m.falar(final);
     // v0.90.0: um veredito novo tira o botão do anterior (a nota de antes passa a ser a deste) e ganha o seu
@@ -1014,11 +1022,16 @@
   //  - o botão abre a grade: tocar numa põe "[figurinha:id]" na mensagem, e a página desenha no balão;
   //  - a IA também pode mandar uma (a instrução vai no pedido desta página);
   //  - "Reagir" põe um emoji embaixo da resposta. Ele fica só neste navegador (localStorage), por conversa e pela
-  //    ordem da resposta; nada disso vai para o servidor nem para a IA.
+  //    chave da resposta que o servidor dá (um resumo do conteúdo dela: a ordem do balão na tela mudava ao reabrir,
+  //    porque uma pergunta de permissão divide uma resposta em dois balões e o histórico junta os dois); nada disso
+  //    vai para o servidor nem para a IA.
   // ---------------------------------------------------------------------------
   const elFigurinhas = $('btn-figurinhas');
   if (!BI) elFigurinhas.hidden = true; // sem o núcleo (um cache antigo), o botão não aparece
   const CHAVE_REACOES = 'gemini-code-reacoes';
+  // o formato da chave de uma resposta: o mesmo de conversas-nucleo.js CHAVE_RESPOSTA_OK (tests/conversas.test.js
+  // compara os dois; esta página não carrega aquele núcleo)
+  const CHAVE_RESPOSTA_OK = /^[0-9a-z]{1,11}\.\d{1,5}$/;
   const MAX_REACOES_POR_CONVERSA = 200;
   const MAX_CONVERSAS_COM_REACAO = 60;
   /** Põe um texto na caixa de mensagem, onde o cursor estiver (sem juntar palavras). */
@@ -1065,34 +1078,56 @@
     return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
   }
   const daConversa = (todas, conversa) => (Object.prototype.hasOwnProperty.call(todas, conversa) && todas[conversa] && typeof todas[conversa] === 'object' && !Array.isArray(todas[conversa]) ? todas[conversa] : {});
-  /** A ordem desta resposta na conversa (a mesma depois de recarregar: as respostas voltam na mesma ordem). */
-  const ordemDaResposta = (li) => Array.prototype.indexOf.call(elLista.querySelectorAll('.msg-agente'), li);
-  function guardarReacao(ordem, reacao) {
+  /** A chave da resposta deste balão ('' enquanto a resposta não foi guardada). */
+  const chaveDoBalao = (li) => (li && typeof li.dataset.resposta === 'string' && CHAVE_RESPOSTA_OK.test(li.dataset.resposta) ? li.dataset.resposta : '');
+  function guardarReacao(chave, reacao) {
     const conversa = conversaAtual && conversaAtual.id ? String(conversaAtual.id) : '';
-    if (!conversa || ordem < 0) return; // conversa ainda não guardada: a reação vale só nesta tela
+    if (!conversa || !CHAVE_RESPOSTA_OK.test(chave)) return; // conversa ainda não guardada: a reação vale só nesta tela
     const todas = reacoesGuardadas();
-    const minhas = { ...daConversa(todas, conversa) };
+    // só as chaves no formato de agora (as de antes, pela ordem do balão, não acham mais a resposta certa)
+    const minhas = Object.create(null);
+    for (const [k, v] of Object.entries(daConversa(todas, conversa))) if (CHAVE_RESPOSTA_OK.test(k) && typeof v === 'string') minhas[k] = v;
     if (reacao) {
-      if (!Object.prototype.hasOwnProperty.call(minhas, String(ordem)) && Object.keys(minhas).length >= MAX_REACOES_POR_CONVERSA) return;
-      minhas[String(ordem)] = reacao;
-    } else delete minhas[String(ordem)];
+      if (!Object.prototype.hasOwnProperty.call(minhas, chave) && Object.keys(minhas).length >= MAX_REACOES_POR_CONVERSA) return;
+      minhas[chave] = reacao;
+    } else delete minhas[chave];
     const nomes = Object.keys(todas).filter((x) => x !== conversa);
-    const guardar = {};
+    const guardar = Object.create(null); // sem protótipo: um "__proto__" guardado é só um nome
     for (const n of nomes.slice(-(MAX_CONVERSAS_COM_REACAO - 1))) guardar[n] = todas[n];
     if (Object.keys(minhas).length) guardar[conversa] = minhas;
     try { localStorage.setItem(CHAVE_REACOES, JSON.stringify(guardar)); } catch { /* sem armazenamento: vale só nesta tela */ }
+  }
+  // a reação feita antes de a resposta ter chave (ela ainda estava chegando): vai para o armazenamento quando a chave
+  // chegar (chaveNoTurno). Sem chave nenhuma (a conversa não foi guardada), vale só nesta tela.
+  let reacaoSemChave = null; // { li, reacao }
+  /** Reage (ou tira, com '') a uma resposta: aparece no balão tocado e sai dos outros balões da mesma resposta. */
+  function reagir(li, reacao) {
+    const chave = chaveDoBalao(li);
+    if (chave) for (const outro of elLista.querySelectorAll('.msg-agente')) if (outro !== li && chaveDoBalao(outro) === chave) mostrarReacao(outro, '');
+    mostrarReacao(li, reacao);
+    if (chave) guardarReacao(chave, reacao);
+    else reacaoSemChave = { li, reacao };
+  }
+  /** A resposta que estava chegando foi guardada: os balões dela ganham a chave, e a reação feita no meio vai junto. */
+  function chaveNoTurno(lis, chave) {
+    for (const li of lis) li.dataset.resposta = chave;
+    if (reacaoSemChave && lis.includes(reacaoSemChave.li)) {
+      const { li, reacao } = reacaoSemChave;
+      reacaoSemChave = null;
+      reagir(li, reacao);
+    }
   }
   /** Mostra (ou tira) a reação embaixo de uma resposta. */
   function mostrarReacao(li, reacao) {
     const caixa = li.querySelector('.reacoes');
     if (!caixa || !BI) return;
     const r = BI.REACOES;
-    if (!reacao || !Object.prototype.hasOwnProperty.call(r, reacao)) { caixa.replaceChildren(); caixa.hidden = true; return; }
+    if (!reacao || !Object.prototype.hasOwnProperty.call(r, reacao)) { caixa.replaceChildren(); caixa.hidden = true; delete li.dataset.reacao; return; }
     const b = criar('button', 'reacao');
     b.type = 'button';
     b.setAttribute('aria-label', `Tirar a reação ${r[reacao].nome}`);
     b.append(criar('span', 'reacao-emoji', r[reacao].emoji));
-    b.addEventListener('click', () => { mostrarReacao(li, ''); guardarReacao(ordemDaResposta(li), ''); });
+    b.addEventListener('click', () => { reagir(li, ''); });
     caixa.replaceChildren(b);
     caixa.hidden = false;
     li.dataset.reacao = reacao;
@@ -1116,8 +1151,7 @@
     if (!valor) return;
     const escolhida = valor === 'tirar' ? '' : valor;
     if (escolhida && !Object.prototype.hasOwnProperty.call(BI.REACOES, escolhida)) return;
-    mostrarReacao(li, escolhida);
-    guardarReacao(ordemDaResposta(li), escolhida);
+    reagir(li, escolhida);
   }
   /** Depois de desenhar a conversa (ou de reabrir uma antiga): as reações que estavam guardadas voltam. */
   function voltarReacoes() {
@@ -1125,10 +1159,12 @@
     const conversa = conversaAtual && conversaAtual.id ? String(conversaAtual.id) : '';
     if (!conversa) return;
     const minhas = daConversa(reacoesGuardadas(), conversa);
-    const respostas = elLista.querySelectorAll('.msg-agente');
-    for (let i = 0; i < respostas.length; i++) {
-      const r = Object.prototype.hasOwnProperty.call(minhas, String(i)) ? minhas[String(i)] : '';
-      if (typeof r === 'string' && r) mostrarReacao(respostas[i], r);
+    // a reação aparece no último balão da resposta (ao reabrir, a resposta é um balão só)
+    const ultimo = new Map();
+    for (const li of elLista.querySelectorAll('.msg-agente')) { const k = chaveDoBalao(li); if (k) ultimo.set(k, li); }
+    for (const [k, li] of ultimo) {
+      const r = Object.prototype.hasOwnProperty.call(minhas, k) ? minhas[k] : '';
+      if (typeof r === 'string' && r) mostrarReacao(li, r);
     }
   }
 
@@ -1561,6 +1597,8 @@
       if (m.quem === 'voce') { const li = msgVoce(m.texto, m.midias || []); if (m.melhorado) mostrarMelhorado(li, m.melhorado); feitas.push(null); }
       else if (m.quem === 'agente') {
         const a = msgAgente();
+        // a chave desta resposta (o servidor tira do conteúdo dela): a reação guardada volta para a resposta certa
+        if (typeof m.chave === 'string' && CHAVE_RESPOSTA_OK.test(m.chave)) a.li.dataset.resposta = m.chave;
         for (const f of m.ferramentas || []) a.ferramenta(f);
         for (const x of m.midias || []) a.midia(x);
         a.fim({ final: m.texto, nota: m.interrompido ? 'Você parou esta resposta.' : m.erro ? 'Esta resposta parou por um erro (escreva "continue" para seguir de onde parou).' : '' });

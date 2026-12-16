@@ -441,7 +441,11 @@ test('/api/historico: a conversa volta para a página (e diz se ainda está resp
   await dormir(60);
   const durante = JSON.parse((await api(porta, '/api/historico', {})).corpo);
   assert.equal(durante.ocupado, true);
-  assert.deepEqual(durante.mensagens, [{ quem: 'voce', texto: 'primeira' }, { quem: 'agente', texto: 'resposta a primeira' }]);
+  // v0.99.0: a resposta vem com a chave dela (as reações da página seguem a resposta, não a posição do balão)
+  const semChave = (m) => { const y = { ...m }; delete y.chave; return y; };
+  assert.deepEqual(durante.mensagens.map(semChave), [{ quem: 'voce', texto: 'primeira' }, { quem: 'agente', texto: 'resposta a primeira' }]);
+  assert.match(durante.mensagens[1].chave, require('../src/site/publico/conversas-nucleo').CHAVE_RESPOSTA_OK);
+  assert.equal('chave' in durante.mensagens[0], false, 'a sua fala não tem chave');
   liberar();
   await longa;
   const depois = JSON.parse((await api(porta, '/api/historico', {})).corpo);

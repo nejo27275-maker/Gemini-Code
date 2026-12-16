@@ -35,6 +35,11 @@ DeepSeek) e o aparelho M5StickC Plus ficaram para a próxima versão.
     caixa de mensagem (você manda quando quiser). Sozinha, ela aparece grande, sem balão.
   - **Reagir a uma resposta:** o botão "Reagir" põe uma reação (8) embaixo dela. Fica guardada só neste navegador, por
     conversa, e volta quando você reabre a conversa; tocar nela tira.
+  - **A reação fica na resposta certa:** ela é guardada pela chave da resposta (um resumo da sua pergunta, do texto da
+    resposta e das ferramentas que ela usou), não pela posição do balão. Uma pergunta de permissão divide uma resposta
+    em dois balões, e ao reabrir a conversa os dois viram um só: guardada pela posição, a reação ia parar na resposta
+    seguinte (o achado da revisão automática do PR). Agora a reação de qualquer um dos dois balões volta no balão da
+    resposta, e uma resposta tem uma reação só.
   - **Quem não enxerga:** cada figurinha tem nome ("Parabéns!"), e é esse nome que o "Ouvir" fala e que vira o título da
     conversa.
   - **No navegador também:** a versão web desenha as mesmas figurinhas, no chat e no modo voz.
@@ -45,6 +50,8 @@ DeepSeek) e o aparelho M5StickC Plus ficaram para a próxima versão.
   - **Um núcleo só** (`src/site/publico/ate-terminar-nucleo.js`): as marcas, a instrução, a fala de continuar, os tetos
     e o filtro que tira as marcas do texto são o mesmo código no agente do terminal e no navegador — antes havia duas
     cópias, e só a do celular tirava as marcas do meio do streaming.
+- **O ZIP do código no CI:** o passo "Source ZIP" tinha a versão 0.98.1 escrita nele e quebrou com a versão nova.
+  Agora ele lê a versão do `package.json` e põe junto o resumo da versão (`docs/RESUMO_vX.Y.Z.md`) quando ele existe.
 - **O que a auditoria das páginas achou e foi corrigido:** o botão do bichinho espremendo os outros no cabeçalho, o
   título da página sem "Gemini Code" na frente, e o link "Pegar a minha chave grátis" com menos de 24 px de alvo no modo
   voz da versão web.

@@ -242,7 +242,9 @@ test('site: a IA encerra a conversa — a marca não aparece; nada mais entra (n
   assert.ok(!JSON.stringify(r.eventos).includes('ENCERRAR'));
   let h = (await api('/api/historico', {})).j;
   assert.equal(h.encerrada, true);
-  assert.deepEqual(h.mensagens.at(-1), { quem: 'agente', texto: 'Peço que me trate com respeito. Vou encerrar esta conversa por aqui.', encerrada: true });
+  const ultima = { ...h.mensagens.at(-1) };
+  delete ultima.chave; // v0.99.0: a chave da resposta (para as reações), conferida em tests/conversas.test.js
+  assert.deepEqual(ultima, { quem: 'agente', texto: 'Peço que me trate com respeito. Vou encerrar esta conversa por aqui.', encerrada: true });
   // nada mais entra
   r = await api('/api/conversa', { texto: 'desculpa' });
   assert.equal(r.status, 409);

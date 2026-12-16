@@ -205,6 +205,53 @@ test('a exibição e o Markdown (v0.96.0): a imagem que uma ferramenta trouxe va
   assert.equal(C.paraMarkdown, N.paraMarkdown, 'o armazenamento exporta com o mesmo');
 });
 
+test('reações (v0.99.0): a chave de cada resposta vem do conteúdo (a pergunta, o texto, as ferramentas), não da posição', () => {
+  const N = require('../src/site/publico/conversas-nucleo');
+  const OK = N.CHAVE_RESPOSTA_OK;
+  const agentes = (h, o = {}) => N.paraExibicao(h, { chaves: true, ...o }).filter((x) => x.quem === 'agente');
+  assert.equal('chave' in N.paraExibicao([fala('oi'), resposta('Olá!')])[1], false, 'só quando pedida');
+  // uma resposta com uma ferramenta no meio (ao vivo, uma pergunta de permissão ali divide a resposta em dois balões):
+  // é uma resposta só, com uma chave só
+  const h = [
+    fala('oi'), resposta('Olá!'),
+    fala('faz um site'),
+    { role: 'model', parts: [{ text: 'Vou criar.' }, { functionCall: { name: 'write_file', args: {} } }] },
+    { role: 'user', parts: [{ functionResponse: { name: 'write_file', response: {} } }] },
+    resposta('Pronto, que m' + 'erda de calor.'),
+    fala('oi'), resposta('Olá!'),
+  ];
+  const chaves = agentes(h).map((x) => x.chave);
+  assert.equal(chaves.length, 3);
+  for (const c of chaves) assert.match(c, OK);
+  assert.equal(new Set(chaves).size, 3, 'cada resposta com a sua');
+  const [r0, n0] = chaves[0].split('.');
+  const [r2, n2] = chaves[2].split('.');
+  assert.equal(r0, r2, 'a mesma pergunta e a mesma resposta: o mesmo resumo');
+  assert.deepEqual([n0, n2], ['0', '1'], '... contadas na ordem em que vieram');
+  assert.notEqual(agentes([fala('olá'), resposta('Olá!')])[0].chave.split('.')[0], r0, 'a mesma resposta a outra pergunta: outra chave');
+  assert.notEqual(agentes([fala('faz um site'), resposta('Vou criar.\n\nPronto, que m' + 'erda de calor.')])[0].chave, chaves[1], 'sem a ferramenta: outra chave');
+  // a chave não muda com quantas a página mostra (as últimas 200), com o filtro de palavrões nem com o que vem depois
+  assert.deepEqual(agentes(h, { max: 1 }).map((x) => x.chave), [chaves[2]]);
+  const filtradas = agentes(h, { filtrar: true });
+  assert.match(filtradas[1].texto, /m\*\*\*\*/, 'o texto mostrado é o filtrado');
+  assert.deepEqual(filtradas.map((x) => x.chave), chaves, 'a chave é a mesma com e sem o filtro');
+  assert.deepEqual(agentes(h.slice(0, 6)).map((x) => x.chave), chaves.slice(0, 2), 'chegar outra resposta não muda as de antes');
+  // um aviso (o meio resumido) separa a pergunta da resposta que vem depois dele
+  const comAviso = agentes([fala('oi'), { role: 'user', parts: [{ text: '[...histórico do meio da conversa foi omitido]' }] }, resposta('Olá!')]);
+  assert.notEqual(comAviso[0].chave.split('.')[0], r0);
+  // puro, igual sempre, e nada de fora quebra
+  assert.equal(N.resumo53('abc'), N.resumo53('abc'));
+  assert.notEqual(N.resumo53('abc'), N.resumo53('abd'));
+  for (const x of ['', 'x'.repeat(100000), { toString: 1 }, null, 7]) assert.match(N.resumo53(x), /^[0-9a-z]{1,11}$/);
+  const estranhas = N.marcarChaves([null, 7, 'x', { quem: 'agente', texto: { toString: 1 }, ferramentas: [{}, 'a'] }, { quem: 'agente' }]);
+  assert.match(estranhas[3].chave, OK);
+  assert.match(estranhas[4].chave, OK);
+  assert.deepEqual(N.marcarChaves('não é lista'), 'não é lista');
+  // o chat usa o mesmo formato (a página não carrega este núcleo)
+  const chat = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'chat.js'), 'utf8');
+  assert.ok(chat.includes(`const CHAVE_RESPOSTA_OK = ${OK.toString()};`), 'chat.js tem a mesma expressão do núcleo');
+});
+
 test('a pasta: protegida (o modelo não grava) e secreta (não lê); um link no lugar dela é recusado', () => {
   const pp = require('../src/tools/protectedPaths');
   const arq = path.join(config.CONVERSAS_DIR, 'c_aaaaaaa_00000000.json');
@@ -288,6 +335,32 @@ test('site: cada resposta guarda a conversa (o evento "conversa"), nova começa 
   assert.equal(store.abrir(ev1.id).historico.length, 6);
   assert.equal((await api('/api/conversas/abrir', { id: 'c_nao_existe' })).status, 400);
   assert.equal((await api('/api/conversas/abrir', { id: 'c_aaaaaaa_00000000' })).status, 404);
+});
+
+test('site: a chave de cada resposta (v0.99.0) vai no evento "conversa" e volta igual no histórico, ao recarregar e ao reabrir', async (t) => {
+  const N = require('../src/site/publico/conversas-nucleo');
+  // a resposta de "site" tem uma ferramenta no meio (ao vivo, a página mostra dois balões; o histórico junta num só)
+  const conversar = async (texto, op) => {
+    const meio = texto === 'faz um site'
+      ? [{ role: 'model', parts: [{ text: 'Vou criar.' }, { functionCall: { name: 'write_file', args: {} } }] }, { role: 'user', parts: [{ functionResponse: { name: 'write_file', response: {} } }] }, resposta('Pronto.')]
+      : [resposta(texto === 'oi' ? 'Olá!' : `eco: ${texto}`)];
+    return { texto: 'ok', historico: [...op.historico, fala(texto), ...meio] };
+  };
+  const { api, conversa } = await subirSite(t, { conversar });
+  const chaveDe = async (texto) => (await conversa(texto)).find((e) => e.tipo === 'conversa').resposta;
+  const k = [await chaveDe('oi'), await chaveDe('faz um site'), await chaveDe('oi')];
+  for (const c of k) assert.match(c, N.CHAVE_RESPOSTA_OK);
+  assert.equal(new Set(k).size, 3, 'a mesma pergunta e a mesma resposta duas vezes: chaves diferentes');
+  const doHistorico = async () => (await api('/api/historico')).j.mensagens.filter((m) => m.quem === 'agente').map((m) => m.chave);
+  assert.deepEqual(await doHistorico(), k, 'recarregar a página: as mesmas chaves');
+  const id = (await api('/api/historico')).j.conversa.id;
+  assert.equal((await api('/api/limpar')).j.ok, true);
+  assert.equal((await api('/api/conversas/abrir', { id })).status, 200);
+  assert.deepEqual(await doHistorico(), k, 'reabrir a conversa: as mesmas chaves');
+  // a resposta que não foi guardada (sem nada no histórico) não tem chave
+  const { conversa: outra } = await subirSite(t, { conversar: async (texto, op) => ({ texto: '', historico: op.historico }) });
+  const ev = (await outra('nada')).find((e) => e.tipo === 'conversa');
+  assert.equal(ev, undefined);
 });
 
 test('site: renomear, fixar, buscar, exportar em Markdown e apagar a aberta (a tela vira nova)', async (t) => {

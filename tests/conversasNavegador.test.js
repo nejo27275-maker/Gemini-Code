@@ -298,7 +298,10 @@ test('figurinhas e reações no navegador: a figurinha vira desenho, a grade põ
   assert.equal(await js(nav, 'document.querySelector(".msg-agente .reacao .reacao-emoji").textContent'), B.REACOES[primeira].emoji);
   assert.equal(await js(nav, 'document.querySelector(".msg-agente .reacao").getAttribute("aria-label")'), `Tirar a reação ${B.REACOES[primeira].nome}`);
   const guardado = await js(nav, 'localStorage.getItem("gemini-code-reacoes")');
-  assert.deepEqual(Object.values(JSON.parse(guardado))[0], { 0: primeira }, guardado);
+  // v0.99.0: guardada pela chave da resposta (do conteúdo dela), não pela posição do balão
+  const chave1 = await js(nav, 'document.querySelector(".msg-agente").dataset.resposta');
+  assert.match(chave1, require('../src/site/publico/conversas-nucleo').CHAVE_RESPOSTA_OK);
+  assert.deepEqual(Object.values(JSON.parse(guardado))[0], { [chave1]: primeira }, guardado);
   // sair para outra conversa e voltar: a reação volta na mesma resposta
   await clicar(nav, 'btn-nova-lateral');
   await esperar(nav, 'document.querySelectorAll("#mensagens li").length === 0');
@@ -306,11 +309,95 @@ test('figurinhas e reações no navegador: a figurinha vira desenho, a grade põ
   await esperar(nav, 'document.querySelector(".msg-agente .reacao")');
   assert.equal(await js(nav, 'document.querySelectorAll(".msg-agente .reacao").length'), 1);
   assert.equal(await js(nav, 'document.querySelector(".msg-agente.msg-agente .reacao .reacao-emoji").textContent'), B.REACOES[primeira].emoji);
+  assert.equal(await js(nav, 'document.querySelector(".msg-agente .reacao").closest(".msg-agente").dataset.resposta'), chave1);
   // as figurinhas da resposta guardada também voltam desenhadas
   assert.ok(await js(nav, 'document.querySelectorAll(".msg-agente .figurinha").length >= 1'));
   // tocar na reação tira ela (e sai do armazenamento)
   await js(nav, 'document.querySelector(".msg-agente .reacao").click()');
   await esperar(nav, '!document.querySelector(".msg-agente .reacao")');
   assert.equal(await js(nav, 'localStorage.getItem("gemini-code-reacoes")'), '{}');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('reações no navegador (v0.99.0): uma pergunta de permissão divide a resposta em dois balões, e a reação volta na resposta certa ao reabrir', { skip: pular, timeout: 240000 }, async (t) => {
+  // o achado da revisão: guardada pela ordem do balão, a reação no segundo pedaço ia, ao reabrir (a resposta vira um
+  // balão só), para a resposta seguinte
+  const site = require('../src/site/servidor');
+  const C = require('../src/conversas');
+  const B = require('../src/site/publico/bichinho-nucleo');
+  const prompt = require('../src/ui/prompt');
+  const store = C.criarStore();
+  const s = site.criarServidorSite({
+    conversas: store, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false,
+    conversar: async (texto, o) => {
+      const fala = { role: 'user', parts: [{ text: texto }] };
+      if (texto !== 'apaga o rascunho') {
+        const r = `Resposta a ${texto}.`;
+        o.onText(r);
+        return { texto: r, historico: [...o.historico, fala, { role: 'model', parts: [{ text: r }] }] };
+      }
+      o.onText('Vou apagar o rascunho.');
+      await prompt.ask('O agente quer apagar rascunho.txt. Permitir? (s/n) ');
+      o.onText('Apaguei.');
+      return {
+        texto: 'Apaguei.',
+        historico: [...o.historico, fala,
+          { role: 'model', parts: [{ text: 'Vou apagar o rascunho.' }, { functionCall: { name: 'run_shell', args: { command: 'rm rascunho.txt' } } }] },
+          { role: 'user', parts: [{ functionResponse: { name: 'run_shell', response: { result: 'ok' } } }] },
+          { role: 'model', parts: [{ text: 'Apaguei.' }] }],
+      };
+    },
+  });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/chat'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.getElementById("btn-figurinhas") && !document.getElementById("btn-figurinhas").hidden');
+  const reagirEm = async (indice, reacao) => {
+    await js(nav, `document.querySelectorAll(".msg-agente")[${indice}].querySelector(".acao-reagir").click()`);
+    await esperar(nav, 'document.getElementById("dlg-reacao").open');
+    await js(nav, `document.querySelector('#reacoes-grade .reacao-item[value="${reacao}"]').click()`);
+    await esperar(nav, `document.querySelectorAll(".msg-agente")[${indice}].querySelector(".reacao")`);
+  };
+  const [r1, r2] = Object.keys(B.REACOES);
+
+  await mandar(nav, 'primeira');
+  // a resposta que pede permissão no meio: dois balões dela, com o cartão entre eles
+  await js(nav, '(() => { const t = document.getElementById("texto"); t.value = "apaga o rascunho"; document.getElementById("form").requestSubmit(); })()');
+  await esperar(nav, 'document.querySelector(".msg-pergunta .botao-primario")');
+  await js(nav, 'document.querySelector(".msg-pergunta .botao-primario").click()');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 3 && !document.getElementById("app").dataset.ocupado');
+  const chaves = await js(nav, '[...document.querySelectorAll(".msg-agente")].map((li) => li.dataset.resposta)');
+  assert.equal(chaves[1], chaves[2], 'os dois balões são a mesma resposta');
+  assert.notEqual(chaves[0], chaves[1]);
+  await mandar(nav, 'depois');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-agente").length'), 4);
+
+  // reagir no segundo pedaço da resposta dividida, e na primeira resposta
+  await reagirEm(2, r1);
+  await reagirEm(0, r2);
+  // reagir no primeiro pedaço tira do segundo (uma reação por resposta)
+  await reagirEm(1, r2);
+  assert.equal(await js(nav, 'Boolean(document.querySelectorAll(".msg-agente")[2].querySelector(".reacao"))'), false);
+  await reagirEm(2, r1);
+  assert.equal(await js(nav, 'Boolean(document.querySelectorAll(".msg-agente")[1].querySelector(".reacao"))'), false);
+  const guardadas = Object.values(JSON.parse(await js(nav, 'localStorage.getItem("gemini-code-reacoes")')))[0];
+  assert.deepEqual(guardadas, { [chaves[0]]: r2, [chaves[2]]: r1 });
+
+  // reabrir: a resposta dividida vira um balão só, com a reação dela; a resposta seguinte fica sem nenhuma
+  await clicar(nav, 'btn-nova-lateral');
+  await esperar(nav, 'document.querySelectorAll("#mensagens li").length === 0');
+  await js(nav, '[...document.querySelectorAll(".abrir-conversa")].find((b) => b.textContent.includes("primeira")).click()');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 3 && document.querySelectorAll(".msg-agente .reacao").length === 2');
+  const depois = await js(nav, '[...document.querySelectorAll(".msg-agente")].map((li) => [li.querySelector(".conteudo").textContent, li.querySelector(".reacao .reacao-emoji") ? li.querySelector(".reacao .reacao-emoji").textContent : ""])');
+  assert.deepEqual(depois, [
+    ['Resposta a primeira.', B.REACOES[r2].emoji],
+    ['Vou apagar o rascunho.Apaguei.', B.REACOES[r1].emoji],
+    ['Resposta a depois.', ''],
+  ]);
+  // e recarregar a página dá o mesmo
+  await js(nav, 'window.__antesDeRecarregar = true; location.reload()');
+  await esperar(nav, '!window.__antesDeRecarregar && document.querySelectorAll(".msg-agente").length === 3 && document.querySelectorAll(".msg-agente .reacao").length === 2');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-agente")[2].querySelector(".reacao") === null'), true);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

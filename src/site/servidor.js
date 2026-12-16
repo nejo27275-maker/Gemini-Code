@@ -502,8 +502,16 @@ const { MARCA_CONSELHO } = require('./publico/conselho-nucleo');
 const MARCAS_DO_PEDIDO = Object.freeze([MARCA_HOOK, MARCA_DESIGN, MARCA_XADREZ, MARCA_BIBLIA, MARCA_AUTOMACAO, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUDO, MARCA_COFRE, MARCA_CONSELHO]);
 // v0.89.0: os contextos das outras páginas (o conselho avalia só a ideia escrita)
 const CONTEXTOS_DE_PAGINA = Object.freeze(['design', 'xadrez', 'biblia', 'automacao', 'treino', 'musica', 'estudo']);
-function paraExibicao(historico, { max = 200, filtrar = false } = {}) {
-  return require('./publico/conversas-nucleo').paraExibicao(historico, { max, filtrar, marcas: MARCAS_DO_PEDIDO, ignorarParte: MARCA_IMAGEM });
+function paraExibicao(historico, { max = 200, filtrar = false, chaves = false } = {}) {
+  return require('./publico/conversas-nucleo').paraExibicao(historico, { max, filtrar, chaves, marcas: MARCAS_DO_PEDIDO, ignorarParte: MARCA_IMAGEM });
+}
+/**
+ * v0.99.0: a chave da resposta que acabou de terminar (a mesma que /api/historico dá a ela ao reabrir), para as reações
+ * da página seguirem a resposta e não a ordem do balão. '' quando a última fala não é do agente (uma resposta vazia).
+ */
+function chaveDaUltimaResposta(historico) {
+  const m = paraExibicao(historico, { max: 1, chaves: true });
+  return m.length && m[0].quem === 'agente' && typeof m[0].chave === 'string' ? m[0].chave : '';
 }
 
 /**
@@ -1078,7 +1086,7 @@ function criarServidorSite({
       let chave = { configurada: true, precisa: false };
       try { const e = chaves.estado(); chave = { configurada: Boolean(e.configurada), precisa: Boolean(e.precisa) }; } catch { /* sem config: nada a pedir */ }
       return json(res, 200, {
-        mensagens: comMidias(paraExibicao(historico, { filtrar: filtroPalavroesLigado() })), ocupado, aliado: atual.nome, conversa: retratoDaConversa(),
+        mensagens: comMidias(paraExibicao(historico, { filtrar: filtroPalavroesLigado(), chaves: true })), ocupado, aliado: atual.nome, conversa: retratoDaConversa(),
         chave, ateTerminarPadrao: Boolean(ateTerminarPadrao()), melhorarPadrao: Boolean(melhorarPadrao()),
         // v0.74.0: a IA encerrou esta conversa (foi ofendida): só uma conversa nova aceita mensagens
         ...(require('../seguranca').historicoEncerrado(historico) ? { encerrada: true } : {}),
@@ -1156,7 +1164,10 @@ function criarServidorSite({
         ...(conselho !== undefined ? { conselho } : {}),
       });
       conversaAtual = e.id;
-      return { id: e.id, titulo: e.titulo };
+      // v0.99.0: a chave desta resposta (as reações da página ficam nela, mesmo quando ela veio em dois balões); do
+      // mesmo histórico que /api/historico mostra
+      const resposta = chaveDaUltimaResposta(historico);
+      return { id: e.id, titulo: e.titulo, ...(resposta ? { resposta } : {}) };
     } catch (e) {
       log(`[site] não deu para guardar a conversa: ${(e && e.message) || e}`);
       return null;
