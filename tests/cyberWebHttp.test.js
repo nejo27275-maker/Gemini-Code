@@ -3,55 +3,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const net = require('node:net');
-const { spawn } = require('node:child_process');
-
-async function portaLivre() {
-  const server = net.createServer();
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const port = server.address().port;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
-async function esperarServidor(baseUrl, child) {
-  for (let tentativa = 0; tentativa < 80; tentativa++) {
-    if (child.exitCode !== null) throw new Error('Gemini Cyber encerrou antes de iniciar.');
-    try {
-      const response = await fetch(baseUrl + '/api/health');
-      if (response.ok) return;
-    } catch { /* aguarda o bind local */ }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error('Tempo esgotado aguardando o servidor Cyber.');
-}
+const { subirCyber } = require('./fixtures/servidorCyber');
 
 test('Cyber HTTP: exige origem local, valida revisão e detecta alteração de evidências', async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-cyber-http-'));
-  const port = await portaLivre();
-  const origin = 'http://127.0.0.1:' + port;
-  const serverPath = path.resolve(__dirname, '../cyber-web/server.js');
-  const child = spawn(process.execPath, [serverPath], {
-    cwd: path.resolve(__dirname, '..'),
-    env: { ...process.env, HOME: home, USERPROFILE: home, GEMINI_CYBER_PORT: String(port) },
-    stdio: 'ignore'
-  });
-  t.after(async () => {
-    if (child.exitCode === null) {
-      const exited = new Promise((resolve) => child.once('exit', resolve));
-      child.kill('SIGTERM');
-      await exited;
-    }
-    fs.rmSync(home, { recursive: true, force: true });
-  });
-
-  const base = origin;
-  await esperarServidor(base, child);
+  // v0.99.0: sobe pelo ajudante (a porta do sistema, a espera pela linha do servidor ligado, o motivo quando cai)
+  const { base, home } = await subirCyber(t, { prefixo: 'gemini-cyber-http-' });
+  const origin = base;
   const post = (body, requestOrigin = origin) => fetch(base + '/api/cases', {
     method: 'POST',
     headers: {

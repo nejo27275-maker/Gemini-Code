@@ -52,6 +52,12 @@ DeepSeek) e o aparelho M5StickC Plus ficaram para a próxima versão.
     cópias, e só a do celular tirava as marcas do meio do streaming.
 - **O ZIP do código no CI:** o passo "Source ZIP" tinha a versão 0.98.1 escrita nele e quebrou com a versão nova.
   Agora ele lê a versão do `package.json` e põe junto o resumo da versão (`docs/RESUMO_vX.Y.Z.md`) quando ele existe.
+- **Os testes do painel Gemini Cyber no CI:** os três subiam o servidor numa porta sorteada (ou sondada) e esperavam no
+  máximo 4 a 5 s, com a saída dele jogada fora; com a suíte inteira em paralelo, um deles falhou como "servidor
+  iniciou: false !== true", sem dizer por quê. Agora sobem por um ajudante só (`tests/fixtures/servidorCyber.js`): a
+  porta vem do sistema, a espera é pela linha que o servidor escreve já ligado (até 30 s), outra porta é tentada se
+  aquela foi tomada no meio (`EADDRINUSE`), e se o servidor cai o erro traz o que ele escreveu. O teste do limite de
+  pedidos conta as 120 aceitas desde a primeira (a sondagem antiga gastava uma).
 - **O que a auditoria das páginas achou e foi corrigido:** o botão do bichinho espremendo os outros no cabeçalho, o
   título da página sem "Gemini Code" na frente, e o link "Pegar a minha chave grátis" com menos de 24 px de alvo no modo
   voz da versão web.

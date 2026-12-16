@@ -1,20 +1,15 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {spawn}=require('node:child_process');
 const fs=require('node:fs');
-const os=require('node:os');
 const path=require('node:path');
+const {subirCyber}=require('./fixtures/servidorCyber');
 
 test('Gemini Cyber web API registra casos e exige fonte HTTPS para confirmar',async(t)=>{
-  const home=fs.mkdtempSync(path.join(os.tmpdir(),'gemini-cyber-'));
-  const port=43000+Math.floor(Math.random()*1000);
-  const child=spawn(process.execPath,[path.join(__dirname,'../cyber-web/server.js')],{env:{...process.env,HOME:home,GEMINI_CYBER_PORT:String(port)},stdio:'ignore'});
-  const base='http://127.0.0.1:'+port;
-  t.after(()=>{child.kill('SIGTERM');fs.rmSync(home,{recursive:true,force:true})});
-  let ready=false;
-  for(let i=0;i<50;i++){try{const r=await fetch(base+'/api/health');if(r.ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}
-  assert.equal(ready,true,'servidor iniciou');
+  // v0.99.0: a porta vem do sistema e a espera é pela linha do servidor ligado (tests/fixtures/servidorCyber.js); a porta
+  // sorteada e os 5 s fixos falharam no CI com a suíte inteira em paralelo, sem dizer por quê
+  const {base,home}=await subirCyber(t,{prefixo:'gemini-cyber-'});
+  assert.equal((await fetch(base+'/api/health')).ok,true,'servidor iniciou');
   // v0.84.0: as mudanças exigem a origem do próprio painel (proteção contra CSRF); sem ela, 403
   const semOrigem=await fetch(base+'/api/usb/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'test-api'})});
   assert.equal(semOrigem.status,403);
