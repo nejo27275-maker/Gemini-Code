@@ -196,10 +196,6 @@
       <div class="identidade-textos">
         <h1 class="nome">Gemini Code</h1>
         <p id="subtitulo" class="subtitulo">Chat</p>
-        <label id="aliado-caixa" class="aliado-caixa" hidden>
-          <span class="aliado-rotulo">com</span>
-          <select id="sel-aliado" class="sel-aliado" aria-label="Conversar com qual aliado"></select>
-        </label>
       </div>
     </div>
     <div class="topo-acoes">
@@ -219,6 +215,18 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       <span>Nova conversa</span>
     </button>
+    </div>
+    <!-- v0.100.0: com quem conversar e qual IA responde, numa linha só embaixo (no celular apertado, cada caixa ganha a
+         largura que precisa); escondida quando nenhuma das duas aparece -->
+    <div id="escolhas-topo" class="escolhas-topo" hidden>
+      <label id="aliado-caixa" class="aliado-caixa" hidden>
+        <span class="aliado-rotulo">com</span>
+        <select id="sel-aliado" class="sel-aliado" aria-label="Conversar com qual aliado"></select>
+      </label>
+      <label id="ia-caixa" class="aliado-caixa" data-so-celular hidden>
+        <span class="ia-rotulo">IA</span>
+        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
+      </label>
     </div>
   </header>
 

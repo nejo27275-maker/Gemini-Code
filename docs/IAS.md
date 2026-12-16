@@ -78,6 +78,27 @@ Como a chave é guardada e conferida:
 - **Trocar de IA no meio da conversa funciona.** O raciocínio que só uma IA entende (o do Claude, com a assinatura; o do
   DeepSeek) fica guardado para ela e não é mandado para as outras.
 
+## No chat do site (a caixa "IA" no topo)
+
+- **Onde fica:** na segunda linha do topo do chat, ao lado de "com" (o aliado), cada uma com metade da largura. No
+  celular estreito (320 px) as duas continuam lado a lado, sem rolar para o lado.
+- **O que mostra:** primeiro quem responde agora ("Automático (Gemini)", "Claude (Anthropic)"...), depois as IAs que têm
+  chave (guardada ou de uma variável) e, quando uma delas está em uso, "Voltar ao de antes: ...".
+- **Escolher faz o mesmo que "Usar"** na página Chaves: vale para o site e para o terminal (é o config). A página manda
+  só o id da IA (`claude`, `gpt`...), nunca uma chave. Guardar uma chave continua sendo só na página Chaves ou no
+  `gemini-code ia chave`.
+- **Só aparece quando há o que escolher:** sem a chave de nenhuma outra IA ela fica escondida. No modo solo e na versão
+  web (que só fala com o Google) ela nunca aparece.
+- **Durante uma resposta ela fica travada,** como a do aliado. O servidor também recusa a troca (409), e a página mostra
+  o motivo e volta a escolha de antes. Um erro do servidor (por exemplo, a chave apagada em outra aba) aparece do mesmo
+  jeito.
+- **Um aliado com modelo próprio** responde sempre com o modelo dele. Então a caixa mostra só "Modelo do aliado: ...",
+  travada, com a explicação: a caixa nunca mostra uma IA que não é a que responde. Se o modelo do aliado parecer uma
+  chave, ele aparece só como "o modelo próprio dele". Cada mensagem relê o aliado, então um `gemini-code aliados editar
+  NOME --modelo ...` com o site aberto vale na hora, e a caixa mostra isso quando você volta para a aba.
+- **Ela se atualiza** ao voltar para a aba (se você trocou a IA no terminal ou na página Chaves), ao trocar de aliado e
+  ao abrir uma conversa guardada.
+
 ## No site (página Chaves)
 
 O cartão **"Outras IAs (Claude, GPT, DeepSeek e mais)"** da página Chaves (`gemini-code chaves`) faz o mesmo que o

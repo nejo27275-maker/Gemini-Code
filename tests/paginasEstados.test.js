@@ -6,7 +6,7 @@
 //     o "Testar tudo" com os quatro resultados, um retângulo selecionado no Design, o xadrez depois de um lance e nas
 //     abas, a música com notas e nas abas, os modelos e um modelo aberto (com um nó escolhido) nas Automações, e o
 //     treino montado, rodando e o de futebol, (v0.99.0) a grade das figurinhas e uma reação numa resposta, (v0.100.0) as
-//     outras IAs com uma chave em uso e o "Trocar o modelo" aberto. Cada um num
+//     outras IAs com uma chave em uso e o "Trocar o modelo" aberto, e a escolha da IA no topo do chat. Cada um num
 //     navegador limpo (sem o que outro estado guardou);
 //   - o teclado está em tests/paginasTeclado.test.js (roda em paralelo).
 // O que estes testes acharam na 0.80.0: as notas do lance no xadrez ("Ótimo lance!" com 2,9:1), o "!" branco no âmbar
@@ -162,6 +162,21 @@ const ESTADOS = [
     await ses.js(clicar('#ias-ver-modelos'));
     await ses.esperar('/modelos na sua chave/.test(document.getElementById("ias-modelo-msg").textContent)');
     await ses.js(`document.getElementById('t-ias').scrollIntoView()`);
+  }],
+  // v0.100.0: a escolha da IA no topo do chat (a segunda linha do topo, com o aliado). A chave FICTÍCIA do Claude já vem
+  // do estado anterior (a config fica entre os estados); se este rodar sozinho, guarda e usa pela API da própria página.
+  ['/chat', 'a escolha da IA no topo', async (ses) => {
+    await ses.esperar('!document.getElementById("texto").disabled');
+    const falsa = ['sk', 'ant', 'api03', 'chaveficticiadeteste0123456789'].join('-');
+    await ses.js(`(async () => {
+      const h = { 'content-type': 'application/json', authorization: 'Bearer ' + sessionStorage.getItem('gc-token') };
+      const pedir = (rota, corpo) => fetch(rota, { method: 'POST', headers: h, body: JSON.stringify(corpo) }).then((r) => r.json());
+      const e = await pedir('/api/chaves/ias/estado', {});
+      if (!e.ias.find((x) => x.id === 'claude').chave) await pedir('/api/chaves/ias/guardar', { id: 'claude', chave: ${JSON.stringify(falsa)} });
+      if (!e.outra) await pedir('/api/chaves/ias/usar', { id: 'claude' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    })()`);
+    await ses.esperar('!document.getElementById("ia-caixa").hidden && !document.getElementById("escolhas-topo").hidden && document.getElementById("sel-ia").value === "claude"');
   }],
   ['/design', 'um retângulo selecionado', async (ses) => {
     await ses.tecla('r', 'KeyR', 82, { text: 'r' });

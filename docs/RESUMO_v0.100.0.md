@@ -20,6 +20,7 @@
 
 ## No site do celular
 
+- A caixa **"IA"** no topo do chat, ao lado do aliado (metade da largura cada, também no celular de 320 px): escolher o Claude, o GPT ou outra com chave muda quem responde, como o "Usar" da página Chaves. Fica travada durante uma resposta, e com um aliado de modelo próprio mostra só o modelo dele (é ele que responde). Escondida sem outra chave, no modo solo e na versão web.
 - O cartão "Outras IAs" da página Chaves: guardar a chave (conferida antes), usar, voltar, apagar, trocar o modelo e ver os modelos da chave. Nada muda durante uma resposta.
 - O "Testar tudo" ganhou a etapa "Outras IAs": confere cada chave sem pedir resposta nenhuma.
 

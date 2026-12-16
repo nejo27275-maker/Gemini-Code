@@ -79,13 +79,20 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
     abrir: (nome) => {
       if (!nome) return { nome: null, conversar: site.conversarComAgente({ aliado: null }), sugestoes: null };
       const agente = store.obter(nome);
-      return { nome: agente.name, conversar: site.conversarComAgente({ aliado: { store, agente } }), sugestoes: agente.starters };
+      // v0.100.0: `modelo` — o modelo próprio dele, se tiver (o chat do site diz que a escolha da IA não vale para ele)
+      return { nome: agente.name, conversar: site.conversarComAgente({ aliado: { store, agente } }), sugestoes: agente.starters, modelo: agente.model || '' };
+    },
+    // v0.100.0: o modelo dele AGORA. Cada mensagem relê o aliado (personalAgents.prepararTurno), então um "aliados editar
+    // NOME --modelo ..." com o site aberto vale na hora; removido ou estragado, null (a conversa segue com a versão aberta)
+    modeloDe: (nome) => {
+      try { const agente = store.carregar(nome); return agente ? (typeof agente.model === 'string' ? agente.model : '') : null; } catch { return null; }
     },
   };
   const s = site.criarServidorSite({
     conversar: site.conversarComAgente({ aliado }),
     log: (m) => saida.dim(m),
     aliado: aliado ? aliado.agente.name : null,
+    modeloDoAliado: aliado && typeof aliado.agente.model === 'string' ? aliado.agente.model : '', // v0.100.0
     sugestoes: aliado && Array.isArray(aliado.agente.starters) ? aliado.agente.starters : null, // v0.52.0
     aliados,
   });

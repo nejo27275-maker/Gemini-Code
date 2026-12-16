@@ -99,6 +99,68 @@ function quemResponde(cfg = {}) {
   return `automático: o modelo local nos pedidos simples e ${nomeDaNuvem(cfg)} nos pesados`;
 }
 
+/** O provedor de "ia usar voltar": o de antes da primeira IA da tabela (sem nada guardado, o automático). */
+function provedorDeAntes(cfg = {}) {
+  const guardado = cfg.providerAntesDaIa;
+  return typeof guardado === 'string' && PROVEDORES_DE_ANTES.includes(guardado) ? guardado : 'hybrid';
+}
+
+/**
+ * Quem responde agora, em poucas palavras (a escolha da IA no chat do site). No automático, o site manda o pedido para
+ * a nuvem quando ela tem chave (modeloDoSite, em src/site/servidor.js), então é ela que aparece.
+ */
+function rotuloCurto(cfg = {}) {
+  let solo = false;
+  try { solo = require('./solo').ativo(cfg); } catch { /* sem o modo solo */ }
+  if (solo) return 'code-ia (modo solo)';
+  const p = typeof cfg.provider === 'string' && cfg.provider ? cfg.provider : 'hybrid';
+  if (ias.existe(p)) return rotulo(ias.info(p));
+  if (p === 'gemini') return 'Gemini';
+  if (p === 'openai') return 'API compatível com a OpenAI';
+  if (p === 'ollama') return 'Ollama (local)';
+  if (p === 'llamacpp') return 'modelo local (llama.cpp)';
+  if (p === 'code-ia') return 'code-ia (local)';
+  const n = ias.nuvem(cfg);
+  const temNuvem = n.temChave || (n.provider === 'gemini' && Boolean(cfg.apiKeyLocked));
+  if (!temNuvem) return 'Automático (modelo local)';
+  return `Automático (${ias.existe(n.provider) ? ias.info(n.provider).nome : n.provider === 'openai' ? 'API OpenAI' : 'Gemini'})`;
+}
+
+/**
+ * O modelo próprio de um aliado (gemini-code aliados editar NOME --modelo ...), como o chat do site mostra: "o Gemini
+ * (gemini-3.6-pro)", "o Claude (Anthropic), modelo claude-haiku-5-5". Uma chave colada no lugar do modelo nunca aparece.
+ */
+function modeloDoAliadoParaMostrar(modelo, cfg = {}) {
+  const m = comoTexto(modelo).trim();
+  if (!m) return '';
+  const i = m.indexOf(':');
+  const pedacos = [m, m.replace(/^@/, ''), i > 0 ? m.slice(i + 1).trim() : ''];
+  if (pedacos.some((p) => p && ias.pareceChave(p, cfg))) return 'o modelo próprio dele';
+  return descreverModeloDaConversa(m, cfg);
+}
+
+/**
+ * A escolha da IA no chat do site: quem responde agora primeiro (`atual`), depois as outras IAs com chave (guardada ou
+ * da variável do ambiente) e, com uma delas respondendo, "Voltar ao de antes". O `valor` de cada uma é o que a rota
+ * /api/chaves/ias/usar aceita (o id, ou "voltar"); o de quem já responde fora da tabela é '' (nada a trocar). Sem outra
+ * IA com chave, a lista tem uma só e a página esconde a caixa; no modo solo, nenhuma. Com um aliado de modelo próprio
+ * aberto (`modeloDoAliado`), a escolha não vale para ele: a lista é só o modelo dele, marcada `fixa` (a página trava).
+ */
+function escolhasDoChat(cfg = {}, { modeloDoAliado = '' } = {}) {
+  let solo = false;
+  try { solo = require('./solo').ativo(cfg); } catch { /* sem o modo solo */ }
+  if (solo) return [];
+  const emUso = ias.iaEmUso(cfg);
+  const lista = [{ valor: emUso || '', rotulo: rotuloCurto(cfg), atual: true }];
+  for (const id of ias.IDS) {
+    if (id !== emUso && ias.chaveDe(id, cfg)) lista.push({ valor: id, rotulo: rotulo(ias.info(id)), atual: false });
+  }
+  if (emUso) lista.push({ valor: 'voltar', rotulo: `Voltar ao de antes: ${rotuloCurto({ ...cfg, provider: provedorDeAntes(cfg) })}`, atual: false });
+  const doAliado = modeloDoAliadoParaMostrar(modeloDoAliado, cfg);
+  if (lista.length > 1 && doAliado) return [{ valor: '', rotulo: `Modelo do aliado: ${doAliado}`, atual: true, fixa: true }];
+  return lista;
+}
+
 // os nomes de modelo que são, sem dúvida, de outra IA (para o "/model claude-opus-5-5" do chat apontar o /ia)
 const PREFIXOS_DE_MODELO = Object.freeze([
   ['claude-', 'claude'], ['gpt-', 'gpt'], ['chatgpt-', 'gpt'], ['deepseek-', 'deepseek'], ['grok-', 'xai'],
@@ -174,11 +236,7 @@ function planoDeUso(alvo, cfg = {}) {
   try { solo = require('./solo').ativo(cfg); } catch { /* sem o modo solo */ }
   if (solo) return { erro: 'solo' };
   const a = comoTexto(alvo).trim().toLowerCase();
-  if (a === 'voltar') {
-    const guardado = cfg.providerAntesDaIa;
-    const antes = typeof guardado === 'string' && PROVEDORES_DE_ANTES.includes(guardado) ? guardado : 'hybrid';
-    return { mudar: { provider: antes, providerAntesDaIa: undefined }, voltou: true };
-  }
+  if (a === 'voltar') return { mudar: { provider: provedorDeAntes(cfg), providerAntesDaIa: undefined }, voltou: true };
   if (PALAVRAS_GEMINI.includes(a) || PALAVRAS_AUTOMATICO.includes(a)) {
     return { mudar: { provider: PALAVRAS_GEMINI.includes(a) ? 'gemini' : 'hybrid', providerAntesDaIa: undefined } };
   }
@@ -486,4 +544,4 @@ async function executar(args, deps = {}) {
   return fim(1);
 }
 
-module.exports = { executar, planoDeUso, quemResponde, nomeDaNuvem, linhasDaLista, descreverModeloDaConversa, iaDoModelo, rotulo, AJUDA };
+module.exports = { executar, planoDeUso, quemResponde, rotuloCurto, escolhasDoChat, modeloDoAliadoParaMostrar, nomeDaNuvem, linhasDaLista, descreverModeloDaConversa, iaDoModelo, rotulo, AJUDA };

@@ -137,7 +137,8 @@ gemini-code ia testar          # confere as chaves sem gastar crédito
     um aviso; `gemini-code ia reserva off` desliga);
   - uma ferramenta cortada pela metade nunca roda.
 - **No chat:** `/ia claude` usa o Claude só naquela conversa, e `/ia auto` volta ao do config.
-- **No site:** o cartão "Outras IAs" da página Chaves guarda, usa, troca o modelo e apaga.
+- **No site:** a caixa "IA" no topo do chat escolhe quem responde (ao lado do aliado; trava durante uma resposta e com
+  um aliado de modelo próprio), e o cartão "Outras IAs" da página Chaves guarda, usa, troca o modelo e apaga.
 - **No "Testar tudo":** a etapa "Outras IAs" confere cada chave.
 - **Ainda não testado contra as APIs de verdade:** a rede onde a versão foi feita bloqueia esses endereços, e os testes
   usam servidores falsos que seguem a documentação oficial.

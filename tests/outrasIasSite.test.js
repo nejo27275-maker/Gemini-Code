@@ -282,6 +282,91 @@ test('site: usar e voltar fazem o mesmo que o "gemini-code ia usar"; nunca sem c
   }
 });
 
+test('site: a escolha da IA no topo do chat vem do servidor; com um aliado de modelo próprio aberto, só o modelo dele, travada', async (t) => {
+  // aliados de mentira: "revisor" tem modelo próprio, "simples" não, "colado" tem uma chave no lugar do modelo
+  const conversar = async (texto, o) => ({ texto: 'ok', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] });
+  const MODELOS = { revisor: 'gemini-3.6-pro', simples: '', colado: `claude:${FALSAS.claude}` };
+  const sumidos = new Set(); // removidos ou estragados depois de abertos: não dá para reler
+  let relerQuebra = false;
+  const aliados = {
+    listar: () => Object.keys(MODELOS).map((nome) => ({ nome, descricao: '' })),
+    abrir: (nome) => (nome ? { nome, conversar, sugestoes: null, modelo: MODELOS[nome] } : { nome: null, conversar, sugestoes: null }),
+    modeloDe: (nome) => {
+      if (relerQuebra) throw new Error('falhou ao reler');
+      return sumidos.has(nome) ? null : MODELOS[nome];
+    },
+  };
+  const api = await subir(t, { conversar, aliados });
+  const escolhas = async () => {
+    const r = await api('/api/chaves/ias/estado', {});
+    assert.equal(r.status, 200, r.bruto);
+    semChave(r.bruto, 'estado');
+    return { lista: r.j.escolhas.map((e) => `${e.atual ? '*' : ''}${e.valor}=${e.rotulo}${e.fixa ? ' [fixa]' : ''}`), aliado: r.j.aliadoComModelo };
+  };
+  assert.deepEqual(await escolhas(), { lista: ['*=Automático (modelo local)'], aliado: undefined }, 'sem outra IA com chave: nada a escolher');
+  config.saveConfig({ iaChaves: { claude: FALSAS.claude, gpt: FALSAS.gpt }, provider: 'gemini' });
+  const normal = ['*=Gemini', 'claude=Claude (Anthropic)', 'gpt=GPT (OpenAI)'];
+  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
+  // trocar pela caixa é o "usar" de sempre: a lista volta com a nova primeiro e o "Voltar ao de antes"
+  let r = await api('/api/chaves/ias/usar', { id: 'claude' });
+  assert.equal(r.status, 200, r.bruto);
+  assert.deepEqual(r.j.estado.escolhas.map((e) => e.valor), ['claude', 'gpt', 'voltar']);
+  assert.equal(r.j.estado.escolhas.at(-1).rotulo, 'Voltar ao de antes: Gemini');
+  r = await api('/api/chaves/ias/usar', { id: 'voltar' });
+  assert.equal(r.status, 200, r.bruto);
+  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
+  // o aliado com modelo próprio: a escolha não vale para ele
+  assert.equal((await api('/api/aliado', { nome: 'revisor' })).status, 200);
+  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o Gemini (gemini-3.6-pro) [fixa]'], aliado: 'revisor' });
+  // uma conversa com ele fica guardada (para abrir de novo depois)
+  assert.equal((await api('/api/conversa', { texto: 'oi revisor' })).status, 200);
+  // o aliado sem modelo próprio e o agente geral: a escolha de sempre
+  assert.equal((await api('/api/aliado', { nome: 'simples' })).status, 200);
+  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
+  assert.equal((await api('/api/aliado', { nome: null })).status, 200);
+  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
+  // abrir pela lista a conversa com o aliado de modelo próprio trava a caixa de novo
+  const lista = await api('/api/conversas/lista', {});
+  const doRevisor = (lista.j.conversas || []).find((c) => c.aliado === 'revisor');
+  assert.ok(doRevisor, lista.bruto);
+  assert.equal((await api('/api/conversas/abrir', { id: doRevisor.id })).status, 200);
+  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o Gemini (gemini-3.6-pro) [fixa]'], aliado: 'revisor' });
+  // uma chave colada no lugar do modelo do aliado nunca vai para a página
+  assert.equal((await api('/api/aliado', { nome: 'colado' })).status, 200);
+  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o modelo próprio dele [fixa]'], aliado: 'colado' });
+  // cada mensagem relê o aliado (um "aliados editar" com o site aberto vale na hora): a caixa relê também
+  const doRevisorAberto = ['*=Modelo do aliado: o Gemini (gemini-3.6-pro) [fixa]'];
+  assert.equal((await api('/api/aliado', { nome: 'revisor' })).status, 200);
+  MODELOS.revisor = '';
+  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined }, 'o modelo próprio saiu: a escolha volta a valer para ele');
+  MODELOS.revisor = '@claude';
+  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o Claude (Anthropic), modelo claude-opus-5-5 [fixa]'], aliado: 'revisor' });
+  // removido ou estragado depois de aberto (sem como reler): a conversa segue com a versão aberta, e a caixa também
+  sumidos.add('revisor');
+  assert.deepEqual(await escolhas(), { lista: doRevisorAberto, aliado: 'revisor' });
+  sumidos.clear();
+  relerQuebra = true;
+  assert.deepEqual(await escolhas(), { lista: doRevisorAberto, aliado: 'revisor' }, 'reler falhou: o de quando ele foi aberto');
+  relerQuebra = false;
+  // o aliado aberto sem modelo que ganha um trava; sumido depois, volta ao de quando abriu (sem modelo: destrava)
+  assert.equal((await api('/api/aliado', { nome: 'simples' })).status, 200);
+  MODELOS.simples = 'gpt:gpt-5.2';
+  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o GPT (OpenAI), modelo gpt-5.2 [fixa]'], aliado: 'simples' }, 'ganhou um modelo próprio: trava');
+  sumidos.add('simples');
+  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
+});
+
+test('site: o aliado do começo (gemini-code site --aliado NOME) com modelo próprio também trava a escolha da IA', async (t) => {
+  config.saveConfig({ iaChaves: { claude: FALSAS.claude } });
+  const api = await subir(t, { aliado: 'revisor', modeloDoAliado: 'claude:claude-haiku-5-5' });
+  const r = await api('/api/chaves/ias/estado', {});
+  assert.equal(r.status, 200, r.bruto);
+  assert.deepEqual(r.j.escolhas, [{ valor: '', rotulo: 'Modelo do aliado: o Claude (Anthropic), modelo claude-haiku-5-5', atual: true, fixa: true }]);
+  assert.equal(r.j.aliadoComModelo, 'revisor');
+  // o agora (o cartão da página Chaves) continua dizendo quem responde pelo config
+  assert.match(r.j.agora, /^o modelo local|^automático/);
+});
+
 test('site: apagar só a chave guardada (a do ambiente fica onde está) e avisa quando ela respondia', async (t) => {
   const api = await subir(t);
   let r = await api('/api/chaves/ias/apagar', { id: 'claude' });

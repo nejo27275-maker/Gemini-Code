@@ -137,3 +137,104 @@ test('a página Chaves no navegador: Outras IAs guarda a chave conferida (o camp
   assert.equal(await js(nav, 'document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+test('o chat no navegador: a caixa "IA" no topo troca quem responde, nunca durante uma resposta, mostra o erro do servidor e trava com um aliado de modelo próprio', { skip: pular, timeout: 120000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const GPT = ['sk', 'proj', parte].join('-');
+  config.saveConfig({ iaChaves: undefined, iaModelos: undefined, provider: undefined, providerAntesDaIa: undefined, hybridCloud: undefined });
+  let segurar = false;
+  let soltar = null;
+  const conversar = async (texto, o) => {
+    if (segurar) await new Promise((r) => { soltar = r; });
+    return { texto: 'ok', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] };
+  };
+  // um aliado com modelo próprio ("revisor") e um sem ("simples")
+  const MODELOS = { revisor: 'gemini-3.6-pro', simples: '' };
+  const aliados = {
+    listar: () => Object.keys(MODELOS).map((nome) => ({ nome, descricao: '' })),
+    abrir: (nome) => (nome ? { nome, conversar, sugestoes: null, modelo: MODELOS[nome] } : { nome: null, conversar, sugestoes: null }),
+  };
+  const s = site.criarServidorSite({ conversar, aliados, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, filtroPalavroesLigado: () => false });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const nav = await abrir(s.endereco('/chat'));
+  t.after(() => nav.fechar());
+  const leuAsIas = 'performance.getEntriesByType("resource").some((e) => e.name.endsWith("/api/chaves/ias/estado"))';
+  const opcoes = () => js(nav, '[...document.getElementById("sel-ia").options].map((o) => `${o.selected ? "*" : ""}${o.value}=${o.textContent}`)');
+  const escolher = (valor) => js(nav, `{ const q = document.getElementById("sel-ia"); q.value = ${JSON.stringify(valor)}; q.dispatchEvent(new Event("change")); }`);
+  const status = () => js(nav, 'document.getElementById("status").textContent');
+
+  // sem outra IA com chave: nada a escolher, a caixa fica escondida
+  await esperar(nav, `!document.getElementById("aliado-caixa").hidden && ${leuAsIas}`);
+  assert.equal(await js(nav, 'document.getElementById("ia-caixa").hidden'), true);
+
+  // com as chaves (guardadas pela página Chaves): a caixa aparece com quem responde primeiro
+  config.saveConfig({ iaChaves: { claude: BOA, gpt: GPT } });
+  // recarregar de verdade (o mesmo endereço com outro "#" nem recarrega); a chave do site volta do localStorage
+  await nav.enviar('Page.reload', { ignoreCache: true });
+  await esperar(nav, '!document.getElementById("ia-caixa").hidden');
+  assert.deepEqual(await opcoes(), ['*=Automático (modelo local)', 'claude=Claude (Anthropic)', 'gpt=GPT (OpenAI)']);
+  assert.equal(await js(nav, 'document.getElementById("sel-ia").getAttribute("aria-label")'), 'Qual IA responde');
+  assert.match(await js(nav, 'document.getElementById("sel-ia").title'), /^Agora responde: o modelo local/);
+  assert.equal(await js(nav, 'document.getElementById("sel-ia").disabled'), false);
+
+  // trocar para o Claude: o config muda (vale para o site e o terminal) e a página diz quem responde
+  await escolher('claude');
+  await esperar(nav, 'document.getElementById("status").textContent === "Agora responde o Claude (Anthropic), modelo claude-opus-5-5."');
+  assert.deepEqual(await opcoes(), ['*claude=Claude (Anthropic)', 'gpt=GPT (OpenAI)', 'voltar=Voltar ao de antes: Automático (modelo local)']);
+  assert.equal(config.loadConfig().provider, 'claude');
+  assert.equal(config.loadConfig().providerAntesDaIa, 'hybrid');
+
+  // durante uma resposta: a caixa fica desativada, e uma troca forçada volta atrás com o aviso
+  segurar = true;
+  await js(nav, 'document.getElementById("texto").value = "oi"; document.getElementById("form").requestSubmit()');
+  for (let i = 0; i < 100 && !soltar; i++) await new Promise((r) => setTimeout(r, 30));
+  assert.ok(soltar, 'a resposta começou');
+  await esperar(nav, 'document.getElementById("sel-ia").disabled === true');
+  await escolher('gpt');
+  assert.equal(await status(), 'Espere a resposta terminar para trocar de IA.');
+  assert.equal(await js(nav, 'document.getElementById("sel-ia").value'), 'claude');
+  assert.equal(config.loadConfig().provider, 'claude');
+  segurar = false;
+  soltar();
+  await esperar(nav, '!document.getElementById("app").dataset.ocupado && document.getElementById("sel-ia").disabled === false');
+
+  // o servidor recusa (a chave do GPT saiu em outro lugar): a página mostra o motivo e a caixa volta
+  config.saveConfig({ iaChaves: { claude: BOA } });
+  await escolher('gpt');
+  await esperar(nav, '[...document.querySelectorAll("#mensagens .msg-aviso")].some((li) => li.textContent === "falta a chave do GPT: guarde a chave primeiro")');
+  assert.equal(await js(nav, 'document.getElementById("sel-ia").value'), 'claude');
+  assert.equal(config.loadConfig().provider, 'claude');
+  config.saveConfig({ iaChaves: { claude: BOA, gpt: GPT } });
+
+  // Voltar ao de antes: o automático de novo
+  await escolher('voltar');
+  await esperar(nav, '/^Agora responde o modelo local/.test(document.getElementById("status").textContent)');
+  assert.deepEqual((await opcoes())[0], '*=Automático (modelo local)');
+  assert.equal(config.loadConfig().provider, 'hybrid');
+
+  // o aliado de modelo próprio: a escolha não vale para ele, então a caixa mostra o modelo dele, travada, e diz por quê
+  await js(nav, '{ const q = document.getElementById("sel-aliado"); q.value = "revisor"; q.dispatchEvent(new Event("change")); }');
+  await esperar(nav, 'document.getElementById("sel-ia").disabled === true && document.getElementById("sel-ia").options.length === 1');
+  assert.deepEqual(await opcoes(), ['*=Modelo do aliado: o Gemini (gemini-3.6-pro)']);
+  assert.equal(await js(nav, 'document.getElementById("sel-ia").title'), 'O aliado "revisor" responde com o modelo dele. A escolha da IA vale para o agente geral e para os aliados sem modelo próprio.');
+  // depois de uma resposta, continua travada (o fim da resposta não destrava)
+  await js(nav, 'document.getElementById("texto").value = "revise isto"; document.getElementById("form").requestSubmit()');
+  await esperar(nav, '!document.getElementById("app").dataset.ocupado && document.querySelectorAll("#mensagens .msg-agente").length >= 1');
+  assert.equal(await js(nav, 'document.getElementById("sel-ia").disabled'), true);
+  // o aliado sem modelo próprio: a escolha de sempre
+  await js(nav, '{ const q = document.getElementById("sel-aliado"); q.value = "simples"; q.dispatchEvent(new Event("change")); }');
+  await esperar(nav, 'document.getElementById("sel-ia").disabled === false && document.getElementById("sel-ia").options.length === 3');
+  assert.deepEqual(await opcoes(), ['*=Automático (modelo local)', 'claude=Claude (Anthropic)', 'gpt=GPT (OpenAI)']);
+
+  // a IA trocada fora desta aba (o terminal): ao voltar para a aba, a caixa lê de novo
+  config.saveConfig({ provider: 'gpt', providerAntesDaIa: 'hybrid' });
+  await js(nav, 'document.dispatchEvent(new Event("visibilitychange"))');
+  await esperar(nav, 'document.getElementById("sel-ia").value === "gpt"');
+  assert.deepEqual(await opcoes(), ['*gpt=GPT (OpenAI)', 'claude=Claude (Anthropic)', 'voltar=Voltar ao de antes: Automático (modelo local)']);
+
+  // nenhuma chave em lugar nenhum da página, nada passa da largura do celular, nenhum erro
+  assert.ok(await semChaveNaPagina(nav));
+  assert.equal(await js(nav, 'document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});

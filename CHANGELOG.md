@@ -52,6 +52,18 @@ vez, rode `gemini-code ia testar` (não gasta crédito) e `gemini-code ia testar
   - guardar (conferida antes), usar, voltar, apagar, trocar o modelo e ver os modelos da chave;
   - nada muda durante uma resposta (409), com limite de tentativas;
   - a chave nunca volta numa resposta, num erro ou no log.
+- **Escolher a IA direto no chat do site:** a caixa "IA" fica na segunda linha do topo, ao lado do aliado (cada uma com
+  metade da largura; no celular de 320 px as duas cabem lado a lado).
+  - Mostra quem responde agora, as IAs com chave e "Voltar ao de antes". Escolher faz o mesmo que "Usar" na página
+    Chaves, e a página manda só o id da IA.
+  - Fica travada durante uma resposta (e o servidor recusa com 409). Um erro do servidor aparece e volta a escolha de
+    antes.
+  - **Com um aliado de modelo próprio,** a caixa mostra só "Modelo do aliado: ..." e trava, porque é ele que responde.
+    Um modelo que parece chave aparece só como "o modelo próprio dele". A caixa relê o aliado como cada mensagem
+    relê: um `aliados editar NOME --modelo ...` com o site aberto aparece nela.
+  - Se atualiza ao voltar para a aba, ao trocar de aliado e ao abrir uma conversa. Fica escondida sem outra chave, no
+    modo solo e na versão web.
+  - A caixa do aliado também ganhou a altura mínima de 26 px (o alvo de toque de 24 px).
 - **"Testar tudo" e `gemini-code testar`:** a etapa "Outras IAs" confere cada chave sem gastar (a lista de modelos; o
   OpenRouter em `GET /key`) e o modelo de cada uma.
   - Ela marca qual responde agora ou é a nuvem do automático, e diz o que fazer em cada problema.

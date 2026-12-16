@@ -17,6 +17,8 @@ vez**: abra o endereço completo e não compartilhe.
 - **No topo:**
   - **com quem você conversa:** o agente geral ou um dos seus aliados (o treinador, o central...). Cada aliado tem as
     ferramentas, a memória e as instruções dele, e trocar começa uma conversa nova;
+  - **IA** (v0.100.0, ao lado do aliado): qual IA responde, quando você guardou a chave de outra (Claude, GPT,
+    DeepSeek...). Trava durante uma resposta e com um aliado de modelo próprio. Veja `docs/IAS.md`;
   - **Modo voz:** abre a esfera, para conversar sem as mãos, com a mesma conversa. Na esfera, o botão **Chat** volta;
   - **Até terminar** e **Nova conversa**.
 - **Na lista do lado** (as conversas guardadas), os atalhos das outras páginas: Meu dia, Chaves, Design, Xadrez, Estudo,

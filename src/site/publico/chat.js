@@ -43,6 +43,12 @@
   const elModoVoz = $('btn-modo-voz');
   const elAliadoCaixa = $('aliado-caixa');
   const elSelAliado = $('sel-aliado');
+  const elIaCaixa = $('ia-caixa'); // v0.100.0: qual IA responde
+  const elSelIa = $('sel-ia');
+  const elEscolhasTopo = $('escolhas-topo'); // a segunda linha do topo, com as duas escolhas
+  let iaFixa = false; // o aliado aberto tem modelo próprio: a escolha da IA não vale para ele
+  /** A segunda linha do topo só aparece com alguma das duas escolhas (sem elas, o topo fica de uma linha só). */
+  const ajustarEscolhas = () => { elEscolhasTopo.hidden = elAliadoCaixa.hidden && elIaCaixa.hidden; };
   // as sugestões da página (voltam quando a conversa é com o agente geral); na versão web, as que não usam o celular
   const SUGESTOES_WEB = [
     'O que você consegue fazer?',
@@ -472,6 +478,7 @@
     elConselho.disabled = sim || encerrada;
     if (botaoDeNovo) botaoDeNovo.disabled = sim || encerrada;
     elSelAliado.disabled = sim; // trocar de aliado no meio de uma resposta, não
+    elSelIa.disabled = sim || iaFixa; // nem de IA (v0.100.0)
   }
 
   // v0.74.0: a IA encerrou esta conversa (foi ofendida): a caixa trava, e só uma conversa nova continua
@@ -1517,6 +1524,7 @@
     }));
     elSelAliado.value = aliadoAtual || '';
     elAliadoCaixa.hidden = false;
+    ajustarEscolhas();
     elSubtitulo.hidden = true;
   }
   elSelAliado.addEventListener('change', async () => {
@@ -1537,8 +1545,73 @@
     atualizarTitulo();
     carregarConversas();
     trocarSugestoes(d.sugestoes && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
+    carregarIas(); // v0.100.0: o aliado novo pode ter modelo próprio
     anunciar(aliadoAtual ? `Agora você conversa com o aliado "${aliadoAtual}".` : 'Agora você conversa com o agente geral.');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
+  });
+
+  // v0.100.0: qual IA responde, escolhida aqui mesmo (as mesmas rotas do cartão "Outras IAs" da página Chaves: só ids da
+  // tabela ou "voltar", e nada muda durante uma resposta). Na versão web não existe (lá só o Gemini responde), e sem
+  // outra IA com chave a caixa fica escondida. A troca vale para o site e para o terminal (é o config), e a conversa
+  // continua: o histórico vai junto para a outra IA. Com um aliado de modelo próprio aberto, a escolha não vale para
+  // ele: a caixa mostra o modelo dele, travada, e diz por quê (nunca uma IA que não é a que responde).
+  let iaAtual = '';
+  function montarIas(estado) {
+    const escolhas = (estado && Array.isArray(estado.escolhas) ? estado.escolhas : [])
+      .filter((e) => e && typeof e.valor === 'string' && typeof e.rotulo === 'string' && e.rotulo).slice(0, 12);
+    const fixa = escolhas.length === 1 && escolhas[0].fixa === true;
+    iaFixa = fixa;
+    if (escolhas.length < 2 && !fixa) { elIaCaixa.hidden = true; ajustarEscolhas(); return; }
+    elSelIa.replaceChildren(...escolhas.map((e) => {
+      const op = criar('option', '', e.rotulo);
+      op.value = e.valor;
+      return op;
+    }));
+    iaAtual = (escolhas.find((e) => e.atual === true) || escolhas[0]).valor;
+    elSelIa.value = iaAtual;
+    elSelIa.disabled = fixa || ocupado;
+    const aliado = typeof estado.aliadoComModelo === 'string' ? estado.aliadoComModelo : '';
+    const dica = fixa
+      ? `${aliado ? `O aliado "${aliado}"` : 'Este aliado'} responde com o modelo dele. A escolha da IA vale para o agente geral e para os aliados sem modelo próprio.`
+      : (typeof estado.agora === 'string' && estado.agora ? `Agora responde: ${estado.agora}` : '');
+    elIaCaixa.title = dica;
+    elSelIa.title = dica; // a descrição para o leitor de tela (o nome é o aria-label)
+    elIaCaixa.hidden = false;
+    ajustarEscolhas();
+  }
+  let trocandoIa = false; // uma troca por vez (duas respostas fora de ordem deixariam a caixa com a IA errada)
+  let vezIa = 0; // a resposta de uma leitura antiga nunca passa por cima de uma troca mais nova
+  async function carregarIas() {
+    if (WEB || !token || trocandoIa) return;
+    const minha = ++vezIa;
+    try {
+      const r = await api('/api/chaves/ias/estado', {});
+      if (!r.ok) return;
+      const d = await r.json();
+      if (minha === vezIa) montarIas(d);
+    } catch { /* sem conexão: a escolha fica como estava */ }
+  }
+  // a IA pode ter mudado fora desta aba (a página Chaves, o "gemini-code ia usar" ou o /ia do terminal): ao voltar para
+  // ela, a caixa lê de novo quem responde (uma chamada local, sem custo)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') carregarIas(); });
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted) carregarIas(); });
+  elSelIa.addEventListener('change', async () => {
+    const valor = elSelIa.value;
+    const voltar = () => { elSelIa.value = iaAtual; };
+    if (valor === iaAtual) return;
+    if (trocandoIa) { voltar(); return; }
+    if (ocupado) { anunciar('Espere a resposta terminar para trocar de IA.'); voltar(); return; }
+    let d;
+    trocandoIa = true;
+    vezIa += 1; // uma leitura que ainda não voltou fica velha
+    try {
+      const r = await api('/api/chaves/ias/usar', { id: valor });
+      d = await r.json().catch(() => ({}));
+      if (!r.ok) { aviso(d.erro || 'Não consegui trocar de IA agora.'); voltar(); return; }
+    } catch { aviso('Sem conexão com o agente.'); voltar(); return; } finally { trocandoIa = false; }
+    montarIas(d.estado);
+    const agora = d.estado && typeof d.estado.agora === 'string' ? d.estado.agora : '';
+    anunciar(agora ? `Agora responde ${agora}.` : 'Troquei a IA.');
   });
 
   /** v0.52.0: as sugestões do aliado no lugar das da página (como texto, cada uma um botão). */
@@ -1977,6 +2050,7 @@
     limparTela();
     if (!elAliadoCaixa.hidden) { aliadoAtual = d.aliado || null; elSelAliado.value = aliadoAtual || ''; }
     trocarSugestoes(Array.isArray(d.sugestoes) && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
+    carregarIas(); // v0.100.0: a conversa pode ser com um aliado de modelo próprio
     await carregar({ substituir: true });
     if (d.aviso) aviso(d.aviso);
     if (noCelular()) alternarLateral(false);
@@ -2036,6 +2110,6 @@
 
   marcarOcupado(false);
   const pronto = carregar().catch(() => {});
-  pronto.then(() => carregarConversas());
+  pronto.then(() => { carregarConversas(); carregarIas(); });
   if (ponteiroFino) elTexto.focus();
 })();

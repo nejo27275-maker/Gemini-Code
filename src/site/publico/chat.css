@@ -131,8 +131,10 @@ svg { display: block; }
 @media (prefers-reduced-motion: reduce) { .lateral { transition: none; } }
 
 /* ---- topo ---- */
+/* v0.100.0: em grade — o nome e os botões na primeira linha (o nome encolhe, os botões não), e as escolhas do aliado
+   e da IA numa segunda linha com a largura toda, quando aparecem */
 .topo {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; row-gap: 6px;
   padding: max(10px, env(safe-area-inset-top)) 16px 10px;
   background: var(--superficie); border-bottom: 1px solid var(--borda);
 }
@@ -441,9 +443,17 @@ svg { display: block; }
 .identidade-textos { min-width: 0; }
 .aliado-caixa { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--texto-2); }
 .aliado-caixa[hidden] { display: none; }
+/* v0.100.0: o aliado e a IA lado a lado na segunda linha do topo, metade para cada (o nome longo termina em "…"; no
+   computador, cada um até 320 px) */
+.escolhas-topo { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; min-width: 0; }
+.escolhas-topo[hidden] { display: none; }
+.escolhas-topo > .aliado-caixa { flex: 1 1 0; min-width: 0; max-width: 320px; }
+.escolhas-topo .sel-aliado { flex: 1 1 auto; max-width: none; }
+.sel-aliado:disabled { border-style: dashed; cursor: not-allowed; }
 .sel-aliado {
   min-width: 0; max-width: 46vw; border: 1px solid var(--borda); border-radius: 8px; padding: 1px 6px; font-size: 12px;
   background: var(--superficie); color: var(--texto); text-overflow: ellipsis;
+  min-height: 26px; /* v0.100.0: um alvo de toque de 24 px ou mais (a escolha do aliado e a da IA) */
 }
 .sel-aliado:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
 a.botao-sec { color: inherit; text-decoration: none; }

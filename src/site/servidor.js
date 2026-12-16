@@ -740,6 +740,8 @@ function criarServidorSite({
   prazoSegredoMs = PRAZO_SEGREDO_MS,
   log = () => {},
   aliado = null,
+  // v0.100.0: o modelo próprio do aliado do começo (gemini-code aliados ... --modelo): a escolha da IA no chat não vale para ele
+  modeloDoAliado = '',
   pasta = process.cwd(),
   maxEnvio = MAX_ENVIO,
   ligarFerramenta = (nome) => require('../tools').ligarNaSessao(nome),
@@ -781,8 +783,10 @@ function criarServidorSite({
   const limparSugestoes = (lista) => (Array.isArray(lista) ? lista : [])
     .map((s) => semControlesInvisiveis(String(s)).replace(/\s+/g, ' ').trim().slice(0, 160)).filter(Boolean).slice(0, 4);
   const limparNome = (n) => (n ? semControlesInvisiveis(String(n)).slice(0, 80) : null);
+  // v0.100.0: o modelo próprio do aliado (texto guardado pela pessoa; só para dizer na página quem responde)
+  const limparModelo = (m) => (typeof m === 'string' ? semControlesInvisiveis(m).replace(/\s+/g, '').slice(0, 200) : '');
   // v0.53.0: com quem a página conversa agora (troca pela página com /api/aliado, se o servidor receber `aliados`)
-  let atual = { nome: limparNome(aliado), conversar, sugestoes: limparSugestoes(sugestoes) };
+  let atual = { nome: limparNome(aliado), conversar, sugestoes: limparSugestoes(sugestoes), modelo: aliado ? limparModelo(modeloDoAliado) : '' };
   function listaDeAliados() {
     if (!aliados) return null;
     try {
@@ -1191,7 +1195,7 @@ function criarServidorSite({
       if (nome && !(listaDeAliados() || []).some((a) => a.nome === nome)) { aviso = `o aliado "${nome}" não existe mais: a conversa continua com o agente geral`; nome = null; }
       let novo;
       try { novo = aliados.abrir(nome); } catch (e) { return json(res, 400, { erro: `não deu para abrir o aliado: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
-      atual = { nome: limparNome(novo.nome), conversar: novo.conversar, sugestoes: limparSugestoes(novo.sugestoes) };
+      atual = { nome: limparNome(novo.nome), conversar: novo.conversar, sugestoes: limparSugestoes(novo.sugestoes), modelo: novo.nome ? limparModelo(novo.modelo) : '' };
     }
     historico = c.historico;
     midias.clear();
@@ -1755,7 +1759,7 @@ function criarServidorSite({
     let novo;
     try { novo = aliados.abrir(pedido); } catch (e) { return json(res, 400, { erro: `não deu para abrir o aliado: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
     if (!novo || typeof novo.conversar !== 'function') return json(res, 400, { erro: 'não deu para abrir o aliado' });
-    atual = { nome: limparNome(novo.nome), conversar: novo.conversar, sugestoes: limparSugestoes(novo.sugestoes) };
+    atual = { nome: limparNome(novo.nome), conversar: novo.conversar, sugestoes: limparSugestoes(novo.sugestoes), modelo: novo.nome ? limparModelo(novo.modelo) : '' };
     historico = [];
     turnos = [];
     midias.clear();
@@ -2056,6 +2060,7 @@ function criarServidorSite({
     const lado = ias.nuvem(cfg);
     const hibrido = (cfg.provider || 'hybrid') === 'hybrid';
     const escolhidos = cfg.iaModelos && typeof cfg.iaModelos === 'object' && !Array.isArray(cfg.iaModelos) ? cfg.iaModelos : {};
+    const doAliado = modeloDoAliadoAgora();
     return {
       ias: ias.IDS.map((id) => {
         const ia = ias.IAS[id];
@@ -2072,7 +2077,27 @@ function criarServidorSite({
       agora: textoIa(require('../iaCommands').quemResponde(cfg)),
       solo: require('../solo').ativo(cfg),
       outra: Boolean(emUso), // uma IA da tabela responde agora: a página oferece "Voltar"
+      // a escolha da IA no topo do chat: quem responde agora primeiro, as outras com chave e o "Voltar ao de antes"; com
+      // um aliado de modelo próprio aberto, só o modelo dele (`fixa`: a página trava a caixa e diz por quê)
+      escolhas: require('../iaCommands').escolhasDoChat(cfg, { modeloDoAliado: doAliado })
+        .map((e) => ({ valor: e.valor, rotulo: textoIa(e.rotulo, 120), atual: e.atual, ...(e.fixa ? { fixa: true } : {}) })),
+      ...(atual.nome && doAliado ? { aliadoComModelo: atual.nome } : {}),
     };
+  }
+  /**
+   * v0.100.0: o modelo próprio do aliado aberto, como a próxima mensagem vai usar: cada mensagem relê o aliado
+   * (personalAgents.prepararTurno), então vale o de agora (`aliados.modeloDe`); sem como reler (removido, estragado, ou
+   * um servidor sem `aliados`), o de quando ele foi aberto, que é o que a conversa continua usando.
+   */
+  function modeloDoAliadoAgora() {
+    if (!atual.nome) return '';
+    if (aliados && typeof aliados.modeloDe === 'function') {
+      try {
+        const m = aliados.modeloDe(atual.nome);
+        if (typeof m === 'string') return limparModelo(m);
+      } catch { /* fica o de quando abriu */ }
+    }
+    return atual.modelo;
   }
   async function rotaIas(res, rota, corpo) {
     const ias = require('../ias');
