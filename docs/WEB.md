@@ -76,6 +76,9 @@ vê a chave de ninguém.
     uma tradução importada; ficou para depois.
   - **Os anexos:** a foto e o vídeo são editados por programas do aparelho (ffmpeg, ImageMagick), que não existem no
     navegador.
+  - **As outras IAs (v0.100.0):** o Claude, o GPT, o DeepSeek, o OpenRouter, o Groq, a Mistral e o Grok funcionam
+    no terminal e no site do celular (`docs/IAS.md`). Aqui, a CSP só deixa falar com o Google, e cada página
+    conversa só com o Gemini.
 - **O modo voz e o "até terminar"** eram só do celular até a v0.96.0; desde a v0.99.0 funcionam aqui também.
 - **Sem internet** (o service worker guarda as páginas e os scripts): os cartões, o quiz, o foco, o xadrez contra o
   motor, o estúdio, o treino e o design abrem e funcionam. Só a IA precisa da internet.
@@ -277,6 +280,9 @@ Também pelo link "Chaves" na lista do chat e na página "Meu dia".
 - A chave secreta do Google nunca volta numa resposta nem vai para o log.
 - **Outras chaves (v0.75.0):** a string do MongoDB, as chaves de APIs e as senhas de banco vão para o cofre de
   segredos (cifrado), e a IA usa sem ver. Veja `docs/SEGREDOS.md`.
+- **Outras IAs (v0.100.0):** a chave do Claude, do GPT, do DeepSeek, do OpenRouter, do Groq, da Mistral ou do Grok.
+  O site confere a chave antes de guardar (pela lista de modelos, sem gastar crédito); uma recusada não fica. No
+  mesmo cartão: qual IA responde ("Usar", "Voltar ao de antes") e o modelo de cada uma. Veja `docs/IAS.md`.
 
 ## 4. O modo Ultra no Termux
 
@@ -325,6 +331,7 @@ gemini-code testar --cidade Recife --json
 | Chave do Gemini | a lista de modelos que a chave enxerga. |
 | Modelo de sempre | uma resposta curtinha ("ok") com o `model` da configuração. |
 | Modo Ultra | o nome do modelo; com `--ultra`, uma resposta curtinha com ele (sem cota é só aviso). |
+| Outras IAs (v0.100.0) | cada chave guardada (ou de uma variável do ambiente) e a IA que a conversa usa, pela lista de modelos do endereço oficial (no OpenRouter, `GET /key`): não gasta crédito e nunca pede resposta. Sem nenhuma chave, a linha diz que é opcional. Veja `docs/IAS.md`. |
 | Google | uma leitura pequena de cada serviço conectado (os não lidos, as agendas, as listas de tarefas, um arquivo). |
 | Previsão do tempo | a previsão de uma capital (`api.open-meteo.com`). |
 | Termux:API | o app responde? (só no celular) |

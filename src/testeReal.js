@@ -4,6 +4,8 @@
 //   - a internet (o teste do próprio Android, generate_204: também acha o Wi-Fi que pede login);
 //   - a chave do Gemini (a lista de modelos), o modelo de sempre (uma resposta curtinha; sem `gerar`, só a lista) e o
 //     modo Ultra (o nome; com `ultra`, uma resposta curtinha com ele, para ver se a chave tem cota);
+//   - (v0.100.0) as outras IAs (o Claude, o GPT, o DeepSeek...): cada chave conferida sem gastar crédito (a lista de
+//     modelos; o OpenRouter em GET /key) e o modelo de cada uma; nunca uma resposta pedida (cada empresa cobra);
 //   - o Google (uma leitura pequena de cada serviço conectado) e a previsão do tempo (uma capital);
 //   - o app Termux:API, a notificação (só com `notificar` manda uma de teste), o serviço de rotinas, o ffmpeg e o
 //     ImageMagick;
@@ -27,8 +29,10 @@ const SERVICOS_GOOGLE = Object.freeze(['gmail', 'agenda', 'tarefas', 'drive']);
 const DICA_SEM_CHAVE = 'pegue uma grátis em aistudio.google.com/apikey e guarde com: gemini-code config set-key (ou na página Chaves do site)';
 const DICA_CHAVE = 'confira em aistudio.google.com/apikey e guarde de novo com: gemini-code config set-key (ou na página Chaves do site)';
 
-// nada com cara de chave do Google (AIza... ou, v0.84.0, AQ....), de token de acesso (ya29....) ou de "Bearer ..." sai num texto
-const semSegredos = (t) => String(t).replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave]').replace(/AQ\.[0-9A-Za-z_-]{6,}(?:\.[0-9A-Za-z_-]+)*/g, '[chave]').replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]').replace(/Bearer\s+\S+/gi, 'Bearer [token]');
+// nada com cara de chave do Google (AIza... ou, v0.84.0, AQ....), de token de acesso (ya29....) ou de "Bearer ..." sai num
+// texto; v0.100.0: nem com cara de chave das outras IAs (sk-ant-..., sk-proj-..., sk-or-..., sk-..., gsk_..., xai-...)
+const semSegredos = (t) => String(t).replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave]').replace(/AQ\.[0-9A-Za-z_-]{6,}(?:\.[0-9A-Za-z_-]+)*/g, '[chave]')
+  .replace(/(?:\bsk-|\bgsk_|\bxai-)[0-9A-Za-z_-]{16,}/g, '[chave]').replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]').replace(/Bearer\s+\S+/gi, 'Bearer [token]');
 /** Uma linha, sem controles nem invisíveis, sem segredos, cortada. */
 const limpo = (t, max = 300) => semSegredos(linha(t, max * 2)).slice(0, max);
 const resultado = (estado, nome, texto, dica = '') => ({
@@ -40,8 +44,8 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 /** O gemini-code usa o Gemini nesta config? (sem chave, faltar a chave só importa nesse caso) */
 function usaGemini(cfg) {
   try { if (require('./solo').ativo(cfg)) return false; } catch { /* sem o modo solo */ }
-  const p = (cfg && cfg.provider) || 'hybrid';
-  return p === 'gemini' || (p === 'hybrid' && cfg.hybridCloud !== 'openai');
+  // v0.100.0: o mesmo critério do site (src/ias.js dependeDoGemini)
+  return require('./ias').dependeDoGemini(cfg || {});
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +189,101 @@ async function testarGemini(d, cfg, o, anotar) {
     } else if (g.erro) anotar(resultado(g.erro.estado, 'Modo Ultra', comNome(ultra, g.erro.texto), g.erro.dica));
     else anotar(resultado(g.texto ? 'ok' : 'aviso', 'Modo Ultra', g.texto ? `${ultra} respondeu em ${segundos(g.ms)}` : `${ultra} respondeu sem texto${g.motivo ? ` (${g.motivo})` : ''}`));
   }
+}
+
+// ---------------------------------------------------------------------------
+// v0.100.0: as outras IAs (o Claude, o GPT, o DeepSeek...)
+// ---------------------------------------------------------------------------
+// Cada uma com chave (guardada ou de uma variável do ambiente), e a que responde sem chave: a conferência de
+// src/ias.js testarChave (GET /models no endereço oficial, ou GET /key no OpenRouter: não gasta crédito; prazo e sem
+// seguir redirecionamento), todas ao mesmo tempo, as linhas na ordem da tabela. Nunca uma resposta pedida (cada empresa
+// cobra por pedido: para isso, gemini-code ia testar ID --gerar) e nunca o valor de uma chave.
+
+/** Quem das outras IAs a conversa usa: a que responde (provider) e a nuvem do automático (hybridCloud). */
+function papeisDasIas(cfg) {
+  const ias = require('./ias');
+  let solo = false;
+  try { solo = require('./solo').ativo(cfg); } catch { /* sem o modo solo */ }
+  if (solo) return { emUso: null, nuvem: null };
+  const nuvem = (cfg.provider || 'hybrid') === 'hybrid' ? ias.nuvem(cfg).provider : null;
+  return { emUso: ias.iaEmUso(cfg), nuvem: ias.existe(nuvem) ? nuvem : null };
+}
+
+/** As IAs que entram no teste: as com chave e as que a conversa usa (com ou sem chave), na ordem da tabela. */
+function iasDoTeste(cfg) {
+  const ias = require('./ias');
+  const { emUso, nuvem } = papeisDasIas(cfg);
+  return ias.IDS.map((id) => ({ id, ia: ias.info(id), origem: ias.chaveCom(id, cfg).origem, usada: id === emUso || id === nuvem, papel: id === emUso ? 'responde agora' : id === nuvem ? 'nuvem do automático' : '' }))
+    .filter((x) => x.origem || x.usada);
+}
+
+const NADA_DE_OUTRAS = 'nenhuma com chave (é opcional: o Claude, o GPT, o DeepSeek e outras, cada uma com a chave da pessoa)';
+const DICA_OUTRAS = 'veja com: gemini-code ia (ou no cartão "Outras IAs" da página Chaves do site)';
+
+// "Claude: a chave foi recusada (401): ...." -> "a chave foi recusada (401): ..." (o nome já está na linha)
+const semNome = (nome, t) => { const x = String(t || '').trim(); return (x.startsWith(`${nome}: `) ? x.slice(nome.length + 2) : x).replace(/\.$/, ''); };
+
+// a linha ainda sem limpar (testarOutrasIas tira as chaves antes de cortar e limpar)
+const linhaDaIa = (estado, nome, texto, dica = '') => ({ estado, nome, texto, dica });
+
+async function umaOutraIa(d, cfg, x) {
+  const ias = require('./ias');
+  const { id, ia } = x;
+  const nome = `Chave do ${ia.nome}`;
+  const site = String(ia.ondePegar).split(',')[0];
+  const papel = x.papel ? ` (${x.papel})` : '';
+  const voltar = x.papel === 'responde agora' ? 'volte com: gemini-code ia usar voltar' : 'troque com: gemini-code ia nuvem gemini';
+  // uma recusa pesa mais na que a conversa usa (os pedidos falham); nas outras é um aviso
+  const falha = x.usada ? 'falhou' : 'aviso';
+  let t;
+  try {
+    t = await ias.testarChave(id, { cfg, fetchFn: d.fetchFn });
+  } catch (e) {
+    return linhaDaIa('falhou', nome, `não deu para conferir: ${limpo((e && e.message) || 'erro', 160)}`);
+  }
+  if (t.semChave) return linhaDaIa('falhou', nome, `sem chave${papel}: os pedidos vão falhar`, `guarde com: gemini-code ia chave ${id} (pegue em ${site}), ou ${voltar}`);
+  if (!t.ok) {
+    const texto = `${semNome(ia.nome, t.motivo)}${papel}`;
+    if (t.recusada) {
+      return linhaDaIa(falha, nome, texto, t.origem === 'ambiente' ? `a chave vem da variável ${ia.ambiente}: corrija lá, ou guarde outra com: gemini-code ia chave ${id}`
+        : `pegue outra em ${site} e guarde com: gemini-code ia chave ${id} (ou na página Chaves do site)`);
+    }
+    if (t.status === 429) return linhaDaIa('aviso', nome, texto, 'teste de novo daqui a um minuto');
+    if (t.status === 402) return linhaDaIa(falha, nome, texto, `veja a cobrança da sua conta em ${site}`);
+    if (t.status === 403) return linhaDaIa(falha, nome, texto, `confira as permissões da chave em ${site}`);
+    if (t.rede) return linhaDaIa(falha, nome, texto, 'confira a internet (ou se esta rede bloqueia esse endereço) e teste de novo');
+    return linhaDaIa(falha, nome, texto, 'teste de novo daqui a pouco');
+  }
+  const vale = `a chave vale${t.origem === 'ambiente' ? ` (da variável ${ia.ambiente})` : ''}`;
+  if (!t.nomes) return linhaDaIa('ok', nome, `${vale}${papel}`);
+  const lista = plural(t.nomes.length, 'modelo na lista', 'modelos na lista');
+  const escolhido = ias.modeloConfigurado(id, cfg);
+  const modelo = escolhido || ias.escolherDaLista(id, t.nomes);
+  if (!modelo) {
+    return linhaDaIa('aviso', nome, `${vale} (${lista}), mas não achei um modelo de conversa nela${papel}`, `veja a lista com: gemini-code ia modelos ${id} (e escolha com: gemini-code ia modelo ${id} NOME)`);
+  }
+  if (escolhido && !t.nomes.includes(escolhido)) {
+    return linhaDaIa('aviso', nome, `${vale} (${lista}), mas o modelo ${escolhido} não aparece nela${papel}`, `veja a lista com: gemini-code ia modelos ${id} (e troque com: gemini-code ia modelo ${id} NOME)`);
+  }
+  return linhaDaIa('ok', nome, `${vale} (${lista}; usa o ${modelo})${papel}`);
+}
+
+async function testarOutrasIas(d, cfg, anotar) {
+  const c = cfg || {};
+  const lista = iasDoTeste(c);
+  if (!lista.length) { anotar(resultado('pulado', 'Outras IAs', NADA_DE_OUTRAS, DICA_OUTRAS)); return; }
+  // as chaves desta config nunca saem num texto (nem se uma resposta repetisse uma): tiradas antes de cortar a linha
+  const chaves = require('./ias').chavesParaMascarar(c).map((k) => k.valor).filter((v) => v.length >= 8);
+  const tirar = (t) => chaves.reduce((s, k) => s.split(k).join('[chave]'), String(t));
+  const linhas = await Promise.all(lista.map((x) => umaOutraIa(d, c, x)));
+  for (const r of linhas) anotar(resultado(r.estado, r.nome, tirar(r.texto), r.dica ? tirar(r.dica) : ''));
+}
+
+/** Sem internet: a linha de cada IA do teste (ou a de "nenhuma"), sem pedido nenhum. */
+function outrasIasSemInternet(cfg) {
+  const lista = iasDoTeste(cfg || {});
+  if (!lista.length) return [resultado('pulado', 'Outras IAs', NADA_DE_OUTRAS, DICA_OUTRAS)];
+  return lista.map((x) => resultado('pulado', `Chave do ${x.ia.nome}`, 'sem internet'));
 }
 
 // ---------------------------------------------------------------------------
@@ -386,7 +485,8 @@ function padroes() {
     aoTestar: () => {},
     // o prazo de cada etapa (as de rede também têm o prazo de cada pedido, menor)
     // o navegador: o Chromium de um celular pode levar uns 20 s para abrir da primeira vez
-    prazos: { internet: 15000, gemini: 3 * PRAZO_GERAR_MS + PRAZO_MS, google: 120000, tempo: 30000, aparelho: 30000, navegador: 60000, cripto: 5000 },
+    // as outras IAs: todas ao mesmo tempo, cada pedido com 15 s (src/ias.js)
+    prazos: { internet: 15000, gemini: 3 * PRAZO_GERAR_MS + PRAZO_MS, ias: 40000, google: 120000, tempo: 30000, aparelho: 30000, navegador: 60000, cripto: 5000 },
   };
 }
 
@@ -433,9 +533,12 @@ async function testarTudo(opcoes = {}, deps = {}) {
 
   await etapa('Internet', prazo('internet'), (a) => testarInternet(d, a), anotar);
   if (lista[lista.length - 1].estado === 'falhou') {
-    for (const nome of ['Chave do Gemini', 'Google', 'Previsão do tempo']) anotar(resultado('pulado', nome, 'sem internet'));
+    anotar(resultado('pulado', 'Chave do Gemini', 'sem internet'));
+    for (const r of outrasIasSemInternet(cfg)) anotar(r);
+    for (const nome of ['Google', 'Previsão do tempo']) anotar(resultado('pulado', nome, 'sem internet'));
   } else {
     await etapa('Gemini', prazo('gemini'), (a) => testarGemini(d, cfg, o, a), anotar);
+    await etapa('Outras IAs', prazo('ias'), (a) => testarOutrasIas(d, cfg, a), anotar);
     await etapa('Google', prazo('google'), (a) => testarGoogle(d, a), anotar);
     await etapa('Previsão do tempo', prazo('tempo'), (a) => testarTempo(d, o.cidade, a), anotar);
   }

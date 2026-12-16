@@ -9,11 +9,21 @@ let avisou = false;
 
 // v0.59.0: cache = tokens de entrada que vieram do cache implícito do Gemini (90% mais baratos);
 // pensamento = tokens de raciocínio (cobrados como saída)
-function novo() { return { chamadas: 0, locais: 0, prompt: 0, saida: 0, cache: 0, pensamento: 0, ultimoPrompt: 0, ultimoLocal: false, porModelo: {} }; }
+// v0.100.0: o cache das outras IAs também conta. economizado = o que o cache poupou, em tokens de entrada, só onde o
+// preço é conhecido (Gemini e Claude: lidos a 10%; gravar no do Claude custa 25% a mais); cacheOutras = o cache das
+// outras (GPT, DeepSeek...), cujo desconto varia de modelo para modelo e não entra na conta.
+function novo() { return { chamadas: 0, locais: 0, prompt: 0, saida: 0, cache: 0, cacheGravado: 0, cacheOutras: 0, economizado: 0, pensamento: 0, ultimoPrompt: 0, ultimoLocal: false, porModelo: {} }; }
 const DESCONTO_CACHE = 0.9;
+const ACRESCIMO_GRAVAR = 0.25; // o cache de 5 minutos do Claude (o que o provedor pede)
+// os modelos do Gemini são registrados pelo nome; os das outras IAs, como "ia:modelo" (claude:..., gpt:..., openai:...)
+const iaDoModelo = (modelo) => { const m = /^([a-z]+):/.exec(typeof modelo === 'string' ? modelo : ''); return m ? m[1] : 'gemini'; };
 const n = (x) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Math.floor(Number(x)) : 0);
 
-/** Registra uma chamada. `uso` = usageMetadata do Gemini ({promptTokenCount, candidatesTokenCount, totalTokenCount}). */
+/**
+ * Registra uma chamada. `uso` = usageMetadata do Gemini ({promptTokenCount, candidatesTokenCount, totalTokenCount,
+ * cachedContentTokenCount}); as outras IAs mandam no mesmo formato, e o Claude também cacheCreationTokenCount (os
+ * tokens gravados no cache, que já estão em promptTokenCount).
+ */
 function registrar({ modelo = '?', uso, local = false, promptTokens = 0 } = {}) {
   if (local) {
     est.locais++;
@@ -27,20 +37,28 @@ function registrar({ modelo = '?', uso, local = false, promptTokens = 0 } = {}) 
   // total - prompt inclui os tokens de "pensamento", que também são cobrados como saída.
   const saida = total > prompt ? total - prompt : n(uso && uso.candidatesTokenCount);
   const cache = Math.min(prompt, n(uso && uso.cachedContentTokenCount));
+  const gravado = Math.min(prompt - cache, n(uso && uso.cacheCreationTokenCount));
   const pensamento = n(uso && uso.thoughtsTokenCount);
+  const ia = iaDoModelo(modelo);
   est.chamadas++;
   est.prompt += prompt;
   est.saida += saida;
   est.cache += cache;
+  est.cacheGravado += gravado;
+  if (ia === 'gemini' || ia === 'claude') est.economizado += cache * DESCONTO_CACHE - gravado * ACRESCIMO_GRAVAR;
+  else est.cacheOutras += cache;
   est.pensamento += pensamento;
   if (prompt) est.ultimoPrompt = prompt;
   const m = est.porModelo[modelo] || (est.porModelo[modelo] = { chamadas: 0, prompt: 0, saida: 0, cache: 0 });
   m.chamadas++; m.prompt += prompt; m.saida += saida; m.cache = (m.cache || 0) + cache;
 }
 
-/** Quanto da entrada foi paga com desconto (0 a 1): o cache sai 90% mais barato. */
+/**
+ * Quanto a entrada saiu mais barata (0 a 1): o cache do Gemini e o do Claude saem 90% mais baratos, menos o acréscimo
+ * de gravar no do Claude. O das outras IAs não entra (o desconto varia), então é o mínimo que se poupou.
+ */
 function economiaDaEntrada() {
-  return est.prompt ? (est.cache * DESCONTO_CACHE) / est.prompt : 0;
+  return est.prompt && est.economizado > 0 ? est.economizado / est.prompt : 0;
 }
 
 function total() { return est.prompt + est.saida; }
@@ -51,7 +69,14 @@ const fmt = (x) => x.toLocaleString('pt-BR');
 function resumo({ limite = 0 } = {}) {
   // v0.90.0: "na nuvem" (antes dizia "ao Gemini" também com o provedor compatível com a OpenAI)
   const linhas = [`Chamadas à IA na nuvem: ${est.chamadas} | tokens: ${fmt(est.prompt)} de entrada + ${fmt(est.saida)} de saída = ${fmt(total())}`];
-  if (est.cache) linhas.push(`Do cache do Gemini: ${fmt(est.cache)} dos ${fmt(est.prompt)} tokens de entrada (90% mais baratos) — a entrada saiu ~${Math.round(economiaDaEntrada() * 100)}% mais barata`);
+  if (est.cache || est.cacheGravado) {
+    const pct = Math.round(economiaDaEntrada() * 100);
+    let l = `Do cache: ${fmt(est.cache)} dos ${fmt(est.prompt)} tokens de entrada (no Gemini e no Claude, 90% mais baratos)`;
+    if (est.cacheGravado) l += `; ${fmt(est.cacheGravado)} gravados no cache do Claude (25% mais caros)`;
+    if (pct > 0) l += ` — a entrada saiu ~${pct}% mais barata`;
+    if (est.cacheOutras) l += `${pct > 0 ? ',' : ' —'} sem contar o cache das outras IAs (${fmt(est.cacheOutras)} tokens), cujo desconto varia`;
+    linhas.push(l);
+  }
   if (est.pensamento) linhas.push(`Pensamento do modelo: ${fmt(est.pensamento)} tokens (cobrados como saída; menos com: gemini-code config set-pensamento economico)`);
   linhas.push(`Chamadas locais (Ollama/code-ia, sem custo): ${est.locais}`);
   if (est.ultimoPrompt) linhas.push(`Contexto da última chamada: ${fmt(est.ultimoPrompt)} tokens`);

@@ -40,7 +40,7 @@ function resultadoComoTexto(value) {
 
 // v0.41.0: imagens (partes inlineData) viram image_url no provedor openai (`imagens: true`); no llama.cpp
 // local (modelo pequeno, em geral sem visão) viram um aviso em texto em vez de sumirem em silêncio.
-function converterHistorico(history, systemInstruction, { imagens = false } = {}) {
+function converterHistorico(history, systemInstruction, { imagens = false, avisoImagem = 'o modelo local não recebe imagens' } = {}) {
   const messages = [];
   const pendingIds = new Map();
   let generatedId = 0;
@@ -90,7 +90,7 @@ function converterHistorico(history, systemInstruction, { imagens = false } = {}
         ],
       });
     } else if (figuras.length) {
-      messages.push({ role: 'user', content: `[${figuras.length} imagem(ns) omitida(s): o modelo local não recebe imagens]\n${text}`.trim() });
+      messages.push({ role: 'user', content: `[${figuras.length} imagem(ns) omitida(s): ${avisoImagem}]\n${text}`.trim() });
     } else if (text) messages.push({ role: 'user', content: text });
   }
   return messages;
@@ -356,12 +356,18 @@ function erroHttp(status, data, url) {
  * v0.41.0: também usado pelo provedor openai (src/providers/openai.js), que passa o próprio
  * `criarErro` e recebe o `usage` do último pedaço quando a API manda.
  */
+// v0.100.0: um teto para a resposta inteira (um servidor que não para de mandar não enche a memória)
+const MAX_STREAM = 64 * 1024 * 1024;
+
 async function lerStream(response, onText, reiniciarTimer, criarErro = erroHttp) {
   const reader = response.body.getReader();
   const dec = new TextDecoder();
   let buf = '';
   let texto = '';
+  let raciocinio = ''; // v0.100.0: o "reasoning_content" (DeepSeek), que volta entre uma ferramenta e outra
   let usage = null;
+  let parada = ''; // v0.100.0: o finish_reason ("length" = cortada no limite de tamanho)
+  let total = 0;
   const calls = [];
   const tratar = (linha) => {
     const l = linha.trim();
@@ -372,8 +378,11 @@ async function lerStream(response, onText, reiniciarTimer, criarErro = erroHttp)
     try { obj = JSON.parse(payload); } catch { return; }
     if (obj.error) { const e = criarErro(obj.error.code || 500, { error: obj.error }, ''); throw e; }
     if (obj.usage) usage = obj.usage;
+    const fim = obj.choices?.[0]?.finish_reason;
+    if (typeof fim === 'string' && fim) parada = fim.slice(0, 40);
     const delta = obj.choices?.[0]?.delta || {};
     if (typeof delta.content === 'string' && delta.content) { texto += delta.content; if (onText) onText(delta.content); }
+    if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) raciocinio += delta.reasoning_content;
     for (const tc of delta.tool_calls || []) {
       const i = Number.isInteger(tc.index) ? tc.index : calls.length;
       const atual = calls[i] || (calls[i] = { id: undefined, name: '', args: '' });
@@ -386,13 +395,18 @@ async function lerStream(response, onText, reiniciarTimer, criarErro = erroHttp)
     const { done, value } = await reader.read();
     if (done) break;
     reiniciarTimer();
+    total += value.byteLength;
+    if (total > MAX_STREAM) {
+      try { await reader.cancel(); } catch { /* já fechou */ }
+      throw Object.assign(new Error('A resposta do modelo passou de 64 MB e foi cortada.'), { transitorio: false });
+    }
     buf += dec.decode(value, { stream: true });
     const linhas = buf.split(/\r?\n/);
     buf = linhas.pop();
     linhas.forEach(tratar);
   }
   if (buf) tratar(buf);
-  return { texto, calls: calls.filter(Boolean), usage };
+  return { texto, calls: calls.filter(Boolean), usage, raciocinio, parada };
 }
 
 async function pedir({ url, body, onText, timeoutMs, signal }) {

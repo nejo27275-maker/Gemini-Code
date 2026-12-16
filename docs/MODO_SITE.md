@@ -166,9 +166,12 @@ Sem o microfone, dá para digitar normalmente, e o "Ouvir" continua lendo as res
 
 - **A página Chaves** (`gemini-code chaves`, ou o link "Chaves" na lista do chat e no "Meu dia"): a chave do Gemini e
   o app do Google, só de escrita. Depois de salvas, não aparecem mais, nem para você.
+  Desde a v0.100.0, também o cartão **Outras IAs**: a chave do Claude, do GPT, do DeepSeek, do OpenRouter, do
+  Groq, da Mistral ou do Grok (conferida antes de guardar), qual delas responde, e o modelo de cada uma
+  (`docs/IAS.md`).
 - **Testar tudo:** o botão da página Chaves testa de verdade a internet, a chave, o modelo, o Google, o tempo, o
-  Termux:API, a notificação, as rotinas, a mídia e (v0.79.0) o navegador dos prints, e mostra o conserto do que falhar
-  (o mesmo do `gemini-code testar`).
+  Termux:API, a notificação, as rotinas, a mídia, (v0.79.0) o navegador dos prints e (v0.100.0) as chaves das outras
+  IAs (sem gastar crédito), e mostra o conserto do que falhar (o mesmo do `gemini-code testar`).
 - **Ultra:** o botão no topo do chat usa o modelo mais forte da sua chave, pensando no máximo. Ele fica lembrado na aba.
 - **Continuar de onde parou:** quando o Gemini cai no meio de uma tarefa, o que já foi feito fica na conversa, e o
   botão segue dali.

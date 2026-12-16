@@ -172,8 +172,32 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: r }) + '\\n');
 });`;
 
+// O "script" abre o pseudo-terminal e roda o chat numa sessão própria: um SIGKILL só no "script" deixava o node do chat
+// vivo por um instante, gravando em ~/.gemini-code enquanto a limpeza apagava a pasta (ENOTEMPTY com a máquina
+// carregada, v0.100.0). A limpeza mata também os descendentes do "script", achados no /proc, e espera cada um sumir.
+function estadoEPai(pid) {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    // o nome do programa vai entre parênteses e pode ter espaço: os campos contam depois do último ")"
+    const campos = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return { estado: campos[0], pai: Number(campos[1]) };
+  } catch { return null; }
+}
+function descendentesDe(raiz) {
+  let nomes;
+  try { nomes = fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)); } catch { return []; }
+  const pais = new Map();
+  for (const n of nomes) { const s = estadoEPai(n); if (s) pais.set(Number(n), s.pai); }
+  const achados = [];
+  const visitar = (pid) => { for (const [filho, pai] of pais) if (pai === pid && !achados.includes(filho)) { achados.push(filho); visitar(filho); } };
+  visitar(raiz);
+  return achados;
+}
+// um zumbi (morto, esperando o pai) já não grava nada
+const vivo = (pid) => { const s = estadoEPai(pid); return Boolean(s) && s.estado !== 'Z' && s.estado !== 'X'; };
+
 /** Abre o chat num pseudo-terminal; devolve como escrever, esperar um texto na tela e saber se saiu. */
-function abrirChat(t, porta, { mcp = false } = {}) {
+function abrirChat(t, porta, { mcp = false, config = {} } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-pty-home-'));
   const projeto = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-pty-proj-'));
   // A limpeza primeiro mata o chat e espera ele sair, e só então apaga as pastas. Os t.after rodam na ordem em que foram
@@ -187,7 +211,7 @@ function abrirChat(t, porta, { mcp = false } = {}) {
   fs.mkdirSync(path.join(home, '.gemini-code'));
   fs.writeFileSync(path.join(home, '.gemini-code', 'config.json'), JSON.stringify({
     configVersion: 99, provider: 'openai', openaiBaseUrl: `http://127.0.0.1:${porta}/v1`, openaiApiKey: 'sk-teste',
-    openaiModel: 'modelo-falso', autoGit: false, confiancaProjeto: 'sempre', shellSandbox: 'off',
+    openaiModel: 'modelo-falso', autoGit: false, confiancaProjeto: 'sempre', shellSandbox: 'off', ...config,
   }));
   const pidMcp = path.join(home, 'mcp.pid');
   if (mcp) {
@@ -195,14 +219,22 @@ function abrirChat(t, porta, { mcp = false } = {}) {
     fs.writeFileSync(path.join(home, '.gemini-code', 'mcp.json'), JSON.stringify({ mcpServers: { falso: { command: process.execPath, args: [path.join(home, 'mcp-falso.js'), pidMcp] } } }));
   }
   const env = { ...process.env, HOME: home, USERPROFILE: home, TERM: 'xterm-256color', COLUMNS: '160', LINES: '40' };
-  for (const k of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_CODE_OPENAI_KEY', 'GEMINI_CODE_OPENAI_URL', 'NO_COLOR']) delete env[k];
+  for (const k of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_CODE_OPENAI_KEY', 'GEMINI_CODE_OPENAI_URL', 'NO_COLOR', 'GEMINI_CODE_SOLO',
+    // v0.100.0: as chaves das outras IAs da máquina não entram (mudariam o que o /ia mostra)
+    'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'OPENROUTER_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY']) delete env[k];
   const p = spawn('script', ['-qfec', `'${process.execPath}' '${CLI}' chat`, '/dev/null'], { cwd: projeto, env, stdio: ['pipe', 'pipe', 'pipe'] });
   let tela = '';
   let saiu = false;
   p.stdout.on('data', (d) => { tela += String(d).replace(LIMPAR, ''); });
   const saida = new Promise((r) => p.on('exit', () => { saiu = true; r(); }));
   encerrar = async () => {
+    // o node do chat (e o que ele abriu, como o servidor MCP falso) morre junto com o "script", e a pasta só é apagada
+    // depois que nenhum deles pode mais gravar nela
+    const filhos = saiu ? [] : descendentesDe(p.pid);
     if (!saiu) p.kill('SIGKILL');
+    for (const f of filhos) { try { process.kill(f, 'SIGKILL'); } catch { /* já tinha saído */ } }
+    const fim = Date.now() + 5000;
+    while (Date.now() < fim && filhos.some(vivo)) await dormir(30);
     await Promise.race([saida, dormir(5000)]);
   };
   const esperar = async (re, ms, desde = 0) => {
@@ -368,9 +400,13 @@ test('chat no terminal: a chave colada pergunta antes; "c" não manda nada; "g" 
   pos = await chat.esperar(/\(g\/m\/c\) /, 10000, pos);
   chat.escrever('g\r');
   pos = await chat.esperar(/Guardei MONGODB_URI \(MongoDB\) no cofre, cifrado\. A IA recebe só \$MONGODB_URI\./, 10000, pos);
-  await chat.esperar(/vou usar process\.env\.MONGODB_URI[\s\S]*você> /, 15000, pos);
+  pos = await chat.esperar(/vou usar process\.env\.MONGODB_URI[\s\S]*você> /, 15000, pos);
   assert.deepEqual(modelo.eventos, ['recebeu o nome'], 'o modelo recebeu só o nome');
-  chat.escrever('\x04');
+  // v0.100.0: as linhas com a chave saíram do histórico: a seta para cima mostra o "g" e o "c", nunca a chave
+  chat.escrever('\x1b[A'.repeat(6));
+  await dormir(400);
+  assert.ok(!chat.tela().slice(pos).includes(SENHA_DB), 'a seta para cima não traz a chave de volta');
+  chat.escrever('\x15\x04');
   assert.equal(await chat.esperarSair(5000), true);
 });
 
@@ -485,5 +521,46 @@ test('chat no terminal: um /comando que não existe não vai para a IA (sugere o
   chat.escrever('/etc/hosts o que é isto?\r');
   await chat.esperar(/palavra 1 /, 15000, pos);
   assert.deepEqual(modelo.eventos.slice(0, 1), ['texto: /etc/hosts o que é isto?']);
+  chat.escrever('\x03');
+});
+
+test('chat no terminal: /ia mostra as outras IAs e troca a IA desta conversa sem chamar o modelo; a chave colada no /ia é recusada e sai da seta para cima; /ia auto volta ao do config (v0.100.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  // chave FICTÍCIA de teste, montada em partes
+  const chaveClaude = ['sk', 'ant', 'api03', 'chaveficticiadeteste0123456789'].join('-');
+  const chat = abrirChat(t, modelo.porta, { config: { iaChaves: { claude: chaveClaude } } });
+  let pos = await chat.esperar(/você> /, 20000);
+  for (const [linha, re] of [
+    ['/ia', /As outras IAs \(cada uma com a SUA chave[\s\S]*claude +Claude \(Anthropic\): chave guardada; modelo claude-opus-5-5[\s\S]*gpt +GPT \(OpenAI\): sem chave\. Pegue em platform\.openai\.com[\s\S]*Nesta conversa: a API compatível com a OpenAI \(modelo-falso\)\n[\s\S]*você> /],
+    ['/ia gpt', /Falta a chave do GPT\. Fora do chat: gemini-code ia chave gpt\.[\s\S]*você> /],
+    ['/ia claude claude-sonnet-5-5', /Agora nesta conversa: o Claude \(Anthropic\), modelo claude-sonnet-5-5\. \/ia auto volta ao do config\.[\s\S]*você> /],
+    ['/model', /Modelo atual: o Claude \(Anthropic\), modelo claude-sonnet-5-5 \(uso: \/model NOME; outras IAs: \/ia\)[\s\S]*você> /],
+    ['/model gpt-5.2', /Esse é do GPT: use \/ia gpt gpt-5\.2[\s\S]*você> /],
+    ['/ia nada', /Uso: \/ia claude\|gpt\|deepseek\|openrouter\|groq\|mistral\|xai\|gemini\|auto \[MODELO\][\s\S]*você> /],
+    ['/ia auto', /Agora: a API compatível com a OpenAI \(modelo-falso\) \(o do config\)[\s\S]*você> /],
+  ]) {
+    chat.escrever(`${linha}\r`);
+    pos = await chat.esperar(re, 10000, pos);
+  }
+  // a chave colada no /ia: recusada sem ser repetida, e a linha sai do histórico (a seta para cima não a traz)
+  chat.escrever(`/ia ${chaveClaude}\r`);
+  pos = await chat.esperar(/Isso parece uma chave: não cole a chave no chat\.[\s\S]*você> /, 10000, pos);
+  const aviso = chat.tela().lastIndexOf('Isso parece uma chave');
+  assert.ok(!chat.tela().slice(aviso).includes(chaveClaude.slice(-16)), 'o aviso não repete a chave');
+  // uma chave sem prefixo (como a da Mistral) no lugar do modelo também: o mesmo critério do "ia modelo"
+  const chaveSemPrefixo = ['CHAVEFICTICIA', 'DETESTE', '0123456789AB'].join('');
+  chat.escrever(`/ia mistral ${chaveSemPrefixo}\r`);
+  pos = await chat.esperar(/Isso parece uma chave: não cole a chave no chat\.[\s\S]*você> /, 10000, pos);
+  assert.ok(!chat.tela().slice(chat.tela().lastIndexOf('Isso parece uma chave')).includes(chaveSemPrefixo.slice(-16)));
+  chat.escrever('\x1b[A'.repeat(10));
+  await dormir(400);
+  assert.ok(!chat.tela().slice(pos).includes(chaveClaude.slice(-16)), 'a seta para cima não traz a chave de volta');
+  assert.ok(!chat.tela().slice(pos).includes(chaveSemPrefixo.slice(-16)), 'nem a sem prefixo');
+  assert.match(chat.tela().slice(pos), /\/ia auto/, 'a seta para cima funciona (traz os comandos de antes)');
+  assert.deepEqual(modelo.eventos, [], 'nada disso chamou o modelo');
+  // depois do /ia auto, a mensagem vai para o modelo do config
+  chat.escrever('\x15oi\r');
+  await chat.esperar(/palavra 1 /, 15000, pos);
+  assert.deepEqual(modelo.eventos.slice(0, 1), ['texto: oi']);
   chat.escrever('\x03');
 });

@@ -76,6 +76,22 @@ test('secret masking redacts provider tokens and bearer credentials', () => {
   assert.equal(mascararSegredos('npm test && git status'), 'npm test && git status');
 });
 
+test('v0.100.0: as chaves do Groq, do xAI, do OpenRouter e da Anthropic são achadas e mascaradas', () => {
+  const corpo = 'ChaveFalsaDeTeste0123456789abcdefghij';
+  const chaves = [['gsk', corpo].join('_'), ['xai', corpo].join('-'), ['sk', 'or', 'v1', corpo].join('-'), ['sk', 'ant', 'api03', corpo].join('-')];
+  const root = tempDir('gc-secret-scan-ias-');
+  try {
+    fs.writeFileSync(path.join(root, 'chaves.env'), chaves.map((c, i) => `CHAVE_${i}=${c}`).join('\n'));
+    const tipos = scanSecrets(root).findings.map((f) => f.type);
+    assert.deepEqual(tipos, ['chave Groq', 'chave xAI', 'chave OpenAI', 'chave OpenAI']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  const saida = mascararSegredos(chaves.join(' '));
+  for (const c of chaves) assert.ok(!saida.includes(c), c.slice(0, 6));
+  assert.equal(mascararSegredos('o gsk_curto e a xai-curta'), 'o gsk_curto e a xai-curta');
+});
+
 test('secret scan does not follow symbolic links outside the selected workspace', { skip: process.platform === 'win32' }, () => {
   const root = tempDir('gc-secret-scan-root-');
   const outside = tempDir('gc-secret-scan-outside-');

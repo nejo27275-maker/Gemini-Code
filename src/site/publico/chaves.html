@@ -35,6 +35,34 @@
       <p class="explica">Grátis em <strong>aistudio.google.com/apikey</strong>. O site confere com o Google antes de guardar; uma chave recusada não fica.</p>
     </section>
 
+    <section class="cartao" aria-labelledby="t-ias">
+      <h2 id="t-ias">Outras IAs (Claude, GPT, DeepSeek e mais)</h2>
+      <p id="ias-agora" class="estado-chave" role="status">…</p>
+      <ul id="ias-lista" class="ias-lista" aria-label="As outras IAs" hidden></ul>
+      <button id="ias-voltar" class="botao" type="button" hidden>Voltar ao de antes</button>
+      <form id="form-ias" class="formulario" novalidate autocomplete="off">
+        <label class="campo"><span>Qual IA</span><select id="ias-qual"></select></label>
+        <label class="campo"><span id="ias-rotulo-chave">A chave</span><input id="ias-chave" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="400"></label>
+        <p id="ias-onde" class="explica"></p>
+        <button id="ias-salvar" class="botao primario" type="submit">Conferir e guardar</button>
+      </form>
+      <p id="ias-msg" class="status" role="status" aria-live="polite"></p>
+      <details class="ias-modelo">
+        <summary>Trocar o modelo de uma IA</summary>
+        <form id="form-ias-modelo" class="formulario" novalidate autocomplete="off">
+          <label class="campo"><span>Qual IA</span><select id="ias-modelo-qual"></select></label>
+          <label class="campo"><span>O modelo (vazio volta ao padrão)</span><input id="ias-modelo-nome" type="text" list="ias-modelos" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="128"></label>
+          <datalist id="ias-modelos"></datalist>
+          <div class="acoes">
+            <button id="ias-ver-modelos" class="botao" type="button">Ver os modelos da chave</button>
+            <button id="ias-modelo-trocar" class="botao primario" type="submit">Trocar o modelo</button>
+          </div>
+        </form>
+        <p id="ias-modelo-msg" class="status" role="status" aria-live="polite"></p>
+      </details>
+      <p class="explica">Cada uma com a <strong>sua</strong> chave, criada no site da empresa (o uso é cobrado pela empresa, na sua conta). O site confere a chave antes de guardar lendo só a lista de modelos (no OpenRouter, os dados da chave), que não gasta crédito; uma chave recusada não fica. <strong>Usar</strong> vale para o site e para o terminal. Fotos, vídeos, músicas com IA e o Meu dia continuam com o Gemini. No terminal: <code>gemini-code ia</code>; no chat do terminal, <code>/ia claude</code> usa o Claude só naquela conversa.</p>
+    </section>
+
     <section class="cartao" aria-labelledby="t-google">
       <h2 id="t-google">Google (Gmail, Agenda, Tarefas e Drive)</h2>
       <p id="google-estado" class="estado-chave" role="status">…</p>

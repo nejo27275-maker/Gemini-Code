@@ -79,6 +79,37 @@ test('v0.84.0: a chave nova do Google ("AQ.") colada no chat é achada, sem leva
   assert.deepEqual(S.acharSegredos('o AQ.curto e a AQUARELA não são chaves'), []);
 });
 
+test('v0.100.0: as chaves do OpenRouter, do Groq e do xAI coladas no chat são achadas; numa OPENAI_API_KEY, só um aviso', () => {
+  const corpo = 'ChaveFalsaDeTeste0123456789abcdefghij';
+  const openrouter = ['sk', 'or', 'v1', corpo].join('-');
+  const groq = ['gsk', corpo].join('_');
+  const xai = ['xai', corpo].join('-');
+  const openaiK = ['sk', 'proj', corpo].join('-');
+  const anthropicK = ['sk', 'ant', 'api03', corpo].join('-');
+  const achados = S.acharSegredos(`OpenRouter ${openrouter}, Groq ${groq}, Grok ${xai}, OpenAI ${openaiK} e Claude ${anthropicK}.`);
+  assert.deepEqual(achados.map((x) => [x.tipo, x.valor, x.nome]), [
+    ['openrouter', openrouter, 'OPENROUTER_API_KEY'], ['groq', groq, 'GROQ_API_KEY'], ['xai', xai, 'XAI_API_KEY'],
+    ['openai', openaiK, 'OPENAI_API_KEY'], ['anthropic', anthropicK, 'ANTHROPIC_API_KEY'],
+  ]);
+  for (const [v, t] of [[openrouter, 'openrouter'], [groq, 'groq'], [xai, 'xai'], [openaiK, 'openai'], [anthropicK, 'anthropic']]) assert.equal(S.tipoDoValor(v).tipo, t);
+  // palavras comuns não são chaves
+  assert.deepEqual(S.acharSegredos('o gsk_curto, a xai-curta e o sk-or-pouco não são chaves'), []);
+  // o nome pede um serviço e a chave é de outro: recusado
+  assert.match(S.problemaNoValor('GROQ_API_KEY', openaiK).erro, /parece uma chave do OpenAI, não do Groq/);
+  assert.match(S.problemaNoValor('OPENROUTER_API_KEY', anthropicK).erro, /parece uma chave do Anthropic, não do OpenRouter/);
+  assert.match(S.problemaNoValor('XAI_API_KEY', groq).erro, /parece uma chave do Groq, não do xAI \(Grok\)/);
+  assert.match(S.problemaNoValor('GROK_KEY', openrouter).erro, /parece uma chave do OpenRouter, não do xAI/);
+  assert.equal(S.problemaNoValor('MAXAI_TOKEN', openaiK).erro, '', '"MAXAI" não é o xAI');
+  // a chave do OpenRouter, do Groq ou do xAI numa OPENAI_API_KEY (o SDK da OpenAI com o endereço deles): só avisa
+  for (const [v, rotulo] of [[openrouter, 'OpenRouter'], [groq, 'Groq'], [xai, 'xAI \\(Grok\\)']]) {
+    const r = S.problemaNoValor('OPENAI_API_KEY', v);
+    assert.equal(r.erro, '', rotulo);
+    assert.match(r.aviso, new RegExp(`parece uma chave do ${rotulo}: se o programa usa o SDK da OpenAI com o endereço do ${rotulo}, tudo bem`));
+  }
+  // a do Claude numa OPENAI_API_KEY continua errada (o SDK da OpenAI não fala com a Anthropic assim)
+  assert.match(S.problemaNoValor('OPENAI_API_KEY', anthropicK).erro, /parece uma chave do Anthropic, não do OpenAI/);
+});
+
 test('a chave do Google de outro tamanho (v0.82.0): achada no texto colado com 20 a 100 depois do "AIza"', () => {
   for (const n of [20, 30, 35, 45, 100]) {
     const chave = 'AIza' + 'Sy0_-'.repeat(25).slice(0, n);

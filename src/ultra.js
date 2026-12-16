@@ -13,8 +13,8 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 /** O nome do modelo Ultra para esta config, ou null (sem Gemini: só o pensamento no máximo). */
 async function modeloUltra(cfg, { listar = () => require('./gemini').listarModelos(), agora = Date.now } = {}) {
   if (!cfg || require('./solo').ativo(cfg)) return null;
-  const provedor = cfg.provider || 'hybrid';
-  if (!['hybrid', 'gemini'].includes(provedor) || (provedor === 'hybrid' && cfg.hybridCloud === 'openai') || !cfg.apiKey) return null;
+  // v0.100.0: com outra IA (src/ias.js) ou a API OpenAI como nuvem, o Ultra é só o pensamento no máximo
+  if (!require('./ias').dependeDoGemini(cfg) || !cfg.apiKey) return null;
   if (typeof cfg.modeloUltra === 'string' && W.MODELO_OK.test(cfg.modeloUltra)) return cfg.modeloUltra;
   if (guardado && agora() - guardado.em < DIA_MS) return guardado.nome;
   const lista = await listar();

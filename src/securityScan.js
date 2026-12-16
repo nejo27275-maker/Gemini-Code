@@ -14,7 +14,9 @@ const RULES = [
   { name: 'token GitHub', regex: /\b(?:gh[pousr]_[A-Za-z0-9_]{25,}|github_pat_[A-Za-z0-9_]{25,})\b/g },
   { name: 'chave Google API', regex: /\bAIza[0-9A-Za-z_-]{20,}\b/g }, // v0.82.0: nem toda chave tem 39
   { name: 'chave Google API (AQ.)', regex: /\bAQ\.(?=(?:[0-9A-Za-z_-]|\.[0-9A-Za-z_-]){20})[0-9A-Za-z_.-]+/g }, // v0.84.0: as chaves novas
-  { name: 'chave OpenAI', regex: /\bsk-(?:proj-)?[A-Za-z0-9_-]{28,}\b/g },
+  { name: 'chave OpenAI', regex: /\bsk-(?:proj-)?[A-Za-z0-9_-]{28,}\b/g }, // também a da Anthropic (sk-ant-), a do OpenRouter (sk-or-) e a do DeepSeek
+  { name: 'chave Groq', regex: /\bgsk_[A-Za-z0-9]{20,}\b/g }, // v0.100.0
+  { name: 'chave xAI', regex: /\bxai-[A-Za-z0-9]{20,}\b/g }, // v0.100.0
   { name: 'chave AWS', regex: /\bAKIA[0-9A-Z]{16}\b/g },
   { name: 'token Slack', regex: /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/g },
   // v0.75.0: a string de conexão de um banco com a senha dentro (a do MongoDB Atlas é a mais colada em código)

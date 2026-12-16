@@ -2,7 +2,8 @@
 // Roteador online/local. O modo padrão usa llama.cpp sem Ollama; depois do download
 // de um GGUF, a inferência local funciona sem internet. Com chave Gemini, o modo híbrido
 // também pode enviar pedidos complexos à nuvem e fazer fallback se um lado cair.
-// `modelName`: '@local', '@cloud', '@codeia', 'ollama:NOME' ou modelo Gemini explícito.
+// `modelName`: '@local', '@cloud', '@codeia', 'ollama:NOME', '@claude'/'claude:MODELO' (v0.100.0: as outras IAs) ou
+// modelo Gemini explícito.
 'use strict';
 
 const { loadConfig } = require('./config');
@@ -11,17 +12,24 @@ const ollama = require('./providers/ollama');
 const llamacpp = require('./providers/llamacpp');
 const codeia = require('./providers/codeia');
 const openai = require('./providers/openai');
+const anthropic = require('./providers/anthropic');
+const ias = require('./ias');
 const usage = require('./usage');
 
 // Provedores que rodam na máquina (não gastam cota; só o tamanho do prompt é guardado).
 const LOCAIS = new Set(['llamacpp', 'ollama', 'code-ia']);
 
 // v0.41.0: lado "nuvem" do modo híbrido: Gemini (padrão) ou uma API compatível com
-// OpenAI com chave (hybridCloud: 'openai'), para usar Claude/GPT/DeepSeek via OpenRouter etc.
-function nuvem(cfg) {
-  return cfg.hybridCloud === 'openai'
-    ? { provider: 'openai', model: cfg.openaiModel, temChave: Boolean(openai.chave(cfg)) }
-    : { provider: 'gemini', model: cfg.model, temChave: Boolean(cfg.apiKey) };
+// OpenAI com chave (hybridCloud: 'openai'); v0.100.0: ou uma IA da tabela (src/ias.js: Claude, GPT, DeepSeek...).
+const nuvem = (cfg) => ias.nuvem(cfg);
+
+/** v0.100.0: "@claude" (o modelo que a pessoa escolheu para a IA) ou "claude:MODELO" (um modelo dela). */
+function iaDoNome(nome) {
+  if (typeof nome !== 'string') return null;
+  if (nome.startsWith('@') && ias.existe(nome.slice(1))) return { provider: nome.slice(1), model: '' };
+  const i = nome.indexOf(':');
+  if (i > 0 && ias.existe(nome.slice(0, i))) return { provider: nome.slice(0, i), model: nome.slice(i + 1).trim() };
+  return null;
 }
 const solo = require('./solo');
 
@@ -72,11 +80,15 @@ function escolher({ cfg, modelName, history }) {
   if (typeof modelName === 'string' && modelName.startsWith('ollama:')) {
     return { provider: 'ollama', model: modelName.slice('ollama:'.length) || cfg.ollamaModel, motivo: 'modelo local explícito' };
   }
+  const ia = iaDoNome(modelName);
+  if (ia) return { ...ia, motivo: `IA escolhida (${ia.provider})` };
+  if (modelName === '@gemini') return { provider: 'gemini', model: cfg.model, motivo: 'forçado (@gemini)' };
   if (modelName) return { provider: 'gemini', model: modelName, motivo: 'modelo explícito' };
 
   const modo = cfg.provider || 'hybrid';
   if (modo === 'code-ia') return { provider: 'code-ia', model: 'code-ia', motivo: 'provider=code-ia' };
   if (modo === 'openai') return { provider: 'openai', model: cfg.openaiModel, motivo: 'provider=openai' };
+  if (ias.existe(modo)) return { provider: modo, model: '', motivo: `provider=${modo}` };
   if (modo === 'ollama') return { provider: 'ollama', model: cfg.ollamaModel, motivo: 'provider=ollama (compatibilidade)' };
   if (modo === 'llamacpp') return { provider: 'llamacpp', model: cfg.llamaCppModel || 'local-model', motivo: 'provider=llamacpp' };
   if (modo === 'hybrid') {
@@ -101,7 +113,11 @@ async function chamar(escolha, args) {
   const fn = escolha.provider === 'code-ia' ? codeia.chatWithTools
     : escolha.provider === 'ollama' ? ollama.chatWithTools
       : escolha.provider === 'llamacpp' ? llamacpp.chatWithTools
-        : escolha.provider === 'openai' ? openai.chatWithTools : gemini.chatWithTools;
+        : escolha.provider === 'openai' ? openai.chatWithTools
+          // v0.100.0: as outras IAs, cada uma com a chave da pessoa
+          : escolha.provider === 'claude' ? anthropic.chatWithTools
+            : ias.existe(escolha.provider) ? (a) => openai.conversarCom(escolha.provider, a)
+              : gemini.chatWithTools;
   // v0.15.0: limite de tokens por sessão (só vale para a nuvem; local não gasta cota) e contagem de chamadas locais.
   if (!LOCAIS.has(escolha.provider)) usage.checarLimite(loadConfig().maxTokensSessao);
   const r = await fn({ ...args, modelName: escolha.model });
@@ -133,10 +149,12 @@ async function chatWithTools(args) {
       : n.temChave ? { provider: n.provider, model: n.model } : null;
     if (!outro) throw err;
     // v0.84.0: o aviso vai para onde o modo contínuo avisa (a tela ou a página); sem quem mostre, o terminal
-    const aviso = `${escolha.provider} indisponível (${String(err.message).split('\n')[0].slice(0, 200)}). Continuando com ${outro.provider}:${outro.model}.`;
+    // v0.100.0: as outras IAs vão sem nome de modelo (o provedor escolhe): "claude", não "claude:"
+    const nomeDe = (e) => (e.model ? `${e.provider}:${e.model}` : e.provider);
+    const aviso = `${nomeDe(escolha)} indisponível (${String(err.message).split('\n')[0].slice(0, 200)}). Continuando com ${nomeDe(outro)}.`;
     if (typeof args.onAviso === 'function') { try { args.onAviso(aviso); } catch { /* quem mostra não derruba a troca */ } } else console.error(`[router] ${aviso}`);
     return chamar(outro, chamadaArgs);
   }
 }
 
-module.exports = { chatWithTools, escolher, pedidoPesado, ultimoTextoDoUsuario, erroRecuperavel };
+module.exports = { chatWithTools, escolher, pedidoPesado, ultimoTextoDoUsuario, erroRecuperavel, nuvem, iaDoNome };

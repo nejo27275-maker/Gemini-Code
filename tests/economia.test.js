@@ -65,12 +65,57 @@ test('uso: conta o que veio do cache do Gemini e o pensamento, e mostra a econom
   assert.equal(e.porModelo['gemini-3.6-flash'].cache, 8000);
   assert.equal(Math.round(usage.economiaDaEntrada() * 100), 36);
   const r = usage.resumo();
-  assert.match(r, /Do cache do Gemini: 8\.000 dos 20\.000 tokens de entrada/);
+  assert.match(r, /Do cache: 8\.000 dos 20\.000 tokens de entrada \(no Gemini e no Claude, 90% mais baratos\)/);
   assert.match(r, /~36% mais barata/);
   assert.match(r, /Pensamento do modelo: 700 tokens/);
   usage.zerar();
   usage.registrar({ modelo: 'x', uso: { promptTokenCount: 10, cachedContentTokenCount: 999 } });
   assert.equal(usage.estado().cache, 10, 'nunca mais cache que entrada');
+  usage.zerar();
+});
+
+test('uso: o cache do Claude desconta o que custou gravar, e o das outras IAs não entra na conta da economia', () => {
+  usage.zerar();
+  // Claude: 10.000 de entrada, 6.000 lidos do cache (a 10%) e 2.000 gravados (a 125%)
+  usage.registrar({ modelo: 'claude:claude-opus-5-5', uso: { promptTokenCount: 10000, cachedContentTokenCount: 6000, cacheCreationTokenCount: 2000, totalTokenCount: 10500 } });
+  let e = usage.estado();
+  assert.equal(e.cache, 6000);
+  assert.equal(e.cacheGravado, 2000);
+  // 6.000 x 0,9 - 2.000 x 0,25 = 4.900 dos 10.000
+  assert.equal(Math.round(usage.economiaDaEntrada() * 100), 49);
+  let r = usage.resumo();
+  assert.match(r, /Do cache: 6\.000 dos 10\.000 tokens de entrada/);
+  assert.match(r, /2\.000 gravados no cache do Claude \(25% mais caros\)/);
+  assert.match(r, /~49% mais barata/);
+  assert.doesNotMatch(r, /outras IAs/);
+
+  // GPT: o desconto varia de modelo para modelo; a conta continua só com o que se sabe (é o mínimo poupado)
+  usage.registrar({ modelo: 'gpt:gpt-5.5', uso: { promptTokenCount: 10000, cachedContentTokenCount: 9000, totalTokenCount: 10100 } });
+  e = usage.estado();
+  assert.equal(e.cache, 15000);
+  assert.equal(e.cacheOutras, 9000);
+  assert.equal(Math.round(usage.economiaDaEntrada() * 100), 25, '4.900 dos 20.000: o do GPT não entra');
+  r = usage.resumo();
+  assert.match(r, /~25% mais barata, sem contar o cache das outras IAs \(9\.000 tokens\), cujo desconto varia/);
+
+  // só uma IA de desconto desconhecido: nada de porcentagem inventada
+  usage.zerar();
+  usage.registrar({ modelo: 'deepseek:deepseek-chat', uso: { promptTokenCount: 4000, cachedContentTokenCount: 3000, totalTokenCount: 4100 } });
+  assert.equal(usage.economiaDaEntrada(), 0);
+  r = usage.resumo();
+  assert.match(r, /Do cache: 3\.000 dos 4\.000 tokens de entrada .* — sem contar o cache das outras IAs \(3\.000 tokens\), cujo desconto varia/);
+  assert.doesNotMatch(r, /mais barata/);
+
+  // gravar mais do que se leu (a primeira chamada de uma conversa): a economia não fica negativa
+  usage.zerar();
+  usage.registrar({ modelo: 'claude:claude-opus-5-5', uso: { promptTokenCount: 8000, cachedContentTokenCount: 0, cacheCreationTokenCount: 7000, totalTokenCount: 8100 } });
+  assert.equal(usage.economiaDaEntrada(), 0);
+  assert.doesNotMatch(usage.resumo(), /mais barata/);
+  assert.match(usage.resumo(), /7\.000 gravados no cache do Claude/);
+  // o gravado nunca passa do que sobrou da entrada
+  usage.zerar();
+  usage.registrar({ modelo: 'claude:x', uso: { promptTokenCount: 100, cachedContentTokenCount: 60, cacheCreationTokenCount: 999 } });
+  assert.equal(usage.estado().cacheGravado, 40);
   usage.zerar();
 });
 

@@ -24,8 +24,8 @@ const recusa = (mensagem) => Object.assign(new Error(mensagem), { status: 409, f
  */
 function modeloDoConselho(cfg) {
   if ((cfg.provider || 'hybrid') !== 'hybrid') return undefined;
-  const temNuvem = cfg.hybridCloud === 'openai' ? Boolean(require('./providers/openai').chave(cfg)) : Boolean(cfg.apiKey);
-  return temNuvem ? '@cloud' : undefined;
+  // v0.100.0: a nuvem pode ser o Gemini, a API OpenAI de antes ou uma das outras IAs (src/ias.js)
+  return require('./ias').nuvem(cfg).temChave ? '@cloud' : undefined;
 }
 
 /**

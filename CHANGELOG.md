@@ -1,3 +1,76 @@
+## 0.100.0 — as outras IAs: Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral e Grok
+
+Você pediu "acesso a todas as IAs do mundo: Claude, GPT, DeepSeek e etc.". Agora o gemini-code conversa com sete
+serviços além do Gemini, cada um com a SUA chave (criada no site da empresa; o uso é cobrado por ela, na sua conta), e
+as ferramentas, as confirmações e a sandbox continuam as mesmas. Guia: `docs/IAS.md`.
+
+**Ainda não foi testado contra as APIs de verdade:** a rede do ambiente onde esta versão foi feita bloqueia os
+endereços dessas empresas. Os testes usam servidores falsos que seguem a documentação oficial de cada uma. Na primeira
+vez, rode `gemini-code ia testar` (não gasta crédito) e `gemini-code ia testar --gerar` (gasta um pedido mínimo).
+
+- **O catálogo (`src/ias.js`).** Claude (Anthropic), GPT (OpenAI), DeepSeek, OpenRouter, Groq, Mistral e Grok (xAI).
+  - **Cada uma só no endereço oficial fixo**, em https, com `redirect: 'error'` e a chave só no cabeçalho. O endereço
+    nunca vem do config, de uma variável, do modelo ou de uma página.
+  - **O modelo:** o Claude usa o `claude-opus-5-5`, o DeepSeek o `deepseek-chat`, o OpenRouter o `openrouter/auto`
+    e a Mistral o `mistral-large-latest`. O GPT, o Groq e o Grok usam o modelo de conversa mais novo da lista da sua
+    chave, sem mini, pro, áudio, imagem ou tempo real.
+  - **Os apelidos:** `chatgpt`, `anthropic`, `grok` e outros.
+- **O Claude direto na API da Anthropic** (`src/providers/anthropic.js`, a sua escolha "API direta"): sem biblioteca
+  nova, o `fetch` do Node em streaming.
+  - **Raciocínio:** é adaptativo, e o esforço segue o modo de pensamento (`auto` = high, Ultra = xhigh). O raciocínio
+    volta para a API exatamente como veio.
+  - **Cache automático:** o começo igual da conversa sai mais barato, e o `/custo` conta o que ele poupou.
+  - **A entrada de cada ferramenta só vale com o JSON inteiro:** uma ferramenta cortada no limite de tamanho, ou de uma
+    resposta recusada, nunca roda.
+  - **A reserva da Anthropic está ligada** (`fallbacks: "default"`, beta). Quando o Claude recusa uma resposta pelas
+    regras de segurança da Anthropic, ela passa o pedido a outro modelo dela, e um aviso diz qual respondeu. Para
+    desligar: `gemini-code ia reserva off` (a recusa passa a só mostrar o motivo); `on` religa.
+  - **Tentar de novo:** só nos erros em que a API diz que não fez nada (500, 504, 529; até duas vezes), e nunca depois
+    de aparecer texto ou de um "Parar".
+- **GPT, DeepSeek, OpenRouter, Groq, Mistral e Grok** pelo formato da OpenAI (`src/providers/openai.js`), cada um no
+  endereço da empresa.
+  - **Os erros são textos nossos:** "a chave foi recusada", "a conta está sem crédito", "o modelo não existe ou a sua
+    conta não tem acesso", "limite de pedidos". A frase da empresa vem limpa, sem nenhuma chave.
+  - **DeepSeek:** o raciocínio do `deepseek-reasoner` volta para ele entre uma ferramenta e outra.
+  - **GPT:** o `max_completion_tokens` que os modelos novos pedem.
+  - **A resposta inteira tem um teto de 64 MB.**
+- **`gemini-code ia`** (`src/iaCommands.js`): a lista, `chave`, `usar` (`voltar`, `hibrido`, `gemini`), `nuvem`,
+  `modelo`, `modelos`, `testar` (`--gerar`), `reserva` (`on`/`off`) e `apagar`.
+  - **A chave é pedida sem aparecer na tela** e conferida antes de guardar, lendo a lista de modelos (não gasta
+    crédito). O OpenRouter, cuja lista é pública, é conferido em `GET /key`.
+  - **Uma chave recusada nunca é guardada.** Também são recusadas a chave escrita no comando (ficaria no histórico do
+    shell), a de outra empresa, o token de login do Claude e uma chave colada no lugar do nome do modelo.
+  - **Nenhuma linha repete a chave.**
+- **No chat do terminal:** `/ia` mostra a lista, `/ia claude [MODELO]` usa o Claude só nesta conversa e `/ia auto`
+  volta ao do config.
+  - **Uma chave colada no `/ia`** é recusada e sai do histórico da seta para cima.
+  - **`/model gpt-5.2`** diz para usar `/ia gpt gpt-5.2`.
+  - **Trocar de IA no meio da conversa funciona:** o raciocínio que só uma IA entende não vai para as outras.
+- **O config também:** `config set-provider claude`, e no automático `config set-hybrid-cloud claude` (o Claude
+  responde os pedidos pesados). Os dois avisam quando falta a chave.
+- **O cartão "Outras IAs" da página Chaves:**
+  - guardar (conferida antes), usar, voltar, apagar, trocar o modelo e ver os modelos da chave;
+  - nada muda durante uma resposta (409), com limite de tentativas;
+  - a chave nunca volta numa resposta, num erro ou no log.
+- **"Testar tudo" e `gemini-code testar`:** a etapa "Outras IAs" confere cada chave sem gastar (a lista de modelos; o
+  OpenRouter em `GET /key`) e o modelo de cada uma.
+  - Ela marca qual responde agora ou é a nuvem do automático, e diz o que fazer em cada problema.
+  - Nunca pede uma resposta a essas IAs, e nenhuma chave sai na saída.
+- **Segurança:**
+  - as chaves ficam no `config.json`, que as ferramentas da IA não leem;
+  - o resultado de cada ferramenta tapa as chaves destas IAs (guardadas ou da variável do ambiente);
+  - uma chave do OpenRouter, da Groq ou da xAI colada numa conversa do site é achada antes de ir para o modelo;
+  - o `security_scan` acha essas chaves em arquivos.
+- **O que continua com o Gemini:**
+  - fotos, vídeos e músicas com IA, o "Meu dia" e o modelo do Ultra;
+  - a versão web (Vercel, GitHub Pages), que só fala com o Google.
+  - A chave de segurança (`config set-passphrase`) protege só a chave do Gemini.
+- **Testes:** `tests/anthropicProvider.test.js` (um servidor SSE falso no formato da Anthropic), `tests/ias.test.js`,
+  `tests/iaCommands.test.js`, `tests/outrasIas.test.js` (o formato da OpenAI de cada uma), `tests/outrasIasSite.test.js`
+  e `tests/outrasIasNavegador.test.js` (o cartão num Chromium). A limpeza dos testes do chat no terminal agora mata
+  também o node do chat (não só o `script` do pseudo-terminal) e espera ele sumir antes de apagar a pasta: com a
+  máquina carregada, ele ainda gravava em `~/.gemini-code` enquanto a pasta era apagada.
+
 ## 0.99.0 — o bichinho companheiro, as figurinhas e o modo voz na versão web
 
 Você pediu um companheiro com "infinitas animações" que "muda dependendo do assunto" e "nunca morre", com o nome que

@@ -1,5 +1,6 @@
-/* chaves.js (v0.73.0; v0.75.0: as outras chaves, no cofre de segredos; v0.78.0: as chaves deste projeto) — a aba Chaves do site: a chave do Gemini, o
- * app do Google (o cliente OAuth) e as chaves dos projetos (MongoDB, APIs, bancos), só de escrita.
+/* chaves.js (v0.73.0; v0.75.0: as outras chaves, no cofre de segredos; v0.78.0: as chaves deste projeto; v0.100.0: as
+ * outras IAs) — a aba Chaves do site: a chave do Gemini, as das outras IAs (Claude, GPT, DeepSeek...), o app do Google
+ * (o cliente OAuth) e as chaves dos projetos (MongoDB, APIs, bancos), só de escrita.
  * O servidor diz só SE há uma chave (nunca o valor); os campos esvaziam na hora do envio; nada daqui vai para a IA.
  * E o "Testar tudo": o teste de verdade (src/testeReal.js), mostrado só com textContent. */
 (function () {
@@ -74,6 +75,151 @@
     }
     $('google-salvar').disabled = false;
     carregar();
+  });
+
+  // v0.100.0: as outras IAs (o Claude, o GPT, o DeepSeek...). Como a do Gemini: o servidor diz só SE há uma chave e
+  // de onde ela vem (guardada aqui ou de uma variável do ambiente), nunca o valor; o campo esvazia na hora do envio.
+  let iasAtuais = [];
+  const DE_ONDE = { guardada: 'chave guardada ✓', ambiente: 'chave do ambiente ✓' };
+  function opcoesDasIas(select) {
+    const antes = select.value;
+    select.replaceChildren();
+    for (const ia of iasAtuais) {
+      const o = document.createElement('option');
+      o.value = ia.id;
+      o.textContent = ia.rotulo;
+      select.append(o);
+    }
+    if (iasAtuais.some((ia) => ia.id === antes)) select.value = antes;
+  }
+  function iaEscolhida(select) {
+    return iasAtuais.find((ia) => ia.id === select.value) || null;
+  }
+  function dicaDaChave() {
+    const ia = iaEscolhida($('ias-qual'));
+    $('ias-rotulo-chave').textContent = ia ? `A chave do ${ia.nome}${ia.prefixo ? ` (começa com ${ia.prefixo})` : ''}` : 'A chave';
+    $('ias-onde').textContent = ia ? `Pegue em ${ia.ondePegar}.${ia.chave === 'guardada' ? ' Já tem uma guardada: a nova fica no lugar.' : ia.chave === 'ambiente' ? ` Hoje ela vem da variável ${ia.variavel}; a guardada passa a valer no lugar.` : ''}` : '';
+  }
+  function desenharIas(d) {
+    iasAtuais = Array.isArray(d.ias) ? d.ias.filter((ia) => ia && typeof ia.id === 'string' && typeof ia.rotulo === 'string') : [];
+    const ul = $('ias-lista');
+    ul.replaceChildren();
+    for (const ia of iasAtuais) {
+      const li = criar('li', `ias-item${ia.emUso ? ' em-uso' : ''}`);
+      const textos = criar('div', 'ias-textos');
+      const titulo = criar('div', 'ias-titulo');
+      titulo.append(criar('strong', '', ia.rotulo));
+      if (ia.emUso) titulo.append(criar('span', 'ias-marca', 'responde agora'));
+      else if (ia.nuvem) titulo.append(criar('span', 'ias-marca', 'nuvem do automático'));
+      const tem = Object.prototype.hasOwnProperty.call(DE_ONDE, ia.chave);
+      const modelo = ia.modelo ? `modelo ${ia.modelo}${ia.escolhido ? ' (escolhido por você)' : ''}` : 'o modelo mais novo da sua chave';
+      textos.append(titulo, criar('small', '', tem ? `${DE_ONDE[ia.chave]}${ia.chave === 'ambiente' && ia.variavel ? ` (${ia.variavel})` : ''} · ${modelo}` : `sem chave · pegue em ${ia.ondePegar}`));
+      li.append(textos);
+      const acoes = criar('div', 'ias-acoes');
+      if (tem && !ia.emUso && !d.solo) {
+        const usar = criar('button', 'botao', 'Usar');
+        usar.type = 'button';
+        usar.setAttribute('aria-label', `Usar o ${ia.nome}`);
+        usar.addEventListener('click', () => usarIa(ia.id, usar));
+        acoes.append(usar);
+      }
+      if (ia.chave === 'guardada') {
+        const apagar = criar('button', 'botao', 'Apagar');
+        apagar.type = 'button';
+        apagar.setAttribute('aria-label', `Apagar a chave do ${ia.nome}`);
+        apagar.addEventListener('click', async () => {
+          if (!window.confirm(`Apagar a chave do ${ia.nome} deste aparelho? Para cancelar a chave de vez, apague também no site da empresa.`)) return;
+          apagar.disabled = true;
+          try {
+            const r = await chamar('/api/chaves/ias/apagar', { id: ia.id });
+            mensagem('ias-msg', [`A chave do ${ia.nome} saiu deste aparelho.`, ...(Array.isArray(r.avisos) ? r.avisos : [])].join(' '), Boolean(r.avisos && r.avisos.length));
+            desenharIas(r.estado || {});
+          } catch (e) { mensagem('ias-msg', e.message, true); carregarIas(); }
+        });
+        acoes.append(apagar);
+      }
+      if (acoes.children.length) li.append(acoes);
+      ul.append(li);
+    }
+    ul.hidden = !ul.children.length;
+    $('ias-agora').textContent = d.agora ? `Agora responde: ${d.agora}.` : '';
+    $('ias-agora').classList.toggle('ok', Boolean(d.outra));
+    $('ias-voltar').hidden = !d.outra || Boolean(d.solo);
+    opcoesDasIas($('ias-qual'));
+    opcoesDasIas($('ias-modelo-qual'));
+    dicaDaChave();
+  }
+  async function carregarIas() {
+    try { desenharIas(await chamar('/api/chaves/ias/estado')); } catch (e) { mensagem('ias-msg', e.message, true); }
+  }
+  async function usarIa(id, botao) {
+    botao.disabled = true;
+    try {
+      const r = await chamar('/api/chaves/ias/usar', { id });
+      desenharIas(r.estado || {});
+      mensagem('ias-msg', r.estado && r.estado.agora ? `Pronto: agora responde ${r.estado.agora}.` : 'Pronto.');
+    } catch (e) { mensagem('ias-msg', e.message, true); botao.disabled = false; }
+  }
+  $('ias-qual').addEventListener('change', dicaDaChave);
+  $('ias-voltar').addEventListener('click', () => usarIa('voltar', $('ias-voltar')));
+  $('form-ias').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const ia = iaEscolhida($('ias-qual'));
+    const campo = $('ias-chave');
+    const chave = campo.value.trim();
+    campo.value = ''; // sai da tela na hora
+    if (!ia) { mensagem('ias-msg', 'Escolha a IA primeiro.', true); return; }
+    if (!chave) { mensagem('ias-msg', 'Cole a chave primeiro.', true); return; }
+    $('ias-salvar').disabled = true;
+    mensagem('ias-msg', `Conferindo com o ${ia.nome} (só a lista de modelos: não gasta crédito)…`);
+    try {
+      const d = await chamar('/api/chaves/ias/guardar', { id: ia.id, chave });
+      desenharIas(d.estado || {});
+      const usar = ia.emUso ? '' : ' Para responder com ela, toque em Usar.';
+      mensagem('ias-msg', d.conferida ? `Pronto: ${d.motivo || 'a chave foi conferida.'} A chave do ${ia.nome} está guardada.${usar}`
+        : `Chave do ${ia.nome} guardada, mas não deu para conferir agora: ${d.motivo || 'sem resposta.'} Se ela estiver errada, o primeiro pedido avisa.`, !d.conferida);
+    } catch (e) {
+      mensagem('ias-msg', e.message, true);
+    }
+    $('ias-salvar').disabled = false;
+  });
+  $('ias-modelo-qual').addEventListener('change', () => { $('ias-modelos').replaceChildren(); $('ias-modelo-nome').value = ''; mensagem('ias-modelo-msg', ''); });
+  $('ias-ver-modelos').addEventListener('click', async () => {
+    const ia = iaEscolhida($('ias-modelo-qual'));
+    if (!ia) return;
+    const botao = $('ias-ver-modelos');
+    botao.disabled = true;
+    mensagem('ias-modelo-msg', `Lendo a lista do ${ia.nome} (não gasta crédito)…`);
+    try {
+      const d = await chamar('/api/chaves/ias/modelos', { id: ia.id });
+      const lista = $('ias-modelos');
+      lista.replaceChildren();
+      for (const nome of Array.isArray(d.modelos) ? d.modelos : []) {
+        if (typeof nome !== 'string') continue;
+        const o = document.createElement('option');
+        o.value = nome;
+        lista.append(o);
+      }
+      const total = Number(d.total) || lista.children.length;
+      mensagem('ias-modelo-msg', `${total} ${total === 1 ? 'modelo' : 'modelos'} na sua chave do ${ia.nome}: toque no campo para escolher.${d.emUso ? ` Hoje: ${d.emUso}${d.naLista ? '' : ' (não está na lista da sua chave)'}.` : ''}`, Boolean(d.emUso && !d.naLista));
+      $('ias-modelo-nome').focus();
+    } catch (e) { mensagem('ias-modelo-msg', e.message, true); }
+    botao.disabled = false;
+  });
+  $('form-ias-modelo').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const ia = iaEscolhida($('ias-modelo-qual'));
+    if (!ia) return;
+    const modelo = $('ias-modelo-nome').value.trim();
+    $('ias-modelo-trocar').disabled = true;
+    try {
+      const d = await chamar('/api/chaves/ias/modelo', { id: ia.id, modelo });
+      desenharIas(d.estado || {});
+      const agora = iasAtuais.find((x) => x.id === ia.id);
+      mensagem('ias-modelo-msg', `Pronto: o ${ia.nome} usa ${agora && agora.modelo ? agora.modelo : 'o modelo mais novo da sua chave'}${modelo ? '' : ' (o padrão)'}.`);
+      $('ias-modelo-nome').value = '';
+    } catch (e) { mensagem('ias-modelo-msg', e.message, true); }
+    $('ias-modelo-trocar').disabled = false;
   });
 
   // v0.75.0: o cofre de segredos — as chaves dos projetos (MongoDB, APIs, bancos). Só de escrita como as outras: a
@@ -358,6 +504,7 @@
 
   if (!api) { mensagem('gemini-msg', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code site).', true); return; }
   carregar();
+  carregarIas();
   carregarCofre();
   carregarProjeto();
 })();

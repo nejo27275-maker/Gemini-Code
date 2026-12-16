@@ -501,12 +501,17 @@ function chavesDoGeminiCode() {
     let assinatura = 'sem';
     try { const st = fs.statSync(CONFIG_PATH); assinatura = `${st.mtimeMs}:${st.size}`; } catch { /* sem config */ }
     const sessao = require('./security').getSessionApiKey() || '';
-    const chave = `${assinatura}:${sessao.length}`;
+    const doAmbiente = require('./ias').IDS.map((id) => String((process.env[require('./ias').info(id).ambiente] || '').length)).join(',');
+    const chave = `${assinatura}:${sessao.length}:${doAmbiente}`;
     if (extrasGuardados && extrasGuardados.chave === chave) return extrasGuardados.lista;
     const cfg = require('./config').loadConfig();
     const lista = [];
     if (typeof cfg.apiKey === 'string' && cfg.apiKey.length >= N.MIN_MASCARA) lista.push({ nome: 'GEMINI_API_KEY', valor: cfg.apiKey });
     if (typeof cfg.openaiApiKey === 'string' && cfg.openaiApiKey.length >= N.MIN_MASCARA) lista.push({ nome: 'OPENAI_API_KEY', valor: cfg.openaiApiKey });
+    // v0.100.0: as chaves das outras IAs (guardadas ou do ambiente: ANTHROPIC_API_KEY, DEEPSEEK_API_KEY...)
+    for (const c of require('./ias').chavesParaMascarar(cfg)) {
+      if (c.valor.length >= N.MIN_MASCARA && !lista.some((x) => x.valor === c.valor)) lista.push(c);
+    }
     extrasGuardados = { chave, lista };
     return lista;
   } catch { return []; }

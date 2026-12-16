@@ -34,7 +34,10 @@
     uri: { rotulo: 'endereço com senha', nome: 'URL_COM_SENHA' },
     stripe: { rotulo: 'Stripe', nome: 'STRIPE_SECRET_KEY' },
     anthropic: { rotulo: 'Anthropic', nome: 'ANTHROPIC_API_KEY' },
+    openrouter: { rotulo: 'OpenRouter', nome: 'OPENROUTER_API_KEY' },
     openai: { rotulo: 'OpenAI', nome: 'OPENAI_API_KEY' },
+    groq: { rotulo: 'Groq', nome: 'GROQ_API_KEY' },
+    xai: { rotulo: 'xAI (Grok)', nome: 'XAI_API_KEY' },
     github: { rotulo: 'GitHub', nome: 'GITHUB_TOKEN' },
     gitlab: { rotulo: 'GitLab', nome: 'GITLAB_TOKEN' },
     google: { rotulo: 'Google (chave de API)', nome: 'GOOGLE_API_KEY' },
@@ -110,13 +113,18 @@
     return p ? p.hosts.slice(0, 20) : [];
   }
 
-  // os valores com prefixo conhecido (a ordem importa: o da Anthropic antes do da OpenAI, que também começa com "sk-")
+  // os valores com prefixo conhecido (a ordem importa: o da Anthropic e o do OpenRouter antes do da OpenAI, que também
+  // começa com "sk-"). v0.100.0: OpenRouter (sk-or-), Groq (gsk_) e xAI (xai-); a do DeepSeek é "sk-" e 32 letras e
+  // números, igual a uma da OpenAI, e fica como OpenAI.
   const PADROES = [
     { tipo: 'privada', re: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]{20,20000}?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----/g },
     { tipo: 'uri', re: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:@/"'<>`]{1,200}:[^\s"'<>`]{1,500}@[^\s"'<>`]{1,2000}/gi },
     { tipo: 'stripe', re: /\b(?:[sr]k_(?:live|test)_[0-9A-Za-z]{16,247}|whsec_[0-9A-Za-z]{20,})\b/g },
     { tipo: 'anthropic', re: /\bsk-ant-[A-Za-z0-9_-]{20,}/g },
-    { tipo: 'openai', re: /\bsk-(?!ant-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g },
+    { tipo: 'openrouter', re: /\bsk-or-[A-Za-z0-9_-]{20,}/g },
+    { tipo: 'openai', re: /\bsk-(?!ant-|or-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g },
+    { tipo: 'groq', re: /\bgsk_[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g },
+    { tipo: 'xai', re: /\bxai-[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g },
     { tipo: 'github', re: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/g },
     { tipo: 'gitlab', re: /\bglpat-[A-Za-z0-9_-]{20,}/g },
     // v0.82.0: a chave do Google nem sempre tem 39 ("AIza" e 35): uma de outro tamanho passava sem ser achada
@@ -203,7 +211,8 @@
     { re: /AMQP|RABBIT/, tipo: 'amqp' },
   ];
   const FAMILIA_DE_CHAVE = [
-    { re: /STRIPE/, tipo: 'stripe' }, { re: /ANTHROPIC|CLAUDE/, tipo: 'anthropic' }, { re: /OPENAI/, tipo: 'openai' },
+    { re: /STRIPE/, tipo: 'stripe' }, { re: /ANTHROPIC|CLAUDE/, tipo: 'anthropic' }, { re: /OPENROUTER/, tipo: 'openrouter' },
+    { re: /OPENAI/, tipo: 'openai' }, { re: /GROQ/, tipo: 'groq' }, { re: /(?:^|_)XAI(?:_|$)|GROK/, tipo: 'xai' },
     { re: /GITHUB|(?:^|_)GH_/, tipo: 'github' }, { re: /GITLAB/, tipo: 'gitlab' }, { re: /TELEGRAM/, tipo: 'telegram' },
     { re: /SENDGRID/, tipo: 'sendgrid' }, { re: /SLACK/, tipo: 'slack' }, { re: /^AWS_ACCESS_KEY_ID$/, tipo: 'aws' },
     { re: /GEMINI|GOOGLE_(?:AI_|MAPS_|CLOUD_)?API_?KEY|FIREBASE_API_KEY/, tipo: 'google' },
@@ -228,6 +237,7 @@
   }
 
   const ESQUEMAS_DE_BANCO = new Set(['mongodb', 'postgres', 'mysql', 'redis', 'amqp']);
+  const COMPATIVEIS_COM_OPENAI = new Set(['openrouter', 'groq', 'xai']);
   const MARCADOR_CONHECIDO = /^(?:db_?password|password|passwd|senha|pass|username|user|usuario|db_?user|dbname|db_?name|database|banco|cluster|cluster_?name|host|hostname|port|porta|token|api_?key|key|chave|secret|segredo|valor|value)$/i;
   // o valor inteiro é o texto de exemplo de um tutorial ou de um .env.example
   const EXEMPLO_INTEIRO = /^(?:<[^>]*>|cole[_ -]?aqui|cole[_ -]a[_ -]chave.*|your[_ -][\w -]*|sua[_ -][\w -]*|seu[_ -][\w -]*|change[_ -]?me|placeholder|x{4,}|\*{3,}|•{3,}|\.{3}|…|null|undefined|none)$/i;
@@ -264,11 +274,15 @@
       if (ESQUEMAS_DE_BANCO.has(t.tipo)) return r(`isso é um endereço do ${t.rotulo}, e ${nome} espera o do ${rotulo}`, '', t);
       return r(`${nome} precisa da string de conexão inteira do ${rotulo} (como ${EXEMPLO_DE_ENDERECO[esperado.tipo]}), não só a senha ou o endereço`, '', t);
     }
-    // dois serviços conhecidos e diferentes (uma sk_ do Stripe onde o nome pede a SG. do SendGrid): colou no campo errado
-    if (esperado && !esperado.endereco && t.tipo !== 'generico' && t.tipo !== esperado.tipo) {
+    // v0.100.0: OpenRouter, Groq e xAI falam a língua da OpenAI, e muita gente usa o SDK da OpenAI com o endereço deles
+    // e a chave em OPENAI_API_KEY: isso só avisa
+    let aviso = '';
+    if (esperado && !esperado.endereco && esperado.tipo === 'openai' && COMPATIVEIS_COM_OPENAI.has(t.tipo)) {
+      aviso = `isso parece uma chave do ${t.rotulo}: se o programa usa o SDK da OpenAI com o endereço do ${t.rotulo}, tudo bem`;
+    } else if (esperado && !esperado.endereco && t.tipo !== 'generico' && t.tipo !== esperado.tipo) {
+      // dois serviços conhecidos e diferentes (uma sk_ do Stripe onde o nome pede a SG. do SendGrid): colou no campo errado
       return r(`isso parece uma chave do ${t.rotulo}, não do ${TIPOS[esperado.tipo].rotulo}: confira se colou no campo certo`, '', t);
     }
-    let aviso = '';
     const p = partesDoUri(v);
     if (p && p.senha && SENHA_DE_ENFEITE.test(p.senha)) aviso = `a senha no endereço parece de exemplo (${p.senha}): se for a de verdade, tudo bem`;
     return r('', aviso, t);

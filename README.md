@@ -120,6 +120,30 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## As outras IAs: Claude, GPT, DeepSeek e mais — v0.100.0
+
+```bash
+gemini-code ia                 # a lista: quem tem chave, o modelo de cada uma e quem responde agora
+gemini-code ia chave claude    # guarda a chave (pedida sem aparecer na tela; conferida antes, sem gastar)
+gemini-code ia usar claude     # o Claude passa a responder (gemini-code ia usar voltar desfaz)
+gemini-code ia testar          # confere as chaves sem gastar crédito
+```
+
+- **Sete IAs além do Gemini:** Claude (Anthropic), GPT (OpenAI), DeepSeek, OpenRouter, Groq, Mistral e Grok (xAI).
+  Cada uma usa a SUA chave, criada no site da empresa (o uso é cobrado por ela), e fala só com o endereço oficial.
+- **O Claude é chamado direto na API da Anthropic,** em streaming:
+  - o raciocínio adaptativo e o cache automático;
+  - a reserva da própria Anthropic ligada (quando ele recusa por regra de segurança, outro modelo dela continua, com
+    um aviso; `gemini-code ia reserva off` desliga);
+  - uma ferramenta cortada pela metade nunca roda.
+- **No chat:** `/ia claude` usa o Claude só naquela conversa, e `/ia auto` volta ao do config.
+- **No site:** o cartão "Outras IAs" da página Chaves guarda, usa, troca o modelo e apaga.
+- **No "Testar tudo":** a etapa "Outras IAs" confere cada chave.
+- **Ainda não testado contra as APIs de verdade:** a rede onde a versão foi feita bloqueia esses endereços, e os testes
+  usam servidores falsos que seguem a documentação oficial.
+- **Fica no Gemini:** fotos, vídeos, músicas com IA e o "Meu dia". A versão web só fala com o Google.
+- Guia: `docs/IAS.md`.
+
 ## O bichinho companheiro, as figurinhas e o modo voz no navegador — v0.99.0
 
 ```bash

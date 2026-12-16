@@ -15,6 +15,10 @@ const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-testar-'));
 process.env.HOME = HOME;
 process.env.USERPROFILE = HOME;
 fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
+// v0.100.0: as outras IAs entram pelo config do teste (nunca por uma variável do ambiente de quem roda a suíte)
+const AMBIENTES_IAS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'OPENROUTER_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY'];
+for (const v of AMBIENTES_IAS) delete process.env[v];
+delete process.env.GEMINI_CODE_SOLO;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -97,7 +101,7 @@ test('tudo funcionando: cada parte, na ordem, saindo aos poucos; o que gasta ou 
   const m = montar();
   const lista = await T.testarTudo({}, m.deps);
   assert.deepEqual(lista.map((r) => [r.nome, r.estado]), [
-    ['Internet', 'ok'], ['Chave do Gemini', 'ok'], ['Modelo de sempre', 'ok'], ['Modo Ultra', 'pulado'],
+    ['Internet', 'ok'], ['Chave do Gemini', 'ok'], ['Modelo de sempre', 'ok'], ['Modo Ultra', 'pulado'], ['Outras IAs', 'pulado'],
     ['Google Gmail', 'ok'], ['Google Agenda', 'ok'], ['Google Tarefas', 'ok'], ['Google Drive', 'ok'],
     ['Previsão do tempo', 'ok'], ['Termux:API', 'ok'], ['Notificação', 'pulado'], ['Serviço de rotinas', 'ok'], ['ffmpeg', 'ok'], ['ImageMagick', 'ok'],
     ['Navegador dos prints', 'ok'], ['Criptografia do celular', 'ok'], ['Chave guardada', 'aviso'],
@@ -132,7 +136,9 @@ test('tudo funcionando: cada parte, na ordem, saindo aos poucos; o que gasta ou 
   }
   assert.ok(!JSON.stringify(lista).includes('ya29') && !JSON.stringify(lista).includes(CHAVE), 'nenhum segredo na saída');
   assert.equal(de(lista, 'Navegador dos prints').texto, 'abriu e tirou um print de teste (Chrome 131.0.6778.85)');
-  assert.equal(T.resumo(lista), 'Resumo: 14 funcionando, 1 com aviso, 2 não testados.');
+  assert.equal(T.resumo(lista), 'Resumo: 14 funcionando, 1 com aviso, 3 não testados.');
+  assert.match(de(lista, 'Outras IAs').texto, /^nenhuma com chave \(é opcional: o Claude, o GPT, o DeepSeek/);
+  assert.match(de(lista, 'Outras IAs').dica, /gemini-code ia/);
   assert.match(de(lista, 'Chave guardada').dica, /gemini-code config set-passphrase/);
 });
 
@@ -311,12 +317,175 @@ test('sem chave: problema quando a conversa usa o Gemini; só "não configurada"
   }
 });
 
+// v0.100.0: as outras IAs. Chaves FICTÍCIAS de teste, montadas em partes (nunca uma chave de verdade).
+const PARTE_IA = 'chaveficticiadeteste0123456789';
+const FALSAS_IA = {
+  claude: ['sk', 'ant', 'api03', PARTE_IA].join('-'),
+  gpt: ['sk', 'proj', PARTE_IA].join('-'),
+  deepseek: ['sk', PARTE_IA].join('-'),
+  openrouter: ['sk', 'or', 'v1', PARTE_IA].join('-'),
+  groq: ['gsk', PARTE_IA].join('_'),
+  mistral: `mistral${PARTE_IA}`,
+  xai: ['xai', PARTE_IA].join('-'),
+};
+const HOSTS_IA = ['api.anthropic.com', 'api.openai.com', 'api.deepseek.com', 'openrouter.ai', 'api.groq.com', 'api.mistral.ai', 'api.x.ai'];
+const listaIa = (...itens) => new Response(JSON.stringify({ data: itens.map((x) => (typeof x === 'string' ? { id: x } : x)) }), { status: 200, headers: { 'content-type': 'application/json' } });
+// uma recusa cujo corpo repete a chave: o corpo nunca é lido nem mostrado
+const recusaIa = (status) => new Response(JSON.stringify({ error: { message: `chave ${FALSAS_IA.claude} ${FALSAS_IA.gpt} inválida` } }), { status });
+const ROTAS_GEMINI = [[/\/v1beta\/models\?pageSize=200$/, () => resposta(200, MODELOS)], [/:generateContent$/, () => resposta(200, OK_TEXTO)]];
+const dasIas = (lista) => lista.filter((r) => /^Chave do /.test(r.nome) && r.nome !== 'Chave do Gemini').map((r) => [r.nome, r.estado, r.texto]);
+const pedidosDasIas = (pedidos) => pedidos.filter((p) => HOSTS_IA.includes(new URL(p.url).hostname));
+function semChaveDeIa(lista) {
+  const bruto = JSON.stringify(lista);
+  assert.ok(!bruto.includes(PARTE_IA), `nenhuma chave na saída: ${bruto}`);
+}
+
+test('as outras IAs (v0.100.0): cada chave conferida sem gastar (a lista; o OpenRouter em /key), o modelo de cada uma e nunca uma chave na saída', async () => {
+  const m = montar();
+  m.deps.cfg = {
+    apiKey: CHAVE, provider: 'claude', model: 'gemini-3.6-flash',
+    iaChaves: { claude: FALSAS_IA.claude, gpt: FALSAS_IA.gpt, openrouter: FALSAS_IA.openrouter, groq: FALSAS_IA.groq, mistral: FALSAS_IA.mistral },
+    iaModelos: { mistral: 'mistral-large-latest' },
+  };
+  m.deps.fetchFn = fetchFalso([
+    ...ROTAS_GEMINI,
+    [/^https:\/\/api\.anthropic\.com\/v1\/models\?limit=1000$/, () => listaIa('claude-opus-5-5', 'claude-sonnet-5-5')],
+    [/^https:\/\/api\.openai\.com\/v1\/models$/, () => listaIa('gpt-5.2', 'gpt-5.2-mini', 'whisper-1')],
+    [/^https:\/\/openrouter\.ai\/api\/v1\/key$/, () => new Response('{"data":{"label":"teste"}}', { status: 200 })],
+    [/^https:\/\/api\.groq\.com\/openai\/v1\/models$/, () => recusaIa(401)],
+    // a Mistral põe os apelidos ("-latest") dentro do modelo
+    [/^https:\/\/api\.mistral\.ai\/v1\/models$/, () => listaIa({ id: 'mistral-large-2411', aliases: ['mistral-large-latest'] })],
+  ], m.pedidos);
+  const lista = await T.testarTudo({}, m.deps);
+  const nomes = lista.map((r) => r.nome);
+  assert.ok(nomes.indexOf('Modo Ultra') < nomes.indexOf('Chave do Claude') && nomes.indexOf('Chave do Mistral') < nomes.indexOf('Google Gmail'), 'depois do Gemini e antes do Google, na ordem da tabela');
+  assert.deepEqual(dasIas(lista), [
+    ['Chave do Claude', 'ok', 'a chave vale (2 modelos na lista; usa o claude-opus-5-5) (responde agora)'],
+    ['Chave do GPT', 'ok', 'a chave vale (3 modelos na lista; usa o gpt-5.2)'],
+    ['Chave do OpenRouter', 'ok', 'a chave vale'],
+    // uma recusa numa IA que a conversa não usa é um aviso
+    ['Chave do Groq', 'aviso', 'a chave foi recusada (401): confira se copiou a chave inteira e se ela ainda existe'],
+    ['Chave do Mistral', 'ok', 'a chave vale (2 modelos na lista; usa o mistral-large-latest)'],
+  ]);
+  assert.match(de(lista, 'Chave do Groq').dica, /^pegue outra em console\.groq\.com e guarde com: gemini-code ia chave groq/);
+  assert.equal(lista.filter((r) => r.nome === 'Outras IAs').length, 0, 'com chaves, nada de "nenhuma"');
+  // os pedidos: só a lista (ou /key), nos endereços oficiais, a chave só no cabeçalho, sem seguir redirecionamento
+  const ped = pedidosDasIas(m.pedidos);
+  assert.deepEqual(ped.map((p) => p.url).sort(), [
+    'https://api.anthropic.com/v1/models?limit=1000', 'https://api.groq.com/openai/v1/models', 'https://api.mistral.ai/v1/models',
+    'https://api.openai.com/v1/models', 'https://openrouter.ai/api/v1/key',
+  ], 'nenhuma resposta pedida, e a lista pública do OpenRouter não confere nada');
+  for (const p of ped) {
+    assert.equal(p.init.redirect, 'error', p.url);
+    assert.ok(p.init.signal, `com prazo: ${p.url}`);
+    assert.ok(!p.url.includes(PARTE_IA), 'a chave nunca na URL');
+  }
+  const doClaude = ped.find((p) => p.url.includes('anthropic'));
+  assert.equal(doClaude.init.headers['x-api-key'], FALSAS_IA.claude);
+  assert.ok(doClaude.init.headers['anthropic-version']);
+  assert.equal(doClaude.init.headers.Authorization, undefined);
+  assert.equal(ped.find((p) => p.url.includes('openai')).init.headers.Authorization, `Bearer ${FALSAS_IA.gpt}`);
+  semChaveDeIa(lista);
+});
+
+test('as outras IAs (v0.100.0): o modelo fora da lista, a lista sem modelo de conversa, quem responde sem chave, a recusa da que responde, a variável do ambiente e cada motivo', async () => {
+  // o modelo escolhido que a chave não tem; a lista sem modelo de conversa; a nuvem do automático sem chave
+  const m = montar();
+  m.deps.cfg = { apiKey: CHAVE, provider: 'hybrid', hybridCloud: 'xai', model: 'gemini-3.6-flash', iaChaves: { claude: FALSAS_IA.claude, gpt: FALSAS_IA.gpt }, iaModelos: { claude: 'claude-velho-1' } };
+  m.deps.fetchFn = fetchFalso([
+    ...ROTAS_GEMINI,
+    [/api\.anthropic\.com/, () => listaIa('claude-opus-5-5')],
+    [/api\.openai\.com/, () => listaIa('whisper-1', 'dall-e-3')],
+  ], m.pedidos);
+  let lista = await T.testarTudo({}, m.deps);
+  assert.deepEqual(dasIas(lista), [
+    ['Chave do Claude', 'aviso', 'a chave vale (1 modelo na lista), mas o modelo claude-velho-1 não aparece nela'],
+    ['Chave do GPT', 'aviso', 'a chave vale (2 modelos na lista), mas não achei um modelo de conversa nela'],
+    ['Chave do Grok', 'falhou', 'sem chave (nuvem do automático): os pedidos vão falhar'],
+  ]);
+  assert.match(de(lista, 'Chave do Claude').dica, /gemini-code ia modelos claude \(e troque com: gemini-code ia modelo claude NOME\)/);
+  assert.match(de(lista, 'Chave do GPT').dica, /gemini-code ia modelo gpt NOME/);
+  assert.match(de(lista, 'Chave do Grok').dica, /^guarde com: gemini-code ia chave xai \(pegue em console\.x\.ai\), ou troque com: gemini-code ia nuvem gemini$/);
+  assert.equal(pedidosDasIas(m.pedidos).filter((p) => p.url.includes('x.ai')).length, 0, 'sem chave, nenhum pedido');
+
+  // a que responde, recusada e vinda de uma variável do ambiente; 429, 402, 403 e sem conexão
+  process.env.GROQ_API_KEY = FALSAS_IA.groq;
+  process.env.XAI_API_KEY = FALSAS_IA.xai;
+  try {
+    const m2 = montar();
+    m2.deps.cfg = { provider: 'groq', iaChaves: { claude: FALSAS_IA.claude, gpt: FALSAS_IA.gpt, deepseek: FALSAS_IA.deepseek } };
+    m2.deps.fetchFn = fetchFalso([
+      ...ROTAS_GEMINI,
+      [/api\.groq\.com/, () => recusaIa(401)],
+      [/api\.anthropic\.com/, () => recusaIa(429)],
+      [/api\.deepseek\.com/, () => recusaIa(402)],
+      [/api\.x\.ai/, () => recusaIa(403)],
+      // a OpenAI: sem rota, o fetch falso falha como sem rede
+    ], m2.pedidos);
+    lista = await T.testarTudo({}, m2.deps);
+    assert.deepEqual(dasIas(lista), [
+      ['Chave do Claude', 'aviso', 'limite de pedidos por minuto (429): espere um pouco'],
+      ['Chave do GPT', 'aviso', 'não consegui falar com api.openai.com (sem conexão)'],
+      ['Chave do DeepSeek', 'aviso', 'a conta está sem crédito ou com a cobrança pendente (402)'],
+      ['Chave do Groq', 'falhou', 'a chave foi recusada (401): confira se copiou a chave inteira e se ela ainda existe (responde agora)'],
+      ['Chave do Grok', 'aviso', 'a chave não tem permissão para listar os modelos (403)'],
+    ]);
+    assert.match(de(lista, 'Chave do Groq').dica, /^a chave vem da variável GROQ_API_KEY: corrija lá, ou guarde outra com: gemini-code ia chave groq$/);
+    assert.equal(de(lista, 'Chave do Claude').dica, 'teste de novo daqui a um minuto');
+    assert.match(de(lista, 'Chave do GPT').dica, /confira a internet/);
+    assert.equal(de(lista, 'Chave do DeepSeek').dica, 'veja a cobrança da sua conta em platform.deepseek.com');
+    assert.equal(de(lista, 'Chave do Grok').dica, 'confira as permissões da chave em console.x.ai');
+    assert.equal(de(lista, 'Chave do Gemini').estado, 'pulado', 'sem a chave do Gemini e usando outra IA');
+    semChaveDeIa(lista);
+  } finally {
+    delete process.env.GROQ_API_KEY;
+    delete process.env.XAI_API_KEY;
+  }
+
+  // a chave de outra empresa no lugar errado: recusada sem pedido nenhum (a chave do Groq não vai para a OpenAI)
+  const m3 = montar();
+  m3.deps.cfg = { apiKey: CHAVE, model: 'gemini-3.6-flash', iaChaves: { gpt: FALSAS_IA.groq } };
+  lista = await T.testarTudo({}, m3.deps);
+  assert.equal(de(lista, 'Chave do GPT').estado, 'aviso');
+  assert.match(de(lista, 'Chave do GPT').texto, /^isso parece uma chave do Groq .*, não do GPT$/);
+  assert.equal(pedidosDasIas(m3.pedidos).length, 0);
+  semChaveDeIa(lista);
+
+  // o modo solo: nenhuma IA responde, então uma recusa é só um aviso
+  const m4 = montar();
+  m4.deps.cfg = { apiKey: CHAVE, model: 'gemini-3.6-flash', provider: 'claude', modoSolo: true, iaChaves: { claude: FALSAS_IA.claude } };
+  m4.deps.fetchFn = fetchFalso([...ROTAS_GEMINI, [/api\.anthropic\.com/, () => recusaIa(401)]], m4.pedidos);
+  lista = await T.testarTudo({}, m4.deps);
+  assert.deepEqual(dasIas(lista).map((x) => x.slice(0, 2)), [['Chave do Claude', 'aviso']]);
+  assert.ok(!de(lista, 'Chave do Claude').texto.includes('responde agora'));
+});
+
+test('as outras IAs sem internet (v0.100.0) e uma que trava: nenhuma conferência sai, e o prazo vira uma linha', async () => {
+  const m = montar({ testarPortal: async () => ({ resultado: 'sem-internet' }) });
+  m.deps.cfg = { apiKey: CHAVE, model: 'gemini-3.6-flash', provider: 'deepseek', iaChaves: { claude: FALSAS_IA.claude, gpt: FALSAS_IA.gpt } };
+  const lista = await T.testarTudo({}, m.deps);
+  assert.deepEqual(lista.slice(1, 6).map((r) => [r.nome, r.estado, r.texto]), [
+    ['Chave do Gemini', 'pulado', 'sem internet'], ['Chave do Claude', 'pulado', 'sem internet'], ['Chave do GPT', 'pulado', 'sem internet'],
+    ['Chave do DeepSeek', 'pulado', 'sem internet'], ['Google', 'pulado', 'sem internet'],
+  ]);
+  assert.equal(pedidosDasIas(m.pedidos).length, 0);
+  // uma conferência que não volta: a etapa tem prazo, e o que vier depois é ignorado
+  const m2 = montar({ prazos: { ias: 40 } });
+  m2.deps.cfg = { apiKey: CHAVE, model: 'gemini-3.6-flash', iaChaves: { claude: FALSAS_IA.claude } };
+  m2.deps.fetchFn = fetchFalso([...ROTAS_GEMINI, [/api\.anthropic\.com/, () => new Promise(() => {})]], m2.pedidos);
+  const l2 = await T.testarTudo({}, m2.deps);
+  assert.deepEqual([de(l2, 'Outras IAs').estado, de(l2, 'Outras IAs').texto], ['falhou', 'não terminou em 1 s']);
+  assert.equal(de(l2, 'Chave do Claude'), undefined);
+  assert.equal(de(l2, 'Previsão do tempo').estado, 'ok', 'o resto segue');
+});
+
 test('a internet: sem ela, o resto da rede nem é tentado; o teste do Android bloqueado tem um segundo endereço; o Wi-Fi que pede login é um aviso', async () => {
   const m = montar({ testarPortal: async () => ({ resultado: 'sem-internet' }) });
   let lista = await T.testarTudo({}, m.deps);
-  assert.deepEqual(lista.slice(0, 4).map((r) => [r.nome, r.estado, r.texto]), [
-    ['Internet', 'falhou', 'sem internet agora'], ['Chave do Gemini', 'pulado', 'sem internet'], ['Google', 'pulado', 'sem internet'], ['Previsão do tempo', 'pulado', 'sem internet'],
+  assert.deepEqual(lista.slice(0, 5).map((r) => [r.nome, r.estado]), [
+    ['Internet', 'falhou'], ['Chave do Gemini', 'pulado'], ['Outras IAs', 'pulado'], ['Google', 'pulado'], ['Previsão do tempo', 'pulado'],
   ]);
+  assert.deepEqual(lista.slice(0, 5).filter((r) => r.nome !== 'Outras IAs').map((r) => r.texto), ['sem internet agora', 'sem internet', 'sem internet', 'sem internet']);
   assert.deepEqual(m.pedidos.map((p) => p.url), ['https://www.google.com/generate_204'], 'só o segundo endereço fixo');
   assert.equal(m.pedidosGoogle.length, 0);
   assert.ok(lista.some((r) => r.nome === 'ffmpeg'), 'o aparelho é testado mesmo sem internet');
@@ -352,7 +521,7 @@ test('uma etapa que trava vira "não terminou" (o que ela disser depois é ignor
   assert.equal(de(l2, 'Previsão do tempo').estado, 'ok');
   // quem mostra as linhas falhando não derruba o teste
   const m3 = montar({ aoTestar: () => { throw new Error('tela'); } });
-  assert.equal((await T.testarTudo({}, m3.deps)).length, 17);
+  assert.equal((await T.testarTudo({}, m3.deps)).length, 18);
 });
 
 test('o Google: não configurado, sem conectar, a entrada vencida (para tudo) e a API desligada de um serviço (só ele)', async () => {
@@ -410,6 +579,17 @@ test('o aparelho: Termux:API, rotinas e mídia com o conserto certo; textos de p
   assert.match(de(lista, 'Previsão do tempo').texto, /^Recife hoje/);
   lista = await T.testarTudo({}, montar({ criarTempo: () => ({ previsao: async () => { throw new Error('a previsão do tempo não respondeu bem (HTTP 502)'); } }) }).deps);
   assert.match(de(lista, 'Previsão do tempo').dica, /api\.open-meteo\.com/);
+});
+
+test('semSegredos (v0.100.0): as chaves das outras IAs também viram [chave]; nomes de modelo e palavras comuns ficam', () => {
+  const parte = 'chaveficticiadeteste0123456789';
+  const chaves = [['sk', 'ant', 'api03', parte].join('-'), ['sk', 'proj', parte].join('-'), ['sk', 'or', 'v1', parte].join('-'), ['sk', parte].join('-'), ['gsk', parte].join('_'), ['xai', parte].join('-')];
+  for (const chave of chaves) {
+    assert.equal(T.semSegredos(`a chave ${chave} foi recusada`), 'a chave [chave] foi recusada', chave.slice(0, 6));
+    assert.equal(T.limpo(`"${chave}".`), '"[chave]".');
+  }
+  // um nome de modelo, uma palavra com "sk-" no meio e um "sk-" curto não são chave
+  for (const texto of ['claude-opus-5-5', 'skywork/skywork-r1', 'task-1234567890123456789 desk-top', 'grok-4.1-fast', 'risk-free sk-curta']) assert.equal(T.semSegredos(texto), texto);
 });
 
 test('formatar e resumir (o ícone pintado à parte, o conserto na linha de baixo)', () => {

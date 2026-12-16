@@ -6,6 +6,17 @@
 
 const PROVEDORES = ['gemini', 'openai', 'ollama', 'llamacpp', 'code-ia', 'hybrid'];
 const MH = require('./modeloHydrogen');
+const ias = require('./ias');
+
+// v0.100.0: as outras IAs (src/ias.js) também valem como provedor e como lado nuvem do modo híbrido, pelo id ou por um
+// apelido ("chatgpt" é o gpt). Devolve o id, ou null. "openai" continua sendo o provedor de antes (a API compatível com
+// a OpenAI, com o endereço que a pessoa escolheu), não o apelido do GPT.
+const iaDoTexto = (t, antigos) => (typeof t === 'string' && !antigos.includes(t) ? ias.idDe(t) : null);
+const faltaChave = (id) => {
+  let cfg = {};
+  try { cfg = require('./config').loadConfig() || {}; } catch { /* config ilegível: avisa como se faltasse */ }
+  return ias.chaveDe(id, cfg) ? '' : ` Falta a chave: gemini-code ia chave ${id}. Pegue a sua em ${ias.info(id).ondePegar}.`;
+};
 
 function urlValida(v) {
   if (typeof v !== 'string') return false;
@@ -246,15 +257,19 @@ function aplicar(sub, args, saveConfig) {
     return 'Chave da API OpenAI-compatível salva (só seu usuário lê o config; o modelo não consegue ler).';
   }
   if (sub === 'set-hybrid-cloud') {
-    if (!['gemini', 'openai'].includes(a[0])) return 'Uso: gemini-code config set-hybrid-cloud gemini|openai';
-    saveConfig({ hybridCloud: a[0] });
-    return `Lado nuvem do modo hybrid: ${a[0]}.`;
+    const ia = iaDoTexto(a[0], ['gemini', 'openai']);
+    if (!['gemini', 'openai'].includes(a[0]) && !ia) return `Uso: gemini-code config set-hybrid-cloud gemini|openai|${ias.IDS.join('|')}`;
+    const lado = ia || a[0];
+    saveConfig({ hybridCloud: lado });
+    return `Lado nuvem do modo hybrid: ${ia ? ias.info(ia).nome : lado}.${ia ? faltaChave(ia) : ''}`;
   }
   if (sub === 'set-provider') {
     if (require('./solo').ativo() && a[0] !== 'code-ia') return 'Modo solo ligado: só o code-ia é usado. Para trocar de provedor, rode antes: gemini-code solo off';
-    if (!PROVEDORES.includes(a[0])) return 'Uso: gemini-code config set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia';
-    saveConfig({ provider: a[0] });
-    return `Provedor definido: ${a[0]}`;
+    const ia = iaDoTexto(a[0], PROVEDORES);
+    if (!PROVEDORES.includes(a[0]) && !ia) return `Uso: gemini-code config set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia|${ias.IDS.join('|')}`;
+    const provedor = ia || a[0];
+    saveConfig({ provider: provedor });
+    return `Provedor definido: ${ia ? `${ias.info(ia).nome} (${ia})` : provedor}${ia ? `.${faltaChave(ia)}` : ''}`;
   }
   if (sub === 'set-wait-quota') {
     const n = Number(a[0]);

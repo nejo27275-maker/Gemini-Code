@@ -5,7 +5,8 @@
 //     (v0.89.0) o Conselho no chat (o diálogo com o motivo, os conselheiros avaliando e o veredito com a tabela),
 //     o "Testar tudo" com os quatro resultados, um retângulo selecionado no Design, o xadrez depois de um lance e nas
 //     abas, a música com notas e nas abas, os modelos e um modelo aberto (com um nó escolhido) nas Automações, e o
-//     treino montado, rodando e o de futebol, (v0.99.0) a grade das figurinhas e uma reação numa resposta. Cada um num
+//     treino montado, rodando e o de futebol, (v0.99.0) a grade das figurinhas e uma reação numa resposta, (v0.100.0) as
+//     outras IAs com uma chave em uso e o "Trocar o modelo" aberto. Cada um num
 //     navegador limpo (sem o que outro estado guardou);
 //   - o teclado está em tests/paginasTeclado.test.js (roda em paralelo).
 // O que estes testes acharam na 0.80.0: as notas do lance no xadrez ("Ótimo lance!" com 2,9:1), o "!" branco no âmbar
@@ -83,7 +84,9 @@ async function subirSite(t) {
       return JSON.stringify({ recusa: false, resumo: `Na lente ${papel}, a ideia tem público, mas a margem é apertada.`, pros: ['demanda no almoço'], contras: ['margem apertada'], premissas: ['gente pagaria toda semana'], teste: 'vender 20 marmitas numa semana', pergunta: 'quanto custa cada marmita?', gravidade: 'baixa', confianca: 'media', nota: notas[papel] });
     },
   });
-  const s = site.criarServidorSite({ conversar, testarTudo, conselho, pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  // v0.100.0: as outras IAs com uma empresa de mentira (a lista de modelos; nada sai daqui)
+  const fetchIas = async () => new Response(JSON.stringify({ data: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map((id) => ({ id })) }), { status: 200, headers: { 'content-type': 'application/json' } });
+  const s = site.criarServidorSite({ conversar, testarTudo, conselho, fetchIas, pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   return s;
@@ -139,6 +142,26 @@ const ESTADOS = [
     await ses.js(`document.getElementById('form-testar').requestSubmit()`);
     await ses.esperar('document.querySelectorAll(".resultados .res").length >= 4');
     await ses.js(`document.querySelector('.resultados').scrollIntoView()`);
+  }],
+  // v0.100.0: as outras IAs — o Claude com a chave guardada (uma chave FICTÍCIA, montada em partes), respondendo agora,
+  // e o "Trocar o modelo" aberto com a lista da chave. A config fica entre os estados, então só guarda e usa se faltar.
+  ['/chaves', 'as outras IAs com uma chave em uso e o modelo aberto', async (ses) => {
+    await ses.esperar('document.querySelectorAll("#ias-lista .ias-item").length === 7');
+    const temChave = await ses.js(`Boolean(document.querySelector('[aria-label="Apagar a chave do Claude"]'))`);
+    if (!temChave) {
+      const falsa = ['sk', 'ant', 'api03', 'chaveficticiadeteste0123456789'].join('-');
+      await ses.js(`(() => { const q = document.getElementById('ias-qual'); q.value = 'claude'; q.dispatchEvent(new Event('change')); document.getElementById('ias-chave').value = ${JSON.stringify(falsa)}; document.getElementById('form-ias').requestSubmit(); })()`);
+      await ses.esperar('/^Pronto/.test(document.getElementById("ias-msg").textContent)');
+    }
+    if (!(await ses.js(`Boolean(document.querySelector('.ias-item.em-uso'))`))) {
+      await ses.esperar(`Boolean(document.querySelector('[aria-label="Usar o Claude"]'))`);
+      await ses.js(clicar('[aria-label="Usar o Claude"]'));
+      await ses.esperar('Boolean(document.querySelector(".ias-item.em-uso")) && !document.getElementById("ias-voltar").hidden');
+    }
+    await ses.js(`(() => { document.querySelector('details.ias-modelo').open = true; const q = document.getElementById('ias-modelo-qual'); q.value = 'claude'; q.dispatchEvent(new Event('change')); })()`);
+    await ses.js(clicar('#ias-ver-modelos'));
+    await ses.esperar('/modelos na sua chave/.test(document.getElementById("ias-modelo-msg").textContent)');
+    await ses.js(`document.getElementById('t-ias').scrollIntoView()`);
   }],
   ['/design', 'um retângulo selecionado', async (ses) => {
     await ses.tecla('r', 'KeyR', 82, { text: 'r' });

@@ -77,11 +77,11 @@ const APELIDOS = Object.freeze({
   update: 'atualizar', treinador: 'futebol', treinos: 'treino', training: 'treino', 'música': 'musica', music: 'musica',
   estudio: 'musica', 'estúdio': 'musica', estudar: 'estudo', study: 'estudo', council: 'conselho', desafios: 'desafio', rede: 'redes',
   'saúde': 'saude', foto: 'imagem', pc: 'computador', 'câmera': 'camera', 'vídeo': 'video', codeia: 'code-ia', teste: 'testar',
-  tuim: 'bichinho', companheiro: 'bichinho',
+  tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia',
 });
 const AJUDA_NO_SUBCOMANDO = new Set([
   'agenda', 'agent', 'aliados', 'antivirus', 'app', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
-  'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'imagem',
+  'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'ia', 'imagem',
   'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
   'sandbox', 'saude', 'segredos', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'xadrez',
 ]);
@@ -152,6 +152,8 @@ Uso:
   gemini-code chaves [--porta N] [--sem-abrir]  A página Chaves do site: a chave do Gemini e o app do Google (só de escrita) e "Testar tudo" (v0.73.0)
   gemini-code segredos [guardar NOME|importar .env|rodar -- CMD|mcp|apagar NOME]
                                                 O cofre de segredos: as chaves dos seus projetos (MongoDB, APIs, bancos), cifradas; a IA usa sem ver (v0.75.0)
+  gemini-code ia [chave|usar|nuvem|modelo|modelos|testar|apagar] [ID]
+                                                As outras IAs com a SUA chave: Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral e Grok (v0.100.0)
   gemini-code criptografia criptografar|decifrar ARQUIVO [--saida CAMINHO]
   gemini-code criptografia criptografar-pasta|decifrar-pasta PASTA/COFRE [--saida CAMINHO]
   gemini-code criptografia criptografar-branch [PASTA_GIT] [--saida COFRE]
@@ -200,9 +202,10 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code code-ia forget                  Esquece tudo que você ensinou
   gemini-code code-ia reinstall               Refaz o modelo do zero
   gemini-code llamacpp status                 Testa o servidor local sem Ollama
-  gemini-code config set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia   Escolhe IA online/local
+  gemini-code config set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia|claude|gpt|deepseek|openrouter|groq|mistral|xai
+                                                Escolhe IA online/local (as outras IAs: gemini-code ia)
   gemini-code config set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL   API compatível com OpenAI (OpenRouter, OpenAI...)
-  gemini-code config set-hybrid-cloud gemini|openai   Qual nuvem o modo hybrid usa
+  gemini-code config set-hybrid-cloud gemini|openai|claude|gpt|deepseek|openrouter|groq|mistral|xai   Qual nuvem o modo hybrid usa
   gemini-code config negar|permitir "FERRAMENTA(PADRÃO)" | regras | remover-regra REGRA   Regras de permissão
   gemini-code confianca [status|confiar|negar|esquecer] [PASTA]   Confiança nas instruções do projeto (AGENTS.md...)
   gemini-code config set-llamacpp-url URL      URL do llama.cpp (padrão http://127.0.0.1:8080)
@@ -339,10 +342,12 @@ Comandos disponíveis no chat:
   /clear             zera o histórico da conversa atual
   /nova              começa uma conversa nova (também depois de a IA encerrar uma conversa em que foi ofendida)
   /model NOME        troca o modelo (ex.: /model hydrogen usa o ID Hydrogen que a sua chave listar)
+  /ia [ID [MODELO]]  as outras IAs (Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral, Grok): sem nada, a lista;
+                     /ia claude usa o Claude nesta conversa; /ia auto volta ao do config (a chave: gemini-code ia chave ID)
   /codeia            usa o code-ia (modelo próprio, local, sem internet)
   /ensinar P :: R    ensina o code-ia na hora (pergunta :: resposta); mesma pergunta de novo substitui
   /local             força o modelo local (Ollama) a partir de agora
-  /cloud             força a nuvem (Gemini) a partir de agora
+  /cloud             força a nuvem (o Gemini, ou a IA de gemini-code ia nuvem) a partir de agora
   /auto              volta a deixar o config decidir (provider)
   /save [nome]       salva o histórico atual em arquivo e na sessão persistente
   /session list      lista sessões persistentes
@@ -476,6 +481,13 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   // de run_shell usa (src/ui/prompt.js), em vez de criar uma própria —
   // evita duas interfaces competindo pelo mesmo stdin.
   const rl = getSharedReadline();
+  // v0.100.0: uma linha com chave sai do histórico do readline (a seta para cima não traz a chave de volta), como a
+  // resposta do pedirSegredo: o /ia com uma chave colada e a chave colada numa mensagem
+  const tirarDoHistorico = (valores) => {
+    const v = valores.filter((x) => typeof x === 'string' && x.length >= 8);
+    if (!v.length || !Array.isArray(rl.history)) return;
+    for (let i = rl.history.length - 1; i >= 0; i--) if (v.some((x) => String(rl.history[i]).includes(x))) rl.history.splice(i, 1);
+  };
   // v0.41.0: sessão da pasta atual (src/sessions.js getActiveFor), não a última de qualquer projeto.
   let sessaoAtual = agenteAtivo
     ? sessoes.getActive() || sessoes.create(`Conversa com ${agenteAtivo.name}`)
@@ -716,6 +728,63 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       console.log(chalk.dim(cmd === '/nova' ? '(conversa nova: o histórico foi zerado)\n' : '(histórico limpo e sessão salva)\n'));
       return ask();
     }
+    // v0.100.0: as outras IAs nesta conversa (src/ias.js). A chave só fora do chat (gemini-code ia chave ID): pedir
+    // aqui fecharia o readline do chat, e uma chave colada na conversa iria para o histórico.
+    if (cmd === '/ia' || cmd.startsWith('/ia ')) {
+      const ias = require('../src/ias');
+      const iaCmds = require('../src/iaCommands');
+      const [alvo, modelo, ...sobra] = cmd.slice('/ia'.length).trim().split(/\s+/).filter(Boolean);
+      const cfg = loadConfig();
+      // o mesmo critério do campo do modelo (src/ias.js pareceChave), e qualquer texto longo com cara de chave
+      const pareceChave = (t) => ias.pareceChave(t, cfg) || (ias.idDe(t) === null && ias.CHAVE_OK.test(String(t || '')) && String(t).length > 60);
+      if (!alvo || ['lista', 'listar', 'list'].includes(alvo.toLowerCase())) {
+        imprimirLinhas(iaCmds.linhasDaLista(cfg, { noChat: true }));
+        console.log(chalk.dim(`Nesta conversa: ${iaCmds.descreverModeloDaConversa(modeloAtual, cfg)}\n`));
+        return ask();
+      }
+      if ([alvo, modelo, ...sobra].some(pareceChave)) {
+        tirarDoHistorico([alvo, modelo, ...sobra].filter(pareceChave));
+        console.log(chalk.red('Isso parece uma chave: não cole a chave no chat. Fora do chat: gemini-code ia chave ID (ela não aparece na tela).'));
+        console.log(chalk.yellow('Se a chave já apareceu aqui, crie uma nova no site da empresa e apague a antiga.\n'));
+        return ask();
+      }
+      if (require('../src/solo').ativo()) {
+        console.log(chalk.yellow('[solo] Modo solo ligado: só o code-ia responde. Para usar outra IA: gemini-code solo off\n'));
+        return ask();
+      }
+      const t = alvo.toLowerCase();
+      if (['auto', 'config', 'padrao', 'padrão', 'off'].includes(t)) {
+        modeloAtual = undefined;
+        sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
+        console.log(chalk.dim(`Agora: ${iaCmds.quemResponde(cfg)} (o do config)\n`));
+        return ask();
+      }
+      if (t === 'gemini' || t === 'google') {
+        modeloAtual = '@gemini';
+        sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
+        console.log(chalk.dim(`Agora nesta conversa: o Gemini (${paraTerminal(String(cfg.model || ''))}). /ia auto volta ao do config.\n`));
+        if (!cfg.apiKey && !cfg.apiKeyLocked) console.log(chalk.yellow('Falta a chave do Gemini: gemini-code config set-key\n'));
+        return ask();
+      }
+      const id = ias.idDe(alvo);
+      if (!id || sobra.length) {
+        console.log(chalk.yellow(`Uso: /ia ${ias.IDS.join('|')}|gemini|auto [MODELO]\n`));
+        return ask();
+      }
+      const ia = ias.info(id);
+      if (!ias.chaveDe(id, cfg)) {
+        console.log(chalk.yellow(`Falta a chave do ${ia.nome}. Fora do chat: gemini-code ia chave ${id}. Pegue a sua em ${ia.ondePegar}.\n`));
+        return ask();
+      }
+      if (modelo && !ias.MODELO_OK.test(modelo)) {
+        console.log(chalk.yellow('Nome de modelo inválido (letras, números e . _ : / @ + -; até 128). Os nomes: gemini-code ia modelos ' + id + '\n'));
+        return ask();
+      }
+      modeloAtual = modelo ? `${id}:${modelo}` : `@${id}`;
+      sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
+      console.log(chalk.dim(`Agora nesta conversa: ${iaCmds.descreverModeloDaConversa(modeloAtual, cfg)}. /ia auto volta ao do config.\n`));
+      return ask();
+    }
     if ((cmd === '/local' || cmd === '/cloud' || cmd === '/auto') && require('../src/solo').ativo()) {
       console.log(chalk.yellow('[solo] Modo solo ligado: só o code-ia responde. Para usar outra IA: gemini-code solo off\n'));
       return ask();
@@ -731,7 +800,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       console.log(chalk.dim(
         cmd === '/codeia' ? 'Agora: code-ia (modelo próprio, local)\n'
           : cmd === '/local' ? `Agora: modelo local llama.cpp (${cfg.llamaCppModel || 'local-model'})\n`
-          : cmd === '/cloud' ? `Agora: nuvem (${cfg.model})\n`
+          : cmd === '/cloud' ? `Agora: nuvem (${require('../src/iaCommands').nomeDaNuvem(cfg)})\n`
             : `Agora: automático (provider=${cfg.provider})\n`
       ));
       return ask();
@@ -761,8 +830,14 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     }
     if (cmd.startsWith('/model')) {
       const novoModelo = cmd.slice('/model'.length).trim();
+      const iaCmds = require('../src/iaCommands');
+      const outra = novoModelo ? iaCmds.iaDoModelo(novoModelo) : null;
       if (!novoModelo) {
-        console.log(chalk.dim(`Modelo atual: ${modeloAtual || loadConfig().model} (uso: /model NOME)\n`));
+        console.log(chalk.dim(`Modelo atual: ${iaCmds.descreverModeloDaConversa(modeloAtual, loadConfig())} (uso: /model NOME; outras IAs: /ia)\n`));
+      } else if (outra) {
+        // v0.100.0: "/model claude" ou "/model gpt-5" iam para o Gemini com um nome que ele não tem
+        const nomeDaIa = require('../src/ias').info(outra.id).nome;
+        console.log(chalk.yellow(`Esse é do ${nomeDaIa}: use /ia ${outra.id}${outra.modelo ? ` ${outra.modelo}` : ''}\n`));
       } else if (require('../src/modeloHydrogen').ehApelidoHydrogen(novoModelo)) {
         const resolvido = await require('../src/gemini').resolverModeloHydrogen();
         if (!resolvido.consultaOk) {
@@ -956,6 +1031,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       const S = require('../src/site/publico/segredos-nucleo');
       const achados = S.acharSegredos(textoEnviado);
       if (achados.length) {
+        tirarDoHistorico([...achados, ...S.acharSegredos(line)].map((a) => a.valor));
         const tipos = [...new Set(achados.map((a) => a.rotulo))].join(', ');
         console.log(chalk.yellow(`\n🔒 Sua mensagem parece ter ${achados.length > 1 ? 'chaves' : 'uma chave'} (${tipos}). A IA não precisa ver: no cofre de segredos (cifrado), ela recebe só o nome.`));
         const escolha = String(await require('../src/ui/prompt').ask('   [g] guardar no cofre e mandar só o nome · [m] mandar com a chave · [c] cancelar (g/m/c) ') || '').trim().toLowerCase();
@@ -1022,7 +1098,10 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       const filtroDoTurno = seguranca.filtroDaConfig(loadConfig());
       // v0.73.0: o modo Ultra (src/ultra.js): o modelo mais forte da chave, pensando no máximo; sem cota, o de sempre
       let proDoTurno = null;
-      if (ultra) { try { proDoTurno = await require('../src/ultra').modeloUltra(loadConfig()); } catch { proDoTurno = null; } }
+      // v0.100.0: numa conversa com outra IA (/ia claude), o Ultra é só o pensamento no máximo: o "pro" do Gemini
+      // trocaria a IA que a pessoa escolheu
+      const comOutraIa = Boolean(require('../src/provider').iaDoNome(modeloAtual));
+      if (ultra && !comOutraIa) { try { proDoTurno = await require('../src/ultra').modeloUltra(loadConfig()); } catch { proDoTurno = null; } }
       const rodarCom = (modelo) => runOnce(textoEnviado, {
         history,
         modelName: modelo || modeloAtual,
@@ -1098,7 +1177,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
 // "agenda" e "projetos" são só arquivo local (sem API key nenhuma
 // envolvida) — pedir a chave de segurança pra só ver a lista seria atrito
 // à toa.
-const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google', 'webapp', 'web-app', 'criptografia', 'crypto']);
+const COMANDOS_SEM_DESBLOQUEIO = new Set([undefined, 'help', '--help', 'version', '--version', '-v', 'config', 'conversas', 'plugins', 'confianca', 'trust', 'agenda', 'projetos', 'backups', 'routines', 'sessions', 'checkpoints', 'artifacts', 'context', 'doctor', 'solo', 'security', 'profiles', 'agents', 'code-ia', 'codeia', 'adb', 'futebol', 'treinador', 'holograma', 'hologram', 'reversa', 'analisar', 'protecao', 'proteção', 'ciber', 'cyber', 'seguranca', 'segurança', 'google', 'webapp', 'web-app', 'criptografia', 'crypto', 'ia', 'ias']);
 
 // v0.61.0: do "xadrez", só a página (o site, onde a IA conversa) usa a chave; jogar, analisar e os problemas não.
 const COMANDOS_XADREZ = new Set(['xadrez', 'chess']);
@@ -1559,6 +1638,16 @@ async function main() {
       return;
     }
 
+    case 'ia':
+    case 'ias': {
+      // v0.100.0: as outras IAs (src/ias.js, src/iaCommands.js): a chave de cada uma, pedida sem aparecer na tela
+      const r = await require('../src/iaCommands').executar(rest, { mostrar: imprimirLinhas });
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
+      return;
+    }
+
     case 'segredos':
     case 'segredo':
     case 'cofre':
@@ -1944,6 +2033,10 @@ async function main() {
         // evita vazar em print/screenshot/log de terminal. Ver src/security.js.
         if (mostrar.apiKey) mostrar.apiKey = security.mascarar(mostrar.apiKey);
         if (mostrar.openaiApiKey) mostrar.openaiApiKey = security.mascarar(mostrar.openaiApiKey);
+        // v0.100.0: as chaves das outras IAs (gemini-code ia chave ...)
+        if (mostrar.iaChaves && typeof mostrar.iaChaves === 'object') {
+          mostrar.iaChaves = Object.fromEntries(Object.entries(mostrar.iaChaves).map(([k, v]) => [k, typeof v === 'string' && v ? security.mascarar(v) : '']));
+        }
         if (mostrar.apiKeyLocked) mostrar.apiKeyLocked = '(protegida por chave mestra — "gemini-code config unlock")';
         if (mostrar.apiKeyLockedGuest) mostrar.apiKeyLockedGuest = '(chave de convidado configurada, acesso limitado)';
         return console.log(JSON.stringify(mostrar, null, 2));

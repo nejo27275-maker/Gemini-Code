@@ -305,6 +305,22 @@ function respostaDePartes(parts) {
   };
 }
 
+// v0.100.0: as partes das outras IAs (o raciocínio do Claude com a assinatura, o do DeepSeek) só servem para elas: o
+// Gemini recusaria (400) uma parte com um campo que não conhece. Quem troca de IA no meio da conversa segue sem elas.
+function soDoGemini(history) {
+  if (!Array.isArray(history)) return history;
+  const ias = require('./ias');
+  const deOutra = (p) => p !== null && typeof p === 'object' && Object.keys(p).some((k) => ias.existe(k));
+  let mudou = false;
+  const saida = history.map((turno) => {
+    if (!turno || !Array.isArray(turno.parts) || !turno.parts.some(deOutra)) return turno;
+    mudou = true;
+    const parts = turno.parts.filter((p) => !deOutra(p));
+    return { ...turno, parts: parts.length ? parts : [{ text: '' }] };
+  });
+  return mudou ? saida : history;
+}
+
 function montarBody({ history, tools, systemInstruction, pensamento = null, seguranca = null, respostaJson = null }) {
   const geracao = {
     // v0.59.0: o pensamento por modo (src/economia.js); sem ele, o modelo decide (esforço máximo)
@@ -313,7 +329,7 @@ function montarBody({ history, tools, systemInstruction, pensamento = null, segu
     ...(respostaJson && typeof respostaJson === 'object' && !Array.isArray(respostaJson) ? { responseMimeType: 'application/json', responseSchema: respostaJson } : {}),
   };
   return {
-    contents: history,
+    contents: soDoGemini(history),
     // v0.73.0: os filtros de segurança (src/seguranca.js); desde o 2.5 o padrão do Google é "Off"
     ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
     ...(Object.keys(geracao).length ? { generationConfig: geracao } : {}),

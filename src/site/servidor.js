@@ -199,7 +199,8 @@ function chavesPadrao() {
       const cfg = config().loadConfig();
       const provider = cfg.provider || 'hybrid';
       const solo = require('../solo').ativo(cfg);
-      const dependeDoGemini = !solo && (provider === 'hybrid' || provider === 'gemini') && cfg.hybridCloud !== 'openai';
+      // v0.100.0: quem escolheu outra IA (o Claude, o GPT...) não depende da chave do Gemini
+      const dependeDoGemini = !solo && require('../ias').dependeDoGemini(cfg);
       let local = false;
       if (provider === 'hybrid') { try { local = fs.existsSync(require('../localServer').caminhos(process.env, cfg).modelo); } catch { /* sem local */ } }
       const configurada = Boolean(cfg.apiKey);
@@ -645,8 +646,8 @@ function contextoDaAutomacao(x, { fluxos = require('../automacoes/fluxos') } = {
  */
 function modeloDoSite(cfg) {
   if (require('../solo').ativo(cfg) || (cfg.provider || 'hybrid') !== 'hybrid') return undefined;
-  const temNuvem = cfg.hybridCloud === 'openai' ? Boolean(require('../providers/openai').chave(cfg)) : Boolean(cfg.apiKey);
-  return temNuvem ? '@cloud' : undefined;
+  // v0.100.0: a nuvem pode ser o Gemini, a API OpenAI de antes ou uma das outras IAs (src/ias.js)
+  return require('../ias').nuvem(cfg).temChave ? '@cloud' : undefined;
 }
 
 function conversarComAgente({ aliado = null, runOnce = (...a) => require('../agent').runOnce(...a), loadConfig = () => require('../config').loadConfig(), modeloUltra = (cfg) => require('../ultra').modeloUltra(cfg) } = {}) {
@@ -771,6 +772,9 @@ function criarServidorSite({
   agora = () => new Date(),
   // v0.89.0: o Conselho (src/conselho.js; trocável nos testes)
   conselho = (o) => require('../conselho').avaliar(o),
+  // v0.100.0: o fetch das outras IAs (conferir uma chave, ler a lista de modelos); trocável nos testes. O endereço é
+  // sempre o fixo de cada empresa (src/ias.js baseDe): nada da página escolhe para onde vai
+  fetchIas = (...a) => fetch(...a),
 } = {}) {
   const { paraExibir, semControlesInvisiveis } = require('../ui/textoSeguro');
   // v0.52.0: as sugestões do aliado (ex.: o "treinador"); texto guardado pelo usuário, mas limpo e curto mesmo assim
@@ -1108,6 +1112,9 @@ function criarServidorSite({
     if (caminho === '/api/chaves/testar') return testarDeVerdade(res, corpo);
     if (caminho.startsWith('/api/chaves/segredos/')) return rotaSegredos(res, caminho.slice('/api/chaves/segredos/'.length), corpo);
     if (caminho === '/api/chaves/projeto' || caminho.startsWith('/api/chaves/projeto/')) return rotaChavesDoProjeto(res, caminho.slice('/api/chaves/projeto'.length).replace(/^\//, ''), corpo);
+    // v0.100.0: as outras IAs (o Claude, o GPT, o DeepSeek...): o estado (nunca uma chave), guardar (conferida antes),
+    // apagar, usar, o modelo e a lista de modelos da chave
+    if (caminho.startsWith('/api/chaves/ias/')) return rotaIas(res, caminho.slice('/api/chaves/ias/'.length), corpo);
     if (caminho === '/api/midia') return servirMidia(res, corpo);
     if (caminho === '/api/limpar') {
       if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
@@ -2030,6 +2037,134 @@ function criarServidorSite({
       return json(res, 200, { ok: true, mudou: Boolean(r.mudou) });
     } catch (e) {
       return json(res, 500, { erro: `não consegui guardar: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` });
+    }
+  }
+
+  // v0.100.0: as outras IAs (src/ias.js; o mesmo que o "gemini-code ia" faz no terminal). A chave entra só por
+  // /guardar, é conferida com a empresa antes (a lista de modelos: não gasta crédito) e nunca volta numa resposta, num
+  // erro ou no log; uma chave recusada (401) não fica. Usar, apagar e trocar o modelo não mudam nada durante uma resposta.
+  let tentativasIa = [];
+  let conferindoIa = false;
+  let listasIa = [];
+  let listandoIa = false;
+  const MAX_LISTAS_IA = 30; // por 10 minutos (ler a lista de modelos não gasta crédito, mas é uma chamada à empresa)
+  const textoIa = (t, max = 300) => semControlesInvisiveis(typeof t === 'string' ? t : '').replace(/\s+/g, ' ').trim().slice(0, max);
+  function estadoDasIas() {
+    const ias = require('../ias');
+    const cfg = require('../config').loadConfig();
+    const emUso = ias.iaEmUso(cfg);
+    const lado = ias.nuvem(cfg);
+    const hibrido = (cfg.provider || 'hybrid') === 'hybrid';
+    const escolhidos = cfg.iaModelos && typeof cfg.iaModelos === 'object' && !Array.isArray(cfg.iaModelos) ? cfg.iaModelos : {};
+    return {
+      ias: ias.IDS.map((id) => {
+        const ia = ias.IAS[id];
+        const { origem } = ias.chaveCom(id, cfg);
+        const modelo = ias.modeloConfigurado(id, cfg);
+        return {
+          id, nome: ia.nome, rotulo: ias.rotulo(ia), chave: origem, // 'guardada' | 'ambiente' | null; nunca o valor
+          ...(origem === 'ambiente' ? { variavel: ia.ambiente } : {}),
+          modelo, escolhido: Object.prototype.hasOwnProperty.call(escolhidos, id) && Boolean(modelo) && modelo !== ia.modeloPadrao,
+          emUso: emUso === id, nuvem: hibrido && lado.provider === id,
+          prefixo: ia.prefixos[0] || '', ondePegar: ia.ondePegar,
+        };
+      }),
+      agora: textoIa(require('../iaCommands').quemResponde(cfg)),
+      solo: require('../solo').ativo(cfg),
+      outra: Boolean(emUso), // uma IA da tabela responde agora: a página oferece "Voltar"
+    };
+  }
+  async function rotaIas(res, rota, corpo) {
+    const ias = require('../ias');
+    const iaDoCorpo = () => (typeof corpo.id === 'string' && ias.existe(corpo.id) ? ias.info(corpo.id) : null);
+    try {
+      if (rota === 'estado') return json(res, 200, estadoDasIas());
+      if (rota === 'guardar') {
+        const ia = iaDoCorpo();
+        if (!ia) return json(res, 400, { erro: 'IA desconhecida' });
+        const chave = ias.normalizarChave(ia.id, typeof corpo.chave === 'string' ? corpo.chave : '');
+        if (!chave) return json(res, 400, { erro: 'cole a chave primeiro: nada foi guardado' });
+        const problema = ias.problemaNaChave(ia.id, chave);
+        if (problema) return json(res, 400, { erro: `Nada foi guardado: ${textoIa(problema)}` });
+        const agora = Date.now();
+        tentativasIa = tentativasIa.filter((t) => agora - t < 10 * 60 * 1000);
+        if (tentativasIa.length >= MAX_TENTATIVAS_CHAVE) return json(res, 429, { erro: 'tentativas demais: espere alguns minutos' });
+        if (conferindoIa) return json(res, 409, { erro: 'já estou conferindo uma chave' });
+        tentativasIa.push(agora);
+        conferindoIa = true;
+        try {
+          let c;
+          try { c = await ias.conferirChave(ia.id, chave, { fetchFn: fetchIas }); } catch { c = { ok: false, motivo: `${ia.nome}: não deu para conferir agora.` }; }
+          if (c.recusada) return json(res, 400, { erro: `Nada foi guardado: ${textoIa(c.motivo)}` });
+          const g = ias.guardarChave(ia.id, chave);
+          if (!g.ok) return json(res, 400, { erro: `Nada foi guardado: ${textoIa(g.erro)}` });
+          log(`[site] chave do ${ia.nome} guardada${c.ok ? ' (conferida com a empresa)' : ' (não deu para conferir agora)'}`);
+          return json(res, 200, { ok: true, conferida: Boolean(c.ok), motivo: textoIa(c.motivo), estado: estadoDasIas() });
+        } finally { conferindoIa = false; }
+      }
+      if (rota === 'usar') {
+        if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar para trocar de IA' });
+        const alvo = typeof corpo.id === 'string' ? corpo.id : '';
+        // só os ids da tabela e as três palavras da página (nada de apelidos: a página manda o id)
+        if (!(ias.existe(alvo) || ['voltar', 'hibrido', 'gemini'].includes(alvo))) return json(res, 400, { erro: 'IA desconhecida' });
+        const plano = require('../iaCommands').planoDeUso(alvo, require('../config').loadConfig());
+        if (plano.erro === 'solo') return json(res, 409, { erro: 'o modo solo está ligado (só o code-ia responde): desligue no terminal com gemini-code solo off' });
+        if (plano.erro === 'sem-chave') return json(res, 409, { erro: `falta a chave do ${ias.info(plano.id).nome}: guarde a chave primeiro` });
+        if (plano.erro) return json(res, 400, { erro: 'IA desconhecida' });
+        require('../config').saveConfig(plano.mudar);
+        const estado = estadoDasIas();
+        log(`[site] agora responde: ${estado.agora}`);
+        return json(res, 200, { ok: true, estado });
+      }
+      if (rota === 'apagar') {
+        if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
+        const ia = iaDoCorpo();
+        if (!ia) return json(res, 400, { erro: 'IA desconhecida' });
+        const { origem } = ias.chaveCom(ia.id, require('../config').loadConfig());
+        if (origem === 'ambiente') return json(res, 409, { erro: `a chave do ${ia.nome} não está guardada aqui: ela vem da variável ${ia.ambiente}. Tire de lá (o arquivo que define a variável, como o ~/.bashrc)` });
+        if (origem !== 'guardada') return json(res, 404, { erro: `não há chave do ${ia.nome} guardada` });
+        ias.apagarChave(ia.id);
+        log(`[site] chave do ${ia.nome} apagada deste aparelho`);
+        const depois = require('../config').loadConfig();
+        const avisos = [];
+        const doAmbiente = ias.chaveCom(ia.id, depois).origem === 'ambiente';
+        if (doAmbiente) avisos.push(`A variável ${ia.ambiente} ainda tem uma chave: ela passa a valer.`);
+        if (!doAmbiente && depois.provider === ia.id) avisos.push(`O ${ia.nome} era quem respondia: sem a chave, os pedidos vão falhar. Toque em "Voltar ao de antes".`);
+        if (!doAmbiente && depois.hybridCloud === ia.id) avisos.push(`O ${ia.nome} era a nuvem do automático: troque no terminal com gemini-code ia nuvem gemini.`);
+        return json(res, 200, { ok: true, avisos, estado: estadoDasIas() });
+      }
+      if (rota === 'modelo') {
+        if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar para trocar o modelo' });
+        const ia = iaDoCorpo();
+        if (!ia) return json(res, 400, { erro: 'IA desconhecida' });
+        if (corpo.modelo !== undefined && typeof corpo.modelo !== 'string') return json(res, 400, { erro: 'o nome do modelo deve ser um texto' });
+        const r = ias.guardarModelo(ia.id, typeof corpo.modelo === 'string' ? corpo.modelo : '');
+        if (!r.ok) return json(res, 400, { erro: `Nada mudou: ${textoIa(r.erro)}` });
+        return json(res, 200, { ok: true, estado: estadoDasIas() });
+      }
+      if (rota === 'modelos') {
+        const ia = iaDoCorpo();
+        if (!ia) return json(res, 400, { erro: 'IA desconhecida' });
+        const cfg = require('../config').loadConfig();
+        if (!ias.chaveDe(ia.id, cfg)) return json(res, 409, { erro: `falta a chave do ${ia.nome}: guarde a chave primeiro` });
+        const agora = Date.now();
+        listasIa = listasIa.filter((t) => agora - t < 10 * 60 * 1000);
+        if (listasIa.length >= MAX_LISTAS_IA) return json(res, 429, { erro: 'pedidos demais: espere alguns minutos' });
+        if (listandoIa) return json(res, 409, { erro: 'já estou lendo uma lista de modelos' });
+        listasIa.push(agora);
+        listandoIa = true;
+        try {
+          let nomes;
+          try { nomes = await ias.listarModelos(ia.id, { cfg, fetchFn: fetchIas, forcar: true }); } catch (e) {
+            return json(res, 502, { erro: textoIa(e && e.message) || `${ia.nome}: não deu para ler a lista.` });
+          }
+          const emUso = ias.modeloConfigurado(ia.id, cfg) || ias.escolherDaLista(ia.id, nomes);
+          return json(res, 200, { modelos: nomes.slice(0, 2000), total: nomes.length, emUso, naLista: nomes.includes(emUso) });
+        } finally { listandoIa = false; }
+      }
+      return json(res, 404, { erro: 'não encontrado' });
+    } catch (e) {
+      return json(res, 500, { erro: `não deu: ${textoIa((e && e.message) || '', 200)}` });
     }
   }
 
