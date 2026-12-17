@@ -79,11 +79,17 @@ const APELIDOS = Object.freeze({
   'saúde': 'saude', foto: 'imagem', pc: 'computador', 'câmera': 'camera', 'vídeo': 'video', codeia: 'code-ia', teste: 'testar',
   tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia',
 });
+// v0.102.1: atalho em português sem alterar o significado de `seguranca` sozinho.
+if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-eventos', 'limpar-eventos', 'clear-events'].includes(rest[0])) {
+  cmd = 'security';
+  if (rest[0] === 'eventos') rest[0] = 'events';
+  else if (['apagar-eventos', 'limpar-eventos'].includes(rest[0])) rest[0] = 'clear-events';
+}
 const AJUDA_NO_SUBCOMANDO = new Set([
   'agenda', 'agent', 'aliados', 'antivirus', 'app', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
   'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'ia', 'imagem',
   'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
-  'sandbox', 'saude', 'segredos', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'xadrez',
+  'sandbox', 'saude', 'segredos', 'security', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'xadrez',
 ]);
 const nomeDaAjuda = (c) => (Object.prototype.hasOwnProperty.call(APELIDOS, c) ? APELIDOS[c] : c);
 /** As linhas da ajuda geral que são deste comando (com as que continuam embaixo, mais recuadas). */
@@ -148,6 +154,8 @@ Uso:
   gemini-code checkpoints create|list|restore    Checkpoints locais com restauração segura
   gemini-code artifacts list|show               Consulta relatórios e resultados salvos
   gemini-code context show                      Mostra arquivos de instrução do projeto
+  gemini-code security scan|audit [pasta] | events | clear-events  Auditoria e registro local de segurança
+  gemini-code seguranca eventos|apagar-eventos  Atalho em português para o registro local
   gemini-code doctor                            Diagnóstico local de dependências e provedores
   gemini-code chaves [--porta N] [--sem-abrir]  A página Chaves do site: a chave do Gemini e o app do Google (só de escrita) e "Testar tudo" (v0.73.0)
   gemini-code segredos [guardar NOME|importar .env|rodar -- CMD|mcp|apagar NOME]
@@ -3011,8 +3019,35 @@ async function main() {
 
     case 'security': {
       const [sub, folder] = rest;
+      if (sub === 'events' || sub === 'eventos') {
+        try {
+          const R = require('../src/registroSeguranca');
+          const resumo = R.criarRegistro().resumo();
+          console.log('Registro local de segurança (eventos recentes):');
+          if (resumo.alerta) {
+            if (resumo.falhasSeguidas >= R.LIMITE_ALERTA) console.log(`ATENÇÃO: ${resumo.falhasSeguidas} tentativas de login falhas seguidas.`);
+            if (resumo.bloqueioRegistrado) console.log('ATENÇÃO: houve bloqueio por excesso de tentativas.');
+          }
+          if (!resumo.eventos.length) console.log('Nenhum evento registrado.');
+          for (const evento of resumo.eventos) {
+            console.log(`${evento.dataHora} | ${R.ROTULOS[evento.tipo]} | contagem: ${evento.contagem}`);
+          }
+        } catch {
+          console.error(chalk.red('Não foi possível ler o registro local de segurança.')); process.exitCode = 1;
+        }
+        return;
+      }
+      if (['clear-events', 'apagar-eventos', 'limpar-eventos'].includes(sub)) {
+        try {
+          require('../src/registroSeguranca').criarRegistro().apagar();
+          console.log('Registro local de segurança apagado.');
+        } catch {
+          console.error(chalk.red('Não foi possível apagar o registro local de segurança.')); process.exitCode = 1;
+        }
+        return;
+      }
       if (!['scan', 'verificar', 'audit', 'auditar'].includes(sub)) {
-        console.log('Uso: gemini-code security scan|audit [pasta]');
+        console.log('Uso: gemini-code security scan|audit [pasta] | events | clear-events');
         return;
       }
       try {

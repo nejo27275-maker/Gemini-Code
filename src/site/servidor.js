@@ -727,6 +727,8 @@ function criarServidorSite({
   maxEnvio = MAX_ENVIO,
   ligarFerramenta = (nome) => require('../tools').ligarNaSessao(nome),
   chaves = chavesPadrao(),
+  // v0.102.1: registro local de eventos de autenticação; injetável nos testes.
+  registroSeguranca = null,
   prazoPerguntaAteTerminarMs = PRAZO_PERGUNTA_ATE_TERMINAR_MS,
   ateTerminarPadrao = () => { try { return require('../config').loadConfig().modoAteTerminar === true; } catch { return false; } },
   // v0.73.0: o que aparece sai sem palavrão (config filtroPalavroes; ligado por padrão)
@@ -759,6 +761,11 @@ function criarServidorSite({
   // sempre o fixo de cada empresa (src/ias.js baseDe): nada da página escolhe para onde vai
   fetchIas = (...a) => fetch(...a),
 } = {}) {
+  const registroLocal = registroSeguranca || require('../registroSeguranca');
+  const registrarSeguranca = (tipo) => {
+    try { if (registroLocal && typeof registroLocal.registrar === 'function') registroLocal.registrar(tipo); } catch { /* registro não interrompe a rota nem escreve em outro log */ }
+  };
+  let sessaoAutenticada = false;
   const { paraExibir, semControlesInvisiveis } = require('../ui/textoSeguro');
   // v0.52.0: as sugestões do aliado (ex.: o "treinador"); texto guardado pelo usuário, mas limpo e curto mesmo assim
   const limparSugestoes = (lista) => (Array.isArray(lista) ? lista : [])
@@ -1011,9 +1018,15 @@ function criarServidorSite({
   async function atender(req, res) {
     const porta = servidor.address().port;
     const host = String(req.headers.host || '').toLowerCase();
-    if (host !== `127.0.0.1:${porta}` && host !== `localhost:${porta}`) return json(res, 421, { erro: 'Host inválido' });
+    if (host !== `127.0.0.1:${porta}` && host !== `localhost:${porta}`) {
+      registrarSeguranca('acesso_negado_rota_protegida');
+      return json(res, 421, { erro: 'Host inválido' });
+    }
     const origem = req.headers.origin;
-    if (origem !== undefined && origem !== `http://127.0.0.1:${porta}` && origem !== `http://localhost:${porta}`) return json(res, 403, { erro: 'origem não permitida' });
+    if (origem !== undefined && origem !== `http://127.0.0.1:${porta}` && origem !== `http://localhost:${porta}`) {
+      registrarSeguranca('acesso_negado_rota_protegida');
+      return json(res, 403, { erro: 'origem não permitida' });
+    }
     let caminho;
     try { caminho = new URL(req.url, 'http://x').pathname; } catch { return json(res, 400, { erro: 'endereço inválido' }); }
 
@@ -1033,6 +1046,15 @@ function criarServidorSite({
     if (req.method !== 'POST') return json(res, 405, { erro: 'método não permitido' });
     const auth = String(req.headers.authorization || '');
     const autorizado = auth.startsWith('Bearer ') && iguais(auth.slice(7), token);
+    if (autorizado) {
+      if (!sessaoAutenticada) {
+        sessaoAutenticada = true;
+        registrarSeguranca('login_sucesso');
+      }
+    } else {
+      registrarSeguranca('login_falhou');
+      registrarSeguranca('acesso_negado_rota_protegida');
+    }
     // v0.87.1: os limites por endereço valem só para a API e só para quem tem a chave da página. Os arquivos do
     // próprio site (a lista fixa acima) não contam: o app instalado pede os 56 de uma vez ao se instalar e cada
     // página carrega uns 10, e o limite neles devolvia 429 ao próprio site (scripts e manifesto). Contar só depois
@@ -1041,6 +1063,7 @@ function criarServidorSite({
       const ip = String(req.socket.remoteAddress || 'desconhecido').toLowerCase();
       const limite = !limiteHttpPorIp.registrar(ip) ? limiteHttpPorIp : !limiteApiPorIp.registrar(ip) ? limiteApiPorIp : null;
       if (limite) {
+        registrarSeguranca('bloqueio_excesso_tentativas');
         res.setHeader('Retry-After', String(Math.max(1, Math.ceil(limite.restanteMs(ip) / 1000))));
         if (caminho === '/api/enviar') res.setHeader('connection', 'close'); // sem ler o arquivo enviado
         return json(res, 429, { erro: 'limite da API atingido; aguarde antes de tentar novamente' });
@@ -1594,7 +1617,10 @@ function criarServidorSite({
       if (acao === 'servico') {
         // v0.64.0: ligar o serviço de rotinas pela página (o comando é fixo; nada da página entra nele)
         if (corpo.acao !== 'ligar') return json(res, 200, { servico: await servicoLigado() });
-        if (Date.now() - ligouServicoEm < 10000) return json(res, 429, { erro: 'espere uns segundos: o serviço está ligando' });
+        if (Date.now() - ligouServicoEm < 10000) {
+          registrarSeguranca('bloqueio_excesso_tentativas');
+          return json(res, 429, { erro: 'espere uns segundos: o serviço está ligando' });
+        }
         ligouServicoEm = Date.now();
         const r = ligarServico();
         servicoVisto = { em: 0, valor: null };
@@ -2007,7 +2033,10 @@ function criarServidorSite({
   function salvarClienteGoogle(res, corpo) {
     const agora = Date.now();
     tentativasGoogle = tentativasGoogle.filter((t) => agora - t < 10 * 60 * 1000);
-    if (tentativasGoogle.length >= MAX_TENTATIVAS_CHAVE) return json(res, 429, { erro: 'tentativas demais: espere alguns minutos' });
+    if (tentativasGoogle.length >= MAX_TENTATIVAS_CHAVE) {
+      registrarSeguranca('bloqueio_excesso_tentativas');
+      return json(res, 429, { erro: 'tentativas demais: espere alguns minutos' });
+    }
     tentativasGoogle.push(agora);
     const C = require('../google/conta');
     let cliente;
@@ -2096,7 +2125,10 @@ function criarServidorSite({
         if (problema) return json(res, 400, { erro: `Nada foi guardado: ${textoIa(problema)}` });
         const agora = Date.now();
         tentativasIa = tentativasIa.filter((t) => agora - t < 10 * 60 * 1000);
-        if (tentativasIa.length >= MAX_TENTATIVAS_CHAVE) return json(res, 429, { erro: 'tentativas demais: espere alguns minutos' });
+        if (tentativasIa.length >= MAX_TENTATIVAS_CHAVE) {
+          registrarSeguranca('bloqueio_excesso_tentativas');
+          return json(res, 429, { erro: 'tentativas demais: espere alguns minutos' });
+        }
         if (conferindoIa) return json(res, 409, { erro: 'já estou conferindo uma chave' });
         tentativasIa.push(agora);
         conferindoIa = true;
@@ -2157,7 +2189,10 @@ function criarServidorSite({
         if (!ias.chaveDe(ia.id, cfg)) return json(res, 409, { erro: `falta a chave do ${ia.nome}: guarde a chave primeiro` });
         const agora = Date.now();
         listasIa = listasIa.filter((t) => agora - t < 10 * 60 * 1000);
-        if (listasIa.length >= MAX_LISTAS_IA) return json(res, 429, { erro: 'pedidos demais: espere alguns minutos' });
+        if (listasIa.length >= MAX_LISTAS_IA) {
+          registrarSeguranca('bloqueio_excesso_tentativas');
+          return json(res, 429, { erro: 'pedidos demais: espere alguns minutos' });
+        }
         if (listandoIa) return json(res, 409, { erro: 'já estou lendo uma lista de modelos' });
         listasIa.push(agora);
         listandoIa = true;
@@ -2185,7 +2220,10 @@ function criarServidorSite({
     if (e.protegida) return json(res, 409, { erro: 'a chave atual está protegida por senha mestra: troque pelo terminal (gemini-code config remove-passphrase e depois set-key)' });
     const agora = Date.now();
     tentativasChave = tentativasChave.filter((t) => agora - t < 10 * 60 * 1000);
-    if (tentativasChave.length >= MAX_TENTATIVAS_CHAVE) return json(res, 429, { erro: 'tentativas demais: espere alguns minutos' });
+    if (tentativasChave.length >= MAX_TENTATIVAS_CHAVE) {
+      registrarSeguranca('bloqueio_excesso_tentativas');
+      return json(res, 429, { erro: 'tentativas demais: espere alguns minutos' });
+    }
     if (conferindoChave) return json(res, 409, { erro: 'já estou conferindo uma chave' });
     tentativasChave.push(agora);
     conferindoChave = true;
