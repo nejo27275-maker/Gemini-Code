@@ -67,6 +67,10 @@ está no fim desta lista, com o motivo de cada um.
   `tests/web.test.js`, `tests/biblia.test.js` e `tests/conversas.test.js` cobrem os núcleos, e a auditoria das páginas
   (contraste, alvos, nomes e o Tab) inclui a Bíblia da versão web.
 
+  Dois testes da Bíblia passavam `{ hoje }` a funções que não leem essa opção: o plano começava no dia de verdade, e a
+  comparação dos favoritos falhou quando o relógio andou um milissegundo entre as duas chamadas. Agora o plano e os
+  favoritos recebem o relógio (`criarPessoal({ agora })`), e os testes usam um fixo.
+
 ## 0.100.0 — as outras IAs: Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral e Grok
 
 Você pediu "acesso a todas as IAs do mundo: Claude, GPT, DeepSeek e etc.". Agora o gemini-code conversa com sete

@@ -20,6 +20,8 @@
 
 9. When running project checks on Linux, prefer `run_checks` with `sandbox: true` for untrusted or newly imported code. This requires Bubblewrap and disables network access; tests that need local networking may need a separately approved, trusted run. If Bubblewrap is unavailable, do not describe ordinary `run_checks` as sandboxed.
 
+10. Publishing (the owner's standing request, v0.101.0): every finished update goes to `main`, which deploys the web version to Vercel. Only after `npm test`, `npm run lint`, `npm run test:security` and the work branch's CI are green, fast-forward `main` to that tested commit (`git push origin <sha>:refs/heads/main`). Never force-push or rewrite `main`; if `main` moved, merge it into the work branch and test again. Say the site is updated only after the commit's deployment status reports success.
+
 ## Protected files
 - `src/config.js` `PROTECTED_PATHS` (config, `mcp.json` and its `.bak`/`.tmp`, `hooks.json`, tokens, `confianca.json`, `routines.json`, `protecao.json`) must stay unwritable by model tools. Any new file under `~/.gemini-code` that defines commands, permissions, trust or credentials belongs in that list.
 - `src/config.js` `PROTECTED_DIRS` (`~/.gemini-code/aliados`: personal agents' instructions, tool lists, memory and conversations; since v0.65.0 also `CONVERSAS_DIR`, the site's saved conversations, since v0.66.0 `TREINOS_DIR`, the training log, since v0.68.0 `GOOGLE_DIR`, the person's Google OAuth client and tokens, and since v0.75.0 `COFRE_DIR` (`~/.gemini-code/segredos`), the secrets vault; all four are in `SECRET_DIRS` too) is the same rule for whole folders. A personal agent's memory may only change through `memory_save`/`memory_forget`, which ask the user by default.
