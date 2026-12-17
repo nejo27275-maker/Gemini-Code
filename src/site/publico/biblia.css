@@ -82,6 +82,15 @@ a.botao { color: inherit; }
 .cartao.destaque h2 { font-size: 18px; }
 .botoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .ajuda { color: var(--texto-2); font-size: 13px; margin: 8px 0 0; }
+/* v0.101.0: a versão web — os passos para guardar a Bíblia Livre e as traduções deste navegador */
+.passos { margin: 10px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
+.passos li { padding-left: 2px; }
+a.link { color: var(--acento); font-weight: 600; text-underline-offset: 2px; }
+a.link:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; border-radius: 3px; }
+.lista.traducoes li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 10px; }
+.lista.traducoes .sobre { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.lista.traducoes .ref, .lista.traducoes .trecho { overflow-wrap: anywhere; }
+#sel-traducao { flex: 1 1 140px; }
 
 .dia-texto { font-family: Georgia, "Noto Serif", "Times New Roman", serif; font-size: 18px; line-height: 1.55; margin: 0; }
 .dia-ref { color: var(--texto-2); margin: 6px 0 0; font-weight: 600; }
@@ -118,7 +127,9 @@ a.botao { color: inherit; }
 .nav-botoes { display: flex; gap: 6px; flex-wrap: wrap; }
 .cartao h2.titulo-capitulo { font-family: Georgia, "Noto Serif", "Times New Roman", serif; font-size: 26px; color: var(--texto); margin: 12px 0 8px; outline: none; }
 .texto { font-family: Georgia, "Noto Serif", "Times New Roman", serif; font-size: var(--letra); line-height: 1.7; }
-.verso { display: inline; cursor: pointer; border-radius: 4px; padding: 1px 0; -webkit-tap-highlight-color: transparent; }
+/* v0.101.0: o versículo é um alvo de toque de pelo menos 24 px de altura em qualquer tamanho de letra (14 a 34 px): o
+   preenchimento de um elemento em linha aumenta o alvo sem afastar as linhas */
+.verso { display: inline; cursor: pointer; border-radius: 4px; padding: max(2px, calc(12.5px - 0.55em)) 0; -webkit-tap-highlight-color: transparent; }
 .verso sup { font-family: system-ui, sans-serif; font-size: 0.6em; font-weight: 700; color: var(--acento); margin: 0 3px 0 6px; vertical-align: super; line-height: 0; }
 .verso.marcado { background: var(--marca); }
 .verso.lendo { background: var(--lendo); }

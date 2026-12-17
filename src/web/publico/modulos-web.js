@@ -1,0 +1,88 @@
+/* modulos-web.js (v0.101.0) — o carregador dos módulos do celular na versão web: um CommonJS pequeno, sem eval. O
+ * treino (treino-web.js) e a Bíblia (biblia-web.js) trazem o código do celular sem mudar uma linha ("gemini-code
+ * webapp exportar" põe os arquivos no lugar marcado de cada um) e o registram aqui; cada módulo roda na primeira vez
+ * que alguém pede (carregar).
+ *  - O que é do Node e só o celular usa não existe: o "fs", o "path" e o "process" daqui recusam qualquer uso, e pedir
+ *    um módulo que não veio (a configuração, as imagens da prancheta) dá um erro claro, nunca um resultado pela metade.
+ *  - O "crypto" só dá bytes aleatórios do navegador em hexadecimal (o id de um treino, a versão de uma tradução).
+ *  - Um núcleo que a página já carrega (o do treino, por exemplo) entra pelo nome do arquivo do celular, para haver um
+ *    conferidor só.
+ * Antes, o treino-web.js tinha este carregador dentro dele (v0.88.0). Roda com a CSP da página (script-src 'self'). */
+(function () {
+  'use strict';
+
+  const naWeb = (nome) => new Error(`${nome} não existe na versão web`);
+  // um módulo do Node que só o celular usa: qualquer coisa pedida a ele dá erro (nunca um resultado pela metade)
+  const recusar = (nome) => new Proxy({}, {
+    get(_, k) {
+      if (typeof k === 'symbol') return undefined;
+      throw naWeb(`${nome}.${String(k)}`);
+    },
+  });
+  const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const NATIVOS = Object.freeze({
+    fs: recusar('fs'),
+    path: recusar('path'),
+    crypto: Object.freeze({
+      randomBytes(n) {
+        const bytes = window.crypto.getRandomValues(new Uint8Array(Math.max(0, Math.min(64, Number(n) || 0))));
+        return {
+          toString(codificacao) {
+            if (codificacao !== 'hex') throw naWeb(`randomBytes().toString('${String(codificacao)}')`);
+            return hex(bytes);
+          },
+        };
+      },
+    }),
+  });
+  const PROCESSO = recusar('process'); // o "process" do Node (a pasta atual, o pid): só o celular usa
+
+  const tem = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const fontes = Object.create(null); // o nome do módulo -> a função com o código dele
+  const daPagina = Object.create(null); // o nome do arquivo do celular -> () => o núcleo que a página carregou
+  const prontos = Object.create(null);
+
+  /**
+   * Registra os módulos de um pacote (`novas`: nome -> função) e os núcleos que vêm da página (`pagina`: nome -> função
+   * que devolve o núcleo). Um nome que já existe não é trocado (o primeiro fica).
+   */
+  function registrar(novas, { pagina = {} } = {}) {
+    for (const [nome, f] of Object.entries(novas || {})) if (typeof f === 'function' && !tem(fontes, nome)) fontes[nome] = f;
+    for (const [nome, f] of Object.entries(pagina || {})) if (typeof f === 'function' && !tem(daPagina, nome)) daPagina[nome] = f;
+  }
+
+  /** O nome de um require relativo, a partir do módulo que pede ('treino/index.js' + '../datas' = 'datas.js'). */
+  function resolver(de, pedido) {
+    if (!pedido.startsWith('.')) return pedido;
+    const partes = de.split('/').slice(0, -1);
+    for (const p of pedido.split('/')) {
+      if (p === '..') partes.pop();
+      else if (p !== '.' && p !== '') partes.push(p);
+    }
+    const nome = partes.join('/');
+    return nome.endsWith('.js') ? nome : `${nome}.js`;
+  }
+
+  /** O módulo pelo nome (o "exports" dele): roda na primeira vez. */
+  function carregar(nome) {
+    if (tem(NATIVOS, nome)) return NATIVOS[nome];
+    if (tem(daPagina, nome)) {
+      const m = daPagina[nome]();
+      if (!m) throw naWeb(`${nome} (fora da página dele)`);
+      return m;
+    }
+    if (tem(prontos, nome)) return prontos[nome].exports;
+    if (!tem(fontes, nome)) throw naWeb(nome);
+    const modulo = { exports: {} };
+    prontos[nome] = modulo;
+    try {
+      fontes[nome].call(modulo.exports, modulo, modulo.exports, (pedido) => carregar(resolver(nome, String(pedido))), PROCESSO);
+    } catch (e) {
+      delete prontos[nome]; // um módulo que falhou ao abrir não fica pela metade para o próximo pedido
+      throw e;
+    }
+    return modulo.exports;
+  }
+
+  window.GeminiModulos = Object.freeze({ registrar, carregar });
+})();

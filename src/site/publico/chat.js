@@ -307,7 +307,11 @@
     outra.append(campo, botaoOutra);
     const estado = criar('p', 'cartao-estado');
     estado.hidden = true;
-    cartao.append(criar('p', 'cartao-titulo', 'O agente pede a sua permissão'), criar('pre', 'cartao-texto', ev.texto), botoes, outra, estado);
+    // v0.101.0 (versão web): as fotos que a imagem nova vai usar, para a pessoa ver qual foto vai (cada uma pela
+    // /api/midia, só as que ela mesma mandou nesta conversa)
+    const fotos = (Array.isArray(ev.midias) ? ev.midias : []).filter((m) => m && typeof m.id === 'string' && typeof m.nome === 'string' && m.midia === 'imagem').slice(0, 3)
+      .map((m) => ({ id: m.id, nome: m.nome, midia: 'imagem', tamanho: Number.isSafeInteger(m.tamanho) && m.tamanho > 0 ? m.tamanho : 0 }));
+    cartao.append(criar('p', 'cartao-titulo', 'O agente pede a sua permissão'), criar('pre', 'cartao-texto', ev.texto), ...(fotos.length ? [cartoes(fotos)] : []), botoes, outra, estado);
     li.append(cartao);
     adicionar(li, true);
 
@@ -589,7 +593,7 @@
     // com "guardar", a chave já sai da tela agora (o nome certo chega com o evento "segredos"); com "tirar" (a versão
     // web), ela sai do texto que vai
     const textoNaTela = escolhaSegredo === 'guardar' || escolhaSegredo === 'tirar' ? S.tirarDoTexto(texto, achados) : texto;
-    const liVoce = msgVoce(pedidoAoConselho ? `${CN.PREFIXO}${textoNaTela}` : textoNaTela, prontos.map((a) => ({ nome: a.arquivo.name, midia: a.midia, tamanho: a.arquivo.size, url: a.url })));
+    const liVoce = msgVoce(pedidoAoConselho ? `${CN.PREFIXO}${textoNaTela}` : textoNaTela, prontos.map((a) => ({ nome: a.nome || a.arquivo.name, midia: a.midia, tamanho: a.tamanho || a.arquivo.size, url: a.url })));
     for (const a of prontos) tirarAnexo(a, { manterPrevia: true }); // a prévia agora é da mensagem
     // v0.99.0: os balões desta resposta (uma pergunta de permissão no meio divide em dois) e a chave dela, que chega
     // quando a conversa é guardada: as reações seguem a resposta, como ela volta ao reabrir (um balão só)
@@ -1799,6 +1803,12 @@
   const MAX_ANEXOS = 10;
   const anexos = []; // { arquivo, tipo, midia, url, estado: fila|enviando|pronto|erro, id, envio, li }
   let subindo = false;
+  // v0.101.0: na versão web, só fotos (o navegador as prepara e a IA vê); vídeo e áudio continuam no celular
+  if (WEB) {
+    elArquivo.accept = 'image/*';
+    elAnexar.setAttribute('aria-label', 'Mandar foto');
+    elAnexar.title = 'Mandar foto (ou arraste, ou cole na caixa de mensagem): a IA vê a foto';
+  }
 
   function avisarNaBandeja(texto) {
     let n = elAnexos.querySelector('.anexos-aviso');
@@ -1813,7 +1823,7 @@
     a.li.dataset.estado = a.estado;
     const pct = Math.round((a.progresso || 0) * 100);
     a.estadoEl.textContent = a.estado === 'fila' ? 'Na fila…' : a.estado === 'enviando' ? `Enviando… ${pct}%`
-      : a.estado === 'pronto' ? `${G.tamanhoLegivel(a.arquivo.size)} · pronto` : (a.erro || 'Não foi.');
+      : a.estado === 'pronto' ? `${G.tamanhoLegivel(a.tamanho || a.arquivo.size)} · pronto` : (a.erro || 'Não foi.');
     a.barra.hidden = a.estado !== 'enviando';
     a.barra.value = a.progresso || 0;
   }
@@ -1828,13 +1838,14 @@
   }
 
   function adicionarArquivos(lista) {
-    // v0.88.0: a versão web não recebe arquivos (ver e editar fotos e vídeos é do gemini-code do celular)
-    if (WEB) { if (lista && lista.length) avisarNaBandeja('Mandar fotos, vídeos e áudios é só no gemini-code do celular (no Termux).'); return; }
     for (const arquivo of Array.from(lista || [])) {
-      if (anexos.length >= MAX_ANEXOS) { avisarNaBandeja(`No máximo ${MAX_ANEXOS} arquivos por mensagem.`); break; }
-      const { tipo, midia } = G.tipoDoArquivo(arquivo);
+      if (anexos.length >= MAX_ANEXOS) { avisarNaBandeja(`No máximo ${MAX_ANEXOS} ${WEB ? 'fotos' : 'arquivos'} por mensagem.`); break; }
+      // v0.101.0: na versão web, o navegador decide pelos bytes (o Safari abre HEIC; um arquivo sem tipo também tenta)
+      const { tipo, midia: midiaDoTipo } = G.tipoDoArquivo(arquivo);
+      const midia = WEB && (midiaDoTipo === '' || midiaDoTipo === 'imagem') ? 'imagem' : midiaDoTipo;
       const a = { arquivo, tipo, midia, estado: 'fila', id: null, envio: null, progresso: 0 };
-      if (/^image\/hei[cf]$/.test(tipo)) { a.estado = 'erro'; a.erro = 'foto HEIC ainda não dá: no iPhone, Ajustes > Câmera > Formatos > "Mais Compatível"'; }
+      if (WEB && midia !== 'imagem') { a.estado = 'erro'; a.erro = 'na versão web, só fotos (vídeo e áudio: no gemini-code do celular)'; }
+      else if (!WEB && /^image\/hei[cf]$/.test(tipo)) { a.estado = 'erro'; a.erro = 'foto HEIC ainda não dá: no iPhone, Ajustes > Câmera > Formatos > "Mais Compatível"'; }
       else if (!midia) { a.estado = 'erro'; a.erro = 'mande foto, vídeo ou áudio'; }
       else if (!arquivo.size) { a.estado = 'erro'; a.erro = 'arquivo vazio'; }
       else if (arquivo.size > G.MAX_ENVIO) { a.estado = 'erro'; a.erro = `passa de ${G.tamanhoLegivel(G.MAX_ENVIO)}`; }
@@ -1854,6 +1865,8 @@
       const info = criar('div', 'anexo-info');
       const nome = criar('span', 'anexo-nome', arquivo.name || 'arquivo');
       nome.title = arquivo.name || '';
+      a.nomeEl = nome;
+      a.previa = previa;
       a.estadoEl = criar('span', 'anexo-estado');
       a.barra = criar('progress', 'anexo-barra');
       a.barra.max = 1;
@@ -1885,8 +1898,11 @@
         try {
           const r = await a.envio.promessa;
           a.id = r.id;
+          // v0.101.0: na versão web, a foto que fica é a que o navegador preparou (outro nome, outro tamanho): a prévia
+          // passa a ser ela, a mesma que a IA vê
+          if (WEB) await usarAPreparada(a, r);
           a.estado = 'pronto';
-          anunciar(`${a.arquivo.name} pronto para mandar.`);
+          anunciar(`${a.nome || a.arquivo.name} pronto para mandar.`);
         } catch (e) {
           if (e.cancelado) continue;
           a.estado = 'erro';
@@ -1896,6 +1912,28 @@
         if (anexos.includes(a)) desenharAnexo(a);
       }
     } finally { subindo = false; }
+  }
+
+  /** v0.101.0 (versão web): o nome, o tamanho e a prévia da foto preparada (se a prévia não vier, fica a do arquivo). */
+  async function usarAPreparada(a, r) {
+    if (typeof r.nome === 'string' && r.nome) {
+      a.nome = r.nome;
+      a.nomeEl.textContent = r.nome;
+      a.nomeEl.title = r.nome;
+    }
+    if (typeof r.tamanho === 'number' && r.tamanho > 0) a.tamanho = r.tamanho;
+    try {
+      const res = await api('/api/midia', { id: r.id });
+      if (!res.ok || !anexos.includes(a)) return;
+      const url = URL.createObjectURL(await res.blob());
+      urls.add(url);
+      if (a.url) { URL.revokeObjectURL(a.url); urls.delete(a.url); }
+      a.url = url;
+      const img = criar('img');
+      img.alt = '';
+      img.src = url;
+      a.previa.replaceChildren(img);
+    } catch { /* fica a prévia do arquivo */ }
   }
 
   elAnexar.addEventListener('click', () => elArquivo.click());
@@ -1908,7 +1946,7 @@
   // arrastar para qualquer lugar da página
   const temArquivos = (ev) => ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes('Files');
   let arrastos = 0;
-  document.addEventListener('dragenter', (ev) => { if (WEB || !temArquivos(ev)) return; arrastos++; app.dataset.arrastando = 'true'; });
+  document.addEventListener('dragenter', (ev) => { if (!temArquivos(ev)) return; arrastos++; app.dataset.arrastando = 'true'; });
   document.addEventListener('dragleave', () => { if (--arrastos <= 0) { arrastos = 0; delete app.dataset.arrastando; } });
   document.addEventListener('dragover', (ev) => { if (temArquivos(ev)) ev.preventDefault(); });
   document.addEventListener('drop', (ev) => {

@@ -1,7 +1,10 @@
 /* biblia.js (v0.62.0) — a página da Bíblia do gemini-code: ler (com a letra do tamanho que a pessoa quiser), ouvir
  * em voz alta (a voz do aparelho, versículo por versículo), o versículo do dia, o plano de leitura, os favoritos, a
  * busca e a IA que lê o capítulo aberto. O texto vem do servidor (a tradução instalada no aparelho); tudo é montado
- * elemento por elemento, com textContent, e o que vem da IA passa pelo Markdown seguro do comum.js. */
+ * elemento por elemento, com textContent, e o que vem da IA passa pelo Markdown seguro do comum.js.
+ * v0.101.0: a mesma página na versão web (o "servidor" é o navegador: web-api.js e biblia-web.js), onde a pessoa escolhe
+ * o arquivo da tradução (o da Bíblia Livre, baixado do eBible.org) e ele é lido e guardado cifrado aqui; e a escolha da
+ * tradução quando há mais de uma (nas duas versões). */
 (function () {
   'use strict';
 
@@ -31,6 +34,7 @@
     livro: null,
     capitulo: null,
     leitura: null, // a resposta de /api/biblia/ler
+    traducao: null, // o id da tradução aberta (null: a primeira)
     selecao: new Set(),
     letra: 19,
     lendo: false,
@@ -38,12 +42,20 @@
   };
   const CHAVE_ONDE = 'gc-biblia-onde';
   const CHAVE_LETRA = 'gc-biblia-letra';
+  const CHAVE_TRADUCAO = 'gc-biblia-traducao';
+  const TRADUCAO_OK = /^[a-z0-9][a-z0-9-]{0,39}$/;
+  const MAX_ARQUIVO = 60 * 1024 * 1024; // o mesmo teto do celular (src/biblia/textos.js)
+  const web = Boolean(G && G.modo === 'web');
+  const comTraducao = (corpo = {}) => (est.traducao ? { ...corpo, traducao: est.traducao } : corpo);
+  function guardarTraducao() {
+    try { if (est.traducao) localStorage.setItem(CHAVE_TRADUCAO, est.traducao); else localStorage.removeItem(CHAVE_TRADUCAO); } catch { /* sem armazenamento */ }
+  }
 
   async function chamar(caminho, corpo = {}) {
     if (!api) throw new Error('abra esta página pelo endereço que o terminal mostrou (gemini-code biblia)');
     const res = await api(caminho, corpo);
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.erro || `HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(j.erro || `HTTP ${res.status}`), { status: res.status, dados: j });
     return j;
   }
 
@@ -55,9 +67,10 @@
   // ---------------------------------------------------------------------------
   // O estado: traduções, livros, versículo do dia, plano, favoritos
   // ---------------------------------------------------------------------------
-  async function carregarEstado() {
+  /** O estado; `reabrir`: abre de novo o capítulo (outra tradução foi escolhida, guardada ou apagada). */
+  async function carregarEstado({ reabrir = false } = {}) {
     let e;
-    try { e = await chamar('/api/biblia/estado'); } catch (err) {
+    try { e = await chamar('/api/biblia/estado', comTraducao()); } catch (err) {
       $('sem-biblia').hidden = false;
       $('estado-baixar').textContent = err.message;
       $('btn-baixar').disabled = true;
@@ -65,28 +78,109 @@
     }
     est.estado = e;
     const instalada = e.traducoes.length > 0;
+    // a tradução aberta: a que o servidor abriu (a lembrada, se ainda existe; senão a primeira)
+    const atual = instalada ? (e.traducoes.find((t) => t.id === e.atual) || e.traducoes[0]) : null;
+    est.traducao = atual ? atual.id : null;
     $('sem-biblia').hidden = instalada;
     $('btn-baixar').disabled = Boolean(e.baixando);
     if (e.baixando) $('estado-baixar').textContent = 'Baixando…';
     $('leitor').hidden = !instalada;
     $('cartao-dia').hidden = !instalada;
     $('cartao-plano').hidden = false;
-    $('nome-traducao').textContent = instalada ? e.traducoes[0].nome : '';
-    $('atribuicao').textContent = instalada ? (e.traducoes[0].atribuicao || `Licença: ${e.traducoes[0].licenca}`) : '';
+    $('nome-traducao').textContent = atual ? atual.nome : '';
+    $('atribuicao').textContent = atual ? (atual.atribuicao || `Licença: ${atual.licenca}`) : '';
+    montarTraducoes(e.traducoes, atual);
     mostrarDia();
     mostrarPlano();
     mostrarFavoritos();
     if (instalada) {
       montarLivros();
-      if (!est.livro) {
-        let onde = null;
-        try { onde = JSON.parse(localStorage.getItem(CHAVE_ONDE) || 'null'); } catch { onde = null; }
+      if (!est.livro || reabrir) {
+        let onde = est.livro ? { livro: est.livro, capitulo: est.capitulo } : null;
+        if (!onde) { try { onde = JSON.parse(localStorage.getItem(CHAVE_ONDE) || 'null'); } catch { onde = null; } }
         const valido = onde && e.livros.some((l) => l.id === onde.livro && Number.isInteger(onde.capitulo) && onde.capitulo >= 1 && onde.capitulo <= l.capitulos);
         const inicio = valido ? onde : { livro: e.livros.some((l) => l.id === 'JHN') ? 'JHN' : e.livros[0].id, capitulo: 1 };
+        $('sel-capitulo').textContent = ''; // os capítulos da outra tradução podem ser outros
         await abrir(inicio.livro, inicio.capitulo, { rolar: false });
       }
+    } else {
+      pararDeOuvir();
+      est.livro = null;
+      est.capitulo = null;
+      est.leitura = null;
     }
   }
+
+  /** A escolha da tradução (com mais de uma) e, na versão web, a lista para importar outra e apagar. */
+  function montarTraducoes(lista, atual) {
+    const sel = $('sel-traducao');
+    sel.textContent = '';
+    for (const t of lista) sel.append(h('option', { value: t.id, texto: t.nome }));
+    sel.hidden = lista.length < 2;
+    if (atual) sel.value = atual.id;
+    $('cartao-traducoes').hidden = !(web && lista.length);
+    const ul = $('lista-traducoes');
+    ul.textContent = '';
+    if (!web) return;
+    for (const t of lista) {
+      const versos = Number.isInteger(t.versos) ? `${t.versos.toLocaleString('pt-BR')} versículos · ` : '';
+      ul.append(h('li', {},
+        h('span', { class: 'sobre' }, h('span', { class: 'ref', texto: t.nome }), h('span', { class: 'trecho', texto: `${versos}Licença: ${t.licenca}` })),
+        h('button', { class: 'botao pequeno', type: 'button', texto: 'Apagar', 'aria-label': `Apagar ${t.nome}`, onclick: () => apagarTraducao(t) })));
+    }
+  }
+  $('sel-traducao').addEventListener('change', () => {
+    const id = $('sel-traducao').value;
+    if (!TRADUCAO_OK.test(id) || id === est.traducao) return;
+    est.traducao = id;
+    guardarTraducao();
+    carregarEstado({ reabrir: true });
+  });
+
+  // ---------------------------------------------------------------------------
+  // v0.101.0 (versão web): guardar uma tradução a partir do arquivo (lido aqui, no navegador) e apagar
+  // ---------------------------------------------------------------------------
+  const botoesDeImportar = () => [$('btn-escolher'), $('btn-importar-outra')];
+  async function importar(arquivos, { substituir = false } = {}) {
+    const lista = [...arquivos];
+    if (!lista.length) return;
+    const status = est.estado && est.estado.traducoes.length ? $('estado-traducoes') : $('estado-baixar');
+    if (lista.reduce((a, f) => a + f.size, 0) > MAX_ARQUIVO) { status.textContent = 'Arquivo grande demais (até 60 MB).'; return; }
+    for (const b of botoesDeImportar()) b.disabled = true;
+    status.textContent = 'Lendo o arquivo… (pode levar alguns segundos)';
+    try {
+      const dados = [];
+      for (const f of lista) dados.push({ nome: f.name, dados: new Uint8Array(await f.arrayBuffer()) });
+      const r = await chamar('/api/biblia/importar', { arquivos: dados, ...(substituir ? { substituir: true } : {}) });
+      est.traducao = r.traducao.id;
+      guardarTraducao();
+      await carregarEstado({ reabrir: true });
+      $('estado-traducoes').textContent = `Pronto: ${r.traducao.nome} está guardada neste navegador (${Number(r.traducao.versos).toLocaleString('pt-BR')} versículos).`;
+    } catch (e) {
+      if (e.dados && e.dados.existe && !substituir) {
+        for (const b of botoesDeImportar()) b.disabled = false;
+        if (await confirmar(`Já existe "${String(e.dados.nome || '')}" neste navegador. Trocar pela tradução deste arquivo?`)) { await importar(lista, { substituir: true }); return; }
+        status.textContent = 'Nada mudou.';
+      } else status.textContent = `Não deu: ${e.message}`;
+    } finally {
+      for (const b of botoesDeImportar()) b.disabled = false;
+    }
+  }
+  async function apagarTraducao(t) {
+    if (!(await confirmar(`Apagar "${t.nome}" deste navegador? Para ler de novo, é preciso escolher o arquivo outra vez.`))) return;
+    try {
+      await chamar('/api/biblia/remover', { id: t.id });
+      if (est.traducao === t.id) { est.traducao = null; guardarTraducao(); }
+      await carregarEstado({ reabrir: true });
+      $('estado-traducoes').textContent = `${t.nome} saiu deste navegador.`;
+    } catch (e) { $('estado-traducoes').textContent = `Não deu: ${e.message}`; }
+  }
+  for (const b of botoesDeImportar()) b.addEventListener('click', () => $('arquivo-biblia').click());
+  $('arquivo-biblia').addEventListener('change', () => {
+    const arquivos = [...$('arquivo-biblia').files];
+    $('arquivo-biblia').value = '';
+    importar(arquivos);
+  });
 
   function mostrarDia() {
     const d = est.estado && est.estado.dia;
@@ -139,7 +233,7 @@
   }
   async function iniciarPlano(id) {
     try {
-      const r = await chamar('/api/biblia/plano', { acao: 'iniciar', id });
+      const r = await chamar('/api/biblia/plano', comTraducao({ acao: 'iniciar', id }));
       est.estado.plano = r.plano;
       mostrarPlano();
       const c = r.plano.hoje.capitulos[0];
@@ -211,7 +305,7 @@
   async function abrir(livro, capitulo, { verso = null, rolar = true } = {}) {
     pararDeOuvir();
     let r;
-    try { r = await chamar('/api/biblia/ler', { livro, capitulo }); } catch (e) { avisar(e.message); return; }
+    try { r = await chamar('/api/biblia/ler', comTraducao({ livro, capitulo })); } catch (e) { avisar(e.message); return; }
     est.livro = r.livro;
     est.capitulo = r.capitulo;
     est.leitura = r;
@@ -347,7 +441,7 @@
     if (termo.length < 2) { $('resumo-busca').textContent = 'Escreva pelo menos 2 letras.'; return; }
     $('resumo-busca').textContent = 'Buscando…';
     try {
-      const r = await chamar('/api/biblia/buscar', { termo });
+      const r = await chamar('/api/biblia/buscar', comTraducao({ termo }));
       $('resumo-busca').textContent = r.total ? `${r.total} ${r.total === 1 ? 'versículo' : 'versículos'}${r.total > r.resultados.length ? ` (os primeiros ${r.resultados.length})` : ''}` : 'Nenhum versículo com isso.';
       for (const x of r.resultados) {
         ul.append(h('li', {}, h('button', { class: 'item', type: 'button', onclick: () => { $('dlg-buscar').close(); abrir(x.livro, x.capitulo, { verso: x.verso }); } },
@@ -408,14 +502,14 @@
       li = novo;
     };
     try {
-      const contexto = est.leitura ? { livro: est.livro, capitulo: est.capitulo, versos: [...est.selecao].sort((a, b) => a - b).slice(0, 60) } : null;
+      const contexto = est.leitura ? comTraducao({ livro: est.livro, capitulo: est.capitulo, versos: [...est.selecao].sort((a, b) => a - b).slice(0, 60) }) : null;
       const res = await api('/api/conversa', { texto: pedido, ...(contexto ? { biblia: contexto } : {}) });
       if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.erro || `HTTP ${res.status}`); }
       for await (const ev of G.eventos(res)) {
         if (ev.tipo === 'parcial') { resposta += ev.texto || ''; mostrar(false); } else if (ev.tipo === 'ferramenta') st.textContent = ev.nome === 'biblia' ? 'Lendo a Bíblia…' : `Usando: ${ev.nome}`;
         else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
         else if (ev.tipo === 'resposta') { if (ev.texto) resposta = ev.texto; if (ev.interrompido) resposta = `${resposta}\n\n(parado)`; } else if (ev.tipo === 'erro') {
-          msg('erro', ev.chave ? 'Falta a chave da API do Gemini (ou ela foi recusada): ponha pelo chat do site ou no terminal com "gemini-code config set-key SUA_CHAVE".' : (ev.texto || 'Erro.'));
+          msg('erro', ev.chave ? G.FALTA_CHAVE : (ev.texto || 'Erro.'));
         }
       }
       mostrar(true);
@@ -441,8 +535,9 @@
   });
 
   try { const l = Number(localStorage.getItem(CHAVE_LETRA)); if (l >= 14 && l <= 34) est.letra = l; } catch { /* padrão */ }
+  try { const t = localStorage.getItem(CHAVE_TRADUCAO); if (typeof t === 'string' && TRADUCAO_OK.test(t)) est.traducao = t; } catch { /* a primeira */ }
   aplicarLetra();
   carregarEstado();
 
-  window.__biblia = Object.freeze({ est, abrir, carregarEstado, pedirIA, ouvirCapitulo, pararDeOuvir, referenciasDaSelecao });
+  window.__biblia = Object.freeze({ est, abrir, carregarEstado, pedirIA, ouvirCapitulo, pararDeOuvir, referenciasDaSelecao, importar });
 })();

@@ -153,6 +153,49 @@ test('o limite de conversas: as mais antigas não fixadas saem (a fixada fica)',
   assert.equal(fs.existsSync(path.join(s.pasta(), `${ids[1]}.json`)), false);
 });
 
+test('a exibição e o Markdown (v0.101.0): as fotos que a pessoa mandou aparecem na fala dela (também uma fala só de fotos), sem repetir; o exportado diz "(foto: nome)"', () => {
+  const N = require('../src/site/publico/conversas-nucleo');
+  const foto = (n) => ({ foto: { id: `foto_${n}`, nome: `f${n}.jpg` } });
+  const midiaDe = (p) => (p.foto ? { id: p.foto.id, nome: p.foto.nome, midia: 'imagem', tamanho: 1 } : null);
+  const cartao = (n) => ({ id: `foto_${n}`, nome: `f${n}.jpg`, midia: 'imagem', tamanho: 1 });
+  const h = [
+    { role: 'user', parts: [foto(1), foto(1), foto(2), { text: 'o que tem aqui?' }] },
+    resposta('Um gato e um cachorro.'),
+    { role: 'user', parts: [foto(3)] }, // só a foto
+    resposta('Uma praia.'),
+    fala('valeu'),
+    resposta('De nada!'),
+  ];
+  // sem midiaDe (o site do celular, que põe os anexos depois): a fala só de foto não é fala
+  assert.deepEqual(N.paraExibicao(h).map((m) => m.texto), ['o que tem aqui?', 'Um gato e um cachorro.\n\nUma praia.', 'valeu', 'De nada!']);
+  const com = N.paraExibicao(h, { midiaDe });
+  assert.deepEqual(com, [
+    { quem: 'voce', texto: 'o que tem aqui?', midias: [cartao(1), cartao(2)] },
+    { quem: 'agente', texto: 'Um gato e um cachorro.' },
+    { quem: 'voce', texto: '', midias: [cartao(3)] },
+    { quem: 'agente', texto: 'Uma praia.' },
+    { quem: 'voce', texto: 'valeu' },
+    { quem: 'agente', texto: 'De nada!' },
+  ]);
+  // o texto não passa pelo midiaDe, e um midiaDe que devolve lixo não quebra nem mostra nada
+  for (const e of [null, 'foto_9', 7, { id: 7 }, { nome: 'x.jpg' }]) {
+    const r = N.paraExibicao([{ role: 'user', parts: [foto(9), { text: 'e esta?' }] }, resposta('ok')], { midiaDe: () => e });
+    assert.deepEqual(r[0], { quem: 'voce', texto: 'e esta?' });
+  }
+  assert.deepEqual(N.paraExibicao([{ role: 'user', parts: [foto(9)] }, resposta('ok')], { midiaDe: () => null }), [{ quem: 'agente', texto: 'ok' }]);
+  // a falas da pessoa (a prévia e a busca da lista) não muda: uma fala só de foto não tem texto
+  assert.deepEqual(N.falasDaPessoa(h), ['o que tem aqui?', 'valeu']);
+
+  // o Markdown: as fotos na fala da pessoa ("(foto: nome)"); no celular, os vídeos e os áudios também
+  const md = N.paraMarkdown({ titulo: 'Fotos', criadaEm: Date.UTC(2026, 11, 16, 12), aliado: null }, com);
+  assert.match(md, /## Você\n\no que tem aqui\?\n\n\(foto: f1\.jpg\)\n\n\(foto: f2\.jpg\)\n\n## Gemini Code\n\nUm gato e um cachorro\.\n\n## Você\n\n\(foto: f3\.jpg\)\n\n## Gemini Code\n\nUma praia\.\n\n/);
+  assert.doesNotMatch(md, /foto_[0-9]/, 'o id interno não vai');
+  const md2 = N.paraMarkdown({ titulo: 'X', criadaEm: Date.UTC(2026, 11, 16, 12), aliado: null }, [
+    { quem: 'voce', texto: 'olha', midias: [{ nome: 'v.mp4', midia: 'video' }, { nome: 'a.m4a', midia: 'audio' }, { nome: 'x.bin', midia: '__proto__' }, { nome: '', midia: 'imagem' }, null, { nome: 'linha\nnova.jpg', midia: 'imagem' }] },
+  ]);
+  assert.match(md2, /## Você\n\nolha\n\n\(vídeo: v\.mp4\)\n\n\(áudio: a\.m4a\)\n\n\(arquivo: x\.bin\)\n\n\(foto: linha nova\.jpg\)\n$/);
+});
+
 test('a exibição e o Markdown (v0.96.0): a imagem que uma ferramenta trouxe vai para a resposta do agente, sem repetir e no máximo 20, e o exportado diz só o nome', () => {
   const N = require('../src/site/publico/conversas-nucleo');
   const chamada = (id) => ({ role: 'model', parts: [{ functionCall: { name: 'criar_imagem', args: { descricao: 'um gato' }, id } }] });

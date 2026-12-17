@@ -6,7 +6,8 @@
 // de estudo, o xadrez, o estúdio de música, o modo treino e o design, mais o criador de sites, a chave e os ajustes
 // (src/web/publico/web.html). Não há servidor: o "servidor" das páginas é o próprio navegador (web-api.js), e a conversa
 // vai direto para o Gemini, com a chave da própria pessoa (cifrada no aparelho, nunca mostrada de volta). Nada do celular
-// (arquivos, comandos, adb, Google, automações) existe nela.
+// (arquivos, comandos, adb, Google, automações) existe nela. v0.101.0: a Bíblia também (o mesmo código do celular, com
+// a tradução que a pessoa escolhe, lida e cifrada no navegador).
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -35,13 +36,15 @@ const PAGINAS_DO_SITE = Object.freeze({
   'index.html': 'chat.html', 'chat.html': 'chat.html', 'estudo.html': 'estudo.html', 'xadrez.html': 'xadrez.html',
   'musica.html': 'musica.html', 'treino.html': 'treino.html', 'design.html': 'design.html', 'bichinho.html': 'bichinho.html',
   'voz.html': 'index.html', // v0.99.0: o modo voz (a esfera, o holograma e a voz do próprio navegador)
+  'biblia.html': 'biblia.html', // v0.101.0: a Bíblia (a tradução que a pessoa escolhe, lida e cifrada no navegador)
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
 // Node), o cofre (web-base), o "servidor" no navegador (web-api) e a trava da senha do app (web-trava).
 const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
   'web-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'web-api.js', 'web-trava.js']);
-const DO_MOTOR_POR_PAGINA = Object.freeze({ 'treino.html': ['treino-web.js'] }); // o código do treino do celular (só nessa página)
+// o código do celular que só uma página usa (v0.101.0: com o carregador comum, modulos-web.js, antes do pacote)
+const DO_MOTOR_POR_PAGINA = Object.freeze({ 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 const OUTROS = Object.freeze(['previa.html', 'previa.js']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
@@ -49,17 +52,25 @@ const MODULOS_DO_TREINO = Object.freeze({
   'treino/index.js': path.join(RAIZ, 'treino', 'index.js'), 'futebol.js': path.join(RAIZ, 'futebol.js'),
   'academia.js': path.join(RAIZ, 'academia.js'), 'datas.js': path.join(RAIZ, 'datas.js'),
 });
+// v0.101.0: a Bíblia do celular (biblia-web.js): os livros, os formatos, ler e buscar, o plano e os favoritos, e a
+// ferramenta "biblia" da IA (a biblia_plano vem junto no arquivo, mas a versão web nunca a declara)
+const MODULOS_DA_BIBLIA = Object.freeze({
+  'biblia/livros.js': path.join(RAIZ, 'biblia', 'livros.js'), 'biblia/formatos.js': path.join(RAIZ, 'biblia', 'formatos.js'),
+  'biblia/textos.js': path.join(RAIZ, 'biblia', 'textos.js'), 'biblia/pessoal.js': path.join(RAIZ, 'biblia', 'pessoal.js'),
+  'biblia/index.js': path.join(RAIZ, 'biblia', 'index.js'), 'tools/bibliaTools.js': path.join(RAIZ, 'tools', 'bibliaTools.js'),
+  'ui/textoSeguro.js': path.join(RAIZ, 'ui', 'textoSeguro.js'), 'crc32.js': path.join(RAIZ, 'crc32.js'),
+});
 const ICONES = Object.freeze({
   'icone-192.png': [192, false, 'esfera'], 'icone-512.png': [512, false, 'esfera'], 'icone-mascara-512.png': [512, true, 'esfera'],
   'icone-estudo-192.png': [192, false, 'estudo'], 'icone-musica-192.png': [192, false, 'musica'],
   'icone-treino-192.png': [192, false, 'treino'], 'icone-xadrez-192.png': [192, false, 'xadrez'],
-  'icone-bichinho-192.png': [192, false, 'bichinho'],
+  'icone-bichinho-192.png': [192, false, 'bichinho'], 'icone-biblia-192.png': [192, false, 'biblia'],
 });
 
 const atalho = (name, short_name, description, url, icone) => ({ name, short_name, description, url, icons: [{ src: `/${icone}`, sizes: '192x192', type: 'image/png' }] });
 const MANIFESTO = Object.freeze({
   name: 'Gemini Code Web', short_name: 'Gemini Code',
-  description: 'O gemini-code no navegador: o chat com o Gemini, o modo voz, o modo de estudo, o xadrez, a música, o treino, o design, o bichinho e o criador de sites, com a sua própria chave (cifrada no aparelho).',
+  description: 'O gemini-code no navegador: o chat com o Gemini, o modo voz, o modo de estudo, o xadrez, a música, o treino, o design, o bichinho, a Bíblia e o criador de sites, com a sua própria chave (cifrada no aparelho).',
   lang: 'pt-BR', dir: 'ltr', id: '/', start_url: '/', scope: '/', display: 'standalone', orientation: 'any',
   background_color: '#0e1226', theme_color: '#0e1226',
   icons: [
@@ -75,6 +86,7 @@ const MANIFESTO = Object.freeze({
     atalho('Design', 'Design', 'Criar e desenhar, com a IA vendo o quadro', '/design', 'icone-192.png'),
     atalho('Modo voz', 'Voz', 'Conversar falando, com a esfera (e o holograma)', '/voz', 'icone-192.png'),
     atalho('Bichinho', 'Bichinho', 'O companheiro animado com o nome que você der', '/bichinho', 'icone-bichinho-192.png'),
+    atalho('Bíblia', 'Bíblia', 'Ler, ouvir, buscar, o plano de leitura e a IA que lê o capítulo', '/biblia', 'icone-biblia-192.png'),
     atalho('Criar site', 'Criar site', 'Descreva o site: a IA faz, com a prévia e o download', '/web#site', 'icone-192.png'),
   ],
 });
@@ -120,16 +132,20 @@ function arquivosDaPagina(html) {
   return [...achados];
 }
 
-/** O treino do celular para o navegador: os módulos no carregador (src/web/publico/treino-web.js). */
-function pacoteDoTreino() {
-  const fontes = Object.entries(MODULOS_DO_TREINO).map(([nome, arquivo]) => {
-    const codigo = fs.readFileSync(arquivo, 'utf8');
+/** Os módulos do celular no lugar marcado de um pacote (src/web/publico/<arquivo>): cada um vira uma função. */
+function pacote(arquivo, modulos) {
+  const fontes = Object.entries(modulos).map(([nome, origem]) => {
+    const codigo = fs.readFileSync(origem, 'utf8');
     if (/^#!/.test(codigo)) throw new Error(`versão web: ${nome} começa com #!`);
     return `    ${JSON.stringify(nome)}: function (module, exports, require, process) {\n${codigo}\n    },`;
   });
-  return trocarUmaVez(textoDe(PUBLICO_WEB, 'treino-web.js'), '  const FONTES = {}; // webapp exportar: os módulos do celular\n',
-    `  const FONTES = {\n${fontes.join('\n')}\n  };\n`, 'treino-web.js');
+  return trocarUmaVez(textoDe(PUBLICO_WEB, arquivo), '  const FONTES = {}; // webapp exportar: os módulos do celular\n',
+    `  const FONTES = {\n${fontes.join('\n')}\n  };\n`, arquivo);
 }
+/** O treino do celular para o navegador (src/web/publico/treino-web.js). */
+const pacoteDoTreino = () => pacote('treino-web.js', MODULOS_DO_TREINO);
+/** v0.101.0: a Bíblia do celular para o navegador (src/web/publico/biblia-web.js). */
+const pacoteDaBiblia = () => pacote('biblia-web.js', MODULOS_DA_BIBLIA);
 
 /** Os endereços do site (sem ".html"; o index é "/"), na ordem dos arquivos. */
 const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.html$/, '')}`);
@@ -152,6 +168,7 @@ function arquivosDaWeb() {
   arquivos['web.html'] = app;
   const gerados = {
     'treino-web.js': pacoteDoTreino,
+    'biblia-web.js': pacoteDaBiblia,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
   for (const [nome, [n, mascaravel, tipo]] of Object.entries(ICONES)) gerados[nome] = () => iconeDe(tipo, n, { mascaravel });
@@ -210,19 +227,27 @@ const LEIA_ME = `Gemini Code Web (v${VERSAO}) — o gemini-code para qualquer na
 
 É o site do gemini-code do celular, sem precisar do Termux: o chat (a página principal, com as conversas guardadas, o
 "Melhorar o pedido", o modo Ultra, o modo até terminar e o ditado), o modo voz (a esfera e o holograma), o modo de
-estudo, o xadrez, o estúdio de música, o modo treino, o design e o bichinho. No menu do chat também ficam o criador de
-sites, a chave e os ajustes. O que precisa do celular (os arquivos,
-os comandos, o "Meu dia", as automações, a Bíblia, os aliados, mandar fotos) fica só no gemini-code do Termux.
+estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho e a Bíblia. No menu do chat também ficam o
+criador de sites, a chave e os ajustes. O que precisa do celular (os arquivos, os comandos, o "Meu dia", as automações,
+os aliados, mandar vídeo e áudio) fica só no gemini-code do Termux.
 Aqui a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
-com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design). No chat ela cria imagens com o
-Nano Banana 3 (ou o melhor modelo de imagem da chave): antes de cada uma, a página pergunta com o modelo, o tamanho e o
-preço; criar imagem só funciona no plano pago da chave do Gemini, e a imagem fica cifrada neste navegador.
+com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design, o capítulo aberto da Bíblia, que
+ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as fotos que você manda pelo clipe (o
+navegador desenha a foto de novo antes de ela sair do aparelho: o lugar onde foi tirada e o resto do EXIF ficam para
+trás) e cria imagens com o Nano Banana 3 (ou o melhor modelo de imagem da chave), também a partir da sua foto ("tira o
+fundo dessa foto"): antes de cada uma, a página pergunta com o modelo, o tamanho e o preço; criar imagem só funciona
+no plano pago da chave do Gemini, e as fotos e as imagens ficam cifradas neste navegador.
 
 A chave: cada pessoa põe a SUA chave do Gemini (grátis em aistudio.google.com/apikey) em "Chave e senha", no menu do
 chat. Ela não aparece mais na tela, nem para o dono. Quem publica este site não vê a chave de ninguém: ele não tem
 servidor, e a conversa vai do navegador direto para o Google (por https).
 
-Criptografado: a chave, as conversas, os sites criados, os designs e os treinos anotados ficam cifrados (AES-GCM) no
+A Bíblia: esta página só conversa com o Google, então não baixa a Bíblia de outro site. Na página da Bíblia, baixe a
+Bíblia Livre (CC BY 4.0, ebible.org) pelo link e escolha o arquivo baixado; ou importe outra tradução que você tenha o
+direito de usar (USFM, ZIP ou "Livro 1:1 texto").
+
+Criptografado: a chave, as conversas, as fotos e as imagens do chat, os sites criados, os designs, os treinos anotados
+e a Bíblia (o texto importado, o plano de leitura e os favoritos) ficam cifrados (AES-GCM) no
 navegador de quem usa. Com a "senha do app", nada disso abre sem ela, em nenhuma página; o site tranca sozinho depois de
 15 minutos sem uso. Esqueceu a senha? Não tem como recuperar: só apagando tudo deste navegador. Os cartões do estudo,
 as partidas de xadrez e as músicas ficam no armazenamento comum do navegador, como no celular.
@@ -238,16 +263,18 @@ Testar no próprio aparelho: gemini-code webapp (abre em http://127.0.0.1).
 `;
 const README_DO_SITE = `# Gemini Code Web
 
-O gemini-code no navegador, sem Termux: o chat com o Gemini (a página principal), o modo voz, o modo de estudo, o
-xadrez, o estúdio de música, o modo treino, o design, o bichinho e o criador de sites.
+O gemini-code no navegador, sem Termux: o chat com o Gemini (a página principal, que vê as suas fotos e cria ou muda
+imagens), o modo voz, o modo de estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho, a Bíblia e
+o criador de sites.
 
 - **A sua chave, só sua:** cada pessoa põe a própria chave do Gemini (grátis em aistudio.google.com/apikey) em
   "Chave e senha", no menu do chat. Este site não tem servidor: a conversa vai do navegador direto para o Google, e
   ninguém mais vê a chave.
-- **Criptografado no seu aparelho:** a chave, as conversas, os sites, os designs e os treinos anotados (AES-GCM). Com a
-  "senha do app", nada disso abre sem ela, em nenhuma página.
-- **Funciona sem internet:** o estudo, o xadrez, a música, o treino e o design rodam no navegador; só a conversa com a
-  IA precisa de rede.
+- **Criptografado no seu aparelho:** a chave, as conversas, as fotos e as imagens do chat, os sites, os designs, os
+  treinos anotados e a Bíblia importada, com o plano de leitura e os favoritos (AES-GCM). Com a "senha do app", nada disso abre sem ela, em
+  nenhuma página.
+- **Funciona sem internet:** o estudo, o xadrez, a música, o treino, o design e a Bíblia (depois de importada) rodam no
+  navegador; só a conversa com a IA precisa de rede.
 - **Respeito:** a IA não xinga nem fala palavrão, recusa o que machuca e, se for ofendida de propósito, encerra a
   conversa (você continua numa conversa nova).
 
@@ -358,5 +385,6 @@ async function executar(args, deps = {}) {
 
 module.exports = {
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
-  paginaWeb, arquivosDaPagina, pacoteDoTreino, arquivosDaWeb, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
+  paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
+  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES,
 };

@@ -1,12 +1,12 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA)
 
 ## 1. A versão web: `gemini-code webapp`
 
 É o gemini-code para **qualquer navegador**, sem Termux. Desde a v0.88.0 ela é **o próprio site do celular**, com as
 mesmas páginas e o mesmo jeito de usar: o chat é a página principal, e o menu (☰) leva às conversas guardadas, ao
-Estudo, ao Xadrez, à Música, ao Treino, ao Design, ao Criar site, à Chave e senha e aos Ajustes. Não tem as ferramentas
-do celular (arquivos, comandos, TV, Google, Bíblia, automações): essas são só do gemini-code do Termux, e os botões
-delas não aparecem.
+Estudo, ao Xadrez, à Música, ao Treino, ao Design, à Bíblia (v0.101.0), ao Criar site, à Chave e senha e aos Ajustes.
+Não tem as ferramentas do celular (arquivos, comandos, TV, Google, automações): essas são só do gemini-code do Termux,
+e os botões delas não aparecem.
 
 **Usar neste aparelho:**
 
@@ -37,7 +37,7 @@ vê a chave de ninguém.
 
 | Endereço | O que é | A IA lá (sem as ferramentas do celular) |
 | --- | --- | --- |
-| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo | a conversa, e cria imagens com o Nano Banana 3 (v0.96.0: pergunta antes) |
+| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo, o clipe das fotos (v0.101.0) | a conversa; vê as fotos que você manda (v0.101.0); cria imagens com o Nano Banana 3 (v0.96.0: pergunta antes), também a partir da sua foto (v0.101.0) |
 | `/estudo` | cartões com revisão espaçada, quiz, foco, progresso, plano | o tutor propõe cartões, e a página oferece "Guardar N cartões" |
 | `/xadrez` | jogar contra o motor, analisar, problemas | o professor recebe a posição e a análise do motor |
 | `/musica` | o estúdio: compor, tocar, gravar, efeitos | explica e sugere em texto (cifras, escalas, ritmos) |
@@ -45,6 +45,7 @@ vê a chave de ninguém.
 | `/design` | o quadro de design | vê o quadro e mexe nele (os elementos que ela devolve) |
 | `/voz` | o modo voz (v0.99.0): a esfera animada, o microfone, a fala e o holograma | a conversa, falada (as figurinhas viram o nome delas) |
 | `/bichinho` | o bichinho companheiro (v0.99.0): o Tuim, os nomes, chamar pelo nome, levar para outro aparelho | responde como o companheiro (o estado dele vai junto, como dado) |
+| `/biblia` | a Bíblia (v0.101.0): ler, ouvir, buscar, o versículo do dia, o plano de leitura e os favoritos, com a tradução que você escolhe (abaixo) | lê o capítulo aberto e usa a ferramenta `biblia` (a mesma do celular) para ler e buscar outros trechos |
 | `/web` | o app: Criar site, Chave e senha, Ajustes | o criador de sites |
 
 - **O "servidor" fica no próprio navegador** (`web-api.js`): as páginas fazem os mesmos pedidos que fazem no celular
@@ -61,32 +62,59 @@ vê a chave de ninguém.
     `src/futebol.js` e `src/academia.js`), com as linhas fixas de segurança em todo treino;
   - **o design** manda a imagem do quadro junto do pedido, e a IA responde em JSON (o esquema pedido ao Gemini); cada
     elemento passa pelo validador do design antes de entrar no quadro, e o design guardado tem versão (uma mudança no
-    meio não é sobrescrita).
+    meio não é sobrescrita);
+  - **a Bíblia** (v0.101.0) manda o capítulo aberto, lido da tradução guardada neste navegador (nunca da página), e a
+    IA tem uma ferramenta, a `biblia` do celular (ler, buscar, o versículo do dia): ela cita só o que a página mandou ou
+    o que a ferramenta devolveu, nunca de memória. A do plano (`biblia_plano`) nunca vem para cá: o plano e os
+    favoritos são botões da página.
 - **A conversa é da aba**, como no celular: passar do chat para o xadrez continua a mesma conversa. Uma aba nova começa
   uma conversa nova, e as anteriores ficam na lista do menu.
-- **O que é só do celular não aparece:** Meu dia, a página Chaves do celular, a Bíblia, as Automações, os Plugins e os
-  anexos (fotos e vídeos). Uma rota dessas responde "isso é só no gemini-code do celular". Por quê:
+- **O que é só do celular não aparece:** Meu dia, a página Chaves do celular, as Automações, os Plugins e mandar
+  vídeo e áudio no chat (as fotos, sim: v0.101.0, abaixo). Uma rota dessas responde "isso é só no gemini-code do
+  celular". Por quê:
   - **Automações:** uma automação ligada precisa do serviço de rotinas rodando no aparelho; num navegador não há onde
     rodar o que ficou marcado.
   - **Meu dia:** a entrada no Google é por um endereço local (`http://127.0.0.1:porta/`), que uma página na internet não
     tem, e o tempo vem de outro site (`api.open-meteo.com`), que a CSP da versão web não deixa (só o Google).
   - **Chaves e Plugins:** mexem no `~/.gemini-code` (a chave do Google, o cofre, as ferramentas extras), que só existe
     no celular. A chave do Gemini da versão web fica no cofre do navegador, na aba "Chave e senha".
-  - **A Bíblia:** precisa de uma tradução instalada (um arquivo baixado ou importado). No navegador daria para guardar
-    uma tradução importada; ficou para depois.
-  - **Os anexos:** a foto e o vídeo são editados por programas do aparelho (ffmpeg, ImageMagick), que não existem no
-    navegador.
+  - **Vídeo e áudio no chat:** no celular eles são cortados, convertidos e legendados por programas do aparelho
+    (ffmpeg, Whisper), que não existem no navegador. A foto o próprio navegador abre e prepara (v0.101.0).
   - **As outras IAs (v0.100.0):** o Claude, o GPT, o DeepSeek, o OpenRouter, o Groq, a Mistral e o Grok funcionam
     no terminal e no site do celular (`docs/IAS.md`). Aqui, a CSP só deixa falar com o Google, e cada página
     conversa só com o Gemini.
 - **O modo voz e o "até terminar"** eram só do celular até a v0.96.0; desde a v0.99.0 funcionam aqui também.
 - **Sem internet** (o service worker guarda as páginas e os scripts): os cartões, o quiz, o foco, o xadrez contra o
-  motor, o estúdio, o treino e o design abrem e funcionam. Só a IA precisa da internet.
+  motor, o estúdio, o treino, o design e a Bíblia (depois de guardada) abrem e funcionam. Só a IA precisa da internet.
 - **Nunca dentro de outro site:** aberta dentro da página de outro site (um `iframe`), cada página fica coberta e sem
   toque, só com o link "Abrir direto". Vale também no GitHub Pages, que não manda o cabeçalho `frame-ancestors`.
 - **O limite, com honestidade:** o cofre (abaixo) cifra a chave, as conversas, os ajustes, os designs, o registro dos
-  treinos e as imagens criadas no chat (v0.96.0). O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
+  treinos, as imagens criadas no chat (v0.96.0), as fotos que você manda no chat (v0.101.0) e a Bíblia (v0.101.0: o
+  texto guardado, o plano e os favoritos). O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
   navegador sem a cifra do cofre, como no celular.
+
+### A Bíblia (v0.101.0)
+
+A página `/biblia` do celular, com o mesmo código (`src/biblia` e a ferramenta `biblia`, montados no `biblia-web.js`
+pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde vem o texto:
+
+- **O navegador não baixa a Bíblia de outro site:** a CSP só deixa falar com o Google. A página mostra o link do
+  arquivo da Bíblia Livre (CC BY 4.0) no eBible.org (`porbr2018_usfm.zip`): você baixa, toca em "Escolher o arquivo
+  baixado" e escolhe ele. Também entra outra tradução que você tenha o direito de usar (USFM, um ZIP com USFM, ou o
+  formato "Livro 1:1 texto").
+- **O arquivo é lido aqui, no navegador:** o ZIP é aberto sem biblioteca de fora (cada número do arquivo conferido
+  antes de virar leitura, ZIP64 e ZIP em partes recusados, uma entrada com senha ou de outro método é um erro claro, o
+  deflate do próprio navegador com teto por entrada e no total, o CRC-32 conferido). Os livros, as notas e títulos que
+  saem e os tetos são os mesmos do celular (`src/biblia/formatos.js`). Nada vai para a internet.
+- **A licença:** o arquivo com o nome que o eBible.org dá (`porbr2018`) entra como "Bíblia Livre", com a licença e a
+  atribuição dela (inclusive a de que as notas e os títulos ficam de fora). Um arquivo renomeado, ou outra tradução,
+  entra com o nome do arquivo e "licença não informada (confira se você pode usar esta tradução)". Nenhum texto
+  bíblico vem no código do site.
+- **Guardado cifrado:** a lista das traduções, o texto de cada uma (um registro por versão: trocar uma tradução grava a
+  nova antes, muda a lista e só então apaga a velha), o plano e os favoritos ficam no cofre (AES-GCM). Com a senha do
+  app, nada disso abre sem ela.
+- **Mais de uma tradução:** a página mostra a escolha (a Bíblia Livre primeiro) e a lista "Traduções neste navegador",
+  com "Apagar" (pergunta antes). Uma tradução com o mesmo nome só é trocada depois de você confirmar.
 
 ### Chave e senha (o cofre)
 
@@ -193,6 +221,41 @@ vê a chave de ninguém.
   erro").
 - **O mesmo núcleo do terminal:** a tabela dos modelos, a pergunta, o pedido ao Google e a leitura da resposta são o
   mesmo arquivo do celular (`imagem-nucleo.js`).
+
+### Fotos no chat (v0.101.0)
+
+- **Mande pelo clipe** (📎), colando (Ctrl+V) na caixa de mensagem ou arrastando para a página: até 10 fotos por
+  mensagem, com ou sem texto. A IA vê cada foto, com o nome do arquivo entre aspas antes dela ("o que tem nesta
+  foto?", "qual é essa planta?", "confere a conta da foto").
+- **O navegador prepara a foto antes de ela sair do aparelho:** abre a foto (JPEG, PNG, WebP, GIF, BMP e AVIF; HEIC
+  só onde o navegador abre, como o Safari do iPhone) e desenha de novo, na orientação certa, em sRGB, com no máximo
+  2048 px no lado maior e até 4 MB (JPEG; PNG quando tem transparência). Assim **o EXIF fica para trás** (o lugar onde
+  foi tirada, o aparelho, a data) e só a imagem vai para o Google. Até 50 MB e 150 megapixels por arquivo.
+- **O tipo vem dos bytes, não do nome:** um vídeo com nome de foto é recusado, como um texto ou uma foto estragada,
+  com o motivo em português. Vídeo e áudio continuam só no gemini-code do celular (no Termux).
+- **A IA não esquece a foto:** cada pedido leva de novo as fotos da conversa, as mais novas primeiro (até 16 fotos e
+  12 MB por pedido). As que não cabem vão só pelo nome, com o aviso de que a imagem não foi desta vez.
+- **Cifrada neste navegador:** os bytes de cada foto ficam no cofre, cifrados como as imagens criadas (nunca o JPEG
+  aberto no armazenamento), e a conversa guarda só a referência. No máximo 300 fotos ou 150 MB: as mais antigas saem.
+  Recarregando, as fotos voltam na sua fala; apagar a conversa apaga as fotos dela.
+- **Exportar** a conversa em Markdown lista cada foto pelo nome, `(foto: IMG_0001.jpg)` (nunca os bytes).
+- **O Conselho** avalia só a ideia escrita: com foto junto, ele recusa.
+
+### Mudar uma foto com IA (v0.101.0)
+
+- **Peça no chat:** "tira o fundo dessa foto", "deixa a foto da praia em aquarela", "junta as duas fotos num cartaz".
+  A IA chama `criar_imagem` com os nomes das fotos (até 3) e diz na descrição o que mudar; as fotos vão antes da
+  descrição para o Nano Banana 3, que é como se pede para mudar uma foto.
+- **A pergunta diz e mostra a foto** que vai junto, com o modelo, o tamanho e o preço. Sem formato, a imagem nova fica
+  na proporção da primeira foto. O resto é como em "Criar imagem no chat": Permitir, "sempre" até o preço, a troca de
+  modelo e nunca repetir sozinho um pedido sem resposta.
+- **A sua foto fica como está:** sai uma imagem nova, que aparece na conversa com Tela cheia e Baixar.
+- **Também a imagem que a IA criou:** o resultado de `criar_imagem` diz o nome da imagem nova (que não se repete na
+  conversa, mesmo com duas no mesmo segundo), e com ele a IA muda essa imagem depois ("agora deixa o céu mais
+  escuro").
+- **O nome é achado** igual, sem diferença de maiúsculas ou sem a extensão ("praia" acha "Praia.jpg"); com dois nomes
+  iguais, vale a mais recente. Um nome que não está na conversa, mais de 3 fotos, mais de 13 MB juntas ou uma foto que
+  não está mais guardada neste navegador não vão: nada é pedido ao Google, e a IA fica sabendo por quê.
 
 ### Criar site (web)
 

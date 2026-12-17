@@ -34,13 +34,21 @@
   </header>
 
   <main class="principal">
-    <section id="sem-biblia" class="cartao destaque" hidden>
-      <h2>A Bíblia ainda não está neste aparelho</h2>
+    <section id="sem-biblia" class="cartao destaque" hidden aria-labelledby="titulo-sem-biblia">
+      <h2 id="titulo-sem-biblia">A Bíblia ainda não está neste aparelho</h2>
       <p>O gemini-code não traz o texto bíblico no programa: cada tradução tem dono e licença. A <strong>Bíblia Livre</strong> tem licença aberta (Creative Commons): dá para baixar e guardar aqui, e depois ler até sem internet.</p>
-      <button id="btn-baixar" class="botao primario" type="button">Baixar a Bíblia Livre (uns 2 MB)</button>
+      <button id="btn-baixar" class="botao primario" type="button" data-so-celular>Baixar a Bíblia Livre (uns 2 MB)</button>
+      <div class="passos-web" data-so-web hidden>
+        <ol class="passos">
+          <li><a id="link-blivre" class="link" href="https://ebible.org/Scriptures/porbr2018_usfm.zip" rel="noopener noreferrer">Baixe o arquivo da Bíblia Livre</a> no eBible.org (porbr2018_usfm.zip, uns 2 MB).</li>
+          <li><button id="btn-escolher" class="botao primario" type="button">Escolher o arquivo baixado</button></li>
+        </ol>
+        <p class="ajuda">O arquivo é lido aqui, no navegador, e fica guardado cifrado neste aparelho: nada vai para a internet. Tem outra tradução em arquivo (USFM, em ZIP, ou VPL) que você pode usar? Escolha do mesmo jeito.</p>
+      </div>
       <p id="estado-baixar" class="ajuda" role="status" aria-live="polite"></p>
-      <p class="ajuda">Tem outra tradução em arquivo (USFM ou VPL) que você pode usar? No terminal: <code>gemini-code biblia importar ARQUIVO --id nome</code></p>
+      <p class="ajuda" data-so-celular>Tem outra tradução em arquivo (USFM ou VPL) que você pode usar? No terminal: <code>gemini-code biblia importar ARQUIVO --id nome</code></p>
     </section>
+    <input id="arquivo-biblia" type="file" accept=".zip,.usfm,.sfm,.ptx,.txt,.vpl,application/zip,text/plain" multiple hidden>
 
     <div class="colunas">
       <div class="coluna-lateral">
@@ -64,10 +72,21 @@
           <h2 id="titulo-favoritos">Favoritos</h2>
           <ul id="lista-favoritos" class="lista"></ul>
         </section>
+
+        <section id="cartao-traducoes" class="cartao" hidden aria-labelledby="titulo-traducoes">
+          <h2 id="titulo-traducoes">Traduções neste navegador</h2>
+          <ul id="lista-traducoes" class="lista traducoes"></ul>
+          <div class="botoes">
+            <button id="btn-importar-outra" class="botao pequeno" type="button">Importar outra tradução</button>
+          </div>
+          <p id="estado-traducoes" class="ajuda" role="status" aria-live="polite"></p>
+          <p class="ajuda">Ficam cifradas neste navegador; apagar os dados do navegador apaga elas também.</p>
+        </section>
       </div>
 
       <section id="leitor" class="cartao leitor" hidden aria-label="Leitura">
         <nav class="navegacao" aria-label="Escolher o capítulo">
+          <select id="sel-traducao" aria-label="Tradução" hidden></select>
           <select id="sel-livro" aria-label="Livro"></select>
           <select id="sel-capitulo" aria-label="Capítulo"></select>
           <div class="nav-botoes">

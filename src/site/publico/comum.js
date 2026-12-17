@@ -630,7 +630,8 @@
   // v0.51.0: foto, vídeo e áudio na conversa. O arquivo vem da API (com a chave), vira um blob local e só então entra
   // na página (img/video/audio com blob:); o nome entra como texto. Nada de endereço de fora.
   // ---------------------------------------------------------------------------
-  const MAX_ENVIO = 1024 * 1024 * 1024; // o mesmo do servidor
+  // o mesmo do servidor; v0.101.0: na versão web, só fotos, até 50 MB (o mesmo de web-api.js: a foto que fica é bem menor)
+  const MAX_ENVIO = WEB ? 50 * 1024 * 1024 : 1024 * 1024 * 1024;
   const MAX_PREVIA_AUTO = 150 * 1024 * 1024; // maior que isso, a prévia só carrega se a pessoa pedir
   /** Tipos que o servidor aceita; sem tipo (alguns celulares), pela extensão. */
   const TIPOS = {
@@ -662,11 +663,24 @@
    * @returns {{ promessa: Promise<object>, cancelar: () => void }} a promessa resolve com { id, nome, midia, tamanho, caminho }
    */
   function enviarArquivo(token, arquivo, tipo, { aoProgresso } = {}) {
-    // v0.88.0: na versão web não há servidor para receber o arquivo (o chat nem chega aqui; isto é só a garantia)
+    // v0.101.0: na versão web, a foto vai para o "servidor" do próprio navegador (web-api.js), sem rede: ele a desenha de
+    // novo (sem o EXIF) e a guarda na memória da página até a mensagem ir
     if (WEB) {
-      const promessa = Promise.reject(new Error('mandar fotos, vídeos e áudios é só no gemini-code do celular (no Termux)'));
+      const ctrl = new AbortController();
+      const promessa = (async () => {
+        if (aoProgresso) aoProgresso(0.5);
+        let r;
+        try { r = await WEB.pedir('/api/enviar', { arquivo, tipo }, { signal: ctrl.signal }); } catch (e) {
+          if (ctrl.signal.aborted) throw Object.assign(new Error('cancelado'), { cancelado: true });
+          throw e;
+        }
+        const j = await r.json().catch(() => ({}));
+        if (ctrl.signal.aborted) throw Object.assign(new Error('cancelado'), { cancelado: true });
+        if (r.status === 200 && j.ok) { if (aoProgresso) aoProgresso(1); return j; }
+        throw new Error(typeof j.erro === 'string' && j.erro ? j.erro : `HTTP ${r.status}`);
+      })();
       promessa.catch(() => { /* quem chamou trata */ });
-      return { promessa, cancelar() { /* nada foi mandado */ } };
+      return { promessa, cancelar: () => ctrl.abort() };
     }
     const xhr = new XMLHttpRequest();
     const promessa = new Promise((resolve, reject) => {

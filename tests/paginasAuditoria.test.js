@@ -143,7 +143,7 @@ test('auditoria da versão web (gemini-code webapp) num navegador de verdade (v0
   for (const [tela, tema] of COMBINACOES) {
     await emular(tela, tema);
     // o chat (a página principal, com o cartão da chave: ainda não há uma), as outras páginas e o app
-    for (const pagina of ['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz']) {
+    for (const pagina of ['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/biblia']) {
       await abrir(`${base}${pagina}`);
       await conferir(`${tela.nome}/${tema} ${pagina}`);
     }
@@ -154,6 +154,21 @@ test('auditoria da versão web (gemini-code webapp) num navegador de verdade (v0
       await A.dormir(300);
       await conferir(`${tela.nome}/${tema} /web aba ${aba}`);
     }
+  }
+  // v0.101.0: a Bíblia com duas traduções guardadas neste navegador (o leitor, a escolha da tradução e a lista para
+  // apagar); texto inventado
+  await abrir(`${base}/biblia`);
+  await esperar('!document.getElementById("sem-biblia").hidden');
+  const usfm = (id, n) => `\\id ${id} Texto de teste\n\\c 1\n\\p\n${Array.from({ length: n }, (_, i) => `\\v ${i + 1} Texto de teste ${id} 1:${i + 1}, sobre a paz.`).join('\n')}\n`;
+  for (const [nome, livro] of [['porbr2018_usfm.usfm', 'JHN'], ['outra-traducao.usfm', 'MAT']]) {
+    const status = await js(`GeminiWebApi.pedir('/api/biblia/importar', { arquivos: [{ nome: ${JSON.stringify(nome)}, dados: new TextEncoder().encode(${JSON.stringify(usfm(livro, 12))}) }] }).then((r) => r.status)`);
+    assert.equal(status, 200, nome);
+  }
+  for (const [tela, tema] of COMBINACOES) {
+    await emular(tela, tema);
+    await abrir(`${base}/biblia`);
+    await esperar('document.querySelectorAll("#texto .verso").length > 0 && !document.getElementById("sel-traducao").hidden && !document.getElementById("cartao-traducoes").hidden');
+    await conferir(`${tela.nome}/${tema} /biblia com duas traduções`);
   }
   // a tela da senha do app por cima das páginas (com as cores de cada uma): uma senha, e a aba "nova" (sem a sessão)
   await emular(A.TELAS.celular, 'light');
@@ -186,7 +201,7 @@ test('menos movimento (v0.81.0): com prefers-reduced-motion, nenhuma página do 
   await emular(A.TELAS.celular, 'light', { menosMovimento: true });
   await abrir(s.endereco('/'));
   const porta = s.servidor.address().port;
-  for (const [nome, url] of [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ...['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/web'].map((p) => [`versão web ${p}`, `http://127.0.0.1:${web.address().port}${p}`])]) {
+  for (const [nome, url] of [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ...['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/biblia', '/web'].map((p) => [`versão web ${p}`, `http://127.0.0.1:${web.address().port}${p}`])]) {
     await abrir(url);
     const achados = await animacoes();
     assert.deepEqual(achados, [], `${nome}:\n  - ${achados.join('\n  - ')}`);

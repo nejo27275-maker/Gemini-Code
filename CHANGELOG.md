@@ -1,3 +1,72 @@
+## 0.101.0 — a Bíblia, as fotos no chat e mudar uma foto com IA na versão web (Vercel)
+
+Você pediu "todas as funções do gemini code no Vercel". Esta versão leva para o navegador o que ainda faltava e dá
+para rodar sem o Termux: a Bíblia, mandar fotos para a IA ver e mudar uma foto com IA. O que continua só no celular
+está no fim desta lista, com o motivo de cada um.
+
+- **A Bíblia na versão web (`/biblia`).** A mesma página e o mesmo código do celular (`src/biblia` e a ferramenta
+  `biblia`, montados no `biblia-web.js` pelo carregador `modulos-web.js`, o mesmo que agora monta o treino): ler,
+  ouvir, buscar, o versículo do dia, o plano de leitura e os favoritos. O botão "Bíblia" do chat aparece no navegador.
+  - **O navegador não baixa a Bíblia de outro site** (a CSP só deixa falar com o Google). A página mostra o link do
+    arquivo da Bíblia Livre (CC BY 4.0) no eBible.org; você baixa e escolhe o arquivo. Também entra outra tradução que
+    você tenha o direito de usar (USFM, ZIP com USFM ou "Livro 1:1 texto").
+  - **O ZIP é aberto aqui, sem biblioteca de fora:** cada número do arquivo é conferido antes de virar leitura, ZIP64 e
+    ZIP em partes são recusados, uma entrada com senha ou de outro método é um erro claro, o deflate é o do próprio
+    navegador (com teto por entrada e no total) e o CRC-32 é conferido.
+  - **A licença:** só o arquivo com o nome do eBible.org (`porbr2018`) entra como "Bíblia Livre", com a atribuição dela.
+    Outro arquivo entra com o nome dele e "licença não informada". Nenhum texto bíblico vem no código do site.
+  - **Cifrada no cofre:** o texto (um registro por versão: trocar uma tradução grava a nova antes de apagar a velha), a
+    lista das traduções, o plano e os favoritos. Com a senha do app, nada disso abre sem ela.
+  - **A IA lê o capítulo aberto** e tem só a ferramenta `biblia` (ler, buscar, o versículo do dia), só na página da
+    Bíblia. A do plano (`biblia_plano`) nunca vem para o navegador. Um resultado grande demais é cortado com aviso antes
+    de entrar na conversa, para a conversa guardada nunca perder a resposta da ferramenta.
+  - **No celular também:**
+    - com mais de uma tradução guardada, o leitor ganhou a escolha da tradução, e a página lembra qual estava aberta;
+    - cada versículo é um alvo de toque de pelo menos 24 px de altura em qualquer tamanho de letra;
+    - o núcleo (ler, buscar, montar a tradução, o plano e os favoritos) não depende mais do disco, por isso é o mesmo
+      código no navegador. Um valor estranho vindo do arquivo ou da página (o id, a licença) não quebra a conversão.
+- **Fotos no chat da versão web.** O clipe (📎), colar (Ctrl+V) e arrastar para a página: até 10 fotos por mensagem, e
+  a IA vê cada uma, com o nome do arquivo.
+  - **O navegador desenha a foto de novo antes de ela sair do aparelho:** na orientação certa, com no máximo 2048 px e
+    4 MB (JPEG; PNG só quando tem transparência de verdade). **O EXIF fica para trás**: o lugar onde foi tirada, o
+    aparelho e a data não vão para o Google. Abre JPEG, PNG, WebP, GIF, BMP e AVIF; HEIC só onde o navegador abre (o
+    Safari do iPhone), e a mensagem diz o que fazer nos outros.
+  - **O tipo vem dos bytes, não do nome:** um vídeo com nome de foto, um texto ou uma foto estragada são recusados com
+    o motivo. Vídeo e áudio continuam só no celular.
+  - **A IA não esquece a foto:** cada pedido leva de novo as fotos mais novas da conversa (até 16 fotos e 12 MB); as que
+    não cabem vão só pelo nome, com o aviso de que a imagem não foi desta vez.
+  - **Cifrada neste navegador**, como as imagens criadas (até 300 fotos ou 150 MB; as mais antigas saem). Recarregando,
+    as fotos voltam na sua fala; apagar a conversa apaga as fotos dela; exportar lista cada foto pelo nome.
+  - **Uma foto nunca some de uma conversa:** uma foto que ficou solta (a conversa não chegou a ser guardada) é apagada
+    depois de um dia, a não ser que uma conversa guardada mostre essa foto; então ela volta a ser dessa conversa.
+  - **O Conselho** avalia só a ideia escrita e recusa foto junto.
+- **Mudar uma foto com IA.** "Tira o fundo dessa foto", "deixa a praia em aquarela", "junta as duas num cartaz": a IA
+  chama `criar_imagem` com os nomes das fotos (até 3) e o Nano Banana 3 recebe as fotos antes da descrição.
+  - **A pergunta mostra a foto** que vai junto, com o modelo, o tamanho e o preço, antes de qualquer pedido ao Google.
+    Sem formato, a imagem nova fica na proporção da foto.
+  - **A sua foto fica como está:** sai uma imagem nova na conversa.
+  - **Também a imagem que a IA criou:** o resultado diz o nome da imagem nova, e com ele a IA muda essa imagem depois.
+    Os nomes não se repetem numa conversa (duas imagens no mesmo segundo ganham `-2`).
+  - **Um nome que não está na conversa, mais de 3 fotos, mais de 13 MB juntas ou uma foto que não está mais guardada:**
+    nada é pedido ao Google, e a IA fica sabendo por quê.
+- **O que ainda é só do gemini-code do celular (e por quê):**
+  - **Meu dia:** a entrada no Google é por um endereço local (`127.0.0.1`), que uma página na internet não tem, e o
+    tempo vem de outro site, que a CSP da versão web não deixa.
+  - **Automações:** precisam do serviço de rotinas rodando no aparelho.
+  - **Chaves e Plugins:** mexem no `~/.gemini-code`, que só existe no aparelho.
+  - **As outras IAs (Claude, GPT, DeepSeek...):** a CSP da versão web só deixa falar com o Google.
+  - **Vídeo e áudio no chat:** no celular eles passam pelo ffmpeg e pelo Whisper, que não existem no navegador.
+  - **As ferramentas do aparelho:** comandos, arquivos, `adb`, telefone, câmera, TV e jogos.
+- **Testes:** `tests/webNavegador.test.js` passa pela Bíblia (importar um ZIP feito no teste, com texto inventado),
+  pelas fotos e por mudar uma foto num Chromium de verdade:
+  - um JPEG com orientação e GPS no EXIF, e um PNG transparente grande;
+  - vídeo, HEIC falso, texto e foto estragada recusados;
+  - o cofre (nenhuma foto em claro), recarregar, exportar, a foto solta que volta para a conversa e apagar a conversa;
+  - a pergunta com a foto, o pedido exato ao Google e cada recusa.
+
+  `tests/web.test.js`, `tests/biblia.test.js` e `tests/conversas.test.js` cobrem os núcleos, e a auditoria das páginas
+  (contraste, alvos, nomes e o Tab) inclui a Bíblia da versão web.
+
 ## 0.100.0 — as outras IAs: Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral e Grok
 
 Você pediu "acesso a todas as IAs do mundo: Claude, GPT, DeepSeek e etc.". Agora o gemini-code conversa com sete

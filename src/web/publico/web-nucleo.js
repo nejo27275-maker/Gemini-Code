@@ -119,6 +119,7 @@
     }
     const r = p.functionResponse.response;
     const t = r && typeof r.resultado === 'string' ? r.resultado : r && typeof r.erro === 'string' ? r.erro : 'feito';
+    // (o texto da Bíblia que a ferramenta leu não volta inteiro para outra página: só o começo, como o de uma imagem)
     return `[resultado de ${p.functionResponse.name}: ${t.slice(0, 300)}]`;
   }
 
@@ -127,20 +128,35 @@
    * interface; esses campos não pertencem ao schema de Content do Google. Vão role + parts[].text e, v0.96.0, as chamadas
    * de ferramenta e os resultados (com o id e a assinatura do pensamento, como vieram). `ferramentas: false` (um pedido
    * sem ferramentas, como o das outras páginas): as chamadas e os resultados vão como texto, para o Google não recusar
-   * uma chamada sem a ferramenta declarada.
+   * uma chamada sem a ferramenta declarada. v0.101.0: `ferramentas` também pode ser a lista dos nomes declarados neste
+   * pedido: a chamada de outra ferramenta (a "biblia" da página da Bíblia, no pedido do chat que declara o
+   * criar_imagem) vai como texto, pelo mesmo motivo.
    */
-  function limparHistorico(historico, { ferramentas = true } = {}) {
+  function limparHistorico(historico, { ferramentas = true, fotos = null } = {}) {
     if (!Array.isArray(historico)) return [];
+    const declarada = (f) => ferramentas === true || (Array.isArray(ferramentas) && ferramentas.includes((f.functionCall || f.functionResponse).name));
+    const bytesDaFoto = (id) => (fotos && typeof fotos.get === 'function' ? fotos.get(id) : null);
     return historico.map((mensagem) => {
       if (!mensagem || !['user', 'model'].includes(mensagem.role) || !Array.isArray(mensagem.parts)) return null;
       const parts = [];
       for (const parte of mensagem.parts) {
         if (parte && typeof parte.text === 'string') { if (!parte.thought) parts.push({ text: parte.text }); continue; }
+        // v0.101.0: a foto que a pessoa mandou (só na fala dela): o rótulo com o nome e, com os bytes em `fotos`, a imagem
+        if (objetoSimples(parte) && parte.foto !== undefined) {
+          const foto = mensagem.role === 'user' ? fotoDaParte(parte) : null;
+          if (!foto) continue;
+          const x = bytesDaFoto(foto.id);
+          const vai = objetoSimples(x) && typeof x.mimeType === 'string' && IMAGEM_OK.test(x.mimeType) && typeof x.data === 'string'
+            && x.data.length > 0 && x.data.length <= MAX_IMAGEM && BASE64_OK.test(x.data);
+          parts.push({ text: rotuloDaFoto(foto, vai) });
+          if (vai) parts.push({ inlineData: { mimeType: x.mimeType, data: x.data } });
+          continue;
+        }
         const f = parteDeFerramenta(parte);
         if (!f) continue;
         // a chamada é da IA e o resultado é da pessoa (é o que o Google espera em cada papel)
         if ((f.functionCall && mensagem.role !== 'model') || (f.functionResponse && mensagem.role !== 'user')) continue;
-        parts.push(ferramentas ? f : { text: ferramentaEmTexto(f) });
+        parts.push(declarada(f) ? f : { text: ferramentaEmTexto(f) });
       }
       return parts.length ? { role: mensagem.role, parts } : null;
     }).filter(Boolean);
@@ -151,11 +167,127 @@
   const BASE64_OK = /^[A-Za-z0-9+/]+={0,2}$/;
   const MAX_IMAGEM = 6 * 1024 * 1024; // em caracteres de base64 (uns 4,5 MB de imagem)
 
+  // ---------------------------------------------------------------------------
+  // v0.101.0: as fotos que a pessoa manda no chat. A conversa guardada leva só a referência, na fala da pessoa e antes
+  // do texto ({ foto: { id, nome, tamanho, tipo } }); os bytes ficam cifrados à parte (web-api.js). No pedido, cada
+  // referência vira o rótulo com o nome e a imagem (inlineData), quando os bytes vêm em `fotos` (as mais novas da
+  // conversa, até o teto do pedido: fotosParaMandar), ou só o rótulo, dizendo que a imagem não foi desta vez.
+  // ---------------------------------------------------------------------------
+  const ID_FOTO_OK = /^foto_[a-f0-9]{16}$/;
+  const MAX_FOTOS_POR_FALA = 10; // o mesmo do chat (MAX_ANEXOS)
+  const MAX_FOTOS_NO_PEDIDO = 16;
+  const MAX_BYTES_FOTOS_NO_PEDIDO = 12 * 1024 * 1024; // de imagem (uns 16 MB em base64: o pedido inteiro fica abaixo de 20 MB)
+  const MAX_FOTO = 4 * 1024 * 1024; // uma foto guardada (a base64 dela cabe em MAX_IMAGEM)
+  const MAX_NOME_FOTO = 80;
+  const EXTENSAO_DA_FOTO = Object.freeze(Object.assign(Object.create(null), { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }));
+  // o que sai de um nome de arquivo: os controles (C0 e C1), os invisíveis (largura zero, hífen suave) e os que
+  // reordenam o texto (bidi)
+  // eslint-disable-next-line no-control-regex
+  const INVISIVEIS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
+
+  /**
+   * O nome com que a foto fica: o do arquivo numa linha só, sem controles, invisíveis, separadores de pasta, aspas e
+   * colchetes, com no máximo MAX_NOME_FOTO caracteres e a extensão do formato em que ela ficou ("foto" se não sobra nada).
+   */
+  function nomeDaFoto(original, tipo) {
+    const ext = typeof tipo === 'string' && Object.prototype.hasOwnProperty.call(EXTENSAO_DA_FOTO, tipo) ? EXTENSAO_DA_FOTO[tipo] : '.jpg';
+    let base = (typeof original === 'string' ? original : '').slice(0, 1000).replace(INVISIVEIS, ' ').replace(/[\\/:*?"<>|[\]]+/g, ' ').trim();
+    base = base.replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/\s+/g, ' ').replace(/^[.\s]+/, '').replace(/[.\s]+$/, '');
+    base = Array.from(base).slice(0, MAX_NOME_FOTO - ext.length).join('').replace(/[.\s]+$/, '');
+    return `${base || 'foto'}${ext}`;
+  }
+
+  /** A referência de uma foto na fala da pessoa (a parte { foto }), conferida: { id, nome, tamanho, tipo }, ou null. */
+  function fotoDaParte(parte) {
+    const f = objetoSimples(parte) ? parte.foto : null;
+    if (!objetoSimples(f) || typeof f.id !== 'string' || !ID_FOTO_OK.test(f.id)) return null;
+    const tipo = typeof f.tipo === 'string' && Object.prototype.hasOwnProperty.call(EXTENSAO_DA_FOTO, f.tipo) ? f.tipo : 'image/jpeg';
+    const tamanho = Number.isSafeInteger(f.tamanho) && f.tamanho >= 0 ? f.tamanho : 0;
+    return { id: f.id, nome: nomeDaFoto(f.nome, tipo), tamanho, tipo };
+  }
+
+  /** O texto que vai antes de cada foto no pedido (o nome entre aspas: a IA fala da foto pelo nome). */
+  function rotuloDaFoto(foto, foi) {
+    return foi
+      ? `[foto que a pessoa mandou: "${foto.nome}"]`
+      : `[foto que a pessoa mandou: "${foto.nome}" (a imagem não foi junto desta vez: passou do limite de fotos de um pedido ou não está mais guardada neste navegador; se precisar dela, peça para a pessoa mandar de novo)]`;
+  }
+
+  /**
+   * As fotos da conversa que vão como imagem no próximo pedido: as mais novas primeiro, até `max` fotos e `maxBytes`
+   * (pelo tamanho guardado na referência; quem lê os bytes confere de novo). @returns {{ id: string, tamanho: number }[]}
+   */
+  function fotosParaMandar(historico, { max = MAX_FOTOS_NO_PEDIDO, maxBytes = MAX_BYTES_FOTOS_NO_PEDIDO } = {}) {
+    const out = [];
+    const vistas = new Set();
+    let bytes = 0;
+    const lista = Array.isArray(historico) ? historico : [];
+    for (let i = lista.length - 1; i >= 0 && out.length < max; i--) {
+      const m = lista[i];
+      if (!m || m.role !== 'user' || !Array.isArray(m.parts)) continue;
+      for (const p of m.parts) {
+        const f = fotoDaParte(p);
+        if (!f || vistas.has(f.id)) continue;
+        vistas.add(f.id);
+        if (out.length >= max) break;
+        if (f.tamanho > MAX_FOTO || bytes + f.tamanho > maxBytes) continue;
+        bytes += f.tamanho;
+        out.push({ id: f.id, tamanho: f.tamanho });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * O formato de um arquivo pelos primeiros bytes (nunca pelo nome nem pelo tipo que o navegador diz): { tipo, midia }
+   * (midia: imagem, video ou audio), ou null se não é nenhum que a página conheça. Só JPEG, PNG e WebP vão ao Gemini
+   * como estão; as outras imagens (GIF, BMP, HEIC, AVIF) a página abre (se o navegador souber) e desenha de novo.
+   */
+  function formatoDoArquivo(b) {
+    if (!b || typeof b.length !== 'number' || b.length < 12) return null;
+    const ascii = (i, n) => { let s = ''; for (let k = i; k < i + n; k++) s += String.fromCharCode(b[k] & 0xff); return s; };
+    const de = (tipo, midia) => ({ tipo, midia });
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return de('image/jpeg', 'imagem');
+    if (b[0] === 0x89 && ascii(1, 3) === 'PNG' && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) return de('image/png', 'imagem');
+    if (ascii(0, 4) === 'RIFF') {
+      const forma = ascii(8, 4);
+      if (forma === 'WEBP') return de('image/webp', 'imagem');
+      if (forma === 'WAVE') return de('audio/wav', 'audio');
+      if (forma === 'AVI ') return de('video/x-msvideo', 'video');
+      return null;
+    }
+    if (ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a') return de('image/gif', 'imagem');
+    if (ascii(0, 2) === 'BM' && b[6] === 0 && b[7] === 0 && b[8] === 0 && b[9] === 0) return de('image/bmp', 'imagem');
+    if (ascii(4, 4) === 'ftyp') {
+      const marca = ascii(8, 4);
+      if (/^(?:heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(marca)) return de('image/heic', 'imagem');
+      if (marca === 'avif' || marca === 'avis') return de('image/avif', 'imagem');
+      if (/^M4[ABP] $/.test(marca)) return de('audio/mp4', 'audio');
+      if (marca === 'qt  ') return de('video/quicktime', 'video');
+      if (/^3g[p2]/.test(marca)) return de('video/3gpp', 'video');
+      return de('video/mp4', 'video');
+    }
+    if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return de('video/webm', 'video');
+    if (ascii(0, 4) === 'OggS') return de('audio/ogg', 'audio');
+    if (ascii(0, 4) === 'fLaC') return de('audio/flac', 'audio');
+    if (ascii(0, 5) === '#!AMR') return de('audio/amr', 'audio');
+    if (ascii(0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return de('audio/mpeg', 'audio');
+    return null;
+  }
+
+  /** Bytes -> base64, em pedaços (String.fromCharCode com milhões de argumentos estoura a pilha). */
+  function paraBase64(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
   /**
    * O corpo do pedido ao Gemini. v0.88.0: `imagem` ({ mimeType, data }) vai na última fala da pessoa (nunca no
-   * histórico guardado); `esquema` (o responseSchema do Gemini) pede a resposta em JSON nesse formato.
+   * histórico guardado); `esquema` (o responseSchema do Gemini) pede a resposta em JSON nesse formato. v0.101.0:
+   * `fotos` (um Map id -> { mimeType, data }): as fotos da conversa que vão como imagem (limparHistorico).
    */
-  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null } = {}) {
+  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null } = {}) {
     // v0.96.0: as ferramentas da IA (só o criar_imagem do chat); nunca junto do esquema JSON (o design)
     const declaradas = Array.isArray(ferramentas) && ferramentas.length && !esquema ? ferramentas : null;
     const gen = {};
@@ -169,7 +301,7 @@
       gen.responseMimeType = 'application/json';
       gen.responseSchema = esquema;
     }
-    const contents = limparHistorico(historico, { ferramentas: Boolean(declaradas) });
+    const contents = limparHistorico(historico, { ferramentas: declaradas ? declaradas.map((f) => (f && typeof f.name === 'string' ? f.name : '')).filter(Boolean) : false, fotos });
     const ultima = contents[contents.length - 1];
     if (imagem && ultima && ultima.role === 'user' && IMAGEM_OK.test(String(imagem.mimeType)) && typeof imagem.data === 'string'
       && imagem.data.length <= MAX_IMAGEM && BASE64_OK.test(imagem.data)) {
@@ -577,8 +709,11 @@
   }
 
   return {
-    API, CHAVE_OK, MODELO_OK, PADRAO, ESPERAS_MS, MAX_CONTINUACOES, MAX_HTML, MAX_SAIDA_ULTRA, CONTINUAR, REGRAS_DO_CRIADOR, FIM_BLOQUEADO,
+    API, CHAVE_OK, MODELO_OK, PADRAO, ESPERAS_MS, MAX_CONTINUACOES, MAX_HTML, MAX_SAIDA_ULTRA, CONTINUAR, REGRAS_DO_CRIADOR, FIM_BLOQUEADO, MAX_ARGS,
     escolherModelos, pensamentoPara, limparHistorico, parteDeFerramenta, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, classificarErro,
     pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA, SESSAO_MS,
+    // v0.101.0: as fotos do chat
+    ID_FOTO_OK, MAX_FOTOS_POR_FALA, MAX_FOTOS_NO_PEDIDO, MAX_BYTES_FOTOS_NO_PEDIDO, MAX_FOTO, MAX_NOME_FOTO,
+    nomeDaFoto, fotoDaParte, rotuloDaFoto, fotosParaMandar, formatoDoArquivo, paraBase64,
   };
 });

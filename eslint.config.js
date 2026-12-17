@@ -17,6 +17,7 @@ const GLOBAIS_NODE = [
   'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'queueMicrotask',
   'URL', 'URLSearchParams', 'TextDecoder', 'TextEncoder', 'AbortController', 'AbortSignal', 'structuredClone',
   'fetch', 'Headers', 'Request', 'Response', 'FormData', 'Blob', 'WebSocket', 'performance',
+  'DecompressionStream', // v0.101.0: os testes do ZIP da Bíblia da versão web (o mesmo do navegador)
 ];
 
 // v0.48.0: a página do modo site roda no navegador (src/site/publico/), não no Node
@@ -28,6 +29,8 @@ const GLOBAIS_NAVEGADOR = [
   'XMLHttpRequest', // v0.51.0: o envio de foto/vídeo com a barra de progresso (o fetch não informa o progresso do envio)
   // v0.59.0: o criador de design (desenho, fontes enviadas, salvar no aparelho, exportar) e o app instalável (service worker)
   'self', 'crypto', 'Image', 'Blob', 'File', 'FileReader', 'FontFace', 'indexedDB', 'PointerEvent', 'getComputedStyle', 'caches',
+  'DecompressionStream', // v0.101.0: o ZIP da Bíblia aberto no navegador (o deflate do próprio navegador)
+  'OffscreenCanvas', // v0.101.0: a foto do chat da versão web, desenhada de novo sem o EXIF
   'clients', 'ResizeObserver', 'CSS', 'matchMedia', 'XMLSerializer', 'KeyboardEvent', 'atob', 'btoa', 'Response', 'Request', 'Headers',
   'CustomEvent', 'ClipboardItem', 'devicePixelRatio', 'globalThis', 'AbortController', 'module',
   'Worker', // v0.61.0: o xadrez calcula em segundo plano (a página não trava)

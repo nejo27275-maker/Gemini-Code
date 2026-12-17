@@ -1,4 +1,4 @@
-# Bíblia — v0.62.0
+# Bíblia — v0.62.0 (v0.101.0: também na versão web)
 
 Ler e ouvir a Bíblia, o versículo do dia, planos de leitura, favoritos, busca e uma IA que lê com você.
 
@@ -47,6 +47,23 @@ O gemini-code **não traz o texto bíblico** dentro do programa: cada tradução
   - O servidor lê o texto do disco, não o que a página manda.
   - Ela usa a ferramenta `biblia` para citar outros trechos, sempre da tradução instalada.
 - **No app:** segure o ícone do app instalado para o atalho "Bíblia", ou toque no botão "Bíblia" do chat.
+- **Mais de uma tradução (v0.101.0):** a página mostra a escolha da tradução (a Bíblia Livre primeiro) e lembra a
+  última que você abriu; a que saiu volta para a primeira.
+
+## Na versão web (v0.101.0)
+
+A mesma página roda na versão web (`gemini-code webapp`, a Vercel), com o mesmo código de ler, buscar, o plano, os
+favoritos e a ferramenta `biblia` (detalhes em `docs/WEB.md`, "A Bíblia"):
+
+- **Não há download:** o navegador só fala com o Google. A página mostra o link do arquivo da Bíblia Livre no
+  eBible.org; você baixa e escolhe o arquivo ("Escolher o arquivo baixado"). Ele é lido no próprio navegador (o ZIP
+  aberto aqui, com os mesmos tetos do celular) e nada vai para a internet.
+- **A licença vem pelo nome do arquivo:** o `porbr2018_usfm.zip` do eBible.org entra como Bíblia Livre, com a licença
+  e a atribuição. Renomeado (ou outra tradução), entra com o nome do arquivo e "licença não informada".
+- **Cifrado no navegador:** o texto, o plano e os favoritos ficam no cofre da versão web (com a senha do app, nada
+  abre sem ela). A lista "Traduções neste navegador" mostra cada uma, com "Apagar".
+- **A IA** recebe o capítulo aberto lido do cofre (nunca o que a página manda) e só a ferramenta `biblia`; a
+  `biblia_plano` nunca vem para a versão web.
 
 ## O aliado "biblia" e as ferramentas
 
@@ -73,7 +90,8 @@ O gemini-code **não traz o texto bíblico** dentro do programa: cada tradução
 ## Limites
 
 - **O download** vem de um endereço fixo do eBible.org e não foi testado de verdade aqui: este ambiente bloqueia o
-  endereço, então os testes usam um eBible.org de mentira.
+  endereço, então os testes usam um eBible.org de mentira. Na versão web, o arquivo escolhido foi testado com ZIPs de
+  texto inventado (num Chromium de verdade), não com o arquivo real da Bíblia Livre.
   - Se o arquivo mudar de lugar, baixe o "USFM" da Bíblia Livre em ebible.org/porbr2018 e rode
     `gemini-code biblia importar ARQUIVO.zip --id blivre --nome "Bíblia Livre"`.
 - **Salmos:** as referências do versículo do dia usam a numeração hebraica, a das Bíblias evangélicas e das católicas

@@ -202,8 +202,8 @@
   // ---------------------------------------------------------------------------
   // Um pedido ao Gemini (streaming), e o gerar: repete o erro passageiro e continua a resposta cortada
   // ---------------------------------------------------------------------------
-  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas }, aoTexto) {
-    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas });
+  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos }, aoTexto) {
+    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos });
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
@@ -260,9 +260,10 @@
    * `aoEstado(texto, { aviso })` recebe os avisos do caminho: repetindo e continuando (passageiros) e, com `aviso: true`,
    * a troca de modelo (o chat mostra como um alerta que fica na conversa). v0.88.0: `imagem` vai junto da última fala
    * (o quadro do design) e `esquema` pede a resposta em JSON (o design): um JSON cortado não continua — cada nova
-   * tentativa recomeça do zero, e a resposta longa demais vira erro.
+   * tentativa recomeça do zero, e a resposta longa demais vira erro. v0.101.0: `fotos` (Map id -> { mimeType, data }):
+   * as fotos da conversa que vão como imagem (as outras vão só pelo nome).
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null }) {
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null }) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
     let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
@@ -291,7 +292,7 @@
         if (esquema) texto = ''; // o JSON recomeça inteiro (um pedaço de JSON não continua)
         const antes = texto.length;
         try {
-          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas }, (p) => {
+          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos }, (p) => {
             texto += p;
             mostrar(marcas.empurrar(p));
           });
@@ -454,7 +455,7 @@
    * Um modelo, uma tentativa. @returns {{ bytes, tipo } | { erro, trocar?, motivo?, chaveRuim?, semChave?, trancado? } | { parado: true }}
    * `trocar`: o erro é dos que outro modelo resolve (GE.trocaDeModelo).
    */
-  async function umaImagem(plano, descricao, sinal) {
+  async function umaImagem(plano, descricao, sinal, imagens) {
     if (!I.MODELO_DE_IMAGEM_OK.test(plano.modelo)) return { erro: 'nome de modelo de imagem inválido' };
     const ctrl = new AbortController();
     const prazo = setTimeout(() => ctrl.abort(), PRAZO_IMAGEM_MS);
@@ -468,7 +469,7 @@
       let res;
       try {
         res = await cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(plano.modelo)}:generateContent`, {
-          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(I.corpoDoPedido(plano, descricao, [])),
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(I.corpoDoPedido(plano, descricao, imagens)),
           signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
         }));
       } catch (e) {
@@ -498,10 +499,12 @@
     }
   }
   /**
-   * @param {{ plano, descricao: string, sinal?: AbortSignal }} o `plano` (I.planoAutomatico, com `reservas`)
+   * @param {{ plano, descricao: string, sinal?: AbortSignal, imagens?: Array<{ inlineData: { mimeType, data } }> }} o
+   *   `plano` (I.planoAutomatico, com `reservas`); v0.101.0: `imagens`, as fotos da pessoa que vão antes da descrição
+   *   (é assim que se pede para mudar uma foto), as mesmas em cada modelo tentado
    * @returns {Promise<{ bytes: Uint8Array, tipo, modelo, nome, tamanho, aspecto, avisos: string[] } | { erro, semChave?, trancado?, chaveRuim? } | { parado: true }>}
    */
-  async function criarImagem({ plano, descricao, sinal }) {
+  async function criarImagem({ plano, descricao, sinal, imagens = [] }) {
     if (!I) return { erro: 'esta página não tem o núcleo da foto' };
     const tentativas = [plano, ...(ajustes.continuo ? (plano.reservas || []) : [])].slice(0, I.MAX_TENTATIVAS_IMAGEM);
     const tentados = [];
@@ -510,7 +513,7 @@
     const livre = ocupar(); // a trava espera a foto chegar
     try {
       for (const t of tentativas) {
-        const r = await umaImagem(t, descricao, sinal);
+        const r = await umaImagem(t, descricao, sinal, imagens);
         if (r.bytes) {
           const avisos = [...(t.avisos || [])];
           // o aviso só depois que o reserva DEU a foto, com todos os que não puderam

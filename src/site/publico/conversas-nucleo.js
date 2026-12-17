@@ -205,14 +205,23 @@
           continue;
         }
         const t = textos.join('\n');
-        if (!t.trim() || NAO_E_FALA.some((x) => t.startsWith(x))) continue;
+        // v0.101.0: as fotos que a pessoa mandou junto (a versão web guarda a referência ao lado do texto, lida por
+        // `midiaDe`): elas aparecem na fala dela, e uma fala só de fotos também aparece
+        const fotos = [];
+        if (typeof midiaDe === 'function') {
+          for (const p of m.parts) {
+            const x = p && typeof p.text !== 'string' ? midiaDe(p) : null;
+            if (x && typeof x.id === 'string' && fotos.length < MAX_MIDIAS_POR_RESPOSTA && !fotos.some((y) => y.id === x.id)) fotos.push(x);
+          }
+        }
+        if ((!t.trim() && !fotos.length) || NAO_E_FALA.some((x) => t.startsWith(x))) continue;
         fecharAgente();
         if (t.startsWith('[...histórico do meio da conversa foi omitido')) { out.push({ quem: 'aviso', texto: 'O meio desta conversa foi resumido para caber.' }); continue; }
         // o que foi junto do pedido (o contexto de uma página, o design aberto) não é fala da pessoa
         const cortes = marcas.map((x) => t.indexOf(x)).filter((i) => i >= 0);
         // v0.74.0: o pedido melhorado vai junto para a IA, mas a fala é o que a pessoa escreveu (o melhorado, à parte)
         const { original, melhorado } = Mel.separar(cortes.length ? t.slice(0, Math.min(...cortes)) : t);
-        out.push({ quem: 'voce', texto: original, ...(melhorado ? { melhorado } : {}) });
+        out.push({ quem: 'voce', texto: original, ...(melhorado ? { melhorado } : {}), ...(fotos.length ? { midias: fotos } : {}) });
       } else if (m.role === 'model') {
         if (!agente) agente = { quem: 'agente', texto: '', ferramentas: [], midias: [] };
         for (const p of m.parts) {
@@ -243,12 +252,22 @@
     });
   }
 
+  // v0.101.0: o que a pessoa mandou junto, no Markdown de exportar ("(foto: nome.jpg)")
+  const ROTULO_DA_MIDIA = Object.freeze(Object.assign(Object.create(null), { imagem: 'foto', video: 'vídeo', audio: 'áudio' }));
+
   /** A conversa em Markdown (para exportar): as falas, sem resultados de ferramentas nem contexto interno. */
   function paraMarkdown(conversa, mensagens) {
     const linhas = [`# ${conversa.titulo}`, '', `_${new Date(conversa.criadaEm).toLocaleString('pt-BR')}${conversa.aliado ? ` · com o aliado ${conversa.aliado}` : ''}_`, ''];
     for (const m of mensagens) {
-      if (m.quem === 'voce') linhas.push('## Você', '', m.texto, '', ...(m.melhorado ? [`> Pedido melhorado: ${String(m.melhorado).replace(/\n/g, '\n> ')}`, ''] : []));
-      else if (m.quem === 'agente') {
+      if (m.quem === 'voce') {
+        // v0.101.0: as fotos que a pessoa mandou (o nome; os bytes ficam onde estão). No celular, os vídeos e áudios também
+        const midias = (Array.isArray(m.midias) ? m.midias : []).map((x) => {
+          const nome = limpar(x && x.nome, 120);
+          return nome ? `(${(x && Object.prototype.hasOwnProperty.call(ROTULO_DA_MIDIA, x.midia) && ROTULO_DA_MIDIA[x.midia]) || 'arquivo'}: ${nome})` : '';
+        }).filter(Boolean);
+        linhas.push('## Você', '', ...(m.texto ? [m.texto, ''] : []), ...midias.flatMap((x) => [x, '']),
+          ...(m.melhorado ? [`> Pedido melhorado: ${String(m.melhorado).replace(/\n/g, '\n> ')}`, ''] : []));
+      } else if (m.quem === 'agente') {
         // v0.96.0: as imagens da resposta (o nome do arquivo; os bytes ficam onde estão)
         const midias = (Array.isArray(m.midias) ? m.midias : []).map((x) => limpar(x && x.nome, 120)).filter(Boolean).map((n) => `(imagem: ${n})`);
         const corpo = m.texto || (midias.length ? '' : '(usou ferramentas)');

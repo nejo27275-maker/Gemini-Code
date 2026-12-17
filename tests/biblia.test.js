@@ -169,6 +169,61 @@ test('importar: ZIP com os livros (só os conhecidos), ler um trecho, o capítul
   assert.equal(instalarTeste('teste', { substituir: true }).id, 'teste');
 });
 
+test('v0.101.0: os núcleos sem disco (criarLeitura, criarPessoal, montarTraducao) — os mesmos da versão web', () => {
+  const T = require('../src/biblia/textos');
+  const P = require('../src/biblia/pessoal');
+  // a tradução montada a partir dos textos lidos (no celular, do disco; na versão web, do arquivo escolhido)
+  const livros = T.livrosDosDocumentos([{ nome: 'a.usfm', texto: usfm('JHN', [[3, 18]]) }, { nome: 'b.usfm', texto: usfm('JHN', [[1, 2]]) }]);
+  assert.deepEqual([...livros.keys()], ['JHN'], 'o primeiro de cada livro fica');
+  const pronta = T.montarTraducao(livros, { id: 'nucleo', nome: 'Núcleo', licenca: 7, atribuicao: { x: 1 } });
+  assert.equal(pronta.meta.versos, 18);
+  assert.match(pronta.meta.versao, /^[a-f0-9]{12}$/);
+  assert.equal(pronta.meta.licenca, 'não informada (confira se você pode usar esta tradução)', 'um valor que não é texto não conta');
+  assert.equal(pronta.meta.atribuicao, '');
+  assert.throws(() => T.montarTraducao(livros, { id: '../x' }), /id da tradução/);
+  assert.throws(() => T.montarTraducao(livros, { id: { toString: 1 } }), /id da tradução/, 'um valor hostil não quebra a conversão');
+  // um arquivo com livros mas sem nenhum versículo não vira uma tradução vazia
+  const vazio = new Map([['GEN', { id: 'GEN', nome: null, capitulos: new Map([[1, new Map()]]) }]]);
+  assert.throws(() => T.montarTraducao(vazio, { id: 'vazia' }), (e) => e.status === 400 && /não achei texto bíblico/.test(e.message));
+  assert.throws(() => T.livrosDosDocumentos([{ nome: 'x', texto: 'nada' }]), (e) => e.status === 400);
+  // ler e buscar só pelo que a leitura recebe (a versão web passa o cofre; aqui, a memória)
+  let pedidos = 0;
+  const leitura = T.criarLeitura({ metas: () => [pronta.meta], livro: (meta, id) => { pedidos++; return pronta.livros.get(id) || null; } });
+  assert.equal(leitura.ler('Jo 3:16').versos[0].t, 'Texto de teste JHN 3:16, sobre a paz e o amor.');
+  leitura.ler('Jo 3:17');
+  assert.equal(pedidos, 1, 'o livro lido fica guardado (o cache da leitura)');
+  assert.equal(leitura.buscar('amor').total, 1);
+  assert.throws(() => leitura.traducao('outra'), (e) => e.status === 404 && /tradução "outra" não instalada \(instaladas: nucleo\)/.test(e.message));
+  assert.throws(() => leitura.traducao({ toString: 1 }), (e) => e.status === 404, 'um valor hostil não quebra a conversão');
+  const semNada = T.criarLeitura({ metas: () => [], livro: () => null, semTraducao: 'importe uma tradução' });
+  assert.throws(() => semNada.ler('Jo 3:16'), /importe uma tradução/);
+  // um livro estragado no armazenamento é um erro claro, nunca um versículo errado
+  const estragada = T.criarLeitura({ metas: () => [pronta.meta], livro: () => ({ capitulos: 'não é lista' }) });
+  assert.throws(() => estragada.ler('Jo 3:16'), /corrompido: importe a tradução de novo/);
+  // o plano e os favoritos pelo armazenamento que vier
+  const valores = {};
+  // o relógio de quem cria (o dia de hoje do plano e a hora de cada favorito)
+  const relogio = new Date('2026-12-16T10:00:00');
+  const pessoal = P.criarPessoal({ ler: (n, padrao) => (n in valores ? valores[n] : padrao), gravar: (n, v) => { valores[n] = JSON.parse(JSON.stringify(v)); }, apagar: (n) => { const t = n in valores; delete valores[n]; return t; }, agora: () => new Date(relogio) });
+  const bib = B.criarBiblia({ leitura, pessoal });
+  bib.iniciarPlano('evangelhos30');
+  assert.deepEqual(Object.keys(valores), ['plano.json']);
+  assert.equal(valores['plano.json'].inicio, '2026-12-16', 'sem "inicio", o plano começa no dia do relógio');
+  assert.equal(bib.estadoDoPlano().diaDeHoje, 1);
+  bib.iniciarPlano('evangelhos30', { inicio: '2026-12-10' });
+  assert.equal(bib.estadoDoPlano().diaDeHoje, 7, 'o dia de hoje vem do relógio');
+  assert.deepEqual(bib.favoritar('Jo 3:16').map((f) => f.referencia), ['João 3:16']);
+  assert.equal(valores['favoritos.json'][0].em, relogio.toISOString(), 'a hora do favorito vem do relógio');
+  assert.deepEqual(Object.keys(valores).sort(), ['favoritos.json', 'plano.json']);
+  assert.equal(bib.pararPlano(), true);
+  assert.equal(bib.pararPlano(), false, 'parar sem plano não finge que parou');
+  assert.deepEqual(Object.keys(valores), ['favoritos.json']);
+  assert.equal(bib.versiculoDoDia({ data: relogio }).referencia, B.formatarReferencia(B.refDoDia(relogio)));
+  // o do disco continua o mesmo de antes (as funções exportadas são as do núcleo com os arquivos)
+  assert.equal(typeof B.ler, 'function');
+  assert.equal(typeof P.criarPessoal, 'function');
+});
+
 test('importar: pasta, arquivo USFM e VPL; id inválido, link e arquivo sem texto bíblico recusados', () => {
   const pasta = fs.mkdtempSync(path.join(HOME, 'imp-'));
   fs.writeFileSync(path.join(pasta, 'RUT.usfm'), usfm('RUT', [[1, 3]]));
@@ -380,6 +435,14 @@ test('site: a página da Bíblia e a API (estado, ler, buscar, plano, favoritos)
   const e = await api('/api/biblia/estado');
   assert.equal(e.status, 200);
   assert.deepEqual(e.j.traducoes.map((x) => x.id), ['teste']);
+  // v0.101.0: a tradução aberta (a que a página lembra; a que saiu, ou um valor estranho, volta para a primeira)
+  assert.equal(e.j.atual, 'teste');
+  assert.equal(e.j.traducoes[0].versos, 5 + 4 + 6 + 6 + 5 + 3 + 18 + 21);
+  for (const traducao of ['nao-existe', '../x', { toString: 1 }, 7]) {
+    const fora = await api('/api/biblia/estado', { traducao });
+    assert.equal(fora.status, 200, JSON.stringify(traducao));
+    assert.equal(fora.j.atual, 'teste', JSON.stringify(traducao));
+  }
   assert.ok(e.j.livros.some((l) => l.id === 'JHN' && l.capitulos === 3));
   assert.ok(e.j.planos.length === 5);
   const l = await api('/api/biblia/ler', { referencia: 'Jo 3:16' });

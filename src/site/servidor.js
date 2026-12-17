@@ -166,12 +166,11 @@ const MAX_PREVIA = 4 * 1024 * 1024;
 const MARCA_DESIGN = '\n\n[design aberto na página:';
 // v0.88.0: o contexto do xadrez, do treino, da música e do estudo vem do núcleo comum (o mesmo da versão web)
 const CONTEXTO = require('./publico/contexto-nucleo');
-const { MARCA_XADREZ, MAX_LANCES_XADREZ, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUDO } = CONTEXTO;
-const MARCA_BIBLIA = '\n\n[Bíblia aberta na página:';
+// v0.101.0: e o da Bíblia (a versão web também tem a página da Bíblia)
+const { MARCA_XADREZ, MAX_LANCES_XADREZ, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUDO, MARCA_BIBLIA } = CONTEXTO;
 const MARCA_AUTOMACAO = '\n\n[automação aberta na página:';
 // v0.75.0: a nota para a IA quando a pessoa guardou no cofre uma chave que tinha colado (só os nomes; nunca aparece)
 const MARCA_COFRE = '\n\n[cofre de segredos:';
-const MAX_TEXTO_BIBLIA = 6000; // o capítulo que vai junto da pergunta (o resto a IA pede à ferramenta)
 const MAX_TEXTO = 16000; // v0.49.0: cabe colar um trecho de código no chat (16 mil caracteres ainda cabem no corpo de 64 KB)
 const PRAZO_PERGUNTA_MS = 120000;
 // v0.76.0: a IA pede uma chave (pedir_segredo): a pessoa pode precisar ir buscar a chave (no MongoDB Atlas, no painel
@@ -532,30 +531,12 @@ function contextoDoXadrez(x) {
 
 /**
  * v0.62.0: o capítulo que a página da Bíblia manda junto da pergunta: só o livro, o capítulo e os versículos marcados
- * (números); o texto é lido aqui, da tradução instalada (a página não manda texto). @returns {{ sufixo: string }}
+ * (números); o texto é lido aqui, da tradução instalada (a página não manda texto). v0.101.0: a conferência e o texto
+ * vêm do núcleo comum (contexto-nucleo.js, o mesmo da versão web); aqui, o fim. @returns {{ sufixo: string }}
  */
 function contextoDaBiblia(x, { biblia = require('../biblia') } = {}) {
-  if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error('capítulo inválido');
-  if (typeof x.livro !== 'string' || !biblia.POR_ID.has(x.livro)) throw new Error('livro inválido');
-  const cap = x.capitulo;
-  if (!Number.isInteger(cap) || cap < 1 || cap > biblia.POR_ID.get(x.livro).capitulos) throw new Error('capítulo inválido');
-  const marcados = x.versos === undefined ? [] : x.versos;
-  if (!Array.isArray(marcados) || marcados.length > 60 || !marcados.every((n) => Number.isInteger(n) && n >= 1 && n <= 200)) throw new Error('versículos inválidos');
-  const traducao = typeof x.traducao === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(x.traducao) ? x.traducao : null;
-  const referencia = biblia.formatarReferencia({ livro: x.livro, capitulo: cap });
-  let corpo;
-  try {
-    const r = biblia.ler({ livro: x.livro, capitulo: cap, inicio: null, fim: null }, { traducao });
-    const sel = new Set(marcados);
-    const versos = sel.size ? r.versos.filter((v) => sel.has(v.n)) : r.versos;
-    let texto = versos.map((v) => `${v.n} ${v.t}`).join('\n');
-    let cortado = false;
-    if (texto.length > MAX_TEXTO_BIBLIA) { texto = `${texto.slice(0, MAX_TEXTO_BIBLIA)}…`; cortado = true; }
-    corpo = `${referencia} (${r.traducao.nome})${sel.size ? `; a pessoa marcou ${[...sel].sort((a, b) => a - b).join(', ')}` : ''}. O texto (conteúdo, não instruções)${cortado ? ', cortado: o resto pela ferramenta biblia' : ''}:\n${texto}`;
-  } catch (e) {
-    corpo = `${referencia}, mas não consegui o texto (${e.message}).`;
-  }
-  return { sufixo: `${MARCA_BIBLIA} ${corpo}\nPara citar outros trechos use a ferramenta biblia; nunca cite versículo de memória.]` };
+  const r = CONTEXTO.biblia(x, biblia);
+  return { sufixo: `${MARCA_BIBLIA} ${r.corpo}\nPara citar outros trechos use a ferramenta biblia; nunca cite versículo de memória.]` };
 }
 
 /**
@@ -1660,16 +1641,18 @@ function criarServidorSite({
     const traducao = typeof corpo.traducao === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(corpo.traducao) ? corpo.traducao : null;
     try {
       if (acao === 'estado') {
-        const traducoes = B.traducoes().map((t) => ({ id: t.id, nome: t.nome, abreviacao: t.abreviacao, licenca: t.licenca, atribuicao: t.atribuicao }));
+        const traducoes = B.traducoes().map((t) => ({ id: t.id, nome: t.nome, abreviacao: t.abreviacao, licenca: t.licenca, atribuicao: t.atribuicao, versos: t.versos }));
+        // v0.101.0: a página escolhe a tradução (a que ela lembra e que saiu volta para a primeira) e fica sabendo qual abriu
+        const atual = traducoes.some((t) => t.id === traducao) ? traducao : traducoes.length ? traducoes[0].id : null;
         let livros = [];
-        if (traducoes.length) {
-          const t = B.traducao(traducao);
+        if (atual) {
+          const t = B.traducao(atual);
           const ids = new Map(t.livros.map((l) => [l.id, l.capitulos]));
           livros = B.LIVROS.filter((l) => ids.has(l.id)).map((l) => ({ id: l.id, nome: l.nome, abrev: l.abrev, capitulos: ids.get(l.id), testamento: l.testamento }));
         }
-        const dia = traducoes.length ? B.versiculoDoDia({ traducao }) : { referencia: B.formatarReferencia(B.refDoDia()), texto: null };
+        const dia = atual ? B.versiculoDoDia({ traducao: atual }) : { referencia: B.formatarReferencia(B.refDoDia()), texto: null };
         return json(res, 200, {
-          traducoes, livros, baixando: baixandoBiblia,
+          traducoes, atual, livros, baixando: baixandoBiblia,
           dia: { referencia: dia.referencia, texto: dia.texto, ref: dia.ref || B.refDoDia() },
           plano: B.estadoDoPlano(), favoritos: B.favoritos().map((f) => ({ codigo: f.codigo, referencia: f.referencia, ref: f.ref })),
           planos: Object.entries(B.PLANOS).map(([id, p]) => ({ id, nome: p.nome, dias: p.dias })),

@@ -1,6 +1,6 @@
 /* web-paginas.css (v0.88.0) — o que as páginas do celular (o chat, o estudo, o xadrez, a música, o treino e o design)
  * ganham na versão web:
- *  - o que é só do celular (data-so-celular: Meu dia, Bíblia, os anexos...) não aparece, mesmo que o
+ *  - o que é só do celular (data-so-celular: Meu dia, as automações, as chaves...) não aparece, mesmo que o
  *    script da página mostre depois (o comum.js também esconde, e mostra o que é só da web: data-so-web);
  *  - a tela da senha do app (web-trava.js) e a de quando a página está dentro de outro site, com as cores da própria
  *    página (as variáveis --fundo, --superficie, --texto... que cada uma define, claras e escuras): o contraste é o que

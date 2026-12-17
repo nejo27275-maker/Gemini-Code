@@ -84,7 +84,9 @@ qualquer PC/Linux com Node.js.
   Veja `docs/TELEFONE.md`.
 - **Versão web** (v0.73.0): `gemini-code webapp` é o gemini-code para qualquer navegador, sem Termux: a conversa com
   o Gemini (com o modo Ultra) e o criador de sites, com a chave de quem usa, que depois de guardada não aparece mais.
-  `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
+  Desde a v0.88.0 é o próprio site do celular (estudo, xadrez, música, treino, design, modo voz, o bichinho) e, desde
+  a v0.101.0, também a Bíblia, as fotos no chat e mudar uma foto com IA. `gemini-code webapp exportar PASTA` deixa
+  pronto para publicar. Veja `docs/WEB.md`.
 - **Painel local Gemini Cyber**: `npm run cyber:web` (ou `npm run web`) inicia o painel defensivo em `http://127.0.0.1:4177`. Valida Host/Origin no loopback, limita corpos HTTP, registra fontes HTTPS append-only, detecta alterações na trilha SHA-256, permite exportar dossiês JSON e mantém revisão humana; não faz varredura invasiva nem executa ataques. Veja `docs/GEMINI_CYBER.md`.
 - **Gerenciador USB**: `npm run usb:check` verifica os requisitos; `npm run usb:doctor` faz diagnóstico somente leitura; `npm run usb:manager -- status` mostra módulos e permissões; `npm run usb:content -- list` lista conteúdos GGUF opcionais; `npm run usb:device-check` mostra informações do dispositivo sem alterar configurações. Gravação e criação de API exigem permissões separadas e confirmação.
 - **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
@@ -119,6 +121,22 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## A Bíblia, as fotos no chat e mudar uma foto com IA no navegador — v0.101.0
+
+No site da Vercel (ou em `gemini-code webapp`), sem Termux:
+
+- **A Bíblia (`/biblia`):** ler, ouvir, buscar, o versículo do dia, o plano de leitura e os favoritos, com o mesmo
+  código do celular. O navegador não baixa a Bíblia de outro site: a página dá o link da Bíblia Livre (licença aberta)
+  no eBible.org, você baixa e escolhe o arquivo, e ela fica guardada cifrada no navegador. A IA lê o capítulo aberto e
+  busca outros trechos pela ferramenta `biblia`.
+- **Fotos no chat:** pelo clipe, colando ou arrastando. O navegador desenha a foto de novo antes de ela sair do aparelho,
+  então o lugar onde foi tirada e o resto do EXIF ficam para trás. As fotos ficam cifradas neste navegador.
+- **Mudar uma foto com IA:** "tira o fundo dessa foto", "deixa em aquarela". A página pergunta antes, mostrando a foto,
+  o modelo (Nano Banana 3), o tamanho e o preço. A sua foto fica como está: sai uma imagem nova.
+- **Ainda só no gemini-code do celular:** "Meu dia", Automações, Chaves, Plugins, as outras IAs, vídeo e áudio no chat e
+  as ferramentas do aparelho. O `CHANGELOG.md` diz por quê.
+- Detalhes: `CHANGELOG.md`, `docs/WEB.md` e `docs/BIBLIA.md`.
 
 ## As outras IAs: Claude, GPT, DeepSeek e mais — v0.100.0
 

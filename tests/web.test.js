@@ -94,6 +94,24 @@ test('as ferramentas do chat (v0.96.0): a chamada (com o id e a assinatura do pe
     { role: 'model', parts: [{ text: 'Vou criar.' }, { text: '[usei a ferramenta criar_imagem: "um gato"]' }] },
     { role: 'user', parts: [{ text: '[resultado de criar_imagem: Imagem criada e mostrada na conversa.]' }] },
   ]);
+  // v0.101.0: a chamada de uma ferramenta que este pedido não declara (a "biblia" da página da Bíblia, no pedido do chat
+  // que declara o criar_imagem; o criar_imagem no pedido da Bíblia) vai como texto; a declarada continua chamada
+  const BIB = { name: 'biblia', description: 'y', parameters: { type: 'object', properties: {} } };
+  const comBiblia = [...historico,
+    { role: 'user', parts: [{ text: 'lê João 3' }] },
+    { role: 'model', parts: [{ functionCall: { name: 'biblia', args: { acao: 'ler', referencia: 'Jo 3' }, id: 'b1' } }] },
+    { role: 'user', parts: [{ functionResponse: { name: 'biblia', response: { resultado: 'João 3 (Texto de teste)' }, id: 'b1' } }] },
+    { role: 'model', parts: [{ text: 'Lido.' }] }];
+  const doChat = W.montarPedido({ historico: comBiblia, ferramentas: [DECL] }).contents;
+  assert.deepEqual(doChat.slice(1, 3), com.contents.slice(1, 3), 'a do criar_imagem continua chamada');
+  assert.deepEqual(doChat.slice(5, 7), [
+    { role: 'model', parts: [{ text: '[usei a ferramenta biblia]' }] },
+    { role: 'user', parts: [{ text: '[resultado de biblia: João 3 (Texto de teste)]' }] },
+  ]);
+  const daBiblia = W.montarPedido({ historico: comBiblia, ferramentas: [BIB] }).contents;
+  assert.deepEqual(daBiblia[1].parts[1], { text: '[usei a ferramenta criar_imagem: "um gato"]' });
+  assert.deepEqual(daBiblia[5].parts[0], { functionCall: { name: 'biblia', args: { acao: 'ler', referencia: 'Jo 3' }, id: 'b1' } });
+  assert.deepEqual(daBiblia[6].parts[0], { functionResponse: { name: 'biblia', response: { resultado: 'João 3 (Texto de teste)' }, id: 'b1' } });
   // o esquema JSON (o design) nunca vai com ferramentas
   const esquema = { type: 'object', properties: { resposta: { type: 'string' } } };
   const design = W.montarPedido({ historico, ferramentas: [DECL], esquema });
@@ -118,6 +136,106 @@ test('as ferramentas do chat (v0.96.0): a chamada (com o id e a assinatura do pe
   // o streaming: a chamada vem inteira num evento, junto do texto; o pensamento não é texto
   const ev = { candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Vou criar.' }, chamada, { functionCall: { name: 'x y' } }] }, finishReason: 'STOP' }] };
   assert.deepEqual(W.partesDoEvento(ev), { texto: 'Vou criar.', chamadas: [{ functionCall: chamada.functionCall, thoughtSignature: chamada.thoughtSignature }], fim: 'STOP', bloqueio: '' });
+});
+
+test('as fotos do chat (v0.101.0): o nome limpo, o formato pelos bytes, as mais novas no pedido (rótulo e imagem) e as outras só pelo nome', () => {
+  // o nome: numa linha, sem pasta, controles, invisíveis, bidi, aspas e colchetes, com a extensão do formato que ficou
+  assert.equal(W.nomeDaFoto('IMG_1234.HEIC', 'image/jpeg'), 'IMG_1234.jpg');
+  assert.equal(W.nomeDaFoto('captura.PNG', 'image/png'), 'captura.png');
+  assert.equal(W.nomeDaFoto('../../etc/passwd', 'image/jpeg'), 'etc passwd.jpg');
+  assert.equal(W.nomeDaFoto('foto\u202egpj.exe', 'image/jpeg'), 'foto gpj.jpg');
+  assert.equal(W.nomeDaFoto('a"b<c>d[e]f\u0000g\u200b.png', 'image/png'), 'a b c d e f g.png');
+  assert.equal(W.nomeDaFoto('.escondida.jpg', 'image/jpeg'), 'escondida.jpg');
+  assert.equal(W.nomeDaFoto('', 'image/jpeg'), 'foto.jpg');
+  assert.equal(W.nomeDaFoto('...', 'image/png'), 'foto.png');
+  assert.equal(W.nomeDaFoto({ toString() { return 'x'; } }, 'image/jpeg'), 'foto.jpg');
+  assert.equal(W.nomeDaFoto('x.jpg', '__proto__'), 'x.jpg');
+  assert.equal(W.nomeDaFoto('x', { toString: 1 }), 'x.jpg');
+  const longo = W.nomeDaFoto(`${'ã'.repeat(300)}.jpg`, 'image/jpeg');
+  assert.ok(Array.from(longo).length <= W.MAX_NOME_FOTO && longo.endsWith('.jpg'), longo);
+  assert.equal(W.nomeDaFoto('😀 festa.jpeg', 'image/jpeg'), '😀 festa.jpg');
+  // a referência guardada: só os campos conhecidos, conferidos
+  assert.deepEqual(W.fotoDaParte({ foto: { id: 'foto_0123456789abcdef', nome: 'a.jpg', tamanho: 10, tipo: 'image/jpeg', extra: 1 } }), { id: 'foto_0123456789abcdef', nome: 'a.jpg', tamanho: 10, tipo: 'image/jpeg' });
+  assert.deepEqual(W.fotoDaParte({ foto: { id: 'foto_0123456789abcdef', nome: { toString: 1 }, tamanho: -1, tipo: 'image/gif' } }), { id: 'foto_0123456789abcdef', nome: 'foto.jpg', tamanho: 0, tipo: 'image/jpeg' });
+  assert.equal(W.fotoDaParte({ foto: { id: 'foto_0123456789abcdeg' } }), null);
+  assert.equal(W.fotoDaParte({ foto: { id: 'img_0123456789abcdef' } }), null);
+  assert.equal(W.fotoDaParte({ foto: 'foto_0123456789abcdef' }), null);
+  assert.equal(W.fotoDaParte(null), null);
+  assert.equal(W.fotoDaParte({ foto: { id: 'foto_0123456789abcdef', tamanho: 1e20 } }).tamanho, 0);
+
+  // o formato pelos primeiros bytes (o nome e o tipo do navegador não contam)
+  const b = (...partes) => { const out = []; for (const p of partes) { if (typeof p === 'string') for (const c of p) out.push(c.charCodeAt(0)); else out.push(...p); } while (out.length < 16) out.push(0); return Uint8Array.from(out); };
+  const casos = [
+    [b([0xff, 0xd8, 0xff, 0xe0]), 'image/jpeg', 'imagem'],
+    [b([0x89], 'PNG', [0x0d, 0x0a, 0x1a, 0x0a]), 'image/png', 'imagem'],
+    [b('RIFF', [1, 2, 3, 4], 'WEBPVP8 '), 'image/webp', 'imagem'],
+    [b('GIF89a'), 'image/gif', 'imagem'],
+    [b('GIF87a'), 'image/gif', 'imagem'],
+    [b('BM', [1, 2, 3, 4, 0, 0, 0, 0]), 'image/bmp', 'imagem'],
+    [b([0, 0, 0, 24], 'ftypheic'), 'image/heic', 'imagem'],
+    [b([0, 0, 0, 24], 'ftypmif1'), 'image/heic', 'imagem'],
+    [b([0, 0, 0, 24], 'ftypavif'), 'image/avif', 'imagem'],
+    [b([0, 0, 0, 24], 'ftypisom'), 'video/mp4', 'video'],
+    [b([0, 0, 0, 24], 'ftypqt  '), 'video/quicktime', 'video'],
+    [b([0, 0, 0, 24], 'ftyp3gp5'), 'video/3gpp', 'video'],
+    [b([0, 0, 0, 24], 'ftypM4A '), 'audio/mp4', 'audio'],
+    [b([0x1a, 0x45, 0xdf, 0xa3]), 'video/webm', 'video'],
+    [b('RIFF', [1, 2, 3, 4], 'AVI '), 'video/x-msvideo', 'video'],
+    [b('RIFF', [1, 2, 3, 4], 'WAVE'), 'audio/wav', 'audio'],
+    [b('OggS'), 'audio/ogg', 'audio'],
+    [b('fLaC'), 'audio/flac', 'audio'],
+    [b('ID3'), 'audio/mpeg', 'audio'],
+    [b([0xff, 0xfb, 0x90]), 'audio/mpeg', 'audio'],
+    [b('#!AMR'), 'audio/amr', 'audio'],
+  ];
+  for (const [bytes, tipo, midia] of casos) assert.deepEqual(W.formatoDoArquivo(bytes), { tipo, midia }, tipo);
+  assert.equal(W.formatoDoArquivo(b('%PDF-1.7')), null);
+  assert.equal(W.formatoDoArquivo(b('RIFF', [1, 2, 3, 4], 'XXXX')), null);
+  assert.equal(W.formatoDoArquivo(b('BM', [1, 2, 3, 4, 9, 9])), null);
+  assert.equal(W.formatoDoArquivo(Uint8Array.from([0xff, 0xd8, 0xff])), null); // curto demais
+  assert.equal(W.formatoDoArquivo('nada'), null);
+  assert.equal(W.formatoDoArquivo(null), null);
+
+  // base64 igual ao do Node, também nos pedaços (a cada 32 KB)
+  for (const n of [0, 1, 2, 3, 0x8000, 0x8000 + 5, 100000]) {
+    const bytes = Uint8Array.from({ length: n }, (_, i) => (i * 7919 + n) & 0xff);
+    assert.equal(W.paraBase64(bytes), Buffer.from(bytes).toString('base64'), `n=${n}`);
+  }
+
+  // as mais novas primeiro, até o teto de fotos e de bytes; a mesma foto uma vez; foto do modelo não conta
+  const ref = (n, tamanho = 1000) => ({ foto: { id: `foto_${String(n).padStart(16, '0')}`, nome: `f${n}.jpg`, tamanho, tipo: 'image/jpeg' } });
+  const historico = [
+    { role: 'user', parts: [ref(1), ref(2), { text: 'as duas primeiras' }] },
+    { role: 'model', parts: [ref(9), { text: 'vi' }] },
+    { role: 'user', parts: [ref(3, 3_500_000), { text: 'uma grande' }] },
+    { role: 'user', parts: [ref(4), ref(4), { text: 'a última' }] },
+  ];
+  const ids = (l) => l.map((x) => x.id.slice(-2));
+  assert.deepEqual(ids(W.fotosParaMandar(historico)), ['04', '03', '01', '02']);
+  assert.deepEqual(ids(W.fotosParaMandar(historico, { max: 2 })), ['04', '03']);
+  assert.deepEqual(ids(W.fotosParaMandar(historico, { maxBytes: 3_000_000 })), ['04', '01', '02']); // a grande não cabe, as outras vão
+  assert.deepEqual(ids(W.fotosParaMandar(historico, { max: 0 })), []);
+  assert.deepEqual(W.fotosParaMandar('nada'), []);
+  assert.deepEqual(ids(W.fotosParaMandar([{ role: 'user', parts: [ref(5, W.MAX_FOTO + 1)] }])), []); // maior que uma foto guardada
+
+  // o pedido: a foto com os bytes vai com o rótulo (o nome entre aspas) e a imagem; a outra, só o rótulo; a ordem fica
+  const dados = Buffer.from('foto de mentira').toString('base64');
+  const fotos = new Map([[ref(4).foto.id, { mimeType: 'image/jpeg', data: dados }], [ref(1).foto.id, { mimeType: 'image/gif', data: dados }], [ref(2).foto.id, { mimeType: 'image/png', data: 'não é base64!' }]]);
+  const corpo = W.montarPedido({ historico, fotos });
+  assert.deepEqual(corpo.contents[3], { role: 'user', parts: [{ text: '[foto que a pessoa mandou: "f4.jpg"]' }, { inlineData: { mimeType: 'image/jpeg', data: dados } }, { text: '[foto que a pessoa mandou: "f4.jpg"]' }, { inlineData: { mimeType: 'image/jpeg', data: dados } }, { text: 'a última' }] });
+  const primeira = corpo.contents[0].parts;
+  assert.equal(primeira.length, 3);
+  assert.match(primeira[0].text, /^\[foto que a pessoa mandou: "f1\.jpg" \(a imagem não foi junto desta vez/); // GIF não vai como está
+  assert.match(primeira[1].text, /^\[foto que a pessoa mandou: "f2\.jpg" \(a imagem não foi junto desta vez/); // base64 estragado não vai
+  assert.deepEqual(primeira[2], { text: 'as duas primeiras' });
+  assert.deepEqual(corpo.contents[1], { role: 'model', parts: [{ text: 'vi' }] }); // a "foto" do modelo não vai
+  assert.ok(!JSON.stringify(corpo).includes('"foto"'), 'a referência guardada nunca vai ao Google');
+  // sem `fotos` (o conselho, uma página antiga), todas vão só pelo nome; a conversa guardada não muda
+  const semFotos = W.montarPedido({ historico });
+  assert.ok(semFotos.contents.every((m) => m.parts.every((p) => !p.inlineData)));
+  assert.deepEqual(historico[3].parts[0], ref(4));
+  // o objeto sem get (um Map de outro lugar que não é Map) não quebra
+  assert.doesNotThrow(() => W.montarPedido({ historico, fotos: { get: 1 } }));
 });
 
 test('os modelos de imagem da chave (v0.96.0): para a foto escolher o Nano Banana 3 (ou o melhor que a chave tem), sem entrar na lista do chat', () => {
@@ -531,7 +649,7 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   // cada página pelo endereço sem ".html" (como a Vercel com cleanUrls) e pelo nome do arquivo; o app da chave em /web
   const paginas = [['/chat', 'chat'], ['/estudo', 'Modo de estudo'], ['/estudo.html', 'Modo de estudo'], ['/xadrez', 'Xadrez'],
     ['/musica', 'Estúdio de música'], ['/treino', 'Modo treino'], ['/design', 'Design'], ['/bichinho', 'Bichinho'], ['/bichinho.html', 'Bichinho'], ['/voz', 'modo voz'], ['/voz.html', 'modo voz'],
-    ['/web', 'Gemini Code Web — criar site, chave e ajustes'], ['/index.html', 'chat']];
+    ['/biblia', 'Bíblia'], ['/biblia.html', 'Bíblia'], ['/web', 'Gemini Code Web — criar site, chave e ajustes'], ['/index.html', 'chat']];
   for (const [endereco, titulo] of paginas) {
     const r = await pedir(porta, endereco);
     assert.equal(r.status, 200, endereco);
@@ -574,10 +692,11 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   const pasta = path.join(HOME, 'gemini-web');
   const feitos = wc.exportar(pasta);
   assert.deepEqual(feitos.sort(), [...Object.keys(wc.arquivosDaWeb()), 'LEIA-ME.txt', 'README.md', '_headers', '.nojekyll'].sort());
-  for (const nome of ['index.html', 'chat.html', 'estudo.html', 'xadrez.html', 'musica.html', 'treino.html', 'design.html', 'bichinho.html', 'bichinho-nucleo.js', 'voz.html', 'app.js', 'app.css', 'ate-terminar-nucleo.js', 'web.html', 'sw.js', 'treino-web.js', 'web-api.js', 'web-trava.js', 'previa.html']) {
+  for (const nome of ['index.html', 'chat.html', 'estudo.html', 'xadrez.html', 'musica.html', 'treino.html', 'design.html', 'bichinho.html', 'bichinho-nucleo.js', 'voz.html', 'app.js', 'app.css', 'ate-terminar-nucleo.js', 'web.html', 'sw.js', 'treino-web.js', 'web-api.js', 'web-trava.js', 'previa.html',
+    'biblia.html', 'biblia.js', 'biblia.css', 'biblia-web.js', 'modulos-web.js', 'icone-biblia-192.png']) {
     assert.ok(feitos.includes(nome), nome);
   }
-  assert.ok(!feitos.some((n) => /^(dia|automacoes|plugins|biblia|chaves)\.html$|servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
+  assert.ok(!feitos.some((n) => /^(dia|automacoes|plugins|chaves)\.html$|servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
   assert.ok(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8').includes(`content="${wc.CSP_PAGINA}"`));
   const leiaMe = fs.readFileSync(path.join(pasta, 'LEIA-ME.txt'), 'utf8');
   assert.match(leiaMe, /Netlify Drop/);
@@ -589,6 +708,17 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   // v0.96.0: o chat da versão web cria imagens (pergunta antes, com o modelo, o tamanho e o preço)
   assert.match(leiaMe, /cria imagens com o\s+Nano Banana 3/);
   assert.match(leiaMe, /pergunta com o modelo, o tamanho e o\s+preço/);
+  // v0.101.0: a Bíblia na versão web (a pessoa baixa e escolhe o arquivo; o texto fica cifrado)
+  assert.match(leiaMe, /não baixa a Bíblia de outro site/);
+  assert.match(leiaMe, /Bíblia Livre \(CC BY 4\.0, ebible\.org\)/);
+  assert.ok(!/mandar fotos\)[^\n]*\n?[^\n]*Bíblia|a Bíblia, os aliados/.test(leiaMe), 'a Bíblia não está mais na lista do que é só do celular');
+  // v0.101.0: as fotos no chat (a IA vê; o EXIF fica para trás) e mudar a foto com IA; só vídeo e áudio ficam no celular
+  assert.ok(!/mandar fotos/.test(leiaMe), 'mandar fotos não é mais só do celular');
+  assert.match(leiaMe, /mandar vídeo e áudio\) fica só no gemini-code do Termux/);
+  assert.match(leiaMe, /vê as fotos que você manda pelo clipe/);
+  assert.match(leiaMe, /EXIF ficam para\s+trás/);
+  assert.match(leiaMe, /também a partir da sua foto/);
+  assert.match(leiaMe, /as fotos e as imagens do chat/);
   // v0.74.0: hospedar de verdade — os cabeçalhos para Netlify/Cloudflare (a CSP com frame-ancestors só nas páginas; a
   // da prévia só nela, para uma não somar com a outra), o .nojekyll do GitHub Pages e a prévia com a CSP na meta.
   // v0.88.0: cada página pelos dois endereços (com e sem ".html")
@@ -597,7 +727,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.match(bloco('/*'), /X-Content-Type-Options: nosniff/);
   assert.match(bloco('/*'), /Referrer-Policy: no-referrer/);
   assert.ok(!/Content-Security-Policy/.test(bloco('/*')), 'nenhuma CSP para todos os arquivos (somaria com a da prévia)');
-  for (const rota of ['/', '/index.html', '/chat', '/chat.html', '/estudo', '/estudo.html', '/xadrez', '/musica', '/treino', '/design', '/design.html', '/bichinho', '/bichinho.html', '/voz', '/voz.html', '/web', '/web.html']) {
+  for (const rota of ['/', '/index.html', '/chat', '/chat.html', '/estudo', '/estudo.html', '/xadrez', '/musica', '/treino', '/design', '/design.html', '/bichinho', '/bichinho.html', '/voz', '/voz.html', '/biblia', '/biblia.html', '/web', '/web.html']) {
     assert.ok(bloco(rota).includes(`Content-Security-Policy: ${wc.CSP_APP}`), rota);
     assert.match(bloco(rota), /X-Frame-Options: DENY/, rota);
     assert.ok(bloco(rota).includes(`Permissions-Policy: ${wc.PERMISSOES}`), rota);
@@ -617,7 +747,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   // o manifesto: o app instalado abre o chat; os atalhos levam às páginas, com ícones que existem
   const manifesto = JSON.parse(fs.readFileSync(path.join(pasta, 'manifest.webmanifest'), 'utf8'));
   assert.deepEqual([manifesto.id, manifesto.start_url, manifesto.scope], ['/', '/', '/']);
-  assert.deepEqual(manifesto.shortcuts.map((a) => a.url), ['/estudo', '/xadrez', '/treino', '/musica', '/design', '/voz', '/bichinho', '/web#site']);
+  assert.deepEqual(manifesto.shortcuts.map((a) => a.url), ['/estudo', '/xadrez', '/treino', '/musica', '/design', '/voz', '/bichinho', '/biblia', '/web#site']);
   for (const icone of [...manifesto.icons, ...manifesto.shortcuts.flatMap((a) => a.icons)]) {
     assert.ok(feitos.includes(icone.src.slice(1)), icone.src);
     assert.equal(fs.readFileSync(path.join(pasta, icone.src.slice(1))).subarray(1, 4).toString('latin1'), 'PNG', icone.src);
@@ -646,7 +776,11 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['biblia.html', 'bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'xadrez.html']);
+  // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
+  // pacote daquela página), e nenhuma outra página
+  assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), { 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
+  assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
   for (const nome of Object.keys(wc.PAGINAS_DO_SITE)) {
     const html = ARQUIVOS_WEB[nome];
@@ -656,10 +790,13 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
     assert.match(html, /<link rel="stylesheet" href="\/web-paginas\.css">\n<\/head>/, nome);
     const scripts = scriptsDe(html);
-    const motor = [...wc.MOTOR, ...(nome === 'treino.html' ? ['treino-web.js'] : [])];
+    const proprio = Object.prototype.hasOwnProperty.call(wc.DO_MOTOR_POR_PAGINA, nome) ? wc.DO_MOTOR_POR_PAGINA[nome] : [];
+    const motor = [...wc.MOTOR, ...proprio];
     assert.deepEqual(scripts.slice(0, motor.length + 1), [...motor, 'comum.js'], `${nome}: o motor antes do comum.js`);
     assert.equal(new Set(scripts).size, scripts.length, `${nome}: nenhum script duas vezes (o segredos-nucleo do chat roda uma vez)`);
     assert.equal(scripts.includes('treino-web.js'), nome === 'treino.html', `${nome}: o treino do celular só na página do treino`);
+    assert.equal(scripts.includes('biblia-web.js'), nome === 'biblia.html', `${nome}: a Bíblia do celular só na página da Bíblia`);
+    assert.equal(scripts.includes('modulos-web.js'), proprio.length > 0, `${nome}: o carregador só onde há módulos do celular`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
     assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
   }
@@ -686,7 +823,7 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
   assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['bichinho', 'chat', 'design', 'estudo', 'musica', 'treino', 'voz', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'musica', 'treino', 'voz', 'web', 'xadrez']);
   assert.equal(cabDe(paginas.source)['Content-Security-Policy'], wc.CSP_APP);
   assert.equal(cabDe(paginas.source)['Permissions-Policy'], wc.PERMISSOES);
   assert.equal(cabDe('/previa')['Content-Security-Policy'], wc.CSP_PREVIA);
@@ -701,6 +838,7 @@ test('o treino da versão web (treino-web.js): o mesmo código do celular, sem a
   const ctx = { crypto: globalThis.crypto, TreinoNucleo: require('../src/site/publico/treino-nucleo') };
   ctx.window = ctx;
   vm.createContext(ctx);
+  vm.runInContext(ARQUIVOS_WEB['modulos-web.js'], ctx, { filename: 'modulos-web.js' });
   vm.runInContext(ARQUIVOS_WEB['treino-web.js'], ctx, { filename: 'treino-web.js' });
   const T = ctx.GeminiTreino;
   assert.ok(Object.isFrozen(T));
@@ -730,6 +868,157 @@ test('o treino da versão web (treino-web.js): o mesmo código do celular, sem a
   // o que é só do celular dá um erro claro, nunca um resultado pela metade
   assert.throws(() => T.treino.criarRegistro({}).carga(), /config\.js não existe na versão web/);
   await assert.rejects(T.futebol.desenharPrancheta({}), /não existe na versão web/);
+});
+
+// ---------------------------------------------------------------------------
+// v0.101.0: a Bíblia na versão web (biblia-web.js) e o carregador dos módulos do celular (modulos-web.js)
+// ---------------------------------------------------------------------------
+/** O carregador e a Bíblia da versão web num vm, como a página carrega (o motor antes do comum.js). */
+function bibliaNoVm() {
+  const vm = require('vm');
+  const ctx = { crypto: globalThis.crypto, TextDecoder, DecompressionStream, Blob };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(ARQUIVOS_WEB['modulos-web.js'], ctx, { filename: 'modulos-web.js' });
+  vm.runInContext(ARQUIVOS_WEB['biblia-web.js'], ctx, { filename: 'biblia-web.js' });
+  return ctx;
+}
+/** Um livro em USFM com texto inventado (nada de tradução de verdade nos testes): caps = [[capítulo, versos], ...] */
+const usfmDeTeste = (id, caps) => `\\id ${id} Texto de teste\n\\h ${id}\n${caps.map(([c, n]) => `\\c ${c}\n\\s1 Um título que some\n\\p\n${Array.from({ length: n }, (_, i) => `\\v ${i + 1} Texto de teste ${id} ${c}:${i + 1}, sobre a paz${c === 3 && i === 15 ? ' e o amor' : ''}.`).join('\n')}`).join('\n')}\n`;
+
+test('o carregador dos módulos do celular (modulos-web.js): sem eval, o "fs", o "path" e o "process" recusam, um módulo que não veio é um erro claro', () => {
+  const src = ARQUIVOS_WEB['modulos-web.js'];
+  // (uma letra entre colchetes: o padrão não acha a si mesmo na auditoria defensiva)
+  assert.ok(!/\be[v]al\s*\(|new F[u]nction\b/.test(src), 'sem eval: a CSP da página não deixa');
+  const ctx = bibliaNoVm();
+  const M = ctx.GeminiModulos;
+  assert.ok(Object.isFrozen(M));
+  assert.throws(() => M.carregar('fs').readFileSync('/etc/passwd'), /fs\.readFileSync não existe na versão web/);
+  assert.throws(() => M.carregar('path').join, /path\.join não existe na versão web/);
+  assert.throws(() => M.carregar('config.js'), /config\.js não existe na versão web/);
+  assert.throws(() => M.carregar('__proto__'), /não existe na versão web/, 'um nome herdado não é um módulo');
+  assert.match(M.carregar('crypto').randomBytes(6).toString('hex'), /^[0-9a-f]{12}$/);
+  assert.throws(() => M.carregar('crypto').randomBytes(6).toString('base64'), /não existe na versão web/);
+  // o primeiro registro de um nome fica (um pacote não troca o módulo de outro)
+  M.registrar({ 'crc32.js': (module) => { module.exports = { crc32: () => 0 }; } });
+  assert.notEqual(M.carregar('crc32.js').crc32(new Uint8Array([1, 2, 3])), 0);
+  // um módulo que falha ao abrir não fica pela metade: o próximo pedido tenta de novo (e falha igual)
+  let vezes = 0;
+  M.registrar({ 'quebra.js': () => { vezes++; throw new Error('quebrou'); } });
+  assert.throws(() => M.carregar('quebra.js'), /quebrou/);
+  assert.throws(() => M.carregar('quebra.js'), /quebrou/);
+  assert.equal(vezes, 2);
+  // o pacote da Bíblia traz exatamente os módulos da lista, no lugar da linha marcada
+  const pacote = ARQUIVOS_WEB['biblia-web.js'];
+  assert.ok(!pacote.includes('const FONTES = {}; // webapp exportar'), 'a linha marcada foi trocada');
+  for (const nome of Object.keys(wc.MODULOS_DA_BIBLIA)) assert.ok(pacote.includes(`${JSON.stringify(nome)}: function (module, exports, require, process) {`), nome);
+  assert.ok(!/['"](config|cofre|redeSegura|navegador)\.js['"]:/.test(pacote), 'nada da configuração, do cofre nem da rede do celular');
+  assert.ok(!/\be[v]al\s*\(|new F[u]nction\b/.test(pacote));
+});
+
+test('a Bíblia da versão web (biblia-web.js): o ZIP lido no navegador, os mesmos livros, a mesma leitura e a mesma ferramenta do celular', async () => {
+  const { zip } = require('./fixtures/binarios');
+  const BW = bibliaNoVm().GeminiBiblia;
+  assert.ok(Object.isFrozen(BW));
+  const GEN = usfmDeTeste('GEN', [[1, 5], [2, 4]]);
+  const JHN = usfmDeTeste('JHN', [[1, 5], [2, 3], [3, 18]]);
+  const Z = zip([
+    { nome: 'porteste/', dados: '' },
+    { nome: 'porteste/02-GENteste.usfm', dados: GEN },
+    { nome: 'porteste/44-JHNteste.usfm', dados: JHN, guardar: true },
+    { nome: 'porteste/copr.htm', dados: '<html>licença</html>' },
+  ]);
+  const docs = await BW.documentosDosArquivos([{ nome: 'porbr2018_usfm.zip', dados: new Uint8Array(Z) }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(docs)), [{ nome: 'porteste/02-GENteste.usfm', texto: GEN }, { nome: 'porteste/44-JHNteste.usfm', texto: JHN }],
+    'o deflate e o guardado, sem a pasta e sem o que não é texto bíblico');
+  // um arquivo solto vai inteiro (a marca do começo fica, como no Buffer.toString do celular)
+  assert.deepEqual(JSON.parse(JSON.stringify(await BW.documentosDosArquivos([{ nome: 'x.usfm', dados: new TextEncoder().encode(`\ufeff${GEN}`) }]))), [{ nome: 'texto', texto: `\ufeff${GEN}` }]);
+  // os mesmos livros, a mesma tradução e a mesma leitura do celular (o código é o mesmo arquivo)
+  const T = require('../src/biblia/textos');
+  const daWeb = BW.textos.montarTraducao(BW.textos.livrosDosDocumentos(docs), { id: 'teste', nome: 'Teste' });
+  const doNode = T.montarTraducao(T.livrosDosDocumentos(JSON.parse(JSON.stringify(docs))), { id: 'teste', nome: 'Teste' });
+  const semVersao = (m) => JSON.stringify({ ...m, versao: '', importadaEm: '' });
+  assert.equal(semVersao(daWeb.meta), semVersao(doNode.meta));
+  assert.match(daWeb.meta.versao, /^[a-f0-9]{12}$/, 'a versão com os bytes aleatórios do navegador');
+  // o mesmo relógio nos dois (a hora de cada favorito e o dia de hoje do plano vêm dele)
+  const hoje = new Date('2026-12-16T10:00:00');
+  const montar = (mod, pronta) => {
+    const valores = {};
+    const leitura = mod.textos.criarLeitura({ metas: () => [pronta.meta], livro: (m, id) => pronta.livros.get(id) || null });
+    const pessoal = mod.pessoal.criarPessoal({ ler: (n, padrao) => (n in valores ? valores[n] : padrao), gravar: (n, v) => { valores[n] = v; }, apagar: (n) => { const t = n in valores; delete valores[n]; return t; }, agora: () => new Date(hoje) });
+    return { bib: mod.biblia.criarBiblia({ leitura, pessoal }), valores };
+  };
+  const web = montar(BW, daWeb);
+  const node = montar({ textos: T, pessoal: require('../src/biblia/pessoal'), biblia: require('../src/biblia') }, doNode);
+  const igual = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b), msg);
+  igual(web.bib.ler('João 3:16-17'), node.bib.ler('João 3:16-17'), 'ler');
+  assert.match(web.bib.ler('Jo 3:16').versos[0].t, /^Texto de teste JHN 3:16, sobre a paz e o amor\.$/);
+  igual(web.bib.buscar('amor'), node.bib.buscar('amor'), 'buscar');
+  igual(web.bib.iniciarPlano('evangelhos30'), node.bib.iniciarPlano('evangelhos30'), 'o plano');
+  assert.equal(web.valores['plano.json'].inicio, '2026-12-16', 'o plano começa no dia do relógio');
+  igual(web.bib.favoritar('Jo 3:16'), node.bib.favoritar('Jo 3:16'), 'os favoritos');
+  assert.equal(web.valores['favoritos.json'][0].em, hoje.toISOString(), 'a hora do favorito vem do relógio');
+  igual(web.bib.versiculoDoDia({ data: hoje }), node.bib.versiculoDoDia({ data: hoje }), 'o versículo do dia');
+  igual(web.valores, node.valores, 'o que vai para o cofre é o que o celular grava em arquivo');
+  assert.throws(() => web.bib.ler('Gn 50:1'), (e) => e.status === 404 && /Gênesis 50 não está nesta tradução \(Teste\)/.test(e.message));
+  // a ferramenta "biblia" da IA: a mesma declaração e o mesmo texto do celular
+  const F = BW.ferramenta;
+  igual(F.declarations.map((d) => d.name), require('../src/tools/bibliaTools').declarations.map((d) => d.name));
+  F._setDeps({ biblia: () => web.bib, hoje: () => hoje });
+  const texto = await F.execute('biblia', { acao: 'ler', referencia: 'Jo 3:16-17' });
+  assert.match(texto, /Texto de teste JHN 3:16, sobre a paz e o amor\./);
+  assert.match(texto, /Texto de teste JHN 3:17/);
+  // o que não é uma Bíblia: um erro com o motivo, nunca uma tradução vazia
+  assert.throws(() => BW.textos.montarTraducao(BW.textos.livrosDosDocumentos([{ nome: 'texto', texto: 'nada de versículo aqui' }]), { id: 'x', nome: 'X' }), (e) => e.status === 400 && /não achei texto bíblico/.test(e.message));
+});
+
+test('o ZIP da versão web: com senha, outro método, CRC errado, cortado, tetos e milhares de arquivos estragados — sempre o nosso erro, nunca travar', async () => {
+  const { zip } = require('./fixtures/binarios');
+  const BW = bibliaNoVm().GeminiBiblia;
+  const usfm = (n) => ({ nome: `p/${n}.usfm`, dados: usfmDeTeste('GEN', [[1, 30]]) });
+  const erro = async (bytes, padrao, opcoes, status = 400) => {
+    await assert.rejects(BW.lerZip(new Uint8Array(bytes), opcoes), (e) => e.status === status && padrao.test(e.message), String(padrao));
+  };
+  await erro(zip([{ ...usfm('a'), cifrado: true }]), /tem senha/);
+  await erro(zip([{ ...usfm('a'), metodo: 12 }]), /método de compactação que não leio \(12\)/);
+  await erro(zip([{ ...usfm('a'), crcErrado: true }]), /não confere com o CRC/);
+  await erro(zip([{ ...usfm('a'), crcErrado: true, guardar: true }]), /não confere com o CRC/);
+  const bom = zip([usfm('a'), usfm('b')]);
+  await erro(bom.subarray(0, bom.length - 5), /fim do diretório/);
+  await erro(Buffer.from('PK nada de zip aqui'), /fim do diretório/);
+  await erro(Buffer.alloc(0), /fim do diretório/);
+  await assert.rejects(BW.lerZip('não são bytes'), (e) => e.status === 400);
+  // os tetos: uma entrada maior que o teto fica de fora; o total descompactado passa do teto
+  assert.deepEqual((await BW.lerZip(new Uint8Array(bom), { maxEntrada: 100 })).length, 0);
+  await erro(bom, /passa do teto/, { maxTotal: 1500 }, 413);
+  assert.equal((await BW.lerZip(new Uint8Array(zip([usfm('a'), usfm('b'), usfm('c')])), { maxEntradas: 2 })).length, 2, 'só as primeiras entradas do diretório');
+  // documentosDosArquivos: nada escolhido, algo que não são bytes, grande demais
+  await assert.rejects(BW.documentosDosArquivos([]), (e) => e.status === 400 && /escolha o arquivo/.test(e.message));
+  await assert.rejects(BW.documentosDosArquivos([{ nome: 'x', dados: 'texto' }]), (e) => e.status === 400);
+  await assert.rejects(BW.documentosDosArquivos([{ nome: 'x', dados: new Uint8Array(BW.textos.MAX_ARQUIVO + 1) }]), (e) => e.status === 413);
+  // milhares de ZIPs estragados (bytes trocados e cortes, de um gerador com semente): cada um resolve ou dá o nosso erro
+  let semente = 20261216;
+  const aleatorio = () => { semente = (semente + 0x6d2b79f5) | 0; let t = Math.imul(semente ^ (semente >>> 15), 1 | semente); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const base = zip([usfm('a'), { ...usfm('b'), guardar: true }, { nome: 'p/c.txt', dados: 'Gn 1:1 Texto de teste' }]);
+  const inicio = Date.now();
+  let ok = 0;
+  let recusados = 0;
+  for (let i = 0; i < 3000; i++) {
+    const b = new Uint8Array(base);
+    const trocas = 1 + Math.floor(aleatorio() * 6);
+    for (let j = 0; j < trocas; j++) b[Math.floor(aleatorio() * b.length)] = Math.floor(aleatorio() * 256);
+    const fatia = aleatorio() < 0.2 ? b.subarray(0, Math.floor(aleatorio() * b.length)) : b;
+    try {
+      const r = await BW.lerZip(fatia, { maxEntrada: 64 * 1024, maxTotal: 256 * 1024 });
+      assert.ok(Array.isArray(r));
+      ok++;
+    } catch (e) {
+      assert.ok(Object.prototype.toString.call(e) === '[object Error]' && Number.isInteger(e.status) && typeof e.message === 'string' && e.message.length < 400, `ZIP estragado ${i}: ${e && e.stack}`);
+      recusados++;
+    }
+  }
+  assert.ok(ok > 0 && recusados > 0, `${ok} lidos, ${recusados} recusados`);
+  assert.ok(Date.now() - inicio < 60000, 'sem travar');
 });
 
 /** O service worker publicado (sw.js) num vm, com o cache, a rede e o navegador de mentira. */
@@ -776,7 +1065,7 @@ test('o service worker da versão web: guarda as páginas e os arquivos do site 
   const enderecos = JSON.parse(/const ARQUIVOS = (\[.*\]);/.exec(sw)[1]);
   const esperados = Object.keys(ARQUIVOS_WEB).filter((n) => n !== 'sw.js').map((n) => (n === 'index.html' ? '/' : `/${n.replace(/\.html$/, '')}`));
   assert.deepEqual(enderecos, esperados, 'todo arquivo do site (o sw.js não se guarda)');
-  for (const e of ['/', '/chat', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/web', '/previa', '/web-api.js', '/treino-web.js', '/xadrez-motor.js', '/bichinho-nucleo.js', '/ate-terminar-nucleo.js', '/app.js']) assert.ok(enderecos.includes(e), e);
+  for (const e of ['/', '/chat', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/biblia', '/web', '/previa', '/web-api.js', '/treino-web.js', '/biblia-web.js', '/modulos-web.js', '/xadrez-motor.js', '/bichinho-nucleo.js', '/ate-terminar-nucleo.js', '/app.js']) assert.ok(enderecos.includes(e), e);
   const CACHE = `gemini-code-web-${require('../package.json').version}`;
   // instalar: um arquivo que falha não impede o resto; uma resposta redirecionada é refeita (o navegador recusa abrir a
   // redirecionada como página); um 404 ou uma resposta de outra origem não ficam
