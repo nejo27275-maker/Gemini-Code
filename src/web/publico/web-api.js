@@ -517,7 +517,7 @@
     if (arquivo.size > MAX_FOTO_ORIGINAL) throw erro(413, `a foto passa de ${Math.round(MAX_FOTO_ORIGINAL / 1048576)} MB`);
     const formato = W.formatoDoArquivo(new Uint8Array(await arquivo.slice(0, 64).arrayBuffer()));
     if (formato && formato.midia !== 'imagem') throw erro(415, `na versão web, só fotos: ${formato.midia === 'video' ? 'vídeo' : 'áudio'} é no gemini-code do celular (no Termux)`);
-    if (!formato) throw erro(415, 'isso não é uma foto que eu conheça: mande JPEG, PNG, WebP, GIF, HEIC ou AVIF');
+    if (!formato) throw erro(415, 'isso não é uma foto que eu conheça: mande JPEG, PNG, WebP, GIF, BMP, HEIC ou AVIF');
     const parado = () => { if (sinal && sinal.aborted) throw erro(499, 'cancelado', { cancelado: true }); };
     parado();
     let figura;
@@ -651,10 +651,7 @@
       const nome = limpo(pedida, 200).replace(/^["'\u201c\u201d]+|["'\u201c\u201d]+$/g, '');
       const f = daConversa.find((x) => x.nome === nome) || daConversa.find((x) => x.nome.toLowerCase() === nome.toLowerCase())
         || daConversa.find((x) => semExtensao(x.nome) === semExtensao(nome));
-      if (!f) {
-        const nomes = [...new Set(daConversa.map((x) => `"${x.nome}"`))].slice(0, 10);
-        throw erro(400, `não achei a foto "${limpo(nome, 80)}" nesta conversa. ${nomes.length ? `As fotos que a pessoa mandou: ${nomes.join(', ')}.` : 'A pessoa não mandou nenhuma foto nesta conversa.'}`);
-      }
+      if (!f) throw erro(400, `não achei a foto "${limpo(nome, 80)}" nesta conversa. ${W.nomesDaConversa(daConversa)}`);
       if (!escolhidas.some((x) => x.id === f.id)) escolhidas.push(f);
     }
     const saida = [];

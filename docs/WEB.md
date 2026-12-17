@@ -255,7 +255,8 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
   escuro").
 - **O nome é achado** igual, sem diferença de maiúsculas ou sem a extensão ("praia" acha "Praia.jpg"); com dois nomes
   iguais, vale a mais recente. Um nome que não está na conversa, mais de 3 fotos, mais de 13 MB juntas ou uma foto que
-  não está mais guardada neste navegador não vão: nada é pedido ao Google, e a IA fica sabendo por quê.
+  não está mais guardada neste navegador não vão: nada é pedido ao Google, e a IA fica sabendo por quê (e, para um
+  nome que não existe, quais fotos a pessoa mandou e quais imagens ela mesma criou nesta conversa).
 
 ### Criar site (web)
 

@@ -214,6 +214,22 @@
   }
 
   /**
+   * v0.101.0: o que há na conversa para a IA usar em criar_imagem, quando ela pede um nome que não existe: as fotos que a
+   * pessoa mandou e as imagens que a IA criou, separadas (cada nome uma vez, os 10 mais recentes de cada).
+   * `daConversa`: [{ id, nome }], a mais recente primeiro (o id diz de quem é: foto_... é da pessoa).
+   */
+  function nomesDaConversa(daConversa) {
+    const lista = Array.isArray(daConversa) ? daConversa.filter((x) => objetoSimples(x) && typeof x.id === 'string' && typeof x.nome === 'string') : [];
+    const nomes = (daPessoa) => [...new Set(lista.filter((x) => ID_FOTO_OK.test(x.id) === daPessoa).map((x) => `"${x.nome}"`))].slice(0, 10);
+    const fotos = nomes(true);
+    const criadas = nomes(false);
+    const partes = [];
+    if (fotos.length) partes.push(`As fotos que a pessoa mandou: ${fotos.join(', ')}.`);
+    if (criadas.length) partes.push(`As imagens que você criou: ${criadas.join(', ')}.`);
+    return partes.length ? partes.join(' ') : 'Nesta conversa não há foto da pessoa nem imagem criada.';
+  }
+
+  /**
    * As fotos da conversa que vão como imagem no próximo pedido: as mais novas primeiro, até `max` fotos e `maxBytes`
    * (pelo tamanho guardado na referência; quem lê os bytes confere de novo). @returns {{ id: string, tamanho: number }[]}
    */
@@ -260,8 +276,18 @@
     if (ascii(0, 2) === 'BM' && b[6] === 0 && b[7] === 0 && b[8] === 0 && b[9] === 0) return de('image/bmp', 'imagem');
     if (ascii(4, 4) === 'ftyp') {
       const marca = ascii(8, 4);
-      if (/^(?:heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(marca)) return de('image/heic', 'imagem');
       if (marca === 'avif' || marca === 'avis') return de('image/avif', 'imagem');
+      if (marca === 'mif1' || marca === 'msf1') {
+        // a marca genérica do HEIF: o que ele é está nas marcas compatíveis (do byte 16 até o fim da caixa ftyp, dentro
+        // dos bytes lidos). Um AVIF com "mif1" na frente (há programas que gravam assim) não é foto do iPhone.
+        const fim = Math.min(b.length, ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0);
+        for (let i = 16; i + 4 <= fim; i += 4) {
+          const compativel = ascii(i, 4);
+          if (compativel === 'avif' || compativel === 'avis') return de('image/avif', 'imagem');
+        }
+        return de('image/heic', 'imagem');
+      }
+      if (/^(?:heic|heix|hevc|hevx|heim|heis)$/.test(marca)) return de('image/heic', 'imagem');
       if (/^M4[ABP] $/.test(marca)) return de('audio/mp4', 'audio');
       if (marca === 'qt  ') return de('video/quicktime', 'video');
       if (/^3g[p2]/.test(marca)) return de('video/3gpp', 'video');
@@ -714,6 +740,6 @@
     pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA, SESSAO_MS,
     // v0.101.0: as fotos do chat
     ID_FOTO_OK, MAX_FOTOS_POR_FALA, MAX_FOTOS_NO_PEDIDO, MAX_BYTES_FOTOS_NO_PEDIDO, MAX_FOTO, MAX_NOME_FOTO,
-    nomeDaFoto, fotoDaParte, rotuloDaFoto, fotosParaMandar, formatoDoArquivo, paraBase64,
+    nomeDaFoto, fotoDaParte, rotuloDaFoto, nomesDaConversa, fotosParaMandar, formatoDoArquivo, paraBase64,
   };
 });

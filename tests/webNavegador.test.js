@@ -1496,6 +1496,8 @@ test('Gemini Code Web no navegador (v0.101.0): fotos no chat — o clipe escolhe
   await esperar(nav, '(() => { const i = document.querySelector("#anexos .anexo-previa img"); return i && i.complete && i.naturalWidth > 0 && i.src.startsWith("blob:"); })()');
   assert.deepEqual(await js(nav, '(() => { const i = document.querySelector("#anexos .anexo-previa img"); return [i.naturalWidth, i.naturalHeight]; })()'), [100, 300], 'a prévia já em pé');
   assert.equal(await js(nav, 'document.querySelector("#anexos .anexo-tirar").getAttribute("aria-label")'), 'Tirar IMG_0001.jpg');
+  // a bandeja com a foto passa na mesma auditoria das páginas (contraste, alvos de toque, nomes, ids, imagens)
+  assert.deepEqual(await js(nav, `(${require('./auditoriaPagina').auditar.toString()})()`), [], 'a auditoria com a foto na bandeja');
 
   // 2) a mensagem: o rótulo com o nome e a foto vão antes do texto; a foto foi desenhada de novo (em pé, sem EXIF/GPS)
   let antes = (await pedidos(nav)).length;
@@ -1615,7 +1617,7 @@ test('Gemini Code Web no navegador (v0.101.0): fotos no chat — o clipe escolhe
   const mandarArquivo = (bytes, nome) => js(nav, `GeminiWebApi.pedir("/api/enviar", { arquivo: new File([new Uint8Array(${JSON.stringify([...bytes])})], ${JSON.stringify(nome)}), tipo: "image/jpeg" }).then(async (r) => [r.status, (await r.json()).erro])`);
   const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic\0\0\0\0mif1heic', 'latin1'), Buffer.alloc(120, 3)]);
   const ESTRAGADA = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0, 0x43]), Buffer.alloc(200, 0x5a)]);
-  assert.deepEqual(await mandarArquivo(Buffer.from('olá, isto é um texto e não uma foto'), 'nota.jpg'), [415, 'isso não é uma foto que eu conheça: mande JPEG, PNG, WebP, GIF, HEIC ou AVIF']);
+  assert.deepEqual(await mandarArquivo(Buffer.from('olá, isto é um texto e não uma foto'), 'nota.jpg'), [415, 'isso não é uma foto que eu conheça: mande JPEG, PNG, WebP, GIF, BMP, HEIC ou AVIF']);
   assert.deepEqual(await mandarArquivo(HEIC, 'IMG_0002.HEIC'), [415, 'este navegador não abre fotos HEIC (o formato do iPhone): mande pelo Safari, ou no iPhone use Ajustes > Câmera > Formatos > "Mais Compatível"']);
   assert.deepEqual(await mandarArquivo(ESTRAGADA, 'estragada.jpg'), [415, 'o navegador não conseguiu abrir essa foto (ela pode estar estragada)']);
   assert.deepEqual(await mandarArquivo(Buffer.alloc(0), 'vazia.jpg'), [400, 'o arquivo está vazio']);
@@ -1696,6 +1698,8 @@ test('Gemini Code Web no navegador (v0.101.0): mudar com IA a foto da pessoa (e 
   assert.match(pergunta, /^Criar uma imagem com IA a partir de "Praia\.jpg": "a mesma cena, só o sol amarelo, sem o fundo azul"\nNano Banana 3, 2K, fundo transparente — cerca de US\$ \d+,\d\d no plano pago\.\n"Praia\.jpg" vai junto do pedido e fica como está \(a imagem nova aparece na conversa\)\.\n/, pergunta);
   await esperar(nav, '(() => { const i = document.querySelector(".msg-pergunta figure.midia-imagem img"); return i && i.complete && i.naturalWidth > 0; })()', 20000);
   assert.deepEqual(await js(nav, '(() => { const f = document.querySelector(".msg-pergunta figure.midia-imagem"); return [f.querySelector(".midia-nome").textContent, f.querySelector("img").naturalWidth, f.querySelector("img").naturalHeight]; })()'), ['Praia.jpg', 300, 200]);
+  // a pergunta com a foto passa na mesma auditoria das páginas (contraste, alvos de toque, nomes, ids, imagens)
+  assert.deepEqual(await js(nav, `(${require('./auditoriaPagina').auditar.toString()})()`), [], 'a auditoria com o cartão aberto');
   assert.equal((await deImagem(antes)).length, 0, 'nenhuma imagem pedida antes de a pessoa permitir');
   const doChat = (await streams(nav, antes))[0].corpo.contents.at(-1).parts;
   assert.deepEqual(doChat.map((p) => p.text || p.inlineData.mimeType), ['[foto que a pessoa mandou: "Praia.jpg"]', 'image/jpeg', 'tira o fundo azul dessa foto']);
@@ -1752,7 +1756,7 @@ test('Gemini Code Web no navegador (v0.101.0): mudar com IA a foto da pessoa (e 
   assert.equal((await deImagem(antes)).length, 0, 'nenhuma imagem pedida');
   ps = await streams(nav, antes);
   assert.deepEqual(resultados(ps[1]), [
-    ['e3', `não achei a foto "gato.png" nesta conversa. As fotos que a pessoa mandou: "${segunda[1]}", "${nomeDaNova[1]}", "Praia.jpg".`],
+    ['e3', `não achei a foto "gato.png" nesta conversa. As fotos que a pessoa mandou: "Praia.jpg". As imagens que você criou: "${segunda[1]}", "${nomeDaNova[1]}".`],
     ['e4', 'no máximo 3 fotos por imagem.'],
   ]);
   assert.equal((await respostas(nav)).at(-1), 'Não achei essa foto.');

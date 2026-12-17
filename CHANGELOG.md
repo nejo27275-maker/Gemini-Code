@@ -1,3 +1,15 @@
+## 0.101.1 — ajustes das fotos na versão web
+
+- **O AVIF com a marca genérica:** alguns programas gravam o AVIF com a marca genérica do HEIF (`mif1`) na frente.
+  Agora ele é reconhecido como AVIF pelas marcas compatíveis (só as de dentro da caixa `ftyp`), e não como foto do
+  iPhone. Antes, se o navegador não abrisse, a mensagem falava de HEIC.
+- **A mensagem de formato desconhecido** lista também o BMP, que já era aceito.
+- **Quando a IA pede uma foto que não está na conversa,** a resposta separa as fotos que a pessoa mandou das imagens
+  que a própria IA criou (antes, todas apareciam como "fotos que a pessoa mandou") e diz quando não há nenhuma
+  (`nomesDaConversa`, no núcleo da versão web).
+- **Testes:** a bandeja com a foto e a pergunta com a foto passam na mesma auditoria das páginas (contraste, alvos de
+  toque, nomes, ids e imagens), dentro dos testes no Chromium.
+
 ## 0.101.0 — a Bíblia, as fotos no chat e mudar uma foto com IA na versão web (Vercel)
 
 Você pediu "todas as funções do gemini code no Vercel". Esta versão leva para o navegador o que ainda faltava e dá

@@ -161,6 +161,19 @@ test('as fotos do chat (v0.101.0): o nome limpo, o formato pelos bytes, as mais 
   assert.equal(W.fotoDaParte({ foto: { id: 'img_0123456789abcdef' } }), null);
   assert.equal(W.fotoDaParte({ foto: 'foto_0123456789abcdef' }), null);
   assert.equal(W.fotoDaParte(null), null);
+
+  // o que há na conversa quando a IA pede um nome que não existe: as fotos da pessoa e as imagens criadas, separadas
+  const daPessoa = (n, nome) => ({ id: `foto_${String(n).padStart(16, '0')}`, nome });
+  const criada = (nome) => ({ id: `img_${nome}`, nome });
+  assert.equal(W.nomesDaConversa([criada('imagem-20261216-100000.png'), daPessoa(1, 'Praia.jpg'), daPessoa(2, 'Praia.jpg'), daPessoa(3, 'Gato.png')]),
+    'As fotos que a pessoa mandou: "Praia.jpg", "Gato.png". As imagens que você criou: "imagem-20261216-100000.png".', 'cada nome uma vez, a mais recente primeiro');
+  assert.equal(W.nomesDaConversa([daPessoa(1, 'Praia.jpg')]), 'As fotos que a pessoa mandou: "Praia.jpg".');
+  assert.equal(W.nomesDaConversa([criada('a.png')]), 'As imagens que você criou: "a.png".');
+  for (const nada of [[], null, 'texto', [null, { id: 7, nome: 'x' }, { id: 'foto_0000000000000001' }]]) {
+    assert.equal(W.nomesDaConversa(nada), 'Nesta conversa não há foto da pessoa nem imagem criada.', JSON.stringify(nada));
+  }
+  const muitas = Array.from({ length: 15 }, (_, i) => daPessoa(i + 1, `f${i + 1}.jpg`));
+  assert.equal(W.nomesDaConversa(muitas), `As fotos que a pessoa mandou: ${muitas.slice(0, 10).map((f) => `"${f.nome}"`).join(', ')}.`, 'no máximo 10');
   assert.equal(W.fotoDaParte({ foto: { id: 'foto_0123456789abcdef', tamanho: 1e20 } }).tamanho, 0);
 
   // o formato pelos primeiros bytes (o nome e o tipo do navegador não contam)
@@ -174,7 +187,12 @@ test('as fotos do chat (v0.101.0): o nome limpo, o formato pelos bytes, as mais 
     [b('BM', [1, 2, 3, 4, 0, 0, 0, 0]), 'image/bmp', 'imagem'],
     [b([0, 0, 0, 24], 'ftypheic'), 'image/heic', 'imagem'],
     [b([0, 0, 0, 24], 'ftypmif1'), 'image/heic', 'imagem'],
+    [b([0, 0, 0, 24], 'ftypmif1', [0, 0, 0, 0], 'mif1heic'), 'image/heic', 'imagem'],
     [b([0, 0, 0, 24], 'ftypavif'), 'image/avif', 'imagem'],
+    // a marca genérica "mif1" na frente de um AVIF: as compatíveis dizem que é AVIF (só dentro da caixa ftyp)
+    [b([0, 0, 0, 28], 'ftypmif1', [0, 0, 0, 0], 'mif1avifmiaf'), 'image/avif', 'imagem'],
+    [b([0, 0, 0, 24], 'ftypmsf1', [0, 0, 0, 0], 'msf1avis'), 'image/avif', 'imagem'],
+    [b([0, 0, 0, 20], 'ftypmif1', [0, 0, 0, 0], 'mif1avif'), 'image/heic', 'imagem'],
     [b([0, 0, 0, 24], 'ftypisom'), 'video/mp4', 'video'],
     [b([0, 0, 0, 24], 'ftypqt  '), 'video/quicktime', 'video'],
     [b([0, 0, 0, 24], 'ftyp3gp5'), 'video/3gpp', 'video'],
