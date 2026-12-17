@@ -3032,7 +3032,7 @@ async function main() {
           for (const evento of resumo.eventos) {
             console.log(`${evento.dataHora} | ${R.ROTULOS[evento.tipo]} | contagem: ${evento.contagem}`);
           }
-        } catch (err) {
+        } catch {
           console.error(chalk.red('Não foi possível ler o registro local de segurança.')); process.exitCode = 1;
         }
         return;
@@ -3041,7 +3041,7 @@ async function main() {
         try {
           require('../src/registroSeguranca').criarRegistro().apagar();
           console.log('Registro local de segurança apagado.');
-        } catch (err) {
+        } catch {
           console.error(chalk.red('Não foi possível apagar o registro local de segurança.')); process.exitCode = 1;
         }
         return;
