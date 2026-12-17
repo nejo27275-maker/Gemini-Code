@@ -206,9 +206,9 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   const some = (id) => `getComputedStyle(document.getElementById(${JSON.stringify(id)})).display === 'none' || document.getElementById(${JSON.stringify(id)}).hidden`;
   for (const id of ['btn-dia', 'btn-chaves', 'btn-automacoes', 'link-plugins']) assert.ok(await js(nav, some(id)), `${id} é só do celular`);
   // v0.99.0: o modo voz (o /voz da versão web) e o modo até terminar também rodam aqui;
-  // v0.101.0: a Bíblia (o arquivo que a pessoa escolhe) e o clipe das fotos também
+  // v0.101.0: a Bíblia (o arquivo que a pessoa escolhe) e o clipe das fotos também (v0.102.0: e dos áudios e vídeos)
   for (const id of ['btn-criar-site', 'btn-chave-web', 'btn-ajustes-web', 'btn-modo-voz', 'btn-ate', 'btn-biblia', 'btn-anexar']) assert.ok(!(await js(nav, some(id))), `${id} aparece na versão web`);
-  assert.equal(await js(nav, 'document.getElementById("arquivo").accept'), 'image/*', 'na versão web o clipe escolhe só fotos');
+  assert.equal(await js(nav, 'document.getElementById("arquivo").accept'), 'image/*,audio/*,video/*', 'na versão web o clipe escolhe fotos, áudios e vídeos');
   assert.equal(await js(nav, 'document.getElementById("btn-modo-voz").getAttribute("href")'), '/voz');
   assert.equal(await js(nav, 'document.getElementById("btn-chave-web").getAttribute("href")'), '/web#chave');
 
@@ -1452,7 +1452,7 @@ async function bytesDaPagina(nav, expr) {
   return Buffer.from(await js(nav, `(async () => { const b = await (${expr}); const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); })()`), 'base64');
 }
 
-test('Gemini Code Web no navegador (v0.101.0): fotos no chat — o clipe escolhe, o navegador desenha de novo (na orientação certa, sem o EXIF e o GPS, no máximo 2048 px, PNG só com transparência), a IA vê cada foto pelo nome (também nas falas seguintes e depois de recarregar), guardada só cifrada, o tipo vem dos bytes (vídeo, texto, HEIC e foto estragada recusados), o conselho não leva foto, e apagar a conversa apaga as fotos', { skip: pular, timeout: 300000 }, async (t) => {
+test('Gemini Code Web no navegador (v0.101.0): fotos no chat — o clipe escolhe, o navegador desenha de novo (na orientação certa, sem o EXIF e o GPS, no máximo 2048 px, PNG só com transparência), a IA vê cada foto pelo nome (também nas falas seguintes e depois de recarregar), guardada só cifrada, o tipo vem dos bytes (texto, HEIC, foto e vídeo estragados recusados), o conselho não leva foto, e apagar a conversa apaga as fotos', { skip: pular, timeout: 300000 }, async (t) => {
   const base = await servir(t);
   const nav = await abrir(`${base}/web#chave`);
   t.after(() => nav.fechar());
@@ -1520,7 +1520,7 @@ test('Gemini Code Web no navegador (v0.101.0): fotos no chat — o clipe escolhe
   const [emCima, embaixo] = await cores(foto1, [[50, 30], [50, 250]]);
   assert.ok(vermelho(emCima), `em cima: ${emCima}`);
   assert.ok(azul(embaixo), `embaixo: ${embaixo}`);
-  assert.match(ps[0].corpo.systemInstruction.parts[0].text, /A pessoa pode mandar fotos pelo clipe/);
+  assert.match(ps[0].corpo.systemInstruction.parts[0].text, /A pessoa pode mandar fotos, áudios e vídeos pelo clipe/);
   assert.deepEqual(await bandeja(), [], 'a bandeja esvazia');
   // na tela: a foto na sua fala (a prévia da bandeja), e a resposta
   assert.deepEqual(await js(nav, '[...document.querySelectorAll(".msg-voce figure.midia-imagem .midia-nome")].map((n) => n.textContent)'), ['IMG_0001.jpg']);
@@ -1604,33 +1604,34 @@ test('Gemini Code Web no navegador (v0.101.0): fotos no chat — o clipe escolhe
   assert.deepEqual(indice.map((e) => e.em), [...indice.map((e) => e.em)].sort((a, b) => a - b), 'na ordem da idade');
   assert.equal((await fotosGuardadas()).length, 3);
 
-  // 6) o tipo vem dos bytes: o vídeo é recusado na bandeja (pelo tipo) e o vídeo com nome de foto, pelos bytes
+  // 6) o tipo vem dos bytes: um vídeo estragado é recusado com o motivo (v0.102.0: o vídeo vai, quando o navegador abre),
+  // também com nome de foto
   await escolher(ARQ.video, ARQ.disfarcado);
-  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 2 && ${SEM_FILA}`, 20000);
+  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 2 && ${SEM_FILA}`, 30000);
   b = await bandeja();
   assert.deepEqual(b.map((x) => x.estado), ['erro', 'erro'], JSON.stringify(b));
-  assert.equal(b[0].texto, 'na versão web, só fotos (vídeo e áudio: no gemini-code do celular)');
-  assert.equal(b[1].texto, 'na versão web, só fotos: vídeo é no gemini-code do celular (no Termux)');
+  assert.equal(b[0].texto, 'o navegador não conseguiu abrir esse vídeo (o formato pode não ser aceito neste navegador, ou o arquivo está estragado): tente MP4 ou WebM');
+  assert.equal(b[1].texto, 'o navegador não conseguiu abrir esse vídeo (o formato pode não ser aceito neste navegador, ou o arquivo está estragado): tente MP4 ou WebM');
   await js(nav, 'document.querySelectorAll("#anexos .anexo-tirar").forEach((x) => x.click())');
   assert.deepEqual(await bandeja(), []);
   // pela API, o que não é foto e o que não abre: o motivo em português, nada guardado
   const mandarArquivo = (bytes, nome) => js(nav, `GeminiWebApi.pedir("/api/enviar", { arquivo: new File([new Uint8Array(${JSON.stringify([...bytes])})], ${JSON.stringify(nome)}), tipo: "image/jpeg" }).then(async (r) => [r.status, (await r.json()).erro])`);
   const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic\0\0\0\0mif1heic', 'latin1'), Buffer.alloc(120, 3)]);
   const ESTRAGADA = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0, 0x43]), Buffer.alloc(200, 0x5a)]);
-  assert.deepEqual(await mandarArquivo(Buffer.from('olá, isto é um texto e não uma foto'), 'nota.jpg'), [415, 'isso não é uma foto que eu conheça: mande JPEG, PNG, WebP, GIF, BMP, HEIC ou AVIF']);
+  assert.deepEqual(await mandarArquivo(Buffer.from('olá, isto é um texto e não uma foto'), 'nota.jpg'), [415, 'isso não é uma foto, um áudio nem um vídeo que eu conheça: mande uma foto (JPEG, PNG, WebP, GIF, BMP, HEIC ou AVIF), um áudio (MP3, M4A, OGG, WAV ou FLAC) ou um vídeo (MP4, WebM ou MOV)']);
   assert.deepEqual(await mandarArquivo(HEIC, 'IMG_0002.HEIC'), [415, 'este navegador não abre fotos HEIC (o formato do iPhone): mande pelo Safari, ou no iPhone use Ajustes > Câmera > Formatos > "Mais Compatível"']);
   assert.deepEqual(await mandarArquivo(ESTRAGADA, 'estragada.jpg'), [415, 'o navegador não conseguiu abrir essa foto (ela pode estar estragada)']);
   assert.deepEqual(await mandarArquivo(Buffer.alloc(0), 'vazia.jpg'), [400, 'o arquivo está vazio']);
   // uma foto que não veio do /api/enviar desta página não vai
   const falsa = await js(nav, 'GeminiWebApi.pedir("/api/conversa", { texto: "olha", anexos: ["foto_0123456789abcdef"] }).then(async (r) => [r.status, (await r.json()).erro])');
-  assert.deepEqual(falsa, [400, 'foto desconhecida ou demais: escolha a foto de novo (a foto escolhida fica só nesta página até a mensagem ir)']);
+  assert.deepEqual(falsa, [400, 'arquivo desconhecido ou demais: escolha de novo (o arquivo escolhido fica só nesta página até a mensagem ir)']);
   // 7) o conselho avalia só a ideia escrita
   const pronta = await js(nav, `GeminiWebApi.pedir("/api/enviar", { arquivo: new File([new Uint8Array(${JSON.stringify([...jpeg])})], "ideia.jpg"), tipo: "image/jpeg" }).then((r) => r.json())`);
   assert.equal(pronta.ok, true);
   assert.match(pronta.id, /^foto_[a-f0-9]{16}$/);
   assert.deepEqual([pronta.nome, pronta.largura, pronta.altura], ['ideia.jpg', 300, 100], 'sem EXIF, deitada como veio');
   const conselho = await js(nav, `GeminiWebApi.pedir("/api/conversa", { texto: "Abrir uma padaria artesanal no bairro, com pão de fermentação natural e entrega de bicicleta.", conselho: { objetivo: "negocio" }, anexos: [${JSON.stringify(pronta.id)}] }).then(async (r) => [r.status, (await r.json()).erro])`);
-  assert.deepEqual(conselho, [400, 'o conselho avalia só a ideia escrita: tire as fotos']);
+  assert.deepEqual(conselho, [400, 'o conselho avalia só a ideia escrita: tire a foto']);
   assert.equal((await fotosGuardadas()).length, 3, 'nada guardado pelos recusados');
 
   // 8) exportar leva as fotos pelo nome; apagar a conversa apaga as fotos dela (e a /api/midia não serve mais nenhuma)
@@ -1776,5 +1777,543 @@ test('Gemini Code Web no navegador (v0.101.0): mudar com IA a foto da pessoa (e 
   assert.deepEqual(ps[0].corpo.contents[0].parts.map((p) => p.text), ['[foto que a pessoa mandou: "Praia.jpg" (a imagem não foi junto desta vez: passou do limite de fotos de um pedido ou não está mais guardada neste navegador; se precisar dela, peça para a pessoa mandar de novo)]', 'tira o fundo azul dessa foto']);
   assert.deepEqual(resultados(ps[1]), [['e5', 'a foto "Praia.jpg" não está mais guardada neste navegador: peça para a pessoa mandar de novo.']]);
   assert.equal((await deImagem(antes)).length, 0);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+// v0.102.0: os áudios de teste, feitos pelo ffmpeg (no CI ele é instalado e GEMINI_CODE_EXIGIR_MIDIA=1 não deixa pular)
+const FFMPEG = require('../src/video').acharFfmpeg();
+const EXIGIR_MIDIA = process.env.GEMINI_CODE_EXIGIR_MIDIA === '1';
+const semFfmpeg = !FFMPEG && !EXIGIR_MIDIA && 'sem ffmpeg';
+function ffmpeg(...args) {
+  assert.ok(FFMPEG, 'ffmpeg não encontrado (GEMINI_CODE_EXIGIR_MIDIA=1)');
+  require('child_process').execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: ['ignore', 'ignore', 'pipe'] });
+}
+/** Um som (OGG, WAV...) -> as amostras em 16 kHz, mono, de 16 bits (pelo ffmpeg). */
+function amostrasDe(bytes, ext) {
+  const dir = fs.mkdtempSync(path.join(HOME, 'som-'));
+  const entrada = path.join(dir, `entrada${ext}`);
+  const saida = path.join(dir, 'saida.raw');
+  fs.writeFileSync(entrada, bytes);
+  ffmpeg('-i', entrada, '-f', 's16le', '-ac', '1', '-ar', '16000', saida);
+  const b = fs.readFileSync(saida);
+  fs.rmSync(dir, { recursive: true, force: true });
+  return new Int16Array(b.buffer, b.byteOffset, Math.floor(b.length / 2));
+}
+/** A frequência de um seno (Hz), pelas passagens por zero no meio do som (longe do começo e do fim). */
+function frequencia(amostras, taxa = 16000) {
+  const ini = Math.floor(amostras.length * 0.2);
+  const fim = Math.floor(amostras.length * 0.8);
+  let cruzou = 0;
+  for (let i = ini + 1; i < fim; i++) if ((amostras[i - 1] < 0) !== (amostras[i] < 0)) cruzou++;
+  return cruzou / 2 / ((fim - ini) / taxa);
+}
+/** O OGG que foi ao Google: Opus, um canal, sem comentário nenhum, e o som de volta (pelo ffmpeg). */
+function conferirOgg(dado, { segundos, hz }) {
+  assert.equal(dado.mimeType, 'audio/ogg');
+  const b = Buffer.from(dado.data, 'base64');
+  assert.equal(b.subarray(0, 4).toString('latin1'), 'OggS');
+  const cabeca = b.indexOf(Buffer.from('OpusHead'));
+  assert.ok(cabeca > 0 && b[cabeca + 9] === 1, 'Opus mono');
+  assert.equal(b.readUInt32LE(cabeca + 12), 16000, 'de um som de 16 kHz');
+  const tags = b.indexOf(Buffer.from('OpusTags'));
+  const vendedor = b.readUInt32LE(tags + 8);
+  assert.equal(b.subarray(tags + 12, tags + 12 + vendedor).toString('latin1'), 'gemini-code');
+  assert.equal(b.readUInt32LE(tags + 12 + vendedor), 0, 'nenhum comentário');
+  const som = amostrasDe(b, '.ogg');
+  assert.ok(Math.abs(som.length / 16000 - segundos) < 0.05, `duração ${som.length / 16000} s`);
+  assert.ok(Math.abs(frequencia(som) - hz) < 6, `frequência ${frequencia(som)} Hz`);
+  return b;
+}
+
+test('Gemini Code Web no navegador (v0.102.0): áudios no chat — o navegador abre o arquivo (OGG, MP3, WAV, M4A, WebM só de som) e o refaz em Opus 16 kHz mono sem nada do original (nem as etiquetas), a IA ouve com o nome e a duração (também nas falas seguintes e depois de recarregar), o player toca o mesmo som, guardado só cifrado, se o Google recusar o Opus vai de novo em WAV, sem o codificador fica WAV, longo demais e estragado recusados com o motivo, o conselho não leva áudio, e apagar a conversa apaga os áudios', { skip: pular || semFfmpeg, timeout: 300000 }, async (t) => {
+  const ARQ = {
+    voz: path.join(HOME, 'voz.ogg'), mp3: path.join(HOME, 'entrevista.mp3'), wav: path.join(HOME, 'gravacao.wav'), m4a: path.join(HOME, 'nota.m4a'),
+    webm: path.join(HOME, 'so-som.webm'), longo: path.join(HOME, 'longo.mp3'), estragado: path.join(HOME, 'estragado.mp3'),
+  };
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=6:sample_rate=48000', '-ac', '2', '-c:a', 'opus', '-strict', '-2', '-b:a', '64k', ARQ.voz);
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=660:duration=4:sample_rate=44100', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '96k', '-metadata', 'title=ReuniaoSecreta', '-metadata', 'comment=GPS -23.55 -46.63', ARQ.mp3);
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=330:duration=3:sample_rate=44100', '-ac', '2', '-c:a', 'pcm_s16le', '-metadata', 'artist=AparelhoDoFulano', ARQ.wav);
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=550:duration=2:sample_rate=44100', '-c:a', 'aac', '-b:a', '64k', ARQ.m4a);
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=500:duration=2:sample_rate=48000', '-c:a', 'opus', '-strict', '-2', '-f', 'webm', ARQ.webm);
+  ffmpeg('-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-t', '605', '-c:a', 'libmp3lame', '-b:a', '8k', ARQ.longo);
+  fs.writeFileSync(ARQ.estragado, Buffer.concat([Buffer.from('ID3\x03\x00\x00\x00\x00\x00\x00', 'latin1'), Buffer.alloc(3000, 0x5a)]));
+  assert.ok(fs.readFileSync(ARQ.mp3).includes(Buffer.from('ReuniaoSecreta')) && fs.readFileSync(ARQ.wav).includes(Buffer.from('AparelhoDoFulano')), 'os originais têm as etiquetas');
+
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
+  await js(nav, 'if (document.getElementById("melhorar").checked) document.getElementById("melhorar").click()'); // um pedido a menos por fala
+  await ir(nav, `${base}/`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  assert.equal(await js(nav, 'document.getElementById("arquivo").accept'), 'image/*,audio/*,video/*');
+  assert.equal(await js(nav, 'document.getElementById("btn-anexar").getAttribute("aria-label")'), 'Mandar foto, áudio ou vídeo');
+
+  const escolher = (...arquivos) => escolherArquivos(nav, '#arquivo', ...arquivos);
+  const bandeja = () => js(nav, '[...document.querySelectorAll("#anexos .anexo")].map((li) => ({ estado: li.dataset.estado, nome: li.querySelector(".anexo-nome").textContent, texto: li.querySelector(".anexo-estado").textContent, icone: (li.querySelector(".anexo-icone") || {}).textContent || "" }))');
+  const SEM_FILA = '[...document.querySelectorAll("#anexos .anexo")].every((li) => li.dataset.estado === "pronto" || li.dataset.estado === "erro")';
+  const chavesDosDados = () => js(nav, 'new Promise((ok) => { const r = indexedDB.open("gemini-code-web", 1); r.onsuccess = () => { const q = r.result.transaction("dados", "readonly").objectStore("dados").getAllKeys(); q.onsuccess = () => ok(q.result.map(String).sort()); }; })');
+  const audiosGuardados = async () => (await chavesDosDados()).filter((k) => k.startsWith('audio:'));
+  const ROTULO = (nome, duracao) => `[áudio que a pessoa mandou: "${nome}", ${duracao}]`;
+
+  // 1) o clipe: o OGG estéreo de 48 kHz entra pronto, com a duração e o ícone de som
+  await escolher(ARQ.voz);
+  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 1 && ${SEM_FILA}`, 30000);
+  let b = await bandeja();
+  assert.equal(b[0].estado, 'pronto', JSON.stringify(b));
+  assert.equal(b[0].nome, 'voz.ogg');
+  assert.match(b[0].texto, /^0:06 · [\d,]+ KB · pronto$/);
+  assert.equal(b[0].icone, '♪');
+  assert.deepEqual(await js(nav, `(${require('./auditoriaPagina').auditar.toString()})()`), [], 'a auditoria com o áudio na bandeja');
+
+  // 2) a mensagem: o rótulo (nome e duração) e o som vão antes do texto
+  let antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['É um apito contínuo, ', 'sem fala.'] });
+  await enviar(nav, 'transcreve esse áudio');
+  let ps = await streams(nav, antes);
+  assert.equal(ps.length, 1);
+  let partes = ps[0].corpo.contents.at(-1).parts;
+  assert.deepEqual(partes.map((p) => Object.keys(p)[0]), ['text', 'inlineData', 'text']);
+  assert.equal(partes[0].text, ROTULO('voz.ogg', '0:06'));
+  assert.equal(partes[2].text, 'transcreve esse áudio');
+  const voz = partes[1].inlineData;
+  const bytesVoz = conferirOgg(voz, { segundos: 6, hz: 440 });
+  assert.ok(bytesVoz.length < 40000, `Opus de 32 kbps: ${bytesVoz.length} bytes`);
+  assert.match(ps[0].corpo.systemInstruction.parts[0].text, /fotos, áudios e vídeos pelo clipe: você vê cada foto e ouve cada áudio/);
+  assert.deepEqual(await bandeja(), []);
+  // na tela: o player na sua fala, com o mesmo som que a IA ouviu
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll(".msg-voce figure.midia-audio .midia-nome")].map((n) => n.textContent)'), ['voz.ogg']);
+  await esperar(nav, '(() => { const a = document.querySelector(".msg-voce figure.midia-audio audio"); return a && a.src.startsWith("blob:") && a.readyState >= 1; })()');
+  assert.ok(Math.abs(await js(nav, 'document.querySelector(".msg-voce figure.midia-audio audio").duration') - 6) < 0.1, 'o player tem os 6 s');
+  assert.equal((await respostas(nav)).at(-1), 'É um apito contínuo, sem fala.');
+  // guardado só cifrado
+  let guardados = await audiosGuardados();
+  assert.equal(guardados.length, 1);
+  const cifrado = await lerLoja(nav, 'dados', guardados[0]);
+  assert.equal(cifrado.cifrado, 3);
+  assert.ok(!cifrado.claro.includes('OggS') && !cifrado.claro.includes('OpusHead'), 'nada do som em claro');
+  assert.equal((await lerLoja(nav, 'dados', 'audios')).cifrado, 2);
+
+  // 3) a fala seguinte leva o som de novo
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Uns 440 Hz.'] });
+  await enviar(nav, 'qual a nota?');
+  ps = await streams(nav, antes);
+  assert.deepEqual(ps[0].corpo.contents[0].parts.map((p) => p.text || p.inlineData.mimeType), [ROTULO('voz.ogg', '0:06'), 'audio/ogg', 'transcreve esse áudio']);
+  assert.equal(ps[0].corpo.contents[0].parts[1].inlineData.data, voz.data, 'os mesmos bytes');
+
+  // 4) recarregando: o player volta (do armazenamento cifrado) e o som segue indo para a IA
+  await recarregar(nav);
+  await esperar(nav, '(() => { const a = document.querySelector(".msg-voce figure.midia-audio audio"); return a && a.src.startsWith("blob:") && a.readyState >= 1; })()', 20000);
+  const hist = JSON.parse(await js(nav, 'GeminiWebApi.pedir("/api/historico", {}).then((r) => r.text())'));
+  assert.deepEqual(hist.mensagens.filter((m) => m.quem === 'voce')[0].midias.map((m) => [m.nome, m.midia, m.tamanho]), [['voz.ogg', 'audio', bytesVoz.length]]);
+  assert.ok(!JSON.stringify(hist).includes(voz.data.slice(0, 40)), 'o histórico da página não leva os bytes');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Ainda o apito.'] });
+  await enviar(nav, 'e agora?');
+  ps = await streams(nav, antes);
+  assert.equal(ps[0].corpo.contents[0].parts[1].inlineData.data, voz.data, 'lido do cofre depois de recarregar');
+
+  // 5) MP3, WAV, M4A e um WebM só de som, de uma vez, sem texto: todos em OGG, sem as etiquetas do original
+  await escolher(ARQ.mp3, ARQ.wav, ARQ.m4a, ARQ.webm);
+  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 4 && ${SEM_FILA}`, 60000);
+  b = await bandeja();
+  assert.deepEqual(b.map((x) => [x.estado, x.nome, x.icone]), [['pronto', 'entrevista.ogg', '♪'], ['pronto', 'gravacao.ogg', '♪'], ['pronto', 'nota.ogg', '♪'], ['pronto', 'so-som.ogg', '♪']], JSON.stringify(b));
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Quatro apitos.'] });
+  await enviar(nav, '');
+  ps = await streams(nav, antes);
+  partes = ps[0].corpo.contents.at(-1).parts;
+  assert.deepEqual(partes.filter((p) => p.text).map((p) => p.text), [ROTULO('entrevista.ogg', '0:04'), ROTULO('gravacao.ogg', '0:03'), ROTULO('nota.ogg', '0:02'), ROTULO('so-som.ogg', '0:02')]);
+  const sons = partes.filter((p) => p.inlineData).map((p) => p.inlineData);
+  conferirOgg(sons[0], { segundos: 4, hz: 660 });
+  conferirOgg(sons[1], { segundos: 3, hz: 330 });
+  // (o AAC começa com o atraso do codificador: a duração fica perto de 2 s)
+  const m4a = amostrasDe(Buffer.from(sons[2].data, 'base64'), '.ogg');
+  assert.ok(Math.abs(m4a.length / 16000 - 2) < 0.1 && Math.abs(frequencia(m4a) - 550) < 8, `m4a: ${m4a.length / 16000} s, ${frequencia(m4a)} Hz`);
+  conferirOgg(sons[3], { segundos: 2, hz: 500 });
+  for (const s of sons) {
+    const bytes = Buffer.from(s.data, 'base64');
+    for (const proibido of ['ReuniaoSecreta', 'GPS', 'AparelhoDoFulano', 'Lavf', 'LIST', 'ID3']) assert.ok(!bytes.includes(Buffer.from(proibido)), `sem "${proibido}"`);
+  }
+  assert.equal((await audiosGuardados()).length, 5);
+
+  // 5b) o Google recusa o som em Opus (a lista dele fala em "OGG Vorbis"): o mesmo pedido vai de novo, sozinho, com o
+  // som em WAV (refeito do guardado), e os seguintes desta aba já vão em WAV; o guardado continua em Opus
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { status: 400, corpo: { error: { code: 400, message: 'Request contains an invalid argument.', status: 'INVALID_ARGUMENT' } } }, { sse: ['Ouvi os cinco.'] });
+  await enviar(nav, 'e todos juntos?');
+  ps = await streams(nav, antes);
+  assert.equal(ps.length, 2, 'a recusa e a nova tentativa');
+  const tiposDe = (p) => p.corpo.contents.flatMap((m) => m.parts).filter((x) => x.inlineData).map((x) => x.inlineData.mimeType);
+  assert.deepEqual(tiposDe(ps[0]), Array(5).fill('audio/ogg'));
+  assert.deepEqual(tiposDe(ps[1]), Array(5).fill('audio/wav'));
+  const voz2 = Buffer.from(ps[1].corpo.contents[0].parts[1].inlineData.data, 'base64');
+  assert.deepEqual([voz2.subarray(0, 4).toString('latin1'), voz2.readUInt16LE(22), voz2.readUInt32LE(24), voz2.readUInt16LE(34)], ['RIFF', 1, 16000, 16]);
+  const somVoz2 = new Int16Array(voz2.buffer.slice(voz2.byteOffset + 44, voz2.byteOffset + voz2.length));
+  assert.ok(Math.abs(somVoz2.length / 16000 - 6) < 0.05 && Math.abs(frequencia(somVoz2) - 440) < 6, `o mesmo som: ${somVoz2.length / 16000} s, ${frequencia(somVoz2)} Hz`);
+  assert.equal((await respostas(nav)).at(-1), 'Ouvi os cinco.');
+  assert.deepEqual(await alertas(nav), [], 'sem erro na conversa');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Em WAV direto.'] });
+  await enviar(nav, 'mais uma');
+  ps = await streams(nav, antes);
+  assert.equal(ps.length, 1);
+  assert.deepEqual(tiposDe(ps[0]), Array(5).fill('audio/wav'), 'a aba lembra');
+  const guardadoDaVoz = await js(nav, `GeminiWebBase.dados.lerBinario(${JSON.stringify(guardados[0])}).then((b) => String.fromCharCode(...b.subarray(0, 4)))`);
+  assert.equal(guardadoDaVoz, 'OggS', 'o guardado continua em Opus');
+  await js(nav, 'sessionStorage.removeItem("gc-web-audio-wav")');
+
+  // 6) sem o codificador de Opus do navegador (o Safari antigo), o som fica em WAV de 16 kHz, mono, 16 bits
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.AudioEncoder;' });
+  await recarregar(nav);
+  await esperar(nav, 'typeof window.AudioEncoder === "undefined" && document.readyState === "complete"');
+  await escolher(ARQ.wav);
+  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 1 && ${SEM_FILA}`, 30000);
+  b = await bandeja();
+  assert.deepEqual(b.map((x) => [x.estado, x.nome]), [['pronto', 'gravacao.wav']], JSON.stringify(b));
+  assert.equal(b[0].texto, '0:03 · 94 KB · pronto', '96 044 bytes: 3 s de 16 kHz em 16 bits e o cabeçalho');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Um apito grave.'] });
+  await enviar(nav, 'e este?');
+  ps = await streams(nav, antes);
+  partes = ps[0].corpo.contents.at(-1).parts;
+  assert.equal(partes[0].text, ROTULO('gravacao.wav', '0:03'));
+  assert.equal(partes[1].inlineData.mimeType, 'audio/wav');
+  const wav = Buffer.from(partes[1].inlineData.data, 'base64');
+  assert.equal(wav.subarray(0, 4).toString('latin1'), 'RIFF');
+  assert.deepEqual([wav.readUInt16LE(20), wav.readUInt16LE(22), wav.readUInt32LE(24), wav.readUInt16LE(34), wav.readUInt32LE(40)], [1, 1, 16000, 16, 3 * 16000 * 2], 'PCM, mono, 16 kHz, 16 bits, 3 s');
+  assert.equal(wav.length, 44 + 3 * 16000 * 2, 'só o cabeçalho e o som (nem o LIST do original)');
+  assert.ok(Math.abs(frequencia(new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.length))) - 330) < 6);
+
+  // 7) o que não dá: longo demais (pela duração, antes de abrir o som) e estragado, com o motivo; nada guardado
+  await escolher(ARQ.longo, ARQ.estragado);
+  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 2 && ${SEM_FILA}`, 30000);
+  b = await bandeja();
+  assert.deepEqual(b.map((x) => x.estado), ['erro', 'erro'], JSON.stringify(b));
+  assert.equal(b[0].texto, 'o áudio tem 10:05: o máximo é 10 minutos (corte em partes, ou mande pelo gemini-code do celular)');
+  assert.equal(b[1].texto, 'o navegador não conseguiu abrir esse áudio (o formato pode não ser aceito neste navegador, ou o arquivo está estragado): tente MP3, M4A, OGG, WAV ou FLAC');
+  await js(nav, 'document.querySelectorAll("#anexos .anexo-tirar").forEach((x) => x.click())');
+  // 8) o conselho avalia só a ideia escrita
+  const deVerdade = await js(nav, `GeminiWebApi.pedir("/api/enviar", { arquivo: new File([new Uint8Array(${JSON.stringify([...fs.readFileSync(ARQ.m4a)])})], "ideia.m4a"), tipo: "audio/mp4" }).then((r) => r.json())`);
+  assert.equal(deVerdade.ok, true);
+  assert.match(deVerdade.id, /^audio_[a-f0-9]{16}$/);
+  assert.deepEqual([deVerdade.nome, deVerdade.midia, Math.round(deVerdade.segundos)], ['ideia.wav', 'audio', 2]);
+  const conselho = await js(nav, `GeminiWebApi.pedir("/api/conversa", { texto: "Abrir uma padaria artesanal no bairro, com pão de fermentação natural e entrega de bicicleta.", conselho: { objetivo: "negocio" }, anexos: [${JSON.stringify(deVerdade.id)}] }).then(async (r) => [r.status, (await r.json()).erro])`);
+  assert.deepEqual(conselho, [400, 'o conselho avalia só a ideia escrita: tire o áudio']);
+  assert.equal((await audiosGuardados()).length, 6, 'nada guardado pelos recusados');
+
+  // 9) exportar leva os áudios pelo nome; apagar a conversa apaga os áudios dela (e a /api/midia não serve mais nenhum)
+  await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
+  const menu = async (acao) => {
+    await js(nav, 'document.querySelector("#lista-conversas .item-conversa .menu-conversa").click()');
+    await esperar(nav, 'document.getElementById("dlg-conversa").open');
+    await js(nav, `document.querySelector('#dlg-conversa button[value="${acao}"]').click()`);
+    await esperar(nav, '!document.getElementById("dlg-conversa").open');
+  };
+  await js(nav, 'window.__md = null; const criarUrl = URL.createObjectURL; URL.createObjectURL = (b) => { if (b && /markdown/.test(b.type)) b.text().then((t) => { window.__md = t; }); return criarUrl.call(URL, b); }');
+  await menu('exportar');
+  await esperar(nav, 'typeof window.__md === "string"');
+  const md = await js(nav, 'window.__md');
+  assert.ok(md.includes('(áudio: voz.ogg)') && md.includes('(áudio: so-som.ogg)') && md.includes('(áudio: gravacao.wav)'), md);
+  assert.doesNotMatch(md, /audio_[a-f0-9]{16}|T2dnUw/, 'nem os ids, nem os bytes');
+  const ids = (await audiosGuardados()).map((k) => k.slice('audio:'.length));
+  const statusDe = (id) => js(nav, `GeminiWebApi.pedir("/api/midia", { id: ${JSON.stringify(id)} }).then((r) => r.status)`);
+  for (const id of ids) assert.equal(await statusDe(id), 200, id);
+  await js(nav, 'window.confirm = () => true');
+  await menu('apagar');
+  await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 0');
+  const fim = Date.now() + 10000;
+  while ((await audiosGuardados()).length && Date.now() < fim) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(await audiosGuardados(), [], 'os áudios da conversa apagada saem do armazenamento');
+  assert.equal((await lerLoja(nav, 'dados', 'audios')).cifrado, 2, 'o índice fica, vazio e cifrado');
+  for (const id of ids) assert.equal(await statusDe(id), 404, `${id} depois de apagar a conversa`);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+/** A cor média de um quadro (JPEG), pelo ffmpeg: [r, g, b]. */
+function corMedia(jpeg) {
+  const dir = fs.mkdtempSync(path.join(HOME, 'quadro-'));
+  const entrada = path.join(dir, 'quadro.jpg');
+  const saida = path.join(dir, 'cor.raw');
+  fs.writeFileSync(entrada, jpeg);
+  ffmpeg('-i', entrada, '-vf', 'scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'rgb24', saida);
+  const c = [...fs.readFileSync(saida)];
+  fs.rmSync(dir, { recursive: true, force: true });
+  return c;
+}
+
+test('Gemini Code Web no navegador (v0.102.0): vídeos no chat — o navegador tira os quadros (um por segundo, até 32, no tempo certo, no máximo 768 px, desenhados de novo em JPEG) e refaz o som em Opus 16 kHz mono, sem nada do original; a IA vê cada quadro com o tempo e ouve o som (também nas falas seguintes e depois de recarregar), o original toca na mensagem e fica guardado só cifrado, o WebM sem duração (como o navegador grava), o vídeo mudo e o só de silêncio, o MP4, o andamento na bandeja, o som em WAV se o Google recusar o Opus, o conselho não leva vídeo, e apagar a conversa apaga os vídeos', { skip: pular || semFfmpeg, timeout: 300000 }, async (t) => {
+  const ARQ = {
+    ferias: path.join(HOME, 'ferias.webm'), gravacao: path.join(HOME, 'gravacao.webm'), praia: path.join(HOME, 'praia.mp4'),
+    mudo: path.join(HOME, 'mudo.webm'), silencio: path.join(HOME, 'silencio.webm'),
+  };
+  // as férias: 10 s em 1280x720, vermelho nos primeiros 5 s e verde depois, um apito de 440 Hz e etiquetas que não podem sair
+  ffmpeg('-f', 'lavfi', '-i', "color=c=black:s=1280x720:r=10:d=10,geq=r='if(lt(T\\,5)\\,255\\,0)':g='if(gte(T\\,5)\\,255\\,0)':b=0",
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=10:sample_rate=48000', '-ac', '2', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '300k',
+    '-c:a', 'opus', '-strict', '-2', '-b:a', '64k', '-metadata', 'title=ViagemSecreta', '-metadata', 'comment=GPS -23.55 -46.63', ARQ.ferias);
+  // a gravação: 40 s, escrita de uma vez só (sem voltar ao começo), então sem a duração, como o MediaRecorder do navegador
+  // grava; vermelha nos primeiros 20 s e azul depois (a busca até o fim, que descobre a duração, não pode virar o 1º quadro)
+  fs.writeFileSync(ARQ.gravacao, require('child_process').execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi',
+    '-i', "color=c=black:s=320x180:r=10:d=40,geq=r='if(lt(T\\,20)\\,255\\,0)':g=0:b='if(gte(T\\,20)\\,255\\,0)'",
+    '-f', 'lavfi', '-i', 'sine=frequency=600:duration=40:sample_rate=48000', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '100k',
+    '-c:a', 'opus', '-strict', '-2', '-b:a', '32k', '-f', 'webm', 'pipe:1'], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }));
+  // a praia: um MP4 (VP9 e AAC), com o título e o lugar da gravação
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=10:d=6', '-f', 'lavfi', '-i', 'sine=frequency=880:duration=6:sample_rate=44100', '-c:v', 'libvpx-vp9', '-deadline', 'realtime',
+    '-cpu-used', '8', '-b:v', '200k', '-c:a', 'aac', '-b:a', '64k', '-metadata', 'title=PraiaSecreta', '-metadata', 'location=+23.5500-046.6300/', '-movflags', '+faststart', ARQ.praia);
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=10:d=3', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '100k', ARQ.mudo);
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=10:d=4', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '4', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8',
+    '-b:v', '100k', '-c:a', 'opus', '-strict', '-2', ARQ.silencio);
+  assert.ok(fs.readFileSync(ARQ.ferias).includes(Buffer.from('ViagemSecreta')) && fs.readFileSync(ARQ.praia).includes(Buffer.from('PraiaSecreta')), 'os originais têm as etiquetas');
+
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
+  await js(nav, 'if (document.getElementById("melhorar").checked) document.getElementById("melhorar").click()'); // um pedido a menos por fala
+  await ir(nav, `${base}/`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+
+  const escolher = (...arquivos) => escolherArquivos(nav, '#arquivo', ...arquivos);
+  const bandeja = () => js(nav, '[...document.querySelectorAll("#anexos .anexo")].map((li) => ({ estado: li.dataset.estado, nome: li.querySelector(".anexo-nome").textContent, texto: li.querySelector(".anexo-estado").textContent, previa: Boolean(li.querySelector(".anexo-previa video")) }))');
+  const SEM_FILA = '[...document.querySelectorAll("#anexos .anexo")].every((li) => li.dataset.estado === "pronto" || li.dataset.estado === "erro")';
+  const chavesDosDados = () => js(nav, 'new Promise((ok) => { const r = indexedDB.open("gemini-code-web", 1); r.onsuccess = () => { const q = r.result.transaction("dados", "readonly").objectStore("dados").getAllKeys(); q.onsuccess = () => ok(q.result.map(String).sort()); }; })');
+  const deVideo = async () => (await chavesDosDados()).filter((k) => /^video(?:-original)?:/.test(k));
+  const tamanho = (arq) => js(nav, `GeminiSite.tamanhoLegivel(${fs.statSync(arq).size})`);
+  /** O vídeo `nome` nas partes de uma fala: o rótulo, os quadros ({ tempo, dado }) e o som. */
+  const doVideo = (partes, nome) => {
+    const i = partes.findIndex((p) => typeof p.text === 'string' && p.text.startsWith(`[vídeo que a pessoa mandou: "${nome}"`));
+    assert.ok(i >= 0, `o vídeo ${nome} no pedido`);
+    const quadros = [];
+    let j = i + 1;
+    while (partes[j] && typeof partes[j].text === 'string' && /^\[quadro em .+\]$/.test(partes[j].text)) {
+      quadros.push({ tempo: /^\[quadro em (.+)\]$/.exec(partes[j].text)[1], dado: partes[j + 1].inlineData });
+      j += 2;
+    }
+    let som = null;
+    if (partes[j] && partes[j].text === `[o som do vídeo "${nome}"]`) som = partes[j + 1].inlineData;
+    return { rotulo: partes[i].text, quadros, som };
+  };
+  /** Nenhuma etiqueta do original (o título, o lugar, o programa que gravou) nos bytes que vão. */
+  const semEtiquetas = (dado) => {
+    const bytes = Buffer.from(dado.data, 'base64');
+    for (const proibido of ['ViagemSecreta', 'PraiaSecreta', 'GPS -23.55', '+23.5500', 'Lavf', 'Exif', 'webm', 'ftyp']) assert.ok(!bytes.includes(Buffer.from(proibido)), `sem "${proibido}"`);
+  };
+  const VIDEO_NA_MENSAGEM = (nome) => `(() => { const v = [...document.querySelectorAll(".msg-voce figure.midia-video")].find((f) => f.querySelector(".midia-nome").textContent === ${JSON.stringify(nome)}); const el = v && v.querySelector("video"); return Boolean(el && el.src.startsWith("blob:") && el.readyState >= 1); })()`;
+  const duracaoNaMensagem = (nome) => js(nav, `[...document.querySelectorAll(".msg-voce figure.midia-video")].find((f) => f.querySelector(".midia-nome").textContent === ${JSON.stringify(nome)}).querySelector("video").duration`);
+
+  // 1) o clipe: o vídeo é preparado aqui (a bandeja mostra o andamento) e fica pronto com a duração, a prévia e o tamanho
+  await js(nav, 'window.__estados = []; new MutationObserver(() => { for (const n of document.querySelectorAll("#anexos .anexo-estado")) window.__estados.push(n.textContent); }).observe(document.getElementById("anexos"), { subtree: true, childList: true, characterData: true })');
+  await escolher(ARQ.ferias);
+  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 1 && ${SEM_FILA}`, 60000);
+  let b = await bandeja();
+  assert.deepEqual(b.map((x) => [x.estado, x.nome, x.previa]), [['pronto', 'ferias.webm', true]], JSON.stringify(b));
+  assert.equal(b[0].texto, `0:10 · ${await tamanho(ARQ.ferias)} · pronto`);
+  const estados = await js(nav, 'window.__estados');
+  assert.ok(estados.some((e) => /^Preparando… (?:[1-9]\d?)%$/.test(e)), `o andamento: ${JSON.stringify([...new Set(estados)])}`);
+  assert.ok(!estados.some((e) => /Enviando/.test(e)), 'na versão web nada sobe');
+  assert.deepEqual(await js(nav, `(${require('./auditoriaPagina').auditar.toString()})()`), [], 'a auditoria com o vídeo na bandeja');
+
+  // 2) a mensagem: o rótulo, cada quadro com o tempo dele e o som vão antes do texto
+  let antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Começa vermelho e fica verde no meio, ', 'com um apito.'] });
+  await enviar(nav, 'o que acontece nesse vídeo?');
+  let ps = await streams(nav, antes);
+  assert.equal(ps.length, 1);
+  let partes = ps[0].corpo.contents.at(-1).parts;
+  const ferias = doVideo(partes, 'ferias.webm');
+  assert.equal(ferias.rotulo, '[vídeo que a pessoa mandou: "ferias.webm", 0:10 (vão 10 quadros, um a cada 1,0 s, cada um com o tempo dele; e o som). Você não vê o vídeo inteiro: só estes quadros e o som]');
+  assert.deepEqual(ferias.quadros.map((q) => q.tempo), ['0,5 s', '1,5 s', '2,5 s', '3,5 s', '4,5 s', '5,5 s', '6,5 s', '7,5 s', '8,5 s', '9,5 s']);
+  assert.equal(partes.length, 1 + 10 * 2 + 2 + 1, 'o rótulo, os quadros, o som e o texto');
+  assert.equal(partes.at(-1).text, 'o que acontece nesse vídeo?');
+  ferias.quadros.forEach((q, i) => {
+    assert.equal(q.dado.mimeType, 'image/jpeg');
+    const jpeg = Buffer.from(q.dado.data, 'base64');
+    assert.deepEqual(tamanhoDaFoto(jpeg), { largura: 768, altura: 432 }, 'no máximo 768 px, na proporção');
+    semEtiquetas(q.dado);
+    const [r, g] = corMedia(jpeg);
+    assert.ok(i < 5 ? r > 200 && g < 60 : g > 200 && r < 60, `o quadro ${q.tempo} é ${i < 5 ? 'vermelho' : 'verde'}: ${r}, ${g}`);
+  });
+  const somFerias = conferirOgg(ferias.som, { segundos: 10, hz: 440 });
+  semEtiquetas(ferias.som);
+  assert.ok(somFerias.length < 60000, `Opus de 32 kbps: ${somFerias.length} bytes`);
+  assert.match(ps[0].corpo.systemInstruction.parts[0].text, /de um vídeo, você recebe quadros \(cada um com o tempo dele\) e o som, não o vídeo inteiro/);
+  assert.deepEqual(await bandeja(), []);
+  // na tela: o vídeo original toca na sua fala
+  await esperar(nav, VIDEO_NA_MENSAGEM('ferias.webm'));
+  assert.ok(Math.abs(await duracaoNaMensagem('ferias.webm') - 10) < 0.1, 'o player tem os 10 s');
+  assert.equal((await respostas(nav)).at(-1), 'Começa vermelho e fica verde no meio, com um apito.');
+  // guardado só cifrado: os quadros e o som (o pacote) e o original, cada um à parte
+  let guardados = await deVideo();
+  assert.equal(guardados.length, 2, JSON.stringify(guardados));
+  const idFerias = guardados.find((k) => k.startsWith('video:')).slice('video:'.length);
+  assert.deepEqual(guardados, [`video-original:${idFerias}`, `video:${idFerias}`]);
+  for (const k of guardados) {
+    const c = await lerLoja(nav, 'dados', k);
+    assert.equal(c.cifrado, 3, k);
+    for (const claro of ['GCV1', 'ViagemSecreta', 'OpusHead', 'webm']) assert.ok(!c.claro.includes(claro), `${k}: nada de "${claro}" em claro`);
+  }
+  assert.equal((await lerLoja(nav, 'dados', 'videos')).cifrado, 2);
+
+  // 3) a fala seguinte leva os quadros e o som de novo
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Verde.'] });
+  await enviar(nav, 'e no fim, que cor?');
+  ps = await streams(nav, antes);
+  let de = doVideo(ps[0].corpo.contents[0].parts, 'ferias.webm');
+  assert.deepEqual(de.quadros.map((q) => q.dado.data), ferias.quadros.map((q) => q.dado.data), 'os mesmos quadros');
+  assert.equal(de.som.data, ferias.som.data, 'o mesmo som');
+
+  // 4) recarregando: o vídeo volta (do armazenamento cifrado) e a IA segue vendo os quadros
+  await recarregar(nav);
+  await esperar(nav, VIDEO_NA_MENSAGEM('ferias.webm'), 20000);
+  assert.ok(Math.abs(await duracaoNaMensagem('ferias.webm') - 10) < 0.1);
+  const hist = JSON.parse(await js(nav, 'GeminiWebApi.pedir("/api/historico", {}).then((r) => r.text())'));
+  assert.deepEqual(hist.mensagens.filter((m) => m.quem === 'voce')[0].midias.map((m) => [m.nome, m.midia, m.tamanho]), [['ferias.webm', 'video', fs.statSync(ARQ.ferias).size]]);
+  assert.ok(!JSON.stringify(hist).includes(ferias.quadros[0].dado.data.slice(0, 40)), 'o histórico da página não leva os bytes');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Ainda as férias.'] });
+  await enviar(nav, 'e agora?');
+  ps = await streams(nav, antes);
+  de = doVideo(ps[0].corpo.contents[0].parts, 'ferias.webm');
+  assert.deepEqual([de.quadros.length, de.quadros[9].dado.data, de.som.data], [10, ferias.quadros[9].dado.data, ferias.som.data], 'lidos do cofre depois de recarregar');
+
+  // 5) um vídeo mudo, um só de silêncio e um MP4, de uma vez, sem texto: os dois primeiros sem som, e a bandeja diz
+  await escolher(ARQ.mudo, ARQ.silencio, ARQ.praia);
+  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 3 && ${SEM_FILA}`, 60000);
+  b = await bandeja();
+  assert.deepEqual(b.map((x) => [x.estado, x.nome, x.texto]), [
+    ['pronto', 'mudo.webm', `0:03 · sem som · ${await tamanho(ARQ.mudo)} · pronto`],
+    ['pronto', 'silencio.webm', `0:04 · sem som · ${await tamanho(ARQ.silencio)} · pronto`],
+    ['pronto', 'praia.mp4', `0:06 · ${await tamanho(ARQ.praia)} · pronto`],
+  ], JSON.stringify(b));
+  assert.equal(await js(nav, 'document.querySelector("#anexos .anexo").title'), 'sem som: o vídeo não tem som, ou o navegador não conseguiu abrir o som dele');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Três vídeos.'] });
+  await enviar(nav, '');
+  ps = await streams(nav, antes);
+  partes = ps[0].corpo.contents.at(-1).parts;
+  const mudo = doVideo(partes, 'mudo.webm');
+  assert.equal(mudo.rotulo, '[vídeo que a pessoa mandou: "mudo.webm", 0:03 (vão 3 quadros, um a cada 1,0 s, cada um com o tempo dele; sem som: o vídeo não tem som, ou o navegador não conseguiu abrir o som dele). Você não vê o vídeo inteiro: só estes quadros]');
+  assert.deepEqual([mudo.quadros.length, mudo.som], [3, null]);
+  const silencio = doVideo(partes, 'silencio.webm');
+  assert.match(silencio.rotulo, /\(vão 4 quadros, um a cada 1,0 s, cada um com o tempo dele; sem som: o som do vídeo é só silêncio\)/);
+  assert.deepEqual([silencio.quadros.length, silencio.som], [4, null]);
+  const praia = doVideo(partes, 'praia.mp4');
+  assert.match(praia.rotulo, /^\[vídeo que a pessoa mandou: "praia\.mp4", 0:06 \(vão 6 quadros, um a cada 1,0 s, cada um com o tempo dele; e o som\)/);
+  for (const q of praia.quadros) {
+    assert.deepEqual(tamanhoDaFoto(Buffer.from(q.dado.data, 'base64')), { largura: 640, altura: 360 }, 'o menor fica do tamanho dele');
+    semEtiquetas(q.dado);
+  }
+  conferirOgg(praia.som, { segundos: 6, hz: 880 });
+  semEtiquetas(praia.som);
+  assert.ok(partes.every((p) => !p.text || p.text.startsWith('[')), 'sem texto da pessoa');
+  // no pedido vão os 3 vídeos mais novos; o das férias vai só pelo nome
+  assert.match(ps[0].corpo.contents[0].parts[0].text, /^\[vídeo que a pessoa mandou: "ferias\.webm", 0:10 \(os quadros e o som não foram junto desta vez: /);
+  assert.equal(ps[0].corpo.contents[0].parts[1].text, 'o que acontece nesse vídeo?');
+
+  // 6) a gravação sem duração (o WebM do navegador): ela é descoberta, e vão 32 quadros espalhados pelos 40 s
+  const semDuracao = await js(nav, `new Promise((ok) => { const v = document.createElement("video"); v.muted = true; v.onloadedmetadata = () => ok(String(v.duration)); v.onerror = () => ok("erro"); v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(${JSON.stringify(fs.readFileSync(ARQ.gravacao).toString('base64'))}), (c) => c.charCodeAt(0))], { type: "video/webm" })); })`);
+  assert.equal(semDuracao, 'Infinity', 'o arquivo não diz a duração');
+  await escolher(ARQ.gravacao);
+  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 1 && ${SEM_FILA}`, 90000);
+  b = await bandeja();
+  assert.deepEqual(b.map((x) => [x.estado, x.texto]), [['pronto', `0:40 · ${await tamanho(ARQ.gravacao)} · pronto`]], JSON.stringify(b));
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Vermelho e depois azul.'] });
+  await enviar(nav, 'e esse?');
+  ps = await streams(nav, antes);
+  const gravacao = doVideo(ps[0].corpo.contents.at(-1).parts, 'gravacao.webm');
+  assert.match(gravacao.rotulo, /^\[vídeo que a pessoa mandou: "gravacao\.webm", 0:40 \(vão 32 quadros, um a cada 1,3 s, cada um com o tempo dele; e o som\)/);
+  assert.equal(gravacao.quadros.length, 32);
+  const tempos = gravacao.quadros.map((q) => Number(q.tempo.replace(' s', '').replace(',', '.')));
+  assert.deepEqual([tempos[0], tempos[31]], [0.6, 39.4], 'do meio do primeiro trecho ao meio do último');
+  assert.ok(tempos.every((x, i) => i === 0 || x > tempos[i - 1]), 'em ordem');
+  // cada quadro é do tempo dele: vermelho antes dos 20 s, azul depois (o primeiro também, depois da busca até o fim)
+  for (const [i, q] of gravacao.quadros.entries()) {
+    const [r, , azul] = corMedia(Buffer.from(q.dado.data, 'base64'));
+    if (tempos[i] < 20) assert.ok(r > 180 && azul < 60, `quadro em ${q.tempo}: vermelho (${r}, ${azul})`);
+    else assert.ok(azul > 180 && r < 60, `quadro em ${q.tempo}: azul (${r}, ${azul})`);
+  }
+  conferirOgg(gravacao.som, { segundos: 40, hz: 600 });
+
+  // 7) o Google recusa o som em Opus: o mesmo pedido vai de novo com o som dos vídeos em WAV, e os seguintes desta aba
+  // também; o guardado continua em Opus
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { status: 400, corpo: { error: { code: 400, message: 'Request contains an invalid argument.', status: 'INVALID_ARGUMENT' } } }, { sse: ['Ouvi em WAV.'] });
+  await enviar(nav, 'ouviu o som?');
+  ps = await streams(nav, antes);
+  assert.equal(ps.length, 2, 'a recusa e a nova tentativa');
+  const sons = (p) => p.corpo.contents.flatMap((m) => m.parts).filter((x, i, l) => i > 0 && typeof l[i - 1].text === 'string' && l[i - 1].text.startsWith('[o som do vídeo')).map((x) => x.inlineData.mimeType);
+  assert.deepEqual(sons(ps[0]), ['audio/ogg']);
+  assert.deepEqual(sons(ps[1]), ['audio/wav']);
+  const wav = Buffer.from(doVideo(ps[1].corpo.contents.at(-3).parts, 'gravacao.webm').som.data, 'base64');
+  assert.deepEqual([wav.subarray(0, 4).toString('latin1'), wav.readUInt16LE(22), wav.readUInt32LE(24), wav.readUInt16LE(34)], ['RIFF', 1, 16000, 16]);
+  const somWav = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.length));
+  assert.ok(Math.abs(somWav.length / 16000 - 40) < 0.05 && Math.abs(frequencia(somWav) - 600) < 6, `o mesmo som: ${somWav.length / 16000} s, ${frequencia(somWav)} Hz`);
+  assert.deepEqual(doVideo(ps[1].corpo.contents.at(-3).parts, 'gravacao.webm').quadros.map((q) => q.dado.data), gravacao.quadros.map((q) => q.dado.data), 'os mesmos quadros');
+  assert.equal((await respostas(nav)).at(-1), 'Ouvi em WAV.');
+  assert.deepEqual(await alertas(nav), [], 'sem erro na conversa');
+  antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['De novo em WAV.'] });
+  await enviar(nav, 'mais uma');
+  ps = await streams(nav, antes);
+  assert.equal(ps.length, 1);
+  assert.deepEqual(sons(ps[0]), ['audio/wav'], 'a aba lembra');
+  await js(nav, 'sessionStorage.removeItem("gc-web-audio-wav")');
+
+  // 8) o original que não está mais guardado (os de mais de 25 MB não ficam): o cartão diz, e a IA segue vendo os quadros
+  await js(nav, `GeminiWebBase.dados.apagar(${JSON.stringify(`video-original:${idFerias}`)})`);
+  await recarregar(nav);
+  await esperar(nav, '[...document.querySelectorAll(".msg-voce figure.midia-video .midia-estado")].some((p) => /não ficou guardado/.test(p.textContent))', 20000);
+  for (const nome of ['mudo.webm', 'silencio.webm', 'praia.mp4', 'gravacao.webm']) await esperar(nav, VIDEO_NA_MENSAGEM(nome), 20000);
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-voce figure.midia-video .midia-estado")].map((p) => p.textContent).join("|")'),
+    'o vídeo original não ficou guardado neste navegador (só os de até 25 MB ficam): a IA ainda vê os quadros e ouve o som dele');
+
+  // 9) o conselho avalia só a ideia escrita
+  const pronto = await js(nav, `GeminiWebApi.pedir("/api/enviar", { arquivo: new File([new Uint8Array(${JSON.stringify([...fs.readFileSync(ARQ.mudo)])})], "ideia.webm"), tipo: "video/webm" }).then((r) => r.json())`);
+  assert.deepEqual([pronto.ok, pronto.midia, pronto.nome, pronto.quadros, pronto.som, pronto.semSom], [true, 'video', 'ideia.webm', 3, false, 'mudo']);
+  assert.match(pronto.id, /^video_[a-f0-9]{16}$/);
+  const conselho = await js(nav, `GeminiWebApi.pedir("/api/conversa", { texto: "Abrir uma padaria artesanal no bairro, com pão de fermentação natural e entrega de bicicleta.", conselho: { objetivo: "negocio" }, anexos: [${JSON.stringify(pronto.id)}] }).then(async (r) => [r.status, (await r.json()).erro])`);
+  assert.deepEqual(conselho, [400, 'o conselho avalia só a ideia escrita: tire o vídeo']);
+
+  // 10) exportar leva os vídeos pelo nome; apagar a conversa apaga os vídeos dela (o pacote e o original)
+  await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
+  const menu = async (acao) => {
+    await js(nav, 'document.querySelector("#lista-conversas .item-conversa .menu-conversa").click()');
+    await esperar(nav, 'document.getElementById("dlg-conversa").open');
+    await js(nav, `document.querySelector('#dlg-conversa button[value="${acao}"]').click()`);
+    await esperar(nav, '!document.getElementById("dlg-conversa").open');
+  };
+  await js(nav, 'window.__md = null; const criarUrl = URL.createObjectURL; URL.createObjectURL = (b) => { if (b && /markdown/.test(b.type)) b.text().then((t) => { window.__md = t; }); return criarUrl.call(URL, b); }');
+  await menu('exportar');
+  await esperar(nav, 'typeof window.__md === "string"');
+  const md = await js(nav, 'window.__md');
+  for (const nome of ['ferias.webm', 'mudo.webm', 'silencio.webm', 'praia.mp4', 'gravacao.webm']) assert.ok(md.includes(`(vídeo: ${nome})`), `${nome}: ${md}`);
+  assert.doesNotMatch(md, /video_[a-f0-9]{16}|\/9j\/|T2dnUw/, 'nem os ids, nem os bytes');
+  guardados = await deVideo();
+  assert.equal(guardados.filter((k) => k.startsWith('video:')).length, 5);
+  assert.equal(guardados.filter((k) => k.startsWith('video-original:')).length, 4, 'o das férias foi apagado no passo 8');
+  const ids = guardados.filter((k) => k.startsWith('video:')).map((k) => k.slice('video:'.length));
+  const statusDe = (id) => js(nav, `GeminiWebApi.pedir("/api/midia", { id: ${JSON.stringify(id)} }).then((r) => r.status)`);
+  for (const id of ids) assert.equal(await statusDe(id), id === idFerias ? 404 : 200, id);
+  await js(nav, 'window.confirm = () => true');
+  await menu('apagar');
+  await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 0');
+  const fim = Date.now() + 10000;
+  while ((await deVideo()).length && Date.now() < fim) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(await deVideo(), [], 'os vídeos da conversa apagada saem do armazenamento');
+  assert.equal((await lerLoja(nav, 'dados', 'videos')).cifrado, 2, 'o índice fica, vazio e cifrado');
+  for (const id of ids) assert.equal(await statusDe(id), 404, `${id} depois de apagar a conversa`);
+
+  // 11) uma conversa que começa só com um vídeo ganha o nome como no celular
+  await escolher(ARQ.mudo);
+  await esperar(nav, `document.querySelectorAll("#anexos .anexo").length === 1 && ${SEM_FILA}`, 30000);
+  await fila(nav, { sse: ['Uma tela de teste, sem som.'] });
+  await enviar(nav, '');
+  await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
+  assert.equal(await js(nav, 'document.querySelector("#lista-conversas .item-conversa .abrir-conversa").title'), 'Vídeo enviado');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

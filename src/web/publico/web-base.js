@@ -202,8 +202,8 @@
   // ---------------------------------------------------------------------------
   // Um pedido ao Gemini (streaming), e o gerar: repete o erro passageiro e continua a resposta cortada
   // ---------------------------------------------------------------------------
-  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos }, aoTexto) {
-    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos });
+  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos }, aoTexto) {
+    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos });
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
@@ -247,6 +247,11 @@
     return { fim, bloqueio, chamadas };
   }
 
+  /** v0.102.0: o pedido leva algum som em Opus (num OGG), de um áudio ou de um vídeo? */
+  const valoresDe = (m) => (m && typeof m.values === 'function' ? Array.from(m.values()) : []);
+  const levaOpus = (audios, videos) => valoresDe(audios).some((x) => x && x.mimeType === 'audio/ogg')
+    || valoresDe(videos).some((x) => x && x.som && x.som.mimeType === 'audio/ogg');
+
   const pausados = {}; // v0.84.0: modelo -> até quando (ms) não vale tentar de novo (o modo contínuo)
   const pausado = (m) => { const ate = pausados[m]; if (!ate) return false; if (ate > Date.now()) return true; delete pausados[m]; return false; };
   const modelosPausados = () => Object.keys(pausados).filter(pausado);
@@ -261,9 +266,12 @@
    * a troca de modelo (o chat mostra como um alerta que fica na conversa). v0.88.0: `imagem` vai junto da última fala
    * (o quadro do design) e `esquema` pede a resposta em JSON (o design): um JSON cortado não continua — cada nova
    * tentativa recomeça do zero, e a resposta longa demais vira erro. v0.101.0: `fotos` (Map id -> { mimeType, data }):
-   * as fotos da conversa que vão como imagem (as outras vão só pelo nome).
+   * as fotos da conversa que vão como imagem (as outras vão só pelo nome). v0.102.0: `audios` (o mesmo): os áudios que
+   * vão como som; `videos` (Map id -> { quadros, som }): os vídeos que vão em quadros e som; e `aoRecusarAudio()`,
+   * quando o Google recusa (400) um pedido com som em Opus: devolve { audios, videos } com o som em WAV (que está na
+   * lista do Google), e o pedido vai de novo, uma vez.
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null }) {
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null }) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
     let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
@@ -278,6 +286,7 @@
     let continuacoes = 0;
     let voltas = 0;
     let trocouModelo = false;
+    let trocouAudio = false; // v0.102.0: o som já foi de novo em WAV
     // v0.84.0: o modo contínuo — os modelos que já falharam neste pedido e quantas trocas houve
     const tentados = [];
     let trocas = 0;
@@ -292,7 +301,7 @@
         if (esquema) texto = ''; // o JSON recomeça inteiro (um pedaço de JSON não continua)
         const antes = texto.length;
         try {
-          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos }, (p) => {
+          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos }, (p) => {
             texto += p;
             mostrar(marcas.empurrar(p));
           });
@@ -319,6 +328,21 @@
           if (e && (e.semChave || e.trancado)) { soltar(); return { texto, modelo, erro: e.message, semChave: Boolean(e.semChave), trancado: Boolean(e.trancado) }; }
           const c = (e && e.classe) || { repetir: false, mensagem: String((e && e.message) || e) };
           if (texto.length > antes) tentativas = 0; // andou: as tentativas recomeçam
+          // v0.102.0: o Google recusou o pedido que levava som em Opus (a lista de formatos dele fala em "OGG Vorbis", não
+          // em Opus): o mesmo pedido vai de novo, uma vez, com o som em WAV (que está na lista)
+          if (c.status === 400 && aoRecusarAudio && !trocouAudio && levaOpus(audios, videos)) {
+            trocouAudio = true;
+            let emWav = null;
+            try { emWav = await aoRecusarAudio(); } catch (e2) {
+              if (e2 && e2.trancado) { soltar(); return { texto, modelo, erro: e2.message, trancado: true }; }
+            }
+            if (emWav) {
+              if (emWav.audios) audios = emWav.audios;
+              if (emWav.videos) videos = emWav.videos;
+              aoEstado('O Google não aceitou o som em Opus: mandando de novo em WAV…');
+              continue;
+            }
+          }
           // v0.84.0: o modo contínuo — a cota (do dia, do minuto, "limit: 0"), sem capacidade ou o modelo que sumiu: o
           // mesmo pedido segue em outro modelo da chave (o que já veio continua dali), e o que falhou fica de lado
           // (o "ocupado" passa antes pelas tentativas de sempre no mesmo modelo, como no terminal: costuma voltar logo)

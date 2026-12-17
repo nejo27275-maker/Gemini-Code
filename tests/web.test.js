@@ -256,6 +256,358 @@ test('as fotos do chat (v0.101.0): o nome limpo, o formato pelos bytes, as mais 
   assert.doesNotThrow(() => W.montarPedido({ historico, fotos: { get: 1 } }));
 });
 
+// v0.102.0: as páginas de um OGG (RFC 3533) e os pacotes inteiros (um pacote pode seguir na página seguinte)
+function lerOgg(buf) {
+  const paginas = [];
+  const pacotes = [];
+  let resto = [];
+  let o = 0;
+  while (o < buf.length) {
+    assert.equal(buf.toString('latin1', o, o + 4), 'OggS', `página em ${o}`);
+    const n = buf[o + 26];
+    const lacos = [...buf.subarray(o + 27, o + 27 + n)];
+    const fim = o + 27 + n + lacos.reduce((a, x) => a + x, 0);
+    const semCrc = Buffer.from(buf.subarray(o, fim));
+    semCrc.writeUInt32LE(0, 22);
+    const daPagina = [];
+    let p = o + 27 + n;
+    for (const l of lacos) {
+      resto.push(buf.subarray(p, p + l));
+      p += l;
+      if (l < 255) { const pac = Buffer.concat(resto); daPagina.push(pac); pacotes.push(pac); resto = []; }
+    }
+    paginas.push({ tipo: buf[o + 5], granulo: Number(buf.readBigUInt64LE(o + 6)), serie: buf.readUInt32LE(o + 14), seq: buf.readUInt32LE(o + 18), crc: buf.readUInt32LE(o + 22), crcCalculado: W.crcOgg(semCrc), lacos: n, pacotes: daPagina });
+    o = fim;
+  }
+  return { paginas, pacotes };
+}
+const FFMPEG = require('../src/video').acharFfmpeg();
+const EXIGIR_MIDIA = process.env.GEMINI_CODE_EXIGIR_MIDIA === '1';
+
+test('os áudios do chat (v0.102.0): o nome, a duração, a referência conferida, o rótulo, os mais novos no pedido (em Opus ou contados em WAV) e o som só na fala da pessoa', () => {
+  // o nome: limpo como o da foto, com a extensão do formato em que o som ficou
+  assert.equal(W.nomeDoAudio('Gravação 2026-12-17.m4a', 'audio/ogg'), 'Gravação 2026-12-17.ogg');
+  assert.equal(W.nomeDoAudio('reuniao.MP3', 'audio/wav'), 'reuniao.wav');
+  assert.equal(W.nomeDoAudio('../../segredo\u202emp3.exe', 'audio/ogg'), 'segredo mp3.ogg');
+  assert.equal(W.nomeDoAudio('', 'audio/ogg'), 'audio.ogg');
+  assert.equal(W.nomeDoAudio('x', '__proto__'), 'x.ogg');
+  assert.equal(W.nomeDoAudio({ toString() { return 'x'; } }, 'audio/wav'), 'audio.wav');
+  // a duração legível (o que não é número vira 0:00)
+  for (const [s, t] of [[0, '0:00'], [5.4, '0:05'], [59.6, '1:00'], [65, '1:05'], [600, '10:00'], [3723, '1:02:03'], [-3, '0:00'], [NaN, '0:00'], ['10', '0:00'], [Infinity, '0:00'], [{ valueOf: 1 }, '0:00']]) {
+    assert.equal(W.duracaoLegivel(s), t, String(s));
+  }
+  // a referência guardada: só os campos conhecidos, conferidos
+  const id = (n) => `audio_${String(n).padStart(16, '0')}`;
+  assert.deepEqual(W.audioDaParte({ audio: { id: id(1), nome: 'a.ogg', tamanho: 10, tipo: 'audio/ogg', segundos: 6.04, extra: 1 } }), { id: id(1), nome: 'a.ogg', tamanho: 10, tipo: 'audio/ogg', segundos: 6 });
+  assert.deepEqual(W.audioDaParte({ audio: { id: id(2), nome: { toString: 1 }, tamanho: -1, tipo: 'audio/mpeg', segundos: 9e9 } }), { id: id(2), nome: 'audio.ogg', tamanho: 0, tipo: 'audio/ogg', segundos: W.MAX_SEGUNDOS_AUDIO });
+  assert.equal(W.audioDaParte({ audio: { id: id(3), segundos: -2 } }).segundos, 0);
+  assert.equal(W.audioDaParte({ audio: { id: id(3), segundos: '6' } }).segundos, 0);
+  for (const ruim of [{ audio: { id: 'audio_0123456789abcdeg' } }, { audio: { id: 'foto_0123456789abcdef' } }, { audio: id(1) }, { foto: { id: id(1) } }, null, 'audio']) {
+    assert.equal(W.audioDaParte(ruim), null, JSON.stringify(ruim));
+  }
+  // o rótulo: o nome entre aspas e a duração (no mínimo 0:01); sem a duração, só o nome
+  assert.equal(W.rotuloDoAudio({ nome: 'voz.ogg', segundos: 6 }, true), '[áudio que a pessoa mandou: "voz.ogg", 0:06]');
+  assert.equal(W.rotuloDoAudio({ nome: 'curto.ogg', segundos: 0.3 }, true), '[áudio que a pessoa mandou: "curto.ogg", 0:01]');
+  assert.equal(W.rotuloDoAudio({ nome: 'x.ogg', segundos: 0 }, true), '[áudio que a pessoa mandou: "x.ogg"]');
+  assert.match(W.rotuloDoAudio({ nome: 'voz.ogg', segundos: 125 }, false), /^\[áudio que a pessoa mandou: "voz\.ogg", 2:05 \(o som não foi junto desta vez: .+peça para a pessoa mandar de novo\)\]$/);
+
+  // os mais novos primeiro, até o teto de áudios e de bytes; o mesmo uma vez; o do modelo não conta
+  const ref = (n, tamanho = 1000, segundos = 10, tipo = 'audio/ogg') => ({ audio: { id: id(n), nome: `a${n}.ogg`, tamanho, tipo, segundos } });
+  const historico = [
+    { role: 'user', parts: [ref(1), ref(2), { text: 'os dois primeiros' }] },
+    { role: 'model', parts: [ref(9), { text: 'ouvi' }] },
+    { role: 'user', parts: [ref(3, 15_000_000, 600), { text: 'um grande' }] },
+    { role: 'user', parts: [ref(4), ref(4), { foto: { id: 'foto_0000000000000001', nome: 'f.jpg', tamanho: 9, tipo: 'image/jpeg' } }, { text: 'o último' }] },
+  ];
+  const ids = (l) => l.map((x) => x.id.slice(-2));
+  assert.deepEqual(ids(W.audiosParaMandar(historico)), ['04', '03', '01', '02']);
+  assert.deepEqual(ids(W.audiosParaMandar(historico, { max: 2 })), ['04', '03']);
+  assert.deepEqual(ids(W.audiosParaMandar(historico, { maxBytes: 10_000_000 })), ['04', '01', '02']);
+  assert.deepEqual(ids(W.audiosParaMandar([{ role: 'user', parts: [ref(5, W.MAX_AUDIO + 1)] }])), []);
+  assert.deepEqual(W.audiosParaMandar('nada'), []);
+  // em WAV (o Google recusou o Opus), cada um conta pelo tamanho que terá em WAV: o de 10 minutos ocupa quase tudo
+  assert.equal(W.tamanhoEmWav(6), 44 + 6 * 16000 * 2);
+  assert.equal(W.tamanhoEmWav(-1), 44);
+  assert.equal(W.tamanhoEmWav(NaN), 44);
+  assert.equal(W.tamanhoEmWav(1e9), 44 + (W.MAX_SEGUNDOS_AUDIO + 1) * 16000 * 2);
+  assert.deepEqual(ids(W.audiosParaMandar(historico, { maxBytes: 19_700_000 })), ['04', '03', '01', '02'], 'em Opus, os quatro cabem');
+  const emWav = W.audiosParaMandar(historico, { emWav: true, maxBytes: 19_700_000 });
+  assert.deepEqual(ids(emWav), ['04', '03'], 'o de 600 s em WAV (19,2 MB) deixa espaço só para o mais novo');
+  assert.deepEqual(emWav.map((x) => x.tamanho), [W.tamanhoEmWav(10), W.tamanhoEmWav(600)]);
+  assert.deepEqual(ids(W.audiosParaMandar(historico, { emWav: true })), ['04', '03', '01', '02'], 'no teto de sempre (20 MB), cabem');
+  assert.deepEqual(W.audiosParaMandar([{ role: 'user', parts: [ref(6, 777, 10, 'audio/wav')] }], { emWav: true }).map((x) => x.tamanho), [777], 'o que já é WAV conta pelo dele');
+
+  // o pedido: o rótulo e o som (OGG ou WAV); o que não veio vai só pelo rótulo; a referência nunca vai ao Google
+  const dados = Buffer.from('som de mentira').toString('base64');
+  const audios = new Map([[id(4), { mimeType: 'audio/ogg', data: dados }], [id(1), { mimeType: 'audio/mpeg', data: dados }], [id(2), { mimeType: 'audio/wav', data: 'não é base64!' }], [id(3), { mimeType: 'audio/wav', data: dados }]]);
+  const corpo = W.montarPedido({ historico, audios });
+  assert.deepEqual(corpo.contents[3].parts.slice(0, 4), [{ text: '[áudio que a pessoa mandou: "a4.ogg", 0:10]' }, { inlineData: { mimeType: 'audio/ogg', data: dados } }, { text: '[áudio que a pessoa mandou: "a4.ogg", 0:10]' }, { inlineData: { mimeType: 'audio/ogg', data: dados } }]);
+  assert.match(corpo.contents[3].parts[4].text, /^\[foto que a pessoa mandou: "f\.jpg" \(a imagem não foi junto/, 'a foto sem bytes, só o nome');
+  assert.deepEqual(corpo.contents[2].parts, [{ text: '[áudio que a pessoa mandou: "a3.ogg", 10:00]' }, { inlineData: { mimeType: 'audio/wav', data: dados } }, { text: 'um grande' }]);
+  assert.match(corpo.contents[0].parts[0].text, /^\[áudio que a pessoa mandou: "a1\.ogg", 0:10 \(o som não foi junto/, 'MP3 não vai como está');
+  assert.match(corpo.contents[0].parts[1].text, /^\[áudio que a pessoa mandou: "a2\.ogg", 0:10 \(o som não foi junto/, 'base64 estragado não vai');
+  assert.deepEqual(corpo.contents[1], { role: 'model', parts: [{ text: 'ouvi' }] }, 'o "áudio" do modelo não vai');
+  assert.ok(!JSON.stringify(corpo).includes('"audio"'), 'a referência guardada nunca vai ao Google');
+  assert.ok(W.montarPedido({ historico }).contents.every((m) => m.parts.every((p) => !p.inlineData)), 'sem `audios`, só os nomes');
+  assert.doesNotThrow(() => W.montarPedido({ historico, audios: { get: 1 } }));
+});
+
+test('o OGG Opus da versão web (v0.102.0): o TOC de cada pacote, o pre-skip do codificador, as páginas (CRC, granule, começo e fim) e o WAV de 16 bits', () => {
+  // as amostras (a 48 kHz) de um pacote, pelo TOC: SILK (10, 20, 40, 60 ms), híbrido (10, 20) e CELT (2,5 a 20)
+  const toc = (config, codigo, ...resto) => Uint8Array.from([(config << 3) | codigo, ...resto]);
+  const casos = [[0, 480], [1, 960], [2, 1920], [3, 2880], [9, 960], [11, 2880], [12, 480], [13, 960], [15, 960], [16, 120], [17, 240], [18, 480], [19, 960], [31, 960]];
+  for (const [config, n] of casos) {
+    assert.equal(W.amostrasDoPacoteOpus(toc(config, 0, 1, 2)), n, `config ${config}`);
+    assert.equal(W.amostrasDoPacoteOpus(toc(config, 1, 1, 2)), Math.min(2 * n, 5760) === 2 * n ? 2 * n : 0, `config ${config}, dois quadros`);
+  }
+  assert.equal(W.amostrasDoPacoteOpus(toc(19, 3, 6)), 5760, 'código 3: seis quadros de 20 ms (120 ms, o máximo)');
+  assert.equal(W.amostrasDoPacoteOpus(toc(19, 3, 7)), 0, '140 ms não vale');
+  assert.equal(W.amostrasDoPacoteOpus(toc(19, 3, 0)), 0, 'nenhum quadro');
+  assert.equal(W.amostrasDoPacoteOpus(toc(19, 3)), 0, 'sem a contagem');
+  assert.equal(W.amostrasDoPacoteOpus(toc(3, 2, 9)), 5760, 'dois quadros de 60 ms');
+  for (const nada of [new Uint8Array(0), null, 'x', {}, [0x48], { 0: 0x48, length: 1 }]) assert.equal(W.amostrasDoPacoteOpus(nada), 0, JSON.stringify(nada));
+
+  // o pre-skip do OpusHead que o codificador dá (Uint8Array, ArrayBuffer ou uma vista)
+  const cabeca = Buffer.alloc(19);
+  cabeca.write('OpusHead', 0, 'latin1');
+  cabeca[8] = 1; cabeca[9] = 1; cabeca.writeUInt16LE(104, 10); cabeca.writeUInt32LE(16000, 12);
+  assert.equal(W.preSkipDoCabecalho(new Uint8Array(cabeca)), 104);
+  assert.equal(W.preSkipDoCabecalho(cabeca.buffer.slice(cabeca.byteOffset, cabeca.byteOffset + 19)), 104);
+  assert.equal(W.preSkipDoCabecalho(new DataView(cabeca.buffer, cabeca.byteOffset, 19)), 104);
+  const outra = Buffer.from(cabeca); outra[8] = 0x10;
+  assert.equal(W.preSkipDoCabecalho(outra), null, 'versão 1.x');
+  assert.equal(W.preSkipDoCabecalho(Buffer.from('OpusTags1234567890123')), null);
+  assert.equal(W.preSkipDoCabecalho(cabeca.subarray(0, 18)), null);
+  assert.equal(W.preSkipDoCabecalho(null), null);
+
+  // o arquivo: o OpusHead sozinho na primeira página (começo), o OpusTags sem comentário na segunda, no máximo 50
+  // pacotes por página, o granule somando as amostras e o da última cortando o que o codificador pôs a mais (fim)
+  const pacotes = [];
+  for (let i = 0; i < 120; i++) pacotes.push(Uint8Array.from([(9 << 3) | 0, ...Array.from({ length: i === 7 ? 600 : i === 8 ? 255 : 30 + (i % 5) }, (_, k) => (i * 31 + k) & 0xff)]));
+  const ogg = Buffer.from(W.oggOpus({ pacotes, preSkip: 104, amostras48: 120 * 960 - 104 - 500, serie: 0xdeadbeef }));
+  const { paginas, pacotes: lidos } = lerOgg(ogg);
+  assert.deepEqual(paginas.map((p) => p.tipo), [0x02, 0, 0, 0, 0x04]);
+  assert.deepEqual(paginas.map((p) => p.seq), [0, 1, 2, 3, 4]);
+  assert.ok(paginas.every((p) => p.serie === 0xdeadbeef && p.crc === p.crcCalculado), 'o CRC de cada página');
+  assert.deepEqual(paginas.map((p) => p.pacotes.length), [1, 1, 50, 50, 20]);
+  assert.deepEqual(paginas.map((p) => p.granulo), [0, 0, 50 * 960, 100 * 960, 120 * 960 - 500], 'o fim corta 500 amostras');
+  const head = lidos[0];
+  assert.deepEqual([head.toString('latin1', 0, 8), head[8], head[9], head.readUInt16LE(10), head.readUInt32LE(12), head.readInt16LE(16), head[18], head.length], ['OpusHead', 1, 1, 104, 16000, 0, 0, 19]);
+  const tags = lidos[1];
+  assert.equal(tags.toString('latin1', 0, 8), 'OpusTags');
+  assert.equal(tags.toString('latin1', 12, 12 + tags.readUInt32LE(8)), 'gemini-code');
+  assert.equal(tags.readUInt32LE(12 + tags.readUInt32LE(8)), 0, 'nenhum comentário');
+  assert.deepEqual(lidos.slice(2).map((p) => Buffer.from(p).toString('hex')), pacotes.map((p) => Buffer.from(p).toString('hex')), 'os pacotes voltam iguais (também o de 600 e o de 255 bytes)');
+  // a última página nunca diz um fim antes da anterior; sem amostras48, vale a soma
+  assert.equal(lerOgg(Buffer.from(W.oggOpus({ pacotes: pacotes.slice(0, 60), preSkip: 104, amostras48: 10 }))).paginas.at(-1).granulo, 50 * 960);
+  assert.equal(lerOgg(Buffer.from(W.oggOpus({ pacotes: pacotes.slice(0, 3) }))).paginas.at(-1).granulo, 3 * 960);
+  assert.throws(() => W.oggOpus({ pacotes: [] }), /sem som/);
+  assert.throws(() => W.oggOpus({ pacotes: [new Uint8Array(255 * 256)] }), /grande demais/);
+
+  // o WAV: o cabeçalho de 44 bytes, 16 bits com o limite de -1 a 1, o NaN vira silêncio
+  const wav = Buffer.from(W.wavPcm16(Float32Array.from([0, 0.5, -0.5, 1, -1, 2, -2, NaN]), 16000));
+  assert.deepEqual([wav.toString('latin1', 0, 4), wav.readUInt32LE(4), wav.toString('latin1', 8, 16), wav.readUInt32LE(16), wav.readUInt16LE(20), wav.readUInt16LE(22), wav.readUInt32LE(24), wav.readUInt32LE(28), wav.readUInt16LE(32), wav.readUInt16LE(34), wav.toString('latin1', 36, 40), wav.readUInt32LE(40)],
+    ['RIFF', 36 + 16, 'WAVEfmt ', 16, 1, 1, 16000, 32000, 2, 16, 'data', 16]);
+  assert.deepEqual(Array.from({ length: 8 }, (_, i) => wav.readInt16LE(44 + i * 2)), [0, 16384, -16384, 32767, -32768, 32767, -32768, 0]);
+  assert.equal(W.wavPcm16(null).length, 44);
+});
+
+test('o OGG Opus da versão web (v0.102.0) é lido pelo ffmpeg como o original: o mesmo CRC das páginas dele, os mesmos pacotes e o mesmo som, cortado no mesmo lugar', { skip: !FFMPEG && !EXIGIR_MIDIA && 'sem ffmpeg' }, () => {
+  assert.ok(FFMPEG, 'ffmpeg não encontrado (GEMINI_CODE_EXIGIR_MIDIA=1)');
+  const { execFileSync } = require('child_process');
+  const dir = fs.mkdtempSync(path.join(HOME, 'ogg-'));
+  const ff = (...a) => execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...a], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+  const original = path.join(dir, 'original.ogg');
+  ff('-f', 'lavfi', '-i', 'sine=frequency=440:duration=1.3:sample_rate=48000', '-ac', '1', '-c:a', 'opus', '-strict', '-2', '-b:a', '32k', original);
+  const bytes = fs.readFileSync(original);
+  const lido = lerOgg(bytes);
+  // o nosso CRC é o mesmo que o ffmpeg grava (o de cada página dele)
+  assert.ok(lido.paginas.every((p) => p.crc === p.crcCalculado), 'o CRC do ffmpeg confere com o nosso');
+  const preSkip = W.preSkipDoCabecalho(lido.pacotes[0]);
+  assert.ok(preSkip > 0, `pre-skip ${preSkip}`);
+  const fim = lido.paginas.at(-1).granulo;
+  const nosso = path.join(dir, 'nosso.ogg');
+  fs.writeFileSync(nosso, W.oggOpus({ pacotes: lido.pacotes.slice(2).map((p) => new Uint8Array(p)), preSkip, taxaDeEntrada: 48000, amostras48: fim - preSkip, serie: 7 }));
+  const som = (arq) => ff('-i', arq, '-f', 's16le', '-ac', '1', '-ar', '48000', '-');
+  const a = som(original);
+  const b = som(nosso);
+  assert.ok(a.length > 0);
+  assert.equal(b.length, a.length, 'o mesmo comprimento (o fim cortado no mesmo lugar)');
+  assert.ok(a.equals(b), 'o mesmo som');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('os vídeos do chat (v0.102.0): o nome, a referência conferida, o rótulo (os quadros com o tempo e o som), os mais novos no pedido e os quadros só na fala da pessoa', () => {
+  // o nome: limpo como o da foto, com a extensão do formato do arquivo
+  assert.equal(W.nomeDoVideo('Férias 2026.MOV', 'video/quicktime'), 'Férias 2026.mov');
+  assert.equal(W.nomeDoVideo('../../segredo\u202emp4.exe', 'video/webm'), 'segredo mp4.webm');
+  assert.equal(W.nomeDoVideo('', 'video/webm'), 'video.webm');
+  assert.equal(W.nomeDoVideo('x', '__proto__'), 'x.mp4');
+  assert.equal(W.nomeDoVideo({ toString() { return 'x'; } }, 'video/mp4'), 'video.mp4');
+  // o tempo de um quadro: com o décimo no primeiro minuto, m:ss depois
+  for (const [t, txt] of [[0.5, '0,5 s'], [12, '12,0 s'], [65, '1:05'], [-1, '0,0 s'], [NaN, '0,0 s'], ['3', '0,0 s'], [{ valueOf: 1 }, '0,0 s']]) {
+    assert.equal(W.tempoDoQuadro(t), txt, String(t));
+  }
+  // a referência guardada: só os campos conhecidos, conferidos; sem som, o motivo (um conhecido, ou "mudo")
+  const vid = (n) => `video_${String(n).padStart(16, '0')}`;
+  assert.deepEqual(W.videoDaParte({ video: {
+    id: vid(1), nome: 'v.webm', tamanho: 5000, original: 900000, tipo: 'video/webm', segundos: 12.04, largura: 1280, altura: 720, quadros: 12,
+    som: { tipo: 'audio/ogg', tamanho: 3000, segundos: 12, extra: 1 }, semSom: 'mudo', extra: 1,
+  } }), { id: vid(1), nome: 'v.webm', tamanho: 5000, original: 900000, tipo: 'video/webm', segundos: 12, largura: 1280, altura: 720, quadros: 12, som: { tipo: 'audio/ogg', tamanho: 3000, segundos: 12 }, semSom: '' });
+  assert.deepEqual(W.videoDaParte({ video: {
+    id: vid(2), nome: { toString: 1 }, tamanho: -1, original: 1.5, tipo: '__proto__', segundos: 9e9, largura: '1280', altura: 1e9, quadros: 99,
+    som: { tipo: 'audio/mpeg', tamanho: 1, segundos: 1 }, semSom: '__proto__',
+  } }), { id: vid(2), nome: 'video.mp4', tamanho: 0, original: 0, tipo: 'video/mp4', segundos: W.MAX_SEGUNDOS_VIDEO, largura: 0, altura: 100000, quadros: W.MAX_QUADROS, som: null, semSom: 'mudo' });
+  assert.equal(W.videoDaParte({ video: { id: vid(3), semSom: 'silencio' } }).semSom, 'silencio');
+  assert.equal(W.videoDaParte({ video: { id: vid(3), semSom: 'constructor' } }).semSom, 'mudo');
+  for (const ruim of [{ video: { id: 'video_0123456789abcdeg' } }, { video: { id: 'audio_0123456789abcdef' } }, { video: vid(1) }, { foto: { id: vid(1) } }, null, 'video']) {
+    assert.equal(W.videoDaParte(ruim), null, JSON.stringify(ruim));
+  }
+
+  // o rótulo: o nome, a duração, quantos quadros (de quanto em quanto tempo) e o som, ou por que o som não foi
+  assert.equal(W.rotuloDoVideo({ nome: 'v.webm', segundos: 12, som: { segundos: 12 }, semSom: '' }, { quadros: 12, som: true }),
+    '[vídeo que a pessoa mandou: "v.webm", 0:12 (vão 12 quadros, um a cada 1,0 s, cada um com o tempo dele; e o som). Você não vê o vídeo inteiro: só estes quadros e o som]');
+  assert.equal(W.rotuloDoVideo({ nome: 'x.mp4', segundos: 0.4, som: null, semSom: 'mudo' }, { quadros: 1, som: false }),
+    '[vídeo que a pessoa mandou: "x.mp4", 0:01 (vai 1 quadro, com o tempo dele; sem som: o vídeo não tem som, ou o navegador não conseguiu abrir o som dele). Você não vê o vídeo inteiro: só este quadro]');
+  assert.equal(W.rotuloDoVideo({ nome: 'aula.mp4', segundos: 754, som: { segundos: 600 }, semSom: '' }, { quadros: 32, som: true }),
+    '[vídeo que a pessoa mandou: "aula.mp4", 12:34 (vão 32 quadros, um a cada 24 s, cada um com o tempo dele; e o som dos primeiros 10:00). Você não vê o vídeo inteiro: só estes quadros e o som]');
+  assert.match(W.rotuloDoVideo({ nome: 'filme.mp4', segundos: 7200, som: null, semSom: 'longo' }, { quadros: 32, som: false }), /um a cada 3 min 45 s, .+; sem som: o som vai só nos vídeos de até 15 minutos\)\. .+só estes quadros\]$/);
+  for (const motivo of ['mudo', 'silencio', 'grande', 'longo']) {
+    assert.ok(W.rotuloDoVideo({ nome: 'x.mp4', segundos: 5, som: null, semSom: motivo }, { quadros: 5, som: false }).includes(W.SEM_SOM[motivo]), motivo);
+  }
+  assert.match(W.rotuloDoVideo({ nome: 'x.mp4', segundos: 65, som: null, semSom: 'grande' }, null), /^\[vídeo que a pessoa mandou: "x\.mp4", 1:05 \(os quadros e o som não foram junto desta vez: .+peça para a pessoa mandar de novo\)\]$/);
+
+  // os mais novos primeiro, até o teto de vídeos e de bytes; o mesmo uma vez; o do modelo não conta
+  const refV = (n, tamanho = 1000, som = { tipo: 'audio/ogg', tamanho: 400, segundos: 10 }) => ({ video: { id: vid(n), nome: `v${n}.webm`, tamanho, original: 9e6, tipo: 'video/webm', segundos: 10, largura: 640, altura: 360, quadros: 10, som, semSom: som ? '' : 'mudo' } });
+  const historico = [
+    { role: 'user', parts: [refV(1), refV(2), { text: 'os dois primeiros' }] },
+    { role: 'model', parts: [refV(9), { text: 'vi' }] },
+    { role: 'user', parts: [refV(3, 20_000_000, { tipo: 'audio/ogg', tamanho: 2_400_000, segundos: 600 }), { text: 'um grande' }] },
+    { role: 'user', parts: [refV(4), refV(4), { text: 'o último' }] },
+  ];
+  const ids = (l) => l.map((x) => x.id.slice(-2));
+  assert.deepEqual(ids(W.videosParaMandar(historico)), ['04', '03', '01']);
+  assert.deepEqual(ids(W.videosParaMandar(historico, { max: 2 })), ['04', '03']);
+  assert.deepEqual(ids(W.videosParaMandar(historico, { max: 9, maxBytes: 10_000_000 })), ['04', '01', '02']);
+  assert.deepEqual(ids(W.videosParaMandar([{ role: 'user', parts: [refV(5, W.MAX_PACOTE + 1)] }])), []);
+  assert.deepEqual(W.videosParaMandar('nada'), []);
+  // em WAV (o Google recusou o Opus), o som de cada um conta pelo tamanho que terá em WAV
+  const emWav = W.videosParaMandar(historico, { emWav: true, max: 9 });
+  assert.deepEqual(emWav.map((x) => x.tamanho), [1000 - 400 + W.tamanhoEmWav(10), 1000 - 400 + W.tamanhoEmWav(10), 1000 - 400 + W.tamanhoEmWav(10)]);
+  assert.deepEqual(ids(emWav), ['04', '01', '02'], 'o de 10 minutos em WAV (37 MB) não cabe mais');
+  assert.deepEqual(W.videosParaMandar([{ role: 'user', parts: [refV(6, 777, null)] }], { emWav: true }).map((x) => x.tamanho), [777], 'sem som, conta pelo dele');
+
+  // o pedido: o rótulo, cada quadro com o tempo dele, e o som; o que não confere vai só pelo rótulo; a referência nunca vai
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+  const ogg = Buffer.from('som de mentira').toString('base64');
+  const videos = new Map([
+    [vid(4), { quadros: [{ t: 0.5, mimeType: 'image/jpeg', data: jpeg }, { t: 75, mimeType: 'image/jpeg', data: jpeg }], som: { mimeType: 'audio/ogg', data: ogg } }],
+    [vid(1), { quadros: [{ t: 1, mimeType: 'image/png', data: jpeg }], som: null }],
+    [vid(2), { quadros: [{ t: 1, mimeType: 'image/jpeg', data: jpeg }], som: { mimeType: 'audio/mpeg', data: ogg } }],
+    [vid(3), { quadros: [{ t: 2, mimeType: 'image/jpeg', data: jpeg }], som: null }],
+  ]);
+  const corpo = W.montarPedido({ historico, videos });
+  const rotulo4 = W.rotuloDoVideo(W.videoDaParte(refV(4)), { quadros: 2, som: true });
+  const partes4 = [
+    { text: rotulo4 },
+    { text: '[quadro em 0,5 s]' }, { inlineData: { mimeType: 'image/jpeg', data: jpeg } },
+    { text: '[quadro em 1:15]' }, { inlineData: { mimeType: 'image/jpeg', data: jpeg } },
+    { text: '[o som do vídeo "v4.webm"]' }, { inlineData: { mimeType: 'audio/ogg', data: ogg } },
+  ];
+  assert.deepEqual(corpo.contents[3].parts, [...partes4, ...partes4, { text: 'o último' }]);
+  assert.deepEqual(corpo.contents[2].parts.slice(1, 3), [{ text: '[quadro em 2,0 s]' }, { inlineData: { mimeType: 'image/jpeg', data: jpeg } }]);
+  assert.match(corpo.contents[2].parts[0].text, /^\[vídeo que a pessoa mandou: "v3\.webm", 0:10 \(vai 1 quadro, com o tempo dele; sem som/, 'sem o som no pacote, o rótulo diz');
+  assert.match(corpo.contents[0].parts[0].text, /^\[vídeo que a pessoa mandou: "v1\.webm", 0:10 \(os quadros e o som não foram junto/, 'um quadro que não é JPEG não vai');
+  assert.match(corpo.contents[0].parts[1].text, /^\[vídeo que a pessoa mandou: "v2\.webm", 0:10 \(os quadros e o som não foram junto/, 'um som em MP3 não vai');
+  assert.deepEqual(corpo.contents[1], { role: 'model', parts: [{ text: 'vi' }] }, 'o "vídeo" do modelo não vai');
+  assert.ok(!JSON.stringify(corpo).includes('"video"'), 'a referência guardada nunca vai ao Google');
+  assert.ok(W.montarPedido({ historico }).contents.every((m) => m.parts.every((p) => !p.inlineData)), 'sem `videos`, só os nomes');
+  const demais = new Map([[vid(4), { quadros: Array.from({ length: W.MAX_QUADROS + 1 }, () => ({ t: 1, mimeType: 'image/jpeg', data: jpeg })), som: null }]]);
+  assert.ok(W.montarPedido({ historico, videos: demais }).contents[3].parts.every((p) => !p.inlineData), 'mais de 32 quadros: nenhum vai');
+  assert.doesNotThrow(() => W.montarPedido({ historico, videos: { get: 1 } }));
+  assert.doesNotThrow(() => W.montarPedido({ historico, videos: new Map([[vid(4), { quadros: 'x', som: 7 }]]) }));
+});
+
+test('o pacote do vídeo (v0.102.0): os quadros e o som juntos, lidos de volta iguais; mexido, cortado ou estranho não abre (e nunca derruba)', () => {
+  const jpeg = (n, tamanho = 50) => { const b = new Uint8Array(tamanho); b.set([0xff, 0xd8, 0xff, 0xe0].slice(0, tamanho)); if (tamanho > 4) b[tamanho - 1] = n; return b; };
+  const som = W.wavPcm16(new Float32Array(1600).map((_, i) => Math.sin(i / 3) * 0.5), 16000);
+  const quadros = [{ t: 0.5, bytes: jpeg(1) }, { t: 1.5, bytes: jpeg(2, 80) }, { t: 2.555, bytes: jpeg(3, 3) }];
+  const pacote = W.pacoteDoVideo({ quadros, som: { tipo: 'audio/wav', bytes: som } });
+  assert.equal(String.fromCharCode(...pacote.subarray(0, 4)), 'GCV1');
+  const lido = W.lerPacoteDoVideo(pacote);
+  assert.deepEqual(lido.quadros.map((q) => q.t), [0.5, 1.5, 2.56], 'o tempo com dois decimais');
+  assert.deepEqual(lido.quadros.map((q) => Buffer.from(q.bytes)), quadros.map((q) => Buffer.from(q.bytes)));
+  assert.equal(lido.som.tipo, 'audio/wav');
+  assert.deepEqual(Buffer.from(lido.som.bytes), Buffer.from(som));
+  const semSom = W.lerPacoteDoVideo(W.pacoteDoVideo({ quadros: [{ t: 0, bytes: jpeg(9) }] }));
+  assert.equal(semSom.som, null);
+  assert.equal(semSom.quadros.length, 1);
+  // o Ogg de verdade (o da versão web) também
+  const pacotesOpus = Array.from({ length: 5 }, () => Uint8Array.from([0x08, 1, 2, 3]));
+  const oggDeVerdade = W.oggOpus({ pacotes: pacotesOpus, preSkip: 104, amostras48: 5 * 480, serie: 7 });
+  assert.equal(W.lerPacoteDoVideo(W.pacoteDoVideo({ quadros, som: { tipo: 'audio/ogg', bytes: oggDeVerdade } })).som.tipo, 'audio/ogg');
+
+  // o que não vira pacote: sem quadros, demais, um quadro que não é JPEG ou grande demais, o som de outro formato
+  for (const [ruim, por] of [
+    [{ quadros: [] }, 'sem quadros'],
+    [{ quadros: Array.from({ length: W.MAX_QUADROS + 1 }, () => ({ t: 0, bytes: jpeg(1) })) }, '33 quadros'],
+    [{ quadros: [{ t: 0, bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47]) }] }, 'PNG'],
+    [{ quadros: [{ t: 0, bytes: jpeg(1, W.MAX_QUADRO + 1) }] }, 'quadro grande'],
+    [{ quadros: [{ t: 0, bytes: [0xff, 0xd8, 0xff] }] }, 'não é Uint8Array'],
+    [{ quadros: [{ t: 0, bytes: jpeg(1) }], som: { tipo: 'audio/mpeg', bytes: som } }, 'MP3'],
+    [{ quadros: [{ t: 0, bytes: jpeg(1) }], som: { tipo: 'audio/wav', bytes: new Uint8Array(0) } }, 'som vazio'],
+    [undefined, 'nada'],
+  ]) assert.throws(() => W.pacoteDoVideo(ruim), Error, por);
+
+  // o que não abre: outra marca, o cabeçalho maior que o pacote, um JSON estranho, bytes a mais ou a menos, o som que não
+  // é o do cabeçalho, um quadro que não é JPEG
+  const comCabecalho = (cab, ...partes) => {
+    const c = Buffer.from(JSON.stringify(cab));
+    const h = Buffer.alloc(4);
+    h.writeUInt32LE(c.length);
+    return new Uint8Array(Buffer.concat([Buffer.from('GCV1'), h, c, ...partes.map((p) => Buffer.from(p))]));
+  };
+  const um = jpeg(5);
+  assert.ok(W.lerPacoteDoVideo(comCabecalho({ quadros: [{ t: 1, n: um.length }], som: null }, um)), 'o feito à mão, certo, abre');
+  for (const [ruim, por] of [
+    [Uint8Array.from([...Buffer.from('GCV2'), ...pacote.subarray(4)]), 'outra marca'],
+    [pacote.subarray(0, pacote.length - 1), 'cortado'],
+    [Uint8Array.from([...pacote, 0]), 'um byte a mais'],
+    [comCabecalho({ quadros: [{ t: 1, n: um.length }], som: { tipo: 'audio/ogg', n: som.length } }, um, som), 'o som diz OGG e é WAV'],
+    [comCabecalho({ quadros: [{ t: 1, n: 3 }] }, Uint8Array.from([0x89, 0x50, 0x4e])), 'quadro PNG'],
+    [comCabecalho({ quadros: [{ t: -1, n: um.length }] }, um), 'tempo negativo'],
+    [comCabecalho({ quadros: [{ t: 1, n: -um.length }] }, um), 'tamanho negativo'],
+    [comCabecalho({ quadros: [{ t: 1, n: 1.5 }] }, um), 'tamanho quebrado'],
+    [comCabecalho({ quadros: [] }), 'sem quadros'],
+    [comCabecalho({ quadros: Array.from({ length: 33 }, () => ({ t: 0, n: um.length })) }, ...Array.from({ length: 33 }, () => um)), '33 quadros'],
+    [comCabecalho([1, 2]), 'lista'],
+    [comCabecalho({ quadros: { 0: { t: 1, n: um.length }, length: 1 } }, um), 'parece lista'],
+    [comCabecalho({ quadros: [{ t: 1, n: um.length }], som: 'audio/wav' }, um), 'som em texto'],
+    [new Uint8Array([71, 67, 86, 49, 255, 255, 255, 255]), 'cabeçalho de 4 GB'],
+    [Uint8Array.from([...Buffer.from('GCV1'), 3, 0, 0, 0, 0xff, 0xfe, 0xfd]), 'cabeçalho que não é UTF-8'],
+    [new Uint8Array(4), 'curto'],
+    ['GCV1', 'texto'],
+    [Array.from(pacote), 'lista de números'],
+  ]) assert.equal(W.lerPacoteDoVideo(ruim), null, por);
+
+  // milhares de pacotes mexidos (um byte trocado, cortados, emendados): sempre null ou um pacote conferido, nunca um erro
+  let semente = 12345;
+  const aleatorio = (n) => { semente = (semente * 1103515245 + 12345) & 0x7fffffff; return semente % n; };
+  for (let i = 0; i < 4000; i++) {
+    const b = Uint8Array.from(pacote);
+    const voltas = 1 + aleatorio(4);
+    for (let k = 0; k < voltas; k++) b[aleatorio(b.length)] = aleatorio(256);
+    const x = i % 3 === 0 ? b.subarray(0, aleatorio(b.length)) : i % 3 === 1 ? b : Uint8Array.from([...b, ...b.subarray(0, aleatorio(64))]);
+    let r;
+    assert.doesNotThrow(() => { r = W.lerPacoteDoVideo(x); });
+    if (r) {
+      assert.ok(r.quadros.length >= 1 && r.quadros.length <= W.MAX_QUADROS);
+      for (const q of r.quadros) assert.ok(q.bytes[0] === 0xff && q.bytes[1] === 0xd8 && q.bytes[2] === 0xff);
+      if (r.som) assert.equal(W.formatoDoArquivo(r.som.bytes).tipo, r.som.tipo);
+    }
+  }
+});
+
 test('os modelos de imagem da chave (v0.96.0): para a foto escolher o Nano Banana 3 (ou o melhor que a chave tem), sem entrar na lista do chat', () => {
   const e = W.escolherModelos([
     modelo('gemini-3.6-flash'), modelo('gemini-3.6-pro'), modelo('gemini-nano-banana-3'), modelo('gemini-3-pro-image-preview'),
@@ -314,7 +666,9 @@ test('os erros: o passageiro repete (com a espera pedida, até 60 s); "limit: 0"
   const ESC = String.fromCodePoint(27);
   const RLO = String.fromCodePoint(0x202e);
   // v0.83.0: o motivo vem do núcleo comum (tests/geminiErros.test.js); aqui, o que a versão web faz com ele
-  assert.deepEqual(W.classificarErro({ status: 503, corpo: { error: { message: 'overloaded' } } }), { repetir: true, esperaMs: 0, tipo: 'ocupado', mensagem: 'o Gemini está ocupado agora (é do Google, não da sua chave)' });
+  assert.deepEqual(W.classificarErro({ status: 503, corpo: { error: { message: 'overloaded' } } }), { repetir: true, esperaMs: 0, tipo: 'ocupado', mensagem: 'o Gemini está ocupado agora (é do Google, não da sua chave)', status: 503 });
+  // v0.102.0: o HTTP vai junto (um 400 num pedido com som em Opus vai de novo em WAV)
+  assert.equal(W.classificarErro({ status: 400, corpo: { error: { code: 400, message: 'Request contains an invalid argument.', status: 'INVALID_ARGUMENT' } } }).status, 400);
   const espera = W.classificarErro({ status: 429, corpo: { error: { message: 'Quota exceeded', details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '12.4s' }] } } });
   assert.deepEqual([espera.repetir, espera.esperaMs], [true, 14000]);
   assert.equal(W.classificarErro({ status: 429, corpo: { error: { message: 'x' } }, retryAfter: '30' }).esperaMs, 31000);

@@ -84,9 +84,9 @@ qualquer PC/Linux com Node.js.
   Veja `docs/TELEFONE.md`.
 - **Versão web** (v0.73.0): `gemini-code webapp` é o gemini-code para qualquer navegador, sem Termux: a conversa com
   o Gemini (com o modo Ultra) e o criador de sites, com a chave de quem usa, que depois de guardada não aparece mais.
-  Desde a v0.88.0 é o próprio site do celular (estudo, xadrez, música, treino, design, modo voz, o bichinho) e, desde
-  a v0.101.0, também a Bíblia, as fotos no chat e mudar uma foto com IA. `gemini-code webapp exportar PASTA` deixa
-  pronto para publicar. Veja `docs/WEB.md`.
+  Desde a v0.88.0 é o próprio site do celular (estudo, xadrez, música, treino, design, modo voz, o bichinho); desde
+  a v0.101.0, também a Bíblia, as fotos no chat e mudar uma foto com IA; e desde a v0.102.0, os áudios e os vídeos no
+  chat. `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
 - **Painel local Gemini Cyber**: `npm run cyber:web` (ou `npm run web`) inicia o painel defensivo em `http://127.0.0.1:4177`. Valida Host/Origin no loopback, limita corpos HTTP, registra fontes HTTPS append-only, detecta alterações na trilha SHA-256, permite exportar dossiês JSON e mantém revisão humana; não faz varredura invasiva nem executa ataques. Veja `docs/GEMINI_CYBER.md`.
 - **Gerenciador USB**: `npm run usb:check` verifica os requisitos; `npm run usb:doctor` faz diagnóstico somente leitura; `npm run usb:manager -- status` mostra módulos e permissões; `npm run usb:content -- list` lista conteúdos GGUF opcionais; `npm run usb:device-check` mostra informações do dispositivo sem alterar configurações. Gravação e criação de API exigem permissões separadas e confirmação.
 - **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
@@ -121,6 +121,21 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## Áudios e vídeos no chat do navegador — v0.102.0
+
+No site da Vercel (ou em `gemini-code webapp`), sem Termux:
+
+- **Áudios:** pelo clipe, colando ou arrastando (MP3, M4A, OGG, WAV, FLAC). A IA ouve cada um, com o nome e a duração,
+  para transcrever, resumir ou responder. O navegador refaz o som em Opus antes de ele sair do aparelho, então o título,
+  o artista e o resto das etiquetas do arquivo ficam para trás. Até 10 minutos por áudio.
+- **Vídeos:** MP4, WebM e MOV. A IA vê um quadro por segundo (até 32), cada um com o tempo dele, e ouve o som. Os
+  quadros são desenhados de novo, sem o lugar da gravação; o vídeo original não sai do aparelho e toca na conversa.
+- **Se o Google recusar o som em Opus,** o pedido vai de novo em WAV, sozinho. O Opus com a API do Gemini ainda não foi
+  testado de verdade (a documentação fala em "OGG Vorbis").
+- **Ainda só no gemini-code do celular:** editar, cortar e legendar vídeo e áudio, além de "Meu dia", Automações,
+  Chaves, Plugins e as outras IAs.
+- Detalhes: `CHANGELOG.md` e `docs/WEB.md`.
 
 ## A Bíblia, as fotos no chat e mudar uma foto com IA no navegador — v0.101.0
 

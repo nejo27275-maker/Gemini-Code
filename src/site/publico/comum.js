@@ -630,8 +630,9 @@
   // v0.51.0: foto, vídeo e áudio na conversa. O arquivo vem da API (com a chave), vira um blob local e só então entra
   // na página (img/video/audio com blob:); o nome entra como texto. Nada de endereço de fora.
   // ---------------------------------------------------------------------------
-  // o mesmo do servidor; v0.101.0: na versão web, só fotos, até 50 MB (o mesmo de web-api.js: a foto que fica é bem menor)
-  const MAX_ENVIO = WEB ? 50 * 1024 * 1024 : 1024 * 1024 * 1024;
+  // o mesmo do servidor. Na versão web (v0.101.0, v0.102.0), web-api.js confere o teto de cada tipo (a foto até 50 MB, o
+  // áudio até 120 MB, o vídeo até 1 GB): o que fica é bem menor (a foto redesenhada, o som refeito, os quadros do vídeo)
+  const MAX_ENVIO = 1024 * 1024 * 1024;
   const MAX_PREVIA_AUTO = 150 * 1024 * 1024; // maior que isso, a prévia só carrega se a pessoa pedir
   /** Tipos que o servidor aceita; sem tipo (alguns celulares), pela extensão. */
   const TIPOS = {
@@ -664,13 +665,12 @@
    */
   function enviarArquivo(token, arquivo, tipo, { aoProgresso } = {}) {
     // v0.101.0: na versão web, a foto vai para o "servidor" do próprio navegador (web-api.js), sem rede: ele a desenha de
-    // novo (sem o EXIF) e a guarda na memória da página até a mensagem ir
+    // novo (sem o EXIF) e a guarda na memória da página até a mensagem ir. v0.102.0: o vídeo diz o andamento (os quadros)
     if (WEB) {
       const ctrl = new AbortController();
       const promessa = (async () => {
-        if (aoProgresso) aoProgresso(0.5);
         let r;
-        try { r = await WEB.pedir('/api/enviar', { arquivo, tipo }, { signal: ctrl.signal }); } catch (e) {
+        try { r = await WEB.pedir('/api/enviar', { arquivo, tipo }, { signal: ctrl.signal, ...(aoProgresso ? { aoProgresso } : {}) }); } catch (e) {
           if (ctrl.signal.aborted) throw Object.assign(new Error('cancelado'), { cancelado: true });
           throw e;
         }

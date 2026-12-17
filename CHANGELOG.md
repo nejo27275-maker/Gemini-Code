@@ -1,3 +1,54 @@
+## 0.102.0 — áudios e vídeos no chat da versão web (Vercel)
+
+Continuando "todas as funções do gemini code no Vercel": o chat do navegador agora também ouve áudios e vê vídeos,
+que até a v0.101.1 eram só do celular. Tudo é preparado no próprio navegador, antes de sair do aparelho.
+
+- **Áudios no chat.** Pelo clipe, colando ou arrastando: MP3, M4A, OGG, WAV, FLAC e o WebM só de som (o que o
+  navegador grava). A IA ouve cada um, com o nome e a duração, para transcrever, resumir ou responder sobre ele.
+  - **O navegador refaz o som antes de ele sair do aparelho:** abre o arquivo, junta os canais e codifica de novo em
+    Opus (16 kHz, mono, 32 kbps, num OGG montado aqui). Nada do arquivo original vai junto: o título, o artista, o
+    comentário, a capa e o programa que gravou ficam para trás. Sem o codificador do navegador (o Safari antigo), vai
+    em WAV de 16 kHz.
+  - **Até 10 minutos por áudio** (o arquivo, até 120 MB). Mais longo, a mensagem diz para cortar em partes ou mandar
+    pelo gemini-code do celular.
+  - **Se o Google recusar o Opus,** o mesmo pedido vai de novo, sozinho, com o som em WAV, e os seguintes desta aba já
+    vão em WAV. A documentação da API do Gemini fala em "OGG Vorbis" e não cita o Opus, e esta versão não foi testada
+    contra a API de verdade (a rede de desenvolvimento não alcança o Google): é por isso que a volta em WAV existe. O
+    guardado continua em Opus, que ocupa 8 vezes menos.
+  - **A IA não esquece o áudio:** cada pedido leva de novo os mais novos da conversa (até 6 áudios e 20 MB); os outros
+    vão só pelo nome, com o aviso de que o som não foi desta vez.
+  - **Cifrado neste navegador** (até 100 áudios ou 150 MB; os mais antigos saem). O player toca na sua fala, também
+    depois de recarregar, e apagar a conversa apaga os áudios dela.
+- **Vídeos no chat.** MP4, WebM e MOV (os que o navegador abre). A IA vê o vídeo em quadros, cada um com o tempo dele, e
+  ouve o som.
+  - **Um quadro por segundo, até 32,** tirados do meio de cada trecho igual (num vídeo de 2 horas, um a cada 3 min 45 s)
+    e desenhados de novo em JPEG, com no máximo 768 px: o lugar da gravação e o aparelho ficam para trás.
+  - **O som** sai como o de um áudio (Opus 16 kHz): os primeiros 10 minutos, em vídeos de até 15 minutos e 150 MB.
+    Quando não vai (o vídeo não tem som, é só silêncio, é grande ou longo demais), a bandeja diz "sem som" e a IA sabe
+    o motivo.
+  - **A IA sabe o que recebeu:** o rótulo diz quantos quadros vão e de quanto em quanto tempo, e a instrução pede para
+    não inventar o que acontece entre um quadro e outro.
+  - **O WebM gravado pelo navegador,** que não diz a duração, também: a página descobre a duração antes de tirar os
+    quadros.
+  - **O vídeo original não sai do aparelho:** ele toca na sua fala e fica guardado cifrado neste navegador quando tem
+    até 25 MB. Os maiores tocam até você fechar a página, e a IA continua vendo os quadros e ouvindo o som deles. Até
+    30 vídeos ou 300 MB.
+  - **A bandeja mostra o andamento** ("Preparando… 40%").
+- **Na tela:** o clipe diz "Mandar foto, áudio ou vídeo". Uma conversa que começa só com arquivos ganha o nome como no
+  celular ("Vídeo enviado", "2 áudios enviados", "Fotos, áudios e vídeos enviados").
+- **O Conselho** avalia só a ideia escrita e diz o que tirar ("tire o vídeo", "tire a foto e o áudio").
+- **Continua só no celular:** editar, cortar e legendar vídeo e áudio (o ffmpeg e o Whisper são programas do aparelho),
+  áudio de mais de 10 minutos e o som de vídeo de mais de 15 minutos, além de "Meu dia", Automações, Chaves, Plugins e
+  as outras IAs.
+- **Testes:** no Chromium de verdade, com arquivos feitos pelo ffmpeg:
+  - o som refeito, com a duração e a frequência medidas de volta, sem as etiquetas do original;
+  - os quadros no tempo certo (um vídeo vermelho até os 5 s e verde depois), no tamanho certo e sem EXIF;
+  - o WebM sem duração, o vídeo mudo, o só de silêncio e o MP4;
+  - a recusa do Opus com a volta em WAV, recarregar, exportar e apagar.
+
+  O OGG montado aqui é lido pelo ffmpeg com o mesmo CRC e o mesmo som, e milhares de pacotes de vídeo mexidos nunca
+  derrubam a página.
+
 ## 0.101.1 — ajustes das fotos na versão web
 
 - **O AVIF com a marca genérica:** alguns programas gravam o AVIF com a marca genérica do HEIF (`mif1`) na frente.

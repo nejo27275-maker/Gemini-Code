@@ -132,10 +132,12 @@
    * pedido: a chamada de outra ferramenta (a "biblia" da página da Bíblia, no pedido do chat que declara o
    * criar_imagem) vai como texto, pelo mesmo motivo.
    */
-  function limparHistorico(historico, { ferramentas = true, fotos = null } = {}) {
+  function limparHistorico(historico, { ferramentas = true, fotos = null, audios = null, videos = null } = {}) {
     if (!Array.isArray(historico)) return [];
     const declarada = (f) => ferramentas === true || (Array.isArray(ferramentas) && ferramentas.includes((f.functionCall || f.functionResponse).name));
-    const bytesDaFoto = (id) => (fotos && typeof fotos.get === 'function' ? fotos.get(id) : null);
+    const bytesDe = (mapa, id) => (mapa && typeof mapa.get === 'function' ? mapa.get(id) : null);
+    const confere = (x, tipoOk, max) => objetoSimples(x) && typeof x.mimeType === 'string' && tipoOk.test(x.mimeType) && typeof x.data === 'string'
+      && x.data.length > 0 && x.data.length <= max && BASE64_OK.test(x.data);
     return historico.map((mensagem) => {
       if (!mensagem || !['user', 'model'].includes(mensagem.role) || !Array.isArray(mensagem.parts)) return null;
       const parts = [];
@@ -145,11 +147,42 @@
         if (objetoSimples(parte) && parte.foto !== undefined) {
           const foto = mensagem.role === 'user' ? fotoDaParte(parte) : null;
           if (!foto) continue;
-          const x = bytesDaFoto(foto.id);
-          const vai = objetoSimples(x) && typeof x.mimeType === 'string' && IMAGEM_OK.test(x.mimeType) && typeof x.data === 'string'
-            && x.data.length > 0 && x.data.length <= MAX_IMAGEM && BASE64_OK.test(x.data);
+          const x = bytesDe(fotos, foto.id);
+          const vai = confere(x, IMAGEM_OK, MAX_IMAGEM);
           parts.push({ text: rotuloDaFoto(foto, vai) });
           if (vai) parts.push({ inlineData: { mimeType: x.mimeType, data: x.data } });
+          continue;
+        }
+        // v0.102.0: o áudio que a pessoa mandou (só na fala dela): o rótulo com o nome e a duração e, com os bytes em
+        // `audios`, o som
+        if (objetoSimples(parte) && parte.audio !== undefined) {
+          const audio = mensagem.role === 'user' ? audioDaParte(parte) : null;
+          if (!audio) continue;
+          const x = bytesDe(audios, audio.id);
+          const vai = confere(x, AUDIO_OK, MAX_AUDIO_BASE64);
+          parts.push({ text: rotuloDoAudio(audio, vai) });
+          if (vai) parts.push({ inlineData: { mimeType: x.mimeType, data: x.data } });
+          continue;
+        }
+        // v0.102.0: o vídeo que a pessoa mandou (só na fala dela): o rótulo e, com o pacote em `videos`, os quadros (cada
+        // um com o tempo dele) e o som
+        if (objetoSimples(parte) && parte.video !== undefined) {
+          const video = mensagem.role === 'user' ? videoDaParte(parte) : null;
+          if (!video) continue;
+          const x = bytesDe(videos, video.id);
+          const quadros = objetoSimples(x) && Array.isArray(x.quadros) && x.quadros.length && x.quadros.length <= MAX_QUADROS
+            && x.quadros.every((q) => confere(q, JPEG_OK, MAX_QUADRO_BASE64)) ? x.quadros : null;
+          const som = quadros && x.som !== null && x.som !== undefined ? (confere(x.som, AUDIO_OK, MAX_AUDIO_BASE64) ? x.som : undefined) : null;
+          if (!quadros || som === undefined) { parts.push({ text: rotuloDoVideo(video, null) }); continue; }
+          parts.push({ text: rotuloDoVideo(video, { quadros: quadros.length, som: Boolean(som) }) });
+          for (const q of quadros) {
+            parts.push({ text: `[quadro em ${tempoDoQuadro(q.t)}]` });
+            parts.push({ inlineData: { mimeType: q.mimeType, data: q.data } });
+          }
+          if (som) {
+            parts.push({ text: `[o som do vídeo "${video.nome}"]` });
+            parts.push({ inlineData: { mimeType: som.mimeType, data: som.data } });
+          }
           continue;
         }
         const f = parteDeFerramenta(parte);
@@ -191,10 +224,14 @@
    */
   function nomeDaFoto(original, tipo) {
     const ext = typeof tipo === 'string' && Object.prototype.hasOwnProperty.call(EXTENSAO_DA_FOTO, tipo) ? EXTENSAO_DA_FOTO[tipo] : '.jpg';
+    return nomeLimpo(original, ext, 'foto');
+  }
+  // o nome de um arquivo da pessoa, limpo, com a extensão do formato em que ele ficou (`padrao` quando não sobra nada)
+  function nomeLimpo(original, ext, padrao) {
     let base = (typeof original === 'string' ? original : '').slice(0, 1000).replace(INVISIVEIS, ' ').replace(/[\\/:*?"<>|[\]]+/g, ' ').trim();
     base = base.replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/\s+/g, ' ').replace(/^[.\s]+/, '').replace(/[.\s]+$/, '');
     base = Array.from(base).slice(0, MAX_NOME_FOTO - ext.length).join('').replace(/[.\s]+$/, '');
-    return `${base || 'foto'}${ext}`;
+    return `${base || padrao}${ext}`;
   }
 
   /** A referência de uma foto na fala da pessoa (a parte { foto }), conferida: { id, nome, tamanho, tipo }, ou null. */
@@ -234,6 +271,10 @@
    * (pelo tamanho guardado na referência; quem lê os bytes confere de novo). @returns {{ id: string, tamanho: number }[]}
    */
   function fotosParaMandar(historico, { max = MAX_FOTOS_NO_PEDIDO, maxBytes = MAX_BYTES_FOTOS_NO_PEDIDO } = {}) {
+    return anexosParaMandar(historico, fotoDaParte, MAX_FOTO, max, maxBytes);
+  }
+  // as referências mais novas (de `daParte`) que cabem no pedido, cada id uma vez
+  function anexosParaMandar(historico, daParte, maxUm, max, maxBytes) {
     const out = [];
     const vistas = new Set();
     let bytes = 0;
@@ -242,16 +283,384 @@
       const m = lista[i];
       if (!m || m.role !== 'user' || !Array.isArray(m.parts)) continue;
       for (const p of m.parts) {
-        const f = fotoDaParte(p);
+        const f = daParte(p);
         if (!f || vistas.has(f.id)) continue;
         vistas.add(f.id);
         if (out.length >= max) break;
-        if (f.tamanho > MAX_FOTO || bytes + f.tamanho > maxBytes) continue;
+        if (f.tamanho > maxUm || bytes + f.tamanho > maxBytes) continue;
         bytes += f.tamanho;
         out.push({ id: f.id, tamanho: f.tamanho });
       }
     }
     return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.102.0: os áudios que a pessoa manda no chat. O navegador abre o arquivo e o refaz em 16 kHz e mono (o Gemini
+  // junta os canais e reduz a resolução do som de qualquer jeito), sem nenhum metadado do arquivo: em Opus dentro de um
+  // OGG, pelo codificador do próprio navegador (WebCodecs; uns 240 KB por minuto), ou, no navegador que não tem esse
+  // codificador, em WAV (uns 1,9 MB por minuto). A conversa guarda a referência, na fala da pessoa e antes do texto
+  // ({ audio: { id, nome, tamanho, tipo, segundos } }); os bytes ficam cifrados à parte (web-api.js), como os das fotos.
+  // ---------------------------------------------------------------------------
+  const ID_AUDIO_OK = /^audio_[a-f0-9]{16}$/;
+  const TAXA_AUDIO = 16000;
+  const MAX_SEGUNDOS_AUDIO = 10 * 60;
+  const MAX_AUDIO = 20 * 1024 * 1024; // um áudio guardado (10 minutos em WAV: 19,2 MB)
+  const MAX_AUDIO_BASE64 = Math.ceil(MAX_AUDIO / 3) * 4;
+  const MAX_AUDIOS_NO_PEDIDO = 6;
+  // de som, além das fotos (12 MB): o pedido fica abaixo de 45 MB em base64, e o Google aceita 100 MB desde 2026
+  const MAX_BYTES_AUDIOS_NO_PEDIDO = 20 * 1024 * 1024;
+  const AUDIO_OK = /^audio\/(?:ogg|wav)$/;
+  const EXTENSAO_DO_AUDIO = Object.freeze(Object.assign(Object.create(null), { 'audio/ogg': '.ogg', 'audio/wav': '.wav' }));
+
+  /** O nome com que o áudio fica: o do arquivo, limpo (como o da foto), com a extensão do formato em que ele ficou. */
+  function nomeDoAudio(original, tipo) {
+    const ext = typeof tipo === 'string' && Object.prototype.hasOwnProperty.call(EXTENSAO_DO_AUDIO, tipo) ? EXTENSAO_DO_AUDIO[tipo] : '.ogg';
+    return nomeLimpo(original, ext, 'audio');
+  }
+
+  /** "1:05", "12:30", "1:02:03" (segundos inteiros; o que não é número vira 0:00). */
+  function duracaoLegivel(segundos) {
+    const s = Math.max(0, Math.round(typeof segundos === 'number' && Number.isFinite(segundos) ? segundos : 0));
+    const dois = (x) => String(x).padStart(2, '0');
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return h ? `${h}:${dois(m)}:${dois(s % 60)}` : `${m}:${dois(s % 60)}`;
+  }
+
+  /** A referência de um áudio na fala da pessoa (a parte { audio }), conferida: { id, nome, tamanho, tipo, segundos }, ou null. */
+  function audioDaParte(parte) {
+    const a = objetoSimples(parte) ? parte.audio : null;
+    if (!objetoSimples(a) || typeof a.id !== 'string' || !ID_AUDIO_OK.test(a.id)) return null;
+    const tipo = typeof a.tipo === 'string' && Object.prototype.hasOwnProperty.call(EXTENSAO_DO_AUDIO, a.tipo) ? a.tipo : 'audio/ogg';
+    const tamanho = Number.isSafeInteger(a.tamanho) && a.tamanho >= 0 ? a.tamanho : 0;
+    const segundos = typeof a.segundos === 'number' && Number.isFinite(a.segundos) && a.segundos > 0 ? Math.min(Math.round(a.segundos * 10) / 10, MAX_SEGUNDOS_AUDIO) : 0;
+    return { id: a.id, nome: nomeDoAudio(a.nome, tipo), tamanho, tipo, segundos };
+  }
+
+  /** O texto que vai antes de cada áudio no pedido (o nome entre aspas e a duração). */
+  function rotuloDoAudio(audio, foi) {
+    const quanto = audio.segundos ? `, ${duracaoLegivel(Math.max(1, audio.segundos))}` : '';
+    return foi
+      ? `[áudio que a pessoa mandou: "${audio.nome}"${quanto}]`
+      : `[áudio que a pessoa mandou: "${audio.nome}"${quanto} (o som não foi junto desta vez: passou do limite de áudios de um pedido ou não está mais guardado neste navegador; se precisar dele, peça para a pessoa mandar de novo)]`;
+  }
+
+  /** Quantos bytes um áudio de `segundos` tem em WAV (o cabeçalho e 16 bits por amostra, em TAXA_AUDIO). */
+  function tamanhoEmWav(segundos) {
+    const s = typeof segundos === 'number' && Number.isFinite(segundos) && segundos > 0 ? Math.min(segundos, MAX_SEGUNDOS_AUDIO + 1) : 0;
+    return 44 + Math.round(s * TAXA_AUDIO) * 2;
+  }
+
+  /**
+   * Os áudios da conversa que vão como som no próximo pedido: os mais novos primeiro, até `max` e `maxBytes`. `emWav`:
+   * o som vai em WAV (o Google recusou o Opus), e cada áudio guardado em Opus conta pelo tamanho que terá em WAV.
+   */
+  function audiosParaMandar(historico, { max = MAX_AUDIOS_NO_PEDIDO, maxBytes = MAX_BYTES_AUDIOS_NO_PEDIDO, emWav = false } = {}) {
+    const daParte = emWav
+      ? (p) => { const a = audioDaParte(p); return a && a.tipo !== 'audio/wav' ? { ...a, tamanho: tamanhoEmWav(a.segundos) } : a; }
+      : audioDaParte;
+    return anexosParaMandar(historico, daParte, MAX_AUDIO, max, maxBytes);
+  }
+
+  // O CRC do Ogg (RFC 3533): polinômio 0x04c11db7, sem reflexão, começando em 0, sobre a página com o campo do CRC zerado
+  let TABELA_CRC_OGG = null;
+  function crcOgg(bytes) {
+    if (!TABELA_CRC_OGG) {
+      TABELA_CRC_OGG = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let r = i << 24;
+        for (let k = 0; k < 8; k++) r = (r & 0x80000000) ? ((r << 1) ^ 0x04c11db7) : (r << 1);
+        TABELA_CRC_OGG[i] = r >>> 0;
+      }
+    }
+    let crc = 0;
+    for (let i = 0; i < bytes.length; i++) crc = ((crc << 8) ^ TABELA_CRC_OGG[((crc >>> 24) ^ bytes[i]) & 0xff]) >>> 0;
+    return crc;
+  }
+
+  /**
+   * Quantas amostras (a 48 kHz) um pacote Opus tem, pelo byte TOC (RFC 6716, 3.1): o tamanho do quadro pela
+   * configuração e quantos quadros pelo código. 0 = pacote que não vale (vazio, sem a contagem, mais de 120 ms).
+   */
+  function amostrasDoPacoteOpus(p) {
+    if (!(p instanceof Uint8Array) || p.length < 1) return 0;
+    const config = p[0] >> 3;
+    const quadro = config < 12 ? [480, 960, 1920, 2880][config & 3] : config < 16 ? [480, 960][config & 1] : [120, 240, 480, 960][config & 3];
+    const codigo = p[0] & 3;
+    let quadros = 1;
+    if (codigo === 1 || codigo === 2) quadros = 2;
+    else if (codigo === 3) { if (p.length < 2) return 0; quadros = p[1] & 0x3f; }
+    const total = quadros * quadro;
+    return total > 0 && total <= 5760 ? total : 0;
+  }
+
+  /** O pre-skip de um cabeçalho OpusHead (o `description` que o codificador do navegador dá), ou null se não é um. */
+  function preSkipDoCabecalho(d) {
+    const b = d instanceof Uint8Array ? d : d instanceof ArrayBuffer ? new Uint8Array(d) : d && d.buffer instanceof ArrayBuffer ? new Uint8Array(d.buffer, d.byteOffset || 0, d.byteLength) : null;
+    if (!b || b.length < 19) return null;
+    for (let i = 0; i < 8; i++) if (b[i] !== 'OpusHead'.charCodeAt(i)) return null;
+    if ((b[8] & 0xf0) !== 0) return null; // a versão 0.x (só o 1 existe)
+    return b[10] | (b[11] << 8);
+  }
+
+  /**
+   * Os pacotes Opus (mono) de um codificador -> um arquivo .ogg (RFC 7845): o OpusHead sozinho na primeira página, o
+   * OpusTags na segunda e o som nas seguintes (no máximo 50 pacotes, uns 1 s, por página). `amostras48`: quantas
+   * amostras (a 48 kHz) o som original tem; a última página corta o que o codificador pôs a mais no fim.
+   */
+  function oggOpus({ pacotes, preSkip = 312, taxaDeEntrada = TAXA_AUDIO, amostras48 = null, serie = 1, fornecedor = 'gemini-code' } = {}) {
+    if (!Array.isArray(pacotes) || !pacotes.length) throw new Error('sem som para guardar');
+    const paginas = [];
+    let sequencia = 0;
+    const pagina = (dados, granulo, tipo) => {
+      const lacos = [];
+      for (const d of dados) { let n = d.length; while (n >= 255) { lacos.push(255); n -= 255; } lacos.push(n); }
+      if (lacos.length > 255) throw new Error('página Ogg cheia demais');
+      const out = new Uint8Array(27 + lacos.length + dados.reduce((s, d) => s + d.length, 0));
+      const v = new DataView(out.buffer);
+      out.set([0x4f, 0x67, 0x67, 0x53], 0); // "OggS", versão 0
+      out[5] = tipo;
+      v.setUint32(6, granulo % 0x100000000, true);
+      v.setUint32(10, Math.floor(granulo / 0x100000000), true);
+      v.setUint32(14, serie >>> 0, true);
+      v.setUint32(18, sequencia++, true);
+      out[26] = lacos.length;
+      out.set(lacos, 27);
+      let o = 27 + lacos.length;
+      for (const d of dados) { out.set(d, o); o += d.length; }
+      v.setUint32(22, crcOgg(out), true);
+      paginas.push(out);
+    };
+    const cabeca = new Uint8Array(19);
+    const vc = new DataView(cabeca.buffer);
+    for (let i = 0; i < 8; i++) cabeca[i] = 'OpusHead'.charCodeAt(i);
+    cabeca[8] = 1; // versão
+    cabeca[9] = 1; // um canal
+    vc.setUint16(10, preSkip & 0xffff, true);
+    vc.setUint32(12, taxaDeEntrada >>> 0, true); // a taxa do som de entrada (só informativa)
+    pagina([cabeca], 0, 0x02); // o começo do fluxo
+    const nomeDoFornecedor = Array.from(String(fornecedor), (c) => c.charCodeAt(0) & 0x7f);
+    const tags = new Uint8Array(8 + 4 + nomeDoFornecedor.length + 4);
+    for (let i = 0; i < 8; i++) tags[i] = 'OpusTags'.charCodeAt(i);
+    new DataView(tags.buffer).setUint32(8, nomeDoFornecedor.length, true);
+    tags.set(nomeDoFornecedor, 12); // e nenhum comentário (o arquivo novo não leva nada do original)
+    pagina([tags], 0, 0);
+    const total = pacotes.reduce((s, p) => s + amostrasDoPacoteOpus(p), 0);
+    const fim = typeof amostras48 === 'number' && Number.isFinite(amostras48) && amostras48 >= 0 ? Math.min(total, preSkip + amostras48) : total;
+    let granulo = 0;
+    let anterior = 0;
+    for (let i = 0; i < pacotes.length;) {
+      const dados = [];
+      let lacos = 0;
+      while (i < pacotes.length && dados.length < 50) {
+        const n = Math.floor(pacotes[i].length / 255) + 1;
+        if (lacos + n > 255) break;
+        lacos += n;
+        granulo += amostrasDoPacoteOpus(pacotes[i]);
+        dados.push(pacotes[i++]);
+      }
+      if (!dados.length) throw new Error('pacote de som grande demais');
+      const ultima = i >= pacotes.length;
+      // a última página diz onde o som acaba (nunca antes da página anterior)
+      const g = ultima ? Math.max(anterior, fim) : granulo;
+      pagina(dados, g, ultima ? 0x04 : 0);
+      anterior = g;
+    }
+    const out = new Uint8Array(paginas.reduce((s, p) => s + p.length, 0));
+    let o = 0;
+    for (const p of paginas) { out.set(p, o); o += p.length; }
+    return out;
+  }
+
+  /** O som (amostras de -1 a 1, mono) -> um arquivo .wav PCM de 16 bits (o que sobra no navegador sem Opus). */
+  function wavPcm16(amostras, taxa = TAXA_AUDIO) {
+    const n = amostras && typeof amostras.length === 'number' ? amostras.length : 0;
+    const out = new Uint8Array(44 + n * 2);
+    const v = new DataView(out.buffer);
+    const ascii = (o, s) => { for (let i = 0; i < s.length; i++) out[o + i] = s.charCodeAt(i); };
+    ascii(0, 'RIFF');
+    v.setUint32(4, 36 + n * 2, true);
+    ascii(8, 'WAVE');
+    ascii(12, 'fmt ');
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); // PCM
+    v.setUint16(22, 1, true); // mono
+    v.setUint32(24, taxa, true);
+    v.setUint32(28, taxa * 2, true);
+    v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true);
+    ascii(36, 'data');
+    v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      const s = Math.max(-1, Math.min(1, amostras[i] || 0));
+      v.setInt16(44 + i * 2, s < 0 ? Math.round(s * 32768) : Math.round(s * 32767), true);
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.102.0: os vídeos que a pessoa manda no chat. O vídeo original não sai do aparelho: o navegador tira até
+  // MAX_QUADROS quadros (desenhados de novo, no máximo LADO_QUADRO px, em JPEG: nada dos metadados do arquivo, nem o
+  // lugar da gravação, nem o aparelho) e refaz o som como o de um áudio (16 kHz, mono, em Opus ou WAV). É isso que a IA
+  // recebe: cada quadro com o tempo dele e o som. A conversa guarda a referência ({ video }, antes do texto); os quadros
+  // e o som ficam juntos num "pacote" cifrado (pacoteDoVideo), e o vídeo original, pequeno, cifrado à parte, para tocar.
+  // ---------------------------------------------------------------------------
+  const ID_VIDEO_OK = /^video_[a-f0-9]{16}$/;
+  const MAX_QUADROS = 32;
+  const LADO_QUADRO = 768;
+  const MAX_QUADRO = 512 * 1024; // um quadro em JPEG (uns 80 KB, em geral)
+  const MAX_QUADRO_BASE64 = Math.ceil(MAX_QUADRO / 3) * 4;
+  const MAX_SEGUNDOS_VIDEO = 6 * 60 * 60;
+  const MAX_PACOTE = MAX_QUADROS * MAX_QUADRO + MAX_AUDIO + 64 * 1024;
+  const MAX_VIDEOS_NO_PEDIDO = 3;
+  // de quadros e som, além das fotos (12 MB) e dos áudios (20 MB): o pedido fica abaixo de 75 MB em base64 (o Google aceita 100 MB)
+  const MAX_BYTES_VIDEOS_NO_PEDIDO = 24 * 1024 * 1024;
+  const EXTENSAO_DO_VIDEO = Object.freeze(Object.assign(Object.create(null), {
+    'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov', 'video/3gpp': '.3gp', 'video/x-msvideo': '.avi',
+  }));
+  // por que o som não foi junto (o rótulo diz para a IA, a bandeja diz para a pessoa)
+  const SEM_SOM = Object.freeze(Object.assign(Object.create(null), {
+    mudo: 'sem som: o vídeo não tem som, ou o navegador não conseguiu abrir o som dele',
+    silencio: 'sem som: o som do vídeo é só silêncio',
+    grande: 'sem som: o arquivo é grande demais para abrir o som aqui no navegador',
+    longo: 'sem som: o som vai só nos vídeos de até 15 minutos',
+  }));
+  const MAGIA_PACOTE = 'GCV1';
+  const MAX_CABECALHO_PACOTE = 64 * 1024;
+  const JPEG_OK = /^image\/jpeg$/;
+
+  /** O nome com que o vídeo fica: o do arquivo, limpo (como o da foto), com a extensão do formato dele. */
+  function nomeDoVideo(original, tipo) {
+    const ext = typeof tipo === 'string' && Object.prototype.hasOwnProperty.call(EXTENSAO_DO_VIDEO, tipo) ? EXTENSAO_DO_VIDEO[tipo] : '.mp4';
+    return nomeLimpo(original, ext, 'video');
+  }
+  const inteiro = (x, max) => (Number.isSafeInteger(x) && x >= 0 ? Math.min(x, max) : 0);
+  const segundosDe = (x, max) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? Math.min(Math.round(x * 10) / 10, max) : 0);
+
+  /**
+   * A referência de um vídeo na fala da pessoa (a parte { video }), conferida: { id, nome, tamanho (do pacote), original
+   * (os bytes do arquivo), tipo, segundos, largura, altura, quadros, som: { tipo, tamanho, segundos } | null, semSom },
+   * ou null.
+   */
+  function videoDaParte(parte) {
+    const v = objetoSimples(parte) ? parte.video : null;
+    if (!objetoSimples(v) || typeof v.id !== 'string' || !ID_VIDEO_OK.test(v.id)) return null;
+    const tipo = typeof v.tipo === 'string' && Object.prototype.hasOwnProperty.call(EXTENSAO_DO_VIDEO, v.tipo) ? v.tipo : 'video/mp4';
+    const s = objetoSimples(v.som) && typeof v.som.tipo === 'string' && AUDIO_OK.test(v.som.tipo)
+      ? { tipo: v.som.tipo, tamanho: inteiro(v.som.tamanho, MAX_AUDIO), segundos: segundosDe(v.som.segundos, MAX_SEGUNDOS_AUDIO) } : null;
+    const semSom = !s && typeof v.semSom === 'string' && Object.prototype.hasOwnProperty.call(SEM_SOM, v.semSom) ? v.semSom : '';
+    return {
+      id: v.id, nome: nomeDoVideo(v.nome, tipo), tamanho: inteiro(v.tamanho, MAX_PACOTE), original: inteiro(v.original, Number.MAX_SAFE_INTEGER), tipo,
+      segundos: segundosDe(v.segundos, MAX_SEGUNDOS_VIDEO), largura: inteiro(v.largura, 100000), altura: inteiro(v.altura, 100000),
+      quadros: inteiro(v.quadros, MAX_QUADROS), som: s, semSom: s ? '' : (semSom || 'mudo'),
+    };
+  }
+
+  /** O tempo de um quadro: "0,5 s" e "12,0 s" no primeiro minuto (com o décimo), "1:05" depois. */
+  function tempoDoQuadro(t) {
+    const x = typeof t === 'number' && Number.isFinite(t) && t > 0 ? t : 0;
+    return x < 60 ? `${x.toFixed(1).replace('.', ',')} s` : duracaoLegivel(x);
+  }
+  /** "1,8 s", "1 min 5 s" (o espaço entre dois quadros). */
+  function intervaloLegivel(s) {
+    if (!(s > 0)) return '';
+    if (s < 60) return `${(Math.round(s * 10) / 10).toFixed(s < 10 ? 1 : 0).replace('.', ',')} s`;
+    const t = Math.round(s);
+    return t % 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t / 60} min`;
+  }
+
+  /**
+   * O texto que vai antes de um vídeo no pedido: o nome entre aspas, a duração e o que vai dele. `foi`: { quadros, som }
+   * (o que vai neste pedido: quantos quadros e se o som vai) ou null (nada foi desta vez).
+   */
+  function rotuloDoVideo(video, foi) {
+    const quanto = video.segundos ? `, ${duracaoLegivel(Math.max(1, video.segundos))}` : '';
+    const inicio = `[vídeo que a pessoa mandou: "${video.nome}"${quanto}`;
+    if (!foi) return `${inicio} (os quadros e o som não foram junto desta vez: passou do limite de vídeos de um pedido ou não está mais guardado neste navegador; se precisar dele, peça para a pessoa mandar de novo)]`;
+    const n = foi.quadros;
+    const cada = n > 1 && video.segundos ? `, um a cada ${intervaloLegivel(video.segundos / n)}` : '';
+    const quadros = n === 1 ? 'vai 1 quadro, com o tempo dele' : `vão ${n} quadros${cada}, cada um com o tempo dele`;
+    let som;
+    if (foi.som) som = video.som && video.segundos && video.som.segundos < video.segundos - 1 ? `e o som dos primeiros ${duracaoLegivel(video.som.segundos)}` : 'e o som';
+    else som = `${SEM_SOM[video.semSom] || SEM_SOM.mudo}`;
+    return `${inicio} (${quadros}; ${som}). Você não vê o vídeo inteiro: só ${n === 1 ? 'este quadro' : 'estes quadros'}${foi.som ? ' e o som' : ''}]`;
+  }
+
+  /**
+   * Os vídeos da conversa que vão (quadros e som) no próximo pedido: os mais novos primeiro, até `max` e `maxBytes`.
+   * `emWav`: o som vai em WAV (o Google recusou o Opus), e conta pelo tamanho que terá em WAV.
+   */
+  function videosParaMandar(historico, { max = MAX_VIDEOS_NO_PEDIDO, maxBytes = MAX_BYTES_VIDEOS_NO_PEDIDO, emWav = false } = {}) {
+    const daParte = (p) => {
+      const v = videoDaParte(p);
+      if (!v || !emWav || !v.som || v.som.tipo === 'audio/wav') return v;
+      return { ...v, tamanho: Math.max(0, v.tamanho - v.som.tamanho) + tamanhoEmWav(v.som.segundos) };
+    };
+    return anexosParaMandar(historico, daParte, MAX_PACOTE, max, maxBytes);
+  }
+
+  /**
+   * Os quadros e o som de um vídeo -> um "pacote" (os bytes que ficam guardados, cifrados): "GCV1", o tamanho do
+   * cabeçalho (32 bits), o cabeçalho em JSON ({ quadros: [{ t, n }], som: { tipo, n } | null }) e os bytes, na ordem.
+   * `quadros`: [{ t (segundos), bytes (JPEG) }]; `som`: { tipo (audio/ogg ou audio/wav), bytes } ou null.
+   */
+  function pacoteDoVideo({ quadros, som = null } = {}) {
+    if (!Array.isArray(quadros) || !quadros.length || quadros.length > MAX_QUADROS) throw new Error('quadros: de 1 a 32');
+    for (const q of quadros) {
+      if (!objetoSimples(q) || !(q.bytes instanceof Uint8Array) || !q.bytes.length || q.bytes.length > MAX_QUADRO || !ehJpeg(q.bytes)) throw new Error('quadro inválido');
+    }
+    if (som !== null && (!objetoSimples(som) || typeof som.tipo !== 'string' || !AUDIO_OK.test(som.tipo) || !(som.bytes instanceof Uint8Array) || !som.bytes.length || som.bytes.length > MAX_AUDIO)) throw new Error('som inválido');
+    const cabecalho = new TextEncoder().encode(JSON.stringify({
+      quadros: quadros.map((q) => ({ t: segundosDoQuadro(q.t), n: q.bytes.length })),
+      som: som ? { tipo: som.tipo, n: som.bytes.length } : null,
+    }));
+    const total = 8 + cabecalho.length + quadros.reduce((s, q) => s + q.bytes.length, 0) + (som ? som.bytes.length : 0);
+    const out = new Uint8Array(total);
+    for (let i = 0; i < 4; i++) out[i] = MAGIA_PACOTE.charCodeAt(i);
+    new DataView(out.buffer).setUint32(4, cabecalho.length, true);
+    out.set(cabecalho, 8);
+    let o = 8 + cabecalho.length;
+    for (const q of quadros) { out.set(q.bytes, o); o += q.bytes.length; }
+    if (som) out.set(som.bytes, o);
+    return out;
+  }
+  const ehJpeg = (b) => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const segundosDoQuadro = (t) => (typeof t === 'number' && Number.isFinite(t) && t > 0 ? Math.min(Math.round(t * 100) / 100, MAX_SEGUNDOS_VIDEO) : 0);
+
+  /**
+   * O contrário de pacoteDoVideo, conferindo tudo (o pacote vem do armazenamento): { quadros: [{ t, bytes }], som:
+   * { tipo, bytes } | null }, ou null se algo não confere (os tamanhos têm de somar exatamente o pacote).
+   */
+  function lerPacoteDoVideo(b) {
+    if (!(b instanceof Uint8Array) || b.length < 8 || b.length > MAX_PACOTE + MAX_CABECALHO_PACOTE) return null;
+    for (let i = 0; i < 4; i++) if (b[i] !== MAGIA_PACOTE.charCodeAt(i)) return null;
+    const h = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(4, true);
+    if (h < 2 || h > MAX_CABECALHO_PACOTE || 8 + h > b.length) return null;
+    let c;
+    try { c = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(8, 8 + h))); } catch { return null; }
+    if (!objetoSimples(c) || !Array.isArray(c.quadros) || !c.quadros.length || c.quadros.length > MAX_QUADROS) return null;
+    let o = 8 + h;
+    const quadros = [];
+    for (const q of c.quadros) {
+      if (!objetoSimples(q) || typeof q.t !== 'number' || !Number.isFinite(q.t) || q.t < 0 || q.t > MAX_SEGUNDOS_VIDEO) return null;
+      if (!Number.isSafeInteger(q.n) || q.n < 3 || q.n > MAX_QUADRO || o + q.n > b.length) return null;
+      const bytes = b.subarray(o, o + q.n);
+      if (!ehJpeg(bytes)) return null;
+      quadros.push({ t: q.t, bytes });
+      o += q.n;
+    }
+    let som = null;
+    if (c.som !== null && c.som !== undefined) {
+      const x = c.som;
+      if (!objetoSimples(x) || typeof x.tipo !== 'string' || !AUDIO_OK.test(x.tipo) || !Number.isSafeInteger(x.n) || x.n < 12 || x.n > MAX_AUDIO || o + x.n > b.length) return null;
+      const bytes = b.subarray(o, o + x.n);
+      const f = formatoDoArquivo(bytes);
+      if (!f || f.tipo !== x.tipo) return null;
+      som = { tipo: x.tipo, bytes };
+      o += x.n;
+    }
+    return o === b.length ? { quadros, som } : null;
   }
 
   /**
@@ -311,9 +720,11 @@
   /**
    * O corpo do pedido ao Gemini. v0.88.0: `imagem` ({ mimeType, data }) vai na última fala da pessoa (nunca no
    * histórico guardado); `esquema` (o responseSchema do Gemini) pede a resposta em JSON nesse formato. v0.101.0:
-   * `fotos` (um Map id -> { mimeType, data }): as fotos da conversa que vão como imagem (limparHistorico).
+   * `fotos` (um Map id -> { mimeType, data }): as fotos da conversa que vão como imagem (limparHistorico). v0.102.0:
+   * `audios` (o mesmo, de áudio): os áudios da conversa que vão como som; `videos` (Map id -> { quadros: [{ t,
+   * mimeType, data }], som: { mimeType, data } | null }): os vídeos que vão em quadros e som.
    */
-  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null } = {}) {
+  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null } = {}) {
     // v0.96.0: as ferramentas da IA (só o criar_imagem do chat); nunca junto do esquema JSON (o design)
     const declaradas = Array.isArray(ferramentas) && ferramentas.length && !esquema ? ferramentas : null;
     const gen = {};
@@ -327,7 +738,7 @@
       gen.responseMimeType = 'application/json';
       gen.responseSchema = esquema;
     }
-    const contents = limparHistorico(historico, { ferramentas: declaradas ? declaradas.map((f) => (f && typeof f.name === 'string' ? f.name : '')).filter(Boolean) : false, fotos });
+    const contents = limparHistorico(historico, { ferramentas: declaradas ? declaradas.map((f) => (f && typeof f.name === 'string' ? f.name : '')).filter(Boolean) : false, fotos, audios, videos });
     const ultima = contents[contents.length - 1];
     if (imagem && ultima && ultima.role === 'user' && IMAGEM_OK.test(String(imagem.mimeType)) && typeof imagem.data === 'string'
       && imagem.data.length <= MAX_IMAGEM && BASE64_OK.test(imagem.data)) {
@@ -412,6 +823,7 @@
       ...(r.tipo === 'cota-do-dia' ? { cotaDoDia: true } : {}),
       ...(r.trocarChave ? { chaveRuim: true } : {}),
       ...(r.tipo === 'modelo-sumiu' ? { modeloSumiu: true } : {}),
+      status: r.status, // v0.102.0: o HTTP (o 400 de um pedido com som em Opus vai de novo em WAV)
     };
   }
 
@@ -741,5 +1153,11 @@
     // v0.101.0: as fotos do chat
     ID_FOTO_OK, MAX_FOTOS_POR_FALA, MAX_FOTOS_NO_PEDIDO, MAX_BYTES_FOTOS_NO_PEDIDO, MAX_FOTO, MAX_NOME_FOTO,
     nomeDaFoto, fotoDaParte, rotuloDaFoto, nomesDaConversa, fotosParaMandar, formatoDoArquivo, paraBase64,
+    // v0.102.0: os áudios do chat
+    ID_AUDIO_OK, TAXA_AUDIO, MAX_SEGUNDOS_AUDIO, MAX_AUDIO, MAX_AUDIOS_NO_PEDIDO, MAX_BYTES_AUDIOS_NO_PEDIDO, tamanhoEmWav,
+    ID_VIDEO_OK, MAX_QUADROS, LADO_QUADRO, MAX_QUADRO, MAX_SEGUNDOS_VIDEO, MAX_PACOTE, MAX_VIDEOS_NO_PEDIDO, MAX_BYTES_VIDEOS_NO_PEDIDO, SEM_SOM,
+    nomeDoVideo, videoDaParte, tempoDoQuadro, rotuloDoVideo, videosParaMandar, pacoteDoVideo, lerPacoteDoVideo,
+    nomeDoAudio, duracaoLegivel, audioDaParte, rotuloDoAudio, audiosParaMandar, amostrasDoPacoteOpus, preSkipDoCabecalho,
+    oggOpus, wavPcm16, crcOgg,
   };
 });

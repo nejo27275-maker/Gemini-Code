@@ -1,4 +1,4 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat)
 
 ## 1. A versão web: `gemini-code webapp`
 
@@ -37,7 +37,7 @@ vê a chave de ninguém.
 
 | Endereço | O que é | A IA lá (sem as ferramentas do celular) |
 | --- | --- | --- |
-| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo, o clipe das fotos (v0.101.0) | a conversa; vê as fotos que você manda (v0.101.0); cria imagens com o Nano Banana 3 (v0.96.0: pergunta antes), também a partir da sua foto (v0.101.0) |
+| `/` | o chat, a página principal: as conversas guardadas, o Ultra, o ✨ melhorar, o botão do Estudo, o clipe das fotos (v0.101.0), dos áudios e dos vídeos (v0.102.0) | a conversa; vê as fotos que você manda (v0.101.0), ouve os áudios e vê os vídeos em quadros, com o som (v0.102.0); cria imagens com o Nano Banana 3 (v0.96.0: pergunta antes), também a partir da sua foto (v0.101.0) |
 | `/estudo` | cartões com revisão espaçada, quiz, foco, progresso, plano | o tutor propõe cartões, e a página oferece "Guardar N cartões" |
 | `/xadrez` | jogar contra o motor, analisar, problemas | o professor recebe a posição e a análise do motor |
 | `/musica` | o estúdio: compor, tocar, gravar, efeitos | explica e sugere em texto (cifras, escalas, ritmos) |
@@ -69,17 +69,19 @@ vê a chave de ninguém.
     favoritos são botões da página.
 - **A conversa é da aba**, como no celular: passar do chat para o xadrez continua a mesma conversa. Uma aba nova começa
   uma conversa nova, e as anteriores ficam na lista do menu.
-- **O que é só do celular não aparece:** Meu dia, a página Chaves do celular, as Automações, os Plugins e mandar
-  vídeo e áudio no chat (as fotos, sim: v0.101.0, abaixo). Uma rota dessas responde "isso é só no gemini-code do
-  celular". Por quê:
+- **O que é só do celular não aparece:** Meu dia, a página Chaves do celular, as Automações e os Plugins. Uma rota dessas
+  responde "isso é só no gemini-code do celular". (Fotos, áudios e vídeos no chat funcionam aqui: v0.101.0 e v0.102.0,
+  abaixo.) Por quê:
   - **Automações:** uma automação ligada precisa do serviço de rotinas rodando no aparelho; num navegador não há onde
     rodar o que ficou marcado.
   - **Meu dia:** a entrada no Google é por um endereço local (`http://127.0.0.1:porta/`), que uma página na internet não
     tem, e o tempo vem de outro site (`api.open-meteo.com`), que a CSP da versão web não deixa (só o Google).
   - **Chaves e Plugins:** mexem no `~/.gemini-code` (a chave do Google, o cofre, as ferramentas extras), que só existe
     no celular. A chave do Gemini da versão web fica no cofre do navegador, na aba "Chave e senha".
-  - **Vídeo e áudio no chat:** no celular eles são cortados, convertidos e legendados por programas do aparelho
-    (ffmpeg, Whisper), que não existem no navegador. A foto o próprio navegador abre e prepara (v0.101.0).
+  - **Editar, cortar e legendar vídeo e áudio:** no celular são programas do aparelho (ffmpeg, Whisper), que não
+    existem no navegador. Mandar uma foto, um áudio ou um vídeo para a IA ver e ouvir funciona aqui: o próprio
+    navegador abre e prepara (v0.101.0 e v0.102.0). Um áudio de mais de 10 minutos e o som de um vídeo de mais de 15
+    minutos continuam pelo celular.
   - **As outras IAs (v0.100.0):** o Claude, o GPT, o DeepSeek, o OpenRouter, o Groq, a Mistral e o Grok funcionam
     no terminal e no site do celular (`docs/IAS.md`). Aqui, a CSP só deixa falar com o Google, e cada página
     conversa só com o Gemini.
@@ -89,8 +91,8 @@ vê a chave de ninguém.
 - **Nunca dentro de outro site:** aberta dentro da página de outro site (um `iframe`), cada página fica coberta e sem
   toque, só com o link "Abrir direto". Vale também no GitHub Pages, que não manda o cabeçalho `frame-ancestors`.
 - **O limite, com honestidade:** o cofre (abaixo) cifra a chave, as conversas, os ajustes, os designs, o registro dos
-  treinos, as imagens criadas no chat (v0.96.0), as fotos que você manda no chat (v0.101.0) e a Bíblia (v0.101.0: o
-  texto guardado, o plano e os favoritos). O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
+  treinos, as imagens criadas no chat (v0.96.0), as fotos que você manda no chat (v0.101.0), os áudios e os vídeos
+  (v0.102.0) e a Bíblia (v0.101.0: o texto guardado, o plano e os favoritos). O que as páginas guardam no `localStorage` (os cartões do estudo, a partida de xadrez, as músicas) fica neste
   navegador sem a cifra do cofre, como no celular.
 
 ### A Bíblia (v0.101.0)
@@ -231,8 +233,8 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
   só onde o navegador abre, como o Safari do iPhone) e desenha de novo, na orientação certa, em sRGB, com no máximo
   2048 px no lado maior e até 4 MB (JPEG; PNG quando tem transparência). Assim **o EXIF fica para trás** (o lugar onde
   foi tirada, o aparelho, a data) e só a imagem vai para o Google. Até 50 MB e 150 megapixels por arquivo.
-- **O tipo vem dos bytes, não do nome:** um vídeo com nome de foto é recusado, como um texto ou uma foto estragada,
-  com o motivo em português. Vídeo e áudio continuam só no gemini-code do celular (no Termux).
+- **O tipo vem dos bytes, não do nome:** um texto ou uma foto estragada são recusados com o motivo em português. Um
+  vídeo com nome de foto vai como vídeo (v0.102.0, abaixo), e um vídeo estragado é recusado com o motivo.
 - **A IA não esquece a foto:** cada pedido leva de novo as fotos da conversa, as mais novas primeiro (até 16 fotos e
   12 MB por pedido). As que não cabem vão só pelo nome, com o aviso de que a imagem não foi desta vez.
 - **Cifrada neste navegador:** os bytes de cada foto ficam no cofre, cifrados como as imagens criadas (nunca o JPEG
@@ -240,6 +242,54 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
   Recarregando, as fotos voltam na sua fala; apagar a conversa apaga as fotos dela.
 - **Exportar** a conversa em Markdown lista cada foto pelo nome, `(foto: IMG_0001.jpg)` (nunca os bytes).
 - **O Conselho** avalia só a ideia escrita: com foto junto, ele recusa.
+
+### Áudios no chat (v0.102.0)
+
+- **Mande pelo clipe**, colando ou arrastando, como as fotos: MP3, M4A, OGG, WAV, FLAC e o WebM só de som (o que o
+  navegador grava). A IA ouve cada áudio, com o nome entre aspas e a duração antes dele ("transcreve esse áudio",
+  "resume a reunião", "o que ele pediu?"). Ao transcrever, ela marca [inaudível] onde não deu para entender.
+- **O navegador refaz o som antes de ele sair do aparelho:** abre o arquivo (o próprio navegador, sem programa de
+  fora), junta os canais num só e codifica de novo em Opus, a 16 kHz e 32 kbps (uns 240 KB por minuto), num OGG
+  montado aqui (só o som; o único texto dentro é "gemini-code", o nome de quem montou). O título, o artista, o
+  comentário, a capa e o programa que gravou ficam para trás. O navegador sem o codificador de Opus (o Safari antigo)
+  manda em WAV de 16 kHz (uns 1,9 MB por minuto).
+- **Até 10 minutos por áudio,** e o arquivo até 120 MB. A duração é lida antes de abrir o som inteiro: um áudio longo
+  demais é recusado sem encher a memória da página, com o que fazer (cortar em partes, ou mandar pelo gemini-code do
+  celular).
+- **O Opus e o Google, com honestidade:** a documentação da API do Gemini lista "OGG Vorbis" e não cita o Opus, e esta
+  versão não foi testada contra a API de verdade. Se o Google recusar um pedido que leva som em Opus, o mesmo pedido
+  vai de novo, uma vez, com o som em WAV (refeito do guardado), e esta aba passa a mandar em WAV. O guardado continua
+  em Opus.
+- **A IA não esquece o áudio:** cada pedido leva de novo os mais novos da conversa (até 6 áudios e 20 MB). Os outros
+  vão só pelo nome, com o aviso de que o som não foi desta vez.
+- **Cifrado neste navegador,** como as fotos (até 100 áudios ou 150 MB; os mais antigos saem). O player toca na sua
+  fala, também depois de recarregar; exportar lista cada um pelo nome, `(áudio: reuniao.ogg)`; apagar a conversa apaga
+  os áudios dela.
+
+### Vídeos no chat (v0.102.0)
+
+- **Mande pelo clipe**, colando ou arrastando: MP4, WebM e MOV (os que o navegador abre; o arquivo até 1 GB). A IA vê
+  o vídeo em quadros, cada um com o tempo dele, e ouve o som ("o que acontece nesse vídeo?", "em que minuto ele
+  aparece?").
+- **Os quadros:** um por segundo, até 32, cada um do meio de um trecho igual do vídeo (num vídeo de 10 s, aos 0,5 s,
+  1,5 s...; num de 2 horas, um a cada 3 min 45 s). O navegador desenha cada quadro de novo, em JPEG, com no máximo 768
+  px: o lugar da gravação, o aparelho e o resto do arquivo ficam para trás. O WebM gravado pelo navegador, que não diz
+  a duração, também: a página descobre a duração antes. A bandeja mostra o andamento ("Preparando… 40%").
+- **O som** sai como o de um áudio (Opus 16 kHz, com a mesma volta em WAV): os primeiros 10 minutos, em vídeos de até
+  15 minutos e 150 MB (abrir o som lê o arquivo inteiro na memória da página). Quando o som não vai, a bandeja diz
+  "sem som" e a IA sabe o motivo: o vídeo não tem som, é só silêncio, o arquivo é grande ou o vídeo é longo demais.
+- **A IA sabe o que recebeu:** antes dos quadros vai o nome, a duração, quantos quadros e de quanto em quanto tempo, e
+  se o som foi. A instrução pede para dizer o que aparece e o que se ouve, sem inventar o que acontece entre um quadro
+  e outro. Cada quadro conta como uma foto no uso da sua chave, e o som como um áudio.
+- **O vídeo original não sai do aparelho:** ele toca na sua fala. Fica guardado, cifrado, quando tem até 25 MB; os
+  maiores tocam até você fechar a página (depois, o cartão diz que o original não ficou guardado, e a IA continua
+  vendo os quadros e ouvindo o som).
+- **A IA não esquece o vídeo:** cada pedido leva de novo os quadros e o som dos mais novos da conversa (até 3 vídeos e
+  24 MB); os outros vão só pelo nome.
+- **Cifrado neste navegador:** os quadros e o som juntos (um "pacote", conferido inteiro a cada leitura) e o original
+  pequeno, até 30 vídeos ou 300 MB. Exportar lista cada um pelo nome, `(vídeo: ferias.mp4)`; apagar a conversa apaga
+  os vídeos dela.
+- **O Conselho** avalia só a ideia escrita: com foto, áudio ou vídeo junto, ele diz o que tirar.
 
 ### Mudar uma foto com IA (v0.101.0)
 

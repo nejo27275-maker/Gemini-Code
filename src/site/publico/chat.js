@@ -1803,12 +1803,15 @@
   const MAX_ANEXOS = 10;
   const anexos = []; // { arquivo, tipo, midia, url, estado: fila|enviando|pronto|erro, id, envio, li }
   let subindo = false;
-  // v0.101.0: na versão web, só fotos (o navegador as prepara e a IA vê); vídeo e áudio continuam no celular
+  // v0.101.0: na versão web, o navegador prepara a foto e a IA vê; v0.102.0: e o áudio (a IA ouve) e o vídeo (a IA vê os
+  // quadros e ouve o som; o vídeo original não sai do aparelho)
   if (WEB) {
-    elArquivo.accept = 'image/*';
-    elAnexar.setAttribute('aria-label', 'Mandar foto');
-    elAnexar.title = 'Mandar foto (ou arraste, ou cole na caixa de mensagem): a IA vê a foto';
+    elArquivo.accept = 'image/*,audio/*,video/*';
+    elAnexar.setAttribute('aria-label', 'Mandar foto, áudio ou vídeo');
+    elAnexar.title = 'Mandar foto, áudio ou vídeo (ou arraste, ou cole na caixa de mensagem): a IA vê a foto e o vídeo e ouve o áudio';
   }
+  /** "1:05" (v0.102.0: a duração de um áudio ou vídeo na bandeja) */
+  const duracaoLegivel = (s) => { const t = Math.max(1, Math.round(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
   function avisarNaBandeja(texto) {
     let n = elAnexos.querySelector('.anexos-aviso');
@@ -1822,10 +1825,14 @@
   function desenharAnexo(a) {
     a.li.dataset.estado = a.estado;
     const pct = Math.round((a.progresso || 0) * 100);
-    a.estadoEl.textContent = a.estado === 'fila' ? 'Na fila…' : a.estado === 'enviando' ? `Enviando… ${pct}%`
-      : a.estado === 'pronto' ? `${G.tamanhoLegivel(a.tamanho || a.arquivo.size)} · pronto` : (a.erro || 'Não foi.');
+    // v0.102.0: na versão web nada sobe: o navegador prepara o arquivo (o vídeo diz o andamento dos quadros; a foto e o
+    // áudio, a barra sem medida)
+    const fazendo = WEB ? `Preparando…${a.progresso > 0 ? ` ${pct}%` : ''}` : `Enviando… ${pct}%`;
+    a.estadoEl.textContent = a.estado === 'fila' ? 'Na fila…' : a.estado === 'enviando' ? fazendo
+      : a.estado === 'pronto' ? `${a.segundos ? `${duracaoLegivel(a.segundos)} · ` : ''}${a.semSom ? 'sem som · ' : ''}${G.tamanhoLegivel(a.tamanho || a.arquivo.size)} · pronto` : (a.erro || 'Não foi.');
     a.barra.hidden = a.estado !== 'enviando';
-    a.barra.value = a.progresso || 0;
+    if (WEB && !(a.progresso > 0)) a.barra.removeAttribute('value');
+    else a.barra.value = a.progresso || 0;
   }
 
   function tirarAnexo(a, { manterPrevia = false } = {}) {
@@ -1839,13 +1846,13 @@
 
   function adicionarArquivos(lista) {
     for (const arquivo of Array.from(lista || [])) {
-      if (anexos.length >= MAX_ANEXOS) { avisarNaBandeja(`No máximo ${MAX_ANEXOS} ${WEB ? 'fotos' : 'arquivos'} por mensagem.`); break; }
-      // v0.101.0: na versão web, o navegador decide pelos bytes (o Safari abre HEIC; um arquivo sem tipo também tenta)
+      if (anexos.length >= MAX_ANEXOS) { avisarNaBandeja(`No máximo ${MAX_ANEXOS} arquivos por mensagem.`); break; }
+      // v0.101.0: na versão web, o navegador decide pelos bytes (o Safari abre HEIC; um arquivo sem tipo também tenta);
+      // v0.102.0: o áudio e o vídeo também vão (o "servidor" do navegador diz o que o arquivo é e o prepara)
       const { tipo, midia: midiaDoTipo } = G.tipoDoArquivo(arquivo);
-      const midia = WEB && (midiaDoTipo === '' || midiaDoTipo === 'imagem') ? 'imagem' : midiaDoTipo;
+      const midia = WEB ? (midiaDoTipo || 'imagem') : midiaDoTipo;
       const a = { arquivo, tipo, midia, estado: 'fila', id: null, envio: null, progresso: 0 };
-      if (WEB && midia !== 'imagem') { a.estado = 'erro'; a.erro = 'na versão web, só fotos (vídeo e áudio: no gemini-code do celular)'; }
-      else if (!WEB && /^image\/hei[cf]$/.test(tipo)) { a.estado = 'erro'; a.erro = 'foto HEIC ainda não dá: no iPhone, Ajustes > Câmera > Formatos > "Mais Compatível"'; }
+      if (!WEB && /^image\/hei[cf]$/.test(tipo)) { a.estado = 'erro'; a.erro = 'foto HEIC ainda não dá: no iPhone, Ajustes > Câmera > Formatos > "Mais Compatível"'; }
       else if (!midia) { a.estado = 'erro'; a.erro = 'mande foto, vídeo ou áudio'; }
       else if (!arquivo.size) { a.estado = 'erro'; a.erro = 'arquivo vazio'; }
       else if (arquivo.size > G.MAX_ENVIO) { a.estado = 'erro'; a.erro = `passa de ${G.tamanhoLegivel(G.MAX_ENVIO)}`; }
@@ -1902,7 +1909,7 @@
           // passa a ser ela, a mesma que a IA vê
           if (WEB) await usarAPreparada(a, r);
           a.estado = 'pronto';
-          anunciar(`${a.nome || a.arquivo.name} pronto para mandar.`);
+          anunciar(`${a.nome || a.arquivo.name} pronto para mandar${a.aviso ? ` (${a.aviso})` : ''}.`);
         } catch (e) {
           if (e.cancelado) continue;
           a.estado = 'erro';
@@ -1914,7 +1921,11 @@
     } finally { subindo = false; }
   }
 
-  /** v0.101.0 (versão web): o nome, o tamanho e a prévia da foto preparada (se a prévia não vier, fica a do arquivo). */
+  /**
+   * v0.101.0 (versão web): o nome, o tamanho e a prévia da foto preparada (se a prévia não vier, fica a do arquivo).
+   * v0.102.0: e o que o arquivo é de verdade (um WebM só de som é áudio), a duração e o som preparado (é o que a IA
+   * ouve, e o que toca na mensagem).
+   */
   async function usarAPreparada(a, r) {
     if (typeof r.nome === 'string' && r.nome) {
       a.nome = r.nome;
@@ -1922,6 +1933,16 @@
       a.nomeEl.title = r.nome;
     }
     if (typeof r.tamanho === 'number' && r.tamanho > 0) a.tamanho = r.tamanho;
+    if (r.midia === 'imagem' || r.midia === 'audio' || r.midia === 'video') a.midia = r.midia;
+    if (typeof r.segundos === 'number' && Number.isFinite(r.segundos) && r.segundos > 0) a.segundos = r.segundos;
+    if (a.midia === 'audio') a.previa.replaceChildren(criar('span', 'anexo-icone', '♪'));
+    // v0.102.0: o vídeo fica como a pessoa escolheu (o original toca na mensagem); a bandeja diz quando vai sem som
+    if (a.midia === 'video') {
+      a.semSom = Boolean(r.semSom);
+      a.aviso = typeof r.aviso === 'string' ? r.aviso.slice(0, 200) : '';
+      if (a.aviso) a.li.title = a.aviso;
+      return;
+    }
     try {
       const res = await api('/api/midia', { id: r.id });
       if (!res.ok || !anexos.includes(a)) return;
@@ -1929,6 +1950,7 @@
       urls.add(url);
       if (a.url) { URL.revokeObjectURL(a.url); urls.delete(a.url); }
       a.url = url;
+      if (a.midia !== 'imagem') return;
       const img = criar('img');
       img.alt = '';
       img.src = url;
