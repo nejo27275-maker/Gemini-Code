@@ -76,3 +76,18 @@ test('cowork server e connect com um ws antigo: "Erro:" com o comando, saída 1,
   assert.equal(cliente.status, 1, cliente.stdout + cliente.stderr);
   assert.match(cliente.stderr, /Erro: O cliente do cowork não abre com o ws 8\.21\.3/);
 });
+
+
+test('ws é dependência de runtime: cliente e servidor o carregam dinamicamente pelo transporte Cowork', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const pacote = require('../package.json');
+  const transporte = fs.readFileSync(path.join(__dirname, '../src/cowork/transporte.js'), 'utf8');
+  const cliente = fs.readFileSync(path.join(__dirname, '../src/cowork/client.js'), 'utf8');
+  const servidor = fs.readFileSync(path.join(__dirname, '../src/cowork/server.js'), 'utf8');
+  assert.equal(typeof pacote.dependencies.ws, 'string');
+  assert.equal(pacote.devDependencies && pacote.devDependencies.ws, undefined);
+  assert.match(transporte, /requerer\(['"]ws['"]\)/);
+  assert.match(cliente, /carregarWs\(['"]cliente['"]\)/);
+  assert.match(servidor, /carregarWs\(['"]servidor['"]\)/);
+});

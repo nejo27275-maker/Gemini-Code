@@ -1,3 +1,11 @@
+## 0.102.1 — registro local de segurança
+
+- O site registra autenticações recusadas, a primeira autenticação aceita da sessão, acessos barrados pelas proteções e bloqueios por excesso de tentativas.
+- Cada evento guarda somente data/hora, tipo fixo e contagem. O arquivo fica na pasta privada do Gemini Code, tem rotação limitada e é protegido contra leitura/escrita pelas ferramentas do agente.
+- Comandos: `gemini-code security events` (ou `gemini-code seguranca eventos`) para consultar; `gemini-code security clear-events` (ou `gemini-code seguranca apagar-eventos`) para apagar.
+- **`ws` permanece em `dependencies`:** o Cowork o carrega dinamicamente em runtime, tanto no cliente quanto no servidor. Removê-lo quebraria essa função.
+- Testes de regressão cobrem os eventos, os avisos, a rotação, a ausência de segredos e o carregamento real/dinâmico de `ws`.
+
 ## 0.102.0 — áudios e vídeos no chat da versão web (Vercel)
 
 Continuando "todas as funções do gemini code no Vercel": o chat do navegador agora também ouve áudios e vê vídeos,
