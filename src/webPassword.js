@@ -77,6 +77,17 @@ function criarVerificadorSenha(senha, arquivo) {
   }
 
   let formato = validarRegistroAtual();
+  // A variável de ambiente continua sendo a fonte de configuração do dono:
+  // se ele trocar a senha, atualizamos o verificador sem guardar a senha em disco.
+  if (formato === 'scrypt') {
+    const salt = Buffer.from(registro.salt, 'hex');
+    const calculado = derivar(senha, salt);
+    const esperado = Buffer.from(registro.hash, 'hex');
+    let corresponde;
+    try { corresponde = comparar(calculado, esperado); }
+    finally { salt.fill(0); calculado.fill(0); esperado.fill(0); }
+    if (!corresponde) registro = novoRegistro(senha);
+  }
   return Object.freeze({
     verificar(candidato) {
       if (typeof candidato !== 'string' || Buffer.byteLength(candidato, 'utf8') > 1024) return false;
