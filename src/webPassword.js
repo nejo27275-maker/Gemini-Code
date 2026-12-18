@@ -76,7 +76,7 @@ function criarVerificadorSenha(senha, arquivo) {
     return 'scrypt';
   }
 
-  const formato = validarRegistroAtual();
+  let formato = validarRegistroAtual();
   return Object.freeze({
     verificar(candidato) {
       if (typeof candidato !== 'string' || Buffer.byteLength(candidato, 'utf8') > 1024) return false;
@@ -88,6 +88,7 @@ function criarVerificadorSenha(senha, arquivo) {
         esperado.fill(0);
         if (valido) {
           registro = novoRegistro(candidato);
+          formato = 'scrypt';
           return true;
         }
         return false;
