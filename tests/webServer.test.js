@@ -31,6 +31,7 @@ async function start(options = {}) {
     host: '127.0.0.1',
     port: 0,
     cwd: dir,
+    authStorePath: path.join(dir, 'web-auth.json'),
     store,
     logger: { error() {} },
     ...(options.forceRemote && !options.allowedHosts ? { allowedHosts: ['127.0.0.1'] } : {}),
@@ -117,6 +118,13 @@ test('exposição remota exige senha forte e HTTPS e autentica com cookie HttpOn
   assert.throws(() => createWebServer({ host: '0.0.0.0', port: 0, password: 'curta' }), /pelo menos 16 caracteres/);
   const env = await start({ forceRemote: true, trustProxy: true, password: TEST_WEB_PASSWORD });
   t.after(env.close);
+
+  const registroSenha = JSON.parse(fs.readFileSync(path.join(env.dir, 'web-auth.json'), 'utf8'));
+  const hashRapido = require('node:crypto').createHash('sha256').update(TEST_WEB_PASSWORD).digest('hex');
+  assert.equal(registroSenha.algorithm, 'scrypt');
+  assert.notEqual(registroSenha.hash, TEST_WEB_PASSWORD);
+  assert.notEqual(registroSenha.hash, hashRapido);
+  assert.equal(registroSenha.salt.length, 32);
 
   const blocked = await fetch(env.base + '/api/config');
   assert.equal(blocked.status, 426);
@@ -315,4 +323,43 @@ test('chat web aplica limite específico a envio de mensagens mesmo sem esgotar 
   assert.equal((await enviar()).status, 200);
   assert.equal((await enviar()).status, 429);
   assert.equal(chamadas, 1);
+});
+
+
+test('login migra um registro SHA-256 legado após a senha correta e mantém o limite de tentativas', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-web-legado-'));
+  const authStorePath = path.join(dir, 'web-auth.json');
+  const digest = require('node:crypto').createHash('sha256').update(TEST_WEB_PASSWORD).digest('hex');
+  fs.writeFileSync(authStorePath, JSON.stringify({ algorithm: 'sha256', digest }));
+  const app = createWebServer({
+    host: '127.0.0.1', port: 0, cwd: dir, authStorePath,
+    forceRemote: true, trustProxy: true, allowedHosts: ['127.0.0.1'],
+    password: TEST_WEB_PASSWORD, logger: { error() {} },
+  });
+  await app.start();
+  const base = 'http://127.0.0.1:' + app.server.address().port;
+  t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+  const headers = { 'content-type': 'application/json', origin: base.replace(/^http:/, 'https:'), 'x-forwarded-proto': 'https' };
+  const errado = await fetch(base + '/api/login', { method: 'POST', headers, body: JSON.stringify({ password: 'senha-incorreta' }) });
+  assert.equal(errado.status, 401);
+  const certo = await fetch(base + '/api/login', { method: 'POST', headers, body: JSON.stringify({ password: TEST_WEB_PASSWORD }) });
+  assert.equal(certo.status, 200);
+
+  const migrado = JSON.parse(fs.readFileSync(authStorePath, 'utf8'));
+  assert.equal(migrado.algorithm, 'scrypt');
+  assert.equal(migrado.digest, undefined);
+  assert.notEqual(migrado.hash, digest);
+  assert.notEqual(migrado.hash, TEST_WEB_PASSWORD);
+});
+
+test('vercel.json publica HSTS uma única vez sem apagar os cabeçalhos existentes', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  const todos = config.headers.flatMap((regra) => regra.headers || []);
+  const hsts = todos.filter((cabecalho) => cabecalho.key.toLowerCase() === 'strict-transport-security');
+  assert.equal(hsts.length, 1);
+  assert.match(hsts[0].value, /^max-age=31536000; includeSubDomains$/);
+  for (const nome of ['X-Content-Type-Options', 'Referrer-Policy', 'Content-Security-Policy', 'X-Frame-Options']) {
+    assert.ok(todos.some((cabecalho) => cabecalho.key.toLowerCase() === nome.toLowerCase()), nome);
+  }
 });
