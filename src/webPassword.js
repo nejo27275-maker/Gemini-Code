@@ -47,7 +47,7 @@ function criarVerificadorSenha(senha, arquivo) {
     if (st.isSymbolicLink() || !st.isFile() || st.size > 4096) throw new Error('Registro de autenticação inválido.');
     registro = JSON.parse(fs.readFileSync(destino, 'utf8'));
   } catch (erro) {
-    if (!erro || erro.code !== 'ENOENT') throw new Error('Não foi possível ler o registro de autenticação.');
+    if (!erro || erro.code !== 'ENOENT') throw new Error('Não foi possível ler o registro de autenticação.', { cause: erro });
   }
 
   function novoRegistro(valor) {
