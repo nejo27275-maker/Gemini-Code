@@ -6,7 +6,7 @@
 2. **HTTPS na Vercel:** foi adicionado o cabeçalho `Strict-Transport-Security: max-age=31536000; includeSubDomains`. Os demais cabeçalhos existentes foram preservados.
 3. **Validação de imagens:** além da extensão e do limite de 15 MiB, o conteúdo é conferido pela assinatura real dos bytes usando o leitor já existente em `src/png.js`. PNG, JPEG, WebP e GIF são aceitos quando a assinatura corresponde; conteúdo incompatível recebe uma mensagem simples em português.
 
-## Verificações
+## Verificações executadas pelo GitHub Actions
 
 - Testes de login correto/incorreto, armazenamento do hash e migração SHA-256.
 - Teste de HSTS único e preservação dos cabeçalhos existentes.
