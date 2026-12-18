@@ -1,3 +1,10 @@
+## 0.102.2 — três reforços de segurança
+
+- **Login web:** o hash da senha agora usa scrypt com salt aleatório por instalação e fica em arquivo privado, sem gravar a senha. Um registro legado SHA-256 compatível é migrado após a primeira autenticação correta; limite de tentativas e interface permanecem iguais.
+- **HTTPS:** `vercel.json` envia `Strict-Transport-Security: max-age=31536000; includeSubDomains` sem substituir os demais cabeçalhos.
+- **Imagens:** `src/imagens.js` confere a assinatura dos bytes (PNG, JPEG, WebP ou GIF) além da extensão; conteúdo incompatível é recusado com mensagem simples. Limite de tamanho e processamento de imagem existente permanecem.
+- Testes adicionais cobrem senha correta/incorreta, hash scrypt, migração SHA-256, HSTS sem duplicação e arquivo disfarçado de imagem.
+
 ## 0.102.1 — registro local de segurança
 
 - O site registra autenticações recusadas, a primeira autenticação aceita da sessão, acessos barrados pelas proteções e bloqueios por excesso de tentativas.

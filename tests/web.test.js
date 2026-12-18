@@ -1188,6 +1188,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
 test('o vercel.json do repositório é o da versão web (site estático, endereços sem ".html", os mesmos cabeçalhos)', () => {
   const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
   assert.deepEqual(vercel, wc.configDaVercel(), 'gere de novo: JSON.stringify(require("./src/webCommands").configDaVercel(), null, 2)');
+  assert.ok(vercel.headers.find((h) => h.source === '/(.*)').headers.some((h) => h.key === 'Strict-Transport-Security' && h.value === 'max-age=31536000; includeSubDomains'));
   assert.equal(vercel.buildCommand, 'npm run build:vercel');
   assert.equal(require('../package.json').scripts['build:vercel'], 'node bin/gemini-code.js webapp exportar ./dist');
   assert.equal(vercel.outputDirectory, 'dist');

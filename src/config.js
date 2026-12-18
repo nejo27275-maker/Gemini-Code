@@ -36,6 +36,8 @@ const COWORK_TOKEN_PATH = path.join(HOME_DIR, 'cowork-token.txt');
 const ROUTINE_API_TOKEN_PATH = path.join(HOME_DIR, 'routine-api-token.txt');
 // v0.102.1: auditoria local mínima (data, tipo e contagem; sem IP, credenciais ou conteúdo).
 const SECURITY_EVENTS_PATH = path.join(HOME_DIR, 'eventos-seguranca.jsonl');
+// v0.102.2: hash scrypt do login web; nunca contém a senha em texto puro.
+const WEB_AUTH_PATH = path.join(HOME_DIR, 'web-auth.json');
 const TRUST_PATH = path.join(HOME_DIR, 'confianca.json'); // v0.41.0: src/trust.js
 const ALIADOS_DIR = path.join(HOME_DIR, 'aliados'); // v0.42.0: agentes pessoais (src/personalAgents.js)
 const ROUTINES_PATH = path.join(HOME_DIR, 'routines.json'); // v0.44.0: em PROTECTED_PATHS (rotinas de agente)
@@ -105,6 +107,8 @@ const PROTECTED_PATHS = Object.freeze([
   SECURITY_EVENTS_PATH,
   `${SECURITY_EVENTS_PATH}.1`,
   `${SECURITY_EVENTS_PATH}.tmp`,
+  WEB_AUTH_PATH,
+  `${WEB_AUTH_PATH}.tmp`,
   TRUST_PATH,
   // v0.44.0: uma rotina pode rodar o agente sozinho, com o pedido e as ferramentas escritos aqui. Se o modelo
   // gravasse este arquivo, agendaria a si mesmo para depois, sem ninguém olhando.
@@ -154,6 +158,8 @@ const SECRET_PATHS = Object.freeze([
   SECURITY_EVENTS_PATH,
   `${SECURITY_EVENTS_PATH}.1`,
   `${SECURITY_EVENTS_PATH}.tmp`,
+  WEB_AUTH_PATH,
+  `${WEB_AUTH_PATH}.tmp`,
   // v0.59.0: a chave do site aberto (dá a conversa com o agente pelo navegador)
   SITE_ABERTO_PATH,
   `${SITE_ABERTO_PATH}.tmp`,
@@ -436,6 +442,7 @@ module.exports = {
   COWORK_TOKEN_PATH,
   ROUTINE_API_TOKEN_PATH,
   SECURITY_EVENTS_PATH,
+  WEB_AUTH_PATH,
   TRUST_PATH,
   ALIADOS_DIR,
   ROUTINES_PATH,
