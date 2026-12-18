@@ -214,7 +214,7 @@ function configDaVercel() {
     outputDirectory: 'dist',
     cleanUrls: true,
     headers: [
-      { source: '/(.*)', headers: cab([['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer']]) },
+      { source: '/(.*)', headers: cab([['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer'], ['Strict-Transport-Security', 'max-age=31536000; includeSubDomains']]) },
       { source: '/', headers: cab(CABECALHOS_DA_PAGINA()) },
       { source: `/:pagina(${nomes.join('|')})`, headers: cab(CABECALHOS_DA_PAGINA()) },
       { source: '/previa', headers: cab([['Content-Security-Policy', CSP_PREVIA]]) },
