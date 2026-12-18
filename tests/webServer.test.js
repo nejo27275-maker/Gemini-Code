@@ -363,3 +363,24 @@ test('vercel.json publica HSTS uma única vez sem apagar os cabeçalhos existent
     assert.ok(todos.some((cabecalho) => cabecalho.key.toLowerCase() === nome.toLowerCase()), nome);
   }
 });
+
+
+test('trocar GEMINI_CODE_WEB_PASSWORD atualiza o hash scrypt sem gravar a nova senha', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-web-rotacao-'));
+  const arquivo = path.join(dir, 'web-auth.json');
+  const { criarVerificadorSenha } = require('../src/webPassword');
+  const antiga = 'senha-antiga-com-mais-de-16';
+  const nova = 'senha-nova-com-mais-de-16';
+  try {
+    const primeiro = criarVerificadorSenha(antiga, arquivo);
+    assert.equal(primeiro.verificar(antiga), true);
+    const segundo = criarVerificadorSenha(nova, arquivo);
+    assert.equal(segundo.verificar(antiga), false);
+    assert.equal(segundo.verificar(nova), true);
+    const salvo = fs.readFileSync(arquivo, 'utf8');
+    assert.equal(salvo.includes(antiga), false);
+    assert.equal(salvo.includes(nova), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
