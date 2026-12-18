@@ -17,13 +17,16 @@ const { runOnce } = require('../src/agent');
 const config = require('../src/config');
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex'); // cabeçalho PNG mínimo
+const JPEG = Buffer.from('ffd8ffc00011080001000103011100021100031100ffd9', 'hex'); // SOF JPEG mínimo
 const arquivo = (nome, conteudo = PNG) => { const p = path.join(HOME_FALSO, nome); fs.writeFileSync(p, conteudo); return p; };
 
 test('lerImagem: tipos aceitos, erros claros e segredo recusado', () => {
   const ok = imagens.lerImagem(arquivo('tela.png'));
   assert.equal(ok.inlineData.mimeType, 'image/png');
   assert.equal(Buffer.from(ok.inlineData.data, 'base64').equals(PNG), true);
-  assert.equal(imagens.lerImagem(arquivo('foto.JPG')).inlineData.mimeType, 'image/jpeg');
+  assert.equal(imagens.lerImagem(arquivo('foto.JPG', JPEG)).inlineData.mimeType, 'image/jpeg');
+  assert.throws(() => imagens.lerImagem(arquivo('texto-disfarcado.png', Buffer.from('isto e texto, nao uma imagem', 'utf8'))), /conteúdo do arquivo não corresponde/);
+  assert.throws(() => imagens.lerImagem(arquivo('formato.bmp', PNG)), /Formato não suportado/);
   assert.throws(() => imagens.lerImagem(arquivo('doc.pdf')), /Formato não suportado/);
   assert.throws(() => imagens.lerImagem(path.join(HOME_FALSO, 'nao-existe.png')), /não encontrada/);
   assert.throws(() => imagens.lerImagem(arquivo('vazia.png', Buffer.alloc(0))), /vazia/);
