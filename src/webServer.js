@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const sessions = require('./sessions');
-const { loadConfig } = require('./config');
+const { loadConfig, WEB_AUTH_PATH } = require('./config');
+const { criarVerificadorSenha } = require('./webPassword');
 const { runOnce } = require('./agent');
 const { criarLimitador } = require('./limitador');
 
@@ -184,7 +185,7 @@ function createWebServer(options = {}) {
   const apiLimiter = criarLimitador({ max: apiRateLimit, janelaMs: apiRateWindowMs });
   const chatLimiter = criarLimitador({ max: chatRateLimit, janelaMs: chatRateWindowMs });
   let busy = false;
-  const passwordDigest = remote ? crypto.createHash('sha256').update(password).digest() : null;
+  const passwordVerifier = remote ? criarVerificadorSenha(password, options.authStorePath || WEB_AUTH_PATH) : null;
 
   function currentLogin(req) {
     if (!remote) return { authenticated: true, id: 'local' };
@@ -335,8 +336,7 @@ function createWebServer(options = {}) {
       let body;
       try { body = await readJson(req); } catch (error) { return json(res, error.status || 400, { error: error.message }); }
       const candidate = typeof body.password === 'string' ? body.password.slice(0, 1024) : '';
-      const suppliedDigest = crypto.createHash('sha256').update(candidate).digest();
-      if (!crypto.timingSafeEqual(suppliedDigest, passwordDigest)) {
+      if (!passwordVerifier.verificar(candidate)) {
         attempt.count++;
         loginAttempts.set(ip, attempt);
         return json(res, 401, { error: 'Senha incorreta.' });
