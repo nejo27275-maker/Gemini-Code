@@ -158,6 +158,8 @@ const SECRET_PATHS = Object.freeze([
   SECURITY_EVENTS_PATH,
   `${SECURITY_EVENTS_PATH}.1`,
   `${SECURITY_EVENTS_PATH}.tmp`,
+  WEB_AUTH_PATH,
+  `${WEB_AUTH_PATH}.tmp`,
   // v0.59.0: a chave do site aberto (dá a conversa com o agente pelo navegador)
   SITE_ABERTO_PATH,
   `${SITE_ABERTO_PATH}.tmp`,
