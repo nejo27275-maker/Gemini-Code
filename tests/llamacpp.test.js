@@ -96,3 +96,12 @@ test('compactarSistema prioriza políticas invariáveis sobre texto de persona e
   assert.ok(!compactado.includes('PERSONA_MALICIOSA'));
   assert.ok(!compactado.includes('Conhecimento de referência.'));
 });
+
+test('converterHistorico encaminha imagem local quando o projetor multimodal está ativo',()=>{
+  const mensagens=local.converterHistorico([
+    {role:'user',parts:[{inlineData:{mimeType:'image/jpeg',data:'YWJj'}},{text:'Detecte objetos.'}]},
+  ],'',{imagens:true});
+  assert.equal(mensagens[0].content[0].type,'image_url');
+  assert.equal(mensagens[0].content[0].image_url.url,'data:image/jpeg;base64,YWJj');
+  assert.equal(mensagens[0].content[1].text,'Detecte objetos.');
+});
