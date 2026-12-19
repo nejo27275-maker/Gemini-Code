@@ -114,3 +114,16 @@ test('ferramenta: IA pergunta antes (cota); sem IA e descrever não perguntam; r
   assert.match(await imagemTools.execute('imagem', { acao: 'editar', arquivo: 'g.png' }), /precisa de "prompt"/);
   assert.match(await imagemTools.execute('imagem', { acao: 'pintar' }), /precisa de "acao"/);
 });
+
+test('detectar escolhe llama.cpp local quando há projetor multimodal configurado',async()=>{
+  fs.writeFileSync(path.join(PROJ,'visao.png'),PNG_1PX);
+  config.saveConfig({llamaCppMmprojPath:'/tmp/mmproj-vision.gguf'});
+  let pedido=null;
+  try {
+    const r=await im.detectar('visao.png',{chatWithTools:async(o)=>{pedido=o;return {text:()=>'{"deteccoes":[],"resumo":"sem objetos"}'};}});
+    assert.equal(pedido.modelName,'@local');
+    assert.deepEqual(r.deteccoes,[]);
+  } finally {
+    config.saveConfig({llamaCppMmprojPath:''});
+  }
+});
