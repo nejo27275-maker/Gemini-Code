@@ -30,6 +30,33 @@ test('consulta perfis ONVIF e remove credenciais embutidas da URI RTSP',async()=
  assert.equal(resultado.perfis[0].autenticacaoNecessaria,true);
  assert.equal(JSON.stringify(resultado).includes('secret'),false);
 });
+
+test('consulta ONVIF usa WS-Security com segredos resolvidos no cofre sem enviar senha em texto',async()=>{
+ const {consultarPerfisONVIF}=require('../src/cameras/onvif');
+ const chamadas=[];
+ const respostas=[
+  '<s:Envelope><s:Body><tds:GetCapabilitiesResponse><tt:Media><tt:XAddr>http://192.168.1.20:80/onvif/media</tt:XAddr></tt:Media></tds:GetCapabilitiesResponse></s:Body></s:Envelope>',
+  '<s:Envelope><s:Body><trt:GetProfilesResponse><trt:Profiles token="profile1"><tt:Name>Main</tt:Name></trt:Profiles></trt:GetProfilesResponse></s:Body></s:Envelope>',
+  '<s:Envelope><s:Body><trt:GetStreamUriResponse><tt:Uri>rtsp://192.168.1.20:554/stream1</tt:Uri></trt:GetStreamUriResponse></s:Body></s:Envelope>',
+ ];
+ const cofre={usar(nomes){
+  assert.deepEqual(nomes,['CAM_USER','CAM_PASS']);
+  return {CAM_USER:'camera-user',CAM_PASS:'senha-super-secreta'};
+ }};
+ const resultado=await consultarPerfisONVIF('http://192.168.1.20/onvif/device_service',{
+  cofre,usuarioSecret:'CAM_USER',senhaSecret:'CAM_PASS',
+  fetchFn:async(url,opts)=>{chamadas.push({url,body:opts.body});return {ok:true,status:200,text:async()=>respostas.shift()};}
+ });
+ assert.equal(chamadas.length,3);
+ for(const chamada of chamadas){
+  assert.match(chamada.body,/<wsse:Security/);
+  assert.match(chamada.body,/<wsse:Username>camera-user<\\/wsse:Username>/);
+  assert.match(chamada.body,/PasswordDigest/);
+  assert.doesNotMatch(chamada.body,/senha-super-secreta/);
+ }
+ assert.equal(resultado.perfis[0].url,'rtsp://192.168.1.20:554/stream1');
+});
+
 test('consulta ONVIF rejeita endpoint público antes de qualquer requisição',async()=>{
  const {consultarPerfisONVIF}=require('../src/cameras/onvif');
  let chamadas=0;
