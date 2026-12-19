@@ -5,7 +5,7 @@
 - Atividade `CameraNativa` em Java, compilada pelo fluxo existente de Android SDK, aapt2, javac e d8.
 - Acesso direto à câmera traseira com Android Camera2; não chama Termux:API nem abre outro aplicativo.
 - Confirmação explícita antes de ativar a câmera e permissão CAMERA do Android em tempo de execução.
-- Prévia ao vivo, captura manual de fotos e gravação manual de vídeo MP4/H.264 sem áudio.
+- Prévia ao vivo, alternância entre câmeras frontal/traseira, captura manual de fotos e gravação manual de vídeo MP4/H.264 sem áudio.
 - Comparação local de amostras de luminância (32 × 18) para sinalizar alterações entre quadros.
 - `ImageReader` limitado a duas imagens; a análise usa `acquireLatestImage` e fecha cada quadro.
 - Tentativa limitada de reconexão automática após desconexão/erro da câmera, com até cinco tentativas e atraso progressivo.
@@ -23,8 +23,9 @@ Câmeras IP (RTSP/ONVIF); múltiplas fontes simultâneas; detecção semântica 
 3. Toque em **Iniciar câmera** e confirme o aviso.
 4. Conceda a permissão CAMERA quando o Android solicitar.
 5. Use **Tirar foto** para capturar. O arquivo fica no diretório específico do aplicativo.
-6. Use **Gravar vídeo** e depois **Parar vídeo** para salvar MP4/H.264 sem áudio no diretório privado do app. Durante a gravação, pare o vídeo antes de tirar uma foto.
-7. Use **Movimento: ligado/desligado** para controlar a comparação local. Fechar a tela encerra a sessão.
+6. Use **Usar frontal/Usar traseira** para alternar o sensor (se o aparelho tiver ambos).
+7. Use **Gravar vídeo** e depois **Parar vídeo** para salvar MP4/H.264 sem áudio no diretório privado do app. Durante a gravação, pare o vídeo antes de tirar uma foto.
+8. Use **Movimento: ligado/desligado** para controlar a comparação local. Fechar a tela encerra a sessão.
 
 ## Testes e evidências
 
