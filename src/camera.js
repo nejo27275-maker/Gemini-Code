@@ -73,6 +73,7 @@ async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000
         const realOrigem = fs.realpathSync(origem);
         if (!realOrigem.startsWith(realPasta + path.sep)) throw new Error('a foto retornada saiu da pasta de mídia esperada');
         fs.copyFileSync(realOrigem, destino, fs.constants.COPYFILE_EXCL);
+        try { fs.rmSync(realOrigem, { force: true }); } catch { /* se o Android bloquear a remoção, a cópia continua válida */ }
         if (!fs.statSync(destino).size) { fs.rmSync(destino, { force: true }); throw new Error('a câmera nativa retornou uma foto vazia'); }
         return true;
       }
