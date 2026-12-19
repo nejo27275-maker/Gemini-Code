@@ -17,3 +17,23 @@ test('RTSP rejeita callbacks ausentes e limites de FPS excessivos',()=>{
  assert.throws(()=>abrirFluxoRTSP({fonte}),/callback/);
  assert.throws(()=>abrirFluxoRTSP({fonte,aoQuadro:()=>{},fps:10}),/FPS/);
 });
+
+test('RTSP tenta reconectar com backoff limitado após queda inesperada',async()=>{
+ const children=[];
+ const fluxo=abrirFluxoRTSP({
+  fonte:validarFonteRTSP('rtsp://192.168.1.20/live'),
+  aoQuadro:async()=>{},
+  maxTentativas:1,
+  backoffInicialMs:5,
+  spawnFn:()=>{
+   const child=new EventEmitter(); child.stdout=new EventEmitter(); child.stderr=new EventEmitter();
+   child.kill=()=>child.emit('close',0,null);
+   children.push(child); return child;
+  },
+ });
+ children[0].emit('close',1,null);
+ await new Promise(r=>setTimeout(r,20));
+ assert.equal(children.length,2);
+ await fluxo.parar();
+ assert.equal(fluxo.status().ativo,false);
+});
