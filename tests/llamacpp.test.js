@@ -105,3 +105,14 @@ test('converterHistorico encaminha imagem local quando o projetor multimodal est
   assert.equal(mensagens[0].content[0].image_url.url,'data:image/jpeg;base64,YWJj');
   assert.equal(mensagens[0].content[1].text,'Detecte objetos.');
 });
+
+test('llama-server recebe --mmproj quando há projetor multimodal local',()=>{
+  const servidor=require('../src/localServer');
+  const args=servidor.montarArgs({modelo:'/models/vision.gguf',mmproj:'/models/mmproj.gguf',ctx:4096,host:'127.0.0.1',port:8080,threads:4});
+  assert.deepEqual(args.slice(0,5),['--model','/models/vision.gguf','--mmproj','/models/mmproj.gguf','--ctx-size']);
+});
+test('caminhos do llama-server respeitam LLAMA_MMPROJ_PATH e config',()=>{
+  const servidor=require('../src/localServer');
+  assert.equal(servidor.caminhos({HOME:'/tmp'},{llamaCppMmprojPath:'/cfg/mmproj.gguf'}).mmproj,'/cfg/mmproj.gguf');
+  assert.equal(servidor.caminhos({HOME:'/tmp',LLAMA_MMPROJ_PATH:'/env/mmproj.gguf'},{llamaCppMmprojPath:'/cfg/mmproj.gguf'}).mmproj,'/env/mmproj.gguf');
+});
