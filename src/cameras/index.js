@@ -22,7 +22,7 @@ async function detectarComGemini(frame, { cameraId, detector, cwd } = {}) {
 }
 
 /**
- * Serviço RTSP contínuo. O Gemini analisa JPEGs a 1 FPS por padrão, com um único pedido
+ * Serviço RTSP contínuo. O Gemini analisa JPEGs a 0,2 FPS por padrão, com um único pedido
  * pendente por câmera; falhas de cota/rede não acumulam quadros nem gravam credenciais.
  */
 function criarSistemaCameras({
