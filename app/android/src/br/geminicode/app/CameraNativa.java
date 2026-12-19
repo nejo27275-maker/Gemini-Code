@@ -423,6 +423,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             Uri uri = null;
             if (android.os.Build.VERSION.SDK_INT >= 29) {
                 valores.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/GeminiCode");
+                valores.put(MediaStore.Images.Media.IS_PENDING, 1);
                 uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, valores);
             }
             if (uri != null) {
@@ -433,6 +434,9 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                     getContentResolver().delete(uri, null, null);
                     throw e;
                 }
+                ContentValues publicar = new ContentValues();
+                publicar.put(MediaStore.Images.Media.IS_PENDING, 0);
+                getContentResolver().update(uri, publicar, null, null);
                 mostrar("Foto salva em Pictures/GeminiCode: " + nome);
                 if (modoUmaFoto) runOnUiThread(this::finish);
             } else {
