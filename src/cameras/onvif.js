@@ -65,14 +65,32 @@ function xmlTexto(xml, tag) {
   return m ? m[1].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim() : '';
 }
 function escaparXml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
-async function soap(endpoint, action, body, { fetchFn = globalThis.fetch, timeoutMs = 2500 } = {}) {
+
+function cabecalhoWSSE({ usuario, senha }) {
+  if (typeof usuario !== 'string' || !usuario || usuario.length > 256 ||
+      typeof senha !== 'string' || !senha || senha.length > 1024) {
+    throw new Error('Credenciais ONVIF inválidas; confira os nomes guardados no cofre.');
+  }
+  const nonce = crypto.randomBytes(20);
+  const criado = new Date().toISOString();
+  const digest = crypto.createHash('sha1').update(Buffer.concat([
+    nonce, Buffer.from(criado, 'utf8'), Buffer.from(senha, 'utf8'),
+  ])).digest('base64');
+  return '<s:Header><wsse:Security s:mustUnderstand="1" xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd" xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">' +
+    '<wsse:UsernameToken><wsse:Username>' + escaparXml(usuario) + '</wsse:Username>' +
+    '<wsse:Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">' + digest + '</wsse:Password>' +
+    '<wsse:Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">' + nonce.toString('base64') + '</wsse:Nonce>' +
+    '<wsu:Created>' + criado + '</wsu:Created></wsse:UsernameToken></wsse:Security></s:Header>';
+}
+async function soap(endpoint, action, body, { fetchFn = globalThis.fetch, timeoutMs = 2500, credencial } = {}) {
   if (typeof fetchFn !== 'function') throw new Error('Fetch HTTP não está disponível neste Node.js.');
   const alvo=enderecoLocal(endpoint);
   if(!alvo) throw new Error('Endpoint ONVIF precisa ser HTTP(S) em IPv4 privado.');
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
   try {
-    const response=await fetchFn(alvo,{method:'POST',headers:{'Content-Type':'application/soap+xml; charset=utf-8; action="'+action+'"'},body,signal:controller.signal,redirect:'error'});
+    const xmlBody = credencial ? body.replace('<s:Body>', cabecalhoWSSE(credencial) + '<s:Body>') : body;
+    const response=await fetchFn(alvo,{method:'POST',headers:{'Content-Type':'application/soap+xml; charset=utf-8; action="'+action+'"'},body:xmlBody,signal:controller.signal,redirect:'error'});
     if(!response.ok) throw new Error('Serviço ONVIF respondeu HTTP '+response.status+'.');
     const xml=await response.text();
     if(Buffer.byteLength(xml,'utf8')>256*1024) throw new Error('Resposta ONVIF excede 256 KiB.');
@@ -82,8 +100,19 @@ async function soap(endpoint, action, body, { fetchFn = globalThis.fetch, timeou
   } finally { clearTimeout(timer); }
 }
 async function consultarPerfisONVIF(endpoint, opcoes = {}) {
+  let credencial = opcoes.credencial || null;
+  if (opcoes.usuarioSecret || opcoes.senhaSecret) {
+    if (typeof opcoes.usuarioSecret !== 'string' || typeof opcoes.senhaSecret !== 'string' ||
+        !opcoes.usuarioSecret || !opcoes.senhaSecret) {
+      throw new Error('Informe os nomes dos dois segredos ONVIF guardados no cofre.');
+    }
+    const cofre = opcoes.cofre || require('../cofre').padrao();
+    const valores = cofre.usar([opcoes.usuarioSecret, opcoes.senhaSecret]);
+    credencial = { usuario: valores[opcoes.usuarioSecret], senha: valores[opcoes.senhaSecret] };
+  }
+  const opcoesSoap = { ...opcoes, credencial };
   const caps=await soap(endpoint,'http://www.onvif.org/ver10/device/wsdl/GetCapabilities',
-    '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tds="http://www.onvif.org/ver10/device/wsdl"><s:Body><tds:GetCapabilities><tds:Category>Media</tds:Category></tds:GetCapabilities></s:Body></s:Envelope>',opcoes);
+    '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tds="http://www.onvif.org/ver10/device/wsdl"><s:Body><tds:GetCapabilities><tds:Category>Media</tds:Category></tds:GetCapabilities></s:Body></s:Envelope>',opcoesSoap);
   const media=xmlTexto(caps,'XAddr');
   const mediaEndpoint=enderecoLocal(media);
   if(!mediaEndpoint) throw new Error('A câmera não informou um endpoint Media ONVIF privado válido.');
