@@ -6,8 +6,7 @@ const path = require('node:path');
 const { GerenciadorCamera, RegistroEventos, contarEmZonas } = require('./runtime');
 const { abrirFluxoRTSP } = require('./rtsp');
 const { ContadorCruzamento } = require('./linhas');
-const { consultarPerfisONVIF } = require('./onvif');
-const { descobrirONVIF } = require('./onvif');
+const { consultarPerfisONVIF, descobrirONVIF } = require('./onvif');
 
 const TIPO_EVENTO = { pessoa: 'pessoa', veiculo: 'veiculo', carro: 'veiculo', moto: 'veiculo', bicicleta: 'veiculo', onibus: 'veiculo', caminhao: 'veiculo', animal: 'animal', objeto: 'objeto', outro: 'objeto' };
 
@@ -91,6 +90,7 @@ function criarSistemaCameras({
     cadastrar: ({ zonas = [], ...dados }) => {
       const r = gerenciador.cadastrar(dados);
       if (Array.isArray(zonas)) zonasPorCamera.set(dados.id, zonas.slice(0, 32));
+      if (Array.isArray(dados.linhas)) contadoresLinha.set(dados.id, new ContadorCruzamento(dados.linhas));
       return r;
     },
     iniciar: (id, opcoes) => gerenciador.iniciar(id, opcoes),
