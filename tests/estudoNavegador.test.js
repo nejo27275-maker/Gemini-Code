@@ -1070,7 +1070,7 @@ test('estudo no navegador (v0.92.0): responder antes de virar — digitar e Ente
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
-test('estudo no navegador (v0.105.0): refazer só as que errou e os temas do ano como atalho do quiz do tutor', { skip: pular, timeout: 120000 }, async (t) => {
+test('estudo no navegador (v0.104.0): refazer só as que errou e os temas do ano como atalho do quiz do tutor', { skip: pular, timeout: 120000 }, async (t) => {
   const s = await subir(t);
   const nav = await abrir(s.endereco('/estudo'));
   t.after(() => nav.fechar());

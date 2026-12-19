@@ -11,6 +11,12 @@
 - **`gemini-code run` e `gemini-code ciencia` em streaming:** a resposta aparece enquanto chega (antes, só no fim).
 - **Contexto:** a poda do histórico (acima de 40 mensagens) deixa um resumo local do meio (pedidos, ferramentas,
   arquivos, última resposta) em vez de só um aviso; o prompt pede a resposta primeiro e código completo, sem "...".
+- **Quiz que ensina:** no fim do quiz, "Refazer as que errei" traz só as erradas e as puladas, com as alternativas em
+  outra ordem (para não decorar a posição) e a explicação junto. Do 6º ao 9º ano, os temas da BNCC do ano aparecem no
+  "Quiz do tutor", na matéria da pessoa; tocar num tema escreve o assunto (`refazerErradas`, `temasDoNivel`).
+- **Todas as funções, conferida de ponta a ponta:** na versão web, "Modo voz" abria o chat (lá a esfera é o `/voz`).
+  Um teste no Chrome do CI toca em cada link da página e confere a aba aberta, o pedido escrito no chat (sem enviar) e
+  que nenhuma página dá erro.
 - **Modo de estudo, Fundamental 2:** níveis `6ano` a `9ano`, cada um com os assuntos da BNCC por matéria
   (Matemática, Português, Ciências, História, Geografia, Inglês); `gemini-code estudo topicos 7 [matéria]`;
   `/estudo 7ano`, `/estudo 7º`, `/estudo sétimo`. Para crianças e adolescentes, o tutor não pede nome completo, escola,

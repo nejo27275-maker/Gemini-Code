@@ -75,7 +75,7 @@ test('gemini-code estudo topicos 7 [matéria]', async () => {
   assert.match(texto(await cmds.executar(['niveis'])), /Fundamental 2 — 8º ano/);
 });
 
-test('v0.105.0: refazer só as erradas (as alternativas em outra ordem, a certa acompanha) e os temas do nível', () => {
+test('v0.104.0: refazer só as erradas (as alternativas em outra ordem, a certa acompanha) e os temas do nível', () => {
   const quiz = N.validarQuiz({ titulo: 'Frações', materia: 'Matemática', perguntas: [
     { pergunta: '1/2 + 1/2?', opcoes: ['1', '2', '1/4'], certa: 0, explicacao: 'Metade mais metade é um inteiro.' },
     { pergunta: '2 × 3?', opcoes: ['5', '6'], certa: 1 },

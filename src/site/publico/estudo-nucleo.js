@@ -1011,7 +1011,7 @@
   }
 
   /**
-   * v0.105.0: refazer só as que errou (ou pulou), sem IA: as mesmas perguntas com as alternativas em outra ordem (para
+   * v0.104.0: refazer só as que errou (ou pulou), sem IA: as mesmas perguntas com as alternativas em outra ordem (para
    * não decorar a posição), a explicação junto. `itens` é o `r.itens` do corrigir. null quando não errou nenhuma.
    */
   function refazerErradas(quiz, itens, { sorte = aleatorio } = {}) {
@@ -1029,7 +1029,7 @@
     return validarQuiz({ titulo: titulo.slice(0, LIMITES.titulo), materia: q.materia, perguntas, origem: q.origem });
   }
 
-  /** v0.105.0: os temas da BNCC do ano da pessoa ({ matéria: [temas] }), ou null fora do 6º ao 9º ano. */
+  /** v0.104.0: os temas da BNCC do ano da pessoa ({ matéria: [temas] }), ou null fora do 6º ao 9º ano. */
   function temasDoNivel(nivel) {
     const m = /^([6-9])ano$/.exec(nivelValido(nivel));
     return m ? topicosDoAno(Number(m[1])).materias : null;

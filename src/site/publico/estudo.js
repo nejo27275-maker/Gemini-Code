@@ -1057,7 +1057,7 @@
     $('btn-quiz-cartoes').disabled = !bons.length;
     desenharTemas();
   }
-  // v0.105.0: do 6º ao 9º ano, os temas da BNCC do ano viram atalhos para o assunto do quiz do tutor
+  // v0.104.0: do 6º ao 9º ano, os temas da BNCC do ano viram atalhos para o assunto do quiz do tutor
   function desenharTemas() {
     const temas = N.temasDoNivel(est.estado.nivel);
     $('quiz-temas').hidden = !temas;

@@ -1,5 +1,5 @@
 'use strict';
-// v0.105.0: a página "Todas as funções" de ponta a ponta num Chrome/Chromium de verdade (o do CI): abre o /funcoes,
+// v0.104.0: a página "Todas as funções" de ponta a ponta num Chrome/Chromium de verdade (o do CI): abre o /funcoes,
 // pega cada link que a página mostra e segue um por um. A aba ("?aba=") tem de abrir de verdade na página de destino
 // (a aba fica selecionada ou a ferramenta fica apertada, e o "?aba=" sai da barra); o pedido ("#pedido=") tem de cair
 // escrito na caixa do chat sem ser enviado; e nenhuma página pode dar erro de script. Pulado sem navegador.
