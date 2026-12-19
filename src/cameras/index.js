@@ -10,13 +10,15 @@ const { consultarPerfisONVIF, descobrirONVIF } = require('./onvif');
 
 const TIPO_EVENTO = { pessoa: 'pessoa', veiculo: 'veiculo', carro: 'veiculo', moto: 'veiculo', bicicleta: 'veiculo', onibus: 'veiculo', caminhao: 'veiculo', animal: 'animal', objeto: 'objeto', outro: 'objeto' };
 
-async function detectarComGemini(frame, { cameraId, detector, cwd } = {}) {
-  if (typeof detector === 'function') return detector({ cameraId, frame });
+async function detectarComGemini(frame, { cameraId, detector, cwd, signal } = {}) {
+  if (signal?.aborted) throw signal.reason || new Error('Análise da câmera cancelada.');
+  if (typeof detector === 'function') return detector({ cameraId, frame, signal });
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-rtsp-ai-'));
   const arquivo = path.join(pasta, 'quadro.jpg');
   try {
     fs.writeFileSync(arquivo, frame, { mode: 0o600, flag: 'wx' });
-    return await require('../imagem').detectar(arquivo, { cwd });
+    if (signal?.aborted) throw signal.reason || new Error('Análise da câmera cancelada.');
+    return await require('../imagem').detectar(arquivo, { cwd, signal });
   } finally {
     fs.rmSync(pasta, { recursive: true, force: true });
   }
@@ -33,6 +35,7 @@ function criarSistemaCameras({
   if (!arquivoHistorico) throw new Error('Informe o caminho privado do histórico.');
   const eventos = new RegistroEventos({ arquivo: arquivoHistorico, retencaoDias });
   const fluxos = new Map();
+  const controladores = new Map();
   const zonasPorCamera = new Map();
   const linhasPorCamera = new Map();
   const contadoresLinha = new Map();
@@ -41,10 +44,14 @@ function criarSistemaCameras({
     maxStreams,
     abrir: async ({ id, fonte }) => {
       if (fluxos.has(id)) throw new Error('Já existe um fluxo para esta câmera.');
+      const controlador = new AbortController();
+      controladores.set(id, controlador);
       const fluxo = abrirFluxoRTSP({
         fonte, ffmpeg, spawnFn, fps,
         aoQuadro: async frame => {
-          const analise = await detectarComGemini(frame, { cameraId: id, detector });
+          if (controlador.signal.aborted) return;
+          const analise = await detectarComGemini(frame, { cameraId: id, detector, signal: controlador.signal });
+          if (controlador.signal.aborted) return;
           if (!analise || !Array.isArray(analise.deteccoes)) return;
           const contagensZona = contarEmZonas(analise.deteccoes, zonasPorCamera.get(id) || []);
           const cruzamentos = contadoresLinha.get(id)?.atualizar(analise.deteccoes) || [];
@@ -76,12 +83,21 @@ function criarSistemaCameras({
       });
       fluxos.set(id, fluxo);
       fluxo.encerrado.then(resultado => {
+        controlador.abort(new Error('Fluxo da câmera encerrado.'));
+        if (controladores.get(id) === controlador) controladores.delete(id);
         if (resultado && (resultado.erro || resultado.code !== null)) gerenciador.marcarFalha(id, resultado.erro || 'Fluxo RTSP encerrado.');
-      }).catch(() => gerenciador.marcarFalha(id, 'Falha ao acompanhar fluxo RTSP.'));
+      }).catch(() => {
+        controlador.abort(new Error('Fluxo da câmera encerrado.'));
+        if (controladores.get(id) === controlador) controladores.delete(id);
+        gerenciador.marcarFalha(id, 'Falha ao acompanhar fluxo RTSP.');
+      });
     },
     fechar: async ({ id }) => {
+      const controlador = controladores.get(id);
+      if (controlador && !controlador.signal.aborted) controlador.abort(new Error('Captura interrompida pelo usuário.'));
       const fluxo = fluxos.get(id);
       if (fluxo) { await fluxo.parar(); fluxos.delete(id); }
+      if (controladores.get(id) === controlador) controladores.delete(id);
     },
   });
   return Object.freeze({
