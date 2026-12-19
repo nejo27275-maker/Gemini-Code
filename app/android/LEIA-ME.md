@@ -10,7 +10,7 @@ Oito ícones abrem áreas do Gemini Code pelo Termux; o nono é a câmera nativa
 - **Gemini Treino:** o modo treino (academia, futebol e por tempo).
 - **Gemini Música:** o estúdio de música (criar, copiar um instrumento e ver uma música).
 - **Gemini Meu dia:** a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google.
-- **Gemini Câmera:** abre a câmera traseira nativa do Android (Camera2), tira fotos, grava vídeos silenciosos MP4/H.264, alterna entre câmera frontal/traseira e detecta mudanças de movimento localmente. A ferramenta de câmera do Termux pode chamar o APK nativo para uma captura única; Termux:API permanece como fallback se o APK não estiver instalado.
+- **Gemini Câmera:** abre a câmera traseira nativa do Android (Camera2), tira fotos, grava vídeos silenciosos MP4/H.264, alterna entre câmera frontal/traseira e detecta mudanças de movimento localmente e pode enviar notificações nativas quando você liga os alertas. A ferramenta de câmera do Termux pode chamar o APK nativo para uma captura única; Termux:API permanece como fallback se o APK não estiver instalado.
 
 As oito áreas do Gemini Code continuam rodando no Termux. O lançador não tem internet. A atividade Gemini Câmera usa Camera2 diretamente, somente após confirmação e permissão do Android; as fotos ficam no armazenamento específico do app.
 
@@ -40,7 +40,7 @@ O ícone manda o intent `com.termux.RUN_COMMAND` para `com.termux.app.RunCommand
 `gemini-code automacao`, `gemini-code treino`, `gemini-code musica`), numa sessão do terminal na frente. Nenhum texto de fora entra no comando.
 
 
-A câmera nativa pede a permissão Android CAMERA quando aberta. As fotos são salvas no diretório específico do app. Nesta primeira versão, ainda não há gravação de vídeo, câmeras IP, múltiplas câmeras, detecção semântica de pessoas/veículos nem envio automático das imagens para o chat. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md).
+A câmera nativa pede a permissão Android CAMERA quando aberta. As fotos são salvas em Pictures/GeminiCode. Para analisar uma foto Camera2 com IA, use no Termux `gemini-code camera detectar`; a opção `--offline` usa llama.cpp se você configurou um projetor multimodal GGUF. As câmeras IP RTSP/ONVIF são gerenciadas pelo agente no Termux, não por esta tela nativa. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) e [docs/CAMERA_RUNTIME.md](../../docs/CAMERA_RUNTIME.md).
 
 
-A versão Android deste lançador é 0.86.0 (versionCode 86). Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) para limites e testes pendentes.
+A versão Android deste lançador é 0.87.0 (versionCode 87). Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) para limites e testes pendentes.
