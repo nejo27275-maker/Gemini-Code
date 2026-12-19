@@ -10,6 +10,7 @@ Oito ícones na tela do celular, que pedem ao Termux para abrir o site do gemini
 - **Gemini Treino:** o modo treino (academia, futebol e por tempo).
 - **Gemini Música:** o estúdio de música (criar, copiar um instrumento e ver uma música).
 - **Gemini Meu dia:** a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google.
+- **Gemini Câmera:** abre a câmera traseira nativa do Android (Camera2), tira fotos e detecta mudanças de movimento localmente; não precisa do Termux:API para capturar.
 
 O gemini-code continua rodando no Termux; o app só abre. Ele não tem internet, não lê nada do aparelho e não guarda
 nada.
@@ -38,3 +39,6 @@ Sem o APK dá para ter o mesmo de outros dois jeitos: no Chrome, menu ⋮ › **
 O ícone manda o intent `com.termux.RUN_COMMAND` para `com.termux.app.RunCommandService` com o comando fixo
 `bash -lc "gemini-code site --abrir"` (ou `gemini-code design`, `gemini-code xadrez`, `gemini-code biblia`,
 `gemini-code automacao`, `gemini-code treino`, `gemini-code musica`), numa sessão do terminal na frente. Nenhum texto de fora entra no comando.
+
+
+A câmera nativa pede a permissão Android CAMERA quando aberta. As fotos são salvas no diretório específico do app. Nesta primeira versão, ainda não há gravação de vídeo, câmeras IP, múltiplas câmeras, detecção semântica de pessoas/veículos nem envio automático das imagens para o chat. Veja [docs/CAMERA.md](../../docs/CAMERA.md).
