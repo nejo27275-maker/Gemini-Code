@@ -228,6 +228,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                     cameraAbrindo = false;
                     desconectada.close();
                     if (camera == desconectada) camera = null;
+                    encerrarGravacaoPorFalha();
                     liberarSessao();
                     liberarLeitores();
                     mostrar("Câmera desconectada; tentando reconectar.");
@@ -383,6 +384,14 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         }, Math.min(1000L * tentativasReconexao, 5000L));
     }
 
+    private void encerrarGravacaoPorFalha() {
+        if (gravando && gravador != null) {
+            try { gravador.stop(); }
+            catch (RuntimeException e) { if (arquivoVideo != null) arquivoVideo.delete(); }
+        }
+        liberarGravador();
+    }
+
     private void liberarSessao() {
         if (sessao != null) { try { sessao.close(); } catch (Exception ignored) { } sessao = null; }
     }
@@ -488,8 +497,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     private void fecharCamera() {
-        if (gravando && gravador != null) { try { gravador.stop(); } catch (RuntimeException ignored) { if (arquivoVideo != null) arquivoVideo.delete(); } }
-        liberarGravador();
+        encerrarGravacaoPorFalha();
         liberarSessao();
         if (superficiePreview != null) { superficiePreview.release(); superficiePreview = null; }
         if (camera != null) { camera.close(); camera = null; }
