@@ -3,6 +3,9 @@ package br.geminicode.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.ContentValues;
 import android.net.Uri;
@@ -48,9 +51,15 @@ import java.util.Locale;
  */
 public final class CameraNativa extends Activity implements TextureView.SurfaceTextureListener {
     private static final int PEDIDO_CAMERA = 850;
+    private static final int PEDIDO_NOTIFICACOES = 851;
+    private static final String CANAL_CAMERA = "gemini-camera-alertas";
     private TextureView preview;
     private TextView estado;
     private Button movimento;
+    private Button alertas;
+    private boolean alertasAtivos = false;
+    private boolean aguardandoPermissaoAlertas = false;
+    private long ultimaNotificacaoMovimento = 0L;
     private HandlerThread thread;
     private Handler fundo;
     private CameraDevice camera;
@@ -130,6 +139,9 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             if (!analisarMovimento) detectorMovimento.reset();
             atualizarTextoMovimento();
         });
+        alertas = new Button(this);
+        atualizarTextoAlertas();
+        alertas.setOnClickListener(v -> alternarAlertas());
         Button alternar = new Button(this);
         alternar.setText(cameraFacing == CameraCharacteristics.LENS_FACING_BACK ? "Usar frontal" : "Usar traseira");
         alternar.setOnClickListener(v -> alternarCamera());
@@ -140,6 +152,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         botoes.addView(foto, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(video, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(movimento, new LinearLayout.LayoutParams(0, -2, 1));
+        botoes.addView(alertas, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(alternar, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(fechar, new LinearLayout.LayoutParams(0, -2, 1));
         raiz.addView(botoes);
@@ -156,7 +169,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         mostrar(cameraFacing == CameraCharacteristics.LENS_FACING_BACK ? "Selecionada câmera traseira." : "Selecionada câmera frontal.");
     }
 
-    private void atualizarTextoMovimento() {
+    private void atualizarTextoAlertas() {\n        if (alertas != null) alertas.setText(alertasAtivos ? "Alertas: ligados" : "Alertas: desligados");\n    }\n\n    private void alternarAlertas() {\n        if (alertasAtivos) { alertasAtivos = false; atualizarTextoAlertas(); mostrar("Notificações de movimento desligadas."); return; }\n        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {\n            aguardandoPermissaoAlertas = true;\n            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, PEDIDO_NOTIFICACOES);\n            return;\n        }\n        alertasAtivos = true; atualizarTextoAlertas(); mostrar("Notificações de movimento ligadas.");\n    }\n\n    private void notificarMovimento() {\n        if (!alertasAtivos || System.currentTimeMillis() - ultimaNotificacaoMovimento < 30000L) return;\n        ultimaNotificacaoMovimento = System.currentTimeMillis();\n        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;\n        NotificationManager gerente = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);\n        if (gerente == null) return;\n        if (android.os.Build.VERSION.SDK_INT >= 26) gerente.createNotificationChannel(new NotificationChannel(CANAL_CAMERA, "Alertas da câmera", NotificationManager.IMPORTANCE_DEFAULT));\n        Notification.Builder construtor = android.os.Build.VERSION.SDK_INT >= 26\n            ? new Notification.Builder(this, CANAL_CAMERA) : new Notification.Builder(this);\n        Notification aviso = construtor.setSmallIcon(android.R.drawable.ic_menu_camera)\n            .setContentTitle("Gemini Code · Câmera")\n            .setContentText("Movimento detectado pela análise local.")\n            .setAutoCancel(true).build();\n        gerente.notify(8501, aviso);\n    }\n\n    private void atualizarTextoMovimento() {
         if (movimento != null) movimento.setText(analisarMovimento ? "Movimento: ligado" : "Movimento: desligado");
     }
 
@@ -426,7 +439,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                     amostra[y * 32 + x] = buffer.get(indice);
                 }
             }
-            if (detectorMovimento.detect(amostra)) mostrar("Movimento detectado · análise local.");
+            if (detectorMovimento.detect(amostra)) { mostrar("Movimento detectado · análise local."); notificarMovimento(); }
         } catch (Exception e) {
             mostrar("Análise de movimento indisponível: " + mensagem(e));
         } finally {
@@ -517,7 +530,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == PEDIDO_CAMERA) {
+        if (requestCode == PEDIDO_NOTIFICACOES) {\n            boolean concedida = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;\n            alertasAtivos = aguardandoPermissaoAlertas && concedida;\n            aguardandoPermissaoAlertas = false;\n            atualizarTextoAlertas();\n            mostrar(concedida ? "Notificações de movimento ligadas." : "Permissão de notificações não concedida; câmera continua funcionando.");\n            return;\n        }\n        if (requestCode == PEDIDO_CAMERA) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) abrirCamera();
             else { Toast.makeText(this, "A permissão é necessária para abrir a câmera.", Toast.LENGTH_LONG).show(); finish(); }
         }
