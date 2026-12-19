@@ -50,7 +50,7 @@ class ContadorCruzamento {
       this.linhas.forEach((linha,i)=>{
         const anterior=trilha.lados[i],atual=Math.sign(lado(p,linha.a,linha.b));
         if(anterior&&atual&&anterior!==atual&&noSegmento(trilha.p,linha.a,linha.b)&&noSegmento(p,linha.a,linha.b)) {
-          cruzamentos.push({linhaId:linha.id,categoria,direcao:anterior<atual?'ida':'volta'});
+          cruzamentos.push({linhaId:linha.id,categoria,direcao:anterior>atual?'ida':'volta'});
         }
         if(atual) trilha.lados[i]=atual;
       });
