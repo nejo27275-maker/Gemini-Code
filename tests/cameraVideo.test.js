@@ -43,6 +43,21 @@ test('câmera: como fotografar em cada sistema; sem câmera a mensagem diz o que
   await assert.rejects(() => camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: enoent }), /pkg install termux-api/);
 });
 
+test('câmera: prioriza o bridge nativo e usa o arquivo entregue sem chamar Termux:API', async () => {
+  let chamada = 0;
+  const f = await camera.foto({
+    plataforma: 'android', cwd: PROJ, saida: 'camera-nativa.jpg',
+    temComando: () => { throw new Error('não deve consultar fallback'); },
+    capturarNativaFn: async ({ destino }) => {
+      chamada++;
+      fs.writeFileSync(destino, 'foto-nativa');
+      return true;
+    },
+  });
+  assert.equal(chamada, 1);
+  assert.equal(fs.readFileSync(f, 'utf8'), 'foto-nativa');
+});
+
 test('câmera: foto cria arquivo novo; analisar apaga a foto temporária depois de perguntar', async () => {
   const fotografa = (cmd, args, o, cb) => { fs.writeFileSync(args[args.length - 1], 'jpg'); cb(null, '', ''); };
   const f = await camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: fotografa, saida: 'f.jpg' });
