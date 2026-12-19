@@ -75,7 +75,7 @@ function filtroDesfoqueRegiao({ x, y, largura, altura }) {
   const X=n(x), Y=n(y), W=n(largura), H=n(altura);
   if (!W || !H || X + W > 1000 || Y + H > 1000) throw new Error('Região de desfoque inválida.');
   const expr = (v) => String(v / 1000);
-  return `split[base][roi];[roi]crop=iw*\${expr(W)}:ih*\${expr(H)}:iw*\${expr(X)}:ih*\${expr(Y)},boxblur=20:2[blur];[base][blur]overlay=x=main_w*\${expr(X)}:y=main_h*\${expr(Y)}`;
+  return `split[base][roi];[roi]crop=iw*${expr(W)}:ih*${expr(H)}:iw*${expr(X)}:ih*${expr(Y)},boxblur=20:2[blur];[base][blur]overlay=x=main_w*${expr(X)}:y=main_h*${expr(Y)}`;
 }
 
 class RegistroEventos {
