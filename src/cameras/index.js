@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { GerenciadorCamera, RegistroEventos, contarEmZonas } = require('./runtime');
-const { abrirFluxoRTSP } = require('./rtsp');\nconst { ContadorCruzamento } = require('./linhas');
+const { abrirFluxoRTSP } = require('./rtsp');
+const { ContadorCruzamento } = require('./linhas');
 const { consultarPerfisONVIF } = require('./onvif');
 const { descobrirONVIF } = require('./onvif');
 
@@ -33,7 +34,9 @@ function criarSistemaCameras({
   if (!arquivoHistorico) throw new Error('Informe o caminho privado do histórico.');
   const eventos = new RegistroEventos({ arquivo: arquivoHistorico, retencaoDias });
   const fluxos = new Map();
-  const zonasPorCamera = new Map();\n  const linhasPorCamera = new Map();\n  const contadoresLinha = new Map();
+  const zonasPorCamera = new Map();
+  const linhasPorCamera = new Map();
+  const contadoresLinha = new Map();
   const ultimoAlerta = new Map();
   const gerenciador = new GerenciadorCamera({
     maxStreams,
@@ -44,7 +47,8 @@ function criarSistemaCameras({
         aoQuadro: async frame => {
           const analise = await detectarComGemini(frame, { cameraId: id, detector });
           if (!analise || !Array.isArray(analise.deteccoes)) return;
-          const contagensZona = contarEmZonas(analise.deteccoes, zonasPorCamera.get(id) || []);\n          const cruzamentos = contadoresLinha.get(id)?.atualizar(analise.deteccoes) || [];
+          const contagensZona = contarEmZonas(analise.deteccoes, zonasPorCamera.get(id) || []);
+          const cruzamentos = contadoresLinha.get(id)?.atualizar(analise.deteccoes) || [];
           const agora = Date.now();
           for (const [zonaId, quantidade] of Object.entries(contagensZona)) {
             if (!quantidade) continue;
@@ -54,7 +58,11 @@ function criarSistemaCameras({
             const evento = eventos.adicionar({ cameraId: id, tipo: 'movimento', quantidade });
             try { aoAlerta({ ...evento, zonaId }); } catch { /* alerta externo não interrompe captura */ }
           }
-          for (const cruzamento of cruzamentos) {\n            const evento = eventos.adicionar({ cameraId: id, tipo: 'cruzamento', quantidade: 1, linhaId: cruzamento.linhaId, categoria: cruzamento.categoria });\n            try { aoAlerta({ ...evento, direcao: cruzamento.direcao }); } catch { /* alerta externo não interrompe captura */ }\n          }\n          const contagens = analise.contagens || {};
+          for (const cruzamento of cruzamentos) {
+            const evento = eventos.adicionar({ cameraId: id, tipo: 'cruzamento', quantidade: 1, linhaId: cruzamento.linhaId, categoria: cruzamento.categoria });
+            try { aoAlerta({ ...evento, direcao: cruzamento.direcao }); } catch { /* alerta externo não interrompe captura */ }
+          }
+          const contagens = analise.contagens || {};
           for (const [categoria, quantidade] of Object.entries(contagens)) {
             const tipo = TIPO_EVENTO[categoria];
             if (!tipo || !Number.isInteger(quantidade) || quantidade <= 0) continue;
