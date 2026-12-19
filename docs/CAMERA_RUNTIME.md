@@ -13,6 +13,7 @@
 - Eventos com retenção configurável, limite de quantidade e exclusão do histórico.
 - Notificações opcionais via `termux-notification` quando Termux:API está instalado.
 - Notificações nativas Android para movimento local, ativadas manualmente na tela Camera2.
+- Serviço Android em primeiro plano com tipo `camera`, iniciado por ação explícita enquanto a tela está visível; continua a detecção local de movimento ao sair da tela e mantém notificação persistente com ação de parar. O serviço não grava nem transmite quadros.
 - Filtro FFmpeg para desfoque de região manual, sem OCR/leitura de placas.
 
 ## Uso pelo agente
@@ -42,7 +43,7 @@ Para usar a câmera Camera2 do Android e analisar a foto no agente: `gemini-code
 - ONVIF aceita autenticação WS-Security UsernameToken PasswordDigest usando dois segredos nomeados no cofre (`usuario_cofre` e `senha_cofre`). As credenciais não são retornadas à IA nem incluídas nos resultados. Credenciais embutidas na URI RTSP recebida da câmera são removidas; a indicação `autenticacaoNecessaria` permanece para deixar claro que o fluxo RTSP ainda exige autenticação.
 - Sem implementação de câmera IP via HTTPS genérico; apenas RTSP.
 - O Gemini Code não baixa nem inclui um modelo de visão local. É necessário obter separadamente um GGUF multimodal e seu projetor compatível; o desempenho depende da RAM, do modelo e do dispositivo.
-- O Android Camera2 grava vídeo local e pode emitir notificações nativas de movimento após ativação manual. O comando `gemini-code camera detectar` usa a captura Camera2 e encaminha a foto ao modelo configurado (Gemini na nuvem ou llama.cpp multimodal local). A análise semântica contínua dos quadros da prévia Camera2 e a execução em segundo plano ainda não estão conectadas.
+- O Android Camera2 grava vídeo local e pode emitir notificações nativas de movimento após ativação manual. O serviço `CameraMonitorService` mantém a detecção simples de movimento em segundo plano com notificação permanente; não faz análise semântica por IA. O comando `gemini-code camera detectar` usa a captura Camera2 e encaminha uma foto ao modelo configurado (Gemini na nuvem ou llama.cpp multimodal local). A análise semântica contínua dos quadros da Camera2 ainda não está conectada.
 - A contagem por zona é por quadro e pode contar a mesma pessoa/objeto em quadros diferentes. O cruzamento de linha usa rastreamento geométrico temporário e pode falhar se a câmera perder quadros ou o objeto se deslocar demais entre análises.
 - O desfoque de placa é somente por região manual. Não há detecção automática de placas e não há OCR.
 - A reconexão RTSP é limitada a cinco tentativas por fluxo; depois disso o fluxo termina e precisa ser iniciado novamente.
