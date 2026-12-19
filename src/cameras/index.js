@@ -1,34 +1,69 @@
 'use strict';
 
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { GerenciadorCamera, RegistroEventos, contarEmZonas } = require('./runtime');
 const { abrirFluxoRTSP } = require('./rtsp');
 const { descobrirONVIF } = require('./onvif');
 
+const TIPO_EVENTO = { pessoa: 'pessoa', veiculo: 'veiculo', carro: 'veiculo', moto: 'veiculo', bicicleta: 'veiculo', onibus: 'veiculo', caminhao: 'veiculo', animal: 'animal', objeto: 'objeto', outro: 'objeto' };
+
+async function detectarComGemini(frame, { cameraId, detector, cwd } = {}) {
+  if (typeof detector === 'function') return detector({ cameraId, frame });
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-rtsp-ai-'));
+  const arquivo = path.join(pasta, 'quadro.jpg');
+  try {
+    fs.writeFileSync(arquivo, frame, { mode: 0o600, flag: 'wx' });
+    return await require('../imagem').detectar(arquivo, { cwd });
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+}
+
 /**
- * Cria um serviço RTSP local. O callback de análise é fornecido pelo app (Gemini/local).
- * Não inicia fontes ao cadastrar; iniciar() sempre exige consentimento explícito.
+ * Serviço RTSP contínuo. O Gemini analisa JPEGs a 1 FPS por padrão, com um único pedido
+ * pendente por câmera; falhas de cota/rede não acumulam quadros nem gravam credenciais.
  */
-function criarSistemaCameras({ arquivoHistorico, retencaoDias = 7, maxStreams = 2, aoQuadro, ffmpeg = 'ffmpeg', spawnFn } = {}) {
-  if (typeof aoQuadro !== 'function') throw new Error('Configure aoQuadro com o detector de visão escolhido.');
+function criarSistemaCameras({
+  arquivoHistorico, retencaoDias = 7, maxStreams = 2, aoQuadro, aoAlerta = () => {},
+  detector, ffmpeg = 'ffmpeg', spawnFn, fps = 1,
+} = {}) {
+  if (!arquivoHistorico) throw new Error('Informe o caminho privado do histórico.');
   const eventos = new RegistroEventos({ arquivo: arquivoHistorico, retencaoDias });
   const fluxos = new Map();
+  const zonasPorCamera = new Map();
+  const ultimoAlerta = new Map();
   const gerenciador = new GerenciadorCamera({
     maxStreams,
     abrir: async ({ id, fonte }) => {
       if (fluxos.has(id)) throw new Error('Já existe um fluxo para esta câmera.');
       const fluxo = abrirFluxoRTSP({
-        fonte, ffmpeg, spawnFn,
+        fonte, ffmpeg, spawnFn, fps,
         aoQuadro: async frame => {
-          const analise = await aoQuadro({ cameraId: id, frame });
-          if (analise && Array.isArray(analise.deteccoes)) {
-            const contagensZona = contarEmZonas(analise.deteccoes, analise.zonas || []);
-            for (const [zonaId, quantidade] of Object.entries(contagensZona)) {
-              if (quantidade > 0) eventos.adicionar({ cameraId: id, tipo: 'movimento', quantidade });
-            }
-            if (typeof analise.evento === 'string') {
-              eventos.adicionar({ cameraId: id, tipo: analise.evento, quantidade: analise.deteccoes.length });
-            }
+          const analise = await detectarComGemini(frame, { cameraId: id, detector });
+          if (!analise || !Array.isArray(analise.deteccoes)) return;
+          const contagensZona = contarEmZonas(analise.deteccoes, zonasPorCamera.get(id) || []);
+          const agora = Date.now();
+          for (const [zonaId, quantidade] of Object.entries(contagensZona)) {
+            if (!quantidade) continue;
+            const chave = id + ':zona:' + zonaId;
+            if (agora - (ultimoAlerta.get(chave) || 0) < 30000) continue;
+            ultimoAlerta.set(chave, agora);
+            const evento = eventos.adicionar({ cameraId: id, tipo: 'movimento', quantidade });
+            try { aoAlerta({ ...evento, zonaId }); } catch { /* alerta externo não interrompe captura */ }
           }
+          const contagens = analise.contagens || {};
+          for (const [categoria, quantidade] of Object.entries(contagens)) {
+            const tipo = TIPO_EVENTO[categoria];
+            if (!tipo || !Number.isInteger(quantidade) || quantidade <= 0) continue;
+            const chave = id + ':' + tipo;
+            if (agora - (ultimoAlerta.get(chave) || 0) < 30000) continue;
+            ultimoAlerta.set(chave, agora);
+            const evento = eventos.adicionar({ cameraId: id, tipo, quantidade });
+            try { aoAlerta(evento); } catch { /* alerta externo não interrompe captura */ }
+          }
+          if (typeof aoQuadro === 'function') await aoQuadro({ cameraId: id, analise });
         },
       });
       fluxos.set(id, fluxo);
@@ -40,7 +75,11 @@ function criarSistemaCameras({ arquivoHistorico, retencaoDias = 7, maxStreams = 
   });
   return Object.freeze({
     descobrirONVIF: opcoes => descobrirONVIF(opcoes),
-    cadastrar: dados => gerenciador.cadastrar(dados),
+    cadastrar: ({ zonas = [], ...dados }) => {
+      const r = gerenciador.cadastrar(dados);
+      if (Array.isArray(zonas)) zonasPorCamera.set(dados.id, zonas.slice(0, 32));
+      return r;
+    },
     iniciar: (id, opcoes) => gerenciador.iniciar(id, opcoes),
     parar: id => gerenciador.parar(id),
     pararTodas: () => gerenciador.pararTodas(),
@@ -50,4 +89,4 @@ function criarSistemaCameras({ arquivoHistorico, retencaoDias = 7, maxStreams = 
     statusFluxo: id => fluxos.get(id)?.status() || null,
   });
 }
-module.exports = { criarSistemaCameras };
+module.exports = { criarSistemaCameras, detectarComGemini };
