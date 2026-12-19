@@ -82,7 +82,9 @@ test('todas as funções no navegador: cada link abre a página certa, com a aba
     } else if (href.includes('?aba=')) {
       const aba = href.split('?aba=')[1];
       const sel = `document.querySelector('[role="tab"][aria-controls="painel-${aba}"], [role="tab"][data-aba="${aba}"], button[data-ferramenta="${aba}"]')`;
-      await esperar(nav, `(() => { const b = ${sel}; return b && (b.getAttribute("aria-selected") === "true" || b.getAttribute("aria-pressed") === "true"); })()`);
+      // a aba fica selecionada (ou a ferramenta apertada); o que só abre com um toque (o seletor de foto) fica em foco e marcado
+      await esperar(nav, `(() => { const b = ${sel}; return b && (b.getAttribute("aria-selected") === "true" || b.getAttribute("aria-pressed") === "true"
+        || (b.hasAttribute("data-precisa-toque") && document.activeElement === b && b.classList.contains("chamar-atencao"))); })()`);
       await esperar(nav, '!/[?&]aba=/.test(location.search)');
     }
     const erros = await js(nav, 'JSON.stringify(window.__erros)').then(JSON.parse);

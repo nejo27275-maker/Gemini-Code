@@ -1270,7 +1270,16 @@
     const a = m[1];
     const alvo = document.querySelector(`[role="tab"][aria-controls="painel-${a}"], [role="tab"][data-aba="${a}"], button[data-ferramenta="${a}"]`);
     let abriu = false;
-    if (alvo && !alvo.disabled && !alvo.hidden) { alvo.click(); abriu = true; }
+    if (alvo && !alvo.disabled && !alvo.hidden) {
+      // o que abre o seletor de arquivo (a foto do aparelho) só abre com um toque da pessoa: aí o botão fica em foco e
+      // marcado, e a página diz o que tocar (o evento "gc-aba-pedida")
+      if (alvo.hasAttribute('data-precisa-toque')) {
+        alvo.focus();
+        alvo.classList.add('chamar-atencao');
+        document.dispatchEvent(new CustomEvent('gc-aba-pedida', { detail: { aba: a, precisaToque: true } }));
+      } else alvo.click();
+      abriu = true;
+    }
     try { history.replaceState(null, '', location.pathname + (location.hash || '')); } catch { /* sem history: fica na barra */ }
     return abriu;
   }

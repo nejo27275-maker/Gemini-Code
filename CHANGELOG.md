@@ -14,7 +14,7 @@
 - **Quiz que ensina:** no fim do quiz, "Refazer as que errei" traz só as erradas e as puladas, com as alternativas em
   outra ordem (para não decorar a posição) e a explicação junto. Do 6º ao 9º ano, os temas da BNCC do ano aparecem no
   "Quiz do tutor", na matéria da pessoa; tocar num tema escreve o assunto (`refazerErradas`, `temasDoNivel`).
-- **Todas as funções, conferida de ponta a ponta:** na versão web, "Modo voz" abria o chat (lá a esfera é o `/voz`).
+- **Todas as funções, conferida de ponta a ponta:** na versão web, "Modo voz" abria o chat (lá a esfera é o `/voz`); "Imagem no quadro" não fazia nada (o navegador só abre o seletor de foto com um toque): agora o botão Imagem fica marcado e a página diz onde tocar.
   Um teste no Chrome do CI toca em cada link da página e confere a aba aberta, o pedido escrito no chat (sem enviar) e
   que nenhuma página dá erro.
 - **Modo de estudo, Fundamental 2:** níveis `6ano` a `9ano`, cada um com os assuntos da BNCC por matéria
