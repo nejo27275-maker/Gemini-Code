@@ -60,7 +60,7 @@ async function descobrirONVIF({ timeoutMs = 1800, createSocket = dgram.createSoc
 }
 
 function xmlTexto(xml, tag) {
-  const nome=tag.replace(/[.*+?^${}()|[\]\\]/g,'\\module.exports = { descobrirONVIF, extrairDispositivos };');
+  const nome=String(tag);
   const m=new RegExp('<(?:[\\w.-]+:)?'+nome+'\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?'+nome+'\\s*>','i').exec(xml);
   return m ? m[1].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim() : '';
 }
