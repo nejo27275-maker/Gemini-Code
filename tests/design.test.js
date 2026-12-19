@@ -628,9 +628,9 @@ test('ícones: 192 e 512, o "mascarável" de fundo inteiro e cantos transparente
 const ANDROID = path.join(REPO, 'app', 'android');
 const temJavac = (() => { try { execFileSync('javac', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
-test('android: manifesto pede só a permissão do Termux, sem internet, e os ícones existem como classes', () => {
+test('android: manifesto declara permissões mínimas da câmera, sem internet, e os ícones existem como classes', () => {
   const man = fs.readFileSync(path.join(ANDROID, 'AndroidManifest.xml'), 'utf8');
-  assert.deepEqual([...man.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1]), ['com.termux.permission.RUN_COMMAND', 'android.permission.CAMERA', 'android.permission.POST_NOTIFICATIONS']);
+  assert.deepEqual([...man.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1]), ['com.termux.permission.RUN_COMMAND', 'android.permission.CAMERA', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_CAMERA', 'android.permission.POST_NOTIFICATIONS']);
   assert.ok(!/INTERNET/.test(man));
   assert.match(man, /<package android:name="com\.termux" \/>/);
   for (const atividade of [...man.matchAll(/android:name="\.(\w+)"/g)].map((m) => m[1])) {
