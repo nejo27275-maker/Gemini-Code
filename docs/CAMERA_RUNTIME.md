@@ -8,17 +8,20 @@
 - Descoberta ONVIF por WS-Discovery multicast e filtro de endpoints IPv4 privados.
 - Cadastro e gerenciamento de até 8 fluxos por instância; o agente inicia com limite padrão de 2.
 - Consentimento explícito ao iniciar uma câmera IP. A ferramenta não inicia câmeras ao cadastrá-las.
-- Contagem de detecções dentro de polígonos configurados no cadastro.\n- Contagem de cruzamentos de linhas nos dois sentidos, com associação geométrica temporária em memória; nenhuma trilha é persistida.
+- Contagem de detecções dentro de polígonos configurados no cadastro.
+- Contagem de cruzamentos de linhas nos dois sentidos, com associação geométrica temporária em memória; nenhuma trilha é persistida.
 - Eventos com retenção configurável, limite de quantidade e exclusão do histórico.
-- Notificações opcionais via `termux-notification` quando Termux:API está instalado.\n- Notificações nativas Android para movimento local, ativadas manualmente na tela Camera2.
+- Notificações opcionais via `termux-notification` quando Termux:API está instalado.
+- Notificações nativas Android para movimento local, ativadas manualmente na tela Camera2.
 - Filtro FFmpeg para desfoque de região manual, sem OCR/leitura de placas.
 
 ## Uso pelo agente
 
 Ligue o plugin **Câmera**. A ferramenta `camera_ip` aceita estas ações:
 
-- `descobrir`: procurar dispositivos ONVIF na rede local.\n- `perfis`: consultar perfis de mídia e URI RTSP usando o endpoint descoberto.
-- `cadastrar`: cadastrar `id` e URL RTSP local, opcionalmente com polígonos `zonas`.
+- `descobrir`: procurar dispositivos ONVIF na rede local.
+- `perfis`: consultar perfis de mídia e URI RTSP usando o endpoint descoberto.
+- `cadastrar`: cadastrar `id` e URL RTSP local, opcionalmente com polígonos `zonas` e linhas `linhas` para cruzamentos.
 - `iniciar`: pede confirmação e inicia análise Gemini contínua.
 - `parar`: encerra a captura.
 - `listar`: mostra estado das fontes.
@@ -39,7 +42,7 @@ O histórico do agente fica em `~/.gemini-code/camera-events.json`. A captura RT
 - ONVIF consulta perfis e tenta obter URI RTSP. Câmeras que exigem autenticação podem recusar as consultas; credenciais embutidas na URI são removidas e não são reutilizadas.
 - Sem implementação de câmera IP via HTTPS genérico; apenas RTSP.
 - A alternativa de detecção local/offline ainda não vem incluída. A API aceita injeção de detector local, mas o produto não fornece modelo local.
-- O Android Camera2 grava vídeo local, mas a análise semântica Gemini dos quadros da câmera nativa e a execução em segundo plano ainda não estão conectadas.
+- O Android Camera2 grava vídeo local e pode emitir notificações nativas de movimento após ativação manual. A análise semântica Gemini dos quadros da câmera nativa e a execução em segundo plano ainda não estão conectadas.
 - A contagem por zona é por quadro e pode contar a mesma pessoa/objeto em quadros diferentes. O cruzamento de linha usa rastreamento geométrico temporário e pode falhar se a câmera perder quadros ou o objeto se deslocar demais entre análises.
 - O desfoque de placa é somente por região manual. Não há detecção automática de placas e não há OCR.
 - A reconexão RTSP é limitada a cinco tentativas por fluxo; depois disso o fluxo termina e precisa ser iniciado novamente.
