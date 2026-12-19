@@ -152,6 +152,14 @@ class GerenciadorCamera {
     catch (e) { f.estado = 'falha'; f.ultimaFalha = String(e.message || e).slice(0, 180); f.consentida = false; throw e; }
     return this.status(id);
   }
+  marcarFalha(id, erro) {
+    const f = this.fontes.get(id);
+    if (!f) return false;
+    f.estado = 'falha';
+    f.ultimaFalha = String(erro || 'Fluxo encerrado após tentativas de reconexão.').slice(0, 180);
+    f.consentida = false;
+    return true;
+  }
   async parar(id) {
     const f = this.fontes.get(id);
     if (!f) return false;
