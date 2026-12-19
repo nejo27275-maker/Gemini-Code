@@ -16,7 +16,7 @@ function abrirFluxoRTSP({
   if (!Number.isInteger(backoffInicialMs) || backoffInicialMs < 1 || backoffInicialMs > 30000) throw new Error('Intervalo de reconexão inválido.');
   const url = `${fonte.protocolo}//${fonte.host}:${fonte.porta}${fonte.caminho}`;
   const args = ['-nostdin','-hide_banner','-loglevel','error','-rtsp_transport','tcp','-i',url,'-an','-vf',`fps=${fps},scale=640:360:force_original_aspect_ratio=decrease`,'-f','image2pipe','-vcodec','mjpeg','pipe:1'];
-  let child = null, acumulado = Buffer.alloc(0), ocupado = false;
+  let child = null, childEncerrado = true, acumulado = Buffer.alloc(0), ocupado = false;
   let fechado = false, parado = false, erro = null, tentativas = 0, timer = null;
   let resolver;
   const encerrado = new Promise(resolve => { resolver = resolve; });
