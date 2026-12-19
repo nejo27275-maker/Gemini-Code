@@ -250,7 +250,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         atualizarTextoMonitoramento();
         if (CameraMonitorService.ativo) mostrar("Monitoramento em segundo plano ativo; desligue pelo botão ou pela notificação.");
         iniciarThread();
-        if (consentiuNestaSessao && preview != null && preview.isAvailable()) abrirCamera();
+        if (!CameraMonitorService.ativo && consentiuNestaSessao && preview != null && preview.isAvailable()) abrirCamera();
         else if (preview != null) preview.setSurfaceTextureListener(this);
     }
 
