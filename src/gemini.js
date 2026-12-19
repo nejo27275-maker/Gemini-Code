@@ -55,6 +55,60 @@ async function esperaDo429(res, max) {
   return Math.ceil(s) + 1;
 }
 
+// v0.104.0: o prazo de silêncio. Uma conexão de celular pode ficar "aberta" sem mandar nada (a rede caiu no meio, o
+// Wi-Fi trocou): antes o chat esperava para sempre. Agora, se o Google passa este tempo sem mandar um byte (antes da
+// resposta começar ou entre dois pedaços), o pedido é cancelado e vira um erro claro, que o modo contínuo trata como
+// indisponibilidade (tenta outro modelo, se nada tiver saído ainda). O pensamento longo dos modelos fortes cabe com
+// folga. Muda com "prazoSilencioSegundos" na config (30 a 900) ou GEMINI_CODE_PRAZO_SILENCIO_MS (testes).
+const PRAZO_SILENCIO_MS = 180000;
+function prazoSilencioMs(cfg) {
+  const env = Number(process.env.GEMINI_CODE_PRAZO_SILENCIO_MS);
+  if (Number.isFinite(env) && env > 0) return env;
+  const s = Number(cfg && cfg.prazoSilencioSegundos);
+  return Number.isFinite(s) && s >= 30 ? Math.min(s, 900) * 1000 : PRAZO_SILENCIO_MS;
+}
+/**
+ * Um sinal que cai quando o de fora cai (o "Parar" da pessoa) ou quando passa `ms` sem `tocar()`. `estourou()` diz se
+ * foi o prazo (e não a pessoa); `fim()` desliga o relógio.
+ */
+function vigiaDeSilencio(externo, ms) {
+  const ctrl = new AbortController();
+  let estouro = false;
+  let timer = null;
+  const armar = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { estouro = true; ctrl.abort(); }, ms);
+    if (timer.unref) timer.unref();
+  };
+  const seguir = () => ctrl.abort();
+  if (externo) {
+    if (externo.aborted) ctrl.abort();
+    else externo.addEventListener('abort', seguir, { once: true });
+  }
+  armar();
+  return {
+    signal: ctrl.signal,
+    tocar: armar,
+    estourou: () => estouro,
+    fim: () => { clearTimeout(timer); if (externo) externo.removeEventListener('abort', seguir); },
+  };
+}
+function erroDeSilencio(ms, model) {
+  const e = new Error(`[gemini] o Google ficou ${Math.round(ms / 1000)} s sem mandar nada (${model}). A conexão pode ter caído no meio: confira a internet e mande de novo.`);
+  e.transitorio = true;
+  e.silencio = true;
+  e.motivoGoogle = 'ocupado';
+  return e;
+}
+
+/** v0.104.0: "fetch failed" não diz nada a ninguém: sem internet (ou o Google fora de alcance), em português. */
+function erroSemConexao(err) {
+  const causa = err && err.cause && err.cause.code ? `${err.message}: ${err.cause.code}` : (err && err.message) || 'falha de rede';
+  const e = new Error(`[gemini] sem conexão com o Google (${causa}). Confira a internet (Wi-Fi ou dados móveis) e mande de novo.`, { cause: err });
+  e.rede = true;
+  return e;
+}
+
 async function fetchComRetry(url, init, opts = {}) {
   const esperas = opts.esperas || esperasPadrao();
   const aviso = opts.aviso || ((m) => console.error(m));
@@ -84,7 +138,7 @@ async function fetchComRetry(url, init, opts = {}) {
       if (init && init.signal && init.signal.aborted) throw err;
       // erro de rede (sem internet, DNS...): só 1 nova tentativa, pra não
       // deixar o usuário esperando à toa quando está offline de verdade.
-      if (opts.semRepetirFalhaDeRede || i >= Math.min(1, esperas.length)) throw err;
+      if (opts.semRepetirFalhaDeRede || i >= Math.min(1, esperas.length)) throw erroSemConexao(err);
       motivo = `falha de rede: ${err.message}`;
     }
     aviso(`[gemini] servidor indisponível (${motivo}). Tentando de novo em ${esperas[i] / 1000}s (${i + 1}/${esperas.length})...`);
@@ -590,22 +644,33 @@ async function chatUmModeloCom({ modelName, systemInstruction, history, tools, o
   const seg = require('./seguranca');
   const body = montarBody({ history, tools, systemInstruction, pensamento, respostaJson, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(cfg)) });
 
+  const prazoMs = prazoSilencioMs(cfg);
   if (onText && cfg.enableStreaming !== false) {
-    return chatWithToolsStream({ model, body, apiKey: cfg.apiKey, onText, signal });
+    return chatWithToolsStream({ model, body, apiKey: cfg.apiKey, onText, signal, prazoMs });
   }
 
+  // sem streaming a resposta só chega inteira: o prazo vale para o pedido todo (o dobro do de silêncio)
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const res = await fetchComRetry(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': cfg.apiKey,
-    },
-    body: JSON.stringify(body),
-    ...(signal ? { signal } : {}),
-  });
-
-  const data = await res.json().catch(() => ({}));
+  const vigia = vigiaDeSilencio(signal, prazoMs * 2);
+  let res;
+  let data;
+  try {
+    res = await fetchComRetry(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': cfg.apiKey,
+      },
+      body: JSON.stringify(body),
+      signal: vigia.signal,
+    });
+    data = await res.json().catch((e) => { if (vigia.estourou()) throw e; return {}; });
+  } catch (err) {
+    if (vigia.estourou()) throw erroDeSilencio(prazoMs * 2, model);
+    throw err;
+  } finally {
+    vigia.fim();
+  }
 
   if (!res.ok) {
     throw erroDaApi({ status: res.status, data, statusText: res.statusText, retryAfter: res.headers?.get?.('retry-after'), model, contexto: 'Erro ao chamar o modelo' });
@@ -630,7 +695,19 @@ async function chatUmModeloCom({ modelName, systemInstruction, history, tools, o
  * pedaço chamando `onText` incrementalmente, e juntamos as `functionCall`
  * (que vêm inteiras num único pedaço, nunca fatiadas) para o final.
  */
-async function chatWithToolsStream({ model, body, apiKey, onText, signal }) {
+async function chatWithToolsStream({ model, body, apiKey, onText, signal, prazoMs = PRAZO_SILENCIO_MS }) {
+  const vigia = vigiaDeSilencio(signal, prazoMs);
+  try {
+    return await chatWithToolsStreamVigiado({ model, body, apiKey, onText, vigia });
+  } catch (err) {
+    if (vigia.estourou()) throw erroDeSilencio(prazoMs, model);
+    throw err;
+  } finally {
+    vigia.fim();
+  }
+}
+
+async function chatWithToolsStreamVigiado({ model, body, apiKey, onText, vigia }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
   const res = await fetchComRetry(url, {
     method: 'POST',
@@ -639,8 +716,9 @@ async function chatWithToolsStream({ model, body, apiKey, onText, signal }) {
       'x-goog-api-key': apiKey,
     },
     body: JSON.stringify(body),
-    ...(signal ? { signal } : {}),
+    signal: vigia.signal,
   });
+  vigia.tocar();
 
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
@@ -690,6 +768,7 @@ async function chatWithToolsStream({ model, body, apiKey, onText, signal }) {
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
+    vigia.tocar();
     // Bug real (testado no Termux, set/2026): o Google separa os eventos SSE
     // com "\r\n\r\n", não "\n\n". Procurando só "\n\n" o parser nunca achava
     // o fim de nenhum evento: o chat respondia em branco, sem erro. Normaliza
