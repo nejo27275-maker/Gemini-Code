@@ -200,6 +200,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                     cameraAbrindo = false;
                     desconectada.close();
                     if (camera == desconectada) camera = null;
+                    liberarSessao();
                     liberarLeitores();
                     mostrar("Câmera desconectada; tentando reconectar.");
                     agendarReconexao();
@@ -208,6 +209,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                     cameraAbrindo = false;
                     comErro.close();
                     if (camera == comErro) camera = null;
+                    liberarSessao();
                     liberarLeitores();
                     mostrar("Erro da câmera: " + erro);
                     agendarReconexao();
@@ -336,6 +338,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         try { if (gravador != null) gravador.stop(); }
         catch (RuntimeException e) { if (arquivoVideo != null) arquivoVideo.delete(); mostrar("Gravação inválida; arquivo descartado."); }
         liberarGravador();
+        liberarSessao();
         if (camera != null && !pausada) criarSessaoPreview();
         if (arquivoVideo != null && arquivoVideo.exists() && arquivoVideo.length() > 0) mostrar("Vídeo salvo no espaço privado do app: " + arquivoVideo.getName());
     }
@@ -350,6 +353,10 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         fundo.postDelayed(() -> {
             if (!pausada && camera == null && !cameraAbrindo) abrirCamera();
         }, Math.min(1000L * tentativasReconexao, 5000L));
+    }
+
+    private void liberarSessao() {
+        if (sessao != null) { try { sessao.close(); } catch (Exception ignored) { } sessao = null; }
     }
 
     private void liberarLeitores() {
@@ -455,7 +462,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private void fecharCamera() {
         if (gravando && gravador != null) { try { gravador.stop(); } catch (RuntimeException ignored) { if (arquivoVideo != null) arquivoVideo.delete(); } }
         liberarGravador();
-        if (sessao != null) { sessao.close(); sessao = null; }
+        liberarSessao();
         if (superficiePreview != null) { superficiePreview.release(); superficiePreview = null; }
         if (camera != null) { camera.close(); camera = null; }
         liberarLeitores();
