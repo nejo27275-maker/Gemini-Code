@@ -105,7 +105,9 @@ class RegistroEventos {
     const item = {
       id: crypto.randomUUID(), timestamp: this.agora(),
       cameraId: evento.cameraId.slice(0, 80), tipo: evento.tipo,
-      quantidade: Number.isInteger(evento.quantidade) ? Math.max(0, Math.min(10000, evento.quantidade)) : 1,\n      ...(typeof evento.linhaId === 'string' ? { linhaId: evento.linhaId.slice(0,64) } : {}),\n      ...(typeof evento.categoria === 'string' ? { categoria: evento.categoria.slice(0,30) } : {}),
+      quantidade: Number.isInteger(evento.quantidade) ? Math.max(0, Math.min(10000, evento.quantidade)) : 1,
+      ...(typeof evento.linhaId === 'string' ? { linhaId: evento.linhaId.slice(0,64) } : {}),
+      ...(typeof evento.categoria === 'string' ? { categoria: evento.categoria.slice(0,30) } : {}),
       confianca: Number.isFinite(evento.confianca) ? Math.max(0, Math.min(1, evento.confianca)) : null,
     };
     const limiteTempo = this.agora() - this.retencaoMs;
