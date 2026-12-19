@@ -243,6 +243,8 @@ const DEFAULT_CONFIG = {
   maxTokensSessao: 0,
   // esperarCotaSegundos (v0.30.0): se o Gemini responder 429 pedindo para aguardar até N segundos (cota por minuto), espera e repete UMA vez. 0 = desligado (padrão). Máx. 300.
   esperarCotaSegundos: 0,
+  // prazoSilencioSegundos (v0.104.0): quanto tempo o Gemini pode ficar sem mandar nada (antes ou no meio da resposta) até o pedido virar o erro "a conexão pode ter caído". 30 a 900; padrão 180.
+  prazoSilencioSegundos: 180,
   // confirmarEscrita: true liga o /passo já ao abrir o chat (prévia + s/n/t antes de cada write_file/edit_file). Ver src/stepApproval.js.
   confirmarEscrita: false,
   // autoCompactTokens: no chat, se o contexto da última chamada passou disso, roda /compact sozinho (grátis) antes do próximo turno. 0 desliga.

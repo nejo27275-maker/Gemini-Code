@@ -11,6 +11,15 @@
 - **`gemini-code run` e `gemini-code ciencia` em streaming:** a resposta aparece enquanto chega (antes, só no fim).
 - **Contexto:** a poda do histórico (acima de 40 mensagens) deixa um resumo local do meio (pedidos, ferramentas,
   arquivos, última resposta) em vez de só um aviso; o prompt pede a resposta primeiro e código completo, sem "...".
+- **Quando o Gemini falha:** uma conexão que trava (aberta, sem mandar nada) agora vira um erro claro depois de 180 s
+  sem um byte, antes ou no meio da resposta (era esperar para sempre); muda com `prazoSilencioSegundos`. Sem
+  internet, "fetch failed" virou "sem conexão com o Google... confira a internet". No modo híbrido, o modelo local
+  desligado (llama.cpp recusando a conexão) não é tentado a cada mensagem: um aviso só, e por 5 minutos vai direto à
+  nuvem. Sem chave e sem o modelo local, o erro também diz como pôr a chave grátis do Gemini.
+- **O código da IA, rodado:** o `diagnostico` pede duas funções em JavaScript e roda o que veio num processo Node
+  separado e isolado (o modelo de permissões do Node: sem arquivos, sem outros programas, sem as variáveis do ambiente,
+  3 s de prazo), conferindo 10 casos de teste.
+- **Guia curto no README:** "Comece aqui", com os comandos do dia a dia e o que fazer com os erros mais comuns.
 - **`gemini-code diagnostico`:** o autoteste de verdade, no seu aparelho e com a sua chave. Mede o tempo até o
   primeiro pedaço da resposta e o total numa conversa simples, numa pergunta de fato e num pedido de código, pelo
   mesmo caminho do chat (com o "Melhorar o pedido" quando ele entraria); manda ao Gemini uma imagem de uma cor feita

@@ -8,6 +8,33 @@ Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usand
 **API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
 qualquer PC/Linux com Node.js.
 
+## Comece aqui (guia curto)
+
+1. **Instale.** No Termux: `pkg upgrade -y` (sozinho) e depois a linha de [Instalação (Termux)](#instalação-termux). No
+   PC: `npm install && npm link` ([Instalação (PC / Linux / Mac)](#instalação-pc--linux--mac)).
+2. **Ponha a chave do Gemini** (grátis em <https://aistudio.google.com/apikey>): `gemini-code config set-key SUA_CHAVE`.
+3. **Use:**
+
+```bash
+gemini-code site --abrir        # o app no navegador: chat, estudo, design, música, treino... (o menu "Todas as funções")
+gemini-code chat                # o chat no terminal (Ctrl+C para a resposta; Ctrl+D sai)
+gemini-code run "explica este erro: ..."   # uma pergunta só, com a resposta aparecendo aos poucos
+gemini-code estudo              # o modo de estudo (cartões, quiz, foco, tutor do 6º ao 9º ano)
+gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código gerado rodando, câmeras e modo zap
+```
+
+**Quando algo dá errado**, a mensagem diz o que fazer. As mais comuns:
+
+- **"o Google recusou a chave"**: a chave foi copiada pela metade ou apagada. Guarde de novo com `config set-key`.
+- **"a cota ... acabou"**: o plano grátis tem limite por minuto e por dia. O modo contínuo troca de modelo sozinho
+  quando dá; se não der, espere o tempo que a mensagem diz.
+- **"sem conexão com o Google"**: sem internet (ou a rede bloqueia o Google). Confira o Wi-Fi ou os dados e mande de novo.
+- **"o Google ficou ... s sem mandar nada"**: a conexão caiu no meio da resposta (comum no celular). Mande de novo;
+  o prazo muda com `prazoSilencioSegundos` no config (30 a 900, padrão 180).
+- **"O modelo local (llama.cpp) não está ligado"**: só um aviso; as respostas vão pelo Gemini. Para usar o modelo no
+  aparelho: `gemini-code llamacpp start`.
+- **Outra coisa:** `gemini-code testar` (confere internet, chave, modelos e o aparelho) e `gemini-code doctor`.
+
 ## O que tem aqui
 
 - **Criação de modelos 3D** (v0.55.0; refeita na v0.94.0): ferramenta model3d, com peças (inclusive cápsula, caixa arredondada, perfil girado e contorno com espessura), materiais PBR, detalhe até "ultra", normais com quinas certas e exportação GLB 2.0, OBJ/MTL ou STL. Grava também uma prévia em PNG com 4 vistas, que a pessoa vê no chat e a IA confere. Desde a v0.84.0 ela é sob demanda: ligue em Plugins ("Modelos 3D") ou com `gemini-code config ferramentas-extras model3d`. Veja docs/MODELOS_3D.md.

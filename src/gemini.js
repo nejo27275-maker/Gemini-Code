@@ -837,8 +837,11 @@ const { MODELO_DE_IMAGEM_OK, MAX_TENTATIVAS_IMAGEM, imagemFinal } = IM;
 
 /** O fetch passou do prazo do Node (5 min sem resposta): 4K e 8K pensando no máximo podem levar minutos. */
 function demorouDemais(err) {
-  const c = err && (err.cause || err);
-  return Boolean(c && (c.code === 'UND_ERR_HEADERS_TIMEOUT' || c.code === 'UND_ERR_BODY_TIMEOUT' || c.name === 'HeadersTimeoutError' || c.name === 'TimeoutError'));
+  // v0.104.0: olha a corrente de causas (o "sem conexão com o Google" embrulha o "fetch failed" do Node)
+  for (let c = err, n = 0; c && n < 4; c = c.cause, n++) {
+    if (c.code === 'UND_ERR_HEADERS_TIMEOUT' || c.code === 'UND_ERR_BODY_TIMEOUT' || c.name === 'HeadersTimeoutError' || c.name === 'TimeoutError') return true;
+  }
+  return false;
 }
 
 async function pedirImagem(cfg, plano, prompt, imagens, signal) {
