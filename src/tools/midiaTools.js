@@ -343,7 +343,7 @@ async function executeCameraIp(a) {
   }
   if (acao === 'cadastrar') {
     if (typeof a.id !== 'string' || typeof a.url !== 'string') return 'Informe id e url RTSP.';
-    const r = sistema.cadastrar({ id: a.id, url: a.url, zonas: Array.isArray(a.zonas) ? a.zonas : [] });
+    const r = sistema.cadastrar({ id: a.id, url: a.url, zonas: Array.isArray(a.zonas) ? a.zonas : [], linhas: Array.isArray(a.linhas) ? a.linhas : [] });
     return 'Câmera cadastrada (a captura ainda está parada): ' + JSON.stringify(r);
   }
   if (acao === 'iniciar') {
