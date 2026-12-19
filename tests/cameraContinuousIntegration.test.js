@@ -16,7 +16,7 @@ test('fluxo RTSP integrado chama detector, registra eventos e exige consentiment
   arquivoHistorico:path.join(dir,'events.json'),
   detector:async({cameraId,frame})=>{
    recebido++; assert.equal(cameraId,'entrada'); assert.ok(Buffer.isBuffer(frame));
-   return {deteccoes:[{categoria:'pessoa',caixa:{x:recebido===1?380:580,y:400,largura:40,altura:80}}],contagens:{pessoa:1}};
+   return {deteccoes:[{categoria:'pessoa',caixa:{x:recebido===1?420:580,y:400,largura:40,altura:80}}],contagens:{pessoa:1}};
   },
   spawnFn:()=>child,
  });
