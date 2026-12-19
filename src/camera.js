@@ -45,7 +45,7 @@ function comoFotografar({ plataforma = process.platform, camera = 0, temComando 
 
 function ehTermuxAndroid({ plataforma, env = process.env, existe = fs.existsSync } = {}) {
   const p = plataforma || process.platform;
-  return p === 'android' || (p === 'linux' && /com\\.termux/.test(String(env.PREFIX || '')) && existe('/system/bin/am'));
+  return p === 'android' || (p === 'linux' && /com\.termux/.test(String(env.PREFIX || '')) && existe('/system/bin/am'));
 }
 
 async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000, execFileFn = execFile, agora = Date.now, dormir = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
@@ -55,7 +55,7 @@ async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000
   } catch { return false; }
 
   const pasta = '/storage/emulated/0/Pictures/GeminiCode';
-  const existentes = new Set(fs.existsSync(pasta) ? fs.readdirSync(pasta).filter((n) => /^gemini-code-.*\\.jpg$/i.test(n)) : []);
+  const existentes = new Set(fs.existsSync(pasta) ? fs.readdirSync(pasta).filter((n) => /^gemini-code-.*\.jpg$/i.test(n)) : []);
   const facing = Number(camera) === 1 ? '1' : '0';
   await rodar('/system/bin/am', ['start', '-n', 'br.geminicode.app/.CameraNativa', '--ez', 'gemini_code_one_shot', 'true', '--ei', 'gemini_camera_facing', facing], { timeoutMs: 10000, execFileFn });
 
@@ -63,7 +63,7 @@ async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000
   while (agora() - inicio < timeoutMs) {
     if (fs.existsSync(pasta)) {
       const candidatos = fs.readdirSync(pasta)
-        .filter((n) => !existentes.has(n) && /^gemini-code-.*\\.jpg$/i.test(n))
+        .filter((n) => !existentes.has(n) && /^gemini-code-.*\.jpg$/i.test(n))
         .map((n) => path.join(pasta, n))
         .filter((p) => { try { return fs.lstatSync(p).isFile(); } catch { return false; } })
         .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
