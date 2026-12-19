@@ -26,6 +26,12 @@ const exigirMidia = process.env.GEMINI_CODE_EXIGIR_MIDIA === '1';
 
 test.after(() => { process.chdir(antes); for (const d of [HOME, PROJ]) fs.rmSync(d, { recursive: true, force: true }); });
 
+test('câmera: detecta Termux Android para preferir a atividade Camera2 nativa', () => {
+  assert.equal(camera.ehTermuxAndroid({ plataforma: 'linux', env: { PREFIX: '/data/data/com.termux/files/usr' }, existe: () => true }), true);
+  assert.equal(camera.ehTermuxAndroid({ plataforma: 'linux', env: { PREFIX: '/usr' }, existe: () => true }), false);
+  assert.equal(camera.ehTermuxAndroid({ plataforma: 'android', env: {}, existe: () => true }), true);
+});
+
 test('câmera: como fotografar em cada sistema; sem câmera a mensagem diz o que instalar', async () => {
   const termux = camera.comoFotografar({ plataforma: 'android', camera: 1, temComando: () => false });
   assert.deepEqual([termux.cmd, ...termux.args('/x/f.jpg')], ['termux-camera-photo', '-c', '1', '/x/f.jpg']);
