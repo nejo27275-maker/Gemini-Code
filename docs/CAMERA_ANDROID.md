@@ -45,3 +45,14 @@ A ferramenta `camera` agora aceita `modo="detectar"`. Depois de consentimento ex
 Exemplo de chamada do agente: `camera({ "modo": "detectar", "camera": 0, "guardar": false })`.
 
 Isso é detecção visual por modelo multimodal, não um detector dedicado de tempo real: depende de chave, modelo com visão, internet e cota Gemini. Pode errar ou omitir objetos; confiança é estimativa do modelo e não precisão calibrada. A foto temporária é apagada ao terminar. O modo de detecção não reconhece identidade, não lê placas e não acompanha indivíduos entre quadros. O teste automatizado valida parser, caixas, contagens e fluxo com detector simulado; a chamada real à API e a precisão em cenas reais ainda precisam de avaliação.
+
+### Teste manual da API de visão real
+
+Com a chave Gemini já configurada e uma foto de teste no projeto:
+
+```bash
+npm run vision:test -- ./foto-teste.jpg
+npm run vision:test -- ./foto-com-pessoa-e-carro.jpg pessoa,carro
+```
+
+O segundo formato verifica se as categorias esperadas aparecem no resultado. Use imagens próprias/autorizadas, com pessoas informadas quando apropriado. O comando não mostra nem imprime a chave. Ele consome uma chamada da API Gemini e pode usar a cota do modelo configurado; por isso não roda automaticamente no CI.
