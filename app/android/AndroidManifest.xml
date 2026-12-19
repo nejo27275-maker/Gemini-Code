@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- O lançador do Gemini Code (v0.59.0; v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia): ícones que pedem ao Termux para abrir
-     uma página do site do gemini-code, cada um com um comando fixo. O app não tem internet nem lê nada: só a permissão
-     de pedir um comando ao Termux. -->
+     uma página do site do gemini-code, cada um com um comando fixo. A atividade Gemini Câmera usa Camera2 diretamente,
+     após confirmação e permissão CAMERA. O app não tem permissão INTERNET. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.geminicode.app"
     android:versionCode="85"
