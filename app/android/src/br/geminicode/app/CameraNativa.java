@@ -79,7 +79,20 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         super.onCreate(saved);
         modoUmaFoto = getIntent().getBooleanExtra("gemini_code_one_shot", false);
         cameraFacing = getIntent().getIntExtra("gemini_camera_facing", CameraCharacteristics.LENS_FACING_BACK);
+        if (getIntent().getBooleanExtra("gemini_code_delete_photo", false)) {
+            apagarFotoCompartilhada(getIntent().getStringExtra("gemini_code_photo_name"));
+            finish();
+            return;
+        }
         montarTela();
+    }
+
+    private void apagarFotoCompartilhada(String nome) {
+        if (nome == null || !nome.matches("gemini-code-[0-9-]+\\.jpg")) return;
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            getContentResolver().delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                MediaStore.Images.Media.DISPLAY_NAME + "=?", new String[] { nome });
+        }
     }
 
     private void montarTela() {
