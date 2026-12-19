@@ -222,15 +222,24 @@ async function detectar(arquivo, { cwd, signal, modo = 'auto', chatWithTools = (
   if (!['auto','local','nuvem'].includes(modo)) throw new Error('Modo de visão inválido: use auto, local ou nuvem.');
   if (modo === 'local' && !temVisaoLocal) throw new Error('Visão offline ainda não configurada. Defina llamaCppMmprojPath ou LLAMA_MMPROJ_PATH com o arquivo projetor GGUF compatível.');
   const modelName = modo === 'local' ? '@local' : modo === 'nuvem' ? '@cloud' : temVisaoLocal ? '@local' : '@cloud';
-  const r = await chatWithTools({
-    modelName,
-    systemInstruction: 'Você é um detector visual conservador. Analise apenas o conteúdo visível da imagem. Não identifique indivíduos nem leia placas. Responda exclusivamente no JSON solicitado.',
-    history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: promptDeteccao() }] }],
-    tools: [],
-    ...(signal ? { signal } : {}),
-  });
-  const resposta = typeof r.text === 'function' ? r.text() : texto(r.text);
-  return interpretarDeteccao(resposta);
+  const pedir = async (nome) => {
+    const r = await chatWithTools({
+      modelName: nome,
+      systemInstruction: 'Você é um detector visual conservador. Analise apenas o conteúdo visível da imagem. Não identifique indivíduos nem leia placas. Responda exclusivamente no JSON solicitado.',
+      history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: promptDeteccao() }] }],
+      tools: [],
+      ...(signal ? { signal } : {}),
+    });
+    return interpretarDeteccao(typeof r.text === 'function' ? r.text() : texto(r.text));
+  };
+  try {
+    return { ...(await pedir(modelName)), modelo: modelName === '@local' ? 'local' : 'nuvem' };
+  } catch (e) {
+    // v0.103.0: no modo automático, o modelo local que falhou (servidor desligado, sem projetor) não deixa a câmera sem
+    // análise: a nuvem tenta uma vez. Cancelado ou pedido explicitamente local, o erro vale como está.
+    if (modo !== 'auto' || modelName !== '@local' || (signal && signal.aborted)) throw e;
+    return { ...(await pedir('@cloud')), modelo: 'nuvem (o modelo local falhou)' };
+  }
 }
 
 module.exports = {

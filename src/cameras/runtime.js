@@ -15,7 +15,7 @@ function validarFonteRTSP(valor) {
   let u;
   try { u = new URL(String(valor)); } catch { throw new Error('URL RTSP inválida.'); }
   if (u.protocol !== 'rtsp:' && u.protocol !== 'rtsps:') throw new Error('A fonte precisa usar RTSP ou RTSPS.');
-  if (u.username || u.password) throw new Error('Não coloque credenciais na URL RTSP; fontes autenticadas aguardam integração com cofre seguro.');
+  if (u.username || u.password) throw new Error('Não coloque usuário e senha na URL RTSP: guarde no cofre e informe os nomes dos segredos (a senha vai pelo relé local, nunca na URL).');
   if (u.search || u.hash) throw new Error('Parâmetros e fragmentos na URL não são permitidos.');
   const ip = u.hostname.replace(/^\[|\]$/g, '');
   if (net.isIP(ip) !== 4 || !ipv4Privado(ip) || ip.startsWith('127.')) {
@@ -93,14 +93,15 @@ class RegistroEventos {
       const s = fs.readFileSync(this.arquivo, 'utf8');
       const v = JSON.parse(s);
       return Array.isArray(v) ? v : [];
-    } catch (e) { if (e.code === 'ENOENT') return []; throw new Error('Histórico de câmeras inválido; não foi alterado.'); }
+    } catch (e) { if (e.code === 'ENOENT') return []; throw new Error('Histórico de câmeras inválido; não foi alterado.', { cause: e }); }
   }
-  listar({ cameraId, desde = 0 } = {}) {
-    return this._ler().filter(e => e.timestamp >= desde && (!cameraId || e.cameraId === cameraId));
+  listar({ cameraId, desde = 0, tipo, limite } = {}) {
+    const lista = this._ler().filter(e => e.timestamp >= desde && (!cameraId || e.cameraId === cameraId) && (!tipo || e.tipo === tipo));
+    return Number.isInteger(limite) && limite > 0 ? lista.slice(-limite) : lista;
   }
   adicionar(evento) {
     if (!evento || typeof evento.cameraId !== 'string' || typeof evento.tipo !== 'string') throw new Error('Evento precisa de cameraId e tipo.');
-    const permitidos = new Set(['movimento','pessoa','veiculo','animal','objeto','cruzamento','falha','reconexao']);
+    const permitidos = new Set(['movimento','pessoa','veiculo','animal','objeto','cruzamento','zona','falha','reconexao']);
     if (!permitidos.has(evento.tipo)) throw new Error('Tipo de evento não permitido.');
     const item = {
       id: crypto.randomUUID(), timestamp: this.agora(),
@@ -108,6 +109,10 @@ class RegistroEventos {
       quantidade: Number.isInteger(evento.quantidade) ? Math.max(0, Math.min(10000, evento.quantidade)) : 1,
       ...(typeof evento.linhaId === 'string' ? { linhaId: evento.linhaId.slice(0,64) } : {}),
       ...(typeof evento.categoria === 'string' ? { categoria: evento.categoria.slice(0,30) } : {}),
+      ...(typeof evento.zonaId === 'string' ? { zonaId: evento.zonaId.slice(0,32) } : {}),
+      // v0.103.0: a frase curta da IA (ou o motivo da falha), sem controles nem quebras
+      // eslint-disable-next-line no-control-regex -- tirar os controles é o objetivo
+      ...(typeof evento.descricao === 'string' && evento.descricao.trim() ? { descricao: evento.descricao.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) } : {}),
       confianca: Number.isFinite(evento.confianca) ? Math.max(0, Math.min(1, evento.confianca)) : null,
     };
     const limiteTempo = this.agora() - this.retencaoMs;

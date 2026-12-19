@@ -66,13 +66,14 @@ function xmlTexto(xml, tag) {
 }
 function escaparXml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
 
-function cabecalhoWSSE({ usuario, senha }) {
+function cabecalhoWSSE({ usuario, senha }, deslocamentoMs = 0) {
   if (typeof usuario !== 'string' || !usuario || usuario.length > 256 ||
       typeof senha !== 'string' || !senha || senha.length > 1024) {
     throw new Error('Credenciais ONVIF inválidas; confira os nomes guardados no cofre.');
   }
   const nonce = crypto.randomBytes(20);
-  const criado = new Date().toISOString();
+  // v0.103.0: o horário da câmera (GetSystemDateAndTime): muitas recusam o token com o relógio do celular adiantado
+  const criado = new Date(Date.now() + (Number.isFinite(deslocamentoMs) ? deslocamentoMs : 0)).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const digest = crypto.createHash('sha1').update(Buffer.concat([
     nonce, Buffer.from(criado, 'utf8'), Buffer.from(senha, 'utf8'),
   ])).digest('base64');
@@ -82,20 +83,24 @@ function cabecalhoWSSE({ usuario, senha }) {
     '<wsse:Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">' + nonce.toString('base64') + '</wsse:Nonce>' +
     '<wsu:Created>' + criado + '</wsu:Created></wsse:UsernameToken></wsse:Security></s:Header>';
 }
-async function soap(endpoint, action, body, { fetchFn = globalThis.fetch, timeoutMs = 2500, credencial } = {}) {
+async function soap(endpoint, action, body, { fetchFn = globalThis.fetch, timeoutMs = 2500, credencial, deslocamentoMs = 0 } = {}) {
   if (typeof fetchFn !== 'function') throw new Error('Fetch HTTP não está disponível neste Node.js.');
   const alvo=enderecoLocal(endpoint);
   if(!alvo) throw new Error('Endpoint ONVIF precisa ser HTTP(S) em IPv4 privado.');
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
   try {
-    const xmlBody = credencial ? body.replace('<s:Body>', cabecalhoWSSE(credencial) + '<s:Body>') : body;
+    const xmlBody = credencial ? body.replace('<s:Body>', cabecalhoWSSE(credencial, deslocamentoMs) + '<s:Body>') : body;
     const response=await fetchFn(alvo,{method:'POST',headers:{'Content-Type':'application/soap+xml; charset=utf-8; action="'+action+'"'},body:xmlBody,signal:controller.signal,redirect:'error'});
     if(!response.ok) throw new Error('Serviço ONVIF respondeu HTTP '+response.status+'.');
     const xml=await response.text();
     if(Buffer.byteLength(xml,'utf8')>256*1024) throw new Error('Resposta ONVIF excede 256 KiB.');
     if(/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('Resposta XML ONVIF não permitida.');
-    if(/<[^>]*Fault\b/i.test(xml)) throw new Error('A câmera recusou a consulta ONVIF (pode exigir autenticação).');
+    if(/<[^>]*Fault\b/i.test(xml)) {
+      const motivo = /NotAuthorized|FailedAuthentication|InvalidSecurity|Sender/i.test(xml) && credencial
+        ? 'A câmera recusou o usuário ou a senha ONVIF.' : 'A câmera recusou a consulta ONVIF (pode exigir autenticação).';
+      throw new Error(motivo);
+    }
     return xml;
   } finally { clearTimeout(timer); }
 }
@@ -110,7 +115,24 @@ async function consultarPerfisONVIF(endpoint, opcoes = {}) {
     const valores = cofre.usar([opcoes.usuarioSecret, opcoes.senhaSecret]);
     credencial = { usuario: valores[opcoes.usuarioSecret], senha: valores[opcoes.senhaSecret] };
   }
-  const opcoesSoap = { ...opcoes, credencial };
+  if (credencial && opcoes.host) {
+    // o segredo restrito a outros endereços não vale para esta câmera
+    const cofre = opcoes.cofre;
+    for (const nome of [opcoes.usuarioSecret, opcoes.senhaSecret].filter(Boolean)) {
+      const hosts = cofre && typeof cofre.hostsDe === 'function' ? cofre.hostsDe(nome) : null;
+      if (Array.isArray(hosts) && hosts.length && !hosts.includes(opcoes.host)) throw new Error(`O segredo ${nome} do cofre não vale para ${opcoes.host}.`);
+    }
+  }
+  let deslocamentoMs = 0;
+  if (credencial) {
+    // o relógio da câmera, sem autenticação (o ONVIF permite): o token vai com o horário dela
+    try {
+      const hora = await soap(endpoint, 'http://www.onvif.org/ver10/device/wsdl/GetSystemDateAndTime',
+        '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tds="http://www.onvif.org/ver10/device/wsdl"><s:Body><tds:GetSystemDateAndTime/></s:Body></s:Envelope>', { ...opcoes, credencial: null });
+      deslocamentoMs = deslocamentoDoRelogio(hora);
+    } catch { /* câmera sem o serviço: usa o relógio do aparelho */ }
+  }
+  const opcoesSoap = { ...opcoes, credencial, deslocamentoMs };
   const caps=await soap(endpoint,'http://www.onvif.org/ver10/device/wsdl/GetCapabilities',
     '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tds="http://www.onvif.org/ver10/device/wsdl"><s:Body><tds:GetCapabilities><tds:Category>Media</tds:Category></tds:GetCapabilities></s:Body></s:Envelope>',opcoesSoap);
   const media=xmlTexto(caps,'XAddr');
@@ -143,4 +165,16 @@ async function consultarPerfisONVIF(endpoint, opcoes = {}) {
   return {endpoint:mediaEndpoint,perfis:profiles};
 }
 
-module.exports = { descobrirONVIF, extrairDispositivos, consultarPerfisONVIF };
+/** Diferença (ms) entre o relógio UTC da câmera (resposta de GetSystemDateAndTime) e o deste aparelho. */
+function deslocamentoDoRelogio(xml, agora = Date.now()) {
+  const utc = /<(?:[\w.-]+:)?UTCDateTime\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?UTCDateTime>/i.exec(String(xml));
+  if (!utc) return 0;
+  const n = (tag) => Number(xmlTexto(utc[1], tag));
+  const [ano, mes, dia, hora, minuto, segundo] = ['Year', 'Month', 'Day', 'Hour', 'Minute', 'Second'].map(n);
+  if (![ano, mes, dia, hora, minuto, segundo].every(Number.isInteger) || ano < 2000 || ano > 2100) return 0;
+  const camera = Date.UTC(ano, mes - 1, dia, hora, minuto, segundo);
+  const d = camera - agora;
+  return Math.abs(d) > 366 * 86400000 ? 0 : d;
+}
+
+module.exports = { descobrirONVIF, extrairDispositivos, consultarPerfisONVIF, cabecalhoWSSE, deslocamentoDoRelogio, enderecoLocal };
