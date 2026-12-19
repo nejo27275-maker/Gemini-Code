@@ -36,3 +36,22 @@ test('parar câmera cancela a análise multimodal pendente e impede novos evento
  assert.deepEqual(sistema.eventos(),[]);
  fs.rmSync(dir,{recursive:true,force:true});
 });
+
+
+test('timeout cancela análise multimodal travada sem bloquear o fluxo RTSP',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gc-cam-timeout-')); const children=[];
+ let sinalRecebido; let abortou;
+ const abortado=new Promise(resolve=>{abortou=resolve;});
+ const sistema=criarSistemaCameras({arquivoHistorico:path.join(dir,'events.json'),timeoutAnaliseMs:1000,detector:({signal})=>{
+  sinalRecebido=signal;
+  return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{abortou();reject(signal.reason);},{once:true}));
+ },spawnFn:()=>{const c=new EventEmitter();c.stdout=new EventEmitter();c.stderr=new EventEmitter();c.kill=()=>c.emit('close',0,null);children.push(c);return c;}});
+ sistema.cadastrar({id:'portao',url:'rtsp://192.168.1.50/live'});
+ await sistema.iniciar('portao',{consentimento:true});
+ children[0].stdout.emit('data',Buffer.from([0xff,0xd8,0xff,0xd9]));
+ await abortado;
+ assert.equal(sinalRecebido.aborted,true);
+ assert.equal(sistema.listar()[0].estado,'ativa');
+ await sistema.parar('portao');
+ fs.rmSync(dir,{recursive:true,force:true});
+});
