@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Câmeras</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/cameras.css">
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Câmeras</h1>
+  </header>
+
+  <main class="principal">
+    <p class="explica">Câmeras IP da sua rede (RTSP/ONVIF). Nada liga sozinho: cada câmera só começa quando você confirma. A senha fica no cofre deste aparelho e nunca volta para a página. Enquanto ligada, a imagem vai ao modelo conforme o modo de análise de cada câmera.</p>
+    <p id="cofre-aviso" class="aviso" role="status" hidden></p>
+
+    <section class="cartao" aria-labelledby="t-lista">
+      <div class="cab-secao">
+        <h2 id="t-lista">Suas câmeras</h2>
+        <button id="parar-todas" class="botao" type="button">Parar todas</button>
+      </div>
+      <p id="lista-msg" class="status" role="status" aria-live="polite"></p>
+      <ul id="lista" class="cameras-lista" aria-label="Câmeras cadastradas"></ul>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-form">
+      <h2 id="t-form">Adicionar câmera</h2>
+      <form id="form" class="formulario" novalidate autocomplete="off">
+        <input id="f-editando" type="hidden" value="">
+        <div class="campos-lado">
+          <label class="campo"><span>Nome</span><input id="f-nome" type="text" maxlength="60" placeholder="Portão"></label>
+          <label class="campo"><span>ID (letras, números, - e _)</span><input id="f-id" type="text" maxlength="64" pattern="[A-Za-z0-9_-]+" placeholder="portao" spellcheck="false" autocapitalize="off"></label>
+        </div>
+        <div class="campos-lado">
+          <label class="campo"><span>Endereço IP da câmera</span><input id="f-host" type="text" inputmode="decimal" maxlength="15" placeholder="192.168.1.50" spellcheck="false"></label>
+          <label class="campo curto"><span>Porta</span><input id="f-porta" type="number" min="1" max="65535" value="554"></label>
+          <label class="campo curto"><span>Protocolo</span><select id="f-protocolo"><option value="rtsp:">RTSP</option><option value="rtsps:">RTSPS</option></select></label>
+        </div>
+        <label class="campo"><span>Caminho do vídeo (do manual ou de "Ver perfis")</span><input id="f-caminho" type="text" maxlength="512" placeholder="/stream1" spellcheck="false" autocapitalize="off"></label>
+        <div class="campos-lado">
+          <label class="campo"><span>Usuário da câmera</span><input id="f-usuario" type="text" maxlength="256" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+          <label class="campo"><span id="f-senha-rotulo">Senha da câmera</span><input id="f-senha" type="password" maxlength="1024" autocomplete="new-password"></label>
+        </div>
+        <label class="marcar"><input id="f-sem-senha" type="checkbox"> <span>A câmera não pede senha</span></label>
+        <fieldset class="grupo">
+          <legend>Análise pela IA</legend>
+          <div class="campos-lado">
+            <label class="campo"><span>Quando analisar</span><select id="f-modo">
+              <option value="movimento">Quando houver movimento</option>
+              <option value="intervalo">A cada intervalo</option>
+              <option value="so-movimento">Só movimento (sem IA)</option>
+              <option value="desligada">Só imagem (sem análise)</option>
+            </select></label>
+            <label class="campo curto"><span>Intervalo mínimo (s)</span><input id="f-intervalo" type="number" min="0" max="3600" value="10"></label>
+            <label class="campo curto"><span>Sensibilidade (1–10)</span><input id="f-sensibilidade" type="number" min="1" max="10" value="5"></label>
+            <label class="campo curto"><span>Modelo</span><select id="f-modelo"><option value="auto">Automático</option><option value="local">Local (offline)</option><option value="nuvem">Nuvem</option></select></label>
+          </div>
+        </fieldset>
+        <fieldset class="grupo">
+          <legend>Alertas (notificação)</legend>
+          <div id="f-categorias" class="categorias"></div>
+          <div class="campos-lado">
+            <label class="campo curto"><span>Mínimo de detecções</span><input id="f-minimo" type="number" min="1" max="100" value="1"></label>
+            <label class="campo curto"><span>Espera entre alertas (s)</span><input id="f-espera" type="number" min="5" max="3600" value="30"></label>
+          </div>
+          <label class="marcar"><input id="f-notificar" type="checkbox" checked> <span>Mandar notificação (no celular, pelo Termux:API)</span></label>
+        </fieldset>
+        <div class="acoes">
+          <button id="f-testar" class="botao" type="button">Testar conexão</button>
+          <button id="f-salvar" class="botao primario" type="submit">Salvar câmera</button>
+          <button id="f-cancelar" class="botao" type="button" hidden>Cancelar edição</button>
+        </div>
+      </form>
+      <p id="form-msg" class="status" role="status" aria-live="polite"></p>
+      <img id="form-previa" class="previa" alt="Imagem do teste de conexão" hidden>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-onvif">
+      <h2 id="t-onvif">Procurar na rede (ONVIF)</h2>
+      <p class="explica">Muitas câmeras respondem à procura ONVIF. Depois, "Ver perfis" pergunta à câmera os caminhos de vídeo (com o usuário e a senha digitados acima, se ela pedir) e preenche o formulário.</p>
+      <button id="descobrir" class="botao" type="button">Procurar câmeras</button>
+      <p id="onvif-msg" class="status" role="status" aria-live="polite"></p>
+      <ul id="onvif-lista" class="onvif-lista" aria-label="Câmeras encontradas"></ul>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-eventos">
+      <div class="cab-secao">
+        <h2 id="t-eventos">Eventos</h2>
+        <label class="campo curto"><span class="oculto">Câmera</span><select id="eventos-camera"><option value="">Todas</option></select></label>
+      </div>
+      <p id="eventos-msg" class="status" role="status" aria-live="polite"></p>
+      <ol id="eventos" class="eventos-lista" aria-label="Eventos detectados"></ol>
+      <button id="apagar-eventos" class="botao perigo" type="button">Apagar histórico</button>
+    </section>
+  </main>
+</div>
+<script src="/comum.js"></script>
+<script src="/cameras.js"></script>
+</body>
+</html>

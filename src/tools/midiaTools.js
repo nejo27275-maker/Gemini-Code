@@ -38,16 +38,25 @@ const declarations = [
   },
   {
     name: 'camera_ip',
-    description: 'Gerencia câmeras IP RTSP na rede local: descobrir dispositivos ONVIF, consultar perfis, cadastrar fonte RTSP, iniciar/parar captura contínua com análise Gemini, listar estados e consultar/apagar histórico. A consulta ONVIF aceita os nomes de usuário e senha guardados no cofre; os valores nunca são pedidos ao modelo nem colocados na URL. A autenticação do fluxo RTSP ainda depende do suporte do FFmpeg e não é ativada por esta opção. Iniciar e apagar histórico pedem confirmação explícita.',
+    description: 'Gerencia as câmeras IP da rede local (RTSP/ONVIF), o mesmo cadastro do painel "gemini-code cameras": descobrir dispositivos ONVIF, consultar perfis (caminhos de vídeo), cadastrar e configurar câmera (IP, porta, caminho, análise e alertas), testar a conexão, ligar/parar a captura com análise pela IA multimodal (por intervalo ou só quando há movimento), listar o estado (ligada, reconectando, desconectada, último erro, última análise), pedir uma análise agora, consultar e apagar eventos, remover. Credenciais SÓ pelos NOMES de segredos do cofre (usuario_cofre e senha_cofre, de câmera: CAMERA_... ou restritos ao IP dela); os valores nunca chegam ao modelo, nem à URL, nem aos argumentos do FFmpeg (um relé local autentica com Digest). Ligar, remover e apagar histórico pedem confirmação explícita da pessoa e não rodam em rotina.',
     parameters: {
       type: 'object',
       properties: {
-        acao: { type: 'string', enum: ['descobrir','perfis','cadastrar','iniciar','parar','listar','eventos','apagar_historico'] },
+        acao: { type: 'string', enum: ['descobrir','perfis','cadastrar','configurar','testar','iniciar','parar','listar','analisar','eventos','remover','apagar_historico'] },
         id: { type: 'string', description: 'ID local da câmera, por exemplo portao' },
-        url: { type: 'string', description: 'URL RTSP da câmera na rede local, sem usuário/senha' },
+        nome: { type: 'string', description: 'Nome para mostrar, por exemplo Portão' },
+        url: { type: 'string', description: 'URL RTSP da câmera na rede local, SEM usuário/senha (ou use host, porta e caminho)' },
+        host: { type: 'string', description: 'IP privado da câmera, por exemplo 192.168.1.50' },
+        porta: { type: 'integer', description: 'Porta RTSP (padrão 554)' },
+        caminho: { type: 'string', description: 'Caminho RTSP do vídeo, por exemplo /stream1' },
         endpoint: { type: 'string', description: 'Endpoint XAddr retornado pela descoberta ONVIF' },
-        usuario_cofre: { type: 'string', description: 'Nome do segredo do usuário ONVIF já guardado no cofre; usado somente na consulta de perfis' },
-        senha_cofre: { type: 'string', description: 'Nome do segredo da senha ONVIF já guardado no cofre; usado somente na consulta de perfis' },
+        usuario_cofre: { type: 'string', description: 'Nome do segredo do cofre com o usuário da câmera' },
+        senha_cofre: { type: 'string', description: 'Nome do segredo do cofre com a senha da câmera' },
+        modo: { type: 'string', enum: ['intervalo','movimento','so-movimento','desligada'], description: 'Quando a IA analisa: a cada intervalo, quando há movimento, nunca (só movimento local) ou nada (só imagem)' },
+        intervalo_seg: { type: 'integer', description: 'Intervalo mínimo entre análises da IA, 0 a 3600 s' },
+        modelo: { type: 'string', enum: ['auto','local','nuvem'], description: 'Modelo multimodal: automático, local (llama.cpp com projetor) ou nuvem' },
+        alertas: { type: 'array', items: { type: 'string', enum: ['movimento','pessoa','veiculo','animal','objeto','cruzamento','zona','falha'] }, description: 'Categorias que geram notificação' },
+        limite: { type: 'integer', description: 'Quantos eventos mais recentes listar (padrão 50)' },
         retencao_dias: { type: 'integer', description: 'Retenção do histórico entre 1 e 90 dias (padrão 7)' },
         max_streams: { type: 'integer', description: 'Máximo de fluxos simultâneos, entre 1 e 8 (padrão 2)' },
         zonas: { type: 'array', description: 'Zonas opcionais para contagem por polígono; cada item tem id e poligono com pontos x/y normalizados de 0 a 1000', items: { type: 'object', properties: { id: { type: 'string' }, poligono: { type: 'array', items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'] } } }, required: ['id','poligono'] } },
@@ -331,47 +340,90 @@ async function executeVideo(a) {
 async function executeCameraIp(a) {
   const { paraExibir } = require('../ui/textoSeguro');
   const sistema = require('../cameras/agent').obterSistema({
-    maxStreams: Number.isInteger(a.max_streams) ? Math.max(1, Math.min(8, a.max_streams)) : 2,
-    retencaoDias: Number.isInteger(a.retencao_dias) ? Math.max(1, Math.min(90, a.retencao_dias)) : 7,
+    ...(Number.isInteger(a.max_streams) ? { maxStreams: Math.max(1, Math.min(8, a.max_streams)) } : {}),
+    ...(Number.isInteger(a.retencao_dias) ? { retencaoDias: Math.max(1, Math.min(90, a.retencao_dias)) } : {}),
   });
-  const acao = String(a.acao || '');
+  const acao = typeof a.acao === 'string' ? a.acao : '';
+  const id = typeof a.id === 'string' ? a.id : '';
+  const interativo = () => !require('../ui/prompt').perguntasSuspensas();
+  const dados = () => {
+    const d = {};
+    for (const [de, para] of [['nome', 'nome'], ['url', 'url'], ['host', 'host'], ['porta', 'porta'], ['caminho', 'caminho'], ['usuario_cofre', 'usuarioSecret'], ['senha_cofre', 'senhaSecret'], ['endpoint', 'onvifEndpoint']]) if (a[de] !== undefined) d[para] = a[de];
+    if (Array.isArray(a.zonas)) d.zonas = a.zonas;
+    if (Array.isArray(a.linhas)) d.linhas = a.linhas;
+    const analise = {};
+    if (typeof a.modo === 'string') analise.modo = a.modo;
+    if (Number.isInteger(a.intervalo_seg)) analise.intervaloSeg = a.intervalo_seg;
+    if (typeof a.modelo === 'string') analise.modelo = a.modelo;
+    if (Object.keys(analise).length) d.analise = analise;
+    if (Array.isArray(a.alertas)) d.alertas = { categorias: a.alertas.filter((c) => typeof c === 'string') };
+    return d;
+  };
+  const semQuadro = (st) => JSON.stringify(st);
   if (acao === 'descobrir') {
     const encontrados = await sistema.descobrirONVIF();
-    return encontrados.length ? 'Câmeras ONVIF encontradas na rede local:\n' + JSON.stringify(encontrados) : 'Nenhuma câmera ONVIF respondeu na rede local. Você ainda pode cadastrar uma URL RTSP manualmente.';
+    return encontrados.length ? 'Câmeras ONVIF encontradas na rede local:\n' + JSON.stringify(encontrados) : 'Nenhuma câmera ONVIF respondeu na rede local. Você ainda pode cadastrar pelo IP e caminho RTSP.';
   }
   if (acao === 'perfis') {
     if (typeof a.endpoint !== 'string') return 'Informe o endpoint obtido em descobrir.';
     if ((a.usuario_cofre && !a.senha_cofre) || (!a.usuario_cofre && a.senha_cofre)) return 'Informe os nomes dos dois segredos ONVIF guardados no cofre.';
-    const opcoes = {};
-    if (a.usuario_cofre && a.senha_cofre) {
-      opcoes.cofre = require('../cofre').padrao();
-      opcoes.usuarioSecret = a.usuario_cofre;
-      opcoes.senhaSecret = a.senha_cofre;
-    }
+    const opcoes = id ? { cameraId: id } : a.usuario_cofre ? { usuarioSecret: a.usuario_cofre, senhaSecret: a.senha_cofre } : {};
     return JSON.stringify(await sistema.consultarPerfisONVIF(a.endpoint, opcoes));
   }
   if (acao === 'cadastrar') {
-    if (typeof a.id !== 'string' || typeof a.url !== 'string') return 'Informe id e url RTSP.';
-    const r = sistema.cadastrar({ id: a.id, url: a.url, zonas: Array.isArray(a.zonas) ? a.zonas : [], linhas: Array.isArray(a.linhas) ? a.linhas : [] });
-    return 'Câmera cadastrada (a captura ainda está parada): ' + JSON.stringify(r);
+    if (!id) return 'Informe o id da câmera.';
+    const d = { id, ...dados() };
+    if (d.usuarioSecret) {
+      if (!interativo()) return 'Erro: cadastrar câmera com segredos do cofre exige confirmação interativa.';
+      if (!sim(await deps.ask(`\n[gemini-code] Cadastrar a câmera "${paraExibir(id)}" usando os segredos ${paraExibir(String(d.usuarioSecret))} e ${paraExibir(String(d.senhaSecret))} do cofre para entrar nela? (s/n) `))) return 'Cadastro não feito.';
+    }
+    const r = sistema.cadastrar(d, { padraoAnalise: 'painel' });
+    return 'Câmera cadastrada (parada; ligar pede confirmação): ' + semQuadro(r);
+  }
+  if (acao === 'configurar') {
+    if (!id) return 'Informe o id da câmera.';
+    const d = dados();
+    if (d.usuarioSecret || d.host || d.url) {
+      if (!interativo()) return 'Erro: trocar endereço ou segredos de uma câmera exige confirmação interativa.';
+      if (!sim(await deps.ask(`\n[gemini-code] Trocar o endereço ou os segredos da câmera "${paraExibir(id)}"? (s/n) `))) return 'Configuração não alterada.';
+    }
+    return 'Configuração aplicada: ' + semQuadro(await sistema.atualizar(id, d));
+  }
+  if (acao === 'testar') {
+    if (!id) return 'Informe o id da câmera.';
+    const r = await sistema.testar(id);
+    return r.ok ? `Conexão OK: imagem recebida em ${r.ms} ms (autenticação: ${r.autenticacao || 'nenhuma'}). A imagem não foi enviada ao modelo.` : `Falhou: ${r.erro}`;
   }
   if (acao === 'iniciar') {
-    if (typeof a.id !== 'string') return 'Informe o id da câmera.';
-    if (require('../ui/prompt').perguntasSuspensas()) return 'Erro: iniciar uma câmera IP exige confirmação interativa e não pode rodar numa rotina.';
-    const ok = await deps.ask(`\n[gemini-code] Iniciar captura contínua da câmera IP "${paraExibir(a.id)}" e enviar quadros ao modelo Gemini para análise? Isso usa rede, energia e cota da API. Confirmar? (s/n) `);
+    if (!id) return 'Informe o id da câmera.';
+    if (!interativo()) return 'Erro: iniciar uma câmera IP exige confirmação interativa e não pode rodar numa rotina.';
+    const st = sistema.status(id);
+    if (!st) return 'Câmera não cadastrada.';
+    const vaiIa = ['movimento', 'intervalo'].includes(st.analise.modo);
+    const ok = await deps.ask(`\n[gemini-code] Ligar a câmera IP "${paraExibir(st.nome)}" (${st.host})? ${vaiIa ? 'Imagens vão ao modelo de IA para análise (usa rede, energia e cota da API).' : 'Nenhuma imagem vai para a IA.'} Confirmar? (s/n) `);
     if (!sim(ok)) return 'Captura não iniciada.';
-    const r = await sistema.iniciar(a.id, { consentimento: true });
-    return 'Captura iniciada: ' + JSON.stringify(r);
+    return 'Captura iniciada: ' + semQuadro(await sistema.iniciar(id, { consentimento: true }));
   }
   if (acao === 'parar') {
-    if (typeof a.id !== 'string') return 'Informe o id da câmera.';
-    await sistema.parar(a.id);
-    return 'Captura parada para ' + paraExibir(a.id) + '.';
+    if (!id) return 'Informe o id da câmera.';
+    await sistema.parar(id);
+    return 'Captura parada para ' + paraExibir(id) + '.';
   }
   if (acao === 'listar') return JSON.stringify(sistema.listar());
-  if (acao === 'eventos') return JSON.stringify(sistema.eventos({ cameraId: typeof a.id === 'string' ? a.id : undefined }));
+  if (acao === 'analisar') {
+    if (!id) return 'Informe o id da câmera.';
+    return 'Análise: ' + JSON.stringify(await sistema.analisarAgora(id));
+  }
+  if (acao === 'eventos') return JSON.stringify(sistema.eventos({ ...(id ? { cameraId: id } : {}), limite: Number.isInteger(a.limite) ? Math.max(1, Math.min(500, a.limite)) : 50 }));
+  if (acao === 'remover') {
+    if (!id) return 'Informe o id da câmera.';
+    if (!interativo()) return 'Erro: remover uma câmera exige confirmação interativa.';
+    if (!sim(await deps.ask(`\n[gemini-code] Remover a câmera "${paraExibir(id)}" do cadastro? (s/n) `))) return 'Câmera mantida.';
+    const r = await sistema.remover(id);
+    return `Câmera ${paraExibir(r.removida)} removida.${r.segredos.length ? ' Os segredos continuam no cofre.' : ''}`;
+  }
   if (acao === 'apagar_historico') {
-    if (require('../ui/prompt').perguntasSuspensas()) return 'Erro: apagar o histórico exige confirmação interativa.';
+    if (!interativo()) return 'Erro: apagar o histórico exige confirmação interativa.';
     if (!sim(await deps.ask('\n[gemini-code] Apagar todo o histórico local de eventos de câmera? (s/n) '))) return 'Histórico preservado.';
     sistema.apagarHistorico();
     return 'Histórico de eventos apagado.';

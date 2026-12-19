@@ -138,6 +138,10 @@ const ARQUIVOS = Object.freeze({
   '/chaves': ['chaves.html', HTML],
   '/chaves.js': ['chaves.js', JS],
   '/chaves.css': ['chaves.css', CSS],
+  // v0.103.0: o painel das câmeras IP
+  '/cameras': ['cameras.html', HTML],
+  '/cameras.js': ['cameras.js', JS],
+  '/cameras.css': ['cameras.css', CSS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
 });
@@ -752,6 +756,8 @@ function criarServidorSite({
   rotinas = null,
   // v0.75.0: o cofre de segredos (src/cofre.js; trocável nos testes)
   cofreSegredos = null,
+  // v0.103.0: o serviço de câmeras IP (src/cameras; o mesmo da ferramenta camera_ip). Trocável nos testes.
+  cameras = null,
   // v0.88.0: o relógio do "Meu dia" (o que já passou, as tarefas de hoje, os avisos); trocável nos testes, que põem a
   // página e o servidor na mesma hora
   agora = () => new Date(),
@@ -1143,9 +1149,120 @@ function criarServidorSite({
     if (caminho.startsWith('/api/plugins/')) return rotaPlugins(res, caminho.slice('/api/plugins/'.length), corpo);
     if (caminho.startsWith('/api/google/')) return rotaGoogle(res, caminho.slice('/api/google/'.length), corpo);
     if (caminho === '/api/tempo') return rotaTempo(res, corpo);
+    if (caminho.startsWith('/api/cameras/')) return rotaCameras(res, caminho.slice('/api/cameras/'.length), corpo);
     return json(res, 404, { erro: 'não encontrado' });
   }
 
+
+  // ---------------------------------------------------------------------------
+  // v0.103.0: as câmeras IP (/cameras): o cadastro (a senha vai direto para o cofre e nunca volta), o teste de conexão,
+  // ligar (só com o "sim" que a página pede a cada vez), parar, a última imagem (só da câmera ligada, só na memória),
+  // os eventos, a análise agora, a descoberta ONVIF e os perfis. Nada daqui vai para o modelo, a não ser os quadros que
+  // o modo de análise de cada câmera manda (é isso que o "sim" de ligar autoriza).
+  const sistemaCameras = () => cameras || require('../cameras/agent').obterSistema();
+  const nomeDeSegredoDaCamera = (id, qual) => `CAMERA_${String(id).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'IP'}_${qual}`;
+  const textoCurto = (t, max = 300) => semControlesInvisiveis(String(t == null ? '' : t)).replace(/\s+/g, ' ').trim().slice(0, max);
+  const imagemDe = (jpeg) => `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`;
+  function dadosDaCamera(corpo) {
+    const d = {};
+    for (const k of ['nome', 'host', 'porta', 'caminho', 'protocolo', 'onvifEndpoint']) if (corpo[k] !== undefined && (typeof corpo[k] === 'string' || typeof corpo[k] === 'number')) d[k] = corpo[k];
+    for (const k of ['analise', 'alertas']) if (corpo[k] && typeof corpo[k] === 'object' && !Array.isArray(corpo[k])) d[k] = corpo[k];
+    for (const k of ['zonas', 'linhas']) if (Array.isArray(corpo[k])) d[k] = corpo[k];
+    return d;
+  }
+  async function rotaCameras(res, acao, corpo) {
+    let s;
+    try { s = sistemaCameras(); } catch (e) { return json(res, 500, { erro: textoCurto(e.message) }); }
+    const C = require('../cameras');
+    const id = typeof corpo.id === 'string' ? corpo.id : '';
+    try {
+      if (acao === 'lista') {
+        let cofre = { aberto: true };
+        try { const e = cofreDoSite().estado(); cofre = { aberto: !(e.existe && !e.aberto), danificado: Boolean(e.danificado) }; } catch { /* sem cofre ainda */ }
+        return json(res, 200, { cameras: s.listar(), modos: C.MODOS, modelos: C.MODELOS, categorias: C.CATEGORIAS_ALERTA, cofre });
+      }
+      if (acao === 'salvar') {
+        const novo = corpo.novo === true;
+        const idCamera = novo ? (typeof corpo.id === 'string' ? corpo.id.trim() : '') : id;
+        const dados = { ...dadosDaCamera(corpo), ...(novo ? { id: idCamera } : {}) };
+        const usuario = typeof corpo.usuario === 'string' ? corpo.usuario : '';
+        const senha = typeof corpo.senha === 'string' ? corpo.senha : '';
+        if (corpo.semSenha === true) { dados.usuarioSecret = ''; dados.senhaSecret = ''; }
+        else if (usuario || senha) {
+          if (!usuario || !senha) return json(res, 400, { erro: 'informe o usuário e a senha da câmera (ou marque "sem senha")' });
+          dados.usuarioSecret = nomeDeSegredoDaCamera(idCamera, 'USUARIO');
+          dados.senhaSecret = nomeDeSegredoDaCamera(idCamera, 'SENHA');
+        }
+        // confere o cadastro inteiro ANTES de mexer no cofre (um endereço errado não deixa senha guardada à toa)
+        const anterior = novo ? null : s.configuracao(idCamera);
+        const conferido = C.configDe(dados, anterior, {});
+        if (novo && s.status(idCamera)) return json(res, 409, { erro: 'já existe uma câmera com esse ID' });
+        let aviso = '';
+        if (usuario && senha && corpo.semSenha !== true) {
+          const cofre = cofreDoSite();
+          cofre.guardar(dados.usuarioSecret, usuario, { descricao: `usuário da câmera ${conferido.nome}`, hosts: [conferido.host], substituir: true });
+          const r = cofre.guardar(dados.senhaSecret, senha, { descricao: `senha da câmera ${conferido.nome}`, hosts: [conferido.host], substituir: true });
+          if (r.curto) aviso = 'A senha da câmera é curta (menos de 6 caracteres): vale trocar por uma mais forte no app da câmera.';
+          log(`[site] câmeras: credenciais de ${conferido.id} guardadas no cofre (${dados.senhaSecret})`);
+        }
+        const st = novo ? s.cadastrar(dados, { padraoAnalise: 'painel' }) : await s.atualizar(idCamera, dados);
+        return json(res, 200, { ok: true, camera: st, ...(aviso ? { aviso } : {}) });
+      }
+      if (acao === 'remover') {
+        const r = await s.remover(id);
+        let apagados = [];
+        if (corpo.apagarSegredos === true) {
+          const cofre = cofreDoSite();
+          for (const nome of r.segredos.filter((n) => /^CAMERA_[A-Z0-9_]+_(USUARIO|SENHA)$/.test(n))) { try { if (cofre.apagar(nome)) apagados.push(nome); } catch { /* cofre trancado: fica */ } }
+        }
+        return json(res, 200, { ok: true, apagados, restantes: r.segredos.filter((n) => !apagados.includes(n)) });
+      }
+      if (acao === 'testar') {
+        let r;
+        if (id) r = await s.testar(id);
+        else {
+          const usuario = typeof corpo.usuario === 'string' ? corpo.usuario : '';
+          const senha = typeof corpo.senha === 'string' ? corpo.senha : '';
+          const cfg = C.configDe({ ...dadosDaCamera(corpo), id: 'teste' });
+          r = await s.testar(cfg, { credencial: usuario && senha ? { usuario, senha } : null });
+        }
+        return json(res, 200, { ok: r.ok, ms: r.ms, ...(r.autenticacao ? { autenticacao: r.autenticacao } : {}), ...(r.erro ? { erro: r.erro } : {}), ...(r.quadro ? { imagem: imagemDe(r.quadro) } : {}) });
+      }
+      if (acao === 'iniciar') {
+        if (corpo.consentimento !== true) return json(res, 400, { erro: 'ligar uma câmera precisa do seu "sim" na página' });
+        return json(res, 200, { ok: true, camera: await s.iniciar(id, { consentimento: true }) });
+      }
+      if (acao === 'parar') { await s.parar(id); return json(res, 200, { ok: true, camera: s.status(id) }); }
+      if (acao === 'parar-todas') { await s.pararTodas(); return json(res, 200, { ok: true }); }
+      if (acao === 'quadro') {
+        const q = s.quadroAtual(id);
+        if (!q) return json(res, 404, { erro: 'sem imagem: a câmera está parada ou ainda não mandou a primeira' });
+        return json(res, 200, { imagem: imagemDe(q.jpeg), em: q.em });
+      }
+      if (acao === 'analisar') return json(res, 200, { ok: true, ultimaAnalise: await s.analisarAgora(id) });
+      if (acao === 'eventos') {
+        const limite = Number.isInteger(corpo.limite) ? Math.max(1, Math.min(500, corpo.limite)) : 100;
+        return json(res, 200, { eventos: s.eventos({ ...(id ? { cameraId: id } : {}), limite }).reverse() });
+      }
+      if (acao === 'apagar-eventos') {
+        if (corpo.confirmar !== true) return json(res, 400, { erro: 'confirme para apagar o histórico' });
+        s.apagarHistorico();
+        return json(res, 200, { ok: true });
+      }
+      if (acao === 'descobrir') return json(res, 200, { encontradas: await s.descobrirONVIF() });
+      if (acao === 'perfis') {
+        const endpoint = typeof corpo.endpoint === 'string' ? corpo.endpoint : '';
+        const usuario = typeof corpo.usuario === 'string' ? corpo.usuario : '';
+        const senha = typeof corpo.senha === 'string' ? corpo.senha : '';
+        const opcoes = id ? { cameraId: id } : usuario && senha ? { credencial: { usuario, senha } } : {};
+        return json(res, 200, await s.consultarPerfisONVIF(endpoint, opcoes));
+      }
+    } catch (e) {
+      const status = e && e.codigo === 'TRANCADO' ? 423 : /não cadastrada/.test(String(e && e.message)) ? 404 : 400;
+      return json(res, status, { erro: textoCurto(e && e.message) });
+    }
+    return json(res, 404, { erro: 'não encontrado' });
+  }
   // ---------------------------------------------------------------------------
   // v0.65.0: as conversas guardadas (como no ChatGPT): a lista, abrir uma antiga, renomear, fixar, exportar e apagar
   // ---------------------------------------------------------------------------
@@ -2738,7 +2855,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };

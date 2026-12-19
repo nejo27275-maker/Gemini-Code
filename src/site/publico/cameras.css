@@ -1,0 +1,28 @@
+/* Câmeras (v0.103.0): o painel das câmeras IP. O resto do visual vem do dia.css. */
+.cartao + .cartao { margin-top: 16px; }
+.cab-secao { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cab-secao h2 { margin: 0; }
+.cameras-lista, .onvif-lista, .eventos-lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.camera { border: 1px solid var(--borda); border-radius: 14px; padding: 12px; background: var(--superficie); display: grid; gap: 8px; }
+.camera-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.camera-cab strong { font-size: 16px; }
+.camera small, .evento small { color: var(--texto-2); overflow-wrap: anywhere; }
+.selo-estado { font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.estado-ativa { color: var(--ok); }
+.estado-parada { color: var(--texto-2); }
+.estado-iniciando, .estado-reconectando { color: var(--alerta); }
+.estado-desconectada, .estado-falha { color: var(--perigo); }
+.camera .erro-camera { color: var(--perigo); font-size: 14px; margin: 0; }
+.camera .analise { font-size: 14px; margin: 0; }
+.camera .acoes, .formulario .acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.previa { display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 10px; }
+.grupo { border: 1px solid var(--borda); border-radius: 12px; padding: 8px 12px; margin: 8px 0; }
+.grupo legend { padding: 0 6px; color: var(--texto-2); font-size: 14px; }
+.categorias { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 8px; }
+.campo.curto { max-width: 170px; }
+.campo select, .campo input { width: 100%; }
+.botao.perigo { color: var(--perigo); border-color: var(--perigo); margin-top: 10px; }
+.evento { border-left: 3px solid var(--borda); padding: 4px 10px; display: grid; gap: 2px; }
+.evento.ev-falha { border-color: var(--perigo); }
+.evento.ev-pessoa, .evento.ev-veiculo, .evento.ev-animal { border-color: var(--acento); }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

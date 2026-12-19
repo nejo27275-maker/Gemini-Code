@@ -1619,6 +1619,22 @@ async function main() {
       return;
     }
 
+    case 'cameras':
+    case 'câmeras': {
+      // v0.103.0: o painel das câmeras IP (src/site/publico/cameras.html): cadastrar, testar, ver, ligar e os eventos
+      let porta = 8765;
+      let semAbrir = false;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--sem-abrir') semAbrir = true;
+        else if (rest[i] === '--porta' && i + 1 < rest.length) porta = Number(rest[++i]);
+        else { console.error(chalk.red(`Erro: opção desconhecida ${paraTerminal(String(rest[i]))}. Use: gemini-code cameras [--porta N] [--sem-abrir]`)); process.exitCode = 1; return; }
+      }
+      if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      const r = await require('../src/siteComando').abrirSite({ pagina: '/cameras', porta, abrir: !semAbrir, saida: saidaDoSite() });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
     case 'bichinho':
     case 'tuim':
     case 'companheiro': {
@@ -2346,6 +2362,17 @@ async function main() {
       }
       const cam = require('../src/camera');
       try {
+        if (sub === 'ip') {
+          // v0.103.0: as câmeras IP (src/cameras/comandos.js), o mesmo serviço do painel /cameras
+          process.exitCode = await require('../src/cameras/comandos').camerasIp(resto) || undefined;
+          return;
+        }
+        if (sub === 'evento-android') {
+          // v0.103.0: chamado pelo app Android (monitoramento em segundo plano com IA) com o nome da foto do evento
+          const r = await require('../src/cameras/android').eventoAndroid(resto[0]);
+          console.log(paraTerminal(r.erro ? `Movimento registrado; a IA não analisou: ${r.erro}` : `Evento: ${r.evento.tipo}${r.analise.resumo ? ` · ${r.analise.resumo}` : ''}`));
+          return;
+        }
         if (sub === 'foto') {
           console.log(chalk.green(`Foto salva: ${await cam.foto({ saida: flags.saida, camera: flags.camera })}`));
         } else if (sub === 'analisar') {
@@ -2383,6 +2410,8 @@ async function main() {
             '       --offline exige llamaCppMmprojPath configurado com um projetor GGUF multimodal; sem isso usa a nuvem.',
             '     gemini-code camera vigiar [--intervalo 30] [--sensibilidade 5] [--pasta vigia] [--notificar] [--descrever]',
             '     (vigiar compara as fotos no aparelho, sem IA; --descrever pede à IA uma frase sobre cada movimento)',
+            '     gemini-code camera ip ...      câmeras IP (RTSP/ONVIF): listar, adicionar, testar, ligar, eventos (gemini-code camera ip ajuda)',
+            '     gemini-code cameras            o painel das câmeras no navegador',
           ].join('\n'));
         }
       } catch (err) {
