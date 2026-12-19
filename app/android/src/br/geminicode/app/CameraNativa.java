@@ -8,10 +8,13 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.ContentValues;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
+import android.graphics.Matrix;
+import android.graphics.RectF;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
@@ -43,7 +46,9 @@ import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Câmera nativa do Gemini Code. Usa Camera2 diretamente, sem Termux:API ou app de câmera externo.
@@ -52,6 +57,10 @@ import java.util.Locale;
 public final class CameraNativa extends Activity implements TextureView.SurfaceTextureListener {
     private static final int PEDIDO_CAMERA = 850;
     private static final int PEDIDO_NOTIFICACOES = 851;
+    private static final int PEDIDO_TERMUX = 852;
+    private static final String PREFERENCIAS = "gemini_camera";
+    private static final String FOTOS_DO_TERMUX = "fotos_pedidas_pelo_termux";
+    private int orientacaoSensor = 90;
     private static final String CANAL_CAMERA = "gemini-camera-alertas";
     private TextureView preview;
     private TextView estado;
@@ -88,6 +97,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         modoUmaFoto = getIntent().getBooleanExtra("gemini_code_one_shot", false);
+        // v0.103.0: girar a tela recria a atividade; o "sim" desta sessão continua valendo (a câmera volta sozinha)
+        consentiuNestaSessao = saved != null && saved.getBoolean("consentiu", false);
         cameraFacing = getIntent().getIntExtra("gemini_camera_facing", CameraCharacteristics.LENS_FACING_BACK);
         if (getIntent().getBooleanExtra("gemini_code_delete_photo", false)) {
             apagarFotoCompartilhada(getIntent().getStringExtra("gemini_code_photo_name"));
@@ -97,8 +108,22 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         montarTela();
     }
 
+    @Override protected void onSaveInstanceState(Bundle estadoSalvo) {
+        super.onSaveInstanceState(estadoSalvo);
+        estadoSalvo.putBoolean("consentiu", consentiuNestaSessao);
+    }
+
+    /**
+     * Apaga a foto que o gemini-code pediu (gemini-code camera foto) e já copiou. v0.103.0: só uma foto que ESTE app
+     * tirou a pedido do Termux (a lista guardada em salvarFoto); outro app que mande o mesmo pedido não apaga as fotos
+     * que a pessoa tirou.
+     */
     private void apagarFotoCompartilhada(String nome) {
         if (nome == null || !nome.matches("gemini-code-[0-9-]+\\.jpg")) return;
+        SharedPreferences prefs = getSharedPreferences(PREFERENCIAS, MODE_PRIVATE);
+        Set<String> pedidas = new HashSet<>(prefs.getStringSet(FOTOS_DO_TERMUX, new HashSet<>()));
+        if (!pedidas.remove(nome)) return;
+        prefs.edit().putStringSet(FOTOS_DO_TERMUX, pedidas).apply();
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             getContentResolver().delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 MediaStore.Images.Media.DISPLAY_NAME + "=? AND " + MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?",
@@ -175,7 +200,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     private void atualizarTextoMonitoramento() {
-        if (monitoramento != null) monitoramento.setText(CameraMonitorService.ativo ? "Segundo plano: ligado" : "Monitorar em segundo plano");
+        if (monitoramento != null) monitoramento.setText(CameraMonitorService.ativo ? (CameraMonitorService.comIa ? "Segundo plano: ligado (IA)" : "Segundo plano: ligado") : "Monitorar em segundo plano");
     }
 
     private void alternarMonitoramentoSegundoPlano() {
@@ -191,22 +216,35 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             mostrar("Conceda a permissão da câmera e toque novamente para iniciar o monitoramento.");
             return;
         }
-        new AlertDialog.Builder(this)
+        AlertDialog.Builder dialogo = new AlertDialog.Builder(this)
             .setTitle("Monitoramento em segundo plano")
-            .setMessage("A câmera traseira continuará ativa mesmo quando você sair desta tela. A análise é local: nenhuma imagem será gravada ou enviada. Uma notificação permanente ficará visível enquanto estiver ativo.")
+            .setMessage("A câmera traseira continuará ativa mesmo quando você sair desta tela. Uma notificação permanente ficará visível enquanto estiver ativo.\n\n"
+                + "Só local: a análise de movimento é feita no aparelho; nenhuma imagem é gravada ou enviada.\n\n"
+                + "Com IA: a cada movimento (no máximo um por minuto), uma foto pequena vai ao Gemini Code no Termux, que pede ao modelo configurado para descrever e contar o que aparece. A foto é apagada em até dois minutos.")
             .setNegativeButton("Cancelar", (dialog, which) -> dialog.dismiss())
-            .setPositiveButton("Ativar", (dialog, which) -> {
-                fecharCamera();
-                android.content.Intent servico = new android.content.Intent(this, CameraMonitorService.class);
-                try {
-                    if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(servico);
-                    else startService(servico);
-                    mostrar("Monitoramento local em segundo plano iniciado.");
-                    atualizarTextoMonitoramento();
-                } catch (Exception e) {
-                    mostrar("Não foi possível iniciar o monitoramento: " + mensagem(e));
-                }
-            }).show();
+            .setPositiveButton("Só local", (dialog, which) -> iniciarMonitoramento(false));
+        if (android.os.Build.VERSION.SDK_INT >= 29) dialogo.setNeutralButton("Com IA", (dialog, which) -> {
+            if (checkSelfPermission(Abrir.PERMISSAO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] { Abrir.PERMISSAO }, PEDIDO_TERMUX);
+                return;
+            }
+            iniciarMonitoramento(true);
+        });
+        dialogo.show();
+    }
+
+    private void iniciarMonitoramento(boolean comIa) {
+        fecharCamera();
+        android.content.Intent servico = new android.content.Intent(this, CameraMonitorService.class);
+        servico.putExtra(CameraMonitorService.EXTRA_IA, comIa);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(servico);
+            else startService(servico);
+            mostrar(comIa ? "Monitoramento com IA iniciado: o Gemini Code no Termux analisa cada movimento." : "Monitoramento local em segundo plano iniciado.");
+            atualizarTextoMonitoramento();
+        } catch (Exception e) {
+            mostrar("Não foi possível iniciar o monitoramento: " + mensagem(e));
+        }
     }
 
     private void atualizarTextoAlertas() {
@@ -348,6 +386,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             Integer facing = c.get(CameraCharacteristics.LENS_FACING);
             if (facing != null && facing == cameraFacing) {
                 cameraId = id;
+                Integer sensor = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
+                orientacaoSensor = sensor == null ? 90 : sensor;
                 android.hardware.camera2.params.StreamConfigurationMap mapa =
                     c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
                 if (mapa == null) throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "formatos indisponíveis");
@@ -386,6 +426,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             SurfaceTexture textura = preview.getSurfaceTexture();
             if (textura == null || camera == null) return;
             textura.setDefaultBufferSize(tamanhoPreview.getWidth(), tamanhoPreview.getHeight());
+            runOnUiThread(() -> configurarTransformacao(preview.getWidth(), preview.getHeight()));
             if (superficiePreview != null) superficiePreview.release();
             superficiePreview = new Surface(textura);
             pedidoPreview = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
@@ -409,6 +450,44 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                 }, fundo
             );
         } catch (Exception e) { mostrar("Falha na prévia: " + mensagem(e)); }
+    }
+
+    /** Graus da tela (0, 90, 180, 270) conforme o aparelho está girado agora. */
+    private int grausDaTela() {
+        int rotacao = getWindowManager().getDefaultDisplay().getRotation();
+        switch (rotacao) {
+            case Surface.ROTATION_90: return 90;
+            case Surface.ROTATION_180: return 180;
+            case Surface.ROTATION_270: return 270;
+            default: return 0;
+        }
+    }
+
+    /** A orientação da foto: o sensor (quase sempre deitado) mais a rotação da tela; a frontal gira ao contrário. */
+    private int orientacaoJpeg() {
+        int tela = grausDaTela();
+        if (cameraFacing == CameraCharacteristics.LENS_FACING_FRONT) return (orientacaoSensor + tela) % 360;
+        return (orientacaoSensor - tela + 360) % 360;
+    }
+
+    /** A prévia na TextureView fica em pé e sem esticar em qualquer rotação (o exemplo Camera2Basic do Android). */
+    private void configurarTransformacao(int largura, int altura) {
+        if (preview == null || tamanhoPreview == null || largura == 0 || altura == 0) return;
+        int rotacao = getWindowManager().getDefaultDisplay().getRotation();
+        Matrix matriz = new Matrix();
+        RectF vista = new RectF(0, 0, largura, altura);
+        RectF buffer = new RectF(0, 0, tamanhoPreview.getHeight(), tamanhoPreview.getWidth());
+        float cx = vista.centerX(), cy = vista.centerY();
+        if (rotacao == Surface.ROTATION_90 || rotacao == Surface.ROTATION_270) {
+            buffer.offset(cx - buffer.centerX(), cy - buffer.centerY());
+            matriz.setRectToRect(vista, buffer, Matrix.ScaleToFit.FILL);
+            float escala = Math.max((float) altura / tamanhoPreview.getHeight(), (float) largura / tamanhoPreview.getWidth());
+            matriz.postScale(escala, escala, cx, cy);
+            matriz.postRotate(90 * (rotacao - 2), cx, cy);
+        } else if (rotacao == Surface.ROTATION_180) {
+            matriz.postRotate(180, cx, cy);
+        }
+        preview.setTransform(matriz);
     }
 
     private void iniciarGravacao() {
@@ -529,6 +608,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             CaptureRequest.Builder captura = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
             captura.addTarget(leitorFoto.getSurface());
             captura.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            captura.set(CaptureRequest.JPEG_ORIENTATION, orientacaoJpeg());
             sessao.capture(captura.build(), new CameraCaptureSession.CaptureCallback() {
                 @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult result) {
                     try { if (sessao != null && pedidoPreview != null) sessao.setRepeatingRequest(pedidoPreview.build(), null, fundo); }
@@ -568,6 +648,12 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                 ContentValues publicar = new ContentValues();
                 publicar.put(MediaStore.Images.Media.IS_PENDING, 0);
                 getContentResolver().update(uri, publicar, null, null);
+                if (modoUmaFoto) {
+                    SharedPreferences prefs = getSharedPreferences(PREFERENCIAS, MODE_PRIVATE);
+                    Set<String> pedidas = new HashSet<>(prefs.getStringSet(FOTOS_DO_TERMUX, new HashSet<>()));
+                    pedidas.add(nome);
+                    prefs.edit().putStringSet(FOTOS_DO_TERMUX, pedidas).apply();
+                }
                 mostrar("Foto salva em Pictures/GeminiCode: " + nome);
                 if (modoUmaFoto) runOnUiThread(this::finish);
             } else {
@@ -610,6 +696,12 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             mostrar(concedida ? "Notificações de movimento ligadas." : "Permissão de notificações não concedida; câmera continua funcionando.");
             return;
         }
+        if (requestCode == PEDIDO_TERMUX) {
+            boolean concedida = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (concedida) iniciarMonitoramento(true);
+            else mostrar("Sem a permissão \"Executar comandos no Termux\" a IA não recebe as fotos; use \"Só local\" ou conceda em Configurações > Apps.");
+            return;
+        }
         if (requestCode == PEDIDO_CAMERA) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) abrirCamera();
             else { Toast.makeText(this, "A permissão é necessária para abrir a câmera.", Toast.LENGTH_LONG).show(); finish(); }
@@ -617,7 +709,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { if (!CameraMonitorService.ativo && consentiuNestaSessao) abrirCamera(); }
-    @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
+    @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { configurarTransformacao(width, height); }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
         fecharCamera();
         return true;

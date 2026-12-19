@@ -55,6 +55,12 @@ async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000
     const instalada = await rodar('/system/bin/pm', ['path', 'br.geminicode.app'], { timeoutMs: 5000, execFileFn });
     if (!/package:/m.test(instalada.stdout)) return false;
   } catch { return false; }
+  // v0.103.0: até o Android 9 a foto do app fica no espaço privado dele (sem Pictures/GeminiCode pelo MediaStore) e o
+  // Termux não a enxerga: lá a foto vai pelo Termux:API
+  try {
+    const sdk = Number((await rodar('/system/bin/getprop', ['ro.build.version.sdk'], { timeoutMs: 5000, execFileFn })).stdout.trim());
+    if (Number.isInteger(sdk) && sdk > 0 && sdk < 29) return false;
+  } catch { /* sem getprop: segue com o app */ }
 
   const pasta = '/storage/emulated/0/Pictures/GeminiCode';
   const existentes = new Set(fs.existsSync(pasta) ? fs.readdirSync(pasta).filter((n) => /^gemini-code-.*\.jpg$/i.test(n)) : []);

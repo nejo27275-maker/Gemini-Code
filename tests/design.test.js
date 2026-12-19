@@ -638,15 +638,25 @@ test('android: manifesto declara permissões mínimas da câmera, sem internet, 
   }
   // v0.63.0–v0.69.0: oito atalhos do Termux; v0.85.0: câmera nativa Camera2
   assert.equal((man.match(/android:exported="true"/g) || []).length, 9);
-  assert.match(man, /android:versionName="0\.88\.0"/);
+  assert.match(man, /android:versionName="0\.89\.0"/);
   const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
-  const java = fs.readdirSync(pasta).filter((n) => n.endsWith('.java')).sort().map((n) => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
+  // os lançadores (Abrir*.java): só eles montam um comando do Termux a partir de texto fixo
+  const java = fs.readdirSync(pasta).filter((n) => /^Abrir\w*\.java$/.test(n)).sort().map((n) => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
   // os comandos são fixos e o gemini-code aceita cada um (sem subcomando, cada um abre a página dele)
   const comandos = [...java.matchAll(/return "(gemini-code [^"]+)";/g)].map((m) => m[1]);
   assert.deepEqual(comandos, ['gemini-code site --abrir', 'gemini-code automacao', 'gemini-code biblia', 'gemini-code design', 'gemini-code dia', 'gemini-code musica', 'gemini-code treino', 'gemini-code xadrez']);
   const bin = fs.readFileSync(path.join(REPO, 'bin', 'gemini-code.js'), 'utf8');
   for (const c of comandos) assert.match(bin, new RegExp(`case '${c.split(' ')[1]}':`), c);
   assert.ok(!/getStringExtra|getData\(\)|getIntent\(\)\.get/.test(java), 'nada de fora entra no comando');
+  // v0.103.0: a câmera lê extras do próprio gemini-code (uma foto, qual câmera, apagar a foto copiada) e o serviço manda
+  // ao Termux só o nome que ELE criou, como argumento ($1) e nunca dentro do texto do comando
+  const camera = fs.readFileSync(path.join(pasta, 'CameraNativa.java'), 'utf8');
+  assert.match(camera, /nome\.matches\("gemini-code-\[0-9-\]\+\\\\\.jpg"\)/, 'o nome da foto a apagar é conferido');
+  assert.match(camera, /if \(!pedidas\.remove\(nome\)\) return;/, 'só apaga foto que o próprio app tirou a pedido do Termux');
+  const servico = fs.readFileSync(path.join(pasta, 'CameraMonitorService.java'), 'utf8');
+  assert.match(servico, /"gemini-code camera evento-android \\"\$1\\"", "gemini-code-evento", nome/);
+  assert.match(servico, /final String nome = "gemini-code-evento-" \+ quando \+ "\.jpg";/);
+  assert.ok(!/getStringExtra/.test(servico), 'o serviço não lê texto de fora');
   // cada ícone que o manifesto usa é gerado pelo gerar-icones.js, e cada rótulo existe
   const gerador = fs.readFileSync(path.join(ANDROID, 'gerar-icones.js'), 'utf8');
   for (const m of man.matchAll(/@mipmap\/(\w+)/g)) assert.ok(gerador.includes(`${m[1]}:`), m[1]);
