@@ -2,6 +2,7 @@
 
 const { GerenciadorCamera, RegistroEventos, contarEmZonas } = require('./runtime');
 const { abrirFluxoRTSP } = require('./rtsp');
+const { descobrirONVIF } = require('./onvif');
 
 /**
  * Cria um serviço RTSP local. O callback de análise é fornecido pelo app (Gemini/local).
@@ -38,6 +39,7 @@ function criarSistemaCameras({ arquivoHistorico, retencaoDias = 7, maxStreams = 
     },
   });
   return Object.freeze({
+    descobrirONVIF: opcoes => descobrirONVIF(opcoes),
     cadastrar: dados => gerenciador.cadastrar(dados),
     iniciar: (id, opcoes) => gerenciador.iniciar(id, opcoes),
     parar: id => gerenciador.parar(id),
