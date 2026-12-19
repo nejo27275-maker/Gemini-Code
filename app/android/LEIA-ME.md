@@ -1,6 +1,6 @@
 # Gemini Code para Android (o lançador)
 
-Oito ícones na tela do celular, que pedem ao Termux para abrir o site do gemini-code:
+Oito ícones abrem áreas do Gemini Code pelo Termux; o nono é a câmera nativa do Android:
 
 - **Gemini Code:** a conversa, com voz, foto e vídeo.
 - **Gemini Design:** o criador de design, como o Figma.
@@ -41,4 +41,4 @@ O ícone manda o intent `com.termux.RUN_COMMAND` para `com.termux.app.RunCommand
 `gemini-code automacao`, `gemini-code treino`, `gemini-code musica`), numa sessão do terminal na frente. Nenhum texto de fora entra no comando.
 
 
-A câmera nativa pede a permissão Android CAMERA quando aberta. As fotos são salvas no diretório específico do app. Nesta primeira versão, ainda não há gravação de vídeo, câmeras IP, múltiplas câmeras, detecção semântica de pessoas/veículos nem envio automático das imagens para o chat. Veja [docs/CAMERA.md](../../docs/CAMERA.md).
+A câmera nativa pede a permissão Android CAMERA quando aberta. As fotos são salvas no diretório específico do app. Nesta primeira versão, ainda não há gravação de vídeo, câmeras IP, múltiplas câmeras, detecção semântica de pessoas/veículos nem envio automático das imagens para o chat. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md).
