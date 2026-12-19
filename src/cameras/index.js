@@ -27,7 +27,7 @@ async function detectarComGemini(frame, { cameraId, detector, cwd } = {}) {
  */
 function criarSistemaCameras({
   arquivoHistorico, retencaoDias = 7, maxStreams = 2, aoQuadro, aoAlerta = () => {},
-  detector, ffmpeg = 'ffmpeg', spawnFn, fps = 1,
+  detector, ffmpeg = 'ffmpeg', spawnFn, fps = 0.2,
 } = {}) {
   if (!arquivoHistorico) throw new Error('Informe o caminho privado do histórico.');
   const eventos = new RegistroEventos({ arquivo: arquivoHistorico, retencaoDias });
