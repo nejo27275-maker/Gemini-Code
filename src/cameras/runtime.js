@@ -109,7 +109,9 @@ class RegistroEventos {
       confianca: Number.isFinite(evento.confianca) ? Math.max(0, Math.min(1, evento.confianca)) : null,
     };
     const limiteTempo = this.agora() - this.retencaoMs;
-    const eventos = this._ler().filter(e => Number(e.timestamp) >= limiteTempo).slice(-this.maxEventos + 1);
+    const eventos = this._ler().filter(e => Number.isFinite(Number(e.timestamp)) && Number(e.timestamp) >= limiteTempo);
+    const manter = this.maxEventos - 1;
+    if (eventos.length > manter) eventos.splice(0, eventos.length - manter);
     eventos.push(item);
     fs.mkdirSync(path.dirname(this.arquivo), { recursive: true });
     const tmp = this.arquivo + '.tmp-' + crypto.randomBytes(6).toString('hex');
