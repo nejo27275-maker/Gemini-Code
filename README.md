@@ -166,7 +166,8 @@ ele vê a cor, tira um quadro de cada câmera que você cadastrou e diz o estado
 olho, abre a boca e sorri junto com você, como um espelho (o botão Espelho troca). São 8 bonecos prontos, ou descreva
 um ("raposa azul de óculos") e ele é montado na hora, sem IA e sem foto de ninguém. Fundo verde para cortar no OBS.
 A câmera só liga com o seu toque, mostra o selo "Câmera ligada", desliga quando a página sai da tela, e a imagem não
-sai do aparelho nem é gravada. Por enquanto só no app (no celular pelo Termux, no PC com o gemini-code).
+sai do aparelho nem é gravada. Também na versão web: o build da Vercel (`webapp exportar --com-vtuber`) põe o
+rastreador no próprio site, conferido pelo mesmo hash.
 
 **Modo zap: a IA responde o seu WhatsApp por você.**
 

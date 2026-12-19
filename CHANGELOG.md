@@ -24,7 +24,8 @@
   sorriso e o corpo, com espelho, Centralizar e fundo verde. 8 bonecos prontos e o boneco pela descrição, sem IA. A
   página é a única com `wasm-unsafe-eval` na CSP (os arquivos vêm do próprio gemini-code) e a única que pode pedir a
   câmera; a câmera só liga com o toque, desliga quando a página sai da tela e nada é gravado ou enviado
-  (`vtuber-nucleo.js`, `src/vtuber/instalar.js`).
+  (`vtuber-nucleo.js`, `src/vtuber/instalar.js`). Na versão web também: `webapp exportar --com-vtuber` (o build da
+  Vercel) baixa o rastreador para `/vtuber/mp/` do site, e só `/vtuber` recebe `wasm-unsafe-eval` e `camera=(self)`.
 - **Quando o Gemini falha:** uma conexão que trava (aberta, sem mandar nada) agora vira um erro claro depois de 180 s
   sem um byte, antes ou no meio da resposta (era esperar para sempre); muda com `prazoSilencioSegundos`. Sem
   internet, "fetch failed" virou "sem conexão com o Google... confira a internet". No modo híbrido, o modelo local

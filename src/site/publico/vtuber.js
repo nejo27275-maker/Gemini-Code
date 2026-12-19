@@ -217,8 +217,10 @@
       status('Carregando o rastreador do rosto…');
       const r = await carregarRastreador().catch(() => null);
       if (!r) {
-        $('instalar').hidden = false;
-        status('O rastreador do rosto não está neste aparelho. O boneco segue o dedo ou o mouse por enquanto.');
+        const web = window.GeminiSite && window.GeminiSite.modo === 'web';
+        $('instalar').hidden = web;
+        status(web ? 'Não consegui carregar o rastreador do rosto deste site agora. O boneco segue o dedo ou o mouse por enquanto.'
+          : 'O rastreador do rosto não está neste aparelho. O boneco segue o dedo ou o mouse por enquanto.');
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { status('Este navegador não deixa usar a câmera.'); return; }

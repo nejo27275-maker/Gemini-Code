@@ -27,8 +27,15 @@ const CSP_PAGINA = [
   "manifest-src 'self'", "worker-src 'self'", "base-uri 'none'", "form-action 'none'",
 ].join('; ');
 const CSP_APP = `${CSP_PAGINA}; frame-ancestors 'none'`;
+// v0.104.0: o modo VTuber é a única página que compila WebAssembly (o rastreador do rosto, servido do próprio site em
+// /vtuber/mp/: "wasm-unsafe-eval" libera só compilar .wasm, nunca eval de texto), busca arquivos do próprio site e
+// pode pedir a câmera
+const CSP_VTUBER = CSP_PAGINA.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")
+  .replace('connect-src https://generativelanguage.googleapis.com', "connect-src 'self' https://generativelanguage.googleapis.com");
+const CSP_APP_VTUBER = `${CSP_VTUBER}; frame-ancestors 'none'`;
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
+const PERMISSOES_VTUBER = 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()';
 
 // As páginas do celular que rodam na versão web (o nome publicado -> o arquivo de src/site/publico). O chat também é o
 // index.html: o endereço principal abre a conversa.
@@ -38,6 +45,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   'voz.html': 'index.html', // v0.99.0: o modo voz (a esfera, o holograma e a voz do próprio navegador)
   'biblia.html': 'biblia.html', // v0.101.0: a Bíblia (a tradução que a pessoa escolhe, lida e cifrada no navegador)
   'funcoes.html': 'funcoes.html', // v0.104.0: todas as funções, em categorias (as que só rodam no aparelho, sem botão)
+  'vtuber.html': 'vtuber.html', // v0.104.0: o modo VTuber (o rastreador vem de /vtuber/mp/, baixado no build)
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
@@ -109,7 +117,8 @@ function trocarUmaVez(texto, trecho, novo, onde) {
  */
 function paginaWeb(nome, html) {
   const motor = [...MOTOR, ...(DO_MOTOR_POR_PAGINA[nome] || [])];
-  let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${CSP_PAGINA}">\n`, nome);
+  const csp = nome === 'vtuber.html' ? CSP_VTUBER : CSP_PAGINA;
+  let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
   h = trocarUmaVez(h, '</head>', '<link rel="stylesheet" href="/web-paginas.css">\n</head>', nome);
   const comum = tagDoScript('comum.js');
   if (conta(h, comum) !== 1) throw new Error(`versão web: ${nome} não carrega o comum.js uma vez`);
@@ -192,13 +201,15 @@ function arquivosDaWeb() {
 // GitHub Pages não lê nada disso (por isso a página também se recusa a rodar dentro de outro site, por conta própria) e
 // precisa do .nojekyll para servir tudo como está. Cada endereço recebe uma CSP só: a das páginas ou a da prévia.
 const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter((n) => n !== 'index.html').map(enderecoDe), '/web'];
-const CABECALHOS_DA_PAGINA = () => [['Content-Security-Policy', CSP_APP], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES]];
+const CABECALHOS_DA_PAGINA = (endereco = '') => (endereco === '/vtuber'
+  ? [['Content-Security-Policy', CSP_APP_VTUBER], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES_VTUBER]]
+  : [['Content-Security-Policy', CSP_APP], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES]]);
 const CABECALHOS = () => {
   const bloco = (rota, pares) => [rota, ...pares.map(([k, v]) => `  ${k}: ${v}`), ''];
   const paginas = ENDERECOS_DAS_PAGINAS().flatMap((e) => (e === '/' ? ['/', '/index.html'] : [e, `${e}.html`]));
   return [
     ...bloco('/*', [['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer']]),
-    ...paginas.flatMap((rota) => bloco(rota, CABECALHOS_DA_PAGINA())),
+    ...paginas.flatMap((rota) => bloco(rota, CABECALHOS_DA_PAGINA(rota.replace(/\.html$/, '')))),
     ...['/previa', '/previa.html'].flatMap((rota) => bloco(rota, [['Content-Security-Policy', CSP_PREVIA]])),
     // a prévia roda numa origem opaca (sandbox sem allow-same-origin): o script dela é "de outra origem" para o navegador
     ...bloco('/previa.js', [['Cross-Origin-Resource-Policy', 'cross-origin']]),
@@ -207,7 +218,7 @@ const CABECALHOS = () => {
 /** O vercel.json do repositório (conferido em teste): o site estático em dist, os endereços sem ".html" e os cabeçalhos. */
 function configDaVercel() {
   const cab = (pares) => pares.map(([key, value]) => ({ key, value }));
-  const nomes = ENDERECOS_DAS_PAGINAS().filter((e) => e !== '/').map((e) => e.slice(1));
+  const nomes = ENDERECOS_DAS_PAGINAS().filter((e) => e !== '/' && e !== '/vtuber').map((e) => e.slice(1));
   return {
     $schema: 'https://openapi.vercel.sh/vercel.json',
     framework: null,
@@ -218,6 +229,7 @@ function configDaVercel() {
       { source: '/(.*)', headers: cab([['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer'], ['Strict-Transport-Security', 'max-age=31536000; includeSubDomains']]) },
       { source: '/', headers: cab(CABECALHOS_DA_PAGINA()) },
       { source: `/:pagina(${nomes.join('|')})`, headers: cab(CABECALHOS_DA_PAGINA()) },
+      { source: '/vtuber', headers: cab(CABECALHOS_DA_PAGINA('/vtuber')) },
       { source: '/previa', headers: cab([['Content-Security-Policy', CSP_PREVIA]]) },
       { source: '/previa.js', headers: cab([['Cross-Origin-Resource-Policy', 'cross-origin']]) },
     ],
@@ -317,7 +329,7 @@ function arquivoDoEndereco(arquivos, caminho) {
 function cabecalhosDe(nome) {
   const cab = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache', 'cross-origin-resource-policy': 'same-origin' };
   if (nome === 'previa.html') cab['content-security-policy'] = CSP_PREVIA;
-  else if (nome.endsWith('.html')) for (const [k, v] of CABECALHOS_DA_PAGINA()) cab[k.toLowerCase()] = v;
+  else if (nome.endsWith('.html')) for (const [k, v] of CABECALHOS_DA_PAGINA(nome === 'vtuber.html' ? '/vtuber' : '')) cab[k.toLowerCase()] = v;
   if (nome === 'previa.js') cab['cross-origin-resource-policy'] = 'cross-origin';
   return cab;
 }
@@ -335,6 +347,15 @@ function criarServidor() {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return; }
     let caminho;
     try { caminho = decodeURIComponent(new URL(req.url, `http://${host}`).pathname); } catch { res.writeHead(400); res.end(); return; }
+    // v0.104.0: o rastreador do modo VTuber, se baixado neste aparelho (gemini-code vtuber instalar)
+    if (caminho.startsWith('/vtuber/mp/')) {
+      const f = require('./vtuber/instalar').arquivoServido(caminho.slice('/vtuber/mp/'.length));
+      if (!f) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('o rastreador do modo VTuber não está neste aparelho'); return; }
+      res.writeHead(200, { 'content-type': f.tipo, 'content-length': f.tamanho, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' });
+      if (req.method === 'HEAD') { res.end(); return; }
+      fs.createReadStream(f.caminho).on('error', () => res.destroy()).pipe(res);
+      return;
+    }
     const nome = arquivoDoEndereco(arquivos, caminho);
     if (!nome) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('não encontrado'); return; }
     const corpo = Buffer.from(arquivos[nome]);
@@ -360,9 +381,20 @@ async function executar(args, deps = {}) {
   if (['ajuda', 'help', '--help'].includes(sub)) return ok(...AJUDA.map((t) => L('texto', t)));
   if (sub === 'exportar') {
     try {
-      const pasta = resto[0];
+      const comVtuber = resto.includes('--com-vtuber');
+      const pasta = resto.filter((a) => a !== '--com-vtuber')[0];
       const feitos = (deps.exportar || exportar)(pasta);
-      return ok(
+      // v0.104.0: o rastreador do modo VTuber dentro do site (o build da Vercel pede; cada arquivo conferido por hash)
+      const extra = [];
+      if (comVtuber) {
+        try {
+          const r = await (deps.instalarVtuber || ((o) => require('./vtuber/instalar').instalar(o)))({ destino: path.join(path.resolve(pasta), 'vtuber', 'mp') });
+          extra.push(L('ok', `Rastreador do modo VTuber junto (${r.arquivos.length} arquivos, conferidos por hash).`));
+        } catch (e) {
+          extra.push(L('aviso', `Sem o rastreador do modo VTuber (${e.message}): a página fica no modo do dedo e do mouse.`));
+        }
+      }
+      return ok(...extra,
         L('ok', `Gemini Code Web em ${path.resolve(pasta)}: ${feitos.length} arquivos.`),
         L('texto', 'Publique de graça na raiz de um endereço https: Vercel (o vercel.json do repositório), Netlify Drop, Cloudflare Pages ou GitHub Pages. Veja o LEIA-ME.txt.'),
         L('dim', 'Cada pessoa põe a própria chave do Gemini em "Chave e senha": quem publica não vê a chave de ninguém.'),
@@ -385,6 +417,7 @@ async function executar(args, deps = {}) {
 }
 
 module.exports = {
+  CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
   DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES,
