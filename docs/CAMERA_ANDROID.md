@@ -5,15 +5,15 @@
 - Atividade `CameraNativa` em Java, compilada pelo fluxo existente de Android SDK, aapt2, javac e d8.
 - Acesso direto à câmera traseira com Android Camera2; não chama Termux:API nem abre outro aplicativo.
 - Confirmação explícita antes de ativar a câmera e permissão CAMERA do Android em tempo de execução.
-- Prévia ao vivo e captura manual de fotos.
+- Prévia ao vivo, captura manual de fotos e gravação manual de vídeo MP4/H.264 sem áudio.
 - Comparação local de amostras de luminância (32 × 18) para sinalizar alterações entre quadros.
 - `ImageReader` limitado a duas imagens; a análise usa `acquireLatestImage` e fecha cada quadro.
-- Fotos armazenadas no diretório específico do app; sem permissão INTERNET e sem envio automático.
+- Fotos e vídeos armazenados no diretório específico do app; sem permissão INTERNET e sem envio automático.
 - Nenhuma identificação biométrica, facial ou rastreamento individual.
 
 ## Ainda não implementado
 
-Gravação de vídeo; câmeras IP (RTSP/ONVIF); múltiplas fontes simultâneas; detecção semântica de pessoas, veículos e objetos; contagem semântica; OCR/ocultação de placas; alertas persistentes; histórico e relatórios; integração de ferramentas do agente Node.js com o estado da câmera. A análise de movimento é uma heurística de mudança de brilho e pode gerar falsos positivos com mudanças de iluminação.
+Câmeras IP (RTSP/ONVIF); múltiplas fontes simultâneas; detecção semântica de pessoas, veículos e objetos; contagem semântica; OCR/ocultação de placas; alertas persistentes; histórico e relatórios; integração de ferramentas do agente Node.js com o estado da câmera. A análise de movimento é uma heurística de mudança de brilho e pode gerar falsos positivos com mudanças de iluminação.
 
 ## Uso
 
@@ -22,11 +22,12 @@ Gravação de vídeo; câmeras IP (RTSP/ONVIF); múltiplas fontes simultâneas; 
 3. Toque em **Iniciar câmera** e confirme o aviso.
 4. Conceda a permissão CAMERA quando o Android solicitar.
 5. Use **Tirar foto** para capturar. O arquivo fica no diretório específico do aplicativo.
-6. Use **Movimento: ligado/desligado** para controlar a comparação local. Fechar a tela encerra a sessão.
+6. Use **Gravar vídeo** e depois **Parar vídeo** para salvar MP4/H.264 sem áudio no diretório privado do app. Durante a gravação, pare o vídeo antes de tirar uma foto.
+7. Use **Movimento: ligado/desligado** para controlar a comparação local. Fechar a tela encerra a sessão.
 
 ## Testes e evidências
 
-- Adicionado teste Node.js de inspeção estática do manifesto e da implementação Camera2.
+- Adicionado teste Node.js de inspeção estática do manifesto, Camera2 e configuração de vídeo silencioso.
 - Adicionado teste Java puro do detector de movimento, executado automaticamente quando `javac` e `java` estão disponíveis.
 - Não foi executado nesta sessão: build completo do APK, workflow Actions, emulador Android, captura física, teste de rotação/compatibilidade de sensores, RAM/CPU ou estabilidade térmica.
 - O conector GitHub não fornece Android SDK, emulador ou acesso à câmera do aparelho. Portanto, o funcionamento físico ainda precisa ser comprovado no dispositivo.
