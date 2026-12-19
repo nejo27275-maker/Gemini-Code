@@ -1,3 +1,19 @@
+## 0.104.0 — respostas mais rápidas, modo de estudo do 6º ao 9º ano
+
+- **Respostas mais rápidas:** no pensamento `auto`, uma conversa curta e simples ("oi", "valeu", "qual a capital da
+  França?") vai com raciocínio baixo no 1º passo e começa a responder mais cedo; código, contas, explicações, planos e
+  passos de ferramenta continuam com o modelo decidindo. Vale no Gemini 3, no 2.5 e no Hydrogen (que tenta `LOW` e cai
+  na escada de sempre se recusar). Desliga com `gemini-code config set-pensamento-adaptativo off` (`src/economia.js`).
+- **`gemini-code run` e `gemini-code ciencia` em streaming:** a resposta aparece enquanto chega (antes, só no fim).
+- **Contexto:** a poda do histórico (acima de 40 mensagens) deixa um resumo local do meio (pedidos, ferramentas,
+  arquivos, última resposta) em vez de só um aviso; o prompt pede a resposta primeiro e código completo, sem "...".
+- **Modo de estudo, Fundamental 2:** níveis `6ano` a `9ano`, cada um com os assuntos da BNCC por matéria
+  (Matemática, Português, Ciências, História, Geografia, Inglês); `gemini-code estudo topicos 7 [matéria]`;
+  `/estudo 7ano`, `/estudo 7º`, `/estudo sétimo`. Para crianças e adolescentes, o tutor não pede nome completo, escola,
+  endereço, telefone, fotos nem senhas, e orienta a falar com um adulto de confiança, Disque 100 e CVV 188.
+- **Ferramentas:** `edit_file` e `edit_files` aceitam `old_string`/`new_string` (o nome de outras IAs) e dizem quando
+  falta `old_text`.
+
 ## 0.103.0 — sistema de câmeras completo (PR #28)
 
 - **Câmeras IP com senha:** a senha fica no cofre (presa ao IP da câmera) e chega à câmera por um relé RTSP local
