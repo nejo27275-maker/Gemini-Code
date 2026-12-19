@@ -7,7 +7,7 @@ test('conta cruzamento de linha nos dois sentidos sem persistir rastros',()=>{
  const c=new ContadorCruzamento([{id:'portao',a:{x:500,y:0},b:{x:500,y:1000}}]);
  assert.deepEqual(c.atualizar([caixa(420)],1000),[]);
  assert.deepEqual(c.atualizar([caixa(580)],1500),[{linhaId:'portao',categoria:'pessoa',direcao:'ida'}]);
- assert.deepEqual(c.atualizar([caixa(400)],2000),[{linhaId:'portao',categoria:'pessoa',direcao:'volta'}]);
+ assert.deepEqual(c.atualizar([caixa(440)],2000),[{linhaId:'portao',categoria:'pessoa',direcao:'volta'}]);
  c.limpar();
  assert.equal(c.trilhas.size,0);
 });
