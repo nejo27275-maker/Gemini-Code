@@ -223,13 +223,19 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
 
     private Size escolherTamanho(Size[] tamanhos, int larguraMax, int alturaMax) throws CameraAccessException {
         if (tamanhos == null || tamanhos.length == 0) throw new CameraAccessException(CameraAccessException.CAMERA_ERROR, "tamanho de imagem indisponível");
-        Size melhor = tamanhos[0];
+        Size melhorDentroDoLimite = null;
+        Size menorDisponivel = tamanhos[0];
+        long maiorAreaPermitida = 0;
+        long menorArea = Long.MAX_VALUE;
         for (Size s : tamanhos) {
-            if (s.getWidth() <= larguraMax && s.getHeight() <= alturaMax &&
-                (s.getWidth() * s.getHeight() > melhor.getWidth() * melhor.getHeight() ||
-                 melhor.getWidth() > larguraMax || melhor.getHeight() > alturaMax)) melhor = s;
+            long area = (long) s.getWidth() * s.getHeight();
+            if (area < menorArea) { menorArea = area; menorDisponivel = s; }
+            if (s.getWidth() <= larguraMax && s.getHeight() <= alturaMax && area > maiorAreaPermitida) {
+                maiorAreaPermitida = area;
+                melhorDentroDoLimite = s;
+            }
         }
-        return melhor;
+        return melhorDentroDoLimite != null ? melhorDentroDoLimite : menorDisponivel;
     }
 
     private void criarSessaoPreview() {
