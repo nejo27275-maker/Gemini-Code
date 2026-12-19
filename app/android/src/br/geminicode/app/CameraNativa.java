@@ -66,6 +66,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private boolean cameraAbrindo = false;
     private boolean consentiuNestaSessao = false;
     private boolean pausada = true;
+    private int tentativasReconexao = 0;
     private final FrameMotionDetector detectorMovimento = new FrameMotionDetector();
 
     @Override
@@ -185,27 +186,35 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                     cameraAbrindo = false;
                     if (pausada || !consentiuNestaSessao) { aberta.close(); return; }
                     camera = aberta;
+                    tentativasReconexao = 0;
                     criarSessaoPreview();
                 }
                 @Override public void onDisconnected(CameraDevice desconectada) {
                     cameraAbrindo = false;
                     desconectada.close();
                     if (camera == desconectada) camera = null;
-                    mostrar("Câmera desconectada.");
+                    liberarLeitores();
+                    mostrar("Câmera desconectada; tentando reconectar.");
+                    agendarReconexao();
                 }
                 @Override public void onError(CameraDevice comErro, int erro) {
                     cameraAbrindo = false;
                     comErro.close();
                     if (camera == comErro) camera = null;
+                    liberarLeitores();
                     mostrar("Erro da câmera: " + erro);
+                    agendarReconexao();
                 }
             }, fundo);
         } catch (SecurityException e) {
             cameraAbrindo = false;
+            liberarLeitores();
             mostrar("Permissão da câmera não concedida.");
         } catch (Exception e) {
             cameraAbrindo = false;
+            liberarLeitores();
             mostrar("Não foi possível abrir a câmera: " + mensagem(e));
+            agendarReconexao();
         }
     }
 
@@ -324,7 +333,22 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         if (arquivoVideo != null && arquivoVideo.exists() && arquivoVideo.length() > 0) mostrar("Vídeo salvo no espaço privado do app: " + arquivoVideo.getName());
     }
 
-    private void atualizarTextoVideo() { if (video != null) video.setText(gravando ? "Parar vídeo" : "Gravar vídeo"); }
+    private void atualizarTextoVideo() {
+        runOnUiThread(() -> { if (video != null) video.setText(gravando ? "Parar vídeo" : "Gravar vídeo"); });
+    }
+
+    private void agendarReconexao() {
+        if (fundo == null || pausada || !consentiuNestaSessao || tentativasReconexao >= 5) return;
+        tentativasReconexao++;
+        fundo.postDelayed(() -> {
+            if (!pausada && camera == null && !cameraAbrindo) abrirCamera();
+        }, Math.min(1000L * tentativasReconexao, 5000L));
+    }
+
+    private void liberarLeitores() {
+        if (leitorFoto != null) { leitorFoto.close(); leitorFoto = null; }
+        if (leitorMovimento != null) { leitorMovimento.close(); leitorMovimento = null; }
+    }
 
     private void liberarGravador() {
         gravando = false;
@@ -402,8 +426,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         if (sessao != null) { sessao.close(); sessao = null; }
         if (superficiePreview != null) { superficiePreview.release(); superficiePreview = null; }
         if (camera != null) { camera.close(); camera = null; }
-        if (leitorFoto != null) { leitorFoto.close(); leitorFoto = null; }
-        if (leitorMovimento != null) { leitorMovimento.close(); leitorMovimento = null; }
+        liberarLeitores();
         detectorMovimento.reset();
     }
 
@@ -425,6 +448,9 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { if (consentiuNestaSessao) abrirCamera(); }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
-    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) { return true; }
+    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+        fecharCamera();
+        return true;
+    }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
 }
