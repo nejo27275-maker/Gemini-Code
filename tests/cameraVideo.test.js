@@ -30,6 +30,8 @@ test('câmera: detecta Termux Android para preferir a atividade Camera2 nativa',
   assert.equal(camera.ehTermuxAndroid({ plataforma: 'linux', env: { PREFIX: '/data/data/com.termux/files/usr' }, existe: () => true }), true);
   assert.equal(camera.ehTermuxAndroid({ plataforma: 'linux', env: { PREFIX: '/usr' }, existe: () => true }), false);
   assert.equal(camera.ehTermuxAndroid({ plataforma: 'android', env: {}, existe: () => true }), true);
+  assert.equal(camera.cameraFacingAndroid(0), 1, 'índice 0 é traseira no CLI');
+  assert.equal(camera.cameraFacingAndroid(1), 0, 'índice 1 é frontal no CLI');
 });
 
 test('câmera: como fotografar em cada sistema; sem câmera a mensagem diz o que instalar', async () => {
