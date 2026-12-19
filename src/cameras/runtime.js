@@ -100,12 +100,12 @@ class RegistroEventos {
   }
   adicionar(evento) {
     if (!evento || typeof evento.cameraId !== 'string' || typeof evento.tipo !== 'string') throw new Error('Evento precisa de cameraId e tipo.');
-    const permitidos = new Set(['movimento','pessoa','veiculo','animal','objeto','falha','reconexao']);
+    const permitidos = new Set(['movimento','pessoa','veiculo','animal','objeto','cruzamento','falha','reconexao']);
     if (!permitidos.has(evento.tipo)) throw new Error('Tipo de evento não permitido.');
     const item = {
       id: crypto.randomUUID(), timestamp: this.agora(),
       cameraId: evento.cameraId.slice(0, 80), tipo: evento.tipo,
-      quantidade: Number.isInteger(evento.quantidade) ? Math.max(0, Math.min(10000, evento.quantidade)) : 1,
+      quantidade: Number.isInteger(evento.quantidade) ? Math.max(0, Math.min(10000, evento.quantidade)) : 1,\n      ...(typeof evento.linhaId === 'string' ? { linhaId: evento.linhaId.slice(0,64) } : {}),\n      ...(typeof evento.categoria === 'string' ? { categoria: evento.categoria.slice(0,30) } : {}),
       confianca: Number.isFinite(evento.confianca) ? Math.max(0, Math.min(1, evento.confianca)) : null,
     };
     const limiteTempo = this.agora() - this.retencaoMs;
