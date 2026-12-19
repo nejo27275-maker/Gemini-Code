@@ -56,3 +56,18 @@ npm run vision:test -- ./foto-com-pessoa-e-carro.jpg pessoa,carro
 ```
 
 O segundo formato verifica se as categorias esperadas aparecem no resultado. Use imagens próprias/autorizadas, com pessoas informadas quando apropriado. O comando não mostra nem imprime a chave. Ele consome uma chamada da API Gemini e pode usar a cota do modelo configurado; por isso não roda automaticamente no CI.
+
+## v0.103.0 (app 0.89.0)
+
+- **Segundo plano com IA (Android 10+):** ao ligar o monitoramento, "Com IA" (ao lado de "Só local") faz o serviço,
+  a cada movimento (no máximo um por minuto), guardar uma foto pequena em `Pictures/GeminiCode/gemini-code-evento-<ms>.jpg`
+  e pedir ao Termux (permissão "Executar comandos no Termux") `gemini-code camera evento-android <nome>`, com o nome
+  como argumento e nunca dentro do texto do comando. O gemini-code copia, analisa com o modelo configurado, registra
+  no histórico das câmeras (câmera "android") e notifica. O app apaga a foto em até 2 minutos e todas as pendentes ao parar.
+  Precisa de `termux-setup-storage` no Termux para ler `Pictures`.
+- **Foto em pé:** `JPEG_ORIENTATION` pelo sensor e pela rotação da tela (a frontal ao contrário).
+- **Rotação:** a prévia é transformada (sem esticar) e o "sim" da sessão continua depois de girar a tela.
+- **Apagar foto:** o pedido de apagar (do `gemini-code camera foto`) só apaga uma foto que o próprio app tirou a pedido do Termux.
+- **Android 7 a 9:** a foto do `gemini-code camera foto` vai pelo Termux:API (o app guarda no espaço privado nessas versões).
+- **Não testado em aparelho físico:** o código Java é compilado pelo CI (workflow "APK do Android"); prévia, rotação,
+  serviço com IA e permissões precisam de teste no celular.

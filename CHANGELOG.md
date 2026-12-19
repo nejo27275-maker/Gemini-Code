@@ -1,3 +1,22 @@
+## 0.103.0 — sistema de câmeras completo (PR #28)
+
+- **Câmeras IP com senha:** a senha fica no cofre (presa ao IP da câmera) e chega à câmera por um relé RTSP local
+  (`src/cameras/rtspAuth.js`) com Digest MD5/SHA-256; o FFmpeg nunca recebe a senha (URL, argumentos, ambiente, logs).
+- **Cadastro guardado** em `~/.gemini-code/cameras` (protegida e secreta), sempre parado ao abrir; várias câmeras com limite de fluxos.
+- **Reconexão de verdade:** vigia de "sem dados", 5 tentativas rápidas e depois tentativas longas enquanto o "sim" valer;
+  estados ligada/reconectando/desconectada/falhou; senha recusada para na hora.
+- **ONVIF:** horário da câmera no token WS-Security, mensagem clara de senha recusada, segredos conferidos.
+- **IA:** análise por intervalo ou só quando há movimento local (miniatura cinza pelo FFmpeg, sem IA), alertas
+  configuráveis, a frase da IA no evento, erros em texto fixo; no modo automático o local que falha passa à nuvem.
+- **Painel `gemini-code cameras`:** cadastrar, procurar na rede, testar com imagem, ligar com confirmação, imagem ao
+  vivo (a cada 2 s), análise agora, alertas e eventos.
+- **Terminal:** `gemini-code camera ip ...`. **Agente:** `camera_ip` com configurar, testar, analisar e remover.
+- **Android (app 0.89.0):** monitoramento em segundo plano com a opção de IA (uma foto por movimento, no máximo uma por
+  minuto, analisada pelo gemini-code no Termux e apagada em até 2 min); foto em pé (JPEG_ORIENTATION), prévia sem
+  distorção ao girar, o "sim" mantido ao girar a tela; só apaga as fotos que tirou a pedido do Termux; até o Android 9
+  a foto do terminal vai pelo Termux:API.
+- Corrigidos: teste do tempo limite da análise (o prazo não segurava o processo) e o teste do manifesto (comentário com "INTERNET").
+
 ## 0.102.2 — três reforços de segurança
 
 - **Login web:** o hash da senha agora usa scrypt com salt aleatório por instalação e fica em arquivo privado, sem gravar a senha. Um registro legado SHA-256 compatível é migrado após a primeira autenticação correta; limite de tentativas e interface permanecem iguais.

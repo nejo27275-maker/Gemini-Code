@@ -1,51 +1,102 @@
-# Sistema de câmeras — Gemini Code
+# Sistema de câmeras — Gemini Code (v0.103.0)
 
-## Recursos ligados nesta branch
+Três partes que funcionam juntas e gravam no mesmo histórico (`~/.gemini-code/cameras/eventos.json`):
 
-- Câmera Android nativa Camera2 para prévia, fotos e gravação de vídeo MP4/H.264 silencioso.
-- Detecção estruturada por modelo multimodal configurado: Gemini na nuvem ou llama.cpp local com arquivo projetor `--mmproj`.
-- Captura RTSP contínua por FFmpeg com análise padrão de 0,2 FPS por câmera, processamento serial, limite de tamanho do quadro e reconexão limitada com backoff exponencial.
-- Descoberta ONVIF por WS-Discovery multicast e filtro de endpoints IPv4 privados.
-- Cadastro e gerenciamento de até 8 fluxos por instância; o agente inicia com limite padrão de 2.
-- Consentimento explícito ao iniciar uma câmera IP. A ferramenta não inicia câmeras ao cadastrá-las.
-- Contagem de detecções dentro de polígonos configurados no cadastro.
-- Contagem de cruzamentos de linhas nos dois sentidos, com associação geométrica temporária em memória; nenhuma trilha é persistida.
-- Eventos com retenção configurável, limite de quantidade e exclusão do histórico.
-- Notificações opcionais via `termux-notification` quando Termux:API está instalado.
-- Notificações nativas Android para movimento local, ativadas manualmente na tela Camera2.
-- Serviço Android em primeiro plano com tipo `camera`, iniciado por ação explícita enquanto a tela está visível; continua a detecção local de movimento ao sair da tela e mantém notificação persistente com ação de parar. O serviço não grava nem transmite quadros.
-- Filtro FFmpeg para desfoque de região manual, sem OCR/leitura de placas.
+1. **Câmeras IP (RTSP/ONVIF)** — `src/cameras/`, o painel `gemini-code cameras`, o comando `gemini-code camera ip` e a
+   ferramenta `camera_ip` do agente (plugin **Câmera**).
+2. **Câmera do celular (Camera2)** — o app Android (`app/android`, veja `docs/CAMERA_ANDROID.md`).
+3. **IA** — a detecção estruturada (`src/deteccaoVisual.js`, `src/imagem.js` `detectar`) pelo modelo multimodal
+   configurado: Gemini na nuvem ou llama.cpp local com projetor `--mmproj`.
 
-## Uso pelo agente
+## Instalar
 
-Ligue o plugin **Câmera**. A ferramenta `camera_ip` aceita estas ações:
+- No Termux: `pkg install ffmpeg termux-api` (FFmpeg captura o vídeo; Termux:API manda as notificações).
+- No PC: FFmpeg no PATH. Node.js 22 ou mais novo.
+- Visão offline (opcional): um GGUF multimodal e o projetor dele; `gemini-code config set llamaCppMmprojPath /caminho/mmproj.gguf`
+  (ou `LLAMA_MMPROJ_PATH`). Sem isso, a análise usa a nuvem.
 
-- `descobrir`: procurar dispositivos ONVIF na rede local.
-- `perfis`: consultar perfis de mídia e URI RTSP usando o endpoint descoberto. Para ONVIF autenticado, informe `usuario_cofre` e `senha_cofre` com os nomes dos segredos previamente guardados no cofre; a consulta usa WS-Security UsernameToken PasswordDigest.
-- `cadastrar`: cadastrar `id` e URL RTSP local, opcionalmente com polígonos `zonas` e linhas `linhas` para cruzamentos.
-- `iniciar`: pede confirmação e inicia análise Gemini contínua.
-- `parar`: encerra a captura.
-- `listar`: mostra estado das fontes.
-- `eventos`: consulta o histórico.
-- `apagar_historico`: pede confirmação antes de apagar.
+## Usar pelo painel
 
-Exemplo de cadastro:
+`gemini-code cameras` abre a página no navegador (só neste aparelho, com a chave da página):
 
-```json
-{"acao":"cadastrar","id":"portao","url":"rtsp://192.168.1.50:554/stream1","zonas":[{"id":"entrada","poligono":[{"x":0,"y":0},{"x":500,"y":0},{"x":500,"y":1000},{"x":0,"y":1000}]}]}
+- **Adicionar**: nome, IP privado da câmera, porta, caminho RTSP, usuário e senha. A senha vai direto para o cofre
+  (`CAMERA_<ID>_USUARIO` e `CAMERA_<ID>_SENHA`, presos ao IP da câmera) e o campo esvazia; ela nunca volta à página.
+- **Procurar na rede**: descoberta ONVIF; "Ver perfis" pergunta os caminhos de vídeo (WS-Security PasswordDigest, com
+  o relógio da câmera) e preenche o formulário.
+- **Testar**: pega UMA imagem e mostra; diz por que falhou (senha recusada, caminho errado, porta fechada, sem imagem).
+- **Ligar**: pede o seu "sim" a cada vez, dizendo se as imagens vão à IA. Mostra a imagem atualizada a cada 2 s, o
+  estado (ligada, reconectando, desconectada, falhou), o último erro e a última análise.
+- **Análise**: "quando houver movimento" (padrão; a IA só vê o quadro depois de um movimento local), "a cada
+  intervalo", "só movimento, sem IA" ou "só imagem". Intervalo mínimo, sensibilidade e modelo (automático, local, nuvem).
+- **Alertas**: quais tipos notificam (movimento, pessoa, veículo, animal, objeto, cruzamento, zona, falha), mínimo de
+  detecções e espera entre alertas. Todo evento vai para o histórico; o alerta é a notificação.
+- **Eventos**: os últimos, por câmera, com a frase da IA; "Apagar histórico" confirma antes.
+
+## Usar pelo terminal
+
+```
+gemini-code segredos guardar CAMERA_PORTAO_USUARIO --hosts 192.168.1.50
+gemini-code segredos guardar CAMERA_PORTAO_SENHA --hosts 192.168.1.50
+gemini-code camera ip adicionar --id portao --nome "Portão" --host 192.168.1.50 --caminho /stream1 \
+  --usuario-cofre CAMERA_PORTAO_USUARIO --senha-cofre CAMERA_PORTAO_SENHA --modo movimento
+gemini-code camera ip testar portao
+gemini-code camera ip ligar portao        # até Ctrl+C, mostrando os eventos
+gemini-code camera ip eventos portao
 ```
 
-Para usar a câmera Camera2 do Android e analisar a foto no agente: `gemini-code camera detectar`. Use `--offline` depois de configurar `llamaCppMmprojPath` com um projetor multimodal compatível; sem `--offline`, o modo automático usa a visão local se configurada e, caso contrário, a nuvem. O histórico do agente fica em `~/.gemini-code/camera-events.json`. A captura RTSP exige FFmpeg instalado. A detecção em nuvem exige modelo multimodal, internet e cota. Para análise offline, configure `llamaCppMmprojPath` no config ou `LLAMA_MMPROJ_PATH` no ambiente e use um modelo GGUF compatível com visão; o Gemini Code passa a enviar os quadros ao llama.cpp local. Cada câmera ativa pode gerar chamadas à API; o padrão de 0,2 FPS reduz o consumo, mas não o elimina.
+`gemini-code camera ip ajuda` lista tudo (descobrir, perfis, configurar, remover).
 
-## Limitações ainda abertas
+## Pelo agente
 
-- RTSP aceita apenas IPv4 privado e ainda não inicia fluxos autenticados. Não inserir usuário/senha na URL. As credenciais são protegidas pelo cofre, mas não são passadas ao FFmpeg enquanto não houver um transporte que não as exponha nos argumentos do processo.
-- ONVIF aceita autenticação WS-Security UsernameToken PasswordDigest usando dois segredos nomeados no cofre (`usuario_cofre` e `senha_cofre`). As credenciais não são retornadas à IA nem incluídas nos resultados. Credenciais embutidas na URI RTSP recebida da câmera são removidas; a indicação `autenticacaoNecessaria` permanece para deixar claro que o fluxo RTSP ainda exige autenticação.
-- Sem implementação de câmera IP via HTTPS genérico; apenas RTSP.
-- O Gemini Code não baixa nem inclui um modelo de visão local. É necessário obter separadamente um GGUF multimodal e seu projetor compatível; o desempenho depende da RAM, do modelo e do dispositivo.
-- O Android Camera2 grava vídeo local e pode emitir notificações nativas de movimento após ativação manual. O serviço `CameraMonitorService` mantém a detecção simples de movimento em segundo plano com notificação permanente; não faz análise semântica por IA. O comando `gemini-code camera detectar` usa a captura Camera2 e encaminha uma foto ao modelo configurado (Gemini na nuvem ou llama.cpp multimodal local). A análise semântica contínua dos quadros da Camera2 ainda não está conectada.
-- A contagem por zona é por quadro e pode contar a mesma pessoa/objeto em quadros diferentes. O cruzamento de linha usa rastreamento geométrico temporário e pode falhar se a câmera perder quadros ou o objeto se deslocar demais entre análises.
-- O desfoque de placa é somente por região manual. Não há detecção automática de placas e não há OCR.
-- A reconexão RTSP é limitada a cinco tentativas por fluxo; depois disso o fluxo termina e precisa ser iniciado novamente.
-- O histórico registra eventos e contagens, não grava o vídeo bruto. Alertas Termux dependem de Termux:API; os alertas de movimento da câmera nativa são notificações Android.
-- Não foram comprovados testes com câmera RTSP física, câmera ONVIF real, modelo local, celular físico ou chamadas reais Gemini nesta branch.
+A ferramenta `camera_ip` (plugin Câmera) faz o mesmo: `descobrir`, `perfis`, `cadastrar`, `configurar`, `testar`,
+`iniciar`, `parar`, `listar`, `analisar`, `eventos`, `remover`, `apagar_historico`. Credenciais só pelos NOMES dos
+segredos do cofre. `iniciar`, `remover`, `apagar_historico` e cadastrar com segredos perguntam à pessoa e não rodam em
+rotina.
+
+## Como a senha chega à câmera sem aparecer
+
+O FFmpeg nunca recebe a senha. Quando a câmera tem segredos, o gemini-code abre um **relé RTSP** em `127.0.0.1`
+(`src/cameras/rtspAuth.js`) com um caminho aleatório desta execução; o FFmpeg lê `rtsp://127.0.0.1:PORTA/<ficha>/caminho`.
+O relé conecta à câmera, responde ao desafio 401 com Digest (MD5 ou SHA-256; Basic só se a câmera aceitar apenas
+isso), troca os endereços e repassa o vídeo intercalado. A senha fica só na memória do processo, lida do cofre. Não
+vai em URL, argumento de processo, ambiente, arquivo, log nem mensagem de erro. O relé só aceita uma conexão local por
+vez e recusa pedidos sem a ficha.
+
+Um segredo só vai para uma câmera se estiver preso ao IP dela ou tiver nome de câmera (`CAMERA_…`/`CAM_…`): um
+cadastro não consegue mandar a chave de uma API para outro aparelho da rede.
+
+## Reconexão e câmeras desconectadas
+
+- O FFmpeg que cai é reaberto até 5 vezes com espera crescente (1 s a 16 s).
+- Um vigia derruba o FFmpeg se nenhum byte chegar por 20 s (ou 4 quadros), o que cobre câmera desligada e rede caída.
+- Acabadas as tentativas rápidas, a câmera fica **desconectada** (evento `falha` e alerta) e o gemini-code tenta de
+  novo em 30 s, 1 min, 2 min e depois a cada 5 min, enquanto o "sim" valer. Na volta, evento `reconexao`.
+- Senha recusada não é tentada de novo: a câmera fica em **falhou** com o motivo.
+
+## Privacidade
+
+- Nada liga sozinho: o cadastro guardado começa parado em cada execução; ligar pede o "sim" a cada vez.
+- Nada é gravado além dos eventos (tipo, quantidade, hora, zona/linha e a frase curta da IA). A última imagem fica só
+  na memória enquanto a câmera está ligada e some ao parar.
+- `~/.gemini-code/cameras` (cadastro e histórico) é protegida e secreta: as ferramentas de arquivo da IA não leem nem gravam ali.
+- A IA não identifica pessoas, não lê placas e não rastreia indivíduos (instrução fixa e categorias genéricas). O
+  rastreamento das linhas é geométrico, só na memória.
+- Falhas da IA viram mensagens fixas (cota, sem chave, modelo sem imagem, sem rede, demorou): nada do texto do provedor.
+
+## Limitações
+
+- Só IPv4 privado (10/8, 172.16/12, 192.168/16, 169.254/16). Sem câmeras na internet.
+- RTSPS confere o certificado: a câmera com certificado próprio (autoassinado) é recusada.
+- ONVIF autentica por WS-Security; câmeras que só aceitam HTTP Digest no ONVIF não mostram os perfis (cadastre pelo IP e caminho).
+- O FFmpeg decodifica o fluxo inteiro: no celular, prefira o substream (resolução menor) da câmera. Padrão de 2 câmeras ao mesmo tempo (`camerasMaxSimultaneas`, até 8).
+- A visão local depende de um GGUF multimodal e do projetor; no modo automático, se o local falhar, a nuvem tenta uma vez.
+- A contagem por zona é por análise (pode contar a mesma pessoa duas vezes).
+
+## O que foi testado e o que depende de hardware
+
+Testado automaticamente (CI e local): o relé com o FFmpeg de verdade lendo uma câmera RTSP de teste que exige Digest
+(MD5 e SHA-256), senha errada, queda e volta da câmera, vigia, várias câmeras, modo movimento, falha da IA, o painel
+pela API, o evento do app Android e o comando do terminal.
+
+**Não testado nesta entrega:** câmera IP física, câmera ONVIF real, celular físico (Camera2, serviço em segundo plano,
+rotação), chamadas reais ao Gemini com imagens e modelo local com projetor.
