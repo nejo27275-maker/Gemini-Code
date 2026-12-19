@@ -49,7 +49,10 @@ function abrirFluxoRTSP({
     acumulado = Buffer.alloc(0);
     try {
       child = spawnFn(ffmpeg, args, { shell: false, windowsHide: true, stdio: ['ignore','pipe','pipe'] });
+      childEncerrado = false;
     } catch (e) {
+      child = null;
+      childEncerrado = true;
       erro = String(e && e.message || e).slice(0,180);
       reagendar();
       return;
@@ -66,6 +69,7 @@ function abrirFluxoRTSP({
       processarBuffer();
     });
     child.once('close', (code, signal) => {
+      childEncerrado = true;
       if (parado || fechado) { finalizar(); return; }
       erro = erro || (code ? `FFmpeg encerrou com código ${code}` : signal ? `FFmpeg encerrou: ${signal}` : 'Fluxo RTSP foi encerrado.');
       reagendar();
@@ -88,7 +92,7 @@ function abrirFluxoRTSP({
       if (parado) return encerrado;
       parado = true;
       if (timer) clearTimeout(timer);
-      if (child && !fechado) child.kill('SIGTERM');
+      if (child && !childEncerrado && !fechado) child.kill('SIGTERM');
       else finalizar();
       return encerrado;
     },
