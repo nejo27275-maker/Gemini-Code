@@ -251,6 +251,8 @@ const DEFAULT_CONFIG = {
   llamaCppModel: 'local-model',
   // Caminho opcional para um GGUF local. Vazio mantém a localização histórica.
   llamaCppModelPath: '',
+  // Projetor multimodal GGUF opcional (--mmproj). Com ele, modelos de visão locais recebem imagens offline.
+  llamaCppMmprojPath: '',
   llamaCppTemperature: 0.4,
   llamaCppMaxTokens: 1024,
   // v0.37.0: tamanho de contexto do llama-server (tokens). DEVE bater com o --ctx-size do servidor (android/start-llama-server.sh usa 4096).
