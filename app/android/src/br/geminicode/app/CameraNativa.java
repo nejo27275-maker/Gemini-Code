@@ -16,6 +16,7 @@ import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.TotalCaptureResult;
 import android.media.Image;
 import android.media.ImageReader;
+import android.media.MediaRecorder;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
@@ -54,6 +55,11 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private CaptureRequest.Builder pedidoPreview;
     private ImageReader leitorFoto;
     private ImageReader leitorMovimento;
+    private Surface superficiePreview;
+    private MediaRecorder gravador;
+    private File arquivoVideo;
+    private Button video;
+    private boolean gravando = false;
     private Size tamanhoPreview;
     private String cameraId;
     private boolean analisarMovimento = true;
@@ -92,6 +98,9 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         Button foto = new Button(this);
         foto.setText("Tirar foto");
         foto.setOnClickListener(v -> capturarFoto());
+        video = new Button(this);
+        video.setText("Gravar vídeo");
+        video.setOnClickListener(v -> { if (gravando) pararGravacao(); else iniciarGravacao(); });
         movimento = new Button(this);
         atualizarTextoMovimento();
         movimento.setOnClickListener(v -> {
@@ -104,6 +113,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         fechar.setOnClickListener(v -> finish());
         botoes.addView(iniciar, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(foto, new LinearLayout.LayoutParams(0, -2, 1));
+        botoes.addView(video, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(movimento, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(fechar, new LinearLayout.LayoutParams(0, -2, 1));
         raiz.addView(botoes);
@@ -243,7 +253,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             SurfaceTexture textura = preview.getSurfaceTexture();
             if (textura == null || camera == null) return;
             textura.setDefaultBufferSize(tamanhoPreview.getWidth(), tamanhoPreview.getHeight());
-            Surface superficiePreview = new Surface(textura);
+            if (superficiePreview != null) superficiePreview.release();
+            superficiePreview = new Surface(textura);
             pedidoPreview = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             pedidoPreview.addTarget(superficiePreview);
             pedidoPreview.addTarget(leitorMovimento.getSurface());
@@ -267,6 +278,59 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         } catch (Exception e) { mostrar("Falha na prévia: " + mensagem(e)); }
     }
 
+    private void iniciarGravacao() {
+        if (camera == null || sessao == null || gravando || tamanhoPreview == null) { mostrar("A câmera ainda não está pronta para gravar."); return; }
+        try {
+            File pasta = getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+            if (pasta == null) pasta = getFilesDir();
+            if (!pasta.exists() && !pasta.mkdirs()) throw new java.io.IOException("pasta privada indisponível");
+            arquivoVideo = new File(pasta, "gemini-code-" + new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date()) + ".mp4");
+            gravador = new MediaRecorder();
+            gravador.setVideoSource(MediaRecorder.VideoSource.SURFACE);
+            gravador.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            gravador.setOutputFile(arquivoVideo.getAbsolutePath());
+            gravador.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
+            gravador.setVideoSize(tamanhoPreview.getWidth(), tamanhoPreview.getHeight());
+            gravador.setVideoFrameRate(20);
+            gravador.setVideoEncodingBitRate(1500000);
+            gravador.prepare();
+            final Surface superficieVideo = gravador.getSurface();
+            sessao.close(); sessao = null;
+            camera.createCaptureSession(Arrays.asList(superficiePreview, leitorMovimento.getSurface(), superficieVideo), new CameraCaptureSession.StateCallback() {
+                @Override public void onConfigured(CameraCaptureSession nova) {
+                    if (camera == null || pausada) { nova.close(); liberarGravador(); return; }
+                    sessao = nova;
+                    try {
+                        CaptureRequest.Builder pedido = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
+                        pedido.addTarget(superficiePreview); pedido.addTarget(leitorMovimento.getSurface()); pedido.addTarget(superficieVideo);
+                        nova.setRepeatingRequest(pedido.build(), null, fundo);
+                        gravador.start(); gravando = true; atualizarTextoVideo();
+                        mostrar("Gravando vídeo localmente · sem áudio · sem envio automático.");
+                    } catch (Exception e) { mostrar("Falha ao iniciar vídeo: " + mensagem(e)); liberarGravador(); criarSessaoPreview(); }
+                }
+                @Override public void onConfigureFailed(CameraCaptureSession falhou) { mostrar("O aparelho não aceitou a configuração de vídeo."); liberarGravador(); criarSessaoPreview(); }
+            }, fundo);
+        } catch (Exception e) { liberarGravador(); mostrar("Falha ao preparar vídeo: " + mensagem(e)); }
+    }
+
+    private void pararGravacao() {
+        if (!gravando) return;
+        gravando = false;
+        try { if (sessao != null) sessao.stopRepeating(); } catch (Exception ignored) { }
+        try { if (gravador != null) gravador.stop(); }
+        catch (RuntimeException e) { if (arquivoVideo != null) arquivoVideo.delete(); mostrar("Gravação inválida; arquivo descartado."); }
+        liberarGravador();
+        if (camera != null && !pausada) criarSessaoPreview();
+        if (arquivoVideo != null && arquivoVideo.exists() && arquivoVideo.length() > 0) mostrar("Vídeo salvo no espaço privado do app: " + arquivoVideo.getName());
+    }
+
+    private void atualizarTextoVideo() { if (video != null) video.setText(gravando ? "Parar vídeo" : "Gravar vídeo"); }
+
+    private void liberarGravador() {
+        gravando = false;
+        if (gravador != null) { try { gravador.reset(); } catch (Exception ignored) { } try { gravador.release(); } catch (Exception ignored) { } gravador = null; }
+        atualizarTextoVideo();
+    }
     private void analisarQuadro(ImageReader reader) {
         Image imagem = null;
         try {
@@ -332,7 +396,10 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     private void fecharCamera() {
+        if (gravando && gravador != null) { try { gravador.stop(); } catch (RuntimeException ignored) { if (arquivoVideo != null) arquivoVideo.delete(); } }
+        liberarGravador();
         if (sessao != null) { sessao.close(); sessao = null; }
+        if (superficiePreview != null) { superficiePreview.release(); superficiePreview = null; }
         if (camera != null) { camera.close(); camera = null; }
         if (leitorFoto != null) { leitorFoto.close(); leitorFoto = null; }
         if (leitorMovimento != null) { leitorMovimento.close(); leitorMovimento = null; }
