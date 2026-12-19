@@ -49,6 +49,9 @@ jobs:
         timeout-minutes: 6
         run: |
           sudo rm -f /var/lib/man-db/auto-update
+          # v0.104.0: a imagem Ubuntu 26.04 do runner traz o repositório da Microsoft, que passou a responder 403 e quebrava
+          # o "apt update" antes de qualquer teste; nenhum pacote daqui vem dele, então ele sai (a máquina é descartável)
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
           apt() { sudo DEBIAN_FRONTEND=noninteractive timeout 240 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
           apt update -qq || apt update -qq
           apt install -y -qq --no-install-recommends bubblewrap || { sudo dpkg --configure -a; apt install -y -qq --no-install-recommends bubblewrap; }
