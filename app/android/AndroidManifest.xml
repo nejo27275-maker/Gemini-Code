@@ -4,8 +4,8 @@
      após confirmação e permissão CAMERA. O app não tem permissão INTERNET. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.geminicode.app"
-    android:versionCode="87"
-    android:versionName="0.87.0">
+    android:versionCode="88"
+    android:versionName="0.88.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
