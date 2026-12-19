@@ -48,6 +48,7 @@ const declarations = [
         retencao_dias: { type: 'integer', description: 'Retenção do histórico entre 1 e 90 dias (padrão 7)' },
         max_streams: { type: 'integer', description: 'Máximo de fluxos simultâneos, entre 1 e 8 (padrão 2)' },
         zonas: { type: 'array', description: 'Zonas opcionais para contagem por polígono; cada item tem id e poligono com pontos x/y normalizados de 0 a 1000', items: { type: 'object', properties: { id: { type: 'string' }, poligono: { type: 'array', items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'] } } }, required: ['id','poligono'] } },
+        linhas: { type: 'array', description: 'Linhas para contar cruzamentos; cada item tem id e extremos a/b com x/y normalizados de 0 a 1000', items: { type: 'object', properties: { id: { type: 'string' }, a: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'] }, b: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'] } }, required: ['id','a','b'] } },
       },
       required: ['acao'],
     },
