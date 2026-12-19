@@ -127,3 +127,12 @@ test('detectar escolhe llama.cpp local quando há projetor multimodal configurad
     config.saveConfig({llamaCppMmprojPath:''});
   }
 });
+
+test('detectar recusa modo offline sem projetor e seleciona nuvem no modo automático',async()=>{
+  fs.writeFileSync(path.join(PROJ,'visao-nuvem.png'),PNG_1PX);
+  config.saveConfig({llamaCppMmprojPath:''});
+  let pedido=null;
+  await assert.rejects(()=>im.detectar('visao-nuvem.png',{modo:'local',chatWithTools:async()=>{throw new Error('não deveria chamar');}}),/Visão offline ainda não configurada/);
+  await im.detectar('visao-nuvem.png',{chatWithTools:async(o)=>{pedido=o;return {text:()=>'{"deteccoes":[]}'};}});
+  assert.equal(pedido.modelName,'@cloud');
+});
