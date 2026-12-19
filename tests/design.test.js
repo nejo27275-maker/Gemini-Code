@@ -638,7 +638,7 @@ test('android: manifesto pede só a permissão do Termux, sem internet, e os íc
   }
   // v0.63.0–v0.69.0: oito atalhos do Termux; v0.85.0: câmera nativa Camera2
   assert.equal((man.match(/android:exported="true"/g) || []).length, 9);
-  assert.match(man, /android:versionName="0\.85\.0"/);
+  assert.match(man, /android:versionName="0\.86\.0"/);
   const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
   const java = fs.readdirSync(pasta).filter((n) => n.endsWith('.java')).sort().map((n) => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
   // os comandos são fixos e o gemini-code aceita cada um (sem subcomando, cada um abre a página dele)
