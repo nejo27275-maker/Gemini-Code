@@ -43,7 +43,8 @@ const bom = (texto, o, rel) => {
   rel.andar(300);
   let r = 'Tudo bem!';
   if (/capital/.test(texto)) r = 'A capital da França é Paris.';
-  if (/inverter/.test(texto)) r = 'const inverter = (s) => [...s].reverse().join("");';
+  if (/inverter/.test(texto)) r = '```js\nconst inverter = (s) => [...s].reverse().join("");\n```';
+  if (/ehPrimo/.test(texto)) r = 'function ehPrimo(n) { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; }';
   if (o.imagens.length) r = 'vermelho';
   o.onText(r.slice(0, 5));
   rel.andar(900);
@@ -76,6 +77,10 @@ test('mede o primeiro pedaço e o total pelo caminho do chat, sem ferramentas; o
   // o pedido de código passa pelo Melhorar (0,7 s) e isso entra no tempo de quem espera
   assert.deepEqual([por['Pedido de código'].medida.primeiraMs, por['Pedido de código'].medida.totalMs, por['Pedido de código'].medida.melhorarMs], [1000, 1900, 700]);
   assert.match(por['Pedido de código'].texto, /0,7 s disso no "Melhorar o pedido"/);
+  // o código que a "IA" escreveu rodou de verdade, num processo isolado, e acertou os casos
+  assert.match(por['Pedido de código'].texto, /o código gerado rodou e acertou 4 de 4 testes/);
+  assert.match(por['Pedido de código 2'].texto, /acertou 6 de 6 testes/);
+  assert.deepEqual(por['Pedido de código 2'].medida.testes, [{ passou: 6, total: 6 }]);
   assert.equal(por['Pergunta de fato'].medida.conferiu, true);
   for (const p of pedidos) { assert.deepEqual(p.o.allowedTools, []); assert.equal(p.o.maxSteps, 2); }
   // a imagem vai junto, sem Melhorar, e a cor é conferida
@@ -98,7 +103,9 @@ test('a resposta que não confere vira aviso; várias vezes dão a mediana; o qu
     responder: (texto, o) => {
       n++;
       rel.andar(n * 100);
-      return { text: /capital/.test(texto) ? 'Não sei.' : 'ok function inverter reverse' };
+      if (/capital/.test(texto)) return { text: 'Não sei.' };
+      if (/ehPrimo/.test(texto)) return { text: 'function ehPrimo(n) { return n % 2 === 1; }' };
+      return { text: 'function inverter(s) { return s.split("").reverse().join(""); }' };
     },
   });
   const res = await D.diagnosticar({ vezes: 3, imagem: false, cameras: false }, d);
@@ -108,6 +115,10 @@ test('a resposta que não confere vira aviso; várias vezes dão a mediana; o qu
   assert.match(fato.texto, /mediana de 3 vezes/);
   assert.match(fato.texto, /veio inteira no fim/);
   assert.equal(fato.medida.totalMs, 500, 'as vezes 4, 5 e 6: a mediana é 0,5 s');
+  // o código errado da IA é pego quando roda: aviso com os casos que falharam
+  const primo = res.itens.find((i) => i.nome === 'Pedido de código 2');
+  assert.equal(primo.estado, 'aviso');
+  assert.match(primo.texto, /o código gerado acertou 3 de 6 testes \(\[2\] deu false \(esperado true\)/);
   assert.equal(res.itens.find((i) => i.nome === 'Imagem para o Gemini').estado, 'pulado');
   assert.equal(await D.diagnosticar({ vezes: 99, imagem: false, cameras: false }, deps(relogio(), { responder: bom }).d).then((r) => r.itens[0].medida.vezes), D.MAX_VEZES);
 });
@@ -117,7 +128,7 @@ test('a primeira pergunta falhou: as outras e a imagem são puladas (não gastam
   const { d, pedidos } = deps(rel, { responder: () => { throw new Error(`[Gemini] chave recusada ${CHAVE}`); } });
   const res = await D.diagnosticar({ cameras: false }, d);
   assert.equal(pedidos.length, 1);
-  assert.deepEqual(res.itens.map((i) => [i.nome, i.estado]).slice(0, 4), [['Conversa simples', 'falhou'], ['Pergunta de fato', 'pulado'], ['Pedido de código', 'pulado'], ['Imagem para o Gemini', 'pulado']]);
+  assert.deepEqual(res.itens.map((i) => [i.nome, i.estado]).slice(0, 5), [['Conversa simples', 'falhou'], ['Pergunta de fato', 'pulado'], ['Pedido de código', 'pulado'], ['Pedido de código 2', 'pulado'], ['Imagem para o Gemini', 'pulado']]);
   assert.ok(!res.itens[0].texto.includes(CHAVE), 'a chave sai até de uma mensagem de erro');
 
   const sem = deps(relogio(), { responder: bom, cfg: { provider: 'gemini' } });
@@ -159,7 +170,7 @@ test('relatório: .txt e .json 0600 na pasta, sem a chave, sem o texto das respo
     rel.andar(50);
     if (o.imagens.length) return { text: 'vermelho' };
     o.onText('Paris é a resposta secreta');
-    return { text: 'Paris é a resposta secreta function inverter reverse' };
+    return { text: 'Paris é a resposta secreta' };
   } });
   const res = await D.diagnosticar({ cameras: false }, d);
   const arq = D.salvar(res, { pasta, chave: CHAVE });
@@ -177,4 +188,20 @@ test('relatório: .txt e .json 0600 na pasta, sem a chave, sem o texto das respo
   JSON.parse(fs.readFileSync(arq.json, 'utf8'));
   assert.throws(() => D.salvar(res, { pasta, chave: CHAVE }), /EEXIST/);
   fs.rmSync(path.dirname(pasta), { recursive: true, force: true });
+});
+
+test('rodarCodigo: isolado de verdade (sem arquivos, sem o ambiente), com prazo, e o que não é código vira erro', async () => {
+  const [, , inv] = D.PERGUNTAS;
+  assert.equal(D.codigoDaResposta('Aqui:\n```javascript\nconst a = 1;\n```\nfim'), 'const a = 1;');
+  assert.equal(D.codigoDaResposta('const b = 2;'), 'const b = 2;');
+  if (!D.flagDePermissao()) return; // Node antigo: o diagnóstico pula essa parte (e diz por quê)
+  assert.deepEqual(await D.rodarCodigo('function inverter(s) { return [...s].reverse().join(""); }', inv), { passou: 4, total: 4, falhas: [] });
+  const arquivo = await D.rodarCodigo('function inverter() { return require("fs").readFileSync(__filename, "utf8"); }', inv);
+  assert.equal(arquivo.passou, 0);
+  assert.match(arquivo.falhas[0], /Access to this API has been restricted|ERR_ACCESS_DENIED|not defined/);
+  const ambiente = await D.rodarCodigo(`function inverter() { return process.env.HOME || 'vazio'; }`, inv);
+  assert.match(ambiente.falhas[0], /deu "vazio"/, 'sem as variáveis do ambiente (nem a chave, se estivesse lá)');
+  assert.deepEqual(await D.rodarCodigo('function inverter() { while (true) {} }', inv, { prazoMs: 800 }), { erro: 'o código não terminou em 1 s' });
+  assert.match((await D.rodarCodigo('isto não é código', inv)).erro, /^o código não roda/);
+  assert.match((await D.rodarCodigo('const outra = 1;', inv)).erro, /a função inverter não existe/);
 });

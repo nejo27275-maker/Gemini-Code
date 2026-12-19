@@ -19,12 +19,72 @@ const { semSegredos } = require('./testeReal');
 const PERGUNTAS = Object.freeze([
   Object.freeze({ id: 'simples', nome: 'Conversa simples', texto: 'Oi, tudo bem?', confere: (t) => t.trim().length > 0 }),
   Object.freeze({ id: 'fato', nome: 'Pergunta de fato', texto: 'Qual é a capital da França? Responda numa frase.', confere: (t) => /paris/i.test(t) }),
+  // o código pedido roda de verdade (rodarCodigo): a resposta só passa se a função existe e acerta os casos
   Object.freeze({
     id: 'codigo', nome: 'Pedido de código',
     texto: 'Escreva uma função em JavaScript chamada inverter que recebe uma string e devolve ela invertida. Só o código.',
-    confere: (t) => /inverter/.test(t) && /(function|=>)/.test(t) && /reverse|for\s*\(|split|\[\.\.\./.test(t),
+    funcao: 'inverter', casos: Object.freeze([[['abc'], 'cba'], [[''], ''], [['Roma'], 'amoR'], [['a b'], 'b a']]),
+  }),
+  Object.freeze({
+    id: 'codigo2', nome: 'Pedido de código 2',
+    texto: 'Escreva uma função em JavaScript chamada ehPrimo que recebe um número inteiro e devolve true se ele for primo e false se não for. Só o código.',
+    funcao: 'ehPrimo', casos: Object.freeze([[[2], true], [[1], false], [[0], false], [[9], false], [[97], true], [[-7], false]]),
   }),
 ]);
+const PRAZO_CODIGO_MS = 3000;
+
+/** O bloco de código da resposta (o primeiro ```js/```javascript/```), ou o texto inteiro. */
+function codigoDaResposta(t) {
+  const m = /```(?:javascript|js|jsx|mjs|node)?[^\n]*\n([\s\S]*?)```/i.exec(String(t || ''));
+  return (m ? m[1] : String(t || '')).trim();
+}
+
+/** O Node deste aparelho isola um processo? (o modelo de permissões: sem arquivos, sem outros programas) */
+function flagDePermissao() {
+  const f = process.allowedNodeEnvironmentFlags;
+  if (f.has('--permission')) return '--permission';
+  if (f.has('--experimental-permission')) return '--experimental-permission';
+  return null;
+}
+
+// o que roda no processo isolado: lê { codigo, funcao, casos } da entrada, define a função e confere cada caso
+const CORREDOR = `let e='';process.stdin.setEncoding('utf8');process.stdin.on('data',(d)=>{e+=d;});process.stdin.on('end',()=>{
+let r;try{const p=JSON.parse(e);const f=new Function(p.codigo+'\\n;return typeof '+p.funcao+'==="function"?'+p.funcao+':undefined;')();
+if(typeof f!=='function'){r={erro:'a função '+p.funcao+' não existe no código'};}else{let ok=0;const falhas=[];
+for(const [args,esperado] of p.casos){let v;try{v=f(...args);}catch(x){v='erro: '+(x&&x.message);}
+if(Object.is(v,esperado))ok++;else if(falhas.length<3)falhas.push(JSON.stringify(args)+' deu '+JSON.stringify(v)+' (esperado '+JSON.stringify(esperado)+')');}
+r={passou:ok,total:p.casos.length,falhas};}}catch(x){r={erro:'o código não roda: '+String(x&&x.message).slice(0,120)};}
+process.stdout.write(JSON.stringify(r));});`;
+
+/**
+ * Roda o código que a IA escreveu num processo Node separado e isolado (sem ler nem gravar arquivos, sem abrir outros
+ * programas, sem as variáveis do ambiente, com prazo) e confere os casos. Nunca no processo do gemini-code.
+ * @returns {Promise<{ passou, total, falhas } | { erro } | { pulado }>}
+ */
+function rodarCodigo(resposta, { funcao, casos }, { spawnFn = require('child_process').spawn, prazoMs = PRAZO_CODIGO_MS } = {}) {
+  const flag = flagDePermissao();
+  if (!flag) return Promise.resolve({ pulado: 'o Node deste aparelho não isola um processo (precisa do Node 20 ou mais novo)' });
+  const codigo = codigoDaResposta(resposta).slice(0, 20000);
+  return new Promise((resolve) => {
+    let saida = '';
+    let fim = false;
+    const acabar = (r) => { if (!fim) { fim = true; resolve(r); } };
+    let filho;
+    try {
+      filho = spawnFn(process.execPath, [flag, '-e', CORREDOR], {
+        cwd: require('os').tmpdir(), env: {}, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, timeout: prazoMs, killSignal: 'SIGKILL',
+      });
+    } catch (e) { acabar({ erro: `não consegui rodar o Node: ${linhaLimpa(e && e.message, 80)}` }); return; }
+    filho.stdout.on('data', (d) => { if (saida.length < 20000) saida += d; });
+    filho.on('error', () => acabar({ erro: 'não consegui rodar o Node' }));
+    filho.on('close', (code, sinal) => {
+      if (sinal) { acabar({ erro: `o código não terminou em ${Math.round(prazoMs / 1000)} s` }); return; }
+      try { acabar(JSON.parse(saida)); } catch { acabar({ erro: 'o código não devolveu resultado' }); }
+    });
+    filho.stdin.on('error', () => {});
+    filho.stdin.end(JSON.stringify({ codigo, funcao, casos }));
+  });
+}
 const PERGUNTA_IMAGEM = 'Qual é a cor desta imagem? Responda só com o nome da cor, em português.';
 const PRAZO_PERGUNTA_MS = 90000;
 const PRAZO_CAMERA_MS = 15000;
@@ -96,11 +156,16 @@ async function testarVelocidade(d, vezes, anotar) {
     const medidas = [];
     let erro = '';
     let conferiu = true;
+    const testes = [];
     for (let i = 0; i < vezes; i++) {
       const m = await medir(d, p.texto);
       if (m.erro) { erro = m.erro; break; }
       medidas.push(m);
-      if (!p.confere(m.resposta)) conferiu = false;
+      if (p.casos) {
+        const r = await d.rodarCodigo(m.resposta, p);
+        testes.push(r);
+        if (r.pulado === undefined && !(r.total && r.passou === r.total)) conferiu = false;
+      } else if (!p.confere(m.resposta)) conferiu = false;
     }
     if (!medidas.length) {
       anotar(item('falhou', p.nome, erro || 'sem resposta'));
@@ -118,9 +183,22 @@ async function testarVelocidade(d, vezes, anotar) {
     if (melhorar) partes.push(`${seg(melhorar)} disso no "Melhorar o pedido"`);
     if (vezes > 1) partes.push(`mediana de ${medidas.length} vezes`);
     if (!medidas.every((m) => m.transmitiu)) partes.push('veio inteira no fim, sem aparecer aos poucos');
+    // o código que a IA escreveu, rodado: o resultado da última vez (e a falha de qualquer uma)
+    if (testes.length) {
+      const ruim = testes.find((r) => r.erro || (r.total && r.passou !== r.total));
+      const r = ruim || testes[testes.length - 1];
+      if (r.pulado) partes.push(`o código não foi rodado: ${r.pulado}`);
+      else if (r.erro) partes.push(`o código gerado falhou: ${r.erro}`);
+      else if (r.passou === r.total) partes.push(`o código gerado rodou e acertou ${r.passou} de ${r.total} testes`);
+      else partes.push(`o código gerado acertou ${r.passou} de ${r.total} testes (${(r.falhas || []).join('; ')})`);
+    }
     const estado = erro ? 'aviso' : !conferiu ? 'aviso' : 'ok';
-    anotar(item(estado, p.nome, `${partes.join('; ')}${!conferiu ? '; a resposta não passou na conferência' : ''}${erro ? `; parou numa das vezes: ${erro}` : ''}`, {
-      medida: { primeiraMs: primeira, totalMs: total, melhorarMs: melhorar, vezes: medidas.length, caracteres: medidas.map((m) => m.resposta.length), conferiu },
+    const naoConferiu = !conferiu && !testes.length ? '; a resposta não passou na conferência' : '';
+    anotar(item(estado, p.nome, `${partes.join('; ')}${naoConferiu}${erro ? `; parou numa das vezes: ${erro}` : ''}`, {
+      medida: {
+        primeiraMs: primeira, totalMs: total, melhorarMs: melhorar, vezes: medidas.length, caracteres: medidas.map((m) => m.resposta.length), conferiu,
+        ...(testes.length ? { testes: testes.map((r) => (r.pulado ? { pulado: true } : r.erro ? { erro: linhaLimpa(r.erro, 120) } : { passou: r.passou, total: r.total })) } : {}),
+      },
     }));
   }
   return true;
@@ -176,6 +254,7 @@ function padroes() {
     sorte: Math.random,
     cfg,
     runOnce: (texto, o) => require('./agent').runOnce(texto, o),
+    rodarCodigo: (t, p) => rodarCodigo(t, p),
     usaGemini: (c) => require('./testeReal').usaGemini(c),
     melhorarLigado: () => require('./melhorarPedido').ligado(cfg()),
     precisaMelhorar: (t) => require('./site/publico/melhorar-nucleo').precisaMelhorar(t),
@@ -260,4 +339,4 @@ function salvar(res, { pasta, chave = '' } = {}) {
   return { txt, json };
 }
 
-module.exports = { PERGUNTAS, CORES, MAX_VEZES, pngDeUmaCor, medir, diagnosticar, formatar, relatorioEmTexto, salvar, padroes };
+module.exports = { PERGUNTAS, CORES, MAX_VEZES, pngDeUmaCor, codigoDaResposta, rodarCodigo, flagDePermissao, medir, diagnosticar, formatar, relatorioEmTexto, salvar, padroes };
