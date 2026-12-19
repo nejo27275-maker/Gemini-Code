@@ -25,6 +25,11 @@ test('Camera2 nativa exige permissão, não abre câmera externa e não pede int
   assert.match(java, /ImageReader/);
   assert.match(java, /requestPermissions\(/);
   assert.match(java, /getExternalFilesDir/);
+  assert.match(java, /MediaRecorder/);
+  assert.match(java, /OutputFormat\.MPEG_4/);
+  assert.match(java, /VideoEncoder\.H264/);
+  assert.match(java, /setVideoSource\(MediaRecorder\.VideoSource\.SURFACE\)/);
+  assert.doesNotMatch(java, /setAudioSource\(/);
   assert.doesNotMatch(java, /ACTION_IMAGE_CAPTURE|ACTION_VIDEO_CAPTURE|FaceDetector|recognizeFace/i);
 });
 
