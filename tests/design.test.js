@@ -630,14 +630,14 @@ const temJavac = (() => { try { execFileSync('javac', ['-version'], { stdio: 'ig
 
 test('android: manifesto pede só a permissão do Termux, sem internet, e os ícones existem como classes', () => {
   const man = fs.readFileSync(path.join(ANDROID, 'AndroidManifest.xml'), 'utf8');
-  assert.deepEqual([...man.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1]), ['com.termux.permission.RUN_COMMAND']);
+  assert.deepEqual([...man.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1]), ['com.termux.permission.RUN_COMMAND', 'android.permission.CAMERA']);
   assert.ok(!/INTERNET/.test(man));
   assert.match(man, /<package android:name="com\.termux" \/>/);
   for (const atividade of [...man.matchAll(/android:name="\.(\w+)"/g)].map((m) => m[1])) {
     assert.ok(fs.existsSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', `${atividade}.java`)), atividade);
   }
   // v0.63.0: Gemini Code, Design, Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia
-  assert.equal((man.match(/android:exported="true"/g) || []).length, 8);
+  assert.equal((man.match(/android:exported="true"/g) || []).length, 9);
   assert.match(man, /android:versionName="0\.84\.0"/);
   const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
   const java = fs.readdirSync(pasta).filter((n) => n.endsWith('.java')).sort().map((n) => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
