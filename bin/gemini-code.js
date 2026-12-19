@@ -169,6 +169,7 @@ Uso:
   gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
                                                 Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
   gemini-code diagnostico [--vezes N] [--sem-imagem] [--sem-cameras] [--json]
+  gemini-code vtuber [instalar|status|apagar]   Modo VTuber: a câmera segue o seu rosto e o boneco imita (v0.104.0)
                                                 Mede DE VERDADE: tempo da 1ª resposta e total, imagem, câmeras e modo zap; relatório sem a chave (v0.104.0)
   gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
   gemini-code solo on|off|status                code-ia sozinho, sem nenhuma outra IA por trás (Gemini/llama.cpp/Ollama bloqueados)
@@ -1636,6 +1637,28 @@ async function main() {
       }
       if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
       const r = await require('../src/siteComando').abrirSite({ pagina: '/cameras', porta, abrir: !semAbrir, saida: saidaDoSite() });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'vtuber': {
+      // v0.104.0: o modo VTuber — sem nada, abre a página; instalar/status/apagar cuidam do rastreador do rosto
+      if (rest[0] && !rest[0].startsWith('--')) {
+        const r = await require('../src/vtuberCommands').executar(rest);
+        imprimirLinhas(r.linhas);
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      let porta = 8765;
+      let semAbrir = false;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--sem-abrir') semAbrir = true;
+        else if (rest[i] === '--porta' && i + 1 < rest.length) porta = Number(rest[++i]);
+        else { console.error(chalk.red('Use: gemini-code vtuber [instalar|status|apagar] [--porta N] [--sem-abrir]')); process.exitCode = 1; return; }
+      }
+      if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      if (!require('../src/vtuber/instalar').instalado()) console.log(chalk.yellow('O rastreador do rosto ainda não está aqui: rode "gemini-code vtuber instalar" (sem ele, o boneco segue o dedo ou o mouse).'));
+      const r = await require('../src/siteComando').abrirSite({ pagina: '/vtuber', porta, abrir: !semAbrir, saida: saidaDoSite() });
       if (r.codigo) process.exitCode = r.codigo;
       return;
     }

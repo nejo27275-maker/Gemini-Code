@@ -11,6 +11,13 @@
 - **`gemini-code run` e `gemini-code ciencia` em streaming:** a resposta aparece enquanto chega (antes, só no fim).
 - **Contexto:** a poda do histórico (acima de 40 mensagens) deixa um resumo local do meio (pedidos, ferramentas,
   arquivos, última resposta) em vez de só um aviso; o prompt pede a resposta primeiro e código completo, sem "...".
+- **Modo VTuber** (`/vtuber`, `gemini-code vtuber [instalar|status|apagar]`): o rastreador do rosto (MediaPipe Tasks
+  Vision 1.5.0 do npm e o modelo Face Landmarker do Google, cada arquivo conferido por hash fixo; nada gravado se um não
+  bate) roda no aparelho, e o boneco desenhado aqui segue a cabeça (virar, inclinar, levantar), cada olho, a boca, o
+  sorriso e o corpo, com espelho, Centralizar e fundo verde. 8 bonecos prontos e o boneco pela descrição, sem IA. A
+  página é a única com `wasm-unsafe-eval` na CSP (os arquivos vêm do próprio gemini-code) e a única que pode pedir a
+  câmera; a câmera só liga com o toque, desliga quando a página sai da tela e nada é gravado ou enviado
+  (`vtuber-nucleo.js`, `src/vtuber/instalar.js`).
 - **Quando o Gemini falha:** uma conexão que trava (aberta, sem mandar nada) agora vira um erro claro depois de 180 s
   sem um byte, antes ou no meio da resposta (era esperar para sempre); muda com `prazoSilencioSegundos`. Sem
   internet, "fetch failed" virou "sem conexão com o Google... confira a internet". No modo híbrido, o modelo local

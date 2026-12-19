@@ -1,0 +1,18 @@
+/* Modo VTuber (v0.104.0): o palco do boneco, os botões, o selo da câmera e a galeria. O resto vem do dia.css. */
+.explica { color: var(--texto-2); font-size: 14px; margin: 8px 0; }
+.aviso { background: var(--superficie-2); border: 1px solid var(--borda); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.aviso code { font-size: 13px; }
+.palco-caixa { position: relative; display: grid; place-items: center; }
+.palco { width: min(100%, 520px); aspect-ratio: 1; border-radius: 20px; background: #10142b; box-shadow: var(--sombra); touch-action: none; }
+.palco.verde { background: #00b140; }
+.video { position: absolute; right: 8px; bottom: 8px; width: 120px; border-radius: 10px; transform: scaleX(-1); border: 2px solid var(--borda); }
+.botoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.selo-camera { margin-left: auto; font-size: 13px; font-weight: 650; padding: 4px 10px; border-radius: 999px; background: #c62828; color: #fff; }
+.galeria { display: flex; flex-wrap: wrap; gap: 8px; }
+.galeria button { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; border: 1px solid var(--borda); background: var(--superficie); color: inherit; cursor: pointer; font-size: 14px; }
+.galeria button[aria-pressed="true"] { border-color: var(--acento); outline: 2px solid var(--acento); }
+.galeria .bolinha { width: 26px; height: 26px; border-radius: 50%; display: inline-block; border: 3px solid transparent; }
+.criar { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.criar .campo { flex: 1 1 220px; display: grid; gap: 4px; font-size: 14px; }
+.criar input { border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 9px 12px; font-size: 15px; color: inherit; }
+@media (prefers-reduced-motion: reduce) { .palco { transition: none; } }

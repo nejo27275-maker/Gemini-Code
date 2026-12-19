@@ -156,6 +156,14 @@ tempo até a primeira resposta e o total (conversa simples, pergunta de fato e c
 ele vê a cor, tira um quadro de cada câmera que você cadastrou e diz o estado do modo zap. O relatório fica em
 `~/.gemini-code/diagnosticos`, sem a chave, sem senha e sem o texto das respostas. Gasta um pouco da cota.
 
+**Modo VTuber: um boneco que imita você.** `gemini-code vtuber instalar` baixa uma vez o rastreador do rosto
+(MediaPipe, do npm e do Google, uns 18 MB, cada arquivo conferido por hash) e `gemini-code vtuber` abre a página
+(também em Todas as funções › Criar › VTuber). Toque em "Ligar a câmera": o boneco vira e inclina a cabeça, pisca cada
+olho, abre a boca e sorri junto com você, como um espelho (o botão Espelho troca). São 8 bonecos prontos, ou descreva
+um ("raposa azul de óculos") e ele é montado na hora, sem IA e sem foto de ninguém. Fundo verde para cortar no OBS.
+A câmera só liga com o seu toque, mostra o selo "Câmera ligada", desliga quando a página sai da tela, e a imagem não
+sai do aparelho nem é gravada. Por enquanto só no app (no celular pelo Termux, no PC com o gemini-code).
+
 **Modo zap: a IA responde o seu WhatsApp por você.**
 
 > ⚠️ **Atenção:** o modo zap usa a biblioteca [Baileys](https://github.com/WhiskeySockets/Baileys), que **não é

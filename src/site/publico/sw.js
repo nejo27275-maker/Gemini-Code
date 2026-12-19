@@ -23,6 +23,7 @@ const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', 
   '/dia', '/dia.js', '/dia.css', '/chaves', '/chaves.js', '/chaves.css',
   '/cameras', '/cameras.js', '/cameras.css',
   '/funcoes', '/funcoes.js', '/funcoes.css', '/funcoes-nucleo.js',
+  '/vtuber', '/vtuber.js', '/vtuber.css', '/vtuber-nucleo.js',
   '/manifest.webmanifest', '/icone-192.png', '/icone-512.png', '/icone-mascara-512.png',
   '/icone-xadrez-192.png', '/icone-biblia-192.png', '/icone-automacoes-192.png', '/icone-treino-192.png', '/icone-musica-192.png', '/icone-dia-192.png',
   '/icone-estudo-192.png', '/icone-bichinho-192.png'];

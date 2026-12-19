@@ -19,6 +19,7 @@
     aparelho: `${SO_APP}: roda sozinho no aparelho, mesmo com a página fechada`,
     rede: `${SO_APP}: fala com as câmeras da sua rede, o que um site não pode`,
     plugins: `${SO_APP}: liga ferramentas do agente que mexem no aparelho`,
+    vtuber: `${SO_APP}: o rastreador do rosto (uns 18 MB) é baixado uma vez para o aparelho com "gemini-code vtuber instalar"`,
   });
 
   const pagina = (nome, descricao, caminho, extra = {}) => ({ nome, descricao, caminho, ...extra });
@@ -67,6 +68,9 @@
         ] },
         { nome: 'Vídeo', funcoes: [
           pedido('Editar vídeo', 'Cortar, legendar, acelerar e melhorar', 'Edita o vídeo que eu vou mandar: ', { web: false, motivo: MOTIVO.arquivos }),
+        ] },
+        { nome: 'VTuber', funcoes: [
+          pagina('Boneco que imita você', 'A câmera segue o seu rosto e o boneco vira, pisca e fala junto', '/vtuber', { web: false, motivo: MOTIVO.vtuber }),
         ] },
         { nome: 'Sites', funcoes: [
           pagina('Criar site', 'Um site de uma página, com prévia e download', '/web#site', { soWeb: true }),
