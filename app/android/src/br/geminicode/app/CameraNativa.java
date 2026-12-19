@@ -56,6 +56,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private Size tamanhoPreview;
     private String cameraId;
     private boolean analisarMovimento = true;
+    private boolean cameraAbrindo = false;
     private final FrameMotionDetector detectorMovimento = new FrameMotionDetector();
 
     @Override
@@ -137,33 +138,39 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     private void abrirCamera() {
-        if (fundo == null || isFinishing()) return;
+        if (fundo == null || isFinishing() || camera != null || cameraAbrindo) return;
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.CAMERA }, PEDIDO_CAMERA);
             return;
         }
+        cameraAbrindo = true;
         try {
             CameraManager gerente = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
             escolherCamera(gerente);
             gerente.openCamera(cameraId, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice aberta) {
+                    cameraAbrindo = false;
                     camera = aberta;
                     criarSessaoPreview();
                 }
                 @Override public void onDisconnected(CameraDevice desconectada) {
+                    cameraAbrindo = false;
                     desconectada.close();
                     if (camera == desconectada) camera = null;
                     mostrar("Câmera desconectada.");
                 }
                 @Override public void onError(CameraDevice comErro, int erro) {
+                    cameraAbrindo = false;
                     comErro.close();
                     if (camera == comErro) camera = null;
                     mostrar("Erro da câmera: " + erro);
                 }
             }, fundo);
         } catch (SecurityException e) {
+            cameraAbrindo = false;
             mostrar("Permissão da câmera não concedida.");
         } catch (Exception e) {
+            cameraAbrindo = false;
             mostrar("Não foi possível abrir a câmera: " + mensagem(e));
         }
     }
