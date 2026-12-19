@@ -217,7 +217,10 @@ async function detectar(arquivo, { cwd, signal, chatWithTools = (o) => require('
   const entrada = path.resolve(cwd || process.cwd(), arquivo);
   const foto = require('./imagens').lerImagem(entrada);
   const { promptDeteccao, interpretarDeteccao } = require('./deteccaoVisual');
+  const cfg = require('./config').loadConfig();
+  const temVisaoLocal = Boolean(process.env.LLAMA_MMPROJ_PATH || (typeof cfg.llamaCppMmprojPath === 'string' && cfg.llamaCppMmprojPath.trim()));
   const r = await chatWithTools({
+    modelName: temVisaoLocal ? '@local' : '@cloud',
     systemInstruction: 'Você é um detector visual conservador. Analise apenas o conteúdo visível da imagem. Não identifique indivíduos nem leia placas. Responda exclusivamente no JSON solicitado.',
     history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: promptDeteccao() }] }],
     tools: [],
