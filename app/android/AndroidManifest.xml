@@ -4,14 +4,15 @@
      após confirmação e permissão CAMERA. O app não tem permissão INTERNET. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.geminicode.app"
-    android:versionCode="86"
-    android:versionName="0.86.0">
+    android:versionCode="87"
+    android:versionName="0.87.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
     <!-- "Executar comandos no Termux": a pessoa dá na primeira vez (o Termux precisa de allow-external-apps = true) -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- Android 11+: para saber se o Termux está instalado -->
