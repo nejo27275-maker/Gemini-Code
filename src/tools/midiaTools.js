@@ -37,6 +37,21 @@ const declarations = [
     },
   },
   {
+    name: 'camera_ip',
+    description: 'Gerencia câmeras IP RTSP na rede local: descobrir dispositivos ONVIF, cadastrar fonte RTSP, iniciar/parar captura contínua com análise Gemini, listar estados e consultar/apagar histórico. Só aceita IP privado sem credenciais na URL nesta versão. Iniciar e apagar histórico pedem confirmação explícita.',
+    parameters: {
+      type: 'object',
+      properties: {
+        acao: { type: 'string', enum: ['descobrir','cadastrar','iniciar','parar','listar','eventos','apagar_historico'] },
+        id: { type: 'string', description: 'ID local da câmera, por exemplo portao' },
+        url: { type: 'string', description: 'URL RTSP da câmera na rede local, sem usuário/senha' },
+        retencao_dias: { type: 'integer', description: 'Retenção do histórico entre 1 e 90 dias (padrão 7)' },
+        max_streams: { type: 'integer', description: 'Máximo de fluxos simultâneos, entre 1 e 8 (padrão 2)' },
+      },
+      required: ['acao'],
+    },
+  },
+  {
     name: 'video',
     description:
       'Edita vídeos como um editor profissional, no aparelho (ffmpeg, sem IA, sem custo). "editar": numa passada só — ' +
@@ -308,10 +323,51 @@ async function executeVideo(a) {
 }
 
 
+async function executeCameraIp(a) {
+  const { paraExibir } = require('../ui/textoSeguro');
+  const sistema = require('../cameras/agent').obterSistema({
+    maxStreams: Number.isInteger(a.max_streams) ? Math.max(1, Math.min(8, a.max_streams)) : 2,
+    retencaoDias: Number.isInteger(a.retencao_dias) ? Math.max(1, Math.min(90, a.retencao_dias)) : 7,
+  });
+  const acao = String(a.acao || '');
+  if (acao === 'descobrir') {
+    const encontrados = await sistema.descobrirONVIF();
+    return encontrados.length ? 'Câmeras ONVIF encontradas na rede local:\n' + JSON.stringify(encontrados) : 'Nenhuma câmera ONVIF respondeu na rede local. Você ainda pode cadastrar uma URL RTSP manualmente.';
+  }
+  if (acao === 'cadastrar') {
+    if (typeof a.id !== 'string' || typeof a.url !== 'string') return 'Informe id e url RTSP.';
+    const r = sistema.cadastrar({ id: a.id, url: a.url });
+    return 'Câmera cadastrada (a captura ainda está parada): ' + JSON.stringify(r);
+  }
+  if (acao === 'iniciar') {
+    if (typeof a.id !== 'string') return 'Informe o id da câmera.';
+    if (require('../ui/prompt').perguntasSuspensas()) return 'Erro: iniciar uma câmera IP exige confirmação interativa e não pode rodar numa rotina.';
+    const ok = await deps.ask(`\n[gemini-code] Iniciar captura contínua da câmera IP "${paraExibir(a.id)}" e enviar quadros ao modelo Gemini para análise? Isso usa rede, energia e cota da API. Confirmar? (s/n) `);
+    if (!sim(ok)) return 'Captura não iniciada.';
+    const r = await sistema.iniciar(a.id, { consentimento: true });
+    return 'Captura iniciada: ' + JSON.stringify(r);
+  }
+  if (acao === 'parar') {
+    if (typeof a.id !== 'string') return 'Informe o id da câmera.';
+    await sistema.parar(a.id);
+    return 'Captura parada para ' + paraExibir(a.id) + '.';
+  }
+  if (acao === 'listar') return JSON.stringify(sistema.listar());
+  if (acao === 'eventos') return JSON.stringify(sistema.eventos({ cameraId: typeof a.id === 'string' ? a.id : undefined }));
+  if (acao === 'apagar_historico') {
+    if (require('../ui/prompt').perguntasSuspensas()) return 'Erro: apagar o histórico exige confirmação interativa.';
+    if (!sim(await deps.ask('\n[gemini-code] Apagar todo o histórico local de eventos de câmera? (s/n) '))) return 'Histórico preservado.';
+    sistema.apagarHistorico();
+    return 'Histórico de eventos apagado.';
+  }
+  return 'Ação de câmera IP desconhecida.';
+}
+
 async function execute(name, args = {}) {
   const a = args && typeof args === 'object' ? args : {};
   try {
     if (name === 'camera') return await executeCamera(a);
+    if (name === 'camera_ip') return await executeCameraIp(a);
     if (name === 'video') return await executeVideo(a);
     if (name === 'audio') {
       const r = await require('../audio').gerarFala({ texto: a.texto, saida: a.saida, voz: a.voz || 'pt-br', velocidade: a.velocidade });
