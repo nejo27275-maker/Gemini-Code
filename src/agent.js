@@ -19,7 +19,7 @@ const hooks = require('./hooks');
 const stepApproval = require('./stepApproval');
 const loopGuard = require('./loopGuard');
 const outputCompact = require('./outputCompact');
-const { enxugarResultadosAntigos } = require('./compact');
+const { enxugarResultadosAntigos, resumir } = require('./compact');
 const permissions = require('./permissions');
 const { partesComImagens, tirarImagensDoHistorico } = require('./imagens');
 const { paraTerminal } = require('./ui/textoSeguro');
@@ -130,6 +130,11 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
     'conectadas e consultar skills para seguir boas práticas em tarefas específicas. ' +
     'Seja direto, explique o que vai fazer antes de rodar comandos que alteram o ' +
     'sistema, e prefira soluções simples e corretas.\n\n' +
+    // v0.104.0: a qualidade da resposta (o pedido do dono: rápida e certa, em código ou em qualquer assunto)
+    'Qualidade da resposta: comece pelo que foi pedido (a resposta ou o código), sem rodeios, e depois só o ' +
+    'necessário. Antes de afirmar um fato, uma conta, um comando ou uma API, confira; se não tiver certeza, diga. Em ' +
+    'código, entregue a solução completa e que roda (sem "..." nem TODO no lugar do que falta), trate os erros ' +
+    'prováveis, siga o estilo do projeto e diga como testar.\n\n' +
     // v0.73.0: a conduta (src/site/publico/seguranca-nucleo.js) — respeito, sem palavrão nem ofensa, recusar o que faz mal
     `${require('./seguranca').REGRAS}\n\n` +
     'Edite como um profissional: leia o arquivo antes de mudá-lo; para mudar um trecho use edit_file (ou ' +
@@ -267,9 +272,13 @@ function podarHistorico(convo) {
   // Nada seguro para descartar: melhor mandar tudo do que quebrar a API.
   if (corte <= inicio.length) return convo;
 
+  // v0.104.0: o meio que sai não some sem deixar rastro: vai um resumo local (sem chamar o modelo) dos pedidos, das
+  // ferramentas, dos arquivos e da última resposta, para a IA continuar sabendo do que a conversa já tratou.
+  let resumo = '';
+  try { resumo = resumir(convo.slice(inicio.length, corte)); } catch { /* sem resumo: só o aviso */ }
   const aviso = {
     role: 'user',
-    parts: [{ text: '[...histórico do meio da conversa foi omitido para economizar contexto...]' }],
+    parts: [{ text: `[...histórico do meio da conversa foi omitido para economizar contexto...]${resumo ? `\n${resumo}` : ''}` }],
   };
   return [...inicio, aviso, ...convo.slice(corte)];
 }
