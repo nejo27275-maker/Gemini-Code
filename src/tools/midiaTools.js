@@ -25,7 +25,7 @@ const declarations = [
   {
     name: 'camera',
     description:
-      'Tira uma foto com a câmera do celular (Termux:API) ou a webcam do PC e responde a pergunta sobre ela (ex.: "o ' +
+      'Tira uma foto com a câmera nativa Camera2 do APK Gemini Code no Termux (se instalado; caso contrário usa Termux:API) ou a webcam do PC e responde a pergunta sobre ela (ex.: "o ' +
       'que tem na geladeira?", "leia o rótulo"). O usuário confirma toda vez. A foto só fica salva com guardar=true.',
     parameters: {
       type: 'object',
