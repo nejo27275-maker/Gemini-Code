@@ -44,6 +44,12 @@ test('Camera2 nativa exige permissão, não abre câmera externa e não pede int
   assert.match(java, /postDelayed\(/);
   assert.match(java, /runOnUiThread\(\(\) -> \{ if \(video != null\)/);
   assert.doesNotMatch(java, /ACTION_IMAGE_CAPTURE|ACTION_VIDEO_CAPTURE|FaceDetector|recognizeFace/i);
+  const service = fs.readFileSync(path.join(source, 'CameraMonitorService.java'), 'utf8');
+  assert.match(service, /MAX_RECONEXOES = 5/);
+  assert.match(service, /agendarReconexao\(\)/);
+  assert.match(service, /handler\.postDelayed\(this::abrirCamera/);
+  assert.match(service, /liberarRecursosCamera\(\)/);
+  assert.match(service, /removeCallbacksAndMessages\(null\)/);
 });
 
 test('detector de movimento Java compara quadros e reseta sem reter imagens', { skip: !temJava }, () => {
