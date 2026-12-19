@@ -122,6 +122,17 @@ async function analisar(pergunta, { camera, cwd, manterFoto = false, descrever =
   }
 }
 
+/** Captura autorizada e executa detecção estruturada de pessoas/veículos/objetos sem identificar indivíduos. */
+async function detectar({ camera, cwd, manterFoto = false, detectarFn = (a, o) => require('./imagem').detectar(a, o), ...resto } = {}) {
+  const dir = manterFoto ? (cwd || process.cwd()) : fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-camera-detectar-'));
+  const arquivo = await foto({ camera, cwd: dir, ...resto });
+  try {
+    return { arquivo: manterFoto ? arquivo : null, ...(await detectarFn(arquivo)) };
+  } finally {
+    if (!manterFoto) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /**
  * Fração (0 a 1) da imagem que mudou entre duas fotos: as duas viram miniaturas cinzas de 160x120 e o
  * ImageMagick conta os pixels diferentes (com tolerância, para luz e ruído da câmera não contarem).
@@ -208,4 +219,4 @@ async function vigiar({
   return { fotos, deteccoes, pasta: dirVigia };
 }
 
-module.exports = { comoFotografar, ehTermuxAndroid, cameraFacingAndroid, capturarComCameraNativa, foto, analisar, diferenca, vigiar, parametrosVigia, DICA_SEM_CAMERA };
+module.exports = { comoFotografar, ehTermuxAndroid, cameraFacingAndroid, capturarComCameraNativa, foto, analisar, detectar, diferenca, vigiar, parametrosVigia, DICA_SEM_CAMERA };
