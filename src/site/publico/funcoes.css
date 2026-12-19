@@ -1,0 +1,23 @@
+/* Todas as funções (v0.104.0): categorias que abrem, subcategorias e as funções em cartões. O resto vem do dia.css. */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.explica { color: var(--texto-2); font-size: 14px; margin: 8px 0; }
+.busca input { width: 100%; border: 1px solid var(--borda); background: var(--superficie); border-radius: 12px; padding: 10px 14px; font-size: 15px; }
+.categorias { display: grid; gap: 12px; margin-top: 8px; }
+.categoria { background: var(--superficie); border: 1px solid var(--borda); border-radius: 16px; box-shadow: var(--sombra); overflow: hidden; }
+.categoria > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; font-weight: 650; font-size: 16px; }
+.categoria > summary::-webkit-details-marker { display: none; }
+.categoria > summary::after { content: ""; margin-left: auto; width: 9px; height: 9px; border-right: 2px solid var(--texto-2); border-bottom: 2px solid var(--texto-2); transform: rotate(45deg); transition: transform .15s; }
+.categoria[open] > summary::after { transform: rotate(-135deg); }
+.cat-icone { font-size: 22px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: var(--superficie-2); }
+.cat-conta { color: var(--texto-2); font-weight: 500; font-size: 13px; }
+.subcategoria { padding: 4px 16px 14px; }
+.subcategoria h2 { margin: 6px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-2); }
+.funcoes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.funcao { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie); color: inherit; text-decoration: none; height: 100%; }
+a.funcao:hover { border-color: var(--acento); background: var(--superficie-2); }
+.funcao strong { font-size: 14.5px; }
+.funcao small { color: var(--texto-2); font-size: 13px; line-height: 1.35; }
+.funcao.sem-acao { opacity: .75; border-style: dashed; }
+.funcao .so-app { color: var(--alerta); }
+.selo { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--superficie-2); color: var(--texto-2); }
+.linha-resumo { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }

@@ -14,6 +14,11 @@
 - **Criação no chat comum:** pedir um modelo 3D, uma música ou um vídeo na conversa (no PC ou no celular) liga a
   ferramenta certa (`model3d`, `musica`, `video`) só a partir daquele pedido (`ligarPeloPedido` em `src/tools/index.js`);
   o pedido comum continua leve. Aliados, perfis, rotinas e subagentes continuam com a lista deles.
+- **Todas as funções** (`/funcoes`, no app e na versão web): categorias (Conversar, Criar, Estudar, Treino e fé,
+  Organizar) que abrem em subcategorias (Criar › Design, Música, Modelo 3D...) e as funções em cartões, com busca. Cada
+  cartão abre a página certa já na aba ou na ferramenta (`/design?aba=caneta`, `/musica?aba=efeitos`) ou o chat com o
+  pedido escrito (`/chat#pedido=...`, nunca enviado sozinho). Na versão web, o que só roda com o gemini-code no
+  aparelho (Meu dia, automações, câmeras, plugins, 3D, música e vídeo pela conversa) aparece sem botão e com o motivo.
 - **Ferramentas:** `edit_file` e `edit_files` aceitam `old_string`/`new_string` (o nome de outras IAs) e dizem quando
   falta `old_text`.
 

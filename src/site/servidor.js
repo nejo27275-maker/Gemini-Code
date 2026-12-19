@@ -142,6 +142,11 @@ const ARQUIVOS = Object.freeze({
   '/cameras': ['cameras.html', HTML],
   '/cameras.js': ['cameras.js', JS],
   '/cameras.css': ['cameras.css', CSS],
+  // v0.104.0: todas as funções, em categorias e subcategorias (a mesma página na versão web)
+  '/funcoes': ['funcoes.html', HTML],
+  '/funcoes.js': ['funcoes.js', JS],
+  '/funcoes.css': ['funcoes.css', CSS],
+  '/funcoes-nucleo.js': ['funcoes-nucleo.js', JS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
 });
@@ -2855,7 +2860,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };
