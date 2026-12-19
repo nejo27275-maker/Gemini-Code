@@ -34,7 +34,7 @@ Exemplo de cadastro:
 {"acao":"cadastrar","id":"portao","url":"rtsp://192.168.1.50:554/stream1","zonas":[{"id":"entrada","poligono":[{"x":0,"y":0},{"x":500,"y":0},{"x":500,"y":1000},{"x":0,"y":1000}]}]}
 ```
 
-O histórico do agente fica em `~/.gemini-code/camera-events.json`. A captura RTSP exige FFmpeg instalado. A detecção em nuvem exige modelo multimodal, internet e cota. Para análise offline, configure `llamaCppMmprojPath` no config ou `LLAMA_MMPROJ_PATH` no ambiente e use um modelo GGUF compatível com visão; o Gemini Code passa a enviar os quadros ao llama.cpp local. Cada câmera ativa pode gerar chamadas à API; o padrão de 0,2 FPS reduz o consumo, mas não o elimina.
+Para usar a câmera Camera2 do Android e analisar a foto no agente: `gemini-code camera detectar`. Use `--offline` depois de configurar `llamaCppMmprojPath` com um projetor multimodal compatível; sem `--offline`, o modo automático usa a visão local se configurada e, caso contrário, a nuvem. O histórico do agente fica em `~/.gemini-code/camera-events.json`. A captura RTSP exige FFmpeg instalado. A detecção em nuvem exige modelo multimodal, internet e cota. Para análise offline, configure `llamaCppMmprojPath` no config ou `LLAMA_MMPROJ_PATH` no ambiente e use um modelo GGUF compatível com visão; o Gemini Code passa a enviar os quadros ao llama.cpp local. Cada câmera ativa pode gerar chamadas à API; o padrão de 0,2 FPS reduz o consumo, mas não o elimina.
 
 ## Limitações ainda abertas
 
