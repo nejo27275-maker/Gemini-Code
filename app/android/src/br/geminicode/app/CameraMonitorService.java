@@ -46,6 +46,9 @@ public final class CameraMonitorService extends Service {
     private ImageReader reader;
     private final FrameMotionDetector detector = new FrameMotionDetector();
     private long ultimoAlerta = 0L;
+    private int tentativasReconexao = 0;
+    private boolean cameraAbrindo = false;
+    private static final int MAX_RECONEXOES = 5;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -104,7 +107,8 @@ public final class CameraMonitorService extends Service {
     }
 
     private void abrirCamera() {
-        if (handler == null || camera != null) return;
+        if (handler == null || !ativo || camera != null || cameraAbrindo) return;
+        cameraAbrindo = true;
         try {
             CameraManager manager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
             String escolhido = null;
@@ -126,24 +130,52 @@ public final class CameraMonitorService extends Service {
             reader.setOnImageAvailableListener(this::analisarQuadro, handler);
             manager.openCamera(escolhido, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice aberta) {
+                    cameraAbrindo = false;
                     if (!ativo) { aberta.close(); return; }
                     camera = aberta;
+                    tentativasReconexao = 0;
                     criarSessao();
                 }
                 @Override public void onDisconnected(CameraDevice desconectada) {
                     desconectada.close();
-                    if (camera == desconectada) camera = null;
-                    stopSelf();
+                    if (camera == desconectada) {
+                        camera = null;
+                        cameraAbrindo = false;
+                        liberarRecursosCamera();
+                        agendarReconexao();
+                    }
                 }
                 @Override public void onError(CameraDevice comErro, int erro) {
                     comErro.close();
-                    if (camera == comErro) camera = null;
-                    stopSelf();
+                    if (camera == comErro || camera == null) {
+                        camera = null;
+                        cameraAbrindo = false;
+                        liberarRecursosCamera();
+                        agendarReconexao();
+                    }
                 }
             }, handler);
         } catch (Exception e) {
-            stopSelf();
+            cameraAbrindo = false;
+            liberarRecursosCamera();
+            agendarReconexao();
         }
+    }
+
+    private void agendarReconexao() {
+        if (!ativo || handler == null || tentativasReconexao >= MAX_RECONEXOES) {
+            if (ativo && tentativasReconexao >= MAX_RECONEXOES) stopSelf();
+            return;
+        }
+        tentativasReconexao++;
+        long atraso = Math.min(1000L * tentativasReconexao, 5000L);
+        handler.postDelayed(this::abrirCamera, atraso);
+    }
+
+    private void liberarRecursosCamera() {
+        if (session != null) { try { session.close(); } catch (Exception ignored) { } session = null; }
+        if (reader != null) { try { reader.close(); } catch (Exception ignored) { } reader = null; }
+        detector.reset();
     }
 
     private Size escolherTamanho(Size[] tamanhos) throws CameraAccessException {
@@ -174,16 +206,19 @@ public final class CameraMonitorService extends Service {
                             request.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
                             session.setRepeatingRequest(request.build(), null, handler);
                         } catch (CameraAccessException | IllegalStateException e) {
-                            stopSelf();
+                            liberarRecursosCamera();
+                            agendarReconexao();
                         }
                     }
                     @Override public void onConfigureFailed(CameraCaptureSession falhou) {
                         falhou.close();
-                        stopSelf();
+                        liberarRecursosCamera();
+                        agendarReconexao();
                     }
                 }, handler);
         } catch (CameraAccessException | IllegalStateException e) {
-            stopSelf();
+            liberarRecursosCamera();
+            agendarReconexao();
         }
     }
 
@@ -229,9 +264,10 @@ public final class CameraMonitorService extends Service {
 
     @Override public void onDestroy() {
         ativo = false;
-        if (session != null) { try { session.close(); } catch (Exception ignored) { } session = null; }
+        cameraAbrindo = false;
+        if (handler != null) handler.removeCallbacksAndMessages(null);
+        liberarRecursosCamera();
         if (camera != null) { try { camera.close(); } catch (Exception ignored) { } camera = null; }
-        if (reader != null) { try { reader.close(); } catch (Exception ignored) { } reader = null; }
         detector.reset();
         if (thread != null) { thread.quitSafely(); thread = null; handler = null; }
         stopForeground(true);
