@@ -62,6 +62,13 @@ test('na web: o que tem link aponta para uma página da versão web; o que só r
     const caminho = caminhoComHash.split('#')[0];
     const nome = caminho === '/' ? 'index.html' : `${caminho.slice(1)}.html`;
     assert.ok(web[nome], `${f.nome}: ${caminho} não existe na versão web`);
+    // a mesma página do app (o "/" da web é o chat, não a esfera)
+    const doApp = alvos('app').find((a) => a.f.nome === f.nome && a.f.endereco && !a.f.endereco.startsWith('/chat#'));
+    if (doApp && !caminho.startsWith('/web')) {
+      const caminhoApp = doApp.f.endereco.split('?aba=')[0];
+      const titulo = (h) => (/<title>([^<]*)<\/title>/.exec(h) || [])[1];
+      assert.equal(titulo(web[nome]), titulo(htmlDoSite(caminhoApp)), `${f.nome}: na web ${caminho} abre outra página que no app (${caminhoApp})`);
+    }
     if (aba) assert.match(web[nome], new RegExp(`(aria-controls="painel-${aba}"|data-aba="${aba}"|data-ferramenta="${aba}")`), `${f.nome}: sem a aba ${aba} na web`);
   }
   assert.ok(semLink >= 5, 'Meu dia, automações, câmeras, plugins, 3D...');

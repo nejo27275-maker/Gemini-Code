@@ -30,7 +30,7 @@
       sub: [
         { nome: 'Chat', funcoes: [
           pagina('Conversar', 'Perguntar, pedir código, mandar foto, áudio ou vídeo', '/chat'),
-          pagina('Modo voz', 'A esfera: conversar falando, sem as mãos', '/'),
+          pagina('Modo voz', 'A esfera: conversar falando, sem as mãos', '/', { caminhoWeb: '/voz' }),
         ] },
         { nome: 'Companheiro', funcoes: [
           pagina('Bichinho', 'O companheiro animado: dar comida, brincar e conversar', '/bichinho'),
@@ -147,7 +147,7 @@
         funcoes: s.funcoes.filter((f) => existeEm(f, v)).map((f) => {
           const out = { nome: f.nome, descricao: f.descricao };
           if (v === 'web' && f.web === false) out.motivo = f.motivo;
-          else out.endereco = endereco(f);
+          else out.endereco = endereco(f, v);
           return out;
         }),
       })).filter((s) => s.funcoes.length),
@@ -155,9 +155,11 @@
   }
 
   /** O endereço da ação: a página (com "?aba=") ou o chat com o pedido no fragmento (não vai para servidor nenhum). */
-  function endereco(f) {
+  function endereco(f, versao = 'app') {
     if (typeof f.pedido === 'string') return `/chat#pedido=${encodeURIComponent(f.pedido)}`;
-    return f.aba ? `${f.caminho}?aba=${f.aba}` : f.caminho;
+    // na web o "/" é o chat e a esfera mora no /voz
+    const caminho = versao === 'web' && f.caminhoWeb ? f.caminhoWeb : f.caminho;
+    return f.aba ? `${caminho}?aba=${f.aba}` : caminho;
   }
 
   /** O "?aba=" de um endereço, conferido (só letras minúsculas, números e hífen), ou ''. */
