@@ -117,7 +117,7 @@ async function consultarPerfisONVIF(endpoint, opcoes = {}) {
   const mediaEndpoint=enderecoLocal(media);
   if(!mediaEndpoint) throw new Error('A câmera não informou um endpoint Media ONVIF privado válido.');
   const profilesXml=await soap(mediaEndpoint,'http://www.onvif.org/ver10/media/wsdl/GetProfiles',
-    '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:trt="http://www.onvif.org/ver10/media/wsdl"><s:Body><trt:GetProfiles/></s:Body></s:Envelope>',opcoes);
+    '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:trt="http://www.onvif.org/ver10/media/wsdl"><s:Body><trt:GetProfiles/></s:Body></s:Envelope>',opcoesSoap);
   const profiles=[];
   const re=/<(?:[\w.-]+:)?Profiles\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?Profiles>/gi;
   let m;
@@ -126,7 +126,7 @@ async function consultarPerfisONVIF(endpoint, opcoes = {}) {
     if(!token) continue;
     const name=xmlTexto(m[2],'Name').slice(0,80);
     const uriXml=await soap(mediaEndpoint,'http://www.onvif.org/ver10/media/wsdl/GetStreamUri',
-      '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:trt="http://www.onvif.org/ver10/media/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema"><s:Body><trt:GetStreamUri><trt:StreamSetup><tt:Stream>RTP-Unicast</tt:Stream><tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></trt:StreamSetup><trt:ProfileToken>'+escaparXml(token[1])+'</trt:ProfileToken></trt:GetStreamUri></s:Body></s:Envelope>',opcoes);
+      '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:trt="http://www.onvif.org/ver10/media/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema"><s:Body><trt:GetStreamUri><trt:StreamSetup><tt:Stream>RTP-Unicast</tt:Stream><tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></trt:StreamSetup><trt:ProfileToken>'+escaparXml(token[1])+'</trt:ProfileToken></trt:GetStreamUri></s:Body></s:Envelope>',opcoesSoap);
     const raw=xmlTexto(uriXml,'Uri');
     let url=null,autenticacaoNecessaria=false;
     try{
