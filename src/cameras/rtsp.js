@@ -3,7 +3,6 @@
 // Captura RTSP de rede local via FFmpeg. Esta versão aceita streams sem autenticação.
 // Não registra a URL completa, não usa shell e limita memória/quadros pendentes.
 const { spawn } = require('node:child_process');
-const { validarFonteRTSP } = require('./runtime');
 
 function abrirFluxoRTSP({ fonte, aoQuadro, ffmpeg = 'ffmpeg', spawnFn = spawn, maxFrameBytes = 2 * 1024 * 1024, fps = 1 } = {}) {
   if (!fonte || typeof fonte.host !== 'string') throw new Error('Fonte RTSP não validada.');
@@ -14,7 +13,7 @@ function abrirFluxoRTSP({ fonte, aoQuadro, ffmpeg = 'ffmpeg', spawnFn = spawn, m
   const args = ['-nostdin','-hide_banner','-loglevel','error','-rtsp_transport','tcp','-i',url,'-an','-vf',`fps=${fps},scale=640:360:force_original_aspect_ratio=decrease`,'-f','image2pipe','-vcodec','mjpeg','pipe:1'];
   const child = spawnFn(ffmpeg, args, { shell: false, windowsHide: true, stdio: ['ignore','pipe','pipe'] });
   let acumulado = Buffer.alloc(0), ocupado = false, fechado = false, erro = null;
-  const avisar = (e) => { erro = String(e && e.message || e || 'falha RTSP').replace(/rtsp(s)?:\\/\\/[^\\s]+/gi, '[fonte RTSP]').slice(0,180); };
+  const avisar = (e) => { erro = String(e && e.message || e || 'falha RTSP').slice(0,180); };
   child.stderr?.on('data', () => {}); // stderr nunca é repassado: pode conter detalhes internos da fonte
   child.on('error', avisar);
   child.stdout.on('data', chunk => {
