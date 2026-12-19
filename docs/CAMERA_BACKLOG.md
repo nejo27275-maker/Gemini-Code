@@ -25,7 +25,7 @@ Atualizado em 2026-12-19. Este arquivo separa implementação no código de vali
 
 ## P1 — câmeras IP
 
-- [ ] RTSP como primeira etapa; ONVIF para descoberta/configuração depois.
+- [x] Captura RTSP/RTSPS contínua via FFmpeg para IPv4 privado sem autenticação, com parser JPEG limitado e processamento serial. [x] Cadastro/limite de fluxos e consentimento explícito. [ ] Cofre seguro para autenticação RTSP. [ ] ONVIF WS-Discovery.
 - [ ] Permitir apenas endereços de rede local autorizados; rejeitar hosts públicos e redirecionamentos inesperados.
 - [ ] Nunca gravar credenciais em logs, histórico, argumentos de processo ou saída de ferramenta.
 - [ ] Armazenar credenciais em cofre protegido e pedir consentimento para cada câmera.
@@ -35,7 +35,7 @@ Atualizado em 2026-12-19. Este arquivo separa implementação no código de vali
 ## P2 — várias fontes e processamento
 
 - [ ] Gerenciador de fontes com identificador, tipo, estado, última captura e erro resumido.
-- [ ] Limite configurável de streams e concorrência; fila limitada e política de descarte de quadros antigos.
+- [x] Limite configurável de streams (até 8) e processamento de quadro serial com descarte de quadros pendentes. [ ] Teste real com várias câmeras físicas.
 - [ ] Limites de memória, tamanho máximo de frame, frequência por câmera e cancelamento imediato.
 - [ ] Backpressure, métricas por stream e recuperação após falha sem travar o agente.
 - [ ] Testes simultâneos com múltiplos arquivos de vídeo de teste e depois múltiplas câmeras reais.
@@ -44,15 +44,15 @@ Atualizado em 2026-12-19. Este arquivo separa implementação no código de vali
 
 - [ ] Integrar modelo de detecção de objetos executável localmente, com versão/licença e hash do modelo documentados.
 - [ ] Detecção de pessoas/veículos/objetos sem identificar indivíduos.
-- [ ] Contagem por quadro/zona sem criar identificadores persistentes de pessoas.
+- [x] Contagem por quadro dentro de polígonos, sem identificadores persistentes. [ ] Contagem de cruzamento de linha/fluxo com validação em vídeo.
 - [ ] Comparação de cenas com calibração contra iluminação, sombras e ruído.
-- [ ] Ocultar regiões prováveis de placas antes de salvar/exportar; não ler caracteres, não armazenar placa e não rastrear veículos por placa.
+- [x] Filtro para desfocar uma região selecionada manualmente, sem OCR. [ ] Detecção automática de regiões prováveis e aplicação automática antes de salvar/exportar.
 - [ ] Testar precisão, falsos positivos/negativos, FPS e RAM em aparelhos suportados.
 
 ## P4 — eventos, histórico e alertas
 
-- [ ] Esquema de eventos com timestamp, câmera, tipo, confiança e referência opcional a arquivo.
-- [ ] Armazenamento local com retenção configurável e exclusão por câmera/período.
+- [x] Esquema local de eventos com timestamp, câmera, tipo, confiança e contagem. [ ] Referências a mídia e alertas integrados.
+- [x] Histórico local com retenção de 1–90 dias, limite máximo e exclusão total. [ ] Exclusão seletiva por câmera/período.
 - [ ] Alertas locais/notificações configuráveis com limites anti-spam.
 - [ ] Relatórios por período e exportação com regiões sensíveis ocultadas.
 - [ ] Painel para consultar e apagar eventos/gravações; trilha de auditoria sem credenciais.
