@@ -358,6 +358,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     private void capturarFoto() {
+        if (gravando) { mostrar("Pare a gravação antes de tirar uma foto."); return; }
         if (camera == null || sessao == null || leitorFoto == null) {
             mostrar("A câmera ainda não está pronta.");
             return;
