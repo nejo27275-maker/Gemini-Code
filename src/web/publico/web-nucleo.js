@@ -67,9 +67,10 @@
 
   const versaoDoModelo = (modelo) => { const m = /^gemini-(\d+(?:\.\d+)?)/.exec(String(modelo || '')); return m ? Number(m[1]) : 0; };
   /** O pensamento: no normal, o modelo decide (nada); no ultra, o máximo (Gemini 3+: nível alto; 2.5: o orçamento grande). */
-  function pensamentoPara(modelo, ultra) {
-    if (!ultra) return null;
+  function pensamentoPara(modelo, ultra, simples = false) {
     const v = versaoDoModelo(modelo);
+    // v0.104.0: a conversa simples pensa pouco (a resposta começa mais cedo); o resto, o modelo decide
+    if (!ultra) return simples ? (v >= 3 ? { thinkingLevel: 'low' } : v >= 2.5 ? { thinkingBudget: /-pro/.test(modelo) ? 128 : 0 } : null) : null;
     if (v >= 3) return { thinkingLevel: 'high' };
     if (v >= 2.5) return { thinkingBudget: /-pro/.test(modelo) ? 32768 : 24576 };
     return null;
@@ -724,11 +725,11 @@
    * `audios` (o mesmo, de áudio): os áudios da conversa que vão como som; `videos` (Map id -> { quadros: [{ t,
    * mimeType, data }], som: { mimeType, data } | null }): os vídeos que vão em quadros e som.
    */
-  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null } = {}) {
+  function montarPedido({ historico, sistema = '', ultra = false, simples = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null } = {}) {
     // v0.96.0: as ferramentas da IA (só o criar_imagem do chat); nunca junto do esquema JSON (o design)
     const declaradas = Array.isArray(ferramentas) && ferramentas.length && !esquema ? ferramentas : null;
     const gen = {};
-    const p = pensamentoPara(modelo, ultra);
+    const p = pensamentoPara(modelo, ultra, simples === true);
     if (p) gen.thinkingConfig = p;
     if (ultra) {
       const lim = Number(limites && Object.prototype.hasOwnProperty.call(limites, modelo) ? limites[modelo] : 0) || 0;

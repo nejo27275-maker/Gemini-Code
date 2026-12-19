@@ -4,6 +4,10 @@
   França?") vai com raciocínio baixo no 1º passo e começa a responder mais cedo; código, contas, explicações, planos e
   passos de ferramenta continuam com o modelo decidindo. Vale no Gemini 3, no 2.5 e no Hydrogen (que tenta `LOW` e cai
   na escada de sempre se recusar). Desliga com `gemini-code config set-pensamento-adaptativo off` (`src/economia.js`).
+- **Um pedido a menos:** a conversa simples não passa mais pelo "Melhorar o pedido" (era uma chamada inteira ao Gemini
+  antes da resposta); o "melhorar" espera no máximo 6 s (eram 15) e, passou disso, vai o pedido como foi escrito. A
+  regra da conversa simples é uma só (`conversaSimples` em `melhorar-nucleo.js`), no Node e na versão web, que agora
+  também pensa pouco nessas conversas.
 - **`gemini-code run` e `gemini-code ciencia` em streaming:** a resposta aparece enquanto chega (antes, só no fim).
 - **Contexto:** a poda do histórico (acima de 40 mensagens) deixa um resumo local do meio (pedidos, ferramentas,
   arquivos, última resposta) em vez de só um aviso; o prompt pede a resposta primeiro e código completo, sem "...".

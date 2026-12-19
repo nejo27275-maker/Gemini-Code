@@ -23,28 +23,7 @@ const semPensamento = new Set();
 // pensamento baixo (a resposta começa bem mais cedo); qualquer sinal de trabalho de verdade (código, conta, arquivo,
 // explicação, plano, texto longo) continua com o modelo decidindo, no máximo. Só no 1º passo do pedido: os passos de
 // ferramenta seguem o modo. Desliga com: gemini-code config set-pensamento-adaptativo off.
-const MAX_SIMPLES = 160;
-const PALAVRAS_DE_TRABALHO = [
-  'c[óo]dig', 'code', 'program', 'script', 'fun[çc][ãa]o', 'function', 'class', 'bug', 'erro', 'error', 'debug', 'corrig',
-  'consert', 'refator', 'implement', 'cri[ae]r?\\b', 'crie', 'fa[çz]a?\\b', 'escrev', 'ger[ae]', 'test', 'deploy', 'instal',
-  'arquiv', 'pasta', 'commit', 'git', 'npm', 'node', 'python', 'java', 'kotlin', 'sql', 'html', 'css', 'api', 'calcul',
-  'conta', 'resolv', 'equa[çc]', 'prov[ae]', 'demonstr', 'analis', 'compar', 'explic', 'ensin', 'passo a passo',
-  'por ?qu[eê]', 'como (funciona|fa[çz]o|fazer)', 'plano', 'tradu', 'resum', 'reda[çc]', 'texto', 'lista', 'tabela',
-  'rod[ae]r?\\b', 'execut', 'abr[aei]', 'leia', 'ler\\b', 'quiz', 'exerc', 'dever', 'prova', 'estud',
-];
-const SINAIS_DE_TRABALHO = new RegExp([
-  '`', '[{}<>;=]', '\\d\\s*[-+*/^%x×÷]\\s*\\d', // código ou conta
-  '[\\w-]+\\.(js|ts|py|kt|java|c|cpp|h|rs|go|rb|php|html|css|json|md|sh|sql|lua|ya?ml|txt|zip|apk)\\b', '/[\\w.-]+/', // arquivo
-  `(^|[^\\p{L}])(${PALAVRAS_DE_TRABALHO.join('|')})`,
-].join('|'), 'iu');
-
-/** Um pedido curto e sem nenhum sinal de trabalho (código, conta, arquivo, explicação, plano...)? */
-function pedidoSimples(texto) {
-  if (typeof texto !== 'string') return false;
-  const t = texto.trim();
-  if (!t || t.length > MAX_SIMPLES || t.split('\n').length > 2) return false;
-  return !SINAIS_DE_TRABALHO.test(t);
-}
+const { conversaSimples: pedidoSimples, MAX_SIMPLES } = require('./site/publico/melhorar-nucleo');
 
 /** 'nivel' (Gemini 3 em diante: thinkingLevel), 'orcamento' (2.5: thinkingBudget) ou null (não mexe). */
 function familia(modelo) {

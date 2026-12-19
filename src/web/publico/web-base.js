@@ -202,8 +202,17 @@
   // ---------------------------------------------------------------------------
   // Um pedido ao Gemini (streaming), e o gerar: repete o erro passageiro e continua a resposta cortada
   // ---------------------------------------------------------------------------
+  // v0.104.0: a conversa curta e simples (melhorar-nucleo.js conversaSimples) vai com o pensamento baixo: a resposta
+  // começa mais cedo. Só quando a última fala é texto da pessoa (nada de foto, ferramenta, design ou Ultra).
+  function falaSimples(contents, { ultra, imagem, esquema }) {
+    if (ultra || imagem || esquema || !Array.isArray(contents) || !contents.length) return false;
+    const u = contents[contents.length - 1];
+    if (!u || u.role !== 'user' || !Array.isArray(u.parts) || !u.parts.length || !u.parts.every((p) => p && typeof p.text === 'string')) return false;
+    return Boolean(Mel && typeof Mel.conversaSimples === 'function' && Mel.conversaSimples(u.parts.map((p) => p.text).join('')));
+  }
+
   async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos }, aoTexto) {
-    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos });
+    const corpo = W.montarPedido({ historico: contents, sistema, ultra, simples: falaSimples(contents, { ultra, imagem, esquema }), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos });
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
@@ -405,7 +414,7 @@
   // demorou: vai como a pessoa escreveu. O que vai é o original + o melhorado (melhorar-nucleo.js: vale o original).
   // Quem chama decide se melhora (o ajuste, o botão ✨ do chat); aqui só se vale a pena (melhorar-nucleo.js).
   // ---------------------------------------------------------------------------
-  const PRAZO_MELHORAR_MS = 15000;
+  const PRAZO_MELHORAR_MS = 6000; // v0.104.0: era 15 s (melhorar nunca segura a resposta por muito tempo)
   async function melhorarPedido(texto, sinal) {
     if (!Mel.precisaMelhorar(texto)) return {};
     let escolhida;

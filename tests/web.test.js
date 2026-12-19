@@ -1504,3 +1504,17 @@ test('o service worker da versão web: guarda as páginas e os arquivos do site 
   assert.equal(semCopia.status, 503);
   assert.match(await semCopia.text(), /^Sem internet, e esta página ainda não ficou guardada neste aparelho/);
 });
+
+test('v0.104.0: na versão web, a conversa simples vai com pensamento baixo; o resto, o modelo decide; o Ultra pensa no máximo', () => {
+  const Wn = require('../src/web/publico/web-nucleo');
+  const historico = [{ role: 'user', parts: [{ text: 'oi' }] }];
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', simples: true }).generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-flash', simples: true }).generationConfig, { thinkingConfig: { thinkingBudget: 0 } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-pro', simples: true }).generationConfig, { thinkingConfig: { thinkingBudget: 128 } });
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash' }).generationConfig, undefined);
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', simples: 'sim' }).generationConfig, undefined, 'só true');
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', ultra: true, simples: true }).generationConfig.thinkingConfig.thinkingLevel, 'high');
+  const base = fs.readFileSync(path.join(__dirname, '..', 'src', 'web', 'publico', 'web-base.js'), 'utf8');
+  assert.match(base, /simples: falaSimples\(contents, \{ ultra, imagem, esquema \}\)/);
+  assert.match(base, /const PRAZO_MELHORAR_MS = 6000;/);
+});
