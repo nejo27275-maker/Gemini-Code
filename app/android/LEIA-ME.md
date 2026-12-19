@@ -12,8 +12,7 @@ Oito ícones abrem áreas do Gemini Code pelo Termux; o nono é a câmera nativa
 - **Gemini Meu dia:** a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google.
 - **Gemini Câmera:** abre a câmera traseira nativa do Android (Camera2), tira fotos e detecta mudanças de movimento localmente; não precisa do Termux:API para capturar.
 
-O gemini-code continua rodando no Termux; o app só abre. Ele não tem internet, não lê nada do aparelho e não guarda
-nada.
+As oito áreas do Gemini Code continuam rodando no Termux. O lançador não tem internet. A atividade Gemini Câmera usa Camera2 diretamente, somente após confirmação e permissão do Android; as fotos ficam no armazenamento específico do app.
 
 ## Como ter o APK
 
