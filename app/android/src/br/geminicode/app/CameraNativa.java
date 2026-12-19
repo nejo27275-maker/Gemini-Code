@@ -91,7 +91,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         if (nome == null || !nome.matches("gemini-code-[0-9-]+\\.jpg")) return;
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             getContentResolver().delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                MediaStore.Images.Media.DISPLAY_NAME + "=?", new String[] { nome });
+                MediaStore.Images.Media.DISPLAY_NAME + "=? AND " + MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?",
+                new String[] { nome, Environment.DIRECTORY_PICTURES + "/GeminiCode%" });
         }
     }
 
