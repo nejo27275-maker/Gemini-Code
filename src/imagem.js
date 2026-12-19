@@ -212,7 +212,22 @@ async function descrever(arquivo, pergunta, { cwd, signal, chatWithTools = (o) =
   return texto(resposta).trim() || '(o modelo não respondeu nada sobre a imagem)';
 }
 
+/** Detecção visual estruturada com o modelo multimodal configurado. */
+async function detectar(arquivo, { cwd, signal, chatWithTools = (o) => require('./provider').chatWithTools(o) } = {}) {
+  const entrada = path.resolve(cwd || process.cwd(), arquivo);
+  const foto = require('./imagens').lerImagem(entrada);
+  const { promptDeteccao, interpretarDeteccao } = require('./deteccaoVisual');
+  const r = await chatWithTools({
+    systemInstruction: 'Você é um detector visual conservador. Analise apenas o conteúdo visível da imagem. Não identifique indivíduos nem leia placas. Responda exclusivamente no JSON solicitado.',
+    history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: promptDeteccao() }] }],
+    tools: [],
+    ...(signal ? { signal } : {}),
+  });
+  const resposta = typeof r.text === 'function' ? r.text() : texto(r.text);
+  return interpretarDeteccao(resposta);
+}
+
 module.exports = {
   INSTRUCAO_MELHORAR, CODER, destinoNovo, acharMagick, argsMelhorar, rodar,
-  gerar, editar, aumentar, melhorar, melhorarLocal, descrever, PROPORCOES, proporcao, planejar, salvarDaIa,
+  gerar, editar, aumentar, melhorar, melhorarLocal, descrever, detectar, PROPORCOES, proporcao, planejar, salvarDaIa,
 };
