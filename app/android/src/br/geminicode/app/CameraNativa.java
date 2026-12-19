@@ -147,6 +147,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     }
 
     private void alternarCamera() {
+        if (cameraAbrindo) { mostrar("Aguarde a câmera terminar de abrir."); return; }
         if (gravando) { mostrar("Pare a gravação antes de trocar de câmera."); return; }
         cameraFacing = cameraFacing == CameraCharacteristics.LENS_FACING_BACK
             ? CameraCharacteristics.LENS_FACING_FRONT : CameraCharacteristics.LENS_FACING_BACK;
