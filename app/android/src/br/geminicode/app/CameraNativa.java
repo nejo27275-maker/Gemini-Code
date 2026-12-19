@@ -130,6 +130,9 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             if (!analisarMovimento) detectorMovimento.reset();
             atualizarTextoMovimento();
         });
+        Button alternar = new Button(this);
+        alternar.setText(cameraFacing == CameraCharacteristics.LENS_FACING_BACK ? "Usar frontal" : "Usar traseira");
+        alternar.setOnClickListener(v -> alternarCamera());
         Button fechar = new Button(this);
         fechar.setText("Fechar");
         fechar.setOnClickListener(v -> finish());
@@ -137,9 +140,19 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         botoes.addView(foto, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(video, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(movimento, new LinearLayout.LayoutParams(0, -2, 1));
+        botoes.addView(alternar, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(fechar, new LinearLayout.LayoutParams(0, -2, 1));
         raiz.addView(botoes);
         setContentView(raiz);
+    }
+
+    private void alternarCamera() {
+        if (gravando) { mostrar("Pare a gravação antes de trocar de câmera."); return; }
+        cameraFacing = cameraFacing == CameraCharacteristics.LENS_FACING_BACK
+            ? CameraCharacteristics.LENS_FACING_FRONT : CameraCharacteristics.LENS_FACING_BACK;
+        fecharCamera();
+        if (preview != null && preview.isAvailable()) abrirCamera();
+        mostrar(cameraFacing == CameraCharacteristics.LENS_FACING_BACK ? "Selecionada câmera traseira." : "Selecionada câmera frontal.");
     }
 
     private void atualizarTextoMovimento() {
