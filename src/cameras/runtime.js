@@ -18,7 +18,7 @@ function validarFonteRTSP(valor) {
   if (u.username || u.password) throw new Error('Não coloque credenciais na URL RTSP; fontes autenticadas aguardam integração com cofre seguro.');
   if (u.search || u.hash) throw new Error('Parâmetros e fragmentos na URL não são permitidos.');
   const ip = u.hostname.replace(/^\[|\]$/g, '');
-  if (net.isIP(ip) !== 4 || !ipv4Privado(ip) || ip === '127.0.0.1') {
+  if (net.isIP(ip) !== 4 || !ipv4Privado(ip) || ip.startsWith('127.')) {
     throw new Error('Por segurança, informe o IP IPv4 privado da câmera na rede local.');
   }
   if (!u.pathname || u.pathname === '/') throw new Error('Informe o caminho RTSP fornecido pela câmera.');
@@ -143,7 +143,7 @@ class GerenciadorCamera {
     if (!f) throw new Error('Câmera não cadastrada.');
     if (!consentimento) throw new Error('É necessário consentimento explícito para iniciar a câmera.');
     if (f.estado === 'ativa') return this.status(id);
-    if ([...this.fontes.values()].filter(x => x.estado === 'ativa').length >= this.maxStreams) throw new Error('Limite de câmeras simultâneas atingido.');
+    if ([...this.fontes.values()].filter(x => x.estado === 'ativa' || x.estado === 'iniciando').length >= this.maxStreams) throw new Error('Limite de câmeras simultâneas atingido.');
     if (typeof this.abrir !== 'function') throw new Error('Adaptador de captura RTSP ainda não está configurado.');
     f.estado = 'iniciando'; f.consentida = true;
     try { await this.abrir({ id, fonte: f.fonte }); f.estado = 'ativa'; f.ultimaFalha = null; }
