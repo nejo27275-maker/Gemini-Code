@@ -544,10 +544,23 @@ async function chatUmModelo(args, cfg) {
   const model = args.modelName || cfg.model;
   // O Hydrogen tenta o nível mais alto aceito quando o usuário deixa o pensamento automático ou pede alto.
   const modo = economia.MODOS_PENSAMENTO.includes(args.modoPensamento) ? args.modoPensamento : (cfg.pensamento || 'auto');
+  // v0.104.0: o "auto" adaptativo (src/economia.js): uma conversa curta e simples começa a responder bem mais cedo
+  const passo = Number(args.passo) || 0;
+  const adaptativo = cfg.pensamentoAdaptativo !== false;
+  const pedido = passo === 0 ? require('./provider').ultimoTextoDoUsuario(args.history) : '';
+  const simples = modo === 'auto' && adaptativo && passo === 0 && economia.pedidoSimples(pedido);
   if (MH.ehModeloHydrogen(model) && (modo === 'auto' || modo === 'alto')) {
+    if (simples && pensamentoHydrogen.get(model) !== null) {
+      try {
+        return await chatUmModeloCom({ ...args, pensamento: { thinkingLevel: 'LOW' } }, cfg);
+      } catch (err) {
+        // o Hydrogen não aceitou o nível baixo: segue a escada de sempre (sem anotar nada)
+        if ((args.signal && args.signal.aborted) || !recusouPensamentoHydrogen(err)) throw err;
+      }
+    }
     return chatHydrogenComPensamento(args, cfg, model);
   }
-  const pensamento = economia.configDoPensamento({ modelo: model, passo: Number(args.passo) || 0, modo });
+  const pensamento = economia.configDoPensamento({ modelo: model, passo, modo, pedido, adaptativo });
   try {
     return await chatUmModeloCom({ ...args, pensamento }, cfg);
   } catch (err) {

@@ -171,6 +171,13 @@ function aplicar(sub, args, saveConfig) {
     return a[0] === 'on' ? 'Gravar fora da pasta do projeto volta a pedir confirmação.' : 'ATENÇÃO: o agente agora grava em qualquer lugar sem perguntar (inclusive ~/.bashrc).';
   }
   // v0.59.0: quanto o modelo pensa (src/economia.js) — o pensamento é cobrado como saída, a parte mais cara
+  // v0.104.0: o "auto" adaptativo (pensamento baixo só nas conversas curtas e simples: a resposta começa mais cedo)
+  if (sub === 'set-pensamento-adaptativo') {
+    const v = String(a[0] || '').toLowerCase();
+    if (!['on', 'off'].includes(v)) return 'Uso: gemini-code config set-pensamento-adaptativo on|off   (on, o padrão: "oi", "valeu" e perguntas curtas sem código respondem mais rápido; off: o modelo sempre decide)';
+    saveConfig({ pensamentoAdaptativo: v === 'on' });
+    return `Pensamento adaptativo: ${v === 'on' ? 'ligado (conversas simples respondem mais rápido)' : 'desligado (o modelo sempre decide)'}.`;
+  }
   if (sub === 'set-pensamento') {
     const { MODOS_PENSAMENTO } = require('./economia');
     if (!MODOS_PENSAMENTO.includes(a[0])) return 'Uso: gemini-code config set-pensamento auto|economico|baixo|alto   (auto: o modelo decide, esforço máximo — o padrão; economico: pensa no 1º passo de cada pedido e pouco nos passos de ferramenta; baixo/alto: fixo)';

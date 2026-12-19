@@ -1379,13 +1379,16 @@ async function main() {
           checkpoint = checkpoints.createCheckpoint({ root: process.cwd(), reason: 'before-agent-run', label: `Antes de gemini-code run (${profile.name})` });
           console.log(chalk.dim(`Checkpoint preventivo criado: ${checkpoint.id} (${checkpoint.fileCount} arquivos).\n`));
         }
+        // v0.104.0: a resposta aparece enquanto o modelo escreve (antes, nada saía até o fim do pedido inteiro)
+        let transmitiu = false;
         const { text } = await runOnce(instruction, {
           allowedTools: profile.tools ? [...profile.tools] : undefined,
           extraSystemInstruction: profile.instructions,
           imagens,
           ...(parsed.ateTerminar ? { ateTerminar: true } : {}),
+          ...(parsed.json ? {} : { onText: (pedaco) => { transmitiu = true; process.stdout.write(paraTerminal(pedaco)); } }),
         });
-        if (!parsed.json) console.log(paraTerminal(text));
+        if (!parsed.json) console.log(transmitiu ? '' : paraTerminal(text));
         const report = artifacts.createArtifact({ title: instruction.slice(0, 120), type: profile.artifactType, status: 'concluido', summary: text.slice(0, 1000), content: text, cwd: process.cwd(), metadata: { profile: profile.name, allowedTools: profile.tools ? [...profile.tools] : 'session-default', checkpointId: checkpoint && checkpoint.id } });
         if (parsed.json) {
           const u = usage.estado();
@@ -2966,8 +2969,12 @@ async function main() {
         console.log('Uso: gemini-code ciencia "pergunta" (ex.: "quanto tempo passa em 1 segundo perto de um buraco negro?")');
         return;
       }
-      const { text } = await runOnce(pergunta, { extraSystemInstruction: INSTRUCAO_MODO_CIENCIA });
-      console.log(paraTerminal(text));
+      let transmitiu = false;
+      const { text } = await runOnce(pergunta, {
+        extraSystemInstruction: INSTRUCAO_MODO_CIENCIA,
+        onText: (pedaco) => { transmitiu = true; process.stdout.write(paraTerminal(pedaco)); },
+      });
+      console.log(transmitiu ? '' : paraTerminal(text));
       toolsIndex.stopMcp();
       return;
     }
