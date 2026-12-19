@@ -1879,6 +1879,27 @@ async function main() {
       return;
     }
 
+    case 'zap':
+    case 'whatsapp': {
+      // v0.104.0: o modo zap (src/zapCommands.js): a IA responde o seu WhatsApp por você, com as suas regras
+      if (rest[0] === 'conectar') {
+        try {
+          await require('../src/zapCommands').conectar(rest.slice(1), { saida: saidaDoSite(), runOnce });
+        } catch (err) {
+          console.error(chalk.red(`Erro: ${paraTerminal(err && err.message ? err.message : String(err))}`));
+          process.exitCode = 1;
+        }
+        toolsIndex.stopMcp();
+        require('../src/ui/prompt').closeShared();
+        return;
+      }
+      const r = await require('../src/zapCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      require('../src/ui/prompt').closeShared();
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
     case 'estudo':
     case 'estudar':
     case 'study': {

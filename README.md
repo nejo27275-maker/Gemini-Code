@@ -122,6 +122,43 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## Modo zap, todas as funções, respostas mais rápidas e o estudo do 6º ao 9º ano — v0.104.0
+
+**Modo zap: a IA responde o seu WhatsApp por você.**
+
+> ⚠️ **Atenção:** o modo zap usa a biblioteca [Baileys](https://github.com/WhiskeySockets/Baileys), que **não é
+> oficial** do WhatsApp. O WhatsApp pode **bloquear o número** que usa programa não oficial. Use por sua conta e, se
+> der, num número que você pode perder. A biblioteca não vem junto: só entra quando você roda `gemini-code zap instalar`
+> (ele pergunta antes, instala uma versão fixa e sem rodar scripts, em `~/.gemini-code/zap/lib`).
+
+```bash
+gemini-code zap instalar                         # a biblioteca do WhatsApp (pergunta antes)
+gemini-code zap ligar                            # as respostas automáticas (desligue com: zap desligar)
+gemini-code zap conectar --numero 5511912345678  # na 1ª vez mostra o código de pareamento; fica rodando (Ctrl+C para)
+```
+
+No celular: WhatsApp › Aparelhos conectados › Conectar um aparelho › **Conectar com número de telefone**, e digite o
+código. A sessão fica em `~/.gemini-code/zap/sessao` (a IA nem lê nem grava ali). As regras:
+
+- **Quem recebe:** `zap modo todos` (o padrão, menos os bloqueados) ou `zap modo so-permitidos`; `zap permitir NUMERO`,
+  `zap bloquear NUMERO`, `zap tirar NUMERO`. **Grupos** ficam de fora (`zap grupos on` liga) e status nunca.
+- **Você respondeu, a IA para:** quando você mesmo manda mensagem numa conversa, a IA fica quieta ali por 30 minutos
+  (`zap pausa MINUTOS`).
+- **Aviso:** cada resposta começa com "🤖 Resposta automática:" (`zap aviso off` tira; `zap aviso on "texto"` troca).
+- **Limite:** no máximo 6 respostas por minuto e 2 por contato (`zap limite N`), para um robô do outro lado não virar laço.
+- **Histórico:** `zap historico` mostra o que foi enviado; `zap status` mostra tudo; `zap sair` desconecta e apaga a sessão.
+- **Criar pelo WhatsApp:** quem conversa pode pedir uma imagem, uma música ou um modelo 3D, e o arquivo vai junto da
+  resposta (`zap ferramentas off` deixa só texto). Imagem com IA gasta a cota da sua chave e só sai sem confirmação
+  com `gemini-code config set-confirmar-midia off`. Os arquivos ficam em `zap-arquivos/` na pasta onde você conectou.
+- **Segurança:** quem escreve é tratado como estranho. A IA do zap tem um prompt próprio (sem o seu conhecimento
+  pessoal, sem o projeto, sem o cofre), só as ferramentas de criação (nunca arquivos, comandos, navegador ou aparelho),
+  não promete nada em seu nome e avisa quando alguém pede código ou PIX com pressa.
+
+**Todas as funções** (`/funcoes`, no app e na versão web): categorias que abrem em subcategorias (Criar › Design ›
+Caneta), com busca; cada cartão abre a função de verdade. **Respostas mais rápidas:** conversa curta e simples vai com
+raciocínio baixo (`config set-pensamento-adaptativo off` desliga). **Estudo:** níveis do 6º ao 9º ano com os assuntos
+da BNCC (`gemini-code estudo topicos 7`).
+
 ## Áudios e vídeos no chat do navegador — v0.102.0
 
 No site da Vercel (ou em `gemini-code webapp`), sem Termux:

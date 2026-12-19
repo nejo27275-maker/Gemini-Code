@@ -89,6 +89,11 @@ const COFRE_DIR = path.join(HOME_DIR, 'segredos');
 // histórico de eventos (o que a IA viu, com a hora). Protegida (um cadastro plantado mandaria a captura para outra
 // câmera ou outro segredo) e secreta (o histórico conta quem passou e quando).
 const CAMERAS_DIR = path.join(HOME_DIR, 'cameras');
+// v0.104.0: o modo zap (src/zap): a sessão do WhatsApp (as chaves do aparelho conectado), as regras (quem recebe
+// resposta), o histórico do que foi enviado e a biblioteca Baileys instalada. Protegida (regras plantadas mandariam
+// respostas para qualquer um; uma biblioteca plantada rodaria no próximo "zap conectar") e secreta (a sessão é a
+// conta do WhatsApp; o histórico, conversas de outras pessoas).
+const ZAP_DIR = path.join(HOME_DIR, 'zap');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -137,7 +142,7 @@ const PROTECTED_PATHS = Object.freeze([
 // v0.62.0: + a Bíblia inteira (os textos e o pessoal).
 // v0.63.0: + as automações. v0.65.0: + as conversas do site. v0.66.0: + o registro do modo treino.
 // v0.68.0: + a conta Google. v0.75.0: + o cofre de segredos.
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR]);
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR]);
 
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
@@ -145,7 +150,7 @@ const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENT
 // v0.60.0: + a quarentena (o conteúdo de um arquivo isolado não vai para o modelo).
 // v0.62.0: + o pessoal da Bíblia (o plano de leitura e os favoritos). v0.65.0: + as conversas. v0.66.0: + os treinos.
 // v0.68.0: + a conta Google (a chave secreta do cliente e os tokens). v0.75.0: + o cofre de segredos.
-const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR]);
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
@@ -469,6 +474,7 @@ module.exports = {
   GOOGLE_DIR,
   COFRE_DIR,
   CAMERAS_DIR,
+  ZAP_DIR,
   GOOGLE_PATH,
   PROTECTED_PATHS,
   PROTECTED_DIRS,

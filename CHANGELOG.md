@@ -19,6 +19,13 @@
   cartão abre a página certa já na aba ou na ferramenta (`/design?aba=caneta`, `/musica?aba=efeitos`) ou o chat com o
   pedido escrito (`/chat#pedido=...`, nunca enviado sozinho). Na versão web, o que só roda com o gemini-code no
   aparelho (Meu dia, automações, câmeras, plugins, 3D, música e vídeo pela conversa) aparece sem botão e com o motivo.
+- **Modo zap** (`gemini-code zap`, `src/zap/`): a IA responde o WhatsApp da pessoa pela biblioteca Baileys (não
+  oficial: o WhatsApp pode bloquear o número; instalada só com `zap instalar`, versão fixa, sem scripts, em
+  `~/.gemini-code/zap/lib`). Pareamento por código, sessão em `ZAP_DIR` (protegida e secreta), liga/desliga na hora,
+  todos ou só permitidos, bloqueados, grupos desligados por padrão, pausa de 30 min quando a pessoa responde, aviso
+  "🤖 Resposta automática:" ligado por padrão, limite de 6 por minuto e 2 por contato, histórico do que foi enviado e
+  as ferramentas de criação (imagem, música, 3D) com o arquivo mandado junto. A IA do zap tem prompt próprio e só
+  essas ferramentas: quem escreve é tratado como estranho.
 - **Ferramentas:** `edit_file` e `edit_files` aceitam `old_string`/`new_string` (o nome de outras IAs) e dizem quando
   falta `old_text`.
 
