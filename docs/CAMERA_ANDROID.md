@@ -33,3 +33,6 @@ Câmeras IP (RTSP/ONVIF); múltiplas fontes simultâneas; detecção semântica 
 - Adicionado teste Java puro do detector de movimento, executado automaticamente quando `javac` e `java` estão disponíveis.
 - Não foi executado nesta sessão: build completo do APK, workflow Actions, emulador Android, captura física, teste de rotação/compatibilidade de sensores, RAM/CPU ou estabilidade térmica.
 - O conector GitHub não fornece Android SDK, emulador ou acesso à câmera do aparelho. Portanto, o funcionamento físico ainda precisa ser comprovado no dispositivo.
+
+
+O backlog completo com critérios de aceite está em [CAMERA_BACKLOG.md](CAMERA_BACKLOG.md).
