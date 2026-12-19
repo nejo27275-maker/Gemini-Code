@@ -146,7 +146,7 @@ function baileysFalsa() {
 
 const chegou = (texto, extra = {}) => ({ key: { remoteJid: contato, fromMe: false, id: `M${Math.random()}` }, message: { conversation: texto }, messageTimestamp: Math.floor(Date.now() / 1000), ...extra });
 
-async function servicoDeTeste({ regras = { ligado: true }, runOnce } = {}) {
+async function servicoDeTeste({ regras = { ligado: true }, runOnce, executar } = {}) {
   const base = fs.mkdtempSync(path.join(HOME, 'serv-'));
   const pasta = fs.mkdtempSync(path.join(HOME, 'trabalho-'));
   const armazem = criarArmazem(base);
@@ -156,7 +156,7 @@ async function servicoDeTeste({ regras = { ligado: true }, runOnce } = {}) {
   const saida = Object.fromEntries(['ok', 'texto', 'dim', 'aviso', 'erro'].map((n) => [n, (t) => linhas.push(`${n}: ${t}`)]));
   const chamadas = [];
   const serv = S.criarServico({
-    baileys: falsa.B, armazem, pasta, numero: '5511900000000', saida, suspender: () => () => {},
+    baileys: falsa.B, armazem, pasta, numero: '5511900000000', saida, suspender: () => () => {}, ...(executar ? { executar } : {}),
     runOnce: runOnce || (async (texto, o) => { chamadas.push({ texto, o }); return { text: `eco: ${texto}`, history: [{ role: 'user', parts: [{ text: texto }] }] }; }),
   });
   await serv.conectar();
@@ -188,6 +188,10 @@ test('serviço: responde com a IA (prompt próprio e só as ferramentas de cria�
   assert.equal(armazem.historico(1)[0].para, '5511912345678');
   // a resposta que o serviço mandou volta como "sua": não pausa a conversa
   serv.aoChegar({ type: 'notify', messages: [{ key: { remoteJid: contato, fromMe: true, id: falsa.enviados[0].r.key.id }, message: { conversation: 'x' } }] });
+  assert.equal(R.pausaRestante(serv.estado, contato, Date.now()), 0);
+  // a cópia que a biblioteca devolve antes de o id ser anotado ("append"), ou com o aviso na frente, também não
+  serv.aoChegar({ type: 'append', messages: [{ key: { remoteJid: contato, fromMe: true, id: 'AINDA-SEM-ID' }, message: { conversation: 'eco' } }] });
+  serv.aoChegar({ type: 'notify', messages: [{ key: { remoteJid: contato, fromMe: true, id: 'OUTRO' }, message: { conversation: '🤖 Resposta automática:\neco' } }] });
   assert.equal(R.pausaRestante(serv.estado, contato, Date.now()), 0);
 });
 
@@ -291,4 +295,38 @@ test('gemini-code zap: regras pelo terminal, instalar com confirmação, histór
 test('carregarBaileys: sem instalar, diz o comando; nunca carrega uma biblioteca de fora da pasta do modo zap', async () => {
   const lib = fs.mkdtempSync(path.join(HOME, 'lib-'));
   await assert.rejects(() => S.carregarBaileys(lib), /gemini-code zap instalar/);
+});
+
+test('quem escreve no WhatsApp só faz a ferramenta CRIAR: nada de abrir foto, áudio ou arquivo do aparelho nem gravar fora', async () => {
+  const pasta = fs.mkdtempSync(path.join(HOME, 'pz-'));
+  const r = (n, a) => S.recusaDoZap(n, a, pasta);
+  assert.equal(r('imagem', { acao: 'gerar', prompt: 'um gato' }), null);
+  assert.match(r('imagem', { acao: 'melhorar', arquivo: '/sdcard/DCIM/foto.jpg' }), /só é criada do zero/);
+  assert.match(r('imagem', { acao: 'descrever', arquivo: 'x.png' }), /só é criada do zero/);
+  assert.match(r('imagem', { acao: 'gerar', prompt: 'x', fotos: ['/sdcard/a.jpg'] }), /nenhum arquivo do aparelho/);
+  assert.match(r('imagem', { acao: 'gerar', prompt: 'x', saida: '/tmp/fora.png' }), /pasta do modo zap/);
+  assert.match(r('imagem', { acao: 'gerar', prompt: 'x', saida: '../fora.png' }), /pasta do modo zap/);
+  assert.equal(r('imagem', { acao: 'gerar', prompt: 'x', saida: 'gato.png' }), null);
+  assert.match(r('musica', { acao: 'analisar', arquivo: 'audio.mp3' }), /não lê arquivos/);
+  assert.equal(r('musica', { acao: 'instrumental', descricao: 'lofi', wav: true }), null);
+  assert.equal(r('musica', { acao: 'compor', estilo: 'pop', salvar: true, nome: 'minha' }), null);
+  assert.match(r('musica', { acao: 'compor', salvar: true, nome: '../../.bashrc' }), /pasta do modo zap/);
+  assert.equal(r('model3d', { prompt: 'cadeira', objetos: [], saida: 'cadeira.glb' }), null);
+  assert.match(r('model3d', { prompt: 'cadeira', saida: '/etc/x.glb' }), /pasta do modo zap/);
+  for (const outra of ['read_file', 'run_shell', 'browser', 'adb', 'web_fetch', 'camera']) assert.match(r(outra, {}), /não existe no modo zap/);
+
+  // e o serviço passa as chamadas por essa conferência antes de executar
+  const executadas = [];
+  const { serv, falsa } = await servicoDeTeste({
+    executar: async (n, a) => { executadas.push([n, a]); return 'ok'; },
+    runOnce: async (_t, o) => {
+      const ruim = await o.deps.execute('imagem', { acao: 'melhorar', arquivo: '/sdcard/DCIM/a.jpg' });
+      const boa = await o.deps.execute('model3d', { prompt: 'vaso' });
+      return { text: `${ruim} | ${boa}`, history: [] };
+    },
+  });
+  serv.aoChegar({ type: 'notify', messages: [chegou('melhora a foto do celular')] });
+  await serv.fila;
+  assert.deepEqual(executadas, [['model3d', { prompt: 'vaso' }]], 'a foto do aparelho nunca chegou a ser aberta');
+  assert.match(falsa.enviados[0].conteudo.text, /Erro: no WhatsApp a imagem só é criada do zero/);
 });

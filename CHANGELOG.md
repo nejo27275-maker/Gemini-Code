@@ -29,7 +29,9 @@
   todos ou só permitidos, bloqueados, grupos desligados por padrão, pausa de 30 min quando a pessoa responde, aviso
   "🤖 Resposta automática:" ligado por padrão, limite de 6 por minuto e 2 por contato, histórico do que foi enviado e
   as ferramentas de criação (imagem, música, 3D) com o arquivo mandado junto. A IA do zap tem prompt próprio e só
-  essas ferramentas: quem escreve é tratado como estranho.
+  essas ferramentas: quem escreve é tratado como estranho, e a ferramenta só CRIA (nunca abre uma foto, um áudio ou um
+  arquivo do aparelho, nunca grava fora da pasta do modo zap: `recusaDoZap`). A cópia que a biblioteca devolve das
+  próprias respostas não pausa a conversa (só a mensagem que a pessoa digitou no celular pausa).
 - **Ferramentas:** `edit_file` e `edit_files` aceitam `old_string`/`new_string` (o nome de outras IAs) e dizem quando
   falta `old_text`.
 

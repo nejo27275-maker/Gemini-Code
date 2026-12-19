@@ -19,6 +19,7 @@ const R = require('./regras');
 const VERSAO_BAILEYS = '7.2.4';
 const FERRAMENTAS_CRIACAO = Object.freeze(['imagem', 'model3d', 'musica']);
 const MAX_HISTORICO_CONVERSA = 20;
+const MAX_CONVERSAS = 300;
 const MAX_ARQUIVOS_POR_RESPOSTA = 4;
 const MAX_BYTES_ARQUIVO = 16 * 1024 * 1024;
 const MAX_RECONEXOES = 5;
@@ -42,6 +43,29 @@ const SISTEMA = [
     + '"compor" com "salvar": true, ou "efeito" para um efeito sonoro) ou um modelo 3D (ferramenta model3d). Os arquivos '
     + 'que você criar são mandados para ela junto da sua resposta: só diga em uma frase o que fez.',
 ].join('\n');
+
+/**
+ * v0.104.0: quem escreve no WhatsApp é um estranho, então a ferramenta só CRIA: nada de abrir uma foto, um áudio ou um
+ * arquivo do aparelho (uma "foto melhorada" de ~/DCIM ou a "análise" de um áudio voltariam para ele) e nada de gravar
+ * fora da pasta de trabalho. @returns {string|null} o motivo da recusa, ou null
+ */
+function recusaDoZap(nome, args, pasta) {
+  if (!FERRAMENTAS_CRIACAO.includes(nome)) return 'essa ferramenta não existe no modo zap';
+  const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+  if (nome === 'imagem' && a.acao !== 'gerar') return 'no WhatsApp a imagem só é criada do zero (acao "gerar"); fotos do aparelho não são abertas';
+  if (nome === 'musica' && a.acao === 'analisar') return 'no WhatsApp a música não lê arquivos do aparelho';
+  for (const k of ['arquivo', 'fotos', 'imagens', 'wav', 'path', 'caminho']) {
+    if (a[k] !== undefined && a[k] !== null && a[k] !== '' && !(nome === 'musica' && k === 'wav' && typeof a[k] === 'boolean')) return 'no WhatsApp nenhum arquivo do aparelho é aberto';
+  }
+  const base = path.resolve(pasta);
+  for (const k of ['saida', 'output', 'previa', 'nome']) {
+    const v = a[k];
+    if (typeof v !== 'string' || !v) continue;
+    const alvo = path.resolve(base, v);
+    if (alvo !== base && !alvo.startsWith(base + path.sep)) return 'no WhatsApp os arquivos só são criados na pasta do modo zap';
+  }
+  return null;
+}
 
 const silencioso = () => {
   const l = { level: 'silent', trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
@@ -79,7 +103,7 @@ const numeroDeTimestamp = (t) => {
  * @param {object} [o.saida]    { ok, texto, dim, aviso, erro } (o terminal)
  * @param {Function} [o.agora]
  */
-function criarServico({ baileys, armazem, runOnce, pasta, numero = '', saida = {}, agora = () => Date.now(), midia = require('../midiaGerada'), suspender = () => require('../ui/prompt').suspenderPerguntas() }) {
+function criarServico({ baileys, armazem, runOnce, pasta, numero = '', saida = {}, agora = () => Date.now(), midia = require('../midiaGerada'), suspender = () => require('../ui/prompt').suspenderPerguntas(), executar = (...a) => require('../tools').execute(...a) }) {
   const B = baileys && (baileys.makeWASocket ? baileys : baileys.default && baileys.default.makeWASocket ? baileys.default : baileys);
   const makeWASocket = B.makeWASocket || B.default;
   const diz = (nivel, t) => { const f = saida[nivel] || saida.texto; if (typeof f === 'function') f(t); };
@@ -154,11 +178,21 @@ function criarServico({ baileys, armazem, runOnce, pasta, numero = '', saida = {
         allowedTools: cfg.ferramentas ? [...FERRAMENTAS_CRIACAO] : [],
         maxSteps: 8,
         logPrefix: '(zap) ',
-        deps: { buildSystemInstruction: () => SISTEMA },
+        deps: {
+          buildSystemInstruction: () => SISTEMA,
+          execute: async (nome, args, ...resto) => {
+            const recusa = recusaDoZap(nome, args, pasta);
+            if (recusa) return `Erro: ${recusa}.`;
+            return executar(nome, args, ...resto);
+          },
+        },
       });
       resposta = r && typeof r.text === 'string' ? r.text : '';
       historico = Array.isArray(r && r.history) ? r.history.slice(-MAX_HISTORICO_CONVERSA) : historico;
+      conversas.delete(jid);
       conversas.set(jid, historico);
+      // as conversas mais antigas saem da memória (muita gente escrevendo não faz o processo crescer sem parar)
+      while (conversas.size > MAX_CONVERSAS) conversas.delete(conversas.keys().next().value);
     } catch (e) {
       diz('erro', `(zap) a IA falhou para ${numeroDoContato || jid}: ${String(e && e.message ? e.message : e).slice(0, 200)}`);
       return;
@@ -193,7 +227,12 @@ function criarServico({ baileys, armazem, runOnce, pasta, numero = '', saida = {
       if (quando && quando < inicio - 60 * 1000) continue;
       if (key.fromMe) {
         if (key.id && enviados.has(key.id)) continue; // a que este serviço mandou
-        R.registrarMinha(estado, jid, agora(), armazem.lerRegras()); // a pessoa respondeu: pausa ali
+        // a cópia que a própria biblioteca devolve do que este serviço mandou vem como "append" (e pode chegar antes de
+        // o id ser anotado); a que você digitou no celular vem como "notify"
+        if (type !== 'notify') continue;
+        const cfg = armazem.lerRegras();
+        if (cfg.aviso && R.textoDaMensagem(m).startsWith(cfg.textoAviso)) continue; // tem o aviso: é resposta automática
+        R.registrarMinha(estado, jid, agora(), cfg); // a pessoa respondeu: pausa ali
         continue;
       }
       if (type !== 'notify') continue;
@@ -243,4 +282,4 @@ function criarServico({ baileys, armazem, runOnce, pasta, numero = '', saida = {
   return { conectar, parar, aoChegar, get respondidas() { return respondidas; }, get fila() { return fila; }, estado, SISTEMA };
 }
 
-module.exports = { criarServico, carregarBaileys, VERSAO_BAILEYS, FERRAMENTAS_CRIACAO, SISTEMA, MAX_ARQUIVOS_POR_RESPOSTA };
+module.exports = { criarServico, carregarBaileys, recusaDoZap, VERSAO_BAILEYS, FERRAMENTAS_CRIACAO, SISTEMA, MAX_ARQUIVOS_POR_RESPOSTA };
