@@ -168,6 +168,9 @@ Uso:
                                                 Protege branch inteiro em snapshot cifrado com GCCRYPT v2; sem RSA
   gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
                                                 Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
+  gemini-code diagnostico [--vezes N] [--sem-imagem] [--sem-cameras] [--json]
+  gemini-code vtuber [instalar|status|apagar]   Modo VTuber: a câmera segue o seu rosto e o boneco imita (v0.104.0)
+                                                Mede DE VERDADE: tempo da 1ª resposta e total, imagem, câmeras e modo zap; relatório sem a chave (v0.104.0)
   gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
   gemini-code solo on|off|status                code-ia sozinho, sem nenhuma outra IA por trás (Gemini/llama.cpp/Ollama bloqueados)
   gemini-code config set-key SUA_CHAVE       Salva a API key do Gemini
@@ -1379,13 +1382,16 @@ async function main() {
           checkpoint = checkpoints.createCheckpoint({ root: process.cwd(), reason: 'before-agent-run', label: `Antes de gemini-code run (${profile.name})` });
           console.log(chalk.dim(`Checkpoint preventivo criado: ${checkpoint.id} (${checkpoint.fileCount} arquivos).\n`));
         }
+        // v0.104.0: a resposta aparece enquanto o modelo escreve (antes, nada saía até o fim do pedido inteiro)
+        let transmitiu = false;
         const { text } = await runOnce(instruction, {
           allowedTools: profile.tools ? [...profile.tools] : undefined,
           extraSystemInstruction: profile.instructions,
           imagens,
           ...(parsed.ateTerminar ? { ateTerminar: true } : {}),
+          ...(parsed.json ? {} : { onText: (pedaco) => { transmitiu = true; process.stdout.write(paraTerminal(pedaco)); } }),
         });
-        if (!parsed.json) console.log(paraTerminal(text));
+        if (!parsed.json) console.log(transmitiu ? '' : paraTerminal(text));
         const report = artifacts.createArtifact({ title: instruction.slice(0, 120), type: profile.artifactType, status: 'concluido', summary: text.slice(0, 1000), content: text, cwd: process.cwd(), metadata: { profile: profile.name, allowedTools: profile.tools ? [...profile.tools] : 'session-default', checkpointId: checkpoint && checkpoint.id } });
         if (parsed.json) {
           const u = usage.estado();
@@ -1635,6 +1641,28 @@ async function main() {
       return;
     }
 
+    case 'vtuber': {
+      // v0.104.0: o modo VTuber — sem nada, abre a página; instalar/status/apagar cuidam do rastreador do rosto
+      if (rest[0] && !rest[0].startsWith('--')) {
+        const r = await require('../src/vtuberCommands').executar(rest);
+        imprimirLinhas(r.linhas);
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      let porta = 8765;
+      let semAbrir = false;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === '--sem-abrir') semAbrir = true;
+        else if (rest[i] === '--porta' && i + 1 < rest.length) porta = Number(rest[++i]);
+        else { console.error(chalk.red('Use: gemini-code vtuber [instalar|status|apagar] [--porta N] [--sem-abrir]')); process.exitCode = 1; return; }
+      }
+      if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      if (!require('../src/vtuber/instalar').instalado()) console.log(chalk.yellow('O rastreador do rosto ainda não está aqui: rode "gemini-code vtuber instalar" (sem ele, o boneco segue o dedo ou o mouse).'));
+      const r = await require('../src/siteComando').abrirSite({ pagina: '/vtuber', porta, abrir: !semAbrir, saida: saidaDoSite() });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
     case 'bichinho':
     case 'tuim':
     case 'companheiro': {
@@ -1872,6 +1900,27 @@ async function main() {
       }
       const r = await require('../src/musicaCommands').executar(rest);
       imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'zap':
+    case 'whatsapp': {
+      // v0.104.0: o modo zap (src/zapCommands.js): a IA responde o seu WhatsApp por você, com as suas regras
+      if (rest[0] === 'conectar') {
+        try {
+          await require('../src/zapCommands').conectar(rest.slice(1), { saida: saidaDoSite(), runOnce });
+        } catch (err) {
+          console.error(chalk.red(`Erro: ${paraTerminal(err && err.message ? err.message : String(err))}`));
+          process.exitCode = 1;
+        }
+        toolsIndex.stopMcp();
+        require('../src/ui/prompt').closeShared();
+        return;
+      }
+      const r = await require('../src/zapCommands').executar(rest);
+      imprimirLinhas(r.linhas);
+      require('../src/ui/prompt').closeShared();
       if (r.codigo) process.exitCode = r.codigo;
       return;
     }
@@ -2966,8 +3015,12 @@ async function main() {
         console.log('Uso: gemini-code ciencia "pergunta" (ex.: "quanto tempo passa em 1 segundo perto de um buraco negro?")');
         return;
       }
-      const { text } = await runOnce(pergunta, { extraSystemInstruction: INSTRUCAO_MODO_CIENCIA });
-      console.log(paraTerminal(text));
+      let transmitiu = false;
+      const { text } = await runOnce(pergunta, {
+        extraSystemInstruction: INSTRUCAO_MODO_CIENCIA,
+        onText: (pedaco) => { transmitiu = true; process.stdout.write(paraTerminal(pedaco)); },
+      });
+      console.log(transmitiu ? '' : paraTerminal(text));
       toolsIndex.stopMcp();
       return;
     }
@@ -3148,6 +3201,40 @@ async function main() {
         sandbox: await (async () => { const sb = require('../src/sandbox'); const i = await sb.verificar(); return { modo: sb.modoDe(cfg), funciona: i.ok, ...(i.ok ? { bwrap: i.arquivo } : { motivo: i.motivo }), rede: cfg.shellSandboxRede === true, confirmarForaDoProjeto: cfg.confirmarForaDoProjeto !== false }; })(),
         note: 'A presença de um executável só indica disponibilidade local; não comprova login, acesso à nuvem ou que a ferramenta funcione corretamente.' };
       console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+
+    case 'diagnostico':
+    case 'diagnóstico': {
+      // v0.104.0: o autoteste de verdade (src/diagnostico.js): velocidade, imagem, câmeras e modo zap, com relatório
+      if (bloquearSeConvidado('o diagnóstico (usa a chave do dono)')) return;
+      const D = require('../src/diagnostico');
+      const opcoes = { vezes: 1, imagem: true, cameras: true };
+      let json = false;
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === '--vezes' && i + 1 < rest.length) opcoes.vezes = Number(rest[++i]);
+        else if (a === '--sem-imagem') opcoes.imagem = false;
+        else if (a === '--sem-cameras') opcoes.cameras = false;
+        else if (a === '--json') json = true;
+        else {
+          console.log('Uso: gemini-code diagnostico [--vezes N] [--sem-imagem] [--sem-cameras] [--json]');
+          console.log('  Mede de verdade, com a sua chave: o tempo até a primeira resposta e o total (conversa simples, pergunta');
+          console.log('  de fato e código), uma imagem para o Gemini, um quadro de cada câmera cadastrada e o estado do modo zap.');
+          console.log(`  --vezes N  repete cada pergunta N vezes (até ${D.MAX_VEZES}) e mostra a mediana (gasta mais da cota)`);
+          console.log('  O relatório fica em ~/.gemini-code/diagnosticos, sem a chave, sem senha e sem o texto das respostas.');
+          process.exitCode = a === '--ajuda' || a === '-h' || a === '--help' ? 0 : 1;
+          return;
+        }
+      }
+      if (!json) console.log(chalk.bold('Diagnóstico do Gemini Code: faz perguntas de verdade ao Gemini (gasta um pouco da cota)…\n'));
+      const res = await D.diagnosticar(opcoes, { aoTestar: (r) => { if (!json) console.log(D.formatar(r)); } });
+      const cfgAtual = loadConfig();
+      const arquivos = D.salvar(res, { pasta: D.padroes().pasta(), chave: cfgAtual.apiKey || '' });
+      if (json) { console.log(JSON.stringify({ ...res, arquivos }, null, 2)); return; }
+      console.log(`\n${D.relatorioEmTexto(res).trim().split('\n').pop()}`);
+      console.log(chalk.dim(`Relatório: ${arquivos.txt}`));
+      if (res.itens.some((r) => r.estado === 'falhou')) process.exitCode = 1;
       return;
     }
 

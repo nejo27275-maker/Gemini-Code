@@ -90,12 +90,32 @@ const nomeSobDemanda = (nome) => SOB_DEMANDA.some((m) => m.declarations.some((d)
 // v0.87.0: e o "estudo" pela página do modo de estudo, pelo botão "Estudo" do chat e pelo /estudo do terminal (só
 // propõe cartões e quiz e monta o plano; não grava nada).
 // Só as desta lista (nunca câmera, saúde, redes, computador...) e nunca alargam a lista de ferramentas de um aliado.
-const LIGAVEIS_NA_SESSAO = Object.freeze(['video', 'design', 'xadrez', 'biblia', 'automacao', 'futebol', 'academia', 'musica', 'estudo']);
+// v0.104.0: e o "model3d" (só grava arquivos novos), quando a pessoa pede um modelo 3D na conversa (ligarPeloPedido).
+const LIGAVEIS_NA_SESSAO = Object.freeze(['video', 'design', 'xadrez', 'biblia', 'automacao', 'futebol', 'academia', 'musica', 'estudo', 'model3d']);
 const extrasDaSessao = new Set();
 function ligarNaSessao(nome) {
   if (!LIGAVEIS_NA_SESSAO.includes(nome)) return false;
   extrasDaSessao.add(nome);
   return true;
+}
+// v0.104.0: as ferramentas de criação na conversa comum, pelo que a pessoa pede ("faz um modelo 3D de uma cadeira",
+// "cria uma música", "edita este vídeo"): antes só existiam nas páginas delas (o estúdio de música) ou com
+// ferramentasExtras. Liga só a que o pedido cita, para o pedido de sempre continuar leve (e rápido); as que já
+// estão ligadas ficam até o fim do processo (o começo do pedido não muda: o cache do Gemini continua valendo).
+const PELO_PEDIDO = Object.freeze([
+  ['model3d', /(^|[^\p{L}\d])(3d|3-d|modelo tridimensional|objeto tridimensional|stl|glb|impress[ãa]o 3|impressora 3)([^\p{L}\d]|$)/iu],
+  ['musica', /(m[úu]sica|melodia|batida|\bbeats?\b|can[çc][ãa]o|efeito sonoro|trilha sonora|instrumental|\bjingle|\bmidi\b|acordes?\b)/iu],
+  ['video', /(v[íi]deos?\b|\bclipes?\b|\breels?\b|\bshorts\b)/iu],
+]);
+/** @returns {string[]} as ferramentas que este pedido ligou agora (as que já estavam ligadas não contam) */
+function ligarPeloPedido(texto) {
+  if (typeof texto !== 'string' || !texto) return [];
+  const t = texto.slice(0, 4000);
+  const ligadas = [];
+  for (const [nome, re] of PELO_PEDIDO) {
+    if (re.test(t) && !extrasDaSessao.has(nome) && ligarNaSessao(nome)) ligadas.push(nome);
+  }
+  return ligadas;
 }
 function extrasLigados() {
   let lista = [];
@@ -391,6 +411,6 @@ function nomesSobDemanda() {
 }
 
 module.exports = {
-  getAllDeclarations, execute, nomesNativos, nomesSobDemanda, normalizarArgs, ligarNaSessao, LIGAVEIS_NA_SESSAO, stopMcp: mcpClient.stopAll,
+  getAllDeclarations, execute, nomesNativos, nomesSobDemanda, normalizarArgs, ligarNaSessao, ligarPeloPedido, LIGAVEIS_NA_SESSAO, stopMcp: mcpClient.stopAll,
   notaDeChaves, notaDeFalta, esquecerChavesAvisadas: () => { chavesAvisadas.clear(); faltasAvisadas.clear(); },
 };

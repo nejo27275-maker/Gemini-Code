@@ -201,7 +201,7 @@ test('menos movimento (v0.81.0): com prefers-reduced-motion, nenhuma página do 
   await emular(A.TELAS.celular, 'light', { menosMovimento: true });
   await abrir(s.endereco('/'));
   const porta = s.servidor.address().port;
-  for (const [nome, url] of [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ...['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/biblia', '/web'].map((p) => [`versão web ${p}`, `http://127.0.0.1:${web.address().port}${p}`])]) {
+  for (const [nome, url] of [...A.PAGINAS.map((p) => [p, `http://127.0.0.1:${porta}${p}`]), ...['/', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/biblia', '/funcoes', '/web'].map((p) => [`versão web ${p}`, `http://127.0.0.1:${web.address().port}${p}`])]) {
     await abrir(url);
     const achados = await animacoes();
     assert.deepEqual(achados, [], `${nome}:\n  - ${achados.join('\n  - ')}`);

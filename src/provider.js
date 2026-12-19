@@ -125,9 +125,22 @@ async function chamar(escolha, args) {
   return r;
 }
 
+// v0.104.0: no modo híbrido, o modelo local desligado (o llama.cpp recusou a conexão) não é tentado de novo a cada
+// mensagem por alguns minutos: o pedido vai direto para a nuvem, sem o aviso repetido. Volta a tentar depois.
+const LOCAL_DESLIGADO_MS = 5 * 60 * 1000;
+let localDesligadoAte = 0;
+let avisouLocalDesligado = false;
+const localRecusou = (err) => Boolean(err && err.rede && /ECONNREFUSED|ENOENT|EHOSTUNREACH/.test(String(err.message)));
+function _esquecerLocal() { localDesligadoAte = 0; avisouLocalDesligado = false; }
+
 async function chatWithTools(args) {
   const cfg = loadConfig();
-  const escolha = escolher({ cfg, modelName: args.modelName, history: args.history });
+  let escolha = escolher({ cfg, modelName: args.modelName, history: args.history });
+  const hibridoSemForcar = (cfg.provider || 'hybrid') === 'hybrid' && !args.modelName && !solo.ativo(cfg);
+  if (hibridoSemForcar && escolha.provider === 'llamacpp' && Date.now() < localDesligadoAte) {
+    const n = nuvem(cfg);
+    if (n.temChave) escolha = { provider: n.provider, model: n.model, motivo: 'o modelo local está desligado: nuvem' };
+  }
   if (process.env.GEMINI_CODE_DEBUG_ROUTER) console.error(`[router] ${escolha.provider}:${escolha.model} (${escolha.motivo})`);
 
   let emitiu = false;
@@ -147,14 +160,27 @@ async function chatWithTools(args) {
     const outro = !LOCAIS.has(escolha.provider)
       ? { provider: 'llamacpp', model: cfg.llamaCppModel || 'local-model' }
       : n.temChave ? { provider: n.provider, model: n.model } : null;
-    if (!outro) throw err;
+    if (!outro) {
+      // sem chave e sem o modelo local: dizer também o caminho mais fácil (a chave grátis do Gemini)
+      if (escolha.provider === 'llamacpp' && localRecusou(err)) {
+        err.message += '\nOu use o Gemini: pegue uma chave grátis em https://aistudio.google.com/apikey e guarde com: gemini-code config set-key SUA_CHAVE';
+      }
+      throw err;
+    }
     // v0.84.0: o aviso vai para onde o modo contínuo avisa (a tela ou a página); sem quem mostre, o terminal
     // v0.100.0: as outras IAs vão sem nome de modelo (o provedor escolhe): "claude", não "claude:"
     const nomeDe = (e) => (e.model ? `${e.provider}:${e.model}` : e.provider);
-    const aviso = `${nomeDe(escolha)} indisponível (${String(err.message).split('\n')[0].slice(0, 200)}). Continuando com ${nomeDe(outro)}.`;
-    if (typeof args.onAviso === 'function') { try { args.onAviso(aviso); } catch { /* quem mostra não derruba a troca */ } } else console.error(`[router] ${aviso}`);
+    let aviso = `${nomeDe(escolha)} indisponível (${String(err.message).split('\n')[0].slice(0, 200)}). Continuando com ${nomeDe(outro)}.`;
+    if (escolha.provider === 'llamacpp' && localRecusou(err)) {
+      localDesligadoAte = Date.now() + LOCAL_DESLIGADO_MS;
+      aviso = avisouLocalDesligado ? '' : `O modelo local (llama.cpp) não está ligado; respondo pela nuvem (${nomeDe(outro)}). Para usar o local: gemini-code llamacpp start`;
+      avisouLocalDesligado = true;
+    }
+    if (aviso) {
+      if (typeof args.onAviso === 'function') { try { args.onAviso(aviso); } catch { /* quem mostra não derruba a troca */ } } else console.error(`[router] ${aviso}`);
+    }
     return chamar(outro, chamadaArgs);
   }
 }
 
-module.exports = { chatWithTools, escolher, pedidoPesado, ultimoTextoDoUsuario, erroRecuperavel, nuvem, iaDoNome };
+module.exports = { chatWithTools, escolher, pedidoPesado, ultimoTextoDoUsuario, erroRecuperavel, nuvem, iaDoNome, _esquecerLocal, LOCAL_DESLIGADO_MS };

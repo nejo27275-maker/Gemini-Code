@@ -1148,7 +1148,7 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['biblia.html', 'bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['biblia.html', 'bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), { 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
@@ -1196,7 +1196,7 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
   assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'musica', 'treino', 'voz', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'funcoes', 'musica', 'treino', 'voz', 'web', 'xadrez']);
   assert.equal(cabDe(paginas.source)['Content-Security-Policy'], wc.CSP_APP);
   assert.equal(cabDe(paginas.source)['Permissions-Policy'], wc.PERMISSOES);
   assert.equal(cabDe('/previa')['Content-Security-Policy'], wc.CSP_PREVIA);
@@ -1503,4 +1503,18 @@ test('o service worker da versão web: guarda as páginas e os arquivos do site 
   const semCopia = await pedido('/musica');
   assert.equal(semCopia.status, 503);
   assert.match(await semCopia.text(), /^Sem internet, e esta página ainda não ficou guardada neste aparelho/);
+});
+
+test('v0.104.0: na versão web, a conversa simples vai com pensamento baixo; o resto, o modelo decide; o Ultra pensa no máximo', () => {
+  const Wn = require('../src/web/publico/web-nucleo');
+  const historico = [{ role: 'user', parts: [{ text: 'oi' }] }];
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', simples: true }).generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-flash', simples: true }).generationConfig, { thinkingConfig: { thinkingBudget: 0 } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-pro', simples: true }).generationConfig, { thinkingConfig: { thinkingBudget: 128 } });
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash' }).generationConfig, undefined);
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', simples: 'sim' }).generationConfig, undefined, 'só true');
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', ultra: true, simples: true }).generationConfig.thinkingConfig.thinkingLevel, 'high');
+  const base = fs.readFileSync(path.join(__dirname, '..', 'src', 'web', 'publico', 'web-base.js'), 'utf8');
+  assert.match(base, /simples: falaSimples\(contents, \{ ultra, imagem, esquema \}\)/);
+  assert.match(base, /const PRAZO_MELHORAR_MS = 6000;/);
 });

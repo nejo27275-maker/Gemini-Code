@@ -336,3 +336,21 @@ test('package.json maior que o limite não é incorporado ao prompt', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('v0.104.0: o meio que a poda tira vira um resumo (pedidos, ferramentas, arquivos), e não só um aviso', () => {
+  const longa = [{ role: 'user', parts: [{ text: 'meu projeto se chama Foguete' }] }, { role: 'model', parts: [{ text: 'Legal!' }] }];
+  for (let i = 0; i < 12; i++) {
+    longa.push({ role: 'user', parts: [{ text: `pedido ${i}: arruma o arquivo f${i}.js` }] });
+    longa.push({ role: 'model', parts: [{ functionCall: { name: 'read_file', args: { path: `f${i}.js` }, id: `c${i}` } }] });
+    longa.push({ role: 'user', parts: [{ functionResponse: { name: 'read_file', id: `c${i}`, response: { result: 'x' } } }] });
+    longa.push({ role: 'model', parts: [{ text: `feito ${i}` }] });
+  }
+  const podada = podarHistorico(longa);
+  assert.ok(podada.length < longa.length);
+  const aviso = podada.find((m) => /omitido para economizar contexto/.test(m.parts[0].text || '')).parts[0].text;
+  assert.match(aviso, /Pedidos do usuário:/);
+  assert.match(aviso, /pedido 0: arruma o arquivo f0\.js/);
+  assert.match(aviso, /read_file×\d+/);
+  assert.match(aviso, /f0\.js/);
+  assert.doesNotMatch(aviso, /pedido 11/, 'o que ficou inteiro não entra no resumo');
+});

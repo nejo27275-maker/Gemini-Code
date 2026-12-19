@@ -142,6 +142,16 @@ const ARQUIVOS = Object.freeze({
   '/cameras': ['cameras.html', HTML],
   '/cameras.js': ['cameras.js', JS],
   '/cameras.css': ['cameras.css', CSS],
+  // v0.104.0: todas as funções, em categorias e subcategorias (a mesma página na versão web)
+  '/funcoes': ['funcoes.html', HTML],
+  '/funcoes.js': ['funcoes.js', JS],
+  '/funcoes.css': ['funcoes.css', CSS],
+  '/funcoes-nucleo.js': ['funcoes-nucleo.js', JS],
+  // v0.104.0: o modo VTuber (o rastreador do rosto vem de /vtuber/mp/, baixado com "gemini-code vtuber instalar")
+  '/vtuber': ['vtuber.html', HTML],
+  '/vtuber.js': ['vtuber.js', JS],
+  '/vtuber.css': ['vtuber.css', CSS],
+  '/vtuber-nucleo.js': ['vtuber-nucleo.js', JS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
 });
@@ -161,6 +171,9 @@ const CSP = [
   "font-src 'self' data:", "manifest-src 'self'", "worker-src 'self'",
   "media-src 'self' blob: mediastream:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
+// v0.104.0: a página do modo VTuber é a única que compila WebAssembly (o rastreador do rosto, servido daqui mesmo:
+// "wasm-unsafe-eval" libera só compilar .wasm, nunca eval de texto) e a única que pode pedir a câmera
+const CSP_VTUBER = CSP.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
 const MAX_CORPO = 64 * 1024;
 // v0.59.0: um design com as imagens e fontes dele (o limite do arquivo, src/design/arquivos.js) e a conversa da
 // página de design, que leva a imagem do quadro (até 4 MB de PNG)
@@ -1043,9 +1056,19 @@ function criarServidorSite({
         res.writeHead(200, { ...BASE, 'content-type': 'image/png', 'content-length': png.length });
         return res.end(req.method === 'HEAD' ? undefined : png);
       }
+      // v0.104.0: os arquivos do rastreador do modo VTuber, da lista fixa e da pasta do aparelho (lidos na hora)
+      if (caminho.startsWith('/vtuber/mp/')) {
+        const f = require('../vtuber/instalar').arquivoServido(caminho.slice('/vtuber/mp/'.length));
+        if (!f) return json(res, 404, { erro: 'o rastreador do modo VTuber não está instalado (gemini-code vtuber instalar)' });
+        res.writeHead(200, { ...BASE, 'content-type': f.tipo, 'content-length': f.tamanho, 'cache-control': 'private, max-age=86400' });
+        if (req.method === 'HEAD') return res.end();
+        return fs.createReadStream(f.caminho).on('error', () => res.destroy()).pipe(res);
+      }
       const a = ARQUIVOS[caminho];
       if (!a) return json(res, 404, { erro: 'não encontrado' });
-      res.writeHead(200, { ...BASE, 'content-type': a[1], 'content-length': conteudo[caminho].length });
+      const extra = caminho === '/vtuber'
+        ? { 'content-security-policy': CSP_VTUBER, 'permissions-policy': 'microphone=(), camera=(self), geolocation=(), payment=()' } : {};
+      res.writeHead(200, { ...BASE, ...extra, 'content-type': a[1], 'content-length': conteudo[caminho].length });
       return res.end(req.method === 'HEAD' ? undefined : conteudo[caminho]);
     }
     // OPTIONS (o "pedido de licença" do CORS) cai aqui: sem cabeçalhos de CORS, outro site nunca chama a API
@@ -2855,7 +2878,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes', '/vtuber'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };

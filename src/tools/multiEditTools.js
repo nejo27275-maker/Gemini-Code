@@ -64,6 +64,7 @@ const declarations = [
 // "path": aplicarEdicoes só transforma o conteúdo de um arquivo já escolhido.
 function validarTrecho(e) {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return 'cada edição precisa ser um objeto { path, old_text, new_text }.';
+  if (e.old_text === undefined) return 'falta "old_text" (o trecho exato a substituir).';
   if (typeof e.old_text !== 'string' || e.old_text === '') return 'old_text não pode ser vazio — informe o trecho exato a substituir.';
   if (typeof e.new_text !== 'string') return 'falta "new_text" (pode ser string vazia para apagar o trecho).';
   // "false" em string é truthy: aceitar seria trocar tudo quando o modelo quis o contrário.
@@ -152,7 +153,22 @@ const plural = (n) => (n === 1 ? '1 edição' : `${n} edições`);
  * O núcleo do edit_files e do edit_file. `unica`: mensagens do edit_file (sem "edição 1 de 1").
  * @returns {Promise<string>} o resultado para o modelo
  */
-async function editar(edits, { unica = false } = {}) {
+// v0.104.0: os nomes que outros agentes usam (old_string/new_string, oldText/newText) valem como old_text/new_text:
+// com outra IA (Claude, GPT) no lugar do Gemini, a edição falhava com "old_text não pode ser vazio".
+const SINONIMOS = Object.freeze([['old_text', ['old_string', 'oldText', 'old_str']], ['new_text', ['new_string', 'newText', 'new_str']]]);
+function comNomesCertos(e) {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return e;
+  let out = e;
+  for (const [certo, outros] of SINONIMOS) {
+    if (out[certo] !== undefined) continue;
+    const achado = outros.find((k) => Object.prototype.hasOwnProperty.call(out, k) && typeof out[k] === 'string');
+    if (achado) out = { ...out, [certo]: out[achado] };
+  }
+  return out;
+}
+
+async function editar(edicoes, { unica = false } = {}) {
+  const edits = Array.isArray(edicoes) ? edicoes.map(comNomesCertos) : edicoes;
   if (!Array.isArray(edits) || !edits.length) return 'Erro: edit_files precisa de "edits" (lista não vazia de { path, old_text, new_text }).';
   if (edits.length > MAX_EDICOES) return `Erro: edit_files aceita no máximo ${MAX_EDICOES} edições por chamada (recebeu ${edits.length}). Divida em mais chamadas. Nada foi gravado.`;
 

@@ -30,6 +30,78 @@
   const FAIXAS_FOCO = Object.freeze({ foco: [5, 90], pausa: [1, 30], longa: [5, 60], ciclos: [2, 8] });
   const SEMANA = Object.freeze(['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']);
 
+  // v0.104.0: o Fundamental 2 (6º ao 9º ano), ano a ano. O jeito de falar com quem tem 11 a 14 anos e, de cada ano,
+  // os assuntos que a BNCC pede em cada matéria: o tutor parte deles (e a pessoa vê a lista: "gemini-code estudo
+  // topicos 7"). Nunca a lista inteira de habilidades: só o que um aluno reconhece no caderno.
+  const COMO_F2 = 'Você fala com alguém de 11 a 14 anos: linguagem simples e respeitosa (sem infantilizar), exemplos do '
+    + 'cotidiano, de jogos, de esportes e de redes sociais, e sempre o porquê das regras (não só a regra). Comece '
+    + 'pelo exemplo e só depois dê o nome técnico. Em Matemática, mostre cada conta passo a passo e peça para a '
+    + 'pessoa fazer o próximo passo; em Português, use frases dela ou de músicas e notícias; em Ciências, História e '
+    + 'Geografia, ligue o assunto ao lugar onde ela vive. Desafios curtos valendo "pontos" ajudam a manter a vontade.';
+  const TOPICOS_F2 = Object.freeze({
+    6: Object.freeze({
+      'Matemática': ['números naturais e o sistema de numeração decimal', 'múltiplos, divisores e números primos', 'frações e porcentagem', 'números decimais e as quatro operações', 'ângulos, polígonos e plano cartesiano', 'perímetro, área e unidades de medida'],
+      'Português': ['substantivo, adjetivo, verbo e artigo', 'pontuação e acentuação', 'notícia, reportagem e carta do leitor', 'narrativa: personagem, tempo, espaço e narrador', 'variação linguística'],
+      'Ciências': ['células e níveis de organização dos seres vivos', 'misturas e separação de misturas', 'a Terra: camadas, rochas e fósseis', 'sistema nervoso e os sentidos', 'visão e lentes'],
+      'História': ['o tempo histórico e as fontes', 'a origem da humanidade', 'povos indígenas antes da chegada dos europeus', 'Egito, Mesopotâmia, Grécia e Roma', 'a Idade Média'],
+      'Geografia': ['orientação e coordenadas geográficas', 'mapas, escala e legenda', 'relevo, rios e clima', 'paisagem e lugar', 'campo e cidade'],
+      'Inglês': ['apresentar-se e falar da família', 'verb to be e pronomes', 'números, cores e horas', 'simple present', 'palavras parecidas com o português (cognatos)'],
+    }),
+    7: Object.freeze({
+      'Matemática': ['números inteiros (negativos)', 'frações e números racionais', 'equações do 1º grau', 'razão e proporção, regra de três', 'ângulos e triângulos', 'área de figuras planas e volume'],
+      'Português': ['sujeito e predicado', 'verbos: tempos e modos', 'conto, crônica e poema', 'textos de opinião', 'coesão: pronomes e conectivos'],
+      'Ciências': ['máquinas simples', 'calor, temperatura e condução', 'a atmosfera e o efeito estufa', 'ecossistemas brasileiros', 'vacinas e saúde coletiva'],
+      'História': ['Renascimento e Reforma', 'as Grandes Navegações', 'a colonização da América', 'a escravidão africana no Brasil', 'a sociedade do açúcar e do ouro'],
+      'Geografia': ['o território brasileiro e as regiões', 'a população brasileira', 'biomas do Brasil', 'industrialização e urbanização', 'agropecuária e uso da terra'],
+      'Inglês': ['simple past', 'rotina e hobbies', 'comparativos', 'ler textos curtos e achar a ideia principal', 'there is e there are'],
+    }),
+    8: Object.freeze({
+      'Matemática': ['potências e raízes', 'notação científica', 'expressões algébricas e produtos notáveis', 'sistemas de equações do 1º grau', 'porcentagem e juros simples', 'área do círculo e volume do cilindro', 'média, moda e mediana'],
+      'Português': ['vozes verbais (ativa e passiva)', 'orações coordenadas', 'artigo de opinião e argumentação', 'concordância verbal e nominal', 'reportagem e entrevista'],
+      'Ciências': ['energia elétrica e circuitos', 'consumo consciente de energia', 'sistema reprodutor e puberdade', 'métodos contraceptivos e ISTs (com cuidado e sem constranger)', 'clima e as estações do ano', 'fases da Lua e eclipses'],
+      'História': ['o Iluminismo', 'a Revolução Francesa e a Industrial', 'a independência das Américas', 'a Independência do Brasil', 'o Brasil Império e a abolição'],
+      'Geografia': ['a América: regionalização e países', 'a África', 'população mundial e migrações', 'globalização', 'blocos econômicos'],
+      'Inglês': ['futuro com will e going to', 'present perfect (introdução)', 'conectivos (and, but, because)', 'ler e escrever um e-mail', 'vocabulário de tecnologia'],
+    }),
+    9: Object.freeze({
+      'Matemática': ['números reais e irracionais', 'equações do 2º grau e a fórmula de Bhaskara', 'funções (introdução)', 'teorema de Pitágoras', 'semelhança de triângulos e teorema de Tales', 'razões trigonométricas no triângulo retângulo', 'probabilidade e estatística'],
+      'Português': ['orações subordinadas', 'regência e crase', 'dissertação argumentativa (base para o ENEM)', 'figuras de linguagem', 'interpretação de texto com gráficos e infográficos'],
+      'Ciências': ['átomo, tabela periódica e ligações químicas', 'reações químicas', 'genética: hereditariedade e as leis de Mendel', 'evolução dos seres vivos', 'ondas, som e luz', 'o Sistema Solar e o Universo'],
+      'História': ['a República Velha', 'as duas Guerras Mundiais', 'a Era Vargas', 'a Guerra Fria', 'a ditadura militar e a redemocratização do Brasil'],
+      'Geografia': ['o mundo globalizado', 'Europa, Ásia e Oceania', 'conflitos mundiais e refugiados', 'questões ambientais e mudanças climáticas', 'a geopolítica atual'],
+      'Inglês': ['condicionais (if)', 'phrasal verbs comuns', 'estratégias de leitura (skimming e scanning)', 'escrever um texto de opinião curto', 'inglês nas profissões e na internet'],
+    }),
+  });
+  const ANOS_F2 = Object.freeze([6, 7, 8, 9]);
+  const IDADES_F2 = Object.freeze({ 6: '11 e 12', 7: '12 e 13', 8: '13 e 14', 9: '14 e 15' });
+
+  function anosDoF2() {
+    const out = {};
+    for (const ano of ANOS_F2) {
+      const assuntos = Object.entries(TOPICOS_F2[ano]).map(([m, lista]) => `${m}: ${lista.join('; ')}`).join('. ');
+      out[`${ano}ano`] = Object.freeze({
+        rotulo: `Fundamental 2 — ${ano}º ano`,
+        como: `${COMO_F2.replace('11 a 14 anos', `uns ${IDADES_F2[ano]} anos, no ${ano}º ano`)} O que a BNCC pede no ${ano}º ano `
+          + `(parta daqui e não puxe assunto de anos à frente sem avisar): ${assuntos}.`,
+      });
+    }
+    return out;
+  }
+
+  /** Os assuntos de um ano do Fundamental 2 (6 a 9), por matéria; a matéria opcional filtra (sem acento, sem caixa). */
+  function topicosDoAno(ano, materia) {
+    const n = Number(ano);
+    if (!ANOS_F2.includes(n)) throw new Error('o ano do Fundamental 2 precisa ser 6, 7, 8 ou 9');
+    const tudo = TOPICOS_F2[n];
+    if (materia === undefined || materia === null || comoTexto(materia).trim() === '') {
+      return { ano: n, materias: Object.fromEntries(Object.entries(tudo).map(([m, l]) => [m, [...l]])) };
+    }
+    const chave = (t) => comoTexto(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const achada = Object.keys(tudo).find((m) => chave(m) === chave(materia) || chave(m).startsWith(chave(materia)));
+    if (!achada) throw new Error(`matéria desconhecida; as do ${n}º ano: ${Object.keys(tudo).join(', ')}`);
+    return { ano: n, materias: { [achada]: [...tudo[achada]] } };
+  }
+
   // os níveis: quem está estudando muda como o tutor fala (o "como" de cada um vai na instrução)
   const NIVEIS = Object.freeze({
     'anos-iniciais': Object.freeze({
@@ -40,9 +112,9 @@
     }),
     'anos-finais': Object.freeze({
       rotulo: 'Fundamental — anos finais (6º ao 9º ano)',
-      como: 'Você fala com alguém de 11 a 14 anos: linguagem simples, exemplos do cotidiano, de jogos e de esportes, e '
-        + 'sempre o porquê das regras (não só a regra).',
+      como: `${COMO_F2} Se não souber o ano (6º, 7º, 8º ou 9º), pergunte numa frase e ajuste ao que a BNCC pede nele.`,
     }),
+    ...anosDoF2(),
     medio: Object.freeze({
       rotulo: 'Ensino médio, ENEM e vestibular',
       como: 'Ensino médio: conceitos com precisão, ligação entre as matérias e, quando pedir prática, questões no '
@@ -66,6 +138,8 @@
     }),
   });
   const NIVEL_PADRAO = 'livre';
+  // os níveis de quem é menor de idade (a regra 10 da instrução do tutor: privacidade e proteção)
+  const MENORES = new Set(['anos-iniciais', 'anos-finais', ...ANOS_F2.map((a) => `${a}ano`)]);
   // onde a página guarda o estado no navegador (a mesma chave na página do modo de estudo e no "Guardar" do chat)
   const CHAVE_LOCAL = 'gemini-code-estudo';
   const MAX_GUARDADO = 8 * 1024 * 1024; // texto JSON lido do navegador (5000 cartões cabem com folga)
@@ -209,6 +283,13 @@
         + 'não escreva o trabalho inteiro para ela entregar como dela. Numa prova que está acontecendo agora, não dê as '
         + 'respostas (explique por quê, com carinho, e ofereça estudar depois).',
       '9. Respeite o ritmo: a cada 25 minutos mais ou menos, lembre de uma pausa curta (água, alongar).',
+      ...(MENORES.has(nivelValido(nivel)) ? [
+        '10. A pessoa é criança ou adolescente: nunca peça o nome completo, a escola, o endereço, o telefone, fotos ou '
+          + 'senhas, e se ela começar a contar, diga com carinho que não precisa. Se ela contar que sofre bullying, '
+          + 'violência ou que pensa em se machucar, acolha, diga que não é culpa dela e que é importante contar a um '
+          + 'adulto de confiança (família, professor); no Brasil, o Disque 100 (violência contra crianças) e o CVV, no '
+          + '188 (24 horas, grátis), ajudam. Nada de conteúdo impróprio para a idade.',
+      ] : []),
       'Com a ferramenta estudo (quando ela estiver disponível): "cartoes" cria cartões de revisão sobre o que foi '
         + 'estudado, "quiz" monta um quiz de múltipla escolha, "plano" monta o plano até a prova com as datas certas. A '
         + 'pessoa escolhe guardar na página do modo de estudo; você não precisa repetir o conteúdo deles na resposta.',
@@ -929,6 +1010,31 @@
     return out;
   }
 
+  /**
+   * v0.104.0: refazer só as que errou (ou pulou), sem IA: as mesmas perguntas com as alternativas em outra ordem (para
+   * não decorar a posição), a explicação junto. `itens` é o `r.itens` do corrigir. null quando não errou nenhuma.
+   */
+  function refazerErradas(quiz, itens, { sorte = aleatorio } = {}) {
+    const q = validarQuiz(quiz);
+    if (!Array.isArray(itens)) return null;
+    const erradas = q.perguntas.filter((_, i) => itens[i] && itens[i].ok === false);
+    if (!erradas.length) return null;
+    const perguntas = erradas.map((p) => {
+      const ordem = embaralhar(p.opcoes.map((_, i) => i), sorte);
+      const out = { pergunta: p.pergunta, opcoes: ordem.map((i) => p.opcoes[i]), certa: ordem.indexOf(p.certa) };
+      if (p.explicacao) out.explicacao = p.explicacao;
+      return out;
+    });
+    const titulo = q.titulo.startsWith('Refazer: ') ? q.titulo : `Refazer: ${q.titulo}`;
+    return validarQuiz({ titulo: titulo.slice(0, LIMITES.titulo), materia: q.materia, perguntas, origem: q.origem });
+  }
+
+  /** v0.104.0: os temas da BNCC do ano da pessoa ({ matéria: [temas] }), ou null fora do 6º ao 9º ano. */
+  function temasDoNivel(nivel) {
+    const m = /^([6-9])ano$/.exec(nivelValido(nivel));
+    return m ? topicosDoAno(Number(m[1])).materias : null;
+  }
+
   /** Corrige: `respostas[i]` é o índice escolhido (ou null = pulou). */
   function corrigir(quiz, respostas) {
     const r = Array.isArray(respostas) ? respostas : [];
@@ -1375,11 +1481,12 @@
 
   return Object.freeze({
     VERSAO, LIMITES, CAIXAS, DOMINADO, NOTAS, NOVOS_POR_DIA, FOCO_PADRAO, FAIXAS_FOCO, NIVEIS, NIVEL_PADRAO, SEPARADORES,
+    TOPICOS_F2, ANOS_F2, topicosDoAno, ehMenor: (n) => MENORES.has(nivelValido(n)),
     ABAS, ROTULO_TAREFA,
     linha, texto, inteiro, diaValido, diaLocal, somarDias, diasEntre, diaDaSemana, diaCurto, aleatorio, novoId, embaralhar,
     nivelValido, instrucaoDoTutor, validarCartao, validarBaralho, revisar, diasDeCadaNota, agendaDoCartao, voltarAgenda,
     filaDeRevisao, contagem, dificeis,
-    lerCartoesDeTexto, validarPergunta, validarQuiz, corrigir, mensagemDoResultado, quizDoBaralho,
+    lerCartoesDeTexto, validarPergunta, validarQuiz, corrigir, refazerErradas, temasDoNivel, mensagemDoResultado, quizDoBaralho,
     validarFoco, posicaoNoFoco, formatarTempo, validarDia, anotarNoDia, tirarDoDia, sequencia, validarEstado,
     montarPlano, textoDoPlano, validarContexto, temPagina, resumoParaIA, CHAVE_LOCAL, MAX_GUARDADO, lerGuardado,
     guardarBaralho, validarPlano, planoDoDia,

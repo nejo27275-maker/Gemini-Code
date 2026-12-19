@@ -267,3 +267,30 @@ test('site: a IA encerra a conversa — a marca não aparece; nada mais entra (n
   assert.equal(r.status, 200);
   assert.equal(r.eventos.find((e) => e.tipo === 'resposta').texto, 'Olá!');
 });
+
+test('v0.104.0: a conversa simples não é melhorada (um pedido a menos antes da resposta); o trabalho de verdade é', () => {
+  const Mn = require('../src/site/publico/melhorar-nucleo');
+  for (const t of ['qual a capital da França?', 'quem descobriu o Brasil?', 'bom dia, tudo certo por aí?']) {
+    assert.equal(Mn.conversaSimples(t), true, t);
+    assert.equal(Mn.precisaMelhorar(t), false, t);
+  }
+  for (const t of ['cria um site de portfólio para mim', 'me explica frações com exemplos', 'me manda uma foto de um gato fofo', 'como está o clima hoje em Recife?']) {
+    assert.equal(Mn.conversaSimples(t), false, t);
+    assert.equal(Mn.precisaMelhorar(t), true, t);
+  }
+  assert.equal(require('../src/economia').pedidoSimples, Mn.conversaSimples, 'uma regra só, no Node e no navegador');
+});
+
+test('v0.104.0: melhorar espera no máximo 6 s; passou disso, o pedido vai como a pessoa escreveu', async () => {
+  const mp = require('../src/melhorarPedido');
+  let recebido;
+  const r = await mp.melhorar('cria um site de portfólio para mim com três seções', {
+    cfg: { apiKey: 'K', model: 'gemini-3.6-flash' },
+    prazoMs: 50,
+    fetchFn: (_u, o) => new Promise((_ok, falha) => { recebido = o.signal; o.signal.addEventListener('abort', () => falha(Object.assign(new Error('abort'), { name: 'AbortError' }))); }),
+  });
+  assert.equal(r.texto, 'cria um site de portfólio para mim com três seções');
+  assert.equal(r.melhorado, '');
+  assert.ok(recebido.aborted);
+  assert.match(fs.readFileSync(require.resolve('../src/melhorarPedido'), 'utf8'), /const PRAZO_MS = 6000;/);
+});

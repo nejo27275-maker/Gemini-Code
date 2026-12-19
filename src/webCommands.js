@@ -37,6 +37,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   'musica.html': 'musica.html', 'treino.html': 'treino.html', 'design.html': 'design.html', 'bichinho.html': 'bichinho.html',
   'voz.html': 'index.html', // v0.99.0: o modo voz (a esfera, o holograma e a voz do próprio navegador)
   'biblia.html': 'biblia.html', // v0.101.0: a Bíblia (a tradução que a pessoa escolhe, lida e cifrada no navegador)
+  'funcoes.html': 'funcoes.html', // v0.104.0: todas as funções, em categorias (as que só rodam no aparelho, sem botão)
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do

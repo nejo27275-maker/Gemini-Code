@@ -36,7 +36,8 @@ const COMANDO = Object.freeze({
   '/dia': 'gemini-code dia', '/design': 'gemini-code design', '/biblia': 'gemini-code biblia', '/treino': 'gemini-code treino',
   '/automacoes': 'gemini-code automacao',
 });
-const SEM_SERVIDOR = ['/xadrez', '/musica', '/estudo', '/bichinho'];
+// v0.104.0: e a página Todas as funções (só links: não pede nada ao servidor)
+const SEM_SERVIDOR = ['/xadrez', '/musica', '/estudo', '/bichinho', '/funcoes'];
 const INGLES = /Failed to fetch|NetworkError|network error|TypeError|HTTP 401|Load failed/;
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 

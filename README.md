@@ -8,6 +8,33 @@ Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usand
 **API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
 qualquer PC/Linux com Node.js.
 
+## Comece aqui (guia curto)
+
+1. **Instale.** No Termux: `pkg upgrade -y` (sozinho) e depois a linha de [Instalação (Termux)](#instalação-termux). No
+   PC: `npm install && npm link` ([Instalação (PC / Linux / Mac)](#instalação-pc--linux--mac)).
+2. **Ponha a chave do Gemini** (grátis em <https://aistudio.google.com/apikey>): `gemini-code config set-key SUA_CHAVE`.
+3. **Use:**
+
+```bash
+gemini-code site --abrir        # o app no navegador: chat, estudo, design, música, treino... (o menu "Todas as funções")
+gemini-code chat                # o chat no terminal (Ctrl+C para a resposta; Ctrl+D sai)
+gemini-code run "explica este erro: ..."   # uma pergunta só, com a resposta aparecendo aos poucos
+gemini-code estudo              # o modo de estudo (cartões, quiz, foco, tutor do 6º ao 9º ano)
+gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código gerado rodando, câmeras e modo zap
+```
+
+**Quando algo dá errado**, a mensagem diz o que fazer. As mais comuns:
+
+- **"o Google recusou a chave"**: a chave foi copiada pela metade ou apagada. Guarde de novo com `config set-key`.
+- **"a cota ... acabou"**: o plano grátis tem limite por minuto e por dia. O modo contínuo troca de modelo sozinho
+  quando dá; se não der, espere o tempo que a mensagem diz.
+- **"sem conexão com o Google"**: sem internet (ou a rede bloqueia o Google). Confira o Wi-Fi ou os dados e mande de novo.
+- **"o Google ficou ... s sem mandar nada"**: a conexão caiu no meio da resposta (comum no celular). Mande de novo;
+  o prazo muda com `prazoSilencioSegundos` no config (30 a 900, padrão 180).
+- **"O modelo local (llama.cpp) não está ligado"**: só um aviso; as respostas vão pelo Gemini. Para usar o modelo no
+  aparelho: `gemini-code llamacpp start`.
+- **Outra coisa:** `gemini-code testar` (confere internet, chave, modelos e o aparelho) e `gemini-code doctor`.
+
 ## O que tem aqui
 
 - **Criação de modelos 3D** (v0.55.0; refeita na v0.94.0): ferramenta model3d, com peças (inclusive cápsula, caixa arredondada, perfil girado e contorno com espessura), materiais PBR, detalhe até "ultra", normais com quinas certas e exportação GLB 2.0, OBJ/MTL ou STL. Grava também uma prévia em PNG com 4 vistas, que a pessoa vê no chat e a IA confere. Desde a v0.84.0 ela é sob demanda: ligue em Plugins ("Modelos 3D") ou com `gemini-code config ferramentas-extras model3d`. Veja docs/MODELOS_3D.md.
@@ -121,6 +148,56 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## Modo zap, todas as funções, respostas mais rápidas e o estudo do 6º ao 9º ano — v0.104.0
+
+**Prove no seu celular: `gemini-code diagnostico`.** Faz perguntas de verdade ao Gemini com a sua chave e mede o
+tempo até a primeira resposta e o total (conversa simples, pergunta de fato e código), manda uma imagem e confere se
+ele vê a cor, tira um quadro de cada câmera que você cadastrou e diz o estado do modo zap. O relatório fica em
+`~/.gemini-code/diagnosticos`, sem a chave, sem senha e sem o texto das respostas. Gasta um pouco da cota.
+
+**Modo VTuber: um boneco que imita você.** `gemini-code vtuber instalar` baixa uma vez o rastreador do rosto
+(MediaPipe, do npm e do Google, uns 18 MB, cada arquivo conferido por hash) e `gemini-code vtuber` abre a página
+(também em Todas as funções › Criar › VTuber). Toque em "Ligar a câmera": o boneco vira e inclina a cabeça, pisca cada
+olho, abre a boca e sorri junto com você, como um espelho (o botão Espelho troca). São 8 bonecos prontos, ou descreva
+um ("raposa azul de óculos") e ele é montado na hora, sem IA e sem foto de ninguém. Fundo verde para cortar no OBS.
+A câmera só liga com o seu toque, mostra o selo "Câmera ligada", desliga quando a página sai da tela, e a imagem não
+sai do aparelho nem é gravada. Por enquanto só no app (no celular pelo Termux, no PC com o gemini-code).
+
+**Modo zap: a IA responde o seu WhatsApp por você.**
+
+> ⚠️ **Atenção:** o modo zap usa a biblioteca [Baileys](https://github.com/WhiskeySockets/Baileys), que **não é
+> oficial** do WhatsApp. O WhatsApp pode **bloquear o número** que usa programa não oficial. Use por sua conta e, se
+> der, num número que você pode perder. A biblioteca não vem junto: só entra quando você roda `gemini-code zap instalar`
+> (ele pergunta antes, instala uma versão fixa e sem rodar scripts, em `~/.gemini-code/zap/lib`).
+
+```bash
+gemini-code zap instalar                         # a biblioteca do WhatsApp (pergunta antes)
+gemini-code zap ligar                            # as respostas automáticas (desligue com: zap desligar)
+gemini-code zap conectar --numero 5511912345678  # na 1ª vez mostra o código de pareamento; fica rodando (Ctrl+C para)
+```
+
+No celular: WhatsApp › Aparelhos conectados › Conectar um aparelho › **Conectar com número de telefone**, e digite o
+código. A sessão fica em `~/.gemini-code/zap/sessao` (a IA nem lê nem grava ali). As regras:
+
+- **Quem recebe:** `zap modo todos` (o padrão, menos os bloqueados) ou `zap modo so-permitidos`; `zap permitir NUMERO`,
+  `zap bloquear NUMERO`, `zap tirar NUMERO`. **Grupos** ficam de fora (`zap grupos on` liga) e status nunca.
+- **Você respondeu, a IA para:** quando você mesmo manda mensagem numa conversa, a IA fica quieta ali por 30 minutos
+  (`zap pausa MINUTOS`).
+- **Aviso:** cada resposta começa com "🤖 Resposta automática:" (`zap aviso off` tira; `zap aviso on "texto"` troca).
+- **Limite:** no máximo 6 respostas por minuto e 2 por contato (`zap limite N`), para um robô do outro lado não virar laço.
+- **Histórico:** `zap historico` mostra o que foi enviado; `zap status` mostra tudo; `zap sair` desconecta e apaga a sessão.
+- **Criar pelo WhatsApp:** quem conversa pode pedir uma imagem, uma música ou um modelo 3D, e o arquivo vai junto da
+  resposta (`zap ferramentas off` deixa só texto). Imagem com IA gasta a cota da sua chave e só sai sem confirmação
+  com `gemini-code config set-confirmar-midia off`. Os arquivos ficam em `zap-arquivos/` na pasta onde você conectou.
+- **Segurança:** quem escreve é tratado como estranho. A IA do zap tem um prompt próprio (sem o seu conhecimento
+  pessoal, sem o projeto, sem o cofre), só as ferramentas de criação (nunca arquivos, comandos, navegador ou aparelho),
+  não promete nada em seu nome e avisa quando alguém pede código ou PIX com pressa.
+
+**Todas as funções** (`/funcoes`, no app e na versão web): categorias que abrem em subcategorias (Criar › Design ›
+Caneta), com busca; cada cartão abre a função de verdade. **Respostas mais rápidas:** conversa curta e simples vai com
+raciocínio baixo (`config set-pensamento-adaptativo off` desliga). **Estudo:** níveis do 6º ao 9º ano com os assuntos
+da BNCC (`gemini-code estudo topicos 7`).
 
 ## Áudios e vídeos no chat do navegador — v0.102.0
 
@@ -534,6 +611,7 @@ gemini-code webapp              # a versão para qualquer navegador (http://127.
 gemini-code webapp exportar ./gemini-web   # a pasta pronta para publicar de graça
 gemini-code chaves              # a página Chaves do site: a chave do Gemini e o app do Google
 gemini-code testar --notificar  # testa de verdade: internet, chave, modelo, Google, tempo, notificação...
+gemini-code diagnostico         # mede de verdade: 1ª resposta e total, imagem, câmeras e modo zap (relatório sem a chave)
 ```
 
 - **As chaves só de escrita:** na versão web e na página Chaves, depois de guardada, a chave não aparece mais, nem para

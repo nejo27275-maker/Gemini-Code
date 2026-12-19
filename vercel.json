@@ -44,7 +44,7 @@
       ]
     },
     {
-      "source": "/:pagina(chat|estudo|xadrez|musica|treino|design|bichinho|voz|biblia|web)",
+      "source": "/:pagina(chat|estudo|xadrez|musica|treino|design|bichinho|voz|biblia|funcoes|web)",
       "headers": [
         {
           "key": "Content-Security-Policy",
