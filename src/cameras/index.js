@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { GerenciadorCamera, RegistroEventos, contarEmZonas } = require('./runtime');
 const { abrirFluxoRTSP } = require('./rtsp');\nconst { ContadorCruzamento } = require('./linhas');
+const { consultarPerfisONVIF } = require('./onvif');
 const { descobrirONVIF } = require('./onvif');
 
 const TIPO_EVENTO = { pessoa: 'pessoa', veiculo: 'veiculo', carro: 'veiculo', moto: 'veiculo', bicicleta: 'veiculo', onibus: 'veiculo', caminhao: 'veiculo', animal: 'animal', objeto: 'objeto', outro: 'objeto' };
@@ -78,6 +79,7 @@ function criarSistemaCameras({
   });
   return Object.freeze({
     descobrirONVIF: opcoes => descobrirONVIF(opcoes),
+    consultarPerfisONVIF: (endpoint, opcoes) => consultarPerfisONVIF(endpoint, opcoes),
     cadastrar: ({ zonas = [], ...dados }) => {
       const r = gerenciador.cadastrar(dados);
       if (Array.isArray(zonas)) zonasPorCamera.set(dados.id, zonas.slice(0, 32));
