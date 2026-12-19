@@ -169,7 +169,37 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         mostrar(cameraFacing == CameraCharacteristics.LENS_FACING_BACK ? "Selecionada câmera traseira." : "Selecionada câmera frontal.");
     }
 
-    private void atualizarTextoAlertas() {\n        if (alertas != null) alertas.setText(alertasAtivos ? "Alertas: ligados" : "Alertas: desligados");\n    }\n\n    private void alternarAlertas() {\n        if (alertasAtivos) { alertasAtivos = false; atualizarTextoAlertas(); mostrar("Notificações de movimento desligadas."); return; }\n        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {\n            aguardandoPermissaoAlertas = true;\n            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, PEDIDO_NOTIFICACOES);\n            return;\n        }\n        alertasAtivos = true; atualizarTextoAlertas(); mostrar("Notificações de movimento ligadas.");\n    }\n\n    private void notificarMovimento() {\n        if (!alertasAtivos || System.currentTimeMillis() - ultimaNotificacaoMovimento < 30000L) return;\n        ultimaNotificacaoMovimento = System.currentTimeMillis();\n        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;\n        NotificationManager gerente = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);\n        if (gerente == null) return;\n        if (android.os.Build.VERSION.SDK_INT >= 26) gerente.createNotificationChannel(new NotificationChannel(CANAL_CAMERA, "Alertas da câmera", NotificationManager.IMPORTANCE_DEFAULT));\n        Notification.Builder construtor = android.os.Build.VERSION.SDK_INT >= 26\n            ? new Notification.Builder(this, CANAL_CAMERA) : new Notification.Builder(this);\n        Notification aviso = construtor.setSmallIcon(android.R.drawable.ic_menu_camera)\n            .setContentTitle("Gemini Code · Câmera")\n            .setContentText("Movimento detectado pela análise local.")\n            .setAutoCancel(true).build();\n        gerente.notify(8501, aviso);\n    }\n\n    private void atualizarTextoMovimento() {
+    private void atualizarTextoAlertas() {
+        if (alertas != null) alertas.setText(alertasAtivos ? "Alertas: ligados" : "Alertas: desligados");
+    }
+
+    private void alternarAlertas() {
+        if (alertasAtivos) { alertasAtivos = false; atualizarTextoAlertas(); mostrar("Notificações de movimento desligadas."); return; }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            aguardandoPermissaoAlertas = true;
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, PEDIDO_NOTIFICACOES);
+            return;
+        }
+        alertasAtivos = true; atualizarTextoAlertas(); mostrar("Notificações de movimento ligadas.");
+    }
+
+    private void notificarMovimento() {
+        if (!alertasAtivos || System.currentTimeMillis() - ultimaNotificacaoMovimento < 30000L) return;
+        ultimaNotificacaoMovimento = System.currentTimeMillis();
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        NotificationManager gerente = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (gerente == null) return;
+        if (android.os.Build.VERSION.SDK_INT >= 26) gerente.createNotificationChannel(new NotificationChannel(CANAL_CAMERA, "Alertas da câmera", NotificationManager.IMPORTANCE_DEFAULT));
+        Notification.Builder construtor = android.os.Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(this, CANAL_CAMERA) : new Notification.Builder(this);
+        Notification aviso = construtor.setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("Gemini Code · Câmera")
+            .setContentText("Movimento detectado pela análise local.")
+            .setAutoCancel(true).build();
+        gerente.notify(8501, aviso);
+    }
+
+    private void atualizarTextoMovimento() {
         if (movimento != null) movimento.setText(analisarMovimento ? "Movimento: ligado" : "Movimento: desligado");
     }
 
@@ -530,7 +560,15 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == PEDIDO_NOTIFICACOES) {\n            boolean concedida = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;\n            alertasAtivos = aguardandoPermissaoAlertas && concedida;\n            aguardandoPermissaoAlertas = false;\n            atualizarTextoAlertas();\n            mostrar(concedida ? "Notificações de movimento ligadas." : "Permissão de notificações não concedida; câmera continua funcionando.");\n            return;\n        }\n        if (requestCode == PEDIDO_CAMERA) {
+        if (requestCode == PEDIDO_NOTIFICACOES) {
+            boolean concedida = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            alertasAtivos = aguardandoPermissaoAlertas && concedida;
+            aguardandoPermissaoAlertas = false;
+            atualizarTextoAlertas();
+            mostrar(concedida ? "Notificações de movimento ligadas." : "Permissão de notificações não concedida; câmera continua funcionando.");
+            return;
+        }
+        if (requestCode == PEDIDO_CAMERA) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) abrirCamera();
             else { Toast.makeText(this, "A permissão é necessária para abrir a câmera.", Toast.LENGTH_LONG).show(); finish(); }
         }
