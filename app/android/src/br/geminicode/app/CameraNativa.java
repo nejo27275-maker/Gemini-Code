@@ -238,6 +238,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
                     cameraAbrindo = false;
                     comErro.close();
                     if (camera == comErro) camera = null;
+                    encerrarGravacaoPorFalha();
                     liberarSessao();
                     liberarLeitores();
                     mostrar("Erro da câmera: " + erro);
@@ -404,6 +405,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private void liberarGravador() {
         gravando = false;
         if (gravador != null) { try { gravador.reset(); } catch (Exception ignored) { } try { gravador.release(); } catch (Exception ignored) { } gravador = null; }
+        if (arquivoVideo != null && arquivoVideo.exists() && arquivoVideo.length() == 0) arquivoVideo.delete();
         atualizarTextoVideo();
     }
     private void analisarQuadro(ImageReader reader) {
