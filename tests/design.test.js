@@ -718,9 +718,15 @@ test('android: lançadores Java compilam contra stubs e a câmera Camera2 declar
   listar(path.join(ANDROID, 'src'));
   const cameraNativa = fs.readFileSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', 'CameraNativa.java'), 'utf8');
   for (const recurso of ['CameraDevice', 'CameraCaptureSession', 'ImageReader', 'MediaRecorder', 'POST_NOTIFICATIONS', 'FrameMotionDetector']) assert.ok(cameraNativa.includes(recurso), `Camera2: ${recurso}`);
-  // CameraNativa é compilada com o android.jar real no workflow do APK; estes stubs cobrem os atalhos.
-  const indiceCamera = fontes.findIndex((p) => p.endsWith('CameraNativa.java'));
-  if (indiceCamera >= 0) fontes.splice(indiceCamera, 1);
+  const monitor = fs.readFileSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', 'CameraMonitorService.java'), 'utf8');
+  for (const recurso of ['FOREGROUND_SERVICE_TYPE_CAMERA', 'FrameMotionDetector', 'startForeground', 'ACTION_STOP']) assert.ok(monitor.includes(recurso), `monitoramento Android: ${recurso}`);
+  const manifest = fs.readFileSync(path.join(ANDROID, 'AndroidManifest.xml'), 'utf8');
+  for (const recurso of ['FOREGROUND_SERVICE_CAMERA', 'foregroundServiceType="camera"', '.CameraMonitorService']) assert.ok(manifest.includes(recurso), `manifesto Android: ${recurso}`);
+  // As duas classes Camera2 usam APIs Android completas e são compiladas com o android.jar real no workflow do APK.
+  for (const nome of ['CameraNativa.java', 'CameraMonitorService.java']) {
+    const indice = fontes.findIndex((p) => p.endsWith(nome));
+    if (indice >= 0) fontes.splice(indice, 1);
+  }
   const r = spawnSync('javac', ['--release', '11', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', saida, ...fontes], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   for (const c of ['AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirAutomacoes', 'AbrirTreino', 'AbrirMusica', 'AbrirDia']) assert.ok(fs.existsSync(path.join(saida, 'br', 'geminicode', 'app', `${c}.class`)), c);
