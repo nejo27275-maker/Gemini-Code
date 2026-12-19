@@ -66,7 +66,8 @@ function criarSistemaCameras({
           if (typeof aoQuadro === 'function') await aoQuadro({ cameraId: id, analise });
         },
       });
-      fluxos.set(id, fluxo);\n      fluxo.encerrado.then(resultado => {\n        if (resultado && (resultado.erro || resultado.code !== null)) gerenciador.marcarFalha(id, resultado.erro || 'Fluxo RTSP encerrado.');\n      }).catch(() => gerenciador.marcarFalha(id, 'Falha ao acompanhar fluxo RTSP.'));
+      fluxos.set(id, fluxo);
+      fluxo.encerrado.then(resultado => {\n        if (resultado && (resultado.erro || resultado.code !== null)) gerenciador.marcarFalha(id, resultado.erro || 'Fluxo RTSP encerrado.');\n      }).catch(() => gerenciador.marcarFalha(id, 'Falha ao acompanhar fluxo RTSP.'));
     },
     fechar: async ({ id }) => {
       const fluxo = fluxos.get(id);
