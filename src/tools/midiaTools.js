@@ -337,7 +337,11 @@ async function executeCameraIp(a) {
     const encontrados = await sistema.descobrirONVIF();
     return encontrados.length ? 'Câmeras ONVIF encontradas na rede local:\n' + JSON.stringify(encontrados) : 'Nenhuma câmera ONVIF respondeu na rede local. Você ainda pode cadastrar uma URL RTSP manualmente.';
   }
-  if (acao === 'perfis') {\n    if (typeof a.endpoint !== 'string') return 'Informe o endpoint obtido em descobrir.';\n    return JSON.stringify(await sistema.consultarPerfisONVIF(a.endpoint));\n  }\n  if (acao === 'cadastrar') {
+  if (acao === 'perfis') {
+    if (typeof a.endpoint !== 'string') return 'Informe o endpoint obtido em descobrir.';
+    return JSON.stringify(await sistema.consultarPerfisONVIF(a.endpoint));
+  }
+  if (acao === 'cadastrar') {
     if (typeof a.id !== 'string' || typeof a.url !== 'string') return 'Informe id e url RTSP.';
     const r = sistema.cadastrar({ id: a.id, url: a.url, zonas: Array.isArray(a.zonas) ? a.zonas : [] });
     return 'Câmera cadastrada (a captura ainda está parada): ' + JSON.stringify(r);
