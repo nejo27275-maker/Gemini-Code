@@ -2,6 +2,7 @@ package br.geminicode.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
@@ -57,6 +58,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private String cameraId;
     private boolean analisarMovimento = true;
     private boolean cameraAbrindo = false;
+    private boolean consentiuNestaSessao = false;
+    private boolean pausada = true;
     private final FrameMotionDetector detectorMovimento = new FrameMotionDetector();
 
     @Override
@@ -83,6 +86,9 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         raiz.addView(preview, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout botoes = new LinearLayout(this);
+        Button iniciar = new Button(this);
+        iniciar.setText("Iniciar câmera");
+        iniciar.setOnClickListener(v -> pedirConfirmacao());
         Button foto = new Button(this);
         foto.setText("Tirar foto");
         foto.setOnClickListener(v -> capturarFoto());
@@ -96,6 +102,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         Button fechar = new Button(this);
         fechar.setText("Fechar");
         fechar.setOnClickListener(v -> finish());
+        botoes.addView(iniciar, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(foto, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(movimento, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(fechar, new LinearLayout.LayoutParams(0, -2, 1));
@@ -110,13 +117,16 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     @Override
     protected void onResume() {
         super.onResume();
+        pausada = false;
         iniciarThread();
-        if (preview != null && preview.isAvailable()) abrirCamera();
+        if (consentiuNestaSessao && preview != null && preview.isAvailable()) abrirCamera();
         else if (preview != null) preview.setSurfaceTextureListener(this);
     }
 
     @Override
     protected void onPause() {
+        pausada = true;
+        cameraAbrindo = false;
         fecharCamera();
         pararThread();
         super.onPause();
@@ -137,8 +147,21 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         fundo = null;
     }
 
+    private void pedirConfirmacao() {
+        new AlertDialog.Builder(this)
+            .setTitle("Ativar câmera")
+            .setMessage("A câmera traseira ficará ativa enquanto esta tela estiver aberta. Nenhuma imagem é enviada automaticamente; fotos ficam no espaço privado deste app.")
+            .setNegativeButton("Cancelar", (dialog, which) -> dialog.dismiss())
+            .setPositiveButton("Continuar", (dialog, which) -> {
+                consentiuNestaSessao = true;
+                if (preview != null && preview.isAvailable()) abrirCamera();
+                else if (preview != null) preview.setSurfaceTextureListener(this);
+            })
+            .show();
+    }
+
     private void abrirCamera() {
-        if (fundo == null || isFinishing() || camera != null || cameraAbrindo) return;
+        if (pausada || !consentiuNestaSessao || fundo == null || isFinishing() || camera != null || cameraAbrindo) return;
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.CAMERA }, PEDIDO_CAMERA);
             return;
@@ -150,6 +173,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             gerente.openCamera(cameraId, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice aberta) {
                     cameraAbrindo = false;
+                    if (pausada || !consentiuNestaSessao) { aberta.close(); return; }
                     camera = aberta;
                     criarSessaoPreview();
                 }
@@ -325,7 +349,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         }
     }
 
-    @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { abrirCamera(); }
+    @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { if (consentiuNestaSessao) abrirCamera(); }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) { return true; }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
