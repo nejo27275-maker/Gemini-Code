@@ -50,7 +50,7 @@ test('consulta ONVIF usa WS-Security com segredos resolvidos no cofre sem enviar
  assert.equal(chamadas.length,3);
  for(const chamada of chamadas){
   assert.match(chamada.body,/<wsse:Security/);
-  assert.match(chamada.body,/<wsse:Username>camera-user<\\/wsse:Username>/);
+  assert.match(chamada.body,/<wsse:Username>camera-user<\/wsse:Username>/);
   assert.match(chamada.body,/PasswordDigest/);
   assert.doesNotMatch(chamada.body,/senha-super-secreta/);
  }
