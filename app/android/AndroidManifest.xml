@@ -12,6 +12,8 @@
     <!-- "Executar comandos no Termux": a pessoa dá na primeira vez (o Termux precisa de allow-external-apps = true) -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
@@ -27,6 +29,11 @@
         android:allowBackup="false"
         android:hasCode="true"
         android:theme="@android:style/Theme.Translucent.NoTitleBar">
+
+        <service
+            android:name=".CameraMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
 
         <activity
             android:name=".CameraNativa"
