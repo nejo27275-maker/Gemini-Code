@@ -1010,6 +1010,31 @@
     return out;
   }
 
+  /**
+   * v0.105.0: refazer só as que errou (ou pulou), sem IA: as mesmas perguntas com as alternativas em outra ordem (para
+   * não decorar a posição), a explicação junto. `itens` é o `r.itens` do corrigir. null quando não errou nenhuma.
+   */
+  function refazerErradas(quiz, itens, { sorte = aleatorio } = {}) {
+    const q = validarQuiz(quiz);
+    if (!Array.isArray(itens)) return null;
+    const erradas = q.perguntas.filter((_, i) => itens[i] && itens[i].ok === false);
+    if (!erradas.length) return null;
+    const perguntas = erradas.map((p) => {
+      const ordem = embaralhar(p.opcoes.map((_, i) => i), sorte);
+      const out = { pergunta: p.pergunta, opcoes: ordem.map((i) => p.opcoes[i]), certa: ordem.indexOf(p.certa) };
+      if (p.explicacao) out.explicacao = p.explicacao;
+      return out;
+    });
+    const titulo = q.titulo.startsWith('Refazer: ') ? q.titulo : `Refazer: ${q.titulo}`;
+    return validarQuiz({ titulo: titulo.slice(0, LIMITES.titulo), materia: q.materia, perguntas, origem: q.origem });
+  }
+
+  /** v0.105.0: os temas da BNCC do ano da pessoa ({ matéria: [temas] }), ou null fora do 6º ao 9º ano. */
+  function temasDoNivel(nivel) {
+    const m = /^([6-9])ano$/.exec(nivelValido(nivel));
+    return m ? topicosDoAno(Number(m[1])).materias : null;
+  }
+
   /** Corrige: `respostas[i]` é o índice escolhido (ou null = pulou). */
   function corrigir(quiz, respostas) {
     const r = Array.isArray(respostas) ? respostas : [];
@@ -1461,7 +1486,7 @@
     linha, texto, inteiro, diaValido, diaLocal, somarDias, diasEntre, diaDaSemana, diaCurto, aleatorio, novoId, embaralhar,
     nivelValido, instrucaoDoTutor, validarCartao, validarBaralho, revisar, diasDeCadaNota, agendaDoCartao, voltarAgenda,
     filaDeRevisao, contagem, dificeis,
-    lerCartoesDeTexto, validarPergunta, validarQuiz, corrigir, mensagemDoResultado, quizDoBaralho,
+    lerCartoesDeTexto, validarPergunta, validarQuiz, corrigir, refazerErradas, temasDoNivel, mensagemDoResultado, quizDoBaralho,
     validarFoco, posicaoNoFoco, formatarTempo, validarDia, anotarNoDia, tirarDoDia, sequencia, validarEstado,
     montarPlano, textoDoPlano, validarContexto, temPagina, resumoParaIA, CHAVE_LOCAL, MAX_GUARDADO, lerGuardado,
     guardarBaralho, validarPlano, planoDoDia,

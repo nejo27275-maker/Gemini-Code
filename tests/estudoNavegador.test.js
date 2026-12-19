@@ -1069,3 +1069,51 @@ test('estudo no navegador (v0.92.0): responder antes de virar — digitar e Ente
   assert.deepEqual([italia.acertos, italia.erros], [0, 1], 'desfeito o último "Acertei", fica o "Errei"');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+test('estudo no navegador (v0.105.0): refazer só as que errou e os temas do ano como atalho do quiz do tutor', { skip: pular, timeout: 120000 }, async (t) => {
+  const s = await subir(t);
+  const nav = await abrir(s.endereco('/estudo'));
+  t.after(() => nav.fechar());
+  await esperar(nav, 'Boolean(window.__estudo)');
+  await js(nav, `window.__estudo.usar(${JSON.stringify({ ...CAPITAIS, nivel: '7ano', materia: 'História' })})`);
+  await clicar(nav, 'aba-quiz');
+
+  // do 6º ao 9º ano: os temas da BNCC do ano, na matéria da pessoa; tocar num tema escreve o assunto
+  await esperar(nav, '!document.getElementById("quiz-temas").hidden');
+  assert.equal(await js(nav, 'document.getElementById("quiz-temas-materia").value'), 'História');
+  const temas = await js(nav, '[...document.querySelectorAll("#quiz-temas-lista .chip")].map((b) => b.textContent)');
+  assert.deepEqual(temas, N.topicosDoAno(7, 'História').materias.História);
+  await js(nav, 'document.querySelector("#quiz-temas-lista .chip").click()');
+  assert.equal(await js(nav, 'document.getElementById("quiz-assunto").value'), `História: ${temas[0]}`);
+  await valor(nav, 'quiz-temas-materia', 'Matemática');
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#quiz-temas-lista .chip")].map((b) => b.textContent)'), N.topicosDoAno(7, 'Matemática').materias.Matemática);
+
+  // um quiz com duas erradas: "Refazer as que errei" traz só as duas, e acertar as duas fecha em 2 de 2
+  await valor(nav, 'quiz-n', '4');
+  await js(nav, 'document.getElementById("form-quiz-cartoes").requestSubmit()');
+  await esperar(nav, 'Boolean(window.__estudo.est.quiz)');
+  const perguntas = await js(nav, 'window.__estudo.est.quiz.q.perguntas');
+  for (const [i, p] of perguntas.entries()) {
+    await esperar(nav, `window.__estudo.est.quiz && window.__estudo.est.quiz.i === ${i} && !window.__estudo.est.quiz.respondida`);
+    await tecla(nav, String((i < 2 ? p.certa + 1 : p.certa) % p.opcoes.length + 1));
+    await esperar(nav, '!document.getElementById("quiz-retorno").hidden');
+    await tecla(nav, 'Enter');
+  }
+  await esperar(nav, '!document.getElementById("quiz-resultado").hidden');
+  assert.equal(await oculto(nav, 'btn-quiz-refazer'), false);
+  await clicar(nav, 'btn-quiz-refazer');
+  await esperar(nav, 'Boolean(window.__estudo.est.quiz)');
+  const refazer = await js(nav, 'window.__estudo.est.quiz.q');
+  assert.equal(refazer.titulo, 'Refazer: Quiz: Capitais');
+  assert.deepEqual(refazer.perguntas.map((p) => p.pergunta).sort(), perguntas.slice(0, 2).map((p) => p.pergunta).sort());
+  for (const [i, p] of refazer.perguntas.entries()) {
+    await esperar(nav, `window.__estudo.est.quiz && window.__estudo.est.quiz.i === ${i} && !window.__estudo.est.quiz.respondida`);
+    await tecla(nav, String(p.certa + 1));
+    await esperar(nav, '!document.getElementById("quiz-retorno").hidden');
+    await tecla(nav, 'Enter');
+  }
+  await esperar(nav, '!document.getElementById("quiz-resultado").hidden');
+  assert.match(await texto(nav, 'quiz-nota'), /^2 de 2/);
+  assert.equal(await oculto(nav, 'btn-quiz-refazer'), true, 'sem erradas, nada para refazer');
+  assert.deepEqual(await js(nav, 'JSON.stringify(window.__erros)').then(JSON.parse), []);
+});
