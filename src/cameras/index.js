@@ -30,9 +30,10 @@ async function detectarComGemini(frame, { cameraId, detector, cwd, signal } = {}
  */
 function criarSistemaCameras({
   arquivoHistorico, retencaoDias = 7, maxStreams = 2, aoQuadro, aoAlerta = () => {},
-  detector, ffmpeg = 'ffmpeg', spawnFn, fps = 0.2,
+  detector, ffmpeg = 'ffmpeg', spawnFn, fps = 0.2, timeoutAnaliseMs = 45000,
 } = {}) {
   if (!arquivoHistorico) throw new Error('Informe o caminho privado do histórico.');
+  if (!Number.isInteger(timeoutAnaliseMs) || timeoutAnaliseMs < 1000 || timeoutAnaliseMs > 120000) throw new Error('Timeout de análise deve ficar entre 1000 e 120000 ms.');
   const eventos = new RegistroEventos({ arquivo: arquivoHistorico, retencaoDias });
   const fluxos = new Map();
   const controladores = new Map();
@@ -50,8 +51,19 @@ function criarSistemaCameras({
         fonte, ffmpeg, spawnFn, fps,
         aoQuadro: async frame => {
           if (controlador.signal.aborted) return;
-          const analise = await detectarComGemini(frame, { cameraId: id, detector, signal: controlador.signal });
-          if (controlador.signal.aborted) return;
+          const analiseController = new AbortController();
+          const cancelar = () => analiseController.abort(controlador.signal.reason || new Error('Captura interrompida.'));
+          controlador.signal.addEventListener('abort', cancelar, { once: true });
+          const timerAnalise = setTimeout(() => analiseController.abort(new Error('Tempo limite da análise da câmera excedido.')), timeoutAnaliseMs);
+          timerAnalise.unref?.();
+          let analise;
+          try {
+            analise = await detectarComGemini(frame, { cameraId: id, detector, signal: analiseController.signal });
+          } finally {
+            clearTimeout(timerAnalise);
+            controlador.signal.removeEventListener('abort', cancelar);
+          }
+          if (controlador.signal.aborted || analiseController.signal.aborted) return;
           if (!analise || !Array.isArray(analise.deteccoes)) return;
           const contagensZona = contarEmZonas(analise.deteccoes, zonasPorCamera.get(id) || []);
           const cruzamentos = contadoresLinha.get(id)?.atualizar(analise.deteccoes) || [];
