@@ -56,7 +56,7 @@ async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000
 
   const pasta = '/storage/emulated/0/Pictures/GeminiCode';
   const existentes = new Set(fs.existsSync(pasta) ? fs.readdirSync(pasta).filter((n) => /^gemini-code-.*\.jpg$/i.test(n)) : []);
-  const facing = Number(camera) === 1 ? '1' : '0';
+  const facing = Number(camera) === 1 ? '0' : '1';
   await rodar('/system/bin/am', ['start', '-n', 'br.geminicode.app/.CameraNativa', '--ez', 'gemini_code_one_shot', 'true', '--ei', 'gemini_camera_facing', facing], { timeoutMs: 10000, execFileFn });
 
   const inicio = agora();
