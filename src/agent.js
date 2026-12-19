@@ -382,6 +382,11 @@ async function runOnce(userMessage, opts = {}) {
   // executar qualquer chamada — o modelo nem fica sabendo que ferramentas
   // fora dessa lista existem, e mesmo que insistisse, executeFn recusaria.
   const allowedToolsEfetivo = security.restringirParaSessao(allowedTools);
+  // v0.104.0: as ferramentas de criação (3D, música, vídeo) pelo que a pessoa pediu, também no chat comum. Só no pedido
+  // da pessoa (nunca num subagente) e sem lista de ferramentas: um aliado, um perfil ou uma rotina ficam como estão.
+  if (!deps.getAllDeclarations && subagent.profundidadeAtual() === 0 && (allowedToolsEfetivo === undefined || allowedToolsEfetivo === null)) {
+    try { tools.ligarPeloPedido(userMessage); } catch { /* sem as ferramentas extras: segue com as de sempre */ }
+  }
   const declarations = await getAllDeclarationsFn(allowedToolsEfetivo);
   // v0.41.0: hooks SessionStart (contexto no prompt do sistema, 1x por processo) e UserPromptSubmit
   // (código 2 bloqueia o pedido; saída com código 0 vira contexto extra) — ver src/hooks.js.

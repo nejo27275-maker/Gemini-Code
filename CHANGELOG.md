@@ -11,6 +11,9 @@
   (Matemática, Português, Ciências, História, Geografia, Inglês); `gemini-code estudo topicos 7 [matéria]`;
   `/estudo 7ano`, `/estudo 7º`, `/estudo sétimo`. Para crianças e adolescentes, o tutor não pede nome completo, escola,
   endereço, telefone, fotos nem senhas, e orienta a falar com um adulto de confiança, Disque 100 e CVV 188.
+- **Criação no chat comum:** pedir um modelo 3D, uma música ou um vídeo na conversa (no PC ou no celular) liga a
+  ferramenta certa (`model3d`, `musica`, `video`) só a partir daquele pedido (`ligarPeloPedido` em `src/tools/index.js`);
+  o pedido comum continua leve. Aliados, perfis, rotinas e subagentes continuam com a lista deles.
 - **Ferramentas:** `edit_file` e `edit_files` aceitam `old_string`/`new_string` (o nome de outras IAs) e dizem quando
   falta `old_text`.
 
