@@ -42,7 +42,7 @@ Para usar a câmera Camera2 do Android e analisar a foto no agente: `gemini-code
 - ONVIF consulta perfis e tenta obter URI RTSP. Câmeras que exigem autenticação podem recusar as consultas; credenciais embutidas na URI são removidas e não são reutilizadas.
 - Sem implementação de câmera IP via HTTPS genérico; apenas RTSP.
 - O Gemini Code não baixa nem inclui um modelo de visão local. É necessário obter separadamente um GGUF multimodal e seu projetor compatível; o desempenho depende da RAM, do modelo e do dispositivo.
-- O Android Camera2 grava vídeo local e pode emitir notificações nativas de movimento após ativação manual. A análise semântica Gemini dos quadros da câmera nativa e a execução em segundo plano ainda não estão conectadas.
+- O Android Camera2 grava vídeo local e pode emitir notificações nativas de movimento após ativação manual. O comando `gemini-code camera detectar` usa a captura Camera2 e encaminha a foto ao modelo configurado (Gemini na nuvem ou llama.cpp multimodal local). A análise semântica contínua dos quadros da prévia Camera2 e a execução em segundo plano ainda não estão conectadas.
 - A contagem por zona é por quadro e pode contar a mesma pessoa/objeto em quadros diferentes. O cruzamento de linha usa rastreamento geométrico temporário e pode falhar se a câmera perder quadros ou o objeto se deslocar demais entre análises.
 - O desfoque de placa é somente por região manual. Não há detecção automática de placas e não há OCR.
 - A reconexão RTSP é limitada a cinco tentativas por fluxo; depois disso o fluxo termina e precisa ser iniciado novamente.
