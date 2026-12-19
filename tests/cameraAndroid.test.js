@@ -25,7 +25,10 @@ test('Camera2 nativa exige permissão, não abre câmera externa e não pede int
   assert.match(java, /ImageReader/);
   assert.match(java, /requestPermissions\(/);
   assert.match(java, /getExternalFilesDir/);
+  assert.match(java, /cameraFacing = CameraCharacteristics\.LENS_FACING_BACK/);
   assert.match(java, /MediaRecorder/);
+  assert.match(java, /setVideoFrameRate\(20\)/);
+  assert.match(java, /setVideoEncodingBitRate\(1500000\)/);
   assert.match(java, /MediaStore\.Images\.Media\.RELATIVE_PATH/);
   assert.match(java, /gemini_code_one_shot/);
   assert.match(java, /gemini_camera_facing/);
