@@ -12,7 +12,8 @@ function abrirFluxoRTSP({
   if (typeof aoQuadro !== 'function') throw new Error('Informe o callback de quadros.');
   if (!Number.isInteger(maxFrameBytes) || maxFrameBytes < 65536 || maxFrameBytes > 8 * 1024 * 1024) throw new Error('Limite de quadro inválido.');
   if (!Number.isFinite(fps) || fps < 0.2 || fps > 5) throw new Error('FPS de análise deve ficar entre 0,2 e 5.');
-  if (!Number.isInteger(maxTentativas) || maxTentativas < 0 || maxTentativas > 10) throw new Error('Tentativas de reconexão inválidas.');\n  if (!Number.isInteger(backoffInicialMs) || backoffInicialMs < 1 || backoffInicialMs > 30000) throw new Error('Intervalo de reconexão inválido.');
+  if (!Number.isInteger(maxTentativas) || maxTentativas < 0 || maxTentativas > 10) throw new Error('Tentativas de reconexão inválidas.');
+  if (!Number.isInteger(backoffInicialMs) || backoffInicialMs < 1 || backoffInicialMs > 30000) throw new Error('Intervalo de reconexão inválido.');
   const url = `${fonte.protocolo}//${fonte.host}:${fonte.porta}${fonte.caminho}`;
   const args = ['-nostdin','-hide_banner','-loglevel','error','-rtsp_transport','tcp','-i',url,'-an','-vf',`fps=${fps},scale=640:360:force_original_aspect_ratio=decrease`,'-f','image2pipe','-vcodec','mjpeg','pipe:1'];
   let child = null, acumulado = Buffer.alloc(0), ocupado = false;
