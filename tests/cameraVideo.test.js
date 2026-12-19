@@ -26,6 +26,25 @@ const exigirMidia = process.env.GEMINI_CODE_EXIGIR_MIDIA === '1';
 
 test.after(() => { process.chdir(antes); for (const d of [HOME, PROJ]) fs.rmSync(d, { recursive: true, force: true }); });
 
+test('visão: valida detecções, limita caixas e calcula contagens sem identificar indivíduos', () => {
+  const visao = require('../src/deteccaoVisual');
+  const r = visao.interpretarDeteccao(JSON.stringify({
+    resumo: 'Uma pessoa e um carro.',
+    deteccoes: [
+      { categoria: 'pessoa', rotulo: 'pessoa', confianca: 0.92, caixa: { x: 100, y: 120, largura: 200, altura: 500 } },
+      { categoria: 'carro', rotulo: 'carro', confianca: 0.8, caixa: { x: 900, y: 900, largura: 300, altura: 300 } },
+      { categoria: 'pessoa', confianca: 1, caixa: { x: 1, y: 1, largura: 0, altura: 2 } },
+    ],
+  }));
+  assert.equal(r.deteccoes.length, 2);
+  assert.equal(r.contagens.pessoa, 1);
+  assert.equal(r.contagens.carro, 1);
+  assert.equal(r.deteccoes[1].caixa.largura, 100);
+  assert.match(r.aviso, /Não identifica indivíduos/);
+  assert.throws(() => visao.interpretarDeteccao('não é JSON'), /JSON/);
+  assert.match(visao.promptDeteccao(), /Não leia nem transcreva placas/);
+});
+
 test('câmera: detecta Termux Android para preferir a atividade Camera2 nativa', () => {
   assert.equal(camera.ehTermuxAndroid({ plataforma: 'linux', env: { PREFIX: '/data/data/com.termux/files/usr' }, existe: () => true }), true);
   assert.equal(camera.ehTermuxAndroid({ plataforma: 'linux', env: { PREFIX: '/usr' }, existe: () => true }), false);
