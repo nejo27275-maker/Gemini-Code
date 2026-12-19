@@ -123,11 +123,11 @@ async function analisar(pergunta, { camera, cwd, manterFoto = false, descrever =
 }
 
 /** Captura autorizada e executa detecção estruturada de pessoas/veículos/objetos sem identificar indivíduos. */
-async function detectar({ camera, cwd, manterFoto = false, detectarFn = (a, o) => require('./imagem').detectar(a, o), ...resto } = {}) {
+async function detectar({ camera, cwd, manterFoto = false, modo = 'auto', signal, detectarFn = (a, o) => require('./imagem').detectar(a, o), ...resto } = {}) {
   const dir = manterFoto ? (cwd || process.cwd()) : fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-camera-detectar-'));
   const arquivo = await foto({ camera, cwd: dir, ...resto });
   try {
-    return { arquivo: manterFoto ? arquivo : null, ...(await detectarFn(arquivo)) };
+    return { arquivo: manterFoto ? arquivo : null, ...(await detectarFn(arquivo, { modo, signal })) };
   } finally {
     if (!manterFoto) fs.rmSync(dir, { recursive: true, force: true });
   }
