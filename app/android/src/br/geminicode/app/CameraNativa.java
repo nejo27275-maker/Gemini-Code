@@ -64,6 +64,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private Button video;
     private boolean gravando = false;
     private boolean modoUmaFoto = false;
+    private int cameraFacing = CameraCharacteristics.LENS_FACING_BACK;
     private Size tamanhoPreview;
     private String cameraId;
     private boolean analisarMovimento = true;
@@ -77,6 +78,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         modoUmaFoto = getIntent().getBooleanExtra("gemini_code_one_shot", false);
+        cameraFacing = getIntent().getIntExtra("gemini_camera_facing", CameraCharacteristics.LENS_FACING_BACK);
         montarTela();
     }
 
@@ -227,7 +229,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         for (String id : gerente.getCameraIdList()) {
             CameraCharacteristics c = gerente.getCameraCharacteristics(id);
             Integer facing = c.get(CameraCharacteristics.LENS_FACING);
-            if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+            if (facing != null && facing == cameraFacing) {
                 cameraId = id;
                 android.hardware.camera2.params.StreamConfigurationMap mapa =
                     c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
