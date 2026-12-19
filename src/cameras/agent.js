@@ -5,7 +5,7 @@ const path = require('node:path');
 const { criarSistemaCameras } = require('./index');
 
 let sistema = null;
-function obterSistema({ maxStreams = 2, retencaoDias = 7, aoAlerta = () => {} } = {}) {
+function obterSistema({ maxStreams = 2, retencaoDias = 7, aoAlerta = evento => require('./notificacao').notificarTermux(evento) } = {}) {
   if (sistema) return sistema;
   const pasta = path.join(os.homedir(), '.gemini-code');
   fs.mkdirSync(pasta, { recursive: true, mode: 0o700 });
