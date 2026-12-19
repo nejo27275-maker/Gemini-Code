@@ -20,7 +20,7 @@ test('fluxo RTSP integrado chama detector, registra eventos e exige consentiment
   },
   spawnFn:()=>child,
  });
- sistema.cadastrar({id:'entrada',url:'rtsp://192.168.1.50/live'});
+ sistema.cadastrar({id:'entrada',url:'rtsp://192.168.1.50/live',linhas:[{id:'portao',a:{x:500,y:0},b:{x:500,y:1000}}]});
  await assert.rejects(()=>sistema.iniciar('entrada'),/consentimento/);
  await sistema.iniciar('entrada',{consentimento:true});
  child.stdout.emit('data',Buffer.from([255,216,1,2,255,217]));
