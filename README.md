@@ -38,8 +38,12 @@ gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código
 ## O que tem aqui
 
 - **Criação de modelos 3D** (v0.55.0; refeita na v0.94.0): ferramenta model3d, com peças (inclusive cápsula, caixa arredondada, perfil girado e contorno com espessura), materiais PBR, detalhe até "ultra", normais com quinas certas e exportação GLB 2.0, OBJ/MTL ou STL. Grava também uma prévia em PNG com 4 vistas, que a pessoa vê no chat e a IA confere. Desde a v0.84.0 ela é sob demanda: ligue em Plugins ("Modelos 3D") ou com `gemini-code config ferramentas-extras model3d`. Veja docs/MODELOS_3D.md.
-- **Sem clonagem de voz** (v0.84.0): a ferramenta voice_clone de outro ramo não foi trazida. As regras do projeto não
-  deixam clonar a voz de alguém nem imitar uma pessoa (o risco de golpe é alto); a voz sintética (`audio`, eSpeak) continua.
+- **Minha voz** (v0.104.0; até a v0.103 não havia clonagem de voz): uma cópia da **sua própria** voz pela ElevenLabs,
+  com a sua chave (a clonagem precisa de um plano pago de lá). Você grava na hora, na página "Minha voz", a frase de
+  autorização com um código sorteado; o Gemini confere a gravação e, sem o código, nada é copiado. A voz fica guardada
+  no aparelho, dá para apagar (lá e aqui), cada áudio sai com a etiqueta "voz sintética gerada por IA", e nem a IA nem o
+  modo zap usam essa voz. `gemini-code segredos guardar ELEVENLABS_API_KEY --hosts api.elevenlabs.io`, depois
+  `gemini-code minha-voz`.
 
 - **Áudio e legendas locais** (v0.54.0): gere fala WAV com espeak-ng/espeak e transcreva áudio/vídeo com Whisper.cpp instalado localmente. O agente também pode queimar legendas automáticas durante a edição.
 - **Godot headless** (v0.54.0): valide, importe, execute e teste projetos com `project.godot`, pedindo confirmação antes de rodar scripts.

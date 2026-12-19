@@ -170,6 +170,7 @@ Uso:
                                                 Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
   gemini-code diagnostico [--vezes N] [--sem-imagem] [--sem-cameras] [--json]
   gemini-code vtuber [instalar|status|apagar]   Modo VTuber: a câmera segue o seu rosto e o boneco imita (v0.104.0)
+  gemini-code minha-voz [estado|falar|apagar]   Uma cópia da sua própria voz (ElevenLabs, com frase de autorização) (v0.104.0)
                                                 Mede DE VERDADE: tempo da 1ª resposta e total, imagem, câmeras e modo zap; relatório sem a chave (v0.104.0)
   gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
   gemini-code solo on|off|status                code-ia sozinho, sem nenhuma outra IA por trás (Gemini/llama.cpp/Ollama bloqueados)
@@ -1637,6 +1638,20 @@ async function main() {
       }
       if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
       const r = await require('../src/siteComando').abrirSite({ pagina: '/cameras', porta, abrir: !semAbrir, saida: saidaDoSite() });
+      if (r.codigo) process.exitCode = r.codigo;
+      return;
+    }
+
+    case 'minha-voz':
+    case 'minhavoz': {
+      // v0.104.0: "Minha voz" — sem nada, abre a página (a autorização é gravada lá); estado/falar/apagar no terminal
+      if (rest[0] && !rest[0].startsWith('--')) {
+        const r = await require('../src/minhaVozCommands').executar(rest);
+        imprimirLinhas(r.linhas);
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      const r = await require('../src/siteComando').abrirSite({ pagina: '/minha-voz', porta: 8765, abrir: !rest.includes('--sem-abrir'), saida: saidaDoSite() });
       if (r.codigo) process.exitCode = r.codigo;
       return;
     }

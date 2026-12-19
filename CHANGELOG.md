@@ -11,6 +11,13 @@
 - **`gemini-code run` e `gemini-code ciencia` em streaming:** a resposta aparece enquanto chega (antes, só no fim).
 - **Contexto:** a poda do histórico (acima de 40 mensagens) deixa um resumo local do meio (pedidos, ferramentas,
   arquivos, última resposta) em vez de só um aviso; o prompt pede a resposta primeiro e código completo, sem "...".
+- **Minha voz** (`/minha-voz`, `gemini-code minha-voz [estado|falar|apagar]`): a cópia da PRÓPRIA voz pela
+  ElevenLabs, com a chave da pessoa (no cofre, só para api.elevenlabs.io). A pessoa grava na hora a frase de
+  autorização com um código de 4 algarismos sorteado agora; o Gemini transcreve e, sem o "autorizo", "minha voz" e o
+  código, nada vai para a ElevenLabs (uma frase, uma tentativa, 10 minutos). A voz, a frase, a transcrição e a gravação
+  ficam em `~/.gemini-code/voz` (protegida); apagar apaga lá e aqui. Todo MP3 sai com a etiqueta ID3 "voz sintética
+  gerada por IA" (a ElevenLabs não tem marca d'água pela API). Não é ferramenta do agente nem do modo zap. A regra
+  antiga do projeto que proibia clonar voz mudou para esta, com o sim do dono.
 - **Modo VTuber** (`/vtuber`, `gemini-code vtuber [instalar|status|apagar]`): o rastreador do rosto (MediaPipe Tasks
   Vision 1.5.0 do npm e o modelo Face Landmarker do Google, cada arquivo conferido por hash fixo; nada gravado se um não
   bate) roda no aparelho, e o boneco desenhado aqui segue a cabeça (virar, inclinar, levantar), cada olho, a boca, o

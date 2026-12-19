@@ -19,6 +19,7 @@
     aparelho: `${SO_APP}: roda sozinho no aparelho, mesmo com a página fechada`,
     rede: `${SO_APP}: fala com as câmeras da sua rede, o que um site não pode`,
     plugins: `${SO_APP}: liga ferramentas do agente que mexem no aparelho`,
+    voz: `${SO_APP}: grava a sua autorização na hora e guarda a voz copiada só no aparelho`,
     vtuber: `${SO_APP}: o rastreador do rosto (uns 18 MB) é baixado uma vez para o aparelho com "gemini-code vtuber instalar"`,
   });
 
@@ -68,6 +69,9 @@
         ] },
         { nome: 'Vídeo', funcoes: [
           pedido('Editar vídeo', 'Cortar, legendar, acelerar e melhorar', 'Edita o vídeo que eu vou mandar: ', { web: false, motivo: MOTIVO.arquivos }),
+        ] },
+        { nome: 'Voz', funcoes: [
+          pagina('Minha voz', 'Uma cópia da sua própria voz, com frase de autorização (ElevenLabs, com a sua chave)', '/minha-voz', { web: false, motivo: MOTIVO.voz }),
         ] },
         { nome: 'VTuber', funcoes: [
           pagina('Boneco que imita você', 'A câmera segue o seu rosto e o boneco vira, pisca e fala junto', '/vtuber', { web: false, motivo: MOTIVO.vtuber }),

@@ -38,7 +38,7 @@ test('categorias, subcategorias e funções: nada vazio, nomes únicos dentro de
   }
   const { comAcao } = F.contar('app');
   assert.ok(comAcao >= 35, `app: ${comAcao}`);
-  assert.deepEqual(F.catalogo('app').find((c) => c.id === 'criar').sub.map((s) => s.nome), ['Imagem', 'Design', 'Música', 'Modelo 3D', 'Vídeo', 'VTuber', 'Sites']);
+  assert.deepEqual(F.catalogo('app').find((c) => c.id === 'criar').sub.map((s) => s.nome), ['Imagem', 'Design', 'Música', 'Modelo 3D', 'Vídeo', 'Voz', 'VTuber', 'Sites']);
 });
 
 test('no app: cada função abre uma página que o servidor serve, com a aba ou a ferramenta que ela tem', () => {

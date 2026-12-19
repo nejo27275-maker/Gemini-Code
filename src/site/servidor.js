@@ -152,6 +152,9 @@ const ARQUIVOS = Object.freeze({
   '/vtuber.js': ['vtuber.js', JS],
   '/vtuber.css': ['vtuber.css', CSS],
   '/vtuber-nucleo.js': ['vtuber-nucleo.js', JS],
+  // v0.104.0: "Minha voz" (a cópia da própria voz, com a frase de autorização)
+  '/minha-voz': ['minha-voz.html', HTML],
+  '/minha-voz.js': ['minha-voz.js', JS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
 });
@@ -180,6 +183,8 @@ const MAX_CORPO = 64 * 1024;
 const MAX_CORPO_DESIGN = 48 * 1024 * 1024 + 64 * 1024;
 const MAX_CORPO_CONVERSA = 6 * 1024 * 1024;
 const MAX_PREVIA = 4 * 1024 * 1024;
+// v0.104.0: a gravação da autorização de "Minha voz" (até 6 MB de áudio, em base64)
+const MAX_CORPO_VOZ = Math.ceil((6 * 1024 * 1024) / 3) * 4;
 const MARCA_DESIGN = '\n\n[design aberto na página:';
 // v0.88.0: o contexto do xadrez, do treino, da música e do estudo vem do núcleo comum (o mesmo da versão web)
 const CONTEXTO = require('./publico/contexto-nucleo');
@@ -771,6 +776,8 @@ function criarServidorSite({
   cofreSegredos = null,
   // v0.103.0: o serviço de câmeras IP (src/cameras; o mesmo da ferramenta camera_ip). Trocável nos testes.
   cameras = null,
+  // v0.104.0: "Minha voz" (src/vozClonada.js; trocável nos testes)
+  voz = null,
   // v0.88.0: o relógio do "Meu dia" (o que já passou, as tarefas de hoje, os avisos); trocável nos testes, que põem a
   // página e o servidor na mesma hora
   agora = () => new Date(),
@@ -1110,7 +1117,7 @@ function criarServidorSite({
     if (!autorizado) return json(res, 401, SEM_CHAVE);
     let corpo;
     // v0.59.0: o design gravado (com imagens e fontes) e a conversa com a imagem do quadro podem passar dos 64 KB
-    const max = caminho === '/api/design/salvar' ? MAX_CORPO_DESIGN : caminho === '/api/conversa' ? MAX_CORPO_CONVERSA : MAX_CORPO;
+    const max = caminho === '/api/design/salvar' ? MAX_CORPO_DESIGN : caminho === '/api/conversa' ? MAX_CORPO_CONVERSA : caminho === '/api/voz/clonar' ? MAX_CORPO_VOZ + 4096 : MAX_CORPO;
     try { corpo = JSON.parse(await lerCorpo(req, max)); } catch (e) { return json(res, e.status === 413 ? 413 : 400, { erro: e.status === 413 ? (caminho === '/api/design/salvar' ? 'o design passou do tamanho máximo (48 MB): use imagens menores' : 'mensagem grande demais') : 'JSON inválido' }); }
     if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return json(res, 400, { erro: 'JSON inválido' });
 
@@ -1173,7 +1180,34 @@ function criarServidorSite({
     if (caminho.startsWith('/api/google/')) return rotaGoogle(res, caminho.slice('/api/google/'.length), corpo);
     if (caminho === '/api/tempo') return rotaTempo(res, corpo);
     if (caminho.startsWith('/api/cameras/')) return rotaCameras(res, caminho.slice('/api/cameras/'.length), corpo);
+    if (caminho.startsWith('/api/voz/')) return rotaVoz(res, caminho.slice('/api/voz/'.length), corpo);
     return json(res, 404, { erro: 'não encontrado' });
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.104.0: "Minha voz" (/minha-voz): a cópia da PRÓPRIA voz pela ElevenLabs, com a chave da pessoa. A frase de
+  // autorização é sorteada aqui e a gravação feita na hora vai inteira para a conferência (o Gemini transcreve; sem o
+  // código e o "autorizo", nada vai para a ElevenLabs). A chave nunca volta para a página. Não é ferramenta do agente.
+  let servicoVoz = voz;
+  const sVoz = () => servicoVoz || (servicoVoz = require('../vozClonada').criarServico());
+  async function rotaVoz(res, sub, corpo) {
+    try {
+      if (sub === 'estado') return json(res, 200, sVoz().estado());
+      if (sub === 'frase') return json(res, 200, sVoz().novaFrase(textoDoCorpo(corpo.nome)));
+      if (sub === 'clonar') {
+        const audio = typeof corpo.audio === 'string' && corpo.audio.length <= MAX_CORPO_VOZ ? Buffer.from(corpo.audio, 'base64') : null;
+        if (!audio) return json(res, 400, { erro: 'a gravação não veio' });
+        return json(res, 200, await sVoz().clonar({ audio, mime: textoDoCorpo(corpo.tipo) }));
+      }
+      if (sub === 'falar') {
+        const mp3 = await sVoz().falar(typeof corpo.texto === 'string' ? corpo.texto : '');
+        return json(res, 200, { audio: mp3.toString('base64'), tipo: 'audio/mpeg', sintetico: true });
+      }
+      if (sub === 'apagar') return json(res, 200, await sVoz().apagar());
+      return json(res, 404, { erro: 'não encontrado' });
+    } catch (e) {
+      return json(res, Number.isInteger(e.status) ? e.status : 400, { erro: String((e && e.message) || 'falhou').slice(0, 300) });
+    }
   }
 
 
@@ -2878,7 +2912,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes', '/vtuber'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes', '/vtuber', '/minha-voz'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };
