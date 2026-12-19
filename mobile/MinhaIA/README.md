@@ -15,6 +15,11 @@ Aplicativo Android em Kotlin + Jetpack Compose para conversar com um modelo GGUF
 - Sem permissão `INTERNET`, telemetria ou anúncios no manifesto. Inferência não chama API remota.
 - Testes unitários para composição de contexto e dados importados.
 
+
+## Câmera nativa (MVP)
+
+O app também inclui a atividade **Câmera Gemini Code**, com CameraX para prévia/captura de foto e vídeo e ML Kit para classificação genérica local de objetos, pessoas e categorias de veículos. O detector de movimento compara quadros em memória. Não há identificação facial, rastreamento individual nem envio automático de imagens. Consulte [docs/CAMERA.md](docs/CAMERA.md) para instalação, limites e status de validação. Câmeras IP/múltiplas fontes ainda não fazem parte desta entrega.
+
 ## Primeira configuração
 
 1. Use um computador com Android Studio atualizado (ou um ambiente com Android SDK instalado). Instale Android SDK Platform 37.2, Android NDK `29.0.13113456`, CMake `3.31.6` e Java 17 ou superior.
