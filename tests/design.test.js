@@ -636,7 +636,7 @@ test('android: manifesto pede só a permissão do Termux, sem internet, e os íc
   for (const atividade of [...man.matchAll(/android:name="\.(\w+)"/g)].map((m) => m[1])) {
     assert.ok(fs.existsSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', `${atividade}.java`)), atividade);
   }
-  // v0.63.0: Gemini Code, Design, Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia
+  // v0.63.0–v0.69.0: oito atalhos do Termux; v0.85.0: câmera nativa Camera2
   assert.equal((man.match(/android:exported="true"/g) || []).length, 9);
   assert.match(man, /android:versionName="0\.85\.0"/);
   const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
