@@ -630,7 +630,7 @@ const temJavac = (() => { try { execFileSync('javac', ['-version'], { stdio: 'ig
 
 test('android: manifesto pede só a permissão do Termux, sem internet, e os ícones existem como classes', () => {
   const man = fs.readFileSync(path.join(ANDROID, 'AndroidManifest.xml'), 'utf8');
-  assert.deepEqual([...man.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1]), ['com.termux.permission.RUN_COMMAND', 'android.permission.CAMERA']);
+  assert.deepEqual([...man.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1]), ['com.termux.permission.RUN_COMMAND', 'android.permission.CAMERA', 'android.permission.POST_NOTIFICATIONS']);
   assert.ok(!/INTERNET/.test(man));
   assert.match(man, /<package android:name="com\.termux" \/>/);
   for (const atividade of [...man.matchAll(/android:name="\.(\w+)"/g)].map((m) => m[1])) {
@@ -638,7 +638,7 @@ test('android: manifesto pede só a permissão do Termux, sem internet, e os íc
   }
   // v0.63.0–v0.69.0: oito atalhos do Termux; v0.85.0: câmera nativa Camera2
   assert.equal((man.match(/android:exported="true"/g) || []).length, 9);
-  assert.match(man, /android:versionName="0\.86\.0"/);
+  assert.match(man, /android:versionName="0\.87\.0"/);
   const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
   const java = fs.readdirSync(pasta).filter((n) => n.endsWith('.java')).sort().map((n) => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
   // os comandos são fixos e o gemini-code aceita cada um (sem subcomando, cada um abre a página dele)
@@ -709,13 +709,18 @@ test('os ícones de símbolo: o fundo de cantos redondos (transparente fora), ch
   assert.throws(() => desenharSimbolo('outro', 48), /desconhecido/);
 });
 
-test('android: o código Java compila contra stubs da API do Android', { skip: temJavac ? false : 'sem javac' }, () => {
+test('android: lançadores Java compilam contra stubs e a câmera Camera2 declara seus recursos', { skip: temJavac ? false : 'sem javac' }, () => {
   const stubs = path.join(__dirname, 'fixtures', 'android-stubs');
   const saida = novaPasta('classes');
   const fontes = [];
   const listar = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); if (fs.statSync(p).isDirectory()) listar(p); else if (p.endsWith('.java')) fontes.push(p); } };
   listar(stubs);
   listar(path.join(ANDROID, 'src'));
+  const cameraNativa = fs.readFileSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', 'CameraNativa.java'), 'utf8');
+  for (const recurso of ['CameraDevice', 'CameraCaptureSession', 'ImageReader', 'MediaRecorder', 'POST_NOTIFICATIONS', 'FrameMotionDetector']) assert.ok(cameraNativa.includes(recurso), `Camera2: ${recurso}`);
+  // CameraNativa é compilada com o android.jar real no workflow do APK; estes stubs cobrem os atalhos.
+  const indiceCamera = fontes.findIndex((p) => p.endsWith('CameraNativa.java'));
+  if (indiceCamera >= 0) fontes.splice(indiceCamera, 1);
   const r = spawnSync('javac', ['--release', '11', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', saida, ...fontes], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   for (const c of ['AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirAutomacoes', 'AbrirTreino', 'AbrirMusica', 'AbrirDia']) assert.ok(fs.existsSync(path.join(saida, 'br', 'geminicode', 'app', `${c}.class`)), c);
