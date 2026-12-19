@@ -45,6 +45,23 @@ test('câmera: como fotografar em cada sistema; sem câmera a mensagem diz o que
   await assert.rejects(() => camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: enoent, capturarNativaFn: async () => false }), /pkg install termux-api/);
 });
 
+test('câmera: pipeline de detecção chama o detector e remove foto temporária', async () => {
+  let chamada = 0;
+  const r = await camera.detectar({
+    plataforma: 'android', cwd: PROJ,
+    capturarNativaFn: async ({ destino }) => { fs.writeFileSync(destino, 'foto'); return true; },
+    detectarFn: async (arquivo) => {
+      chamada++;
+      assert.ok(fs.existsSync(arquivo));
+      return { deteccoes: [{ categoria: 'pessoa' }], contagens: { pessoa: 1 }, resumo: 'Uma pessoa visível.' };
+    },
+  });
+  assert.equal(chamada, 1);
+  assert.equal(r.contagens.pessoa, 1);
+  assert.equal(r.arquivo, null);
+  assert.equal(fs.readdirSync(PROJ).some((n) => n.endsWith('.jpg')), false);
+});
+
 test('câmera: prioriza o bridge nativo e usa o arquivo entregue sem chamar Termux:API', async () => {
   let chamada = 0;
   const f = await camera.foto({
@@ -131,7 +148,10 @@ test('ferramentas: câmera pergunta SEMPRE (e não fotografa sem o sim); vídeo 
   midia._testar({
     ask: async (q) => { perguntas.push(q); return respostas.shift() || ''; },
     loadConfig: () => ({ confirmarMidia: false }),
-    camera: () => ({ analisar: async (p, o) => { usos.push(['camera', p, o]); return { arquivo: null, resposta: 'uma geladeira' }; } }),
+    camera: () => ({
+      analisar: async (p, o) => { usos.push(['camera', p, o]); return { arquivo: null, resposta: 'uma geladeira' }; },
+      detectar: async (o) => { usos.push(['detectar', o]); return { arquivo: null, resumo: 'Uma pessoa e um carro.', contagens: { pessoa: 1, carro: 1 }, deteccoes: [], aviso: 'estimativa visual' }; },
+    }),
     video: () => ({ gerar: async (p) => { usos.push(['gerar', p]); return { arquivo: 'videos/v.mp4' }; }, melhorar: async () => ({ arquivo: path.join(PROJ, 'x-melhorado.mp4') }), slideshow: async () => ({ arquivo: path.join(PROJ, 's.mp4'), fotos: 2, segundos: 1.5 }) }),
   });
   assert.equal(await midia.execute('camera', { pergunta: 'tem leite?' }), 'O usuário não autorizou usar a câmera.');
@@ -140,9 +160,14 @@ test('ferramentas: câmera pergunta SEMPRE (e não fotografa sem o sim); vídeo 
   respostas = ['s'];
   assert.equal(await midia.execute('camera', { pergunta: 'tem leite?', camera: 1 }), 'uma geladeira');
   assert.match(perguntas[1], /câmera frontal/);
+  respostas = ['s'];
+  const deteccao = await midia.execute('camera', { modo: 'detectar' });
+  assert.match(deteccao, /"pessoa":1/);
+  assert.ok(usos.some((u) => u[0] === 'detectar'));
+  assert.match(perguntas[2], /detectar e contar objetos visíveis/);
   // confirmarMidia:false não desliga a pergunta da câmera — só a do custo da IA
   assert.equal(await midia.execute('video', { acao: 'gerar', prompt: 'um pôr do sol' }), 'Vídeo criado com IA (Gemini Omni 1.2 Flash, 720p, 10 s): videos/v.mp4');
-  assert.equal(perguntas.length, 2);
+  assert.equal(perguntas.length, 3);
   assert.match(await midia.execute('video', { acao: 'melhorar', arquivo: 'x.mp4' }), /^Vídeo melhorado: x-melhorado\.mp4$/);
   assert.match(await midia.execute('video', { acao: 'slideshow', fotos: ['a.jpg', 'b.jpg'] }), /2 fotos, 1,5 s cada/);
   assert.match(await midia.execute('video', { acao: 'cortar' }), /precisa de "acao"/);
