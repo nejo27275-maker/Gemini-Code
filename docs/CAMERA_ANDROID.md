@@ -8,6 +8,7 @@
 - Prévia ao vivo, captura manual de fotos e gravação manual de vídeo MP4/H.264 sem áudio.
 - Comparação local de amostras de luminância (32 × 18) para sinalizar alterações entre quadros.
 - `ImageReader` limitado a duas imagens; a análise usa `acquireLatestImage` e fecha cada quadro.
+- Tentativa limitada de reconexão automática após desconexão/erro da câmera, com até cinco tentativas e atraso progressivo.
 - Fotos e vídeos armazenados no diretório específico do app; sem permissão INTERNET e sem envio automático.
 - Nenhuma identificação biométrica, facial ou rastreamento individual.
 
@@ -27,7 +28,7 @@ Câmeras IP (RTSP/ONVIF); múltiplas fontes simultâneas; detecção semântica 
 
 ## Testes e evidências
 
-- Adicionado teste Node.js de inspeção estática do manifesto, Camera2 e configuração de vídeo silencioso.
+- Adicionado teste Node.js de inspeção estática do manifesto, Camera2, gravação de vídeo silenciosa, reconexão limitada e atualização de interface na thread correta.
 - Adicionado teste Java puro do detector de movimento, executado automaticamente quando `javac` e `java` estão disponíveis.
 - Não foi executado nesta sessão: build completo do APK, workflow Actions, emulador Android, captura física, teste de rotação/compatibilidade de sensores, RAM/CPU ou estabilidade térmica.
 - O conector GitHub não fornece Android SDK, emulador ou acesso à câmera do aparelho. Portanto, o funcionamento físico ainda precisa ser comprovado no dispositivo.
