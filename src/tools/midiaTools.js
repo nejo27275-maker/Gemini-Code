@@ -42,9 +42,10 @@ const declarations = [
     parameters: {
       type: 'object',
       properties: {
-        acao: { type: 'string', enum: ['descobrir','cadastrar','iniciar','parar','listar','eventos','apagar_historico'] },
+        acao: { type: 'string', enum: ['descobrir','perfis','cadastrar','iniciar','parar','listar','eventos','apagar_historico'] },
         id: { type: 'string', description: 'ID local da câmera, por exemplo portao' },
         url: { type: 'string', description: 'URL RTSP da câmera na rede local, sem usuário/senha' },
+        endpoint: { type: 'string', description: 'Endpoint XAddr retornado pela descoberta ONVIF' },
         retencao_dias: { type: 'integer', description: 'Retenção do histórico entre 1 e 90 dias (padrão 7)' },
         max_streams: { type: 'integer', description: 'Máximo de fluxos simultâneos, entre 1 e 8 (padrão 2)' },
         zonas: { type: 'array', description: 'Zonas opcionais para contagem por polígono; cada item tem id e poligono com pontos x/y normalizados de 0 a 1000', items: { type: 'object', properties: { id: { type: 'string' }, poligono: { type: 'array', items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'] } } }, required: ['id','poligono'] } },
@@ -336,7 +337,7 @@ async function executeCameraIp(a) {
     const encontrados = await sistema.descobrirONVIF();
     return encontrados.length ? 'Câmeras ONVIF encontradas na rede local:\n' + JSON.stringify(encontrados) : 'Nenhuma câmera ONVIF respondeu na rede local. Você ainda pode cadastrar uma URL RTSP manualmente.';
   }
-  if (acao === 'cadastrar') {
+  if (acao === 'perfis') {\n    if (typeof a.endpoint !== 'string') return 'Informe o endpoint obtido em descobrir.';\n    return JSON.stringify(await sistema.consultarPerfisONVIF(a.endpoint));\n  }\n  if (acao === 'cadastrar') {
     if (typeof a.id !== 'string' || typeof a.url !== 'string') return 'Informe id e url RTSP.';
     const r = sistema.cadastrar({ id: a.id, url: a.url, zonas: Array.isArray(a.zonas) ? a.zonas : [] });
     return 'Câmera cadastrada (a captura ainda está parada): ' + JSON.stringify(r);
