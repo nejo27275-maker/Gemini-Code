@@ -40,7 +40,7 @@ test('câmera: como fotografar em cada sistema; sem câmera a mensagem diz o que
   assert.equal(camera.comoFotografar({ plataforma: 'linux', temComando: (n) => n === 'ffmpeg', existe: () => false }), null, 'sem /dev/video0');
   await assert.rejects(() => camera.foto({ plataforma: 'win32', temComando: () => false }), /Nenhuma câmera disponível/);
   const enoent = (cmd, args, o, cb) => cb(Object.assign(new Error('spawn termux-camera-photo ENOENT'), { code: 'ENOENT' }), '', '');
-  await assert.rejects(() => camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: enoent }), /pkg install termux-api/);
+  await assert.rejects(() => camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: enoent, capturarNativaFn: async () => false }), /pkg install termux-api/);
 });
 
 test('câmera: prioriza o bridge nativo e usa o arquivo entregue sem chamar Termux:API', async () => {
@@ -60,12 +60,12 @@ test('câmera: prioriza o bridge nativo e usa o arquivo entregue sem chamar Term
 
 test('câmera: foto cria arquivo novo; analisar apaga a foto temporária depois de perguntar', async () => {
   const fotografa = (cmd, args, o, cb) => { fs.writeFileSync(args[args.length - 1], 'jpg'); cb(null, '', ''); };
-  const f = await camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: fotografa, saida: 'f.jpg' });
+  const f = await camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: fotografa, capturarNativaFn: async () => false, saida: 'f.jpg' });
   assert.equal(f, path.join(PROJ, 'f.jpg'));
   const f2 = await camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: fotografa, saida: 'f.jpg' });
   assert.equal(f2, path.join(PROJ, 'f-2.jpg'), 'nunca sobrescreve');
   let vista = null;
-  const r = await camera.analisar('tem leite?', { plataforma: 'android', temComando: () => false, execFileFn: fotografa, descrever: async (arq, p) => { vista = arq; return `sim (${p})`; } });
+  const r = await camera.analisar('tem leite?', { plataforma: 'android', temComando: () => false, execFileFn: fotografa, capturarNativaFn: async () => false, descrever: async (arq, p) => { vista = arq; return `sim (${p})`; } });
   assert.equal(r.resposta, 'sim (tem leite?)');
   assert.equal(r.arquivo, null);
   assert.equal(fs.existsSync(vista), false, 'a foto temporária some');
