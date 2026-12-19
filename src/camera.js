@@ -73,7 +73,7 @@ async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000
         const realOrigem = fs.realpathSync(origem);
         if (!realOrigem.startsWith(realPasta + path.sep)) throw new Error('a foto retornada saiu da pasta de mídia esperada');
         fs.copyFileSync(realOrigem, destino, fs.constants.COPYFILE_EXCL);
-        try { fs.rmSync(realOrigem, { force: true }); } catch { /* se o Android bloquear a remoção, a cópia continua válida */ }
+        try { await rodar('/system/bin/am', ['start', '-n', 'br.geminicode.app/.CameraNativa', '--ez', 'gemini_code_delete_photo', 'true', '--es', 'gemini_code_photo_name', path.basename(realOrigem)], { timeoutMs: 10000, execFileFn }); } catch { /* a cópia está segura; a limpeza pode ser feita na galeria */ }
         if (!fs.statSync(destino).size) { fs.rmSync(destino, { force: true }); throw new Error('a câmera nativa retornou uma foto vazia'); }
         return true;
       }
