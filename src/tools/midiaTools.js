@@ -38,7 +38,7 @@ const declarations = [
   },
   {
     name: 'camera_ip',
-    description: 'Gerencia câmeras IP RTSP na rede local: descobrir dispositivos ONVIF, cadastrar fonte RTSP, iniciar/parar captura contínua com análise Gemini, listar estados e consultar/apagar histórico. Só aceita IP privado sem credenciais na URL nesta versão. Iniciar e apagar histórico pedem confirmação explícita.',
+    description: 'Gerencia câmeras IP RTSP na rede local: descobrir dispositivos ONVIF, consultar perfis, cadastrar fonte RTSP, iniciar/parar captura contínua com análise Gemini, listar estados e consultar/apagar histórico. A consulta ONVIF aceita os nomes de usuário e senha guardados no cofre; os valores nunca são pedidos ao modelo nem colocados na URL. A autenticação do fluxo RTSP ainda depende do suporte do FFmpeg e não é ativada por esta opção. Iniciar e apagar histórico pedem confirmação explícita.',
     parameters: {
       type: 'object',
       properties: {
@@ -46,6 +46,8 @@ const declarations = [
         id: { type: 'string', description: 'ID local da câmera, por exemplo portao' },
         url: { type: 'string', description: 'URL RTSP da câmera na rede local, sem usuário/senha' },
         endpoint: { type: 'string', description: 'Endpoint XAddr retornado pela descoberta ONVIF' },
+        usuario_cofre: { type: 'string', description: 'Nome do segredo do usuário ONVIF já guardado no cofre; usado somente na consulta de perfis' },
+        senha_cofre: { type: 'string', description: 'Nome do segredo da senha ONVIF já guardado no cofre; usado somente na consulta de perfis' },
         retencao_dias: { type: 'integer', description: 'Retenção do histórico entre 1 e 90 dias (padrão 7)' },
         max_streams: { type: 'integer', description: 'Máximo de fluxos simultâneos, entre 1 e 8 (padrão 2)' },
         zonas: { type: 'array', description: 'Zonas opcionais para contagem por polígono; cada item tem id e poligono com pontos x/y normalizados de 0 a 1000', items: { type: 'object', properties: { id: { type: 'string' }, poligono: { type: 'array', items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'] } } }, required: ['id','poligono'] } },
@@ -339,7 +341,14 @@ async function executeCameraIp(a) {
   }
   if (acao === 'perfis') {
     if (typeof a.endpoint !== 'string') return 'Informe o endpoint obtido em descobrir.';
-    return JSON.stringify(await sistema.consultarPerfisONVIF(a.endpoint));
+    if ((a.usuario_cofre && !a.senha_cofre) || (!a.usuario_cofre && a.senha_cofre)) return 'Informe os nomes dos dois segredos ONVIF guardados no cofre.';
+    const opcoes = {};
+    if (a.usuario_cofre && a.senha_cofre) {
+      opcoes.cofre = require('../cofre').padrao();
+      opcoes.usuarioSecret = a.usuario_cofre;
+      opcoes.senhaSecret = a.senha_cofre;
+    }
+    return JSON.stringify(await sistema.consultarPerfisONVIF(a.endpoint, opcoes));
   }
   if (acao === 'cadastrar') {
     if (typeof a.id !== 'string' || typeof a.url !== 'string') return 'Informe id e url RTSP.';
