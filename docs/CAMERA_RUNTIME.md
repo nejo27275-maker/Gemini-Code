@@ -20,7 +20,7 @@
 Ligue o plugin **Câmera**. A ferramenta `camera_ip` aceita estas ações:
 
 - `descobrir`: procurar dispositivos ONVIF na rede local.
-- `perfis`: consultar perfis de mídia e URI RTSP usando o endpoint descoberto.
+- `perfis`: consultar perfis de mídia e URI RTSP usando o endpoint descoberto. Para ONVIF autenticado, informe `usuario_cofre` e `senha_cofre` com os nomes dos segredos previamente guardados no cofre; a consulta usa WS-Security UsernameToken PasswordDigest.
 - `cadastrar`: cadastrar `id` e URL RTSP local, opcionalmente com polígonos `zonas` e linhas `linhas` para cruzamentos.
 - `iniciar`: pede confirmação e inicia análise Gemini contínua.
 - `parar`: encerra a captura.
@@ -38,8 +38,8 @@ Para usar a câmera Camera2 do Android e analisar a foto no agente: `gemini-code
 
 ## Limitações ainda abertas
 
-- RTSP aceita apenas IPv4 privado sem autenticação. Não inserir usuário/senha na URL; cofre de credenciais ainda não foi implementado.
-- ONVIF consulta perfis e tenta obter URI RTSP. Câmeras que exigem autenticação podem recusar as consultas; credenciais embutidas na URI são removidas e não são reutilizadas.
+- RTSP aceita apenas IPv4 privado e ainda não inicia fluxos autenticados. Não inserir usuário/senha na URL. As credenciais são protegidas pelo cofre, mas não são passadas ao FFmpeg enquanto não houver um transporte que não as exponha nos argumentos do processo.
+- ONVIF aceita autenticação WS-Security UsernameToken PasswordDigest usando dois segredos nomeados no cofre (`usuario_cofre` e `senha_cofre`). As credenciais não são retornadas à IA nem incluídas nos resultados. Credenciais embutidas na URI RTSP recebida da câmera são removidas; a indicação `autenticacaoNecessaria` permanece para deixar claro que o fluxo RTSP ainda exige autenticação.
 - Sem implementação de câmera IP via HTTPS genérico; apenas RTSP.
 - O Gemini Code não baixa nem inclui um modelo de visão local. É necessário obter separadamente um GGUF multimodal e seu projetor compatível; o desempenho depende da RAM, do modelo e do dispositivo.
 - O Android Camera2 grava vídeo local e pode emitir notificações nativas de movimento após ativação manual. O comando `gemini-code camera detectar` usa a captura Camera2 e encaminha a foto ao modelo configurado (Gemini na nuvem ou llama.cpp multimodal local). A análise semântica contínua dos quadros da prévia Camera2 e a execução em segundo plano ainda não estão conectadas.
