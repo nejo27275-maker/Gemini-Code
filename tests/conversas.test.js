@@ -527,7 +527,7 @@ test('plugins: o catálogo cobre cada ferramenta sob demanda uma vez; ligar entr
   cfg.ferramentasExtras = cfg.ferramentasExtras.filter((x) => x !== 'saude_consultar');
   assert.equal(P.lista(io).find((p) => p.id === 'saude').parcial, true, 'metade ligada');
   P.ligar('saude', false, io);
-  assert.deepEqual(cfg.ferramentasExtras, ['compras', 'naoExiste', 'xadrez'], 'desligar remove todas as ferramentas do plugin');
+  assert.deepEqual(cfg.ferramentasExtras, ['compras', 'naoExiste', 'xadrez', 'camera', 'camera_ip'], 'desligar saúde preserva o plugin de câmera');
   assert.equal(P.ligar('camera', false, io).ligado, false, 'desligar um sensível não pede nada');
   assert.throws(() => P.ligar('nada', true, io), (e) => e.status === 404);
   // no config de verdade, a ferramenta aparece no chat comum
