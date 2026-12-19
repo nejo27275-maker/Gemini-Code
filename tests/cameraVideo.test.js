@@ -62,7 +62,7 @@ test('câmera: foto cria arquivo novo; analisar apaga a foto temporária depois 
   const fotografa = (cmd, args, o, cb) => { fs.writeFileSync(args[args.length - 1], 'jpg'); cb(null, '', ''); };
   const f = await camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: fotografa, capturarNativaFn: async () => false, saida: 'f.jpg' });
   assert.equal(f, path.join(PROJ, 'f.jpg'));
-  const f2 = await camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: fotografa, saida: 'f.jpg' });
+  const f2 = await camera.foto({ plataforma: 'android', temComando: () => false, execFileFn: fotografa, capturarNativaFn: async () => false, saida: 'f.jpg' });
   assert.equal(f2, path.join(PROJ, 'f-2.jpg'), 'nunca sobrescreve');
   let vista = null;
   const r = await camera.analisar('tem leite?', { plataforma: 'android', temComando: () => false, execFileFn: fotografa, capturarNativaFn: async () => false, descrever: async (arq, p) => { vista = arq; return `sim (${p})`; } });
