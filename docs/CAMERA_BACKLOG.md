@@ -29,7 +29,7 @@ Atualizado em 2026-12-19. Este arquivo separa implementação no código de vali
 - [ ] Permitir apenas endereços de rede local autorizados; rejeitar hosts públicos e redirecionamentos inesperados.
 - [ ] Nunca gravar credenciais em logs, histórico, argumentos de processo ou saída de ferramenta.
 - [ ] Armazenar credenciais em cofre protegido e pedir consentimento para cada câmera.
-- [ ] Reconexão com backoff, timeout, cancelamento e estado por câmera.
+- [x] Reconexão RTSP limitada a cinco tentativas com backoff exponencial e estado final refletido no gerenciador; [ ] timeout de conexão e cancelamento de análise Gemini em andamento.
 - [ ] Testar com uma câmera RTSP real e credenciais inválidas/expiradas.
 
 ## P2 — várias fontes e processamento
