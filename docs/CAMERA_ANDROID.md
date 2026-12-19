@@ -36,3 +36,12 @@ Câmeras IP (RTSP/ONVIF); múltiplas fontes simultâneas; detecção semântica 
 
 
 O backlog completo com critérios de aceite está em [CAMERA_BACKLOG.md](CAMERA_BACKLOG.md).
+
+
+## Detecção visual com IA (Gemini)
+
+A ferramenta `camera` agora aceita `modo="detectar"`. Depois de consentimento explícito, captura uma imagem e envia ao modelo multimodal Gemini configurado. A resposta estruturada contém categorias genéricas, contagens, confiança e caixas delimitadoras normalizadas (0–1000). Categorias previstas incluem pessoa, veículo, carro, moto, bicicleta, ônibus, caminhão, animal, objeto e outro.
+
+Exemplo de chamada do agente: `camera({ "modo": "detectar", "camera": 0, "guardar": false })`.
+
+Isso é detecção visual por modelo multimodal, não um detector dedicado de tempo real: depende de chave, modelo com visão, internet e cota Gemini. Pode errar ou omitir objetos; confiança é estimativa do modelo e não precisão calibrada. A foto temporária é apagada ao terminar. O modo de detecção não reconhece identidade, não lê placas e não acompanha indivíduos entre quadros. O teste automatizado valida parser, caixas, contagens e fluxo com detector simulado; a chamada real à API e a precisão em cenas reais ainda precisam de avaliação.
