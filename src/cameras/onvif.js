@@ -58,4 +58,60 @@ async function descobrirONVIF({ timeoutMs = 1800, createSocket = dgram.createSoc
     });
   });
 }
-module.exports = { descobrirONVIF, extrairDispositivos };
+
+function xmlTexto(xml, tag) {
+  const nome=tag.replace(/[.*+?^${}()|[\]\\]/g,'\\module.exports = { descobrirONVIF, extrairDispositivos };');
+  const m=new RegExp('<(?:[\\w.-]+:)?'+nome+'\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?'+nome+'\\s*>','i').exec(xml);
+  return m ? m[1].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim() : '';
+}
+function escaparXml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
+async function soap(endpoint, action, body, { fetchFn = globalThis.fetch, timeoutMs = 2500 } = {}) {
+  if (typeof fetchFn !== 'function') throw new Error('Fetch HTTP não está disponível neste Node.js.');
+  const alvo=enderecoLocal(endpoint);
+  if(!alvo) throw new Error('Endpoint ONVIF precisa ser HTTP(S) em IPv4 privado.');
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try {
+    const response=await fetchFn(alvo,{method:'POST',headers:{'Content-Type':'application/soap+xml; charset=utf-8; action="'+action+'"'},body,signal:controller.signal,redirect:'error'});
+    if(!response.ok) throw new Error('Serviço ONVIF respondeu HTTP '+response.status+'.');
+    const xml=await response.text();
+    if(Buffer.byteLength(xml,'utf8')>256*1024) throw new Error('Resposta ONVIF excede 256 KiB.');
+    if(/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('Resposta XML ONVIF não permitida.');
+    if(/<[^>]*Fault\b/i.test(xml)) throw new Error('A câmera recusou a consulta ONVIF (pode exigir autenticação).');
+    return xml;
+  } finally { clearTimeout(timer); }
+}
+async function consultarPerfisONVIF(endpoint, opcoes = {}) {
+  const caps=await soap(endpoint,'http://www.onvif.org/ver10/device/wsdl/GetCapabilities',
+    '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tds="http://www.onvif.org/ver10/device/wsdl"><s:Body><tds:GetCapabilities><tds:Category>Media</tds:Category></tds:GetCapabilities></s:Body></s:Envelope>',opcoes);
+  const media=xmlTexto(caps,'XAddr');
+  const mediaEndpoint=enderecoLocal(media);
+  if(!mediaEndpoint) throw new Error('A câmera não informou um endpoint Media ONVIF privado válido.');
+  const profilesXml=await soap(mediaEndpoint,'http://www.onvif.org/ver10/media/wsdl/GetProfiles',
+    '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:trt="http://www.onvif.org/ver10/media/wsdl"><s:Body><trt:GetProfiles/></s:Body></s:Envelope>',opcoes);
+  const profiles=[];
+  const re=/<(?:[\w.-]+:)?Profiles\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?Profiles>/gi;
+  let m;
+  while((m=re.exec(profilesXml))&&profiles.length<8){
+    const token=/\btoken\s*=\s*["']([^"']{1,128})["']/i.exec(m[1]);
+    if(!token) continue;
+    const name=xmlTexto(m[2],'Name').slice(0,80);
+    const uriXml=await soap(mediaEndpoint,'http://www.onvif.org/ver10/media/wsdl/GetStreamUri',
+      '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:trt="http://www.onvif.org/ver10/media/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema"><s:Body><trt:GetStreamUri><trt:StreamSetup><tt:Stream>RTP-Unicast</tt:Stream><tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></trt:StreamSetup><trt:ProfileToken>'+escaparXml(token[1])+'</trt:ProfileToken></trt:GetStreamUri></s:Body></s:Envelope>',opcoes);
+    const raw=xmlTexto(uriXml,'Uri');
+    let url=null,autenticacaoNecessaria=false;
+    try{
+      const u=new URL(raw);
+      autenticacaoNecessaria=!!(u.username||u.password);
+      u.username='';u.password='';
+      const safe=u.toString();
+      const {validarFonteRTSP}=require('./runtime');
+      const fonte=validarFonteRTSP(safe);
+      url=fonte.protocolo+'//'+fonte.host+':'+fonte.porta+fonte.caminho;
+    }catch{ /* URI pública, inválida ou com esquema não RTSP: não oferecer como fonte utilizável */ }
+    profiles.push({nome:name||'Perfil',token:token[1],url,autenticacaoNecessaria});
+  }
+  return {endpoint:mediaEndpoint,perfis:profiles};
+}
+
+module.exports = { descobrirONVIF, extrairDispositivos, consultarPerfisONVIF };
