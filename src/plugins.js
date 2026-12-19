@@ -13,7 +13,7 @@ const CATALOGO = Object.freeze([
     descricao: 'Registra pressão, glicose, peso, sono e remédios, e mostra os alertas e o relatório.',
     aviso: 'O chat comum passa a ler e registrar o seu diário de saúde. Ele é um assistente, não um médico: não diagnostica nem receita.' },
   { id: 'camera', nome: 'Câmera', ferramentas: ['camera'], sensivel: true,
-    descricao: 'Tira uma foto ou grava pelo celular (Termux:API) para a IA ver.',
+    descricao: 'Tira foto pela câmera nativa Camera2 do APK Gemini Code (ou Termux:API como fallback) para a IA analisar.',
     aviso: 'A IA pode pedir para usar a câmera. Cada foto ou gravação pergunta antes, sempre.' },
   { id: 'video', nome: 'Vídeo e foto', ferramentas: ['video'], sensivel: false,
     descricao: 'Edita vídeos e fotos (cortar, legenda, música, cor) e gera vídeo com IA (pergunta antes de gastar a cota).' },
