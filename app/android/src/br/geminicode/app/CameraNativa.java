@@ -4,6 +4,9 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.provider.MediaStore;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
 import android.graphics.SurfaceTexture;
@@ -60,6 +63,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private File arquivoVideo;
     private Button video;
     private boolean gravando = false;
+    private boolean modoUmaFoto = false;
     private Size tamanhoPreview;
     private String cameraId;
     private boolean analisarMovimento = true;
@@ -72,6 +76,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        modoUmaFoto = getIntent().getBooleanExtra("gemini_code_one_shot", false);
         montarTela();
     }
 
@@ -409,13 +414,34 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             ByteBuffer buffer = imagem.getPlanes()[0].getBuffer();
             byte[] bytes = new byte[buffer.remaining()];
             buffer.get(bytes);
-            File pasta = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-            if (pasta == null) pasta = getFilesDir();
-            if (!pasta.exists() && !pasta.mkdirs()) throw new java.io.IOException("pasta privada indisponível");
-            String nome = "gemini-code-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".jpg";
-            File arquivo = new File(pasta, nome);
-            try (FileOutputStream saida = new FileOutputStream(arquivo)) { saida.write(bytes); }
-            mostrar("Foto salva no espaço privado do app: " + nome);
+            String nome = "gemini-code-" + new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date()) + ".jpg";
+            ContentValues valores = new ContentValues();
+            valores.put(MediaStore.Images.Media.DISPLAY_NAME, nome);
+            valores.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            Uri uri = null;
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                valores.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/GeminiCode");
+                uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, valores);
+            }
+            if (uri != null) {
+                try (java.io.OutputStream saida = getContentResolver().openOutputStream(uri, "w")) {
+                    if (saida == null) throw new java.io.IOException("não foi possível abrir o destino da foto");
+                    saida.write(bytes);
+                } catch (Exception e) {
+                    getContentResolver().delete(uri, null, null);
+                    throw e;
+                }
+                mostrar("Foto salva em Pictures/GeminiCode: " + nome);
+                if (modoUmaFoto) runOnUiThread(this::finish);
+            } else {
+                File pasta = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+                if (pasta == null) pasta = getFilesDir();
+                if (!pasta.exists() && !pasta.mkdirs()) throw new java.io.IOException("pasta privada indisponível");
+                File arquivo = new File(pasta, nome);
+                try (FileOutputStream saida = new FileOutputStream(arquivo)) { saida.write(bytes); }
+                mostrar("Foto salva no espaço privado do app: " + nome);
+                if (modoUmaFoto) runOnUiThread(this::finish);
+            }
         } catch (Exception e) { mostrar("Falha ao salvar foto: " + mensagem(e)); }
         finally { if (imagem != null) imagem.close(); }
     }
