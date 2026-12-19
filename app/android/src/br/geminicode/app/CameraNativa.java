@@ -57,6 +57,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     private TextView estado;
     private Button movimento;
     private Button alertas;
+    private Button monitoramento;
     private boolean alertasAtivos = false;
     private boolean aguardandoPermissaoAlertas = false;
     private long ultimaNotificacaoMovimento = 0L;
@@ -142,6 +143,9 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         alertas = new Button(this);
         atualizarTextoAlertas();
         alertas.setOnClickListener(v -> alternarAlertas());
+        monitoramento = new Button(this);
+        atualizarTextoMonitoramento();
+        monitoramento.setOnClickListener(v -> alternarMonitoramentoSegundoPlano());
         Button alternar = new Button(this);
         alternar.setText(cameraFacing == CameraCharacteristics.LENS_FACING_BACK ? "Usar frontal" : "Usar traseira");
         alternar.setOnClickListener(v -> alternarCamera());
@@ -153,6 +157,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         botoes.addView(video, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(movimento, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(alertas, new LinearLayout.LayoutParams(0, -2, 1));
+        botoes.addView(monitoramento, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(alternar, new LinearLayout.LayoutParams(0, -2, 1));
         botoes.addView(fechar, new LinearLayout.LayoutParams(0, -2, 1));
         raiz.addView(botoes);
@@ -167,6 +172,41 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         fecharCamera();
         if (preview != null && preview.isAvailable()) abrirCamera();
         mostrar(cameraFacing == CameraCharacteristics.LENS_FACING_BACK ? "Selecionada câmera traseira." : "Selecionada câmera frontal.");
+    }
+
+    private void atualizarTextoMonitoramento() {
+        if (monitoramento != null) monitoramento.setText(CameraMonitorService.ativo ? "Segundo plano: ligado" : "Monitorar em segundo plano");
+    }
+
+    private void alternarMonitoramentoSegundoPlano() {
+        if (CameraMonitorService.ativo) {
+            stopService(new android.content.Intent(this, CameraMonitorService.class));
+            atualizarTextoMonitoramento();
+            mostrar("Monitoramento em segundo plano desligado.");
+            if (!CameraMonitorService.ativo && consentiuNestaSessao && preview != null && preview.isAvailable()) abrirCamera();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.CAMERA }, PEDIDO_CAMERA);
+            mostrar("Conceda a permissão da câmera e toque novamente para iniciar o monitoramento.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Monitoramento em segundo plano")
+            .setMessage("A câmera traseira continuará ativa mesmo quando você sair desta tela. A análise é local: nenhuma imagem será gravada ou enviada. Uma notificação permanente ficará visível enquanto estiver ativo.")
+            .setNegativeButton("Cancelar", (dialog, which) -> dialog.dismiss())
+            .setPositiveButton("Ativar", (dialog, which) -> {
+                fecharCamera();
+                android.content.Intent servico = new android.content.Intent(this, CameraMonitorService.class);
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(servico);
+                    else startService(servico);
+                    mostrar("Monitoramento local em segundo plano iniciado.");
+                    atualizarTextoMonitoramento();
+                } catch (Exception e) {
+                    mostrar("Não foi possível iniciar o monitoramento: " + mensagem(e));
+                }
+            }).show();
     }
 
     private void atualizarTextoAlertas() {
@@ -207,6 +247,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
     protected void onResume() {
         super.onResume();
         pausada = false;
+        atualizarTextoMonitoramento();
+        if (CameraMonitorService.ativo) mostrar("Monitoramento em segundo plano ativo; desligue pelo botão ou pela notificação.");
         iniciarThread();
         if (consentiuNestaSessao && preview != null && preview.isAvailable()) abrirCamera();
         else if (preview != null) preview.setSurfaceTextureListener(this);
@@ -574,7 +616,7 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
         }
     }
 
-    @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { if (consentiuNestaSessao) abrirCamera(); }
+    @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { if (!CameraMonitorService.ativo && consentiuNestaSessao) abrirCamera(); }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
         fecharCamera();
