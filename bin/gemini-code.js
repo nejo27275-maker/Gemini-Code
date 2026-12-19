@@ -2340,7 +2340,7 @@ async function main() {
       const [sub, ...resto] = rest;
       const flags = { _: [] };
       for (let i = 0; i < resto.length; i++) {
-        if (['--notificar', '--descrever'].includes(resto[i])) flags[resto[i].slice(2)] = true;
+        if (['--notificar', '--descrever', '--offline'].includes(resto[i])) flags[resto[i].slice(2)] = true;
         else if (resto[i].startsWith('--') && i + 1 < resto.length) flags[resto[i].slice(2)] = resto[++i];
         else flags._.push(resto[i]);
       }
@@ -2351,6 +2351,10 @@ async function main() {
         } else if (sub === 'analisar') {
           const r = await cam.analisar(flags._.join(' ') || undefined, { camera: flags.camera, manterFoto: Boolean(flags.saida) });
           console.log(paraTerminal(r.resposta));
+        } else if (sub === 'detectar') {
+          const r = await cam.detectar({ camera: flags.camera, manterFoto: Boolean(flags.saida), saida: flags.saida, modo: flags.offline ? 'local' : 'auto' });
+          if (r.arquivo) console.log(chalk.green(`Foto salva: ${r.arquivo}`));
+          console.log(paraTerminal(JSON.stringify({ resumo: r.resumo, contagens: r.contagens, deteccoes: r.deteccoes, aviso: r.aviso }, null, 2)));
         } else if (sub === 'vigiar') {
           let parar = false;
           process.on('SIGINT', () => { parar = true; console.log(chalk.dim('\n(parando depois da foto atual...)')); });
@@ -2375,6 +2379,8 @@ async function main() {
           console.log([
             'Uso: gemini-code camera foto [--camera 1] [--saida foto.jpg]           (1 = frontal)',
             '     gemini-code camera analisar "o que tem na geladeira?" [--camera 1]   (manda a foto para a IA)',
+            '     gemini-code camera detectar [--offline] [--camera 1] [--saida foto.jpg]   (conta pessoas, veículos, animais e objetos) ',
+            '       --offline exige llamaCppMmprojPath configurado com um projetor GGUF multimodal; sem isso usa a nuvem.',
             '     gemini-code camera vigiar [--intervalo 30] [--sensibilidade 5] [--pasta vigia] [--notificar] [--descrever]',
             '     (vigiar compara as fotos no aparelho, sem IA; --descrever pede à IA uma frase sobre cada movimento)',
           ].join('\n'));
