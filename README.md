@@ -124,6 +124,11 @@ qualquer PC/Linux com Node.js.
 
 ## Modo zap, todas as funções, respostas mais rápidas e o estudo do 6º ao 9º ano — v0.104.0
 
+**Prove no seu celular: `gemini-code diagnostico`.** Faz perguntas de verdade ao Gemini com a sua chave e mede o
+tempo até a primeira resposta e o total (conversa simples, pergunta de fato e código), manda uma imagem e confere se
+ele vê a cor, tira um quadro de cada câmera que você cadastrou e diz o estado do modo zap. O relatório fica em
+`~/.gemini-code/diagnosticos`, sem a chave, sem senha e sem o texto das respostas. Gasta um pouco da cota.
+
 **Modo zap: a IA responde o seu WhatsApp por você.**
 
 > ⚠️ **Atenção:** o modo zap usa a biblioteca [Baileys](https://github.com/WhiskeySockets/Baileys), que **não é
@@ -571,6 +576,7 @@ gemini-code webapp              # a versão para qualquer navegador (http://127.
 gemini-code webapp exportar ./gemini-web   # a pasta pronta para publicar de graça
 gemini-code chaves              # a página Chaves do site: a chave do Gemini e o app do Google
 gemini-code testar --notificar  # testa de verdade: internet, chave, modelo, Google, tempo, notificação...
+gemini-code diagnostico         # mede de verdade: 1ª resposta e total, imagem, câmeras e modo zap (relatório sem a chave)
 ```
 
 - **As chaves só de escrita:** na versão web e na página Chaves, depois de guardada, a chave não aparece mais, nem para

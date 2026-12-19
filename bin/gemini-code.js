@@ -168,6 +168,8 @@ Uso:
                                                 Protege branch inteiro em snapshot cifrado com GCCRYPT v2; sem RSA
   gemini-code testar [--ultra] [--notificar] [--sem-gerar] [--cidade NOME] [--json]
                                                 Testa DE VERDADE: internet, chave, modelo, Ultra, Google, tempo, notificação... (v0.73.0)
+  gemini-code diagnostico [--vezes N] [--sem-imagem] [--sem-cameras] [--json]
+                                                Mede DE VERDADE: tempo da 1ª resposta e total, imagem, câmeras e modo zap; relatório sem a chave (v0.104.0)
   gemini-code atualizar [--ramo main]           Traz a versão nova (instalação pelo git, como no Termux); só avança, nunca descarta sem perguntar
   gemini-code solo on|off|status                code-ia sozinho, sem nenhuma outra IA por trás (Gemini/llama.cpp/Ollama bloqueados)
   gemini-code config set-key SUA_CHAVE       Salva a API key do Gemini
@@ -3176,6 +3178,40 @@ async function main() {
         sandbox: await (async () => { const sb = require('../src/sandbox'); const i = await sb.verificar(); return { modo: sb.modoDe(cfg), funciona: i.ok, ...(i.ok ? { bwrap: i.arquivo } : { motivo: i.motivo }), rede: cfg.shellSandboxRede === true, confirmarForaDoProjeto: cfg.confirmarForaDoProjeto !== false }; })(),
         note: 'A presença de um executável só indica disponibilidade local; não comprova login, acesso à nuvem ou que a ferramenta funcione corretamente.' };
       console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+
+    case 'diagnostico':
+    case 'diagnóstico': {
+      // v0.104.0: o autoteste de verdade (src/diagnostico.js): velocidade, imagem, câmeras e modo zap, com relatório
+      if (bloquearSeConvidado('o diagnóstico (usa a chave do dono)')) return;
+      const D = require('../src/diagnostico');
+      const opcoes = { vezes: 1, imagem: true, cameras: true };
+      let json = false;
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === '--vezes' && i + 1 < rest.length) opcoes.vezes = Number(rest[++i]);
+        else if (a === '--sem-imagem') opcoes.imagem = false;
+        else if (a === '--sem-cameras') opcoes.cameras = false;
+        else if (a === '--json') json = true;
+        else {
+          console.log('Uso: gemini-code diagnostico [--vezes N] [--sem-imagem] [--sem-cameras] [--json]');
+          console.log('  Mede de verdade, com a sua chave: o tempo até a primeira resposta e o total (conversa simples, pergunta');
+          console.log('  de fato e código), uma imagem para o Gemini, um quadro de cada câmera cadastrada e o estado do modo zap.');
+          console.log(`  --vezes N  repete cada pergunta N vezes (até ${D.MAX_VEZES}) e mostra a mediana (gasta mais da cota)`);
+          console.log('  O relatório fica em ~/.gemini-code/diagnosticos, sem a chave, sem senha e sem o texto das respostas.');
+          process.exitCode = a === '--ajuda' || a === '-h' || a === '--help' ? 0 : 1;
+          return;
+        }
+      }
+      if (!json) console.log(chalk.bold('Diagnóstico do Gemini Code: faz perguntas de verdade ao Gemini (gasta um pouco da cota)…\n'));
+      const res = await D.diagnosticar(opcoes, { aoTestar: (r) => { if (!json) console.log(D.formatar(r)); } });
+      const cfgAtual = loadConfig();
+      const arquivos = D.salvar(res, { pasta: D.padroes().pasta(), chave: cfgAtual.apiKey || '' });
+      if (json) { console.log(JSON.stringify({ ...res, arquivos }, null, 2)); return; }
+      console.log(`\n${D.relatorioEmTexto(res).trim().split('\n').pop()}`);
+      console.log(chalk.dim(`Relatório: ${arquivos.txt}`));
+      if (res.itens.some((r) => r.estado === 'falhou')) process.exitCode = 1;
       return;
     }
 

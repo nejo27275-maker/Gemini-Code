@@ -11,6 +11,13 @@
 - **`gemini-code run` e `gemini-code ciencia` em streaming:** a resposta aparece enquanto chega (antes, só no fim).
 - **Contexto:** a poda do histórico (acima de 40 mensagens) deixa um resumo local do meio (pedidos, ferramentas,
   arquivos, última resposta) em vez de só um aviso; o prompt pede a resposta primeiro e código completo, sem "...".
+- **`gemini-code diagnostico`:** o autoteste de verdade, no seu aparelho e com a sua chave. Mede o tempo até o
+  primeiro pedaço da resposta e o total numa conversa simples, numa pergunta de fato e num pedido de código, pelo
+  mesmo caminho do chat (com o "Melhorar o pedido" quando ele entraria); manda ao Gemini uma imagem de uma cor feita
+  na hora e confere se ele diz a cor; tira um quadro de cada câmera cadastrada e liberada; e diz o estado do modo zap
+  (biblioteca, WhatsApp conectado, ligado). `--vezes N` repete e mostra a mediana. Se a primeira pergunta falha, as
+  outras são puladas (não gastam a cota). O relatório fica em `~/.gemini-code/diagnosticos` (.txt e .json, 0600), sem
+  a chave, sem senha e sem o texto das respostas (`src/diagnostico.js`).
 - **Quiz que ensina:** no fim do quiz, "Refazer as que errei" traz só as erradas e as puladas, com as alternativas em
   outra ordem (para não decorar a posição) e a explicação junto. Do 6º ao 9º ano, os temas da BNCC do ano aparecem no
   "Quiz do tutor", na matéria da pessoa; tocar num tema escreve o assunto (`refazerErradas`, `temasDoNivel`).
