@@ -48,6 +48,8 @@ function ehTermuxAndroid({ plataforma, env = process.env, existe = fs.existsSync
   return p === 'android' || (p === 'linux' && /com\.termux/.test(String(env.PREFIX || '')) && existe('/system/bin/am'));
 }
 
+function cameraFacingAndroid(camera = 0) { return Number(camera) === 1 ? 0 : 1; }
+
 async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000, execFileFn = execFile, agora = Date.now, dormir = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   try {
     const instalada = await rodar('/system/bin/pm', ['path', 'br.geminicode.app'], { timeoutMs: 5000, execFileFn });
@@ -56,7 +58,7 @@ async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000
 
   const pasta = '/storage/emulated/0/Pictures/GeminiCode';
   const existentes = new Set(fs.existsSync(pasta) ? fs.readdirSync(pasta).filter((n) => /^gemini-code-.*\.jpg$/i.test(n)) : []);
-  const facing = Number(camera) === 1 ? '0' : '1';
+  const facing = String(cameraFacingAndroid(camera));
   await rodar('/system/bin/am', ['start', '-n', 'br.geminicode.app/.CameraNativa', '--ez', 'gemini_code_one_shot', 'true', '--ei', 'gemini_camera_facing', facing], { timeoutMs: 10000, execFileFn });
 
   const inicio = agora();
@@ -206,4 +208,4 @@ async function vigiar({
   return { fotos, deteccoes, pasta: dirVigia };
 }
 
-module.exports = { comoFotografar, ehTermuxAndroid, capturarComCameraNativa, foto, analisar, diferenca, vigiar, parametrosVigia, DICA_SEM_CAMERA };
+module.exports = { comoFotografar, ehTermuxAndroid, cameraFacingAndroid, capturarComCameraNativa, foto, analisar, diferenca, vigiar, parametrosVigia, DICA_SEM_CAMERA };
