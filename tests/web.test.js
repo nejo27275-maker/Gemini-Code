@@ -1,6 +1,6 @@
 'use strict';
 // v0.73.0: a versão web (src/web/publico/web-nucleo.js e src/webCommands.js). O que precisa valer:
-undefined
+//   - os modelos vêm da lista da própria chave: escolhe o melhor disponível (Pro, Carbon, Argon, Hydrogen, Flash);
 //     imagem ou embedding); o ultra pensa no máximo e escreve até o limite do modelo;
 //   - o pedido só vai ao endereço fixo da API, com um nome de modelo conferido; a chave nunca entra na URL;
 //   - o streaming (SSE) é lido mesmo com o \r\n partido entre pedaços; um evento estragado não derruba a resposta;
