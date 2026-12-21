@@ -36,6 +36,21 @@ test('criar site e app: arquivos, títulos escapados, manifest válido; pasta ch
   assert.throws(() => criador.criar({ tipo: 'jogo', nome: 'x', cwd: PROJ }), /"site" ou "app"/);
 });
 
+test('criar apk: gera projeto Android nativo compilável por Gradle, sem permissões extras', () => {
+  const a = criador.criar({ tipo: 'apk', nome: 'meu-app', titulo: 'Meu App "Legal"', cwd: PROJ });
+  assert.ok(a.arquivos.includes('settings.gradle'));
+  assert.ok(a.arquivos.includes('app/build.gradle'));
+  assert.ok(a.arquivos.includes('app/src/main/AndroidManifest.xml'));
+  const manifest = fs.readFileSync(path.join(a.pasta, 'app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.match(manifest, /android:exported="true"/);
+  assert.doesNotMatch(manifest, /uses-permission/);
+  const java = fs.readFileSync(path.join(a.pasta, 'app/src/main/java/br/com/geminicode/apps/meuapp/MainActivity.java'), 'utf8');
+  assert.match(java, /cabecalho\.setText\("Meu App \\"Legal\\""/);
+  assert.match(java, /setContentView\(tela\)/);
+  assert.match(fs.readFileSync(path.join(a.pasta, 'README.md'), 'utf8'), /assembleDebug/);
+  assert.throws(() => criador.criar({ tipo: 'apk', nome: 'meu-app', cwd: PROJ }), /já existe/);
+});
+
 test('servidor local: serve a pasta; nunca fora dela (.., %2e%2e, link), nem arquivos com ponto; endereço ruim = 400', async () => {
   const pasta = path.join(PROJ, 'padaria');
   fs.writeFileSync(path.join(pasta, '.env'), 'SEGREDO=1');
