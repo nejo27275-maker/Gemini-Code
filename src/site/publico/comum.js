@@ -481,17 +481,23 @@
       return l;
     };
     const raiz = nova(b.itens[0]);
-    const pilha = [{ lista: raiz, nivel: 0, ultimo: null }];
+    const pilha = [{ lista: raiz, nivel: 0, ultimo: null, proximoNumero: b.itens[0].ordenada ? b.itens[0].numero + 1 : 0 }];
     for (const it of b.itens) {
       let topo = pilha[pilha.length - 1];
       while (it.nivel < topo.nivel && pilha.length > 1) { pilha.pop(); topo = pilha[pilha.length - 1]; }
       if (it.nivel > topo.nivel && topo.ultimo) {
         const sub = nova(it);
         topo.ultimo.append(sub);
-        pilha.push({ lista: sub, nivel: it.nivel, ultimo: null });
+        pilha.push({ lista: sub, nivel: it.nivel, ultimo: null, proximoNumero: it.ordenada ? it.numero + 1 : 0 });
         topo = pilha[pilha.length - 1];
       }
       const li = doc.createElement('li');
+      // <ol start> só resolve o primeiro item. O atributo value preserva saltos explícitos (2, 7, 12...)
+      // sem alterar a sequência normal, inclusive em listas aninhadas.
+      if (it.ordenada) {
+        if (it.numero !== topo.proximoNumero) li.value = it.numero;
+        topo.proximoNumero = it.numero + 1;
+      }
       if (it.marcado !== null) {
         li.className = 'md-tarefa';
         const caixa = doc.createElement('span');
