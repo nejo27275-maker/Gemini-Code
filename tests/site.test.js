@@ -131,6 +131,7 @@ test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim)
     conversar: async (texto, { historico, onText, onFerramenta }) => {
       historicos.push(historico.length);
       onFerramenta('web_fetch');
+      onFerramentaFim('web_fetch', { sucesso: true });
       onText('Olá, ');
       onText('mundo\u001b[2J');
       return { texto: `resposta a "${texto}"`, historico: [...historico, { role: 'user' }, { role: 'model' }] };
@@ -141,9 +142,10 @@ test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim)
   // v0.73.0: o filtro de palavrões segura o fim de uma palavra até o próximo pedaço: os parciais podem vir em mais
   // pedaços, com o mesmo texto
   const tipos = eventos(r).map((e) => e.tipo);
-  assert.deepEqual(tipos.filter((t, i) => t !== 'parcial' || tipos[i - 1] !== 'parcial'), ['estado', 'ferramenta', 'parcial', 'resposta', 'fim']);
+  assert.deepEqual(tipos.filter((t, i) => t !== 'parcial' || tipos[i - 1] !== 'parcial'), ['estado', 'ferramenta', 'ferramenta-fim', 'parcial', 'resposta', 'fim']);
   assert.equal(eventos(r).filter((e) => e.tipo === 'parcial').map((e) => e.texto).join(''), 'Olá, mundo\u001b[2J');
   assert.equal(eventos(r)[1].nome, 'web_fetch');
+  assert.deepEqual({ tipo: eventos(r)[2].tipo, nome: eventos(r)[2].nome, sucesso: eventos(r)[2].sucesso }, { tipo: 'ferramenta-fim', nome: 'web_fetch', sucesso: true });
   assert.equal(eventos(r).find((e) => e.tipo === 'resposta').texto, 'resposta a "primeira"');
   await api(porta, '/api/conversa', { texto: 'segunda' });
   assert.deepEqual(historicos, [0, 2], 'a segunda mensagem leva o histórico da primeira');
@@ -476,6 +478,14 @@ function nos(blocos) {
   }
   return out;
 }
+
+test('Markdown: corrige caracteres UTF-8 que chegaram como Latin-1/Windows-1252 sem mexer em texto correto', () => {
+  const { analisarMarkdown: md, corrigirMojibake } = carregarComum();
+  assert.equal(corrigirMojibake('OlÃ¡, vocÃª!'), 'Olá, você!');
+  assert.equal(corrigirMojibake('Oi 😊, OlÃ¡!'), 'Oi 😊, Olá!');
+  assert.equal(corrigirMojibake('Ação, coração e informação.'), 'Ação, coração e informação.');
+  assert.equal(md('OlÃ¡, vocÃª!')[0].inline[0].v, 'Olá, você!');
+});
 
 test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   const { analisarMarkdown: md } = carregarComum();
