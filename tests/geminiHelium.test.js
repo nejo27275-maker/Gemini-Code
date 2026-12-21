@@ -39,3 +39,17 @@ test('Hydrogen usa Helium como próximo fallback antes do Flash', () => {
   ], 'gemini-4-hydrogen', { pular: ['gemini-4-hydrogen'] });
   assert.equal(fila[0], 'gemini-helium');
 });
+test('o seletor inclui todas as famílias de texto listadas pela chave, mesmo as novas', () => {
+  const escolha = W.escolherModelos([
+    model('gemini-4-carbon'),
+    model('gemini-experimental-nova-familia'),
+    model('gemini-2.5-flash'),
+    { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
+  ]);
+  assert.deepEqual(escolha.todos, [
+    'gemini-2.5-flash',
+    'gemini-4-carbon',
+    'gemini-experimental-nova-familia',
+  ]);
+  assert.equal(escolha.limites['gemini-experimental-nova-familia'], 0);
+});
