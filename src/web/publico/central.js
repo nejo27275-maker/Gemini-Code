@@ -27,7 +27,7 @@
      const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=a.ativa?'Pausar':'Ativar';
      toggle.onclick=async()=>{await api('automations',{method:'POST',body:JSON.stringify({acao:'alternar',id:a.id,ativa:!a.ativa})});await loadAutomations()};
      const del=document.createElement('button');del.className='danger';del.textContent='Excluir';
-     del.onclick=async()=>{if(!confirm('Excluir esta automação?'))return;await api('automations',{method:'POST',body:JSON.stringify({acao:'remover',id:a.id})});await loadAutomations()};
+     del.onclick=async()=>{if(!globalThis.confirm('Excluir esta automação?'))return;await api('automations',{method:'POST',body:JSON.stringify({acao:'remover',id:a.id})});await loadAutomations()};
      row.append(toggle,del);li.append(row);list.append(li);
    }
  }
