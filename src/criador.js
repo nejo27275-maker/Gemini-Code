@@ -244,7 +244,7 @@ self.addEventListener('fetch', (e) => {
 function arquivosApk({ titulo, nome }) {
   const pacote = `br.com.geminicode.apps.app${nome.toLowerCase().replace(/[^a-z0-9]/g, '') || 'projeto'}`;
   // eslint-disable-next-line no-control-regex -- remove controles do texto antes de inseri-lo em Java.
-  const tituloJava = JSON.stringify(String(titulo).replace(/[\\x00-\\x1f\\x7f]/g, ' '));
+  const tituloJava = JSON.stringify(String(titulo).replace(/[\x00-\x1f\x7f]/g, ' '));
   return {
     'settings.gradle': `pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = "${nome}"\ninclude ':app'\n`,
     'build.gradle': `plugins { id 'com.android.application' version '8.7.3' apply false }\n`,
