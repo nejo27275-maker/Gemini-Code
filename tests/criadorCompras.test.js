@@ -33,7 +33,7 @@ test('criar site e app: arquivos, títulos escapados, manifest válido; pasta ch
   assert.match(fs.readFileSync(path.join(a.pasta, 'app.js'), 'utf8'), /textContent = item\.texto/, 'texto do usuário nunca vira HTML');
   assert.throws(() => criador.criar({ tipo: 'site', nome: 'padaria', cwd: PROJ }), /já existe/);
   assert.throws(() => criador.criar({ tipo: 'site', nome: '../fora', cwd: PROJ }), /nome da pasta/);
-  assert.throws(() => criador.criar({ tipo: 'jogo', nome: 'x', cwd: PROJ }), /"site" ou "app"/);
+  assert.throws(() => criador.criar({ tipo: 'jogo', nome: 'x', cwd: PROJ }), /tipo precisa ser "site", "app" ou "apk"/);
 });
 
 test('criar apk: gera projeto Android nativo compilável por Gradle, sem permissões extras', () => {
