@@ -143,6 +143,9 @@ test('site (conversarComAgente): o Ultra manda o pro e o pensamento alto; sem co
   pedidos.length = 0;
   await conversar('normal', { historico: [], onText: () => {}, onFerramenta: () => {}, onAlerta: () => {} });
   assert.deepEqual(pedidos, [{ modelName: '@cloud', modoPensamento: undefined }], 'sem o Ultra, nada muda');
+  pedidos.length = 0;
+  await conversar('rápido', { historico: [], onText: () => {}, onFerramenta: () => {}, onAlerta: () => {}, rapido: true });
+  assert.deepEqual(pedidos, [{ modelName: '@cloud', modoPensamento: 'baixo' }], 'resposta rápida pede menos pensamento');
   // sem a lista (offline): só o pensamento no máximo
   pedidos.length = 0;
   const offline = site.conversarComAgente({ runOnce, loadConfig: () => ({ apiKey: 'K', provider: 'hybrid' }), modeloUltra: async () => { throw new Error('sem rede'); } });
