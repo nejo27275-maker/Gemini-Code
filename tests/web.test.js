@@ -638,6 +638,9 @@ test('o pedido: o normal deixa o modelo decidir; o ultra pensa no máximo e escr
   assert.deepEqual(W.montarPedido({ historico: hist, ultra: true, modelo: 'gemini-2.5-flash', limites: { __proto__: 999 } }).generationConfig, { thinkingConfig: { thinkingBudget: 24576 }, maxOutputTokens: 32768 });
   assert.equal(W.pensamentoPara('gemini-2.0-flash', true), null);
   assert.equal(W.pensamentoPara('gemini-3.6-pro', false), null);
+  assert.deepEqual(W.montarPedido({ historico: hist, rapido: true, modelo: 'gemini-3.6-flash' }).generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  assert.deepEqual(W.montarPedido({ historico: hist, rapido: true, modelo: 'gemini-2.5-flash' }).generationConfig, { thinkingConfig: { thinkingBudget: 1024 } });
+  assert.deepEqual(W.montarPedido({ historico: hist, rapido: true, ultra: true, modelo: 'gemini-3.6-pro' }).generationConfig, { thinkingConfig: { thinkingLevel: 'high' }, maxOutputTokens: 32768 });
   // o endereço: fixo, o modelo conferido, nada de chave
   assert.equal(W.enderecoDe('gemini-3.6-flash'), 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:streamGenerateContent?alt=sse');
   assert.equal(W.enderecoDe('gemini-3.6-flash', { streaming: false }), 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent');
