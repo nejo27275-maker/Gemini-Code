@@ -33,7 +33,7 @@
   const DO_NOME = /^gemini-(\d+(?:\.\d+)?)-(pro|carbon|argon|hydrogen|flash-lite|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/; // v0.84.0: depois da prévia, só uma data (nada de "-preview-tts")
   /**
    * Da lista da API (models.list) para { normal, ultra, limites, todos }: só os que geram texto (generateContent),
-   * "flash" e "pro" (sem lite, imagem, voz ou embedding). O mais novo ganha; na mesma versão, o estável ganha da prévia.
+   * "pro", "carbon", "argon", "hydrogen", "flash" e "flash-lite" (sem imagem, voz ou embedding). O melhor tipo disponível ganha; na mesma família, o mais novo e estável ganha.
    */
   // v0.96.0: o nome só quando é texto (um objeto com toString estragado, na lista guardada ou na resposta, derrubava tudo)
   const nomeDoModelo = (m) => (m && typeof m.name === 'string' ? m.name : '').replace(/^models\//, '');
