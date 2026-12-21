@@ -128,7 +128,7 @@ test('limite por endereço: só a API com a chave conta; os arquivos do site e u
 test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim); histórico entre mensagens; limpar', async () => {
   const historicos = [];
   const { porta } = await subir({
-    conversar: async (texto, { historico, onText, onFerramenta }) => {
+    conversar: async (texto, { historico, onText, onFerramenta, onFerramentaFim }) => {
       historicos.push(historico.length);
       onFerramenta('web_fetch');
       onFerramentaFim('web_fetch', { sucesso: true });
