@@ -215,7 +215,7 @@
     return -1;
   }
 
-  /** Texto de uma linha (ou parágrafo) -> nós: texto, quebra, codigo, negrito, italico, riscado, link. */
+  /** Texto de uma linha (ou parágrafo) -> nós: texto, quebra, codigo, negrito, italico, riscado, realce, link. */
   function inline(s, prof = 0) {
     const out = [];
     let buf = '';
