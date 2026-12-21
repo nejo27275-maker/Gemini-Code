@@ -646,7 +646,7 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
   // v0.87.0: `instrucaoExtra` — a instrução do modo de estudo (o tutor), somada ao prompt do sistema desta pergunta
   // (com um aliado, depois da instrução dele, como o modo plano: src/personalAgents.js prepararTurno); v0.99.0: também
   // a do bichinho companheiro
-  return async (texto, { historico, onText, onFerramenta, onFerramentaFim, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '' }) => {
+  return async (texto, { historico, onText, onFerramenta, onFerramentaFim, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, rapido = false, instrucaoExtra = '' }) => {
     let modelName;
     let cfg = {};
     try { cfg = loadConfig(); modelName = modeloDoSite(cfg); } catch { /* config ilegível: o roteador decide */ }
@@ -655,7 +655,7 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
     const onTextVisto = ultra && typeof onText === 'function' ? (t) => { emitiu = true; onText(t); } : onText;
     // v0.84.0: o aviso do modo contínuo (o Gemini trocou de modelo e continuou) aparece como alerta na conversa
     const onAviso = (t) => { if (typeof onAlerta === 'function') onAlerta(t); };
-    const comuns = { onText: onTextVisto, onFerramenta, onFerramentaFim, onAviso, signal, imagens, ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}), ...(ultra ? { modoPensamento: 'alto' } : {}) };
+    const comuns = { onText: onTextVisto, onFerramenta, onFerramentaFim, onAviso, signal, imagens, ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}), ...(ultra ? { modoPensamento: 'alto' } : rapido ? { modoPensamento: 'baixo' } : {}) };
     const extra = typeof instrucaoExtra === 'string' ? instrucaoExtra.trim() : '';
     const pa = aliado ? require('../personalAgents') : null;
     const turno = aliado ? pa.prepararTurno(aliado.store, aliado.agente, texto, extra ? { restricao: { extraSystemInstruction: extra } } : {}) : null;
@@ -2525,6 +2525,7 @@ function criarServidorSite({
     const ateTerminar = corpo.ateTerminar === true;
     // v0.73.0: o modo Ultra (o botão do chat): o modelo mais forte da chave, pensando no máximo
     const ultra = corpo.ultra === true;
+    const rapido = corpo.rapido === true && !ultra;
     // v0.99.0: a página sabe desenhar as figurinhas do Tuim (o chat e o modo voz): a IA pode mandar uma
     const figurinhas = corpo.figurinhas === true;
     ocupado = true;
@@ -2714,6 +2715,7 @@ function criarServidorSite({
         imagens,
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
+        ...(rapido ? { rapido: true } : {}),
         ...(estudoCtx || bichinhoCtx || figurinhas ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS].filter(Boolean).join('\n\n') } : {}),
       });
       if (r && Array.isArray(r.historico)) {
