@@ -47,10 +47,20 @@
       return { nome, versao: Number(v[1] || 0), tipo: v[3] ? 'helium' : v[2], previa: Boolean(v[4]), limite: Number.isFinite(limite) && limite > 0 ? limite : 0 };
     }).filter(Boolean);
     const melhor = (tipo) => ok.filter((x) => x.tipo === tipo).sort((a, b) => (b.versao - a.versao) || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome))[0];
-    // Escolhe dinamicamente o melhor modelo de texto que a chave realmente oferece.
-    // A API não informa preço/plano: disponibilidade aqui significa listado para generateContent.
-    // Ordem de qualidade: Pro, Carbon, Neon, Argon, Helium, Hydrogen e modelos Flash.
-    // Helium prioriza velocidade/custo; Neon, Carbon e Pro seguem acima para tarefas mais difíceis.
+    // O seletor mostra TODOS os modelos que a chave lista com generateContent, inclusive famílias novas
+    // e modelos experimentais. A seleção automática continua usando famílias conhecidas e verificadas.
+    const modelosTexto = (Array.isArray(lista) ? lista : []).filter((m) => {
+      const nome = nomeDoModelo(m);
+      const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+      return MODELO_OK.test(nome) && metodos.includes('generateContent');
+    });
+    const todos = [...new Set(modelosTexto.map(nomeDoModelo))].sort();
+    const limites = Object.fromEntries(modelosTexto.map((m) => {
+      const nome = nomeDoModelo(m);
+      const limite = Number(m.outputTokenLimit);
+      return [nome, Number.isFinite(limite) && limite > 0 ? limite : 0];
+    }));
+    // Escolhe automaticamente entre as famílias conhecidas; modelos desconhecidos continuam selecionáveis manualmente.
     const normal = ['pro', 'carbon', 'neon', 'argon', 'helium', 'hydrogen', 'flash', 'flash-lite']
       .map(melhor).find(Boolean);
     const ultra = melhor('pro') || normal;
@@ -64,8 +74,8 @@
     return {
       normal: normal ? normal.nome : PADRAO.normal,
       ultra: ultra ? ultra.nome : PADRAO.normal,
-      limites: Object.fromEntries(ok.map((x) => [x.nome, x.limite])),
-      todos: ok.map((x) => x.nome).sort(),
+      limites,
+      todos,
       imagens,
     };
   }
