@@ -2130,7 +2130,7 @@
             // a última rodada vai sem a ferramenta: a IA termina em texto (e uma chamada que venha mesmo assim não roda)
             const comFerramentas = Boolean(ferramentas) && rodadas < maxRodadas;
             r = await B.gerar({
-              base: turno, sistema, ultra, filtrar: aj.filtro && !design, sinal: ctrl.signal, aoVisivel, aoEstado, fotos: fotosNoPedido, audios: audiosNoPedido, videos: videosNoPedido, aoRecusarAudio,
+              base: turno, sistema, ultra, rapido, filtrar: aj.filtro && !design, sinal: ctrl.signal, aoVisivel, aoEstado, fotos: fotosNoPedido, audios: audiosNoPedido, videos: videosNoPedido, aoRecusarAudio,
               ...(design ? { esquema: ESQUEMA_DESIGN, ...(design.previa ? { imagem: { mimeType: 'image/png', data: design.previa } } : {}) } : {}),
               ...(comFerramentas ? { ferramentas } : {}),
             });
