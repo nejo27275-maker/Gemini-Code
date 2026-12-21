@@ -47,7 +47,7 @@ jobs:
           if relative.startswith(".."):
               raise SystemExit("Pasta fora do repositório.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write("project_dir=" + relative + "\\n")
+              out.write("project_dir=" + relative + "\n")
           print("Projeto validado:", relative)
           PY
 
