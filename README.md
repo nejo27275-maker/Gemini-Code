@@ -1030,7 +1030,7 @@ gemini-code tv desfazer         # animações de volta em 1x
 ```bash
 gemini-code criar site padaria --titulo "Padaria do Zé"
 gemini-code criar app meus-gastos --titulo "Meus Gastos"   # PWA: instala no celular e funciona offline
-gemini-code criar servir meus-gastos                       # http://127.0.0.1:8080 (só neste aparelho)
+gemini-code criar apk meu-app --titulo "Meu App"             # projeto Android nativo; compile com Gradle para gerar APK\ngemini-code criar servir meus-gastos                       # http://127.0.0.1:8080 (só neste aparelho)
 ```
 
 No Termux: `pkg upgrade -y && pkg install -y imagemagick ffmpeg termux-api` (e o app Termux:API) para tudo isso funcionar no celular. Rode o `pkg upgrade` antes, sozinho: um `pkg install` com o Termux desatualizado sobe o pacote e deixa uma biblioteca dele para trás (o ffmpeg 9 pedindo o `libplacebo.so.387`, por exemplo). Se isso já aconteceu, o gemini-code avisa e o conserto é o mesmo `pkg upgrade` (v0.53.3).
