@@ -273,10 +273,10 @@
           }
         }
       }
-      if (c === '*' || c === '_' || c === '~') {
-        const tripla = c !== '~' && s[i + 1] === c && s[i + 2] === c;
+      if (c === '*' || c === '_' || c === '~' || c === '=') {
+        const tripla = c !== '~' && c !== '=' && s[i + 1] === c && s[i + 2] === c;
         const dupla = s[i + 1] === c;
-        if (c === '~' && !dupla) { buf += c; i++; continue; }
+        if ((c === '~' || c === '=') && !dupla) { buf += c; i++; continue; }
         const marca = tripla ? c + c + c : dupla ? c + c : c;
         const prox = s[i + marca.length];
         const antes = s[i - 1];
@@ -287,7 +287,7 @@
             texto();
             const dentro = filhos(s.slice(i + marca.length, fim));
             if (tripla) out.push({ t: 'negrito', filhos: [{ t: 'italico', filhos: dentro }] });
-            else out.push({ t: marca === '~~' ? 'riscado' : dupla ? 'negrito' : 'italico', filhos: dentro });
+            else out.push({ t: marca === '~~' ? 'riscado' : marca === '==' ? 'realce' : dupla ? 'negrito' : 'italico', filhos: dentro });
             i = fim + marca.length;
             continue;
           }
@@ -498,7 +498,7 @@
           pai.append(h);
         }
       } else {
-        const tag = { negrito: 'strong', italico: 'em', riscado: 'del' }[n.t];
+        const tag = { negrito: 'strong', italico: 'em', riscado: 'del', realce: 'mark' }[n.t];
         if (!tag) continue;
         const e = doc.createElement(tag);
         montarInline(e, n.filhos, doc);
