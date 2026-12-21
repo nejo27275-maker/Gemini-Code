@@ -1,6 +1,6 @@
 'use strict';
 // v0.73.0: a versão web (src/web/publico/web-nucleo.js e src/webCommands.js). O que precisa valer:
-//   - os modelos vêm da lista da própria chave: Hydrogen tem prioridade no normal; sem ele, usa o Flash mais novo; Pro no Ultra (sem lite,
+undefined
 //     imagem ou embedding); o ultra pensa no máximo e escreve até o limite do modelo;
 //   - o pedido só vai ao endereço fixo da API, com um nome de modelo conferido; a chave nunca entra na URL;
 //   - o streaming (SSE) é lido mesmo com o \r\n partido entre pedaços; um evento estragado não derruba a resposta;
@@ -29,19 +29,19 @@ const modelo = (nome, extra = {}) => ({ name: `models/${nome}`, supportedGenerat
 
 test('os modelos: o flash mais novo no normal e o pro mais novo no ultra (sem lite, imagem, embedding); o estável ganha da prévia', () => {
   const e = W.escolherModelos([
-    modelo('gemini-2.5-pro'), modelo('gemini-2.5-flash'), modelo('gemini-3.6-flash'), modelo('gemini-3.6-flash-preview-09-2026'), modelo('gemini-4-hydrogen'),
+    modelo('gemini-2.5-pro'), modelo('gemini-2.5-flash'), modelo('gemini-3.6-flash'), modelo('gemini-3.6-flash-preview-09-2026'), modelo('gemini-4-hydrogen'), modelo('gemini-4-carbon'), modelo('gemini-4-argon'),
     modelo('gemini-3.6-pro-preview'), modelo('gemini-3.6-flash-lite'), modelo('gemini-3.6-flash-image'), modelo('gemini-3.6-pro-tts'),
     modelo('gemini-4-ultra'), { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
     // v0.84.0: voz e imagem com "prévia" no nome também ficam de fora (depois da prévia, só uma data)
     modelo('gemini-9.9-pro-preview-tts'), modelo('gemini-9.9-flash-exp-image-generation'), modelo('gemini-9.9-flash-preview-native-audio-dialog'),
     modelo('gemini-9.9-pro', { supportedGenerationMethods: ['embedContent'] }), modelo('../../evil'), null, { name: 42 },
   ]);
-  assert.equal(e.normal, 'gemini-4-hydrogen', 'Hydrogen é a primeira opção quando a chave o oferece');
+  assert.equal(e.normal, 'gemini-3.6-pro-preview', 'usa o modelo de maior prioridade disponível na chave');
   assert.equal(e.ultra, 'gemini-3.6-pro-preview');
-  assert.deepEqual(e.todos, ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.6-flash', 'gemini-3.6-flash-preview-09-2026', 'gemini-3.6-pro-preview', 'gemini-4-hydrogen']);
+  assert.deepEqual(e.todos, ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.6-flash', 'gemini-3.6-flash-preview-09-2026', 'gemini-3.6-pro-preview', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen']);
   assert.equal(e.limites['gemini-2.5-pro'], 65536);
-  // sem pro: o ultra é o melhor flash; sem nada: o padrão
-  assert.deepEqual([W.escolherModelos([modelo('gemini-3.6-flash')]).ultra, W.escolherModelos([]).normal, W.escolherModelos(null).ultra], ['gemini-3.6-flash', W.PADRAO.normal, W.PADRAO.normal]);
+  // sem modelos premium, usa Hydrogen antes do Flash; sem nada, mantém o padrão
+  assert.deepEqual([W.escolherModelos([modelo('gemini-4-hydrogen'), modelo('gemini-3.6-flash')]).normal, W.escolherModelos([modelo('gemini-3.6-flash')]).ultra, W.escolherModelos([]).normal, W.escolherModelos(null).ultra], ['gemini-4-hydrogen', 'gemini-3.6-flash', W.PADRAO.normal, W.PADRAO.normal]);
 });
 
 test('o histórico da API remove metadados internos como modelo sem alterar a conversa salva', () => {
