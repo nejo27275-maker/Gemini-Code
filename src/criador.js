@@ -240,6 +240,20 @@ self.addEventListener('fetch', (e) => {
   };
 }
 
+
+function arquivosApk({ titulo, nome }) {
+  const pacote = `br.com.geminicode.apps.${nome.toLowerCase().replace(/[^a-z0-9]/g, '') || 'app'}`;
+  return {
+    'settings.gradle': `pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = "${nome}"\ninclude ':app'\n`,
+    'build.gradle': `plugins { id 'com.android.application' version '8.7.3' apply false }\n`,
+    'gradle.properties': `org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\norg.gradle.parallel=false\n`,
+    'app/build.gradle': `plugins { id 'com.android.application' }\n\nandroid {\n    namespace '${pacote}'\n    compileSdk 35\n    defaultConfig {\n        applicationId '${pacote}'\n        minSdk 24\n        targetSdk 35\n        versionCode 1\n        versionName '1.0.0'\n    }\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_11\n        targetCompatibility JavaVersion.VERSION_11\n    }\n}\n`,
+    'app/src/main/AndroidManifest.xml': `<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application android:allowBackup="false" android:label="${esc(titulo)}" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">\n        <activity android:name=".MainActivity" android:exported="true">\n            <intent-filter>\n                <action android:name="android.intent.action.MAIN" />\n                <category android:name="android.intent.category.LAUNCHER" />\n            </intent-filter>\n        </activity>\n    </application>\n</manifest>\n`,
+    [`app/src/main/java/${pacote.replace(/\\./g, '/')}/MainActivity.java`]: `package ${pacote};\n\nimport android.app.Activity;\nimport android.os.Bundle;\nimport android.view.ViewGroup;\nimport android.widget.Button;\nimport android.widget.EditText;\nimport android.widget.LinearLayout;\nimport android.widget.TextView;\n\n/** App Android nativo inicial, sem permissões sensíveis nem serviços em segundo plano. */\npublic final class MainActivity extends Activity {\n    @Override public void onCreate(Bundle state) {\n        super.onCreate(state);\n        LinearLayout tela = new LinearLayout(this);\n        tela.setOrientation(LinearLayout.VERTICAL);\n        tela.setPadding(32, 48, 32, 32);\n        TextView cabecalho = new TextView(this);\n        cabecalho.setText("${esc(titulo)}");\n        cabecalho.setTextSize(26);\n        EditText campo = new EditText(this);\n        campo.setHint("Escreva aqui");\n        Button botao = new Button(this);\n        botao.setText("Enviar");\n        TextView resultado = new TextView(this);\n        resultado.setTextSize(18);\n        botao.setOnClickListener(v -> resultado.setText(campo.getText().toString()));\n        tela.addView(cabecalho);\n        tela.addView(campo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));\n        tela.addView(botao);\n        tela.addView(resultado);\n        setContentView(tela);\n    }\n}\n`,
+    'README.md': `# ${titulo}\n\nProjeto Android nativo Java criado pelo comando criar apk.\n\n## Gerar o APK\n\nRequisitos: JDK 17, Android SDK Platform 35, Android Build Tools e Gradle 8.9+.\n\n\`\`\`bash\ngradle --no-daemon :app:assembleDebug\n\`\`\`\n\nO APK de teste será gerado em app/build/outputs/apk/debug/app-debug.apk. Instale manualmente no Android. O APK debug é para testes; distribuição pública exige assinatura de release e revisão das permissões.\n\nEste projeto começa sem permissões sensíveis. Adicione somente as permissões estritamente necessárias e explique seu uso antes de compilar.\n`,
+  };
+}
+
 function readme({ tipo, titulo, nome }) {
   const app = tipo === 'app';
   return `# ${titulo}
@@ -268,7 +282,7 @@ ${app ? '\nPara instalar como app, o endereço precisa ser https (os dois acima 
 
 /** Cria a pasta com os arquivos. Devolve { pasta, arquivos }. */
 function criar({ tipo, nome, titulo, descricao, cwd = process.cwd() }) {
-  if (tipo !== 'site' && tipo !== 'app') throw new Error('tipo precisa ser "site" ou "app".');
+  if (!['site', 'app', 'apk'].includes(tipo)) throw new Error('tipo precisa ser "site", "app" ou "apk".');
   if (!NOME_OK.test(String(nome || ''))) throw new Error('nome da pasta: letras, números, - ou _ (até 41), ex.: minha-padaria');
   const pasta = path.resolve(cwd, nome);
   if (fs.existsSync(pasta) && fs.readdirSync(pasta).length) throw new Error(`a pasta ${nome} já existe e não está vazia — escolha outro nome.`);
@@ -276,7 +290,7 @@ function criar({ tipo, nome, titulo, descricao, cwd = process.cwd() }) {
   if (isProtected(pasta) || isSecret(pasta)) throw new Error('essa pasta é protegida do gemini-code.');
   const t = String(titulo || nome).replace(/\s+/g, ' ').trim().slice(0, 80);
   const d = String(descricao || (tipo === 'app' ? 'Um app simples que funciona até sem internet.' : 'Bem-vindo! Conheça o nosso trabalho.')).replace(/\s+/g, ' ').trim().slice(0, 200);
-  const arquivos = { ...(tipo === 'site' ? arquivosSite({ titulo: t, descricao: d }) : arquivosApp({ titulo: t, descricao: d, nome })), 'README.md': readme({ tipo, titulo: t, nome }) };
+  const arquivos = tipo === 'apk' ? arquivosApk({ titulo: t, nome }) : { ...(tipo === 'site' ? arquivosSite({ titulo: t, descricao: d }) : arquivosApp({ titulo: t, descricao: d, nome })), 'README.md': readme({ tipo, titulo: t, nome }) };
   fs.mkdirSync(pasta, { recursive: true });
   for (const [arq, conteudo] of Object.entries(arquivos)) fs.writeFileSync(path.join(pasta, arq), conteudo, { flag: 'wx' });
   return { pasta, arquivos: Object.keys(arquivos) };
