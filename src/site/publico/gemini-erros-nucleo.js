@@ -127,14 +127,14 @@
 
   // Famílias de texto reconhecidas pelo ID que a própria chave devolve. O Hydrogen fica depois de Pro/Carbon/Argon
   // e antes de Flash; áudio, imagem, embeddings e modelos ao vivo não entram na fila de texto.
-  const DA_RESERVA = /^gemini-(\d+(?:\.\d+)?)-(pro|carbon|argon|hydrogen|flash-lite|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/;
-  const ORDEM_DOS_TIPOS = ['pro', 'carbon', 'argon', 'hydrogen', 'flash', 'flash-lite'];
+  const DA_RESERVA = /^gemini-(?:(\d+(?:\.\d+)?)-(pro|carbon|neon|argon|hydrogen|flash-lite|flash)|(helium))(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/;
+  const ORDEM_DOS_TIPOS = ['pro', 'carbon', 'neon', 'argon', 'helium', 'hydrogen', 'flash', 'flash-lite'];
 
   function ordemDosTipos(atual, hydrogenDisponivel) {
-    const tipo = atual && atual[2];
+    const tipo = atual && (atual[3] ? 'helium' : atual[2]);
     // Com Hydrogen no catálogo, o ranking automático mantém Pro/Carbon/Argon acima de Hydrogen e dos Flash.
     if (hydrogenDisponivel) {
-      if (tipo === 'hydrogen') return ['hydrogen', 'flash', 'flash-lite'];
+      if (tipo === 'hydrogen') return ['hydrogen', 'helium', 'flash', 'flash-lite'];
       if (!atual || tipo === 'flash' || tipo === 'flash-lite') return ORDEM_DOS_TIPOS;
       return [tipo, ...ORDEM_DOS_TIPOS.filter((t) => t !== tipo)];
     }
@@ -157,7 +157,7 @@
     const hydrogenDisponivel = (Array.isArray(lista) ? lista : []).some((item) => {
       const nome = String((item && item.name) || item || '').replace(/^models\//, '');
       const modelo = DA_RESERVA.exec(nome);
-      return Boolean(modelo && modelo[2] === 'hydrogen');
+      return Boolean(modelo && (modelo[3] === 'helium' || modelo[2] === 'hydrogen'));
     });
     const tipos = ordemDosTipos(doAtual, hydrogenDisponivel);
     const vistos = new Set();
@@ -167,9 +167,10 @@
       const v = DA_RESERVA.exec(nome);
       if (!v || fora.has(nome) || vistos.has(nome)) continue;
       // Depois que Hydrogen falha, a fila aceita só Flash/Flash-Lite, nunca outro modelo premium.
-      if (doAtual && doAtual[2] === 'hydrogen' && v[2] !== 'flash' && v[2] !== 'flash-lite') continue;
+      if (doAtual && doAtual[2] === 'hydrogen' && !(v[3] === 'helium' || v[2] === 'flash' || v[2] === 'flash-lite')) continue;
+      if (doAtual && doAtual[3] === 'helium' && !(v[3] === 'helium' || v[2] === 'hydrogen' || v[2] === 'flash' || v[2] === 'flash-lite')) continue;
       vistos.add(nome);
-      ok.push({ nome, versao: Number(v[1]), tipo: v[2], previa: Boolean(v[3]) });
+      ok.push({ nome, versao: Number(v[1] || 0), tipo: v[3] ? 'helium' : v[2], previa: Boolean(v[4]) });
     }
     const prioridade = (tipo) => {
       const indice = tipos.indexOf(tipo);

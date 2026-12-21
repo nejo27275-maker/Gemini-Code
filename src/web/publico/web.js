@@ -79,9 +79,22 @@
       o.value = '';
       sel.append(o);
       for (const nome of escolha.todos) { const x = criar('option', '', nome); x.value = nome; sel.append(x); }
+      // O catálogo também mostra modelos de outras tarefas, mas eles não podem ser escolhidos para gerar conversa.
+      const texto = new Set(escolha.todos);
+      for (const m of (escolha.catalogo || [])) {
+        if (texto.has(m.nome)) continue;
+        const x = criar('option', '', `${m.nome} — ${(m.metodos || []).join(', ') || 'método não informado'}`);
+        x.value = '';
+        x.disabled = true;
+        sel.append(x);
+      }
       sel.value = escolha.todos.includes(atual) ? atual : '';
     }
-    $('modelos-estado').textContent = escolha.todos.length ? `A sua chave enxerga ${escolha.todos.length} modelos de texto.` : 'Ainda não deu para ler a lista de modelos da sua chave.';
+    const catalogo = escolha.catalogo || escolha.todos.map((nome) => ({ nome, metodos: ['generateContent'] }));
+    const outros = catalogo.filter((m) => !escolha.todos.includes(m.nome)).length;
+    $('modelos-estado').textContent = catalogo.length
+      ? `A API listou ${catalogo.length} modelos no total: ${escolha.todos.length} compatíveis com conversa e ${outros} de outras tarefas (visíveis, mas não selecionáveis no chat).`
+      : 'Ainda não deu para ler a lista de modelos da sua chave.';
   }
 
   let parador = null;

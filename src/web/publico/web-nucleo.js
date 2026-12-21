@@ -30,44 +30,64 @@
   // ---------------------------------------------------------------------------
   // Os modelos
   // ---------------------------------------------------------------------------
-  const DO_NOME = /^gemini-(\d+(?:\.\d+)?)-(pro|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/; // v0.84.0: depois da prévia, só uma data (nada de "-preview-tts")
+  const DO_NOME = /^gemini-(?:(\d+(?:\.\d+)?)-(pro|carbon|neon|argon|hydrogen|flash-lite|flash)|(helium))(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/; // Helium usa ID sem número de geração
   /**
    * Da lista da API (models.list) para { normal, ultra, limites, todos }: só os que geram texto (generateContent),
-   * "flash" e "pro" (sem lite, imagem, voz ou embedding). O mais novo ganha; na mesma versão, o estável ganha da prévia.
+   * "pro", "carbon", "argon", "hydrogen", "flash" e "flash-lite" (sem imagem, voz ou embedding). O melhor tipo disponível ganha; na mesma família, o mais novo e estável ganha.
    */
   // v0.96.0: o nome só quando é texto (um objeto com toString estragado, na lista guardada ou na resposta, derrubava tudo)
   const nomeDoModelo = (m) => (m && typeof m.name === 'string' ? m.name : '').replace(/^models\//, '');
   function escolherModelos(lista) {
-    const ok = (Array.isArray(lista) ? lista : []).map((m) => {
+    const origem = Array.isArray(lista) ? lista : [];
+    const catalogoPorNome = new Map();
+    for (const m of origem) {
       const nome = nomeDoModelo(m);
-      const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
-      const v = MODELO_OK.test(nome) && metodos.includes('generateContent') ? DO_NOME.exec(nome) : null;
+      if (!/^[a-z0-9][a-z0-9._-]{1,127}$/i.test(nome)) continue;
+      const metodos = m && Array.isArray(m.supportedGenerationMethods)
+        ? [...new Set(m.supportedGenerationMethods.filter((x) => typeof x === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(x)))]
+        : [];
+      const entrada = {
+        nome,
+        metodos,
+        entrada: Number.isFinite(Number(m.inputTokenLimit)) && Number(m.inputTokenLimit) > 0 ? Number(m.inputTokenLimit) : 0,
+        saida: Number.isFinite(Number(m.outputTokenLimit)) && Number(m.outputTokenLimit) > 0 ? Number(m.outputTokenLimit) : 0,
+      };
+      const anterior = catalogoPorNome.get(nome);
+      if (!anterior || entrada.metodos.length > anterior.metodos.length) catalogoPorNome.set(nome, entrada);
+    }
+    const catalogo = [...catalogoPorNome.values()].sort((a, b) => a.nome.localeCompare(b.nome));
+    // O chat só pode selecionar modelos Gemini que anunciam generateContent.
+    const texto = catalogo.filter((m) => MODELO_OK.test(m.nome) && m.metodos.includes('generateContent'));
+    const ok = texto.map((m) => {
+      const v = DO_NOME.exec(m.nome);
       if (!v) return null;
-      const limite = Number(m.outputTokenLimit);
-      return { nome, versao: Number(v[1]), tipo: v[2], previa: Boolean(v[3]), limite: Number.isFinite(limite) && limite > 0 ? limite : 0 };
+      return { nome: m.nome, versao: Number(v[1] || 0), tipo: v[3] ? 'helium' : v[2], previa: Boolean(v[4]), limite: m.saida };
     }).filter(Boolean);
     const melhor = (tipo) => ok.filter((x) => x.tipo === tipo).sort((a, b) => (b.versao - a.versao) || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome))[0];
-    const normal = melhor('flash');
+    const todos = texto.map((m) => m.nome);
+    const limites = Object.fromEntries(texto.map((m) => [m.nome, m.saida]));
+    const normal = ['pro', 'carbon', 'neon', 'argon', 'helium', 'hydrogen', 'flash', 'flash-lite']
+      .map(melhor).find(Boolean);
     const ultra = melhor('pro') || normal;
-    // v0.96.0: os de imagem (o Nano Banana 3 e os outros), para a foto escolher o melhor que a chave tem; null = a lista
-    // não foi lida (sem internet, a chave ainda não conferida): a foto tenta na ordem da tabela, sem avisar
-    const imagens = Array.isArray(lista) && lista.length ? lista.map((m) => {
-      const nome = nomeDoModelo(m);
-      const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
-      return MODELO_OK.test(nome) && /image|banana/.test(nome) && metodos.includes('generateContent') ? nome : null;
-    }).filter(Boolean).sort() : null;
+    const imagens = texto.filter((m) => /image|banana/.test(m.nome)).map((m) => m.nome);
     return {
       normal: normal ? normal.nome : PADRAO.normal,
       ultra: ultra ? ultra.nome : PADRAO.normal,
-      limites: Object.fromEntries(ok.map((x) => [x.nome, x.limite])),
-      todos: ok.map((x) => x.nome).sort(),
-      imagens,
+      limites,
+      todos,
+      catalogo,
+      imagens: Array.isArray(lista) && lista.length ? imagens : null,
     };
   }
 
   const versaoDoModelo = (modelo) => { const m = /^gemini-(\d+(?:\.\d+)?)/.exec(String(modelo || '')); return m ? Number(m[1]) : 0; };
   /** O pensamento: automático por padrão; resposta rápida usa nível baixo; Ultra tem prioridade e usa o máximo. */
   function pensamentoPara(modelo, ultra, rapido = false) {
+    if (modelo === 'gemini-helium') {
+      if (ultra) return { thinkingLevel: 'xhigh' };
+      if (rapido) return { thinkingLevel: 'low' };
+      return null; // HIGH é o padrão oficial do Helium.
+    }
     const v = versaoDoModelo(modelo);
     if (ultra) {
       if (v >= 3) return { thinkingLevel: 'high' };
