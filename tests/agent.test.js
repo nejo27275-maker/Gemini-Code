@@ -55,10 +55,12 @@ test('executa a ferramenta pedida e manda o resultado de volta preservando o id'
     return 'conteúdo do arquivo';
   };
 
-  const { text, history } = await runOnce('leia x.txt', { deps: baseDeps({ chatWithTools, execute }) });
+  const progresso = [];
+  const { text, history } = await runOnce('leia x.txt', { deps: baseDeps({ chatWithTools, execute }), onFerramentaFim: (nome, resultado) => progresso.push({ nome, resultado }) });
 
   assert.equal(text, 'o arquivo diz oi');
   assert.equal(chamada, 2);
+  assert.deepEqual(progresso, [{ nome: 'read_file', resultado: { sucesso: true } }], 'avisa quando a ferramenta termina');
 
   // A 2ª chamada ao Gemini precisa ver a functionResponse com o mesmo id.
   const historicoDaSegundaChamada = historicoRecebido[1];
