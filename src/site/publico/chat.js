@@ -32,6 +32,7 @@
   const elAnexar = $('btn-anexar');
   const elAte = $('btn-ate');
   const elUltra = $('btn-ultra'); // v0.73.0
+  const elRapido = $('btn-rapido'); // v0.103.0
   const elMelhorar = $('btn-melhorar'); // v0.74.0
   const elEstudo = $('btn-estudo'); // v0.87.0: o modo de estudo (a IA vira um tutor)
   const elFaixaEstudo = $('estudo-faixa');
@@ -604,6 +605,7 @@
     const segmento = () => { if (!atual) atual = balaoDoTurno(); return atual; };
     anunciar(pedidoAoConselho ? 'Chamando o conselho…' : 'Pensando…');
     let final = '';
+    let comecouAEscrever = false;
     let interrompida = false;
     let erro = '';
     let selo = '';
@@ -616,7 +618,7 @@
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
-        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}) };
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), rapido: Boolean(rapido && !ultra), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}) };
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
@@ -624,7 +626,10 @@
         throw new Error(e.erro || `HTTP ${res.status}`);
       }
       for await (const ev of G.eventos(res)) {
-        if (ev.tipo === 'parcial') segmento().parcial(ev.texto);
+        if (ev.tipo === 'parcial') {
+          if (!comecouAEscrever && !parando) { comecouAEscrever = true; anunciar('Escrevendo a resposta…'); }
+          segmento().parcial(ev.texto);
+        }
         else if (ev.tipo === 'estado') {
           // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
           // xadrez analisando, o modelo trocado no modo contínuo)
@@ -638,7 +643,9 @@
           rolar();
         } else if (ev.tipo === 'ferramenta') {
           segmento().ferramenta(ev.nome);
-          if (!parando) anunciar(`Usando: ${ev.nome}`);
+          if (!parando) anunciar(`Executando: ${ev.nome}…`);
+        } else if (ev.tipo === 'ferramenta-fim') {
+          if (!parando) anunciar(ev.sucesso ? `Concluído: ${ev.nome}. Analisando o resultado…` : `A ferramenta ${ev.nome} terminou com aviso; analisando o resultado…`);
         } else if (ev.tipo === 'alerta') {
           elLista.insertBefore(criar('li', 'msg msg-alerta', ev.texto), segmento().li);
           anunciar(ev.texto);
@@ -796,6 +803,19 @@
     elUltra.setAttribute('aria-pressed', String(ultra));
     if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
   }
+  // v0.103.0: resposta rápida (menos pensamento; o Ultra continua tendo prioridade)
+  let rapido = true;
+  try { rapido = sessionStorage.getItem('gc-rapido') !== '0'; } catch { /* padrão rápido */ }
+  function marcarRapido(ligado, { lembrar = true } = {}) {
+    rapido = Boolean(ligado);
+    elRapido.setAttribute('aria-pressed', String(rapido));
+    if (lembrar) { try { sessionStorage.setItem('gc-rapido', rapido ? '1' : '0'); } catch { /* sem armazenamento */ } }
+  }
+  marcarRapido(rapido, { lembrar: false });
+  elRapido.addEventListener('click', () => {
+    marcarRapido(!rapido);
+    anunciar(rapido ? 'Resposta rápida ligada: menos pensamento, respostas mais ágeis.' : 'Resposta rápida desligada: o modelo decide o esforço de pensamento.');
+  });
   // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
   let melhorar = true;
   function marcarMelhorar(ligado, { lembrar = true } = {}) {

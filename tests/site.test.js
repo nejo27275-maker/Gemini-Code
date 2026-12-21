@@ -128,9 +128,10 @@ test('limite por endereço: só a API com a chave conta; os arquivos do site e u
 test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim); histórico entre mensagens; limpar', async () => {
   const historicos = [];
   const { porta } = await subir({
-    conversar: async (texto, { historico, onText, onFerramenta }) => {
+    conversar: async (texto, { historico, onText, onFerramenta, onFerramentaFim }) => {
       historicos.push(historico.length);
       onFerramenta('web_fetch');
+      onFerramentaFim('web_fetch', { sucesso: true });
       onText('Olá, ');
       onText('mundo\u001b[2J');
       return { texto: `resposta a "${texto}"`, historico: [...historico, { role: 'user' }, { role: 'model' }] };
@@ -141,9 +142,10 @@ test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim)
   // v0.73.0: o filtro de palavrões segura o fim de uma palavra até o próximo pedaço: os parciais podem vir em mais
   // pedaços, com o mesmo texto
   const tipos = eventos(r).map((e) => e.tipo);
-  assert.deepEqual(tipos.filter((t, i) => t !== 'parcial' || tipos[i - 1] !== 'parcial'), ['estado', 'ferramenta', 'parcial', 'resposta', 'fim']);
+  assert.deepEqual(tipos.filter((t, i) => t !== 'parcial' || tipos[i - 1] !== 'parcial'), ['estado', 'ferramenta', 'ferramenta-fim', 'parcial', 'resposta', 'fim']);
   assert.equal(eventos(r).filter((e) => e.tipo === 'parcial').map((e) => e.texto).join(''), 'Olá, mundo\u001b[2J');
   assert.equal(eventos(r)[1].nome, 'web_fetch');
+  assert.deepEqual({ tipo: eventos(r)[2].tipo, nome: eventos(r)[2].nome, sucesso: eventos(r)[2].sucesso }, { tipo: 'ferramenta-fim', nome: 'web_fetch', sucesso: true });
   assert.equal(eventos(r).find((e) => e.tipo === 'resposta').texto, 'resposta a "primeira"');
   await api(porta, '/api/conversa', { texto: 'segunda' });
   assert.deepEqual(historicos, [0, 2], 'a segunda mensagem leva o histórico da primeira');
@@ -477,6 +479,14 @@ function nos(blocos) {
   return out;
 }
 
+test('Markdown: corrige caracteres UTF-8 que chegaram como Latin-1/Windows-1252 sem mexer em texto correto', () => {
+  const { analisarMarkdown: md, corrigirMojibake } = carregarComum();
+  assert.equal(corrigirMojibake('OlÃ¡, vocÃª!'), 'Olá, você!');
+  assert.equal(corrigirMojibake('Oi 😊, OlÃ¡!'), 'Oi 😊, Olá!');
+  assert.equal(corrigirMojibake('Ação, coração e informação.'), 'Ação, coração e informação.');
+  assert.equal(md('OlÃ¡, vocÃª!')[0].inline[0].v, 'Olá, você!');
+});
+
 test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   const { analisarMarkdown: md } = carregarComum();
   const simples = (x) => JSON.parse(JSON.stringify(x)); // os objetos vêm de outro contexto (vm)
@@ -491,6 +501,7 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   // nome_com_sublinhado e 2 * 3 * 4 não viram itálico; \* escapa; *** é negrito + itálico
   assert.deepEqual(simples(md('use nome_da_variavel e 2 * 3 * 4 e \\*literal\\*')[0].inline), [{ t: 'texto', v: 'use nome_da_variavel e 2 * 3 * 4 e *literal*' }]);
   assert.deepEqual(simples(md('***forte***')[0].inline), [{ t: 'negrito', filhos: [{ t: 'italico', filhos: [{ t: 'texto', v: 'forte' }] }] }]);
+  assert.deepEqual(simples(md('==destaque== e `a == b`')[0].inline), [{ t: 'realce', filhos: [{ t: 'texto', v: 'destaque' }] }, { t: 'texto', v: ' e ' }, { t: 'codigo', v: 'a == b' }]);
   // código: cercado, com a língua; ainda aberto (a resposta chegando) também vira código; nada dentro é interpretado
   assert.deepEqual(simples(md('```js\nconst a = **1**;\n```\ndepois')), [
     { tipo: 'codigo', lingua: 'js', texto: 'const a = **1**;', aberto: false },
@@ -504,6 +515,11 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   assert.deepEqual(l[1].itens[2].inline, [{ t: 'texto', v: 'dois-a' }, { t: 'quebra' }, { t: 'texto', v: 'continua' }]);
   assert.deepEqual(l[2].itens.map((i) => i.marcado), [true, false]);
   assert.equal(l[3].itens[0].numero, 5);
+  // números explícitos fora de sequência precisam sobreviver à montagem no HTML (<li value="...">).
+  const saltos = simples(md('2. segundo\n7. sétimo\n8. oitavo'));
+  assert.deepEqual(saltos[0].itens.map((i) => i.numero), [2, 7, 8]);
+  const comumFonte = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8');
+  assert.match(comumFonte, /if \(it\.numero !== topo\.proximoNumero\) li\.value = it\.numero/);
   // tabela com alinhamento; citação; régua
   const t = simples(md('| A | B | C |\n|:--|:-:|--:|\n| 1 | `x\\|y` | **3** |\n\n> citação\n> > dentro\n\n---'));
   assert.deepEqual(t.map((b) => b.tipo), ['tabela', 'citacao', 'regua']);
@@ -536,7 +552,7 @@ test('Markdown seguro: links só http/https, domínio de verdade à mostra, e na
   assert.equal(hostil[0].inline.length, 1, 'o primeiro parágrafo é um texto só, tal e qual');
   assert.equal(hostil[0].inline[0].v, '<script>alert(1)</script> <img src=x onerror=alert(1)> <a href="javascript:x">a</a>');
   assert.deepEqual(hostil[1].inline.filter((n) => n.t === 'link').map((n) => n.href), ['https://x/']);
-  const tipos = new Set(['paragrafo', 'titulo', 'regua', 'codigo', 'citacao', 'lista', 'tabela', 'texto', 'quebra', 'negrito', 'italico', 'riscado', 'link']);
+  const tipos = new Set(['paragrafo', 'titulo', 'regua', 'codigo', 'citacao', 'lista', 'tabela', 'texto', 'quebra', 'negrito', 'italico', 'riscado', 'realce', 'link']);
   assert.ok(nos(md('# a\n- b\n> c\n```\nd\n```\n|e|f|\n|-|-|\n|g|h|\n**i** *j* ~~k~~ `l` [m](https://n.o)')).every((t) => tipos.has(t)));
 });
 

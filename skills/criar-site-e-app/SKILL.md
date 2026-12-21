@@ -3,7 +3,7 @@ name: criar-site-e-app
 description: >
   Cria e personaliza sites e apps (PWA que instala no celular e funciona offline) a partir de um ponto de partida
   pronto, com qualidade: responsivo, acessível, modo escuro e testado no navegador. Use quando o usuário pedir um
-  site, uma página, uma landing page ou um app simples.
+  site, uma página, uma landing page ou um app simples. Para aplicativo Android nativo instalável em APK, use também a skill criar-apk-android.
 version: 1.0.0
 ---
 
@@ -14,7 +14,7 @@ version: 1.0.0
 O usuário pede "faz um site da minha padaria", "um app para anotar meus gastos", "uma página de convite". Para um
 sistema grande (login, banco de dados, pagamentos), combine o escopo antes e avise o que precisa de servidor.
 
-## Passo a passo
+## Escolha o formato\n\n- **PWA**: app simples que instala pelo navegador, sem APK. Use `gemini-code criar app NOME`.\n- **APK nativo**: aplicativo Android instalável como arquivo `.apk`. Use a skill `criar-apk-android` e o comando `gemini-code criar apk NOME`.\n\n## Passo a passo
 
 1. **Comece do ponto de partida** (sem IA, já testado): peça ao usuário para rodar, ou rode com `run_shell`:
    - site: `gemini-code criar site NOME --titulo "..." --descricao "..."`

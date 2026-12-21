@@ -1,0 +1,110 @@
+name: Construir APK de um projeto Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_dir:
+        description: "Pasta do projeto Android no repositório (deve conter settings.gradle e app/build.gradle)"
+        required: true
+        type: string
+        default: "meu-app"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-project-apk-${{ github.ref }}-${{ inputs.project_dir }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validar pasta do projeto
+        id: validate
+        env:
+          PROJECT_DIR_INPUT: ${{ inputs.project_dir }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          raw = os.environ.get("PROJECT_DIR_INPUT", "")
+          if not re.fullmatch(r"[A-Za-z0-9_-](?:[A-Za-z0-9_./-]{0,118})", raw):
+              raise SystemExit("Caminho inválido. Use uma pasta relativa simples, sem espaços ou caracteres especiais.")
+          root = os.path.realpath(os.environ["GITHUB_WORKSPACE"])
+          project = os.path.realpath(os.path.join(root, raw))
+          if project == root or not project.startswith(root + os.sep):
+              raise SystemExit("O projeto precisa ficar dentro do repositório.")
+          for rel in ("settings.gradle", "app/build.gradle", "app/src/main/AndroidManifest.xml"):
+              if not os.path.isfile(os.path.join(project, rel)):
+                  raise SystemExit(f"Arquivo obrigatório ausente: {rel}")
+          relative = os.path.relpath(project, root)
+          if relative.startswith(".."):
+              raise SystemExit("Pasta fora do repositório.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("project_dir=" + relative + "\n")
+          print("Projeto validado:", relative)
+          PY
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configurar Gradle 8.9
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          gradle-version: "8.9"
+
+      - name: Instalar Android SDK Platform 35 e Build Tools
+        run: |
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          elif [ -x "$ANDROID_HOME/cmdline-tools/bin/sdkmanager" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/bin/sdkmanager"
+          else
+            echo "::error::sdkmanager não encontrado no runner."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Compilar APK de teste
+        env:
+          PROJECT_DIR: ${{ steps.validate.outputs.project_dir }}
+        run: |
+          gradle --no-daemon --project-dir "$PROJECT_DIR" :app:assembleDebug
+
+      - name: Verificar APK gerado
+        id: apk
+        env:
+          PROJECT_DIR: ${{ steps.validate.outputs.project_dir }}
+        run: |
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK" || { echo "::error::O Gradle terminou sem produzir um APK válido."; exit 1; }
+          python3 - "$APK" <<'PY'
+          import os, sys, zipfile
+          p = sys.argv[1]
+          if not zipfile.is_zipfile(p):
+              raise SystemExit("O arquivo gerado não é um ZIP/APK válido.")
+          with zipfile.ZipFile(p) as z:
+              names = set(z.namelist())
+              if "AndroidManifest.xml" not in names or "classes.dex" not in names:
+                  raise SystemExit("O APK não contém AndroidManifest.xml e classes.dex.")
+          print("APK validado:", p, os.path.getsize(p), "bytes")
+          PY
+          echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar artefato APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk-${{ github.run_number }}
+          path: ${{ steps.apk.outputs.apk_path }}
+          if-no-files-found: error
+          retention-days: 14

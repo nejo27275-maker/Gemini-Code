@@ -2224,7 +2224,7 @@ async function main() {
     }
 
     case 'criar': {
-      // v0.46.0: ponto de partida de site e de app (PWA), sem IA — src/criador.js
+      // v0.104.0: ponto de partida de site, PWA e projeto Android nativo para APK — src/criador.js
       const [sub, ...resto] = rest;
       const flags = { _: [] };
       for (let i = 0; i < resto.length; i++) {
@@ -2234,10 +2234,11 @@ async function main() {
       }
       const criador = require('../src/criador');
       try {
-        if ((sub === 'site' || sub === 'app') && flags._[0]) {
+        if (['site', 'app', 'apk'].includes(sub) && flags._[0]) {
           const r = criador.criar({ tipo: sub, nome: flags._[0], titulo: flags.titulo, descricao: flags.descricao });
-          console.log(chalk.green(`${sub === 'app' ? 'App (PWA)' : 'Site'} criado em ${r.pasta}: ${r.arquivos.join(', ')}`));
-          console.log(chalk.dim(`Veja: gemini-code criar servir ${flags._[0]}   ·   Personalize: gemini-code chat → "no ./${flags._[0]}, ..."`));
+          console.log(chalk.green(`${sub === 'app' ? 'App (PWA)' : sub === 'apk' ? 'Projeto Android para APK' : 'Site'} criado em ${r.pasta}: ${r.arquivos.join(', ')}`));
+          if (sub === 'apk') console.log(chalk.dim(`Compile com: cd ${flags._[0]} && gradle --no-daemon :app:assembleDebug   ·   APK: app/build/outputs/apk/debug/app-debug.apk`));
+          else console.log(chalk.dim(`Veja: gemini-code criar servir ${flags._[0]}   ·   Personalize: gemini-code chat → "no ./${flags._[0]}, ..."`));
         } else if (sub === 'servir' && flags._[0]) {
           const porta = Number(flags.porta || 8080);
           if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new Error('porta inválida.');
@@ -2254,6 +2255,7 @@ async function main() {
           console.log([
             'Uso: gemini-code criar site NOME [--titulo "Minha Padaria"] [--descricao "..."]   site responsivo, sem IA',
             '     gemini-code criar app NOME [--titulo "Meus Gastos"]                         app PWA (instala no celular, funciona offline)',
+            '     gemini-code criar apk NOME [--titulo "Meu App"]                          projeto Android nativo (gera APK debug com Gradle)',
             '     gemini-code criar servir PASTA [--porta 8080] [--abrir]                      vê o site/app em http://127.0.0.1',
           ].join('\n'));
         }

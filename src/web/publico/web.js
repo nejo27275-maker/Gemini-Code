@@ -57,6 +57,7 @@
     $('site-ultra').checked = a.siteUltra;
     $('melhorar').checked = a.melhorar;
     $('continuo').checked = a.continuo;
+    $('rapido').checked = a.rapido;
   }
   /** Muda e guarda (sem conseguir guardar, vale nesta página). Mexer no Ultra, no contínuo ou no modelo traz de volta os modelos de lado. */
   async function mudarAjustes(parcial) {
@@ -387,6 +388,7 @@
   $('filtro').addEventListener('change', () => { mudarAjustes({ filtro: $('filtro').checked }); });
   $('melhorar').addEventListener('change', () => { const sim = $('melhorar').checked; mudarAjustes({ melhorar: sim }); status(sim ? 'Melhorar o pedido: ligado.' : 'Melhorar o pedido: desligado.'); });
   $('continuo').addEventListener('change', () => { const sim = $('continuo').checked; mudarAjustes({ continuo: sim }); status(sim ? 'Modo contínuo: ligado.' : 'Modo contínuo: desligado.'); });
+  $('rapido').addEventListener('change', () => { const sim = $('rapido').checked; mudarAjustes({ rapido: sim }); status(sim ? 'Resposta rápida: ligada (menos pensamento).' : 'Resposta rápida: desligada (pensamento automático).'); });
   $('modelo-normal').addEventListener('change', () => { mudarAjustes({ modeloNormal: $('modelo-normal').value }); });
   $('modelo-ultra').addEventListener('change', () => { mudarAjustes({ modeloUltra: $('modelo-ultra').value }); });
   /**

@@ -12,7 +12,7 @@ Oito ícones abrem áreas do Gemini Code pelo Termux; o nono é a câmera nativa
 - **Gemini Meu dia:** a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google.
 - **Gemini Câmera:** abre a câmera traseira nativa do Android (Camera2), tira fotos, grava vídeos silenciosos MP4/H.264, alterna entre câmera frontal/traseira e detecta mudanças de movimento localmente e pode enviar notificações nativas quando você liga os alertas. A ferramenta de câmera do Termux pode chamar o APK nativo para uma captura única; Termux:API permanece como fallback se o APK não estiver instalado.
 
-As oito áreas do Gemini Code continuam rodando no Termux. O lançador não tem internet. A atividade Gemini Câmera usa Camera2 diretamente, somente após confirmação e permissão do Android; as fotos ficam no armazenamento específico do app.
+As oito áreas do Gemini Code continuam rodando no Termux. O APK é a janela de entrada/atalhos, não inclui o motor de IA dentro dele e não funciona sem o Termux instalado e preparado. O lançador não tem internet. A atividade Gemini Câmera usa Camera2 diretamente, somente após confirmação e permissão do Android; as fotos ficam no armazenamento específico do app.
 
 ## Como ter o APK
 
@@ -43,4 +43,4 @@ O ícone manda o intent `com.termux.RUN_COMMAND` para `com.termux.app.RunCommand
 A câmera nativa pede a permissão Android CAMERA quando aberta. As fotos são salvas em Pictures/GeminiCode. Para analisar uma foto Camera2 com IA, use no Termux `gemini-code camera detectar`; a opção `--offline` usa llama.cpp se você configurou um projetor multimodal GGUF. As câmeras IP RTSP/ONVIF são gerenciadas pelo agente no Termux, não por esta tela nativa. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) e [docs/CAMERA_RUNTIME.md](../../docs/CAMERA_RUNTIME.md).
 
 
-A versão Android deste lançador é 0.89.0 (versionCode 89). O monitoramento em segundo plano tem a opção "Com IA" (Android 10+): uma foto por movimento vai ao gemini-code no Termux e é apagada em até 2 minutos. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) para limites e testes pendentes.
+A versão Android deste lançador é 0.104.0 (versionCode 104). O monitoramento em segundo plano tem a opção "Com IA" (Android 10+): uma foto por movimento vai ao gemini-code no Termux e é apagada em até 2 minutos. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) para limites e testes pendentes.

@@ -215,7 +215,7 @@
     return -1;
   }
 
-  /** Texto de uma linha (ou parágrafo) -> nós: texto, quebra, codigo, negrito, italico, riscado, link. */
+  /** Texto de uma linha (ou parágrafo) -> nós: texto, quebra, codigo, negrito, italico, riscado, realce, link. */
   function inline(s, prof = 0) {
     const out = [];
     let buf = '';
@@ -273,10 +273,10 @@
           }
         }
       }
-      if (c === '*' || c === '_' || c === '~') {
-        const tripla = c !== '~' && s[i + 1] === c && s[i + 2] === c;
+      if (c === '*' || c === '_' || c === '~' || c === '=') {
+        const tripla = c !== '~' && c !== '=' && s[i + 1] === c && s[i + 2] === c;
         const dupla = s[i + 1] === c;
-        if (c === '~' && !dupla) { buf += c; i++; continue; }
+        if ((c === '~' || c === '=') && !dupla) { buf += c; i++; continue; }
         const marca = tripla ? c + c + c : dupla ? c + c : c;
         const prox = s[i + marca.length];
         const antes = s[i - 1];
@@ -287,7 +287,7 @@
             texto();
             const dentro = filhos(s.slice(i + marca.length, fim));
             if (tripla) out.push({ t: 'negrito', filhos: [{ t: 'italico', filhos: dentro }] });
-            else out.push({ t: marca === '~~' ? 'riscado' : dupla ? 'negrito' : 'italico', filhos: dentro });
+            else out.push({ t: marca === '~~' ? 'riscado' : marca === '==' ? 'realce' : dupla ? 'negrito' : 'italico', filhos: dentro });
             i = fim + marca.length;
             continue;
           }
@@ -301,6 +301,39 @@
     }
     texto();
     return out;
+  }
+
+  // v0.103.0: corrige texto UTF-8 que chegou decodificado como Latin-1/Windows-1252 (ex.: "OlÃ¡").
+  // Só troca quando a sequência resultante fica claramente menos corrompida; código e texto válido permanecem iguais.
+  const CP1252 = Object.freeze({ '€': 0x80, '‚': 0x82, 'ƒ': 0x83, '„': 0x84, '…': 0x85, '†': 0x86, '‡': 0x87, 'ˆ': 0x88, '‰': 0x89, 'Š': 0x8a, '‹': 0x8b, 'Œ': 0x8c, 'Ž': 0x8e, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97, '˜': 0x98, '™': 0x99, 'š': 0x9a, '›': 0x9b, 'œ': 0x9c, 'ž': 0x9e, 'Ÿ': 0x9f });
+  function corrigirMojibake(valor) {
+    const s = String(valor == null ? '' : valor);
+    if (!/(?:Ã[\u0080-\u00bf]|Â[\u0080-\u00bf]|â[€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]|ðŸ)/.test(s)) return s;
+    let saida = '';
+    let trecho = '';
+    const fechar = () => {
+      if (!trecho) return;
+      const bytes = [];
+      for (const ch of trecho) {
+        const n = ch.charCodeAt(0);
+        if (n <= 255) bytes.push(n);
+        else if (Object.prototype.hasOwnProperty.call(CP1252, ch)) bytes.push(CP1252[ch]);
+        else { saida += trecho; trecho = ''; return; }
+      }
+      try {
+        const decodificado = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bytes));
+        const antes = (trecho.match(/Ã|Â|â|ðŸ/g) || []).length;
+        const depois = (decodificado.match(/Ã|Â|â|ðŸ/g) || []).length;
+        saida += depois < antes ? decodificado : trecho;
+      } catch { saida += trecho; }
+      trecho = '';
+    };
+    for (const ch of s) {
+      if (ch.codePointAt(0) > 255 && !Object.prototype.hasOwnProperty.call(CP1252, ch)) { fechar(); saida += ch; }
+      else trecho += ch;
+    }
+    fechar();
+    return saida;
   }
 
   const largura = (recuo) => recuo.replace(/\t/g, '    ').length;
@@ -329,7 +362,7 @@
    * Funciona com o texto pela metade (enquanto a resposta chega): um bloco de código ainda aberto vira código.
    */
   function analisarMarkdown(texto, prof = 0) {
-    let s = String(texto == null ? '' : texto);
+    let s = corrigirMojibake(texto);
     let resto = '';
     if (s.length > MAX_MD) { resto = s.slice(MAX_MD); s = s.slice(0, MAX_MD); }
     const linhas = s.replace(/\r\n?/g, '\n').split('\n');
@@ -465,7 +498,7 @@
           pai.append(h);
         }
       } else {
-        const tag = { negrito: 'strong', italico: 'em', riscado: 'del' }[n.t];
+        const tag = { negrito: 'strong', italico: 'em', riscado: 'del', realce: 'mark' }[n.t];
         if (!tag) continue;
         const e = doc.createElement(tag);
         montarInline(e, n.filhos, doc);
@@ -481,17 +514,21 @@
       return l;
     };
     const raiz = nova(b.itens[0]);
-    const pilha = [{ lista: raiz, nivel: 0, ultimo: null }];
+    const pilha = [{ lista: raiz, nivel: 0, ultimo: null, proximoNumero: b.itens[0].ordenada ? b.itens[0].numero + 1 : 0 }];
     for (const it of b.itens) {
       let topo = pilha[pilha.length - 1];
       while (it.nivel < topo.nivel && pilha.length > 1) { pilha.pop(); topo = pilha[pilha.length - 1]; }
       if (it.nivel > topo.nivel && topo.ultimo) {
         const sub = nova(it);
         topo.ultimo.append(sub);
-        pilha.push({ lista: sub, nivel: it.nivel, ultimo: null });
+        pilha.push({ lista: sub, nivel: it.nivel, ultimo: null, proximoNumero: it.ordenada ? it.numero + 1 : 0 });
         topo = pilha[pilha.length - 1];
       }
       const li = doc.createElement('li');
+      if (it.ordenada) {
+        if (it.numero !== topo.proximoNumero) li.value = it.numero;
+        topo.proximoNumero = it.numero + 1;
+      }
       if (it.marcado !== null) {
         li.className = 'md-tarefa';
         const caixa = doc.createElement('span');
@@ -1262,7 +1299,7 @@
   const enderecoCom = (caminho, token) => (WEB || !token ? caminho : `${caminho}#t=${encodeURIComponent(token)}`);
 
   window.GeminiSite = Object.freeze({
-    lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
+    lerToken, registrarApp, criarApi, eventos, analisarMarkdown, corrigirMojibake, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
