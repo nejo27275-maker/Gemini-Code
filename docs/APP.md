@@ -95,6 +95,10 @@ gradle --no-daemon :app:assembleDebug
 
 O projeto gerado usa Java, Android Gradle Plugin 8.7.3, Gradle 8.9+, JDK 17 e Android SDK Platform 35. O APK de teste fica em `app/build/outputs/apk/debug/app-debug.apk`. O ambiente precisa ter a toolchain Android; se ela não existir, o Gemini Code entrega o projeto-fonte, mas não finge que compilou o APK.
 
+Para compilar um projeto que já esteja dentro de um repositório GitHub, use o workflow **Construir APK de um projeto Android** (`.github/workflows/android-project-apk.yml`) em *Actions → Run workflow* e informe o caminho da pasta que contém `settings.gradle` (por exemplo, `projetos/meu-app`). Ele valida que a pasta está dentro do repositório, compila o `app:assembleDebug`, confere a estrutura do APK e publica o artefato por 14 dias. O projeto precisa estar commitado no repositório antes de executar o workflow.
+
+**Limite atual:** isso ainda é uma compilação iniciada pelo GitHub Actions; a versão web ainda não envia projetos ao GitHub nem dispara esse workflow automaticamente.
+
 **Importante:** o APK principal em `app/android/` é o lançador do Gemini Code e depende do Termux para executar o agente. O projeto gerado por `criar apk` é um aplicativo Android nativo independente, que pode ser personalizado para outros usos.
 
 ## 5. iPhone e iPad
