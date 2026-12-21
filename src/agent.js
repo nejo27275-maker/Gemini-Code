@@ -351,7 +351,7 @@ async function runOnce(userMessage, opts = {}) {
   // `antesDeEscrever` (v0.73.0): chamado antes de cada aviso do agente na tela (a ferramenta, a continuação, os
   // hooks), para quem mostra o texto aos poucos soltar o que estava segurando (o filtro de palavrões segura a última
   // palavra até o próximo pedaço): sem isso, o fim da fala saía depois do aviso.
-  const { history = [], modelName, extraSystemInstruction, allowedTools, onFerramenta, deps = {}, logPrefix = '', imagens = [], signal, onContinuar, antesDeEscrever } = opts;
+  const { history = [], modelName, extraSystemInstruction, allowedTools, onFerramenta, onFerramentaFim, deps = {}, logPrefix = '', imagens = [], signal, onContinuar, antesDeEscrever } = opts;
   const naTela = (...linhas) => {
     if (typeof antesDeEscrever === 'function') { try { antesDeEscrever(); } catch { /* quem mostra não derruba o agente */ } }
     console.log(...linhas);
@@ -554,6 +554,9 @@ async function runOnce(userMessage, opts = {}) {
         naTela(chalk.yellow(`${logPrefix}${v.aviso}`));
         texto += `\n${v.aviso}`;
         if (v.parar) loopDetectado = v.aviso;
+      }
+      if (typeof onFerramentaFim === 'function') {
+        try { onFerramentaFim(String(call.name), { sucesso: !/^(?:Erro:|Bloqueado)/i.test(texto) }); } catch { /* quem acompanha não derruba o agente */ }
       }
       return {
         functionResponse: {
