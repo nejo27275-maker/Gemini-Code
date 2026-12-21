@@ -23,7 +23,7 @@ const VERSAO = require('../package.json').version;
 // microfone é o do ditado e o da gravação do estúdio (media-src mediastream:); frame-src 'self' é a prévia do criador.
 const CSP_PAGINA = [
   "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data: blob:", "font-src 'self' data:",
-  "media-src 'self' blob: mediastream:", 'connect-src https://generativelanguage.googleapis.com', "frame-src 'self'",
+  "media-src 'self' blob: mediastream:", "connect-src 'self' https://generativelanguage.googleapis.com", "frame-src 'self'",
   "manifest-src 'self'", "worker-src 'self'", "base-uri 'none'", "form-action 'none'",
 ].join('; ');
 const CSP_APP = `${CSP_PAGINA}; frame-ancestors 'none'`;
@@ -46,7 +46,7 @@ const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'm
 // o código do celular que só uma página usa (v0.101.0: com o carregador comum, modulos-web.js, antes do pacote)
 const DO_MOTOR_POR_PAGINA = Object.freeze({ 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
-const OUTROS = Object.freeze(['previa.html', 'previa.js']);
+const OUTROS = Object.freeze(['previa.html', 'previa.js', 'central.html', 'central.js', 'central.css']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
 const MODULOS_DO_TREINO = Object.freeze({
   'treino/index.js': path.join(RAIZ, 'treino', 'index.js'), 'futebol.js': path.join(RAIZ, 'futebol.js'),
@@ -190,7 +190,7 @@ function arquivosDaWeb() {
 // frame-ancestors, que a meta não aceita); a Vercel lê o vercel.json do repositório (o mesmo, em configDaVercel); o
 // GitHub Pages não lê nada disso (por isso a página também se recusa a rodar dentro de outro site, por conta própria) e
 // precisa do .nojekyll para servir tudo como está. Cada endereço recebe uma CSP só: a das páginas ou a da prévia.
-const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter((n) => n !== 'index.html').map(enderecoDe), '/web'];
+const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter((n) => n !== 'index.html').map(enderecoDe), '/web', '/central'];
 const CABECALHOS_DA_PAGINA = () => [['Content-Security-Policy', CSP_APP], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES]];
 const CABECALHOS = () => {
   const bloco = (rota, pares) => [rota, ...pares.map(([k, v]) => `  ${k}: ${v}`), ''];
