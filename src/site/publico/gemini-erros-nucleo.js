@@ -134,7 +134,7 @@
     const tipo = atual && (atual[3] ? 'helium' : atual[2]);
     // Com Hydrogen no catálogo, o ranking automático mantém Pro/Carbon/Argon acima de Hydrogen e dos Flash.
     if (hydrogenDisponivel) {
-      if (tipo === 'hydrogen') return ['hydrogen', 'flash', 'flash-lite'];
+      if (tipo === 'hydrogen') return ['hydrogen', 'helium', 'flash', 'flash-lite'];
       if (!atual || tipo === 'flash' || tipo === 'flash-lite') return ORDEM_DOS_TIPOS;
       return [tipo, ...ORDEM_DOS_TIPOS.filter((t) => t !== tipo)];
     }
@@ -167,7 +167,7 @@
       const v = DA_RESERVA.exec(nome);
       if (!v || fora.has(nome) || vistos.has(nome)) continue;
       // Depois que Hydrogen falha, a fila aceita só Flash/Flash-Lite, nunca outro modelo premium.
-      if (doAtual && doAtual[2] === 'hydrogen' && v[2] !== 'flash' && v[2] !== 'flash-lite') continue;
+      if (doAtual && doAtual[2] === 'hydrogen' && !(v[3] === 'helium' || v[2] === 'flash' || v[2] === 'flash-lite')) continue;
       if (doAtual && doAtual[3] === 'helium' && !(v[3] === 'helium' || v[2] === 'hydrogen' || v[2] === 'flash' || v[2] === 'flash-lite')) continue;
       vistos.add(nome);
       ok.push({ nome, versao: Number(v[1] || 0), tipo: v[3] ? 'helium' : v[2], previa: Boolean(v[4]) });
