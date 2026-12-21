@@ -638,7 +638,9 @@
           rolar();
         } else if (ev.tipo === 'ferramenta') {
           segmento().ferramenta(ev.nome);
-          if (!parando) anunciar(`Usando: ${ev.nome}`);
+          if (!parando) anunciar(`Executando: ${ev.nome}…`);
+        } else if (ev.tipo === 'ferramenta-fim') {
+          if (!parando) anunciar(`${ev.sucesso ? 'Concluído' : 'Terminou com aviso'}: ${ev.nome}.`);
         } else if (ev.tipo === 'alerta') {
           elLista.insertBefore(criar('li', 'msg msg-alerta', ev.texto), segmento().li);
           anunciar(ev.texto);
