@@ -29,7 +29,7 @@ module.exports = async function handler(req, res) {
     }));
     return B.send(res, 200, {
       conectado: true, conta: saved.email || '', eventos: (events.items || []).map(e => ({ id: e.id, titulo: e.summary || '(sem título)', inicio: e.start && (e.start.dateTime || e.start.date), fim: e.end && (e.end.dateTime || e.end.date), local: e.location || '' })),
-      tarefas: tasks.flat(), emailsNaoLidos: (unread.messages || []).length, atualizadoEm: now.toISOString()
+      tarefas: tasks.flat(), emailsNaoLidos: Number(unread.resultSizeEstimate) || (unread.messages || []).length, atualizadoEm: now.toISOString()
     });
   } catch (e) { return B.handleError(res, e); }
 };
