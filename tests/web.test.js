@@ -1010,7 +1010,7 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   const raiz = await pedir(porta, '/');
   assert.equal(raiz.status, 200);
   assert.equal(raiz.cab['content-security-policy'], wc.CSP_APP);
-  assert.match(raiz.cab['content-security-policy'], /connect-src https:\/\/generativelanguage\.googleapis\.com;/, 'a chave só pode ir para o Google');
+  assert.match(raiz.cab['content-security-policy'], /connect-src 'self' https:\/\/generativelanguage\.googleapis\.com;/, 'a chave só pode ir para o Google');
   assert.match(raiz.cab['content-security-policy'], /frame-ancestors 'none'/);
   assert.equal(raiz.cab['x-frame-options'], 'DENY');
   assert.equal(raiz.cab['cross-origin-opener-policy'], 'same-origin');
@@ -1199,7 +1199,7 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
   assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'musica', 'treino', 'voz', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'central', 'chat', 'design', 'estudo', 'musica', 'treino', 'voz', 'web', 'xadrez']);
   assert.equal(cabDe(paginas.source)['Content-Security-Policy'], wc.CSP_APP);
   assert.equal(cabDe(paginas.source)['Permissions-Policy'], wc.PERMISSOES);
   assert.equal(cabDe('/previa')['Content-Security-Policy'], wc.CSP_PREVIA);
