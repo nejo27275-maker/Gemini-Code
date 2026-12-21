@@ -501,6 +501,7 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   // nome_com_sublinhado e 2 * 3 * 4 não viram itálico; \* escapa; *** é negrito + itálico
   assert.deepEqual(simples(md('use nome_da_variavel e 2 * 3 * 4 e \\*literal\\*')[0].inline), [{ t: 'texto', v: 'use nome_da_variavel e 2 * 3 * 4 e *literal*' }]);
   assert.deepEqual(simples(md('***forte***')[0].inline), [{ t: 'negrito', filhos: [{ t: 'italico', filhos: [{ t: 'texto', v: 'forte' }] }] }]);
+  assert.deepEqual(simples(md('==destaque== e `a == b`')[0].inline), [{ t: 'realce', filhos: [{ t: 'texto', v: 'destaque' }] }, { t: 'texto', v: ' e ' }, { t: 'codigo', v: 'a == b' }]);
   // código: cercado, com a língua; ainda aberto (a resposta chegando) também vira código; nada dentro é interpretado
   assert.deepEqual(simples(md('```js\nconst a = **1**;\n```\ndepois')), [
     { tipo: 'codigo', lingua: 'js', texto: 'const a = **1**;', aberto: false },
@@ -546,7 +547,7 @@ test('Markdown seguro: links só http/https, domínio de verdade à mostra, e na
   assert.equal(hostil[0].inline.length, 1, 'o primeiro parágrafo é um texto só, tal e qual');
   assert.equal(hostil[0].inline[0].v, '<script>alert(1)</script> <img src=x onerror=alert(1)> <a href="javascript:x">a</a>');
   assert.deepEqual(hostil[1].inline.filter((n) => n.t === 'link').map((n) => n.href), ['https://x/']);
-  const tipos = new Set(['paragrafo', 'titulo', 'regua', 'codigo', 'citacao', 'lista', 'tabela', 'texto', 'quebra', 'negrito', 'italico', 'riscado', 'link']);
+  const tipos = new Set(['paragrafo', 'titulo', 'regua', 'codigo', 'citacao', 'lista', 'tabela', 'texto', 'quebra', 'negrito', 'italico', 'riscado', 'realce', 'link']);
   assert.ok(nos(md('# a\n- b\n> c\n```\nd\n```\n|e|f|\n|-|-|\n|g|h|\n**i** *j* ~~k~~ `l` [m](https://n.o)')).every((t) => tipos.has(t)));
 });
 
