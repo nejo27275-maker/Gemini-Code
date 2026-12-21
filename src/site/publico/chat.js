@@ -605,6 +605,7 @@
     const segmento = () => { if (!atual) atual = balaoDoTurno(); return atual; };
     anunciar(pedidoAoConselho ? 'Chamando o conselho…' : 'Pensando…');
     let final = '';
+    let comecouAEscrever = false;
     let interrompida = false;
     let erro = '';
     let selo = '';
@@ -617,7 +618,7 @@
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
-        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(rapido && !ultra ? { rapido: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}) };
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), rapido: Boolean(rapido && !ultra), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}) };
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
@@ -625,7 +626,10 @@
         throw new Error(e.erro || `HTTP ${res.status}`);
       }
       for await (const ev of G.eventos(res)) {
-        if (ev.tipo === 'parcial') segmento().parcial(ev.texto);
+        if (ev.tipo === 'parcial') {
+          if (!comecouAEscrever && !parando) { comecouAEscrever = true; anunciar('Escrevendo a resposta…'); }
+          segmento().parcial(ev.texto);
+        }
         else if (ev.tipo === 'estado') {
           // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
           // xadrez analisando, o modelo trocado no modo contínuo)
