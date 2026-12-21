@@ -504,6 +504,11 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   assert.deepEqual(l[1].itens[2].inline, [{ t: 'texto', v: 'dois-a' }, { t: 'quebra' }, { t: 'texto', v: 'continua' }]);
   assert.deepEqual(l[2].itens.map((i) => i.marcado), [true, false]);
   assert.equal(l[3].itens[0].numero, 5);
+  // números explícitos fora de sequência precisam sobreviver à montagem no HTML (<li value="...">).
+  const saltos = simples(md('2. segundo\n7. sétimo\n8. oitavo'));
+  assert.deepEqual(saltos[0].itens.map((i) => i.numero), [2, 7, 8]);
+  const comumFonte = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8');
+  assert.match(comumFonte, /if \(it\.numero !== topo\.proximoNumero\) li\.value = it\.numero/);
   // tabela com alinhamento; citação; régua
   const t = simples(md('| A | B | C |\n|:--|:-:|--:|\n| 1 | `x\\|y` | **3** |\n\n> citação\n> > dentro\n\n---'));
   assert.deepEqual(t.map((b) => b.tipo), ['tabela', 'citacao', 'regua']);
