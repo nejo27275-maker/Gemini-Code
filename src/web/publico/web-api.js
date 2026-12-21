@@ -1217,8 +1217,9 @@
     enviar({ tipo: 'ferramenta', nome: fc.name });
     enviar({ tipo: 'estado', estado: 'pensando', texto: `Criando a imagem com o ${plano.nome} (${plano.tamanho || '1K'})…` });
     const r = await B.criarImagem({ plano, descricao, sinal, imagens: fotos.map((f) => ({ inlineData: f.inlineData })) });
-    if (r.parado) return { parte: resultado({ erro: 'parado pela pessoa' }), perguntou, parado: true };
+    if (r.parado) { enviar({ tipo: 'ferramenta-fim', nome: fc.name, sucesso: false }); return { parte: resultado({ erro: 'parado pela pessoa' }), perguntou, parado: true }; }
     if (r.erro) {
+      enviar({ tipo: 'ferramenta-fim', nome: fc.name, sucesso: false });
       const texto = limpo(r.erro, 600);
       return {
         parte: resultado({ erro: texto }), perguntou,
@@ -1234,6 +1235,7 @@
     for (const av of perguntou ? r.avisos.filter((x) => !plano.avisos.includes(x)) : r.avisos) enviar({ tipo: 'alerta', texto: limpo(av, 300) });
     if (!guardou) enviar({ tipo: 'alerta', texto: 'A imagem não ficou guardada neste navegador (sem espaço, ou o app trancou): baixe agora pelo botão Baixar.' });
     enviar({ tipo: 'midia', id: imagem.id, nome: imagem.nome, midia: 'imagem', tamanho: imagem.tamanho });
+    enviar({ tipo: 'ferramenta-fim', nome: fc.name, sucesso: true });
     // o nome da imagem vai para a IA: é por ele que ela muda essa imagem depois ("deixa mais escura")
     const feito = `Imagem criada${fotos.length ? ` a partir de ${nomesDasFotos}` : ''} e mostrada na conversa: "${imagem.nome}" (${r.nome}, ${r.tamanho || '1K'}${r.aspecto ? `, ${r.aspecto}` : ''}).`;
     const avisos = r.avisos.length ? ` Aviso: ${r.avisos.join(' ')}` : '';
@@ -2208,6 +2210,7 @@
               enviar({ tipo: 'ferramenta', nome: 'design' });
               await salvarDesign(design.arquivo, cena, { versao: atual.versao });
               enviar({ tipo: 'design', arquivo: design.arquivo });
+              enviar({ tipo: 'ferramenta-fim', nome: 'design', sucesso: true });
             }
             enviar({ tipo: 'parcial', texto: resposta });
           } else if (design) resposta = ''; // um JSON pela metade não vai para a conversa
