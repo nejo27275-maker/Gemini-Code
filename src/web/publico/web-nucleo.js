@@ -66,7 +66,7 @@
   }
 
   const versaoDoModelo = (modelo) => { const m = /^gemini-(\d+(?:\.\d+)?)/.exec(String(modelo || '')); return m ? Number(m[1]) : 0; };
-  /** O pensamento: no normal, o modelo decide (nada); no ultra, o máximo (Gemini 3+: nível alto; 2.5: o orçamento grande). */
+  /** O pensamento: automático por padrão; resposta rápida usa nível baixo; Ultra tem prioridade e usa o máximo. */
   function pensamentoPara(modelo, ultra, rapido = false) {
     const v = versaoDoModelo(modelo);
     if (ultra) {
