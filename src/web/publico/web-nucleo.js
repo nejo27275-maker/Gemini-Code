@@ -30,7 +30,7 @@
   // ---------------------------------------------------------------------------
   // Os modelos
   // ---------------------------------------------------------------------------
-  const DO_NOME = /^gemini-(\d+(?:\.\d+)?)-(pro|carbon|argon|hydrogen|flash-lite|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/; // v0.84.0: depois da prévia, só uma data (nada de "-preview-tts")
+  const DO_NOME = /^gemini-(?:(\d+(?:\.\d+)?)-(pro|carbon|neon|argon|hydrogen|flash-lite|flash)|(helium))(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/; // Helium usa ID sem número de geração
   /**
    * Da lista da API (models.list) para { normal, ultra, limites, todos }: só os que geram texto (generateContent),
    * "pro", "carbon", "argon", "hydrogen", "flash" e "flash-lite" (sem imagem, voz ou embedding). O melhor tipo disponível ganha; na mesma família, o mais novo e estável ganha.
@@ -44,13 +44,14 @@
       const v = MODELO_OK.test(nome) && metodos.includes('generateContent') ? DO_NOME.exec(nome) : null;
       if (!v) return null;
       const limite = Number(m.outputTokenLimit);
-      return { nome, versao: Number(v[1]), tipo: v[2], previa: Boolean(v[3]), limite: Number.isFinite(limite) && limite > 0 ? limite : 0 };
+      return { nome, versao: Number(v[1] || 0), tipo: v[3] ? 'helium' : v[2], previa: Boolean(v[4]), limite: Number.isFinite(limite) && limite > 0 ? limite : 0 };
     }).filter(Boolean);
     const melhor = (tipo) => ok.filter((x) => x.tipo === tipo).sort((a, b) => (b.versao - a.versao) || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome))[0];
     // Escolhe dinamicamente o melhor modelo de texto que a chave realmente oferece.
     // A API não informa preço/plano: disponibilidade aqui significa listado para generateContent.
-    // Ordem de qualidade do projeto: Pro, Carbon, Argon, Hydrogen, Flash e Flash-Lite.
-    const normal = ['pro', 'carbon', 'argon', 'hydrogen', 'flash', 'flash-lite']
+    // Ordem de qualidade: Pro, Carbon, Neon, Argon, Helium, Hydrogen e modelos Flash.
+    // Helium prioriza velocidade/custo; Neon, Carbon e Pro seguem acima para tarefas mais difíceis.
+    const normal = ['pro', 'carbon', 'neon', 'argon', 'helium', 'hydrogen', 'flash', 'flash-lite']
       .map(melhor).find(Boolean);
     const ultra = melhor('pro') || normal;
     // v0.96.0: os de imagem (o Nano Banana 3 e os outros), para a foto escolher o melhor que a chave tem; null = a lista
@@ -72,6 +73,11 @@
   const versaoDoModelo = (modelo) => { const m = /^gemini-(\d+(?:\.\d+)?)/.exec(String(modelo || '')); return m ? Number(m[1]) : 0; };
   /** O pensamento: automático por padrão; resposta rápida usa nível baixo; Ultra tem prioridade e usa o máximo. */
   function pensamentoPara(modelo, ultra, rapido = false) {
+    if (modelo === 'gemini-helium') {
+      if (ultra) return { thinkingLevel: 'xhigh' };
+      if (rapido) return { thinkingLevel: 'low' };
+      return null; // HIGH é o padrão oficial do Helium.
+    }
     const v = versaoDoModelo(modelo);
     if (ultra) {
       if (v >= 3) return { thinkingLevel: 'high' };
