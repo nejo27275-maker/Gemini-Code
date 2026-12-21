@@ -53,3 +53,26 @@ test('o seletor inclui todas as famílias de texto listadas pela chave, mesmo as
   ]);
   assert.equal(escolha.limites['gemini-experimental-nova-familia'], 0);
 });
+
+
+test('catálogo inclui todos os modelos da API, inclusive imagem, vídeo e embeddings', () => {
+  const escolha = W.escolherModelos([
+    model('gemini-4-carbon'),
+    { name: 'models/imagen-4.0-generate', supportedGenerationMethods: ['predict'] },
+    { name: 'models/veo-3.1-generate-preview', supportedGenerationMethods: ['predictLongRunning'] },
+    { name: 'models/text-embedding-005', supportedGenerationMethods: ['embedContent'] },
+    { name: 'models/gemini-2.5-flash-native-audio-preview', supportedGenerationMethods: ['generateContent'] },
+  ]);
+  assert.deepEqual(escolha.catalogo.map((m) => m.nome), [
+    'gemini-2.5-flash-native-audio-preview',
+    'gemini-4-carbon',
+    'imagen-4.0-generate',
+    'text-embedding-005',
+    'veo-3.1-generate-preview',
+  ]);
+  assert.deepEqual(escolha.todos, [
+    'gemini-2.5-flash-native-audio-preview',
+    'gemini-4-carbon',
+  ]);
+  assert.equal(escolha.catalogo.find((m) => m.nome === 'imagen-4.0-generate').metodos[0], 'predict');
+});
