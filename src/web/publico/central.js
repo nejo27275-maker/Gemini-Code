@@ -35,7 +35,7 @@
    const d=await api('plugins');const list=$('plugins');list.replaceChildren();
    for(const p of d.plugins||[]){
      const li=item(p.nome,(p.descricao||'')+' · '+(p.pronto?'configurado':'precisa configurar'));
-     const b=document.createElement('button');b.className='secondary';b.textContent=p.ligado?'Desativar':'Ativar';b.disabled=!p.pronto&&p.id!=='openai'&&p.id!=='anthropic'&&p.id!=='mcp';
+     const b=document.createElement('button');b.className='secondary';b.textContent=p.ligado?'Desativar':'Ativar';b.disabled=!p.pronto;
      b.onclick=async()=>{try{await api('plugins',{method:'POST',body:JSON.stringify({id:p.id,ligado:!p.ligado})});await loadPlugins()}catch(e){status(e.message,true)}};
      li.append(b);list.append(li);
    }
