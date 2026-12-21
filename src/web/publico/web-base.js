@@ -137,22 +137,28 @@
   // Os modelos que a chave enxerga (a lista do Google, guardada por 1 dia)
   // ---------------------------------------------------------------------------
   let escolha = null;
-  // v0.96.0: a lista vem em páginas (como no Node, src/gemini.js listarModelos): segue o nextPageToken, no máximo 5.
-  // Uma página que falha derruba a leitura inteira (uma lista pela metade avisaria sem razão que falta o Nano Banana 3)
-  const PAGINA_OK = /^[A-Za-z0-9_.~=-]{1,512}$/;
+  // Percorre todas as páginas da API. O limite alto evita loops caso o servidor devolva um token repetido;
+  // se a API ainda tiver outra página ao atingir o limite, falha em vez de apresentar um catálogo incompleto.
+  const MAX_PAGINAS_MODELOS = 100;
   async function lerListaDeModelos(chave) {
     const todos = [];
+    const tokensVistos = new Set();
     let pagina = '';
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < MAX_PAGINAS_MODELOS; i++) {
       const url = `${W.API}/models?pageSize=1000${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`;
       const res = await fetch(url, { headers: { 'x-goog-api-key': chave }, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' });
       const corpo = await res.json().catch(() => ({}));
       if (!res.ok) throw Object.assign(new Error('lista'), { classe: W.classificarErro({ status: res.status, corpo, retryAfter: res.headers.get('retry-after') }) });
       if (corpo && Array.isArray(corpo.models)) todos.push(...corpo.models);
-      pagina = corpo && typeof corpo.nextPageToken === 'string' && PAGINA_OK.test(corpo.nextPageToken) ? corpo.nextPageToken : '';
-      if (!pagina) break;
+      const proxima = corpo && typeof corpo.nextPageToken === 'string' ? corpo.nextPageToken : '';
+      if (!proxima) return W.escolherModelos(todos);
+      if (proxima.length > 2048 || /[\\u0000-\\u001f\\u007f]/.test(proxima) || tokensVistos.has(proxima)) {
+        throw new Error('A API devolveu um token de paginação inválido ou repetido; a lista não foi considerada completa.');
+      }
+      tokensVistos.add(proxima);
+      pagina = proxima;
     }
-    return W.escolherModelos(todos);
+    throw new Error(`A lista de modelos ultrapassou ${MAX_PAGINAS_MODELOS} páginas; não vou mostrar um catálogo incompleto.`);
   }
   async function modelos({ forcar = false } = {}) {
     if (escolha && !forcar) return escolha;
