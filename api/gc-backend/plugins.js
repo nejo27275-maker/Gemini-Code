@@ -1,5 +1,6 @@
 'use strict';
 const B = require('./_lib');
+const googleConfigurado = () => ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REDIRECT_URI','GC_TOKEN_ENCRYPTION_KEY','KV_REST_API_URL','KV_REST_API_TOKEN'].every(k => Boolean(process.env[k]));
 const CATALOGO = [
   { id: 'google', nome: 'Google Agenda, Tarefas e Gmail', descricao: 'Leitura dos seus compromissos, tarefas e e-mails não lidos.', configuravel: true },
   { id: 'gemini', nome: 'Gemini', descricao: 'Usa a chave já configurada na aba Chave.', configuravel: false },
@@ -13,7 +14,7 @@ module.exports = async function handler(req, res) {
     const user = B.requireSession(req), key = 'gc:plugins:' + user;
     if (req.method === 'GET') {
       const ligados = await B.read(key, ['gemini']);
-      return B.send(res, 200, { plugins: CATALOGO.map(p => ({ ...p, ligado: ligados.includes(p.id), pronto: p.id === 'gemini' || (p.id === 'google' && Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)) })) });
+      return B.send(res, 200, { plugins: CATALOGO.map(p => ({ ...p, ligado: ligados.includes(p.id), pronto: p.id === 'gemini' || (p.id === 'google' && googleConfigurado()) })) });
     }
     if (req.method !== 'POST') { res.setHeader('allow', 'GET, POST'); return B.send(res, 405, { erro: 'Método não permitido.' }); }
     const { id, ligado } = B.body(req);
