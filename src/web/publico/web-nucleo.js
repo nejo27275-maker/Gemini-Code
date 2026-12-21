@@ -30,7 +30,7 @@
   // ---------------------------------------------------------------------------
   // Os modelos
   // ---------------------------------------------------------------------------
-  const DO_NOME = /^gemini-(\d+(?:\.\d+)?)-(pro|flash)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/; // v0.84.0: depois da prévia, só uma data (nada de "-preview-tts")
+  const DO_NOME = /^gemini-(\d+(?:\.\d+)?)-(pro|flash|hydrogen)(?:-(preview|exp|latest)(?:-\d[\d.-]*)?|-\d{3})?$/; // v0.84.0: depois da prévia, só uma data (nada de "-preview-tts")
   /**
    * Da lista da API (models.list) para { normal, ultra, limites, todos }: só os que geram texto (generateContent),
    * "flash" e "pro" (sem lite, imagem, voz ou embedding). O mais novo ganha; na mesma versão, o estável ganha da prévia.
@@ -47,7 +47,9 @@
       return { nome, versao: Number(v[1]), tipo: v[2], previa: Boolean(v[3]), limite: Number.isFinite(limite) && limite > 0 ? limite : 0 };
     }).filter(Boolean);
     const melhor = (tipo) => ok.filter((x) => x.tipo === tipo).sort((a, b) => (b.versao - a.versao) || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome))[0];
-    const normal = melhor('flash');
+    // Hydrogen é a primeira escolha do chat web quando a chave oferece esse modelo.
+    // Se não estiver disponível, mantém o melhor Flash como alternativa compatível.
+    const normal = melhor('hydrogen') || melhor('flash');
     const ultra = melhor('pro') || normal;
     // v0.96.0: os de imagem (o Nano Banana 3 e os outros), para a foto escolher o melhor que a chave tem; null = a lista
     // não foi lida (sem internet, a chave ainda não conferida): a foto tenta na ordem da tabela, sem avisar
