@@ -163,7 +163,7 @@
   async function modelos({ forcar = false } = {}) {
     if (escolha && !forcar) return escolha;
     const guardada = await dados.ler('modelos');
-    if (!forcar && guardada && guardada.escolha && Date.now() - guardada.em < 86400000) { escolha = guardada.escolha; return escolha; }
+    if (!forcar && guardada && guardada.escolha && Array.isArray(guardada.escolha.catalogo) && Date.now() - guardada.em < 86400000) { escolha = guardada.escolha; return escolha; }
     try {
       escolha = await cofre.usarChave((chave) => lerListaDeModelos(chave));
       await dados.guardar('modelos', { em: Date.now(), escolha }).catch(() => {});
@@ -177,7 +177,7 @@
   async function escolhaGuardada() {
     if (escolha) return escolha;
     const guardada = await dados.ler('modelos');
-    if (guardada && guardada.escolha) escolha = guardada.escolha;
+    if (guardada && guardada.escolha && Array.isArray(guardada.escolha.catalogo)) escolha = guardada.escolha;
     return escolha;
   }
   /** A lista que acabou de ser lida (ao guardar uma chave nova). */
