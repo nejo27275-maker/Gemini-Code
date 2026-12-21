@@ -2043,6 +2043,7 @@
       }
       const melhorarAgora = corpo.melhorar === true && !design && Boolean(escrito);
       const ultra = corpo.ultra === true;
+      const rapido = corpo.rapido === true && !ultra;
       // v0.99.0: o modo até terminar (o chat e o modo voz ligam): a IA segue sozinha até marcar que terminou. O design
       // responde em JSON (não há o que continuar)
       const ateTerminar = corpo.ateTerminar === true && !design && Boolean(AT);
