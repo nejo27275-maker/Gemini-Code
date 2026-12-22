@@ -135,7 +135,11 @@
           pedido('Celular e TV (adb)', 'Abrir apps, tocar na tela, ver o estado', 'No meu celular pelo adb, ', { soWeb: true, ponte: true }),
           pedido('Telefone e SMS', 'Ligar, mandar SMS ou WhatsApp (com a sua confirmação)', 'Manda uma mensagem para ', { soWeb: true, ponte: true }),
           pedido('Proteção e antivírus', 'Verificar o aparelho, os apps, a rede e os downloads', 'Verifica se o meu aparelho está seguro', { soWeb: true, ponte: true }),
-          pedido('Saúde, compras e desafios', 'Registrar e consultar no gemini-code do aparelho', 'Registra no meu gemini-code: ', { soWeb: true, ponte: true }),
+          pedido('Saúde no aparelho', 'O diário de saúde que está no gemini-code do aparelho', 'Mostra o resumo do meu diário de saúde no aparelho', { soWeb: true, ponte: true }),
+        ] },
+        { nome: 'No site (v0.106.0)', funcoes: [
+          pedido('Lista de compras', 'O que comprar no mês, quanto custa e onde (fica cifrado neste navegador)', 'Põe na minha lista de compras: ', { soWeb: true }),
+          pedido('Desafios', 'Um desafio de dias seguidos, com lembrete e calendário', 'Cria um desafio de 30 dias de ', { soWeb: true }),
         ] },
       ],
     },

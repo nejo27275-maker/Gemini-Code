@@ -1167,7 +1167,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
     'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
     'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
-    'index.html': ['modulos-web.js', 'ias-web.js'], 'chat.html': ['modulos-web.js', 'ias-web.js'], 'voz.html': ['modulos-web.js', 'ias-web.js'],
+    // v0.106.0: e as ferramentas que rodam no site (compras, desafios, a saúde no modo medicina...)
+    'index.html': ['modulos-web.js', 'ias-web.js', 'ferramentas-web.js'], 'chat.html': ['modulos-web.js', 'ias-web.js', 'ferramentas-web.js'], 'voz.html': ['modulos-web.js', 'ias-web.js', 'ferramentas-web.js'],
   });
   assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
@@ -1192,6 +1193,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(scripts.includes('modulos-web.js'), proprio.length > 0, `${nome}: o carregador só onde há módulos do celular`);
     assert.equal(scripts.includes('servicos-web.js'), ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html'].includes(nome), `${nome}: o Meu dia e as automações do celular só nas páginas delas`);
     assert.equal(scripts.includes('ias-web.js'), ['index.html', 'chat.html', 'voz.html', 'chaves.html'].includes(nome), `${nome}: as outras IAs só no chat, no modo voz e nas chaves`);
+    assert.equal(scripts.includes('ferramentas-web.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: as ferramentas do site só no chat e no modo voz`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
     assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
   }

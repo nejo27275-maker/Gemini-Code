@@ -1,3 +1,19 @@
+## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente e skills direto no site, sem o aparelho
+
+- **Direto no chat do site, sem o aparelho:** a IA usa as compras (a lista do mês, os preços), os desafios (criar,
+  marcar o dia, o progresso e o calendário; criar pergunta antes na conversa, e o lembrete de todo dia vira notificação
+  deste navegador com o site aberto), a lista de tarefas, o subagente (uma subtarefa pensada à parte, sem ferramentas)
+  e as skills que vieram com o Gemini-Code (a pasta `skills/`). A saúde (anotar pressão, glicemia, peso, sintomas e
+  remédios e ver o resumo) só no modo medicina, como no celular: dado de saúde não entra numa conversa qualquer.
+- É o mesmo código do celular (`src/saude.js`, `src/compras.js`, `src/desafios.js` e as ferramentas), empacotado em
+  `ferramentas-web.js`; os dados não vão para arquivo nenhum: ficam no cofre deste navegador, cifrados
+  (`ferramenta:saude.json`, `ferramenta:compras.json`, `ferramenta:desafios.json`). Com o aparelho ligado, a versão
+  dele vale (os dados de lá).
+- **Continuam pelo aparelho:** o modelo 3D (o site ainda não mostra nem guarda um arquivo 3D na conversa), o som
+  sintetizado em WAV (o navegador fala em voz alta, mas não grava a fala num arquivo), a engenharia reversa (precisa
+  ler um arquivo do aparelho, como um APK), a verificação de segurança (lê a pasta do projeto) e os workflows (rodam
+  com as ferramentas do aparelho).
+
 ## 0.105.0 — a escrita consertada, respostas que chegam mais cedo e o tempo medido na tela
 
 - **Corrigir a escrita:** com texto na caixa do chat aparece "Corrigir a escrita". A ortografia, os acentos, a crase e a

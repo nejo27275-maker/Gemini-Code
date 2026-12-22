@@ -58,6 +58,9 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   ctx.GeminiModulos = janela.GeminiModulos;
   vm.runInContext(arquivos['servicos-web.js'], ctx);
   vm.runInContext(arquivos['ias-web.js'], ctx);
+  vm.runInContext(arquivos['ferramentas-web.js'], ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'modos-nucleo.js'), 'utf8'), ctx);
+  janela.GeminiModos = ctx.GeminiModos;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'editor-nucleo.js'), 'utf8'), ctx);
   janela.GeminiEditor = ctx.GeminiEditor;
   vm.runInContext(ler('web-servicos.js'), ctx);
@@ -502,4 +505,58 @@ test('Aparelho: pareia com a ponte de verdade (src/ponte.js); o código fica no 
   assert.match(d.corpo.erro, /gemini-code ponte --origem https:\/\/gemini\.example/);
   assert.equal((await pedir('/api/aparelho/esquecer')).corpo.pareado, false);
   assert.equal(dados.has('aparelho'), false);
+});
+
+test('as ferramentas direto no site (sem o aparelho): compras, desafios, a lista de tarefas e o subagente; a saúde só no modo medicina; os dados só no cofre', async () => {
+  const perguntas = [];
+  const { S, dados } = ambiente({ caminho: '/chat', perguntar: async (texto, _sinal, o) => ({ texto: `relatório: ${texto.slice(0, 20)} (${o.sistema.slice(0, 14)})` }) });
+  const nomes = (modo) => [...S.ferramentasDoSite({ modo }).map((d) => d.name)].sort();
+  assert.deepEqual(nomes(''), ['compras', 'delegate_task', 'desafio', 'read_skill', 'todo_write']);
+  assert.deepEqual(nomes('medicina'), ['compras', 'delegate_task', 'desafio', 'read_skill', 'saude_consultar', 'saude_registrar', 'todo_write']);
+  // as skills que vieram com o site (a pasta skills/ do projeto)
+  const sk = S.ferramentasDoSite({}).find((d) => d.name === 'read_skill');
+  assert.match(sk.description, /"cyber-defense" \(Defesa cibernetica autorizada/);
+  assert.match(await S.rodarFerramentaDoSite('read_skill', { path: 'skills/cyber-defense/SKILL.md' }, {}), /^---\nname: cyber-defense/);
+  assert.match(await S.rodarFerramentaDoSite('read_skill', { path: '../../.gemini-code/config.json' }, {}), /^Erro: essa skill não veio com o site/);
+  const rodar = (nome, args, o = {}) => S.rodarFerramentaDoSite(nome, args, { perguntar: async (q) => { perguntas.push(q); return o.resposta || 's'; }, modo: o.modo || '' });
+  // compras: guardado cifrado no cofre (o cofre de teste guarda o objeto; no navegador o B.dados cifra)
+  assert.match(await rodar('compras', { acao: 'adicionar', item: 'arroz 5kg', quantidade: 1, frequencia: 'mensal' }), /arroz/i);
+  assert.ok(dados.get('ferramenta:compras.json').itens.some((i) => /arroz/.test(i.nome)), JSON.stringify(dados.get('ferramenta:compras.json')));
+  assert.match(await rodar('compras', { acao: 'lista' }), /arroz/i);
+  // a saúde: fora do modo medicina, nada; nele, o diário com a referência
+  assert.match(await rodar('saude_registrar', { tipo: 'pressao', valor: '13x8' }), /^Erro: saude_registrar só existe no modo medicina/);
+  assert.equal(dados.has('ferramenta:saude.json'), false);
+  assert.match(await rodar('saude_registrar', { tipo: 'pressao', valor: '13x8' }, { modo: 'medicina' }), /^Anotado: /);
+  assert.match(await rodar('saude_consultar', {}, { modo: 'medicina' }), /13/);
+  assert.equal(dados.get('ferramenta:saude.json').registros.length, 1);
+  // o desafio pergunta antes de criar; "não" não cria; com a hora, o lembrete de todo dia vai para a agenda do navegador
+  assert.match(await rodar('desafio', { acao: 'criar', nome: 'caminhada', dias: 10 }, { resposta: 'n' }), /não quis criar/);
+  assert.match(perguntas.at(-1), /^Criar o desafio "caminhada" \(10 dias\)\?$/);
+  assert.match(await rodar('desafio', { acao: 'criar', nome: 'caminhada', dias: 10, hora: '07:30' }), /^Desafio criado \[[0-9a-f]{6}\]: caminhada, 10 dias .*lembrete às 07:30/);
+  const rotina = dados.get('rotinas-web').find((r) => r.category === 'desafios');
+  assert.equal(rotina.status, 'ativa');
+  assert.equal(rotina.trigger.expression, '30 7 * * *');
+  assert.match(await rodar('desafio', { acao: 'feito' }), /^Marcado: caminhada, dia 1\/10/);
+  // a lista de tarefas e o subagente
+  assert.match(await rodar('todo_write', { todos: [{ content: 'Comprar pão', status: 'in_progress' }] }), /\[~\] Comprar pão/);
+  assert.match(await rodar('delegate_task', { task: 'resuma o plano' }), /^Relatório do subagente:\nrelatório: resuma o plano \(Você é um suba\)/);
+  assert.match(await rodar('run_shell', {}), /não roda direto no site/);
+});
+
+test('o lembrete de todo dia do desafio toca uma vez por dia, na hora, e para depois do fim', async () => {
+  const dados = new Map();
+  const { S, notificacoes } = ambiente({ caminho: '/chat', dados });
+  const agora = new Date();
+  const passou = new Date(agora.getTime() - 5 * 60 * 1000);
+  const hoje = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+  dados.set('rotinas-web', [{ id: '11111111-2222-4333-8444-555555555555', name: 'Desafio: caminhada', trigger: { type: 'cron', expression: `${passou.getMinutes()} ${passou.getHours()} * * *` }, action: { type: 'lembrete', titulo: 'Desafio', texto: 'caminhada — já fez hoje?', ate: '2999-01-01' }, category: 'desafios', status: 'ativa', criadaEm: agora.toISOString() }]);
+  if (passou.getDate() !== agora.getDate()) return; // perto da meia-noite: o horário de 5 minutos atrás é de ontem
+  await S.conferirAgenda();
+  await S.conferirAgenda();
+  assert.equal(notificacoes.length, 1, 'uma vez por dia');
+  assert.equal(dados.get('rotinas-web')[0].ultimoDia, hoje);
+  dados.set('rotinas-web', [{ ...dados.get('rotinas-web')[0], ultimoDia: '', action: { type: 'lembrete', titulo: 'Desafio', texto: 'x', ate: '2000-01-01' } }]);
+  await S.conferirAgenda();
+  assert.equal(notificacoes.length, 1, 'depois do fim, não toca');
+  assert.equal(dados.get('rotinas-web')[0].status, 'concluida');
 });

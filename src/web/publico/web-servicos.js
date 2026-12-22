@@ -280,6 +280,7 @@
   // (o navegador estava fechado) não toca: fica "perdido". As automações rodam só com o executor delas registrado (a
   // página Automações).
   const ATRASO_MAX_MS = 2 * 60 * 60 * 1000;
+  const diaLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const executores = Object.create(null); // o tipo da ação -> async (rotina) => void
   let conferindo = false;
   async function conferirAgenda() {
@@ -292,6 +293,20 @@
       const vencidas = await comRotinas((loja) => {
         const prontas = [];
         for (const r of loja.list()) {
+          // v0.106.0: o lembrete de todo dia (o do desafio: "mm hh * * *", no fuso deste navegador, até a data do fim)
+          if (r.status === 'ativa' && r.trigger.type === 'cron' && r.action.type === 'lembrete') {
+            const m = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(String(r.trigger.expression || ''));
+            if (!m) continue;
+            const hoje = diaLocal(new Date(agora));
+            if (r.ultimoDia === hoje) continue;
+            if (typeof r.action.ate === 'string' && hoje > r.action.ate) { loja.marcar(r.id, 'concluida'); continue; }
+            const alvo = new Date(agora);
+            alvo.setHours(Number(m[2]), Number(m[1]), 0, 0);
+            if (agora < alvo.getTime()) continue;
+            loja.marcar(r.id, 'ativa', { ultimoDia: hoje });
+            if (agora - alvo.getTime() <= ATRASO_MAX_MS) prontas.push(r);
+            continue;
+          }
           if (r.status !== 'ativa' || r.trigger.type !== 'once') continue;
           const t = new Date(r.trigger.runAt).getTime();
           if (!(t <= agora)) continue;
@@ -1108,6 +1123,131 @@
   }
 
   // ---------------------------------------------------------------------------
+  // As ferramentas que rodam direto no site (v0.106.0), sem o aparelho: o mesmo código do celular (ferramentas-web.js),
+  // com os dados no cofre deste navegador (cifrados) em vez dos arquivos. A saúde só no modo medicina (como no celular,
+  // dado de saúde não entra numa conversa qualquer). Com o aparelho ligado, a versão dele vale (os dados de lá).
+  // ---------------------------------------------------------------------------
+  const ARQUIVOS_DAS_FERRAMENTAS = Object.freeze({ saude: '/web/saude.json', compras: '/web/compras.json', desafios: '/web/desafios.json' });
+  const chaveDoArquivo = (c) => `ferramenta:${c.split('/').pop()}`;
+  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill']);
+  const SO_NO_MODO = Object.freeze(Object.assign(Object.create(null), { saude_registrar: 'medicina', saude_consultar: 'medicina' }));
+  const DELEGAR = Object.freeze({
+    name: 'delegate_task',
+    description: 'Delega uma tarefa a um SUBAGENTE com contexto próprio (ele não vê esta conversa) e recebe só o relatório final. Na versão web ele só pensa e escreve (sem arquivos nem ferramentas): use para uma subtarefa independente, como revisar um texto, montar um plano ou comparar opções. Escreva a tarefa completa e autossuficiente.',
+    parameters: { type: 'object', properties: { task: { type: 'string', description: 'A tarefa, completa e autossuficiente' }, context: { type: 'string', description: 'Contexto extra que o subagente precisa (opcional)' } }, required: ['task'] },
+  });
+  const memoriaDasFerramentas = Object.create(null); // o caminho -> os dados (lidos do cofre na primeira vez)
+  const sujos = new Set();
+  let ferramentasProntas = false;
+  const SEM_COR = Object.freeze(Object.assign(Object.create(null), { bold: String, dim: String, red: String, green: String, yellow: String, cyan: String, ativo: false }));
+  function prepararFerramentas() {
+    if (!window.GeminiModulos) return false;
+    if (!ferramentasProntas) {
+      window.GeminiModulos.registrar({}, { pagina: {
+        'jsonStore.js': () => ({
+          lerJson(c, valido, vazio) { const v = memoriaDasFerramentas[c]; return v !== undefined && valido(v) ? JSON.parse(JSON.stringify(v)) : vazio(); },
+          escreverJson(c, d) { memoriaDasFerramentas[c] = JSON.parse(JSON.stringify(d)); sujos.add(c); },
+        }),
+        'terminalColors.js': () => SEM_COR,
+        'site/publico/modos-nucleo.js': () => window.GeminiModos,
+        'routines.js': () => ({ DEFAULT_TIMEZONE: fusoDoNavegador() }),
+      } });
+      ferramentasProntas = true;
+    }
+    return true;
+  }
+  /** As skills que vieram com o site (a pasta skills/ do Gemini-Code): nome -> { descricao, texto }. */
+  function skillsDoSite() {
+    let todas;
+    try { todas = mod('skills/embutidas.js'); } catch { return {}; }
+    const out = Object.create(null);
+    for (const [nome, texto] of Object.entries(todas || {})) {
+      if (typeof texto !== 'string' || !/^[a-z0-9][a-z0-9-]{0,60}$/.test(nome)) continue;
+      const d = /^---[\s\S]*?\ndescription:\s*"?([^"\n]{1,300})"?\s*\n[\s\S]*?---/.exec(texto);
+      out[nome] = { descricao: d ? d[1].trim() : '', texto };
+    }
+    return out;
+  }
+  function declaracaoDasSkills() {
+    const sk = skillsDoSite();
+    const nomes = Object.keys(sk);
+    if (!nomes.length) return null;
+    return {
+      name: 'read_skill',
+      description: `Lê o conteúdo completo de uma skill (o passo a passo de um tipo de trabalho). As que vieram com o site: ${nomes.map((n) => `"${n}"${sk[n].descricao ? ` (${sk[n].descricao.slice(0, 140)})` : ''}`).join('; ')}. Leia a skill antes de fazer um trabalho que ela cobre.`,
+      parameters: { type: 'object', properties: { path: { type: 'string', description: 'O nome da skill (ex.: "cyber-defense") ou skills/<nome>/SKILL.md' } }, required: ['path'] },
+    };
+  }
+  function fusoDoNavegador() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; } catch { return 'America/Sao_Paulo'; } }
+  /** As declarações das ferramentas que rodam aqui (as do celular), para o modo da conversa; [] sem o pacote. */
+  function ferramentasDoSite({ modo = '' } = {}) {
+    if (!prepararFerramentas()) return [];
+    try {
+      const decl = [
+        ...mod('tools/saudeTools.js').declarations, ...mod('tools/comprasTools.js').declarations,
+        ...mod('tools/desafioTools.js').declarations, ...mod('tools/todoTools.js').declarations, DELEGAR,
+        ...[declaracaoDasSkills()].filter(Boolean),
+      ];
+      return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo))
+        .map((d) => JSON.parse(JSON.stringify({ name: d.name, description: d.description, parameters: d.parameters })));
+    } catch { return []; }
+  }
+  async function carregarArquivos() {
+    for (const c of Object.values(ARQUIVOS_DAS_FERRAMENTAS)) {
+      if (memoriaDasFerramentas[c] === undefined) { const v = await B.dados.ler(chaveDoArquivo(c)); if (v !== undefined) memoriaDasFerramentas[c] = v; }
+    }
+  }
+  async function guardarArquivos() {
+    for (const c of [...sujos]) { await B.dados.guardar(chaveDoArquivo(c), memoriaDasFerramentas[c]); sujos.delete(c); }
+  }
+  /**
+   * Roda uma ferramenta do site. `perguntar(texto)` mostra a pergunta na conversa e devolve a resposta da pessoa (o
+   * desafio pergunta antes de criar). @returns {Promise<string>} o resultado, como o celular devolve
+   */
+  async function rodarFerramentaDoSite(nome, args, { perguntar, sinal, modo = '' } = {}) {
+    if (!FERRAMENTAS_NO_SITE.includes(nome)) return `Erro: a ferramenta ${nome} não roda direto no site.`;
+    if (SO_NO_MODO[nome] && SO_NO_MODO[nome] !== modo) return `Erro: ${nome} só existe no modo ${SO_NO_MODO[nome]}.`;
+    const a = objeto(args) ? args : {};
+    if (nome === 'delegate_task') {
+      const tarefa = typeof a.task === 'string' ? a.task.trim().slice(0, 8000) : '';
+      if (!tarefa) return 'Erro: delegate_task precisa de "task" (a tarefa completa).';
+      const extra = typeof a.context === 'string' && a.context.trim() ? `\n\nContexto:\n${a.context.trim().slice(0, 8000)}` : '';
+      const r = await B.perguntarUmaVez(`${tarefa}${extra}`, sinal, { sistema: 'Você é um subagente do Gemini Code na versão web: recebeu uma tarefa completa, sem ver a conversa de quem pediu. Não tem ferramentas, arquivos nem internet: pense e escreva só o relatório final, direto e em português do Brasil. Nunca diga que fez algo que não fez.' });
+      return r.erro ? `Erro: ${limpo(r.erro, 300)}` : `Relatório do subagente:\n${String(r.texto || '').slice(0, 30000)}`;
+    }
+    if (!prepararFerramentas()) return 'Erro: as ferramentas do site não carregaram nesta página.';
+    if (nome === 'read_skill') {
+      const m = /^(?:\.?\/?skills\/)?([a-z0-9][a-z0-9-]{0,60})(?:\/SKILL\.md)?$/.exec(typeof a.path === 'string' ? a.path.trim() : '');
+      const sk = skillsDoSite();
+      if (!m || !Object.prototype.hasOwnProperty.call(sk, m[1])) return `Erro: essa skill não veio com o site. As que vieram: ${Object.keys(sk).join(', ') || 'nenhuma'}.`;
+      return sk[m[1]].texto;
+    }
+    await carregarArquivos();
+    try {
+      if (nome === 'todo_write') return String(await mod('tools/todoTools.js').execute(nome, a));
+      if (nome === 'saude_registrar' || nome === 'saude_consultar') {
+        const T = mod('tools/saudeTools.js');
+        T._testar({ store: mod('saude.js').createSaudeStore({ arquivo: ARQUIVOS_DAS_FERRAMENTAS.saude }) });
+        return String(await T.execute(nome, a));
+      }
+      if (nome === 'compras') {
+        const T = mod('tools/comprasTools.js');
+        T._testar({ store: mod('compras.js').createComprasStore({ arquivo: ARQUIVOS_DAS_FERRAMENTAS.compras }) });
+        return String(await T.execute(nome, a));
+      }
+      // o desafio: o lembrete de todo dia vai para a agenda deste navegador (a notificação, com o site aberto)
+      const T = mod('tools/desafioTools.js');
+      const rodar = (loja) => {
+        T._testar({ store: () => mod('desafios.js').createDesafiosStore({ arquivo: ARQUIVOS_DAS_FERRAMENTAS.desafios }), ask: (q) => perguntar(String(q).replace(/^\s*\[gemini-code\]\s*/, '').replace(/\s*\(s\/n\)\s*$/, '')), rotinas: () => loja });
+        return T.execute(nome, a);
+      };
+      return String(a.acao === 'criar' && a.hora ? await comRotinas(rodar) : await rodar(null));
+    } finally {
+      await guardarArquivos();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // O editor de vídeo e áudio: "Legendar com IA" (o som do trecho, em WAV de 16 kHz mono, vai para o Gemini; o arquivo
   // inteiro fica no aparelho). A resposta é conferida pelo editor-nucleo.js (tempos dentro do som, texto limpo).
   // ---------------------------------------------------------------------------
@@ -1162,6 +1302,7 @@
   window.GeminiWebServicos = Object.freeze({
     pedir, conferirAgenda, comRotinas, lojaDeRotinas, notificar, pedirNotificacoes, executores, outraIa, gerarComOutraIa, mensagensDe,
     VERSAO_ANTHROPIC, ACOES_DO_APARELHO, FERRAMENTAS_DA_PONTE, ferramentasDoAparelho, rodarNoAparelho,
+    FERRAMENTAS_NO_SITE, ferramentasDoSite, rodarFerramentaDoSite, ARQUIVOS_DAS_FERRAMENTAS,
     ESCOPOS, PADRAO, CLIENTE_OK, ATRASO_MAX_MS,
   });
 })();

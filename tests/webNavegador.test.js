@@ -2575,6 +2575,28 @@ test('Gemini Code Web no navegador (v0.105.0): a página Aparelho pareia com a p
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+test('Gemini Code Web no navegador (v0.106.0): a IA usa as compras direto no site, sem o aparelho; os dados ficam só cifrados neste navegador', { skip: pular, timeout: 120000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  const antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: [{ partes: [{ functionCall: { name: 'compras', args: { acao: 'adicionar', item: 'feijão 1kg', quantidade: 2, frequencia: 'mensal' }, id: 'c1' } }] }] }, { sse: ['Pus o feijão na lista.'] });
+  await enviar(nav, 'põe feijão na minha lista de compras');
+  assert.match((await respostas(nav)).at(-1), /feijão/);
+  const ps = await streams(nav, antes);
+  const nomes = ps[0].corpo.tools[0].functionDeclarations.map((d) => d.name);
+  assert.ok(nomes.includes('compras') && nomes.includes('desafio') && !nomes.includes('saude_registrar'), 'fora do modo medicina, sem a saúde');
+  const resposta = ps[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse.response.resultado;
+  assert.match(resposta, /feij/i);
+  const banco = await lerLoja(nav, 'dados', 'ferramenta:compras.json');
+  assert.ok(banco && banco.cifrado !== undefined && !banco.claro.includes('feij'), 'guardado só cifrado');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
 // v0.105.0: a OpenAI de mentira (a lista de modelos e a conversa em SSE), para as outras IAs na versão web
 const CHAVE_GPT_NAV = `sk-proj-${'a1B2'.repeat(10)}`;
 const OPENAI_FALSO = `
