@@ -8,7 +8,7 @@ const comandos = require('../src/site/publico/comandos-chat');
 test('slash commands: lista compartilhada inclui os comandos do terminal sem duplicatas', () => {
   const lista = comandos.listar();
   const nomes = lista.map((item) => item.comando);
-  for (const nome of ['/help', '/model', '/session', '/workflows', '/commands']) assert.ok(nomes.includes(nome), nome);
+  for (const nome of ['/help', '/ajuda', '/model', '/session', '/workflows', '/commands']) assert.ok(nomes.includes(nome), nome);
   assert.equal(new Set(nomes).size, nomes.length);
   assert.ok(lista.every((item) => item.comando.startsWith('/') && typeof item.descricao === 'string'));
 });
@@ -19,6 +19,9 @@ test('slash commands: filtra prefixos e não sugere texto comum nem comando com 
   assert.deepEqual(comandos.filtrar('/'), comandos.listar().slice(0, 12));
   assert.deepEqual(comandos.filtrar('olá'), []);
   assert.deepEqual(comandos.filtrar('/model hydrogen'), []);
+  assert.deepEqual(comandos.filtrar('/mo '), []);
+  assert.deepEqual(comandos.filtrar(' /mo'), []);
+  assert.deepEqual(comandos.filtrar('/aj').map((item) => item.comando), ['/ajuda']);
   assert.deepEqual(comandos.filtrar('/zzzz'), []);
   assert.equal(comandos.filtrar('/', 3).length, 3);
 });
