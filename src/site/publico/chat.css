@@ -100,6 +100,19 @@ svg { display: block; }
 .conversas-vazio { margin: 4px 8px; font-size: 13px; color: var(--texto-2); }
 .lateral-rodape { border-top: 1px solid var(--borda); padding-top: 6px; display: grid; gap: 0; }
 .lateral-rodape .link-lateral { padding: 6px 10px; }
+/* v0.105.1: funções recolhidas por padrão para manter a lista de conversas à vista */
+.lateral-funcoes { flex: 0 0 auto; }
+.lateral-funcoes-titulo {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px;
+  border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; user-select: none;
+}
+.lateral-funcoes-titulo::-webkit-details-marker { display: none; }
+.lateral-funcoes-titulo::marker { content: ""; }
+.lateral-funcoes-titulo:hover { background: var(--superficie); }
+.lateral-funcoes-titulo svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform 0.18s ease; }
+.lateral-funcoes[open] .lateral-funcoes-titulo svg { transform: rotate(180deg); }
+.lateral-funcoes-links { display: grid; gap: 0; max-height: min(48dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+@media (prefers-reduced-motion: reduce) { .lateral-funcoes-titulo svg { transition: none; } }
 .link-lateral { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; color: inherit; text-decoration: none; font-size: 14px; }
 .link-lateral:hover { background: var(--superficie); }
 .so-celular { display: none; }
@@ -235,6 +248,7 @@ svg { display: block; }
 /* ---- rodapé: a caixa de mensagem ---- */
 .rodape { padding: 8px 16px max(12px, env(safe-area-inset-bottom)); }
 .caixa {
+  position: relative;
   max-width: var(--largura); margin: 0 auto; display: flex; align-items: flex-end; gap: 8px;
   background: var(--superficie); border: 1px solid var(--borda); border-radius: 22px; padding: 6px 6px 6px 16px; box-shadow: var(--sombra);
 }
@@ -616,3 +630,21 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 .fontes li { margin: 2px 0; overflow-wrap: anywhere; }
 .fontes-pesquisas { margin: 6px 0 0; color: var(--texto-2); overflow-wrap: anywhere; }
 .fontes a { color: var(--acento); }
+
+
+/* v0.105.0: autocomplete dos slash commands, usando a lista compartilhada com o terminal. */
+.sugestoes-comandos {
+  position: absolute; z-index: 30; left: 0; right: 0; bottom: calc(100% + 8px);
+  max-height: min(320px, 45vh); overflow-y: auto; padding: 6px;
+  border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+.sugestao-comando {
+  display: flex; width: 100%; align-items: baseline; gap: 10px; padding: 8px 10px;
+  border: 0; border-radius: 8px; background: transparent; text-align: left;
+}
+.sugestao-comando:hover, .sugestao-comando[aria-selected="true"] {
+  background: var(--superficie-2); color: var(--acento);
+}
+.sugestao-comando-nome { flex: 0 0 auto; font: 600 13px var(--mono); }
+.sugestao-comando-desc { min-width: 0; overflow: hidden; color: var(--texto-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }

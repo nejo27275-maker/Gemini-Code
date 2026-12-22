@@ -512,6 +512,29 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   assert.deepEqual(t[1].blocos.map((b) => b.tipo), ['paragrafo', 'citacao']);
 });
 
+test('v0.105.0: listas preservam números explícitos e <br> em células vira quebra real', () => {
+  const G = carregarComum();
+  const simples = (x) => JSON.parse(JSON.stringify(x));
+  const arvore = (n) => ({ ...n, childNodes: n.childNodes || [], append(...xs) { this.childNodes.push(...xs); } });
+  const doc = {
+    createElement: (tag) => arvore({ tag, childNodes: [] }),
+    createTextNode: (text) => arvore({ tag: '#text', textContent: text, childNodes: [] }),
+    createDocumentFragment: () => arvore({ tag: '#fragment', childNodes: [] }),
+  };
+  for (const [entrada, esperado] of [['2. primeiro\n7. segundo', [2, 7]], ['7. primeiro\n2. segundo', [7, 2]]]) {
+    const bloco = G.analisarMarkdown(entrada)[0];
+    const ol = G.montarMarkdown([bloco], doc).childNodes[0];
+    assert.equal(ol.start, esperado[0] === 1 ? undefined : esperado[0]);
+    assert.deepEqual(ol.childNodes.map((li) => li.value === undefined ? null : li.value), [null, esperado[1]]);
+  }
+  const tabela = G.analisarMarkdown('| A | B |\n|---|---|\n| antes<br>depois | <br/>fim |')[0];
+  assert.deepEqual(simples(tabela.linhas[0][0]), [{ t: 'texto', v: 'antes' }, { t: 'quebra' }, { t: 'texto', v: 'depois' }]);
+  assert.deepEqual(simples(tabela.linhas[0][1]), [{ t: 'quebra' }, { t: 'texto', v: 'fim' }]);
+  const renderizada = G.montarMarkdown([tabela], doc);
+  const celula = renderizada.childNodes[0].childNodes[0].childNodes[1].childNodes[0].childNodes[0];
+  assert.deepEqual(celula.childNodes.map((n) => n.tag), ['#text', 'br', '#text']);
+});
+
 test('Markdown seguro: links só http/https, domínio de verdade à mostra, e nada vira HTML', () => {
   const { analisarMarkdown: md, linkSeguro } = carregarComum();
   const simples = (x) => JSON.parse(JSON.stringify(x));
@@ -655,6 +678,29 @@ test('o app instalado: todo arquivo que as páginas carregam está no cache do s
 
 // v0.66.0: cada página com o seu script: nenhum id repetido no HTML (a 0.64.0 teve dois "btn-mais" nas automações, e o
 // "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
+test('v0.105.1: funções do menu lateral começam recolhidas e não escondem as conversas (PC e celular)', () => {
+  const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const html = fs.readFileSync(path.join(pub, 'chat.html'), 'utf8');
+  const css = fs.readFileSync(path.join(pub, 'chat.css'), 'utf8');
+  const conversas = html.indexOf('id="lista-conversas"');
+  const funcoes = html.indexOf('<details id="menu-funcoes"');
+  const fechaFuncoes = html.indexOf('</details>', funcoes);
+  assert.ok(conversas >= 0 && funcoes > conversas && fechaFuncoes > funcoes, 'conversas aparecem antes do grupo de funções');
+  const bloco = html.slice(funcoes, fechaFuncoes);
+  assert.match(bloco, /<summary[^>]*aria-label="Mostrar ou ocultar funções"/, 'há um controle acessível para abrir e fechar');
+  assert.match(bloco, /<span>Funções<\/span>/, 'o controle tem rótulo visível');
+  assert.doesNotMatch(html.slice(funcoes, funcoes + 100), /\bopen\b/, 'o grupo inicia fechado por padrão');
+  assert.match(bloco, /href="\/dia"/, 'Meu dia continua disponível');
+  assert.match(bloco, /href="\/chaves"/, 'Chaves continua disponível');
+  assert.match(bloco, /href="\/funcoes"/, 'Todas as funções continua disponível');
+  assert.match(bloco, /href="\/aovivo"/, 'Voz ao vivo continua disponível');
+  assert.match(bloco, /href="\/automacoes"/, 'Automações continua disponível');
+  assert.match(bloco, /href="\/plugins"/, 'Plugins continua disponível');
+  assert.match(css, /\.lateral-funcoes-links\s*\{[^}]*overflow-y:\s*auto/s, 'a lista expandida pode rolar sem ocupar a lista de conversas');
+  assert.match(css, /@media\s*\(max-width:\s*900px\)/, 'o comportamento móvel continua definido');
+  assert.match(css, /\.lateral-funcoes-titulo\s*\{[^}]*cursor:\s*pointer/s, 'o controle é acionável em PC e celular');
+});
+
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
   const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html' };

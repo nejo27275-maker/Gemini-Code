@@ -23,6 +23,8 @@
   const elVazio = $('vazio');
   const elForm = $('form');
   const elTexto = $('texto');
+  const elSugestoesComandos = $('sugestoes-comandos');
+  const comandosChat = window.GeminiComandosChat;
   const elEnviar = $('btn-enviar');
   const elNova = $('btn-nova');
   const elStatus = $('status');
@@ -1802,7 +1804,51 @@
   // v0.105.0: na versão web, a conexão com o Gemini abre enquanto a pessoa escreve (o envio não espera o aperto de mão)
   if (WEB) elTexto.addEventListener('input', () => G.preconectarGemini());
   elTexto.enterKeyHint = ponteiroFino ? 'send' : 'enter';
+  // v0.105.0: autocomplete slash — só completa o texto; nunca executa ações do aparelho no navegador.
+  let comandosAtuais = [];
+  function fecharSugestoesComandos() {
+    comandosAtuais = [];
+    elSugestoesComandos.hidden = true;
+    elSugestoesComandos.replaceChildren();
+  }
+  function completarComando(item) {
+    if (!item) return;
+    elTexto.value = item.comando + (item.uso ? ' ' : '');
+    fecharSugestoesComandos();
+    ajustarAltura();
+    elTexto.dispatchEvent(new Event('input', { bubbles: true }));
+    elTexto.focus();
+    const fim = elTexto.value.length;
+    elTexto.setSelectionRange(fim, fim);
+  }
+  function atualizarSugestoesComandos() {
+    if (!comandosChat || !elSugestoesComandos) return fecharSugestoesComandos();
+    comandosAtuais = comandosChat.filtrar(elTexto.value);
+    elSugestoesComandos.replaceChildren();
+    if (!comandosAtuais.length) { elSugestoesComandos.hidden = true; return; }
+    for (const item of comandosAtuais) {
+      const botao = criar('button', 'sugestao-comando');
+      botao.type = 'button';
+      botao.setAttribute('role', 'option');
+      botao.setAttribute('aria-selected', 'false');
+      botao.append(
+        criar('span', 'sugestao-comando-nome', item.comando + (item.uso ? item.uso : '')),
+        criar('span', 'sugestao-comando-desc', item.descricao)
+      );
+      botao.addEventListener('mousedown', (ev) => ev.preventDefault());
+      botao.addEventListener('click', () => completarComando(item));
+      elSugestoesComandos.append(botao);
+    }
+    elSugestoesComandos.hidden = false;
+  }
+  elTexto.addEventListener('input', atualizarSugestoesComandos);
   elTexto.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !elSugestoesComandos.hidden) {
+      ev.preventDefault(); ev.stopPropagation(); fecharSugestoesComandos(); return;
+    }
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229 && !elSugestoesComandos.hidden) {
+      ev.preventDefault(); ev.stopPropagation(); completarComando(comandosAtuais[0]); return;
+    }
     if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ev.keyCode === 229 || !ponteiroFino) return;
     ev.preventDefault();
     if (!ocupado) {
@@ -1911,6 +1957,7 @@
     if (String(t || '').length > MAX_MENSAGEM) { anunciar(`A mensagem tem ${milhar(String(t).length)} letras e o máximo é ${milhar(MAX_MENSAGEM)}: mande em partes.`); return false; }
     if (anexos.some((a) => a.estado === 'fila' || a.estado === 'enviando')) { anunciar('Espere o arquivo terminar de subir.'); avisarNaBandeja('Espere o arquivo terminar de subir para mandar.'); return false; }
     if (!String(t || '').trim() && !anexos.some((a) => a.estado === 'pronto')) return false;
+    fecharSugestoesComandos();
     elTexto.value = '';
     ajustarAltura();
     antesDaCorrecao = null;

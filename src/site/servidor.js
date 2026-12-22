@@ -77,6 +77,7 @@ const ARQUIVOS = Object.freeze({
   '/app.css': ['app.css', CSS],
   '/chat': ['chat.html', HTML],
   '/chat.js': ['chat.js', JS],
+  '/comandos-chat.js': ['comandos-chat.js', JS],
   '/chat.css': ['chat.css', CSS],
   '/comum.js': ['comum.js', JS],
   // v0.75.0: reconhecer uma chave colada no chat (o mesmo núcleo que o servidor e o cofre usam)

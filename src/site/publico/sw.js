@@ -14,7 +14,7 @@ const CACHE = 'gemini-code-0.106.0';
 // v0.99.0: e o bichinho (ele vive no navegador: dar comida, brincar e o carinho funcionam sem o gemini-code; a conversa
 // precisa dele)
 // v0.100.0: a página Chaves com o cartão "Outras IAs" (o cache novo traz os arquivos dela)
-const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/segredos-nucleo.js', '/conselho-nucleo.js', '/design', '/design.js',
+const ARQUIVOS = ['/comandos-chat.js', '/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', '/comum.js', '/segredos-nucleo.js', '/conselho-nucleo.js', '/design', '/design.js',
   '/design.css', '/design-nucleo.js', '/xadrez', '/xadrez.js', '/xadrez.css', '/xadrez-motor.js', '/biblia', '/biblia.js', '/biblia.css',
   '/automacoes', '/automacoes.js', '/automacoes.css', '/plugins', '/plugins.js', '/plugins.css',
   '/treino', '/treino.js', '/treino.css', '/treino-nucleo.js', '/musica', '/musica.js', '/musica.css', '/musica-nucleo.js',

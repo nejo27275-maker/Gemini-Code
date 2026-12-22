@@ -29,7 +29,12 @@
     <input id="busca-conversas" class="busca-conversas" type="search" placeholder="Buscar conversas" aria-label="Buscar nas conversas" maxlength="100" autocomplete="off">
     <nav id="lista-conversas" class="lista-conversas" aria-label="Conversas guardadas"></nav>
     <p id="conversas-vazio" class="conversas-vazio" hidden>As conversas ficam guardadas aqui.</p>
-    <div class="lateral-rodape">
+    <details id="menu-funcoes" class="lateral-rodape lateral-funcoes">
+      <summary class="lateral-funcoes-titulo" aria-label="Mostrar ou ocultar funções">
+        <span>Funções</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+      </summary>
+      <div class="lateral-funcoes-links">
       <!-- as páginas do site (antes no topo; no celular não cabiam) -->
       <a id="btn-dia" class="link-lateral" href="/dia" aria-label="Meu dia" title="Meu dia: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>
@@ -106,7 +111,8 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
         <span>Ajustes</span>
       </a>
-    </div>
+      </div>
+    </details>
   </aside>
   <div id="fundo-lateral" class="fundo-lateral" hidden></div>
   <dialog id="dlg-conversa" class="dlg-conversa" aria-labelledby="dlg-conversa-titulo">
@@ -289,6 +295,7 @@
     </div>
     <form id="form" class="caixa" autocomplete="off">
       <input id="arquivo" type="file" accept="image/*,video/*,audio/*" multiple hidden>
+      <div id="sugestoes-comandos" class="sugestoes-comandos" role="listbox" aria-label="Comandos disponíveis" hidden></div>
       <button id="btn-anexar" class="anexar" type="button" aria-label="Mandar foto, vídeo ou áudio" title="Mandar foto, vídeo ou áudio (ou arraste para a conversa)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5 12.6 19.9a5.5 5.5 0 0 1-7.8-7.8l8.4-8.4a3.7 3.7 0 0 1 5.2 5.2l-8.4 8.4a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>
       </button>
@@ -324,6 +331,7 @@
 <script src="/estudo-nucleo.js"></script>
 <script src="/conselho-nucleo.js"></script>
 <script src="/bichinho-nucleo.js"></script>
+<script src="/comandos-chat.js"></script>
 <script src="/chat.js"></script>
 </body>
 </html>
