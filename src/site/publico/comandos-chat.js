@@ -77,15 +77,22 @@ Comandos disponíveis no chat:
       if (!m) continue;
       const comando = m[1].toLowerCase();
       if (encontrados.has(comando)) continue;
-      const partes = m[2].trim().split(/\s{2,}/);
-      const uso = partes.length > 1 ? partes[0] : (partes[0] || '');
-      const descricao = partes.length > 1 ? partes.slice(1).join(' ').trim() : '';
-      encontrados.set(comando, Object.freeze({ comando, uso, descricao }));
+      const resto = m[2].replace(/\s*\(ou \/[a-z0-9_-]+\)/ig, '');
+      const partes = /^\s*(.*?)\s{2,}(.+)$/.exec(resto);
+      const uso = partes ? partes[1].trim() : resto.trim();
+      const descricao = partes ? partes[2].trim() : '';
+      const item = Object.freeze({ comando, uso, descricao });
+      encontrados.set(comando, item);
+      const alias = /\(ou (\/[a-z0-9_-]+)\)/i.exec(m[2]);
+      if (alias && !encontrados.has(alias[1].toLowerCase())) {
+        const nomeAlias = alias[1].toLowerCase();
+        encontrados.set(nomeAlias, Object.freeze({ comando: nomeAlias, uso: '', descricao }));
+      }
     }
     return Array.from(encontrados.values());
   }
   function filtrar(entrada, limite = 12) {
-    const texto = String(entrada || '').trim().toLowerCase();
+    const texto = String(entrada || '').toLowerCase();
     const m = /^\/([a-z0-9_-]*)$/.exec(texto);
     if (!m) return [];
     return listar().filter((item) => item.comando.slice(1).startsWith(m[1])).slice(0, Math.max(0, limite));
