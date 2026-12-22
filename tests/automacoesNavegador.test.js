@@ -23,11 +23,15 @@ test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 const COLETOR = 'window.__erros = []; addEventListener("error", (e) => __erros.push(String(e.message))); '
   + 'addEventListener("unhandledrejection", (e) => __erros.push(String((e.reason && e.reason.message) || e.reason)));';
-async function abrir(url, { largura = 1280, altura = 860, celular = false } = {}) {
+// segura a resposta destes endereços até a página chamar __soltar() (um celular lento, sem depender do relógio)
+const segurar = (caminhos) => `(() => { const quais = ${JSON.stringify(caminhos)}; const presas = []; const real = window.fetch;
+  window.fetch = async function (alvo, opcoes) { const r = await real.call(this, alvo, opcoes); if (quais.includes(new URL(String(alvo && alvo.url || alvo), location.href).pathname)) await new Promise((ok) => presas.push(ok)); return r; };
+  window.__presas = () => presas.length; window.__soltar = () => { while (presas.length) presas.shift()(); }; })();`;
+async function abrir(url, { largura = 1280, altura = 860, celular = false, antes = '' } = {}) {
   const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
   await nav.iniciar();
   await nav.enviar('Emulation.setDeviceMetricsOverride', { width: largura, height: altura, deviceScaleFactor: 1, mobile: celular });
-  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: COLETOR });
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: COLETOR + antes });
   await nav.abrir(url);
   return nav;
 }
@@ -330,4 +334,47 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   assert.equal(await js(nav, 'document.querySelectorAll("#nos .no").length'), 3);
   assert.equal(store.listar().length, 2, 'importar não salva sozinho');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('automações no navegador (v0.103.0): o modelo escolhido enquanto a página ainda carrega não some', { skip: pular, timeout: 120000 }, async (t) => {
+  const site = require('../src/site/servidor');
+  const F = require('../src/automacoes/fluxos');
+  const store = F.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 'aut3-')), rotinas: { create: () => ({ id: 'r1' }), activate: () => {}, pause: () => {}, remove: () => {} } });
+  const s = site.criarServidorSite({
+    automacoes: { store, executar: async () => { throw new Error('nada roda neste teste'); } }, servicoRotinas: async () => null,
+    ligarFerramenta: () => true, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null,
+    conversar: async () => ({ texto: '', historico: [] }),
+  });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const tocarNoModelo = (nav, nome) => js(nav, `[...document.querySelectorAll("#lista-modelos-vazio button")].find((b) => b.textContent.includes(${JSON.stringify(nome)})).click()`);
+  const doisQuadros = (nav) => js(nav, 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => ok(true), 50))))');
+
+  // sem nenhuma guardada: a lista chega (vazia) DEPOIS do toque; antes, o fim do carregamento apagava a escolha
+  const nav = await abrir(s.endereco('/automacoes'), { antes: segurar(['/api/automacoes/lista']) });
+  t.after(() => nav.fechar());
+  await esperar(nav, 'window.__presas() === 1 && document.querySelectorAll("#lista-modelos-vazio button").length > 0');
+  await tocarNoModelo(nav, 'Avisar se o site cair');
+  await esperar(nav, 'document.querySelectorAll("#nos .no").length === 3');
+  await js(nav, 'window.__soltar()');
+  await esperar(nav, '/Nenhuma ainda/.test(document.getElementById("sel-fluxo").textContent)');
+  await doisQuadros(nav);
+  assert.deepEqual(await nos(nav), ['site', 'caiu', 'avisar']);
+  assert.equal(await js(nav, 'document.getElementById("vazio").hidden'), true);
+  assert.equal(await js(nav, 'document.getElementById("status").textContent'), 'Mudanças não salvas');
+  await nav.fechar();
+
+  // com uma guardada: a página ia abrir a primeira da lista por cima do que a pessoa começou
+  store.salvar(F.modelo('agua'));
+  const nav2 = await abrir(s.endereco('/automacoes'), { antes: segurar(['/api/automacoes/abrir']) });
+  t.after(() => nav2.fechar());
+  await esperar(nav2, 'window.__presas() === 1');
+  await tocarNoModelo(nav2, 'Avisar se vai chover');
+  await esperar(nav2, 'document.querySelectorAll("#nos .no").length === 3');
+  const antes = await nos(nav2);
+  await js(nav2, 'window.__soltar()');
+  await doisQuadros(nav2);
+  assert.deepEqual(await nos(nav2), antes);
+  assert.equal(await js(nav2, 'window.__automacoes.est.fluxo.id'), undefined, 'continua o rascunho, não a guardada');
+  assert.deepEqual(await js(nav2, 'window.__erros'), []);
 });

@@ -245,3 +245,37 @@ test('navegador real: a fila (vai em seguida; parada, volta para a caixa), o tem
   await esperar('!window.__antiga && document.readyState === "complete" && document.getElementById("sel-resposta").value === "completa"', 'o tamanho continua depois de recarregar');
   assert.deepEqual(await js('window.__erros'), []);
 });
+
+test('navegador real: em todas as páginas com IA, a pergunta que não chegou ao servidor volta para a caixa (e a caixa cresce com o texto)', { skip: pular, timeout: 180000 }, async (t) => {
+  const { s, nav, js, esperar } = await abrir(t, { conversar: async () => ({ texto: 'ok', historico: [] }) }, { largura: 1280, altura: 900 });
+  for (const pagina of ['/biblia', '/estudo', '/musica', '/treino', '/xadrez', '/automacoes', '/design', '/bichinho']) {
+    await nav.abrir(s.endereco(pagina));
+    const [campo, form] = pagina === '/bichinho' ? ['texto', 'form'] : ['ia-texto', 'ia-form'];
+    await esperar(`document.readyState === 'complete' && !!document.getElementById('${campo}')`, pagina);
+    await dormir(300);
+    // uma pergunta de várias linhas: a caixa cresce; a internet caiu bem na hora de mandar
+    const pergunta = `Primeira linha da pergunta em ${pagina}\nsegunda linha\nterceira linha\nquarta linha\nquinta linha`;
+    const r = await js(`(() => {
+      const c = document.getElementById(${JSON.stringify(campo)});
+      const antes = c.getBoundingClientRect().height;
+      c.value = ${JSON.stringify(pergunta)};
+      c.dispatchEvent(new Event('input', { bubbles: true }));
+      const depois = c.getBoundingClientRect().height;
+      window.__fetch = window.fetch;
+      window.fetch = (u, o) => (String(u).includes('/api/conversa') ? Promise.reject(new TypeError('Failed to fetch')) : window.__fetch(u, o));
+      document.getElementById(${JSON.stringify(form)}).requestSubmit();
+      return { visivel: antes > 0, cresceu: depois > antes, vazia: c.value === '' };
+    })()`);
+    assert.equal(r.vazia, true, `${pagina}: mandou`);
+    if (r.visivel) assert.equal(r.cresceu, true, `${pagina}: a caixa cresce com o texto`);
+    await esperar(`document.getElementById(${JSON.stringify(campo)}).value === ${JSON.stringify(pergunta)}`, `${pagina}: a pergunta voltou`);
+    // o que a pessoa já começou a escrever no lugar não é trocado
+    await js(`(() => {
+      const c = document.getElementById(${JSON.stringify(campo)});
+      document.getElementById(${JSON.stringify(form)}).requestSubmit();
+      c.value = 'outra coisa';
+    })()`);
+    await dormir(250);
+    assert.equal(await js(`document.getElementById(${JSON.stringify(campo)}).value`), 'outra coisa', `${pagina}: o texto novo fica`);
+  }
+});

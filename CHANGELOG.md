@@ -26,19 +26,22 @@ celular, na versão web (Vercel) e no terminal.
 - **A IA escreve melhor:** todas as conversas pedem português correto e natural, os nomes e as contas conferidos, e tabela
   ou lista só quando ajudam.
 - **Os textos do site** (78 mil palavras) passaram por uma revisão de ortografia.
+- **O que você começa enquanto a página ainda carrega não some mais:** o modelo escolhido nas Automações, o desenho no
+  criador de design e o capítulo pedido por último na Bíblia. Antes, o fim do carregamento podia passar por cima.
 
 **Mais rápida** (medido com um Gemini de mentira que responde sempre em 300 ms e uma rede simulada de 150 ms: os números
 mostram o que o gemini-code gasta, não o tempo do Google)
 
-- **Do toque à primeira palavra, na versão web:** uma pergunta levava uns 3,6 s e agora leva uns 0,6 s na primeira
-  mensagem e 0,5 s nas seguintes.
+- **Do toque à primeira palavra, na versão web:** a primeira mensagem foi de uns 1,8 s para 0,6 s, e as seguintes, de
+  1,3 s para 0,5 s (300 ms são o tempo do Gemini de mentira).
   - a pergunta vai direto: só um pedido de **criar** algo passa antes pelo "Melhorar o pedido" (eram dois pedidos à IA em
     toda mensagem);
   - a conexão com a IA abre quando você começa a escrever. Vai só a conexão: nem a chave, nem uma letra do texto;
   - a versão web fazia o navegador pedir a permissão do Google de novo a cada mensagem, uma ida e volta a mais;
   - no celular e no terminal, a conexão fica aberta entre uma mensagem e outra (antes fechava depois de 4 s).
-- **Um pedido simples pensa pouco antes de responder.** Um "oi" não espera a IA pensar como numa prova. Conta, código,
-  saúde e dinheiro continuam pensando o que precisar. Quem escolheu outro modo em `config set-pensamento` continua nele.
+- **Um pedido simples pensa pouco antes de responder** (isto vem a mais do que está medido aí em cima). Um "oi" não
+  espera a IA pensar como numa prova. Conta, código, saúde e dinheiro continuam pensando o que precisar. Quem escolheu
+  outro modo em `config set-pensamento` continua nele.
 - **A voz começa na primeira frase pronta,** sem esperar a resposta inteira (modo voz, chat ditado, bichinho e xadrez).
 - **O site da Vercel abre pela cópia do aparelho:** da segunda vez em diante, uns 0,1 s em vez de 3 s, sem baixar nada. A
   primeira visita caiu de uns 4 s para 1 s. Quando sai uma versão nova, a página mostra **"Uma versão nova do site está

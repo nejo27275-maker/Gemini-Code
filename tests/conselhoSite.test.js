@@ -399,7 +399,8 @@ test('conselho no site: o núcleo é servido com a CSP fechada, o chat o carrega
   const web = wc.arquivosDaWeb();
   assert.ok(Object.prototype.hasOwnProperty.call(web, 'conselho-nucleo.js'));
   assert.match(web['sw.js'], /"\/conselho-nucleo\.js"/);
-  assert.match(web['index.html'], /<script src="\/conselho-nucleo\.js"><\/script>(\s*<script src="\/[a-z0-9-]+\.js"><\/script>)*\s*<script src="\/chat\.js"><\/script>/);
+  // v0.103.0: na web os scripts são "defer" (baixam juntos e rodam na mesma ordem)
+  assert.match(web['index.html'], /<script defer src="\/conselho-nucleo\.js"><\/script>(\s*<script defer src="\/[a-z0-9-]+\.js"><\/script>)*\s*<script defer src="\/chat\.js"><\/script>/);
 });
 
 test('conselho no site (v0.90.0): "Avaliar de novo" — a nota de antes é a que o servidor calculou, só com o veredito ainda na conversa e o mesmo objetivo; o evento "veredito" leva só as mudanças e as perguntas', async (t) => {

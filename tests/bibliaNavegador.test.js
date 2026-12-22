@@ -87,6 +87,19 @@ test('Bíblia no navegador: baixar, ler, marcar, favoritar, plano, buscar, letra
   await esperar(nav, 'document.getElementById("titulo-capitulo").textContent === "João 2"');
   await clicar(nav, 'btn-proximo');
   await esperar(nav, 'document.getElementById("titulo-capitulo").textContent === "João 3"');
+  // v0.103.0: a resposta do capítulo pedido antes chega depois da do último: fica o último que a pessoa pediu
+  await js(nav, `(() => { const real = window.fetch; let segurar = 1; window.fetch = async function (alvo, o) {
+    const r = await real.call(this, alvo, o);
+    if (String(alvo).endsWith('/api/biblia/ler') && segurar-- > 0) await new Promise((ok) => { window.__soltar = ok; });
+    return r; }; })()`);
+  await js(nav, 'void window.__biblia.abrir("JHN", 1)');
+  await esperar(nav, 'typeof window.__soltar === "function"');
+  await js(nav, 'window.__biblia.abrir("JHN", 2)');
+  assert.equal(await js(nav, 'document.getElementById("titulo-capitulo").textContent'), 'João 2');
+  await js(nav, 'window.__soltar(); new Promise((ok) => setTimeout(ok, 100))');
+  assert.equal(await js(nav, 'document.getElementById("titulo-capitulo").textContent'), 'João 2');
+  await clicar(nav, 'btn-proximo');
+  await esperar(nav, 'document.getElementById("titulo-capitulo").textContent === "João 3"');
 
   // marcar o 16 e o 17 (toque), favoritar o trecho
   await js(nav, 'document.querySelector("[data-n=\\"16\\"]").click(); document.querySelector("[data-n=\\"17\\"]").click()');

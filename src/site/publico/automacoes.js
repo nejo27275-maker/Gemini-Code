@@ -92,10 +92,13 @@
       est.tipos = t.tipos;
       est.modelos = m.modelos;
       est.cidades = Array.isArray(m.cidades) ? m.cidades : [];
-    } catch (e) { mostrarVazio(); status(e.message, true); return; }
+    } catch (e) { if (!est.fluxo) mostrarVazio(); status(e.message, true); return; }
     montarModelos();
     await carregarLista();
-    if (est.lista.length) await abrir(est.lista[0].id); else mostrarVazio();
+    // v0.103.0: os modelos já aparecem enquanto a lista carrega; quem tocou num deles (ou em "em branco") fica com ele:
+    // o fim do carregamento não pode desenhar por cima nem apagar a escolha
+    if (est.fluxo) return;
+    if (est.lista.length) await abrir(est.lista[0].id, { seVazio: true }); else mostrarVazio();
   }
   async function carregarLista() {
     try {
@@ -121,9 +124,10 @@
     $('ligacoes').textContent = '';
   }
   const doServidor = (a) => ({ id: a.id, nome: a.nome, ...(a.descricao ? { descricao: a.descricao } : {}), gatilho: a.gatilho, inicio: a.inicio, nos: a.nos });
-  async function abrir(id) {
+  async function abrir(id, { seVazio = false } = {}) {
     try {
       const r = await chamar('/api/automacoes/abrir', { id });
+      if (seVazio && est.fluxo) return; // a pessoa começou outra enquanto a primeira da lista chegava
       carregarFluxo(doServidor(r.automacao), { versao: r.automacao.versao, ativo: r.automacao.ativo });
       if (r.execucoes && r.execucoes[0]) mostrarExecucao(r.execucoes[0], { ultima: true });
     } catch (e) { status(e.message, true); }

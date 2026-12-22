@@ -302,10 +302,13 @@
     for (let c = 1; c <= (l ? l.capitulos : 0); c++) sel.append(h('option', { value: String(c), texto: `Capítulo ${c}` }));
   }
 
+  let vezDeAbrir = 0; // v0.103.0: só a última leitura pedida aparece (as respostas podem chegar trocadas)
   async function abrir(livro, capitulo, { verso = null, rolar = true } = {}) {
     pararDeOuvir();
+    const vez = ++vezDeAbrir;
     let r;
-    try { r = await chamar('/api/biblia/ler', comTraducao({ livro, capitulo })); } catch (e) { avisar(e.message); return; }
+    try { r = await chamar('/api/biblia/ler', comTraducao({ livro, capitulo })); } catch (e) { if (vez === vezDeAbrir) avisar(e.message); return; }
+    if (vez !== vezDeAbrir) return;
     est.livro = r.livro;
     est.capitulo = r.capitulo;
     est.leitura = r;

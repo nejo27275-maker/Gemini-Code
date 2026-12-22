@@ -1,4 +1,4 @@
-# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat)
+# Versão web, chaves, modo Ultra, segurança e o teste de verdade (v0.73.0; v0.74.0: tudo criptografado, a senha do app, melhorar o pedido, a conversa encerrada e hospedar de verdade; v0.88.0: a versão web é o site do celular; v0.96.0: criar imagem no chat; v0.99.0: o modo voz, o modo até terminar, o bichinho e as figurinhas; v0.101.0: a Bíblia, as fotos no chat e mudar uma foto com IA; v0.102.0: os áudios e os vídeos no chat; v0.103.0: a escrita, a resposta mais rápida e o site que abre na hora)
 
 ## 1. A versão web: `gemini-code webapp`
 
@@ -88,6 +88,9 @@ vê a chave de ninguém.
 - **O modo voz e o "até terminar"** eram só do celular até a v0.96.0; desde a v0.99.0 funcionam aqui também.
 - **Sem internet** (o service worker guarda as páginas e os scripts): os cartões, o quiz, o foco, o xadrez contra o
   motor, o estúdio, o treino, o design e a Bíblia (depois de guardada) abrem e funcionam. Só a IA precisa da internet.
+- **Abre na hora (v0.103.0):** da segunda visita em diante, a página abre da cópia do aparelho, sem esperar a rede. Uma
+  versão nova do site é baixada em segundo plano (só o que mudou), e a página avisa: "Uma versão nova do site está
+  pronta", com o botão **Atualizar**. Uma página aberta fica com os arquivos da versão dela até você atualizar.
 - **Nunca dentro de outro site:** aberta dentro da página de outro site (um `iframe`), cada página fica coberta e sem
   toque, só com o link "Abrir direto". Vale também no GitHub Pages, que não manda o cabeçalho `frame-ancestors`.
 - **O limite, com honestidade:** o cofre (abaixo) cifra a chave, as conversas, os ajustes, os designs, o registro dos
@@ -321,6 +324,32 @@ pelo carregador `modulos-web.js`, o mesmo do treino). A diferença é de onde ve
   para pegar senha, cartão ou dados (golpe), e formulários que mandam os dados de alguém para fora. É uma regra para o
   modelo, não um filtro que lê o site.
 
+### A escrita e a resposta no chat (v0.103.0)
+
+O mesmo no site do celular; aqui, o que é da versão web:
+
+- **O que a IA escreve** aparece desenhado: títulos, listas dentro de listas, tabelas, código e contas (frações, raízes,
+  potências), sem baixar nada. Os sinais não piscam enquanto a resposta chega. "Copiar resposta" leva o texto limpo.
+- **"Corrigir a escrita"** (o botão **A✓** da caixa): um pedido curto ao Gemini, só com o texto da caixa, que conserta
+  acentos, vírgulas e ortografia. A página mostra o que mudou e tem **Desfazer**. A correção não entra se mudar um
+  número, um link, um código ou o sentido. Um texto com uma chave dentro não sai do navegador.
+- **O rascunho** de cada conversa fica cifrado neste navegador e volta depois de recarregar.
+- **O que você escreve enquanto a IA responde** vai em seguida, na ordem (até 5 mensagens), ou agora, se você tocar em
+  "Mandar agora". Se você parar a resposta, o texto volta para a caixa.
+- **Mais rápida:**
+  - a pergunta vai direto, sem passar antes pelo "Melhorar o pedido";
+  - quando você começa a escrever, a página já abre a conexão com o Google. Vai só a conexão: nem a chave, nem o texto;
+  - o navegador guarda por uma hora a permissão que o Google dá para esta página. Antes ele a pedia de novo a cada
+    mensagem;
+  - um pedido simples pensa pouco antes da primeira palavra. Conta, código, saúde e dinheiro pensam o que precisarem.
+- **O tamanho da resposta** (curta, na medida, completa): no topo do chat ou em **Ajustes** (é o mesmo).
+- **Embaixo da resposta:** quanto demorou (tocando: a primeira palavra, o modelo e os tokens que o Google contou) e, na
+  última, "Mais detalhes", "Dê um exemplo", "Mais simples" ou "Resuma".
+
+Medido com um Gemini de mentira que responde sempre em 300 ms e uma rede simulada de 150 ms, do toque em "Enviar" à
+primeira palavra: de uns 1,8 s para 0,6 s na primeira mensagem, e de 1,3 s para 0,5 s nas seguintes. O tempo do Google
+de verdade não foi medido (a rede de desenvolvimento não alcança a API).
+
 ### Melhorar o pedido (web)
 
 - Em **Ajustes**, a caixa **"✨ Melhorar cada pedido automaticamente"** (ligada por padrão).
@@ -480,7 +509,7 @@ ficar **na raiz** do endereço (`https://exemplo.com/`, não `https://exemplo.co
 - **Netlify ou Cloudflare Pages:** arraste ou envie a pasta. Eles leem o `_headers` e mandam os cabeçalhos de
   segurança (a CSP com `frame-ancestors 'none'`, o `X-Frame-Options`, o `nosniff`).
 - **Atualizar:** exporte de novo (`gemini-code webapp exportar ./nova-pasta`) e troque os arquivos no repositório (na
-  Vercel, basta o push). O service worker troca o cache sozinho a cada versão.
+  Vercel, basta o push). Quem já usou o site abre primeiro a versão guardada e vê o aviso com **Atualizar** (v0.103.0).
 
 ## 8. Melhorar o pedido (v0.74.0)
 
@@ -490,7 +519,9 @@ restrições e o formato da resposta. É automático e vale no chat do site, no 
 - **A IA recebe os dois:** o seu original e o melhorado, com o aviso de que, se discordarem, vale o original. A tela
   mostra o seu original, e o melhorado embaixo ("Pedido melhorado", fechado).
 - **Quando melhora:** só quando vale a pena. Não mexe em "ok", "sim", "continue", comandos com `/`, aliados com `@`,
-  código colado nem texto com mais de 2000 letras.
+  código colado nem texto com mais de 2000 letras. **Desde a v0.103.0, só quando você pede para criar algo** (um texto,
+  um site, um plano, uma música) com um pedido ainda curto: melhorar é um pedido inteiro antes da resposta, e uma
+  pergunta esperava duas vezes à toa.
 - **O que ele pede a mais:**
   - em programação, código completo com tratamento de erros, segurança e testes;
   - num site, as seções, o visual e que funcione no celular.

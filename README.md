@@ -85,8 +85,8 @@ qualquer PC/Linux com Node.js.
 - **Versão web** (v0.73.0): `gemini-code webapp` é o gemini-code para qualquer navegador, sem Termux: a conversa com
   o Gemini (com o modo Ultra) e o criador de sites, com a chave de quem usa, que depois de guardada não aparece mais.
   Desde a v0.88.0 é o próprio site do celular (estudo, xadrez, música, treino, design, modo voz, o bichinho); desde
-  a v0.101.0, também a Bíblia, as fotos no chat e mudar uma foto com IA; e desde a v0.102.0, os áudios e os vídeos no
-  chat. `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
+  a v0.101.0, também a Bíblia, as fotos no chat e mudar uma foto com IA; desde a v0.102.0, os áudios e os vídeos no
+  chat; e desde a v0.103.0 abre na hora, da cópia do aparelho. `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
 - **Painel local Gemini Cyber**: `npm run cyber:web` (ou `npm run web`) inicia o painel defensivo em `http://127.0.0.1:4177`. Valida Host/Origin no loopback, limita corpos HTTP, registra fontes HTTPS append-only, detecta alterações na trilha SHA-256, permite exportar dossiês JSON e mantém revisão humana; não faz varredura invasiva nem executa ataques. Veja `docs/GEMINI_CYBER.md`.
 - **Gerenciador USB**: `npm run usb:check` verifica os requisitos; `npm run usb:doctor` faz diagnóstico somente leitura; `npm run usb:manager -- status` mostra módulos e permissões; `npm run usb:content -- list` lista conteúdos GGUF opcionais; `npm run usb:device-check` mostra informações do dispositivo sem alterar configurações. Gravação e criação de API exigem permissões separadas e confirmação.
 - **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
@@ -121,6 +121,23 @@ qualquer PC/Linux com Node.js.
   
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
+
+## A escrita consertada e a resposta mais rápida — v0.103.0
+
+No site do celular, na versão web e no terminal:
+
+- **O que a IA escreve aparece certo:** contas (frações, raízes, potências), listas dentro de listas, tabelas e código, sem
+  os sinais piscando enquanto a resposta chega. "R$ 10,00" continua dinheiro. No terminal também, com cores.
+- **"Corrigir a escrita"** (o botão **A✓** da caixa): acentos, vírgulas e ortografia, mostrando o que mudou e com
+  **Desfazer**. Nunca muda número, link, código nem o sentido.
+- **A caixa do chat:** o corretor do teclado funciona nela, o rascunho volta depois de recarregar, o que você escreve com
+  a IA respondendo vai em seguida, e um texto comprido não é cortado.
+- **Mais rápida:** a pergunta vai direto (antes passava por outra IA), um pedido simples pensa pouco, a conexão abre
+  quando você começa a escrever, e a voz começa na primeira frase pronta.
+- **Com mais informação:** a resposta vem primeiro, depois o porquê, os números, um exemplo e os passos. Escolha o tamanho
+  no topo do chat ou com `gemini-code config set-resposta curta|normal|completa`. Embaixo da resposta, "Mais detalhes",
+  "Dê um exemplo" ou "Resuma", quanto demorou e os tokens.
+- Os números antes e depois, e como foram medidos: `CHANGELOG.md`.
 
 ## Áudios e vídeos no chat do navegador — v0.102.0
 
@@ -517,8 +534,8 @@ gemini-code media music "bossa nova calma em lá menor, 30 segundos" [pasta]   #
 
 ## Melhorar o pedido, tudo criptografado e a conversa encerrada — v0.74.0
 
-- **Melhorar o pedido (automático):** antes de ir para a IA, o seu pedido fica mais claro e completo. A IA recebe o
-  seu original junto, e ele sempre vale. O botão ✨ no chat do site, `/melhorar on|off` no terminal, os Ajustes na
+- **Melhorar o pedido (automático):** quando você pede para criar algo, o pedido fica mais claro e completo antes de ir
+  para a IA (desde a v0.103.0, as perguntas vão direto). A IA recebe o seu original junto, e ele sempre vale. O botão ✨ no chat do site, `/melhorar on|off` no terminal, os Ajustes na
   versão web, ou `gemini-code config set-melhorar on|off`.
 - **A conversa encerrada:** se você ofender a IA de propósito, ela pede respeito; se continuar, ela encerra a conversa,
   e só uma conversa nova continua (no terminal, `/nova`).

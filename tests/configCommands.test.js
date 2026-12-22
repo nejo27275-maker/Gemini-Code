@@ -48,3 +48,13 @@ test('subcomando que não é daqui devolve null', () => {
   assert.strictEqual(aplicar('set-key', ['x'], () => {}), null);
   assert.strictEqual(aplicar('show', [], () => {}), null);
 });
+
+test('v0.103.0: o tamanho da resposta — só os nomes conhecidos (curta, normal ou "medida", completa ou "longa")', () => {
+  const f = fake();
+  assert.match(aplicar('set-resposta', ['curta'], f.save), /curta\. Só o essencial/);
+  assert.match(aplicar('set-resposta', ['Medida'], f.save), /na medida/);
+  assert.match(aplicar('set-resposta', ['longa'], f.save), /completa\. Vai fundo/);
+  assert.deepStrictEqual(f.salvo, [{ tamanhoResposta: 'curta' }, { tamanhoResposta: 'normal' }, { tamanhoResposta: 'completa' }]);
+  for (const nada of [[], ['enorme'], ['__proto__'], ['constructor'], ['']]) assert.match(aplicar('set-resposta', nada, f.save), /^Uso:/, String(nada));
+  assert.strictEqual(f.salvo.length, 3);
+});

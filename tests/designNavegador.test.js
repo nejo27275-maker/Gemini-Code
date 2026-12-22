@@ -178,6 +178,46 @@ test('criador de design no navegador: desenhar, escrever, trocar a fonte, desfaz
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+test('criador de design (v0.103.0): o que a pessoa desenha enquanto a página ainda carrega não some', { skip: pular, timeout: 60000 }, async (t) => {
+  const pasta = fs.mkdtempSync(path.join(HOME, 'proj-cedo-'));
+  const site = require('../src/site/servidor');
+  const s = site.criarServidorSite({ pasta, ligarFerramenta: () => true, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }) });
+  await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
+  t.after(() => s.servidor.close());
+  const segurar = (caminho) => `(() => { const real = window.fetch; window.fetch = async function (alvo, o) { const r = await real.call(this, alvo, o); if (String(alvo).endsWith(${JSON.stringify(caminho)}) && !window.__soltar) await new Promise((ok) => { window.__soltar = ok; }); return r; }; })();`;
+  const desenhar = async (nav) => {
+    const r = await js(nav, 'JSON.stringify(document.getElementById("tela").getBoundingClientRect())').then(JSON.parse);
+    const [cx, cy] = [r.x + r.width / 2, r.y + r.height / 2];
+    await js(nav, 'window.__design.escolherFerramenta("retangulo")');
+    await arrastar(nav, [[cx - 100, cy - 100], [cx - 60, cy - 60], [cx, cy]]);
+    assert.equal(await contar(nav, 'retangulo'), 1);
+  };
+  // a lista de designs demora: o retângulo já está lá quando ela chega, e é salvo como um design novo
+  const nav = await abrir(s.endereco('/design'), { antes: segurar('/api/design/lista') });
+  t.after(() => nav.fechar());
+  await esperar(nav, 'window.__design && typeof window.__soltar === "function"');
+  await desenhar(nav);
+  await js(nav, 'window.__soltar()');
+  await esperar(nav, 'window.__design.est.arquivo && !window.__design.est.sujo');
+  assert.equal(await contar(nav, 'retangulo'), 1);
+  const primeiro = await js(nav, 'window.__design.est.arquivo');
+  assert.ok(fs.existsSync(path.join(pasta, 'designs', `${primeiro}.design.json`)));
+  await nav.fechar();
+
+  // o último design guardado demora a abrir: o desenho novo fica na tela, e o guardado continua inteiro
+  const guardado = fs.readFileSync(path.join(pasta, 'designs', `${primeiro}.design.json`), 'utf8');
+  const nav2 = await abrir(s.endereco('/design'), { antes: segurar('/api/design/abrir') });
+  t.after(() => nav2.fechar());
+  await esperar(nav2, 'window.__design && typeof window.__soltar === "function"');
+  await desenhar(nav2);
+  await js(nav2, 'window.__soltar()');
+  await esperar(nav2, 'window.__design.est.arquivo && !window.__design.est.sujo');
+  assert.notEqual(await js(nav2, 'window.__design.est.arquivo'), primeiro);
+  assert.equal(await contar(nav2, 'retangulo'), 1);
+  assert.equal(fs.readFileSync(path.join(pasta, 'designs', `${primeiro}.design.json`), 'utf8'), guardado);
+  assert.deepEqual(await js(nav2, 'window.__erros'), []);
+});
+
 test('criador de design no celular: o topo cabe (Abrir e Exportar viram ícones) e as ferramentas de desenhar vêm primeiro', { skip: pular, timeout: 60000 }, async (t) => {
   const site = require('../src/site/servidor');
   const s = site.criarServidorSite({ pasta: fs.mkdtempSync(path.join(HOME, 'cel-')), ligarFerramenta: () => true, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null });

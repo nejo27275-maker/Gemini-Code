@@ -126,6 +126,35 @@ function respostaOk() {
   };
 }
 
+test('v0.103.0: no "auto", um pedido simples pensa pouco só no primeiro passo; a voz e o tamanho escolhido entram na instrução; quem escolheu outro modo continua nele', async () => {
+  const semStream = { enableStreaming: false }; // a resposta de mentira vem inteira
+  gravarConfig({ ...semStream });
+  const corpos = [];
+  global.fetch = async (url, o) => { corpos.push(JSON.parse(o.body)); return respostaOk(); };
+  const { conversarComAgente } = require('../src/site/servidor');
+  const perguntar = conversarComAgente();
+  const mandar = async (texto, o = {}) => { corpos.length = 0; await perguntar(texto, { historico: [], onText: () => {}, onFerramenta: () => {}, onAlerta: () => {}, ...o }); return corpos[0]; };
+  let c = await mandar('oi', { nivel: 'simples' });
+  assert.deepEqual(c.generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  assert.match(c.systemInstruction.parts[0].text, /COMO RESPONDER:[\s\S]*Comece pela resposta, em uma ou duas frases/);
+  c = await mandar('resolva a equação x² - 5x + 6 = 0', { nivel: 'dificil' });
+  assert.equal(c.generationConfig, undefined, 'o difícil fica com o modelo');
+  // vai ser ouvida: curta, sem listas nem tabelas, seja qual for o tamanho escolhido
+  gravarConfig({ ...semStream, tamanhoResposta: 'completa' });
+  c = await mandar('me conta uma curiosidade', { nivel: 'simples', voz: true });
+  assert.match(c.systemInstruction.parts[0].text, /A resposta vai ser lida em voz alta/);
+  assert.doesNotMatch(c.systemInstruction.parts[0].text, /Tamanho: completa/);
+  c = await mandar('me conta uma curiosidade', { nivel: 'simples' });
+  assert.match(c.systemInstruction.parts[0].text, /Tamanho: completa/);
+  // depois de uma ferramenta, quem decide é o modelo
+  assert.deepEqual([0, 1].map((passo) => economia.configDoPensamento({ modelo: 'gemini-3.6-flash', passo, modo: 'auto', nivel: 'simples' })), [{ thinkingLevel: 'low' }, null]);
+  // quem escolheu "alto" continua no alto, e o Ultra também
+  gravarConfig({ ...semStream, pensamento: 'alto' });
+  c = await mandar('oi', { nivel: 'simples' });
+  assert.deepEqual(c.generationConfig, { thinkingConfig: { thinkingLevel: 'high' } });
+  gravarConfig({});
+});
+
 test('o pedido ao Gemini: com "economico" vai o thinkingLevel no passo 2; a API que recusa recebe o pedido de novo sem ele', async () => {
   gravarConfig({ pensamento: 'economico' });
   const corpos = [];

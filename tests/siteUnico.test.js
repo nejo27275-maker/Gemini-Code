@@ -737,3 +737,23 @@ test('navegador real: o botão aparece no chat e na esfera com o endereço certo
   assert.ok(await esperar("document.querySelectorAll('#midias .cartao-abrir').length === 2"), 'os botões aparecem na esfera');
   assert.deepEqual(await pagina(botoesDaPagina), esperado);
 });
+
+test('v0.103.0: o servidor avalia o que o pedido precisa (nível e voz) pelo que a pessoa escreveu; o tamanho da resposta é uma lista fixa e aparece no histórico', async () => {
+  const vistos = [];
+  let tamanho = 'normal';
+  const { porta } = await subir({
+    conversar: async (texto, o) => { vistos.push([o.nivel, o.voz === true]); o.onText('ok'); return { texto: 'ok', historico: [] }; },
+    tamanhoDaResposta: { ler: () => tamanho, guardar: (t) => { tamanho = t; } },
+  });
+  for (const corpo of [
+    { texto: 'oi, tudo bem?' }, { texto: 'conte uma curiosidade', voz: true }, { texto: 'tomei dois remédios, tem problema?' },
+    { texto: 'resolva a equação x² - 5x + 6 = 0' }, { texto: 'qual lance?', xadrez: { lances: ['e2e4'] } }, { texto: 'oi', voz: 'sim' },
+  ]) assert.equal((await pedir(porta, '/api/conversa', corpo)).status, 200, JSON.stringify(corpo));
+  assert.deepEqual(vistos, [['simples', false], ['simples', true], ['normal', false], ['dificil', false], ['normal', false], ['simples', false]]);
+
+  assert.equal(json(await pedir(porta, '/api/historico', {})).tamanhoResposta, 'normal');
+  assert.equal((await pedir(porta, '/api/resposta', { tamanho: 'completa' })).status, 200);
+  assert.equal(json(await pedir(porta, '/api/historico', {})).tamanhoResposta, 'completa');
+  for (const errado of ['enorme', '__proto__', 'constructor', '', null, 3, { toString: 1 }, ['curta']]) assert.equal((await pedir(porta, '/api/resposta', { tamanho: errado })).status, 400, JSON.stringify(errado));
+  assert.equal(tamanho, 'completa', 'o que não vale não muda nada');
+});

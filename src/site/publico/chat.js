@@ -1734,7 +1734,9 @@
   // v0.103.0: o tamanho das respostas, escolhido aqui (o mesmo do config set-resposta e, na versão web, dos Ajustes):
   // vale a partir da próxima resposta
   let tamanhoAtual = 'normal';
+  let trocasDeTamanho = 0; // um histórico pedido ANTES da troca não pode voltar a escolha da pessoa
   elResposta.addEventListener('change', async () => {
+    trocasDeTamanho += 1;
     const tamanho = elResposta.value;
     const voltar = () => { elResposta.value = tamanhoAtual; };
     try {
@@ -1765,6 +1767,7 @@
   async function carregar({ substituir = false } = {}) {
     if (!token) { semChave(); return; }
     let d;
+    const trocasAntes = trocasDeTamanho;
     try {
       const r = await api('/api/historico', {});
       if (!r.ok) { if (r.status === 401) semChave(); return; }
@@ -1818,7 +1821,7 @@
     const [antes, fim] = [mensagens[mensagens.length - 2], mensagens[mensagens.length - 1]];
     const doConselho = Boolean(CN && antes && antes.quem === 'voce' && String(antes.texto).startsWith(CN.PREFIXO));
     if (fim && fim.quem === 'agente' && !fim.interrompido && !fim.erro && !doConselho && !depois && !d.ocupado && !d.encerrada) oferecerSeguir(feitas[feitas.length - 1], fim.texto);
-    if (RE.TAMANHOS.includes(d.tamanhoResposta)) { tamanhoAtual = d.tamanhoResposta; elResposta.value = tamanhoAtual; }
+    if (trocasDeTamanho === trocasAntes && RE.TAMANHOS.includes(d.tamanhoResposta)) { tamanhoAtual = d.tamanhoResposta; elResposta.value = tamanhoAtual; }
     marcarEncerrada(d.encerrada === true); // v0.74.0: reaberta pela lista, uma conversa encerrada continua travada
     voltarReacoes(); // v0.99.0: as reações desta conversa (guardadas só neste navegador)
     voltarRascunho(); // v0.103.0: o que estava escrito e não foi mandado

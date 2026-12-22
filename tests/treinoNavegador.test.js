@@ -51,6 +51,10 @@ const clicar = (nav, id) => js(nav, `document.getElementById(${JSON.stringify(id
 const texto = (nav, id) => js(nav, `document.getElementById(${JSON.stringify(id)}).textContent`);
 const visivel = (nav, id) => js(nav, `!document.getElementById(${JSON.stringify(id)}).hidden`);
 const est = (nav, expr) => js(nav, `(() => { const T = window.__treino; return ${expr}; })()`);
+// O relógio da página parado enquanto o teste conta os bipes: com a máquina cheia, meio segundo de verdade passava
+// entre uma leitura e outra e o primeiro bipe saía antes da conta. O tempo só anda quando o teste manda.
+const pararRelogio = (nav) => js(nav, '(() => { const real = Date.now; const fixo = real.call(Date); Date.now = () => fixo; window.__soltarRelogio = () => { Date.now = real; }; return true; })()');
+const soltarRelogio = (nav) => js(nav, 'window.__soltarRelogio()');
 
 async function subir(t, { conversar } = {}) {
   const site = require('../src/site/servidor');
@@ -93,6 +97,7 @@ test('modo treino no navegador: montar, o ao vivo (apito, séries, bipes, água,
   assert.equal(await texto(nav, 'av-depois'), 'Depois: Reação à perda em 5 segundos (5x5 + 2 curingas) (24:00)');
 
   // até as séries do 4x4: a série, os bipes 3-2-1 e o apito curto do descanso; a água já passou dos 15 minutos
+  await pararRelogio(nav);
   await est(nav, '(() => { const l = T.linha(); const s = l.segmentos.find((x) => x.tipo === "trabalho"); T.avancar(s.fim - 3.5 - T.decorrido()); })()');
   assert.equal(await texto(nav, 'av-rotulo'), 'Série 1 de 5');
   assert.equal(await texto(nav, 'av-nome'), '4x4 com 4 golzinhos');
@@ -113,6 +118,7 @@ test('modo treino no navegador: montar, o ao vivo (apito, séries, bipes, água,
   const r0 = await restante();
   await clicar(nav, 'btn-mais-minuto');
   assert.equal(await restante(), r0 + 60);
+  await soltarRelogio(nav);
   // pausar: o tempo para; continuar: segue
   await clicar(nav, 'btn-pausar');
   assert.match(await texto(nav, 'av-rotulo'), /pausado$/);
@@ -281,11 +287,13 @@ test('academia no navegador: montar, "Fiz a série", o descanso (bipes, +30 s, p
   await est(nav, 'T.est.desvio += 300500, T.tiqueAcademia()');
   assert.match(await texto(nav, 'ac-rotulo'), /^Descanso — troca de exercício$/);
   assert.equal(await texto(nav, 'ac-nome'), 'Agora: Leg press 45°');
+  await pararRelogio(nav);
   const b0 = await est(nav, 'T.est.bipes');
   await est(nav, '(() => { T.est.desvio = T.est.ac.ate - Date.now() - 3500; T.tiqueAcademia(); })()');
   for (const passo of [600, 1000, 1000]) await est(nav, `(T.est.desvio += ${passo}, T.tiqueAcademia())`);
   assert.equal(await est(nav, 'T.est.bipes') - b0, 3, '3, 2, 1');
   await est(nav, '(T.est.desvio += 1000, T.tiqueAcademia())');
+  await soltarRelogio(nav);
 
   // a série de repetições: as repetições vêm do topo da faixa, a carga é anotada
   assert.equal(await texto(nav, 'ac-rotulo'), 'Série 1 de 2');

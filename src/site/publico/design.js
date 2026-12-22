@@ -1451,10 +1451,14 @@
     if (MODO === 'sozinho') return ((await bd('readonly', (s) => s.getAll())) || []).map((d) => ({ arquivo: d.arquivo, nome: d.nome, alterado: d.alterado })).sort((a, b) => b.alterado - a.alterado);
     return (await chamar('/api/design/lista', {})).designs || [];
   }
-  async function abrir(arquivo) {
+  /** A pessoa já mexeu no quadro (um traço no meio, um texto aberto, algo desenhado): o que ela fez vale mais. */
+  const jaComecou = () => Boolean(est.sujo || est.op || est.caneta || est.textoEditando || est.cena.elementos.length);
+  /** `inicial`: o que a página abre sozinha ao carregar (nunca por cima do que a pessoa já começou a desenhar). */
+  async function abrir(arquivo, { inicial = false } = {}) {
     if (est.sujo) await salvarAgora();
-    if (MODO === 'sozinho') { const d = await bd('readonly', (s) => s.get(arquivo)); if (d) carregarCena(d.cena, d.arquivo); return; }
+    if (MODO === 'sozinho') { const d = await bd('readonly', (s) => s.get(arquivo)); if (d && !(inicial && jaComecou())) carregarCena(d.cena, d.arquivo); return; }
     const j = await chamar('/api/design/abrir', { arquivo });
+    if (inicial && jaComecou()) return;
     carregarCena(j.cena, j.arquivo, j.versao);
   }
 
@@ -1789,14 +1793,16 @@
     try {
       if (MODO === 'sozinho') {
         const ds = await listar().catch(() => []);
-        if (ds.length) await abrir(ds[0].arquivo); else { carregarCena(cenaNova('Meu design'), null); est.sujo = true; salvarAgora(true); }
+        if (jaComecou()) return; // v0.103.0: desenhou enquanto a lista chegava: fica o desenho (salvo como um design novo)
+        if (ds.length) await abrir(ds[0].arquivo, { inicial: true }); else { carregarCena(cenaNova('Meu design'), null); est.sujo = true; salvarAgora(true); }
         return;
       }
       if (!token) { semToken(); carregarCena(cenaNova('Meu design'), null); return; }
       const ds = await listar();
       const escolhido = pedidoInicial && ds.find((d) => d.arquivo === pedidoInicial);
       if (escolhido) await abrir(escolhido.arquivo);
-      else if (pedidoInicial) { carregarCena(cenaNova(pedidoInicial.replace(/-/g, ' ')), null); est.sujo = true; await salvarAgora(true); } else if (ds.length) await abrir(ds[0].arquivo);
+      else if (jaComecou()) return; // v0.103.0: desenhou enquanto a lista chegava: fica o desenho (salvo como um design novo)
+      else if (pedidoInicial) { carregarCena(cenaNova(pedidoInicial.replace(/-/g, ' ')), null); est.sujo = true; await salvarAgora(true); } else if (ds.length) await abrir(ds[0].arquivo, { inicial: true });
       else { carregarCena(cenaNova('Meu design'), null); est.sujo = true; await salvarAgora(true); }
     } catch (e) {
       if (!est.cena.elementos.length) carregarCena(cenaNova('Meu design'), null);
