@@ -128,6 +128,10 @@ const ARQUIVOS = Object.freeze({
   '/aovivo.js': ['aovivo.js', JS],
   '/aovivo.css': ['aovivo.css', CSS],
   '/aovivo-nucleo.js': ['aovivo-nucleo.js', JS],
+  '/editor': ['editor.html', HTML], // v0.105.0: o editor de vídeo e áudio (é da versão web: no celular, a página diz isso)
+  '/editor.js': ['editor.js', JS],
+  '/editor.css': ['editor.css', CSS],
+  '/editor-nucleo.js': ['editor-nucleo.js', JS],
   // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
   '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
   // v0.99.0: o bichinho companheiro (o núcleo é o mesmo arquivo que o servidor usa para conferir o contexto)

@@ -1156,7 +1156,7 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   const servicos = ['modulos-web.js', 'servicos-web.js'];
@@ -1216,7 +1216,7 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP_CHAT);
   for (const e of ['/chat', '/voz']) assert.equal(cabDe(e)['Content-Security-Policy'], wc.CSP_APP_CHAT, e);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'design', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'design', 'editor', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'web', 'xadrez']);
   // v0.105.0: o Meu dia, as chaves e as automações falam com o Google (só leitura) e a previsão do tempo; nenhuma outra
   for (const e of ['/dia', '/chaves', '/automacoes']) {
     assert.equal(cabDe(e)['Content-Security-Policy'], e === '/chaves' ? wc.CSP_APP_CHAVES : wc.CSP_APP_SERVICOS, e);

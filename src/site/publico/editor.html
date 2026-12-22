@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Editor de vídeo e áudio</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/editor.css">
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Editor de vídeo e áudio</h1>
+  </header>
+
+  <main class="principal">
+    <p class="explica" data-so-celular>No celular, peça no chat: a ferramenta de vídeo do gemini-code corta, legenda e junta com o ffmpeg. Este editor é da versão web.</p>
+    <p class="explica">Corte um trecho, ajuste o som e ponha legendas. O arquivo fica no seu aparelho: só o som do trecho vai para o Gemini quando você toca em "Legendar com IA".</p>
+    <p id="status" class="status" role="status" aria-live="polite">Escolha um vídeo ou um áudio.</p>
+
+    <section class="cartao" aria-labelledby="t-arquivo">
+      <h2 id="t-arquivo">O arquivo</h2>
+      <label class="botao primario escolher"><input id="arquivo" type="file" accept="video/*,audio/*" class="sr"> <span>Escolher vídeo ou áudio</span></label>
+      <p id="info" class="explica"></p>
+      <div id="previa-caixa" class="previa-caixa" hidden>
+        <video id="previa-video" class="previa" controls playsinline hidden></video>
+        <audio id="previa-audio" controls hidden></audio>
+        <p id="legenda-viva" class="legenda-viva" aria-live="off" hidden></p>
+      </div>
+    </section>
+
+    <section id="secao-trecho" class="cartao" aria-labelledby="t-trecho" hidden>
+      <h2 id="t-trecho">O trecho</h2>
+      <div class="linha">
+        <label class="campo curto"><span>Início</span><input id="inicio" type="text" inputmode="decimal" value="0:00,0" autocomplete="off"></label>
+        <button id="btn-inicio-aqui" class="botao" type="button">Marcar o início aqui</button>
+      </div>
+      <div class="linha">
+        <label class="campo curto"><span>Fim</span><input id="fim" type="text" inputmode="decimal" autocomplete="off"></label>
+        <button id="btn-fim-aqui" class="botao" type="button">Marcar o fim aqui</button>
+      </div>
+      <p id="duracao-trecho" class="explica"></p>
+      <label class="marcar"><input id="suave" type="checkbox"> <span>Entrada e saída suaves no som</span></label>
+      <label class="marcar"><input id="normalizar" type="checkbox"> <span>Deixar o som mais alto (sem estourar)</span></label>
+    </section>
+
+    <section id="secao-legendas" class="cartao" aria-labelledby="t-legendas" hidden>
+      <h2 id="t-legendas">As legendas</h2>
+      <p class="explica">No formato SRT (o número, o tempo "00:00:01,000 --> 00:00:03,500" e o texto). Toque em "Legendar com IA" para o Gemini escrever pelo som do trecho (até 6 minutos por vez), ou cole as suas.</p>
+      <textarea id="srt" rows="8" spellcheck="true" maxlength="200000" aria-label="As legendas, no formato SRT"></textarea>
+      <div class="acoes">
+        <button id="btn-legendar" class="botao" type="button">Legendar com IA</button>
+        <label class="botao"><input id="srt-arquivo" type="file" accept=".srt,.vtt,text/plain" class="sr"> <span>Abrir um .srt</span></label>
+        <button id="btn-baixar-srt" class="botao" type="button">Baixar a legenda (.srt)</button>
+      </div>
+      <label class="marcar" id="queimar-caixa"><input id="queimar" type="checkbox" checked> <span>Pôr a legenda na imagem do vídeo</span></label>
+    </section>
+
+    <section id="secao-salvar" class="cartao" aria-labelledby="t-salvar" hidden>
+      <h2 id="t-salvar">Salvar</h2>
+      <div class="acoes">
+        <button id="btn-cortar-audio" class="botao primario" type="button">Salvar o som do trecho (WAV)</button>
+        <button id="btn-cortar-video" class="botao primario" type="button" hidden>Salvar o vídeo do trecho (WebM)</button>
+        <button id="btn-parar" class="botao" type="button" hidden>Parar</button>
+      </div>
+      <progress id="progresso" max="1" value="0" hidden></progress>
+      <p class="explica pequeno">O vídeo é gravado pelo próprio navegador enquanto o trecho toca (leva o tempo do trecho) e sai em WebM. O som sai na hora, em WAV.</p>
+      <a id="baixar" class="botao" hidden>Baixar</a>
+    </section>
+  </main>
+</div>
+<script src="/comum.js"></script>
+<script src="/editor-nucleo.js"></script>
+<script src="/editor.js"></script>
+</body>
+</html>

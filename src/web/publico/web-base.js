@@ -508,7 +508,7 @@
    * IA no editor, que pede a resposta em JSON). Devolve { texto } ou { erro }; trancado sobe. A instrução padrão diz que
    * ninguém está olhando e que a IA não mexe em nada.
    */
-  async function perguntarUmaVez(pedido, sinal, { sistema = '', emJson = false } = {}) {
+  async function perguntarUmaVez(pedido, sinal, { sistema = '', emJson = false, anexos = [] } = {}) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) {
       if (e && e.trancado) throw e;
@@ -519,12 +519,13 @@
     const seguranca = Seg.configDeSeguranca(ajustes.seguranca);
     const corpo = {
       systemInstruction: { parts: [{ text: sistema || `Você responde dentro de uma automação do gemini-code, sem ninguém olhando: responda direto ao pedido, em português do Brasil, sem perguntas de volta. Você não mexe em nada (não há ferramentas). ${Mel.ESCRITA}` }] },
-      contents: [{ role: 'user', parts: [{ text: String(pedido || '').slice(0, emJson ? 120000 : 8000) }] }],
+      // v0.105.0: anexos (o som de um trecho, no editor de vídeo e áudio) vão junto, inteiros, como dados
+      contents: [{ role: 'user', parts: [{ text: String(pedido || '').slice(0, emJson ? 120000 : 8000) }, ...(Array.isArray(anexos) ? anexos : []).slice(0, 4).map((a) => ({ inlineData: { mimeType: a.mimeType, data: a.data } }))] }],
       ...(emJson ? { generationConfig: { responseMimeType: 'application/json' } } : {}),
       ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
     };
     const ctrl = new AbortController();
-    const prazo = setTimeout(() => ctrl.abort(), 90000);
+    const prazo = setTimeout(() => ctrl.abort(), anexos && anexos.length ? 240000 : 90000);
     const parar = () => ctrl.abort();
     if (sinal) { if (sinal.aborted) ctrl.abort(); else sinal.addEventListener('abort', parar, { once: true }); }
     try {

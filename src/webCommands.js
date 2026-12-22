@@ -71,6 +71,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   'aovivo.html': 'aovivo.html', // v0.105.0: a voz ao vivo (a Live API do Gemini: ouve, fala, vê a câmera ou a tela)
   // v0.105.0: o Meu dia (o Google e o tempo), as automações, os plugins e as chaves, rodando no navegador (web-servicos.js)
   'dia.html': 'dia.html', 'automacoes.html': 'automacoes.html', 'plugins.html': 'plugins.html', 'chaves.html': 'chaves.html',
+  'editor.html': 'editor.html', // v0.105.0: o editor de vídeo e áudio (cortar, o som, legendas; o arquivo fica no aparelho)
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
@@ -296,7 +297,8 @@ const LEIA_ME = `Gemini Code Web (v${VERSAO}) — o gemini-code para qualquer na
 estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho e a Bíblia. No menu do chat também ficam o
 criador de sites, a chave e os ajustes. Também rodam aqui (v0.105.0) a voz ao vivo, o "Meu dia" (o seu Google, só
 leitura, com um ID do cliente do tipo Aplicativo da Web que você cria e cola em Chaves), as automações (as agendadas
-rodam com a página Automações aberta) e os plugins (cada um abre na página dele). O que precisa do celular (os
+rodam com a página Automações aberta), os plugins (cada um abre na página dele), as outras IAs no chat (Claude, GPT
+e mais, com as suas chaves) e o editor de vídeo e áudio (cortar, o som e as legendas, que a IA escreve pelo som). O que precisa do celular (os
 arquivos, os comandos, os aliados, mandar vídeo e áudio) fica só no gemini-code do Termux.
 Aqui a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
 com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design, o capítulo aberto da Bíblia, que

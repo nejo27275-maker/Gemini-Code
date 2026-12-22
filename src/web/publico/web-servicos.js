@@ -1003,6 +1003,34 @@
     return { texto, modelo: `${ia.nome} · ${modelo}`, ...(fim === 'length' || fim === 'max_tokens' ? { aviso: `A resposta do ${ia.nome} chegou no limite de tamanho e pode ter ficado incompleta.` } : {}) };
   }
 
+  // ---------------------------------------------------------------------------
+  // O editor de vídeo e áudio: "Legendar com IA" (o som do trecho, em WAV de 16 kHz mono, vai para o Gemini; o arquivo
+  // inteiro fica no aparelho). A resposta é conferida pelo editor-nucleo.js (tempos dentro do som, texto limpo).
+  // ---------------------------------------------------------------------------
+  const MAX_BASE64_LEGENDAR = Math.ceil((6 * 60 * 16000 * 2 + 44) / 3) * 4 + 16;
+  let legendando = false;
+  async function rotaLegendar(corpo, signal) {
+    const E = window.GeminiEditor;
+    if (!E) return json(404, { erro: 'abra o editor de vídeo e áudio' });
+    const audio = typeof corpo.audio === 'string' ? corpo.audio : '';
+    const segundos = Number(corpo.segundos);
+    if (!audio || audio.length > MAX_BASE64_LEGENDAR || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return json(400, { erro: `o som do trecho não veio certo (no máximo ${E.MAX_SEGUNDOS_LEGENDAR / 60} minutos por vez)` });
+    if (corpo.tipo !== 'audio/wav') return json(400, { erro: 'o som do trecho vai em WAV' });
+    if (!(segundos > 0) || segundos > E.MAX_SEGUNDOS_LEGENDAR + 1) return json(400, { erro: `legende até ${E.MAX_SEGUNDOS_LEGENDAR / 60} minutos por vez (mude o trecho e legende o resto depois)` });
+    if (legendando) return json(409, { erro: 'já estou legendando um trecho' });
+    legendando = true;
+    try {
+      const idioma = typeof corpo.idioma === 'string' && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(corpo.idioma) ? corpo.idioma : '';
+      const r = await B.perguntarUmaVez(`O som tem ${Math.round(segundos * 10) / 10} segundos.${idioma ? ` O idioma é ${idioma}.` : ''} Faça as legendas.`, signal, { sistema: E.INSTRUCAO_LEGENDAR, emJson: true, anexos: [{ mimeType: 'audio/wav', data: audio }] });
+      if (r.erro) return json(502, { erro: limpo(r.erro) });
+      const legendas = E.lerLegendasDaIa(r.texto, segundos);
+      return json(200, { legendas, srt: E.srtDe(legendas) });
+    } catch (e) {
+      if (e && e.trancado) throw e;
+      return json(502, { erro: textoDeErro(e) });
+    } finally { legendando = false; }
+  }
+
   /**
    * Um pedido destas páginas, ou null (não é daqui: o web-api.js segue com os dele).
    * @returns {Promise<Response|null>}
@@ -1012,6 +1040,7 @@
     try {
       if (rota.startsWith('/api/google/')) return await rotaGoogle(rota.slice('/api/google/'.length), c);
       if (rota === '/api/tempo') return await rotaTempo(c);
+      if (rota === '/api/editor/legendar') return await rotaLegendar(c, signal);
       if (rota === '/api/automacoes/servico') return await rotaServico(c);
       if (rota.startsWith('/api/chaves/')) return await rotaChaves(rota.slice('/api/chaves/'.length), c);
       if (rota.startsWith('/api/plugins/')) return rotaPlugins(rota.slice('/api/plugins/'.length));

@@ -2549,3 +2549,54 @@ test('Gemini Code Web no navegador (v0.105.0): outra IA no chat — a chave do G
   await esperar(nav, '/Gemini/.test(document.getElementById("sel-ia").selectedOptions[0].textContent)');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+test('Gemini Code Web no navegador (v0.105.0): o editor de vídeo e áudio — o som do trecho em WAV (cortado de verdade), as legendas pela IA (só o som do trecho vai), o .srt e o vídeo gravado com a legenda na imagem', { skip: pular || semFfmpeg, timeout: 240000 }, async (t) => {
+  const E = require('../src/site/publico/editor-nucleo');
+  const dir = fs.mkdtempSync(path.join(HOME, 'editor-'));
+  const somArq = path.join(dir, 'tom.wav');
+  const tom = new Float32Array(48000 * 4).map((_, i) => 0.3 * Math.sin(2 * Math.PI * 440 * i / 48000));
+  fs.writeFileSync(somArq, E.wav([tom], 48000));
+  const videoArq = path.join(dir, 'clipe.webm');
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=15', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '3', '-c:v', 'libvpx', '-b:v', '300k', '-c:a', 'libopus', videoArq);
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/editor`);
+  assert.equal(await js(nav, 'document.title'), 'Gemini Code — Editor de vídeo e áudio');
+  // o áudio: o trecho de 1 s a 2,5 s sai na hora, em WAV
+  await escolherArquivos(nav, '#arquivo', somArq);
+  await esperar(nav, '/Pronto\\. Marque o trecho/.test(document.getElementById("status").textContent)');
+  assert.equal(await js(nav, 'document.getElementById("btn-cortar-video").hidden'), true, 'só som: sem gravar vídeo');
+  await js(nav, "document.getElementById('inicio').value = '0:01,0'; document.getElementById('fim').value = '0:02,5'");
+  await clicar(nav, 'btn-cortar-audio');
+  await esperar(nav, '/Pronto: 0:01,5 de som/.test(document.getElementById("status").textContent)');
+  const wav = await js(nav, 'fetch(document.getElementById("baixar").href).then((r) => r.arrayBuffer()).then((b) => ({ n: b.byteLength, nome: document.getElementById("baixar").download }))');
+  assert.equal(wav.nome, 'tom-trecho.wav');
+  assert.equal(wav.n, 44 + 48000 * 1.5 * 2, '1,5 s, 48 kHz, o canal do arquivo (mono)');
+  // legendar com IA: só o som do trecho (WAV de 16 kHz mono), a resposta vira o SRT
+  await js(nav, `window.__melhoras.push({ texto: ${JSON.stringify(JSON.stringify({ legendas: [{ inicio: 0.1, fim: 1.2, texto: 'Um tom de teste' }] }))} })`);
+  const antes = (await js(nav, 'window.__pedidos.length'));
+  await clicar(nav, 'btn-legendar');
+  await esperar(nav, '/Pronto: 1 legenda/.test(document.getElementById("status").textContent)', 30000);
+  assert.match(await js(nav, 'document.getElementById("srt").value'), /^1\n00:00:01,100 --> 00:00:02,200\nUm tom de teste\n/);
+  const pedido = (await js(nav, `window.__pedidos.slice(${antes})`)).find((p) => p.url.endsWith(':generateContent'));
+  const audio = pedido.corpo.contents[0].parts.find((p) => p.inlineData).inlineData;
+  assert.equal(audio.mimeType, 'audio/wav');
+  assert.equal(Buffer.from(audio.data, 'base64').length, 44 + 16000 * 1.5 * 2, 'só o trecho, em 16 kHz mono');
+  assert.equal(pedido.chave, CHAVE);
+  // o vídeo: gravado pelo navegador, com a legenda na imagem
+  await escolherArquivos(nav, '#arquivo', videoArq);
+  await esperar(nav, '!document.getElementById("btn-cortar-video").hidden');
+  await js(nav, "document.getElementById('srt').value = '1\\n00:00:00,000 --> 00:00:02,000\\nLegenda no vídeo\\n'; document.getElementById('srt').dispatchEvent(new Event('input')); document.getElementById('inicio').value = '0:00,0'; document.getElementById('fim').value = '0:01,5'");
+  // um toque de verdade (o navegador só toca o som com um gesto da pessoa)
+  const ponto = await js(nav, '(() => { const b = document.getElementById("btn-cortar-video"); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()');
+  for (const type of ['mousePressed', 'mouseReleased']) await nav.enviar('Input.dispatchMouseEvent', { type, x: ponto.x, y: ponto.y, button: 'left', clickCount: 1 });
+  await esperar(nav, '/Pronto: 0:01,5 de vídeo com a legenda na imagem/.test(document.getElementById("status").textContent)', 60000);
+  const webm = await js(nav, 'fetch(document.getElementById("baixar").href).then((r) => r.arrayBuffer()).then((b) => ({ n: b.byteLength, cabeca: Array.from(new Uint8Array(b.slice(0, 4))), nome: document.getElementById("baixar").download }))');
+  assert.equal(webm.nome, 'clipe-trecho-legendado.webm');
+  assert.deepEqual(webm.cabeca, [0x1a, 0x45, 0xdf, 0xa3], 'um WebM (EBML)');
+  assert.ok(webm.n > 1000);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});

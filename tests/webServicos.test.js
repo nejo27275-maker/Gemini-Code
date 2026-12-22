@@ -58,6 +58,8 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   ctx.GeminiModulos = janela.GeminiModulos;
   vm.runInContext(arquivos['servicos-web.js'], ctx);
   vm.runInContext(arquivos['ias-web.js'], ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'editor-nucleo.js'), 'utf8'), ctx);
+  janela.GeminiEditor = ctx.GeminiEditor;
   vm.runInContext(ler('web-servicos.js'), ctx);
   const S = janela.GeminiWebServicos;
   const pedir = async (rota, corpo = {}) => { const r = await S.pedir(rota, corpo); return r ? { status: r.status, corpo: await r.clone().json().catch(() => null), r } : null; };
@@ -427,4 +429,26 @@ test('outras IAs na web: a conversa vai só texto, no formato de cada uma, com a
   const r401 = await S.gerarComOutraIa({ outra: await S.outraIa(), base, aoTexto: () => {} });
   assert.match(r401.erro, /^Claude: a chave foi recusada \(401\)/);
   assert.ok(!r401.erro.includes(CHAVE_CLAUDE));
+});
+
+test('o editor de vídeo e áudio: "Legendar com IA" manda só o som do trecho (WAV) e devolve as legendas conferidas', async () => {
+  const pedidos = [];
+  const { pedir } = ambiente({ caminho: '/editor', perguntar: async (p, _s, o) => { pedidos.push({ p, o }); return { texto: JSON.stringify({ legendas: [{ inicio: 0.2, fim: 2.5, texto: 'Bom dia a todos' }, { inicio: 3, fim: 99, texto: 'Até logo' }] }) }; } });
+  const E = require('../src/site/publico/editor-nucleo');
+  const som = Buffer.from(E.wav([new Float32Array(16000 * 4)], 16000)).toString('base64');
+  const r = await pedir('/api/editor/legendar', { audio: som, tipo: 'audio/wav', segundos: 4, idioma: 'pt-BR' });
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  assert.deepEqual(r.corpo.legendas, [{ inicio: 0.2, fim: 2.5, texto: 'Bom dia a todos' }, { inicio: 3, fim: 4, texto: 'Até logo' }]);
+  assert.match(r.corpo.srt, /^1\n00:00:00,200 --> 00:00:02,500\nBom dia a todos\n/);
+  assert.equal(pedidos.length, 1);
+  assert.equal(pedidos[0].o.emJson, true);
+  assert.equal(pedidos[0].o.anexos[0].mimeType, 'audio/wav');
+  assert.equal(pedidos[0].o.anexos[0].data, som);
+  assert.match(pedidos[0].o.sistema, /Não invente fala/);
+  assert.match(pedidos[0].p, /pt-BR/);
+  // o que não serve não vai para a IA
+  for (const ruim of [{ audio: 'não é base64!', tipo: 'audio/wav', segundos: 4 }, { audio: som, tipo: 'audio/mp3', segundos: 4 }, { audio: som, tipo: 'audio/wav', segundos: 7 * 60 }]) {
+    assert.equal((await pedir('/api/editor/legendar', ruim)).status, 400, JSON.stringify(ruim).slice(0, 60));
+  }
+  assert.equal(pedidos.length, 1);
 });

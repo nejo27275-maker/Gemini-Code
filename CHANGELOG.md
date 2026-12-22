@@ -12,6 +12,14 @@
   do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
   números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
+- **Editor de vídeo e áudio (versão web, `/editor`, "Editar vídeo" no menu do chat):** escolha um vídeo ou um áudio (o
+  arquivo fica no aparelho), marque o trecho (os botões "Marcar o início aqui" e "o fim aqui" pegam o ponto do player),
+  e salve: o som sai na hora em WAV (com entrada e saída suaves e "mais alto sem estourar", se quiser) e o vídeo é
+  gravado pelo próprio navegador enquanto o trecho toca, em WebM, com a legenda desenhada na imagem. As legendas: em
+  SRT, digitadas, abertas de um .srt/.vtt, ou escritas pelo Gemini ("Legendar com IA": só o som do trecho vai, em WAV de
+  16 kHz mono, até 6 minutos por vez; a resposta é conferida item por item), aparecem no player e saem num .srt. O
+  núcleo (`editor-nucleo.js`) tem testes no Node; no celular a página diz que o editor é da versão web (lá, a
+  ferramenta de vídeo do chat usa o ffmpeg).
 - **Outras IAs na versão web:** Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral e Grok, cada uma com a chave da
   pessoa (guardada cifrada no navegador, conferida antes pela lista de modelos, que não gasta crédito), respondem no
   chat e no modo voz, escolhidas no topo do chat como no celular ("Voltar ao Gemini" volta). Só texto: fotos, imagens,
