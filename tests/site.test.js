@@ -94,11 +94,11 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
   assert.equal(pre.headers['access-control-allow-origin'], undefined, 'nunca libera CORS');
   assert.equal((await api(porta, '/api/conversa', { texto: 'oi' }, { 'content-type': 'text/plain' })).status, 415);
   assert.equal((await pedir(porta, { metodo: 'POST', caminho: '/api/conversa', corpo: '{quebrado', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` } })).status, 400);
-  // v0.59.0: a conversa aceita até 6 MB (a imagem do quadro do criador de design); o texto continua com 16 mil caracteres
+  // v0.59.0: a conversa aceita até 6 MB (a imagem do quadro do criador de design); v0.103.0: o texto, até 100 mil letras
   assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(7 * 1024 * 1024) })).status, 413);
   assert.equal((await api(porta, '/api/historico', { x: 'x'.repeat(70 * 1024) })).status, 413, 'as outras rotas seguem com 64 KB');
   assert.equal((await api(porta, '/api/conversa', { texto: '   ' })).status, 400);
-  assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(16001) })).status, 400);
+  assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(100001) })).status, 400);
   assert.equal((await pedir(porta, { metodo: 'POST', caminho: '/api/historico', corpo: '{}', headers: { 'content-type': 'application/json' } })).status, 401, 'o histórico também exige a chave');
   assert.equal((await api(porta, '/api/conversa', [1, 2])).status, 400);
   assert.equal((await api(porta, '/api/nada', {})).status, 404);
@@ -455,11 +455,13 @@ test('/api/historico: a conversa volta para a página (e diz se ainda está resp
   assert.deepEqual(JSON.parse((await api(porta, '/api/historico', {})).corpo).mensagens, []);
 });
 
-/** Carrega comum.js (o script da página) num contexto isolado, sem navegador: só as funções puras. */
+/** Os scripts da página num contexto isolado, sem navegador, na ordem em que ela os carrega: só as funções puras. */
 function carregarComum() {
   const vm = require('vm');
-  const ctx = { window: {}, URL, TextDecoder, setTimeout, clearTimeout };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8'), ctx);
+  const ctx = { URL, TextDecoder, setTimeout, clearTimeout };
+  ctx.window = ctx; // como no navegador: window é o global
+  // v0.103.0: o Markdown e as contas moram em arquivos próprios (toda página que mostra uma resposta os carrega)
+  for (const arq of ['comum.js', 'markdown-nucleo.js', 'formula-nucleo.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', arq), 'utf8'), ctx);
   return ctx.window.GeminiSite;
 }
 /** Todos os nós (blocos e inline) de uma análise, para conferir que só existem tipos conhecidos. */
@@ -470,7 +472,7 @@ function nos(blocos) {
     out.push(b.tipo);
     inl(b.inline);
     if (b.blocos) out.push(...nos(b.blocos));
-    for (const it of b.itens || []) inl(it.inline);
+    for (const it of b.itens || []) out.push(...nos(it.blocos)); // v0.103.0: o item da lista tem blocos dentro
     for (const c of b.cabecalho || []) inl(c);
     for (const l of b.linhas || []) for (const c of l) inl(c);
   }
@@ -500,8 +502,13 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   // listas: ordenada com sublista e continuação; tarefas; numeração que não começa em 1
   const l = simples(md('Passos:\n1. um\n2. dois\n   - dois-a\n   continua\n\n3. três\n\n- [x] feito\n- [ ] falta\n\n5. cinco'));
   assert.deepEqual(l.map((b) => b.tipo), ['paragrafo', 'lista', 'lista', 'lista']);
-  assert.deepEqual(l[1].itens.map((i) => [i.nivel, i.ordenada, i.numero]), [[0, true, 1], [0, true, 2], [1, false, 0], [0, true, 3]]);
-  assert.deepEqual(l[1].itens[2].inline, [{ t: 'texto', v: 'dois-a' }, { t: 'quebra' }, { t: 'texto', v: 'continua' }]);
+  // v0.103.0: a sublista (e o que vier: código, tabela, outro parágrafo) mora dentro do item, e não solta ao lado dele
+  assert.equal(l[1].ordenada, true);
+  assert.deepEqual(l[1].itens.map((i) => i.numero), [1, 2, 3]);
+  assert.deepEqual(l[1].itens.map((i) => i.blocos.map((b) => b.tipo)), [['paragrafo'], ['paragrafo', 'lista'], ['paragrafo']]);
+  const sub = l[1].itens[1].blocos[1];
+  assert.equal(sub.ordenada, false);
+  assert.deepEqual(sub.itens.map((i) => i.blocos), [[{ tipo: 'paragrafo', inline: [{ t: 'texto', v: 'dois-a' }, { t: 'quebra' }, { t: 'texto', v: 'continua' }] }]]);
   assert.deepEqual(l[2].itens.map((i) => i.marcado), [true, false]);
   assert.equal(l[3].itens[0].numero, 5);
   // tabela com alinhamento; citação; régua

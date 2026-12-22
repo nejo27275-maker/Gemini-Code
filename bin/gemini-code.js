@@ -56,6 +56,10 @@ const personalAgents = sobDemanda('../src/personalAgents');
 const aliadosCommands = sobDemanda('../src/personalAgentCommands');
 // v0.43.2: a resposta do modelo vai ao terminal sem sequências de controle (OSC 52, ESC[2J...).
 const { paraTerminal } = require('../src/ui/textoSeguro');
+// v0.103.0: a resposta da IA desenhada no terminal (negrito, listas, tabelas, contas), sem os sinais crus do Markdown
+const respostaTerminal = require('../src/ui/respostaTerminal');
+const desenhoDaResposta = (coluna = 0) => respostaTerminal.para(process.stdout, { cor: chalk.ativo, coluna });
+const respostaInteira = (texto) => { const d = desenhoDaResposta(); return d.empurrar(paraTerminal(texto)) + d.fim(); };
 const { INSTRUCAO_MODO_CIENCIA } = require('../src/modoCiencia');
 
 let [, , cmd, ...rest] = process.argv;
@@ -189,7 +193,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code voice listen                    Ouve o microfone e roda como comando
 
   gemini-code live                            Conversa AO VIVO por voz (você fala, ele responde falando)
-  gemini-code live --sem-voz                  Igual, mas só em texto (pra testar sem áudio)
+  gemini-code live --sem-voz                  Igual, mas só em texto (para testar sem áudio)
 
   gemini-code models                          Lista os modelos que a SUA chave pode usar
   gemini-code code-ia status                  Mostra o modelo próprio code-ia (instalado? quanto sabe?)
@@ -220,7 +224,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code knowledge list                  Mostra o conhecimento fixo carregado agora
   gemini-code config set-model hidrogenio|hydrogen|gemini-4-hydrogen   Procura o Hydrogen na lista real da sua chave
   gemini-code config set-fallback-model NOME  Modelo reserva se o principal ficar indisponível (503)
-  gemini-code config set-pensamento auto|economico|baixo|alto   Quanto o modelo pensa (economico gasta bem menos crédito)
+  gemini-code config set-pensamento auto|economico|baixo|alto   Quanto o modelo pensa (auto: na medida do pedido; economico gasta bem menos crédito)
+  gemini-code config set-resposta curta|normal|completa   O tamanho da resposta no chat, no site e na voz (normal: na medida)
   gemini-code config set-seguranca padrao|familia|desligada   Os filtros de segurança do Gemini (v0.73.0)
   gemini-code webapp [exportar PASTA]   A versão web para qualquer navegador: conversa (com Ultra) e criar site (v0.73.0)
   gemini-code config set-palavroes filtrar|mostrar   O que aparece sai sem palavrão (filtrar: o padrão)
@@ -299,7 +304,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code config add-pasta-gravavel DIR    O agente grava ali sem perguntar (fora do projeto ele pergunta)
   gemini-code config set-conferir-sintaxe on|off   Depois de editar .js/.json/.py/.sh, avisa se a sintaxe quebrou (padrão: on)
 
-  gemini-code ciencia "pergunta"               Modo ciência: explica em formato fixo (números, comparação, dá pra escapar?)
+  gemini-code ciencia "pergunta"               Modo ciência: explica em formato fixo (números, comparação, dá para escapar?)
 
   gemini-code agenda add "texto" --dia N       Marca algo num dia (ou --data AAAA-MM-DD)
   gemini-code agenda dia N                     Mostra o que está marcado nesse dia
@@ -354,7 +359,7 @@ Comandos disponíveis no chat:
   /session new [nome] inicia uma nova sessão
   /session use ID    retoma uma sessão existente
   /session rename NOME renomeia a sessão atual
-  /ciencia pergunta  modo ciência: explica em formato fixo (números, comparação, dá pra escapar?)
+  /ciencia pergunta  modo ciência: explica em formato fixo (números, comparação, dá para escapar?)
   /agenda dia N              o que está marcado nesse dia
   /agenda add texto --dia N  marca algo nesse dia (ou --data AAAA-MM-DD)
   /agenda listar             lista tudo que está marcado
@@ -373,7 +378,7 @@ Comandos disponíveis no chat:
   /passo [on|off]    aprovação passo a passo: mostra uma prévia e pergunta s/n/t antes de cada write_file/edit_file
   /ate-terminar [on|off]  modo até terminar: o agente continua sozinho até a tarefa estar feita (Ctrl+C ainda para)
   /ultra [on|off]         modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, gasta mais cota)
-  /melhorar [on|off]      melhora cada pedido antes de ir para a IA (o seu original vai junto e sempre vale)
+  /melhorar [on|off]      deixa mais claro o pedido de criar algo antes de ir para a IA (o seu original vai junto e vale)
   /estudo [nível] [matéria]  modo de estudo: a IA vira um tutor (passo a passo, no seu nível, sem entregar a resposta
                      de cara; cartões, quiz e plano até a prova); /estudo off desliga, /estudo niveis lista os níveis
   /conselho IDEIA    o Conselho: cinco conselheiros avaliam a ideia (cada um pela sua lente, sem ver os outros) e o
@@ -541,6 +546,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     require('../src/ui/prompt').cancelarPerguntas();
     // um comando de terminal em andamento é interrompido como num terminal; gravar um arquivo, por exemplo, termina antes
     const comandos = require('../src/emAndamento').interromperTodos();
+    if (chalk.ativo) process.stdout.write(respostaTerminal.SEM_ESTILO); // o negrito aberto não segue
     process.stdout.write(chalk.yellow(`\n(parando a resposta${comandos ? ' e o comando em andamento' : ''} — Ctrl+C de novo para sair)\n`));
   });
 
@@ -558,7 +564,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       const r = comIa
         ? await require('../src/compact').compactarComModelo(history, { chat: (a) => require('../src/provider').chatWithTools({ ...a, modelName: modeloAtual }) })
         : compactar(history);
-      if (!r.compactou) console.log(chalk.dim('(conversa ainda curta, nada pra compactar)\n'));
+      if (!r.compactou) console.log(chalk.dim('(conversa ainda curta, nada para compactar)\n'));
       else {
         history = r.history;
         usage.contextoCompactado();
@@ -647,7 +653,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       else if (arg) { console.log(chalk.dim('Uso: /melhorar [on|off]\n')); return ask(); }
       else melhorarPedidos = !melhorarPedidos;
       console.log(chalk.dim(melhorarPedidos
-        ? 'Melhorar o pedido LIGADO: cada pedido fica mais claro antes de ir para a IA (o seu original vai junto e sempre vale).\n'
+        ? 'Melhorar o pedido LIGADO: quando você pede para criar algo, o pedido fica mais claro antes de ir para a IA (o seu original vai junto e sempre vale). As perguntas vão direto.\n'
         : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.\n'));
       return ask();
     }
@@ -951,16 +957,17 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         let streamed = false;
         // v0.73.0: o que aparece sai sem palavrão (src/seguranca.js)
         const filtroCiencia = require('../src/seguranca').filtroDaConfig(loadConfig());
+        const desenho = desenhoDaResposta('gemini-code> '.length);
         const { text, interrompido } = await runOnce(pergunta, {
           extraSystemInstruction: INSTRUCAO_MODO_CIENCIA,
-          onText: (pedaco) => { if (parar.signal.aborted) return; streamed = true; process.stdout.write(paraTerminal(filtroCiencia.empurrar(pedaco))); },
-          antesDeEscrever: () => { if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroCiencia.fim())); },
+          onText: (pedaco) => { if (parar.signal.aborted) return; streamed = true; process.stdout.write(desenho.empurrar(paraTerminal(filtroCiencia.empurrar(pedaco)))); },
+          antesDeEscrever: () => { if (streamed && !parar.signal.aborted) process.stdout.write(desenho.empurrar(paraTerminal(filtroCiencia.fim())) + desenho.fim()); },
           signal: parar.signal,
         });
-        if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroCiencia.fim()));
+        if (streamed && !parar.signal.aborted) process.stdout.write(desenho.empurrar(paraTerminal(filtroCiencia.fim())) + desenho.fim());
         if (interrompido) console.log(chalk.yellow('(resposta parada)\n'));
         else {
-          if (!streamed) process.stdout.write(paraTerminal(require('../src/seguranca').filtroLigado(loadConfig()) ? require('../src/seguranca').filtrarPalavroes(text) : text));
+          if (!streamed) process.stdout.write(desenho.empurrar(paraTerminal(require('../src/seguranca').filtroLigado(loadConfig()) ? require('../src/seguranca').filtrarPalavroes(text) : text)) + desenho.fim());
           console.log('\n');
         }
       } catch (err) {
@@ -1080,9 +1087,14 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       let streamed = false;
       const parar = new AbortController();
       respostaEmAndamento = parar;
-      // v0.74.0: o "Melhorar o pedido": antes de ir, o pedido fica mais claro (a IA recebe o original junto, e ele vale)
+      // v0.74.0: o "Melhorar o pedido": antes de ir, o pedido fica mais claro (a IA recebe o original junto, e ele vale).
+      // v0.103.0: só quando a pessoa pede para criar algo; uma pergunta vai direto, sem esperar outro pedido, e um pedido
+      // simples pensa pouco antes da primeira palavra (src/site/publico/resposta-nucleo.js)
       const cfgDoTurno = loadConfig();
-      if (melhorarPedidos && cfgDoTurno.apiKey && !textoDoPlano && !imagensDoTurno.length && require('../src/site/publico/melhorar-nucleo').precisaMelhorar(textoEnviado)) {
+      const doPedido = require('../src/site/publico/resposta-nucleo');
+      const nivelDoTurno = textoDoPlano ? '' : doPedido.avaliar(textoEnviado, { anexos: imagensDoTurno.length > 0, contexto: Boolean(modoPlano || estudoNoChat) }).nivel;
+      if (melhorarPedidos && cfgDoTurno.apiKey && !textoDoPlano && !imagensDoTurno.length && doPedido.valeMelhorarAntes(textoEnviado)
+        && require('../src/site/publico/melhorar-nucleo').precisaMelhorar(textoEnviado)) {
         console.log(chalk.dim('\n✨ melhorando o pedido…'));
         const m = await require('../src/melhorarPedido').melhorar(textoEnviado, { cfg: cfgDoTurno, signal: parar.signal });
         if (m.melhorado && !parar.signal.aborted) {
@@ -1092,7 +1104,9 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       }
       // v0.75.0: a nota do cofre (só os nomes) vai depois do pedido (e do melhorado)
       if (notaDoCofre) textoEnviado += notaDoCofre;
-      process.stdout.write(chalk.green(`\n${agenteDoTurno ? agenteDoTurno.name : 'gemini-code'}> `));
+      const quemFala = `${agenteDoTurno ? agenteDoTurno.name : 'gemini-code'}> `;
+      process.stdout.write(chalk.green(`\n${quemFala}`));
+      const desenho = desenhoDaResposta(respostaTerminal.colunas(quemFala));
       // v0.73.0: o que aparece sai sem palavrão (src/seguranca.js); o fim de uma palavra espera o próximo pedaço
       const seguranca = require('../src/seguranca');
       const filtroDoTurno = seguranca.filtroDaConfig(loadConfig());
@@ -1109,13 +1123,14 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         ...(turno ? turno.opcoes : restricao),
         ...(ateTerminar && !modoPlano ? { ateTerminar: true } : {}),
         ...(ultra ? { modoPensamento: 'alto' } : {}),
+        ...(nivelDoTurno ? { nivel: nivelDoTurno } : {}),
         onText: (pedaco) => {
           if (parar.signal.aborted) return; // o que ainda chegar depois do Ctrl+C não aparece
           streamed = true;
-          process.stdout.write(paraTerminal(filtroDoTurno.empurrar(pedaco)));
+          process.stdout.write(desenho.empurrar(paraTerminal(filtroDoTurno.empurrar(pedaco))));
         },
         // o fim da fala que o filtro segurava sai antes do aviso do agente (a ferramenta, o "continuando")
-        antesDeEscrever: () => { if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroDoTurno.fim())); },
+        antesDeEscrever: () => { if (streamed && !parar.signal.aborted) process.stdout.write(desenho.empurrar(paraTerminal(filtroDoTurno.fim())) + desenho.fim()); },
         signal: parar.signal,
       });
       const rodar = () => require('../src/ultra').rodarUltra({
@@ -1128,7 +1143,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       } catch (e) {
         // v0.73.0: um erro no meio (a rede caiu, o Gemini ocupado) não perde o que já foi feito (as ferramentas que
         // rodaram): a conversa fica com isso, marcado como parado por erro, e "continue" segue dali (src/agent.js)
-        if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroDoTurno.fim()));
+        if (streamed && !parar.signal.aborted) process.stdout.write(desenho.empurrar(paraTerminal(filtroDoTurno.fim())) + desenho.fim());
         if (!parar.signal.aborted && e && Array.isArray(e.historicoParcial) && e.historicoParcial.length > history.length) {
           history = e.historicoParcial;
           sessaoAtual = sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
@@ -1143,10 +1158,10 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       // Se nada foi impresso via streaming (ex.: resposta veio só como
       // functionCalls sem texto acompanhando, ou streaming desabilitado),
       // imprime o texto completo agora.
-      if (streamed && !parar.signal.aborted) process.stdout.write(paraTerminal(filtroDoTurno.fim()));
+      if (streamed && !parar.signal.aborted) process.stdout.write(desenho.empurrar(paraTerminal(filtroDoTurno.fim())) + desenho.fim());
       if (interrompido) console.log(chalk.yellow('(resposta parada)\n'));
       else {
-        if (!streamed) process.stdout.write(paraTerminal(seguranca.filtroLigado(loadConfig()) ? seguranca.filtrarPalavroes(text) : text));
+        if (!streamed) process.stdout.write(desenho.empurrar(paraTerminal(seguranca.filtroLigado(loadConfig()) ? seguranca.filtrarPalavroes(text) : text)) + desenho.fim());
         console.log('\n');
       }
       if (encerrada) console.log(chalk.yellow(`${seguranca.AVISO_ENCERRADA} Digite /nova.\n`));
@@ -1375,9 +1390,10 @@ async function main() {
           allowedTools: profile.tools ? [...profile.tools] : undefined,
           extraSystemInstruction: profile.instructions,
           imagens,
+          nivel: require('../src/site/publico/resposta-nucleo').avaliar(instruction, { anexos: imagens.length > 0 }).nivel,
           ...(parsed.ateTerminar ? { ateTerminar: true } : {}),
         });
-        if (!parsed.json) console.log(paraTerminal(text));
+        if (!parsed.json) console.log(respostaInteira(text));
         const report = artifacts.createArtifact({ title: instruction.slice(0, 120), type: profile.artifactType, status: 'concluido', summary: text.slice(0, 1000), content: text, cwd: process.cwd(), metadata: { profile: profile.name, allowedTools: profile.tools ? [...profile.tools] : 'session-default', checkpointId: checkpoint && checkpoint.id } });
         if (parsed.json) {
           const u = usage.estado();
@@ -1990,9 +2006,9 @@ async function main() {
         );
       }
       if (sub === 'set-guest-passphrase') {
-        console.log(chalk.dim('Isso cria/troca uma segunda chave, de acesso limitado, pra dar a amigos.'));
+        console.log(chalk.dim('Isso cria/troca uma segunda chave, de acesso limitado, para dar a amigos.'));
         const [senhaMestra, senhaConvidado1, senhaConvidado2] = await require('../src/ui/prompt').perguntarSegredos([
-          'Chave MESTRA (a tua, pra confirmar que é você): ', 'Nova chave de convidado: ', 'Confirme a chave de convidado: ',
+          'Chave MESTRA (a sua, para confirmar que é você): ', 'Nova chave de convidado: ', 'Confirme a chave de convidado: ',
         ]);
         if (!senhaConvidado1) return console.log('Cancelado: chave vazia.');
         if (senhaConvidado1 !== senhaConvidado2) return console.log('As chaves digitadas não bateram. Nada foi alterado.');
@@ -2007,7 +2023,7 @@ async function main() {
         }
       }
       if (sub === 'remove-guest-passphrase') {
-        const [senhaMestra] = await require('../src/ui/prompt').perguntarSegredos(['\nChave MESTRA (pra confirmar que é você): ']);
+        const [senhaMestra] = await require('../src/ui/prompt').perguntarSegredos(['\nChave MESTRA (para confirmar que é você): ']);
         try {
           security.removeGuestPassphrase(senhaMestra);
           return console.log('Chave de convidado removida.');
@@ -2016,7 +2032,7 @@ async function main() {
         }
       }
       if (sub === 'remove-passphrase') {
-        const [senha] = await require('../src/ui/prompt').perguntarSegredos(['\nChave de segurança atual (pra remover a proteção): ']);
+        const [senha] = await require('../src/ui/prompt').perguntarSegredos(['\nChave de segurança atual (para remover a proteção): ']);
         try {
           security.removePassphrase(senha);
           console.log('Chave de segurança removida. A API key volta a ficar em texto puro no config.json (o cofre de segredos continua cifrado, com a chave deste aparelho).');
@@ -2043,7 +2059,7 @@ async function main() {
       }
       return console.log(
         'Uso: gemini-code config set-key SUA_CHAVE | set-model NOME (ou hidrogenio|hydrogen|gemini-4-hydrogen, se a chave listar) | set-fast-model NOME | ' +
-        'set-pensamento auto|economico|baixo|alto | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-image-model auto|nb3|pro|2.1|2|lite|NOME | set-imagem-tamanho 512|1K|2K|4K|8K|max | set-imagem-qualidade rapida|normal|maxima | set-melhorar on|off | set-continuo on|off | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
+        'set-pensamento auto|economico|baixo|alto | set-resposta curta|normal|completa | set-seguranca padrao|familia|desligada | set-palavroes filtrar|mostrar | set-modelo-ultra auto|NOME | set-image-model auto|nb3|pro|2.1|2|lite|NOME | set-imagem-tamanho 512|1K|2K|4K|8K|max | set-imagem-qualidade rapida|normal|maxima | set-melhorar on|off | set-continuo on|off | set-fallback-model [NOME] | set-wait-quota SEGUNDOS | set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia | set-openai-key CHAVE | set-openai-model NOME | set-openai-url URL | set-hybrid-cloud gemini|openai | ' +
         'set-llamacpp-url URL | set-llamacpp-model NOME | set-llamacpp-path CAMINHO | set-llamacpp-ctx TOKENS | set-llamacpp-autostart on|off | set-ollama-model NOME | ' +
         'set-ollama-url URL | set-passphrase | unlock | remove-passphrase | ' +
         'set-guest-passphrase | remove-guest-passphrase | show'
@@ -2650,8 +2666,8 @@ async function main() {
       if (sub === 'listen') {
         const text = await voice.listen();
         console.log(`Você disse: ${text}`);
-        const { text: reply } = await runOnce(text);
-        console.log(reply);
+        const { text: reply } = await runOnce(text, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(text).nivel });
+        console.log(respostaInteira(reply));
         await voice.speak(reply.slice(0, 500));
         toolsIndex.stopMcp();
         return;
@@ -2924,7 +2940,7 @@ async function main() {
         return;
       }
       const { text } = await runOnce(pergunta, { extraSystemInstruction: INSTRUCAO_MODO_CIENCIA });
-      console.log(paraTerminal(text));
+      console.log(respostaInteira(text));
       toolsIndex.stopMcp();
       return;
     }

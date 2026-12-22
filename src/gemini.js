@@ -544,10 +544,11 @@ async function chatUmModelo(args, cfg) {
   const model = args.modelName || cfg.model;
   // O Hydrogen tenta o nível mais alto aceito quando o usuário deixa o pensamento automático ou pede alto.
   const modo = economia.MODOS_PENSAMENTO.includes(args.modoPensamento) ? args.modoPensamento : (cfg.pensamento || 'auto');
-  if (MH.ehModeloHydrogen(model) && (modo === 'auto' || modo === 'alto')) {
+  // v0.103.0: menos no começo de um pedido simples (args.nivel): "oi" não espera o raciocínio máximo
+  const pensamento = economia.configDoPensamento({ modelo: model, passo: Number(args.passo) || 0, modo, nivel: args.nivel });
+  if (MH.ehModeloHydrogen(model) && (modo === 'alto' || (modo === 'auto' && !pensamento))) {
     return chatHydrogenComPensamento(args, cfg, model);
   }
-  const pensamento = economia.configDoPensamento({ modelo: model, passo: Number(args.passo) || 0, modo });
   try {
     return await chatUmModeloCom({ ...args, pensamento }, cfg);
   } catch (err) {

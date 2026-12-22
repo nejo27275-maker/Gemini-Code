@@ -3,6 +3,7 @@
 // Gemini (o modelo rápido da config), no endereço fixo, com a chave no cabeçalho, com prazo e sem repetir. Qualquer
 // falha devolve o pedido como estava: melhorar nunca atrapalha a conversa. O que vai para a IA que responde tem o
 // original e o melhorado (src/site/publico/melhorar-nucleo.js: se os dois discordarem, vale o original).
+// v0.103.0: e o "Corrigir a escrita", com o mesmo pedido curto.
 //   config melhorarPedido: true (o padrão: todo pedido melhora sozinho) ou false (gemini-code config set-melhorar).
 const M = require('./site/publico/melhorar-nucleo');
 
@@ -29,6 +30,47 @@ function sinalCom(prazoMs, signal) {
 }
 
 /**
+ * Um pedido curto ao Gemini (sem streaming; só se repete, sem demora, quando o modelo não aceita pensar tão pouco).
+ * `montar()`: o corpo do pedido. @returns {Promise<{ texto: string } | { motivo: string }>}
+ */
+async function pedir(c, modelo, montar, { fetchFn, signal, prazoMs }) {
+  const s = sinalCom(prazoMs, signal);
+  const mandar = () => fetchFn(`${API}/models/${encodeURIComponent(modelo)}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': c.apiKey }, body: JSON.stringify(montar()),
+    redirect: 'error', signal: s.signal,
+  });
+  try {
+    let r = await mandar();
+    for (let vez = 0; vez < 2 && r.status === 400; vez++) {
+      const erro = await r.json().catch(() => null);
+      if (!M.menosPensamento({ status: 400, mensagem: erro && erro.error && erro.error.message, modelo })) break;
+      r = await mandar();
+    }
+    if (!r.ok) return { motivo: r.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${r.status})` };
+    const bruto = await r.text();
+    if (bruto.length > MAX_RESPOSTA) return { motivo: 'a resposta veio grande demais' };
+    let json;
+    try { json = JSON.parse(bruto); } catch { return { motivo: 'a resposta veio estragada' }; }
+    return { texto: M.textoDaResposta(json) };
+  } catch {
+    if (signal && signal.aborted) return { motivo: 'parado' };
+    return { motivo: s.signal.aborted ? 'demorou demais' : 'sem conexão com o Gemini' };
+  } finally {
+    s.fim();
+  }
+}
+
+/** A chave e o modelo desta config para um pedido curto, ou por que não dá (`indisponivel`: não há o Gemini aqui). */
+function comQuem(cfg) {
+  const c = cfg || require('./config').loadConfig();
+  if (!c.apiKey) return { motivo: 'sem a chave do Gemini', indisponivel: true };
+  const modelo = modeloDaConfig(c);
+  if (!modelo) return { motivo: 'sem um modelo do Gemini na configuração', indisponivel: true };
+  const seg = require('./seguranca');
+  return { c, modelo, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(c)) };
+}
+
+/**
  * Melhora o pedido. @returns {Promise<{ texto: string, melhorado: string, motivo?: string, indisponivel?: true }>}
  * `texto`: o que vai para a IA (o original, ou o original + o melhorado); `motivo`: por que não melhorou (quando valia a
  * pena e não deu); `indisponivel`: não há o Gemini nesta config (quem chama não precisa avisar).
@@ -37,32 +79,28 @@ async function melhorar(texto, { cfg = null, fetchFn = (...a) => fetch(...a), si
   const original = String(texto == null ? '' : texto);
   const sem = (motivo) => ({ texto: original, melhorado: '', ...(motivo ? { motivo } : {}) });
   if (!M.precisaMelhorar(original)) return sem('');
-  const c = cfg || require('./config').loadConfig();
   // sem o Gemini (só o modelo local, ou a nuvem OpenAI): não há com quem melhorar — nada a avisar a cada pedido
-  if (!c.apiKey) return { ...sem('sem a chave do Gemini'), indisponivel: true };
-  const modelo = modeloDaConfig(c);
-  if (!modelo) return { ...sem('sem um modelo do Gemini na configuração'), indisponivel: true };
-  const seg = require('./seguranca');
-  const corpo = M.montarCorpo({ texto: original, modelo, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(c)) });
-  const s = sinalCom(prazoMs, signal);
-  try {
-    const r = await fetchFn(`${API}/models/${encodeURIComponent(modelo)}:generateContent`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': c.apiKey }, body: JSON.stringify(corpo),
-      redirect: 'error', signal: s.signal,
-    });
-    if (!r.ok) return sem(r.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${r.status})`);
-    const bruto = await r.text();
-    if (bruto.length > MAX_RESPOSTA) return sem('a resposta veio grande demais');
-    let json;
-    try { json = JSON.parse(bruto); } catch { return sem('a resposta veio estragada'); }
-    const melhorado = M.lerMelhorado(M.textoDaResposta(json), original);
-    return melhorado ? { texto: M.juntar(original, melhorado), melhorado } : sem('');
-  } catch {
-    if (signal && signal.aborted) return sem('parado');
-    return sem(s.signal.aborted ? 'demorou demais' : 'sem conexão com o Gemini');
-  } finally {
-    s.fim();
-  }
+  const q = comQuem(cfg);
+  if (q.indisponivel) return { ...sem(q.motivo), indisponivel: true };
+  const r = await pedir(q.c, q.modelo, () => M.montarCorpo({ texto: original, modelo: q.modelo, seguranca: q.seguranca }), { fetchFn, signal, prazoMs });
+  if (r.motivo) return sem(r.motivo);
+  const melhorado = M.lerMelhorado(r.texto, original);
+  return melhorado ? { texto: M.juntar(original, melhorado), melhorado } : sem('');
 }
 
-module.exports = { API, PRAZO_MS, ligado, modeloDaConfig, melhorar };
+/**
+ * v0.103.0: "Corrigir a escrita" (o botão da caixa de mensagem). @returns {Promise<{ texto, n, trocas } | { igual: true }
+ * | { motivo, indisponivel? }>} O que a IA devolve é conferido em lerCorrigido: nunca muda o sentido, um número, um link
+ * nem um código.
+ */
+async function corrigir(texto, { cfg = null, fetchFn = (...a) => fetch(...a), signal = null, prazoMs = PRAZO_MS } = {}) {
+  const original = typeof texto === 'string' ? texto : '';
+  const problema = M.problemaParaCorrigir(original);
+  if (problema) return { motivo: problema };
+  const q = comQuem(cfg);
+  if (q.indisponivel) return { motivo: `corrigir a escrita precisa do Gemini (${q.motivo})`, indisponivel: true };
+  const r = await pedir(q.c, q.modelo, () => M.montarCorpoDaCorrecao({ texto: original, modelo: q.modelo, seguranca: q.seguranca }), { fetchFn, signal, prazoMs });
+  return r.motivo ? r : M.lerCorrigido(r.texto, original);
+}
+
+module.exports = { API, PRAZO_MS, ligado, modeloDaConfig, melhorar, corrigir };

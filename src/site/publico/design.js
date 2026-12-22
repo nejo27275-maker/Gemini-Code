@@ -1637,17 +1637,9 @@
     msg('voce', pedido);
     const st = msg('status', 'Olhando o quadro…');
     let resposta = '';
-    let li = null;
-    let ultimo = 0;
-    const mostrar = (final) => {
-      if (!resposta) return;
-      const agora = Date.now();
-      if (!final && agora - ultimo < 250) return;
-      ultimo = agora;
-      const novo = msg('ia', resposta);
-      if (li) li.replaceWith(novo); else iaLista.append(novo);
-      li = novo;
-    };
+    let recebida = false; // o servidor aceitou o pedido (antes disso, um erro devolve o texto para a caixa)
+    const aoVivo = G.respostaAoVivo(() => msg('ia', ''), iaLista);
+    const mostrar = (final) => aoVivo(resposta, final);
     try {
       await salvarAgora(true);
       if (!est.arquivo) throw new Error('o design não foi salvo');
@@ -1657,6 +1649,7 @@
       const previa = png.size <= 4 * 1024 * 1024 ? `data:image/png;base64,${base64(await png.arrayBuffer())}` : null;
       const res = await api('/api/conversa', { texto: pedido, design: { arquivo: est.arquivo, quadro: alvo, ...(previa ? { previa } : {}) } });
       if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.erro || `HTTP ${res.status}`); }
+      recebida = true;
       for await (const ev of G.eventos(res)) {
         if (ev.tipo === 'parcial') { resposta += ev.texto || ''; mostrar(false); } else if (ev.tipo === 'ferramenta') st.textContent = ev.nome === 'design' ? 'Mexendo no quadro…' : `Usando: ${ev.nome}`;
         else if (ev.tipo === 'design') { if (ev.arquivo === est.arquivo) await recarregarDoServidor(); } else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
@@ -1667,7 +1660,7 @@
       }
       mostrar(true);
       st.remove();
-    } catch (e) { st.remove(); msg('erro', `Não deu: ${e.message}`); } finally {
+    } catch (e) { st.remove(); msg('erro', `Não deu: ${e.message}`); if (!recebida) caixaIA.devolver(pedido); } finally {
       // o quadro volta a ser seu só depois de trazer o que a IA fez
       await recarregarDoServidor();
       marcarIA(false);
@@ -1690,7 +1683,7 @@
     $('ia-texto').value = '';
     pedirIA(t);
   });
-  $('ia-texto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ia-form').requestSubmit(); } });
+  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.103.0: cresce com o texto e não perde a pergunta que não foi
   $('ia-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c && !est.iaOcupada) pedirIA(c.dataset.pedido); });
   $('btn-parar-faixa').addEventListener('click', pararIA);
 
@@ -1719,7 +1712,7 @@
   };
   async function pedirGemini(pedido) {
     const chave = localStorage.getItem('gc-design-chave');
-    if (!chave) { $('ia-chave').hidden = false; msg('status', 'Ponha a sua chave do Gemini abaixo.'); return; }
+    if (!chave) { $('ia-chave').hidden = false; msg('status', 'Ponha a sua chave do Gemini abaixo.'); caixaIA.devolver(pedido); return; }
     const modelo = localStorage.getItem('gc-design-modelo') || (document.querySelector('meta[name="gc-modelo"]') || {}).content || 'gemini-3.6-flash';
     if (!/^[a-z0-9.-]{3,60}$/.test(modelo)) { msg('erro', 'Nome de modelo inválido.'); return; }
     marcarIA(true);
@@ -1756,7 +1749,7 @@
       if (n || remover.size) confirmar();
       st.remove();
       msg('ia', String(r.resposta || 'Pronto.'));
-    } catch (e) { st.remove(); msg('erro', e.name === 'AbortError' ? 'Parado.' : `Não deu: ${e.message}`); } finally { iaAbort = null; marcarIA(false); redesenhar(); }
+    } catch (e) { st.remove(); msg('erro', e.name === 'AbortError' ? 'Parado.' : `Não deu: ${e.message}`); caixaIA.devolver(pedido); } finally { iaAbort = null; marcarIA(false); redesenhar(); }
   }
   $('ia-chave-salvar').addEventListener('click', () => {
     const v = $('ia-chave-campo').value.trim();

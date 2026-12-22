@@ -127,7 +127,7 @@ test('bichinho: a página /bichinho, o script, o estilo, o núcleo e o ícone sa
     assert.match(r.headers['content-security-policy'], /default-src 'none'/);
   }
   const html = (await pedir(porta, '/bichinho', { metodo: 'GET' })).corpo;
-  assert.match(html, /<script src="\/comum\.js"><\/script>\s*<script src="\/bichinho-nucleo\.js"><\/script>\s*<script src="\/bichinho\.js"><\/script>/);
+  assert.match(html, /<script src="\/comum\.js"><\/script>\s*<script src="\/markdown-nucleo\.js"><\/script>\s*<script src="\/formula-nucleo\.js"><\/script>\s*<script src="\/bichinho-nucleo\.js"><\/script>\s*<script src="\/bichinho\.js"><\/script>/);
   assert.doesNotMatch(html, /<script>|\son[a-z]+="|\sstyle="/, 'nenhum script na página, atributo de evento ou estilo no atributo');
   for (const arq of ['bichinho.js', 'bichinho-nucleo.js']) {
     const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', arq), 'utf8');

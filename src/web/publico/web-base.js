@@ -15,6 +15,7 @@
   const Mel = window.GeminiMelhorar;
   const GE = window.GeminiErros; // v0.84.0: o modo contínuo (trocaDeModelo, pausaDoModelo, modelosDeReserva, avisoDaTroca)
   const I = window.GeminiImagem; // v0.96.0: o núcleo da foto (o mesmo do celular): a tabela dos Nano Banana e o pedido
+  const R = window.GeminiResposta; // v0.103.0: o que cada pedido precisa (quanto pensar, se vale melhorar antes) e o tamanho da resposta
   const AT = window.GeminiAteTerminar; // v0.99.0: as marcas do modo até terminar saem do que aparece (como no agente)
 
   const dormir = (ms, sinal) => new Promise((ok) => {
@@ -101,7 +102,7 @@
   // ---------------------------------------------------------------------------
   // Os ajustes
   // ---------------------------------------------------------------------------
-  const AJUSTES_PADRAO = Object.freeze({ seguranca: 'padrao', filtro: true, modeloNormal: '', modeloUltra: '', ultra: false, siteUltra: false, melhorar: true, continuo: true });
+  const AJUSTES_PADRAO = Object.freeze({ seguranca: 'padrao', filtro: true, modeloNormal: '', modeloUltra: '', ultra: false, siteUltra: false, melhorar: true, continuo: true, tamanho: 'normal' });
   const modeloOk = (m) => m === '' || W.MODELO_OK.test(String(m));
   function normalizarAjustes(a) {
     const x = a && typeof a === 'object' ? a : {};
@@ -114,6 +115,7 @@
       siteUltra: x.siteUltra === true,
       melhorar: x.melhorar !== false,
       continuo: x.continuo !== false,
+      tamanho: R.tamanhoValido(x.tamanho), // v0.103.0: curta, na medida ou completa
     };
   }
   let ajustes = { ...AJUSTES_PADRAO };
@@ -202,8 +204,10 @@
   // ---------------------------------------------------------------------------
   // Um pedido ao Gemini (streaming), e o gerar: repete o erro passageiro e continua a resposta cortada
   // ---------------------------------------------------------------------------
-  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos }, aoTexto) {
-    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos });
+  // v0.103.0: os modelos que recusaram o nível de pensamento (o pedido vai de novo sem ele, e os seguintes já vão sem)
+  const semPensar = new Set();
+  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel }, aoTexto) {
+    const corpo = W.montarPedido({ historico: contents, sistema, ultra, nivel, semPensar: semPensar.has(modelo), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos });
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
@@ -216,6 +220,10 @@
     }
     if (!res.ok) {
       const c = await res.json().catch(() => ({}));
+      if (res.status === 400 && corpo.generationConfig && corpo.generationConfig.thinkingConfig && /thinking/i.test(String((c && c.error && c.error.message) || ''))) {
+        semPensar.add(modelo);
+        return transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel }, aoTexto);
+      }
       throw Object.assign(new Error('http'), { classe: W.classificarErro({ status: res.status, corpo: c, retryAfter: res.headers.get('retry-after') }) });
     }
     const leitor = res.body.getReader();
@@ -269,9 +277,10 @@
    * as fotos da conversa que vão como imagem (as outras vão só pelo nome). v0.102.0: `audios` (o mesmo): os áudios que
    * vão como som; `videos` (Map id -> { quadros, som }): os vídeos que vão em quadros e som; e `aoRecusarAudio()`,
    * quando o Google recusa (400) um pedido com som em Opus: devolve { audios, videos } com o som em WAV (que está na
-   * lista do Google), e o pedido vai de novo, uma vez.
+   * lista do Google), e o pedido vai de novo, uma vez. v0.103.0: `nivel` ('simples', 'normal' ou 'dificil', de
+   * resposta-nucleo.js): quanto a IA pensa antes de escrever.
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null }) {
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '' }) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
     let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
@@ -301,7 +310,7 @@
         if (esquema) texto = ''; // o JSON recomeça inteiro (um pedaço de JSON não continua)
         const antes = texto.length;
         try {
-          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos }, (p) => {
+          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel }, (p) => {
             texto += p;
             mostrar(marcas.empurrar(p));
           });
@@ -406,8 +415,11 @@
   // Quem chama decide se melhora (o ajuste, o botão ✨ do chat); aqui só se vale a pena (melhorar-nucleo.js).
   // ---------------------------------------------------------------------------
   const PRAZO_MELHORAR_MS = 15000;
-  async function melhorarPedido(texto, sinal) {
-    if (!Mel.precisaMelhorar(texto)) return {};
+  /**
+   * Um pedido curto ao modelo rápido (sem streaming; só se repete, sem demora, quando o modelo não aceita pensar tão
+   * pouco): { texto }, { motivo } ou {} (parou, ou sem a chave).
+   */
+  async function pedidoCurto(montar, sinal) {
     let escolhida;
     try { escolhida = await modelos(); } catch { return {}; }
     const modelo = ajustes.modeloNormal || escolhida.normal;
@@ -418,23 +430,43 @@
     if (sinal) sinal.addEventListener('abort', parar, { once: true });
     const livre = ocupar();
     try {
-      const corpo = Mel.montarCorpo({ texto, modelo, seguranca: Seg.configDeSeguranca(ajustes.seguranca) });
-      const res = await cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(modelo)}:generateContent`, {
-        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(corpo),
+      const mandar = () => cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(modelo)}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave },
+        body: JSON.stringify(montar({ modelo, seguranca: Seg.configDeSeguranca(ajustes.seguranca) })),
         signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
       }));
+      let res = await mandar();
+      for (let vez = 0; vez < 2 && res.status === 400; vez++) {
+        const c = await res.json().catch(() => null);
+        if (!Mel.menosPensamento({ status: 400, mensagem: c && c.error && c.error.message, modelo })) break;
+        res = await mandar();
+      }
       if (!res.ok) return { motivo: res.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${res.status})` };
-      const melhorado = Mel.lerMelhorado(Mel.textoDaResposta(await res.json()), texto);
-      return melhorado ? { melhorado } : {};
+      return { texto: Mel.textoDaResposta(await res.json()) };
     } catch (e) {
       if (sinal && sinal.aborted) return { parado: true };
-      if (e && (e.semChave || e.trancado)) return {};
+      if (e && (e.semChave || e.trancado)) return { semChave: true };
       return { motivo: ctrl.signal.aborted ? 'demorou demais' : 'sem conexão com o Gemini' };
     } finally {
       clearTimeout(prazo);
       livre();
       if (sinal) sinal.removeEventListener('abort', parar);
     }
+  }
+  async function melhorarPedido(texto, sinal) {
+    if (!Mel.precisaMelhorar(texto)) return {};
+    const r = await pedidoCurto((o) => Mel.montarCorpo({ texto, ...o }), sinal);
+    if (typeof r.texto !== 'string') return r.semChave ? {} : r;
+    const melhorado = Mel.lerMelhorado(r.texto, texto);
+    return melhorado ? { melhorado } : {};
+  }
+  /** v0.103.0: "Corrigir a escrita": { texto, n, trocas }, { igual: true } ou { motivo } (conferido em lerCorrigido). */
+  async function corrigirTexto(texto, sinal) {
+    const problema = Mel.problemaParaCorrigir(texto);
+    if (problema) return { motivo: problema };
+    const r = await pedidoCurto((o) => Mel.montarCorpoDaCorrecao({ texto, ...o }), sinal);
+    if (typeof r.texto !== 'string') return { motivo: r.motivo || (r.parado ? 'parado' : 'corrigir a escrita precisa da chave do Gemini (menu › Chave e senha)') };
+    return Mel.lerCorrigido(r.texto, texto);
   }
 
   // ---------------------------------------------------------------------------
@@ -661,7 +693,7 @@
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
-    gerar, melhorarPedido, esquecerPausados, criarImagem,
+    gerar, melhorarPedido, corrigirTexto, esquecerPausados, criarImagem,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,
   });
 })();

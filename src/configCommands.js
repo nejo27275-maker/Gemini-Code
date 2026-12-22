@@ -173,10 +173,10 @@ function aplicar(sub, args, saveConfig) {
   // v0.59.0: quanto o modelo pensa (src/economia.js) — o pensamento é cobrado como saída, a parte mais cara
   if (sub === 'set-pensamento') {
     const { MODOS_PENSAMENTO } = require('./economia');
-    if (!MODOS_PENSAMENTO.includes(a[0])) return 'Uso: gemini-code config set-pensamento auto|economico|baixo|alto   (auto: o modelo decide, esforço máximo — o padrão; economico: pensa no 1º passo de cada pedido e pouco nos passos de ferramenta; baixo/alto: fixo)';
+    if (!MODOS_PENSAMENTO.includes(a[0])) return 'Uso: gemini-code config set-pensamento auto|economico|baixo|alto   (auto: na medida do pedido: um simples pensa pouco, o resto fica com o modelo — o padrão; economico: pensa no 1º passo de cada pedido e pouco nos passos de ferramenta; baixo/alto: fixo)';
     saveConfig({ pensamento: a[0] });
     return {
-      auto: 'Pensamento: o modelo decide (esforço máximo).',
+      auto: 'Pensamento: na medida do pedido (uma pergunta simples pensa pouco e responde logo; no resto, o modelo decide).',
       economico: 'Pensamento econômico: pensa à vontade no começo de cada pedido e pouco nos passos de ferramenta (bem menos crédito).',
       baixo: 'Pensamento baixo em tudo: o mais barato (respostas mais rasas em tarefa difícil).',
       alto: 'Pensamento alto em tudo: o mais caro.',
@@ -204,12 +204,25 @@ function aplicar(sub, args, saveConfig) {
     saveConfig({ filtroPalavroes: a[0] === 'filtrar' });
     return a[0] === 'filtrar' ? 'Palavrões filtrados no que aparece (terminal e site).' : 'Palavrões não são mais filtrados no que aparece (as regras de respeito continuam valendo).';
   }
-  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): todo pedido do chat fica mais claro antes de ir para a IA
+  // v0.103.0: o tamanho da resposta (src/site/publico/resposta-nucleo.js)
+  if (sub === 'set-resposta') {
+    const T = Object.assign(Object.create(null), { curta: 'curta', normal: 'normal', medida: 'normal', completa: 'completa', longa: 'completa' });
+    const t = T[String(a[0] || '').toLowerCase()];
+    if (!t) return 'Uso: gemini-code config set-resposta curta|normal|completa   (normal: a resposta primeiro e depois o que ajuda, no tamanho do pedido — o padrão)';
+    saveConfig({ tamanhoResposta: t });
+    return {
+      curta: 'Tamanho da resposta: curta. Só o essencial, em poucas frases.',
+      normal: 'Tamanho da resposta: na medida. A resposta primeiro; depois o porquê, os números, o exemplo e os passos que ajudam.',
+      completa: 'Tamanho da resposta: completa. Vai fundo: exemplos, comparação, erros comuns e cuidados.',
+    }[t];
+  }
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): o pedido de criar algo fica mais claro antes de ir para a IA
+  // (v0.103.0: as perguntas vão direto, sem esperar outro pedido)
   if (sub === 'set-melhorar') {
-    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-melhorar on|off   (on: todo pedido do chat e do site fica mais claro antes de ir para a IA — o padrão)';
+    if (!['on', 'off'].includes(a[0])) return 'Uso: gemini-code config set-melhorar on|off   (on: quando você pede para criar algo, o pedido fica mais claro antes de ir para a IA — o padrão)';
     saveConfig({ melhorarPedido: a[0] === 'on' });
     return a[0] === 'on'
-      ? 'Melhorar o pedido: ligado. Antes de ir para a IA, cada pedido fica mais claro e completo (a IA recebe o seu original junto, e ele sempre vale).'
+      ? 'Melhorar o pedido: ligado. Quando você pede para criar algo (um site, um texto, um programa), o pedido fica mais claro e completo antes de ir para a IA (o seu original vai junto e sempre vale). As perguntas vão direto, sem espera.'
       : 'Melhorar o pedido: desligado. Os pedidos vão como você escreveu.';
   }
   // v0.84.0: o modo contínuo (src/gemini.js): quando o Gemini recusa por cota, sem capacidade ou um modelo que sumiu,

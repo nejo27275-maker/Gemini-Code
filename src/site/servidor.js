@@ -130,6 +130,11 @@ const ARQUIVOS = Object.freeze({
   '/bichinho-nucleo.js': ['bichinho-nucleo.js', JS],
   // o desenho do Tuim (cores, efeitos e animações): a página do bichinho e as figurinhas do chat e do modo voz
   '/tuim.css': ['tuim.css', CSS],
+  // v0.103.0: o que a IA escreve (o Markdown, as contas e a aparência deles), em toda página que mostra uma resposta
+  '/markdown-nucleo.js': ['markdown-nucleo.js', JS],
+  '/formula-nucleo.js': ['formula-nucleo.js', JS],
+  '/resposta-nucleo.js': ['resposta-nucleo.js', JS], // v0.103.0: o que cada pedido precisa e a fala aos pedaços
+  '/escrita.css': ['escrita.css', CSS],
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA)
   '/dia': ['dia.html', HTML],
   '/dia.js': ['dia.js', JS],
@@ -171,7 +176,9 @@ const { MARCA_XADREZ, MAX_LANCES_XADREZ, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUD
 const MARCA_AUTOMACAO = '\n\n[automação aberta na página:';
 // v0.75.0: a nota para a IA quando a pessoa guardou no cofre uma chave que tinha colado (só os nomes; nunca aparece)
 const MARCA_COFRE = '\n\n[cofre de segredos:';
-const MAX_TEXTO = 16000; // v0.49.0: cabe colar um trecho de código no chat (16 mil caracteres ainda cabem no corpo de 64 KB)
+// v0.49.0: cabe colar um trecho de código no chat. v0.103.0: e um arquivo ou um capítulo inteiro (eram 16 mil letras, e o
+// campo cortava o resto sem avisar); o corpo da conversa já aceitava até 6 MB
+const MAX_TEXTO = 100000;
 const PRAZO_PERGUNTA_MS = 120000;
 // v0.76.0: a IA pede uma chave (pedir_segredo): a pessoa pode precisar ir buscar a chave (no MongoDB Atlas, no painel
 // da API), então o prazo é maior que o de uma confirmação
@@ -642,7 +649,8 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
   // v0.87.0: `instrucaoExtra` — a instrução do modo de estudo (o tutor), somada ao prompt do sistema desta pergunta
   // (com um aliado, depois da instrução dele, como o modo plano: src/personalAgents.js prepararTurno); v0.99.0: também
   // a do bichinho companheiro
-  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '' }) => {
+  // v0.103.0: `nivel` — o que o pedido precisa (resposta-nucleo.js: um simples pensa pouco); `voz` — vai ser ouvida
+  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '', nivel = '', voz = false }) => {
     let modelName;
     let cfg = {};
     try { cfg = loadConfig(); modelName = modeloDoSite(cfg); } catch { /* config ilegível: o roteador decide */ }
@@ -651,7 +659,7 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
     const onTextVisto = ultra && typeof onText === 'function' ? (t) => { emitiu = true; onText(t); } : onText;
     // v0.84.0: o aviso do modo contínuo (o Gemini trocou de modelo e continuou) aparece como alerta na conversa
     const onAviso = (t) => { if (typeof onAlerta === 'function') onAlerta(t); };
-    const comuns = { onText: onTextVisto, onFerramenta, onAviso, signal, imagens, ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}), ...(ultra ? { modoPensamento: 'alto' } : {}) };
+    const comuns = { onText: onTextVisto, onFerramenta, onAviso, signal, imagens, ...(ateTerminar ? { ateTerminar: true, onContinuar } : {}), ...(ultra ? { modoPensamento: 'alto' } : {}), ...(nivel ? { nivel } : {}), ...(voz ? { voz: true } : {}) };
     const extra = typeof instrucaoExtra === 'string' ? instrucaoExtra.trim() : '';
     const pa = aliado ? require('../personalAgents') : null;
     const turno = aliado ? pa.prepararTurno(aliado.store, aliado.agente, texto, extra ? { restricao: { extraSystemInstruction: extra } } : {}) : null;
@@ -735,6 +743,7 @@ function criarServidorSite({
   testarTudo = (opcoes, deps) => require('../testeReal').testarTudo(opcoes, deps),
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js) e se ele começa ligado (config melhorarPedido)
   melhorarPedido = (texto, o) => require('../melhorarPedido').melhorar(texto, o),
+  corrigir = (texto, opcoes) => require('../melhorarPedido').corrigir(texto, opcoes), // v0.103.0: "Corrigir a escrita"
   melhorarPadrao = () => { try { return require('../melhorarPedido').ligado(require('../config').loadConfig()); } catch { return true; } },
   sugestoes = null,
   aliados = null,
@@ -1112,6 +1121,7 @@ function criarServidorSite({
     }
     if (caminho === '/api/aliado') return trocarAliado(res, corpo);
     if (caminho === '/api/ouvir') return ouvirPeloAparelho(res);
+    if (caminho === '/api/corrigir') return corrigirEscrita(res, corpo);
     if (caminho.startsWith('/api/design/')) return rotaDesign(res, caminho.slice('/api/design/'.length), corpo);
     if (caminho.startsWith('/api/biblia/')) return rotaBiblia(res, caminho.slice('/api/biblia/'.length), corpo);
     if (caminho.startsWith('/api/automacoes/')) return rotaAutomacoes(res, caminho.slice('/api/automacoes/'.length), corpo);
@@ -2212,6 +2222,22 @@ function criarServidorSite({
     };
   }
 
+  // v0.103.0: "Corrigir a escrita" (o botão da caixa de mensagem): um pedido curto ao modelo rápido, um por vez, também
+  // enquanto a IA responde. Nada é guardado nem vai para a conversa; o que a IA devolve é conferido em lerCorrigido.
+  let corrigindo = false;
+  async function corrigirEscrita(res, corpo) {
+    const texto = typeof corpo.texto === 'string' ? semControlesInvisiveis(corpo.texto) : '';
+    const problema = require('./publico/melhorar-nucleo').problemaParaCorrigir(texto);
+    if (problema) return json(res, 400, { erro: problema });
+    if (require('./publico/segredos-nucleo').acharSegredos(texto).length) return json(res, 400, { erro: 'tem uma chave ou senha no texto: tire antes de corrigir (ela iria para a IA)' });
+    if (corrigindo) return json(res, 409, { erro: 'ainda estou corrigindo o texto anterior' });
+    corrigindo = true;
+    const ctrl = new AbortController();
+    const saiu = () => { if (!res.writableEnded) ctrl.abort(); };
+    res.on('close', saiu);
+    try { return json(res, 200, await corrigir(texto, { signal: ctrl.signal })); } finally { corrigindo = false; res.off('close', saiu); }
+  }
+
   async function conversa(res, corpo) {
     let escrito = typeof corpo.texto === 'string' ? semControlesInvisiveis(corpo.texto).trim() : '';
     // v0.51.0: anexos = ids de arquivos que a página enviou antes (/api/enviar)
@@ -2355,7 +2381,11 @@ function criarServidorSite({
     // v0.74.0: com o "Melhorar o pedido", o melhorado entra depois do que a pessoa escreveu (e antes dos contextos)
     const textoSemMelhora = pessoa + contextos;
     let texto = textoSemMelhora;
-    const melhorarAgora = corpo.melhorar === true && Boolean(escrito);
+    // v0.103.0: melhorar antes faz a pessoa esperar outro pedido: só quando ela pede para criar algo; nas perguntas, a
+    // própria IA que responde entende o pedido (resposta-nucleo.js)
+    const R = require('./publico/resposta-nucleo');
+    const melhorarAgora = corpo.melhorar === true && R.valeMelhorarAntes(escrito);
+    const nivel = R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || bibliaCtx || automacaoCtx || treinoCtx || musicaCtx || estudoCtx) }).nivel;
     // no máximo ~15 MB de fotos por mensagem para o modelo (o pedido tem limite); as outras ele recebe só pelo caminho
     const { lerImagem, MAX_BYTES } = require('../imagens');
     const imagens = [];
@@ -2556,6 +2586,8 @@ function criarServidorSite({
         imagens,
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
+        nivel,
+        ...(corpo.voz === true ? { voz: true } : {}),
         ...(estudoCtx || bichinhoCtx || figurinhas ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS].filter(Boolean).join('\n\n') } : {}),
       });
       if (r && Array.isArray(r.historico)) {

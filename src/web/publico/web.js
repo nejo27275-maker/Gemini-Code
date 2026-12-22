@@ -55,6 +55,7 @@
     for (const r of document.querySelectorAll('input[name="seguranca"]')) r.checked = r.value === a.seguranca;
     $('filtro').checked = a.filtro;
     $('site-ultra').checked = a.siteUltra;
+    for (const r of document.querySelectorAll('input[name="tamanho"]')) r.checked = r.value === a.tamanho;
     $('melhorar').checked = a.melhorar;
     $('continuo').checked = a.continuo;
   }
@@ -385,6 +386,7 @@
   // ---------------------------------------------------------------------------
   for (const r of document.querySelectorAll('input[name="seguranca"]')) r.addEventListener('change', () => { if (r.checked) { mudarAjustes({ seguranca: r.value }); status('Segurança da conversa: ' + (r.value === 'familia' ? 'família.' : 'padrão.')); } });
   $('filtro').addEventListener('change', () => { mudarAjustes({ filtro: $('filtro').checked }); });
+  for (const r of document.querySelectorAll('input[name="tamanho"]')) r.addEventListener('change', () => { if (r.checked) { mudarAjustes({ tamanho: r.value }); status(`Tamanho da resposta: ${r.value === 'normal' ? 'na medida' : r.value}.`); } });
   $('melhorar').addEventListener('change', () => { const sim = $('melhorar').checked; mudarAjustes({ melhorar: sim }); status(sim ? 'Melhorar o pedido: ligado.' : 'Melhorar o pedido: desligado.'); });
   $('continuo').addEventListener('change', () => { const sim = $('continuo').checked; mudarAjustes({ continuo: sim }); status(sim ? 'Modo contínuo: ligado.' : 'Modo contínuo: desligado.'); });
   $('modelo-normal').addEventListener('change', () => { mudarAjustes({ modeloNormal: $('modelo-normal').value }); });

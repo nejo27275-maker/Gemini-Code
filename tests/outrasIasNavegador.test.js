@@ -145,7 +145,7 @@ test('o chat no navegador: a caixa "IA" no topo troca quem responde, nunca duran
   let segurar = false;
   let soltar = null;
   const conversar = async (texto, o) => {
-    if (segurar) await new Promise((r) => { soltar = r; });
+    if (segurar) { o.onText('Começando a resposta, um momento'); await new Promise((r) => { soltar = r; }); }
     return { texto: 'ok', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] };
   };
   // um aliado com modelo próprio ("revisor") e um sem ("simples")
@@ -190,7 +190,8 @@ test('o chat no navegador: a caixa "IA" no topo troca quem responde, nunca duran
   await js(nav, 'document.getElementById("texto").value = "oi"; document.getElementById("form").requestSubmit()');
   for (let i = 0; i < 100 && !soltar; i++) await new Promise((r) => setTimeout(r, 30));
   assert.ok(soltar, 'a resposta começou');
-  await esperar(nav, 'document.getElementById("sel-ia").disabled === true');
+  // o texto já chegou: o "Pensando…" do começo não escreve por cima do aviso da troca
+  await esperar(nav, 'document.getElementById("sel-ia").disabled === true && /Começando a resposta/.test(document.querySelector(".msg-agente .conteudo").textContent)');
   await escolher('gpt');
   assert.equal(await status(), 'Espere a resposta terminar para trocar de IA.');
   assert.equal(await js(nav, 'document.getElementById("sel-ia").value'), 'claude');

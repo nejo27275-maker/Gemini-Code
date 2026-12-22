@@ -11,9 +11,10 @@
  *   - o criador de site: as regras e o HTML tirado da resposta. */
 (function (raiz, fabrica) {
   // v0.83.0: os erros do Gemini vêm do núcleo comum (o mesmo do site e do terminal)
-  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'));
-  else raiz.GeminiWeb = fabrica(raiz.GeminiErros);
-})(typeof self !== 'undefined' ? self : this, function (E) {
+  // v0.103.0: e quanto a IA pensa em cada pedido, do núcleo da resposta
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'), require('../../site/publico/resposta-nucleo.js'));
+  else raiz.GeminiWeb = fabrica(raiz.GeminiErros, raiz.GeminiResposta);
+})(typeof self !== 'undefined' ? self : this, function (E, R) {
   'use strict';
 
   const API = 'https://generativelanguage.googleapis.com/v1beta';
@@ -66,9 +67,12 @@
   }
 
   const versaoDoModelo = (modelo) => { const m = /^gemini-(\d+(?:\.\d+)?)/.exec(String(modelo || '')); return m ? Number(m[1]) : 0; };
-  /** O pensamento: no normal, o modelo decide (nada); no ultra, o máximo (Gemini 3+: nível alto; 2.5: o orçamento grande). */
-  function pensamentoPara(modelo, ultra) {
-    if (!ultra) return null;
+  /**
+   * O pensamento: no ultra, o máximo (Gemini 3+: nível alto; 2.5: o orçamento grande). No normal, na medida do pedido
+   * (`nivel`, v0.103.0: resposta-nucleo.js): um pedido simples pensa pouco, o difícil fica com o modelo. Sem o nível, nada.
+   */
+  function pensamentoPara(modelo, ultra, nivel = '') {
+    if (!ultra) return R.pensamento(modelo, nivel);
     const v = versaoDoModelo(modelo);
     if (v >= 3) return { thinkingLevel: 'high' };
     if (v >= 2.5) return { thinkingBudget: /-pro/.test(modelo) ? 32768 : 24576 };
@@ -724,11 +728,11 @@
    * `audios` (o mesmo, de áudio): os áudios da conversa que vão como som; `videos` (Map id -> { quadros: [{ t,
    * mimeType, data }], som: { mimeType, data } | null }): os vídeos que vão em quadros e som.
    */
-  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null } = {}) {
+  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, nivel = '', semPensar = false } = {}) {
     // v0.96.0: as ferramentas da IA (só o criar_imagem do chat); nunca junto do esquema JSON (o design)
     const declaradas = Array.isArray(ferramentas) && ferramentas.length && !esquema ? ferramentas : null;
     const gen = {};
-    const p = pensamentoPara(modelo, ultra);
+    const p = semPensar ? null : pensamentoPara(modelo, ultra, nivel);
     if (p) gen.thinkingConfig = p;
     if (ultra) {
       const lim = Number(limites && Object.prototype.hasOwnProperty.call(limites, modelo) ? limites[modelo] : 0) || 0;

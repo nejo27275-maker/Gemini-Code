@@ -331,6 +331,44 @@ svg { display: block; }
 /* no celular estreito, a caixa ganha espaço para o texto (os botões continuam com 36 px) */
 @media (max-width: 360px) { .caixa { gap: 4px; padding-left: 12px; } }
 
+/* ---- v0.103.0: escrever — "Corrigir a escrita", a fila do que vai em seguida e o aviso de tamanho ---- */
+.anexar.corrigir { margin-left: -4px; }
+.anexar.corrigir[aria-busy="true"] { color: var(--acento); animation: corrigindo 1s ease-in-out infinite; }
+@keyframes corrigindo { 50% { opacity: 0.35; } }
+.escrita-faixa {
+  max-width: var(--largura); margin: 0 auto 8px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
+  border-radius: 14px; font-size: 13px; background: var(--superficie); border: 1px solid var(--borda); color: var(--texto); box-shadow: var(--sombra);
+}
+.escrita-faixa[hidden], .fila[hidden], .conta-letras[hidden], .depois[hidden] { display: none; }
+.escrita-texto { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; line-height: 1.6; }
+.escrita-troca { white-space: nowrap; }
+.escrita-troca:not(:last-child)::after { content: " ·"; color: var(--texto-2); }
+.escrita-troca del { color: var(--texto-2); }
+.escrita-troca ins { text-decoration: none; font-weight: 600; color: var(--acento); }
+.escrita-botao, .fila-botao {
+  flex: 0 0 auto; min-height: 28px; border: 1px solid var(--borda); background: var(--superficie-2); color: var(--texto);
+  border-radius: 999px; padding: 3px 10px; font-size: 13px;
+}
+.escrita-botao:hover, .fila-botao:hover { border-color: var(--acento); }
+.escrita-fechar { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; border: 0; background: transparent; color: var(--texto-2); font-size: 18px; line-height: 1; }
+.escrita-fechar:hover { background: var(--superficie-2); color: var(--texto); }
+.fila { list-style: none; max-width: var(--largura); margin: 0 auto 8px; padding: 0; display: grid; gap: 6px; }
+.fila li {
+  display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border-radius: 14px; font-size: 13px;
+  background: var(--voce); color: var(--voce-texto);
+}
+.fila-texto { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fila-botao { background: var(--superficie); color: var(--texto); }
+.fila .escrita-fechar { color: inherit; }
+.depois {
+  flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--acento); display: grid; place-items: center;
+  background: var(--superficie); color: var(--acento);
+}
+.depois:hover { background: var(--superficie-2); }
+.depois svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.conta-letras { max-width: var(--largura); margin: 6px auto 0; padding: 0 8px; font-size: 13px; text-align: right; color: var(--texto-2); }
+.conta-letras[data-passou="true"] { color: var(--erro-texto); font-weight: 600; }
+
 /* v0.74.0: a conversa encerrada (a IA foi ofendida): o aviso e o botão da conversa nova */
 .msg-encerrada {
   list-style: none; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
@@ -461,7 +499,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
   flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center;
   background: transparent; color: var(--texto-2);
 }
-.mic-chat[hidden] { display: none; }
+.mic-chat[hidden], .mic-chat[data-sem-lugar="true"] { display: none; }
 .mic-chat:hover:not(:disabled) { background: var(--superficie-2); color: var(--texto); }
 .mic-chat:disabled { opacity: 0.4; cursor: default; }
 .mic-chat svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -523,7 +561,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
   .caixa .anexar { margin-left: 0; }
   .caixa textarea { flex: 1 1 calc(100% - 96px); padding: 7px 4px 7px 8px; }
 }
-@media (prefers-reduced-motion: reduce) { .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"], .anexar.corrigir[aria-busy="true"] { animation: none; } }
 
 /* ---- v0.55.0: o botão para abrir um app (WhatsApp, discador, SMS, e-mail) ---- */
 .cartao-abrir {

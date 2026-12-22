@@ -57,7 +57,9 @@ test('juntar e separar: a IA recebe os dois; a tela mostra o original; o pedido 
   assert.equal(corpo.contents[0].parts[0].text, '⟦tenta fechar a marca⟧');
   assert.match(corpo.systemInstruction.parts[0].text, /NÃO responda o pedido/);
   assert.match(corpo.systemInstruction.parts[0].text, /ofensivo, perigoso ou ilegal, devolva-o exatamente como veio/);
-  assert.deepEqual(corpo.generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  // v0.103.0: reescrever um pedido não precisa de raciocínio: o Flash 3 ou mais novo pensa o mínimo (o Pro não tem "minimal")
+  assert.deepEqual(corpo.generationConfig, { thinkingConfig: { thinkingLevel: 'minimal' } });
+  assert.deepEqual(M.montarCorpo({ texto: 'x', modelo: 'gemini-3.6-pro' }).generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
   assert.deepEqual(corpo.safetySettings, Seg.configDeSeguranca('padrao'));
   assert.deepEqual(M.montarCorpo({ texto: 'x', modelo: 'gemini-2.5-flash' }).generationConfig, { thinkingConfig: { thinkingBudget: 0 } });
   assert.deepEqual(M.montarCorpo({ texto: 'x', modelo: 'gemini-2.5-pro' }).generationConfig, { thinkingConfig: { thinkingBudget: 128 } });
@@ -210,11 +212,19 @@ test('site: o pedido melhorado vai junto (o original na fala, o melhorado à par
   assert.equal(melhoras.length, 1);
   assert.equal(recebidos[1], 'faz outro site da padaria');
   // a falha: vai como escreveu, e a página sabe por quê; sem o Gemini, nem avisa
-  r = await api('/api/conversa', { texto: 'isso vai dar falha', melhorar: true });
+  r = await api('/api/conversa', { texto: 'crie um site que vai dar falha', melhorar: true });
   assert.deepEqual(r.eventos.find((e) => e.tipo === 'melhorado'), { tipo: 'melhorado', texto: '', motivo: 'sem conexão com o Gemini' });
-  assert.equal(recebidos[2], 'isso vai dar falha');
-  r = await api('/api/conversa', { texto: 'aqui sem gemini nenhum', melhorar: true });
+  assert.equal(recebidos[2], 'crie um site que vai dar falha');
+  r = await api('/api/conversa', { texto: 'crie um site sem gemini nenhum', melhorar: true });
   assert.equal(r.eventos.find((e) => e.tipo === 'melhorado'), undefined);
+  // v0.103.0: só um pedido de criar passa antes pela outra IA; uma pergunta vai direto (era um pedido a mais por pergunta)
+  const antes = melhoras.length;
+  for (const texto of ['qual é a capital da França?', 'explique como funciona um motor a combustão', 'oi, tudo bem?']) {
+    r = await api('/api/conversa', { texto, melhorar: true });
+    assert.deepEqual(r.eventos.filter((e) => ['estado', 'melhorado'].includes(e.tipo)).map((e) => e.estado || 'melhorado'), ['pensando'], texto);
+    assert.equal(recebidos.at(-1), texto);
+  }
+  assert.equal(melhoras.length, antes, 'o melhorador não foi chamado');
   // a exportação em Markdown leva o melhorado como nota
   const C = require('../src/conversas');
   const md = C.paraMarkdown({ titulo: 'x', criadaEm: Date.now() }, [{ quem: 'voce', texto: 'faz um site', melhorado: 'Crie um site.\nCom cardápio.' }]);

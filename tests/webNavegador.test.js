@@ -237,7 +237,8 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.equal(ps[2].corpo.contents[1].parts[0].text, 'Claro! Aqui vai a lista:\n\n- um item');
   assert.deepEqual(ps[0].corpo.safetySettings, Seg.configDeSeguranca('padrao'));
   assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(Seg.REGRAS), 'as regras de conduta vão junto');
-  assert.equal(ps[0].corpo.generationConfig, undefined, 'no normal, o modelo decide quanto pensa');
+  // v0.103.0: um pedido simples pensa pouco (a primeira palavra chega antes); nos outros, o modelo decide
+  assert.deepEqual(ps[0].corpo.generationConfig, { thinkingConfig: { thinkingLevel: 'low' } }, 'um pedido simples pensa pouco');
   // a conversa ficou guardada na lista do lado
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   // v0.99.0: as figurinhas do Tuim — a instrução vai junto e a marca vira desenho (um id inventado fica escrito)
@@ -422,18 +423,25 @@ test('Gemini Code Web no navegador: o pedido melhorado vai junto, a conversa enc
 
   // 1) melhorar o pedido: a fala mostra o original; o melhorado fica embaixo (fechado); a IA recebe os dois
   const MELHORADO = 'Explique em 3 passos curtos como fazer café coado, com as medidas de pó e água.';
+  // (v0.103.0: só um pedido de criar passa antes pelo melhorador; a pergunta vai direto, com um pedido só)
   await js(nav, `window.__melhoras.push({ texto: ${JSON.stringify(MELHORADO)} })`);
   await fila(nav, { sse: ['Passo 1: ferva a água.'] });
-  await enviar(nav, 'como faz café coado');
-  assert.equal(await js(nav, 'document.querySelector(".msg-voce .balao").textContent'), 'como faz café coado');
+  await enviar(nav, 'escreve um guia de café coado');
+  assert.equal(await js(nav, 'document.querySelector(".msg-voce .balao").textContent'), 'escreve um guia de café coado');
   assert.equal(await js(nav, 'document.querySelector(".msg-voce details.melhorado p").textContent'), MELHORADO);
   assert.equal(await js(nav, 'document.querySelector("details.melhorado").open'), false, 'fechado: a conversa fica limpa');
   const ps = await pedidos(nav);
   const melhora = ps.find((p) => p.url.includes(':generateContent'));
   assert.ok(melhora && melhora.chave === CHAVE && !melhora.url.includes(CHAVE));
   assert.match(melhora.corpo.systemInstruction.parts[0].text, /NÃO responda o pedido/);
-  assert.equal(melhora.corpo.contents[0].parts[0].text, '⟦como faz café coado⟧');
-  assert.equal((await streams(nav)).at(-1).corpo.contents.at(-1).parts[0].text, Mel.juntar('como faz café coado', MELHORADO), 'a IA recebe o original e o melhorado');
+  assert.equal(melhora.corpo.contents[0].parts[0].text, '⟦escreve um guia de café coado⟧');
+  assert.equal((await streams(nav)).at(-1).corpo.contents.at(-1).parts[0].text, Mel.juntar('escreve um guia de café coado', MELHORADO), 'a IA recebe o original e o melhorado');
+  const antesDaPergunta = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Coado: o filtro segura o pó.'] });
+  await enviar(nav, 'como faz café coado?');
+  const daPergunta = (await pedidos(nav)).slice(antesDaPergunta);
+  assert.equal(daPergunta.length, 1, 'uma pergunta é um pedido só');
+  assert.equal(daPergunta[0].corpo.contents.at(-1).parts[0].text, 'como faz café coado?');
 
   // 2) a IA encerra a conversa (a marca vem partida em dois pedaços): a marca não aparece; a caixa trava
   await fila(nav, { sse: ['Entendo, mas não vou continuar assim. Vou encerrar esta conversa por aqui. [ENCER', 'RAR CONVERSA]'] });

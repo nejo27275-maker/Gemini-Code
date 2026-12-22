@@ -10,6 +10,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/tuim.css">
 <link rel="stylesheet" href="/chat.css">
 </head>
@@ -26,7 +27,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <input id="busca-conversas" class="busca-conversas" type="search" placeholder="Buscar conversas" aria-label="Buscar nas conversas" maxlength="100" autocomplete="off">
+    <input id="busca-conversas" class="busca-conversas" type="search" placeholder="Buscar conversas" aria-label="Buscar nas conversas" maxlength="100" spellcheck="true" autocorrect="on">
     <nav id="lista-conversas" class="lista-conversas" aria-label="Conversas guardadas"></nav>
     <p id="conversas-vazio" class="conversas-vazio" hidden>As conversas ficam guardadas aqui.</p>
     <div class="lateral-rodape">
@@ -93,10 +94,10 @@
   </aside>
   <div id="fundo-lateral" class="fundo-lateral" hidden></div>
   <dialog id="dlg-conversa" class="dlg-conversa" aria-labelledby="dlg-conversa-titulo">
-    <form method="dialog">
+    <form method="dialog" autocomplete="off">
       <h2 id="dlg-conversa-titulo">Conversa</h2>
       <label class="campo-nome">Nome
-        <input id="conversa-nome" type="text" maxlength="80" autocomplete="off">
+        <input id="conversa-nome" type="text" maxlength="80" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       </label>
       <div class="acoes-conversa">
         <button class="botao-sec" value="renomear" type="submit">Salvar o nome</button>
@@ -123,14 +124,14 @@
   </dialog>
   <!-- v0.87.0: o modo de estudo (o botão com o chapéu, na caixa de mensagem): o nível e a matéria -->
   <dialog id="dlg-estudo" class="dlg-conversa" aria-labelledby="dlg-estudo-titulo">
-    <form method="dialog">
+    <form method="dialog" autocomplete="off">
       <h2 id="dlg-estudo-titulo">Modo de estudo</h2>
       <p class="dlg-dica">A IA vira um tutor: explica passo a passo no seu nível, pergunta para ver se você entendeu e não entrega a resposta de cara. Ela também faz cartões de revisão e quizzes.</p>
       <label class="campo-nome">Nível
         <select id="estudo-nivel"></select>
       </label>
       <label class="campo-nome">Matéria (se quiser)
-        <input id="estudo-materia" type="text" maxlength="120" autocomplete="off" placeholder="ex.: Física, Inglês, Concurso do INSS">
+        <input id="estudo-materia" type="text" maxlength="120" placeholder="ex.: Física, Inglês, Concurso do INSS" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       </label>
       <div class="acoes-conversa">
         <button class="botao botao-primario" value="ligar" type="submit">Ligar o modo de estudo</button>
@@ -140,11 +141,11 @@
   </dialog>
   <!-- v0.89.0: o Conselho (o botão com as pessoas, na caixa de mensagem): cinco conselheiros dizem se a ideia é boa -->
   <dialog id="dlg-conselho" class="dlg-conversa dlg-conselho" aria-labelledby="dlg-conselho-titulo" aria-describedby="dlg-conselho-dica">
-    <form id="form-conselho" method="dialog">
+    <form id="form-conselho" method="dialog" autocomplete="off">
       <h2 id="dlg-conselho-titulo">Conselho: a ideia é boa de verdade?</h2>
       <p id="dlg-conselho-dica" class="dlg-dica">Cinco conselheiros avaliam a sua ideia, cada um por um lado (quem usaria, quem faz, o dinheiro, os riscos e o cético) e sem ver o que os outros disseram. Depois o relator junta tudo numa nota e num veredito honesto, com o teste mais barato para conferir antes de gastar.</p>
       <label class="campo-nome">A sua ideia
-        <textarea id="conselho-ideia" rows="5" maxlength="3000" autocomplete="off" placeholder="O que é, para quem e como funciona. Ex.: vender marmitas fit para quem trabalha no centro, com entrega de bicicleta."></textarea>
+        <textarea id="conselho-ideia" rows="5" maxlength="3000" placeholder="O que é, para quem e como funciona. Ex.: vender marmitas fit para quem trabalha no centro, com entrega de bicicleta." spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       </label>
       <!-- v0.90.0: "Avaliar de novo com as mudanças": as perguntas do veredito, cada uma com a sua resposta (opcional) -->
       <fieldset id="conselho-perguntas" class="conselho-perguntas" hidden>
@@ -154,10 +155,10 @@
         <select id="conselho-objetivo"></select>
       </label>
       <label class="campo-nome">O que você já tem (se quiser)
-        <input id="conselho-recursos" type="text" maxlength="300" autocomplete="off" placeholder="ex.: R$ 2 mil, um notebook, 10 horas por semana">
+        <input id="conselho-recursos" type="text" maxlength="300" placeholder="ex.: R$ 2 mil, um notebook, 10 horas por semana" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       </label>
       <label class="campo-nome">Para quem é (se quiser)
-        <input id="conselho-publico" type="text" maxlength="200" autocomplete="off" placeholder="ex.: mães que trabalham fora, no meu bairro">
+        <input id="conselho-publico" type="text" maxlength="200" placeholder="ex.: mães que trabalham fora, no meu bairro" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       </label>
       <p id="conselho-erro" class="conselho-erro" role="alert" hidden></p>
       <div class="acoes-conversa">
@@ -254,6 +255,8 @@
       <button id="btn-estudo-mudar" class="estudo-faixa-botao" type="button" aria-label="Mudar o nível e a matéria do modo de estudo">Mudar</button>
       <button id="btn-estudo-desligar" class="estudo-faixa-botao" type="button" aria-label="Desligar o modo de estudo">Desligar</button>
     </div>
+    <div id="escrita-faixa" class="escrita-faixa" hidden></div>
+    <ol id="fila" class="fila" aria-label="Mensagens que vão quando a resposta terminar" hidden></ol>
     <form id="form" class="caixa" autocomplete="off">
       <input id="arquivo" type="file" accept="image/*,video/*,audio/*" multiple hidden>
       <button id="btn-anexar" class="anexar" type="button" aria-label="Mandar foto, vídeo ou áudio" title="Mandar foto, vídeo ou áudio (ou arraste para a conversa)">
@@ -261,6 +264,9 @@
       </button>
       <button id="btn-melhorar" class="anexar melhorar" type="button" aria-pressed="true" aria-label="Melhorar o pedido" title="Melhorar o pedido: antes de ir para a IA, o seu pedido fica mais claro e completo (o seu original vai junto e sempre vale)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5"/></svg>
+      </button>
+      <button id="btn-corrigir" class="anexar corrigir" type="button" aria-label="Corrigir a escrita" title="Corrigir a escrita: acentos, vírgulas e ortografia do que está na caixa, sem mudar o que você disse (dá para desfazer)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 7.5 4.5 12 15M4.6 11.5h5.8"/><path d="m12.5 17 3 3 5.5-6.5"/></svg>
       </button>
       <button id="btn-estudo" class="anexar estudo" type="button" aria-pressed="false" aria-label="Modo de estudo" title="Modo de estudo: a IA vira um tutor que explica passo a passo, no seu nível, e confere se você entendeu">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.5v4.5c3 2.4 9 2.4 12 0v-4.5"/><path d="M22 9.5v5"/></svg>
@@ -271,21 +277,28 @@
       <button id="btn-figurinhas" class="anexar figurinhas" type="button" aria-haspopup="dialog" aria-label="Figurinhas" title="Figurinhas: desenhos do Tuim para pôr na sua mensagem (a IA também manda uma de vez em quando)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H8A4.5 4.5 0 0 0 3.5 8v8A4.5 4.5 0 0 0 8 20.5h4l8.5-8.5V8a4.5 4.5 0 0 0-4.5-4.5z"/><path d="M12 20.4V16a4 4 0 0 1 4-4h4.4"/><path d="M8.6 9.5v.8M13.4 9.5v.8"/><path d="M8.4 14a3.4 3.4 0 0 0 4.8.3"/></svg>
       </button>
-      <textarea id="texto" rows="1" maxlength="16000" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" enterkeyhint="send"></textarea>
+      <textarea id="texto" rows="1" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" aria-describedby="conta-letras" enterkeyhint="send" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       <button id="btn-mic" class="mic-chat" type="button" aria-pressed="false" aria-label="Falar a mensagem" title="Falar: dite a mensagem; quando você parar, ela vai, e a resposta vem falada" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+      </button>
+      <button id="btn-depois" class="depois" type="button" aria-label="Mandar quando a resposta terminar" title="Mandar quando a resposta terminar (Enter)" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
       </button>
       <button id="btn-enviar" class="enviar" type="submit" aria-label="Enviar">
         <svg class="icone-enviar" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
         <svg class="icone-parar" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
       </button>
     </form>
+    <p id="conta-letras" class="conta-letras" hidden></p>
     <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto para mandar</p>
     <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto, um áudio ou um vídeo para mandar</p>
   </footer>
   </div>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
+<script src="/resposta-nucleo.js"></script>
 <script src="/segredos-nucleo.js"></script>
 <script src="/estudo-nucleo.js"></script>
 <script src="/conselho-nucleo.js"></script>

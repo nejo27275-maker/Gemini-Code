@@ -98,7 +98,7 @@
         <label class="campo"><span>Valor (a string de conexão do MongoDB, a chave de uma API, a senha do banco)</span><input id="cofre-valor" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="16384"></label>
         <p id="cofre-dica" class="valor-dica" aria-live="polite" hidden></p>
         <label class="campo"><span>Nome (o da variável que o código lê, como MONGODB_URI)</span><input id="cofre-nome" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="64" placeholder="MONGODB_URI"></label>
-        <label class="campo"><span>Para que é (opcional)</span><input id="cofre-descricao" type="text" autocomplete="off" maxlength="200" placeholder="o banco da loja"></label>
+        <label class="campo"><span>Para que é (opcional)</span><input id="cofre-descricao" type="text" maxlength="200" placeholder="o banco da loja" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
         <button id="cofre-salvar" class="botao primario" type="submit">Guardar no cofre</button>
       </form>
       <p id="cofre-msg" class="status" role="status" aria-live="polite"></p>

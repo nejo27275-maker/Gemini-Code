@@ -446,39 +446,32 @@
     desligarMicrofone();
   }
 
-  let vozEscolhida = null;
-  function escolherVoz() {
-    if (!('speechSynthesis' in window)) return null;
-    const vozes = window.speechSynthesis.getVoices();
-    return vozes.find((v) => /pt[-_]BR/i.test(v.lang) && /Google/i.test(v.name))
-      || vozes.find((v) => /pt[-_]BR/i.test(v.lang)) || vozes.find((v) => /^pt/i.test(v.lang)) || null;
-  }
-  if ('speechSynthesis' in window) {
-    vozEscolhida = escolherVoz();
-    window.speechSynthesis.onvoiceschanged = () => { vozEscolhida = escolherVoz(); };
-  }
-
-  // texto para a fala e em pedaços: os mesmos do chat (comum.js, v0.53.0)
-  const { paraFala, frases } = G;
-
-  function falar(texto) {
-    const limpo = paraFala(texto);
-    if (!falarRespostas || !limpo || !('speechSynthesis' in window)) return depoisDeFalar();
-    window.speechSynthesis.cancel();
-    const partes = frases(limpo);
-    estado('falando');
-    partes.forEach((p, i) => {
-      const u = new SpeechSynthesisUtterance(p);
-      u.lang = 'pt-BR';
-      if (vozEscolhida) u.voice = vozEscolhida;
-      u.rate = 1.04;
-      u.onstart = () => orbe.bater(0.8);
-      u.onboundary = () => orbe.bater(1);
-      if (i === partes.length - 1) { u.onend = depoisDeFalar; u.onerror = depoisDeFalar; }
-      window.speechSynthesis.speak(u);
+  // a voz, o texto para a fala e os pedaços: os mesmos do chat (comum.js, v0.53.0). v0.103.0: a resposta é dita enquanto
+  // chega, frase a frase (`fala`): a voz começa na primeira frase pronta, sem esperar a resposta inteira
+  const { paraFala } = G;
+  let fala = null;
+  const daEsfera = {
+    aoPedaco: (u) => { u.addEventListener('start', () => orbe.bater(0.8)); u.addEventListener('boundary', () => orbe.bater(1)); },
+    aoTerminar: () => { fala = null; depoisDeFalar(); },
+  };
+  function comecarFala() {
+    if (!falarRespostas) return null;
+    return G.falarAoVivo({
+      ...daEsfera,
+      aoComecar: () => { if (!parando && !perguntaAtual && !segredoAtual) estado('falando'); },
+      aoEsperar: () => { if (estadoAtual === 'falando') estado('pensando'); },
     });
   }
-  function pararFala() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+  function falar(texto) {
+    if (!falarRespostas || !paraFala(texto) || !G.podeFalar()) { depoisDeFalar(); return; }
+    estado('falando');
+    G.falar(texto, daEsfera);
+  }
+  /** Cala o que está sendo dito. Com a resposta ainda chegando, o que vier depois volta a ser falado; `deVez`: não volta. */
+  function pararFala(deVez = false) {
+    if (fala && deVez) { fala.parar(); fala = null; } else if (fala) fala.calar();
+    G.pararFala();
+  }
   function depoisDeFalar() {
     if (estadoAtual === 'falando' || estadoAtual === 'pensando') estado('ocioso');
     if (continuo && !ocupado) setTimeout(() => { if (continuo && !ocupado && estadoAtual === 'ocioso') ouvir(); }, 450);
@@ -487,11 +480,19 @@
   // ---------------------------------------------------------------------------
   // Conversa com o agente (o servidor manda os eventos linha a linha: G.eventos)
   // ---------------------------------------------------------------------------
-  function mostrarResposta(texto) {
+  // v0.49.0: listas, código e negrito formatados (o Markdown monta tudo como texto). v0.103.0: enquanto a resposta chega
+  // (`chegando`), só o fim dela é desenhado de novo, no ritmo da tela
+  let desenhista = null;
+  let quadroDaResposta = 0;
+  function mostrarResposta(texto, chegando = false) {
     elPainel.hidden = !texto && elAlerta.hidden && elMidias.hidden; // sem nada para mostrar, sem a faixa vazia
-    // v0.49.0: listas, código e negrito formatados (o Markdown de comum.js monta tudo como texto)
-    elResposta.replaceChildren(G.montarMarkdown(G.analisarMarkdown(texto), document));
-    elPainel.scrollTop = elPainel.scrollHeight;
+    cancelAnimationFrame(quadroDaResposta);
+    const desenhar = () => {
+      if (!desenhista) { elResposta.replaceChildren(); desenhista = G.criarDesenhista(elResposta, document); }
+      if (chegando) desenhista.atualizar(texto); else { desenhista.terminar(texto); desenhista = null; }
+      elPainel.scrollTop = elPainel.scrollHeight;
+    };
+    if (chegando) quadroDaResposta = requestAnimationFrame(desenhar); else desenhar();
   }
 
   function registrar(quem, texto) {
@@ -524,7 +525,7 @@
     marcar('btn-continuo', false);
     fecharPergunta();
     fecharSegredo();
-    pararFala();
+    pararFala(true);
     estado('pensando', 'Parando…');
     try { await api('/api/parar', {}); } catch { /* sem conexão: a conversa termina do mesmo jeito */ }
   }
@@ -541,7 +542,7 @@
     // o histórico entra primeiro: se a mensagem fosse antes, ela voltaria junto com o histórico e apareceria duas vezes
     await pronto;
     pararDeOuvir();
-    pararFala();
+    pararFala(true);
     elOuvido.textContent = texto;
     elAlerta.hidden = true;
     registrar('voce', texto);
@@ -554,17 +555,21 @@
     let resposta = '';
     let parcial = '';
     let interrompida = false;
+    let recebida = false; // o servidor aceitou a mensagem (antes disso, um erro devolve o texto para a caixa)
+    let deuErro = false;
+    fala = comecarFala();
     try {
-      const res = await api('/api/conversa', { texto, ...(ateTerminar ? { ateTerminar: true } : {}), ...(window.BichinhoNucleo ? { figurinhas: true } : {}) });
+      const res = await api('/api/conversa', { texto, ...(fala ? { voz: true } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(window.BichinhoNucleo ? { figurinhas: true } : {}) });
       if (!res.ok) {
         const erro = await res.json().catch(() => ({}));
         // v0.74.0: a conversa foi encerrada (a IA foi ofendida): o aviso, e o botão "Nova conversa" continua ali
         if (erro.encerrada) { avisarEncerrada(); throw Object.assign(new Error(erro.erro), { encerrada: true }); }
         throw new Error(erro.erro || `HTTP ${res.status}`);
       }
+      recebida = true;
       for await (const ev of G.eventos(res)) {
-        if (ev.tipo === 'parcial') { parcial += ev.texto; mostrarResposta(parcial); }
-        else if (ev.tipo === 'ferramenta') { if (!parando) estado('pensando', `Usando: ${ev.nome}`); }
+        if (ev.tipo === 'parcial') { parcial += ev.texto; mostrarResposta(parcial, true); if (fala) fala.empurrar(ev.texto); }
+        else if (ev.tipo === 'ferramenta') { if (fala) fala.soltar(); if (!parando) estado('pensando', `Usando: ${ev.nome}`); }
         else if (ev.tipo === 'alerta') { elAlerta.textContent = ev.texto; elAlerta.hidden = false; elPainel.hidden = false; }
         else if (ev.tipo === 'pergunta') { if (!parando) await perguntar(ev); }
         else if (ev.tipo === 'pergunta-expirou') fecharPergunta();
@@ -589,12 +594,14 @@
           const selo = G.seloDoFim(ev.fim);
           if (selo && !interrompida) { const p = document.createElement('p'); p.className = 'selo'; p.textContent = selo; elResposta.append(p); }
         }
-        else if (ev.tipo === 'erro') { resposta = ev.texto; mostrarResposta(resposta); if (ev.chave) pedirChave('O Gemini recusou a chave (ou ela falta): cole a sua'); }
+        else if (ev.tipo === 'erro') { resposta = ev.texto; deuErro = true; mostrarResposta(resposta); if (ev.chave) pedirChave('O Gemini recusou a chave (ou ela falta): cole a sua'); }
       }
     } catch (e) {
       resposta = e && e.encerrada ? e.message : `Não consegui falar com o agente: ${e.message}`;
       mostrarResposta(resposta);
+      pararFala(true);
       estado('erro');
+      if (!recebida && !elTexto.value) elTexto.value = texto; // a mensagem não chegou: o que foi escrito não se perde
     } finally {
       // quem pediu para parar não quer ouvir a resposta, mesmo que ela tenha chegado junto com o "Parar"
       if (parando) interrompida = true;
@@ -606,10 +613,16 @@
     if (resposta) registrar('agente', resposta);
     if (interrompida && estadoAtual !== 'erro') {
       if (!parcial && /^\(interrompido/.test(resposta)) mostrarResposta('');
+      pararFala(true);
       estado('ocioso', 'Parado');
       return;
     }
-    if (estadoAtual !== 'erro') falar(resposta);
+    if (estadoAtual !== 'erro' && fala) {
+      const f = fala;
+      if (deuErro && parcial) { f.soltar(); f.dizer(resposta); }
+      f.fim(resposta);
+      if (fala === f) estado('falando'); // ainda falta dizer o fim da resposta
+    } else if (estadoAtual !== 'erro') falar(resposta);
     else if (continuo) { continuo = false; marcar('btn-continuo', false); }
   }
 
@@ -746,10 +759,16 @@
 
   $('btn-mic').addEventListener('click', () => {
     if (ocupado) { parar(); return; }
-    if (estadoAtual === 'ouvindo' || estadoAtual === 'falando') { pararDeOuvir(); pararFala(); continuo = false; marcar('btn-continuo', false); estado('ocioso'); return; }
+    if (estadoAtual === 'ouvindo' || estadoAtual === 'falando') { pararDeOuvir(); pararFala(true); continuo = false; marcar('btn-continuo', false); estado('ocioso'); return; }
     ouvir();
   });
-  $('form').addEventListener('submit', (ev) => { ev.preventDefault(); const t = elTexto.value; elTexto.value = ''; enviar(t); });
+  $('form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (ocupado) return; // o que foi escrito espera a resposta terminar (antes ele sumia)
+    const t = elTexto.value;
+    elTexto.value = '';
+    enviar(t);
+  });
   $('btn-continuo').addEventListener('click', () => { continuo = !continuo; marcar('btn-continuo', continuo); if (continuo && estadoAtual === 'ocioso' && !ocupado) ouvir(); });
   // v0.52.0: modo até terminar (o agente continua sozinho até a tarefa estar feita); lembrado nesta aba
   let ateTerminar = false;
@@ -759,7 +778,7 @@
     if (lembrar) { try { sessionStorage.setItem('gc-ate-terminar', ateTerminar ? '1' : '0'); } catch { /* sem armazenamento */ } }
   };
   $('btn-ate').addEventListener('click', () => marcarAte(!ateTerminar));
-  $('btn-voz').addEventListener('click', () => { falarRespostas = !falarRespostas; marcar('btn-voz', falarRespostas); if (!falarRespostas) pararFala(); });
+  $('btn-voz').addEventListener('click', () => { falarRespostas = !falarRespostas; marcar('btn-voz', falarRespostas); if (!falarRespostas) pararFala(true); });
   $('btn-historico').addEventListener('click', () => { const el = $('historico'); el.hidden = !el.hidden; marcar('btn-historico', !el.hidden); });
 
   // ---------------------------------------------------------------------------
@@ -855,7 +874,7 @@
     if (ev.key === 'Escape') {
       // Esc para tudo: com o agente trabalhando, para o agente (a pergunta aberta vira "não")
       if (ocupado) { parar(); return; }
-      pararDeOuvir(); pararFala(); continuo = false; marcar('btn-continuo', false);
+      pararDeOuvir(); pararFala(true); continuo = false; marcar('btn-continuo', false);
       estado('ocioso');
     } else if (ev.code === 'Space' && !digitando && !perguntaAtual) {
       ev.preventDefault();

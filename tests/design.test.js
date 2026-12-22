@@ -484,12 +484,19 @@ test('design app: o criador sozinho para o iPhone — caminhos relativos, CSP co
   const r = await dc.executar(['app', dest], { loadConfig: () => ({ model: 'gemini-3.6-flash' }) });
   assert.equal(r.codigo, 0, JSON.stringify(r.linhas));
   const arqs = fs.readdirSync(dest).sort();
-  assert.deepEqual(arqs, ['LEIA-ME.txt', 'comum.js', 'design-nucleo.js', 'design.css', 'design.js', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png', 'index.html', 'manifest.webmanifest', 'sw.js']);
+  assert.deepEqual(arqs, ['LEIA-ME.txt', 'comum.js', 'design-nucleo.js', 'design.css', 'design.js', 'escrita.css', 'formula-nucleo.js', 'icone-192.png', 'icone-512.png',
+    'icone-mascara-512.png', 'index.html', 'manifest.webmanifest', 'markdown-nucleo.js', 'sw.js']);
   const html = fs.readFileSync(path.join(dest, 'index.html'), 'utf8');
   assert.match(html, /<meta name="gc-modo" content="sozinho">/);
   assert.match(html, /connect-src 'self' https:\/\/generativelanguage\.googleapis\.com;/);
   assert.ok(!/(src|href)="\/(?!\/)/.test(html), 'nenhum caminho absoluto');
   assert.ok(!/<script>/.test(html) && !/style="/.test(html), 'nada inline');
+  // v0.103.0: todo arquivo que a página pede foi junto, e o app sozinho guarda cada um para abrir sem internet
+  const guarda = fs.readFileSync(path.join(dest, 'sw.js'), 'utf8');
+  for (const [, arq] of html.matchAll(/(?:src|href)="([\w./-]+\.(?:js|css|png|webmanifest))"/g)) {
+    assert.ok(arqs.includes(arq), `a página pede ${arq}`);
+    assert.ok(guarda.includes(`'${arq}'`), `o sw.js guarda ${arq}`);
+  }
   const man = JSON.parse(fs.readFileSync(path.join(dest, 'manifest.webmanifest'), 'utf8'));
   assert.equal(man.start_url, './');
   assert.match(fs.readFileSync(path.join(dest, 'LEIA-ME.txt'), 'utf8'), /Adicionar à Tela de Início/);

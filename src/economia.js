@@ -4,7 +4,8 @@
 //  - leituras repetidas: a mesma leitura (read_file, list_dir, search_files...) com o mesmo resultado, no mesmo
 //    pedido, não vai de novo — vai um aviso curto apontando o passo em que ela já está. O modelo continua vendo tudo
 //    (o resultado anterior segue no histórico); se o arquivo mudou, o resultado é outro e vai inteiro;
-//  - pensamento por modo (config set-pensamento): "auto" (o padrão) deixa o modelo decidir — esforço máximo;
+//  - pensamento por modo (config set-pensamento): "auto" (o padrão) pensa na medida do pedido (v0.103.0: um pedido
+//    simples pensa pouco antes da primeira palavra; o resto fica com o modelo — src/site/publico/resposta-nucleo.js);
 //    "economico" pensa no máximo no primeiro passo de cada pedido e pouco nos passos de ferramenta; "baixo" e "alto"
 //    fixam. O campo certo para cada família (Gemini 3: thinkingLevel; 2.5: thinkingBudget); se a API recusar, o
 //    pedido volta sem ele e o modelo fica anotado para não receber mais (nesta execução);
@@ -14,6 +15,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const R = require('./site/publico/resposta-nucleo');
 
 const MODOS_PENSAMENTO = Object.freeze(['auto', 'economico', 'baixo', 'alto']);
 const semPensamento = new Set();
@@ -27,18 +29,20 @@ function familia(modelo) {
 }
 
 /**
- * O thinkingConfig deste passo, ou null (o modelo decide). Só "low" e "high": são os dois níveis que todos os
- * modelos Gemini 3 aceitam (minimal e medium não valem em todos).
+ * O thinkingConfig deste passo, ou null (o modelo decide). Nos modos fixos, só "low" e "high": são os dois níveis que
+ * todos os modelos Gemini 3 aceitam (minimal e medium não valem em todos). v0.103.0: no "auto", o começo de um pedido
+ * simples (`nivel`, de resposta-nucleo.js) pensa pouco; se ele precisou de uma ferramenta, dali em diante o modelo decide.
  */
-function configDoPensamento({ modelo, passo = 0, modo = 'auto' } = {}) {
-  if (!MODOS_PENSAMENTO.includes(modo) || modo === 'auto') return null;
+function configDoPensamento({ modelo, passo = 0, modo = 'auto', nivel = '' } = {}) {
+  if (!MODOS_PENSAMENTO.includes(modo)) return null;
   const f = familia(modelo);
   if (!f || semPensamento.has(String(modelo))) return null;
-  const nivel = modo === 'alto' ? 'high' : modo === 'baixo' ? 'low' : (passo > 0 ? 'low' : null);
-  if (!nivel) return null;
-  if (f === 'nivel') return { thinkingLevel: nivel };
+  if (modo === 'auto') return passo > 0 ? null : R.pensamento(modelo, nivel);
+  const fixo = modo === 'alto' ? 'high' : modo === 'baixo' ? 'low' : (passo > 0 ? 'low' : null);
+  if (!fixo) return null;
+  if (f === 'nivel') return { thinkingLevel: fixo };
   // 2.5: -1 = dinâmico (o padrão); 1024 cabe no mínimo e no máximo de todos (Pro, Flash e Flash-Lite)
-  return { thinkingBudget: nivel === 'high' ? -1 : 1024 };
+  return { thinkingBudget: fixo === 'high' ? -1 : 1024 };
 }
 
 /** A API recusou o thinkingConfig? Anota o modelo (não manda mais nesta execução) e diz se vale tentar sem. */
