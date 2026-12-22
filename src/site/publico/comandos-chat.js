@@ -32,6 +32,9 @@ Comandos disponíveis no chat:
   /imagem ARQ [texto] manda uma imagem (png/jpg/webp/gif) junto com a pergunta
   /foto [texto]      tira foto com a câmera do celular (Termux:API) e manda ao agente
   /tarefas           mostra a lista de tarefas que o agente está seguindo (todo_write)
+  /ensinados         lista os conhecimentos e ensinamentos salvos no code-ia
+  /esquecer          gerencia o que deve ser esquecido da memória/conhecimento salvo
+  /todo              mostra as tarefas pendentes do agente (todo_write)
   /rewind [N|lista]  desfaz o que o agente gravou no(s) último(s) N turno(s) (como Ctrl+Z; --force sobrescreve o que você mudou depois)
   /snapshots         fotos automáticas do projeto (git escondido, inclui o que o shell mudou); /snapshots restaurar N volta à foto N
   /hooks             lista seus hooks (~/.gemini-code/hooks.json): comandos que rodam antes/depois das ferramentas
