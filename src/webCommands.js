@@ -207,7 +207,7 @@ function pacote(arquivo, modulos, gerados = {}) {
   const fontes = [...Object.entries(modulos), ...Object.entries(gerados)].map(([nome, origem]) => {
     const codigo = Object.prototype.hasOwnProperty.call(gerados, nome) ? origem : fs.readFileSync(origem, 'utf8');
     if (/^#!/.test(codigo)) throw new Error(`versão web: ${nome} começa com #!`);
-    return `    ${JSON.stringify(nome)}: function (module, exports, require, process) {\n${codigo}\n    },`;
+    return `    ${JSON.stringify(nome)}: function (module, exports, require, process, Buffer, setImmediate) {\n${codigo}\n    },`;
   });
   return trocarUmaVez(textoDe(PUBLICO_WEB, arquivo), '  const FONTES = {}; // webapp exportar: os módulos do celular\n',
     `  const FONTES = {\n${fontes.join('\n')}\n  };\n`, arquivo);

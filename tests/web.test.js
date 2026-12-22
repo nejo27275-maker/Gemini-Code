@@ -1330,7 +1330,7 @@ test('o carregador dos módulos do celular (modulos-web.js): sem eval, o "fs", o
   // o pacote da Bíblia traz exatamente os módulos da lista, no lugar da linha marcada
   const pacote = ARQUIVOS_WEB['biblia-web.js'];
   assert.ok(!pacote.includes('const FONTES = {}; // webapp exportar'), 'a linha marcada foi trocada');
-  for (const nome of Object.keys(wc.MODULOS_DA_BIBLIA)) assert.ok(pacote.includes(`${JSON.stringify(nome)}: function (module, exports, require, process) {`), nome);
+  for (const nome of Object.keys(wc.MODULOS_DA_BIBLIA)) assert.ok(pacote.includes(`${JSON.stringify(nome)}: function (module, exports, require, process, Buffer, setImmediate) {`), nome);
   assert.ok(!/['"](config|cofre|redeSegura|navegador)\.js['"]:/.test(pacote), 'nada da configuração, do cofre nem da rede do celular');
   assert.ok(!/\be[v]al\s*\(|new F[u]nction\b/.test(pacote));
 });
