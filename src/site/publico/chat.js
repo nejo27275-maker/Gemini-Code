@@ -1786,13 +1786,99 @@
       else elForm.dispatchEvent(new Event('submit', { cancelable: true }));
     }
   });
+  // ---------------------------------------------------------------------------
+  // v0.104.0: a escrita na caixa — "Corrigir a escrita" (o texto volta corrigido, nada é enviado) com "Desfazer"; o
+  // contador aparece perto do limite e nada colado é cortado sem aviso (a caixa não tem maxlength: passou, não vai e
+  // diz por quê); o rascunho sobrevive a recarregar a aba (sessionStorage: some quando a aba fecha).
+  // ---------------------------------------------------------------------------
+  const MAX_MENSAGEM = 100000; // o mesmo MAX_TEXTO do servidor e da versão web
+  const MAX_CORRIGIR = 8000; // o mesmo MAX_CORRIGIR de melhorar-nucleo.js
+  const elBarraEscrita = $('barra-escrita');
+  const elCorrigir = $('btn-corrigir');
+  const elDesfazer = $('btn-desfazer-correcao');
+  const elContador = $('contador-escrita');
+  const RASCUNHO = 'gc-rascunho-chat';
+  let antesDaCorrecao = null;
+  let corrigindo = false;
+  const milhar = (n) => n.toLocaleString('pt-BR');
+  function atualizarEscrita() {
+    const n = elTexto.value.length;
+    const passou = n > MAX_MENSAGEM;
+    elContador.textContent = n >= MAX_MENSAGEM * 0.8 ? `${milhar(n)} de ${milhar(MAX_MENSAGEM)} letras${passou ? ': grande demais, mande em partes' : ''}` : '';
+    elContador.classList.toggle('passou', passou);
+    elDesfazer.hidden = antesDaCorrecao === null;
+    elCorrigir.disabled = corrigindo;
+    elBarraEscrita.hidden = !elTexto.value.trim() && antesDaCorrecao === null && !elContador.textContent;
+  }
+  let relogioRascunho = null;
+  function guardarRascunho() {
+    clearTimeout(relogioRascunho);
+    relogioRascunho = setTimeout(() => {
+      try { if (elTexto.value) sessionStorage.setItem(RASCUNHO, elTexto.value); else sessionStorage.removeItem(RASCUNHO); } catch { /* sem espaço ou bloqueado: só não guarda */ }
+    }, 400);
+  }
+  elTexto.addEventListener('input', () => {
+    if (antesDaCorrecao !== null && !corrigindo) antesDaCorrecao = null; // a pessoa mexeu: o "Desfazer" de antes não vale mais
+    atualizarEscrita();
+    guardarRascunho();
+  });
+  elCorrigir.addEventListener('click', async () => {
+    const texto = elTexto.value;
+    if (!texto.trim() || corrigindo) return;
+    if (texto.trim().length > MAX_CORRIGIR) { anunciar(`Eu corrijo até ${milhar(MAX_CORRIGIR)} letras de uma vez: corrija em partes.`); return; }
+    corrigindo = true;
+    elCorrigir.textContent = 'Corrigindo…';
+    atualizarEscrita();
+    try {
+      const res = await api('/api/corrigir', { texto });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { anunciar(`Não corrigi: ${d.erro || `HTTP ${res.status}`}.`); return; }
+      if (elTexto.value !== texto) { anunciar('Você mudou o texto enquanto eu corrigia: nada foi trocado.'); return; }
+      if (d.mudou && typeof d.texto === 'string' && d.texto) {
+        antesDaCorrecao = texto;
+        elTexto.value = d.texto;
+        ajustarAltura();
+        guardarRascunho();
+        anunciar('Escrita corrigida. "Desfazer" traz o texto de antes.');
+      } else {
+        anunciar(d.motivo ? `Não corrigi: ${d.motivo}.` : 'A escrita já estava certa.');
+        if (d.chave) pedirChave('Cole a chave da API do Gemini para corrigir a escrita');
+      }
+    } catch (e) {
+      if (!(e && e.name === 'AbortError')) anunciar('Não consegui falar com o agente para corrigir.');
+    } finally {
+      corrigindo = false;
+      elCorrigir.textContent = 'Corrigir a escrita';
+      atualizarEscrita();
+    }
+  });
+  elDesfazer.addEventListener('click', () => {
+    if (antesDaCorrecao === null) return;
+    elTexto.value = antesDaCorrecao;
+    antesDaCorrecao = null;
+    ajustarAltura();
+    guardarRascunho();
+    atualizarEscrita();
+    anunciar('Texto de antes da correção de volta.');
+    elTexto.focus();
+  });
+  try {
+    const guardado = sessionStorage.getItem(RASCUNHO);
+    if (guardado && !elTexto.value) { elTexto.value = guardado; ajustarAltura(); }
+  } catch { /* sem sessionStorage: começa vazia */ }
+  atualizarEscrita();
+
   /** Manda o que está na caixa (texto e/ou os arquivos prontos). @returns {boolean} se foi */
   function mandar(t) {
     if (ocupado) return false;
+    if (String(t || '').length > MAX_MENSAGEM) { anunciar(`A mensagem tem ${milhar(String(t).length)} letras e o máximo é ${milhar(MAX_MENSAGEM)}: mande em partes.`); return false; }
     if (anexos.some((a) => a.estado === 'fila' || a.estado === 'enviando')) { anunciar('Espere o arquivo terminar de subir.'); avisarNaBandeja('Espere o arquivo terminar de subir para mandar.'); return false; }
     if (!String(t || '').trim() && !anexos.some((a) => a.estado === 'pronto')) return false;
     elTexto.value = '';
     ajustarAltura();
+    antesDaCorrecao = null;
+    guardarRascunho();
+    atualizarEscrita();
     enviar(t);
     return true;
   }

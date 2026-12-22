@@ -254,6 +254,13 @@
       <button id="btn-estudo-mudar" class="estudo-faixa-botao" type="button" aria-label="Mudar o nível e a matéria do modo de estudo">Mudar</button>
       <button id="btn-estudo-desligar" class="estudo-faixa-botao" type="button" aria-label="Desligar o modo de estudo">Desligar</button>
     </div>
+    <!-- v0.104.0: a escrita — corrigir o que a pessoa escreveu (o texto volta para a caixa, nada é enviado), desfazer, e
+         o contador perto do limite (nada colado é cortado sem aviso) -->
+    <div id="barra-escrita" class="barra-escrita" hidden>
+      <button id="btn-corrigir" class="botao-escrita" type="button" title="Corrige a ortografia, os acentos e a pontuação do que você escreveu, sem mudar o sentido. Nada é enviado: o texto volta para a caixa.">Corrigir a escrita</button>
+      <button id="btn-desfazer-correcao" class="botao-escrita" type="button" hidden>Desfazer</button>
+      <span id="contador-escrita" class="contador-escrita"></span>
+    </div>
     <form id="form" class="caixa" autocomplete="off">
       <input id="arquivo" type="file" accept="image/*,video/*,audio/*" multiple hidden>
       <button id="btn-anexar" class="anexar" type="button" aria-label="Mandar foto, vídeo ou áudio" title="Mandar foto, vídeo ou áudio (ou arraste para a conversa)">
@@ -271,7 +278,7 @@
       <button id="btn-figurinhas" class="anexar figurinhas" type="button" aria-haspopup="dialog" aria-label="Figurinhas" title="Figurinhas: desenhos do Tuim para pôr na sua mensagem (a IA também manda uma de vez em quando)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H8A4.5 4.5 0 0 0 3.5 8v8A4.5 4.5 0 0 0 8 20.5h4l8.5-8.5V8a4.5 4.5 0 0 0-4.5-4.5z"/><path d="M12 20.4V16a4 4 0 0 1 4-4h4.4"/><path d="M8.6 9.5v.8M13.4 9.5v.8"/><path d="M8.4 14a3.4 3.4 0 0 0 4.8.3"/></svg>
       </button>
-      <textarea id="texto" rows="1" maxlength="16000" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" enterkeyhint="send"></textarea>
+      <textarea id="texto" rows="1" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" enterkeyhint="send" spellcheck="true" autocorrect="on" autocapitalize="sentences" lang="pt-BR"></textarea>
       <button id="btn-mic" class="mic-chat" type="button" aria-pressed="false" aria-label="Falar a mensagem" title="Falar: dite a mensagem; quando você parar, ela vai, e a resposta vem falada" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
       </button>

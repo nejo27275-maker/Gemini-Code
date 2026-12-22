@@ -242,6 +242,27 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.match(await js(nav, '[...document.querySelectorAll(".msg-agente .tempo-msg")].at(-1).textContent'), /^1ª palavra em \d+,\d s · pronta em \d+,\d s$/);
   await js(nav, "document.getElementById('texto').dispatchEvent(new Event('input', { bubbles: true }))");
   assert.deepEqual(await js(nav, '[...document.querySelectorAll("link[rel=preconnect][data-preconexao]")].map((l) => [l.href, l.crossOrigin])'), [['https://generativelanguage.googleapis.com/', 'anonymous']]);
+  // v0.104.0: a regra da escrita vai junto; "Corrigir a escrita" devolve o texto corrigido para a caixa (nada é enviado)
+  // e "Desfazer" traz o de antes
+  const MelEsc = require('../src/site/publico/melhorar-nucleo');
+  assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(MelEsc.ESCRITA), 'a regra da escrita vai junto');
+  const antesDaCorrecao = (await pedidos(nav)).length;
+  const falasAntes = (await respostas(nav)).length;
+  await js(nav, "window.__melhoras.push({ texto: 'Olá, tudo bem?' }); const t = document.getElementById('texto'); t.value = 'ola tudo bem'; t.dispatchEvent(new Event('input', { bubbles: true }))");
+  assert.equal(await js(nav, 'document.getElementById("barra-escrita").hidden'), false, 'a barra aparece com texto na caixa');
+  assert.deepEqual(await js(nav, '[document.getElementById("texto").spellcheck, document.getElementById("texto").maxLength]'), [true, -1], 'o corretor do teclado ligado e nada cortado');
+  await clicar(nav, 'btn-corrigir');
+  await esperar(nav, 'document.getElementById("texto").value === "Olá, tudo bem?"');
+  const daCorrecao = (await pedidos(nav)).slice(antesDaCorrecao);
+  assert.equal(daCorrecao.length, 1, 'um pedido só, sem conversar');
+  assert.ok(daCorrecao[0].url.endsWith(':generateContent') && daCorrecao[0].chave === CHAVE && !daCorrecao[0].url.includes(CHAVE));
+  assert.equal(daCorrecao[0].corpo.systemInstruction.parts[0].text, MelEsc.INSTRUCAO_CORRIGIR);
+  assert.equal(daCorrecao[0].corpo.contents[0].parts[0].text, '⟦ola tudo bem⟧');
+  assert.equal(await js(nav, 'document.getElementById("btn-desfazer-correcao").hidden'), false);
+  await clicar(nav, 'btn-desfazer-correcao');
+  assert.equal(await js(nav, 'document.getElementById("texto").value'), 'ola tudo bem');
+  assert.equal((await respostas(nav)).length, falasAntes, 'nada foi enviado à conversa');
+  await js(nav, "const t = document.getElementById('texto'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true }))");
   // a conversa ficou guardada na lista do lado
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   // v0.99.0: as figurinhas do Tuim — a instrução vai junto e a marca vira desenho (um id inventado fica escrito)

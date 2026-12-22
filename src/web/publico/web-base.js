@@ -437,6 +437,43 @@
     }
   }
 
+  // v0.104.0: "Corrigir a escrita" — o mesmo caminho do melhorar (modelo rápido, prazo, sem repetir); falhou: o texto
+  // fica como estava e a página diz o motivo.
+  async function corrigirTexto(texto, sinal) {
+    if (!Mel.podeCorrigir(texto)) return { motivo: String(texto || '').trim().length > Mel.MAX_CORRIGIR ? `texto longo demais para corrigir de uma vez (máx. ${Mel.MAX_CORRIGIR})` : 'nada para corrigir' };
+    let escolhida;
+    try { escolhida = await modelos(); } catch (e) {
+      if (e && e.trancado) throw e;
+      return e && e.semChave ? { motivo: 'cole a chave do Gemini primeiro', chave: true } : { motivo: 'sem conexão com o Gemini' };
+    }
+    const modelo = ajustes.modeloNormal || escolhida.normal;
+    if (!W.MODELO_OK.test(modelo)) return { motivo: 'nenhum modelo do Gemini disponível' };
+    const ctrl = new AbortController();
+    const prazo = setTimeout(() => ctrl.abort(), PRAZO_MELHORAR_MS);
+    const parar = () => ctrl.abort();
+    if (sinal) sinal.addEventListener('abort', parar, { once: true });
+    const livre = ocupar();
+    try {
+      const corpo = Mel.montarCorpoDaCorrecao({ texto, modelo, seguranca: Seg.configDeSeguranca(ajustes.seguranca) });
+      const res = await cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(modelo)}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(corpo),
+        signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
+      }));
+      if (!res.ok) return { motivo: res.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${res.status})` };
+      const corrigido = Mel.lerCorrigido(Mel.textoDaResposta(await res.json()), texto);
+      return corrigido ? { corrigido } : {};
+    } catch (e) {
+      if (sinal && sinal.aborted) return { motivo: 'parado' };
+      if (e && e.trancado) throw e;
+      if (e && e.semChave) return { motivo: 'cole a chave do Gemini primeiro', chave: true };
+      return { motivo: ctrl.signal.aborted ? 'demorou demais' : 'sem conexão com o Gemini' };
+    } finally {
+      clearTimeout(prazo);
+      livre();
+      if (sinal) sinal.removeEventListener('abort', parar);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // v0.96.0: criar uma imagem (o Nano Banana 3, ou o melhor que a chave tem; o plano vem pronto da pergunta: o que a
   // pessoa aprovou é o que roda). Um pedido só, sem streaming, com prazo e o "Parar". Sem resposta (a rede caiu, o
@@ -661,7 +698,7 @@
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
-    gerar, melhorarPedido, esquecerPausados, criarImagem,
+    gerar, melhorarPedido, corrigirTexto, esquecerPausados, criarImagem,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,
   });
 })();

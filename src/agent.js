@@ -132,6 +132,8 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
     'sistema, e prefira soluções simples e corretas.\n\n' +
     // v0.73.0: a conduta (src/site/publico/seguranca-nucleo.js) — respeito, sem palavrão nem ofensa, recusar o que faz mal
     `${require('./seguranca').REGRAS}\n\n` +
+    // v0.104.0: a escrita das respostas (src/site/publico/melhorar-nucleo.js ESCRITA), a mesma da versão web
+    `${require('./site/publico/melhorar-nucleo').ESCRITA}\n\n` +
     'Edite como um profissional: leia o arquivo antes de mudá-lo; para mudar um trecho use edit_file (ou ' +
     'edit_files, várias edições de uma vez) em vez de reescrever o arquivo inteiro; siga o estilo do arquivo ' +
     '(indentação, aspas, nomes). Cada edição volta com o diff e os números de linha: confira se ficou como você ' +

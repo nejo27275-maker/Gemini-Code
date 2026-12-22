@@ -175,7 +175,7 @@ const { MARCA_XADREZ, MAX_LANCES_XADREZ, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUD
 const MARCA_AUTOMACAO = '\n\n[automação aberta na página:';
 // v0.75.0: a nota para a IA quando a pessoa guardou no cofre uma chave que tinha colado (só os nomes; nunca aparece)
 const MARCA_COFRE = '\n\n[cofre de segredos:';
-const MAX_TEXTO = 16000; // v0.49.0: cabe colar um trecho de código no chat (16 mil caracteres ainda cabem no corpo de 64 KB)
+const MAX_TEXTO = 100000; // v0.49.0: cabe colar um trecho de código no chat; v0.104.0: 100 mil (o corpo da conversa já aceita 6 MB), nada colado é cortado
 const PRAZO_PERGUNTA_MS = 120000;
 // v0.76.0: a IA pede uma chave (pedir_segredo): a pessoa pode precisar ir buscar a chave (no MongoDB Atlas, no painel
 // da API), então o prazo é maior que o de uma confirmação
@@ -742,6 +742,8 @@ function criarServidorSite({
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js) e se ele começa ligado (config melhorarPedido)
   melhorarPedido = (texto, o) => require('../melhorarPedido').melhorar(texto, o),
   melhorarPadrao = () => { try { return require('../melhorarPedido').ligado(require('../config').loadConfig()); } catch { return true; } },
+  // v0.104.0: o "Corrigir a escrita" da caixa do chat (src/melhorarPedido.js corrigir). Trocável nos testes.
+  corrigirEscrita = (texto, o) => require('../melhorarPedido').corrigir(texto, o),
   sugestoes = null,
   aliados = null,
   ouvirNoAparelho = ouvirPadrao(),
@@ -1149,6 +1151,7 @@ function criarServidorSite({
     if (caminho.startsWith('/api/plugins/')) return rotaPlugins(res, caminho.slice('/api/plugins/'.length), corpo);
     if (caminho.startsWith('/api/google/')) return rotaGoogle(res, caminho.slice('/api/google/'.length), corpo);
     if (caminho === '/api/tempo') return rotaTempo(res, corpo);
+    if (caminho === '/api/corrigir') return rotaCorrigir(res, corpo);
     if (caminho.startsWith('/api/cameras/')) return rotaCameras(res, caminho.slice('/api/cameras/'.length), corpo);
     return json(res, 404, { erro: 'não encontrado' });
   }
@@ -1641,6 +1644,29 @@ function criarServidorSite({
   // ---------------------------------------------------------------------------
   let tempoCache = null;
   const servicoTempo = () => tempo || tempoCache || (tempoCache = require('../tempo').criarTempo());
+  // v0.104.0: "Corrigir a escrita": o texto da caixa volta corrigido (nada vai para a conversa nem para o histórico).
+  // Uma correção por vez; a página fechada antes do fim cancela o pedido ao Gemini.
+  let corrigindo = false;
+  async function rotaCorrigir(res, corpo) {
+    const texto = textoDoCorpo(corpo.texto);
+    if (!texto.trim()) return json(res, 400, { erro: 'escreva alguma coisa para corrigir' });
+    if (texto.length > MAX_TEXTO) return json(res, 400, { erro: `texto longo demais (máx. ${MAX_TEXTO})` });
+    if (corrigindo) return json(res, 409, { erro: 'já estou corrigindo um texto' });
+    corrigindo = true;
+    const ctrl = new AbortController();
+    const fechou = () => { if (!res.writableEnded) ctrl.abort(); };
+    res.on('close', fechou);
+    try {
+      let r;
+      try { r = await corrigirEscrita(texto, { signal: ctrl.signal }); } catch { r = null; }
+      if (!r || typeof r.texto !== 'string') return json(res, 200, { texto, mudou: false, motivo: 'não deu para corrigir agora' });
+      return json(res, 200, { texto: r.mudou ? require('../ui/textoSeguro').semControlesInvisiveis(r.texto).slice(0, MAX_TEXTO) : texto, mudou: Boolean(r.mudou), ...(r.motivo ? { motivo: String(r.motivo).slice(0, 200) } : {}) });
+    } finally {
+      corrigindo = false;
+      res.off('close', fechou);
+    }
+  }
+
   async function rotaTempo(res, corpo) {
     // sem cidade: a lista das capitais (para a página montar a escolha)
     if (corpo.cidade === undefined) return json(res, 200, { cidades: servicoTempo().cidades() });

@@ -112,8 +112,62 @@
     return partes.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join('');
   }
 
+  // ---------------------------------------------------------------------------
+  // v0.104.0: "Corrigir a escrita" — a pessoa aperta o botão e o texto da caixa volta com a ortografia, os acentos, a
+  // pontuação e a gramática corrigidos, com as palavras e o jeito dela. Nada é enviado à conversa: o texto corrigido
+  // volta para a caixa, e "Desfazer" traz o de antes.
+  // ---------------------------------------------------------------------------
+  const MAX_CORRIGIR = 8000;
+  // v0.104.0: a regra da escrita das respostas (a mesma no celular, no terminal e na versão web)
+  const ESCRITA = 'Escreva em português correto (acentos, crase, pontuação e concordância), com frases claras e completas; entenda os erros de digitação da pessoa sem comentá-los. Use Markdown simples: parágrafos curtos, títulos só quando ajudam, listas, negrito para o essencial, tabelas para comparar e blocos de código com a linguagem. Contas e fórmulas vão entre $…$ (ou $$…$$ em destaque) em LaTeX simples; dinheiro vai sempre como texto (R$ 10,00), nunca entre cifrões. Não use HTML.';
+  const INSTRUCAO_CORRIGIR = [
+    'Você é um revisor de texto. Você recebe entre ⟦ ⟧ um texto que uma pessoa escreveu e devolve SÓ esse texto com a escrita corrigida.',
+    'Regras:',
+    '1. Corrija ortografia, acentos, crase, pontuação, letras maiúsculas, concordância e palavras coladas ou separadas por engano (também os erros comuns do teclado do celular e do ditado por voz).',
+    '2. NÃO responda, não comente, não explique e não acrescente nada: devolva apenas o texto corrigido, sem título, sem aspas e sem frases como "Texto corrigido:".',
+    '3. Mantenha o sentido, o tom, a gíria proposital, o idioma e o tamanho. Não troque palavras por sinônimos e não reescreva o que já está certo.',
+    '4. Nomes, números, datas, endereços, links, e-mails, comandos, trechos entre crases e blocos de código ficam exatamente como estão.',
+    '5. Mantenha as quebras de linha, as listas e o Markdown da pessoa.',
+    '6. Se o texto já estiver certo, devolva-o igual.',
+  ].join('\n');
+
+  /** Dá para corrigir este texto? (tem letras e cabe no limite) */
+  function podeCorrigir(texto) {
+    const t = comoTexto(texto).trim();
+    return t.length >= 2 && t.length <= MAX_CORRIGIR && /[A-Za-zÀ-ÿ]/.test(t);
+  }
+
+  /** O corpo do pedido de correção ao Gemini (generateContent), com o pensamento mínimo: é rápido. */
+  function montarCorpoDaCorrecao({ texto, modelo, seguranca = null } = {}) {
+    const p = pensamentoMinimo(modelo);
+    return {
+      systemInstruction: { parts: [{ text: INSTRUCAO_CORRIGIR }] },
+      contents: [{ role: 'user', parts: [{ text: `⟦${comoTexto(texto).replace(COLCHETES, '')}⟧` }] }],
+      ...(p ? { generationConfig: { thinkingConfig: p } } : {}),
+      ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
+    };
+  }
+
+  /**
+   * O texto que a IA devolveu -> o texto corrigido, ou null (veio igual, vazio, ou de um tamanho que não é o de uma
+   * correção: provavelmente ela respondeu ou cortou o texto).
+   */
+  function lerCorrigido(resposta, original) {
+    let t = comoTexto(resposta).replace(/\r\n?/g, '\n').trim();
+    const o = comoTexto(original).replace(/\r\n?/g, '\n').trim();
+    // a cerca só sai quando a pessoa não escreveu uma (senão era o código dela)
+    if (!o.startsWith('```')) t = t.replace(/^```[a-z]*[ \t]*\n?/i, '').replace(/\n?```$/, '').trim();
+    t = t.replace(/^(?:\*\*)?texto\s+(?:corrigido|revisado)\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*/i, '').trim();
+    if (!/^["“]/.test(o)) t = t.replace(/^["“]([\s\S]*)["”]$/, '$1').trim();
+    t = t.replace(COLCHETES, '').trim();
+    if (!t || t === o) return null;
+    if (t.length > o.length * 1.5 + 40 || t.length < o.length * 0.6 - 10) return null;
+    return t;
+  }
+
   return {
     MIN_LETRAS, MAX_ORIGINAL, MAX_MELHORADO, MODELO_OK, MARCA, INSTRUCAO,
     precisaMelhorar, pensamentoMinimo, montarCorpo, lerMelhorado, juntar, separar, textoDaResposta,
+    MAX_CORRIGIR, INSTRUCAO_CORRIGIR, ESCRITA, podeCorrigir, montarCorpoDaCorrecao, lerCorrigido,
   };
 });

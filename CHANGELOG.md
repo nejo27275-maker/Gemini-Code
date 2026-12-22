@@ -1,4 +1,16 @@
-## 0.104.0 — respostas que chegam mais cedo e o tempo medido na tela
+## 0.104.0 — a escrita consertada, respostas que chegam mais cedo e o tempo medido na tela
+
+- **Corrigir a escrita:** com texto na caixa do chat aparece "Corrigir a escrita". A ortografia, os acentos, a crase e a
+  pontuação voltam corrigidos para a própria caixa, sem mudar o sentido (nada é enviado), e "Desfazer" traz o texto de
+  antes. Usa o Gemini com o pensamento mínimo (rota `/api/corrigir` no celular, o mesmo caminho dentro do navegador na
+  versão web); qualquer falha deixa o texto como estava e diz o motivo.
+- **Digitar sem perder nada:** a caixa não corta mais o texto colado (o limite subiu de 16 mil para 100 mil letras no
+  celular e na web, com contador a partir de 80% e aviso claro se passar); o corretor do teclado fica ligado
+  (`spellcheck`, `autocorrect`, `autocapitalize`) e o rascunho volta depois de recarregar a aba.
+- **O texto que a IA escreve:** contas em LaTeX (`$x^2$`, `$$\frac{a}{b}$$`, `\(...\)`, `\[...\]`) aparecem legíveis
+  (x², a/b, √, π, ≤, H₂O) em vez de cheias de barras, também na voz; dinheiro ("R$ 10", "custa $5 e $10") e variáveis
+  do shell nunca viram conta. A regra da escrita (português correto, Markdown simples, contas em LaTeX, dinheiro como
+  texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
 - **Tempo medido:** embaixo de cada resposta do chat (no celular e na versão web) aparece quanto a primeira palavra
   demorou e quando a resposta ficou pronta ("1ª palavra em 0,8 s · pronta em 3,4 s"), medido pelo relógio do aparelho.

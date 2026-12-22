@@ -590,3 +590,19 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 .reacao-item { min-width: 44px; min-height: 40px; display: grid; place-items: center; }
 .msg-voce .figurinha { --figurinha: 96px; }
 .balao.so-figurinha { background: transparent; padding: 0; border: 0; box-shadow: none; }
+
+/* v0.104.0: a barra da escrita (corrigir, desfazer, o contador perto do limite), logo acima da caixa */
+.barra-escrita { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.barra-escrita[hidden] { display: none; }
+.botao-escrita {
+  font: inherit; font-size: 13px; min-height: 28px; padding: 4px 12px; border-radius: 999px; cursor: pointer;
+  background: var(--superficie); border: 1px solid var(--borda); color: var(--texto);
+}
+.botao-escrita:hover:not(:disabled) { border-color: var(--acento); }
+.botao-escrita:disabled { opacity: .6; cursor: progress; }
+.botao-escrita:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.contador-escrita { margin-left: auto; font-size: 12px; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.contador-escrita.passou { color: var(--erro-texto); font-weight: 600; }
+/* v0.104.0: as contas (LaTeX) da IA, em texto legível: um pouco de destaque, sem quebrar no meio */
+.md-conta { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, Georgia, serif; font-style: italic; white-space: nowrap; }
+.md-conta-bloco { display: block; margin: 8px 0; text-align: center; white-space: normal; overflow-wrap: anywhere; font-size: 1.08em; }

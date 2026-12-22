@@ -98,7 +98,7 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
   assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(7 * 1024 * 1024) })).status, 413);
   assert.equal((await api(porta, '/api/historico', { x: 'x'.repeat(70 * 1024) })).status, 413, 'as outras rotas seguem com 64 KB');
   assert.equal((await api(porta, '/api/conversa', { texto: '   ' })).status, 400);
-  assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(16001) })).status, 400);
+  assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(require('../src/site/servidor').MAX_TEXTO + 1) })).status, 400);
   assert.equal((await pedir(porta, { metodo: 'POST', caminho: '/api/historico', corpo: '{}', headers: { 'content-type': 'application/json' } })).status, 401, 'o histórico também exige a chave');
   assert.equal((await api(porta, '/api/conversa', [1, 2])).status, 400);
   assert.equal((await api(porta, '/api/nada', {})).status, 404);
@@ -711,4 +711,60 @@ test('v0.104.0: na versão web, a página abre a conexão com o Gemini enquanto 
   assert.equal(G.preconectarGemini(111000, doc), true, 'renova depois de 10 s');
   assert.equal(links.length, 2);
   assert.ok(links[0].removido && !links[1].removido, 'a antiga sai');
+});
+
+test('v0.104.0: as contas da IA viram texto legível (x², a/b, √, π) e o dinheiro nunca vira conta', () => {
+  const G = carregarComum();
+  const ver = (t) => G.analisarMarkdown(t)[0].inline.map((n) => (n.t === 'conta' ? `[${n.v}]` : n.t === 'texto' ? n.v : `<${n.t}>`)).join('');
+  assert.equal(ver('A área é $A = \\pi r^2$ e custa R$ 10.'), 'A área é [A = π r²] e custa R$ 10.');
+  assert.equal(ver('$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$'), '[x = (-b ± √(b² - 4ac))/2a]');
+  assert.equal(ver('Use \\(a_n = a_1 + (n-1)r\\) aqui'), 'Use [aₙ = a₁ + (n-1)r] aqui');
+  assert.equal(ver('\\[ \\sum_{i=1}^{n} i = \\frac{n(n+1)}{2} \\]'), '[∑ᵢ₌₁ⁿ i = (n(n+1))/2]');
+  assert.equal(ver('$\\text{H}_2\\text{O}$, $90^\\circ$, $\\sqrt[3]{8}=2$, $x \\geq 3$, $\\alpha + \\beta$'), '[H₂O], [90°], [∛8=2], [x ≥ 3], [α + β]');
+  // dinheiro e variáveis do shell ficam como estão
+  for (const t of ['custa $5 e $10 hoje', 'de R$ 10 a R$ 20', 'US$ 3 e US$ 4', 'preço $ 5 $', 'rode $HOME/$USER', 'a chave vai como $MONGODB_URI', '$5$', 'paguei $20,00$']) {
+    assert.equal(ver(t), t, t);
+  }
+  // em destaque, com o LaTeX original guardado; o código continua código
+  const b = G.analisarMarkdown('$$E = mc^2$$')[0].inline[0];
+  assert.deepEqual([b.t, b.v, b.tex, b.bloco], ['conta', 'E = mc²', 'E = mc^2', true]);
+  assert.equal(ver('`$x^2$` e $x^2$'), '<codigo>e [x²]'.replace('<codigo>', '<codigo> '));
+  // a voz lê a conta legível; uma conta enorme ou hostil não trava
+  assert.match(G.paraFala('A fórmula é $a^2 + b^2 = c^2$.'), /a² \+ b² = c²/);
+  assert.equal(G.contaParaTexto('\\frac{1}{'), '1/()', 'a conta pela metade (a resposta ainda chegando) não quebra');
+  const inicio = Date.now();
+  G.analisarMarkdown('$'.repeat(20000) + '\\('.repeat(5000) + '{'.repeat(3000));
+  G.contaParaTexto('{'.repeat(1500) + '\\frac'.repeat(80));
+  assert.ok(Date.now() - inicio < 2000, 'sem travar');
+});
+
+test('v0.104.0: /api/corrigir — o texto volta corrigido (nada vai para a conversa), um por vez, com os limites', async () => {
+  const vistos = [];
+  let conversas = 0;
+  let liberar = null;
+  const { porta } = await subir({
+    conversar: async () => { conversas++; return { texto: 'x', historico: [] }; },
+    corrigirEscrita: async (t, { signal }) => {
+      vistos.push(t);
+      assert.ok(signal && typeof signal.aborted === 'boolean', 'o pedido ao Gemini pode ser cancelado');
+      if (t === 'devagar') await new Promise((ok) => { liberar = ok; });
+      if (t === 'certo') return { texto: t, mudou: false };
+      if (t === 'falha') throw new Error('rede');
+      return { texto: 'Olá, tudo bem?\u202e', mudou: true };
+    },
+  });
+  const ler = async (corpo) => { const r = await api(porta, '/api/corrigir', corpo); return { status: r.status, d: JSON.parse(r.corpo) }; };
+  assert.deepEqual(await ler({ texto: 'ola tudo bem' }), { status: 200, d: { texto: 'Olá, tudo bem?', mudou: true } }, 'sem controle invisível');
+  assert.deepEqual(await ler({ texto: 'certo' }), { status: 200, d: { texto: 'certo', mudou: false } });
+  assert.deepEqual((await ler({ texto: 'falha' })).d, { texto: 'falha', mudou: false, motivo: 'não deu para corrigir agora' });
+  for (const ruim of [{}, { texto: '   ' }, { texto: { toString: 1 } }, { texto: ['a'] }]) assert.equal((await ler(ruim)).status, 400);
+  // um por vez
+  const primeiro = api(porta, '/api/corrigir', { texto: 'devagar' });
+  while (!liberar) await dormir(5);
+  assert.equal((await ler({ texto: 'outro' })).status, 409);
+  liberar();
+  assert.equal((await primeiro).status, 200);
+  assert.equal((await api(porta, '/api/corrigir', { texto: 'oi' }, { authorization: 'Bearer errado' })).status, 401, 'a mesma chave da API');
+  assert.equal(conversas, 0, 'corrigir não conversa');
+  assert.deepEqual(vistos, ['ola tudo bem', 'certo', 'falha', 'devagar']);
 });

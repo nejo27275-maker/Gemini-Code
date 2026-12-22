@@ -65,4 +65,40 @@ async function melhorar(texto, { cfg = null, fetchFn = (...a) => fetch(...a), si
   }
 }
 
-module.exports = { API, PRAZO_MS, ligado, modeloDaConfig, melhorar };
+/**
+ * v0.104.0: "Corrigir a escrita" — a ortografia, os acentos e a pontuação do texto da caixa, pelo mesmo caminho do
+ * melhorar (endereço fixo, chave no cabeçalho, prazo, sem repetir). Nada vai para a conversa.
+ * @returns {Promise<{ texto: string, mudou: boolean, motivo?: string, indisponivel?: true }>}
+ */
+async function corrigir(texto, { cfg = null, fetchFn = (...a) => fetch(...a), signal = null, prazoMs = PRAZO_MS } = {}) {
+  const original = String(texto == null ? '' : texto);
+  const sem = (motivo) => ({ texto: original, mudou: false, ...(motivo ? { motivo } : {}) });
+  if (!M.podeCorrigir(original)) return sem(original.trim().length > M.MAX_CORRIGIR ? `texto longo demais para corrigir de uma vez (máx. ${M.MAX_CORRIGIR})` : 'nada para corrigir');
+  const c = cfg || require('./config').loadConfig();
+  if (!c.apiKey) return { ...sem('a correção usa o Gemini: falta a chave'), indisponivel: true };
+  const modelo = modeloDaConfig(c);
+  if (!modelo) return { ...sem('a correção usa o Gemini: falta um modelo do Gemini na configuração'), indisponivel: true };
+  const seg = require('./seguranca');
+  const corpo = M.montarCorpoDaCorrecao({ texto: original, modelo, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(c)) });
+  const s = sinalCom(prazoMs, signal);
+  try {
+    const r = await fetchFn(`${API}/models/${encodeURIComponent(modelo)}:generateContent`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': c.apiKey }, body: JSON.stringify(corpo),
+      redirect: 'error', signal: s.signal,
+    });
+    if (!r.ok) return sem(r.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${r.status})`);
+    const bruto = await r.text();
+    if (bruto.length > MAX_RESPOSTA) return sem('a resposta veio grande demais');
+    let json;
+    try { json = JSON.parse(bruto); } catch { return sem('a resposta veio estragada'); }
+    const corrigido = M.lerCorrigido(M.textoDaResposta(json), original);
+    return corrigido ? { texto: corrigido, mudou: true } : sem('');
+  } catch {
+    if (signal && signal.aborted) return sem('parado');
+    return sem(s.signal.aborted ? 'demorou demais' : 'sem conexão com o Gemini');
+  } finally {
+    s.fim();
+  }
+}
+
+module.exports = { API, PRAZO_MS, ligado, modeloDaConfig, melhorar, corrigir };
