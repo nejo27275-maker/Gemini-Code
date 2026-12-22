@@ -191,6 +191,9 @@ test('o chat no navegador: a caixa "IA" no topo troca quem responde, nunca duran
   for (let i = 0; i < 100 && !soltar; i++) await new Promise((r) => setTimeout(r, 30));
   assert.ok(soltar, 'a resposta começou');
   await esperar(nav, 'document.getElementById("sel-ia").disabled === true');
+  // o "Pensando…" do servidor chega pelo fluxo da resposta: espera ele chegar, para o aviso da troca não ser
+  // trocado por ele logo depois (a corrida que aparecia às vezes no CI)
+  await esperar(nav, 'document.getElementById("status").textContent === "Pensando…"');
   await escolher('gpt');
   assert.equal(await status(), 'Espere a resposta terminar para trocar de IA.');
   assert.equal(await js(nav, 'document.getElementById("sel-ia").value'), 'claude');
