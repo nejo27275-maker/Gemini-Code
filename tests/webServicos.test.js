@@ -521,6 +521,8 @@ test('as ferramentas direto no site (sem o aparelho): compras, desafios, a lista
   const { S, dados } = ambiente({ caminho: '/chat', perguntar: async (texto, _sinal, o) => ({ texto: `relatório: ${texto.slice(0, 20)} (${o.sistema.slice(0, 14)})` }) });
   const nomes = (modo) => [...S.ferramentasDoSite({ modo }).map((d) => d.name)].sort();
   assert.deepEqual(nomes(''), ['compras', 'delegate_task', 'desafio', 'model3d', 'read_skill', 'todo_write']);
+  // a ordem em que vão para a IA (o teste do navegador confere a mesma lista, depois do criar_imagem)
+  assert.equal(JSON.stringify(S.ferramentasDoSite({}).map((d) => d.name)), JSON.stringify(['compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d']));
   assert.deepEqual(nomes('medicina'), ['compras', 'delegate_task', 'desafio', 'model3d', 'read_skill', 'saude_consultar', 'saude_registrar', 'todo_write']);
   // as skills que vieram com o site (a pasta skills/ do projeto)
   const sk = S.ferramentasDoSite({}).find((d) => d.name === 'read_skill');

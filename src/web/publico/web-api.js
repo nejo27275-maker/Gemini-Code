@@ -2252,10 +2252,11 @@
           const figurinhas = corpo.figurinhas === true && !design && Boolean(window.BichinhoNucleo);
           const sistema = (design ? SISTEMA_DESIGN : extra ? `${SISTEMA}\n\n${extra}` : daBiblia ? SISTEMA_BIBLIA : ferramentas ? SISTEMA_CHAT : SISTEMA) +
             (figurinhas ? `\n\n${window.BichinhoNucleo.INSTRUCAO_FIGURINHAS}` : '') +
-            (ateTerminar ? `\n\n${AT.INSTRUCAO}` : '') +
-            (modo ? `\n\n${Mo.instrucao(modo)}` : '') +
+            // as notas das ferramentas antes: a instrução do até terminar e a do modo ficam por último (valem mais)
             (doSite.length ? `\n\n${notaDoSite(doSite)}` : '') +
-            (doAparelho.length ? `\n\n${NOTA_APARELHO}` : '');
+            (doAparelho.length ? `\n\n${NOTA_APARELHO}` : '') +
+            (ateTerminar ? `\n\n${AT.INSTRUCAO}` : '') +
+            (modo ? `\n\n${Mo.instrucao(modo)}` : '');
           const aoEstado = (t, o) => enviar(o && o.aviso ? { tipo: 'alerta', texto: limpo(t, 300) } : { tipo: 'estado', estado: 'pensando', texto: limpo(t, 300) });
           // entre duas rodadas sem pergunta no meio, o texto novo começa num parágrafo novo (vai para a mesma mensagem)
           let separar = false;

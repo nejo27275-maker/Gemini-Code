@@ -167,6 +167,9 @@ async function recarregar(nav) {
   await js(nav, 'window.__paginaAntiga = true; location.reload()');
   await esperar(nav, '!window.__paginaAntiga && document.readyState === "complete"');
 }
+// v0.106.0: o que o chat oferece à IA sem o aparelho (fora do modo medicina): o criar_imagem e as ferramentas que rodam
+// no site, nesta ordem
+const FERRAMENTAS_DO_CHAT = ['criar_imagem', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d'];
 // o chat: mandar, esperar a resposta terminar e ler as falas
 const PRONTO = '!document.getElementById("app").dataset.ocupado && !document.querySelector(".msg-agente[aria-busy=true]")';
 async function enviar(nav, t) {
@@ -958,7 +961,7 @@ test('Gemini Code Web no navegador: criar imagem no chat — o Nano Banana 3 per
   assert.equal((await deImagem(antes)).length, 0, 'nenhuma imagem pedida antes de a pessoa permitir');
   let ps = await streams(nav, antes);
   assert.equal(ps.length, 1);
-  assert.deepEqual(ps[0].corpo.tools.flatMap((x) => x.functionDeclarations.map((f) => f.name)), ['criar_imagem'], 'a única ferramenta do chat');
+  assert.deepEqual(ps[0].corpo.tools.flatMap((x) => x.functionDeclarations.map((f) => f.name)), FERRAMENTAS_DO_CHAT, 'as ferramentas do chat: criar_imagem e as que rodam no site (v0.106.0)');
   assert.match(ps[0].corpo.systemInstruction.parts[0].text, /criar_imagem/);
   assert.equal((await respostas(nav)).at(-1), 'Vou criar a imagem.', 'o que a IA escreveu antes fica acima do cartão');
   await tocar('Permitir');
@@ -1457,7 +1460,7 @@ test('Gemini Code Web no navegador (v0.101.0): a Bíblia — o arquivo escolhido
   const antesDoChat = (await pedidos(nav)).length;
   await enviar(nav, 'e o versículo seguinte?');
   const doChat = (await streams(nav, antesDoChat)).at(-1).corpo;
-  assert.deepEqual(doChat.tools[0].functionDeclarations.map((d) => d.name), ['criar_imagem']);
+  assert.deepEqual(doChat.tools[0].functionDeclarations.map((d) => d.name), FERRAMENTAS_DO_CHAT);
   const partes = doChat.contents.flatMap((c) => c.parts);
   assert.ok(!partes.some((p) => p.functionCall || p.functionResponse), 'nenhuma chamada de ferramenta que este pedido não declara');
   assert.ok(partes.some((p) => p.text === '[usei a ferramenta biblia]'));
