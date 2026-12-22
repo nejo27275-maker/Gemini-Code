@@ -804,6 +804,7 @@
       chamadas: parts.filter((p) => p && p.functionCall).map(parteDeFerramenta).filter((p) => p && p.functionCall),
       fim: (c && typeof c.finishReason === 'string' && c.finishReason) || '',
       bloqueio: (ev && ev.promptFeedback && typeof ev.promptFeedback.blockReason === 'string' && ev.promptFeedback.blockReason) || '',
+      uso: (ev && ev.usageMetadata) || null, // v0.103.0: os tokens (o último evento traz o total)
     };
   }
   const FIM_BLOQUEADO = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'IMAGE_SAFETY', 'RECITATION']);

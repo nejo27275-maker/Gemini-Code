@@ -19,6 +19,7 @@
   const elPergunta = $('pergunta');
   const elPerguntaTexto = $('pergunta-texto');
   const elTexto = $('texto');
+  elTexto.addEventListener('input', () => G.esquentar());
   const elLista = $('historico-lista');
   const elMidias = $('midias'); // v0.51.0: o que o agente criar (foto editada, vídeo) aparece embaixo da resposta
   const urls = new Set();
@@ -760,6 +761,7 @@
   $('btn-mic').addEventListener('click', () => {
     if (ocupado) { parar(); return; }
     if (estadoAtual === 'ouvindo' || estadoAtual === 'falando') { pararDeOuvir(); pararFala(true); continuo = false; marcar('btn-continuo', false); estado('ocioso'); return; }
+    G.esquentar(); // v0.103.0: a conexão com a IA abre enquanto a pessoa fala
     ouvir();
   });
   $('form').addEventListener('submit', (ev) => {

@@ -6,6 +6,7 @@
 // v0.103.0: e o "Corrigir a escrita", com o mesmo pedido curto.
 //   config melhorarPedido: true (o padrão: todo pedido melhora sozinho) ou false (gemini-code config set-melhorar).
 const M = require('./site/publico/melhorar-nucleo');
+const { comConexao } = require('./conexao');
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const PRAZO_MS = 15000;
@@ -75,7 +76,7 @@ function comQuem(cfg) {
  * `texto`: o que vai para a IA (o original, ou o original + o melhorado); `motivo`: por que não melhorou (quando valia a
  * pena e não deu); `indisponivel`: não há o Gemini nesta config (quem chama não precisa avisar).
  */
-async function melhorar(texto, { cfg = null, fetchFn = (...a) => fetch(...a), signal = null, prazoMs = PRAZO_MS } = {}) {
+async function melhorar(texto, { cfg = null, fetchFn = (u, o) => fetch(u, comConexao(o)), signal = null, prazoMs = PRAZO_MS } = {}) {
   const original = String(texto == null ? '' : texto);
   const sem = (motivo) => ({ texto: original, melhorado: '', ...(motivo ? { motivo } : {}) });
   if (!M.precisaMelhorar(original)) return sem('');
@@ -93,7 +94,7 @@ async function melhorar(texto, { cfg = null, fetchFn = (...a) => fetch(...a), si
  * | { motivo, indisponivel? }>} O que a IA devolve é conferido em lerCorrigido: nunca muda o sentido, um número, um link
  * nem um código.
  */
-async function corrigir(texto, { cfg = null, fetchFn = (...a) => fetch(...a), signal = null, prazoMs = PRAZO_MS } = {}) {
+async function corrigir(texto, { cfg = null, fetchFn = (u, o) => fetch(u, comConexao(o)), signal = null, prazoMs = PRAZO_MS } = {}) {
   const original = typeof texto === 'string' ? texto : '';
   const problema = M.problemaParaCorrigir(original);
   if (problema) return { motivo: problema };

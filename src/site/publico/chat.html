@@ -217,9 +217,9 @@
       <span>Nova conversa</span>
     </button>
     </div>
-    <!-- v0.100.0: com quem conversar e qual IA responde, numa linha só embaixo (no celular apertado, cada caixa ganha a
-         largura que precisa); escondida quando nenhuma das duas aparece -->
-    <div id="escolhas-topo" class="escolhas-topo" hidden>
+    <!-- v0.100.0: com quem conversar, qual IA responde e (v0.103.0) o tamanho das respostas, numa linha só embaixo (no
+         celular apertado, cada caixa ganha a largura que precisa) -->
+    <div id="escolhas-topo" class="escolhas-topo">
       <label id="aliado-caixa" class="aliado-caixa" hidden>
         <span class="aliado-rotulo">com</span>
         <select id="sel-aliado" class="sel-aliado" aria-label="Conversar com qual aliado"></select>
@@ -227,6 +227,14 @@
       <label id="ia-caixa" class="aliado-caixa" data-so-celular hidden>
         <span class="ia-rotulo">IA</span>
         <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
+      </label>
+      <label id="resposta-caixa" class="aliado-caixa">
+        <span class="ia-rotulo">Resposta</span>
+        <select id="sel-resposta" class="sel-aliado" aria-label="Tamanho das respostas">
+          <option value="curta">Curta</option>
+          <option value="normal" selected>Na medida</option>
+          <option value="completa">Completa</option>
+        </select>
       </label>
     </div>
   </header>

@@ -17,6 +17,7 @@ const { converterHistorico, converterTools, ajustarAoContexto, lerStream, estima
 const { lerArgumentos, MARCA } = require('./argumentos');
 const { AVISO_CORTADA, CORTADA_ARGS } = require('./anthropic');
 const { limpar, semChaves } = require('../site/publico/gemini-erros-nucleo');
+const { comConexao } = require('../conexao');
 
 const BASE_PADRAO = 'https://openrouter.ai/api/v1';
 const CHARS_POR_TOKEN = 3;
@@ -113,7 +114,7 @@ async function pedir({ url, headers, body, onText, timeoutMs, signal, p }) {
     let response;
     try {
       // v0.100.0: as IAs do catálogo só no endereço oficial (um redirecionamento levaria a chave para outro lugar)
-      response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal, redirect: p.ia ? 'error' : 'follow' });
+      response = await fetch(url, comConexao({ method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal, redirect: p.ia ? 'error' : 'follow' }));
     } catch (err) {
       if (signal && signal.aborted) throw err;
       if (estourou) throw semResposta();

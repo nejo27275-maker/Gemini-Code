@@ -5,7 +5,9 @@
  *     um texto, um programa) passa antes pelo "Melhorar o pedido";
  *   - pensamento(modelo, nivel): quanto a IA pensa antes de escrever (o que mais demora até a primeira palavra);
  *   - regras({ tamanho, voz }): como a IA escreve (português certo, contas e tabelas que a tela desenha) e o que a
- *     resposta tem que trazer (a resposta primeiro; depois dados, exemplos, passos e cuidados), no tamanho escolhido.
+ *     resposta tem que trazer (a resposta primeiro; depois dados, exemplos, passos e cuidados), no tamanho escolhido;
+ *   - paraSeguir(resposta): o que dá para pedir em seguida com um toque ("Mais detalhes", "Dê um exemplo"...);
+ *   - lerUso, somarUso e detalhes: quanto demorou e quanto gastou, embaixo de cada resposta.
  * Na dúvida, o pedido conta como mais difícil do que é: a pressa nunca tira o raciocínio de quem precisa dele. */
 (function (raiz, fabrica) {
   if (typeof module === 'object' && module.exports) module.exports = fabrica();
@@ -160,7 +162,58 @@
     };
   }
 
+  // ------------------------------------------------------------------------------------------------------------------
+  // Embaixo da resposta: o que pedir em seguida, quanto demorou e quanto gastou
+  // ------------------------------------------------------------------------------------------------------------------
+  const SEGUIR = Object.freeze({
+    detalhes: Object.freeze({ rotulo: 'Mais detalhes', texto: 'Explique com mais detalhes.' }),
+    exemplo: Object.freeze({ rotulo: 'Dê um exemplo', texto: 'Dê um exemplo prático.' }),
+    simples: Object.freeze({ rotulo: 'Mais simples', texto: 'Explique de um jeito mais simples.' }),
+    resumo: Object.freeze({ rotulo: 'Resuma', texto: 'Resuma em poucas linhas.' }),
+  });
+  /** Os pedidos de um toque para depois desta resposta: nenhum numa resposta curta ("Oi!", "Pronto."). */
+  function paraSeguir(resposta) {
+    const n = comoTexto(resposta).trim().length;
+    if (n < 160) return [];
+    return (n > 1200 ? ['resumo', 'exemplo', 'detalhes'] : ['detalhes', 'exemplo', 'simples']).map((id) => SEGUIR[id]);
+  }
+
+  const inteiro = (n) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), 1e12) : 0);
+  /** O usageMetadata de uma resposta da IA, em números conferidos: `saida` inclui o que ela pensou (cobrado igual). */
+  function lerUso(u) {
+    const x = u && typeof u === 'object' ? u : {};
+    const entrada = inteiro(x.promptTokenCount);
+    const total = inteiro(x.totalTokenCount);
+    const pensou = inteiro(x.thoughtsTokenCount);
+    return { entrada, cache: Math.min(entrada, inteiro(x.cachedContentTokenCount)), saida: total > entrada ? total - entrada : inteiro(x.candidatesTokenCount) + pensou, pensou };
+  }
+  const somarUso = (a, b) => ({ entrada: a.entrada + b.entrada, cache: a.cache + b.cache, saida: a.saida + b.saida, pensou: a.pensou + b.pensou });
+
+  const decimal = (n) => n.toFixed(1).replace('.', ',');
+  const milhar = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
+  /** 850 -> "0,9 s"; 12400 -> "12 s"; 65000 -> "1 min 5 s". */
+  function tempoLegivel(ms) {
+    const s = Math.max(0, Number.isFinite(ms) ? ms : 0) / 1000;
+    if (s < 9.95) return `${decimal(Math.max(s, 0.1))} s`;
+    const inteiros = Math.round(s);
+    return inteiros < 60 ? `${inteiros} s` : `${Math.floor(inteiros / 60)} min${inteiros % 60 ? ` ${inteiros % 60} s` : ''}`;
+  }
+  const MODELO_LEGIVEL = /^[\w.:/@+ -]{1,160}$/;
+  /** As linhas do detalhe: os tempos (ms), quem respondeu e os tokens. `uso` vem de fora (o evento da resposta). */
+  function detalhes({ primeira = 0, total = 0, uso = null } = {}) {
+    const linhas = [];
+    if (primeira > 0) linhas.push(`Primeira palavra em ${tempoLegivel(primeira)}${total > primeira ? `, resposta inteira em ${tempoLegivel(total)}` : ''}.`);
+    const x = uso && typeof uso === 'object' ? uso : {};
+    if (typeof x.modelo === 'string' && MODELO_LEGIVEL.test(x.modelo)) linhas.push(`Quem respondeu: ${x.modelo}.`);
+    const [entrada, cache, saida, pensou] = [x.entrada, x.cache, x.saida, x.pensou].map(inteiro);
+    if (entrada || saida) {
+      linhas.push(`Tokens: ${milhar(entrada)} de entrada${cache ? ` (${milhar(Math.min(cache, entrada))} do cache, mais baratos)` : ''} e ${milhar(saida)} de saída${pensou ? ` (${milhar(Math.min(pensou, saida))} pensando)` : ''}.`);
+    }
+    return linhas;
+  }
+
   return Object.freeze({
     TAMANHOS, tamanhoValido, avaliar, valeMelhorarAntes, pensamento, regras, criarFrases, ENTENDER, ESCRITA, VOZ, MAX_CRIAR,
+    paraSeguir, lerUso, somarUso, tempoLegivel, detalhes,
   });
 });

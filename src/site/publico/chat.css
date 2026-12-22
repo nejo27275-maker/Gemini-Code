@@ -174,11 +174,22 @@ svg { display: block; }
   border-radius: 999px; padding: 2px 10px; font-family: var(--mono);
 }
 .ferramenta::before { content: "⚙ "; }
-.acoes-msg { margin-top: 6px; display: flex; gap: 6px; }
+.acoes-msg { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
 .acao {
   border: 1px solid transparent; background: transparent; color: var(--texto-2); border-radius: 8px; padding: 3px 8px; font-size: 12px;
 }
 .acao:hover { background: var(--superficie-2); border-color: var(--borda); }
+/* v0.103.0: quanto demorou (aberto, os detalhes numa linha só deles) e o que pedir em seguida com um toque */
+.tempo { min-width: 0; font-size: 12px; color: var(--texto-2); }
+.tempo[open] { flex: 1 1 100%; }
+.tempo summary { width: fit-content; min-height: 26px; display: flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
+.tempo summary::-webkit-details-marker { display: none; }
+.tempo summary::after { content: ""; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(45deg); }
+.tempo[open] summary::after { transform: translateY(1px) rotate(225deg); }
+.tempo-detalhe { padding: 2px 8px 0; }
+.tempo-detalhe p { margin: 0 0 2px; overflow-wrap: anywhere; }
+.seguir { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.seguir .sugestao { padding: 6px 12px; font-size: 13px; min-height: 32px; }
 .nota-msg { margin: 6px 0 0; font-size: 13px; color: var(--texto-2); font-style: italic; }
 .erro-msg {
   margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; font-size: 14px;
@@ -481,15 +492,15 @@ svg { display: block; }
 .identidade-textos { min-width: 0; }
 .aliado-caixa { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--texto-2); }
 .aliado-caixa[hidden] { display: none; }
-/* v0.100.0: o aliado e a IA lado a lado na segunda linha do topo, metade para cada (o nome longo termina em "…"; no
-   computador, cada um até 320 px) */
+/* v0.100.0: o aliado, a IA e (v0.103.0) o tamanho da resposta lado a lado na segunda linha do topo, partes iguais (o nome
+   longo termina em "…"; no computador, cada um até 320 px) */
 .escolhas-topo { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; min-width: 0; }
 .escolhas-topo[hidden] { display: none; }
 .escolhas-topo > .aliado-caixa { flex: 1 1 0; min-width: 0; max-width: 320px; }
 .escolhas-topo .sel-aliado { flex: 1 1 auto; max-width: none; }
 .sel-aliado:disabled { border-style: dashed; cursor: not-allowed; }
 .sel-aliado {
-  min-width: 0; max-width: 46vw; border: 1px solid var(--borda); border-radius: 8px; padding: 1px 6px; font-size: 12px;
+  min-width: 0; max-width: 46vw; border: 1px solid var(--borda); border-radius: 8px; padding: 1px 6px; font-family: inherit; font-size: 12px;
   background: var(--superficie); color: var(--texto); text-overflow: ellipsis;
   min-height: 26px; /* v0.100.0: um alvo de toque de 24 px ou mais (a escolha do aliado e a da IA) */
 }
@@ -517,6 +528,8 @@ a.botao-sec { color: inherit; text-decoration: none; }
   .botao-ate span { display: inline; } /* o modo até terminar precisa do nome para se entender */
   .botao-ultra span { display: none; } /* v0.73.0: no celular, o raio (roxo quando ligado) cabe; o nome não */
   .aliado-rotulo { display: none; } /* v0.53.0: o espaço vai para o nome do aliado */
+  .escolhas-topo { gap: 8px; }
+  .escolhas-topo[data-cheia="true"] .ia-rotulo { display: none; } /* v0.103.0: as três escolhas numa linha */
   .botao-sec { padding: 8px; }
   .vazio { margin-top: 8vh; }
   .vazio h2 { font-size: 21px; }

@@ -473,6 +473,7 @@
     if (est.ditado) { try { est.ditado.stop(); } catch { /* já parou */ } return; } // tocar de novo: confere o que já ouviu
     const R = Reconhecimento();
     if (!R || est.preparandoDitado || est.ocupado) return;
+    G.esquentar(); // v0.103.0: a conexão com a IA abre enquanto a pessoa fala
     avisoVoz('');
     est.preparandoDitado = true;
     let pedido;

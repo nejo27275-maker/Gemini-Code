@@ -2129,11 +2129,15 @@
           let anteriorAte = null;
           let fimAte = null;
           let avisoAte = '';
+          // v0.103.0: quem respondeu e quantos tokens (o detalhe embaixo da resposta)
+          const quem = new Set();
+          let gasto = null;
+          const aoUso = (modelo, uso) => { quem.add(modelo); gasto = gasto ? R.somarUso(gasto, uso) : uso; };
           for (;;) {
             // a última rodada vai sem a ferramenta: a IA termina em texto (e uma chamada que venha mesmo assim não roda)
             const comFerramentas = Boolean(ferramentas) && rodadas < maxRodadas;
             r = await B.gerar({
-              base: turno, sistema, ultra, nivel, filtrar: aj.filtro && !design, sinal: ctrl.signal, aoVisivel, aoEstado, fotos: fotosNoPedido, audios: audiosNoPedido, videos: videosNoPedido, aoRecusarAudio,
+              base: turno, sistema, ultra, nivel, aoUso, filtrar: aj.filtro && !design, sinal: ctrl.signal, aoVisivel, aoEstado, fotos: fotosNoPedido, audios: audiosNoPedido, videos: videosNoPedido, aoRecusarAudio,
               ...(design ? { esquema: ESQUEMA_DESIGN, ...(design.previa ? { imagem: { mimeType: 'image/png', data: design.previa } } : {}) } : {}),
               ...(comFerramentas ? { ferramentas } : {}),
             });
@@ -2277,6 +2281,7 @@
               ...(r.parado ? { interrompido: true } : {}),
               ...(ateTerminar && fimAte && !r.parado ? { fim: fimAte } : {}),
               ...(Seg.encerrou(resposta) ? { encerrada: true } : {}),
+              ...(gasto ? { uso: { modelo: [...quem].slice(0, 3).join(' + '), ...gasto } } : {}),
             });
           }
         } catch (e) {
@@ -2310,7 +2315,7 @@
       chave: { configurada: Boolean(est.guardada), precisa: !est.guardada },
       ateTerminarPadrao: false, melhorarPadrao: aj.melhorar !== false,
       ...(Seg.historicoEncerrado(aba.historico) ? { encerrada: true } : {}),
-      ouvirNoAparelho: false, perguntas: [],
+      ouvirNoAparelho: false, perguntas: [], tamanhoResposta: aj.tamanho,
       // v0.91.0: o "Avaliar de novo com as mudanças" do último veredito volta depois de recarregar a página
       ...conselhoDeNovoDaAba(aba),
     });
@@ -2410,6 +2415,10 @@
       if (rota === '/api/chave') return await rotaChave(c);
       if (rota === '/api/confirmar') return rotaConfirmar(c);
       if (rota === '/api/corrigir') return await rotaCorrigir(c, signal); // v0.103.0: "Corrigir a escrita"
+      if (rota === '/api/resposta') { // v0.103.0: o tamanho das respostas (curta, na medida ou completa)
+        if (!R.TAMANHOS.includes(c.tamanho)) return json(400, { erro: 'tamanho desconhecido' });
+        return json(200, { tamanho: (await B.mudarAjustes({ tamanho: c.tamanho })).tamanho });
+      }
       if (rota === '/api/midia') return await rotaMidia(c);
       if (rota === '/api/enviar') return await rotaEnviar(c, signal, aoProgresso); // v0.101.0: uma foto (v0.102.0: um áudio, um vídeo) para o chat
       if (rota.startsWith('/api/conversas/')) return await rotaConversas(rota.slice('/api/conversas/'.length), c);

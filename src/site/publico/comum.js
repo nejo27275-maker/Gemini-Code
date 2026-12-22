@@ -143,7 +143,7 @@
   function criarApi(token) {
     // v0.88.0: a versão web responde aqui mesmo (web-api.js), com a mesma forma de resposta, sem rede
     if (WEB) return (caminho, corpo, { signal } = {}) => WEB.pedir(caminho, corpo || {}, { signal });
-    return async (caminho, corpo, { signal } = {}) => {
+    const api = async (caminho, corpo, { signal } = {}) => {
       let r;
       try {
         r = await fetch(caminho, {
@@ -166,6 +166,20 @@
       }
       return r;
     };
+    abrirNoServidor = token ? () => { api('/api/esquentar').catch(() => { /* a faixa já disse */ }); } : null;
+    return api;
+  }
+
+  // v0.103.0: quem começa a escrever ou a falar já abre a conexão com a IA (só a conexão, sem texto nem chave): quando a
+  // mensagem vai, ela não espera a rede. Na versão web é o navegador que abre; no site do celular, o servidor.
+  const ESQUENTAR_DE_NOVO_MS = 9000;
+  let abrirNoServidor = null;
+  let esquentouEm = -ESQUENTAR_DE_NOVO_MS;
+  function esquentar() {
+    if (performance.now() - esquentouEm < ESQUENTAR_DE_NOVO_MS) return;
+    esquentouEm = performance.now();
+    if (WEB) { window.GeminiWebBase.esquentar(); return; }
+    if (abrirNoServidor) abrirNoServidor();
   }
 
   /** Os eventos da conversa, um JSON por linha, conforme chegam. */
@@ -877,7 +891,7 @@
       campo.style.maxHeight = `${teto}px`;
       if (campo.scrollHeight > campo.clientHeight) campo.style.height = `${Math.min(campo.scrollHeight + 2, teto)}px`;
     };
-    campo.addEventListener('input', ajustar);
+    campo.addEventListener('input', () => { ajustar(); esquentar(); });
     campo.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
       e.preventDefault();
@@ -1152,7 +1166,7 @@
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, figurinha, porFigurinhas, textoComFigurinhas,
-    paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, mensagemDeErroDeVoz,
+    paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
     avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site',

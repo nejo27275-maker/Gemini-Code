@@ -135,7 +135,7 @@ test('as ferramentas do chat (v0.96.0): a chamada (com o id e a assinatura do pe
   assert.deepEqual(estranhos, [{ role: 'model', parts: [{ functionCall: { name: 'criar_imagem', args: { a: 1 } } }] }]);
   // o streaming: a chamada vem inteira num evento, junto do texto; o pensamento não é texto
   const ev = { candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Vou criar.' }, chamada, { functionCall: { name: 'x y' } }] }, finishReason: 'STOP' }] };
-  assert.deepEqual(W.partesDoEvento(ev), { texto: 'Vou criar.', chamadas: [{ functionCall: chamada.functionCall, thoughtSignature: chamada.thoughtSignature }], fim: 'STOP', bloqueio: '' });
+  assert.deepEqual(W.partesDoEvento(ev), { texto: 'Vou criar.', chamadas: [{ functionCall: chamada.functionCall, thoughtSignature: chamada.thoughtSignature }], fim: 'STOP', bloqueio: '', uso: null });
 });
 
 test('as fotos do chat (v0.101.0): o nome limpo, o formato pelos bytes, as mais novas no pedido (rótulo e imagem) e as outras só pelo nome', () => {
@@ -656,9 +656,11 @@ test('o streaming: \\r\\n partido entre pedaços, várias linhas de data, [DONE]
   assert.deepEqual([...bruto].flatMap((c) => l.empurrar(c)).concat(l.fim()), esperado, 'letra por letra');
   // as partes de um evento: o pensamento fica de fora
   // v0.96.0: e as chamadas de ferramenta do evento (nenhuma aqui)
-  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Olá' }, { inlineData: {} }, { text: '!' }] }, finishReason: 'STOP' }] }), { texto: 'Olá!', chamadas: [], fim: 'STOP', bloqueio: '' });
-  assert.deepEqual(W.partesDoEvento({ promptFeedback: { blockReason: 'SAFETY' } }), { texto: '', chamadas: [], fim: '', bloqueio: 'SAFETY' });
-  assert.deepEqual(W.partesDoEvento(null), { texto: '', chamadas: [], fim: '', bloqueio: '' });
+  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Olá' }, { inlineData: {} }, { text: '!' }] }, finishReason: 'STOP' }] }), { texto: 'Olá!', chamadas: [], fim: 'STOP', bloqueio: '', uso: null });
+  assert.deepEqual(W.partesDoEvento({ promptFeedback: { blockReason: 'SAFETY' } }), { texto: '', chamadas: [], fim: '', bloqueio: 'SAFETY', uso: null });
+  assert.deepEqual(W.partesDoEvento(null), { texto: '', chamadas: [], fim: '', bloqueio: '', uso: null });
+  // v0.103.0: os tokens do evento (o último traz o total)
+  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 9 } }).uso, { promptTokenCount: 9 });
   assert.ok(W.FIM_BLOQUEADO.has('SAFETY') && !W.FIM_BLOQUEADO.has('STOP') && !W.FIM_BLOQUEADO.has('MAX_TOKENS'));
 });
 

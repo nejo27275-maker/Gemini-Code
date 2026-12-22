@@ -550,6 +550,14 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     process.stdout.write(chalk.yellow(`\n(parando a resposta${comandos ? ' e o comando em andamento' : ''} — Ctrl+C de novo para sair)\n`));
   });
 
+  // v0.103.0: quem começa a escrever já abre a conexão com a IA (src/conexao.js: só a conexão, sem chave nem texto):
+  // quando a mensagem vai, ela não espera a rede
+  if (process.stdin.isTTY) {
+    process.stdin.on('keypress', () => {
+      if (!respostaEmAndamento && !fechado) require('../src/conexao').esquentar({ modelName: modeloAtual || (agenteAtivo && agenteAtivo.modelName) || undefined });
+    });
+  }
+
   const tratarLinha = async (line) => {
     const cmd = line.trim();
     if (!cmd) return ask();

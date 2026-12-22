@@ -8,6 +8,7 @@ const usage = require('./usage');
 // v0.83.0: o motivo de cada recusa do Google (o mesmo núcleo da versão web e do "Testar tudo")
 const GE = require('./site/publico/gemini-erros-nucleo');
 const MH = require('./modeloHydrogen');
+const { comConexao } = require('./conexao');
 
 function exigirApiKey(cfg) {
   if (!cfg.apiKey) {
@@ -64,7 +65,7 @@ async function fetchComRetry(url, init, opts = {}) {
   for (let i = 0; ; i++) {
     let motivo;
     try {
-      const res = await fetch(url, init);
+      const res = await fetch(url, comConexao(init)); // v0.103.0: a conexão fica aberta entre um pedido e outro
       if (res.status === 429 && !usou429) {
         const seg = await esperaDo429(res, max429);
         if (seg != null) {

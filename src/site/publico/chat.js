@@ -48,10 +48,12 @@
   const elSelAliado = $('sel-aliado');
   const elIaCaixa = $('ia-caixa'); // v0.100.0: qual IA responde
   const elSelIa = $('sel-ia');
-  const elEscolhasTopo = $('escolhas-topo'); // a segunda linha do topo, com as duas escolhas
+  const elResposta = $('sel-resposta'); // v0.103.0: o tamanho das respostas (curta, na medida ou completa)
+  const RE = window.GeminiResposta; // v0.103.0: o núcleo da resposta (o que pedir em seguida, os tempos e os tokens)
+  const elEscolhasTopo = $('escolhas-topo'); // a segunda linha do topo: o aliado, a IA e o tamanho da resposta
   let iaFixa = false; // o aliado aberto tem modelo próprio: a escolha da IA não vale para ele
-  /** A segunda linha do topo só aparece com alguma das duas escolhas (sem elas, o topo fica de uma linha só). */
-  const ajustarEscolhas = () => { elEscolhasTopo.hidden = elAliadoCaixa.hidden && elIaCaixa.hidden; };
+  /** Com as três escolhas na linha, o celular mostra só os valores (os nomes ao lado não cabem). */
+  const ajustarEscolhas = () => { elEscolhasTopo.dataset.cheia = String(!elAliadoCaixa.hidden && !elIaCaixa.hidden); };
   // as sugestões da página (voltam quando a conversa é com o agente geral); na versão web, as que não usam o celular
   const SUGESTOES_WEB = [
     'O que você consegue fazer?',
@@ -170,6 +172,13 @@
     reagir.type = 'button';
     reagir.setAttribute('aria-haspopup', 'dialog');
     if (BI) acoes.append(reagir);
+    // v0.103.0: quanto demorou (aberto, os detalhes: a primeira palavra, quem respondeu e os tokens)
+    const tempo = criar('details', 'tempo');
+    const tempoTitulo = criar('summary', 'acao');
+    const tempoDetalhe = criar('div', 'tempo-detalhe');
+    tempo.hidden = true;
+    tempo.append(tempoTitulo, tempoDetalhe);
+    acoes.append(tempo);
     const reacoes = criar('div', 'reacoes');
     reacoes.hidden = true;
     corpo.append(ferramentas, digitando, conteudo, midias, seguindo, acoes, reacoes);
@@ -266,6 +275,19 @@
       },
       /** v0.90.0: um bloco no fim da resposta, antes de "Copiar resposta" (o "Avaliar de novo" do conselho). */
       anexar(el) { corpo.insertBefore(el, acoes); rolar(); },
+      /** v0.103.0: o que pedir em seguida, embaixo dos botões da resposta. */
+      seguir(el) { acoes.after(el); rolar(); },
+      /** v0.103.0: os tempos desta resposta (ms) e, se vierem, quem respondeu e os tokens. */
+      demorou({ primeira = 0, total = 0, uso = null }) {
+        const linhas = RE.detalhes({ primeira, total, uso });
+        if (!linhas.length || !(primeira > 0)) return;
+        const t = RE.tempoLegivel(total || primeira);
+        tempoTitulo.textContent = t;
+        tempoTitulo.setAttribute('aria-label', `${t}: quanto demorou esta resposta`);
+        tempoTitulo.title = 'Quanto demorou esta resposta (toque para ver os detalhes)';
+        tempoDetalhe.replaceChildren(...linhas.map((l) => criar('p', '', l)));
+        tempo.hidden = false;
+      },
       /** v0.52.0: modo até terminar — ele parou sem terminar e segue sozinho. */
       continuando(n) {
         seguindo.hidden = false;
@@ -482,6 +504,7 @@
   function marcarOcupado(sim) {
     ocupado = sim;
     if (sim) app.dataset.ocupado = 'true'; else delete app.dataset.ocupado;
+    if (sim) tirarSeguir();
     elEnviar.setAttribute('aria-label', sim ? 'Parar a resposta (Esc)' : 'Enviar');
     elEnviar.title = sim ? 'Parar a resposta (Esc)' : 'Enviar';
     elNova.disabled = sim;
@@ -501,6 +524,7 @@
   let botaoDeNovo = null;
   function marcarEncerrada(sim) {
     encerrada = Boolean(sim);
+    if (encerrada) tirarSeguir();
     elTexto.disabled = encerrada;
     $('btn-corrigir').disabled = encerrada;
     elAnexar.disabled = encerrada;
@@ -599,6 +623,12 @@
     pararDeFalar();
     const fala = responderFalando ? falarEnquantoChega() : null; // v0.103.0: a voz começa na primeira frase pronta
     marcarOcupado(true);
+    // v0.103.0: do toque até a primeira palavra e até o fim, medidos aqui. Uma pergunta no meio espera a pessoa: aí só a
+    // primeira palavra conta
+    const inicio = performance.now();
+    let primeira = 0;
+    let esperou = false;
+    let uso = null;
     // o histórico entra primeiro: se a mensagem fosse antes, ela voltaria junto com o histórico e apareceria duas vezes
     await pronto;
     // com "guardar", a chave já sai da tela agora (o nome certo chega com o evento "segredos"); com "tirar" (a versão
@@ -637,7 +667,11 @@
       }
       recebida = true;
       for await (const ev of G.eventos(res)) {
-        if (ev.tipo === 'parcial') { segmento().parcial(ev.texto); if (fala) fala.empurrar(ev.texto); } else if (ev.tipo === 'estado') {
+        if (ev.tipo === 'parcial') {
+          if (!primeira && ev.texto) primeira = performance.now() - inicio;
+          segmento().parcial(ev.texto);
+          if (fala) fala.empurrar(ev.texto);
+        } else if (ev.tipo === 'estado') {
           // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
           // xadrez analisando, o modelo trocado no modo contínuo)
           if (!parando) anunciar(typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
@@ -660,6 +694,7 @@
           // o que o agente escreveu até aqui fica acima do pedido; o que vier depois, numa mensagem abaixo
           if (atual) { atual.fim(); atual = null; }
           if (fala) fala.calar(); // a pergunta na tela espera a pessoa: o que faltava dizer fica por escrito
+          esperou = true;
           cartaoPergunta(ev);
         } else if (ev.tipo === 'pergunta-expirou') {
           const f = pendentes.get(ev.id);
@@ -669,6 +704,7 @@
           if (parando) continue;
           if (atual) { atual.fim(); atual = null; }
           if (fala) fala.calar();
+          esperou = true;
           cartaoSegredo(ev);
         } else if (ev.tipo === 'segredo-expirou') {
           const f = pendentes.get(ev.id);
@@ -718,6 +754,7 @@
           interrompida = Boolean(ev.interrompido);
           selo = G.seloDoFim(ev.fim);
           if (ev.encerrada) fechou = true;
+          uso = ev.uso || null;
         } else if (ev.tipo === 'erro') {
           erro = ev.texto || 'Erro.';
           podeContinuar = ev.continuar === true; // v0.73.0: o que já foi feito ficou guardado
@@ -731,6 +768,8 @@
     const nota = interrompida ? 'Você parou a resposta.' : '';
     const m = atual || ((final && !interrompida) || nota || erro ? balaoDoTurno() : null);
     if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo });
+    const total = performance.now() - inicio;
+    if (m && final && !erro) m.demorou({ primeira: primeira || total, total: esperou ? 0 : total, uso });
     if (fala && falaViva === fala) {
       if (interrompida || erro) pararDeFalar();
       else {
@@ -749,6 +788,7 @@
     parando = false;
     marcarOcupado(false);
     if (fechou) marcarEncerrada(true);
+    if (m && !erro && !interrompida && !fechou && !pedidoAoConselho && !fila.length) oferecerSeguir(m, final);
     // v0.103.0: o que foi escrito enquanto a IA respondia vai agora, na ordem. Depois de um erro ou de um "Parar" sem o
     // "Mandar agora", nada vai sozinho: volta para a caixa, para a pessoa decidir
     const segue = fila.length > 0 && !fechou && !erro && (!interrompida || mandarAgora);
@@ -757,6 +797,30 @@
     if (segue) { proximaDaFila(); return; }
     anunciar(fechou ? AVISO_ENCERRADA : erro ? 'Algo deu errado.' : interrompida ? 'Resposta parada.' : 'Resposta pronta.');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
+  }
+
+  // v0.103.0: embaixo da última resposta, o que dá para pedir com um toque ("Mais detalhes", "Dê um exemplo"...)
+  let caixaSeguir = null;
+  function tirarSeguir() {
+    if (!caixaSeguir) return;
+    caixaSeguir.remove();
+    caixaSeguir = null;
+  }
+  function oferecerSeguir(m, resposta) {
+    tirarSeguir();
+    const pedidos = RE.paraSeguir(resposta);
+    if (!pedidos.length || encerrada) return;
+    const caixa = criar('div', 'seguir');
+    caixa.setAttribute('role', 'group');
+    caixa.setAttribute('aria-label', 'Pedir em seguida');
+    caixa.append(...pedidos.map((p) => {
+      const b = criar('button', 'sugestao seguir-botao', p.rotulo);
+      b.type = 'button';
+      b.addEventListener('click', () => enviar(p.texto));
+      return b;
+    }));
+    m.seguir(caixa);
+    caixaSeguir = caixa;
   }
 
   // v0.73.0: depois de um erro, o "Continuar" segue de onde o agente parou (o servidor guardou o que já tinha feito)
@@ -789,6 +853,7 @@
     elEstudo.disabled = true;
     elMic.disabled = true;
     elSelAliado.disabled = true;
+    elResposta.disabled = true;
   }
 
   // ---------------------------------------------------------------------------
@@ -1415,6 +1480,7 @@
     if (rec) { try { rec.stop(); } catch { /* já parou */ } return; } // tocar de novo: manda o que já ouviu
     if (ouvinte && ouvinte.ouvindo) { ouvinte.cancelar(); return; } // pelo Termux, tocar de novo cancela
     if (ocupado || !token || preparando) return;
+    G.esquentar(); // v0.103.0: a conexão com a IA abre enquanto a pessoa fala
     const R = Reconhecimento();
     if (ouvinte && (usarAparelho || !R)) { ouvirPeloAparelho(); return; }
     if (!R) { erroDoMic('service-not-allowed'); return; }
@@ -1665,6 +1731,20 @@
     anunciar(agora ? `Agora responde ${agora}.` : 'Troquei a IA.');
   });
 
+  // v0.103.0: o tamanho das respostas, escolhido aqui (o mesmo do config set-resposta e, na versão web, dos Ajustes):
+  // vale a partir da próxima resposta
+  let tamanhoAtual = 'normal';
+  elResposta.addEventListener('change', async () => {
+    const tamanho = elResposta.value;
+    const voltar = () => { elResposta.value = tamanhoAtual; };
+    try {
+      const r = await api('/api/resposta', { tamanho });
+      if (!r.ok) { aviso((await r.json().catch(() => ({}))).erro || 'Não consegui mudar o tamanho das respostas agora.'); voltar(); return; }
+    } catch { voltar(); return; /* o aviso de "sem o servidor" já apareceu */ }
+    tamanhoAtual = tamanho;
+    anunciar(`Respostas: ${elResposta.selectedOptions[0].textContent.toLowerCase()}.`);
+  });
+
   /** v0.52.0: as sugestões do aliado no lugar das da página (como texto, cada uma um botão). */
   function trocarSugestoes(lista) {
     sugestoesBase = lista;
@@ -1734,6 +1814,11 @@
     // (o servidor guardou; a página confere de novo com o núcleo: a posição, a ideia, o pedido e as listas)
     const deNovo = CN && d.conselhoDeNovo ? CN.lerDeNovoDaPagina(d.conselhoDeNovo, mensagens.length) : null;
     if (deNovo && feitas[deNovo.indice]) { tirarDeNovo(); oferecerDeNovo(feitas[deNovo.indice], deNovo.dados); }
+    // v0.103.0: os botões de seguir voltam na última resposta (nunca no veredito do conselho nem no que parou no meio)
+    const [antes, fim] = [mensagens[mensagens.length - 2], mensagens[mensagens.length - 1]];
+    const doConselho = Boolean(CN && antes && antes.quem === 'voce' && String(antes.texto).startsWith(CN.PREFIXO));
+    if (fim && fim.quem === 'agente' && !fim.interrompido && !fim.erro && !doConselho && !depois && !d.ocupado && !d.encerrada) oferecerSeguir(feitas[feitas.length - 1], fim.texto);
+    if (RE.TAMANHOS.includes(d.tamanhoResposta)) { tamanhoAtual = d.tamanhoResposta; elResposta.value = tamanhoAtual; }
     marcarEncerrada(d.encerrada === true); // v0.74.0: reaberta pela lista, uma conversa encerrada continua travada
     voltarReacoes(); // v0.99.0: as reações desta conversa (guardadas só neste navegador)
     voltarRascunho(); // v0.103.0: o que estava escrito e não foi mandado
@@ -1785,6 +1870,7 @@
   /** A tela de uma conversa nova (o servidor já começou outra: /api/limpar ou a troca de aliado). */
   function limparTela() {
     pararDeFalar();
+    tirarSeguir();
     marcarEncerrada(false);
     elLista.replaceChildren();
     pendentes.clear();
@@ -1848,7 +1934,7 @@
     const t = await G.rascunhos.ler(id);
     if (t && !elTexto.value && !fila.length && id === (conversaAtual ? conversaAtual.id : '')) { elTexto.value = t; ajustarAltura(); }
   }
-  elTexto.addEventListener('input', () => { ajustarAltura(); guardarRascunho(); });
+  elTexto.addEventListener('input', () => { ajustarAltura(); guardarRascunho(); G.esquentar(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardarRascunho(true); });
   window.addEventListener('pagehide', () => guardarRascunho(true));
 

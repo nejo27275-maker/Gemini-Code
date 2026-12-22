@@ -95,6 +95,11 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
     modeloDoAliado: aliado && typeof aliado.agente.model === 'string' ? aliado.agente.model : '', // v0.100.0
     sugestoes: aliado && Array.isArray(aliado.agente.starters) ? aliado.agente.starters : null, // v0.52.0
     aliados,
+    // v0.103.0: a conexão com a IA abre quando a pessoa começa a escrever
+    esquentar: ({ modelName }) => {
+      const cfg = require('./config').loadConfig();
+      require('./conexao').esquentar({ cfg, modelName: modelName || site.modeloDoSite(cfg) });
+    },
   });
   return new Promise((resolve) => {
     s.servidor.on('error', async (e) => {

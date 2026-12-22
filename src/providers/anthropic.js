@@ -23,6 +23,7 @@ const ias = require('../ias');
 const { normalizarSchema } = require('./llamacpp');
 const { MARCA: MARCA_ARGS } = require('./argumentos');
 const { limpar, semChaves } = require('../site/publico/gemini-erros-nucleo');
+const { comConexao } = require('../conexao');
 
 const ENDERECO = 'https://api.anthropic.com/v1/messages';
 const VERSAO_API = '2026-10-21';
@@ -588,7 +589,7 @@ async function umPedido({ chave, corpo, betas, onText, aoTrocar, signal, prazoMs
     if (betas.length) headers['anthropic-beta'] = betas.join(',');
     let res;
     try {
-      res = await (testes.fetchFn || fetch)(testes.endereco || ENDERECO, { method: 'POST', headers, body: JSON.stringify(corpo), redirect: 'error', signal: ctrl.signal });
+      res = await (testes.fetchFn || fetch)(testes.endereco || ENDERECO, comConexao({ method: 'POST', headers, body: JSON.stringify(corpo), redirect: 'error', signal: ctrl.signal }));
     } catch (err) {
       if (signal && signal.aborted) throw err;
       if (estourou) throw Object.assign(new Error(`[claude] sem resposta da Anthropic há ${Math.round(prazoMs / 1000)} s.`), { rede: true });

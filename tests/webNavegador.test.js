@@ -45,7 +45,7 @@ const COLETOR = 'window.__erros = []; addEventListener("error", (e) => __erros.p
 // o Gemini de mentira: a lista de modelos e as respostas da fila (__respostas), em pedaços (um por leitura). A fila vive
 // no sessionStorage da aba: ela passa de uma página para a outra, como a conversa.
 const GEMINI_FALSO = `
-window.__pedidos = []; window.__melhoras = []; window.__daPrevia = null;
+window.__pedidos = []; window.__conexoes = []; window.__melhoras = []; window.__daPrevia = null;
 const fila = (nome) => ({
   ler() { try { return JSON.parse(sessionStorage.getItem(nome) || '[]'); } catch { return []; } },
   tirar() { const f = this.ler(); const r = f.shift(); sessionStorage.setItem(nome, JSON.stringify(f)); return r; },
@@ -57,7 +57,9 @@ window.fetch = async (url, init = {}) => {
   const u = String(url);
   if (!u.startsWith('https://generativelanguage.googleapis.com/')) return fetchDeVerdade(url, init);
   const chave = new Headers(init.headers || {}).get('x-goog-api-key');
-  window.__pedidos.push({ url: u, chave, corpo: init.body ? JSON.parse(init.body) : null });
+  // v0.103.0: quem começa a escrever já abre a conexão (sem chave e sem texto): não é um pedido à IA
+  if (init.method === 'HEAD') { window.__conexoes.push({ url: u, chave, corpo: init.body || null }); return new Response(null, { status: 404 }); }
+  window.__pedidos.push({ url: u, chave, corpo: init.body ? JSON.parse(init.body) : null, cache: init.cache || '' });
   const json = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
   if (u.includes('/models?')) {
     if (chave === ${JSON.stringify(CHAVE_RUIM)}) return json(400, { error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } });

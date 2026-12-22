@@ -171,6 +171,8 @@ const MAX_PREVIA = 4 * 1024 * 1024;
 const MARCA_DESIGN = '\n\n[design aberto na página:';
 // v0.88.0: o contexto do xadrez, do treino, da música e do estudo vem do núcleo comum (o mesmo da versão web)
 const CONTEXTO = require('./publico/contexto-nucleo');
+const RESPOSTA = require('./publico/resposta-nucleo');
+const usage = require('../usage');
 // v0.101.0: e o da Bíblia (a versão web também tem a página da Bíblia)
 const { MARCA_XADREZ, MAX_LANCES_XADREZ, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUDO, MARCA_BIBLIA } = CONTEXTO;
 const MARCA_AUTOMACAO = '\n\n[automação aberta na página:';
@@ -744,6 +746,12 @@ function criarServidorSite({
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js) e se ele começa ligado (config melhorarPedido)
   melhorarPedido = (texto, o) => require('../melhorarPedido').melhorar(texto, o),
   corrigir = (texto, opcoes) => require('../melhorarPedido').corrigir(texto, opcoes), // v0.103.0: "Corrigir a escrita"
+  esquentar = () => {}, // v0.103.0: abre a conexão com quem vai responder (o comando "site" liga: src/conexao.js)
+  // v0.103.0: o tamanho das respostas (o mesmo do config set-resposta)
+  tamanhoDaResposta = {
+    ler: () => { try { return require('../config').loadConfig().tamanhoResposta; } catch { return 'normal'; } },
+    guardar: (t) => require('../config').saveConfig({ tamanhoResposta: t }),
+  },
   melhorarPadrao = () => { try { return require('../melhorarPedido').ligado(require('../config').loadConfig()); } catch { return true; } },
   sugestoes = null,
   aliados = null,
@@ -1090,7 +1098,7 @@ function criarServidorSite({
         ...(require('../seguranca').historicoEncerrado(historico) ? { encerrada: true } : {}),
         ...(atual.sugestoes.length ? { sugestoes: atual.sugestoes } : {}),
         ...(aliados ? { aliados: listaDeAliados() } : {}),
-        ouvirNoAparelho: await podeOuvirNoAparelho(),
+        ouvirNoAparelho: await podeOuvirNoAparelho(), tamanhoResposta: RESPOSTA.tamanhoValido(tamanhoDaResposta.ler()),
         ...(ocupado && andamento ? { andamento: retratoDoAndamento() } : {}),
         perguntas: [...pendentes].map(([id, p]) => ({ id, texto: p.texto })),
         ...(pendentesSegredo.size ? { pedidosDeSegredo: [...pendentesSegredo].map(([id, p]) => ({ id, chaves: p.chaves, aviso: p.aviso, nome: p.chaves[0].nome, motivo: p.chaves[0].motivo })) } : {}),
@@ -1122,6 +1130,16 @@ function criarServidorSite({
     if (caminho === '/api/aliado') return trocarAliado(res, corpo);
     if (caminho === '/api/ouvir') return ouvirPeloAparelho(res);
     if (caminho === '/api/corrigir') return corrigirEscrita(res, corpo);
+    if (caminho === '/api/resposta') {
+      if (!RESPOSTA.TAMANHOS.includes(corpo.tamanho)) return json(res, 400, { erro: 'tamanho desconhecido' });
+      tamanhoDaResposta.guardar(corpo.tamanho);
+      return json(res, 200, { tamanho: corpo.tamanho });
+    }
+    // v0.103.0: a pessoa começou a escrever: a conexão com a IA que vai responder abre agora (só a conexão)
+    if (caminho === '/api/esquentar') {
+      if (!ocupado) esquentar({ modelName: modeloDoAliadoAgora() || undefined });
+      return json(res, 200, { ok: true });
+    }
     if (caminho.startsWith('/api/design/')) return rotaDesign(res, caminho.slice('/api/design/'.length), corpo);
     if (caminho.startsWith('/api/biblia/')) return rotaBiblia(res, caminho.slice('/api/biblia/'.length), corpo);
     if (caminho.startsWith('/api/automacoes/')) return rotaAutomacoes(res, caminho.slice('/api/automacoes/'.length), corpo);
@@ -2383,7 +2401,7 @@ function criarServidorSite({
     let texto = textoSemMelhora;
     // v0.103.0: melhorar antes faz a pessoa esperar outro pedido: só quando ela pede para criar algo; nas perguntas, a
     // própria IA que responde entende o pedido (resposta-nucleo.js)
-    const R = require('./publico/resposta-nucleo');
+    const R = RESPOSTA;
     const melhorarAgora = corpo.melhorar === true && R.valeMelhorarAntes(escrito);
     const nivel = R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || bibliaCtx || automacaoCtx || treinoCtx || musicaCtx || estudoCtx) }).nivel;
     // no máximo ~15 MB de fotos por mensagem para o modelo (o pedido tem limite); as outras ele recebe só pelo caminho
@@ -2569,6 +2587,7 @@ function criarServidorSite({
         }
         enviar({ tipo: 'estado', estado: 'pensando' });
       }
+      const antesDeGastar = usage.estado();
       const r = await atual.conversar(texto, {
         historico,
         onText: (t) => {
@@ -2590,6 +2609,7 @@ function criarServidorSite({
         ...(corpo.voz === true ? { voz: true } : {}),
         ...(estudoCtx || bichinhoCtx || figurinhas ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS].filter(Boolean).join('\n\n') } : {}),
       });
+      const gasto = usage.desde(antesDeGastar); // v0.103.0: quem respondeu e quantos tokens (embaixo da resposta)
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;
         if (anexos.length || gerados.length) {
@@ -2606,6 +2626,7 @@ function criarServidorSite({
         tipo: 'resposta', texto: filtro ? seguranca.filtrarPalavroes(final) : final,
         ...(r && r.interrompido ? { interrompido: true } : {}), ...(r && r.fim ? { fim: r.fim } : {}),
         ...(r && r.encerrada ? { encerrada: true } : {}),
+        ...(gasto ? { uso: gasto } : {}),
       });
       if (r && r.encerrada) log('[site] a IA encerrou a conversa (foi ofendida): só uma conversa nova continua');
     } catch (e) {

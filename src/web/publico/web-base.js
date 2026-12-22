@@ -183,6 +183,22 @@
   async function esquecerModelos() { escolha = null; await dados.apagar('modelos'); }
 
   /**
+   * v0.103.0: a pessoa começou a escrever ou a falar: o que a primeira mensagem esperaria fica pronto agora. A lista de
+   * modelos é lida se venceu (vale por um dia), e um HEAD vazio, sem chave e sem nada da conversa, vai ao endereço da
+   * resposta: ele abre a conexão e traz a licença (CORS) que o navegador pede antes do pedido de verdade e guarda por
+   * uma hora. O Google responde 404 a ele, e é o esperado.
+   */
+  async function esquentar() {
+    try {
+      const e = await cofre.estado();
+      if (!e.guardada || e.trancado) return;
+      const { normal, ultra } = await modelos();
+      const modelo = ajustes.ultra ? (ajustes.modeloUltra || ultra) : (ajustes.modeloNormal || normal);
+      await fetch(W.enderecoDe(modelo), { method: 'HEAD', headers: { 'content-type': 'application/json', 'x-goog-api-key': '' }, redirect: 'error', referrerPolicy: 'no-referrer' });
+    } catch { /* é só um adiantamento: o pedido de verdade diz o que houve */ }
+  }
+
+  /**
    * v0.88.0 (antes no web.js): confere uma chave com o Google (a lista de modelos) e guarda no cofre. Sem internet,
    * guarda sem conferir. @returns {Promise<{ conferida: boolean }>} recusada: o erro com `recusada` e a mensagem
    */
@@ -204,15 +220,17 @@
   // ---------------------------------------------------------------------------
   // Um pedido ao Gemini (streaming), e o gerar: repete o erro passageiro e continua a resposta cortada
   // ---------------------------------------------------------------------------
+  // v0.103.0: os pedidos (POST) vão sem cache: 'no-store'. O navegador nunca guarda a resposta de um POST, e com ele
+  // ligado ignorava também a licença (CORS) que já tinha, pedindo outra ao Google antes de cada mensagem.
   // v0.103.0: os modelos que recusaram o nível de pensamento (o pedido vai de novo sem ele, e os seguintes já vão sem)
   const semPensar = new Set();
-  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel }, aoTexto) {
+  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso }, aoTexto) {
     const corpo = W.montarPedido({ historico: contents, sistema, ultra, nivel, semPensar: semPensar.has(modelo), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos });
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(corpo),
-        signal: sinal, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
+        signal: sinal, redirect: 'error', referrerPolicy: 'no-referrer',
       }));
     } catch (e) {
       if (e && (e.semChave || e.trancado || (sinal && sinal.aborted))) throw e;
@@ -222,7 +240,7 @@
       const c = await res.json().catch(() => ({}));
       if (res.status === 400 && corpo.generationConfig && corpo.generationConfig.thinkingConfig && /thinking/i.test(String((c && c.error && c.error.message) || ''))) {
         semPensar.add(modelo);
-        return transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel }, aoTexto);
+        return transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso }, aoTexto);
       }
       throw Object.assign(new Error('http'), { classe: W.classificarErro({ status: res.status, corpo: c, retryAfter: res.headers.get('retry-after') }) });
     }
@@ -231,6 +249,7 @@
     const sse = W.criarLeitorSSE();
     let fim = '';
     let bloqueio = '';
+    let uso = null;
     const chamadas = []; // v0.96.0: as chamadas de ferramenta desta resposta (o criar_imagem do chat)
     const tratar = (eventos) => {
       for (const ev of eventos) {
@@ -239,6 +258,7 @@
         if (p.chamadas.length) chamadas.push(...p.chamadas);
         if (p.fim) fim = p.fim;
         if (p.bloqueio) bloqueio = p.bloqueio;
+        if (p.uso) uso = p.uso;
       }
     };
     try {
@@ -252,6 +272,7 @@
       if (sinal && sinal.aborted) throw e;
       throw Object.assign(new Error('cortou'), { classe: { repetir: true, mensagem: 'a conexão caiu no meio da resposta' } });
     }
+    if (aoUso) aoUso(modelo, R.lerUso(uso));
     return { fim, bloqueio, chamadas };
   }
 
@@ -278,9 +299,10 @@
    * vão como som; `videos` (Map id -> { quadros, som }): os vídeos que vão em quadros e som; e `aoRecusarAudio()`,
    * quando o Google recusa (400) um pedido com som em Opus: devolve { audios, videos } com o som em WAV (que está na
    * lista do Google), e o pedido vai de novo, uma vez. v0.103.0: `nivel` ('simples', 'normal' ou 'dificil', de
-   * resposta-nucleo.js): quanto a IA pensa antes de escrever.
+   * resposta-nucleo.js): quanto a IA pensa antes de escrever; `aoUso(modelo, { entrada, cache, saida, pensou })`, a cada
+   * pedido que terminou.
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '' }) {
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '', aoUso = null }) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
     let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
@@ -310,7 +332,7 @@
         if (esquema) texto = ''; // o JSON recomeça inteiro (um pedaço de JSON não continua)
         const antes = texto.length;
         try {
-          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel }, (p) => {
+          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso }, (p) => {
             texto += p;
             mostrar(marcas.empurrar(p));
           });
@@ -433,7 +455,7 @@
       const mandar = () => cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(modelo)}:generateContent`, {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave },
         body: JSON.stringify(montar({ modelo, seguranca: Seg.configDeSeguranca(ajustes.seguranca) })),
-        signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
+        signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer',
       }));
       let res = await mandar();
       for (let vez = 0; vez < 2 && res.status === 400; vez++) {
@@ -526,7 +548,7 @@
       try {
         res = await cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(plano.modelo)}:generateContent`, {
           method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(I.corpoDoPedido(plano, descricao, imagens)),
-          signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
+          signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer',
         }));
       } catch (e) {
         if (e && (e.semChave || e.trancado)) return { erro: e.message, semChave: Boolean(e.semChave), trancado: Boolean(e.trancado) };
@@ -693,7 +715,7 @@
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
-    gerar, melhorarPedido, corrigirTexto, esquecerPausados, criarImagem,
+    gerar, melhorarPedido, corrigirTexto, esquecerPausados, criarImagem, esquentar,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,
   });
 })();
