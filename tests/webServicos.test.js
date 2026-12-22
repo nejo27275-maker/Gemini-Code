@@ -462,7 +462,8 @@ test('Aparelho: pareia com a ponte de verdade (src/ponte.js); o código fica no 
   t.after(() => ponte.fechar());
   // o navegador manda a origem do site sozinho; aqui, o fetch do Node com a mesma origem
   const fetchFn = (u, o) => { assert.match(String(u), /^http:\/\/127\.0\.0\.1:\d+\/ponte\//); return fetch(u, { ...o, headers: { ...o.headers, origin: 'https://gemini.example' } }); };
-  const { pedir, dados } = ambiente({ caminho: '/aparelho', fetchFn });
+  const { pedir, dados, S } = ambiente({ caminho: '/aparelho', fetchFn });
+  assert.deepEqual([...S.FERRAMENTAS_DA_PONTE], [...require('../src/ponte').FERRAMENTAS], 'a mesma lista do aparelho');
   assert.deepEqual((await pedir('/api/aparelho/estado')).corpo.pareado, false);
   assert.match((await pedir('/api/aparelho/estado')).corpo.ligar, /^gemini-code ponte --origem https:\/\/gemini\.example$/);
   assert.equal((await pedir('/api/aparelho/acao', { acao: 'listar', args: {} })).status, 409, 'sem parear: nada');
@@ -484,6 +485,15 @@ test('Aparelho: pareia com a ponte de verdade (src/ponte.js); o código fica no 
   assert.deepEqual([n.status, n.corpo.recusado], [403, true]);
   assert.deepEqual(rodadas, [['read_file', { path: 'notas.txt' }]], 'recusado no aparelho: nada rodou');
   assert.equal((await pedir('/api/aparelho/acao', { acao: 'apagar_tudo', args: {} })).status, 400);
+  // a IA do chat: as ferramentas do aparelho (a lista que ele manda, só as da ponte) e cada chamada com o "sim" de lá
+  sim = true;
+  const decl = await S.ferramentasDoAparelho();
+  assert.deepEqual(decl.map((d) => d.name).sort(), [...S.FERRAMENTAS_DA_PONTE].sort(), 'as declarações do próprio gemini-code');
+  assert.deepEqual(JSON.parse(JSON.stringify(await S.rodarNoAparelho('edit_file', { path: 'a.js', old_string: 'a', new_string: 'b' }))), { resultado: 'ok edit_file' });
+  assert.deepEqual(rodadas.at(-1), ['edit_file', { path: 'a.js', old_string: 'a', new_string: 'b' }]);
+  assert.match((await S.rodarNoAparelho('memory_save', {})).erro, /não passa pela ponte/);
+  sim = false;
+  assert.deepEqual(Object.keys(await S.rodarNoAparelho('run_shell', { command: 'ls' })).sort(), ['erro', 'recusado']);
   assert.equal((await pedir('/api/aparelho/acao', { acao: 'escrever', args: { path: 'a', content: 'x'.repeat(120 * 1024) } })).status, 413);
   // a ponte desligada: diz como ligar
   await ponte.fechar();

@@ -33,7 +33,7 @@
   function cartao(f) {
     const titulo = el('strong', { texto: f.nome });
     const desc = el('small', { texto: f.descricao });
-    if (f.endereco) return el('a', { class: 'funcao', href: f.endereco }, titulo, desc);
+    if (f.endereco) return el('a', { class: 'funcao', href: f.endereco }, titulo, desc, f.ponte ? el('small', { class: 'so-app', texto: `Na versão web: ${f.ponte}.` }) : null);
     return el('div', { class: 'funcao sem-acao' }, titulo, desc, el('small', { class: 'so-app', texto: `Só no app: ${f.motivo}.` }));
   }
 

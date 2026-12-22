@@ -9,7 +9,7 @@
 const http = require('http');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { criarPonte, origemValida, descrever, ACOES } = require('../src/ponte');
+const { criarPonte, origemValida, descrever, descreverFerramenta, ACOES, FERRAMENTAS, declaracoesDaPonte } = require('../src/ponte');
 
 const SITE = 'https://meu-gemini.vercel.app';
 
@@ -36,6 +36,7 @@ async function abrir(t, o = {}) {
     mascarar: (x) => x.replace(/SEGREDO123/g, '«segredo X»'),
     ...(o.agora ? { agora: o.agora } : {}),
     ...(o.prazoMs ? { prazoMs: o.prazoMs } : {}),
+    ...(o.declaracoes ? { declaracoes: o.declaracoes } : {}),
   });
   const { porta, codigo } = await ponte.iniciar(0);
   t.after(() => ponte.fechar());
@@ -134,4 +135,31 @@ test('a descrição de cada ação mostra o que vai acontecer', () => {
   assert.match(descrever('telefone', { acao: 'sms', numero: '+5581999999999', texto: 'oi' }), /^usar o telefone \(sms\): .*\+5581999999999/);
   assert.match(descrever('adb', { acao: 'tecla', tecla: 'HOME' }), /^usar o adb \(tecla\)/);
   assert.equal(descrever('nada', {}), '');
+});
+
+test('as ferramentas do aparelho pelo chat do site: só as da lista, cada chamada com o "sim" no terminal (o nome e os argumentos inteiros)', async (t) => {
+  let resposta = true;
+  const { porta, auth, perguntas, rodadas } = await abrir(t, { responder: () => resposta, declaracoes: async () => [{ name: 'edit_file', description: 'edita', parameters: { type: 'object' } }, { name: 'memory_save', description: 'não' }] });
+  const e = await pedir(porta, '/ponte/estado', { cabecalhos: auth, corpo: { ferramentas: true } });
+  assert.deepEqual(e.corpo.ferramentas.map((d) => d.name), ['edit_file'], 'só as da lista saem (a memória fica no aparelho)');
+  assert.equal((await pedir(porta, '/ponte/estado', { cabecalhos: auth, corpo: {} })).corpo.ferramentas, undefined, 'sem pedir, sem a lista');
+  const r = await pedir(porta, '/ponte/acao', { cabecalhos: auth, corpo: { acao: 'ferramenta', nome: 'edit_file', args: { path: 'a.js', old_string: 'x', new_string: 'y' } } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(rodadas, [{ nome: 'edit_file', args: { path: 'a.js', old_string: 'x', new_string: 'y' } }]);
+  assert.equal(perguntas.at(-1).texto, `O site ${SITE} pede para usar a ferramenta edit_file com {"path":"a.js","old_string":"x","new_string":"y"}. Permitir esta vez?`);
+  for (const nome of ['memory_save', 'knowledge_search', 'mcp__x__y', '__proto__', 'constructor', 'toString']) {
+    assert.equal((await pedir(porta, '/ponte/acao', { cabecalhos: auth, corpo: { acao: 'ferramenta', nome, args: {} } })).status, 400, nome);
+  }
+  resposta = false;
+  assert.equal((await pedir(porta, '/ponte/acao', { cabecalhos: auth, corpo: { acao: 'ferramenta', nome: 'run_shell', args: { command: 'ls' } } })).status, 403);
+  assert.equal(rodadas.length, 1, 'recusado: nada rodou');
+  assert.match(descreverFerramenta('x', { a: String.fromCodePoint(0x202e) }), /\\u\{202e\}/);
+});
+
+test('a lista da ponte: as 37 ferramentas que o site não roda sozinho (com as declarações do próprio gemini-code)', async () => {
+  assert.equal(FERRAMENTAS.length, 37);
+  assert.ok(!FERRAMENTAS.some((n) => /^memory_|^knowledge_|^mcp__/.test(n)));
+  const l = await declaracoesDaPonte();
+  assert.deepEqual(l.map((d) => d.name).sort(), [...FERRAMENTAS].sort());
+  assert.ok(JSON.stringify(l).length <= 200 * 1024);
 });

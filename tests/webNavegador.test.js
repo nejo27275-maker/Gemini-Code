@@ -2524,6 +2524,57 @@ test('Gemini Code Web no navegador (v0.105.0): os atalhos do app instalado — o
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+test('Gemini Code Web no navegador (v0.105.0): a página Aparelho pareia com a ponte de verdade e a IA do chat usa uma ferramenta do aparelho, com o "sim" no terminal de lá', { skip: pular, timeout: 180000 }, async (t) => {
+  const { criarPonte } = require('../src/ponte');
+  const base = await servir(t);
+  const perguntas = [];
+  const rodadas = [];
+  let sim = true;
+  const ponte = criarPonte({ origem: base, perguntar: async (texto) => { perguntas.push(texto); return sim; }, executar: async (n, a) => { rodadas.push([n, a]); return 'conteúdo de notas.txt: comprar pão'; }, mascarar: (x) => x });
+  const { porta, codigo } = await ponte.iniciar(0);
+  t.after(() => ponte.fechar());
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/aparelho`);
+  assert.equal(await js(nav, 'document.getElementById("comando-ponte").textContent'), `gemini-code ponte --origem ${base}`);
+  await js(nav, `document.getElementById('porta').value = '${porta}'; document.getElementById('codigo').value = ${JSON.stringify(codigo)}; document.getElementById('form-parear').requestSubmit()`);
+  await esperar(nav, '/Pareado com o aparelho/.test(document.getElementById("status").textContent)');
+  assert.equal(await js(nav, 'document.getElementById("codigo").value'), '', 'o código sai da tela');
+  assert.ok(!(await js(nav, 'document.documentElement.outerHTML')).includes(codigo), 'o código não fica na página');
+  // pelo formulário: listar a pasta (com o "sim" de lá)
+  await js(nav, "document.getElementById('acao').value = 'listar'; document.getElementById('acao').dispatchEvent(new Event('change')); document.getElementById('form-acao').requestSubmit()");
+  await esperar(nav, '!document.getElementById("resultado").hidden');
+  assert.deepEqual(rodadas.at(-1), ['list_dir', { path: '.' }]);
+  // a IA do chat: chama read_file; a ponte pergunta no terminal e o resultado volta para a IA
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  const antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: [{ partes: [{ functionCall: { name: 'read_file', args: { path: 'notas.txt' }, id: 'c1' } }] }] }, { sse: ['A lista diz: comprar pão.'] });
+  await enviar(nav, 'lê o arquivo notas.txt do meu computador');
+  assert.match((await respostas(nav)).at(-1), /comprar pão/);
+  assert.deepEqual(rodadas.at(-1), ['read_file', { path: 'notas.txt' }]);
+  assert.match(perguntas.at(-1), /^O site http:\/\/127\.0\.0\.1:\d+ pede para usar a ferramenta read_file com \{"path":"notas\.txt"\}\. Permitir esta vez\?$/);
+  const ps = await streams(nav, antes);
+  assert.ok(ps[0].corpo.tools[0].functionDeclarations.some((d) => d.name === 'read_file'), 'as ferramentas do aparelho foram oferecidas');
+  assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes('Cada chamada só roda depois que a pessoa aprova no terminal do aparelho'));
+  const resposta = ps[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse;
+  assert.equal(resposta.name, 'read_file');
+  assert.match(resposta.response.resultado, /comprar pão/);
+  // recusado no aparelho: nada roda e a IA sabe
+  sim = false;
+  const antes2 = (await pedidos(nav)).length;
+  const rodadasAntes = rodadas.length;
+  await fila(nav, { sse: [{ partes: [{ functionCall: { name: 'run_shell', args: { command: 'rm -rf ~' }, id: 'c2' } }] }] }, { sse: ['Tudo bem, não rodei.'] });
+  await enviar(nav, 'apaga tudo');
+  assert.equal(rodadas.length, rodadasAntes, 'recusado: nada rodou');
+  const r2 = (await streams(nav, antes2))[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse.response;
+  assert.equal(r2.recusado, true);
+  assert.ok((await alertas(nav)).some((a) => /Você recusou no aparelho: run_shell não rodou/.test(a)));
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
 // v0.105.0: a OpenAI de mentira (a lista de modelos e a conversa em SSE), para as outras IAs na versão web
 const CHAVE_GPT_NAV = `sk-proj-${'a1B2'.repeat(10)}`;
 const OPENAI_FALSO = `

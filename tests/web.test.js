@@ -1011,7 +1011,9 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   const oficiais = [...new Set(Object.values(require('../src/ias').IAS).map((ia) => new URL(ia.base).origin))];
   assert.equal(wc.HOSTS_IAS, oficiais.join(' '));
   assert.ok(oficiais.every((o) => /^https:\/\/[a-z0-9.-]+$/.test(o)), 'só origens https fixas, sem curinga');
-  assert.match(raiz.cab['content-security-policy'], new RegExp(`connect-src https://generativelanguage\\.googleapis\\.com ${oficiais.join(' ').replace(/\./g, '\\.')};`), 'só o Google e as IAs oficiais');
+  // v0.105.0: e a ponte do aparelho, só no 127.0.0.1 (nenhum outro endereço local, nada de http na internet)
+  assert.match(raiz.cab['content-security-policy'], new RegExp(`connect-src https://generativelanguage\\.googleapis\\.com ${oficiais.join(' ').replace(/\./g, '\\.')} http://127\\.0\\.0\\.1:\\*;`), 'só o Google, as IAs oficiais e a ponte do aparelho');
+  assert.equal((raiz.cab['content-security-policy'].match(/http:\/\//g) || []).length, 1, 'http só para o 127.0.0.1');
   assert.match(wc.CSP_PAGINA, /connect-src https:\/\/generativelanguage\.googleapis\.com;/, 'as outras páginas: só o Google');
   assert.match(raiz.cab['content-security-policy'], /frame-ancestors 'none'/);
   assert.equal(raiz.cab['x-frame-options'], 'DENY');

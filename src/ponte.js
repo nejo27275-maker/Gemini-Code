@@ -20,7 +20,16 @@ const VERSAO = 1;
 const ACOES = Object.freeze(Object.assign(Object.create(null), {
   shell: 'run_shell', ler: 'read_file', escrever: 'write_file', listar: 'list_dir', adb: 'adb', usb: 'usb', telefone: 'telefone',
 }));
-const LIBERADAS = Object.freeze(Object.values(ACOES));
+// v0.105.0: as ferramentas do aparelho que o chat do site pode pedir (a IA chama; cada chamada pergunta aqui no terminal,
+// como as ações). Ficam de fora a memória e o conhecimento (são do aparelho, não do site) e as do MCP.
+const FERRAMENTAS = Object.freeze([
+  'run_shell', 'shell_status', 'read_file', 'write_file', 'edit_file', 'edit_files', 'list_dir', 'glob_files', 'search_files',
+  'run_checks', 'web_fetch', 'browser', 'print_site', 'pedir_segredo', 'computador', 'camera', 'camera_ip', 'audio', 'jogo',
+  'protecao', 'antivirus', 'redes', 'godot', 'reversa', 'security_scan', 'run_workflow', 'read_skill', 'delegate_task',
+  'todo_write', 'saude_registrar', 'saude_consultar', 'compras', 'desafio', 'model3d', 'adb', 'usb', 'telefone',
+]);
+const LIBERADAS = Object.freeze([...new Set([...Object.values(ACOES), ...FERRAMENTAS])]);
+const MAX_DECLARACOES = 200 * 1024;
 const MAX_CORPO = 256 * 1024;
 const MAX_RESPOSTA = 64 * 1024;
 const PRAZO_APROVAR_MS = 90 * 1000;
@@ -54,13 +63,25 @@ function descrever(acao, args) {
     default: return '';
   }
 }
+/** A chamada de uma ferramenta pelo chat do site, em palavras (o nome e os argumentos inteiros, sem invisíveis). */
+const descreverFerramenta = (nome, args) => `usar a ferramenta ${visivel(nome, 60)} com ${visivel(objeto(args) ? args : {}, 800)}`;
+
+/** As declarações das ferramentas da ponte (só nome, descrição e parâmetros), no formato do Gemini. */
+async function declaracoesDaPonte() {
+  const todas = await require('./tools').getAllDeclarations([...FERRAMENTAS]);
+  const lista = todas.filter((d) => d && FERRAMENTAS.includes(d.name)).map((d) => ({ name: d.name, description: String(d.description || '').slice(0, 1500), ...(objeto(d.parameters) ? { parameters: d.parameters } : {}) }));
+  // nunca uma resposta enorme: corta as descrições se passar
+  while (JSON.stringify(lista).length > MAX_DECLARACOES && lista.some((d) => d.description.length > 200)) for (const d of lista) d.description = d.description.slice(0, Math.max(200, Math.floor(d.description.length * 0.7)));
+  return lista;
+}
 
 /**
  * @param {{ origem: string, perguntar: (texto: string, o: { prazoMs: number }) => Promise<boolean>,
  *           executar?: (nome: string, args: object) => Promise<string>, mascarar?: (t: string) => string,
- *           log?: (t: string) => void, agora?: () => number, codigo?: string, prazoMs?: number }} o
+ *           log?: (t: string) => void, agora?: () => number, codigo?: string, prazoMs?: number,
+ *           declaracoes?: () => Promise<object[]> }} o
  */
-function criarPonte({ origem, perguntar, executar = (nome, args) => require('./tools').execute(nome, args, LIBERADAS), mascarar = (t) => require('./cofre').mascararSaida(t), log = () => {}, agora = () => Date.now(), codigo = null, prazoMs = PRAZO_APROVAR_MS } = {}) {
+function criarPonte({ origem, perguntar, executar = (nome, args) => require('./tools').execute(nome, args, LIBERADAS), mascarar = (t) => require('./cofre').mascararSaida(t), log = () => {}, agora = () => Date.now(), codigo = null, prazoMs = PRAZO_APROVAR_MS, declaracoes = declaracoesDaPonte } = {}) {
   const site = origemValida(origem);
   if (!site) throw new Error('diga o endereço do seu site (https://...), como --origem https://seu-site.vercel.app');
   if (typeof perguntar !== 'function') throw new Error('a ponte precisa perguntar no terminal antes de cada ação');
@@ -70,6 +91,7 @@ function criarPonte({ origem, perguntar, executar = (nome, args) => require('./t
   let ocupada = false;
   let pedidos = [];
   let erros = [];
+  let listaDeclarada = null;
   let trancadaAte = 0;
 
   const enviar = (res, status, corpo, comCors = true) => {
@@ -119,27 +141,39 @@ function criarPonte({ origem, perguntar, executar = (nome, args) => require('./t
     }
     let corpo;
     try { corpo = JSON.parse((await lerCorpo(req)) || '{}'); } catch (e) { enviar(res, e.status || 400, { erro: e.status === 413 ? 'pedido grande demais' : 'JSON inválido' }); return; }
-    if (req.url === '/ponte/estado') { enviar(res, 200, { ok: true, versao: VERSAO, acoes: Object.keys(ACOES) }); return; }
+    if (req.url === '/ponte/estado') {
+      let ferramentas = [];
+      if (objeto(corpo) && corpo.ferramentas === true) {
+        try { if (!listaDeclarada) listaDeclarada = await declaracoes(); ferramentas = listaDeclarada.filter((d) => objeto(d) && FERRAMENTAS.includes(d.name)); } catch { ferramentas = []; }
+      }
+      enviar(res, 200, { ok: true, versao: VERSAO, acoes: Object.keys(ACOES), ...(objeto(corpo) && corpo.ferramentas === true ? { ferramentas } : {}) });
+      return;
+    }
 
-    // uma ação
-    if (!objeto(corpo) || typeof corpo.acao !== 'string' || !Object.prototype.hasOwnProperty.call(ACOES, corpo.acao)) { enviar(res, 400, { erro: `ação desconhecida (use: ${Object.keys(ACOES).join(', ')})` }); return; }
+    // uma ação (do formulário da página Aparelho) ou uma ferramenta (pedida pela IA no chat do site)
+    const ehFerramenta = objeto(corpo) && corpo.acao === 'ferramenta';
+    if (ehFerramenta ? typeof corpo.nome !== 'string' || !FERRAMENTAS.includes(corpo.nome) : !objeto(corpo) || typeof corpo.acao !== 'string' || !Object.prototype.hasOwnProperty.call(ACOES, corpo.acao)) {
+      enviar(res, 400, { erro: ehFerramenta ? 'essa ferramenta não passa pela ponte' : `ação desconhecida (use: ${Object.keys(ACOES).join(', ')}, ferramenta)` });
+      return;
+    }
     const args = objeto(corpo.args) ? corpo.args : {};
+    const nomeDaFerramenta = ehFerramenta ? corpo.nome : ACOES[corpo.acao];
     pedidos = pedidos.filter((x) => t - x < 60000);
     if (pedidos.length >= MAX_POR_MINUTO) { enviar(res, 429, { erro: 'pedidos demais: espere um minuto' }); return; }
     if (ocupada) { enviar(res, 409, { erro: 'o aparelho ainda está respondendo o pedido anterior' }); return; }
     pedidos.push(t);
     ocupada = true;
     try {
-      const pedido = descrever(corpo.acao, args);
+      const pedido = ehFerramenta ? descreverFerramenta(corpo.nome, args) : descrever(corpo.acao, args);
       let sim = false;
       // o prazo vale aqui mesmo, não só em quem pergunta: sem resposta em 90 s, é "não"
       let relogio;
       const semResposta = new Promise((ok) => { relogio = setTimeout(() => ok(false), prazoMs); });
       try { sim = (await Promise.race([Promise.resolve().then(() => perguntar(`O site ${site} pede para ${pedido}. Permitir esta vez?`, { prazoMs })), semResposta])) === true; } catch { sim = false; } finally { clearTimeout(relogio); }
-      if (!sim) { log(`[ponte] recusado: ${corpo.acao}`); enviar(res, 403, { erro: 'recusado no aparelho (ou sem resposta em 90 segundos)', recusado: true }); return; }
-      log(`[ponte] aprovado: ${corpo.acao}`);
+      if (!sim) { log(`[ponte] recusado: ${nomeDaFerramenta}`); enviar(res, 403, { erro: 'recusado no aparelho (ou sem resposta em 90 segundos)', recusado: true }); return; }
+      log(`[ponte] aprovado: ${nomeDaFerramenta}`);
       let r;
-      try { r = await executar(ACOES[corpo.acao], args); } catch (e) { r = `Erro: ${(e && e.message) || e}`; }
+      try { r = await executar(nomeDaFerramenta, args); } catch (e) { r = `Erro: ${(e && e.message) || e}`; }
       const texto = String(mascarar(typeof r === 'string' ? r : JSON.stringify(r)) || '');
       enviar(res, 200, { ok: true, resultado: texto.slice(0, MAX_RESPOSTA), ...(texto.length > MAX_RESPOSTA ? { cortado: true } : {}) });
     } finally { ocupada = false; }
@@ -163,4 +197,4 @@ function criarPonte({ origem, perguntar, executar = (nome, args) => require('./t
   };
 }
 
-module.exports = { criarPonte, origemValida, descrever, ACOES, LIBERADAS, VERSAO, PRAZO_APROVAR_MS, MAX_POR_MINUTO, MAX_ERROS_CODIGO };
+module.exports = { criarPonte, origemValida, descrever, descreverFerramenta, declaracoesDaPonte, ACOES, FERRAMENTAS, LIBERADAS, VERSAO, PRAZO_APROVAR_MS, MAX_POR_MINUTO, MAX_ERROS_CODIGO };

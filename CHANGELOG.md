@@ -12,6 +12,18 @@
   do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
   números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
+- **A IA do chat do site usa as ferramentas do seu aparelho.** Com o aparelho ligado na página Aparelho, o chat da
+  versão web oferece à IA as 37 ferramentas do gemini-code de lá (comandos, arquivos, editar e buscar no código, os
+  testes, o navegador, o print de sites, o computador, a câmera e as câmeras IP, o som, o videogame, a proteção, o
+  antivírus, as redes sociais, o Godot, a engenharia reversa, a verificação de segurança, os workflows, as skills, os
+  subagentes, a lista de tarefas, a saúde, as compras, os desafios, o modelo 3D, o adb, o pendrive e o telefone).
+  **Cada chamada aparece no terminal do aparelho e só roda com o seu "s"**; recusar não roda nada e a IA fica sabendo.
+  As declarações vêm do próprio aparelho (`/ponte/estado` com `ferramentas: true`), só as da lista `FERRAMENTAS`; a
+  memória e o conhecimento ficam no aparelho; um segredo é pedido com `pedir_segredo` no terminal de lá (o site recebe
+  só o nome). O chat ganhou `http://127.0.0.1:*` no `connect-src` (só a ponte escuta lá, com o código e a origem).
+- **"Todas as funções" na web:** Meu dia, Automações, Plugins, Chaves, o editor de vídeo e áudio e a página Aparelho
+  com link; o que vai pelo aparelho diz como ligar; só "Minha voz" fica no app.
+
 - **App do Android: conversas, modos e widget.** Segurar o ícone "Gemini Code" mostra os atalhos **Conversas**, **Voz**,
   **Medicina** e **Cyber**, e há um **widget** para a tela inicial com **Nova**, **Voz**, **Conversas**, **Meu dia** e
   **Câmera** (versão 0.105.0 do APK, `app/android`). Cada um só abre uma tela do próprio app com um comando fixo para o

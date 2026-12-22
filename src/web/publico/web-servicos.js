@@ -458,7 +458,7 @@
   // ---------------------------------------------------------------------------
   const PAGINA_DO_PLUGIN = Object.freeze(Object.assign(Object.create(null), {
     biblia: '/biblia', biblia_plano: '/biblia', estudo: '/estudo', xadrez: '/xadrez', musica: '/musica', design: '/design',
-    futebol: '/treino', google: '/dia', automacao: '/automacoes',
+    futebol: '/treino', academia: '/treino', google: '/dia', automacao: '/automacoes', video: '/editor', imagem: '/chat',
   }));
   function rotaPlugins(acao) {
     if (acao === 'lista') {
@@ -1009,6 +1009,15 @@
   // a página, e cada ação só roda depois do "sim" no terminal do aparelho.
   // ---------------------------------------------------------------------------
   const ACOES_DO_APARELHO = Object.freeze(['shell', 'ler', 'escrever', 'listar', 'adb', 'usb', 'telefone']);
+  // as ferramentas do aparelho que a IA do chat pode chamar pela ponte (a mesma lista do src/ponte.js FERRAMENTAS; um
+  // teste compara): cada chamada só roda depois do "sim" no terminal de lá
+  const FERRAMENTAS_DA_PONTE = Object.freeze([
+    'run_shell', 'shell_status', 'read_file', 'write_file', 'edit_file', 'edit_files', 'list_dir', 'glob_files', 'search_files',
+    'run_checks', 'web_fetch', 'browser', 'print_site', 'pedir_segredo', 'computador', 'camera', 'camera_ip', 'audio', 'jogo',
+    'protecao', 'antivirus', 'redes', 'godot', 'reversa', 'security_scan', 'run_workflow', 'read_skill', 'delegate_task',
+    'todo_write', 'saude_registrar', 'saude_consultar', 'compras', 'desafio', 'model3d', 'adb', 'usb', 'telefone',
+  ]);
+  let declaracoesGuardadas = null; // { porta, em, lista }
   const MAX_PEDIDO_APARELHO = 100 * 1024;
   const PRAZO_ACAO_MS = 5 * 60 * 1000; // a pergunta no terminal pode levar 90 s, e a ação também leva o tempo dela
   const LIGAR_A_PONTE = () => `gemini-code ponte --origem ${location.origin}`;
@@ -1058,9 +1067,10 @@
       await B.dados.guardar('aparelho', { porta, codigo, em: Date.now() });
       return json(200, { pareado: true, porta, ligado: true, acoes: ACOES_DO_APARELHO });
     }
-    if (rota === 'esquecer') { await B.dados.apagar('aparelho'); return json(200, { pareado: false }); }
+    if (rota === 'esquecer') { await B.dados.apagar('aparelho'); declaracoesGuardadas = null; return json(200, { pareado: false }); }
     if (rota === 'acao') {
-      if (!ACOES_DO_APARELHO.includes(corpo.acao)) return json(400, { erro: 'essa ação não existe na ponte' });
+      const ehFerramenta = corpo.acao === 'ferramenta';
+      if (ehFerramenta ? !FERRAMENTAS_DA_PONTE.includes(corpo.nome) : !ACOES_DO_APARELHO.includes(corpo.acao)) return json(400, { erro: ehFerramenta ? 'essa ferramenta não passa pela ponte' : 'essa ação não existe na ponte' });
       const args = objeto(corpo.args) ? corpo.args : {};
       if (JSON.stringify(args).length > MAX_PEDIDO_APARELHO) return json(413, { erro: 'o pedido ficou grande demais (até 100 KB)' });
       const par = await lerPar();
@@ -1068,12 +1078,33 @@
       if (noAparelho) return json(409, { erro: 'o aparelho ainda está respondendo o pedido anterior' });
       noAparelho = true;
       try {
-        const r = await falarComAPonte(par, 'acao', { acao: corpo.acao, args }, PRAZO_ACAO_MS);
+        const r = await falarComAPonte(par, 'acao', ehFerramenta ? { acao: 'ferramenta', nome: corpo.nome, args } : { acao: corpo.acao, args }, PRAZO_ACAO_MS);
         if (r.status !== 200) return erroDaPonte(r);
         return json(200, { resultado: typeof r.corpo.resultado === 'string' ? r.corpo.resultado : '', ...(r.corpo.cortado ? { cortado: true } : {}) });
       } finally { noAparelho = false; }
     }
     return json(404, { erro: 'rota do aparelho desconhecida' });
+  }
+  /** As ferramentas do aparelho pareado e ligado (as declarações que ele mandou, só as da lista), ou [] (5 minutos de cache). */
+  async function ferramentasDoAparelho() {
+    let par;
+    try { par = await lerPar(); } catch (e) { if (e && e.trancado) throw e; return []; }
+    if (!par) return [];
+    if (declaracoesGuardadas && declaracoesGuardadas.porta === par.porta && Date.now() - declaracoesGuardadas.em < 5 * 60 * 1000) return declaracoesGuardadas.lista;
+    const r = await falarComAPonte(par, 'estado', { ferramentas: true }, 4000);
+    const lista = r.status === 200 && Array.isArray(r.corpo.ferramentas)
+      ? r.corpo.ferramentas.filter((d) => objeto(d) && FERRAMENTAS_DA_PONTE.includes(d.name) && typeof d.description === 'string')
+        .map((d) => ({ name: d.name, description: d.description.slice(0, 1500), ...(objeto(d.parameters) ? { parameters: d.parameters } : {}) }))
+      : [];
+    declaracoesGuardadas = { porta: par.porta, em: Date.now(), lista };
+    return lista;
+  }
+  /** Uma chamada da IA a uma ferramenta do aparelho (o "sim" é dado no terminal de lá): { resultado } ou { erro, recusado? }. */
+  async function rodarNoAparelho(nome, args) {
+    const r = await rotaAparelho('acao', { acao: 'ferramenta', nome, args: objeto(args) ? args : {} });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) return { resultado: typeof d.resultado === 'string' ? d.resultado : '', ...(d.cortado ? { cortado: true } : {}) };
+    return { erro: typeof d.erro === 'string' ? d.erro : `a ponte respondeu ${r.status}`, ...(d.recusado ? { recusado: true } : {}) };
   }
 
   // ---------------------------------------------------------------------------
@@ -1130,7 +1161,7 @@
 
   window.GeminiWebServicos = Object.freeze({
     pedir, conferirAgenda, comRotinas, lojaDeRotinas, notificar, pedirNotificacoes, executores, outraIa, gerarComOutraIa, mensagensDe,
-    VERSAO_ANTHROPIC, ACOES_DO_APARELHO,
+    VERSAO_ANTHROPIC, ACOES_DO_APARELHO, FERRAMENTAS_DA_PONTE, ferramentasDoAparelho, rodarNoAparelho,
     ESCOPOS, PADRAO, CLIENTE_OK, ATRASO_MAX_MS,
   });
 })();

@@ -21,6 +21,8 @@
     plugins: `${SO_APP}: liga ferramentas do agente que mexem no aparelho`,
     voz: `${SO_APP}: grava a sua autorização na hora e guarda a voz copiada só no aparelho`,
   });
+  // v0.105.0: o que a versão web faz pelo gemini-code do aparelho (a página Aparelho, cada pedido com o "s" lá)
+  const PELA_PONTE = 'pelo gemini-code do seu aparelho (ligue na página Aparelho; cada pedido pede o seu "s" no terminal de lá)';
 
   const pagina = (nome, descricao, caminho, extra = {}) => ({ nome, descricao, caminho, ...extra });
   const pedido = (nome, descricao, texto, extra = {}) => ({ nome, descricao, pedido: texto, ...extra });
@@ -61,13 +63,14 @@
           pagina('Copiar instrumento', 'Tirar a melodia de uma gravação', '/musica', { aba: 'copiar' }),
           pagina('Ver uma música', 'Tom, andamento e notas de um áudio', '/musica', { aba: 'ver' }),
           pagina('Efeitos sonoros', 'Chuva, sino, alarme e outros, feitos no aparelho', '/musica', { aba: 'efeitos' }),
-          pedido('Música pela conversa', 'A IA compõe e salva .mid e .wav', 'Cria uma música ', { web: false, motivo: MOTIVO.arquivos }),
+          pedido('Música pela conversa', 'A IA compõe e salva .mid e .wav', 'Cria uma música ', { soApp: true }),
         ] },
         { nome: 'Modelo 3D', funcoes: [
-          pedido('Criar modelo 3D', 'GLB, OBJ ou STL (para imprimir), com prévia', 'Cria um modelo 3D de ', { web: false, motivo: MOTIVO.arquivos }),
+          pedido('Criar modelo 3D', 'GLB, OBJ ou STL (para imprimir), com prévia', 'Cria um modelo 3D de ', { ponte: true }),
         ] },
         { nome: 'Vídeo', funcoes: [
-          pedido('Editar vídeo', 'Cortar, legendar, acelerar e melhorar', 'Edita o vídeo que eu vou mandar: ', { web: false, motivo: MOTIVO.arquivos }),
+          pedido('Editar vídeo', 'Cortar, legendar, acelerar e melhorar', 'Edita o vídeo que eu vou mandar: ', { soApp: true }),
+          pagina('Editor de vídeo e áudio', 'Cortar um trecho, ajustar o som e pôr legendas (a IA escreve pelo som)', '/editor', { soWeb: true }),
         ] },
         { nome: 'Voz', funcoes: [
           pagina('Minha voz', 'Uma cópia da sua própria voz, com frase de autorização (ElevenLabs, com a sua chave)', '/minha-voz', { web: false, motivo: MOTIVO.voz }),
@@ -115,15 +118,24 @@
       id: 'organizar', nome: 'Organizar', icone: '🗂️',
       sub: [
         { nome: 'Dia a dia', funcoes: [
-          pagina('Meu dia', 'Agenda de hoje e amanhã, tarefas e e-mails não lidos', '/dia', { web: false, motivo: MOTIVO.google }),
-          pagina('Automações', 'O que o Gemini Code faz sozinho, agora ou depois', '/automacoes', { web: false, motivo: MOTIVO.aparelho }),
-          pagina('Câmeras', 'Câmeras IP com alertas de movimento', '/cameras', { web: false, motivo: MOTIVO.rede }),
+          pagina('Meu dia', 'Agenda de hoje e amanhã, tarefas e e-mails não lidos', '/dia'),
+          pagina('Automações', 'O que o Gemini Code faz sozinho, agora ou depois', '/automacoes'),
+          pagina('Câmeras', 'Câmeras IP com alertas de movimento', '/cameras', { soApp: true }),
+          pedido('Câmeras', 'As câmeras IP da sua rede: listar, testar e ver os eventos', 'Mostra as minhas câmeras IP e os últimos eventos', { soWeb: true, ponte: true }),
         ] },
         { nome: 'Ajustes', funcoes: [
-          pagina('Chaves', 'A chave do Gemini e de outras IAs', '/chaves', { soApp: true }),
+          pagina('Chaves', 'A chave do Gemini e de outras IAs', '/chaves'),
           pagina('Chave e senha', 'A sua chave do Gemini, cifrada neste navegador', '/web#chave', { soWeb: true }),
           pagina('Ajustes', 'Segurança da conversa, Melhorar o pedido e modelos', '/web#ajustes', { soWeb: true }),
-          pagina('Plugins', 'Ferramentas extras, conectores e skills', '/plugins', { web: false, motivo: MOTIVO.plugins }),
+          pagina('Plugins', 'Ferramentas extras, conectores e skills', '/plugins'),
+          pagina('Aparelho', 'Ligar o site ao gemini-code do seu computador ou celular', '/aparelho', { soWeb: true }),
+        ] },
+        { nome: 'No seu aparelho', funcoes: [
+          pedido('Comandos e arquivos', 'Rodar um comando, ler, editar e buscar nos arquivos', 'No meu computador, ', { soWeb: true, ponte: true }),
+          pedido('Celular e TV (adb)', 'Abrir apps, tocar na tela, ver o estado', 'No meu celular pelo adb, ', { soWeb: true, ponte: true }),
+          pedido('Telefone e SMS', 'Ligar, mandar SMS ou WhatsApp (com a sua confirmação)', 'Manda uma mensagem para ', { soWeb: true, ponte: true }),
+          pedido('Proteção e antivírus', 'Verificar o aparelho, os apps, a rede e os downloads', 'Verifica se o meu aparelho está seguro', { soWeb: true, ponte: true }),
+          pedido('Saúde, compras e desafios', 'Registrar e consultar no gemini-code do aparelho', 'Registra no meu gemini-code: ', { soWeb: true, ponte: true }),
         ] },
       ],
     },
@@ -155,6 +167,7 @@
           const out = { nome: f.nome, descricao: f.descricao };
           if (v === 'web' && f.web === false) out.motivo = f.motivo;
           else out.endereco = endereco(f, v);
+          if (v === 'web' && f.ponte) out.ponte = PELA_PONTE;
           return out;
         }),
       })).filter((s) => s.funcoes.length),
@@ -197,5 +210,5 @@
     return { comAcao, soAparelho };
   }
 
-  return Object.freeze({ CATEGORIAS, MOTIVO, catalogo, endereco, abaDe, pedidoDe, contar, MAX_PEDIDO });
+  return Object.freeze({ CATEGORIAS, MOTIVO, PELA_PONTE, catalogo, endereco, abaDe, pedidoDe, contar, MAX_PEDIDO });
 });
