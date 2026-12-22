@@ -531,7 +531,7 @@ test('v0.105.0: listas preservam números explícitos e <br> em células vira qu
   assert.deepEqual(simples(tabela.linhas[0][0]), [{ t: 'texto', v: 'antes' }, { t: 'quebra' }, { t: 'texto', v: 'depois' }]);
   assert.deepEqual(simples(tabela.linhas[0][1]), [{ t: 'quebra' }, { t: 'texto', v: 'fim' }]);
   const renderizada = G.montarMarkdown([tabela], doc);
-  const celula = renderizada.childNodes[0].childNodes[1].childNodes[0];
+  const celula = renderizada.childNodes[0].childNodes[0].childNodes[1].childNodes[0].childNodes[0];
   assert.deepEqual(celula.childNodes.map((n) => n.tag), ['#text', 'br', '#text']);
 });
 
