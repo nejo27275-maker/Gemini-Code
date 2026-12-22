@@ -280,8 +280,8 @@ test('navegador real: no chat ditado, a resposta é falada enquanto chega; a per
   await esperar('window.__reconhecedores.length === 1');
   await js(`(() => { const r = [{ transcript: 'apague os arquivos velhos' }]; r.isFinal = true; const x = window.__reconhecedores[0]; x.onresult({ resultIndex: 0, results: [r] }); x.onend(); })()`);
   await esperar("window.__falas.join('|') === 'Encontrei dois arquivos antigos.'", 'a primeira frase');
+  const antes = await js('window.__cancelados'); // antes de abrir o portão: a pergunta pode chegar na mesma hora
   portoes[0].abrir();
-  const antes = await js('window.__cancelados');
   await esperar("!!document.querySelector('.msg-pergunta')", 'o cartão da permissão');
   assert.equal(await js("window.__falas.join('|')"), 'Encontrei dois arquivos antigos.|Vou apagar o primeiro', 'antes da ferramenta, o que faltava da frase');
   assert.ok(await js('window.__cancelados') > antes, 'com a pergunta na tela, a voz para');
