@@ -656,14 +656,14 @@
       return l;
     };
     const raiz = nova(b.itens[0]);
-    const pilha = [{ lista: raiz, nivel: 0, ultimo: null }];
+    const pilha = [{ lista: raiz, nivel: 0, ultimo: null, ultimoNumero: null }];
     for (const it of b.itens) {
       let topo = pilha[pilha.length - 1];
       while (it.nivel < topo.nivel && pilha.length > 1) { pilha.pop(); topo = pilha[pilha.length - 1]; }
       if (it.nivel > topo.nivel && topo.ultimo) {
         const sub = nova(it);
         topo.ultimo.append(sub);
-        pilha.push({ lista: sub, nivel: it.nivel, ultimo: null });
+        pilha.push({ lista: sub, nivel: it.nivel, ultimo: null, ultimoNumero: null });
         topo = pilha[pilha.length - 1];
       }
       const li = doc.createElement('li');
