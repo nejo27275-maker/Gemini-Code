@@ -7,7 +7,8 @@
 const M = require('./site/publico/melhorar-nucleo');
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
-const PRAZO_MS = 15000;
+// v0.104.0: 6 s (era 15): melhorar nunca pode segurar a resposta por muito tempo; passou disso, vai como a pessoa escreveu
+const PRAZO_MS = 6000;
 const MAX_RESPOSTA = 256 * 1024;
 
 /** Ligado nesta config? (o padrão é ligado) */
@@ -66,7 +67,7 @@ async function melhorar(texto, { cfg = null, fetchFn = (...a) => fetch(...a), si
 }
 
 /**
- * v0.104.0: "Corrigir a escrita" — a ortografia, os acentos e a pontuação do texto da caixa, pelo mesmo caminho do
+ * v0.105.0: "Corrigir a escrita" — a ortografia, os acentos e a pontuação do texto da caixa, pelo mesmo caminho do
  * melhorar (endereço fixo, chave no cabeçalho, prazo, sem repetir). Nada vai para a conversa.
  * @returns {Promise<{ texto: string, mudou: boolean, motivo?: string, indisponivel?: true }>}
  */

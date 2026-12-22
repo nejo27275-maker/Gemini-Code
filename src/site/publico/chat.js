@@ -48,7 +48,7 @@
   const elEscolhasTopo = $('escolhas-topo'); // a segunda linha do topo, com as duas escolhas
   let iaFixa = false; // o aliado aberto tem modelo próprio: a escolha da IA não vale para ele
   /** A segunda linha do topo só aparece com alguma das duas escolhas (sem elas, o topo fica de uma linha só). */
-  // v0.104.0: o modo da conversa (medicina, cyber) fica sempre na linha das escolhas, então ela não some mais
+  // v0.105.0: o modo da conversa (medicina, cyber) fica sempre na linha das escolhas, então ela não some mais
   const elSelModo = $('sel-modo');
   const ajustarEscolhas = () => { elEscolhasTopo.hidden = false; };
   const MODO_GUARDADO = 'gc-modo-chat';
@@ -286,7 +286,7 @@
         seguindo.hidden = true;
         desenhar();
         if (selo) corpo.insertBefore(criar('p', selo.startsWith('✓') ? 'selo selo-ok' : 'selo', selo), acoes);
-        // v0.104.0: o tempo medido (a 1ª palavra e o total), só numa resposta que chegou inteira
+        // v0.105.0: o tempo medido (a 1ª palavra e o total), só numa resposta que chegou inteira
         if (tempo && texto) corpo.insertBefore(criar('p', 'tempo-msg', tempo), acoes);
         if (nota) corpo.insertBefore(criar('p', 'nota-msg', nota), acoes);
         if (erro) corpo.insertBefore(criar('p', 'erro-msg', erro), acoes);
@@ -626,7 +626,7 @@
     // v0.90.0: o que o veredito deixa para avaliar de novo, e a ideia como ela foi (com $NOME no lugar de uma chave)
     let paraDeNovo = null;
     let ideiaDoConselho = pedidoAoConselho ? textoNaTela : '';
-    // v0.104.0: o tempo medido da resposta (o pedido saiu, a primeira palavra chegou)
+    // v0.105.0: o tempo medido da resposta (o pedido saiu, a primeira palavra chegou)
     let inicio = null;
     let primeira = null;
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
@@ -713,7 +713,7 @@
           // antes de a resposta terminar é guardada agora
           if (typeof ev.resposta === 'string' && CHAVE_RESPOSTA_OK.test(ev.resposta)) { chaveDoTurno = ev.resposta; chaveNoTurno(doTurno, chaveDoTurno); }
         } else if (ev.tipo === 'fontes') {
-          // v0.104.0: as fontes da pesquisa no Google, embaixo da resposta (só links https, o texto pelo textContent)
+          // v0.105.0: as fontes da pesquisa no Google, embaixo da resposta (só links https, o texto pelo textContent)
           const caixa = G.caixaDeFontes(ev);
           if (caixa) { segmento().anexar(caixa); anunciar('Resposta com fontes da internet.'); }
         } else if (ev.tipo === 'continuando') {
@@ -1791,7 +1791,7 @@
     elTexto.style.height = `${Math.min(elTexto.scrollHeight, 200)}px`;
   }
   elTexto.addEventListener('input', ajustarAltura);
-  // v0.104.0: na versão web, a conexão com o Gemini abre enquanto a pessoa escreve (o envio não espera o aperto de mão)
+  // v0.105.0: na versão web, a conexão com o Gemini abre enquanto a pessoa escreve (o envio não espera o aperto de mão)
   if (WEB) elTexto.addEventListener('input', () => G.preconectarGemini());
   elTexto.enterKeyHint = ponteiroFino ? 'send' : 'enter';
   elTexto.addEventListener('keydown', (ev) => {
@@ -1803,7 +1803,7 @@
     }
   });
   // ---------------------------------------------------------------------------
-  // v0.104.0: a escrita na caixa — "Corrigir a escrita" (o texto volta corrigido, nada é enviado) com "Desfazer"; o
+  // v0.105.0: a escrita na caixa — "Corrigir a escrita" (o texto volta corrigido, nada é enviado) com "Desfazer"; o
   // contador aparece perto do limite e nada colado é cortado sem aviso (a caixa não tem maxlength: passou, não vai e
   // diz por quê); o rascunho sobrevive a recarregar a aba (sessionStorage: some quando a aba fecha).
   // ---------------------------------------------------------------------------
@@ -2284,5 +2284,23 @@
   marcarOcupado(false);
   const pronto = carregar().catch(() => {});
   pronto.then(() => { carregarConversas(); carregarIas(); });
-  if (ponteiroFino) elTexto.focus();
+  // v0.104.0: a página /funcoes abre o chat com o pedido já escrito ("#pedido=Cria um modelo 3D de "), para a pessoa
+  // completar e mandar: nada sai sozinho. A regra é a do pedidoDe de funcoes-nucleo.js (sem controles, uma linha, curto).
+  const pedidoInicial = (() => {
+    const m = /[#&]pedido=([^&]*)/.exec(location.hash || '');
+    if (!m) return '';
+    let t;
+    try { t = decodeURIComponent(m[1]); } catch { return ''; }
+    // eslint-disable-next-line no-control-regex
+    return t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').slice(0, 300).replace(/^\s+/, '');
+  })();
+  if (pedidoInicial) {
+    pronto.then(() => {
+      if (!elTexto.value) elTexto.value = pedidoInicial;
+      ajustarAltura();
+      elTexto.focus();
+      try { elTexto.setSelectionRange(elTexto.value.length, elTexto.value.length); } catch { /* sem seleção */ }
+    });
+    try { history.replaceState(null, '', location.pathname); } catch { /* fica na barra */ }
+  } else if (ponteiroFino) elTexto.focus();
 })();

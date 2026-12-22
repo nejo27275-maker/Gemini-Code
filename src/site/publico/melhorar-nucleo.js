@@ -38,10 +38,39 @@
   // fora quebrava com o erro interno do V8)
   const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
 
+  // v0.104.0: a conversa curta e simples ("oi", "valeu", "qual a capital da França?"): nenhum sinal de trabalho (código,
+  // conta, arquivo, explicação, plano, criar algo...). Ela não é melhorada (um pedido a menos antes da resposta) e vai
+  // com o pensamento baixo (src/economia.js, a versão web): a resposta começa bem mais cedo. Na dúvida, não é simples.
+  const MAX_SIMPLES = 160;
+  const PALAVRAS_DE_TRABALHO = [
+    'c[óo]dig', 'code', 'program', 'script', 'fun[çc][ãa]o', 'function', 'class', 'bug', 'erro', 'error', 'debug', 'corrig',
+    'consert', 'refator', 'implement', 'cri[ae]r?\\b', 'crie', 'fa[çz]a?\\b', 'escrev', 'ger[ae]', 'test', 'deploy', 'instal',
+    'arquiv', 'pasta', 'commit', 'git', 'npm', 'node', 'python', 'java', 'kotlin', 'sql', 'html', 'css', 'api', 'calcul',
+    'conta', 'resolv', 'equa[çc]', 'prov[ae]', 'demonstr', 'analis', 'compar', 'explic', 'ensin', 'passo a passo',
+    'por ?qu[eê]', 'como (funciona|fa[çz]o|fazer)', 'plano', 'tradu', 'resum', 'reda[çc]', 'texto', 'lista', 'tabela',
+    'rod[ae]r?\\b', 'execut', 'abr[aei]', 'leia', 'ler\\b', 'quiz', 'exerc', 'dever', 'prova', 'estud',
+    'imagem', 'foto', 'desenh', 'm[úu]sica', '3d', 'v[íi]deo', 'site', 'p[áa]gina', 'pesquis', 'procur', 'busc', 'not[íi]cia',
+    'pre[çc]o', 'clima', 'previs', 'hoje', 'amanh[ãa]', 'agenda', 'lembr', 'manda', 'envi', 'liga', 'mensagem', 'e-?mail',
+  ];
+  const SINAIS_DE_TRABALHO = new RegExp([
+    '`', '[{}<>;=]', '\\d\\s*[-+*/^%x×÷]\\s*\\d', // código ou conta
+    '[\\w-]+\\.(js|ts|py|kt|java|c|cpp|h|rs|go|rb|php|html|css|json|md|sh|sql|lua|ya?ml|txt|zip|apk)\\b', '/[\\w.-]+/', 'https?:',
+    `(^|[^\\p{L}])(${PALAVRAS_DE_TRABALHO.join('|')})`,
+  ].join('|'), 'iu');
+
+  /** Um pedido curto (até 160 letras, 2 linhas) sem nenhum sinal de trabalho? */
+  function conversaSimples(texto) {
+    const t = comoTexto(texto).trim();
+    if (!t || t.length > MAX_SIMPLES || t.split('\n').length > 2) return false;
+    if (t.indexOf(MARCA) >= 0) return false;
+    return !SINAIS_DE_TRABALHO.test(t);
+  }
+
   /** Vale a pena melhorar este pedido? */
   function precisaMelhorar(texto) {
     const t = comoTexto(texto).trim();
     if (t.length < MIN_LETRAS || t.length > MAX_ORIGINAL) return false;
+    if (conversaSimples(t)) return false; // v0.104.0: a conversa simples vai direto (um pedido a menos)
     if (t.charAt(0) === '/' || t.charAt(0) === '@') return false; // os comandos e os aliados do terminal
     if (t.indexOf('```') >= 0) return false; // código colado vai como está
     if (t.indexOf(MARCA) >= 0) return false; // já melhorado
@@ -113,12 +142,12 @@
   }
 
   // ---------------------------------------------------------------------------
-  // v0.104.0: "Corrigir a escrita" — a pessoa aperta o botão e o texto da caixa volta com a ortografia, os acentos, a
+  // v0.105.0: "Corrigir a escrita" — a pessoa aperta o botão e o texto da caixa volta com a ortografia, os acentos, a
   // pontuação e a gramática corrigidos, com as palavras e o jeito dela. Nada é enviado à conversa: o texto corrigido
   // volta para a caixa, e "Desfazer" traz o de antes.
   // ---------------------------------------------------------------------------
   const MAX_CORRIGIR = 8000;
-  // v0.104.0: a regra da escrita das respostas (a mesma no celular, no terminal e na versão web)
+  // v0.105.0: a regra da escrita das respostas (a mesma no celular, no terminal e na versão web)
   const ESCRITA = 'Escreva em português correto (acentos, crase, pontuação e concordância), com frases claras e completas; entenda os erros de digitação da pessoa sem comentá-los. Comece pela resposta direta e, quando ajudar, complete com o porquê, os números, um exemplo, os passos e o próximo passo, sem enrolar. Use Markdown simples: parágrafos curtos, títulos só quando ajudam, listas, negrito para o essencial, tabelas para comparar e blocos de código com a linguagem. Contas e fórmulas vão entre $…$ (ou $$…$$ em destaque) em LaTeX simples; dinheiro vai sempre como texto (R$ 10,00), nunca entre cifrões. Não use HTML.';
   const INSTRUCAO_CORRIGIR = [
     'Você é um revisor de texto. Você recebe entre ⟦ ⟧ um texto que uma pessoa escreveu e devolve SÓ esse texto com a escrita corrigida.',
@@ -167,7 +196,7 @@
 
   return {
     MIN_LETRAS, MAX_ORIGINAL, MAX_MELHORADO, MODELO_OK, MARCA, INSTRUCAO,
-    precisaMelhorar, pensamentoMinimo, montarCorpo, lerMelhorado, juntar, separar, textoDaResposta,
+    precisaMelhorar, conversaSimples, MAX_SIMPLES, pensamentoMinimo, montarCorpo, lerMelhorado, juntar, separar, textoDaResposta,
     MAX_CORRIGIR, INSTRUCAO_CORRIGIR, ESCRITA, podeCorrigir, montarCorpoDaCorrecao, lerCorrigido,
   };
 });

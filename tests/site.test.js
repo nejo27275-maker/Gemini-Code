@@ -657,7 +657,7 @@ test('o app instalado: todo arquivo que as páginas carregam está no cache do s
 // "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {
@@ -672,7 +672,7 @@ test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML
   }
 });
 
-test('v0.104.0: o tempo medido da resposta (1ª palavra e total) e a pré-conexão só na versão web', () => {
+test('v0.105.0: o tempo medido da resposta (1ª palavra e total) e a pré-conexão só na versão web', () => {
   const G = carregarComum();
   assert.equal(G.segundosParaLer(840), '0,8 s');
   assert.equal(G.segundosParaLer(0), '0,0 s');
@@ -690,7 +690,7 @@ test('v0.104.0: o tempo medido da resposta (1ª palavra e total) e a pré-conex�
   assert.equal(G.preconectarGemini(1e9, { head, createElement: () => ({ setAttribute() {} }) }), false);
 });
 
-test('v0.104.0: na versão web, a página abre a conexão com o Gemini enquanto a pessoa escreve (no máximo a cada 10 s)', () => {
+test('v0.105.0: na versão web, a página abre a conexão com o Gemini enquanto a pessoa escreve (no máximo a cada 10 s)', () => {
   const vm = require('vm');
   const ctx = { window: { GeminiWebApi: { pedir: () => {} } }, URL, TextDecoder, setTimeout, clearTimeout };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8'), ctx);
@@ -713,7 +713,7 @@ test('v0.104.0: na versão web, a página abre a conexão com o Gemini enquanto 
   assert.ok(links[0].removido && !links[1].removido, 'a antiga sai');
 });
 
-test('v0.104.0: as contas da IA viram texto legível (x², a/b, √, π) e o dinheiro nunca vira conta', () => {
+test('v0.105.0: as contas da IA viram texto legível (x², a/b, √, π) e o dinheiro nunca vira conta', () => {
   const G = carregarComum();
   const ver = (t) => G.analisarMarkdown(t)[0].inline.map((n) => (n.t === 'conta' ? `[${n.v}]` : n.t === 'texto' ? n.v : `<${n.t}>`)).join('');
   assert.equal(ver('A área é $A = \\pi r^2$ e custa R$ 10.'), 'A área é [A = π r²] e custa R$ 10.');
@@ -738,7 +738,7 @@ test('v0.104.0: as contas da IA viram texto legível (x², a/b, √, π) e o din
   assert.ok(Date.now() - inicio < 2000, 'sem travar');
 });
 
-test('v0.104.0: /api/corrigir — o texto volta corrigido (nada vai para a conversa), um por vez, com os limites', async () => {
+test('v0.105.0: /api/corrigir — o texto volta corrigido (nada vai para a conversa), um por vez, com os limites', async () => {
   const vistos = [];
   let conversas = 0;
   let liberar = null;
@@ -769,7 +769,7 @@ test('v0.104.0: /api/corrigir — o texto volta corrigido (nada vai para a conve
   assert.deepEqual(vistos, ['ola tudo bem', 'certo', 'falha', 'devagar']);
 });
 
-test('v0.104.0: os modos do chat — medicina (com a triagem de emergência antes da resposta) e cyber; um modo inventado é recusado', async () => {
+test('v0.105.0: os modos do chat — medicina (com a triagem de emergência antes da resposta) e cyber; um modo inventado é recusado', async () => {
   const Mo = require('../src/site/publico/modos-nucleo');
   const S = require('../src/saude');
   // a triagem é uma só (o saude.js usa a mesma)

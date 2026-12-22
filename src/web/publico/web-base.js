@@ -202,8 +202,17 @@
   // ---------------------------------------------------------------------------
   // Um pedido ao Gemini (streaming), e o gerar: repete o erro passageiro e continua a resposta cortada
   // ---------------------------------------------------------------------------
+  // v0.104.0: a conversa curta e simples (melhorar-nucleo.js conversaSimples) vai com o pensamento baixo: a resposta
+  // começa mais cedo. Só quando a última fala é texto da pessoa (nada de foto, ferramenta, design ou Ultra).
+  function falaSimples(contents, { ultra, imagem, esquema }) {
+    if (ultra || imagem || esquema || !Array.isArray(contents) || !contents.length) return false;
+    const u = contents[contents.length - 1];
+    if (!u || u.role !== 'user' || !Array.isArray(u.parts) || !u.parts.length || !u.parts.every((p) => p && typeof p.text === 'string')) return false;
+    return Boolean(Mel && typeof Mel.conversaSimples === 'function' && Mel.conversaSimples(u.parts.map((p) => p.text).join('')));
+  }
+
   async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, pesquisa = false, aoFontes = null }, aoTexto) {
-    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos, pesquisa });
+    const corpo = W.montarPedido({ historico: contents, sistema, ultra, simples: falaSimples(contents, { ultra, imagem, esquema }), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos, pesquisa });
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
@@ -228,7 +237,7 @@
       for (const ev of eventos) {
         const p = W.partesDoEvento(ev);
         if (p.texto) aoTexto(p.texto);
-        if (aoFontes && p.fontes) aoFontes(p.fontes, p.consultas); // v0.104.0: a pesquisa
+        if (aoFontes && p.fontes) aoFontes(p.fontes, p.consultas); // v0.105.0: a pesquisa
         if (p.chamadas.length) chamadas.push(...p.chamadas);
         if (p.fim) fim = p.fim;
         if (p.bloqueio) bloqueio = p.bloqueio;
@@ -328,7 +337,7 @@
           if (sinal && sinal.aborted) { soltar(); return { texto, modelo, parado: true }; }
           if (e && (e.semChave || e.trancado)) { soltar(); return { texto, modelo, erro: e.message, semChave: Boolean(e.semChave), trancado: Boolean(e.trancado) }; }
           const c = (e && e.classe) || { repetir: false, mensagem: String((e && e.message) || e) };
-          // v0.104.0: o Google recusou o pedido COM a pesquisa (a chave grátis do Gemini 3 não tem a pesquisa): volta já,
+          // v0.105.0: o Google recusou o pedido COM a pesquisa (a chave grátis do Gemini 3 não tem a pesquisa): volta já,
           // sem trocar de modelo, e quem chamou pede de novo sem ela
           if (pesquisa && e && e.message === 'http' && !texto) { soltar(); return { texto, modelo, erro: c.mensagem, pesquisaRecusada: true }; }
           if (texto.length > antes) tentativas = 0; // andou: as tentativas recomeçam
@@ -409,7 +418,7 @@
   // demorou: vai como a pessoa escreveu. O que vai é o original + o melhorado (melhorar-nucleo.js: vale o original).
   // Quem chama decide se melhora (o ajuste, o botão ✨ do chat); aqui só se vale a pena (melhorar-nucleo.js).
   // ---------------------------------------------------------------------------
-  const PRAZO_MELHORAR_MS = 15000;
+  const PRAZO_MELHORAR_MS = 6000; // v0.104.0: era 15 s (melhorar nunca segura a resposta por muito tempo)
   async function melhorarPedido(texto, sinal) {
     if (!Mel.precisaMelhorar(texto)) return {};
     let escolhida;
@@ -441,7 +450,7 @@
     }
   }
 
-  // v0.104.0: "Corrigir a escrita" — o mesmo caminho do melhorar (modelo rápido, prazo, sem repetir); falhou: o texto
+  // v0.105.0: "Corrigir a escrita" — o mesmo caminho do melhorar (modelo rápido, prazo, sem repetir); falhou: o texto
   // fica como estava e a página diz o motivo.
   async function corrigirTexto(texto, sinal) {
     if (!Mel.podeCorrigir(texto)) return { motivo: String(texto || '').trim().length > Mel.MAX_CORRIGIR ? `texto longo demais para corrigir de uma vez (máx. ${Mel.MAX_CORRIGIR})` : 'nada para corrigir' };

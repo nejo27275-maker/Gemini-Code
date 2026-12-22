@@ -12,6 +12,9 @@ const APELIDOS = Object.freeze({
   'anos-iniciais': 'anos-iniciais', iniciais: 'anos-iniciais', fundamental1: 'anos-iniciais', 'fundamental-1': 'anos-iniciais',
   crianca: 'anos-iniciais', infantil: 'anos-iniciais',
   'anos-finais': 'anos-finais', finais: 'anos-finais', fundamental2: 'anos-finais', 'fundamental-2': 'anos-finais',
+  // v0.104.0: o Fundamental 2 ano a ano (6ano, 6o, 6, sexto...)
+  ...Object.fromEntries([[6, 'sexto'], [7, 'setimo'], [8, 'oitavo'], [9, 'nono']].flatMap(([a, nome]) =>
+    [`${a}ano`, `${a}o`, `${a}`, `${a}-ano`, nome].map((k) => [k, `${a}ano`]))),
   medio: 'medio', 'ensino-medio': 'medio', enem: 'medio', vestibular: 'medio',
   superior: 'superior', faculdade: 'superior', universidade: 'superior', tecnico: 'superior',
   concurso: 'concurso', concursos: 'concurso', certificacao: 'concurso',
@@ -21,7 +24,7 @@ const DESLIGAR = /^(off|sair|desligar|parar)$/i;
 const LIGAR = /^(on|ligar)$/i;
 const LISTAR = /^(niveis|níveis|nivel|nível|ajuda|help|\?)$/i;
 
-const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[º°]/g, 'o').toLowerCase();
 
 /** O nível de um termo ("médio", "ENEM", "faculdade"...) ou null. */
 function acharNivel(termo) {
@@ -38,7 +41,7 @@ function descrever(estudo) {
 function textoDosNiveis() {
   const linhas = Object.entries(N.NIVEIS).map(([k, n]) => `  ${k.padEnd(14)} ${n.rotulo}`);
   return ['Níveis do modo de estudo (/estudo NÍVEL [matéria]):', ...linhas,
-    'Também valem: enem, vestibular, faculdade, tecnico, fundamental1, fundamental2. Ex.: /estudo enem matemática'].join('\n');
+    'Também valem: enem, vestibular, faculdade, tecnico, fundamental1, fundamental2, 6ano a 9ano (ou sexto a nono). Ex.: /estudo 7ano matemática'].join('\n');
 }
 
 /**

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Todas as funções</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/funcoes.css">
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Todas as funções</h1>
+    <span id="versao" class="selo"></span>
+  </header>
+
+  <main class="principal">
+    <label class="busca"><span class="sr">Procurar uma função</span><input id="busca" type="search" placeholder="Procurar: caneta, quiz, 3D, música…" autocomplete="off" spellcheck="false" maxlength="60"></label>
+    <div class="linha-resumo">
+      <p id="resumo" class="explica" role="status" aria-live="polite"></p>
+      <button id="btn-abrir-tudo" class="botao discreto" type="button" aria-pressed="false">Abrir tudo</button>
+    </div>
+    <div id="categorias" class="categorias"></div>
+    <p id="nada" class="explica" hidden>Nenhuma função com esse nome.</p>
+  </main>
+</div>
+<script src="/comum.js"></script>
+<script src="/funcoes-nucleo.js"></script>
+<script src="/funcoes.js"></script>
+</body>
+</html>

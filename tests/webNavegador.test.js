@@ -238,11 +238,11 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.deepEqual(ps[0].corpo.safetySettings, Seg.configDeSeguranca('padrao'));
   assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(Seg.REGRAS), 'as regras de conduta vão junto');
   assert.equal(ps[0].corpo.generationConfig, undefined, 'no normal, o modelo decide quanto pensa');
-  // v0.104.0: o tempo medido embaixo da resposta, e a conexão com o Gemini aberta enquanto a pessoa escrevia
+  // v0.105.0: o tempo medido embaixo da resposta, e a conexão com o Gemini aberta enquanto a pessoa escrevia
   assert.match(await js(nav, '[...document.querySelectorAll(".msg-agente .tempo-msg")].at(-1).textContent'), /^1ª palavra em \d+,\d s · pronta em \d+,\d s$/);
   await js(nav, "document.getElementById('texto').dispatchEvent(new Event('input', { bubbles: true }))");
   assert.deepEqual(await js(nav, '[...document.querySelectorAll("link[rel=preconnect][data-preconexao]")].map((l) => [l.href, l.crossOrigin])'), [['https://generativelanguage.googleapis.com/', 'anonymous']]);
-  // v0.104.0: a regra da escrita vai junto; "Corrigir a escrita" devolve o texto corrigido para a caixa (nada é enviado)
+  // v0.105.0: a regra da escrita vai junto; "Corrigir a escrita" devolve o texto corrigido para a caixa (nada é enviado)
   // e "Desfazer" traz o de antes
   const MelEsc = require('../src/site/publico/melhorar-nucleo');
   assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(MelEsc.ESCRITA), 'a regra da escrita vai junto');
@@ -263,7 +263,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.equal(await js(nav, 'document.getElementById("texto").value'), 'ola tudo bem');
   assert.equal((await respostas(nav)).length, falasAntes, 'nada foi enviado à conversa');
   await js(nav, "const t = document.getElementById('texto'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true }))");
-  // v0.104.0: o modo medicina — a instrução dele vai junto e a triagem mostra o alerta antes da resposta (regras fixas)
+  // v0.105.0: o modo medicina — a instrução dele vai junto e a triagem mostra o alerta antes da resposta (regras fixas)
   const Modos = require('../src/site/publico/modos-nucleo');
   const setModo = (v) => js(nav, `(() => { const s = document.getElementById('sel-modo'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await setModo('medicina');
@@ -274,7 +274,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   const doModo = (await streams(nav, antesDoModo)).at(-1);
   assert.ok(doModo.corpo.systemInstruction.parts[0].text.endsWith(Modos.instrucao('medicina')), 'a instrução do modo vai no fim do sistema');
   await setModo('');
-  // v0.104.0: a pesquisa no Google com fontes — liga sozinha num pedido de agora; sem ela na chave (429), responde sem
+  // v0.105.0: a pesquisa no Google com fontes — liga sozinha num pedido de agora; sem ela na chave (429), responde sem
   // pesquisar e avisa; com ela, as fontes aparecem embaixo da resposta (só https)
   const GROUND = { webSearchQueries: ['cotação do dólar hoje'], groundingChunks: [
     { web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', title: 'bcb.gov.br' } },

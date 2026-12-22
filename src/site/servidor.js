@@ -121,7 +121,7 @@ const ARQUIVOS = Object.freeze({
   '/estudo.js': ['estudo.js', JS],
   '/estudo.css': ['estudo.css', CSS],
   '/estudo-nucleo.js': ['estudo-nucleo.js', JS],
-  // v0.104.0: os modos do chat (medicina, cyber) e a triagem de emergência por regras fixas
+  // v0.105.0: os modos do chat (medicina, cyber) e a triagem de emergência por regras fixas
   '/modos-nucleo.js': ['modos-nucleo.js', JS],
   // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
   '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
@@ -144,6 +144,19 @@ const ARQUIVOS = Object.freeze({
   '/cameras': ['cameras.html', HTML],
   '/cameras.js': ['cameras.js', JS],
   '/cameras.css': ['cameras.css', CSS],
+  // v0.104.0: todas as funções, em categorias e subcategorias (a mesma página na versão web)
+  '/funcoes': ['funcoes.html', HTML],
+  '/funcoes.js': ['funcoes.js', JS],
+  '/funcoes.css': ['funcoes.css', CSS],
+  '/funcoes-nucleo.js': ['funcoes-nucleo.js', JS],
+  // v0.104.0: o modo VTuber (o rastreador do rosto vem de /vtuber/mp/, baixado com "gemini-code vtuber instalar")
+  '/vtuber': ['vtuber.html', HTML],
+  '/vtuber.js': ['vtuber.js', JS],
+  '/vtuber.css': ['vtuber.css', CSS],
+  '/vtuber-nucleo.js': ['vtuber-nucleo.js', JS],
+  // v0.104.0: "Minha voz" (a cópia da própria voz, com a frase de autorização)
+  '/minha-voz': ['minha-voz.html', HTML],
+  '/minha-voz.js': ['minha-voz.js', JS],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', JS],
 });
@@ -163,12 +176,17 @@ const CSP = [
   "font-src 'self' data:", "manifest-src 'self'", "worker-src 'self'",
   "media-src 'self' blob: mediastream:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
+// v0.104.0: a página do modo VTuber é a única que compila WebAssembly (o rastreador do rosto, servido daqui mesmo:
+// "wasm-unsafe-eval" libera só compilar .wasm, nunca eval de texto) e a única que pode pedir a câmera
+const CSP_VTUBER = CSP.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
 const MAX_CORPO = 64 * 1024;
 // v0.59.0: um design com as imagens e fontes dele (o limite do arquivo, src/design/arquivos.js) e a conversa da
 // página de design, que leva a imagem do quadro (até 4 MB de PNG)
 const MAX_CORPO_DESIGN = 48 * 1024 * 1024 + 64 * 1024;
 const MAX_CORPO_CONVERSA = 6 * 1024 * 1024;
 const MAX_PREVIA = 4 * 1024 * 1024;
+// v0.104.0: a gravação da autorização de "Minha voz" (até 6 MB de áudio, em base64)
+const MAX_CORPO_VOZ = Math.ceil((6 * 1024 * 1024) / 3) * 4;
 const MARCA_DESIGN = '\n\n[design aberto na página:';
 // v0.88.0: o contexto do xadrez, do treino, da música e do estudo vem do núcleo comum (o mesmo da versão web)
 const CONTEXTO = require('./publico/contexto-nucleo');
@@ -177,7 +195,7 @@ const { MARCA_XADREZ, MAX_LANCES_XADREZ, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUD
 const MARCA_AUTOMACAO = '\n\n[automação aberta na página:';
 // v0.75.0: a nota para a IA quando a pessoa guardou no cofre uma chave que tinha colado (só os nomes; nunca aparece)
 const MARCA_COFRE = '\n\n[cofre de segredos:';
-const MAX_TEXTO = 100000; // v0.49.0: cabe colar um trecho de código no chat; v0.104.0: 100 mil (o corpo da conversa já aceita 6 MB), nada colado é cortado
+const MAX_TEXTO = 100000; // v0.49.0: cabe colar um trecho de código no chat; v0.105.0: 100 mil (o corpo da conversa já aceita 6 MB), nada colado é cortado
 const PRAZO_PERGUNTA_MS = 120000;
 // v0.76.0: a IA pede uma chave (pedir_segredo): a pessoa pode precisar ir buscar a chave (no MongoDB Atlas, no painel
 // da API), então o prazo é maior que o de uma confirmação
@@ -744,7 +762,7 @@ function criarServidorSite({
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js) e se ele começa ligado (config melhorarPedido)
   melhorarPedido = (texto, o) => require('../melhorarPedido').melhorar(texto, o),
   melhorarPadrao = () => { try { return require('../melhorarPedido').ligado(require('../config').loadConfig()); } catch { return true; } },
-  // v0.104.0: o "Corrigir a escrita" da caixa do chat (src/melhorarPedido.js corrigir). Trocável nos testes.
+  // v0.105.0: o "Corrigir a escrita" da caixa do chat (src/melhorarPedido.js corrigir). Trocável nos testes.
   corrigirEscrita = (texto, o) => require('../melhorarPedido').corrigir(texto, o),
   sugestoes = null,
   aliados = null,
@@ -762,6 +780,8 @@ function criarServidorSite({
   cofreSegredos = null,
   // v0.103.0: o serviço de câmeras IP (src/cameras; o mesmo da ferramenta camera_ip). Trocável nos testes.
   cameras = null,
+  // v0.104.0: "Minha voz" (src/vozClonada.js; trocável nos testes)
+  voz = null,
   // v0.88.0: o relógio do "Meu dia" (o que já passou, as tarefas de hoje, os avisos); trocável nos testes, que põem a
   // página e o servidor na mesma hora
   agora = () => new Date(),
@@ -1047,9 +1067,19 @@ function criarServidorSite({
         res.writeHead(200, { ...BASE, 'content-type': 'image/png', 'content-length': png.length });
         return res.end(req.method === 'HEAD' ? undefined : png);
       }
+      // v0.104.0: os arquivos do rastreador do modo VTuber, da lista fixa e da pasta do aparelho (lidos na hora)
+      if (caminho.startsWith('/vtuber/mp/')) {
+        const f = require('../vtuber/instalar').arquivoServido(caminho.slice('/vtuber/mp/'.length));
+        if (!f) return json(res, 404, { erro: 'o rastreador do modo VTuber não está instalado (gemini-code vtuber instalar)' });
+        res.writeHead(200, { ...BASE, 'content-type': f.tipo, 'content-length': f.tamanho, 'cache-control': 'private, max-age=86400' });
+        if (req.method === 'HEAD') return res.end();
+        return fs.createReadStream(f.caminho).on('error', () => res.destroy()).pipe(res);
+      }
       const a = ARQUIVOS[caminho];
       if (!a) return json(res, 404, { erro: 'não encontrado' });
-      res.writeHead(200, { ...BASE, 'content-type': a[1], 'content-length': conteudo[caminho].length });
+      const extra = caminho === '/vtuber'
+        ? { 'content-security-policy': CSP_VTUBER, 'permissions-policy': 'microphone=(), camera=(self), geolocation=(), payment=()' } : {};
+      res.writeHead(200, { ...BASE, ...extra, 'content-type': a[1], 'content-length': conteudo[caminho].length });
       return res.end(req.method === 'HEAD' ? undefined : conteudo[caminho]);
     }
     // OPTIONS (o "pedido de licença" do CORS) cai aqui: sem cabeçalhos de CORS, outro site nunca chama a API
@@ -1091,7 +1121,7 @@ function criarServidorSite({
     if (!autorizado) return json(res, 401, SEM_CHAVE);
     let corpo;
     // v0.59.0: o design gravado (com imagens e fontes) e a conversa com a imagem do quadro podem passar dos 64 KB
-    const max = caminho === '/api/design/salvar' ? MAX_CORPO_DESIGN : caminho === '/api/conversa' ? MAX_CORPO_CONVERSA : MAX_CORPO;
+    const max = caminho === '/api/design/salvar' ? MAX_CORPO_DESIGN : caminho === '/api/conversa' ? MAX_CORPO_CONVERSA : caminho === '/api/voz/clonar' ? MAX_CORPO_VOZ + 4096 : MAX_CORPO;
     try { corpo = JSON.parse(await lerCorpo(req, max)); } catch (e) { return json(res, e.status === 413 ? 413 : 400, { erro: e.status === 413 ? (caminho === '/api/design/salvar' ? 'o design passou do tamanho máximo (48 MB): use imagens menores' : 'mensagem grande demais') : 'JSON inválido' }); }
     if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return json(res, 400, { erro: 'JSON inválido' });
 
@@ -1155,7 +1185,34 @@ function criarServidorSite({
     if (caminho === '/api/tempo') return rotaTempo(res, corpo);
     if (caminho === '/api/corrigir') return rotaCorrigir(res, corpo);
     if (caminho.startsWith('/api/cameras/')) return rotaCameras(res, caminho.slice('/api/cameras/'.length), corpo);
+    if (caminho.startsWith('/api/voz/')) return rotaVoz(res, caminho.slice('/api/voz/'.length), corpo);
     return json(res, 404, { erro: 'não encontrado' });
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.104.0: "Minha voz" (/minha-voz): a cópia da PRÓPRIA voz pela ElevenLabs, com a chave da pessoa. A frase de
+  // autorização é sorteada aqui e a gravação feita na hora vai inteira para a conferência (o Gemini transcreve; sem o
+  // código e o "autorizo", nada vai para a ElevenLabs). A chave nunca volta para a página. Não é ferramenta do agente.
+  let servicoVoz = voz;
+  const sVoz = () => servicoVoz || (servicoVoz = require('../vozClonada').criarServico());
+  async function rotaVoz(res, sub, corpo) {
+    try {
+      if (sub === 'estado') return json(res, 200, sVoz().estado());
+      if (sub === 'frase') return json(res, 200, sVoz().novaFrase(textoDoCorpo(corpo.nome)));
+      if (sub === 'clonar') {
+        const audio = typeof corpo.audio === 'string' && corpo.audio.length <= MAX_CORPO_VOZ ? Buffer.from(corpo.audio, 'base64') : null;
+        if (!audio) return json(res, 400, { erro: 'a gravação não veio' });
+        return json(res, 200, await sVoz().clonar({ audio, mime: textoDoCorpo(corpo.tipo) }));
+      }
+      if (sub === 'falar') {
+        const mp3 = await sVoz().falar(typeof corpo.texto === 'string' ? corpo.texto : '');
+        return json(res, 200, { audio: mp3.toString('base64'), tipo: 'audio/mpeg', sintetico: true });
+      }
+      if (sub === 'apagar') return json(res, 200, await sVoz().apagar());
+      return json(res, 404, { erro: 'não encontrado' });
+    } catch (e) {
+      return json(res, Number.isInteger(e.status) ? e.status : 400, { erro: String((e && e.message) || 'falhou').slice(0, 300) });
+    }
   }
 
 
@@ -1646,7 +1703,7 @@ function criarServidorSite({
   // ---------------------------------------------------------------------------
   let tempoCache = null;
   const servicoTempo = () => tempo || tempoCache || (tempoCache = require('../tempo').criarTempo());
-  // v0.104.0: "Corrigir a escrita": o texto da caixa volta corrigido (nada vai para a conversa nem para o histórico).
+  // v0.105.0: "Corrigir a escrita": o texto da caixa volta corrigido (nada vai para a conversa nem para o histórico).
   // Uma correção por vez; a página fechada antes do fim cancela o pedido ao Gemini.
   let corrigindo = false;
   async function rotaCorrigir(res, corpo) {
@@ -2523,7 +2580,7 @@ function criarServidorSite({
     if (corpo.bichinho !== undefined && corpo.bichinho !== null) {
       try { bichinhoCtx = contextoDoBichinho(corpo.bichinho); } catch (e) { return json(res, 400, { erro: `bichinho inválido: ${semControlesInvisiveis(String(e.message)).slice(0, 200)}` }); }
     }
-    // v0.104.0: o modo do chat (medicina, cyber): uma instrução a mais no prompt do sistema desta pergunta
+    // v0.105.0: o modo do chat (medicina, cyber): uma instrução a mais no prompt do sistema desta pergunta
     let modoCtx = '';
     if (corpo.modo !== undefined && corpo.modo !== null && corpo.modo !== '') {
       modoCtx = require('./publico/modos-nucleo').modoValido(corpo.modo);
@@ -2701,7 +2758,7 @@ function criarServidorSite({
     // v0.75.0: o que foi para o cofre (a página troca a chave pelo nome na fala da pessoa)
     if (guardadosNoCofre.length) enviar({ tipo: 'segredos', guardados: guardadosNoCofre, texto: escrito });
     enviar({ tipo: 'estado', estado: 'pensando' });
-    // v0.104.0: no modo medicina, os sinais de alerta aparecem antes da resposta (regras fixas, sem depender da IA)
+    // v0.105.0: no modo medicina, os sinais de alerta aparecem antes da resposta (regras fixas, sem depender da IA)
     if (modoCtx === 'medicina') {
       const Mo = require('./publico/modos-nucleo');
       const alerta = Mo.textoDoAlerta(Mo.sinaisDeAlerta(escrito));
@@ -2895,7 +2952,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes', '/vtuber', '/minha-voz'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
   };

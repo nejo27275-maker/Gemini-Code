@@ -1,0 +1,201 @@
+/* funcoes-nucleo.js (v0.104.0) — todas as funções do Gemini Code num lugar só, em categorias, subcategorias e funções
+ * (Criar › Design › Caneta), na página /funcoes do celular, do PC e da versão web. Nenhum botão de enfeite: cada função
+ * abre uma página que existe naquela versão (com a aba ou a ferramenta já escolhida: "?aba=") ou abre o chat com o
+ * pedido já escrito para a pessoa completar e mandar ("#pedido="; nada é enviado sozinho). O que não roda na versão
+ * web aparece lá sem botão, com o motivo.
+ * Puro: sem DOM. Roda no navegador (window.FuncoesNucleo) e no Node (require), e é testado no Node. */
+(function (raiz, fabrica) {
+  const api = fabrica();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else raiz.FuncoesNucleo = api;
+})(globalThis, function () {
+  'use strict';
+
+  // os motivos de uma função não estar na versão web (ela roda só no navegador, sem o gemini-code por trás)
+  const SO_APP = 'precisa do gemini-code rodando no aparelho (no celular, pelo Termux; no PC, com "npm start")';
+  const MOTIVO = Object.freeze({
+    arquivos: `${SO_APP}: ele grava o arquivo no aparelho`,
+    google: `${SO_APP}: lê a sua conta Google com o app do Google que você ligou nele`,
+    aparelho: `${SO_APP}: roda sozinho no aparelho, mesmo com a página fechada`,
+    rede: `${SO_APP}: fala com as câmeras da sua rede, o que um site não pode`,
+    plugins: `${SO_APP}: liga ferramentas do agente que mexem no aparelho`,
+    voz: `${SO_APP}: grava a sua autorização na hora e guarda a voz copiada só no aparelho`,
+  });
+
+  const pagina = (nome, descricao, caminho, extra = {}) => ({ nome, descricao, caminho, ...extra });
+  const pedido = (nome, descricao, texto, extra = {}) => ({ nome, descricao, pedido: texto, ...extra });
+
+  const CATEGORIAS = [
+    {
+      id: 'conversar', nome: 'Conversar', icone: '💬',
+      sub: [
+        { nome: 'Chat', funcoes: [
+          pagina('Conversar', 'Perguntar, pedir código, mandar foto, áudio ou vídeo', '/chat'),
+          pagina('Modo voz', 'A esfera: conversar falando, sem as mãos', '/', { caminhoWeb: '/voz' }),
+        ] },
+        { nome: 'Companheiro', funcoes: [
+          pagina('Bichinho', 'O companheiro animado: dar comida, brincar e conversar', '/bichinho'),
+        ] },
+      ],
+    },
+    {
+      id: 'criar', nome: 'Criar', icone: '🎨',
+      sub: [
+        { nome: 'Imagem', funcoes: [
+          pedido('Criar imagem', 'Uma imagem nova a partir de uma descrição', 'Cria uma imagem de '),
+          pedido('Editar foto', 'Mande a foto no chat e diga o que mudar', 'Edita a foto que eu vou mandar: '),
+        ] },
+        { nome: 'Design', funcoes: [
+          pagina('Quadro', 'Uma tela, um post ou uma página para desenhar', '/design', { aba: 'quadro' }),
+          pagina('Formas', 'Retângulo, elipse, linha e seta', '/design', { aba: 'retangulo' }),
+          pagina('Texto', 'Títulos e textos no quadro', '/design', { aba: 'texto' }),
+          pagina('Caneta', 'Curvas ponto a ponto', '/design', { aba: 'caneta' }),
+          pagina('Lápis', 'Desenhar à mão livre', '/design', { aba: 'lapis' }),
+          pagina('Pincel', 'Traço mais grosso onde aperta', '/design', { aba: 'pincel' }),
+          pagina('Marca-texto', 'Traço grosso e transparente', '/design', { aba: 'marcador' }),
+          pagina('Borracha', 'Apagar traços', '/design', { aba: 'borracha' }),
+          pagina('Imagem no quadro', 'Pôr uma foto do aparelho no design', '/design', { aba: 'imagem' }),
+        ] },
+        { nome: 'Música', funcoes: [
+          pagina('Compor', 'Estilo, acordes e melodia no estúdio', '/musica', { aba: 'criar' }),
+          pagina('Copiar instrumento', 'Tirar a melodia de uma gravação', '/musica', { aba: 'copiar' }),
+          pagina('Ver uma música', 'Tom, andamento e notas de um áudio', '/musica', { aba: 'ver' }),
+          pagina('Efeitos sonoros', 'Chuva, sino, alarme e outros, feitos no aparelho', '/musica', { aba: 'efeitos' }),
+          pedido('Música pela conversa', 'A IA compõe e salva .mid e .wav', 'Cria uma música ', { web: false, motivo: MOTIVO.arquivos }),
+        ] },
+        { nome: 'Modelo 3D', funcoes: [
+          pedido('Criar modelo 3D', 'GLB, OBJ ou STL (para imprimir), com prévia', 'Cria um modelo 3D de ', { web: false, motivo: MOTIVO.arquivos }),
+        ] },
+        { nome: 'Vídeo', funcoes: [
+          pedido('Editar vídeo', 'Cortar, legendar, acelerar e melhorar', 'Edita o vídeo que eu vou mandar: ', { web: false, motivo: MOTIVO.arquivos }),
+        ] },
+        { nome: 'Voz', funcoes: [
+          pagina('Minha voz', 'Uma cópia da sua própria voz, com frase de autorização (ElevenLabs, com a sua chave)', '/minha-voz', { web: false, motivo: MOTIVO.voz }),
+        ] },
+        { nome: 'VTuber', funcoes: [
+          pagina('Boneco que imita você', 'A câmera segue o seu rosto e o boneco vira, pisca e fala junto', '/vtuber'),
+        ] },
+        { nome: 'Sites', funcoes: [
+          pagina('Criar site', 'Um site de uma página, com prévia e download', '/web#site', { soWeb: true }),
+          pedido('Criar site', 'Um site com os arquivos no seu projeto', 'Cria um site de uma página sobre ', { web: false, soApp: true, motivo: MOTIVO.arquivos }),
+        ] },
+      ],
+    },
+    {
+      id: 'estudar', nome: 'Estudar', icone: '📚',
+      sub: [
+        { nome: 'Modo de estudo', funcoes: [
+          pagina('Cartões', 'Revisão espaçada: o que errou volta antes', '/estudo', { aba: 'cartoes' }),
+          pagina('Quiz', 'Perguntas de múltipla escolha com a correção', '/estudo', { aba: 'quiz' }),
+          pagina('Foco', 'Cronômetro pomodoro com pausas', '/estudo', { aba: 'foco' }),
+          pagina('Progresso', 'Sequência de dias, plano até a prova', '/estudo', { aba: 'progresso' }),
+          pedido('Tutor do 6º ao 9º ano', 'Explica passo a passo no seu ano, sem dar a resposta de cara', 'Sou do 7º ano e quero estudar '),
+        ] },
+        { nome: 'Xadrez', funcoes: [
+          pagina('Partida', 'Jogar contra a máquina', '/xadrez', { aba: 'partida' }),
+          pagina('Problemas', 'Achar o melhor lance', '/xadrez', { aba: 'problemas' }),
+          pagina('Lições', 'Aprender com o professor', '/xadrez', { aba: 'licoes' }),
+        ] },
+      ],
+    },
+    {
+      id: 'corpo-fe', nome: 'Treino e fé', icone: '🏃',
+      sub: [
+        { nome: 'Treino', funcoes: [
+          pagina('Academia', 'Séries, carga e progresso', '/treino', { aba: 'academia' }),
+          pagina('Futebol', 'O treino no campo, com apito e voz', '/treino', { aba: 'treinador' }),
+          pagina('Por tempo', 'Cronômetro de exercícios', '/treino', { aba: 'livre' }),
+        ] },
+        { nome: 'Bíblia', funcoes: [
+          pagina('Ler e ouvir', 'A tradução que você escolher, versículo do dia e plano', '/biblia'),
+        ] },
+      ],
+    },
+    {
+      id: 'organizar', nome: 'Organizar', icone: '🗂️',
+      sub: [
+        { nome: 'Dia a dia', funcoes: [
+          pagina('Meu dia', 'Agenda de hoje e amanhã, tarefas e e-mails não lidos', '/dia', { web: false, motivo: MOTIVO.google }),
+          pagina('Automações', 'O que o Gemini Code faz sozinho, agora ou depois', '/automacoes', { web: false, motivo: MOTIVO.aparelho }),
+          pagina('Câmeras', 'Câmeras IP com alertas de movimento', '/cameras', { web: false, motivo: MOTIVO.rede }),
+        ] },
+        { nome: 'Ajustes', funcoes: [
+          pagina('Chaves', 'A chave do Gemini e de outras IAs', '/chaves', { soApp: true }),
+          pagina('Chave e senha', 'A sua chave do Gemini, cifrada neste navegador', '/web#chave', { soWeb: true }),
+          pagina('Ajustes', 'Segurança da conversa, Melhorar o pedido e modelos', '/web#ajustes', { soWeb: true }),
+          pagina('Plugins', 'Ferramentas extras, conectores e skills', '/plugins', { web: false, motivo: MOTIVO.plugins }),
+        ] },
+      ],
+    },
+  ];
+
+  const ABA_OK = /^[a-z0-9-]{1,30}$/;
+  const MAX_PEDIDO = 300;
+  // os mesmos controles invisíveis que os outros núcleos tiram de um texto de fora
+  // eslint-disable-next-line no-control-regex
+  const CONTROLES = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+
+  /** Onde a função existe: 'web', 'app' (celular ou PC com o gemini-code) ou as duas. */
+  function existeEm(f, versao) {
+    if (versao === 'web') return !f.soApp;
+    return !f.soWeb;
+  }
+
+  /**
+   * As categorias de uma versão ('web' ou 'app'): só o que existe nela, cada função com `endereco` (a ação) ou, na
+   * web, `motivo` (sem botão) quando ela só roda no aparelho.
+   */
+  function catalogo(versao = 'app') {
+    const v = versao === 'web' ? 'web' : 'app';
+    return CATEGORIAS.map((c) => ({
+      id: c.id, nome: c.nome, icone: c.icone,
+      sub: c.sub.map((s) => ({
+        nome: s.nome,
+        funcoes: s.funcoes.filter((f) => existeEm(f, v)).map((f) => {
+          const out = { nome: f.nome, descricao: f.descricao };
+          if (v === 'web' && f.web === false) out.motivo = f.motivo;
+          else out.endereco = endereco(f, v);
+          return out;
+        }),
+      })).filter((s) => s.funcoes.length),
+    }));
+  }
+
+  /** O endereço da ação: a página (com "?aba=") ou o chat com o pedido no fragmento (não vai para servidor nenhum). */
+  function endereco(f, versao = 'app') {
+    if (typeof f.pedido === 'string') return `/chat#pedido=${encodeURIComponent(f.pedido)}`;
+    // na web o "/" é o chat e a esfera mora no /voz
+    const caminho = versao === 'web' && f.caminhoWeb ? f.caminhoWeb : f.caminho;
+    return f.aba ? `${caminho}?aba=${f.aba}` : caminho;
+  }
+
+  /** O "?aba=" de um endereço, conferido (só letras minúsculas, números e hífen), ou ''. */
+  function abaDe(search) {
+    if (typeof search !== 'string') return '';
+    const m = /[?&]aba=([^&#]*)/.exec(search);
+    if (!m) return '';
+    let a;
+    try { a = decodeURIComponent(m[1]); } catch { return ''; }
+    return ABA_OK.test(a) ? a : '';
+  }
+
+  /** O "#pedido=" de um fragmento: texto limpo (sem controles), de uma linha, curto; ou ''. Nunca é enviado sozinho. */
+  function pedidoDe(hash) {
+    if (typeof hash !== 'string') return '';
+    const m = /[#&]pedido=([^&]*)/.exec(hash);
+    if (!m) return '';
+    let t;
+    try { t = decodeURIComponent(m[1]); } catch { return ''; }
+    return t.replace(CONTROLES, '').replace(/\s+/g, ' ').slice(0, MAX_PEDIDO).replace(/^\s+/, '');
+  }
+
+  /** Quantas funções a versão tem (as com ação e as só do aparelho). */
+  function contar(versao = 'app') {
+    let comAcao = 0;
+    let soAparelho = 0;
+    for (const c of catalogo(versao)) for (const s of c.sub) for (const f of s.funcoes) { if (f.endereco) comAcao++; else soAparelho++; }
+    return { comAcao, soAparelho };
+  }
+
+  return Object.freeze({ CATEGORIAS, MOTIVO, catalogo, endereco, abaDe, pedidoDe, contar, MAX_PEDIDO });
+});

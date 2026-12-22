@@ -216,7 +216,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // v0.104.0: contas (LaTeX) no texto da IA. O Gemini escreve fórmulas como $x^2$, $$\frac{a}{b}$$, \(...\) ou \[...\];
+  // v0.105.0: contas (LaTeX) no texto da IA. O Gemini escreve fórmulas como $x^2$, $$\frac{a}{b}$$, \(...\) ou \[...\];
   // sem isto elas apareciam cruas, cheias de barras. Viram texto legível com os símbolos de verdade (x², a/b, √, π, ≤),
   // que também se copia e se lê em voz alta. Dinheiro ("R$ 10", "US$ 5", "custa $5 e $10") nunca vira conta.
   // ---------------------------------------------------------------------------
@@ -349,7 +349,7 @@
     return null;
   }
 
-  /** v0.104.0: as contas de um texto inteiro trocadas pelo texto legível (para a voz ler "x²" e não "dólar x circunflexo"). */
+  /** v0.105.0: as contas de um texto inteiro trocadas pelo texto legível (para a voz ler "x²" e não "dólar x circunflexo"). */
   function contasEmTexto(t) {
     const s = String(t == null ? '' : t);
     if (s.indexOf('$') < 0 && s.indexOf('\\') < 0) return s;
@@ -371,7 +371,7 @@
     let i = 0;
     while (i < s.length) {
       const c = s[i];
-      // v0.104.0: a conta vem antes do escape (\( e \[ abrem uma conta)
+      // v0.105.0: a conta vem antes do escape (\( e \[ abrem uma conta)
       if (c === '$' || c === '\\') {
         const k = contaEm(s, i);
         if (k) { texto(); out.push({ t: 'conta', v: contaParaTexto(k.tex), tex: k.tex.trim(), bloco: k.bloco }); i = k.fim; continue; }
@@ -603,7 +603,7 @@
       else if (n.t === 'quebra') pai.append(doc.createElement('br'));
       else if (n.t === 'codigo') { const c = doc.createElement('code'); c.textContent = n.v; pai.append(c); }
       else if (n.t === 'conta') {
-        // v0.104.0: a conta legível; o LaTeX original fica no title (quem quiser copiar o original)
+        // v0.105.0: a conta legível; o LaTeX original fica no title (quem quiser copiar o original)
         const c = doc.createElement('span');
         c.className = n.bloco ? 'md-conta md-conta-bloco' : 'md-conta';
         c.textContent = n.v;
@@ -1099,7 +1099,7 @@
   });
   const seloDoFim = (fim) => SELOS[fim] || '';
 
-  /** v0.104.0: na versão web a própria página fala com o Gemini. Enquanto a pessoa escreve, ela já abre a conexão (DNS,
+  /** v0.105.0: na versão web a própria página fala com o Gemini. Enquanto a pessoa escreve, ela já abre a conexão (DNS,
    * TCP e TLS) com o endereço fixo do Gemini, para o envio não esperar por isso. Renova no máximo a cada 10 s (o
    * navegador fecha uma conexão parada); nada é enviado. No modo site quem fala com o Gemini é o servidor: não faz nada. */
   const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
@@ -1119,11 +1119,11 @@
     return true;
   }
 
-  // v0.104.0: sem controles nem caracteres invisíveis (os títulos e as pesquisas vêm do Google)
+  // v0.105.0: sem controles nem caracteres invisíveis (os títulos e as pesquisas vêm do Google)
   // eslint-disable-next-line no-control-regex
   const INVISIVEIS_FONTE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff]/g;
   const semControlesInvisiveis = (t) => String(t).replace(INVISIVEIS_FONTE, '').trim();
-  /** v0.104.0: as fontes da pesquisa no Google (o evento "fontes"): os links, conferidos de novo, e o que foi pesquisado
+  /** v0.105.0: as fontes da pesquisa no Google (o evento "fontes"): os links, conferidos de novo, e o que foi pesquisado
    * (cada pesquisa abre no Google, como ele pede que apareça junto da resposta). null quando não há nada que preste. */
   function caixaDeFontes(ev, doc = typeof document === 'undefined' ? null : document) {
     if (!doc || !ev || typeof ev !== 'object') return null;
@@ -1169,7 +1169,7 @@
     return caixa;
   }
 
-  /** v0.104.0: segundos para ler ("0,8 s", "12 s", "1 min 5 s"). '' para um número que não é um tempo. */
+  /** v0.105.0: segundos para ler ("0,8 s", "12 s", "1 min 5 s"). '' para um número que não é um tempo. */
   function segundosParaLer(ms) {
     if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
     if (ms < 10000) return `${(Math.round(ms / 100) / 10).toFixed(1).replace('.', ',')} s`;
@@ -1178,7 +1178,7 @@
     const min = Math.floor(s / 60);
     return s % 60 ? `${min} min ${s % 60} s` : `${min} min`;
   }
-  /** v0.104.0: o tempo medido de uma resposta, embaixo dela: quanto a primeira palavra demorou e quando ficou pronta
+  /** v0.105.0: o tempo medido de uma resposta, embaixo dela: quanto a primeira palavra demorou e quando ficou pronta
    * (marcas de performance.now() da página; o relógio é o do aparelho, nada vai para o servidor). '' quando não dá. */
   function tempoDaResposta({ inicio, primeira, fim } = {}) {
     const num = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -1512,6 +1512,32 @@
   /** v0.88.0: o endereço de outra página levando a chave da sessão (na versão web não há chave: só o caminho). */
   const enderecoCom = (caminho, token) => (WEB || !token ? caminho : `${caminho}#t=${encodeURIComponent(token)}`);
 
+  // v0.104.0: a página /funcoes abre uma aba ou uma ferramenta já escolhida ("/musica?aba=efeitos", "/design?aba=caneta").
+  // A mesma regra do abaDe de funcoes-nucleo.js: só letras minúsculas, números e hífen. Clica no botão da aba que a
+  // própria página tem (nunca algo que ela não mostra) e tira o "?aba=" da barra.
+  function abrirAbaDoEndereco() {
+    const m = /[?&]aba=([a-z0-9-]{1,30})(?:&|$)/.exec(location.search || '');
+    if (!m) return false;
+    const a = m[1];
+    const alvo = document.querySelector(`[role="tab"][aria-controls="painel-${a}"], [role="tab"][data-aba="${a}"], button[data-ferramenta="${a}"]`);
+    let abriu = false;
+    if (alvo && !alvo.disabled && !alvo.hidden) {
+      // o que abre o seletor de arquivo (a foto do aparelho) só abre com um toque da pessoa: aí o botão fica em foco e
+      // marcado, e a página diz o que tocar (o evento "gc-aba-pedida")
+      if (alvo.hasAttribute('data-precisa-toque')) {
+        alvo.focus();
+        alvo.classList.add('chamar-atencao');
+        document.dispatchEvent(new CustomEvent('gc-aba-pedida', { detail: { aba: a, precisaToque: true } }));
+      } else alvo.click();
+      abriu = true;
+    }
+    try { history.replaceState(null, '', location.pathname + (location.hash || '')); } catch { /* sem history: fica na barra */ }
+    return abriu;
+  }
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    window.addEventListener('load', () => setTimeout(abrirAbaDoEndereco, 0));
+  }
+
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
@@ -1519,6 +1545,6 @@
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
-    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site',
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', abrirAbaDoEndereco,
   });
 })();

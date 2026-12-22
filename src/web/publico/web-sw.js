@@ -5,7 +5,7 @@
  *  - Só os arquivos do próprio site, por GET. O Gemini (outro endereço) nunca passa por aqui, e nada da conversa, da
  *    chave ou dos dados (cifrados no IndexedDB) fica no cache.
  *  - Rede primeiro: uma versão nova vale assim que é publicada; sem rede, a cópia guardada.
- *  - v0.104.0: rede lenta (nada em PRAZO_REDE_MS) também abre a cópia guardada na hora, e a resposta da rede, quando
+ *  - v0.105.0: rede lenta (nada em PRAZO_REDE_MS) também abre a cópia guardada na hora, e a resposta da rede, quando
  *    chega, fica guardada para a próxima vez. Sem cópia, espera a rede como antes.
  *  - Os endereços são os sem ".html" (/chat, /estudo...), como a Vercel (cleanUrls), o Netlify, o Cloudflare Pages e o
  *    GitHub Pages servem. "/chat.html" e "/chat/" usam a mesma cópia de "/chat".

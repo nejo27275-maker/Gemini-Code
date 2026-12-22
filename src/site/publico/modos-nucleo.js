@@ -1,4 +1,4 @@
-/* modos-nucleo.js (v0.104.0) — os modos do chat (medicina e cyber), no celular, no PC e na versão web, e a triagem de
+/* modos-nucleo.js (v0.105.0) — os modos do chat (medicina e cyber), no celular, no PC e na versão web, e a triagem de
  * emergência por regras fixas (antes de qualquer IA), que antes ficava só em src/saude.js. Um arquivo só para todos:
  * o servidor do site, o agente do terminal, a página e o motor da versão web usam estas mesmas regras.
  *   - um modo só muda o jeito da IA (uma instrução a mais); as ferramentas, a conduta e as confirmações continuam;

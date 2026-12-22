@@ -32,7 +32,7 @@ const ALIASES = Object.freeze({
   sat: 'saturacao', pulso: 'batimentos', bpm: 'batimentos', frequencia: 'batimentos', frequência: 'batimentos', fc: 'batimentos',
   tomei: 'remedio', remédio: 'remedio', medicamento: 'remedio', sintomas: 'sintoma',
 });
-// v0.104.0: os telefones e a triagem por regras fixas moram em modos-nucleo.js (o mesmo arquivo da página e da versão web)
+// v0.105.0: os telefones e a triagem por regras fixas moram em modos-nucleo.js (o mesmo arquivo da página e da versão web)
 const { EMERGENCIA, semAcentos, sinaisDeAlerta } = require('./site/publico/modos-nucleo');
 const AVISO = 'Valores de referência para adultos; não substituem a avaliação de um profissional de saúde.';
 

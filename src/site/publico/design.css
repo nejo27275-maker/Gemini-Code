@@ -409,3 +409,8 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 /* v0.80.0: os títulos da resposta da IA (h2, h3... pela ordem no texto) com tamanho discreto */
 .ia-mensagens .md-titulo { margin: 0.7em 0 0.3em; line-height: 1.3; font-size: 1.05em; }
 .ia-mensagens .md-titulo.md-t1 { font-size: 1.12em; }
+
+/* v0.104.0: o botão que a página Todas as funções pediu e só abre com um toque (o seletor de foto) */
+.ferramenta.chamar-atencao { outline: 3px solid var(--acento); outline-offset: 2px; animation: chamar 1s ease-in-out 3; }
+@keyframes chamar { 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .ferramenta.chamar-atencao { animation: none; } }

@@ -1148,7 +1148,7 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['biblia.html', 'bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['biblia.html', 'bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), { 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
@@ -1156,7 +1156,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
   for (const nome of Object.keys(wc.PAGINAS_DO_SITE)) {
     const html = ARQUIVOS_WEB[nome];
-    const meta = `<meta http-equiv="Content-Security-Policy" content="${wc.CSP_PAGINA}">`;
+    // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${nome === 'vtuber.html' ? wc.CSP_VTUBER : wc.CSP_PAGINA}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);
     assert.ok(html.indexOf(meta) < html.search(/<(script|link)\b/), `${nome}: a CSP vale antes do primeiro arquivo`);
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
@@ -1190,13 +1191,20 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   assert.deepEqual(vercel, wc.configDaVercel(), 'gere de novo: JSON.stringify(require("./src/webCommands").configDaVercel(), null, 2)');
   assert.ok(vercel.headers.find((h) => h.source === '/(.*)').headers.some((h) => h.key === 'Strict-Transport-Security' && h.value === 'max-age=31536000; includeSubDomains'));
   assert.equal(vercel.buildCommand, 'npm run build:vercel');
-  assert.equal(require('../package.json').scripts['build:vercel'], 'node bin/gemini-code.js webapp exportar ./dist');
+  assert.equal(require('../package.json').scripts['build:vercel'], 'node bin/gemini-code.js webapp exportar ./dist --com-vtuber');
   assert.equal(vercel.outputDirectory, 'dist');
   assert.equal(vercel.cleanUrls, true);
   const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
   assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'musica', 'treino', 'voz', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'funcoes', 'musica', 'treino', 'voz', 'web', 'xadrez']);
+  // v0.104.0: o modo VTuber com a CSP e as permissões dele (câmera só nele)
+  assert.equal(cabDe('/vtuber')['Content-Security-Policy'], wc.CSP_APP_VTUBER);
+  assert.equal(cabDe('/vtuber')['Permissions-Policy'], wc.PERMISSOES_VTUBER);
+  assert.match(wc.CSP_VTUBER, /script-src 'self' 'wasm-unsafe-eval';/);
+  assert.match(wc.CSP_VTUBER, /connect-src 'self' https:\/\/generativelanguage\.googleapis\.com;/);
+  assert.doesNotMatch(wc.CSP_PAGINA, /wasm|camera/);
+  assert.match(wc.PERMISSOES_VTUBER, /^camera=\(self\), microphone=\(\)/);
   assert.equal(cabDe(paginas.source)['Content-Security-Policy'], wc.CSP_APP);
   assert.equal(cabDe(paginas.source)['Permissions-Policy'], wc.PERMISSOES);
   assert.equal(cabDe('/previa')['Content-Security-Policy'], wc.CSP_PREVIA);
@@ -1505,7 +1513,7 @@ test('o service worker da versão web: guarda as páginas e os arquivos do site 
   assert.match(await semCopia.text(), /^Sem internet, e esta página ainda não ficou guardada neste aparelho/);
 });
 
-test('v0.104.0: rede lenta abre a cópia guardada na hora, e a resposta que chega depois fica guardada', async () => {
+test('v0.105.0: rede lenta abre a cópia guardada na hora, e a resposta que chega depois fica guardada', async () => {
   const CACHE = `gemini-code-web-${require('../package.json').version}`;
   let demora = 0;
   let versao = 'nova';
@@ -1535,7 +1543,7 @@ test('v0.104.0: rede lenta abre a cópia guardada na hora, e a resposta que cheg
   assert.equal(await semCopia.text(), '<p>/estudo lenta</p>');
 });
 
-test('v0.104.0: a pesquisa no Google com fontes — quando liga, o pedido, as fontes conferidas e sem repetir', () => {
+test('v0.105.0: a pesquisa no Google com fontes — quando liga, o pedido, as fontes conferidas e sem repetir', () => {
   for (const t of ['qual a cotação do dólar hoje?', 'quem ganhou o jogo do Flamengo ontem? pesquise', 'últimas notícias sobre o Pix', 'previsão do tempo em Recife', 'quanto custa um iPhone novo', 'pesquise o site oficial do Enem']) {
     assert.equal(W.precisaPesquisar(t), true, t);
   }
@@ -1574,4 +1582,31 @@ test('v0.104.0: a pesquisa no Google com fontes — quando liga, o pedido, as fo
   const f = (n) => ({ uri: `https://f${n}.example/`, titulo: `f${n}` });
   assert.deepEqual(W.juntarFontes([f(1)], [f(1), f(2)]).map((x) => x.titulo), ['f1', 'f2']);
   assert.equal(W.juntarFontes([], Array.from({ length: 30 }, (_, i) => f(i))).length, W.MAX_FONTES);
+});
+
+test('v0.104.0: na versão web, a conversa simples vai com pensamento baixo; o resto, o modelo decide; o Ultra pensa no máximo', () => {
+  const Wn = require('../src/web/publico/web-nucleo');
+  const historico = [{ role: 'user', parts: [{ text: 'oi' }] }];
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', simples: true }).generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-flash', simples: true }).generationConfig, { thinkingConfig: { thinkingBudget: 0 } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-pro', simples: true }).generationConfig, { thinkingConfig: { thinkingBudget: 128 } });
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash' }).generationConfig, undefined);
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', simples: 'sim' }).generationConfig, undefined, 'só true');
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', ultra: true, simples: true }).generationConfig.thinkingConfig.thinkingLevel, 'high');
+  const base = fs.readFileSync(path.join(__dirname, '..', 'src', 'web', 'publico', 'web-base.js'), 'utf8');
+  assert.match(base, /simples: falaSimples\(contents, \{ ultra, imagem, esquema \}\)/);
+  assert.match(base, /const PRAZO_MELHORAR_MS = 6000;/);
+});
+
+test('v0.104.0: webapp exportar --com-vtuber põe o rastreador no site (ou avisa e segue sem ele)', async () => {
+  const pasta = path.join(HOME, 'com-vtuber');
+  let pedido = null;
+  const r = await wc.executar(['exportar', pasta, '--com-vtuber'], { instalarVtuber: async (o) => { pedido = o; return { arquivos: ['a', 'b', 'c', 'd', 'e'] }; } });
+  assert.equal(r.codigo, 0);
+  assert.equal(pedido.destino, path.join(path.resolve(pasta), 'vtuber', 'mp'));
+  assert.match(r.linhas[0].texto, /Rastreador do modo VTuber junto \(5 arquivos, conferidos por hash\)/);
+  const r2 = await wc.executar(['exportar', path.join(HOME, 'sem-vtuber'), '--com-vtuber'], { instalarVtuber: async () => { throw new Error('sem internet'); } });
+  assert.equal(r2.codigo, 0, 'o site sai mesmo sem o rastreador');
+  assert.match(r2.linhas[0].texto, /Sem o rastreador do modo VTuber \(sem internet\)/);
+  assert.ok(fs.existsSync(path.join(HOME, 'sem-vtuber', 'vtuber.html')));
 });
