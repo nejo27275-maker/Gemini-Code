@@ -512,6 +512,29 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   assert.deepEqual(t[1].blocos.map((b) => b.tipo), ['paragrafo', 'citacao']);
 });
 
+test('v0.105.0: listas preservam números explícitos e <br> em células vira quebra real', () => {
+  const G = carregarComum();
+  const simples = (x) => JSON.parse(JSON.stringify(x));
+  const arvore = (n) => ({ ...n, childNodes: n.childNodes || [], append(...xs) { this.childNodes.push(...xs); } });
+  const doc = {
+    createElement: (tag) => arvore({ tag, childNodes: [] }),
+    createTextNode: (text) => arvore({ tag: '#text', textContent: text, childNodes: [] }),
+    createDocumentFragment: () => arvore({ tag: '#fragment', childNodes: [] }),
+  };
+  for (const [entrada, esperado] of [['2. primeiro\n7. segundo', [2, 7]], ['7. primeiro\n2. segundo', [7, 2]]]) {
+    const bloco = G.analisarMarkdown(entrada)[0];
+    const ol = G.montarMarkdown([bloco], doc).childNodes[0];
+    assert.equal(ol.start, esperado[0] === 1 ? undefined : esperado[0]);
+    assert.deepEqual(ol.childNodes.map((li) => li.value === undefined ? null : li.value), [null, esperado[1]]);
+  }
+  const tabela = G.analisarMarkdown('| A | B |\n|---|---|\n| antes<br>depois | <br/>fim |')[0];
+  assert.deepEqual(simples(tabela.linhas[0][0]), [{ t: 'texto', v: 'antes' }, { t: 'quebra' }, { t: 'texto', v: 'depois' }]);
+  assert.deepEqual(simples(tabela.linhas[0][1]), [{ t: 'quebra' }, { t: 'texto', v: 'fim' }]);
+  const renderizada = G.montarMarkdown([tabela], doc);
+  const celula = renderizada.childNodes[0].childNodes[1].childNodes[0];
+  assert.deepEqual(celula.childNodes.map((n) => n.tag), ['#text', 'br', '#text']);
+});
+
 test('Markdown seguro: links só http/https, domínio de verdade à mostra, e nada vira HTML', () => {
   const { analisarMarkdown: md, linkSeguro } = carregarComum();
   const simples = (x) => JSON.parse(JSON.stringify(x));
