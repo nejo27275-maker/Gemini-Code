@@ -189,7 +189,7 @@
   }
   const somarUso = (a, b) => ({ entrada: a.entrada + b.entrada, cache: a.cache + b.cache, saida: a.saida + b.saida, pensou: a.pensou + b.pensou });
 
-  const decimal = (n) => n.toFixed(1).replace('.', ',');
+  const decimal = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
   const milhar = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
   /** 850 -> "0,9 s"; 12400 -> "12 s"; 65000 -> "1 min 5 s". */
   function tempoLegivel(ms) {

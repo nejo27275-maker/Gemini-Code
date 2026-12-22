@@ -2676,7 +2676,10 @@ async function main() {
         console.log(`Você disse: ${text}`);
         const { text: reply } = await runOnce(text, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(text).nivel });
         console.log(respostaInteira(reply));
-        await voice.speak(reply.slice(0, 500));
+        // v0.103.0: a fala sai sem os sinais do Markdown e termina numa frase inteira (o resto está na tela)
+        const fala = require('../src/site/publico/markdown-nucleo').paraFala(reply);
+        const corte = fala.length > 900 ? fala.slice(0, 900).replace(/([.!?])[^.!?]*$/, '$1') : fala;
+        await voice.speak(corte === fala ? fala : `${corte} O resto está na tela.`);
         toolsIndex.stopMcp();
         return;
       }

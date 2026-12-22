@@ -191,7 +191,7 @@
     while (fa > i0 && fb > i0 && a[fa - 1] === b[fb - 1]) { fa--; fb--; }
     const x = a.slice(i0, fa);
     const y = b.slice(i0, fb);
-    if (x.length * y.length > 4e6) return { n: 0, trocas: [] }; // grande demais para listar: a página só diz que corrigiu
+    if (x.length * y.length > 8e6) return { n: 0, trocas: [] }; // grande demais para listar: a página só diz que corrigiu
     const w = y.length + 1;
     const t = new Uint16Array((x.length + 1) * w);
     for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) t[i * w + j] = x[i] === y[j] ? t[(i + 1) * w + j + 1] + 1 : Math.max(t[(i + 1) * w + j], t[i * w + j + 1]);

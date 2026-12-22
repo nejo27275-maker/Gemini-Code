@@ -1,3 +1,62 @@
+## 0.103.0 — a escrita consertada, e a resposta mais rápida e com mais informação
+
+Duas prioridades: consertar a escrita e deixar a resposta mais rápida, mais completa e mais eficiente. Vale no site do
+celular, na versão web (Vercel) e no terminal.
+
+**A escrita**
+
+- **O que a IA escreve aparece certo na tela.** Um núcleo novo (`markdown-nucleo.js`, `formula-nucleo.js`) lê a resposta:
+  - as contas viram contas de verdade (frações, raízes, potências, sistemas, matrizes), sem baixar nada; "R$ 10,00" e
+    "$5" continuam dinheiro;
+  - lista dentro de lista, código e tabela dentro de um item, avisos, tarefas marcadas e texto riscado ou destacado;
+  - enquanto a resposta chega, os sinais (`**`, `|---|`) não piscam mais na tela;
+  - "Copiar resposta" leva o texto limpo para o WhatsApp e, para um documento ou e-mail, com títulos, listas e tabelas.
+- **No terminal** (`gemini-code` e `run`), a resposta sai desenhada: negrito, listas, tabelas e contas em texto corrido
+  (x², √2), com a linha quebrada entre as palavras. Numa tela estreita, a tabela vira lista. Num arquivo ou num pipe, sai
+  o Markdown como antes.
+- **"Corrigir a escrita"** (o botão A✓ da caixa): conserta acentos, vírgulas e ortografia do que você escreveu, mostra o
+  que mudou e desfaz com um toque. A correção não entra se mudar um número, um link, um código ou o sentido, e um texto com
+  uma chave dentro nem sai do aparelho.
+- **A caixa do chat:**
+  - o corretor e a maiúscula do teclado do celular voltaram a funcionar nela;
+  - cada conversa guarda o que você estava escrevendo, também depois de recarregar (na versão web, cifrado);
+  - o que você escreve enquanto a IA responde vai em seguida, na ordem (até 5 mensagens), ou "Mandar agora";
+  - um texto comprido não é mais cortado sem aviso: cabem 100 mil letras, com o contador a partir de 80%;
+  - uma mensagem que não chegou ao servidor volta para a caixa, em todas as páginas com chat.
+- **A IA escreve melhor:** todas as conversas pedem português correto e natural, os nomes e as contas conferidos, e tabela
+  ou lista só quando ajudam.
+- **Os textos do site** (78 mil palavras) passaram por uma revisão de ortografia.
+
+**Mais rápida** (medido com um Gemini de mentira que responde sempre em 300 ms e uma rede simulada de 150 ms: os números
+mostram o que o gemini-code gasta, não o tempo do Google)
+
+- **Do toque à primeira palavra, na versão web:** uma pergunta levava uns 3,6 s e agora leva uns 0,6 s na primeira
+  mensagem e 0,5 s nas seguintes.
+  - a pergunta vai direto: só um pedido de **criar** algo passa antes pelo "Melhorar o pedido" (eram dois pedidos à IA em
+    toda mensagem);
+  - a conexão com a IA abre quando você começa a escrever. Vai só a conexão: nem a chave, nem uma letra do texto;
+  - a versão web fazia o navegador pedir a permissão do Google de novo a cada mensagem, uma ida e volta a mais;
+  - no celular e no terminal, a conexão fica aberta entre uma mensagem e outra (antes fechava depois de 4 s).
+- **Um pedido simples pensa pouco antes de responder.** Um "oi" não espera a IA pensar como numa prova. Conta, código,
+  saúde e dinheiro continuam pensando o que precisar. Quem escolheu outro modo em `config set-pensamento` continua nele.
+- **A voz começa na primeira frase pronta,** sem esperar a resposta inteira (modo voz, chat ditado, bichinho e xadrez).
+- **O site da Vercel abre pela cópia do aparelho:** da segunda vez em diante, uns 0,1 s em vez de 3 s, sem baixar nada. A
+  primeira visita caiu de uns 4 s para 1 s. Quando sai uma versão nova, a página mostra **"Uma versão nova do site está
+  pronta. Atualizar"**.
+- **Respostas longas não engasgam mais a tela:** só o fim é desenhado de novo a cada pedaço (numa de 24 mil letras, de 113
+  ms para 8 ms num processador 4 vezes mais lento).
+
+**Com mais informação**
+
+- **A resposta vem primeiro,** e depois o que ajuda: o porquê, números, um exemplo, os passos, os cuidados e o próximo
+  passo, no tamanho do pedido.
+- **Você escolhe o tamanho** no topo do chat: curta, na medida ou completa (`gemini-code config set-resposta`).
+- **Embaixo da última resposta:** "Mais detalhes", "Dê um exemplo", "Mais simples" ou "Resuma", com um toque.
+- **Quanto demorou,** embaixo de cada resposta. Tocando, aparecem a primeira palavra, o modelo que respondeu e os tokens.
+
+**Limites:** nada disto foi medido com a API de verdade (a rede de desenvolvimento não alcança o Google), e os testes de
+navegador rodam só no Chromium.
+
 ## 0.102.0 — áudios e vídeos no chat da versão web (Vercel)
 
 Continuando "todas as funções do gemini code no Vercel": o chat do navegador agora também ouve áudios e vê vídeos,

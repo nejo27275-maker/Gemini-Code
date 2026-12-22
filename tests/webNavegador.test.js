@@ -115,7 +115,7 @@ window.fetch = async (url, init = {}) => {
     // um pedaço é um texto ou, v0.96.0, { partes } (uma chamada de ferramenta, como o Gemini manda: inteira, num pedaço)
     if (i < r.sse.length) { const x = r.sse[i++]; c.enqueue(ev({ candidates: [{ content: { parts: typeof x === 'string' ? [{ text: x }] : x.partes } }] })); return; }
     if (r.cortar) { c.error(new TypeError('network error')); return; }
-    c.enqueue(ev({ candidates: [{ content: { parts: [] }, finishReason: r.fim || 'STOP' }] })); c.close();
+    c.enqueue(ev({ candidates: [{ content: { parts: [] }, finishReason: r.fim || 'STOP' }], ...(r.uso ? { usageMetadata: r.uso } : {}) })); c.close();
   } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
 };
 window.__falas = []; if (window.speechSynthesis) { speechSynthesis.speak = (u) => { __falas.push(u.text); }; speechSynthesis.cancel = () => {}; }
@@ -2325,5 +2325,68 @@ test('Gemini Code Web no navegador (v0.102.0): vídeos no chat — o navegador t
   await enviar(nav, '');
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   assert.equal(await js(nav, 'document.querySelector("#lista-conversas .item-conversa .abrir-conversa").title'), 'Vídeo enviado');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('versão web: a escrita e a resposta (v0.103.0) — a conexão abre ao escrever (sem chave nem texto), corrigir e desfazer, o tempo com os tokens, os botões de seguir e o tamanho (o mesmo dos Ajustes)', { skip: pular, timeout: 180000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web`, { largura: 390, altura: 780, celular: true });
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/`);
+  await esperar(nav, '!document.querySelector(".msg-chave") && document.getElementById("sel-resposta").value === "normal"');
+  const escrever = (v) => js(nav, `(() => { const c = document.getElementById('texto'); c.focus(); c.value = ${JSON.stringify(v)}; c.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+
+  // quem começa a escrever já abre a conexão com o modelo que vai responder: só o endereço, sem a chave e sem o texto
+  await escrever('vc sabe como funciona a energia solar');
+  await esperar(nav, 'window.__conexoes.length === 1');
+  assert.deepEqual(await js(nav, 'window.__conexoes[0]'), { url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:streamGenerateContent?alt=sse', chave: '', corpo: null });
+  await escrever('vc sabe como funciona a energia solar?');
+  assert.equal(await js(nav, 'window.__conexoes.length'), 1, 'e não a cada letra');
+
+  // corrigir a escrita: um pedido curto, só para corrigir; dá para desfazer
+  await js(nav, 'window.__melhoras.push({ texto: "Você sabe como funciona a energia solar?" })');
+  const antes = (await pedidos(nav)).length;
+  await clicar(nav, 'btn-corrigir');
+  await esperar(nav, 'document.getElementById("texto").value === "Você sabe como funciona a energia solar?"');
+  const correcao = (await pedidos(nav)).slice(antes);
+  assert.equal(correcao.length, 1);
+  assert.match(correcao[0].url, /:generateContent$/);
+  assert.match(correcao[0].corpo.systemInstruction.parts[0].text, /revisor/);
+  assert.match(correcao[0].corpo.contents[0].parts[0].text, /⟦\s*vc sabe como funciona a energia solar\?\s*⟧/);
+  await js(nav, 'document.querySelector(".escrita-botao").click()');
+  assert.equal(await js(nav, 'document.getElementById("texto").value'), 'vc sabe como funciona a energia solar?');
+  // uma correção que responde a pergunta não entra
+  await js(nav, 'window.__melhoras.push({ texto: "A energia solar vira eletricidade nas placas, que ficam no telhado da casa." })');
+  await clicar(nav, 'btn-corrigir');
+  await esperar(nav, '/mudaria mais do que a escrita/.test(document.getElementById("escrita-faixa").textContent)');
+  assert.equal(await js(nav, 'document.getElementById("texto").value'), 'vc sabe como funciona a energia solar?');
+
+  // a resposta: o tempo, quem respondeu e os tokens; e o que pedir em seguida
+  const LONGA = 'A luz do sol solta elétrons do silício e cria uma corrente elétrica dentro da placa. '.repeat(3);
+  await fila(nav, { sse: [LONGA], uso: { promptTokenCount: 900, cachedContentTokenCount: 100, candidatesTokenCount: 50, thoughtsTokenCount: 10, totalTokenCount: 960 } });
+  await js(nav, 'document.getElementById("form").requestSubmit()');
+  await esperar(nav, `${PRONTO} && document.querySelector(".tempo:not([hidden])")`);
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll(".tempo-detalhe p")].map((p) => p.textContent).slice(1)'), ['Quem respondeu: gemini-3.6-flash.', 'Tokens: 900 de entrada (100 do cache, mais baratos) e 60 de saída (10 pensando).']);
+  const [primeiro] = await js(nav, 'window.__pedidos.filter((p) => p.url.includes(":streamGenerateContent")).map((p) => ({ cache: p.cache, sistema: p.corpo.systemInstruction.parts[0].text }))');
+  assert.equal(primeiro.cache, '', 'sem "no-store": com ele, o navegador pedia a permissão do Google de novo a cada mensagem');
+  assert.match(primeiro.sistema, /Comece pela resposta, em uma ou duas frases/);
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll(".seguir button")].map((b) => b.textContent)'), ['Mais detalhes', 'Dê um exemplo', 'Mais simples']);
+
+  // o tamanho: escolhido no topo, vale na resposta seguinte e é o mesmo dos Ajustes
+  await js(nav, '(() => { const s = document.getElementById("sel-resposta"); s.value = "curta"; s.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  await esperar(nav, '/Respostas: curta/.test(document.getElementById("status").textContent)');
+  await fila(nav, { sse: ['Um exemplo: o painel do telhado.'] });
+  await js(nav, 'document.querySelectorAll(".seguir button")[1].click()');
+  await esperar(nav, `${PRONTO} && document.querySelectorAll(".msg-agente").length === 2`);
+  const ultimo = (await streams(nav)).pop().corpo;
+  assert.equal(ultimo.contents[ultimo.contents.length - 1].parts[0].text, 'Dê um exemplo prático.');
+  assert.match(ultimo.systemInstruction.parts[0].text, /Tamanho: curta/);
+  assert.equal(await js(nav, 'document.querySelectorAll(".seguir").length'), 0, 'depois de uma resposta curta, nenhum botão');
+  assert.ok(await js(nav, 'document.documentElement.scrollWidth <= document.documentElement.clientWidth'));
+  await ir(nav, `${base}/web#ajustes`);
+  await esperar(nav, 'document.querySelector("input[name=tamanho]:checked") && document.querySelector("input[name=tamanho]:checked").value === "curta"');
+  await ir(nav, `${base}/`);
+  await esperar(nav, 'document.getElementById("sel-resposta").value === "curta" && document.querySelectorAll(".msg-agente").length === 2');
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

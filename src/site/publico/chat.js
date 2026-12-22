@@ -903,7 +903,7 @@
   }
   elMelhorar.addEventListener('click', () => {
     marcarMelhorar(!melhorar);
-    anunciar(melhorar ? 'Melhorar o pedido ligado: cada pedido fica mais claro antes de ir para a IA (o seu original vai junto).' : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.');
+    anunciar(melhorar ? 'Melhorar o pedido ligado: um pedido de criar algo fica mais claro antes de ir para a IA (o seu original vai junto). As perguntas vão direto.' : 'Melhorar o pedido desligado: os pedidos vão como você escreveu.');
   });
   // ---------------------------------------------------------------------------
   // v0.87.0: o modo de estudo — a IA vira um tutor: explica passo a passo no nível da pessoa, pergunta para conferir e
