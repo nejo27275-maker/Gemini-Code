@@ -2441,6 +2441,7 @@
       }
       if (rota === '/api/chave') return await rotaChave(c);
       if (rota === '/api/corrigir') return await rotaCorrigir(c, signal); // v0.105.0: "Corrigir a escrita"
+      if (rota === '/api/aovivo/token') return json(200, await B.tokenAoVivo()); // v0.105.0: a voz ao vivo
       if (rota === '/api/confirmar') return rotaConfirmar(c);
       if (rota === '/api/midia') return await rotaMidia(c);
       if (rota === '/api/enviar') return await rotaEnviar(c, signal, aoProgresso); // v0.101.0: uma foto (v0.102.0: um áudio, um vídeo) para o chat

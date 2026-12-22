@@ -12,6 +12,12 @@
   do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
   números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
+- **Voz ao vivo (versão web, `/aovivo`, no menu do chat):** uma conversa falada como uma ligação, pela Live API do
+  Gemini. A IA ouve (o microfone vai em pedaços de PCM a 16 kHz), responde falando assim que a voz chega, escreve o
+  que cada um disse, pode ser interrompida falando por cima e, com "Câmera" ou "Tela", vê um quadro por segundo. O
+  WebSocket abre com um token de uso único e curto, pedido com a chave no cabeçalho: a chave nunca vai na URL nem sai
+  do cofre do navegador. Só esta página pode abrir WebSocket e pedir microfone, câmera e tela juntos (CSP e permissões
+  próprias).
 - **Pesquisa na internet com fontes (versão web):** quando o pedido precisa de algo de agora (cotação, notícia,
   placar, previsão do tempo, preço, "pesquise..."), o chat pesquisa no Google pelo próprio Gemini e mostra embaixo da
   resposta as fontes (só links https) e o que foi pesquisado. Na chave grátis dos modelos novos o Google não libera a

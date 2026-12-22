@@ -123,6 +123,11 @@ const ARQUIVOS = Object.freeze({
   '/estudo-nucleo.js': ['estudo-nucleo.js', JS],
   // v0.105.0: os modos do chat (medicina, cyber) e a triagem de emergência por regras fixas
   '/modos-nucleo.js': ['modos-nucleo.js', JS],
+  // v0.105.0: a voz ao vivo (roda na versão web; aqui a página explica isso)
+  '/aovivo': ['aovivo.html', HTML],
+  '/aovivo.js': ['aovivo.js', JS],
+  '/aovivo.css': ['aovivo.css', CSS],
+  '/aovivo-nucleo.js': ['aovivo-nucleo.js', JS],
   // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
   '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
   // v0.99.0: o bichinho companheiro (o núcleo é o mesmo arquivo que o servidor usa para conferir o contexto)

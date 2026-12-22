@@ -68,8 +68,11 @@ window.fetch = async (url, init = {}) => {
       { name: 'models/gemini-nano-banana-3', supportedGenerationMethods: ['generateContent', 'countTokens'], outputTokenLimit: 32768 },
       { name: 'models/gemini-nano-banana-2.1', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 32768 },
       { name: 'models/gemini-3.1-flash-image', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 32768 },
+      { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] }, // v0.105.0: a voz ao vivo
     ] });
   }
+  // v0.105.0: o token de uso único da voz ao vivo
+  if (u.endsWith('/v1beta/auth_tokens')) return json(200, { name: 'auth_tokens/token-de-teste-123' });
   // v0.96.0: a foto (generateContent num modelo de imagem), da fila __imagens; vazia, o rascunho do pensamento, um texto e
   // a imagem final
   if (u.includes(':generateContent') && /banana|-image/.test(u)) {
@@ -2371,5 +2374,69 @@ test('Gemini Code Web no navegador (v0.102.0): vídeos no chat — o navegador t
   await enviar(nav, '');
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   assert.equal(await js(nav, 'document.querySelector("#lista-conversas .item-conversa .abrir-conversa").title'), 'Vídeo enviado');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+// v0.105.0: a voz ao vivo com um microfone e um WebSocket de mentira (o do Google não é alcançável aqui)
+const AO_VIVO_FALSO = `
+window.__ws = [];
+navigator.mediaDevices.getUserMedia = async (o) => {
+  const ctx = new AudioContext();
+  const osc = ctx.createOscillator();
+  const destino = ctx.createMediaStreamDestination();
+  osc.connect(destino); osc.start();
+  if (o && o.video) { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const g = c.getContext('2d'); setInterval(() => { g.fillStyle = '#3a7'; g.fillRect(0, 0, 64, 48); }, 50); return c.captureStream(10); }
+  return destino.stream;
+};
+window.WebSocket = class {
+  constructor(url) { this.url = url; this.readyState = 0; this.enviados = []; window.__ws.push(this); setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }
+  send(t) {
+    const m = JSON.parse(t);
+    this.enviados.push(m);
+    if (m.setup) setTimeout(() => this.onmessage && this.onmessage({ data: JSON.stringify({ setupComplete: {} }) }), 10);
+  }
+  falar(o) { this.onmessage && this.onmessage({ data: new Blob([JSON.stringify(o)]) }); }
+  close() { this.readyState = 3; }
+};
+`;
+
+test('Gemini Code Web no navegador (v0.105.0): a voz ao vivo — o token de uso único (a chave nunca na URL), o setup, o microfone em PCM de 16 kHz, a resposta falada e escrita, a câmera e o texto', { skip: pular, timeout: 180000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: AO_VIVO_FALSO });
+  await ir(nav, `${base}/aovivo`);
+  assert.equal(await js(nav, 'document.title'), 'Gemini Code — Voz ao vivo');
+  // um toque de verdade (o navegador só libera o som com um gesto da pessoa)
+  const ponto = await js(nav, '(() => { const b = document.getElementById("btn-comecar").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()');
+  for (const type of ['mousePressed', 'mouseReleased']) await nav.enviar('Input.dispatchMouseEvent', { type, x: ponto.x, y: ponto.y, button: 'left', clickCount: 1 });
+  await esperar(nav, '/Pode falar/.test(document.getElementById("status").textContent)');
+  const ws = await js(nav, '({ url: window.__ws[0].url, setup: window.__ws[0].enviados[0] })');
+  assert.equal(ws.url, 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=auth_tokens%2Ftoken-de-teste-123');
+  assert.ok(!ws.url.includes(CHAVE), 'a chave nunca vai na URL');
+  assert.equal(ws.setup.setup.model, 'models/gemini-4-live');
+  const pedTok = (await pedidos(nav)).find((p) => p.url.endsWith('/auth_tokens'));
+  assert.ok(pedTok && pedTok.chave === CHAVE && pedTok.corpo.uses === 1, 'o token foi pedido com a chave no cabeçalho, de uso único');
+  // o microfone vai em pedaços de PCM a 16 kHz
+  await esperar(nav, 'window.__ws[0].enviados.some((m) => m.realtimeInput && m.realtimeInput.audio)', 15000);
+  assert.equal(await js(nav, 'window.__ws[0].enviados.find((m) => m.realtimeInput && m.realtimeInput.audio).realtimeInput.audio.mimeType'), 'audio/pcm;rate=16000');
+  // a resposta: o som toca e o texto aparece
+  await js(nav, `window.__ws[0].falar({ serverContent: { inputTranscription: { text: 'oi' }, outputTranscription: { text: 'Olá! Tudo bem?' }, modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: btoa(String.fromCharCode(...new Uint8Array(4800))) } }] }, turnComplete: true } })`);
+  await esperar(nav, '[...document.querySelectorAll(".fala.ia")].some((li) => /Olá! Tudo bem\\?/.test(li.textContent))');
+  assert.ok(await js(nav, '[...document.querySelectorAll(".fala.voce")].some((li) => /oi/.test(li.textContent))'));
+  // a câmera: um quadro JPEG por segundo
+  await clicar(nav, 'btn-camera');
+  await esperar(nav, 'window.__ws[0].enviados.some((m) => m.realtimeInput && m.realtimeInput.video)', 15000);
+  assert.equal(await js(nav, 'window.__ws[0].enviados.find((m) => m.realtimeInput && m.realtimeInput.video).realtimeInput.video.mimeType'), 'image/jpeg');
+  assert.equal(await js(nav, 'document.getElementById("btn-camera").getAttribute("aria-pressed")'), 'true');
+  // o texto escrito durante a conversa
+  await js(nav, "document.getElementById('texto').value = 'e a câmera?'; document.getElementById('form').requestSubmit()");
+  assert.ok(await js(nav, "window.__ws[0].enviados.some((m) => m.realtimeInput && m.realtimeInput.text === 'e a câmera?')"));
+  // parar fecha tudo
+  await clicar(nav, 'btn-parar');
+  assert.equal(await js(nav, 'window.__ws[0].readyState'), 3);
+  assert.equal(await js(nav, 'document.getElementById("btn-comecar").disabled'), false);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

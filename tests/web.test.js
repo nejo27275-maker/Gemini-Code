@@ -1148,7 +1148,7 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['biblia.html', 'bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'biblia.html', 'bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), { 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
@@ -1157,7 +1157,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
   for (const nome of Object.keys(wc.PAGINAS_DO_SITE)) {
     const html = ARQUIVOS_WEB[nome];
     // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
-    const meta = `<meta http-equiv="Content-Security-Policy" content="${nome === 'vtuber.html' ? wc.CSP_VTUBER : wc.CSP_PAGINA}">`;
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : wc.CSP_PAGINA}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);
     assert.ok(html.indexOf(meta) < html.search(/<(script|link)\b/), `${nome}: a CSP vale antes do primeiro arquivo`);
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
@@ -1207,6 +1207,12 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   assert.match(wc.PERMISSOES_VTUBER, /^camera=\(self\), microphone=\(\)/);
   assert.equal(cabDe(paginas.source)['Content-Security-Policy'], wc.CSP_APP);
   assert.equal(cabDe(paginas.source)['Permissions-Policy'], wc.PERMISSOES);
+  // v0.105.0: a voz ao vivo com a dela (o WebSocket só com o Gemini; o microfone, a câmera e a tela só nela)
+  assert.equal(cabDe('/aovivo')['Content-Security-Policy'], wc.CSP_APP_AOVIVO);
+  assert.equal(cabDe('/aovivo')['Permissions-Policy'], wc.PERMISSOES_AOVIVO);
+  assert.match(wc.CSP_AOVIVO, /connect-src https:\/\/generativelanguage\.googleapis\.com wss:\/\/generativelanguage\.googleapis\.com;/);
+  assert.doesNotMatch(wc.CSP_PAGINA, /wss:/);
+  assert.match(wc.PERMISSOES_AOVIVO, /^camera=\(self\), microphone=\(self\), display-capture=\(self\),/);
   assert.equal(cabDe('/previa')['Content-Security-Policy'], wc.CSP_PREVIA);
   assert.equal(cabDe('/previa.js')['Cross-Origin-Resource-Policy'], 'cross-origin');
   assert.equal(cabDe('/(.*)')['X-Content-Type-Options'], 'nosniff');
@@ -1609,4 +1615,62 @@ test('v0.104.0: webapp exportar --com-vtuber põe o rastreador no site (ou avisa
   assert.equal(r2.codigo, 0, 'o site sai mesmo sem o rastreador');
   assert.match(r2.linhas[0].texto, /Sem o rastreador do modo VTuber \(sem internet\)/);
   assert.ok(fs.existsSync(path.join(HOME, 'sem-vtuber', 'vtuber.html')));
+});
+
+test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, as mensagens da Live API e o token na URL (nunca a chave)', () => {
+  const AV = require('../src/site/publico/aovivo-nucleo');
+  // 48 kHz -> 16 kHz: um terço das amostras, sem estourar
+  const tom = new Float32Array(4800).map((_, i) => Math.sin((2 * Math.PI * 440 * i) / 48000));
+  const pcm = AV.floatParaPcm16(tom, 48000);
+  assert.equal(pcm.length, 1600);
+  assert.ok(Math.max(...pcm) <= 32767 && Math.min(...pcm) >= -32768 && Math.max(...pcm) > 20000);
+  assert.deepEqual([...AV.floatParaPcm16(new Float32Array([2, -2, 0.5]), 16000)], [32767, -32768, 16384], 'satura sem virar do avesso');
+  assert.equal(AV.floatParaPcm16(null, 48000).length, 0);
+  assert.equal(AV.floatParaPcm16(tom, 0).length, 0);
+  // ida e volta: PCM16 -> base64 -> bytes -> Float32
+  const b64 = AV.audioParaMandar(tom, 48000);
+  const volta = AV.pcm16ParaFloat(AV.bytesDeBase64(b64));
+  assert.equal(volta.length, 1600);
+  assert.ok(Math.abs(volta[100] - pcm[100] / 0x8000) < 1e-6);
+  assert.equal(AV.bytesDeBase64('não é base64!').length, 0);
+  assert.equal(AV.bytesDeBase64({}).length, 0);
+  // o modelo ao vivo da chave (bidiGenerateContent), o estável e o maior primeiro
+  assert.equal(AV.escolherModeloAoVivo([
+    { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.1-flash-live-preview', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/gemini-3.8-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/evil/../x', supportedGenerationMethods: ['bidiGenerateContent'] },
+  ]), 'gemini-4-live');
+  assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }]), '');
+  assert.equal(AV.escolherModeloAoVivo('x'), '');
+  // a URL só com o token (de uso único), na versão da API em que ele foi feito
+  assert.equal(AV.enderecoDoSocket('auth_tokens/abc123def456'), 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=auth_tokens%2Fabc123def456');
+  assert.match(AV.enderecoDoSocket('auth_tokens/abc123def456', 'v1alpha'), /\.v1alpha\.GenerativeService/);
+  for (const ruim of ['', 'curto', 'a b c d e f g h', 'x'.repeat(600), 'tok&en=1234567', null]) assert.equal(AV.enderecoDoSocket(ruim), '', String(ruim));
+  assert.equal(AV.enderecoDoSocket('auth_tokens/abc123def456', 'v9'), '');
+  const t = AV.pedidoDeToken(Date.UTC(2026, 11, 22, 12, 0, 0));
+  assert.deepEqual(t, { uses: 1, expireTime: '2026-12-22T12:30:00.000Z', newSessionExpireTime: '2026-12-22T12:01:00.000Z' });
+  // as mensagens
+  const setup = AV.mensagemDeSetup({ modelo: 'gemini-4-live', sistema: 'extra\u202e' });
+  assert.equal(setup.setup.model, 'models/gemini-4-live');
+  assert.deepEqual(setup.setup.generationConfig, { responseModalities: ['AUDIO'] });
+  assert.equal(setup.setup.systemInstruction.parts[0].text, `${AV.INSTRUCAO}\n\nextra`);
+  assert.deepEqual([setup.setup.inputAudioTranscription, setup.setup.outputAudioTranscription], [{}, {}]);
+  assert.throws(() => AV.mensagemDeSetup({ modelo: '../x' }), /modelo ao vivo inválido/);
+  assert.deepEqual(AV.mensagemDeAudio('AAAA'), { realtimeInput: { audio: { data: 'AAAA', mimeType: 'audio/pcm;rate=16000' } } });
+  assert.deepEqual(AV.mensagemDeQuadro('/9j/'), { realtimeInput: { video: { data: '/9j/', mimeType: 'image/jpeg' } } });
+  assert.throws(() => AV.mensagemDeQuadro(''), /quadro inválido/);
+  assert.deepEqual(AV.mensagemDeTexto('  oi\u200b  '), { realtimeInput: { text: 'oi' } });
+  assert.throws(() => AV.mensagemDeTexto('   '), /texto vazio/);
+  // o que o Google manda
+  assert.equal(AV.lerMensagem({ setupComplete: {} }).pronto, true);
+  const r = AV.lerMensagem({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: b64 } }, { inlineData: { mimeType: 'image/png', data: 'AAAA' } }, { text: 'x' }] }, outputTranscription: { text: 'Olá!' }, inputTranscription: { text: 'oi\u202e' }, turnComplete: true } });
+  assert.equal(r.audios.length, 1);
+  assert.equal(r.audios[0].length, 3200);
+  assert.deepEqual([r.daIA, r.daPessoa, r.terminou, r.interrompido], ['Olá!', 'oi', true, false]);
+  assert.equal(AV.lerMensagem({ serverContent: { interrupted: true } }).interrompido, true);
+  assert.equal(AV.lerMensagem({ goAway: { timeLeft: '10s' } }).saindo, true);
+  assert.equal(AV.lerMensagem({ error: { message: 'quota' } }).erro, 'quota');
+  for (const ruim of [null, 'x', [], { serverContent: 'x' }, { serverContent: { modelTurn: { parts: 'x' } } }]) assert.deepEqual(AV.lerMensagem(ruim).audios, []);
 });
