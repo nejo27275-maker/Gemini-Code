@@ -24,6 +24,18 @@
   // v0.59.0: a chave desta execução também fica no localStorage (só deste endereço, 127.0.0.1:porta): o app instalado
   // (o site na tela inicial) abre sem o #t= e ainda conversa enquanto o mesmo gemini-code estiver rodando. Quando ele
   // é aberto de novo a chave muda, a antiga recebe 401 e a página pede o endereço novo.
+  // v0.105.0: como a página foi aberta (o atalho do app no Android e do app instalado: "#modo=medicina" ou
+  // "?modo=medicina", "painel=conversas"). Lido aqui, antes de a chave sair da barra; só nomes simples, conferidos
+  // depois pela página contra a lista dela.
+  const ABERTURA = (() => {
+    let h;
+    let q;
+    try { h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); q = new URLSearchParams(String(location.search || '')); } catch { return Object.freeze({ modo: '', painel: '' }); }
+    const modo = q.get('modo') || h.get('modo') || '';
+    const painel = q.get('painel') || h.get('painel') || '';
+    return Object.freeze({ modo: /^[a-z]{2,20}$/.test(modo) ? modo : '', painel: painel === 'conversas' ? 'conversas' : '' });
+  })();
+
   function lerToken() {
     // v0.88.0: na versão web nada vai para um servidor: não há chave (um "#t=" de um link do celular só sai da barra)
     if (WEB) {
@@ -215,7 +227,154 @@
     return -1;
   }
 
-  /** Texto de uma linha (ou parágrafo) -> nós: texto, quebra, codigo, negrito, italico, riscado, link. */
+  // ---------------------------------------------------------------------------
+  // v0.105.0: contas (LaTeX) no texto da IA. O Gemini escreve fórmulas como $x^2$, $$\frac{a}{b}$$, \(...\) ou \[...\];
+  // sem isto elas apareciam cruas, cheias de barras. Viram texto legível com os símbolos de verdade (x², a/b, √, π, ≤),
+  // que também se copia e se lê em voz alta. Dinheiro ("R$ 10", "US$ 5", "custa $5 e $10") nunca vira conta.
+  // ---------------------------------------------------------------------------
+  const MAX_CONTA = 2000;
+  const SIMBOLOS = Object.assign(Object.create(null), {
+    times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠',
+    approx: '≈', equiv: '≡', sim: '∼', simeq: '≃', cong: '≅', propto: '∝', infty: '∞', to: '→', rightarrow: '→',
+    leftarrow: '←', Rightarrow: '⇒', Leftarrow: '⇐', Leftrightarrow: '⇔', leftrightarrow: '↔', implies: '⇒', iff: '⇔',
+    mapsto: '↦', sum: '∑', prod: '∏', int: '∫', iint: '∬', oint: '∮', partial: '∂', nabla: '∇', in: '∈', notin: '∉',
+    ni: '∋', subset: '⊂', subseteq: '⊆', supset: '⊃', supseteq: '⊇', cup: '∪', cap: '∩', setminus: '∖', forall: '∀',
+    exists: '∃', nexists: '∄', emptyset: '∅', varnothing: '∅', neg: '¬', lnot: '¬', land: '∧', wedge: '∧', lor: '∨',
+    vee: '∨', oplus: '⊕', otimes: '⊗', perp: '⊥', parallel: '∥', angle: '∠', triangle: '△', degree: '°', circ: '∘',
+    bullet: '•', star: '⋆', ast: '∗', cdots: '⋯', ldots: '…', dots: '…', vdots: '⋮', ddots: '⋱', prime: '′',
+    ll: '≪', gg: '≫', mid: '∣', vert: '|', lvert: '|', rvert: '|', Vert: '‖', langle: '⟨', rangle: '⟩', lfloor: '⌊',
+    rfloor: '⌋', lceil: '⌈', rceil: '⌉', hbar: 'ℏ', ell: 'ℓ', Re: 'ℜ', Im: 'ℑ', aleph: 'ℵ', therefore: '∴',
+    because: '∵', checkmark: '✓', percent: '%', '%': '%', '$': '$', '&': '&', '#': '#', _: '_', '{': '{', '}': '}',
+    ',': ' ', ';': ' ', ':': ' ', '!': '', ' ': ' ', quad: ' ', qquad: '  ', '\\': ' ',
+    alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ',
+    vartheta: 'ϑ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', varpi: 'ϖ', rho: 'ρ',
+    varrho: 'ϱ', sigma: 'σ', varsigma: 'ς', tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
+    Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Upsilon: 'Υ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+  });
+  // o que só some (a forma, não o conteúdo) e as funções que viram o próprio nome
+  const SOMEM = new Set(['left', 'right', 'big', 'Big', 'bigg', 'Bigg', 'displaystyle', 'textstyle', 'limits', 'nolimits']);
+  const FUNCOES = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh',
+    'log', 'ln', 'lg', 'exp', 'lim', 'max', 'min', 'sup', 'inf', 'det', 'dim', 'ker', 'gcd', 'mod', 'deg', 'arg']);
+  const COM_TEXTO = new Set(['text', 'textrm', 'textbf', 'textit', 'mathrm', 'mathbf', 'mathit', 'mathsf', 'mathtt',
+    'operatorname', 'boldsymbol', 'bm', 'mbox', 'mathbb', 'mathcal', 'mathfrak', 'emph', 'underline', 'overline',
+    'hat', 'bar', 'vec', 'dot', 'ddot', 'tilde', 'widehat', 'widetilde', 'overrightarrow', 'boxed', 'pmod']);
+  const SOBRE = Object.assign(Object.create(null), { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹',
+    '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ', x: 'ˣ', y: 'ʸ', a: 'ᵃ', b: 'ᵇ', c: 'ᶜ',
+    d: 'ᵈ', e: 'ᵉ', k: 'ᵏ', m: 'ᵐ', t: 'ᵗ', '°': '°', '∘': '°', '′': '′', '*': '*' });
+  const SOB = Object.assign(Object.create(null), { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉',
+    '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎', a: 'ₐ', e: 'ₑ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', n: 'ₙ', m: 'ₘ',
+    o: 'ₒ', r: 'ᵣ', t: 'ₜ', x: 'ₓ', u: 'ᵤ', v: 'ᵥ', p: 'ₚ', s: 'ₛ', h: 'ₕ', l: 'ₗ' });
+
+  /** A conta em LaTeX -> texto legível (x², a/b, √x, π). Nunca lança; uma conta enorme fica como veio. */
+  function contaParaTexto(tex) {
+    const s = String(tex == null ? '' : tex);
+    if (s.length > MAX_CONTA) return s;
+    let i = 0;
+    // um grupo {…} (com chaves dentro) ou o próximo sinal: o texto de dentro, já convertido
+    const grupo = () => {
+      while (s[i] === ' ') i++;
+      if (s[i] === '{') {
+        let n = 1;
+        const ini = ++i;
+        while (i < s.length && n) { if (s[i] === '\\') i++; else if (s[i] === '{') n++; else if (s[i] === '}') n--; i++; }
+        return contaParaTexto(s.slice(ini, n ? i : i - 1));
+      }
+      if (s[i] === '\\') { const ini = i; const r = comando(); return r !== null ? r : s.slice(ini, i); }
+      return i < s.length ? s[i++] : '';
+    };
+    const simples = (t) => /^[\p{L}\p{N}.,′°]+$/u.test(t) || /^[\p{L}\p{N}][′]*$/u.test(t);
+    const comParenteses = (t) => (simples(t) ? t : `(${t})`);
+    const indice = (t, tabela, marca) => {
+      const chars = [...t];
+      if (chars.length && chars.every((c) => tabela[c])) return chars.map((c) => tabela[c]).join('');
+      return `${marca}${comParenteses(t)}`;
+    };
+    function comando() {
+      i++; // a barra
+      let nome = '';
+      if (/[A-Za-z]/.test(s[i] || '')) { while (/[A-Za-z]/.test(s[i] || '')) nome += s[i++]; } else nome = s[i++] || '';
+      if (SOMEM.has(nome)) return '';
+      if (nome === 'frac' || nome === 'dfrac' || nome === 'tfrac') { const a = grupo(); const b = grupo(); return `${comParenteses(a)}/${comParenteses(b)}`; }
+      if (nome === 'binom') { const a = grupo(); const b = grupo(); return `C(${a}, ${b})`; }
+      if (nome === 'sqrt') {
+        let raiz = '';
+        if (s[i] === '[') { const f = s.indexOf(']', i); if (f > i) { raiz = contaParaTexto(s.slice(i + 1, f)); i = f + 1; } }
+        const dentro = grupo();
+        const marca = raiz === '3' ? '∛' : raiz === '4' ? '∜' : raiz ? `${indice(raiz, SOBRE, '')}√` : '√';
+        return `${marca}${comParenteses(dentro)}`;
+      }
+      if (COM_TEXTO.has(nome)) return grupo();
+      if (FUNCOES.has(nome)) return nome;
+      if (Object.prototype.hasOwnProperty.call(SIMBOLOS, nome)) return SIMBOLOS[nome];
+      return nome; // um comando desconhecido fica com o nome (sem a barra)
+    }
+    let out = '';
+    while (i < s.length) {
+      const c = s[i];
+      if (c === '\\') { const r = comando(); out += r === null ? '' : r; continue; }
+      if (c === '^' || c === '_') {
+        i++;
+        const t = grupo();
+        out += t === '\\circ' || t === '∘' ? '°' : indice(t, c === '^' ? SOBRE : SOB, c);
+        continue;
+      }
+      if (c === '{' || c === '}') { i++; continue; }
+      if (c === '~') { out += ' '; i++; continue; }
+      if (c === '&') { out += ' '; i++; continue; }
+      out += c;
+      i++;
+    }
+    return out.replace(/[ \t]{2,}/g, ' ').trim();
+  }
+
+  /**
+   * Uma conta que começa em s[i]: { fim, tex, bloco } ou null. Aceita $$…$$, \[…\] (em destaque), \(…\) e $…$.
+   * O $ simples só é conta com letra/número colado por dentro dos dois lados, sem letra ou número antes do primeiro
+   * (R$, US$) e sem número logo depois do último ("$5 e $10" é dinheiro).
+   */
+  function contaEm(s, i) {
+    const c = s[i];
+    const fechaEm = (abre, fecha, bloco) => {
+      if (!s.startsWith(abre, i)) return null;
+      const f = s.indexOf(fecha, i + abre.length);
+      if (f < 0 || f - i > MAX_CONTA) return null;
+      const tex = s.slice(i + abre.length, f);
+      return tex.trim() ? { fim: f + fecha.length, tex, bloco } : null;
+    };
+    if (c === '\\') return fechaEm('\\[', '\\]', true) || fechaEm('\\(', '\\)', false);
+    if (c !== '$') return null;
+    if (s[i + 1] === '$') return fechaEm('$$', '$$', true);
+    if (i > 0 && /[\p{L}\p{N}$\\]/u.test(s[i - 1])) return null;
+    const prox = s[i + 1];
+    if (prox === undefined || /\s/.test(prox)) return null;
+    for (let k = i + 1, n = 0; k < s.length && k - i <= 300 && n < 8; k++) {
+      if (s[k] === '\n') return null;
+      if (s[k] === '\\') { k++; continue; }
+      if (s[k] !== '$') continue;
+      n++;
+      if (/\s/.test(s[k - 1]) || /[\p{L}\p{N}]/u.test(s[k + 1] || '') || s[k + 1] === '$') continue;
+      const tex = s.slice(i + 1, k);
+      // dinheiro escrito como "$5" sozinho: só número e pontuação não é conta
+      if (/^[\d.,\s]+$/.test(tex)) return null;
+      return { fim: k + 1, tex, bloco: false };
+    }
+    return null;
+  }
+
+  /** v0.105.0: as contas de um texto inteiro trocadas pelo texto legível (para a voz ler "x²" e não "dólar x circunflexo"). */
+  function contasEmTexto(t) {
+    const s = String(t == null ? '' : t);
+    if (s.indexOf('$') < 0 && s.indexOf('\\') < 0) return s;
+    let out = '';
+    let i = 0;
+    while (i < s.length) {
+      const k = s[i] === '$' || s[i] === '\\' ? contaEm(s, i) : null;
+      if (k) { out += contaParaTexto(k.tex); i = k.fim; } else out += s[i++];
+    }
+    return out;
+  }
+
+  /** Texto de uma linha (ou parágrafo) -> nós: texto, quebra, codigo, negrito, italico, riscado, link, conta. */
   function inline(s, prof = 0) {
     const out = [];
     let buf = '';
@@ -224,6 +383,11 @@
     let i = 0;
     while (i < s.length) {
       const c = s[i];
+      // v0.105.0: a conta vem antes do escape (\( e \[ abrem uma conta)
+      if (c === '$' || c === '\\') {
+        const k = contaEm(s, i);
+        if (k) { texto(); out.push({ t: 'conta', v: contaParaTexto(k.tex), tex: k.tex.trim(), bloco: k.bloco }); i = k.fim; continue; }
+      }
       if (c === '\\' && i + 1 < s.length && ESCAPAVEIS.test(s[i + 1])) { buf += s[i + 1]; i += 2; continue; }
       if (c === '\n') { texto(); out.push({ t: 'quebra' }); i++; continue; }
       if (c === '`') {
@@ -450,6 +614,16 @@
       if (n.t === 'texto') pai.append(doc.createTextNode(n.v));
       else if (n.t === 'quebra') pai.append(doc.createElement('br'));
       else if (n.t === 'codigo') { const c = doc.createElement('code'); c.textContent = n.v; pai.append(c); }
+      else if (n.t === 'conta') {
+        // v0.105.0: a conta legível; o LaTeX original fica no title (quem quiser copiar o original)
+        const c = doc.createElement('span');
+        c.className = n.bloco ? 'md-conta md-conta-bloco' : 'md-conta';
+        c.textContent = n.v;
+        c.title = n.tex;
+        c.setAttribute('role', 'math');
+        c.setAttribute('aria-label', n.v);
+        pai.append(c);
+      }
       else if (n.t === 'link') {
         const a = doc.createElement('a');
         a.href = n.href; // já conferido: só http/https
@@ -937,6 +1111,95 @@
   });
   const seloDoFim = (fim) => SELOS[fim] || '';
 
+  /** v0.105.0: na versão web a própria página fala com o Gemini. Enquanto a pessoa escreve, ela já abre a conexão (DNS,
+   * TCP e TLS) com o endereço fixo do Gemini, para o envio não esperar por isso. Renova no máximo a cada 10 s (o
+   * navegador fecha uma conexão parada); nada é enviado. No modo site quem fala com o Gemini é o servidor: não faz nada. */
+  const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
+  const RENOVAR_PRECONEXAO_MS = 10000;
+  let ultimaPreconexao = -Infinity;
+  function preconectarGemini(agora = Date.now(), doc = typeof document === 'undefined' ? null : document) {
+    if (!WEB || !doc || !doc.head || agora - ultimaPreconexao < RENOVAR_PRECONEXAO_MS) return false;
+    ultimaPreconexao = agora;
+    const velho = doc.head.querySelector('link[data-preconexao]');
+    if (velho) velho.remove();
+    const l = doc.createElement('link');
+    l.rel = 'preconnect';
+    l.href = GEMINI_HOST;
+    l.crossOrigin = 'anonymous'; // o fetch da página vai sem cookies: a conexão aberta é a mesma que ele usa
+    l.setAttribute('data-preconexao', '');
+    doc.head.append(l);
+    return true;
+  }
+
+  // v0.105.0: sem controles nem caracteres invisíveis (os títulos e as pesquisas vêm do Google)
+  // eslint-disable-next-line no-control-regex
+  const INVISIVEIS_FONTE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff]/g;
+  const semControlesInvisiveis = (t) => String(t).replace(INVISIVEIS_FONTE, '').trim();
+  /** v0.105.0: as fontes da pesquisa no Google (o evento "fontes"): os links, conferidos de novo, e o que foi pesquisado
+   * (cada pesquisa abre no Google, como ele pede que apareça junto da resposta). null quando não há nada que preste. */
+  function caixaDeFontes(ev, doc = typeof document === 'undefined' ? null : document) {
+    if (!doc || !ev || typeof ev !== 'object') return null;
+    const fontes = (Array.isArray(ev.fontes) ? ev.fontes : []).slice(0, 10)
+      .map((f) => (f && typeof f === 'object' ? { href: linkSeguro(typeof f.uri === 'string' ? f.uri : ''), titulo: typeof f.titulo === 'string' ? f.titulo.slice(0, 120) : '' } : null))
+      .filter((f) => f && f.href.startsWith('https://'));
+    const consultas = (Array.isArray(ev.consultas) ? ev.consultas : []).filter((q) => typeof q === 'string' && q.trim()).slice(0, 6);
+    if (!fontes.length && !consultas.length) return null;
+    const caixa = doc.createElement('div');
+    caixa.className = 'fontes';
+    if (fontes.length) {
+      const t = doc.createElement('p');
+      t.className = 'fontes-titulo';
+      t.textContent = 'Fontes';
+      const ol = doc.createElement('ol');
+      for (const f of fontes) {
+        const li = doc.createElement('li');
+        const a = doc.createElement('a');
+        a.href = f.href;
+        a.rel = 'noopener noreferrer';
+        a.target = '_blank';
+        a.textContent = semControlesInvisiveis(f.titulo) || hostDe(f.href);
+        li.append(a);
+        ol.append(li);
+      }
+      caixa.append(t, ol);
+    }
+    if (consultas.length) {
+      const p = doc.createElement('p');
+      p.className = 'fontes-pesquisas';
+      p.append(doc.createTextNode('Pesquisado no Google: '));
+      consultas.forEach((q, k) => {
+        if (k) p.append(doc.createTextNode(' · '));
+        const a = doc.createElement('a');
+        a.href = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+        a.rel = 'noopener noreferrer';
+        a.target = '_blank';
+        a.textContent = semControlesInvisiveis(q).slice(0, 200);
+        p.append(a);
+      });
+      caixa.append(p);
+    }
+    return caixa;
+  }
+
+  /** v0.105.0: segundos para ler ("0,8 s", "12 s", "1 min 5 s"). '' para um número que não é um tempo. */
+  function segundosParaLer(ms) {
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
+    if (ms < 10000) return `${(Math.round(ms / 100) / 10).toFixed(1).replace('.', ',')} s`;
+    const s = Math.round(ms / 1000);
+    if (s < 60) return `${s} s`;
+    const min = Math.floor(s / 60);
+    return s % 60 ? `${min} min ${s % 60} s` : `${min} min`;
+  }
+  /** v0.105.0: o tempo medido de uma resposta, embaixo dela: quanto a primeira palavra demorou e quando ficou pronta
+   * (marcas de performance.now() da página; o relógio é o do aparelho, nada vai para o servidor). '' quando não dá. */
+  function tempoDaResposta({ inicio, primeira, fim } = {}) {
+    const num = (x) => typeof x === 'number' && Number.isFinite(x);
+    if (!num(inicio) || !num(fim) || fim < inicio) return '';
+    const total = segundosParaLer(fim - inicio);
+    if (!num(primeira) || primeira < inicio || primeira > fim) return `Pronta em ${total}`;
+    return `1ª palavra em ${segundosParaLer(primeira - inicio)} · pronta em ${total}`;
+  }
+
   // ---------------------------------------------------------------------------
   // v0.53.0: falar em voz alta (a síntese do próprio navegador), para o chat e para a página de voz
   // ---------------------------------------------------------------------------
@@ -944,7 +1207,7 @@
    * vira o nome dela ("Oi!"), para a voz não soletrar a marca. */
   function paraFala(texto) {
     const B = bicho();
-    return String(B ? B.figurinhasComoNome(texto) : texto)
+    return contasEmTexto(String(B ? B.figurinhasComoNome(texto) : texto))
       .replace(/```[\s\S]*?```/g, ' (o código está na tela) ')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -1288,9 +1551,9 @@
   }
 
   window.GeminiSite = Object.freeze({
-    lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
+    lerToken, registrarApp, criarApi, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
-    MAX_ENVIO, cartaoChave, seloDoFim, figurinha, porFigurinhas, textoComFigurinhas,
+    MAX_ENVIO, cartaoChave, seloDoFim, segundosParaLer, tempoDaResposta, preconectarGemini, contaParaTexto, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,

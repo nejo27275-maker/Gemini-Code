@@ -51,6 +51,8 @@ function siteAnotado() {
 }
 
 /** O endereço de uma página com a chave (e o design pedido, na página de design). */
+const ABERTURA_OK = /^(?:modo=[a-z]{2,20}|painel=conversas)$/;
+
 function enderecoDe({ porta, token, pagina = '/chat', design = null }) {
   const p = PAGINAS.includes(pagina) ? pagina : '/chat';
   const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
@@ -68,7 +70,10 @@ function enderecoDe({ porta, token, pagina = '/chat', design = null }) {
  * @param {{ ok, texto, dim, aviso, erro }} o.saida as linhas para o terminal (já com cor)
  * @returns {Promise<{ codigo: number, servidor?: object }>} o servidor fica rodando até Ctrl+C
  */
-async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado = null, design = null, saida, deps = {} }) {
+async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado = null, design = null, abertura = '', saida, deps = {} }) {
+  // v0.105.0: o atalho do app do Android abre o chat num modo ("modo=medicina") ou na lista das conversas
+  // ("painel=conversas"); só esses formatos, e só no chat
+  const doAtalho = pagina === '/chat' && ABERTURA_OK.test(String(abertura || '')) ? `&${abertura}` : '';
   const site = deps.site || require('./site/servidor');
   const abrirUrl = deps.abrirUrl || ((u) => require('./abrir').abrir(u));
   const personalAgents = deps.personalAgents || require('./personalAgents');
@@ -104,7 +109,7 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
       const anotado = nosso ? siteAnotado() : null;
       if (anotado && anotado.porta === porta) {
         // v0.59.0: abre a página pedida no site que já está rodando (a chave dele está anotada)
-        const url = enderecoDe({ porta, token: anotado.token, pagina, design });
+        const url = enderecoDe({ porta, token: anotado.token, pagina, design }) + doAtalho;
         saida.ok(`O site já está aberto em outra sessão do terminal. ${{ '/design': 'Design', '/xadrez': 'Xadrez', '/biblia': 'Bíblia', '/automacoes': 'Automações', '/treino': 'Modo treino', '/musica': 'Estúdio de música', '/estudo': 'Modo de estudo', '/bichinho': 'Bichinho', '/dia': 'Meu dia', '/chaves': 'Chaves', '/cameras': 'Câmeras', '/vtuber': 'Modo VTuber', '/minha-voz': 'Minha voz' }[pagina] || 'Página'}:`);
         saida.ok(`  ${url}`);
         if (aliado) saida.aviso('O aliado pedido não muda o site que já está aberto: troque pelo topo da página.');
@@ -162,10 +167,10 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
         const d = require('./diagnosticoMidia');
         d.checarMidia().then((e) => { for (const aviso of d.avisosDeMidia(e)) saida.aviso(`Aviso: ${aviso}`); }).catch(() => { /* nunca atrapalha */ });
       }
-      if (abrir && !(await abrirUrl(principal))) saida.dim('Não consegui abrir o navegador sozinho: copie o endereço acima.');
+      if (abrir && !(await abrirUrl(principal + doAtalho))) saida.dim('Não consegui abrir o navegador sozinho: copie o endereço acima.');
       resolve({ codigo: 0, servidor: s });
     });
   });
 }
 
-module.exports = { abrirSite, anotarSite, siteAnotado, enderecoDe, PAGINAS };
+module.exports = { abrirSite, anotarSite, siteAnotado, enderecoDe, PAGINAS, ABERTURA_OK };

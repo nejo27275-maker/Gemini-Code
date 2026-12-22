@@ -725,9 +725,11 @@
    * `audios` (o mesmo, de áudio): os áudios da conversa que vão como som; `videos` (Map id -> { quadros: [{ t,
    * mimeType, data }], som: { mimeType, data } | null }): os vídeos que vão em quadros e som.
    */
-  function montarPedido({ historico, sistema = '', ultra = false, simples = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null } = {}) {
+  function montarPedido({ historico, sistema = '', ultra = false, simples = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, pesquisa = false } = {}) {
     // v0.96.0: as ferramentas da IA (só o criar_imagem do chat); nunca junto do esquema JSON (o design)
     const declaradas = Array.isArray(ferramentas) && ferramentas.length && !esquema ? ferramentas : null;
+    // v0.105.0: a pesquisa no Google (as fontes voltam no groundingMetadata); só sem as outras ferramentas e sem o esquema
+    const pesquisar = pesquisa === true && !declaradas && !esquema;
     const gen = {};
     const p = pensamentoPara(modelo, ultra, simples === true);
     if (p) gen.thinkingConfig = p;
@@ -748,7 +750,7 @@
     return {
       contents,
       ...(sistema ? { systemInstruction: { parts: [{ text: String(sistema) }] } } : {}),
-      ...(declaradas ? { tools: [{ functionDeclarations: declaradas }] } : {}),
+      ...(declaradas ? { tools: [{ functionDeclarations: declaradas }] } : pesquisar ? { tools: [{ googleSearch: {} }] } : {}),
       ...(Object.keys(gen).length ? { generationConfig: gen } : {}),
       ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
     };
@@ -793,10 +795,50 @@
    * (`chamadas`: as partes functionCall, limpas, com o id e a assinatura do pensamento; o Google manda cada uma inteira,
    * num pedaço só).
    */
+  // ---------------------------------------------------------------------------
+  // v0.105.0: a pesquisa no Google com fontes. Liga sozinha só quando o pedido precisa de algo de agora (notícia, preço,
+  // placar, previsão, "pesquise"); as fontes que o Google devolve são conferidas (só https, tamanhos limitados).
+  // ---------------------------------------------------------------------------
+  const MAX_FONTES = 10;
+  // eslint-disable-next-line no-control-regex
+  const INVISIVEIS_FONTE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff]/g;
+  const PRECISA_PESQUISAR = /\b(?:pesquis[ea]r?|procur[ea]r? na (?:internet|web)|busqu?[ea]r? na (?:internet|web)|no google|na internet agora|hoje|atualmente|nesta semana|esta semana|este m[eê]s|ultimas?|recentes?|noticias?|not[ií]cias?|pre[cç]o|cota[cç][aã]o|quanto (?:esta|est[aá]|ta|t[aá]|custa)|quem ganhou|placar|resultado do jogo|previs[aã]o do tempo|clima (?:em|de|hoje)|tempo (?:em|hoje)|lan[cç]amento|lan[cç]ou|site oficial)\b/i;
+  /** Este pedido precisa de informação de agora (pesquisar no Google)? */
+  function precisaPesquisar(texto) {
+    const t = typeof texto === 'string' ? texto.slice(0, 4000) : '';
+    return t.trim().length >= 6 && PRECISA_PESQUISAR.test(t);
+  }
+  /** As fontes e as pesquisas de um evento (groundingMetadata), conferidas. */
+  function fontesDoEvento(c) {
+    const g = c && c.groundingMetadata && typeof c.groundingMetadata === 'object' ? c.groundingMetadata : null;
+    if (!g) return { fontes: [], consultas: [] };
+    const fontes = (Array.isArray(g.groundingChunks) ? g.groundingChunks : []).slice(0, MAX_FONTES * 2).map((x) => {
+      const w = x && x.web && typeof x.web === 'object' ? x.web : null;
+      const uri = w && typeof w.uri === 'string' && w.uri.length <= 2048 && /^https:\/\/[^\s<>"]+$/.test(w.uri) ? w.uri : '';
+      if (!uri) return null;
+      const titulo = typeof w.title === 'string' ? w.title.replace(INVISIVEIS_FONTE, '').trim().slice(0, 120) : '';
+      return { uri, titulo };
+    }).filter(Boolean);
+    const consultas = (Array.isArray(g.webSearchQueries) ? g.webSearchQueries : []).filter((q) => typeof q === 'string' && q.trim()).slice(0, 6)
+      .map((q) => q.replace(INVISIVEIS_FONTE, ' ').replace(/\s+/g, ' ').trim().slice(0, 200));
+    return { fontes, consultas };
+  }
+  /** Junta as fontes (sem repetir o endereço), no máximo MAX_FONTES. */
+  function juntarFontes(antes, novas) {
+    const out = Array.isArray(antes) ? antes.slice(0, MAX_FONTES) : [];
+    for (const f of Array.isArray(novas) ? novas : []) {
+      if (out.length >= MAX_FONTES) break;
+      if (f && !out.some((x) => x.uri === f.uri)) out.push(f);
+    }
+    return out;
+  }
+
   function partesDoEvento(ev) {
     const c = ev && Array.isArray(ev.candidates) ? ev.candidates[0] : null;
     const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : [];
+    const pesquisa = fontesDoEvento(c); // v0.105.0: só vem quando o Google mandou fontes ou pesquisas
     return {
+      ...(pesquisa.fontes.length || pesquisa.consultas.length ? pesquisa : {}),
       texto: parts.filter((p) => p && typeof p.text === 'string' && !p.thought).map((p) => p.text).join(''),
       chamadas: parts.filter((p) => p && p.functionCall).map(parteDeFerramenta).filter((p) => p && p.functionCall),
       fim: (c && typeof c.finishReason === 'string' && c.finishReason) || '',
@@ -1150,6 +1192,7 @@
   return {
     API, CHAVE_OK, MODELO_OK, PADRAO, ESPERAS_MS, MAX_CONTINUACOES, MAX_HTML, MAX_SAIDA_ULTRA, CONTINUAR, REGRAS_DO_CRIADOR, FIM_BLOQUEADO, MAX_ARGS,
     escolherModelos, pensamentoPara, limparHistorico, parteDeFerramenta, montarPedido, enderecoDe, criarLeitorSSE, partesDoEvento, classificarErro,
+    MAX_FONTES, precisaPesquisar, fontesDoEvento, juntarFontes,
     pedidoParaContinuar, criarCofre, extrairHtml, pedidoDeMudanca, PBKDF2_VOLTAS, MIN_SENHA, SESSAO_MS,
     // v0.101.0: as fotos do chat
     ID_FOTO_OK, MAX_FOTOS_POR_FALA, MAX_FOTOS_NO_PEDIDO, MAX_BYTES_FOTOS_NO_PEDIDO, MAX_FOTO, MAX_NOME_FOTO,

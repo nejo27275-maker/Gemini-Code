@@ -235,6 +235,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code config set-pensamento auto|economico|baixo|alto   Quanto o modelo pensa (economico gasta bem menos crédito)
   gemini-code config set-seguranca padrao|familia|desligada   Os filtros de segurança do Gemini (v0.73.0)
   gemini-code webapp [exportar PASTA]   A versão web para qualquer navegador: conversa (com Ultra) e criar site (v0.73.0)
+  gemini-code ponte --origem https://SEU-SITE [--porta 8765]   Liga o site da versão web a este aparelho: cada pedido (comando, arquivo, adb, pendrive, telefone) só roda com o seu sim aqui (v0.105.0)
   gemini-code config set-palavroes filtrar|mostrar   O que aparece sai sem palavrão (filtrar: o padrão)
   gemini-code config set-modelo-ultra auto|NOME   O modelo do modo Ultra (auto: o "pro" mais novo da sua chave)
 
@@ -296,6 +297,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code site --design --abrir            Abre o site direto no criador de design
+  gemini-code site --abrir --modo medicina     Abre o chat já num modo (medicina, cyber; v0.105.0); --conversas abre na lista das conversas
   gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
   gemini-code imagem gerar|editar|aumentar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
   gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Gemini Omni 1.2 Flash, até 15 s, até 4K)
@@ -1449,12 +1451,12 @@ async function main() {
       // pela versão chat (/chat: uma conversa comum, por texto). Mesmo servidor e mesma segurança (src/site/).
       // v0.53.0: um site só — o chat tem tudo (voz, aliados, foto e vídeo) e a esfera é um botão; --voz abre direto nela
       // v0.59.0: --design abre no criador de design; o servidor sobe por src/siteComando.js (o mesmo do "design" e do app)
-      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; porta 0 = qualquer uma livre)';
+      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design | --conversas | --modo medicina|cyber|...] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; --conversas: na lista das conversas; --modo: o chat já no modo; porta 0 = qualquer uma livre)';
       const flags = { _: [] };
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
-        if (a === '--abrir' || a === '--chat' || a === '--voz' || a === '--design') flags[a.slice(2)] = true;
-        else if (a === '--porta' || a === '--aliado') {
+        if (a === '--abrir' || a === '--chat' || a === '--voz' || a === '--design' || a === '--conversas') flags[a.slice(2)] = true;
+        else if (a === '--porta' || a === '--aliado' || a === '--modo') {
           // valor obrigatório: "--porta --abrir" não pode virar porta "--abrir"
           if (i + 1 >= rest.length || rest[i + 1].startsWith('--')) { console.error(chalk.red(`Erro: ${a} precisa de um valor. ${USO}`)); process.exitCode = 1; return; }
           flags[a.slice(2)] = rest[++i];
@@ -1475,8 +1477,16 @@ async function main() {
         if (!agente) { console.error(chalk.red(`Erro: aliado "${paraTerminal(String(flags.aliado))}" não encontrado. Veja os seus com: gemini-code aliados listar`)); process.exitCode = 1; return; }
         aliado = { store, agente };
       }
+      // v0.105.0: o chat já num modo (o atalho do app do Android) ou na lista das conversas
+      let abertura = '';
+      if (flags.modo !== undefined) {
+        const Modos = require('../src/site/publico/modos-nucleo');
+        const m = String(flags.modo).toLowerCase();
+        if (m !== 'normal' && !Modos.modoValido(m)) { console.error(chalk.red(`Erro: modo desconhecido. Os modos: normal, ${Object.keys(Modos.MODOS).join(', ')}.`)); process.exitCode = 1; return; }
+        abertura = `modo=${m}`;
+      } else if (flags.conversas) abertura = 'painel=conversas';
       const r = await require('../src/siteComando').abrirSite({
-        pagina: flags.design ? '/design' : flags.voz ? '/' : '/chat', porta, abrir: Boolean(flags.abrir), aliado, saida: saidaDoSite(),
+        pagina: flags.design ? '/design' : flags.voz ? '/' : '/chat', porta, abrir: Boolean(flags.abrir), aliado, abertura, saida: saidaDoSite(),
       });
       if (r.codigo) process.exitCode = r.codigo;
       return;
@@ -1761,6 +1771,45 @@ async function main() {
         console.log(chalk.dim('Para todo mundo usar: gemini-code webapp exportar ./gemini-web e publique a pasta (veja o LEIA-ME).'));
         if (r.servir.abrir) await require('../src/abrir').abrir(url);
       });
+      return;
+    }
+
+    case 'ponte': {
+      // v0.105.0: a ponte segura entre o site da versão web (Vercel) e este aparelho (src/ponte.js). Só no 127.0.0.1, só o
+      // site dito, com o código de pareamento, e NADA roda sem o "sim" aqui no terminal, a cada ação.
+      if (rest[0] === 'ajuda' || rest.includes('--help') || rest.includes('-h')) { console.log(linhasDaAjuda('ponte').join('\n')); return; }
+      const P = require('../src/ponte');
+      const iO = rest.indexOf('--origem');
+      const origem = P.origemValida(iO >= 0 ? rest[iO + 1] : '');
+      if (!origem) {
+        console.error(chalk.red('Erro: diga o endereço do seu site com --origem (só https), por exemplo: gemini-code ponte --origem https://seu-gemini.vercel.app'));
+        process.exitCode = 1; return;
+      }
+      const iP = rest.indexOf('--porta');
+      const porta = iP >= 0 ? Number(rest[iP + 1]) : 8765;
+      if (!Number.isInteger(porta) || porta < 1 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      const pr = require('../src/ui/prompt');
+      const ponte = P.criarPonte({
+        origem,
+        log: (t) => console.log(chalk.dim(t)),
+        perguntar: async (texto, { prazoMs }) => {
+          let relogio;
+          const tempo = new Promise((ok) => { relogio = setTimeout(() => { pr.cancelarPerguntas(); ok(''); }, prazoMs); });
+          const r = await Promise.race([pr.ask(chalk.yellow(`\n${texto} [s/N] (${Math.round(prazoMs / 1000)} s) `)), tempo]);
+          clearTimeout(relogio);
+          return /^(s|sim|y|yes)$/i.test(String(r || '').trim());
+        },
+      });
+      try {
+        const r = await ponte.iniciar(porta);
+        console.log(chalk.green(`Ponte ligada em http://127.0.0.1:${r.porta} (só neste aparelho), só para ${r.site}.`));
+        console.log(`No site, abra "Aparelho" e cole a porta ${chalk.bold(r.porta)} e este código (vale até fechar a ponte):`);
+        console.log(chalk.bold(r.codigo));
+        console.log(chalk.dim('Cada pedido do site aparece aqui e só roda com o seu "s". Ctrl+C fecha a ponte.'));
+      } catch (e) {
+        console.error(chalk.red(`Erro: ${e.code === 'EADDRINUSE' ? `a porta ${porta} está em uso (use --porta 8766)` : e.message}`));
+        process.exitCode = 1;
+      }
       return;
     }
 

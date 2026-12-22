@@ -5,6 +5,8 @@
  *  - Só os arquivos do próprio site, por GET. O Gemini (outro endereço) nunca passa por aqui, e nada da conversa, da
  *    chave ou dos dados (cifrados no IndexedDB) fica no cache.
  *  - Rede primeiro: uma versão nova vale assim que é publicada; sem rede, a cópia guardada.
+ *  - v0.105.0: rede lenta (nada em PRAZO_REDE_MS) também abre a cópia guardada na hora, e a resposta da rede, quando
+ *    chega, fica guardada para a próxima vez. Sem cópia, espera a rede como antes.
  *  - Os endereços são os sem ".html" (/chat, /estudo...), como a Vercel (cleanUrls), o Netlify, o Cloudflare Pages e o
  *    GitHub Pages servem. "/chat.html" e "/chat/" usam a mesma cópia de "/chat".
  *  - Uma resposta redirecionada nunca é guardada como veio: o navegador recusa abrir uma página com ela. */
@@ -12,6 +14,7 @@
 const VERSAO = '0.0.0'; // webapp exportar: a versão
 const ARQUIVOS = []; // webapp exportar: os endereços do site
 const CACHE = `gemini-code-web-${VERSAO}`;
+const PRAZO_REDE_MS = 2500;
 const SEM_REDE = 'Sem internet, e esta página ainda não ficou guardada neste aparelho. Abra de novo quando tiver internet.';
 
 /** O endereço guardado de um pedido ('' se não é um arquivo do site): "/chat.html" e "/chat/" são "/chat". */
@@ -47,6 +50,31 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
+const semRede = () => new Response(SEM_REDE, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+
+/** A resposta de um arquivo do site: a da rede, se ela vier a tempo; senão (ou sem rede) a cópia guardada. */
+async function responder(e, req, endereco) {
+  const daRede = fetch(req).then((res) => {
+    const copia = res.clone();
+    caches.open(CACHE).then((cache) => guardar(cache, endereco, copia)).catch(() => {});
+    return res;
+  });
+  // a resposta lenta continua e fica guardada mesmo depois de a página abrir a cópia
+  e.waitUntil(daRede.then(() => {}, () => {}));
+  let guardada;
+  try { guardada = await caches.match(endereco); } catch { guardada = undefined; }
+  if (!guardada) return daRede.catch(() => semRede());
+  let relogio = null;
+  const prazo = new Promise((ok) => { relogio = setTimeout(() => ok(null), PRAZO_REDE_MS); });
+  try {
+    return (await Promise.race([daRede, prazo])) || guardada;
+  } catch {
+    return guardada;
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -54,11 +82,5 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   const endereco = chave(url.pathname);
   if (!endereco) return;
-  e.respondWith(fetch(req).then((res) => {
-    const copia = res.clone();
-    caches.open(CACHE).then((cache) => guardar(cache, endereco, copia)).catch(() => {});
-    return res;
-  }).catch(() => caches.match(endereco).then((r) => r || new Response(SEM_REDE, {
-    status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' },
-  }))));
+  e.respondWith(responder(e, req, endereco));
 });

@@ -32,7 +32,8 @@ const ALIASES = Object.freeze({
   sat: 'saturacao', pulso: 'batimentos', bpm: 'batimentos', frequencia: 'batimentos', frequência: 'batimentos', fc: 'batimentos',
   tomei: 'remedio', remédio: 'remedio', medicamento: 'remedio', sintomas: 'sintoma',
 });
-const EMERGENCIA = 'SAMU 192 · Bombeiros 193 · CVV (apoio emocional) 188 · Disque-Intoxicação 0800 722 6001';
+// v0.105.0: os telefones e a triagem por regras fixas moram em modos-nucleo.js (o mesmo arquivo da página e da versão web)
+const { EMERGENCIA, semAcentos, sinaisDeAlerta } = require('./site/publico/modos-nucleo');
 const AVISO = 'Valores de referência para adultos; não substituem a avaliação de um profissional de saúde.';
 
 // ---------------------------------------------------------------------------
@@ -211,34 +212,6 @@ function valorCurto(reg) {
 // ---------------------------------------------------------------------------
 // Triagem: sinais de alerta no que a pessoa escreveu (regras fixas, antes da IA)
 // ---------------------------------------------------------------------------
-const LIGUE_192 = 'ligue 192 (SAMU) agora';
-const ALERTAS = Object.freeze([
-  { re: /dor (forte |muito forte |intensa )?no peito|aperto no peito|peito (doendo|apertado|queimando|pesado)|dor no peito/, sinal: 'dor ou aperto no peito', orientacao: `pode ser infarto: ${LIGUE_192}; não vá dirigindo sozinho` },
-  { re: /falta de ar|sem ar\b(?! condicionado)|nao (consigo|to conseguindo|estou conseguindo) respirar|dificuldade (para|de|pra) respirar|labios? roxos?|sufocando/, sinal: 'falta de ar', orientacao: LIGUE_192 },
-  { re: /boca torta|rosto torto|fala enrolada|nao consigo falar direito|fraqueza (de|em|num|no) (um|uma) lado|formigamento (de|em|num) (um|uma) lado|(lado|metade) do (corpo|rosto) (dormente|paralisad)|nao consigo (mexer|levantar) (o|a|um|uma) (braco|perna)/, sinal: 'sinais de AVC (derrame)', orientacao: `${LIGUE_192} e anote a hora em que começou — cada minuto conta` },
-  { re: /desmai|perd(eu|i) (a )?consciencia|nao (acorda|responde)/, sinal: 'desmaio ou perda de consciência', orientacao: LIGUE_192 },
-  { re: /convuls|ataque epilept|crise epilept/, sinal: 'convulsão', orientacao: `${LIGUE_192}; afaste objetos e não coloque nada na boca da pessoa` },
-  { re: /sangr(amento|ando|ou) (muito|forte|sem parar|que nao para)|vomit(ando|ei|ou|o) sangue|sangue no vomito|fezes (pretas|com sangue)|tossindo sangue|tossi sangue/, sinal: 'sangramento importante', orientacao: LIGUE_192 },
-  { re: /(quero|vou|penso em|pensando em|vontade de|tenho vontade de) (me matar|morrer|tirar (a )?minha vida|acabar com (tudo|a minha vida))|suicid/, sinal: 'pensamentos de suicídio', orientacao: 'você não está sozinho: ligue 188 (CVV, 24 h, gratuito) ou, se estiver em perigo agora, 192' },
-  { re: /envenen|intoxica|(tomei|tomou|tomaram|engoli|engoliu) (muitos|varios|muitas|varias|uma caixa|a caixa|a cartela|o vidro)|overdose|(bebi|bebeu|engoli|engoliu|tomou) (veneno|produto de limpeza|agua sanitaria|soda)/, sinal: 'intoxicação ou envenenamento', orientacao: 'ligue 0800 722 6001 (Disque-Intoxicação, 24 h) ou 192; não provoque vômito' },
-  { re: /incha(co|ndo|da|do|ou) (na|da|a|o|no) (garganta|lingua|boca|labios?|rosto)|garganta fechando/, sinal: 'reação alérgica grave', orientacao: LIGUE_192 },
-  { re: /pior dor de cabeca|dor de cabeca (muito forte|explosiva|repentina|subita)|nuca (dura|rigida)|rigidez (na|da) nuca/, sinal: 'dor de cabeça súbita e muito forte ou nuca rígida', orientacao: LIGUE_192 },
-  { re: /(bebe|recem.?nascido|nenem)\b.*(febre|nao mama|molinho|roxo|nao acorda)/, sinal: 'bebê com febre ou prostrado', orientacao: 'bebê com menos de 3 meses e febre precisa de avaliação médica hoje; se estiver molinho, roxo ou não acordar, 192' },
-  { re: /gravida.*(sangr|perdendo liquido|bolsa (estourou|rompeu)|dor muito forte)|bebe (nao (esta )?mex|parou de mex)/, sinal: 'gestante com sinal de alerta', orientacao: 'procure a maternidade agora ou ligue 192' },
-  { re: /choque eletrico|afog|queimadura (grande|grave|no rosto)|acidente (de carro|de moto|grave)|atropel/, sinal: 'acidente grave', orientacao: '192 (SAMU) ou 193 (Bombeiros)' },
-]);
-
-function semAcentos(t) {
-  return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-}
-
-/** Sinais de alerta encontrados no texto: [{ sinal, orientacao }] (vazio se nada). */
-function sinaisDeAlerta(texto) {
-  const t = semAcentos(texto);
-  if (!t.trim()) return [];
-  return ALERTAS.filter((a) => a.re.test(t)).map(({ sinal, orientacao }) => ({ sinal, orientacao }));
-}
-
 /** Bloco para o terminal (ou '' se nada): curto, sem depender da IA. */
 function avisoDeEmergencia(alertas) {
   if (!alertas.length) return '';

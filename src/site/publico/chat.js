@@ -48,7 +48,27 @@
   const elEscolhasTopo = $('escolhas-topo'); // a segunda linha do topo, com as duas escolhas
   let iaFixa = false; // o aliado aberto tem modelo próprio: a escolha da IA não vale para ele
   /** A segunda linha do topo só aparece com alguma das duas escolhas (sem elas, o topo fica de uma linha só). */
-  const ajustarEscolhas = () => { elEscolhasTopo.hidden = elAliadoCaixa.hidden && elIaCaixa.hidden; };
+  // v0.105.0: o modo da conversa (medicina, cyber) fica sempre na linha das escolhas, então ela não some mais
+  const elSelModo = $('sel-modo');
+  const ajustarEscolhas = () => { elEscolhasTopo.hidden = false; };
+  const MODO_GUARDADO = 'gc-modo-chat';
+  let modo = '';
+  try { const m = sessionStorage.getItem(MODO_GUARDADO); if (m && [...elSelModo.options].some((o) => o.value === m)) modo = m; } catch { /* sem sessionStorage */ }
+  // v0.105.0: aberta por um atalho de modo (o app do Android, o app instalado): o modo pedido, se existir na lista
+  const modoDaAbertura = G.abertura && G.abertura.modo === 'normal' ? '' : G.abertura && G.abertura.modo;
+  if (G.abertura && G.abertura.modo && (modoDaAbertura === '' || [...elSelModo.options].some((o) => o.value === modoDaAbertura))) {
+    modo = modoDaAbertura;
+    try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* só não guarda */ }
+  }
+  // o pedido do atalho sai da barra (recarregar não liga o modo de novo por cima da escolha da pessoa)
+  if (G.abertura && (G.abertura.modo || G.abertura.painel) && /[?&](modo|painel)=/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch { /* fica na barra */ } }
+  elSelModo.value = modo;
+  elSelModo.addEventListener('change', () => {
+    modo = elSelModo.value;
+    try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* só não guarda */ }
+    const o = elSelModo.selectedOptions[0];
+    anunciar(modo ? `Modo ${o ? o.textContent : modo} ligado: vale a partir da próxima mensagem.` : 'Modo normal.');
+  });
   // as sugestões da página (voltam quando a conversa é com o agente geral); na versão web, as que não usam o celular
   const SUGESTOES_WEB = [
     'O que você consegue fazer?',
@@ -267,13 +287,15 @@
         rolar();
       },
       /** Fim: o texto final (quando nada chegou aos pedaços), uma nota (parada), um erro ou o selo do modo até terminar. */
-      fim({ final = '', nota = '', erro = '', selo = '' } = {}) {
+      fim({ final = '', nota = '', erro = '', selo = '', tempo = '' } = {}) {
         if (!texto && final) texto = final;
         if (andamento && texto) { andamento.remove(); andamento = null; }
         digitando.hidden = true;
         seguindo.hidden = true;
         desenhar();
         if (selo) corpo.insertBefore(criar('p', selo.startsWith('✓') ? 'selo selo-ok' : 'selo', selo), acoes);
+        // v0.105.0: o tempo medido (a 1ª palavra e o total), só numa resposta que chegou inteira
+        if (tempo && texto) corpo.insertBefore(criar('p', 'tempo-msg', tempo), acoes);
         if (nota) corpo.insertBefore(criar('p', 'nota-msg', nota), acoes);
         if (erro) corpo.insertBefore(criar('p', 'erro-msg', erro), acoes);
         acoes.hidden = !texto;
@@ -612,11 +634,15 @@
     // v0.90.0: o que o veredito deixa para avaliar de novo, e a ideia como ela foi (com $NOME no lugar de uma chave)
     let paraDeNovo = null;
     let ideiaDoConselho = pedidoAoConselho ? textoNaTela : '';
+    // v0.105.0: o tempo medido da resposta (o pedido saiu, a primeira palavra chegou)
+    let inicio = null;
+    let primeira = null;
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
-        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}) };
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}) };
+      inicio = performance.now();
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
@@ -624,8 +650,10 @@
         throw new Error(e.erro || `HTTP ${res.status}`);
       }
       for await (const ev of G.eventos(res)) {
-        if (ev.tipo === 'parcial') segmento().parcial(ev.texto);
-        else if (ev.tipo === 'estado') {
+        if (ev.tipo === 'parcial') {
+          if (primeira === null && typeof ev.texto === 'string' && ev.texto.trim()) primeira = performance.now();
+          segmento().parcial(ev.texto);
+        } else if (ev.tipo === 'estado') {
           // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
           // xadrez analisando, o modelo trocado no modo contínuo)
           if (!parando) anunciar(typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
@@ -692,6 +720,10 @@
           // v0.99.0: a chave desta resposta (a mesma que ela terá ao reabrir): os balões dela ganham, e a reação feita
           // antes de a resposta terminar é guardada agora
           if (typeof ev.resposta === 'string' && CHAVE_RESPOSTA_OK.test(ev.resposta)) { chaveDoTurno = ev.resposta; chaveNoTurno(doTurno, chaveDoTurno); }
+        } else if (ev.tipo === 'fontes') {
+          // v0.105.0: as fontes da pesquisa no Google, embaixo da resposta (só links https, o texto pelo textContent)
+          const caixa = G.caixaDeFontes(ev);
+          if (caixa) { segmento().anexar(caixa); anunciar('Resposta com fontes da internet.'); }
         } else if (ev.tipo === 'continuando') {
           segmento().continuando(ev.n);
           if (!parando) anunciar(`Continuando sozinho (${ev.n})…`);
@@ -712,7 +744,8 @@
     fecharPerguntas(interrompida ? 'Parado: contou como "não".' : 'A conversa terminou: contou como "não".');
     const nota = interrompida ? 'Você parou a resposta.' : '';
     const m = atual || ((final && !interrompida) || nota || erro ? balaoDoTurno() : null);
-    if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo });
+    const tempo = final && !interrompida && !erro && inicio !== null ? G.tempoDaResposta({ inicio, primeira, fim: performance.now() }) : '';
+    if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo, tempo });
     if (m && responderFalando && final && !interrompida && !erro) m.falar(final);
     // v0.90.0: um veredito novo tira o botão do anterior (a nota de antes passa a ser a deste) e ganha o seu
     if (pedidoAoConselho && final && !interrompida && !erro) {
@@ -1555,7 +1588,7 @@
   });
 
   // v0.100.0: qual IA responde, escolhida aqui mesmo (as mesmas rotas do cartão "Outras IAs" da página Chaves: só ids da
-  // tabela ou "voltar", e nada muda durante uma resposta). Na versão web não existe (lá só o Gemini responde), e sem
+  // tabela ou "voltar", e nada muda durante uma resposta). v0.105.0: na versão web também (só texto; fotos e imagens com o Gemini), e sem
   // outra IA com chave a caixa fica escondida. A troca vale para o site e para o terminal (é o config), e a conversa
   // continua: o histórico vai junto para a outra IA. Com um aliado de modelo próprio aberto, a escolha não vale para
   // ele: a caixa mostra o modelo dele, travada, e diz por quê (nunca uma IA que não é a que responde).
@@ -1586,7 +1619,7 @@
   let trocandoIa = false; // uma troca por vez (duas respostas fora de ordem deixariam a caixa com a IA errada)
   let vezIa = 0; // a resposta de uma leitura antiga nunca passa por cima de uma troca mais nova
   async function carregarIas() {
-    if (WEB || !token || trocandoIa) return;
+    if ((!WEB && !token) || trocandoIa) return; // v0.105.0: na versão web também (as chaves ficam no cofre do navegador)
     const minha = ++vezIa;
     try {
       const r = await api('/api/chaves/ias/estado', {});
@@ -1766,6 +1799,8 @@
     elTexto.style.height = `${Math.min(elTexto.scrollHeight, 200)}px`;
   }
   elTexto.addEventListener('input', ajustarAltura);
+  // v0.105.0: na versão web, a conexão com o Gemini abre enquanto a pessoa escreve (o envio não espera o aperto de mão)
+  if (WEB) elTexto.addEventListener('input', () => G.preconectarGemini());
   elTexto.enterKeyHint = ponteiroFino ? 'send' : 'enter';
   elTexto.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ev.keyCode === 229 || !ponteiroFino) return;
@@ -1775,13 +1810,112 @@
       else elForm.dispatchEvent(new Event('submit', { cancelable: true }));
     }
   });
+  // ---------------------------------------------------------------------------
+  // v0.105.0: a escrita na caixa — "Corrigir a escrita" (o texto volta corrigido, nada é enviado) com "Desfazer"; o
+  // contador aparece perto do limite e nada colado é cortado sem aviso (a caixa não tem maxlength: passou, não vai e
+  // diz por quê); o rascunho sobrevive a recarregar a aba (sessionStorage: some quando a aba fecha).
+  // ---------------------------------------------------------------------------
+  const MAX_MENSAGEM = 100000; // o mesmo MAX_TEXTO do servidor e da versão web
+  const MAX_CORRIGIR = 8000; // o mesmo MAX_CORRIGIR de melhorar-nucleo.js
+  const elBarraEscrita = $('barra-escrita');
+  const elCorrigir = $('btn-corrigir');
+  const elDesfazer = $('btn-desfazer-correcao');
+  const elContador = $('contador-escrita');
+  const RASCUNHO = 'gc-rascunho-chat';
+  let antesDaCorrecao = null;
+  let corrigindo = false;
+  const milhar = (n) => n.toLocaleString('pt-BR');
+  function atualizarEscrita() {
+    const n = elTexto.value.length;
+    const passou = n > MAX_MENSAGEM;
+    elContador.textContent = n >= MAX_MENSAGEM * 0.8 ? `${milhar(n)} de ${milhar(MAX_MENSAGEM)} letras${passou ? ': grande demais, mande em partes' : ''}` : '';
+    elContador.classList.toggle('passou', passou);
+    elDesfazer.hidden = antesDaCorrecao === null;
+    // a barra e o botão ficam sempre no lugar e sempre ligados (vazio, o toque explica): a página não muda de forma
+    // enquanto a pessoa digita, e a lista de elementos que o navegador do agente numera continua a mesma (um botão
+    // desligado some dessa lista e mudava a ordem dos outros)
+    elCorrigir.setAttribute('aria-busy', corrigindo ? 'true' : 'false');
+    elBarraEscrita.hidden = false;
+  }
+  let relogioRascunho = null;
+  // o rascunho nunca guarda uma chave colada (ela ficaria no armazenamento da aba): com uma, ele é apagado
+  const temSegredo = (t) => Boolean(window.GeminiSegredos && t && window.GeminiSegredos.acharSegredos(t).length);
+  function apagarRascunho() {
+    clearTimeout(relogioRascunho);
+    try { sessionStorage.removeItem(RASCUNHO); } catch { /* bloqueado: nada guardado */ }
+  }
+  function guardarRascunho() {
+    clearTimeout(relogioRascunho);
+    if (!elTexto.value || temSegredo(elTexto.value)) { apagarRascunho(); return; }
+    relogioRascunho = setTimeout(() => {
+      const t = elTexto.value;
+      try { if (t && !temSegredo(t)) sessionStorage.setItem(RASCUNHO, t); else sessionStorage.removeItem(RASCUNHO); } catch { /* sem espaço ou bloqueado: só não guarda */ }
+    }, 400);
+  }
+  elTexto.addEventListener('input', () => {
+    if (antesDaCorrecao !== null && !corrigindo) antesDaCorrecao = null; // a pessoa mexeu: o "Desfazer" de antes não vale mais
+    atualizarEscrita();
+    guardarRascunho();
+  });
+  elCorrigir.addEventListener('click', async () => {
+    const texto = elTexto.value;
+    if (corrigindo) return;
+    if (!texto.trim()) { anunciar('Escreva na caixa e toque de novo: eu corrijo a ortografia, os acentos e a pontuação.'); elTexto.focus(); return; }
+    if (texto.trim().length > MAX_CORRIGIR) { anunciar(`Eu corrijo até ${milhar(MAX_CORRIGIR)} letras de uma vez: corrija em partes.`); return; }
+    corrigindo = true;
+    elCorrigir.textContent = 'Corrigindo…';
+    atualizarEscrita();
+    try {
+      const res = await api('/api/corrigir', { texto });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { anunciar(`Não corrigi: ${d.erro || `HTTP ${res.status}`}.`); return; }
+      if (elTexto.value !== texto) { anunciar('Você mudou o texto enquanto eu corrigia: nada foi trocado.'); return; }
+      if (d.mudou && typeof d.texto === 'string' && d.texto) {
+        antesDaCorrecao = texto;
+        elTexto.value = d.texto;
+        ajustarAltura();
+        guardarRascunho();
+        anunciar('Escrita corrigida. "Desfazer" traz o texto de antes.');
+      } else {
+        anunciar(d.motivo ? `Não corrigi: ${d.motivo}.` : 'A escrita já estava certa.');
+        if (d.chave) pedirChave('Cole a chave da API do Gemini para corrigir a escrita');
+      }
+    } catch (e) {
+      if (!(e && e.name === 'AbortError')) anunciar('Não consegui falar com o agente para corrigir.');
+    } finally {
+      corrigindo = false;
+      elCorrigir.textContent = 'Corrigir a escrita';
+      atualizarEscrita();
+    }
+  });
+  elDesfazer.addEventListener('click', () => {
+    if (antesDaCorrecao === null) return;
+    elTexto.value = antesDaCorrecao;
+    antesDaCorrecao = null;
+    ajustarAltura();
+    guardarRascunho();
+    atualizarEscrita();
+    anunciar('Texto de antes da correção de volta.');
+    elTexto.focus();
+  });
+  try {
+    const guardado = sessionStorage.getItem(RASCUNHO);
+    if (guardado && temSegredo(guardado)) sessionStorage.removeItem(RASCUNHO); // de uma versão antiga: não volta para a tela
+    else if (guardado && !elTexto.value) { elTexto.value = guardado; ajustarAltura(); }
+  } catch { /* sem sessionStorage: começa vazia */ }
+  atualizarEscrita();
+
   /** Manda o que está na caixa (texto e/ou os arquivos prontos). @returns {boolean} se foi */
   function mandar(t) {
     if (ocupado) return false;
+    if (String(t || '').length > MAX_MENSAGEM) { anunciar(`A mensagem tem ${milhar(String(t).length)} letras e o máximo é ${milhar(MAX_MENSAGEM)}: mande em partes.`); return false; }
     if (anexos.some((a) => a.estado === 'fila' || a.estado === 'enviando')) { anunciar('Espere o arquivo terminar de subir.'); avisarNaBandeja('Espere o arquivo terminar de subir para mandar.'); return false; }
     if (!String(t || '').trim() && !anexos.some((a) => a.estado === 'pronto')) return false;
     elTexto.value = '';
     ajustarAltura();
+    antesDaCorrecao = null;
+    guardarRascunho();
+    atualizarEscrita();
     enviar(t);
     return true;
   }
@@ -2017,6 +2151,8 @@
     try { localStorage.setItem('gc-lateral', fechar ? 'fechada' : 'aberta'); } catch { /* sem armazenamento */ }
   }
   elBtnConversas.addEventListener('click', () => alternarLateral());
+  // v0.105.0: o atalho "Conversas" (o app do Android, o app instalado) abre a lista das conversas guardadas
+  if (G.abertura && G.abertura.painel === 'conversas') { if (noCelular()) alternarLateral(true); else elBusca.focus({ preventScroll: true }); }
   $('btn-fechar-lateral').addEventListener('click', () => alternarLateral(false));
   elFundoLateral.addEventListener('click', () => alternarLateral(false));
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && app.dataset.lateral === 'aberta' && !document.querySelector('dialog[open]')) alternarLateral(false); });

@@ -86,6 +86,25 @@ A página **Meu dia** (o ☰ do chat › Meu dia, `gemini-code dia` ou o ícone 
   já estava (agenda, tarefas, e-mails) e marque também o Drive.
 - **Não quer?** "Agora não" esconde o convite neste aparelho.
 
+## Na versão web (v0.105.0)
+
+No site da Vercel (ou outro lugar onde a versão web estiver publicada), o Meu dia roda no navegador, sem o Termux:
+
+1. No Google Cloud, em **APIs e serviços > Credenciais**, crie um **ID do cliente OAuth** do tipo **Aplicativo da Web**.
+2. Em **Origens JavaScript autorizadas**, ponha o endereço do site (por exemplo `https://seu-site.vercel.app`).
+3. Em **URIs de redirecionamento autorizados**, ponha o mesmo endereço com `/dia` no fim. A página Chaves e o Meu dia
+   mostram os dois endereços certos.
+4. Ative a API do Gmail, a do Google Agenda e a do Google Tasks (e a do Drive, se for usar).
+5. Copie o ID do cliente e cole na página **Chaves** (ou cole o arquivo JSON inteiro: só o ID é tirado dele). Na web,
+   a chave secreta não é usada nem guardada.
+6. No **Meu dia**, toque em **Conectar ao Google**, depois em **Abrir o Google para autorizar**, e volte.
+
+O acesso é só de leitura e vale 1 hora (o Google não dá renovação para um site sem servidor); depois, toque em
+Conectar de novo (o Google lembra o que você já autorizou). Ele fica cifrado no cofre do navegador, nunca vai na URL e
+nunca vai para a IA. A volta do Google é conferida contra o pedido desta página (um `state` de uso único): uma volta
+que não bate, atrasada ou recusada não conecta. Os avisos antes dos compromissos são notificações do navegador e só
+chegam com uma página do site aberta.
+
 ## O resumo da manhã (v0.69.0)
 
 Nas **Automações**, o modelo pronto **"Resumo do dia de manhã"** manda, todo dia às 7h, uma notificação como:

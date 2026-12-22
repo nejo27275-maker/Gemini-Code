@@ -1,0 +1,505 @@
+'use strict';
+// v0.105.0: o Meu dia, as chaves, os plugins e as automações na versão web (src/web/publico/web-servicos.js, com o
+// código do celular empacotado no servicos-web.js). O que precisa valer:
+//   - o Google: só o ID do cliente (do tipo web; a chave secreta não é usada nem guardada); o "Conectar" pede só
+//     leitura, volta para /dia com um "state" de uso único; uma volta que não bate, atrasada ou recusada não conecta;
+//     o acesso sai da barra de endereço na hora e fica cifrado no cofre; um 401 apaga o acesso;
+//   - o dia é o mesmo do aparelho (src/google/meuDia.js);
+//   - os avisos e as automações agendadas: a loja de rotinas do navegador e o agendador (duas abas não repetem);
+//   - as automações: salvar com versão, ativar só com gatilho que agenda, rodar com o motor do aparelho, e os nós que
+//     não existem na web dizem onde rodam; a IA do editor só propõe (o rascunho é conferido);
+//   - os plugins: o catálogo, com a página de cada um ou "só no aparelho"; ligar é recusado.
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const wc = require('../src/webCommands');
+const { resposta, googleFalso } = require('./fixtures/googleFalso');
+const CONTA = require('../src/google/conta');
+
+const WEB = path.join(__dirname, '..', 'src', 'web', 'publico');
+const ler = (n) => fs.readFileSync(path.join(WEB, n), 'utf8');
+const CLIENTE = '123456789012-abcdefgh12345678.apps.googleusercontent.com';
+
+/** Um "navegador" com o cofre na memória, o pacote do celular e o web-servicos.js. */
+function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar } = {}) {
+  const notificacoes = [];
+  const historia = [];
+  class Notificacao { constructor(t, o) { notificacoes.push({ titulo: t, corpo: o && o.body }); } }
+  Notificacao.permission = notificacao;
+  Notificacao.requestPermission = async () => Notificacao.permission;
+  const B = {
+    dados: {
+      ler: async (k) => (dados.has(k) ? structuredClone(dados.get(k)) : undefined),
+      guardar: async (k, v) => { dados.set(k, structuredClone(v)); },
+      apagar: async (k) => { dados.delete(k); },
+    },
+    cofre: { estado: async () => ({ guardada: true, trancado: false }), usarChave: async (fn) => fn('AIzaChaveFalsa') },
+    lerListaDeModelos: async () => ({ normal: 'gemini-x-flash' }),
+    perguntarUmaVez: perguntar || (async () => ({ texto: 'ok' })),
+  };
+  const local = { pathname: caminho, search: '', hash, origin: 'https://gemini.example' };
+  const janela = {
+    GeminiWebBase: B,
+    GeminiConversas: { semControlesInvisiveis: (t) => String(t).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '') },
+    crypto: require('crypto').webcrypto,
+    Notification: Notificacao,
+  };
+  janela.window = janela;
+  const ctx = {
+    window: janela, location: local, history: { replaceState: (_, __, u) => { historia.push(u); local.hash = ''; } },
+    navigator: {}, document: {}, fetch: (u, o) => fetchFn(u, o), Response, URL, URLSearchParams, AbortSignal, AbortController, TextEncoder, TextDecoder,
+    console, setTimeout, clearTimeout, structuredClone, Headers, Proxy,
+  };
+  vm.createContext(ctx);
+  const arquivos = wc.arquivosDaWeb();
+  vm.runInContext(ler('modulos-web.js'), ctx);
+  ctx.GeminiModulos = janela.GeminiModulos;
+  vm.runInContext(arquivos['servicos-web.js'], ctx);
+  vm.runInContext(arquivos['ias-web.js'], ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'editor-nucleo.js'), 'utf8'), ctx);
+  janela.GeminiEditor = ctx.GeminiEditor;
+  vm.runInContext(ler('web-servicos.js'), ctx);
+  const S = janela.GeminiWebServicos;
+  const pedir = async (rota, corpo = {}) => { const r = await S.pedir(rota, corpo); return r ? { status: r.status, corpo: await r.clone().json().catch(() => null), r } : null; };
+  return { S, pedir, dados, notificacoes, historia, local, B };
+}
+
+test('os escopos do Google na web são os mesmos do aparelho (só leitura)', () => {
+  const { S } = ambiente();
+  assert.deepEqual({ ...S.ESCOPOS }, { ...CONTA.ESCOPOS });
+  for (const e of Object.values(S.ESCOPOS)) assert.match(e, /\.readonly$/);
+  assert.deepEqual([...S.PADRAO], [...CONTA.PADRAO]);
+});
+
+test('Chaves: só o ID do cliente do Google (do arquivo web ou digitado); a chave secreta não fica', async () => {
+  const { pedir, dados } = ambiente({ caminho: '/chaves' });
+  assert.equal((await pedir('/api/chaves/google', { id: 'nada' })).status, 400);
+  assert.equal((await pedir('/api/chaves/google', { json: '{nao e json' })).status, 400);
+  const r = await pedir('/api/chaves/google', { json: JSON.stringify({ web: { client_id: CLIENTE, client_secret: 'GOCSPX-segredo' } }) });
+  assert.equal(r.status, 200);
+  assert.deepEqual(dados.get('google-cliente'), { id: CLIENTE });
+  assert.ok(!JSON.stringify([...dados.values()]).includes('GOCSPX'), 'a chave secreta não é guardada');
+  const d = await pedir('/api/chaves/google', { id: CLIENTE, segredo: 'GOCSPX-outro' });
+  assert.equal(d.corpo.mudou, false);
+  assert.match(d.corpo.aviso, /não é usada/);
+  const e = await pedir('/api/chaves/estado');
+  assert.deepEqual([e.corpo.gemini.configurada, e.corpo.google.configurado, e.corpo.google.conectado], [true, true, false]);
+  assert.equal(e.corpo.google.voltaPara, 'https://gemini.example/dia');
+  assert.equal(await pedir('/api/chaves/segredos/lista'), null, 'o cofre de chaves de comandos é só do aparelho');
+});
+
+test('Conectar: só leitura, volta para /dia com um state de uso único; sem o ID do cliente, recusa', async () => {
+  const { pedir, dados } = ambiente();
+  assert.equal((await pedir('/api/google/entrar')).status, 409);
+  dados.set('google-cliente', { id: CLIENTE });
+  const r = await pedir('/api/google/entrar', { drive: true });
+  const u = new URL(r.corpo.url);
+  assert.equal(`${u.origin}${u.pathname}`, CONTA.AUTORIZAR);
+  assert.equal(u.searchParams.get('response_type'), 'token');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://gemini.example/dia');
+  assert.equal(u.searchParams.get('client_id'), CLIENTE);
+  assert.deepEqual(u.searchParams.get('scope').split(' '), ['gmail', 'agenda', 'tarefas', 'drive'].map((s) => CONTA.ESCOPOS[s]));
+  assert.match(u.searchParams.get('state'), /^[a-f0-9]{32}$/);
+  assert.ok(!u.searchParams.has('client_secret'));
+  assert.equal(dados.get('google-entrando').state, u.searchParams.get('state'));
+  const sem = new URL((await pedir('/api/google/entrar', {})).corpo.url);
+  assert.ok(!sem.searchParams.get('scope').includes('drive'), 'o Drive só quando a pessoa marca');
+  const e = await pedir('/api/google/estado');
+  assert.equal(e.corpo.entrando, true);
+});
+
+test('a volta do Google: o acesso sai da barra na hora, é conferido contra o pedido e fica no cofre; o resto não conecta', async () => {
+  const dados = new Map([['google-cliente', { id: CLIENTE }], ['google-entrando', { state: 'a'.repeat(32), servicos: ['gmail', 'agenda', 'tarefas'], em: Date.now() }]]);
+  const escopos = [CONTA.ESCOPOS.agenda, CONTA.ESCOPOS.tarefas].join(' ');
+  const hash = `#access_token=ya29.acesso-do-navegador-123&token_type=Bearer&expires_in=3599&scope=${encodeURIComponent(escopos)}&state=${'a'.repeat(32)}`;
+  const { pedir, historia, local } = ambiente({ hash, dados });
+  assert.deepEqual(historia, ['/dia'], 'o acesso saiu da barra de endereço antes de qualquer pedido');
+  assert.equal(local.hash, '');
+  const e = await pedir('/api/google/estado');
+  assert.equal(e.corpo.conectado, true);
+  assert.deepEqual(e.corpo.servicos, ['agenda', 'tarefas']);
+  assert.deepEqual(e.corpo.ultimo, { ok: true, servicos: ['agenda', 'tarefas'], faltaram: ['gmail'] });
+  assert.equal(dados.get('google-acesso').acesso, 'ya29.acesso-do-navegador-123');
+  assert.ok(!dados.has('google-entrando'), 'o state é de uso único');
+  assert.ok(!JSON.stringify(e.corpo).includes('ya29'), 'o acesso nunca vai para a página');
+
+  // o state errado, atrasado ou sem pedido: não conecta
+  const casos = [
+    [`#access_token=ya29.outro-acesso-1234567890&token_type=Bearer&state=${'b'.repeat(32)}`, { state: 'a'.repeat(32), servicos: ['gmail'], em: Date.now() }, /não bateu/],
+    [`#access_token=ya29.outro-acesso-1234567890&token_type=Bearer&state=${'a'.repeat(32)}`, { state: 'a'.repeat(32), servicos: ['gmail'], em: Date.now() - 7 * 60 * 1000 }, /não bateu/],
+    [`#error=access_denied&state=${'a'.repeat(32)}`, { state: 'a'.repeat(32), servicos: ['gmail'], em: Date.now() }, /não autorizou/],
+    [`#access_token=curto&token_type=Bearer&state=${'a'.repeat(32)}`, { state: 'a'.repeat(32), servicos: ['gmail'], em: Date.now() }, /sem um acesso válido/],
+  ];
+  for (const [h, ent, erro] of casos) {
+    const d = new Map([['google-cliente', { id: CLIENTE }], ['google-entrando', ent]]);
+    const amb = ambiente({ hash: h, dados: d });
+    const s = await amb.pedir('/api/google/estado');
+    assert.equal(s.corpo.conectado, false, h);
+    assert.match(s.corpo.ultimo.erro, erro, h);
+    assert.ok(!d.has('google-acesso'));
+  }
+  // fora de /dia, o fragmento não é lido
+  const fora = ambiente({ caminho: '/chat', hash, dados: new Map([['google-entrando', { state: 'a'.repeat(32), servicos: [], em: Date.now() }]]) });
+  assert.deepEqual(fora.historia, []);
+});
+
+test('o dia: o mesmo do aparelho (src/google/meuDia.js), com o acesso do navegador; um 401 apaga o acesso', async () => {
+  const g = googleFalso({ rotas: [] });
+  g.estado.rotas.push(
+    [/\/users\/@me\/lists\?/, () => resposta(200, { items: [{ id: 'lista-um_1', title: 'Casa' }] })],
+    [/\/lists\/lista-um_1\/tasks\?/, () => resposta(200, { items: [{ title: 'Comprar pão', due: '2026-11-19T00:00:00.000Z' }, { title: 'Sem prazo' }] })],
+  );
+  const dados = new Map([['google-cliente', { id: CLIENTE }], ['google-acesso', { acesso: 'ya29.acesso-valido-123456', expira: Date.now() + 3000000, servicos: ['tarefas'], pedidos: ['tarefas'], conta: '' }]]);
+  const { pedir } = ambiente({ fetchFn: g.fetchFn, dados });
+  const d = await pedir('/api/google/dia');
+  assert.equal(d.status, 200);
+  assert.equal(d.corpo.conectado, true);
+  assert.deepEqual(d.corpo.tarefas.map((t) => t.titulo), ['Comprar pão', 'Sem prazo']);
+  assert.deepEqual(d.corpo.erros, {});
+  for (const p of g.pedidos) {
+    assert.equal(p.o.headers.authorization, 'Bearer ya29.acesso-valido-123456');
+    assert.equal(p.o.credentials, 'omit');
+    assert.ok(!p.url.includes('ya29'), 'o acesso nunca vai na URL');
+  }
+  const guardado = await pedir('/api/google/dia');
+  assert.equal(guardado.corpo.guardado, true, 'abrir de novo em menos de 1 minuto não pede tudo de novo');
+  // a busca: o termo conferido
+  assert.equal((await pedir('/api/google/procurar', { termo: 'x' })).status, 400);
+  // o acesso recusado: apagado (a pessoa conecta de novo)
+  g.estado.recusarAcesso = 'ya29.acesso-valido-123456';
+  const r = await pedir('/api/google/dia', { forcar: true });
+  assert.match(r.corpo.erros.tarefas, /acabou/);
+  assert.ok(!dados.has('google-acesso'));
+  assert.equal((await pedir('/api/google/estado')).corpo.conectado, false);
+  // o compromisso novo: o link do Google Agenda (nada é criado)
+  const ev = await pedir('/api/google/evento', { titulo: 'Dentista', inicio: '2026-12-30 15:00', minutos: 30 });
+  assert.match(ev.corpo.url, /^https:\/\/calendar\.google\.com\/calendar\/render\?/);
+});
+
+test('os avisos: a loja de rotinas do navegador; tocam como notificação na hora (atrasados mais de 2 h não), uma vez só', async () => {
+  const { pedir, S, dados, notificacoes } = ambiente();
+  const inicio = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const r = await pedir('/api/google/aviso', { titulo: 'Dentista', inicio: inicio.toISOString(), antes: 30, local: 'Centro' });
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.avisos.length, 1);
+  assert.equal(r.corpo.servico, true);
+  const ja = await pedir('/api/google/aviso', { titulo: 'Dentista', inicio: inicio.toISOString(), antes: 30 });
+  assert.equal(ja.corpo.ja, true);
+  // faz o aviso "vencer" e o agendador conferir duas vezes: uma notificação só
+  const l = dados.get('rotinas-web');
+  l[0].trigger.runAt = new Date(Date.now() - 60000).toISOString();
+  dados.set('rotinas-web', l);
+  await S.conferirAgenda();
+  await S.conferirAgenda();
+  assert.equal(notificacoes.length, 1);
+  assert.match(notificacoes[0].corpo, /^Dentista às \d\d:\d\d \(Centro\)$/);
+  assert.equal(dados.get('rotinas-web')[0].status, 'concluida');
+  // um atrasado demais (o navegador estava fechado): fica perdido, sem tocar
+  const r2 = await pedir('/api/google/aviso', { titulo: 'Reunião', inicio: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString(), antes: 60 });
+  const l2 = dados.get('rotinas-web');
+  const x = l2.find((a) => a.id === r2.corpo.aviso.id);
+  x.trigger.runAt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+  dados.set('rotinas-web', l2);
+  await S.conferirAgenda();
+  assert.equal(notificacoes.length, 1);
+  assert.equal(dados.get('rotinas-web').find((a) => a.id === x.id).status, 'perdida');
+  // tirar
+  const r3 = await pedir('/api/google/aviso', { titulo: 'Almoço', inicio: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(), antes: 15 });
+  const t = await pedir('/api/google/aviso', { tirar: r3.corpo.aviso.id });
+  assert.deepEqual(t.corpo.avisos, []);
+  assert.equal((await pedir('/api/google/aviso', { tirar: 'nao-existe' })).status, 404);
+  // sem notificação liberada, o "serviço" (a faixa do Meu dia) diz que falta permitir
+  const sem = ambiente({ notificacao: 'default' });
+  assert.deepEqual((await sem.pedir('/api/automacoes/servico')).corpo, { servico: false, web: true });
+});
+
+test('automações: salvar com versão, ativar só o que agenda, rodar com o motor do aparelho; o que não existe na web diz onde roda', async () => {
+  const perguntas = [];
+  const { pedir, dados } = ambiente({ caminho: '/automacoes', perguntar: async (p) => { perguntas.push(p); return { texto: 'resposta da IA' }; } });
+  const tipos = await pedir('/api/automacoes/tipos');
+  assert.ok(tipos.corpo.tipos.find((t) => t.id === 'adb').soNoAparelho);
+  assert.ok(!tipos.corpo.tipos.find((t) => t.id === 'notificar').soNoAparelho);
+  const modelos = await pedir('/api/automacoes/modelos');
+  assert.ok(modelos.corpo.modelos.length >= 5);
+  const fluxo = {
+    nome: 'Pergunta e anota', gatilho: { tipo: 'manual' }, inicio: 'a',
+    nos: [{ id: 'a', tipo: 'agente', config: { prompt: 'Diga oi' }, proximo: 'b' }, { id: 'b', tipo: 'registrar', config: { texto: 'A IA disse: {{a.texto}}' } }],
+  };
+  const s = await pedir('/api/automacoes/salvar', { fluxo });
+  assert.equal(s.status, 200, JSON.stringify(s.corpo));
+  const id = s.corpo.automacao.id;
+  assert.equal(id, 'pergunta-e-anota');
+  assert.match(s.corpo.automacao.versao, /^[a-f0-9]{16}$/);
+  assert.equal(s.corpo.automacao.textoGatilho, 'só quando você mandar rodar');
+  // a versão antiga não sobrescreve
+  const conflito = await pedir('/api/automacoes/salvar', { fluxo: { ...fluxo, id, nome: 'Outro' }, versao: '0000000000000000' });
+  assert.equal(conflito.status, 409);
+  assert.equal(conflito.corpo.conflito, true);
+  // manual não agenda
+  assert.equal((await pedir('/api/automacoes/ativar', { id })).status, 400);
+  // rodar: o agente responde sem ferramentas, o registro usa a saída dele
+  const r = await pedir('/api/automacoes/rodar', { id });
+  assert.equal(r.corpo.ok, true, JSON.stringify(r.corpo));
+  assert.deepEqual(perguntas, ['Diga oi']);
+  assert.match(r.corpo.passos[1].resumo, /^A IA disse: .*resposta da IA/);
+  const ex = await pedir('/api/automacoes/execucoes', { id });
+  assert.equal(ex.corpo.execucoes.length, 1);
+  assert.equal(ex.corpo.execucoes[0].origem, 'site');
+  // um nó do aparelho: a automação para com o motivo
+  const adb = await pedir('/api/automacoes/salvar', { fluxo: { nome: 'TV', gatilho: { tipo: 'manual' }, inicio: 'a', nos: [{ id: 'a', tipo: 'adb', config: { passos: [{ acao: 'tecla', tecla: 'HOME' }] } }] } });
+  assert.equal(adb.status, 400);
+  assert.match(adb.corpo.erro, /só roda no gemini-code do celular ou do computador/);
+  // "Abrir um site" só alcança a previsão do tempo
+  const site = await pedir('/api/automacoes/salvar', { fluxo: { nome: 'Site', gatilho: { tipo: 'manual' }, inicio: 'a', nos: [{ id: 'a', tipo: 'http', config: { url: 'https://exemplo.com/' } }] } });
+  const rs = await pedir('/api/automacoes/rodar', { id: site.corpo.automacao.id });
+  assert.equal(rs.corpo.ok, true);
+  assert.match(rs.corpo.passos[0].resumo, /não respondeu \(na versão web/);
+  // agendar todo dia: ativa com a próxima vez; mudar para manual desativa
+  const diario = await pedir('/api/automacoes/salvar', { fluxo: { ...fluxo, id, gatilho: { tipo: 'diario', hora: '07:30' } } });
+  const at = await pedir('/api/automacoes/ativar', { id });
+  assert.equal(at.corpo.automacao.ativo, true);
+  const prox = new Date(at.corpo.automacao.proxima);
+  assert.equal(`${String(prox.getHours()).padStart(2, '0')}:${String(prox.getMinutes()).padStart(2, '0')}`, '07:30');
+  assert.ok(prox.getTime() > Date.now() && prox.getTime() <= Date.now() + 86400000);
+  const lista = await pedir('/api/automacoes/lista');
+  assert.equal(lista.corpo.automacoes.find((a) => a.id === id).ativo, true);
+  const manual = await pedir('/api/automacoes/salvar', { fluxo: { ...fluxo, id }, versao: diario.corpo.automacao.versao });
+  assert.equal(manual.corpo.automacao.ativo, false);
+  assert.equal((await pedir('/api/automacoes/remover', { id })).corpo.ok, true);
+  assert.ok(!dados.get('automacoes-web').some((f) => f.id === id));
+});
+
+test('a IA do editor de automações só propõe: o rascunho vem conferido, e uma proposta errada não vira rascunho', async () => {
+  const boa = { explicacao: 'Avisa todo dia.', fluxo: { nome: 'Lembrete', gatilho: { tipo: 'diario', hora: '08:00' }, inicio: 'a', nos: [{ id: 'a', tipo: 'notificar', config: { titulo: 'Oi', texto: 'Bom dia' } }] } };
+  let resposta = JSON.stringify(boa);
+  let opcoes = null;
+  const { pedir, dados } = ambiente({ caminho: '/automacoes', perguntar: async (_p, _s, o) => { opcoes = o; return { texto: resposta }; } });
+  const r = await pedir('/api/conversa', { texto: 'me avise todo dia às 8', automacao: {} });
+  const eventos = (await r.r.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(opcoes.emJson, true);
+  assert.match(opcoes.sistema, /só PROPÕE/);
+  const prop = eventos.find((e) => e.tipo === 'automacao');
+  assert.equal(prop.fluxo.nome, 'Lembrete');
+  assert.match(eventos.find((e) => e.tipo === 'resposta').texto, /Nada foi salvo nem agendado/);
+  assert.ok(!dados.has('automacoes-web'), 'nada é salvo pela IA');
+  resposta = JSON.stringify({ explicacao: 'x', fluxo: { nome: 'Ruim', inicio: 'z', nos: [] } });
+  const r2 = await pedir('/api/conversa', { texto: 'faça algo', automacao: {} });
+  const ev2 = (await r2.r.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.ok(!ev2.some((e) => e.tipo === 'automacao'));
+  assert.match(ev2.find((e) => e.tipo === 'resposta').texto, /veio com um erro/);
+  // sem o pedido de automação, a conversa não é daqui (o chat comum segue no web-api.js)
+  assert.equal(await pedir('/api/conversa', { texto: 'oi' }), null);
+});
+
+test('plugins: o catálogo do aparelho com a página de cada um na web; ligar é recusado', async () => {
+  const { pedir } = ambiente({ caminho: '/plugins' });
+  const l = await pedir('/api/plugins/lista');
+  const por = Object.fromEntries(l.corpo.plugins.map((p) => [p.id, p]));
+  assert.equal(l.corpo.plugins.length, require('../src/plugins').CATALOGO.length);
+  assert.deepEqual(por.biblia.web, { pagina: '/biblia' });
+  assert.deepEqual(por.google.web, { pagina: '/dia' });
+  assert.deepEqual(por.automacao.web, { pagina: '/automacoes' });
+  assert.deepEqual(por.usb.web, { aparelho: true });
+  assert.deepEqual(por.computador.web, { aparelho: true });
+  assert.deepEqual(l.corpo.conectores, []);
+  assert.equal((await pedir('/api/plugins/ligar', { id: 'saude', ligado: true })).status, 409);
+});
+
+test('a previsão do tempo: só as capitais, só o Open-Meteo', async () => {
+  const pedidos = [];
+  const fetchFn = async (u) => {
+    pedidos.push(String(u));
+    return new Response(JSON.stringify({ daily: { temperature_2m_max: [31, 30], temperature_2m_min: [22, 21], precipitation_probability_max: [40, 10], weather_code: [2, 0] } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const { pedir } = ambiente({ fetchFn });
+  assert.ok((await pedir('/api/tempo')).corpo.cidades.includes('Recife'));
+  const t = await pedir('/api/tempo', { cidade: 'recife' });
+  assert.deepEqual([t.corpo.cidade, t.corpo.hoje.max, t.corpo.hoje.condicao], ['Recife', 31, 'parcialmente nublado']);
+  assert.equal((await pedir('/api/tempo', { cidade: 'Atlântida' })).status, 400);
+  assert.ok(pedidos.every((u) => u.startsWith('https://api.open-meteo.com/v1/forecast?')));
+});
+
+// ---------------------------------------------------------------------------
+// v0.105.0: as outras IAs no chat da versão web
+// ---------------------------------------------------------------------------
+const { ReadableStream } = require('stream/web');
+const sse = (linhas) => new Response(new ReadableStream({
+  start(c) { const enc = new TextEncoder(); for (const l of linhas) c.enqueue(enc.encode(`data: ${typeof l === 'string' ? l : JSON.stringify(l)}\n\n`)); c.close(); },
+}), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+const CHAVE_GPT = `sk-proj-${'a1B2'.repeat(10)}`;
+const CHAVE_CLAUDE = `sk-ant-api03-${'x9Y8'.repeat(10)}`;
+
+test('outras IAs na web: a mesma versão da API da Anthropic do aparelho; só os endereços oficiais', () => {
+  const { S } = ambiente();
+  assert.equal(S.VERSAO_ANTHROPIC, require('../src/providers/anthropic').VERSAO_API);
+});
+
+test('outras IAs na web: a chave conferida e guardada cifrada; a escolhida responde só no chat e no modo voz', async () => {
+  const pedidos = [];
+  const fetchFn = async (u, o = {}) => {
+    pedidos.push({ url: String(u), o });
+    if (String(u) === 'https://api.openai.com/v1/models') {
+      if (new Headers(o.headers).get('authorization') !== `Bearer ${CHAVE_GPT}`) return new Response('{"error":"chave ruim: ' + CHAVE_GPT + '"}', { status: 401 });
+      return new Response(JSON.stringify({ data: [{ id: 'gpt-5.2' }, { id: 'gpt-5.2-mini' }, { id: 'gpt-4o' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response('{}', { status: 404 });
+  };
+  const amb = ambiente({ caminho: '/chaves', fetchFn });
+  const ruim = await amb.pedir('/api/chaves/ias/guardar', { id: 'gpt', chave: 'curta' });
+  assert.equal(ruim.status, 400);
+  const g = await amb.pedir('/api/chaves/ias/guardar', { id: 'gpt', chave: CHAVE_GPT });
+  assert.equal(g.status, 200, JSON.stringify(g.corpo));
+  assert.equal(g.corpo.conferida, true);
+  assert.equal(amb.dados.get('ias-web').iaChaves.gpt, CHAVE_GPT, 'guardada no cofre (o B.dados cifra)');
+  assert.ok(!JSON.stringify(g.corpo).includes(CHAVE_GPT), 'a chave nunca volta numa resposta');
+  assert.equal(pedidos[0].o.credentials, 'omit');
+  const e = g.corpo.estado;
+  assert.equal(e.ias.find((i) => i.id === 'gpt').chave, 'guardada');
+  assert.deepEqual(e.escolhas.map((x) => x.valor), ['', 'gpt']);
+  assert.equal((await amb.pedir('/api/chaves/ias/usar', { id: 'claude' })).status, 409, 'sem a chave, não troca');
+  const u = await amb.pedir('/api/chaves/ias/usar', { id: 'gpt' });
+  assert.equal(u.corpo.estado.agora, 'GPT (OpenAI)');
+  assert.deepEqual(u.corpo.estado.escolhas.map((x) => x.valor), ['gpt', 'voltar']);
+  const m = await amb.pedir('/api/chaves/ias/modelos', { id: 'gpt' });
+  assert.equal(m.corpo.emUso, 'gpt-5.2', 'o mais novo da lista da chave');
+  // a escolhida vale só no chat e no modo voz
+  assert.equal(await amb.S.outraIa(), null, 'na página Chaves não responde');
+  for (const [c, espera] of [['/chat', 'gpt'], ['/', 'gpt'], ['/voz', 'gpt'], ['/estudo', null], ['/dia', null]]) {
+    const outro = ambiente({ caminho: c, dados: amb.dados, fetchFn });
+    const r = await outro.S.outraIa();
+    assert.equal(r ? r.id : null, espera, c);
+  }
+  // apagar a chave da que responde: volta o Gemini
+  const ap = await amb.pedir('/api/chaves/ias/apagar', { id: 'gpt' });
+  assert.match(ap.corpo.avisos[0], /o Gemini volta a responder/);
+  assert.equal(amb.dados.get('ias-web').provider, '');
+  // a chave recusada (401) não fica, e o texto do erro não repete o corpo da resposta
+  const r401 = await amb.pedir('/api/chaves/ias/guardar', { id: 'gpt', chave: `sk-proj-${'z'.repeat(40)}` });
+  assert.equal(r401.status, 400);
+  assert.ok(!r401.corpo.erro.includes(CHAVE_GPT));
+});
+
+test('outras IAs na web: a conversa vai só texto, no formato de cada uma, com a chave no cabeçalho; os erros são textos fixos', async () => {
+  const pedidos = [];
+  let resposta = () => sse([{ choices: [{ delta: { content: 'Olá, ' } }] }, { choices: [{ delta: { content: 'tudo bem?' }, finish_reason: 'stop' }] }, '[DONE]']);
+  const fetchFn = async (u, o = {}) => { pedidos.push({ url: String(u), o, corpo: o.body ? JSON.parse(o.body) : null }); return resposta(String(u)); };
+  const dados = new Map([['ias-web', { iaChaves: { gpt: CHAVE_GPT, claude: CHAVE_CLAUDE }, iaModelos: { gpt: 'gpt-5.2' }, provider: 'gpt' }]]);
+  const { S } = ambiente({ caminho: '/chat', dados, fetchFn });
+  const base = [
+    { role: 'model', parts: [{ text: 'mensagem solta do modelo' }] },
+    { role: 'user', parts: [{ text: 'oi' }, { inlineData: { mimeType: 'image/png', data: 'AAAA' } }] },
+    { role: 'user', parts: [{ text: 'tudo?' }] },
+    { role: 'model', parts: [{ text: 'pensando', thought: true }, { text: 'Tudo!' }, { functionCall: { name: 'criar_imagem', args: {} } }] },
+    { role: 'user', parts: [{ text: 'e você?' }] },
+  ];
+  assert.deepEqual(JSON.parse(JSON.stringify(S.mensagensDe(base))), [{ role: 'user', content: 'oi\n\ntudo?' }, { role: 'assistant', content: 'Tudo!' }, { role: 'user', content: 'e você?' }]);
+  const pedacos = [];
+  const outra = await S.outraIa();
+  const r = await S.gerarComOutraIa({ outra, base, sistema: 'Seja breve.', aoTexto: (p) => pedacos.push(p) });
+  assert.deepEqual([...pedacos], ['Olá, ', 'tudo bem?']);
+  assert.equal(r.texto, 'Olá, tudo bem?');
+  assert.equal(r.modelo, 'GPT · gpt-5.2');
+  const p = pedidos[pedidos.length - 1];
+  assert.equal(p.url, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(new Headers(p.o.headers).get('authorization'), `Bearer ${CHAVE_GPT}`);
+  assert.ok(!p.url.includes(CHAVE_GPT));
+  assert.equal(p.o.credentials, 'omit');
+  assert.equal(p.corpo.max_completion_tokens, 32000, 'o campo de tamanho de cada empresa');
+  assert.deepEqual(p.corpo.messages[0], { role: 'system', content: 'Seja breve.' });
+  // o Claude: o formato da Anthropic, com o cabeçalho que libera o navegador
+  dados.set('ias-web', { ...dados.get('ias-web'), provider: 'claude' });
+  resposta = () => sse([{ type: 'message_start' }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Oi!' } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' } }]);
+  const rc = await S.gerarComOutraIa({ outra: await S.outraIa(), base, sistema: 'Seja breve.', aoTexto: () => {} });
+  assert.equal(rc.texto, 'Oi!');
+  const pc = pedidos[pedidos.length - 1];
+  assert.equal(pc.url, 'https://api.anthropic.com/v1/messages');
+  const h = new Headers(pc.o.headers);
+  assert.equal(h.get('x-api-key'), CHAVE_CLAUDE);
+  assert.equal(h.get('anthropic-version'), require('../src/providers/anthropic').VERSAO_API);
+  assert.equal(h.get('anthropic-dangerous-direct-browser-access'), 'true');
+  assert.equal(pc.corpo.system, 'Seja breve.');
+  assert.equal(pc.corpo.messages[0].role, 'user');
+  // a empresa que não deixa o navegador falar com ela (CORS) e a chave recusada: textos fixos
+  resposta = () => { throw new TypeError('Failed to fetch'); };
+  const rr = await S.gerarComOutraIa({ outra: await S.outraIa(), base, aoTexto: () => {} });
+  assert.match(rr.erro, /^Claude: o navegador não conseguiu falar com api\.anthropic\.com/);
+  resposta = () => new Response(`{"error":"${CHAVE_CLAUDE}"}`, { status: 401 });
+  const r401 = await S.gerarComOutraIa({ outra: await S.outraIa(), base, aoTexto: () => {} });
+  assert.match(r401.erro, /^Claude: a chave foi recusada \(401\)/);
+  assert.ok(!r401.erro.includes(CHAVE_CLAUDE));
+});
+
+test('o editor de vídeo e áudio: "Legendar com IA" manda só o som do trecho (WAV) e devolve as legendas conferidas', async () => {
+  const pedidos = [];
+  const { pedir } = ambiente({ caminho: '/editor', perguntar: async (p, _s, o) => { pedidos.push({ p, o }); return { texto: JSON.stringify({ legendas: [{ inicio: 0.2, fim: 2.5, texto: 'Bom dia a todos' }, { inicio: 3, fim: 99, texto: 'Até logo' }] }) }; } });
+  const E = require('../src/site/publico/editor-nucleo');
+  const som = Buffer.from(E.wav([new Float32Array(16000 * 4)], 16000)).toString('base64');
+  const r = await pedir('/api/editor/legendar', { audio: som, tipo: 'audio/wav', segundos: 4, idioma: 'pt-BR' });
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  assert.deepEqual(r.corpo.legendas, [{ inicio: 0.2, fim: 2.5, texto: 'Bom dia a todos' }, { inicio: 3, fim: 4, texto: 'Até logo' }]);
+  assert.match(r.corpo.srt, /^1\n00:00:00,200 --> 00:00:02,500\nBom dia a todos\n/);
+  assert.equal(pedidos.length, 1);
+  assert.equal(pedidos[0].o.emJson, true);
+  assert.equal(pedidos[0].o.anexos[0].mimeType, 'audio/wav');
+  assert.equal(pedidos[0].o.anexos[0].data, som);
+  assert.match(pedidos[0].o.sistema, /Não invente fala/);
+  assert.match(pedidos[0].p, /pt-BR/);
+  // o que não serve não vai para a IA
+  for (const ruim of [{ audio: 'não é base64!', tipo: 'audio/wav', segundos: 4 }, { audio: som, tipo: 'audio/mp3', segundos: 4 }, { audio: som, tipo: 'audio/wav', segundos: 7 * 60 }]) {
+    assert.equal((await pedir('/api/editor/legendar', ruim)).status, 400, JSON.stringify(ruim).slice(0, 60));
+  }
+  assert.equal(pedidos.length, 1);
+});
+
+test('Aparelho: pareia com a ponte de verdade (src/ponte.js); o código fica no cofre e não volta; cada ação espera o "sim" de lá', async (t) => {
+  const { criarPonte } = require('../src/ponte');
+  let sim = true;
+  const rodadas = [];
+  const ponte = criarPonte({ origem: 'https://gemini.example', perguntar: async () => sim, executar: async (n, a) => { rodadas.push([n, a]); return `ok ${n}`; }, mascarar: (x) => x });
+  const { porta, codigo } = await ponte.iniciar(0);
+  t.after(() => ponte.fechar());
+  // o navegador manda a origem do site sozinho; aqui, o fetch do Node com a mesma origem
+  const fetchFn = (u, o) => { assert.match(String(u), /^http:\/\/127\.0\.0\.1:\d+\/ponte\//); return fetch(u, { ...o, headers: { ...o.headers, origin: 'https://gemini.example' } }); };
+  const { pedir, dados, S } = ambiente({ caminho: '/aparelho', fetchFn });
+  assert.deepEqual([...S.FERRAMENTAS_DA_PONTE], [...require('../src/ponte').FERRAMENTAS], 'a mesma lista do aparelho');
+  assert.deepEqual((await pedir('/api/aparelho/estado')).corpo.pareado, false);
+  assert.match((await pedir('/api/aparelho/estado')).corpo.ligar, /^gemini-code ponte --origem https:\/\/gemini\.example$/);
+  assert.equal((await pedir('/api/aparelho/acao', { acao: 'listar', args: {} })).status, 409, 'sem parear: nada');
+  assert.equal((await pedir('/api/aparelho/parear', { porta: 0, codigo })).status, 400);
+  assert.equal((await pedir('/api/aparelho/parear', { porta, codigo: 'curto' })).status, 400);
+  assert.equal((await pedir('/api/aparelho/parear', { porta, codigo: 'z'.repeat(43) })).status, 401, 'código errado não pareia');
+  assert.equal(dados.has('aparelho'), false);
+  const p = await pedir('/api/aparelho/parear', { porta, codigo: ` ${codigo} ` });
+  assert.equal(p.status, 200);
+  assert.equal(JSON.stringify(p.corpo).includes(codigo), false, 'o código não volta para a página');
+  assert.deepEqual(dados.get('aparelho').porta, porta);
+  const e = await pedir('/api/aparelho/estado');
+  assert.equal(e.corpo.ligado, true);
+  assert.equal(JSON.stringify(e.corpo).includes(codigo), false);
+  const r = await pedir('/api/aparelho/acao', { acao: 'ler', args: { path: 'notas.txt' } });
+  assert.deepEqual([r.status, r.corpo.resultado], [200, 'ok read_file']);
+  sim = false;
+  const n = await pedir('/api/aparelho/acao', { acao: 'shell', args: { command: 'ls' } });
+  assert.deepEqual([n.status, n.corpo.recusado], [403, true]);
+  assert.deepEqual(rodadas, [['read_file', { path: 'notas.txt' }]], 'recusado no aparelho: nada rodou');
+  assert.equal((await pedir('/api/aparelho/acao', { acao: 'apagar_tudo', args: {} })).status, 400);
+  // a IA do chat: as ferramentas do aparelho (a lista que ele manda, só as da ponte) e cada chamada com o "sim" de lá
+  sim = true;
+  const decl = await S.ferramentasDoAparelho();
+  assert.deepEqual(decl.map((d) => d.name).sort(), [...S.FERRAMENTAS_DA_PONTE].sort(), 'as declarações do próprio gemini-code');
+  assert.deepEqual(JSON.parse(JSON.stringify(await S.rodarNoAparelho('edit_file', { path: 'a.js', old_string: 'a', new_string: 'b' }))), { resultado: 'ok edit_file' });
+  assert.deepEqual(rodadas.at(-1), ['edit_file', { path: 'a.js', old_string: 'a', new_string: 'b' }]);
+  assert.match((await S.rodarNoAparelho('memory_save', {})).erro, /não passa pela ponte/);
+  sim = false;
+  assert.deepEqual(Object.keys(await S.rodarNoAparelho('run_shell', { command: 'ls' })).sort(), ['erro', 'recusado']);
+  assert.equal((await pedir('/api/aparelho/acao', { acao: 'escrever', args: { path: 'a', content: 'x'.repeat(120 * 1024) } })).status, 413);
+  // a ponte desligada: diz como ligar
+  await ponte.fechar();
+  const d = await pedir('/api/aparelho/acao', { acao: 'listar', args: {} });
+  assert.equal(d.status, 502);
+  assert.match(d.corpo.erro, /gemini-code ponte --origem https:\/\/gemini\.example/);
+  assert.equal((await pedir('/api/aparelho/esquecer')).corpo.pareado, false);
+  assert.equal(dados.has('aparelho'), false);
+});

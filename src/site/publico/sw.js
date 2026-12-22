@@ -3,7 +3,7 @@
  * página mostra como ligar (abrir o Termux e rodar o comando). A API nunca passa por aqui (só GET das nossas páginas):
  * nada de conversa, chave ou design fica guardado no cache. Rede primeiro: a versão nova do gemini-code vale na hora. */
 'use strict';
-const CACHE = 'gemini-code-0.104.0';
+const CACHE = 'gemini-code-0.105.0';
 // v0.61.0: o xadrez abre e joga contra a máquina mesmo com o gemini-code desligado (o motor roda no navegador)
 // v0.66.0: o modo treino também — o cronômetro e o apito funcionam no campo com o gemini-code desligado
 // v0.67.0: e o estúdio de música (compor, tocar, copiar instrumento e ver um áudio rodam no navegador)
@@ -18,7 +18,7 @@ const ARQUIVOS = ['/chat', '/chat.js', '/chat.css', '/', '/app.js', '/app.css', 
   '/design.css', '/design-nucleo.js', '/xadrez', '/xadrez.js', '/xadrez.css', '/xadrez-motor.js', '/biblia', '/biblia.js', '/biblia.css',
   '/automacoes', '/automacoes.js', '/automacoes.css', '/plugins', '/plugins.js', '/plugins.css',
   '/treino', '/treino.js', '/treino.css', '/treino-nucleo.js', '/musica', '/musica.js', '/musica.css', '/musica-nucleo.js',
-  '/descricao-nucleo.js', '/efeitos-nucleo.js', '/estudo', '/estudo.js', '/estudo.css', '/estudo-nucleo.js',
+  '/descricao-nucleo.js', '/efeitos-nucleo.js', '/estudo', '/estudo.js', '/estudo.css', '/estudo-nucleo.js', '/modos-nucleo.js', '/aovivo', '/aovivo.js', '/aovivo.css', '/aovivo-nucleo.js', '/editor', '/editor.js', '/editor.css', '/editor-nucleo.js', '/aparelho', '/aparelho.js',
   '/bichinho', '/bichinho.js', '/bichinho.css', '/bichinho-nucleo.js', '/tuim.css',
   '/dia', '/dia.js', '/dia.css', '/chaves', '/chaves.js', '/chaves.css',
   '/cameras', '/cameras.js', '/cameras.css',

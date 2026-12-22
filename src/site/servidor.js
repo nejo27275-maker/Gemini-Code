@@ -121,6 +121,19 @@ const ARQUIVOS = Object.freeze({
   '/estudo.js': ['estudo.js', JS],
   '/estudo.css': ['estudo.css', CSS],
   '/estudo-nucleo.js': ['estudo-nucleo.js', JS],
+  // v0.105.0: os modos do chat (medicina, cyber) e a triagem de emergência por regras fixas
+  '/modos-nucleo.js': ['modos-nucleo.js', JS],
+  // v0.105.0: a voz ao vivo (roda na versão web; aqui a página explica isso)
+  '/aovivo': ['aovivo.html', HTML],
+  '/aovivo.js': ['aovivo.js', JS],
+  '/aovivo.css': ['aovivo.css', CSS],
+  '/aovivo-nucleo.js': ['aovivo-nucleo.js', JS],
+  '/editor': ['editor.html', HTML], // v0.105.0: o editor de vídeo e áudio (é da versão web: no celular, a página diz isso)
+  '/editor.js': ['editor.js', JS],
+  '/editor.css': ['editor.css', CSS],
+  '/editor-nucleo.js': ['editor-nucleo.js', JS],
+  '/aparelho': ['aparelho.html', HTML], // v0.105.0: a ponte com o aparelho (é da versão web: no celular, a página diz isso)
+  '/aparelho.js': ['aparelho.js', JS],
   // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
   '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
   // v0.99.0: o bichinho companheiro (o núcleo é o mesmo arquivo que o servidor usa para conferir o contexto)
@@ -193,7 +206,7 @@ const { MARCA_XADREZ, MAX_LANCES_XADREZ, MARCA_TREINO, MARCA_MUSICA, MARCA_ESTUD
 const MARCA_AUTOMACAO = '\n\n[automação aberta na página:';
 // v0.75.0: a nota para a IA quando a pessoa guardou no cofre uma chave que tinha colado (só os nomes; nunca aparece)
 const MARCA_COFRE = '\n\n[cofre de segredos:';
-const MAX_TEXTO = 16000; // v0.49.0: cabe colar um trecho de código no chat (16 mil caracteres ainda cabem no corpo de 64 KB)
+const MAX_TEXTO = 100000; // v0.49.0: cabe colar um trecho de código no chat; v0.105.0: 100 mil (o corpo da conversa já aceita 6 MB), nada colado é cortado
 const PRAZO_PERGUNTA_MS = 120000;
 // v0.76.0: a IA pede uma chave (pedir_segredo): a pessoa pode precisar ir buscar a chave (no MongoDB Atlas, no painel
 // da API), então o prazo é maior que o de uma confirmação
@@ -760,6 +773,8 @@ function criarServidorSite({
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js) e se ele começa ligado (config melhorarPedido)
   melhorarPedido = (texto, o) => require('../melhorarPedido').melhorar(texto, o),
   melhorarPadrao = () => { try { return require('../melhorarPedido').ligado(require('../config').loadConfig()); } catch { return true; } },
+  // v0.105.0: o "Corrigir a escrita" da caixa do chat (src/melhorarPedido.js corrigir). Trocável nos testes.
+  corrigirEscrita = (texto, o) => require('../melhorarPedido').corrigir(texto, o),
   sugestoes = null,
   aliados = null,
   ouvirNoAparelho = ouvirPadrao(),
@@ -1179,6 +1194,7 @@ function criarServidorSite({
     if (caminho.startsWith('/api/plugins/')) return rotaPlugins(res, caminho.slice('/api/plugins/'.length), corpo);
     if (caminho.startsWith('/api/google/')) return rotaGoogle(res, caminho.slice('/api/google/'.length), corpo);
     if (caminho === '/api/tempo') return rotaTempo(res, corpo);
+    if (caminho === '/api/corrigir') return rotaCorrigir(res, corpo);
     if (caminho.startsWith('/api/cameras/')) return rotaCameras(res, caminho.slice('/api/cameras/'.length), corpo);
     if (caminho.startsWith('/api/voz/')) return rotaVoz(res, caminho.slice('/api/voz/'.length), corpo);
     return json(res, 404, { erro: 'não encontrado' });
@@ -1490,7 +1506,6 @@ function criarServidorSite({
       entrando: Boolean(entrandoGoogle), ...(ultimoEntrarGoogle ? { ultimo: ultimoEntrarGoogle } : {}),
     };
   }
-  const isoOuNada = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : null);
   // v0.70.0: o dia lido há pouco (abrir e voltar para a página não pede tudo de novo ao Google); "Atualizar" força
   let diaGuardado = null; // { em, chave, dados }
   const DIA_VALE_MS = 60 * 1000;
@@ -1504,14 +1519,7 @@ function criarServidorSite({
     const avisos = listarAvisos();
     return avisos.length ? { avisos, servico: await servicoLigado() } : { avisos };
   }
-  /** Um compromisso para a página (o mesmo formato no dia e na busca). */
-  const eventoParaPagina = (S, agora) => (x) => ({
-    titulo: x.titulo, inicio: isoOuNada(x.inicio), fim: isoOuNada(x.fim), diaTodo: x.diaTodo, local: x.local, agenda: x.agenda,
-    quando: S.quandoDoEvento(x), passou: S.passou(x, agora), ...(x.link ? { link: x.link } : {}),
-  });
-  const LEGIVEIS = new Set(['documento', 'planilha', 'apresentação', 'texto']);
-  const arquivoParaPagina = (a) => ({ id: a.id, nome: a.nome, tipo: a.tipo, modificado: isoOuNada(a.modificado), legivel: LEGIVEIS.has(a.tipo), ...(a.link ? { link: a.link } : {}) });
-  const emailParaPagina = (S) => (m) => ({ id: m.id, de: m.de, assunto: m.assunto, trecho: m.trecho, data: isoOuNada(m.data), naoLido: Boolean(m.naoLido), link: S.linkDoEmail(m.id) });
+  const MD = () => require('../google/meuDia'); // v0.105.0: o mesmo Meu dia do aparelho e da versão web
   /** Conectado e com o serviço? (senão, o motivo para a página) */
   function contaCom(servico) {
     const conta = contaGoogle();
@@ -1529,10 +1537,7 @@ function criarServidorSite({
 
       if (acao === 'evento') {
         // o link do Google Agenda preenchido: quem salva é a pessoa (nada é criado por aqui)
-        const txt = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
-        const minutos = Number.isInteger(corpo.minutos) ? corpo.minutos : undefined;
-        const { url, resumo } = S.linkNovoEvento({ titulo: txt(corpo.titulo, 300), inicio: txt(corpo.inicio, 60), fim: txt(corpo.fim, 60), minutos, local: txt(corpo.local, 300), detalhes: txt(corpo.detalhes, 2000) });
-        return json(res, 200, { url, resumo: semControlesInvisiveis(resumo) });
+        return json(res, 200, MD().linkDoEvento(corpo));
       }
 
       if (acao === 'dia') {
@@ -1544,46 +1549,7 @@ function criarServidorSite({
         if (corpo.forcar !== true && diaGuardado && diaGuardado.chave === chaveDoDia && Date.now() - diaGuardado.em < DIA_VALE_MS) {
           return json(res, 200, { ...diaGuardado.dados, guardado: true, ...(await avisosDoDia()) });
         }
-        const tem = (x) => e.servicos.includes(x);
-        const api = apiGoogle(conta);
-        const d0 = new Date(momento.getFullYear(), momento.getMonth(), momento.getDate());
-        const d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1);
-        const d2 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 2);
-        const out = { conectado: true, agora: momento.toISOString(), servicos: e.servicos, conta: semControlesInvisiveis(e.conta || ''), erros: {} };
-        const parte = async (nome, fn) => { try { await fn(); } catch (err) { out.erros[nome] = textoDeErro(err); } };
-        await Promise.all([
-          tem('agenda') && parte('agenda', async () => {
-            const r = await S.eventos(api, { intervalo: { ini: d0, fim: d2, rotulo: 'hoje e amanhã' }, max: S.MAX_EVENTOS, agora: momento });
-            const doDia = (a, b) => r.eventos.filter((x) => x.inicio < b && (Number.isNaN(x.fim.getTime()) ? x.inicio >= a : x.fim > a));
-            const paraPagina = eventoParaPagina(S, momento);
-            out.hoje = doDia(d0, d1).map(paraPagina);
-            out.amanha = doDia(d1, d2).map(paraPagina);
-            if (r.falhas.length) out.erros.agendas = `não consegui ler: ${r.falhas.join(', ')}`;
-          }),
-          tem('tarefas') && parte('tarefas', async () => {
-            const itens = [];
-            for (const l of await S.tarefas(api)) for (const t of l.itens) itens.push({ titulo: t.titulo, notas: t.notas, prazo: t.prazo, lista: l.lista, situacao: S.situacaoDaTarefa(t, momento) });
-            itens.sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999'));
-            out.tarefas = itens.slice(0, 50);
-          }),
-          tem('gmail') && parte('emails', async () => {
-            // v0.70.0: a Principal primeiro (sem promoções e redes sociais); sem nada nela (ou sem as categorias do
-            // Gmail), a caixa de entrada toda
-            const [contagem, principal] = await Promise.all([S.naoLidos(api), S.buscarEmails(api, { busca: 'in:inbox category:primary', naoLidos: true, max: 10 })]);
-            let busca = principal;
-            let onde = 'principal';
-            if (!principal.emails.length && contagem.naoLidos > 0) { busca = await S.buscarEmails(api, { busca: 'in:inbox', naoLidos: true, max: 10 }); onde = 'entrada'; }
-            out.emails = {
-              naoLidos: contagem.naoLidos, total: contagem.total, onde,
-              lista: busca.emails.map(emailParaPagina(S)),
-            };
-          }),
-          // v0.71.0: os arquivos do Drive mexidos por último (só se a pessoa conectou o Drive)
-          tem('drive') && parte('drive', async () => {
-            const lista = await S.arquivos(api, { max: 5 });
-            out.drive = lista.map(arquivoParaPagina);
-          }),
-        ]);
+        const out = await MD().lerDia({ api: apiGoogle(conta), servicos: e.servicos, conta: e.conta || '', agora: momento, textoDeErro });
         diaGuardado = Object.keys(out.erros).length ? null : { em: Date.now(), chave: chaveDoDia, dados: out };
         return json(res, 200, { ...out, ...(await avisosDoDia()) });
       }
@@ -1591,29 +1557,14 @@ function criarServidorSite({
       // v0.72.0: procurar no Google pela página, sem IA — os e-mails (a busca do Gmail), os arquivos do Drive e os
       // compromissos (de 30 dias atrás a 11 meses à frente), cada parte com o seu erro
       if (acao === 'procurar') {
-        const termo = typeof corpo.termo === 'string' ? semControlesC0(semControlesInvisiveis(corpo.termo)).replace(/\s+/g, ' ').trim() : '';
-        if (termo.length < 2 || termo.length > 120) return json(res, 400, { erro: 'escreva o que procurar (de 2 a 120 letras)' });
+        const termo = MD().termoDaBusca(corpo.termo);
+        if (!termo) return json(res, 400, { erro: 'escreva o que procurar (de 2 a 120 letras)' });
         const c = contaCom(null);
         if (c.erro) return json(res, 409, { erro: c.erro });
         if (procurandoGoogle) return json(res, 409, { erro: 'espere a busca anterior terminar' });
         procurandoGoogle = true;
         try {
-          const tem = (x) => c.e.servicos.includes(x);
-          const api = apiGoogle(c.conta);
-          const momento = agora();
-          const out = { termo, servicos: c.e.servicos, erros: {} };
-          const parte = async (nome, fn) => { try { await fn(); } catch (err) { out.erros[nome] = textoDeErro(err); } };
-          await Promise.all([
-            tem('gmail') && parte('emails', async () => { out.emails = (await S.buscarEmails(api, { busca: termo, max: 10 })).emails.map(emailParaPagina(S)); }),
-            tem('drive') && parte('arquivos', async () => { out.arquivos = (await S.arquivos(api, { busca: termo, max: 10 })).map(arquivoParaPagina); }),
-            tem('agenda') && parte('compromissos', async () => {
-              const ini = new Date(momento.getFullYear(), momento.getMonth(), momento.getDate() - 30);
-              const fim = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + 365);
-              const r = await S.eventos(api, { intervalo: { ini, fim, rotulo: 'de 30 dias atrás a 11 meses à frente' }, busca: termo, max: 10, agora: momento });
-              out.compromissos = r.eventos.map(eventoParaPagina(S, momento));
-              if (r.falhas.length) out.erros.agendas = `não consegui ler: ${r.falhas.join(', ')}`;
-            }),
-          ]);
+          const out = await MD().procurar({ api: apiGoogle(c.conta), servicos: c.e.servicos, termo, agora: agora(), textoDeErro });
           return json(res, 200, out);
         } finally { procurandoGoogle = false; }
       }
@@ -1625,15 +1576,7 @@ function criarServidorSite({
         const c = contaCom(acao === 'email' ? 'gmail' : 'drive');
         if (c.erro) return json(res, 409, { erro: c.erro });
         const api = apiGoogle(c.conta);
-        if (acao === 'email') {
-          const m = await S.lerEmail(api, corpo.id);
-          return json(res, 200, {
-            id: m.id, de: m.de, para: m.para, assunto: m.assunto, data: isoOuNada(m.data), texto: m.texto, naoLido: Boolean(m.naoLido),
-            anexos: m.anexos.map((a) => ({ nome: a.nome, tamanho: a.tamanho })), link: S.linkDoEmail(m.id),
-          });
-        }
-        const a = await S.lerArquivo(api, corpo.id);
-        return json(res, 200, { ...arquivoParaPagina(a), texto: a.texto || '', cortado: Boolean(a.cortado), ...(a.motivo ? { motivo: a.motivo } : {}) });
+        return json(res, 200, acao === 'email' ? await MD().lerEmail(api, corpo.id) : await MD().lerArquivo(api, corpo.id));
       }
 
       // v0.72.0: avisar antes de um compromisso (a própria pessoa marca na página): { titulo, inicio, local, antes } cria;
@@ -1698,6 +1641,29 @@ function criarServidorSite({
   // ---------------------------------------------------------------------------
   let tempoCache = null;
   const servicoTempo = () => tempo || tempoCache || (tempoCache = require('../tempo').criarTempo());
+  // v0.105.0: "Corrigir a escrita": o texto da caixa volta corrigido (nada vai para a conversa nem para o histórico).
+  // Uma correção por vez; a página fechada antes do fim cancela o pedido ao Gemini.
+  let corrigindo = false;
+  async function rotaCorrigir(res, corpo) {
+    const texto = textoDoCorpo(corpo.texto);
+    if (!texto.trim()) return json(res, 400, { erro: 'escreva alguma coisa para corrigir' });
+    if (texto.length > MAX_TEXTO) return json(res, 400, { erro: `texto longo demais (máx. ${MAX_TEXTO})` });
+    if (corrigindo) return json(res, 409, { erro: 'já estou corrigindo um texto' });
+    corrigindo = true;
+    const ctrl = new AbortController();
+    const fechou = () => { if (!res.writableEnded) ctrl.abort(); };
+    res.on('close', fechou);
+    try {
+      let r;
+      try { r = await corrigirEscrita(texto, { signal: ctrl.signal }); } catch { r = null; }
+      if (!r || typeof r.texto !== 'string') return json(res, 200, { texto, mudou: false, motivo: 'não deu para corrigir agora' });
+      return json(res, 200, { texto: r.mudou ? require('../ui/textoSeguro').semControlesInvisiveis(r.texto).slice(0, MAX_TEXTO) : texto, mudou: Boolean(r.mudou), ...(r.motivo ? { motivo: String(r.motivo).slice(0, 200) } : {}) });
+    } finally {
+      corrigindo = false;
+      res.off('close', fechou);
+    }
+  }
+
   async function rotaTempo(res, corpo) {
     // sem cidade: a lista das capitais (para a página montar a escolha)
     if (corpo.cidade === undefined) return json(res, 200, { cidades: servicoTempo().cidades() });
@@ -2552,6 +2518,12 @@ function criarServidorSite({
     if (corpo.bichinho !== undefined && corpo.bichinho !== null) {
       try { bichinhoCtx = contextoDoBichinho(corpo.bichinho); } catch (e) { return json(res, 400, { erro: `bichinho inválido: ${semControlesInvisiveis(String(e.message)).slice(0, 200)}` }); }
     }
+    // v0.105.0: o modo do chat (medicina, cyber): uma instrução a mais no prompt do sistema desta pergunta
+    let modoCtx = '';
+    if (corpo.modo !== undefined && corpo.modo !== null && corpo.modo !== '') {
+      modoCtx = require('./publico/modos-nucleo').modoValido(corpo.modo);
+      if (!modoCtx) return json(res, 400, { erro: 'modo desconhecido' });
+    }
     // v0.61.0: pedido feito pela página de xadrez — a partida (refeita pelo motor) e a posição que a pessoa vê
     let xadrez = null;
     if (corpo.xadrez !== undefined && corpo.xadrez !== null) {
@@ -2724,6 +2696,12 @@ function criarServidorSite({
     // v0.75.0: o que foi para o cofre (a página troca a chave pelo nome na fala da pessoa)
     if (guardadosNoCofre.length) enviar({ tipo: 'segredos', guardados: guardadosNoCofre, texto: escrito });
     enviar({ tipo: 'estado', estado: 'pensando' });
+    // v0.105.0: no modo medicina, os sinais de alerta aparecem antes da resposta (regras fixas, sem depender da IA)
+    if (modoCtx === 'medicina') {
+      const Mo = require('./publico/modos-nucleo');
+      const alerta = Mo.textoDoAlerta(Mo.sinaisDeAlerta(escrito));
+      if (alerta) enviar({ tipo: 'alerta', texto: alerta });
+    }
     // v0.73.0: o que aparece sai sem palavrão; o fim de uma palavra que pode continuar espera o próximo pedaço (e sai
     // antes de uma ferramenta e no fim)
     const seguranca = require('../seguranca');
@@ -2768,7 +2746,7 @@ function criarServidorSite({
         imagens,
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
-        ...(estudoCtx || bichinhoCtx || figurinhas ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS].filter(Boolean).join('\n\n') } : {}),
+        ...(estudoCtx || bichinhoCtx || figurinhas || modoCtx ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS, modoCtx && require('./publico/modos-nucleo').instrucao(modoCtx)].filter(Boolean).join('\n\n') } : {}),
       });
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;

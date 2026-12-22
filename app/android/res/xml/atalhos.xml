@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Os atalhos do ícone "Gemini Code" (v0.105.0; segurar o ícone): as conversas, o modo voz e os modos do chat. Cada um
+     abre uma atividade deste app com o comando fixo dela (nada de fora entra no comando). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="conversas" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/atalho_conversas" android:shortcutLongLabel="@string/w_conversas_desc">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.geminicode.app" android:targetClass="br.geminicode.app.AbrirConversas" />
+    </shortcut>
+    <shortcut android:shortcutId="voz" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/w_voz" android:shortcutLongLabel="@string/w_voz_desc">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.geminicode.app" android:targetClass="br.geminicode.app.AbrirVoz" />
+    </shortcut>
+    <shortcut android:shortcutId="medicina" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/atalho_medicina" android:shortcutLongLabel="@string/atalho_medicina_desc">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.geminicode.app" android:targetClass="br.geminicode.app.AbrirMedicina" />
+    </shortcut>
+    <shortcut android:shortcutId="cyber" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/atalho_cyber" android:shortcutLongLabel="@string/atalho_cyber_desc">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.geminicode.app" android:targetClass="br.geminicode.app.AbrirCyber" />
+    </shortcut>
+</shortcuts>

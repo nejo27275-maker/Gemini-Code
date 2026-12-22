@@ -71,10 +71,16 @@ test('na web: o que tem link aponta para uma página da versão web; o que só r
     }
     if (aba) assert.match(web[nome], new RegExp(`(aria-controls="painel-${aba}"|data-aba="${aba}"|data-ferramenta="${aba}")`), `${f.nome}: sem a aba ${aba} na web`);
   }
-  assert.ok(semLink >= 5, 'Meu dia, automações, câmeras, plugins, 3D...');
+  // v0.105.0: Meu dia, Automações, Plugins, Chaves e o editor rodam na web; o resto vai pelo aparelho (a ponte) e só
+  // a cópia da própria voz fica no app (ela grava a autorização na hora)
+  const semAcao = alvos('web').filter((a) => !a.f.endereco).map((a) => a.f.nome);
+  assert.equal(semLink, semAcao.length);
+  assert.deepEqual(semAcao, ['Minha voz']);
   const nomesWeb = alvos('web').map((a) => a.f.nome);
-  assert.ok(nomesWeb.includes('Chave e senha'));
-  assert.ok(!nomesWeb.includes('Chaves'), 'a página Chaves do app não existe na web');
+  for (const n of ['Chave e senha', 'Chaves', 'Meu dia', 'Automações', 'Plugins', 'Aparelho', 'Editor de vídeo e áudio']) assert.ok(nomesWeb.includes(n), n);
+  const pelaPonte = alvos('web').filter((a) => a.f.ponte);
+  assert.ok(pelaPonte.length >= 6 && pelaPonte.every((a) => a.f.ponte === F.PELA_PONTE && a.f.endereco), 'o que vai pelo aparelho diz como ligar');
+  assert.ok(!alvos('app').some((a) => a.f.ponte), 'no app tudo roda direto');
   assert.ok(!alvos('app').map((a) => a.f.nome).includes('Chave e senha'));
   assert.ok(web['funcoes.html'] && web['funcoes-nucleo.js'] && web['funcoes.js'], 'a página vai para a versão web');
 });

@@ -68,8 +68,11 @@ window.fetch = async (url, init = {}) => {
       { name: 'models/gemini-nano-banana-3', supportedGenerationMethods: ['generateContent', 'countTokens'], outputTokenLimit: 32768 },
       { name: 'models/gemini-nano-banana-2.1', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 32768 },
       { name: 'models/gemini-3.1-flash-image', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 32768 },
+      { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] }, // v0.105.0: a voz ao vivo
     ] });
   }
+  // v0.105.0: o token de uso único da voz ao vivo
+  if (u.endsWith('/v1beta/auth_tokens')) return json(200, { name: 'auth_tokens/token-de-teste-123' });
   // v0.96.0: a foto (generateContent num modelo de imagem), da fila __imagens; vazia, o rascunho do pensamento, um texto e
   // a imagem final
   if (u.includes(':generateContent') && /banana|-image/.test(u)) {
@@ -113,7 +116,7 @@ window.fetch = async (url, init = {}) => {
     // um pedaço é um texto ou, v0.96.0, { partes } (uma chamada de ferramenta, como o Gemini manda: inteira, num pedaço)
     if (i < r.sse.length) { const x = r.sse[i++]; c.enqueue(ev({ candidates: [{ content: { parts: typeof x === 'string' ? [{ text: x }] : x.partes } }] })); return; }
     if (r.cortar) { c.error(new TypeError('network error')); return; }
-    c.enqueue(ev({ candidates: [{ content: { parts: [] }, finishReason: r.fim || 'STOP' }] })); c.close();
+    c.enqueue(ev({ candidates: [{ content: { parts: [] }, finishReason: r.fim || 'STOP', ...(r.ground ? { groundingMetadata: r.ground } : {}) }] })); c.close();
   } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
 };
 window.__falas = []; if (window.speechSynthesis) { speechSynthesis.speak = (u) => { __falas.push(u.text); }; speechSynthesis.cancel = () => {}; }
@@ -204,7 +207,10 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.equal(await js(nav, 'document.title'), 'Gemini Code — chat');
   // o que é só do celular não aparece; o que é só da web, sim
   const some = (id) => `getComputedStyle(document.getElementById(${JSON.stringify(id)})).display === 'none' || document.getElementById(${JSON.stringify(id)}).hidden`;
-  for (const id of ['btn-dia', 'btn-chaves', 'btn-automacoes', 'link-plugins']) assert.ok(await js(nav, some(id)), `${id} é só do celular`);
+  assert.ok(await js(nav, "[...document.querySelectorAll('[data-so-celular]')].every((el) => !el.offsetParent)"), 'o que é só do celular não aparece');
+  // v0.105.0: o Meu dia, as chaves, as automações, os plugins, o editor e o aparelho rodam na versão web
+  for (const id of ['btn-dia', 'btn-chaves', 'btn-automacoes', 'link-plugins', 'btn-editor', 'btn-aparelho']) assert.ok(!(await js(nav, some(id))), `${id} aparece na versão web`);
+  assert.deepEqual(await js(nav, "['btn-dia', 'btn-chaves', 'btn-automacoes', 'link-plugins', 'btn-editor', 'btn-aparelho'].map((id) => document.getElementById(id).getAttribute('href'))"), ['/dia', '/chaves', '/automacoes', '/plugins', '/editor', '/aparelho']);
   // v0.99.0: o modo voz (o /voz da versão web) e o modo até terminar também rodam aqui;
   // v0.101.0: a Bíblia (o arquivo que a pessoa escolhe) e o clipe das fotos também (v0.102.0: e dos áudios e vídeos)
   for (const id of ['btn-criar-site', 'btn-chave-web', 'btn-ajustes-web', 'btn-modo-voz', 'btn-ate', 'btn-biblia', 'btn-anexar']) assert.ok(!(await js(nav, some(id))), `${id} aparece na versão web`);
@@ -238,6 +244,62 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.deepEqual(ps[0].corpo.safetySettings, Seg.configDeSeguranca('padrao'));
   assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(Seg.REGRAS), 'as regras de conduta vão junto');
   assert.equal(ps[0].corpo.generationConfig, undefined, 'no normal, o modelo decide quanto pensa');
+  // v0.105.0: o tempo medido embaixo da resposta, e a conexão com o Gemini aberta enquanto a pessoa escrevia
+  assert.match(await js(nav, '[...document.querySelectorAll(".msg-agente .tempo-msg")].at(-1).textContent'), /^1ª palavra em \d+,\d s · pronta em \d+,\d s$/);
+  await js(nav, "document.getElementById('texto').dispatchEvent(new Event('input', { bubbles: true }))");
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("link[rel=preconnect][data-preconexao]")].map((l) => [l.href, l.crossOrigin])'), [['https://generativelanguage.googleapis.com/', 'anonymous']]);
+  // v0.105.0: a regra da escrita vai junto; "Corrigir a escrita" devolve o texto corrigido para a caixa (nada é enviado)
+  // e "Desfazer" traz o de antes
+  const MelEsc = require('../src/site/publico/melhorar-nucleo');
+  assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(MelEsc.ESCRITA), 'a regra da escrita vai junto');
+  const antesDaCorrecao = (await pedidos(nav)).length;
+  const falasAntes = (await respostas(nav)).length;
+  await js(nav, "window.__melhoras.push({ texto: 'Olá, tudo bem?' }); (() => { const t = document.getElementById('texto'); t.value = 'ola tudo bem'; t.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  assert.equal(await js(nav, 'document.getElementById("barra-escrita").hidden'), false, 'a barra aparece com texto na caixa');
+  assert.deepEqual(await js(nav, '[document.getElementById("texto").spellcheck, document.getElementById("texto").maxLength]'), [true, -1], 'o corretor do teclado ligado e nada cortado');
+  await clicar(nav, 'btn-corrigir');
+  await esperar(nav, 'document.getElementById("texto").value === "Olá, tudo bem?"');
+  const daCorrecao = (await pedidos(nav)).slice(antesDaCorrecao);
+  assert.equal(daCorrecao.length, 1, 'um pedido só, sem conversar');
+  assert.ok(daCorrecao[0].url.endsWith(':generateContent') && daCorrecao[0].chave === CHAVE && !daCorrecao[0].url.includes(CHAVE));
+  assert.equal(daCorrecao[0].corpo.systemInstruction.parts[0].text, MelEsc.INSTRUCAO_CORRIGIR);
+  assert.equal(daCorrecao[0].corpo.contents[0].parts[0].text, '⟦ola tudo bem⟧');
+  assert.equal(await js(nav, 'document.getElementById("btn-desfazer-correcao").hidden'), false);
+  await clicar(nav, 'btn-desfazer-correcao');
+  assert.equal(await js(nav, 'document.getElementById("texto").value'), 'ola tudo bem');
+  assert.equal((await respostas(nav)).length, falasAntes, 'nada foi enviado à conversa');
+  await js(nav, "(() => { const t = document.getElementById('texto'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  // v0.105.0: o modo medicina — a instrução dele vai junto e a triagem mostra o alerta antes da resposta (regras fixas)
+  const Modos = require('../src/site/publico/modos-nucleo');
+  const setModo = (v) => js(nav, `(() => { const s = document.getElementById('sel-modo'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await setModo('medicina');
+  const antesDoModo = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Ligue para o 192 agora.'] });
+  await enviar(nav, 'meu pai está com dor no peito');
+  assert.ok((await alertas(nav)).some((a) => /dor ou aperto no peito.*SAMU 192/.test(a)), 'o alerta aparece');
+  const doModo = (await streams(nav, antesDoModo)).at(-1);
+  assert.ok(doModo.corpo.systemInstruction.parts[0].text.endsWith(Modos.instrucao('medicina')), 'a instrução do modo vai no fim do sistema');
+  await setModo('');
+  // v0.105.0: a pesquisa no Google com fontes — liga sozinha num pedido de agora; sem ela na chave (429), responde sem
+  // pesquisar e avisa; com ela, as fontes aparecem embaixo da resposta (só https)
+  const GROUND = { webSearchQueries: ['cotação do dólar hoje'], groundingChunks: [
+    { web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', title: 'bcb.gov.br' } },
+    { web: { uri: 'javascript:alert(1)', title: 'ruim' } }] };
+  let antesDaPesquisa = (await pedidos(nav)).length;
+  await fila(nav, { status: 429, corpo: { error: { code: 429, message: 'Quota exceeded for metric: generativelanguage.googleapis.com/search_grounding_request, limit: 0' } } }, { sse: ['Não consigo ver a cotação de agora.'] });
+  await enviar(nav, 'qual a cotação do dólar hoje?');
+  let daPesquisa = await streams(nav, antesDaPesquisa);
+  assert.deepEqual(daPesquisa.map((p) => JSON.stringify(p.corpo.tools || null)), [JSON.stringify([{ googleSearch: {} }]), 'null'], 'a pesquisa foi, e o segundo pedido vai sem ela (e sem o criar_imagem)');
+  assert.ok((await alertas(nav)).some((a) => /pesquisa no Google não funcionou com a sua chave/.test(a)));
+  assert.equal((await respostas(nav)).at(-1), 'Não consigo ver a cotação de agora.');
+  antesDaPesquisa = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['O dólar está em R$ 5,10.'], ground: GROUND });
+  await enviar(nav, 'e a cotação do euro hoje?');
+  daPesquisa = await streams(nav, antesDaPesquisa);
+  assert.deepEqual(daPesquisa[0].corpo.tools, [{ googleSearch: {} }]);
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll(".msg-agente")].at(-1).querySelectorAll(".fontes ol a").length'), 1, 'só a fonte https');
+  assert.deepEqual(await js(nav, '(() => { const a = [...document.querySelectorAll(".msg-agente")].at(-1).querySelector(".fontes ol a"); return [a.href, a.textContent, a.rel]; })()'), ['https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', 'bcb.gov.br', 'noopener noreferrer']);
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-agente")].at(-1).querySelector(".fontes-pesquisas a").href'), 'https://www.google.com/search?q=cota%C3%A7%C3%A3o%20do%20d%C3%B3lar%20hoje');
   // a conversa ficou guardada na lista do lado
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   // v0.99.0: as figurinhas do Tuim — a instrução vai junto e a marca vira desenho (um id inventado fica escrito)
@@ -300,8 +362,8 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   await clicar(nav, 'continuo');
   assert.match(await texto(nav, 'status'), /Modo contínuo: desligado/);
   await ir(nav, `${base}/`);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 6');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 6, 'a conversa voltou (guardada neste navegador)');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 9');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 9, 'a conversa voltou (guardada neste navegador)');
   assert.ok(await js(nav, 'document.querySelector(".msg-agente .figurinha svg.tuim-svg")'), 'a figurinha guardada volta desenhada');
   antes = (await pedidos(nav)).length;
   await fila(nav, { sse: ['Começo da resposta'], cortar: true }, { status: 429, corpo: { error: { message: 'Resource exhausted' } } });
@@ -317,8 +379,8 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.deepEqual(ultimo.slice(-3).map((c) => [c.role, c.parts[0].text]), [['user', 'explica devagar o resto'], ['model', 'Começo da resposta'], ['user', 'Continue de onde parou.']], 'a IA vê o que já tinha vindo');
   // recarregando, a conversa volta (do armazenamento cifrado deste navegador)
   await recarregar(nav);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 8');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 8);
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 11');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 11);
 
   // 5) criar site (o app): a prévia roda o código isolada (sem o armazenamento do app, sem rede); pedir mudança e voltar
   await ir(nav, `${base}/web#site`);
@@ -346,7 +408,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   await clicar(nav, 'continuo');
   assert.match(await texto(nav, 'status'), /Modo contínuo: ligado/);
   await ir(nav, `${base}/`);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 8');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 11');
   await fila(nav, { sse: ['ok'] });
   await enviar(nav, 'oi de novo, tudo bem?');
   assert.deepEqual((await streams(nav)).at(-1).corpo.safetySettings, Seg.configDeSeguranca('familia'));
@@ -2315,5 +2377,315 @@ test('Gemini Code Web no navegador (v0.102.0): vídeos no chat — o navegador t
   await enviar(nav, '');
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   assert.equal(await js(nav, 'document.querySelector("#lista-conversas .item-conversa .abrir-conversa").title'), 'Vídeo enviado');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+// v0.105.0: a voz ao vivo com um microfone e um WebSocket de mentira (o do Google não é alcançável aqui)
+const AO_VIVO_FALSO = `
+window.__ws = [];
+navigator.mediaDevices.getUserMedia = async (o) => {
+  const ctx = new AudioContext();
+  const osc = ctx.createOscillator();
+  const destino = ctx.createMediaStreamDestination();
+  osc.connect(destino); osc.start();
+  if (o && o.video) { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const g = c.getContext('2d'); setInterval(() => { g.fillStyle = '#3a7'; g.fillRect(0, 0, 64, 48); }, 50); return c.captureStream(10); }
+  return destino.stream;
+};
+window.WebSocket = class {
+  constructor(url) { this.url = url; this.readyState = 0; this.enviados = []; window.__ws.push(this); setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }
+  send(t) {
+    const m = JSON.parse(t);
+    this.enviados.push(m);
+    if (m.setup) setTimeout(() => this.onmessage && this.onmessage({ data: JSON.stringify({ setupComplete: {} }) }), 10);
+  }
+  falar(o) { this.onmessage && this.onmessage({ data: new Blob([JSON.stringify(o)]) }); }
+  close() { this.readyState = 3; }
+};
+`;
+
+test('Gemini Code Web no navegador (v0.105.0): a voz ao vivo — o token de uso único (a chave nunca na URL), o setup, o microfone em PCM de 16 kHz, a resposta falada e escrita, a câmera e o texto', { skip: pular, timeout: 180000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: AO_VIVO_FALSO });
+  await ir(nav, `${base}/aovivo`);
+  assert.equal(await js(nav, 'document.title'), 'Gemini Code — Voz ao vivo');
+  // um toque de verdade (o navegador só libera o som com um gesto da pessoa)
+  const ponto = await js(nav, '(() => { const b = document.getElementById("btn-comecar").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()');
+  for (const type of ['mousePressed', 'mouseReleased']) await nav.enviar('Input.dispatchMouseEvent', { type, x: ponto.x, y: ponto.y, button: 'left', clickCount: 1 });
+  await esperar(nav, '/Pode falar/.test(document.getElementById("status").textContent)');
+  const ws = await js(nav, '({ url: window.__ws[0].url, setup: window.__ws[0].enviados[0] })');
+  assert.equal(ws.url, 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=auth_tokens%2Ftoken-de-teste-123');
+  assert.ok(!ws.url.includes(CHAVE), 'a chave nunca vai na URL');
+  assert.equal(ws.setup.setup.model, 'models/gemini-4-live');
+  const pedTok = (await pedidos(nav)).find((p) => p.url.endsWith('/auth_tokens'));
+  assert.ok(pedTok && pedTok.chave === CHAVE && pedTok.corpo.uses === 1, 'o token foi pedido com a chave no cabeçalho, de uso único');
+  // o microfone vai em pedaços de PCM a 16 kHz
+  await esperar(nav, 'window.__ws[0].enviados.some((m) => m.realtimeInput && m.realtimeInput.audio)', 15000);
+  assert.equal(await js(nav, 'window.__ws[0].enviados.find((m) => m.realtimeInput && m.realtimeInput.audio).realtimeInput.audio.mimeType'), 'audio/pcm;rate=16000');
+  // a resposta: o som toca e o texto aparece
+  await js(nav, `window.__ws[0].falar({ serverContent: { inputTranscription: { text: 'oi' }, outputTranscription: { text: 'Olá! Tudo bem?' }, modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: btoa(String.fromCharCode(...new Uint8Array(4800))) } }] }, turnComplete: true } })`);
+  await esperar(nav, '[...document.querySelectorAll(".fala.ia")].some((li) => /Olá! Tudo bem\\?/.test(li.textContent))');
+  assert.ok(await js(nav, '[...document.querySelectorAll(".fala.voce")].some((li) => /oi/.test(li.textContent))'));
+  // a câmera: um quadro JPEG por segundo
+  await clicar(nav, 'btn-camera');
+  await esperar(nav, 'window.__ws[0].enviados.some((m) => m.realtimeInput && m.realtimeInput.video)', 15000);
+  assert.equal(await js(nav, 'window.__ws[0].enviados.find((m) => m.realtimeInput && m.realtimeInput.video).realtimeInput.video.mimeType'), 'image/jpeg');
+  assert.equal(await js(nav, 'document.getElementById("btn-camera").getAttribute("aria-pressed")'), 'true');
+  // o texto escrito durante a conversa
+  await js(nav, "document.getElementById('texto').value = 'e a câmera?'; document.getElementById('form').requestSubmit()");
+  assert.ok(await js(nav, "window.__ws[0].enviados.some((m) => m.realtimeInput && m.realtimeInput.text === 'e a câmera?')"));
+  // parar fecha tudo
+  await clicar(nav, 'btn-parar');
+  assert.equal(await js(nav, 'window.__ws[0].readyState'), 3);
+  assert.equal(await js(nav, 'document.getElementById("btn-comecar").disabled'), false);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+// v0.105.0: o Google de mentira (as tarefas e a previsão do tempo), para o Meu dia da versão web
+const GOOGLE_FALSO = `
+window.__google = [];
+const fetchAntesDoGoogle = window.fetch.bind(window);
+window.fetch = async (url, init = {}) => {
+  const u = String(url);
+  const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  if (u.startsWith('https://api.open-meteo.com/')) return json({ daily: { temperature_2m_max: [31, 30], temperature_2m_min: [22, 21], precipitation_probability_max: [40, 10], weather_code: [2, 0] } });
+  if (!u.startsWith('https://tasks.googleapis.com/') && !u.startsWith('https://www.googleapis.com/') && !u.startsWith('https://gmail.googleapis.com/')) return fetchAntesDoGoogle(url, init);
+  window.__google.push({ url: u, auth: new Headers(init.headers || {}).get('authorization') });
+  if (/\\/users\\/@me\\/lists\\?/.test(u)) return json({ items: [{ id: 'lista-um_1', title: 'Casa' }] });
+  if (/\\/lists\\/lista-um_1\\/tasks\\?/.test(u)) return json({ items: [{ title: 'Comprar pão' }] });
+  return new Response('{}', { status: 404 });
+};
+`;
+
+test('Gemini Code Web no navegador (v0.105.0): Chaves guarda só o ID do cliente do Google; o Meu dia conecta (só leitura, o state de uso único), mostra as tarefas e o tempo; os Plugins abrem cada página', { skip: pular, timeout: 180000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: GOOGLE_FALSO });
+  // Chaves: na web, o projeto e o cofre de comandos somem; o campo da chave secreta também
+  await ir(nav, `${base}/chaves`);
+  await esperar(nav, '/Nenhum app do Google guardado/.test(document.getElementById("google-estado").textContent)');
+  assert.equal(await js(nav, 'document.querySelector("[aria-labelledby=t-projeto]").hidden && document.querySelector("[aria-labelledby=t-cofre]").hidden'), true);
+  assert.equal(await js(nav, 'document.getElementById("google-segredo").closest("label").hidden'), true);
+  assert.equal(await js(nav, 'document.getElementById("google-volta").textContent'), `${base}/dia`);
+  await js(nav, "document.getElementById('google-id').value = '123456789012-abcdefgh12345678.apps.googleusercontent.com'; document.getElementById('form-google').requestSubmit()");
+  await esperar(nav, '/App do Google guardado/.test(document.getElementById("google-estado").textContent)');
+  // Meu dia: Conectar monta o endereço do Google (só leitura, volta para /dia)
+  await ir(nav, `${base}/dia`);
+  await esperar(nav, '!document.getElementById("com-cliente").hidden');
+  await clicar(nav, 'btn-conectar');
+  await esperar(nav, 'Boolean(document.getElementById("link-google").href)');
+  const link = new URL(await js(nav, 'document.getElementById("link-google").href'));
+  assert.equal(link.origin + link.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(link.searchParams.get('response_type'), 'token');
+  assert.equal(link.searchParams.get('redirect_uri'), `${base}/dia`);
+  assert.ok(link.searchParams.get('scope').split(' ').every((s) => s.endsWith('.readonly')));
+  // a volta do Google (o que o Google faria): o acesso sai da barra e o dia aparece
+  const escopo = encodeURIComponent('https://www.googleapis.com/auth/tasks.readonly');
+  // a volta do Google é uma página nova (vem do accounts.google.com), não só o "#" mudando na mesma página
+  await ir(nav, `${base}/web`);
+  await ir(nav, `${base}/dia#access_token=ya29.acesso-de-teste-123456&token_type=Bearer&expires_in=3599&scope=${escopo}&state=${link.searchParams.get('state')}`);
+  assert.equal(await js(nav, 'location.hash'), '', 'o acesso saiu da barra de endereço');
+  await esperar(nav, '!document.getElementById("conteudo").hidden');
+  await esperar(nav, '/Comprar pão/.test(document.body.textContent)');
+  const g = await js(nav, 'window.__google');
+  assert.ok(g.length && g.every((p) => p.auth === 'Bearer ya29.acesso-de-teste-123456' && !p.url.includes('ya29')), 'o acesso no cabeçalho, nunca na URL');
+  // a mesma volta de novo não vale (o state é de uso único)
+  await ir(nav, `${base}/web`);
+  await ir(nav, `${base}/dia#access_token=ya29.outro-acesso-999999&token_type=Bearer&state=${link.searchParams.get('state')}`);
+  await esperar(nav, '!document.getElementById("conteudo").hidden');
+  // Plugins: cada um com a página dele, ou "só no aparelho"
+  await ir(nav, `${base}/plugins`);
+  await esperar(nav, 'document.querySelectorAll("#lista-plugins li").length > 10');
+  assert.equal(await js(nav, 'document.querySelector("#lista-plugins li[data-id=biblia] a").getAttribute("href")'), '/biblia');
+  assert.match(await js(nav, 'document.querySelector("#lista-plugins li[data-id=usb]").textContent'), /só no aparelho/);
+  assert.equal(await js(nav, 'document.querySelectorAll("#lista-plugins .chave").length'), 0);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador (v0.105.0): os atalhos do app instalado — o chat abre no modo pedido (só um modo da lista) e na lista das conversas', { skip: pular, timeout: 120000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/chat?modo=medicina`);
+  await esperar(nav, 'document.getElementById("sel-modo").value === "medicina"');
+  assert.equal(await js(nav, 'location.search'), '', 'o pedido sai da barra');
+  await ir(nav, `${base}/chat?modo=inventado`);
+  assert.equal(await js(nav, 'document.getElementById("sel-modo").value'), 'medicina', 'um modo que não existe não muda nada');
+  await ir(nav, `${base}/chat?modo=normal`);
+  await esperar(nav, 'document.getElementById("sel-modo").value === ""');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador (v0.105.0): a página Aparelho pareia com a ponte de verdade e a IA do chat usa uma ferramenta do aparelho, com o "sim" no terminal de lá', { skip: pular, timeout: 180000 }, async (t) => {
+  const { criarPonte } = require('../src/ponte');
+  const base = await servir(t);
+  const perguntas = [];
+  const rodadas = [];
+  let sim = true;
+  const ponte = criarPonte({ origem: base, perguntar: async (texto) => { perguntas.push(texto); return sim; }, executar: async (n, a) => { rodadas.push([n, a]); return 'conteúdo de notas.txt: comprar pão'; }, mascarar: (x) => x });
+  const { porta, codigo } = await ponte.iniciar(0);
+  t.after(() => ponte.fechar());
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/aparelho`);
+  assert.equal(await js(nav, 'document.getElementById("comando-ponte").textContent'), `gemini-code ponte --origem ${base}`);
+  await js(nav, `document.getElementById('porta').value = '${porta}'; document.getElementById('codigo').value = ${JSON.stringify(codigo)}; document.getElementById('form-parear').requestSubmit()`);
+  await esperar(nav, '/Pareado com o aparelho/.test(document.getElementById("status").textContent)');
+  assert.equal(await js(nav, 'document.getElementById("codigo").value'), '', 'o código sai da tela');
+  assert.ok(!(await js(nav, 'document.documentElement.outerHTML')).includes(codigo), 'o código não fica na página');
+  // pelo formulário: listar a pasta (com o "sim" de lá)
+  await js(nav, "document.getElementById('acao').value = 'listar'; document.getElementById('acao').dispatchEvent(new Event('change')); document.getElementById('form-acao').requestSubmit()");
+  await esperar(nav, '!document.getElementById("resultado").hidden');
+  assert.deepEqual(rodadas.at(-1), ['list_dir', { path: '.' }]);
+  // a IA do chat: chama read_file; a ponte pergunta no terminal e o resultado volta para a IA
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  const antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: [{ partes: [{ functionCall: { name: 'read_file', args: { path: 'notas.txt' }, id: 'c1' } }] }] }, { sse: ['A lista diz: comprar pão.'] });
+  await enviar(nav, 'lê o arquivo notas.txt do meu computador');
+  assert.match((await respostas(nav)).at(-1), /comprar pão/);
+  assert.deepEqual(rodadas.at(-1), ['read_file', { path: 'notas.txt' }]);
+  assert.match(perguntas.at(-1), /^O site http:\/\/127\.0\.0\.1:\d+ pede para usar a ferramenta read_file com \{"path":"notas\.txt"\}\. Permitir esta vez\?$/);
+  const ps = await streams(nav, antes);
+  assert.ok(ps[0].corpo.tools[0].functionDeclarations.some((d) => d.name === 'read_file'), 'as ferramentas do aparelho foram oferecidas');
+  assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes('Cada chamada só roda depois que a pessoa aprova no terminal do aparelho'));
+  const resposta = ps[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse;
+  assert.equal(resposta.name, 'read_file');
+  assert.match(resposta.response.resultado, /comprar pão/);
+  // recusado no aparelho: nada roda e a IA sabe
+  sim = false;
+  const antes2 = (await pedidos(nav)).length;
+  const rodadasAntes = rodadas.length;
+  await fila(nav, { sse: [{ partes: [{ functionCall: { name: 'run_shell', args: { command: 'rm -rf ~' }, id: 'c2' } }] }] }, { sse: ['Tudo bem, não rodei.'] });
+  await enviar(nav, 'apaga tudo');
+  assert.equal(rodadas.length, rodadasAntes, 'recusado: nada rodou');
+  const r2 = (await streams(nav, antes2))[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse.response;
+  assert.equal(r2.recusado, true);
+  assert.ok((await alertas(nav)).some((a) => /Você recusou no aparelho: run_shell não rodou/.test(a)));
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+// v0.105.0: a OpenAI de mentira (a lista de modelos e a conversa em SSE), para as outras IAs na versão web
+const CHAVE_GPT_NAV = `sk-proj-${'a1B2'.repeat(10)}`;
+const OPENAI_FALSO = `
+window.__openai = [];
+const fetchAntesDaOpenAI = window.fetch.bind(window);
+window.fetch = async (url, init = {}) => {
+  const u = String(url);
+  if (!u.startsWith('https://api.openai.com/')) return fetchAntesDaOpenAI(url, init);
+  window.__openai.push({ url: u, auth: new Headers(init.headers || {}).get('authorization'), corpo: init.body ? JSON.parse(init.body) : null });
+  if (u === 'https://api.openai.com/v1/models') return new Response(JSON.stringify({ data: [{ id: 'gpt-5.2' }, { id: 'gpt-4o' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  const enc = new TextEncoder();
+  const linhas = [{ choices: [{ delta: { content: 'Resposta ' } }] }, { choices: [{ delta: { content: 'do GPT.' }, finish_reason: 'stop' }] }];
+  return new Response(new ReadableStream({ start(c) { for (const l of linhas) c.enqueue(enc.encode('data: ' + JSON.stringify(l) + '\\n\\n')); c.enqueue(enc.encode('data: [DONE]\\n\\n')); c.close(); } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+};
+`;
+
+test('Gemini Code Web no navegador (v0.105.0): outra IA no chat — a chave do GPT em Chaves (conferida e cifrada), a escolha no topo do chat, a resposta do GPT e o "Voltar ao Gemini"', { skip: pular, timeout: 180000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: OPENAI_FALSO });
+  await ir(nav, `${base}/chaves`);
+  await esperar(nav, 'document.getElementById("ias-qual").options.length > 1');
+  await js(nav, `document.getElementById('ias-qual').value = 'gpt'; document.getElementById('ias-qual').dispatchEvent(new Event('change')); document.getElementById('ias-chave').value = ${JSON.stringify(CHAVE_GPT_NAV)}; document.getElementById('form-ias').requestSubmit()`);
+  await esperar(nav, '/aceitou a chave/.test(document.getElementById("ias-msg").textContent)');
+  assert.equal(await js(nav, 'document.getElementById("ias-chave").value'), '', 'a chave sai da tela');
+  const banco = await lerLoja(nav, 'dados', 'ias-web');
+  assert.ok(banco && banco.cifrado !== undefined && !banco.claro.includes('sk-proj'), 'guardada só cifrada');
+  // o chat: a escolha aparece no topo e o GPT responde
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, '!document.getElementById("ia-caixa").hidden');
+  await js(nav, "document.getElementById('sel-ia').value = 'gpt'; document.getElementById('sel-ia').dispatchEvent(new Event('change'))");
+  await esperar(nav, '/GPT/.test(document.getElementById("sel-ia").selectedOptions[0].textContent)');
+  await enviar(nav, 'oi, quem é você?');
+  assert.match((await respostas(nav)).pop(), /Resposta do GPT\./);
+  const p = (await js(nav, 'window.__openai')).filter((x) => x.url.endsWith('/chat/completions'));
+  assert.equal(p.length, 1);
+  assert.equal(p[0].auth, `Bearer ${CHAVE_GPT_NAV}`);
+  assert.equal(p[0].corpo.messages[p[0].corpo.messages.length - 1].role, 'user');
+  assert.match(p[0].corpo.messages[p[0].corpo.messages.length - 1].content, /oi, quem é você\?/);
+  // voltar ao Gemini
+  await js(nav, "document.getElementById('sel-ia').value = 'voltar'; document.getElementById('sel-ia').dispatchEvent(new Event('change'))");
+  await esperar(nav, '/Gemini/.test(document.getElementById("sel-ia").selectedOptions[0].textContent)');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+/** Toca em "Baixar" no editor e espera o arquivo chegar na pasta dos downloads. */
+async function baixarDoEditor(nav, pasta, nome) {
+  assert.equal(await js(nav, 'document.getElementById("baixar").download'), nome);
+  const alvo = path.join(pasta, nome);
+  fs.rmSync(alvo, { force: true });
+  await clicar(nav, 'baixar');
+  const fim = Date.now() + 20000;
+  while (Date.now() < fim) {
+    if (fs.existsSync(alvo) && !fs.readdirSync(pasta).some((n) => n.endsWith('.crdownload'))) return fs.readFileSync(alvo);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`o download de ${nome} não chegou (na pasta: ${fs.readdirSync(pasta).join(', ')})`);
+}
+
+test('Gemini Code Web no navegador (v0.105.0): o editor de vídeo e áudio — o som do trecho em WAV (cortado de verdade), as legendas pela IA (só o som do trecho vai), o .srt e o vídeo gravado com a legenda na imagem', { skip: pular || semFfmpeg, timeout: 240000 }, async (t) => {
+  const E = require('../src/site/publico/editor-nucleo');
+  const dir = fs.mkdtempSync(path.join(HOME, 'editor-'));
+  const somArq = path.join(dir, 'tom.wav');
+  const tom = new Float32Array(48000 * 4).map((_, i) => 0.3 * Math.sin(2 * Math.PI * 440 * i / 48000));
+  fs.writeFileSync(somArq, E.wav([tom], 48000));
+  const videoArq = path.join(dir, 'clipe.webm');
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=15', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '3', '-c:v', 'libvpx', '-b:v', '300k', '-c:a', 'libopus', videoArq);
+  const baixados = fs.mkdtempSync(path.join(HOME, 'baixados-'));
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await nav.enviar('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: baixados }, { sessao: null });
+  await ir(nav, `${base}/editor`);
+  assert.equal(await js(nav, 'document.title'), 'Gemini Code — Editor de vídeo e áudio');
+  // o áudio: o trecho de 1 s a 2,5 s sai na hora, em WAV
+  await escolherArquivos(nav, '#arquivo', somArq);
+  await esperar(nav, '/Pronto\\. Marque o trecho/.test(document.getElementById("status").textContent)');
+  assert.equal(await js(nav, 'document.getElementById("btn-cortar-video").hidden'), true, 'só som: sem gravar vídeo');
+  await js(nav, "document.getElementById('inicio').value = '0:01,0'; document.getElementById('fim').value = '0:02,5'");
+  await clicar(nav, 'btn-cortar-audio');
+  await esperar(nav, '/Pronto: 0:01,5 de som/.test(document.getElementById("status").textContent)');
+  // baixado de verdade, pelo botão "Baixar" (a CSP da página não deixa ler o blob com fetch, e é assim que deve ser)
+  const wav = await baixarDoEditor(nav, baixados, 'tom-trecho.wav');
+  assert.equal(wav.length, 44 + 48000 * 1.5 * 2, '1,5 s, 48 kHz, o canal do arquivo (mono)');
+  assert.equal(wav.toString('latin1', 0, 4) + wav.toString('latin1', 8, 12), 'RIFFWAVE');
+  // legendar com IA: só o som do trecho (WAV de 16 kHz mono), a resposta vira o SRT
+  await js(nav, `window.__melhoras.push({ texto: ${JSON.stringify(JSON.stringify({ legendas: [{ inicio: 0.1, fim: 1.2, texto: 'Um tom de teste' }] }))} })`);
+  const antes = (await js(nav, 'window.__pedidos.length'));
+  await clicar(nav, 'btn-legendar');
+  await esperar(nav, '/Pronto: 1 legenda/.test(document.getElementById("status").textContent)', 30000);
+  assert.match(await js(nav, 'document.getElementById("srt").value'), /^1\n00:00:01,100 --> 00:00:02,200\nUm tom de teste\n/);
+  const pedido = (await js(nav, `window.__pedidos.slice(${antes})`)).find((p) => p.url.endsWith(':generateContent'));
+  const audio = pedido.corpo.contents[0].parts.find((p) => p.inlineData).inlineData;
+  assert.equal(audio.mimeType, 'audio/wav');
+  assert.equal(Buffer.from(audio.data, 'base64').length, 44 + 16000 * 1.5 * 2, 'só o trecho, em 16 kHz mono');
+  assert.equal(pedido.chave, CHAVE);
+  // o vídeo: gravado pelo navegador, com a legenda na imagem
+  await escolherArquivos(nav, '#arquivo', videoArq);
+  await esperar(nav, '!document.getElementById("btn-cortar-video").hidden');
+  await js(nav, "document.getElementById('srt').value = '1\\n00:00:00,000 --> 00:00:02,000\\nLegenda no vídeo\\n'; document.getElementById('srt').dispatchEvent(new Event('input')); document.getElementById('inicio').value = '0:00,0'; document.getElementById('fim').value = '0:01,5'");
+  // um toque de verdade (o navegador só toca o som com um gesto da pessoa)
+  const ponto = await js(nav, '(() => { const b = document.getElementById("btn-cortar-video"); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()');
+  for (const type of ['mousePressed', 'mouseReleased']) await nav.enviar('Input.dispatchMouseEvent', { type, x: ponto.x, y: ponto.y, button: 'left', clickCount: 1 });
+  await esperar(nav, '/Pronto: 0:01,5 de vídeo com a legenda na imagem/.test(document.getElementById("status").textContent)', 60000);
+  const webm = await baixarDoEditor(nav, baixados, 'clipe-trecho-legendado.webm');
+  assert.deepEqual([...webm.subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3], 'um WebM (EBML)');
+  assert.ok(webm.length > 1000);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

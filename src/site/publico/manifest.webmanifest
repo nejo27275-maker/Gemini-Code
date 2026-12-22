@@ -17,6 +17,9 @@
     { "src": "/icone-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
+    { "name": "Conversas", "short_name": "Conversas", "description": "As conversas guardadas: abrir uma antiga e continuar", "url": "/chat?painel=conversas", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Modo medicina", "short_name": "Medicina", "description": "O chat no modo medicina (explica, sem diagnosticar nem receitar)", "url": "/chat?modo=medicina", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Modo cyber", "short_name": "Cyber", "description": "O chat no modo cyber (segurança)", "url": "/chat?modo=cyber", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Meu dia", "short_name": "Meu dia", "description": "A agenda de hoje, as tarefas e os e-mails não lidos", "url": "/dia", "icons": [{ "src": "/icone-dia-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Design", "short_name": "Design", "description": "Criar e desenhar, com a IA vendo o quadro", "url": "/design", "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Xadrez", "short_name": "Xadrez", "description": "Jogar contra a máquina e aprender com o professor", "url": "/xadrez", "icons": [{ "src": "/icone-xadrez-192.png", "sizes": "192x192", "type": "image/png" }] },

@@ -299,7 +299,7 @@ O modo site roda o agente com as ferramentas dele, então o servidor é fechado:
   confere a origem e o `Host` (contra *DNS rebinding*);
 - a página só carrega os próprios arquivos (CSP fechada), não abre dentro de outro site e mostra tudo como texto — uma
   resposta do modelo nunca vira código na página;
-- uma conversa por vez; mensagens de até 16.000 caracteres;
+- uma conversa por vez; mensagens de até 100.000 caracteres (v0.105.0; antes 16.000);
 - página fechada no meio = agente parado (ninguém olhando, nada de seguir usando ferramentas nem gastando cota). A
   exceção é o modo até terminar, que você ligou para isso (v0.52.0).
 - **A chave pela página (v0.52.0):**

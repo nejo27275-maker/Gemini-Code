@@ -1,3 +1,97 @@
+## 0.105.0 — a escrita consertada, respostas que chegam mais cedo e o tempo medido na tela
+
+- **Corrigir a escrita:** com texto na caixa do chat aparece "Corrigir a escrita". A ortografia, os acentos, a crase e a
+  pontuação voltam corrigidos para a própria caixa, sem mudar o sentido (nada é enviado), e "Desfazer" traz o texto de
+  antes. Usa o Gemini com o pensamento mínimo (rota `/api/corrigir` no celular, o mesmo caminho dentro do navegador na
+  versão web); qualquer falha deixa o texto como estava e diz o motivo.
+- **Digitar sem perder nada:** a caixa não corta mais o texto colado (o limite subiu de 16 mil para 100 mil letras no
+  celular e na web, com contador a partir de 80% e aviso claro se passar); o corretor do teclado fica ligado
+  (`spellcheck`, `autocorrect`, `autocapitalize`) e o rascunho volta depois de recarregar a aba.
+- **O texto que a IA escreve:** contas em LaTeX (`$x^2$`, `$$\frac{a}{b}$$`, `\(...\)`, `\[...\]`) aparecem legíveis
+  (x², a/b, √, π, ≤, H₂O) em vez de cheias de barras, também na voz; dinheiro ("R$ 10", "custa $5 e $10") e variáveis
+  do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
+  números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
+
+- **A IA do chat do site usa as ferramentas do seu aparelho.** Com o aparelho ligado na página Aparelho, o chat da
+  versão web oferece à IA as 37 ferramentas do gemini-code de lá (comandos, arquivos, editar e buscar no código, os
+  testes, o navegador, o print de sites, o computador, a câmera e as câmeras IP, o som, o videogame, a proteção, o
+  antivírus, as redes sociais, o Godot, a engenharia reversa, a verificação de segurança, os workflows, as skills, os
+  subagentes, a lista de tarefas, a saúde, as compras, os desafios, o modelo 3D, o adb, o pendrive e o telefone).
+  **Cada chamada aparece no terminal do aparelho e só roda com o seu "s"**; recusar não roda nada e a IA fica sabendo.
+  As declarações vêm do próprio aparelho (`/ponte/estado` com `ferramentas: true`), só as da lista `FERRAMENTAS`; a
+  memória e o conhecimento ficam no aparelho; um segredo é pedido com `pedir_segredo` no terminal de lá (o site recebe
+  só o nome). O chat ganhou `http://127.0.0.1:*` no `connect-src` (só a ponte escuta lá, com o código e a origem).
+- **"Todas as funções" na web:** Meu dia, Automações, Plugins, Chaves, o editor de vídeo e áudio e a página Aparelho
+  com link; o que vai pelo aparelho diz como ligar; só "Minha voz" fica no app.
+
+- **App do Android: conversas, modos e widget.** Segurar o ícone "Gemini Code" mostra os atalhos **Conversas**, **Voz**,
+  **Medicina** e **Cyber**, e há um **widget** para a tela inicial com **Nova**, **Voz**, **Conversas**, **Meu dia** e
+  **Câmera** (versão 0.105.0 do APK, `app/android`). Cada um só abre uma tela do próprio app com um comando fixo para o
+  Termux. O terminal ganhou `gemini-code site --abrir --modo medicina|cyber` e `--conversas`, e o chat abre no modo
+  pedido ou na lista das conversas (`#modo=`/`?modo=` e `painel=conversas`, conferidos contra a lista). O app
+  instalado pelo navegador (no celular e na versão web) ganhou os mesmos atalhos no ícone.
+
+- **Aparelho: o site ligado ao gemini-code do seu computador ou celular (versão web, `/aparelho`, "Aparelho" no menu do
+  chat):** rode `gemini-code ponte --origem https://SEU-SITE` no aparelho, cole a porta e o código na página e peça:
+  rodar um comando, ler, gravar ou listar arquivos, adb, pendrive, telefone e SMS. **Cada pedido aparece no terminal do
+  aparelho e só roda com o seu "s" lá** (sem resposta em 90 segundos é "não"). A ponte (`src/ponte.js`) só escuta no
+  127.0.0.1, confere o Host e a origem exata do site, exige o código de pareamento (5 erros trancam por 10 minutos),
+  faz uma ação por vez e no máximo 20 por minuto, passa a saída pela máscara dos segredos e corta em 64 KB. O código fica
+  cifrado no cofre do navegador e nunca volta para a página; só a página Aparelho pode falar com o 127.0.0.1 (CSP).
+
+- **Editor de vídeo e áudio (versão web, `/editor`, "Editar vídeo" no menu do chat):** escolha um vídeo ou um áudio (o
+  arquivo fica no aparelho), marque o trecho (os botões "Marcar o início aqui" e "o fim aqui" pegam o ponto do player),
+  e salve: o som sai na hora em WAV (com entrada e saída suaves e "mais alto sem estourar", se quiser) e o vídeo é
+  gravado pelo próprio navegador enquanto o trecho toca, em WebM, com a legenda desenhada na imagem. As legendas: em
+  SRT, digitadas, abertas de um .srt/.vtt, ou escritas pelo Gemini ("Legendar com IA": só o som do trecho vai, em WAV de
+  16 kHz mono, até 6 minutos por vez; a resposta é conferida item por item), aparecem no player e saem num .srt. O
+  núcleo (`editor-nucleo.js`) tem testes no Node; no celular a página diz que o editor é da versão web (lá, a
+  ferramenta de vídeo do chat usa o ffmpeg).
+- **Outras IAs na versão web:** Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral e Grok, cada uma com a chave da
+  pessoa (guardada cifrada no navegador, conferida antes pela lista de modelos, que não gasta crédito), respondem no
+  chat e no modo voz, escolhidas no topo do chat como no celular ("Voltar ao Gemini" volta). Só texto: fotos, imagens,
+  a pesquisa e as outras páginas continuam com o Gemini. O mesmo `src/ias.js` do aparelho (os endereços oficiais fixos)
+  roda no navegador (`ias-web.js`); só o chat, o modo voz e Chaves podem falar com essas empresas. Uma empresa que não
+  aceita pedidos direto do navegador dá um aviso claro (essa IA fica para o gemini-code instalado).
+
+- **Meu dia, Chaves, Automações e Plugins na versão web (no menu do chat):** as quatro páginas do celular rodam no
+  navegador com o mesmo código do aparelho (o `servicos-web.js` empacota `src/google/meuDia.js`, `servicos.js`,
+  `avisos.js`, `src/tempo.js`, `src/automacoes` e `src/plugins.js` sem mudar uma linha). O Google: crie um ID do
+  cliente do tipo **Aplicativo da Web** (o site mostra os dois endereços que vão nele) e cole em Chaves; só o ID é usado
+  (a chave secreta não é guardada). "Conectar ao Google" pede só leitura (Gmail, Agenda, Tarefas e, se marcar, o Drive),
+  volta para `/dia` conferido por um `state` de uso único, e o acesso (1 hora) sai da barra na hora e fica cifrado no
+  cofre; um 401 apaga o acesso. A previsão do tempo é a mesma das capitais. Os avisos antes dos compromissos viram
+  notificações do navegador enquanto uma página do site estiver aberta (duas abas não avisam duas vezes; atrasados
+  mais de 2 horas não tocam). As automações ficam cifradas no navegador, com o mesmo editor, os modelos, a versão contra
+  conflito e o motor do aparelho; as agendadas rodam no horário com a página Automações aberta; o nó "Agente (IA)"
+  responde sem ferramentas, "Abrir um site" alcança só a previsão do tempo, e adb, antivírus e versículo do dia dizem
+  que são do aparelho. A IA do editor só propõe (o rascunho é conferido; nada é salvo nem agendado por ela). Os plugins
+  mostram o catálogo inteiro com a página de cada um na web ou "só no aparelho". Chaves ganha um "Testar tudo" do
+  navegador (a chave, o Google, o tempo, as notificações e o espaço). Só `/dia`, `/chaves` e `/automacoes` podem falar
+  com o Google e o Open-Meteo (`CSP_SERVICOS`). No aparelho, o Meu dia passou a usar o mesmo `src/google/meuDia.js`.
+
+- **Voz ao vivo (versão web, `/aovivo`, no menu do chat):** uma conversa falada como uma ligação, pela Live API do
+  Gemini. A IA ouve (o microfone vai em pedaços de PCM a 16 kHz), responde falando assim que a voz chega, escreve o
+  que cada um disse, pode ser interrompida falando por cima e, com "Câmera" ou "Tela", vê um quadro por segundo. O
+  WebSocket abre com um token de uso único e curto, pedido com a chave no cabeçalho: a chave nunca vai na URL nem sai
+  do cofre do navegador. Só esta página pode abrir WebSocket e pedir microfone, câmera e tela juntos (CSP e permissões
+  próprias).
+- **Pesquisa na internet com fontes (versão web):** quando o pedido precisa de algo de agora (cotação, notícia,
+  placar, previsão do tempo, preço, "pesquise..."), o chat pesquisa no Google pelo próprio Gemini e mostra embaixo da
+  resposta as fontes (só links https) e o que foi pesquisado. Na chave grátis dos modelos novos o Google não libera a
+  pesquisa: aí a resposta vem sem pesquisar, com um aviso claro de que precisa do faturamento ligado.
+- **Modo medicina e modo cyber** (no celular, no PC e na versão web): a escolha "modo" no topo do chat. Medicina
+  explica doenças, exames, remédios e o corpo humano para leigos e estudantes, sem diagnosticar nem receitar, e os
+  sinais de emergência (dor no peito, falta de ar, AVC...) aparecem na tela antes da resposta, com os telefones, por
+  regras fixas. Cyber é segurança digital defensiva (contas, golpes, celular e PC, revisão de código, CTF) e recusa
+  ajudar a invadir. A triagem saiu de `src/saude.js` para `modos-nucleo.js`, o mesmo arquivo em todo lugar.
+- **Tempo medido:** embaixo de cada resposta do chat (no celular e na versão web) aparece quanto a primeira palavra
+  demorou e quando a resposta ficou pronta ("1ª palavra em 0,8 s · pronta em 3,4 s"), medido pelo relógio do aparelho.
+- **Conexão aberta antes de enviar (versão web):** enquanto a pessoa escreve, a página já abre a conexão com o endereço
+  fixo do Gemini (DNS, TCP e TLS), e o envio não espera esse aperto de mão. Renova no máximo a cada 10 s; nada é enviado.
+- **Abrir rápido com internet fraca (versão web):** o service worker continua pegando a versão nova da rede primeiro,
+  mas, se a rede não responder em 2,5 s e houver uma cópia guardada, a página abre a cópia na hora; a resposta da rede,
+  quando chega, fica guardada para a próxima vez.
 ## 0.104.0 — respostas mais rápidas, modo de estudo do 6º ao 9º ano
 
 - **Respostas mais rápidas:** no pensamento `auto`, uma conversa curta e simples ("oi", "valeu", "qual a capital da

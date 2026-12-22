@@ -473,6 +473,24 @@ test('siteComando: com o site já rodando, um segundo "design" abre a página ne
   assert.equal(r.codigo, 0, linhas.join('\n'));
   assert.deepEqual(abertos, [`http://127.0.0.1:${porta}/design#t=${'e'.repeat(24)}&d=meu-app`]);
   assert.match(linhas.join('\n'), /já está aberto em outra sessão/);
+  // v0.105.0: o atalho do app do Android abre o chat num modo, ou na lista das conversas; só esses formatos, só no chat
+  abertos.length = 0;
+  assert.equal((await sc.abrirSite({ pagina: '/chat', porta, abrir: true, abertura: 'modo=medicina', saida, deps: { abrirUrl: async (u) => { abertos.push(u); return true; }, semDiagnostico: true } })).codigo, 0);
+  assert.equal((await sc.abrirSite({ pagina: '/chat', porta, abrir: true, abertura: 'painel=conversas', saida, deps: { abrirUrl: async (u) => { abertos.push(u); return true; }, semDiagnostico: true } })).codigo, 0);
+  assert.equal((await sc.abrirSite({ pagina: '/chat', porta, abrir: true, abertura: 'modo=x&t=outra', saida, deps: { abrirUrl: async (u) => { abertos.push(u); return true; }, semDiagnostico: true } })).codigo, 0);
+  assert.equal((await sc.abrirSite({ pagina: '/design', porta, abrir: true, abertura: 'modo=medicina', saida, deps: { abrirUrl: async (u) => { abertos.push(u); return true; }, semDiagnostico: true } })).codigo, 0);
+  const chave = 'e'.repeat(24);
+  assert.deepEqual(abertos, [`http://127.0.0.1:${porta}/chat#t=${chave}&modo=medicina`, `http://127.0.0.1:${porta}/chat#t=${chave}&painel=conversas`, `http://127.0.0.1:${porta}/chat#t=${chave}`, `http://127.0.0.1:${porta}/design#t=${chave}`]);
+});
+
+test('site --modo: só um modo do chat (ou normal); o resto é recusado antes de abrir', () => {
+  const bin = path.join(REPO, 'bin', 'gemini-code.js');
+  const r = spawnSync(process.execPath, [bin, 'site', '--modo', 'hacker'], { encoding: 'utf8', env: { ...process.env, GEMINI_API_KEY: '' } });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /modo desconhecido\. Os modos: normal, medicina, cyber\./);
+  const semValor = spawnSync(process.execPath, [bin, 'site', '--modo'], { encoding: 'utf8' });
+  assert.equal(semValor.status, 1);
+  assert.match(semValor.stderr, /--modo precisa de um valor/);
 });
 
 // ---------------------------------------------------------------------------
@@ -637,16 +655,38 @@ test('android: manifesto declara permissões mínimas da câmera, sem internet, 
     assert.ok(fs.existsSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', `${atividade}.java`)), atividade);
   }
   // v0.63.0–v0.69.0: oito atalhos do Termux; v0.85.0: câmera nativa Camera2
-  assert.equal((man.match(/android:exported="true"/g) || []).length, 9);
-  assert.match(man, /android:versionName="0\.89\.0"/);
+  // v0.105.0: e os destinos dos atalhos (conversas, voz, medicina, cyber); o widget só fala com o sistema
+  assert.equal((man.match(/android:exported="true"/g) || []).length, 13);
+  assert.match(man, /<receiver android:name="\.WidgetGemini" android:exported="false"/);
+  assert.match(man, /android:versionName="0\.105\.0"/);
   const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
   // os lançadores (Abrir*.java): só eles montam um comando do Termux a partir de texto fixo
   const java = fs.readdirSync(pasta).filter((n) => /^Abrir\w*\.java$/.test(n)).sort().map((n) => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
   // os comandos são fixos e o gemini-code aceita cada um (sem subcomando, cada um abre a página dele)
   const comandos = [...java.matchAll(/return "(gemini-code [^"]+)";/g)].map((m) => m[1]);
-  assert.deepEqual(comandos, ['gemini-code site --abrir', 'gemini-code automacao', 'gemini-code biblia', 'gemini-code design', 'gemini-code dia', 'gemini-code musica', 'gemini-code treino', 'gemini-code xadrez']);
+  assert.deepEqual(comandos, ['gemini-code site --abrir', 'gemini-code automacao', 'gemini-code biblia', 'gemini-code site --abrir --conversas', 'gemini-code site --abrir --modo cyber', 'gemini-code design', 'gemini-code dia', 'gemini-code site --abrir --modo medicina', 'gemini-code musica', 'gemini-code treino', 'gemini-code site --voz --abrir', 'gemini-code xadrez']);
+  // v0.105.0: os modos dos atalhos existem no chat
+  const Modos = require('../src/site/publico/modos-nucleo');
+  for (const c of comandos) { const m = / --modo (\w+)/.exec(c); if (m) assert.ok(Modos.modoValido(m[1]), c); }
+  // os atalhos do ícone e o widget só abrem atividades deste app, cada uma no manifesto; o toque do widget é imutável
+  const atalhos = fs.readFileSync(path.join(ANDROID, 'res', 'xml', 'atalhos.xml'), 'utf8');
+  const alvos = [...atalhos.matchAll(/android:targetClass="br\.geminicode\.app\.(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(alvos, ['AbrirConversas', 'AbrirVoz', 'AbrirMedicina', 'AbrirCyber']);
+  for (const a of alvos) assert.match(man, new RegExp(`android:name="\\.${a}"`), a);
+  assert.ok([...atalhos.matchAll(/android:targetPackage="([^"]+)"/g)].every((m) => m[1] === 'br.geminicode.app'));
+  const widget = fs.readFileSync(path.join(pasta, 'WidgetGemini.java'), 'utf8');
+  assert.match(widget, /PendingIntent\.FLAG_IMMUTABLE/);
+  assert.match(widget, /setClassName\(contexto\.getPackageName\(\), atividade\)/);
+  assert.ok(!/getStringExtra|getIntent|getData/.test(widget), 'o widget não lê nada de fora');
+  const layout = fs.readFileSync(path.join(ANDROID, 'res', 'layout', 'widget_gemini.xml'), 'utf8');
+  for (const id of [...widget.matchAll(/R\.id\.(\w+)/g)].map((m) => m[1])) assert.match(layout, new RegExp(`android:id="@\\+id/${id}"`), id);
+  const todosTextos = fs.readFileSync(path.join(ANDROID, 'res', 'values', 'strings.xml'), 'utf8');
+  for (const xml of [atalhos, layout, fs.readFileSync(path.join(ANDROID, 'res', 'xml', 'widget_gemini.xml'), 'utf8')]) {
+    for (const m of xml.matchAll(/@string\/(\w+)/g)) assert.ok(todosTextos.includes(`name="${m[1]}"`), m[1]);
+  }
   const bin = fs.readFileSync(path.join(REPO, 'bin', 'gemini-code.js'), 'utf8');
   for (const c of comandos) assert.match(bin, new RegExp(`case '${c.split(' ')[1]}':`), c);
+  assert.match(bin, /a === '--conversas'/);
   assert.ok(!/getStringExtra|getData\(\)|getIntent\(\)\.get/.test(java), 'nada de fora entra no comando');
   // v0.103.0: a câmera lê extras do próprio gemini-code (uma foto, qual câmera, apagar a foto copiada) e o serviço manda
   // ao Termux só o nome que ELE criou, como argumento ($1) e nunca dentro do texto do comando
@@ -739,5 +779,5 @@ test('android: lançadores Java compilam contra stubs e a câmera Camera2 declar
   }
   const r = spawnSync('javac', ['--release', '11', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', saida, ...fontes], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  for (const c of ['AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirAutomacoes', 'AbrirTreino', 'AbrirMusica', 'AbrirDia']) assert.ok(fs.existsSync(path.join(saida, 'br', 'geminicode', 'app', `${c}.class`)), c);
+  for (const c of ['AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirAutomacoes', 'AbrirTreino', 'AbrirMusica', 'AbrirDia', 'AbrirConversas', 'AbrirVoz', 'AbrirMedicina', 'AbrirCyber', 'WidgetGemini']) assert.ok(fs.existsSync(path.join(saida, 'br', 'geminicode', 'app', `${c}.class`)), c);
 });
