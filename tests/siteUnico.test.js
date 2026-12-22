@@ -137,7 +137,8 @@ test('o comando "site" de verdade: um link só, os aliados do usuário na págin
   filho.stderr.on('data', (d) => { saida += d; });
   const fim = Date.now() + 30000;
   const link = () => /http:\/\/127\.0\.0\.1:(\d+)\/chat#t=([A-Za-z0-9_-]+)/.exec(saida);
-  while (!link() && Date.now() < fim) await dormir(100);
+  // o link sai numa linha e o resto da explicação nas seguintes (podem chegar em pedaços separados): espera as duas
+  while (!(link() && /Direto na esfera:/.test(saida)) && Date.now() < fim) await dormir(100);
   const m = link();
   assert.ok(m, `o site subiu: ${saida}`);
   assert.match(saida, /Site do Gemini Code/);
