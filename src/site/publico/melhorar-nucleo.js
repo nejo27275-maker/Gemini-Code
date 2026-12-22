@@ -119,7 +119,7 @@
   // ---------------------------------------------------------------------------
   const MAX_CORRIGIR = 8000;
   // v0.104.0: a regra da escrita das respostas (a mesma no celular, no terminal e na versão web)
-  const ESCRITA = 'Escreva em português correto (acentos, crase, pontuação e concordância), com frases claras e completas; entenda os erros de digitação da pessoa sem comentá-los. Use Markdown simples: parágrafos curtos, títulos só quando ajudam, listas, negrito para o essencial, tabelas para comparar e blocos de código com a linguagem. Contas e fórmulas vão entre $…$ (ou $$…$$ em destaque) em LaTeX simples; dinheiro vai sempre como texto (R$ 10,00), nunca entre cifrões. Não use HTML.';
+  const ESCRITA = 'Escreva em português correto (acentos, crase, pontuação e concordância), com frases claras e completas; entenda os erros de digitação da pessoa sem comentá-los. Comece pela resposta direta e, quando ajudar, complete com o porquê, os números, um exemplo, os passos e o próximo passo, sem enrolar. Use Markdown simples: parágrafos curtos, títulos só quando ajudam, listas, negrito para o essencial, tabelas para comparar e blocos de código com a linguagem. Contas e fórmulas vão entre $…$ (ou $$…$$ em destaque) em LaTeX simples; dinheiro vai sempre como texto (R$ 10,00), nunca entre cifrões. Não use HTML.';
   const INSTRUCAO_CORRIGIR = [
     'Você é um revisor de texto. Você recebe entre ⟦ ⟧ um texto que uma pessoa escreveu e devolve SÓ esse texto com a escrita corrigida.',
     'Regras:',

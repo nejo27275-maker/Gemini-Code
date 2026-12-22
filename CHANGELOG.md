@@ -9,8 +9,8 @@
   (`spellcheck`, `autocorrect`, `autocapitalize`) e o rascunho volta depois de recarregar a aba.
 - **O texto que a IA escreve:** contas em LaTeX (`$x^2$`, `$$\frac{a}{b}$$`, `\(...\)`, `\[...\]`) aparecem legíveis
   (x², a/b, √, π, ≤, H₂O) em vez de cheias de barras, também na voz; dinheiro ("R$ 10", "custa $5 e $10") e variáveis
-  do shell nunca viram conta. A regra da escrita (português correto, Markdown simples, contas em LaTeX, dinheiro como
-  texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
+  do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
+  números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
 - **Tempo medido:** embaixo de cada resposta do chat (no celular e na versão web) aparece quanto a primeira palavra
   demorou e quando a resposta ficou pronta ("1ª palavra em 0,8 s · pronta em 3,4 s"), medido pelo relógio do aparelho.
