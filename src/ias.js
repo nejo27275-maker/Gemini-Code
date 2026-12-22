@@ -157,6 +157,11 @@ function idDe(texto) {
   return daTabela(APELIDOS, t) ? APELIDOS[t] : null;
 }
 
+// v0.105.0: a variável do ambiente (na versão web não há ambiente: nada)
+function doAmbienteDe(nome) {
+  try { return process.env[nome]; } catch { return ''; }
+}
+
 function objetoDoConfig(cfg, campo) {
   const v = cfg && cfg[campo];
   return ehObjeto(v) ? v : {};
@@ -169,7 +174,7 @@ function chaveCom(id, cfg = loadConfig()) {
   const guardadas = objetoDoConfig(cfg, 'iaChaves');
   const guardada = daTabela(guardadas, id) ? comoTexto(guardadas[id]).trim() : '';
   if (guardada) return { chave: guardada, origem: 'guardada' };
-  const doAmbiente = comoTexto(process.env[ia.ambiente]).trim();
+  const doAmbiente = comoTexto(doAmbienteDe(ia.ambiente)).trim();
   if (doAmbiente) return { chave: doAmbiente, origem: 'ambiente' };
   return { chave: '', origem: null };
 }
@@ -312,19 +317,21 @@ function dependeDoGemini(cfg = loadConfig()) {
 const listas = new Map(); // id -> { em, nomes }
 function esquecerListas(id) { if (id) listas.delete(id); else listas.clear(); }
 
+// v0.105.0: sem o Buffer do Node (o mesmo arquivo roda na versão web, no navegador): o TextDecoder dos dois
 async function lerCorpoLimitado(res, max) {
-  if (!res.body || typeof res.body.getReader !== 'function') return Buffer.from(await res.arrayBuffer()).subarray(0, max).toString('utf8');
+  if (!res.body || typeof res.body.getReader !== 'function') return new TextDecoder('utf-8').decode(new Uint8Array(await res.arrayBuffer()).subarray(0, max));
   const reader = res.body.getReader();
-  const pedacos = [];
+  const leitor = new TextDecoder('utf-8');
+  let texto = '';
   let total = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
     if (total > max) { try { await reader.cancel(); } catch { /* já fechou */ } throw Object.assign(new Error('a lista de modelos veio grande demais'), { grande: true }); }
-    pedacos.push(Buffer.from(value));
+    texto += leitor.decode(value, { stream: true });
   }
-  return Buffer.concat(pedacos).toString('utf8');
+  return texto + leitor.decode();
 }
 
 function cabecalhosDe(id, chave) {

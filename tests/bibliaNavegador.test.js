@@ -87,7 +87,7 @@ test('Bíblia no navegador: baixar, ler, marcar, favoritar, plano, buscar, letra
   await esperar(nav, 'document.getElementById("titulo-capitulo").textContent === "João 2"');
   await clicar(nav, 'btn-proximo');
   await esperar(nav, 'document.getElementById("titulo-capitulo").textContent === "João 3"');
-  // v0.103.0: a resposta do capítulo pedido antes chega depois da do último: fica o último que a pessoa pediu
+  // v0.107.0: a resposta do capítulo pedido antes chega depois da do último: fica o último que a pessoa pediu
   await js(nav, `(() => { const real = window.fetch; let segurar = 1; window.fetch = async function (alvo, o) {
     const r = await real.call(this, alvo, o);
     if (String(alvo).endsWith('/api/biblia/ler') && segurar-- > 0) await new Promise((ok) => { window.__soltar = ok; });

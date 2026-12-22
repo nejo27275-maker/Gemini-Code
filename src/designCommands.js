@@ -71,7 +71,7 @@ const MANIFESTO_SOZINHO = {
 };
 const SW_SOZINHO = `/* sw.js — o Gemini Design sozinho abre sem internet (os designs ficam no aparelho; só a IA precisa de rede). */
 'use strict';
-const CACHE = 'gemini-design-0.103.0';
+const CACHE = 'gemini-design-0.107.0';
 const ARQUIVOS = ['./', 'index.html', 'design.js', 'design-nucleo.js', 'design.css', 'escrita.css', 'comum.js', 'markdown-nucleo.js', 'formula-nucleo.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -118,7 +118,7 @@ function exportarApp(pasta, { modelo = 'gemini-3.6-flash' } = {}) {
   const arquivos = {
     'index.html': htmlSozinho(ler('design.html').toString('utf8'), { modelo: modeloOk }),
     'design.js': ler('design.js'), 'design-nucleo.js': ler('design-nucleo.js'), 'design.css': ler('design.css'), 'comum.js': ler('comum.js'),
-    // v0.103.0: o que a IA escreve (o Markdown, as contas e a aparência deles)
+    // v0.107.0: o que a IA escreve (o Markdown, as contas e a aparência deles)
     'markdown-nucleo.js': ler('markdown-nucleo.js'), 'formula-nucleo.js': ler('formula-nucleo.js'), 'escrita.css': ler('escrita.css'),
     'manifest.webmanifest': `${JSON.stringify(MANIFESTO_SOZINHO, null, 2)}\n`, 'sw.js': SW_SOZINHO,
     'icone-192.png': icone(192), 'icone-512.png': icone(512), 'icone-mascara-512.png': icone(512, { mascaravel: true }),

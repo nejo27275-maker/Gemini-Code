@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O widget (v0.105.0): cinco botões de texto (RemoteViews só aceita alguns tipos de tela: LinearLayout e TextView) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_raiz"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center"
+    android:padding="6dp"
+    android:background="@drawable/widget_fundo">
+    <TextView android:id="@+id/w_conversa" style="@style/BotaoWidget" android:text="@string/w_conversa" />
+    <TextView android:id="@+id/w_voz" style="@style/BotaoWidget" android:text="@string/w_voz" />
+    <TextView android:id="@+id/w_conversas" style="@style/BotaoWidget" android:text="@string/w_conversas" />
+    <TextView android:id="@+id/w_dia" style="@style/BotaoWidget" android:text="@string/w_dia" />
+    <TextView android:id="@+id/w_camera" style="@style/BotaoWidget" android:text="@string/w_camera" />
+</LinearLayout>

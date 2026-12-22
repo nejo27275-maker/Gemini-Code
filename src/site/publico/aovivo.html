@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Voz ao vivo</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/aovivo.css">
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Voz ao vivo</h1>
+  </header>
+
+  <main class="principal">
+    <p class="explica">Fale com a IA como numa ligação: ela ouve, responde falando e, se você quiser, vê a câmera ou a tela. Você pode falar por cima para interromper.</p>
+    <p id="status" class="status" role="status" aria-live="polite">Toque em Começar. O navegador vai pedir o microfone.</p>
+    <div class="controles">
+      <button id="btn-comecar" class="botao primario grande" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+        <span>Começar</span>
+      </button>
+      <button id="btn-camera" class="botao" type="button" aria-pressed="false" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-2h6l2 2h4v12H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        <span>Câmera</span>
+      </button>
+      <button id="btn-tela" class="botao" type="button" aria-pressed="false" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        <span>Tela</span>
+      </button>
+      <button id="btn-parar" class="botao" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+        <span>Parar</span>
+      </button>
+    </div>
+    <video id="previa" class="previa" muted playsinline hidden></video>
+    <ol id="falas" class="falas" aria-live="polite" aria-label="O que foi dito"></ol>
+    <form id="form" class="escrever" autocomplete="off">
+      <label class="sr" for="texto">Escrever para a IA</label>
+      <input id="texto" type="text" maxlength="4000" placeholder="Ou escreva aqui durante a conversa…" spellcheck="true" disabled>
+      <button id="btn-mandar" class="botao" type="submit" disabled>Mandar</button>
+    </form>
+    <p class="explica pequeno">A voz vai direto do seu navegador para o Gemini do Google, com um acesso de uso único que vale uma conversa; a sua chave não sai deste aparelho. A conversa ao vivo não fica guardada.</p>
+  </main>
+</div>
+<script src="/comum.js"></script>
+<script src="/aovivo-nucleo.js"></script>
+<script src="/aovivo.js"></script>
+</body>
+</html>

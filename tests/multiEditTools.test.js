@@ -390,3 +390,18 @@ test('sem regressão: arquivos comuns com nome de arquivo protegido continuam ed
   assert.equal(r.split('\n').filter((l) => l.startsWith('Editado:')).length, 3, r);
   for (const p of arquivos) assert.equal(ler(p), '{"a":2}');
 });
+
+test('v0.104.0: old_string/new_string (o nome de outros agentes) valem como old_text/new_text; faltando, o erro diz o que falta', async () => {
+  const dir = projeto();
+  const arq = criar(dir, 'sin.js', 'const a = 1;\nconst b = 2;\n');
+  assert.match(await editar([{ path: arq, old_string: 'a = 1', new_string: 'a = 10' }]), /^Editado:/);
+  assert.match(await editar([{ path: arq, oldText: 'b = 2', newText: 'b = 20' }]), /^Editado:/);
+  assert.equal(ler(arq), 'const a = 10;\nconst b = 20;\n');
+  const fileTools = require('../src/tools/fileTools');
+  assert.match(await fileTools.execute('edit_file', { path: arq, old_string: 'a = 10', new_string: 'a = 11' }), /^Editado:/);
+  assert.equal(ler(arq), 'const a = 11;\nconst b = 20;\n');
+  assert.match(await editar([{ path: arq, new_text: 'x' }]), /falta "old_text"/);
+  // o nome certo vence o sinônimo
+  assert.match(await editar([{ path: arq, old_text: 'b = 20', old_string: 'nao existe', new_text: 'b = 21' }]), /^Editado:/);
+  assert.equal(ler(arq), 'const a = 11;\nconst b = 21;\n');
+});

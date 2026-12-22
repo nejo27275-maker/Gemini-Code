@@ -1,5 +1,5 @@
 'use strict';
-// v0.103.0: a resposta falada enquanto ela chega. O corte em frases (resposta-nucleo.js criarFrases), a fala (comum.js
+// v0.107.0: a resposta falada enquanto ela chega. O corte em frases (resposta-nucleo.js criarFrases), a fala (comum.js
 // falarAoVivo) e, num Chromium de verdade, o modo voz, o chat ditado e o bichinho: a voz começa na primeira frase pronta,
 // com a resposta ainda chegando; uma pergunta na tela cala o que faltava; "Parar" não deixa sobrar fala; e a mensagem que
 // não chegou ao servidor volta para a caixa.

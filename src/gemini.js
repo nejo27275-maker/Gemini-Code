@@ -56,6 +56,60 @@ async function esperaDo429(res, max) {
   return Math.ceil(s) + 1;
 }
 
+// v0.104.0: o prazo de silêncio. Uma conexão de celular pode ficar "aberta" sem mandar nada (a rede caiu no meio, o
+// Wi-Fi trocou): antes o chat esperava para sempre. Agora, se o Google passa este tempo sem mandar um byte (antes da
+// resposta começar ou entre dois pedaços), o pedido é cancelado e vira um erro claro, que o modo contínuo trata como
+// indisponibilidade (tenta outro modelo, se nada tiver saído ainda). O pensamento longo dos modelos fortes cabe com
+// folga. Muda com "prazoSilencioSegundos" na config (30 a 900) ou GEMINI_CODE_PRAZO_SILENCIO_MS (testes).
+const PRAZO_SILENCIO_MS = 180000;
+function prazoSilencioMs(cfg) {
+  const env = Number(process.env.GEMINI_CODE_PRAZO_SILENCIO_MS);
+  if (Number.isFinite(env) && env > 0) return env;
+  const s = Number(cfg && cfg.prazoSilencioSegundos);
+  return Number.isFinite(s) && s >= 30 ? Math.min(s, 900) * 1000 : PRAZO_SILENCIO_MS;
+}
+/**
+ * Um sinal que cai quando o de fora cai (o "Parar" da pessoa) ou quando passa `ms` sem `tocar()`. `estourou()` diz se
+ * foi o prazo (e não a pessoa); `fim()` desliga o relógio.
+ */
+function vigiaDeSilencio(externo, ms) {
+  const ctrl = new AbortController();
+  let estouro = false;
+  let timer = null;
+  const armar = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { estouro = true; ctrl.abort(); }, ms);
+    if (timer.unref) timer.unref();
+  };
+  const seguir = () => ctrl.abort();
+  if (externo) {
+    if (externo.aborted) ctrl.abort();
+    else externo.addEventListener('abort', seguir, { once: true });
+  }
+  armar();
+  return {
+    signal: ctrl.signal,
+    tocar: armar,
+    estourou: () => estouro,
+    fim: () => { clearTimeout(timer); if (externo) externo.removeEventListener('abort', seguir); },
+  };
+}
+function erroDeSilencio(ms, model) {
+  const e = new Error(`[gemini] o Google ficou ${Math.round(ms / 1000)} s sem mandar nada (${model}). A conexão pode ter caído no meio: confira a internet e mande de novo.`);
+  e.transitorio = true;
+  e.silencio = true;
+  e.motivoGoogle = 'ocupado';
+  return e;
+}
+
+/** v0.104.0: "fetch failed" não diz nada a ninguém: sem internet (ou o Google fora de alcance), em português. */
+function erroSemConexao(err) {
+  const causa = err && err.cause && err.cause.code ? `${err.message}: ${err.cause.code}` : (err && err.message) || 'falha de rede';
+  const e = new Error(`[gemini] sem conexão com o Google (${causa}). Confira a internet (Wi-Fi ou dados móveis) e mande de novo.`, { cause: err });
+  e.rede = true;
+  return e;
+}
+
 async function fetchComRetry(url, init, opts = {}) {
   const esperas = opts.esperas || esperasPadrao();
   const aviso = opts.aviso || ((m) => console.error(m));
@@ -65,7 +119,7 @@ async function fetchComRetry(url, init, opts = {}) {
   for (let i = 0; ; i++) {
     let motivo;
     try {
-      const res = await fetch(url, comConexao(init)); // v0.103.0: a conexão fica aberta entre um pedido e outro
+      const res = await fetch(url, comConexao(init)); // v0.107.0: a conexão fica aberta entre um pedido e outro
       if (res.status === 429 && !usou429) {
         const seg = await esperaDo429(res, max429);
         if (seg != null) {
@@ -85,7 +139,7 @@ async function fetchComRetry(url, init, opts = {}) {
       if (init && init.signal && init.signal.aborted) throw err;
       // erro de rede (sem internet, DNS...): só 1 nova tentativa, pra não
       // deixar o usuário esperando à toa quando está offline de verdade.
-      if (opts.semRepetirFalhaDeRede || i >= Math.min(1, esperas.length)) throw err;
+      if (opts.semRepetirFalhaDeRede || i >= Math.min(1, esperas.length)) throw erroSemConexao(err);
       motivo = `falha de rede: ${err.message}`;
     }
     aviso(`[gemini] servidor indisponível (${motivo}). Tentando de novo em ${esperas[i] / 1000}s (${i + 1}/${esperas.length})...`);
@@ -545,11 +599,23 @@ async function chatUmModelo(args, cfg) {
   const model = args.modelName || cfg.model;
   // O Hydrogen tenta o nível mais alto aceito quando o usuário deixa o pensamento automático ou pede alto.
   const modo = economia.MODOS_PENSAMENTO.includes(args.modoPensamento) ? args.modoPensamento : (cfg.pensamento || 'auto');
-  // v0.103.0: menos no começo de um pedido simples (args.nivel): "oi" não espera o raciocínio máximo
-  const pensamento = economia.configDoPensamento({ modelo: model, passo: Number(args.passo) || 0, modo, nivel: args.nivel });
-  if (MH.ehModeloHydrogen(model) && (modo === 'alto' || (modo === 'auto' && !pensamento))) {
+  // o "auto" na medida do pedido (src/economia.js): uma conversa curta e simples começa a responder bem mais cedo. Quem tem
+  // o texto da pessoa sem as notas e os contextos já diz o que ele precisa (args.nivel); sem isso, vale a última fala dela
+  const passo = Number(args.passo) || 0;
+  const adaptativo = cfg.pensamentoAdaptativo !== false;
+  const nivel = modo !== 'auto' || !adaptativo || passo > 0 ? '' : args.nivel || economia.nivelDoPedido(require('./provider').ultimoTextoDoUsuario(args.history));
+  if (MH.ehModeloHydrogen(model) && (modo === 'auto' || modo === 'alto')) {
+    if (nivel === 'simples' && pensamentoHydrogen.get(model) !== null) {
+      try {
+        return await chatUmModeloCom({ ...args, pensamento: { thinkingLevel: 'LOW' } }, cfg);
+      } catch (err) {
+        // o Hydrogen não aceitou o nível baixo: segue a escada de sempre (sem anotar nada)
+        if ((args.signal && args.signal.aborted) || !recusouPensamentoHydrogen(err)) throw err;
+      }
+    }
     return chatHydrogenComPensamento(args, cfg, model);
   }
+  const pensamento = economia.configDoPensamento({ modelo: model, passo, modo, nivel, adaptativo });
   try {
     return await chatUmModeloCom({ ...args, pensamento }, cfg);
   } catch (err) {
@@ -579,22 +645,33 @@ async function chatUmModeloCom({ modelName, systemInstruction, history, tools, o
   const seg = require('./seguranca');
   const body = montarBody({ history, tools, systemInstruction, pensamento, respostaJson, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(cfg)) });
 
+  const prazoMs = prazoSilencioMs(cfg);
   if (onText && cfg.enableStreaming !== false) {
-    return chatWithToolsStream({ model, body, apiKey: cfg.apiKey, onText, signal });
+    return chatWithToolsStream({ model, body, apiKey: cfg.apiKey, onText, signal, prazoMs });
   }
 
+  // sem streaming a resposta só chega inteira: o prazo vale para o pedido todo (o dobro do de silêncio)
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const res = await fetchComRetry(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': cfg.apiKey,
-    },
-    body: JSON.stringify(body),
-    ...(signal ? { signal } : {}),
-  });
-
-  const data = await res.json().catch(() => ({}));
+  const vigia = vigiaDeSilencio(signal, prazoMs * 2);
+  let res;
+  let data;
+  try {
+    res = await fetchComRetry(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': cfg.apiKey,
+      },
+      body: JSON.stringify(body),
+      signal: vigia.signal,
+    });
+    data = await res.json().catch((e) => { if (vigia.estourou()) throw e; return {}; });
+  } catch (err) {
+    if (vigia.estourou()) throw erroDeSilencio(prazoMs * 2, model);
+    throw err;
+  } finally {
+    vigia.fim();
+  }
 
   if (!res.ok) {
     throw erroDaApi({ status: res.status, data, statusText: res.statusText, retryAfter: res.headers?.get?.('retry-after'), model, contexto: 'Erro ao chamar o modelo' });
@@ -619,7 +696,19 @@ async function chatUmModeloCom({ modelName, systemInstruction, history, tools, o
  * pedaço chamando `onText` incrementalmente, e juntamos as `functionCall`
  * (que vêm inteiras num único pedaço, nunca fatiadas) para o final.
  */
-async function chatWithToolsStream({ model, body, apiKey, onText, signal }) {
+async function chatWithToolsStream({ model, body, apiKey, onText, signal, prazoMs = PRAZO_SILENCIO_MS }) {
+  const vigia = vigiaDeSilencio(signal, prazoMs);
+  try {
+    return await chatWithToolsStreamVigiado({ model, body, apiKey, onText, vigia });
+  } catch (err) {
+    if (vigia.estourou()) throw erroDeSilencio(prazoMs, model);
+    throw err;
+  } finally {
+    vigia.fim();
+  }
+}
+
+async function chatWithToolsStreamVigiado({ model, body, apiKey, onText, vigia }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
   const res = await fetchComRetry(url, {
     method: 'POST',
@@ -628,8 +717,9 @@ async function chatWithToolsStream({ model, body, apiKey, onText, signal }) {
       'x-goog-api-key': apiKey,
     },
     body: JSON.stringify(body),
-    ...(signal ? { signal } : {}),
+    signal: vigia.signal,
   });
+  vigia.tocar();
 
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
@@ -679,6 +769,7 @@ async function chatWithToolsStream({ model, body, apiKey, onText, signal }) {
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
+    vigia.tocar();
     // Bug real (testado no Termux, set/2026): o Google separa os eventos SSE
     // com "\r\n\r\n", não "\n\n". Procurando só "\n\n" o parser nunca achava
     // o fim de nenhum evento: o chat respondia em branco, sem erro. Normaliza
@@ -747,8 +838,11 @@ const { MODELO_DE_IMAGEM_OK, MAX_TENTATIVAS_IMAGEM, imagemFinal } = IM;
 
 /** O fetch passou do prazo do Node (5 min sem resposta): 4K e 8K pensando no máximo podem levar minutos. */
 function demorouDemais(err) {
-  const c = err && (err.cause || err);
-  return Boolean(c && (c.code === 'UND_ERR_HEADERS_TIMEOUT' || c.code === 'UND_ERR_BODY_TIMEOUT' || c.name === 'HeadersTimeoutError' || c.name === 'TimeoutError'));
+  // v0.104.0: olha a corrente de causas (o "sem conexão com o Google" embrulha o "fetch failed" do Node)
+  for (let c = err, n = 0; c && n < 4; c = c.cause, n++) {
+    if (c.code === 'UND_ERR_HEADERS_TIMEOUT' || c.code === 'UND_ERR_BODY_TIMEOUT' || c.name === 'HeadersTimeoutError' || c.name === 'TimeoutError') return true;
+  }
+  return false;
 }
 
 async function pedirImagem(cfg, plano, prompt, imagens, signal) {

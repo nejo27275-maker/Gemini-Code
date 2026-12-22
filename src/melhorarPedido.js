@@ -3,13 +3,14 @@
 // Gemini (o modelo rápido da config), no endereço fixo, com a chave no cabeçalho, com prazo e sem repetir. Qualquer
 // falha devolve o pedido como estava: melhorar nunca atrapalha a conversa. O que vai para a IA que responde tem o
 // original e o melhorado (src/site/publico/melhorar-nucleo.js: se os dois discordarem, vale o original).
-// v0.103.0: e o "Corrigir a escrita", com o mesmo pedido curto.
+// v0.105.0: e o "Corrigir a escrita", com o mesmo pedido curto.
 //   config melhorarPedido: true (o padrão: todo pedido melhora sozinho) ou false (gemini-code config set-melhorar).
 const M = require('./site/publico/melhorar-nucleo');
 const { comConexao } = require('./conexao');
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
-const PRAZO_MS = 15000;
+// v0.104.0: 6 s (era 15): melhorar nunca pode segurar a resposta por muito tempo; passou disso, vai como a pessoa escreveu
+const PRAZO_MS = 6000;
 const MAX_RESPOSTA = 256 * 1024;
 
 /** Ligado nesta config? (o padrão é ligado) */
@@ -64,7 +65,7 @@ async function pedir(c, modelo, montar, { fetchFn, signal, prazoMs }) {
 /** A chave e o modelo desta config para um pedido curto, ou por que não dá (`indisponivel`: não há o Gemini aqui). */
 function comQuem(cfg) {
   const c = cfg || require('./config').loadConfig();
-  if (!c.apiKey) return { motivo: 'sem a chave do Gemini', indisponivel: true };
+  if (!c.apiKey) return { motivo: 'sem a chave do Gemini', indisponivel: true, chave: true };
   const modelo = modeloDaConfig(c);
   if (!modelo) return { motivo: 'sem um modelo do Gemini na configuração', indisponivel: true };
   const seg = require('./seguranca');
@@ -90,17 +91,18 @@ async function melhorar(texto, { cfg = null, fetchFn = (u, o) => fetch(u, comCon
 }
 
 /**
- * v0.103.0: "Corrigir a escrita" (o botão da caixa de mensagem). @returns {Promise<{ texto, n, trocas } | { igual: true }
+ * v0.105.0: "Corrigir a escrita" (o botão da caixa de mensagem). @returns {Promise<{ texto, n, trocas } | { igual: true }
  * | { motivo, indisponivel? }>} O que a IA devolve é conferido em lerCorrigido: nunca muda o sentido, um número, um link
  * nem um código.
  */
-async function corrigir(texto, { cfg = null, fetchFn = (u, o) => fetch(u, comConexao(o)), signal = null, prazoMs = PRAZO_MS } = {}) {
+async function corrigir(texto, { cfg = null, fetchFn = (u, o) => fetch(u, comConexao(o)), signal = null, prazoMs = 0 } = {}) {
   const original = typeof texto === 'string' ? texto : '';
   const problema = M.problemaParaCorrigir(original);
   if (problema) return { motivo: problema };
   const q = comQuem(cfg);
+  if (q.chave) return { motivo: 'cole a chave do Gemini primeiro', indisponivel: true, chave: true };
   if (q.indisponivel) return { motivo: `corrigir a escrita precisa do Gemini (${q.motivo})`, indisponivel: true };
-  const r = await pedir(q.c, q.modelo, () => M.montarCorpoDaCorrecao({ texto: original, modelo: q.modelo, seguranca: q.seguranca }), { fetchFn, signal, prazoMs });
+  const r = await pedir(q.c, q.modelo, () => M.montarCorpoDaCorrecao({ texto: original, modelo: q.modelo, seguranca: q.seguranca }), { fetchFn, signal, prazoMs: prazoMs || M.prazoDaCorrecao(original) });
   return r.motivo ? r : M.lerCorrigido(r.texto, original);
 }
 

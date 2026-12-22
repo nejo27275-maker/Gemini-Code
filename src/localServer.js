@@ -25,6 +25,7 @@ function caminhos(env = process.env, config = {}) {
     servidor: env.LLAMA_SERVER_BIN || path.join(home, 'llama.cpp', 'build', 'bin', 'llama-server'),
     // Prioridade: override da sessão > caminho escolhido no Gemini Code > compatibilidade legada.
     modelo: env.LLAMA_MODEL_PATH || (typeof config.llamaCppModelPath === 'string' && config.llamaCppModelPath.trim()) || path.join(home, 'models', 'Qwen2.5-1.5B-Instruct-Q4_K_M.gguf'),
+    mmproj: env.LLAMA_MMPROJ_PATH || (typeof config.llamaCppMmprojPath === 'string' ? config.llamaCppMmprojPath.trim() : ''),
   };
 }
 
@@ -44,8 +45,11 @@ function threadsPadrao(env = process.env) {
 }
 
 /** Argumentos do llama-server. `--jinja` é necessário para o modelo usar ferramentas (tool calls). */
-function montarArgs({ modelo, ctx, host, port, threads }) {
-  return ['--model', modelo, '--ctx-size', String(ctx), '--threads', String(threads), '--host', host, '--port', String(port), '--jinja'];
+function montarArgs({ modelo, mmproj = '', ctx, host, port, threads }) {
+  const args = ['--model', modelo];
+  if (mmproj) args.push('--mmproj', mmproj);
+  args.push('--ctx-size', String(ctx), '--threads', String(threads), '--host', host, '--port', String(port), '--jinja');
+  return args;
 }
 
 function lerPid() {
@@ -73,14 +77,15 @@ async function iniciar({ url, ctx, status, esperaMs = 120000, log = () => {}, sp
   const end = enderecoLocal(url);
   if (!end) return { ok: false, mensagem: `O endereço ${url} não é desta máquina; inicie o servidor lá.` };
   const pidAntigo = lerPid();
-  const { servidor, modelo } = caminhos(env, config);
+  const { servidor, modelo, mmproj } = caminhos(env, config);
   if (!vivo(pidAntigo)) {
     if (!fs.existsSync(servidor)) return { ok: false, mensagem: `Não achei llama-server em ${servidor}. Rode: bash android/termux-install.sh` };
     if (!fs.existsSync(modelo) || fs.statSync(modelo).size === 0) return { ok: false, mensagem: `Não achei o modelo GGUF em ${modelo}. Rode: bash android/termux-install.sh` };
+    if (mmproj && (!fs.existsSync(mmproj) || fs.statSync(mmproj).size === 0)) return { ok: false, mensagem: `Não achei o projetor multimodal GGUF em ${mmproj}.` };
     // Evita o Android matar o processo com a tela apagada (best-effort; só existe no Termux).
     try { spawnSync('termux-wake-lock', [], { timeout: 3000 }); } catch { /* fora do Termux */ }
     const out = fs.openSync(logPath(), 'a');
-    const filho = spawnFn(servidor, montarArgs({ modelo, ctx, host: end.host, port: end.port, threads: threadsPadrao(env) }), { detached: true, stdio: ['ignore', out, out] });
+    const filho = spawnFn(servidor, montarArgs({ modelo, mmproj, ctx, host: end.host, port: end.port, threads: threadsPadrao(env) }), { detached: true, stdio: ['ignore', out, out] });
     filho.on && filho.on('error', () => {});
     if (filho.unref) filho.unref();
     fs.writeFileSync(pidPath(), String(filho.pid || ''), { mode: 0o600 });

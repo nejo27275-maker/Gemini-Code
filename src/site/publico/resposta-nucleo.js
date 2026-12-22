@@ -1,4 +1,4 @@
-/* resposta-nucleo.js (v0.103.0) — a resposta mais rápida, com mais informação e bem escrita. O mesmo arquivo roda nas
+/* resposta-nucleo.js (v0.107.0) — a resposta mais rápida, com mais informação e bem escrita. O mesmo arquivo roda nas
  * páginas, na versão web e no Node (o chat do terminal e o site do celular):
  *   - avaliar(texto): o que o pedido precisa, decidido no aparelho em menos de um milésimo de segundo, sem gastar um
  *     pedido ao Gemini. Um "oi" não espera a IA pensar como numa prova de matemática, e só um pedido de criar (um site,
@@ -17,7 +17,7 @@
 
   const MAX_LIDO = 4000; // para decidir, o começo do pedido basta
   const LONGO = 1200; // um pedido deste tamanho já traz um trabalho
-  const CURTO = 160;
+  const CURTO = 160; // uma conversa simples não passa disto (nem de duas linhas)
   const MAX_CRIAR = 900; // acima disso, o pedido de criar já vem detalhado
 
   const comoTexto = (t) => (typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '');
@@ -42,12 +42,32 @@
     '\\b(?:codigo|programac\\w+|script|bug|depur\\w+|debug|refator\\w+|exception|stack ?trace|javascript|typescript|python|kotlin|java|c\\+\\+|rust|html|css|sql|regex|api|react|docker|servidor|banco de dados|deploy)\\b',
   ].join('|'));
   // assuntos em que um engano pesa: a IA pensa o que precisar, mesmo numa pergunta curta
-  const DELICADO = /\b(?:sintoma\w*|dor(?:es)?|doenc\w+|remedio\w*|medicament\w*|dose|doses|dosagem|medic[oa]s?|gravid\w+|bebe|febre|pressao|diabet\w*|glicemia|exame\w*|suicid\w*|me matar|morrer|emergencia|veneno\w*|lei|leis|direitos?|processo|advogad\w+|imposto\w*|divida\w*|emprestimo\w*|invest\w+|golpe)\b/;
+  const DELICADO = new RegExp([
+    // a saúde, também a dos bichos
+    '\\b(?:sintoma\\w*|dor(?:es)?|do(?:i|endo)|doenc\\w+|doente\\w*|remedio\\w*|medicament\\w*|medicac\\w+|comprimid\\w*|dose|doses|dosagem|medic[oa]s?|receita medica|gravid\\w+|bebe|febre|pressao|diabet\\w*|glicemia|exame\\w*|vacin\\w+|alergi\\w*|sangr\\w+|sangue|machuc\\w+|queimad\\w+|desmai\\w+|tont\\w+|engol\\w+|engasg\\w+|vomit\\w+|infart\\w*|avc|convuls\\w+|ansiedade|depress\\w+|dipirona|paracetamol|ibuprofeno|antibiotic\\w*|(?:posso|pode|devo) (?:tomar|comer|beber|usar)|comeu|suicid\\w*|me matar|morr(?:er|endo)|emergencia|veneno\\w*|intoxic\\w+)\\b',
+    // a lei, o trabalho e o dinheiro
+    '\\b(?:lei|leis|direitos?|process(?:o|ar|ado|ada)|advogad\\w+|imposto\\w*|divida\\w*|emprestimo\\w*|invest\\w+|golpe|pix|multa\\w*|aluguel|salario|ferias|fgts|inss|demit\\w+|demiss\\w+|rescis\\w+|aposentad\\w+|pensao|divorci\\w+|heranca)\\b',
+  ].join('|'));
   const CONTA = /\d\s*(?:[-+*/^=×÷]|\bx\b)\s*\d|\$[^$\n]+\$|\d+\s*%|\b(?:quanto e|calcul\w+|porcentagem|juros|some|soma|divid\w+|multiplic\w+|raiz|media)\b/;
   const POR_QUE = /\b(?:por ?que|como (?:funciona|faco|fazer|posso|eu)|expli(?:ca|que|car)|compar\w+|diferenca\w*|qual (?:a )?melhor|devo|vale a pena|ensin\w+|resum\w+)\b/;
 
   // uma ordem para mexer em alguma coisa: curta para escrever, nem sempre curta para fazer
   const TRABALHO = /^(?:arrum\w+|consert\w+|corr[ie][gj]\w*|instal\w+|configur\w+|atualiz\w+|organiz\w+|mud(?:a|e|ar)|troc(?:a|ue|ar)|adicion\w+|acrescent\w+|coloc\w+|poe|por|implement\w+|integr(?:a|e|ar)|converta|converte\w*|test(?:a|e|ar)|publi\w+|continu\w+|termin\w+)\b/;
+  // v0.107.0: os sinais de trabalho em qualquer lugar da frase (a regra da v0.104.0, agora aqui, junto das outras): uma
+  // ferramenta para usar, um arquivo, uma notícia de hoje, uma imagem, uma lição...
+  const SINAIS_DE_TRABALHO = new RegExp(`(?:^|[^a-z0-9])(?:${[
+    'codig', 'code', 'program', 'script', 'funcao', 'function', 'class', 'bug', 'erro', 'error', 'debug', 'corrig', 'consert', 'refator',
+    'implement', 'cri[ae]r?\\b', 'fa[cz]a?\\b', 'escrev', 'ger[ae]', 'test', 'deploy', 'instal', 'arquiv', 'pasta', 'commit', 'git', 'npm', 'node',
+    'python', 'java', 'kotlin', 'sql', 'html', 'css', 'api', 'calcul', 'conta', 'resolv', 'equac', 'prov[ae]', 'demonstr', 'analis', 'compar',
+    'explic', 'ensin', 'passo a passo', 'por ?que', 'como (?:funciona|fa[cz]o|fazer)', 'plano', 'tradu', 'resum', 'redac', 'texto', 'lista', 'tabela',
+    'rod[ae]r?\\b', 'execut', 'abr[aei]', 'leia', 'ler\\b', 'quiz', 'exerc', 'dever', 'estud', 'imagem', 'foto', 'desenh', 'musica', '3d', 'video',
+    'site', 'pagina', 'pesquis', 'procur', 'busc', 'notici', 'preco', 'clima', 'previs', 'hoje', 'amanha', 'agenda', 'lembr', 'manda', 'envi', 'liga',
+    'mensagem', 'e-?mail',
+  ].join('|')})`);
+  // código, uma conta, um arquivo pelo nome, um caminho ou um link (no texto como a pessoa escreveu)
+  const COISA_DE_CODIGO = /[`{}<>;=]|\d\s*[-+*/^%x×÷]\s*\d|[\w-]+\.(?:js|ts|py|kt|java|c|cpp|h|rs|go|rb|php|html|css|json|md|sh|sql|lua|ya?ml|txt|zip|apk)\b|\/[\w.-]+\/|https?:/i;
+  // só cumprimento e gentileza ("boa noite, até amanhã!"): simples mesmo com uma palavra que em outra frase pediria trabalho
+  const GENTILEZA = /^(?:(?:oi+|ola|opa|e ai|ei|bom dia|boa tarde|boa noite|tudo (?:bem|bom|certo|joia|tranquilo)|como (?:vai|voce esta|vc esta|vc ta|voce ta)|beleza|blz|valeu|obrigad[oa]|brigad[oa]|muito|de nada|ate (?:amanha|logo|mais|ja|depois)|tchau|falou|e voce|e vc|com voce|com vc|por ai|hoje|gemini|tuim|ficou otimo|perfeito|legal|show)(?![a-z0-9])[\s,.!?]*)+$/;
 
   /**
    * O que este pedido precisa. `anexos`: vão fotos, áudios ou vídeos junto; `contexto`: a página manda mais coisa junto (o
@@ -59,10 +79,14 @@
     const limpo = t.replace(RODEIO, '');
     const criar = VERBO_DE_CRIAR.test(limpo) && !NAO_E_CRIAR.test(limpo) && limpo.split(' ').length >= 3;
     if (inteiro.length > LONGO || inteiro.includes('```') || DIFICIL.test(t)) return { nivel: 'dificil', criar };
-    if (anexos || contexto || criar || t.length > CURTO || DELICADO.test(t) || CONTA.test(t) || POR_QUE.test(t) || TRABALHO.test(limpo)) return { nivel: 'normal', criar };
+    if (anexos || contexto || criar || inteiro.trim().length > CURTO || inteiro.trim().split('\n').length > 2) return { nivel: 'normal', criar };
+    if (GENTILEZA.test(t)) return { nivel: 'simples', criar };
+    if (DELICADO.test(t) || CONTA.test(t) || POR_QUE.test(t) || TRABALHO.test(limpo) || SINAIS_DE_TRABALHO.test(t) || COISA_DE_CODIGO.test(inteiro)) return { nivel: 'normal', criar };
     if ((t.match(/[?;]/g) || []).length > 1 || t.split(' ').length > 25) return { nivel: 'normal', criar };
     return { nivel: 'simples', criar };
   }
+  /** Uma conversa curta e simples ("oi", "valeu", "qual a capital da França?")? Na dúvida, não. */
+  const conversaSimples = (texto) => comoTexto(texto).trim() !== '' && avaliar(texto).nivel === 'simples';
 
   /** Vale a pena pedir antes a outra IA que deixe este pedido mais claro? Só ao criar algo, com o pedido ainda curto. */
   function valeMelhorarAntes(texto) {
@@ -92,15 +116,16 @@
   const tamanhoValido = (t) => (TAMANHOS.indexOf(t) >= 0 ? t : 'normal');
 
   const ENTENDER = 'Entenda o pedido antes de responder: o objetivo da pessoa, o que ela já disse na conversa e as restrições. ' +
-    'Se o pedido vier curto ou com erros de digitação, responda ao que ela quis dizer; se faltar algo, assuma o mais comum e diga em uma linha o que assumiu. ' +
+    'Se o pedido vier curto, responda ao que ela quis dizer; se faltar algo, assuma o mais comum e diga em uma linha o que assumiu. ' +
     'Só pergunte antes quando a resposta mudaria muito.';
 
   const ESCRITA = 'Escreva em português do Brasil correto e natural (ou no idioma da pessoa): ortografia, acentos, crase, concordância e pontuação certos; ' +
     'frases completas e diretas, com palavras do dia a dia; nada de tradução ao pé da letra do inglês, de repetir a pergunta ou de enrolar. ' +
-    'Confira os nomes, os números e as contas. ' +
+    'Entenda os erros de digitação da pessoa sem comentá-los. ' +
+    'Antes de afirmar um fato, um nome, um número ou uma conta, confira; se não tiver certeza, diga. ' +
     'Formato (Markdown): listas para passos e itens, tabela para comparar (poucas colunas, células curtas), títulos só em resposta longa, ' +
     'código em bloco com o nome da linguagem, e negrito só no que importa. Contas e fórmulas em LaTeX: $...$ no meio da frase e $$...$$ na linha dela. ' +
-    'Dinheiro é texto comum (R$ 10,00). Não use HTML.';
+    'Dinheiro é texto comum (R$ 10,00), nunca entre cifrões. Não use HTML.';
 
   const TRAZER = Object.freeze({
     curta: 'Tamanho: curta. Dê a resposta em poucas frases, só com o essencial.',
@@ -193,16 +218,28 @@
   const milhar = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
   /** 850 -> "0,9 s"; 12400 -> "12 s"; 65000 -> "1 min 5 s". */
   function tempoLegivel(ms) {
-    const s = Math.max(0, Number.isFinite(ms) ? ms : 0) / 1000;
-    if (s < 9.95) return `${decimal(Math.max(s, 0.1))} s`;
-    const inteiros = Math.round(s);
-    return inteiros < 60 ? `${inteiros} s` : `${Math.floor(inteiros / 60)} min${inteiros % 60 ? ` ${inteiros % 60} s` : ''}`;
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
+    if (ms < 9950) return `${decimal(ms / 1000)} s`;
+    const s = Math.round(ms / 1000);
+    return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`;
+  }
+  /**
+   * O tempo medido de uma resposta, embaixo dela (v0.105.0): quanto a primeira palavra demorou e quando ficou pronta. São as
+   * marcas de performance.now() da página: o relógio é o do aparelho, nada vai para o servidor. `fim: null`: uma pergunta no
+   * meio esperou a pessoa, então só a primeira palavra conta. '' quando não dá para dizer.
+   */
+  function tempoDaResposta(tempos) {
+    const { inicio, primeira, fim } = tempos && typeof tempos === 'object' ? tempos : {};
+    const num = (x) => typeof x === 'number' && Number.isFinite(x);
+    if (!num(inicio) || (fim !== null && (!num(fim) || fim < inicio))) return '';
+    const comPrimeira = num(primeira) && primeira >= inicio && (fim === null || primeira <= fim);
+    if (!comPrimeira) return fim === null ? '' : `Pronta em ${tempoLegivel(fim - inicio)}`;
+    return `1ª palavra em ${tempoLegivel(primeira - inicio)}${fim === null ? '' : ` · pronta em ${tempoLegivel(fim - inicio)}`}`;
   }
   const MODELO_LEGIVEL = /^[\w.:/@+ -]{1,160}$/;
-  /** As linhas do detalhe: os tempos (ms), quem respondeu e os tokens. `uso` vem de fora (o evento da resposta). */
-  function detalhes({ primeira = 0, total = 0, uso = null } = {}) {
+  /** As linhas do detalhe: quem respondeu e os tokens. `uso` vem de fora (o evento da resposta). */
+  function detalhes(uso) {
     const linhas = [];
-    if (primeira > 0) linhas.push(`Primeira palavra em ${tempoLegivel(primeira)}${total > primeira ? `, resposta inteira em ${tempoLegivel(total)}` : ''}.`);
     const x = uso && typeof uso === 'object' ? uso : {};
     if (typeof x.modelo === 'string' && MODELO_LEGIVEL.test(x.modelo)) linhas.push(`Quem respondeu: ${x.modelo}.`);
     const [entrada, cache, saida, pensou] = [x.entrada, x.cache, x.saida, x.pensou].map(inteiro);
@@ -213,7 +250,7 @@
   }
 
   return Object.freeze({
-    TAMANHOS, tamanhoValido, avaliar, valeMelhorarAntes, pensamento, regras, criarFrases, ENTENDER, ESCRITA, VOZ, MAX_CRIAR,
-    paraSeguir, lerUso, somarUso, tempoLegivel, detalhes,
+    TAMANHOS, tamanhoValido, avaliar, conversaSimples, MAX_SIMPLES: CURTO, valeMelhorarAntes, pensamento, regras, criarFrases, ENTENDER, ESCRITA, VOZ, MAX_CRIAR,
+    paraSeguir, lerUso, somarUso, tempoLegivel, tempoDaResposta, detalhes,
   });
 });

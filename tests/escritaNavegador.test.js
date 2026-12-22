@@ -1,5 +1,5 @@
 'use strict';
-// v0.103.0: a escrita e a resposta num Chromium de verdade, na página do chat do celular:
+// v0.107.0: a escrita e a resposta num Chromium de verdade, na página do chat do celular:
 //   - o que a IA escreve: aos pedaços, a tela fica igual à resposta desenhada de uma vez; nada do texto vira elemento fora
 //     da lista, nem atributo de estilo ou de evento;
 //   - escrever: "Corrigir a escrita" troca e desfaz (sem perder o que mudou no meio), o rascunho volta depois de
@@ -106,7 +106,7 @@ test('navegador real: corrigir a escrita (troca, mostra, desfaz), o que mudou no
   let soltar = null;
   const { js, esperar, nav, s } = await abrir(t, {
     conversar: async (texto) => ({ texto: 'ok', historico: [{ role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] }),
-    corrigir: async (texto) => {
+    corrigirEscrita: async (texto) => {
       recebidos.push(texto);
       if (texto.startsWith('devagar')) await new Promise((r) => { soltar = r; });
       if (texto.startsWith('numero')) return { motivo: 'a correção mudaria um número, um link ou um código: deixei como estava' };
@@ -196,11 +196,10 @@ test('navegador real: a fila (vai em seguida; parada, volta para a caixa), o tem
 
   await mandar('como funciona a energia solar?');
   await esperar(`${LIVRE} && document.querySelector(".tempo:not([hidden])")`);
-  assert.match(await js('document.querySelector(".tempo summary").textContent'), /^\d+,\d s$/);
+  assert.match(await js('document.querySelector(".tempo summary").textContent'), /^1ª palavra em \d+,\d s · pronta em \d+,\d s$/);
   await js('document.querySelector(".tempo summary").click()');
   const detalhe = await js('[...document.querySelectorAll(".tempo-detalhe p")].map((p) => p.textContent)');
-  assert.match(detalhe[0], /^Primeira palavra em \d+,\d s/);
-  assert.deepEqual(detalhe.slice(1), ['Quem respondeu: gemini-3.6-flash.', 'Tokens: 1.284 de entrada (1.024 do cache, mais baratos) e 408 de saída (96 pensando).']);
+  assert.deepEqual(detalhe, ['Quem respondeu: gemini-3.6-flash.', 'Tokens: 1.284 de entrada (1.024 do cache, mais baratos) e 408 de saída (96 pensando).']);
   assert.ok(await js('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), 'nada sai para o lado');
 
   // pedir em seguida com um toque: só embaixo da última resposta

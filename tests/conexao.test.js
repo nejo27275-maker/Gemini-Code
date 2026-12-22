@@ -1,5 +1,5 @@
 'use strict';
-// v0.103.0: a conexão com a IA fica aberta entre um pedido e outro, e abre quando a pessoa começa a escrever
+// v0.107.0: a conexão com a IA fica aberta entre um pedido e outro, e abre quando a pessoa começa a escrever
 // (src/conexao.js, a rota /api/esquentar do site).
 const test = require('node:test');
 const assert = require('node:assert/strict');

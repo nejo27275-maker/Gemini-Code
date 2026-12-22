@@ -443,7 +443,12 @@
   $('btn-ligar-servico').addEventListener('click', async () => {
     $('btn-ligar-servico').disabled = true;
     try {
-      await chamar('/api/automacoes/servico', { acao: 'ligar' });
+      const r = await chamar('/api/automacoes/servico', { acao: 'ligar' });
+      // v0.105.0: na versão web, os avisos são notificações do navegador (a pessoa permite uma vez)
+      if (r.web) {
+        if (r.ligado) { mostrarFaixaServico(true); status('Pronto: as notificações estão permitidas.'); } else status(r.erro || 'O navegador não deixou mostrar notificações.', true);
+        return;
+      }
       status('Ligando o serviço de rotinas…');
       // o serviço leva uns segundos para subir: confere algumas vezes
       for (let i = 0; i < 8; i++) {
@@ -572,6 +577,8 @@
     $('conectar').hidden = false;
     $('sem-cliente').hidden = Boolean(e.configurado);
     $('com-cliente').hidden = !e.configurado;
+    // v0.105.0: na versão web, os endereços que a pessoa põe no app do Google (este site e a volta para /dia)
+    if (e.web && typeof e.voltaPara === 'string') { $('origem-google').textContent = location.origin; $('volta-google').textContent = e.voltaPara; }
     // v0.71.0: o Drive marcado se a pessoa já tinha escolhido (o entrar lembra os da última vez)
     $('com-drive').checked = Array.isArray(e.pedidos) && e.pedidos.includes('drive');
     if (e.ultimo && e.ultimo.ok === false && !e.entrando) status(`O último "Conectar" não terminou: ${e.ultimo.erro}`, true);

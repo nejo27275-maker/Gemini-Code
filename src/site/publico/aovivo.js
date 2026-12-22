@@ -1,0 +1,244 @@
+/* aovivo.js (v0.105.0) — a voz ao vivo da versão web: o microfone vai para a Live API do Gemini em pedaços de PCM a
+ * 16 kHz, a resposta falada (PCM a 24 kHz) toca assim que chega, e a câmera ou a tela vão como um quadro JPEG por
+ * segundo. O WebSocket abre com um token de uso único que a página pede ao motor da versão web (a chave fica no cofre).
+ * Falar por cima interrompe: o Google avisa (interrupted) e o que ainda ia tocar para na hora. */
+(function () {
+  'use strict';
+
+  const G = window.GeminiSite;
+  const AV = window.GeminiAoVivo;
+  const api = G.criarApi(G.lerToken());
+  const $ = (id) => document.getElementById(id);
+  const elStatus = $('status');
+  const elComecar = $('btn-comecar');
+  const elCamera = $('btn-camera');
+  const elTela = $('btn-tela');
+  const elParar = $('btn-parar');
+  const elPrevia = $('previa');
+  const elFalas = $('falas');
+  const elForm = $('form');
+  const elTexto = $('texto');
+  const elMandar = $('btn-mandar');
+  const QUADRO_MS = 1000;
+  const LADO_QUADRO = 768;
+
+  let ws = null;
+  let pronto = false;
+  let microfone = null; // { stream, ctx, fonte, processador, mudo }
+  let saida = null; // { ctx, proximo, tocando: Set }
+  let video = null; // { stream, tipo: 'camera' | 'tela', relogio }
+  let falaVoce = null;
+  let falaIA = null;
+
+  const status = (t, erro = false) => { elStatus.textContent = t; elStatus.classList.toggle('erro', erro); };
+  function controles() {
+    const ligado = Boolean(ws);
+    elComecar.disabled = ligado;
+    elParar.disabled = !ligado;
+    elCamera.disabled = !pronto;
+    elTela.disabled = !pronto || !(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
+    elTexto.disabled = !pronto;
+    elMandar.disabled = !pronto;
+    elCamera.setAttribute('aria-pressed', String(Boolean(video && video.tipo === 'camera')));
+    elTela.setAttribute('aria-pressed', String(Boolean(video && video.tipo === 'tela')));
+  }
+
+  /** Um balão de fala (de quem, e o texto que vai chegando). */
+  function balao(quem) {
+    const li = document.createElement('li');
+    li.className = `fala ${quem === 'voce' ? 'voce' : 'ia'}`;
+    const q = document.createElement('span');
+    q.className = 'quem';
+    q.textContent = quem === 'voce' ? 'Você' : 'Gemini';
+    const t = document.createElement('span');
+    li.append(q, t);
+    elFalas.append(li);
+    li.scrollIntoView({ block: 'nearest' });
+    return t;
+  }
+  function escrever(quem, texto) {
+    if (!texto) return;
+    if (quem === 'voce') { if (!falaVoce) falaVoce = balao('voce'); falaVoce.textContent += texto; } else { if (!falaIA) falaIA = balao('ia'); falaIA.textContent += texto; }
+  }
+
+  function mandar(obj) {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+  }
+
+  // a resposta falada: cada pedaço vai para a fila de reprodução, sem buracos entre um e outro
+  function tocar(bytes) {
+    if (!saida) {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: AV.TAXA_SAIDA });
+      saida = { ctx, proximo: 0, tocando: new Set() };
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    }
+    const amostras = AV.pcm16ParaFloat(bytes);
+    if (!amostras.length) return;
+    const buf = saida.ctx.createBuffer(1, amostras.length, AV.TAXA_SAIDA);
+    buf.copyToChannel(amostras, 0);
+    const fonte = saida.ctx.createBufferSource();
+    fonte.buffer = buf;
+    fonte.connect(saida.ctx.destination);
+    saida.proximo = Math.max(saida.ctx.currentTime + 0.02, saida.proximo);
+    fonte.start(saida.proximo);
+    saida.proximo += buf.duration;
+    saida.tocando.add(fonte);
+    fonte.onended = () => { if (saida) saida.tocando.delete(fonte); };
+  }
+  function calar() {
+    if (!saida) return;
+    for (const f of saida.tocando) { try { f.stop(); } catch { /* já parou */ } }
+    saida.tocando.clear();
+    saida.proximo = 0;
+  }
+
+  async function ligarMicrofone() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => {}); // o toque em Começar libera o som
+    const fonte = ctx.createMediaStreamSource(stream);
+    const processador = ctx.createScriptProcessor(4096, 1, 1);
+    const mudo = ctx.createGain();
+    mudo.gain.value = 0; // o processador só roda ligado a uma saída; o som do microfone não toca de volta
+    processador.onaudioprocess = (ev) => {
+      if (!pronto) return;
+      mandar(AV.mensagemDeAudio(AV.audioParaMandar(ev.inputBuffer.getChannelData(0), ctx.sampleRate)));
+    };
+    fonte.connect(processador);
+    processador.connect(mudo);
+    mudo.connect(ctx.destination);
+    microfone = { stream, ctx, fonte, processador, mudo };
+  }
+
+  function lerResposta(dado) {
+    let m;
+    try { m = JSON.parse(dado); } catch { return; }
+    const r = AV.lerMensagem(m);
+    if (r.erro) status(`O Gemini recusou: ${r.erro}`, true);
+    if (r.pronto && !pronto) {
+      pronto = true;
+      status('Pode falar. A IA está ouvindo.');
+      controles();
+    }
+    if (r.interrompido) { calar(); falaIA = null; }
+    for (const b of r.audios) tocar(b);
+    escrever('voce', r.daPessoa);
+    escrever('ia', r.daIA);
+    if (r.terminou) { falaVoce = null; falaIA = null; }
+    if (r.saindo) status('O Google vai fechar esta conversa em instantes (o limite de tempo de uma ligação). Comece de novo depois.');
+  }
+
+  async function comecar() {
+    if (ws) return;
+    if (G.modo !== 'web') { status('A voz ao vivo é da versão web (no navegador).', true); return; }
+    if (!AV || !window.WebSocket) { status('Este navegador não tem o que a voz ao vivo precisa.', true); return; }
+    elComecar.disabled = true;
+    status('Pedindo o microfone…');
+    try { await ligarMicrofone(); } catch (e) {
+      status(G.mensagemDeErroDeVoz ? G.mensagemDeErroDeVoz(G.codigoDoErroDeMicrofone(e)) : 'Não deu para usar o microfone.', true);
+      elComecar.disabled = false;
+      return;
+    }
+    status('Abrindo a conversa com o Gemini…');
+    let d;
+    try {
+      const res = await api('/api/aovivo/token', {});
+      d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.erro || `HTTP ${res.status}`);
+    } catch (e) {
+      status(`Não deu para abrir: ${e.message}`, true);
+      parar(false);
+      return;
+    }
+    const url = AV.enderecoDoSocket(d.token, d.versao);
+    if (!url) { status('O Google mandou um acesso que não confere.', true); parar(false); return; }
+    ws = new WebSocket(url);
+    controles();
+    ws.onopen = () => {
+      try { mandar(AV.mensagemDeSetup({ modelo: d.modelo })); } catch (e) { status(e.message, true); parar(false); }
+    };
+    ws.onmessage = (ev) => {
+      if (typeof ev.data === 'string') lerResposta(ev.data);
+      else if (ev.data && typeof ev.data.text === 'function') ev.data.text().then(lerResposta, () => {});
+    };
+    ws.onerror = () => status('A conexão com o Gemini falhou.', true);
+    ws.onclose = (ev) => {
+      if (!ws) return;
+      const motivo = typeof ev.reason === 'string' && ev.reason ? `: ${ev.reason.slice(0, 200)}` : '';
+      status(pronto ? `A conversa terminou${motivo}.` : `O Gemini fechou a conexão${motivo}.`, !pronto);
+      parar(false);
+    };
+  }
+
+  function pararVideo() {
+    if (!video) return;
+    clearInterval(video.relogio);
+    for (const t of video.stream.getTracks()) t.stop();
+    video = null;
+    elPrevia.srcObject = null;
+    elPrevia.hidden = true;
+    controles();
+  }
+  async function ligarVideo(tipo) {
+    if (video && video.tipo === tipo) { pararVideo(); return; }
+    pararVideo();
+    let stream;
+    try {
+      stream = tipo === 'tela' ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }) : await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch { status(tipo === 'tela' ? 'A tela não foi compartilhada.' : 'Não deu para usar a câmera.', true); return; }
+    elPrevia.srcObject = stream;
+    elPrevia.hidden = false;
+    elPrevia.play().catch(() => {});
+    const tela = document.createElement('canvas');
+    const relogio = setInterval(() => {
+      if (!pronto || !elPrevia.videoWidth) return;
+      const escala = Math.min(1, LADO_QUADRO / Math.max(elPrevia.videoWidth, elPrevia.videoHeight));
+      tela.width = Math.round(elPrevia.videoWidth * escala);
+      tela.height = Math.round(elPrevia.videoHeight * escala);
+      tela.getContext('2d').drawImage(elPrevia, 0, 0, tela.width, tela.height);
+      const b64 = tela.toDataURL('image/jpeg', 0.7).split(',')[1] || '';
+      try { mandar(AV.mensagemDeQuadro(b64)); } catch { /* quadro grande demais: pula */ }
+    }, QUADRO_MS);
+    video = { stream, tipo, relogio };
+    for (const t of stream.getVideoTracks()) t.addEventListener('ended', pararVideo);
+    status(tipo === 'tela' ? 'A IA está vendo a sua tela (um quadro por segundo).' : 'A IA está vendo a câmera (um quadro por segundo).');
+    controles();
+  }
+
+  function parar(avisar = true) {
+    pronto = false;
+    const s = ws;
+    ws = null;
+    if (s && s.readyState <= 1) { try { s.close(1000, 'fim'); } catch { /* já fechou */ } }
+    pararVideo();
+    if (microfone) {
+      try { microfone.processador.disconnect(); microfone.fonte.disconnect(); } catch { /* já desligado */ }
+      for (const t of microfone.stream.getTracks()) t.stop();
+      microfone.ctx.close().catch(() => {});
+      microfone = null;
+    }
+    calar();
+    if (saida) { saida.ctx.close().catch(() => {}); saida = null; }
+    falaVoce = null;
+    falaIA = null;
+    if (avisar) status('Conversa encerrada.');
+    controles();
+  }
+
+  elComecar.addEventListener('click', comecar);
+  elParar.addEventListener('click', () => parar(true));
+  elCamera.addEventListener('click', () => ligarVideo('camera'));
+  elTela.addEventListener('click', () => ligarVideo('tela'));
+  elForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const t = elTexto.value.trim();
+    if (!t || !pronto) return;
+    try { mandar(AV.mensagemDeTexto(t)); } catch { return; }
+    falaVoce = null;
+    escrever('voce', t);
+    falaVoce = null;
+    elTexto.value = '';
+  });
+  window.addEventListener('pagehide', () => parar(false));
+  controles();
+})();

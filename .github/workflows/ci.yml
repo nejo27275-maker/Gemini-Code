@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master, "feat/**", "claude/**"]
+    branches: [main, master, "feat/**", "feature/**", "claude/**"]
   pull_request:
   workflow_dispatch:
 
@@ -49,6 +49,9 @@ jobs:
         timeout-minutes: 6
         run: |
           sudo rm -f /var/lib/man-db/auto-update
+          # v0.104.0: a imagem Ubuntu 26.04 do runner traz o repositório da Microsoft, que passou a responder 403 e quebrava
+          # o "apt update" antes de qualquer teste; nenhum pacote daqui vem dele, então ele sai (a máquina é descartável)
+          sudo grep -rlZ "packages.microsoft.com" /etc/apt/sources.list.d 2>/dev/null | xargs -0 -r sudo rm -f
           apt() { sudo DEBIAN_FRONTEND=noninteractive timeout 240 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
           apt update -qq || apt update -qq
           apt install -y -qq --no-install-recommends bubblewrap || { sudo dpkg --configure -a; apt install -y -qq --no-install-recommends bubblewrap; }
@@ -91,7 +94,7 @@ jobs:
           if [ -f "$RUNNER_TEMP/testes.tap" ]; then
             grep -c '^not ok' "$RUNNER_TEMP/testes.tap" || true
             grep -n -A 45 '^not ok' "$RUNNER_TEMP/testes.tap" | cut -c1-600 | head -400 || true
-            # v0.103.0: o Node 24 e o 26 não escrevem "not ok": a lista deles fica no fim, depois de "failing tests"
+            # v0.107.0: o Node 24 e o 26 não escrevem "not ok": a lista deles fica no fim, depois de "failing tests"
             grep -E '^ℹ (tests|pass|fail|skipped)' "$RUNNER_TEMP/testes.tap" || true
             sed -n '/failing tests:/,$p' "$RUNNER_TEMP/testes.tap" | cut -c1-300 | head -400 || true
           fi

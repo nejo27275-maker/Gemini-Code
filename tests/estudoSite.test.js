@@ -258,7 +258,7 @@ test('estudo: a página /estudo e o núcleo saem com a CSP fechada, o ícone e o
     assert.match(r.headers['content-security-policy'], /default-src 'none'/);
   }
   const html = (await pedir(porta, '/estudo', { metodo: 'GET' })).corpo;
-  // v0.103.0: os núcleos que escrevem a resposta (o Markdown e as contas) vêm logo depois do comum.js
+  // v0.107.0: os núcleos que escrevem a resposta (o Markdown e as contas) vêm logo depois do comum.js
   assert.deepEqual([...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]), ['comum.js', 'markdown-nucleo.js', 'formula-nucleo.js', 'resposta-nucleo.js', 'estudo-nucleo.js', 'estudo.js']);
   assert.doesNotMatch(html, /<script>|\son[a-z]+="|\sstyle="/, 'nenhum script na página, atributo de evento ou estilo no atributo');
   const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'estudo.js'), 'utf8');

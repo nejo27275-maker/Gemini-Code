@@ -468,6 +468,7 @@ async function chatWithTools({ modelName, systemInstruction, history, tools, onT
   const ctx = ctxTamanho(cfg);
   let maxResp = Math.max(128, Math.min(Number(cfg.llamaCppMaxTokens) || 1024, Math.floor(ctx * 0.25)));
   const timeoutMs = Number(cfg.llamaCppTimeoutMs) || 180000;
+  const imagensLocais = Boolean(process.env.LLAMA_MMPROJ_PATH || (typeof cfg.llamaCppMmprojPath === 'string' && cfg.llamaCppMmprojPath.trim()));
 
   // 1) ferramentas compactas (no máximo ~35% do contexto)
   const compactas = compactarTools(tools, Math.floor(ctx * 0.35));
@@ -487,11 +488,11 @@ async function chatWithTools({ modelName, systemInstruction, history, tools, onT
   orcamentoTokens = Math.max(300, orcamentoTokens);
   // O system fica com o que a conversa não usa: de 40% (conversa longa) até 70% (conversa curta) do orçamento.
   const totalChars = orcamentoTokens * CHARS_POR_TOKEN;
-  const histChars = converterHistorico(history, '').reduce((a, m) => a + tamMsg(m), 0);
+  const histChars = converterHistorico(history, '', { imagens: imagensLocais }).reduce((a, m) => a + tamMsg(m), 0);
   const reservaConversa = Math.max(totalChars * 0.3, Math.min(histChars, totalChars * 0.6));
   const maxSistemaChars = Math.floor(totalChars - reservaConversa);
   sistema = compactarSistema(sistema, maxSistemaChars);
-  const mensagens = ajustarAoContexto(converterHistorico(history, sistema), totalChars, { maxSistemaChars });
+  const mensagens = ajustarAoContexto(converterHistorico(history, sistema, { imagens: imagensLocais }), totalChars, { maxSistemaChars });
 
   // v0.43.4: o servidor responde sempre em streaming, mesmo quando nada é exibido (run, cowork, subagentes,
   // workflows). Sem streaming a resposta só chegava inteira no fim, e o llamaCppTimeoutMs, que é de

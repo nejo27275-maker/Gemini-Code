@@ -197,7 +197,7 @@ test('plugins no navegador: ligar, o sensível pergunta (cancelar não liga), co
   await esperar(nav, 'document.getElementById("dlg-sensivel").open');
   await js(nav, 'document.querySelector(\'#dlg-sensivel button[value="sim"]\').click()');
   await esperar(nav, `${chave('camera')}.getAttribute("aria-checked") === "true"`);
-  assert.deepEqual(config.loadConfig().ferramentasExtras, ['xadrez', 'camera']);
+  assert.deepEqual(config.loadConfig().ferramentasExtras, ['xadrez', 'camera', 'camera_ip']);
   // desligar os dois
   await js(nav, `${chave('xadrez')}.click()`);
   await esperar(nav, `${chave('xadrez')}.getAttribute("aria-checked") === "false"`);

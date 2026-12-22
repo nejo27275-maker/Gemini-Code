@@ -34,6 +34,10 @@ const HISTORY_DIR = path.join(HOME_DIR, 'history');
 const HOOKS_PATH = path.join(HOME_DIR, 'hooks.json');
 const COWORK_TOKEN_PATH = path.join(HOME_DIR, 'cowork-token.txt');
 const ROUTINE_API_TOKEN_PATH = path.join(HOME_DIR, 'routine-api-token.txt');
+// v0.102.1: auditoria local mínima (data, tipo e contagem; sem IP, credenciais ou conteúdo).
+const SECURITY_EVENTS_PATH = path.join(HOME_DIR, 'eventos-seguranca.jsonl');
+// v0.102.2: hash scrypt do login web; nunca contém a senha em texto puro.
+const WEB_AUTH_PATH = path.join(HOME_DIR, 'web-auth.json');
 const TRUST_PATH = path.join(HOME_DIR, 'confianca.json'); // v0.41.0: src/trust.js
 const ALIADOS_DIR = path.join(HOME_DIR, 'aliados'); // v0.42.0: agentes pessoais (src/personalAgents.js)
 const ROUTINES_PATH = path.join(HOME_DIR, 'routines.json'); // v0.44.0: em PROTECTED_PATHS (rotinas de agente)
@@ -81,6 +85,17 @@ const GOOGLE_PATH = path.join(GOOGLE_DIR, 'google.json');
 // banco), cifradas. Pasta inteira (o cofre, a chave deste aparelho e os temporários da gravação): protegida (um cofre
 // plantado trocaria a chave que um comando recebe) e secreta (as ferramentas de arquivo da IA nem leem).
 const COFRE_DIR = path.join(HOME_DIR, 'segredos');
+// v0.103.0: as câmeras IP (src/cameras): o cadastro (endereços, caminhos e os NOMES dos segredos do cofre) e o
+// histórico de eventos (o que a IA viu, com a hora). Protegida (um cadastro plantado mandaria a captura para outra
+// câmera ou outro segredo) e secreta (o histórico conta quem passou e quando).
+const CAMERAS_DIR = path.join(HOME_DIR, 'cameras');
+// v0.104.0: o modo zap (src/zap): a sessão do WhatsApp (as chaves do aparelho conectado), as regras (quem recebe
+// resposta), o histórico do que foi enviado e a biblioteca Baileys instalada. Protegida (regras plantadas mandariam
+// respostas para qualquer um; uma biblioteca plantada rodaria no próximo "zap conectar") e secreta (a sessão é a
+// conta do WhatsApp; o histórico, conversas de outras pessoas).
+const ZAP_DIR = path.join(HOME_DIR, 'zap');
+// v0.104.0: "Minha voz" (a cópia da própria voz pela ElevenLabs): o id da voz e a gravação da autorização
+const VOZ_DIR = path.join(HOME_DIR, 'voz');
 
 // Arquivos que o modelo nunca pode gravar sozinho (write_file/edit_file) e que
 // forçam confirmação no run_shell. Cada um, se reescrito, dá ao modelo mais
@@ -100,6 +115,11 @@ const PROTECTED_PATHS = Object.freeze([
   HOOKS_PATH,
   COWORK_TOKEN_PATH,
   ROUTINE_API_TOKEN_PATH,
+  SECURITY_EVENTS_PATH,
+  `${SECURITY_EVENTS_PATH}.1`,
+  `${SECURITY_EVENTS_PATH}.tmp`,
+  WEB_AUTH_PATH,
+  `${WEB_AUTH_PATH}.tmp`,
   TRUST_PATH,
   // v0.44.0: uma rotina pode rodar o agente sozinho, com o pedido e as ferramentas escritos aqui. Se o modelo
   // gravasse este arquivo, agendaria a si mesmo para depois, sem ninguém olhando.
@@ -124,7 +144,7 @@ const PROTECTED_PATHS = Object.freeze([
 // v0.62.0: + a Bíblia inteira (os textos e o pessoal).
 // v0.63.0: + as automações. v0.65.0: + as conversas do site. v0.66.0: + o registro do modo treino.
 // v0.68.0: + a conta Google. v0.75.0: + o cofre de segredos.
-const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR]);
+const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_DIR, AUTOMACOES_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR]);
 
 // v0.46.0: pastas inteiras que o modelo nem LÊ pelas ferramentas de arquivo (read_file, search_files, read_skill,
 // imagem): dados de saúde. O aliado de saúde lê pelas ferramentas saude_*, que só existem para ele.
@@ -132,7 +152,7 @@ const PROTECTED_DIRS = Object.freeze([ALIADOS_DIR, SAUDE_DIR, REDES_DIR, QUARENT
 // v0.60.0: + a quarentena (o conteúdo de um arquivo isolado não vai para o modelo).
 // v0.62.0: + o pessoal da Bíblia (o plano de leitura e os favoritos). v0.65.0: + as conversas. v0.66.0: + os treinos.
 // v0.68.0: + a conta Google (a chave secreta do cliente e os tokens). v0.75.0: + o cofre de segredos.
-const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR]);
+const SECRET_DIRS = Object.freeze([SAUDE_DIR, REDES_DIR, QUARENTENA_DIR, BIBLIA_PESSOAL_DIR, CONVERSAS_DIR, TREINOS_DIR, GOOGLE_DIR, COFRE_DIR, CAMERAS_DIR, ZAP_DIR, VOZ_DIR]);
 
 // v0.41.0: destes o modelo nem LÊ (read_file, search_files, read_skill): guardam a API
 // key em texto puro, segredos de servidores MCP ou tokens que dão o agente inteiro pela
@@ -146,6 +166,11 @@ const SECRET_PATHS = Object.freeze([
   `${MCP_PATH}.tmp`,
   COWORK_TOKEN_PATH,
   ROUTINE_API_TOKEN_PATH,
+  SECURITY_EVENTS_PATH,
+  `${SECURITY_EVENTS_PATH}.1`,
+  `${SECURITY_EVENTS_PATH}.tmp`,
+  WEB_AUTH_PATH,
+  `${WEB_AUTH_PATH}.tmp`,
   // v0.59.0: a chave do site aberto (dá a conversa com o agente pelo navegador)
   SITE_ABERTO_PATH,
   `${SITE_ABERTO_PATH}.tmp`,
@@ -188,10 +213,10 @@ const DEFAULT_CONFIG = {
   filtroPalavroes: true,
   // v0.73.0: o modelo do modo Ultra ('' = o "pro" mais novo que a chave enxerga; src/ultra.js)
   modeloUltra: '',
-  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, um pedido de criar algo (v0.103.0: só ele; as
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, um pedido de criar algo (v0.107.0: só ele; as
   // perguntas vão direto) fica mais claro antes de ir
   melhorarPedido: true,
-  // v0.103.0: o tamanho da resposta no chat, no site e na voz ('curta', 'normal' = na medida, ou 'completa';
+  // v0.107.0: o tamanho da resposta no chat, no site e na voz ('curta', 'normal' = na medida, ou 'completa';
   // src/site/publico/resposta-nucleo.js)
   tamanhoResposta: 'normal',
   // v0.45.0: sandbox do run_shell (src/sandbox.js, Linux com bubblewrap). 'auto': comando que roda sem você
@@ -224,6 +249,8 @@ const DEFAULT_CONFIG = {
   maxTokensSessao: 0,
   // esperarCotaSegundos (v0.30.0): se o Gemini responder 429 pedindo para aguardar até N segundos (cota por minuto), espera e repete UMA vez. 0 = desligado (padrão). Máx. 300.
   esperarCotaSegundos: 0,
+  // prazoSilencioSegundos (v0.104.0): quanto tempo o Gemini pode ficar sem mandar nada (antes ou no meio da resposta) até o pedido virar o erro "a conexão pode ter caído". 30 a 900; padrão 180.
+  prazoSilencioSegundos: 180,
   // confirmarEscrita: true liga o /passo já ao abrir o chat (prévia + s/n/t antes de cada write_file/edit_file). Ver src/stepApproval.js.
   confirmarEscrita: false,
   // autoCompactTokens: no chat, se o contexto da última chamada passou disso, roda /compact sozinho (grátis) antes do próximo turno. 0 desliga.
@@ -241,6 +268,8 @@ const DEFAULT_CONFIG = {
   llamaCppModel: 'local-model',
   // Caminho opcional para um GGUF local. Vazio mantém a localização histórica.
   llamaCppModelPath: '',
+  // Projetor multimodal GGUF opcional (--mmproj). Com ele, modelos de visão locais recebem imagens offline.
+  llamaCppMmprojPath: '',
   llamaCppTemperature: 0.4,
   llamaCppMaxTokens: 1024,
   // v0.37.0: tamanho de contexto do llama-server (tokens). DEVE bater com o --ctx-size do servidor (android/start-llama-server.sh usa 4096).
@@ -431,6 +460,8 @@ module.exports = {
   HOOKS_PATH,
   COWORK_TOKEN_PATH,
   ROUTINE_API_TOKEN_PATH,
+  SECURITY_EVENTS_PATH,
+  WEB_AUTH_PATH,
   TRUST_PATH,
   ALIADOS_DIR,
   ROUTINES_PATH,
@@ -450,6 +481,9 @@ module.exports = {
   TREINOS_DIR,
   GOOGLE_DIR,
   COFRE_DIR,
+  CAMERAS_DIR,
+  ZAP_DIR,
+  VOZ_DIR,
   GOOGLE_PATH,
   PROTECTED_PATHS,
   PROTECTED_DIRS,

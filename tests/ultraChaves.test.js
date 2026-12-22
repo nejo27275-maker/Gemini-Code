@@ -113,9 +113,9 @@ test('o Gemini: o modo do Ultra vira o pensamento alto só neste pedido (a confi
     const { chatWithTools } = require('../src/gemini');
     await chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }], modoPensamento: 'alto' });
     assert.deepEqual(corpos[0].generationConfig, { thinkingConfig: { thinkingLevel: 'high' } });
-    await chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }] });
+    await chatWithTools({ history: [{ role: 'user', parts: [{ text: 'corrige o bug no app.js' }] }] });
     assert.equal(corpos[1].generationConfig, undefined, 'sem o Ultra: o modelo decide (o padrão "auto")');
-    await chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }], modoPensamento: 'turbo' });
+    await chatWithTools({ history: [{ role: 'user', parts: [{ text: 'corrige o bug no app.js' }] }], modoPensamento: 'turbo' });
     assert.equal(corpos[2].generationConfig, undefined, 'um modo desconhecido é ignorado');
     assert.equal(require('../src/config').loadConfig().pensamento, undefined);
   } finally {

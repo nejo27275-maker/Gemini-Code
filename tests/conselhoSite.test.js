@@ -399,7 +399,7 @@ test('conselho no site: o núcleo é servido com a CSP fechada, o chat o carrega
   const web = wc.arquivosDaWeb();
   assert.ok(Object.prototype.hasOwnProperty.call(web, 'conselho-nucleo.js'));
   assert.match(web['sw.js'], /"\/conselho-nucleo\.js"/);
-  // v0.103.0: na web os scripts são "defer" (baixam juntos e rodam na mesma ordem)
+  // v0.107.0: na web os scripts são "defer" (baixam juntos e rodam na mesma ordem)
   assert.match(web['index.html'], /<script defer src="\/conselho-nucleo\.js"><\/script>(\s*<script defer src="\/[a-z0-9-]+\.js"><\/script>)*\s*<script defer src="\/chat\.js"><\/script>/);
 });
 

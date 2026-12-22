@@ -1,6 +1,6 @@
 # Gemini Code para Android (o lançador)
 
-Oito ícones na tela do celular, que pedem ao Termux para abrir o site do gemini-code:
+Oito ícones abrem áreas do Gemini Code pelo Termux; o nono é a câmera nativa do Android:
 
 - **Gemini Code:** a conversa, com voz, foto e vídeo.
 - **Gemini Design:** o criador de design, como o Figma.
@@ -10,9 +10,19 @@ Oito ícones na tela do celular, que pedem ao Termux para abrir o site do gemini
 - **Gemini Treino:** o modo treino (academia, futebol e por tempo).
 - **Gemini Música:** o estúdio de música (criar, copiar um instrumento e ver uma música).
 - **Gemini Meu dia:** a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google.
+- **Gemini Câmera:** abre a câmera traseira nativa do Android (Camera2), tira fotos, grava vídeos silenciosos MP4/H.264, alterna entre câmera frontal/traseira e detecta mudanças de movimento localmente e pode enviar notificações nativas quando você liga os alertas. A ferramenta de câmera do Termux pode chamar o APK nativo para uma captura única; Termux:API permanece como fallback se o APK não estiver instalado.
 
-O gemini-code continua rodando no Termux; o app só abre. Ele não tem internet, não lê nada do aparelho e não guarda
-nada.
+**Atalhos e widget (v0.105.0):**
+
+- **Segurar o ícone "Gemini Code"** mostra quatro atalhos: **Conversas** (abre a lista das conversas guardadas),
+  **Voz** (o modo voz), **Medicina** e **Cyber** (o chat já nesse modo). Dá para arrastar cada um para a tela inicial.
+- **O widget "Gemini Code"** (segure a tela inicial › Widgets): uma linha com **Nova** (conversa nova), **Voz**,
+  **Conversas**, **Meu dia** e **Câmera**.
+- Cada atalho e cada botão só abre uma tela deste app, que manda ao Termux um comando fixo
+  (`gemini-code site --abrir --conversas`, `gemini-code site --voz --abrir`, `gemini-code site --abrir --modo medicina`,
+  `gemini-code site --abrir --modo cyber`); o widget não lê nada, não usa a internet e não guarda nada.
+
+As oito áreas do Gemini Code continuam rodando no Termux. O lançador não tem internet. A atividade Gemini Câmera usa Camera2 diretamente, somente após confirmação e permissão do Android; as fotos ficam no armazenamento específico do app.
 
 ## Como ter o APK
 
@@ -38,3 +48,9 @@ Sem o APK dá para ter o mesmo de outros dois jeitos: no Chrome, menu ⋮ › **
 O ícone manda o intent `com.termux.RUN_COMMAND` para `com.termux.app.RunCommandService` com o comando fixo
 `bash -lc "gemini-code site --abrir"` (ou `gemini-code design`, `gemini-code xadrez`, `gemini-code biblia`,
 `gemini-code automacao`, `gemini-code treino`, `gemini-code musica`), numa sessão do terminal na frente. Nenhum texto de fora entra no comando.
+
+
+A câmera nativa pede a permissão Android CAMERA quando aberta. As fotos são salvas em Pictures/GeminiCode. Para analisar uma foto Camera2 com IA, use no Termux `gemini-code camera detectar`; a opção `--offline` usa llama.cpp se você configurou um projetor multimodal GGUF. As câmeras IP RTSP/ONVIF são gerenciadas pelo agente no Termux, não por esta tela nativa. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) e [docs/CAMERA_RUNTIME.md](../../docs/CAMERA_RUNTIME.md).
+
+
+A versão Android deste lançador é 0.105.0 (versionCode 105). O monitoramento em segundo plano tem a opção "Com IA" (Android 10+): uma foto por movimento vai ao gemini-code no Termux e é apagada em até 2 minutos. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) para limites e testes pendentes.

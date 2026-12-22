@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const PAGINAS = Object.freeze(['/', '/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves']); // v0.61.0: o xadrez; v0.62.0: a Bíblia; v0.63.0: as automações; v0.65.0: os plugins; v0.66.0: o modo treino; v0.67.0: o estúdio de música; v0.69.0: "Meu dia"; v0.73.0: as Chaves; v0.87.0: o modo de estudo; v0.99.0: o bichinho
+const PAGINAS = Object.freeze(['/', '/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/vtuber', '/minha-voz']); // v0.104.0: o modo VTuber e Minha voz; v0.61.0: o xadrez; v0.62.0: a Bíblia; v0.63.0: as automações; v0.65.0: os plugins; v0.66.0: o modo treino; v0.67.0: o estúdio de música; v0.69.0: "Meu dia"; v0.73.0: as Chaves; v0.87.0: o modo de estudo; v0.99.0: o bichinho
 const TOKEN_OK = /^[A-Za-z0-9_-]{16,200}$/;
 
 const registro = () => require('./config').SITE_ABERTO_PATH;
@@ -51,6 +51,8 @@ function siteAnotado() {
 }
 
 /** O endereço de uma página com a chave (e o design pedido, na página de design). */
+const ABERTURA_OK = /^(?:modo=[a-z]{2,20}|painel=conversas)$/;
+
 function enderecoDe({ porta, token, pagina = '/chat', design = null }) {
   const p = PAGINAS.includes(pagina) ? pagina : '/chat';
   const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
@@ -60,7 +62,7 @@ function enderecoDe({ porta, token, pagina = '/chat', design = null }) {
 /**
  * Abre o site (ou a página pedida no site que já está aberto).
  * @param {object} o
- * @param {'/'|'/chat'|'/design'|'/xadrez'|'/biblia'|'/automacoes'|'/plugins'|'/treino'|'/musica'|'/estudo'|'/bichinho'|'/dia'|'/chaves'} [o.pagina]
+ * @param {'/'|'/chat'|'/design'|'/xadrez'|'/biblia'|'/automacoes'|'/plugins'|'/treino'|'/musica'|'/estudo'|'/bichinho'|'/dia'|'/chaves'|'/cameras'|'/vtuber'|'/minha-voz'} [o.pagina]
  * @param {number} [o.porta]
  * @param {boolean} [o.abrir] abre o navegador
  * @param {object|null} [o.aliado] { store, agente } (começa com esse aliado)
@@ -68,7 +70,10 @@ function enderecoDe({ porta, token, pagina = '/chat', design = null }) {
  * @param {{ ok, texto, dim, aviso, erro }} o.saida as linhas para o terminal (já com cor)
  * @returns {Promise<{ codigo: number, servidor?: object }>} o servidor fica rodando até Ctrl+C
  */
-async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado = null, design = null, saida, deps = {} }) {
+async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado = null, design = null, abertura = '', saida, deps = {} }) {
+  // v0.105.0: o atalho do app do Android abre o chat num modo ("modo=medicina") ou na lista das conversas
+  // ("painel=conversas"); só esses formatos, e só no chat
+  const doAtalho = pagina === '/chat' && ABERTURA_OK.test(String(abertura || '')) ? `&${abertura}` : '';
   const site = deps.site || require('./site/servidor');
   const abrirUrl = deps.abrirUrl || ((u) => require('./abrir').abrir(u));
   const personalAgents = deps.personalAgents || require('./personalAgents');
@@ -95,7 +100,7 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
     modeloDoAliado: aliado && typeof aliado.agente.model === 'string' ? aliado.agente.model : '', // v0.100.0
     sugestoes: aliado && Array.isArray(aliado.agente.starters) ? aliado.agente.starters : null, // v0.52.0
     aliados,
-    // v0.103.0: a conexão com a IA abre quando a pessoa começa a escrever
+    // v0.107.0: a conexão com a IA abre quando a pessoa começa a escrever
     esquentar: ({ modelName }) => {
       const cfg = require('./config').loadConfig();
       require('./conexao').esquentar({ cfg, modelName: modelName || site.modeloDoSite(cfg) });
@@ -109,8 +114,8 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
       const anotado = nosso ? siteAnotado() : null;
       if (anotado && anotado.porta === porta) {
         // v0.59.0: abre a página pedida no site que já está rodando (a chave dele está anotada)
-        const url = enderecoDe({ porta, token: anotado.token, pagina, design });
-        saida.ok(`O site já está aberto em outra sessão do terminal. ${{ '/design': 'Design', '/xadrez': 'Xadrez', '/biblia': 'Bíblia', '/automacoes': 'Automações', '/treino': 'Modo treino', '/musica': 'Estúdio de música', '/estudo': 'Modo de estudo', '/bichinho': 'Bichinho', '/dia': 'Meu dia', '/chaves': 'Chaves' }[pagina] || 'Página'}:`);
+        const url = enderecoDe({ porta, token: anotado.token, pagina, design }) + doAtalho;
+        saida.ok(`O site já está aberto em outra sessão do terminal. ${{ '/design': 'Design', '/xadrez': 'Xadrez', '/biblia': 'Bíblia', '/automacoes': 'Automações', '/treino': 'Modo treino', '/musica': 'Estúdio de música', '/estudo': 'Modo de estudo', '/bichinho': 'Bichinho', '/dia': 'Meu dia', '/chaves': 'Chaves', '/cameras': 'Câmeras', '/vtuber': 'Modo VTuber', '/minha-voz': 'Minha voz' }[pagina] || 'Página'}:`);
         saida.ok(`  ${url}`);
         if (aliado) saida.aviso('O aliado pedido não muda o site que já está aberto: troque pelo topo da página.');
         if (abrir && !(await abrirUrl(url))) saida.dim('Não consegui abrir o navegador sozinho: copie o endereço acima.');
@@ -137,7 +142,10 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
       const bic = s.endereco('/bichinho');
       const dia = s.endereco('/dia');
       const cha = s.endereco('/chaves');
-      const principal = { '/design': des, '/xadrez': xad, '/biblia': bib, '/automacoes': aut, '/treino': tre, '/musica': mus, '/estudo': est, '/bichinho': bic, '/dia': dia, '/chaves': cha, '/': voz }[pagina] || chat;
+      const cam = s.endereco('/cameras');
+      const vtu = s.endereco('/vtuber');
+      const voz2 = s.endereco('/minha-voz');
+      const principal = { '/design': des, '/xadrez': xad, '/biblia': bib, '/automacoes': aut, '/treino': tre, '/musica': mus, '/estudo': est, '/bichinho': bic, '/dia': dia, '/chaves': cha, '/cameras': cam, '/vtuber': vtu, '/minha-voz': voz2, '/': voz }[pagina] || chat;
       saida.ok(`Site do Gemini Code${aliado ? ` (começa com o aliado "${aliado.agente.name}")` : ''}:`);
       saida.ok(`  ${principal}`);
       saida.dim(`Tudo nele: conversa, microfone, "Ouvir" nas respostas, foto e vídeo pelo clipe, os aliados no topo, o botão "Modo voz" (a esfera), e na lista do lado as conversas guardadas (como no ChatGPT), as páginas e os plugins.${pagina === '/chat' ? '' : ` Chat: ${chat}`}`);
@@ -164,10 +172,10 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
         const d = require('./diagnosticoMidia');
         d.checarMidia().then((e) => { for (const aviso of d.avisosDeMidia(e)) saida.aviso(`Aviso: ${aviso}`); }).catch(() => { /* nunca atrapalha */ });
       }
-      if (abrir && !(await abrirUrl(principal))) saida.dim('Não consegui abrir o navegador sozinho: copie o endereço acima.');
+      if (abrir && !(await abrirUrl(principal + doAtalho))) saida.dim('Não consegui abrir o navegador sozinho: copie o endereço acima.');
       resolve({ codigo: 0, servidor: s });
     });
   });
 }
 
-module.exports = { abrirSite, anotarSite, siteAnotado, enderecoDe, PAGINAS };
+module.exports = { abrirSite, anotarSite, siteAnotado, enderecoDe, PAGINAS, ABERTURA_OK };

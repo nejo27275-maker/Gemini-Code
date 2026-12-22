@@ -24,6 +24,18 @@
   // v0.59.0: a chave desta execução também fica no localStorage (só deste endereço, 127.0.0.1:porta): o app instalado
   // (o site na tela inicial) abre sem o #t= e ainda conversa enquanto o mesmo gemini-code estiver rodando. Quando ele
   // é aberto de novo a chave muda, a antiga recebe 401 e a página pede o endereço novo.
+  // v0.105.0: como a página foi aberta (o atalho do app no Android e do app instalado: "#modo=medicina" ou
+  // "?modo=medicina", "painel=conversas"). Lido aqui, antes de a chave sair da barra; só nomes simples, conferidos
+  // depois pela página contra a lista dela.
+  const ABERTURA = (() => {
+    let h;
+    let q;
+    try { h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); q = new URLSearchParams(String(location.search || '')); } catch { return Object.freeze({ modo: '', painel: '' }); }
+    const modo = q.get('modo') || h.get('modo') || '';
+    const painel = q.get('painel') || h.get('painel') || '';
+    return Object.freeze({ modo: /^[a-z]{2,20}$/.test(modo) ? modo : '', painel: painel === 'conversas' ? 'conversas' : '' });
+  })();
+
   function lerToken() {
     // v0.88.0: na versão web nada vai para um servidor: não há chave (um "#t=" de um link do celular só sai da barra)
     if (WEB) {
@@ -45,7 +57,7 @@
     // v0.88.0: a versão web publicada (https, ou este aparelho) também abre sem internet e se instala como app
     if (publicado ? !window.isSecureContext : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
     const sw = navigator.serviceWorker;
-    // v0.103.0: a versão web abre da cópia do aparelho; quando uma versão nova termina de baixar, a página oferece trocar
+    // v0.107.0: a versão web abre da cópia do aparelho; quando uma versão nova termina de baixar, a página oferece trocar
     if (publicado && sw.controller) sw.addEventListener('controllerchange', avisoDeVersaoNova, { once: true });
     // depois de a página estar pronta, para guardar os arquivos não disputar a rede com ela
     const registrar = () => sw.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
@@ -82,7 +94,7 @@
         : `O gemini-code não está rodando neste aparelho. Abra o Termux e rode: ${comandoDaPagina()}`,
     });
   }
-  /** v0.103.0: a versão web terminou de baixar uma versão nova (esta página segue na dela até recarregar). */
+  /** v0.107.0: a versão web terminou de baixar uma versão nova (esta página segue na dela até recarregar). */
   function avisoDeVersaoNova() {
     if (!document.body || document.querySelector('.aviso-versao')) return;
     montarFaixa({ classe: 'aviso-versao', papel: 'status', botao: 'Atualizar', texto: 'Uma versão nova do site está pronta.', emCima: true });
@@ -170,7 +182,7 @@
     return api;
   }
 
-  // v0.103.0: quem começa a escrever ou a falar já abre a conexão com a IA (só a conexão, sem texto nem chave): quando a
+  // v0.107.0: quem começa a escrever ou a falar já abre a conexão com a IA (só a conexão, sem texto nem chave): quando a
   // mensagem vai, ela não espera a rede. Na versão web é o navegador que abre; no site do celular, o servidor.
   const ESQUENTAR_DE_NOVO_MS = 9000;
   let abrirNoServidor = null;
@@ -209,7 +221,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // v0.103.0: o que a IA escreve mora em markdown-nucleo.js (e as contas, em formula-nucleo.js): o mesmo código na página,
+  // v0.107.0: o que a IA escreve mora em markdown-nucleo.js (e as contas, em formula-nucleo.js): o mesmo código na página,
   // na versão web e no Node. Lidos a cada uso (a ordem dos <script> da página não importa).
   // ---------------------------------------------------------------------------
   const MD = () => window.MarkdownNucleo;
@@ -244,7 +256,7 @@
     return raiz;
   }
   /**
-   * v0.103.0: "Copiar resposta": em texto limpo (as contas em texto corrido, o negrito como o WhatsApp entende) e, onde o
+   * v0.107.0: "Copiar resposta": em texto limpo (as contas em texto corrido, o negrito como o WhatsApp entende) e, onde o
    * navegador deixa, também com a formatação, para colar num documento ou num e-mail com títulos, listas e tabelas.
    */
   async function copiarResposta(texto, el, botao) {
@@ -308,7 +320,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // v0.103.0: os rascunhos (o que a pessoa está escrevendo, por conversa): recarregar, trocar de página ou o app fechar no
+  // v0.107.0: os rascunhos (o que a pessoa está escrevendo, por conversa): recarregar, trocar de página ou o app fechar no
   // meio não apaga. No celular ficam neste navegador (como os cartões do estudo); na versão web, cifrados no cofre dela.
   // ---------------------------------------------------------------------------
   const CHAVE_RASCUNHOS = 'gemini-code-rascunhos';
@@ -338,7 +350,7 @@
   });
 
   // ---------------------------------------------------------------------------
-  // v0.103.0: "Corrigir a escrita" de um campo: a ortografia, os acentos e as vírgulas, sem mudar o que a pessoa disse
+  // v0.107.0: "Corrigir a escrita" de um campo: a ortografia, os acentos e as vírgulas, sem mudar o que a pessoa disse
   // (o servidor confere). Mostra o que mudou e dá para desfazer; enquanto corrige, o campo continua livre.
   // ---------------------------------------------------------------------------
   /** Troca o texto do campo pelo caminho do navegador (o Ctrl+Z volta), sem abrir o teclado do celular. */
@@ -351,7 +363,7 @@
     if (!foi) { campo.value = novo; campo.dispatchEvent(new Event('input', { bubbles: true })); }
   }
   const MOSTRAR_TROCAS = 4;
-  function corretor({ api, campo, botao, faixa, anunciar = () => {} }) {
+  function corretor({ api, campo, botao, faixa, anunciar = () => {}, aoFaltarChave = () => {} }) {
     let mexendo = false; // a mudança do campo é nossa, não da pessoa
     const el = (tag, classe, texto) => { const e = document.createElement(tag); if (classe) e.className = classe; if (texto !== undefined) e.textContent = texto; return e; };
     const fechar = () => { faixa.hidden = true; faixa.replaceChildren(); };
@@ -386,7 +398,11 @@
       } catch (e) { d = { motivo: (e && e.message) || 'sem conexão' }; } finally { botao.removeAttribute('aria-busy'); }
       if (campo.value !== texto) { mostrar('Você mudou o texto enquanto eu corrigia: toque de novo para corrigir como ele está agora.'); return; }
       if (d.igual) { mostrar('Não achei nada para corrigir: está tudo certo.'); return; }
-      if (typeof d.texto !== 'string' || !d.texto) { mostrar(`Não corrigi: ${d.erro || d.motivo || 'não deu agora'}.`.replace(/\.\.$/, '.')); return; }
+      if (typeof d.texto !== 'string' || !d.texto) {
+        mostrar(`Não corrigi: ${d.erro || d.motivo || 'não deu agora'}.`.replace(/\.\.$/, '.'));
+        if (d.chave === true) aoFaltarChave();
+        return;
+      }
       trocar(d.texto);
       const trocas = (Array.isArray(d.trocas) ? d.trocas : []).filter((t) => t && typeof t.de === 'string' && typeof t.para === 'string').slice(0, MOSTRAR_TROCAS);
       const n = Number.isInteger(d.n) && d.n > 0 ? d.n : 0;
@@ -760,10 +776,60 @@
   });
   const seloDoFim = (fim) => SELOS[fim] || '';
 
+  // v0.105.0: sem controles nem caracteres invisíveis (os títulos e as pesquisas vêm do Google)
+  // eslint-disable-next-line no-control-regex
+  const INVISIVEIS_FONTE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff]/g;
+  const semControlesInvisiveis = (t) => String(t).replace(INVISIVEIS_FONTE, '').trim();
+  /** v0.105.0: as fontes da pesquisa no Google (o evento "fontes"): os links, conferidos de novo, e o que foi pesquisado
+   * (cada pesquisa abre no Google, como ele pede que apareça junto da resposta). null quando não há nada que preste. */
+  function caixaDeFontes(ev, doc = typeof document === 'undefined' ? null : document) {
+    if (!doc || !ev || typeof ev !== 'object') return null;
+    const fontes = (Array.isArray(ev.fontes) ? ev.fontes : []).slice(0, 10)
+      .map((f) => (f && typeof f === 'object' ? { href: linkSeguro(typeof f.uri === 'string' ? f.uri : ''), titulo: typeof f.titulo === 'string' ? f.titulo.slice(0, 120) : '' } : null))
+      .filter((f) => f && f.href.startsWith('https://'));
+    const consultas = (Array.isArray(ev.consultas) ? ev.consultas : []).filter((q) => typeof q === 'string' && q.trim()).slice(0, 6);
+    if (!fontes.length && !consultas.length) return null;
+    const caixa = doc.createElement('div');
+    caixa.className = 'fontes';
+    if (fontes.length) {
+      const t = doc.createElement('p');
+      t.className = 'fontes-titulo';
+      t.textContent = 'Fontes';
+      const ol = doc.createElement('ol');
+      for (const f of fontes) {
+        const li = doc.createElement('li');
+        const a = doc.createElement('a');
+        a.href = f.href;
+        a.rel = 'noopener noreferrer';
+        a.target = '_blank';
+        a.textContent = semControlesInvisiveis(f.titulo) || hostDe(f.href);
+        li.append(a);
+        ol.append(li);
+      }
+      caixa.append(t, ol);
+    }
+    if (consultas.length) {
+      const p = doc.createElement('p');
+      p.className = 'fontes-pesquisas';
+      p.append(doc.createTextNode('Pesquisado no Google: '));
+      consultas.forEach((q, k) => {
+        if (k) p.append(doc.createTextNode(' · '));
+        const a = doc.createElement('a');
+        a.href = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+        a.rel = 'noopener noreferrer';
+        a.target = '_blank';
+        a.textContent = semControlesInvisiveis(q).slice(0, 200);
+        p.append(a);
+      });
+      caixa.append(p);
+    }
+    return caixa;
+  }
+
   // ---------------------------------------------------------------------------
   // v0.53.0: falar em voz alta (a síntese do próprio navegador), para o chat e para a página de voz
   // ---------------------------------------------------------------------------
-  /** Texto para ler em voz alta: sem blocos de código, sem marcações, as contas em português (v0.103.0), links viram "(link
+  /** Texto para ler em voz alta: sem blocos de código, sem marcações, as contas em português (v0.107.0), links viram "(link
    * na tela)" e cada figurinha vira o nome dela ("Oi!"), para a voz não soletrar a marca. */
   function paraFala(texto) {
     const B = bicho();
@@ -820,7 +886,7 @@
   function pararFala() { if (podeFalar()) window.speechSynthesis.cancel(); }
 
   /**
-   * v0.103.0: fala a resposta enquanto ela chega: cada frase que termina já é lida, e a voz começa na primeira, sem
+   * v0.107.0: fala a resposta enquanto ela chega: cada frase que termina já é lida, e a voz começa na primeira, sem
    * esperar a resposta inteira. Devolve null sem a voz no navegador; senão:
    *  - empurrar(pedaco): o texto que acabou de chegar; soltar(): o que chegou é dito agora (uma ferramenta vai rodar);
    *  - fim(texto): acabou (o `texto` inteiro só é lido se nada chegou aos pedaços); dizer(texto): uma frase à parte;
@@ -880,7 +946,7 @@
   }
 
   /**
-   * v0.103.0: a caixa de pergunta do painel da IA (as páginas de estudo, xadrez, música...): Enter manda e Shift+Enter
+   * v0.107.0: a caixa de pergunta do painel da IA (as páginas de estudo, xadrez, música...): Enter manda e Shift+Enter
    * pula a linha (um Enter que só confirma a palavra que o teclado está montando não manda nada), e o campo cresce com o
    * texto. `devolver(texto)`: a pergunta que não chegou (sem internet, recusada) volta para a caixa, se ela estiver vazia.
    */
@@ -1162,13 +1228,39 @@
   /** v0.88.0: o endereço de outra página levando a chave da sessão (na versão web não há chave: só o caminho). */
   const enderecoCom = (caminho, token) => (WEB || !token ? caminho : `${caminho}#t=${encodeURIComponent(token)}`);
 
+  // v0.104.0: a página /funcoes abre uma aba ou uma ferramenta já escolhida ("/musica?aba=efeitos", "/design?aba=caneta").
+  // A mesma regra do abaDe de funcoes-nucleo.js: só letras minúsculas, números e hífen. Clica no botão da aba que a
+  // própria página tem (nunca algo que ela não mostra) e tira o "?aba=" da barra.
+  function abrirAbaDoEndereco() {
+    const m = /[?&]aba=([a-z0-9-]{1,30})(?:&|$)/.exec(location.search || '');
+    if (!m) return false;
+    const a = m[1];
+    const alvo = document.querySelector(`[role="tab"][aria-controls="painel-${a}"], [role="tab"][data-aba="${a}"], button[data-ferramenta="${a}"]`);
+    let abriu = false;
+    if (alvo && !alvo.disabled && !alvo.hidden) {
+      // o que abre o seletor de arquivo (a foto do aparelho) só abre com um toque da pessoa: aí o botão fica em foco e
+      // marcado, e a página diz o que tocar (o evento "gc-aba-pedida")
+      if (alvo.hasAttribute('data-precisa-toque')) {
+        alvo.focus();
+        alvo.classList.add('chamar-atencao');
+        document.dispatchEvent(new CustomEvent('gc-aba-pedida', { detail: { aba: a, precisaToque: true } }));
+      } else alvo.click();
+      abriu = true;
+    }
+    try { history.replaceState(null, '', location.pathname + (location.hash || '')); } catch { /* sem history: fica na barra */ }
+    return abriu;
+  }
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    window.addEventListener('load', () => setTimeout(abrirAbaDoEndereco, 0));
+  }
+
   window.GeminiSite = Object.freeze({
-    lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
+    lerToken, registrarApp, criarApi, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
-    MAX_ENVIO, cartaoChave, seloDoFim, figurinha, porFigurinhas, textoComFigurinhas,
+    MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
-    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site',
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', abrirAbaDoEndereco,
   });
 })();

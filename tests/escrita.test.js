@@ -1,5 +1,5 @@
 'use strict';
-// v0.103.0: a escrita e a resposta, nos núcleos que a página, a versão web e o terminal usam:
+// v0.107.0: a escrita e a resposta, nos núcleos que a página, a versão web e o terminal usam:
 //   - o Markdown e as contas: dinheiro não vira conta, o HTML da IA nunca vira marca (só as da lista, sem atributo), e o
 //     texto limpo e a fala saem sem sinais;
 //   - "Corrigir a escrita": a correção entra só quando mudou a escrita (nunca um número, um link, um código ou o sentido);
@@ -133,8 +133,8 @@ test('corrigir a escrita num texto grande: rápido e sem perder nenhuma troca à
 
 test('o que cada pedido precisa: o "oi" responde já; uma conta, uma dor ou um código pensam o que precisar; criar passa pelo melhorador', () => {
   const nivel = (t) => R.avaliar(t).nivel;
-  for (const t of ['oi', 'Oi, tudo bem?', 'bom dia', 'obrigado!', 'qual a capital da França?', 'faz sentido?', 'que horas são em Tóquio?']) assert.equal(nivel(t), 'simples', t);
-  for (const t of ['quanto é 17 x 23?', 'dor de cabeça há 3 dias', 'por que o céu é azul?', 'posso tomar esse remédio?', 'corrige isso pra mim', '20% de 350']) assert.equal(nivel(t), 'normal', t);
+  for (const t of ['oi', 'Oi, tudo bem?', 'bom dia', 'obrigado!', 'qual a capital da França?', 'que horas são em Tóquio?']) assert.equal(nivel(t), 'simples', t);
+  for (const t of ['quanto é 17 x 23?', 'dor de cabeça há 3 dias', 'por que o céu é azul?', 'posso tomar esse remédio?', 'corrige isso pra mim', '20% de 350', 'faz sentido?']) assert.equal(nivel(t), 'normal', t);
   for (const t of ['resolva a equação x^2 - 5x + 6 = 0', 'arrume o bug do meu script', 'monte um cronograma de estudos completo', 'x'.repeat(1300), 'olha:\n```\nconst a = 1\n```']) assert.equal(nivel(t), 'dificil', t.slice(0, 40));
   for (const t of ['crie um site de padaria', 'oi, por favor, faça um convite de aniversário', 'escreva um poema sobre o mar']) { assert.equal(R.avaliar(t).criar, true, t); assert.equal(R.valeMelhorarAntes(t), true); }
   for (const t of ['faz sentido?', 'faz quanto tempo?', 'como criar um site?', 'crie']) assert.equal(R.avaliar(t).criar, false, t);
@@ -165,20 +165,26 @@ test('o que pedir em seguida, os tempos e os tokens: só números conferidos e n
   assert.deepEqual(rotulos(3000), ['Resuma', 'Dê um exemplo', 'Mais detalhes']);
   assert.deepEqual(R.paraSeguir(null), []);
 
-  assert.deepEqual(['0,1 s', '0,9 s', '9,9 s', '12 s', '1 min', '1 min 5 s'], [0, 850, 9900, 12400, 60000, 65000].map(R.tempoLegivel));
-  assert.equal(R.tempoLegivel(NaN), '0,1 s');
+  assert.deepEqual([0, 850, 9900, 12400, 60000, 65000].map(R.tempoLegivel), ['0,0 s', '0,9 s', '9,9 s', '12 s', '1 min', '1 min 5 s']);
+  for (const ruim of [NaN, Infinity, -1, '5', null, undefined, {}]) assert.equal(R.tempoLegivel(ruim), '', String(ruim));
+  // o tempo embaixo da resposta: a primeira palavra e o fim; uma pergunta no meio (o fim esperou a pessoa) mostra só a primeira
+  assert.equal(R.tempoDaResposta({ inicio: 100, primeira: 900, fim: 3500 }), '1ª palavra em 0,8 s · pronta em 3,4 s');
+  assert.equal(R.tempoDaResposta({ inicio: 100, primeira: 0, fim: 3500 }), 'Pronta em 3,4 s', 'sem texto aos pedaços');
+  assert.equal(R.tempoDaResposta({ inicio: 100, primeira: 900, fim: null }), '1ª palavra em 0,8 s');
+  for (const ruim of [undefined, null, {}, { inicio: 'x', primeira: 1, fim: 2 }, { inicio: 100, primeira: 0, fim: null }]) assert.equal(R.tempoDaResposta(ruim), '', JSON.stringify(ruim));
 
   const uso = R.lerUso({ promptTokenCount: 1284, cachedContentTokenCount: 1024, candidatesTokenCount: 312, thoughtsTokenCount: 96, totalTokenCount: 1692 });
   assert.deepEqual(uso, { entrada: 1284, cache: 1024, saida: 408, pensou: 96 });
   assert.deepEqual(R.lerUso({ promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 2 }), { entrada: 10, cache: 0, saida: 7, pensou: 2 }, 'sem o total, soma as partes');
   for (const estranho of [null, 5, 'x', [], { promptTokenCount: '5' }, { promptTokenCount: -1 }, { promptTokenCount: { valueOf: 1 } }, { totalTokenCount: Infinity }]) assert.deepEqual(R.lerUso(estranho), { entrada: 0, cache: 0, saida: 0, pensou: 0 });
   assert.deepEqual(R.somarUso(uso, uso), { entrada: 2568, cache: 2048, saida: 816, pensou: 192 });
-  assert.deepEqual(R.detalhes({ primeira: 700, total: 1800, uso: { modelo: 'gemini-3.6-flash', ...uso } }), [
-    'Primeira palavra em 0,7 s, resposta inteira em 1,8 s.', 'Quem respondeu: gemini-3.6-flash.', 'Tokens: 1.284 de entrada (1.024 do cache, mais baratos) e 408 de saída (96 pensando).',
+  assert.deepEqual(R.detalhes({ modelo: 'gemini-3.6-flash', ...uso }), [
+    'Quem respondeu: gemini-3.6-flash.', 'Tokens: 1.284 de entrada (1.024 do cache, mais baratos) e 408 de saída (96 pensando).',
   ]);
-  assert.deepEqual(R.detalhes({ primeira: 700 }), ['Primeira palavra em 0,7 s.']);
+  assert.deepEqual(R.detalhes({ modelo: 'gemini-3.6-flash' }), ['Quem respondeu: gemini-3.6-flash.']);
+  assert.deepEqual(R.detalhes(undefined), []);
   // o que vem do servidor é conferido de novo na página
-  for (const ruim of [{ modelo: '<b>x</b>' }, { modelo: 'a\nb' }, { modelo: 5 }, { modelo: 'x'.repeat(200) }, { entrada: '9', saida: {} }, 7, 'x']) assert.deepEqual(R.detalhes({ uso: ruim }), []);
+  for (const ruim of [{ modelo: '<b>x</b>' }, { modelo: 'a\nb' }, { modelo: 5 }, { modelo: 'x'.repeat(200) }, { entrada: '9', saida: {} }, 7, 'x']) assert.deepEqual(R.detalhes(ruim), []);
 
   // o Node: o gasto de uma resposta é a diferença, por modelo
   usage.zerar();

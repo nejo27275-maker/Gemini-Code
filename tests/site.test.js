@@ -94,11 +94,11 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
   assert.equal(pre.headers['access-control-allow-origin'], undefined, 'nunca libera CORS');
   assert.equal((await api(porta, '/api/conversa', { texto: 'oi' }, { 'content-type': 'text/plain' })).status, 415);
   assert.equal((await pedir(porta, { metodo: 'POST', caminho: '/api/conversa', corpo: '{quebrado', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` } })).status, 400);
-  // v0.59.0: a conversa aceita até 6 MB (a imagem do quadro do criador de design); v0.103.0: o texto, até 100 mil letras
+  // v0.59.0: a conversa aceita até 6 MB (a imagem do quadro do criador de design); v0.107.0: o texto, até 100 mil letras
   assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(7 * 1024 * 1024) })).status, 413);
   assert.equal((await api(porta, '/api/historico', { x: 'x'.repeat(70 * 1024) })).status, 413, 'as outras rotas seguem com 64 KB');
   assert.equal((await api(porta, '/api/conversa', { texto: '   ' })).status, 400);
-  assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(100001) })).status, 400);
+  assert.equal((await api(porta, '/api/conversa', { texto: 'x'.repeat(require('../src/site/servidor').MAX_TEXTO + 1) })).status, 400);
   assert.equal((await pedir(porta, { metodo: 'POST', caminho: '/api/historico', corpo: '{}', headers: { 'content-type': 'application/json' } })).status, 401, 'o histórico também exige a chave');
   assert.equal((await api(porta, '/api/conversa', [1, 2])).status, 400);
   assert.equal((await api(porta, '/api/nada', {})).status, 404);
@@ -460,7 +460,7 @@ function carregarComum() {
   const vm = require('vm');
   const ctx = { URL, TextDecoder, setTimeout, clearTimeout };
   ctx.window = ctx; // como no navegador: window é o global
-  // v0.103.0: o Markdown e as contas moram em arquivos próprios (toda página que mostra uma resposta os carrega)
+  // v0.107.0: o Markdown e as contas moram em arquivos próprios (toda página que mostra uma resposta os carrega)
   for (const arq of ['comum.js', 'markdown-nucleo.js', 'formula-nucleo.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', arq), 'utf8'), ctx);
   return ctx.window.GeminiSite;
 }
@@ -472,7 +472,7 @@ function nos(blocos) {
     out.push(b.tipo);
     inl(b.inline);
     if (b.blocos) out.push(...nos(b.blocos));
-    for (const it of b.itens || []) out.push(...nos(it.blocos)); // v0.103.0: o item da lista tem blocos dentro
+    for (const it of b.itens || []) out.push(...nos(it.blocos)); // v0.107.0: o item da lista tem blocos dentro
     for (const c of b.cabecalho || []) inl(c);
     for (const l of b.linhas || []) for (const c of l) inl(c);
   }
@@ -502,7 +502,7 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   // listas: ordenada com sublista e continuação; tarefas; numeração que não começa em 1
   const l = simples(md('Passos:\n1. um\n2. dois\n   - dois-a\n   continua\n\n3. três\n\n- [x] feito\n- [ ] falta\n\n5. cinco'));
   assert.deepEqual(l.map((b) => b.tipo), ['paragrafo', 'lista', 'lista', 'lista']);
-  // v0.103.0: a sublista (e o que vier: código, tabela, outro parágrafo) mora dentro do item, e não solta ao lado dele
+  // v0.107.0: a sublista (e o que vier: código, tabela, outro parágrafo) mora dentro do item, e não solta ao lado dele
   assert.equal(l[1].ordenada, true);
   assert.deepEqual(l[1].itens.map((i) => i.numero), [1, 2, 3]);
   assert.deepEqual(l[1].itens.map((i) => i.blocos.map((b) => b.tipo)), [['paragrafo'], ['paragrafo', 'lista'], ['paragrafo']]);
@@ -517,6 +517,29 @@ test('Markdown seguro: blocos e ênfases do dia a dia', () => {
   assert.deepEqual(t[0].alinhamentos, ['', 'centro', 'direita']);
   assert.deepEqual(t[0].linhas[0][1], [{ t: 'codigo', v: 'x\\|y' }]);
   assert.deepEqual(t[1].blocos.map((b) => b.tipo), ['paragrafo', 'citacao']);
+});
+
+test('v0.105.0: listas preservam números explícitos e <br> em células vira quebra real', () => {
+  const G = carregarComum();
+  const simples = (x) => JSON.parse(JSON.stringify(x));
+  const arvore = (n) => ({ ...n, childNodes: n.childNodes || [], append(...xs) { this.childNodes.push(...xs); } });
+  const doc = {
+    createElement: (tag) => arvore({ tag, childNodes: [] }),
+    createTextNode: (text) => arvore({ tag: '#text', textContent: text, childNodes: [] }),
+    createDocumentFragment: () => arvore({ tag: '#fragment', childNodes: [] }),
+  };
+  for (const [entrada, esperado] of [['2. primeiro\n7. segundo', [2, 7]], ['7. primeiro\n2. segundo', [7, 2]]]) {
+    const bloco = G.analisarMarkdown(entrada)[0];
+    const ol = G.montarMarkdown([bloco], doc).childNodes[0];
+    assert.equal(ol.start, esperado[0] === 1 ? undefined : esperado[0]);
+    assert.deepEqual(ol.childNodes.map((li) => li.value === undefined ? null : li.value), [null, esperado[1]]);
+  }
+  const tabela = G.analisarMarkdown('| A | B |\n|---|---|\n| antes<br>depois | <br/>fim |')[0];
+  assert.deepEqual(simples(tabela.linhas[0][0]), [{ t: 'texto', v: 'antes' }, { t: 'quebra' }, { t: 'texto', v: 'depois' }]);
+  assert.deepEqual(simples(tabela.linhas[0][1]), [{ t: 'quebra' }, { t: 'texto', v: 'fim' }]);
+  const renderizada = G.montarMarkdown([tabela], doc);
+  const celula = renderizada.childNodes[0].childNodes[0].childNodes[1].childNodes[0].childNodes[0];
+  assert.deepEqual(celula.childNodes.map((n) => n.tag), ['#text', 'br', '#text']);
 });
 
 test('Markdown seguro: links só http/https, domínio de verdade à mostra, e nada vira HTML', () => {
@@ -662,9 +685,32 @@ test('o app instalado: todo arquivo que as páginas carregam está no cache do s
 
 // v0.66.0: cada página com o seu script: nenhum id repetido no HTML (a 0.64.0 teve dois "btn-mais" nas automações, e o
 // "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
+test('v0.105.1: funções do menu lateral começam recolhidas e não escondem as conversas (PC e celular)', () => {
+  const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const html = fs.readFileSync(path.join(pub, 'chat.html'), 'utf8');
+  const css = fs.readFileSync(path.join(pub, 'chat.css'), 'utf8');
+  const conversas = html.indexOf('id="lista-conversas"');
+  const funcoes = html.indexOf('<details id="menu-funcoes"');
+  const fechaFuncoes = html.indexOf('</details>', funcoes);
+  assert.ok(conversas >= 0 && funcoes > conversas && fechaFuncoes > funcoes, 'conversas aparecem antes do grupo de funções');
+  const bloco = html.slice(funcoes, fechaFuncoes);
+  assert.match(bloco, /<summary[^>]*aria-label="Mostrar ou ocultar funções"/, 'há um controle acessível para abrir e fechar');
+  assert.match(bloco, /<span>Funções<\/span>/, 'o controle tem rótulo visível');
+  assert.doesNotMatch(html.slice(funcoes, funcoes + 100), /\bopen\b/, 'o grupo inicia fechado por padrão');
+  assert.match(bloco, /href="\/dia"/, 'Meu dia continua disponível');
+  assert.match(bloco, /href="\/chaves"/, 'Chaves continua disponível');
+  assert.match(bloco, /href="\/funcoes"/, 'Todas as funções continua disponível');
+  assert.match(bloco, /href="\/aovivo"/, 'Voz ao vivo continua disponível');
+  assert.match(bloco, /href="\/automacoes"/, 'Automações continua disponível');
+  assert.match(bloco, /href="\/plugins"/, 'Plugins continua disponível');
+  assert.match(css, /\.lateral-funcoes-links\s*\{[^}]*overflow-y:\s*auto/s, 'a lista expandida pode rolar sem ocupar a lista de conversas');
+  assert.match(css, /@media\s*\(max-width:\s*900px\)/, 'o comportamento móvel continua definido');
+  assert.match(css, /\.lateral-funcoes-titulo\s*\{[^}]*cursor:\s*pointer/s, 'o controle é acionável em PC e celular');
+});
+
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {
@@ -677,4 +723,158 @@ test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML
     assert.ok(usados.length > 5, `${script}: achou os ids`);
     assert.deepEqual(usados.filter((id) => !ids.includes(id)), [], `${script}: ids que não existem em ${pagina}`);
   }
+});
+
+test('v0.105.0: o tempo medido da resposta (1ª palavra e total), uma conta só para o site, a web e o terminal (v0.107.0)', () => {
+  const R = require('../src/site/publico/resposta-nucleo');
+  assert.equal(R.tempoLegivel(840), '0,8 s');
+  assert.equal(R.tempoLegivel(0), '0,0 s');
+  assert.equal(R.tempoLegivel(9949), '9,9 s');
+  assert.equal(R.tempoLegivel(12400), '12 s');
+  assert.equal(R.tempoLegivel(65000), '1 min 5 s');
+  assert.equal(R.tempoLegivel(120000), '2 min');
+  for (const ruim of [-1, NaN, Infinity, '5', null, undefined, {}]) assert.equal(R.tempoLegivel(ruim), '', String(ruim));
+  assert.equal(R.tempoDaResposta({ inicio: 1000, primeira: 1800, fim: 4400 }), '1ª palavra em 0,8 s · pronta em 3,4 s');
+  assert.equal(R.tempoDaResposta({ inicio: 1000, primeira: null, fim: 4400 }), 'Pronta em 3,4 s', 'sem pedaços (a resposta veio inteira)');
+  assert.equal(R.tempoDaResposta({ inicio: 1000, primeira: 5000, fim: 4400 }), 'Pronta em 3,4 s', 'uma marca fora da ordem não vale');
+  for (const ruim of [{}, { inicio: 5, fim: 1 }, { inicio: 'a', fim: 2 }, { inicio: 1, fim: NaN }, undefined]) assert.equal(R.tempoDaResposta(ruim), '');
+});
+
+test('v0.107.0: enquanto a pessoa escreve, a conexão com quem responde já se abre: a web chama a dela, o site pede ao servidor, no máximo a cada 9 s', () => {
+  const vm = require('vm');
+  const comum = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8');
+  const montar = (janela, extra = {}) => {
+    const relogio = { agora: 100000 };
+    Object.assign(janela, { addEventListener: () => {} });
+    const ctx = { window: janela, URL, TextDecoder, setTimeout, clearTimeout, performance: { now: () => relogio.agora }, ...extra };
+    vm.runInNewContext(comum, ctx);
+    return { G: janela.GeminiSite, relogio };
+  };
+  // a versão web: quem abre é o próprio navegador (web-base.js), sem tocar no servidor
+  let daWeb = 0;
+  const web = montar({ GeminiWebApi: { pedir: () => { throw new Error('não devia pedir nada'); } }, GeminiWebBase: { esquentar: () => { daWeb++; } } });
+  web.G.esquentar();
+  web.G.esquentar();
+  assert.equal(daWeb, 1, 'cada letra não abre outra conexão');
+  web.relogio.agora += 9001;
+  web.G.esquentar();
+  assert.equal(daWeb, 2, 'renova depois de 9 s');
+  // o site: um pedido curto ao nosso servidor (quem fala com a IA é ele), com a chave da página e nada do que foi escrito
+  const pedidos = [];
+  const site = montar({}, { fetch: async (url, o) => { pedidos.push({ url, o }); return { ok: true, status: 200, json: async () => ({}) }; }, document: { body: null } });
+  site.G.esquentar();
+  assert.equal(pedidos.length, 0, 'sem a chave da página, nada sai');
+  site.G.criarApi('chave-da-pagina');
+  site.relogio.agora += 9001;
+  site.G.esquentar();
+  site.G.esquentar();
+  assert.equal(pedidos.length, 1);
+  assert.equal(pedidos[0].url, '/api/esquentar');
+  assert.equal(pedidos[0].o.headers.authorization, 'Bearer chave-da-pagina');
+  assert.deepEqual(JSON.parse(pedidos[0].o.body), {}, 'nada do que a pessoa escreveu');
+});
+
+test('v0.105.0: as contas da IA viram texto legível (x², a/b, √, π) e o dinheiro nunca vira conta', () => {
+  const G = carregarComum();
+  // v0.107.0: na tela a conta é desenhada (MathML, tests/escritaNavegador.test.js); por escrito (a voz, a cópia, o
+  // terminal) é este texto, do mesmo núcleo
+  const F = require('../src/site/publico/formula-nucleo');
+  const ver = (t) => { const b = G.analisarMarkdown(t)[0]; return (b.inline || [{ ...b, t: b.tipo }]).map((n) => (n.t === 'formula' ? `[${F.paraTexto(n.tex)}]${n.depois || ''}` : n.t === 'texto' ? n.v : `<${n.t}>`)).join(''); };
+  assert.equal(ver('A área é $A = \\pi r^2$ e custa R$ 10.'), 'A área é [A = πr²] e custa R$ 10.');
+  assert.equal(ver('$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$'), '[x = (−b ± √(b² − 4ac))/(2a)]');
+  assert.equal(ver('Use \\(a_n = a_1 + (n-1)r\\) aqui'), 'Use [aₙ = a₁ + (n − 1)r] aqui');
+  assert.equal(ver('\\[ \\sum_{i=1}^{n} i = \\frac{n(n+1)}{2} \\]'), '[∑ᵢ₌₁ⁿ i = n(n + 1)/2]');
+  assert.equal(ver('$\\text{H}_2\\text{O}$, $90^\\circ$, $\\sqrt[3]{8}=2$, $x \\geq 3$, $\\alpha + \\beta$'), '[H₂O], [90°], [∛8 = 2], [x ≥ 3], [α + β]');
+  // dinheiro e variáveis do shell ficam como estão
+  for (const t of ['custa $5 e $10 hoje', 'de R$ 10 a R$ 20', 'US$ 3 e US$ 4', 'preço $ 5 $', 'rode $HOME/$USER', 'a chave vai como $MONGODB_URI']) {
+    assert.equal(ver(t), t, t);
+  }
+  // v0.107.0: um número sozinho entre cifrões é o LaTeX de um número ("temos $5$ maçãs"), não dinheiro
+  assert.equal(ver('temos $5$ maçãs e $20{,}5$ litros'), 'temos [5] maçãs e [20,5] litros');
+  // em destaque, com o LaTeX original guardado; o código continua código
+  const b = G.analisarMarkdown('$$E = mc^2$$')[0];
+  assert.deepEqual([b.tipo, F.paraTexto(b.tex), b.tex], ['formula', 'E = mc²', 'E = mc^2']);
+  assert.equal(ver('`$x^2$` e $x^2$'), '<codigo> e [x²]');
+  // a voz lê a conta por extenso; uma conta enorme ou hostil não trava
+  assert.equal(G.paraFala('A fórmula é $a^2 + b^2 = c^2$.'), 'A fórmula é a ao quadrado mais b ao quadrado igual a c ao quadrado.', 'por extenso (v0.107.0): "a²" a voz lia de qualquer jeito');
+  assert.equal(F.paraTexto('\\frac{1}{'), '1/', 'a conta pela metade (a resposta ainda chegando) não quebra');
+  const inicio = Date.now();
+  G.analisarMarkdown('$'.repeat(20000) + '\\('.repeat(5000) + '{'.repeat(3000));
+  F.paraTexto('{'.repeat(1500) + '\\frac'.repeat(80));
+  assert.ok(Date.now() - inicio < 2000, 'sem travar');
+});
+
+test('v0.105.0: /api/corrigir — o texto volta corrigido (nada vai para a conversa), um por vez, com os limites', async () => {
+  const vistos = [];
+  let conversas = 0;
+  let liberar = null;
+  const { porta } = await subir({
+    conversar: async () => { conversas++; return { texto: 'x', historico: [] }; },
+    corrigirEscrita: async (t, { signal }) => {
+      vistos.push(t);
+      assert.ok(signal && typeof signal.aborted === 'boolean', 'o pedido ao Gemini pode ser cancelado');
+      if (t === 'devagar') await new Promise((ok) => { liberar = ok; });
+      if (t === 'certo') return { igual: true };
+      if (t === 'falha') throw new Error('rede');
+      return { texto: 'Olá, tudo bem?\u202e', n: 2, trocas: [{ de: 'ola', para: 'Olá,\u202e' }, { de: 'bem', para: 'bem?' }] };
+    },
+  });
+  const ler = async (corpo) => { const r = await api(porta, '/api/corrigir', corpo); return { status: r.status, d: JSON.parse(r.corpo) }; };
+  assert.deepEqual(await ler({ texto: 'ola tudo bem' }), { status: 200, d: { texto: 'Olá, tudo bem?', n: 2, trocas: [{ de: 'ola', para: 'Olá,' }, { de: 'bem', para: 'bem?' }] } }, 'sem controle invisível');
+  assert.deepEqual(await ler({ texto: 'certo' }), { status: 200, d: { igual: true } });
+  assert.deepEqual((await ler({ texto: 'falha' })).d, { motivo: 'não deu para corrigir agora' });
+  for (const ruim of [{}, { texto: '   ' }, { texto: { toString: 1 } }, { texto: ['a'] }]) assert.equal((await ler(ruim)).status, 400);
+  // um por vez
+  const primeiro = api(porta, '/api/corrigir', { texto: 'devagar' });
+  while (!liberar) await dormir(5);
+  assert.equal((await ler({ texto: 'outro' })).status, 409);
+  liberar();
+  assert.equal((await primeiro).status, 200);
+  assert.equal((await api(porta, '/api/corrigir', { texto: 'oi' }, { authorization: 'Bearer errado' })).status, 401, 'a mesma chave da API');
+  assert.equal(conversas, 0, 'corrigir não conversa');
+  assert.deepEqual(vistos, ['ola tudo bem', 'certo', 'falha', 'devagar']);
+});
+
+test('v0.105.0: os modos do chat — medicina (com a triagem de emergência antes da resposta) e cyber; um modo inventado é recusado', async () => {
+  const Mo = require('../src/site/publico/modos-nucleo');
+  const S = require('../src/saude');
+  // a triagem é uma só (o saude.js usa a mesma)
+  assert.equal(S.sinaisDeAlerta, Mo.sinaisDeAlerta);
+  assert.equal(S.EMERGENCIA, Mo.EMERGENCIA);
+  assert.deepEqual(Mo.sinaisDeAlerta('Estou com DOR NO PEITO e falta de ar').map((a) => a.sinal), ['dor ou aperto no peito', 'falta de ar']);
+  assert.deepEqual(Mo.sinaisDeAlerta('qual a diferença entre vírus e bactéria?'), []);
+  for (const ruim of [null, 5, { toString: 1 }, ['dor no peito']]) assert.deepEqual(Mo.sinaisDeAlerta(ruim), []);
+  assert.match(Mo.textoDoAlerta(Mo.sinaisDeAlerta('dor no peito')), /^Atenção, isto pode ser uma emergência: dor ou aperto no peito .*SAMU 192/);
+  assert.equal(Mo.textoDoAlerta([]), '');
+  assert.deepEqual([...Mo.NOMES], ['medicina', 'cyber']);
+  for (const ruim of ['', 'toString', '__proto__', 'constructor', 'MEDICINA', 5, null]) assert.equal(Mo.modoValido(ruim), '', String(ruim));
+  assert.match(Mo.instrucao('medicina'), /^MODO MEDICINA:.*NÃO é médico.*192/);
+  assert.match(Mo.instrucao('cyber'), /^MODO CYBER:.*DEFENSIVA.*Recuse ajudar a invadir/);
+  const inicio = Date.now();
+  Mo.sinaisDeAlerta('dor '.repeat(200000));
+  assert.ok(Date.now() - inicio < 1500, 'um texto enorme não trava a triagem');
+
+  const vistos = [];
+  const { porta } = await subir({
+    conversar: async (texto, op) => {
+      vistos.push({ texto, instrucao: op.instrucaoExtra || '' });
+      return { texto: 'ok', historico: [...op.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] };
+    },
+  });
+  const r = await api(porta, '/api/conversa', { texto: 'meu pai está com dor no peito', modo: 'medicina' });
+  assert.equal(r.status, 200, r.corpo);
+  const ev = eventos(r);
+  const iAlerta = ev.findIndex((e) => e.tipo === 'alerta');
+  assert.ok(iAlerta >= 0 && iAlerta < ev.findIndex((e) => e.tipo === 'resposta'), 'o alerta vem antes da resposta');
+  assert.match(ev[iAlerta].texto, /dor ou aperto no peito.*SAMU 192/);
+  assert.equal(vistos[0].texto, 'meu pai está com dor no peito', 'o texto da pessoa vai como veio');
+  assert.equal(vistos[0].instrucao, Mo.instrucao('medicina'));
+  // sem sinal de alerta, nenhuma faixa; o cyber leva a instrução dele; sem modo, nada a mais
+  assert.ok(!eventos(await api(porta, '/api/conversa', { texto: 'o que é hipertensão?', modo: 'medicina' })).some((e) => e.tipo === 'alerta'));
+  await api(porta, '/api/conversa', { texto: 'como protejo meu WhatsApp?', modo: 'cyber' });
+  assert.equal(vistos[2].instrucao, Mo.instrucao('cyber'));
+  assert.ok(!eventos(await api(porta, '/api/conversa', { texto: 'dor no peito' })).some((e) => e.tipo === 'alerta'), 'a triagem é do modo medicina');
+  assert.equal(vistos[3].instrucao, '');
+  for (const ruim of ['hacker', '__proto__', 5, { a: 1 }]) assert.equal((await api(porta, '/api/conversa', { texto: 'oi', modo: ruim })).status, 400, String(ruim));
+  assert.equal(vistos.length, 4, 'um modo recusado não chega ao agente');
 });

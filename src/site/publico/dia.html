@@ -31,9 +31,19 @@
     <section id="conectar" class="cartao" hidden aria-labelledby="t-conectar">
       <h2 id="t-conectar">Conecte o seu Google</h2>
       <div id="sem-cliente" hidden>
-        <p>Uma vez só: crie o seu app do Google (uns 10 minutos, de graça) e rode no Termux:</p>
-        <pre><code>gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json</code></pre>
-        <p class="explica">O passo a passo está em <code>docs/GOOGLE.md</code>. Sem o Termux à mão? Cole o arquivo na página <a id="link-chaves" href="/chaves">Chaves</a>. Depois, volte aqui e toque em "Conectar ao Google".</p>
+        <p data-so-celular>Uma vez só: crie o seu app do Google (uns 10 minutos, de graça) e rode no Termux:</p>
+        <pre data-so-celular><code>gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json</code></pre>
+        <!-- v0.105.0: na versão web, o app do Google é do tipo Aplicativo da Web, e só o ID do cliente é usado -->
+        <div data-so-web hidden>
+          <p>Uma vez só (uns 10 minutos, de graça): no Google Cloud, crie um <strong>ID do cliente OAuth</strong> do tipo <strong>Aplicativo da Web</strong>.</p>
+          <ul class="explica passos-google">
+            <li>Em "Origens JavaScript autorizadas", ponha: <code id="origem-google">este endereço</code></li>
+            <li>Em "URIs de redirecionamento autorizados", ponha: <code id="volta-google">este endereço/dia</code></li>
+            <li>Ative a API do Gmail, a do Google Agenda e a do Google Tasks (e a do Drive, se quiser).</li>
+            <li>Copie o ID do cliente e cole na página <a href="/chaves">Chaves</a> (na web, a chave secreta não é usada).</li>
+          </ul>
+        </div>
+        <p class="explica" data-so-celular>O passo a passo está em <code>docs/GOOGLE.md</code>. Sem o Termux à mão? Cole o arquivo na página <a id="link-chaves" href="/chaves">Chaves</a>. Depois, volte aqui e toque em "Conectar ao Google".</p>
       </div>
       <div id="com-cliente" hidden>
         <p class="explica">Só leitura: a agenda, as tarefas e os e-mails aparecem aqui, para você. Nada é enviado, apagado ou mandado para a IA.</p>
@@ -60,8 +70,9 @@
 
       <!-- v0.72.0: os avisos só chegam com o serviço de rotinas ligado -->
       <div id="faixa-servico" class="aviso faixa" hidden>
-        <span>Os avisos dos compromissos só chegam com o serviço de rotinas ligado.</span>
-        <button id="btn-ligar-servico" class="botao" type="button">Ligar agora</button>
+        <span data-so-celular>Os avisos dos compromissos só chegam com o serviço de rotinas ligado.</span>
+        <span data-so-web hidden>Os avisos chegam como notificação do navegador, enquanto uma página do site estiver aberta. Falta permitir as notificações.</span>
+        <button id="btn-ligar-servico" class="botao" type="button"><span data-so-celular>Ligar agora</span><span data-so-web hidden>Permitir notificações</span></button>
       </div>
 
       <!-- v0.72.0: procurar no Google, sem IA (os e-mails, os arquivos do Drive e os compromissos) -->

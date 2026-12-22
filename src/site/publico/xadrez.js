@@ -1075,7 +1075,7 @@
     let recebida = false; // o servidor aceitou a pergunta (antes disso, um erro devolve o texto para a caixa)
     const aoVivo = G.respostaAoVivo(() => msg('ia', ''), iaLista);
     const mostrar = (final) => aoVivo(resposta, final);
-    const voz = est.fala ? G.falarAoVivo() : null; // v0.103.0: com "Falar", a resposta é dita enquanto chega
+    const voz = est.fala ? G.falarAoVivo() : null; // v0.107.0: com "Falar", a resposta é dita enquanto chega
     try {
       // a partida inteira (o servidor refaz cada lance pelo motor) e, se for o caso, a outra posição que está na tela
       const xadrez = {
@@ -1110,7 +1110,7 @@
     $('ia-texto').value = '';
     pedirIA(t);
   });
-  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.103.0: cresce com o texto e não perde a pergunta que não foi
+  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   $('ia-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c && !est.iaOcupada) pedirIA(c.dataset.pedido); });
 
   // ---------------------------------------------------------------------------

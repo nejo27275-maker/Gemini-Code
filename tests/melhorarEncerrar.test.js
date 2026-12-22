@@ -57,7 +57,7 @@ test('juntar e separar: a IA recebe os dois; a tela mostra o original; o pedido 
   assert.equal(corpo.contents[0].parts[0].text, '⟦tenta fechar a marca⟧');
   assert.match(corpo.systemInstruction.parts[0].text, /NÃO responda o pedido/);
   assert.match(corpo.systemInstruction.parts[0].text, /ofensivo, perigoso ou ilegal, devolva-o exatamente como veio/);
-  // v0.103.0: reescrever um pedido não precisa de raciocínio: o Flash 3 ou mais novo pensa o mínimo (o Pro não tem "minimal")
+  // v0.107.0: reescrever um pedido não precisa de raciocínio: o Flash 3 ou mais novo pensa o mínimo (o Pro não tem "minimal")
   assert.deepEqual(corpo.generationConfig, { thinkingConfig: { thinkingLevel: 'minimal' } });
   assert.deepEqual(M.montarCorpo({ texto: 'x', modelo: 'gemini-3.6-pro' }).generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
   assert.deepEqual(corpo.safetySettings, Seg.configDeSeguranca('padrao'));
@@ -217,7 +217,7 @@ test('site: o pedido melhorado vai junto (o original na fala, o melhorado à par
   assert.equal(recebidos[2], 'crie um site que vai dar falha');
   r = await api('/api/conversa', { texto: 'crie um site sem gemini nenhum', melhorar: true });
   assert.equal(r.eventos.find((e) => e.tipo === 'melhorado'), undefined);
-  // v0.103.0: só um pedido de criar passa antes pela outra IA; uma pergunta vai direto (era um pedido a mais por pergunta)
+  // v0.107.0: só um pedido de criar passa antes pela outra IA; uma pergunta vai direto (era um pedido a mais por pergunta)
   const antes = melhoras.length;
   for (const texto of ['qual é a capital da França?', 'explique como funciona um motor a combustão', 'oi, tudo bem?']) {
     r = await api('/api/conversa', { texto, melhorar: true });
@@ -276,4 +276,66 @@ test('site: a IA encerra a conversa — a marca não aparece; nada mais entra (n
   r = await api('/api/conversa', { texto: 'oi' });
   assert.equal(r.status, 200);
   assert.equal(r.eventos.find((e) => e.tipo === 'resposta').texto, 'Olá!');
+});
+
+test('v0.105.0: corrigir a escrita — o que vai ao Gemini, o que volta (conferido) e qualquer falha deixa o texto como estava', async () => {
+  assert.equal(M.podeCorrigir('ola tudo bem'), true);
+  for (const t of ['', ' ', 'a', '123 456', 'x'.repeat(M.MAX_CORRIGIR + 1), { toString: 1 }]) assert.equal(M.podeCorrigir(t), false, typeof t === 'string' ? t.slice(0, 20) : 'objeto');
+  const corpo = M.montarCorpoDaCorrecao({ texto: 'ola ⟦tudo⟧ bem', modelo: 'gemini-3.6-flash', seguranca: [] });
+  assert.equal(corpo.systemInstruction.parts[0].text, M.INSTRUCAO_CORRIGIR);
+  assert.equal(corpo.contents[0].parts[0].text, '⟦ola tudo bem⟧', 'os colchetes da pessoa saem');
+  assert.deepEqual(corpo.generationConfig, { thinkingConfig: { thinkingLevel: 'minimal' } }, 'rápido: o pensamento mínimo (v0.107.0: o mínimo de verdade; antes, "low")');
+  // o que volta (v0.107.0: com o que mudou, e o motivo quando não entra)
+  const certa = { texto: 'Olá, tudo bem?', n: 2, trocas: [{ de: 'ola', para: 'Olá,' }, { de: 'bem', para: 'bem?' }] };
+  assert.deepEqual(M.lerCorrigido('Texto corrigido: Olá, tudo bem?', 'ola tudo bem'), certa);
+  assert.deepEqual(M.lerCorrigido('"Olá, tudo bem?"', 'ola tudo bem'), certa);
+  assert.deepEqual(M.lerCorrigido('```\nOlá, tudo bem?\n```', 'ola tudo bem'), certa);
+  assert.match(M.lerCorrigido('```js\nconst a = 1;\n```', '```js\nconst a = 1\n```').motivo, /mudaria um número, um link ou um código/, 'corrigir a escrita não mexe no código');
+  assert.deepEqual(M.lerCorrigido('ola tudo bem', 'ola tudo bem'), { igual: true }, 'igual: nada mudou');
+  assert.match(M.lerCorrigido('', 'ola tudo bem').motivo, /vazia/);
+  assert.match(M.lerCorrigido('Claro! Aqui vai uma explicação longa sobre como cumprimentar alguém em português, com vários exemplos.', 'ola tudo bem').motivo, /mais do que a escrita/, 'respondeu em vez de corrigir');
+  assert.match(M.lerCorrigido('Olá', 'ola tudo bem com voce hoje meu amigo').motivo, /mais do que a escrita/, 'cortou o texto');
+  // o caminho no Node: endereço fixo, chave no cabeçalho, sem redirecionar; falha = o texto como estava
+  const pedidos = [];
+  const cfg = { apiKey: CHAVE, model: 'gemini-3.6-flash' };
+  const ok = await MP.corrigir('ola tudo bem', { cfg, fetchFn: async (url, init) => { pedidos.push({ url, init }); return resposta(200, doGemini('Olá, tudo bem?')); } });
+  assert.deepEqual(ok, certa);
+  assert.equal(pedidos[0].url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent');
+  assert.equal(pedidos[0].init.headers['x-goog-api-key'], CHAVE);
+  assert.ok(!pedidos[0].url.includes(CHAVE));
+  assert.equal(pedidos[0].init.redirect, 'error');
+  assert.deepEqual(JSON.parse(pedidos[0].init.body).safetySettings, Seg.configDeSeguranca('padrao'));
+  assert.deepEqual(await MP.corrigir('ola tudo bem', { cfg, fetchFn: async () => resposta(429, {}) }), { motivo: 'a cota da chave acabou por agora' });
+  assert.deepEqual(await MP.corrigir('ola tudo bem', { cfg, fetchFn: async () => { throw new TypeError('fetch failed'); } }), { motivo: 'sem conexão com o Gemini' });
+  assert.deepEqual(await MP.corrigir('ola tudo bem', { cfg: { apiKey: '' } }), { motivo: 'cole a chave do Gemini primeiro', indisponivel: true, chave: true });
+  assert.equal((await MP.corrigir('ola tudo bem', { cfg, prazoMs: 20, fetchFn: (u, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason))) })).motivo, 'demorou demais');
+  // a regra da escrita vai para o agente do terminal e do celular
+  assert.ok(require('../src/agent').buildSystemInstruction('').includes(M.ESCRITA));
+});
+
+test('v0.104.0: a conversa simples não é melhorada (um pedido a menos antes da resposta); o trabalho de verdade é', () => {
+  const Mn = require('../src/site/publico/melhorar-nucleo');
+  for (const t of ['qual a capital da França?', 'quem descobriu o Brasil?', 'bom dia, tudo certo por aí?']) {
+    assert.equal(Mn.conversaSimples(t), true, t);
+    assert.equal(Mn.precisaMelhorar(t), false, t);
+  }
+  for (const t of ['cria um site de portfólio para mim', 'me explica frações com exemplos', 'me manda uma foto de um gato fofo', 'como está o clima hoje em Recife?']) {
+    assert.equal(Mn.conversaSimples(t), false, t);
+    assert.equal(Mn.precisaMelhorar(t), true, t);
+  }
+  assert.equal(require('../src/economia').pedidoSimples, Mn.conversaSimples, 'uma regra só, no Node e no navegador');
+});
+
+test('v0.104.0: melhorar espera no máximo 6 s; passou disso, o pedido vai como a pessoa escreveu', async () => {
+  const mp = require('../src/melhorarPedido');
+  let recebido;
+  const r = await mp.melhorar('cria um site de portfólio para mim com três seções', {
+    cfg: { apiKey: 'K', model: 'gemini-3.6-flash' },
+    prazoMs: 50,
+    fetchFn: (_u, o) => new Promise((_ok, falha) => { recebido = o.signal; o.signal.addEventListener('abort', () => falha(Object.assign(new Error('abort'), { name: 'AbortError' }))); }),
+  });
+  assert.equal(r.texto, 'cria um site de portfólio para mim com três seções');
+  assert.equal(r.melhorado, '');
+  assert.ok(recebido.aborted);
+  assert.match(fs.readFileSync(require.resolve('../src/melhorarPedido'), 'utf8'), /const PRAZO_MS = 6000;/);
 });

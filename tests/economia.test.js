@@ -126,7 +126,7 @@ function respostaOk() {
   };
 }
 
-test('v0.103.0: no "auto", um pedido simples pensa pouco só no primeiro passo; a voz e o tamanho escolhido entram na instrução; quem escolheu outro modo continua nele', async () => {
+test('v0.107.0: no "auto", um pedido simples pensa pouco só no primeiro passo; a voz e o tamanho escolhido entram na instrução; quem escolheu outro modo continua nele', async () => {
   const semStream = { enableStreaming: false }; // a resposta de mentira vem inteira
   gravarConfig({ ...semStream });
   const corpos = [];
@@ -250,7 +250,7 @@ test('Gemini 4 Hydrogen tenta o raciocínio mais alto aceito e memoriza o nível
       chamadas++;
       return chamadas === 1 ? respostaRecusaPensamento('high') : respostaOk();
     };
-    const historico = [{ role: 'user', parts: [{ text: 'oi' }] }];
+    const historico = [{ role: 'user', parts: [{ text: 'corrige o bug no app.js' }] }];
     const r = await gemini.chatWithTools({ history: historico, onAviso: (m) => avisos.push(m) });
     assert.equal(r.text(), 'feito');
     assert.deepEqual(corpos.map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['XHIGH', 'HIGH']);
@@ -281,13 +281,69 @@ test('Gemini 4 Hydrogen tenta níveis menores e continua sem thinkingConfig se t
     };
     const avisos = [];
     const r = await gemini.chatWithTools({
-      history: [{ role: 'user', parts: [{ text: 'oi' }] }],
+      history: [{ role: 'user', parts: [{ text: 'corrige o bug no app.js' }] }],
       onAviso: (m) => avisos.push(m),
     });
     assert.equal(r.text(), 'feito');
     assert.deepEqual(corpos.slice(0, 3).map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['XHIGH', 'HIGH', 'MEDIUM']);
     assert.equal(corpos[3].generationConfig, undefined);
     assert.equal(avisos.length, 3);
+  } finally {
+    global.fetch = antigoFetch;
+    gravarConfig({});
+    gemini._esquecerTrocas();
+  }
+});
+
+test('v0.104.0: "auto" adaptativo — conversa curta e simples vai com pensamento baixo; trabalho de verdade, o modelo decide', async () => {
+  const simples = ['oi', 'tudo bem?', 'valeu!', 'bom dia', 'qual a capital da França?', 'obrigado, ficou ótimo'];
+  const trabalho = ['cria um site', 'corrige o bug no app.js', 'quanto é 2+2', 'me explica frações', 'por que o céu é azul?',
+    'abre o youtube', 'roda os testes', 'faz um quiz de ciências', 'ok\n```js\nx()\n```', 'leia src/agent.js', 'a'.repeat(161), 'oi\n\n\noi'];
+  for (const t of simples) assert.equal(economia.pedidoSimples(t), true, t);
+  for (const t of trabalho) assert.equal(economia.pedidoSimples(t), false, t);
+  for (const t of [undefined, null, {}, '', '   ']) assert.equal(economia.pedidoSimples(t), false);
+  const c = economia.configDoPensamento;
+  assert.deepEqual(c({ modelo: 'gemini-3.6-flash', passo: 0, modo: 'auto', pedido: 'oi' }), { thinkingLevel: 'low' });
+  assert.deepEqual(c({ modelo: 'gemini-2.5-flash', passo: 0, modo: 'auto', pedido: 'oi' }), { thinkingBudget: 0 }, 'v0.107.0: no 2.5 Flash dá para não pensar nada num "oi" (antes, 1024)');
+  assert.equal(c({ modelo: 'gemini-3.6-flash', passo: 1, modo: 'auto', pedido: 'oi' }), null, 'passos de ferramenta: o modelo decide');
+  assert.equal(c({ modelo: 'gemini-3.6-flash', passo: 0, modo: 'auto', pedido: 'corrige o bug' }), null);
+  assert.equal(c({ modelo: 'gemini-3.6-flash', passo: 0, modo: 'auto', pedido: 'oi', adaptativo: false }), null);
+  assert.deepEqual(c({ modelo: 'gemini-3.6-flash', passo: 0, modo: 'alto', pedido: 'oi' }), { thinkingLevel: 'high' }, 'o modo fixo vence');
+
+  // o pedido de verdade ao Gemini
+  gravarConfig({});
+  const corpos = [];
+  global.fetch = async (url, o) => { corpos.push(JSON.parse(o.body)); return respostaOk(); };
+  const h = (t) => [{ role: 'user', parts: [{ text: t }] }];
+  await gemini.chatWithTools({ history: h('oi, tudo bem?'), systemInstruction: 's', tools: [], passo: 0 });
+  await gemini.chatWithTools({ history: h('corrige o bug no app.js'), systemInstruction: 's', tools: [], passo: 0 });
+  assert.deepEqual(corpos[0].generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  assert.equal(corpos[1].generationConfig, undefined);
+  gravarConfig({ pensamentoAdaptativo: false });
+  await gemini.chatWithTools({ history: h('oi, tudo bem?'), systemInstruction: 's', tools: [], passo: 0 });
+  assert.equal(corpos[2].generationConfig, undefined, 'desligado: o modelo sempre decide');
+  gravarConfig({});
+});
+
+test('v0.104.0: no Hydrogen, uma conversa simples tenta o raciocínio baixo primeiro; recusado, segue a escada', async () => {
+  const antigoFetch = global.fetch;
+  const corpos = [];
+  try {
+    gravarConfig({ model: 'gemini-4-hydrogen', pensamento: 'auto' });
+    gemini._esquecerTrocas();
+    global.fetch = async (_url, o) => { corpos.push(JSON.parse(o.body)); return respostaOk(); };
+    await gemini.chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }], onAviso: () => {} });
+    assert.deepEqual(corpos.map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['LOW']);
+    corpos.length = 0;
+    let n = 0;
+    global.fetch = async (_url, o) => {
+      corpos.push(JSON.parse(o.body));
+      n++;
+      return n === 1 ? { ok: false, status: 400, statusText: 'Bad Request', headers: { get: () => null }, json: async () => ({ error: { code: 400, message: 'thinking_level LOW is not supported' } }) } : respostaOk();
+    };
+    const r = await gemini.chatWithTools({ history: [{ role: 'user', parts: [{ text: 'valeu' }] }], onAviso: () => {} });
+    assert.equal(r.text(), 'feito');
+    assert.deepEqual(corpos.map((b) => b.generationConfig?.thinkingConfig?.thinkingLevel), ['LOW', 'XHIGH']);
   } finally {
     global.fetch = antigoFetch;
     gravarConfig({});

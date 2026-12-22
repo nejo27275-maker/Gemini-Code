@@ -41,6 +41,12 @@
     const nome = criar('span', 'nome-plugin', p.nome);
     if (p.sensivel) nome.append(criar('span', 'selo-sensivel', 'sensível'));
     if (p.parcial) nome.append(criar('span', 'selo-parcial', '(em parte)'));
+    // v0.105.0: na versão web, o lugar do plugin (a página dele, ou só no aparelho) no lugar da chave de ligar
+    if (p.web) {
+      const lugar = p.web.pagina && /^\/[a-z]+$/.test(p.web.pagina) ? Object.assign(criar('a', 'botao', 'Abrir'), { href: p.web.pagina }) : criar('span', 'selo-parcial', 'só no aparelho');
+      li.append(nome, lugar, criar('p', 'descricao', p.descricao));
+      return li;
+    }
     const chave = criar('button', 'chave');
     chave.type = 'button';
     chave.setAttribute('role', 'switch');

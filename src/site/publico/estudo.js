@@ -612,6 +612,7 @@
     est.estado = { ...est.estado, nivel: N.nivelValido(dados.nivel), materia: N.linha(dados.materia, N.LIMITES.materia) };
     salvar();
     desenharSubtitulo();
+    desenharTemas();
     anunciar(`Nível: ${N.NIVEIS[est.estado.nivel].rotulo}.`);
   });
 
@@ -1054,7 +1055,27 @@
     else if (est.aberto && bons.some((b) => b.id === est.aberto)) sel.value = est.aberto;
     sel.disabled = !bons.length;
     $('btn-quiz-cartoes').disabled = !bons.length;
+    desenharTemas();
   }
+  // v0.104.0: do 6º ao 9º ano, os temas da BNCC do ano viram atalhos para o assunto do quiz do tutor
+  function desenharTemas() {
+    const temas = N.temasDoNivel(est.estado.nivel);
+    $('quiz-temas').hidden = !temas;
+    if (!temas) return;
+    const sel = $('quiz-temas-materia');
+    const materias = Object.keys(temas);
+    const antes = sel.value;
+    if (sel.options.length !== materias.length || [...sel.options].some((o, i) => o.value !== materias[i])) {
+      sel.replaceChildren(...materias.map((m) => h('option', { value: m, texto: m })));
+    }
+    const daPessoa = materias.find((m) => N.paraComparar(m) === N.paraComparar(est.estado.materia || ''));
+    sel.value = materias.includes(antes) ? antes : daPessoa || materias[0];
+    $('quiz-temas-lista').replaceChildren(...temas[sel.value].map((t) => h('button', {
+      type: 'button', class: 'chip', texto: t, title: `Usar "${t}" como assunto`,
+      onclick: () => { $('quiz-assunto').value = N.linha(`${sel.value}: ${t}`, 120); $('quiz-assunto').focus(); },
+    })));
+  }
+  $('quiz-temas-materia').addEventListener('change', desenharTemas);
   function desenharPergunta() {
     const z = est.quiz;
     const q = z.q;
@@ -1132,6 +1153,7 @@
       p.explicacao ? h('p', { texto: p.explicacao }) : null)));
     $('quiz-erradas').hidden = !erradas.length;
     $('btn-quiz-explicar').hidden = !erradas.length;
+    $('btn-quiz-refazer').hidden = !erradas.length;
   }
   $('btn-quiz-proxima').addEventListener('click', proxima);
   $('btn-parar-quiz').addEventListener('click', async () => {
@@ -1143,6 +1165,11 @@
     est.vistaQuiz = 'inicio';
     desenharQuiz();
     $('aba-quiz').focus();
+  });
+  $('btn-quiz-refazer').addEventListener('click', async () => {
+    const u = est.ultimoQuiz;
+    const q = u && N.refazerErradas(u.q, u.r.itens);
+    if (q) await comecarQuiz(q);
   });
   $('btn-quiz-outro').addEventListener('click', () => { est.vistaQuiz = 'inicio'; desenharQuiz(); $('quiz-baralho').focus(); });
   $('btn-quiz-explicar').addEventListener('click', () => {
@@ -1810,7 +1837,7 @@
     $('ia-texto').value = '';
     pedirIA(t);
   });
-  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.103.0: cresce com o texto e não perde a pergunta que não foi
+  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   $('ia-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c && !est.iaOcupada) pedirIA(c.dataset.pedido); });
   $('btn-ia').addEventListener('click', () => abrirIA($('ia').hidden));
   $('btn-fechar-ia').addEventListener('click', () => abrirIA(false));

@@ -25,4 +25,5 @@ public class Activity extends Context {
     @Override public ComponentName startForegroundService(Intent service) { throw new RuntimeException("Stub!"); }
     @Override public void startActivity(Intent intent) { throw new RuntimeException("Stub!"); }
     @Override public int checkSelfPermission(String permission) { throw new RuntimeException("Stub!"); }
+    @Override public String getPackageName() { throw new RuntimeException("Stub!"); }
 }

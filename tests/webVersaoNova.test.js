@@ -1,5 +1,5 @@
 'use strict';
-// v0.103.0: a versão web abre da cópia do aparelho, num Chrome/Chromium de verdade. O que precisa valer:
+// v0.107.0: a versão web abre da cópia do aparelho, num Chrome/Chromium de verdade. O que precisa valer:
 //   - depois da primeira visita, abrir uma página não pede nada à rede (só a conferência do /sw.js);
 //   - uma versão nova é baixada em segundo plano (só o que mudou), e a página aberta avisa e continua inteira na dela:
 //     os arquivos que ela ainda não tinha pedido (o motor do xadrez, num Web Worker) vêm da versão dela;

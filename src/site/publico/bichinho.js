@@ -80,7 +80,7 @@
     ocupado: false, // uma conversa em andamento
     falando: false, // a voz do navegador lendo a resposta
     vezDaFala: 0,
-    fala: null, // v0.103.0: a resposta que é dita enquanto chega
+    fala: null, // v0.107.0: a resposta que é dita enquanto chega
     ditado: null, // o reconhecimento do botão do microfone
     preparandoDitado: false,
     escutar: false, // "Chamar pelo nome" ligado
@@ -337,7 +337,7 @@
     let interrompido = false;
     let devolver = false; // a pergunta escrita não foi: volta para o campo (a pessoa não perde o que escreveu)
     let ultimo = 0;
-    const voz = porVoz || est.falar ? falarEnquantoChega() : null; // v0.103.0: a voz começa na primeira frase pronta
+    const voz = porVoz || est.falar ? falarEnquantoChega() : null; // v0.107.0: a voz começa na primeira frase pronta
     const aoVivo = G.respostaAoVivo(() => fala('ia', ''));
     const mostrar = (final) => {
       if (!resposta) return;
@@ -406,7 +406,7 @@
     $('texto').value = '';
     conversar(t);
   });
-  const caixa = G.caixaDaIA($('texto'), $('form')); // v0.103.0: cresce com o texto e não perde a pergunta que não foi
+  const caixa = G.caixaDaIA($('texto'), $('form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   // digitando: ele presta atenção, e o assunto do que está escrito já muda o jeito dele
   $('texto').addEventListener('input', () => {
     if (est.ocupado) return;
@@ -424,7 +424,7 @@
   // ---------------------------------------------------------------------------
   // A voz: falar as respostas (a voz do navegador)
   // ---------------------------------------------------------------------------
-  /** v0.103.0: fala a resposta enquanto ela chega, frase a frase (null sem a voz no navegador). */
+  /** v0.107.0: fala a resposta enquanto ela chega, frase a frase (null sem a voz no navegador). */
   function falarEnquantoChega() {
     if (!G || !G.podeFalar()) return null;
     pararEscuta(); // para não ouvir a si mesmo
@@ -473,7 +473,7 @@
     if (est.ditado) { try { est.ditado.stop(); } catch { /* já parou */ } return; } // tocar de novo: confere o que já ouviu
     const R = Reconhecimento();
     if (!R || est.preparandoDitado || est.ocupado) return;
-    G.esquentar(); // v0.103.0: a conexão com a IA abre enquanto a pessoa fala
+    G.esquentar(); // v0.107.0: a conexão com a IA abre enquanto a pessoa fala
     avisoVoz('');
     est.preparandoDitado = true;
     let pedido;

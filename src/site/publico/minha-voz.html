@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Minha voz</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/vtuber.css">
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/funcoes" title="Voltar para Todas as funções" aria-label="Voltar para Todas as funções">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Minha voz</h1>
+    <span id="gravando-selo" class="selo-camera" role="status" aria-live="polite" hidden>● Gravando</span>
+  </header>
+
+  <main class="principal">
+    <p class="explica">Uma cópia da <strong>sua própria</strong> voz, pela ElevenLabs, com a sua chave (a clonagem precisa de um plano pago de lá). Só copia quem grava aqui e agora lendo a frase de autorização com o código. Não dá para enviar o áudio de outra pessoa.</p>
+    <p id="status" class="explica" role="status" aria-live="polite"></p>
+
+    <section id="sem-chave" class="cartao" hidden>
+      <h2 class="cartao-titulo">Falta a chave da ElevenLabs</h2>
+      <p class="explica">No Termux ou no PC, guarde no cofre: <code>gemini-code segredos guardar ELEVENLABS_API_KEY --hosts api.elevenlabs.io</code> e abra esta página de novo.</p>
+    </section>
+
+    <section id="passo-gravar" class="cartao" hidden>
+      <h2 class="cartao-titulo">1. Grave a autorização</h2>
+      <label class="campo">O seu nome<input id="nome" type="text" maxlength="40" autocomplete="name"></label>
+      <div class="botoes"><button id="btn-frase" class="botao" type="button">Mostrar a frase</button></div>
+      <div id="leitura" hidden>
+        <p class="explica">Leia em voz alta, devagar, primeiro a frase e depois o texto:</p>
+        <p id="frase" class="aviso"></p>
+        <ol id="texto-leitura" class="explica"></ol>
+        <div class="botoes">
+          <button id="btn-gravar" class="botao primario" type="button">Gravar</button>
+          <button id="btn-parar" class="botao" type="button" disabled>Parar</button>
+        </div>
+        <p id="tempo" class="explica" aria-live="off"></p>
+        <audio id="previa" controls hidden></audio>
+        <div class="botoes"><button id="btn-clonar" class="botao primario" type="button" disabled>Copiar a minha voz</button></div>
+      </div>
+    </section>
+
+    <section id="passo-falar" class="cartao" hidden>
+      <h2 class="cartao-titulo">Falar com a minha voz</h2>
+      <p id="voz-info" class="explica"></p>
+      <label class="campo">O que a voz vai falar<textarea id="texto" rows="3" maxlength="1000"></textarea></label>
+      <div class="botoes"><button id="btn-falar" class="botao primario" type="button">Gerar o áudio</button></div>
+      <audio id="saida" controls hidden></audio>
+      <p id="marca" class="explica"></p>
+      <div class="botoes"><a id="btn-baixar" class="botao" hidden download="voz-sintetica.mp3">Baixar (MP3 marcado como sintético)</a></div>
+      <div class="botoes"><button id="btn-apagar" class="botao" type="button">Apagar a minha voz</button></div>
+    </section>
+  </main>
+</div>
+<script src="/comum.js"></script>
+<script src="/minha-voz.js"></script>
+</body>
+</html>

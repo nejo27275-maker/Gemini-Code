@@ -1057,7 +1057,7 @@
     $('ia-texto').value = '';
     pedirIA(t);
   });
-  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.103.0: cresce com o texto e não perde a pergunta que não foi
+  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   $('ia-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c && !est.iaOcupada) pedirIA(c.dataset.pedido); });
   $('btn-ia').addEventListener('click', () => abrirIA($('ia').hidden));
   $('btn-fechar-ia').addEventListener('click', () => abrirIA(false));

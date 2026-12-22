@@ -212,7 +212,37 @@ async function descrever(arquivo, pergunta, { cwd, signal, chatWithTools = (o) =
   return texto(resposta).trim() || '(o modelo não respondeu nada sobre a imagem)';
 }
 
+/** Detecção visual estruturada com o modelo multimodal configurado. */
+async function detectar(arquivo, { cwd, signal, modo = 'auto', chatWithTools = (o) => require('./provider').chatWithTools(o) } = {}) {
+  const entrada = path.resolve(cwd || process.cwd(), arquivo);
+  const foto = require('./imagens').lerImagem(entrada);
+  const { promptDeteccao, interpretarDeteccao } = require('./deteccaoVisual');
+  const cfg = require('./config').loadConfig();
+  const temVisaoLocal = Boolean(process.env.LLAMA_MMPROJ_PATH || (typeof cfg.llamaCppMmprojPath === 'string' && cfg.llamaCppMmprojPath.trim()));
+  if (!['auto','local','nuvem'].includes(modo)) throw new Error('Modo de visão inválido: use auto, local ou nuvem.');
+  if (modo === 'local' && !temVisaoLocal) throw new Error('Visão offline ainda não configurada. Defina llamaCppMmprojPath ou LLAMA_MMPROJ_PATH com o arquivo projetor GGUF compatível.');
+  const modelName = modo === 'local' ? '@local' : modo === 'nuvem' ? '@cloud' : temVisaoLocal ? '@local' : '@cloud';
+  const pedir = async (nome) => {
+    const r = await chatWithTools({
+      modelName: nome,
+      systemInstruction: 'Você é um detector visual conservador. Analise apenas o conteúdo visível da imagem. Não identifique indivíduos nem leia placas. Responda exclusivamente no JSON solicitado.',
+      history: [{ role: 'user', parts: [{ inlineData: foto.inlineData }, { text: promptDeteccao() }] }],
+      tools: [],
+      ...(signal ? { signal } : {}),
+    });
+    return interpretarDeteccao(typeof r.text === 'function' ? r.text() : texto(r.text));
+  };
+  try {
+    return { ...(await pedir(modelName)), modelo: modelName === '@local' ? 'local' : 'nuvem' };
+  } catch (e) {
+    // v0.103.0: no modo automático, o modelo local que falhou (servidor desligado, sem projetor) não deixa a câmera sem
+    // análise: a nuvem tenta uma vez. Cancelado ou pedido explicitamente local, o erro vale como está.
+    if (modo !== 'auto' || modelName !== '@local' || (signal && signal.aborted)) throw e;
+    return { ...(await pedir('@cloud')), modelo: 'nuvem (o modelo local falhou)' };
+  }
+}
+
 module.exports = {
   INSTRUCAO_MELHORAR, CODER, destinoNovo, acharMagick, argsMelhorar, rodar,
-  gerar, editar, aumentar, melhorar, melhorarLocal, descrever, PROPORCOES, proporcao, planejar, salvarDaIa,
+  gerar, editar, aumentar, melhorar, melhorarLocal, descrever, detectar, PROPORCOES, proporcao, planejar, salvarDaIa,
 };

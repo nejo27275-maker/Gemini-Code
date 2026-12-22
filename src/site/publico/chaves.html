@@ -22,7 +22,8 @@
   </header>
 
   <main class="principal">
-    <p class="explica">As chaves ficam guardadas só neste aparelho, num lugar que a IA não lê. Depois de salvas, <strong>não aparecem mais — nem para você</strong>. Para trocar, cole outra por cima.</p>
+    <p class="explica" data-so-web hidden>Na versão web, as chaves ficam cifradas só neste navegador (no cofre do app; com a senha do app, trancadas). Depois de salvas, <strong>não aparecem mais</strong>.</p>
+    <p class="explica" data-so-celular>As chaves ficam guardadas só neste aparelho, num lugar que a IA não lê. Depois de salvas, <strong>não aparecem mais — nem para você</strong>. Para trocar, cole outra por cima.</p>
 
     <section class="cartao" aria-labelledby="t-gemini">
       <h2 id="t-gemini">Gemini (a IA)</h2>
@@ -60,7 +61,8 @@
         </form>
         <p id="ias-modelo-msg" class="status" role="status" aria-live="polite"></p>
       </details>
-      <p class="explica">Cada uma com a <strong>sua</strong> chave, criada no site da empresa (o uso é cobrado pela empresa, na sua conta). O site confere a chave antes de guardar lendo só a lista de modelos (no OpenRouter, os dados da chave), que não gasta crédito; uma chave recusada não fica. <strong>Usar</strong> vale para o site e para o terminal. Fotos, vídeos, músicas com IA e o Meu dia continuam com o Gemini. No terminal: <code>gemini-code ia</code>; no chat do terminal, <code>/ia claude</code> usa o Claude só naquela conversa.</p>
+      <p class="explica" data-so-web hidden>Na versão web, a escolhida responde no chat e no modo voz, só em texto (fotos, imagens, a pesquisa e as outras páginas continuam com o Gemini). A chave fica cifrada neste navegador e vai só para o endereço oficial da empresa. Se uma empresa não aceitar pedidos direto do navegador, o site avisa, e essa IA funciona só no gemini-code instalado.</p>
+      <p class="explica" data-so-celular>Cada uma com a <strong>sua</strong> chave, criada no site da empresa (o uso é cobrado pela empresa, na sua conta). O site confere a chave antes de guardar lendo só a lista de modelos (no OpenRouter, os dados da chave), que não gasta crédito; uma chave recusada não fica. <strong>Usar</strong> vale para o site e para o terminal. Fotos, vídeos, músicas com IA e o Meu dia continuam com o Gemini. No terminal: <code>gemini-code ia</code>; no chat do terminal, <code>/ia claude</code> usa o Claude só naquela conversa.</p>
     </section>
 
     <section class="cartao" aria-labelledby="t-google">
@@ -70,14 +72,15 @@
         <label class="campo"><span>Cole o conteúdo do arquivo client_secret_….json</span><textarea id="google-json" rows="4" spellcheck="false" autocapitalize="off" maxlength="60000"></textarea></label>
         <p class="ou">ou digite os dois:</p>
         <label class="campo"><span>ID do cliente (termina em .apps.googleusercontent.com)</span><input id="google-id" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="200"></label>
-        <label class="campo"><span>Chave secreta do cliente</span><input id="google-segredo" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="200"></label>
+        <label class="campo" data-so-celular><span>Chave secreta do cliente</span><input id="google-segredo" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="200"></label>
         <button id="google-salvar" class="botao primario" type="submit">Salvar o app do Google</button>
       </form>
       <p id="google-msg" class="status" role="status" aria-live="polite"></p>
-      <p class="explica">É o seu próprio app do Google (uns 10 minutos, de graça; o passo a passo está em <code>docs/GOOGLE.md</code>). Use o tipo <strong>App para computador</strong>. Depois, conecte na página <a id="link-dia" href="/dia">Meu dia</a>.</p>
+      <p class="explica" data-so-web hidden>Na versão web, use um ID do cliente do tipo <strong>Aplicativo da Web</strong>: em "Origens JavaScript autorizadas", <code id="google-origem">este endereço</code>; em "URIs de redirecionamento autorizados", <code id="google-volta">este endereço/dia</code>. Só o ID é usado (a chave secreta não é guardada). O acesso vale 1 hora e é só de leitura; depois, toque em Conectar de novo no Meu dia.</p>
+      <p class="explica" data-so-celular>É o seu próprio app do Google (uns 10 minutos, de graça; o passo a passo está em <code>docs/GOOGLE.md</code>). Use o tipo <strong>App para computador</strong>. Depois, conecte na página <a id="link-dia" href="/dia">Meu dia</a>.</p>
     </section>
 
-    <section class="cartao" aria-labelledby="t-projeto">
+    <section class="cartao" aria-labelledby="t-projeto" data-so-celular>
       <h2 id="t-projeto">As chaves deste projeto</h2>
       <p id="projeto-estado" class="estado-chave" role="status">…</p>
       <form id="form-projeto" class="formulario" novalidate autocomplete="off" hidden>
@@ -90,7 +93,7 @@
       <p class="explica">O gemini-code procura no <code>.env.example</code> e no código que lê as chaves (<code>process.env</code>, <code>os.environ</code>, <code>getenv</code>...). Só os nomes: o valor de um <code>.env</code> nunca sai do arquivo. No terminal: <code>gemini-code segredos projeto</code>.</p>
     </section>
 
-    <section class="cartao" aria-labelledby="t-cofre">
+    <section class="cartao" aria-labelledby="t-cofre" data-so-celular>
       <h2 id="t-cofre">Outras chaves (MongoDB, APIs, bancos)</h2>
       <p id="cofre-estado" class="estado-chave" role="status">…</p>
       <ul id="cofre-lista" class="cofre-lista" aria-label="Chaves no cofre" hidden></ul>
@@ -107,9 +110,10 @@
 
     <section class="cartao" aria-labelledby="t-testar">
       <h2 id="t-testar">Testar tudo de verdade</h2>
-      <p class="explica">Confere na internet a chave, o modelo, o Google e a previsão do tempo, e no aparelho o Termux:API, as notificações, as rotinas e a mídia. Leva até 1 minuto. Nada muda nas suas contas.</p>
+      <p class="explica" data-so-web hidden>Confere a chave do Gemini, o Google, a previsão do tempo, as notificações e o espaço deste navegador. Nada muda nas suas contas.</p>
+      <p class="explica" data-so-celular>Confere na internet a chave, o modelo, o Google e a previsão do tempo, e no aparelho o Termux:API, as notificações, as rotinas e a mídia. Leva até 1 minuto. Nada muda nas suas contas.</p>
       <form id="form-testar" class="formulario" novalidate>
-        <label class="marcar"><input id="testar-ultra" type="checkbox"> <span>Testar também o modelo do Ultra (gasta um pedido dele)</span></label>
+        <label class="marcar" data-so-celular><input id="testar-ultra" type="checkbox"> <span>Testar também o modelo do Ultra (gasta um pedido dele)</span></label>
         <label class="marcar"><input id="testar-notificar" type="checkbox"> <span>Mandar uma notificação de teste</span></label>
         <button id="testar" class="botao primario" type="submit">Testar tudo</button>
       </form>

@@ -336,7 +336,7 @@ test('automações no navegador (v0.64.0): ligar o serviço, o tempo com a cidad
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
-test('automações no navegador (v0.103.0): o modelo escolhido enquanto a página ainda carrega não some', { skip: pular, timeout: 120000 }, async (t) => {
+test('automações no navegador (v0.107.0): o modelo escolhido enquanto a página ainda carrega não some', { skip: pular, timeout: 120000 }, async (t) => {
   const site = require('../src/site/servidor');
   const F = require('../src/automacoes/fluxos');
   const store = F.criarStore({ pasta: fs.mkdtempSync(path.join(HOME, 'aut3-')), rotinas: { create: () => ({ id: 'r1' }), activate: () => {}, pause: () => {}, remove: () => {} } });

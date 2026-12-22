@@ -659,7 +659,7 @@ test('o streaming: \\r\\n partido entre pedaços, várias linhas de data, [DONE]
   assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Olá' }, { inlineData: {} }, { text: '!' }] }, finishReason: 'STOP' }] }), { texto: 'Olá!', chamadas: [], fim: 'STOP', bloqueio: '', uso: null });
   assert.deepEqual(W.partesDoEvento({ promptFeedback: { blockReason: 'SAFETY' } }), { texto: '', chamadas: [], fim: '', bloqueio: 'SAFETY', uso: null });
   assert.deepEqual(W.partesDoEvento(null), { texto: '', chamadas: [], fim: '', bloqueio: '', uso: null });
-  // v0.103.0: os tokens do evento (o último traz o total)
+  // v0.107.0: os tokens do evento (o último traz o total)
   assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 9 } }).uso, { promptTokenCount: 9 });
   assert.ok(W.FIM_BLOQUEADO.has('SAFETY') && !W.FIM_BLOQUEADO.has('STOP') && !W.FIM_BLOQUEADO.has('MAX_TOKENS'));
 });
@@ -1008,8 +1008,15 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   const porta = srv.address().port;
   const raiz = await pedir(porta, '/');
   assert.equal(raiz.status, 200);
-  assert.equal(raiz.cab['content-security-policy'], wc.CSP_APP);
-  assert.match(raiz.cab['content-security-policy'], /connect-src https:\/\/generativelanguage\.googleapis\.com;/, 'a chave só pode ir para o Google');
+  // v0.105.0: o chat também fala com as outras IAs (só os endereços oficiais da tabela de src/ias.js, cada uma com a chave dela)
+  assert.equal(raiz.cab['content-security-policy'], wc.CSP_APP_CHAT);
+  const oficiais = [...new Set(Object.values(require('../src/ias').IAS).map((ia) => new URL(ia.base).origin))];
+  assert.equal(wc.HOSTS_IAS, oficiais.join(' '));
+  assert.ok(oficiais.every((o) => /^https:\/\/[a-z0-9.-]+$/.test(o)), 'só origens https fixas, sem curinga');
+  // v0.105.0: e a ponte do aparelho, só no 127.0.0.1 (nenhum outro endereço local, nada de http na internet)
+  assert.match(raiz.cab['content-security-policy'], new RegExp(`connect-src https://generativelanguage\\.googleapis\\.com ${oficiais.join(' ').replace(/\./g, '\\.')} http://127\\.0\\.0\\.1:\\*;`), 'só o Google, as IAs oficiais e a ponte do aparelho');
+  assert.equal((raiz.cab['content-security-policy'].match(/http:\/\//g) || []).length, 1, 'http só para o 127.0.0.1');
+  assert.match(wc.CSP_PAGINA, /connect-src https:\/\/generativelanguage\.googleapis\.com;/, 'as outras páginas: só o Google');
   assert.match(raiz.cab['content-security-policy'], /frame-ancestors 'none'/);
   assert.equal(raiz.cab['x-frame-options'], 'DENY');
   assert.equal(raiz.cab['cross-origin-opener-policy'], 'same-origin');
@@ -1018,7 +1025,7 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   assert.match(wc.PERMISSOES, /camera=\(\)/);
   assert.equal(raiz.cab['x-content-type-options'], 'nosniff');
   assert.equal(raiz.cab['referrer-policy'], 'no-referrer');
-  assert.ok(raiz.corpo.includes(`<meta http-equiv="Content-Security-Policy" content="${wc.CSP_PAGINA}">`));
+  assert.ok(raiz.corpo.includes(`<meta http-equiv="Content-Security-Policy" content="${wc.CSP_CHAT}">`));
   assert.ok(raiz.corpo.includes('<title>Gemini Code — chat</title>'), 'o endereço principal abre a conversa');
   // cada página pelo endereço sem ".html" (como a Vercel com cleanUrls) e pelo nome do arquivo; o app da chave em /web
   const paginas = [['/chat', 'chat'], ['/estudo', 'Modo de estudo'], ['/estudo.html', 'Modo de estudo'], ['/xadrez', 'Xadrez'],
@@ -1028,7 +1035,7 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
     const r = await pedir(porta, endereco);
     assert.equal(r.status, 200, endereco);
     assert.equal(r.cab['content-type'], 'text/html; charset=utf-8', endereco);
-    assert.equal(r.cab['content-security-policy'], wc.CSP_APP, endereco);
+    assert.equal(r.cab['content-security-policy'], ['/chat', '/voz', '/voz.html', '/index.html'].includes(endereco) ? wc.CSP_APP_CHAT : wc.CSP_APP, endereco);
     assert.equal(r.cab['x-frame-options'], 'DENY', endereco);
     assert.ok(r.corpo.includes(`<title>${titulo.startsWith('Gemini Code Web') ? titulo : `Gemini Code — ${titulo}`}</title>`), endereco);
   }
@@ -1050,7 +1057,7 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   assert.match(sw.corpo, /const ARQUIVOS = \{"\/":"[0-9a-f]{32}","\/chat":"[0-9a-f]{32}","\/estudo":/);
   assert.equal((await pedir(porta, '/icone-192.png')).cab['content-type'], 'image/png');
   assert.equal((await pedir(porta, '/manifest.webmanifest')).cab['content-type'], 'application/manifest+json');
-  for (const ruim of ['/../../etc/passwd', '/%2e%2e/package.json', '/.env', '/src/webCommands.js', '/nada', '/dia', '/automacoes', '/api/historico', '/chat.css.html', '/chat/']) {
+  for (const ruim of ['/../../etc/passwd', '/%2e%2e/package.json', '/.env', '/src/webCommands.js', '/nada', '/servidor', '/api/historico', '/chat.css.html', '/chat/']) {
     assert.equal((await pedir(porta, ruim)).status, 404, ruim);
   }
   assert.equal((await pedir(porta, '/%E0%A4%A')).status, 400, 'um endereço que não decodifica');
@@ -1070,15 +1077,19 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
     'biblia.html', 'biblia.js', 'biblia.css', 'biblia-web.js', 'modulos-web.js', 'icone-biblia-192.png']) {
     assert.ok(feitos.includes(nome), nome);
   }
-  assert.ok(!feitos.some((n) => /^(dia|automacoes|plugins|chaves)\.html$|servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
-  assert.ok(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8').includes(`content="${wc.CSP_PAGINA}"`));
+  assert.ok(!feitos.some((n) => /servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
+  // v0.105.0: o Meu dia, as automações, os plugins e as chaves também rodam no navegador
+  for (const nome of ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html', 'web-servicos.js', 'servicos-web.js', 'icone-dia-192.png']) assert.ok(feitos.includes(nome), nome);
+  assert.ok(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8').includes(`content="${wc.CSP_CHAT}"`));
   const leiaMe = fs.readFileSync(path.join(pasta, 'LEIA-ME.txt'), 'utf8');
   assert.match(leiaMe, /Netlify Drop/);
   assert.match(leiaMe, /Vercel/);
   assert.match(leiaMe, /Quem publica este site não vê a\s+chave de ninguém/);
   assert.match(leiaMe, /Criptografado:/);
   assert.match(leiaMe, /raiz do domínio/);
-  assert.match(leiaMe, /Aqui a IA não mexe em arquivos nem no aparelho/);
+  assert.match(leiaMe, /Sozinha, a IA não mexe em arquivos nem no aparelho/);
+  // v0.105.0: o aparelho só pela ponte, e cada pedido com o "s" no terminal de lá
+  assert.match(leiaMe.replace(/\s+/g, ' '), /página Aparelho.*"gemini-code ponte --origem ESTE-SITE"\): cada pedido só roda depois do seu "s" no terminal de lá/);
   // v0.96.0: o chat da versão web cria imagens (pergunta antes, com o modelo, o tamanho e o preço)
   assert.match(leiaMe, /cria imagens com o\s+Nano Banana 3/);
   assert.match(leiaMe, /pergunta com o modelo, o tamanho e o\s+preço/);
@@ -1102,7 +1113,8 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.match(bloco('/*'), /Referrer-Policy: no-referrer/);
   assert.ok(!/Content-Security-Policy/.test(bloco('/*')), 'nenhuma CSP para todos os arquivos (somaria com a da prévia)');
   for (const rota of ['/', '/index.html', '/chat', '/chat.html', '/estudo', '/estudo.html', '/xadrez', '/musica', '/treino', '/design', '/design.html', '/bichinho', '/bichinho.html', '/voz', '/voz.html', '/biblia', '/biblia.html', '/web', '/web.html']) {
-    assert.ok(bloco(rota).includes(`Content-Security-Policy: ${wc.CSP_APP}`), rota);
+    const doChat = ['/', '/index.html', '/chat', '/chat.html', '/voz', '/voz.html'].includes(rota); // v0.105.0: com as outras IAs
+    assert.ok(bloco(rota).includes(`Content-Security-Policy: ${doChat ? wc.CSP_APP_CHAT : wc.CSP_APP}`), rota);
     assert.match(bloco(rota), /X-Frame-Options: DENY/, rota);
     assert.ok(bloco(rota).includes(`Permissions-Policy: ${wc.PERMISSOES}`), rota);
   }
@@ -1121,7 +1133,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   // o manifesto: o app instalado abre o chat; os atalhos levam às páginas, com ícones que existem
   const manifesto = JSON.parse(fs.readFileSync(path.join(pasta, 'manifest.webmanifest'), 'utf8'));
   assert.deepEqual([manifesto.id, manifesto.start_url, manifesto.scope], ['/', '/', '/']);
-  assert.deepEqual(manifesto.shortcuts.map((a) => a.url), ['/estudo', '/xadrez', '/treino', '/musica', '/design', '/voz', '/bichinho', '/biblia', '/web#site']);
+  assert.deepEqual(manifesto.shortcuts.map((a) => a.url), ['/chat?painel=conversas', '/chat?modo=medicina', '/chat?modo=cyber', '/estudo', '/xadrez', '/treino', '/musica', '/design', '/voz', '/bichinho', '/biblia', '/web#site']);
   for (const icone of [...manifesto.icons, ...manifesto.shortcuts.flatMap((a) => a.icons)]) {
     assert.ok(feitos.includes(icone.src.slice(1)), icone.src);
     assert.equal(fs.readFileSync(path.join(pasta, icone.src.slice(1))).subarray(1, 4).toString('latin1'), 'PNG', icone.src);
@@ -1147,19 +1159,28 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
 // v0.88.0: as páginas do celular no modo web, o vercel.json, o treino no navegador e o service worker
 // ---------------------------------------------------------------------------
 const ARQUIVOS_WEB = wc.arquivosDaWeb();
-// v0.103.0: todo script da página vai com "defer" (pedidos todos de uma vez, rodam na mesma ordem)
+// v0.107.0: todo script da página vai com "defer" (pedidos todos de uma vez, rodam na mesma ordem)
 const scriptsDe = (html) => [...html.matchAll(/<script defer src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['biblia.html', 'bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'aparelho.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
-  assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), { 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
+  const servicos = ['modulos-web.js', 'servicos-web.js'];
+  assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
+    'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
+    'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
+    'index.html': ['modulos-web.js', 'ias-web.js'], 'chat.html': ['modulos-web.js', 'ias-web.js'], 'voz.html': ['modulos-web.js', 'ias-web.js'],
+  });
   assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
   for (const nome of Object.keys(wc.PAGINAS_DO_SITE)) {
     const html = ARQUIVOS_WEB[nome];
-    const meta = `<meta http-equiv="Content-Security-Policy" content="${wc.CSP_PAGINA}">`;
+    // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
+    // v0.105.0: o Meu dia, as chaves e as automações com a delas (o Google e a previsão do tempo)
+    const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : nome === 'chaves.html' ? wc.CSP_CHAVES : nome === 'aparelho.html' ? wc.CSP_APARELHO
+      : ['dia.html', 'automacoes.html'].includes(nome) ? wc.CSP_SERVICOS : ['index.html', 'chat.html', 'voz.html'].includes(nome) ? wc.CSP_CHAT : wc.CSP_PAGINA;
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);
     assert.ok(html.indexOf(meta) < html.search(/<(script|link)\b/), `${nome}: a CSP vale antes do primeiro arquivo`);
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
@@ -1173,6 +1194,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(scripts.includes('treino-web.js'), nome === 'treino.html', `${nome}: o treino do celular só na página do treino`);
     assert.equal(scripts.includes('biblia-web.js'), nome === 'biblia.html', `${nome}: a Bíblia do celular só na página da Bíblia`);
     assert.equal(scripts.includes('modulos-web.js'), proprio.length > 0, `${nome}: o carregador só onde há módulos do celular`);
+    assert.equal(scripts.includes('servicos-web.js'), ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html'].includes(nome), `${nome}: o Meu dia e as automações do celular só nas páginas delas`);
+    assert.equal(scripts.includes('ias-web.js'), ['index.html', 'chat.html', 'voz.html', 'chaves.html'].includes(nome), `${nome}: as outras IAs só no chat, no modo voz e nas chaves`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
     assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
   }
@@ -1192,16 +1215,38 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
 test('o vercel.json do repositório é o da versão web (site estático, endereços sem ".html", os mesmos cabeçalhos)', () => {
   const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
   assert.deepEqual(vercel, wc.configDaVercel(), 'gere de novo: JSON.stringify(require("./src/webCommands").configDaVercel(), null, 2)');
+  assert.ok(vercel.headers.find((h) => h.source === '/(.*)').headers.some((h) => h.key === 'Strict-Transport-Security' && h.value === 'max-age=31536000; includeSubDomains'));
   assert.equal(vercel.buildCommand, 'npm run build:vercel');
-  assert.equal(require('../package.json').scripts['build:vercel'], 'node bin/gemini-code.js webapp exportar ./dist');
+  assert.equal(require('../package.json').scripts['build:vercel'], 'node bin/gemini-code.js webapp exportar ./dist --com-vtuber');
   assert.equal(vercel.outputDirectory, 'dist');
   assert.equal(vercel.cleanUrls, true);
   const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
-  assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP);
+  assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP_CHAT);
+  for (const e of ['/chat', '/voz']) assert.equal(cabDe(e)['Content-Security-Policy'], wc.CSP_APP_CHAT, e);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'musica', 'treino', 'voz', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'design', 'editor', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'web', 'xadrez']);
+  // v0.105.0: o Meu dia, as chaves e as automações falam com o Google (só leitura) e a previsão do tempo; nenhuma outra
+  for (const e of ['/dia', '/chaves', '/automacoes']) {
+    assert.equal(cabDe(e)['Content-Security-Policy'], e === '/chaves' ? wc.CSP_APP_CHAVES : wc.CSP_APP_SERVICOS, e);
+    assert.equal(cabDe(e)['Permissions-Policy'], wc.PERMISSOES, e);
+  }
+  assert.match(wc.CSP_SERVICOS, /connect-src https:\/\/generativelanguage\.googleapis\.com https:\/\/api\.open-meteo\.com https:\/\/www\.googleapis\.com https:\/\/gmail\.googleapis\.com https:\/\/tasks\.googleapis\.com;/);
+  assert.doesNotMatch(wc.CSP_PAGINA, /open-meteo|gmail/);
+  // v0.104.0: o modo VTuber com a CSP e as permissões dele (câmera só nele)
+  assert.equal(cabDe('/vtuber')['Content-Security-Policy'], wc.CSP_APP_VTUBER);
+  assert.equal(cabDe('/vtuber')['Permissions-Policy'], wc.PERMISSOES_VTUBER);
+  assert.match(wc.CSP_VTUBER, /script-src 'self' 'wasm-unsafe-eval';/);
+  assert.match(wc.CSP_VTUBER, /connect-src 'self' https:\/\/generativelanguage\.googleapis\.com;/);
+  assert.doesNotMatch(wc.CSP_PAGINA, /wasm|camera/);
+  assert.match(wc.PERMISSOES_VTUBER, /^camera=\(self\), microphone=\(\)/);
   assert.equal(cabDe(paginas.source)['Content-Security-Policy'], wc.CSP_APP);
   assert.equal(cabDe(paginas.source)['Permissions-Policy'], wc.PERMISSOES);
+  // v0.105.0: a voz ao vivo com a dela (o WebSocket só com o Gemini; o microfone, a câmera e a tela só nela)
+  assert.equal(cabDe('/aovivo')['Content-Security-Policy'], wc.CSP_APP_AOVIVO);
+  assert.equal(cabDe('/aovivo')['Permissions-Policy'], wc.PERMISSOES_AOVIVO);
+  assert.match(wc.CSP_AOVIVO, /connect-src https:\/\/generativelanguage\.googleapis\.com wss:\/\/generativelanguage\.googleapis\.com;/);
+  assert.doesNotMatch(wc.CSP_PAGINA, /wss:/);
+  assert.match(wc.PERMISSOES_AOVIVO, /^camera=\(self\), microphone=\(self\), display-capture=\(self\),/);
   assert.equal(cabDe('/previa')['Content-Security-Policy'], wc.CSP_PREVIA);
   assert.equal(cabDe('/previa.js')['Cross-Origin-Resource-Policy'], 'cross-origin');
   assert.equal(cabDe('/(.*)')['X-Content-Type-Options'], 'nosniff');
@@ -1407,13 +1452,14 @@ const respostaDaRede = (corpo, { status = 200, type = 'basic', redirected = fals
 
 /**
  * Um navegador de mentira para os service workers da versão web: um armazenamento (os caches), as páginas abertas e a
- * rede (`site`: os arquivos publicados agora; `falhas`: endereços que não chegam; `mexer`: um servidor que muda o corpo).
+ * rede (`site`: os arquivos publicados agora; `demora`: ms de cada resposta; `falhas`: endereços que não chegam; `mexer`: um
+ * servidor que muda o corpo).
  */
 function navegadorDeTeste() {
   const vm = require('vm');
   const caixas = new Map();
   const abertas = new Set(); // os ids das páginas abertas
-  const nav = { caixas, abertas, site: ARQUIVOS_WEB, online: true, falhas: new Set(), mexer: null, pedidos: [] };
+  const nav = { caixas, abertas, site: ARQUIVOS_WEB, online: true, demora: 0, falhas: new Set(), mexer: null, pedidos: [] };
   // como o Cache do navegador: a chave é o endereço, e cada match é uma resposta nova (o corpo de uma não gasta o da outra)
   const cacheDe = (n) => {
     const c = caixas.get(n) || caixas.set(n, new Map()).get(n);
@@ -1430,6 +1476,7 @@ function navegadorDeTeste() {
   const rede = async (req, init) => {
     const u = (typeof req === 'string' ? req : req.url).replace('https://gemini.example', '');
     nav.pedidos.push({ u, init });
+    if (nav.demora) await new Promise((ok) => { setTimeout(ok, nav.demora); });
     if (!nav.online || nav.falhas.has(u)) throw new TypeError('Failed to fetch');
     const nome = wc.arquivoDoEndereco(nav.site, u.replace(/\/$/, '') || '/') || u.slice(1);
     if (!Object.prototype.hasOwnProperty.call(nav.site, nome)) return respostaDaRede('nada', { status: 404 });
@@ -1446,12 +1493,13 @@ function navegadorDeTeste() {
       skipWaiting: async () => { feitos.pulou++; },
       clients: { claim: async () => { feitos.tomou++; }, get: async (id) => (abertas.has(id) ? { id } : undefined) },
     };
-    vm.runInContext(codigo, vm.createContext({ self, caches, fetch: rede, Response, URL, crypto: require('crypto').webcrypto, Uint8Array, Date }), { filename: 'sw.js' });
-    const evento = async (tipo, extra = {}) => {
+    vm.runInContext(codigo, vm.createContext({ self, caches, fetch: rede, Response, URL, crypto: require('crypto').webcrypto, Uint8Array, Date, setTimeout, clearTimeout }), { filename: 'sw.js' });
+    const evento = async (tipo, extra = {}, aoResponder = () => {}) => {
       const esperas = [];
       let resposta = null;
       ouvintes[tipo]({ ...extra, waitUntil: (p) => { esperas.push(p); }, respondWith: (p) => { resposta = p; } });
       const r = resposta === null ? null : await resposta;
+      aoResponder();
       for (let i = 0; i < esperas.length; i++) await esperas[i]; // um waitUntil pode pedir outro
       return r;
     };
@@ -1460,8 +1508,8 @@ function navegadorDeTeste() {
       feitos, evento, VERSAO: JSON.parse(/const VERSAO = (".*");/.exec(codigo)[1]),
       /** Um arquivo pedido pela página `id`. */
       pedir: (caminho, id = '', metodo = 'GET') => evento('fetch', { request: { method: metodo, url: url(caminho), mode: 'no-cors' }, clientId: id, resultingClientId: '' }),
-      /** A pessoa abre uma página, que passa a ser a página `id`. */
-      abrir: async (caminho, id) => { const r = await evento('fetch', { request: { method: 'GET', url: url(caminho), mode: 'navigate' }, clientId: '', resultingClientId: id }); abertas.add(id); return r; },
+      /** A pessoa abre uma página, que passa a ser a página `id` (`aoResponder`: a página já tem o que mostrar). */
+      abrir: async (caminho, id, aoResponder) => { const r = await evento('fetch', { request: { method: 'GET', url: url(caminho), mode: 'navigate' }, clientId: '', resultingClientId: id }, aoResponder); abertas.add(id); return r; },
     };
   };
   return nav;
@@ -1483,7 +1531,7 @@ test('o service worker da versão web: depois de guardar a versão inteira, tudo
   await sw.evento('install');
   assert.deepEqual(nav.pedidos.map((p) => p.u).sort(), [...esperados].sort(), 'cada arquivo uma vez');
   assert.ok(nav.pedidos.every((p) => p.init && p.init.cache === 'no-cache'), 'a instalação confere com o site, sem baixar de novo o que a página já baixou');
-  assert.equal(sw.feitos.pulou, 1, 'uma versão de antes da v0.103.0 (rede primeiro) não segura a nova');
+  assert.equal(sw.feitos.pulou, 1, 'uma versão de antes da v0.107.0 (rede primeiro) não segura a nova');
   await sw.evento('activate');
   assert.equal(sw.feitos.tomou, 1);
   assert.ok(!nav.caixas.has('gemini-code-web-0.0.1') && nav.caixas.has('outro-site'), 'só os caches antigos desta versão web saem');
@@ -1610,4 +1658,161 @@ test('o service worker da versão web: a versão nova entra inteira, e cada pág
   nav.caixas.get('gemini-code-paginas').set('/x', new Response(JSON.stringify(['outro-site', 1])));
   nav.caixas.get('gemini-code-paginas').set('/y', new Response(JSON.stringify(['gemini-code-web-sumiu', 1])));
   for (const id of ['x', 'y', 'ninguem', '']) assert.equal(await (await B3.pedir('/comum.js', id)).text(), arquivosB['comum.js'], id);
+});
+
+test('v0.105.0: rede lenta abre a cópia guardada na hora, e a resposta que chega depois fica guardada', async () => {
+  // a versão ainda não está inteira (falta um arquivo): é quando a rede vem primeiro. Inteira, a cópia vale sempre (acima)
+  const nav = navegadorDeTeste();
+  const sw = nav.sw(ARQUIVOS_WEB['sw.js']);
+  nav.falhas.add('/xadrez-motor.js');
+  const versao = (qual) => { nav.mexer = (u) => `<p>${u} ${qual}</p>`; };
+  const guardada = async (p) => nav.caixas.get(DAQUI(sw)).get(p).clone().text();
+  nav.caixas.set(DAQUI(sw), new Map([['/chat', respostaDaRede('<p>/chat guardada</p>')]]));
+  // rede rápida: a resposta nova vale (rede primeiro)
+  versao('nova');
+  assert.equal(await (await sw.abrir('/chat', 'p1')).text(), '<p>/chat nova</p>');
+  assert.equal(await guardada('/chat'), '<p>/chat nova</p>');
+  // rede lenta (mais que o prazo): a cópia guardada abre, e a nova, quando chega, fica para a próxima vez
+  versao('lenta');
+  nav.demora = 3200;
+  const inicio = Date.now();
+  let abriuEm = 0;
+  const lenta = await sw.abrir('/chat', 'p1', () => { abriuEm = Date.now() - inicio; });
+  assert.equal(await lenta.text(), '<p>/chat nova</p>', 'a cópia guardada (a última que a rede entregou)');
+  assert.ok(abriuEm >= 2300 && abriuEm < 3100, `abriu no prazo, sem esperar a rede: ${abriuEm} ms`);
+  assert.ok(Date.now() - inicio >= 3100, 'o service worker esperou a resposta lenta para guardá-la');
+  assert.equal(await guardada('/chat'), '<p>/chat lenta</p>', 'a resposta lenta ficou guardada');
+  // sem cópia guardada, a rede lenta ainda vale: nada de 503 por demora
+  nav.caixas.get(DAQUI(sw)).delete('/estudo'); // o download em segundo plano já tinha trazido uma cópia dela
+  const semCopia = await sw.abrir('/estudo', 'p1');
+  assert.equal(semCopia.status, 200);
+  assert.equal(await semCopia.text(), '<p>/estudo lenta</p>');
+});
+
+test('v0.105.0: a pesquisa no Google com fontes — quando liga, o pedido, as fontes conferidas e sem repetir', () => {
+  for (const t of ['qual a cotação do dólar hoje?', 'quem ganhou o jogo do Flamengo ontem? pesquise', 'últimas notícias sobre o Pix', 'previsão do tempo em Recife', 'quanto custa um iPhone novo', 'pesquise o site oficial do Enem']) {
+    assert.equal(W.precisaPesquisar(t), true, t);
+  }
+  for (const t of ['me explica frações', 'escreve um poema sobre o mar', 'agora faz em Python', 'oi', '', null, { toString: 1 }]) assert.equal(W.precisaPesquisar(t), false, typeof t === 'string' ? t : 'outro');
+  const historico = [{ role: 'user', parts: [{ text: 'dólar hoje' }] }];
+  assert.deepEqual(W.montarPedido({ historico, pesquisa: true }).tools, [{ googleSearch: {} }]);
+  assert.equal(W.montarPedido({ historico }).tools, undefined);
+  const DECL = { name: 'criar_imagem', description: 'x', parameters: { type: 'object', properties: {} } };
+  assert.deepEqual(W.montarPedido({ historico, pesquisa: true, ferramentas: [DECL] }).tools, [{ functionDeclarations: [DECL] }], 'com outra ferramenta, sem a pesquisa');
+  assert.equal(W.montarPedido({ historico, pesquisa: true, esquema: { type: 'object' } }).tools, undefined, 'nem com o JSON do design');
+  assert.equal(W.montarPedido({ historico, pesquisa: 'sim' }).tools, undefined, 'só true liga');
+  // as fontes do evento: só https, título sem controles, as pesquisas limpas
+  const ev = { candidates: [{ content: { parts: [{ text: 'O dólar está em R$ 5,10.' }] }, groundingMetadata: {
+    webSearchQueries: ['dólar hoje', '', 5, 'cotação\u202e do dólar'],
+    groundingChunks: [
+      { web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', title: 'bcb.gov.br' } },
+      { web: { uri: 'http://inseguro.example/x', title: 'inseguro' } },
+      { web: { uri: 'javascript:alert(1)', title: 'js' } },
+      { web: { uri: 'https://g1.globo.com/economia\u200b', title: 'g1\u0007.globo.com' } },
+      { retrievedContext: { uri: 'https://x.example' } }, null, 7,
+    ],
+  } }] };
+  const p = W.partesDoEvento(ev);
+  assert.equal(p.texto, 'O dólar está em R$ 5,10.');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.fontes)), [
+    { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', titulo: 'bcb.gov.br' },
+    { uri: 'https://g1.globo.com/economia\u200b', titulo: 'g1.globo.com' },
+  ].filter((f) => /^https:\/\/[^\s<>"]+$/.test(f.uri)));
+  assert.deepEqual(p.consultas, ['dólar hoje', 'cotação do dólar']);
+  assert.equal(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'x' }] } }] }).fontes, undefined, 'sem pesquisa, nada a mais no evento');
+  for (const ruim of [null, {}, { candidates: [{ groundingMetadata: 'x' }] }, { candidates: [{ groundingMetadata: { groundingChunks: 'x', webSearchQueries: {} } }] }]) {
+    const r = W.partesDoEvento(ruim);
+    assert.deepEqual([r.fontes || [], r.consultas || []], [[], []]);
+  }
+  // juntar: sem repetir o endereço, no máximo MAX_FONTES
+  const f = (n) => ({ uri: `https://f${n}.example/`, titulo: `f${n}` });
+  assert.deepEqual(W.juntarFontes([f(1)], [f(1), f(2)]).map((x) => x.titulo), ['f1', 'f2']);
+  assert.equal(W.juntarFontes([], Array.from({ length: 30 }, (_, i) => f(i))).length, W.MAX_FONTES);
+});
+
+test('v0.104.0: na versão web, a conversa simples vai com pensamento baixo; o resto, o modelo decide; o Ultra pensa no máximo (v0.107.0: o nível de resposta-nucleo.js)', () => {
+  const Wn = require('../src/web/publico/web-nucleo');
+  const historico = [{ role: 'user', parts: [{ text: 'oi' }] }];
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', nivel: 'simples' }).generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-flash', nivel: 'simples' }).generationConfig, { thinkingConfig: { thinkingBudget: 0 } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-pro', nivel: 'simples' }).generationConfig, { thinkingConfig: { thinkingBudget: 128 } });
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash' }).generationConfig, undefined);
+  for (const nivel of ['normal', 'dificil', 'sim', '', null, { toString: 1 }]) assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', nivel }).generationConfig, undefined, 'só o simples');
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', ultra: true, nivel: 'simples' }).generationConfig.thinkingConfig.thinkingLevel, 'high');
+  // quem mede o pedido é o chat (web-api.js, a mesma conta do site e do terminal): com um anexo ou o contexto de outra
+  // página, não é uma conversa simples
+  const pub = path.join(__dirname, '..', 'src', 'web', 'publico');
+  assert.match(fs.readFileSync(path.join(pub, 'web-api.js'), 'utf8'), /const nivel = R\.avaliar\(escrito, \{ anexos: anexos\.length > 0, contexto: Boolean\(/);
+  assert.match(fs.readFileSync(path.join(pub, 'web-base.js'), 'utf8'), /const PRAZO_MELHORAR_MS = 6000;/);
+});
+
+test('v0.104.0: webapp exportar --com-vtuber põe o rastreador no site (ou avisa e segue sem ele)', async () => {
+  const pasta = path.join(HOME, 'com-vtuber');
+  let pedido = null;
+  const r = await wc.executar(['exportar', pasta, '--com-vtuber'], { instalarVtuber: async (o) => { pedido = o; return { arquivos: ['a', 'b', 'c', 'd', 'e'] }; } });
+  assert.equal(r.codigo, 0);
+  assert.equal(pedido.destino, path.join(path.resolve(pasta), 'vtuber', 'mp'));
+  assert.match(r.linhas[0].texto, /Rastreador do modo VTuber junto \(5 arquivos, conferidos por hash\)/);
+  const r2 = await wc.executar(['exportar', path.join(HOME, 'sem-vtuber'), '--com-vtuber'], { instalarVtuber: async () => { throw new Error('sem internet'); } });
+  assert.equal(r2.codigo, 0, 'o site sai mesmo sem o rastreador');
+  assert.match(r2.linhas[0].texto, /Sem o rastreador do modo VTuber \(sem internet\)/);
+  assert.ok(fs.existsSync(path.join(HOME, 'sem-vtuber', 'vtuber.html')));
+});
+
+test('v0.105.0: a voz ao vivo — o som vai em PCM de 16 kHz, volta de 24 kHz, as mensagens da Live API e o token na URL (nunca a chave)', () => {
+  const AV = require('../src/site/publico/aovivo-nucleo');
+  // 48 kHz -> 16 kHz: um terço das amostras, sem estourar
+  const tom = new Float32Array(4800).map((_, i) => Math.sin((2 * Math.PI * 440 * i) / 48000));
+  const pcm = AV.floatParaPcm16(tom, 48000);
+  assert.equal(pcm.length, 1600);
+  assert.ok(Math.max(...pcm) <= 32767 && Math.min(...pcm) >= -32768 && Math.max(...pcm) > 20000);
+  assert.deepEqual([...AV.floatParaPcm16(new Float32Array([2, -2, 0.5]), 16000)], [32767, -32768, 16384], 'satura sem virar do avesso');
+  assert.equal(AV.floatParaPcm16(null, 48000).length, 0);
+  assert.equal(AV.floatParaPcm16(tom, 0).length, 0);
+  // ida e volta: PCM16 -> base64 -> bytes -> Float32
+  const b64 = AV.audioParaMandar(tom, 48000);
+  const volta = AV.pcm16ParaFloat(AV.bytesDeBase64(b64));
+  assert.equal(volta.length, 1600);
+  assert.ok(Math.abs(volta[100] - pcm[100] / 0x8000) < 1e-6);
+  assert.equal(AV.bytesDeBase64('não é base64!').length, 0);
+  assert.equal(AV.bytesDeBase64({}).length, 0);
+  // o modelo ao vivo da chave (bidiGenerateContent), o estável e o maior primeiro
+  assert.equal(AV.escolherModeloAoVivo([
+    { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.1-flash-live-preview', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/gemini-3.8-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+    { name: 'models/evil/../x', supportedGenerationMethods: ['bidiGenerateContent'] },
+  ]), 'gemini-4-live');
+  assert.equal(AV.escolherModeloAoVivo([{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }]), '');
+  assert.equal(AV.escolherModeloAoVivo('x'), '');
+  // a URL só com o token (de uso único), na versão da API em que ele foi feito
+  assert.equal(AV.enderecoDoSocket('auth_tokens/abc123def456'), 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=auth_tokens%2Fabc123def456');
+  assert.match(AV.enderecoDoSocket('auth_tokens/abc123def456', 'v1alpha'), /\.v1alpha\.GenerativeService/);
+  for (const ruim of ['', 'curto', 'a b c d e f g h', 'x'.repeat(600), 'tok&en=1234567', null]) assert.equal(AV.enderecoDoSocket(ruim), '', String(ruim));
+  assert.equal(AV.enderecoDoSocket('auth_tokens/abc123def456', 'v9'), '');
+  const t = AV.pedidoDeToken(Date.UTC(2026, 11, 22, 12, 0, 0));
+  assert.deepEqual(t, { uses: 1, expireTime: '2026-12-22T12:30:00.000Z', newSessionExpireTime: '2026-12-22T12:01:00.000Z' });
+  // as mensagens
+  const setup = AV.mensagemDeSetup({ modelo: 'gemini-4-live', sistema: 'extra\u202e' });
+  assert.equal(setup.setup.model, 'models/gemini-4-live');
+  assert.deepEqual(setup.setup.generationConfig, { responseModalities: ['AUDIO'] });
+  assert.equal(setup.setup.systemInstruction.parts[0].text, `${AV.INSTRUCAO}\n\nextra`);
+  assert.deepEqual([setup.setup.inputAudioTranscription, setup.setup.outputAudioTranscription], [{}, {}]);
+  assert.throws(() => AV.mensagemDeSetup({ modelo: '../x' }), /modelo ao vivo inválido/);
+  assert.deepEqual(AV.mensagemDeAudio('AAAA'), { realtimeInput: { audio: { data: 'AAAA', mimeType: 'audio/pcm;rate=16000' } } });
+  assert.deepEqual(AV.mensagemDeQuadro('/9j/'), { realtimeInput: { video: { data: '/9j/', mimeType: 'image/jpeg' } } });
+  assert.throws(() => AV.mensagemDeQuadro(''), /quadro inválido/);
+  assert.deepEqual(AV.mensagemDeTexto('  oi\u200b  '), { realtimeInput: { text: 'oi' } });
+  assert.throws(() => AV.mensagemDeTexto('   '), /texto vazio/);
+  // o que o Google manda
+  assert.equal(AV.lerMensagem({ setupComplete: {} }).pronto, true);
+  const r = AV.lerMensagem({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: b64 } }, { inlineData: { mimeType: 'image/png', data: 'AAAA' } }, { text: 'x' }] }, outputTranscription: { text: 'Olá!' }, inputTranscription: { text: 'oi\u202e' }, turnComplete: true } });
+  assert.equal(r.audios.length, 1);
+  assert.equal(r.audios[0].length, 3200);
+  assert.deepEqual([r.daIA, r.daPessoa, r.terminou, r.interrompido], ['Olá!', 'oi', true, false]);
+  assert.equal(AV.lerMensagem({ serverContent: { interrupted: true } }).interrompido, true);
+  assert.equal(AV.lerMensagem({ goAway: { timeLeft: '10s' } }).saindo, true);
+  assert.equal(AV.lerMensagem({ error: { message: 'quota' } }).erro, 'quota');
+  for (const ruim of [null, 'x', [], { serverContent: 'x' }, { serverContent: { modelTurn: { parts: 'x' } } }]) assert.deepEqual(AV.lerMensagem(ruim).audios, []);
 });

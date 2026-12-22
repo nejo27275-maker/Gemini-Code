@@ -84,6 +84,9 @@ test('chat do site e página Chaves no navegador: a chave colada pergunta antes;
   await esperar(nav, '!document.getElementById("dlg-segredo").open && document.getElementById("texto").value.length > 0');
   assert.equal(recebidos.length, 0, 'nada foi para o agente');
   assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 0);
+  // v0.105.0: o rascunho da caixa nunca guarda a chave no armazenamento da aba (nem depois do tempo do rascunho)
+  await new Promise((r) => setTimeout(r, 700));
+  assert.equal(await js(nav, 'sessionStorage.getItem("gc-rascunho-chat")'), null, 'a chave de volta na caixa não vai para o rascunho');
 
   // 2) Guardar no cofre: o agente recebe só o nome; a tela mostra o nome e o aviso do cofre
   await js(nav, 'document.getElementById("texto").value = ""');

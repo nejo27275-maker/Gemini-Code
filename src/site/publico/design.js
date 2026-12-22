@@ -981,6 +981,11 @@
     atualizarPainel();
   }
   $('ferramentas').addEventListener('click', (e) => { const b = e.target.closest('[data-ferramenta]'); if (b) escolherFerramenta(b.dataset.ferramenta); });
+  // a página "Todas as funções" pediu "Imagem no quadro": o navegador só abre o seletor de arquivo com um toque
+  document.addEventListener('gc-aba-pedida', (e) => {
+    if (e.detail && e.detail.aba === 'imagem') dica('Toque em Imagem (o botão marcado) para escolher a foto do aparelho.', 6000);
+  });
+  $('ferramentas').addEventListener('click', () => { for (const b of document.querySelectorAll('.chamar-atencao')) b.classList.remove('chamar-atencao'); }, true);
   $('cor-rapida').addEventListener('input', (e) => {
     est.estilo.cor = N.cor(e.target.value, est.estilo.cor);
     const s = selecionados();
@@ -1687,7 +1692,7 @@
     $('ia-texto').value = '';
     pedirIA(t);
   });
-  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.103.0: cresce com o texto e não perde a pergunta que não foi
+  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   $('ia-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c && !est.iaOcupada) pedirIA(c.dataset.pedido); });
   $('btn-parar-faixa').addEventListener('click', pararIA);
 
@@ -1793,7 +1798,7 @@
     try {
       if (MODO === 'sozinho') {
         const ds = await listar().catch(() => []);
-        if (jaComecou()) return; // v0.103.0: desenhou enquanto a lista chegava: fica o desenho (salvo como um design novo)
+        if (jaComecou()) return; // v0.107.0: desenhou enquanto a lista chegava: fica o desenho (salvo como um design novo)
         if (ds.length) await abrir(ds[0].arquivo, { inicial: true }); else { carregarCena(cenaNova('Meu design'), null); est.sujo = true; salvarAgora(true); }
         return;
       }
@@ -1801,7 +1806,7 @@
       const ds = await listar();
       const escolhido = pedidoInicial && ds.find((d) => d.arquivo === pedidoInicial);
       if (escolhido) await abrir(escolhido.arquivo);
-      else if (jaComecou()) return; // v0.103.0: desenhou enquanto a lista chegava: fica o desenho (salvo como um design novo)
+      else if (jaComecou()) return; // v0.107.0: desenhou enquanto a lista chegava: fica o desenho (salvo como um design novo)
       else if (pedidoInicial) { carregarCena(cenaNova(pedidoInicial.replace(/-/g, ' ')), null); est.sujo = true; await salvarAgora(true); } else if (ds.length) await abrir(ds[0].arquivo, { inicial: true });
       else { carregarCena(cenaNova('Meu design'), null); est.sujo = true; await salvarAgora(true); }
     } catch (e) {

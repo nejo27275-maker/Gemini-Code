@@ -30,7 +30,9 @@ const HOOKS_PATH = path.join(HOME_DIR, 'hooks.json');
 // rotinas-servico.json (v0.64.0): a trava do serviço de rotinas (gravada pelo modelo, impediria o serviço de ligar).
 // site-aberto.json (v0.59.0): o site aberto agora (porta e a chave dele), para o atalho do app abrir a página nele.
 // virustotal-chave.txt (v0.60.0): a chave do VirusTotal da pessoa, para o antivírus.
-const PROTECTED_PATHS = ['config.json', 'config.json.bak', 'config.json.tmp', 'mcp.json', 'mcp.json.bak', 'mcp.json.tmp', 'hooks.json', 'cowork-token.txt', 'routine-api-token.txt', 'confianca.json', 'routines.json', 'protecao.json', 'site-aberto.json', 'site-aberto.json.tmp', 'virustotal-chave.txt', 'virustotal-chave.txt.tmp', 'rotinas-servico.json']
+// eventos-seguranca.jsonl (v0.102.1): histórico local de autenticação; só o comando do dono pode consultar/apagar.
+// web-auth.json (v0.102.2): hash scrypt do login web, nunca acessível às ferramentas do agente.
+const PROTECTED_PATHS = ['config.json', 'config.json.bak', 'config.json.tmp', 'mcp.json', 'mcp.json.bak', 'mcp.json.tmp', 'hooks.json', 'cowork-token.txt', 'routine-api-token.txt', 'confianca.json', 'routines.json', 'protecao.json', 'site-aberto.json', 'site-aberto.json.tmp', 'virustotal-chave.txt', 'virustotal-chave.txt.tmp', 'eventos-seguranca.jsonl', 'eventos-seguranca.jsonl.1', 'eventos-seguranca.jsonl.tmp', 'web-auth.json', 'web-auth.json.tmp', 'rotinas-servico.json']
   .map((nome) => path.join(HOME_DIR, nome));
 const semSymlink = process.platform === 'win32';
 test.after(() => process.chdir(CWD_ORIGINAL));

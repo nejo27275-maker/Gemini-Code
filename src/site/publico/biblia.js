@@ -302,7 +302,7 @@
     for (let c = 1; c <= (l ? l.capitulos : 0); c++) sel.append(h('option', { value: String(c), texto: `Capítulo ${c}` }));
   }
 
-  let vezDeAbrir = 0; // v0.103.0: só a última leitura pedida aparece (as respostas podem chegar trocadas)
+  let vezDeAbrir = 0; // v0.107.0: só a última leitura pedida aparece (as respostas podem chegar trocadas)
   async function abrir(livro, capitulo, { verso = null, rolar = true } = {}) {
     pararDeOuvir();
     const vez = ++vezDeAbrir;
@@ -519,7 +519,7 @@
     $('ia-texto').value = '';
     pedirIA(t);
   });
-  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.103.0: cresce com o texto e não perde a pergunta que não foi
+  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   $('ia-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c && !est.iaOcupada) pedirIA(c.dataset.pedido); });
   $('btn-ia').addEventListener('click', () => abrirIA($('ia').hidden));
   $('btn-fechar-ia').addEventListener('click', () => abrirIA(false));

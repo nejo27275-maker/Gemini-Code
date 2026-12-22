@@ -1,4 +1,4 @@
-/* web-sw.js (v0.88.0; v0.103.0: a cópia do aparelho primeiro) — o service worker da versão web. "gemini-code webapp
+/* web-sw.js (v0.88.0; v0.107.0: a cópia do aparelho primeiro) — o service worker da versão web. "gemini-code webapp
  * exportar" publica este arquivo como /sw.js, com a versão e a lista de arquivos do site no lugar das duas linhas
  * marcadas abaixo. A versão web abre e funciona sem internet: as páginas, o estudo, o xadrez, a música, o treino e o
  * design rodam no navegador; só a conversa com a IA precisa de rede.
@@ -6,7 +6,8 @@
  *    chave ou dos dados (cifrados no IndexedDB) fica no cache.
  *  - Depois da primeira visita as páginas abrem na hora, da cópia do aparelho, sem esperar a rede. Cada arquivo tem o
  *    resumo (SHA-256) dele aqui: a cópia só vale quando a versão INTEIRA está guardada e conferida. Enquanto falta um
- *    arquivo (a rede caiu no meio, ou o servidor mexe neles), é a rede primeiro e a cópia só sem internet.
+ *    arquivo (a rede caiu no meio, ou o servidor mexe neles), é a rede primeiro; sem rede, ou com ela lenta (v0.105.0:
+ *    nada em PRAZO_REDE_MS), a cópia que já houver, e a resposta da rede, quando chega, fica guardada.
  *  - Uma versão nova é baixada em segundo plano (só o que mudou) e vale a partir da próxima página aberta. Cada página
  *    fica com os arquivos da versão de onde ela veio até fechar: nunca se misturam duas versões. Se faltar um arquivo da
  *    nova, a de antes continua valendo e o download segue de onde parou na próxima visita.
@@ -21,6 +22,7 @@ const CACHE = `${PREFIXO}${VERSAO}`;
 const INTEIRA = '/__versao-inteira'; // a marca no cache: todos os arquivos desta versão estão guardados e conferidos
 const PAGINAS = 'gemini-code-paginas'; // de que versão veio cada página aberta (o id dela -> o cache da versão)
 const ACABOU_DE_ABRIR_MS = 60000;
+const PRAZO_REDE_MS = 2500;
 const TENTATIVAS = 2;
 const SEM_REDE = 'Sem internet, e esta página ainda não ficou guardada neste aparelho. Abra de novo quando tiver internet.';
 
@@ -145,15 +147,21 @@ self.addEventListener('activate', (e) => {
 // ---------------------------------------------------------------------------
 // Responder
 // ---------------------------------------------------------------------------
-async function daRede(req, endereco) {
-  try {
-    const res = await fetch(req);
+const semRede = () => new Response(SEM_REDE, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+/** Enquanto a versão não está inteira: a da rede, se ela vier a tempo; senão (ou sem rede) a cópia que já houver. */
+async function daRede(e, endereco) {
+  const pedido = fetch(e.request).then((res) => {
     const copia = res.clone();
     caches.open(CACHE).then((cache) => guardar(cache, endereco, copia)).catch(() => {});
     return res;
-  } catch {
-    return (await guardada(CACHE, endereco)) || new Response(SEM_REDE, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-  }
+  });
+  // a resposta lenta continua e fica guardada mesmo depois de a página abrir a cópia
+  e.waitUntil(pedido.then(() => {}, () => {}));
+  const copia = await guardada(CACHE, endereco).catch(() => undefined);
+  if (!copia) return pedido.catch(semRede);
+  let relogio = null;
+  const prazo = new Promise((ok) => { relogio = setTimeout(() => ok(null), PRAZO_REDE_MS); });
+  try { return (await Promise.race([pedido, prazo])) || copia; } catch { return copia; } finally { clearTimeout(relogio); }
 }
 let arrumou = false;
 async function responder(e, endereco) {
@@ -161,7 +169,7 @@ async function responder(e, endereco) {
   const versao = abrindo ? CACHE : await versaoDaPagina(e.clientId);
   const copia = versao !== CACHE || await estaInteira() ? await guardada(versao, endereco) : undefined;
   if (abrindo && copia && e.resultingClientId) e.waitUntil(anotarPagina(e.resultingClientId));
-  return copia || daRede(e.request, endereco);
+  return copia || daRede(e, endereco);
 }
 
 self.addEventListener('fetch', (e) => {

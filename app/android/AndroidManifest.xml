@@ -1,16 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- O lançador do Gemini Code (v0.59.0; v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia): ícones que pedem ao Termux para abrir
-     uma página do site do gemini-code, cada um com um comando fixo. O app não tem internet nem lê nada: só a permissão
-     de pedir um comando ao Termux. -->
+     uma página do site do gemini-code, cada um com um comando fixo. A atividade Gemini Câmera usa Camera2 diretamente,
+     após confirmação e permissão CAMERA. O app não pede acesso à rede. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.geminicode.app"
-    android:versionCode="84"
-    android:versionName="0.84.0">
+    android:versionCode="105"
+    android:versionName="0.105.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
     <!-- "Executar comandos no Termux": a pessoa dá na primeira vez (o Termux precisa de allow-external-apps = true) -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- Android 11+: para saber se o Termux está instalado -->
     <queries>
@@ -25,6 +30,23 @@
         android:hasCode="true"
         android:theme="@android:style/Theme.Translucent.NoTitleBar">
 
+        <service
+            android:name=".CameraMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+
+        <activity
+            android:name=".CameraNativa"
+            android:exported="true"
+            android:label="@string/nome_camera"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".Abrir"
             android:exported="true"
@@ -36,7 +58,27 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- v0.105.0: segurar o ícone mostra os atalhos (as conversas, a voz e os modos do chat) -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/atalhos" />
         </activity>
+
+        <!-- v0.105.0: os destinos dos atalhos e do widget (sem ícone próprio na gaveta; cada um com o seu comando fixo) -->
+        <activity android:name=".AbrirConversas" android:exported="true" android:label="@string/atalho_conversas"
+            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
+        <activity android:name=".AbrirVoz" android:exported="true" android:label="@string/w_voz"
+            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
+        <activity android:name=".AbrirMedicina" android:exported="true" android:label="@string/atalho_medicina"
+            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
+        <activity android:name=".AbrirCyber" android:exported="true" android:label="@string/atalho_cyber"
+            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
+
+        <!-- v0.105.0: o widget da tela inicial (só o sistema fala com ele) -->
+        <receiver android:name=".WidgetGemini" android:exported="false" android:label="@string/nome_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_gemini" />
+        </receiver>
 
         <activity
             android:name=".AbrirDesign"

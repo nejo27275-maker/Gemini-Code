@@ -5,7 +5,7 @@ name: APK do Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, "feature/**"]
     paths: ['app/android/**', 'src/site/icones.js', 'src/png.js', '.github/workflows/apk.yml']
   pull_request:
     paths: ['app/android/**', 'src/site/icones.js', 'src/png.js', '.github/workflows/apk.yml']

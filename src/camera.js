@@ -43,23 +43,77 @@ function comoFotografar({ plataforma = process.platform, camera = 0, temComando 
   return null;
 }
 
+function ehTermuxAndroid({ plataforma, env = process.env, existe = fs.existsSync } = {}) {
+  const p = plataforma || process.platform;
+  return p === 'android' || (p === 'linux' && /com\.termux/.test(String(env.PREFIX || '')) && existe('/system/bin/am'));
+}
+
+function cameraFacingAndroid(camera = 0) { return Number(camera) === 1 ? 0 : 1; }
+
+async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000, execFileFn = execFile, agora = Date.now, dormir = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  try {
+    const instalada = await rodar('/system/bin/pm', ['path', 'br.geminicode.app'], { timeoutMs: 5000, execFileFn });
+    if (!/package:/m.test(instalada.stdout)) return false;
+  } catch { return false; }
+  // v0.103.0: até o Android 9 a foto do app fica no espaço privado dele (sem Pictures/GeminiCode pelo MediaStore) e o
+  // Termux não a enxerga: lá a foto vai pelo Termux:API
+  try {
+    const sdk = Number((await rodar('/system/bin/getprop', ['ro.build.version.sdk'], { timeoutMs: 5000, execFileFn })).stdout.trim());
+    if (Number.isInteger(sdk) && sdk > 0 && sdk < 29) return false;
+  } catch { /* sem getprop: segue com o app */ }
+
+  const pasta = '/storage/emulated/0/Pictures/GeminiCode';
+  const existentes = new Set(fs.existsSync(pasta) ? fs.readdirSync(pasta).filter((n) => /^gemini-code-.*\.jpg$/i.test(n)) : []);
+  const facing = String(cameraFacingAndroid(camera));
+  await rodar('/system/bin/am', ['start', '-n', 'br.geminicode.app/.CameraNativa', '--ez', 'gemini_code_one_shot', 'true', '--ei', 'gemini_camera_facing', facing], { timeoutMs: 10000, execFileFn });
+
+  const inicio = agora();
+  while (agora() - inicio < timeoutMs) {
+    if (fs.existsSync(pasta)) {
+      const candidatos = fs.readdirSync(pasta)
+        .filter((n) => !existentes.has(n) && /^gemini-code-.*\.jpg$/i.test(n))
+        .map((n) => path.join(pasta, n))
+        .filter((p) => { try { return fs.lstatSync(p).isFile(); } catch { return false; } })
+        .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+      if (candidatos.length) {
+        const origem = candidatos[0];
+        const realPasta = fs.realpathSync(pasta);
+        const realOrigem = fs.realpathSync(origem);
+        if (!realOrigem.startsWith(realPasta + path.sep)) throw new Error('a foto retornada saiu da pasta de mídia esperada');
+        fs.copyFileSync(realOrigem, destino, fs.constants.COPYFILE_EXCL);
+        try { await rodar('/system/bin/am', ['start', '-n', 'br.geminicode.app/.CameraNativa', '--ez', 'gemini_code_delete_photo', 'true', '--es', 'gemini_code_photo_name', path.basename(realOrigem)], { timeoutMs: 10000, execFileFn }); } catch { /* a cópia está segura; a limpeza pode ser feita na galeria */ }
+        if (!fs.statSync(destino).size) { fs.rmSync(destino, { force: true }); throw new Error('a câmera nativa retornou uma foto vazia'); }
+        return true;
+      }
+    }
+    await dormir(400);
+  }
+  throw new Error('A câmera nativa não retornou uma foto. Confirme a ativação, conceda a permissão e toque em “Tirar foto” no Gemini Câmera.');
+}
+
 const DICA_SEM_CAMERA = 'Nenhuma câmera disponível. No celular: instale o app Termux:API e rode "pkg install termux-api". ' +
   'No Linux: ffmpeg (ou fswebcam) e uma webcam em /dev/video0. No macOS: brew install imagesnap.';
 
-async function foto({ saida, camera = 0, cwd = process.cwd(), plataforma, temComando, execFileFn } = {}) {
+async function foto({ saida, camera = 0, cwd = process.cwd(), plataforma, temComando, execFileFn, timeoutNativaMs = 120000, capturarNativaFn = capturarComCameraNativa } = {}) {
   const como = comoFotografar({ plataforma, camera, temComando });
-  if (!como) throw new Error(DICA_SEM_CAMERA);
   const { destinoNovo } = require('./imagem');
   const destino = destinoNovo({ saida, base: path.join(cwd, `foto-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.jpg`), sufixo: '', ext: '.jpg', cwd });
   fs.mkdirSync(path.dirname(destino), { recursive: true });
+  const execFn = execFileFn || execFile;
   try {
-    await rodar(como.cmd, como.args(destino), { execFileFn });
+    // No Termux, prefere a câmera Camera2 do APK Gemini Code. Termux:API só é fallback se o APK não estiver instalado.
+    if (ehTermuxAndroid({ plataforma })) {
+      const nativa = await capturarNativaFn({ destino, camera, timeoutMs: timeoutNativaMs, execFileFn: execFn });
+      if (nativa) return destino;
+    }
+    if (!como) throw new Error(DICA_SEM_CAMERA);
+    await rodar(como.cmd, como.args(destino), { execFileFn: execFn });
   } catch (e) {
     if (e.code === 'ENOENT') throw new Error(DICA_SEM_CAMERA, { cause: e });
-    throw new Error(`a câmera (${como.nome}) falhou: ${e.message}`, { cause: e });
+    throw new Error(e.message === DICA_SEM_CAMERA ? e.message : `a câmera (${como?.nome || 'nativa'}) falhou: ${e.message}`, { cause: e });
   }
   if (!fs.existsSync(destino) || fs.statSync(destino).size === 0) {
-    throw new Error(`a câmera (${como.nome}) não gravou a foto. No celular, confira se o Termux:API tem permissão de câmera.`);
+    throw new Error(`a câmera (${como?.nome || 'nativa'}) não gravou a foto. Confira a permissão de câmera.`);
   }
   return destino;
 }
@@ -69,6 +123,17 @@ async function analisar(pergunta, { camera, cwd, manterFoto = false, descrever =
   const arquivo = await foto({ camera, cwd: dir, ...resto });
   try {
     return { arquivo: manterFoto ? arquivo : null, resposta: await descrever(arquivo, pergunta || 'O que aparece nesta foto?') };
+  } finally {
+    if (!manterFoto) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Captura autorizada e executa detecção estruturada de pessoas/veículos/objetos sem identificar indivíduos. */
+async function detectar({ camera, cwd, manterFoto = false, modo = 'auto', signal, detectarFn = (a, o) => require('./imagem').detectar(a, o), ...resto } = {}) {
+  const dir = manterFoto ? (cwd || process.cwd()) : fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-camera-detectar-'));
+  const arquivo = await foto({ camera, cwd: dir, ...resto });
+  try {
+    return { arquivo: manterFoto ? arquivo : null, ...(await detectarFn(arquivo, { modo, signal })) };
   } finally {
     if (!manterFoto) fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -160,4 +225,4 @@ async function vigiar({
   return { fotos, deteccoes, pasta: dirVigia };
 }
 
-module.exports = { comoFotografar, foto, analisar, diferenca, vigiar, parametrosVigia, DICA_SEM_CAMERA };
+module.exports = { comoFotografar, ehTermuxAndroid, cameraFacingAndroid, capturarComCameraNativa, foto, analisar, detectar, diferenca, vigiar, parametrosVigia, DICA_SEM_CAMERA };

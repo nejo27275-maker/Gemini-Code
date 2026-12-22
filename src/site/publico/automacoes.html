@@ -62,6 +62,8 @@
     <span>Há automação ativa, mas o serviço de rotinas está desligado: sem ele nada roda no horário. Para ligar junto com o celular: <code>gemini-code routines boot</code>.</span>
     <button id="btn-ligar-servico" class="botao pequeno" type="button">Ligar agora</button>
   </div>
+  <!-- v0.105.0: na versão web, onde e quando as automações rodam -->
+  <div class="faixa" data-so-web hidden role="note"><span>Na versão web, as automações ficam cifradas neste navegador e as agendadas rodam no horário <strong>enquanto esta página estiver aberta</strong>. O nó "Agente (IA)" responde sem ferramentas; adb, antivírus e versículo do dia rodam só no gemini-code do aparelho.</span></div>
   <div id="faixa-proposta" class="faixa" hidden>
     <span>A IA propôs esta automação. Revise os nós e toque em <strong>Salvar</strong>.</span>
     <button id="btn-desfazer-proposta" class="botao pequeno" type="button">Desfazer</button>

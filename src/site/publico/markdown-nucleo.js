@@ -1,4 +1,4 @@
-/* markdown-nucleo.js (v0.103.0) — o que a IA escreve, na tela. Antes morava no comum.js; agora é um arquivo só para as
+/* markdown-nucleo.js (v0.107.0) — o que a IA escreve, na tela. Antes morava no comum.js; agora é um arquivo só para as
  * páginas, a versão web e o Node (os testes, o terminal):
  *  - analisar (puro: texto -> blocos): títulos, listas de verdade (código, tabela, citação, conta e outra lista dentro de um
  *    item), tabelas, citações e avisos, código, e as contas (formula-nucleo.js). Do HTML, só as marcas sem perigo e sem

@@ -19,7 +19,7 @@ const hooks = require('./hooks');
 const stepApproval = require('./stepApproval');
 const loopGuard = require('./loopGuard');
 const outputCompact = require('./outputCompact');
-const { enxugarResultadosAntigos } = require('./compact');
+const { enxugarResultadosAntigos, resumir } = require('./compact');
 const permissions = require('./permissions');
 const { partesComImagens, tirarImagensDoHistorico } = require('./imagens');
 const { paraTerminal } = require('./ui/textoSeguro');
@@ -108,7 +108,7 @@ function linhaDoCofre() {
 }
 
 /**
- * v0.103.0: como a IA escreve e o que a resposta traz (src/site/publico/resposta-nucleo.js, o mesmo da versão web), no
+ * v0.107.0: como a IA escreve e o que a resposta traz (src/site/publico/resposta-nucleo.js, o mesmo da versão web), no
  * tamanho da config (config set-resposta). `voz`: a resposta vai ser ouvida.
  */
 function regrasDaResposta(voz) {
@@ -141,6 +141,11 @@ function buildSystemInstruction(extra, { cwd = process.cwd(), resposta = true, v
     'conectadas e consultar skills para seguir boas práticas em tarefas específicas. ' +
     'Seja direto, explique o que vai fazer antes de rodar comandos que alteram o ' +
     'sistema, e prefira soluções simples e corretas.\n\n' +
+    // v0.104.0: a qualidade do que é feito (o pedido do dono: rápida e certa); como a resposta é escrita vem logo abaixo,
+    // em COMO RESPONDER
+    'Qualidade: antes de afirmar um fato, uma conta, um comando ou uma API, confira; se não tiver certeza, diga. Em ' +
+    'código, entregue a solução completa e que roda (sem "..." nem TODO no lugar do que falta), trate os erros ' +
+    'prováveis, siga o estilo do projeto e diga como testar.\n\n' +
     // v0.73.0: a conduta (src/site/publico/seguranca-nucleo.js) — respeito, sem palavrão nem ofensa, recusar o que faz mal
     `${require('./seguranca').REGRAS}\n\n` +
     (resposta ? `COMO RESPONDER:\n${regrasDaResposta(voz)}\n\n` : '') +
@@ -279,9 +284,13 @@ function podarHistorico(convo) {
   // Nada seguro para descartar: melhor mandar tudo do que quebrar a API.
   if (corte <= inicio.length) return convo;
 
+  // v0.104.0: o meio que sai não some sem deixar rastro: vai um resumo local (sem chamar o modelo) dos pedidos, das
+  // ferramentas, dos arquivos e da última resposta, para a IA continuar sabendo do que a conversa já tratou.
+  let resumo = '';
+  try { resumo = resumir(convo.slice(inicio.length, corte)); } catch { /* sem resumo: só o aviso */ }
   const aviso = {
     role: 'user',
-    parts: [{ text: '[...histórico do meio da conversa foi omitido para economizar contexto...]' }],
+    parts: [{ text: `[...histórico do meio da conversa foi omitido para economizar contexto...]${resumo ? `\n${resumo}` : ''}` }],
   };
   return [...inicio, aviso, ...convo.slice(corte)];
 }
@@ -360,7 +369,7 @@ async function runOnce(userMessage, opts = {}) {
   // `imagens` (v0.41.0): [{ inlineData: {mimeType, data} }] de src/imagens.js, enviadas junto com a mensagem.
   // `onFerramenta` (v0.48.0): avisa o nome de cada ferramenta usada (o modo site mostra na tela)
   // `ateTerminar` (v0.52.0): o modo até terminar (ver INSTRUCAO_ATE_TERMINAR); `onContinuar(n)` avisa cada continuação.
-  // `nivel` (v0.103.0): o que o pedido precisa ('simples', 'normal' ou 'dificil': resposta-nucleo.js), avaliado por
+  // `nivel` (v0.107.0): o que o pedido precisa ('simples', 'normal' ou 'dificil': resposta-nucleo.js), avaliado por
   // quem tem o texto da pessoa sem as notas e os contextos; `voz`: a resposta vai ser lida em voz alta.
   // `antesDeEscrever` (v0.73.0): chamado antes de cada aviso do agente na tela (a ferramenta, a continuação, os
   // hooks), para quem mostra o texto aos poucos soltar o que estava segurando (o filtro de palavrões segura a última
@@ -387,6 +396,11 @@ async function runOnce(userMessage, opts = {}) {
   // executar qualquer chamada — o modelo nem fica sabendo que ferramentas
   // fora dessa lista existem, e mesmo que insistisse, executeFn recusaria.
   const allowedToolsEfetivo = security.restringirParaSessao(allowedTools);
+  // v0.104.0: as ferramentas de criação (3D, música, vídeo) pelo que a pessoa pediu, também no chat comum. Só no pedido
+  // da pessoa (nunca num subagente) e sem lista de ferramentas: um aliado, um perfil ou uma rotina ficam como estão.
+  if (!deps.getAllDeclarations && subagent.profundidadeAtual() === 0 && (allowedToolsEfetivo === undefined || allowedToolsEfetivo === null)) {
+    try { tools.ligarPeloPedido(userMessage); } catch { /* sem as ferramentas extras: segue com as de sempre */ }
+  }
   const declarations = await getAllDeclarationsFn(allowedToolsEfetivo);
   // v0.41.0: hooks SessionStart (contexto no prompt do sistema, 1x por processo) e UserPromptSubmit
   // (código 2 bloqueia o pedido; saída com código 0 vira contexto extra) — ver src/hooks.js.
@@ -452,7 +466,7 @@ async function runOnce(userMessage, opts = {}) {
         history: enxuto.history,
         tools: declarations,
         passo: step, // v0.59.0: o pensamento por modo (src/economia.js)
-        ...(opts.nivel ? { nivel: opts.nivel } : {}), // v0.103.0: o que o pedido precisa: um simples pensa pouco antes de responder
+        ...(opts.nivel ? { nivel: opts.nivel } : {}), // v0.107.0: o que o pedido precisa: um simples pensa pouco antes de responder
         // v0.73.0: o modo Ultra pede o pensamento no máximo só neste pedido (sem mudar a config)
         ...(opts.modoPensamento ? { modoPensamento: opts.modoPensamento } : {}),
         onText,

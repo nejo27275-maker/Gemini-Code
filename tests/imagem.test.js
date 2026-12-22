@@ -114,3 +114,25 @@ test('ferramenta: IA pergunta antes (cota); sem IA e descrever não perguntam; r
   assert.match(await imagemTools.execute('imagem', { acao: 'editar', arquivo: 'g.png' }), /precisa de "prompt"/);
   assert.match(await imagemTools.execute('imagem', { acao: 'pintar' }), /precisa de "acao"/);
 });
+
+test('detectar escolhe llama.cpp local quando há projetor multimodal configurado',async()=>{
+  fs.writeFileSync(path.join(PROJ,'visao.png'),PNG_1PX);
+  config.saveConfig({llamaCppMmprojPath:'/tmp/mmproj-vision.gguf'});
+  let pedido=null;
+  try {
+    const r=await im.detectar('visao.png',{chatWithTools:async(o)=>{pedido=o;return {text:()=>'{"deteccoes":[],"resumo":"sem objetos"}'};}});
+    assert.equal(pedido.modelName,'@local');
+    assert.deepEqual(r.deteccoes,[]);
+  } finally {
+    config.saveConfig({llamaCppMmprojPath:''});
+  }
+});
+
+test('detectar recusa modo offline sem projetor e seleciona nuvem no modo automático',async()=>{
+  fs.writeFileSync(path.join(PROJ,'visao-nuvem.png'),PNG_1PX);
+  config.saveConfig({llamaCppMmprojPath:''});
+  let pedido=null;
+  await assert.rejects(()=>im.detectar('visao-nuvem.png',{modo:'local',chatWithTools:async()=>{throw new Error('não deveria chamar');}}),/Visão offline ainda não configurada/);
+  await im.detectar('visao-nuvem.png',{chatWithTools:async(o)=>{pedido=o;return {text:()=>'{"deteccoes":[]}'};}});
+  assert.equal(pedido.modelName,'@cloud');
+});

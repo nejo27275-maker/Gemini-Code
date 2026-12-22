@@ -1,4 +1,4 @@
-# Gemini Code v0.103.0 — resumo
+# Gemini Code v0.107.0 — resumo
 
 ## A escrita
 

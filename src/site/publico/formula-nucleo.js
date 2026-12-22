@@ -1,4 +1,4 @@
-/* formula-nucleo.js (v0.103.0) — as contas que a IA escreve em LaTeX ($x^2$, $$\frac{a}{b}$$, \(...\), \[...\]). Antes elas
+/* formula-nucleo.js (v0.107.0) — as contas que a IA escreve em LaTeX ($x^2$, $$\frac{a}{b}$$, \(...\), \[...\]). Antes elas
  * apareciam cruas na tela ("$$x = \frac{-b \pm ..."). Um arquivo só faz tudo:
  *  - acha a conta no texto (delimitada, blocoDeConta) sem confundir com dinheiro ("de R$ 10 para R$ 25", "US$ 5") nem com
  *    variável de terminal ("$HOME e $PATH"), e troca as contas de um texto sem mexer no que é código (trocar);

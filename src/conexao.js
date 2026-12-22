@@ -1,5 +1,5 @@
 'use strict';
-// conexao.js (v0.103.0) — a conexão com a IA fica aberta entre um pedido e outro.
+// conexao.js (v0.107.0) — a conexão com a IA fica aberta entre um pedido e outro.
 // O fetch do Node fecha uma conexão parada depois de 4 segundos. Cada mensagem (e cada passo do agente depois de uma
 // ferramenta mais demorada) abria outra, com 2 a 3 idas e voltas a mais antes da primeira palavra. Aqui ela espera
 // MANTER_MS, e `esquentar` abre a conexão enquanto a pessoa ainda está escrevendo.

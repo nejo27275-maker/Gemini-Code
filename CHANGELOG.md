@@ -1,64 +1,252 @@
-## 0.103.0 — a escrita consertada, e a resposta mais rápida e com mais informação
+## 0.107.0 — a escrita, a resposta mais rápida e todos os modelos para escolher
 
-Duas prioridades: consertar a escrita e deixar a resposta mais rápida, mais completa e mais eficiente. Vale no site do
-celular, na versão web (Vercel) e no terminal.
+Junta o que ficou pronto na v0.105.0 (publicada em 22/12) com o que estava sendo feito em paralelo. Do que existia nos
+dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no ar saiu.
 
 **A escrita**
 
-- **O que a IA escreve aparece certo na tela.** Um núcleo novo (`markdown-nucleo.js`, `formula-nucleo.js`) lê a resposta:
-  - as contas viram contas de verdade (frações, raízes, potências, sistemas, matrizes), sem baixar nada; "R$ 10,00" e
-    "$5" continuam dinheiro;
+- **O que a IA escreve aparece certo na tela.** Um núcleo só (`markdown-nucleo.js`, `formula-nucleo.js`) lê a resposta no
+  site do celular, na versão web e no terminal:
+  - as contas viram contas de verdade (frações, raízes, potências, sistemas, matrizes), sem baixar nada; antes apareciam
+    em texto corrido;
   - lista dentro de lista, código e tabela dentro de um item, avisos, tarefas marcadas e texto riscado ou destacado;
   - enquanto a resposta chega, os sinais (`**`, `|---|`) não piscam mais na tela;
   - "Copiar resposta" leva o texto limpo para o WhatsApp e, para um documento ou e-mail, com títulos, listas e tabelas.
-- **No terminal** (`gemini-code` e `run`), a resposta sai desenhada: negrito, listas, tabelas e contas em texto corrido
-  (x², √2), com a linha quebrada entre as palavras. Numa tela estreita, a tabela vira lista. Num arquivo ou num pipe, sai
-  o Markdown como antes.
-- **"Corrigir a escrita"** (o botão A✓ da caixa): conserta acentos, vírgulas e ortografia do que você escreveu, mostra o
-  que mudou e desfaz com um toque. A correção não entra se mudar um número, um link, um código ou o sentido, e um texto com
-  uma chave dentro nem sai do aparelho.
-- **A caixa do chat:**
-  - o corretor e a maiúscula do teclado do celular voltaram a funcionar nela;
-  - cada conversa guarda o que você estava escrevendo, também depois de recarregar (na versão web, cifrado);
-  - o que você escreve enquanto a IA responde vai em seguida, na ordem (até 5 mensagens), ou "Mandar agora";
-  - um texto comprido não é mais cortado sem aviso: cabem 100 mil letras, com o contador a partir de 80%;
-  - uma mensagem que não chegou ao servidor volta para a caixa, em todas as páginas com chat.
-- **A IA escreve melhor:** todas as conversas pedem português correto e natural, os nomes e as contas conferidos, e tabela
-  ou lista só quando ajudam.
+- **No terminal** (`gemini-code`, `run` e `ciencia`), a resposta sai desenhada enquanto chega: negrito, listas, tabelas e
+  contas em texto corrido (x², √2), com a linha quebrada entre as palavras. Num arquivo ou num pipe, sai o Markdown.
+- **"Corrigir a escrita"** mostra o que mudou, com "Desfazer". A correção não entra se mudar um número, um link, um código ou
+  o sentido, e um texto com uma chave dentro nem sai do aparelho.
+- **A caixa do chat:** cada conversa guarda o que você estava escrevendo (na versão web, cifrado), o que você escreve
+  enquanto a IA responde vai em seguida, na ordem (até 5 mensagens), e uma mensagem que não chegou ao servidor volta para
+  a caixa, em todas as páginas com chat.
 - **Os textos do site** (78 mil palavras) passaram por uma revisão de ortografia.
 - **O que você começa enquanto a página ainda carrega não some mais:** o modelo escolhido nas Automações, o desenho no
-  criador de design e o capítulo pedido por último na Bíblia. Antes, o fim do carregamento podia passar por cima.
+  criador de design e o capítulo pedido por último na Bíblia.
 
-**Mais rápida** (medido com um Gemini de mentira que responde sempre em 300 ms e uma rede simulada de 150 ms: os números
-mostram o que o gemini-code gasta, não o tempo do Google)
+**Mais rápida**
 
-- **Do toque à primeira palavra, na versão web:** a primeira mensagem foi de uns 1,8 s para 0,6 s, e as seguintes, de
-  1,3 s para 0,5 s (300 ms são o tempo do Gemini de mentira).
-  - a pergunta vai direto: só um pedido de **criar** algo passa antes pelo "Melhorar o pedido" (eram dois pedidos à IA em
-    toda mensagem);
-  - a conexão com a IA abre quando você começa a escrever. Vai só a conexão: nem a chave, nem uma letra do texto;
-  - a versão web fazia o navegador pedir a permissão do Google de novo a cada mensagem, uma ida e volta a mais;
-  - no celular e no terminal, a conexão fica aberta entre uma mensagem e outra (antes fechava depois de 4 s).
-- **Um pedido simples pensa pouco antes de responder** (isto vem a mais do que está medido aí em cima). Um "oi" não
-  espera a IA pensar como numa prova. Conta, código, saúde e dinheiro continuam pensando o que precisar. Quem escolheu
-  outro modo em `config set-pensamento` continua nele.
+- **A pergunta vai direto:** só um pedido de **criar** algo passa antes pelo "Melhorar o pedido" (eram dois pedidos à IA em
+  cada pergunta comprida).
+- **A conexão com a IA abre quando você começa a escrever.** Vai só a conexão: nem a chave, nem uma letra do texto. No celular
+  e no terminal ela fica aberta entre uma mensagem e outra (antes fechava depois de 4 s).
+- **A versão web fazia o navegador pedir a permissão do Google de novo a cada mensagem,** uma ida e volta a mais.
 - **A voz começa na primeira frase pronta,** sem esperar a resposta inteira (modo voz, chat ditado, bichinho e xadrez).
-- **O site da Vercel abre pela cópia do aparelho:** da segunda vez em diante, uns 0,1 s em vez de 3 s, sem baixar nada. A
-  primeira visita caiu de uns 4 s para 1 s. Quando sai uma versão nova, a página mostra **"Uma versão nova do site está
-  pronta. Atualizar"**.
-- **Respostas longas não engasgam mais a tela:** só o fim é desenhado de novo a cada pedaço (numa de 24 mil letras, de 113
-  ms para 8 ms num processador 4 vezes mais lento).
+- **O site da Vercel abre pela cópia do aparelho,** sem esperar a rede. Quando sai uma versão nova, a página mostra **"Uma
+  versão nova do site está pronta. Atualizar"**.
+- **Respostas longas não engasgam mais a tela:** só o fim é desenhado de novo a cada pedaço.
 
 **Com mais informação**
 
-- **A resposta vem primeiro,** e depois o que ajuda: o porquê, números, um exemplo, os passos, os cuidados e o próximo
-  passo, no tamanho do pedido.
-- **Você escolhe o tamanho** no topo do chat: curta, na medida ou completa (`gemini-code config set-resposta`).
+- **Você escolhe o tamanho** da resposta no topo do chat: curta, na medida ou completa (`gemini-code config set-resposta`).
 - **Embaixo da última resposta:** "Mais detalhes", "Dê um exemplo", "Mais simples" ou "Resuma", com um toque.
-- **Quanto demorou,** embaixo de cada resposta. Tocando, aparecem a primeira palavra, o modelo que respondeu e os tokens.
+- **O tempo da resposta** abre com um toque e mostra quem respondeu e os tokens.
 
-**Limites:** nada disto foi medido com a API de verdade (a rede de desenvolvimento não alcança o Google), e os testes de
-navegador rodam só no Chromium.
+**Consertado na versão publicada**
+
+- Com outra IA escolhida na versão web, uma conversa com foto ia para ela **sem a foto**, e ela respondia como se não
+  houvesse nenhuma.
+
+## 0.105.0 — a escrita consertada, respostas que chegam mais cedo e o tempo medido na tela
+
+- **Corrigir a escrita:** com texto na caixa do chat aparece "Corrigir a escrita". A ortografia, os acentos, a crase e a
+  pontuação voltam corrigidos para a própria caixa, sem mudar o sentido (nada é enviado), e "Desfazer" traz o texto de
+  antes. Usa o Gemini com o pensamento mínimo (rota `/api/corrigir` no celular, o mesmo caminho dentro do navegador na
+  versão web); qualquer falha deixa o texto como estava e diz o motivo.
+- **Digitar sem perder nada:** a caixa não corta mais o texto colado (o limite subiu de 16 mil para 100 mil letras no
+  celular e na web, com contador a partir de 80% e aviso claro se passar); o corretor do teclado fica ligado
+  (`spellcheck`, `autocorrect`, `autocapitalize`) e o rascunho volta depois de recarregar a aba.
+- **O texto que a IA escreve:** contas em LaTeX (`$x^2$`, `$$\frac{a}{b}$$`, `\(...\)`, `\[...\]`) aparecem legíveis
+  (x², a/b, √, π, ≤, H₂O) em vez de cheias de barras, também na voz; dinheiro ("R$ 10", "custa $5 e $10") e variáveis
+  do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
+  números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
+
+- **A IA do chat do site usa as ferramentas do seu aparelho.** Com o aparelho ligado na página Aparelho, o chat da
+  versão web oferece à IA as 37 ferramentas do gemini-code de lá (comandos, arquivos, editar e buscar no código, os
+  testes, o navegador, o print de sites, o computador, a câmera e as câmeras IP, o som, o videogame, a proteção, o
+  antivírus, as redes sociais, o Godot, a engenharia reversa, a verificação de segurança, os workflows, as skills, os
+  subagentes, a lista de tarefas, a saúde, as compras, os desafios, o modelo 3D, o adb, o pendrive e o telefone).
+  **Cada chamada aparece no terminal do aparelho e só roda com o seu "s"**; recusar não roda nada e a IA fica sabendo.
+  As declarações vêm do próprio aparelho (`/ponte/estado` com `ferramentas: true`), só as da lista `FERRAMENTAS`; a
+  memória e o conhecimento ficam no aparelho; um segredo é pedido com `pedir_segredo` no terminal de lá (o site recebe
+  só o nome). O chat ganhou `http://127.0.0.1:*` no `connect-src` (só a ponte escuta lá, com o código e a origem).
+- **"Todas as funções" na web:** Meu dia, Automações, Plugins, Chaves, o editor de vídeo e áudio e a página Aparelho
+  com link; o que vai pelo aparelho diz como ligar; só "Minha voz" fica no app.
+
+- **App do Android: conversas, modos e widget.** Segurar o ícone "Gemini Code" mostra os atalhos **Conversas**, **Voz**,
+  **Medicina** e **Cyber**, e há um **widget** para a tela inicial com **Nova**, **Voz**, **Conversas**, **Meu dia** e
+  **Câmera** (versão 0.105.0 do APK, `app/android`). Cada um só abre uma tela do próprio app com um comando fixo para o
+  Termux. O terminal ganhou `gemini-code site --abrir --modo medicina|cyber` e `--conversas`, e o chat abre no modo
+  pedido ou na lista das conversas (`#modo=`/`?modo=` e `painel=conversas`, conferidos contra a lista). O app
+  instalado pelo navegador (no celular e na versão web) ganhou os mesmos atalhos no ícone.
+
+- **Aparelho: o site ligado ao gemini-code do seu computador ou celular (versão web, `/aparelho`, "Aparelho" no menu do
+  chat):** rode `gemini-code ponte --origem https://SEU-SITE` no aparelho, cole a porta e o código na página e peça:
+  rodar um comando, ler, gravar ou listar arquivos, adb, pendrive, telefone e SMS. **Cada pedido aparece no terminal do
+  aparelho e só roda com o seu "s" lá** (sem resposta em 90 segundos é "não"). A ponte (`src/ponte.js`) só escuta no
+  127.0.0.1, confere o Host e a origem exata do site, exige o código de pareamento (5 erros trancam por 10 minutos),
+  faz uma ação por vez e no máximo 20 por minuto, passa a saída pela máscara dos segredos e corta em 64 KB. O código fica
+  cifrado no cofre do navegador e nunca volta para a página; só a página Aparelho pode falar com o 127.0.0.1 (CSP).
+
+- **Editor de vídeo e áudio (versão web, `/editor`, "Editar vídeo" no menu do chat):** escolha um vídeo ou um áudio (o
+  arquivo fica no aparelho), marque o trecho (os botões "Marcar o início aqui" e "o fim aqui" pegam o ponto do player),
+  e salve: o som sai na hora em WAV (com entrada e saída suaves e "mais alto sem estourar", se quiser) e o vídeo é
+  gravado pelo próprio navegador enquanto o trecho toca, em WebM, com a legenda desenhada na imagem. As legendas: em
+  SRT, digitadas, abertas de um .srt/.vtt, ou escritas pelo Gemini ("Legendar com IA": só o som do trecho vai, em WAV de
+  16 kHz mono, até 6 minutos por vez; a resposta é conferida item por item), aparecem no player e saem num .srt. O
+  núcleo (`editor-nucleo.js`) tem testes no Node; no celular a página diz que o editor é da versão web (lá, a
+  ferramenta de vídeo do chat usa o ffmpeg).
+- **Outras IAs na versão web:** Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral e Grok, cada uma com a chave da
+  pessoa (guardada cifrada no navegador, conferida antes pela lista de modelos, que não gasta crédito), respondem no
+  chat e no modo voz, escolhidas no topo do chat como no celular ("Voltar ao Gemini" volta). Só texto: fotos, imagens,
+  a pesquisa e as outras páginas continuam com o Gemini. O mesmo `src/ias.js` do aparelho (os endereços oficiais fixos)
+  roda no navegador (`ias-web.js`); só o chat, o modo voz e Chaves podem falar com essas empresas. Uma empresa que não
+  aceita pedidos direto do navegador dá um aviso claro (essa IA fica para o gemini-code instalado).
+
+- **Meu dia, Chaves, Automações e Plugins na versão web (no menu do chat):** as quatro páginas do celular rodam no
+  navegador com o mesmo código do aparelho (o `servicos-web.js` empacota `src/google/meuDia.js`, `servicos.js`,
+  `avisos.js`, `src/tempo.js`, `src/automacoes` e `src/plugins.js` sem mudar uma linha). O Google: crie um ID do
+  cliente do tipo **Aplicativo da Web** (o site mostra os dois endereços que vão nele) e cole em Chaves; só o ID é usado
+  (a chave secreta não é guardada). "Conectar ao Google" pede só leitura (Gmail, Agenda, Tarefas e, se marcar, o Drive),
+  volta para `/dia` conferido por um `state` de uso único, e o acesso (1 hora) sai da barra na hora e fica cifrado no
+  cofre; um 401 apaga o acesso. A previsão do tempo é a mesma das capitais. Os avisos antes dos compromissos viram
+  notificações do navegador enquanto uma página do site estiver aberta (duas abas não avisam duas vezes; atrasados
+  mais de 2 horas não tocam). As automações ficam cifradas no navegador, com o mesmo editor, os modelos, a versão contra
+  conflito e o motor do aparelho; as agendadas rodam no horário com a página Automações aberta; o nó "Agente (IA)"
+  responde sem ferramentas, "Abrir um site" alcança só a previsão do tempo, e adb, antivírus e versículo do dia dizem
+  que são do aparelho. A IA do editor só propõe (o rascunho é conferido; nada é salvo nem agendado por ela). Os plugins
+  mostram o catálogo inteiro com a página de cada um na web ou "só no aparelho". Chaves ganha um "Testar tudo" do
+  navegador (a chave, o Google, o tempo, as notificações e o espaço). Só `/dia`, `/chaves` e `/automacoes` podem falar
+  com o Google e o Open-Meteo (`CSP_SERVICOS`). No aparelho, o Meu dia passou a usar o mesmo `src/google/meuDia.js`.
+
+- **Voz ao vivo (versão web, `/aovivo`, no menu do chat):** uma conversa falada como uma ligação, pela Live API do
+  Gemini. A IA ouve (o microfone vai em pedaços de PCM a 16 kHz), responde falando assim que a voz chega, escreve o
+  que cada um disse, pode ser interrompida falando por cima e, com "Câmera" ou "Tela", vê um quadro por segundo. O
+  WebSocket abre com um token de uso único e curto, pedido com a chave no cabeçalho: a chave nunca vai na URL nem sai
+  do cofre do navegador. Só esta página pode abrir WebSocket e pedir microfone, câmera e tela juntos (CSP e permissões
+  próprias).
+- **Pesquisa na internet com fontes (versão web):** quando o pedido precisa de algo de agora (cotação, notícia,
+  placar, previsão do tempo, preço, "pesquise..."), o chat pesquisa no Google pelo próprio Gemini e mostra embaixo da
+  resposta as fontes (só links https) e o que foi pesquisado. Na chave grátis dos modelos novos o Google não libera a
+  pesquisa: aí a resposta vem sem pesquisar, com um aviso claro de que precisa do faturamento ligado.
+- **Modo medicina e modo cyber** (no celular, no PC e na versão web): a escolha "modo" no topo do chat. Medicina
+  explica doenças, exames, remédios e o corpo humano para leigos e estudantes, sem diagnosticar nem receitar, e os
+  sinais de emergência (dor no peito, falta de ar, AVC...) aparecem na tela antes da resposta, com os telefones, por
+  regras fixas. Cyber é segurança digital defensiva (contas, golpes, celular e PC, revisão de código, CTF) e recusa
+  ajudar a invadir. A triagem saiu de `src/saude.js` para `modos-nucleo.js`, o mesmo arquivo em todo lugar.
+- **Tempo medido:** embaixo de cada resposta do chat (no celular e na versão web) aparece quanto a primeira palavra
+  demorou e quando a resposta ficou pronta ("1ª palavra em 0,8 s · pronta em 3,4 s"), medido pelo relógio do aparelho.
+- **Conexão aberta antes de enviar (versão web):** enquanto a pessoa escreve, a página já abre a conexão com o endereço
+  fixo do Gemini (DNS, TCP e TLS), e o envio não espera esse aperto de mão. Renova no máximo a cada 10 s; nada é enviado.
+- **Abrir rápido com internet fraca (versão web):** o service worker continua pegando a versão nova da rede primeiro,
+  mas, se a rede não responder em 2,5 s e houver uma cópia guardada, a página abre a cópia na hora; a resposta da rede,
+  quando chega, fica guardada para a próxima vez.
+## 0.104.0 — respostas mais rápidas, modo de estudo do 6º ao 9º ano
+
+- **Respostas mais rápidas:** no pensamento `auto`, uma conversa curta e simples ("oi", "valeu", "qual a capital da
+  França?") vai com raciocínio baixo no 1º passo e começa a responder mais cedo; código, contas, explicações, planos e
+  passos de ferramenta continuam com o modelo decidindo. Vale no Gemini 3, no 2.5 e no Hydrogen (que tenta `LOW` e cai
+  na escada de sempre se recusar). Desliga com `gemini-code config set-pensamento-adaptativo off` (`src/economia.js`).
+- **Um pedido a menos:** a conversa simples não passa mais pelo "Melhorar o pedido" (era uma chamada inteira ao Gemini
+  antes da resposta); o "melhorar" espera no máximo 6 s (eram 15) e, passou disso, vai o pedido como foi escrito. A
+  regra da conversa simples é uma só (`conversaSimples` em `melhorar-nucleo.js`), no Node e na versão web, que agora
+  também pensa pouco nessas conversas.
+- **`gemini-code run` e `gemini-code ciencia` em streaming:** a resposta aparece enquanto chega (antes, só no fim).
+- **Contexto:** a poda do histórico (acima de 40 mensagens) deixa um resumo local do meio (pedidos, ferramentas,
+  arquivos, última resposta) em vez de só um aviso; o prompt pede a resposta primeiro e código completo, sem "...".
+- **Minha voz** (`/minha-voz`, `gemini-code minha-voz [estado|falar|apagar]`): a cópia da PRÓPRIA voz pela
+  ElevenLabs, com a chave da pessoa (no cofre, só para api.elevenlabs.io). A pessoa grava na hora a frase de
+  autorização com um código de 4 algarismos sorteado agora; o Gemini transcreve e, sem o "autorizo", "minha voz" e o
+  código, nada vai para a ElevenLabs (uma frase, uma tentativa, 10 minutos). A voz, a frase, a transcrição e a gravação
+  ficam em `~/.gemini-code/voz` (protegida); apagar apaga lá e aqui. Todo MP3 sai com a etiqueta ID3 "voz sintética
+  gerada por IA" (a ElevenLabs não tem marca d'água pela API). Não é ferramenta do agente nem do modo zap. A regra
+  antiga do projeto que proibia clonar voz mudou para esta, com o sim do dono.
+- **Modo VTuber** (`/vtuber`, `gemini-code vtuber [instalar|status|apagar]`): o rastreador do rosto (MediaPipe Tasks
+  Vision 1.5.0 do npm e o modelo Face Landmarker do Google, cada arquivo conferido por hash fixo; nada gravado se um não
+  bate) roda no aparelho, e o boneco desenhado aqui segue a cabeça (virar, inclinar, levantar), cada olho, a boca, o
+  sorriso e o corpo, com espelho, Centralizar e fundo verde. 8 bonecos prontos e o boneco pela descrição, sem IA. A
+  página é a única com `wasm-unsafe-eval` na CSP (os arquivos vêm do próprio gemini-code) e a única que pode pedir a
+  câmera; a câmera só liga com o toque, desliga quando a página sai da tela e nada é gravado ou enviado
+  (`vtuber-nucleo.js`, `src/vtuber/instalar.js`). Na versão web também: `webapp exportar --com-vtuber` (o build da
+  Vercel) baixa o rastreador para `/vtuber/mp/` do site, e só `/vtuber` recebe `wasm-unsafe-eval` e `camera=(self)`.
+- **Quando o Gemini falha:** uma conexão que trava (aberta, sem mandar nada) agora vira um erro claro depois de 180 s
+  sem um byte, antes ou no meio da resposta (era esperar para sempre); muda com `prazoSilencioSegundos`. Sem
+  internet, "fetch failed" virou "sem conexão com o Google... confira a internet". No modo híbrido, o modelo local
+  desligado (llama.cpp recusando a conexão) não é tentado a cada mensagem: um aviso só, e por 5 minutos vai direto à
+  nuvem. Sem chave e sem o modelo local, o erro também diz como pôr a chave grátis do Gemini.
+- **O código da IA, rodado:** o `diagnostico` pede duas funções em JavaScript e roda o que veio num processo Node
+  separado e isolado (o modelo de permissões do Node: sem arquivos, sem outros programas, sem as variáveis do ambiente,
+  3 s de prazo), conferindo 10 casos de teste.
+- **Guia curto no README:** "Comece aqui", com os comandos do dia a dia e o que fazer com os erros mais comuns.
+- **`gemini-code diagnostico`:** o autoteste de verdade, no seu aparelho e com a sua chave. Mede o tempo até o
+  primeiro pedaço da resposta e o total numa conversa simples, numa pergunta de fato e num pedido de código, pelo
+  mesmo caminho do chat (com o "Melhorar o pedido" quando ele entraria); manda ao Gemini uma imagem de uma cor feita
+  na hora e confere se ele diz a cor; tira um quadro de cada câmera cadastrada e liberada; e diz o estado do modo zap
+  (biblioteca, WhatsApp conectado, ligado). `--vezes N` repete e mostra a mediana. Se a primeira pergunta falha, as
+  outras são puladas (não gastam a cota). O relatório fica em `~/.gemini-code/diagnosticos` (.txt e .json, 0600), sem
+  a chave, sem senha e sem o texto das respostas (`src/diagnostico.js`).
+- **Quiz que ensina:** no fim do quiz, "Refazer as que errei" traz só as erradas e as puladas, com as alternativas em
+  outra ordem (para não decorar a posição) e a explicação junto. Do 6º ao 9º ano, os temas da BNCC do ano aparecem no
+  "Quiz do tutor", na matéria da pessoa; tocar num tema escreve o assunto (`refazerErradas`, `temasDoNivel`).
+- **Todas as funções, conferida de ponta a ponta:** na versão web, "Modo voz" abria o chat (lá a esfera é o `/voz`); "Imagem no quadro" não fazia nada (o navegador só abre o seletor de foto com um toque): agora o botão Imagem fica marcado e a página diz onde tocar.
+  Um teste no Chrome do CI toca em cada link da página e confere a aba aberta, o pedido escrito no chat (sem enviar) e
+  que nenhuma página dá erro.
+- **Modo de estudo, Fundamental 2:** níveis `6ano` a `9ano`, cada um com os assuntos da BNCC por matéria
+  (Matemática, Português, Ciências, História, Geografia, Inglês); `gemini-code estudo topicos 7 [matéria]`;
+  `/estudo 7ano`, `/estudo 7º`, `/estudo sétimo`. Para crianças e adolescentes, o tutor não pede nome completo, escola,
+  endereço, telefone, fotos nem senhas, e orienta a falar com um adulto de confiança, Disque 100 e CVV 188.
+- **Criação no chat comum:** pedir um modelo 3D, uma música ou um vídeo na conversa (no PC ou no celular) liga a
+  ferramenta certa (`model3d`, `musica`, `video`) só a partir daquele pedido (`ligarPeloPedido` em `src/tools/index.js`);
+  o pedido comum continua leve. Aliados, perfis, rotinas e subagentes continuam com a lista deles.
+- **Todas as funções** (`/funcoes`, no app e na versão web): categorias (Conversar, Criar, Estudar, Treino e fé,
+  Organizar) que abrem em subcategorias (Criar › Design, Música, Modelo 3D...) e as funções em cartões, com busca. Cada
+  cartão abre a página certa já na aba ou na ferramenta (`/design?aba=caneta`, `/musica?aba=efeitos`) ou o chat com o
+  pedido escrito (`/chat#pedido=...`, nunca enviado sozinho). Na versão web, o que só roda com o gemini-code no
+  aparelho (Meu dia, automações, câmeras, plugins, 3D, música e vídeo pela conversa) aparece sem botão e com o motivo.
+- **Modo zap** (`gemini-code zap`, `src/zap/`): a IA responde o WhatsApp da pessoa pela biblioteca Baileys (não
+  oficial: o WhatsApp pode bloquear o número; instalada só com `zap instalar`, versão fixa, sem scripts, em
+  `~/.gemini-code/zap/lib`). Pareamento por código, sessão em `ZAP_DIR` (protegida e secreta), liga/desliga na hora,
+  todos ou só permitidos, bloqueados, grupos desligados por padrão, pausa de 30 min quando a pessoa responde, aviso
+  "🤖 Resposta automática:" ligado por padrão, limite de 6 por minuto e 2 por contato, histórico do que foi enviado e
+  as ferramentas de criação (imagem, música, 3D) com o arquivo mandado junto. A IA do zap tem prompt próprio e só
+  essas ferramentas: quem escreve é tratado como estranho, e a ferramenta só CRIA (nunca abre uma foto, um áudio ou um
+  arquivo do aparelho, nunca grava fora da pasta do modo zap: `recusaDoZap`). A cópia que a biblioteca devolve das
+  próprias respostas não pausa a conversa (só a mensagem que a pessoa digitou no celular pausa).
+- **Ferramentas:** `edit_file` e `edit_files` aceitam `old_string`/`new_string` (o nome de outras IAs) e dizem quando
+  falta `old_text`.
+
+## 0.103.0 — sistema de câmeras completo (PR #28)
+
+- **Câmeras IP com senha:** a senha fica no cofre (presa ao IP da câmera) e chega à câmera por um relé RTSP local
+  (`src/cameras/rtspAuth.js`) com Digest MD5/SHA-256; o FFmpeg nunca recebe a senha (URL, argumentos, ambiente, logs).
+- **Cadastro guardado** em `~/.gemini-code/cameras` (protegida e secreta), sempre parado ao abrir; várias câmeras com limite de fluxos.
+- **Reconexão de verdade:** vigia de "sem dados", 5 tentativas rápidas e depois tentativas longas enquanto o "sim" valer;
+  estados ligada/reconectando/desconectada/falhou; senha recusada para na hora.
+- **ONVIF:** horário da câmera no token WS-Security, mensagem clara de senha recusada, segredos conferidos.
+- **IA:** análise por intervalo ou só quando há movimento local (miniatura cinza pelo FFmpeg, sem IA), alertas
+  configuráveis, a frase da IA no evento, erros em texto fixo; no modo automático o local que falha passa à nuvem.
+- **Painel `gemini-code cameras`:** cadastrar, procurar na rede, testar com imagem, ligar com confirmação, imagem ao
+  vivo (a cada 2 s), análise agora, alertas e eventos.
+- **Terminal:** `gemini-code camera ip ...`. **Agente:** `camera_ip` com configurar, testar, analisar e remover.
+- **Android (app 0.89.0):** monitoramento em segundo plano com a opção de IA (uma foto por movimento, no máximo uma por
+  minuto, analisada pelo gemini-code no Termux e apagada em até 2 min); foto em pé (JPEG_ORIENTATION), prévia sem
+  distorção ao girar, o "sim" mantido ao girar a tela; só apaga as fotos que tirou a pedido do Termux; até o Android 9
+  a foto do terminal vai pelo Termux:API.
+- Corrigidos: teste do tempo limite da análise (o prazo não segurava o processo) e o teste do manifesto (comentário com "INTERNET").
+
+## 0.102.2 — três reforços de segurança
+
+- **Login web:** o hash da senha agora usa scrypt com salt aleatório por instalação e fica em arquivo privado, sem gravar a senha. Um registro legado SHA-256 compatível é migrado após a primeira autenticação correta; limite de tentativas e interface permanecem iguais.
+- **HTTPS:** `vercel.json` envia `Strict-Transport-Security: max-age=31536000; includeSubDomains` sem substituir os demais cabeçalhos.
+- **Imagens:** `src/imagens.js` confere a assinatura dos bytes (PNG, JPEG, WebP ou GIF) além da extensão; conteúdo incompatível é recusado com mensagem simples. Limite de tamanho e processamento de imagem existente permanecem.
+- Testes adicionais cobrem senha correta/incorreta, hash scrypt, migração SHA-256, HSTS sem duplicação e arquivo disfarçado de imagem.
+
+## 0.102.1 — registro local de segurança
+
+- O site registra autenticações recusadas, a primeira autenticação aceita da sessão, acessos barrados pelas proteções e bloqueios por excesso de tentativas.
+- Cada evento guarda somente data/hora, tipo fixo e contagem. O arquivo fica na pasta privada do Gemini Code, tem rotação limitada e é protegido contra leitura/escrita pelas ferramentas do agente.
+- Comandos: `gemini-code security events` (ou `gemini-code seguranca eventos`) para consultar; `gemini-code security clear-events` (ou `gemini-code seguranca apagar-eventos`) para apagar.
+- **`ws` permanece em `dependencies`:** o Cowork o carrega dinamicamente em runtime, tanto no cliente quanto no servidor. Removê-lo quebraria essa função.
+- Testes de regressão cobrem os eventos, os avisos, a rotação, a ausência de segredos e o carregamento real/dinâmico de `ws`.
 
 ## 0.102.0 — áudios e vídeos no chat da versão web (Vercel)
 

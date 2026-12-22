@@ -13,9 +13,10 @@
   const W = window.GeminiWeb;
   const Seg = window.GeminiSeguranca;
   const Mel = window.GeminiMelhorar;
+  const AV = window.GeminiAoVivo; // v0.105.0: a voz ao vivo (o token de uso único)
   const GE = window.GeminiErros; // v0.84.0: o modo contínuo (trocaDeModelo, pausaDoModelo, modelosDeReserva, avisoDaTroca)
   const I = window.GeminiImagem; // v0.96.0: o núcleo da foto (o mesmo do celular): a tabela dos Nano Banana e o pedido
-  const R = window.GeminiResposta; // v0.103.0: o que cada pedido precisa (quanto pensar, se vale melhorar antes) e o tamanho da resposta
+  const R = window.GeminiResposta; // v0.107.0: o que cada pedido precisa (quanto pensar, se vale melhorar antes) e o tamanho da resposta
   const AT = window.GeminiAteTerminar; // v0.99.0: as marcas do modo até terminar saem do que aparece (como no agente)
 
   const dormir = (ms, sinal) => new Promise((ok) => {
@@ -115,7 +116,7 @@
       siteUltra: x.siteUltra === true,
       melhorar: x.melhorar !== false,
       continuo: x.continuo !== false,
-      tamanho: R.tamanhoValido(x.tamanho), // v0.103.0: curta, na medida ou completa
+      tamanho: R.tamanhoValido(x.tamanho), // v0.107.0: curta, na medida ou completa
     };
   }
   let ajustes = { ...AJUSTES_PADRAO };
@@ -183,7 +184,7 @@
   async function esquecerModelos() { escolha = null; await dados.apagar('modelos'); }
 
   /**
-   * v0.103.0: a pessoa começou a escrever ou a falar: o que a primeira mensagem esperaria fica pronto agora. A lista de
+   * v0.107.0: a pessoa começou a escrever ou a falar: o que a primeira mensagem esperaria fica pronto agora. A lista de
    * modelos é lida se venceu (vale por um dia), e um HEAD vazio, sem chave e sem nada da conversa, vai ao endereço da
    * resposta: ele abre a conexão e traz a licença (CORS) que o navegador pede antes do pedido de verdade e guarda por
    * uma hora. O Google responde 404 a ele, e é o esperado.
@@ -220,12 +221,12 @@
   // ---------------------------------------------------------------------------
   // Um pedido ao Gemini (streaming), e o gerar: repete o erro passageiro e continua a resposta cortada
   // ---------------------------------------------------------------------------
-  // v0.103.0: os pedidos (POST) vão sem cache: 'no-store'. O navegador nunca guarda a resposta de um POST, e com ele
-  // ligado ignorava também a licença (CORS) que já tinha, pedindo outra ao Google antes de cada mensagem.
-  // v0.103.0: os modelos que recusaram o nível de pensamento (o pedido vai de novo sem ele, e os seguintes já vão sem)
+  // os pedidos (POST) vão sem cache: 'no-store'. O navegador nunca guarda a resposta de um POST, e com ele ligado ignorava
+  // também a licença (CORS) que já tinha, pedindo outra ao Google antes de cada mensagem.
+  // Os modelos que recusaram o nível de pensamento (o pedido vai de novo sem ele, e os seguintes já vão sem):
   const semPensar = new Set();
-  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso }, aoTexto) {
-    const corpo = W.montarPedido({ historico: contents, sistema, ultra, nivel, semPensar: semPensar.has(modelo), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos });
+  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, pesquisa = false, aoFontes = null }, aoTexto) {
+    const corpo = W.montarPedido({ historico: contents, sistema, ultra, nivel, semPensar: semPensar.has(modelo), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos, pesquisa });
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
@@ -240,7 +241,7 @@
       const c = await res.json().catch(() => ({}));
       if (res.status === 400 && corpo.generationConfig && corpo.generationConfig.thinkingConfig && /thinking/i.test(String((c && c.error && c.error.message) || ''))) {
         semPensar.add(modelo);
-        return transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso }, aoTexto);
+        return transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, pesquisa, aoFontes }, aoTexto);
       }
       throw Object.assign(new Error('http'), { classe: W.classificarErro({ status: res.status, corpo: c, retryAfter: res.headers.get('retry-after') }) });
     }
@@ -255,6 +256,7 @@
       for (const ev of eventos) {
         const p = W.partesDoEvento(ev);
         if (p.texto) aoTexto(p.texto);
+        if (aoFontes && p.fontes) aoFontes(p.fontes, p.consultas); // v0.105.0: a pesquisa
         if (p.chamadas.length) chamadas.push(...p.chamadas);
         if (p.fim) fim = p.fim;
         if (p.bloqueio) bloqueio = p.bloqueio;
@@ -298,19 +300,34 @@
    * as fotos da conversa que vão como imagem (as outras vão só pelo nome). v0.102.0: `audios` (o mesmo): os áudios que
    * vão como som; `videos` (Map id -> { quadros, som }): os vídeos que vão em quadros e som; e `aoRecusarAudio()`,
    * quando o Google recusa (400) um pedido com som em Opus: devolve { audios, videos } com o som em WAV (que está na
-   * lista do Google), e o pedido vai de novo, uma vez. v0.103.0: `nivel` ('simples', 'normal' ou 'dificil', de
+   * lista do Google), e o pedido vai de novo, uma vez. v0.107.0: `nivel` ('simples', 'normal' ou 'dificil', de
    * resposta-nucleo.js): quanto a IA pensa antes de escrever; `aoUso(modelo, { entrada, cache, saida, pensou })`, a cada
    * pedido que terminou.
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '', aoUso = null }) {
-    let escolhida;
-    try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
-    let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '', aoUso = null, pesquisa = false, aoFontes = null }) {
     // as marcas do fim (encerrar e, v0.99.0, as do modo até terminar) saem do que aparece, em qualquer modo, como no agente
     const marcas = AT ? AT.criarFiltro() : Seg.criarFiltroDeMarca();
     const filtro = filtrar ? Seg.criarFiltro() : null;
     const mostrar = (t) => { const v = filtro ? filtro.empurrar(t) : t; if (v) aoVisivel(v); };
     const soltar = () => { mostrar(marcas.fim()); if (filtro) { const v = filtro.fim(); if (v) aoVisivel(v); } };
+    // v0.105.0: outra IA escolhida no chat (Claude, GPT...; web-servicos.js) responde só texto (sem a pesquisa do Google,
+    // que é do Gemini): com foto, imagem ou JSON, vai o Gemini
+    const OI = window.GeminiWebServicos;
+    if (OI && !imagem && !esquema && ![fotos, audios, videos].some((m) => valoresDe(m).length)) {
+      let outra = null;
+      try { outra = await OI.outraIa(); } catch (e) { if (e && e.trancado) return { texto: parcial, erro: e.message, trancado: true }; }
+      if (outra) {
+        const livreOutra = ocupar();
+        try {
+          const r = await OI.gerarComOutraIa({ outra, base: parcial ? W.pedidoParaContinuar(base, parcial) : base, sistema, sinal, aoTexto: (p) => mostrar(marcas.empurrar(p)) });
+          soltar();
+          return { ...r, texto: parcial + (r.texto || '') };
+        } finally { livreOutra(); }
+      }
+    }
+    let escolhida;
+    try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
+    let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
     let texto = parcial;
     let aviso = '';
     let tentativas = 0;
@@ -332,7 +349,7 @@
         if (esquema) texto = ''; // o JSON recomeça inteiro (um pedaço de JSON não continua)
         const antes = texto.length;
         try {
-          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso }, (p) => {
+          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, pesquisa, aoFontes }, (p) => {
             texto += p;
             mostrar(marcas.empurrar(p));
           });
@@ -358,6 +375,9 @@
           if (sinal && sinal.aborted) { soltar(); return { texto, modelo, parado: true }; }
           if (e && (e.semChave || e.trancado)) { soltar(); return { texto, modelo, erro: e.message, semChave: Boolean(e.semChave), trancado: Boolean(e.trancado) }; }
           const c = (e && e.classe) || { repetir: false, mensagem: String((e && e.message) || e) };
+          // v0.105.0: o Google recusou o pedido COM a pesquisa (a chave grátis do Gemini 3 não tem a pesquisa): volta já,
+          // sem trocar de modelo, e quem chamou pede de novo sem ela
+          if (pesquisa && e && e.message === 'http' && !texto) { soltar(); return { texto, modelo, erro: c.mensagem, pesquisaRecusada: true }; }
           if (texto.length > antes) tentativas = 0; // andou: as tentativas recomeçam
           // v0.102.0: o Google recusou o pedido que levava som em Opus (a lista de formatos dele fala em "OGG Vorbis", não
           // em Opus): o mesmo pedido vai de novo, uma vez, com o som em WAV (que está na lista)
@@ -436,18 +456,18 @@
   // demorou: vai como a pessoa escreveu. O que vai é o original + o melhorado (melhorar-nucleo.js: vale o original).
   // Quem chama decide se melhora (o ajuste, o botão ✨ do chat); aqui só se vale a pena (melhorar-nucleo.js).
   // ---------------------------------------------------------------------------
-  const PRAZO_MELHORAR_MS = 15000;
+  const PRAZO_MELHORAR_MS = 6000; // v0.104.0: era 15 s (melhorar nunca segura a resposta por muito tempo)
   /**
    * Um pedido curto ao modelo rápido (sem streaming; só se repete, sem demora, quando o modelo não aceita pensar tão
-   * pouco): { texto }, { motivo } ou {} (parou, ou sem a chave).
+   * pouco): { texto }, { motivo } ou {} (parou, ou sem a chave). Trancado: o erro sobe.
    */
-  async function pedidoCurto(montar, sinal) {
+  async function pedidoCurto(montar, sinal, prazoMs = PRAZO_MELHORAR_MS) {
     let escolhida;
-    try { escolhida = await modelos(); } catch { return {}; }
+    try { escolhida = await modelos(); } catch (e) { if (e && e.trancado) throw e; return { semChave: Boolean(e && e.semChave) }; }
     const modelo = ajustes.modeloNormal || escolhida.normal;
-    if (!W.MODELO_OK.test(modelo)) return {};
+    if (!W.MODELO_OK.test(modelo)) return { motivo: 'nenhum modelo do Gemini disponível' };
     const ctrl = new AbortController();
-    const prazo = setTimeout(() => ctrl.abort(), PRAZO_MELHORAR_MS);
+    const prazo = setTimeout(() => ctrl.abort(), prazoMs);
     const parar = () => ctrl.abort();
     if (sinal) sinal.addEventListener('abort', parar, { once: true });
     const livre = ocupar();
@@ -467,7 +487,8 @@
       return { texto: Mel.textoDaResposta(await res.json()) };
     } catch (e) {
       if (sinal && sinal.aborted) return { parado: true };
-      if (e && (e.semChave || e.trancado)) return { semChave: true };
+      if (e && e.trancado) throw e;
+      if (e && e.semChave) return { semChave: true };
       return { motivo: ctrl.signal.aborted ? 'demorou demais' : 'sem conexão com o Gemini' };
     } finally {
       clearTimeout(prazo);
@@ -477,18 +498,97 @@
   }
   async function melhorarPedido(texto, sinal) {
     if (!Mel.precisaMelhorar(texto)) return {};
-    const r = await pedidoCurto((o) => Mel.montarCorpo({ texto, ...o }), sinal);
+    let r;
+    try { r = await pedidoCurto((o) => Mel.montarCorpo({ texto, ...o }), sinal); } catch { return {}; } // trancado: a conversa diz
     if (typeof r.texto !== 'string') return r.semChave ? {} : r;
     const melhorado = Mel.lerMelhorado(r.texto, texto);
     return melhorado ? { melhorado } : {};
   }
-  /** v0.103.0: "Corrigir a escrita": { texto, n, trocas }, { igual: true } ou { motivo } (conferido em lerCorrigido). */
+  /** v0.105.0: "Corrigir a escrita": { texto, n, trocas }, { igual: true } ou { motivo, chave? } (lerCorrigido confere). */
   async function corrigirTexto(texto, sinal) {
     const problema = Mel.problemaParaCorrigir(texto);
     if (problema) return { motivo: problema };
-    const r = await pedidoCurto((o) => Mel.montarCorpoDaCorrecao({ texto, ...o }), sinal);
-    if (typeof r.texto !== 'string') return { motivo: r.motivo || (r.parado ? 'parado' : 'corrigir a escrita precisa da chave do Gemini (menu › Chave e senha)') };
+    const r = await pedidoCurto((o) => Mel.montarCorpoDaCorrecao({ texto, ...o }), sinal, Mel.prazoDaCorrecao(texto));
+    if (r.semChave) return { motivo: 'cole a chave do Gemini primeiro', chave: true };
+    if (typeof r.texto !== 'string') return { motivo: r.motivo || 'parado' };
     return Mel.lerCorrigido(r.texto, texto);
+  }
+
+  /**
+   * v0.105.0: uma pergunta só ao Gemini, sem ferramentas (o nó "Agente (IA)" das automações da versão web e a ajuda da
+   * IA no editor, que pede a resposta em JSON). Devolve { texto } ou { erro }; trancado sobe. A instrução padrão diz que
+   * ninguém está olhando e que a IA não mexe em nada.
+   */
+  async function perguntarUmaVez(pedido, sinal, { sistema = '', emJson = false, anexos = [] } = {}) {
+    let escolhida;
+    try { escolhida = await modelos(); } catch (e) {
+      if (e && e.trancado) throw e;
+      return { erro: e && e.semChave ? 'cole a chave do Gemini primeiro (página Chaves)' : 'sem conexão com o Gemini' };
+    }
+    const modelo = ajustes.modeloNormal || escolhida.normal;
+    if (!W.MODELO_OK.test(modelo)) return { erro: 'nenhum modelo do Gemini disponível' };
+    const seguranca = Seg.configDeSeguranca(ajustes.seguranca);
+    const corpo = {
+      systemInstruction: { parts: [{ text: sistema || `Você responde dentro de uma automação do gemini-code, sem ninguém olhando: responda direto ao pedido, em português do Brasil, sem perguntas de volta. Você não mexe em nada (não há ferramentas). ${Mel.ESCRITA}` }] },
+      // v0.105.0: anexos (o som de um trecho, no editor de vídeo e áudio) vão junto, inteiros, como dados
+      contents: [{ role: 'user', parts: [{ text: String(pedido || '').slice(0, emJson ? 120000 : 8000) }, ...(Array.isArray(anexos) ? anexos : []).slice(0, 4).map((a) => ({ inlineData: { mimeType: a.mimeType, data: a.data } }))] }],
+      ...(emJson ? { generationConfig: { responseMimeType: 'application/json' } } : {}),
+      ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
+    };
+    const ctrl = new AbortController();
+    const prazo = setTimeout(() => ctrl.abort(), anexos && anexos.length ? 240000 : 90000);
+    const parar = () => ctrl.abort();
+    if (sinal) { if (sinal.aborted) ctrl.abort(); else sinal.addEventListener('abort', parar, { once: true }); }
+    try {
+      const res = await cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(modelo)}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(corpo),
+        signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer',
+      }));
+      if (!res.ok) return { erro: res.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${res.status})` };
+      return { texto: Mel.textoDaResposta(await res.json()) || '' };
+    } catch (e) {
+      if (e && e.trancado) throw e;
+      if (sinal && sinal.aborted) return { erro: 'parado' };
+      return { erro: ctrl.signal.aborted ? 'o Gemini demorou demais' : 'sem conexão com o Gemini' };
+    } finally {
+      clearTimeout(prazo);
+      if (sinal) sinal.removeEventListener('abort', parar);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.105.0: a voz ao vivo — um token de uso único e curto para o WebSocket da Live API, pedido com a chave no
+  // cabeçalho (a chave nunca vai para a página nem para a URL), e o modelo ao vivo que a chave tem.
+  // ---------------------------------------------------------------------------
+  async function tokenAoVivo() {
+    if (!AV) throw Object.assign(new Error('a voz ao vivo não abriu nesta página'), { status: 400 });
+    return cofre.usarChave(async (chave) => {
+      const todos = [];
+      let pagina = '';
+      for (let i = 0; i < 5; i++) {
+        const res = await fetch(`${W.API}/models?pageSize=1000${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`, { headers: { 'x-goog-api-key': chave }, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' });
+        const corpo = await res.json().catch(() => ({}));
+        if (!res.ok) throw Object.assign(new Error(W.classificarErro({ status: res.status, corpo }).mensagem), { status: 502 });
+        if (corpo && Array.isArray(corpo.models)) todos.push(...corpo.models);
+        pagina = corpo && typeof corpo.nextPageToken === 'string' && PAGINA_OK.test(corpo.nextPageToken) ? corpo.nextPageToken : '';
+        if (!pagina) break;
+      }
+      const modelo = AV.escolherModeloAoVivo(todos);
+      if (!modelo) throw Object.assign(new Error('a sua chave não tem um modelo de voz ao vivo (Live API)'), { status: 400 });
+      let ultimo = '';
+      for (const versao of AV.VERSOES) {
+        const raiz = W.API.replace(/\/v1beta$/, `/${versao}`);
+        const res = await fetch(`${raiz}/auth_tokens`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(AV.pedidoDeToken()),
+          redirect: 'error', referrerPolicy: 'no-referrer',
+        });
+        const corpo = await res.json().catch(() => ({}));
+        if (res.ok && corpo && typeof corpo.name === 'string' && AV.TOKEN_OK.test(corpo.name)) return { token: corpo.name, modelo, versao };
+        ultimo = res.ok ? 'o Google não mandou o token' : W.classificarErro({ status: res.status, corpo }).mensagem;
+        if (res.status !== 404) break; // só tenta a outra versão da API quando esta não tem o endereço
+      }
+      throw Object.assign(new Error(`não deu para abrir a voz ao vivo: ${ultimo}`), { status: 502 });
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -715,7 +815,7 @@
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
-    gerar, melhorarPedido, corrigirTexto, esquecerPausados, criarImagem, esquentar,
+    gerar, melhorarPedido, corrigirTexto, tokenAoVivo, perguntarUmaVez, esquecerPausados, criarImagem, esquentar,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,
   });
 })();

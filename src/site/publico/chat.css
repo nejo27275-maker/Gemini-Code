@@ -100,6 +100,19 @@ svg { display: block; }
 .conversas-vazio { margin: 4px 8px; font-size: 13px; color: var(--texto-2); }
 .lateral-rodape { border-top: 1px solid var(--borda); padding-top: 6px; display: grid; gap: 0; }
 .lateral-rodape .link-lateral { padding: 6px 10px; }
+/* v0.105.1: funções recolhidas por padrão para manter a lista de conversas à vista */
+.lateral-funcoes { flex: 0 0 auto; }
+.lateral-funcoes-titulo {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px;
+  border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; user-select: none;
+}
+.lateral-funcoes-titulo::-webkit-details-marker { display: none; }
+.lateral-funcoes-titulo::marker { content: ""; }
+.lateral-funcoes-titulo:hover { background: var(--superficie); }
+.lateral-funcoes-titulo svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform 0.18s ease; }
+.lateral-funcoes[open] .lateral-funcoes-titulo svg { transform: rotate(180deg); }
+.lateral-funcoes-links { display: grid; gap: 0; max-height: min(48dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+@media (prefers-reduced-motion: reduce) { .lateral-funcoes-titulo svg { transition: none; } }
 .link-lateral { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; color: inherit; text-decoration: none; font-size: 14px; }
 .link-lateral:hover { background: var(--superficie); }
 .so-celular { display: none; }
@@ -179,7 +192,8 @@ svg { display: block; }
   border: 1px solid transparent; background: transparent; color: var(--texto-2); border-radius: 8px; padding: 3px 8px; font-size: 12px;
 }
 .acao:hover { background: var(--superficie-2); border-color: var(--borda); }
-/* v0.103.0: quanto demorou (aberto, os detalhes numa linha só deles) e o que pedir em seguida com um toque */
+/* v0.105.0: o tempo medido embaixo da resposta (discreto; aberto, os detalhes numa linha só deles) e, v0.107.0, o que
+   pedir em seguida com um toque */
 .tempo { min-width: 0; font-size: 12px; color: var(--texto-2); }
 .tempo[open] { flex: 1 1 100%; }
 .tempo summary { width: fit-content; min-height: 26px; display: flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
@@ -246,6 +260,7 @@ svg { display: block; }
 /* ---- rodapé: a caixa de mensagem ---- */
 .rodape { padding: 8px 16px max(12px, env(safe-area-inset-bottom)); }
 .caixa {
+  position: relative;
   max-width: var(--largura); margin: 0 auto; display: flex; align-items: flex-end; gap: 8px;
   background: var(--superficie); border: 1px solid var(--borda); border-radius: 22px; padding: 6px 6px 6px 16px; box-shadow: var(--sombra);
 }
@@ -342,9 +357,17 @@ svg { display: block; }
 /* no celular estreito, a caixa ganha espaço para o texto (os botões continuam com 36 px) */
 @media (max-width: 360px) { .caixa { gap: 4px; padding-left: 12px; } }
 
-/* ---- v0.103.0: escrever — "Corrigir a escrita", a fila do que vai em seguida e o aviso de tamanho ---- */
-.anexar.corrigir { margin-left: -4px; }
-.anexar.corrigir[aria-busy="true"] { color: var(--acento); animation: corrigindo 1s ease-in-out infinite; }
+/* ---- v0.105.0 e v0.107.0: escrever — "Corrigir a escrita" (a barra logo acima da caixa), o que mudou com o "Desfazer",
+   a fila do que vai em seguida e o contador perto do limite ---- */
+.barra-escrita { max-width: var(--largura); margin: 0 auto 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.botao-escrita {
+  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; min-height: 28px; padding: 3px 12px;
+  border-radius: 999px; background: var(--superficie); border: 1px solid var(--borda); color: var(--texto-2);
+}
+.botao-escrita svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.botao-escrita:hover:not(:disabled) { border-color: var(--acento); color: var(--texto); }
+.botao-escrita:disabled { opacity: 0.6; cursor: default; }
+.botao-escrita[aria-busy="true"] { cursor: progress; color: var(--acento); animation: corrigindo 1s ease-in-out infinite; }
 @keyframes corrigindo { 50% { opacity: 0.35; } }
 .escrita-faixa {
   max-width: var(--largura); margin: 0 auto 8px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
@@ -377,7 +400,7 @@ svg { display: block; }
 }
 .depois:hover { background: var(--superficie-2); }
 .depois svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.conta-letras { max-width: var(--largura); margin: 6px auto 0; padding: 0 8px; font-size: 13px; text-align: right; color: var(--texto-2); }
+.conta-letras { margin-left: auto; font-size: 13px; text-align: right; color: var(--texto-2); font-variant-numeric: tabular-nums; }
 .conta-letras[data-passou="true"] { color: var(--erro-texto); font-weight: 600; }
 
 /* v0.74.0: a conversa encerrada (a IA foi ofendida): o aviso e o botão da conversa nova */
@@ -492,7 +515,7 @@ svg { display: block; }
 .identidade-textos { min-width: 0; }
 .aliado-caixa { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--texto-2); }
 .aliado-caixa[hidden] { display: none; }
-/* v0.100.0: o aliado, a IA e (v0.103.0) o tamanho da resposta lado a lado na segunda linha do topo, partes iguais (o nome
+/* v0.100.0: o aliado, a IA e (v0.107.0) o tamanho da resposta lado a lado na segunda linha do topo, partes iguais (o nome
    longo termina em "…"; no computador, cada um até 320 px) */
 .escolhas-topo { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; min-width: 0; }
 .escolhas-topo[hidden] { display: none; }
@@ -529,7 +552,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
   .botao-ultra span { display: none; } /* v0.73.0: no celular, o raio (roxo quando ligado) cabe; o nome não */
   .aliado-rotulo { display: none; } /* v0.53.0: o espaço vai para o nome do aliado */
   .escolhas-topo { gap: 8px; }
-  .escolhas-topo[data-cheia="true"] .ia-rotulo { display: none; } /* v0.103.0: as três escolhas numa linha */
+  .escolhas-topo[data-cheia="true"] .ia-rotulo { display: none; } /* v0.107.0: as três escolhas numa linha */
   .botao-sec { padding: 8px; }
   .vazio { margin-top: 8vh; }
   .vazio h2 { font-size: 21px; }
@@ -574,7 +597,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
   .caixa .anexar { margin-left: 0; }
   .caixa textarea { flex: 1 1 calc(100% - 96px); padding: 7px 4px 7px 8px; }
 }
-@media (prefers-reduced-motion: reduce) { .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"], .anexar.corrigir[aria-busy="true"] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"], .botao-escrita[aria-busy="true"] { animation: none; } }
 
 /* ---- v0.55.0: o botão para abrir um app (WhatsApp, discador, SMS, e-mail) ---- */
 .cartao-abrir {
@@ -639,3 +662,29 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 .reacao-item { min-width: 44px; min-height: 40px; display: grid; place-items: center; }
 .msg-voce .figurinha { --figurinha: 96px; }
 .balao.so-figurinha { background: transparent; padding: 0; border: 0; box-shadow: none; }
+
+/* v0.105.0: as fontes da pesquisa no Google, embaixo da resposta */
+.fontes { margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie); font-size: 13px; }
+.fontes-titulo { margin: 0 0 4px; font-weight: 600; color: var(--texto-2); }
+.fontes ol { margin: 0; padding-left: 20px; }
+.fontes li { margin: 2px 0; overflow-wrap: anywhere; }
+.fontes-pesquisas { margin: 6px 0 0; color: var(--texto-2); overflow-wrap: anywhere; }
+.fontes a { color: var(--acento); }
+
+
+/* v0.105.0: autocomplete dos slash commands, usando a lista compartilhada com o terminal. */
+.sugestoes-comandos {
+  position: absolute; z-index: 30; left: 0; right: 0; bottom: calc(100% + 8px);
+  max-height: min(320px, 45vh); overflow-y: auto; padding: 6px;
+  border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+.sugestao-comando {
+  display: flex; width: 100%; align-items: baseline; gap: 10px; padding: 8px 10px;
+  border: 0; border-radius: 8px; background: transparent; text-align: left;
+}
+.sugestao-comando:hover, .sugestao-comando[aria-selected="true"] {
+  background: var(--superficie-2); color: var(--acento);
+}
+.sugestao-comando-nome { flex: 0 0 auto; font: 600 13px var(--mono); }
+.sugestao-comando-desc { min-width: 0; overflow: hidden; color: var(--texto-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }

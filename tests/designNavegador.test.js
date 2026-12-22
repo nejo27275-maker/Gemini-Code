@@ -178,7 +178,7 @@ test('criador de design no navegador: desenhar, escrever, trocar a fonte, desfaz
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
-test('criador de design (v0.103.0): o que a pessoa desenha enquanto a página ainda carrega não some', { skip: pular, timeout: 60000 }, async (t) => {
+test('criador de design (v0.107.0): o que a pessoa desenha enquanto a página ainda carrega não some', { skip: pular, timeout: 60000 }, async (t) => {
   const pasta = fs.mkdtempSync(path.join(HOME, 'proj-cedo-'));
   const site = require('../src/site/servidor');
   const s = site.criarServidorSite({ pasta, ligarFerramenta: () => true, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }) });

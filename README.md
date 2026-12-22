@@ -2,17 +2,48 @@
 
 ## Site em produção
 
-Acesse o Gemini Code: [Abrir o site](https://gemini-code-neto-s-projects8.vercel.app) — hospedado na Vercel.
+Acesse o Gemini Code: [Abrir o site](https://gemini-code-omega-liard.vercel.app) — hospedado na Vercel.
 
 Um agente de terminal no espírito do **Claude Code** / **Codex**, só que usando a
 **API do Gemini** do Google — feito para rodar no **Termux** (Android) ou em
 qualquer PC/Linux com Node.js.
 
+## Comece aqui (guia curto)
+
+1. **Instale.** No Termux: `pkg upgrade -y` (sozinho) e depois a linha de [Instalação (Termux)](#instalação-termux). No
+   PC: `npm install && npm link` ([Instalação (PC / Linux / Mac)](#instalação-pc--linux--mac)).
+2. **Ponha a chave do Gemini** (grátis em <https://aistudio.google.com/apikey>): `gemini-code config set-key SUA_CHAVE`.
+3. **Use:**
+
+```bash
+gemini-code site --abrir        # o app no navegador: chat, estudo, design, música, treino... (o menu "Todas as funções")
+gemini-code chat                # o chat no terminal (Ctrl+C para a resposta; Ctrl+D sai)
+gemini-code run "explica este erro: ..."   # uma pergunta só, com a resposta aparecendo aos poucos
+gemini-code estudo              # o modo de estudo (cartões, quiz, foco, tutor do 6º ao 9º ano)
+gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código gerado rodando, câmeras e modo zap
+```
+
+**Quando algo dá errado**, a mensagem diz o que fazer. As mais comuns:
+
+- **"o Google recusou a chave"**: a chave foi copiada pela metade ou apagada. Guarde de novo com `config set-key`.
+- **"a cota ... acabou"**: o plano grátis tem limite por minuto e por dia. O modo contínuo troca de modelo sozinho
+  quando dá; se não der, espere o tempo que a mensagem diz.
+- **"sem conexão com o Google"**: sem internet (ou a rede bloqueia o Google). Confira o Wi-Fi ou os dados e mande de novo.
+- **"o Google ficou ... s sem mandar nada"**: a conexão caiu no meio da resposta (comum no celular). Mande de novo;
+  o prazo muda com `prazoSilencioSegundos` no config (30 a 900, padrão 180).
+- **"O modelo local (llama.cpp) não está ligado"**: só um aviso; as respostas vão pelo Gemini. Para usar o modelo no
+  aparelho: `gemini-code llamacpp start`.
+- **Outra coisa:** `gemini-code testar` (confere internet, chave, modelos e o aparelho) e `gemini-code doctor`.
+
 ## O que tem aqui
 
 - **Criação de modelos 3D** (v0.55.0; refeita na v0.94.0): ferramenta model3d, com peças (inclusive cápsula, caixa arredondada, perfil girado e contorno com espessura), materiais PBR, detalhe até "ultra", normais com quinas certas e exportação GLB 2.0, OBJ/MTL ou STL. Grava também uma prévia em PNG com 4 vistas, que a pessoa vê no chat e a IA confere. Desde a v0.84.0 ela é sob demanda: ligue em Plugins ("Modelos 3D") ou com `gemini-code config ferramentas-extras model3d`. Veja docs/MODELOS_3D.md.
-- **Sem clonagem de voz** (v0.84.0): a ferramenta voice_clone de outro ramo não foi trazida. As regras do projeto não
-  deixam clonar a voz de alguém nem imitar uma pessoa (o risco de golpe é alto); a voz sintética (`audio`, eSpeak) continua.
+- **Minha voz** (v0.104.0; até a v0.103 não havia clonagem de voz): uma cópia da **sua própria** voz pela ElevenLabs,
+  com a sua chave (a clonagem precisa de um plano pago de lá). Você grava na hora, na página "Minha voz", a frase de
+  autorização com um código sorteado; o Gemini confere a gravação e, sem o código, nada é copiado. A voz fica guardada
+  no aparelho, dá para apagar (lá e aqui), cada áudio sai com a etiqueta "voz sintética gerada por IA", e nem a IA nem o
+  modo zap usam essa voz. `gemini-code segredos guardar ELEVENLABS_API_KEY --hosts api.elevenlabs.io`, depois
+  `gemini-code minha-voz`.
 
 - **Áudio e legendas locais** (v0.54.0): gere fala WAV com espeak-ng/espeak e transcreva áudio/vídeo com Whisper.cpp instalado localmente. O agente também pode queimar legendas automáticas durante a edição.
 - **Godot headless** (v0.54.0): valide, importe, execute e teste projetos com `project.godot`, pedindo confirmação antes de rodar scripts.
@@ -86,7 +117,7 @@ qualquer PC/Linux com Node.js.
   o Gemini (com o modo Ultra) e o criador de sites, com a chave de quem usa, que depois de guardada não aparece mais.
   Desde a v0.88.0 é o próprio site do celular (estudo, xadrez, música, treino, design, modo voz, o bichinho); desde
   a v0.101.0, também a Bíblia, as fotos no chat e mudar uma foto com IA; desde a v0.102.0, os áudios e os vídeos no
-  chat; e desde a v0.103.0 abre na hora, da cópia do aparelho. `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
+  chat; e desde a v0.107.0 abre na hora, da cópia do aparelho. `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
 - **Painel local Gemini Cyber**: `npm run cyber:web` (ou `npm run web`) inicia o painel defensivo em `http://127.0.0.1:4177`. Valida Host/Origin no loopback, limita corpos HTTP, registra fontes HTTPS append-only, detecta alterações na trilha SHA-256, permite exportar dossiês JSON e mantém revisão humana; não faz varredura invasiva nem executa ataques. Veja `docs/GEMINI_CYBER.md`.
 - **Gerenciador USB**: `npm run usb:check` verifica os requisitos; `npm run usb:doctor` faz diagnóstico somente leitura; `npm run usb:manager -- status` mostra módulos e permissões; `npm run usb:content -- list` lista conteúdos GGUF opcionais; `npm run usb:device-check` mostra informações do dispositivo sem alterar configurações. Gravação e criação de API exigem permissões separadas e confirmação.
 - **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
@@ -122,22 +153,71 @@ qualquer PC/Linux com Node.js.
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
-## A escrita consertada e a resposta mais rápida — v0.103.0
+## A escrita, a resposta e todos os modelos — v0.107.0
 
 No site do celular, na versão web e no terminal:
 
-- **O que a IA escreve aparece certo:** contas (frações, raízes, potências), listas dentro de listas, tabelas e código, sem
-  os sinais piscando enquanto a resposta chega. "R$ 10,00" continua dinheiro. No terminal também, com cores.
-- **"Corrigir a escrita"** (o botão **A✓** da caixa): acentos, vírgulas e ortografia, mostrando o que mudou e com
-  **Desfazer**. Nunca muda número, link, código nem o sentido.
-- **A caixa do chat:** o corretor do teclado funciona nela, o rascunho volta depois de recarregar, o que você escreve com
-  a IA respondendo vai em seguida, e um texto comprido não é cortado.
-- **Mais rápida:** a pergunta vai direto (antes passava por outra IA), um pedido simples pensa pouco, a conexão abre
-  quando você começa a escrever, e a voz começa na primeira frase pronta.
-- **Com mais informação:** a resposta vem primeiro, depois o porquê, os números, um exemplo e os passos. Escolha o tamanho
-  no topo do chat ou com `gemini-code config set-resposta curta|normal|completa`. Embaixo da resposta, "Mais detalhes",
-  "Dê um exemplo" ou "Resuma", quanto demorou e os tokens.
+- **O que a IA escreve aparece certo:** contas de verdade (frações, raízes, potências), listas dentro de listas, tabelas e
+  código, sem os sinais piscando enquanto a resposta chega. "R$ 10,00" continua dinheiro. No terminal também, com cores.
+- **"Corrigir a escrita"** agora mostra o que mudou, e não aceita uma correção que mude um número, um link, um código ou o
+  sentido.
+- **A caixa do chat:** o rascunho é de cada conversa, e o que você escreve com a IA respondendo vai em seguida.
+- **Mais rápida:** a pergunta vai direto, sem passar antes por outro pedido à IA; a conexão abre quando você começa a
+  escrever; e a voz começa na primeira frase pronta.
+- **Com mais informação:** escolha o tamanho no topo do chat ou com `gemini-code config set-resposta curta|normal|completa`.
+  Embaixo da resposta, "Mais detalhes", "Dê um exemplo" ou "Resuma", quem respondeu e os tokens.
 - Os números antes e depois, e como foram medidos: `CHANGELOG.md`.
+
+## Modo zap, todas as funções, respostas mais rápidas e o estudo do 6º ao 9º ano — v0.104.0
+
+**Prove no seu celular: `gemini-code diagnostico`.** Faz perguntas de verdade ao Gemini com a sua chave e mede o
+tempo até a primeira resposta e o total (conversa simples, pergunta de fato e código), manda uma imagem e confere se
+ele vê a cor, tira um quadro de cada câmera que você cadastrou e diz o estado do modo zap. O relatório fica em
+`~/.gemini-code/diagnosticos`, sem a chave, sem senha e sem o texto das respostas. Gasta um pouco da cota.
+
+**Modo VTuber: um boneco que imita você.** `gemini-code vtuber instalar` baixa uma vez o rastreador do rosto
+(MediaPipe, do npm e do Google, uns 18 MB, cada arquivo conferido por hash) e `gemini-code vtuber` abre a página
+(também em Todas as funções › Criar › VTuber). Toque em "Ligar a câmera": o boneco vira e inclina a cabeça, pisca cada
+olho, abre a boca e sorri junto com você, como um espelho (o botão Espelho troca). São 8 bonecos prontos, ou descreva
+um ("raposa azul de óculos") e ele é montado na hora, sem IA e sem foto de ninguém. Fundo verde para cortar no OBS.
+A câmera só liga com o seu toque, mostra o selo "Câmera ligada", desliga quando a página sai da tela, e a imagem não
+sai do aparelho nem é gravada. Também na versão web: o build da Vercel (`webapp exportar --com-vtuber`) põe o
+rastreador no próprio site, conferido pelo mesmo hash.
+
+**Modo zap: a IA responde o seu WhatsApp por você.**
+
+> ⚠️ **Atenção:** o modo zap usa a biblioteca [Baileys](https://github.com/WhiskeySockets/Baileys), que **não é
+> oficial** do WhatsApp. O WhatsApp pode **bloquear o número** que usa programa não oficial. Use por sua conta e, se
+> der, num número que você pode perder. A biblioteca não vem junto: só entra quando você roda `gemini-code zap instalar`
+> (ele pergunta antes, instala uma versão fixa e sem rodar scripts, em `~/.gemini-code/zap/lib`).
+
+```bash
+gemini-code zap instalar                         # a biblioteca do WhatsApp (pergunta antes)
+gemini-code zap ligar                            # as respostas automáticas (desligue com: zap desligar)
+gemini-code zap conectar --numero 5511912345678  # na 1ª vez mostra o código de pareamento; fica rodando (Ctrl+C para)
+```
+
+No celular: WhatsApp › Aparelhos conectados › Conectar um aparelho › **Conectar com número de telefone**, e digite o
+código. A sessão fica em `~/.gemini-code/zap/sessao` (a IA nem lê nem grava ali). As regras:
+
+- **Quem recebe:** `zap modo todos` (o padrão, menos os bloqueados) ou `zap modo so-permitidos`; `zap permitir NUMERO`,
+  `zap bloquear NUMERO`, `zap tirar NUMERO`. **Grupos** ficam de fora (`zap grupos on` liga) e status nunca.
+- **Você respondeu, a IA para:** quando você mesmo manda mensagem numa conversa, a IA fica quieta ali por 30 minutos
+  (`zap pausa MINUTOS`).
+- **Aviso:** cada resposta começa com "🤖 Resposta automática:" (`zap aviso off` tira; `zap aviso on "texto"` troca).
+- **Limite:** no máximo 6 respostas por minuto e 2 por contato (`zap limite N`), para um robô do outro lado não virar laço.
+- **Histórico:** `zap historico` mostra o que foi enviado; `zap status` mostra tudo; `zap sair` desconecta e apaga a sessão.
+- **Criar pelo WhatsApp:** quem conversa pode pedir uma imagem, uma música ou um modelo 3D, e o arquivo vai junto da
+  resposta (`zap ferramentas off` deixa só texto). Imagem com IA gasta a cota da sua chave e só sai sem confirmação
+  com `gemini-code config set-confirmar-midia off`. Os arquivos ficam em `zap-arquivos/` na pasta onde você conectou.
+- **Segurança:** quem escreve é tratado como estranho. A IA do zap tem um prompt próprio (sem o seu conhecimento
+  pessoal, sem o projeto, sem o cofre), só as ferramentas de criação (nunca arquivos, comandos, navegador ou aparelho),
+  não promete nada em seu nome e avisa quando alguém pede código ou PIX com pressa.
+
+**Todas as funções** (`/funcoes`, no app e na versão web): categorias que abrem em subcategorias (Criar › Design ›
+Caneta), com busca; cada cartão abre a função de verdade. **Respostas mais rápidas:** conversa curta e simples vai com
+raciocínio baixo (`config set-pensamento-adaptativo off` desliga). **Estudo:** níveis do 6º ao 9º ano com os assuntos
+da BNCC (`gemini-code estudo topicos 7`).
 
 ## Áudios e vídeos no chat do navegador — v0.102.0
 
@@ -535,7 +615,7 @@ gemini-code media music "bossa nova calma em lá menor, 30 segundos" [pasta]   #
 ## Melhorar o pedido, tudo criptografado e a conversa encerrada — v0.74.0
 
 - **Melhorar o pedido (automático):** quando você pede para criar algo, o pedido fica mais claro e completo antes de ir
-  para a IA (desde a v0.103.0, as perguntas vão direto). A IA recebe o seu original junto, e ele sempre vale. O botão ✨ no chat do site, `/melhorar on|off` no terminal, os Ajustes na
+  para a IA (desde a v0.107.0, as perguntas vão direto). A IA recebe o seu original junto, e ele sempre vale. O botão ✨ no chat do site, `/melhorar on|off` no terminal, os Ajustes na
   versão web, ou `gemini-code config set-melhorar on|off`.
 - **A conversa encerrada:** se você ofender a IA de propósito, ela pede respeito; se continuar, ela encerra a conversa,
   e só uma conversa nova continua (no terminal, `/nova`).
@@ -551,6 +631,7 @@ gemini-code webapp              # a versão para qualquer navegador (http://127.
 gemini-code webapp exportar ./gemini-web   # a pasta pronta para publicar de graça
 gemini-code chaves              # a página Chaves do site: a chave do Gemini e o app do Google
 gemini-code testar --notificar  # testa de verdade: internet, chave, modelo, Google, tempo, notificação...
+gemini-code diagnostico         # mede de verdade: 1ª resposta e total, imagem, câmeras e modo zap (relatório sem a chave)
 ```
 
 - **As chaves só de escrita:** na versão web e na página Chaves, depois de guardada, a chave não aparece mais, nem para

@@ -25,15 +25,44 @@ const declarations = [
   {
     name: 'camera',
     description:
-      'Tira uma foto com a câmera do celular (Termux:API) ou a webcam do PC e responde a pergunta sobre ela (ex.: "o ' +
-      'que tem na geladeira?", "leia o rótulo"). O usuário confirma toda vez. A foto só fica salva com guardar=true.',
+      'Tira uma foto com a câmera nativa Camera2 do APK Gemini Code no Termux (se instalado; caso contrário usa Termux:API) ou webcam do PC. modo="perguntar" responde uma pergunta sobre a imagem; modo="detectar" usa visão multimodal Gemini para detectar e contar categorias genéricas de pessoas, veículos, animais e objetos, com confiança e caixas delimitadoras normalizadas. A detecção é estimativa, não identifica indivíduos, não lê placas e não faz rastreamento. O usuário confirma toda captura. A foto só fica salva com guardar=true.',
     parameters: {
       type: 'object',
       properties: {
-        pergunta: { type: 'string', description: 'O que olhar na foto' },
+        modo: { type: 'string', enum: ['perguntar', 'detectar'], description: 'perguntar responde em texto; detectar retorna categorias, contagens, confiança e caixas delimitadoras' },
+        pergunta: { type: 'string', description: 'Pergunta sobre a foto quando modo=perguntar' },
         camera: { type: 'integer', description: '0 = traseira (padrão), 1 = frontal' },
         guardar: { type: 'boolean', description: 'true para manter a foto na pasta atual' },
       },
+    },
+  },
+  {
+    name: 'camera_ip',
+    description: 'Gerencia as câmeras IP da rede local (RTSP/ONVIF), o mesmo cadastro do painel "gemini-code cameras": descobrir dispositivos ONVIF, consultar perfis (caminhos de vídeo), cadastrar e configurar câmera (IP, porta, caminho, análise e alertas), testar a conexão, ligar/parar a captura com análise pela IA multimodal (por intervalo ou só quando há movimento), listar o estado (ligada, reconectando, desconectada, último erro, última análise), pedir uma análise agora, consultar e apagar eventos, remover. Credenciais SÓ pelos NOMES de segredos do cofre (usuario_cofre e senha_cofre, de câmera: CAMERA_... ou restritos ao IP dela); os valores nunca chegam ao modelo, nem à URL, nem aos argumentos do FFmpeg (um relé local autentica com Digest). Ligar, remover e apagar histórico pedem confirmação explícita da pessoa e não rodam em rotina.',
+    parameters: {
+      type: 'object',
+      properties: {
+        acao: { type: 'string', enum: ['descobrir','perfis','cadastrar','configurar','testar','iniciar','parar','listar','analisar','eventos','remover','apagar_historico'] },
+        id: { type: 'string', description: 'ID local da câmera, por exemplo portao' },
+        nome: { type: 'string', description: 'Nome para mostrar, por exemplo Portão' },
+        url: { type: 'string', description: 'URL RTSP da câmera na rede local, SEM usuário/senha (ou use host, porta e caminho)' },
+        host: { type: 'string', description: 'IP privado da câmera, por exemplo 192.168.1.50' },
+        porta: { type: 'integer', description: 'Porta RTSP (padrão 554)' },
+        caminho: { type: 'string', description: 'Caminho RTSP do vídeo, por exemplo /stream1' },
+        endpoint: { type: 'string', description: 'Endpoint XAddr retornado pela descoberta ONVIF' },
+        usuario_cofre: { type: 'string', description: 'Nome do segredo do cofre com o usuário da câmera' },
+        senha_cofre: { type: 'string', description: 'Nome do segredo do cofre com a senha da câmera' },
+        modo: { type: 'string', enum: ['intervalo','movimento','so-movimento','desligada'], description: 'Quando a IA analisa: a cada intervalo, quando há movimento, nunca (só movimento local) ou nada (só imagem)' },
+        intervalo_seg: { type: 'integer', description: 'Intervalo mínimo entre análises da IA, 0 a 3600 s' },
+        modelo: { type: 'string', enum: ['auto','local','nuvem'], description: 'Modelo multimodal: automático, local (llama.cpp com projetor) ou nuvem' },
+        alertas: { type: 'array', items: { type: 'string', enum: ['movimento','pessoa','veiculo','animal','objeto','cruzamento','zona','falha'] }, description: 'Categorias que geram notificação' },
+        limite: { type: 'integer', description: 'Quantos eventos mais recentes listar (padrão 50)' },
+        retencao_dias: { type: 'integer', description: 'Retenção do histórico entre 1 e 90 dias (padrão 7)' },
+        max_streams: { type: 'integer', description: 'Máximo de fluxos simultâneos, entre 1 e 8 (padrão 2)' },
+        zonas: { type: 'array', description: 'Zonas opcionais para contagem por polígono; cada item tem id e poligono com pontos x/y normalizados de 0 a 1000', items: { type: 'object', properties: { id: { type: 'string' }, poligono: { type: 'array', items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'] } } }, required: ['id','poligono'] } },
+        linhas: { type: 'array', description: 'Linhas para contar cruzamentos; cada item tem id e extremos a/b com x/y normalizados de 0 a 1000', items: { type: 'object', properties: { id: { type: 'string' }, a: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'] }, b: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'] } }, required: ['id','a','b'] } },
+      },
+      required: ['acao'],
     },
   },
   {
@@ -142,13 +171,17 @@ const sim = (r) => ['s', 'y', 'sim'].includes(String(r || '').trim().toLowerCase
 async function executeCamera(a) {
   const { paraExibir } = require('../ui/textoSeguro');
   const qual = Number(a.camera) === 1 ? 'frontal' : 'traseira';
+  const modo = a.modo === 'detectar' ? 'detectar' : 'perguntar';
   const pergunta = typeof a.pergunta === 'string' && a.pergunta.trim() ? a.pergunta.trim().slice(0, 1000) : 'O que aparece nesta foto?';
-  const resp = await deps.ask(`\n[gemini-code] O agente quer tirar uma foto com a câmera ${qual}${a.guardar ? ' e guardar' : ''}` +
-    ` para responder: "${paraExibir(pergunta)}". Permitir? (s/n) `);
+  const objetivo = modo === 'detectar' ? 'detectar e contar objetos visíveis, sem identificar pessoas' : `responder: "${paraExibir(pergunta)}"`;
+  const resp = await deps.ask(`\n[gemini-code] O agente quer tirar uma foto com a câmera ${qual}${a.guardar ? ' e guardar' : ''} para ${objetivo}. Permitir? (s/n) `);
   if (!sim(resp)) return 'O usuário não autorizou usar a câmera.';
-  const r = await deps.camera().analisar(pergunta, { camera: Number(a.camera) === 1 ? 1 : 0, manterFoto: a.guardar === true });
+  const r = modo === 'detectar'
+    ? await deps.camera().detectar({ camera: Number(a.camera) === 1 ? 1 : 0, manterFoto: a.guardar === true })
+    : await deps.camera().analisar(pergunta, { camera: Number(a.camera) === 1 ? 1 : 0, manterFoto: a.guardar === true });
   if (r.arquivo) require('../midiaGerada').registrar(r.arquivo);
-  return `${r.arquivo ? `[foto guardada em ${path.relative(process.cwd(), r.arquivo) || r.arquivo}]\n` : ''}${r.resposta}`;
+  const saida = modo === 'detectar' ? JSON.stringify({ resumo: r.resumo, contagens: r.contagens, deteccoes: r.deteccoes, aviso: r.aviso }) : r.resposta;
+  return `${r.arquivo ? `[foto guardada em ${path.relative(process.cwd(), r.arquivo) || r.arquivo}]\n` : ''}${saida}`;
 }
 
 async function executeVideo(a) {
@@ -304,10 +337,105 @@ async function executeVideo(a) {
 }
 
 
+async function executeCameraIp(a) {
+  const { paraExibir } = require('../ui/textoSeguro');
+  const sistema = require('../cameras/agent').obterSistema({
+    ...(Number.isInteger(a.max_streams) ? { maxStreams: Math.max(1, Math.min(8, a.max_streams)) } : {}),
+    ...(Number.isInteger(a.retencao_dias) ? { retencaoDias: Math.max(1, Math.min(90, a.retencao_dias)) } : {}),
+  });
+  const acao = typeof a.acao === 'string' ? a.acao : '';
+  const id = typeof a.id === 'string' ? a.id : '';
+  const interativo = () => !require('../ui/prompt').perguntasSuspensas();
+  const dados = () => {
+    const d = {};
+    for (const [de, para] of [['nome', 'nome'], ['url', 'url'], ['host', 'host'], ['porta', 'porta'], ['caminho', 'caminho'], ['usuario_cofre', 'usuarioSecret'], ['senha_cofre', 'senhaSecret'], ['endpoint', 'onvifEndpoint']]) if (a[de] !== undefined) d[para] = a[de];
+    if (Array.isArray(a.zonas)) d.zonas = a.zonas;
+    if (Array.isArray(a.linhas)) d.linhas = a.linhas;
+    const analise = {};
+    if (typeof a.modo === 'string') analise.modo = a.modo;
+    if (Number.isInteger(a.intervalo_seg)) analise.intervaloSeg = a.intervalo_seg;
+    if (typeof a.modelo === 'string') analise.modelo = a.modelo;
+    if (Object.keys(analise).length) d.analise = analise;
+    if (Array.isArray(a.alertas)) d.alertas = { categorias: a.alertas.filter((c) => typeof c === 'string') };
+    return d;
+  };
+  const semQuadro = (st) => JSON.stringify(st);
+  if (acao === 'descobrir') {
+    const encontrados = await sistema.descobrirONVIF();
+    return encontrados.length ? 'Câmeras ONVIF encontradas na rede local:\n' + JSON.stringify(encontrados) : 'Nenhuma câmera ONVIF respondeu na rede local. Você ainda pode cadastrar pelo IP e caminho RTSP.';
+  }
+  if (acao === 'perfis') {
+    if (typeof a.endpoint !== 'string') return 'Informe o endpoint obtido em descobrir.';
+    if ((a.usuario_cofre && !a.senha_cofre) || (!a.usuario_cofre && a.senha_cofre)) return 'Informe os nomes dos dois segredos ONVIF guardados no cofre.';
+    const opcoes = id ? { cameraId: id } : a.usuario_cofre ? { usuarioSecret: a.usuario_cofre, senhaSecret: a.senha_cofre } : {};
+    return JSON.stringify(await sistema.consultarPerfisONVIF(a.endpoint, opcoes));
+  }
+  if (acao === 'cadastrar') {
+    if (!id) return 'Informe o id da câmera.';
+    const d = { id, ...dados() };
+    if (d.usuarioSecret) {
+      if (!interativo()) return 'Erro: cadastrar câmera com segredos do cofre exige confirmação interativa.';
+      if (!sim(await deps.ask(`\n[gemini-code] Cadastrar a câmera "${paraExibir(id)}" usando os segredos ${paraExibir(String(d.usuarioSecret))} e ${paraExibir(String(d.senhaSecret))} do cofre para entrar nela? (s/n) `))) return 'Cadastro não feito.';
+    }
+    const r = sistema.cadastrar(d, { padraoAnalise: 'painel' });
+    return 'Câmera cadastrada (parada; ligar pede confirmação): ' + semQuadro(r);
+  }
+  if (acao === 'configurar') {
+    if (!id) return 'Informe o id da câmera.';
+    const d = dados();
+    if (d.usuarioSecret || d.host || d.url) {
+      if (!interativo()) return 'Erro: trocar endereço ou segredos de uma câmera exige confirmação interativa.';
+      if (!sim(await deps.ask(`\n[gemini-code] Trocar o endereço ou os segredos da câmera "${paraExibir(id)}"? (s/n) `))) return 'Configuração não alterada.';
+    }
+    return 'Configuração aplicada: ' + semQuadro(await sistema.atualizar(id, d));
+  }
+  if (acao === 'testar') {
+    if (!id) return 'Informe o id da câmera.';
+    const r = await sistema.testar(id);
+    return r.ok ? `Conexão OK: imagem recebida em ${r.ms} ms (autenticação: ${r.autenticacao || 'nenhuma'}). A imagem não foi enviada ao modelo.` : `Falhou: ${r.erro}`;
+  }
+  if (acao === 'iniciar') {
+    if (!id) return 'Informe o id da câmera.';
+    if (!interativo()) return 'Erro: iniciar uma câmera IP exige confirmação interativa e não pode rodar numa rotina.';
+    const st = sistema.status(id);
+    if (!st) return 'Câmera não cadastrada.';
+    const vaiIa = ['movimento', 'intervalo'].includes(st.analise.modo);
+    const ok = await deps.ask(`\n[gemini-code] Ligar a câmera IP "${paraExibir(st.nome)}" (${st.host})? ${vaiIa ? 'Imagens vão ao modelo de IA para análise (usa rede, energia e cota da API).' : 'Nenhuma imagem vai para a IA.'} Confirmar? (s/n) `);
+    if (!sim(ok)) return 'Captura não iniciada.';
+    return 'Captura iniciada: ' + semQuadro(await sistema.iniciar(id, { consentimento: true }));
+  }
+  if (acao === 'parar') {
+    if (!id) return 'Informe o id da câmera.';
+    await sistema.parar(id);
+    return 'Captura parada para ' + paraExibir(id) + '.';
+  }
+  if (acao === 'listar') return JSON.stringify(sistema.listar());
+  if (acao === 'analisar') {
+    if (!id) return 'Informe o id da câmera.';
+    return 'Análise: ' + JSON.stringify(await sistema.analisarAgora(id));
+  }
+  if (acao === 'eventos') return JSON.stringify(sistema.eventos({ ...(id ? { cameraId: id } : {}), limite: Number.isInteger(a.limite) ? Math.max(1, Math.min(500, a.limite)) : 50 }));
+  if (acao === 'remover') {
+    if (!id) return 'Informe o id da câmera.';
+    if (!interativo()) return 'Erro: remover uma câmera exige confirmação interativa.';
+    if (!sim(await deps.ask(`\n[gemini-code] Remover a câmera "${paraExibir(id)}" do cadastro? (s/n) `))) return 'Câmera mantida.';
+    const r = await sistema.remover(id);
+    return `Câmera ${paraExibir(r.removida)} removida.${r.segredos.length ? ' Os segredos continuam no cofre.' : ''}`;
+  }
+  if (acao === 'apagar_historico') {
+    if (!interativo()) return 'Erro: apagar o histórico exige confirmação interativa.';
+    if (!sim(await deps.ask('\n[gemini-code] Apagar todo o histórico local de eventos de câmera? (s/n) '))) return 'Histórico preservado.';
+    sistema.apagarHistorico();
+    return 'Histórico de eventos apagado.';
+  }
+  return 'Ação de câmera IP desconhecida.';
+}
+
 async function execute(name, args = {}) {
   const a = args && typeof args === 'object' ? args : {};
   try {
     if (name === 'camera') return await executeCamera(a);
+    if (name === 'camera_ip') return await executeCameraIp(a);
     if (name === 'video') return await executeVideo(a);
     if (name === 'audio') {
       const r = await require('../audio').gerarFala({ texto: a.texto, saida: a.saida, voz: a.voz || 'pt-br', velocidade: a.velocidade });

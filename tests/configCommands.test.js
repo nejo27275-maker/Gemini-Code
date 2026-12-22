@@ -49,7 +49,7 @@ test('subcomando que não é daqui devolve null', () => {
   assert.strictEqual(aplicar('show', [], () => {}), null);
 });
 
-test('v0.103.0: o tamanho da resposta — só os nomes conhecidos (curta, normal ou "medida", completa ou "longa")', () => {
+test('v0.107.0: o tamanho da resposta — só os nomes conhecidos (curta, normal ou "medida", completa ou "longa")', () => {
   const f = fake();
   assert.match(aplicar('set-resposta', ['curta'], f.save), /curta\. Só o essencial/);
   assert.match(aplicar('set-resposta', ['Medida'], f.save), /na medida/);

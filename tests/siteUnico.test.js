@@ -137,7 +137,8 @@ test('o comando "site" de verdade: um link só, os aliados do usuário na págin
   filho.stderr.on('data', (d) => { saida += d; });
   const fim = Date.now() + 30000;
   const link = () => /http:\/\/127\.0\.0\.1:(\d+)\/chat#t=([A-Za-z0-9_-]+)/.exec(saida);
-  while (!link() && Date.now() < fim) await dormir(100);
+  // o link sai numa linha e o resto da explicação nas seguintes (podem chegar em pedaços separados): espera as duas
+  while (!(link() && /Direto na esfera:/.test(saida)) && Date.now() < fim) await dormir(100);
   const m = link();
   assert.ok(m, `o site subiu: ${saida}`);
   assert.match(saida, /Site do Gemini Code/);
@@ -738,7 +739,7 @@ test('navegador real: o botão aparece no chat e na esfera com o endereço certo
   assert.deepEqual(await pagina(botoesDaPagina), esperado);
 });
 
-test('v0.103.0: o servidor avalia o que o pedido precisa (nível e voz) pelo que a pessoa escreveu; o tamanho da resposta é uma lista fixa e aparece no histórico', async () => {
+test('v0.107.0: o servidor avalia o que o pedido precisa (nível e voz) pelo que a pessoa escreveu; o tamanho da resposta é uma lista fixa e aparece no histórico', async () => {
   const vistos = [];
   let tamanho = 'normal';
   const { porta } = await subir({

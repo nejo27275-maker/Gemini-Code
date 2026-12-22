@@ -447,7 +447,7 @@
     desligarMicrofone();
   }
 
-  // a voz, o texto para a fala e os pedaços: os mesmos do chat (comum.js, v0.53.0). v0.103.0: a resposta é dita enquanto
+  // a voz, o texto para a fala e os pedaços: os mesmos do chat (comum.js, v0.53.0). v0.107.0: a resposta é dita enquanto
   // chega, frase a frase (`fala`): a voz começa na primeira frase pronta, sem esperar a resposta inteira
   const { paraFala } = G;
   let fala = null;
@@ -481,7 +481,7 @@
   // ---------------------------------------------------------------------------
   // Conversa com o agente (o servidor manda os eventos linha a linha: G.eventos)
   // ---------------------------------------------------------------------------
-  // v0.49.0: listas, código e negrito formatados (o Markdown monta tudo como texto). v0.103.0: enquanto a resposta chega
+  // v0.49.0: listas, código e negrito formatados (o Markdown monta tudo como texto). v0.107.0: enquanto a resposta chega
   // (`chegando`), só o fim dela é desenhado de novo, no ritmo da tela
   let desenhista = null;
   let quadroDaResposta = 0;
@@ -761,7 +761,7 @@
   $('btn-mic').addEventListener('click', () => {
     if (ocupado) { parar(); return; }
     if (estadoAtual === 'ouvindo' || estadoAtual === 'falando') { pararDeOuvir(); pararFala(true); continuo = false; marcar('btn-continuo', false); estado('ocioso'); return; }
-    G.esquentar(); // v0.103.0: a conexão com a IA abre enquanto a pessoa fala
+    G.esquentar(); // v0.107.0: a conexão com a IA abre enquanto a pessoa fala
     ouvir();
   });
   $('form').addEventListener('submit', (ev) => {

@@ -25,7 +25,12 @@ function lerImagem(caminho) {
   if (!st.isFile()) throw new Error(`Não é um arquivo: ${caminho}`);
   if (st.size === 0) throw new Error(`Imagem vazia: ${caminho}`);
   if (st.size > MAX_BYTES) throw new Error(`Imagem grande demais (${st.size} bytes; máximo ${MAX_BYTES}). Reduza antes de enviar.`);
-  return { inlineData: { mimeType, data: fs.readFileSync(caminho).toString('base64') }, nome: path.basename(caminho) };
+  const bytes = fs.readFileSync(caminho);
+  const assinatura = require('./png').lerImagem(bytes);
+  if (!assinatura || assinatura.mime !== mimeType) {
+    throw new Error('O conteúdo do arquivo não corresponde a uma imagem válida do formato informado.');
+  }
+  return { inlineData: { mimeType, data: bytes.toString('base64') }, nome: path.basename(caminho) };
 }
 
 /** Partes da mensagem do usuário: imagens primeiro, depois o texto. */

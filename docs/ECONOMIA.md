@@ -20,11 +20,11 @@ O gemini-code faz o mesmo trabalho, no esforço máximo, gastando menos. Onde va
   - o modelo continua vendo tudo, porque o resultado anterior segue no histórico;
   - se o arquivo mudou, o resultado é outro e vai inteiro;
   - quando o histórico é resumido para caber, a memória das leituras é esquecida e a leitura vai inteira de novo.
-- **Uma pergunta é um pedido só (v0.103.0):** o "Melhorar o pedido" era um pedido a mais em toda mensagem; agora só
+- **Uma pergunta é um pedido só (v0.107.0):** o "Melhorar o pedido" era um pedido a mais em toda mensagem; agora só
   entra quando você pede para criar algo.
 - **Ferramentas sob demanda:** saúde, câmera, redes, celular, video game, proteção, design e as outras só entram
   quando um aliado ou a página precisa delas.
-- **Medir:** embaixo de cada resposta do chat, o tempo e os tokens (v0.103.0); o `/custo` do terminal mostra os tokens de pensamento (cobrados como saída) e os que vieram do cache.
+- **Medir:** embaixo de cada resposta do chat, o tempo e os tokens (v0.107.0); o `/custo` do terminal mostra os tokens de pensamento (cobrados como saída) e os que vieram do cache.
 
 ## O pensamento (você escolhe)
 
@@ -35,7 +35,7 @@ gemini-code config set-pensamento baixo       # pouco pensamento em tudo: o mais
 gemini-code config set-pensamento alto        # muito pensamento em tudo: o mais caro
 ```
 
-- **O "auto" (v0.103.0):** o gemini-code olha o pedido no aparelho, sem gastar nada:
+- **O "auto" (v0.107.0):** o gemini-code olha o pedido no aparelho, sem gastar nada:
   - um pedido simples ("oi", "qual é a capital da Austrália?") pensa pouco, então responde logo e custa menos;
   - conta, código, análise, saúde, lei e dinheiro ficam com o modelo, que pensa o que precisar;
   - na dúvida, o pedido conta como mais difícil do que é;

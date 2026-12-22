@@ -1,4 +1,4 @@
-// src/ui/respostaTerminal.js (v0.103.0) — a resposta da IA desenhada no terminal, como na página: negrito, títulos, listas,
+// src/ui/respostaTerminal.js (v0.107.0) — a resposta da IA desenhada no terminal, como na página: negrito, títulos, listas,
 // tabelas, citações, código e as contas em texto corrido (x², √2, 1/3), no lugar dos sinais crus (**, ##, |---|, $\frac{...}$).
 //  - lê com o mesmo núcleo das páginas (src/site/publico/markdown-nucleo.js) e só acrescenta: o terminal não apaga o que já
 //    escreveu, então o que ainda pode mudar (uma conta, uma tabela, a última palavra) espera um instante;

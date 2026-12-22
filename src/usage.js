@@ -61,7 +61,7 @@ function economiaDaEntrada() {
   return est.prompt && est.economizado > 0 ? est.economizado / est.prompt : 0;
 }
 
-/** v0.103.0: o que foi gasto desde um `estado()` de antes (o detalhe embaixo de cada resposta no site), ou null. */
+/** v0.107.0: o que foi gasto desde um `estado()` de antes (o detalhe embaixo de cada resposta no site), ou null. */
 function desde(antes) {
   const chamadas = (e, m) => (Object.prototype.hasOwnProperty.call(e.porModelo, m) ? e.porModelo[m].chamadas : 0);
   const modelos = Object.keys(est.porModelo).filter((m) => chamadas(est, m) > chamadas(antes, m));
