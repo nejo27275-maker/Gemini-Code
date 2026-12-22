@@ -1414,7 +1414,7 @@ function swDeTeste(rede) {
     skipWaiting: async () => { feitos.pulou++; },
     clients: { claim: async () => { feitos.tomou++; } },
   };
-  vm.runInContext(ARQUIVOS_WEB['sw.js'], vm.createContext({ self, caches, fetch: rede, Response, URL, Promise }), { filename: 'sw.js' });
+  vm.runInContext(ARQUIVOS_WEB['sw.js'], vm.createContext({ self, caches, fetch: rede, Response, URL, Promise, setTimeout, clearTimeout }), { filename: 'sw.js' });
   const evento = async (tipo, extra = {}) => {
     let espera = null;
     let resposta = null;
@@ -1503,4 +1503,34 @@ test('o service worker da versão web: guarda as páginas e os arquivos do site 
   const semCopia = await pedido('/musica');
   assert.equal(semCopia.status, 503);
   assert.match(await semCopia.text(), /^Sem internet, e esta página ainda não ficou guardada neste aparelho/);
+});
+
+test('v0.104.0: rede lenta abre a cópia guardada na hora, e a resposta que chega depois fica guardada', async () => {
+  const CACHE = `gemini-code-web-${require('../package.json').version}`;
+  let demora = 0;
+  let versao = 'nova';
+  const rede = async (req) => {
+    const u = typeof req === 'string' ? req : req.url;
+    const caminho = u.replace('https://gemini.example', '');
+    if (demora) await new Promise((ok) => setTimeout(ok, demora));
+    return respostaDaRede(`<p>${caminho} ${versao}</p>`);
+  };
+  const { caixas, pedido } = swDeTeste(rede);
+  caixas.set(CACHE, new Map([['/chat', respostaDaRede('<p>/chat guardada</p>')]]));
+  // rede rápida: a resposta nova vale (rede primeiro, como antes)
+  assert.equal(await (await pedido('/chat')).text(), '<p>/chat nova</p>');
+  await new Promise((ok) => setTimeout(ok, 5));
+  // rede lenta (mais que o prazo): a cópia guardada abre, e a nova, quando chega, fica para a próxima vez
+  demora = 3200;
+  versao = 'lenta';
+  const inicio = Date.now();
+  const lenta = await pedido('/chat');
+  assert.equal(await lenta.text(), '<p>/chat nova</p>', 'a cópia guardada (a última que a rede entregou)');
+  await new Promise((ok) => setTimeout(ok, 20));
+  assert.equal(await caixas.get(CACHE).get('/chat').clone().text(), '<p>/chat lenta</p>', 'a resposta lenta ficou guardada');
+  assert.ok(Date.now() - inicio >= 3000, 'o service worker esperou a resposta lenta para guardá-la');
+  // sem cópia guardada, a rede lenta ainda vale: nada de 503 por demora
+  const semCopia = await pedido('/estudo');
+  assert.equal(semCopia.status, 200);
+  assert.equal(await semCopia.text(), '<p>/estudo lenta</p>');
 });

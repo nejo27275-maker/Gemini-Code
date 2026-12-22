@@ -937,6 +937,45 @@
   });
   const seloDoFim = (fim) => SELOS[fim] || '';
 
+  /** v0.104.0: na versão web a própria página fala com o Gemini. Enquanto a pessoa escreve, ela já abre a conexão (DNS,
+   * TCP e TLS) com o endereço fixo do Gemini, para o envio não esperar por isso. Renova no máximo a cada 10 s (o
+   * navegador fecha uma conexão parada); nada é enviado. No modo site quem fala com o Gemini é o servidor: não faz nada. */
+  const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
+  const RENOVAR_PRECONEXAO_MS = 10000;
+  let ultimaPreconexao = -Infinity;
+  function preconectarGemini(agora = Date.now(), doc = typeof document === 'undefined' ? null : document) {
+    if (!WEB || !doc || !doc.head || agora - ultimaPreconexao < RENOVAR_PRECONEXAO_MS) return false;
+    ultimaPreconexao = agora;
+    const velho = doc.head.querySelector('link[data-preconexao]');
+    if (velho) velho.remove();
+    const l = doc.createElement('link');
+    l.rel = 'preconnect';
+    l.href = GEMINI_HOST;
+    l.crossOrigin = 'anonymous'; // o fetch da página vai sem cookies: a conexão aberta é a mesma que ele usa
+    l.setAttribute('data-preconexao', '');
+    doc.head.append(l);
+    return true;
+  }
+
+  /** v0.104.0: segundos para ler ("0,8 s", "12 s", "1 min 5 s"). '' para um número que não é um tempo. */
+  function segundosParaLer(ms) {
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
+    if (ms < 10000) return `${(Math.round(ms / 100) / 10).toFixed(1).replace('.', ',')} s`;
+    const s = Math.round(ms / 1000);
+    if (s < 60) return `${s} s`;
+    const min = Math.floor(s / 60);
+    return s % 60 ? `${min} min ${s % 60} s` : `${min} min`;
+  }
+  /** v0.104.0: o tempo medido de uma resposta, embaixo dela: quanto a primeira palavra demorou e quando ficou pronta
+   * (marcas de performance.now() da página; o relógio é o do aparelho, nada vai para o servidor). '' quando não dá. */
+  function tempoDaResposta({ inicio, primeira, fim } = {}) {
+    const num = (x) => typeof x === 'number' && Number.isFinite(x);
+    if (!num(inicio) || !num(fim) || fim < inicio) return '';
+    const total = segundosParaLer(fim - inicio);
+    if (!num(primeira) || primeira < inicio || primeira > fim) return `Pronta em ${total}`;
+    return `1ª palavra em ${segundosParaLer(primeira - inicio)} · pronta em ${total}`;
+  }
+
   // ---------------------------------------------------------------------------
   // v0.53.0: falar em voz alta (a síntese do próprio navegador), para o chat e para a página de voz
   // ---------------------------------------------------------------------------
@@ -1264,7 +1303,7 @@
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
-    MAX_ENVIO, cartaoChave, seloDoFim, figurinha, porFigurinhas, textoComFigurinhas,
+    MAX_ENVIO, cartaoChave, seloDoFim, segundosParaLer, tempoDaResposta, preconectarGemini, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,

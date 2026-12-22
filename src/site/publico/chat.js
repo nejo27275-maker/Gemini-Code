@@ -267,13 +267,15 @@
         rolar();
       },
       /** Fim: o texto final (quando nada chegou aos pedaços), uma nota (parada), um erro ou o selo do modo até terminar. */
-      fim({ final = '', nota = '', erro = '', selo = '' } = {}) {
+      fim({ final = '', nota = '', erro = '', selo = '', tempo = '' } = {}) {
         if (!texto && final) texto = final;
         if (andamento && texto) { andamento.remove(); andamento = null; }
         digitando.hidden = true;
         seguindo.hidden = true;
         desenhar();
         if (selo) corpo.insertBefore(criar('p', selo.startsWith('✓') ? 'selo selo-ok' : 'selo', selo), acoes);
+        // v0.104.0: o tempo medido (a 1ª palavra e o total), só numa resposta que chegou inteira
+        if (tempo && texto) corpo.insertBefore(criar('p', 'tempo-msg', tempo), acoes);
         if (nota) corpo.insertBefore(criar('p', 'nota-msg', nota), acoes);
         if (erro) corpo.insertBefore(criar('p', 'erro-msg', erro), acoes);
         acoes.hidden = !texto;
@@ -612,11 +614,15 @@
     // v0.90.0: o que o veredito deixa para avaliar de novo, e a ideia como ela foi (com $NOME no lugar de uma chave)
     let paraDeNovo = null;
     let ideiaDoConselho = pedidoAoConselho ? textoNaTela : '';
+    // v0.104.0: o tempo medido da resposta (o pedido saiu, a primeira palavra chegou)
+    let inicio = null;
+    let primeira = null;
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
         : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}) };
+      inicio = performance.now();
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
@@ -624,8 +630,10 @@
         throw new Error(e.erro || `HTTP ${res.status}`);
       }
       for await (const ev of G.eventos(res)) {
-        if (ev.tipo === 'parcial') segmento().parcial(ev.texto);
-        else if (ev.tipo === 'estado') {
+        if (ev.tipo === 'parcial') {
+          if (primeira === null && typeof ev.texto === 'string' && ev.texto.trim()) primeira = performance.now();
+          segmento().parcial(ev.texto);
+        } else if (ev.tipo === 'estado') {
           // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
           // xadrez analisando, o modelo trocado no modo contínuo)
           if (!parando) anunciar(typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
@@ -712,7 +720,8 @@
     fecharPerguntas(interrompida ? 'Parado: contou como "não".' : 'A conversa terminou: contou como "não".');
     const nota = interrompida ? 'Você parou a resposta.' : '';
     const m = atual || ((final && !interrompida) || nota || erro ? balaoDoTurno() : null);
-    if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo });
+    const tempo = final && !interrompida && !erro && inicio !== null ? G.tempoDaResposta({ inicio, primeira, fim: performance.now() }) : '';
+    if (m) m.fim({ final: interrompida ? '' : final, nota, erro, selo: interrompida ? '' : selo, tempo });
     if (m && responderFalando && final && !interrompida && !erro) m.falar(final);
     // v0.90.0: um veredito novo tira o botão do anterior (a nota de antes passa a ser a deste) e ganha o seu
     if (pedidoAoConselho && final && !interrompida && !erro) {
@@ -1766,6 +1775,8 @@
     elTexto.style.height = `${Math.min(elTexto.scrollHeight, 200)}px`;
   }
   elTexto.addEventListener('input', ajustarAltura);
+  // v0.104.0: na versão web, a conexão com o Gemini abre enquanto a pessoa escreve (o envio não espera o aperto de mão)
+  if (WEB) elTexto.addEventListener('input', () => G.preconectarGemini());
   elTexto.enterKeyHint = ponteiroFino ? 'send' : 'enter';
   elTexto.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ev.keyCode === 229 || !ponteiroFino) return;

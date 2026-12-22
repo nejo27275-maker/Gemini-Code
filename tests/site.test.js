@@ -671,3 +671,44 @@ test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML
     assert.deepEqual(usados.filter((id) => !ids.includes(id)), [], `${script}: ids que não existem em ${pagina}`);
   }
 });
+
+test('v0.104.0: o tempo medido da resposta (1ª palavra e total) e a pré-conexão só na versão web', () => {
+  const G = carregarComum();
+  assert.equal(G.segundosParaLer(840), '0,8 s');
+  assert.equal(G.segundosParaLer(0), '0,0 s');
+  assert.equal(G.segundosParaLer(9949), '9,9 s');
+  assert.equal(G.segundosParaLer(12400), '12 s');
+  assert.equal(G.segundosParaLer(65000), '1 min 5 s');
+  assert.equal(G.segundosParaLer(120000), '2 min');
+  for (const ruim of [-1, NaN, Infinity, '5', null, undefined, {}]) assert.equal(G.segundosParaLer(ruim), '', String(ruim));
+  assert.equal(G.tempoDaResposta({ inicio: 1000, primeira: 1800, fim: 4400 }), '1ª palavra em 0,8 s · pronta em 3,4 s');
+  assert.equal(G.tempoDaResposta({ inicio: 1000, primeira: null, fim: 4400 }), 'Pronta em 3,4 s', 'sem pedaços (a resposta veio inteira)');
+  assert.equal(G.tempoDaResposta({ inicio: 1000, primeira: 5000, fim: 4400 }), 'Pronta em 3,4 s', 'uma marca fora da ordem não vale');
+  for (const ruim of [{}, { inicio: 5, fim: 1 }, { inicio: 'a', fim: 2 }, { inicio: 1, fim: NaN }, undefined]) assert.equal(G.tempoDaResposta(ruim), '');
+  // no modo site quem fala com o Gemini é o servidor: a página não abre conexão nenhuma
+  const head = { querySelector: () => null, append: () => { throw new Error('não devia'); } };
+  assert.equal(G.preconectarGemini(1e9, { head, createElement: () => ({ setAttribute() {} }) }), false);
+});
+
+test('v0.104.0: na versão web, a página abre a conexão com o Gemini enquanto a pessoa escreve (no máximo a cada 10 s)', () => {
+  const vm = require('vm');
+  const ctx = { window: { GeminiWebApi: { pedir: () => {} } }, URL, TextDecoder, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8'), ctx);
+  const G = ctx.window.GeminiSite;
+  const links = [];
+  const head = {
+    querySelector: (sel) => (sel === 'link[data-preconexao]' ? links.find((l) => !l.removido) || null : null),
+    append: (l) => links.push(l),
+  };
+  const doc = { head, createElement: (tag) => ({ tag, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, remove() { this.removido = true; } }) };
+  assert.equal(G.preconectarGemini(100000, doc), true);
+  assert.equal(links.length, 1);
+  assert.equal(links[0].tag, 'link');
+  assert.equal(links[0].rel, 'preconnect');
+  assert.equal(links[0].href, 'https://generativelanguage.googleapis.com', 'só o endereço fixo do Gemini');
+  assert.equal(links[0].crossOrigin, 'anonymous');
+  assert.equal(G.preconectarGemini(105000, doc), false, 'cada letra não abre outra conexão');
+  assert.equal(G.preconectarGemini(111000, doc), true, 'renova depois de 10 s');
+  assert.equal(links.length, 2);
+  assert.ok(links[0].removido && !links[1].removido, 'a antiga sai');
+});

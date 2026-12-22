@@ -238,6 +238,10 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.deepEqual(ps[0].corpo.safetySettings, Seg.configDeSeguranca('padrao'));
   assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(Seg.REGRAS), 'as regras de conduta vão junto');
   assert.equal(ps[0].corpo.generationConfig, undefined, 'no normal, o modelo decide quanto pensa');
+  // v0.104.0: o tempo medido embaixo da resposta, e a conexão com o Gemini aberta enquanto a pessoa escrevia
+  assert.match(await js(nav, '[...document.querySelectorAll(".msg-agente .tempo-msg")].at(-1).textContent'), /^1ª palavra em \d+,\d s · pronta em \d+,\d s$/);
+  await js(nav, "document.getElementById('texto').dispatchEvent(new Event('input', { bubbles: true }))");
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("link[rel=preconnect][data-preconexao]")].map((l) => [l.href, l.crossOrigin])'), [['https://generativelanguage.googleapis.com/', 'anonymous']]);
   // a conversa ficou guardada na lista do lado
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   // v0.99.0: as figurinhas do Tuim — a instrução vai junto e a marca vira desenho (um id inventado fica escrito)

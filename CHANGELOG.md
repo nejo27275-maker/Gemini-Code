@@ -1,3 +1,13 @@
+## 0.104.0 — respostas que chegam mais cedo e o tempo medido na tela
+
+- **Tempo medido:** embaixo de cada resposta do chat (no celular e na versão web) aparece quanto a primeira palavra
+  demorou e quando a resposta ficou pronta ("1ª palavra em 0,8 s · pronta em 3,4 s"), medido pelo relógio do aparelho.
+- **Conexão aberta antes de enviar (versão web):** enquanto a pessoa escreve, a página já abre a conexão com o endereço
+  fixo do Gemini (DNS, TCP e TLS), e o envio não espera esse aperto de mão. Renova no máximo a cada 10 s; nada é enviado.
+- **Abrir rápido com internet fraca (versão web):** o service worker continua pegando a versão nova da rede primeiro,
+  mas, se a rede não responder em 2,5 s e houver uma cópia guardada, a página abre a cópia na hora; a resposta da rede,
+  quando chega, fica guardada para a próxima vez.
+
 ## 0.103.0 — sistema de câmeras completo (PR #28)
 
 - **Câmeras IP com senha:** a senha fica no cofre (presa ao IP da câmera) e chega à câmera por um relé RTSP local
