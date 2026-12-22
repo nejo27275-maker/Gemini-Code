@@ -606,3 +606,10 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 /* v0.104.0: as contas (LaTeX) da IA, em texto legível: um pouco de destaque, sem quebrar no meio */
 .md-conta { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, Georgia, serif; font-style: italic; white-space: nowrap; }
 .md-conta-bloco { display: block; margin: 8px 0; text-align: center; white-space: normal; overflow-wrap: anywhere; font-size: 1.08em; }
+/* v0.104.0: as fontes da pesquisa no Google, embaixo da resposta */
+.fontes { margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie); font-size: 13px; }
+.fontes-titulo { margin: 0 0 4px; font-weight: 600; color: var(--texto-2); }
+.fontes ol { margin: 0; padding-left: 20px; }
+.fontes li { margin: 2px 0; overflow-wrap: anywhere; }
+.fontes-pesquisas { margin: 6px 0 0; color: var(--texto-2); overflow-wrap: anywhere; }
+.fontes a { color: var(--acento); }

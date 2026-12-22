@@ -12,6 +12,10 @@
   do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
   números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
+- **Pesquisa na internet com fontes (versão web):** quando o pedido precisa de algo de agora (cotação, notícia,
+  placar, previsão do tempo, preço, "pesquise..."), o chat pesquisa no Google pelo próprio Gemini e mostra embaixo da
+  resposta as fontes (só links https) e o que foi pesquisado. Na chave grátis dos modelos novos o Google não libera a
+  pesquisa: aí a resposta vem sem pesquisar, com um aviso claro de que precisa do faturamento ligado.
 - **Modo medicina e modo cyber** (no celular, no PC e na versão web): a escolha "modo" no topo do chat. Medicina
   explica doenças, exames, remédios e o corpo humano para leigos e estudantes, sem diagnosticar nem receitar, e os
   sinais de emergência (dor no peito, falta de ar, AVC...) aparecem na tela antes da resposta, com os telefones, por

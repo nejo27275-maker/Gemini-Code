@@ -113,7 +113,7 @@ window.fetch = async (url, init = {}) => {
     // um pedaço é um texto ou, v0.96.0, { partes } (uma chamada de ferramenta, como o Gemini manda: inteira, num pedaço)
     if (i < r.sse.length) { const x = r.sse[i++]; c.enqueue(ev({ candidates: [{ content: { parts: typeof x === 'string' ? [{ text: x }] : x.partes } }] })); return; }
     if (r.cortar) { c.error(new TypeError('network error')); return; }
-    c.enqueue(ev({ candidates: [{ content: { parts: [] }, finishReason: r.fim || 'STOP' }] })); c.close();
+    c.enqueue(ev({ candidates: [{ content: { parts: [] }, finishReason: r.fim || 'STOP', ...(r.ground ? { groundingMetadata: r.ground } : {}) }] })); c.close();
   } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
 };
 window.__falas = []; if (window.speechSynthesis) { speechSynthesis.speak = (u) => { __falas.push(u.text); }; speechSynthesis.cancel = () => {}; }
@@ -274,6 +274,26 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   const doModo = (await streams(nav, antesDoModo)).at(-1);
   assert.ok(doModo.corpo.systemInstruction.parts[0].text.endsWith(Modos.instrucao('medicina')), 'a instrução do modo vai no fim do sistema');
   await setModo('');
+  // v0.104.0: a pesquisa no Google com fontes — liga sozinha num pedido de agora; sem ela na chave (429), responde sem
+  // pesquisar e avisa; com ela, as fontes aparecem embaixo da resposta (só https)
+  const GROUND = { webSearchQueries: ['cotação do dólar hoje'], groundingChunks: [
+    { web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', title: 'bcb.gov.br' } },
+    { web: { uri: 'javascript:alert(1)', title: 'ruim' } }] };
+  let antesDaPesquisa = (await pedidos(nav)).length;
+  await fila(nav, { status: 429, corpo: { error: { code: 429, message: 'Quota exceeded for metric: generativelanguage.googleapis.com/search_grounding_request, limit: 0' } } }, { sse: ['Não consigo ver a cotação de agora.'] });
+  await enviar(nav, 'qual a cotação do dólar hoje?');
+  let daPesquisa = await streams(nav, antesDaPesquisa);
+  assert.deepEqual(daPesquisa.map((p) => JSON.stringify(p.corpo.tools || null)), [JSON.stringify([{ googleSearch: {} }]), 'null'], 'a pesquisa foi, e o segundo pedido vai sem ela (e sem o criar_imagem)');
+  assert.ok((await alertas(nav)).some((a) => /pesquisa no Google não funcionou com a sua chave/.test(a)));
+  assert.equal((await respostas(nav)).at(-1), 'Não consigo ver a cotação de agora.');
+  antesDaPesquisa = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['O dólar está em R$ 5,10.'], ground: GROUND });
+  await enviar(nav, 'e a cotação do euro hoje?');
+  daPesquisa = await streams(nav, antesDaPesquisa);
+  assert.deepEqual(daPesquisa[0].corpo.tools, [{ googleSearch: {} }]);
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll(".msg-agente")].at(-1).querySelectorAll(".fontes ol a").length'), 1, 'só a fonte https');
+  assert.deepEqual(await js(nav, '(() => { const a = [...document.querySelectorAll(".msg-agente")].at(-1).querySelector(".fontes ol a"); return [a.href, a.textContent, a.rel]; })()'), ['https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', 'bcb.gov.br', 'noopener noreferrer']);
+  assert.equal(await js(nav, '[...document.querySelectorAll(".msg-agente")].at(-1).querySelector(".fontes-pesquisas a").href'), 'https://www.google.com/search?q=cota%C3%A7%C3%A3o%20do%20d%C3%B3lar%20hoje');
   // a conversa ficou guardada na lista do lado
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   // v0.99.0: as figurinhas do Tuim — a instrução vai junto e a marca vira desenho (um id inventado fica escrito)

@@ -202,8 +202,8 @@
   // ---------------------------------------------------------------------------
   // Um pedido ao Gemini (streaming), e o gerar: repete o erro passageiro e continua a resposta cortada
   // ---------------------------------------------------------------------------
-  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos }, aoTexto) {
-    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos });
+  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, pesquisa = false, aoFontes = null }, aoTexto) {
+    const corpo = W.montarPedido({ historico: contents, sistema, ultra, modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos, pesquisa });
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
@@ -228,6 +228,7 @@
       for (const ev of eventos) {
         const p = W.partesDoEvento(ev);
         if (p.texto) aoTexto(p.texto);
+        if (aoFontes && p.fontes) aoFontes(p.fontes, p.consultas); // v0.104.0: a pesquisa
         if (p.chamadas.length) chamadas.push(...p.chamadas);
         if (p.fim) fim = p.fim;
         if (p.bloqueio) bloqueio = p.bloqueio;
@@ -271,7 +272,7 @@
    * quando o Google recusa (400) um pedido com som em Opus: devolve { audios, videos } com o som em WAV (que está na
    * lista do Google), e o pedido vai de novo, uma vez.
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null }) {
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, pesquisa = false, aoFontes = null }) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
     let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
@@ -301,7 +302,7 @@
         if (esquema) texto = ''; // o JSON recomeça inteiro (um pedaço de JSON não continua)
         const antes = texto.length;
         try {
-          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos }, (p) => {
+          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, pesquisa, aoFontes }, (p) => {
             texto += p;
             mostrar(marcas.empurrar(p));
           });
@@ -327,6 +328,9 @@
           if (sinal && sinal.aborted) { soltar(); return { texto, modelo, parado: true }; }
           if (e && (e.semChave || e.trancado)) { soltar(); return { texto, modelo, erro: e.message, semChave: Boolean(e.semChave), trancado: Boolean(e.trancado) }; }
           const c = (e && e.classe) || { repetir: false, mensagem: String((e && e.message) || e) };
+          // v0.104.0: o Google recusou o pedido COM a pesquisa (a chave grátis do Gemini 3 não tem a pesquisa): volta já,
+          // sem trocar de modelo, e quem chamou pede de novo sem ela
+          if (pesquisa && e && e.message === 'http' && !texto) { soltar(); return { texto, modelo, erro: c.mensagem, pesquisaRecusada: true }; }
           if (texto.length > antes) tentativas = 0; // andou: as tentativas recomeçam
           // v0.102.0: o Google recusou o pedido que levava som em Opus (a lista de formatos dele fala em "OGG Vorbis", não
           // em Opus): o mesmo pedido vai de novo, uma vez, com o som em WAV (que está na lista)

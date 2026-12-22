@@ -2104,7 +2104,16 @@
           // v0.101.0: a página da Bíblia (só com o capítulo dela) tem a ferramenta biblia; as outras, nenhuma
           const sozinha = !design && !xadrez && !treino && !musica && !estudo && !bichinho;
           const daBiblia = biblia && sozinha ? ferramentaDaBiblia() : null;
-          const ferramentas = daBiblia ? [daBiblia] : I && sozinha && !biblia ? [FERRAMENTA_IMAGEM] : null;
+          // v0.104.0: a pesquisa no Google com fontes, no chat (sem outra página): quando o pedido precisa de algo de agora
+          // (ou pede "pesquise"). Ela vai sozinha, sem o criar_imagem (o Google não junta os dois numa chave comum)
+          let pesquisar = sozinha && !biblia && !ateTerminar && Boolean(escrito) && (corpo.pesquisa === true || W.precisaPesquisar(escrito));
+          const ferramentas = daBiblia ? [daBiblia] : I && sozinha && !biblia && !pesquisar ? [FERRAMENTA_IMAGEM] : null;
+          let fontesDoTurno = [];
+          let consultasDoTurno = [];
+          const aoFontes = (fontes, consultas) => {
+            fontesDoTurno = W.juntarFontes(fontesDoTurno, fontes);
+            for (const q of consultas) if (consultasDoTurno.length < 6 && !consultasDoTurno.includes(q)) consultasDoTurno.push(q);
+          };
           const oferecida = (nome) => Boolean(ferramentas) && ferramentas.some((f) => f.name === nome);
           // v0.99.0: pela página do bichinho, o jeito do companheiro (sem ferramentas, como as outras páginas)
           const extra = [estudo && `${estudo.instrucao}\n\n${NOTA_ESTUDO}`, bichinho && bichinho.instrucao].filter(Boolean).join('\n\n');
@@ -2146,7 +2155,15 @@
               base: turno, sistema, ultra, filtrar: aj.filtro && !design, sinal: ctrl.signal, aoVisivel, aoEstado, fotos: fotosNoPedido, audios: audiosNoPedido, videos: videosNoPedido, aoRecusarAudio,
               ...(design ? { esquema: ESQUEMA_DESIGN, ...(design.previa ? { imagem: { mimeType: 'image/png', data: design.previa } } : {}) } : {}),
               ...(comFerramentas ? { ferramentas } : {}),
+              ...(pesquisar ? { pesquisa: true, aoFontes } : {}),
             });
+            // v0.104.0: a chave não tem a pesquisa no Google (a grátis do Gemini 3 não tem): responde sem ela, avisando
+            if (pesquisar && r.pesquisaRecusada && !r.texto && !r.parado) {
+              pesquisar = false;
+              enviar({ tipo: 'alerta', texto: 'A pesquisa no Google não funcionou com a sua chave (na chave grátis dos modelos novos ela não vem; precisa do faturamento ligado no Google AI Studio). Respondi sem pesquisar, com o que eu já sei.' });
+              enviar({ tipo: 'estado', estado: 'pensando' });
+              continue;
+            }
             if (!comFerramentas || !r.chamadas || !r.chamadas.length || r.erro || r.parado) {
               // uma resposta final: fora do modo até terminar (ou com erro, ou parada), termina aqui
               if (!ateTerminar || r.erro || r.parado) break;
@@ -2276,6 +2293,8 @@
               naTela = resposta.replace(BLOCO_DE_CARTOES, '').replace(/\n{3,}/g, '\n\n').trim() || 'Fiz os cartões: estão logo abaixo.';
             }
           }
+          // v0.104.0: as fontes da pesquisa (antes do fim, para ficarem embaixo da resposta)
+          if (fontesDoTurno.length || consultasDoTurno.length) enviar({ tipo: 'fontes', fontes: fontesDoTurno, consultas: consultasDoTurno });
           // como no site: a resposta inteira no fim; ou o erro (o que já tinha vindo ficou na tela e na conversa)
           if (r.erro) {
             enviar({ tipo: 'erro', texto: `Erro: ${frase(r.erro)}`, ...(r.chaveRuim ? { chave: true } : {}), ...(r.pendente && guardada ? { continuar: true } : {}) });

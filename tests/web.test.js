@@ -1534,3 +1534,44 @@ test('v0.104.0: rede lenta abre a cópia guardada na hora, e a resposta que cheg
   assert.equal(semCopia.status, 200);
   assert.equal(await semCopia.text(), '<p>/estudo lenta</p>');
 });
+
+test('v0.104.0: a pesquisa no Google com fontes — quando liga, o pedido, as fontes conferidas e sem repetir', () => {
+  for (const t of ['qual a cotação do dólar hoje?', 'quem ganhou o jogo do Flamengo ontem? pesquise', 'últimas notícias sobre o Pix', 'previsão do tempo em Recife', 'quanto custa um iPhone novo', 'pesquise o site oficial do Enem']) {
+    assert.equal(W.precisaPesquisar(t), true, t);
+  }
+  for (const t of ['me explica frações', 'escreve um poema sobre o mar', 'agora faz em Python', 'oi', '', null, { toString: 1 }]) assert.equal(W.precisaPesquisar(t), false, typeof t === 'string' ? t : 'outro');
+  const historico = [{ role: 'user', parts: [{ text: 'dólar hoje' }] }];
+  assert.deepEqual(W.montarPedido({ historico, pesquisa: true }).tools, [{ googleSearch: {} }]);
+  assert.equal(W.montarPedido({ historico }).tools, undefined);
+  const DECL = { name: 'criar_imagem', description: 'x', parameters: { type: 'object', properties: {} } };
+  assert.deepEqual(W.montarPedido({ historico, pesquisa: true, ferramentas: [DECL] }).tools, [{ functionDeclarations: [DECL] }], 'com outra ferramenta, sem a pesquisa');
+  assert.equal(W.montarPedido({ historico, pesquisa: true, esquema: { type: 'object' } }).tools, undefined, 'nem com o JSON do design');
+  assert.equal(W.montarPedido({ historico, pesquisa: 'sim' }).tools, undefined, 'só true liga');
+  // as fontes do evento: só https, título sem controles, as pesquisas limpas
+  const ev = { candidates: [{ content: { parts: [{ text: 'O dólar está em R$ 5,10.' }] }, groundingMetadata: {
+    webSearchQueries: ['dólar hoje', '', 5, 'cotação\u202e do dólar'],
+    groundingChunks: [
+      { web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', title: 'bcb.gov.br' } },
+      { web: { uri: 'http://inseguro.example/x', title: 'inseguro' } },
+      { web: { uri: 'javascript:alert(1)', title: 'js' } },
+      { web: { uri: 'https://g1.globo.com/economia\u200b', title: 'g1\u0007.globo.com' } },
+      { retrievedContext: { uri: 'https://x.example' } }, null, 7,
+    ],
+  } }] };
+  const p = W.partesDoEvento(ev);
+  assert.equal(p.texto, 'O dólar está em R$ 5,10.');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.fontes)), [
+    { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc', titulo: 'bcb.gov.br' },
+    { uri: 'https://g1.globo.com/economia\u200b', titulo: 'g1.globo.com' },
+  ].filter((f) => /^https:\/\/[^\s<>"]+$/.test(f.uri)));
+  assert.deepEqual(p.consultas, ['dólar hoje', 'cotação do dólar']);
+  assert.equal(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'x' }] } }] }).fontes, undefined, 'sem pesquisa, nada a mais no evento');
+  for (const ruim of [null, {}, { candidates: [{ groundingMetadata: 'x' }] }, { candidates: [{ groundingMetadata: { groundingChunks: 'x', webSearchQueries: {} } }] }]) {
+    const r = W.partesDoEvento(ruim);
+    assert.deepEqual([r.fontes || [], r.consultas || []], [[], []]);
+  }
+  // juntar: sem repetir o endereço, no máximo MAX_FONTES
+  const f = (n) => ({ uri: `https://f${n}.example/`, titulo: `f${n}` });
+  assert.deepEqual(W.juntarFontes([f(1)], [f(1), f(2)]).map((x) => x.titulo), ['f1', 'f2']);
+  assert.equal(W.juntarFontes([], Array.from({ length: 30 }, (_, i) => f(i))).length, W.MAX_FONTES);
+});

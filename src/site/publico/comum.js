@@ -1119,6 +1119,56 @@
     return true;
   }
 
+  // v0.104.0: sem controles nem caracteres invisíveis (os títulos e as pesquisas vêm do Google)
+  // eslint-disable-next-line no-control-regex
+  const INVISIVEIS_FONTE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff]/g;
+  const semControlesInvisiveis = (t) => String(t).replace(INVISIVEIS_FONTE, '').trim();
+  /** v0.104.0: as fontes da pesquisa no Google (o evento "fontes"): os links, conferidos de novo, e o que foi pesquisado
+   * (cada pesquisa abre no Google, como ele pede que apareça junto da resposta). null quando não há nada que preste. */
+  function caixaDeFontes(ev, doc = typeof document === 'undefined' ? null : document) {
+    if (!doc || !ev || typeof ev !== 'object') return null;
+    const fontes = (Array.isArray(ev.fontes) ? ev.fontes : []).slice(0, 10)
+      .map((f) => (f && typeof f === 'object' ? { href: linkSeguro(typeof f.uri === 'string' ? f.uri : ''), titulo: typeof f.titulo === 'string' ? f.titulo.slice(0, 120) : '' } : null))
+      .filter((f) => f && f.href.startsWith('https://'));
+    const consultas = (Array.isArray(ev.consultas) ? ev.consultas : []).filter((q) => typeof q === 'string' && q.trim()).slice(0, 6);
+    if (!fontes.length && !consultas.length) return null;
+    const caixa = doc.createElement('div');
+    caixa.className = 'fontes';
+    if (fontes.length) {
+      const t = doc.createElement('p');
+      t.className = 'fontes-titulo';
+      t.textContent = 'Fontes';
+      const ol = doc.createElement('ol');
+      for (const f of fontes) {
+        const li = doc.createElement('li');
+        const a = doc.createElement('a');
+        a.href = f.href;
+        a.rel = 'noopener noreferrer';
+        a.target = '_blank';
+        a.textContent = semControlesInvisiveis(f.titulo) || hostDe(f.href);
+        li.append(a);
+        ol.append(li);
+      }
+      caixa.append(t, ol);
+    }
+    if (consultas.length) {
+      const p = doc.createElement('p');
+      p.className = 'fontes-pesquisas';
+      p.append(doc.createTextNode('Pesquisado no Google: '));
+      consultas.forEach((q, k) => {
+        if (k) p.append(doc.createTextNode(' · '));
+        const a = doc.createElement('a');
+        a.href = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+        a.rel = 'noopener noreferrer';
+        a.target = '_blank';
+        a.textContent = semControlesInvisiveis(q).slice(0, 200);
+        p.append(a);
+      });
+      caixa.append(p);
+    }
+    return caixa;
+  }
+
   /** v0.104.0: segundos para ler ("0,8 s", "12 s", "1 min 5 s"). '' para um número que não é um tempo. */
   function segundosParaLer(ms) {
     if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
@@ -1465,7 +1515,7 @@
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
-    MAX_ENVIO, cartaoChave, seloDoFim, segundosParaLer, tempoDaResposta, preconectarGemini, contaParaTexto, figurinha, porFigurinhas, textoComFigurinhas,
+    MAX_ENVIO, cartaoChave, seloDoFim, segundosParaLer, tempoDaResposta, preconectarGemini, contaParaTexto, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,

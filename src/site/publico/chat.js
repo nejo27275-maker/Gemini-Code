@@ -712,6 +712,10 @@
           // v0.99.0: a chave desta resposta (a mesma que ela terá ao reabrir): os balões dela ganham, e a reação feita
           // antes de a resposta terminar é guardada agora
           if (typeof ev.resposta === 'string' && CHAVE_RESPOSTA_OK.test(ev.resposta)) { chaveDoTurno = ev.resposta; chaveNoTurno(doTurno, chaveDoTurno); }
+        } else if (ev.tipo === 'fontes') {
+          // v0.104.0: as fontes da pesquisa no Google, embaixo da resposta (só links https, o texto pelo textContent)
+          const caixa = G.caixaDeFontes(ev);
+          if (caixa) { segmento().anexar(caixa); anunciar('Resposta com fontes da internet.'); }
         } else if (ev.tipo === 'continuando') {
           segmento().continuando(ev.n);
           if (!parando) anunciar(`Continuando sozinho (${ev.n})…`);
