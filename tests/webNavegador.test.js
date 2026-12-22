@@ -362,8 +362,8 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   await clicar(nav, 'continuo');
   assert.match(await texto(nav, 'status'), /Modo contínuo: desligado/);
   await ir(nav, `${base}/`);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 6');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 6, 'a conversa voltou (guardada neste navegador)');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 9');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 9, 'a conversa voltou (guardada neste navegador)');
   assert.ok(await js(nav, 'document.querySelector(".msg-agente .figurinha svg.tuim-svg")'), 'a figurinha guardada volta desenhada');
   antes = (await pedidos(nav)).length;
   await fila(nav, { sse: ['Começo da resposta'], cortar: true }, { status: 429, corpo: { error: { message: 'Resource exhausted' } } });
@@ -379,8 +379,8 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.deepEqual(ultimo.slice(-3).map((c) => [c.role, c.parts[0].text]), [['user', 'explica devagar o resto'], ['model', 'Começo da resposta'], ['user', 'Continue de onde parou.']], 'a IA vê o que já tinha vindo');
   // recarregando, a conversa volta (do armazenamento cifrado deste navegador)
   await recarregar(nav);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 8');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 8);
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 11');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 11);
 
   // 5) criar site (o app): a prévia roda o código isolada (sem o armazenamento do app, sem rede); pedir mudança e voltar
   await ir(nav, `${base}/web#site`);
@@ -408,7 +408,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   await clicar(nav, 'continuo');
   assert.match(await texto(nav, 'status'), /Modo contínuo: ligado/);
   await ir(nav, `${base}/`);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 8');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 11');
   await fila(nav, { sse: ['ok'] });
   await enviar(nav, 'oi de novo, tudo bem?');
   assert.deepEqual((await streams(nav)).at(-1).corpo.safetySettings, Seg.configDeSeguranca('familia'));

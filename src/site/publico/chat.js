@@ -1838,10 +1838,18 @@
     elBarraEscrita.hidden = false;
   }
   let relogioRascunho = null;
+  // o rascunho nunca guarda uma chave colada (ela ficaria no armazenamento da aba): com uma, ele é apagado
+  const temSegredo = (t) => Boolean(window.GeminiSegredos && t && window.GeminiSegredos.acharSegredos(t).length);
+  function apagarRascunho() {
+    clearTimeout(relogioRascunho);
+    try { sessionStorage.removeItem(RASCUNHO); } catch { /* bloqueado: nada guardado */ }
+  }
   function guardarRascunho() {
     clearTimeout(relogioRascunho);
+    if (!elTexto.value || temSegredo(elTexto.value)) { apagarRascunho(); return; }
     relogioRascunho = setTimeout(() => {
-      try { if (elTexto.value) sessionStorage.setItem(RASCUNHO, elTexto.value); else sessionStorage.removeItem(RASCUNHO); } catch { /* sem espaço ou bloqueado: só não guarda */ }
+      const t = elTexto.value;
+      try { if (t && !temSegredo(t)) sessionStorage.setItem(RASCUNHO, t); else sessionStorage.removeItem(RASCUNHO); } catch { /* sem espaço ou bloqueado: só não guarda */ }
     }, 400);
   }
   elTexto.addEventListener('input', () => {
@@ -1892,7 +1900,8 @@
   });
   try {
     const guardado = sessionStorage.getItem(RASCUNHO);
-    if (guardado && !elTexto.value) { elTexto.value = guardado; ajustarAltura(); }
+    if (guardado && temSegredo(guardado)) sessionStorage.removeItem(RASCUNHO); // de uma versão antiga: não volta para a tela
+    else if (guardado && !elTexto.value) { elTexto.value = guardado; ajustarAltura(); }
   } catch { /* sem sessionStorage: começa vazia */ }
   atualizarEscrita();
 
