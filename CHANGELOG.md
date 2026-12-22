@@ -1,3 +1,77 @@
+## 0.104.0 — respostas mais rápidas, modo de estudo do 6º ao 9º ano
+
+- **Respostas mais rápidas:** no pensamento `auto`, uma conversa curta e simples ("oi", "valeu", "qual a capital da
+  França?") vai com raciocínio baixo no 1º passo e começa a responder mais cedo; código, contas, explicações, planos e
+  passos de ferramenta continuam com o modelo decidindo. Vale no Gemini 3, no 2.5 e no Hydrogen (que tenta `LOW` e cai
+  na escada de sempre se recusar). Desliga com `gemini-code config set-pensamento-adaptativo off` (`src/economia.js`).
+- **Um pedido a menos:** a conversa simples não passa mais pelo "Melhorar o pedido" (era uma chamada inteira ao Gemini
+  antes da resposta); o "melhorar" espera no máximo 6 s (eram 15) e, passou disso, vai o pedido como foi escrito. A
+  regra da conversa simples é uma só (`conversaSimples` em `melhorar-nucleo.js`), no Node e na versão web, que agora
+  também pensa pouco nessas conversas.
+- **`gemini-code run` e `gemini-code ciencia` em streaming:** a resposta aparece enquanto chega (antes, só no fim).
+- **Contexto:** a poda do histórico (acima de 40 mensagens) deixa um resumo local do meio (pedidos, ferramentas,
+  arquivos, última resposta) em vez de só um aviso; o prompt pede a resposta primeiro e código completo, sem "...".
+- **Minha voz** (`/minha-voz`, `gemini-code minha-voz [estado|falar|apagar]`): a cópia da PRÓPRIA voz pela
+  ElevenLabs, com a chave da pessoa (no cofre, só para api.elevenlabs.io). A pessoa grava na hora a frase de
+  autorização com um código de 4 algarismos sorteado agora; o Gemini transcreve e, sem o "autorizo", "minha voz" e o
+  código, nada vai para a ElevenLabs (uma frase, uma tentativa, 10 minutos). A voz, a frase, a transcrição e a gravação
+  ficam em `~/.gemini-code/voz` (protegida); apagar apaga lá e aqui. Todo MP3 sai com a etiqueta ID3 "voz sintética
+  gerada por IA" (a ElevenLabs não tem marca d'água pela API). Não é ferramenta do agente nem do modo zap. A regra
+  antiga do projeto que proibia clonar voz mudou para esta, com o sim do dono.
+- **Modo VTuber** (`/vtuber`, `gemini-code vtuber [instalar|status|apagar]`): o rastreador do rosto (MediaPipe Tasks
+  Vision 1.5.0 do npm e o modelo Face Landmarker do Google, cada arquivo conferido por hash fixo; nada gravado se um não
+  bate) roda no aparelho, e o boneco desenhado aqui segue a cabeça (virar, inclinar, levantar), cada olho, a boca, o
+  sorriso e o corpo, com espelho, Centralizar e fundo verde. 8 bonecos prontos e o boneco pela descrição, sem IA. A
+  página é a única com `wasm-unsafe-eval` na CSP (os arquivos vêm do próprio gemini-code) e a única que pode pedir a
+  câmera; a câmera só liga com o toque, desliga quando a página sai da tela e nada é gravado ou enviado
+  (`vtuber-nucleo.js`, `src/vtuber/instalar.js`). Na versão web também: `webapp exportar --com-vtuber` (o build da
+  Vercel) baixa o rastreador para `/vtuber/mp/` do site, e só `/vtuber` recebe `wasm-unsafe-eval` e `camera=(self)`.
+- **Quando o Gemini falha:** uma conexão que trava (aberta, sem mandar nada) agora vira um erro claro depois de 180 s
+  sem um byte, antes ou no meio da resposta (era esperar para sempre); muda com `prazoSilencioSegundos`. Sem
+  internet, "fetch failed" virou "sem conexão com o Google... confira a internet". No modo híbrido, o modelo local
+  desligado (llama.cpp recusando a conexão) não é tentado a cada mensagem: um aviso só, e por 5 minutos vai direto à
+  nuvem. Sem chave e sem o modelo local, o erro também diz como pôr a chave grátis do Gemini.
+- **O código da IA, rodado:** o `diagnostico` pede duas funções em JavaScript e roda o que veio num processo Node
+  separado e isolado (o modelo de permissões do Node: sem arquivos, sem outros programas, sem as variáveis do ambiente,
+  3 s de prazo), conferindo 10 casos de teste.
+- **Guia curto no README:** "Comece aqui", com os comandos do dia a dia e o que fazer com os erros mais comuns.
+- **`gemini-code diagnostico`:** o autoteste de verdade, no seu aparelho e com a sua chave. Mede o tempo até o
+  primeiro pedaço da resposta e o total numa conversa simples, numa pergunta de fato e num pedido de código, pelo
+  mesmo caminho do chat (com o "Melhorar o pedido" quando ele entraria); manda ao Gemini uma imagem de uma cor feita
+  na hora e confere se ele diz a cor; tira um quadro de cada câmera cadastrada e liberada; e diz o estado do modo zap
+  (biblioteca, WhatsApp conectado, ligado). `--vezes N` repete e mostra a mediana. Se a primeira pergunta falha, as
+  outras são puladas (não gastam a cota). O relatório fica em `~/.gemini-code/diagnosticos` (.txt e .json, 0600), sem
+  a chave, sem senha e sem o texto das respostas (`src/diagnostico.js`).
+- **Quiz que ensina:** no fim do quiz, "Refazer as que errei" traz só as erradas e as puladas, com as alternativas em
+  outra ordem (para não decorar a posição) e a explicação junto. Do 6º ao 9º ano, os temas da BNCC do ano aparecem no
+  "Quiz do tutor", na matéria da pessoa; tocar num tema escreve o assunto (`refazerErradas`, `temasDoNivel`).
+- **Todas as funções, conferida de ponta a ponta:** na versão web, "Modo voz" abria o chat (lá a esfera é o `/voz`); "Imagem no quadro" não fazia nada (o navegador só abre o seletor de foto com um toque): agora o botão Imagem fica marcado e a página diz onde tocar.
+  Um teste no Chrome do CI toca em cada link da página e confere a aba aberta, o pedido escrito no chat (sem enviar) e
+  que nenhuma página dá erro.
+- **Modo de estudo, Fundamental 2:** níveis `6ano` a `9ano`, cada um com os assuntos da BNCC por matéria
+  (Matemática, Português, Ciências, História, Geografia, Inglês); `gemini-code estudo topicos 7 [matéria]`;
+  `/estudo 7ano`, `/estudo 7º`, `/estudo sétimo`. Para crianças e adolescentes, o tutor não pede nome completo, escola,
+  endereço, telefone, fotos nem senhas, e orienta a falar com um adulto de confiança, Disque 100 e CVV 188.
+- **Criação no chat comum:** pedir um modelo 3D, uma música ou um vídeo na conversa (no PC ou no celular) liga a
+  ferramenta certa (`model3d`, `musica`, `video`) só a partir daquele pedido (`ligarPeloPedido` em `src/tools/index.js`);
+  o pedido comum continua leve. Aliados, perfis, rotinas e subagentes continuam com a lista deles.
+- **Todas as funções** (`/funcoes`, no app e na versão web): categorias (Conversar, Criar, Estudar, Treino e fé,
+  Organizar) que abrem em subcategorias (Criar › Design, Música, Modelo 3D...) e as funções em cartões, com busca. Cada
+  cartão abre a página certa já na aba ou na ferramenta (`/design?aba=caneta`, `/musica?aba=efeitos`) ou o chat com o
+  pedido escrito (`/chat#pedido=...`, nunca enviado sozinho). Na versão web, o que só roda com o gemini-code no
+  aparelho (Meu dia, automações, câmeras, plugins, 3D, música e vídeo pela conversa) aparece sem botão e com o motivo.
+- **Modo zap** (`gemini-code zap`, `src/zap/`): a IA responde o WhatsApp da pessoa pela biblioteca Baileys (não
+  oficial: o WhatsApp pode bloquear o número; instalada só com `zap instalar`, versão fixa, sem scripts, em
+  `~/.gemini-code/zap/lib`). Pareamento por código, sessão em `ZAP_DIR` (protegida e secreta), liga/desliga na hora,
+  todos ou só permitidos, bloqueados, grupos desligados por padrão, pausa de 30 min quando a pessoa responde, aviso
+  "🤖 Resposta automática:" ligado por padrão, limite de 6 por minuto e 2 por contato, histórico do que foi enviado e
+  as ferramentas de criação (imagem, música, 3D) com o arquivo mandado junto. A IA do zap tem prompt próprio e só
+  essas ferramentas: quem escreve é tratado como estranho, e a ferramenta só CRIA (nunca abre uma foto, um áudio ou um
+  arquivo do aparelho, nunca grava fora da pasta do modo zap: `recusaDoZap`). A cópia que a biblioteca devolve das
+  próprias respostas não pausa a conversa (só a mensagem que a pessoa digitou no celular pausa).
+- **Ferramentas:** `edit_file` e `edit_files` aceitam `old_string`/`new_string` (o nome de outras IAs) e dizem quando
+  falta `old_text`.
+
 ## 0.103.0 — sistema de câmeras completo (PR #28)
 
 - **Câmeras IP com senha:** a senha fica no cofre (presa ao IP da câmera) e chega à câmera por um relé RTSP local

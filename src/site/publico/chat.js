@@ -2171,5 +2171,23 @@
   marcarOcupado(false);
   const pronto = carregar().catch(() => {});
   pronto.then(() => { carregarConversas(); carregarIas(); });
-  if (ponteiroFino) elTexto.focus();
+  // v0.104.0: a página /funcoes abre o chat com o pedido já escrito ("#pedido=Cria um modelo 3D de "), para a pessoa
+  // completar e mandar: nada sai sozinho. A regra é a do pedidoDe de funcoes-nucleo.js (sem controles, uma linha, curto).
+  const pedidoInicial = (() => {
+    const m = /[#&]pedido=([^&]*)/.exec(location.hash || '');
+    if (!m) return '';
+    let t;
+    try { t = decodeURIComponent(m[1]); } catch { return ''; }
+    // eslint-disable-next-line no-control-regex
+    return t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').slice(0, 300).replace(/^\s+/, '');
+  })();
+  if (pedidoInicial) {
+    pronto.then(() => {
+      if (!elTexto.value) elTexto.value = pedidoInicial;
+      ajustarAltura();
+      elTexto.focus();
+      try { elTexto.setSelectionRange(elTexto.value.length, elTexto.value.length); } catch { /* sem seleção */ }
+    });
+    try { history.replaceState(null, '', location.pathname); } catch { /* fica na barra */ }
+  } else if (ponteiroFino) elTexto.focus();
 })();

@@ -1,6 +1,6 @@
 {
   "name": "gemini-code",
-  "version": "0.103.0",
+  "version": "0.104.0",
   "description": "Agente Gemini Code com modelo local llama.cpp no Android/Termux, modo híbrido online/offline e base de conhecimento personalizável.",
   "type": "commonjs",
   "bin": {
@@ -32,7 +32,7 @@
     "usb:manager": "node usb/manager.js",
     "usb:content": "node usb/content-manager.js",
     "usb:device-check": "node usb/device-optimizer.js",
-    "build:vercel": "node bin/gemini-code.js webapp exportar ./dist",
+    "build:vercel": "node bin/gemini-code.js webapp exportar ./dist --com-vtuber",
     "security:dependencies": "node scripts/check-dependencies.js"
   },
   "dependencies": {

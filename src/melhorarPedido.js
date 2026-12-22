@@ -7,7 +7,8 @@
 const M = require('./site/publico/melhorar-nucleo');
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
-const PRAZO_MS = 15000;
+// v0.104.0: 6 s (era 15): melhorar nunca pode segurar a resposta por muito tempo; passou disso, vai como a pessoa escreveu
+const PRAZO_MS = 6000;
 const MAX_RESPOSTA = 256 * 1024;
 
 /** Ligado nesta config? (o padrão é ligado) */

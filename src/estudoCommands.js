@@ -19,6 +19,7 @@ const AJUDA = [
   '     gemini-code estudo plano --prova 10/12 --assuntos "Frações, Porcentagem" [--minutos 40]',
   '                                            o plano até a prova, dia a dia (aprender, revisar em 1, 3 e 7 dias, simulado na véspera)',
   '     gemini-code estudo niveis              os níveis do tutor (no chat: /estudo NÍVEL [matéria])',
+  '     gemini-code estudo topicos 7 [matéria]  o que a BNCC pede em cada matéria no 6º, 7º, 8º ou 9º ano',
   '     gemini-code estudo aliado              cria o aliado "professor" (o tutor: pelo chat, pela voz e pelo site)',
   '  Opções de abrir: --porta 8765, --sem-abrir (só mostra o endereço)',
   '  No chat (gemini-code chat): /estudo liga o tutor, /estudo off desliga. No site: o botão com o chapéu, na caixa de mensagem.',
@@ -103,9 +104,18 @@ async function executar(rest = [], deps = {}) {
       case 'níveis':
         return ok(L('ok', 'Os níveis do tutor (os mesmos do site e do /estudo do chat):'),
           ...Object.entries(N.NIVEIS).map(([k, n]) => L('texto', `  ${k.padEnd(14)} ${n.rotulo}`)),
-          L('dim', 'No chat: /estudo medio Física (também valem enem, vestibular, faculdade, tecnico, fundamental1, fundamental2)'));
+          L('dim', 'No chat: /estudo medio Física (também valem enem, vestibular, faculdade, tecnico, fundamental1, fundamental2, 6ano a 9ano)'));
       case 'plano':
         return plano(resto, deps);
+      case 'topicos':
+      case 'tópicos': {
+        const [ano, ...mat] = resto;
+        if (!ano) return falha('diga o ano: gemini-code estudo topicos 7 (6, 7, 8 ou 9) [matéria]');
+        const t = N.topicosDoAno(String(ano).replace(/\D/g, ''), mat.join(' '));
+        return ok(L('ok', `${t.ano}º ano (o que a BNCC pede):`),
+          ...Object.entries(t.materias).flatMap(([m, l]) => [L('texto', `${m}:`), ...l.map((x) => L('texto', `  - ${x}`))]),
+          L('dim', `Para estudar com o tutor nesse ano: /estudo ${t.ano}ano MATÉRIA no chat, ou o nível "${N.NIVEIS[`${t.ano}ano`].rotulo}" na página.`));
+      }
       case 'aliado': {
         if (resto.length) return falha('"aliado" não leva opções');
         const aliados = deps.aliados || require('./personalAgents').defaultStore;

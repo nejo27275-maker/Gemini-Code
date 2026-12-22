@@ -1261,6 +1261,32 @@
   /** v0.88.0: o endereço de outra página levando a chave da sessão (na versão web não há chave: só o caminho). */
   const enderecoCom = (caminho, token) => (WEB || !token ? caminho : `${caminho}#t=${encodeURIComponent(token)}`);
 
+  // v0.104.0: a página /funcoes abre uma aba ou uma ferramenta já escolhida ("/musica?aba=efeitos", "/design?aba=caneta").
+  // A mesma regra do abaDe de funcoes-nucleo.js: só letras minúsculas, números e hífen. Clica no botão da aba que a
+  // própria página tem (nunca algo que ela não mostra) e tira o "?aba=" da barra.
+  function abrirAbaDoEndereco() {
+    const m = /[?&]aba=([a-z0-9-]{1,30})(?:&|$)/.exec(location.search || '');
+    if (!m) return false;
+    const a = m[1];
+    const alvo = document.querySelector(`[role="tab"][aria-controls="painel-${a}"], [role="tab"][data-aba="${a}"], button[data-ferramenta="${a}"]`);
+    let abriu = false;
+    if (alvo && !alvo.disabled && !alvo.hidden) {
+      // o que abre o seletor de arquivo (a foto do aparelho) só abre com um toque da pessoa: aí o botão fica em foco e
+      // marcado, e a página diz o que tocar (o evento "gc-aba-pedida")
+      if (alvo.hasAttribute('data-precisa-toque')) {
+        alvo.focus();
+        alvo.classList.add('chamar-atencao');
+        document.dispatchEvent(new CustomEvent('gc-aba-pedida', { detail: { aba: a, precisaToque: true } }));
+      } else alvo.click();
+      abriu = true;
+    }
+    try { history.replaceState(null, '', location.pathname + (location.hash || '')); } catch { /* sem history: fica na barra */ }
+    return abriu;
+  }
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    window.addEventListener('load', () => setTimeout(abrirAbaDoEndereco, 0));
+  }
+
   window.GeminiSite = Object.freeze({
     lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
@@ -1268,6 +1294,6 @@
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
-    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site',
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', abrirAbaDoEndereco,
   });
 })();

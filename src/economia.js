@@ -18,6 +18,13 @@ const crypto = require('crypto');
 const MODOS_PENSAMENTO = Object.freeze(['auto', 'economico', 'baixo', 'alto']);
 const semPensamento = new Set();
 
+// v0.104.0: o "auto" adaptativo. Uma conversa curta e simples ("oi", "valeu", "qual a capital da França?") não precisa
+// do pensamento máximo: com ele, o Gemini 3 pensa vários segundos antes da primeira palavra. Esse pedido vai com
+// pensamento baixo (a resposta começa bem mais cedo); qualquer sinal de trabalho de verdade (código, conta, arquivo,
+// explicação, plano, texto longo) continua com o modelo decidindo, no máximo. Só no 1º passo do pedido: os passos de
+// ferramenta seguem o modo. Desliga com: gemini-code config set-pensamento-adaptativo off.
+const { conversaSimples: pedidoSimples, MAX_SIMPLES } = require('./site/publico/melhorar-nucleo');
+
 /** 'nivel' (Gemini 3 em diante: thinkingLevel), 'orcamento' (2.5: thinkingBudget) ou null (não mexe). */
 function familia(modelo) {
   const m = String(modelo || '').toLowerCase().replace(/^models\//, '');
@@ -30,11 +37,13 @@ function familia(modelo) {
  * O thinkingConfig deste passo, ou null (o modelo decide). Só "low" e "high": são os dois níveis que todos os
  * modelos Gemini 3 aceitam (minimal e medium não valem em todos).
  */
-function configDoPensamento({ modelo, passo = 0, modo = 'auto' } = {}) {
-  if (!MODOS_PENSAMENTO.includes(modo) || modo === 'auto') return null;
+function configDoPensamento({ modelo, passo = 0, modo = 'auto', pedido, adaptativo = true } = {}) {
+  if (!MODOS_PENSAMENTO.includes(modo)) return null;
+  // "auto": o modelo decide, a não ser no 1º passo de um pedido simples (o adaptativo, acima)
+  if (modo === 'auto' && !(adaptativo && Number(passo) === 0 && pedidoSimples(pedido))) return null;
   const f = familia(modelo);
   if (!f || semPensamento.has(String(modelo))) return null;
-  const nivel = modo === 'alto' ? 'high' : modo === 'baixo' ? 'low' : (passo > 0 ? 'low' : null);
+  const nivel = modo === 'auto' || modo === 'baixo' ? 'low' : modo === 'alto' ? 'high' : (passo > 0 ? 'low' : null);
   if (!nivel) return null;
   if (f === 'nivel') return { thinkingLevel: nivel };
   // 2.5: -1 = dinâmico (o padrão); 1024 cabe no mínimo e no máximo de todos (Pro, Flash e Flash-Lite)
@@ -88,4 +97,4 @@ function criarMemoriaDeLeituras() {
   };
 }
 
-module.exports = { MODOS_PENSAMENTO, LEITURAS, MIN_REPETIDO, familia, configDoPensamento, recusouPensamento, criarMemoriaDeLeituras, chaveDe, _semPensamento: semPensamento };
+module.exports = { MODOS_PENSAMENTO, LEITURAS, pedidoSimples, MAX_SIMPLES, MIN_REPETIDO, familia, configDoPensamento, recusouPensamento, criarMemoriaDeLeituras, chaveDe, _semPensamento: semPensamento };

@@ -198,6 +198,10 @@
           <h2 class="cartao-titulo">Quiz do tutor</h2>
           <p class="explica">Sobre qualquer assunto, no seu nível: o tutor monta as perguntas com a explicação de cada uma, e o quiz aparece aqui.</p>
           <label class="campo">Assunto<input id="quiz-assunto" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: frações, verbo to be, Revolução Francesa"></label>
+          <div id="quiz-temas" class="temas" hidden>
+            <label class="campo">Temas do seu ano<select id="quiz-temas-materia"></select></label>
+            <div id="quiz-temas-lista" class="temas-lista" role="group" aria-label="Escolha um tema para o assunto"></div>
+          </div>
           <div class="botoes"><button id="btn-quiz-ia" class="botao" type="submit">Pedir ao tutor</button></div>
         </form>
       </div>
@@ -225,7 +229,8 @@
         <p id="quiz-nota" class="quiz-nota"></p>
         <ol id="quiz-erradas" class="quiz-erradas"></ol>
         <div class="botoes">
-          <button id="btn-quiz-explicar" class="botao primario" type="button">O tutor explica as que errei</button>
+          <button id="btn-quiz-refazer" class="botao primario" type="button">Refazer as que errei</button>
+          <button id="btn-quiz-explicar" class="botao" type="button">O tutor explica as que errei</button>
           <button id="btn-quiz-outro" class="botao" type="button">Fazer outro</button>
         </div>
       </section>

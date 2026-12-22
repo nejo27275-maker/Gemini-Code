@@ -175,3 +175,33 @@ test('erro de auth (não recuperável) não troca de lado', async () => {
   await assert.rejects(() => chatWithTools({ history: H('refatore isso') }), /chave recusada/);
   assert.equal(chamouLocal, false);
 });
+
+test('v0.104.0: híbrido com o llama.cpp desligado: avisa uma vez, depois vai direto à nuvem; sem chave, sugere a do Gemini', async () => {
+  const provider = require('../src/provider');
+  const gemini = require('../src/gemini');
+  const llamacpp = require('../src/providers/llamacpp');
+  const orig = { g: gemini.chatWithTools, l: llamacpp.chatWithTools };
+  const chamadas = [];
+  const recusa = () => Object.assign(new Error('[llama.cpp] Não consegui conectar a http://127.0.0.1:8080 (ECONNREFUSED).'), { rede: true });
+  llamacpp.chatWithTools = async () => { chamadas.push('local'); throw recusa(); };
+  gemini.chatWithTools = async () => { chamadas.push('nuvem'); return { text: () => 'ok', functionCalls: () => [] }; };
+  try {
+    provider._esquecerLocal();
+    cfg({ provider: 'hybrid' });
+    const avisos = [];
+    const pedir = () => provider.chatWithTools({ history: [{ role: 'user', parts: [{ text: 'oi' }] }], onAviso: (a) => avisos.push(a) });
+    await pedir();
+    await pedir();
+    await pedir();
+    assert.deepEqual(chamadas, ['local', 'nuvem', 'nuvem', 'nuvem'], 'o local desligado só é tentado uma vez');
+    assert.equal(avisos.length, 1);
+    assert.match(avisos[0], /O modelo local \(llama\.cpp\) não está ligado; respondo pela nuvem/);
+
+    provider._esquecerLocal();
+    cfg({ provider: 'hybrid', apiKey: '' });
+    await assert.rejects(pedir(), /ECONNREFUSED[\s\S]*Ou use o Gemini: pegue uma chave grátis/);
+  } finally {
+    gemini.chatWithTools = orig.g; llamacpp.chatWithTools = orig.l;
+    provider._esquecerLocal();
+  }
+});

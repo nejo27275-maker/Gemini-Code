@@ -642,3 +642,17 @@ test('aliados sem chamar o modelo não pede a chave de segurança; ajuda e vers�
   assert.equal(ruim.status, 1);
   assert.match(ruim.stdout, /Nome de agente inválido/);
 });
+
+test('v0.104.0: "gemini-code run" mostra a resposta enquanto ela chega, uma vez só', async (t) => {
+  const { servidor, pedidos } = servidorFalso([{ content: 'Resposta transmitida do modelo.' }]);
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
+  t.after(() => new Promise((ok) => servidor.close(ok)));
+  const home = await homeComOpenai(servidor.address().port);
+  const cwd = tmp('run-stream-');
+  const r = await rodarCli(['run', 'diga oi'], { home, cwd });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(pedidos[0].stream, true);
+  assert.equal(r.stdout.split('Resposta transmitida do modelo.').length - 1, 1, r.stdout);
+  const json = await rodarCli(['run', '--json', 'diga oi'], { home, cwd });
+  assert.equal(JSON.parse(json.stdout.trim().split('\n').pop()).texto, '(fim)');
+});

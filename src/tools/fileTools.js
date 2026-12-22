@@ -264,7 +264,11 @@ async function execute(name, args) {
       if (typeof args.path !== 'string' || !args.path) return 'Erro: edit_file precisa de "path".';
       // v0.50.0: o mesmo núcleo do edit_files (src/tools/multiEditTools.js): fim de linha mantido, espaços no fim
       // das linhas tolerados, trecho mais parecido quando não acha, diff com números de linha e sintaxe conferida.
-      const edicao = { path: args.path, old_text: args.old_text, new_text: args.new_text };
+      // (old_string/new_string e parecidos viram old_text/new_text no núcleo: v0.104.0)
+      const edicao = { path: args.path };
+      for (const k of ['old_text', 'new_text', 'old_string', 'new_string', 'oldText', 'newText', 'old_str', 'new_str']) {
+        if (Object.prototype.hasOwnProperty.call(args, k)) edicao[k] = args[k];
+      }
       if (args.replace_all !== undefined) edicao.replace_all = args.replace_all;
       return require('./multiEditTools').editar([edicao], { unica: true });
     }
