@@ -420,9 +420,7 @@
   // ---------------------------------------------------------------------------
   // Começar
   // ---------------------------------------------------------------------------
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(127\.0\.0\.1|localhost)$/.test(location.hostname))) {
-    navigator.serviceWorker.register('/sw.js').catch(() => { /* sem o app instalável: a página funciona igual */ });
-  }
+  G.registrarApp({ publicado: true });
   /** Tudo o que o app guarda, aberto (depois da senha, se houver). */
   async function carregarTudo() {
     try {

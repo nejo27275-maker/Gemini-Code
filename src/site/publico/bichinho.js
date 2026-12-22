@@ -313,10 +313,11 @@
    * falada e a IA sabe que é para ouvir (sem emojis nem listas).
    */
   async function conversar(texto, { porVoz = false } = {}) {
-    const pedido = String(texto || '').trim().slice(0, N.LIMITES.texto);
+    const pedido = String(texto || '').trim();
     if (!pedido || est.ocupado) return;
     if (!api) {
       fala('erro', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code bichinho): a conversa precisa dele. Dar comida, brincar e fazer carinho funcionam sem ele.');
+      if (!porVoz) caixa.devolver(pedido);
       return;
     }
     pararFalaAtual();
@@ -371,7 +372,7 @@
     } finally {
       marcarOcupado(false);
     }
-    if (devolver && !$('texto').value) $('texto').value = pedido;
+    if (devolver) caixa.devolver(pedido);
     const paraFalar = resposta;
     if (interrompido && resposta) resposta = `${resposta}\n\n(parado)`;
     mostrar(true);
@@ -405,9 +406,7 @@
     $('texto').value = '';
     conversar(t);
   });
-  $('texto').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('form').requestSubmit(); }
-  });
+  const caixa = G.caixaDaIA($('texto'), $('form')); // v0.103.0: cresce com o texto e não perde a pergunta que não foi
   // digitando: ele presta atenção, e o assunto do que está escrito já muda o jeito dele
   $('texto').addEventListener('input', () => {
     if (est.ocupado) return;
@@ -486,7 +485,7 @@
     const botao = $('btn-mic');
     const antes = campo.value.trim();
     let final = '';
-    const juntar = (ouvido) => [antes, ouvido.trim()].filter(Boolean).join(' ').slice(0, N.LIMITES.texto);
+    const juntar = (ouvido) => [antes, ouvido.trim()].filter(Boolean).join(' ');
     const rec = new R();
     const ativo = () => est.ditado === rec;
     est.ditado = rec;

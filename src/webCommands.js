@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 
 const L = (nivel, texto) => ({ nivel, texto });
 const RAIZ = __dirname;
@@ -150,22 +151,34 @@ const pacoteDaBiblia = () => pacote('biblia-web.js', MODULOS_DA_BIBLIA);
 /** Os endereços do site (sem ".html"; o index é "/"), na ordem dos arquivos. */
 const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.html$/, '')}`);
 
-/** O service worker (src/web/publico/web-sw.js) com a versão e os endereços. */
-function trabalhadorDoSite(nomes) {
+/**
+ * O service worker (src/web/publico/web-sw.js) com a versão e os arquivos. v0.103.0: cada endereço vai com o resumo do
+ * arquivo (SHA-256, os 16 primeiros bytes), e a versão leva o resumo da lista: um arquivo diferente é outra versão, mesmo
+ * sem mudar o número dela (o navegador nunca mistura as duas).
+ */
+function trabalhadorDoSite(arquivos) {
+  const resumo = (x) => crypto.createHash('sha256').update(x).digest('hex').slice(0, 32);
+  const lista = Object.fromEntries(Object.entries(arquivos).map(([nome, corpo]) => [enderecoDe(nome), resumo(corpo)]));
   let sw = textoDe(PUBLICO_WEB, 'web-sw.js');
-  sw = trocarUmaVez(sw, "const VERSAO = '0.0.0'; // webapp exportar: a versão\n", `const VERSAO = ${JSON.stringify(VERSAO)};\n`, 'web-sw.js');
-  sw = trocarUmaVez(sw, 'const ARQUIVOS = []; // webapp exportar: os endereços do site\n', `const ARQUIVOS = ${JSON.stringify(nomes.map(enderecoDe))};\n`, 'web-sw.js');
+  sw = trocarUmaVez(sw, "const VERSAO = '0.0.0'; // webapp exportar: a versão\n", `const VERSAO = ${JSON.stringify(`${VERSAO}-${resumo(JSON.stringify(lista)).slice(0, 12)}`)};\n`, 'web-sw.js');
+  sw = trocarUmaVez(sw, 'const ARQUIVOS = {}; // webapp exportar: os endereços do site, cada um com o resumo do arquivo\n', `const ARQUIVOS = ${JSON.stringify(lista)};\n`, 'web-sw.js');
   return sw;
 }
+
+/**
+ * v0.103.0: os scripts da página pedidos todos de uma vez (defer: rodam na mesma ordem, depois de a página ser lida). Com
+ * a CSP na meta, o navegador não adianta os arquivos: cada script esperava o anterior chegar, uma ida e volta por arquivo.
+ */
+const todosDeUmaVez = (html) => html.replace(/<script src="/g, '<script defer src="');
 
 /** Os arquivos da versão web (nome -> conteúdo). */
 function arquivosDaWeb() {
   const { iconeDe } = require('./site/icones');
   const arquivos = {};
-  for (const [nome, origem] of Object.entries(PAGINAS_DO_SITE)) arquivos[nome] = paginaWeb(nome, textoDe(PUBLICO_SITE, origem));
+  for (const [nome, origem] of Object.entries(PAGINAS_DO_SITE)) arquivos[nome] = todosDeUmaVez(paginaWeb(nome, textoDe(PUBLICO_SITE, origem)));
   const app = textoDe(PUBLICO_WEB, 'web.html');
   if (!app.includes(`<meta http-equiv="Content-Security-Policy" content="${CSP_PAGINA}">`)) throw new Error('versão web: a CSP do web.html não é a das páginas');
-  arquivos['web.html'] = app;
+  arquivos['web.html'] = todosDeUmaVez(app);
   const gerados = {
     'treino-web.js': pacoteDoTreino,
     'biblia-web.js': pacoteDaBiblia,
@@ -182,7 +195,7 @@ function arquivosDaWeb() {
     else throw new Error(`versão web: não achei o arquivo "${nome}" que uma página carrega`);
   }
   for (const nome of Object.keys(ICONES)) if (arquivos[nome] === undefined) arquivos[nome] = gerados[nome](); // os ícones dos atalhos
-  arquivos['sw.js'] = trabalhadorDoSite(Object.keys(arquivos));
+  arquivos['sw.js'] = trabalhadorDoSite(arquivos);
   return arquivos;
 }
 
@@ -229,12 +242,12 @@ const LEIA_ME = `Gemini Code Web (v${VERSAO}) — o gemini-code para qualquer na
 "Melhorar o pedido", o modo Ultra, o modo até terminar e o ditado), o modo voz (a esfera e o holograma), o modo de
 estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho e a Bíblia. No menu do chat também ficam o
 criador de sites, a chave e os ajustes. O que precisa do celular (os arquivos, os comandos, o "Meu dia", as automações,
-os aliados, mandar vídeo e áudio) fica só no gemini-code do Termux.
+os aliados) fica só no gemini-code do Termux.
 Aqui a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
 com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design, o capítulo aberto da Bíblia, que
-ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as fotos que você manda pelo clipe (o
-navegador desenha a foto de novo antes de ela sair do aparelho: o lugar onde foi tirada e o resto do EXIF ficam para
-trás) e cria imagens com o Nano Banana 3 (ou o melhor modelo de imagem da chave), também a partir da sua foto ("tira o
+ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as fotos, ouve os áudios e vê os vídeos que
+você manda pelo clipe (o navegador desenha a foto e refaz o som antes de saírem do aparelho: o lugar onde foi tirada e
+o resto do EXIF ficam para trás; do vídeo vão os quadros e o som, nunca o arquivo) e cria imagens com o Nano Banana 3 (ou o melhor modelo de imagem da chave), também a partir da sua foto ("tira o
 fundo dessa foto"): antes de cada uma, a página pergunta com o modelo, o tamanho e o preço; criar imagem só funciona
 no plano pago da chave do Gemini, e as fotos e as imagens ficam cifradas neste navegador.
 
@@ -263,8 +276,8 @@ Testar no próprio aparelho: gemini-code webapp (abre em http://127.0.0.1).
 `;
 const README_DO_SITE = `# Gemini Code Web
 
-O gemini-code no navegador, sem Termux: o chat com o Gemini (a página principal, que vê as suas fotos e cria ou muda
-imagens), o modo voz, o modo de estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho, a Bíblia e
+O gemini-code no navegador, sem Termux: o chat com o Gemini (a página principal, que vê as suas fotos e os seus vídeos,
+ouve os seus áudios e cria ou muda imagens), o modo voz, o modo de estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho, a Bíblia e
 o criador de sites.
 
 - **A sua chave, só sua:** cada pessoa põe a própria chave do Gemini (grátis em aistudio.google.com/apikey) em
@@ -325,8 +338,7 @@ function cabecalhosDe(nome) {
  * O servidor deste aparelho: só 127.0.0.1, só GET/HEAD, só os arquivos do site (da memória), o Host conferido
  * (DNS rebinding) e os cabeçalhos de segurança (a CSP das páginas; a da prévia, que deixa o site criado rodar isolado).
  */
-function criarServidor() {
-  const arquivos = arquivosDaWeb();
+function criarServidor(arquivos = arquivosDaWeb()) {
   return http.createServer((req, res) => {
     const porta = req.socket.localPort;
     const host = String(req.headers.host || '');
@@ -385,6 +397,6 @@ async function executar(args, deps = {}) {
 
 module.exports = {
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
-  paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
+  paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
   DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES,
 };

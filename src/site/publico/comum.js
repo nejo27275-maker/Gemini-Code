@@ -40,11 +40,16 @@
   }
 
   /** v0.59.0: o app instalável (service worker): a página abre mesmo com o gemini-code desligado e diz como ligar. */
-  function registrarApp() {
+  function registrarApp({ publicado = Boolean(WEB) } = {}) {
     if (!('serviceWorker' in navigator)) return;
     // v0.88.0: a versão web publicada (https, ou este aparelho) também abre sem internet e se instala como app
-    if (WEB ? !window.isSecureContext : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
-    navigator.serviceWorker.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
+    if (publicado ? !window.isSecureContext : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+    const sw = navigator.serviceWorker;
+    // v0.103.0: a versão web abre da cópia do aparelho; quando uma versão nova termina de baixar, a página oferece trocar
+    if (publicado && sw.controller) sw.addEventListener('controllerchange', avisoDeVersaoNova, { once: true });
+    // depois de a página estar pronta, para guardar os arquivos não disputar a rede com ela
+    const registrar = () => sw.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
+    if (document.readyState === 'complete') registrar(); else window.addEventListener('load', registrar, { once: true });
   }
 
   // ---------------------------------------------------------------------------
@@ -70,33 +75,46 @@
       if (antiga.dataset.tipo === tipo || antiga.dataset.tipo === 'sessao') return;
       antiga.remove();
     }
+    montarFaixa({
+      classe: 'aviso-servidor', tipo, papel: 'alert', botao: 'Tentar de novo', comTermux: /android/i.test(navigator.userAgent || ''),
+      texto: tipo === 'sessao'
+        ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No Termux, rode: ${comandoDaPagina()}`
+        : `O gemini-code não está rodando neste aparelho. Abra o Termux e rode: ${comandoDaPagina()}`,
+    });
+  }
+  /** v0.103.0: a versão web terminou de baixar uma versão nova (esta página segue na dela até recarregar). */
+  function avisoDeVersaoNova() {
+    if (!document.body || document.querySelector('.aviso-versao')) return;
+    montarFaixa({ classe: 'aviso-versao', papel: 'status', botao: 'Atualizar', texto: 'Uma versão nova do site está pronta.', emCima: true });
+  }
+  /** Uma faixa fixa com o texto, o botão que recarrega a página e o ✕. */
+  function montarFaixa({ classe, tipo = '', papel, texto: dizer, botao, comTermux = false, emCima = false }) {
     const criarEl = (tag, texto) => { const e = document.createElement(tag); if (texto) e.textContent = texto; return e; };
     const faixa = criarEl('div');
-    faixa.className = 'aviso-servidor';
-    faixa.dataset.tipo = tipo;
-    faixa.setAttribute('role', 'alert');
+    faixa.className = classe;
+    if (tipo) faixa.dataset.tipo = tipo;
+    faixa.setAttribute('role', papel);
     // o estilo vai pelo CSSOM (a CSP barra style="..."), igual em todas as páginas
     Object.assign(faixa.style, {
-      position: 'fixed', left: '12px', right: '12px', bottom: '12px', zIndex: '2147483000', display: 'flex', flexWrap: 'wrap',
+      position: 'fixed', left: '12px', right: '12px', [emCima ? 'top' : 'bottom']: '12px', zIndex: '2147483000', display: 'flex', flexWrap: 'wrap',
       alignItems: 'center', gap: '8px 10px', padding: '12px 14px', borderRadius: '14px', border: '0',
       font: '14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', boxShadow: '0 8px 28px rgba(0, 0, 0, 0.35)',
+      ...(emCima ? { maxWidth: '460px', margin: '0 auto', boxSizing: 'border-box' } : {}),
     });
-    const texto = criarEl('span', tipo === 'sessao'
-      ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No Termux, rode: ${comandoDaPagina()}`
-      : `O gemini-code não está rodando neste aparelho. Abra o Termux e rode: ${comandoDaPagina()}`);
-    texto.style.flex = '1 1 220px';
+    const texto = criarEl('span', dizer);
+    texto.style.flex = emCima ? '1 1 150px' : '1 1 220px';
     faixa.append(texto);
     const estiloBotao = (b) => Object.assign(b.style, {
       minHeight: '36px', padding: '6px 12px', borderRadius: '10px', borderWidth: '1px', borderStyle: 'solid', background: 'transparent',
       color: 'inherit', font: 'inherit', fontWeight: '600', cursor: 'pointer', textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
     });
-    if (/android/i.test(navigator.userAgent || '')) {
+    if (comTermux) {
       const abrir = criarEl('a', 'Abrir o Termux');
       abrir.href = 'intent:#Intent;package=com.termux;end';
       estiloBotao(abrir);
       faixa.append(abrir);
     }
-    const denovo = criarEl('button', 'Tentar de novo');
+    const denovo = criarEl('button', botao);
     denovo.type = 'button';
     denovo.addEventListener('click', () => location.reload());
     estiloBotao(denovo);

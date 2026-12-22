@@ -91,6 +91,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/testes.tap" ]; then
             grep -c '^not ok' "$RUNNER_TEMP/testes.tap" || true
             grep -n -A 45 '^not ok' "$RUNNER_TEMP/testes.tap" | cut -c1-600 | head -400 || true
+            # v0.103.0: o Node 24 e o 26 não escrevem "not ok": a lista deles fica no fim, depois de "failing tests"
+            grep -E '^ℹ (tests|pass|fail|skipped)' "$RUNNER_TEMP/testes.tap" || true
+            sed -n '/failing tests:/,$p' "$RUNNER_TEMP/testes.tap" | cut -c1-300 | head -400 || true
           fi
       - name: Deterministic security fuzz tests
         run: npm run security:fuzz
