@@ -11,6 +11,8 @@ test('slash commands: lista compartilhada inclui os comandos do terminal sem dup
   for (const nome of ['/help', '/ajuda', '/model', '/session', '/workflows', '/commands']) assert.ok(nomes.includes(nome), nome);
   assert.equal(new Set(nomes).size, nomes.length);
   assert.ok(lista.every((item) => item.comando.startsWith('/') && typeof item.descricao === 'string'));
+  assert.equal(lista.length, 40, 'os 40 comandos do terminal aparecem no menu web');
+  assert.deepEqual(comandos.filtrar('/todo').map((item) => item.comando), ['/todo']);
 });
 
 test('slash commands: filtra prefixos e não sugere texto comum nem comando com argumentos', () => {
