@@ -93,12 +93,13 @@ test('modo treino no navegador: montar, o ao vivo (apito, séries, bipes, água,
   assert.equal(await texto(nav, 'av-depois'), 'Depois: Reação à perda em 5 segundos (5x5 + 2 curingas) (24:00)');
 
   // até as séries do 4x4: a série, os bipes 3-2-1 e o apito curto do descanso; a água já passou dos 15 minutos
-  await est(nav, '(() => { const l = T.linha(); const s = l.segmentos.find((x) => x.tipo === "trabalho"); T.avancar(s.fim - 3.5 - T.decorrido()); })()');
+  // a contagem de antes é lida no mesmo passo que adianta o relógio: o relógio de verdade continua andando entre um
+  // pedido e outro ao navegador, e numa máquina lenta o bipe do "3" já tocava antes da contagem (o teste via só 2)
+  const antes = await est(nav, '(() => { const l = T.linha(); const s = l.segmentos.find((x) => x.tipo === "trabalho"); T.avancar(s.fim - 3.5 - T.decorrido()); return { bipes: T.est.bipes, apitos: T.est.apitos }; })()');
   assert.equal(await texto(nav, 'av-rotulo'), 'Série 1 de 5');
   assert.equal(await texto(nav, 'av-nome'), '4x4 com 4 golzinhos');
   assert.ok(await visivel(nav, 'av-agua'), 'o lembrete da água apareceu');
   assert.match(await est(nav, 'T.est.falas.join(" | ")'), /Hora da água/);
-  const antes = await est(nav, '({ bipes: T.est.bipes, apitos: T.est.apitos })');
   for (const passo of [0.6, 1, 1]) await est(nav, `T.avancar(${passo})`);
   assert.equal(await est(nav, 'T.est.bipes') - antes.bipes, 3, '3, 2, 1');
   await est(nav, 'T.avancar(1)');
