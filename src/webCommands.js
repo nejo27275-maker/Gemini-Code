@@ -136,6 +136,10 @@ const MANIFESTO = Object.freeze({
     { src: '/icone-mascara-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ],
   shortcuts: [
+    // v0.105.0: as conversas guardadas e os modos do chat, direto do ícone do app instalado (o chat.js confere o modo)
+    atalho('Conversas', 'Conversas', 'As conversas guardadas: abrir uma antiga e continuar', '/chat?painel=conversas', 'icone-192.png'),
+    atalho('Modo medicina', 'Medicina', 'O chat no modo medicina (explica, sem diagnosticar nem receitar)', '/chat?modo=medicina', 'icone-192.png'),
+    atalho('Modo cyber', 'Cyber', 'O chat no modo cyber (segurança)', '/chat?modo=cyber', 'icone-192.png'),
     atalho('Modo de estudo', 'Estudo', 'Cartões com revisão espaçada, quiz, foco e o tutor', '/estudo', 'icone-estudo-192.png'),
     atalho('Xadrez', 'Xadrez', 'Jogar contra a máquina e aprender com o professor', '/xadrez', 'icone-xadrez-192.png'),
     atalho('Modo treino', 'Treino', 'O treino no campo: cronômetro, apito e a carga do time', '/treino', 'icone-treino-192.png'),

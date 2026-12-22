@@ -2508,6 +2508,22 @@ test('Gemini Code Web no navegador (v0.105.0): Chaves guarda só o ID do cliente
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+test('Gemini Code Web no navegador (v0.105.0): os atalhos do app instalado — o chat abre no modo pedido (só um modo da lista) e na lista das conversas', { skip: pular, timeout: 120000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/chat?modo=medicina`);
+  await esperar(nav, 'document.getElementById("sel-modo").value === "medicina"');
+  assert.equal(await js(nav, 'location.search'), '', 'o pedido sai da barra');
+  await ir(nav, `${base}/chat?modo=inventado`);
+  assert.equal(await js(nav, 'document.getElementById("sel-modo").value'), 'medicina', 'um modo que não existe não muda nada');
+  await ir(nav, `${base}/chat?modo=normal`);
+  await esperar(nav, 'document.getElementById("sel-modo").value === ""');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
 // v0.105.0: a OpenAI de mentira (a lista de modelos e a conversa em SSE), para as outras IAs na versão web
 const CHAVE_GPT_NAV = `sk-proj-${'a1B2'.repeat(10)}`;
 const OPENAI_FALSO = `

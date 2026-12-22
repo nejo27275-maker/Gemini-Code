@@ -54,6 +54,14 @@
   const MODO_GUARDADO = 'gc-modo-chat';
   let modo = '';
   try { const m = sessionStorage.getItem(MODO_GUARDADO); if (m && [...elSelModo.options].some((o) => o.value === m)) modo = m; } catch { /* sem sessionStorage */ }
+  // v0.105.0: aberta por um atalho de modo (o app do Android, o app instalado): o modo pedido, se existir na lista
+  const modoDaAbertura = G.abertura && G.abertura.modo === 'normal' ? '' : G.abertura && G.abertura.modo;
+  if (G.abertura && G.abertura.modo && (modoDaAbertura === '' || [...elSelModo.options].some((o) => o.value === modoDaAbertura))) {
+    modo = modoDaAbertura;
+    try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* só não guarda */ }
+  }
+  // o pedido do atalho sai da barra (recarregar não liga o modo de novo por cima da escolha da pessoa)
+  if (G.abertura && (G.abertura.modo || G.abertura.painel) && /[?&](modo|painel)=/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch { /* fica na barra */ } }
   elSelModo.value = modo;
   elSelModo.addEventListener('change', () => {
     modo = elSelModo.value;
@@ -2134,6 +2142,8 @@
     try { localStorage.setItem('gc-lateral', fechar ? 'fechada' : 'aberta'); } catch { /* sem armazenamento */ }
   }
   elBtnConversas.addEventListener('click', () => alternarLateral());
+  // v0.105.0: o atalho "Conversas" (o app do Android, o app instalado) abre a lista das conversas guardadas
+  if (G.abertura && G.abertura.painel === 'conversas') { if (noCelular()) alternarLateral(true); else elBusca.focus({ preventScroll: true }); }
   $('btn-fechar-lateral').addEventListener('click', () => alternarLateral(false));
   elFundoLateral.addEventListener('click', () => alternarLateral(false));
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && app.dataset.lateral === 'aberta' && !document.querySelector('dialog[open]')) alternarLateral(false); });

@@ -1129,7 +1129,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   // o manifesto: o app instalado abre o chat; os atalhos levam às páginas, com ícones que existem
   const manifesto = JSON.parse(fs.readFileSync(path.join(pasta, 'manifest.webmanifest'), 'utf8'));
   assert.deepEqual([manifesto.id, manifesto.start_url, manifesto.scope], ['/', '/', '/']);
-  assert.deepEqual(manifesto.shortcuts.map((a) => a.url), ['/estudo', '/xadrez', '/treino', '/musica', '/design', '/voz', '/bichinho', '/biblia', '/web#site']);
+  assert.deepEqual(manifesto.shortcuts.map((a) => a.url), ['/chat?painel=conversas', '/chat?modo=medicina', '/chat?modo=cyber', '/estudo', '/xadrez', '/treino', '/musica', '/design', '/voz', '/bichinho', '/biblia', '/web#site']);
   for (const icone of [...manifesto.icons, ...manifesto.shortcuts.flatMap((a) => a.icons)]) {
     assert.ok(feitos.includes(icone.src.slice(1)), icone.src);
     assert.equal(fs.readFileSync(path.join(pasta, icone.src.slice(1))).subarray(1, 4).toString('latin1'), 'PNG', icone.src);

@@ -297,6 +297,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code site --abrir [--aliado treinador]  O site (só neste aparelho): conversa, microfone, foto/vídeo, aliados e o modo voz
   gemini-code site --voz --abrir               Abre o site direto no modo voz (a esfera animada)
   gemini-code site --design --abrir            Abre o site direto no criador de design
+  gemini-code site --abrir --modo medicina     Abre o chat já num modo (medicina, cyber; v0.105.0); --conversas abre na lista das conversas
   gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
   gemini-code imagem gerar|editar|aumentar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
   gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Gemini Omni 1.2 Flash, até 15 s, até 4K)
@@ -1450,12 +1451,12 @@ async function main() {
       // pela versão chat (/chat: uma conversa comum, por texto). Mesmo servidor e mesma segurança (src/site/).
       // v0.53.0: um site só — o chat tem tudo (voz, aliados, foto e vídeo) e a esfera é um botão; --voz abre direto nela
       // v0.59.0: --design abre no criador de design; o servidor sobe por src/siteComando.js (o mesmo do "design" e do app)
-      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; porta 0 = qualquer uma livre)';
+      const USO = 'Uso: gemini-code site [--abrir] [--voz | --design | --conversas | --modo medicina|cyber|...] [--porta 8765] [--aliado NOME]   (--voz: abre direto no modo voz, a esfera; --design: no criador de design; --conversas: na lista das conversas; --modo: o chat já no modo; porta 0 = qualquer uma livre)';
       const flags = { _: [] };
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
-        if (a === '--abrir' || a === '--chat' || a === '--voz' || a === '--design') flags[a.slice(2)] = true;
-        else if (a === '--porta' || a === '--aliado') {
+        if (a === '--abrir' || a === '--chat' || a === '--voz' || a === '--design' || a === '--conversas') flags[a.slice(2)] = true;
+        else if (a === '--porta' || a === '--aliado' || a === '--modo') {
           // valor obrigatório: "--porta --abrir" não pode virar porta "--abrir"
           if (i + 1 >= rest.length || rest[i + 1].startsWith('--')) { console.error(chalk.red(`Erro: ${a} precisa de um valor. ${USO}`)); process.exitCode = 1; return; }
           flags[a.slice(2)] = rest[++i];
@@ -1476,8 +1477,16 @@ async function main() {
         if (!agente) { console.error(chalk.red(`Erro: aliado "${paraTerminal(String(flags.aliado))}" não encontrado. Veja os seus com: gemini-code aliados listar`)); process.exitCode = 1; return; }
         aliado = { store, agente };
       }
+      // v0.105.0: o chat já num modo (o atalho do app do Android) ou na lista das conversas
+      let abertura = '';
+      if (flags.modo !== undefined) {
+        const Modos = require('../src/site/publico/modos-nucleo');
+        const m = String(flags.modo).toLowerCase();
+        if (m !== 'normal' && !Modos.modoValido(m)) { console.error(chalk.red(`Erro: modo desconhecido. Os modos: normal, ${Object.keys(Modos.MODOS).join(', ')}.`)); process.exitCode = 1; return; }
+        abertura = `modo=${m}`;
+      } else if (flags.conversas) abertura = 'painel=conversas';
       const r = await require('../src/siteComando').abrirSite({
-        pagina: flags.design ? '/design' : flags.voz ? '/' : '/chat', porta, abrir: Boolean(flags.abrir), aliado, saida: saidaDoSite(),
+        pagina: flags.design ? '/design' : flags.voz ? '/' : '/chat', porta, abrir: Boolean(flags.abrir), aliado, abertura, saida: saidaDoSite(),
       });
       if (r.codigo) process.exitCode = r.codigo;
       return;

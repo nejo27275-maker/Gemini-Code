@@ -9,4 +9,5 @@ public abstract class Context {
     public abstract ComponentName startForegroundService(Intent service);
     public abstract void startActivity(Intent intent);
     public abstract int checkSelfPermission(String permission);
+    public abstract String getPackageName();
 }

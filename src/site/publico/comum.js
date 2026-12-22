@@ -24,6 +24,18 @@
   // v0.59.0: a chave desta execução também fica no localStorage (só deste endereço, 127.0.0.1:porta): o app instalado
   // (o site na tela inicial) abre sem o #t= e ainda conversa enquanto o mesmo gemini-code estiver rodando. Quando ele
   // é aberto de novo a chave muda, a antiga recebe 401 e a página pede o endereço novo.
+  // v0.105.0: como a página foi aberta (o atalho do app no Android e do app instalado: "#modo=medicina" ou
+  // "?modo=medicina", "painel=conversas"). Lido aqui, antes de a chave sair da barra; só nomes simples, conferidos
+  // depois pela página contra a lista dela.
+  const ABERTURA = (() => {
+    let h;
+    let q;
+    try { h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); q = new URLSearchParams(String(location.search || '')); } catch { return Object.freeze({ modo: '', painel: '' }); }
+    const modo = q.get('modo') || h.get('modo') || '';
+    const painel = q.get('painel') || h.get('painel') || '';
+    return Object.freeze({ modo: /^[a-z]{2,20}$/.test(modo) ? modo : '', painel: painel === 'conversas' ? 'conversas' : '' });
+  })();
+
   function lerToken() {
     // v0.88.0: na versão web nada vai para um servidor: não há chave (um "#t=" de um link do celular só sai da barra)
     if (WEB) {
@@ -1539,7 +1551,7 @@
   }
 
   window.GeminiSite = Object.freeze({
-    lerToken, registrarApp, criarApi, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
+    lerToken, registrarApp, criarApi, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, segundosParaLer, tempoDaResposta, preconectarGemini, contaParaTexto, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,

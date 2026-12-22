@@ -12,6 +12,13 @@
   do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
   números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
+- **App do Android: conversas, modos e widget.** Segurar o ícone "Gemini Code" mostra os atalhos **Conversas**, **Voz**,
+  **Medicina** e **Cyber**, e há um **widget** para a tela inicial com **Nova**, **Voz**, **Conversas**, **Meu dia** e
+  **Câmera** (versão 0.105.0 do APK, `app/android`). Cada um só abre uma tela do próprio app com um comando fixo para o
+  Termux. O terminal ganhou `gemini-code site --abrir --modo medicina|cyber` e `--conversas`, e o chat abre no modo
+  pedido ou na lista das conversas (`#modo=`/`?modo=` e `painel=conversas`, conferidos contra a lista). O app
+  instalado pelo navegador (no celular e na versão web) ganhou os mesmos atalhos no ícone.
+
 - **Aparelho: o site ligado ao gemini-code do seu computador ou celular (versão web, `/aparelho`, "Aparelho" no menu do
   chat):** rode `gemini-code ponte --origem https://SEU-SITE` no aparelho, cole a porta e o código na página e peça:
   rodar um comando, ler, gravar ou listar arquivos, adb, pendrive, telefone e SMS. **Cada pedido aparece no terminal do
