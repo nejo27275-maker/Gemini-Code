@@ -678,6 +678,29 @@ test('o app instalado: todo arquivo que as páginas carregam está no cache do s
 
 // v0.66.0: cada página com o seu script: nenhum id repetido no HTML (a 0.64.0 teve dois "btn-mais" nas automações, e o
 // "+" do zoom ficou sem ação) e todo id que o script procura existe na página (um id que sumiu quebra o script inteiro)
+test('v0.105.1: funções do menu lateral começam recolhidas e não escondem as conversas (PC e celular)', () => {
+  const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const html = fs.readFileSync(path.join(pub, 'chat.html'), 'utf8');
+  const css = fs.readFileSync(path.join(pub, 'chat.css'), 'utf8');
+  const conversas = html.indexOf('id="lista-conversas"');
+  const funcoes = html.indexOf('<details id="menu-funcoes"');
+  const fechaFuncoes = html.indexOf('</details>', funcoes);
+  assert.ok(conversas >= 0 && funcoes > conversas && fechaFuncoes > funcoes, 'conversas aparecem antes do grupo de funções');
+  const bloco = html.slice(funcoes, fechaFuncoes);
+  assert.match(bloco, /<summary[^>]*aria-label="Mostrar ou ocultar funções"/, 'há um controle acessível para abrir e fechar');
+  assert.match(bloco, /<span>Funções<\/span>/, 'o controle tem rótulo visível');
+  assert.doesNotMatch(html.slice(funcoes, funcoes + 100), /\bopen\b/, 'o grupo inicia fechado por padrão');
+  assert.match(bloco, /href="\/dia"/, 'Meu dia continua disponível');
+  assert.match(bloco, /href="\/chaves"/, 'Chaves continua disponível');
+  assert.match(bloco, /href="\/funcoes"/, 'Todas as funções continua disponível');
+  assert.match(bloco, /href="\/aovivo"/, 'Voz ao vivo continua disponível');
+  assert.match(bloco, /href="\/automacoes"/, 'Automações continua disponível');
+  assert.match(bloco, /href="\/plugins"/, 'Plugins continua disponível');
+  assert.match(css, /\.lateral-funcoes-links\s*\{[^}]*overflow-y:\s*auto/s, 'a lista expandida pode rolar sem ocupar a lista de conversas');
+  assert.match(css, /@media\s*\(max-width:\s*900px\)/, 'o comportamento móvel continua definido');
+  assert.match(css, /\.lateral-funcoes-titulo\s*\{[^}]*cursor:\s*pointer/s, 'o controle é acionável em PC e celular');
+});
+
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
   const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html' };
