@@ -48,7 +48,19 @@
   const elEscolhasTopo = $('escolhas-topo'); // a segunda linha do topo, com as duas escolhas
   let iaFixa = false; // o aliado aberto tem modelo próprio: a escolha da IA não vale para ele
   /** A segunda linha do topo só aparece com alguma das duas escolhas (sem elas, o topo fica de uma linha só). */
-  const ajustarEscolhas = () => { elEscolhasTopo.hidden = elAliadoCaixa.hidden && elIaCaixa.hidden; };
+  // v0.104.0: o modo da conversa (medicina, cyber) fica sempre na linha das escolhas, então ela não some mais
+  const elSelModo = $('sel-modo');
+  const ajustarEscolhas = () => { elEscolhasTopo.hidden = false; };
+  const MODO_GUARDADO = 'gc-modo-chat';
+  let modo = '';
+  try { const m = sessionStorage.getItem(MODO_GUARDADO); if (m && [...elSelModo.options].some((o) => o.value === m)) modo = m; } catch { /* sem sessionStorage */ }
+  elSelModo.value = modo;
+  elSelModo.addEventListener('change', () => {
+    modo = elSelModo.value;
+    try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* só não guarda */ }
+    const o = elSelModo.selectedOptions[0];
+    anunciar(modo ? `Modo ${o ? o.textContent : modo} ligado: vale a partir da próxima mensagem.` : 'Modo normal.');
+  });
   // as sugestões da página (voltam quando a conversa é com o agente geral); na versão web, as que não usam o celular
   const SUGESTOES_WEB = [
     'O que você consegue fazer?',
@@ -621,7 +633,7 @@
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
-        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}) };
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}) };
       inicio = performance.now();
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {

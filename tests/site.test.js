@@ -768,3 +768,47 @@ test('v0.104.0: /api/corrigir — o texto volta corrigido (nada vai para a conve
   assert.equal(conversas, 0, 'corrigir não conversa');
   assert.deepEqual(vistos, ['ola tudo bem', 'certo', 'falha', 'devagar']);
 });
+
+test('v0.104.0: os modos do chat — medicina (com a triagem de emergência antes da resposta) e cyber; um modo inventado é recusado', async () => {
+  const Mo = require('../src/site/publico/modos-nucleo');
+  const S = require('../src/saude');
+  // a triagem é uma só (o saude.js usa a mesma)
+  assert.equal(S.sinaisDeAlerta, Mo.sinaisDeAlerta);
+  assert.equal(S.EMERGENCIA, Mo.EMERGENCIA);
+  assert.deepEqual(Mo.sinaisDeAlerta('Estou com DOR NO PEITO e falta de ar').map((a) => a.sinal), ['dor ou aperto no peito', 'falta de ar']);
+  assert.deepEqual(Mo.sinaisDeAlerta('qual a diferença entre vírus e bactéria?'), []);
+  for (const ruim of [null, 5, { toString: 1 }, ['dor no peito']]) assert.deepEqual(Mo.sinaisDeAlerta(ruim), []);
+  assert.match(Mo.textoDoAlerta(Mo.sinaisDeAlerta('dor no peito')), /^Atenção, isto pode ser uma emergência: dor ou aperto no peito .*SAMU 192/);
+  assert.equal(Mo.textoDoAlerta([]), '');
+  assert.deepEqual([...Mo.NOMES], ['medicina', 'cyber']);
+  for (const ruim of ['', 'toString', '__proto__', 'constructor', 'MEDICINA', 5, null]) assert.equal(Mo.modoValido(ruim), '', String(ruim));
+  assert.match(Mo.instrucao('medicina'), /^MODO MEDICINA:.*NÃO é médico.*192/);
+  assert.match(Mo.instrucao('cyber'), /^MODO CYBER:.*DEFENSIVA.*Recuse ajudar a invadir/);
+  const inicio = Date.now();
+  Mo.sinaisDeAlerta('dor '.repeat(200000));
+  assert.ok(Date.now() - inicio < 1500, 'um texto enorme não trava a triagem');
+
+  const vistos = [];
+  const { porta } = await subir({
+    conversar: async (texto, op) => {
+      vistos.push({ texto, instrucao: op.instrucaoExtra || '' });
+      return { texto: 'ok', historico: [...op.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] };
+    },
+  });
+  const r = await api(porta, '/api/conversa', { texto: 'meu pai está com dor no peito', modo: 'medicina' });
+  assert.equal(r.status, 200, r.corpo);
+  const ev = eventos(r);
+  const iAlerta = ev.findIndex((e) => e.tipo === 'alerta');
+  assert.ok(iAlerta >= 0 && iAlerta < ev.findIndex((e) => e.tipo === 'resposta'), 'o alerta vem antes da resposta');
+  assert.match(ev[iAlerta].texto, /dor ou aperto no peito.*SAMU 192/);
+  assert.equal(vistos[0].texto, 'meu pai está com dor no peito', 'o texto da pessoa vai como veio');
+  assert.equal(vistos[0].instrucao, Mo.instrucao('medicina'));
+  // sem sinal de alerta, nenhuma faixa; o cyber leva a instrução dele; sem modo, nada a mais
+  assert.ok(!eventos(await api(porta, '/api/conversa', { texto: 'o que é hipertensão?', modo: 'medicina' })).some((e) => e.tipo === 'alerta'));
+  await api(porta, '/api/conversa', { texto: 'como protejo meu WhatsApp?', modo: 'cyber' });
+  assert.equal(vistos[2].instrucao, Mo.instrucao('cyber'));
+  assert.ok(!eventos(await api(porta, '/api/conversa', { texto: 'dor no peito' })).some((e) => e.tipo === 'alerta'), 'a triagem é do modo medicina');
+  assert.equal(vistos[3].instrucao, '');
+  for (const ruim of ['hacker', '__proto__', 5, { a: 1 }]) assert.equal((await api(porta, '/api/conversa', { texto: 'oi', modo: ruim })).status, 400, String(ruim));
+  assert.equal(vistos.length, 4, 'um modo recusado não chega ao agente');
+});

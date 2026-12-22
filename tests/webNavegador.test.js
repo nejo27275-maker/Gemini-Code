@@ -263,6 +263,17 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.equal(await js(nav, 'document.getElementById("texto").value'), 'ola tudo bem');
   assert.equal((await respostas(nav)).length, falasAntes, 'nada foi enviado à conversa');
   await js(nav, "const t = document.getElementById('texto'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true }))");
+  // v0.104.0: o modo medicina — a instrução dele vai junto e a triagem mostra o alerta antes da resposta (regras fixas)
+  const Modos = require('../src/site/publico/modos-nucleo');
+  const setModo = (v) => js(nav, `(() => { const s = document.getElementById('sel-modo'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await setModo('medicina');
+  const antesDoModo = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Ligue para o 192 agora.'] });
+  await enviar(nav, 'meu pai está com dor no peito');
+  assert.ok((await alertas(nav)).some((a) => /dor ou aperto no peito.*SAMU 192/.test(a)), 'o alerta aparece');
+  const doModo = (await streams(nav, antesDoModo)).at(-1);
+  assert.ok(doModo.corpo.systemInstruction.parts[0].text.endsWith(Modos.instrucao('medicina')), 'a instrução do modo vai no fim do sistema');
+  await setModo('');
   // a conversa ficou guardada na lista do lado
   await esperar(nav, 'document.querySelectorAll("#lista-conversas .item-conversa").length === 1');
   // v0.99.0: as figurinhas do Tuim — a instrução vai junto e a marca vira desenho (um id inventado fica escrito)

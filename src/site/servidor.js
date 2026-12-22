@@ -121,6 +121,8 @@ const ARQUIVOS = Object.freeze({
   '/estudo.js': ['estudo.js', JS],
   '/estudo.css': ['estudo.css', CSS],
   '/estudo-nucleo.js': ['estudo-nucleo.js', JS],
+  // v0.104.0: os modos do chat (medicina, cyber) e a triagem de emergência por regras fixas
+  '/modos-nucleo.js': ['modos-nucleo.js', JS],
   // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
   '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
   // v0.99.0: o bichinho companheiro (o núcleo é o mesmo arquivo que o servidor usa para conferir o contexto)
@@ -2521,6 +2523,12 @@ function criarServidorSite({
     if (corpo.bichinho !== undefined && corpo.bichinho !== null) {
       try { bichinhoCtx = contextoDoBichinho(corpo.bichinho); } catch (e) { return json(res, 400, { erro: `bichinho inválido: ${semControlesInvisiveis(String(e.message)).slice(0, 200)}` }); }
     }
+    // v0.104.0: o modo do chat (medicina, cyber): uma instrução a mais no prompt do sistema desta pergunta
+    let modoCtx = '';
+    if (corpo.modo !== undefined && corpo.modo !== null && corpo.modo !== '') {
+      modoCtx = require('./publico/modos-nucleo').modoValido(corpo.modo);
+      if (!modoCtx) return json(res, 400, { erro: 'modo desconhecido' });
+    }
     // v0.61.0: pedido feito pela página de xadrez — a partida (refeita pelo motor) e a posição que a pessoa vê
     let xadrez = null;
     if (corpo.xadrez !== undefined && corpo.xadrez !== null) {
@@ -2693,6 +2701,12 @@ function criarServidorSite({
     // v0.75.0: o que foi para o cofre (a página troca a chave pelo nome na fala da pessoa)
     if (guardadosNoCofre.length) enviar({ tipo: 'segredos', guardados: guardadosNoCofre, texto: escrito });
     enviar({ tipo: 'estado', estado: 'pensando' });
+    // v0.104.0: no modo medicina, os sinais de alerta aparecem antes da resposta (regras fixas, sem depender da IA)
+    if (modoCtx === 'medicina') {
+      const Mo = require('./publico/modos-nucleo');
+      const alerta = Mo.textoDoAlerta(Mo.sinaisDeAlerta(escrito));
+      if (alerta) enviar({ tipo: 'alerta', texto: alerta });
+    }
     // v0.73.0: o que aparece sai sem palavrão; o fim de uma palavra que pode continuar espera o próximo pedaço (e sai
     // antes de uma ferramenta e no fim)
     const seguranca = require('../seguranca');
@@ -2737,7 +2751,7 @@ function criarServidorSite({
         imagens,
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
-        ...(estudoCtx || bichinhoCtx || figurinhas ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS].filter(Boolean).join('\n\n') } : {}),
+        ...(estudoCtx || bichinhoCtx || figurinhas || modoCtx ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS, modoCtx && require('./publico/modos-nucleo').instrucao(modoCtx)].filter(Boolean).join('\n\n') } : {}),
       });
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;

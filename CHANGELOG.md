@@ -12,6 +12,11 @@
   do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
   números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
+- **Modo medicina e modo cyber** (no celular, no PC e na versão web): a escolha "modo" no topo do chat. Medicina
+  explica doenças, exames, remédios e o corpo humano para leigos e estudantes, sem diagnosticar nem receitar, e os
+  sinais de emergência (dor no peito, falta de ar, AVC...) aparecem na tela antes da resposta, com os telefones, por
+  regras fixas. Cyber é segurança digital defensiva (contas, golpes, celular e PC, revisão de código, CTF) e recusa
+  ajudar a invadir. A triagem saiu de `src/saude.js` para `modos-nucleo.js`, o mesmo arquivo em todo lugar.
 - **Tempo medido:** embaixo de cada resposta do chat (no celular e na versão web) aparece quanto a primeira palavra
   demorou e quando a resposta ficou pronta ("1ª palavra em 0,8 s · pronta em 3,4 s"), medido pelo relógio do aparelho.
 - **Conexão aberta antes de enviar (versão web):** enquanto a pessoa escreve, a página já abre a conexão com o endereço

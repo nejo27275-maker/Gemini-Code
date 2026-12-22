@@ -42,7 +42,7 @@ const PAGINAS_DO_SITE = Object.freeze({
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
 // Node), o cofre (web-base), o "servidor" no navegador (web-api) e a trava da senha do app (web-trava).
 const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
-  'web-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'web-api.js', 'web-trava.js']);
+  'web-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'modos-nucleo.js', 'web-api.js', 'web-trava.js']);
 // o código do celular que só uma página usa (v0.101.0: com o carregador comum, modulos-web.js, antes do pacote)
 const DO_MOTOR_POR_PAGINA = Object.freeze({ 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.

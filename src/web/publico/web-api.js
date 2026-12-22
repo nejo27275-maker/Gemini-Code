@@ -31,6 +31,7 @@
   const B = window.GeminiWebBase;
   const Seg = window.GeminiSeguranca;
   const Mel = window.GeminiMelhorar;
+  const Mo = window.GeminiModos; // v0.104.0: os modos do chat (medicina, cyber) e a triagem de emergência
   const Sg = window.GeminiSegredos;
   const C = window.GeminiConversas;
   const CTX = window.GeminiContexto;
@@ -2027,6 +2028,12 @@
       let estudo = null;
       let bichinho = null;
       let biblia = null;
+      // v0.104.0: o modo do chat (medicina, cyber): uma instrução a mais; um nome desconhecido é recusado
+      let modo = '';
+      if (corpo.modo !== undefined && corpo.modo !== null && corpo.modo !== '') {
+        modo = Mo ? Mo.modoValido(corpo.modo) : '';
+        if (!modo) return json(400, { erro: 'modo desconhecido' });
+      }
       try {
         if (corpo.design !== undefined && corpo.design !== null) design = await contextoDoDesign(corpo.design);
         if (corpo.xadrez !== undefined && corpo.xadrez !== null) xadrez = contextoDoXadrez(corpo.xadrez);
@@ -2051,6 +2058,11 @@
         const { enviar } = fluxo;
         try {
           enviar({ tipo: 'estado', estado: 'pensando' });
+          // v0.104.0: no modo medicina, os sinais de alerta aparecem antes da resposta (regras fixas, sem depender da IA)
+          if (modo === 'medicina') {
+            const alerta = Mo.textoDoAlerta(Mo.sinaisDeAlerta(escrito));
+            if (alerta) enviar({ tipo: 'alerta', texto: alerta });
+          }
           // a mesma ordem do servidor: o design, o xadrez (com a análise do motor), o treino, a música e o estudo
           let sufixoDoXadrez = '';
           if (xadrez) {
@@ -2100,7 +2112,8 @@
           const figurinhas = corpo.figurinhas === true && !design && Boolean(window.BichinhoNucleo);
           const sistema = (design ? SISTEMA_DESIGN : extra ? `${SISTEMA}\n\n${extra}` : daBiblia ? SISTEMA_BIBLIA : ferramentas ? SISTEMA_CHAT : SISTEMA) +
             (figurinhas ? `\n\n${window.BichinhoNucleo.INSTRUCAO_FIGURINHAS}` : '') +
-            (ateTerminar ? `\n\n${AT.INSTRUCAO}` : '');
+            (ateTerminar ? `\n\n${AT.INSTRUCAO}` : '') +
+            (modo ? `\n\n${Mo.instrucao(modo)}` : '');
           const aoEstado = (t, o) => enviar(o && o.aviso ? { tipo: 'alerta', texto: limpo(t, 300) } : { tipo: 'estado', estado: 'pensando', texto: limpo(t, 300) });
           // entre duas rodadas sem pergunta no meio, o texto novo começa num parágrafo novo (vai para a mesma mensagem)
           let separar = false;
