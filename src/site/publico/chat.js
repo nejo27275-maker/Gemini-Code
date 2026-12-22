@@ -1823,8 +1823,10 @@
     elContador.textContent = n >= MAX_MENSAGEM * 0.8 ? `${milhar(n)} de ${milhar(MAX_MENSAGEM)} letras${passou ? ': grande demais, mande em partes' : ''}` : '';
     elContador.classList.toggle('passou', passou);
     elDesfazer.hidden = antesDaCorrecao === null;
-    elCorrigir.disabled = corrigindo;
-    elBarraEscrita.hidden = !elTexto.value.trim() && antesDaCorrecao === null && !elContador.textContent;
+    // a barra fica sempre no lugar (o botão só liga com texto): a página não muda de forma enquanto a pessoa digita, e
+    // a lista de elementos que o navegador do agente numera continua a mesma
+    elCorrigir.disabled = corrigindo || !elTexto.value.trim();
+    elBarraEscrita.hidden = false;
   }
   let relogioRascunho = null;
   function guardarRascunho() {

@@ -251,7 +251,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(MelEsc.ESCRITA), 'a regra da escrita vai junto');
   const antesDaCorrecao = (await pedidos(nav)).length;
   const falasAntes = (await respostas(nav)).length;
-  await js(nav, "window.__melhoras.push({ texto: 'Olá, tudo bem?' }); const t = document.getElementById('texto'); t.value = 'ola tudo bem'; t.dispatchEvent(new Event('input', { bubbles: true }))");
+  await js(nav, "window.__melhoras.push({ texto: 'Olá, tudo bem?' }); (() => { const t = document.getElementById('texto'); t.value = 'ola tudo bem'; t.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.equal(await js(nav, 'document.getElementById("barra-escrita").hidden'), false, 'a barra aparece com texto na caixa');
   assert.deepEqual(await js(nav, '[document.getElementById("texto").spellcheck, document.getElementById("texto").maxLength]'), [true, -1], 'o corretor do teclado ligado e nada cortado');
   await clicar(nav, 'btn-corrigir');
@@ -265,7 +265,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   await clicar(nav, 'btn-desfazer-correcao');
   assert.equal(await js(nav, 'document.getElementById("texto").value'), 'ola tudo bem');
   assert.equal((await respostas(nav)).length, falasAntes, 'nada foi enviado à conversa');
-  await js(nav, "const t = document.getElementById('texto'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true }))");
+  await js(nav, "(() => { const t = document.getElementById('texto'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()");
   // v0.105.0: o modo medicina — a instrução dele vai junto e a triagem mostra o alerta antes da resposta (regras fixas)
   const Modos = require('../src/site/publico/modos-nucleo');
   const setModo = (v) => js(nav, `(() => { const s = document.getElementById('sel-modo'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
