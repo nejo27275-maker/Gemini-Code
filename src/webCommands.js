@@ -37,6 +37,12 @@ const CSP_APP_VTUBER = `${CSP_VTUBER}; frame-ancestors 'none'`;
 // pedir o microfone, a câmera e a tela juntos
 const CSP_AOVIVO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', 'connect-src https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com');
 const CSP_APP_AOVIVO = `${CSP_AOVIVO}; frame-ancestors 'none'`;
+// v0.105.0: Meu dia, Chaves e Automações leem o Google da pessoa (só leitura, com o acesso que ela deu no navegador) e a
+// previsão do tempo (Open-Meteo); nenhuma outra página fala com esses endereços
+const HOSTS_SERVICOS = 'https://api.open-meteo.com https://www.googleapis.com https://gmail.googleapis.com https://tasks.googleapis.com';
+const CSP_SERVICOS = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_SERVICOS}`);
+const CSP_APP_SERVICOS = `${CSP_SERVICOS}; frame-ancestors 'none'`;
+const PAGINAS_SERVICOS = Object.freeze(['/dia', '/chaves', '/automacoes']);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
 const PERMISSOES_VTUBER = 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()';
@@ -52,14 +58,20 @@ const PAGINAS_DO_SITE = Object.freeze({
   'funcoes.html': 'funcoes.html', // v0.104.0: todas as funções, em categorias (as que só rodam no aparelho, sem botão)
   'vtuber.html': 'vtuber.html', // v0.104.0: o modo VTuber (o rastreador vem de /vtuber/mp/, baixado no build)
   'aovivo.html': 'aovivo.html', // v0.105.0: a voz ao vivo (a Live API do Gemini: ouve, fala, vê a câmera ou a tela)
+  // v0.105.0: o Meu dia (o Google e o tempo), as automações, os plugins e as chaves, rodando no navegador (web-servicos.js)
+  'dia.html': 'dia.html', 'automacoes.html': 'automacoes.html', 'plugins.html': 'plugins.html', 'chaves.html': 'chaves.html',
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
 // Node), o cofre (web-base), o "servidor" no navegador (web-api) e a trava da senha do app (web-trava).
 const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
-  'web-nucleo.js', 'aovivo-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'modos-nucleo.js', 'web-api.js', 'web-trava.js']);
+  'web-nucleo.js', 'aovivo-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'modos-nucleo.js', 'web-servicos.js', 'web-api.js', 'web-trava.js']);
 // o código do celular que só uma página usa (v0.101.0: com o carregador comum, modulos-web.js, antes do pacote)
-const DO_MOTOR_POR_PAGINA = Object.freeze({ 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
+const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0.105.0: o Google, o tempo, as automações e os plugins
+const DO_MOTOR_POR_PAGINA = Object.freeze({
+  'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
+  'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': SERVICOS_WEB,
+});
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 const OUTROS = Object.freeze(['previa.html', 'previa.js']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
@@ -75,11 +87,21 @@ const MODULOS_DA_BIBLIA = Object.freeze({
   'biblia/index.js': path.join(RAIZ, 'biblia', 'index.js'), 'tools/bibliaTools.js': path.join(RAIZ, 'tools', 'bibliaTools.js'),
   'ui/textoSeguro.js': path.join(RAIZ, 'ui', 'textoSeguro.js'), 'crc32.js': path.join(RAIZ, 'crc32.js'),
 });
+// v0.105.0: o Meu dia, a previsão do tempo, as automações e os plugins do celular (servicos-web.js), sem mudar uma linha
+const MODULOS_DOS_SERVICOS = Object.freeze({
+  'datas.js': path.join(RAIZ, 'datas.js'), 'ui/textoSeguro.js': path.join(RAIZ, 'ui', 'textoSeguro.js'),
+  'google/servicos.js': path.join(RAIZ, 'google', 'servicos.js'), 'google/meuDia.js': path.join(RAIZ, 'google', 'meuDia.js'),
+  'google/avisos.js': path.join(RAIZ, 'google', 'avisos.js'), 'tempo.js': path.join(RAIZ, 'tempo.js'),
+  'automacoes/nos.js': path.join(RAIZ, 'automacoes', 'nos.js'), 'automacoes/fluxos.js': path.join(RAIZ, 'automacoes', 'fluxos.js'),
+  'automacoes/motor.js': path.join(RAIZ, 'automacoes', 'motor.js'), 'plugins.js': path.join(RAIZ, 'plugins.js'),
+  'tools/automacaoTools.js': path.join(RAIZ, 'tools', 'automacaoTools.js'),
+});
 const ICONES = Object.freeze({
   'icone-192.png': [192, false, 'esfera'], 'icone-512.png': [512, false, 'esfera'], 'icone-mascara-512.png': [512, true, 'esfera'],
   'icone-estudo-192.png': [192, false, 'estudo'], 'icone-musica-192.png': [192, false, 'musica'],
   'icone-treino-192.png': [192, false, 'treino'], 'icone-xadrez-192.png': [192, false, 'xadrez'],
   'icone-bichinho-192.png': [192, false, 'bichinho'], 'icone-biblia-192.png': [192, false, 'biblia'],
+  'icone-dia-192.png': [192, false, 'dia'], 'icone-automacoes-192.png': [192, false, 'automacoes'], // v0.105.0
 });
 
 const atalho = (name, short_name, description, url, icone) => ({ name, short_name, description, url, icons: [{ src: `/${icone}`, sizes: '192x192', type: 'image/png' }] });
@@ -123,7 +145,7 @@ function trocarUmaVez(texto, trecho, novo, onde) {
  */
 function paginaWeb(nome, html) {
   const motor = [...MOTOR, ...(DO_MOTOR_POR_PAGINA[nome] || [])];
-  const csp = nome === 'vtuber.html' ? CSP_VTUBER : nome === 'aovivo.html' ? CSP_AOVIVO : CSP_PAGINA;
+  const csp = nome === 'vtuber.html' ? CSP_VTUBER : nome === 'aovivo.html' ? CSP_AOVIVO : PAGINAS_SERVICOS.includes(enderecoDe(nome)) ? CSP_SERVICOS : CSP_PAGINA;
   let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
   h = trocarUmaVez(h, '</head>', '<link rel="stylesheet" href="/web-paginas.css">\n</head>', nome);
   const comum = tagDoScript('comum.js');
@@ -162,6 +184,8 @@ function pacote(arquivo, modulos) {
 const pacoteDoTreino = () => pacote('treino-web.js', MODULOS_DO_TREINO);
 /** v0.101.0: a Bíblia do celular para o navegador (src/web/publico/biblia-web.js). */
 const pacoteDaBiblia = () => pacote('biblia-web.js', MODULOS_DA_BIBLIA);
+/** v0.105.0: o Meu dia, o tempo, as automações e os plugins do celular para o navegador (src/web/publico/servicos-web.js). */
+const pacoteDosServicos = () => pacote('servicos-web.js', MODULOS_DOS_SERVICOS);
 
 /** Os endereços do site (sem ".html"; o index é "/"), na ordem dos arquivos. */
 const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.html$/, '')}`);
@@ -185,6 +209,7 @@ function arquivosDaWeb() {
   const gerados = {
     'treino-web.js': pacoteDoTreino,
     'biblia-web.js': pacoteDaBiblia,
+    'servicos-web.js': pacoteDosServicos,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
   for (const [nome, [n, mascaravel, tipo]] of Object.entries(ICONES)) gerados[nome] = () => iconeDe(tipo, n, { mascaravel });
@@ -211,7 +236,9 @@ const CABECALHOS_DA_PAGINA = (endereco = '') => (endereco === '/vtuber'
   ? [['Content-Security-Policy', CSP_APP_VTUBER], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES_VTUBER]]
   : endereco === '/aovivo'
     ? [['Content-Security-Policy', CSP_APP_AOVIVO], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES_AOVIVO]]
-    : [['Content-Security-Policy', CSP_APP], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES]]);
+    : PAGINAS_SERVICOS.includes(endereco)
+      ? [['Content-Security-Policy', CSP_APP_SERVICOS], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES]]
+      : [['Content-Security-Policy', CSP_APP], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES]]);
 const CABECALHOS = () => {
   const bloco = (rota, pares) => [rota, ...pares.map(([k, v]) => `  ${k}: ${v}`), ''];
   const paginas = ENDERECOS_DAS_PAGINAS().flatMap((e) => (e === '/' ? ['/', '/index.html'] : [e, `${e}.html`]));
@@ -226,7 +253,7 @@ const CABECALHOS = () => {
 /** O vercel.json do repositório (conferido em teste): o site estático em dist, os endereços sem ".html" e os cabeçalhos. */
 function configDaVercel() {
   const cab = (pares) => pares.map(([key, value]) => ({ key, value }));
-  const nomes = ENDERECOS_DAS_PAGINAS().filter((e) => e !== '/' && e !== '/vtuber' && e !== '/aovivo').map((e) => e.slice(1));
+  const nomes = ENDERECOS_DAS_PAGINAS().filter((e) => e !== '/' && e !== '/vtuber' && e !== '/aovivo' && !PAGINAS_SERVICOS.includes(e)).map((e) => e.slice(1));
   return {
     $schema: 'https://openapi.vercel.sh/vercel.json',
     framework: null,
@@ -239,6 +266,7 @@ function configDaVercel() {
       { source: `/:pagina(${nomes.join('|')})`, headers: cab(CABECALHOS_DA_PAGINA()) },
       { source: '/vtuber', headers: cab(CABECALHOS_DA_PAGINA('/vtuber')) },
       { source: '/aovivo', headers: cab(CABECALHOS_DA_PAGINA('/aovivo')) },
+      ...PAGINAS_SERVICOS.map((e) => ({ source: e, headers: cab(CABECALHOS_DA_PAGINA(e)) })),
       { source: '/previa', headers: cab([['Content-Security-Policy', CSP_PREVIA]]) },
       { source: '/previa.js', headers: cab([['Cross-Origin-Resource-Policy', 'cross-origin']]) },
     ],
@@ -250,8 +278,10 @@ const LEIA_ME = `Gemini Code Web (v${VERSAO}) — o gemini-code para qualquer na
 É o site do gemini-code do celular, sem precisar do Termux: o chat (a página principal, com as conversas guardadas, o
 "Melhorar o pedido", o modo Ultra, o modo até terminar e o ditado), o modo voz (a esfera e o holograma), o modo de
 estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho e a Bíblia. No menu do chat também ficam o
-criador de sites, a chave e os ajustes. O que precisa do celular (os arquivos, os comandos, o "Meu dia", as automações,
-os aliados, mandar vídeo e áudio) fica só no gemini-code do Termux.
+criador de sites, a chave e os ajustes. Também rodam aqui (v0.105.0) a voz ao vivo, o "Meu dia" (o seu Google, só
+leitura, com um ID do cliente do tipo Aplicativo da Web que você cria e cola em Chaves), as automações (as agendadas
+rodam com a página Automações aberta) e os plugins (cada um abre na página dele). O que precisa do celular (os
+arquivos, os comandos, os aliados, mandar vídeo e áudio) fica só no gemini-code do Termux.
 Aqui a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
 com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design, o capítulo aberto da Bíblia, que
 ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as fotos que você manda pelo clipe (o
@@ -338,7 +368,7 @@ function arquivoDoEndereco(arquivos, caminho) {
 function cabecalhosDe(nome) {
   const cab = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache', 'cross-origin-resource-policy': 'same-origin' };
   if (nome === 'previa.html') cab['content-security-policy'] = CSP_PREVIA;
-  else if (nome.endsWith('.html')) for (const [k, v] of CABECALHOS_DA_PAGINA(nome === 'vtuber.html' ? '/vtuber' : nome === 'aovivo.html' ? '/aovivo' : '')) cab[k.toLowerCase()] = v;
+  else if (nome.endsWith('.html')) for (const [k, v] of CABECALHOS_DA_PAGINA(enderecoDe(nome))) cab[k.toLowerCase()] = v;
   if (nome === 'previa.js') cab['cross-origin-resource-policy'] = 'cross-origin';
   return cab;
 }
@@ -426,7 +456,7 @@ async function executar(args, deps = {}) {
 }
 
 module.exports = {
-  CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER, CSP_AOVIVO, CSP_APP_AOVIVO, PERMISSOES_AOVIVO,
+  CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER, CSP_AOVIVO, CSP_APP_AOVIVO, PERMISSOES_AOVIVO, CSP_SERVICOS, CSP_APP_SERVICOS, PAGINAS_SERVICOS, MODULOS_DOS_SERVICOS, pacoteDosServicos,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
   DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES,

@@ -488,6 +488,47 @@
     }
   }
 
+  /**
+   * v0.105.0: uma pergunta só ao Gemini, sem ferramentas (o nó "Agente (IA)" das automações da versão web e a ajuda da
+   * IA no editor, que pede a resposta em JSON). Devolve { texto } ou { erro }; trancado sobe. A instrução padrão diz que
+   * ninguém está olhando e que a IA não mexe em nada.
+   */
+  async function perguntarUmaVez(pedido, sinal, { sistema = '', emJson = false } = {}) {
+    let escolhida;
+    try { escolhida = await modelos(); } catch (e) {
+      if (e && e.trancado) throw e;
+      return { erro: e && e.semChave ? 'cole a chave do Gemini primeiro (página Chaves)' : 'sem conexão com o Gemini' };
+    }
+    const modelo = ajustes.modeloNormal || escolhida.normal;
+    if (!W.MODELO_OK.test(modelo)) return { erro: 'nenhum modelo do Gemini disponível' };
+    const seguranca = Seg.configDeSeguranca(ajustes.seguranca);
+    const corpo = {
+      systemInstruction: { parts: [{ text: sistema || `Você responde dentro de uma automação do gemini-code, sem ninguém olhando: responda direto ao pedido, em português do Brasil, sem perguntas de volta. Você não mexe em nada (não há ferramentas). ${Mel.ESCRITA}` }] },
+      contents: [{ role: 'user', parts: [{ text: String(pedido || '').slice(0, emJson ? 120000 : 8000) }] }],
+      ...(emJson ? { generationConfig: { responseMimeType: 'application/json' } } : {}),
+      ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
+    };
+    const ctrl = new AbortController();
+    const prazo = setTimeout(() => ctrl.abort(), 90000);
+    const parar = () => ctrl.abort();
+    if (sinal) { if (sinal.aborted) ctrl.abort(); else sinal.addEventListener('abort', parar, { once: true }); }
+    try {
+      const res = await cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(modelo)}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(corpo),
+        signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
+      }));
+      if (!res.ok) return { erro: res.status === 429 ? 'a cota da chave acabou por agora' : `o Gemini respondeu com erro (HTTP ${res.status})` };
+      return { texto: Mel.textoDaResposta(await res.json()) || '' };
+    } catch (e) {
+      if (e && e.trancado) throw e;
+      if (sinal && sinal.aborted) return { erro: 'parado' };
+      return { erro: ctrl.signal.aborted ? 'o Gemini demorou demais' : 'sem conexão com o Gemini' };
+    } finally {
+      clearTimeout(prazo);
+      if (sinal) sinal.removeEventListener('abort', parar);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // v0.105.0: a voz ao vivo — um token de uso único e curto para o WebSocket da Live API, pedido com a chave no
   // cabeçalho (a chave nunca vai para a página nem para a URL), e o modelo ao vivo que a chave tem.
@@ -747,7 +788,7 @@
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
-    gerar, melhorarPedido, corrigirTexto, tokenAoVivo, esquecerPausados, criarImagem,
+    gerar, melhorarPedido, corrigirTexto, tokenAoVivo, perguntarUmaVez, esquecerPausados, criarImagem,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,
   });
 })();

@@ -36,6 +36,8 @@
     $('google-estado').textContent = !o.configurado ? 'Nenhum app do Google guardado.'
       : o.conectado ? `App do Google guardado ✓ e conectado${servicos}.` : 'App do Google guardado ✓. Falta conectar: abra Meu dia e toque em "Conectar ao Google".';
     $('google-estado').classList.toggle('ok', Boolean(o.configurado));
+    // v0.105.0: na versão web, os endereços que vão no app do Google
+    if (o.web && typeof o.voltaPara === 'string') { $('google-origem').textContent = location.origin; $('google-volta').textContent = o.voltaPara; }
   }
 
   $('form-gemini').addEventListener('submit', async (ev) => {
@@ -64,7 +66,9 @@
     // os campos esvaziam na hora (o que foi colado não fica na tela)
     $('google-json').value = '';
     $('google-segredo').value = '';
-    if (!json && !(id && segredo)) { mensagem('google-msg', 'Cole o conteúdo do arquivo, ou digite o ID e a chave secreta.', true); return; }
+    // v0.105.0: na versão web, só o ID do cliente (o app do Google é do tipo Aplicativo da Web)
+    const web = G.modo === 'web';
+    if (!json && !(id && (segredo || web))) { mensagem('google-msg', web ? 'Cole o conteúdo do arquivo, ou digite o ID do cliente.' : 'Cole o conteúdo do arquivo, ou digite o ID e a chave secreta.', true); return; }
     $('google-salvar').disabled = true;
     try {
       const d = await chamar('/api/chaves/google', json ? { json } : { id, segredo });
@@ -505,6 +509,6 @@
   if (!api) { mensagem('gemini-msg', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code site).', true); return; }
   carregar();
   carregarIas();
-  carregarCofre();
-  carregarProjeto();
+  // v0.105.0: na versão web não há projeto nem cofre de chaves para comandos (isso é do gemini-code instalado)
+  if (G.modo !== 'web') { carregarCofre(); carregarProjeto(); }
 })();

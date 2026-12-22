@@ -2440,3 +2440,64 @@ test('Gemini Code Web no navegador (v0.105.0): a voz ao vivo — o token de uso 
   assert.equal(await js(nav, 'document.getElementById("btn-comecar").disabled'), false);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+// v0.105.0: o Google de mentira (as tarefas e a previsão do tempo), para o Meu dia da versão web
+const GOOGLE_FALSO = `
+window.__google = [];
+const fetchAntesDoGoogle = window.fetch.bind(window);
+window.fetch = async (url, init = {}) => {
+  const u = String(url);
+  const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  if (u.startsWith('https://api.open-meteo.com/')) return json({ daily: { temperature_2m_max: [31, 30], temperature_2m_min: [22, 21], precipitation_probability_max: [40, 10], weather_code: [2, 0] } });
+  if (!u.startsWith('https://tasks.googleapis.com/') && !u.startsWith('https://www.googleapis.com/') && !u.startsWith('https://gmail.googleapis.com/')) return fetchAntesDoGoogle(url, init);
+  window.__google.push({ url: u, auth: new Headers(init.headers || {}).get('authorization') });
+  if (/\\/users\\/@me\\/lists\\?/.test(u)) return json({ items: [{ id: 'lista-um_1', title: 'Casa' }] });
+  if (/\\/lists\\/lista-um_1\\/tasks\\?/.test(u)) return json({ items: [{ title: 'Comprar pão' }] });
+  return new Response('{}', { status: 404 });
+};
+`;
+
+test('Gemini Code Web no navegador (v0.105.0): Chaves guarda só o ID do cliente do Google; o Meu dia conecta (só leitura, o state de uso único), mostra as tarefas e o tempo; os Plugins abrem cada página', { skip: pular, timeout: 180000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: GOOGLE_FALSO });
+  // Chaves: na web, o projeto e o cofre de comandos somem; o campo da chave secreta também
+  await ir(nav, `${base}/chaves`);
+  await esperar(nav, '/Nenhum app do Google guardado/.test(document.getElementById("google-estado").textContent)');
+  assert.equal(await js(nav, 'document.querySelector("[aria-labelledby=t-projeto]").hidden && document.querySelector("[aria-labelledby=t-cofre]").hidden'), true);
+  assert.equal(await js(nav, 'document.getElementById("google-segredo").closest("label").hidden'), true);
+  assert.equal(await js(nav, 'document.getElementById("google-volta").textContent'), `${base}/dia`);
+  await js(nav, "document.getElementById('google-id').value = '123456789012-abcdefgh12345678.apps.googleusercontent.com'; document.getElementById('form-google').requestSubmit()");
+  await esperar(nav, '/App do Google guardado/.test(document.getElementById("google-estado").textContent)');
+  // Meu dia: Conectar monta o endereço do Google (só leitura, volta para /dia)
+  await ir(nav, `${base}/dia`);
+  await esperar(nav, '!document.getElementById("com-cliente").hidden');
+  await clicar(nav, 'btn-conectar');
+  await esperar(nav, 'Boolean(document.getElementById("link-google").href)');
+  const link = new URL(await js(nav, 'document.getElementById("link-google").href'));
+  assert.equal(link.origin + link.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(link.searchParams.get('response_type'), 'token');
+  assert.equal(link.searchParams.get('redirect_uri'), `${base}/dia`);
+  assert.ok(link.searchParams.get('scope').split(' ').every((s) => s.endsWith('.readonly')));
+  // a volta do Google (o que o Google faria): o acesso sai da barra e o dia aparece
+  const escopo = encodeURIComponent('https://www.googleapis.com/auth/tasks.readonly');
+  await ir(nav, `${base}/dia#access_token=ya29.acesso-de-teste-123456&token_type=Bearer&expires_in=3599&scope=${escopo}&state=${link.searchParams.get('state')}`);
+  assert.equal(await js(nav, 'location.hash'), '', 'o acesso saiu da barra de endereço');
+  await esperar(nav, '!document.getElementById("conteudo").hidden');
+  await esperar(nav, '/Comprar pão/.test(document.body.textContent)');
+  const g = await js(nav, 'window.__google');
+  assert.ok(g.length && g.every((p) => p.auth === 'Bearer ya29.acesso-de-teste-123456' && !p.url.includes('ya29')), 'o acesso no cabeçalho, nunca na URL');
+  // a mesma volta de novo não vale (o state é de uso único)
+  await ir(nav, `${base}/dia#access_token=ya29.outro-acesso-999999&token_type=Bearer&state=${link.searchParams.get('state')}`);
+  await esperar(nav, '!document.getElementById("conteudo").hidden');
+  // Plugins: cada um com a página dele, ou "só no aparelho"
+  await ir(nav, `${base}/plugins`);
+  await esperar(nav, 'document.querySelectorAll("#lista-plugins li").length > 10');
+  assert.equal(await js(nav, 'document.querySelector("#lista-plugins li[data-id=biblia] a").getAttribute("href")'), '/biblia');
+  assert.match(await js(nav, 'document.querySelector("#lista-plugins li[data-id=usb]").textContent'), /só no aparelho/);
+  assert.equal(await js(nav, 'document.querySelectorAll("#lista-plugins .chave").length'), 0);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});

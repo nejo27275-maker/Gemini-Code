@@ -1048,7 +1048,7 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   assert.match(sw.corpo, /const ARQUIVOS = \["\/","\/chat","\/estudo",/);
   assert.equal((await pedir(porta, '/icone-192.png')).cab['content-type'], 'image/png');
   assert.equal((await pedir(porta, '/manifest.webmanifest')).cab['content-type'], 'application/manifest+json');
-  for (const ruim of ['/../../etc/passwd', '/%2e%2e/package.json', '/.env', '/src/webCommands.js', '/nada', '/dia', '/automacoes', '/api/historico', '/chat.css.html', '/chat/']) {
+  for (const ruim of ['/../../etc/passwd', '/%2e%2e/package.json', '/.env', '/src/webCommands.js', '/nada', '/servidor', '/api/historico', '/chat.css.html', '/chat/']) {
     assert.equal((await pedir(porta, ruim)).status, 404, ruim);
   }
   assert.equal((await pedir(porta, '/%E0%A4%A')).status, 400, 'um endereço que não decodifica');
@@ -1068,7 +1068,9 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
     'biblia.html', 'biblia.js', 'biblia.css', 'biblia-web.js', 'modulos-web.js', 'icone-biblia-192.png']) {
     assert.ok(feitos.includes(nome), nome);
   }
-  assert.ok(!feitos.some((n) => /^(dia|automacoes|plugins|chaves)\.html$|servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
+  assert.ok(!feitos.some((n) => /servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
+  // v0.105.0: o Meu dia, as automações, os plugins e as chaves também rodam no navegador
+  for (const nome of ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html', 'web-servicos.js', 'servicos-web.js', 'icone-dia-192.png']) assert.ok(feitos.includes(nome), nome);
   assert.ok(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8').includes(`content="${wc.CSP_PAGINA}"`));
   const leiaMe = fs.readFileSync(path.join(pasta, 'LEIA-ME.txt'), 'utf8');
   assert.match(leiaMe, /Netlify Drop/);
@@ -1148,16 +1150,22 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'biblia.html', 'bichinho.html', 'chat.html', 'design.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
-  assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), { 'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'] });
+  const servicos = ['modulos-web.js', 'servicos-web.js'];
+  assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
+    'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
+    'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': servicos,
+  });
   assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
   for (const nome of Object.keys(wc.PAGINAS_DO_SITE)) {
     const html = ARQUIVOS_WEB[nome];
     // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
-    const meta = `<meta http-equiv="Content-Security-Policy" content="${nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : wc.CSP_PAGINA}">`;
+    // v0.105.0: o Meu dia, as chaves e as automações com a delas (o Google e a previsão do tempo)
+    const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : ['dia.html', 'chaves.html', 'automacoes.html'].includes(nome) ? wc.CSP_SERVICOS : wc.CSP_PAGINA;
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);
     assert.ok(html.indexOf(meta) < html.search(/<(script|link)\b/), `${nome}: a CSP vale antes do primeiro arquivo`);
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
@@ -1170,6 +1178,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(scripts.includes('treino-web.js'), nome === 'treino.html', `${nome}: o treino do celular só na página do treino`);
     assert.equal(scripts.includes('biblia-web.js'), nome === 'biblia.html', `${nome}: a Bíblia do celular só na página da Bíblia`);
     assert.equal(scripts.includes('modulos-web.js'), proprio.length > 0, `${nome}: o carregador só onde há módulos do celular`);
+    assert.equal(scripts.includes('servicos-web.js'), ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html'].includes(nome), `${nome}: o Meu dia e as automações do celular só nas páginas delas`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
     assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
   }
@@ -1197,7 +1206,14 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
   assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'funcoes', 'musica', 'treino', 'voz', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'voz', 'web', 'xadrez']);
+  // v0.105.0: o Meu dia, as chaves e as automações falam com o Google (só leitura) e a previsão do tempo; nenhuma outra
+  for (const e of ['/dia', '/chaves', '/automacoes']) {
+    assert.equal(cabDe(e)['Content-Security-Policy'], wc.CSP_APP_SERVICOS, e);
+    assert.equal(cabDe(e)['Permissions-Policy'], wc.PERMISSOES, e);
+  }
+  assert.match(wc.CSP_SERVICOS, /connect-src https:\/\/generativelanguage\.googleapis\.com https:\/\/api\.open-meteo\.com https:\/\/www\.googleapis\.com https:\/\/gmail\.googleapis\.com https:\/\/tasks\.googleapis\.com;/);
+  assert.doesNotMatch(wc.CSP_PAGINA, /open-meteo|gmail/);
   // v0.104.0: o modo VTuber com a CSP e as permissões dele (câmera só nele)
   assert.equal(cabDe('/vtuber')['Content-Security-Policy'], wc.CSP_APP_VTUBER);
   assert.equal(cabDe('/vtuber')['Permissions-Policy'], wc.PERMISSOES_VTUBER);

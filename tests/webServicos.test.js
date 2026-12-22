@@ -1,0 +1,319 @@
+'use strict';
+// v0.105.0: o Meu dia, as chaves, os plugins e as automações na versão web (src/web/publico/web-servicos.js, com o
+// código do celular empacotado no servicos-web.js). O que precisa valer:
+//   - o Google: só o ID do cliente (do tipo web; a chave secreta não é usada nem guardada); o "Conectar" pede só
+//     leitura, volta para /dia com um "state" de uso único; uma volta que não bate, atrasada ou recusada não conecta;
+//     o acesso sai da barra de endereço na hora e fica cifrado no cofre; um 401 apaga o acesso;
+//   - o dia é o mesmo do aparelho (src/google/meuDia.js);
+//   - os avisos e as automações agendadas: a loja de rotinas do navegador e o agendador (duas abas não repetem);
+//   - as automações: salvar com versão, ativar só com gatilho que agenda, rodar com o motor do aparelho, e os nós que
+//     não existem na web dizem onde rodam; a IA do editor só propõe (o rascunho é conferido);
+//   - os plugins: o catálogo, com a página de cada um ou "só no aparelho"; ligar é recusado.
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const wc = require('../src/webCommands');
+const { resposta, googleFalso } = require('./fixtures/googleFalso');
+const CONTA = require('../src/google/conta');
+
+const WEB = path.join(__dirname, '..', 'src', 'web', 'publico');
+const ler = (n) => fs.readFileSync(path.join(WEB, n), 'utf8');
+const CLIENTE = '123456789012-abcdefgh12345678.apps.googleusercontent.com';
+
+/** Um "navegador" com o cofre na memória, o pacote do celular e o web-servicos.js. */
+function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar } = {}) {
+  const notificacoes = [];
+  const historia = [];
+  class Notificacao { constructor(t, o) { notificacoes.push({ titulo: t, corpo: o && o.body }); } }
+  Notificacao.permission = notificacao;
+  Notificacao.requestPermission = async () => Notificacao.permission;
+  const B = {
+    dados: {
+      ler: async (k) => (dados.has(k) ? structuredClone(dados.get(k)) : undefined),
+      guardar: async (k, v) => { dados.set(k, structuredClone(v)); },
+      apagar: async (k) => { dados.delete(k); },
+    },
+    cofre: { estado: async () => ({ guardada: true, trancado: false }), usarChave: async (fn) => fn('AIzaChaveFalsa') },
+    lerListaDeModelos: async () => ({ normal: 'gemini-x-flash' }),
+    perguntarUmaVez: perguntar || (async () => ({ texto: 'ok' })),
+  };
+  const local = { pathname: caminho, search: '', hash, origin: 'https://gemini.example' };
+  const janela = {
+    GeminiWebBase: B,
+    GeminiConversas: { semControlesInvisiveis: (t) => String(t).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '') },
+    crypto: require('crypto').webcrypto,
+    Notification: Notificacao,
+  };
+  janela.window = janela;
+  const ctx = {
+    window: janela, location: local, history: { replaceState: (_, __, u) => { historia.push(u); local.hash = ''; } },
+    navigator: {}, document: {}, fetch: (u, o) => fetchFn(u, o), Response, URL, URLSearchParams, AbortSignal, AbortController, TextEncoder, TextDecoder,
+    console, setTimeout, clearTimeout, structuredClone, Headers, Proxy,
+  };
+  vm.createContext(ctx);
+  const arquivos = wc.arquivosDaWeb();
+  vm.runInContext(ler('modulos-web.js'), ctx);
+  ctx.GeminiModulos = janela.GeminiModulos;
+  vm.runInContext(arquivos['servicos-web.js'], ctx);
+  vm.runInContext(ler('web-servicos.js'), ctx);
+  const S = janela.GeminiWebServicos;
+  const pedir = async (rota, corpo = {}) => { const r = await S.pedir(rota, corpo); return r ? { status: r.status, corpo: await r.clone().json().catch(() => null), r } : null; };
+  return { S, pedir, dados, notificacoes, historia, local, B };
+}
+
+test('os escopos do Google na web são os mesmos do aparelho (só leitura)', () => {
+  const { S } = ambiente();
+  assert.deepEqual({ ...S.ESCOPOS }, { ...CONTA.ESCOPOS });
+  for (const e of Object.values(S.ESCOPOS)) assert.match(e, /\.readonly$/);
+  assert.deepEqual([...S.PADRAO], [...CONTA.PADRAO]);
+});
+
+test('Chaves: só o ID do cliente do Google (do arquivo web ou digitado); a chave secreta não fica', async () => {
+  const { pedir, dados } = ambiente({ caminho: '/chaves' });
+  assert.equal((await pedir('/api/chaves/google', { id: 'nada' })).status, 400);
+  assert.equal((await pedir('/api/chaves/google', { json: '{nao e json' })).status, 400);
+  const r = await pedir('/api/chaves/google', { json: JSON.stringify({ web: { client_id: CLIENTE, client_secret: 'GOCSPX-segredo' } }) });
+  assert.equal(r.status, 200);
+  assert.deepEqual(dados.get('google-cliente'), { id: CLIENTE });
+  assert.ok(!JSON.stringify([...dados.values()]).includes('GOCSPX'), 'a chave secreta não é guardada');
+  const d = await pedir('/api/chaves/google', { id: CLIENTE, segredo: 'GOCSPX-outro' });
+  assert.equal(d.corpo.mudou, false);
+  assert.match(d.corpo.aviso, /não é usada/);
+  const e = await pedir('/api/chaves/estado');
+  assert.deepEqual([e.corpo.gemini.configurada, e.corpo.google.configurado, e.corpo.google.conectado], [true, true, false]);
+  assert.equal(e.corpo.google.voltaPara, 'https://gemini.example/dia');
+  assert.equal(await pedir('/api/chaves/segredos/lista'), null, 'o cofre de chaves de comandos é só do aparelho');
+});
+
+test('Conectar: só leitura, volta para /dia com um state de uso único; sem o ID do cliente, recusa', async () => {
+  const { pedir, dados } = ambiente();
+  assert.equal((await pedir('/api/google/entrar')).status, 409);
+  dados.set('google-cliente', { id: CLIENTE });
+  const r = await pedir('/api/google/entrar', { drive: true });
+  const u = new URL(r.corpo.url);
+  assert.equal(`${u.origin}${u.pathname}`, CONTA.AUTORIZAR);
+  assert.equal(u.searchParams.get('response_type'), 'token');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://gemini.example/dia');
+  assert.equal(u.searchParams.get('client_id'), CLIENTE);
+  assert.deepEqual(u.searchParams.get('scope').split(' '), ['gmail', 'agenda', 'tarefas', 'drive'].map((s) => CONTA.ESCOPOS[s]));
+  assert.match(u.searchParams.get('state'), /^[a-f0-9]{32}$/);
+  assert.ok(!u.searchParams.has('client_secret'));
+  assert.equal(dados.get('google-entrando').state, u.searchParams.get('state'));
+  const sem = new URL((await pedir('/api/google/entrar', {})).corpo.url);
+  assert.ok(!sem.searchParams.get('scope').includes('drive'), 'o Drive só quando a pessoa marca');
+  const e = await pedir('/api/google/estado');
+  assert.equal(e.corpo.entrando, true);
+});
+
+test('a volta do Google: o acesso sai da barra na hora, é conferido contra o pedido e fica no cofre; o resto não conecta', async () => {
+  const dados = new Map([['google-cliente', { id: CLIENTE }], ['google-entrando', { state: 'a'.repeat(32), servicos: ['gmail', 'agenda', 'tarefas'], em: Date.now() }]]);
+  const escopos = [CONTA.ESCOPOS.agenda, CONTA.ESCOPOS.tarefas].join(' ');
+  const hash = `#access_token=ya29.acesso-do-navegador-123&token_type=Bearer&expires_in=3599&scope=${encodeURIComponent(escopos)}&state=${'a'.repeat(32)}`;
+  const { pedir, historia, local } = ambiente({ hash, dados });
+  assert.deepEqual(historia, ['/dia'], 'o acesso saiu da barra de endereço antes de qualquer pedido');
+  assert.equal(local.hash, '');
+  const e = await pedir('/api/google/estado');
+  assert.equal(e.corpo.conectado, true);
+  assert.deepEqual(e.corpo.servicos, ['agenda', 'tarefas']);
+  assert.deepEqual(e.corpo.ultimo, { ok: true, servicos: ['agenda', 'tarefas'], faltaram: ['gmail'] });
+  assert.equal(dados.get('google-acesso').acesso, 'ya29.acesso-do-navegador-123');
+  assert.ok(!dados.has('google-entrando'), 'o state é de uso único');
+  assert.ok(!JSON.stringify(e.corpo).includes('ya29'), 'o acesso nunca vai para a página');
+
+  // o state errado, atrasado ou sem pedido: não conecta
+  const casos = [
+    [`#access_token=ya29.outro-acesso-1234567890&token_type=Bearer&state=${'b'.repeat(32)}`, { state: 'a'.repeat(32), servicos: ['gmail'], em: Date.now() }, /não bateu/],
+    [`#access_token=ya29.outro-acesso-1234567890&token_type=Bearer&state=${'a'.repeat(32)}`, { state: 'a'.repeat(32), servicos: ['gmail'], em: Date.now() - 7 * 60 * 1000 }, /não bateu/],
+    [`#error=access_denied&state=${'a'.repeat(32)}`, { state: 'a'.repeat(32), servicos: ['gmail'], em: Date.now() }, /não autorizou/],
+    [`#access_token=curto&token_type=Bearer&state=${'a'.repeat(32)}`, { state: 'a'.repeat(32), servicos: ['gmail'], em: Date.now() }, /sem um acesso válido/],
+  ];
+  for (const [h, ent, erro] of casos) {
+    const d = new Map([['google-cliente', { id: CLIENTE }], ['google-entrando', ent]]);
+    const amb = ambiente({ hash: h, dados: d });
+    const s = await amb.pedir('/api/google/estado');
+    assert.equal(s.corpo.conectado, false, h);
+    assert.match(s.corpo.ultimo.erro, erro, h);
+    assert.ok(!d.has('google-acesso'));
+  }
+  // fora de /dia, o fragmento não é lido
+  const fora = ambiente({ caminho: '/chat', hash, dados: new Map([['google-entrando', { state: 'a'.repeat(32), servicos: [], em: Date.now() }]]) });
+  assert.deepEqual(fora.historia, []);
+});
+
+test('o dia: o mesmo do aparelho (src/google/meuDia.js), com o acesso do navegador; um 401 apaga o acesso', async () => {
+  const g = googleFalso({ rotas: [] });
+  g.estado.rotas.push(
+    [/\/users\/@me\/lists\?/, () => resposta(200, { items: [{ id: 'lista-um_1', title: 'Casa' }] })],
+    [/\/lists\/lista-um_1\/tasks\?/, () => resposta(200, { items: [{ title: 'Comprar pão', due: '2026-11-19T00:00:00.000Z' }, { title: 'Sem prazo' }] })],
+  );
+  const dados = new Map([['google-cliente', { id: CLIENTE }], ['google-acesso', { acesso: 'ya29.acesso-valido-123456', expira: Date.now() + 3000000, servicos: ['tarefas'], pedidos: ['tarefas'], conta: '' }]]);
+  const { pedir } = ambiente({ fetchFn: g.fetchFn, dados });
+  const d = await pedir('/api/google/dia');
+  assert.equal(d.status, 200);
+  assert.equal(d.corpo.conectado, true);
+  assert.deepEqual(d.corpo.tarefas.map((t) => t.titulo), ['Comprar pão', 'Sem prazo']);
+  assert.deepEqual(d.corpo.erros, {});
+  for (const p of g.pedidos) {
+    assert.equal(p.o.headers.authorization, 'Bearer ya29.acesso-valido-123456');
+    assert.equal(p.o.credentials, 'omit');
+    assert.ok(!p.url.includes('ya29'), 'o acesso nunca vai na URL');
+  }
+  const guardado = await pedir('/api/google/dia');
+  assert.equal(guardado.corpo.guardado, true, 'abrir de novo em menos de 1 minuto não pede tudo de novo');
+  // a busca: o termo conferido
+  assert.equal((await pedir('/api/google/procurar', { termo: 'x' })).status, 400);
+  // o acesso recusado: apagado (a pessoa conecta de novo)
+  g.estado.recusarAcesso = 'ya29.acesso-valido-123456';
+  const r = await pedir('/api/google/dia', { forcar: true });
+  assert.match(r.corpo.erros.tarefas, /acabou/);
+  assert.ok(!dados.has('google-acesso'));
+  assert.equal((await pedir('/api/google/estado')).corpo.conectado, false);
+  // o compromisso novo: o link do Google Agenda (nada é criado)
+  const ev = await pedir('/api/google/evento', { titulo: 'Dentista', inicio: '2026-12-30 15:00', minutos: 30 });
+  assert.match(ev.corpo.url, /^https:\/\/calendar\.google\.com\/calendar\/render\?/);
+});
+
+test('os avisos: a loja de rotinas do navegador; tocam como notificação na hora (atrasados mais de 2 h não), uma vez só', async () => {
+  const { pedir, S, dados, notificacoes } = ambiente();
+  const inicio = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const r = await pedir('/api/google/aviso', { titulo: 'Dentista', inicio: inicio.toISOString(), antes: 30, local: 'Centro' });
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.avisos.length, 1);
+  assert.equal(r.corpo.servico, true);
+  const ja = await pedir('/api/google/aviso', { titulo: 'Dentista', inicio: inicio.toISOString(), antes: 30 });
+  assert.equal(ja.corpo.ja, true);
+  // faz o aviso "vencer" e o agendador conferir duas vezes: uma notificação só
+  const l = dados.get('rotinas-web');
+  l[0].trigger.runAt = new Date(Date.now() - 60000).toISOString();
+  dados.set('rotinas-web', l);
+  await S.conferirAgenda();
+  await S.conferirAgenda();
+  assert.equal(notificacoes.length, 1);
+  assert.match(notificacoes[0].corpo, /^Dentista às \d\d:\d\d \(Centro\)$/);
+  assert.equal(dados.get('rotinas-web')[0].status, 'concluida');
+  // um atrasado demais (o navegador estava fechado): fica perdido, sem tocar
+  const r2 = await pedir('/api/google/aviso', { titulo: 'Reunião', inicio: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString(), antes: 60 });
+  const l2 = dados.get('rotinas-web');
+  const x = l2.find((a) => a.id === r2.corpo.aviso.id);
+  x.trigger.runAt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+  dados.set('rotinas-web', l2);
+  await S.conferirAgenda();
+  assert.equal(notificacoes.length, 1);
+  assert.equal(dados.get('rotinas-web').find((a) => a.id === x.id).status, 'perdida');
+  // tirar
+  const r3 = await pedir('/api/google/aviso', { titulo: 'Almoço', inicio: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(), antes: 15 });
+  const t = await pedir('/api/google/aviso', { tirar: r3.corpo.aviso.id });
+  assert.deepEqual(t.corpo.avisos, []);
+  assert.equal((await pedir('/api/google/aviso', { tirar: 'nao-existe' })).status, 404);
+  // sem notificação liberada, o "serviço" (a faixa do Meu dia) diz que falta permitir
+  const sem = ambiente({ notificacao: 'default' });
+  assert.deepEqual((await sem.pedir('/api/automacoes/servico')).corpo, { servico: false, web: true });
+});
+
+test('automações: salvar com versão, ativar só o que agenda, rodar com o motor do aparelho; o que não existe na web diz onde roda', async () => {
+  const perguntas = [];
+  const { pedir, dados } = ambiente({ caminho: '/automacoes', perguntar: async (p) => { perguntas.push(p); return { texto: 'resposta da IA' }; } });
+  const tipos = await pedir('/api/automacoes/tipos');
+  assert.ok(tipos.corpo.tipos.find((t) => t.id === 'adb').soNoAparelho);
+  assert.ok(!tipos.corpo.tipos.find((t) => t.id === 'notificar').soNoAparelho);
+  const modelos = await pedir('/api/automacoes/modelos');
+  assert.ok(modelos.corpo.modelos.length >= 5);
+  const fluxo = {
+    nome: 'Pergunta e anota', gatilho: { tipo: 'manual' }, inicio: 'a',
+    nos: [{ id: 'a', tipo: 'agente', config: { prompt: 'Diga oi' }, proximo: 'b' }, { id: 'b', tipo: 'registrar', config: { texto: 'A IA disse: {{a.texto}}' } }],
+  };
+  const s = await pedir('/api/automacoes/salvar', { fluxo });
+  assert.equal(s.status, 200, JSON.stringify(s.corpo));
+  const id = s.corpo.automacao.id;
+  assert.equal(id, 'pergunta-e-anota');
+  assert.match(s.corpo.automacao.versao, /^[a-f0-9]{16}$/);
+  assert.equal(s.corpo.automacao.textoGatilho, 'só quando você mandar rodar');
+  // a versão antiga não sobrescreve
+  const conflito = await pedir('/api/automacoes/salvar', { fluxo: { ...fluxo, id, nome: 'Outro' }, versao: '0000000000000000' });
+  assert.equal(conflito.status, 409);
+  assert.equal(conflito.corpo.conflito, true);
+  // manual não agenda
+  assert.equal((await pedir('/api/automacoes/ativar', { id })).status, 400);
+  // rodar: o agente responde sem ferramentas, o registro usa a saída dele
+  const r = await pedir('/api/automacoes/rodar', { id });
+  assert.equal(r.corpo.ok, true, JSON.stringify(r.corpo));
+  assert.deepEqual(perguntas, ['Diga oi']);
+  assert.match(r.corpo.passos[1].resumo, /^A IA disse: .*resposta da IA/);
+  const ex = await pedir('/api/automacoes/execucoes', { id });
+  assert.equal(ex.corpo.execucoes.length, 1);
+  assert.equal(ex.corpo.execucoes[0].origem, 'site');
+  // um nó do aparelho: a automação para com o motivo
+  const adb = await pedir('/api/automacoes/salvar', { fluxo: { nome: 'TV', gatilho: { tipo: 'manual' }, inicio: 'a', nos: [{ id: 'a', tipo: 'adb', config: { passos: [{ acao: 'tecla', tecla: 'HOME' }] } }] } });
+  assert.equal(adb.status, 400);
+  assert.match(adb.corpo.erro, /só roda no gemini-code do celular ou do computador/);
+  // "Abrir um site" só alcança a previsão do tempo
+  const site = await pedir('/api/automacoes/salvar', { fluxo: { nome: 'Site', gatilho: { tipo: 'manual' }, inicio: 'a', nos: [{ id: 'a', tipo: 'http', config: { url: 'https://exemplo.com/' } }] } });
+  const rs = await pedir('/api/automacoes/rodar', { id: site.corpo.automacao.id });
+  assert.equal(rs.corpo.ok, true);
+  assert.match(rs.corpo.passos[0].resumo, /não respondeu \(na versão web/);
+  // agendar todo dia: ativa com a próxima vez; mudar para manual desativa
+  const diario = await pedir('/api/automacoes/salvar', { fluxo: { ...fluxo, id, gatilho: { tipo: 'diario', hora: '07:30' } } });
+  const at = await pedir('/api/automacoes/ativar', { id });
+  assert.equal(at.corpo.automacao.ativo, true);
+  const prox = new Date(at.corpo.automacao.proxima);
+  assert.equal(`${String(prox.getHours()).padStart(2, '0')}:${String(prox.getMinutes()).padStart(2, '0')}`, '07:30');
+  assert.ok(prox.getTime() > Date.now() && prox.getTime() <= Date.now() + 86400000);
+  const lista = await pedir('/api/automacoes/lista');
+  assert.equal(lista.corpo.automacoes.find((a) => a.id === id).ativo, true);
+  const manual = await pedir('/api/automacoes/salvar', { fluxo: { ...fluxo, id }, versao: diario.corpo.automacao.versao });
+  assert.equal(manual.corpo.automacao.ativo, false);
+  assert.equal((await pedir('/api/automacoes/remover', { id })).corpo.ok, true);
+  assert.ok(!dados.get('automacoes-web').some((f) => f.id === id));
+});
+
+test('a IA do editor de automações só propõe: o rascunho vem conferido, e uma proposta errada não vira rascunho', async () => {
+  const boa = { explicacao: 'Avisa todo dia.', fluxo: { nome: 'Lembrete', gatilho: { tipo: 'diario', hora: '08:00' }, inicio: 'a', nos: [{ id: 'a', tipo: 'notificar', config: { titulo: 'Oi', texto: 'Bom dia' } }] } };
+  let resposta = JSON.stringify(boa);
+  let opcoes = null;
+  const { pedir, dados } = ambiente({ caminho: '/automacoes', perguntar: async (_p, _s, o) => { opcoes = o; return { texto: resposta }; } });
+  const r = await pedir('/api/conversa', { texto: 'me avise todo dia às 8', automacao: {} });
+  const eventos = (await r.r.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(opcoes.emJson, true);
+  assert.match(opcoes.sistema, /só PROPÕE/);
+  const prop = eventos.find((e) => e.tipo === 'automacao');
+  assert.equal(prop.fluxo.nome, 'Lembrete');
+  assert.match(eventos.find((e) => e.tipo === 'resposta').texto, /Nada foi salvo nem agendado/);
+  assert.ok(!dados.has('automacoes-web'), 'nada é salvo pela IA');
+  resposta = JSON.stringify({ explicacao: 'x', fluxo: { nome: 'Ruim', inicio: 'z', nos: [] } });
+  const r2 = await pedir('/api/conversa', { texto: 'faça algo', automacao: {} });
+  const ev2 = (await r2.r.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.ok(!ev2.some((e) => e.tipo === 'automacao'));
+  assert.match(ev2.find((e) => e.tipo === 'resposta').texto, /veio com um erro/);
+  // sem o pedido de automação, a conversa não é daqui (o chat comum segue no web-api.js)
+  assert.equal(await pedir('/api/conversa', { texto: 'oi' }), null);
+});
+
+test('plugins: o catálogo do aparelho com a página de cada um na web; ligar é recusado', async () => {
+  const { pedir } = ambiente({ caminho: '/plugins' });
+  const l = await pedir('/api/plugins/lista');
+  const por = Object.fromEntries(l.corpo.plugins.map((p) => [p.id, p]));
+  assert.equal(l.corpo.plugins.length, require('../src/plugins').CATALOGO.length);
+  assert.deepEqual(por.biblia.web, { pagina: '/biblia' });
+  assert.deepEqual(por.google.web, { pagina: '/dia' });
+  assert.deepEqual(por.automacao.web, { pagina: '/automacoes' });
+  assert.deepEqual(por.usb.web, { aparelho: true });
+  assert.deepEqual(por.computador.web, { aparelho: true });
+  assert.deepEqual(l.corpo.conectores, []);
+  assert.equal((await pedir('/api/plugins/ligar', { id: 'saude', ligado: true })).status, 409);
+});
+
+test('a previsão do tempo: só as capitais, só o Open-Meteo', async () => {
+  const pedidos = [];
+  const fetchFn = async (u) => {
+    pedidos.push(String(u));
+    return new Response(JSON.stringify({ daily: { temperature_2m_max: [31, 30], temperature_2m_min: [22, 21], precipitation_probability_max: [40, 10], weather_code: [2, 0] } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const { pedir } = ambiente({ fetchFn });
+  assert.ok((await pedir('/api/tempo')).corpo.cidades.includes('Recife'));
+  const t = await pedir('/api/tempo', { cidade: 'recife' });
+  assert.deepEqual([t.corpo.cidade, t.corpo.hoje.max, t.corpo.hoje.condicao], ['Recife', 31, 'parcialmente nublado']);
+  assert.equal((await pedir('/api/tempo', { cidade: 'Atlântida' })).status, 400);
+  assert.ok(pedidos.every((u) => u.startsWith('https://api.open-meteo.com/v1/forecast?')));
+});

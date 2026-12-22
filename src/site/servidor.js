@@ -1500,7 +1500,6 @@ function criarServidorSite({
       entrando: Boolean(entrandoGoogle), ...(ultimoEntrarGoogle ? { ultimo: ultimoEntrarGoogle } : {}),
     };
   }
-  const isoOuNada = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : null);
   // v0.70.0: o dia lido há pouco (abrir e voltar para a página não pede tudo de novo ao Google); "Atualizar" força
   let diaGuardado = null; // { em, chave, dados }
   const DIA_VALE_MS = 60 * 1000;
@@ -1514,14 +1513,7 @@ function criarServidorSite({
     const avisos = listarAvisos();
     return avisos.length ? { avisos, servico: await servicoLigado() } : { avisos };
   }
-  /** Um compromisso para a página (o mesmo formato no dia e na busca). */
-  const eventoParaPagina = (S, agora) => (x) => ({
-    titulo: x.titulo, inicio: isoOuNada(x.inicio), fim: isoOuNada(x.fim), diaTodo: x.diaTodo, local: x.local, agenda: x.agenda,
-    quando: S.quandoDoEvento(x), passou: S.passou(x, agora), ...(x.link ? { link: x.link } : {}),
-  });
-  const LEGIVEIS = new Set(['documento', 'planilha', 'apresentação', 'texto']);
-  const arquivoParaPagina = (a) => ({ id: a.id, nome: a.nome, tipo: a.tipo, modificado: isoOuNada(a.modificado), legivel: LEGIVEIS.has(a.tipo), ...(a.link ? { link: a.link } : {}) });
-  const emailParaPagina = (S) => (m) => ({ id: m.id, de: m.de, assunto: m.assunto, trecho: m.trecho, data: isoOuNada(m.data), naoLido: Boolean(m.naoLido), link: S.linkDoEmail(m.id) });
+  const MD = () => require('../google/meuDia'); // v0.105.0: o mesmo Meu dia do aparelho e da versão web
   /** Conectado e com o serviço? (senão, o motivo para a página) */
   function contaCom(servico) {
     const conta = contaGoogle();
@@ -1539,10 +1531,7 @@ function criarServidorSite({
 
       if (acao === 'evento') {
         // o link do Google Agenda preenchido: quem salva é a pessoa (nada é criado por aqui)
-        const txt = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
-        const minutos = Number.isInteger(corpo.minutos) ? corpo.minutos : undefined;
-        const { url, resumo } = S.linkNovoEvento({ titulo: txt(corpo.titulo, 300), inicio: txt(corpo.inicio, 60), fim: txt(corpo.fim, 60), minutos, local: txt(corpo.local, 300), detalhes: txt(corpo.detalhes, 2000) });
-        return json(res, 200, { url, resumo: semControlesInvisiveis(resumo) });
+        return json(res, 200, MD().linkDoEvento(corpo));
       }
 
       if (acao === 'dia') {
@@ -1554,46 +1543,7 @@ function criarServidorSite({
         if (corpo.forcar !== true && diaGuardado && diaGuardado.chave === chaveDoDia && Date.now() - diaGuardado.em < DIA_VALE_MS) {
           return json(res, 200, { ...diaGuardado.dados, guardado: true, ...(await avisosDoDia()) });
         }
-        const tem = (x) => e.servicos.includes(x);
-        const api = apiGoogle(conta);
-        const d0 = new Date(momento.getFullYear(), momento.getMonth(), momento.getDate());
-        const d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1);
-        const d2 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 2);
-        const out = { conectado: true, agora: momento.toISOString(), servicos: e.servicos, conta: semControlesInvisiveis(e.conta || ''), erros: {} };
-        const parte = async (nome, fn) => { try { await fn(); } catch (err) { out.erros[nome] = textoDeErro(err); } };
-        await Promise.all([
-          tem('agenda') && parte('agenda', async () => {
-            const r = await S.eventos(api, { intervalo: { ini: d0, fim: d2, rotulo: 'hoje e amanhã' }, max: S.MAX_EVENTOS, agora: momento });
-            const doDia = (a, b) => r.eventos.filter((x) => x.inicio < b && (Number.isNaN(x.fim.getTime()) ? x.inicio >= a : x.fim > a));
-            const paraPagina = eventoParaPagina(S, momento);
-            out.hoje = doDia(d0, d1).map(paraPagina);
-            out.amanha = doDia(d1, d2).map(paraPagina);
-            if (r.falhas.length) out.erros.agendas = `não consegui ler: ${r.falhas.join(', ')}`;
-          }),
-          tem('tarefas') && parte('tarefas', async () => {
-            const itens = [];
-            for (const l of await S.tarefas(api)) for (const t of l.itens) itens.push({ titulo: t.titulo, notas: t.notas, prazo: t.prazo, lista: l.lista, situacao: S.situacaoDaTarefa(t, momento) });
-            itens.sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999'));
-            out.tarefas = itens.slice(0, 50);
-          }),
-          tem('gmail') && parte('emails', async () => {
-            // v0.70.0: a Principal primeiro (sem promoções e redes sociais); sem nada nela (ou sem as categorias do
-            // Gmail), a caixa de entrada toda
-            const [contagem, principal] = await Promise.all([S.naoLidos(api), S.buscarEmails(api, { busca: 'in:inbox category:primary', naoLidos: true, max: 10 })]);
-            let busca = principal;
-            let onde = 'principal';
-            if (!principal.emails.length && contagem.naoLidos > 0) { busca = await S.buscarEmails(api, { busca: 'in:inbox', naoLidos: true, max: 10 }); onde = 'entrada'; }
-            out.emails = {
-              naoLidos: contagem.naoLidos, total: contagem.total, onde,
-              lista: busca.emails.map(emailParaPagina(S)),
-            };
-          }),
-          // v0.71.0: os arquivos do Drive mexidos por último (só se a pessoa conectou o Drive)
-          tem('drive') && parte('drive', async () => {
-            const lista = await S.arquivos(api, { max: 5 });
-            out.drive = lista.map(arquivoParaPagina);
-          }),
-        ]);
+        const out = await MD().lerDia({ api: apiGoogle(conta), servicos: e.servicos, conta: e.conta || '', agora: momento, textoDeErro });
         diaGuardado = Object.keys(out.erros).length ? null : { em: Date.now(), chave: chaveDoDia, dados: out };
         return json(res, 200, { ...out, ...(await avisosDoDia()) });
       }
@@ -1601,29 +1551,14 @@ function criarServidorSite({
       // v0.72.0: procurar no Google pela página, sem IA — os e-mails (a busca do Gmail), os arquivos do Drive e os
       // compromissos (de 30 dias atrás a 11 meses à frente), cada parte com o seu erro
       if (acao === 'procurar') {
-        const termo = typeof corpo.termo === 'string' ? semControlesC0(semControlesInvisiveis(corpo.termo)).replace(/\s+/g, ' ').trim() : '';
-        if (termo.length < 2 || termo.length > 120) return json(res, 400, { erro: 'escreva o que procurar (de 2 a 120 letras)' });
+        const termo = MD().termoDaBusca(corpo.termo);
+        if (!termo) return json(res, 400, { erro: 'escreva o que procurar (de 2 a 120 letras)' });
         const c = contaCom(null);
         if (c.erro) return json(res, 409, { erro: c.erro });
         if (procurandoGoogle) return json(res, 409, { erro: 'espere a busca anterior terminar' });
         procurandoGoogle = true;
         try {
-          const tem = (x) => c.e.servicos.includes(x);
-          const api = apiGoogle(c.conta);
-          const momento = agora();
-          const out = { termo, servicos: c.e.servicos, erros: {} };
-          const parte = async (nome, fn) => { try { await fn(); } catch (err) { out.erros[nome] = textoDeErro(err); } };
-          await Promise.all([
-            tem('gmail') && parte('emails', async () => { out.emails = (await S.buscarEmails(api, { busca: termo, max: 10 })).emails.map(emailParaPagina(S)); }),
-            tem('drive') && parte('arquivos', async () => { out.arquivos = (await S.arquivos(api, { busca: termo, max: 10 })).map(arquivoParaPagina); }),
-            tem('agenda') && parte('compromissos', async () => {
-              const ini = new Date(momento.getFullYear(), momento.getMonth(), momento.getDate() - 30);
-              const fim = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + 365);
-              const r = await S.eventos(api, { intervalo: { ini, fim, rotulo: 'de 30 dias atrás a 11 meses à frente' }, busca: termo, max: 10, agora: momento });
-              out.compromissos = r.eventos.map(eventoParaPagina(S, momento));
-              if (r.falhas.length) out.erros.agendas = `não consegui ler: ${r.falhas.join(', ')}`;
-            }),
-          ]);
+          const out = await MD().procurar({ api: apiGoogle(c.conta), servicos: c.e.servicos, termo, agora: agora(), textoDeErro });
           return json(res, 200, out);
         } finally { procurandoGoogle = false; }
       }
@@ -1635,15 +1570,7 @@ function criarServidorSite({
         const c = contaCom(acao === 'email' ? 'gmail' : 'drive');
         if (c.erro) return json(res, 409, { erro: c.erro });
         const api = apiGoogle(c.conta);
-        if (acao === 'email') {
-          const m = await S.lerEmail(api, corpo.id);
-          return json(res, 200, {
-            id: m.id, de: m.de, para: m.para, assunto: m.assunto, data: isoOuNada(m.data), texto: m.texto, naoLido: Boolean(m.naoLido),
-            anexos: m.anexos.map((a) => ({ nome: a.nome, tamanho: a.tamanho })), link: S.linkDoEmail(m.id),
-          });
-        }
-        const a = await S.lerArquivo(api, corpo.id);
-        return json(res, 200, { ...arquivoParaPagina(a), texto: a.texto || '', cortado: Boolean(a.cortado), ...(a.motivo ? { motivo: a.motivo } : {}) });
+        return json(res, 200, acao === 'email' ? await MD().lerEmail(api, corpo.id) : await MD().lerArquivo(api, corpo.id));
       }
 
       // v0.72.0: avisar antes de um compromisso (a própria pessoa marca na página): { titulo, inicio, local, antes } cria;

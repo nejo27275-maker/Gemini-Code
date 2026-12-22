@@ -2433,6 +2433,8 @@
       if (est.trancado) return json(423, { erro: 'o app está trancado: digite a senha do app', trancado: true });
       B.usou();
       if (rota === '/api/historico') return await historicoDaPagina();
+      // v0.105.0: a ajuda da IA no editor de automações (web-servicos.js); o chat comum segue aqui
+      if (rota === '/api/conversa' && objeto(c.automacao) && window.GeminiWebServicos) { const r = await window.GeminiWebServicos.pedir(rota, c, signal); if (r) return r; }
       if (rota === '/api/conversa') return await conversa(c, signal);
       if (rota === '/api/limpar') {
         if (ocupado) return json(409, { erro: 'espere a resposta terminar' });
@@ -2449,6 +2451,8 @@
       if (rota.startsWith('/api/design/')) return await rotaDesign(rota.slice('/api/design/'.length), c);
       if (rota.startsWith('/api/treino/')) return await rotaTreino(rota.slice('/api/treino/'.length), c);
       if (rota.startsWith('/api/biblia/')) return await rotaBiblia(rota.slice('/api/biblia/'.length), c);
+      // v0.105.0: o Meu dia, o tempo, as chaves, os plugins e as automações (web-servicos.js)
+      if (window.GeminiWebServicos) { const r = await window.GeminiWebServicos.pedir(rota, c, signal); if (r) return r; }
       return json(404, { erro: SO_NO_CELULAR });
     } catch (e) {
       if (e && e.trancado) return json(423, { erro: 'o app está trancado: digite a senha do app', trancado: true });

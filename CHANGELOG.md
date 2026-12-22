@@ -12,6 +12,22 @@
   do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
   números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
+- **Meu dia, Chaves, Automações e Plugins na versão web (no menu do chat):** as quatro páginas do celular rodam no
+  navegador com o mesmo código do aparelho (o `servicos-web.js` empacota `src/google/meuDia.js`, `servicos.js`,
+  `avisos.js`, `src/tempo.js`, `src/automacoes` e `src/plugins.js` sem mudar uma linha). O Google: crie um ID do
+  cliente do tipo **Aplicativo da Web** (o site mostra os dois endereços que vão nele) e cole em Chaves; só o ID é usado
+  (a chave secreta não é guardada). "Conectar ao Google" pede só leitura (Gmail, Agenda, Tarefas e, se marcar, o Drive),
+  volta para `/dia` conferido por um `state` de uso único, e o acesso (1 hora) sai da barra na hora e fica cifrado no
+  cofre; um 401 apaga o acesso. A previsão do tempo é a mesma das capitais. Os avisos antes dos compromissos viram
+  notificações do navegador enquanto uma página do site estiver aberta (duas abas não avisam duas vezes; atrasados
+  mais de 2 horas não tocam). As automações ficam cifradas no navegador, com o mesmo editor, os modelos, a versão contra
+  conflito e o motor do aparelho; as agendadas rodam no horário com a página Automações aberta; o nó "Agente (IA)"
+  responde sem ferramentas, "Abrir um site" alcança só a previsão do tempo, e adb, antivírus e versículo do dia dizem
+  que são do aparelho. A IA do editor só propõe (o rascunho é conferido; nada é salvo nem agendado por ela). Os plugins
+  mostram o catálogo inteiro com a página de cada um na web ou "só no aparelho". Chaves ganha um "Testar tudo" do
+  navegador (a chave, o Google, o tempo, as notificações e o espaço). Só `/dia`, `/chaves` e `/automacoes` podem falar
+  com o Google e o Open-Meteo (`CSP_SERVICOS`). No aparelho, o Meu dia passou a usar o mesmo `src/google/meuDia.js`.
+
 - **Voz ao vivo (versão web, `/aovivo`, no menu do chat):** uma conversa falada como uma ligação, pela Live API do
   Gemini. A IA ouve (o microfone vai em pedaços de PCM a 16 kHz), responde falando assim que a voz chega, escreve o
   que cada um disse, pode ser interrompida falando por cima e, com "Câmera" ou "Tela", vê um quadro por segundo. O
