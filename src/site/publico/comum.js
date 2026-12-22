@@ -530,7 +530,8 @@
         i += 2;
         while (i < linhas.length && linhas[i].includes('|') && linhas[i].trim() && linhasTabela.length < 500) {
           const cs = celulas(linhas[i]);
-          linhasTabela.push(cabecalho.map((_, k) => inline(cs[k] || '', prof)));
+          // Em células, <br> é uma quebra real; o restante do HTML continua sendo texto seguro.
+          linhasTabela.push(cabecalho.map((_, k) => inline((cs[k] || '').replace(/<br\s*\/?\s*>/gi, '\n'), prof)));
           i++;
         }
         blocos.push({ tipo: 'tabela', alinhamentos, cabecalho: cabecalho.map((c) => inline(c, prof)), linhas: linhasTabela });
@@ -666,6 +667,8 @@
         topo = pilha[pilha.length - 1];
       }
       const li = doc.createElement('li');
+      // A numeração explícita pode saltar ou voltar; preserve o número escrito em cada item.
+      if (it.ordenada && topo.ultimoNumero !== null && it.numero !== topo.ultimoNumero + 1) li.value = it.numero;
       if (it.marcado !== null) {
         li.className = 'md-tarefa';
         const caixa = doc.createElement('span');
@@ -676,6 +679,7 @@
       montarInline(li, it.inline, doc);
       topo.lista.append(li);
       topo.ultimo = li;
+      topo.ultimoNumero = it.numero;
     }
     return raiz;
   }
