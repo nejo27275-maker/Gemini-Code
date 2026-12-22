@@ -23,7 +23,10 @@ const ler = (n) => fs.readFileSync(path.join(WEB, n), 'utf8');
 const CLIENTE = '123456789012-abcdefgh12345678.apps.googleusercontent.com';
 
 /** Um "navegador" com o cofre na memória, o pacote do celular e o web-servicos.js. */
-function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar } = {}) {
+// um PNG de 1x1 (o lugar da prévia do modelo 3D nos testes deste arquivo)
+const PNG_PEQUENO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
+
+function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }) } = {}) {
   const notificacoes = [];
   const historia = [];
   class Notificacao { constructor(t, o) { notificacoes.push({ titulo: t, corpo: o && o.body }); } }
@@ -57,8 +60,14 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   vm.runInContext(ler('modulos-web.js'), ctx);
   ctx.GeminiModulos = janela.GeminiModulos;
   vm.runInContext(arquivos['servicos-web.js'], ctx);
+  // v0.106.0: o pouco do Node e o modelo 3D, na ordem da página (o node-web.js logo depois do carregador). A prévia do 3D
+  // é trocada por uma pequena (o primeiro registro de um nome fica): a de verdade é conferida em tests/nodeWeb.test.js
+  if (previa3d) ctx.GeminiModulos.registrar({ 'model3dPrevia.js': (module) => { module.exports = { renderizarPrevia: previa3d }; } });
+  vm.runInContext(arquivos['node-web.js'], ctx);
+  janela.GeminiNode = ctx.GeminiNode;
   vm.runInContext(arquivos['ias-web.js'], ctx);
   vm.runInContext(arquivos['ferramentas-web.js'], ctx);
+  vm.runInContext(arquivos['model3d-web.js'], ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'modos-nucleo.js'), 'utf8'), ctx);
   janela.GeminiModos = ctx.GeminiModos;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'editor-nucleo.js'), 'utf8'), ctx);
@@ -511,8 +520,8 @@ test('as ferramentas direto no site (sem o aparelho): compras, desafios, a lista
   const perguntas = [];
   const { S, dados } = ambiente({ caminho: '/chat', perguntar: async (texto, _sinal, o) => ({ texto: `relatório: ${texto.slice(0, 20)} (${o.sistema.slice(0, 14)})` }) });
   const nomes = (modo) => [...S.ferramentasDoSite({ modo }).map((d) => d.name)].sort();
-  assert.deepEqual(nomes(''), ['compras', 'delegate_task', 'desafio', 'read_skill', 'todo_write']);
-  assert.deepEqual(nomes('medicina'), ['compras', 'delegate_task', 'desafio', 'read_skill', 'saude_consultar', 'saude_registrar', 'todo_write']);
+  assert.deepEqual(nomes(''), ['compras', 'delegate_task', 'desafio', 'model3d', 'read_skill', 'todo_write']);
+  assert.deepEqual(nomes('medicina'), ['compras', 'delegate_task', 'desafio', 'model3d', 'read_skill', 'saude_consultar', 'saude_registrar', 'todo_write']);
   // as skills que vieram com o site (a pasta skills/ do projeto)
   const sk = S.ferramentasDoSite({}).find((d) => d.name === 'read_skill');
   assert.match(sk.description, /"cyber-defense" \(Defesa cibernetica autorizada/);
@@ -559,4 +568,31 @@ test('o lembrete de todo dia do desafio toca uma vez por dia, na hora, e para de
   await S.conferirAgenda();
   assert.equal(notificacoes.length, 1, 'depois do fim, não toca');
   assert.equal(dados.get('rotinas-web')[0].status, 'concluida');
+});
+
+test('o modelo 3D direto no chat do site: a ferramenta do celular sem "saida", montada no navegador, o mesmo arquivo; erros claros', async () => {
+  const { S } = ambiente({ caminho: '/chat' });
+  const d = S.ferramentasDoSite({}).find((x) => x.name === 'model3d');
+  assert.ok(d, 'o model3d aparece no chat');
+  for (const k of ['saida', 'previa', 'conferir']) assert.equal(Object.prototype.hasOwnProperty.call(d.parameters.properties, k), false, `sem ${k} na web`);
+  assert.ok(d.parameters.properties.objetos && d.parameters.properties.formato);
+  assert.match(d.description, /Na versão web: o modelo é montado no navegador/);
+  const objetos = [{ forma: 'cylinder', escala: [0.6, 0.8, 0.6], cor: '#3366cc', material: 'ceramica' }, { forma: 'torus', posicao: [0.35, 0.4, 0], raio: 0.05, rotacao: [90, 0, 0] }];
+  for (const formato of ['glb', 'obj', 'stl']) {
+    const r = await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'uma caneca', formato, objetos }, {});
+    assert.match(r.texto, new RegExp(`^Modelo 3D criado no navegador: .* \\| ${formato.toUpperCase()} \\| 2 objetos`), r.texto);
+    assert.match(r.texto, /A pessoa já vê a prévia/);
+    const esperado = require('../src/model3d').montar({ prompt: 'uma caneca', objects: objetos, format: formato, output: `/modelo-3d.${formato}` }).arquivos;
+    const modelos = r.arquivos.filter((a) => !a.previa);
+    assert.equal(JSON.stringify(modelos.map((a) => a.nome)), JSON.stringify(esperado.map((a) => a.caminho.slice(1))));
+    for (let i = 0; i < esperado.length; i++) assert.equal(Buffer.compare(Buffer.from(modelos[i].bytes), esperado[i].bytes), 0, `${formato}: ${modelos[i].nome}`);
+    assert.equal(modelos[0].tipo, { glb: 'model/gltf-binary', obj: 'model/obj', stl: 'model/stl' }[formato]);
+    const previa = r.arquivos.find((a) => a.previa);
+    assert.equal(previa.tipo, 'image/png');
+    assert.equal(Buffer.compare(Buffer.from(previa.bytes), PNG_PEQUENO), 0);
+  }
+  assert.match((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', formato: 'fbx', objetos }, {})).texto, /^Erro: formato inválido/);
+  assert.match((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [] }, {})).texto, /^Erro: informe a lista objetos/);
+  assert.match((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [{ forma: 'nuvem' }] }, {})).texto, /^Erro ao criar modelo 3D: /);
+  assert.equal((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [{ forma: 'nuvem' }] }, {})).arquivos, undefined);
 });

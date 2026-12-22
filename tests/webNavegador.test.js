@@ -2597,6 +2597,80 @@ test('Gemini Code Web no navegador (v0.106.0): a IA usa as compras direto no sit
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+test('Gemini Code Web no navegador (v0.106.0): o modelo 3D direto no chat — montado no navegador, a prévia na conversa e o GLB baixado de verdade (o mesmo do celular), guardado só cifrado', { skip: pular, timeout: 180000 }, async (t) => {
+  const baixados = fs.mkdtempSync(path.join(HOME, 'baixados3d-'));
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await nav.enviar('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: baixados }, { sessao: null });
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  const objetos = [{ forma: 'cylinder', escala: [0.6, 0.8, 0.6], cor: '#3366cc', material: 'ceramica' }, { forma: 'torus', posicao: [0.35, 0.4, 0], raio: 0.05, rotacao: [90, 0, 0] }];
+  const antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: [{ partes: [{ functionCall: { name: 'model3d', args: { acao: 'gerar', prompt: 'uma caneca', formato: 'glb', objetos }, id: 'm1' } }] }] }, { sse: ['Pronto: a caneca está aí.'] });
+  await enviar(nav, 'cria um modelo 3D de uma caneca');
+  assert.match((await respostas(nav)).at(-1), /caneca/);
+  const ps = await streams(nav, antes);
+  assert.ok(ps[0].corpo.tools[0].functionDeclarations.some((d) => d.name === 'model3d' && !d.parameters.properties.saida), 'o model3d vai para a IA, sem "saida"');
+  const resultado = ps[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse.response.resultado;
+  assert.match(resultado, /^Modelo 3D criado no navegador: modelo-3d\.glb \| GLB \| 2 objetos/);
+  assert.match(resultado, /arquivo para baixar: modelo-3d-\d{8}-\d{6}\.glb/);
+  // o cartão: a prévia (uma imagem) e o botão do arquivo
+  await esperar(nav, 'document.querySelector(".msg-agente .midia img") && document.querySelector(".midia-baixar-arquivo")', 30000);
+  const rotulo = await js(nav, 'document.querySelector(".midia-baixar-arquivo").textContent');
+  const nome = /^Baixar (modelo-3d-\d{8}-\d{6}\.glb)/.exec(rotulo)[1];
+  await js(nav, 'document.querySelector(".midia-baixar-arquivo").click()');
+  const alvo = path.join(baixados, nome);
+  const fim = Date.now() + 20000;
+  while (Date.now() < fim && !(fs.existsSync(alvo) && !fs.readdirSync(baixados).some((n) => n.endsWith('.crdownload')))) await new Promise((r) => setTimeout(r, 100));
+  const glb = fs.readFileSync(alvo);
+  const esperado = require('../src/model3d').montar({ prompt: 'uma caneca', objects: objetos, format: 'glb', output: '/modelo-3d.glb' }).arquivos[0].bytes;
+  assert.equal(Buffer.compare(glb, esperado), 0, 'o mesmo GLB do celular');
+  // guardado só cifrado; depois de recarregar o cartão volta com o botão
+  const indice = await lerLoja(nav, 'dados', 'imagens');
+  assert.ok(indice && !indice.claro.includes('modelo-3d'), 'o índice só cifrado');
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.querySelector(".midia-baixar-arquivo")', 20000);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador (v0.106.0): a página Arquivos — procurar segredos mostra só onde e o tipo (nunca o valor), e a engenharia reversa lê um APK só aqui, com o mesmo resumo do celular', { skip: pular, timeout: 180000 }, async (t) => {
+  const B = require('./fixtures/binarios');
+  const dir = fs.mkdtempSync(path.join(HOME, 'arquivos-'));
+  const token = `gh${'p_'}${'Ab1'.repeat(12)}`; // montado aqui: nada de token no repositório
+  fs.writeFileSync(path.join(dir, 'config.js'), `const a = 1;\nconst t = '${token}';\n`);
+  fs.writeFileSync(path.join(dir, 'leia.txt'), 'nada aqui\n');
+  const manifesto = B.axml({ nome: 'manifest', atributos: { package: 'com.exemplo.web' }, filhos: [{ nome: 'uses-permission', atributos: { name: 'android.permission.READ_SMS' } }, { nome: 'application', atributos: { debuggable: true } }] });
+  const apk = B.zip([{ nome: 'AndroidManifest.xml', dados: manifesto }, { nome: 'classes.dex', dados: B.dex({ classes: ['Lcom/exemplo/web/Main;'], textos: ['https://api.exemplo.com'] }) }], { bloco: B.blocoDeAssinatura([[0x7109871a, B.signatario([B.CERT_DEBUG])]]) });
+  const apkArq = path.join(dir, 'app.apk');
+  fs.writeFileSync(apkArq, apk);
+  const base = await servir(t);
+  const nav = await abrir(`${base}/arquivos`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  assert.equal(await js(nav, 'document.title'), 'Gemini Code — Arquivos');
+  // os segredos: só onde e o tipo
+  await escolherArquivos(nav, '#seg-arquivos', path.join(dir, 'config.js'), path.join(dir, 'leia.txt'));
+  await esperar(nav, '/arquivo\\(s\\) lido\\(s\\)/.test(document.getElementById("seg-resumo").textContent)', 20000);
+  assert.match(await js(nav, 'document.getElementById("seg-resumo").textContent'), /^2 arquivo\(s\) lido\(s\) aqui no navegador\. 1 ocorrência/);
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#seg-lista li")].map((l) => l.textContent)'), ['config.js:2 token GitHub']);
+  assert.ok(!(await js(nav, 'document.body.innerText')).includes(token.slice(4)), 'o valor nunca aparece');
+  // a reversa: o resumo logo de cara, igual ao do celular
+  await escolherArquivos(nav, '#rev-arquivo', apkArq);
+  await esperar(nav, '!document.getElementById("rev-resultado").hidden', 30000);
+  const daqui = await require('../src/reversa').resumo(apkArq);
+  assert.equal(await js(nav, 'document.getElementById("rev-resultado").textContent'), daqui);
+  assert.match(daqui, /DEPURAÇÃO/);
+  // o manifesto pela lista
+  await js(nav, "document.getElementById('rev-acao').value = 'manifesto'; document.getElementById('rev-acao').dispatchEvent(new Event('change'))");
+  await js(nav, "document.getElementById('rev-form').requestSubmit()");
+  await esperar(nav, '/READ_SMS/.test(document.getElementById("rev-resultado").textContent)', 20000);
+  assert.equal(await js(nav, 'document.getElementById("rev-resultado").textContent'), await require('../src/reversa').manifesto(apkArq));
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
 // v0.105.0: a OpenAI de mentira (a lista de modelos e a conversa em SSE), para as outras IAs na versão web
 const CHAVE_GPT_NAV = `sk-proj-${'a1B2'.repeat(10)}`;
 const OPENAI_FALSO = `

@@ -1129,7 +1129,7 @@
   // ---------------------------------------------------------------------------
   const ARQUIVOS_DAS_FERRAMENTAS = Object.freeze({ saude: '/web/saude.json', compras: '/web/compras.json', desafios: '/web/desafios.json' });
   const chaveDoArquivo = (c) => `ferramenta:${c.split('/').pop()}`;
-  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill']);
+  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d']);
   const SO_NO_MODO = Object.freeze(Object.assign(Object.create(null), { saude_registrar: 'medicina', saude_consultar: 'medicina' }));
   const DELEGAR = Object.freeze({
     name: 'delegate_task',
@@ -1187,10 +1187,67 @@
         ...mod('tools/saudeTools.js').declarations, ...mod('tools/comprasTools.js').declarations,
         ...mod('tools/desafioTools.js').declarations, ...mod('tools/todoTools.js').declarations, DELEGAR,
         ...[declaracaoDasSkills()].filter(Boolean),
+        ...[declaracaoDo3d()].filter(Boolean),
       ];
       return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo))
         .map((d) => JSON.parse(JSON.stringify({ name: d.name, description: d.description, parameters: d.parameters })));
     } catch { return []; }
+  }
+  // ---------------------------------------------------------------------------
+  // v0.106.0: o modelo 3D no chat (o model3d do celular, montado aqui no navegador pelo model3d-web.js): devolve os bytes
+  // do arquivo e da prévia; o web-api.js guarda e mostra o cartão com a prévia e os botões de baixar. Nada vai para
+  // disco nem para servidor nenhum, e nunca roda código do modelo.
+  // ---------------------------------------------------------------------------
+  const TIPOS_3D = Object.freeze({ glb: 'model/gltf-binary', obj: 'model/obj', mtl: 'model/mtl', stl: 'model/stl' });
+  const NOTA_3D_WEB = ' Na versão web: o modelo é montado no navegador da pessoa; ela vê a prévia na conversa e baixa o arquivo pelo botão (não há "saida", nem a revisão automática da prévia: peça para ela olhar).';
+  function declaracaoDo3d() {
+    let d;
+    try { d = mod('tools/model3dTools.js').declarations.find((x) => x.name === 'model3d'); } catch { return null; }
+    if (!d) return null;
+    const props = { ...d.parameters.properties };
+    for (const k of ['saida', 'previa', 'conferir']) delete props[k];
+    return { name: d.name, description: `${d.description}${NOTA_3D_WEB}`, parameters: { ...d.parameters, properties: props } };
+  }
+  /** O modelo 3D: { texto } (o resultado para a IA) e, quando deu certo, { arquivos: [{ nome, tipo, bytes, previa? }] }. */
+  async function rodarModelo3d(a) {
+    let M3;
+    try { M3 = mod('model3d.js'); } catch { return { texto: 'Erro: o modelo 3D não carregou nesta página (recarregue).' }; }
+    if (a.acao !== 'gerar') return { texto: 'Erro: model3d aceita a ação gerar.' };
+    const pedido = M3.comoTexto(a.prompt).trim();
+    if (!pedido) return { texto: 'Erro: descreva o modelo 3D no campo prompt.' };
+    const semValor = (v) => v === undefined || v === null || v === '';
+    const formato = semValor(a.formato) ? 'glb' : M3.comoTexto(a.formato).trim().toLowerCase();
+    if (!M3.FORMATS.has(formato)) return { texto: 'Erro: formato inválido. Use GLB, OBJ ou STL.' };
+    const objetos = a.objetos ?? a.objects;
+    if (!Array.isArray(objetos) || !objetos.length) return { texto: 'Erro: informe a lista objetos.' };
+    // um respiro antes da conta pesada (a página mostra "Montando..." antes de travar uns segundos)
+    await new Promise((r) => setTimeout(r, 30));
+    let r;
+    try {
+      r = M3.montar({ prompt: pedido, objects: objetos, detalhe: a.detalhe, format: formato, output: `/modelo-3d.${formato}`, previa: '/modelo-3d-previa.png' });
+    } catch (e) {
+      return { texto: `Erro ao criar modelo 3D: ${limpo((e && e.message) || e, 400)}` };
+    }
+    const nomeDe = (c) => String(c).split('/').pop();
+    const arquivos = [];
+    for (const x of r.arquivos) {
+      const nome = nomeDe(x.caminho);
+      const ext = nome.split('.').pop().toLowerCase();
+      let bytes = x.bytes;
+      if (x.previa && window.GeminiNode) { try { bytes = await window.GeminiNode.compactarPng(bytes); } catch { /* fica como veio */ } }
+      arquivos.push({ nome, tipo: x.previa ? 'image/png' : TIPOS_3D[ext] || 'application/octet-stream', bytes: new Uint8Array(bytes), previa: Boolean(x.previa) });
+    }
+    const s = r.resumo;
+    const milhar = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const linhas = [
+      `Modelo 3D criado no navegador: ${arquivos.filter((x) => !x.previa).map((x) => x.nome).join(' + ')} | ${String(s.formato).toUpperCase()} | ${s.objetos} objetos | ${milhar(s.triangulos)} triângulos | ${milhar(s.vertices)} vértices.`,
+      `Tamanho: ${s.tamanho.map((n) => String(n).replace('.', ',')).join(' × ')} (largura × altura × profundidade; 1 = 1 metro no glTF).`,
+      'A pessoa já vê a prévia (4 vistas: perspectiva, frente, lado e cima) na conversa, com o botão para baixar o arquivo.',
+    ];
+    if (s.abertos && s.abertos.length) linhas.push(`Peças abertas (não fecham um volume${s.formato === 'stl' ? '; para imprimir, feche-as' : ''}): ${s.abertos.slice(0, 10).join(', ')}${s.abertos.length > 10 ? '…' : ''}.`);
+    if (s.formato === 'stl') linhas.push('O STL guarda só a forma (sem cores nem materiais).');
+    linhas.push('GLB/OBJ abrem no Blender e no Godot; STL vai para um fatiador de impressão 3D.');
+    return { texto: linhas.join('\n'), arquivos };
   }
   async function carregarArquivos() {
     for (const c of Object.values(ARQUIVOS_DAS_FERRAMENTAS)) {
@@ -1215,6 +1272,7 @@
       const r = await B.perguntarUmaVez(`${tarefa}${extra}`, sinal, { sistema: 'Você é um subagente do Gemini Code na versão web: recebeu uma tarefa completa, sem ver a conversa de quem pediu. Não tem ferramentas, arquivos nem internet: pense e escreva só o relatório final, direto e em português do Brasil. Nunca diga que fez algo que não fez.' });
       return r.erro ? `Erro: ${limpo(r.erro, 300)}` : `Relatório do subagente:\n${String(r.texto || '').slice(0, 30000)}`;
     }
+    if (nome === 'model3d') return rodarModelo3d(a);
     if (!prepararFerramentas()) return 'Erro: as ferramentas do site não carregaram nesta página.';
     if (nome === 'read_skill') {
       const m = /^(?:\.?\/?skills\/)?([a-z0-9][a-z0-9-]{0,60})(?:\/SKILL\.md)?$/.exec(typeof a.path === 'string' ? a.path.trim() : '');

@@ -66,7 +66,7 @@
           pedido('Música pela conversa', 'A IA compõe e salva .mid e .wav', 'Cria uma música ', { soApp: true }),
         ] },
         { nome: 'Modelo 3D', funcoes: [
-          pedido('Criar modelo 3D', 'GLB, OBJ ou STL (para imprimir), com prévia', 'Cria um modelo 3D de ', { ponte: true }),
+          pedido('Criar modelo 3D', 'GLB, OBJ ou STL (para imprimir), com prévia e botão de baixar', 'Cria um modelo 3D de '), // v0.106.0: na versão web, montado no navegador
         ] },
         { nome: 'Vídeo', funcoes: [
           pedido('Editar vídeo', 'Cortar, legendar, acelerar e melhorar', 'Edita o vídeo que eu vou mandar: ', { soApp: true }),
@@ -140,6 +140,8 @@
         { nome: 'No site (v0.106.0)', funcoes: [
           pedido('Lista de compras', 'O que comprar no mês, quanto custa e onde (fica cifrado neste navegador)', 'Põe na minha lista de compras: ', { soWeb: true }),
           pedido('Desafios', 'Um desafio de dias seguidos, com lembrete e calendário', 'Cria um desafio de 30 dias de ', { soWeb: true }),
+          pagina('Procurar segredos', 'Chaves e senhas esquecidas numa pasta: mostra só onde, nunca o valor', '/arquivos', { soWeb: true }),
+          pagina('Olhar por dentro de um arquivo', 'APK, ZIP, EXE, ELF, DEX: o que é e o que pede, sem executar', '/arquivos', { soWeb: true }),
         ] },
       ],
     },

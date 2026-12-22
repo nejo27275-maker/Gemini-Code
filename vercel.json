@@ -44,7 +44,7 @@
       ]
     },
     {
-      "source": "/:pagina(estudo|xadrez|musica|treino|design|bichinho|biblia|funcoes|plugins|editor|web)",
+      "source": "/:pagina(estudo|xadrez|musica|treino|design|bichinho|biblia|funcoes|plugins|editor|arquivos|web)",
       "headers": [
         {
           "key": "Content-Security-Policy",

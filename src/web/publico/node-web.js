@@ -412,7 +412,8 @@
   const PNG_ASSINATURA = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   async function compactarPng(entrada) {
     const b = Buf.from(entrada);
-    if (typeof CompressionStream !== 'function' || b.length < 8 || PNG_ASSINATURA.some((x, i) => b[i] !== x)) return b;
+    const Compactar = globalThis.CompressionStream;
+    if (typeof Compactar !== 'function' || b.length < 8 || PNG_ASSINATURA.some((x, i) => b[i] !== x)) return b;
     const pedacos = [];
     const idat = [];
     for (let p = 8; p + 12 <= b.length;) {
@@ -425,7 +426,7 @@
     if (!idat.length) return b;
     let cru;
     try { cru = inflateSync(Buf.concat(idat)); } catch { return b; }
-    const fluxo = new Blob([cru]).stream().pipeThrough(new CompressionStream('deflate'));
+    const fluxo = new Blob([cru]).stream().pipeThrough(new Compactar('deflate'));
     const novo = Buf.from(new Uint8Array(await new Response(fluxo).arrayBuffer()));
     if (novo.length >= Buf.concat(idat).length) return b;
     const pedaco = (tipo, dados) => {

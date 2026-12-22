@@ -1,4 +1,4 @@
-## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente e skills direto no site, sem o aparelho
+## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho
 
 - **Direto no chat do site, sem o aparelho:** a IA usa as compras (a lista do mês, os preços), os desafios (criar,
   marcar o dia, o progresso e o calendário; criar pergunta antes na conversa, e o lembrete de todo dia vira notificação
@@ -9,10 +9,24 @@
   `ferramentas-web.js`; os dados não vão para arquivo nenhum: ficam no cofre deste navegador, cifrados
   (`ferramenta:saude.json`, `ferramenta:compras.json`, `ferramenta:desafios.json`). Com o aparelho ligado, a versão
   dele vale (os dados de lá).
-- **Continuam pelo aparelho:** o modelo 3D (o site ainda não mostra nem guarda um arquivo 3D na conversa), o som
-  sintetizado em WAV (o navegador fala em voz alta, mas não grava a fala num arquivo), a engenharia reversa (precisa
-  ler um arquivo do aparelho, como um APK), a verificação de segurança (lê a pasta do projeto) e os workflows (rodam
-  com as ferramentas do aparelho).
+- **O modelo 3D direto no chat do site:** a IA monta o GLB, o OBJ+MTL ou o STL aqui no navegador (o mesmo
+  `src/model3d.js`, byte a byte igual ao do celular, em `model3d-web.js`); a prévia de 4 vistas aparece na conversa e o
+  arquivo baixa pelo botão do cartão. Fica guardado só cifrado (`modelo:<id>`, junto da prévia) e sai junto quando a
+  conversa é apagada. Na web não há a revisão automática da prévia: a IA pede para a pessoa olhar.
+- **Página Arquivos (`/arquivos`), só na versão web:** procurar segredos (a pessoa escolhe uma pasta ou arquivos; as
+  regras do `src/securityScan.js`, agora com `acharNoTexto` puro, mostram só o arquivo, a linha e o tipo, nunca o valor)
+  e olhar por dentro de um arquivo (a engenharia reversa do `src/reversa`: resumo, manifesto, código, arquivos, textos,
+  símbolos, seções, embutidos, mapa, hex, buscar e comparar, com o mesmo texto do celular, até o certificado do APK). O
+  arquivo é lido só na memória da página (`ArquivoNaMemoria`): nada é executado, instalado nem enviado, nem para a IA.
+  O desmontar continua só no aparelho (precisa do objdump).
+- **O pouco do Node no navegador (`node-web.js`):** Buffer, inflate/deflate, SHA-256 e MD5, o leitor de certificado
+  X.509, um `path` só de texto e o PNG compactado, conferidos contra o Node em `tests/nodeWeb.test.js`. O carregador
+  (`modulos-web.js`) os entrega só às páginas que carregam o `node-web.js` (`registrarGlobais`); o `fs` continua
+  recusando em todas.
+- **Testes da main mais firmes:** no treino, a contagem de bipes é lida no mesmo passo que adianta o relógio; no v038,
+  o log do agente fica mudo durante a chamada (o "Unable to deserialize cloned data" do `node --test`).
+- **Continuam pelo aparelho:** o som sintetizado em WAV (o navegador fala em voz alta, mas não grava a fala num
+  arquivo) e os workflows (rodam com as ferramentas do aparelho).
 
 ## 0.105.0 — a escrita consertada, respostas que chegam mais cedo e o tempo medido na tela
 

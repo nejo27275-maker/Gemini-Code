@@ -89,6 +89,7 @@ test('node-web: o Buffer lê e escreve como o do Node (números, textos, busca, 
 
 /** O carregador da página num vm, com o node-web.js e os módulos dados (o pacote da página faz o mesmo). */
 function paginaNoVm(modulos, { comNode = true } = {}) {
+  const { atob, btoa, CompressionStream } = globalThis;
   const ctx = { TextEncoder, TextDecoder, atob, btoa, setTimeout, crypto: globalThis.crypto, CompressionStream, Blob, Response };
   ctx.window = ctx;
   ctx.self = ctx;
