@@ -100,6 +100,19 @@ svg { display: block; }
 .conversas-vazio { margin: 4px 8px; font-size: 13px; color: var(--texto-2); }
 .lateral-rodape { border-top: 1px solid var(--borda); padding-top: 6px; display: grid; gap: 0; }
 .lateral-rodape .link-lateral { padding: 6px 10px; }
+/* v0.105.1: funções recolhidas por padrão para manter a lista de conversas à vista */
+.lateral-funcoes { flex: 0 0 auto; }
+.lateral-funcoes-titulo {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px;
+  border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; user-select: none;
+}
+.lateral-funcoes-titulo::-webkit-details-marker { display: none; }
+.lateral-funcoes-titulo::marker { content: ""; }
+.lateral-funcoes-titulo:hover { background: var(--superficie); }
+.lateral-funcoes-titulo svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform 0.18s ease; }
+.lateral-funcoes[open] .lateral-funcoes-titulo svg { transform: rotate(180deg); }
+.lateral-funcoes-links { display: grid; gap: 0; max-height: min(48dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+@media (prefers-reduced-motion: reduce) { .lateral-funcoes-titulo svg { transition: none; } }
 .link-lateral { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; color: inherit; text-decoration: none; font-size: 14px; }
 .link-lateral:hover { background: var(--superficie); }
 .so-celular { display: none; }
