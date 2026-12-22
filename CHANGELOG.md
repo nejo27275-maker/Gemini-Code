@@ -12,6 +12,13 @@
   do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
   números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
+- **Outras IAs na versão web:** Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral e Grok, cada uma com a chave da
+  pessoa (guardada cifrada no navegador, conferida antes pela lista de modelos, que não gasta crédito), respondem no
+  chat e no modo voz, escolhidas no topo do chat como no celular ("Voltar ao Gemini" volta). Só texto: fotos, imagens,
+  a pesquisa e as outras páginas continuam com o Gemini. O mesmo `src/ias.js` do aparelho (os endereços oficiais fixos)
+  roda no navegador (`ias-web.js`); só o chat, o modo voz e Chaves podem falar com essas empresas. Uma empresa que não
+  aceita pedidos direto do navegador dá um aviso claro (essa IA fica para o gemini-code instalado).
+
 - **Meu dia, Chaves, Automações e Plugins na versão web (no menu do chat):** as quatro páginas do celular rodam no
   navegador com o mesmo código do aparelho (o `servicos-web.js` empacota `src/google/meuDia.js`, `servicos.js`,
   `avisos.js`, `src/tempo.js`, `src/automacoes` e `src/plugins.js` sem mudar uma linha). O Google: crie um ID do

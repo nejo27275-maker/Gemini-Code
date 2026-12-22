@@ -1006,8 +1006,13 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   const porta = srv.address().port;
   const raiz = await pedir(porta, '/');
   assert.equal(raiz.status, 200);
-  assert.equal(raiz.cab['content-security-policy'], wc.CSP_APP);
-  assert.match(raiz.cab['content-security-policy'], /connect-src https:\/\/generativelanguage\.googleapis\.com;/, 'a chave só pode ir para o Google');
+  // v0.105.0: o chat também fala com as outras IAs (só os endereços oficiais da tabela de src/ias.js, cada uma com a chave dela)
+  assert.equal(raiz.cab['content-security-policy'], wc.CSP_APP_CHAT);
+  const oficiais = [...new Set(Object.values(require('../src/ias').IAS).map((ia) => new URL(ia.base).origin))];
+  assert.equal(wc.HOSTS_IAS, oficiais.join(' '));
+  assert.ok(oficiais.every((o) => /^https:\/\/[a-z0-9.-]+$/.test(o)), 'só origens https fixas, sem curinga');
+  assert.match(raiz.cab['content-security-policy'], new RegExp(`connect-src https://generativelanguage\\.googleapis\\.com ${oficiais.join(' ').replace(/\./g, '\\.')};`), 'só o Google e as IAs oficiais');
+  assert.match(wc.CSP_PAGINA, /connect-src https:\/\/generativelanguage\.googleapis\.com;/, 'as outras páginas: só o Google');
   assert.match(raiz.cab['content-security-policy'], /frame-ancestors 'none'/);
   assert.equal(raiz.cab['x-frame-options'], 'DENY');
   assert.equal(raiz.cab['cross-origin-opener-policy'], 'same-origin');
@@ -1016,7 +1021,7 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   assert.match(wc.PERMISSOES, /camera=\(\)/);
   assert.equal(raiz.cab['x-content-type-options'], 'nosniff');
   assert.equal(raiz.cab['referrer-policy'], 'no-referrer');
-  assert.ok(raiz.corpo.includes(`<meta http-equiv="Content-Security-Policy" content="${wc.CSP_PAGINA}">`));
+  assert.ok(raiz.corpo.includes(`<meta http-equiv="Content-Security-Policy" content="${wc.CSP_CHAT}">`));
   assert.ok(raiz.corpo.includes('<title>Gemini Code — chat</title>'), 'o endereço principal abre a conversa');
   // cada página pelo endereço sem ".html" (como a Vercel com cleanUrls) e pelo nome do arquivo; o app da chave em /web
   const paginas = [['/chat', 'chat'], ['/estudo', 'Modo de estudo'], ['/estudo.html', 'Modo de estudo'], ['/xadrez', 'Xadrez'],
@@ -1026,7 +1031,7 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
     const r = await pedir(porta, endereco);
     assert.equal(r.status, 200, endereco);
     assert.equal(r.cab['content-type'], 'text/html; charset=utf-8', endereco);
-    assert.equal(r.cab['content-security-policy'], wc.CSP_APP, endereco);
+    assert.equal(r.cab['content-security-policy'], ['/chat', '/voz', '/voz.html', '/index.html'].includes(endereco) ? wc.CSP_APP_CHAT : wc.CSP_APP, endereco);
     assert.equal(r.cab['x-frame-options'], 'DENY', endereco);
     assert.ok(r.corpo.includes(`<title>${titulo.startsWith('Gemini Code Web') ? titulo : `Gemini Code — ${titulo}`}</title>`), endereco);
   }
@@ -1071,7 +1076,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.ok(!feitos.some((n) => /servidor|\.test\.js$/.test(n)), 'nada do que é só do celular');
   // v0.105.0: o Meu dia, as automações, os plugins e as chaves também rodam no navegador
   for (const nome of ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html', 'web-servicos.js', 'servicos-web.js', 'icone-dia-192.png']) assert.ok(feitos.includes(nome), nome);
-  assert.ok(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8').includes(`content="${wc.CSP_PAGINA}"`));
+  assert.ok(fs.readFileSync(path.join(pasta, 'index.html'), 'utf8').includes(`content="${wc.CSP_CHAT}"`));
   const leiaMe = fs.readFileSync(path.join(pasta, 'LEIA-ME.txt'), 'utf8');
   assert.match(leiaMe, /Netlify Drop/);
   assert.match(leiaMe, /Vercel/);
@@ -1102,7 +1107,8 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.match(bloco('/*'), /Referrer-Policy: no-referrer/);
   assert.ok(!/Content-Security-Policy/.test(bloco('/*')), 'nenhuma CSP para todos os arquivos (somaria com a da prévia)');
   for (const rota of ['/', '/index.html', '/chat', '/chat.html', '/estudo', '/estudo.html', '/xadrez', '/musica', '/treino', '/design', '/design.html', '/bichinho', '/bichinho.html', '/voz', '/voz.html', '/biblia', '/biblia.html', '/web', '/web.html']) {
-    assert.ok(bloco(rota).includes(`Content-Security-Policy: ${wc.CSP_APP}`), rota);
+    const doChat = ['/', '/index.html', '/chat', '/chat.html', '/voz', '/voz.html'].includes(rota); // v0.105.0: com as outras IAs
+    assert.ok(bloco(rota).includes(`Content-Security-Policy: ${doChat ? wc.CSP_APP_CHAT : wc.CSP_APP}`), rota);
     assert.match(bloco(rota), /X-Frame-Options: DENY/, rota);
     assert.ok(bloco(rota).includes(`Permissions-Policy: ${wc.PERMISSOES}`), rota);
   }
@@ -1156,7 +1162,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
   const servicos = ['modulos-web.js', 'servicos-web.js'];
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
     'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
-    'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': servicos,
+    'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
+    'index.html': ['modulos-web.js', 'ias-web.js'], 'chat.html': ['modulos-web.js', 'ias-web.js'], 'voz.html': ['modulos-web.js', 'ias-web.js'],
   });
   assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
@@ -1164,7 +1171,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     const html = ARQUIVOS_WEB[nome];
     // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
     // v0.105.0: o Meu dia, as chaves e as automações com a delas (o Google e a previsão do tempo)
-    const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : ['dia.html', 'chaves.html', 'automacoes.html'].includes(nome) ? wc.CSP_SERVICOS : wc.CSP_PAGINA;
+    const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : nome === 'chaves.html' ? wc.CSP_CHAVES
+      : ['dia.html', 'automacoes.html'].includes(nome) ? wc.CSP_SERVICOS : ['index.html', 'chat.html', 'voz.html'].includes(nome) ? wc.CSP_CHAT : wc.CSP_PAGINA;
     const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);
     assert.ok(html.indexOf(meta) < html.search(/<(script|link)\b/), `${nome}: a CSP vale antes do primeiro arquivo`);
@@ -1179,6 +1187,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(scripts.includes('biblia-web.js'), nome === 'biblia.html', `${nome}: a Bíblia do celular só na página da Bíblia`);
     assert.equal(scripts.includes('modulos-web.js'), proprio.length > 0, `${nome}: o carregador só onde há módulos do celular`);
     assert.equal(scripts.includes('servicos-web.js'), ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html'].includes(nome), `${nome}: o Meu dia e as automações do celular só nas páginas delas`);
+    assert.equal(scripts.includes('ias-web.js'), ['index.html', 'chat.html', 'voz.html', 'chaves.html'].includes(nome), `${nome}: as outras IAs só no chat, no modo voz e nas chaves`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
     assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
   }
@@ -1204,12 +1213,13 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   assert.equal(vercel.outputDirectory, 'dist');
   assert.equal(vercel.cleanUrls, true);
   const cabDe = (fonte) => Object.fromEntries((vercel.headers.find((h) => h.source === fonte) || { headers: [] }).headers.map((h) => [h.key, h.value]));
-  assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP);
+  assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP_CHAT);
+  for (const e of ['/chat', '/voz']) assert.equal(cabDe(e)['Content-Security-Policy'], wc.CSP_APP_CHAT, e);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'chat', 'design', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'voz', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'design', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'web', 'xadrez']);
   // v0.105.0: o Meu dia, as chaves e as automações falam com o Google (só leitura) e a previsão do tempo; nenhuma outra
   for (const e of ['/dia', '/chaves', '/automacoes']) {
-    assert.equal(cabDe(e)['Content-Security-Policy'], wc.CSP_APP_SERVICOS, e);
+    assert.equal(cabDe(e)['Content-Security-Policy'], e === '/chaves' ? wc.CSP_APP_CHAVES : wc.CSP_APP_SERVICOS, e);
     assert.equal(cabDe(e)['Permissions-Policy'], wc.PERMISSOES, e);
   }
   assert.match(wc.CSP_SERVICOS, /connect-src https:\/\/generativelanguage\.googleapis\.com https:\/\/api\.open-meteo\.com https:\/\/www\.googleapis\.com https:\/\/gmail\.googleapis\.com https:\/\/tasks\.googleapis\.com;/);

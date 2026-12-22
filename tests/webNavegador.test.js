@@ -2501,3 +2501,51 @@ test('Gemini Code Web no navegador (v0.105.0): Chaves guarda só o ID do cliente
   assert.equal(await js(nav, 'document.querySelectorAll("#lista-plugins .chave").length'), 0);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
+
+// v0.105.0: a OpenAI de mentira (a lista de modelos e a conversa em SSE), para as outras IAs na versão web
+const CHAVE_GPT_NAV = `sk-proj-${'a1B2'.repeat(10)}`;
+const OPENAI_FALSO = `
+window.__openai = [];
+const fetchAntesDaOpenAI = window.fetch.bind(window);
+window.fetch = async (url, init = {}) => {
+  const u = String(url);
+  if (!u.startsWith('https://api.openai.com/')) return fetchAntesDaOpenAI(url, init);
+  window.__openai.push({ url: u, auth: new Headers(init.headers || {}).get('authorization'), corpo: init.body ? JSON.parse(init.body) : null });
+  if (u === 'https://api.openai.com/v1/models') return new Response(JSON.stringify({ data: [{ id: 'gpt-5.2' }, { id: 'gpt-4o' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  const enc = new TextEncoder();
+  const linhas = [{ choices: [{ delta: { content: 'Resposta ' } }] }, { choices: [{ delta: { content: 'do GPT.' }, finish_reason: 'stop' }] }];
+  return new Response(new ReadableStream({ start(c) { for (const l of linhas) c.enqueue(enc.encode('data: ' + JSON.stringify(l) + '\\n\\n')); c.enqueue(enc.encode('data: [DONE]\\n\\n')); c.close(); } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+};
+`;
+
+test('Gemini Code Web no navegador (v0.105.0): outra IA no chat — a chave do GPT em Chaves (conferida e cifrada), a escolha no topo do chat, a resposta do GPT e o "Voltar ao Gemini"', { skip: pular, timeout: 180000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: OPENAI_FALSO });
+  await ir(nav, `${base}/chaves`);
+  await esperar(nav, 'document.getElementById("ias-qual").options.length > 1');
+  await js(nav, `document.getElementById('ias-qual').value = 'gpt'; document.getElementById('ias-qual').dispatchEvent(new Event('change')); document.getElementById('ias-chave').value = ${JSON.stringify(CHAVE_GPT_NAV)}; document.getElementById('form-ias').requestSubmit()`);
+  await esperar(nav, '/aceitou a chave/.test(document.getElementById("ias-msg").textContent)');
+  assert.equal(await js(nav, 'document.getElementById("ias-chave").value'), '', 'a chave sai da tela');
+  const banco = await lerLoja(nav, 'dados', 'ias-web');
+  assert.ok(banco && banco.cifrado !== undefined && !banco.claro.includes('sk-proj'), 'guardada só cifrada');
+  // o chat: a escolha aparece no topo e o GPT responde
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, '!document.getElementById("ia-caixa").hidden');
+  await js(nav, "document.getElementById('sel-ia').value = 'gpt'; document.getElementById('sel-ia').dispatchEvent(new Event('change'))");
+  await esperar(nav, '/GPT/.test(document.getElementById("sel-ia").selectedOptions[0].textContent)');
+  await enviar(nav, 'oi, quem é você?');
+  assert.match((await respostas(nav)).pop(), /Resposta do GPT\./);
+  const p = (await js(nav, 'window.__openai')).filter((x) => x.url.endsWith('/chat/completions'));
+  assert.equal(p.length, 1);
+  assert.equal(p[0].auth, `Bearer ${CHAVE_GPT_NAV}`);
+  assert.equal(p[0].corpo.messages[p[0].corpo.messages.length - 1].role, 'user');
+  assert.match(p[0].corpo.messages[p[0].corpo.messages.length - 1].content, /oi, quem é você\?/);
+  // voltar ao Gemini
+  await js(nav, "document.getElementById('sel-ia').value = 'voltar'; document.getElementById('sel-ia').dispatchEvent(new Event('change'))");
+  await esperar(nav, '/Gemini/.test(document.getElementById("sel-ia").selectedOptions[0].textContent)');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});

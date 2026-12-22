@@ -1580,7 +1580,7 @@
   });
 
   // v0.100.0: qual IA responde, escolhida aqui mesmo (as mesmas rotas do cartão "Outras IAs" da página Chaves: só ids da
-  // tabela ou "voltar", e nada muda durante uma resposta). Na versão web não existe (lá só o Gemini responde), e sem
+  // tabela ou "voltar", e nada muda durante uma resposta). v0.105.0: na versão web também (só texto; fotos e imagens com o Gemini), e sem
   // outra IA com chave a caixa fica escondida. A troca vale para o site e para o terminal (é o config), e a conversa
   // continua: o histórico vai junto para a outra IA. Com um aliado de modelo próprio aberto, a escolha não vale para
   // ele: a caixa mostra o modelo dele, travada, e diz por quê (nunca uma IA que não é a que responde).
@@ -1611,7 +1611,7 @@
   let trocandoIa = false; // uma troca por vez (duas respostas fora de ordem deixariam a caixa com a IA errada)
   let vezIa = 0; // a resposta de uma leitura antiga nunca passa por cima de uma troca mais nova
   async function carregarIas() {
-    if (WEB || !token || trocandoIa) return;
+    if ((!WEB && !token) || trocandoIa) return; // v0.105.0: na versão web também (as chaves ficam no cofre do navegador)
     const minha = ++vezIa;
     try {
       const r = await api('/api/chaves/ias/estado', {});

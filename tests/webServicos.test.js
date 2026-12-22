@@ -57,6 +57,7 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   vm.runInContext(ler('modulos-web.js'), ctx);
   ctx.GeminiModulos = janela.GeminiModulos;
   vm.runInContext(arquivos['servicos-web.js'], ctx);
+  vm.runInContext(arquivos['ias-web.js'], ctx);
   vm.runInContext(ler('web-servicos.js'), ctx);
   const S = janela.GeminiWebServicos;
   const pedir = async (rota, corpo = {}) => { const r = await S.pedir(rota, corpo); return r ? { status: r.status, corpo: await r.clone().json().catch(() => null), r } : null; };
@@ -316,4 +317,114 @@ test('a previsão do tempo: só as capitais, só o Open-Meteo', async () => {
   assert.deepEqual([t.corpo.cidade, t.corpo.hoje.max, t.corpo.hoje.condicao], ['Recife', 31, 'parcialmente nublado']);
   assert.equal((await pedir('/api/tempo', { cidade: 'Atlântida' })).status, 400);
   assert.ok(pedidos.every((u) => u.startsWith('https://api.open-meteo.com/v1/forecast?')));
+});
+
+// ---------------------------------------------------------------------------
+// v0.105.0: as outras IAs no chat da versão web
+// ---------------------------------------------------------------------------
+const { ReadableStream } = require('stream/web');
+const sse = (linhas) => new Response(new ReadableStream({
+  start(c) { const enc = new TextEncoder(); for (const l of linhas) c.enqueue(enc.encode(`data: ${typeof l === 'string' ? l : JSON.stringify(l)}\n\n`)); c.close(); },
+}), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+const CHAVE_GPT = `sk-proj-${'a1B2'.repeat(10)}`;
+const CHAVE_CLAUDE = `sk-ant-api03-${'x9Y8'.repeat(10)}`;
+
+test('outras IAs na web: a mesma versão da API da Anthropic do aparelho; só os endereços oficiais', () => {
+  const { S } = ambiente();
+  assert.equal(S.VERSAO_ANTHROPIC, require('../src/providers/anthropic').VERSAO_API);
+});
+
+test('outras IAs na web: a chave conferida e guardada cifrada; a escolhida responde só no chat e no modo voz', async () => {
+  const pedidos = [];
+  const fetchFn = async (u, o = {}) => {
+    pedidos.push({ url: String(u), o });
+    if (String(u) === 'https://api.openai.com/v1/models') {
+      if (new Headers(o.headers).get('authorization') !== `Bearer ${CHAVE_GPT}`) return new Response('{"error":"chave ruim: ' + CHAVE_GPT + '"}', { status: 401 });
+      return new Response(JSON.stringify({ data: [{ id: 'gpt-5.2' }, { id: 'gpt-5.2-mini' }, { id: 'gpt-4o' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response('{}', { status: 404 });
+  };
+  const amb = ambiente({ caminho: '/chaves', fetchFn });
+  const ruim = await amb.pedir('/api/chaves/ias/guardar', { id: 'gpt', chave: 'curta' });
+  assert.equal(ruim.status, 400);
+  const g = await amb.pedir('/api/chaves/ias/guardar', { id: 'gpt', chave: CHAVE_GPT });
+  assert.equal(g.status, 200, JSON.stringify(g.corpo));
+  assert.equal(g.corpo.conferida, true);
+  assert.equal(amb.dados.get('ias-web').iaChaves.gpt, CHAVE_GPT, 'guardada no cofre (o B.dados cifra)');
+  assert.ok(!JSON.stringify(g.corpo).includes(CHAVE_GPT), 'a chave nunca volta numa resposta');
+  assert.equal(pedidos[0].o.credentials, 'omit');
+  const e = g.corpo.estado;
+  assert.equal(e.ias.find((i) => i.id === 'gpt').chave, 'guardada');
+  assert.deepEqual(e.escolhas.map((x) => x.valor), ['', 'gpt']);
+  assert.equal((await amb.pedir('/api/chaves/ias/usar', { id: 'claude' })).status, 409, 'sem a chave, não troca');
+  const u = await amb.pedir('/api/chaves/ias/usar', { id: 'gpt' });
+  assert.equal(u.corpo.estado.agora, 'GPT (OpenAI)');
+  assert.deepEqual(u.corpo.estado.escolhas.map((x) => x.valor), ['gpt', 'voltar']);
+  const m = await amb.pedir('/api/chaves/ias/modelos', { id: 'gpt' });
+  assert.equal(m.corpo.emUso, 'gpt-5.2', 'o mais novo da lista da chave');
+  // a escolhida vale só no chat e no modo voz
+  assert.equal(await amb.S.outraIa(), null, 'na página Chaves não responde');
+  for (const [c, espera] of [['/chat', 'gpt'], ['/', 'gpt'], ['/voz', 'gpt'], ['/estudo', null], ['/dia', null]]) {
+    const outro = ambiente({ caminho: c, dados: amb.dados, fetchFn });
+    const r = await outro.S.outraIa();
+    assert.equal(r ? r.id : null, espera, c);
+  }
+  // apagar a chave da que responde: volta o Gemini
+  const ap = await amb.pedir('/api/chaves/ias/apagar', { id: 'gpt' });
+  assert.match(ap.corpo.avisos[0], /o Gemini volta a responder/);
+  assert.equal(amb.dados.get('ias-web').provider, '');
+  // a chave recusada (401) não fica, e o texto do erro não repete o corpo da resposta
+  const r401 = await amb.pedir('/api/chaves/ias/guardar', { id: 'gpt', chave: `sk-proj-${'z'.repeat(40)}` });
+  assert.equal(r401.status, 400);
+  assert.ok(!r401.corpo.erro.includes(CHAVE_GPT));
+});
+
+test('outras IAs na web: a conversa vai só texto, no formato de cada uma, com a chave no cabeçalho; os erros são textos fixos', async () => {
+  const pedidos = [];
+  let resposta = () => sse([{ choices: [{ delta: { content: 'Olá, ' } }] }, { choices: [{ delta: { content: 'tudo bem?' }, finish_reason: 'stop' }] }, '[DONE]']);
+  const fetchFn = async (u, o = {}) => { pedidos.push({ url: String(u), o, corpo: o.body ? JSON.parse(o.body) : null }); return resposta(String(u)); };
+  const dados = new Map([['ias-web', { iaChaves: { gpt: CHAVE_GPT, claude: CHAVE_CLAUDE }, iaModelos: { gpt: 'gpt-5.2' }, provider: 'gpt' }]]);
+  const { S } = ambiente({ caminho: '/chat', dados, fetchFn });
+  const base = [
+    { role: 'model', parts: [{ text: 'mensagem solta do modelo' }] },
+    { role: 'user', parts: [{ text: 'oi' }, { inlineData: { mimeType: 'image/png', data: 'AAAA' } }] },
+    { role: 'user', parts: [{ text: 'tudo?' }] },
+    { role: 'model', parts: [{ text: 'pensando', thought: true }, { text: 'Tudo!' }, { functionCall: { name: 'criar_imagem', args: {} } }] },
+    { role: 'user', parts: [{ text: 'e você?' }] },
+  ];
+  assert.deepEqual(JSON.parse(JSON.stringify(S.mensagensDe(base))), [{ role: 'user', content: 'oi\n\ntudo?' }, { role: 'assistant', content: 'Tudo!' }, { role: 'user', content: 'e você?' }]);
+  const pedacos = [];
+  const outra = await S.outraIa();
+  const r = await S.gerarComOutraIa({ outra, base, sistema: 'Seja breve.', aoTexto: (p) => pedacos.push(p) });
+  assert.deepEqual([...pedacos], ['Olá, ', 'tudo bem?']);
+  assert.equal(r.texto, 'Olá, tudo bem?');
+  assert.equal(r.modelo, 'GPT · gpt-5.2');
+  const p = pedidos[pedidos.length - 1];
+  assert.equal(p.url, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(new Headers(p.o.headers).get('authorization'), `Bearer ${CHAVE_GPT}`);
+  assert.ok(!p.url.includes(CHAVE_GPT));
+  assert.equal(p.o.credentials, 'omit');
+  assert.equal(p.corpo.max_completion_tokens, 32000, 'o campo de tamanho de cada empresa');
+  assert.deepEqual(p.corpo.messages[0], { role: 'system', content: 'Seja breve.' });
+  // o Claude: o formato da Anthropic, com o cabeçalho que libera o navegador
+  dados.set('ias-web', { ...dados.get('ias-web'), provider: 'claude' });
+  resposta = () => sse([{ type: 'message_start' }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Oi!' } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' } }]);
+  const rc = await S.gerarComOutraIa({ outra: await S.outraIa(), base, sistema: 'Seja breve.', aoTexto: () => {} });
+  assert.equal(rc.texto, 'Oi!');
+  const pc = pedidos[pedidos.length - 1];
+  assert.equal(pc.url, 'https://api.anthropic.com/v1/messages');
+  const h = new Headers(pc.o.headers);
+  assert.equal(h.get('x-api-key'), CHAVE_CLAUDE);
+  assert.equal(h.get('anthropic-version'), require('../src/providers/anthropic').VERSAO_API);
+  assert.equal(h.get('anthropic-dangerous-direct-browser-access'), 'true');
+  assert.equal(pc.corpo.system, 'Seja breve.');
+  assert.equal(pc.corpo.messages[0].role, 'user');
+  // a empresa que não deixa o navegador falar com ela (CORS) e a chave recusada: textos fixos
+  resposta = () => { throw new TypeError('Failed to fetch'); };
+  const rr = await S.gerarComOutraIa({ outra: await S.outraIa(), base, aoTexto: () => {} });
+  assert.match(rr.erro, /^Claude: o navegador não conseguiu falar com api\.anthropic\.com/);
+  resposta = () => new Response(`{"error":"${CHAVE_CLAUDE}"}`, { status: 401 });
+  const r401 = await S.gerarComOutraIa({ outra: await S.outraIa(), base, aoTexto: () => {} });
+  assert.match(r401.erro, /^Claude: a chave foi recusada \(401\)/);
+  assert.ok(!r401.erro.includes(CHAVE_CLAUDE));
 });

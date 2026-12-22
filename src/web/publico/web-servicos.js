@@ -449,6 +449,7 @@
     if (rota === 'estado') return json(200, await estadoDasChaves());
     if (rota === 'google') return salvarClienteGoogle(corpo);
     if (rota === 'testar') return testarTudo(corpo);
+    if (rota.startsWith('ias/') && window.GeminiModulos) return rotaIas(rota.slice('ias/'.length), corpo);
     return null;
   }
 
@@ -765,6 +766,243 @@
     return new Response(`${linhas.join('\n')}\n`, { status: 200, headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } });
   }
 
+  // ---------------------------------------------------------------------------
+  // As outras IAs (Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral, Grok): o mesmo src/ias.js do aparelho (empacotado
+  // no ias-web.js), com as chaves cifradas no cofre ("ias-web"). Cada uma só no endereço oficial fixo da tabela, com a
+  // chave no cabeçalho. Na web, a escolhida responde no chat e no modo voz (só texto: fotos, imagens, o Meu dia e as
+  // outras páginas continuam com o Gemini). Uma empresa que não aceita pedidos direto do navegador dá um erro claro.
+  // ---------------------------------------------------------------------------
+  const VERSAO_ANTHROPIC = '2026-10-21'; // a mesma de src/providers/anthropic.js (o teste confere)
+  const PAGINAS_DA_OUTRA_IA = /^\/(?:|chat|voz|index\.html|chat\.html|voz\.html)$/;
+  const MAX_TENTATIVAS_IA = 10;
+  let cfgIas = { iaChaves: {}, iaModelos: {}, provider: '' };
+  let mudouIas = false;
+  let iasProntas = false;
+  function I() {
+    if (!iasProntas && window.GeminiModulos) {
+      window.GeminiModulos.registrar({}, { pagina: {
+        'config.js': () => ({ loadConfig: () => cfgIas, saveConfig: (p) => { cfgIas = { ...cfgIas, ...p }; mudouIas = true; } }),
+        'providers/anthropic.js': () => ({ VERSAO_API: VERSAO_ANTHROPIC }),
+        'providers/openai.js': () => ({ chave: () => '' }),
+      } });
+      iasProntas = true;
+    }
+    return mod('ias.js');
+  }
+  const objetoSimples = (o) => (objeto(o) ? o : {});
+  async function lerCfgIas() {
+    const c = await B.dados.ler('ias-web');
+    cfgIas = { iaChaves: objetoSimples(c && c.iaChaves), iaModelos: objetoSimples(c && c.iaModelos), provider: c && typeof c.provider === 'string' ? c.provider : '' };
+    mudouIas = false;
+    return cfgIas;
+  }
+  /** Lê a config das IAs, roda `fn` e guarda se algo mudou (a chave nunca sai daqui). */
+  async function comIas(fn) {
+    await lerCfgIas();
+    const r = await fn(I());
+    if (mudouIas) await B.dados.guardar('ias-web', { iaChaves: objetoSimples(cfgIas.iaChaves), iaModelos: objetoSimples(cfgIas.iaModelos), provider: cfgIas.provider || '' });
+    return r;
+  }
+  function estadoDasIas(ias) {
+    const emUso = ias.iaEmUso(cfgIas);
+    const escolhidos = objetoSimples(cfgIas.iaModelos);
+    const lista = ias.IDS.map((id) => {
+      const ia = ias.IAS[id];
+      const { origem } = ias.chaveCom(id, cfgIas);
+      const modelo = ias.modeloConfigurado(id, cfgIas);
+      return {
+        id, nome: ia.nome, rotulo: ias.rotulo(ia), chave: origem, modelo,
+        escolhido: Object.hasOwn(escolhidos, id) && Boolean(modelo) && modelo !== ia.modeloPadrao,
+        emUso: emUso === id, nuvem: false, prefixo: ia.prefixos[0] || '', ondePegar: ia.ondePegar,
+      };
+    });
+    const escolhas = [{ valor: emUso || '', rotulo: emUso ? ias.rotulo(ias.IAS[emUso]) : 'Gemini', atual: true }];
+    for (const id of ias.IDS) if (id !== emUso && ias.chaveDe(id, cfgIas)) escolhas.push({ valor: id, rotulo: ias.rotulo(ias.IAS[id]), atual: false });
+    if (emUso) escolhas.push({ valor: 'voltar', rotulo: 'Voltar ao Gemini', atual: false });
+    return { ias: lista, agora: emUso ? ias.rotulo(ias.IAS[emUso]) : 'Gemini', solo: false, outra: Boolean(emUso), escolhas, web: true };
+  }
+  let tentativasIa = [];
+  let conferindoIa = false;
+  async function rotaIas(rota, corpo) {
+    return comIas(async (ias) => {
+      const iaDoCorpo = () => (typeof corpo.id === 'string' && ias.existe(corpo.id) ? ias.info(corpo.id) : null);
+      if (rota === 'estado') return json(200, estadoDasIas(ias));
+      if (rota === 'guardar') {
+        const ia = iaDoCorpo();
+        if (!ia) return json(400, { erro: 'IA desconhecida' });
+        const chave = ias.normalizarChave(ia.id, typeof corpo.chave === 'string' ? corpo.chave : '');
+        if (!chave) return json(400, { erro: 'cole a chave primeiro: nada foi guardado' });
+        const problema = ias.problemaNaChave(ia.id, chave);
+        if (problema) return json(400, { erro: `Nada foi guardado: ${limpo(problema)}` });
+        const agora = Date.now();
+        tentativasIa = tentativasIa.filter((t) => agora - t < 10 * 60 * 1000);
+        if (tentativasIa.length >= MAX_TENTATIVAS_IA) return json(429, { erro: 'tentativas demais: espere alguns minutos' });
+        if (conferindoIa) return json(409, { erro: 'já estou conferindo uma chave' });
+        tentativasIa.push(agora);
+        conferindoIa = true;
+        try {
+          let c;
+          try { c = await ias.conferirChave(ia.id, chave, { fetchFn: (u, o) => fetch(u, { ...o, credentials: 'omit', referrerPolicy: 'no-referrer' }) }); } catch { c = { ok: false, motivo: `${ia.nome}: não deu para conferir agora.` }; }
+          if (c.recusada) return json(400, { erro: `Nada foi guardado: ${limpo(c.motivo)}` });
+          const g = ias.guardarChave(ia.id, chave);
+          if (!g.ok) return json(400, { erro: `Nada foi guardado: ${limpo(g.erro)}` });
+          const motivo = c.ok ? limpo(c.motivo) : `${limpo(c.motivo)}${c.rede ? ' Na versão web isso pode querer dizer que a empresa não aceita pedidos direto do navegador: aí essa IA funciona só no gemini-code instalado.' : ''}`;
+          return json(200, { ok: true, conferida: Boolean(c.ok), motivo, estado: estadoDasIas(ias) });
+        } finally { conferindoIa = false; }
+      }
+      if (rota === 'usar') {
+        const alvo = typeof corpo.id === 'string' ? corpo.id : '';
+        if (!(ias.existe(alvo) || ['voltar', 'hibrido', 'gemini'].includes(alvo))) return json(400, { erro: 'IA desconhecida' });
+        if (ias.existe(alvo) && !ias.chaveDe(alvo, cfgIas)) return json(409, { erro: `falta a chave do ${ias.info(alvo).nome}: guarde a chave primeiro` });
+        cfgIas = { ...cfgIas, provider: ias.existe(alvo) ? alvo : '' };
+        mudouIas = true;
+        return json(200, { ok: true, estado: estadoDasIas(ias) });
+      }
+      if (rota === 'apagar') {
+        const ia = iaDoCorpo();
+        if (!ia) return json(400, { erro: 'IA desconhecida' });
+        if (!ias.apagarChave(ia.id)) return json(404, { erro: `não há chave do ${ia.nome} guardada` });
+        const avisos = [];
+        if (cfgIas.provider === ia.id) { cfgIas = { ...cfgIas, provider: '' }; mudouIas = true; avisos.push(`O ${ia.nome} era quem respondia: agora o Gemini volta a responder.`); }
+        return json(200, { ok: true, avisos, estado: estadoDasIas(ias) });
+      }
+      if (rota === 'modelo') {
+        const ia = iaDoCorpo();
+        if (!ia) return json(400, { erro: 'IA desconhecida' });
+        if (corpo.modelo !== undefined && typeof corpo.modelo !== 'string') return json(400, { erro: 'o nome do modelo deve ser um texto' });
+        const r = ias.guardarModelo(ia.id, typeof corpo.modelo === 'string' ? corpo.modelo : '');
+        if (!r.ok) return json(400, { erro: `Nada mudou: ${limpo(r.erro)}` });
+        return json(200, { ok: true, estado: estadoDasIas(ias) });
+      }
+      if (rota === 'modelos') {
+        const ia = iaDoCorpo();
+        if (!ia) return json(400, { erro: 'IA desconhecida' });
+        if (!ias.chaveDe(ia.id, cfgIas)) return json(409, { erro: `falta a chave do ${ia.nome}: guarde a chave primeiro` });
+        let nomes;
+        try { nomes = await ias.listarModelos(ia.id, { cfg: cfgIas, fetchFn: (u, o) => fetch(u, { ...o, credentials: 'omit', referrerPolicy: 'no-referrer' }), forcar: true }); } catch (e) {
+          return json(502, { erro: limpo(e && e.message) || `${ia.nome}: não deu para ler a lista.` });
+        }
+        const emUso = ias.modeloConfigurado(ia.id, cfgIas) || ias.escolherDaLista(ia.id, nomes);
+        return json(200, { modelos: nomes.slice(0, 2000), total: nomes.length, emUso, naLista: nomes.includes(emUso) });
+      }
+      return json(404, { erro: 'não encontrado' });
+    });
+  }
+
+  /** A outra IA que responde no chat agora ({ id, ia, chave }), ou null (o Gemini; ou uma página que não é o chat). */
+  async function outraIa() {
+    if (typeof location === 'undefined' || !PAGINAS_DA_OUTRA_IA.test(location.pathname) || !window.GeminiModulos) return null;
+    let ias;
+    try { ias = I(); } catch { return null; }
+    await lerCfgIas();
+    const id = ias.iaEmUso(cfgIas);
+    const chave = id ? ias.chaveDe(id, cfgIas) : '';
+    return id && chave ? { id, ia: ias.info(id), chave } : null;
+  }
+
+  // o histórico do chat (o formato do Gemini) no formato das outras: só texto, papéis alternados, o primeiro da pessoa
+  function mensagensDe(base) {
+    const msgs = [];
+    for (const c of Array.isArray(base) ? base : []) {
+      if (!objeto(c) || !Array.isArray(c.parts)) continue;
+      const papel = c.role === 'model' ? 'assistant' : 'user';
+      const texto = c.parts.filter((p) => objeto(p) && typeof p.text === 'string' && !p.thought).map((p) => p.text).join('');
+      if (!texto.trim()) continue;
+      const ultima = msgs[msgs.length - 1];
+      if (ultima && ultima.role === papel) ultima.content += `\n\n${texto}`;
+      else msgs.push({ role: papel, content: texto });
+    }
+    while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+    return msgs;
+  }
+  const POR_STATUS_IA = Object.freeze(Object.assign(Object.create(null), {
+    400: 'o pedido foi recusado (400): confira o modelo escolhido na página Chaves', 401: 'a chave foi recusada (401): confira a chave na página Chaves',
+    402: 'a conta está sem crédito (402)', 403: 'a chave não tem permissão para esse modelo (403)', 404: 'o modelo não existe (404): troque na página Chaves',
+    429: 'limite de pedidos (429): espere um pouco', 500: 'a empresa teve um erro (500)', 529: 'a empresa está sobrecarregada (529): tente de novo',
+  }));
+  /** Lê um fluxo SSE (as linhas "data: ..."), chamando `aoDado(json)` a cada uma; "[DONE]" termina. */
+  async function lerSse(res, aoDado, sinal) {
+    const leitor = res.body.getReader();
+    const dec = new TextDecoder('utf-8');
+    let resto = '';
+    for (;;) {
+      if (sinal && sinal.aborted) { try { await leitor.cancel(); } catch { /* já fechou */ } return; }
+      const { done, value } = await leitor.read();
+      if (done) break;
+      resto += dec.decode(value, { stream: true });
+      const linhas = resto.split(/\r?\n/);
+      resto = linhas.pop();
+      for (const l of linhas) {
+        if (!l.startsWith('data:')) continue;
+        const dado = l.slice(5).trim();
+        if (!dado) continue;
+        if (dado === '[DONE]') return;
+        let j;
+        try { j = JSON.parse(dado); } catch { continue; }
+        if (aoDado(j) === false) return;
+      }
+    }
+  }
+  /**
+   * Uma resposta da outra IA, em pedaços (`aoTexto`). Devolve { texto, modelo, fim } ou { erro } (texto fixo: nunca o
+   * corpo da resposta, que pode repetir a chave).
+   */
+  async function gerarComOutraIa({ outra, base, sistema, aoTexto, sinal }) {
+    const ias = I();
+    const { id, ia, chave } = outra;
+    const buscar = (u, o) => fetch(u, { ...o, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store' });
+    let modelo;
+    try { modelo = await ias.resolverModelo(id, { cfg: cfgIas, fetchFn: buscar, signal: sinal }); } catch (e) {
+      if (sinal && sinal.aborted) return { texto: '', parado: true };
+      return { texto: '', erro: limpo(e && e.message) || `${ia.nome}: não deu para escolher o modelo.` };
+    }
+    const msgs = mensagensDe(base);
+    if (!msgs.length) return { texto: '', erro: 'nada para mandar' };
+    const anthropic = ia.formato === 'anthropic';
+    const endereco = `${ias.baseDe(id)}${anthropic ? '/messages' : '/chat/completions'}`;
+    const cabecalhos = anthropic
+      ? { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': VERSAO_ANTHROPIC, 'anthropic-dangerous-direct-browser-access': 'true' }
+      : { 'content-type': 'application/json', authorization: `Bearer ${chave}`, ...(ia.cabecalhos || {}) };
+    const corpo = anthropic
+      ? { model: modelo, max_tokens: ia.maxTokens || 8192, stream: true, ...(sistema ? { system: sistema } : {}), messages: msgs }
+      : { model: modelo, stream: true, [ia.campoMaxTokens || 'max_tokens']: ia.maxTokens || 8192, messages: [...(sistema ? [{ role: 'system', content: sistema }] : []), ...msgs] };
+    let res;
+    try {
+      res = await buscar(endereco, { method: 'POST', headers: cabecalhos, body: JSON.stringify(corpo), signal: sinal });
+    } catch {
+      if (sinal && sinal.aborted) return { texto: '', parado: true };
+      return { texto: '', erro: `${ia.nome}: o navegador não conseguiu falar com ${new URL(endereco).host}. Sem internet, ou a empresa não aceita pedidos direto do navegador (aí essa IA funciona só no gemini-code instalado; volte ao Gemini na escolha do topo).` };
+    }
+    if (!res.ok) {
+      try { await res.body.cancel(); } catch { /* nada a ler */ }
+      return { texto: '', erro: `${ia.nome}: ${POR_STATUS_IA[res.status] || `a empresa respondeu com erro (HTTP ${res.status})`}.` };
+    }
+    let texto = '';
+    let fim = '';
+    try {
+      await lerSse(res, (j) => {
+        if (anthropic) {
+          if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta' && typeof j.delta.text === 'string') { texto += j.delta.text; aoTexto(j.delta.text); }
+          if (j.type === 'message_delta' && j.delta && j.delta.stop_reason) fim = String(j.delta.stop_reason);
+          if (j.type === 'error') { fim = 'erro'; return false; }
+        } else {
+          const ch = Array.isArray(j.choices) ? j.choices[0] : null;
+          const pedaco = ch && ch.delta && typeof ch.delta.content === 'string' ? ch.delta.content : '';
+          if (pedaco) { texto += pedaco; aoTexto(pedaco); }
+          if (ch && ch.finish_reason) fim = String(ch.finish_reason);
+        }
+        return true;
+      }, sinal);
+    } catch {
+      if (sinal && sinal.aborted) return { texto, parado: true, modelo: `${ia.nome} · ${modelo}` };
+      return { texto, erro: `${ia.nome}: a conexão cortou a resposta.`, modelo: `${ia.nome} · ${modelo}` };
+    }
+    if (sinal && sinal.aborted) return { texto, parado: true, modelo: `${ia.nome} · ${modelo}` };
+    if (fim === 'erro') return { texto, erro: `${ia.nome}: a empresa interrompeu a resposta.`, modelo: `${ia.nome} · ${modelo}` };
+    if (!texto) return { texto, erro: `${ia.nome}: a resposta veio vazia.`, modelo: `${ia.nome} · ${modelo}` };
+    return { texto, modelo: `${ia.nome} · ${modelo}`, ...(fim === 'length' || fim === 'max_tokens' ? { aviso: `A resposta do ${ia.nome} chegou no limite de tamanho e pode ter ficado incompleta.` } : {}) };
+  }
+
   /**
    * Um pedido destas páginas, ou null (não é daqui: o web-api.js segue com os dele).
    * @returns {Promise<Response|null>}
@@ -788,7 +1026,8 @@
   }
 
   window.GeminiWebServicos = Object.freeze({
-    pedir, conferirAgenda, comRotinas, lojaDeRotinas, notificar, pedirNotificacoes, executores,
+    pedir, conferirAgenda, comRotinas, lojaDeRotinas, notificar, pedirNotificacoes, executores, outraIa, gerarComOutraIa, mensagensDe,
+    VERSAO_ANTHROPIC,
     ESCOPOS, PADRAO, CLIENTE_OK, ATRASO_MAX_MS,
   });
 })();

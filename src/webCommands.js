@@ -43,6 +43,17 @@ const HOSTS_SERVICOS = 'https://api.open-meteo.com https://www.googleapis.com ht
 const CSP_SERVICOS = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_SERVICOS}`);
 const CSP_APP_SERVICOS = `${CSP_SERVICOS}; frame-ancestors 'none'`;
 const PAGINAS_SERVICOS = Object.freeze(['/dia', '/chaves', '/automacoes']);
+// v0.105.0: as outras IAs (src/ias.js: só os endereços oficiais fixos da tabela) respondem no chat e no modo voz; a página
+// Chaves confere a chave delas. Nenhuma outra página fala com essas empresas.
+const HOSTS_IAS = [...new Set(Object.values(require('./ias').IAS).map((ia) => new URL(ia.base).origin))].join(' ');
+const CSP_CHAT = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS}`);
+const CSP_APP_CHAT = `${CSP_CHAT}; frame-ancestors 'none'`;
+const CSP_CHAVES = CSP_SERVICOS.replace(HOSTS_SERVICOS, `${HOSTS_SERVICOS} ${HOSTS_IAS}`);
+const CSP_APP_CHAVES = `${CSP_CHAVES}; frame-ancestors 'none'`;
+const PAGINAS_CHAT = Object.freeze(['/', '/chat', '/voz']);
+/** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES
+  : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
 const PERMISSOES_VTUBER = 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()';
@@ -68,9 +79,11 @@ const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'm
   'web-nucleo.js', 'aovivo-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'modos-nucleo.js', 'web-servicos.js', 'web-api.js', 'web-trava.js']);
 // o código do celular que só uma página usa (v0.101.0: com o carregador comum, modulos-web.js, antes do pacote)
 const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0.105.0: o Google, o tempo, as automações e os plugins
+const IAS_WEB = Object.freeze(['modulos-web.js', 'ias-web.js']); // v0.105.0: as outras IAs no chat e no modo voz
 const DO_MOTOR_POR_PAGINA = Object.freeze({
   'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
-  'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': SERVICOS_WEB,
+  'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
+  'index.html': IAS_WEB, 'chat.html': IAS_WEB, 'voz.html': IAS_WEB,
 });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 const OUTROS = Object.freeze(['previa.html', 'previa.js']);
@@ -96,6 +109,7 @@ const MODULOS_DOS_SERVICOS = Object.freeze({
   'automacoes/motor.js': path.join(RAIZ, 'automacoes', 'motor.js'), 'plugins.js': path.join(RAIZ, 'plugins.js'),
   'tools/automacaoTools.js': path.join(RAIZ, 'tools', 'automacaoTools.js'),
 });
+const MODULOS_DAS_IAS = Object.freeze({ 'ias.js': path.join(RAIZ, 'ias.js') }); // v0.105.0
 const ICONES = Object.freeze({
   'icone-192.png': [192, false, 'esfera'], 'icone-512.png': [512, false, 'esfera'], 'icone-mascara-512.png': [512, true, 'esfera'],
   'icone-estudo-192.png': [192, false, 'estudo'], 'icone-musica-192.png': [192, false, 'musica'],
@@ -145,7 +159,7 @@ function trocarUmaVez(texto, trecho, novo, onde) {
  */
 function paginaWeb(nome, html) {
   const motor = [...MOTOR, ...(DO_MOTOR_POR_PAGINA[nome] || [])];
-  const csp = nome === 'vtuber.html' ? CSP_VTUBER : nome === 'aovivo.html' ? CSP_AOVIVO : PAGINAS_SERVICOS.includes(enderecoDe(nome)) ? CSP_SERVICOS : CSP_PAGINA;
+  const csp = cspDoEndereco(enderecoDe(nome));
   let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
   h = trocarUmaVez(h, '</head>', '<link rel="stylesheet" href="/web-paginas.css">\n</head>', nome);
   const comum = tagDoScript('comum.js');
@@ -186,6 +200,8 @@ const pacoteDoTreino = () => pacote('treino-web.js', MODULOS_DO_TREINO);
 const pacoteDaBiblia = () => pacote('biblia-web.js', MODULOS_DA_BIBLIA);
 /** v0.105.0: o Meu dia, o tempo, as automações e os plugins do celular para o navegador (src/web/publico/servicos-web.js). */
 const pacoteDosServicos = () => pacote('servicos-web.js', MODULOS_DOS_SERVICOS);
+/** v0.105.0: as outras IAs do celular para o navegador (src/web/publico/ias-web.js). */
+const pacoteDasIas = () => pacote('ias-web.js', MODULOS_DAS_IAS);
 
 /** Os endereços do site (sem ".html"; o index é "/"), na ordem dos arquivos. */
 const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.html$/, '')}`);
@@ -210,6 +226,7 @@ function arquivosDaWeb() {
     'treino-web.js': pacoteDoTreino,
     'biblia-web.js': pacoteDaBiblia,
     'servicos-web.js': pacoteDosServicos,
+    'ias-web.js': pacoteDasIas,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
   for (const [nome, [n, mascaravel, tipo]] of Object.entries(ICONES)) gerados[nome] = () => iconeDe(tipo, n, { mascaravel });
@@ -232,19 +249,18 @@ function arquivosDaWeb() {
 // GitHub Pages não lê nada disso (por isso a página também se recusa a rodar dentro de outro site, por conta própria) e
 // precisa do .nojekyll para servir tudo como está. Cada endereço recebe uma CSP só: a das páginas ou a da prévia.
 const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter((n) => n !== 'index.html').map(enderecoDe), '/web'];
-const CABECALHOS_DA_PAGINA = (endereco = '') => (endereco === '/vtuber'
-  ? [['Content-Security-Policy', CSP_APP_VTUBER], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES_VTUBER]]
-  : endereco === '/aovivo'
-    ? [['Content-Security-Policy', CSP_APP_AOVIVO], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES_AOVIVO]]
-    : PAGINAS_SERVICOS.includes(endereco)
-      ? [['Content-Security-Policy', CSP_APP_SERVICOS], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES]]
-      : [['Content-Security-Policy', CSP_APP], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', PERMISSOES]]);
+const CABECALHOS_DA_PAGINA = (endereco = '') => {
+  const e = endereco; // '' = uma página qualquer (a CSP de sempre)
+  const csp = cspDoEndereco(e);
+  const permissoes = e === '/vtuber' ? PERMISSOES_VTUBER : e === '/aovivo' ? PERMISSOES_AOVIVO : PERMISSOES;
+  return [['Content-Security-Policy', `${csp}; frame-ancestors 'none'`], ['X-Frame-Options', 'DENY'], ['Cross-Origin-Opener-Policy', 'same-origin'], ['Permissions-Policy', permissoes]];
+};
 const CABECALHOS = () => {
   const bloco = (rota, pares) => [rota, ...pares.map(([k, v]) => `  ${k}: ${v}`), ''];
   const paginas = ENDERECOS_DAS_PAGINAS().flatMap((e) => (e === '/' ? ['/', '/index.html'] : [e, `${e}.html`]));
   return [
     ...bloco('/*', [['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer']]),
-    ...paginas.flatMap((rota) => bloco(rota, CABECALHOS_DA_PAGINA(rota.replace(/\.html$/, '')))),
+    ...paginas.flatMap((rota) => bloco(rota, CABECALHOS_DA_PAGINA(rota === '/index.html' ? '/' : rota.replace(/\.html$/, '')))),
     ...['/previa', '/previa.html'].flatMap((rota) => bloco(rota, [['Content-Security-Policy', CSP_PREVIA]])),
     // a prévia roda numa origem opaca (sandbox sem allow-same-origin): o script dela é "de outra origem" para o navegador
     ...bloco('/previa.js', [['Cross-Origin-Resource-Policy', 'cross-origin']]),
@@ -253,7 +269,9 @@ const CABECALHOS = () => {
 /** O vercel.json do repositório (conferido em teste): o site estático em dist, os endereços sem ".html" e os cabeçalhos. */
 function configDaVercel() {
   const cab = (pares) => pares.map(([key, value]) => ({ key, value }));
-  const nomes = ENDERECOS_DAS_PAGINAS().filter((e) => e !== '/' && e !== '/vtuber' && e !== '/aovivo' && !PAGINAS_SERVICOS.includes(e)).map((e) => e.slice(1));
+  // as páginas com a CSP de sempre num bloco só; as que têm uma CSP própria, cada uma no seu
+  const nomes = ENDERECOS_DAS_PAGINAS().filter((e) => e !== '/' && cspDoEndereco(e) === CSP_PAGINA).map((e) => e.slice(1));
+  const proprias = ENDERECOS_DAS_PAGINAS().filter((e) => e !== '/' && cspDoEndereco(e) !== CSP_PAGINA);
   return {
     $schema: 'https://openapi.vercel.sh/vercel.json',
     framework: null,
@@ -262,11 +280,9 @@ function configDaVercel() {
     cleanUrls: true,
     headers: [
       { source: '/(.*)', headers: cab([['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'no-referrer'], ['Strict-Transport-Security', 'max-age=31536000; includeSubDomains']]) },
-      { source: '/', headers: cab(CABECALHOS_DA_PAGINA()) },
+      { source: '/', headers: cab(CABECALHOS_DA_PAGINA('/')) },
       { source: `/:pagina(${nomes.join('|')})`, headers: cab(CABECALHOS_DA_PAGINA()) },
-      { source: '/vtuber', headers: cab(CABECALHOS_DA_PAGINA('/vtuber')) },
-      { source: '/aovivo', headers: cab(CABECALHOS_DA_PAGINA('/aovivo')) },
-      ...PAGINAS_SERVICOS.map((e) => ({ source: e, headers: cab(CABECALHOS_DA_PAGINA(e)) })),
+      ...proprias.map((e) => ({ source: e, headers: cab(CABECALHOS_DA_PAGINA(e)) })),
       { source: '/previa', headers: cab([['Content-Security-Policy', CSP_PREVIA]]) },
       { source: '/previa.js', headers: cab([['Cross-Origin-Resource-Policy', 'cross-origin']]) },
     ],
@@ -457,6 +473,7 @@ async function executar(args, deps = {}) {
 
 module.exports = {
   CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER, CSP_AOVIVO, CSP_APP_AOVIVO, PERMISSOES_AOVIVO, CSP_SERVICOS, CSP_APP_SERVICOS, PAGINAS_SERVICOS, MODULOS_DOS_SERVICOS, pacoteDosServicos,
+  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, HOSTS_IAS, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
   DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES,
