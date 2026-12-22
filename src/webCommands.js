@@ -51,8 +51,12 @@ const CSP_APP_CHAT = `${CSP_CHAT}; frame-ancestors 'none'`;
 const CSP_CHAVES = CSP_SERVICOS.replace(HOSTS_SERVICOS, `${HOSTS_SERVICOS} ${HOSTS_IAS}`);
 const CSP_APP_CHAVES = `${CSP_CHAVES}; frame-ancestors 'none'`;
 const PAGINAS_CHAT = Object.freeze(['/', '/chat', '/voz']);
+// v0.105.0: a página Aparelho fala com a ponte do gemini-code no próprio aparelho da pessoa (src/ponte.js), só no 127.0.0.1;
+// nenhuma outra página fala com o aparelho
+const CSP_APARELHO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', 'connect-src https://generativelanguage.googleapis.com http://127.0.0.1:*');
+const CSP_APP_APARELHO = `${CSP_APARELHO}; frame-ancestors 'none'`;
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
-const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
@@ -72,6 +76,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   // v0.105.0: o Meu dia (o Google e o tempo), as automações, os plugins e as chaves, rodando no navegador (web-servicos.js)
   'dia.html': 'dia.html', 'automacoes.html': 'automacoes.html', 'plugins.html': 'plugins.html', 'chaves.html': 'chaves.html',
   'editor.html': 'editor.html', // v0.105.0: o editor de vídeo e áudio (cortar, o som, legendas; o arquivo fica no aparelho)
+  'aparelho.html': 'aparelho.html', // v0.105.0: a ponte segura com o gemini-code do aparelho (cada ação aprovada lá)
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
@@ -298,9 +303,11 @@ estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho e a
 criador de sites, a chave e os ajustes. Também rodam aqui (v0.105.0) a voz ao vivo, o "Meu dia" (o seu Google, só
 leitura, com um ID do cliente do tipo Aplicativo da Web que você cria e cola em Chaves), as automações (as agendadas
 rodam com a página Automações aberta), os plugins (cada um abre na página dele), as outras IAs no chat (Claude, GPT
-e mais, com as suas chaves) e o editor de vídeo e áudio (cortar, o som e as legendas, que a IA escreve pelo som). O que precisa do celular (os
-arquivos, os comandos, os aliados, mandar vídeo e áudio) fica só no gemini-code do Termux.
-Aqui a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
+e mais, com as suas chaves) e o editor de vídeo e áudio (cortar, o som e as legendas, que a IA escreve pelo som). Os
+comandos, os arquivos, o adb, o pendrive e o telefone chegam pela página Aparelho, com o gemini-code instalado no seu
+computador ou celular ("gemini-code ponte --origem ESTE-SITE"): cada pedido só roda depois do seu "s" no terminal de
+lá. Os aliados e mandar vídeo e áudio ficam só no gemini-code do Termux.
+Sozinha, a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
 com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design, o capítulo aberto da Bíblia, que
 ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as fotos que você manda pelo clipe (o
 navegador desenha a foto de novo antes de ela sair do aparelho: o lugar onde foi tirada e o resto do EXIF ficam para
@@ -475,7 +482,7 @@ async function executar(args, deps = {}) {
 
 module.exports = {
   CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER, CSP_AOVIVO, CSP_APP_AOVIVO, PERMISSOES_AOVIVO, CSP_SERVICOS, CSP_APP_SERVICOS, PAGINAS_SERVICOS, MODULOS_DOS_SERVICOS, pacoteDosServicos,
-  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, HOSTS_IAS, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, cspDoEndereco,
+  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, HOSTS_IAS, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
   DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES,

@@ -207,7 +207,10 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.equal(await js(nav, 'document.title'), 'Gemini Code — chat');
   // o que é só do celular não aparece; o que é só da web, sim
   const some = (id) => `getComputedStyle(document.getElementById(${JSON.stringify(id)})).display === 'none' || document.getElementById(${JSON.stringify(id)}).hidden`;
-  for (const id of ['btn-dia', 'btn-chaves', 'btn-automacoes', 'link-plugins']) assert.ok(await js(nav, some(id)), `${id} é só do celular`);
+  assert.ok(await js(nav, "[...document.querySelectorAll('[data-so-celular]')].every((el) => !el.offsetParent)"), 'o que é só do celular não aparece');
+  // v0.105.0: o Meu dia, as chaves, as automações, os plugins, o editor e o aparelho rodam na versão web
+  for (const id of ['btn-dia', 'btn-chaves', 'btn-automacoes', 'link-plugins', 'btn-editor', 'btn-aparelho']) assert.ok(!(await js(nav, some(id))), `${id} aparece na versão web`);
+  assert.deepEqual(await js(nav, "['btn-dia', 'btn-chaves', 'btn-automacoes', 'link-plugins', 'btn-editor', 'btn-aparelho'].map((id) => document.getElementById(id).getAttribute('href'))"), ['/dia', '/chaves', '/automacoes', '/plugins', '/editor', '/aparelho']);
   // v0.99.0: o modo voz (o /voz da versão web) e o modo até terminar também rodam aqui;
   // v0.101.0: a Bíblia (o arquivo que a pessoa escolhe) e o clipe das fotos também (v0.102.0: e dos áudios e vídeos)
   for (const id of ['btn-criar-site', 'btn-chave-web', 'btn-ajustes-web', 'btn-modo-voz', 'btn-ate', 'btn-biblia', 'btn-anexar']) assert.ok(!(await js(nav, some(id))), `${id} aparece na versão web`);
@@ -2484,6 +2487,8 @@ test('Gemini Code Web no navegador (v0.105.0): Chaves guarda só o ID do cliente
   assert.ok(link.searchParams.get('scope').split(' ').every((s) => s.endsWith('.readonly')));
   // a volta do Google (o que o Google faria): o acesso sai da barra e o dia aparece
   const escopo = encodeURIComponent('https://www.googleapis.com/auth/tasks.readonly');
+  // a volta do Google é uma página nova (vem do accounts.google.com), não só o "#" mudando na mesma página
+  await ir(nav, `${base}/web`);
   await ir(nav, `${base}/dia#access_token=ya29.acesso-de-teste-123456&token_type=Bearer&expires_in=3599&scope=${escopo}&state=${link.searchParams.get('state')}`);
   assert.equal(await js(nav, 'location.hash'), '', 'o acesso saiu da barra de endereço');
   await esperar(nav, '!document.getElementById("conteudo").hidden');
@@ -2491,6 +2496,7 @@ test('Gemini Code Web no navegador (v0.105.0): Chaves guarda só o ID do cliente
   const g = await js(nav, 'window.__google');
   assert.ok(g.length && g.every((p) => p.auth === 'Bearer ya29.acesso-de-teste-123456' && !p.url.includes('ya29')), 'o acesso no cabeçalho, nunca na URL');
   // a mesma volta de novo não vale (o state é de uso único)
+  await ir(nav, `${base}/web`);
   await ir(nav, `${base}/dia#access_token=ya29.outro-acesso-999999&token_type=Bearer&state=${link.searchParams.get('state')}`);
   await esperar(nav, '!document.getElementById("conteudo").hidden');
   // Plugins: cada um com a página dele, ou "só no aparelho"
@@ -2550,6 +2556,20 @@ test('Gemini Code Web no navegador (v0.105.0): outra IA no chat — a chave do G
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+/** Toca em "Baixar" no editor e espera o arquivo chegar na pasta dos downloads. */
+async function baixarDoEditor(nav, pasta, nome) {
+  assert.equal(await js(nav, 'document.getElementById("baixar").download'), nome);
+  const alvo = path.join(pasta, nome);
+  fs.rmSync(alvo, { force: true });
+  await clicar(nav, 'baixar');
+  const fim = Date.now() + 20000;
+  while (Date.now() < fim) {
+    if (fs.existsSync(alvo) && !fs.readdirSync(pasta).some((n) => n.endsWith('.crdownload'))) return fs.readFileSync(alvo);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`o download de ${nome} não chegou (na pasta: ${fs.readdirSync(pasta).join(', ')})`);
+}
+
 test('Gemini Code Web no navegador (v0.105.0): o editor de vídeo e áudio — o som do trecho em WAV (cortado de verdade), as legendas pela IA (só o som do trecho vai), o .srt e o vídeo gravado com a legenda na imagem', { skip: pular || semFfmpeg, timeout: 240000 }, async (t) => {
   const E = require('../src/site/publico/editor-nucleo');
   const dir = fs.mkdtempSync(path.join(HOME, 'editor-'));
@@ -2558,11 +2578,13 @@ test('Gemini Code Web no navegador (v0.105.0): o editor de vídeo e áudio — o
   fs.writeFileSync(somArq, E.wav([tom], 48000));
   const videoArq = path.join(dir, 'clipe.webm');
   ffmpeg('-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=15', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '3', '-c:v', 'libvpx', '-b:v', '300k', '-c:a', 'libopus', videoArq);
+  const baixados = fs.mkdtempSync(path.join(HOME, 'baixados-'));
   const base = await servir(t);
   const nav = await abrir(`${base}/web#chave`);
   t.after(() => nav.fechar());
   await esperar(nav, 'document.readyState === "complete"');
   await guardarChave(nav, base);
+  await nav.enviar('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: baixados }, { sessao: null });
   await ir(nav, `${base}/editor`);
   assert.equal(await js(nav, 'document.title'), 'Gemini Code — Editor de vídeo e áudio');
   // o áudio: o trecho de 1 s a 2,5 s sai na hora, em WAV
@@ -2572,9 +2594,10 @@ test('Gemini Code Web no navegador (v0.105.0): o editor de vídeo e áudio — o
   await js(nav, "document.getElementById('inicio').value = '0:01,0'; document.getElementById('fim').value = '0:02,5'");
   await clicar(nav, 'btn-cortar-audio');
   await esperar(nav, '/Pronto: 0:01,5 de som/.test(document.getElementById("status").textContent)');
-  const wav = await js(nav, 'fetch(document.getElementById("baixar").href).then((r) => r.arrayBuffer()).then((b) => ({ n: b.byteLength, nome: document.getElementById("baixar").download }))');
-  assert.equal(wav.nome, 'tom-trecho.wav');
-  assert.equal(wav.n, 44 + 48000 * 1.5 * 2, '1,5 s, 48 kHz, o canal do arquivo (mono)');
+  // baixado de verdade, pelo botão "Baixar" (a CSP da página não deixa ler o blob com fetch, e é assim que deve ser)
+  const wav = await baixarDoEditor(nav, baixados, 'tom-trecho.wav');
+  assert.equal(wav.length, 44 + 48000 * 1.5 * 2, '1,5 s, 48 kHz, o canal do arquivo (mono)');
+  assert.equal(wav.toString('latin1', 0, 4) + wav.toString('latin1', 8, 12), 'RIFFWAVE');
   // legendar com IA: só o som do trecho (WAV de 16 kHz mono), a resposta vira o SRT
   await js(nav, `window.__melhoras.push({ texto: ${JSON.stringify(JSON.stringify({ legendas: [{ inicio: 0.1, fim: 1.2, texto: 'Um tom de teste' }] }))} })`);
   const antes = (await js(nav, 'window.__pedidos.length'));
@@ -2594,9 +2617,8 @@ test('Gemini Code Web no navegador (v0.105.0): o editor de vídeo e áudio — o
   const ponto = await js(nav, '(() => { const b = document.getElementById("btn-cortar-video"); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()');
   for (const type of ['mousePressed', 'mouseReleased']) await nav.enviar('Input.dispatchMouseEvent', { type, x: ponto.x, y: ponto.y, button: 'left', clickCount: 1 });
   await esperar(nav, '/Pronto: 0:01,5 de vídeo com a legenda na imagem/.test(document.getElementById("status").textContent)', 60000);
-  const webm = await js(nav, 'fetch(document.getElementById("baixar").href).then((r) => r.arrayBuffer()).then((b) => ({ n: b.byteLength, cabeca: Array.from(new Uint8Array(b.slice(0, 4))), nome: document.getElementById("baixar").download }))');
-  assert.equal(webm.nome, 'clipe-trecho-legendado.webm');
-  assert.deepEqual(webm.cabeca, [0x1a, 0x45, 0xdf, 0xa3], 'um WebM (EBML)');
-  assert.ok(webm.n > 1000);
+  const webm = await baixarDoEditor(nav, baixados, 'clipe-trecho-legendado.webm');
+  assert.deepEqual([...webm.subarray(0, 4)], [0x1a, 0x45, 0xdf, 0xa3], 'um WebM (EBML)');
+  assert.ok(webm.length > 1000);
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });

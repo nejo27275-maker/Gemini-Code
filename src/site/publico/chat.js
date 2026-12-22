@@ -1823,9 +1823,10 @@
     elContador.textContent = n >= MAX_MENSAGEM * 0.8 ? `${milhar(n)} de ${milhar(MAX_MENSAGEM)} letras${passou ? ': grande demais, mande em partes' : ''}` : '';
     elContador.classList.toggle('passou', passou);
     elDesfazer.hidden = antesDaCorrecao === null;
-    // a barra fica sempre no lugar (o botão só liga com texto): a página não muda de forma enquanto a pessoa digita, e
-    // a lista de elementos que o navegador do agente numera continua a mesma
-    elCorrigir.disabled = corrigindo || !elTexto.value.trim();
+    // a barra e o botão ficam sempre no lugar e sempre ligados (vazio, o toque explica): a página não muda de forma
+    // enquanto a pessoa digita, e a lista de elementos que o navegador do agente numera continua a mesma (um botão
+    // desligado some dessa lista e mudava a ordem dos outros)
+    elCorrigir.setAttribute('aria-busy', corrigindo ? 'true' : 'false');
     elBarraEscrita.hidden = false;
   }
   let relogioRascunho = null;
@@ -1842,7 +1843,8 @@
   });
   elCorrigir.addEventListener('click', async () => {
     const texto = elTexto.value;
-    if (!texto.trim() || corrigindo) return;
+    if (corrigindo) return;
+    if (!texto.trim()) { anunciar('Escreva na caixa e toque de novo: eu corrijo a ortografia, os acentos e a pontuação.'); elTexto.focus(); return; }
     if (texto.trim().length > MAX_CORRIGIR) { anunciar(`Eu corrijo até ${milhar(MAX_CORRIGIR)} letras de uma vez: corrija em partes.`); return; }
     corrigindo = true;
     elCorrigir.textContent = 'Corrigindo…';

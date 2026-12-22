@@ -452,3 +452,44 @@ test('o editor de vídeo e áudio: "Legendar com IA" manda só o som do trecho (
   }
   assert.equal(pedidos.length, 1);
 });
+
+test('Aparelho: pareia com a ponte de verdade (src/ponte.js); o código fica no cofre e não volta; cada ação espera o "sim" de lá', async (t) => {
+  const { criarPonte } = require('../src/ponte');
+  let sim = true;
+  const rodadas = [];
+  const ponte = criarPonte({ origem: 'https://gemini.example', perguntar: async () => sim, executar: async (n, a) => { rodadas.push([n, a]); return `ok ${n}`; }, mascarar: (x) => x });
+  const { porta, codigo } = await ponte.iniciar(0);
+  t.after(() => ponte.fechar());
+  // o navegador manda a origem do site sozinho; aqui, o fetch do Node com a mesma origem
+  const fetchFn = (u, o) => { assert.match(String(u), /^http:\/\/127\.0\.0\.1:\d+\/ponte\//); return fetch(u, { ...o, headers: { ...o.headers, origin: 'https://gemini.example' } }); };
+  const { pedir, dados } = ambiente({ caminho: '/aparelho', fetchFn });
+  assert.deepEqual((await pedir('/api/aparelho/estado')).corpo.pareado, false);
+  assert.match((await pedir('/api/aparelho/estado')).corpo.ligar, /^gemini-code ponte --origem https:\/\/gemini\.example$/);
+  assert.equal((await pedir('/api/aparelho/acao', { acao: 'listar', args: {} })).status, 409, 'sem parear: nada');
+  assert.equal((await pedir('/api/aparelho/parear', { porta: 0, codigo })).status, 400);
+  assert.equal((await pedir('/api/aparelho/parear', { porta, codigo: 'curto' })).status, 400);
+  assert.equal((await pedir('/api/aparelho/parear', { porta, codigo: 'z'.repeat(43) })).status, 401, 'código errado não pareia');
+  assert.equal(dados.has('aparelho'), false);
+  const p = await pedir('/api/aparelho/parear', { porta, codigo: ` ${codigo} ` });
+  assert.equal(p.status, 200);
+  assert.equal(JSON.stringify(p.corpo).includes(codigo), false, 'o código não volta para a página');
+  assert.deepEqual(dados.get('aparelho').porta, porta);
+  const e = await pedir('/api/aparelho/estado');
+  assert.equal(e.corpo.ligado, true);
+  assert.equal(JSON.stringify(e.corpo).includes(codigo), false);
+  const r = await pedir('/api/aparelho/acao', { acao: 'ler', args: { path: 'notas.txt' } });
+  assert.deepEqual([r.status, r.corpo.resultado], [200, 'ok read_file']);
+  sim = false;
+  const n = await pedir('/api/aparelho/acao', { acao: 'shell', args: { command: 'ls' } });
+  assert.deepEqual([n.status, n.corpo.recusado], [403, true]);
+  assert.deepEqual(rodadas, [['read_file', { path: 'notas.txt' }]], 'recusado no aparelho: nada rodou');
+  assert.equal((await pedir('/api/aparelho/acao', { acao: 'apagar_tudo', args: {} })).status, 400);
+  assert.equal((await pedir('/api/aparelho/acao', { acao: 'escrever', args: { path: 'a', content: 'x'.repeat(120 * 1024) } })).status, 413);
+  // a ponte desligada: diz como ligar
+  await ponte.fechar();
+  const d = await pedir('/api/aparelho/acao', { acao: 'listar', args: {} });
+  assert.equal(d.status, 502);
+  assert.match(d.corpo.erro, /gemini-code ponte --origem https:\/\/gemini\.example/);
+  assert.equal((await pedir('/api/aparelho/esquecer')).corpo.pareado, false);
+  assert.equal(dados.has('aparelho'), false);
+});

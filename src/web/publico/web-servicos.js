@@ -1004,6 +1004,79 @@
   }
 
   // ---------------------------------------------------------------------------
+  // O aparelho (v0.105.0): a ponte segura com o gemini-code instalado no computador ou no celular (src/ponte.js, comando
+  // "gemini-code ponte --origem ESTE-SITE"). A porta e o código de pareamento ficam no cofre (cifrados), nunca voltam para
+  // a página, e cada ação só roda depois do "sim" no terminal do aparelho.
+  // ---------------------------------------------------------------------------
+  const ACOES_DO_APARELHO = Object.freeze(['shell', 'ler', 'escrever', 'listar', 'adb', 'usb', 'telefone']);
+  const MAX_PEDIDO_APARELHO = 100 * 1024;
+  const PRAZO_ACAO_MS = 5 * 60 * 1000; // a pergunta no terminal pode levar 90 s, e a ação também leva o tempo dela
+  const LIGAR_A_PONTE = () => `gemini-code ponte --origem ${location.origin}`;
+  let noAparelho = false;
+  async function falarComAPonte(par, caminho, corpo, prazoMs) {
+    const ctrl = new AbortController();
+    const relogio = setTimeout(() => ctrl.abort(), prazoMs);
+    try {
+      const r = await fetch(`http://127.0.0.1:${par.porta}/ponte/${caminho}`, {
+        method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctrl.signal,
+        headers: { authorization: `Bearer ${par.codigo}`, 'content-type': 'application/json' }, body: JSON.stringify(corpo || {}),
+      });
+      let j = null;
+      try { j = await r.json(); } catch { j = null; }
+      return { status: r.status, corpo: objeto(j) ? j : {} };
+    } catch (e) {
+      return { status: 0, abortado: Boolean(e && e.name === 'AbortError') };
+    } finally { clearTimeout(relogio); }
+  }
+  function erroDaPonte(r) {
+    if (r.status === 0) return json(502, { erro: r.abortado ? 'o aparelho não respondeu a tempo' : `a ponte não está ligada no aparelho (rode lá: ${LIGAR_A_PONTE()})`, desligada: !r.abortado });
+    if (r.status === 401) return json(401, { erro: 'o código de pareamento não vale mais: ligue a ponte de novo no aparelho e pareie outra vez' });
+    if (r.status === 403 && r.corpo.recusado) return json(403, { erro: 'você recusou no aparelho (ou ninguém respondeu em 90 segundos): nada rodou', recusado: true });
+    if (r.status === 403) return json(403, { erro: `a ponte do aparelho foi ligada para outro site (rode lá: ${LIGAR_A_PONTE()})` });
+    if (r.status === 409) return json(409, { erro: 'o aparelho ainda está respondendo o pedido anterior' });
+    if (r.status === 429) return json(429, { erro: limpo(typeof r.corpo.erro === 'string' ? r.corpo.erro : 'pedidos demais: espere um minuto') });
+    return json(502, { erro: limpo(typeof r.corpo.erro === 'string' ? r.corpo.erro : `a ponte respondeu ${r.status}`) });
+  }
+  async function lerPar() {
+    const p = await B.dados.ler('aparelho');
+    return objeto(p) && Number.isInteger(p.porta) && typeof p.codigo === 'string' ? p : null;
+  }
+  async function rotaAparelho(rota, corpo) {
+    if (rota === 'estado') {
+      const par = await lerPar();
+      if (!par) return json(200, { pareado: false, acoes: ACOES_DO_APARELHO, ligar: LIGAR_A_PONTE() });
+      const r = await falarComAPonte(par, 'estado', {}, 4000);
+      return json(200, { pareado: true, porta: par.porta, ligado: r.status === 200, acoes: ACOES_DO_APARELHO, ligar: LIGAR_A_PONTE(), ...(r.status && r.status !== 200 ? { erro: (await erroDaPonte(r).json()).erro } : {}) });
+    }
+    if (rota === 'parear') {
+      const porta = Number(corpo.porta);
+      const codigo = typeof corpo.codigo === 'string' ? corpo.codigo.trim() : '';
+      if (!Number.isInteger(porta) || porta < 1 || porta > 65535) return json(400, { erro: 'a porta é o número que o aparelho mostrou (de 1 a 65535)' });
+      if (!/^[A-Za-z0-9_-]{20,128}$/.test(codigo)) return json(400, { erro: 'o código é a linha comprida que o aparelho mostrou (cole inteira)' });
+      const r = await falarComAPonte({ porta, codigo }, 'estado', {}, 6000);
+      if (r.status !== 200) return erroDaPonte(r);
+      await B.dados.guardar('aparelho', { porta, codigo, em: Date.now() });
+      return json(200, { pareado: true, porta, ligado: true, acoes: ACOES_DO_APARELHO });
+    }
+    if (rota === 'esquecer') { await B.dados.apagar('aparelho'); return json(200, { pareado: false }); }
+    if (rota === 'acao') {
+      if (!ACOES_DO_APARELHO.includes(corpo.acao)) return json(400, { erro: 'essa ação não existe na ponte' });
+      const args = objeto(corpo.args) ? corpo.args : {};
+      if (JSON.stringify(args).length > MAX_PEDIDO_APARELHO) return json(413, { erro: 'o pedido ficou grande demais (até 100 KB)' });
+      const par = await lerPar();
+      if (!par) return json(409, { erro: 'pareie o aparelho primeiro' });
+      if (noAparelho) return json(409, { erro: 'o aparelho ainda está respondendo o pedido anterior' });
+      noAparelho = true;
+      try {
+        const r = await falarComAPonte(par, 'acao', { acao: corpo.acao, args }, PRAZO_ACAO_MS);
+        if (r.status !== 200) return erroDaPonte(r);
+        return json(200, { resultado: typeof r.corpo.resultado === 'string' ? r.corpo.resultado : '', ...(r.corpo.cortado ? { cortado: true } : {}) });
+      } finally { noAparelho = false; }
+    }
+    return json(404, { erro: 'rota do aparelho desconhecida' });
+  }
+
+  // ---------------------------------------------------------------------------
   // O editor de vídeo e áudio: "Legendar com IA" (o som do trecho, em WAV de 16 kHz mono, vai para o Gemini; o arquivo
   // inteiro fica no aparelho). A resposta é conferida pelo editor-nucleo.js (tempos dentro do som, texto limpo).
   // ---------------------------------------------------------------------------
@@ -1041,6 +1114,7 @@
       if (rota.startsWith('/api/google/')) return await rotaGoogle(rota.slice('/api/google/'.length), c);
       if (rota === '/api/tempo') return await rotaTempo(c);
       if (rota === '/api/editor/legendar') return await rotaLegendar(c, signal);
+      if (rota.startsWith('/api/aparelho/')) return await rotaAparelho(rota.slice('/api/aparelho/'.length), c);
       if (rota === '/api/automacoes/servico') return await rotaServico(c);
       if (rota.startsWith('/api/chaves/')) return await rotaChaves(rota.slice('/api/chaves/'.length), c);
       if (rota.startsWith('/api/plugins/')) return rotaPlugins(rota.slice('/api/plugins/'.length));
@@ -1056,7 +1130,7 @@
 
   window.GeminiWebServicos = Object.freeze({
     pedir, conferirAgenda, comRotinas, lojaDeRotinas, notificar, pedirNotificacoes, executores, outraIa, gerarComOutraIa, mensagensDe,
-    VERSAO_ANTHROPIC,
+    VERSAO_ANTHROPIC, ACOES_DO_APARELHO,
     ESCOPOS, PADRAO, CLIENTE_OK, ATRASO_MAX_MS,
   });
 })();

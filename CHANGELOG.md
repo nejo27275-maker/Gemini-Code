@@ -12,6 +12,14 @@
   do shell nunca viram conta. A regra da escrita (português correto, a resposta direta primeiro e depois o porquê, os
   números, um exemplo e o próximo passo, Markdown simples, contas em LaTeX, dinheiro como texto, sem HTML) vai para a IA no celular, no terminal e na versão web.
 
+- **Aparelho: o site ligado ao gemini-code do seu computador ou celular (versão web, `/aparelho`, "Aparelho" no menu do
+  chat):** rode `gemini-code ponte --origem https://SEU-SITE` no aparelho, cole a porta e o código na página e peça:
+  rodar um comando, ler, gravar ou listar arquivos, adb, pendrive, telefone e SMS. **Cada pedido aparece no terminal do
+  aparelho e só roda com o seu "s" lá** (sem resposta em 90 segundos é "não"). A ponte (`src/ponte.js`) só escuta no
+  127.0.0.1, confere o Host e a origem exata do site, exige o código de pareamento (5 erros trancam por 10 minutos),
+  faz uma ação por vez e no máximo 20 por minuto, passa a saída pela máscara dos segredos e corta em 64 KB. O código fica
+  cifrado no cofre do navegador e nunca volta para a página; só a página Aparelho pode falar com o 127.0.0.1 (CSP).
+
 - **Editor de vídeo e áudio (versão web, `/editor`, "Editar vídeo" no menu do chat):** escolha um vídeo ou um áudio (o
   arquivo fica no aparelho), marque o trecho (os botões "Marcar o início aqui" e "o fim aqui" pegam o ponto do player),
   e salve: o som sai na hora em WAV (com entrada e saída suaves e "mais alto sem estourar", se quiser) e o vídeo é

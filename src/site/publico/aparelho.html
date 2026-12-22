@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Aparelho</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/editor.css">
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Aparelho</h1>
+  </header>
+
+  <main class="principal">
+    <p class="explica" data-so-celular>Esta página é da versão web: no celular, o gemini-code já roda os comandos, os arquivos, o adb, o pendrive e o telefone pelo chat.</p>
+    <p class="explica">Ligue este site ao gemini-code instalado no seu computador ou celular para rodar comandos, ler e gravar arquivos e usar o adb, o pendrive e o telefone. Cada pedido aparece no terminal do aparelho e só roda depois do seu "s" lá.</p>
+    <p id="status" class="status" role="status" aria-live="polite">Conferindo…</p>
+
+    <section class="cartao" aria-labelledby="t-parear">
+      <h2 id="t-parear">Parear</h2>
+      <p class="explica">1. No aparelho, rode:</p>
+      <p><code id="comando-ponte"></code> <button id="btn-copiar" class="botao" type="button">Copiar</button></p>
+      <p class="explica">2. Cole aqui a porta e o código que ele mostrar. O código fica guardado cifrado neste navegador e muda cada vez que a ponte é ligada.</p>
+      <form id="form-parear">
+        <div class="linha">
+          <label class="campo curto"><span>Porta</span><input id="porta" type="text" inputmode="numeric" value="8765" autocomplete="off" required></label>
+        </div>
+        <label class="campo"><span>Código</span><input id="codigo" type="password" autocomplete="off" spellcheck="false" required></label>
+        <div class="acoes">
+          <button id="btn-parear" class="botao primario" type="submit">Parear</button>
+          <button id="btn-esquecer" class="botao" type="button" hidden>Esquecer o aparelho</button>
+        </div>
+      </form>
+      <p class="explica pequeno">O navegador pode perguntar se este site pode acessar a rede local: é o pedido para falar com o gemini-code no seu aparelho.</p>
+    </section>
+
+    <section id="secao-acao" class="cartao" aria-labelledby="t-acao" hidden>
+      <h2 id="t-acao">Pedir ao aparelho</h2>
+      <form id="form-acao">
+        <label class="campo"><span>O que fazer</span>
+          <select id="acao">
+            <option value="shell">Rodar um comando</option>
+            <option value="ler">Ler um arquivo</option>
+            <option value="escrever">Gravar um arquivo</option>
+            <option value="listar">Listar uma pasta</option>
+            <option value="adb">ADB (celular ligado por cabo ou Wi-Fi)</option>
+            <option value="usb">Pendrive</option>
+            <option value="telefone">Telefone e SMS</option>
+          </select>
+        </label>
+        <label class="campo" id="caixa-comando"><span>Comando</span><input id="comando" type="text" autocomplete="off" spellcheck="false"></label>
+        <label class="campo" id="caixa-caminho" hidden><span>Caminho</span><input id="caminho" type="text" autocomplete="off" spellcheck="false" placeholder="."></label>
+        <label class="campo" id="caixa-conteudo" hidden><span>Conteúdo</span><textarea id="conteudo" rows="6" maxlength="90000" spellcheck="false"></textarea></label>
+        <label class="campo" id="caixa-sub" hidden><span>Ação</span><select id="sub"></select></label>
+        <label class="campo" id="caixa-detalhes" hidden><span>Detalhes (JSON, opcional)</span><textarea id="detalhes" rows="3" maxlength="20000" spellcheck="false"></textarea></label>
+        <div class="acoes">
+          <button id="btn-pedir" class="botao primario" type="submit">Pedir (aprove no aparelho)</button>
+        </div>
+      </form>
+      <pre id="resultado" class="resultado" tabindex="0" hidden></pre>
+    </section>
+  </main>
+</div>
+<script src="/comum.js"></script>
+<script src="/aparelho.js"></script>
+</body>
+</html>

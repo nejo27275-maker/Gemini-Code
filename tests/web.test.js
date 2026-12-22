@@ -1083,7 +1083,9 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.match(leiaMe, /Quem publica este site não vê a\s+chave de ninguém/);
   assert.match(leiaMe, /Criptografado:/);
   assert.match(leiaMe, /raiz do domínio/);
-  assert.match(leiaMe, /Aqui a IA não mexe em arquivos nem no aparelho/);
+  assert.match(leiaMe, /Sozinha, a IA não mexe em arquivos nem no aparelho/);
+  // v0.105.0: o aparelho só pela ponte, e cada pedido com o "s" no terminal de lá
+  assert.match(leiaMe.replace(/\s+/g, ' '), /página Aparelho.*"gemini-code ponte --origem ESTE-SITE"\): cada pedido só roda depois do seu "s" no terminal de lá/);
   // v0.96.0: o chat da versão web cria imagens (pergunta antes, com o modelo, o tamanho e o preço)
   assert.match(leiaMe, /cria imagens com o\s+Nano Banana 3/);
   assert.match(leiaMe, /pergunta com o modelo, o tamanho e o\s+preço/);
@@ -1093,7 +1095,7 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.ok(!/mandar fotos\)[^\n]*\n?[^\n]*Bíblia|a Bíblia, os aliados/.test(leiaMe), 'a Bíblia não está mais na lista do que é só do celular');
   // v0.101.0: as fotos no chat (a IA vê; o EXIF fica para trás) e mudar a foto com IA; só vídeo e áudio ficam no celular
   assert.ok(!/mandar fotos/.test(leiaMe), 'mandar fotos não é mais só do celular');
-  assert.match(leiaMe, /mandar vídeo e áudio\) fica só no gemini-code do Termux/);
+  assert.match(leiaMe, /Os aliados e mandar vídeo e áudio ficam só no gemini-code do Termux/);
   assert.match(leiaMe, /vê as fotos que você manda pelo clipe/);
   assert.match(leiaMe, /EXIF ficam para\s+trás/);
   assert.match(leiaMe, /também a partir da sua foto/);
@@ -1156,7 +1158,7 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'aparelho.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   const servicos = ['modulos-web.js', 'servicos-web.js'];
@@ -1171,7 +1173,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     const html = ARQUIVOS_WEB[nome];
     // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
     // v0.105.0: o Meu dia, as chaves e as automações com a delas (o Google e a previsão do tempo)
-    const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : nome === 'chaves.html' ? wc.CSP_CHAVES
+    const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : nome === 'chaves.html' ? wc.CSP_CHAVES : nome === 'aparelho.html' ? wc.CSP_APARELHO
       : ['dia.html', 'automacoes.html'].includes(nome) ? wc.CSP_SERVICOS : ['index.html', 'chat.html', 'voz.html'].includes(nome) ? wc.CSP_CHAT : wc.CSP_PAGINA;
     const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);

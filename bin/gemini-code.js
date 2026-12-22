@@ -235,6 +235,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code config set-pensamento auto|economico|baixo|alto   Quanto o modelo pensa (economico gasta bem menos crédito)
   gemini-code config set-seguranca padrao|familia|desligada   Os filtros de segurança do Gemini (v0.73.0)
   gemini-code webapp [exportar PASTA]   A versão web para qualquer navegador: conversa (com Ultra) e criar site (v0.73.0)
+  gemini-code ponte --origem https://SEU-SITE [--porta 8765]   Liga o site da versão web a este aparelho: cada pedido (comando, arquivo, adb, pendrive, telefone) só roda com o seu sim aqui (v0.105.0)
   gemini-code config set-palavroes filtrar|mostrar   O que aparece sai sem palavrão (filtrar: o padrão)
   gemini-code config set-modelo-ultra auto|NOME   O modelo do modo Ultra (auto: o "pro" mais novo da sua chave)
 
@@ -1761,6 +1762,45 @@ async function main() {
         console.log(chalk.dim('Para todo mundo usar: gemini-code webapp exportar ./gemini-web e publique a pasta (veja o LEIA-ME).'));
         if (r.servir.abrir) await require('../src/abrir').abrir(url);
       });
+      return;
+    }
+
+    case 'ponte': {
+      // v0.105.0: a ponte segura entre o site da versão web (Vercel) e este aparelho (src/ponte.js). Só no 127.0.0.1, só o
+      // site dito, com o código de pareamento, e NADA roda sem o "sim" aqui no terminal, a cada ação.
+      if (rest[0] === 'ajuda' || rest.includes('--help') || rest.includes('-h')) { console.log(linhasDaAjuda('ponte').join('\n')); return; }
+      const P = require('../src/ponte');
+      const iO = rest.indexOf('--origem');
+      const origem = P.origemValida(iO >= 0 ? rest[iO + 1] : '');
+      if (!origem) {
+        console.error(chalk.red('Erro: diga o endereço do seu site com --origem (só https), por exemplo: gemini-code ponte --origem https://seu-gemini.vercel.app'));
+        process.exitCode = 1; return;
+      }
+      const iP = rest.indexOf('--porta');
+      const porta = iP >= 0 ? Number(rest[iP + 1]) : 8765;
+      if (!Number.isInteger(porta) || porta < 1 || porta > 65535) { console.error(chalk.red('Erro: --porta inválida.')); process.exitCode = 1; return; }
+      const pr = require('../src/ui/prompt');
+      const ponte = P.criarPonte({
+        origem,
+        log: (t) => console.log(chalk.dim(t)),
+        perguntar: async (texto, { prazoMs }) => {
+          let relogio;
+          const tempo = new Promise((ok) => { relogio = setTimeout(() => { pr.cancelarPerguntas(); ok(''); }, prazoMs); });
+          const r = await Promise.race([pr.ask(chalk.yellow(`\n${texto} [s/N] (${Math.round(prazoMs / 1000)} s) `)), tempo]);
+          clearTimeout(relogio);
+          return /^(s|sim|y|yes)$/i.test(String(r || '').trim());
+        },
+      });
+      try {
+        const r = await ponte.iniciar(porta);
+        console.log(chalk.green(`Ponte ligada em http://127.0.0.1:${r.porta} (só neste aparelho), só para ${r.site}.`));
+        console.log(`No site, abra "Aparelho" e cole a porta ${chalk.bold(r.porta)} e este código (vale até fechar a ponte):`);
+        console.log(chalk.bold(r.codigo));
+        console.log(chalk.dim('Cada pedido do site aparece aqui e só roda com o seu "s". Ctrl+C fecha a ponte.'));
+      } catch (e) {
+        console.error(chalk.red(`Erro: ${e.code === 'EADDRINUSE' ? `a porta ${porta} está em uso (use --porta 8766)` : e.message}`));
+        process.exitCode = 1;
+      }
       return;
     }
 
