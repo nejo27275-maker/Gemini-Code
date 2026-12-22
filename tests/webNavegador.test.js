@@ -2600,6 +2600,47 @@ test('Gemini Code Web no navegador (v0.106.0): a IA usa as compras direto no sit
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+/**
+ * v0.106.0: o GLB do navegador é o mesmo do celular: o mesmo documento glTF e os mesmos dados, vista por vista. Os
+ * índices e a estrutura têm de ser iguais; um float pode diferir só no último dígito, porque o Chrome e o Node trazem
+ * versões diferentes do V8, e o Math.sin/cos/pow de uma pode arredondar o último bit de outro jeito (no mesmo motor,
+ * tests/nodeWeb.test.js confere byte a byte).
+ */
+function mesmoGlb(a, b) {
+  const ler = (g) => {
+    assert.equal(g.toString('latin1', 0, 4), 'glTF');
+    assert.equal(g.readUInt32LE(4), 2);
+    assert.equal(g.readUInt32LE(8), g.length, 'o tamanho do cabeçalho');
+    const nJson = g.readUInt32LE(12);
+    const doc = JSON.parse(g.toString('utf8', 20, 20 + nJson));
+    const nBin = g.readUInt32LE(20 + nJson);
+    return { doc, bin: g.subarray(28 + nJson, 28 + nJson + nBin) };
+  };
+  const x = ler(a), y = ler(b);
+  assert.equal(a.length, b.length, 'o mesmo tamanho');
+  const perto = (p, q) => p === q || Math.abs(p - q) <= 1e-6 * Math.max(1, Math.abs(q));
+  const comparar = (p, q, onde) => {
+    if (typeof q === 'number') { assert.ok(typeof p === 'number' && perto(p, q), `${onde}: ${p} e ${q}`); return; }
+    if (q && typeof q === 'object') {
+      assert.deepEqual(Object.keys(p).sort(), Object.keys(q).sort(), onde);
+      for (const k of Object.keys(q)) comparar(p[k], q[k], `${onde}.${k}`);
+      return;
+    }
+    assert.equal(p, q, onde);
+  };
+  comparar(x.doc, y.doc, 'glTF');
+  for (const ac of y.doc.accessors) {
+    const v = y.doc.bufferViews[ac.bufferView];
+    const n = { VEC3: 3, SCALAR: 1 }[ac.type] * ac.count;
+    for (let i = 0; i < n; i++) {
+      const o = v.byteOffset + i * (ac.componentType === 5123 ? 2 : 4);
+      if (ac.componentType === 5126) assert.ok(perto(x.bin.readFloatLE(o), y.bin.readFloatLE(o)), `float ${i} da vista ${ac.bufferView}`);
+      else if (ac.componentType === 5123) assert.equal(x.bin.readUInt16LE(o), y.bin.readUInt16LE(o), `índice ${i}`);
+      else assert.equal(x.bin.readUInt32LE(o), y.bin.readUInt32LE(o), `índice ${i}`);
+    }
+  }
+}
+
 test('Gemini Code Web no navegador (v0.106.0): o modelo 3D direto no chat — montado no navegador, a prévia na conversa e o GLB baixado de verdade (o mesmo do celular), guardado só cifrado', { skip: pular, timeout: 180000 }, async (t) => {
   const baixados = fs.mkdtempSync(path.join(HOME, 'baixados3d-'));
   const base = await servir(t);
@@ -2630,7 +2671,7 @@ test('Gemini Code Web no navegador (v0.106.0): o modelo 3D direto no chat — mo
   while (Date.now() < fim && !(fs.existsSync(alvo) && !fs.readdirSync(baixados).some((n) => n.endsWith('.crdownload')))) await new Promise((r) => setTimeout(r, 100));
   const glb = fs.readFileSync(alvo);
   const esperado = require('../src/model3d').montar({ prompt: 'uma caneca', objects: objetos, format: 'glb', output: '/modelo-3d.glb' }).arquivos[0].bytes;
-  assert.equal(Buffer.compare(glb, esperado), 0, 'o mesmo GLB do celular');
+  mesmoGlb(glb, esperado);
   // guardado só cifrado; depois de recarregar o cartão volta com o botão
   const indice = await lerLoja(nav, 'dados', 'imagens');
   assert.ok(indice && !indice.claro.includes('modelo-3d'), 'o índice só cifrado');
