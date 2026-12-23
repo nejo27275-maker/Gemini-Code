@@ -129,24 +129,15 @@ const INSTRUCAO_ROTINA = 'TAREFA AGENDADA: ninguém está olhando o terminal. N�
   'Termine com um resumo curto e objetivo do resultado (é o que o usuário vai ler na notificação e no histórico).';
 
 /**
- * Notificação do sistema, se houver como: termux-notification (Android/Termux), notify-send (Linux) ou
- * osascript (macOS). Texto vai sempre como argumento (execFile, nunca shell; no macOS o texto entra pelo
- * argv do script, não dentro do código AppleScript). Devolve 'enviada' ou 'indisponível'.
+ * Notificação do sistema, no celular (Termux:API), no Linux, no Mac e (v0.107.0) no Windows, pelas mesmas funções do
+ * computador (src/pc). O texto vai sempre como dado, nunca dentro de um comando. Devolve 'enviada' ou 'indisponível'.
  */
-function notificarSistema(titulo, texto, { execFileFn = require('child_process').execFile, plataforma = process.platform } = {}) {
+async function notificarSistema(titulo, texto, o = {}) {
   const { semControlesInvisiveis } = require('./ui/textoSeguro');
-  // título nunca começa com "-" (não vira opção do comando; no osascript é o 1º argumento depois do script)
-  const t = semControlesInvisiveis(String(titulo)).replace(/\s+/g, ' ').replace(/^-+/, '').slice(0, 100) || 'gemini-code';
+  // o título nunca começa com "-": não vira opção de comando nenhum
+  const t = semControlesInvisiveis(String(titulo)).replace(/\s+/g, ' ').replace(/^-+/, '').trim().slice(0, 100) || 'gemini-code';
   const c = semControlesInvisiveis(String(texto)).slice(0, 500);
-  const comando = plataforma === 'android' ? ['termux-notification', ['--title', t, '--content', c]]
-    : plataforma === 'linux' ? ['notify-send', ['--', t, c]]
-      : plataforma === 'darwin' ? ['osascript', ['-e', 'on run argv', '-e', 'display notification (item 2 of argv) with title (item 1 of argv)', '-e', 'end run', t, c]]
-        : null;
-  if (!comando) return Promise.resolve('indisponível');
-  return new Promise((resolve) => {
-    try { execFileFn(comando[0], comando[1], { timeout: 10000 }, (err) => resolve(err ? 'indisponível' : 'enviada')); }
-    catch { resolve('indisponível'); }
-  });
+  try { await require('./computador').preparado(o).fazer('notificar', t, c); return 'enviada'; } catch { return 'indisponível'; }
 }
 
 let agentesRodando = 0;

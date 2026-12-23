@@ -1,6 +1,7 @@
-name: Computador (Windows e Mac)
+name: Computador (Windows, Mac e Linux)
 
-# v0.107.0: o gemini-code num Windows e num Mac de verdade (as máquinas do GitHub). O CI principal só roda no Linux.
+# v0.107.0: o gemini-code num Windows e num Mac de verdade (as máquinas do GitHub); o CI principal só roda no Linux. E as
+# funções do computador (mouse, teclado, janelas, som, print...) mexendo na tela de cada sistema.
 on:
   workflow_dispatch:
   push:
@@ -76,3 +77,59 @@ jobs:
           # uma rodada quase vazia não é uma rodada que passou
           grep -qE '^# pass [1-9][0-9]{2,}' testes.tap || { echo 'Poucos testes rodaram.'; exit 1; }
           exit "$codigo"
+
+  # tests/computadorDeVerdade.test.js: abre janelas, clica, digita, copia, grava a tela, e confere pelo que o sistema mostra
+  tela:
+    name: Tela (${{ matrix.nome }})
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: "Windows", sistema: windows-latest }
+          - { nome: "Mac", sistema: macos-15-intel }
+          - { nome: "Linux X11", sistema: ubuntu-latest, por: "scripts/area-de-trabalho.sh x11" }
+          - { nome: "Linux Wayland", sistema: ubuntu-latest, por: "scripts/area-de-trabalho.sh wayland" }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Dependências
+        run: npm ci --no-audit --no-fund
+      - name: Programas (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --yes --no-progress --limit-output
+      - name: Programas (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb openbox dunst pulseaudio pulseaudio-utils xdotool wmctrl xclip x11-utils imagemagick ffmpeg zenity feh dbus \
+            python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core sway swaybg wtype wl-clipboard grim wf-recorder libnotify-bin libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend
+      - name: Com a tela de verdade
+        shell: bash
+        env:
+          GEMINI_CODE_EXIGIR_PC: '1'
+          GEMINI_CODE_GUARDAR_PRINT: ${{ runner.temp }}/tela.png
+        run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/computadorDeVerdade.test.js
+      - name: O print, no registro
+        if: always()
+        shell: bash
+        run: |
+          p="$RUNNER_TEMP/tela.png"; j="$RUNNER_TEMP/tela.jpg"
+          [ -s "$p" ] || { echo 'o print não saiu'; exit 0; }
+          if [ "$RUNNER_OS" = macOS ]; then sips -s format jpeg -s formatOptions 45 -Z 900 "$p" --out "$j" >/dev/null; else ffmpeg -v error -y -i "$p" -vf 'scale=900:-2' -q:v 12 "$j"; fi
+          node -e "for (const l of require('fs').readFileSync(process.argv[1]).toString('base64').match(/.{1,180}/g)) console.log('IMG ' + l)" "$j"
+      - name: O print, para baixar
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tela-${{ matrix.nome }}
+          path: ${{ runner.temp }}/tela.png
+          if-no-files-found: ignore
+          retention-days: 7

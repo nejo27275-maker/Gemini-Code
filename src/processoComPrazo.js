@@ -10,22 +10,34 @@ const { matarArvore } = require('./arvoreDeProcessos');
 /**
  * @param {string} arquivo
  * @param {string[]} args
- * @param {{ prazoMs: number, entrada?: string, spawnFn?: Function, maxSaida?: number, env?: object, cwd?: string, solta?: boolean }} o
+ * @param {{ prazoMs: number, entrada?: string, spawnFn?: Function, maxSaida?: number, env?: object, cwd?: string, solta?: boolean, argv0?: string }} o
+ *   `argv0` (v0.107.0): o nome com que o programa foi chamado. O shutdown do Linux é um atalho para o systemctl, que decide
+ *   o que fazer por esse nome.
  *   `entrada`: texto para o stdin. `solta` (v0.107.0): o programa deixa um filho vivo guardando algo (o xclip segura a
  *   área de transferência até alguém copiar outra coisa) — vale quando ELE sai, e a saída dele não é lida.
- * @returns {Promise<{ abriu: boolean, codigo?: number|null, saida: string, erro: string, prazo?: boolean }>} nunca rejeita
+ *   `parar` (v0.107.0): o "Parar" e o Ctrl+C também param este. true: como num terminal (SIGINT); um texto: escreve isso na
+ *   entrada dele (o "q" do ffmpeg, que no Windows é o único jeito de ele fechar o vídeo direito).
+ * @returns {Promise<{ abriu: boolean, codigo?: number|null, saida: string, erro: string, prazo?: boolean, interrompido?: boolean }>} nunca rejeita
  */
-function rodarComPrazo(arquivo, args, { prazoMs, entrada, spawnFn = spawn, maxSaida = 8 * 1024 * 1024, env, cwd, solta = false } = {}) {
+function rodarComPrazo(arquivo, args, { prazoMs, entrada, spawnFn = spawn, maxSaida = 8 * 1024 * 1024, env, cwd, solta = false, argv0, parar = false } = {}) {
   return new Promise((resolve) => {
     let filho;
     const canal = solta ? 'ignore' : 'pipe';
-    const opcoes = { stdio: [entrada === undefined ? 'ignore' : 'pipe', canal, canal], windowsHide: true, ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) };
+    const comEntrada = entrada !== undefined || typeof parar === 'string';
+    const opcoes = { stdio: [comEntrada ? 'pipe' : 'ignore', canal, canal], windowsHide: true, ...(env ? { env } : {}), ...(cwd ? { cwd } : {}), ...(argv0 ? { argv0 } : {}) };
     try { filho = spawnFn(arquivo, args, opcoes); } catch (e) { resolve({ abriu: false, saida: '', erro: String((e && e.message) || e) }); return; }
     let saida = '';
     let erro = '';
     let fim = false;
     let estourou = false;
-    const terminar = (r) => { if (fim) return; fim = true; clearTimeout(timer); resolve(r); };
+    const acompanhado = parar ? require('./emAndamento').acompanhar(filho, typeof parar === 'string' ? { parar: () => filho.stdin.write(parar), prazoMs: 8000 } : { prazoMs: 8000 }) : null;
+    const terminar = (r) => {
+      if (fim) return;
+      fim = true;
+      clearTimeout(timer);
+      if (acompanhado) acompanhado.fim();
+      resolve(acompanhado && acompanhado.interrompido() ? { ...r, interrompido: true } : r);
+    };
     const timer = setTimeout(() => {
       estourou = true;
       if (filho.pid) matarArvore(filho.pid); else { try { filho.kill('SIGKILL'); } catch { /* já saiu */ } }
@@ -40,9 +52,9 @@ function rodarComPrazo(arquivo, args, { prazoMs, entrada, spawnFn = spawn, maxSa
     }
     filho.on('error', (e) => terminar({ abriu: false, saida, erro: String((e && e.message) || e) }));
     filho.on(solta ? 'exit' : 'close', (codigo) => { if (!estourou) terminar({ abriu: true, codigo, saida, erro }); });
-    if (entrada !== undefined && filho.stdin) {
+    if (comEntrada && filho.stdin) {
       filho.stdin.on('error', () => { /* o programa saiu antes de ler */ });
-      filho.stdin.end(String(entrada));
+      if (entrada !== undefined) filho.stdin.end(String(entrada));
     }
   });
 }

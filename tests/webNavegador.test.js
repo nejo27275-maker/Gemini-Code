@@ -456,6 +456,40 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+test('Gemini Code Web no navegador (v0.107.0): criar site com o aparelho lento e a rede piscando — o pedido espera os ajustes guardados, o site criado não some, e a prévia que não veio é aberta de novo', { skip: pular, timeout: 120000 }, async (t) => {
+  // a rede perde o arquivo da prévia nas primeiras vezes (a conexão cai sem resposta)
+  let perder = 0;
+  const srv = wc.criarServidor();
+  const [atender] = srv.listeners('request');
+  srv.removeAllListeners('request');
+  srv.on('request', (req, res) => { if (req.url === '/previa.js' && perder > 0) { perder--; req.socket.destroy(); return; } atender(req, res); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await js(nav, 'document.querySelector("input[name=seguranca][value=familia]").click()');
+  await esperar(nav, '/família/.test(document.getElementById("status").textContent)');
+
+  // o armazenamento demora para abrir, e a pessoa já pediu o site
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: `{ let base; Object.defineProperty(window, 'GeminiWebBase', { configurable: true, get: () => base, set(v) {
+    base = { ...v, carregarAjustes: async () => { await new Promise((r) => setTimeout(r, 1500)); const a = await v.carregarAjustes(); window.__abriu = Date.now(); return a; } }; } }); }` });
+  await ir(nav, `${base}/web?lento#site`);
+  perder = 2;
+  await fila(nav, { sse: [SITE] });
+  await js(nav, 'document.getElementById("site-pedido").value = "site da padaria"; document.getElementById("form-site").requestSubmit()');
+  assert.equal(await js(nav, 'window.__abriu === undefined'), true, 'o pedido saiu antes de abrir o que estava guardado');
+  await esperar(nav, 'window.__daPrevia !== null', 40000);
+  assert.equal(perder, 0, 'a prévia foi aberta de novo até vir');
+  assert.equal(await js(nav, 'window.__daPrevia.h1'), 'Padaria do João');
+  assert.ok(await visivel(nav, 'site-resultado'), 'o site criado continua na tela');
+  assert.match(await texto(nav, 'site-versao'), /^Versão 1 · /);
+  const pedido = (await streams(nav)).at(-1).corpo;
+  assert.equal(pedido.safetySettings.find((s) => s.category === 'HARM_CATEGORY_HARASSMENT').threshold, 'BLOCK_LOW_AND_ABOVE', 'o pedido foi com a segurança que a pessoa escolheu (família), e não a de fábrica');
+});
+
 test('Gemini Code Web no celular: nenhuma página sai para o lado, e nenhuma abre dentro de outro site', { skip: pular, timeout: 120000 }, async (t) => {
   const base = await servir(t);
   const cel = await abrir(`${base}/`, { largura: 390, altura: 844, celular: true });

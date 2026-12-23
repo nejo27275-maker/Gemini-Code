@@ -178,8 +178,9 @@
   const CORRIGIU = new RegExp(`${CHAMOU}(?:nao+\\s*[,.!;:]|nao (?:e|era|foi) (?:isso|assim|bem|esse|essa|o que)|nao (?:foi|e) o que|errado|errou|(?:isso |ta |esta |ficou )+(?:tudo )?errad|eu (?:pedi|tinha pedido|disse|falei|quis dizer|queria)|na verdade|(?:voce|vc|tu|ce) (?:errou|esqueceu|nao (?:fez|entendeu|leu|respondeu|colocou)|se enganou)|continua (?:errad|sem|dando)|de novo (?:isso|errad|o mesmo)|faltou|corri(?:ge|ja|gindo)(?: (?:isso|ai|a ultima|a resposta|a sua resposta|sua resposta))?\\s*(?:[:,;.!]|$))`);
   const NAO_CORRIGIU = new RegExp(`${CHAMOU}nao+[\\s,.!]*(?:obrigad|brigad|precisa|tudo bem|so isso|quero mais|valeu|sei|entendi|tenho|consigo)`);
   const NAO_SABIA = /\b(?:nao (?:sei|conheco)\b|nao tenho (?:certeza|informac\w+|dados|conhecimento)|nao encontrei informac\w+|nao consigo confirmar|ate onde (?:eu )?sei|meu conhecimento (?:vai|termina|e limitado)|minhas informacoes (?:vao|terminam))/;
-  // ferramentas que só mexem no próprio aparelho: o erro delas é do sistema, não de um texto de terceiros
-  const ERRO_ENSINA = Object.freeze({ __proto__: null, run_shell: 1, run_checks: 1, read_file: 1, write_file: 1, edit_file: 1, edit_files: 1, search_files: 1, glob: 1, print_site: 1, computador: 1, video: 1, imagem: 1, musica: 1, model3d: 1, godot: 1, adb: 1, usb: 1 });
+  // ferramentas que só mexem no próprio aparelho: o erro delas é do sistema, não de um texto de terceiros. A "computador" não
+  // entra: o erro dela diz os títulos das janelas e os nomes dos botões, que qualquer site ou app escreve
+  const ERRO_ENSINA = Object.freeze({ __proto__: null, run_shell: 1, run_checks: 1, read_file: 1, write_file: 1, edit_file: 1, edit_files: 1, search_files: 1, glob: 1, print_site: 1, video: 1, imagem: 1, musica: 1, model3d: 1, godot: 1, adb: 1, usb: 1 });
   const FALHOU = /^\s*(?:erro\b|bloqueado|\(falhou|comando nao encontrado|falha\b)/;
 
   /** A pessoa está corrigindo a resposta de antes? */

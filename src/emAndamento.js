@@ -18,10 +18,11 @@ function sinalizar(item, sinal) {
 /**
  * Acompanha um processo filho em primeiro plano (chame `fim()` quando ele terminar).
  * @param {import('child_process').ChildProcess} filho
- * @param {{ sandboxId?: string }} [o] `sandboxId`: é uma sandbox (src/sandbox.js)
+ * @param {{ sandboxId?: string, parar?: () => void, prazoMs?: number }} [o] `sandboxId`: é uma sandbox (src/sandbox.js).
+ *   v0.107.0: `parar`, o jeito dele de terminar direito, no lugar do SIGINT; `prazoMs`, quanto esperar antes do SIGKILL
  */
-function acompanhar(filho, { sandboxId } = {}) {
-  const item = { filho, sandboxId, interrompido: false };
+function acompanhar(filho, { sandboxId, parar, prazoMs = PRAZO_SIGKILL_MS } = {}) {
+  const item = { filho, sandboxId, parar, prazoMs, interrompido: false };
   ativos.add(item);
   return { interrompido: () => item.interrompido, fim: () => { ativos.delete(item); } };
 }
@@ -50,8 +51,8 @@ function interromperTodos() {
     if (item.interrompido || !vivo(item.filho)) continue;
     item.interrompido = true;
     n++;
-    sinalizar(item, 'SIGINT');
-    const t = setTimeout(() => { if (vivo(item.filho)) sinalizar(item, 'SIGKILL'); }, PRAZO_SIGKILL_MS);
+    if (item.parar) { try { item.parar(); } catch { /* já estava saindo */ } } else sinalizar(item, 'SIGINT');
+    const t = setTimeout(() => { if (vivo(item.filho)) sinalizar(item, 'SIGKILL'); }, item.prazoMs);
     if (t.unref) t.unref();
   }
   return n;

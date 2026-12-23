@@ -87,4 +87,4 @@ function encerrarFilho(filho, sinal = 'SIGTERM', { plataforma = process.platform
   try { return filho.kill(sinal); } catch { return false; /* já saiu */ }
 }
 
-module.exports = { descendentes, matarDescendentes, matarArvore, encerrarFilho };
+module.exports = { filhosPorPai, descendentes, matarDescendentes, matarArvore, encerrarFilho };

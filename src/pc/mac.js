@@ -1,0 +1,340 @@
+// src/pc/mac.js (v0.107.0) — o lado Mac das funções do computador: AppleScript e JavaScript do sistema (osascript) e os
+// programas que vêm com o macOS. Nada para instalar. Um texto da pessoa ou da IA vai sempre por argumento, com o prefixo
+// "T:" (veja osa e jxa em src/pc/sistema.js), nunca dentro do script.
+// O macOS pede duas permissões para o Terminal (Ajustes do Sistema › Privacidade e Segurança): Acessibilidade, para mouse,
+// teclado e janelas; e Gravação de Tela, para o print e o vídeo.
+'use strict';
+
+const { osa, osaArg, jxa } = require('./sistema');
+
+const inteiro = (n) => { if (!Number.isInteger(n)) throw new Error('número inválido.'); return n; };
+const compacto = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+const script = (s, argv) => jxa(compacto(s), argv);
+/** Uma linha do AppleScript que recebe os textos em "a1", "a2"... */
+const comTexto = (linhas, argv) => osa(['on run argv', ...argv.map((_, i) => `set a${i + 1} to ${osaArg(i + 1)}`), ...linhas, 'end run'], argv);
+
+// ---------------------------------------------------------------------------
+// Tela, mouse e teclado
+// ---------------------------------------------------------------------------
+
+const print = (saida) => ({ arquivo: 'screencapture', args: ['-x', '-t', 'png', saida] });
+/** O tamanho da tela em pontos, a medida do clique (numa tela Retina, o print sai com o dobro). */
+const tamanhoDaTela = () => script(`ObjC.import('AppKit');
+  function run() { const f = $.NSScreen.screens.objectAtIndex(0).frame; return Math.round(f.size.width) + 'x' + Math.round(f.size.height); }`);
+/** Deixa o print do tamanho da tela em pontos: a posição de algo no print passa a ser a do clique. */
+const ajustarPrint = (arquivo, largura, altura) => ({ arquivo: 'sips', args: ['--resampleHeightWidth', String(inteiro(altura)), String(inteiro(largura)), arquivo] });
+
+const MOUSE = `ObjC.import('CoreGraphics');
+  function mandar(tipo, x, y, botao, cliques) {
+    const e = $.CGEventCreateMouseEvent($(), tipo, $.CGPointMake(x, y), botao);
+    if (cliques) $.CGEventSetIntegerValueField(e, 1, cliques);
+    $.CGEventPost(0, e);
+  }`;
+const mover = (x, y) => script(`${MOUSE}
+  function run() { mandar(5, ${inteiro(x)}, ${inteiro(y)}, 0); }`);
+const clicar = (x, y, { botao = 1, duplo = false } = {}) => {
+  const [baixo, cima, b] = botao === 3 ? [3, 4, 1] : botao === 2 ? [25, 26, 2] : [1, 2, 0];
+  return script(`${MOUSE}
+    function run() {
+      mandar(5, ${inteiro(x)}, ${inteiro(y)}, 0); delay(0.05);
+      for (let n = 1; n <= ${duplo ? 2 : 1}; n++) { mandar(${baixo}, ${x}, ${y}, ${b}, n); delay(0.03); mandar(${cima}, ${x}, ${y}, ${b}, n); delay(0.05); }
+    }`);
+};
+const arrastar = (x, y, x2, y2) => script(`${MOUSE}
+  function run() {
+    const [x, y, x2, y2] = [${[x, y, x2, y2].map(inteiro).join(', ')}];
+    mandar(5, x, y, 0); delay(0.08); mandar(1, x, y, 0, 1); delay(0.12);
+    for (let i = 1; i <= 12; i++) { mandar(6, x + (x2 - x) * i / 12, y + (y2 - y) * i / 12, 0, 1); delay(0.025); }
+    delay(0.12); mandar(2, x2, y2, 0, 1);
+  }`);
+const rolar = (vertical, horizontal) => script(`ObjC.import('CoreGraphics');
+  ObjC.bindFunction('CGEventCreateScrollWheelEvent2', ['id', ['id', 'unsigned int', 'unsigned int', 'int', 'int', 'int']]);
+  function run() { $.CGEventPost(0, $.CGEventCreateScrollWheelEvent2($(), 1, 2, ${inteiro(vertical)}, ${inteiro(horizontal)}, 0)); }`);
+// O "keystroke" do AppleScript só escreve o que existe no teclado configurado: um "ã" num teclado americano saía "a". Aqui
+// vai o próprio caractere, em pedaços curtos.
+const digitar = (texto) => script(`ObjC.import('CoreGraphics'); ObjC.import('Foundation');
+  ObjC.bindFunction('CGEventKeyboardSetUnicodeString', ['void', ['id', 'unsigned long', 'void *']]);
+  function tecla(codigo, letras) {
+    for (const desce of [true, false]) {
+      const e = $.CGEventCreateKeyboardEvent($(), codigo, desce);
+      $.CGEventSetFlags(e, 0);
+      if (letras) { const d = $(letras).dataUsingEncoding($.NSUTF16LittleEndianStringEncoding); $.CGEventKeyboardSetUnicodeString(e, letras.length, d.bytes); }
+      $.CGEventPost(0, e); delay(0.008);
+    }
+  }
+  function run(argv) {
+    for (const parte of argv[0].slice(2).split(/(\\r\\n|\\n|\\t)/)) {
+      if (/^\\r?\\n$/.test(parte)) tecla(36); else if (parte === '\\t') tecla(48);
+      else { const l = Array.from(parte); for (let i = 0; i < l.length; i += 8) tecla(0, l.slice(i, i + 8).join('')); }
+    }
+  }`, [texto]);
+
+// ---------------------------------------------------------------------------
+// Janelas (System Events)
+// ---------------------------------------------------------------------------
+
+const listarJanelas = () => script(`function run() {
+  const l = []; const se = Application('System Events');
+  for (const p of se.processes.whose({ backgroundOnly: false })()) {
+    try {
+      const app = p.displayedName(); const pid = p.unixId(); const frente = p.frontmost(); const w = p.windows;
+      let nomes = []; try { nomes = w.name(); } catch (e) {}
+      if (!nomes.length) { l.push({ id: pid + ':0', titulo: '', app: app, pid: pid, frente: frente, min: false }); continue; }
+      const pos = w.position(); const tam = w.size();
+      nomes.forEach(function (n, i) {
+        let min = false; try { min = w[i].attributes.byName('AXMinimized').value(); } catch (e) {}
+        l.push({ id: pid + ':' + (i + 1), titulo: n || '', app: app, pid: pid, x: pos[i][0], y: pos[i][1], l: tam[i][0], a: tam[i][1], frente: frente && i === 0, min: min });
+      });
+    } catch (e) {}
+    if (l.length > 80) break;
+  }
+  return JSON.stringify(l);
+}`);
+// "PID:N": a janela N do processo (0: o app não tem janela aberta)
+const partes = (id) => { const m = /^(\d{1,9}):(\d{1,3})$/.exec(String(id)); if (!m) throw new Error('janela inválida.'); return [Number(m[1]), Number(m[2])]; };
+const naJanela = (id, corpo) => { const [pid, n] = partes(id); return osa(['tell application "System Events"', `set p to first process whose unix id is ${pid}`, ...corpo(n ? `window ${n} of p` : null), 'end tell']); };
+const FRENTE = (w) => ['set frontmost of p to true', ...(w ? ['try', `set value of attribute "AXMinimized" of ${w} to false`, 'end try', `perform action "AXRaise" of ${w}`] : [])];
+const focar = (id) => naJanela(id, FRENTE);
+const mudarJanela = (id, comando) => {
+  if (!partes(id)[1]) throw new Error('esse app não tem janela aberta.');
+  if (comando === 'minimizar' || comando === 'restaurar') return naJanela(id, (w) => (comando === 'minimizar' ? [`set value of attribute "AXMinimized" of ${w} to true`] : ['try', `set value of attribute "AXFullScreen" of ${w} to false`, 'end try', ...FRENTE(w)]));
+  if (comando === 'tela_cheia') return naJanela(id, (w) => [...FRENTE(w), `set value of attribute "AXFullScreen" of ${w} to true`]);
+  // maximizar, esquerda e direita: na área livre da tela (sem a barra de menus nem o Dock)
+  const [pid, n] = partes(id);
+  return script(`ObjC.import('AppKit');
+    function run() {
+      const t = $.NSScreen.screens.objectAtIndex(0).frame; const v = $.NSScreen.mainScreen.visibleFrame;
+      const topo = t.size.height - (v.origin.y + v.size.height); const meio = Math.floor(v.size.width / 2);
+      const p = Application('System Events').processes.whose({ unixId: ${pid} })[0]; const w = p.windows[${n - 1}];
+      try { w.attributes.byName('AXMinimized').value = false; } catch (e) {}
+      const pos = [v.origin.x + ${comando === 'direita' ? 'meio' : '0'}, topo]; const tam = [${comando === 'maximizar' ? 'v.size.width' : 'meio'}, v.size.height];
+      w.position = pos; w.size = tam; w.position = pos;
+    }`);
+};
+/** Pede para o app sair, como o cmd+Q (ele ainda pode perguntar se quer salvar), ou fecha só uma janela dele. */
+const fechar = (id, soAJanela) => (soAJanela && partes(id)[1]
+  ? naJanela(id, (w) => [`click (first button of ${w} whose subrole is "AXCloseButton")`])
+  : script(`ObjC.import('AppKit');
+    function run() { const a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${partes(id)[0]}); if (a.isNil() || !a.terminate) throw new Error('o app não aceitou fechar'); }`));
+
+// Botões, campos e links da janela, com o lugar de cada um. Cada propriedade é pedida para todos os irmãos de uma vez
+// (uma pergunta por elemento levaria minutos). O valor de um campo de senha nem é pedido.
+const elementos = (id, max) => script(`function run() {
+  const se = Application('System Events'); const fim = Date.now() + 14000; const itens = [];
+  const p = ${id === null ? 'se.processes.whose({ frontmost: true })[0]' : `se.processes.whose({ unixId: ${partes(id)[0]} })[0]`};
+  const w = p.windows[${id === null ? 0 : Math.max(0, partes(id)[1] - 1)}]; const fila = [w.uiElements];
+  const todos = function (c, nome) { try { return c[nome](); } catch (e) { return []; } };
+  while (fila.length && itens.length < ${inteiro(max)} && Date.now() < fim) {
+    const c = fila.shift(); const papel = todos(c, 'role'); if (!papel.length) continue;
+    const sub = todos(c, 'subrole'); const nome = todos(c, 'title'); const desc = todos(c, 'description'); const pos = todos(c, 'position'); const tam = todos(c, 'size'); const lig = todos(c, 'enabled');
+    papel.forEach(function (r, i) {
+      if (!pos[i] || !tam[i]) return;
+      const senha = sub[i] === 'AXSecureTextField'; let v = '';
+      if (senha) v = '(senha)'; else if (/Text|ComboBox|CheckBox|RadioButton|Slider/.test(r)) { try { v = String(c[i].value() || '').slice(0, 120); } catch (e) {} }
+      itens.push({ tipo: String(r).replace(/^AX/, ''), nome: String(nome[i] || desc[i] || '').slice(0, 160), valor: v, ligado: lig[i] !== false, x: pos[i][0], y: pos[i][1], l: tam[i][0], a: tam[i][1] });
+      if (!senha && !/^AX(Button|StaticText|Image|TextField|CheckBox|RadioButton|MenuButton|Slider)$/.test(r)) fila.push(c[i].uiElements);
+    });
+  }
+  let titulo = ''; try { titulo = w.name() || ''; } catch (e) {}
+  return JSON.stringify({ janela: titulo, itens: itens });
+}`);
+
+// ---------------------------------------------------------------------------
+// Som, brilho e música
+// ---------------------------------------------------------------------------
+
+const lerVolume = () => osa(['set v to get volume settings', 'return ((output volume of v) as text) & "|" & ((output muted of v) as text)']);
+const porVolume = (n) => osa([`set volume output volume ${inteiro(n)}`]);
+const mudo = (sim) => osa([`set volume output muted ${sim ? 'true' : 'false'}`]);
+
+// a tela do MacBook e os monitores da Apple, pelo serviço do próprio sistema
+const brilho = (n) => script(`ObjC.import('CoreGraphics'); ObjC.import('Foundation');
+  function run() {
+    $.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/DisplayServices.framework').load;
+    ObjC.bindFunction('DisplayServicesCanChangeBrightness', ['bool', ['unsigned int']]);
+    ObjC.bindFunction('DisplayServicesGetBrightness', ['int', ['unsigned int', 'float *']]);
+    ObjC.bindFunction('DisplayServicesSetBrightness', ['int', ['unsigned int', 'float']]);
+    const telas = $.NSScreen ? ObjC.unwrap($.NSScreen.screens).map(function (s) { return ObjC.unwrap(s.deviceDescription.objectForKey('NSScreenNumber')); }) : [$.CGMainDisplayID()];
+    for (const t of telas) {
+      if (!$.DisplayServicesCanChangeBrightness(t)) continue;
+      ${n === null ? '' : `$.DisplayServicesSetBrightness(t, ${inteiro(n) / 100});`}
+      const v = Ref(); if ($.DisplayServicesGetBrightness(t, v) === 0) return String(Math.round(v[0] * 100));
+    }
+    return 'sem';
+  }`.replace("ObjC.import('CoreGraphics');", "ObjC.import('CoreGraphics'); ObjC.import('AppKit');"));
+
+// a tecla de música do teclado, para quem estiver tocando
+const TECLA_DE_MIDIA = Object.freeze({ __proto__: null, tocar_pausar: 16, proxima: 17, anterior: 18 });
+const midia = (comando) => (comando === 'parar'
+  ? osa(['repeat with n in {"Spotify", "Music"}', 'if application (n as text) is running then tell application (n as text) to pause', 'end repeat'])
+  : script(`ObjC.import('AppKit');
+    function run() {
+      for (const desce of [true, false]) {
+        const e = $.NSEvent.otherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2(14, $.NSMakePoint(0, 0), desce ? 0xa00 : 0xb00, 0, 0, $(), 8, (${TECLA_DE_MIDIA[comando]} << 16) | ((desce ? 0xa : 0xb) << 8), -1);
+        $.CGEventPost(0, e.CGEvent); delay(0.05);
+      }
+    }`));
+const tocando = () => osa([
+  'repeat with n in {"Spotify", "Music"}', 'if application (n as text) is running then', 'try',
+  'tell application (n as text)', 'if player state is playing or player state is paused then return (player state as text) & "|" & (artist of current track) & "|" & (name of current track)', 'end tell',
+  'end try', 'end if', 'end repeat', 'return ""',
+]);
+
+// ---------------------------------------------------------------------------
+// O resto
+// ---------------------------------------------------------------------------
+
+const bloquear = () => script(`ObjC.import('Foundation');
+  function run() {
+    $.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/login.framework').load;
+    ObjC.bindFunction('SACLockScreenImmediate', ['int', []]);
+    $.SACLockScreenImmediate();
+  }`);
+const energia = Object.freeze({
+  __proto__: null,
+  suspender: () => ({ arquivo: 'pmset', args: ['sleepnow'] }),
+  reiniciar: () => osa(['tell application "System Events" to restart']),
+  desligar: () => osa(['tell application "System Events" to shut down']),
+  sair: () => osa(['tell application "System Events" to log out']),
+});
+const bateria = () => ({ arquivo: 'pmset', args: ['-g', 'batt'] });
+const copiar = (texto) => ({ arquivo: 'pbcopy', args: [], entrada: texto });
+const lerCopiado = () => ({ arquivo: 'pbpaste', args: ['-Prefer', 'txt'] });
+// a marca que os gerenciadores de senha combinaram entre si (nspasteboard.org)
+const copiadoEhSenha = () => script(`ObjC.import('AppKit');
+  function run() { return String((ObjC.deepUnwrap($.NSPasteboard.generalPasteboard.types) || []).some(function (t) { return /^(org\\.nspasteboard\\.ConcealedType|com\\.agilebits\\.onepassword)$/.test(t); })); }`);
+const notificar = (titulo, texto) => comTexto(['display notification a2 with title a1'], [titulo, texto]);
+const papelDeParede = (arquivo) => comTexto(['tell application "System Events" to set picture of every desktop to a1'], [arquivo]);
+const lerPapelDeParede = () => osa(['tell application "System Events" to get picture of current desktop']);
+const tema = (escuro) => osa([`tell application "System Events" to tell appearance preferences to set dark mode to ${escuro ? 'true' : 'false'}`]);
+const lerTema = () => osa(['tell application "System Events" to tell appearance preferences to get dark mode']);
+const lixeira = (arquivo) => script(`ObjC.import('Foundation');
+  function run(argv) {
+    const e = Ref();
+    if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[0].slice(2)), $(), e)) throw new Error(ObjC.unwrap(e[0].localizedDescription));
+  }`, [arquivo]);
+const portasDeRede = () => ({ arquivo: 'networksetup', args: ['-listallhardwareports'] });
+const lerWifi = (porta) => ({ arquivo: 'networksetup', args: ['-getairportpower', porta] });
+const porWifi = (porta, ligar) => ({ arquivo: 'networksetup', args: ['-setairportpower', porta, ligar ? 'on' : 'off'] });
+const lerBluetooth = () => ({ arquivo: 'blueutil', args: ['-p'] });
+const porBluetooth = (ligar) => ({ arquivo: 'blueutil', args: ['-p', ligar ? '1' : '0'] });
+// os apps instalados, com o nome que a pessoa vê ("Calculadora", e não "Calculator.app")
+const apps = () => script(`ObjC.import('Foundation');
+  function run() {
+    const f = $.NSFileManager.defaultManager; const l = []; const casa = ObjC.unwrap($.NSHomeDirectory());
+    for (const d of ['/Applications', '/Applications/Utilities', '/System/Applications', '/System/Applications/Utilities', casa + '/Applications']) {
+      const nomes = ObjC.deepUnwrap(f.contentsOfDirectoryAtPathError(d, $())) || [];
+      for (const n of nomes) if (/\\.app$/.test(n)) { const c = d + '/' + n; l.push({ nome: ObjC.unwrap(f.displayNameAtPath(c)).replace(/\\.app$/, ''), id: c }); }
+    }
+    return JSON.stringify(l);
+  }`);
+const abrirApp = (caminho) => ({ arquivo: 'open', args: ['-a', caminho] });
+const gravarTela = (saida, segundos) => ({ arquivo: 'screencapture', args: ['-v', '-x', `-V${inteiro(segundos)}`, saida] });
+
+
+// ---------------------------------------------------------------------------
+// Teclas
+// ---------------------------------------------------------------------------
+
+const CODIGO = Object.freeze({
+  __proto__: null, enter: 36, tab: 48, esc: 53, space: 49, backspace: 51, delete: 117, up: 126, down: 125, left: 123, right: 124, home: 115, end: 119, pageup: 116, pagedown: 121, capslock: 57, plus: 24, minus: 27,
+  f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111,
+});
+const MOD = { ctrl: 'control down', alt: 'option down', shift: 'shift down', cmd: 'command down', super: 'command down' };
+function teclas(mods, tecla) {
+  const usando = mods.length ? ` using {${mods.map((m) => MOD[m]).join(', ')}}` : '';
+  if (CODIGO[tecla] !== undefined) return osa([`tell application "System Events" to key code ${CODIGO[tecla]}${usando}`]);
+  if (/^[a-z0-9]$/.test(tecla)) return osa([`tell application "System Events" to keystroke "${tecla}"${usando}`]);
+  if (tecla === 'super' || tecla === 'cmd') return osa(['tell application "System Events" to key code 49 using {command down}']); // Spotlight
+  throw new Error(`a tecla "${tecla}" não existe no Mac.`);
+}
+
+// ---------------------------------------------------------------------------
+// O lado: as mesmas funções de linux.js e windows.js, com o contexto `c` (src/pc/sistema.js) — é por aqui que o resto chama
+// ---------------------------------------------------------------------------
+
+const PERMISSAO = 'o macOS não deixou. Em Ajustes do Sistema › Privacidade e Segurança, ligue o Terminal (ou o programa que abriu o gemini-code) em Acessibilidade, Automação e Gravação de Tela, e tente de novo.';
+const explicar = (e) => (/not allowed assistive|assistive access|-1719|-25211|-1743|Not authori[sz]ed|not allowed to send keystrokes|1002/i.test(e) ? PERMISSAO : e.replace(/^\d+:\d+: execution error: (?:Error: )*/, '').replace(/ \(-?\d+\)$/, ''));
+async function ler(c, passo, o) { const r = await c.rodar(passo, o); if (!r.ok) throw new Error(explicar(r.erro)); return r.saida.trim(); }
+const fazer = async (c, passo, o) => { await ler(c, passo, o); };
+const json = async (c, passo, o) => JSON.parse((await ler(c, passo, o)) || 'null');
+
+const lado = Object.freeze({
+  __proto__: null,
+  async print(c, saida) {
+    await fazer(c, print(saida));
+    if (!require('fs').existsSync(saida)) throw new Error(PERMISSAO);
+    const m = /^(\d+)x(\d+)$/.exec(await ler(c, tamanhoDaTela()));
+    if (m) await fazer(c, ajustarPrint(saida, Number(m[1]), Number(m[2])));
+  },
+  mover: (c, x, y) => fazer(c, mover(x, y)),
+  clicar: (c, x, y, o) => fazer(c, clicar(x, y, o)),
+  arrastar: (c, x, y, x2, y2) => fazer(c, arrastar(x, y, x2, y2)),
+  // na roda do Mac, para cima e para a esquerda são positivos
+  rolar: (c, horizontal, n) => fazer(c, rolar(horizontal ? 0 : -3 * n, horizontal ? -3 * n : 0)),
+  teclas: (c, mods, tecla) => fazer(c, teclas(mods, tecla)),
+  digitar: (c, texto) => fazer(c, digitar(texto), { prazoMs: 60000 }),
+  janelas: async (c) => (await json(c, listarJanelas(), { prazoMs: 30000 })) || [],
+  focar: (c, id) => fazer(c, focar(id)),
+  fechar: (c, id, { app = false } = {}) => fazer(c, fechar(id, !app)),
+  mudarJanela: (c, id, comando) => fazer(c, mudarJanela(id, comando)),
+  elementos: (c, janela, max) => json(c, elementos(janela ? janela.id : null, max), { prazoMs: 30000 }),
+  async lerVolume(c) { const [n, m] = (await ler(c, lerVolume())).split('|'); if (!/^\d+$/.test(n)) throw new Error('esta saída de som não deixa o Mac mudar o volume.'); return { n: Number(n), mudo: m === 'true' }; },
+  porVolume: (c, n) => fazer(c, porVolume(n)),
+  mudo: (c, sim) => fazer(c, mudo(sim)),
+  async brilho(c, n) { const r = await ler(c, brilho(n)); if (!/^\d+$/.test(r)) throw new Error('esta tela não deixa o Mac mudar o brilho: use os botões dela.'); return Number(r); },
+  midia: (c, comando) => fazer(c, midia(comando)),
+  async tocando(c) { const [estado, artista, ...titulo] = (await ler(c, tocando())).split('|'); return titulo.length ? { estado, artista, titulo: titulo.join('|') } : null; },
+  bloquear: async (c) => { await fazer(c, bloquear()); return true; },
+  async energia(c, oque) {
+    if (oque === 'hibernar') throw new Error('o Mac decide sozinho quando hibernar: use "suspender".');
+    if (oque === 'cancelar') throw new Error('no Mac, o pedido vale na hora: cancele na janela que apareceu na tela.');
+    if (oque === 'suspender') return void await c.exigir({ ...energia.suspender(), solta: true }, { prazoMs: 12 * 3600 * 1000 });
+    await fazer(c, energia[oque]());
+  },
+  async bateria(c) { const t = await ler(c, bateria()); const m = /InternalBattery[^\n]*?(\d+)%/.exec(t); return m ? { n: Number(m[1]), tomada: /AC Power/.test(t) } : null; },
+  copiar: (c, texto) => fazer(c, copiar(texto), { env: { ...c.env, LC_CTYPE: 'UTF-8' } }), // sem o idioma, o pbcopy troca os acentos
+  lerCopiado: async (c, max) => ((await ler(c, copiadoEhSenha())) === 'true' ? null : (await c.exigir(lerCopiado(), { env: { ...c.env, LC_CTYPE: 'UTF-8' }, maxSaida: max * 4 })).slice(0, max)),
+  notificar: (c, titulo, texto) => fazer(c, notificar(titulo, texto)),
+  papelDeParede: (c, arquivo) => fazer(c, papelDeParede(arquivo)),
+  lerPapelDeParede: (c) => ler(c, lerPapelDeParede()),
+  tema: (c, escuro) => fazer(c, tema(escuro)),
+  lerTema: async (c) => ((await ler(c, lerTema())) === 'true' ? 'escuro' : 'claro'),
+  lixeira: (c, arquivo) => fazer(c, lixeira(arquivo)),
+  imprimir: (c, arquivo) => require('./linux').imprimir(c, arquivo), // o mesmo CUPS
+  async radio(c, tipo, ligar) {
+    if (tipo === 'bluetooth') {
+      if (!c.tem('blueutil')) return ligar === null ? null : c.falta('ligar e desligar o Bluetooth', 'blueutil');
+      if (ligar !== null) await fazer(c, porBluetooth(ligar));
+      return (await ler(c, lerBluetooth())) === '1';
+    }
+    const porta = /Hardware Port: (?:Wi-Fi|AirPort)\s*\nDevice: (en\d+)/.exec(await ler(c, portasDeRede()));
+    if (!porta) return null;
+    if (ligar !== null) await fazer(c, porWifi(porta[1], ligar));
+    return /: On\s*$/.test(await ler(c, lerWifi(porta[1])));
+  },
+  apps: async (c) => (await json(c, apps(), { prazoMs: 30000 })) || [],
+  abrirApp: (c, id) => fazer(c, abrirApp(id)),
+  gravador: (_c, saida, segundos) => gravarTela(saida, segundos),
+  async programas(c) {
+    const soma = new Map();
+    const nucleos = require('os').cpus().length || 1;
+    for (const l of (await ler(c, { arquivo: 'ps', args: ['-Aceo', 'pcpu=,rss=,comm='] })).split('\n')) {
+      const m = /^\s*([\d.,]+)\s+(\d+)\s+(.+)$/.exec(l);
+      if (!m) continue;
+      const s = soma.get(m[3]) || { nome: m[3], cpu: 0, mb: 0, n: 0 };
+      s.cpu += Number(m[1].replace(',', '.')) / nucleos; s.mb += Number(m[2]) / 1024; s.n += 1;
+      soma.set(m[3], s);
+    }
+    return [...soma.values()].map((s) => ({ ...s, cpu: Math.round(s.cpu * 10) / 10, mb: Math.round(s.mb) }));
+  },
+});
+
+module.exports = {
+  lado, teclas,
+  print, tamanhoDaTela, ajustarPrint, clicar, mover, arrastar, rolar, digitar,
+  listarJanelas, focar, mudarJanela, fechar, elementos,
+  lerVolume, porVolume, mudo, brilho, midia, tocando, bloquear, energia, bateria,
+  copiar, lerCopiado, copiadoEhSenha, notificar, papelDeParede, lerPapelDeParede, tema, lerTema, lixeira,
+  portasDeRede, lerWifi, porWifi, lerBluetooth, porBluetooth, apps, abrirApp, gravarTela,
+};

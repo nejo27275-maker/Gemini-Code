@@ -104,7 +104,7 @@ if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-e
   else if (['apagar-eventos', 'limpar-eventos'].includes(rest[0])) rest[0] = 'clear-events';
 }
 const AJUDA_NO_SUBCOMANDO = new Set([
-  'agenda', 'agent', 'aliados', 'antivirus', 'app', 'aprender', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
+  'agenda', 'agent', 'aliados', 'antivirus', 'app', 'aprender', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'computador', 'config',
   'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'ia', 'imagem',
   'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'modelos', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
   'sandbox', 'saude', 'segredos', 'security', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'widget', 'xadrez',
@@ -290,7 +290,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code redes conectar bluesky           Redes sociais pelas APIs oficiais (Bluesky, Mastodon, Telegram, Discord, Facebook,
   gemini-code redes postar "texto" --em a,b    Instagram, Threads, X): publica em várias ao mesmo tempo (pergunta antes),
   gemini-code redes compartilhar "t" --em whatsapp   abre WhatsApp/LinkedIn/... com o texto pronto, lê menções e agenda posts
-  gemini-code computador status | tela | clicar X Y   Usa o computador como você: print, mouse, teclado e janelas (Linux, Mac, Windows)
+  gemini-code computador [volume 40|abrir APP|tela|janelas|info...]   Usa e controla o computador: som, brilho, apps, janelas, mouse,
+                                               teclado, print, energia... (Windows, Mac, Linux; gemini-code computador ajuda)
   gemini-code adb ui | tocar "Enviar" | deslizar cima  Celular/TV: lê o que está na tela e toca pelo texto do botão
   gemini-code desafio criar "30 dias de caminhada"  Desafios: lembrete diário, marcar o dia, sequência e postar o progresso
   gemini-code futebol treino|semana|carga|prancheta|aliado   O treinador de futebol: treinos, semana até o jogo, carga e prancheta
@@ -2458,41 +2459,9 @@ async function main() {
 
     case 'computador':
     case 'pc': {
-      // v0.47.0: usar o computador como uma pessoa (src/computador.js) — o que você digita aqui roda direto, sem perguntar
-      const c = require('../src/computador');
-      const [sub = 'status', ...resto] = rest;
-      const amb = c.ambiente();
-      const USO = 'Uso: gemini-code computador status | tela [arquivo.png] | janelas | clicar X Y [--direito] [--duplo] | mover X Y | digitar "texto" | tecla ctrl+c | rolar baixo [N] | focar "título" | abrir ALVO';
-      if (['status', 'ajuda', 'help', '--help'].includes(sub)) {
-        const linhas = [];
-        if (!amb.sessao) linhas.push(chalk.yellow(c.SEM_TELA));
-        else {
-          linhas.push(`Sistema: ${{ x11: 'Linux (X11)', wayland: 'Linux (Wayland)', mac: 'macOS', windows: 'Windows' }[amb.sessao]}`);
-          linhas.push(`Mouse e teclado: ${amb.mouse ? chalk.green('ok') : chalk.yellow(`falta — ${c.dicaInstalar(amb, 'mouse')}`)}`);
-          linhas.push(`Print da tela: ${amb.print ? chalk.green(typeof amb.print === 'string' ? amb.print : 'ok') : chalk.yellow(`falta — ${c.dicaInstalar(amb, 'print')}`)}`);
-        }
-        linhas.push(USO);
-        linhas.push(chalk.dim('No chat, um aliado com o preset "computador" (ou "central") faz isso pedindo confirmação a cada ação: gemini-code aliados criar pc --ferramentas computador'));
-        console.log(linhas.join('\n'));
-        return;
-      }
-      const flags = { _: [] };
-      for (const x of resto) {
-        if (x === '--direito') flags.botao = 'direito';
-        else if (x === '--meio') flags.botao = 'meio';
-        else if (x === '--duplo') flags.duplo = true;
-        else flags._.push(x);
-      }
-      const p = flags._;
-      const args = {
-        tela: { arquivo: p[0] }, janelas: {}, clicar: { x: Number(p[0]), y: Number(p[1]), botao: flags.botao, duplo: flags.duplo },
-        mover: { x: Number(p[0]), y: Number(p[1]) }, digitar: { texto: p.join(' ') }, tecla: { tecla: p.join('') },
-        rolar: { direcao: p[0], quantidade: p[1] }, focar: { titulo: p.join(' ') }, abrir: { alvo: p.join(' ') },
-      }[sub];
-      if (!args) { process.exitCode = 1; console.log(USO); return; }
-      const r = await c.executar(sub, args, { amb });
-      console.log(r.ok ? paraTerminal(r.texto) : chalk.red(paraTerminal(r.texto)));
-      if (!r.ok) process.exitCode = 1;
+      // v0.47.0: usar o computador como uma pessoa; v0.107.0: e controlar o resto dele (src/computadorCommands.js)
+      const r = await require('../src/computadorCommands').executar(rest, { mostrar: imprimirLinhas });
+      process.exitCode = r.codigo;
       return;
     }
 

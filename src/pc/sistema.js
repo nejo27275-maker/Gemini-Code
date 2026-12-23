@@ -89,7 +89,8 @@ function acharComando(nome, { env = process.env, plataforma = process.platform, 
   try { extras = require('../config').loadConfig().pastasGravaveis || []; } catch { /* só as áreas de sempre */ }
   const p = plataforma === 'win32' ? path.win32 : path.posix;
   const exe = plataforma === 'win32' && !/\.exe$/i.test(n) ? `${n}.exe` : n;
-  const locais = [...(plataforma === 'darwin' ? ['/usr/bin', '/bin', '/usr/sbin', '/sbin'] : []), ...pastas, ...require('../programas').pastasDeProgramas({ plataforma, env })].map((d) => p.join(d, exe));
+  const doSistema = plataforma === 'darwin' ? ['/usr/bin', '/bin', '/usr/sbin', '/sbin'] : plataforma === 'linux' ? ['/usr/sbin', '/sbin'] : [];
+  const locais = [...doSistema, ...pastas, ...require('../programas').pastasDeProgramas({ plataforma, env })].map((d) => p.join(d, exe));
   return sb.acharProgramaConfiavel(n, { env, plataforma, locais, proibidas: sb.areasDoModelo({ extras }) });
 }
 
@@ -122,18 +123,22 @@ const PS_ENTRADA = '$t=(New-Object IO.StreamReader([Console]::OpenStandardInput(
 
 /** Um script do PowerShell que vem com o Windows, em base64 (-EncodedCommand): nada passa por um shell. */
 function ps(script, { entrada, sta = true } = {}) {
-  const inteiro = `${PS_ANTES}${script}${PS_DEPOIS}`;
-  return {
-    arquivo: 'powershell.exe',
-    args: ['-NoLogo', '-NoProfile', '-NonInteractive', ...(sta ? ['-STA'] : []), '-ExecutionPolicy', 'Bypass', '-OutputFormat', 'Text', '-EncodedCommand', Buffer.from(inteiro, 'utf16le').toString('base64')],
-    ...(entrada === undefined ? {} : { entrada: String(entrada) }),
-  };
+  return { arquivo: 'powershell.exe', args: argsDoPs(`${PS_ANTES}${script}${PS_DEPOIS}`, sta), ...(entrada === undefined ? {} : { entrada: String(entrada) }), script };
 }
+const argsDoPs = (inteiro, sta = true) => ['-NoLogo', '-NoProfile', '-NonInteractive', ...(sta ? ['-STA'] : []), '-ExecutionPolicy', 'Bypass', '-OutputFormat', 'Text', '-EncodedCommand', Buffer.from(inteiro, 'utf16le').toString('base64')];
 
 /** O script de um comando montado por ps() (para os testes e o diagnóstico). */
 function lerPs(cmd) {
   const i = cmd.args.indexOf('-EncodedCommand');
   return i < 0 ? '' : Buffer.from(cmd.args[i + 1], 'base64').toString('utf16le').slice(PS_ANTES.length, -PS_DEPOIS.length);
+}
+
+/** Roda um passo do PowerShell na sessão que fica aberta (src/pc/powershell.js). null: rode do jeito de sempre. */
+async function naSessaoDoPs(caminho, passo, o) {
+  const P = require('./powershell');
+  const args = argsDoPs(`$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; ${P.LACO(o.preparo || '$null')}`);
+  const r = await P.pedir({ caminho, args, script: passo.script.replace(PS_ENTRADA, '$t=$args[0]'), entrada: passo.entrada }, o);
+  return r && { ...r, erro: limpo(r.erro) };
 }
 
 /**
@@ -154,14 +159,15 @@ const limpo = (t, max = 300) => require('../ui/textoSeguro').semControlesInvisiv
 /**
  * Roda um passo. Nunca rejeita: { ok, saida, erro, motivo?: 'nao-achei' | 'prazo' | 'falhou', codigo }.
  * `passo.solta`: o programa fica vivo guardando algo depois de aceitar a entrada (xclip, wl-copy): só espera ele aceitar.
+ * `sessaoPs`: um passo do PowerShell vai pela sessão que fica aberta ({ preparo }: o que ela faz ao abrir).
  * `execFileFn` (testes): recebe (arquivo, args, opções, callback), como o execFile.
  */
-async function rodar(passo, { prazoMs = 20000, execFileFn, env, cwd, achar = acharComando, maxSaida } = {}) {
+async function rodar(passo, { prazoMs = 20000, execFileFn, env, cwd, achar = acharComando, maxSaida, parar, sessaoPs } = {}) {
   const { arquivo, args = [], entrada, solta = false } = passo;
   if (execFileFn) {
     return new Promise((resolve) => {
       try {
-        const filho = execFileFn(arquivo, args, { timeout: prazoMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+        const filho = execFileFn(arquivo, args, { timeout: prazoMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true, ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) }, (err, stdout, stderr) => {
           if (err && err.code === 'ENOENT') return resolve({ ok: false, motivo: 'nao-achei', saida: '', erro: `não achei o programa "${arquivo}"` });
           if (err) return resolve({ ok: false, motivo: 'falhou', codigo: typeof err.code === 'number' ? err.code : null, saida: String(stdout || ''), erro: limpo(stderr || err.message) });
           resolve({ ok: true, codigo: 0, saida: String(stdout || ''), erro: String(stderr || '') });
@@ -172,11 +178,52 @@ async function rodar(passo, { prazoMs = 20000, execFileFn, env, cwd, achar = ach
   }
   const caminho = path.isAbsolute(arquivo) ? arquivo : achar(arquivo);
   if (!caminho) return { ok: false, motivo: 'nao-achei', saida: '', erro: `não achei o programa "${arquivo}"` };
-  const r = await require('../processoComPrazo').rodarComPrazo(caminho, args, { prazoMs, entrada, env, cwd, solta, maxSaida });
+  if (sessaoPs && passo.script !== undefined && !solta) { const r = await naSessaoDoPs(caminho, passo, { ...sessaoPs, prazoMs, env }); if (r) return r; }
+  const argv0 = process.platform === 'win32' ? undefined : path.basename(arquivo);
+  const r = await require('../processoComPrazo').rodarComPrazo(caminho, args, { prazoMs, entrada, env, cwd, solta, maxSaida, argv0, parar });
+  if (r.interrompido) return { ok: false, motivo: 'falhou', codigo: r.codigo, saida: r.saida, erro: 'parado pela pessoa', interrompido: true };
   if (!r.abriu) return { ok: false, motivo: /ENOENT/.test(r.erro) ? 'nao-achei' : 'falhou', saida: '', erro: limpo(r.erro) || `não consegui abrir o "${arquivo}"` };
   if (r.prazo) return { ok: false, motivo: 'prazo', saida: r.saida, erro: `o "${path.basename(arquivo)}" não respondeu em ${Math.round(prazoMs / 1000)} s` };
   if (r.codigo !== 0) return { ok: false, motivo: 'falhou', codigo: r.codigo, saida: r.saida, erro: limpo(r.erro) || limpo(r.saida) || `terminou com o código ${r.codigo}` };
   return { ok: true, codigo: 0, saida: r.saida, erro: r.erro };
+}
+
+// ---------------------------------------------------------------------------
+// O que uma função do computador recebe
+// ---------------------------------------------------------------------------
+
+/** A sessão gráfica: 'x11', 'wayland', 'mac', 'windows' ou null (servidor, SSH, Termux). */
+function sessaoDe({ plataforma = process.platform, env = process.env } = {}) {
+  if (plataforma === 'darwin') return 'mac';
+  if (plataforma === 'win32') return 'windows';
+  if (plataforma !== 'linux' || noTermux(env)) return null;
+  if (env.WAYLAND_DISPLAY && (env.XDG_SESSION_TYPE === 'wayland' || !env.DISPLAY)) return 'wayland';
+  return env.DISPLAY ? 'x11' : null;
+}
+const sistemaDe = ({ plataforma = process.platform, env = process.env } = {}) => (plataforma === 'android' || noTermux(env) ? 'termux' : plataforma === 'darwin' ? 'mac' : plataforma === 'win32' ? 'windows' : 'linux');
+
+/**
+ * Onde a função vai rodar e como: { sistema, sessao, env, cwd, tem(programa), rodar(passo), exigir(passo), falta(...) }.
+ * Os testes trocam `achar`, `execFileFn` e, no celular, `termux` (o { achar, spawnFn } de src/termuxApi.js).
+ */
+function contexto({ plataforma = process.platform, env = process.env, cwd = process.cwd(), sessao, achar, execFileFn, sessaoPs, termux } = {}) {
+  const acha = achar || ((n) => acharComando(n, { env, plataforma }));
+  const achados = new Map();
+  const c = {
+    plataforma, env, cwd, termux, sistema: sistemaDe({ plataforma, env }), sessao: sessao === undefined ? sessaoDe({ plataforma, env }) : sessao,
+    achar(nome) { if (!achados.has(nome)) achados.set(nome, acha(nome) || null); return achados.get(nome); },
+    tem: (nome) => Boolean(c.achar(nome)),
+    /** `ingles`: a saída vai ser lida por programa ("Mute: yes", e não "Mudo: sim"). */
+    rodar: (passo, { ingles = false, ...o } = {}) => rodar(passo, { execFileFn, achar: c.achar, cwd, env: ingles ? { ...env, LC_ALL: 'C' } : env, sessaoPs, ...o }),
+    /** Como rodar(), mas devolve a saída e lança quando não dá certo. */
+    async exigir(passo, o) { const r = await c.rodar(passo, o); if (!r.ok) throw new Error(r.erro); return r.saida; },
+    /** Lança: falta um programa. `chaves`: as de PACOTES, da melhor para a pior. */
+    falta(para, ...chaves) {
+      const como = chaves.map((k) => comoInstalar(k, { plataforma, env, achar: c.achar })).find(Boolean);
+      throw new Error(`para ${para}, falta um programa.${como ? ` Instale com: ${como}` : ''}`);
+    },
+  };
+  return c;
 }
 
 // ---------------------------------------------------------------------------
@@ -196,7 +243,8 @@ const PACOTES = Object.freeze({
   ffmpeg: { apt: 'ffmpeg', dnf: 'ffmpeg-free', pacman: 'ffmpeg', zypper: 'ffmpeg', brew: 'ffmpeg', winget: 'Gyan.FFmpeg', termux: 'ffmpeg' },
   imagemagick: { apt: 'imagemagick', dnf: 'ImageMagick', pacman: 'imagemagick', zypper: 'ImageMagick', brew: 'imagemagick', winget: 'ImageMagick.ImageMagick', termux: 'imagemagick' },
   xdotool: 'xdotool', wmctrl: 'wmctrl', xclip: 'xclip', 'wl-clipboard': 'wl-clipboard', playerctl: 'playerctl', brightnessctl: 'brightnessctl',
-  grim: 'grim', ydotool: 'ydotool', cups: 'cups-client', scrot: 'scrot',
+  grim: 'grim', ydotool: 'ydotool', scrot: 'scrot', wtype: 'wtype', 'wf-recorder': 'wf-recorder', ddcutil: 'ddcutil', feh: 'feh',
+  cups: { apt: 'cups-client', dnf: 'cups-client', pacman: 'cups', zypper: 'cups-client' },
   'pulseaudio-utils': { apt: 'pulseaudio-utils', dnf: 'pulseaudio-utils', pacman: 'libpulse', zypper: 'pulseaudio-utils' },
   notificar: { apt: 'libnotify-bin', dnf: 'libnotify', pacman: 'libnotify', zypper: 'libnotify-tools' },
   'espeak-ng': { apt: 'espeak-ng', dnf: 'espeak-ng', pacman: 'espeak-ng', zypper: 'espeak-ng', brew: 'espeak-ng', termux: 'espeak' },
@@ -230,5 +278,5 @@ function comoInstalar(chave, o = {}) {
 
 module.exports = {
   nomeDoSistema, versaoDoMac, nomeDoLinux, noTermux, raizDoWindows, acharComando, naoProcurarNaPastaAtual, buscaEhNossa,
-  psAspas, ps, lerPs, PS_ENTRADA, osa, osaArg, jxa, rodar, gerenciador, comoInstalar, PACOTES,
+  psAspas, ps, lerPs, PS_ENTRADA, osa, osaArg, jxa, rodar, sessaoDe, sistemaDe, contexto, gerenciador, comoInstalar, PACOTES,
 };
