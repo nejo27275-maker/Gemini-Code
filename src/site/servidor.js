@@ -82,6 +82,8 @@ const ARQUIVOS = Object.freeze({
   '/comum.js': ['comum.js', JS],
   // v0.75.0: reconhecer uma chave colada no chat (o mesmo núcleo que o servidor e o cofre usam)
   '/segredos-nucleo.js': ['segredos-nucleo.js', JS],
+  // v0.107.0: todos os modelos de resposta para escolher (o mesmo núcleo que o servidor usa para ler as listas)
+  '/modelos-nucleo.js': ['modelos-nucleo.js', JS],
   // v0.59.0: o criador de design e o app instalável
   '/design': ['design.html', HTML],
   '/design.js': ['design.js', JS],

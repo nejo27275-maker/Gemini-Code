@@ -73,13 +73,14 @@ test('a página Chaves no navegador: Outras IAs guarda a chave conferida (o camp
   const nav = await abrir(s.endereco('/chaves'));
   t.after(() => nav.fechar());
 
-  // a lista: as sete, sem chave, e quem responde agora
-  await esperar(nav, 'document.querySelectorAll("#ias-lista li").length === 7');
+  // a lista: todas as do catálogo, sem chave, e quem responde agora
+  const quantas = require('../src/ias').IDS.length;
+  await esperar(nav, `document.querySelectorAll("#ias-lista li").length === ${quantas}`);
   assert.match(await texto(nav, 'ias-agora'), /^Agora responde: o modelo local — falta a chave da nuvem do automático/);
   assert.match(await js(nav, `${itemDe('Claude (Anthropic)')}.textContent`), /sem chave · pegue em platform\.claude\.com/);
   assert.equal(await js(nav, 'document.querySelectorAll("#ias-lista button").length'), 0, 'sem chave, sem Usar nem Apagar');
   assert.equal(await js(nav, 'document.getElementById("ias-voltar").hidden'), true);
-  assert.equal(await js(nav, 'document.getElementById("ias-qual").options.length'), 7);
+  assert.equal(await js(nav, 'document.getElementById("ias-qual").options.length'), quantas);
   await js(nav, '{ const q = document.getElementById("ias-qual"); q.value = "claude"; q.dispatchEvent(new Event("change")); }');
   assert.equal(await texto(nav, 'ias-rotulo-chave'), 'A chave do Claude (começa com sk-ant-api)');
   assert.match(await texto(nav, 'ias-onde'), /^Pegue em platform\.claude\.com, em "API keys"/);

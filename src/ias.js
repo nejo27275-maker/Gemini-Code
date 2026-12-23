@@ -3,7 +3,8 @@
 // chave da PRÓPRIA pessoa e só no endereço oficial fixo da empresa (nunca um endereço vindo do modelo, de uma página
 // ou de um arquivo). O Claude fala direto com a API da Anthropic (src/providers/anthropic.js, sem biblioteca nova:
 // a escolha da pessoa); as outras falam o formato compatível com a OpenAI (src/providers/openai.js com o preset daqui).
-// O OpenRouter dá acesso a centenas de modelos (de várias empresas) com uma chave só.
+// O OpenRouter dá acesso a centenas de modelos (de várias empresas) com uma chave só. v0.107.0: entraram as empresas que
+// faltavam, o GPT fala o formato Responses e qualquer modelo de resposta da lista serve, no Normal e no Ultra.
 //
 // A chave fica no config (0600, em SECRET_PATHS e PROTECTED_PATHS: o modelo não lê nem escreve), em `iaChaves`, ou na
 // variável de ambiente de cada empresa (ANTHROPIC_API_KEY...). A guardada ganha da do ambiente: a do ambiente pode ser
@@ -12,6 +13,8 @@
 'use strict';
 
 const { loadConfig, saveConfig } = require('./config');
+// v0.107.0: quais nomes são modelos de resposta, a ordem e a leitura de cada lista (o mesmo arquivo das páginas)
+const modelos = require('./site/publico/modelos-nucleo');
 
 const REPO = 'https://github.com/nejo27275-maker/Gemini-Code';
 
@@ -28,9 +31,24 @@ const PREFIXOS_CONHECIDOS = Object.freeze([
   { prefixo: 'sk-or-', ia: 'openrouter' },
   { prefixo: 'gsk_', ia: 'groq' },
   { prefixo: 'xai-', ia: 'xai' },
+  { prefixo: 'pplx-', ia: 'perplexity' },
+  { prefixo: 'nvapi-', ia: 'nvidia' },
+  { prefixo: 'hf_', ia: 'huggingface' },
+  { prefixo: 'csk-', ia: 'cerebras' },
+  { prefixo: 'vck_', ia: 'vercel' },
+  { prefixo: 'github_pat_', ia: 'github' },
+  { prefixo: 'ghp_', ia: 'github' },
   { prefixo: 'AIza', ia: 'gemini' },
   { prefixo: 'AQ.', ia: 'gemini' },
 ]);
+
+// v0.107.0: as empresas que falam o formato de sempre da OpenAI só dizem o que é delas; o resto é igual para todas. Sem
+// modelo fixo (os nomes mudam a cada versão): a pessoa escolhe na lista da chave, ou vai o mais novo dela.
+const compativel = (o) => ({
+  formato: 'openai', modeloPadrao: '', lista: 'geral', prefixos: [], maxTokens: 8192, contexto: 128000, opcoesDeStream: true, imagens: true, ...o,
+});
+// quem hospeda modelos abertos de várias empresas: o mais novo da lista pode ser qualquer um, então a preferência é por família
+const ABERTOS = Object.freeze([/(?:^|\/)gpt-oss-120b(?:$|[-:])/i, /(?:^|\/)glm-\d/i, /(?:^|\/)kimi-k\d/i, /(?:^|\/)deepseek-v\d/i, /(?:^|\/)qwen\d/i, /llama-?[34]/i]);
 
 const IAS = tabela({
   claude: {
@@ -44,44 +62,49 @@ const IAS = tabela({
     maxTokens: 64000, contexto: 1000000,
   },
   gpt: {
-    nome: 'GPT', empresa: 'OpenAI', formato: 'openai',
+    // v0.107.0: o formato Responses (os GPT-6 não usam ferramentas no Chat Completions); os de pesquisa só existem no Chat
+    nome: 'GPT', empresa: 'OpenAI', formato: 'responses', chatTambem: true,
     base: 'https://api.openai.com/v1', ambiente: 'OPENAI_API_KEY',
-    // sem nome fixo: o mais novo da lista da própria chave (escolherDaLista), porque os nomes mudam a cada versão
-    modeloPadrao: '', lista: 'gpt',
+    // sem nome fixo: o mais novo da lista da própria chave (escolherDaLista), porque os nomes mudam a cada versão. O
+    // "sol" é o do meio da família nova (o "astra" custa bem mais; o "luna" é o pequeno): a pessoa troca na lista
+    modeloPadrao: '', lista: 'gpt', preferidos: [/^gpt-\d{1,2}(?:\.\d{1,2})?(?:-sol)?$/, /^gpt-\d{1,2}(?:\.\d{1,2})?o$/],
     ondePegar: 'platform.openai.com, em "API keys"',
     prefixos: ['sk-'],
-    // os modelos novos da OpenAI recusam "max_tokens" (pedem "max_completion_tokens", que inclui o raciocínio)
-    campoMaxTokens: 'max_completion_tokens', maxTokens: 32000, contexto: 128000, opcoesDeStream: true, imagens: true,
+    // os modelos novos da OpenAI recusam "max_tokens" no Chat (pedem "max_completion_tokens", que inclui o raciocínio)
+    campoMaxTokens: 'max_completion_tokens', maxTokens: 32000, contexto: 272000, opcoesDeStream: true, imagens: true,
+    esforco: 'reasoning_effort', cifrado: true,
   },
   deepseek: {
     nome: 'DeepSeek', empresa: 'DeepSeek', formato: 'openai',
     base: 'https://api.deepseek.com', ambiente: 'DEEPSEEK_API_KEY',
-    // deepseek-chat usa ferramentas; deepseek-reasoner pensa antes (gemini-code ia modelo deepseek deepseek-reasoner)
-    modeloPadrao: 'deepseek-chat',
+    // v0.107.0: o "deepseek-chat" saiu do ar em 24/07/2026: o mais novo da lista da chave (o "flash", o de uso geral)
+    modeloPadrao: '', lista: 'deepseek', preferidos: [/^deepseek-v\d+(?:\.\d+)?-flash$/, /^deepseek-(?:flash|chat)$/],
     ondePegar: 'platform.deepseek.com, em "API keys"',
     prefixos: ['sk-'],
-    // o deepseek-chat não recebe imagens; o deepseek-reasoner pede o raciocínio de volta entre uma ferramenta e outra
-    maxTokens: 8192, contexto: 128000, opcoesDeStream: true, imagens: false, devolverRaciocinio: true,
+    // o V4 pede de volta o raciocínio de todas as rodadas com ferramentas
+    maxTokens: 16384, contexto: 128000, opcoesDeStream: true, imagens: false, devolverRaciocinio: true, raciocinioDeTodas: true,
+    esforco: 'thinking', esforcoMaximo: 'max',
   },
   openrouter: {
-    nome: 'OpenRouter', empresa: 'OpenRouter (vários modelos com uma chave só)', formato: 'openai',
+    varias: true, nome: 'OpenRouter', empresa: 'OpenRouter (vários modelos com uma chave só)', formato: 'openai',
     base: 'https://openrouter.ai/api/v1', ambiente: 'OPENROUTER_API_KEY',
     // o roteador automático do OpenRouter escolhe o modelo; para um fixo: gemini-code ia modelo openrouter anthropic/...
     modeloPadrao: 'openrouter/auto',
     ondePegar: 'openrouter.ai, em "Keys"',
     prefixos: ['sk-or-'],
-    maxTokens: 8192, contexto: 128000, opcoesDeStream: true, imagens: true,
+    maxTokens: 8192, contexto: 128000, opcoesDeStream: true, imagens: true, esforco: 'reasoning', esforcoMaximo: 'xhigh',
     // opcionais do OpenRouter (identificam o app); não carregam nada da pessoa
     cabecalhos: { 'HTTP-Referer': REPO, 'X-Title': 'gemini-code' },
   },
   groq: {
-    nome: 'Groq', empresa: 'Groq (modelos abertos, muito rápidos)', formato: 'openai',
+    varias: true, nome: 'Groq', empresa: 'Groq (modelos abertos, muito rápidos)', formato: 'openai',
     base: 'https://api.groq.com/openai/v1', ambiente: 'GROQ_API_KEY',
-    modeloPadrao: '', lista: 'groq',
+    // a Groq troca os modelos com frequência: a preferência é por família, o primeiro que a chave tiver
+    modeloPadrao: '', lista: 'groq', preferidos: [/^openai\/gpt-oss-120b$/, /^moonshotai\/kimi-k2/, /^meta-models\/muse-spark/, /^qwen\/qwen3/, /^meta-llama\/llama-4-maverick/, /^llama-3\.3-70b-versatile$/],
     ondePegar: 'console.groq.com, em "API Keys"',
     prefixos: ['gsk_'],
     // a maioria dos modelos da Groq não recebe imagens
-    maxTokens: 8192, contexto: 128000, opcoesDeStream: true, imagens: false,
+    maxTokens: 8192, contexto: 128000, opcoesDeStream: true, imagens: false, esforco: 'reasoning_effort',
   },
   mistral: {
     nome: 'Mistral', empresa: 'Mistral AI', formato: 'openai',
@@ -90,31 +113,106 @@ const IAS = tabela({
     ondePegar: 'console.mistral.ai, em "API Keys"',
     prefixos: [],
     // a API da Mistral recusa campos que não conhece: sem stream_options; imagens só em alguns modelos (não arrisca)
-    maxTokens: 8192, contexto: 128000, opcoesDeStream: false, imagens: false,
+    maxTokens: 8192, contexto: 128000, opcoesDeStream: false, imagens: false, esforco: 'reasoning_effort',
   },
   xai: {
-    nome: 'Grok', empresa: 'xAI', formato: 'openai',
+    nome: 'Grok', empresa: 'xAI', formato: 'openai', responsesTambem: true,
     base: 'https://api.x.ai/v1', ambiente: 'XAI_API_KEY',
-    modeloPadrao: '', lista: 'xai',
+    modeloPadrao: '', lista: 'xai', preferidos: [/^grok-\d{1,2}(?:\.\d{1,2})?(?:-latest)?$/],
     ondePegar: 'console.x.ai, em "API Keys"',
     prefixos: ['xai-'],
-    maxTokens: 8192, contexto: 128000, opcoesDeStream: true, imagens: true,
+    maxTokens: 8192, contexto: 128000, opcoesDeStream: true, imagens: true, esforco: 'reasoning_effort',
   },
+
+  // --- v0.107.0: as outras empresas (o endereço de cada uma conferido na documentação dela em 22/12/2026; nenhuma foi
+  // testada com uma chave de verdade: docs/IAS.md) ---
+  perplexity: compativel({
+    // o Sonar pesquisa na web e responde com as fontes; a API antiga (chat/completions) saiu do ar em 27/09/2026
+    nome: 'Perplexity', empresa: 'Perplexity (pesquisa na web)', formato: 'responses', base: 'https://api.perplexity.ai/v1', ambiente: 'PERPLEXITY_API_KEY',
+    ondePegar: 'perplexity.ai, nas configurações, em "API"', preferidos: [/^perplexity\/sonar$/, /sonar/], esforco: 'reasoning_effort', ferramentasDaCasa: [{ type: 'web_search' }],
+  }),
+  kimi: compativel({ nome: 'Kimi', empresa: 'Moonshot AI', base: 'https://api.moonshot.ai/v1', ambiente: 'MOONSHOT_API_KEY', ondePegar: 'platform.kimi.ai, em "API Keys"', esforco: 'reasoning_effort', esforcoMaximo: 'max', devolverRaciocinio: true }),
+  zai: compativel({ nome: 'GLM', empresa: 'Z.ai', base: 'https://api.z.ai/api/paas/v4', ambiente: 'ZAI_API_KEY', ondePegar: 'z.ai, em "API Keys"', preferidos: [/^glm-\d+(?:\.\d+)?$/], esforco: 'reasoning_effort' }),
+  qwen: compativel({ nome: 'Qwen', empresa: 'Alibaba Cloud', base: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', ambiente: 'DASHSCOPE_API_KEY', ondePegar: 'Alibaba Cloud, em "Model Studio" (a chave da região internacional)', preferidos: [/^qwen\d+(?:\.\d+)?-max$/, /^qwen-max/] }),
+  minimax: compativel({ nome: 'MiniMax', empresa: 'MiniMax', base: 'https://api.minimax.io/v1', ambiente: 'MINIMAX_API_KEY', ondePegar: 'platform.minimax.io, em "API Keys"', preferidos: [/^minimax-m\d+(?:\.\d+)?$/i] }),
+  meta: compativel({ nome: 'Meta', empresa: 'Meta (Muse e Llama)', base: 'https://api.meta.ai/v1', ambiente: 'META_API_KEY', ondePegar: 'ai.developer.meta.com, em "API keys"', preferidos: [/^muse-spark-\d+(?:\.\d+)?$/], esforco: 'reasoning_effort', esforcoMaximo: 'xhigh' }),
+  cohere: compativel({ nome: 'Cohere', empresa: 'Cohere', base: 'https://api.cohere.ai/compatibility/v1', ambiente: 'COHERE_API_KEY', ondePegar: 'dashboard.cohere.com, em "API keys"', listaEm: 'https://api.cohere.ai/v1/models?endpoint=chat&page_size=1000', preferidos: [/^command-a-plus/, /^command-a-\d/], opcoesDeStream: false }),
+  maritaca: compativel({ nome: 'Maritaca', empresa: 'Maritaca AI (feita no Brasil)', base: 'https://chat.maritaca.ai/api', ambiente: 'MARITACA_API_KEY', ondePegar: 'plataforma.maritaca.ai, em "Chaves de API"', preferidos: [/^sabia-\d+(?:\.\d+)?$/], imagens: false }),
+  nova: compativel({ nome: 'Amazon Nova', empresa: 'Amazon', base: 'https://api.nova.amazon.com/v1', ambiente: 'NOVA_API_KEY', ondePegar: 'nova.amazon.com/dev' }),
+  ai21: compativel({ nome: 'Jamba', empresa: 'AI21', base: 'https://api.ai21.com/studio/v1', ambiente: 'AI21_API_KEY', ondePegar: 'studio.ai21.com, em "API Keys"', modeloPadrao: 'jamba-large', maxTokens: 4096, imagens: false }),
+  reka: compativel({ nome: 'Reka', empresa: 'Reka', base: 'https://api.reka.ai/v1', ambiente: 'REKA_API_KEY', ondePegar: 'platform.reka.ai, em "API Keys"' }),
+  writer: compativel({ nome: 'Palmyra', empresa: 'Writer', base: 'https://api.writer.com/v1', caminho: '/chat', ambiente: 'WRITER_API_KEY', ondePegar: 'app.writer.com, em "AI Studio"', imagens: false }),
+  upstage: compativel({ nome: 'Solar', empresa: 'Upstage', base: 'https://api.upstage.ai/v1', ambiente: 'UPSTAGE_API_KEY', ondePegar: 'console.upstage.ai, em "API Keys"', preferidos: [/^solar-pro\d+$/], imagens: false }),
+  inception: compativel({ nome: 'Mercury', empresa: 'Inception', base: 'https://api.inceptionlabs.ai/v1', ambiente: 'INCEPTION_API_KEY', ondePegar: 'platform.inceptionlabs.ai, em "API Keys"', imagens: false }),
+  xiaomi: compativel({ nome: 'MiMo', empresa: 'Xiaomi', base: 'https://api.xiaomimimo.com/v1', ambiente: 'MIMO_API_KEY', cabecalhoDaChave: 'api-key', ondePegar: 'platform.xiaomimimo.com, em "API Keys"', preferidos: [/^mimo-v\d+(?:\.\d+)?-pro$/] }),
+  stepfun: compativel({ nome: 'Step', empresa: 'StepFun', base: 'https://api.stepfun.ai/v1', ambiente: 'STEP_API_KEY', ondePegar: 'platform.stepfun.ai, em "API Keys"' }),
+  tencent: compativel({ nome: 'Hunyuan', empresa: 'Tencent Cloud', base: 'https://tokenhub-intl.tencentcloudmaas.com/v1', ambiente: 'TENCENT_TOKENHUB_API_KEY', ondePegar: 'Tencent Cloud, em "TokenHub" (a chave da região internacional)' }),
+  byteplus: compativel({ nome: 'Seed', empresa: 'BytePlus (ByteDance)', base: 'https://ark.ap-southeast.bytepluses.com/api/v3', ambiente: 'ARK_API_KEY', ondePegar: 'console.byteplus.com, em "ModelArk"' }),
+  baidu: compativel({ nome: 'ERNIE', empresa: 'Baidu', base: 'https://qianfan.baidubce.com/v2', ambiente: 'QIANFAN_API_KEY', ondePegar: 'console.bce.baidu.com, em "Qianfan"', preferidos: [/^ernie-\d+(?:\.\d+)?$/] }),
+  sarvam: compativel({ nome: 'Sarvam', empresa: 'Sarvam AI', base: 'https://api.sarvam.ai/v2', ambiente: 'SARVAM_API_KEY', ondePegar: 'dashboard.sarvam.ai, em "API Keys"', imagens: false }),
+  // quem hospeda os modelos abertos de todas (Llama, Qwen, DeepSeek, GLM, Kimi, GPT-OSS, Gemma, Nemotron...)
+  huggingface: compativel({ varias: true, nome: 'Hugging Face', empresa: 'Hugging Face (milhares de modelos abertos)', base: 'https://router.huggingface.co/v1', ambiente: 'HF_TOKEN', ondePegar: 'huggingface.co, em "Settings", "Access Tokens"', prefixos: ['hf_'], preferidos: ABERTOS }),
+  nvidia: compativel({ varias: true, nome: 'NVIDIA', empresa: 'NVIDIA (modelos abertos)', base: 'https://integrate.api.nvidia.com/v1', ambiente: 'NVIDIA_API_KEY', ondePegar: 'build.nvidia.com, em "API Keys"', prefixos: ['nvapi-'], preferidos: ABERTOS }),
+  github: compativel({ varias: true, nome: 'GitHub Models', empresa: 'GitHub Models (vários modelos com o token do GitHub)', base: 'https://models.github.ai/inference', ambiente: 'GITHUB_MODELS_TOKEN', ondePegar: 'github.com, em "Settings", "Developer settings" (um token só com a permissão "Models")', listaEm: 'https://models.github.ai/catalog/models', preferidos: [/^openai\/gpt-\d+(?:\.\d+)?$/, ...ABERTOS] }),
+  vercel: compativel({ varias: true, nome: 'Vercel AI Gateway', empresa: 'Vercel AI Gateway (vários modelos com uma chave só)', base: 'https://ai-gateway.vercel.sh/v1', ambiente: 'AI_GATEWAY_API_KEY', ondePegar: 'vercel.com, em "AI Gateway"', preferidos: [/^openai\/gpt-\d+(?:\.\d+)?(?:-sol)?$/, ...ABERTOS] }),
+  together: compativel({ varias: true, nome: 'Together AI', empresa: 'Together AI (modelos abertos)', base: 'https://api.together.ai/v1', ambiente: 'TOGETHER_API_KEY', ondePegar: 'api.together.ai, em "API Keys"', preferidos: ABERTOS }),
+  fireworks: compativel({ varias: true, nome: 'Fireworks', empresa: 'Fireworks AI (modelos abertos)', base: 'https://api.fireworks.ai/inference/v1', ambiente: 'FIREWORKS_API_KEY', ondePegar: 'app.fireworks.ai, em "API Keys"', listaEm: 'https://api.fireworks.ai/v1/accounts/fireworks/models?pageSize=200&filter=supports_serverless%3Dtrue', preferidos: ABERTOS }),
+  deepinfra: compativel({ varias: true, nome: 'DeepInfra', empresa: 'DeepInfra (modelos abertos)', base: 'https://api.deepinfra.com/v1/openai', ambiente: 'DEEPINFRA_TOKEN', ondePegar: 'deepinfra.com, em "API Keys"', preferidos: ABERTOS }),
+  cerebras: compativel({ varias: true, nome: 'Cerebras', empresa: 'Cerebras (modelos abertos, muito rápidos)', base: 'https://api.cerebras.ai/v1', ambiente: 'CEREBRAS_API_KEY', ondePegar: 'cloud.cerebras.ai, em "API Keys"', preferidos: ABERTOS, esforco: 'reasoning_effort' }),
+  sambanova: compativel({ varias: true, nome: 'SambaNova', empresa: 'SambaNova (modelos abertos, muito rápidos)', base: 'https://api.sambanova.ai/v1', ambiente: 'SAMBANOVA_API_KEY', ondePegar: 'cloud.sambanova.ai, em "API Keys"', preferidos: ABERTOS }),
+  novita: compativel({ varias: true, nome: 'Novita', empresa: 'Novita AI (modelos abertos)', base: 'https://api.novita.ai/openai/v1', ambiente: 'NOVITA_API_KEY', ondePegar: 'novita.ai, em "Key Management"', preferidos: ABERTOS }),
+  nebius: compativel({ varias: true, nome: 'Nebius', empresa: 'Nebius Token Factory (modelos abertos)', base: 'https://api.tokenfactory.nebius.com/v1', ambiente: 'NEBIUS_API_KEY', ondePegar: 'tokenfactory.nebius.com, em "API keys"', preferidos: ABERTOS }),
+  hyperbolic: compativel({ varias: true, nome: 'Hyperbolic', empresa: 'Hyperbolic (modelos abertos)', base: 'https://api.hyperbolic.ai/inference/v1', ambiente: 'HYPERBOLIC_API_KEY', ondePegar: 'app.hyperbolic.ai, em "API Keys"', preferidos: ABERTOS }),
+  siliconflow: compativel({ varias: true, nome: 'SiliconFlow', empresa: 'SiliconFlow (modelos abertos)', base: 'https://api.siliconflow.com/v1', ambiente: 'SILICONFLOW_API_KEY', ondePegar: 'cloud.siliconflow.com, em "API Keys"', preferidos: ABERTOS }),
+  baseten: compativel({ varias: true, nome: 'Baseten', empresa: 'Baseten (modelos abertos)', base: 'https://inference.baseten.co/v1', ambiente: 'BASETEN_API_KEY', ondePegar: 'app.baseten.co, em "API keys"', preferidos: ABERTOS }),
+  friendli: compativel({ varias: true, nome: 'FriendliAI', empresa: 'FriendliAI (modelos abertos)', base: 'https://api.friendli.ai/serverless/v1', ambiente: 'FRIENDLI_TOKEN', ondePegar: 'friendli.ai, em "Friendli Suite"', preferidos: ABERTOS }),
+  wandb: compativel({ varias: true, nome: 'W&B Inference', empresa: 'Weights & Biases (modelos abertos)', base: 'https://api.inference.wandb.ai/v1', ambiente: 'WANDB_API_KEY', ondePegar: 'wandb.ai, em "User settings"', preferidos: ABERTOS }),
+  scaleway: compativel({ varias: true, nome: 'Scaleway', empresa: 'Scaleway (modelos abertos, na Europa)', base: 'https://api.scaleway.ai/v1', ambiente: 'SCW_SECRET_KEY', ondePegar: 'console.scaleway.com, em "API keys"', preferidos: ABERTOS }),
+  ovhcloud: compativel({ varias: true, nome: 'OVHcloud', empresa: 'OVHcloud AI Endpoints (modelos abertos, na Europa)', base: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1', ambiente: 'OVH_AI_ENDPOINTS_ACCESS_TOKEN', ondePegar: 'OVHcloud, em "AI Endpoints"', preferidos: ABERTOS }),
+  'ollama-nuvem': compativel({ varias: true, nome: 'Ollama (nuvem)', empresa: 'Ollama (os modelos abertos na nuvem deles)', base: 'https://ollama.com/v1', ambiente: 'OLLAMA_API_KEY', ondePegar: 'ollama.com, em "Settings", "Keys"', preferidos: ABERTOS }),
+  poe: compativel({ varias: true, nome: 'Poe', empresa: 'Poe (vários modelos com uma chave só)', base: 'https://api.poe.com/v1', ambiente: 'POE_API_KEY', ondePegar: 'poe.com/api_key' }),
 });
 
 const IDS = Object.freeze(Object.keys(IAS));
-// apelidos que a pessoa escreve (gemini-code ia usar chatgpt): tabela sem protótipo, lida com hasOwnProperty
+// apelidos que a pessoa escreve (gemini-code ia usar chatgpt): tabela sem protótipo, lida com hasOwnProperty. O próprio id
+// de cada uma sempre vale.
 const APELIDOS = (() => {
   const t = Object.create(null);
   const por = {
-    claude: ['claude', 'anthropic'],
-    gpt: ['gpt', 'chatgpt', 'openai'],
-    deepseek: ['deepseek', 'deep-seek'],
-    openrouter: ['openrouter', 'open-router'],
-    groq: ['groq'],
-    mistral: ['mistral', 'mistralai', 'le-chat'],
-    xai: ['xai', 'grok', 'x-ai'],
+    claude: ['anthropic'],
+    gpt: ['chatgpt', 'openai'],
+    deepseek: ['deep-seek'],
+    openrouter: ['open-router'],
+    mistral: ['mistralai', 'le-chat'],
+    xai: ['grok', 'x-ai'],
+    perplexity: ['pplx', 'sonar'],
+    kimi: ['moonshot', 'moonshotai'],
+    zai: ['glm', 'z-ai', 'zhipu'],
+    qwen: ['alibaba', 'dashscope'],
+    meta: ['muse', 'meta-ai'],
+    cohere: ['command'],
+    maritaca: ['sabia', 'sabiá', 'maritalk'],
+    nova: ['amazon', 'amazon-nova'],
+    ai21: ['jamba'],
+    writer: ['palmyra'],
+    upstage: ['solar'],
+    inception: ['mercury'],
+    xiaomi: ['mimo'],
+    stepfun: ['step'],
+    tencent: ['hunyuan'],
+    byteplus: ['bytedance', 'doubao', 'seed'],
+    baidu: ['ernie', 'qianfan'],
+    huggingface: ['hugging-face', 'hf'],
+    nvidia: ['nim'],
+    github: ['github-models'],
+    vercel: ['ai-gateway', 'vercel-ai-gateway'],
+    together: ['together-ai'],
+    fireworks: ['fireworks-ai'],
+    wandb: ['weights-biases'],
+    ovhcloud: ['ovh'],
+    'ollama-nuvem': ['ollama-cloud'],
   };
+  for (const id of IDS) t[id] = id;
   for (const [id, nomes] of Object.entries(por)) for (const n of nomes) t[n] = id;
   return Object.freeze(t);
 })();
@@ -129,6 +227,9 @@ const VALIDADE_LISTA_MS = 60 * 60 * 1000;
 const comoTexto = (t) => (typeof t === 'string' ? t : '');
 const daTabela = (t, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(t, k);
 const ehObjeto = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// as linhas de "Uso:" mostram as primeiras (são dezenas): a lista toda fica em "gemini-code ia"
+const USO_DOS_IDS = `${IDS.slice(0, 8).join('|')}|... (todas: gemini-code ia)`;
 
 function existe(id) { return daTabela(IAS, id); }
 function info(id) { return existe(id) ? IAS[id] : null; }
@@ -148,6 +249,25 @@ function baseDe(id) {
   const ia = info(id);
   if (!ia) return '';
   return testes.bases && daTabela(testes.bases, id) ? testes.bases[id] : ia.base;
+}
+
+/** Os endereços de um pedido de conversa, por formato: { openai, responses } (vazio = esta empresa não tem). */
+function enderecosDe(id) {
+  const ia = info(id);
+  if (!ia || ia.formato === 'anthropic') return { openai: '', responses: '' };
+  const base = baseDe(id);
+  return {
+    openai: ia.formato === 'openai' || ia.chatTambem ? base + (ia.caminho || '/chat/completions') : '',
+    responses: ia.formato === 'responses' || ia.responsesTambem ? `${base}/responses` : '',
+  };
+}
+// os modelos de pesquisa da OpenAI só existem no Chat Completions
+const SO_NO_CHAT = /(?:^|[-/])search-(?:preview|api)(?:$|-)/;
+/** O formato do pedido deste modelo: 'anthropic', 'responses' ou 'openai'. */
+function formatoDoModelo(id, modelo) {
+  const ia = info(id);
+  if (!ia) return '';
+  return ia.formato === 'responses' && ia.chatTambem && SO_NO_CHAT.test(comoTexto(modelo)) ? 'openai' : ia.formato;
 }
 
 /** O id de uma IA a partir do que a pessoa escreveu ("ChatGPT", "grok", "claude"), ou null. */
@@ -185,7 +305,7 @@ function chaveDe(id, cfg) { return chaveCom(id, cfg).chave; }
  * longo de letras e números sem separador (a chave da Mistral; todo nome de modelo tem "-", ".", "/", ":" ou "_") ou
  * igual a uma das chaves desta config. Nunca é guardado, nunca vai num pedido e nunca aparece numa tela.
  */
-const COMECO_DE_CHAVE = /^(?:sk-|gsk_|xai-|AIza|AQ\.)/;
+const COMECO_DE_CHAVE = /^(?:sk-|gsk_|xai-|pplx-|nvapi-|hf_|csk-|vck_|github_pat_|ghp_|AIza|AQ\.)/;
 const BLOCO_DE_CHAVE = /^(?=[A-Za-z0-9]*[0-9])(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{24,}$/;
 function pareceChave(texto, cfg = loadConfig()) {
   const t = comoTexto(texto).trim();
@@ -198,8 +318,8 @@ function pareceChave(texto, cfg = loadConfig()) {
 function modeloConfigurado(id, cfg = loadConfig()) {
   const ia = info(id);
   if (!ia) return '';
-  const modelos = objetoDoConfig(cfg, 'iaModelos');
-  const escolhido = daTabela(modelos, id) ? comoTexto(modelos[id]).trim() : '';
+  const escolhidos = objetoDoConfig(cfg, 'iaModelos');
+  const escolhido = daTabela(escolhidos, id) ? comoTexto(escolhidos[id]).trim() : '';
   return escolhido && MODELO_OK.test(escolhido) && !pareceChave(escolhido, cfg) ? escolhido : ia.modeloPadrao;
 }
 
@@ -314,7 +434,7 @@ function dependeDoGemini(cfg = loadConfig()) {
 
 // --- a lista de modelos da chave (grátis: não gera nada) ---------------------------------------------------------
 
-const listas = new Map(); // id -> { em, nomes }
+const listas = new Map(); // id -> { em, nomes, itens }: os nomes, e o que a empresa diz de cada modelo
 function esquecerListas(id) { if (id) listas.delete(id); else listas.clear(); }
 
 // v0.105.0: sem o Buffer do Node (o mesmo arquivo roda na versão web, no navegador): o TextDecoder dos dois
@@ -334,10 +454,15 @@ async function lerCorpoLimitado(res, max) {
   return texto + leitor.decode();
 }
 
+/** A chave no cabeçalho desta empresa ("Authorization: Bearer", ou o nome próprio dela). */
+function cabecalhoDaChave(ia, chave) {
+  return ia && ia.cabecalhoDaChave ? { [ia.cabecalhoDaChave]: chave } : { Authorization: `Bearer ${chave}` };
+}
 function cabecalhosDe(id, chave) {
   const ia = info(id);
-  if (ia.formato === 'anthropic') return { 'x-api-key': chave, 'anthropic-version': require('./providers/anthropic').VERSAO_API };
-  return { Authorization: `Bearer ${chave}`, ...(ia.cabecalhos || {}) };
+  if (!chave) return {}; // só para saber se a lista é pública
+  if (ia.formato === 'anthropic') return { 'x-api-key': chave, 'anthropic-version': require('./providers/formatoClaude').VERSAO_API };
+  return { ...cabecalhoDaChave(ia, chave), ...(ia.cabecalhos || {}) };
 }
 
 // o que cada recusa quer dizer (texto fixo: nunca o corpo da resposta, que pode repetir a chave)
@@ -359,7 +484,8 @@ async function pedirComChave(id, caminho, chave, { fetchFn = fetch, signal, oQue
   const prazo = AbortSignal.timeout(PRAZO_LISTA_MS);
   let res;
   try {
-    res = await fetchFn(base + caminho, { headers: cabecalhosDe(id, chave), redirect: 'error', signal: signal ? AbortSignal.any([signal, prazo]) : prazo });
+    // uma empresa que lista os modelos em outro lugar da mesma API tem o endereço inteiro na tabela (nunca de fora dela)
+    res = await fetchFn(caminho.startsWith('https://') ? caminho : base + caminho, { headers: cabecalhosDe(id, chave), redirect: 'error', signal: signal ? AbortSignal.any([signal, prazo]) : prazo });
   } catch (err) {
     if (signal && signal.aborted) throw err;
     throw Object.assign(new Error(`não consegui falar com ${new URL(base).host} (${err && err.name === 'TimeoutError' ? 'sem resposta em 15 s' : 'sem conexão'}).`), { rede: true });
@@ -372,54 +498,100 @@ async function pedirComChave(id, caminho, chave, { fetchFn = fetch, signal, oQue
   return res;
 }
 
-/** A lista que ESTA chave enxerga, sem o guardado (para listarModelos e para conferir uma chave antes de guardar). */
+function caminhoDaLista(id) {
+  const ia = info(id);
+  if (ia.listaEm && !(testes.bases && daTabela(testes.bases, id))) return ia.listaEm;
+  return ia.formato === 'anthropic' ? '/models?limit=1000' : '/models';
+}
+/**
+ * A lista que ESTA chave enxerga, sem o guardado (para listarModelos e para conferir uma chave antes de guardar):
+ * { nomes, itens }. `itens` é o que a empresa diz de cada modelo (modelos-nucleo.js `ler`): se conversa, o contexto, o
+ * que aceita.
+ */
 async function pedirLista(id, chave, { fetchFn, signal } = {}) {
   const ia = info(id);
-  const res = await pedirComChave(id, ia.formato === 'anthropic' ? '/models?limit=1000' : '/models', chave, { fetchFn, signal });
+  const res = await pedirComChave(id, caminhoDaLista(id), chave, { fetchFn, signal });
   let dados;
   try { dados = JSON.parse(await lerCorpoLimitado(res, MAX_LISTA_BYTES)); } catch (err) {
     throw new Error(`${ia.nome}: a lista de modelos veio ${err && err.grande ? 'grande demais' : 'num formato que não entendi'}.`, { cause: err });
   }
-  const itens = Array.isArray(dados && dados.data) ? dados.data : Array.isArray(dados && dados.models) ? dados.models : [];
-  const nomes = [];
+  const brutos = Array.isArray(dados) ? dados : Array.isArray(dados && dados.data) ? dados.data : Array.isArray(dados && dados.models) ? dados.models : [];
+  const itens = [];
   const vistos = new Set();
-  const somar = (v) => {
-    const n = comoTexto(v).trim();
-    if (n && MODELO_OK.test(n) && !vistos.has(n)) { vistos.add(n); nomes.push(n); }
-  };
-  for (const item of itens.slice(0, 5000)) {
-    somar(item && (item.id || item.name));
+  const somar = (bruto) => { const item = modelos.ler(bruto); if (item && !vistos.has(item.id)) { vistos.add(item.id); itens.push(item); } };
+  for (const bruto of brutos.slice(0, modelos.MAX_ITENS)) {
+    if (!ehObjeto(bruto)) continue;
+    somar(bruto);
     // a Mistral lista os apelidos ("mistral-large-latest") dentro do modelo: eles também valem num pedido
-    if (item && Array.isArray(item.aliases)) for (const apelido of item.aliases.slice(0, 10)) somar(apelido);
+    if (Array.isArray(bruto.aliases)) for (const apelido of bruto.aliases.slice(0, 10)) if (typeof apelido === 'string') somar({ ...bruto, id: apelido, name: undefined, display_name: undefined });
   }
-  return nomes;
+  return { nomes: itens.map((i) => i.id), itens };
 }
 
 // a conferência de uma chave: o OpenRouter em GET /key (a lista dele é pública: não confere nada), as outras pela lista
-// de modelos. Devolve os nomes (null no OpenRouter) ou lança o erro de pedirComChave.
+// de modelos. Devolve a lista (null no OpenRouter) ou lança o erro de pedirComChave. v0.107.0: nas empresas novas não sei
+// se a lista é pública, então a mesma lista é pedida também SEM chave: se abrir (`publica`), ela não prova nada da chave.
 async function pedirConferencia(id, chave, { fetchFn, signal } = {}) {
   if (id === 'openrouter') {
     const res = await pedirComChave(id, '/key', chave, { fetchFn, signal, oQue: 'a conferência da chave' });
     try { await lerCorpoLimitado(res, 64 * 1024); } catch { /* a resposta só importa pelo status */ }
     return null;
   }
-  return pedirLista(id, chave, { fetchFn, signal });
+  if (info(id).lista !== 'geral') return pedirLista(id, chave, { fetchFn, signal });
+  const semChave = pedirComChave(id, caminhoDaLista(id), '', { fetchFn, signal })
+    .then((res) => { Promise.resolve(res.body && res.body.cancel()).catch(() => {}); return true; }, () => false);
+  const lista = await pedirLista(id, chave, { fetchFn, signal });
+  return { ...lista, publica: await semChave };
 }
+const LISTA_PUBLICA = 'a lista de modelos dela é pública (abre com qualquer chave): só a primeira pergunta diz se a chave vale';
 
 /**
  * Os nomes dos modelos que a chave enxerga (GET /models: não gasta crédito de geração). Lança um erro com texto fixo
  * (nunca o corpo da resposta nem a chave). `fetchFn` é trocável nos testes.
  */
 async function listarModelos(id, { cfg = loadConfig(), fetchFn = fetch, forcar = false, signal } = {}) {
+  return (await lerLista(id, { cfg, fetchFn, forcar, signal })).nomes;
+}
+async function lerLista(id, { cfg = loadConfig(), fetchFn = fetch, forcar = false, signal } = {}) {
   const ia = info(id);
   if (!ia) throw new Error('IA desconhecida.');
   const chave = chaveDe(id, cfg);
   if (!chave) throw Object.assign(new Error(`sem chave do ${ia.nome}. Guarde com: gemini-code ia chave ${id}`), { semChave: true });
   const guardada = listas.get(id);
-  if (!forcar && guardada && Date.now() - guardada.em < VALIDADE_LISTA_MS) return guardada.nomes;
-  const nomes = await pedirLista(id, chave, { fetchFn, signal });
-  listas.set(id, { em: Date.now(), nomes });
-  return nomes;
+  if (!forcar && guardada && Date.now() - guardada.em < VALIDADE_LISTA_MS) return guardada;
+  const lista = { em: Date.now(), ...await pedirLista(id, chave, { fetchFn, signal }) };
+  listas.set(id, lista);
+  return lista;
+}
+/** Os modelos de RESPOSTA desta IA, prontos para a pessoa escolher (modelos-nucleo.js `arrumar`): o nome, as marcas, a ordem. */
+async function modelosDeResposta(id, opcoes) { return modelos.arrumar(id, (await lerLista(id, opcoes)).itens); }
+/** O que a empresa disse deste modelo na lista (null antes de ela ser lida): { contexto, entradas, ferramentas... }. */
+function detalheDoModelo(id, modelo) {
+  const lista = listas.get(id);
+  return (lista && lista.itens.find((i) => i.id === modelo)) || null;
+}
+
+/**
+ * O que um pedido a esta IA leva (nucleoDasIas.js): o endereço oficial, a chave no cabeçalho, o formato e os limites
+ * deste modelo, pelo que a empresa disse dele na lista (quando ela já foi lida) ou pela tabela.
+ */
+function presetDe(id, modelo, chave) {
+  const ia = info(id);
+  const detalhe = detalheDoModelo(id, modelo);
+  return {
+    ia, modelo, rotulo: id, onde: new URL(baseDe(id)).host, urls: enderecosDe(id), formato: formatoDoModelo(id, modelo),
+    cabecalhoDaChave: cabecalhoDaChave(ia, chave), cabecalhos: ia.cabecalhos,
+    maxTokens: ia.maxTokens, campoMaxTokens: ia.campoMaxTokens, ctxTokens: (detalhe && detalhe.contexto) || ia.contexto,
+    opcoesDeStream: ia.opcoesDeStream, devolverRaciocinio: ia.devolverRaciocinio,
+    imagens: veImagens(id, modelo), avisoImagem: `o ${ia.nome} não recebe imagens por aqui`,
+    semFerramentas: Boolean(detalhe && detalhe.ferramentas === false),
+  };
+}
+/** Este modelo vê imagens? (o que a empresa disse dele; sem a lista, o que a tabela diz da empresa) */
+function veImagens(id, modelo) {
+  const ia = info(id);
+  const detalhe = detalheDoModelo(id, modelo);
+  return detalhe && detalhe.entradas ? detalhe.entradas.includes('image') : ia.formato === 'anthropic' || ia.imagens !== false;
 }
 
 /**
@@ -427,8 +599,8 @@ async function listarModelos(id, { cfg = loadConfig(), fetchFn = fetch, forcar =
  * lista a qualquer um, então ele confere em GET /key). Devolve { ok, motivo, modelos?, recusada?, rede? }:
  * - ok: a empresa aceitou a chave (`modelos` = quantos ela enxerga, quando veio a lista);
  * - recusada: a empresa disse que a chave não vale (401): não guarde;
- * - qualquer outro problema (sem internet, 403, 429, crédito, um endereço que não respondeu): não deu para conferir,
- *   e `motivo` diz por quê (quem chama guarda com um aviso).
+ * - qualquer outro problema (sem internet, 403, 429, crédito, um endereço que não respondeu, uma lista pública): não deu
+ *   para conferir, e `motivo` diz por quê (quem chama guarda com um aviso).
  * Nunca guarda nada nem a lista (a chave ainda não é a da pessoa), e nenhum texto repete a chave.
  */
 async function conferirChave(id, chave, { fetchFn = fetch, signal } = {}) {
@@ -438,8 +610,10 @@ async function conferirChave(id, chave, { fetchFn = fetch, signal } = {}) {
   if (problema) return { ok: false, recusada: true, motivo: problema };
   const c = comoTexto(chave).trim();
   try {
-    const nomes = await pedirConferencia(id, c, { fetchFn, signal });
-    if (!nomes) return { ok: true, motivo: `o ${ia.nome} aceitou a chave.` };
+    const lista = await pedirConferencia(id, c, { fetchFn, signal });
+    if (!lista) return { ok: true, motivo: `o ${ia.nome} aceitou a chave.` };
+    if (lista.publica) return { ok: false, publica: true, motivo: `${ia.nome}: ${LISTA_PUBLICA}.` };
+    const { nomes } = lista;
     return { ok: true, modelos: nomes.length, motivo: `o ${ia.nome} aceitou a chave (${nomes.length} ${nomes.length === 1 ? 'modelo' : 'modelos'} na lista).` };
   } catch (err) {
     if (signal && signal.aborted) throw err;
@@ -464,9 +638,11 @@ async function testarChave(id, { cfg = loadConfig(), fetchFn = fetch, signal } =
   const problema = problemaNaChave(id, chave);
   if (problema) return { ok: false, origem, recusada: true, motivo: `${ia.nome}: ${problema}` };
   try {
-    const nomes = await pedirConferencia(id, chave, { fetchFn, signal });
-    if (!nomes) return { ok: true, origem, motivo: `${ia.nome}: a chave vale (conferida em ${new URL(baseDe(id)).host}).` };
-    listas.set(id, { em: Date.now(), nomes });
+    const lista = await pedirConferencia(id, chave, { fetchFn, signal });
+    if (!lista) return { ok: true, origem, motivo: `${ia.nome}: a chave vale (conferida em ${new URL(baseDe(id)).host}).` };
+    listas.set(id, { em: Date.now(), nomes: lista.nomes, itens: lista.itens });
+    const { nomes } = lista;
+    if (lista.publica) return { ok: true, publica: true, origem, nomes, motivo: `${ia.nome}: a lista abriu (${nomes.length} modelos), mas não prova a chave: ${LISTA_PUBLICA}.` };
     return { ok: true, origem, nomes, motivo: `${ia.nome}: a chave vale (${nomes.length} ${nomes.length === 1 ? 'modelo' : 'modelos'} na lista).` };
   } catch (err) {
     if (signal && signal.aborted) throw err;
@@ -481,39 +657,22 @@ async function testarChave(id, { cfg = loadConfig(), fetchFn = fetch, signal } =
   }
 }
 
-// versão de um nome ("gpt-5.2" -> [5, 2]; "grok-4" -> [4, 0])
-function versao(m, re) {
-  const r = re.exec(m);
-  return r ? [Number(r[1]), Number(r[2] || 0)] : null;
-}
-const maisNovo = (a, b) => (b.v[0] - a.v[0]) || (b.v[1] - a.v[1]) || a.nome.length - b.nome.length;
-
 /**
- * O modelo de conversa mais novo da lista, para as IAs sem nome fixo (os nomes mudam a cada versão). Só nomes de
- * conversa com ferramentas: nada de áudio, imagem, tempo real, busca, transcrição, voz ou incorporação. '' = nenhum.
+ * O modelo de conversa mais novo da lista, para as IAs sem nome fixo (os nomes mudam a cada versão): o de uso geral da
+ * empresa (`preferidos`, na ordem) e, quando a lista não tem nenhum deles, o primeiro de resposta. '' = nenhum.
  */
-function escolherDaLista(id, nomes) {
+function escolherDaLista(id, lista) {
   const ia = info(id);
-  const lista = (Array.isArray(nomes) ? nomes : []).filter((n) => typeof n === 'string' && MODELO_OK.test(n));
   if (!ia || !ia.lista) return '';
-  if (ia.lista === 'gpt') {
-    // gpt-5, gpt-5.1, gpt-4.1, gpt-4o: só o nome puro (sem -mini, -nano, -pro, -codex, -chat-latest, -audio, data...)
-    const re = /^gpt-(\d{1,2})(?:\.(\d{1,2}))?o?$/;
-    const c = lista.map((nome) => ({ nome, v: versao(nome, re) })).filter((x) => x.v).sort(maisNovo);
-    return c.length ? c[0].nome : '';
+  const itens = (Array.isArray(lista) ? lista : []).map((x) => (typeof x === 'string' ? modelos.ler({ id: x }) : x)).filter(Boolean);
+  const nomes = modelos.arrumar(id, itens).filter((x) => !x.datado && !x.semFerramentas).map((x) => x.id);
+  const estaveis = nomes.filter((n) => !modelos.partesDoNome(n).previa);
+  for (const re of ia.preferidos || []) {
+    const servem = estaveis.filter((n) => re.test(n)); // já vêm do mais novo para o mais antigo
+    if (servem.length) return servem.sort((a, b) => modelos.versao(b) - modelos.versao(a) || a.length - b.length)[0];
   }
-  if (ia.lista === 'xai') {
-    const re = /^grok-(\d{1,2})(?:\.(\d{1,2}))?(?:-latest)?$/;
-    const c = lista.map((nome) => ({ nome, v: versao(nome, re) })).filter((x) => x.v).sort(maisNovo);
-    return c.length ? c[0].nome : '';
-  }
-  if (ia.lista === 'groq') {
-    // a Groq troca os modelos com frequência: a preferência é por família, o primeiro que a chave tiver
-    const preferidos = [/^openai\/gpt-oss-120b$/, /^moonshotai\/kimi-k2/, /^meta-llama\/llama-4-maverick/, /^llama-3\.3-70b-versatile$/, /^qwen\/qwen3-32b$/];
-    for (const re of preferidos) { const achado = lista.find((n) => re.test(n)); if (achado) return achado; }
-    return '';
-  }
-  return '';
+  // as que têm um nome certo para procurar não chutam: sem ele, a pessoa escolhe
+  return ia.lista === 'geral' ? estaveis[0] || nomes[0] || '' : '';
 }
 
 /**
@@ -523,8 +682,8 @@ function escolherDaLista(id, nomes) {
 async function resolverModelo(id, { cfg = loadConfig(), fetchFn, signal } = {}) {
   const configurado = modeloConfigurado(id, cfg);
   if (configurado) return configurado;
-  const nomes = await listarModelos(id, { cfg, fetchFn, signal });
-  const escolhido = escolherDaLista(id, nomes);
+  const { itens } = await lerLista(id, { cfg, fetchFn, signal });
+  const escolhido = escolherDaLista(id, itens);
   if (escolhido) return escolhido;
   throw new Error(`${IAS[id].nome}: não achei um modelo de conversa na lista da chave. Veja a lista com: gemini-code ia modelos ${id}; escolha com: gemini-code ia modelo ${id} NOME`);
 }
@@ -557,8 +716,9 @@ function chavesParaMascarar(cfg = loadConfig()) {
 }
 
 module.exports = {
-  IAS, IDS, APELIDOS, CHAVE_OK, MODELO_OK, existe, info, rotulo, idDe, baseDe, chaveDe, chaveCom, modeloConfigurado, pareceChave, problemaNaChave,
-  normalizarChave, guardarChave, apagarChave, guardarModelo, iaEmUso, nuvem, dependeDoGemini, listarModelos, conferirChave,
+  IAS, IDS, USO_DOS_IDS, APELIDOS, CHAVE_OK, MODELO_OK, existe, info, rotulo, idDe, baseDe, chaveDe, chaveCom, modeloConfigurado, pareceChave, problemaNaChave,
+  normalizarChave, guardarChave, apagarChave, guardarModelo, iaEmUso, nuvem, dependeDoGemini, listarModelos, modelosDeResposta, detalheDoModelo,
+  enderecosDe, formatoDoModelo, cabecalhoDaChave, presetDe, veImagens, conferirChave,
   testarChave, escolherDaLista, resolverModelo, resumo, chavesParaMascarar, esquecerListas,
   _testes: {
     definir({ bases = null } = {}) { testes.bases = bases; },

@@ -134,9 +134,11 @@
    * sem ferramentas, como o das outras páginas): as chamadas e os resultados vão como texto, para o Google não recusar
    * uma chamada sem a ferramenta declarada. v0.101.0: `ferramentas` também pode ser a lista dos nomes declarados neste
    * pedido: a chamada de outra ferramenta (a "biblia" da página da Bíblia, no pedido do chat que declara o
-   * criar_imagem) vai como texto, pelo mesmo motivo.
+   * criar_imagem) vai como texto, pelo mesmo motivo. v0.107.0, para as outras IAs: `provedor` (o id de uma) mantém as
+   * partes que só ela lê (o raciocínio cifrado entre uma ferramenta e outra); `ver: false` e `ouvir: false`, um modelo que
+   * não vê ou não ouve: o rótulo diz isso, e a imagem ou o som não vai.
    */
-  function limparHistorico(historico, { ferramentas = true, fotos = null, audios = null, videos = null } = {}) {
+  function limparHistorico(historico, { ferramentas = true, fotos = null, audios = null, videos = null, provedor = '', ver = true, ouvir = true } = {}) {
     if (!Array.isArray(historico)) return [];
     const declarada = (f) => ferramentas === true || (Array.isArray(ferramentas) && ferramentas.includes((f.functionCall || f.functionResponse).name));
     const bytesDe = (mapa, id) => (mapa && typeof mapa.get === 'function' ? mapa.get(id) : null);
@@ -152,8 +154,8 @@
           const foto = mensagem.role === 'user' ? fotoDaParte(parte) : null;
           if (!foto) continue;
           const x = bytesDe(fotos, foto.id);
-          const vai = confere(x, IMAGEM_OK, MAX_IMAGEM);
-          parts.push({ text: rotuloDaFoto(foto, vai) });
+          const vai = ver && confere(x, IMAGEM_OK, MAX_IMAGEM);
+          parts.push({ text: rotuloDaFoto(foto, vai, !ver) });
           if (vai) parts.push({ inlineData: { mimeType: x.mimeType, data: x.data } });
           continue;
         }
@@ -163,8 +165,8 @@
           const audio = mensagem.role === 'user' ? audioDaParte(parte) : null;
           if (!audio) continue;
           const x = bytesDe(audios, audio.id);
-          const vai = confere(x, AUDIO_OK, MAX_AUDIO_BASE64);
-          parts.push({ text: rotuloDoAudio(audio, vai) });
+          const vai = ouvir && confere(x, AUDIO_OK, MAX_AUDIO_BASE64);
+          parts.push({ text: rotuloDoAudio(audio, vai, !ouvir) });
           if (vai) parts.push({ inlineData: { mimeType: x.mimeType, data: x.data } });
           continue;
         }
@@ -177,16 +179,20 @@
           const quadros = objetoSimples(x) && Array.isArray(x.quadros) && x.quadros.length && x.quadros.length <= MAX_QUADROS
             && x.quadros.every((q) => confere(q, JPEG_OK, MAX_QUADRO_BASE64)) ? x.quadros : null;
           const som = quadros && x.som !== null && x.som !== undefined ? (confere(x.som, AUDIO_OK, MAX_AUDIO_BASE64) ? x.som : undefined) : null;
-          if (!quadros || som === undefined) { parts.push({ text: rotuloDoVideo(video, null) }); continue; }
-          parts.push({ text: rotuloDoVideo(video, { quadros: quadros.length, som: Boolean(som) }) });
+          if (!ver || !quadros || som === undefined) { parts.push({ text: rotuloDoVideo(video, null, !ver) }); continue; }
+          parts.push({ text: rotuloDoVideo(video, { quadros: quadros.length, som: Boolean(som) && ouvir, semOuvir: Boolean(som) && !ouvir }) });
           for (const q of quadros) {
             parts.push({ text: `[quadro em ${tempoDoQuadro(q.t)}]` });
             parts.push({ inlineData: { mimeType: q.mimeType, data: q.data } });
           }
-          if (som) {
+          if (som && ouvir) {
             parts.push({ text: `[o som do vídeo "${video.nome}"]` });
             parts.push({ inlineData: { mimeType: som.mimeType, data: som.data } });
           }
+          continue;
+        }
+        if (provedor && mensagem.role === 'model' && objetoSimples(parte) && Object.prototype.hasOwnProperty.call(parte, provedor) && objetoSimples(parte[provedor])) {
+          parts.push({ [provedor]: parte[provedor] });
           continue;
         }
         const f = parteDeFerramenta(parte);
@@ -248,9 +254,10 @@
   }
 
   /** O texto que vai antes de cada foto no pedido (o nome entre aspas: a IA fala da foto pelo nome). */
-  function rotuloDaFoto(foto, foi) {
+  function rotuloDaFoto(foto, foi, semVer = false) {
     return foi
       ? `[foto que a pessoa mandou: "${foto.nome}"]`
+      : semVer ? `[foto que a pessoa mandou: "${foto.nome}" (a imagem não foi: você não vê imagens; se a pergunta for sobre ela, diga isso)]`
       : `[foto que a pessoa mandou: "${foto.nome}" (a imagem não foi junto desta vez: passou do limite de fotos de um pedido ou não está mais guardada neste navegador; se precisar dela, peça para a pessoa mandar de novo)]`;
   }
 
@@ -343,10 +350,11 @@
   }
 
   /** O texto que vai antes de cada áudio no pedido (o nome entre aspas e a duração). */
-  function rotuloDoAudio(audio, foi) {
+  function rotuloDoAudio(audio, foi, semOuvir = false) {
     const quanto = audio.segundos ? `, ${duracaoLegivel(Math.max(1, audio.segundos))}` : '';
     return foi
       ? `[áudio que a pessoa mandou: "${audio.nome}"${quanto}]`
+      : semOuvir ? `[áudio que a pessoa mandou: "${audio.nome}"${quanto} (o som não foi: você não ouve áudio; se a pergunta for sobre ele, diga isso)]`
       : `[áudio que a pessoa mandou: "${audio.nome}"${quanto} (o som não foi junto desta vez: passou do limite de áudios de um pedido ou não está mais guardado neste navegador; se precisar dele, peça para a pessoa mandar de novo)]`;
   }
 
@@ -578,16 +586,17 @@
    * O texto que vai antes de um vídeo no pedido: o nome entre aspas, a duração e o que vai dele. `foi`: { quadros, som }
    * (o que vai neste pedido: quantos quadros e se o som vai) ou null (nada foi desta vez).
    */
-  function rotuloDoVideo(video, foi) {
+  function rotuloDoVideo(video, foi, semVer = false) {
     const quanto = video.segundos ? `, ${duracaoLegivel(Math.max(1, video.segundos))}` : '';
     const inicio = `[vídeo que a pessoa mandou: "${video.nome}"${quanto}`;
+    if (!foi && semVer) return `${inicio} (os quadros não foram: você não vê imagens; se a pergunta for sobre o vídeo, diga isso)]`;
     if (!foi) return `${inicio} (os quadros e o som não foram junto desta vez: passou do limite de vídeos de um pedido ou não está mais guardado neste navegador; se precisar dele, peça para a pessoa mandar de novo)]`;
     const n = foi.quadros;
     const cada = n > 1 && video.segundos ? `, um a cada ${intervaloLegivel(video.segundos / n)}` : '';
     const quadros = n === 1 ? 'vai 1 quadro, com o tempo dele' : `vão ${n} quadros${cada}, cada um com o tempo dele`;
     let som;
     if (foi.som) som = video.som && video.segundos && video.som.segundos < video.segundos - 1 ? `e o som dos primeiros ${duracaoLegivel(video.som.segundos)}` : 'e o som';
-    else som = `${SEM_SOM[video.semSom] || SEM_SOM.mudo}`;
+    else som = foi.semOuvir ? 'sem o som, que você não ouve' : `${SEM_SOM[video.semSom] || SEM_SOM.mudo}`;
     return `${inicio} (${quadros}; ${som}). Você não vê o vídeo inteiro: só ${n === 1 ? 'este quadro' : 'estes quadros'}${foi.som ? ' e o som' : ''}]`;
   }
 

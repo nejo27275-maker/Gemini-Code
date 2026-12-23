@@ -68,12 +68,13 @@ test('ia (v0.100.0): a lista sem chave nenhuma diz onde pegar cada uma e quem re
   const r = await iaCmds.executar([]);
   assert.equal(r.codigo, 0);
   const t = textoDe(r);
-  for (const id of ias.IDS) assert.match(t, new RegExp(`^ {2}${id} +`, 'm'), id);
-  assert.equal((t.match(/sem chave\. Pegue em/g) || []).length, ias.IDS.length);
+  // v0.107.0: são quase cinquenta, então as sem chave ficam só pelo nome, em dois grupos
+  for (const id of ias.IDS) assert.match(t, new RegExp(`(?:^|, | {4,})${id}(?:,| \\(|$)`, 'm'), id);
+  assert.match(t, /Sem chave ainda:\n {4}claude, gpt, deepseek/);
+  assert.match(t, /uma chave só para os modelos de várias empresas:\n {4}openrouter, groq/);
+  assert.match(t, /Onde pegar a chave de cada uma: gemini-code ia chave ID/);
   assert.match(t, /Agora responde: o modelo local — falta a chave da nuvem do automático, o Gemini/);
-  assert.match(t, /OpenRouter \(vários modelos com uma chave só\):/, 'o nome não se repete');
-  assert.doesNotMatch(t, /OpenRouter \(OpenRouter/);
-  assert.match(t, /DeepSeek: sem chave/, 'a empresa com o mesmo nome aparece uma vez');
+  assert.doesNotMatch(t, /openrouter \(OpenRouter/, 'o nome igual ao id não se repete');
   assert.match(t, /protege só a do Gemini/);
   // os outros nomes da lista dão no mesmo
   for (const sub of ['lista', 'listar', 'status', 'ls']) assert.equal(textoDe(await iaCmds.executar([sub])), t, sub);

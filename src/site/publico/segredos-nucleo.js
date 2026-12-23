@@ -38,6 +38,11 @@
     openai: { rotulo: 'OpenAI', nome: 'OPENAI_API_KEY' },
     groq: { rotulo: 'Groq', nome: 'GROQ_API_KEY' },
     xai: { rotulo: 'xAI (Grok)', nome: 'XAI_API_KEY' },
+    perplexity: { rotulo: 'Perplexity', nome: 'PERPLEXITY_API_KEY' },
+    nvidia: { rotulo: 'NVIDIA', nome: 'NVIDIA_API_KEY' },
+    huggingface: { rotulo: 'Hugging Face', nome: 'HF_TOKEN' },
+    cerebras: { rotulo: 'Cerebras', nome: 'CEREBRAS_API_KEY' },
+    vercel: { rotulo: 'Vercel AI Gateway', nome: 'AI_GATEWAY_API_KEY' },
     github: { rotulo: 'GitHub', nome: 'GITHUB_TOKEN' },
     gitlab: { rotulo: 'GitLab', nome: 'GITLAB_TOKEN' },
     google: { rotulo: 'Google (chave de API)', nome: 'GOOGLE_API_KEY' },
@@ -115,7 +120,8 @@
 
   // os valores com prefixo conhecido (a ordem importa: o da Anthropic e o do OpenRouter antes do da OpenAI, que também
   // começa com "sk-"). v0.100.0: OpenRouter (sk-or-), Groq (gsk_) e xAI (xai-); a do DeepSeek é "sk-" e 32 letras e
-  // números, igual a uma da OpenAI, e fica como OpenAI.
+  // números, igual a uma da OpenAI, e fica como OpenAI. v0.107.0: Perplexity, NVIDIA, Hugging Face, Cerebras e o gateway da
+  // Vercel (gemini-erros-nucleo.js CHAVES_DAS_IAS e src/securityScan.js conhecem as mesmas: mude os três juntos).
   const PADROES = [
     { tipo: 'privada', re: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[\s\S]{20,20000}?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----/g },
     { tipo: 'uri', re: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:@/"'<>`]{1,200}:[^\s"'<>`]{1,500}@[^\s"'<>`]{1,2000}/gi },
@@ -125,6 +131,11 @@
     { tipo: 'openai', re: /\bsk-(?!ant-|or-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g },
     { tipo: 'groq', re: /\bgsk_[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g },
     { tipo: 'xai', re: /\bxai-[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g },
+    { tipo: 'perplexity', re: /\bpplx-[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g },
+    { tipo: 'nvidia', re: /\bnvapi-[A-Za-z0-9_-]{20,}/g },
+    { tipo: 'huggingface', re: /\bhf_[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g },
+    { tipo: 'cerebras', re: /\bcsk-[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g },
+    { tipo: 'vercel', re: /\bvck_[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/g },
     { tipo: 'github', re: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/g },
     { tipo: 'gitlab', re: /\bglpat-[A-Za-z0-9_-]{20,}/g },
     // v0.82.0: a chave do Google nem sempre tem 39 ("AIza" e 35): uma de outro tamanho passava sem ser achada
@@ -213,6 +224,8 @@
   const FAMILIA_DE_CHAVE = [
     { re: /STRIPE/, tipo: 'stripe' }, { re: /ANTHROPIC|CLAUDE/, tipo: 'anthropic' }, { re: /OPENROUTER/, tipo: 'openrouter' },
     { re: /OPENAI/, tipo: 'openai' }, { re: /GROQ/, tipo: 'groq' }, { re: /(?:^|_)XAI(?:_|$)|GROK/, tipo: 'xai' },
+    { re: /PERPLEXITY|PPLX/, tipo: 'perplexity' }, { re: /NVIDIA/, tipo: 'nvidia' }, { re: /HUGGING_?FACE|^HF_(?:TOKEN|API|KEY)/, tipo: 'huggingface' },
+    { re: /CEREBRAS/, tipo: 'cerebras' }, { re: /AI_GATEWAY/, tipo: 'vercel' },
     { re: /GITHUB|(?:^|_)GH_/, tipo: 'github' }, { re: /GITLAB/, tipo: 'gitlab' }, { re: /TELEGRAM/, tipo: 'telegram' },
     { re: /SENDGRID/, tipo: 'sendgrid' }, { re: /SLACK/, tipo: 'slack' }, { re: /^AWS_ACCESS_KEY_ID$/, tipo: 'aws' },
     { re: /GEMINI|GOOGLE_(?:AI_|MAPS_|CLOUD_)?API_?KEY|FIREBASE_API_KEY/, tipo: 'google' },
@@ -237,7 +250,7 @@
   }
 
   const ESQUEMAS_DE_BANCO = new Set(['mongodb', 'postgres', 'mysql', 'redis', 'amqp']);
-  const COMPATIVEIS_COM_OPENAI = new Set(['openrouter', 'groq', 'xai']);
+  const COMPATIVEIS_COM_OPENAI = new Set(['openrouter', 'groq', 'xai', 'perplexity', 'nvidia', 'huggingface', 'cerebras', 'vercel']);
   const MARCADOR_CONHECIDO = /^(?:db_?password|password|passwd|senha|pass|username|user|usuario|db_?user|dbname|db_?name|database|banco|cluster|cluster_?name|host|hostname|port|porta|token|api_?key|key|chave|secret|segredo|valor|value)$/i;
   // o valor inteiro é o texto de exemplo de um tutorial ou de um .env.example
   const EXEMPLO_INTEIRO = /^(?:<[^>]*>|cole[_ -]?aqui|cole[_ -]a[_ -]chave.*|your[_ -][\w -]*|sua[_ -][\w -]*|seu[_ -][\w -]*|change[_ -]?me|placeholder|x{4,}|\*{3,}|•{3,}|\.{3}|…|null|undefined|none)$/i;
@@ -274,7 +287,7 @@
       if (ESQUEMAS_DE_BANCO.has(t.tipo)) return r(`isso é um endereço do ${t.rotulo}, e ${nome} espera o do ${rotulo}`, '', t);
       return r(`${nome} precisa da string de conexão inteira do ${rotulo} (como ${EXEMPLO_DE_ENDERECO[esperado.tipo]}), não só a senha ou o endereço`, '', t);
     }
-    // v0.100.0: OpenRouter, Groq e xAI falam a língua da OpenAI, e muita gente usa o SDK da OpenAI com o endereço deles
+    // v0.100.0: OpenRouter, Groq, xAI (e, v0.107.0, as outras) falam a língua da OpenAI, e muita gente usa o SDK da OpenAI com o endereço deles
     // e a chave em OPENAI_API_KEY: isso só avisa
     let aviso = '';
     if (esperado && !esperado.endereco && esperado.tipo === 'openai' && COMPATIVEIS_COM_OPENAI.has(t.tipo)) {

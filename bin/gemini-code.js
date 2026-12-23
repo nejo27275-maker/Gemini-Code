@@ -743,7 +743,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       }
       const id = ias.idDe(alvo);
       if (!id || sobra.length) {
-        console.log(chalk.yellow(`Uso: /ia ${ias.IDS.join('|')}|gemini|auto [MODELO]\n`));
+        console.log(chalk.yellow(`Uso: /ia gemini|auto|${ias.USO_DOS_IDS} [MODELO]\n`));
         return ask();
       }
       const ia = ias.info(id);

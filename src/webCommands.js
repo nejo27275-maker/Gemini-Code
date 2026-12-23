@@ -85,7 +85,7 @@ const PAGINAS_DO_SITE = Object.freeze({
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
 // Node), o cofre (web-base), o "servidor" no navegador (web-api) e a trava da senha do app (web-trava).
-const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'resposta-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
+const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'resposta-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js', 'modelos-nucleo.js',
   'web-nucleo.js', 'aovivo-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'modos-nucleo.js', 'web-servicos.js', 'web-api.js', 'web-trava.js']);
 // o código do celular que só uma página usa (v0.101.0: com o carregador comum, modulos-web.js, antes do pacote)
 const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0.105.0: o Google, o tempo, as automações e os plugins
@@ -119,7 +119,12 @@ const MODULOS_DOS_SERVICOS = Object.freeze({
   'automacoes/motor.js': path.join(RAIZ, 'automacoes', 'motor.js'), 'plugins.js': path.join(RAIZ, 'plugins.js'),
   'tools/automacaoTools.js': path.join(RAIZ, 'tools', 'automacaoTools.js'),
 });
-const MODULOS_DAS_IAS = Object.freeze({ 'ias.js': path.join(RAIZ, 'ias.js') }); // v0.105.0
+// v0.105.0: as outras IAs (ias-web.js): a tabela e, v0.107.0, o pedido inteiro nos três formatos (o mesmo do aparelho)
+const MODULOS_DAS_IAS = Object.freeze({
+  'ias.js': path.join(RAIZ, 'ias.js'), 'providers/argumentos.js': path.join(RAIZ, 'providers', 'argumentos.js'),
+  'providers/formatos.js': path.join(RAIZ, 'providers', 'formatos.js'), 'providers/formatoClaude.js': path.join(RAIZ, 'providers', 'formatoClaude.js'),
+  'providers/nucleoDasIas.js': path.join(RAIZ, 'providers', 'nucleoDasIas.js'),
+});
 const ICONES = Object.freeze({
   'icone-192.png': [192, false, 'esfera'], 'icone-512.png': [512, false, 'esfera'], 'icone-mascara-512.png': [512, true, 'esfera'],
   'icone-estudo-192.png': [192, false, 'estudo'], 'icone-musica-192.png': [192, false, 'musica'],

@@ -14,6 +14,7 @@
 // textos são nossos: nunca uma chave, um token ou o corpo de uma resposta (do Gemini, só a frase do erro, limpa, curta
 // e sem nada com cara de chave).
 const { linha } = require('./google/servicos');
+const { CHAVES_DAS_IAS } = require('./site/publico/gemini-erros-nucleo');
 
 const API_GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
 const PRAZO_MS = 20000;
@@ -30,9 +31,9 @@ const DICA_SEM_CHAVE = 'pegue uma grátis em aistudio.google.com/apikey e guarde
 const DICA_CHAVE = 'confira em aistudio.google.com/apikey e guarde de novo com: gemini-code config set-key (ou na página Chaves do site)';
 
 // nada com cara de chave do Google (AIza... ou, v0.84.0, AQ....), de token de acesso (ya29....) ou de "Bearer ..." sai num
-// texto; v0.100.0: nem com cara de chave das outras IAs (sk-ant-..., sk-proj-..., sk-or-..., sk-..., gsk_..., xai-...)
+// texto; v0.100.0: nem com cara de chave das outras IAs (sk-..., gsk_..., xai-... e, v0.107.0, as das empresas novas)
 const semSegredos = (t) => String(t).replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave]').replace(/AQ\.[0-9A-Za-z_-]{6,}(?:\.[0-9A-Za-z_-]+)*/g, '[chave]')
-  .replace(/(?:\bsk-|\bgsk_|\bxai-)[0-9A-Za-z_-]{16,}/g, '[chave]').replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]').replace(/Bearer\s+\S+/gi, 'Bearer [token]');
+  .replace(CHAVES_DAS_IAS, '[chave]').replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]').replace(/Bearer\s+\S+/gi, 'Bearer [token]');
 /** Uma linha, sem controles nem invisíveis, sem segredos, cortada. */
 const limpo = (t, max = 300) => semSegredos(linha(t, max * 2)).slice(0, max);
 const resultado = (estado, nome, texto, dica = '') => ({
@@ -254,6 +255,8 @@ async function umaOutraIa(d, cfg, x) {
     if (t.rede) return linhaDaIa(falha, nome, texto, 'confira a internet (ou se esta rede bloqueia esse endereço) e teste de novo');
     return linhaDaIa(falha, nome, texto, 'teste de novo daqui a pouco');
   }
+  // v0.107.0: onde a lista é pública, só uma pergunta de verdade diz se a chave vale (e ela gasta: não aqui)
+  if (t.publica) return linhaDaIa('aviso', nome, `${semNome(ia.nome, t.motivo)}${papel}`, `uma resposta de verdade (gasta pouco): gemini-code ia testar ${id} --gerar`);
   const vale = `a chave vale${t.origem === 'ambiente' ? ` (da variável ${ia.ambiente})` : ''}`;
   if (!t.nomes) return linhaDaIa('ok', nome, `${vale}${papel}`);
   const lista = plural(t.nomes.length, 'modelo na lista', 'modelos na lista');

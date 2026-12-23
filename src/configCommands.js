@@ -278,7 +278,7 @@ function aplicar(sub, args, saveConfig) {
   }
   if (sub === 'set-hybrid-cloud') {
     const ia = iaDoTexto(a[0], ['gemini', 'openai']);
-    if (!['gemini', 'openai'].includes(a[0]) && !ia) return `Uso: gemini-code config set-hybrid-cloud gemini|openai|${ias.IDS.join('|')}`;
+    if (!['gemini', 'openai'].includes(a[0]) && !ia) return `Uso: gemini-code config set-hybrid-cloud gemini|openai|${ias.USO_DOS_IDS}`;
     const lado = ia || a[0];
     saveConfig({ hybridCloud: lado });
     return `Lado nuvem do modo hybrid: ${ia ? ias.info(ia).nome : lado}.${ia ? faltaChave(ia) : ''}`;
@@ -286,7 +286,7 @@ function aplicar(sub, args, saveConfig) {
   if (sub === 'set-provider') {
     if (require('./solo').ativo() && a[0] !== 'code-ia') return 'Modo solo ligado: só o code-ia é usado. Para trocar de provedor, rode antes: gemini-code solo off';
     const ia = iaDoTexto(a[0], PROVEDORES);
-    if (!PROVEDORES.includes(a[0]) && !ia) return `Uso: gemini-code config set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia|${ias.IDS.join('|')}`;
+    if (!PROVEDORES.includes(a[0]) && !ia) return `Uso: gemini-code config set-provider hybrid|llamacpp|gemini|openai|ollama|code-ia|${ias.USO_DOS_IDS}`;
     const provedor = ia || a[0];
     saveConfig({ provider: provedor });
     return `Provedor definido: ${ia ? `${ias.info(ia).nome} (${ia})` : provedor}${ia ? `.${faltaChave(ia)}` : ''}`;

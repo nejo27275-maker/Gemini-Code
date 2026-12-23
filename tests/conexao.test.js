@@ -6,7 +6,6 @@ const assert = require('node:assert/strict');
 const net = require('node:net');
 const C = require('../src/conexao');
 
-const DESPACHANTE = Symbol.for('undici.globalDispatcher.1');
 // chaves de mentira, montadas aos pedaços para o detector de segredos não as confundir com uma de verdade
 const GEMINI = 'AI' + 'zaFICTICIAdeTESTE0123456789012345';
 const CLAUDE = ['sk', 'ant', 'api03', 'FICTICIAdeTESTE0123456789012345'].join('-');
@@ -39,13 +38,16 @@ test('a conexão continua aberta depois de 5 segundos parada (o padrão do Node 
 
 test('com um proxy no lugar do despachante do Node, nada muda (o pedido segue pelo proxy)', () => {
   new Headers();
-  const antes = globalThis[DESPACHANTE];
+  // o que o fetch desta versão do Node usa (o Node 26 trocou o símbolo)
+  const simbolo = C.SIMBOLOS.find((s) => globalThis[s]);
+  assert.ok(simbolo, 'esta versão do Node guarda o despachante num símbolo conhecido');
+  const antes = globalThis[simbolo];
   class EnvHttpProxyAgent {}
   try {
-    globalThis[DESPACHANTE] = new EnvHttpProxyAgent();
+    globalThis[simbolo] = new EnvHttpProxyAgent();
     const init = { method: 'POST' };
     assert.equal(C.comConexao(init), init);
-  } finally { globalThis[DESPACHANTE] = antes; }
+  } finally { globalThis[simbolo] = antes; }
   assert.ok(C.comConexao({ method: 'POST' }).dispatcher, 'de volta ao Node puro, a conexão mantida volta');
 });
 

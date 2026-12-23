@@ -14,7 +14,8 @@ const os = require('os');
 const MANTER_MS = 20000;
 const DE_NOVO_MS = 12000; // o "esquentar" se repete, enquanto a pessoa escreve, antes de a conexão fechar
 const PRAZO_ESQUENTAR_MS = 8000;
-const SIMBOLO = Symbol.for('undici.globalDispatcher.1');
+// o do Node 26 (undici 8) é o "2"; nele o "1" é só um adaptador para bibliotecas antigas
+const SIMBOLOS = ['undici.globalDispatcher.2', 'undici.globalDispatcher.1'].map((s) => Symbol.for(s));
 const GEMINI = 'https://generativelanguage.googleapis.com/';
 
 let nosso = null;
@@ -29,7 +30,7 @@ function redeDeAgora() {
 function despachante() {
   try {
     new Headers(); // o Node só carrega o undici (e o símbolo) no primeiro uso
-    const padrao = globalThis[SIMBOLO];
+    const padrao = SIMBOLOS.map((s) => globalThis[s]).find(Boolean);
     const Agente = padrao && padrao.constructor;
     if (typeof Agente !== 'function' || Agente.name !== 'Agent') return undefined;
     const rede = redeDeAgora();
@@ -69,4 +70,4 @@ function esquentar(conversa = {}) {
   } catch { return false; }
 }
 
-module.exports = { MANTER_MS, DE_NOVO_MS, GEMINI, comConexao, destino, esquentar, _esquecer: () => { quando = 0; } };
+module.exports = { MANTER_MS, DE_NOVO_MS, GEMINI, SIMBOLOS, comConexao, destino, esquentar, _esquecer: () => { quando = 0; } };

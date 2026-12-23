@@ -17,6 +17,8 @@ const RULES = [
   { name: 'chave OpenAI', regex: /\bsk-(?:proj-)?[A-Za-z0-9_-]{28,}\b/g }, // também a da Anthropic (sk-ant-), a do OpenRouter (sk-or-) e a do DeepSeek
   { name: 'chave Groq', regex: /\bgsk_[A-Za-z0-9]{20,}\b/g }, // v0.100.0
   { name: 'chave xAI', regex: /\bxai-[A-Za-z0-9]{20,}\b/g }, // v0.100.0
+  // v0.107.0: Perplexity, NVIDIA, Cerebras, Hugging Face e o gateway da Vercel (as mesmas de segredos-nucleo.js)
+  { name: 'chave de IA', regex: /\b(?:pplx-|nvapi-|csk-|hf_|vck_)[A-Za-z0-9]{20,}\b/g },
   { name: 'chave AWS', regex: /\bAKIA[0-9A-Z]{16}\b/g },
   { name: 'token Slack', regex: /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/g },
   // v0.75.0: a string de conexão de um banco com a senha dentro (a do MongoDB Atlas é a mais colada em código)
