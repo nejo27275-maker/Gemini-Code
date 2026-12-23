@@ -2821,6 +2821,7 @@ window.fetch = async (url, init = {}) => {
   const u = String(url);
   if (!u.startsWith('https://api.openai.com/')) return fetchAntesDaOpenAI(url, init);
   window.__openai.push({ url: u, auth: new Headers(init.headers || {}).get('authorization'), corpo: init.body ? JSON.parse(init.body) : null });
+  if (window.__openaiRecusa && u.endsWith('/responses')) return new Response(JSON.stringify({ error: { message: 'You exceeded your current quota, please check your plan and billing details.', type: 'insufficient_quota', code: 'insufficient_quota' } }), { status: 429, headers: { 'content-type': 'application/json' } });
   if (u === 'https://api.openai.com/v1/models') return new Response(JSON.stringify({ data: [{ id: 'gpt-5.2' }, { id: 'gpt-4o' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
   const enc = new TextEncoder();
   const entrada = init.body ? JSON.parse(init.body).input : [];
@@ -2880,6 +2881,27 @@ test('Gemini Code Web no navegador (v0.105.0): outra IA no chat — a chave do G
   await enviar(nav, 'e agora, no Ultra?');
   assert.equal((await conversas()).at(-1).corpo.model, 'gpt-4o');
   await clicar(nav, 'btn-ultra');
+  // a IA do Ultra sem crédito: o Normal (aqui, o Gemini) responde pensando no máximo, com o motivo; e só uma tentativa
+  await escolherQuemResponde(nav, '');
+  await esperar(nav, `!document.getElementById("dlg-quem").open && /^Gemini /.test(${QUEM})`);
+  await clicar(nav, 'btn-ultra');
+  assert.equal(await js(nav, QUEM), 'GPT-4o');
+  await js(nav, 'window.__openaiRecusa = true');
+  const antesDaRecusa = (await conversas()).length;
+  await fila(nav, { sse: ['Resposta do Gemini no Ultra.'] });
+  await enviar(nav, 'e sem crédito no GPT?');
+  assert.match((await respostas(nav)).pop(), /Resposta do Gemini no Ultra\./);
+  assert.equal((await conversas()).length, antesDaRecusa + 1);
+  assert.match((await alertas(nav)).at(-1), /^GPT: .*crédito.* Usei o modelo do Normal, pensando no máximo\.$/);
+  await js(nav, 'window.__openaiRecusa = false');
+  await clicar(nav, 'btn-ultra');
+  // a página Chaves abre a mesma janela
+  await ir(nav, `${base}/chaves`);
+  await esperar(nav, 'document.getElementById("ias-quem") && /^Agora responde: /.test(document.getElementById("ias-agora").textContent)');
+  await js(nav, 'document.getElementById("ias-quem").click()');
+  await esperar(nav, 'document.getElementById("dlg-quem") && document.getElementById("dlg-quem").open && document.querySelector(".qr-item[data-valor=\'gpt:\']")');
+  await js(nav, 'document.querySelector(".qr-item[data-valor=\'gpt:\']").click()');
+  await esperar(nav, '/^Agora responde: GPT/.test(document.getElementById("ias-agora").textContent)');
   // os Ajustes mostram o que está valendo, também o de outra IA (e mexer no Normal não apaga a escolha do Ultra)
   await ir(nav, `${base}/web#ajustes`);
   await esperar(nav, 'document.getElementById("modelo-ultra").value === "gpt:gpt-4o"');

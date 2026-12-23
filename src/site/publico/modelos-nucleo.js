@@ -330,13 +330,13 @@
    * ou não ouve: quem chama decide se outro modelo responde). O pensamento e o JSON já têm o conserto deles.
    */
   function consertoDoPedido(erro, corpo) {
-    if (Number(campo(erro, 'status')) !== 400) return '';
+    if (campo(erro, 'status') !== 400) return '';
     const m = comoTexto(campo(erro, 'mensagem')).slice(0, 2000);
     if (!m || !NAO_TEM.test(m)) return '';
     if (campo(corpo, 'systemInstruction') && /(?:developer|system)[ _-]?(?:instruction|prompt|message|role)/i.test(m)) return 'sistema';
     if (campo(corpo, 'tools') && /function[ _-]?(?:call|declaration)|tool[ _-]?(?:use|call|config)|\btools?\b/i.test(m)) return 'ferramentas';
     if (temMidia(corpo, 'image/') && /image|vision|multimodal|input modalit/i.test(m) && !/audio|video/i.test(m)) return 'imagens';
-    if (temMidia(corpo, 'audio/') && /audio|input modalit/i.test(m)) return 'audios';
+    if (temMidia(corpo, 'audio/') && (/audio/i.test(m) || (/input modalit/i.test(m) && !/image|vision/i.test(m)))) return 'audios';
     return '';
   }
   /** Uma parte de ferramenta em texto (o modelo que não tem ferramentas recusa a chamada e o resultado no histórico). */

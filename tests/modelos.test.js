@@ -123,6 +123,70 @@ test('a busca: todas as palavras, sem acento, no nome, no id ou nas marcas', () 
   assert.deepEqual(M.procurar(null, 'x'), []);
 });
 
+test('a busca com o nome de quem oferece: só o nome mostra todos os dela; com mais uma palavra, os dela que têm a palavra', () => {
+  const lista = M.arrumar('gpt', ['gpt-5.2', 'gpt-5.2-mini', 'o3']);
+  const dono = ['GPT', 'OpenAI', 'gpt'];
+  const achar = (t, nomes = dono) => M.procurar(lista, t, nomes).map((x) => x.id).sort();
+  assert.deepEqual(achar('openai'), ['gpt-5.2', 'gpt-5.2-mini', 'o3'], 'o o3 não tem "openai" no nome, mas é dela');
+  assert.deepEqual(achar('OpenAI mini'), ['gpt-5.2-mini']);
+  assert.deepEqual(achar('gpt'), ['gpt-5.2', 'gpt-5.2-mini', 'o3']);
+  assert.deepEqual(achar('claude'), [], 'o nome de outra não traz nada daqui');
+  assert.deepEqual(achar('claude mini'), [], 'uma palavra que não é daqui não some da busca');
+  assert.deepEqual(achar('mini', null), ['gpt-5.2-mini']);
+  assert.deepEqual(M.procurar(lista, { toString: 1 }, [{ toString: 1 }]).length, 3);
+});
+
+test('o que o modelo recusou sai do pedido: só com um 400 que diz isso, e só o que o pedido tinha', () => {
+  const corpo = {
+    systemInstruction: { parts: [{ text: 'Seja breve.' }] }, tools: [{ functionDeclarations: [] }],
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'AA' } }, { inlineData: { mimeType: 'audio/ogg', data: 'BB' } }, { text: 'oi' }] }],
+  };
+  const erro = (mensagem, status = 400) => ({ status, mensagem });
+  const casos = [
+    ['Developer instruction is not enabled for models/gemma-3-27b-it', 'sistema'], ['System instruction is not supported by this model', 'sistema'],
+    ['Function calling is not enabled for models/gemma-3-27b-it', 'ferramentas'], ['Tool use is not supported', 'ferramentas'],
+    ['Image input modality is not enabled for models/gemma-3-1b-it', 'imagens'], ['Audio input modality is not enabled for models/x', 'audios'],
+    // nada disto diz o que o modelo não aceita: o erro sobe como veio
+    ['API key not valid. Please pass a valid API key.', ''], ['Invalid value at contents[0]', ''], ['The model is overloaded', ''], ['', ''],
+  ];
+  for (const [m, esperado] of casos) assert.equal(M.consertoDoPedido(erro(m), corpo), esperado, m);
+  // o mesmo texto com outro status, ou num pedido que não tinha aquilo, não conserta nada (e por isso nunca fica em volta)
+  for (const s of [401, 403, 429, 500, null]) assert.equal(M.consertoDoPedido(erro('Function calling is not enabled', s), corpo), '', String(s));
+  assert.equal(M.consertoDoPedido(erro('Function calling is not enabled'), { contents: [] }), '');
+  assert.equal(M.consertoDoPedido(erro('Developer instruction is not enabled'), M.consertar(corpo, 'sistema')), '');
+  assert.equal(M.consertoDoPedido(erro('Image input modality is not enabled'), M.consertar(corpo, 'imagens')), '');
+  for (const x of [null, undefined, 7, 'texto', {}, { status: { toString: 1 }, mensagem: { toString: 1 } }]) assert.equal(M.consertoDoPedido(x, corpo), '');
+  assert.equal(M.consertoDoPedido(erro('Function calling is not enabled'), null), '');
+});
+
+test('o pedido consertado: a instrução vai na conversa, as ferramentas viram texto, a foto vira uma nota; o histórico não muda', () => {
+  const contents = [
+    { role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'AA' } }, { text: 'oi' }] },
+    { role: 'model', parts: [{ functionCall: { name: 'compras', args: {} } }] },
+    { role: 'user', parts: [{ functionResponse: { name: 'compras', response: { resultado: 'Na lista: arroz' } } }] },
+  ];
+  const corpo = { systemInstruction: { parts: [{ text: 'Seja breve.' }, { text: 'Fale português.' }] }, tools: [{}], toolConfig: {}, contents, generationConfig: { temperature: 1 } };
+  const copia = JSON.stringify(corpo);
+  const s = M.consertar(corpo, 'sistema');
+  assert.equal(s.systemInstruction, undefined);
+  assert.match(s.contents[0].parts[0].text, /^\[Instruções para você, válidas na conversa inteira\]\nSeja breve\.\n\nFale português\.\n\[Fim das instruções\./);
+  assert.equal(s.contents[0].parts.length, 3, 'na frente da fala da pessoa, sem criar outra');
+  assert.equal(s.contents.length, 3);
+  // uma conversa que começa pela IA ganha uma fala da pessoa na frente
+  assert.deepEqual(M.consertar({ ...corpo, contents: contents.slice(1) }, 'sistema').contents.map((c) => c.role), ['user', 'model', 'user']);
+  const f = M.consertar(corpo, 'ferramentas');
+  assert.deepEqual([f.tools, f.toolConfig], [undefined, undefined]);
+  assert.equal(f.contents[1].parts[0].text, '[usei a ferramenta compras]');
+  assert.equal(f.contents[2].parts[0].text, '[resultado de compras: Na lista: arroz]');
+  const i = M.consertar(corpo, 'imagens');
+  assert.match(i.contents[0].parts[0].text, /uma imagem que este modelo não consegue ver/);
+  assert.equal(i.contents[0].parts[1].text, 'oi');
+  assert.equal(M.consertar(corpo, 'outra coisa'), corpo);
+  assert.equal(JSON.stringify(corpo), copia, 'o pedido de quem chamou fica como estava');
+  assert.equal(M.avisoDoConserto('sistema', 'gemma-4-31b-it'), '', 'a instrução na conversa não muda a resposta: sem aviso');
+  assert.equal(M.avisoDoConserto('ferramentas', 'gemma-4-31b-it'), 'O Gemma 4 31B não usa ferramentas: ele responde aqui só conversando.');
+});
+
 test('a escolha guardada: automático, um modelo do Gemini ou um modelo de outra IA', () => {
   const existe = (id) => ['claude', 'openrouter'].includes(id);
   const casos = [
