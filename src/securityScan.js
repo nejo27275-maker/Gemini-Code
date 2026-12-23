@@ -106,8 +106,7 @@ function lerArquivoSeguro(root, absolute) {
       return { content: null, warning: 'destino fora da pasta analisada; arquivo ignorado.' };
     }
 
-    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
-    fd = fs.openSync(absolute, flags);
+    fd = require('./caminhos').abrirSemLink(absolute, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) return { content: null, warning: 'não é um arquivo regular; arquivo ignorado.' };
     if (stat.size > MAX_FILE_BYTES) return { content: null, warning: 'excede o limite de tamanho durante a leitura; arquivo ignorado.' };

@@ -17,15 +17,10 @@ const AUDIOS = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.wav', '.opus']);
 const MAX_FOTOS = 300;
 const TIMEOUT_MS = 30 * 60 * 1000; // vídeo longo no celular demora
 
-function acharFfmpeg({ env = process.env } = {}) {
-  for (const dir of String(env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d))) {
-    const p = path.join(dir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
-    try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch { /* segue */ }
-  }
-  return null;
-}
+const acharFfmpeg = (o = {}) => require('./programas').acharNoPath('ffmpeg', o);
 
-const SEM_FFMPEG = 'precisa do ffmpeg (Termux: pkg install ffmpeg; Debian/Ubuntu: sudo apt install ffmpeg; macOS: brew install ffmpeg).';
+const SEM_FFMPEG = 'precisa do ffmpeg (Termux: pkg install ffmpeg; Debian/Ubuntu: sudo apt install ffmpeg; macOS: brew install ffmpeg; ' +
+  'Windows: winget install -e --id Gyan.FFmpeg).';
 
 function conferirEntrada(arquivo, tipos, rotulo) {
   const { isSecret } = require('./tools/protectedPaths');

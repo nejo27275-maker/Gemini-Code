@@ -7,7 +7,8 @@ const { execFileSync } = require('child_process');
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-midia-'));
 process.env.HOME = HOME;
 process.env.USERPROFILE = HOME;
-const PROJ = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-midia-proj-'));
+// o caminho como está no disco (no Mac, /var é um link; no Windows, a pasta temporária vem com o nome curto)
+const PROJ = require('../src/caminhos').realDoDisco(fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-midia-proj-')));
 const antes = process.cwd();
 process.chdir(PROJ);
 

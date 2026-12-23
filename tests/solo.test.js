@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-solo-'));
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 process.env.GEMINI_API_KEY = '';
 delete process.env.GEMINI_CODE_SOLO;
 fs.mkdirSync(path.join(home, '.gemini-code'), { recursive: true });

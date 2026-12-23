@@ -18,6 +18,7 @@ process.env.TMPDIR = TMP_PROPRIO;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 test.after(() => fs.rmSync(TMP_PROPRIO, { recursive: true, force: true, maxRetries: 3 }));
 const { criarProxy, acharNavegador, explicarFalha, Navegador } = require('../src/navegador');
 const { criarFerramenta, chaveAprovacao, declarations } = require('../src/tools/browserTools');
@@ -183,7 +184,7 @@ test('pasta temporária do Chrome (v0.93.0): o soquete sempre cabe — dentro do
     const justo = Buffer.byteLength(path.join(perfil, 'tmp')) + resto;
     const r1 = pastaTemporariaDoChrome(perfil, { max: justo, bases: [] });
     assert.deepEqual(r1, { pasta: path.join(perfil, 'tmp'), apagar: null });
-    assert.equal(fs.statSync(r1.pasta).mode & 0o777, 0o700);
+    conferirModo(r1.pasta, 0o700);
 
     // o perfil comprido: a primeira base que existe, é pasta e cabe; a que não existe e o arquivo são pulados
     const comprido = path.join(raiz, 'x'.repeat(60));
@@ -196,7 +197,7 @@ test('pasta temporária do Chrome (v0.93.0): o soquete sempre cabe — dentro do
     assert.ok(r2.pasta.startsWith(path.join(base, 'gc-chrome-')), r2.pasta);
     assert.equal(r2.apagar, r2.pasta, 'esta o perfil não leva junto: quem fecha apaga');
     assert.equal(cabeOSoquete(r2.pasta, max), true);
-    assert.equal(fs.statSync(r2.pasta).mode & 0o777, 0o700);
+    conferirModo(r2.pasta, 0o700);
     assert.deepEqual(fs.readdirSync(comprido), [], 'nada criado dentro do perfil comprido');
 
     // nenhuma base cabe: o Chrome fica com o TMPDIR de sempre, e a tentativa não deixa pasta para trás
@@ -205,6 +206,15 @@ test('pasta temporária do Chrome (v0.93.0): o soquete sempre cabe — dentro do
   } finally {
     fs.rmSync(raiz, { recursive: true, force: true });
   }
+});
+
+test('ambiente do Chrome (v0.107.0): no Windows a pasta da conta é a de verdade (com outra, ele recusa o canal de depuração); nos outros, só a temporária muda', () => {
+  const { ambienteDoChrome } = require('../src/navegador');
+  const env = { PATH: 'x', USERPROFILE: 'C:\\outra' };
+  assert.deepEqual(ambienteDoChrome('', { env, plataforma: 'win32', conta: () => 'C:\\Users\\ana' }), { PATH: 'x', USERPROFILE: 'C:\\Users\\ana' });
+  assert.deepEqual(ambienteDoChrome('', { env, plataforma: 'win32', conta: () => { throw new Error('sem conta'); } }), env);
+  assert.deepEqual(ambienteDoChrome('/tmp/c', { env, plataforma: 'linux', conta: () => '/home/ana' }), { ...env, TMPDIR: '/tmp/c' });
+  assert.equal(env.TMPDIR, undefined, 'o ambiente de quem chamou não muda');
 });
 
 test('navegação da página principal: se a checagem do site falhar, barra (não deixa pendurada nem passa)', async () => {

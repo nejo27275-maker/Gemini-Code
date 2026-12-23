@@ -8,6 +8,7 @@
 'use strict';
 
 const path = require('path');
+const { paraMostrar } = require('../caminhos');
 
 let deps = {
   ask: (q) => require('../ui/prompt').ask(q),
@@ -181,7 +182,7 @@ async function executeCamera(a) {
     : await deps.camera().analisar(pergunta, { camera: Number(a.camera) === 1 ? 1 : 0, manterFoto: a.guardar === true });
   if (r.arquivo) require('../midiaGerada').registrar(r.arquivo);
   const saida = modo === 'detectar' ? JSON.stringify({ resumo: r.resumo, contagens: r.contagens, deteccoes: r.deteccoes, aviso: r.aviso }) : r.resposta;
-  return `${r.arquivo ? `[foto guardada em ${path.relative(process.cwd(), r.arquivo) || r.arquivo}]\n` : ''}${saida}`;
+  return `${r.arquivo ? `[foto guardada em ${paraMostrar(r.arquivo)}]\n` : ''}${saida}`;
 }
 
 async function executeVideo(a) {
@@ -221,7 +222,7 @@ async function executeVideo(a) {
     if (rede === 'youtube') return 'Vídeo enviado ao YouTube (' + r.privacidade + '): ' + r.url + ' — estado: ' + r.status;
     return 'Vídeo enviado ao TikTok. ID: ' + r.publishId + ' — estado: ' + r.status + ' — privacidade: ' + r.privacidade + '. ' + r.observacao;
   }
-  const rel = (f) => path.relative(process.cwd(), f) || f;
+  const rel = (f) => paraMostrar(f);
   const gerou = (f) => require('../midiaGerada').registrar(f); // v0.51.0: o modo site mostra o resultado na página
   if (acao === 'info') {
     const i = await deps.videoEdicao().info(a.arquivo);
@@ -328,12 +329,12 @@ async function executeVideo(a) {
   if (acao === 'melhorar') {
     const r = await v.melhorar(a.arquivo, { saida: a.saida, estabilizar: a.estabilizar === true });
     gerou(r.arquivo);
-    return `Vídeo melhorado: ${path.relative(process.cwd(), r.arquivo) || r.arquivo}${r.passos && r.passos.length ? ` (${r.passos.join('; ')})` : ''}`;
+    return `Vídeo melhorado: ${paraMostrar(r.arquivo)}${r.passos && r.passos.length ? ` (${r.passos.join('; ')})` : ''}`;
   }
   const r = await v.slideshow(a.fotos, { segundos: a.segundos, musica: a.musica, saida: a.saida });
   gerou(r.arquivo);
   const cores = r.coresConvertidas ? `; cores de ${r.coresConvertidas === 1 ? '1 foto convertidas' : `${r.coresConvertidas} fotos convertidas`} para sRGB (Display P3 do iPhone)` : '';
-  return `Slideshow criado: ${path.relative(process.cwd(), r.arquivo) || r.arquivo} (${r.fotos} fotos, ${String(r.segundos).replace('.', ',')} s cada${cores})`;
+  return `Slideshow criado: ${paraMostrar(r.arquivo)} (${r.fotos} fotos, ${String(r.segundos).replace('.', ',')} s cada${cores})`;
 }
 
 
@@ -440,7 +441,7 @@ async function execute(name, args = {}) {
     if (name === 'audio') {
       const r = await require('../audio').gerarFala({ texto: a.texto, saida: a.saida, voz: a.voz || 'pt-br', velocidade: a.velocidade });
       require('../midiaGerada').registrar(r.arquivo);
-      return 'Áudio WAV criado: ' + path.relative(process.cwd(), r.arquivo) + ' (' + r.bytes + ' bytes, ' + r.mecanismo + ').';
+      return 'Áudio WAV criado: ' + paraMostrar(r.arquivo) + ' (' + r.bytes + ' bytes, ' + r.mecanismo + ').';
     }
   } catch (e) {
     return `Erro: ${e.message}`;

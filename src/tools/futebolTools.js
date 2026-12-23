@@ -144,7 +144,7 @@ async function execute(name, args = {}) {
         if (recusa) return recusa;
       }
       const r = await f.desenharPrancheta(a, { saida: a.saida });
-      const rel = (x) => path.relative(process.cwd(), x) || x;
+      const rel = (x) => require('../caminhos').paraMostrar(x);
       if (r.png) require('../midiaGerada').registrar(r.png);
       // v0.53.3: o PNG falhou, mas o SVG está salvo; o motivo vai para o modelo explicar (ex.: "pkg upgrade")
       if (r.erroPng) return `Prancheta salva: ${rel(r.svg)} (SVG). O PNG não saiu: ${r.erroPng}`;

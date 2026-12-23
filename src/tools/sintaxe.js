@@ -78,7 +78,11 @@ function rodarComEntrada(arquivo, args, entrada, env) {
 }
 
 const envNode = () => ({ ...process.env, NODE_OPTIONS: '' });
-const envLimpo = () => ({ PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' });
+function envLimpo() {
+  if (process.platform !== 'win32') return { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };
+  const raiz = require('../pc/sistema').raizDoWindows();
+  return { SystemRoot: raiz, PATH: path.join(raiz, 'System32') };
+}
 
 function mensagemNode(saida) {
   const linha = /\[stdin\]:(\d+)/.exec(saida);
@@ -101,10 +105,12 @@ async function checarJs(texto, tipo) {
 }
 
 function programa(nome, cfg) {
-  if (process.platform === 'win32') return null;
+  const windows = process.platform === 'win32';
   try {
+    // v0.107.0: no Windows, o Python se chama "python" e o bash é o do Git (o da pasta do Windows é o do WSL)
+    if (windows && nome === 'bash') { const s = require('../rodarComando').shellDaqui(); return s.tipo === 'bash' ? s.shell : null; }
     const sb = require('../sandbox');
-    return sb.acharProgramaConfiavel(nome, { locais: LOCAIS[nome], proibidas: sb.areasDoModelo({ extras: (cfg && cfg.pastasGravaveis) || [] }) });
+    return sb.acharProgramaConfiavel(windows ? 'python' : nome, { locais: LOCAIS[nome], proibidas: sb.areasDoModelo({ extras: (cfg && cfg.pastasGravaveis) || [] }) });
   } catch { return null; }
 }
 
@@ -114,6 +120,8 @@ async function checarPython(texto, cfg) {
   const r = await rodarComEntrada(py, ['-I', '-S', '-c', 'import ast,sys\nast.parse(sys.stdin.buffer.read())'], texto, envLimpo());
   if (!r) return null;
   if (r.codigo === 0) return { ok: true };
+  // o "python" que o Windows traz sem o Python instalado só manda instalar: isso não é um erro do arquivo
+  if (!/^\w*Error\b/m.test(r.saida)) return null;
   const linha = /File "<unknown>", line (\d+)/.exec(r.saida);
   const msg = (r.saida.trim().split('\n').pop() || 'erro de sintaxe').trim();
   return { ok: false, erro: `${linha ? `linha ${linha[1]}: ` : ''}${msg}` };
@@ -179,4 +187,4 @@ async function conferirDepoisDeEditar(caminho, antes, depois, { cfg } = {}) {
   } catch { return null; }
 }
 
-module.exports = { linguagemDe, checar, conferirDepoisDeEditar, semComentarios, LOCAIS };
+module.exports = { linguagemDe, checar, conferirDepoisDeEditar, semComentarios, programa, LOCAIS };

@@ -2,7 +2,7 @@
 // "design"): <pasta do projeto>/designs/<nome>.design.json.
 //  - o nome do arquivo é sempre um "slug" (a-z, 0-9 e "-"): nada de pasta, ponto ou caminho vindo de fora;
 //  - a pasta "designs" nunca é um link, nem fica dentro do que é protegido do gemini-code; o arquivo é aberto sem
-//    seguir link (O_NOFOLLOW) e só se for um arquivo comum (um link no lugar não leva a página a ler outro arquivo);
+//    seguir link (abrirSemLink) e só se for um arquivo comum (um link no lugar não leva a página a ler outro arquivo);
 //  - tudo o que entra passa pelo validador do núcleo (design-nucleo.js) antes de ser gravado, venha da página ou da IA;
 //  - gravar é atômico (arquivo temporário + rename) e a versão anterior fica em <nome>.design.json.bak;
 //  - cada versão tem uma marca (o hash do conteúdo): quem grava diz qual versão leu, e se o arquivo mudou no meio (a IA
@@ -12,6 +12,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { abrirSemLink } = require('../caminhos');
 
 const N = require('../site/publico/design-nucleo');
 
@@ -78,7 +79,7 @@ function criarArquivos({ pasta = process.cwd() } = {}) {
     const d = dir();
     if (!d) return null;
     let fd;
-    try { fd = fs.openSync(caminhoDe(d, nome), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); } catch (e) {
+    try { fd = abrirSemLink(caminhoDe(d, nome)); } catch (e) {
       if (e.code === 'ENOENT') return null;
       if (e.code === 'ELOOP' || e.code === 'EMLINK') throw comStatus(409, 'esse design é um link: não abro');
       throw e;
@@ -102,7 +103,7 @@ function criarArquivos({ pasta = process.cwd() } = {}) {
       if (!NOME_OK.test(nome)) continue;
       let fd;
       try {
-        fd = fs.openSync(path.join(d, ent.name), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+        fd = abrirSemLink(path.join(d, ent.name));
         const st = fs.fstatSync(fd);
         if (!st.isFile()) continue;
         const buf = Buffer.alloc(Math.min(4096, st.size));

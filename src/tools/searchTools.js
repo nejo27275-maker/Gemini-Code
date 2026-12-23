@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const { verificadorDeSegredos, foraDoProjetoParaConvidado } = require('./protectedPaths');
+const { paraMostrar } = require('../caminhos');
 
 const IGNORAR_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.cache', 'coverage']);
 const MAX_RESULTADOS = 100;
@@ -149,7 +150,7 @@ function buscar({ raiz, cwd, opcoes }) {
     for (let i = 0; i < linhas.length; i++) {
       const m = matcher.exec(linhas[i]);
       if (m) {
-        resultados.push(`${path.relative(cwd, arquivo) || path.basename(arquivo)}:${i + 1}: ${trecho(linhas[i], m.index)}`);
+        resultados.push(`${paraMostrar(arquivo, cwd)}:${i + 1}: ${trecho(linhas[i], m.index)}`);
         if (resultados.length >= MAX_RESULTADOS) break;
       }
     }

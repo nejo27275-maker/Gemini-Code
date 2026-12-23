@@ -8,6 +8,8 @@ const fs = require('fs');
 require('../src/fusoHorario').ajustarFuso();
 // v0.70.0: preferência IPv4 automática no Termux, sem alterar redes de outros sistemas.
 require('../src/redeTermux').ajustarDnsTermux();
+// v0.107.0: no Windows, um programa chamado pelo nome (git, npm, adb) nunca sai da pasta atual (src/pc/sistema.js)
+require('../src/pc/sistema').naoProcurarNaPastaAtual();
 const chalk = require('../src/terminalColors');
 
 const { loadConfig, saveConfig, SKILLS_DIR, AGENTS_DIR, WORKFLOWS_DIR, HISTORY_DIR } = require('../src/config');
@@ -424,7 +426,7 @@ async function perguntarConfiancaNoProjeto() {
   console.log(chalk.yellow('Este projeto traz instruções para agentes, que entram no prompt do modelo:'));
   // Nomes de arquivo vêm do repositório (podem trazer ESC, \r...): exibidos sem o terminal interpretar.
   const { paraExibir } = require('../src/ui/textoSeguro');
-  for (const arq of instrucoes) console.log(chalk.yellow(`  ${paraExibir(path.relative(process.cwd(), arq) || arq)}`));
+  for (const arq of instrucoes) console.log(chalk.yellow(`  ${paraExibir(require('../src/caminhos').paraMostrar(arq))}`));
   console.log(chalk.yellow('Instruções de um repositório de terceiros podem mandar o agente fazer coisas que você não pediu.'));
   const linha = String(await ask('Confiar nelas? [s]im / [n]ão — fica salvo para esta pasta: '));
   const r = linha.trim().toLowerCase();
@@ -3273,11 +3275,7 @@ async function main() {
     }
 
     case 'doctor': {
-      const { spawnSync } = require('child_process');
-      const which = (name) => {
-        const r = spawnSync(process.platform === 'win32' ? 'where.exe' : 'which', [name], { encoding: 'utf8', timeout: 3000 });
-        return r.status === 0 ? r.stdout.trim().split(/\r?\n/)[0] : null;
-      };
+      const which = (name) => require('../src/programas').acharPrograma(name);
       const cfg = loadConfig();
       const bins = ['git', 'claude', 'codex', 'agy', 'hermes', 'kimi', 'kimi-code', 'higgsfield', 'ollama', 'docker'].map((name) => { const binPath = which(name); return { name, available: !!binPath, path: binPath }; });
       const report = { node: process.version, platform: process.platform, cwd: process.cwd(), provider: cfg.provider, model: cfg.model, ollamaModel: cfg.ollamaModel, codeIa: (() => { try { const i = require('../src/code-ia/install'); return { instalado: fs.existsSync(i.modelPath()), arquivo: i.modelPath() }; } catch { return { instalado: false }; } })(), modoSolo: require('../src/solo').ativo(cfg), geminiKeyConfigured: Boolean(cfg.apiKey), llamaCpp: (() => { const srv = require('../src/localServer'); const c = srv.caminhos(); const l = require('../src/providers/llamacpp'); let livreMB = null; try { const st = fs.statfsSync(require('../src/config').pastaDoUsuario()); livreMB = Math.round((st.bavail * st.bsize) / 1048576); } catch { /* sem statfs */ } return { servidorBinario: fs.existsSync(c.servidor), modeloGGUF: fs.existsSync(c.modelo), ctx: l.ctxTamanho(cfg), autoStart: cfg.llamaCppAutoStart === true, pid: srv.lerPid(), espacoLivreMB: livreMB }; })(), integrations: bins,

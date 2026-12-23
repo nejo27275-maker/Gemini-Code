@@ -12,6 +12,7 @@ const zlib = require('node:zlib');
 const crypto = require('node:crypto');
 const N = require('../src/web/publico/node-web.js');
 const B = require('./fixtures/binarios');
+const { comBarra } = require('./sistemaDoTeste');
 
 const RAIZ = path.join(__dirname, '..');
 const ler = (f) => fs.readFileSync(path.join(RAIZ, f), 'utf8');
@@ -197,7 +198,7 @@ test('o modelo 3D na versÃ£o web: o mesmo GLB, OBJ+MTL e STL do celular, e a prÃ
     const web = W.montar({ ...pedido, objects: JSON.parse(JSON.stringify(objetos)) });
     const node = Nm.montar({ ...pedido, objects: objetos });
     assert.equal(JSON.stringify(web.resumo), JSON.stringify(node.resumo), format);
-    assert.equal(JSON.stringify(web.arquivos.map((a) => a.caminho)), JSON.stringify(node.arquivos.map((a) => a.caminho)));
+    assert.equal(JSON.stringify(web.arquivos.map((a) => a.caminho)), JSON.stringify(node.arquivos.map((a) => comBarra(a.caminho).replace(/^[A-Z]:/, ''))));
     for (let i = 0; i < node.arquivos.length; i++) {
       const a = web.arquivos[i], b = node.arquivos[i];
       if (!b.previa) { assert.equal(Buffer.compare(Buffer.from(a.bytes), b.bytes), 0, `${format}: ${b.caminho}`); continue; }

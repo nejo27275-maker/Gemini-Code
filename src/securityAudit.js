@@ -37,8 +37,7 @@ function lerArquivoRegular(root, relative, warnings) {
       return null;
     }
 
-    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
-    fd = fs.openSync(real, flags);
+    fd = require('./caminhos').abrirSemLink(real);
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) {
       warnings.push(relative + ': tipo de arquivo mudou durante a leitura; arquivo ignorado.');

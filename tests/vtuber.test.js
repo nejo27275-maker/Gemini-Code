@@ -15,6 +15,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const N = require('../src/site/publico/vtuber-nucleo');
 const I = require('../src/vtuber/instalar');
 const cmds = require('../src/vtuberCommands');
@@ -165,7 +166,7 @@ test('instalar: baixa os dois, confere cada hash, grava só os arquivos da lista
   assert.deepEqual(r.arquivos.sort(), ['LICENSE', 'face_landmarker.task', 'vision_bundle.mjs', 'vision_wasm_internal.js', 'vision_wasm_internal.wasm']);
   assert.ok(!fs.existsSync(path.join(destino, 'README.md')));
   assert.equal(fs.readFileSync(path.join(destino, 'face_landmarker.task'), 'utf8'), 'modelo-do-rosto');
-  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(destino, 'vision_bundle.mjs')).mode & 0o777, 0o600);
+  conferirModo(path.join(destino, 'vision_bundle.mjs'), 0o600);
   assert.equal(I.instalado(destino), true);
 });
 

@@ -13,6 +13,7 @@ const PROJ = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-0461-proj-'));
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const config = require('../src/config');
 const saude = require('../src/saude');
 const saudeCmd = require('../src/saudeCommands');
@@ -108,7 +109,7 @@ test('saúde, linha de comando: opção sem valor não entra no texto; página e
   fs.writeFileSync(pagina, 'antigo', { mode: 0o644 });
   r = await run(['pagina', '--saida', 'saude-teste.html']);
   assert.equal(r.codigo, 0);
-  if (process.platform !== 'win32') assert.equal(fs.statSync(pagina).mode & 0o777, 0o600);
+  conferirModo(pagina, 0o600);
   r = await run(['remedio', 'remover', 'zzz']);
   assert.match(r.linhas[0].texto, /Não achei o remédio zzz/);
   r = await run(['remedio', 'add', 'Losartana', '--horarios']);

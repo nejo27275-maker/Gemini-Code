@@ -108,7 +108,12 @@ test('API: sem token/token errado 401; outro site (Origin) 403; DNS rebinding (H
 
 test('limite por endereço: só a API com a chave conta; os arquivos do site e um pedido sem a chave nunca gastam a cota', async () => {
   const { porta } = await subir({ conversar: async () => ({ texto: 'x', historico: [] }) });
-  const juntos = (n, fazer) => Promise.all(Array.from({ length: n }, fazer));
+  // de 100 em 100: 250 conexões no mesmo instante passam da fila de espera do Windows e do Mac antes de o site as ver
+  const juntos = async (n, fazer) => {
+    const r = [];
+    while (r.length < n) r.push(...await Promise.all(Array.from({ length: Math.min(100, n - r.length) }, fazer)));
+    return r;
+  };
   // o app instalado pede todos os arquivos do site de uma vez: nenhum conta
   const arquivos = await juntos(250, () => pedir(porta, { caminho: '/comum.js' }));
   assert.deepEqual([...new Set(arquivos.map((r) => r.status))], [200]);

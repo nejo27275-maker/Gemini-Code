@@ -23,7 +23,7 @@ test('o ws do cowork serve do 8.23.0 em diante (GHSA-37g9-w4hg-h9qr); pré-lanç
 });
 
 test('carregarWs: sem o pacote ou com a falha, o erro diz o comando na pasta do gemini-code; corrigido, devolve o ws', () => {
-  const comando = `cd ${PASTA} && npm install --omit=dev`;
+  const comando = process.platform === 'win32' ? `npm install --omit=dev --prefix "${PASTA}"` : `cd ${PASTA} && npm install --omit=dev`;
   const falso = { Server: function Server() {} };
   const com = (versao) => (pedido) => {
     if (pedido === 'ws') return falso;

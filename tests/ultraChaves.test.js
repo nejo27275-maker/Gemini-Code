@@ -18,6 +18,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const U = require('../src/ultra');
 
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
@@ -240,5 +241,5 @@ test('site: a aba Chaves diz só SE há chave; o app do Google entra colado ou d
   for (let i = 0; i < 12; i++) ultimo = await api('/api/chaves/google', { id: 'x', segredo: 'y' });
   assert.equal(ultimo.status, 429);
   // o arquivo da conta continua 0600 e com a chave só lá
-  if (process.platform !== 'win32') assert.equal(fs.statSync(conta.caminho).mode & 0o777, 0o600);
+  conferirModo(conta.caminho, 0o600);
 });

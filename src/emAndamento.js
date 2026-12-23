@@ -10,10 +10,9 @@ const PRAZO_SIGKILL_MS = 2000;
 const vivo = (filho) => filho.exitCode === null && filho.signalCode === null;
 
 function sinalizar(item, sinal) {
-  const sandbox = require('./sandbox');
-  if (item.sandboxId !== undefined) { sandbox.matarSandbox(item.filho.pid, item.sandboxId); return; }
-  if (process.platform !== 'win32') sandbox.matarDescendentes(item.filho.pid, sinal);
-  try { item.filho.kill(sinal); } catch { /* já saiu */ }
+  if (item.sandboxId !== undefined) { require('./sandbox').matarSandbox(item.filho.pid, item.sandboxId); return; }
+  // v0.107.0: a árvore inteira também no Mac e no Windows (antes, lá, só o shell saía e o comando seguia sozinho)
+  require('./arvoreDeProcessos').matarArvore(item.filho.pid, sinal);
 }
 
 /**

@@ -8,6 +8,38 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const WINDOWS = process.platform === 'win32';
+
+/**
+ * No Windows o adb é um .exe, e é com um .exe de verdade que se vê se os argumentos chegam inteiros: um programinha em C#
+ * (o compilador vem com o Windows) que passa o que recebeu ao mesmo adb-fake.js. O nome "adb-falha" imita o aparelho fora do ar.
+ */
+function programaDoWindows(destino, script) {
+  const fonte = `${destino}.cs`;
+  const texto = (t) => `@"${t.replace(/"/g, '""')}"`;
+  fs.writeFileSync(fonte, `using System; using System.Diagnostics; using System.Text;
+class Adb {
+  static string Aspas(string a) {
+    var s = new StringBuilder("\\""); int barras = 0;
+    foreach (char c in a) {
+      if (c == '\\\\') { barras++; continue; }
+      s.Append('\\\\', c == '"' ? barras * 2 + 1 : barras).Append(c); barras = 0;
+    }
+    return s.Append('\\\\', barras * 2).Append('"').ToString();
+  }
+  static int Main(string[] args) {
+    var linha = new StringBuilder(Aspas(${texto(script)}));
+    foreach (string a in args) linha.Append(' ').Append(Aspas(a));
+    var i = new ProcessStartInfo(${texto(process.execPath)}, linha.ToString()); i.UseShellExecute = false;
+    if (Process.GetCurrentProcess().ProcessName.Contains("falha")) i.EnvironmentVariables["ADB_MODE"] = "fail";
+    var p = Process.Start(i); p.WaitForExit(); return p.ExitCode;
+  }
+}
+`);
+  const csc = path.join(process.env.SystemRoot || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+  require('child_process').execFileSync(csc, ['/nologo', '/codepage:65001', `/out:${destino}`, fonte], { stdio: 'pipe', windowsHide: true });
+}
+
 function criarAdbFalso() {
   const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'adb-fake-'));
   const LOG = path.join(DIR, 'chamadas.log'); // argv que o adb recebeu nesta máquina
@@ -35,18 +67,25 @@ function criarAdbFalso() {
   if (a[0] === 'exec-out') { process.stdout.write(Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])); process.exit(0); }
   if (a[0] === 'shell') {
     const comando = a.slice(1).join(' '); // como o adb real: junta SEM escapar
-    const r = cp.spawnSync('/bin/sh', ['-c', comando], { env: { PATH: process.env.ADB_STUBS, LOG: process.env.ADB_DEVICE_LOG, UIXML: process.env.ADB_UI_XML, PMLIST: process.env.ADB_PM_LIST || '' }, encoding: 'utf8' });
+    // no Windows, o sh do Git; lá o comando vai pela entrada, para nenhuma aspa mudar no caminho até ele
+    const shWindows = process.platform === 'win32' && require('path').join(process.env.ProgramFiles, 'Git', 'usr', 'bin', 'sh.exe');
+    const r = cp.spawnSync(shWindows || '/bin/sh', shWindows ? [] : ['-c', comando], { ...(shWindows ? { input: comando + '\\n' } : {}), env: { PATH: process.env.ADB_STUBS, LOG: process.env.ADB_DEVICE_LOG, UIXML: process.env.ADB_UI_XML, PMLIST: process.env.ADB_PM_LIST || '' }, encoding: 'utf8' });
     process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
     process.exit(r.status === null ? 1 : r.status);
   }
   process.stdout.write('ok\\n');
   `);
-  const WRAP = path.join(DIR, 'adb');
-  fs.writeFileSync(WRAP, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`);
-  fs.chmodSync(WRAP, 0o755);
-  const WRAP_FALHA = path.join(DIR, 'adb-falha');
-  fs.writeFileSync(WRAP_FALHA, `#!/bin/sh\nADB_MODE=fail exec "${process.execPath}" "${FAKE}" "$@"\n`);
-  fs.chmodSync(WRAP_FALHA, 0o755);
+  const WRAP = path.join(DIR, WINDOWS ? 'adb.exe' : 'adb');
+  const WRAP_FALHA = path.join(DIR, WINDOWS ? 'adb-falha.exe' : 'adb-falha');
+  if (WINDOWS) {
+    programaDoWindows(WRAP, FAKE);
+    fs.copyFileSync(WRAP, WRAP_FALHA);
+  } else {
+    fs.writeFileSync(WRAP, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`);
+    fs.chmodSync(WRAP, 0o755);
+    fs.writeFileSync(WRAP_FALHA, `#!/bin/sh\nADB_MODE=fail exec "${process.execPath}" "${FAKE}" "$@"\n`);
+    fs.chmodSync(WRAP_FALHA, 0o755);
+  }
 
   // Comandos falsos do aparelho: registram nome + argumentos (separados por TAB) e respondem o básico.
   const REGISTRA = 'printf \'%s\' "${0##*/}" >> "$LOG"; for x in "$@"; do printf \'\\t%s\' "$x" >> "$LOG"; done; printf \'\\n\' >> "$LOG"';

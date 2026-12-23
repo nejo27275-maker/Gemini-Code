@@ -34,10 +34,8 @@ function ehEicar(cabeca, tamanho) {
 /** O clamscan confiável (fora das pastas que o modelo pode gravar), ou null. v0.84.0: `env` (o PATH a olhar). */
 function acharClamscan({ env = process.env } = {}) {
   try {
-    const sb = require('../sandbox');
-    let extras = [];
-    try { extras = require('../config').loadConfig().pastasGravaveis || []; } catch { /* só as áreas de sempre */ }
-    return sb.acharProgramaConfiavel('clamscan', { env, proibidas: sb.areasDoModelo({ extras }) });
+    const pastas = process.platform === 'win32' && env.ProgramFiles ? [path.join(env.ProgramFiles, 'ClamAV')] : []; // o instalador de lá não mexe no PATH
+    return require('../pc/sistema').acharComando('clamscan', { env, pastas });
   } catch { return null; }
 }
 

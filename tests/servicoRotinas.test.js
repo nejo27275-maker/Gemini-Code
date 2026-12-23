@@ -15,6 +15,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const sr = require('../src/servicoRotinas');
 const config = require('../src/config');
 
@@ -45,7 +46,7 @@ test('a trava: um serviço só; a trava velha (processo morto ou pid de outro pr
   const liberarOutro = sr.travar({ pid: outro.pid, porta: 8787 });
   assert.equal(sr.estado().rodando, true);
   assert.equal(sr.estado().pid, outro.pid);
-  assert.equal(fs.statSync(arq).mode & 0o777, 0o600);
+  conferirModo(arq, 0o600);
   assert.throws(() => sr.travar({ porta: 1 }), (e) => e.code === 'JA_RODANDO' && /já está rodando \(pid \d+/.test(e.message));
   // ele morreu (à força: a trava ficou): a próxima vez troca a trava velha
   await morrer(outro);
@@ -139,7 +140,7 @@ test('Termux:Boot: o script nosso (0700, com a marca), nunca por cima de um alhe
   const texto = fs.readFileSync(r.arq, 'utf8');
   assert.match(texto, /^#!\/data\/data\/com\.termux\/files\/usr\/bin\/sh\n# criado por "gemini-code routines boot"/);
   assert.match(texto, /\ntermux-wake-lock\ncd "\$HOME" \|\| exit 1\nexec gemini-code routines service >\/dev\/null 2>&1\n$/);
-  assert.equal(fs.statSync(r.arq).mode & 0o777, 0o700);
+  conferirModo(r.arq, 0o700);
   assert.equal(sr.bootInstalado({ home: casa }), true);
   assert.equal(sr.instalarBoot({ home: casa }).atualizado, true);
   // um script alheio com o mesmo nome fica

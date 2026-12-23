@@ -219,6 +219,7 @@ test('textos: um texto que atravessa a emenda dos pedaços (1 MB) sai inteiro, e
   }
 });
 
+// o "strings" do Mac é outro programa: num executável de lá, só lê algumas partes, mesmo com "-a"
 test('textos: a mesma conta do "strings" do sistema num programa de verdade', { skip: !comando('strings') || (!fs.existsSync('/bin/ls') && 'sem /bin/ls') }, async () => {
   const arq = A.abrir('/bin/ls');
   const r = await A.textos(arq, { limite: 1000 });

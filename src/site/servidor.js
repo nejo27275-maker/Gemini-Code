@@ -324,8 +324,7 @@ function programaDoTermux() {
 const ouvintesVivos = new Set();
 let saidaVigiada = false;
 function matarOuvinte(filho) {
-  if (process.platform !== 'win32') require('../sandbox').matarDescendentes(filho.pid, 'SIGKILL');
-  try { filho.kill('SIGKILL'); } catch { /* já saiu */ }
+  if (!require('../arvoreDeProcessos').matarArvore(filho.pid)) { try { filho.kill('SIGKILL'); } catch { /* já saiu */ } }
 }
 /** Ouve pelo programa dado (o termux-speech-to-text) e devolve o texto. `signal` cancela; o prazo também. */
 function ouvirCom(programa, { signal, prazoMs = PRAZO_OUVIR_MS } = {}) {
@@ -1031,7 +1030,7 @@ function criarServidorSite({
     try {
       const real = fs.realpathSync(m.caminho);
       if (real !== m.caminho || isSecret(real) || isProtected(real)) throw comStatus(404, sumiu);
-      fd = fs.openSync(real, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+      fd = require('../caminhos').abrirSemLink(real);
       const st = fs.fstatSync(fd);
       // O id só vale para o arquivo registrado: não entregue conteúdo que foi trocado depois do upload.
       if (!st.isFile() || st.size !== m.tamanho || st.mtimeMs !== m.mtime) throw comStatus(404, sumiu);

@@ -1,7 +1,7 @@
 // src/hologramaCommands.js (v0.56.0) — "gemini-code holograma ..." (src/holograma.js), sem IA.
 'use strict';
 
-const path = require('path');
+const { paraMostrar } = require('./caminhos');
 const holograma = require('./holograma');
 
 const L = (nivel, texto) => ({ nivel, texto });
@@ -37,7 +37,7 @@ function lerFlags(itens) {
 
 /** O que dizer depois de criar: o arquivo, o que foi feito e como ver. */
 function linhasDoResultado(r, { cwd = process.cwd() } = {}) {
-  const rel = path.relative(cwd, r.arquivo) || r.arquivo;
+  const rel = paraMostrar(r.arquivo, cwd);
   return [
     L('ok', `Holograma criado: ${rel.startsWith('..') ? r.arquivo : rel}`),
     L('texto', r.passos.join('; ')),
@@ -60,7 +60,7 @@ async function executar(args, deps = {}) {
       if (f._.length) return falha(`não entendi "${f._[0]}". Use: gemini-code holograma molde --tela 6.5`);
       const r = holograma.molde({ tela: f.tela }, { saida: f.saida, cwd });
       const linhas = r.linhas.map((t) => L('texto', t));
-      if (r.svg) linhas.push(L('ok', `Molde em tamanho real: ${path.relative(cwd, r.svg) || r.svg} (abra no navegador e imprima em 100%)`));
+      if (r.svg) linhas.push(L('ok', `Molde em tamanho real: ${paraMostrar(r.svg, cwd)} (abra no navegador e imprima em 100%)`));
       return { linhas, codigo: 0 };
     }
     const f = lerFlags(args);

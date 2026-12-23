@@ -48,8 +48,8 @@ function resumoContextoProjeto(cwd) {
   const pkgPath = path.join(cwd, 'package.json');
   let fd;
   try {
-    // O_NOFOLLOW impede seguir um package.json que seja link simbólico.
-    fd = fs.openSync(pkgPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    // um package.json que seja link simbólico não é seguido
+    fd = require('./caminhos').abrirSemLink(pkgPath);
     const stat = fs.fstatSync(fd);
     if (!stat.isFile() || stat.size > MAX_PROJECT_MANIFEST_BYTES) {
       return 'Manifesto package.json detectado, mas omitido por tipo inválido ou tamanho acima do limite.';
@@ -135,8 +135,9 @@ function buildSystemInstruction(extra, { cwd = process.cwd(), resposta = true, v
   const contextoProjeto = resumoContextoProjeto(cwd);
 
   const base = (
-    'Você é o gemini-code, um agente de programação e automação que roda no ' +
-    'terminal (Termux/Linux), no mesmo espírito do Claude Code. Você pode ler e ' +
+    // v0.107.0: o sistema de verdade (dizia "Termux/Linux" também no Windows e no Mac, e os comandos saíam errados)
+    `Você é o gemini-code, um agente de programação e automação que roda no terminal deste aparelho (${require('./pc/sistema').nomeDoSistema()}), ` +
+    'no mesmo espírito do Claude Code. Você pode ler e ' +
     'escrever arquivos, rodar comandos de shell, chamar ferramentas de MCP ' +
     'conectadas e consultar skills para seguir boas práticas em tarefas específicas. ' +
     'Seja direto, explique o que vai fazer antes de rodar comandos que alteram o ' +

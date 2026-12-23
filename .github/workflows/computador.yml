@@ -48,14 +48,29 @@ jobs:
           for p in ffmpeg magick convert git python3 python pwsh powershell.exe brew winget choco cliclick imagesnap say osascript espeak-ng; do
             printf '%s: ' "$p"; command -v "$p" || echo '-'
           done
-      - name: Reconhecimento (o que quebra hoje; não derruba o job)
+      # sem o ffmpeg e o ImageMagick, os testes de foto, vídeo e música seriam pulados
+      - name: Programas de mídia (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --yes --no-progress --limit-output
+      # o que só existe no Linux está em tests/soNoLinux.json, com o motivo de cada um (scripts/testes.js diz na saída)
+      - name: Testes
         shell: bash
-        continue-on-error: true
-        timeout-minutes: 30
+        env:
+          GEMINI_CODE_EXIGIR_MIDIA: ${{ runner.os == 'Windows' && '1' || '' }}
+          GEMINI_CODE_EXIGIR_UDP: '1'
         run: |
-          node scripts/testes.js --test-reporter=tap --test-timeout=240000 --test-shard=${{ matrix.parte }} > testes.tap 2>&1 || true
+          codigo=0
+          node scripts/testes.js --test-reporter=tap --test-timeout=900000 --test-shard=${{ matrix.parte }} > testes.tap 2> avisos.txt || codigo=$?
+          head -c 6000 avisos.txt
           grep -E '^# (tests|pass|fail|cancelled|skipped)' testes.tap || true
-          echo '=== arquivos com erro ==='
-          grep -E '^not ok' testes.tap | cut -c1-200 | head -400
+          echo '=== com erro ==='
+          grep -E '^not ok' testes.tap | cut -c1-200 | head -400 || true
           echo '=== motivos ==='
-          grep -A 45 -E '^not ok' testes.tap | grep -v -E 'node:internal|duration_ms|^  (type|stack|\.\.\.|---)' | cut -c1-400 | head -3000
+          grep -A 45 -E '^not ok' testes.tap | grep -v -E 'node:internal|duration_ms|^  (type|stack|\.\.\.|---)' | cut -c1-400 | head -3000 || true
+          echo '=== pulados ==='
+          grep -E '^ok .* # SKIP' testes.tap | cut -c1-220 | head -200 || true
+          echo '=== arquivos mais demorados ==='
+          node -e "const t=require('fs').readFileSync('testes.tap','utf8').split('\n');const r=[];t.forEach((l,i)=>{const m=/^(?:not )?ok \d+ - (.*)/.exec(l);if(!m)return;const d=t.slice(i,i+8).map((x)=>/duration_ms: ([\d.]+)/.exec(x)).find(Boolean);if(d)r.push([Number(d[1]),m[1]]);});for(const x of r.sort((a,b)=>b[0]-a[0]).slice(0,25))console.log(Math.round(x[0]/1000)+' s  '+x[1].slice(0,150));"
+          # uma rodada quase vazia não é uma rodada que passou
+          grep -qE '^# pass [1-9][0-9]{2,}' testes.tap || { echo 'Poucos testes rodaram.'; exit 1; }
+          exit "$codigo"

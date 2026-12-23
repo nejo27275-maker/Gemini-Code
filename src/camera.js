@@ -20,11 +20,7 @@ function rodar(arquivo, args, { timeoutMs = 60000, execFileFn = execFile } = {})
   });
 }
 
-function existeNoPath(nome, env = process.env) {
-  return String(env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d)).some((d) => {
-    try { fs.accessSync(path.join(d, nome), fs.constants.X_OK); return true; } catch { return false; }
-  });
-}
+const existeNoPath = (nome, env = process.env) => Boolean(require('./programas').acharNoPath(nome, { env }));
 
 /** Como tirar foto aqui: { cmd, args(saida), nome } ou null. */
 function comoFotografar({ plataforma = process.platform, camera = 0, temComando = existeNoPath, dispositivo, existe = fs.existsSync } = {}) {

@@ -54,7 +54,7 @@ async function executar(args, deps = {}) {
   const { paraTerminal } = require('./ui/textoSeguro');
   const path = require('path');
   const cwd = deps.cwd || process.cwd();
-  const rel = (f) => path.relative(cwd, f) || f;
+  const rel = (f) => require('./caminhos').paraMostrar(f, cwd);
   const linhasDe = (texto) => String(texto).split('\n').map((t) => L('texto', paraTerminal(t)));
   try {
     const f = lerFlags(resto);

@@ -11,6 +11,7 @@ process.env.USERPROFILE = HOME;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const R = require('../src/zap/regras');
 const { criarArmazem } = require('../src/zap/armazem');
 const S = require('../src/zap/servico');
@@ -106,7 +107,7 @@ test('armazém: regras 0600 gravadas inteiras, histórico com poda, sessão apag
   const c = a.mudarRegras((r) => ({ ...r, ligado: true, permitidos: ['11912345678'] }));
   assert.equal(c.ligado, true);
   assert.deepEqual(a.lerRegras().permitidos, ['5511912345678']);
-  if (process.platform !== 'win32') assert.equal(fs.statSync(a.P.regras).mode & 0o777, 0o600);
+  conferirModo(a.P.regras, 0o600);
   a.anotar({ para: contato, pedido: 'oi', resposta: 'olá', arquivos: ['/x/y/modelo.glb'] });
   const h = a.historico(5);
   assert.equal(h.length, 1);

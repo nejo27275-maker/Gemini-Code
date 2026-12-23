@@ -7,6 +7,9 @@
 // pequeno (o "falta de espaço no /tmp" que outro ambiente via; neste contêiner já eram 1,7 GB). Assim nada sobra e
 // uma rodada não enxerga o lixo de outra.
 //
+// v0.107.0: a suíte também roda num Windows e num Mac de verdade (.github/workflows/computador.yml). O que só existe no
+// Linux está em tests/soNoLinux.json, teste por teste e com o motivo; aqui ele é tirado da rodada e dito na saída.
+//
 // Uso: node scripts/testes.js [opções do node --test] [arquivos]. Sem arquivos, roda tests/*.test.js (o próprio
 // node --test expande o padrão, também no Windows).
 const { spawn } = require('node:child_process');
@@ -20,6 +23,13 @@ const args = process.argv.slice(2);
 const ehArquivo = (a) => !a.startsWith('-') && (/\.[cm]?js$/.test(a) || a.includes('*'));
 const arquivos = args.some(ehArquivo) ? [] : ['tests/*.test.js'];
 
+/** Os testes que não valem neste sistema (tests/soNoLinux.json), como opções do node --test. */
+function tirarDaRodada(plataforma = process.platform) {
+  const lista = JSON.parse(fs.readFileSync(path.join(raiz, 'tests', 'soNoLinux.json'), 'utf8')).filter((t) => t.fora.includes(plataforma));
+  for (const t of lista) process.stderr.write(`Não vale neste sistema: "${t.teste}" (${t.motivo})\n`);
+  return lista.map((t) => `--test-skip-pattern=/^${t.teste.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$/`);
+}
+
 const temporaria = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-testes-'));
 let limpa = false;
 function limpar() {
@@ -30,7 +40,7 @@ function limpar() {
   }
 }
 
-const filho = spawn(process.execPath, ['--test', ...args, ...arquivos], {
+const filho = spawn(process.execPath, ['--test', ...tirarDaRodada(), ...args, ...arquivos], {
   cwd: raiz,
   stdio: 'inherit',
   env: { ...process.env, TMPDIR: temporaria, TMP: temporaria, TEMP: temporaria },

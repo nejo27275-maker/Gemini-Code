@@ -15,6 +15,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { abrirSemLink } = require('./caminhos');
 const N = require('./site/publico/segredos-nucleo');
 
 const VERSAO = 1;
@@ -116,7 +117,7 @@ function criarCofre({ pasta, scrypt = SCRYPT, protegidoPorSenha = () => false, c
   function lerSeguro(caminho, max) {
     if (!conferirPasta()) return null;
     let fd;
-    try { fd = fs.openSync(caminho, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); } catch (e) {
+    try { fd = abrirSemLink(caminho); } catch (e) {
       if (e.code === 'ENOENT') return null;
       if (e.code === 'ELOOP') throw erroDanificado('o arquivo é um link');
       throw e;
@@ -138,7 +139,7 @@ function criarCofre({ pasta, scrypt = SCRYPT, protegidoPorSenha = () => false, c
     conferirPasta();
     try { fs.chmodSync(pasta, 0o700); } catch { /* sistema sem permissões (Windows): segue */ }
     const tmp = `${caminho}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-    const fd = fs.openSync(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW || 0), 0o600);
+    const fd = abrirSemLink(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
     try {
       fs.writeSync(fd, conteudo);
       try { fs.fsyncSync(fd); } catch { /* sem fsync (alguns sistemas de arquivo): segue */ }

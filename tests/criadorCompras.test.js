@@ -11,6 +11,7 @@ const PROJ = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-criador-proj-'))
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const criador = require('../src/criador');
 const compras = require('../src/compras');
 const comprasCmd = require('../src/comprasCommands');
@@ -80,7 +81,7 @@ test('compras: seção pelo nome (com acento), frequência, preços, orçamento 
   const texto = compras.textoDaLista(mes);
   assert.match(texto, /\*Mercearia\*\n- 2x arroz 5kg \(~R\$ 55,80\)/);
   assert.match(texto, /PASSA R\$ /);
-  assert.equal(fs.statSync(store.caminho).mode & 0o777, 0o600);
+  conferirModo(store.caminho, 0o600);
 });
 
 test('compras ifood: copia a lista (sem preços), abre o iFood e diz que o pagamento é no app', async () => {

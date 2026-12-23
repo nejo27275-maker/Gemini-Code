@@ -24,6 +24,8 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
+const { caminhoReal, dentroDe, realDoDisco } = require('./caminhos');
+const { matarDescendentes } = require('./arvoreDeProcessos');
 
 const MODOS = Object.freeze(['off', 'auto', 'sempre']);
 
@@ -125,15 +127,22 @@ function areasDoModelo({ cwd = process.cwd(), home = homeUsuario(), extras = [] 
  * Acha um programa que o gemini-code roda SEM ninguém aprovar na hora (o bwrap; desde a v0.50.0, o python3 e o bash
  * que conferem a sintaxe depois de uma edição): pastas do sistema primeiro; do PATH, só caminho absoluto fora das
  * áreas do modelo (um programa plantado ali rodaria sem aprovação) e que o grupo/outros não podem trocar.
+ * v0.107.0: no Windows, o programa termina em .exe (um .cmd só roda por um shell) e as permissões não aparecem nos bits
+ * do modo (todo arquivo gravável dá 666: nenhum programa passava); lá valem a pasta e o dono. E num disco que não
+ * separa maiúsculas (Windows e Mac), "C:\\Projeto" e "c:\\projeto" são a mesma pasta.
  */
-function acharProgramaConfiavel(nome, { locais = [], env = process.env, proibidas = [] } = {}) {
-  const doPath = String(env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d)).map((d) => path.join(d, nome));
+function acharProgramaConfiavel(nome, { locais = [], env = process.env, proibidas = [], plataforma = process.platform } = {}) {
+  const win = plataforma === 'win32';
+  const nomes = win && !/\.exe$/i.test(nome) ? [`${nome}.exe`] : [nome];
+  const doPath = require('./programas').pastasDoPath({ plataforma, env }).flatMap((d) => nomes.map((n) => path.join(d, n)));
+  // a pasta proibida pode ter vindo por outro nome (um link; no Mac, /var é um link de /private/var)
+  const fora = [...new Set(proibidas.flatMap((d) => [d, caminhoReal(d)]))];
   for (const p of [...locais, ...doPath]) {
     let r;
     let st;
-    try { fs.accessSync(p, fs.constants.X_OK); r = fs.realpathSync(p); st = fs.statSync(r); } catch { continue; }
-    if (!st.isFile() || (st.mode & 0o022)) continue; // gravável pelo grupo/outros: alguém pode trocar
-    if (proibidas.some((d) => dentro(r, d))) continue;
+    try { fs.accessSync(p, fs.constants.X_OK); r = realDoDisco(p); st = fs.statSync(r); } catch { continue; }
+    if (!st.isFile() || (!win && (st.mode & 0o022))) continue; // gravável pelo grupo/outros: alguém pode trocar
+    if (fora.some((d) => dentroDe(r, d, plataforma))) continue;
     return r;
   }
   return null;
@@ -213,8 +222,8 @@ function limparCache() { cache.clear(); }
 // ---------------------------------------------------------------------------
 // Montagem do comando
 // ---------------------------------------------------------------------------
-function real(p) { try { return fs.realpathSync(p); } catch { return null; } }
-const dentro = (p, base) => p === base || p.startsWith(base.endsWith(path.sep) ? base : base + path.sep);
+function real(p) { try { return realDoDisco(p); } catch { return null; } }
+const dentro = (p, base) => dentroDe(p, base);
 
 function expandirHome(p, home) {
   const s = String(p || '').trim();
@@ -442,43 +451,14 @@ function montar(comando, {
   return { arquivo: info.arquivo, args, env: ambiente(env), gravaveis, avisos, bpf: filtroSeccomp(), rede, id };
 }
 
-/**
- * SIGKILL em todos os descendentes de `pid` (o bwrap de fora). O bwrap de dentro só liga o --die-with-parent
- * no FIM da montagem: encerrado logo no começo, o de fora morria e o comando seguia vivo, órfão. Matar o
- * processo 1 do namespace de PID derruba tudo o que roda lá dentro. Só Linux (/proc); devolve quantos achou.
- */
 // v0.49.2: a pasta do usuário sempre absoluta (src/config.js). Com HOME vazio, o os.homedir() dava '' e as credenciais
 // escondidas (.ssh, .aws...) eram procuradas na pasta ATUAL — as de verdade ficavam visíveis dentro da sandbox.
 function homeUsuario() { return require('./config').pastaDoUsuario(); }
 
-// v0.49.1: `sinal` (padrão SIGKILL) — o "Parar" manda SIGINT primeiro, como um terminal (src/emAndamento.js)
-function matarDescendentes(pid, sinal = 'SIGKILL') {
-  try {
-    const porPai = new Map();
-    for (const n of fs.readdirSync('/proc')) {
-      if (!/^\d+$/.test(n)) continue;
-      let st;
-      try { st = fs.readFileSync(`/proc/${n}/stat`, 'utf8'); } catch { continue; }
-      const ppid = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]);
-      if (!porPai.has(ppid)) porPai.set(ppid, []);
-      porPai.get(ppid).push(Number(n));
-    }
-    const todos = [];
-    const fila = [...(porPai.get(pid) || [])];
-    while (fila.length) {
-      const p = fila.shift();
-      todos.push(p);
-      fila.push(...(porPai.get(p) || []));
-    }
-    for (const p of todos) { try { process.kill(p, sinal); } catch { /* já saiu */ } }
-    return todos.length;
-  } catch { return 0; }
-}
-
 /**
  * v0.47.0: encerra uma execução da sandbox sem deixar órfão. O bwrap de fora cria o de dentro (pid 1 do namespace) por
  * fork, sem exec. Se o de fora morresse entre a busca pelos filhos e esse fork, o de dentro ficava órfão — e com ele o
- * comando — para sempre (o --die-with-parent tem a mesma janela; visto uma vez numa suíte de testes carregada). Agora:
+ * comando — para sempre (o --die-with-parent só liga no FIM da montagem; visto uma vez numa suíte carregada). Agora:
  * mata os descendentes e o de fora, e por meio segundo varre o /proc atrás de quem carrega a marca desta execução
  * (`--setenv GEMINI_CODE_SANDBOX <id>` na linha de comando), matando também os descendentes dele.
  */
@@ -557,5 +537,5 @@ function descrever({ gravaveis = [], rede = false } = {}) {
 
 module.exports = {
   MODOS, CREDENCIAIS_HOME, LOCAIS_BWRAP, modoDe, filtroSeccomp, acharBwrap, acharProgramaConfiavel, areasDoModelo, verificar, limparCache, flagsIsolamento,
-  areasGravaveis, caminhosEscondidos, escondidosNasAreas, MAX_ENTRADAS_AREAS, ambiente, resumo, montar, rodar, descrever, matarDescendentes, matarSandbox,
+  areasGravaveis, caminhosEscondidos, escondidosNasAreas, MAX_ENTRADAS_AREAS, ambiente, resumo, montar, rodar, descrever, matarSandbox,
 };

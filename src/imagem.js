@@ -46,16 +46,19 @@ function gravarNovo(destino, buffer) {
   return destino;
 }
 
-/** ImageMagick: "magick" (versão 7) ou "convert" (6). null se não houver. */
-function acharMagick({ env = process.env } = {}) {
-  if (process.platform === 'win32') return null; // lá "convert" é outra coisa (do sistema)
-  for (const nome of ['magick', 'convert']) {
-    for (const dir of String(env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d))) {
-      const p = path.join(dir, nome);
-      try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch { /* segue */ }
-    }
+/**
+ * ImageMagick: "magick" (versão 7) ou "convert" (6). null se não houver. v0.107.0: também no Windows, só como "magick" (lá
+ * "convert" é um programa do sistema que mexe no disco); o instalador dele cria "C:\Program Files\ImageMagick-7...".
+ */
+function acharMagick({ env = process.env, plataforma = process.platform, listar = (d) => fs.readdirSync(d) } = {}) {
+  const { acharNoPath } = require('./programas');
+  if (plataforma !== 'win32') return acharNoPath(['magick', 'convert'], { env, plataforma });
+  const pastas = [];
+  for (const raiz of [env.ProgramFiles, env.ProgramW6432]) {
+    if (!raiz) continue;
+    try { pastas.push(...listar(raiz).filter((n) => /^ImageMagick-\d/i.test(n)).sort().reverse().map((n) => path.win32.join(raiz, n))); } catch { /* sem a pasta */ }
   }
-  return null;
+  return acharNoPath('magick', { env, plataforma, pastas });
 }
 
 function rodar(arquivo, args, { timeoutMs = TIMEOUT_MAGICK_MS } = {}) {
@@ -94,7 +97,7 @@ function argsMelhorar(entrada, saida, { ampliar = 1, medidas = null, intensidade
  * Se a medida falhar, usa a receita fixa e avisa.
  */
 async function melhorarLocal(arquivo, { saida, ampliar, intensidade = 'normal', magick = acharMagick(), cwd } = {}) {
-  if (!magick) throw new Error('para melhorar sem IA, instale o ImageMagick (Termux: pkg install imagemagick; Debian/Ubuntu: sudo apt install imagemagick) — ou use o modo com IA.');
+  if (!magick) throw new Error('para melhorar sem IA, instale o ImageMagick (Termux: pkg install imagemagick; Debian/Ubuntu: sudo apt install imagemagick; macOS: brew install imagemagick; Windows: winget install -e --id ImageMagick.ImageMagick) — ou use o modo com IA.');
   const clarear = require('./clarear');
   if (!clarear.INTENSIDADES[intensidade]) throw new Error(`intensidade: use ${Object.keys(clarear.INTENSIDADES).join(', ')}.`);
   const entrada = path.resolve(cwd || process.cwd(), arquivo);

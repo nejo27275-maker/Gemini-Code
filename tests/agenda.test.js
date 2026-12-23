@@ -12,6 +12,7 @@ const path = require('path');
 // truque usado nos outros testes que tocam ~/.gemini-code).
 const HOME_TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-agenda-test-'));
 process.env.HOME = HOME_TEMP;
+process.env.USERPROFILE = HOME_TEMP;
 delete require.cache[require.resolve('../src/config')];
 delete require.cache[require.resolve('../src/agenda')];
 const agenda = require('../src/agenda');

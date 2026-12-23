@@ -194,8 +194,9 @@ test('se a restauração também falhar, avisa e aponta o backup', async () => {
   const a = criar(dir, 'a.txt', 'um');
   const b = criar(dir, 'b.txt', 'dois');
   const original = fs.writeFileSync;
-  const aReal = fs.realpathSync(a);
-  const bReal = fs.realpathSync(b);
+  const { realDoDisco } = require('../src/caminhos');
+  const aReal = realDoDisco(a);
+  const bReal = realDoDisco(b);
   let gravouA = false;
   fs.writeFileSync = function (p, ...resto) {
     if (p === bReal) throw Object.assign(new Error('falhou'), { code: 'EIO' });

@@ -13,6 +13,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const V = require('../src/vozClonada');
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
@@ -117,7 +118,7 @@ test('copiar: a transcrição sem o código não copia (e a frase não vale de n
   assert.equal(v.autorizacao.codigo, '4821');
   assert.match(v.autorizacao.transcricao, /autorizo/);
   assert.ok(fs.existsSync(path.join(bom.armazem.dir, 'autorizacao.webm')), 'a gravação da autorização fica guardada como prova');
-  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(bom.armazem.dir, 'voz.json')).mode & 0o777, 0o600);
+  conferirModo(path.join(bom.armazem.dir, 'voz.json'), 0o600);
   assert.ok(!fs.readFileSync(path.join(bom.armazem.dir, 'voz.json'), 'utf8').includes(CHAVE), 'a chave não fica no arquivo');
   bom.s.novaFrase('Neto');
   await assert.rejects(bom.s.clonar({ audio: AUDIO, mime: 'audio/webm' }), /já tem uma voz copiada/);

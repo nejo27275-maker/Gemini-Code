@@ -378,6 +378,17 @@ function pastaTemporariaDoChrome(perfil, { bases = BASES_CURTAS, max = MAX_SOQUE
 // O navegador
 // ---------------------------------------------------------------------------
 
+/**
+ * O ambiente do Chrome. v0.107.0: no Windows, o Chrome acha a pasta padrão dele pelo USERPROFILE; se ele aponta para uma
+ * pasta sem AppData, o Chrome recusa o pipe de controle ("DevTools remote debugging requires a non-default data
+ * directory"), mesmo com a pasta do perfil dada por nós. Vai a pasta da conta, a de verdade.
+ */
+function ambienteDoChrome(tmp, { env = process.env, plataforma = process.platform, conta = () => os.userInfo().homedir } = {}) {
+  const e = tmp ? { ...env, TMPDIR: tmp } : { ...env };
+  if (plataforma === 'win32') { try { const casa = conta(); if (casa) e.USERPROFILE = casa; } catch { /* sem conta: fica o que veio */ } }
+  return e;
+}
+
 class Navegador {
   /**
    * @param {object} o
@@ -427,7 +438,8 @@ class Navegador {
     const args = argsDoChrome({ perfil: this.perfil, portaProxy: this.proxy.address().port, visivel: this.visivel });
     this.processo = spawn(this.executavel, args, {
       stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
-      env: temporaria.pasta ? { ...process.env, TMPDIR: temporaria.pasta } : process.env,
+      env: ambienteDoChrome(temporaria.pasta),
+      windowsHide: true,
     });
     let erroSaida = '';
     this.processo.stderr.on('data', (d) => { if (erroSaida.length < 20000) erroSaida += d; });
@@ -689,5 +701,5 @@ class Navegador {
 
 module.exports = {
   Navegador, acharNavegador, criarProxy, conectarConferido, explicarFalha, argsDoChrome, motivoDeRede, chaveDoDestino,
-  pastaTemporariaDoChrome, cabeOSoquete, TECLAS, NOMES,
+  pastaTemporariaDoChrome, ambienteDoChrome, cabeOSoquete, TECLAS, NOMES,
 };

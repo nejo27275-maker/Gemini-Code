@@ -18,6 +18,7 @@ const fs = require('fs');
 const { spawnSync } = require('child_process');
 // HOOKS_PATH está em PROTECTED_PATHS: o modelo não grava este arquivo (write_file/edit_file).
 const { HOOKS_PATH } = require('./config');
+const { shellDaqui, comandoDoShell } = require('./rodarComando');
 
 // v0.41.0: + UserPromptSubmit (antes de mandar o pedido: código 2 bloqueia; a saída com código 0
 // vira contexto extra), SessionStart (uma vez por processo: a saída entra no prompt do sistema) e
@@ -67,10 +68,13 @@ function executar(evento, { tool = '', args, resultado, extra, cwd = process.cwd
     const entrada = JSON.stringify({ event: evento, tool, args, cwd, ...(extra || {}), ...(resultado !== undefined ? { resultado: String(resultado).slice(0, 20000) } : {}) });
     let p;
     try {
-      p = spawnSync('sh', ['-c', h.command], { input: entrada, encoding: 'utf8', timeout: segundos * 1000, cwd, env: { ...process.env, GEMINI_CODE_EVENT: evento, GEMINI_CODE_TOOL: tool }, maxBuffer: 1024 * 1024 });
+      const { tipo, shell } = shellDaqui(); // v0.107.0: no Windows não há "sh" no PATH; vale o shell do run_shell
+      const o = { input: entrada, encoding: 'utf8', timeout: segundos * 1000, cwd, env: { ...process.env, GEMINI_CODE_EVENT: evento, GEMINI_CODE_TOOL: tool }, maxBuffer: 1024 * 1024, windowsHide: true };
+      p = tipo === 'sh' ? spawnSync('sh', ['-c', h.command], o) : spawnSync(comandoDoShell(h.command, tipo), { ...o, shell });
     } catch (e) { r.avisos.push(`hook falhou ao iniciar: ${e.message}`); continue; }
-    // EPIPE = o hook terminou sem ler o stdin (ex.: `echo ...; exit 2`). Ele rodou e tem código de saída: não é falha.
-    if (p.error && p.error.code === 'EPIPE' && p.status !== null) p.error = undefined;
+    // EPIPE (no Windows, EOF) = o hook terminou sem ler o stdin (ex.: `echo ...; exit 2`). Ele rodou e tem código de
+    // saída: não é falha.
+    if (p.error && (p.error.code === 'EPIPE' || p.error.code === 'EOF') && p.status !== null) p.error = undefined;
     if (p.error) { r.avisos.push(`hook "${h.command}" não terminou (${p.error.code === 'ETIMEDOUT' ? `passou de ${segundos}s` : p.error.message})`); continue; }
     const saida = `${p.stdout || ''}${p.stderr || ''}`.trim().slice(0, 2000);
     if (p.status === 2) { r.bloqueado = true; r.mensagem = [r.mensagem, saida || `hook "${h.command}" respondeu código 2`].filter(Boolean).join('\n'); if (evento === 'PreToolUse' || evento === 'UserPromptSubmit') break; }

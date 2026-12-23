@@ -99,7 +99,7 @@ const medida = (n) => String(n).replace('.', ',');
 const milhar = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 /** O texto para a IA: os arquivos, o tamanho, a prévia (já no chat), as peças abertas e a revisão da prévia. */
 function resumo(r, { arquivos, previa, avisoPrevia, olhado, cwd }) {
-  const rel = (p) => path.relative(cwd, p) || p;
+  const rel = (p) => require('../caminhos').paraMostrar(p, cwd);
   const s = r.resumo;
   const linhas = ['Modelo 3D criado: ' + arquivos.map(rel).join(', ') + ' | ' + s.formato.toUpperCase() + ' | ' + s.objetos +
     ' objetos | ' + milhar(s.triangulos) + ' triângulos | ' + milhar(s.vertices) + ' vértices.'];

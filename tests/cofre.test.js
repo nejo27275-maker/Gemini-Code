@@ -20,6 +20,7 @@ fs.mkdirSync(path.join(HOME, '.gemini-code'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const S = require('../src/site/publico/segredos-nucleo');
 const C = require('../src/cofre');
 
@@ -192,9 +193,9 @@ test('o cofre: nada à vista no arquivo (nem os nomes), 0600 numa pasta 0700; li
   for (const v of ['MONGODB_URI', 'STRIPE_KEY', 'mongodb', 'cluster0', SENHA_DB, STRIPE, 'loja']) assert.ok(!bruto.includes(v), `à vista: ${v}`);
   assert.equal(JSON.parse(bruto).modo, 'local');
   if (process.platform !== 'win32') {
-    assert.equal(fs.statSync(path.join(pasta, 'cofre.json')).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(path.join(pasta, 'chave-local')).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(pasta).mode & 0o777, 0o700);
+    conferirModo(path.join(pasta, 'cofre.json'), 0o600);
+    conferirModo(path.join(pasta, 'chave-local'), 0o600);
+    conferirModo(pasta, 0o700);
   }
   const lista = c.listar();
   assert.deepEqual(lista.map((i) => [i.nome, i.rotulo, i.hosts]), [['MONGODB_URI', 'MongoDB', ['cluster0.ab1cd.mongodb.net']], ['STRIPE_KEY', 'Stripe', ['api.stripe.com']]]);

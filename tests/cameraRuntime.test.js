@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { conferirModo } = require('./sistemaDoTeste');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -27,7 +28,7 @@ test('eventos têm retenção, limite, sem URL ou credenciais e podem ser apagad
   const store=new RegistroEventos({arquivo,retencaoDias:1,maxEventos:2,agora:()=>now});
   store.adicionar({cameraId:'entrada',tipo:'movimento'}); now+=1000; store.adicionar({cameraId:'entrada',tipo:'pessoa',quantidade:2});
   now+=1000; store.adicionar({cameraId:'entrada',tipo:'veiculo'});
-  assert.equal(store.listar().length,2); assert.equal(fs.statSync(arquivo).mode & 0o777,0o600);
+  assert.equal(store.listar().length,2); conferirModo(arquivo, 0o600);
   store.apagar(); assert.equal(store.listar().length,0); fs.rmSync(dir,{recursive:true,force:true});
 });
 test('gerenciador exige consentimento e limita fluxos simultâneos', async () => {

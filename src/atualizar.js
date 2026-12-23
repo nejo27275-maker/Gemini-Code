@@ -38,7 +38,7 @@ function lerPacote(raiz) {
 /** Os títulos do CHANGELOG mais novos que `versaoAntiga` (de cima para baixo), no máximo MAX_NOVIDADES. */
 function novidades(raiz, versaoAntiga) {
   let texto;
-  try { texto = fs.readFileSync(path.join(raiz, 'CHANGELOG.md'), 'utf8'); } catch { return []; }
+  try { texto = fs.readFileSync(path.join(raiz, 'CHANGELOG.md'), 'utf8').replace(/\r\n/g, '\n'); } catch { return []; } // no Windows, o git grava CRLF
   const lista = [];
   for (const linha of texto.split('\n')) {
     const m = /^## (\d+\.\d+\.\d+)\s+[—-]\s+(.+)$/.exec(linha);

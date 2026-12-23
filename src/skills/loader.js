@@ -43,7 +43,7 @@ function parseFrontMatter(content) {
 }
 
 /**
- * Lê apenas um arquivo regular e limitado. lstat + O_NOFOLLOW evitam que uma
+ * Lê apenas um arquivo regular e limitado. O lstat e o abrirSemLink evitam que uma
  * skill use symlink para importar arquivos externos ou segredos para o prompt.
  */
 function lerArquivoSkillSeguro(arquivo, maxBytes = MAX_SKILL_FILE_BYTES) {
@@ -52,8 +52,7 @@ function lerArquivoSkillSeguro(arquivo, maxBytes = MAX_SKILL_FILE_BYTES) {
     const antes = fs.lstatSync(arquivo);
     if (antes.isSymbolicLink() || !antes.isFile() || antes.nlink > 1 || antes.size > maxBytes) return null;
 
-    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
-    fd = fs.openSync(arquivo, flags);
+    fd = require('../caminhos').abrirSemLink(arquivo);
     const stat = fs.fstatSync(fd);
     if (!stat.isFile() || stat.nlink > 1 || stat.size > maxBytes) return null;
 

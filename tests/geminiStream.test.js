@@ -9,6 +9,7 @@ const path = require('path');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-stream-'));
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 fs.mkdirSync(path.join(home, '.gemini-code'), { recursive: true });
 fs.writeFileSync(
   path.join(home, '.gemini-code', 'config.json'),

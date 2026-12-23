@@ -828,25 +828,7 @@ async function editVideoFile(inputPath, prompt, outDir, {
   return { outPath, model, interactionId: data.id || null, uploadedFileName: file.name };
 }
 
-function localizarExecutavel(name) {
-  const isWindows = process.platform === 'win32';
-  const pathValue = process.env.PATH || process.env.Path || '';
-  const extensions = isWindows ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';') : [''];
-  const candidates = path.isAbsolute(name)
-    ? [name]
-    : pathValue.split(path.delimiter).filter(Boolean).flatMap((dir) =>
-        extensions.map((extension) => path.join(dir, isWindows && !path.extname(name) ? name + extension : name))
-      );
-  for (const candidate of candidates) {
-    try {
-      if (fs.statSync(candidate).isFile()) {
-        if (!isWindows) fs.accessSync(candidate, fs.constants.X_OK);
-        return candidate;
-      }
-    } catch { /* tenta o próximo PATH */ }
-  }
-  return null;
-}
+const localizarExecutavel = (name) => require('../programas').acharNoPath(name);
 
 // Disponibilidade real dos dois binários usados para transcodificação e inspeção.
 function ffmpegAvailable() {

@@ -160,7 +160,7 @@ function nomesNoEnv(texto) {
 function lerPequeno(arquivo, maxBytes) {
   let fd;
   try {
-    fd = fs.openSync(arquivo, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    fd = require('./caminhos').abrirSemLink(arquivo);
     const st = fs.fstatSync(fd);
     if (!st.isFile() || st.size > maxBytes) return null;
     const buf = Buffer.alloc(st.size);

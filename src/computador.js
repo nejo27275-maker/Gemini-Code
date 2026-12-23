@@ -85,12 +85,7 @@ const BOTOES = { esquerdo: 1, left: 1, meio: 2, middle: 2, direito: 3, right: 3 
 // Onde estamos: sistema, tela gráfica e programas disponíveis
 // ---------------------------------------------------------------------------
 
-function temComandoPadrao(nome, env = process.env) {
-  for (const dir of String(env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d))) {
-    try { const p = path.join(dir, nome); fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return true; } catch { /* segue */ }
-  }
-  return false;
-}
+const temComandoPadrao = (nome, env = process.env) => Boolean(require('./programas').acharNoPath(nome, { env }));
 
 /** { plataforma, sessao: 'x11'|'wayland'|'mac'|'windows'|null, faltando: [...] } */
 function ambiente({ plataforma = process.platform, env = process.env, temComando = (n) => temComandoPadrao(n, env) } = {}) {
