@@ -122,6 +122,11 @@
   const NOME_IMAGEM_OK = /^imagem-[0-9]{8}-[0-9]{6}(?:-[0-9]{1,3})?\.(png|jpg|webp)$/;
   // v0.106.0: o arquivo do modelo 3D vai junto da prévia dele (uma imagem): os bytes cifrados em "modelo:<id>"
   const ID_MODELO_OK = /^m3d_[a-f0-9]{16}$/;
+  // v0.107.0: as falas que a IA gravou (a ferramenta "audio" do site), cifradas como os áudios da pessoa
+  const ID_FALA_OK = /^fala_[a-f0-9]{16}$/;
+  const NOME_FALA_OK = /^fala-\d{8}-\d{6}(?:-\d{1,2})?\.wav$/;
+  const MAX_FALAS = 30;
+  const MAX_BYTES_FALAS = 60 * 1024 * 1024;
   const NOME_MODELO_OK = /^modelo-3d-[0-9]{8}-[0-9]{6}\.(glb|obj|mtl|stl)$/;
   const TIPO_DO_MODELO = Object.freeze(Object.assign(Object.create(null), { glb: 'model/gltf-binary', obj: 'model/obj', mtl: 'model/mtl', stl: 'model/stl' }));
   const MAX_IMAGENS = 40;
@@ -312,11 +317,19 @@
     const video = W.videoDaParte(p);
     if (video) return { id: video.id, nome: video.nome, midia: 'video', tamanho: video.original || video.tamanho };
     const x = p && p.functionResponse ? p.midia : null;
+    const fala = falaDaParte(p);
+    if (fala) return { id: fala.id, nome: fala.nome, midia: 'audio', tamanho: fala.tamanho };
     if (!objeto(x) || typeof x.id !== 'string' || !ID_IMAGEM_OK.test(x.id)) return null;
     const nome = typeof x.nome === 'string' && NOME_IMAGEM_OK.test(x.nome) ? x.nome : 'imagem.png';
     const tamanho = typeof x.tamanho === 'number' && Number.isFinite(x.tamanho) && x.tamanho >= 0 ? Math.floor(x.tamanho) : 0;
     const arquivos = modelosDe(x).map((m) => ({ id: m.id, nome: m.nome, tamanho: m.tamanho }));
     return { id: x.id, nome, midia: 'imagem', tamanho, ...(arquivos.length ? { arquivos } : {}) };
+  }
+  /** v0.107.0: a fala que a IA gravou (o `midia` ao lado do resultado do "audio"), conferida. */
+  function falaDaParte(p) {
+    const x = p && p.functionResponse ? p.midia : null;
+    if (!objeto(x) || typeof x.id !== 'string' || !ID_FALA_OK.test(x.id)) return null;
+    return { id: x.id, nome: typeof x.nome === 'string' && NOME_FALA_OK.test(x.nome) ? x.nome : 'fala.wav', tamanho: Number.isSafeInteger(x.tamanho) && x.tamanho >= 0 ? x.tamanho : 0 };
   }
   /** v0.106.0: os arquivos do modelo 3D que vão junto de uma prévia (conferidos: o id, o nome e o tipo). */
   function modelosDe(x) {
@@ -436,7 +449,7 @@
     for (const [id, m] of naMemoria) if (sair.has(m.conversa)) naMemoria.delete(id);
     // v0.101.0: as fotos que a pessoa mandou nelas saem junto; v0.102.0: e os áudios e os vídeos (o pacote e o original)
     const IMAGENS = { indice: 'imagens', ler: lerImagens, apagarBytes: apagarBytesDaImagem };
-    for (const g of [IMAGENS, FOTOS, AUDIOS, VIDEOS]) {
+    for (const g of [IMAGENS, FOTOS, AUDIOS, VIDEOS, FALAS]) {
       const lista = await g.ler();
       const ficam = lista.filter((e) => !sair.has(e.conversa));
       if (ficam.length === lista.length) continue;
@@ -606,8 +619,9 @@
   const FOTOS = guardados({ indice: 'fotos', prefixo: 'foto', idOk: W.ID_FOTO_OK, daParte: W.fotoDaParte, max: MAX_FOTOS, maxBytes: MAX_BYTES_FOTOS });
   const AUDIOS = guardados({ indice: 'audios', prefixo: 'audio', idOk: W.ID_AUDIO_OK, daParte: W.audioDaParte, max: MAX_AUDIOS, maxBytes: MAX_BYTES_AUDIOS });
   const VIDEOS = guardados({ indice: 'videos', prefixo: 'video', idOk: W.ID_VIDEO_OK, daParte: W.videoDaParte, max: MAX_VIDEOS, maxBytes: MAX_BYTES_VIDEOS, extra: 'video-original' });
-  /** O tipo guardado de um arquivo que a pessoa mandou, pelo id (null se o id não é de nenhum). */
-  const guardadosDe = (id) => (W.ID_FOTO_OK.test(id) ? FOTOS : W.ID_AUDIO_OK.test(id) ? AUDIOS : W.ID_VIDEO_OK.test(id) ? VIDEOS : null);
+  const FALAS = guardados({ indice: 'falas', prefixo: 'fala', idOk: ID_FALA_OK, daParte: falaDaParte, max: MAX_FALAS, maxBytes: MAX_BYTES_FALAS }); // v0.107.0
+  /** O tipo guardado de um arquivo que a pessoa mandou (v0.107.0: ou de uma fala da IA), pelo id (null se o id não é de nenhum). */
+  const guardadosDe = (id) => (W.ID_FOTO_OK.test(id) ? FOTOS : W.ID_AUDIO_OK.test(id) ? AUDIOS : W.ID_VIDEO_OK.test(id) ? VIDEOS : ID_FALA_OK.test(id) ? FALAS : null);
 
   /**
    * /api/midia de um vídeo que a pessoa mandou (v0.102.0): o original, para tocar (o escolhido, o desta página ou o
@@ -630,12 +644,12 @@
   async function midiaDoAnexo(id) {
     const g = guardadosDe(id);
     if (g === VIDEOS) return await midiaDoVideo(id);
-    const midia = g === AUDIOS ? 'audio' : 'imagem';
+    const midia = g === AUDIOS || g === FALAS ? 'audio' : 'imagem';
     let x = anexosNaFila.get(id) || naMemoria.get(id);
     if (!x) {
       const bytes = await g.bytes(id);
       const f = bytes ? W.formatoDoArquivo(bytes) : null;
-      if (!f || f.midia !== midia) return json(404, { erro: midia === 'audio' ? 'esse áudio não está mais guardado neste navegador' : 'essa foto não está mais guardada neste navegador' });
+      if (!f || f.midia !== midia) return json(404, { erro: g === FALAS ? 'essa fala não está mais guardada neste navegador' : midia === 'audio' ? 'esse áudio não está mais guardado neste navegador' : 'essa foto não está mais guardada neste navegador' });
       x = { bytes, tipo: f.tipo };
     }
     return new Response(new Blob([x.bytes], { type: x.tipo }), { status: 200, headers: { 'content-type': x.tipo, 'cache-control': 'no-store' } });
@@ -1859,6 +1873,7 @@
       + (nomes.includes('saude_registrar') ? ' A saúde é só um diário do que a pessoa contou ou mediu: você não é médico, não diagnostica, não receita nem muda dose, e em sinal de emergência manda ligar 192.' : '')
       + (nomes.includes('desafio') ? ' O lembrete diário de um desafio aparece como notificação deste navegador, com o site aberto.' : '')
       + (nomes.includes('model3d') ? ' O model3d monta o modelo aqui no navegador: a pessoa vê a prévia e baixa o arquivo pelo botão do cartão.' : '')
+      + (nomes.includes('audio') ? ' O audio grava a fala com a voz do Gemini (a chave dela, o que pode gastar a cota): o áudio aparece na conversa para ouvir e baixar.' : '')
       + ' Para olhar por dentro de um arquivo dela (APK, ZIP, EXE: engenharia reversa) ou procurar chaves esquecidas numa pasta sem o aparelho ligado, indique a página Arquivos (/arquivos): ela escolhe o arquivo lá, e ele é lido só no navegador.';
   }
   /** Roda uma ferramenta do site (v0.106.0); uma pergunta dela (o desafio) aparece na conversa como as outras. */
@@ -1869,6 +1884,7 @@
     let perguntou = false;
     let arquivos = null;
     if (fc.name === 'model3d') enviar({ tipo: 'estado', estado: 'pensando', texto: 'Montando o modelo 3D aqui no navegador…' });
+    if (fc.name === 'audio') enviar({ tipo: 'estado', estado: 'pensando', texto: 'Gravando a fala com a voz do Gemini…' });
     try {
       const r = await window.GeminiWebServicos.rodarFerramentaDoSite(fc.name, objeto(fc.args) ? fc.args : {}, {
         sinal, modo, perguntar: async (q) => { perguntou = true; return String(await perguntar(enviar, `${limpo(q, 600)} Responda "s" para sim.`, sinal)); },
@@ -1881,6 +1897,24 @@
     }
     let midia = null;
     let imagem = null;
+    let fala = null;
+    const daFala = arquivos ? arquivos.find((a) => objeto(a) && a.fala === true && a.bytes instanceof Uint8Array) : null;
+    if (daFala) {
+      // v0.107.0: a fala gravada vira um áudio da conversa (o player e o Baixar do cartão), cifrada como os da pessoa
+      const em = Date.now();
+      const d = new Date(em);
+      const p2 = (x) => String(x).padStart(2, '0');
+      const f = { id: `fala_${hex(8)}`, nome: `fala-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.wav`, tipo: 'audio/wav', tamanho: daFala.bytes.length, bytes: daFala.bytes };
+      lembrar(f.id, { bytes: f.bytes, tipo: f.tipo });
+      let guardou = true;
+      try { await FALAS.guardar([f]); } catch (e) { if (e && e.trancado) throw e; guardou = false; }
+      if (!guardou) enviar({ tipo: 'alerta', texto: 'A fala não ficou guardada neste navegador (sem espaço?): baixe agora pelo cartão.' });
+      enviar({ tipo: 'midia', id: f.id, nome: f.nome, midia: 'audio', tamanho: f.tamanho });
+      midia = { id: f.id, nome: f.nome, tipo: f.tipo, tamanho: f.tamanho };
+      fala = guardou ? f.id : null;
+      texto = `${texto}\nÁudio na conversa: "${f.nome}".${guardou ? '' : ' Ele não ficou guardado neste navegador: a pessoa precisa baixar agora.'}`;
+      arquivos = null;
+    }
     if (arquivos) {
       const g = await guardarModelo3d(arquivos).catch(() => null);
       if (g) {
@@ -1893,7 +1927,7 @@
         texto = `${texto}\nPrévia na conversa: "${im.nome}"; arquivo para baixar: ${im.modelos.map((m) => m.nome).join(' + ')}.${guardou ? '' : ' Eles não ficaram guardados neste navegador: a pessoa precisa baixar agora.'}`;
       }
     }
-    return { parte: { functionResponse: { name: fc.name, response: { resultado: cabeNaConversa(String(texto)) }, ...(fc.id ? { id: fc.id } : {}) }, ...(midia ? { midia } : {}) }, perguntou, ...(imagem ? { imagem } : {}) };
+    return { parte: { functionResponse: { name: fc.name, response: { resultado: cabeNaConversa(String(texto)) }, ...(fc.id ? { id: fc.id } : {}) }, ...(midia ? { midia } : {}) }, perguntou, ...(imagem ? { imagem } : {}), ...(fala ? { fala } : {}) };
   }
   /** Roda uma ferramenta do aparelho pela ponte (a pessoa aprova no terminal de lá); o resultado volta para a IA. */
   async function rodarDoAparelho(chamada, { enviar }) {
@@ -2285,6 +2319,7 @@
           // chamada); a conversa guarda as chamadas e os resultados (com a assinatura do pensamento, como vieram)
           let turno = base;
           const imagensDoTurno = []; // as guardadas (passam a ser da conversa)
+          const falasDoTurno = []; // v0.107.0: as falas gravadas e guardadas (passam a ser da conversa)
           const criadasNoTurno = []; // todas as criadas neste turno (guardadas ou só na memória da página)
           let r;
           let parou = null;
@@ -2353,6 +2388,7 @@
               if (x.perguntou) perguntou = true;
               if (x.criada) criadasNoTurno.push(x.id);
               if (x.imagem) imagensDoTurno.push(x.imagem);
+              if (x.fala) falasDoTurno.push(x.fala);
               if (x.parado || x.fatal) parou = x;
             }
             turno = [...turno, { role: 'model', parts: [...(r.texto ? [{ text: r.texto }] : []), ...r.chamadas] }, { role: 'user', parts: partes }];
@@ -2411,7 +2447,7 @@
             historico = [...turno, doModelo];
             // v0.101.0: as fotos desta mensagem ficam cifradas antes da conversa (que aponta para elas); v0.102.0: e os áudios
             // e os vídeos (o pacote que vai para a IA e, até MAX_ORIGINAL_GUARDADO, o vídeo original, para tocar)
-            const guardadosAgora = [];
+            const guardadosAgora = falasDoTurno.length ? [[FALAS, [...falasDoTurno]]] : [];
             for (const [g, deles] of [[FOTOS, fotos], [AUDIOS, audios], [VIDEOS, await comOriginal(videos)]]) {
               if (!deles.length) continue;
               try {

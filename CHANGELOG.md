@@ -1,4 +1,4 @@
-## 0.107.0 — respostas mais rápidas e certas no site: pedido mais leve, a IA sabe o que tem e a pesquisa recusada não se repete
+## 0.107.0 — respostas mais rápidas e certas no site: pedido mais leve, a IA sabe o que tem, a pesquisa recusada não se repete, o chat abre mais leve e a voz da IA em WAV
 
 - **O pedido de cada mensagem ficou mais leve:** a declaração do modelo 3D (a maior das ferramentas do site, ~4.400
   letras, metade do que ia junto) só vai quando a conversa fala dele (3D, GLB, STL, OBJ, impressão, peça, modelo,
@@ -20,6 +20,14 @@
   não baixar, a IA recebe o erro e a próxima chamada tenta de novo). O service worker continua guardando o arquivo, então
   ele abre sem internet. A declaração do model3d vem pronta no `ferramentas-web.js` (`tools/model3dDeclaracao.js`, a
   mesma do celular). O chat carrega 1.258 KB em vez de 1.348 KB (400 KB compactados em vez de 430 KB).
+- **A voz da IA em WAV direto no site (a ferramenta `audio`):** antes só pelo aparelho (o espeak do celular). Agora a
+  IA grava a fala com o modelo de voz do Gemini que a chave tem (o melhor primeiro: o mais novo, o completo antes do
+  lite), com uma das 30 vozes prontas do Google e um estilo curto ("alegre e devagar"); nunca imita a voz de alguém. O
+  WAV aparece na conversa com o player e o Baixar, guardado cifrado como os áudios da pessoa (`fala:<id>`), e sai junto
+  quando a conversa é apagada. O Google devolve o WAV pronto ou o PCM cru, que ganha o cabeçalho aqui. Cota acabada
+  (429) ou chave recusada voltam como erro para a IA explicar; o modelo que a chave não tem passa para o próximo. A
+  ferramenta só vai no pedido quando a conversa fala de áudio, voz, narração ou WAV, e tem um atalho em "Todas as
+  funções".
 
 ## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho
 

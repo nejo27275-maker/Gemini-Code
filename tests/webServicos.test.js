@@ -26,7 +26,7 @@ const CLIENTE = '123456789012-abcdefgh12345678.apps.googleusercontent.com';
 // um PNG de 1x1 (o lugar da prévia do modelo 3D nos testes deste arquivo)
 const PNG_PEQUENO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
 
-function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }), sem3d = false } = {}) {
+function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }), sem3d = false, falar } = {}) {
   const notificacoes = [];
   const historia = [];
   class Notificacao { constructor(t, o) { notificacoes.push({ titulo: t, corpo: o && o.body }); } }
@@ -41,6 +41,7 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
     cofre: { estado: async () => ({ guardada: true, trancado: false }), usarChave: async (fn) => fn('AIzaChaveFalsa') },
     lerListaDeModelos: async () => ({ normal: 'gemini-x-flash' }),
     perguntarUmaVez: perguntar || (async () => ({ texto: 'ok' })),
+    ...(falar ? { falar } : {}), // v0.107.0: a voz da IA
   };
   const local = { pathname: caminho, search: '', hash, origin: 'https://gemini.example' };
   const janela = {
@@ -671,4 +672,33 @@ test('o modelo 3D que não baixou vira um erro para a IA, e a próxima chamada t
   const r2 = await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {});
   assert.ok(r2.arquivos && r2.arquivos.length, 'na segunda vez baixou e montou');
   assert.equal(tags.length, 2);
+});
+
+test('a voz da IA no site (v0.107.0): o audio só vai quando a conversa fala de áudio, chama a voz do Gemini e devolve o WAV', async () => {
+  const pedidosDeFala = [];
+  const WAV = Uint8Array.from([...Buffer.from('RIFF'), 36, 0, 0, 0, ...Buffer.from('WAVEfmt ')]);
+  const { S } = ambiente({ caminho: '/chat', falar: async (o, sinal) => { pedidosDeFala.push({ ...o, sinal: Boolean(sinal) }); return { bytes: WAV, segundos: 1.5, modelo: 'gemini-3.8-flash-tts' }; } });
+  const nomes = (o) => JSON.parse(JSON.stringify(S.ferramentasDoSite(o).map((d) => d.name)));
+  assert.ok(nomes({}).includes('audio'), 'na lista completa');
+  assert.ok(!nomes({ texto: 'me explica frações', historico: [] }).includes('audio'), 'uma pergunta qualquer não leva o audio');
+  for (const t of ['grava um áudio dizendo oi', 'lê isso em voz alta', 'faz uma narração do texto', 'quero um wav'])
+    assert.ok(nomes({ texto: t, historico: [] }).includes('audio'), t);
+  const d = S.ferramentasDoSite({}).find((x) => x.name === 'audio');
+  assert.equal(d.parameters.properties.voz.enum.length, 30, 'só as vozes prontas do Google');
+  assert.match(d.description, /nunca imite a voz de uma pessoa real/);
+  const r = await S.rodarFerramentaDoSite('audio', { texto: 'Olá!', voz: 'Kore', estilo: 'calmo' }, { sinal: new AbortController().signal });
+  assert.deepEqual(pedidosDeFala, [{ texto: 'Olá!', voz: 'Kore', estilo: 'calmo', sinal: true }]);
+  assert.match(r.texto, /^Fala criada \(1\.5 s, gemini-3\.8-flash-tts, voz Kore\)/);
+  assert.equal(r.arquivos.length, 1);
+  assert.equal(r.arquivos[0].tipo, 'audio/wav');
+  assert.equal(r.arquivos[0].fala, true);
+  assert.equal(Buffer.from(r.arquivos[0].bytes).toString('hex'), Buffer.from(WAV).toString('hex'));
+  // o erro da voz volta para a IA, sem arquivo
+  const { S: S2 } = ambiente({ caminho: '/chat', falar: async () => ({ erro: 'a cota de voz da sua chave acabou por agora' }) });
+  const r2 = await S2.rodarFerramentaDoSite('audio', { texto: 'Olá!' }, {});
+  assert.equal(r2.texto, 'Erro: a cota de voz da sua chave acabou por agora');
+  assert.ok(!r2.arquivos);
+  // sem a voz nesta página, o audio nem aparece
+  const { S: S3 } = ambiente({ caminho: '/chat' });
+  assert.ok(!S3.ferramentasDoSite({}).some((x) => x.name === 'audio'));
 });

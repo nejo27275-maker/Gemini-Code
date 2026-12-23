@@ -569,6 +569,61 @@
   }
 
   // ---------------------------------------------------------------------------
+  // v0.107.0: a voz da IA (a ferramenta "audio" do site): o texto vira um WAV pelo modelo de voz que a chave tem (o
+  // melhor primeiro; o que não existe na chave, o próximo). A chave vai só no cabeçalho. @returns {{ bytes, segundos,
+  // modelo }} ou { erro } (o que a IA conta à pessoa)
+  // ---------------------------------------------------------------------------
+  const VOZES_CONHECIDAS = Object.freeze(['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts']);
+  async function falar({ texto, voz = '', estilo = '' } = {}, sinal) {
+    let corpo;
+    try { corpo = W.pedidoDeFala({ texto, voz, estilo }); } catch (e) { return { erro: e.message }; }
+    let lista;
+    try {
+      lista = (await modelos()).vozes;
+      // a lista guardada de antes da v0.107.0 não tem as vozes: lê de novo uma vez
+      if (lista === undefined) lista = (await modelos({ forcar: true })).vozes;
+    } catch (e) {
+      if (e && e.trancado) throw e;
+      return { erro: e && e.semChave ? 'cole a chave do Gemini primeiro (página Chaves)' : 'sem conexão com o Gemini' };
+    }
+    if (Array.isArray(lista) && !lista.length) return { erro: 'a sua chave do Gemini não tem nenhum modelo de voz (texto para fala) agora' };
+    const candidatos = (Array.isArray(lista) ? lista : VOZES_CONHECIDAS).filter((m) => W.MODELO_OK.test(m)).slice(0, 3);
+    let ultimo = 'o Gemini não devolveu a fala';
+    for (const modelo of candidatos) {
+      const ctrl = new AbortController();
+      const prazo = setTimeout(() => ctrl.abort(), 180000);
+      const parar = () => ctrl.abort();
+      if (sinal) { if (sinal.aborted) ctrl.abort(); else sinal.addEventListener('abort', parar, { once: true }); }
+      try {
+        const res = await cofre.usarChave((chave) => fetch(`${W.API}/models/${encodeURIComponent(modelo)}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(corpo),
+          signal: ctrl.signal, redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
+        }));
+        if (res.ok) {
+          const f = W.falaDaResposta(await res.json().catch(() => null));
+          if (f) return { ...f, modelo };
+          ultimo = 'o Gemini respondeu, mas sem um som que eu reconheça';
+          continue;
+        }
+        const erro = await res.json().catch(() => ({}));
+        const c = W.classificarErro({ status: res.status, corpo: erro, retryAfter: res.headers.get('retry-after') });
+        // o modelo que a chave não tem (404) ou que recusou o pedido (400): tenta o próximo; a cota e a chave, não
+        if (res.status === 429) return { erro: `a cota de voz da sua chave acabou por agora (na chave grátis os modelos de voz podem ter pouca cota ou nenhuma): ${c.mensagem}` };
+        if (res.status === 401 || res.status === 403) return { erro: `o Google recusou o pedido de voz com esta chave: ${c.mensagem}` };
+        ultimo = `o modelo de voz respondeu com erro (HTTP ${res.status})`;
+      } catch (e) {
+        if (e && e.trancado) throw e;
+        if (sinal && sinal.aborted) return { erro: 'parado' };
+        return { erro: ctrl.signal.aborted ? 'o Gemini demorou demais para falar' : 'sem conexão com o Gemini' };
+      } finally {
+        clearTimeout(prazo);
+        if (sinal) sinal.removeEventListener('abort', parar);
+      }
+    }
+    return { erro: ultimo };
+  }
+
+  // ---------------------------------------------------------------------------
   // v0.105.0: a voz ao vivo — um token de uso único e curto para o WebSocket da Live API, pedido com a chave no
   // cabeçalho (a chave nunca vai para a página nem para a URL), e o modelo ao vivo que a chave tem.
   // ---------------------------------------------------------------------------
@@ -826,7 +881,7 @@
   window.GeminiWebBase = Object.freeze({
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
-    pesquisaRecusadaRecente, marcarPesquisaRecusada, esquecerPesquisaRecusada, ESPERA_DA_PESQUISA_MS,
+    pesquisaRecusadaRecente, marcarPesquisaRecusada, esquecerPesquisaRecusada, ESPERA_DA_PESQUISA_MS, falar, VOZES_CONHECIDAS,
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
     gerar, melhorarPedido, corrigirTexto, tokenAoVivo, perguntarUmaVez, esquecerPausados, criarImagem,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,

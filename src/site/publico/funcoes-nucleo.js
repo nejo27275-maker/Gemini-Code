@@ -137,9 +137,10 @@
           pedido('Proteção e antivírus', 'Verificar o aparelho, os apps, a rede e os downloads', 'Verifica se o meu aparelho está seguro', { soWeb: true, ponte: true }),
           pedido('Saúde no aparelho', 'O diário de saúde que está no gemini-code do aparelho', 'Mostra o resumo do meu diário de saúde no aparelho', { soWeb: true, ponte: true }),
         ] },
-        { nome: 'No site (v0.106.0)', funcoes: [
+        { nome: 'No site', funcoes: [
           pedido('Lista de compras', 'O que comprar no mês, quanto custa e onde (fica cifrado neste navegador)', 'Põe na minha lista de compras: ', { soWeb: true }),
           pedido('Desafios', 'Um desafio de dias seguidos, com lembrete e calendário', 'Cria um desafio de 30 dias de ', { soWeb: true }),
+          pedido('Voz da IA (WAV)', 'A IA lê um texto com a voz do Gemini e entrega o áudio para ouvir e baixar', 'Grava um áudio com a voz da IA dizendo: ', { soWeb: true }),
           pagina('Procurar segredos', 'Chaves e senhas esquecidas numa pasta: mostra só onde, nunca o valor', '/arquivos', { soWeb: true }),
           pagina('Olhar por dentro de um arquivo', 'APK, ZIP, EXE, ELF, DEX: o que é e o que pede, sem executar', '/arquivos', { soWeb: true }),
         ] },
