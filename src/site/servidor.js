@@ -137,6 +137,9 @@ const ARQUIVOS = Object.freeze({
   '/editor-nucleo.js': ['editor-nucleo.js', JS],
   '/aparelho': ['aparelho.html', HTML], // v0.105.0: a ponte com o aparelho (é da versão web: no celular, a página diz isso)
   '/aparelho.js': ['aparelho.js', JS],
+  '/arquivos': ['arquivos.html', HTML], // v0.106.0: procurar segredos e a engenharia reversa (é da versão web: no celular, a página diz isso)
+  '/arquivos.js': ['arquivos.js', JS],
+  '/arquivos.css': ['arquivos.css', CSS],
   // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
   '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
   // v0.99.0: o bichinho companheiro (o núcleo é o mesmo arquivo que o servidor usa para conferir o contexto)

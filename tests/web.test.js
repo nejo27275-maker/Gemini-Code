@@ -1163,14 +1163,17 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script defer src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'aparelho.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'aparelho.html', 'arquivos.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   const servicos = ['modulos-web.js', 'servicos-web.js'];
+  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'model3d-web.js'];
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
     'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
     'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
-    'index.html': ['modulos-web.js', 'ias-web.js'], 'chat.html': ['modulos-web.js', 'ias-web.js'], 'voz.html': ['modulos-web.js', 'ias-web.js'],
+    // v0.106.0: e as ferramentas que rodam no site (compras, desafios, a saúde no modo medicina, o modelo 3D com o pouco
+    // do Node do node-web.js, logo depois do carregador); a página Arquivos com a reversa e os segredos
+    'index.html': ias, 'chat.html': ias, 'voz.html': ias, 'arquivos.html': ['modulos-web.js', 'node-web.js', 'arquivos-web.js'],
   });
   assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
@@ -1196,6 +1199,10 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(scripts.includes('modulos-web.js'), proprio.length > 0, `${nome}: o carregador só onde há módulos do celular`);
     assert.equal(scripts.includes('servicos-web.js'), ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html'].includes(nome), `${nome}: o Meu dia e as automações do celular só nas páginas delas`);
     assert.equal(scripts.includes('ias-web.js'), ['index.html', 'chat.html', 'voz.html', 'chaves.html'].includes(nome), `${nome}: as outras IAs só no chat, no modo voz e nas chaves`);
+    assert.equal(scripts.includes('ferramentas-web.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: as ferramentas do site só no chat e no modo voz`);
+    assert.equal(scripts.includes('model3d-web.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: o modelo 3D só no chat e no modo voz`);
+    assert.equal(scripts.includes('arquivos-web.js'), nome === 'arquivos.html', `${nome}: a reversa e os segredos só na página Arquivos`);
+    assert.equal(scripts.includes('node-web.js'), ['index.html', 'chat.html', 'voz.html', 'arquivos.html'].includes(nome), `${nome}: o pouco do Node só onde o 3D ou a reversa rodam`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
     assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
   }
@@ -1224,7 +1231,7 @@ test('o vercel.json do repositório é o da versão web (site estático, endere�
   assert.equal(cabDe('/')['Content-Security-Policy'], wc.CSP_APP_CHAT);
   for (const e of ['/chat', '/voz']) assert.equal(cabDe(e)['Content-Security-Policy'], wc.CSP_APP_CHAT, e);
   const paginas = vercel.headers.find((h) => h.source.startsWith('/:pagina('));
-  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['biblia', 'bichinho', 'design', 'editor', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'web', 'xadrez']);
+  assert.deepEqual(/^\/:pagina\(([a-z|]+)\)$/.exec(paginas.source)[1].split('|').sort(), ['arquivos', 'biblia', 'bichinho', 'design', 'editor', 'estudo', 'funcoes', 'musica', 'plugins', 'treino', 'web', 'xadrez']);
   // v0.105.0: o Meu dia, as chaves e as automações falam com o Google (só leitura) e a previsão do tempo; nenhuma outra
   for (const e of ['/dia', '/chaves', '/automacoes']) {
     assert.equal(cabDe(e)['Content-Security-Policy'], e === '/chaves' ? wc.CSP_APP_CHAVES : wc.CSP_APP_SERVICOS, e);
@@ -1332,7 +1339,7 @@ test('o carregador dos módulos do celular (modulos-web.js): sem eval, o "fs", o
   // o pacote da Bíblia traz exatamente os módulos da lista, no lugar da linha marcada
   const pacote = ARQUIVOS_WEB['biblia-web.js'];
   assert.ok(!pacote.includes('const FONTES = {}; // webapp exportar'), 'a linha marcada foi trocada');
-  for (const nome of Object.keys(wc.MODULOS_DA_BIBLIA)) assert.ok(pacote.includes(`${JSON.stringify(nome)}: function (module, exports, require, process) {`), nome);
+  for (const nome of Object.keys(wc.MODULOS_DA_BIBLIA)) assert.ok(pacote.includes(`${JSON.stringify(nome)}: function (module, exports, require, process, Buffer, setImmediate) {`), nome);
   assert.ok(!/['"](config|cofre|redeSegura|navegador)\.js['"]:/.test(pacote), 'nada da configuração, do cofre nem da rede do celular');
   assert.ok(!/\be[v]al\s*\(|new F[u]nction\b/.test(pacote));
 });

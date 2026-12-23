@@ -696,6 +696,35 @@
       baixar.textContent = 'Baixar';
       legenda.append(baixar);
     };
+    // v0.106.0: os arquivos que vão junto da imagem (o GLB, o OBJ+MTL ou o STL de um modelo 3D, ao lado da prévia dele)
+    const extras = Array.isArray(item.arquivos) ? item.arquivos.filter((a) => a && typeof a.id === 'string' && typeof a.nome === 'string').slice(0, 3) : [];
+    if (extras.length) {
+      const caixa = doc.createElement('div');
+      caixa.className = 'midia-arquivos';
+      for (const a of extras) {
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.className = 'botao midia-baixar-arquivo';
+        b.textContent = `Baixar ${a.nome}${a.tamanho ? ` (${tamanhoLegivel(a.tamanho)})` : ''}`;
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          try {
+            const r = await api('/api/midia', { id: a.id });
+            if (!r.ok) { const e = await r.json().catch(() => ({})); b.textContent = e.erro || 'Não consegui baixar.'; return; }
+            const url = URL.createObjectURL(await r.blob());
+            const link = doc.createElement('a');
+            link.href = url;
+            link.download = a.nome;
+            doc.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+          } catch { b.textContent = 'Sem conexão: tente de novo.'; } finally { b.disabled = false; }
+        });
+        caixa.append(b);
+      }
+      fig.append(caixa);
+    }
     if (item.url) { mostrar(item.url, false); return fig; }
     async function carregar() {
       estado('Carregando a prévia…');

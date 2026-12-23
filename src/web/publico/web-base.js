@@ -310,18 +310,26 @@
     const filtro = filtrar ? Seg.criarFiltro() : null;
     const mostrar = (t) => { const v = filtro ? filtro.empurrar(t) : t; if (v) aoVisivel(v); };
     const soltar = () => { mostrar(marcas.fim()); if (filtro) { const v = filtro.fim(); if (v) aoVisivel(v); } };
-    // v0.105.0: outra IA escolhida no chat (Claude, GPT...; web-servicos.js) responde só texto (sem a pesquisa do Google,
-    // que é do Gemini): com foto, imagem ou JSON, vai o Gemini
+    // v0.105.0: outra IA escolhida no chat (Claude, GPT...; web-servicos.js) responde (sem a pesquisa do Google, que é do
+    // Gemini). v0.107.0: com as fotos, os quadros dos vídeos e as ferramentas da conversa; o que ela não recebe (um
+    // áudio, ou uma foto num modelo que não vê) é o Gemini que responde, se houver a chave dele
     const OI = window.GeminiWebServicos;
-    if (OI && !imagem && !esquema && ![fotos, audios, videos].some((m) => valoresDe(m).length)) {
+    if (OI && !imagem && !esquema) {
       let outra = null;
       try { outra = await OI.outraIa(); } catch (e) { if (e && e.trancado) return { texto: parcial, erro: e.message, trancado: true }; }
       if (outra) {
         const livreOutra = ocupar();
         try {
-          const r = await OI.gerarComOutraIa({ outra, base: parcial ? W.pedidoParaContinuar(base, parcial) : base, sistema, sinal, aoTexto: (p) => mostrar(marcas.empurrar(p)) });
-          soltar();
-          return { ...r, texto: parcial + (r.texto || '') };
+          const est = await cofre.estado().catch(() => null);
+          const r = await OI.gerarComOutraIa({
+            outra, base: parcial ? W.pedidoParaContinuar(base, parcial) : base, sistema, sinal, ferramentas, fotos, videos, nivel, ultra, aoUso,
+            podePassar: Boolean(est && est.guardada), aoTexto: (p) => mostrar(marcas.empurrar(p)), aoAviso: (t) => aoEstado(t, { aviso: true }),
+          });
+          if (!r.passar) {
+            soltar();
+            return { ...r, texto: parcial + (r.texto || ''), ...(r.erro ? { pendente: true } : {}) };
+          }
+          aoEstado(r.passar, { aviso: true });
         } finally { livreOutra(); }
       }
     }

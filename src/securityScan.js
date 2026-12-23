@@ -135,6 +135,32 @@ function lerArquivoSeguro(root, absolute) {
   }
 }
 
+/**
+ * As regras num texto só (v0.106.0): devolve { findings: [{ file, line, type }], truncated } — onde e de que tipo,
+ * NUNCA o valor achado. Puro (não lê disco): o scanSecrets usa por arquivo e a versão web usa com os arquivos que a
+ * pessoa escolheu no navegador. `max`: quantos achados no máximo (o resto marca truncated).
+ */
+function acharNoTexto(content, file = '', { max = MAX_FINDINGS } = {}) {
+  const findings = [];
+  let truncated = false;
+  if (typeof content !== 'string' || content.includes('\0')) return { findings, truncated }; // binário não vira texto
+  const lines = content.split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    for (const rule of RULES) {
+      rule.regex.lastIndex = 0;
+      let match;
+      while ((match = rule.regex.exec(line)) !== null) {
+        const candidate = rule.group ? match[rule.group] : match[0];
+        if (!candidate || PLACEHOLDER.test(candidate)) continue;
+        if (findings.length < max) findings.push({ file, line: idx + 1, type: rule.name });
+        else truncated = true;
+        break; // no máximo uma ocorrência por regra/linha
+      }
+    }
+  });
+  return { findings, truncated };
+}
+
 function scanSecrets(root = process.cwd()) {
   const workspace = fs.realpathSync(path.resolve(root));
   if (!fs.statSync(workspace).isDirectory()) throw new Error('Informe uma pasta de projeto válida.');
@@ -154,25 +180,9 @@ function scanSecrets(root = process.cwd()) {
     }
     scannedFiles++;
     const content = loaded.content;
-    if (content.includes('\0')) continue; // binários não são interpretados como texto
-
-    const lines = content.split(/\r?\n/);
-    lines.forEach((line, idx) => {
-      for (const rule of RULES) {
-        rule.regex.lastIndex = 0;
-        let match;
-        while ((match = rule.regex.exec(line)) !== null) {
-          const candidate = rule.group ? match[rule.group] : match[0];
-          if (!candidate || PLACEHOLDER.test(candidate)) continue;
-          if (findings.length < MAX_FINDINGS) {
-            findings.push({ file: relative, line: idx + 1, type: rule.name });
-          } else {
-            findingsTruncated = true;
-          }
-          break; // no máximo uma ocorrência por regra/linha
-        }
-      }
-    });
+    const r = acharNoTexto(content, relative, { max: MAX_FINDINGS - findings.length });
+    findings.push(...r.findings);
+    if (r.truncated) findingsTruncated = true;
   }
 
   if (findingsTruncated) adicionarAviso(warnings, 'Limite de ' + MAX_FINDINGS + ' achados exibidos atingido; existem mais ocorrências.');
@@ -210,4 +220,4 @@ function mascararSegredos(texto) {
   return saida;
 }
 
-module.exports = { scanSecrets, mascararSegredos, MAX_FILES, MAX_FILE_BYTES, MAX_FINDINGS, MAX_WARNINGS, SKIP_DIRS };
+module.exports = { scanSecrets, acharNoTexto, mascararSegredos, MAX_FILES, MAX_FILE_BYTES, MAX_FINDINGS, MAX_WARNINGS, SKIP_DIRS };

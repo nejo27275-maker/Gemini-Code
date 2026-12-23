@@ -81,6 +81,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   'dia.html': 'dia.html', 'automacoes.html': 'automacoes.html', 'plugins.html': 'plugins.html', 'chaves.html': 'chaves.html',
   'editor.html': 'editor.html', // v0.105.0: o editor de vídeo e áudio (cortar, o som, legendas; o arquivo fica no aparelho)
   'aparelho.html': 'aparelho.html', // v0.105.0: a ponte segura com o gemini-code do aparelho (cada ação aprovada lá)
+  'arquivos.html': 'arquivos.html', // v0.106.0: procurar segredos e a engenharia reversa, com o arquivo só no navegador
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
@@ -89,11 +90,14 @@ const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'r
   'web-nucleo.js', 'aovivo-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'modos-nucleo.js', 'web-servicos.js', 'web-api.js', 'web-trava.js']);
 // o código do celular que só uma página usa (v0.101.0: com o carregador comum, modulos-web.js, antes do pacote)
 const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0.105.0: o Google, o tempo, as automações e os plugins
-const IAS_WEB = Object.freeze(['modulos-web.js', 'ias-web.js']); // v0.105.0: as outras IAs no chat e no modo voz
+// v0.105.0: as outras IAs no chat e no modo voz; v0.106.0: e as ferramentas que rodam no site (com o modelo 3D, que usa o
+// pouco do Node do node-web.js: ele vem logo depois do carregador, antes dos pacotes)
+const IAS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'model3d-web.js']);
+const ARQUIVOS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'arquivos-web.js']); // v0.106.0: a página Arquivos
 const DO_MOTOR_POR_PAGINA = Object.freeze({
   'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
   'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
-  'index.html': IAS_WEB, 'chat.html': IAS_WEB, 'voz.html': IAS_WEB,
+  'index.html': IAS_WEB, 'chat.html': IAS_WEB, 'voz.html': IAS_WEB, 'arquivos.html': ARQUIVOS_WEB,
 });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 const OUTROS = Object.freeze(['previa.html', 'previa.js']);
@@ -125,6 +129,19 @@ const MODULOS_DAS_IAS = Object.freeze({
   'providers/formatos.js': path.join(RAIZ, 'providers', 'formatos.js'), 'providers/formatoClaude.js': path.join(RAIZ, 'providers', 'formatoClaude.js'),
   'providers/nucleoDasIas.js': path.join(RAIZ, 'providers', 'nucleoDasIas.js'),
 });
+// v0.106.0: as ferramentas que rodam direto no site, sem o aparelho (os dados no cofre do navegador)
+const MODULOS_DAS_FERRAMENTAS = Object.freeze(Object.fromEntries([
+  'saude.js', 'compras.js', 'desafios.js', 'redes.js', 'datas.js', 'ui/textoSeguro.js',
+  'tools/saudeTools.js', 'tools/comprasTools.js', 'tools/desafioTools.js', 'tools/todoTools.js',
+].map((n) => [n, path.join(RAIZ, n)])));
+// v0.106.0: a engenharia reversa e a procura de segredos (a página Arquivos) e o modelo 3D (o chat), com o node-web.js
+const MODULOS_DOS_ARQUIVOS = Object.freeze(Object.fromEntries([
+  'reversa/index.js', 'reversa/arquivo.js', 'reversa/elf.js', 'reversa/pe.js', 'reversa/zip.js', 'reversa/android.js', 'reversa/jar.js',
+  'crc32.js', 'securityScan.js',
+].map((n) => [n, path.join(RAIZ, n)])));
+const MODULOS_DO_3D = Object.freeze(Object.fromEntries([
+  'model3d.js', 'model3dPrevia.js', 'png.js', 'crc32.js', 'ui/textoSeguro.js', 'tools/model3dTools.js',
+].map((n) => [n, path.join(RAIZ, n)])));
 const ICONES = Object.freeze({
   'icone-192.png': [192, false, 'esfera'], 'icone-512.png': [512, false, 'esfera'], 'icone-mascara-512.png': [512, true, 'esfera'],
   'icone-estudo-192.png': [192, false, 'estudo'], 'icone-musica-192.png': [192, false, 'musica'],
@@ -204,11 +221,11 @@ function arquivosDaPagina(html) {
 }
 
 /** Os módulos do celular no lugar marcado de um pacote (src/web/publico/<arquivo>): cada um vira uma função. */
-function pacote(arquivo, modulos) {
-  const fontes = Object.entries(modulos).map(([nome, origem]) => {
-    const codigo = fs.readFileSync(origem, 'utf8');
+function pacote(arquivo, modulos, gerados = {}) {
+  const fontes = [...Object.entries(modulos), ...Object.entries(gerados)].map(([nome, origem]) => {
+    const codigo = Object.prototype.hasOwnProperty.call(gerados, nome) ? origem : fs.readFileSync(origem, 'utf8');
     if (/^#!/.test(codigo)) throw new Error(`versão web: ${nome} começa com #!`);
-    return `    ${JSON.stringify(nome)}: function (module, exports, require, process) {\n${codigo}\n    },`;
+    return `    ${JSON.stringify(nome)}: function (module, exports, require, process, Buffer, setImmediate) {\n${codigo}\n    },`;
   });
   return trocarUmaVez(textoDe(PUBLICO_WEB, arquivo), '  const FONTES = {}; // webapp exportar: os módulos do celular\n',
     `  const FONTES = {\n${fontes.join('\n')}\n  };\n`, arquivo);
@@ -221,6 +238,28 @@ const pacoteDaBiblia = () => pacote('biblia-web.js', MODULOS_DA_BIBLIA);
 const pacoteDosServicos = () => pacote('servicos-web.js', MODULOS_DOS_SERVICOS);
 /** v0.105.0: as outras IAs do celular para o navegador (src/web/publico/ias-web.js). */
 const pacoteDasIas = () => pacote('ias-web.js', MODULOS_DAS_IAS);
+/**
+ * v0.106.0: as skills do próprio Gemini-Code (a pasta skills/ do projeto, só os SKILL.md) para o read_skill do site:
+ * um módulo gerado com o texto de cada uma (nada é lido da rede).
+ */
+function skillsEmbutidas() {
+  const pasta = path.join(RAIZ, '..', 'skills');
+  const out = {};
+  let nomes;
+  try { nomes = fs.readdirSync(pasta).filter((n) => /^[a-z0-9][a-z0-9-]{0,60}$/.test(n)).sort(); } catch { nomes = []; }
+  for (const n of nomes) {
+    const arq = path.join(pasta, n, 'SKILL.md');
+    try { if (fs.statSync(arq).isFile() && fs.statSync(arq).size <= 64 * 1024) out[n] = fs.readFileSync(arq, 'utf8'); } catch { /* sem SKILL.md */ }
+  }
+  return out;
+}
+const pacoteDasFerramentas = () => pacote('ferramentas-web.js', MODULOS_DAS_FERRAMENTAS, {
+  'skills/embutidas.js': `module.exports = ${JSON.stringify(skillsEmbutidas())};`,
+});
+/** v0.106.0: a reversa e os segredos para a página Arquivos (src/web/publico/arquivos-web.js). */
+const pacoteDosArquivos = () => pacote('arquivos-web.js', MODULOS_DOS_ARQUIVOS);
+/** v0.106.0: o modelo 3D para o chat (src/web/publico/model3d-web.js). */
+const pacoteDo3d = () => pacote('model3d-web.js', MODULOS_DO_3D);
 
 /** Os endereços do site (sem ".html"; o index é "/"), na ordem dos arquivos. */
 const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.html$/, '')}`);
@@ -258,6 +297,9 @@ function arquivosDaWeb() {
     'biblia-web.js': pacoteDaBiblia,
     'servicos-web.js': pacoteDosServicos,
     'ias-web.js': pacoteDasIas,
+    'ferramentas-web.js': pacoteDasFerramentas,
+    'arquivos-web.js': pacoteDosArquivos,
+    'model3d-web.js': pacoteDo3d,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
   for (const [nome, [n, mascaravel, tipo]] of Object.entries(ICONES)) gerados[nome] = () => iconeDe(tipo, n, { mascaravel });
@@ -506,7 +548,7 @@ async function executar(args, deps = {}) {
 
 module.exports = {
   CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER, CSP_AOVIVO, CSP_APP_AOVIVO, PERMISSOES_AOVIVO, CSP_SERVICOS, CSP_APP_SERVICOS, PAGINAS_SERVICOS, MODULOS_DOS_SERVICOS, pacoteDosServicos,
-  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, HOSTS_IAS, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, cspDoEndereco,
+  CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, HOSTS_IAS, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
   DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES,

@@ -7,6 +7,10 @@
  *  - O "crypto" só dá bytes aleatórios do navegador em hexadecimal (o id de um treino, a versão de uma tradução).
  *  - Um núcleo que a página já carrega (o do treino, por exemplo) entra pelo nome do arquivo do celular, para haver um
  *    conferidor só.
+ *  - v0.106.0: uma página que carrega o node-web.js (o modelo 3D e a engenharia reversa) ganha, só ela, o pouco do Node
+ *    que esses módulos usam (registrarGlobais): o Buffer e o setImmediate de cada módulo, o "zlib", o "os", o "path" só
+ *    de texto (nunca lê o disco) e, no "crypto", o createHash e o leitor de certificado. Sem ele, tudo continua recusando como antes. "node:fs" é o
+ *    mesmo que "fs" (o prefixo sai).
  * Antes, o treino-web.js tinha este carregador dentro dele (v0.88.0). Roda com a CSP da página (script-src 'self'). */
 (function () {
   'use strict';
@@ -36,6 +40,10 @@
     }),
   });
   const PROCESSO = recusar('process'); // o "process" do Node (a pasta atual, o pid): só o celular usa
+  // v0.106.0: o que o node-web.js põe (registrarGlobais, uma vez): sem ele, o Buffer e o setImmediate recusam
+  const GLOBAIS = { Buffer: recusar('Buffer'), setImmediate: () => { throw naWeb('setImmediate'); } };
+  const EXTRAS = Object.create(null); // "zlib", "os", "path", "crypto" com o node-web.js (antes dos NATIVOS)
+  let comGlobais = false;
 
   const tem = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const fontes = Object.create(null); // o nome do módulo -> a função com o código dele
@@ -51,6 +59,22 @@
     for (const [nome, f] of Object.entries(pagina || {})) if (typeof f === 'function' && !tem(daPagina, nome)) daPagina[nome] = f;
   }
 
+  /**
+   * v0.106.0: o pouco do Node que o node-web.js traz ({ Buffer, setImmediate, createHash, zlib, path }). Só a primeira
+   * chamada vale (outra página não troca o que já está em uso).
+   */
+  function registrarGlobais(api) {
+    if (comGlobais || !api || typeof api !== 'object') return;
+    comGlobais = true;
+    if (typeof api.Buffer === 'function') GLOBAIS.Buffer = api.Buffer;
+    if (typeof api.setImmediate === 'function') GLOBAIS.setImmediate = api.setImmediate;
+    if (api.zlib) EXTRAS.zlib = api.zlib;
+    if (api.path) EXTRAS.path = api.path;
+    const pequeno = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+    EXTRAS.os = Object.freeze({ endianness: () => (pequeno ? 'LE' : 'BE') });
+    if (typeof api.createHash === 'function') EXTRAS.crypto = Object.freeze({ randomBytes: NATIVOS.crypto.randomBytes, createHash: api.createHash, X509Certificate: api.X509Certificate });
+  }
+
   /** O nome de um require relativo, a partir do módulo que pede ('treino/index.js' + '../datas' = 'datas.js'). */
   function resolver(de, pedido) {
     if (!pedido.startsWith('.')) return pedido;
@@ -64,7 +88,9 @@
   }
 
   /** O módulo pelo nome (o "exports" dele): roda na primeira vez. */
-  function carregar(nome) {
+  function carregar(pedido) {
+    const nome = pedido.startsWith('node:') ? pedido.slice(5) : pedido;
+    if (tem(EXTRAS, nome)) return EXTRAS[nome];
     if (tem(NATIVOS, nome)) return NATIVOS[nome];
     if (tem(daPagina, nome)) {
       const m = daPagina[nome]();
@@ -76,7 +102,7 @@
     const modulo = { exports: {} };
     prontos[nome] = modulo;
     try {
-      fontes[nome].call(modulo.exports, modulo, modulo.exports, (pedido) => carregar(resolver(nome, String(pedido))), PROCESSO);
+      fontes[nome].call(modulo.exports, modulo, modulo.exports, (pedido) => carregar(resolver(nome, String(pedido))), PROCESSO, GLOBAIS.Buffer, GLOBAIS.setImmediate);
     } catch (e) {
       delete prontos[nome]; // um módulo que falhou ao abrir não fica pela metade para o próximo pedido
       throw e;
@@ -84,5 +110,5 @@
     return modulo.exports;
   }
 
-  window.GeminiModulos = Object.freeze({ registrar, carregar });
+  window.GeminiModulos = Object.freeze({ registrar, registrarGlobais, carregar });
 })();

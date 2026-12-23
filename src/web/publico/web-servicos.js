@@ -280,6 +280,7 @@
   // (o navegador estava fechado) não toca: fica "perdido". As automações rodam só com o executor delas registrado (a
   // página Automações).
   const ATRASO_MAX_MS = 2 * 60 * 60 * 1000;
+  const diaLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const executores = Object.create(null); // o tipo da ação -> async (rotina) => void
   let conferindo = false;
   async function conferirAgenda() {
@@ -292,6 +293,20 @@
       const vencidas = await comRotinas((loja) => {
         const prontas = [];
         for (const r of loja.list()) {
+          // v0.106.0: o lembrete de todo dia (o do desafio: "mm hh * * *", no fuso deste navegador, até a data do fim)
+          if (r.status === 'ativa' && r.trigger.type === 'cron' && r.action.type === 'lembrete') {
+            const m = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(String(r.trigger.expression || ''));
+            if (!m) continue;
+            const hoje = diaLocal(new Date(agora));
+            if (r.ultimoDia === hoje) continue;
+            if (typeof r.action.ate === 'string' && hoje > r.action.ate) { loja.marcar(r.id, 'concluida'); continue; }
+            const alvo = new Date(agora);
+            alvo.setHours(Number(m[2]), Number(m[1]), 0, 0);
+            if (agora < alvo.getTime()) continue;
+            loja.marcar(r.id, 'ativa', { ultimoDia: hoje });
+            if (agora - alvo.getTime() <= ATRASO_MAX_MS) prontas.push(r);
+            continue;
+          }
           if (r.status !== 'ativa' || r.trigger.type !== 'once') continue;
           const t = new Date(r.trigger.runAt).getTime();
           if (!(t <= agora)) continue;
@@ -772,7 +787,6 @@
   // chave no cabeçalho. Na web, a escolhida responde no chat e no modo voz (só texto: fotos, imagens, o Meu dia e as
   // outras páginas continuam com o Gemini). Uma empresa que não aceita pedidos direto do navegador dá um erro claro.
   // ---------------------------------------------------------------------------
-  const VERSAO_ANTHROPIC = '2026-10-21'; // a mesma de src/providers/anthropic.js (o teste confere)
   const PAGINAS_DA_OUTRA_IA = /^\/(?:|chat|voz|index\.html|chat\.html|voz\.html)$/;
   const MAX_TENTATIVAS_IA = 10;
   let cfgIas = { iaChaves: {}, iaModelos: {}, provider: '' };
@@ -782,8 +796,9 @@
     if (!iasProntas && window.GeminiModulos) {
       window.GeminiModulos.registrar({}, { pagina: {
         'config.js': () => ({ loadConfig: () => cfgIas, saveConfig: (p) => { cfgIas = { ...cfgIas, ...p }; mudouIas = true; } }),
-        'providers/anthropic.js': () => ({ VERSAO_API: VERSAO_ANTHROPIC }),
-        'providers/openai.js': () => ({ chave: () => '' }),
+        'providers/openai.js': () => ({ chave: () => '' }), // a API de endereço livre do aparelho não existe na web
+        'site/publico/modelos-nucleo.js': () => window.GeminiModelos,
+        'site/publico/resposta-nucleo.js': () => window.GeminiResposta,
       } });
       iasProntas = true;
     }
@@ -889,6 +904,15 @@
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // v0.107.0: o pedido é o MESMO do aparelho (src/providers/nucleoDasIas.js, empacotado no ias-web.js): os três
+  // formatos, as fotos, as ferramentas da conversa, quanto a IA pensa, os tokens e o conserto sozinho quando a empresa
+  // recusa um pedaço do pedido. Aqui ficam só o fetch do navegador e os textos dos erros (fixos, por status: a frase da
+  // empresa só decide o conserto e nunca aparece, porque pode repetir a chave).
+  // ---------------------------------------------------------------------------
+  const nucleoDasIas = () => { I(); return mod('providers/nucleoDasIas.js'); };
+  const buscarNaIa = (u, o) => fetch(u, { ...o, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
+
   /** A outra IA que responde no chat agora ({ id, ia, chave }), ou null (o Gemini; ou uma página que não é o chat). */
   async function outraIa() {
     if (typeof location === 'undefined' || !PAGINAS_DA_OUTRA_IA.test(location.pathname) || !window.GeminiModulos) return null;
@@ -900,108 +924,91 @@
     return id && chave ? { id, ia: ias.info(id), chave } : null;
   }
 
-  // o histórico do chat (o formato do Gemini) no formato das outras: só texto, papéis alternados, o primeiro da pessoa
-  function mensagensDe(base) {
-    const msgs = [];
-    for (const c of Array.isArray(base) ? base : []) {
-      if (!objeto(c) || !Array.isArray(c.parts)) continue;
-      const papel = c.role === 'model' ? 'assistant' : 'user';
-      const texto = c.parts.filter((p) => objeto(p) && typeof p.text === 'string' && !p.thought).map((p) => p.text).join('');
-      if (!texto.trim()) continue;
-      const ultima = msgs[msgs.length - 1];
-      if (ultima && ultima.role === papel) ultima.content += `\n\n${texto}`;
-      else msgs.push({ role: papel, content: texto });
-    }
-    while (msgs.length && msgs[0].role !== 'user') msgs.shift();
-    return msgs;
-  }
   const POR_STATUS_IA = Object.freeze(Object.assign(Object.create(null), {
     400: 'o pedido foi recusado (400): confira o modelo escolhido na página Chaves', 401: 'a chave foi recusada (401): confira a chave na página Chaves',
-    402: 'a conta está sem crédito (402)', 403: 'a chave não tem permissão para esse modelo (403)', 404: 'o modelo não existe (404): troque na página Chaves',
-    429: 'limite de pedidos (429): espere um pouco', 500: 'a empresa teve um erro (500)', 529: 'a empresa está sobrecarregada (529): tente de novo',
+    402: 'a conta está sem crédito (402)', 403: 'a chave não tem permissão para esse modelo (403)', 404: 'o modelo não existe (404): escolha outro no alto do chat',
+    413: 'a conversa passou do tamanho que o modelo aceita: comece uma nova', 429: 'limite de pedidos (429): espere um pouco',
+    500: 'a empresa teve um erro (500): tente de novo', 503: 'a empresa está sem capacidade agora (503): tente de novo', 529: 'a empresa está sobrecarregada (529): tente de novo',
   }));
-  /** Lê um fluxo SSE (as linhas "data: ..."), chamando `aoDado(json)` a cada uma; "[DONE]" termina. */
-  async function lerSse(res, aoDado, sinal) {
-    const leitor = res.body.getReader();
-    const dec = new TextDecoder('utf-8');
-    let resto = '';
-    for (;;) {
-      if (sinal && sinal.aborted) { try { await leitor.cancel(); } catch { /* já fechou */ } return; }
-      const { done, value } = await leitor.read();
-      if (done) break;
-      resto += dec.decode(value, { stream: true });
-      const linhas = resto.split(/\r?\n/);
-      resto = linhas.pop();
-      for (const l of linhas) {
-        if (!l.startsWith('data:')) continue;
-        const dado = l.slice(5).trim();
-        if (!dado) continue;
-        if (dado === '[DONE]') return;
-        let j;
-        try { j = JSON.parse(dado); } catch { continue; }
-        if (aoDado(j) === false) return;
-      }
+  /** O erro da empresa em texto fixo. `mensagemDaApi` (a frase dela, já sem chave) serve só para o núcleo decidir o conserto. */
+  function erroDaIa(status, dados, { esperaS = null, emitiu } = {}, p = {}) {
+    const er = objeto(dados) && objeto(dados.error) ? dados.error : {};
+    const original = window.GeminiErros.limpar(window.GeminiErros.semChaves(String(er.message || (objeto(dados) && typeof dados.message === 'string' ? dados.message : '') || '')), 2000);
+    const s = Number(status) || Number({ invalid_request_error: 400, authentication_error: 401, billing_error: 402, permission_error: 403, not_found_error: 404, request_too_large: 413, rate_limit_error: 429, api_error: 500, overloaded_error: 529 }[er.type]) || 0;
+    const contexto = s === 413 || ([400, 422].includes(s) && /context (?:window|length)|too long|too many tokens|maximum.{0,40}tokens/i.test(original));
+    const semCredito = s === 402 || (s === 429 && /insufficient_quota|credit|billing|balance/i.test(`${er.code || ''} ${er.type || ''} ${original}`));
+    const texto = contexto ? POR_STATUS_IA[413] : semCredito ? POR_STATUS_IA[402] : POR_STATUS_IA[s] || (s ? `a empresa respondeu com erro (HTTP ${s})` : 'a empresa interrompeu a resposta');
+    const e = new Error(`${p.ia ? p.ia.nome : 'A IA'}: ${texto}.`);
+    Object.assign(e, { status: s, mensagemDaApi: original, passageiro: !contexto && !semCredito && (s === 429 || s >= 500 || s === 0) });
+    if (esperaS != null) e.esperaS = esperaS;
+    if (emitiu !== undefined) e.emitiu = emitiu;
+    return e;
+  }
+  /** O que a última fala da pessoa leva que este modelo não recebe: 'foto', 'vídeo', 'áudio' ou ''. */
+  function naoRecebe(base, ver) {
+    const fala = [...(Array.isArray(base) ? base : [])].reverse().find((m) => objeto(m) && m.role === 'user' && Array.isArray(m.parts) && !m.parts.some((p) => objeto(p) && p.functionResponse));
+    for (const p of fala ? fala.parts : []) {
+      if (!objeto(p)) continue;
+      if (p.audio) return 'áudio';
+      if (!ver && p.foto) return 'foto';
+      if (!ver && p.video) return 'vídeo';
     }
+    return '';
   }
   /**
-   * Uma resposta da outra IA, em pedaços (`aoTexto`). Devolve { texto, modelo, fim } ou { erro } (texto fixo: nunca o
-   * corpo da resposta, que pode repetir a chave).
+   * Uma resposta da outra IA, em pedaços (`aoTexto`). `base`: a conversa como a página guarda (as fotos e os vídeos por
+   * referência; os bytes em `fotos` e `videos`). Devolve { texto, partes, chamadas, modelo } ou { erro, passageiro }.
+   * Com `podePassar` (há uma chave do Gemini), uma foto ou um áudio que o modelo não recebe volta em `passar`: o Gemini
+   * responde esta. Sem isso, o modelo lê que a foto não foi, e diz isso à pessoa.
    */
-  async function gerarComOutraIa({ outra, base, sistema, aoTexto, sinal }) {
+  async function gerarComOutraIa({ outra, base, sistema, aoTexto, aoAviso = () => {}, sinal, ferramentas = null, fotos = null, videos = null, nivel = '', ultra = false, podePassar = false, aoUso = null }) {
     const ias = I();
+    const N = nucleoDasIas();
     const { id, ia, chave } = outra;
-    const buscar = (u, o) => fetch(u, { ...o, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store' });
+    const parado = () => Boolean(sinal && sinal.aborted);
     let modelo;
-    try { modelo = await ias.resolverModelo(id, { cfg: cfgIas, fetchFn: buscar, signal: sinal }); } catch (e) {
-      if (sinal && sinal.aborted) return { texto: '', parado: true };
-      return { texto: '', erro: limpo(e && e.message) || `${ia.nome}: não deu para escolher o modelo.` };
+    try { modelo = outra.modelo || await ias.resolverModelo(id, { cfg: cfgIas, fetchFn: buscarNaIa, signal: sinal }); } catch (e) {
+      if (parado()) return { texto: '', parado: true };
+      return { texto: '', erro: limpo(e && e.message).replace(/ Veja a lista com:.*$/, ' Escolha um no alto do chat.') || `${ia.nome}: não deu para escolher o modelo.` };
     }
-    const msgs = mensagensDe(base);
-    if (!msgs.length) return { texto: '', erro: 'nada para mandar' };
-    const anthropic = ia.formato === 'anthropic';
-    const endereco = `${ias.baseDe(id)}${anthropic ? '/messages' : '/chat/completions'}`;
-    const cabecalhos = anthropic
-      ? { 'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': VERSAO_ANTHROPIC, 'anthropic-dangerous-direct-browser-access': 'true' }
-      : { 'content-type': 'application/json', authorization: `Bearer ${chave}`, ...(ia.cabecalhos || {}) };
-    const corpo = anthropic
-      ? { model: modelo, max_tokens: ia.maxTokens || 8192, stream: true, ...(sistema ? { system: sistema } : {}), messages: msgs }
-      : { model: modelo, stream: true, [ia.campoMaxTokens || 'max_tokens']: ia.maxTokens || 8192, messages: [...(sistema ? [{ role: 'system', content: sistema }] : []), ...msgs] };
-    let res;
-    try {
-      res = await buscar(endereco, { method: 'POST', headers: cabecalhos, body: JSON.stringify(corpo), signal: sinal });
-    } catch {
-      if (sinal && sinal.aborted) return { texto: '', parado: true };
-      return { texto: '', erro: `${ia.nome}: o navegador não conseguiu falar com ${new URL(endereco).host}. Sem internet, ou a empresa não aceita pedidos direto do navegador (aí essa IA funciona só no gemini-code instalado; volte ao Gemini na escolha do topo).` };
-    }
-    if (!res.ok) {
-      try { await res.body.cancel(); } catch { /* nada a ler */ }
-      return { texto: '', erro: `${ia.nome}: ${POR_STATUS_IA[res.status] || `a empresa respondeu com erro (HTTP ${res.status})`}.` };
-    }
+    const nome = `${ia.nome} · ${window.GeminiModelos.nomeLegivel(modelo)}`;
+    const ver = ias.veImagens(id, modelo) && !N.limitesConhecidos(id, modelo).semImagens;
+    const falta = podePassar ? naoRecebe(base, ver) : '';
+    if (falta) return { texto: '', passar: `O ${nome} não recebe ${falta} por aqui: quem responde esta é o Gemini.` };
+    const history = window.GeminiWeb.limparHistorico(base, { fotos, audios: null, videos, ferramentas: ferramentas ? ferramentas.map((f) => f.name) : false, provedor: ia.formato === 'anthropic' ? 'claude' : id, ver, ouvir: false });
+    while (history.length && history[0].role !== 'user') history.shift(); // há empresa que recusa uma conversa que começa pela IA
+    if (!history.length) return { texto: '', erro: 'nada para mandar' };
+    const args = { systemInstruction: sistema || '', history, tools: ferramentas || [], onText: aoTexto, onAviso: (t) => aoAviso(limpo(t)), signal: sinal };
+    const modo = ultra ? 'alto' : 'auto';
+    const passo = N.passoAtual(history);
+    const p = { ...ias.presetDe(id, modelo, chave), motivoDaRede: () => 'sem internet, ou a empresa não aceita pedidos direto do navegador' };
     let texto = '';
-    let fim = '';
+    args.onText = (t) => { texto += t; aoTexto(t); };
     try {
-      await lerSse(res, (j) => {
-        if (anthropic) {
-          if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta' && typeof j.delta.text === 'string') { texto += j.delta.text; aoTexto(j.delta.text); }
-          if (j.type === 'message_delta' && j.delta && j.delta.stop_reason) fim = String(j.delta.stop_reason);
-          if (j.type === 'error') { fim = 'erro'; return false; }
-        } else {
-          const ch = Array.isArray(j.choices) ? j.choices[0] : null;
-          const pedaco = ch && ch.delta && typeof ch.delta.content === 'string' ? ch.delta.content : '';
-          if (pedaco) { texto += pedaco; aoTexto(pedaco); }
-          if (ch && ch.finish_reason) fim = String(ch.finish_reason);
-        }
-        return true;
-      }, sinal);
-    } catch {
-      if (sinal && sinal.aborted) return { texto, parado: true, modelo: `${ia.nome} · ${modelo}` };
-      return { texto, erro: `${ia.nome}: a conexão cortou a resposta.`, modelo: `${ia.nome} · ${modelo}` };
+      const lugar = { buscar: buscarNaIa, criarErro: erroDaIa };
+      const r = ia.formato === 'anthropic'
+        ? await N.conversarClaude(args, {
+          ...p, url: `${ias.baseDe(id)}/messages`, chave, modo, nivel: ultra ? '' : mod('providers/formatoClaude.js').nivelParaEsforco(history, nivel), web: true, esperarCotaS: 0,
+          // a Anthropic só aceita pedidos direto do navegador com este cabeçalho (a chave é da própria pessoa)
+          cabecalhos: { 'anthropic-dangerous-direct-browser-access': 'true' },
+        }, lugar)
+        : await N.conversarOpenai(args, { ...p, pensar: { modo, nivel: ultra || passo > 0 ? '' : nivel, passo } }, lugar);
+      const quem = `${ia.nome} · ${window.GeminiModelos.nomeLegivel(r.modelo)}`;
+      if (aoUso) aoUso(quem, window.GeminiResposta.lerUso(r.uso));
+      const chamadas = r.partes.filter((x) => x.functionCall);
+      if (parado()) return { texto, parado: true, modelo: quem };
+      if (!texto && !chamadas.length) return { texto: '', erro: `${ia.nome}: a resposta veio vazia.`, passageiro: true, modelo: quem };
+      return { texto, partes: r.partes, modelo: quem, ...(chamadas.length ? { chamadas } : {}) };
+    } catch (e) {
+      if (parado()) return { texto, parado: true, modelo: nome };
+      // o que o núcleo escreve começa com [id]; o da empresa já vem pronto
+      const erro = e && e.rede ? textoDaRede(ia, e, new URL(ias.baseDe(id)).host) : limpo(e && e.message) || 'não deu certo';
+      return { texto, erro, modelo: nome, ...(e && (e.rede || e.passageiro) ? { passageiro: true } : {}) };
     }
-    if (sinal && sinal.aborted) return { texto, parado: true, modelo: `${ia.nome} · ${modelo}` };
-    if (fim === 'erro') return { texto, erro: `${ia.nome}: a empresa interrompeu a resposta.`, modelo: `${ia.nome} · ${modelo}` };
-    if (!texto) return { texto, erro: `${ia.nome}: a resposta veio vazia.`, modelo: `${ia.nome} · ${modelo}` };
-    return { texto, modelo: `${ia.nome} · ${modelo}`, ...(fim === 'length' || fim === 'max_tokens' ? { aviso: `A resposta do ${ia.nome} chegou no limite de tamanho e pode ter ficado incompleta.` } : {}) };
   }
+  const textoDaRede = (ia, e, host) => (/não consegui conectar/.test(e.message)
+    ? `${ia.nome}: o navegador não conseguiu falar com ${host}. Sem internet, ou a empresa não aceita pedidos direto do navegador (aí essa IA funciona só no gemini-code instalado; volte ao Gemini na escolha do topo).`
+    : `${ia.nome}: ${limpo(e.message).replace(/^\[[^\]]*\]\s*/, '')}`);
 
   // ---------------------------------------------------------------------------
   // O aparelho (v0.105.0): a ponte segura com o gemini-code instalado no computador ou no celular (src/ponte.js, comando
@@ -1108,6 +1115,189 @@
   }
 
   // ---------------------------------------------------------------------------
+  // As ferramentas que rodam direto no site (v0.106.0), sem o aparelho: o mesmo código do celular (ferramentas-web.js),
+  // com os dados no cofre deste navegador (cifrados) em vez dos arquivos. A saúde só no modo medicina (como no celular,
+  // dado de saúde não entra numa conversa qualquer). Com o aparelho ligado, a versão dele vale (os dados de lá).
+  // ---------------------------------------------------------------------------
+  const ARQUIVOS_DAS_FERRAMENTAS = Object.freeze({ saude: '/web/saude.json', compras: '/web/compras.json', desafios: '/web/desafios.json' });
+  const chaveDoArquivo = (c) => `ferramenta:${c.split('/').pop()}`;
+  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d']);
+  const SO_NO_MODO = Object.freeze(Object.assign(Object.create(null), { saude_registrar: 'medicina', saude_consultar: 'medicina' }));
+  const DELEGAR = Object.freeze({
+    name: 'delegate_task',
+    description: 'Delega uma tarefa a um SUBAGENTE com contexto próprio (ele não vê esta conversa) e recebe só o relatório final. Na versão web ele só pensa e escreve (sem arquivos nem ferramentas): use para uma subtarefa independente, como revisar um texto, montar um plano ou comparar opções. Escreva a tarefa completa e autossuficiente.',
+    parameters: { type: 'object', properties: { task: { type: 'string', description: 'A tarefa, completa e autossuficiente' }, context: { type: 'string', description: 'Contexto extra que o subagente precisa (opcional)' } }, required: ['task'] },
+  });
+  const memoriaDasFerramentas = Object.create(null); // o caminho -> os dados (lidos do cofre na primeira vez)
+  const sujos = new Set();
+  let ferramentasProntas = false;
+  const SEM_COR = Object.freeze(Object.assign(Object.create(null), { bold: String, dim: String, red: String, green: String, yellow: String, cyan: String, ativo: false }));
+  function prepararFerramentas() {
+    if (!window.GeminiModulos) return false;
+    if (!ferramentasProntas) {
+      window.GeminiModulos.registrar({}, { pagina: {
+        'jsonStore.js': () => ({
+          lerJson(c, valido, vazio) { const v = memoriaDasFerramentas[c]; return v !== undefined && valido(v) ? JSON.parse(JSON.stringify(v)) : vazio(); },
+          escreverJson(c, d) { memoriaDasFerramentas[c] = JSON.parse(JSON.stringify(d)); sujos.add(c); },
+        }),
+        'terminalColors.js': () => SEM_COR,
+        'site/publico/modos-nucleo.js': () => window.GeminiModos,
+        'routines.js': () => ({ DEFAULT_TIMEZONE: fusoDoNavegador() }),
+      } });
+      ferramentasProntas = true;
+    }
+    return true;
+  }
+  /** As skills que vieram com o site (a pasta skills/ do Gemini-Code): nome -> { descricao, texto }. */
+  function skillsDoSite() {
+    let todas;
+    try { todas = mod('skills/embutidas.js'); } catch { return {}; }
+    const out = Object.create(null);
+    for (const [nome, texto] of Object.entries(todas || {})) {
+      if (typeof texto !== 'string' || !/^[a-z0-9][a-z0-9-]{0,60}$/.test(nome)) continue;
+      const d = /^---[\s\S]*?\ndescription:\s*"?([^"\n]{1,300})"?\s*\n[\s\S]*?---/.exec(texto);
+      out[nome] = { descricao: d ? d[1].trim() : '', texto };
+    }
+    return out;
+  }
+  function declaracaoDasSkills() {
+    const sk = skillsDoSite();
+    const nomes = Object.keys(sk);
+    if (!nomes.length) return null;
+    return {
+      name: 'read_skill',
+      description: `Lê o conteúdo completo de uma skill (o passo a passo de um tipo de trabalho). As que vieram com o site: ${nomes.map((n) => `"${n}"${sk[n].descricao ? ` (${sk[n].descricao.slice(0, 140)})` : ''}`).join('; ')}. Leia a skill antes de fazer um trabalho que ela cobre.`,
+      parameters: { type: 'object', properties: { path: { type: 'string', description: 'O nome da skill (ex.: "cyber-defense") ou skills/<nome>/SKILL.md' } }, required: ['path'] },
+    };
+  }
+  function fusoDoNavegador() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; } catch { return 'America/Sao_Paulo'; } }
+  /** As declarações das ferramentas que rodam aqui (as do celular), para o modo da conversa; [] sem o pacote. */
+  function ferramentasDoSite({ modo = '' } = {}) {
+    if (!prepararFerramentas()) return [];
+    try {
+      const decl = [
+        ...mod('tools/saudeTools.js').declarations, ...mod('tools/comprasTools.js').declarations,
+        ...mod('tools/desafioTools.js').declarations, ...mod('tools/todoTools.js').declarations, DELEGAR,
+        ...[declaracaoDasSkills()].filter(Boolean),
+        ...[declaracaoDo3d()].filter(Boolean),
+      ];
+      return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo))
+        .map((d) => JSON.parse(JSON.stringify({ name: d.name, description: d.description, parameters: d.parameters })));
+    } catch { return []; }
+  }
+  // ---------------------------------------------------------------------------
+  // v0.106.0: o modelo 3D no chat (o model3d do celular, montado aqui no navegador pelo model3d-web.js): devolve os bytes
+  // do arquivo e da prévia; o web-api.js guarda e mostra o cartão com a prévia e os botões de baixar. Nada vai para
+  // disco nem para servidor nenhum, e nunca roda código do modelo.
+  // ---------------------------------------------------------------------------
+  const TIPOS_3D = Object.freeze({ glb: 'model/gltf-binary', obj: 'model/obj', mtl: 'model/mtl', stl: 'model/stl' });
+  const NOTA_3D_WEB = ' Na versão web: o modelo é montado no navegador da pessoa; ela vê a prévia na conversa e baixa o arquivo pelo botão (não há "saida", nem a revisão automática da prévia: peça para ela olhar).';
+  function declaracaoDo3d() {
+    let d;
+    try { d = mod('tools/model3dTools.js').declarations.find((x) => x.name === 'model3d'); } catch { return null; }
+    if (!d) return null;
+    const props = { ...d.parameters.properties };
+    for (const k of ['saida', 'previa', 'conferir']) delete props[k];
+    return { name: d.name, description: `${d.description}${NOTA_3D_WEB}`, parameters: { ...d.parameters, properties: props } };
+  }
+  /** O modelo 3D: { texto } (o resultado para a IA) e, quando deu certo, { arquivos: [{ nome, tipo, bytes, previa? }] }. */
+  async function rodarModelo3d(a) {
+    let M3;
+    try { M3 = mod('model3d.js'); } catch { return { texto: 'Erro: o modelo 3D não carregou nesta página (recarregue).' }; }
+    if (a.acao !== 'gerar') return { texto: 'Erro: model3d aceita a ação gerar.' };
+    const pedido = M3.comoTexto(a.prompt).trim();
+    if (!pedido) return { texto: 'Erro: descreva o modelo 3D no campo prompt.' };
+    const semValor = (v) => v === undefined || v === null || v === '';
+    const formato = semValor(a.formato) ? 'glb' : M3.comoTexto(a.formato).trim().toLowerCase();
+    if (!M3.FORMATS.has(formato)) return { texto: 'Erro: formato inválido. Use GLB, OBJ ou STL.' };
+    const objetos = a.objetos ?? a.objects;
+    if (!Array.isArray(objetos) || !objetos.length) return { texto: 'Erro: informe a lista objetos.' };
+    // um respiro antes da conta pesada (a página mostra "Montando..." antes de travar uns segundos)
+    await new Promise((r) => setTimeout(r, 30));
+    let r;
+    try {
+      r = M3.montar({ prompt: pedido, objects: objetos, detalhe: a.detalhe, format: formato, output: `/modelo-3d.${formato}`, previa: '/modelo-3d-previa.png' });
+    } catch (e) {
+      return { texto: `Erro ao criar modelo 3D: ${limpo((e && e.message) || e, 400)}` };
+    }
+    const nomeDe = (c) => String(c).split('/').pop();
+    const arquivos = [];
+    for (const x of r.arquivos) {
+      const nome = nomeDe(x.caminho);
+      const ext = nome.split('.').pop().toLowerCase();
+      let bytes = x.bytes;
+      if (x.previa && window.GeminiNode) { try { bytes = await window.GeminiNode.compactarPng(bytes); } catch { /* fica como veio */ } }
+      arquivos.push({ nome, tipo: x.previa ? 'image/png' : TIPOS_3D[ext] || 'application/octet-stream', bytes: new Uint8Array(bytes), previa: Boolean(x.previa) });
+    }
+    const s = r.resumo;
+    const milhar = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const linhas = [
+      `Modelo 3D criado no navegador: ${arquivos.filter((x) => !x.previa).map((x) => x.nome).join(' + ')} | ${String(s.formato).toUpperCase()} | ${s.objetos} objetos | ${milhar(s.triangulos)} triângulos | ${milhar(s.vertices)} vértices.`,
+      `Tamanho: ${s.tamanho.map((n) => String(n).replace('.', ',')).join(' × ')} (largura × altura × profundidade; 1 = 1 metro no glTF).`,
+      'A pessoa já vê a prévia (4 vistas: perspectiva, frente, lado e cima) na conversa, com o botão para baixar o arquivo.',
+    ];
+    if (s.abertos && s.abertos.length) linhas.push(`Peças abertas (não fecham um volume${s.formato === 'stl' ? '; para imprimir, feche-as' : ''}): ${s.abertos.slice(0, 10).join(', ')}${s.abertos.length > 10 ? '…' : ''}.`);
+    if (s.formato === 'stl') linhas.push('O STL guarda só a forma (sem cores nem materiais).');
+    linhas.push('GLB/OBJ abrem no Blender e no Godot; STL vai para um fatiador de impressão 3D.');
+    return { texto: linhas.join('\n'), arquivos };
+  }
+  async function carregarArquivos() {
+    for (const c of Object.values(ARQUIVOS_DAS_FERRAMENTAS)) {
+      if (memoriaDasFerramentas[c] === undefined) { const v = await B.dados.ler(chaveDoArquivo(c)); if (v !== undefined) memoriaDasFerramentas[c] = v; }
+    }
+  }
+  async function guardarArquivos() {
+    for (const c of [...sujos]) { await B.dados.guardar(chaveDoArquivo(c), memoriaDasFerramentas[c]); sujos.delete(c); }
+  }
+  /**
+   * Roda uma ferramenta do site. `perguntar(texto)` mostra a pergunta na conversa e devolve a resposta da pessoa (o
+   * desafio pergunta antes de criar). @returns {Promise<string>} o resultado, como o celular devolve
+   */
+  async function rodarFerramentaDoSite(nome, args, { perguntar, sinal, modo = '' } = {}) {
+    if (!FERRAMENTAS_NO_SITE.includes(nome)) return `Erro: a ferramenta ${nome} não roda direto no site.`;
+    if (SO_NO_MODO[nome] && SO_NO_MODO[nome] !== modo) return `Erro: ${nome} só existe no modo ${SO_NO_MODO[nome]}.`;
+    const a = objeto(args) ? args : {};
+    if (nome === 'delegate_task') {
+      const tarefa = typeof a.task === 'string' ? a.task.trim().slice(0, 8000) : '';
+      if (!tarefa) return 'Erro: delegate_task precisa de "task" (a tarefa completa).';
+      const extra = typeof a.context === 'string' && a.context.trim() ? `\n\nContexto:\n${a.context.trim().slice(0, 8000)}` : '';
+      const r = await B.perguntarUmaVez(`${tarefa}${extra}`, sinal, { sistema: 'Você é um subagente do Gemini Code na versão web: recebeu uma tarefa completa, sem ver a conversa de quem pediu. Não tem ferramentas, arquivos nem internet: pense e escreva só o relatório final, direto e em português do Brasil. Nunca diga que fez algo que não fez.' });
+      return r.erro ? `Erro: ${limpo(r.erro, 300)}` : `Relatório do subagente:\n${String(r.texto || '').slice(0, 30000)}`;
+    }
+    if (nome === 'model3d') return rodarModelo3d(a);
+    if (!prepararFerramentas()) return 'Erro: as ferramentas do site não carregaram nesta página.';
+    if (nome === 'read_skill') {
+      const m = /^(?:\.?\/?skills\/)?([a-z0-9][a-z0-9-]{0,60})(?:\/SKILL\.md)?$/.exec(typeof a.path === 'string' ? a.path.trim() : '');
+      const sk = skillsDoSite();
+      if (!m || !Object.prototype.hasOwnProperty.call(sk, m[1])) return `Erro: essa skill não veio com o site. As que vieram: ${Object.keys(sk).join(', ') || 'nenhuma'}.`;
+      return sk[m[1]].texto;
+    }
+    await carregarArquivos();
+    try {
+      if (nome === 'todo_write') return String(await mod('tools/todoTools.js').execute(nome, a));
+      if (nome === 'saude_registrar' || nome === 'saude_consultar') {
+        const T = mod('tools/saudeTools.js');
+        T._testar({ store: mod('saude.js').createSaudeStore({ arquivo: ARQUIVOS_DAS_FERRAMENTAS.saude }) });
+        return String(await T.execute(nome, a));
+      }
+      if (nome === 'compras') {
+        const T = mod('tools/comprasTools.js');
+        T._testar({ store: mod('compras.js').createComprasStore({ arquivo: ARQUIVOS_DAS_FERRAMENTAS.compras }) });
+        return String(await T.execute(nome, a));
+      }
+      // o desafio: o lembrete de todo dia vai para a agenda deste navegador (a notificação, com o site aberto)
+      const T = mod('tools/desafioTools.js');
+      const rodar = (loja) => {
+        T._testar({ store: () => mod('desafios.js').createDesafiosStore({ arquivo: ARQUIVOS_DAS_FERRAMENTAS.desafios }), ask: (q) => perguntar(String(q).replace(/^\s*\[gemini-code\]\s*/, '').replace(/\s*\(s\/n\)\s*$/, '')), rotinas: () => loja });
+        return T.execute(nome, a);
+      };
+      return String(a.acao === 'criar' && a.hora ? await comRotinas(rodar) : await rodar(null));
+    } finally {
+      await guardarArquivos();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // O editor de vídeo e áudio: "Legendar com IA" (o som do trecho, em WAV de 16 kHz mono, vai para o Gemini; o arquivo
   // inteiro fica no aparelho). A resposta é conferida pelo editor-nucleo.js (tempos dentro do som, texto limpo).
   // ---------------------------------------------------------------------------
@@ -1160,8 +1350,9 @@
   }
 
   window.GeminiWebServicos = Object.freeze({
-    pedir, conferirAgenda, comRotinas, lojaDeRotinas, notificar, pedirNotificacoes, executores, outraIa, gerarComOutraIa, mensagensDe,
-    VERSAO_ANTHROPIC, ACOES_DO_APARELHO, FERRAMENTAS_DA_PONTE, ferramentasDoAparelho, rodarNoAparelho,
+    pedir, conferirAgenda, comRotinas, lojaDeRotinas, notificar, pedirNotificacoes, executores, outraIa, gerarComOutraIa,
+    ACOES_DO_APARELHO, FERRAMENTAS_DA_PONTE, ferramentasDoAparelho, rodarNoAparelho,
+    FERRAMENTAS_NO_SITE, ferramentasDoSite, rodarFerramentaDoSite, ARQUIVOS_DAS_FERRAMENTAS,
     ESCOPOS, PADRAO, CLIENTE_OK, ATRASO_MAX_MS,
   });
 })();
