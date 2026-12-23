@@ -246,7 +246,7 @@
     $('btn-tirar-senha').hidden = !e.comSenha;
   }
   $('btn-guardar-chave').addEventListener('click', async () => {
-    const campo = $('chave');
+    const campo = $('chave-nova');
     const t = campo.value.trim();
     campo.value = ''; // sai da tela na hora
     if (!W.CHAVE_OK.test(t)) { status('Formato de chave inválido: confira se você copiou a chave completa do Google AI Studio (começa com AQ. ou AIza), sem espaços ou texto extra.', true); return; }
@@ -264,7 +264,7 @@
     $('btn-guardar-chave').disabled = false;
     mostrarEstadoDaChave();
   });
-  $('chave').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('btn-guardar-chave').click(); } });
+  $('chave-nova').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('btn-guardar-chave').click(); } });
   /** Botões perigosos: o primeiro toque pede confirmação; o segundo (em 5 s) faz. */
   function duploToque(botao, rotuloConfirma, fazer) {
     const original = botao.textContent;

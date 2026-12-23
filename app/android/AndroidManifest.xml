@@ -1,45 +1,145 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- O lançador do Gemini Code (v0.59.0; v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia): ícones que pedem ao Termux para abrir
-     uma página do site do gemini-code, cada um com um comando fixo. A atividade Gemini Câmera usa Camera2 diretamente,
-     após confirmação e permissão CAMERA. O app não pede acesso à rede. -->
+<!-- O app do Gemini Code para Android (v0.107.0): o chat com as conversas, os modos e o widget que responde, com as
+     páginas dentro dele. Até a v0.106.0 ele só abria o site do Termux: os ícones, os atalhos, a câmera e o widget de
+     botões de antes continuam com os mesmos nomes, para quem já os tem na tela inicial. As permissões e o porquê de
+     cada uma: app/android/LEIA-ME.md. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.geminicode.app"
-    android:versionCode="105"
-    android:versionName="0.105.0">
+    android:versionCode="107"
+    android:versionName="0.107.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
-    <!-- "Executar comandos no Termux": a pessoa dá na primeira vez (o Termux precisa de allow-external-apps = true) -->
-    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <!-- falar com o Gemini (a página só fala com ele: a política de segurança de cada uma está em src/webCommands.js) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- ditar, o modo voz e a gravação do estúdio de música; o Android pergunta na hora do primeiro uso -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- o aviso de fim de série do treino e do foco -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- a voz ao vivo (a IA vê o que a câmera mostra), o avatar do modo VTuber e a tela Gemini Câmera; o Android pergunta -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- o alerta de movimento da Gemini Câmera, só quando a pessoa liga (com o aviso fixo do Android enquanto roda) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- "Executar comandos no Termux", só para quem escolhe o gemini-code completo do Termux: a pessoa dá na hora -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
-    <!-- Android 11+: para saber se o Termux está instalado -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- Android 11+: o que o app precisa enxergar no aparelho -->
     <queries>
         <package android:name="com.termux" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAPTURE" />
+        </intent>
     </queries>
 
     <application
-        android:label="@string/nome"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:hasCode="true"
-        android:theme="@android:style/Theme.Translucent.NoTitleBar">
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/nome"
+        android:networkSecurityConfig="@xml/rede"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Tela">
 
+        <!-- a tela do app: as páginas. Só este app a abre direto; os ícones entram pelos apelidos de baixo -->
+        <activity
+            android:name=".App"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- "App e widget" -->
+        <activity
+            android:name=".Ajustes"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="@string/ajustes"
+            android:theme="@style/TelaComBarra" />
+
+        <!-- o painel da pergunta do widget, por cima da tela inicial -->
+        <activity
+            android:name=".Perguntar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/pergunte"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Painel"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
+        <!-- o widget da tela inicial -->
+        <receiver
+            android:name=".Widget"
+            android:exported="false"
+            android:label="@string/nome">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget" />
+        </receiver>
+        <!-- v0.105.0: o widget de botões (abre a conversa, a voz, as conversas, o Meu dia e a câmera) -->
+        <receiver
+            android:name=".WidgetGemini"
+            android:exported="false"
+            android:label="@string/nome_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_gemini" />
+        </receiver>
+        <receiver
+            android:name=".Acao"
+            android:exported="false" />
+        <service
+            android:name=".ServicoDaLista"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <service
+            android:name=".MotorDoWidget"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- onde o app de câmera grava a foto ou o vídeo que a pessoa tira para mandar no chat -->
+        <provider
+            android:name=".Fotos"
+            android:authorities="br.geminicode.app.fotos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- v0.85.0: a câmera nativa (Camera2) e o alerta de movimento dela -->
         <service
             android:name=".CameraMonitorService"
             android:exported="false"
             android:foregroundServiceType="camera" />
-
         <activity
             android:name=".CameraNativa"
             android:exported="true"
-            android:label="@string/nome_camera"
             android:icon="@mipmap/ic_launcher"
+            android:label="@string/nome_camera"
             android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -47,140 +147,129 @@
             </intent-filter>
         </activity>
 
-        <activity
+        <!-- os ícones: os nomes são os do app de antes, para os que já estão na tela inicial continuarem valendo -->
+        <activity-alias
             android:name=".Abrir"
             android:exported="true"
             android:label="@string/nome"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity="">
+            android:targetActivity=".App">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- v0.105.0: segurar o ícone mostra os atalhos (as conversas, a voz e os modos do chat) -->
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/atalhos" />
-        </activity>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/atalhos" />
+        </activity-alias>
+        <!-- v0.105.0: os destinos dos atalhos e do widget de botões (sem ícone próprio na lista de apps) -->
+        <activity-alias
+            android:name=".AbrirNova"
+            android:exported="true"
+            android:label="@string/atalho_nova"
+            android:targetActivity=".App" />
+        <activity-alias
+            android:name=".AbrirConversas"
+            android:exported="true"
+            android:label="@string/atalho_conversas"
+            android:targetActivity=".App" />
+        <activity-alias
+            android:name=".AbrirVoz"
+            android:exported="true"
+            android:label="@string/w_voz"
+            android:targetActivity=".App" />
+        <activity-alias
+            android:name=".AbrirMedicina"
+            android:exported="true"
+            android:label="@string/atalho_medicina"
+            android:targetActivity=".App" />
+        <activity-alias
+            android:name=".AbrirCyber"
+            android:exported="true"
+            android:label="@string/atalho_cyber"
+            android:targetActivity=".App" />
 
-        <!-- v0.105.0: os destinos dos atalhos e do widget (sem ícone próprio na gaveta; cada um com o seu comando fixo) -->
-        <activity android:name=".AbrirConversas" android:exported="true" android:label="@string/atalho_conversas"
-            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
-        <activity android:name=".AbrirVoz" android:exported="true" android:label="@string/w_voz"
-            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
-        <activity android:name=".AbrirMedicina" android:exported="true" android:label="@string/atalho_medicina"
-            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
-        <activity android:name=".AbrirCyber" android:exported="true" android:label="@string/atalho_cyber"
-            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
-
-        <!-- v0.105.0: o widget da tela inicial (só o sistema fala com ele) -->
-        <receiver android:name=".WidgetGemini" android:exported="false" android:label="@string/nome_widget">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_gemini" />
-        </receiver>
-
-        <activity
+        <activity-alias
             android:name=".AbrirDesign"
             android:exported="true"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/nome_design"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity="">
+            android:targetActivity=".App">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-
-        <activity
+        </activity-alias>
+        <activity-alias
             android:name=".AbrirXadrez"
             android:exported="true"
-            android:label="@string/nome_xadrez"
             android:icon="@mipmap/ic_xadrez"
+            android:label="@string/nome_xadrez"
             android:roundIcon="@mipmap/ic_xadrez"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity="">
+            android:targetActivity=".App">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-
-        <activity
+        </activity-alias>
+        <activity-alias
             android:name=".AbrirBiblia"
             android:exported="true"
-            android:label="@string/nome_biblia"
             android:icon="@mipmap/ic_biblia"
+            android:label="@string/nome_biblia"
             android:roundIcon="@mipmap/ic_biblia"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity="">
+            android:targetActivity=".App">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".AbrirAutomacoes"
-            android:exported="true"
-            android:label="@string/nome_automacoes"
-            android:icon="@mipmap/ic_automacoes"
-            android:roundIcon="@mipmap/ic_automacoes"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity="">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <activity
+        </activity-alias>
+        <activity-alias
             android:name=".AbrirTreino"
             android:exported="true"
-            android:label="@string/nome_treino"
             android:icon="@mipmap/ic_treino"
+            android:label="@string/nome_treino"
             android:roundIcon="@mipmap/ic_treino"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity="">
+            android:targetActivity=".App">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-
-        <activity
+        </activity-alias>
+        <activity-alias
             android:name=".AbrirMusica"
             android:exported="true"
-            android:label="@string/nome_musica"
             android:icon="@mipmap/ic_musica"
+            android:label="@string/nome_musica"
             android:roundIcon="@mipmap/ic_musica"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity="">
+            android:targetActivity=".App">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-
-        <activity
+        </activity-alias>
+        <activity-alias
             android:name=".AbrirDia"
             android:exported="true"
-            android:label="@string/nome_dia"
             android:icon="@mipmap/ic_dia"
+            android:label="@string/nome_dia"
             android:roundIcon="@mipmap/ic_dia"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity="">
+            android:targetActivity=".App">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".AbrirAutomacoes"
+            android:exported="true"
+            android:icon="@mipmap/ic_automacoes"
+            android:label="@string/nome_automacoes"
+            android:roundIcon="@mipmap/ic_automacoes"
+            android:targetActivity=".App">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

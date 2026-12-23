@@ -105,7 +105,7 @@ const AJUDA_NO_SUBCOMANDO = new Set([
   'agenda', 'agent', 'aliados', 'antivirus', 'app', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
   'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'ia', 'imagem',
   'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
-  'sandbox', 'saude', 'segredos', 'security', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'xadrez',
+  'sandbox', 'saude', 'segredos', 'security', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'widget', 'xadrez',
 ]);
 const nomeDaAjuda = (c) => (Object.prototype.hasOwnProperty.call(APELIDOS, c) ? APELIDOS[c] : c);
 /** As linhas da ajuda geral que são deste comando (com as que continuam embaixo, mais recuadas). */
@@ -316,6 +316,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code site --design --abrir            Abre o site direto no criador de design
   gemini-code site --abrir --modo medicina     Abre o chat já num modo (medicina, cyber; v0.105.0); --conversas abre na lista das conversas
   gemini-code app [atalho|android|iphone]      O Gemini Code como app no celular: atalho na tela inicial, APK, iPhone
+  gemini-code widget [--nova|--ver|--abrir]    O widget do Android: você pergunta na tela inicial e a resposta aparece ali
   gemini-code imagem gerar|editar|aumentar|melhorar|descrever   Imagens com IA ou, para melhorar, sem IA (ImageMagick)
   gemini-code video melhorar|slideshow|gerar   Vídeos: melhorar e slideshow no aparelho (ffmpeg); gerar com IA (Gemini Omni 1.2 Flash, até 15 s, até 4K)
   gemini-code video recuperar v1_...           Baixa de novo um vídeo com IA já feito (e cobrado) que não chegou ao arquivo
@@ -1210,6 +1211,9 @@ async function garantirDesbloqueio() {
   if (COMANDOS_MUSICA.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_ESTUDO.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_CONSELHO.has(cmd) && !conselhoUsaModelo()) return;
+  // v0.107.0: o widget nunca pede a senha (não há quem digite): com a chave trancada, a resposta dele diz o que fazer
+  if (cmd === 'widget' && rest[0] !== '--abrir') return;
+  if (SITE_DO_APP) return; // o site aberto pelo app do Android: idem (src/siteComando.js, siteParaOApp)
   if (mediaEhLocal()) return;
   const cfg = loadConfig();
   if (!security.isLocked(cfg) || security.getSessionApiKey()) return;
@@ -1243,10 +1247,11 @@ function bloquearSeConvidado(mensagem) {
 
 // Quando o provedor code-ia é selecionado, prepara o modelo pequeno de conhecimento.
 // O padrão é o LLM geral local via llama.cpp; o modelo GGUF é baixado pelo usuário.
-const COMANDOS_COM_MODELO = new Set(['chat', 'run', 'genait', 'sub', 'agent', 'live', 'voice', 'ciencia']);
+const COMANDOS_COM_MODELO = new Set(['chat', 'run', 'genait', 'sub', 'agent', 'live', 'voice', 'ciencia', 'widget']);
 const COMANDOS_ALIADOS = new Set(['aliados', 'aliado']);
 function bootstrapCodeIa() {
   if (!COMANDOS_COM_MODELO.has(cmd) && !(COMANDOS_ALIADOS.has(cmd) && aliadosUsaModelo())) return;
+  if (cmd === 'widget' && ['--ver', '--abrir'].includes(rest[0])) return;
   if (loadConfig().provider !== 'code-ia' && !require('../src/solo').ativo()) return;
   try {
     require('../src/code-ia/install').ensureInstalled({ log: (m) => console.log(chalk.dim(m)) });
@@ -1260,9 +1265,13 @@ function bootstrapCodeIa() {
 const MODO_JSON = cmd === 'run' && rest.includes('--json');
 const escreverStdout = process.stdout.write.bind(process.stdout);
 function escreverJson(obj) { escreverStdout(JSON.stringify(obj) + '\n'); }
+// v0.107.0: o widget do Android lê a saída deste comando: só o bloco dele sai pelo stdout (src/widget.js, montarSaida)
+const MODO_WIDGET = cmd === 'widget' && [undefined, '--nova', '--ver'].includes(rest[0]) && !(rest[0] === undefined && process.stdin.isTTY);
+// v0.107.0: os dois comandos fixos do app do Android para o site do Termux: '--app' (liga) e '--endereco' (diz onde está)
+const SITE_DO_APP = ['site', 'web', 'painel'].includes(cmd) && rest.length === 1 && ['--app', '--endereco'].includes(rest[0]) ? rest[0] : '';
 
 async function main() {
-  if (MODO_JSON) process.stdout.write = (...a) => process.stderr.write(...a);
+  if (MODO_JSON || MODO_WIDGET || SITE_DO_APP === '--endereco') process.stdout.write = (...a) => process.stderr.write(...a);
   require('../src/solo').instalarGuarda();
   if (pedidoDeAjuda()) return;
   if (!SO_AJUDA) await garantirDesbloqueio();
@@ -1426,7 +1435,7 @@ async function main() {
       const flags = { _: [] };
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
-        if (a === '--abrir' || a === '--chat' || a === '--voz' || a === '--design' || a === '--conversas') flags[a.slice(2)] = true;
+        if (a === '--abrir' || a === '--chat' || a === '--voz' || a === '--design' || a === '--conversas' || (SITE_DO_APP && a === SITE_DO_APP)) flags[a.slice(2)] = true;
         else if (a === '--porta' || a === '--aliado' || a === '--modo') {
           // valor obrigatório: "--porta --abrir" não pode virar porta "--abrir"
           if (i + 1 >= rest.length || rest[i + 1].startsWith('--')) { console.error(chalk.red(`Erro: ${a} precisa de um valor. ${USO}`)); process.exitCode = 1; return; }
@@ -1438,6 +1447,17 @@ async function main() {
       if (flags._[0] === 'chat') flags.chat = true; // "gemini-code site chat" também vale (o padrão desde a v0.53.0)
       if (flags._[0] === 'voz') flags.voz = true;
       if (flags._[0] === 'design') flags.design = true;
+      if (SITE_DO_APP) {
+        const S = require('../src/siteComando');
+        if (SITE_DO_APP === '--endereco') {
+          const bloco = await S.enderecoParaOApp();
+          await new Promise((ok) => { escreverStdout(bloco, ok); });
+          process.exit(0);
+        }
+        const r = await S.siteParaOApp({ saida: saidaDoSite() });
+        if (!r.servidor) process.exit(r.codigo); // já havia um aberto (ou não deu): o Termux espera o processo terminar
+        return;
+      }
       const porta = flags.porta === undefined ? 8765 : Number(flags.porta);
       if (!Number.isInteger(porta) || porta < 0 || porta > 65535) { console.error(chalk.red(`Erro: --porta inválida. ${USO}`)); process.exitCode = 1; return; }
       let aliado = null;
@@ -1587,6 +1607,30 @@ async function main() {
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
       require('../src/ui/prompt').closeShared();
+      return;
+    }
+
+    case 'widget': {
+      // v0.107.0: o widget da tela inicial do Android (app/android): a pergunta chega pela entrada padrão e a resposta sai
+      // num formato que o app lê (src/widget.js). O app só chama estes comandos fixos.
+      const W = require('../src/widget');
+      const sub = rest[0];
+      if (sub === 'ajuda' || (sub === undefined && process.stdin.isTTY)) { console.log(W.USO.join('\n')); return; }
+      if (rest.length > 1 || (sub !== undefined && !['--nova', '--ver', '--abrir'].includes(sub))) {
+        console.error(chalk.red('Erro: a pergunta do widget vai pela entrada padrão, não no comando. Ex.: echo "Quanto é 7 x 8?" | gemini-code widget   (veja: gemini-code widget ajuda)'));
+        process.exitCode = 1;
+        return;
+      }
+      if (sub === '--abrir') {
+        const m = W.abrirMarcada(require('../src/conversas').criarStore());
+        const r = await require('../src/siteComando').abrirSite({ pagina: '/chat', abrir: true, conversa: m ? m.c.id : null, saida: saidaDoSite() });
+        if (r.codigo) process.exitCode = r.codigo;
+        return;
+      }
+      const r = sub === '--ver' ? W.ver() : await W.responder({ pergunta: process.stdin.isTTY ? '' : await W.lerEntrada(process.stdin), nova: sub === '--nova' });
+      // o Termux só devolve a saída quando o processo termina: sai assim que ela foi escrita (uma conexão aberta seguraria)
+      await new Promise((ok) => { escreverStdout(W.montarSaida(r), ok); });
+      process.exit(r.estado === 'ok' ? 0 : 1);
       return;
     }
 
@@ -3716,6 +3760,7 @@ function distancia(a, b) {
 
 main().catch((err) => {
   if (MODO_JSON) escreverJson({ ok: false, erro: err.message });
+  else if (MODO_WIDGET) escreverStdout(require('../src/widget').montarSaida({ estado: 'erro', motivo: 'falhou', texto: err.message }));
   else console.error(chalk.red('Erro fatal: ' + err.message));
   process.exit(1);
 });

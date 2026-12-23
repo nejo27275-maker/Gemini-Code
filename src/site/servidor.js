@@ -80,6 +80,8 @@ const ARQUIVOS = Object.freeze({
   '/comandos-chat.js': ['comandos-chat.js', JS],
   '/chat.css': ['chat.css', CSS],
   '/comum.js': ['comum.js', JS],
+  // v0.107.0: a ponte com o app do Android (as páginas a carregam só quando abertas dentro dele: paginaNoApp)
+  '/app-ponte.js': ['app-ponte.js', JS],
   // v0.75.0: reconhecer uma chave colada no chat (o mesmo núcleo que o servidor e o cofre usam)
   '/segredos-nucleo.js': ['segredos-nucleo.js', JS],
   // v0.107.0: todos os modelos de resposta para escolher (o mesmo núcleo que o servidor usa para ler as listas)
@@ -191,6 +193,14 @@ const ICONES = Object.freeze({
   '/icone-musica-192.png': [192, false, 'musica'], '/icone-dia-192.png': [192, false, 'dia'],
   '/icone-estudo-192.png': [192, false, 'estudo'], '/icone-bichinho-192.png': [192, false, 'bichinho'],
 });
+// v0.107.0: dentro do app do Android (o WebView dele se identifica assim), cada página carrega a ponte antes de tudo
+const NO_APP = / GeminiCodeApp\/\d/;
+/** A página com o script da ponte antes do primeiro script dela. */
+function paginaNoApp(html) {
+  const s = html.toString('utf8');
+  const i = s.indexOf('<script');
+  return i < 0 ? html : Buffer.from(`${s.slice(0, i)}<script src="/app-ponte.js"></script>\n${s.slice(i)}`);
+}
 const CSP = [
   // v0.51.0: blob: nas imagens — a prévia da foto (a que você escolheu, ou a que veio da API com a chave) é um blob local
   // v0.59.0: font-src data: (as fontes que a pessoa enviou no design), o manifesto e o service worker do app
@@ -880,6 +890,13 @@ function criarServidorSite({
   let conversasCache = null;
   const conv = () => conversasCache || (conversasCache = conversas || require('../conversas').criarStore());
   let conversaAtual = null;
+  // v0.107.0: a versão do arquivo da conversa aberta, como este servidor leu ou gravou por último: se o arquivo mudou, foi
+  // outro programa (o widget do Android respondeu nela), e a conversa é lida de novo antes de continuar
+  let versaoVista = null;
+  // a hora da última mensagem guardada nela (renomear ou fixar não muda): é o que a página compara ao voltar para a frente
+  let conteudoVisto = null;
+  // entraram mensagens de fora no começo ou no meio deste turno: a página lê a conversa de novo quando ele termina
+  let mudouNoTurno = false;
   // v0.90.0: o último veredito do conselho da conversa aberta (a nota e o veredito que o núcleo calculou, e o texto
   // que entrou na conversa). O "Avaliar de novo" mostra a nota de antes só enquanto esse texto ainda está na conversa
   // aberta. v0.91.0: a memória (C.memoriaDoVeredito: também a ideia, o pedido, as mudanças e as perguntas) vai junto
@@ -1112,8 +1129,10 @@ function criarServidorSite({
       if (!a) return json(res, 404, { erro: 'não encontrado' });
       const extra = caminho === '/vtuber'
         ? { 'content-security-policy': CSP_VTUBER, 'permissions-policy': 'microphone=(), camera=(self), geolocation=(), payment=()' } : {};
-      res.writeHead(200, { ...BASE, ...extra, 'content-type': a[1], 'content-length': conteudo[caminho].length });
-      return res.end(req.method === 'HEAD' ? undefined : conteudo[caminho]);
+      // v0.107.0: dentro do app do Android, a página carrega também a ponte com ele
+      const corpoDoArquivo = a[1] === HTML && NO_APP.test(String(req.headers['user-agent'] || '')) ? paginaNoApp(conteudo[caminho]) : conteudo[caminho];
+      res.writeHead(200, { ...BASE, ...extra, 'content-type': a[1], 'content-length': corpoDoArquivo.length });
+      return res.end(req.method === 'HEAD' ? undefined : corpoDoArquivo);
     }
     // OPTIONS (o "pedido de licença" do CORS) cai aqui: sem cabeçalhos de CORS, outro site nunca chama a API
     if (req.method !== 'POST') return json(res, 405, { erro: 'método não permitido' });
@@ -1168,6 +1187,7 @@ function criarServidorSite({
     if (caminho === '/api/parar') return json(res, 200, { ok: true, parando: parar('pela página') });
     if (caminho === '/api/segredo') return responderSegredo(res, corpo);
     if (caminho === '/api/historico') {
+      sincronizarConversa(); // v0.107.0: o widget pode ter respondido nela
       let chave = { configurada: true, precisa: false };
       try { const e = chaves.estado(); chave = { configurada: Boolean(e.configurada), precisa: Boolean(e.precisa) }; } catch { /* sem config: nada a pedir */ }
       return json(res, 200, {
@@ -1373,7 +1393,32 @@ function criarServidorSite({
   // ---------------------------------------------------------------------------
   function retratoDaConversa() {
     if (!conversaAtual) return null;
-    try { const e = conv().listar().find((x) => x.id === conversaAtual); return e ? { id: e.id, titulo: e.titulo } : null; } catch { return null; }
+    try { const e = conv().listar().find((x) => x.id === conversaAtual); return e ? { id: e.id, titulo: e.titulo, ...(conteudoVisto ? { versao: conteudoVisto } : {}) } : null; } catch { return null; }
+  }
+  /** v0.107.0: a conversa aberta passa a ser o que está no disco (o histórico, as mídias que ainda existem e a memória do conselho). */
+  function usarDoDisco(c, versao) {
+    historico = c.historico;
+    const registrar = (lista, origem) => lista.map((caminho) => { const m = registrarMidia(caminho, origem); return m ? m.id : null; }).filter(Boolean);
+    turnos = c.turnos.map((t) => ({ texto: t.texto, sufixo: t.sufixo, anexos: registrar(t.anexos, 'voce'), gerados: registrar(t.gerados, 'agente') }));
+    conversaAtual = c.id;
+    versaoVista = versao;
+    conteudoVisto = c.atualizadaEm;
+    // v0.91.0: a memória do último veredito desta conversa (gravada por este servidor; conferida de novo)
+    ultimoConselho = require('./publico/conselho-nucleo').lerMemoria(c.conselho);
+  }
+  /**
+   * v0.107.0: outro programa (o widget do Android) pode ter respondido na conversa aberta aqui: lê de novo do disco, para
+   * continuar de onde ela parou. Nunca no meio de uma resposta. @returns {boolean} há mensagens novas?
+   */
+  function sincronizarConversa() {
+    if (!conversaAtual || ocupado) return false;
+    try {
+      const noDisco = conv().versaoDe(conversaAtual);
+      if (!noDisco || noDisco === versaoVista) return false;
+      const antes = conteudoVisto;
+      usarDoDisco(conv().abrir(conversaAtual), noDisco);
+      return conteudoVisto !== antes;
+    } catch { return false; } // sem ler: fica como está na memória
   }
   /** v0.91.0: { conselhoDeNovo } para o histórico, se o veredito da memória ainda está na conversa aberta. */
   function conselhoDeNovoDaConversa() {
@@ -1390,21 +1435,27 @@ function criarServidorSite({
     gerados: t.gerados.map((id) => midias.get(id)).filter(Boolean).map((m) => m.caminho),
   }));
   /** Guarda a conversa aberta (ou cria, com o título da primeira mensagem). Um erro aqui não atrapalha a resposta. */
-  function guardarConversa(primeiraFala, { conselho } = {}) {
+  // v0.107.0: `texto` — a fala que abriu este turno; se o widget respondeu na mesma conversa no meio, o turno entra no fim
+  // do que está no disco (salvarTurno), sem perder nada
+  function guardarConversa(primeiraFala, { conselho, texto = '' } = {}) {
     if (!historico.length) return null;
     try {
-      const e = conv().salvar(conversaAtual, {
-        historico, turnos: turnosParaGuardar(), aliado: atual.nome,
+      const r = conv().salvarTurno(conversaAtual, {
+        historico, texto, versao: versaoVista, turnos: turnosParaGuardar(), aliado: atual.nome,
         // v0.99.0: uma figurinha no título vira o nome dela ("Oi!"), nunca a marca escrita
         ...(conversaAtual ? {} : { titulo: require('../conversas').tituloDe(require('./publico/bichinho-nucleo').figurinhasComoNome(primeiraFala)) }),
         // v0.91.0: só depois de um veredito; sem ele, a conversa guardada mantém a memória que já tinha
         ...(conselho !== undefined ? { conselho } : {}),
       });
+      const e = r.entrada;
       conversaAtual = e.id;
+      versaoVista = r.versao;
+      conteudoVisto = e.atualizadaEm;
+      if (r.juntou) usarDoDisco(conv().abrir(e.id), r.versao);
       // v0.99.0: a chave desta resposta (as reações da página ficam nela, mesmo quando ela veio em dois balões); do
       // mesmo histórico que /api/historico mostra
       const resposta = chaveDaUltimaResposta(historico);
-      return { id: e.id, titulo: e.titulo, ...(resposta ? { resposta } : {}) };
+      return { id: e.id, titulo: e.titulo, versao: conteudoVisto, ...(r.juntou || mudouNoTurno ? { mudou: true } : {}), ...(resposta ? { resposta } : {}) };
     } catch (e) {
       log(`[site] não deu para guardar a conversa: ${(e && e.message) || e}`);
       return null;
@@ -1413,6 +1464,7 @@ function criarServidorSite({
   /** Abre uma conversa guardada: o aliado dela (se a troca está ligada), o histórico e as mídias que ainda existem. */
   function abrirConversa(res, id) {
     if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar (ou pare) para trocar de conversa' });
+    const versao = conv().versaoDe(id); // antes de ler: se mudar no meio, a próxima vez lê de novo
     const c = conv().abrir(id);
     let aviso = null;
     if ((c.aliado || null) !== (atual.nome || null)) {
@@ -1423,13 +1475,8 @@ function criarServidorSite({
       try { novo = aliados.abrir(nome); } catch (e) { return json(res, 400, { erro: `não deu para abrir o aliado: ${semControlesInvisiveis(String((e && e.message) || e)).slice(0, 200)}` }); }
       atual = { nome: limparNome(novo.nome), conversar: novo.conversar, sugestoes: limparSugestoes(novo.sugestoes), modelo: novo.nome ? limparModelo(novo.modelo) : '' };
     }
-    historico = c.historico;
     midias.clear();
-    const registrar = (lista, origem) => lista.map((caminho) => { const m = registrarMidia(caminho, origem); return m ? m.id : null; }).filter(Boolean);
-    turnos = c.turnos.map((t) => ({ texto: t.texto, sufixo: t.sufixo, anexos: registrar(t.anexos, 'voce'), gerados: registrar(t.gerados, 'agente') }));
-    conversaAtual = c.id;
-    // v0.91.0: a memória do último veredito desta conversa (gravada por este servidor; conferida de novo)
-    ultimoConselho = require('./publico/conselho-nucleo').lerMemoria(c.conselho);
+    usarDoDisco(c, versao);
     log(`[site] conversa aberta: ${c.id}`);
     return json(res, 200, { ok: true, conversa: { id: c.id, titulo: c.titulo }, aliado: atual.nome, sugestoes: atual.sugestoes, ...(aviso ? { aviso } : {}) });
   }
@@ -1723,6 +1770,8 @@ function criarServidorSite({
         return json(res, 200, { conversas: conv().listar({ busca }).map((e) => ({ id: e.id, titulo: e.titulo, aliado: e.aliado, atualizadaEm: e.atualizadaEm, fixada: e.fixada, mensagens: e.mensagens })), atual: conversaAtual });
       }
       if (acao === 'abrir') return abrirConversa(res, idDe());
+      // v0.107.0: a página voltou para a frente e pergunta se a conversa aberta mudou (o widget do Android respondeu nela)
+      if (acao === 'versao') { sincronizarConversa(); return json(res, 200, { id: conversaAtual, versao: conversaAtual ? conteudoVisto : null, ocupado }); }
       if (acao === 'renomear') return json(res, 200, { conversa: conv().renomear(idDe(), typeof corpo.titulo === 'string' ? corpo.titulo : '') });
       if (acao === 'fixar') return json(res, 200, { conversa: conv().fixar(idDe(), corpo.fixada !== false) });
       if (acao === 'apagar') {
@@ -2441,6 +2490,9 @@ function criarServidorSite({
     }
     if ((!escrito && !anexos.length) || escrito.length > MAX_TEXTO) return json(res, 400, { erro: `mensagem vazia ou longa demais (máx. ${MAX_TEXTO})` });
     if (ocupado) return json(res, 409, { erro: 'ainda estou respondendo a mensagem anterior' });
+    // v0.107.0: o widget do Android pode ter respondido nesta conversa: continua do que está guardado
+    mudouNoTurno = sincronizarConversa();
+    if (mudouNoTurno) log('[site] a conversa mudou por fora (o widget): continuo de onde ela está');
     // v0.74.0: a IA encerrou esta conversa (foi ofendida): para continuar, só numa conversa nova
     if (require('../seguranca').historicoEncerrado(historico)) return json(res, 409, { erro: require('../seguranca').AVISO_ENCERRADA, encerrada: true });
     // v0.63.0: enquanto uma automação roda, as confirmações viram "não" (suspenderPerguntas): uma conversa agora
@@ -2802,7 +2854,7 @@ function criarServidorSite({
           if (turnos.length > 200) turnos.shift();
         }
         // v0.65.0: a conversa fica guardada (a lista do lado, como no ChatGPT)
-        const guardada = guardarConversa(escritoParaLog || (anexos.length ? ({ imagem: 'Foto enviada', video: 'Vídeo enviado', audio: 'Áudio enviado' }[(midias.get(anexos[0]) || {}).midia] || 'Arquivo enviado') : 'Conversa'));
+        const guardada = guardarConversa(escritoParaLog || (anexos.length ? ({ imagem: 'Foto enviada', video: 'Vídeo enviado', audio: 'Áudio enviado' }[(midias.get(anexos[0]) || {}).midia] || 'Arquivo enviado') : 'Conversa'), { texto });
         if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }
       soltarFiltro();
@@ -2821,7 +2873,7 @@ function criarServidorSite({
       const parcial = e && Array.isArray(e.historicoParcial) && e.historicoParcial.length > historico.length && !ctrl.signal.aborted ? e.historicoParcial : null;
       if (parcial) {
         historico = parcial;
-        const guardada = guardarConversa(escritoParaLog || 'Conversa');
+        const guardada = guardarConversa(escritoParaLog || 'Conversa', { texto });
         if (guardada) enviar({ tipo: 'conversa', ...guardada });
       }
       // v0.83.0: o erro do Gemini vem com a frase curta para a pessoa (o que houve e o que fazer) e diz se é a chave
@@ -2910,7 +2962,7 @@ function criarServidorSite({
       historico = [...historico, { role: 'user', parts: [{ text: C.falaDaPessoa(ideia, pedido) }] }, { role: 'model', parts: [{ text: md }] }];
       // v0.91.0: a memória vai junto da conversa guardada (o "Avaliar de novo" volta depois de recarregar ou reabrir)
       ultimoConselho = C.memoriaDoVeredito(final, { md, ideia, pedido });
-      const guardada = guardarConversa(`${C.PREFIXO}${escritoParaLog || ideia}`, { conselho: ultimoConselho });
+      const guardada = guardarConversa(`${C.PREFIXO}${escritoParaLog || ideia}`, { conselho: ultimoConselho, texto: C.falaDaPessoa(ideia, pedido) });
       if (guardada) enviar({ tipo: 'conversa', ...guardada });
       // v0.90.0: o que o botão "Avaliar de novo com as mudanças" precisa (as mudanças e as perguntas, limpas pelo núcleo)
       const deNovoDados = C.paraAvaliarDeNovo(final);
@@ -2937,12 +2989,15 @@ function criarServidorSite({
   }
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
-  const endereco = (pagina = '/', { design = null } = {}) => {
+  const endereco = (pagina = '/', { design = null, conversa = null } = {}) => {
     const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes', '/vtuber', '/minha-voz'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
-    return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}`;
+    // v0.107.0: a conversa a abrir no chat (o "Abrir no chat" do widget do Android)
+    const c = p === '/chat' && typeof conversa === 'string' && require('../conversas').ID_OK.test(conversa) ? `&c=${conversa}` : '';
+    return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}${c}`;
   };
-  return { servidor, token, endereco };
+  // v0.107.0: há uma resposta em andamento (o site do app do Android não se desliga no meio dela)
+  return { servidor, token, endereco, ocupado: () => Boolean(ocupado) };
 }
 
 /**

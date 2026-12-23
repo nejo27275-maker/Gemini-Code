@@ -57,3 +57,5 @@
   .ias-item { flex-wrap: wrap; }
   .ias-acoes { width: 100%; justify-content: flex-start; }
 }
+/* v0.107.0: um endereço comprido quebra a linha em vez de alargar a tela */
+.explica code { overflow-wrap: anywhere; }

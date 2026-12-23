@@ -83,7 +83,8 @@
       <h2 id="t-chave">A sua chave do Gemini</h2>
       <p id="chave-estado" class="chave-estado">Nenhuma chave guardada.</p>
       <div class="linha">
-        <input id="chave" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="400" placeholder="Cole a chave (começa com AQ. ou AIza)" aria-label="A chave do Gemini">
+        <!-- v0.107.0: o id não pode ser igual ao da aba no endereço (#chave): o navegador rolava até ele e o topo o cobria -->
+        <input id="chave-nova" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="400" placeholder="Cole a chave (começa com AQ. ou AIza)" aria-label="A chave do Gemini">
         <button id="btn-guardar-chave" class="botao primario" type="button">Guardar</button>
       </div>
       <p class="explica">Pegue grátis em <strong>aistudio.google.com/apikey</strong>. Depois de guardada, ela <strong>não aparece mais — nem para você</strong>: fica cifrada neste aparelho e só vai para o Google, dentro de cada pedido. Para trocar, cole outra.</p>

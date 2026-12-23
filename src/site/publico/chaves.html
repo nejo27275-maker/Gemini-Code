@@ -68,6 +68,7 @@
     <section class="cartao" aria-labelledby="t-google">
       <h2 id="t-google">Google (Gmail, Agenda, Tarefas e Drive)</h2>
       <p id="google-estado" class="estado-chave" role="status">…</p>
+      <p id="google-no-app" class="explica" hidden>O Google não deixa entrar na conta por dentro de um app como este. Para ver a agenda, as tarefas e os e-mails, abra o Meu dia no Chrome, pelo site do Gemini Code, ou use o gemini-code do Termux.</p>
       <form id="form-google" class="formulario" novalidate autocomplete="off">
         <label class="campo"><span>Cole o conteúdo do arquivo client_secret_….json</span><textarea id="google-json" rows="4" spellcheck="false" autocapitalize="off" maxlength="60000"></textarea></label>
         <p class="ou">ou digite os dois:</p>
@@ -76,7 +77,7 @@
         <button id="google-salvar" class="botao primario" type="submit">Salvar o app do Google</button>
       </form>
       <p id="google-msg" class="status" role="status" aria-live="polite"></p>
-      <p class="explica" data-so-web hidden>Na versão web, use um ID do cliente do tipo <strong>Aplicativo da Web</strong>: em "Origens JavaScript autorizadas", <code id="google-origem">este endereço</code>; em "URIs de redirecionamento autorizados", <code id="google-volta">este endereço/dia</code>. Só o ID é usado (a chave secreta não é guardada). O acesso vale 1 hora e é só de leitura; depois, toque em Conectar de novo no Meu dia.</p>
+      <p id="google-web" class="explica" data-so-web hidden>Na versão web, use um ID do cliente do tipo <strong>Aplicativo da Web</strong>: em "Origens JavaScript autorizadas", <code id="google-origem">este endereço</code>; em "URIs de redirecionamento autorizados", <code id="google-volta">este endereço/dia</code>. Só o ID é usado (a chave secreta não é guardada). O acesso vale 1 hora e é só de leitura; depois, toque em Conectar de novo no Meu dia.</p>
       <p class="explica" data-so-celular>É o seu próprio app do Google (uns 10 minutos, de graça; o passo a passo está em <code>docs/GOOGLE.md</code>). Use o tipo <strong>App para computador</strong>. Depois, conecte na página <a id="link-dia" href="/dia">Meu dia</a>.</p>
     </section>
 

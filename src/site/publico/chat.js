@@ -13,7 +13,19 @@
   // v0.88.0: a versão web (sem o Termux): a mesma página, conversando direto com o Gemini (web-api.js); o que é só do
   // celular (anexos, aliados, o modo até terminar, o modo voz) não aparece
   const WEB = G.modo === 'web';
+  // v0.107.0: o que o app do Android pede no endereço: a conversa do widget (#...&c=ID; quem confere o id é o servidor,
+  // ou o cofre na versão web), uma conversa nova (#...&nova), um modo (#...&modo=medicina) ou a lista das conversas
+  // (#...&painel=conversas; ao abrir a página, estes dois são o G.abertura). Lido antes de lerToken, que limpa o endereço
+  const lerPedidoDoApp = () => ({
+    id: (/[#&]c=(c_[a-z0-9]{6,12}_[a-f0-9]{8})(?:&|$)/.exec(location.hash) || [])[1] || '',
+    nova: /[#&]nova(?:&|$)/.test(location.hash),
+    modo: (/[#&]modo=([a-z]{2,20})(?:&|$)/.exec(location.hash) || [])[1] || '',
+    lista: /[#&]painel=conversas(?:&|$)/.test(location.hash),
+  });
+  const limparEndereco = (p) => { if (p.id || p.nova || p.modo || p.lista) history.replaceState(null, '', location.pathname); };
+  const pedidoDoApp = lerPedidoDoApp();
   const token = G.lerToken();
+  limparEndereco(pedidoDoApp);
   G.registrarApp(); // v0.59.0: o site como app instalável
   const api = G.criarApi(token);
   const $ = (id) => document.getElementById(id);
@@ -115,6 +127,8 @@
     noFim = elConversa.scrollHeight - elConversa.scrollTop - elConversa.clientHeight < 80;
   }, { passive: true });
   function rolar(forcar) {
+    // v0.107.0: sem nenhuma mensagem, o que aparece é o começo (numa tela baixa, "Como posso ajudar?" ficava cortado)
+    if (!elVazio.hidden) { elConversa.scrollTop = 0; noFim = true; return; }
     if (forcar || noFim) { elConversa.scrollTop = elConversa.scrollHeight; noFim = true; }
   }
 
@@ -670,6 +684,7 @@
     let erro = '';
     let selo = '';
     let podeContinuar = false;
+    let mudouPorFora = false; // v0.107.0: o widget do Android também respondeu nesta conversa
     let fechou = false; // v0.74.0: a IA encerrou a conversa nesta resposta (ou ela já estava encerrada)
     // v0.90.0: o que o veredito deixa para avaliar de novo, e a ideia como ela foi (com $NOME no lugar de uma chave)
     let paraDeNovo = null;
@@ -759,7 +774,8 @@
         } else if (ev.tipo === 'conversa') {
           // v0.65.0: a conversa ficou guardada (a lista do lado ganha ela, ou ela sobe para o topo)
           const nova = !conversaAtual;
-          conversaAtual = { id: ev.id, titulo: ev.titulo };
+          conversaAtual = { id: ev.id, titulo: ev.titulo, ...(typeof ev.versao === 'string' ? { versao: ev.versao } : {}) };
+          if (ev.mudou === true) mudouPorFora = true; // v0.107.0: o widget do Android escreveu nela enquanto isso
           if (nova) G.rascunhos.guardar('', ''); // o que está na caixa agora é desta conversa
           guardarRascunho(true);
           atualizarTitulo();
@@ -812,6 +828,8 @@
     parando = false;
     marcarOcupado(false);
     if (fechou) marcarEncerrada(true);
+    // v0.107.0: as mensagens do widget entraram antes desta resposta: a página mostra a conversa como ela ficou guardada
+    if (mudouPorFora && !erro) await carregar({ substituir: true });
     if (m && !erro && !interrompida && !fechou && !pedidoAoConselho && !fila.length) oferecerSeguir(m, final);
     // v0.107.0: o que foi escrito enquanto a IA respondia vai agora, na ordem. Depois de um erro ou de um "Parar" sem o
     // "Mandar agora", nada vai sozinho: volta para a caixa, para a pessoa decidir
@@ -1734,8 +1752,27 @@
   }
   // a IA pode ter mudado fora desta aba (a página Chaves, o "gemini-code ia usar" ou o /ia do terminal): ao voltar para
   // ela, a caixa lê de novo quem responde (uma chamada local, sem custo)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') carregarIas(); });
-  window.addEventListener('pageshow', (ev) => { if (ev.persisted) carregarIas(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { carregarIas(); conferirVersao(); } });
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted) { carregarIas(); conferirVersao(); } });
+
+  // v0.107.0: o widget do Android responde na mesma conversa: ao voltar para a página, se o que está guardado mudou, ela
+  // mostra as mensagens novas (uma pergunta ao servidor deste aparelho, sem IA e sem custo)
+  let vendoVersao = false;
+  async function conferirVersao() {
+    if (!token || ocupado || esperando || vendoVersao || !conversaAtual || !conversaAtual.versao) return;
+    vendoVersao = true;
+    const antes = conversaAtual;
+    try {
+      const r = await api('/api/conversas/versao', {});
+      const d = r.ok ? await r.json() : null;
+      const mudou = d && d.id === antes.id && typeof d.versao === 'string' && d.versao !== antes.versao && !d.ocupado;
+      if (mudou && conversaAtual === antes && !ocupado && !esperando) {
+        await carregar({ substituir: true });
+        anunciar('A conversa continuou fora desta página (no widget): mostrei as mensagens novas.');
+      }
+      carregarConversas(); // o widget pode ter começado outra: ela aparece na lista
+    } catch { /* sem conexão: fica como estava */ } finally { vendoVersao = false; }
+  }
   elSelIa.addEventListener('change', async () => {
     const valor = elSelIa.value;
     const voltar = () => { elSelIa.value = iaAtual; };
@@ -1908,7 +1945,8 @@
     atualizarVazio();
   }
 
-  elNova.addEventListener('click', async () => {
+  elNova.addEventListener('click', comecarNova);
+  async function comecarNova() {
     if (ocupado) return;
     try {
       const r = await api('/api/limpar', {});
@@ -1922,7 +1960,7 @@
     carregarConversas();
     anunciar('Conversa nova.');
     elTexto.focus();
-  });
+  }
 
   // ---------------------------------------------------------------------------
   // v0.107.0: a caixa de mensagem. O que a pessoa escreve não se perde (o rascunho de cada conversa) nem é cortado calado
@@ -2338,7 +2376,10 @@
   }
   elBtnConversas.addEventListener('click', () => alternarLateral());
   // v0.105.0: o atalho "Conversas" (o app do Android, o app instalado) abre a lista das conversas guardadas
-  if (G.abertura && G.abertura.painel === 'conversas') { if (noCelular()) alternarLateral(true); else elBusca.focus({ preventScroll: true }); }
+  function mostrarLista() {
+    if (noCelular() || app.dataset.lateral === 'fechada') alternarLateral(true);
+    if (!noCelular()) elBusca.focus({ preventScroll: true });
+  }
   $('btn-fechar-lateral').addEventListener('click', () => alternarLateral(false));
   elFundoLateral.addEventListener('click', () => alternarLateral(false));
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && app.dataset.lateral === 'aberta' && !document.querySelector('dialog[open]')) alternarLateral(false); });
@@ -2348,6 +2389,7 @@
   };
   if (!noCelular()) lateralDoComputador();
   elBtnConversas.setAttribute('aria-expanded', String(!noCelular() && app.dataset.lateral !== 'fechada'));
+  if (G.abertura && G.abertura.painel === 'conversas') mostrarLista();
   // v0.79.0: girar o tablet ou mudar o tamanho da janela com a gaveta aberta não deixa a conversa inerte nem o fundo escuro
   CELULAR.addEventListener('change', () => {
     elPrincipal.inert = false;
@@ -2496,7 +2538,34 @@
 
   marcarOcupado(false);
   const pronto = carregar().catch(() => {});
-  pronto.then(() => { carregarConversas(); carregarIas(); });
+  /** v0.107.0: "Abrir no chat" do widget e "Nova conversa" do ícone do app do Android. */
+  async function atenderPedido(p) {
+    if (p.id) await abrirConversa(p.id);
+    else if (p.nova && (conversaAtual || elLista.children.length)) await comecarNova();
+  }
+  pronto.then(async () => {
+    await atenderPedido(pedidoDoApp);
+    carregarConversas();
+    carregarIas();
+  });
+  // com a página já aberta, só o fim do endereço muda: ela atende sem recarregar
+  window.addEventListener('hashchange', () => {
+    const p = lerPedidoDoApp();
+    if (G.lerToken() !== token) { // o site do Termux foi ligado de novo, com outra chave: a página recomeça com ela
+      const parte = p.id ? `c=${p.id}` : p.nova ? 'nova' : p.modo ? `modo=${p.modo}` : p.lista ? 'painel=conversas' : '';
+      if (parte) history.replaceState(null, '', `${location.pathname}#${parte}`);
+      location.reload();
+      return;
+    }
+    limparEndereco(p);
+    const qual = p.modo === 'normal' ? '' : p.modo;
+    if (p.modo && qual !== modo && [...elSelModo.options].some((o) => o.value === qual)) {
+      elSelModo.value = qual;
+      elSelModo.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (p.lista) mostrarLista();
+    pronto.then(() => atenderPedido(p));
+  });
   // v0.104.0: a página /funcoes abre o chat com o pedido já escrito ("#pedido=Cria um modelo 3D de "), para a pessoa
   // completar e mandar: nada sai sozinho. A regra é a do pedidoDe de funcoes-nucleo.js (sem controles, uma linha, curto).
   const pedidoInicial = (() => {

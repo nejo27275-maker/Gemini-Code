@@ -37,6 +37,10 @@
       : o.conectado ? `App do Google guardado ✓ e conectado${servicos}.` : 'App do Google guardado ✓. Falta conectar: abra Meu dia e toque em "Conectar ao Google".';
     $('google-estado').classList.toggle('ok', Boolean(o.configurado));
     // v0.105.0: na versão web, os endereços que vão no app do Google
+    // v0.107.0: por dentro do app para Android o Google bloqueia o login: o aviso no lugar do formulário
+    const noApp = Boolean(o.web && G.noApp);
+    for (const id of ['google-estado', 'form-google', 'google-web']) if (noApp) $(id).hidden = true;
+    $('google-no-app').hidden = !noApp;
     if (o.web && typeof o.voltaPara === 'string') { $('google-origem').textContent = location.origin; $('google-volta').textContent = o.voltaPara; }
   }
 

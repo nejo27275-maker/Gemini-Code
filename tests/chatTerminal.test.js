@@ -531,12 +531,12 @@ test('chat no terminal: /ia mostra as outras IAs e troca a IA desta conversa sem
   const chat = abrirChat(t, modelo.porta, { config: { iaChaves: { claude: chaveClaude } } });
   let pos = await chat.esperar(/você> /, 20000);
   for (const [linha, re] of [
-    ['/ia', /As outras IAs \(cada uma com a SUA chave[\s\S]*claude +Claude \(Anthropic\): chave guardada; modelo claude-opus-5-5[\s\S]*gpt +GPT \(OpenAI\): sem chave\. Pegue em platform\.openai\.com[\s\S]*Nesta conversa: a API compatível com a OpenAI \(modelo-falso\)\n[\s\S]*você> /],
+    ['/ia', /As outras IAs \(cada uma com a SUA chave[\s\S]*claude +Claude \(Anthropic\): chave guardada; modelo claude-opus-5-5\s+Sem chave ainda:\s+gpt, deepseek[\s\S]*Sem chave ainda, uma chave só para os modelos de várias empresas:\s+openrouter, groq[\s\S]*Onde pegar a chave de cada uma: gemini-code ia chave ID[\s\S]*Nesta conversa: a API compatível com a OpenAI \(modelo-falso\)\n[\s\S]*você> /],
     ['/ia gpt', /Falta a chave do GPT\. Fora do chat: gemini-code ia chave gpt\.[\s\S]*você> /],
     ['/ia claude claude-sonnet-5-5', /Agora nesta conversa: o Claude \(Anthropic\), modelo claude-sonnet-5-5\. \/ia auto volta ao do config\.[\s\S]*você> /],
     ['/model', /Modelo atual: o Claude \(Anthropic\), modelo claude-sonnet-5-5 \(uso: \/model NOME; outras IAs: \/ia\)[\s\S]*você> /],
     ['/model gpt-5.2', /Esse é do GPT: use \/ia gpt gpt-5\.2[\s\S]*você> /],
-    ['/ia nada', /Uso: \/ia claude\|gpt\|deepseek\|openrouter\|groq\|mistral\|xai\|gemini\|auto \[MODELO\][\s\S]*você> /],
+    ['/ia nada', /Uso: \/ia gemini\|auto\|claude\|gpt\|[^\n]+ \[MODELO\][\s\S]*você> /],
     ['/ia auto', /Agora: a API compatível com a OpenAI \(modelo-falso\) \(o do config\)[\s\S]*você> /],
   ]) {
     chat.escrever(`${linha}\r`);

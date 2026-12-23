@@ -30,6 +30,15 @@
 
     <section id="conectar" class="cartao" hidden aria-labelledby="t-conectar">
       <h2 id="t-conectar">Conecte o seu Google</h2>
+      <!-- v0.107.0: nas páginas que vêm dentro do app do Android (o Google bloqueia o login dentro de apps que mostram páginas) -->
+      <div id="no-app" hidden>
+        <p>O Google não deixa entrar na conta por dentro de um app como este. Para ver a agenda, as tarefas e os e-mails, use um destes:</p>
+        <ul class="explica passos-google">
+          <li>abra o Meu dia no Chrome, pelo site do Gemini Code;</li>
+          <li>ou, se você tem o gemini-code no Termux, vá em <button id="btn-app-dia" class="botao-link" type="button">App e widget</button> e escolha o site do Termux.</li>
+        </ul>
+        <p class="explica">A previsão do tempo, o versículo e o compromisso novo funcionam aqui.</p>
+      </div>
       <div id="sem-cliente" hidden>
         <p data-so-celular>Uma vez só: crie o seu app do Google (uns 10 minutos, de graça) e rode no Termux:</p>
         <pre data-so-celular><code>gemini-code google configurar ~/storage/downloads/client_secret_XXXX.json</code></pre>

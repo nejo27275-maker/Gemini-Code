@@ -1,7 +1,7 @@
 // src/appCommands.js (v0.59.0) — "gemini-code app ...": o gemini-code como app no celular.
 //   atalho            ícones na tela inicial que abrem o Termux e o site (Termux:Widget): Gemini Code, Design e Voz
-//   android           os três jeitos de ter o app no Android (instalar o site, o atalho, o APK) e o que cada um faz
-//   android preparar  liga o "allow-external-apps" do Termux (o APK precisa), perguntando antes
+//   android           os três jeitos de ter o app no Android (o APK, instalar o site, o atalho) e o que cada um faz
+//   android preparar  liga o "allow-external-apps" do Termux (só para o APK usar o gemini-code do Termux), perguntando antes
 //   iphone PASTA      o criador de design sozinho para o iPhone (o mesmo de "gemini-code design app")
 // O app de verdade é o site (src/site): estes caminhos só o abrem. Nada aqui roda sem a pessoa pedir no terminal.
 'use strict';
@@ -15,7 +15,7 @@ const falha = (texto) => ({ linhas: [L('erro', `Erro: ${texto}`)], codigo: 1 });
 const USO = [
   'Uso: gemini-code app atalho            ícones na tela inicial que abrem o Termux e o site (precisa do app Termux:Widget)',
   '     gemini-code app android           como ter o Gemini Code como app no Android (3 jeitos)',
-  '     gemini-code app android preparar  deixa o APK do Gemini Code abrir o Termux (liga allow-external-apps)',
+  '     gemini-code app android preparar  deixa o APK usar o gemini-code deste Termux (liga allow-external-apps)',
   '     gemini-code app iphone PASTA      o criador de design para o iPhone (app da web instalável, sem o gemini-code)',
 ];
 
@@ -123,14 +123,14 @@ async function executar(args, deps = {}) {
       }
       case 'android': {
         if (resto[0] === 'preparar') {
-          const texto = 'O APK do Gemini Code abre o Termux pedindo para rodar o gemini-code. Para isso o Termux precisa aceitar comandos de outros apps (allow-external-apps). Só os apps a que você der a permissão "Executar comandos no Termux" (app a app, nas Configurações) conseguem. Ligar?';
+          const texto = 'O APK do Gemini Code funciona sozinho. Para ele usar o gemini-code deste Termux (com as ferramentas do aparelho), o Termux precisa aceitar comandos de outros apps (allow-external-apps). Só os apps a que você der a permissão "Executar comandos no Termux" (app a app, nas Configurações) conseguem. Ligar?';
           if (!sim(await ask(`${texto} (s/N) `))) return { linhas: [L('dim', 'Nada mudou.')], codigo: 0 };
           const r = ligarAppsExternos({ home });
           return {
             linhas: [
               L('ok', r.mudou ? `Ligado em ${r.arq}.` : `Já estava ligado em ${r.arq}.`),
               L('texto', 'Agora rode: termux-reload-settings   (ou feche e abra o Termux)'),
-              L('texto', 'Na primeira vez, o app do Gemini Code pede a permissão "Executar comandos no Termux": toque em Permitir.'),
+              L('texto', 'Depois, no app: Funções › App e widget › "Gemini Code do Termux". Ele pede a permissão "Executar comandos no Termux": toque em Permitir.'),
             ],
             codigo: 0,
           };
@@ -138,11 +138,11 @@ async function executar(args, deps = {}) {
         return {
           linhas: [
             L('ok', 'Três jeitos de ter o Gemini Code como app no Android:'),
-            L('texto', '1. Instalar o site (o mais simples): rode "gemini-code site --abrir"; no Chrome, menu ⋮ › "Instalar app". Abre em tela cheia, com ícone; com o gemini-code desligado, a página mostra como ligar.'),
-            L('texto', '2. Atalho na tela inicial: "gemini-code app atalho" e o app Termux:Widget. O toque abre o Termux e o site sozinho.'),
-            L('texto', '3. APK do Gemini Code (ícone de app de verdade, abre o Termux e o site): o código está em app/android/ do gemini-code; o GitHub Actions do repositório constrói o APK (workflow "APK do Android", artefato gemini-code-android). Com o Android SDK: bash app/android/construir.sh'),
-            L('dim', '   Para o APK: rode "gemini-code app android preparar" no Termux (uma vez) e dê ao app a permissão "Executar comandos no Termux".'),
-            L('dim', 'Os três abrem o mesmo site: o gemini-code roda no Termux, o app é a janela.'),
+            L('texto', '1. O APK (o mais completo): o chat, as conversas e os modos dentro do app, e o widget que pergunta e responde na tela inicial. Funciona sem o Termux, com a sua chave do Gemini. O GitHub Actions do repositório constrói o APK (workflow "APK do Android", artefato gemini-code-android); com o Android SDK: bash app/android/construir.sh'),
+            L('dim', '   Para o APK usar o gemini-code deste Termux (com as ferramentas do aparelho): gemini-code app android preparar'),
+            L('texto', '2. Instalar o site: rode "gemini-code site --abrir"; no Chrome, menu ⋮ › "Instalar app". Abre em tela cheia, com ícone; com o gemini-code desligado, a página mostra como ligar.'),
+            L('texto', '3. Atalho na tela inicial: "gemini-code app atalho" e o app Termux:Widget. O toque abre o Termux e o site sozinho.'),
+            L('dim', 'No 2 e no 3, o gemini-code roda no Termux e o app é a janela. O guia: docs/APP.md'),
           ],
           codigo: 0,
         };

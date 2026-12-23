@@ -10,11 +10,16 @@
   // navegador (src/web/publico/web-api.js, carregado antes deste arquivo). Os pedidos /api/... vão para ele, sem rede, e
   // voltam do mesmo jeito (um Response; a conversa em NDJSON). Não há chave da sessão nem faixa de "servidor fora do ar".
   const WEB = typeof window !== 'undefined' && window.GeminiWebApi && typeof window.GeminiWebApi.pedir === 'function' ? window.GeminiWebApi : null;
+  // v0.107.0: dentro do app do Android (app-ponte.js): o microfone, a tela acesa e os arquivos são os do app, não os do Chrome
+  const APP = typeof window !== 'undefined' && window.GeminiApp ? window.GeminiApp : null;
   // A mesma página nas duas versões: na web, o que é só do celular (data-so-celular) some e o que é só da web (data-so-web,
   // escondido no celular) aparece. O CSS da versão web (web-paginas.css) também esconde o do celular.
   if (WEB && typeof document !== 'undefined') {
     for (const e of document.querySelectorAll('[data-so-celular]')) e.hidden = true;
     for (const e of document.querySelectorAll('[data-so-web]')) e.hidden = false;
+  }
+  if (APP && typeof document !== 'undefined') {
+    for (const e of document.querySelectorAll('[data-so-app]')) { e.hidden = false; e.addEventListener('click', () => APP.ajustes()); }
   }
 
   // ---------------------------------------------------------------------------
@@ -53,7 +58,7 @@
 
   /** v0.59.0: o app instalável (service worker): a página abre mesmo com o gemini-code desligado e diz como ligar. */
   function registrarApp({ publicado = Boolean(WEB) } = {}) {
-    if (!('serviceWorker' in navigator)) return;
+    if (APP || !('serviceWorker' in navigator)) return; // v0.107.0: no app do Android, as páginas já vêm dentro dele
     // v0.88.0: a versão web publicada (https, ou este aparelho) também abre sem internet e se instala como app
     if (publicado ? !window.isSecureContext : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
     const sw = navigator.serviceWorker;
@@ -120,7 +125,14 @@
       minHeight: '36px', padding: '6px 12px', borderRadius: '10px', borderWidth: '1px', borderStyle: 'solid', background: 'transparent',
       color: 'inherit', font: 'inherit', fontWeight: '600', cursor: 'pointer', textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
     });
-    if (comTermux) {
+    if (APP && classe === 'aviso-servidor') { // v0.107.0: o app do Android liga o site do Termux de novo sozinho
+      texto.textContent = tipo === 'sessao' ? 'O gemini-code do Termux foi aberto de novo: esta página é da vez anterior.' : 'O gemini-code do Termux parou.';
+      const ligar = criarEl('button', 'Ligar de novo');
+      ligar.type = 'button';
+      ligar.addEventListener('click', () => APP.religar());
+      estiloBotao(ligar);
+      faixa.append(ligar);
+    } else if (comTermux) {
       const abrir = criarEl('a', 'Abrir o Termux');
       abrir.href = 'intent:#Intent;package=com.termux;end';
       estiloBotao(abrir);
@@ -880,7 +892,7 @@
     if (atual) out.push(atual);
     return out;
   }
-  const podeFalar = () => 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
+  const podeFalar = () => typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
   function escolherVoz() {
     if (!podeFalar()) return null;
     const vozes = window.speechSynthesis.getVoices();
@@ -1005,6 +1017,16 @@
    * diziam "permita o microfone", e permitir não resolvia. @returns {{titulo, texto, grave}|null} (null = ignorar)
    */
   function mensagemDeErroDeVoz(codigo, { site } = {}) {
+    // v0.107.0: no app do Android não há Chrome no meio: a permissão é a do próprio app
+    const NO_ANDROID = 'Configurações do Android › Apps › Gemini Code › Permissões › Microfone';
+    const DO_APP = {
+      'app-sem-microfone': ['O microfone não foi liberado', `Toque no microfone de novo e escolha "Durante o uso do app". Se o pedido não aparecer mais, libere em ${NO_ANDROID}.`],
+      'reconhecedor-recusou': ['O reconhecimento de voz recusou', 'Quem entende a fala é o app Google. Libere o microfone para ele (Configurações do Android › Apps › Google › Permissões › Microfone) e confira se nenhum outro app está ouvindo agora.'],
+      'service-not-allowed': ['Sem reconhecimento de voz neste aparelho', 'O app usa o reconhecimento de voz do Android, que quase sempre é o do app Google. Instale ou ative o app Google, ou digite.'],
+      'audio-capture': ['Sem acesso ao microfone', `O microfone não respondeu: outro app pode estar usando (gravador, ligação, assistente). Se continuar, confira ${NO_ANDROID}.`],
+      network: ['Sem conexão para entender a voz', 'O reconhecimento de voz do Android precisa de internet (ou do português baixado para usar sem internet). Confira a conexão ou digite.'],
+    };
+    if (APP && Object.prototype.hasOwnProperty.call(DO_APP, codigo)) return { titulo: DO_APP[codigo][0], texto: DO_APP[codigo][1], grave: true };
     let s = site;
     if (s === undefined) { try { s = location.host; } catch { s = ''; } }
     s = String(s || 'este site').slice(0, 60);
@@ -1049,6 +1071,7 @@
    * Devolve { ok, conferido } ou { ok: false, codigo, detalhe }.
    */
   async function pedirMicrofone() {
+    if (APP) return APP.pedirMicrofone(); // v0.107.0: a permissão do app do Android, sem abrir e soltar o microfone
     let estado = '';
     try {
       const st = navigator.permissions && navigator.permissions.query ? await navigator.permissions.query({ name: 'microphone' }) : null;
@@ -1283,13 +1306,16 @@
     window.addEventListener('load', () => setTimeout(abrirAbaDoEndereco, 0));
   }
 
-  window.GeminiSite = Object.freeze({
+  const API = Object.freeze({
     lerToken, registrarApp, criarApi, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
     MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
     paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
-    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', abrirAbaDoEndereco,
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', noApp: Boolean(APP), abrirAbaDoEndereco,
   });
+  if (typeof window !== 'undefined') window.GeminiSite = API;
+  // v0.107.0: no Node, só as funções puras servem: o texto do widget do Android sai do mesmo leitor de Markdown das páginas
+  if (typeof module === 'object' && module.exports) module.exports = API;
 })();

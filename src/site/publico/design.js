@@ -1790,7 +1790,7 @@
   }
   if (window.matchMedia && window.matchMedia('(max-width: 899px)').matches) $('painel').classList.add('recolhido');
   if (MODO === 'site' && G) G.registrarApp();
-  else if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('./sw.js').catch(() => { /* sem app offline */ });
+  else if (!window.GeminiApp && 'serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('./sw.js').catch(() => { /* sem app offline */ });
   escolherFerramenta('mover');
   atualizarPainel();
 

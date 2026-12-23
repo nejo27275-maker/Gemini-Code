@@ -8,6 +8,6 @@
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_gemini"
     android:previewLayout="@layout/widget_gemini"
-    android:description="@string/widget_descricao"
+    android:description="@string/widget_botoes_descricao"
     android:resizeMode="horizontal"
     android:widgetCategory="home_screen" />

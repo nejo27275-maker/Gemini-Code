@@ -199,7 +199,7 @@ async function servir(t) {
 async function guardarChave(nav, base) {
   if (await js(nav, 'location.pathname') !== '/web') await ir(nav, `${base}/web#chave`);
   await js(nav, 'document.querySelector(".aba[data-aba=chave]").click()');
-  await js(nav, `document.getElementById('chave').value = ${JSON.stringify(CHAVE)}`);
+  await js(nav, `document.getElementById('chave-nova').value = ${JSON.stringify(CHAVE)}`);
   await clicar(nav, 'btn-guardar-chave');
   await esperar(nav, '/guardada e conferida com o Google/.test(document.getElementById("status").textContent)');
 }
@@ -450,6 +450,14 @@ test('Gemini Code Web no celular: nenhuma página sai para o lado, e nenhuma abr
   for (const aba of ['site', 'chave', 'ajustes']) {
     await js(cel, `document.querySelector(".aba[data-aba=${aba}]").click()`);
     assert.ok(await js(cel, 'document.documentElement.scrollWidth <= 390'), `a aba ${aba} não sai para o lado`);
+  }
+  // aberta pelo endereço (o menu do chat, o botão do widget), cada aba começa do topo: o campo da chave à vista
+  for (const aba of ['chave', 'site', 'ajustes']) {
+    await ir(cel, `${base}/estudo`);
+    await ir(cel, `${base}/web#${aba}`);
+    await esperar(cel, `document.readyState === "complete" && document.getElementById("aba-${aba}").hidden === false`);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await js(cel, 'Math.round(window.scrollY)'), 0, `a aba ${aba} pelo endereço começa do topo`);
   }
   assert.deepEqual(await js(cel, 'window.__erros'), []);
 

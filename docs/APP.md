@@ -1,7 +1,7 @@
-# O Gemini Code como app no celular — v0.59.0 (v0.63.0: Xadrez, Bíblia e Automações; v0.66.0: Treino; v0.67.0: Música; v0.69.0: Meu dia)
+# O Gemini Code como app no celular — v0.107.0
 
-O app é o site do gemini-code (a conversa com voz, foto e vídeo, os aliados e o criador de design). O gemini-code
-roda no Termux; o app é a janela. Há quatro jeitos de ter o ícone na tela, do mais simples ao mais completo.
+Há quatro jeitos de ter o Gemini Code na tela inicial. No **APK do Android** (3), o app funciona sozinho e tem o widget
+que pergunta e responde. No site instalado (1) e nos atalhos (2), o gemini-code roda no Termux e o app é a janela dele.
 
 ## 1. Instalar o site (Android, no Chrome)
 
@@ -38,50 +38,48 @@ gemini-code app atalho
 - **O toque** abre o Termux e o site; se o site já estiver aberto, só abre a página nele.
 - **Seus atalhos:** um atalho seu com o mesmo nome não é apagado.
 
-## 3. O APK do Gemini Code (Android)
+## 3. O APK do Gemini Code (Android), com o widget que responde
 
-Oito ícones de app de verdade, que pedem ao Termux para abrir o site, cada um numa página. O código está em
-`app/android/` (Java, sem bibliotecas).
+Desde a v0.107.0 é um app de verdade: o chat com as conversas guardadas, os modos (Normal, Medicina e Cyber) e as outras
+páginas estão **dentro dele**, e o **widget pergunta e responde na tela inicial**. Não precisa do Termux: com a sua chave
+do Gemini, funciona sozinho. O código está em `app/android/` (Java, sem bibliotecas); o guia completo, com as permissões
+uma a uma, em [app/android/LEIA-ME.md](../app/android/LEIA-ME.md).
 
-| Ícone | O comando (fixo) | Abre |
-|---|---|---|
-| Gemini Code | `gemini-code site --abrir` | a conversa (chat, voz, foto e vídeo) |
-| Gemini Design | `gemini-code design` | o criador de design |
-| Gemini Xadrez (v0.63.0) | `gemini-code xadrez` | o tabuleiro: a máquina, o professor e a IA |
-| Gemini Bíblia (v0.63.0) | `gemini-code biblia` | ler, ouvir, o versículo do dia e o plano |
-| Gemini Automações (v0.63.0) | `gemini-code automacao` | o editor de automações por nós |
-| Gemini Treino (v0.66.0) | `gemini-code treino` | o modo treino: academia, futebol e por tempo |
-| Gemini Música (v0.67.0) | `gemini-code musica` | o estúdio: criar, copiar um instrumento e ver uma música |
-| Gemini Meu dia (v0.69.0) | `gemini-code dia` | a agenda de hoje e de amanhã, as tarefas e os e-mails do Google |
+**O widget "Gemini Code"** (segure a tela inicial › Widgets, ou, no app, *Funções › App e widget*):
 
-- **O que o app pode:** não tem internet, não lê nada do aparelho e só pede a permissão "Executar comandos no
-  Termux".
-- **O comando é fixo:** nenhum texto de fora entra nele.
-- **Com o site já aberto,** o ícone só abre a página nele (não sobe outro).
-- **Atualizar:** instale o APK novo por cima. Se ele foi assinado com outra chave (a de teste muda a cada
-  construção), o Android pede para desinstalar o anterior antes. A permissão do Termux é pedida de novo.
+- toque em "Pergunte ao Gemini Code…", escreva ou fale: a resposta aparece ali mesmo;
+- a próxima pergunta continua a conversa; o **+** começa outra e a **seta** abre a mesma conversa no app;
+- sem chave, ele mostra **Colar a chave**; depois de colar, a pergunta que ficou esperando é respondida sozinha;
+- sem internet ou com um erro, ele diz o que houve e oferece **Tentar de novo**.
 
-Como ter o APK:
+O outro widget, **"Gemini Code: botões"**, abre direto uma conversa nova, a voz, as conversas, o Meu dia ou a câmera.
+Segurar o ícone do app mostra atalhos para Conversas, Voz, Medicina, Cyber e Nova conversa.
 
-- **GitHub Actions:** o workflow **APK do Android** (`.github/workflows/apk.yml`) constrói a cada mudança em
-  `app/android/` (ou em *Run workflow*). O APK sai como o artefato `gemini-code-android`.
-- **Com o Android SDK:** `ANDROID_HOME=/caminho/do/sdk bash app/android/construir.sh`. Usa o aapt2, o d8, o zipalign e
-  o apksigner, sem Gradle e sem baixar nada.
-
-Antes de usar, no Termux, uma vez:
+**De onde vem a resposta:** da IA escolhida no chat, com a sua chave. Em *App e widget* dá para trocar para o gemini-code
+do Termux: aí o app mostra o site que roda no Termux, com as ferramentas do aparelho, e o widget responde por ele. Para
+isso, uma vez no Termux:
 
 ```bash
 gemini-code app android preparar   # liga allow-external-apps (pergunta antes)
 termux-reload-settings
 ```
 
-Instale o Termux **antes** do APK. Na primeira vez, o app pede a permissão: toque em **Permitir**.
+Os comandos que o app manda ao Termux são fixos (`gemini-code widget`, `widget --nova`, `widget --ver`, `site --app` e
+`site --endereco`), e a pergunta vai pela entrada padrão, nunca dentro do comando.
 
-**Ainda não construído nem testado num celular:** este ambiente não tem o Android SDK.
+Como ter o APK:
 
-- **O que os testes fazem:** compilam o código Java contra a API do Android (stubs) e conferem o manifesto, o script
-  e os ícones. Cada ícone citado no manifesto é gerado, e cada rótulo existe.
-- **O APK de verdade** sai do workflow do GitHub.
+- **GitHub Actions:** o workflow **APK do Android** (`.github/workflows/apk.yml`) constrói quando o app ou uma página
+  muda, ou em *Run workflow*. O artefato é o `gemini-code-android`, assinado com uma chave de teste nova a cada vez.
+- **Com o Android SDK:** `ANDROID_HOME=/caminho/do/sdk bash app/android/construir.sh`. Usa o aapt2, o d8, o zipalign e
+  o apksigner, sem Gradle e sem baixar nada. Assinando sempre com a mesma chave (`GEMINI_APK_CHAVE`,
+  `GEMINI_APK_APELIDO` e `GEMINI_APK_SENHA` no ambiente), o APK novo entra por cima sem perder as conversas.
+
+**Onde foi testado:** num Android 13 emulado, com um Gemini de mentira: instalar, colar a chave, conversar, os widgets,
+os temas claro e escuro, sem internet e com a chave recusada. Num celular de verdade, ainda não.
+
+**O que não dá por dentro do app:** o login do Google (Meu dia), que o Google bloqueia em apps assim, e compartilhar a
+tela na voz ao vivo. Use a versão web no Chrome ou o gemini-code do Termux.
 
 ## 4. iPhone e iPad
 

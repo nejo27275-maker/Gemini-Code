@@ -25,6 +25,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Navegador, acharNavegador } = require('../src/navegador');
 const A = require('./auditoriaPagina');
+const { IAS } = require('../src/ias');
 
 const CHROME = acharNavegador();
 const pular = CHROME ? false : 'nenhum Chrome/Chromium instalado';
@@ -146,7 +147,7 @@ const ESTADOS = [
   // v0.100.0: as outras IAs — o Claude com a chave guardada (uma chave FICTÍCIA, montada em partes), respondendo agora,
   // e o "Trocar o modelo" aberto com a lista da chave. A config fica entre os estados, então só guarda e usa se faltar.
   ['/chaves', 'as outras IAs com uma chave em uso e o modelo aberto', async (ses) => {
-    await ses.esperar('document.querySelectorAll("#ias-lista .ias-item").length === 7');
+    await ses.esperar(`document.querySelectorAll("#ias-lista .ias-item").length === ${Object.keys(IAS).length}`); // v0.107.0: todas as do catálogo
     const temChave = await ses.js(`Boolean(document.querySelector('[aria-label="Apagar a chave do Claude"]'))`);
     if (!temChave) {
       const falsa = ['sk', 'ant', 'api03', 'chaveficticiadeteste0123456789'].join('-');

@@ -302,9 +302,12 @@
    * quando o Google recusa (400) um pedido com som em Opus: devolve { audios, videos } com o som em WAV (que está na
    * lista do Google), e o pedido vai de novo, uma vez. v0.107.0: `nivel` ('simples', 'normal' ou 'dificil', de
    * resposta-nucleo.js): quanto a IA pensa antes de escrever; `aoUso(modelo, { entrada, cache, saida, pensou })`, a cada
-   * pedido que terminou.
+   * pedido que terminou. `esperas`: quanto espera antes de cada nova tentativa (o widget do Android espera pouco: quem
+   * perguntou está olhando para a tela inicial, sem ver o "tentando de novo"); com elas, uma espera longa pedida pelo
+   * Google vira o aviso na hora.
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '', aoUso = null, pesquisa = false, aoFontes = null }) {
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '', aoUso = null, pesquisa = false, aoFontes = null, esperas = null }) {
+    const pausas = esperas || W.ESPERAS_MS;
     // as marcas do fim (encerrar e, v0.99.0, as do modo até terminar) saem do que aparece, em qualquer modo, como no agente
     const marcas = AT ? AT.criarFiltro() : Seg.criarFiltroDeMarca();
     const filtro = filtrar ? Seg.criarFiltro() : null;
@@ -385,7 +388,7 @@
           const c = (e && e.classe) || { repetir: false, mensagem: String((e && e.message) || e) };
           // v0.105.0: o Google recusou o pedido COM a pesquisa (a chave grátis do Gemini 3 não tem a pesquisa): volta já,
           // sem trocar de modelo, e quem chamou pede de novo sem ela
-          if (pesquisa && e && e.message === 'http' && !texto) { soltar(); return { texto, modelo, erro: c.mensagem, pesquisaRecusada: true }; }
+          if (pesquisa && e && e.message === 'http' && !texto && !c.chaveRuim) { soltar(); return { texto, modelo, erro: c.mensagem, pesquisaRecusada: true }; }
           if (texto.length > antes) tentativas = 0; // andou: as tentativas recomeçam
           // v0.102.0: o Google recusou o pedido que levava som em Opus (a lista de formatos dele fala em "OGG Vorbis", não
           // em Opus): o mesmo pedido vai de novo, uma vez, com o som em WAV (que está na lista)
@@ -405,7 +408,7 @@
           // v0.84.0: o modo contínuo — a cota (do dia, do minuto, "limit: 0"), sem capacidade ou o modelo que sumiu: o
           // mesmo pedido segue em outro modelo da chave (o que já veio continua dali), e o que falhou fica de lado
           // (o "ocupado" passa antes pelas tentativas de sempre no mesmo modelo, como no terminal: costuma voltar logo)
-          if (ajustes.continuo && GE.trocaDeModelo(c.tipo) && trocas < 4 && (c.tipo !== 'ocupado' || tentativas >= W.ESPERAS_MS.length)) {
+          if (ajustes.continuo && GE.trocaDeModelo(c.tipo) && trocas < 4 && (c.tipo !== 'ocupado' || tentativas >= pausas.length)) {
             pausados[modelo] = GE.pausaDoModelo(c.tipo, { esperaMs: c.esperaMs });
             tentados.push(modelo);
             const outro = GE.modelosDeReserva(escolhida.todos, modelo, { pular: [...tentados, ...modelosPausados()] })[0];
@@ -440,10 +443,10 @@
             aoEstado(`O modelo escolhido não existe mais: usando o ${modelo}.`, { aviso: true });
             continue;
           }
-          if (c.repetir && tentativas < W.ESPERAS_MS.length) {
-            const ms = c.esperaMs || W.ESPERAS_MS[tentativas];
+          if (c.repetir && tentativas < pausas.length && !(esperas && c.esperaMs > 10000)) {
+            const ms = c.esperaMs || pausas[tentativas];
             tentativas++;
-            aoEstado(`${c.mensagem}: tentando de novo em ${Math.round(ms / 1000)} s (${tentativas}/${W.ESPERAS_MS.length})…`);
+            aoEstado(`${c.mensagem}: tentando de novo em ${Math.round(ms / 1000)} s (${tentativas}/${pausas.length})…`);
             await dormir(ms, sinal);
             if (sinal && sinal.aborted) { soltar(); return { texto, modelo, parado: true }; }
             continue;

@@ -1,7 +1,23 @@
-## 0.107.0 — a escrita, a resposta mais rápida e todos os modelos para escolher
+## 0.107.0 — o app com o widget que responde, a escrita, a resposta mais rápida e todos os modelos para escolher
 
 Junta o que ficou pronto na v0.105.0 (publicada em 22/12) com o que estava sendo feito em paralelo. Do que existia nos
 dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no ar saiu.
+
+**O app do Android (APK) e o widget que pergunta e responde** (`app/android`, guia no `LEIA-ME.md` de lá)
+
+- **O chat, as conversas e os modos dentro do app.** As conversas guardadas (procurar, fixar, renomear, apagar), os modos
+  Normal, Medicina e Cyber, o Ultra, o conselho, o estudo, a voz, a voz ao vivo, o xadrez, a música, o treino, a Bíblia, o
+  editor de vídeo e as outras páginas funcionam com a sua chave, sem o Termux. Antes o app só abria o site do Termux.
+- **O widget "Gemini Code" na tela inicial:** escreva ou fale, e a resposta aparece ali mesmo; a próxima pergunta continua a
+  conversa, o **+** começa outra e a **seta** abre a mesma conversa no app.
+  - Sem chave, ele mostra "Colar a chave", e a pergunta que ficou esperando é respondida sozinha quando você volta.
+  - Sem internet, com a chave recusada ou com a senha do app ligada, ele diz o que houve e o que fazer.
+  - Uma chave ou senha escrita na pergunta não vai para a IA nem fica na tela.
+- **O gemini-code do Termux continua valendo,** como opção (*Funções › App e widget*): aí o app mostra o site do Termux e o
+  widget responde com as ferramentas do aparelho.
+- Os ícones, os atalhos de segurar o ícone, o widget de botões e a Gemini Câmera continuam os mesmos.
+- **Testado num Android 13 emulado,** com um Gemini de mentira; num celular de verdade, ainda não. O login do Google (Meu
+  dia) não funciona por dentro do app, porque o Google bloqueia: a página explica onde funciona.
 
 **A escrita**
 

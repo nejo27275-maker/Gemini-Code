@@ -153,6 +153,18 @@ gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código
   v0.51.0: foto de iPhone (Display P3) com as cores certas, vídeo HDR no "melhorar", e o volume das redes medido de
   verdade (duas passadas).
 
+## O app do Android com o widget que responde — v0.107.0
+
+Um APK de verdade: as conversas, os modos (Normal, Medicina e Cyber) e as outras páginas dentro dele, sem precisar do Termux.
+
+- **O widget "Gemini Code":** pergunte na tela inicial, escrevendo ou falando, e a resposta aparece ali mesmo. A próxima
+  pergunta continua a conversa, e a seta abre a mesma conversa no app.
+- **Para usar:** instale o APK, cole a sua chave do Gemini (grátis em <https://aistudio.google.com/apikey>) e ponha o widget
+  (segure a tela inicial › Widgets, ou, no app, *Funções › App e widget*).
+- **Quem usa o gemini-code no Termux** pode escolher que o app e o widget respondam por ele, com as ferramentas do aparelho.
+- **Testado num Android 13 emulado;** num celular de verdade, ainda não. Como construir, instalar e o que cada permissão faz:
+  [app/android/LEIA-ME.md](app/android/LEIA-ME.md).
+
 ## A escrita, a resposta e todos os modelos — v0.107.0
 
 No site do celular, na versão web e no terminal:
@@ -855,8 +867,7 @@ gemini-code config set-pensamento economico  # gastar bem menos crédito nos pas
 - **App:**
   - o site agora é instalável ("Instalar app" no Chrome) e abre mesmo com o gemini-code desligado, dizendo como
     ligar;
-  - há também o atalho do Termux:Widget e o APK (código em `app/android`, construído pelo GitHub Actions; não foi
-    testado num celular aqui);
+  - há também o atalho do Termux:Widget e o APK (código em `app/android`; desde a v0.107.0, um app completo com o widget);
   - o iPhone tem o app da web do criador. Guia: `docs/APP.md`.
 - **Menos crédito, mesmo esforço:**
   - o pedido mantém o começo igual para o cache do Gemini (90% mais barato nos tokens repetidos);

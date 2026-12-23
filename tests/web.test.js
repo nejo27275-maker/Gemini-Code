@@ -1174,6 +1174,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     // v0.106.0: e as ferramentas que rodam no site (compras, desafios, a saúde no modo medicina, o modelo 3D com o pouco
     // do Node do node-web.js, logo depois do carregador); a página Arquivos com a reversa e os segredos
     'index.html': ias, 'chat.html': ias, 'voz.html': ias, 'arquivos.html': ['modulos-web.js', 'node-web.js', 'arquivos-web.js'],
+    // v0.107.0: o widget do app para Android responde com a IA escolhida no chat
+    'widget.html': ['modulos-web.js', 'ias-web.js'],
   });
   assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
