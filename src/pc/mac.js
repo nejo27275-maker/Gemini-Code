@@ -53,7 +53,7 @@ const rolar = (vertical, horizontal) => script(`ObjC.import('CoreGraphics');
 // O "keystroke" do AppleScript só escreve o que existe no teclado configurado: um "ã" num teclado americano saía "a". Aqui
 // vai o próprio caractere, em pedaços curtos.
 const digitar = (texto) => script(`ObjC.import('CoreGraphics'); ObjC.import('Foundation');
-  ObjC.bindFunction('CGEventKeyboardSetUnicodeString', ['void', ['id', 'unsigned long', 'void *']]);
+  ObjC.bindFunction('CGEventKeyboardSetUnicodeString', ['void', ['void *', 'unsigned long', 'void *']]);
   function tecla(codigo, letras) {
     for (const desce of [true, false]) {
       const e = $.CGEventCreateKeyboardEvent($(), codigo, desce);
@@ -122,7 +122,8 @@ const fechar = (id, soAJanela) => (soAJanela && partes(id)[1]
 
 // Botões, campos e links da janela, com o lugar de cada um, direto da acessibilidade do macOS (pelo System Events, a mesma
 // lista leva segundos). O valor de um campo de senha nem é pedido. Os menus do app, que no Mac ficam no alto da tela e não na
-// janela, vêm no fim (`barra`), com o que estiver aberto neles.
+// janela, vêm no fim (`barra`), com o que estiver aberto neles. O Chrome e os apps feitos com ele (VS Code, Discord...) só
+// montam a lista da página quando um programa pede (AXManualAccessibility), e ela demora um instante para chegar.
 const elementos = (janela, max) => script(`ObjC.import('ApplicationServices'); ObjC.import('AppKit');
 const fim = Date.now() + 14000; const itens = [];
 function ler(e, nome) {
@@ -136,7 +137,15 @@ function texto(e, nome, tam) { const v = valor(e, nome); return v === null || v 
 function medida(e, nome) { const v = ler(e, nome); const m = v === null ? null : /[xw]:(-?[0-9.]+) [yh]:(-?[0-9.]+)/.exec(ObjC.unwrap(v.description)); return m ? [Number(m[1]), Number(m[2])] : null; }
 function filhos(e, nome) { const v = ler(e, nome); const l = []; if (v !== null) for (let i = 0; i < v.count && i < 400; i++) l.push(v.objectAtIndex(i)); return l; }
 function sim(v) { return v === true || v === 1; }
+const DA_JANELA = { AXCloseButton: 'Fechar', AXMinimizeButton: 'Minimizar', AXZoomButton: 'Ampliar', AXFullScreenButton: 'Tela cheia' };
+function ehChromium(pid) {
+  const r = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+  if (r.isNil() || r.bundleURL.isNil()) return false;
+  const l = $.NSFileManager.defaultManager.contentsOfDirectoryAtPathError($(ObjC.unwrap(r.bundleURL.path) + '/Contents/Frameworks'), $());
+  return !l.isNil() && ObjC.deepUnwrap(l).some(function (n) { return /(Chrom|Electron|Edge|Brave|Opera|Vivaldi|Arc).*[.]framework$/.test(n); });
+}
 function nomeDe(e, papel) {
+  const sub = papel === 'AXButton' ? valor(e, 'AXSubrole') : null; if (sub && DA_JANELA[sub]) return DA_JANELA[sub];
   const n = (papel === 'AXStaticText' ? texto(e, 'AXValue', 160) : '') || texto(e, 'AXTitle', 160) || texto(e, 'AXDescription', 160); if (n) return n;
   if (/^AX(TextField|TextArea|ComboBox|PopUpButton|CheckBox|RadioButton|Slider)$/.test(papel)) { const r = ler(e, 'AXTitleUIElement'); const t = r === null ? '' : texto(r, 'AXValue', 160) || texto(r, 'AXTitle', 160); return t || texto(e, 'AXPlaceholderValue', 160); }
   if (!/^AX(Link|Button|Cell|Heading|MenuButton)$/.test(papel)) return '';
@@ -153,18 +162,25 @@ function guardar(e, papel, barra, area) {
   itens.push({ tipo: papel.replace(/^AX/, ''), nome: nomeDe(e, papel), valor: v, ligado: lig === null || lig === undefined || sim(lig), x: pos[0], y: pos[1], l: tam[0], a: tam[1], barra: barra });
 }
 function run(argv) {
-  const app = $.AXUIElementCreateApplication(${janela ? partes(janela.id)[0] : '$.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier'});
+  const pid = ${janela ? partes(janela.id)[0] : '$.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier'};
+  const app = $.AXUIElementCreateApplication(pid);
   $.AXUIElementSetMessagingTimeout(app, 3);
+  const daWeb = ehChromium(pid); if (daWeb) $.AXUIElementSetAttributeValue(app, $('AXManualAccessibility'), $.kCFBooleanTrue);
   const abertas = filhos(app, 'AXWindows'); const pedida = argv[0].slice(2);
   let w = ${janela ? `abertas.find(function (j) { return texto(j, 'AXTitle', 400) === pedida; }) || abertas[${Math.max(0, partes(janela.id)[1] - 1)}]` : "ler(app, 'AXFocusedWindow')"} || abertas[0];
   if (!w) return JSON.stringify({ semJanela: true });
   const onde = medida(w, 'AXPosition'); const tam = medida(w, 'AXSize');
   const area = onde && tam ? [onde[0], onde[1], onde[0] + tam[0], onde[1] + tam[1]] : null;
-  let fila = filhos(w, 'AXChildren');
+  for (let vez = 0; vez < (daWeb ? 6 : 1); vez++) {
+  let pagina = false; let fila = filhos(w, 'AXChildren'); itens.length = 0;
   for (let i = 0; i < fila.length && itens.length < ${inteiro(max)} && Date.now() < fim; i++) {
     const papel = texto(fila[i], 'AXRole', 60);
+    if (papel === 'AXWebArea' && filhos(fila[i], 'AXChildren').length) pagina = true;
     if (!/^AX(Group|SplitGroup|ScrollArea|List|Table|Outline|Toolbar|TabGroup|WebArea|Unknown|Splitter|ScrollBar|LayoutArea|Browser)$/.test(papel)) guardar(fila[i], papel, false, area);
     if (!/^AX(Button|StaticText|Image|TextField|CheckBox|RadioButton|MenuButton|PopUpButton|Slider|ScrollBar|Splitter|Link|Heading)$/.test(papel)) fila = fila.concat(filhos(fila[i], 'AXChildren'));
+  }
+  if (pagina || vez === 5) break;
+  if (daWeb) delay(0.3);
   }
   const barra = ler(app, 'AXMenuBar');
   if (barra !== null) filhos(barra, 'AXChildren').slice(1, 25).forEach(function (m) {

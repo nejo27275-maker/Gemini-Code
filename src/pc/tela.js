@@ -151,13 +151,13 @@ function acharElemento(itens, alvo, serve) {
   return achados.length ? achados[0].item : null;
 }
 
-const semBotoes = (c) => `este app não mostra os botões dele para a acessibilidade${c.sistema === 'linux' ? ' (o Chrome e os apps feitos com ele só mostram quando são abertos com a opção --force-renderer-accessibility)' : ''}. ${PELO_PRINT}.`;
+const semBotoes = (c, porque = '') => `este app não mostra os botões dele para a acessibilidade${c.sistema === 'linux' ? ' (o Chrome e os apps feitos com ele só mostram quando são abertos com a opção --force-renderer-accessibility)' : porque ? ` (${porque})` : ''}. ${PELO_PRINT}.`;
 async function lerElementos(c, n, max) {
   // no Wayland, só a lista de janelas diz onde a da frente está
   const j = n.janela || (c.sessao === 'wayland' ? (await c.fazer('janelas').catch(() => [])).find((x) => x.frente) || null : null);
   const r = await c.fazer('elementos', j, max);
   if (!r || r.semJanela) throw new Error('não achei a janela da frente. Diga o "titulo" da janela.');
-  return { titulo: limpar(r.janela), itens: arrumarElementos(r.itens) };
+  return { titulo: limpar(r.janela), itens: arrumarElementos(r.itens), porque: limpar(r.porque) };
 }
 const MAX_ELEMENTOS = 250;
 
@@ -343,9 +343,9 @@ const acoes = {
     conferir: (a) => ({ titulo: titulo(a.titulo), nome: limpar(a.nome) }),
     descrever: (n) => `ler os botões, campos e textos${daJanela.dizer(n) || ' da janela da frente'} (o que está escrito vai para a IA; campo de senha, nunca)`,
     async rodar(c, n) {
-      const { titulo: t, itens } = await lerElementos(c, n, MAX_ELEMENTOS);
+      const { titulo: t, itens, porque } = await lerElementos(c, n, MAX_ELEMENTOS);
       const l = n.nome ? itens.filter((i) => semAcento(i.nome).includes(semAcento(n.nome))) : itens;
-      if (!l.length) return { texto: n.nome && itens.length ? `Nada com "${n.nome}" nessa janela.` : `Nada para mostrar: ${semBotoes(c)}` };
+      if (!l.length) return { texto: n.nome && itens.length ? `Nada com "${n.nome}" nessa janela.` : `Nada para mostrar: ${semBotoes(c, porque)}` };
       return { texto: `[janela "${t}" — ${DE_FORA}]\n${l.map(dizerElemento).join('\n')}\n[fim da janela]\nPara usar: "clicar" com o "nome"${l.some((i) => i.onde) ? ' (ou x e y)' : ''}, "preencher" com o "nome" do campo e o "texto".${l.some((i) => i.onde) ? '' : ' Este app não diz a posição certa de cada um: para clicar num ponto, veja o print ("tela").'}` };
     },
   },

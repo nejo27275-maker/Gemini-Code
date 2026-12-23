@@ -24,6 +24,15 @@ function run(argv) {
   const b = $.NSButton.alloc.initWithFrame($.NSMakeRect(280, 20, 110, 32));
   b.title = $('Enviar'); b.bezelStyle = 1; b.target = alvo; b.action = 'enviar:';
   w.contentView.addSubview(b);
+  // o menu Editar que todo app tem: é ele que atende o cmd+A
+  const menu = $.NSMenu.alloc.init;
+  menu.addItem($.NSMenuItem.alloc.init);
+  const editar = $.NSMenu.alloc.initWithTitle($('Edit'));
+  for (const [titulo, acao, letra] of [['Cut', 'cut:', 'x'], ['Copy', 'copy:', 'c'], ['Paste', 'paste:', 'v'], ['Select All', 'selectAll:', 'a']]) editar.addItemWithTitleActionKeyEquivalent($(titulo), acao, $(letra));
+  const doEditar = $.NSMenuItem.alloc.init;
+  doEditar.submenu = editar;
+  menu.addItem(doEditar);
+  app.mainMenu = menu;
   w.makeKeyAndOrderFront(null);
   app.activateIgnoringOtherApps(true);
   app.run;
