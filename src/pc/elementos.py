@@ -1,7 +1,8 @@
 # src/pc/elementos.py (v0.107.0) — os botões, campos e links de uma janela do Linux, pela acessibilidade (AT-SPI).
 # Quem chama: src/pc/linux.js, com "python3 -I" (nada da pasta atual é carregado).
 #   elementos.py listar PID TITULO MAX MODO X Y   a janela desse processo com esse título (PID 0: a da frente)
-#       MODO: tela (o X11 sabe a posição de cada um), janela (só dentro da janela, que está em X,Y) ou sem
+#       MODO: tela (o X11 sabe a posição de cada um), janela (só dentro da janela, que está em X,Y) ou sem. Num app em GTK 4
+#       é sempre sem: ele soma as posições sem contar as bordas e os espaços de dentro, e o clique cairia noutro lugar
 #   elementos.py apertar PID CAMINHO NOME         aperta (ou põe o cursor em) um da lista, se ele ainda for o mesmo
 #   elementos.py preencher PID CAMINHO NOME       escreve num campo o texto que vem pela entrada
 # O que está escrito num campo de senha nunca sai daqui: o GTK 4 devolve a senha em texto puro no get_text, e por isso só se
@@ -106,10 +107,16 @@ def lugar(o, modo, x0, y0):
         return None
     if modo == 'tela':
         r = seguro(lambda: Atspi.Component.get_extents(o, Atspi.CoordType.SCREEN))
-        # o GTK 4 só sabe a posição dentro da janela: na tela, diz 0,0 para todos
+        # quem só sabe a posição dentro da janela diz 0,0 para todos na tela
         if r is not None and (r.x or r.y or not (dentro.x or dentro.y)):
             return r.x, r.y, r.width, r.height
     return x0 + dentro.x, y0 + dentro.y, dentro.width, dentro.height
+
+
+def erra_o_lugar(janela):
+    app = seguro(janela.get_application)
+    versao = (seguro(lambda: app.get_toolkit_version(), '') or '').split('.')[0]
+    return (seguro(lambda: app.get_toolkit_name(), '') or '').lower() == 'gtk' and versao.isdigit() and int(versao) >= 4
 
 
 def listar(pid, titulo, maximo, modo, x0, y0):
@@ -117,6 +124,8 @@ def listar(pid, titulo, maximo, modo, x0, y0):
     if j is None:
         return {'janela': '', 'itens': [], 'semJanela': True}
     dono, i0, raiz = j
+    if erra_o_lugar(raiz):
+        modo = 'sem'
     itens = []
     fila = [(raiz, str(i0), '')]
     while fila and len(itens) < maximo and time.monotonic() < FIM:

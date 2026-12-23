@@ -73,11 +73,14 @@ const digitar = (texto) => script(`ObjC.import('CoreGraphics'); ObjC.import('Fou
 // Janelas (System Events)
 // ---------------------------------------------------------------------------
 
-const listarJanelas = () => script(`function run() {
+const listarJanelas = () => script(`ObjC.import('AppKit');
+function run() {
   const l = []; const se = Application('System Events');
+  // o "frontmost" do System Events às vezes chega atrasado; o NSWorkspace, nunca
+  const app1 = $.NSWorkspace.sharedWorkspace.frontmostApplication; const daFrente = app1.isNil() ? 0 : app1.processIdentifier;
   for (const p of se.processes.whose({ backgroundOnly: false })()) {
     try {
-      const app = p.displayedName(); const pid = p.unixId(); const frente = p.frontmost(); const w = p.windows;
+      const app = p.displayedName(); const pid = p.unixId(); const frente = daFrente ? pid === daFrente : p.frontmost(); const w = p.windows;
       let nomes = []; try { nomes = w.name(); } catch (e) {}
       if (!nomes.length) { l.push({ id: pid + ':0', titulo: '', app: app, pid: pid, frente: frente, min: false }); continue; }
       const pos = w.position(); const tam = w.size();

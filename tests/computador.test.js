@@ -167,6 +167,19 @@ test('quando o sistema aperta e escreve pela acessibilidade, o mouse e o teclado
   assert.deepEqual(f.feitos.map((x) => x.slice(0, 3)), [['clicar', 50, 10], ['clicar', 50, 10], ['clicar', 50, 50]], 'o que ele não aceitou também vai pelo mouse');
 });
 
+test('um app que não diz a posição certa dos botões (GTK 4): a lista sai sem ela, e cada recusa diz por onde ir', async () => {
+  const dois = [{ tipo: 'Button', nome: 'Remover', pid: 100, caminho: '0.1' }, { tipo: 'Button', nome: 'Remover', pid: 100, caminho: '0.2' }, { tipo: 'Edit', nome: 'Busca', valor: '', pid: 100, caminho: '0.3' }, { tipo: 'Button', nome: 'Salvar', pid: 100, caminho: '0.4' }];
+  const f = falso({ itens: dois, lado: { apertar: async () => false } });
+  const { usar } = comoIA(f);
+  const l = await usar('elementos');
+  assert.doesNotMatch(l, / @ |ou x e y\)/);
+  assert.match(l, /botão "Salvar"\n\[fim da janela\]\n.*Este app não diz a posição certa de cada um: para clicar num ponto, veja o print/);
+  assert.match(await usar('clicar', { nome: 'Remover' }), /^Erro: há 2 com "Remover": .*Tire um print/);
+  assert.match(await usar('clicar', { nome: 'Busca' }), /^Erro: não consegui clicar em "Busca", .*Escreva nele com "preencher"/);
+  assert.match(await usar('clicar', { nome: 'Salvar' }), /^Erro: não consegui clicar em "Salvar", .*Tire um print/);
+  assert.equal(f.feitos.length, 0);
+});
+
 test('preencher: acha o campo sem nome pelo rótulo ao lado ou em cima, e nunca escreve num de senha', async () => {
   const f = falso({ itens: FORMULARIO });
   const fez = async (nome, texto = 'x') => { f.feitos.length = 0; return (await pc.executar('preencher', { nome, texto }, { c: f.c })).texto; };
@@ -204,6 +217,14 @@ test('a IA nunca digita nem clica na janela do gemini-code: seria responder "sim
   // fechar também é mexer
   assert.match(await comoIA(comFrente(1)).usar('fechar', { titulo: 'casa: node' }), NOSSA);
   assert.match(await comoIA(comFrente(1, [site])).usar('digitar', { texto: 's', titulo: 'Gemini Code' }), NOSSA);
+});
+
+test('no instante em que nenhuma janela aparece na frente, ele olha de novo antes de digitar', async () => {
+  let vezes = 0;
+  const f = falso({ lado: { janelas: async () => [NAVEGADOR, TERMINAL].map((j) => ({ x: 0, y: 0, l: 800, a: 600, min: false, ...j, frente: vezes > 0 && j === TERMINAL })).slice(0, ++vezes + 1) } });
+  const { usar, perguntas } = comoIA(f);
+  assert.match(await usar('digitar', { texto: 's\n' }), /^Erro: essa janela é a do próprio gemini-code/);
+  assert.deepEqual([vezes, perguntas.length, f.feitos.length], [2, 0, 0]);
 });
 
 test('um clique por posição não cai na nossa janela, mesmo com outra na frente', async () => {
@@ -419,8 +440,9 @@ test('lixeira: o arquivo ou a pasta que a pessoa vê na pergunta; nunca a casa d
   fs.symlinkSync(HOME, atalho, 'junction');
   // recusados antes da pergunta: a lixeira nem é chamada
   for (const p of [HOME, PROJ, '.', path.join(HOME, '.gemini-code'), atalho]) assert.match(await usar('lixeira', { arquivo: p }), /isso não vai para a lixeira por aqui|protegid/, p);
-  const doSistema = process.platform === 'win32' ? process.env.SystemRoot : '/usr/bin';
-  assert.match(await comoIA(f).usar('lixeira', { arquivo: doSistema }), /é do próprio sistema: sem isso o computador pode parar de abrir/);
+  const g = falso({ sistema: process.platform === 'win32' ? 'windows' : 'linux' });
+  assert.match(await comoIA(g).usar('lixeira', { arquivo: process.platform === 'win32' ? process.env.SystemRoot : '/usr/bin' }), /é do próprio sistema: sem isso o computador pode parar de abrir/);
+  assert.equal(g.feitos.length, 0);
   assert.deepEqual([perguntas.length, f.feitos.length], [1, 1]);
   fs.writeFileSync(path.join(PROJ, 'fica.txt'), 'x');
   assert.match(await comoIA(falso({ lado: { lixeira: async () => {} } })).usar('lixeira', { arquivo: 'fica.txt' }), /o arquivo continua no lugar/);

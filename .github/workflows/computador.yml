@@ -117,6 +117,16 @@ jobs:
           GEMINI_CODE_EXIGIR_PC: '1'
           GEMINI_CODE_GUARDAR_PRINT: ${{ runner.temp }}/tela.png
         run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/computadorDeVerdade.test.js
+      - name: Laboratório (temporário)
+        if: always()
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          case "$RUNNER_OS" in
+            macOS) node tests/laboratorio/mac.js ;;
+            Windows) node tests/laboratorio/windows.js ;;
+            Linux) [ "${{ matrix.nome }}" != "Linux Wayland" ] || ${{ matrix.por }} tests/laboratorio/linux.sh ;;
+          esac
       - name: O print, no registro
         if: always()
         shell: bash

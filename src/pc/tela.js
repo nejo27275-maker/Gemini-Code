@@ -137,6 +137,7 @@ function campoDoRotulo(itens, alvo) {
   return melhor && melhor.f;
 }
 
+const PELO_PRINT = 'Tire um print ("tela") e use a posição (x e y)';
 /** O elemento com esse nome. `serve`: quais tipos valem. */
 function acharElemento(itens, alvo, serve) {
   const nomes = (i) => [i.nome.replace(/[\s:*…]+$/, '')];
@@ -146,11 +147,11 @@ function acharElemento(itens, alvo, serve) {
     const ligados = achados.filter((x) => x.item.ligado);
     if (ligados.length) achados = ligados;
   }
-  if (achados.length > 1) throw new Error(`há ${achados.length} com "${alvo}": ${achados.slice(0, 8).map((x) => dizerElemento(x.item)).join('; ')}. Use a posição (x e y).`);
+  if (achados.length > 1) throw new Error(`há ${achados.length} com "${alvo}": ${achados.slice(0, 8).map((x) => dizerElemento(x.item)).join('; ')}. ${achados[0].item.onde ? 'Use a posição (x e y)' : PELO_PRINT}.`);
   return achados.length ? achados[0].item : null;
 }
 
-const NENHUM = 'este app não mostra os botões dele para a acessibilidade. Tire um print ("tela") e use a posição';
+const NENHUM = `este app não mostra os botões dele para a acessibilidade. ${PELO_PRINT}`;
 async function lerElementos(c, n, max) {
   // no Wayland, só a lista de janelas diz onde a da frente está
   const j = n.janela || (c.sessao === 'wayland' ? (await c.fazer('janelas').catch(() => [])).find((x) => x.frente) || null : null);
@@ -164,7 +165,7 @@ const MAX_ELEMENTOS = 250;
 async function apontar(c, i, o) {
   if (!i.ligado) throw new Error(`"${i.nome}" está desligado (cinza) agora.`);
   if (o.botao === 1 && !o.duplo && !PARADOS.has(i.tipo) && c.sabe('apertar') && await c.fazer('apertar', { ...i, nome: i.escrito })) return;
-  if (!i.onde) throw new Error(`não consegui clicar em "${i.nome}": este sistema não diz onde ele fica.`);
+  if (!i.onde) throw new Error(`não consegui clicar em "${i.nome}", e este app não diz onde ele fica. ${i.tipo === 'campo' ? 'Escreva nele com "preencher", ou chegue até ele com a "tecla" tab' : PELO_PRINT}.`);
   await c.fazer('clicar', i.onde.x, i.onde.y, o);
 }
 
@@ -345,7 +346,7 @@ const acoes = {
       const { titulo: t, itens } = await lerElementos(c, n, MAX_ELEMENTOS);
       const l = n.nome ? itens.filter((i) => semAcento(i.nome).includes(semAcento(n.nome))) : itens;
       if (!l.length) return { texto: n.nome && itens.length ? `Nada com "${n.nome}" nessa janela.` : `Nada para mostrar: ${NENHUM}.` };
-      return { texto: `[janela "${t}" — ${DE_FORA}]\n${l.map(dizerElemento).join('\n')}\n[fim da janela]\nPara usar: "clicar" com o "nome" (ou x e y), "preencher" com o "nome" do campo e o "texto".` };
+      return { texto: `[janela "${t}" — ${DE_FORA}]\n${l.map(dizerElemento).join('\n')}\n[fim da janela]\nPara usar: "clicar" com o "nome"${l.some((i) => i.onde) ? ' (ou x e y)' : ''}, "preencher" com o "nome" do campo e o "texto".${l.some((i) => i.onde) ? '' : ' Este app não diz a posição certa de cada um: para clicar num ponto, veja o print ("tela").'}` };
     },
   },
 

@@ -404,7 +404,7 @@ const ESTADOS = [
 ];
 const COMBINACOES = [[A.TELAS.celular, 'light'], [A.TELAS.celular, 'dark'], [A.TELAS.computador, 'light'], [A.TELAS.computador, 'dark']];
 
-test('estados das páginas num navegador de verdade: diálogos, resultados, seleção, lance, notas, nós e treino, no celular e no computador, claro e escuro', { skip: pular, timeout: 420000 }, async (t) => {
+for (const [tela, tema] of COMBINACOES) test(`estados das páginas num navegador de verdade (${tela.nome}, ${tema === 'light' ? 'claro' : 'escuro'}): diálogos, resultados, seleção, lance, notas, nós e treino`, { skip: pular, timeout: 420000 }, async (t) => {
   const s = await subirSite(t);
   // uma conversa guardada, para o menu da conversa
   {
@@ -421,26 +421,24 @@ test('estados das páginas num navegador de verdade: diálogos, resultados, sele
     }
   }
   const origem = `http://127.0.0.1:${s.servidor.address().port}`;
-  for (const [tela, tema] of COMBINACOES) {
-    const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
-    await nav.iniciar();
-    try {
-      const ses = A.criarSessao(nav);
-      ses.mouse = (type, x, y, buttons) => nav.enviar('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1, pointerType: 'mouse' });
-      await ses.emular(tela, tema);
-      for (const [pagina, nome, fazer] of ESTADOS) {
-        // cada estado começa limpo: o treino, a música e o design guardam o que a pessoa fez (a chave da sessão volta
-        // pelo fragmento do endereço)
-        await ses.abrir('about:blank', { espera: 0 });
-        await nav.enviar('Storage.clearDataForOrigin', { origin: origem, storageTypes: 'all' });
-        await ses.abrir(s.endereco(pagina));
-        await fazer(ses, tela);
-        await A.dormir(300);
-        const achados = await ses.problemas();
-        assert.deepEqual(achados, [], `${tela.nome}/${tema} ${pagina} (${nome}):\n  - ${achados.join('\n  - ')}`);
-      }
-    } finally {
-      await nav.fechar();
+  const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
+  await nav.iniciar();
+  try {
+    const ses = A.criarSessao(nav);
+    ses.mouse = (type, x, y, buttons) => nav.enviar('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1, pointerType: 'mouse' });
+    await ses.emular(tela, tema);
+    for (const [pagina, nome, fazer] of ESTADOS) {
+      // cada estado começa limpo: o treino, a música e o design guardam o que a pessoa fez (a chave da sessão volta
+      // pelo fragmento do endereço)
+      await ses.abrir('about:blank', { espera: 0 });
+      await nav.enviar('Storage.clearDataForOrigin', { origin: origem, storageTypes: 'all' });
+      await ses.abrir(s.endereco(pagina));
+      await fazer(ses, tela);
+      await A.dormir(300);
+      const achados = await ses.problemas();
+      assert.deepEqual(achados, [], `${tela.nome}/${tema} ${pagina} (${nome}):\n  - ${achados.join('\n  - ')}`);
     }
+  } finally {
+    await nav.fechar();
   }
 });

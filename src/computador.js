@@ -70,7 +70,13 @@ async function ehNossa(c, j, lista) {
  * da tela ainda diz qual está na frente: vem uma só, sem id (não dá para trazer outra).
  */
 async function olhar(c) {
-  try { return await c.fazer('janelas'); } catch { /* este sistema não mostra */ }
+  try {
+    const l = await c.fazer('janelas');
+    // nenhuma na frente: pode ser só o instante da troca de uma para a outra
+    if (naFrente(l) || !l.length) return l;
+    await espera(300);
+    return await c.fazer('janelas');
+  } catch { /* este sistema não mostra */ }
   if (c.sessao !== 'wayland') return null;
   try { const r = await c.fazer('elementos', null, 1); return r && r.pid ? [{ id: null, titulo: r.janela, app: '', pid: r.pid, frente: true }] : null; } catch { return null; }
 }

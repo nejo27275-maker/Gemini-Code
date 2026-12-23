@@ -556,8 +556,9 @@ function gravador(c, saida, segundos) {
   }
   if (/gnome|unity|kde/.test(ambienteDe(c))) throw new Error('neste ambiente (Wayland), só o gravador do próprio sistema grava a tela: ctrl+alt+shift+R no GNOME, o Spectacle no KDE.');
   if (!c.tem('wf-recorder')) c.falta('gravar a tela no Wayland', 'wf-recorder');
-  // o wf-recorder grava até receber um Ctrl+C; sem o -D, ele só anda (e só para) quando algo muda na tela
-  return { arquivo: 'timeout', args: ['--preserve-status', '-s', 'INT', '-k', '10', String(segundos), 'wf-recorder', '-D', '-y', '-x', 'yuv420p', '-f', saida] };
+  // o wf-recorder grava até receber um Ctrl+C; sem o -D, ele só anda (e só para) quando algo muda na tela, e sem o -r diz ao
+  // codificador que são 90000 quadros por segundo
+  return { arquivo: 'timeout', args: ['--preserve-status', '-s', 'INT', '-k', '10', String(segundos), 'wf-recorder', '-D', '-r', '30', '-y', '-x', 'yuv420p', '-f', saida] };
 }
 
 /** Quanto cada programa usa de processador e memória, lendo o /proc duas vezes. */

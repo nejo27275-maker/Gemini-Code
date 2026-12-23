@@ -154,7 +154,11 @@ const jxa = (script, argv = []) => ({ arquivo: 'osascript', args: ['-l', 'JavaSc
 // Rodar
 // ---------------------------------------------------------------------------
 
-const limpo = (t, max = 300) => require('../ui/textoSeguro').semControlesInvisiveis(String(t || '')).replace(/\s+/g, ' ').trim().slice(0, max);
+/** O erro de um programa, numa linha. Num texto comprido, o motivo está no começo ("opção inválida") ou no fim. */
+function limpo(t, max = 300) {
+  const s = require('../ui/textoSeguro').semControlesInvisiveis(String(t || '')).replace(/\s+/g, ' ').trim();
+  return s.length <= max ? s : `${s.slice(0, 110)} … ${s.slice(113 - max)}`;
+}
 
 /**
  * Roda um passo. Nunca rejeita: { ok, saida, erro, motivo?: 'nao-achei' | 'prazo' | 'falhou', codigo }.

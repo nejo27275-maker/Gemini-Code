@@ -139,15 +139,17 @@ for (const gtk4 of SISTEMA === 'linux' ? [false, true] : [false]) test(`uma jane
     t.diagnostic(e.replace(/\n/g, ' | ').slice(0, 900));
     acharNaLista(e, 'campo', 'Nome');
     acharNaLista(e, 'botão', 'Enviar');
-    assert.match(acharNaLista(e, 'campo', 'Senha').linha, /\(senha\)|^campo "Senha" @/);
+    assert.match(acharNaLista(e, 'campo', 'Senha').linha, /\(senha\)|^campo "Senha"(?: @|$)/);
     await certo('preencher', { ...T, nome: 'Nome', texto: 'Zé da Silva' });
     e = await certo('elementos', T);
     assert.equal(acharNaLista(e, 'campo', 'Nome').valor, 'Zé da Silva');
     assert.match(await usar('preencher', { ...T, nome: 'Senha', texto: 'qualquer' }), /^Erro: .*quem digita senha é a pessoa/);
     // a senha digitada por alguém não chega à lista
     const senha = acharNaLista(e, 'campo', 'Senha');
-    if (senha.x) {
-      await certo('clicar', { ...T, x: senha.x, y: senha.y });
+    if (senha.x || gtk4) {
+      // o GTK 4 não diz a posição nem aceita pôr o cursor num campo: como uma pessoa sem mouse, pela tecla tab
+      if (senha.x) await certo('clicar', { ...T, x: senha.x, y: senha.y });
+      else { assert.match(await usar('clicar', { ...T, nome: 'Senha' }), /^Erro: .*chegue até ele com a "tecla" tab/); await certo('tecla', { ...T, tecla: 'tab' }); }
       await certo('digitar', { ...T, texto: 'minhasenha123' });
       e = await certo('elementos', T);
       assert.doesNotMatch(e, /minhasenha123/);

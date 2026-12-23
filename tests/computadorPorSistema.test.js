@@ -548,9 +548,9 @@ test('abrir no app padrão: por argumento em cada sistema; o explorer diz que de
   assert.equal(await A.copiar('x', { plataforma: 'linux', env: {} }), false);
 });
 
-test('o nosso terminal é achado pela árvore de processos', async () => {
-  const { c } = sistemaFalso('linux', X11);
-  delete c.antepassados;
+test('o nosso terminal é achado pela árvore de processos', async (t) => {
+  t.after(() => require('../src/pc/powershell').fechar());
+  const c = pc.preparado();
   const terminal = { pid: process.ppid, app: 'qualquer', titulo: 'casa' };
   const outro = { pid: 999999, app: 'xterm', titulo: 'outro' };
   assert.equal(await pc.ehNossa(c, terminal, [terminal, outro]), true);
