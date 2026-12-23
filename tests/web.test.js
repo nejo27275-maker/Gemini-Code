@@ -1164,7 +1164,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   const servicos = ['modulos-web.js', 'servicos-web.js'];
-  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'model3d-web.js'];
+  // v0.107.0: o modelo 3D sem tag (vem quando a IA chama o model3d)
+  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js'];
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
     'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
     'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
@@ -1196,7 +1197,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(scripts.includes('servicos-web.js'), ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html'].includes(nome), `${nome}: o Meu dia e as automações do celular só nas páginas delas`);
     assert.equal(scripts.includes('ias-web.js'), ['index.html', 'chat.html', 'voz.html', 'chaves.html'].includes(nome), `${nome}: as outras IAs só no chat, no modo voz e nas chaves`);
     assert.equal(scripts.includes('ferramentas-web.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: as ferramentas do site só no chat e no modo voz`);
-    assert.equal(scripts.includes('model3d-web.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: o modelo 3D só no chat e no modo voz`);
+    assert.ok(!scripts.includes('model3d-web.js'), `${nome}: o modelo 3D não vai numa tag (v0.107.0: vem quando a IA chama)`);
     assert.equal(scripts.includes('arquivos-web.js'), nome === 'arquivos.html', `${nome}: a reversa e os segredos só na página Arquivos`);
     assert.equal(scripts.includes('node-web.js'), ['index.html', 'chat.html', 'voz.html', 'arquivos.html'].includes(nome), `${nome}: o pouco do Node só onde o 3D ou a reversa rodam`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);

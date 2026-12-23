@@ -15,6 +15,11 @@
   pergunta com "hoje", "preço" ou "notícia" gastava um pedido recusado (e mais um da cota) antes da resposta, com o
   mesmo aviso toda vez. Agora a recusa fica lembrada por um dia, cifrada no cofre do navegador; "pesquise" (ou "no
   google", "na internet") com todas as letras tenta mesmo assim, e guardar uma chave nova esquece a recusa.
+- **O chat abre mais leve:** o modelo 3D (`model3d-web.js`, ~100 KB) saiu das tags do chat, do início e do modo voz:
+  a página só baixa quando a IA chama o model3d (uma tag do próprio site, uma vez só, mesmo com duas chamadas juntas; se
+  não baixar, a IA recebe o erro e a próxima chamada tenta de novo). O service worker continua guardando o arquivo, então
+  ele abre sem internet. A declaração do model3d vem pronta no `ferramentas-web.js` (`tools/model3dDeclaracao.js`, a
+  mesma do celular). O chat carrega 1.258 KB em vez de 1.348 KB (400 KB compactados em vez de 430 KB).
 
 ## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho
 

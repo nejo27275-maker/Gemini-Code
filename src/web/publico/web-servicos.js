@@ -1234,16 +1234,35 @@
   const NOTA_3D_WEB = ' Na versão web: o modelo é montado no navegador da pessoa; ela vê a prévia na conversa e baixa o arquivo pelo botão (não há "saida", nem a revisão automática da prévia: peça para ela olhar).';
   function declaracaoDo3d() {
     let d;
-    try { d = mod('tools/model3dTools.js').declarations.find((x) => x.name === 'model3d'); } catch { return null; }
+    // v0.107.0: a declaração pronta do ferramentas-web.js (o model3d-web.js só vem quando a IA chama)
+    try { d = mod('tools/model3dDeclaracao.js'); } catch { d = null; }
+    if (!d) try { d = mod('tools/model3dTools.js').declarations.find((x) => x.name === 'model3d'); } catch { return null; }
     if (!d) return null;
     const props = { ...d.parameters.properties };
     for (const k of ['saida', 'previa', 'conferir']) delete props[k];
     return { name: d.name, description: `${d.description}${NOTA_3D_WEB}`, parameters: { ...d.parameters, properties: props } };
   }
   /** O modelo 3D: { texto } (o resultado para a IA) e, quando deu certo, { arquivos: [{ nome, tipo, bytes, previa? }] }. */
+  // v0.107.0: o modelo 3D vem na primeira vez que a IA chama (do mesmo site; o service worker já guardou o arquivo)
+  let carregando3d = null;
+  function carregar3d() {
+    try { return Promise.resolve(mod('model3d.js')); } catch { /* ainda não veio */ }
+    if (typeof document === 'undefined' || !document.head) return Promise.reject(new Error('sem página'));
+    if (!carregando3d) {
+      carregando3d = new Promise((ok, falha) => {
+        const s = document.createElement('script');
+        s.src = '/model3d-web.js';
+        s.async = true;
+        s.onload = () => ok();
+        s.onerror = () => falha(new Error('não baixou'));
+        document.head.append(s);
+      }).then(() => mod('model3d.js')).catch((e) => { carregando3d = null; throw e; });
+    }
+    return carregando3d;
+  }
   async function rodarModelo3d(a) {
     let M3;
-    try { M3 = mod('model3d.js'); } catch { return { texto: 'Erro: o modelo 3D não carregou nesta página (recarregue).' }; }
+    try { M3 = await carregar3d(); } catch { return { texto: 'Erro: o modelo 3D não carregou nesta página (confira a internet e tente de novo).' }; }
     if (a.acao !== 'gerar') return { texto: 'Erro: model3d aceita a ação gerar.' };
     const pedido = M3.comoTexto(a.prompt).trim();
     if (!pedido) return { texto: 'Erro: descreva o modelo 3D no campo prompt.' };

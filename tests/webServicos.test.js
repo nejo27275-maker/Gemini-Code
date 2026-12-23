@@ -26,7 +26,7 @@ const CLIENTE = '123456789012-abcdefgh12345678.apps.googleusercontent.com';
 // um PNG de 1x1 (o lugar da prévia do modelo 3D nos testes deste arquivo)
 const PNG_PEQUENO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
 
-function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }) } = {}) {
+function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }), sem3d = false } = {}) {
   const notificacoes = [];
   const historia = [];
   class Notificacao { constructor(t, o) { notificacoes.push({ titulo: t, corpo: o && o.body }); } }
@@ -67,7 +67,20 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   janela.GeminiNode = ctx.GeminiNode;
   vm.runInContext(arquivos['ias-web.js'], ctx);
   vm.runInContext(arquivos['ferramentas-web.js'], ctx);
-  vm.runInContext(arquivos['model3d-web.js'], ctx);
+  // v0.107.0: na página o modelo 3D vem só quando a IA chama (uma tag nova); com sem3d, a "página" registra cada tag
+  // pedida e roda o arquivo quando ela entra no head
+  const tags = [];
+  if (sem3d) {
+    ctx.document = {
+      createElement: (nome) => ({ nome }),
+      // sem3d: um número N faz as N primeiras tags falharem (sem internet)
+      head: { append: (el) => {
+        tags.push({ nome: el.nome, src: el.src, async: el.async });
+        const falha = typeof sem3d === 'number' && tags.length <= sem3d;
+        setTimeout(() => { if (falha) return el.onerror(); if (el.src === '/model3d-web.js') vm.runInContext(arquivos['model3d-web.js'], ctx); el.onload(); }, 0);
+      } },
+    };
+  } else vm.runInContext(arquivos['model3d-web.js'], ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'modos-nucleo.js'), 'utf8'), ctx);
   janela.GeminiModos = ctx.GeminiModos;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'editor-nucleo.js'), 'utf8'), ctx);
@@ -75,7 +88,7 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   vm.runInContext(ler('web-servicos.js'), ctx);
   const S = janela.GeminiWebServicos;
   const pedir = async (rota, corpo = {}) => { const r = await S.pedir(rota, corpo); return r ? { status: r.status, corpo: await r.clone().json().catch(() => null), r } : null; };
-  return { S, pedir, dados, notificacoes, historia, local, B };
+  return { S, pedir, dados, notificacoes, historia, local, B, tags, arquivos };
 }
 
 test('os escopos do Google na web são os mesmos do aparelho (só leitura)', () => {
@@ -623,4 +636,39 @@ test('o modelo 3D (a declaração grande) só vai junto quando a conversa fala d
   assert.deepEqual(nomes({ texto: 'e o seguinte?', historico: comContexto }), SEMPRE);
   // a saúde, no modo medicina, vai sempre
   assert.deepEqual(nomes({ modo: 'medicina', texto: 'estou com dor de cabeça', historico: [] }), ['saude_registrar', 'saude_consultar', ...SEMPRE]);
+});
+
+test('o modelo 3D vem só quando a IA chama (v0.107.0): a declaração já está no ferramentas-web.js, igual à de sempre', async () => {
+  const com = ambiente({ caminho: '/chat' });
+  const { S, tags, arquivos } = ambiente({ caminho: '/chat', sem3d: true });
+  // a mesma declaração, sem o arquivo do 3D na página
+  const decl = (x) => JSON.stringify(x.S.ferramentasDoSite({}).find((d) => d.name === 'model3d'));
+  assert.ok(decl({ S }), 'o model3d aparece sem o model3d-web.js');
+  assert.equal(decl({ S }), decl(com));
+  assert.equal(tags.length, 0, 'nada baixado antes de a IA chamar');
+  // a primeira chamada baixa o arquivo (uma tag só, do próprio site) e monta igual ao celular
+  const objetos = [{ forma: 'cube', escala: [1, 1, 1] }];
+  const [r1, r2] = await Promise.all([
+    S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {}),
+    S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {}),
+  ]);
+  assert.deepEqual(tags, [{ nome: 'script', src: '/model3d-web.js', async: true }], 'uma tag só, mesmo com duas chamadas juntas');
+  const esperado = require('../src/model3d').montar({ prompt: 'um cubo', objects: objetos, format: 'stl', output: '/modelo-3d.stl' }).arquivos[0].bytes;
+  for (const r of [r1, r2]) assert.equal(Buffer.from(r.arquivos.find((a) => !a.previa).bytes).toString('hex'), Buffer.from(esperado).toString('hex'));
+  await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {});
+  assert.equal(tags.length, 1, 'depois de carregado, não baixa de novo');
+  // o arquivo vai para o site e para o service worker, sem tag em página nenhuma
+  assert.ok(typeof arquivos['model3d-web.js'] === 'string' && arquivos['model3d-web.js'].length > 50000);
+  assert.ok(arquivos['sw.js'].includes('"/model3d-web.js"'), 'o service worker guarda o 3D para abrir sem internet');
+});
+
+test('o modelo 3D que não baixou vira um erro para a IA, e a próxima chamada tenta de novo (v0.107.0)', async () => {
+  const { S, tags } = ambiente({ caminho: '/chat', sem3d: 1 });
+  const objetos = [{ forma: 'cube', escala: [1, 1, 1] }];
+  const r1 = await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {});
+  assert.match(r1.texto, /^Erro: o modelo 3D não carregou nesta página/);
+  assert.ok(!r1.arquivos);
+  const r2 = await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {});
+  assert.ok(r2.arquivos && r2.arquivos.length, 'na segunda vez baixou e montou');
+  assert.equal(tags.length, 2);
 });
