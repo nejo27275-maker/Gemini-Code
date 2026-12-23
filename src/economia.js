@@ -30,11 +30,15 @@ const semPensamento = new Set();
 const { conversaSimples: pedidoSimples, MAX_SIMPLES } = require('./site/publico/melhorar-nucleo');
 const nivelDoPedido = (pedido) => (typeof pedido === 'string' && pedido.trim() ? R.avaliar(pedido).nivel : '');
 
-/** 'nivel' (Gemini 3 em diante: thinkingLevel), 'orcamento' (2.5: thinkingBudget) ou null (não mexe). */
+/**
+ * 'nivel' (Gemini 3 em diante: thinkingLevel), 'orcamento' (2.5: thinkingBudget), 'gemma' (Gemma 4 em diante: só o nível
+ * alto, que o Google documenta para eles) ou null (não mexe).
+ */
 function familia(modelo) {
   const m = String(modelo || '').toLowerCase().replace(/^models\//, '');
   if (/^gemini-([3-9]|[1-9]\d)(\.\d+)?-/.test(m)) return 'nivel';
   if (/^gemini-2\.5-/.test(m)) return 'orcamento';
+  if (/^gemma-([4-9]|[1-9]\d)(\.\d+)?-/.test(m)) return 'gemma';
   return null;
 }
 
@@ -51,6 +55,7 @@ function configDoPensamento({ modelo, passo = 0, modo = 'auto', nivel = '', pedi
   if (modo === 'auto') return adaptativo && !(Number(passo) > 0) ? R.pensamento(modelo, nivel || nivelDoPedido(pedido)) : null;
   const fixo = modo === 'alto' ? 'high' : modo === 'baixo' ? 'low' : (passo > 0 ? 'low' : null);
   if (!fixo) return null;
+  if (f === 'gemma') return fixo === 'high' ? { thinkingLevel: 'high' } : null;
   if (f === 'nivel') return { thinkingLevel: fixo };
   // 2.5: -1 = dinâmico (o padrão); 1024 cabe no mínimo e no máximo de todos (Pro, Flash e Flash-Lite)
   return { thinkingBudget: fixo === 'high' ? -1 : 1024 };

@@ -1525,6 +1525,17 @@ function navegadorDeTeste() {
 }
 const DAQUI = (sw) => `gemini-code-web-${sw.VERSAO}`;
 
+test('v0.107.0: na versão web, o que é só dela já vem à mostra na página (sem esperar o script), e o que é só do celular fica escondido pelo CSS', () => {
+  const doSite = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'chat.html'), 'utf8');
+  assert.match(doSite, / data-so-web hidden/, 'no site do celular, escondido desde o começo');
+  for (const [nome, html] of Object.entries(ARQUIVOS_WEB)) {
+    if (!nome.endsWith('.html')) continue;
+    assert.ok(!/data-so-web[^>]*\shidden/.test(String(html)), nome);
+  }
+  assert.match(String(ARQUIVOS_WEB['index.html']), /<button class="sugestao" type="button" data-so-web>Explique como funciona a energia solar</);
+  assert.match(String(ARQUIVOS_WEB['web-paginas.css']), /\[data-so-celular\] \{\s*display: none !important;/);
+});
+
 test('o service worker da versão web: depois de guardar a versão inteira, tudo abre da cópia do aparelho, sem pedir nada à rede', async () => {
   const codigo = ARQUIVOS_WEB['sw.js'];
   const lista = JSON.parse(/const ARQUIVOS = (\{.*\});/.exec(codigo)[1]);

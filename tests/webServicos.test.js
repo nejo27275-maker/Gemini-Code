@@ -26,7 +26,11 @@ const CLIENTE = '123456789012-abcdefgh12345678.apps.googleusercontent.com';
 // um PNG de 1x1 (o lugar da prévia do modelo 3D nos testes deste arquivo)
 const PNG_PEQUENO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
 
-function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }) } = {}) {
+// a lista da chave do Gemini já arrumada (web-nucleo.js escolherModelos)
+const LISTA_DA_CHAVE = require('../src/web/publico/web-nucleo').escolherModelos(['gemini-3.6-flash', 'gemini-3.6-pro', 'gemini-3.6-flash-lite', 'gemma-4-31b-it', 'gemini-3-pro-image', 'gemini-embedding-2']
+  .map((n) => ({ name: `models/${n}`, supportedGenerationMethods: [n.includes('embedding') ? 'embedContent' : 'generateContent'] })));
+
+function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, gemini = true, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }) } = {}) {
   const notificacoes = [];
   const historia = [];
   class Notificacao { constructor(t, o) { notificacoes.push({ titulo: t, corpo: o && o.body }); } }
@@ -38,8 +42,14 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
       guardar: async (k, v) => { dados.set(k, structuredClone(v)); },
       apagar: async (k) => { dados.delete(k); },
     },
-    cofre: { estado: async () => ({ guardada: true, trancado: false }), usarChave: async (fn) => fn('AIzaChaveFalsa') },
+    cofre: { estado: async () => ({ guardada: gemini, trancado: false }), usarChave: async (fn) => fn('AIzaChaveFalsa') },
     lerListaDeModelos: async () => ({ normal: 'gemini-x-flash' }),
+    // v0.107.0: os ajustes e a lista da chave, como no web-base.js
+    carregarAjustes: async () => ({ modeloNormal: '', modeloUltra: '', ...(dados.get('ajustes') || {}) }),
+    mudarAjustes: async (p) => { dados.set('ajustes', { ...(dados.get('ajustes') || {}), ...p }); },
+    escolhaGuardada: async () => LISTA_DA_CHAVE,
+    modelos: async () => LISTA_DA_CHAVE,
+    esquecerPausados: () => { B.pausasEsquecidas = (B.pausasEsquecidas || 0) + 1; },
     perguntarUmaVez: perguntar || (async () => ({ texto: 'ok' })),
   };
   const local = { pathname: caminho, search: '', hash, origin: 'https://gemini.example' };
@@ -347,7 +357,7 @@ const CHAVE_GPT = `sk-proj-${'a1B2'.repeat(10)}`;
 const CHAVE_CLAUDE = `sk-ant-api03-${'x9Y8'.repeat(10)}`;
 
 test('outras IAs na web: o pedido é o mesmo código do aparelho; nenhum endereço de empresa escrito na página', () => {
-  assert.deepEqual(Object.keys(wc.MODULOS_DAS_IAS), ['ias.js', 'providers/argumentos.js', 'providers/formatos.js', 'providers/formatoClaude.js', 'providers/nucleoDasIas.js']);
+  assert.deepEqual(Object.keys(wc.MODULOS_DAS_IAS), ['ias.js', 'escolhaDeModelo.js', 'providers/argumentos.js', 'providers/formatos.js', 'providers/formatoClaude.js', 'providers/nucleoDasIas.js']);
   const pacote = wc.arquivosDaWeb()['ias-web.js'];
   for (const n of ['nucleoDasIas.js', 'formatoClaude.js']) assert.ok(pacote.includes(fs.readFileSync(path.join(__dirname, '..', 'src', 'providers', n), 'utf8')), `${n} vai inteiro, sem mudar uma linha`);
   // o web-servicos.js não repete o que é do núcleo (os endereços, os formatos nem a versão da API)
@@ -375,16 +385,15 @@ test('outras IAs na web: a chave conferida e guardada cifrada; a escolhida respo
   assert.equal(pedidos[0].o.credentials, 'omit');
   const e = g.corpo.estado;
   assert.equal(e.ias.find((i) => i.id === 'gpt').chave, 'guardada');
-  assert.deepEqual(e.escolhas.map((x) => x.valor), ['', 'gpt']);
   assert.equal((await amb.pedir('/api/chaves/ias/usar', { id: 'claude' })).status, 409, 'sem a chave, não troca');
   const u = await amb.pedir('/api/chaves/ias/usar', { id: 'gpt' });
   assert.equal(u.corpo.estado.agora, 'GPT (OpenAI)');
-  assert.deepEqual(u.corpo.estado.escolhas.map((x) => x.valor), ['gpt', 'voltar']);
+  assert.equal(u.corpo.estado.outra, true, 'a página oferece o "Voltar"');
   const m = await amb.pedir('/api/chaves/ias/modelos', { id: 'gpt' });
   assert.equal(m.corpo.emUso, 'gpt-5.2', 'o mais novo da lista da chave');
   // a escolhida vale só no chat e no modo voz
   assert.equal(await amb.S.outraIa(), null, 'na página Chaves não responde');
-  for (const [c, espera] of [['/chat', 'gpt'], ['/', 'gpt'], ['/voz', 'gpt'], ['/estudo', null], ['/dia', null]]) {
+  for (const [c, espera] of [['/chat', 'gpt'], ['/', 'gpt'], ['/voz', 'gpt'], ['/widget', 'gpt'], ['/estudo', null], ['/dia', null]]) {
     const outro = ambiente({ caminho: c, dados: amb.dados, fetchFn });
     const r = await outro.S.outraIa();
     assert.equal(r ? r.id : null, espera, c);
@@ -397,6 +406,77 @@ test('outras IAs na web: a chave conferida e guardada cifrada; a escolhida respo
   const r401 = await amb.pedir('/api/chaves/ias/guardar', { id: 'gpt', chave: `sk-proj-${'z'.repeat(40)}` });
   assert.equal(r401.status, 400);
   assert.ok(!r401.corpo.erro.includes(CHAVE_GPT));
+});
+
+test('quem responde na web: todos os modelos da chave do Gemini e das outras IAs, um para o Normal e outro para o Ultra', async () => {
+  const pedidos = [];
+  const fetchFn = async (u, o = {}) => {
+    pedidos.push({ url: String(u), o });
+    if (String(u) === 'https://api.openai.com/v1/models') return new Response(JSON.stringify({ data: [{ id: 'gpt-5.2', created: 3 }, { id: 'gpt-4o', created: 1 }, { id: 'gpt-image-2' }, { id: 'text-embedding-3-large' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (String(u).startsWith('https://api.anthropic.com/')) return new Response('{"error":{"type":"authentication_error","message":"invalid x-api-key"}}', { status: 401 });
+    return new Response(null, { status: 204 });
+  };
+  const amb = ambiente({ caminho: '/chat', dados: comIas(''), fetchFn });
+  const e = (await amb.pedir('/api/modelos/estado')).corpo;
+  assert.deepEqual([e.normal.valor, e.normal.modelo, e.normal.automatico, e.ultra.valor, e.ultra.modelo], ['', 'gemini-3.6-flash', true, '', 'gemini-3.6-pro']);
+  assert.deepEqual(e.grupos.map((g) => g.id), ['gemini', 'claude', 'gpt', 'deepseek'], 'só quem tem chave, e nenhum modelo local no navegador');
+  assert.ok(e.semChave.total > 30);
+  assert.equal(await amb.S.outraIa(), null, 'no automático com a chave do Gemini, é ele');
+  assert.equal(await amb.S.outraIa({ ultra: true }), null);
+  assert.equal(pedidos.length, 0, 'mostrar quem responde não vai à rede');
+  // as listas: do Gemini, o Gemma também (o de imagem e o de busca, não); do GPT, "o de sempre" primeiro
+  const doGemini = (await amb.pedir('/api/modelos/lista', { ia: 'gemini' })).corpo.modelos;
+  assert.deepEqual(doGemini.map((m) => m.valor).sort(), ['gemini-3.6-flash', 'gemini-3.6-flash-lite', 'gemini-3.6-pro', 'gemma-4-31b-it']);
+  const doGpt = await amb.pedir('/api/modelos/lista', { ia: 'gpt' });
+  assert.deepEqual(doGpt.corpo.modelos.map((m) => m.valor), ['gpt:', 'gpt:gpt-5.2', 'gpt:gpt-4o']);
+  assert.match(doGpt.corpo.modelos[0].nome, /^O de sempre: GPT-5\.2$/);
+  assert.ok(!JSON.stringify(doGpt.corpo).includes(CHAVE_GPT));
+  const semLista = await amb.pedir('/api/modelos/lista', { ia: 'claude' });
+  assert.equal(semLista.status, 502);
+  assert.doesNotMatch(semLista.corpo.erro, /^\[/);
+  for (const ia of ['xai', 'ollama', '__proto__', { toString: 1 }]) assert.equal((await amb.pedir('/api/modelos/lista', { ia })).status, 400, String(JSON.stringify(ia)));
+  // o Normal com outra IA e o modelo dela; o Ultra com outra ainda
+  let r = await amb.pedir('/api/modelos/escolher', { modo: 'normal', valor: 'gpt:gpt-4o' });
+  assert.deepEqual([r.corpo.estado.normal.valor, r.corpo.estado.normal.rotulo], ['gpt:gpt-4o', 'GPT-4o']);
+  assert.deepEqual([r.corpo.estado.ultra.valor, r.corpo.estado.ultra.mesmo, r.corpo.estado.ultra.modelo], ['', true, 'gpt-4o'], 'o Ultra automático fica com a IA do Normal, pensando no máximo');
+  let outra = await amb.S.outraIa();
+  assert.deepEqual([outra.id, outra.modelo, outra.soDoUltra], ['gpt', 'gpt-4o', false]);
+  r = await amb.pedir('/api/modelos/escolher', { modo: 'ultra', valor: 'claude:claude-opus-9' });
+  assert.deepEqual([r.corpo.estado.ultra.valor, r.corpo.estado.ultra.rotulo], ['claude:claude-opus-9', 'Claude Opus 9']);
+  assert.equal(amb.dados.get('ajustes').modeloUltra, 'claude:claude-opus-9');
+  assert.equal(amb.B.pausasEsquecidas, 2, 'escolher tenta de novo um modelo que tinha ficado sem cota');
+  outra = await amb.S.outraIa({ ultra: true });
+  assert.deepEqual([outra.id, outra.modelo, outra.soDoUltra], ['claude', 'claude-opus-9', true]);
+  assert.equal((await amb.S.outraIa()).id, 'gpt', 'o Normal não muda');
+  // um Gemini no Normal: a outra IA sai do Normal, e o modelo dela fica lembrado
+  await amb.pedir('/api/modelos/escolher', { modo: 'normal', valor: 'gemma-4-31b-it' });
+  assert.equal(await amb.S.outraIa(), null);
+  assert.deepEqual([amb.dados.get('ajustes').modeloNormal, amb.dados.get('ias-web').provider, amb.dados.get('ias-web').iaModelos.gpt], ['gemma-4-31b-it', '', 'gpt-4o']);
+  assert.equal((await amb.S.outraIa({ ultra: true })).id, 'claude');
+  // "o de sempre" do GPT: sem o modelo escolhido antes
+  await amb.pedir('/api/modelos/escolher', { modo: 'normal', valor: 'gpt:' });
+  assert.equal((await amb.S.outraIa()).modelo, '', 'o mais novo da lista na hora de responder');
+  await amb.pedir('/api/modelos/escolher', { modo: 'normal', valor: '' });
+  await amb.pedir('/api/modelos/escolher', { modo: 'ultra', valor: '' });
+  assert.deepEqual([amb.dados.get('ajustes').modeloNormal, amb.dados.get('ajustes').modeloUltra], ['', '']);
+  // o que não vale: nada muda, e o erro nunca repete o que veio
+  const antes = JSON.stringify([...amb.dados]);
+  for (const [modo, valor, status] of [['normal', 'xai:grok-9', 409], ['normal', 'grok:grok-9', 400], ['normal', CHAVE_CLAUDE, 400], ['ultra', `claude:${CHAVE_CLAUDE}`, 400], ['normal', 'ollama:qwen3', 400], ['normal', '__proto__:x', 400], ['turbo', '', 400], ['normal', { toString: 1 }, 400], ['constructor', 'gemini-3.6-pro', 400]]) {
+    const ruim = await amb.pedir('/api/modelos/escolher', { modo, valor });
+    assert.equal(ruim.status, status, `${modo} ${JSON.stringify(valor).slice(0, 20)}`);
+    assert.match(ruim.corpo.erro, /^Nada mudou: /);
+    assert.ok(!ruim.corpo.erro.includes(CHAVE_CLAUDE));
+  }
+  assert.equal(JSON.stringify([...amb.dados]), antes);
+  // sem a chave do Gemini: responde a primeira IA que tem chave
+  const so = ambiente({ caminho: '/widget', dados: comIas(''), gemini: false, fetchFn });
+  assert.equal((await so.S.outraIa()).id, 'claude');
+  assert.equal((await so.pedir('/api/modelos/estado')).corpo.normal.ia, 'claude');
+  // a conexão adiantada: sem a chave e sem nada da conversa, e só com quem vai responder
+  pedidos.length = 0;
+  assert.equal(await so.S.esquentarOutraIa(), true);
+  assert.deepEqual([pedidos[0].url, pedidos[0].o.method, pedidos[0].o.headers, pedidos[0].o.body], ['https://api.anthropic.com/', 'HEAD', undefined, undefined]);
+  assert.equal(await amb.S.esquentarOutraIa(), false, 'o Gemini é o web-base.js que abre');
 });
 
 const RESPONSES = (texto, mais = []) => sse([

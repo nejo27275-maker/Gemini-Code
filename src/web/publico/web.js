@@ -27,6 +27,7 @@
   const W = window.GeminiWeb;
   const Seg = window.GeminiSeguranca;
   const Mel = window.GeminiMelhorar;
+  const MN = window.GeminiModelos; // v0.107.0: os modelos de resposta da chave, com o nome para a pessoa
   const Sg = window.GeminiSegredos; // v0.75.0: reconhecer uma chave colada (a string do MongoDB, um token)
   const G = window.GeminiSite;
   // v0.88.0: o motor da versão web (web-base.js): o cofre, os dados cifrados, os ajustes, os modelos, o gerar e a trava
@@ -68,20 +69,26 @@
   // ---------------------------------------------------------------------------
   // Os modelos que a chave enxerga (o motor lê a lista do Google e guarda por 1 dia)
   // ---------------------------------------------------------------------------
+  const NO_CHAT = 'No chat e no modo voz, quem responde também pode ser de outra IA: toque no nome do modelo, no topo do chat.';
   function mostrarModelos() {
     const escolha = B.escolhaAtual();
-    if (!escolha) return;
+    if (!escolha) { $('modelos-estado').textContent = NO_CHAT; return; }
     const a = aj();
+    const opcao = (valor, texto) => { const o = criar('option', '', texto); o.value = valor; return o; };
+    // v0.107.0: todos os que respondem uma conversa (os Gemini, os Gemma, os LearnLM); a lista que uma versão antiga
+    // guardou só tem os nomes dos Gemini
+    const modelos = Array.isArray(escolha.resposta) && escolha.resposta.length ? escolha.resposta : escolha.todos.map((id) => ({ id, nome: MN.nomeLegivel(id) }));
     for (const [id, atual, auto] of [['modelo-normal', a.modeloNormal, escolha.normal], ['modelo-ultra', a.modeloUltra, escolha.ultra]]) {
       const sel = $(id);
-      sel.textContent = '';
-      const o = criar('option', '', `Automático (${auto})`);
-      o.value = '';
-      sel.append(o);
-      for (const nome of escolha.todos) { const x = criar('option', '', nome); x.value = nome; sel.append(x); }
-      sel.value = escolha.todos.includes(atual) ? atual : '';
+      sel.replaceChildren(opcao('', `Automático (${MN.nomeLegivel(auto)})`), ...modelos.map((m) => opcao(m.id, m.nome)));
+      // o que está valendo aparece sempre: o de outra IA (escolhido no chat para o Ultra) ou um que saiu da lista da chave
+      if (atual && !modelos.some((m) => m.id === atual)) {
+        const e = MN.lerEscolha(atual, () => true);
+        sel.append(opcao(atual, e && e.ia !== 'gemini' ? `${e.modelo ? MN.nomeLegivel(e.modelo) : 'O de sempre'} (de outra IA, escolhido no chat)` : `${MN.nomeLegivel(atual)} (fora da lista da sua chave)`));
+      }
+      sel.value = atual;
     }
-    $('modelos-estado').textContent = escolha.todos.length ? `A sua chave enxerga ${escolha.todos.length} modelos de texto.` : 'Ainda não deu para ler a lista de modelos da sua chave.';
+    $('modelos-estado').textContent = `${modelos.length ? `A sua chave do Gemini tem ${modelos.length} ${modelos.length === 1 ? 'modelo' : 'modelos'} de resposta.` : 'Ainda não deu para ler a lista de modelos da sua chave.'} ${NO_CHAT}`;
   }
 
   let parador = null;

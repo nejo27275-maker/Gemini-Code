@@ -525,12 +525,17 @@ button.link-lateral:hover { background: var(--superficie); }
 .identidade-textos { min-width: 0; }
 .aliado-caixa { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--texto-2); }
 .aliado-caixa[hidden] { display: none; }
-/* v0.100.0: o aliado, a IA e (v0.107.0) o tamanho da resposta lado a lado na segunda linha do topo, partes iguais (o nome
-   longo termina em "…"; no computador, cada um até 320 px) */
+/* o aliado, o modo, quem responde e o tamanho da resposta lado a lado na segunda linha do topo (o nome longo termina em
+   "…"; no computador, cada um até 320 px). v0.107.0: quem responde fica com a parte maior (é o nome de um modelo) */
 .escolhas-topo { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; min-width: 0; }
 .escolhas-topo[hidden] { display: none; }
 .escolhas-topo > .aliado-caixa { flex: 1 1 0; min-width: 0; max-width: 320px; }
+.escolhas-topo > .ia-caixa { flex-grow: 1.4; }
 .escolhas-topo .sel-aliado { flex: 1 1 auto; max-width: none; }
+.btn-quem { overflow: hidden; white-space: nowrap; text-align: left; cursor: pointer; padding: 1px 20px 1px 8px; position: relative; }
+/* a setinha de uma caixa que abre (a mesma ideia dos selects ao lado) */
+.btn-quem::after { content: ""; position: absolute; right: 8px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border: solid var(--texto-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.btn-quem:hover:not(:disabled) { background: var(--superficie-2); }
 .sel-aliado:disabled { border-style: dashed; cursor: not-allowed; }
 .sel-aliado {
   min-width: 0; max-width: 46vw; border: 1px solid var(--borda); border-radius: 8px; padding: 1px 6px; font-family: inherit; font-size: 12px;
@@ -562,7 +567,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
   .botao-ultra span { display: none; } /* v0.73.0: no celular, o raio (roxo quando ligado) cabe; o nome não */
   .aliado-rotulo { display: none; } /* v0.53.0: o espaço vai para o nome do aliado */
   .escolhas-topo { gap: 8px; }
-  .escolhas-topo[data-cheia="true"] .ia-rotulo { display: none; } /* v0.107.0: as três escolhas numa linha */
+  .escolhas-topo .ia-rotulo { display: none; } /* v0.107.0: as escolhas numa linha: só os valores (cada caixa diz o nome dela ao leitor de tela) */
   .botao-sec { padding: 8px; }
   .vazio { margin-top: 8vh; }
   .vazio h2 { font-size: 21px; }

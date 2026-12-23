@@ -128,7 +128,8 @@ test('a escolha guardada: automático, um modelo do Gemini ou um modelo de outra
   const casos = [
     ['', { ia: '', modelo: '' }], ['auto', { ia: '', modelo: '' }], ['gemini-3.6-pro', { ia: 'gemini', modelo: 'gemini-3.6-pro' }], ['gemma-4-31b-it', { ia: 'gemini', modelo: 'gemma-4-31b-it' }],
     ['gemini:gemini-3.6-pro', { ia: 'gemini', modelo: 'gemini-3.6-pro' }], ['claude:claude-opus-5-5', { ia: 'claude', modelo: 'claude-opus-5-5' }], ['openrouter:z-ai/glm-5.3:free', { ia: 'openrouter', modelo: 'z-ai/glm-5.3:free' }],
-    ['gpt:gpt-5', null], ['claude:', null], ['claude:a b', null], ['__proto__:x', null], ['gpt-5', null], ['gemini:gpt-5', null], [null, null], [{ toString: 1 }, null],
+    ['claude:', { ia: 'claude', modelo: '' }], // o de sempre dessa IA
+    ['gpt:gpt-5', null], ['gpt:', null], ['gemini:', null], ['claude:a b', null], ['__proto__:x', null], ['gpt-5', null], ['gemini:gpt-5', null], [null, null], [{ toString: 1 }, null],
   ];
   for (const [valor, esperado] of casos) {
     const lida = M.lerEscolha(valor, existe);

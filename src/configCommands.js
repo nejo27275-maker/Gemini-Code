@@ -7,6 +7,8 @@
 const PROVEDORES = ['gemini', 'openai', 'ollama', 'llamacpp', 'code-ia', 'hybrid'];
 const MH = require('./modeloHydrogen');
 const ias = require('./ias');
+const MN = require('./site/publico/modelos-nucleo');
+const E = require('./escolhaDeModelo');
 
 // v0.100.0: as outras IAs (src/ias.js) também valem como provedor e como lado nuvem do modo híbrido, pelo id ou por um
 // apelido ("chatgpt" é o gpt). Devolve o id, ou null. "openai" continua sendo o provedor de antes (a API compatível com
@@ -202,9 +204,11 @@ function aplicar(sub, args, saveConfig) {
   }
   if (sub === 'set-modelo-ultra') {
     const nome = String(a[0] || '');
-    if (nome !== 'auto' && !/^gemini-[a-z0-9.-]{1,60}$/.test(nome)) return 'Uso: gemini-code config set-modelo-ultra auto|NOME   (auto: o "pro" mais novo que a sua chave enxerga; ex.: gemini-3.6-pro)';
-    saveConfig({ modeloUltra: nome === 'auto' ? '' : nome });
-    return nome === 'auto' ? 'Modo Ultra: o modelo "pro" mais novo que a sua chave enxerga.' : `Modo Ultra: ${nome}, pensando no máximo.`;
+    // v0.107.0: também um modelo de outra IA (ID:MODELO) ou um local (src/escolhaDeModelo.js); a lista: gemini-code modelos
+    const e = nome && !ias.pareceChave(nome.slice(nome.indexOf(':') + 1), {}) ? MN.lerEscolha(nome, E.existe) : null;
+    if (!e) return 'Uso: gemini-code config set-modelo-ultra auto|NOME|ID:NOME   (auto: o "pro" mais novo que a sua chave enxerga; ex.: gemini-3.6-pro, claude:NOME-DO-MODELO; a lista: gemini-code modelos)';
+    saveConfig({ modeloUltra: MN.escreverEscolha(e.ia, e.modelo) });
+    return e.ia ? `Modo Ultra: ${MN.escreverEscolha(e.ia, e.modelo)}, pensando no máximo.${ias.existe(e.ia) ? faltaChave(e.ia) : ''}` : 'Modo Ultra: o modelo "pro" mais novo que a sua chave enxerga.';
   }
   if (sub === 'set-palavroes') {
     if (!['filtrar', 'mostrar'].includes(a[0])) return 'Uso: gemini-code config set-palavroes filtrar|mostrar   (filtrar: o que aparece sai sem palavrão — o padrão)';

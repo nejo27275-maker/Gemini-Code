@@ -19,6 +19,34 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
 - **Testado num Android 13 emulado,** com um Gemini de mentira; num celular de verdade, ainda não. O login do Google (Meu
   dia) não funciona por dentro do app, porque o Google bloqueia: a página explica onde funciona.
 
+**Todos os modelos de resposta, para o Normal e para o Ultra** (guia: `docs/IAS.md`)
+
+- **O botão no topo do chat diz quem responde e abre a janela "Quem responde",** no celular, no computador, na versão web e no
+  app. São duas escolhas separadas, a do Normal e a do Ultra, entre todos os modelos que as suas chaves enxergam: os do
+  Gemini (também o Gemma e o LearnLM) e os das outras IAs. No site do aparelho entram os que rodam nele (Ollama, llama.cpp e
+  code-ia). A busca acha pelo nome, pela empresa ou por "rápido", "mais forte" e "grátis".
+- **47 IAs com a sua chave, onde eram 7:** entraram a Perplexity (que pesquisa na web e mostra as fontes), Kimi, GLM, Qwen,
+  MiniMax, Meta, Cohere, a brasileira Maritaca, Amazon Nova, ERNIE, Hunyuan e outras, mais os serviços que dão os modelos de
+  várias empresas com uma chave só (Hugging Face, NVIDIA, GitHub Models, Together, Cerebras, Poe...). Cada uma só no endereço
+  oficial dela.
+- **No terminal:** `gemini-code modelos` mostra a lista com números, procura (`modelos flash`) e troca (`modelos normal` e
+  `modelos ultra`). No chat do terminal, `/modelos`.
+- **Qualquer modelo da lista serve.** Se ele não aceita a instrução do sistema, as ferramentas, uma foto ou um nível de
+  raciocínio, o gemini-code tira só aquilo, manda de novo e avisa quando isso muda a resposta. O rascunho do pensamento
+  nunca aparece no meio da resposta.
+- **Na versão web, as outras IAs recebem as fotos e usam as ferramentas do site;** antes era só texto. Só com a chave de
+  outra IA, sem a do Gemini, o chat também funciona.
+- **O GPT usa o formato novo da OpenAI** (Responses), que os modelos mais novos pedem para usar ferramentas.
+- **Nenhuma das 47 foi testada com uma chave de verdade:** os endereços foram conferidos na documentação de cada empresa, e
+  os testes usam servidores falsos. `gemini-code ia testar` confere a sua chave sem gastar crédito.
+
+**Os comandos com "/" no chat do site**
+
+- **Agora eles funcionam na página:** `/modelos`, `/ultra`, `/nova`, `/estudo`, `/conselho`, `/melhorar`, `/ate-terminar`,
+  `/aliado`, `/session`, `/imagem` e outros. Antes o texto ia para a IA como se fosse uma pergunta.
+- **O que só existe no terminal** aparece marcado na lista, e um comando escrito errado sugere o mais parecido. Nos dois
+  casos o texto continua na caixa e nada vai para a IA.
+
 **A escrita**
 
 - **O que a IA escreve aparece certo na tela.** Um núcleo só (`markdown-nucleo.js`, `formula-nucleo.js`) lê a resposta no
@@ -50,6 +78,16 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
 - **O site da Vercel abre pela cópia do aparelho,** sem esperar a rede. Quando sai uma versão nova, a página mostra **"Uma
   versão nova do site está pronta. Atualizar"**.
 - **Respostas longas não engasgam mais a tela:** só o fim é desenhado de novo a cada pedaço.
+- **Medido na versão web contra a v0.106.0 publicada,** com um Gemini de mentira que responde sempre em 300 ms e uma rede
+  simulada (150 ms de ida e volta, 500 KB/s). A demora do Google de verdade não foi medida.
+
+  | | v0.106.0 | v0.107.0 |
+  |---|---|---|
+  | Do toque em Enviar à primeira palavra, na 1ª mensagem | 1,0 s | 0,55 s |
+  | Nas mensagens seguintes | 0,7 s | 0,53 s |
+  | O chat pronto para usar, na 1ª visita | 5,2 s | 1,4 s |
+  | O chat pronto para usar, nas outras | 4,3 s | 0,05 s |
+  | Pedidos à IA numa pergunta comum | 2 | 1 |
 
 **Com mais informação**
 
@@ -61,6 +99,7 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
 
 - Com outra IA escolhida na versão web, uma conversa com foto ia para ela **sem a foto**, e ela respondia como se não
   houvesse nenhuma.
+- A lista que abre com "/" mostrava "/conselhoIDEIA" e "/custo[zerar]", sem o espaço.
 
 ## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho
 

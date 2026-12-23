@@ -86,6 +86,8 @@ const ARQUIVOS = Object.freeze({
   '/segredos-nucleo.js': ['segredos-nucleo.js', JS],
   // v0.107.0: todos os modelos de resposta para escolher (o mesmo núcleo que o servidor usa para ler as listas)
   '/modelos-nucleo.js': ['modelos-nucleo.js', JS],
+  '/quem-responde.js': ['quem-responde.js', JS], // v0.107.0: a janela em que a pessoa escolhe quem responde (Normal e Ultra)
+  '/quem-responde.css': ['quem-responde.css', CSS],
   // v0.59.0: o criador de design e o app instalável
   '/design': ['design.html', HTML],
   '/design.js': ['design.js', JS],
@@ -833,6 +835,9 @@ function criarServidorSite({
   // v0.100.0: o fetch das outras IAs (conferir uma chave, ler a lista de modelos); trocável nos testes. O endereço é
   // sempre o fixo de cada empresa (src/ias.js baseDe): nada da página escolhe para onde vai
   fetchIas = (...a) => fetch(...a),
+  // v0.107.0: a lista de modelos da chave do Gemini e a do Ollama deste aparelho (a janela "Quem responde"); trocáveis nos testes
+  lerModelosDoGemini = (o) => require('../gemini').lerListaDaChave(o),
+  lerModelosDoOllama = () => require('../providers/ollama').listarModelosLocais(),
 } = {}) {
   const registroLocal = registroSeguranca || require('../registroSeguranca');
   const registrarSeguranca = (tipo) => {
@@ -1216,6 +1221,7 @@ function criarServidorSite({
     // v0.100.0: as outras IAs (o Claude, o GPT, o DeepSeek...): o estado (nunca uma chave), guardar (conferida antes),
     // apagar, usar, o modelo e a lista de modelos da chave
     if (caminho.startsWith('/api/chaves/ias/')) return rotaIas(res, caminho.slice('/api/chaves/ias/'.length), corpo);
+    if (caminho.startsWith('/api/modelos/')) return rotaModelos(res, caminho.slice('/api/modelos/'.length), corpo);
     if (caminho === '/api/midia') return servirMidia(res, corpo);
     if (caminho === '/api/limpar') {
       if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar' });
@@ -1235,7 +1241,7 @@ function criarServidorSite({
     }
     // v0.107.0: a pessoa começou a escrever: a conexão com a IA que vai responder abre agora (só a conexão)
     if (caminho === '/api/esquentar') {
-      if (!ocupado) esquentar({ modelName: modeloDoAliadoAgora() || undefined });
+      if (!ocupado) esquentar({ modelName: modeloDoAliadoAgora() || undefined, ...(corpo.ultra === true ? { ultra: true } : {}) });
       return json(res, 200, { ok: true });
     }
     if (caminho.startsWith('/api/design/')) return rotaDesign(res, caminho.slice('/api/design/'.length), corpo);
@@ -2300,14 +2306,13 @@ function criarServidorSite({
     const lado = ias.nuvem(cfg);
     const hibrido = (cfg.provider || 'hybrid') === 'hybrid';
     const escolhidos = cfg.iaModelos && typeof cfg.iaModelos === 'object' && !Array.isArray(cfg.iaModelos) ? cfg.iaModelos : {};
-    const doAliado = modeloDoAliadoAgora();
     return {
       ias: ias.IDS.map((id) => {
         const ia = ias.IAS[id];
         const { origem } = ias.chaveCom(id, cfg);
         const modelo = ias.modeloConfigurado(id, cfg);
         return {
-          id, nome: ia.nome, rotulo: ias.rotulo(ia), chave: origem, // 'guardada' | 'ambiente' | null; nunca o valor
+          id, nome: ia.nome, rotulo: ias.rotulo(ia), ...(ia.varias ? { varias: true } : {}), chave: origem, // 'guardada' | 'ambiente' | null; nunca o valor
           ...(origem === 'ambiente' ? { variavel: ia.ambiente } : {}),
           modelo, escolhido: Object.prototype.hasOwnProperty.call(escolhidos, id) && Boolean(modelo) && modelo !== ia.modeloPadrao,
           emUso: emUso === id, nuvem: hibrido && lado.provider === id,
@@ -2317,11 +2322,6 @@ function criarServidorSite({
       agora: textoIa(require('../iaCommands').quemResponde(cfg)),
       solo: require('../solo').ativo(cfg),
       outra: Boolean(emUso), // uma IA da tabela responde agora: a página oferece "Voltar"
-      // a escolha da IA no topo do chat: quem responde agora primeiro, as outras com chave e o "Voltar ao de antes"; com
-      // um aliado de modelo próprio aberto, só o modelo dele (`fixa`: a página trava a caixa e diz por quê)
-      escolhas: require('../iaCommands').escolhasDoChat(cfg, { modeloDoAliado: doAliado })
-        .map((e) => ({ valor: e.valor, rotulo: textoIa(e.rotulo, 120), atual: e.atual, ...(e.fixa ? { fixa: true } : {}) })),
-      ...(atual.nome && doAliado ? { aliadoComModelo: atual.nome } : {}),
     };
   }
   /**
@@ -2432,6 +2432,79 @@ function criarServidorSite({
           const emUso = ias.modeloConfigurado(ia.id, cfg) || ias.escolherDaLista(ia.id, nomes);
           return json(res, 200, { modelos: nomes.slice(0, 2000), total: nomes.length, emUso, naLista: nomes.includes(emUso) });
         } finally { listandoIa = false; }
+      }
+      return json(res, 404, { erro: 'não encontrado' });
+    } catch (e) {
+      return json(res, 500, { erro: `não deu: ${textoIa((e && e.message) || '', 200)}` });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.107.0: quem responde no Normal e no Ultra, entre todos os modelos de resposta da pessoa (src/escolhaDeModelo.js):
+  // a janela "Quem responde" do chat. /estado não vai à rede; /lista { ia, forcar? } lê a de uma IA (guardada por uma
+  // hora, uma leitura de cada por vez); /escolher { modo, valor } grava no config. Nenhuma resposta leva uma chave.
+  // ---------------------------------------------------------------------------
+  const MAX_LEITURAS_DE_MODELOS = 100; // por 10 minutos: a janela lê a lista de cada IA com chave (são mais de 40 na tabela)
+  let leiturasDeModelos = [];
+  const lendoModelos = new Map(); // a IA -> a leitura em andamento (dois pedidos juntos esperam a mesma)
+  function estadoDosModelos() {
+    const { loadConfig, DEFAULT_CONFIG } = require('../config');
+    const cfg = loadConfig();
+    const doAliado = modeloDoAliadoAgora();
+    return {
+      ...require('../escolhaDeModelo').estado(cfg, { solo: require('../solo').ativo(cfg), padrao: DEFAULT_CONFIG.model, pro: require('../ultra').proConhecido(cfg), locais: true }),
+      // o aliado aberto tem o modelo dele: a escolha não vale nesta conversa, e a página diz por quê
+      ...(atual.nome && doAliado ? { aliado: { nome: atual.nome, modelo: textoIa(require('../iaCommands').modeloDoAliadoParaMostrar(doAliado, cfg), 120) } } : {}),
+    };
+  }
+  function lerModelosDe(id, cfg, forcar) {
+    const emAndamento = lendoModelos.get(id);
+    if (emAndamento) return emAndamento;
+    const naRede = (fn) => (...a) => { leiturasDeModelos.push(Date.now()); return fn(...a); };
+    const ler = {
+      gemini: (o) => require('../gemini').modelosDeResposta({ ...o, ler: naRede(lerModelosDoGemini) }),
+      ia: (ia, o) => require('../ias').modelosDeResposta(ia, { ...o, fetchFn: naRede(fetchIas) }),
+      ollama: () => lerModelosDoOllama(),
+    };
+    const leitura = require('../escolhaDeModelo').lista(id, cfg, { ler, forcar }).finally(() => lendoModelos.delete(id));
+    lendoModelos.set(id, leitura);
+    return leitura;
+  }
+  async function rotaModelos(res, rota, corpo) {
+    const E = require('../escolhaDeModelo');
+    const { loadConfig, saveConfig } = require('../config');
+    try {
+      const cfg = loadConfig();
+      const solo = require('../solo').ativo(cfg);
+      if (rota === 'estado') return json(res, 200, estadoDosModelos());
+      if (rota === 'lista') {
+        const id = textoDoCorpo(corpo.ia);
+        if (solo || !E.grupos(cfg, { locais: true }).some((g) => g.id === id)) return json(res, 400, { erro: 'essa IA não está na sua lista: guarde a chave dela primeiro' });
+        const agora = Date.now();
+        leiturasDeModelos = leiturasDeModelos.filter((t) => agora - t < 10 * 60 * 1000);
+        if (leiturasDeModelos.length >= MAX_LEITURAS_DE_MODELOS) {
+          registrarSeguranca('bloqueio_excesso_tentativas');
+          return json(res, 429, { erro: 'pedidos demais: espere alguns minutos' });
+        }
+        let modelos;
+        try { modelos = await lerModelosDe(id, cfg, corpo.forcar === true); } catch (e) {
+          // o Ollama desligado é o normal de quem não usa: a janela diz isso numa linha, sem erro
+          if (id === 'ollama') return json(res, 200, { ia: id, modelos: [], total: 0, desligado: true });
+          return json(res, 502, { erro: textoIa(e && (e.paraPessoa || e.message)).replace(/^\[[^\]]*\]\s*/, '') || 'não deu para ler a lista' });
+        }
+        // a lista da chave do Gemini também diz qual é o "pro" do Ultra automático
+        if (id === 'gemini' && cfg.apiKey) require('../ultra').lembrarLista(cfg, modelos.map((m) => m.id));
+        return json(res, 200, { ia: id, modelos: modelos.slice(0, 2000), total: modelos.length, ...(id === 'gemini' ? { estado: estadoDosModelos() } : {}) });
+      }
+      if (rota === 'escolher') {
+        if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar para trocar de modelo' });
+        const p = E.planejar(corpo.modo, corpo.valor, cfg, { solo, locais: true });
+        if (p.erro) return json(res, ['solo', 'sem-chave'].includes(p.erro) ? 409 : 400, { erro: `Nada mudou: ${p.texto}.` });
+        saveConfig(p.mudar);
+        require('../gemini').esquecerPausados();
+        const estado = estadoDosModelos();
+        log(`[site] ${corpo.modo === 'ultra' ? 'no Ultra' : 'no Normal'} agora responde: ${estado[corpo.modo].rotulo}`);
+        return json(res, 200, { ok: true, estado });
       }
       return json(res, 404, { erro: 'não encontrado' });
     } catch (e) {

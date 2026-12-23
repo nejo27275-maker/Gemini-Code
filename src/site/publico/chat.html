@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/tuim.css">
 <link rel="stylesheet" href="/chat.css">
+<link rel="stylesheet" href="/quem-responde.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -236,7 +237,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
       <span>Até terminar</span>
     </button>
-    <button id="btn-ultra" class="botao-sec botao-ate botao-ultra" type="button" aria-pressed="false" aria-label="Modo Ultra" title="Modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota)">
+    <button id="btn-ultra" class="botao-sec botao-ate botao-ultra" type="button" aria-pressed="false" aria-label="Modo Ultra" title="Modo Ultra: o modelo que você escolheu para ele (ou o mais forte da sua chave), pensando no máximo (mais lento, e gasta mais)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
       <span>Ultra</span>
     </button>
@@ -261,10 +262,11 @@
           <option value="cyber" title="Segurança digital defensiva: proteger contas, celular e PC, reconhecer golpes, revisar código e aprender (CTF)">Cyber (segurança)</option>
         </select>
       </label>
-      <label id="ia-caixa" class="aliado-caixa" hidden>
-        <span class="ia-rotulo">IA</span>
-        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
-      </label>
+      <!-- v0.107.0: quem responde (o modelo do Normal ou, com o ⚡ ligado, o do Ultra): abre a janela com todos os modelos -->
+      <div id="ia-caixa" class="aliado-caixa ia-caixa">
+        <span class="ia-rotulo" aria-hidden="true">IA</span>
+        <button id="btn-quem" class="sel-aliado btn-quem" type="button" aria-haspopup="dialog" aria-label="Quem responde"><span id="quem-raio" aria-hidden="true" hidden>⚡ </span><span id="quem-nome">…</span></button>
+      </div>
       <label id="resposta-caixa" class="aliado-caixa">
         <span class="ia-rotulo">Resposta</span>
         <select id="sel-resposta" class="sel-aliado" aria-label="Tamanho das respostas">
@@ -283,9 +285,11 @@
       <p data-so-web hidden>Escreva o que você precisa, ou mande uma foto, um áudio ou um vídeo pelo clipe: eu explico, escrevo, resumo, traduzo, leio o que está na foto, transcrevo o áudio, conto o que acontece no vídeo e ajudo a estudar. No menu (☰) ficam as conversas guardadas, o Estudo, o Xadrez, a Música, o Treino, o Design, a Bíblia e o Criar site.</p>
       <div class="sugestoes">
         <button class="sugestao" type="button">O que você consegue fazer?</button>
-        <button class="sugestao" type="button">Explique o projeto desta pasta</button>
+        <button class="sugestao" type="button" data-so-celular>Explique o projeto desta pasta</button>
         <button class="sugestao" type="button">Me ajude a escrever um e-mail</button>
-        <button class="sugestao" type="button">Crie uma imagem de um café aconchegante para o feed</button>
+        <button class="sugestao" type="button" data-so-celular>Crie uma imagem de um café aconchegante para o feed</button>
+        <button class="sugestao" type="button" data-so-web hidden>Explique como funciona a energia solar</button>
+        <button class="sugestao" type="button" data-so-web hidden>Monte um roteiro de 3 dias no Rio de Janeiro</button>
       </div>
     </section>
     <ol id="mensagens" class="mensagens" role="log" aria-label="Conversa"></ol>
@@ -352,6 +356,8 @@
 <script src="/formula-nucleo.js"></script>
 <script src="/resposta-nucleo.js"></script>
 <script src="/modos-nucleo.js"></script>
+<script src="/modelos-nucleo.js"></script>
+<script src="/quem-responde.js"></script>
 <script src="/segredos-nucleo.js"></script>
 <script src="/estudo-nucleo.js"></script>
 <script src="/conselho-nucleo.js"></script>

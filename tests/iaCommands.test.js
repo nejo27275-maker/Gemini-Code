@@ -515,64 +515,16 @@ test('quemResponde, descreverModeloDaConversa e iaDoModelo (v0.100.0): o chat di
   for (const [i, nao] of ['gemini-3.6-pro', 'hydrogen', '', 'claude-; rm -rf', null, { toString: 1 }].entries()) assert.equal(iaCmds.iaDoModelo(nao), null, `caso ${i}`);
 });
 
-test('a escolha da IA no chat do site (v0.100.0): quem responde primeiro, as outras com chave, o "Voltar ao de antes", o aliado de modelo próprio e nada no modo solo', () => {
-  const e = (cfg, o) => iaCmds.escolhasDoChat(cfg, o);
-  const r = (lista) => lista.map((x) => `${x.atual ? '*' : ''}${x.valor}=${x.rotulo}${x.fixa ? ' [fixa]' : ''}`);
-  // quem responde, em poucas palavras (no automático, o site usa a nuvem quando ela tem chave: src/site/servidor.js modeloDoSite)
-  assert.equal(iaCmds.rotuloCurto({}), 'Automático (modelo local)');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'hybrid', apiKey: 'x' }), 'Automático (Gemini)');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'hybrid', apiKeyLocked: 'cifrada' }), 'Automático (Gemini)', 'a chave trancada conta, como no quemResponde');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'hybrid', hybridCloud: 'claude', iaChaves: { claude: FALSAS.claude } }), 'Automático (Claude)');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'hybrid', hybridCloud: 'claude' }), 'Automático (modelo local)', 'a nuvem sem chave não responde');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'hybrid', hybridCloud: 'openai', openaiApiKey: 'x' }), 'Automático (API OpenAI)');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'gemini' }), 'Gemini');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'claude' }), 'Claude (Anthropic)');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'openrouter' }), 'OpenRouter (vários modelos com uma chave só)');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'ollama' }), 'Ollama (local)');
-  assert.equal(iaCmds.rotuloCurto({ provider: 'hybrid', modoSolo: true }), 'code-ia (modo solo)');
-  for (const estranho of [{ toString: 1 }, ['claude'], 42, '__proto__', 'constructor']) {
-    assert.equal(typeof iaCmds.rotuloCurto({ provider: estranho }), 'string', 'um provider estranho nunca quebra');
-  }
-
-  // sem outra IA com chave: uma opção só (a página esconde a caixa)
-  assert.deepEqual(r(e({ provider: 'hybrid', apiKey: 'x' })), ['*=Automático (Gemini)']);
-  // com chaves: quem responde primeiro, depois as outras na ordem da tabela
+test('o modelo próprio de um aliado, como a janela "Quem responde" mostra: o que responde, sem nunca mostrar uma chave colada no lugar dele', () => {
   const comChaves = { provider: 'hybrid', apiKey: 'x', iaChaves: { gpt: FALSAS.gpt, claude: FALSAS.claude } };
-  assert.deepEqual(r(e(comChaves)), ['*=Automático (Gemini)', 'claude=Claude (Anthropic)', 'gpt=GPT (OpenAI)']);
-  // com uma delas respondendo: ela primeiro, as outras, e o "Voltar ao de antes" (o provedor de antes da primeira IA)
-  assert.deepEqual(r(e({ ...comChaves, provider: 'claude', providerAntesDaIa: 'gemini' })), ['*claude=Claude (Anthropic)', 'gpt=GPT (OpenAI)', 'voltar=Voltar ao de antes: Gemini']);
-  assert.deepEqual(r(e({ ...comChaves, provider: 'gpt' })), ['*gpt=GPT (OpenAI)', 'claude=Claude (Anthropic)', 'voltar=Voltar ao de antes: Automático (Gemini)']);
-  assert.deepEqual(r(e({ ...comChaves, provider: 'claude', providerAntesDaIa: '__proto__' })).at(-1), 'voltar=Voltar ao de antes: Automático (Gemini)', 'um "de antes" estranho volta ao automático');
-  // a IA em uso sem chave (apagada depois) ainda aparece como a atual, e o "Voltar" continua
-  assert.deepEqual(r(e({ provider: 'deepseek', apiKey: 'x', iaChaves: { claude: FALSAS.claude } })), ['*deepseek=DeepSeek', 'claude=Claude (Anthropic)', 'voltar=Voltar ao de antes: Automático (Gemini)']);
-  // a chave da variável do ambiente conta (como em todo lugar)
-  process.env.GROQ_API_KEY = FALSAS.groq;
-  try {
-    assert.deepEqual(r(e({ provider: 'gemini' })), ['*=Gemini', 'groq=Groq (modelos abertos, muito rápidos)']);
-  } finally { delete process.env.GROQ_API_KEY; }
-  // no modo solo, nada (só o code-ia responde)
-  assert.deepEqual(e({ ...comChaves, modoSolo: true }), []);
-  // cada opção que a página oferece é uma que o "usar" aceita, e nenhuma traz a chave
-  for (const cfg of [comChaves, { ...comChaves, provider: 'claude', providerAntesDaIa: 'hybrid' }]) {
-    for (const op of e(cfg).filter((x) => !x.atual)) assert.ok(iaCmds.planoDeUso(op.valor, cfg).mudar, `"${op.valor}" é aceito pelo usar`);
-    const json = JSON.stringify(e(cfg));
-    for (const c of [FALSAS.gpt, FALSAS.claude]) assert.ok(!json.includes(c) && !json.includes(c.slice(-12)), 'a chave nunca vai para a página');
-  }
-
-  // o aliado de modelo próprio: a escolha não vale para ele, então a lista é só o modelo dele, travada
-  assert.deepEqual(r(e(comChaves, { modeloDoAliado: 'gemini-3.6-pro' })), ['*=Modelo do aliado: o Gemini (gemini-3.6-pro) [fixa]']);
-  assert.deepEqual(r(e(comChaves, { modeloDoAliado: '@claude' })), ['*=Modelo do aliado: o Claude (Anthropic), modelo claude-opus-5-5 [fixa]'], 'o padrão do Claude');
-  assert.deepEqual(r(e(comChaves, { modeloDoAliado: '@gpt' })), ['*=Modelo do aliado: o GPT (OpenAI), o modelo mais novo da sua chave [fixa]']);
-  assert.deepEqual(r(e(comChaves, { modeloDoAliado: 'claude:claude-haiku-5-5' })), ['*=Modelo do aliado: o Claude (Anthropic), modelo claude-haiku-5-5 [fixa]']);
-  assert.deepEqual(r(e(comChaves, { modeloDoAliado: '@local' })), ['*=Modelo do aliado: o modelo local (llama.cpp: local-model) [fixa]']);
-  assert.deepEqual(r(e(comChaves, { modeloDoAliado: '' })), r(e(comChaves)), 'sem modelo próprio, a escolha normal');
-  assert.deepEqual(r(e(comChaves, { modeloDoAliado: { toString: 1 } })), r(e(comChaves)), 'um modelo estranho é como nenhum');
-  assert.deepEqual(r(e({ provider: 'hybrid', apiKey: 'x' }, { modeloDoAliado: 'gemini-3.6-pro' })), ['*=Automático (Gemini)'], 'sem outra IA com chave, nada a escolher nem a travar');
-  // uma chave colada no lugar do modelo do aliado nunca aparece
+  const m = (modelo) => iaCmds.modeloDoAliadoParaMostrar(modelo, comChaves);
+  assert.equal(m('gemini-3.6-pro'), 'o Gemini (gemini-3.6-pro)');
+  assert.equal(m('@claude'), 'o Claude (Anthropic), modelo claude-opus-5-5', 'o padrão do Claude');
+  assert.equal(m('@gpt'), 'o GPT (OpenAI), o modelo mais novo da sua chave');
+  assert.equal(m('claude:claude-haiku-5-5'), 'o Claude (Anthropic), modelo claude-haiku-5-5');
+  assert.equal(m('@local'), 'o modelo local (llama.cpp: local-model)');
   for (const colada of [FALSAS.claude, `claude:${FALSAS.claude}`, `@${FALSAS.gpt}`, `openai:${FALSAS.gpt}`, ['abc', 'DEF', '0123456789', 'ghijklmnop'].join('')]) {
-    const lista = e(comChaves, { modeloDoAliado: colada });
-    assert.deepEqual(r(lista), ['*=Modelo do aliado: o modelo próprio dele [fixa]']);
-    assert.equal(iaCmds.modeloDoAliadoParaMostrar(colada, comChaves), 'o modelo próprio dele');
+    assert.equal(m(colada), 'o modelo próprio dele');
   }
 });
 

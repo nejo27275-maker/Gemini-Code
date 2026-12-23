@@ -9,7 +9,9 @@
  *     forte, prévia, grátis);
  *   - procurar(lista, texto): a busca, sem acento nem maiúscula;
  *   - lerEscolha/escreverEscolha: o valor guardado ('' = automático; "gemini-..." = um modelo do Gemini; "claude:NOME" =
- *     um modelo de outra IA).
+ *     um modelo de outra IA; "claude:" = o de sempre dessa IA);
+ *   - consertoDoPedido/consertar: a lista da chave do Gemini traz modelos que não aceitam tudo (um Gemma pequeno não tem
+ *     a instrução do sistema, ferramentas ou visão). O Google diz qual parte recusou, e o pedido vai de novo sem ela.
  * Nenhum nome de modelo mora aqui: eles vêm da lista da chave da pessoa, e só passam por estas regras. */
 (function (raiz, fabrica) {
   if (typeof module === 'object' && module.exports) module.exports = fabrica();
@@ -220,6 +222,8 @@
     const menor = m[2] || '0';
     return Number(m[1]) * 100 + Number(/^grok/.test(base) && menor.length === 2 && menor.endsWith('0') ? menor[0] : menor);
   }
+  // na chave do Gemini vêm três famílias: os Gemini primeiro, depois os Gemma (abertos, menores) e os LearnLM (estudo)
+  const ordemDaFamilia = (id) => (/^gemini-/.test(id) ? 0 : /^gemma-/.test(id) ? 1 : 2);
   const ordemDoTipo = (nome) => (LITE.test(nome) ? 3 : RAPIDO.test(nome) ? 2 : FORTE.test(nome) ? 0 : 1);
 
   /**
@@ -249,6 +253,7 @@
       };
     });
     prontos.sort((a, b) => (Number(a.datado) - Number(b.datado))
+      || (ia === 'gemini' ? ordemDaFamilia(a.m.id) - ordemDaFamilia(b.m.id) : 0)
       || (comData ? b.m.criado - a.m.criado : 0)
       || (b.versao === a.versao ? 0 : b.versao - a.versao)
       || (Number(a.previa) - Number(b.previa)) || (a.tipo - b.tipo) || (Number(a.comDataNoNome) - Number(b.comDataNoNome)) || (a.m.id < b.m.id ? -1 : 1));
@@ -258,15 +263,25 @@
     }));
   }
 
-  /** A busca na lista pronta: todas as palavras, no nome, no id ou nas marcas. Vazio devolve a lista inteira. */
-  function procurar(lista, texto) {
+  /**
+   * A busca na lista pronta: todas as palavras, no nome, no id ou nas marcas. Vazio devolve a lista inteira. `nomes`: como
+   * se chama o dono da lista ("openrouter", "OpenRouter"): só o nome dele traz tudo, e "openrouter llama" acha os Llama de lá.
+   */
+  function procurar(lista, texto, nomes = []) {
     const ps = semAcento(texto).slice(0, 80).split(/\s+/).filter(Boolean);
     const itens = Array.isArray(lista) ? lista : [];
     if (!ps.length) return itens;
-    return itens.filter((m) => {
+    const donos = (Array.isArray(nomes) ? nomes : []).map(semAcento).filter(Boolean);
+    if (donos.includes(ps.join(' '))) return itens;
+    const com = (palavrasDaBusca) => itens.filter((m) => {
       const onde = semAcento(`${m.nome} ${m.id} ${(m.marcas || []).join(' ')}`);
-      return ps.every((p) => onde.includes(p));
+      return palavrasDaBusca.every((p) => onde.includes(p));
     });
+    const achados = com(ps);
+    if (achados.length) return achados;
+    const doDono = new Set(donos.flatMap((d) => d.split(/[^a-z0-9.]+/)));
+    const resto = ps.filter((p) => !doDono.has(p));
+    return !resto.length ? itens : resto.length < ps.length ? com(resto) : [];
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -274,7 +289,8 @@
   // ------------------------------------------------------------------------------------------------------------------
   /**
    * O valor guardado (o Normal ou o Ultra): { ia: '', modelo: '' } é o automático; { ia: 'gemini', modelo }; { ia:
-   * 'claude', modelo }. `existe(id)` diz se a IA está na tabela (src/ias.js). null = não é uma escolha que valha.
+   * 'claude', modelo } (modelo '' = o de sempre dessa IA). `existe(id)` diz se a IA está na tabela (src/ias.js). null =
+   * não é uma escolha que valha.
    */
   function lerEscolha(valor, existe = () => false) {
     if (typeof valor !== 'string') return null;
@@ -286,12 +302,91 @@
     if (!IA_OK.test(id)) return null;
     const modelo = v.slice(i + 1).trim();
     if (id === 'gemini') return GEMINI_OK.test(modelo) ? { ia: 'gemini', modelo } : null;
-    return existe(id) === true && MODELO_OK.test(modelo) ? { ia: id, modelo } : null;
+    return existe(id) === true && (!modelo || MODELO_OK.test(modelo)) ? { ia: id, modelo } : null;
   }
   /** O contrário: o texto que fica guardado. */
   const escreverEscolha = (ia, modelo) => (!ia ? '' : ia === 'gemini' ? modelo : `${ia}:${modelo}`);
+  /**
+   * Quem responde, em poucas palavras: o nome do modelo e, quando ele não diz de quem é (ou a mesma chave serve modelos de
+   * várias empresas), o nome da IA antes: "Claude Opus 9", "OpenRouter · Llama 4 Maverick", "Cohere · Command A".
+   */
+  function rotuloDaEscolha({ nome = '', varias = false } = {}, modelo = '', exibir = '') {
+    const daIa = limpar(nome);
+    if (!modelo) return daIa;
+    const doModelo = nomeLegivel(modelo, exibir);
+    return !daIa || (!varias && semAcento(doModelo).includes(semAcento(daIa))) ? doModelo : `${daIa} · ${doModelo}`;
+  }
+
+  // ------------------------------------------------------------------------------------------------------------------
+  // O pedido ao Gemini que um modelo recusou por uma parte dele
+  // ------------------------------------------------------------------------------------------------------------------
+  const NAO_TEM = /(?:not|n't|no longer)\s+(?:be\s+|currently\s+|yet\s+)?(?:enabl|support|availab|allow|accept)|unsupported|cannot|can't/i;
+  const MAX_RESULTADO = 4000; // o resultado de uma ferramenta que vira texto
+  const partesDe = (corpo) => (Array.isArray(campo(corpo, 'contents')) ? corpo.contents : []).flatMap((c) => (Array.isArray(campo(c, 'parts')) ? c.parts : []));
+  const temMidia = (corpo, tipo) => partesDe(corpo).some((p) => comoTexto(campo(campo(p, 'inlineData'), 'mimeType')).startsWith(tipo));
+  /**
+   * O que tirar deste pedido (o corpo que foi para o Gemini) quando ele volta com um 400, ou '': 'sistema' (a instrução
+   * passa para dentro da primeira fala), 'ferramentas' (as chamadas viram texto), 'imagens' ou 'audios' (o modelo não vê
+   * ou não ouve: quem chama decide se outro modelo responde). O pensamento e o JSON já têm o conserto deles.
+   */
+  function consertoDoPedido(erro, corpo) {
+    if (Number(campo(erro, 'status')) !== 400) return '';
+    const m = comoTexto(campo(erro, 'mensagem')).slice(0, 2000);
+    if (!m || !NAO_TEM.test(m)) return '';
+    if (campo(corpo, 'systemInstruction') && /(?:developer|system)[ _-]?(?:instruction|prompt|message|role)/i.test(m)) return 'sistema';
+    if (campo(corpo, 'tools') && /function[ _-]?(?:call|declaration)|tool[ _-]?(?:use|call|config)|\btools?\b/i.test(m)) return 'ferramentas';
+    if (temMidia(corpo, 'image/') && /image|vision|multimodal|input modalit/i.test(m) && !/audio|video/i.test(m)) return 'imagens';
+    if (temMidia(corpo, 'audio/') && /audio|input modalit/i.test(m)) return 'audios';
+    return '';
+  }
+  /** Uma parte de ferramenta em texto (o modelo que não tem ferramentas recusa a chamada e o resultado no histórico). */
+  function ferramentaEmTexto(p) {
+    const fc = campo(p, 'functionCall');
+    if (fc) return `[usei a ferramenta ${limpar(campo(fc, 'name'), 64)}]`;
+    const r = campo(campo(p, 'functionResponse'), 'response');
+    let t = typeof r === 'string' ? r : comoTexto(campo(r, 'resultado')) || comoTexto(campo(r, 'result')) || comoTexto(campo(r, 'erro')) || comoTexto(campo(r, 'error'));
+    if (!t) { try { t = JSON.stringify(r) || ''; } catch { t = ''; } }
+    return `[resultado de ${limpar(campo(campo(p, 'functionResponse'), 'name'), 64)}: ${t.slice(0, MAX_RESULTADO)}]`;
+  }
+  /** O mesmo pedido sem a parte recusada (um objeto novo: o histórico de quem chamou não muda). */
+  function consertar(corpo, conserto) {
+    if (conserto === 'sistema') {
+      const { systemInstruction, ...resto } = corpo;
+      const texto = (Array.isArray(campo(systemInstruction, 'parts')) ? systemInstruction.parts : []).map((p) => comoTexto(campo(p, 'text'))).filter(Boolean).join('\n\n');
+      if (!texto) return resto;
+      const contents = Array.isArray(resto.contents) ? resto.contents : [];
+      const inicio = { text: `[Instruções para você, válidas na conversa inteira]\n${texto}\n[Fim das instruções. O que vem agora é a conversa com a pessoa.]` };
+      return contents.length && contents[0].role === 'user'
+        ? { ...resto, contents: [{ ...contents[0], parts: [inicio, ...(contents[0].parts || [])] }, ...contents.slice(1)] }
+        : { ...resto, contents: [{ role: 'user', parts: [inicio] }, ...contents] };
+    }
+    const trocar = (f) => ({
+      ...corpo,
+      contents: (corpo.contents || []).map((c) => (Array.isArray(campo(c, 'parts')) && c.parts.some((p) => f(p) !== p) ? { ...c, parts: c.parts.map(f) } : c)),
+    });
+    if (conserto === 'ferramentas') {
+      const novo = trocar((p) => (campo(p, 'functionCall') || campo(p, 'functionResponse') ? { text: ferramentaEmTexto(p) } : p));
+      delete novo.tools;
+      delete novo.toolConfig;
+      return novo;
+    }
+    const midia = conserto === 'imagens' ? 'image/' : conserto === 'audios' ? 'audio/' : '';
+    if (!midia) return corpo;
+    const nota = conserto === 'imagens' ? '[aqui vai uma imagem que este modelo não consegue ver: diga isso à pessoa]' : '[aqui vai um áudio que este modelo não consegue ouvir: diga isso à pessoa]';
+    return trocar((p) => (comoTexto(campo(campo(p, 'inlineData'), 'mimeType')).startsWith(midia) ? { text: nota } : p));
+  }
+  /** O aviso para a pessoa, só do que muda o que ela recebe ('' = um detalhe do formato). */
+  function avisoDoConserto(conserto, modelo) {
+    const nome = nomeLegivel(modelo);
+    if (conserto === 'ferramentas') return `O ${nome} não usa ferramentas: ele responde aqui só conversando.`;
+    if (conserto === 'imagens') return `O ${nome} não vê imagens.`;
+    if (conserto === 'audios') return `O ${nome} não ouve áudio.`;
+    return '';
+  }
 
   return Object.freeze({
-    MODELO_OK, GEMINI_OK, MAX_ITENS, ler, responde, nomeLegivel, partesDoNome, marcas, versao, arrumar, procurar, lerEscolha, escreverEscolha, limpar,
+    MODELO_OK, GEMINI_OK, MAX_ITENS, ler, responde, nomeLegivel, partesDoNome, marcas, versao, arrumar, procurar, lerEscolha, escreverEscolha, rotuloDaEscolha,
+    limpar,
+    consertoDoPedido, consertar, avisoDoConserto,
   });
 });

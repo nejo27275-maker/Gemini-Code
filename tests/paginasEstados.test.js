@@ -87,7 +87,7 @@ async function subirSite(t) {
   });
   // v0.100.0: as outras IAs com uma empresa de mentira (a lista de modelos; nada sai daqui)
   const fetchIas = async () => new Response(JSON.stringify({ data: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map((id) => ({ id })) }), { status: 200, headers: { 'content-type': 'application/json' } });
-  const s = site.criarServidorSite({ conversar, testarTudo, conselho, fetchIas, pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  const s = site.criarServidorSite({ conversar, testarTudo, conselho, fetchIas, lerModelosDoOllama: async () => [{ name: 'qwen3:4b', sizeGB: 2.6 }], pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   return s;
@@ -147,7 +147,7 @@ const ESTADOS = [
   // v0.100.0: as outras IAs — o Claude com a chave guardada (uma chave FICTÍCIA, montada em partes), respondendo agora,
   // e o "Trocar o modelo" aberto com a lista da chave. A config fica entre os estados, então só guarda e usa se faltar.
   ['/chaves', 'as outras IAs com uma chave em uso e o modelo aberto', async (ses) => {
-    await ses.esperar(`document.querySelectorAll("#ias-lista .ias-item").length === ${Object.keys(IAS).length}`); // v0.107.0: todas as do catálogo
+    await ses.esperar(`document.querySelectorAll("#ias-lista .ias-item, #ias-catalogo .ias-item").length === ${Object.keys(IAS).length}`); // v0.107.0: todas as do catálogo
     const temChave = await ses.js(`Boolean(document.querySelector('[aria-label="Apagar a chave do Claude"]'))`);
     if (!temChave) {
       const falsa = ['sk', 'ant', 'api03', 'chaveficticiadeteste0123456789'].join('-');
@@ -159,14 +159,14 @@ const ESTADOS = [
       await ses.js(clicar('[aria-label="Usar o Claude"]'));
       await ses.esperar('Boolean(document.querySelector(".ias-item.em-uso")) && !document.getElementById("ias-voltar").hidden');
     }
-    await ses.js(`(() => { document.querySelector('details.ias-modelo').open = true; const q = document.getElementById('ias-modelo-qual'); q.value = 'claude'; q.dispatchEvent(new Event('change')); })()`);
+    await ses.js(`(() => { document.getElementById('ias-todas').open = true; document.getElementById('ias-modelo').open = true; const q = document.getElementById('ias-modelo-qual'); q.value = 'claude'; q.dispatchEvent(new Event('change')); })()`);
     await ses.js(clicar('#ias-ver-modelos'));
     await ses.esperar('/modelos na sua chave/.test(document.getElementById("ias-modelo-msg").textContent)');
     await ses.js(`document.getElementById('t-ias').scrollIntoView()`);
   }],
-  // v0.100.0: a escolha da IA no topo do chat (a segunda linha do topo, com o aliado). A chave FICTÍCIA do Claude já vem
-  // do estado anterior (a config fica entre os estados); se este rodar sozinho, guarda e usa pela API da própria página.
-  ['/chat', 'a escolha da IA no topo', async (ses) => {
+  // v0.107.0: a janela "Quem responde" do chat, com os modelos das chaves. A chave FICTÍCIA do Claude já vem do estado
+  // anterior (a config fica entre os estados); se este rodar sozinho, guarda e usa pela API da própria página.
+  ['/chat', 'a janela Quem responde', async (ses) => {
     await ses.esperar('!document.getElementById("texto").disabled');
     const falsa = ['sk', 'ant', 'api03', 'chaveficticiadeteste0123456789'].join('-');
     await ses.js(`(async () => {
@@ -177,7 +177,10 @@ const ESTADOS = [
       if (!e.outra) await pedir('/api/chaves/ias/usar', { id: 'claude' });
       document.dispatchEvent(new Event('visibilitychange'));
     })()`);
-    await ses.esperar('!document.getElementById("ia-caixa").hidden && !document.getElementById("escolhas-topo").hidden && document.getElementById("sel-ia").value === "claude"');
+    await ses.esperar('!document.getElementById("ia-caixa").hidden && !document.getElementById("escolhas-topo").hidden && /^Claude/.test(document.getElementById("quem-nome").textContent)');
+    await ses.js(clicar('#btn-quem'));
+    await ses.esperar('document.getElementById("dlg-quem").open && /^[0-9]+ modelos para escolher$/.test(document.querySelector(".qr-conta").textContent)');
+    await ses.js(clicar('#qr-aba-ultra'));
   }],
   ['/design', 'um retângulo selecionado', async (ses) => {
     await ses.tecla('r', 'KeyR', 82, { text: 'r' });

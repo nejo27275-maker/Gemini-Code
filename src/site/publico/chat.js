@@ -60,14 +60,11 @@
   const elModoVoz = $('btn-modo-voz');
   const elAliadoCaixa = $('aliado-caixa');
   const elSelAliado = $('sel-aliado');
-  const elIaCaixa = $('ia-caixa'); // v0.100.0: qual IA responde
-  const elSelIa = $('sel-ia');
+  const elQuem = $('btn-quem'); // v0.107.0: quem responde (o modelo do Normal ou o do Ultra)
+  const elQuemNome = $('quem-nome');
+  const elQuemRaio = $('quem-raio');
   const elResposta = $('sel-resposta'); // v0.107.0: o tamanho das respostas (curta, na medida ou completa)
   const RE = window.GeminiResposta; // v0.107.0: o núcleo da resposta (o que pedir em seguida, os tempos e os tokens)
-  const elEscolhasTopo = $('escolhas-topo'); // a segunda linha do topo: o aliado, a IA e o tamanho da resposta
-  let iaFixa = false; // o aliado aberto tem modelo próprio: a escolha da IA não vale para ele
-  /** Com mais de duas escolhas na linha, o celular mostra só os valores (os nomes ao lado não cabem). */
-  const ajustarEscolhas = () => { elEscolhasTopo.dataset.cheia = String(!elAliadoCaixa.hidden || !elIaCaixa.hidden); };
   // v0.105.0: o modo da conversa (medicina, cyber)
   const elSelModo = $('sel-modo');
   const MODO_GUARDADO = 'gc-modo-chat';
@@ -89,13 +86,7 @@
     anunciar(modo ? `Modo ${o ? o.textContent : modo} ligado: vale a partir da próxima mensagem.` : 'Modo normal.');
   });
   // as sugestões da página (voltam quando a conversa é com o agente geral); na versão web, as que não usam o celular
-  const SUGESTOES_WEB = [
-    'O que você consegue fazer?',
-    'Me ajude a escrever um e-mail',
-    'Explique como funciona a energia solar',
-    'Monte um roteiro de 3 dias no Rio de Janeiro',
-  ];
-  const SUGESTOES_PADRAO = WEB ? SUGESTOES_WEB : Array.from(document.querySelectorAll('.sugestao'), (b) => b.textContent);
+  const SUGESTOES_PADRAO = Array.from(document.querySelectorAll(`.sugestao:not([${WEB ? 'data-so-celular' : 'data-so-web'}])`), (b) => b.textContent);
   // v0.87.0: com o modo de estudo ligado, as sugestões são de estudo (as do aliado voltam quando ele desliga)
   const SUGESTOES_ESTUDO = [
     'Me explique frações passo a passo',
@@ -547,7 +538,7 @@
     elConselho.disabled = sim || encerrada;
     if (botaoDeNovo) botaoDeNovo.disabled = sim || encerrada;
     elSelAliado.disabled = sim; // trocar de aliado no meio de uma resposta, não
-    elSelIa.disabled = sim || iaFixa; // nem de IA (v0.100.0)
+    elQuem.disabled = sim; // nem de modelo
     ajustarDepois();
   }
 
@@ -934,6 +925,7 @@
   function marcarUltra(ligado, { lembrar = true } = {}) {
     ultra = Boolean(ligado);
     elUltra.setAttribute('aria-pressed', String(ultra));
+    mostrarQuem();
     if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
   }
   // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
@@ -981,8 +973,11 @@
       } catch { /* sem armazenamento */ }
     }
   }
-  /** O nível e a matéria (o diálogo). Ligar grava os dois também na página /estudo, se os dados dela estiverem bons. */
-  async function escolherEstudo() {
+  /**
+   * O nível e a matéria (o diálogo). Ligar grava os dois também na página /estudo, se os dados dela estiverem bons.
+   * `pedido`: o que veio escrito em "/estudo médio história" (o nível, se for um da lista, e a matéria já preenchidos).
+   */
+  async function escolherEstudo(pedido = '') {
     const sel = $('estudo-nivel');
     if (!sel.options.length) {
       for (const [k, n] of Object.entries(EN.NIVEIS)) {
@@ -991,7 +986,13 @@
         sel.append(o);
       }
     }
-    const atual = estudo || (() => { const { estado } = lerEstudo(); return { nivel: estado.nivel, materia: estado.materia }; })();
+    let atual = estudo || (() => { const { estado } = lerEstudo(); return { nivel: estado.nivel, materia: estado.materia }; })();
+    if (pedido) {
+      const [primeira, ...resto] = pedido.split(/\s+/);
+      const nivel = primeira.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const temNivel = Object.prototype.hasOwnProperty.call(EN.NIVEIS, nivel);
+      atual = { nivel: temNivel ? nivel : atual.nivel, materia: EN.linha(temNivel ? resto.join(' ') || atual.materia : pedido, EN.LIMITES.materia) };
+    }
     const { valor, dados } = await G.abrirDialogo($('dlg-estudo'), {
       antes: () => {
         sel.value = EN.nivelValido(atual.nivel);
@@ -1008,23 +1009,21 @@
     return true;
   }
   if (!EN) elEstudo.hidden = true; // sem o núcleo (um cache antigo), o botão não aparece
-  elEstudo.addEventListener('click', async () => {
-    if (estudo) {
-      marcarEstudo(null);
-      anunciar('Modo de estudo desligado: as respostas voltam ao normal.');
-      return;
-    }
-    if (await escolherEstudo()) {
-      anunciar(`Modo de estudo ligado (${EN.NIVEIS[estudo.nivel].rotulo}): a IA explica passo a passo e confere se você entendeu.`);
-      if (ponteiroFino) elTexto.focus({ preventScroll: true });
-    }
-  });
+  async function ligarEstudo(pedido = '') {
+    if (!await escolherEstudo(pedido)) return;
+    anunciar(`Modo de estudo ligado (${EN.NIVEIS[estudo.nivel].rotulo}): a IA explica passo a passo e confere se você entendeu.`);
+    if (ponteiroFino) elTexto.focus({ preventScroll: true });
+  }
+  function desligarEstudo() {
+    marcarEstudo(null);
+    anunciar('Modo de estudo desligado: as respostas voltam ao normal.');
+  }
+  elEstudo.addEventListener('click', () => { if (estudo) desligarEstudo(); else ligarEstudo(); });
   $('btn-estudo-mudar').addEventListener('click', async () => {
     if (await escolherEstudo()) anunciar(`${$('estudo-faixa-texto').textContent}.`);
   });
   $('btn-estudo-desligar').addEventListener('click', () => {
-    marcarEstudo(null);
-    anunciar('Modo de estudo desligado: as respostas voltam ao normal.');
+    desligarEstudo();
     elEstudo.focus();
   });
 
@@ -1405,13 +1404,16 @@
     return li;
   }
 
-  elUltra.addEventListener('click', () => {
-    marcarUltra(!ultra);
+  function trocarUltra(ligado) {
+    marcarUltra(ligado);
     // v0.88.0: na web, mexer no Ultra é a pessoa pedindo outra tentativa: os modelos que o modo contínuo deixou de lado
     // (sem cota) voltam a ser tentados, como nos Ajustes do app
     if (WEB && window.GeminiWebBase) window.GeminiWebBase.esquecerPausados();
-    anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
-  });
+    const e = quem.estado();
+    const doUltra = e && !e.aliado && !e.solo ? `responde ${e.ultra.rotulo}, ` : '';
+    anunciar(ultra ? `Modo Ultra ligado: ${doUltra}pensando no máximo (mais lento, e gasta mais).` : 'Modo Ultra desligado.');
+  }
+  elUltra.addEventListener('click', () => trocarUltra(!ultra));
   elAte.addEventListener('click', () => {
     marcarAte(!ateTerminar);
     anunciar(ateTerminar ? 'Modo até terminar ligado: o agente continua sozinho até a tarefa estar feita (você ainda pode parar).' : 'Modo até terminar desligado.');
@@ -1522,7 +1524,7 @@
     if (rec) { try { rec.stop(); } catch { /* já parou */ } return; } // tocar de novo: manda o que já ouviu
     if (ouvinte && ouvinte.ouvindo) { ouvinte.cancelar(); return; } // pelo Termux, tocar de novo cancela
     if (ocupado || !token || preparando) return;
-    G.esquentar(); // v0.107.0: a conexão com a IA abre enquanto a pessoa fala
+    G.esquentar({ ultra }); // v0.107.0: a conexão com a IA abre enquanto a pessoa fala
     const R = Reconhecimento();
     if (ouvinte && (usarAparelho || !R)) { ouvirPeloAparelho(); return; }
     if (!R) { erroDoMic('service-not-allowed'); return; }
@@ -1683,7 +1685,6 @@
     }));
     elSelAliado.value = aliadoAtual || '';
     elAliadoCaixa.hidden = false;
-    ajustarEscolhas();
     elSubtitulo.hidden = true;
   }
   elSelAliado.addEventListener('change', async () => {
@@ -1704,56 +1705,38 @@
     atualizarTitulo();
     carregarConversas();
     trocarSugestoes(d.sugestoes && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
-    carregarIas(); // v0.100.0: o aliado novo pode ter modelo próprio
+    lerQuem(); // v0.100.0: o aliado novo pode ter modelo próprio
     anunciar(aliadoAtual ? `Agora você conversa com o aliado "${aliadoAtual}".` : 'Agora você conversa com o agente geral.');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
   });
 
-  // v0.100.0: qual IA responde, escolhida aqui mesmo (as mesmas rotas do cartão "Outras IAs" da página Chaves: só ids da
-  // tabela ou "voltar", e nada muda durante uma resposta). v0.105.0: na versão web também (só texto; fotos e imagens com o Gemini), e sem
-  // outra IA com chave a caixa fica escondida. A troca vale para o site e para o terminal (é o config), e a conversa
-  // continua: o histórico vai junto para a outra IA. Com um aliado de modelo próprio aberto, a escolha não vale para
-  // ele: a caixa mostra o modelo dele, travada, e diz por quê (nunca uma IA que não é a que responde).
-  let iaAtual = '';
-  function montarIas(estado) {
-    const escolhas = (estado && Array.isArray(estado.escolhas) ? estado.escolhas : [])
-      .filter((e) => e && typeof e.valor === 'string' && typeof e.rotulo === 'string' && e.rotulo).slice(0, 12);
-    const fixa = escolhas.length === 1 && escolhas[0].fixa === true;
-    iaFixa = fixa;
-    if (escolhas.length < 2 && !fixa) { elIaCaixa.hidden = true; ajustarEscolhas(); return; }
-    elSelIa.replaceChildren(...escolhas.map((e) => {
-      const op = criar('option', '', e.rotulo);
-      op.value = e.valor;
-      return op;
-    }));
-    iaAtual = (escolhas.find((e) => e.atual === true) || escolhas[0]).valor;
-    elSelIa.value = iaAtual;
-    elSelIa.disabled = fixa || ocupado;
-    const aliado = typeof estado.aliadoComModelo === 'string' ? estado.aliadoComModelo : '';
-    const dica = fixa
-      ? `${aliado ? `O aliado "${aliado}"` : 'Este aliado'} responde com o modelo dele. A escolha da IA vale para o agente geral e para os aliados sem modelo próprio.`
-      : (typeof estado.agora === 'string' && estado.agora ? `Agora responde: ${estado.agora}` : '');
-    elIaCaixa.title = dica;
-    elSelIa.title = dica; // a descrição para o leitor de tela (o nome é o aria-label)
-    elIaCaixa.hidden = false;
-    ajustarEscolhas();
+  // v0.107.0: quem responde, escolhido aqui entre todos os modelos das chaves da pessoa: um para o Normal e outro para o
+  // Ultra (a janela é o quem-responde.js; as rotas, /api/modelos/*). O botão mostra o do modo ligado agora. A troca vale
+  // para o site e para o terminal (é o config), nada muda durante uma resposta, e a conversa continua: o histórico vai
+  // junto para o modelo novo. Com um aliado de modelo próprio, ou no modo solo, o botão mostra quem responde de verdade e
+  // a janela diz por que a escolha não vale (nunca um modelo que não é o que responde).
+  const quem = window.GeminiQuemResponde.criar({
+    api, anunciar, ultraLigado: () => ultra, ligarUltra: (sim) => trocarUltra(sim), ocupado: () => ocupado, aoMudar: () => mostrarQuem(),
+    abrirChaves: () => { pararDeFalar(); location.href = G.enderecoCom('/chaves', token); },
+  });
+  function mostrarQuem() {
+    const e = quem.estado();
+    if (!e) return;
+    const doAliado = e.aliado && typeof e.aliado.modelo === 'string' ? e.aliado.modelo : '';
+    const nome = doAliado || (ultra ? e.ultra : e.normal).rotulo;
+    const noUltra = ultra && !doAliado && !e.solo;
+    elQuemNome.textContent = nome;
+    elQuemRaio.hidden = !noUltra;
+    elQuem.setAttribute('aria-label', `Quem responde${noUltra ? ' no Ultra' : ''}: ${nome}`);
+    elQuem.title = doAliado ? `O aliado "${e.aliado.nome}" responde com o modelo dele: ${nome}`
+      : e.solo ? 'Modo solo: só o code-ia responde' : `Responde${noUltra ? ' no Ultra' : ' agora'}: ${nome}. Toque para escolher outro modelo.`;
   }
-  let trocandoIa = false; // uma troca por vez (duas respostas fora de ordem deixariam a caixa com a IA errada)
-  let vezIa = 0; // a resposta de uma leitura antiga nunca passa por cima de uma troca mais nova
-  async function carregarIas() {
-    if ((!WEB && !token) || trocandoIa) return; // v0.105.0: na versão web também (as chaves ficam no cofre do navegador)
-    const minha = ++vezIa;
-    try {
-      const r = await api('/api/chaves/ias/estado', {});
-      if (!r.ok) return;
-      const d = await r.json();
-      if (minha === vezIa) montarIas(d);
-    } catch { /* sem conexão: a escolha fica como estava */ }
-  }
-  // a IA pode ter mudado fora desta aba (a página Chaves, o "gemini-code ia usar" ou o /ia do terminal): ao voltar para
-  // ela, a caixa lê de novo quem responde (uma chamada local, sem custo)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { carregarIas(); conferirVersao(); } });
-  window.addEventListener('pageshow', (ev) => { if (ev.persisted) { carregarIas(); conferirVersao(); } });
+  const lerQuem = () => { if (WEB || token) quem.atualizar(); };
+  elQuem.addEventListener('click', () => quem.abrir('', elQuem));
+  // quem responde pode ter mudado fora desta aba (a página Chaves, os Ajustes, o terminal): ao voltar para ela, o botão lê
+  // de novo (uma chamada local, sem custo)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { lerQuem(); conferirVersao(); } });
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted) { lerQuem(); conferirVersao(); } });
 
   // v0.107.0: o widget do Android responde na mesma conversa: ao voltar para a página, se o que está guardado mudou, ela
   // mostra as mensagens novas (uma pergunta ao servidor deste aparelho, sem IA e sem custo)
@@ -1773,25 +1756,6 @@
       carregarConversas(); // o widget pode ter começado outra: ela aparece na lista
     } catch { /* sem conexão: fica como estava */ } finally { vendoVersao = false; }
   }
-  elSelIa.addEventListener('change', async () => {
-    const valor = elSelIa.value;
-    const voltar = () => { elSelIa.value = iaAtual; };
-    if (valor === iaAtual) return;
-    if (trocandoIa) { voltar(); return; }
-    if (ocupado) { anunciar('Espere a resposta terminar para trocar de IA.'); voltar(); return; }
-    let d;
-    trocandoIa = true;
-    vezIa += 1; // uma leitura que ainda não voltou fica velha
-    try {
-      const r = await api('/api/chaves/ias/usar', { id: valor });
-      d = await r.json().catch(() => ({}));
-      if (!r.ok) { aviso(d.erro || 'Não consegui trocar de IA agora.'); voltar(); return; }
-    } catch { aviso('Sem conexão com o agente.'); voltar(); return; } finally { trocandoIa = false; }
-    montarIas(d.estado);
-    const agora = d.estado && typeof d.estado.agora === 'string' ? d.estado.agora : '';
-    anunciar(agora ? `Agora responde ${agora}.` : 'Troquei a IA.');
-  });
-
   // v0.107.0: o tamanho das respostas, escolhido aqui (o mesmo do config set-resposta e, na versão web, dos Ajustes):
   // vale a partir da próxima resposta
   let tamanhoAtual = 'normal';
@@ -2012,7 +1976,7 @@
     const t = await G.rascunhos.ler(id) || rascunhoDeAntes();
     if (t && !elTexto.value && !fila.length && id === (conversaAtual ? conversaAtual.id : '')) { elTexto.value = t; ajustarAltura(); }
   }
-  elTexto.addEventListener('input', () => { ajustarAltura(); guardarRascunho(); G.esquentar(); });
+  elTexto.addEventListener('input', () => { ajustarAltura(); guardarRascunho(); G.esquentar({ ultra }); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardarRascunho(true); });
   window.addEventListener('pagehide', () => guardarRascunho(true));
 
@@ -2053,6 +2017,7 @@
   function porNaFila() {
     const t = elTexto.value.trim();
     if (!t || !ocupado || esperando) return;
+    if (rodarComando(t)) return;
     if (t.length > MAX_MENSAGEM) { anunciar(elConta.textContent); return; }
     if (fila.length >= MAX_FILA) { anunciar(`A fila já tem ${MAX_FILA} mensagens: espere a resposta terminar.`); return; }
     fila.push(t);
@@ -2096,7 +2061,9 @@
   }
   function atualizarSugestoesComandos() {
     if (!comandosChat || !elSugestoesComandos) return fecharSugestoesComandos();
-    comandosAtuais = comandosChat.filtrar(elTexto.value);
+    // v0.107.0: primeiro os que funcionam nesta página; os do terminal depois, marcados
+    const achados = comandosChat.filtrar(elTexto.value, 100);
+    comandosAtuais = [...achados.filter((c) => comandoDaqui(c.comando)), ...achados.filter((c) => !comandoDaqui(c.comando))].slice(0, 12);
     elSugestoesComandos.replaceChildren();
     if (!comandosAtuais.length) { elSugestoesComandos.hidden = true; return; }
     for (const item of comandosAtuais) {
@@ -2105,8 +2072,8 @@
       botao.setAttribute('role', 'option');
       botao.setAttribute('aria-selected', 'false');
       botao.append(
-        criar('span', 'sugestao-comando-nome', item.comando + (item.uso ? item.uso : '')),
-        criar('span', 'sugestao-comando-desc', item.descricao)
+        criar('span', 'sugestao-comando-nome', item.comando + (item.uso ? ` ${item.uso}` : '')),
+        criar('span', 'sugestao-comando-desc', `${comandoDaqui(item.comando) ? '' : '(só no terminal) '}${item.descricao}`)
       );
       botao.addEventListener('mousedown', (ev) => ev.preventDefault());
       botao.addEventListener('click', () => completarComando(item));
@@ -2119,8 +2086,13 @@
     if (ev.key === 'Escape' && !elSugestoesComandos.hidden) {
       ev.preventDefault(); ev.stopPropagation(); fecharSugestoesComandos(); return;
     }
+    // um pedaço ("/no") é completado; o comando já escrito inteiro ("/nova") acontece (também no celular, onde o Enter
+    // é outra linha: num comando, ela não serve para nada)
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229 && !elSugestoesComandos.hidden) {
-      ev.preventDefault(); ev.stopPropagation(); completarComando(comandosAtuais[0]); return;
+      ev.preventDefault(); ev.stopPropagation();
+      const escrito = elTexto.value.trim().toLowerCase();
+      if (comandosAtuais.some((c) => c.comando === escrito)) rodarComando(escrito); else completarComando(comandosAtuais[0]);
+      return;
     }
     if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || ev.keyCode === 229 || !ponteiroFino) return;
     ev.preventDefault();
@@ -2129,9 +2101,83 @@
     else elForm.dispatchEvent(new Event('submit', { cancelable: true }));
   });
 
+  // v0.107.0: a lista da barra (/) traz os comandos do chat do terminal. Mandados daqui, eles iam para a IA, que não roda
+  // comando: um pedido gasto à toa. Os que a página também sabe fazer acontecem aqui (só o que os botões dela já fazem,
+  // nada no aparelho); os outros dizem onde funcionam, e o que a pessoa escreveu continua na caixa.
+  const LIGADO = Object.freeze(Object.assign(Object.create(null), { on: true, ligar: true, sim: true, off: false, desligar: false, nao: false, 'não': false }));
+  /** "/ultra on", "/ultra off" ou só "/ultra" (o contrário de agora). */
+  const ligadoDepois = (resto, agora) => { const r = LIGADO[resto.toLowerCase()]; return typeof r === 'boolean' ? r : !agora; };
+  /** "/modelos opus", "/modelos ultra flash", "/ia claude": a janela, com a busca escrita. "auto" e o número são do terminal. */
+  function abrirQuem(resto) {
+    const [primeira, ...outras] = resto.split(/\s+/);
+    const aba = /^(?:normal|ultra)$/i.test(primeira) ? primeira.toLowerCase() : '';
+    const busca = aba ? outras.join(' ') : resto;
+    quem.abrir(aba, elQuem, /^(?:auto|config|\d{1,4})$/i.test(busca) ? '' : busca);
+  }
+  const anexarDaqui = (resto) => { escreverNaCaixa(resto); elAnexar.click(); };
+  function mostrarComandos() {
+    elTexto.value = '/';
+    atualizarSugestoesComandos();
+    elTexto.focus();
+  }
+  function trocarDeAliado(resto) {
+    const sair = /^(?:off|geral)$/i.test(resto);
+    const alvo = resto ? [...elSelAliado.options].find((o) => (sair ? !o.value : o.value.toLowerCase() === resto.toLowerCase())) : null;
+    if (!alvo) { elSelAliado.focus(); if (resto) aviso('Não achei esse aliado: escolha um na lista, no topo do chat.'); return; }
+    elSelAliado.value = alvo.value;
+    elSelAliado.dispatchEvent(new Event('change'));
+  }
+  const DAQUI = Object.freeze(Object.assign(Object.create(null), {
+    '/modelos': abrirQuem, '/model': abrirQuem, '/ia': abrirQuem,
+    '/local': () => quem.abrir('normal', elQuem), '/cloud': () => quem.abrir('normal', elQuem), '/auto': () => quem.abrir('normal', elQuem),
+    '/codeia': () => quem.abrir('normal', elQuem, 'code-ia'),
+    '/ultra': (r) => trocarUltra(ligadoDepois(r, ultra)),
+    '/ate-terminar': (r) => { if (ligadoDepois(r, ateTerminar) !== ateTerminar) elAte.click(); },
+    '/melhorar': (r) => { if (ligadoDepois(r, melhorar) !== melhorar) elMelhorar.click(); },
+    '/nova': () => comecarNova(), '/clear': () => comecarNova(),
+    '/session': (r) => { if (/^new\b/i.test(r)) comecarNova(); else mostrarLista(); },
+    '/estudo': (r) => { if (LIGADO[r.toLowerCase()] === false) { if (estudo) desligarEstudo(); } else ligarEstudo(LIGADO[r.toLowerCase()] ? '' : r); },
+    '/conselho': (r) => { if (/^de novo$/i.test(r) && botaoDeNovo && botaoDeNovo.isConnected) { botaoDeNovo.click(); return; } escreverNaCaixa(/^de novo$/i.test(r) ? '' : r); elConselho.click(); },
+    '/imagem': anexarDaqui, '/foto': anexarDaqui,
+    '/aliado': trocarDeAliado, '/aliados': trocarDeAliado,
+    '/help': mostrarComandos, '/ajuda': mostrarComandos,
+  }));
+  // o que existe nesta página agora: na versão web não há modelo local nem aliado, e sem o núcleo o botão some
+  const TEM = Object.freeze(Object.assign(Object.create(null), {
+    '/local': () => !WEB, '/codeia': () => !WEB, '/cloud': () => !WEB,
+    '/estudo': () => Boolean(EN), '/conselho': () => Boolean(CN),
+    '/aliado': () => elSelAliado.options.length > 1, '/aliados': () => elSelAliado.options.length > 1,
+  }));
+  function comandoDaqui(nome) { return Boolean(DAQUI[nome]) && (!TEM[nome] || TEM[nome]()); }
+  const COM_TEXTO = Object.freeze(['/conselho', '/imagem', '/foto', '/estudo']); // o resto é um texto da pessoa
+  const DURANTE_A_RESPOSTA = Object.freeze(['/help', '/ajuda', '/session']); // os outros são de botões que ela desativa
+  /**
+   * Um comando não vai para a IA (nem um com o nome errado: "/modelo"). Um caminho ("/etc/hosts o que é isto?") e um texto
+   * comprido que só começa com o nome de um comando vão. @returns {boolean} se era um comando (e já foi resolvido aqui)
+   */
+  function rodarComando(t) {
+    const m = /^(\/[^\s/]+)(?:\s+([\s\S]*))?$/.exec(String(t || '').trim());
+    if (!m || !comandosChat) return false;
+    const nome = m[1].toLowerCase();
+    const resto = (m[2] || '').trim();
+    if (!COM_TEXTO.includes(nome) && (resto.length > 80 || resto.includes('\n')) && comandoDaqui(nome)) return false;
+    fecharSugestoesComandos();
+    const naoFoi = (texto) => { aviso(`${texto} Nada foi mandado para a IA.`); anunciar(texto); return true; };
+    if (!comandosChat.listar().some((c) => c.comando === nome)) {
+      const parecido = comandosChat.parecido(nome);
+      return naoFoi(`Comando desconhecido: ${nome.slice(0, 40)}.${parecido ? ` Você quis dizer: ${parecido}?` : ''} Escreva só / para ver a lista.`);
+    }
+    if (!comandoDaqui(nome)) return naoFoi(`${nome} é um comando do chat do terminal (gemini-code chat).`);
+    if (ocupado && !DURANTE_A_RESPOSTA.includes(nome)) return naoFoi(`Espere a resposta terminar para usar ${nome}.`);
+    escreverNaCaixa('');
+    DAQUI[nome](resto);
+    return true;
+  }
+
   /** Manda o que está na caixa (texto e/ou os arquivos prontos). @returns {boolean} se foi */
   function mandar(t) {
     if (ocupado) return false;
+    if (rodarComando(t)) return false;
     if (anexos.some((a) => a.estado === 'fila' || a.estado === 'enviando')) { anunciar('Espere o arquivo terminar de subir.'); avisarNaBandeja('Espere o arquivo terminar de subir para mandar.'); return false; }
     if (!String(t || '').trim() && !anexos.some((a) => a.estado === 'pronto')) return false;
     if (String(t).trim().length > MAX_MENSAGEM) { anunciar(elConta.textContent); elTexto.focus(); return false; }
@@ -2478,7 +2524,7 @@
     limparTela();
     if (!elAliadoCaixa.hidden) { aliadoAtual = d.aliado || null; elSelAliado.value = aliadoAtual || ''; }
     trocarSugestoes(Array.isArray(d.sugestoes) && d.sugestoes.length ? d.sugestoes : SUGESTOES_PADRAO);
-    carregarIas(); // v0.100.0: a conversa pode ser com um aliado de modelo próprio
+    lerQuem(); // v0.100.0: a conversa pode ser com um aliado de modelo próprio
     await carregar({ substituir: true });
     if (d.aviso) aviso(d.aviso);
     if (noCelular()) alternarLateral(false);
@@ -2546,7 +2592,7 @@
   pronto.then(async () => {
     await atenderPedido(pedidoDoApp);
     carregarConversas();
-    carregarIas();
+    lerQuem();
   });
   // com a página já aberta, só o fim do endereço muda: ela atende sem recarregar
   window.addEventListener('hashchange', () => {

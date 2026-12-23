@@ -45,7 +45,8 @@ gemini-code config set-pensamento alto        # muito pensamento em tudo: o mais
 - **O campo certo para cada família:**
   - Gemini 3 em diante: `thinkingLevel` `low`/`high`, os dois níveis que todos os modelos aceitam;
   - Gemini 2.5: `thinkingBudget` 1024 ou dinâmico;
-  - os outros modelos ficam como estão.
+  - Gemma (v0.107.0): só o `high`, no Ultra ou no `alto`;
+  - as outras IAs: o esforço de cada uma (`docs/IAS.md`).
 - **Se a API recusar** o campo num modelo, o pedido vai de novo sem ele, e o modelo fica anotado para não receber mais
   nesta execução.
 

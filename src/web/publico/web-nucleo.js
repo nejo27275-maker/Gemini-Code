@@ -11,16 +11,16 @@
  *   - o criador de site: as regras e o HTML tirado da resposta. */
 (function (raiz, fabrica) {
   // v0.83.0: os erros do Gemini vêm do núcleo comum (o mesmo do site e do terminal)
-  // v0.107.0: e quanto a IA pensa em cada pedido, do núcleo da resposta
-  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'), require('../../site/publico/resposta-nucleo.js'));
-  else raiz.GeminiWeb = fabrica(raiz.GeminiErros, raiz.GeminiResposta);
-})(typeof self !== 'undefined' ? self : this, function (E, R) {
+  // v0.107.0: quanto a IA pensa em cada pedido, do núcleo da resposta; e os modelos que respondem, do núcleo dos modelos
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'), require('../../site/publico/resposta-nucleo.js'), require('../../site/publico/modelos-nucleo.js'));
+  else raiz.GeminiWeb = fabrica(raiz.GeminiErros, raiz.GeminiResposta, raiz.GeminiModelos);
+})(typeof self !== 'undefined' ? self : this, function (E, R, M) {
   'use strict';
 
   const API = 'https://generativelanguage.googleapis.com/v1beta';
   // v0.84.0: as chaves novas do Google começam com "AQ." (as antigas, com "AIza"); as duas valem
   const CHAVE_OK = /^(?:AIza[0-9A-Za-z_-]{20,100}|AQ\.?[0-9A-Za-z_-][0-9A-Za-z_.-]{19,299})$/;
-  const MODELO_OK = /^gemini-[a-z0-9.-]{1,60}$/;
+  const MODELO_OK = M.GEMINI_OK; // v0.107.0: os Gemini, os Gemma e os LearnLM que a chave serve
   const PADRAO = Object.freeze({ normal: 'gemini-3.6-flash' });
   const ESPERAS_MS = Object.freeze([2000, 5000, 10000, 20000]);
   const MAX_CONTINUACOES = 3;
@@ -35,6 +35,7 @@
   /**
    * Da lista da API (models.list) para { normal, ultra, limites, todos }: só os que geram texto (generateContent),
    * "flash" e "pro" (sem lite, imagem, voz ou embedding). O mais novo ganha; na mesma versão, o estável ganha da prévia.
+   * v0.107.0: `resposta` são todos os que conversam, para a pessoa escolher no Normal e no Ultra (modelos-nucleo.js).
    */
   // v0.96.0: o nome só quando é texto (um objeto com toString estragado, na lista guardada ou na resposta, derrubava tudo)
   const nomeDoModelo = (m) => (m && typeof m.name === 'string' ? m.name : '').replace(/^models\//, '');
@@ -55,14 +56,25 @@
     const imagens = Array.isArray(lista) && lista.length ? lista.map((m) => {
       const nome = nomeDoModelo(m);
       const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
-      return MODELO_OK.test(nome) && /image|banana/.test(nome) && metodos.includes('generateContent') ? nome : null;
+      return /^gemini-/.test(nome) && MODELO_OK.test(nome) && /image|banana/.test(nome) && metodos.includes('generateContent') ? nome : null;
     }).filter(Boolean).sort() : null;
+    // o limite de saída de todos os que conversam: no Ultra a pessoa pode escolher qualquer um, e pedir mais do que ele
+    // escreve seria recusado
+    const resposta = M.arrumar('gemini', lista);
+    const conversam = new Set(resposta.map((x) => x.id));
+    const limites = Object.fromEntries(ok.map((x) => [x.nome, x.limite]));
+    for (const m of Array.isArray(lista) ? lista : []) {
+      const nome = nomeDoModelo(m);
+      const limite = conversam.has(nome) && !Object.prototype.hasOwnProperty.call(limites, nome) ? Number(m.outputTokenLimit) : 0;
+      if (Number.isFinite(limite) && limite > 0) limites[nome] = limite;
+    }
     return {
       normal: normal ? normal.nome : PADRAO.normal,
       ultra: ultra ? ultra.nome : PADRAO.normal,
-      limites: Object.fromEntries(ok.map((x) => [x.nome, x.limite])),
+      limites,
       todos: ok.map((x) => x.nome).sort(),
       imagens,
+      resposta,
     };
   }
 
@@ -74,7 +86,7 @@
   function pensamentoPara(modelo, ultra, nivel = '') {
     if (!ultra) return R.pensamento(modelo, nivel);
     const v = versaoDoModelo(modelo);
-    if (v >= 3) return { thinkingLevel: 'high' };
+    if (v >= 3 || /^gemma-(?:[4-9]|[1-9]\d)/.test(modelo)) return { thinkingLevel: 'high' };
     if (v >= 2.5) return { thinkingBudget: /-pro/.test(modelo) ? 32768 : 24576 };
     return null;
   }

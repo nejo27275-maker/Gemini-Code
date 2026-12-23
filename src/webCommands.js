@@ -128,8 +128,9 @@ const MODULOS_DOS_SERVICOS = Object.freeze({
   'tools/automacaoTools.js': path.join(RAIZ, 'tools', 'automacaoTools.js'),
 });
 // v0.105.0: as outras IAs (ias-web.js): a tabela e, v0.107.0, o pedido inteiro nos três formatos (o mesmo do aparelho)
+// (e quem responde no Normal e no Ultra: escolhaDeModelo.js)
 const MODULOS_DAS_IAS = Object.freeze({
-  'ias.js': path.join(RAIZ, 'ias.js'), 'providers/argumentos.js': path.join(RAIZ, 'providers', 'argumentos.js'),
+  'ias.js': path.join(RAIZ, 'ias.js'), 'escolhaDeModelo.js': path.join(RAIZ, 'escolhaDeModelo.js'), 'providers/argumentos.js': path.join(RAIZ, 'providers', 'argumentos.js'),
   'providers/formatos.js': path.join(RAIZ, 'providers', 'formatos.js'), 'providers/formatoClaude.js': path.join(RAIZ, 'providers', 'formatoClaude.js'),
   'providers/nucleoDasIas.js': path.join(RAIZ, 'providers', 'nucleoDasIas.js'),
 });
@@ -202,6 +203,8 @@ function paginaWeb(nome, html) {
   const csp = cspDoEndereco(enderecoDe(nome));
   let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
   h = trocarUmaVez(h, '</head>', '<link rel="stylesheet" href="/web-paginas.css">\n</head>', nome);
+  // v0.107.0: o que é só da web já vem à mostra (o comum.js só mostrava depois de carregar, e a página piscava)
+  h = h.split(' data-so-web hidden').join(' data-so-web');
   const comum = tagDoScript('comum.js');
   if (conta(h, comum) !== 1) throw new Error(`versão web: ${nome} não carrega o comum.js uma vez`);
   const antes = h.slice(0, h.indexOf(comum));

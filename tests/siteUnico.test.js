@@ -151,17 +151,15 @@ test('o comando "site" de verdade: um link só, os aliados do usuário na págin
   const r = json(await pedir(Number(porta), '/api/aliado', { nome: 'treinador' }, { token }));
   assert.equal(r.aliado, 'treinador');
   assert.deepEqual(r.sugestoes, require('../src/futebol').INICIADORES.slice(0, 4));
-  // v0.100.0: a caixa "IA" do topo relê o modelo do aliado aberto, como cada mensagem relê o aliado: um "aliados editar
-  // --modelo" com o site aberto vale na hora (sem a chave de outra IA, nada a escolher: uma opção só, que a página esconde)
-  const estado = async () => json(await pedir(Number(porta), '/api/chaves/ias/estado', {}, { token }));
+  // v0.100.0: quem responde no topo do chat relê o modelo do aliado aberto, como cada mensagem relê o aliado: um "aliados
+  // editar --modelo" com o site aberto vale na hora (v0.107.0: a janela "Quem responde", /api/modelos/estado)
+  const estado = async () => json(await pedir(Number(porta), '/api/modelos/estado', {}, { token }));
   let e = await estado();
-  assert.equal(e.aliadoComModelo, undefined, 'o treinador não tem modelo próprio');
-  assert.equal(e.escolhas.length, 1);
+  assert.equal(e.aliado, undefined, 'o treinador não tem modelo próprio');
+  assert.equal(e.normal.rotulo, 'Modelo local', 'sem chave nenhuma');
   store.atualizar('treinador', { model: 'gemini-3.6-pro' });
   e = await estado();
-  assert.equal(e.aliadoComModelo, 'treinador');
-  assert.equal(e.escolhas.length, 1);
-  assert.equal(e.escolhas[0].fixa, undefined, 'sem outra IA com chave, nada a travar');
+  assert.deepEqual(e.aliado, { nome: 'treinador', modelo: 'o Gemini (gemini-3.6-pro)' });
 });
 
 // ---------------------------------------------------------------------------

@@ -93,7 +93,7 @@ const APELIDOS = Object.freeze({
   update: 'atualizar', treinador: 'futebol', treinos: 'treino', training: 'treino', 'música': 'musica', music: 'musica',
   estudio: 'musica', 'estúdio': 'musica', estudar: 'estudo', study: 'estudo', council: 'conselho', desafios: 'desafio', rede: 'redes',
   'saúde': 'saude', foto: 'imagem', pc: 'computador', 'câmera': 'camera', 'vídeo': 'video', codeia: 'code-ia', teste: 'testar',
-  tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia',
+  tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia', models: 'modelos',
 });
 // v0.102.1: atalho em português sem alterar o significado de `seguranca` sozinho.
 if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-eventos', 'limpar-eventos', 'clear-events'].includes(rest[0])) {
@@ -104,7 +104,7 @@ if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-e
 const AJUDA_NO_SUBCOMANDO = new Set([
   'agenda', 'agent', 'aliados', 'antivirus', 'app', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
   'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'ia', 'imagem',
-  'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
+  'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'modelos', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
   'sandbox', 'saude', 'segredos', 'security', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'widget', 'xadrez',
 ]);
 const nomeDaAjuda = (c) => (Object.prototype.hasOwnProperty.call(APELIDOS, c) ? APELIDOS[c] : c);
@@ -219,7 +219,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code live                            Conversa AO VIVO por voz (você fala, ele responde falando)
   gemini-code live --sem-voz                  Igual, mas só em texto (para testar sem áudio)
 
-  gemini-code models                          Lista os modelos que a SUA chave pode usar
+  gemini-code modelos [BUSCA]                 Todos os modelos de resposta das suas chaves (o Gemini e as outras IAs)
+  gemini-code modelos normal|ultra [MODELO|auto]   Escolhe quem responde no dia a dia, e quem responde com o Ultra ligado
   gemini-code code-ia status                  Mostra o modelo próprio code-ia (instalado? quanto sabe?)
   gemini-code code-ia ask "pergunta"          Pergunta direto pro code-ia (local, sem internet)
   gemini-code code-ia complete "trecho"       Completa código com o gerador próprio
@@ -368,7 +369,8 @@ Pastas de configuração: ~/.gemini-code (config.json, mcp.json, skills/, agents
 // dava pra sair (Ctrl+C); não tinha como limpar o histórico, trocar de
 // modelo em runtime ou salvar a conversa (HISTORY_DIR existe em config.js
 // desde sempre, mas nunca era usado por ninguém).
-const { CHAT_HELP } = require('../src/site/publico/comandos-chat');
+const comandosChat = require('../src/site/publico/comandos-chat');
+const { CHAT_HELP, distancia } = comandosChat;
 
 // Linhas { nivel, texto } dos módulos de comando (src/workflowCommands.js, src/personalAgentCommands.js).
 const CORES_NIVEL = { dim: chalk.dim, erro: chalk.red, aviso: chalk.yellow, ok: chalk.green, texto: (t) => t };
@@ -461,6 +463,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     : sessoes.getActiveFor(process.cwd()) || sessoes.create(`Sessão de ${path.basename(process.cwd()) || 'raiz'}`);
   let history = Array.isArray(sessaoAtual.history) ? sessaoAtual.history : [];
   let modeloAtual = sessaoAtual.modelName || undefined; // undefined = usa o padrão do config
+  let modelosMostrados = null; // v0.107.0: o que cada número da última lista do /modelos escolhe
   if (history.length) console.log(chalk.dim(`Sessão retomada: ${sessaoAtual.name} (${sessaoAtual.id}) — ${history.length} mensagens no histórico. Use /session new para começar outra.\n`));
   else console.log(chalk.dim(`Sessão persistente: ${sessaoAtual.name} (${sessaoAtual.id}). O histórico será salvo automaticamente.\n`));
   if (agenteAtivo) { imprimirLinhas(aliadosCommands.boasVindas(agenteAtivo, aliadosStore)); console.log(''); }
@@ -804,7 +807,23 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       } catch (err) { console.error(chalk.red(`Erro: ${err.message}\n`)); }
       return ask();
     }
-    if (cmd.startsWith('/model')) {
+    if (cmd === '/modelos' || cmd.startsWith('/modelos ')) {
+      // v0.107.0: a mesma escolha do site e do "gemini-code modelos": o número é o da última lista mostrada aqui
+      const partes = cmd.slice('/modelos'.length).trim().split(/\s+/).filter(Boolean);
+      const r = await require('../src/modelosCommands').executar(partes, { mostrar: imprimirLinhas, noChat: true, mostrados: modelosMostrados });
+      if (r.chave) tirarDoHistorico(partes.filter((p) => p.length >= 16));
+      imprimirLinhas(r.linhas);
+      if (r.mostrados) modelosMostrados = r.mostrados;
+      if (r.mudou === 'normal' && modeloAtual !== undefined) {
+        // a troca só desta conversa (/ia, /model) sai da frente: a pessoa acabou de escolher para todas
+        modeloAtual = undefined;
+        sessoes.save(sessaoAtual.id, { history, modelName: modeloAtual });
+      }
+      if (r.mudou === 'normal' && agenteAtivo && agenteAtivo.modelName) console.log(chalk.yellow('O aliado desta conversa usa o modelo dele: a troca vale com /aliado off.'));
+      console.log('');
+      return ask();
+    }
+    if (cmd === '/model' || cmd.startsWith('/model ')) {
       const novoModelo = cmd.slice('/model'.length).trim();
       const iaCmds = require('../src/iaCommands');
       const outra = novoModelo ? iaCmds.iaDoModelo(novoModelo) : null;
@@ -963,7 +982,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         // v0.90.0: um /comando que não existe não vai para a IA (antes ia como mensagem e gastava a chamada); um
         // caminho como "/etc/hosts o que é isto?" ainda vai
         const nome = cmd.split(/\s/)[0].slice(0, 40);
-        const parecido = comandoDoChatParecido(nome, comandos);
+        const parecido = comandosChat.parecido(nome, [...(comandos ? comandos.keys() : [])].map((k) => `/${k}`)); // ou um seu, de .gemini-code/commands
         console.log(chalk.yellow(`Comando desconhecido: ${paraTerminal(nome)}.${parecido ? ` Você quis dizer: ${parecido}?` : ''} Todos os comandos: /help\n`));
         return ask();
       }
@@ -1082,10 +1101,10 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       const filtroDoTurno = seguranca.filtroDaConfig(loadConfig());
       // v0.73.0: o modo Ultra (src/ultra.js): o modelo mais forte da chave, pensando no máximo; sem cota, o de sempre
       let proDoTurno = null;
-      // v0.100.0: numa conversa com outra IA (/ia claude), o Ultra é só o pensamento no máximo: o "pro" do Gemini
-      // trocaria a IA que a pessoa escolheu
+      // v0.100.0: numa conversa com outra IA (/ia claude), o Ultra automático é só o pensamento no máximo: o "pro" do
+      // Gemini trocaria a IA que a pessoa escolheu (v0.107.0: o modelo escolhido para o Ultra vale sempre)
       const comOutraIa = Boolean(require('../src/provider').iaDoNome(modeloAtual));
-      if (ultra && !comOutraIa) { try { proDoTurno = await require('../src/ultra').modeloUltra(loadConfig()); } catch { proDoTurno = null; } }
+      if (ultra) { try { proDoTurno = await require('../src/ultra').modeloUltra(loadConfig(), { comOutraIa }); } catch { proDoTurno = null; } }
       const rodarCom = (modelo) => runOnce(textoEnviado, {
         history,
         modelName: modelo || modeloAtual,
@@ -1277,7 +1296,7 @@ async function main() {
   if (!SO_AJUDA) await garantirDesbloqueio();
   const solo = require('../src/solo');
   if (solo.ativo() && !SO_AJUDA) {
-    const bloqueado = new Set(['design', 'media', 'live', 'models', 'ollama']);
+    const bloqueado = new Set(['design', 'media', 'live', 'models', 'modelos', 'ollama']);
     const mediaLocal = mediaEhLocal();
     if ((bloqueado.has(cmd) && !mediaLocal) || (cmd === 'llamacpp' && rest[0] === 'start')) {
       console.log(chalk.yellow(`[solo] "${cmd}" depende de outra IA e está bloqueado no modo solo (só o code-ia roda). Para sair: gemini-code solo off`));
@@ -2840,17 +2859,13 @@ async function main() {
       return;
     }
 
-    case 'models': {
-      const { listarModelos } = require('../src/gemini');
-      try {
-        const modelos = await listarModelos();
-        if (!modelos.length) return console.log('Nenhum modelo Gemini disponível para essa chave.');
-        console.log('Modelos que sua chave pode usar (gemini-code config set-model NOME):\n');
-        for (const m of modelos) console.log('  ' + m.name + (m.displayName ? '  — ' + m.displayName : ''));
-      } catch (err) {
-        console.error(chalk.red('Erro: ' + err.message));
-        process.exitCode = 1;
-      }
+    case 'models':
+    case 'modelos': {
+      // v0.107.0: quem responde no Normal e no Ultra, entre todos os modelos das chaves (src/modelosCommands.js)
+      const r = await require('../src/modelosCommands').executar(rest, { mostrar: imprimirLinhas, interativo: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      require('../src/ui/prompt').closeShared();
       return;
     }
 
@@ -3719,20 +3734,6 @@ async function main() {
   }
 }
 
-/** O comando de barra do chat (ou um seu, de .gemini-code/commands) mais parecido com o digitado, se for bem parecido. */
-function comandoDoChatParecido(digitado, comandos) {
-  const d = String(digitado || '').toLowerCase();
-  const nomes = new Set([...CHAT_HELP.matchAll(/^ {2}(\/[a-z][a-z-]*)/gm)].map((m) => m[1]));
-  for (const k of comandos ? comandos.keys() : []) nomes.add(`/${k}`);
-  let melhor = null;
-  let menor = Infinity;
-  for (const n of nomes) {
-    const dist = distancia(d, n);
-    if (dist < menor) { menor = dist; melhor = n; }
-  }
-  return melhor && menor <= (d.length <= 5 ? 1 : 2) ? melhor : null;
-}
-
 /** O comando da ajuda geral (ou apelido) mais parecido com o que foi digitado, se for bem parecido (ou nenhum). */
 function comandoParecido(digitado) {
   const d = String(digitado || '').toLowerCase().slice(0, 40);
@@ -3747,15 +3748,6 @@ function comandoParecido(digitado) {
   }
   // até 2 letras trocadas (1 numa palavra curta); o apelido leva ao nome da ajuda geral
   return melhor && menor <= (d.length <= 4 ? 1 : 2) ? nomeDaAjuda(melhor) : null;
-}
-function distancia(a, b) {
-  let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const atual = [i];
-    for (let j = 1; j <= b.length; j++) atual[j] = Math.min(ant[j] + 1, atual[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    ant = atual;
-  }
-  return ant[b.length];
 }
 
 main().catch((err) => {

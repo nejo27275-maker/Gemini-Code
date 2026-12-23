@@ -9,7 +9,9 @@ Comandos disponíveis no chat:
   /help (ou /ajuda)  mostra esta lista
   /clear             zera o histórico da conversa atual
   /nova              começa uma conversa nova (também depois de a IA encerrar uma conversa em que foi ofendida)
-  /model NOME        troca o modelo (ex.: /model hydrogen usa o ID Hydrogen que a sua chave listar)
+  /modelos [BUSCA]   todos os modelos de resposta das suas chaves, com números (ex.: /modelos flash);
+                     /modelos normal N ou /modelos ultra N troca quem responde (o número, um pedaço do nome ou auto)
+  /model NOME        troca o modelo só nesta conversa (ex.: /model hydrogen usa o ID Hydrogen que a sua chave listar)
   /ia [ID [MODELO]]  as outras IAs (Claude, GPT, DeepSeek, OpenRouter, Groq, Mistral, Grok): sem nada, a lista;
                      /ia claude usa o Claude nesta conversa; /ia auto volta ao do config (a chave: gemini-code ia chave ID)
   /codeia            usa o code-ia (modelo próprio, local, sem internet)
@@ -100,5 +102,26 @@ Comandos disponíveis no chat:
     if (!m) return [];
     return listar().filter((item) => item.comando.slice(1).startsWith(m[1])).slice(0, Math.max(0, limite));
   }
-  return Object.freeze({ CHAT_HELP, listar, filtrar });
+  /** Quantas letras é preciso trocar, tirar ou pôr para um texto virar o outro. */
+  function distancia(a, b) {
+    let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const atual = [i];
+      for (let j = 1; j <= b.length; j++) atual[j] = Math.min(ant[j] + 1, atual[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      ant = atual;
+    }
+    return ant[b.length];
+  }
+  /** v0.107.0: o comando mais parecido com o digitado, se for bem parecido, ou null (o terminal e a página); `mais`: os da pessoa. */
+  function parecido(digitado, mais = []) {
+    const d = String(digitado || '').toLowerCase().slice(0, 40);
+    let melhor = null;
+    let menor = Infinity;
+    for (const n of new Set([...listar().map((item) => item.comando), ...mais])) {
+      const dist = distancia(d, n);
+      if (dist < menor) { menor = dist; melhor = n; }
+    }
+    return melhor && menor <= (d.length <= 5 ? 1 : 2) ? melhor : null;
+  }
+  return Object.freeze({ CHAT_HELP, listar, filtrar, distancia, parecido });
 });

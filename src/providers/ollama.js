@@ -233,12 +233,12 @@ async function chatWithTools({ modelName, systemInstruction, history, tools, onT
   return respostaDePartes(parts);
 }
 
-/** Modelos instalados no Ollama local (ollama models). */
-async function listarModelosLocais() {
+/** Modelos instalados no Ollama local (ollama models). Um endereço que não responde não prende quem só quer a lista. */
+async function listarModelosLocais({ prazoMs = 10000 } = {}) {
   const cfg = loadConfig();
   let res;
   try {
-    res = await fetch(`${baseUrl(cfg)}/api/tags`);
+    res = await fetch(`${baseUrl(cfg)}/api/tags`, { signal: AbortSignal.timeout(prazoMs) });
   } catch (err) {
     throw erroConexao(err, baseUrl(cfg));
   }

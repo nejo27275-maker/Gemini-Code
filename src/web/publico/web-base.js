@@ -17,6 +17,7 @@
   const GE = window.GeminiErros; // v0.84.0: o modo contínuo (trocaDeModelo, pausaDoModelo, modelosDeReserva, avisoDaTroca)
   const I = window.GeminiImagem; // v0.96.0: o núcleo da foto (o mesmo do celular): a tabela dos Nano Banana e o pedido
   const R = window.GeminiResposta; // v0.107.0: o que cada pedido precisa (quanto pensar, se vale melhorar antes) e o tamanho da resposta
+  const M = window.GeminiModelos; // v0.107.0: todos os modelos que respondem, e o que cada um não aceita
   const AT = window.GeminiAteTerminar; // v0.99.0: as marcas do modo até terminar saem do que aparece (como no agente)
 
   const dormir = (ms, sinal) => new Promise((ok) => {
@@ -105,13 +106,22 @@
   // ---------------------------------------------------------------------------
   const AJUSTES_PADRAO = Object.freeze({ seguranca: 'padrao', filtro: true, modeloNormal: '', modeloUltra: '', ultra: false, siteUltra: false, melhorar: true, continuo: true, tamanho: 'normal' });
   const modeloOk = (m) => m === '' || W.MODELO_OK.test(String(m));
+  /** v0.107.0: o Ultra também pode ser um modelo de outra IA ("claude:NOME"; quem confere a IA e a chave é o web-servicos.js). */
+  const escolhaOk = (v) => {
+    const e = typeof v === 'string' && v.length <= 200 ? M.lerEscolha(v, () => true) : null;
+    return e ? M.escreverEscolha(e.ia, e.modelo) : '';
+  };
+  /** O modelo guardado, quando ele é da chave do Gemini ('' = automático, ou um modelo de outra IA). */
+  const doGemini = (v) => (W.MODELO_OK.test(v) ? v : '');
+  /** O modelo dos pedidos curtos (melhorar, corrigir, uma pergunta só): o Flash escolhido, ou o mais novo da chave. */
+  const rapidoDaChave = (escolhida) => (/^gemini-.*flash/.test(ajustes.modeloNormal) ? ajustes.modeloNormal : escolhida.normal);
   function normalizarAjustes(a) {
     const x = a && typeof a === 'object' ? a : {};
     return {
       seguranca: ['padrao', 'familia'].includes(x.seguranca) ? x.seguranca : 'padrao',
       filtro: x.filtro !== false,
       modeloNormal: modeloOk(x.modeloNormal) ? String(x.modeloNormal || '') : '',
-      modeloUltra: modeloOk(x.modeloUltra) ? String(x.modeloUltra || '') : '',
+      modeloUltra: escolhaOk(x.modeloUltra),
       ultra: x.ultra === true,
       siteUltra: x.siteUltra === true,
       melhorar: x.melhorar !== false,
@@ -159,7 +169,8 @@
   async function modelos({ forcar = false } = {}) {
     if (escolha && !forcar) return escolha;
     const guardada = await dados.ler('modelos');
-    if (!forcar && guardada && guardada.escolha && Date.now() - guardada.em < 86400000) { escolha = guardada.escolha; return escolha; }
+    // (a lista guardada por uma versão antes da 0.107.0 não tem os modelos de resposta: lê de novo)
+    if (!forcar && guardada && guardada.escolha && Array.isArray(guardada.escolha.resposta) && Date.now() - guardada.em < 86400000) { escolha = guardada.escolha; return escolha; }
     try {
       escolha = await cofre.usarChave((chave) => lerListaDeModelos(chave));
       await dados.guardar('modelos', { em: Date.now(), escolha }).catch(() => {});
@@ -189,12 +200,15 @@
    * resposta: ele abre a conexão e traz a licença (CORS) que o navegador pede antes do pedido de verdade e guarda por
    * uma hora. O Google responde 404 a ele, e é o esperado.
    */
-  async function esquentar() {
+  async function esquentar({ ultra = false } = {}) {
     try {
       const e = await cofre.estado();
-      if (!e.guardada || e.trancado) return;
-      const { normal, ultra } = await modelos();
-      const modelo = ajustes.ultra ? (ajustes.modeloUltra || ultra) : (ajustes.modeloNormal || normal);
+      if (e.trancado) return;
+      const OI = window.GeminiWebServicos;
+      if (OI && await OI.esquentarOutraIa({ ultra })) return; // quem responde é outra IA: a conexão é com ela
+      if (!e.guardada) return;
+      const escolhida = await modelos();
+      const modelo = ultra ? (doGemini(ajustes.modeloUltra) || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
       await fetch(W.enderecoDe(modelo), { method: 'HEAD', headers: { 'content-type': 'application/json', 'x-goog-api-key': '' }, redirect: 'error', referrerPolicy: 'no-referrer' });
     } catch { /* é só um adiantamento: o pedido de verdade diz o que houve */ }
   }
@@ -225,8 +239,20 @@
   // também a licença (CORS) que já tinha, pedindo outra ao Google antes de cada mensagem.
   // Os modelos que recusaram o nível de pensamento (o pedido vai de novo sem ele, e os seguintes já vão sem):
   const semPensar = new Set();
-  async function transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, pesquisa = false, aoFontes = null }, aoTexto) {
-    const corpo = W.montarPedido({ historico: contents, sistema, ultra, nivel, semPensar: semPensar.has(modelo), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos, pesquisa });
+  // v0.107.0: os que recusaram outra parte do pedido (um Gemma pequeno não tem a instrução do sistema, as ferramentas ou a
+  // visão): o Google diz qual, e o pedido vai de novo sem ela (como no terminal: src/gemini.js)
+  const recusas = new Map(); // modelo -> Set de 'sistema', 'ferramentas', 'imagens', 'audios'
+  const DA_MIDIA = ['imagens', 'audios']; // sem ela a resposta não serve: o `gerar` tenta antes outro modelo da chave
+  const erroNaoRecebe = (modelo, o) => Object.assign(new Error('não recebe'), { naoRecebe: o, classe: { repetir: false, mensagem: M.avisoDoConserto(o, modelo) } });
+  async function transmitir(pedido, aoTexto) {
+    const { contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, aoAviso, pesquisa = false, aoFontes = null, tirar = [] } = pedido;
+    let corpo = W.montarPedido({ historico: contents, sistema, ultra, nivel, semPensar: semPensar.has(modelo), modelo, limites: (escolha && escolha.limites) || {}, seguranca: Seg.configDeSeguranca(ajustes.seguranca), imagem, esquema, ferramentas, fotos, audios, videos, pesquisa });
+    for (const o of tirar) corpo = M.consertar(corpo, o);
+    for (const o of recusas.get(modelo) || []) {
+      const novo = M.consertar(corpo, o);
+      if (DA_MIDIA.includes(o) && novo.contents.some((c, i) => c !== corpo.contents[i])) throw erroNaoRecebe(modelo, o);
+      corpo = novo;
+    }
     let res;
     try {
       res = await cofre.usarChave((chave) => fetch(W.enderecoDe(modelo), {
@@ -239,9 +265,19 @@
     }
     if (!res.ok) {
       const c = await res.json().catch(() => ({}));
-      if (res.status === 400 && corpo.generationConfig && corpo.generationConfig.thinkingConfig && /thinking/i.test(String((c && c.error && c.error.message) || ''))) {
+      const frase = c && c.error && typeof c.error.message === 'string' ? c.error.message : '';
+      if (res.status === 400 && corpo.generationConfig && corpo.generationConfig.thinkingConfig && /thinking/i.test(frase)) {
         semPensar.add(modelo);
-        return transmitir({ contents, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, pesquisa, aoFontes }, aoTexto);
+        return transmitir(pedido, aoTexto);
+      }
+      const o = M.consertoDoPedido({ status: res.status, mensagem: frase }, corpo);
+      if (o && !(recusas.get(modelo) || new Set()).has(o)) {
+        if (!recusas.has(modelo)) recusas.set(modelo, new Set());
+        recusas.get(modelo).add(o);
+        if (DA_MIDIA.includes(o)) throw erroNaoRecebe(modelo, o);
+        const aviso = M.avisoDoConserto(o, modelo);
+        if (aviso && aoAviso) aoAviso(aviso);
+        return transmitir(pedido, aoTexto);
       }
       throw Object.assign(new Error('http'), { classe: W.classificarErro({ status: res.status, corpo: c, retryAfter: res.headers.get('retry-after') }) });
     }
@@ -306,7 +342,7 @@
    * perguntou está olhando para a tela inicial, sem ver o "tentando de novo"); com elas, uma espera longa pedida pelo
    * Google vira o aviso na hora.
    */
-  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '', aoUso = null, pesquisa = false, aoFontes = null, esperas = null }) {
+  async function gerar({ base, sistema, ultra, filtrar, aoVisivel, aoEstado = () => {}, sinal, parcial = '', imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, aoRecusarAudio = null, nivel = '', aoUso = null, pesquisa = false, aoFontes = null, esperas = null, doTurno = {} }) {
     const pausas = esperas || W.ESPERAS_MS;
     // as marcas do fim (encerrar e, v0.99.0, as do modo até terminar) saem do que aparece, em qualquer modo, como no agente
     const marcas = AT ? AT.criarFiltro() : Seg.criarFiltroDeMarca();
@@ -315,30 +351,36 @@
     const soltar = () => { mostrar(marcas.fim()); if (filtro) { const v = filtro.fim(); if (v) aoVisivel(v); } };
     // v0.105.0: outra IA escolhida no chat (Claude, GPT...; web-servicos.js) responde (sem a pesquisa do Google, que é do
     // Gemini). v0.107.0: com as fotos, os quadros dos vídeos e as ferramentas da conversa; o que ela não recebe (um
-    // áudio, ou uma foto num modelo que não vê) é o Gemini que responde, se houver a chave dele
+    // áudio, ou uma foto num modelo que não vê) é o Gemini que responde, se houver a chave dele. O Ultra pode ter a IA
+    // dele: se ela não puder responder (sem crédito, a chave recusada), quem responde é a do Normal, pensando no máximo
+    // (`doTurno`: o que vale também nas próximas rodadas de ferramenta deste turno)
     const OI = window.GeminiWebServicos;
-    if (OI && !imagem && !esquema) {
+    let doNormal = !ultra || doTurno.doNormal === true;
+    while (OI && !imagem && !esquema) {
       let outra = null;
-      try { outra = await OI.outraIa(); } catch (e) { if (e && e.trancado) return { texto: parcial, erro: e.message, trancado: true }; }
-      if (outra) {
-        const livreOutra = ocupar();
-        try {
-          const est = await cofre.estado().catch(() => null);
-          const r = await OI.gerarComOutraIa({
-            outra, base: parcial ? W.pedidoParaContinuar(base, parcial) : base, sistema, sinal, ferramentas, fotos, videos, nivel, ultra, aoUso,
-            podePassar: Boolean(est && est.guardada), aoTexto: (p) => mostrar(marcas.empurrar(p)), aoAviso: (t) => aoEstado(t, { aviso: true }),
-          });
-          if (!r.passar) {
-            soltar();
-            return { ...r, texto: parcial + (r.texto || ''), ...(r.erro ? { pendente: true } : {}) };
-          }
-          aoEstado(r.passar, { aviso: true });
-        } finally { livreOutra(); }
-      }
+      try { outra = await OI.outraIa({ ultra: !doNormal }); } catch (e) { if (e && e.trancado) return { texto: parcial, erro: e.message, trancado: true }; }
+      if (!outra) break;
+      const livreOutra = ocupar();
+      try {
+        const est = await cofre.estado().catch(() => null);
+        const r = await OI.gerarComOutraIa({
+          outra, base: parcial ? W.pedidoParaContinuar(base, parcial) : base, sistema, sinal, ferramentas, fotos, videos, nivel, ultra, aoUso,
+          podePassar: Boolean(est && est.guardada), aoTexto: (p) => mostrar(marcas.empurrar(p)), aoAviso: (t) => aoEstado(t, { aviso: true }),
+        });
+        if (r.passar) { aoEstado(r.passar, { aviso: true }); break; }
+        if (r.naoPode && outra.soDoUltra && !doNormal) {
+          aoEstado(`${r.erro} Usei o modelo do Normal, pensando no máximo.`, { aviso: true });
+          doNormal = true;
+          doTurno.doNormal = true;
+          continue;
+        }
+        soltar();
+        return { ...r, texto: parcial + (r.texto || ''), ...(r.erro ? { pendente: true } : {}) };
+      } finally { livreOutra(); }
     }
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { return { texto: parcial, erro: e.message, semChave: Boolean(e && e.semChave), trancado: Boolean(e && e.trancado) }; }
-    let modelo = ultra ? (ajustes.modeloUltra || escolhida.ultra) : (ajustes.modeloNormal || escolhida.normal);
+    let modelo = doNormal ? (ajustes.modeloNormal || escolhida.normal) : (doGemini(ajustes.modeloUltra) || escolhida.ultra);
     let texto = parcial;
     let aviso = '';
     let tentativas = 0;
@@ -346,6 +388,7 @@
     let voltas = 0;
     let trocouModelo = false;
     let trocouAudio = false; // v0.102.0: o som já foi de novo em WAV
+    let semMidia = []; // v0.107.0: a foto ou o som que nenhum modelo da chave recebeu
     // v0.84.0: o modo contínuo — os modelos que já falharam neste pedido e quantas trocas houve
     const tentados = [];
     let trocas = 0;
@@ -360,7 +403,7 @@
         if (esquema) texto = ''; // o JSON recomeça inteiro (um pedaço de JSON não continua)
         const antes = texto.length;
         try {
-          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, pesquisa, aoFontes }, (p) => {
+          const r = await transmitir({ contents: texto ? W.pedidoParaContinuar(base, texto) : base, modelo, ultra, sistema, sinal, imagem, esquema, ferramentas, fotos, audios, videos, nivel, aoUso, aoAviso: (t) => aoEstado(t, { aviso: true }), pesquisa, aoFontes, tirar: semMidia }, (p) => {
             texto += p;
             mostrar(marcas.empurrar(p));
           });
@@ -386,6 +429,21 @@
           if (sinal && sinal.aborted) { soltar(); return { texto, modelo, parado: true }; }
           if (e && (e.semChave || e.trancado)) { soltar(); return { texto, modelo, erro: e.message, semChave: Boolean(e.semChave), trancado: Boolean(e.trancado) }; }
           const c = (e && e.classe) || { repetir: false, mensagem: String((e && e.message) || e) };
+          // v0.107.0: o modelo escolhido não vê a foto (ou não ouve o som): quem responde esta mensagem é o de sempre da
+          // chave, e a pessoa fica sabendo; sem outro (ou com o modo contínuo desligado), ela vai sem a foto
+          if (e && e.naoRecebe && !semMidia.includes(e.naoRecebe)) {
+            const outro = ajustes.continuo && trocas < 4 ? [escolhida.normal, ...GE.modelosDeReserva(escolhida.todos, modelo)].find((m) => m !== modelo && !pausado(m) && !(recusas.get(m) || new Set()).has(e.naoRecebe)) : '';
+            if (outro) {
+              trocas++;
+              aviso = `${c.mensagem} Quem respondeu esta mensagem foi o ${M.nomeLegivel(outro)}.`;
+              modelo = outro;
+            } else {
+              aviso = `${c.mensagem} ${e.naoRecebe === 'imagens' ? 'A foto não foi para ele' : 'O som não foi para ele'}: escolha outro modelo para isso.`;
+              semMidia = [...semMidia, e.naoRecebe];
+            }
+            aoEstado(aviso, { aviso: true });
+            continue;
+          }
           // v0.105.0: o Google recusou o pedido COM a pesquisa (a chave grátis do Gemini 3 não tem a pesquisa): volta já,
           // sem trocar de modelo, e quem chamou pede de novo sem ela
           if (pesquisa && e && e.message === 'http' && !texto && !c.chaveRuim) { soltar(); return { texto, modelo, erro: c.mensagem, pesquisaRecusada: true }; }
@@ -439,7 +497,7 @@
           if (c.modeloSumiu && !texto && !trocouModelo) {
             trocouModelo = true;
             try { escolhida = await modelos({ forcar: true }); } catch { /* fica a de antes */ }
-            modelo = ultra ? escolhida.ultra : escolhida.normal;
+            modelo = doNormal ? escolhida.normal : escolhida.ultra;
             aoEstado(`O modelo escolhido não existe mais: usando o ${modelo}.`, { aviso: true });
             continue;
           }
@@ -475,7 +533,7 @@
   async function pedidoCurto(montar, sinal, prazoMs = PRAZO_MELHORAR_MS) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) { if (e && e.trancado) throw e; return { semChave: Boolean(e && e.semChave) }; }
-    const modelo = ajustes.modeloNormal || escolhida.normal;
+    const modelo = rapidoDaChave(escolhida);
     if (!W.MODELO_OK.test(modelo)) return { motivo: 'nenhum modelo do Gemini disponível' };
     const ctrl = new AbortController();
     const prazo = setTimeout(() => ctrl.abort(), prazoMs);
@@ -536,7 +594,8 @@
       if (e && e.trancado) throw e;
       return { erro: e && e.semChave ? 'cole a chave do Gemini primeiro (página Chaves)' : 'sem conexão com o Gemini' };
     }
-    const modelo = ajustes.modeloNormal || escolhida.normal;
+    // (pode levar um áudio e pedir a resposta em JSON: um modelo aberto da lista não faz isso)
+    const modelo = /^gemini-/.test(ajustes.modeloNormal) ? ajustes.modeloNormal : escolhida.normal;
     if (!W.MODELO_OK.test(modelo)) return { erro: 'nenhum modelo do Gemini disponível' };
     const seguranca = Seg.configDeSeguranca(ajustes.seguranca);
     const corpo = {

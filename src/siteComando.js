@@ -158,9 +158,10 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
     sugestoes: aliado && Array.isArray(aliado.agente.starters) ? aliado.agente.starters : null, // v0.52.0
     aliados,
     // v0.107.0: a conexão com a IA abre quando a pessoa começa a escrever
-    esquentar: ({ modelName }) => {
+    esquentar: ({ modelName, ultra }) => {
       const cfg = require('./config').loadConfig();
-      require('./conexao').esquentar({ cfg, modelName: modelName || site.modeloDoSite(cfg) });
+      const noUltra = ultra && !modelName ? require('./ultra').quemNoUltra(cfg) : '';
+      require('./conexao').esquentar({ cfg, modelName: modelName || noUltra || site.modeloDoSite(cfg) });
     },
   });
   return new Promise((resolve) => {

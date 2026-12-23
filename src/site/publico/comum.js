@@ -190,7 +190,7 @@
       }
       return r;
     };
-    abrirNoServidor = token ? () => { api('/api/esquentar').catch(() => { /* a faixa já disse */ }); } : null;
+    abrirNoServidor = token ? (ultra) => { api('/api/esquentar', ultra ? { ultra: true } : {}).catch(() => { /* a faixa já disse */ }); } : null;
     return api;
   }
 
@@ -198,12 +198,14 @@
   // mensagem vai, ela não espera a rede. Na versão web é o navegador que abre; no site do celular, o servidor.
   const ESQUENTAR_DE_NOVO_MS = 9000;
   let abrirNoServidor = null;
-  let esquentouEm = -ESQUENTAR_DE_NOVO_MS;
-  function esquentar() {
-    if (performance.now() - esquentouEm < ESQUENTAR_DE_NOVO_MS) return;
-    esquentouEm = performance.now();
-    if (WEB) { window.GeminiWebBase.esquentar(); return; }
-    if (abrirNoServidor) abrirNoServidor();
+  const esquentouEm = { normal: -ESQUENTAR_DE_NOVO_MS, ultra: -ESQUENTAR_DE_NOVO_MS };
+  /** `ultra`: com o ⚡ ligado, quem responde pode ser o modelo de outra empresa: é com ela que a conexão abre. */
+  function esquentar({ ultra = false } = {}) {
+    const qual = ultra ? 'ultra' : 'normal';
+    if (performance.now() - esquentouEm[qual] < ESQUENTAR_DE_NOVO_MS) return;
+    esquentouEm[qual] = performance.now();
+    if (WEB) { window.GeminiWebBase.esquentar({ ultra }); return; }
+    if (abrirNoServidor) abrirNoServidor(ultra);
   }
 
   /** Os eventos da conversa, um JSON por linha, conforme chegam. */

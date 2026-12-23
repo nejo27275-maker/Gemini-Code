@@ -11,6 +11,7 @@
 <link rel="icon" href="/icone-192.png">
 <link rel="stylesheet" href="/dia.css">
 <link rel="stylesheet" href="/chaves.css">
+<link rel="stylesheet" href="/quem-responde.css">
 </head>
 <body>
 <div class="app">
@@ -39,16 +40,28 @@
     <section class="cartao" aria-labelledby="t-ias">
       <h2 id="t-ias">Outras IAs (Claude, GPT, DeepSeek e mais)</h2>
       <p id="ias-agora" class="estado-chave" role="status">…</p>
-      <ul id="ias-lista" class="ias-lista" aria-label="As outras IAs" hidden></ul>
-      <button id="ias-voltar" class="botao" type="button" hidden>Voltar ao de antes</button>
-      <form id="form-ias" class="formulario" novalidate autocomplete="off">
+      <p id="ias-ultra" class="explica" hidden></p>
+      <div class="acoes ias-escolher">
+        <button id="ias-quem" class="botao primario" type="button" aria-haspopup="dialog">Escolher quem responde</button>
+        <button id="ias-voltar" class="botao" type="button" hidden>Voltar ao de antes</button>
+      </div>
+      <h3 id="t-ias-minhas" class="ias-subtitulo" hidden>As IAs com a sua chave</h3>
+      <ul id="ias-lista" class="ias-lista" aria-labelledby="t-ias-minhas" hidden></ul>
+      <h3 id="t-ias-guardar" class="ias-subtitulo">Guardar uma chave</h3>
+      <form id="form-ias" class="formulario" novalidate autocomplete="off" aria-labelledby="t-ias-guardar">
         <label class="campo"><span>Qual IA</span><select id="ias-qual"></select></label>
         <label class="campo"><span id="ias-rotulo-chave">A chave</span><input id="ias-chave" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="400"></label>
         <p id="ias-onde" class="explica"></p>
         <button id="ias-salvar" class="botao primario" type="submit">Conferir e guardar</button>
       </form>
       <p id="ias-msg" class="status" role="status" aria-live="polite"></p>
-      <details class="ias-modelo">
+      <details id="ias-todas" class="ias-modelo">
+        <summary id="ias-todas-titulo">Ver todas as IAs e onde pegar a chave</summary>
+        <label class="campo"><span>Procurar</span><input id="ias-busca" type="search" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="60" placeholder="o nome da IA ou da empresa"></label>
+        <p id="ias-busca-msg" class="status" role="status" aria-live="polite"></p>
+        <ul id="ias-catalogo" class="ias-lista" aria-label="As IAs sem chave ainda"></ul>
+      </details>
+      <details id="ias-modelo" class="ias-modelo">
         <summary>Trocar o modelo de uma IA</summary>
         <form id="form-ias-modelo" class="formulario" novalidate autocomplete="off">
           <label class="campo"><span>Qual IA</span><select id="ias-modelo-qual"></select></label>
@@ -125,6 +138,8 @@
 </div>
 <script src="/comum.js"></script>
 <script src="/segredos-nucleo.js"></script>
+<script src="/modelos-nucleo.js"></script>
+<script src="/quem-responde.js"></script>
 <script src="/chaves.js"></script>
 </body>
 </html>

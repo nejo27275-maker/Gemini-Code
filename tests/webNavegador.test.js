@@ -413,7 +413,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
 
   // 6) ajustes: os modelos da chave na lista; a segurança "família" e o modo contínuo de volta valem no chat
   await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
-  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#modelo-ultra option")].map((o) => o.textContent)'), ['Automático (gemini-3.6-pro)', 'gemini-3.6-flash', 'gemini-3.6-pro']);
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#modelo-ultra option")].map((o) => `${o.value}=${o.textContent}`)'), ['=Automático (Gemini 3.6 Pro)', 'gemini-3.6-pro=Gemini 3.6 Pro', 'gemini-3.6-flash=Gemini 3.6 Flash']);
   await js(nav, 'document.querySelector("input[name=seguranca][value=familia]").click()');
   await clicar(nav, 'continuo');
   assert.match(await texto(nav, 'status'), /Modo contínuo: ligado/);
@@ -2800,6 +2800,17 @@ test('Gemini Code Web no navegador (v0.106.0): a página Arquivos — procurar s
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
+/** v0.107.0: na janela "Quem responde" do chat, escolhe `valor` para o Normal (ou o Ultra) e espera ela fechar. */
+async function escolherQuemResponde(nav, valor, modo = 'normal') {
+  const item = `document.querySelector(${JSON.stringify(`.qr-item[data-valor="${valor}"]`)})`;
+  await js(nav, 'document.getElementById("btn-quem").click()');
+  await esperar(nav, 'document.getElementById("dlg-quem") && document.getElementById("dlg-quem").open');
+  await js(nav, `document.getElementById('qr-aba-${modo}').click()`);
+  await esperar(nav, `Boolean(${item})`);
+  await js(nav, `${item}.click()`);
+}
+const QUEM = 'document.getElementById("quem-nome").textContent';
+
 // v0.105.0: a OpenAI de mentira (a lista de modelos e a conversa em SSE), para as outras IAs na versão web. v0.107.0: no
 // formato que o GPT usa agora (/responses); um pedido de anotar na lista de compras chama a ferramenta do site
 const CHAVE_GPT_NAV = `sk-proj-${'a1B2'.repeat(10)}`;
@@ -2823,7 +2834,7 @@ window.fetch = async (url, init = {}) => {
 };
 `;
 
-test('Gemini Code Web no navegador (v0.105.0): outra IA no chat — a chave do GPT em Chaves (conferida e cifrada), a escolha no topo do chat, a resposta do GPT e o "Voltar ao Gemini"', { skip: pular, timeout: 180000 }, async (t) => {
+test('Gemini Code Web no navegador (v0.105.0): outra IA no chat — a chave do GPT em Chaves (conferida e cifrada), a janela "Quem responde" no chat, a resposta do GPT, o Ultra com outro modelo e a volta ao automático', { skip: pular, timeout: 180000 }, async (t) => {
   const base = await servir(t);
   const nav = await abrir(`${base}/web#chave`);
   t.after(() => nav.fechar());
@@ -2837,11 +2848,11 @@ test('Gemini Code Web no navegador (v0.105.0): outra IA no chat — a chave do G
   assert.equal(await js(nav, 'document.getElementById("ias-chave").value'), '', 'a chave sai da tela');
   const banco = await lerLoja(nav, 'dados', 'ias-web');
   assert.ok(banco && banco.cifrado !== undefined && !banco.claro.includes('sk-proj'), 'guardada só cifrada');
-  // o chat: a escolha aparece no topo e o GPT responde
+  // o chat: o botão do topo diz quem responde, e a janela tem os modelos das duas chaves: o GPT responde
   await ir(nav, `${base}/chat`);
-  await esperar(nav, '!document.getElementById("ia-caixa").hidden');
-  await js(nav, "document.getElementById('sel-ia').value = 'gpt'; document.getElementById('sel-ia').dispatchEvent(new Event('change'))");
-  await esperar(nav, '/GPT/.test(document.getElementById("sel-ia").selectedOptions[0].textContent)');
+  await esperar(nav, `/^Gemini /.test(${QUEM})`);
+  await escolherQuemResponde(nav, 'gpt:');
+  await esperar(nav, `!document.getElementById("dlg-quem").open && ${QUEM} === 'GPT (o mais novo)'`); // "o de sempre" do GPT
   await enviar(nav, 'oi, quem é você?');
   assert.match((await respostas(nav)).pop(), /Resposta do GPT\./);
   const conversas = async () => (await js(nav, 'window.__openai')).filter((x) => x.url.endsWith('/responses'));
@@ -2859,9 +2870,133 @@ test('Gemini Code Web no navegador (v0.105.0): outra IA no chat — a chave do G
   assert.deepEqual(rodada.slice(-4).map((x) => x.type || x.role), ['message', 'reasoning', 'function_call', 'function_call_output']);
   assert.match(rodada.at(-1).output, /Na lista: 2x arroz/);
   assert.ok((await lerLoja(nav, 'dados', 'ferramenta:compras.json')).cifrado !== undefined, 'a lista fica só no cofre deste navegador');
-  // voltar ao Gemini
-  await js(nav, "document.getElementById('sel-ia').value = 'voltar'; document.getElementById('sel-ia').dispatchEvent(new Event('change'))");
-  await esperar(nav, '/Gemini/.test(document.getElementById("sel-ia").selectedOptions[0].textContent)');
+  // o Ultra com um modelo da outra chave, sem mexer no Normal; recarregar guarda as duas escolhas
+  await escolherQuemResponde(nav, 'gpt:gpt-4o', 'ultra');
+  await esperar(nav, '/^Pronto: no Ultra responde GPT-4o\\./.test(document.querySelector(".qr-msg").textContent)');
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, `${QUEM} === 'GPT (o mais novo)'`);
+  await clicar(nav, 'btn-ultra');
+  assert.equal(await js(nav, `document.getElementById('quem-raio').hidden === false && ${QUEM}`), 'GPT-4o');
+  await enviar(nav, 'e agora, no Ultra?');
+  assert.equal((await conversas()).at(-1).corpo.model, 'gpt-4o');
+  await clicar(nav, 'btn-ultra');
+  // os Ajustes mostram o que está valendo, também o de outra IA (e mexer no Normal não apaga a escolha do Ultra)
+  await ir(nav, `${base}/web#ajustes`);
+  await esperar(nav, 'document.getElementById("modelo-ultra").value === "gpt:gpt-4o"');
+  assert.equal(await js(nav, 'document.getElementById("modelo-ultra").selectedOptions[0].textContent'), 'GPT-4o (de outra IA, escolhido no chat)');
+  await js(nav, '{ const s = document.getElementById("modelo-normal"); s.value = "gemini-3.6-pro"; s.dispatchEvent(new Event("change")); }');
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, `${QUEM} === 'GPT (o mais novo)'`);
+  // voltar ao Gemini: o automático
+  await escolherQuemResponde(nav, '');
+  await esperar(nav, `!document.getElementById("dlg-quem").open && /^Gemini /.test(${QUEM})`);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+// v0.107.0: a lista da chave também tem um Gemma, que não aceita a instrução do sistema, as ferramentas nem a foto (o Google
+// diz isso num 400) e manda o pensamento junto; e um LearnLM
+const GEMMA_FALSO = `
+window.__gemma = [];
+const fetchAntesDoGemma = window.fetch.bind(window);
+window.fetch = async (url, init = {}) => {
+  const u = String(url);
+  if (!u.startsWith('https://generativelanguage.googleapis.com/') || init.method === 'HEAD') return fetchAntesDoGemma(url, init);
+  const json = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  if (u.includes('/models?')) {
+    const d = await (await fetchAntesDoGemma(url, init)).json();
+    for (const n of ['gemma-4-31b-it', 'learnlm-2.0-flash-experimental']) d.models.push({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] });
+    return json(200, d);
+  }
+  if (!u.includes('/models/gemma-')) return fetchAntesDoGemma(url, init);
+  const corpo = JSON.parse(init.body);
+  window.__gemma.push(corpo);
+  const nao = (parte) => json(400, { error: { code: 400, status: 'INVALID_ARGUMENT', message: parte + ' is not enabled for models/gemma-4-31b-it' } });
+  if (corpo.systemInstruction) return nao('Developer instruction');
+  if (corpo.tools) return nao('Function calling');
+  if (JSON.stringify(corpo.contents).includes('"inlineData"')) return nao('Image input modality');
+  const ev = (parts, fim) => 'data: ' + JSON.stringify({ candidates: [{ content: { parts }, ...(fim ? { finishReason: 'STOP' } : {}) }] }) + '\\n\\n';
+  return new Response(ev([{ text: 'deixa eu pensar nisso', thought: true }]) + ev([{ text: 'Resposta do Gemma.' }], true), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+};
+`;
+
+test('Gemini Code Web no navegador (v0.107.0): um Gemma da chave responde no Normal — sem o que ele não aceita (a instrução vai na conversa), sem mostrar o pensamento, e a foto que ele não vê vai para um Gemini, com o aviso', { skip: pular, timeout: 120000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: GEMMA_FALSO });
+  await recarregar(nav);
+  await guardarChave(nav, base);
+  await js(nav, 'document.querySelector(".aba[data-aba=ajustes]").click()');
+  await js(nav, 'if (document.getElementById("melhorar").checked) document.getElementById("melhorar").click()');
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, `/^Gemini /.test(${QUEM})`);
+  await escolherQuemResponde(nav, 'gemma-4-31b-it');
+  await esperar(nav, `!document.getElementById("dlg-quem").open && ${QUEM} === 'Gemma 4 31B'`);
+
+  // a primeira mensagem: as duas recusas, e o terceiro pedido vai como ele aceita
+  await enviar(nav, 'oi, tudo bem?');
+  assert.equal((await respostas(nav)).pop(), 'Resposta do Gemma.');
+  let foram = await js(nav, 'window.__gemma');
+  assert.equal(foram.length, 3);
+  assert.equal(foram[2].systemInstruction, undefined);
+  assert.equal(foram[2].tools, undefined);
+  assert.match(foram[2].contents[0].parts[0].text, /^\[Instruções para você, válidas na conversa inteira\]\n/);
+  assert.equal(foram[2].contents[0].parts.at(-1).text, 'oi, tudo bem?');
+  assert.deepEqual((await alertas(nav)).filter((a) => /Gemma/.test(a)), ['O Gemma 4 31B não usa ferramentas: ele responde aqui só conversando.']);
+  // a segunda já vai certo, num pedido só, sem repetir o aviso; o pensamento dele não volta na conversa
+  await enviar(nav, 'e a segunda?');
+  foram = await js(nav, 'window.__gemma');
+  assert.equal(foram.length, 4);
+  assert.ok(!JSON.stringify(foram[3]).includes('deixa eu pensar'));
+  assert.equal((await alertas(nav)).filter((a) => /Gemma/.test(a)).length, 1);
+
+  // uma foto: quem responde é o Gemini de sempre da chave, com a foto, e a pessoa fica sabendo
+  const arq = path.join(HOME, 'gato.png');
+  fs.writeFileSync(arq, PNG_DA_IA);
+  await escolherArquivos(nav, '#arquivo', arq);
+  await esperar(nav, '(() => { const a = document.querySelector("#anexos .anexo"); return a && a.dataset.estado === "pronto"; })()');
+  const antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['É um gato.'] });
+  await enviar(nav, 'o que é isto?');
+  assert.equal((await respostas(nav)).pop(), 'É um gato.');
+  const doGemini = await streams(nav, antes);
+  assert.deepEqual(modelosDe(doGemini), ['gemini-3.6-flash']);
+  assert.ok(doGemini[0].corpo.contents.at(-1).parts.some((p) => p.inlineData));
+  assert.ok((await alertas(nav)).some((a) => /^O Gemma 4 31B não vê imagens\. Quem respondeu esta mensagem foi o Gemini 3\.6 Flash\.$/.test(a)), JSON.stringify(await alertas(nav)));
+  assert.equal(await js(nav, QUEM), 'Gemma 4 31B', 'a escolha continua a dele');
+  // "/modelos BUSCA" digitado no chat abre a mesma janela, já com a busca; o que é do terminal diz isso: nada vai à IA
+  const aIa = async () => [(await pedidos(nav)).filter((p) => !p.url.includes('/models?')).length, (await js(nav, 'window.__gemma')).length];
+  const total = await aIa();
+  await js(nav, `document.getElementById('texto').value = '/modelos learnlm'; document.getElementById('form').requestSubmit()`);
+  await esperar(nav, 'document.getElementById("dlg-quem").open && document.querySelector(".qr-conta").textContent === "1 modelo achado"');
+  await js(nav, 'document.querySelector(".qr-fechar").click()');
+  await js(nav, `document.getElementById('texto').value = '/local'; document.getElementById('form').requestSubmit()`);
+  await esperar(nav, '[...document.querySelectorAll(".msg-aviso")].some((a) => a.textContent.startsWith("/local é um comando do chat do terminal"))');
+  assert.deepEqual(await aIa(), total);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador (v0.107.0): só com a chave de outra IA, o chat funciona — quem responde é ela, sem pedir a chave do Gemini', { skip: pular, timeout: 120000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/chaves`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: OPENAI_FALSO });
+  await recarregar(nav);
+  await esperar(nav, 'document.getElementById("ias-qual").options.length > 1');
+  await js(nav, `document.getElementById('ias-qual').value = 'gpt'; document.getElementById('ias-qual').dispatchEvent(new Event('change')); document.getElementById('ias-chave').value = ${JSON.stringify(CHAVE_GPT_NAV)}; document.getElementById('form-ias').requestSubmit()`);
+  await esperar(nav, '/aceitou a chave/.test(document.getElementById("ias-msg").textContent)');
+  await ir(nav, `${base}/`);
+  await esperar(nav, `/^GPT/.test(${QUEM})`);
+  assert.equal(await js(nav, 'Boolean(document.querySelector(".msg-chave"))'), false, 'nenhum pedido da chave do Gemini');
+  await enviar(nav, 'oi');
+  assert.match((await respostas(nav)).pop(), /Resposta do GPT\./);
+  assert.equal((await pedidos(nav)).length, 0, 'nada foi ao Google');
+  // na janela, só o que dá para usar: o GPT e o automático
+  await js(nav, 'document.getElementById("btn-quem").click()');
+  await esperar(nav, 'document.querySelector(".qr-item[data-valor=\'gpt:gpt-4o\']")');
+  assert.ok(!await js(nav, '[...document.querySelectorAll(".qr-ia")].some((x) => /^Gemini/.test(x.textContent))'));
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 

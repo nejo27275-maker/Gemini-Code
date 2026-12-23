@@ -20,6 +20,7 @@ gemini-code site --abrir        # o app no navegador: chat, estudo, design, mús
 gemini-code chat                # o chat no terminal (Ctrl+C para a resposta; Ctrl+D sai)
 gemini-code run "explica este erro: ..."   # uma pergunta só, com a resposta aparecendo aos poucos
 gemini-code estudo              # o modo de estudo (cartões, quiz, foco, tutor do 6º ao 9º ano)
+gemini-code modelos             # escolhe quem responde, entre todos os modelos das suas chaves (o Gemini e outras 47 IAs)
 gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código gerado rodando, câmeras e modo zap
 ```
 
@@ -117,7 +118,8 @@ gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código
   o Gemini (com o modo Ultra) e o criador de sites, com a chave de quem usa, que depois de guardada não aparece mais.
   Desde a v0.88.0 é o próprio site do celular (estudo, xadrez, música, treino, design, modo voz, o bichinho); desde
   a v0.101.0, também a Bíblia, as fotos no chat e mudar uma foto com IA; desde a v0.102.0, os áudios e os vídeos no
-  chat; e desde a v0.107.0 abre na hora, da cópia do aparelho. `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
+  chat; desde a v0.105.0, o Meu dia, as Automações, o editor de vídeo e as outras IAs; e desde a v0.107.0 abre na hora, da
+  cópia do aparelho. `gemini-code webapp exportar PASTA` deixa pronto para publicar. Veja `docs/WEB.md`.
 - **Painel local Gemini Cyber**: `npm run cyber:web` (ou `npm run web`) inicia o painel defensivo em `http://127.0.0.1:4177`. Valida Host/Origin no loopback, limita corpos HTTP, registra fontes HTTPS append-only, detecta alterações na trilha SHA-256, permite exportar dossiês JSON e mantém revisão humana; não faz varredura invasiva nem executa ataques. Veja `docs/GEMINI_CYBER.md`.
 - **Gerenciador USB**: `npm run usb:check` verifica os requisitos; `npm run usb:doctor` faz diagnóstico somente leitura; `npm run usb:manager -- status` mostra módulos e permissões; `npm run usb:content -- list` lista conteúdos GGUF opcionais; `npm run usb:device-check` mostra informações do dispositivo sem alterar configurações. Gravação e criação de API exigem permissões separadas e confirmação.
 - **Google** (v0.68.0): `gemini-code google` lê o Gmail, o Google Agenda e o Google Tarefas (só leitura, perguntando
@@ -167,8 +169,12 @@ Um APK de verdade: as conversas, os modos (Normal, Medicina e Cyber) e as outras
 
 ## A escrita, a resposta e todos os modelos — v0.107.0
 
-No site do celular, na versão web e no terminal:
+No site do celular, na versão web, no app e no terminal:
 
+- **Todos os modelos para escolher:** o botão no topo do chat diz quem responde e abre a lista inteira, uma escolha para o
+  Normal e outra para o Ultra: os do Gemini e os de **47 IAs** com a sua chave (Claude, GPT, DeepSeek, Grok, Perplexity,
+  Qwen, Maritaca...). No terminal: `gemini-code modelos`. Veja [docs/IAS.md](docs/IAS.md).
+- **Os comandos com "/"** (`/modelos`, `/ultra`, `/nova`, `/estudo`...) agora funcionam também no chat do site.
 - **O que a IA escreve aparece certo:** contas de verdade (frações, raízes, potências), listas dentro de listas, tabelas e
   código, sem os sinais piscando enquanto a resposta chega. "R$ 10,00" continua dinheiro. No terminal também, com cores.
 - **"Corrigir a escrita"** agora mostra o que mudou, e não aceita uma correção que mude um número, um link, um código ou o
@@ -242,8 +248,6 @@ No site da Vercel (ou em `gemini-code webapp`), sem Termux:
   quadros são desenhados de novo, sem o lugar da gravação; o vídeo original não sai do aparelho e toca na conversa.
 - **Se o Google recusar o som em Opus,** o pedido vai de novo em WAV, sozinho. O Opus com a API do Gemini ainda não foi
   testado de verdade (a documentação fala em "OGG Vorbis").
-- **Ainda só no gemini-code do celular:** editar, cortar e legendar vídeo e áudio, além de "Meu dia", Automações,
-  Chaves, Plugins e as outras IAs.
 - Detalhes: `CHANGELOG.md` e `docs/WEB.md`.
 
 ## A Bíblia, as fotos no chat e mudar uma foto com IA no navegador — v0.101.0
@@ -258,33 +262,32 @@ No site da Vercel (ou em `gemini-code webapp`), sem Termux:
   então o lugar onde foi tirada e o resto do EXIF ficam para trás. As fotos ficam cifradas neste navegador.
 - **Mudar uma foto com IA:** "tira o fundo dessa foto", "deixa em aquarela". A página pergunta antes, mostrando a foto,
   o modelo (Nano Banana 3), o tamanho e o preço. A sua foto fica como está: sai uma imagem nova.
-- **Ainda só no gemini-code do celular:** "Meu dia", Automações, Chaves, Plugins, as outras IAs, vídeo e áudio no chat e
-  as ferramentas do aparelho. O `CHANGELOG.md` diz por quê.
 - Detalhes: `CHANGELOG.md`, `docs/WEB.md` e `docs/BIBLIA.md`.
 
-## As outras IAs: Claude, GPT, DeepSeek e mais — v0.100.0
+## As outras IAs: Claude, GPT, DeepSeek e mais — v0.100.0 (47 desde a v0.107.0)
 
 ```bash
 gemini-code ia                 # a lista: quem tem chave, o modelo de cada uma e quem responde agora
 gemini-code ia chave claude    # guarda a chave (pedida sem aparecer na tela; conferida antes, sem gastar)
-gemini-code ia usar claude     # o Claude passa a responder (gemini-code ia usar voltar desfaz)
+gemini-code modelos            # a lista de todos os modelos, para o Normal e para o Ultra
 gemini-code ia testar          # confere as chaves sem gastar crédito
 ```
 
-- **Sete IAs além do Gemini:** Claude (Anthropic), GPT (OpenAI), DeepSeek, OpenRouter, Groq, Mistral e Grok (xAI).
-  Cada uma usa a SUA chave, criada no site da empresa (o uso é cobrado por ela), e fala só com o endereço oficial.
+- **47 IAs além do Gemini:** Claude, GPT, DeepSeek, Grok, Mistral, Perplexity, Kimi, GLM, Qwen, Meta, Maritaca e outras de uma
+  empresa só, mais as que dão os modelos de várias com uma chave (OpenRouter, Groq, Hugging Face, NVIDIA, Poe...). Cada uma
+  usa a SUA chave, criada no site da empresa (o uso é cobrado por ela), e fala só com o endereço oficial.
 - **O Claude é chamado direto na API da Anthropic,** em streaming:
   - o raciocínio adaptativo e o cache automático;
   - a reserva da própria Anthropic ligada (quando ele recusa por regra de segurança, outro modelo dela continua, com
     um aviso; `gemini-code ia reserva off` desliga);
   - uma ferramenta cortada pela metade nunca roda.
 - **No chat:** `/ia claude` usa o Claude só naquela conversa, e `/ia auto` volta ao do config.
-- **No site:** a caixa "IA" no topo do chat escolhe quem responde (ao lado do aliado; trava durante uma resposta e com
-  um aliado de modelo próprio), e o cartão "Outras IAs" da página Chaves guarda, usa, troca o modelo e apaga.
+- **No site:** o botão no topo do chat escolhe quem responde (trava durante uma resposta e com um aliado de modelo próprio),
+  e o cartão "Outras IAs" da página Chaves guarda, usa e apaga as chaves.
 - **No "Testar tudo":** a etapa "Outras IAs" confere cada chave.
 - **Ainda não testado contra as APIs de verdade:** a rede onde a versão foi feita bloqueia esses endereços, e os testes
   usam servidores falsos que seguem a documentação oficial.
-- **Fica no Gemini:** fotos, vídeos, músicas com IA e o "Meu dia". A versão web só fala com o Google.
+- **Fica no Gemini:** fotos, vídeos, músicas com IA, a voz ao vivo e o "Meu dia".
 - Guia: `docs/IAS.md`.
 
 ## O bichinho companheiro, as figurinhas e o modo voz no navegador — v0.99.0
@@ -1562,19 +1565,16 @@ Cada comando mostra o que falta fazer (app do Spotify, addon do Blender, ligar o
 ## Sobre o "modelo mais forte" (modo ultra)
 
 Desde a v0.73.0 há o **modo Ultra** de verdade: o botão Ultra no site e na versão web, ou `/ultra on` no chat do
-terminal. Ele usa o "pro" mais novo que a sua chave enxerga, pensando no máximo, só nos pedidos em que você ligar
-(`gemini-code config set-modelo-ultra auto|NOME` escolhe o modelo). Veja `docs/WEB.md`.
+terminal. Ele usa o "pro" mais novo que a sua chave enxerga, pensando no máximo, só nos pedidos em que você ligar.
 
-Para trocar o modelo de sempre, ele fica em `~/.gemini-code/config.json`, na chave
-`model`. Troque para o Gemini mais potente que sua conta tiver acesso quando
-quiser mais qualidade de raciocínio (ao custo de ser mais lento/caro):
+Para trocar o modelo do Ultra ou o de sempre, escolha na lista (nada é gasto para ler a lista):
 
 ```bash
-gemini-code config show
+gemini-code modelos ultra      # quem responde com o Ultra ligado
+gemini-code modelos normal     # quem responde no dia a dia (um modelo mais forte é mais lento e mais caro)
 ```
 
-E edite o arquivo `~/.gemini-code/config.json` manualmente para trocar o
-campo `"model"`.
+No site, é o botão no topo do chat. Veja `docs/IAS.md`.
 
 ## Estrutura do projeto
 
