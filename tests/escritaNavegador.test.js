@@ -245,6 +245,65 @@ test('navegador real: a fila (vai em seguida; parada, volta para a caixa), o tem
   assert.deepEqual(await js('window.__erros'), []);
 });
 
+test('navegador real: a conversa fica no fim — com os botões da resposta à vista, com o teclado abrindo e fechando —, e quem subiu para ler não é puxado', { skip: pular, timeout: 120000 }, async (t) => {
+  const PARTE = 'Uma linha da resposta, comprida o bastante para virar duas ou três na tela do celular. ';
+  let soltar = null;
+  const { nav, js, esperar } = await abrir(t, {
+    conversar: async (texto, o) => {
+      o.onText(PARTE.repeat(6));
+      if (texto === 'espera') { await new Promise((r) => { soltar = r; }); o.onText(PARTE.repeat(6)); }
+      const inteira = PARTE.repeat(texto === 'espera' ? 12 : 6);
+      return { texto: inteira, historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: inteira }] }] };
+    },
+  }, { largura: 390, altura: 780, celular: true });
+  const mandar = (v) => js(`(() => { const c = document.getElementById('texto'); c.value = ${JSON.stringify(v)}; c.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('form').requestSubmit(); })()`);
+  const falta = () => js(`(() => { const c = document.getElementById('conversa'); return Math.round(c.scrollHeight - c.scrollTop - c.clientHeight); })()`);
+  const altura = (h) => nav.enviar('Emulation.setDeviceMetricsOverride', { width: 390, height: h, deviceScaleFactor: 1, mobile: true });
+  const aVista = (seletor) => js(`(() => { const c = document.getElementById('conversa').getBoundingClientRect(); const e = [...document.querySelectorAll(${JSON.stringify(seletor)})].pop().getBoundingClientRect(); return e.height > 0 && e.top >= c.top - 1 && e.bottom <= c.bottom + 1; })()`);
+  const quadros = () => js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))))');
+
+  // duas respostas: a conversa passa do tamanho da tela, e o fim dela (com os botões e o tempo) está à vista
+  for (const n of [1, 2]) {
+    await mandar(`pergunta ${n}`);
+    await esperar(`${LIVRE} && document.querySelectorAll('.msg-agente .tempo:not([hidden])').length === ${n}`);
+  }
+  await quadros();
+  assert.ok(await js(`(() => { const c = document.getElementById('conversa'); return c.scrollHeight > c.clientHeight + 200; })()`), 'a conversa passa da tela');
+  assert.ok(await falta() <= 1, `no fim (faltam ${await falta()} px)`);
+  assert.equal(await aVista('.msg-agente .acoes-msg'), true, 'os botões da resposta aparecem');
+  // o teclado abre (a página encolhe) e fecha: continua no fim
+  await altura(430);
+  await quadros();
+  assert.ok(await falta() <= 1, `com o teclado aberto, no fim (faltam ${await falta()} px)`);
+  await altura(780);
+  await quadros();
+  assert.ok(await falta() <= 1);
+  // quem abriu os detalhes do tempo, no fim, vê os detalhes inteiros
+  await js(`[...document.querySelectorAll('.tempo summary')].pop().click()`);
+  await quadros();
+  assert.ok(await falta() <= 1);
+
+  // quem subiu para ler não é puxado quando a resposta cresce nem quando ela termina
+  await mandar('espera');
+  while (!soltar) await dormir(20);
+  await quadros();
+  await js(`document.getElementById('conversa').scrollBy(0, -400)`);
+  await quadros();
+  const onde = await js(`document.getElementById('conversa').scrollTop`);
+  soltar();
+  await esperar(`${LIVRE} && document.querySelectorAll('.msg-agente .tempo:not([hidden])').length === 3`);
+  await quadros();
+  assert.equal(await js(`document.getElementById('conversa').scrollTop`), onde, 'a tela ficou onde a pessoa estava lendo');
+  assert.ok(await falta() > 300);
+  // voltou ao fim: acompanha de novo
+  await js(`(() => { const c = document.getElementById('conversa'); c.scrollTop = c.scrollHeight; })()`);
+  await quadros();
+  await altura(430);
+  await quadros();
+  assert.ok(await falta() <= 1);
+  assert.deepEqual(await js('window.__erros'), []);
+});
+
 test('navegador real: em todas as páginas com IA, a pergunta que não chegou ao servidor volta para a caixa (e a caixa cresce com o texto)', { skip: pular, timeout: 180000 }, async (t) => {
   const { s, nav, js, esperar } = await abrir(t, { conversar: async () => ({ texto: 'ok', historico: [] }) }, { largura: 1280, altura: 900 });
   for (const pagina of ['/biblia', '/estudo', '/musica', '/treino', '/xadrez', '/automacoes', '/design', '/bichinho']) {

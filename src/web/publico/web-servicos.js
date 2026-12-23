@@ -941,7 +941,7 @@
       const ler = {
         async gemini({ forcar }) {
           const { resposta } = await B.modelos({ forcar });
-          if (!Array.isArray(resposta) || !resposta.length) throw new Error('não deu para ler a lista da sua chave agora: confira a internet e tente de novo');
+          if (!Array.isArray(resposta) || !resposta.length) throw new Error('não deu para ler a lista da sua chave agora: confira a internet');
           return resposta;
         },
         ia: (ia, o) => I().modelosDeResposta(ia, { ...o, fetchFn: buscarNaIa }),

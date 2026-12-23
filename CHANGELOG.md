@@ -60,6 +60,8 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
   contas em texto corrido (x², √2), com a linha quebrada entre as palavras. Num arquivo ou num pipe, sai o Markdown.
 - **"Corrigir a escrita"** mostra o que mudou, com "Desfazer". A correção não entra se mudar um número, um link, um código ou
   o sentido, e um texto com uma chave dentro nem sai do aparelho.
+- **O fim da resposta fica sempre à vista:** com o teclado do celular aberto, os botões, o tempo e o fim de uma resposta
+  comprida ficavam escondidos embaixo. Quem sobe para ler algo de antes continua não sendo puxado.
 - **A caixa do chat:** cada conversa guarda o que você estava escrevendo (na versão web, cifrado), o que você escreve
   enquanto a IA responde vai em seguida, na ordem (até 5 mensagens), e uma mensagem que não chegou ao servidor volta para
   a caixa, em todas as páginas com chat.

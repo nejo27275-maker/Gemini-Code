@@ -223,7 +223,8 @@ test('o chat no navegador (v0.107.0): a janela "Quem responde" escolhe entre tod
   assert.equal(await botao(), 'Gemini 3.6 Flash | Quem responde: Gemini 3.6 Flash');
 
   // a janela: o automático, uma seção por IA com chave (só quem responde texto), e as do aparelho; o erro do GPT na seção dele
-  await abrirJanela();
+  assert.match(await js(nav, `(() => { document.getElementById('btn-quem').click(); return document.querySelector('.qr-rolo').textContent; })()`), /^(?!.*Nenhum modelo de resposta).*Lendo a lista…/s, 'antes de a lista chegar, ela está "lendo", nunca vazia');
+  await esperar(nav, aberta);
   await esperar(nav, `/^\\d+ modelos para escolher$/.test(document.querySelector('.qr-conta').textContent)`);
   assert.deepEqual(await secoes(), ['Gemini 12 modelos: 8', 'Claude 4 modelos: 5', 'GPT: 0', 'Neste aparelho (sem internet) 2 modelos: 2']);
   assert.equal(await js(nav, `document.querySelector('.qr-conta').textContent`), '18 modelos para escolher');

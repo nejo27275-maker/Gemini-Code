@@ -96,10 +96,15 @@
         lida = !r.ok ? { erro: linha(d.erro) || 'não deu para ler a lista agora' } : d.desligado === true ? { desligado: true } : { itens: lerItens(d.modelos) };
         // a lista da chave do Gemini também diz quem é o automático de agora
         if (r.ok && d.estado && !trocando) receber(d.estado);
-      } catch { lida = { erro: 'sem conexão para ler a lista' }; }
+      } catch { lida = { erro: 'sem conexão' }; }
       listas.set(id, lida);
       desenharSecaoDe(id);
       contar();
+    }
+    /** O motivo de a lista não ter vindo, sem repetir "não deu para ler a lista" quando ele já diz isso. */
+    function avisoDaLista(erro) {
+      const motivo = erro.replace(/[.\s]+$/, '');
+      return /^não deu para ler a lista/i.test(motivo) ? motivo.charAt(0).toUpperCase() + motivo.slice(1) : `Não deu para ler a lista: ${motivo}`;
     }
     /** Lê o que falta, quem responde agora primeiro e as outras algumas por vez. */
     async function lerTudo({ forcar = false } = {}) {
@@ -296,7 +301,8 @@
       const todos = lidas.flatMap((l) => l.itens || []);
       const busca = p.campo.value.trim();
       const achados = MN.procurar(todos, busca, [s.titulo, ...s.ids]);
-      const lendo = lidas.some((l) => l.lendo && !l.itens);
+      // a lista que ainda não foi pedida (a janela acabou de abrir) também está "lendo": "nenhum modelo" seria mentira
+      const lendo = lidas.some((l) => !l.itens && (l.lendo || (!l.erro && !l.desligado && !travada())));
       const erros = lidas.filter((l) => l.erro);
       // "o de sempre" de uma IA costuma estar na lista dela também: cada modelo conta uma vez
       const distintos = (lista) => new Set(lista.map((m) => m.id)).size;
@@ -322,7 +328,7 @@
       if (lendo) partes.push(criar('p', 'qr-nota', 'Lendo a lista…'));
       if (!busca && lidas.some((l) => l.desligado)) partes.push(criar('p', 'qr-nota', 'Os modelos do Ollama aparecem aqui quando ele estiver ligado (ollama serve).'));
       for (const l of erros) {
-        const nota = criar('p', 'qr-nota qr-erro', `Não deu para ler a lista: ${l.erro.replace(/[.\s]+$/, '')}. `);
+        const nota = criar('p', 'qr-nota qr-erro', `${avisoDaLista(l.erro)}. `);
         nota.append(botao('qr-acao', 'Tentar de novo', () => lerLista(l.id, { forcar: true })));
         partes.push(nota);
       }

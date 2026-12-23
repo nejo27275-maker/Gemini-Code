@@ -113,14 +113,25 @@
   const anunciar = (texto) => { elStatus.textContent = texto; };
 
   // rolagem: acompanha o fim só se a pessoa já estiver lá embaixo (lendo algo mais acima, não puxa a tela)
+  // v0.107.0: só deixa de acompanhar quem rola PARA CIMA. O evento de rolagem chega depois: se nesse meio-tempo a
+  // resposta crescia (os botões, o tempo, uma foto) ou o teclado abria, a conta dizia "não está no fim" e a tela parava
   let noFim = true;
+  let ultimoTopo = 0;
   elConversa.addEventListener('scroll', () => {
-    noFim = elConversa.scrollHeight - elConversa.scrollTop - elConversa.clientHeight < 80;
+    const topo = elConversa.scrollTop;
+    if (elConversa.scrollHeight - topo - elConversa.clientHeight < 80) noFim = true; else if (topo < ultimoTopo - 1) noFim = false;
+    ultimoTopo = topo;
   }, { passive: true });
   function rolar(forcar) {
     // v0.107.0: sem nenhuma mensagem, o que aparece é o começo (numa tela baixa, "Como posso ajudar?" ficava cortado)
     if (!elVazio.hidden) { elConversa.scrollTop = 0; noFim = true; return; }
     if (forcar || noFim) { elConversa.scrollTop = elConversa.scrollHeight; noFim = true; }
+  }
+  // v0.107.0: a conversa cresceu ou a área dela encolheu (o teclado do celular abriu): quem está no fim continua no fim
+  if (typeof window.ResizeObserver === 'function') {
+    const olho = new window.ResizeObserver(() => { if (noFim) rolar(); });
+    olho.observe(elConversa);
+    olho.observe(elLista);
   }
 
   const atualizarVazio = () => { elVazio.hidden = elLista.childElementCount > 0; };
@@ -332,6 +343,7 @@
         if (nota) corpo.insertBefore(criar('p', 'nota-msg', nota), acoes);
         if (erro) corpo.insertBefore(criar('p', 'erro-msg', erro), acoes);
         acoes.hidden = !texto;
+        rolar();
         li.setAttribute('aria-busy', 'false');
         if (!texto && !nota && !erro && !usadas.size && midias.hidden) li.remove();
         atualizarVazio();
