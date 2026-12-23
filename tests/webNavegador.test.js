@@ -391,8 +391,8 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   await clicar(nav, 'continuo');
   assert.match(await texto(nav, 'status'), /Modo contínuo: desligado/);
   await ir(nav, `${base}/`);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 9');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 9, 'a conversa voltou (guardada neste navegador)');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 10');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 10, 'a conversa voltou (guardada neste navegador)');
   assert.ok(await js(nav, 'document.querySelector(".msg-agente .figurinha svg.tuim-svg")'), 'a figurinha guardada volta desenhada');
   antes = (await pedidos(nav)).length;
   await fila(nav, { sse: ['Começo da resposta'], cortar: true }, { status: 429, corpo: { error: { message: 'Resource exhausted' } } });
@@ -408,8 +408,8 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.deepEqual(ultimo.slice(-3).map((c) => [c.role, c.parts[0].text]), [['user', 'explica devagar o resto'], ['model', 'Começo da resposta'], ['user', 'Continue de onde parou.']], 'a IA vê o que já tinha vindo');
   // recarregando, a conversa volta (do armazenamento cifrado deste navegador)
   await recarregar(nav);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 11');
-  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 11);
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 12');
+  assert.equal(await js(nav, 'document.querySelectorAll(".msg-voce").length'), 12);
 
   // 5) criar site (o app): a prévia roda o código isolada (sem o armazenamento do app, sem rede); pedir mudança e voltar
   await ir(nav, `${base}/web#site`);
@@ -437,7 +437,7 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   await clicar(nav, 'continuo');
   assert.match(await texto(nav, 'status'), /Modo contínuo: ligado/);
   await ir(nav, `${base}/`);
-  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 11');
+  await esperar(nav, 'document.querySelectorAll(".msg-agente").length === 12');
   await fila(nav, { sse: ['ok'] });
   await enviar(nav, 'oi de novo, tudo bem?');
   assert.deepEqual((await streams(nav)).at(-1).corpo.safetySettings, Seg.configDeSeguranca('familia'));
@@ -2710,11 +2710,13 @@ test('Gemini Code Web no navegador (v0.106.0): o modelo 3D direto no chat — mo
 });
 
 test('Gemini Code Web no navegador (v0.107.0): a voz da IA — o audio grava a fala com o modelo de voz do Gemini, o WAV aparece na conversa para ouvir e baixar, guardado só cifrado', { skip: pular, timeout: 180000 }, async (t) => {
+  const baixados = fs.mkdtempSync(path.join(HOME, 'baixadosfala-'));
   const base = await servir(t);
   const nav = await abrir(`${base}/web#chave`);
   t.after(() => nav.fechar());
   await esperar(nav, 'document.readyState === "complete"');
   await guardarChave(nav, base);
+  await nav.enviar('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: baixados }, { sessao: null });
   await ir(nav, `${base}/chat`);
   await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
   const antes = (await pedidos(nav)).length;
@@ -2734,9 +2736,15 @@ test('Gemini Code Web no navegador (v0.107.0): a voz da IA — o audio grava a f
   assert.match(resultado, /Áudio na conversa: "fala-\d{8}-\d{6}\.wav"/);
   // o cartão: o player com o WAV (cabeçalho + o PCM) e o Baixar
   await esperar(nav, 'document.querySelector(".msg-agente .midia-audio audio") && document.querySelector(".msg-agente .midia-audio .midia-baixar")', 30000);
-  const wav = await js(nav, `(async () => { const a = document.querySelector('.msg-agente .midia-audio audio'); const b = new Uint8Array(await (await fetch(a.src)).arrayBuffer()); return [b.length, String.fromCharCode(...b.slice(0, 4)), String.fromCharCode(...b.slice(8, 12)), new DataView(b.buffer).getUint32(24, true)]; })()`);
-  assert.deepEqual(wav, [44 + 24000, 'RIFF', 'WAVE', 24000]);
-  assert.match(await js(nav, 'document.querySelector(".msg-agente .midia-audio .midia-baixar").download'), /^fala-\d{8}-\d{6}\.wav$/);
+  // (a CSP do chat não deixa a página ler um blob: por fetch; o Baixar de verdade traz o arquivo)
+  const nome = await js(nav, 'document.querySelector(".msg-agente .midia-audio .midia-baixar").download');
+  assert.match(nome, /^fala-\d{8}-\d{6}\.wav$/);
+  await js(nav, 'document.querySelector(".msg-agente .midia-audio .midia-baixar").click()');
+  const alvo = path.join(baixados, nome);
+  const fim = Date.now() + 20000;
+  while (Date.now() < fim && !(fs.existsSync(alvo) && !fs.readdirSync(baixados).some((n) => n.endsWith('.crdownload')))) await new Promise((r) => setTimeout(r, 100));
+  const wav = fs.readFileSync(alvo);
+  assert.deepEqual([wav.length, wav.subarray(0, 4).toString('latin1'), wav.subarray(8, 12).toString('latin1'), wav.readUInt32LE(24), wav.readUInt16LE(34)], [44 + 24000, 'RIFF', 'WAVE', 24000, 16]);
   // guardado só cifrado; depois de recarregar o cartão volta
   const indice = await lerLoja(nav, 'dados', 'falas');
   assert.ok(indice && !indice.claro.includes('fala-'), 'o índice só cifrado');
