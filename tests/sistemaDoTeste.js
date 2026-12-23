@@ -19,4 +19,7 @@ const local = (p) => p.split('/').join(path.sep);
 /** O texto com os caminhos escritos com "/" (para comparar uma saída que mostra um caminho). */
 const comBarra = (t) => (WINDOWS ? String(t).replace(/\\/g, '/') : String(t));
 
-module.exports = { WINDOWS, conferirModo, local, comBarra };
+/** Uma pasta temporária só deste arquivo de teste: o Windows lê TEMP e TMP; os outros, TMPDIR. */
+function usarPastaTemporaria(pasta) { for (const v of ['TMPDIR', 'TEMP', 'TMP']) process.env[v] = pasta; }
+
+module.exports = { WINDOWS, conferirModo, local, comBarra, usarPastaTemporaria };

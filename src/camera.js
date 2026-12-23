@@ -150,10 +150,10 @@ async function diferenca(a, b, { magick = require('./imagem').acharMagick(), tol
       return destino;
     };
     const [ma, mb] = [await mini(a, 'a.png'), await mini(b, 'b.png')];
-    const compare = magick.endsWith('magick') ? [magick, ['compare']] : [path.join(path.dirname(magick), 'compare'), []];
+    const compare = require('./imagem').programaMagick(magick, 'compare');
     let texto;
     try {
-      texto = (await rodar(compare[0], [...compare[1], '-metric', 'AE', '-fuzz', `${tolerancia}%`, ma, mb, 'null:'])).stderr;
+      texto = (await rodar(compare.cmd, [...compare.args, '-metric', 'AE', '-fuzz', `${tolerancia}%`, ma, mb, 'null:'])).stderr;
     } catch (e) {
       // compare sai com código 1 quando as imagens são diferentes — o número vem no stderr do mesmo jeito
       if (e.code !== 1) throw e;

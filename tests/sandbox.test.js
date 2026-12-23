@@ -27,6 +27,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const config = require('../src/config');
 const sandbox = require('../src/sandbox');
+const { realDoDisco } = require('../src/caminhos');
 const prompt = require('../src/ui/prompt');
 const shell = require('../src/tools/shellTools');
 
@@ -110,7 +111,7 @@ test('pastas graváveis: projeto sim; raiz, HOME, quem contém a HOME e caminho 
   fs.mkdirSync(extra);
   try {
     let r = sandbox.areasGravaveis({ projeto: proj, home, extras: ['~/extra', 'relativa', '/', path.dirname(home), '/nao/existe/mesmo', proj] });
-    assert.deepEqual(r.gravaveis, [fs.realpathSync(proj), fs.realpathSync(extra)]);
+    assert.deepEqual(r.gravaveis, [realDoDisco(proj), realDoDisco(extra)]);
     assert.equal(r.avisos.length, 4, r.avisos.join('\n'));
     r = sandbox.areasGravaveis({ projeto: home, home });
     assert.deepEqual(r.gravaveis, []);
@@ -131,10 +132,10 @@ test('escondidos: ~/.gemini-code, credenciais que existem (pasta ou arquivo) e c
     fs.writeFileSync(path.join(fora, 'config.json'), '{}');
     const lista = sandbox.caminhosEscondidos({ home, homeDir, protegidos: [path.join(fora, 'config.json'), path.join(homeDir, 'mcp.json')] });
     const por = Object.fromEntries(lista.map((e) => [e.caminho, e.pasta]));
-    assert.equal(por[fs.realpathSync(homeDir)], true);
-    assert.equal(por[fs.realpathSync(path.join(home, '.ssh'))], true);
-    assert.equal(por[fs.realpathSync(path.join(home, '.netrc'))], false);
-    assert.equal(por[fs.realpathSync(path.join(fora, 'config.json'))], false, 'o destino do link também some');
+    assert.equal(por[realDoDisco(homeDir)], true);
+    assert.equal(por[realDoDisco(path.join(home, '.ssh'))], true);
+    assert.equal(por[realDoDisco(path.join(home, '.netrc'))], false);
+    assert.equal(por[realDoDisco(path.join(fora, 'config.json'))], false, 'o destino do link também some');
     assert.equal(lista.length, 4, 'o que não existe não entra; o que está dentro de ~/.gemini-code não repete');
   } finally { fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(fora, { recursive: true, force: true }); }
 });

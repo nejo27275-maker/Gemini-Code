@@ -123,6 +123,17 @@ test('matarArvore de verdade: um processo com filho e neto', async () => {
   assert.ok(await esperar(() => !vivo(neto.pid())));
 });
 
+test('encerrarFilho: no Windows vai a árvore (o ffmpeg do Chocolatey é um atalho que abre o de verdade); nos outros, o sinal', () => {
+  const feitos = [];
+  const filho = { pid: 4321, kill: (s) => { feitos.push(['sinal', s]); return true; } };
+  const matar = (pid) => { feitos.push(['árvore', pid]); return true; };
+  assert.equal(A.encerrarFilho(filho, 'SIGTERM', { plataforma: 'win32', matar }), true);
+  assert.equal(A.encerrarFilho(filho, 'SIGTERM', { plataforma: 'linux', matar }), true);
+  assert.equal(A.encerrarFilho(filho, 'SIGKILL', { plataforma: 'win32', matar: () => false }), true, 'se a árvore não deu, o próprio processo');
+  assert.deepEqual(feitos, [['árvore', 4321], ['sinal', 'SIGTERM'], ['sinal', 'SIGKILL']]);
+  assert.equal(A.encerrarFilho({ kill() { throw new Error('já saiu'); } }), false);
+});
+
 test('processoComPrazo: o ambiente, a pasta, a entrada, o prazo com a árvore, e o programa que fica vivo guardando algo', async () => {
   const js = path.join(PASTA, 'eco.js');
   fs.writeFileSync(js, "let t = ''; process.stdin.on('data', (d) => { t += d; }).on('end', () => console.log(JSON.stringify([t, process.env.COR, require('path').basename(process.cwd())])));");

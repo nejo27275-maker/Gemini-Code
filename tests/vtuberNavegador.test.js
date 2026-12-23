@@ -85,6 +85,31 @@ test('VTuber sem o rastreador: a câmera não liga sozinha, o boneco segue o mou
   assert.deepEqual(await js(nav, 'JSON.stringify(window.__erros)').then(JSON.parse), []);
 });
 
+test('VTuber: a placa de vídeo que falha a cada quadro passa o rastreador para o processador; se nem ele lê, a câmera desliga e a página diz', { skip: pular, timeout: 120000 }, async (t) => {
+  // um rastreador de mentira no lugar do MediaPipe: sobe nos dois, e só lê os quadros onde este teste deixa
+  const pasta = path.join(HOME, '.gemini-code', 'vtuber');
+  fs.mkdirSync(pasta, { recursive: true });
+  fs.writeFileSync(path.join(pasta, 'vision_bundle.mjs'), `export const FaceLandmarker = { createFromOptions: async (f, o) => {
+    const onde = o.baseOptions.delegate;
+    window.__subiu = [...(window.__subiu || []), onde];
+    return { close() { window.__fechou = [...(window.__fechou || []), onde]; }, detectForVideo() { if (!window.__le.includes(onde)) throw new Error('sem ' + onde); window.__leu = onde; return { faceLandmarks: [] }; } };
+  } };`);
+  t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+  const nav = await abrirPagina(t);
+  await js(nav, 'window.__le = ["CPU"]; window.__vtuber.est.alvo = { ...window.__vtuber.est.alvo, visto: true }; document.getElementById("btn-camera").click()');
+  await esperar(nav, 'window.__leu === "CPU"');
+  assert.deepEqual(await js(nav, '[window.__subiu, window.__fechou]'), [['GPU', 'CPU'], ['GPU']]);
+  assert.equal(await js(nav, 'window.__vtuber.est.alvo.visto'), false);
+  await esperar(nav, 'document.getElementById("status").textContent.startsWith("Pronto")');
+  assert.equal(await js(nav, 'document.getElementById("camera-selo").hidden'), false, 'a câmera segue ligada');
+  // agora nem o processador lê
+  await js(nav, 'window.__le = []');
+  await esperar(nav, 'document.getElementById("camera-selo").hidden');
+  assert.match(await js(nav, 'document.getElementById("status").textContent'), /não conseguiu ler a câmera/);
+  assert.ok(await js(nav, 'window.__parou') >= 1, 'a faixa da câmera foi parada');
+  assert.deepEqual(await js(nav, 'JSON.stringify(window.__erros)').then(JSON.parse), []);
+});
+
 test('VTuber com o rastreador de verdade: o MediaPipe carrega com a CSP da página e lê a câmera; desligar solta a câmera', { skip: pular, timeout: 300000 }, async (t) => {
   const I = require('../src/vtuber/instalar');
   try {

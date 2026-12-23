@@ -891,12 +891,12 @@ function validarEdicao(inputPath, outputPath, options, { requireTransform = true
   let output = path.resolve(outputPath);
   if (isSecret(input)) throw new Error('Esse arquivo é protegido do gemini-code.');
   if (!fs.existsSync(input) || !fs.statSync(input).isFile()) throw new Error('Arquivo de vídeo não encontrado: ' + inputPath);
-  const inputInfo = fs.statSync(input);
+  const inputInfo = fs.statSync(input, { bigint: true });
   if (input === output) throw new Error('O arquivo de saída deve ser diferente do original para preservar o vídeo de origem.');
   // Comparar a identidade do arquivo também bloqueia hardlinks e symlinks que apontem
   // para o original; comparar apenas os caminhos permitiria sobrescrever a fonte.
   if (fs.existsSync(output)) {
-    const outputInfo = fs.statSync(output);
+    const outputInfo = fs.statSync(output, { bigint: true });
     if (inputInfo.dev === outputInfo.dev && inputInfo.ino === outputInfo.ino) {
       throw new Error('O arquivo de saída deve ser diferente do original para preservar o vídeo de origem.');
     }

@@ -61,6 +61,9 @@ function acharMagick({ env = process.env, plataforma = process.platform, listar 
   return acharNoPath('magick', { env, plataforma, pastas });
 }
 
+/** Outro programa do ImageMagick (compare, identify): no 7 é "magick compare"; no 6, o "compare" ao lado do "convert". */
+const programaMagick = (magick, nome) => (/(?:^|[\\/])magick(?:\.exe)?$/i.test(magick) ? { cmd: magick, args: [nome] } : { cmd: path.join(path.dirname(magick), nome), args: [] });
+
 function rodar(arquivo, args, { timeoutMs = TIMEOUT_MAGICK_MS } = {}) {
   return new Promise((resolve, reject) => {
     execFile(arquivo, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -246,6 +249,6 @@ async function detectar(arquivo, { cwd, signal, modo = 'auto', chatWithTools = (
 }
 
 module.exports = {
-  INSTRUCAO_MELHORAR, CODER, destinoNovo, acharMagick, argsMelhorar, rodar,
+  INSTRUCAO_MELHORAR, CODER, destinoNovo, acharMagick, programaMagick, argsMelhorar, rodar,
   gerar, editar, aumentar, melhorar, melhorarLocal, descrever, detectar, PROPORCOES, proporcao, planejar, salvarDaIa,
 };

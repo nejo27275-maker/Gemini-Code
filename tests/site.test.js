@@ -595,6 +595,7 @@ test('Markdown seguro: texto hostil ou enorme não trava a página', () => {
 
 test('navegador real: a versão chat — Markdown, ferramenta, permissão no meio, recarregar e parar', { skip: pular }, async (t) => {
   const { criarFerramenta } = require('../src/tools/browserTools');
+  const PACIENCIA = process.platform === 'darwin' ? 30 : 10; // o Mac do GitHub, com várias páginas abertas, demora
   const respostas = [];
   const sinais = [];
   const s = await subir({
@@ -621,24 +622,24 @@ test('navegador real: a versão chat — Markdown, ferramenta, permissão no mei
   assert.ok(!r.includes(TOKEN), 'a chave sai da barra de endereço');
   await f.execute('browser', { acao: 'digitar', elemento: numero(r, /\[(\d+)\] campo texto "Mensagem para o agente"/), texto: 'faz a lista' });
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Enviar"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'O agente pede a sua permissão', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'O agente pede a sua permissão', segundos: PACIENCIA });
   assert.match(r, /Lista de compras:/, 'o Markdown virou formatação (sem os asteriscos)');
   assert.match(r, /\[\d+\] botão "Copiar"/, 'o bloco de código tem o botão de copiar');
   assert.match(r, /web_fetch/);
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Permitir"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: PACIENCIA });
   assert.match(r, /Você permitiu\./);
   assert.deepEqual(respostas, ['s']);
   // recarregar: a conversa volta
   await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${s.porta}/chat` });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Depois da permissão.', segundos: PACIENCIA });
   assert.match(r, /faz a lista/);
   // parar no meio
   await f.execute('browser', { acao: 'digitar', elemento: numero(r, /\[(\d+)\] campo texto "Mensagem para o agente"/), texto: 'longa' });
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Enviar"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Procurando', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Procurando', segundos: PACIENCIA });
   await f.execute('browser', { acao: 'clicar', elemento: numero(r, /\[(\d+)\] botão "Parar a resposta \(Esc\)"/) });
-  r = await f.execute('browser', { acao: 'esperar', texto: 'Você parou a resposta.', segundos: 10 });
+  r = await f.execute('browser', { acao: 'esperar', texto: 'Você parou a resposta.', segundos: PACIENCIA });
   assert.match(r, /"Você parou a resposta\." apareceu/);
   assert.equal(sinais.at(-1).aborted, true, 'o servidor parou o agente');
 });

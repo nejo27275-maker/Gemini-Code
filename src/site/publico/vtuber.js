@@ -170,6 +170,7 @@
   // ---------------------------------------------------------------------------
   // O rastreador e a câmera
   // ---------------------------------------------------------------------------
+  const PRONTO = 'Pronto: mexa a cabeça, pisque e fale. Toque em "Centralizar" olhando para a tela se o boneco ficar torto.';
   async function carregarRastreador() {
     if (est.rastreador) return est.rastreador;
     let mp;
@@ -183,12 +184,36 @@
       baseOptions: { modelAssetPath: `${MP}/face_landmarker.task`, delegate },
       runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true,
     });
+    subirRastreador = (delegate) => mp.FaceLandmarker.createFromOptions(fileset, opcoes(delegate));
     try {
-      est.rastreador = await mp.FaceLandmarker.createFromOptions(fileset, opcoes('GPU'));
+      est.rastreador = await subirRastreador('GPU');
+      naPlaca = true;
     } catch {
-      est.rastreador = await mp.FaceLandmarker.createFromOptions(fileset, opcoes('CPU'));
+      est.rastreador = await subirRastreador('CPU');
+      naPlaca = false;
     }
     return est.rastreador;
+  }
+
+  // v0.107.0: em alguns aparelhos a placa de vídeo sobe o rastreador e falha a cada quadro. O erro sumia, e o boneco ficava
+  // parado com "Pronto" na tela. Agora o rastreador é refeito no processador, uma vez; se nem assim lê, a câmera desliga e
+  // a página diz
+  const FALHAS_SEGUIDAS = 5;
+  let subirRastreador = null;
+  let naPlaca = false;
+  let falhas = 0;
+  function falhouOQuadro() {
+    est.alvo = { ...N.poseNeutra(), visto: false };
+    if (++falhas < FALHAS_SEGUIDAS) return;
+    falhas = 0;
+    const velho = est.rastreador;
+    est.rastreador = null;
+    try { velho.close(); } catch { /* já caiu */ }
+    const desistir = () => { if (est.stream) desligar('O rastreador do rosto não conseguiu ler a câmera neste navegador. O boneco volta a seguir o dedo ou o mouse.'); };
+    if (!naPlaca) { desistir(); return; }
+    naPlaca = false;
+    status('A placa de vídeo não deu conta: passando o rastreador para o processador…');
+    subirRastreador('CPU').then((r) => { est.rastreador = r; if (est.stream) status(PRONTO); }, desistir);
   }
 
   function mostrarCamera(ligada) {
@@ -238,9 +263,10 @@
       video.srcObject = stream;
       await video.play().catch(() => {});
       est.modoPonteiro = false;
+      est.alvo = { ...N.poseNeutra(), visto: false }; // o que o dedo ou o piscar deixou não é o rosto da pessoa
       $('instalar').hidden = true;
       mostrarCamera(true);
-      status('Pronto: mexa a cabeça, pisque e fale. Toque em "Centralizar" olhando para a tela se o boneco ficar torto.');
+      status(PRONTO);
     } finally {
       est.ligando = false;
       $('btn-camera').disabled = false;
@@ -251,7 +277,7 @@
     if (!est.stream || !est.rastreador || video.readyState < 2 || video.currentTime === est.ultimoQuadro) return;
     est.ultimoQuadro = video.currentTime;
     let r;
-    try { r = est.rastreador.detectForVideo(video, agora); } catch { return; }
+    try { r = est.rastreador.detectForVideo(video, agora); falhas = 0; } catch { falhouOQuadro(); return; }
     const pontos = r && r.faceLandmarks && r.faceLandmarks[0];
     est.ultimosPontos = pontos || null;
     const exp = r && r.faceBlendshapes && r.faceBlendshapes[0] && r.faceBlendshapes[0].categories;

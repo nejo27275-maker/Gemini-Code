@@ -66,7 +66,9 @@ jobs:
           echo '=== com erro ==='
           grep -E '^not ok' testes.tap | cut -c1-200 | head -400 || true
           echo '=== motivos ==='
-          grep -A 45 -E '^not ok' testes.tap | grep -v -E 'node:internal|duration_ms|^  (type|stack|\.\.\.|---)' | cut -c1-400 | head -3000 || true
+          # poucos erros: a página inteira de cada um ajuda a achar a causa
+          linhas=45; [ "$(grep -cE '^not ok' testes.tap)" -gt 10 ] || linhas=160
+          grep -A "$linhas" -E '^not ok' testes.tap | grep -v -E 'node:internal|duration_ms|^  (type|stack|\.\.\.|---)' | cut -c1-400 | head -3000 || true
           echo '=== pulados ==='
           grep -E '^ok .* # SKIP' testes.tap | cut -c1-220 | head -200 || true
           echo '=== arquivos mais demorados ==='

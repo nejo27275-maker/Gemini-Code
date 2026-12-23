@@ -78,4 +78,13 @@ function matarArvore(pid, sinal = 'SIGKILL', { plataforma = process.platform, en
   try { process.kill(pid, sinal); return true; } catch { return false; /* já saiu */ }
 }
 
-module.exports = { descendentes, matarDescendentes, matarArvore };
+/**
+ * Encerra um filho aberto por spawn. No Windows vai a árvore inteira: o "ffmpeg" instalado pelo Chocolatey é um atalho que
+ * abre o programa de verdade, e encerrar só o atalho deixava o outro rodando, com a saída presa.
+ */
+function encerrarFilho(filho, sinal = 'SIGTERM', { plataforma = process.platform, matar = matarArvore } = {}) {
+  if (plataforma === 'win32' && filho.pid && matar(filho.pid)) return true;
+  try { return filho.kill(sinal); } catch { return false; /* já saiu */ }
+}
+
+module.exports = { descendentes, matarDescendentes, matarArvore, encerrarFilho };

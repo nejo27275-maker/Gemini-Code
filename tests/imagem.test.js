@@ -45,13 +45,18 @@ test('melhorar sem IA (ImageMagick de verdade): arquivo novo, nunca sobrescreve;
   const r2 = await im.melhorar('foto.jpg', { modo: 'local' });
   assert.equal(r2.arquivo, path.join(PROJ, 'foto-melhorada-2.jpg'));
   const r3 = await im.melhorar('foto.jpg', { modo: 'local', ampliar: 2, saida: 'grande.png' });
-  // ImageMagick 7: "magick identify"; 6: "identify" ao lado do "convert"
-  const identificar = (arq) => (magick.endsWith('magick')
-    ? execFileSync(magick, ['identify', arq], { encoding: 'utf8' })
-    : execFileSync(path.join(path.dirname(magick), 'identify'), [arq], { encoding: 'utf8' }));
+  const { cmd, args } = im.programaMagick(magick, 'identify');
+  const identificar = (arq) => execFileSync(cmd, [...args, arq], { encoding: 'utf8' });
   assert.match(identificar(r3.arquivo), /160x120/);
   execFileSync(magick, ['-size', '10x10', 'xc:red', 'gif:' + path.join(PROJ, 'anim.gif')]);
   assert.match((await im.melhorar('anim.gif', { modo: 'local' })).arquivo, /anim-melhorada\.png$/);
+});
+
+test('os outros programas do ImageMagick: "magick compare" no 7 (com .exe no Windows) e o "compare" ao lado do "convert" no 6', () => {
+  assert.deepEqual(im.programaMagick('/usr/bin/magick', 'compare'), { cmd: '/usr/bin/magick', args: ['compare'] });
+  const windows = 'C:\\Program Files\\ImageMagick-7.1.2-Q16-HDRI\\magick.exe';
+  assert.deepEqual(im.programaMagick(windows, 'identify'), { cmd: windows, args: ['identify'] });
+  assert.deepEqual(im.programaMagick(path.join(path.sep, 'usr', 'bin', 'convert'), 'compare'), { cmd: path.join(path.sep, 'usr', 'bin', 'compare'), args: [] });
 });
 
 test('com IA: a foto vai junto com a instrução; extensão pelo tipo devolvido; modelo sem imagem = erro claro', async () => {

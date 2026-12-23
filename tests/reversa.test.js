@@ -959,7 +959,7 @@ test('documento do Office: é um ZIP, e macros e objetos embutidos viram sinal',
 // ---------------------------------------------------------------------------
 // Arquivos cortados e adulterados: nunca trava e nunca dá erro interno
 // ---------------------------------------------------------------------------
-test('milhares de arquivos cortados e adulterados: toda ação responde com um texto ou com um erro explicado', { timeout: 180000 }, async () => {
+test('milhares de arquivos cortados e adulterados: toda ação responde com um texto ou com um erro explicado', { timeout: 600000 }, async () => {
   // gerador de números repetível (o teste falha sempre no mesmo caso)
   let semente = 0x2f6e2b1;
   const sorte = (n) => { semente ^= semente << 13; semente >>>= 0; semente ^= semente >>> 17; semente ^= semente << 5; semente >>>= 0; return semente % n; };

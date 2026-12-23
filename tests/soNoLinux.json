@@ -50,5 +50,13 @@
       "darwin"
     ],
     "motivo": "o \"strings\" do Mac é outro programa e só lê algumas partes de um executável de lá, mesmo com \"-a\""
+  },
+  {
+    "arquivo": "tests/navegador.test.js",
+    "teste": "navegador real (v0.93.0): com um TMPDIR comprido o Chrome abre mesmo assim, e fechar não deixa nada para trás",
+    "fora": [
+      "win32"
+    ],
+    "motivo": "o limite de tamanho é do soquete Unix do Chrome, que no Windows não existe"
   }
 ]

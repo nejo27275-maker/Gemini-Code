@@ -115,7 +115,7 @@ const LOCAIS_BWRAP = Object.freeze(['/usr/bin/bwrap', '/usr/local/bin/bwrap', '/
  * Um "bwrap" ali pode ter sido plantado por ele — e o gemini-code o rodaria FORA de qualquer sandbox.
  */
 function areasDoModelo({ cwd = process.cwd(), home = homeUsuario(), extras = [] } = {}) {
-  const r = (p) => real(p) || path.resolve(p);
+  const r = (p) => caminhoReal(p); // uma pasta que ainda não existe também: o que vale é onde ela vai ficar
   const homeReal = r(home);
   const cwdReal = r(cwd);
   const lista = [r(os.tmpdir()), dentro(homeReal, cwdReal) ? homeReal : cwdReal];

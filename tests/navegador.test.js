@@ -14,7 +14,7 @@ process.env.USERPROFILE = HOME_FALSO;
 // verdade e roda em paralelo (node --test): no /tmp compartilhado, a conta dos perfis "gemini-code-navegador-*" pegava
 // o perfil dele, e o teste do print falhava no CI.
 const TMP_PROPRIO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-teste-nav-tmp-'));
-process.env.TMPDIR = TMP_PROPRIO;
+require('./sistemaDoTeste').usarPastaTemporaria(TMP_PROPRIO);
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
