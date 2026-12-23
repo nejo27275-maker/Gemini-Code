@@ -298,11 +298,15 @@ const acoes = {
 
   programas: {
     pergunta: 'nao',
-    conferir: () => ({}),
+    conferir: (a) => ({ nome: limpar(a.nome, 60) }),
     descrever: () => 'ver o que mais usa a memória e o processador',
-    async rodar(c) {
+    async rodar(c, n) {
       const l = (await c.fazer('programas')).filter((p) => p && p.nome && Number.isFinite(p.mb));
       const dizer = (p) => `${limpar(p.nome, 60)}: ${p.mb >= 1024 ? gb(p.mb * 1048576) : `${p.mb} MB`}, ${String(p.cpu).replace('.', ',')}% do processador${p.n > 1 ? ` (${p.n} processos)` : ''}`;
+      if (n.nome) {
+        const achados = l.filter((p) => semAcento(p.nome).includes(semAcento(n.nome))).sort((a, b) => b.mb - a.mb).slice(0, 20);
+        return { texto: achados.length ? achados.map(dizer).join('\n') : `Nenhum programa aberto com "${n.nome}".` };
+      }
       const memoria = [...l].sort((a, b) => b.mb - a.mb).slice(0, 10);
       const cpu = l.filter((p) => p.cpu >= 1 && !memoria.includes(p)).sort((a, b) => b.cpu - a.cpu).slice(0, 5);
       return { texto: [`Quem mais usa a memória:`, ...memoria.map(dizer), ...(cpu.length ? ['', 'E o processador:', ...cpu.map(dizer)] : [])].join('\n') };

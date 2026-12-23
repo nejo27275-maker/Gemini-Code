@@ -352,6 +352,13 @@ test('Linux: sem o gio, a lixeira é a mesma do gerenciador de arquivos, e nada 
 test('Linux: gravar a tela pelo programa da sessão; no GNOME e no KDE com Wayland, a mensagem diz o gravador deles', async () => {
   assert.match((await sistemaFalso('linux', X11).c.fazer('gravador', '/x.mp4', 5)).args.join(' '), /-f x11grab .*-i :0 -t 5 .*-n \/x\.mp4$/);
   assert.deepEqual((await sistemaFalso('linux', SWAY).c.fazer('gravador', '/x.mp4', 5)).args.slice(0, 7), ['--preserve-status', '-s', 'INT', '-k', '10', '5', 'wf-recorder']);
+  // o wf-recorder que trava (ou que não existe): por fotos seguidas, e sem mandar instalar nada
+  const travado = sistemaFalso('linux', { ...SWAY, responder: (p) => (p.arquivo === 'timeout' ? { codigo: 137 } : '') });
+  const p = await travado.c.fazer('gravador', '/x.mp4', 5);
+  assert.equal(p.arquivo, process.execPath);
+  assert.deepEqual([path.basename(p.args[0]), path.basename(p.args[1]), path.basename(p.args[2]), ...p.args.slice(3)], ['gravarPorFotos.js', 'grim', 'ffmpeg', '5', '/x.mp4']);
+  assert.match((await sistemaFalso('linux', { ...SWAY, tem: ['grim', 'ffmpeg'] }).c.fazer('gravador', '/x.mp4', 5)).args[0], /gravarPorFotos\.js$/);
+  await assert.rejects(sistemaFalso('linux', { ...SWAY, tem: ['grim'] }).c.fazer('gravador', '/x.mp4', 5), /falta um programa.*wf-recorder/);
   await assert.rejects(sistemaFalso('linux', GNOME).c.fazer('gravador', '/x.mp4', 5), /ctrl\+alt\+shift\+R no GNOME, o Spectacle no KDE/);
 });
 

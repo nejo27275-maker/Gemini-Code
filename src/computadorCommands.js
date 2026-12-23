@@ -7,7 +7,7 @@ const L = (nivel, texto) => ({ nivel, texto });
 const AJUDA = [
   'Usa o seu computador pelo terminal (Windows, Mac e Linux). O que você digita aqui roda direto:',
   '  gemini-code computador                        o que funciona neste computador e o que falta instalar',
-  '  computador info | programas | apps [NOME]     o sistema, a memória, o disco e a bateria; o que mais pesa; os apps instalados',
+  '  computador info | programas [NOME] | apps [NOME]   o sistema, a memória, o disco e a bateria; o que mais pesa (ou só esse programa); os apps instalados',
   '  computador volume [40|+10|-10|mudo|som]       sem nada, diz como está; o mesmo com: brilho [60|+10|-10]',
   '  computador musica [tocar|pausar|proxima|anterior|parar]   o que estiver tocando; sem nada, diz o que é',
   '  computador abrir "Bloco de notas"             um app, um site (https://...), um arquivo ou uma pasta',
@@ -37,7 +37,7 @@ const POSICOES = Object.freeze({
   __proto__: null, tela: ['arquivo'], janelas: [], elementos: ['titulo*'], apps: ['nome*'], abrir: ['alvo*'], preencher: ['nome', 'texto*'], digitar: ['texto*'], tecla: ['tecla*'], rolar: ['direcao', 'quantidade'], mover: ['x', 'y'],
   arrastar: ['x', 'y', 'x2', 'y2'], focar: ['titulo*'], fechar: ['titulo*'], janela: ['comando', 'titulo*'], gravar_tela: ['segundos', 'arquivo'], volume: ['valor'], brilho: ['valor'], midia: ['comando'], tema: ['comando'],
   papel_de_parede: ['arquivo*'], wifi: ['comando'], bluetooth: ['comando'], copiar: ['texto*'], ler_copiado: [], notificar: ['texto*'], bloquear: [], energia: ['comando'], lixeira: ['arquivo*'], imprimir: ['arquivo*'], info: [],
-  programas: [], lanterna: ['comando'], vibrar: ['segundos'],
+  programas: ['nome*'], lanterna: ['comando'], vibrar: ['segundos'],
 });
 const COM_VALOR = Object.freeze({ __proto__: null, '--janela': 'titulo', '--titulo': 'titulo', '--arquivo': 'arquivo' });
 const SEM_VALOR = Object.freeze({ __proto__: null, '--direito': ['botao', 'direito'], '--meio': ['botao', 'meio'], '--duplo': ['duplo', true] });

@@ -16,7 +16,8 @@ const { execFile } = require('child_process');
 
 const LINGUAGENS = { '.json': 'json', '.js': 'js', '.cjs': 'cjs', '.mjs': 'mjs', '.py': 'python', '.sh': 'shell', '.bash': 'shell' };
 const MAX_BYTES = 1024 * 1024;
-const PRAZO_MS = 5000;
+// no Windows, o antivírus lê o programa inteiro antes da primeira vez que ele abre
+const PRAZO_MS = process.platform === 'win32' ? 20000 : 5000;
 const TERMUX = '/data/data/com.termux/files/usr/bin';
 const LOCAIS = {
   python3: ['/usr/bin/python3', '/usr/local/bin/python3', '/bin/python3', '/opt/homebrew/bin/python3', `${TERMUX}/python3`]

@@ -120,27 +120,59 @@ const fechar = (id, soAJanela) => (soAJanela && partes(id)[1]
   : script(`ObjC.import('AppKit');
     function run() { const a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${partes(id)[0]}); if (a.isNil() || !a.terminate) throw new Error('o app não aceitou fechar'); }`));
 
-// Botões, campos e links da janela, com o lugar de cada um. Cada propriedade é pedida para todos os irmãos de uma vez
-// (uma pergunta por elemento levaria minutos). O valor de um campo de senha nem é pedido.
-const elementos = (id, max) => script(`function run() {
-  const se = Application('System Events'); const fim = Date.now() + 14000; const itens = [];
-  const p = ${id === null ? 'se.processes.whose({ frontmost: true })[0]' : `se.processes.whose({ unixId: ${partes(id)[0]} })[0]`};
-  const w = p.windows[${id === null ? 0 : Math.max(0, partes(id)[1] - 1)}]; const fila = [w.uiElements];
-  const todos = function (c, nome) { try { return c[nome](); } catch (e) { return []; } };
-  while (fila.length && itens.length < ${inteiro(max)} && Date.now() < fim) {
-    const c = fila.shift(); const papel = todos(c, 'role'); if (!papel.length) continue;
-    const sub = todos(c, 'subrole'); const nome = todos(c, 'title'); const desc = todos(c, 'description'); const pos = todos(c, 'position'); const tam = todos(c, 'size'); const lig = todos(c, 'enabled');
-    papel.forEach(function (r, i) {
-      if (!pos[i] || !tam[i]) return;
-      const senha = sub[i] === 'AXSecureTextField'; let v = '';
-      if (senha) v = '(senha)'; else if (/Text|ComboBox|CheckBox|RadioButton|Slider/.test(r)) { try { v = String(c[i].value() || '').slice(0, 120); } catch (e) {} }
-      itens.push({ tipo: String(r).replace(/^AX/, ''), nome: String(nome[i] || desc[i] || '').slice(0, 160), valor: v, ligado: lig[i] !== false, x: pos[i][0], y: pos[i][1], l: tam[i][0], a: tam[i][1] });
-      if (!senha && !/^AX(Button|StaticText|Image|TextField|CheckBox|RadioButton|MenuButton|Slider)$/.test(r)) fila.push(c[i].uiElements);
-    });
+// Botões, campos e links da janela, com o lugar de cada um, direto da acessibilidade do macOS (pelo System Events, a mesma
+// lista leva segundos). O valor de um campo de senha nem é pedido. Os menus do app, que no Mac ficam no alto da tela e não na
+// janela, vêm no fim (`barra`), com o que estiver aberto neles.
+const elementos = (janela, max) => script(`ObjC.import('ApplicationServices'); ObjC.import('AppKit');
+const fim = Date.now() + 14000; const itens = [];
+function ler(e, nome) {
+  const r = Ref(); const n = $.AXUIElementCopyAttributeValue(e, $(nome), r);
+  if (n === -25211) throw new Error('not allowed assistive access');
+  if (n !== 0) return null;
+  try { return ObjC.castRefToObject(r[0]); } catch (x) { return null; }
+}
+function valor(e, nome) { const v = ler(e, nome); if (v === null) return null; const u = ObjC.unwrap(v); return typeof u === 'object' ? null : u; }
+function texto(e, nome, tam) { const v = valor(e, nome); return v === null || v === undefined ? '' : String(v).slice(0, tam); }
+function medida(e, nome) { const v = ler(e, nome); const m = v === null ? null : /[xw]:(-?[0-9.]+) [yh]:(-?[0-9.]+)/.exec(ObjC.unwrap(v.description)); return m ? [Number(m[1]), Number(m[2])] : null; }
+function filhos(e, nome) { const v = ler(e, nome); const l = []; if (v !== null) for (let i = 0; i < v.count && i < 400; i++) l.push(v.objectAtIndex(i)); return l; }
+function sim(v) { return v === true || v === 1; }
+function nomeDe(e, papel) {
+  const n = (papel === 'AXStaticText' ? texto(e, 'AXValue', 160) : '') || texto(e, 'AXTitle', 160) || texto(e, 'AXDescription', 160); if (n) return n;
+  if (/^AX(TextField|TextArea|ComboBox|PopUpButton|CheckBox|RadioButton|Slider)$/.test(papel)) { const r = ler(e, 'AXTitleUIElement'); const t = r === null ? '' : texto(r, 'AXValue', 160) || texto(r, 'AXTitle', 160); return t || texto(e, 'AXPlaceholderValue', 160); }
+  if (!/^AX(Link|Button|Cell|Heading|MenuButton)$/.test(papel)) return '';
+  let t = ''; for (const f of filhos(e, 'AXChildren').slice(0, 6)) t += ' ' + (texto(f, 'AXValue', 160) || texto(f, 'AXTitle', 160) || texto(f, 'AXDescription', 160));
+  return t.trim().slice(0, 160) || texto(e, 'AXHelp', 160) || (valor(e, 'AXSubrole') ? texto(e, 'AXRoleDescription', 60) : '');
+}
+function guardar(e, papel, barra, area) {
+  const pos = medida(e, 'AXPosition'); const tam = medida(e, 'AXSize'); if (!pos || !tam || tam[0] < 1 || tam[1] < 1) return;
+  const x = pos[0] + tam[0] / 2; const y = pos[1] + tam[1] / 2;
+  if (area && (x < area[0] || y < area[1] || x > area[2] || y > area[3])) return;
+  const senha = valor(e, 'AXSubrole') === 'AXSecureTextField';
+  const v = senha ? '(senha)' : /TextField|TextArea|ComboBox|PopUp|CheckBox|RadioButton|Slider/.test(papel) ? texto(e, 'AXValue', 120) : '';
+  const lig = valor(e, 'AXEnabled');
+  itens.push({ tipo: papel.replace(/^AX/, ''), nome: nomeDe(e, papel), valor: v, ligado: lig === null || lig === undefined || sim(lig), x: pos[0], y: pos[1], l: tam[0], a: tam[1], barra: barra });
+}
+function run(argv) {
+  const app = $.AXUIElementCreateApplication(${janela ? partes(janela.id)[0] : '$.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier'});
+  $.AXUIElementSetMessagingTimeout(app, 3);
+  const abertas = filhos(app, 'AXWindows'); const pedida = argv[0].slice(2);
+  let w = ${janela ? `abertas.find(function (j) { return texto(j, 'AXTitle', 400) === pedida; }) || abertas[${Math.max(0, partes(janela.id)[1] - 1)}]` : "ler(app, 'AXFocusedWindow')"} || abertas[0];
+  if (!w) return JSON.stringify({ semJanela: true });
+  const onde = medida(w, 'AXPosition'); const tam = medida(w, 'AXSize');
+  const area = onde && tam ? [onde[0], onde[1], onde[0] + tam[0], onde[1] + tam[1]] : null;
+  let fila = filhos(w, 'AXChildren');
+  for (let i = 0; i < fila.length && itens.length < ${inteiro(max)} && Date.now() < fim; i++) {
+    const papel = texto(fila[i], 'AXRole', 60);
+    if (!/^AX(Group|SplitGroup|ScrollArea|List|Table|Outline|Toolbar|TabGroup|WebArea|Unknown|Splitter|ScrollBar|LayoutArea|Browser)$/.test(papel)) guardar(fila[i], papel, false, area);
+    if (!/^AX(Button|StaticText|Image|TextField|CheckBox|RadioButton|MenuButton|PopUpButton|Slider|ScrollBar|Splitter|Link|Heading)$/.test(papel)) fila = fila.concat(filhos(fila[i], 'AXChildren'));
   }
-  let titulo = ''; try { titulo = w.name() || ''; } catch (e) {}
-  return JSON.stringify({ janela: titulo, itens: itens });
-}`);
+  const barra = ler(app, 'AXMenuBar');
+  if (barra !== null) filhos(barra, 'AXChildren').slice(1, 25).forEach(function (m) {
+    guardar(m, 'AXMenuBarItem', true);
+    if (sim(valor(m, 'AXSelected'))) filhos(m, 'AXChildren').slice(0, 1).forEach(function (l) { filhos(l, 'AXChildren').slice(0, 60).forEach(function (o) { if (texto(o, 'AXTitle', 10)) guardar(o, 'AXMenuItem', true); }); });
+  });
+  return JSON.stringify({ janela: texto(w, 'AXTitle', 300), itens: itens });
+}`, [janela ? janela.titulo : '']);
 
 // ---------------------------------------------------------------------------
 // Som, brilho e música
@@ -281,7 +313,7 @@ const lado = Object.freeze({
   focar: (c, id) => fazer(c, focar(id)),
   fechar: (c, id, { app = false } = {}) => fazer(c, fechar(id, !app)),
   mudarJanela: (c, id, comando) => fazer(c, mudarJanela(id, comando)),
-  elementos: (c, janela, max) => json(c, elementos(janela ? janela.id : null, max), { prazoMs: 30000 }),
+  elementos: (c, janela, max) => json(c, elementos(janela, max), { prazoMs: 30000 }),
   async lerVolume(c) { const [n, m] = (await ler(c, lerVolume())).split('|'); if (!/^\d+$/.test(n)) throw new Error('esta saída de som não deixa o Mac mudar o volume.'); return { n: Number(n), mudo: m === 'true' }; },
   porVolume: (c, n) => fazer(c, porVolume(n)),
   mudo: (c, sim) => fazer(c, mudo(sim)),

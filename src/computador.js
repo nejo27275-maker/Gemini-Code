@@ -172,7 +172,7 @@ function diagnostico({ c = preparado() } = {}) {
   const sway = Boolean(c.env.SWAYSOCK);
   if (c.sessao === 'wayland') {
     return [um('Print da tela', ['grim', 'gnome-screenshot', 'spectacle'], 'grim'), um('Mouse', sway ? ['swaymsg'] : ['ydotool'], 'ydotool'), um('Teclado', ['wtype', 'ydotool'], sway ? 'wtype' : 'ydotool'),
-      { nome: 'Janelas', ok: sway, falta: '' }, um('Copiar e colar', ['wl-copy'], 'wl-clipboard'), um('Gravar a tela', ['wf-recorder'], 'wf-recorder'), som, um('Notificação', ['notify-send', 'busctl'], 'notificar')];
+      { nome: 'Janelas', ok: sway, falta: '' }, um('Copiar e colar', ['wl-copy'], 'wl-clipboard'), c.tem('grim') && c.tem('ffmpeg') ? um('Gravar a tela', []) : um('Gravar a tela', ['wf-recorder'], 'wf-recorder'), som, um('Notificação', ['notify-send', 'busctl'], 'notificar')];
   }
   return [um('Print da tela', ['import', 'maim', 'scrot', 'gnome-screenshot', 'spectacle', 'ffmpeg'], 'imagemagick'), um('Mouse e teclado', ['xdotool'], 'xdotool'), um('Janelas', ['wmctrl'], 'wmctrl'),
     um('Copiar e colar', ['xclip', 'xsel'], 'xclip'), um('Gravar a tela', ['ffmpeg'], 'ffmpeg'), som, um('Notificação', ['notify-send', 'busctl'], 'notificar')];

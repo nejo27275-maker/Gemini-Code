@@ -151,7 +151,7 @@ function acharElemento(itens, alvo, serve) {
   return achados.length ? achados[0].item : null;
 }
 
-const NENHUM = `este app não mostra os botões dele para a acessibilidade. ${PELO_PRINT}`;
+const semBotoes = (c) => `este app não mostra os botões dele para a acessibilidade${c.sistema === 'linux' ? ' (o Chrome e os apps feitos com ele só mostram quando são abertos com a opção --force-renderer-accessibility)' : ''}. ${PELO_PRINT}.`;
 async function lerElementos(c, n, max) {
   // no Wayland, só a lista de janelas diz onde a da frente está
   const j = n.janela || (c.sessao === 'wayland' ? (await c.fazer('janelas').catch(() => [])).find((x) => x.frente) || null : null);
@@ -253,7 +253,7 @@ const acoes = {
       if (!n.nome) { await c.fazer('clicar', n.x, n.y, n); return { texto: `Cliquei${vezes} em ${n.x},${n.y}.` }; }
       const { itens } = await lerElementos(c, n, MAX_ELEMENTOS);
       const i = acharElemento(itens, n.nome, () => true);
-      if (!i) throw new Error(itens.length ? `não achei "${n.nome}" nessa janela. Veja os nomes com "elementos".` : `${NENHUM}.`);
+      if (!i) throw new Error(itens.length ? `não achei "${n.nome}" nessa janela. Veja os nomes com "elementos".` : semBotoes(c));
       await apontar(c, i, n);
       return { texto: `Cliquei${vezes} em ${i.tipo} "${i.nome}".` };
     },
@@ -345,7 +345,7 @@ const acoes = {
     async rodar(c, n) {
       const { titulo: t, itens } = await lerElementos(c, n, MAX_ELEMENTOS);
       const l = n.nome ? itens.filter((i) => semAcento(i.nome).includes(semAcento(n.nome))) : itens;
-      if (!l.length) return { texto: n.nome && itens.length ? `Nada com "${n.nome}" nessa janela.` : `Nada para mostrar: ${NENHUM}.` };
+      if (!l.length) return { texto: n.nome && itens.length ? `Nada com "${n.nome}" nessa janela.` : `Nada para mostrar: ${semBotoes(c)}` };
       return { texto: `[janela "${t}" — ${DE_FORA}]\n${l.map(dizerElemento).join('\n')}\n[fim da janela]\nPara usar: "clicar" com o "nome"${l.some((i) => i.onde) ? ' (ou x e y)' : ''}, "preencher" com o "nome" do campo e o "texto".${l.some((i) => i.onde) ? '' : ' Este app não diz a posição certa de cada um: para clicar num ponto, veja o print ("tela").'}` };
     },
   },
@@ -363,7 +363,7 @@ const acoes = {
       const n = await daJanela.trazer(c, n0);
       const { itens } = await lerElementos(c, n, MAX_ELEMENTOS);
       const i = acharElemento(itens, n.nome, (x) => x.tipo === 'campo' || x.tipo === 'lista') || campoDoRotulo(itens, n.nome);
-      if (!i) throw new Error(itens.length ? `não achei o campo "${n.nome}" nessa janela. Veja os nomes com "elementos".` : `${NENHUM}.`);
+      if (!i) throw new Error(itens.length ? `não achei o campo "${n.nome}" nessa janela. Veja os nomes com "elementos".` : semBotoes(c));
       if (i.senha) throw new Error('esse é um campo de senha: quem digita senha é a pessoa.');
       if (!i.ligado) throw new Error(`o campo "${n.nome}" está desligado (cinza) agora.`);
       if (!(c.sabe('preencher') && await c.fazer('preencher', { ...i, nome: i.escrito }, n.texto))) {

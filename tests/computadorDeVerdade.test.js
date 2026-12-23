@@ -50,6 +50,8 @@ const pythonComGtk = () => fs.readdirSync('/usr/bin').filter((n) => /^python3(?:
  * duas: em GTK 3, que tem a moldura do ambiente, e em GTK 4 (o zenity), que conta menos coisas à acessibilidade.
  */
 async function janelaDoTeste({ gtk4 = false } = {}) {
+  // a do teste anterior ainda pode estar saindo da tela
+  await ate('a janela anterior sair', async () => !(await daJanela()));
   const saida = path.join(PASTA, `enviado-${Date.now()}.txt`);
   const F = path.join(__dirname, 'fixtures', 'janela');
   let dito = '';
@@ -108,8 +110,8 @@ test('informações, programas abertos e apps instalados', { skip: pular }, asyn
   assert.match(info, /^Sistema: .+\n/);
   assert.match(info, /Memória: [\d,]+ GB em uso de [\d,]+ GB/);
   assert.match(info, /Disco: .+ livres de /);
-  const programas = await certo('programas');
-  assert.match(programas, /node/i, programas);
+  assert.match(await certo('programas'), /^Quem mais usa a memória:\n.+: [\d,]+ (?:MB|GB), [\d,]+% do processador/);
+  assert.match(await certo('programas', { nome: 'NODE' }), /^node.*: \d+ MB, [\d,]+% do processador/im);
   const apps = await certo('apps');
   t.diagnostic(info.replace(/\n/g, ' | '));
   t.diagnostic(apps.split('\n').slice(0, 12).join(' | '));
@@ -259,12 +261,17 @@ test('notificação, tema e papel de parede (e tudo volta a ser como era)', { sk
   try {
     await certo('papel_de_parede', { arquivo: foto });
     if (c.sabe('lerPapelDeParede')) assert.equal(path.basename(await c.fazer('lerPapelDeParede')).normalize(), path.basename(foto).normalize());
-    await espera(1000);
-    const tela = path.join(PASTA, 'com-papel.png');
-    await certo('tela', { arquivo: tela });
-    const { l, a, cor } = lerCores(tela);
-    const perto = [[4, 4], [l - 5, 4], [4, a - 5], [l - 5, a - 5], [l >> 1, a >> 1]].map(([x, y]) => cor(x, y)).filter(([r, g, b]) => Math.abs(r - 200) < 25 && Math.abs(g - 30) < 25 && Math.abs(b - 160) < 25).length;
-    t.diagnostic(`a cor nova aparece em ${perto} de 5 pontos da tela`);
+    // quem desenha o papel de parede abre a imagem no tempo dele
+    let perto = 0;
+    for (let i = 1; i <= 12 && perto < 3; i++) {
+      await espera(700);
+      const tela = path.join(PASTA, `com-papel-${i}.png`);
+      await certo('tela', { arquivo: tela });
+      const { l, a, cor } = lerCores(tela);
+      perto = [[4, 4], [l - 5, 4], [4, a - 5], [l - 5, a - 5], [l >> 1, a >> 1]].map(([x, y]) => cor(x, y)).filter(([r, g, b]) => Math.abs(r - 200) < 25 && Math.abs(g - 30) < 25 && Math.abs(b - 160) < 25).length;
+      t.diagnostic(`a cor nova aparece em ${perto} de 5 pontos da tela (${i})`);
+      if (SISTEMA !== 'linux') break;
+    }
     if (SISTEMA === 'linux') assert.ok(perto >= 3);
   } finally { if (antes && fs.existsSync(antes)) await c.fazer('papelDeParede', antes); }
 });

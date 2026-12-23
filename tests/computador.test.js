@@ -540,6 +540,8 @@ test('info e programas: o que o computador tem e o que mais pesa', async () => {
   const info = await usar('info');
   assert.match(info, /Sistema: .+\n[\s\S]*Memória: [\d,]+ GB em uso de [\d,]+ GB\n[\s\S]*Bateria: 81%, fora da tomada\nLigado há /);
   assert.match(await usar('programas'), /^Quem mais usa a memória:\nchrome: 2,0 GB, 12,5% do processador \(9 processos\)\nnode: 90 MB, 0% do processador$/);
+  assert.equal(await usar('programas', { nome: 'NÓDE' }), 'node: 90 MB, 0% do processador');
+  assert.equal(await usar('programas', { nome: 'firefox' }), 'Nenhum programa aberto com "firefox".');
   assert.equal(perguntas.length, 0);
 });
 

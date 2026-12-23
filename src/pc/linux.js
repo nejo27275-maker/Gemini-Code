@@ -548,17 +548,25 @@ async function abrirApp(c, id) {
   throw new Error(pelo.length ? 'o app não abriu.' : 'não achei o programa que abre os apps (gio ou gtk-launch).');
 }
 
+// o wf-recorder grava até receber um Ctrl+C; sem o -D, ele só anda (e só para) quando algo muda na tela, e sem o -r diz ao
+// codificador que são 90000 quadros por segundo
+const wfRecorder = (saida, segundos, matarEm) => ({ arquivo: 'timeout', args: ['--preserve-status', '-s', 'INT', '-k', String(matarEm), String(segundos), 'wf-recorder', '-D', '-r', '30', '-y', '-x', 'yuv420p', '-f', saida] });
+/** Uma gravação de meio segundo, para saber antes de a pessoa contar com ele: em alguns pacotes, o wf-recorder trava. */
+async function wfRecorderTrava(c) {
+  const pasta = fs.mkdtempSync(path.join(require('os').tmpdir(), 'gemini-code-grava-'));
+  try { return (await c.rodar(wfRecorder(path.join(pasta, 'x.mp4'), 0.4, 0.8), { prazoMs: 5000 })).codigo === 137; } finally { fs.rmSync(pasta, { recursive: true, force: true }); }
+}
 /** O passo que grava a tela por `segundos`, sem som. */
-function gravador(c, saida, segundos) {
+async function gravador(c, saida, segundos) {
   if (c.sessao === 'x11') {
     if (!c.tem('ffmpeg')) c.falta('gravar a tela', 'ffmpeg');
     return { arquivo: 'ffmpeg', args: ['-hide_banner', '-loglevel', 'error', '-f', 'x11grab', '-framerate', '20', '-i', c.env.DISPLAY, '-t', String(segundos), '-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-n', saida] };
   }
   if (/gnome|unity|kde/.test(ambienteDe(c))) throw new Error('neste ambiente (Wayland), só o gravador do próprio sistema grava a tela: ctrl+alt+shift+R no GNOME, o Spectacle no KDE.');
-  if (!c.tem('wf-recorder')) c.falta('gravar a tela no Wayland', 'wf-recorder');
-  // o wf-recorder grava até receber um Ctrl+C; sem o -D, ele só anda (e só para) quando algo muda na tela, e sem o -r diz ao
-  // codificador que são 90000 quadros por segundo
-  return { arquivo: 'timeout', args: ['--preserve-status', '-s', 'INT', '-k', '10', String(segundos), 'wf-recorder', '-D', '-r', '30', '-y', '-x', 'yuv420p', '-f', saida] };
+  const porFotos = c.tem('grim') && c.tem('ffmpeg');
+  if (c.tem('wf-recorder') && !(porFotos && await wfRecorderTrava(c))) return wfRecorder(saida, segundos, 10);
+  if (!porFotos) c.falta('gravar a tela no Wayland', 'wf-recorder');
+  return { arquivo: process.execPath, args: [path.join(__dirname, 'gravarPorFotos.js'), c.achar('grim'), c.achar('ffmpeg'), String(segundos), saida] };
 }
 
 /** Quanto cada programa usa de processador e memória, lendo o /proc duas vezes. */

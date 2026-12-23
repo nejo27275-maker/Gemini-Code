@@ -35,7 +35,7 @@ const declarations = [
       type: 'object',
       properties: {
         acao: { type: 'string', enum: ACOES },
-        nome: { type: 'string', description: 'clicar/preencher: o nome do botão ou campo, como em "elementos"; elementos/apps: filtra' },
+        nome: { type: 'string', description: 'clicar/preencher: o nome do botão ou campo, como em "elementos"; elementos/apps/programas: filtra' },
         titulo: { type: 'string', description: 'parte do título da janela (ou o nome do app). focar/fechar: qual; nas outras, opcional: traz essa janela para a frente antes' },
         texto: { type: 'string', description: 'digitar, preencher, copiar, notificar: o texto' },
         x: { type: 'integer', description: 'clicar, mover, arrastar: posição horizontal em pixels' },
