@@ -10,6 +10,9 @@
 
 const HOSTS_IA = /(^|\.)(generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com|api\.openai\.com|api\.anthropic\.com|openrouter\.ai|api\.groq\.com|api\.mistral\.ai|api\.together\.xyz|api\.deepseek\.com|api\.x\.ai|api-inference\.huggingface\.co)$/i;
 
+let daTabela = null;
+const hostsDaTabela = () => (daTabela ||= new Set(Object.values(require('./ias').IAS).map((ia) => new URL(ia.base).hostname)));
+
 function cfgAtual(cfg) {
   if (cfg) return cfg;
   try { return require('./config').loadConfig(); } catch { return {}; }
@@ -25,7 +28,8 @@ function ativo(cfg) {
 function destinoDeIA(url, cfg) {
   let u;
   try { u = new URL(String((url && url.url) || url)); } catch { return null; }
-  if (HOSTS_IA.test(u.hostname)) return `serviço de IA online (${u.hostname})`;
+  // v0.107.0: e o endereço de cada IA da tabela (src/ias.js): uma IA nova já nasce barrada aqui
+  if (HOSTS_IA.test(u.hostname) || hostsDaTabela().has(u.hostname)) return `serviço de IA online (${u.hostname})`;
   const c = cfgAtual(cfg);
   for (const alvo of [process.env.LLAMACPP_URL, c.llamaCppUrl, process.env.OLLAMA_URL, c.ollamaUrl]) {
     if (!alvo) continue;

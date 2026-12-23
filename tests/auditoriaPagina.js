@@ -298,6 +298,30 @@ function animacoesSemFim() {
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * v0.107.0: quem aprende (src/aprender.js), já com anotações de cada jeito (uma ensinada, uma tirada sozinha e usada, uma
+ * parada, um caminho com passos, um estudo com a fonte) e um assunto por estudar. A IA é de mentira: escreve uma lição
+ * quando a pessoa diz do que gosta.
+ */
+function aprendizDeExemplo(pasta) {
+  const aprender = require('../src/aprender');
+  const N = require('../src/site/publico/aprender-nucleo');
+  const em = Date.now() - 86400000;
+  const estado = N.lerEstado({ itens: [
+    { id: 'exemplo1', tipo: 'fato', texto: 'A loja fecha às segundas', quando: ['loja'], prova: 'a loja fecha às segundas', em, pedida: true },
+    { id: 'exemplo2', tipo: 'gosto', texto: 'Responder com exemplos de futebol', prova: 'gosto quando você usa futebol', em: em + 1, usos: 7, ajudou: 3, errou: 1, antes: { id: 'exemplo2', tipo: 'gosto', texto: 'Responder com exemplos', prova: 'gosto de exemplos', em } },
+    { id: 'exemplo3', tipo: 'fato', texto: 'O carro é um Fiat antigo', quando: ['carro'], prova: 'meu carro é um Fiat antigo', em: em + 2, parada: true, errou: 2 },
+    { id: 'exemplo4', tipo: 'receita', texto: 'Pôr a loja no ar', quando: ['loja', 'publicar'], passos: ['Rodar os testes', 'Montar com npm run build', 'Conferir o endereço'], prova: 'npm run build', em: em + 3 },
+    { id: 'exemplo5', tipo: 'saber', texto: 'vulcões', quando: ['vulcões'], fatos: ['Um vulcão expele lava, gases e cinzas.', 'O Kilauea fica no Havaí.', 'O magma vira lava na superfície.'], fontes: [{ titulo: 'Vulcão', url: 'https://pt.wikipedia.org/wiki/Vulc%C3%A3o' }], nota: { sem: 1, com: 5, de: 5 }, em: em + 4 },
+  ], lacunas: [{ id: 'lacuna01', assunto: 'fusão a frio', em, vezes: 2 }] });
+  if (estado.itens.length !== 5 || estado.lacunas.length !== 1) throw new Error('o aprendizado de exemplo não passa no núcleo');
+  aprender.guardado({ pasta }).gravar(estado);
+  return aprender.criar({
+    pasta, buscarFn: async () => { throw new Error('não consegui abrir a Wikipédia (sem internet?)'); },
+    perguntarFn: async (p) => JSON.stringify({ licoes: /prefiro/.test(p.texto) ? [{ tipo: 'gosto', texto: 'Responder em tópicos curtos', prova: 'prefiro em tópicos curtos', quando: [] }] : [] }),
+  });
+}
+
 /** As ações de sempre sobre um navegador do gemini-code (src/navegador.js). */
 function criarSessao(nav) {
   const js = async (expr) => {
@@ -361,6 +385,6 @@ const TELAS = Object.freeze({
   pequeno: Object.freeze({ nome: 'celular pequeno', width: 320, height: 640, mobile: true }),
   computador: Object.freeze({ nome: 'computador', width: 1280, height: 900, mobile: false }),
 });
-const PAGINAS = Object.freeze(['/', '/chat', '/chaves', '/dia', '/plugins', '/design', '/xadrez', '/biblia', '/treino', '/musica', '/estudo', '/bichinho', '/automacoes', '/funcoes']);
+const PAGINAS = Object.freeze(['/', '/chat', '/chaves', '/dia', '/plugins', '/aprendizado', '/design', '/xadrez', '/biblia', '/treino', '/musica', '/estudo', '/bichinho', '/automacoes', '/funcoes']);
 
-module.exports = { auditar, comecarTab, passoTab, animacoesSemFim, criarSessao, dormir, TELAS, PAGINAS };
+module.exports = { aprendizDeExemplo, auditar, comecarTab, passoTab, animacoesSemFim, criarSessao, dormir, TELAS, PAGINAS };

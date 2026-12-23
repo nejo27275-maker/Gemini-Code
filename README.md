@@ -100,6 +100,9 @@ gemini-code diagnostico         # mede de verdade: velocidade, imagem, o código
 - **Modo de estudo** (v0.87.0): `gemini-code estudo` abre a página com cartões de revisão espaçada, quiz, foco
   (pomodoro), o progresso e o plano até a prova. A IA vira um tutor que ensina passo a passo no seu nível (botão com o
   chapéu no chat, `/estudo` no terminal, ou o aliado "professor"). Veja `docs/ESTUDO.md`.
+- **Aprende sozinha** (v0.107.0): a IA anota o que você ensina, do que você gosta e o que deu errado, e usa na próxima
+  conversa. O que não sabe, estuda na Wikipédia e só guarda se passar numa prova. Tudo à vista na página "O que eu
+  aprendi" ou em `gemini-code aprender`, para corrigir, desfazer ou apagar. Veja `docs/APRENDER.md`.
 - **O bichinho companheiro** (v0.99.0): `gemini-code bichinho` abre a página com o Tuim, um passarinho desenhado aqui
   mesmo, com o nome que você escolher ("Mestre Supremo", "Tuim"). Ele muda de jeito conforme o assunto da conversa
   (556 416 combinações de desenho), atende quando você chama pelo nome, vai para outro aparelho por um código e
@@ -166,6 +169,20 @@ Um APK de verdade: as conversas, os modos (Normal, Medicina e Cyber) e as outras
 - **Quem usa o gemini-code no Termux** pode escolher que o app e o widget respondam por ele, com as ferramentas do aparelho.
 - **Testado num Android 13 emulado;** num celular de verdade, ainda não. Como construir, instalar e o que cada permissão faz:
   [app/android/LEIA-ME.md](app/android/LEIA-ME.md).
+
+## A IA que aprende com você — v0.107.0
+
+No chat do celular, do computador, da versão web e do app, e no terminal:
+
+- **Anota sozinha** o que você ensina, corrige ou prefere, e o que deu errado e depois funcionou. Embaixo da resposta
+  aparece "💡 Aprendi: …", com **Desfazer** e **Ver tudo**. Na próxima conversa, ela já sabe.
+- **Estuda o que não soube:** lê a Wikipédia, faz uma prova sem e com as anotações, e só guarda se acertou mais com elas.
+  Pergunta antes, ou estuda sozinha quando você para de conversar (você escolhe).
+- **Corrige a si mesma:** a anotação que atrapalha perde ponto e para de ser usada.
+- **Você manda:** a página **"O que eu aprendi"** (no menu do chat) e `gemini-code aprender` mostram tudo.
+- **Com limites:** ela não guarda senha nem documento, não muda as suas permissões e não aprende com página, arquivo ou
+  e-mail. O modelo não é treinado de novo, e isto **não é uma AGI** (ninguém tem uma).
+- Guia: `docs/APRENDER.md`.
 
 ## A escrita, a resposta e todos os modelos — v0.107.0
 

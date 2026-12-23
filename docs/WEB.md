@@ -46,13 +46,15 @@ chave de quem usa. Quem publica não vê a chave de ninguém.
 | `/voz` | o modo voz (v0.99.0): a esfera animada, o microfone, a fala e o holograma | a conversa, falada (as figurinhas viram o nome delas) |
 | `/bichinho` | o bichinho companheiro (v0.99.0): o Tuim, os nomes, chamar pelo nome, levar para outro aparelho | responde como o companheiro (o estado dele vai junto, como dado) |
 | `/biblia` | a Bíblia (v0.101.0): ler, ouvir, buscar, o versículo do dia, o plano de leitura e os favoritos, com a tradução que você escolhe (abaixo) | lê o capítulo aberto e usa a ferramenta `biblia` (a mesma do celular) para ler e buscar outros trechos |
+| `/aprendizado` | "O que eu aprendi" (v0.107.0): o que a IA anotou com você, ensinar, estudar um assunto, corrigir, desfazer, apagar e levar para outro aparelho (`docs/APRENDER.md`) | estuda com a IA que responde no chat |
 | `/web` | o app: Criar site, Chave e senha, Ajustes | o criador de sites |
 
 - **O "servidor" fica no próprio navegador** (`web-api.js`): as páginas fazem os mesmos pedidos que fazem no celular
   (`/api/conversa`, `/api/historico`, `/api/conversas/...`), e ele responde ali mesmo, conferindo o que cada página
   manda com os mesmos núcleos do celular (`contexto-nucleo.js`, `conversas-nucleo.js`, os das páginas). A CSP de cada
   página só deixa `generativelanguage.googleapis.com`, e mais o que ela precisa: o chat, a voz e as Chaves, os endereços
-  oficiais das outras IAs; o Meu dia e as Automações, o Google e a previsão do tempo.
+  oficiais das outras IAs; o chat, a voz e "O que eu aprendi", a Wikipédia (só o assunto do estudo, sem cookie); o Meu dia
+  e as Automações, o Google e a previsão do tempo.
 - **Cada página** (sem as ferramentas do celular; o chat tem uma só, a de criar imagem, explicada abaixo em "Criar
   imagem no chat"):
   - **o tutor do estudo** escreve os cartões num bloco ` ```cartoes ` (um por linha, "pergunta ; resposta"); o núcleo

@@ -95,7 +95,7 @@ const APELIDOS = Object.freeze({
   update: 'atualizar', treinador: 'futebol', treinos: 'treino', training: 'treino', 'música': 'musica', music: 'musica',
   estudio: 'musica', 'estúdio': 'musica', estudar: 'estudo', study: 'estudo', council: 'conselho', desafios: 'desafio', rede: 'redes',
   'saúde': 'saude', foto: 'imagem', pc: 'computador', 'câmera': 'camera', 'vídeo': 'video', codeia: 'code-ia', teste: 'testar',
-  tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia', models: 'modelos',
+  tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia', models: 'modelos', aprendizado: 'aprender', learn: 'aprender',
 });
 // v0.102.1: atalho em português sem alterar o significado de `seguranca` sozinho.
 if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-eventos', 'limpar-eventos', 'clear-events'].includes(rest[0])) {
@@ -104,7 +104,7 @@ if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-e
   else if (['apagar-eventos', 'limpar-eventos'].includes(rest[0])) rest[0] = 'clear-events';
 }
 const AJUDA_NO_SUBCOMANDO = new Set([
-  'agenda', 'agent', 'aliados', 'antivirus', 'app', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
+  'agenda', 'agent', 'aliados', 'antivirus', 'app', 'aprender', 'artifacts', 'automacao', 'biblia', 'camera', 'checkpoints', 'code-ia', 'config',
   'conselho', 'context', 'conversas', 'cowork', 'criar', 'criptografia', 'design', 'estudo', 'futebol', 'google', 'holograma', 'ia', 'imagem',
   'jogo', 'knowledge', 'llamacpp', 'mcp', 'media', 'modelos', 'musica', 'ollama', 'plugins', 'projetos', 'protecao', 'redes', 'reversa', 'routines',
   'sandbox', 'saude', 'segredos', 'security', 'sessions', 'site', 'skills', 'solo', 'telefone', 'treino', 'tv', 'video', 'voice', 'webapp', 'widget', 'xadrez',
@@ -299,6 +299,8 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code estudo [plano|niveis|aliado]     Modo de estudo: cartões com revisão espaçada, quiz, foco (pomodoro) e um tutor
   gemini-code bichinho [--porta N] [--sem-abrir]   O bichinho companheiro no navegador: o Tuim animado (muda com o assunto,
                                                nunca morre), com o nome que você der; conversa e atende quando você chama pelo nome
+  gemini-code aprender [que FRASE]             O que a IA aprendeu sozinha com você: ver, ensinar, mandar estudar um assunto,
+                                               corrigir, desfazer e apagar (gemini-code aprender ajuda)
   gemini-code conselho "ideia" [--objetivo X]  O Conselho: cinco conselheiros dizem se a ideia é boa de verdade (nota, veredito,
                                                o que mudar e o teste mais barato); --tem, --para, --json (gemini-code conselho ajuda)
   gemini-code telefone whatsapp NUM "msg"       WhatsApp com a mensagem pronta (você toca em enviar); também ligar, sms, email e contatos
@@ -517,6 +519,18 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     process.stdout.write(chalk.yellow(`\n(parando a resposta${comandos ? ' e o comando em andamento' : ''} — Ctrl+C de novo para sair)\n`));
   });
 
+  // v0.107.0: ela aprende com a conversa (src/aprender.js): só com a pessoa no terminal, e nunca numa sessão de convidado
+  const quemAprende = require('../src/aprender');
+  const aprendiz = quemAprende.podeAqui() ? quemAprende.criar({ modelName: () => modeloAtual || '' }) : null;
+  let paraDizer = []; // o que ela aprendeu, à espera de a pessoa não estar escrevendo
+  const dizerOQueAprendeu = () => {
+    if (!paraDizer.length || fechado || respostaEmAndamento || (noPrompt && rl.line)) return;
+    const linhas = paraDizer.splice(0);
+    if (noPrompt && process.stdout.isTTY) process.stdout.write('\r\x1b[K'); // a linha do "você> " volta embaixo do aviso
+    imprimirLinhas(linhas);
+    if (noPrompt) rl.prompt(true); else console.log('');
+  };
+
   // v0.107.0: quem começa a escrever já abre a conexão com a IA (src/conexao.js: só a conexão, sem chave nem texto):
   // quando a mensagem vai, ela não espera a rede
   if (process.stdin.isTTY) {
@@ -665,6 +679,19 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       } finally {
         respostaEmAndamento = null;
       }
+      console.log('');
+      return ask();
+    }
+    if (/^\/aprender(\s|$)/i.test(cmd)) {
+      // v0.107.0: o que ela aprendeu sozinha: ver, ensinar, mandar estudar, corrigir, desfazer (src/aprenderCommands.js)
+      if (!aprendiz) { console.log(chalk.yellow('Numa sessão de convidado, ela não aprende nem mostra o que sabe do dono.\n')); return ask(); }
+      const parar = new AbortController();
+      respostaEmAndamento = parar;
+      try {
+        await require('../src/aprenderCommands').executar(cmd.slice('/aprender'.length), {
+          aprendiz, noChat: true, mostrar: imprimirLinhas, sinal: parar.signal, perguntar: (t) => require('../src/ui/prompt').ask(t),
+        });
+      } finally { respostaEmAndamento = null; }
       console.log('');
       return ask();
     }
@@ -974,10 +1001,11 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       return ask();
     }
     let textoEnviado = textoDoPlano || line;
+    let ensina = !textoDoPlano; // v0.107.0: só o que a pessoa escreveu ensina: nunca o texto de um comando salvo, nem uma chave
     if (cmd.startsWith('/') && !textoDoPlano) {
       const comandos = customCommands.carregar({ home: require('../src/config').HOME_DIR });
       const custom = customCommands.resolver(cmd, comandos);
-      if (custom) { textoEnviado = custom.texto; console.log(chalk.dim(`(comando /${custom.nome})`)); }
+      if (custom) { textoEnviado = custom.texto; ensina = false; console.log(chalk.dim(`(comando /${custom.nome})`)); }
       else if (cmd === '/') { console.log(chalk.dim('Digite /help para ver os comandos do chat.\n')); return ask(); }
       else if (cmd === '/imagem') { console.log(chalk.dim('Uso: /imagem ARQUIVO [pergunta] — manda a imagem (png, jpg, webp ou gif) junto com a pergunta.\n')); return ask(); }
       else if (!/^\/(imagem|foto)(\s|$)/.test(cmd) && /^\/[^\s/]+(\s|$)/.test(cmd)) {
@@ -1039,6 +1067,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         }
         linhaParaRegistro = S.tirarDoTexto(line, S.acharSegredos(line));
         if (escolha === 'm' || escolha === 'mandar') {
+          ensina = false;
           console.log(chalk.dim('(vai com a chave: ela vai para a IA e fica na sessão)'));
         } else {
           try {
@@ -1082,6 +1111,9 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       // v0.107.0: só quando a pessoa pede para criar algo; uma pergunta vai direto, sem esperar outro pedido, e um pedido
       // simples pensa pouco antes da primeira palavra (src/site/publico/resposta-nucleo.js)
       const cfgDoTurno = loadConfig();
+      // v0.107.0: o que ela já aprendeu e serve a este pedido (um aliado tem a memória dele)
+      const fala = textoEnviado;
+      const notas = aprendiz && process.stdin.isTTY && !agenteDoTurno ? await aprendiz.preparar(fala, { conversa: sessaoAtual.id, aprende: ensina }) : null;
       const doPedido = require('../src/site/publico/resposta-nucleo');
       const nivelDoTurno = textoDoPlano ? '' : doPedido.avaliar(textoEnviado, { anexos: imagensDoTurno.length > 0, contexto: Boolean(modoPlano || estudoNoChat) }).nivel;
       if (melhorarPedidos && cfgDoTurno.apiKey && !textoDoPlano && !imagensDoTurno.length && doPedido.valeMelhorarAntes(textoEnviado)
@@ -1115,6 +1147,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         ...(ateTerminar && !modoPlano ? { ateTerminar: true } : {}),
         ...(ultra ? { modoPensamento: 'alto' } : {}),
         ...(nivelDoTurno ? { nivel: nivelDoTurno } : {}),
+        ...(notas ? { aprendido: { fixo: notas.fixo, junto: notas.junto } } : {}),
         onText: (pedaco) => {
           if (parar.signal.aborted) return; // o que ainda chegar depois do Ctrl+C não aparece
           streamed = true;
@@ -1156,6 +1189,12 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         console.log('\n');
       }
       if (encerrada) console.log(chalk.yellow(`${seguranca.AVISO_ENCERRADA} Digite /nova.\n`));
+      if (notas && notas.ligado && ensina && !interrompido && !encerrada) {
+        // a lição sai em segundo plano: a pessoa já pode escrever, e o aviso espera ela não estar escrevendo
+        aprendiz.depois({ fala, historico: history, conversa: sessaoAtual.id, ids: notas.ids, sobre: notas.sobre });
+        aprendiz.estudarDepois({ livre: () => !respostaEmAndamento && !rl.line });
+        aprendiz.novidades().then((n) => { paraDizer.push(...require('../src/aprenderCommands').linhasDasNovidades(n)); dizerOQueAprendeu(); }, () => {});
+      }
     } catch (err) {
       console.error(chalk.red('Erro: ' + err.message));
       if (guardouParcial) console.log(chalk.yellow('O que já tinha sido feito ficou guardado: escreva "continue" para seguir de onde parou.\n'));
@@ -1170,6 +1209,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   const rotulo = () => [agenteAtivo && agenteAtivo.name, modoPlano && 'plano', ateTerminar && !modoPlano && 'até terminar', estudoNoChat && 'estudo'].filter(Boolean).join(' · ');
   const ask = () => {
     if (fechado) return encerrarComLimpeza();
+    dizerOQueAprendeu();
     noPrompt = true;
     // a mensagem chegou (mesmo que a colagem ainda esteja juntando linhas): o fim da entrada não corta mais nada
     return perguntarColando(rl, chalk.cyan(rotulo() ? `você [${rotulo()}]> ` : 'você> '), tratarLinha, 150, () => { noPrompt = false; });
@@ -1199,6 +1239,8 @@ const COMANDOS_AUTOMACAO = new Set(['automacao', 'automacoes', 'automação', 'a
 const COMANDOS_TREINO = new Set(['treino', 'treinos', 'training']);
 // v0.87.0: do modo de estudo, só a página (onde o tutor conversa) usa a chave; plano, niveis e aliado não
 const COMANDOS_ESTUDO = new Set(['estudo', 'estudar', 'study']);
+// v0.107.0: do que ela aprendeu sozinha, só estudar um assunto chama a IA
+const COMANDOS_APRENDER = new Set(['aprender', 'aprendizado', 'learn']);
 // v0.89.0: do Conselho, a ajuda e a lista dos objetivos não chamam a IA
 const COMANDOS_CONSELHO = new Set(['conselho', 'council']);
 function conselhoUsaModelo() {
@@ -1232,6 +1274,7 @@ async function garantirDesbloqueio() {
   if (COMANDOS_MUSICA.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_ESTUDO.has(cmd) && !xadrezUsaModelo()) return;
   if (COMANDOS_CONSELHO.has(cmd) && !conselhoUsaModelo()) return;
+  if (COMANDOS_APRENDER.has(cmd) && !['estudar', 'estude', 'estuda'].includes(String(rest[0] || '').toLowerCase())) return;
   // v0.107.0: o widget nunca pede a senha (não há quem digite): com a chave trancada, a resposta dele diz o que fazer
   if (cmd === 'widget' && rest[0] !== '--abrir') return;
   if (SITE_DO_APP) return; // o site aberto pelo app do Android: idem (src/siteComando.js, siteParaOApp)
@@ -2842,7 +2885,7 @@ async function main() {
       if (sub === 'listen') {
         const text = await voice.listen();
         console.log(`Você disse: ${text}`);
-        const { text: reply } = await runOnce(text, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(text).nivel });
+        const { text: reply } = await runOnce(text, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(text).nivel, ...(await require('../src/aprender').usarNotas(text)) });
         console.log(respostaInteira(reply));
         // v0.107.0: a fala sai sem os sinais do Markdown e termina numa frase inteira (o resto está na tela)
         const fala = require('../src/site/publico/markdown-nucleo').paraFala(reply);
@@ -2861,6 +2904,18 @@ async function main() {
       return;
     }
 
+    case 'aprender':
+    case 'aprendizado':
+    case 'learn': {
+      // v0.107.0: o que a IA aprendeu sozinha com a pessoa (src/aprenderCommands.js)
+      const ap = require('../src/aprender');
+      if (!ap.podeAqui()) { console.error(chalk.red('Numa sessão de convidado, ela não mostra o que aprendeu com o dono.')); process.exitCode = 1; return; }
+      const r = await require('../src/aprenderCommands').executar(rest.join(' '), {
+        aprendiz: ap.criar(), mostrar: imprimirLinhas, perguntar: process.stdin.isTTY ? (t) => require('../src/ui/prompt').ask(t) : null,
+      });
+      process.exitCode = r.codigo;
+      return;
+    }
     case 'models':
     case 'modelos': {
       // v0.107.0: quem responde no Normal e no Ultra, entre todos os modelos das chaves (src/modelosCommands.js)

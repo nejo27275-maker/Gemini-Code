@@ -126,7 +126,7 @@ async function tirarPrints({ arquivo, url, telas = ['celular'], temas = ['claro'
   }
   const origem = new URL(alvo).origin;
   const nav = new Navegador({
-    executavel, permitirLocal: true, apenas: [hostPorta],
+    executavel, permitirLocal: true, apenas: [hostPorta], webgl: true, // v0.107.0: um site 3D saía em branco sem placa de vídeo
     navegacaoBarrada: (u) => (u.origin === origem ? null : `o print fica no site do projeto (${origem})`),
   });
   const fim = Date.now() + (deps.prazoMs || PRAZO_TOTAL_MS);

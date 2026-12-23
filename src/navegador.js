@@ -323,8 +323,10 @@ function explicarFalha(saida) {
  * Argumentos do Chrome. Perfil temporário, todo o tráfego pelo nosso proxy (que confere o endereço), sem QUIC/WebRTC
  * fora dele, sem extensões/sincronização. v0.47.0: `visivel` abre COM janela (sem --headless) — a pessoa vê, entra
  * na conta ou resolve uma verificação humana; as mesmas regras de rede e de sites aprovados continuam valendo.
+ * v0.107.0: `webgl` deixa o 3D desenhar pelo processador numa máquina sem placa de vídeo (o Chrome novo não faz mais isso
+ * sozinho, e um site 3D saía em branco no print). Só para as páginas da própria pessoa: num site de fora, não.
  */
-function argsDoChrome({ perfil, portaProxy, visivel = false, root = typeof process.getuid === 'function' && process.getuid() === 0 }) {
+function argsDoChrome({ perfil, portaProxy, visivel = false, webgl = false, root = typeof process.getuid === 'function' && process.getuid() === 0 }) {
   const args = [
     ...(visivel ? [] : ['--headless=new', '--hide-scrollbars']), '--remote-debugging-pipe', `--user-data-dir=${perfil}`,
     `--proxy-server=http://127.0.0.1:${portaProxy}`, '--proxy-bypass-list=<-loopback>',
@@ -337,6 +339,7 @@ function argsDoChrome({ perfil, portaProxy, visivel = false, root = typeof proce
   ];
   // Como root (contêiner, Termux com proot) o Chrome não sobe com a própria sandbox.
   if (root) args.push('--no-sandbox');
+  if (webgl) args.push('--enable-unsafe-swiftshader');
   args.push('about:blank');
   return args;
 }
@@ -395,9 +398,11 @@ class Navegador {
    * @param {string} o.executavel caminho do Chrome/Chromium/Edge
    * @param {boolean} [o.permitirLocal] libera o loopback (127.0.0.1/localhost) no proxy
    * @param {(url: URL) => string|null} o.navegacaoBarrada motivo para recusar a navegação da página principal, ou null
+   * @param {boolean} [o.webgl] 3D pelo processador onde não há placa de vídeo (só para páginas da própria pessoa)
    */
-  constructor({ executavel, permitirLocal = false, navegacaoBarrada, visivel = false, apenas = null }) {
+  constructor({ executavel, permitirLocal = false, navegacaoBarrada, visivel = false, apenas = null, webgl = false }) {
     this.executavel = executavel;
+    this.webgl = webgl;
     this.permitirLocal = permitirLocal;
     this.apenas = apenas; // v0.76.0: só estes "host:porta" (o print_site)
     this.erros = []; // v0.76.0: os erros da página (console, exceção, recurso que não carregou)
@@ -435,7 +440,7 @@ class Navegador {
     this.perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-navegador-'));
     const temporaria = pastaTemporariaDoChrome(this.perfil);
     this.tmpDoChrome = temporaria.apagar;
-    const args = argsDoChrome({ perfil: this.perfil, portaProxy: this.proxy.address().port, visivel: this.visivel });
+    const args = argsDoChrome({ perfil: this.perfil, portaProxy: this.proxy.address().port, visivel: this.visivel, webgl: this.webgl });
     this.processo = spawn(this.executavel, args, {
       stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
       env: ambienteDoChrome(temporaria.pasta),

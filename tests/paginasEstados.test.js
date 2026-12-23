@@ -57,7 +57,7 @@ async function subirSite(t) {
   fs.writeFileSync(path.join(projeto, '.env.example'), 'MONGODB_URI=\nSTRIPE_SECRET_KEY=\n');
   fs.writeFileSync(path.join(projeto, 'src', 'app.js'), 'process.env.MONGODB_URI; process.env.STRIPE_SECRET_KEY;\n');
   const conversar = async (texto, { historico, onText }) => {
-    const final = 'Pronto: a loja responde em `/produtos`.';
+    const final = /submarino/.test(texto) ? 'Não sei dizer.' : 'Pronto: a loja responde em `/produtos`.';
     onText(final);
     return { texto: final, historico: [...historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: final }] }] };
   };
@@ -87,7 +87,7 @@ async function subirSite(t) {
   });
   // v0.100.0: as outras IAs com uma empresa de mentira (a lista de modelos; nada sai daqui)
   const fetchIas = async () => new Response(JSON.stringify({ data: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map((id) => ({ id })) }), { status: 200, headers: { 'content-type': 'application/json' } });
-  const s = site.criarServidorSite({ conversar, testarTudo, conselho, fetchIas, lerModelosDoOllama: async () => [{ name: 'qwen3:4b', sizeGB: 2.6 }], pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  const s = site.criarServidorSite({ conversar, aprendiz: A.aprendizDeExemplo(path.join(HOME, 'aprendizado')), testarTudo, conselho, fetchIas, lerModelosDoOllama: async () => [{ name: 'qwen3:4b', sizeGB: 2.6 }], pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   return s;
@@ -133,6 +133,28 @@ const ESTADOS = [
     await ses.esperar('!document.getElementById("texto").disabled');
     await ses.js(`(() => { document.getElementById('texto').value = ${JSON.stringify(`usa o banco ${URI}`)}; document.getElementById('form').requestSubmit(); })()`);
     await ses.esperar('Boolean(document.querySelector("#dlg-segredo[open]"))');
+  }],
+  // v0.107.0: aprender sozinha: o aviso embaixo da resposta e o "posso estudar isso?"; na página, a correção de uma nota
+  ['/chat', 'o que ela aprendeu e o que ela quer estudar', async (ses) => {
+    await ses.esperar('!document.getElementById("texto").disabled');
+    const mandar = (t) => ses.js(`(() => { document.getElementById('texto').value = ${JSON.stringify(t)}; document.getElementById('form').requestSubmit(); })()`);
+    await mandar('prefiro em tópicos curtos, por favor');
+    await ses.esperar('Boolean(document.querySelector(".aprendeu-linha"))');
+    await mandar('como funciona um submarino por dentro?');
+    await ses.esperar('Boolean(document.querySelector(".aprendeu-estudo button"))');
+    // o próximo estado começa sem esta anotação (o aprendizado é um só para todos)
+    await ses.js('[...document.querySelectorAll(".aprendeu-linha button")].find((b) => b.textContent === "Desfazer").click()');
+    await ses.esperar('/Desfiz/.test(document.querySelector(".aprendeu-linha").textContent)');
+  }],
+  ['/aprendizado', 'corrigir uma anotação', async (ses) => {
+    await ses.esperar('document.querySelectorAll("#notas .nota").length >= 5');
+    await ses.js(`(() => { document.querySelector('.como').open = true; [...document.querySelectorAll('#notas .nota button')].find((b) => b.textContent === 'Corrigir').click(); })()`);
+    await ses.esperar('Boolean(document.querySelector("#dlg-editar[open]"))');
+  }],
+  ['/aprendizado', 'esquecer tudo (a pergunta)', async (ses) => {
+    await ses.esperar('document.querySelectorAll("#notas .nota").length >= 5');
+    await ses.js(clicar('#btn-esquecer'));
+    await ses.esperar('Boolean(document.querySelector("#dlg-esquecer[open]"))');
   }],
   ['/plugins', 'ligar um plugin sensível', async (ses) => {
     await ses.esperar('[...document.querySelectorAll(".selo-sensivel")].length > 0');

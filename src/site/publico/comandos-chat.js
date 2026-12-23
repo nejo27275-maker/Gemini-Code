@@ -49,6 +49,8 @@ Comandos disponíveis no chat:
   /melhorar [on|off]      deixa mais claro o pedido de criar algo antes de ir para a IA (o seu original vai junto e vale)
   /estudo [nível] [matéria]  modo de estudo: a IA vira um tutor (passo a passo, no seu nível, sem entregar a resposta
                      de cara; cartões, quiz e plano até a prova); /estudo off desliga, /estudo niveis lista os níveis
+  /aprender          o que a IA aprendeu sozinha com você; /aprender que FRASE ensina, /aprender estudar ASSUNTO lê a
+                     Wikipédia e se testa, /aprender desfazer volta atrás (tudo: /aprender ajuda)
   /conselho IDEIA    o Conselho: cinco conselheiros avaliam a ideia (cada um pela sua lente, sem ver os outros) e o
                      relator dá o veredito com nota; sem opções, pergunta o objetivo, o que você tem e para quem é
                      (ou: --objetivo negocio|pessoal|social|trabalho|outro, --tem ..., --para ...); o veredito fica na conversa

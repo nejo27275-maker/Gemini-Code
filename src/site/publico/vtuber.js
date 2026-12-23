@@ -171,6 +171,20 @@
   // O rastreador e a câmera
   // ---------------------------------------------------------------------------
   const PRONTO = 'Pronto: mexa a cabeça, pisque e fale. Toque em "Centralizar" olhando para a tela se o boneco ficar torto.';
+  // v0.107.0: o rastreador precisa do WebGL até quando roda no processador; sem ele, a câmera ligava à toa
+  const SEM_WEBGL = 'Este navegador está sem o WebGL, que o rastreador do rosto precisa. Ligue a aceleração gráfica nas configurações do navegador (em Sistema), abra de novo e tente outra vez. O boneco segue o dedo ou o mouse por enquanto.';
+  function temWebgl() {
+    for (const tipo of ['webgl2', 'webgl']) {
+      try {
+        const g = document.createElement('canvas').getContext(tipo);
+        if (!g) continue;
+        const solta = g.getExtension('WEBGL_lose_context');
+        if (solta) solta.loseContext();
+        return true;
+      } catch { /* sem este */ }
+    }
+    return false;
+  }
   async function carregarRastreador() {
     if (est.rastreador) return est.rastreador;
     let mp;
@@ -179,6 +193,7 @@
     } catch {
       return null; // não instalado (o servidor responde 404) ou a versão web
     }
+    if (!temWebgl()) throw new Error(SEM_WEBGL);
     const fileset = { wasmLoaderPath: `${MP}/vision_wasm_internal.js`, wasmBinaryPath: `${MP}/vision_wasm_internal.wasm` };
     const opcoes = (delegate) => ({
       baseOptions: { modelAssetPath: `${MP}/face_landmarker.task`, delegate },
@@ -240,7 +255,9 @@
     $('btn-camera').disabled = true;
     try {
       status('Carregando o rastreador do rosto…');
-      const r = await carregarRastreador().catch(() => null);
+      let semWebgl = false;
+      const r = await carregarRastreador().catch((e) => { semWebgl = Boolean(e) && e.message === SEM_WEBGL; return null; });
+      if (semWebgl) { status(SEM_WEBGL); return; }
       if (!r) {
         const web = window.GeminiSite && window.GeminiSite.modo === 'web';
         $('instalar').hidden = web;

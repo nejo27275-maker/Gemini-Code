@@ -32,7 +32,7 @@ test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 // o comando que cada página mostra (COMANDO_DA_PAGINA em src/site/publico/comum.js); o xadrez, a música e o estudo
 // (v0.87.0: cartões, quiz e foco no navegador) não precisam
 const COMANDO = Object.freeze({
-  '/': 'gemini-code site --abrir', '/chat': 'gemini-code site --abrir', '/plugins': 'gemini-code site --abrir', '/chaves': 'gemini-code chaves',
+  '/': 'gemini-code site --abrir', '/chat': 'gemini-code site --abrir', '/plugins': 'gemini-code site --abrir', '/aprendizado': 'gemini-code site --abrir', '/chaves': 'gemini-code chaves',
   '/dia': 'gemini-code dia', '/design': 'gemini-code design', '/biblia': 'gemini-code biblia', '/treino': 'gemini-code treino',
   '/automacoes': 'gemini-code automacao',
 });

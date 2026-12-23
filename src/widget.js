@@ -25,10 +25,11 @@ const DEPS = {
   loadConfig: () => require('./config').loadConfig(),
   conversas: () => require('./conversas').criarStore(),
   chave: () => require('./site/servidor').chavesPadrao().estado(),
-  // o mesmo caminho do site (o modelo da nuvem no modo híbrido, a IA escolhida, o modo contínuo), só com leitura
-  conversar: (texto, o) => require('./site/servidor').conversarComAgente({
+  // o mesmo caminho do site (o modelo da nuvem no modo híbrido, a IA escolhida, o modo contínuo), só com leitura; com o que
+  // ela já aprendeu com a pessoa (src/aprender.js), sem anotar nada novo: aqui ninguém vê o aviso
+  conversar: async (texto, o) => require('./site/servidor').conversarComAgente({
     runOnce: (t, op) => require('./agent').runOnce(t, { ...op, allowedTools: [...require('./routines').FERRAMENTAS_ROTINA_PADRAO], maxSteps: MAX_PASSOS }),
-  })(texto, o),
+  })(texto, { ...o, ...(await require('./aprender').usarNotas(texto)) }),
   suspender: () => require('./ui/prompt').suspenderPerguntas(),
   agora: () => new Date(),
   prazoMs: PRAZO_MS,

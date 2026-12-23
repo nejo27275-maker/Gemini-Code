@@ -565,6 +565,8 @@
       if (sinal) sinal.removeEventListener('abort', parar);
     }
   }
+  /** v0.107.0: a pergunta curta do aprender sozinha (web-aprender.js): { texto }, { motivo }, { semChave } ou { parado }. */
+  const perguntaCurta = pedidoCurto;
   async function melhorarPedido(texto, sinal) {
     if (!Mel.precisaMelhorar(texto)) return {};
     let r;
@@ -885,7 +887,7 @@
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
-    gerar, melhorarPedido, corrigirTexto, tokenAoVivo, perguntarUmaVez, esquecerPausados, criarImagem, esquentar,
+    gerar, perguntaCurta, melhorarPedido, corrigirTexto, tokenAoVivo, perguntarUmaVez, esquecerPausados, criarImagem, esquentar,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,
   });
 })();

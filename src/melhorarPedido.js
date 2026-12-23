@@ -106,4 +106,14 @@ async function corrigir(texto, { cfg = null, fetchFn = (u, o) => fetch(u, comCon
   return r.motivo ? r : M.lerCorrigido(r.texto, original);
 }
 
-module.exports = { API, PRAZO_MS, ligado, modeloDaConfig, melhorar, corrigir };
+/**
+ * v0.107.0: uma pergunta curta com a resposta em JSON (src/aprender.js), no mesmo modelo rápido.
+ * @returns {Promise<{ texto: string } | { motivo: string, indisponivel?: true }>}
+ */
+async function perguntar(pergunta, { cfg = null, fetchFn = (u, o) => fetch(u, comConexao(o)), signal = null, prazoMs = 20000 } = {}) {
+  const q = comQuem(cfg);
+  if (q.indisponivel) return { motivo: q.motivo, indisponivel: true };
+  return pedir(q.c, q.modelo, () => M.montarPergunta({ ...pergunta, modelo: q.modelo, seguranca: q.seguranca }), { fetchFn, signal, prazoMs });
+}
+
+module.exports = { API, PRAZO_MS, ligado, modeloDaConfig, melhorar, corrigir, perguntar };

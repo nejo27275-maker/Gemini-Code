@@ -110,6 +110,12 @@ const ARQUIVOS = Object.freeze({
   '/plugins': ['plugins.html', HTML],
   '/plugins.js': ['plugins.js', JS],
   '/plugins.css': ['plugins.css', CSS],
+  // v0.107.0: o que a IA aprendeu sozinha com a pessoa (ver, corrigir, estudar, apagar) e o aviso do chat
+  '/aprendizado': ['aprendizado.html', HTML],
+  '/aprendizado.js': ['aprendizado.js', JS],
+  '/aprendizado.css': ['aprendizado.css', CSS],
+  '/aprender-aviso.js': ['aprender-aviso.js', JS],
+  '/aprender-nucleo.js': ['aprender-nucleo.js', JS],
   // v0.66.0: o modo treino (o núcleo é o mesmo arquivo que o servidor usa para conferir o treino)
   '/treino': ['treino.html', HTML],
   '/treino.js': ['treino.js', JS],
@@ -218,6 +224,7 @@ const MAX_CORPO = 64 * 1024;
 // página de design, que leva a imagem do quadro (até 4 MB de PNG)
 const MAX_CORPO_DESIGN = 48 * 1024 * 1024 + 64 * 1024;
 const MAX_CORPO_CONVERSA = 6 * 1024 * 1024;
+const MAX_CORPO_APRENDER = 2 * 1024 * 1024; // v0.107.0: o aprendizado trazido de outro aparelho (o núcleo aceita até 1 MB)
 const MAX_PREVIA = 4 * 1024 * 1024;
 // v0.104.0: a gravação da autorização de "Minha voz" (até 6 MB de áudio, em base64)
 const MAX_CORPO_VOZ = Math.ceil((6 * 1024 * 1024) / 3) * 4;
@@ -703,8 +710,9 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
   // v0.87.0: `instrucaoExtra` — a instrução do modo de estudo (o tutor), somada ao prompt do sistema desta pergunta
   // (com um aliado, depois da instrução dele, como o modo plano: src/personalAgents.js prepararTurno); v0.99.0: também
   // a do bichinho companheiro
-  // v0.107.0: `nivel` — o que o pedido precisa (resposta-nucleo.js: um simples pensa pouco); `voz` — vai ser ouvida
-  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '', nivel = '', voz = false }) => {
+  // v0.107.0: `nivel` — o que o pedido precisa (resposta-nucleo.js: um simples pensa pouco); `voz` — vai ser ouvida;
+  // `aprendido` — o que ela já aprendeu com a pessoa (src/aprender.js; um aliado tem a memória dele)
+  return async (texto, { historico, onText, onFerramenta, onAlerta, signal, imagens = [], ateTerminar = false, onContinuar, ultra = false, instrucaoExtra = '', nivel = '', voz = false, aprendido = null }) => {
     let modelName;
     let cfg = {};
     try { cfg = loadConfig(); modelName = modeloDoSite(cfg); } catch { /* config ilegível: o roteador decide */ }
@@ -724,7 +732,7 @@ function conversarComAgente({ aliado = null, runOnce = (...a) => require('../age
     if (ultra && !doAliado) { try { pro = await modeloUltra(cfg); } catch { pro = null; } }
     const rodar = (modelo) => {
       const m = doAliado ? {} : (modelo ? { modelName: modelo } : {});
-      if (!turno) return runOnce(texto, { history: historico, ...m, ...comuns, ...(extra ? { extraSystemInstruction: extra } : {}) });
+      if (!turno) return runOnce(texto, { history: historico, ...m, ...comuns, ...(extra ? { extraSystemInstruction: extra } : {}), ...(aprendido ? { aprendido } : {}) });
       return pa.comAgente(turno.ctx, () => runOnce(texto, { history: historico, ...m, ...turno.opcoes, ...comuns }));
     };
     const { rodarUltra } = require('../ultra');
@@ -829,6 +837,8 @@ function criarServidorSite({
   // v0.88.0: o relógio do "Meu dia" (o que já passou, as tarefas de hoje, os avisos); trocável nos testes, que põem a
   // página e o servidor na mesma hora
   agora = () => new Date(),
+  // v0.107.0: quem aprende com a conversa (src/aprender.js; o comando "site" liga). Sem ele, nada é anotado
+  aprendiz = null,
   // v0.89.0: o Conselho (src/conselho.js; trocável nos testes)
   conselho = (o) => require('../conselho').avaliar(o),
   // v0.100.0: o fetch das outras IAs (conferir uma chave, ler a lista de modelos); trocável nos testes. O endereço é
@@ -1177,7 +1187,7 @@ function criarServidorSite({
     if (!autorizado) return json(res, 401, SEM_CHAVE);
     let corpo;
     // v0.59.0: o design gravado (com imagens e fontes) e a conversa com a imagem do quadro podem passar dos 64 KB
-    const max = caminho === '/api/design/salvar' ? MAX_CORPO_DESIGN : caminho === '/api/conversa' ? MAX_CORPO_CONVERSA : caminho === '/api/voz/clonar' ? MAX_CORPO_VOZ + 4096 : MAX_CORPO;
+    const max = caminho === '/api/design/salvar' ? MAX_CORPO_DESIGN : caminho === '/api/conversa' ? MAX_CORPO_CONVERSA : caminho === '/api/voz/clonar' ? MAX_CORPO_VOZ + 4096 : caminho === '/api/aprender/importar' ? MAX_CORPO_APRENDER : MAX_CORPO;
     try { corpo = JSON.parse(await lerCorpo(req, max)); } catch (e) { return json(res, e.status === 413 ? 413 : 400, { erro: e.status === 413 ? (caminho === '/api/design/salvar' ? 'o design passou do tamanho máximo (48 MB): use imagens menores' : 'mensagem grande demais') : 'JSON inválido' }); }
     if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return json(res, 400, { erro: 'JSON inválido' });
 
@@ -1253,6 +1263,7 @@ function criarServidorSite({
     if (caminho === '/api/tempo') return rotaTempo(res, corpo);
     if (caminho === '/api/corrigir') return rotaCorrigir(res, corpo);
     if (caminho.startsWith('/api/cameras/')) return rotaCameras(res, caminho.slice('/api/cameras/'.length), corpo);
+    if (caminho.startsWith('/api/aprender/')) return rotaAprender(res, caminho.slice('/api/aprender/'.length), corpo);
     if (caminho.startsWith('/api/voz/')) return rotaVoz(res, caminho.slice('/api/voz/'.length), corpo);
     return json(res, 404, { erro: 'não encontrado' });
   }
@@ -2550,6 +2561,19 @@ function criarServidorSite({
     };
   }
 
+  // v0.107.0: aprender sozinha (src/aprender.js): só com o agente geral, nunca com um aliado
+  const parouOSite = new AbortController();
+  servidor.on('close', () => { parouOSite.abort(); if (aprendiz) aprendiz.pararDeEstudar(); });
+  async function rotaAprender(res, acao, corpo) {
+    if (!aprendiz) return json(res, 404, { erro: 'não encontrado' });
+    // sair da página para o estudo que a pessoa pediu
+    const ctrl = new AbortController();
+    if (acao === 'estudar') res.on('close', () => ctrl.abort());
+    try { return json(res, 200, await aprendiz.acao(acao, corpo, { sinal: ctrl.signal })); } catch (e) {
+      return json(res, e.status || 500, { erro: semControlesInvisiveis(String((e && e.message) || e)).slice(0, 300) });
+    }
+  }
+
   async function conversa(res, corpo) {
     let escrito = typeof corpo.texto === 'string' ? semControlesInvisiveis(corpo.texto).trim() : '';
     // v0.51.0: anexos = ids de arquivos que a página enviou antes (/api/enviar)
@@ -2591,6 +2615,7 @@ function criarServidorSite({
     let notaDoCofre = '';
     let guardadosNoCofre = [];
     let escritoParaLog = escrito;
+    const comChave = achados.length > 0 && corpo.segredos === 'mandar';
     if (achados.length) {
       const escolha = corpo.segredos;
       if (escolha !== 'guardar' && escolha !== 'mandar') {
@@ -2881,7 +2906,15 @@ function criarServidorSite({
       enviar({ tipo: 'parcial', texto: t });
     };
     const soltarFiltro = () => { if (filtro && andamento) mostrarParcial(filtro.fim()); };
+    // v0.107.0: o que ela já aprendeu e serve a este pedido (um aliado tem a memória dele). Numa conversa de saúde (o modo
+    // medicina), com uma chave no meio ou pela página do xadrez, do estudo e das outras (que não mostram o aviso), ela usa
+    // o que sabe e não anota nada
+    const usaNotas = Boolean(aprendiz && escrito && !atual.nome);
+    const deOutraPagina = Boolean(bichinhoCtx) || CONTEXTOS_DE_PAGINA.some((k) => corpo[k] !== undefined && corpo[k] !== null);
+    const aprendeAgora = usaNotas && !comChave && modoCtx !== 'medicina' && !deOutraPagina;
+    let notas = null;
     try {
+      if (usaNotas) notas = await aprendiz.preparar(escrito, { conversa: conversaAtual || '', aprende: aprendeAgora });
       // v0.74.0: melhora o pedido antes (um pedido curto ao modelo rápido); falhou, vai como a pessoa escreveu
       if (melhorarAgora) {
         enviar({ tipo: 'estado', estado: 'melhorando' });
@@ -2915,10 +2948,12 @@ function criarServidorSite({
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
         nivel,
+        ...(notas && (notas.fixo || notas.junto) ? { aprendido: { fixo: notas.fixo, junto: notas.junto } } : {}),
         ...(corpo.voz === true ? { voz: true } : {}),
         ...(estudoCtx || bichinhoCtx || figurinhas || modoCtx ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS, modoCtx && require('./publico/modos-nucleo').instrucao(modoCtx)].filter(Boolean).join('\n\n') } : {}),
       });
       const gasto = usage.desde(antesDeGastar); // v0.107.0: quem respondeu e quantos tokens (embaixo da resposta)
+      const aprendendo = Boolean(aprendeAgora && notas.ligado && r && !r.interrompido && !r.encerrada && Array.isArray(r.historico));
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;
         if (anexos.length || gerados.length) {
@@ -2936,7 +2971,13 @@ function criarServidorSite({
         ...(r && r.interrompido ? { interrompido: true } : {}), ...(r && r.fim ? { fim: r.fim } : {}),
         ...(r && r.encerrada ? { encerrada: true } : {}),
         ...(gasto ? { uso: gasto } : {}),
+        // a página pergunta o que ela aprendeu (/api/aprender/novidades) sem esperar por isso para mostrar a resposta
+        ...(aprendendo ? { aprendendo: true } : {}),
       });
+      if (aprendendo) {
+        aprendiz.depois({ fala: escrito, historico, conversa: conversaAtual || '', ids: notas.ids, sobre: notas.sobre, sinal: parouOSite.signal });
+        aprendiz.estudarDepois({ livre: () => !ocupado && !parouOSite.signal.aborted });
+      }
       if (r && r.encerrada) log('[site] a IA encerrou a conversa (foi ofendida): só uma conversa nova continua');
     } catch (e) {
       const msg = e && e.message ? e.message : String(e);
@@ -3062,7 +3103,7 @@ function criarServidorSite({
 
   /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
   const endereco = (pagina = '/', { design = null, conversa = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes', '/vtuber', '/minha-voz'].includes(pagina) ? pagina : '/';
+    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/aprendizado', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes', '/vtuber', '/minha-voz'].includes(pagina) ? pagina : '/';
     const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
     // v0.107.0: a conversa a abrir no chat (o "Abrir no chat" do widget do Android)
     const c = p === '/chat' && typeof conversa === 'string' && require('../conversas').ID_OK.test(conversa) ? `&c=${conversa}` : '';

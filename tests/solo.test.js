@@ -52,7 +52,10 @@ test('guarda de rede: bloqueia IA online e o llama.cpp/Ollama configurados; deix
   solo.instalarGuarda();
   assert.equal(solo.instalarGuarda(), false, 'instalar duas vezes não empilha');
   try {
-    for (const alvo of ['https://generativelanguage.googleapis.com/v1beta/models', 'https://api.openai.com/v1/chat', 'http://127.0.0.1:8080/health', 'http://127.0.0.1:11434/api/chat']) {
+    // v0.107.0: todas as IAs da tabela, e não uma lista escrita à mão (as de 0.107.0 passavam)
+    const ias = Object.values(require('../src/ias').IAS).map((ia) => new URL('/v1/chat/completions', ia.base).href);
+    assert.ok(ias.length >= 47);
+    for (const alvo of ['https://generativelanguage.googleapis.com/v1beta/models', 'https://api.openai.com/v1/chat', 'http://127.0.0.1:8080/health', 'http://127.0.0.1:11434/api/chat', ...ias]) {
       await assert.rejects(fetch(alvo), (e) => e.solo === true && /\[solo\]/.test(e.message), alvo);
     }
     assert.deepEqual(vistos, [], 'nada chegou ao fetch original');

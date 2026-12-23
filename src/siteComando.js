@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const PAGINAS = Object.freeze(['/', '/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/vtuber', '/minha-voz']); // v0.104.0: o modo VTuber e Minha voz; v0.61.0: o xadrez; v0.62.0: a Bíblia; v0.63.0: as automações; v0.65.0: os plugins; v0.66.0: o modo treino; v0.67.0: o estúdio de música; v0.69.0: "Meu dia"; v0.73.0: as Chaves; v0.87.0: o modo de estudo; v0.99.0: o bichinho
+const PAGINAS = Object.freeze(['/', '/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/aprendizado', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/vtuber', '/minha-voz']); // v0.107.0: O que eu aprendi; v0.104.0: o modo VTuber e Minha voz; v0.61.0: o xadrez; v0.62.0: a Bíblia; v0.63.0: as automações; v0.65.0: os plugins; v0.66.0: o modo treino; v0.67.0: o estúdio de música; v0.69.0: "Meu dia"; v0.73.0: as Chaves; v0.87.0: o modo de estudo; v0.99.0: o bichinho
 const TOKEN_OK = /^[A-Za-z0-9_-]{16,200}$/;
 
 const registro = () => require('./config').SITE_ABERTO_PATH;
@@ -118,7 +118,7 @@ function desligarSemUso(s, ms, { saida, aoDesligar }) {
 /**
  * Abre o site (ou a página pedida no site que já está aberto).
  * @param {object} o
- * @param {'/'|'/chat'|'/design'|'/xadrez'|'/biblia'|'/automacoes'|'/plugins'|'/treino'|'/musica'|'/estudo'|'/bichinho'|'/dia'|'/chaves'|'/cameras'|'/vtuber'|'/minha-voz'} [o.pagina]
+ * @param {'/'|'/chat'|'/design'|'/xadrez'|'/biblia'|'/automacoes'|'/plugins'|'/aprendizado'|'/treino'|'/musica'|'/estudo'|'/bichinho'|'/dia'|'/chaves'|'/cameras'|'/vtuber'|'/minha-voz'} [o.pagina]
  * @param {number} [o.porta]
  * @param {boolean} [o.abrir] abre o navegador
  * @param {object|null} [o.aliado] { store, agente } (começa com esse aliado)
@@ -157,6 +157,8 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
     modeloDoAliado: aliado && typeof aliado.agente.model === 'string' ? aliado.agente.model : '', // v0.100.0
     sugestoes: aliado && Array.isArray(aliado.agente.starters) ? aliado.agente.starters : null, // v0.52.0
     aliados,
+    // v0.107.0: ela aprende com a conversa (src/aprender.js)
+    aprendiz: require('./aprender').podeAqui() ? require('./aprender').criar({ aoErro: (e) => saida.dim(`[aprender] ${require('./ui/textoSeguro').paraExibir(String((e && e.message) || e)).slice(0, 200)}`) }) : null,
     // v0.107.0: a conexão com a IA abre quando a pessoa começa a escrever
     esquentar: ({ modelName, ultra }) => {
       const cfg = require('./config').loadConfig();

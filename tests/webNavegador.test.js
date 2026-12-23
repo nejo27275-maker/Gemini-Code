@@ -103,6 +103,10 @@ window.fetch = async (url, init = {}) => {
   if (doConselho && /conselho que diz, com honestidade/.test(sistema)) {
     const quem = /^Você é "([^"]+)"/.exec(sistema);
     r = doConselho[quem ? quem[1] : 'relator'] || { sse: ['(sem resposta para este conselheiro)'] };
+  } else if (/^Responda à prova/.test(sistema)) {
+    // v0.107.0: a prova do estudo (aprender sozinha): as alternativas vêm embaralhadas; sem as anotações, só acerta a primeira
+    const certas = [...corpo.contents[0].parts[0].text.matchAll(/^([A-D])\\) certa$/gm)].map((m) => m[1]);
+    r = { sse: [JSON.stringify({ respostas: certas.map((c, i) => (/anotações entre/.test(sistema) || i === 0 ? c : '?')) })] };
   } else r = window.__fila.tirar() || { sse: ['(sem resposta na fila)'] };
   if (r.demora) {
     await new Promise((ok, nao) => {
@@ -183,6 +187,22 @@ const respostas = (nav) => js(nav, '[...document.querySelectorAll(".msg-agente .
 const alertas = (nav) => js(nav, '[...document.querySelectorAll(".msg-alerta")].map((li) => li.textContent)');
 const lerBanco = (nav) => js(nav, `new Promise((ok) => { const r = indexedDB.open('gemini-code-web', 1); r.onsuccess = () => { const tx = r.result.transaction('cofre', 'readonly'); const c = tx.objectStore('cofre').get('chave'); const m = tx.objectStore('cofre').get('mestra'); tx.oncomplete = () => ok({ temChave: Boolean(c.result), claro: c.result ? new TextDecoder('latin1').decode(c.result.dados).includes('AIza') : false, extraivel: m.result ? m.result.extractable : null }); }; })`);
 const lerLoja = (nav, loja, k) => js(nav, `new Promise((ok) => { const r = indexedDB.open('gemini-code-web', 1); r.onsuccess = () => { const tx = r.result.transaction(${JSON.stringify(loja)}, 'readonly'); const q = tx.objectStore(${JSON.stringify(loja)}).get(${JSON.stringify(k)}); tx.oncomplete = () => { const v = q.result; ok(v === undefined ? null : { cifrado: v && v.cifrado, claro: v && v.dados ? new TextDecoder('utf-8').decode(v.dados) : JSON.stringify(v), chaves: v && typeof v === 'object' ? Object.keys(v) : [] }); }; }; })`);
+/**
+ * v0.107.0: a Wikipédia de mentira, respondida pelo protocolo do navegador: o pedido passa pela CSP da página e pelo CORS,
+ * como o de verdade, e nada sai daqui. Devolve a lista dos pedidos que chegaram.
+ */
+async function wikipediaDeMentira(nav) {
+  const chegaram = [];
+  const decidir = nav.decidirNavegacao.bind(nav);
+  nav.decidirNavegacao = (p) => {
+    if (!/^https:\/\/(?:pt|en)\.wikipedia\.org\//.test(p.request.url)) return decidir(p);
+    chegaram.push({ url: p.request.url, cabecalhos: Object.keys(p.request.headers).map((k) => k.toLowerCase()) });
+    const corpo = /list=search/.test(p.request.url) ? { query: { search: [{ title: 'Submarino' }] } } : { query: { pages: [{ title: 'Submarino', extract: 'O submarino navega debaixo da água. '.repeat(20) }] } };
+    return nav.enviar('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'access-control-allow-origin', value: '*' }], body: Buffer.from(JSON.stringify(corpo)).toString('base64') });
+  };
+  await nav.enviar('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Request' }, { urlPattern: 'https://*.wikipedia.org/*', requestStage: 'Request' }] });
+  return chegaram;
+}
 /** Escolhe arquivos num <input type=file> (`seletor`), como a pessoa. Caminhos só em ASCII: o CDP não acha os outros. */
 async function escolherArquivos(nav, seletor, ...arquivos) {
   const { root } = await nav.enviar('DOM.getDocument', {});
@@ -2940,6 +2960,97 @@ window.fetch = async (url, init = {}) => {
   return new Response(ev([{ text: 'deixa eu pensar nisso', thought: true }]) + ev([{ text: 'Resposta do Gemma.' }], true), { status: 200, headers: { 'content-type': 'text/event-stream' } });
 };
 `;
+
+test('Gemini Code Web no navegador (v0.107.0): aprender sozinha — anota o que a pessoa ensina (cifrado, com "Desfazer"), usa na próxima sem ficar na conversa, estuda na Wikipédia o que não soube, e a página "O que eu aprendi"', { skip: pular, timeout: 180000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  const daWiki = await wikipediaDeMentira(nav);
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  const licao = (l) => js(nav, `window.__melhoras.push({ texto: ${JSON.stringify(JSON.stringify({ licoes: l }))} })`);
+  const semStream = async () => (await pedidos(nav)).filter((p) => p.url.includes(':generateContent'));
+  const doAviso = (seletor, texto) => `[...document.querySelectorAll(${JSON.stringify(seletor)})].filter((b) => b.textContent === ${JSON.stringify(texto)}).pop()`;
+
+  // ensinou: uma pergunta curta ao modelo rápido (a chave só no cabeçalho), e o aviso embaixo da resposta
+  await licao([{ tipo: 'gosto', texto: 'Responder em tópicos curtos', prova: 'prefiro em tópicos curtos', quando: [] }]);
+  await fila(nav, { sse: ['Combinado.'] });
+  await enviar(nav, 'prefiro em tópicos curtos, por favor');
+  await esperar(nav, 'Boolean(document.querySelector(".aprendeu-linha"))');
+  assert.match(await js(nav, 'document.querySelector(".aprendeu-linha").textContent'), /Aprendi: Responder em tópicos curtos/);
+  const reflexao = (await semStream()).at(-1);
+  assert.match(reflexao.url, /\/models\/gemini-3\.6-flash:generateContent$/);
+  assert.equal(reflexao.chave, CHAVE);
+  assert.match(reflexao.corpo.contents[0].parts[0].text, /prefiro em tópicos curtos, por favor/);
+  assert.equal(reflexao.corpo.generationConfig.responseMimeType, 'application/json');
+  const guardado = await lerLoja(nav, 'dados', 'aprendizado');
+  assert.ok(guardado && guardado.cifrado !== undefined && !/tópicos|topicos/.test(guardado.claro), 'guardado só cifrado');
+
+  // o /aprender, e a anotação que só vai com o pedido que tem a ver
+  await enviar(nav, '/aprender a loja fecha às segundas');
+  await esperar(nav, '/Aprendi: A loja fecha às segundas/.test([...document.querySelectorAll(".msg-aviso")].pop().textContent)');
+  const antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Na segunda ela não abre.'] }, { sse: ['De nada!'] });
+  await enviar(nav, 'que dia a loja não abre?');
+  await enviar(nav, 'obrigado, ficou ótimo');
+  const [p1, p2] = await streams(nav, antes);
+  assert.match(p1.corpo.systemInstruction.parts[0].text, /anota sozinho[^]*- Responder em tópicos curtos/);
+  assert.match(p1.corpo.contents.at(-1).parts[0].text, /^que dia a loja não abre\?\n\n\[anotações do que já aprendi[^]*A loja fecha às segundas/);
+  assert.equal(p2.corpo.contents.at(-3).parts[0].text, 'que dia a loja não abre?', 'na conversa, só o que a pessoa escreveu');
+  await recarregar(nav);
+  await esperar(nav, 'document.querySelectorAll(".msg-voce").length === 3');
+  assert.doesNotMatch(await js(nav, 'document.querySelector(".mensagens, #mensagens, main").innerText'), /anotações do que já aprendi/);
+
+  // no modo medicina e com uma chave no meio, ela usa o que sabe e não anota
+  const reflexoes = (await semStream()).length;
+  const api = (rota, corpo = {}) => js(nav, `GeminiWebApi.pedir(${JSON.stringify(rota)}, ${JSON.stringify(corpo)}).then(async (r) => (r.headers.get('content-type').includes('ndjson') ? (await r.text()).trim().split('\\n').map((l) => JSON.parse(l)) : { status: r.status, ...(await r.json()) }))`);
+  await fila(nav, { sse: ['Entendi.'] }, { sse: ['Certo.'] });
+  const saude = await api('/api/conversa', { texto: 'lembra que eu tomo remédio para pressão', modo: 'medicina' });
+  assert.equal(saude.find((e) => e.tipo === 'resposta').aprendendo, undefined);
+  const comChave = await api('/api/conversa', { texto: `lembra que a chave é ${CHAVE_RUIM}`, segredos: 'mandar' });
+  assert.equal(comChave.find((e) => e.tipo === 'resposta').aprendendo, undefined);
+  assert.equal((await api('/api/aprender/estado')).total, 2);
+  assert.equal((await semStream()).length, reflexoes);
+
+  // o que ela não soube: oferece, lê a Wikipédia (pela CSP da página, sem cookie nem chave), faz a prova e guarda com a fonte
+  await recarregar(nav);
+  await esperar(nav, 'document.readyState === "complete" && !document.getElementById("texto").disabled');
+  await fila(nav, { sse: ['Não sei dizer.'] }, { sse: [JSON.stringify({ fatos: ['O submarino afunda quando os tanques de lastro se enchem de água.', 'Para subir, o ar comprimido expulsa a água dos tanques.', 'O casco resistente suporta a pressão do mar.'], prova: Array.from({ length: 5 }, (_, n) => ({ p: `Pergunta ${n}?`, a: ['certa', 'errada um', 'errada dois', 'errada três'], certa: 0 })) })] });
+  await enviar(nav, 'como funciona um submarino por dentro?');
+  await esperar(nav, 'Boolean(document.querySelector(".aprendeu-estudo"))');
+  await js(nav, `${doAviso('.aprendeu-estudo button', 'Estudar agora')}.click()`);
+  await esperar(nav, '/1 de 5 antes de estudar e 5 de 5 depois/.test(document.querySelector(".aprendeu-estudo").textContent)');
+  assert.deepEqual(daWiki.map((p) => new URL(p.url).origin), ['https://pt.wikipedia.org', 'https://pt.wikipedia.org']);
+  assert.ok(daWiki.every((p) => !p.cabecalhos.some((c) => /cookie|authorization|goog|referer/.test(c))), JSON.stringify(daWiki));
+  assert.equal(await js(nav, 'document.querySelector(".aprendeu-estudo .fontes a").href'), 'https://pt.wikipedia.org/wiki/Submarino');
+  const desde = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Ele enche os tanques de água e afunda.'] });
+  await js(nav, `${doAviso('.aprendeu-estudo button', 'Perguntar de novo')}.click()`);
+  await esperar(nav, `/Ele enche os tanques/.test([...document.querySelectorAll(".msg-agente .conteudo")].pop().innerText) && ${PRONTO}`);
+  assert.match((await streams(nav, desde))[0].corpo.contents.at(-1).parts[0].text, /estudo "submarino[^"]*" \(fonte: Wikipédia, Submarino\)/);
+
+  // a página, com tudo; e o que ela faz vale no chat
+  await js(nav, 'window.__paginaAntiga = true; document.getElementById("link-aprendizado").click()');
+  await esperar(nav, '!window.__paginaAntiga && location.pathname === "/aprendizado" && !document.getElementById("tudo").hidden');
+  assert.deepEqual((await js(nav, '[...document.querySelectorAll(".nota-texto")].map((n) => n.textContent)')).slice(1), ['A loja fecha às segundas', 'Responder em tópicos curtos']);
+  assert.equal(await js(nav, '[...document.querySelectorAll("[data-so-celular]")].every((e) => e.hidden) && [...document.querySelectorAll("[data-so-web]")].every((e) => !e.hidden)'), true);
+  await js(nav, `document.getElementById('estudar').value = 'submarino'; document.getElementById('form-estudar').requestSubmit()`); // sem resposta na fila: não deu, e diz
+  await esperar(nav, '!document.getElementById("estudei").hidden');
+  assert.match(await js(nav, 'document.getElementById("estudei").textContent'), /não guardei|não consegui|não deu/i);
+  await clicar(nav, 'btn-esquecer');
+  await esperar(nav, 'document.getElementById("dlg-esquecer").open');
+  await js(nav, 'document.querySelector("#dlg-esquecer button[value=sim]").click()');
+  await esperar(nav, '/Esqueci tudo/.test(document.getElementById("status").textContent)');
+  await js(nav, 'window.__paginaAntiga = true; document.getElementById("btn-voltar").click()');
+  await esperar(nav, '!window.__paginaAntiga && location.pathname === "/chat" && document.readyState === "complete"');
+  await fila(nav, { sse: ['Não sei.'] });
+  const depois = (await pedidos(nav)).length;
+  await enviar(nav, 'e a loja?');
+  assert.doesNotMatch(JSON.stringify((await streams(nav, depois))[0].corpo), /anotações do que já aprendi|Responder em tópicos curtos/);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
 
 test('Gemini Code Web no navegador (v0.107.0): um Gemma da chave responde no Normal — sem o que ele não aceita (a instrução vai na conversa), sem mostrar o pensamento, e a foto que ele não vê vai para um Gemini, com o aviso', { skip: pular, timeout: 120000 }, async (t) => {
   const base = await servir(t);

@@ -94,7 +94,7 @@ async function runLive({ modelName, vozAtiva = true, deps = {} } = {}) {
 
     let resposta;
     try {
-      const r = await runOnceFn(falaDoUsuario, { history, modelName });
+      const r = await runOnceFn(falaDoUsuario, { history, modelName, ...(await require('../aprender').usarNotas(falaDoUsuario, { conversa: 'live' })) });
       resposta = r.text;
       history = r.history;
     } catch (err) {

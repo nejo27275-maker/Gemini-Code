@@ -467,6 +467,10 @@ test('navegador: com janela (visível) o Chrome sobe sem --headless; o resto das
   assert.ok(sem.includes('--headless=new'));
   assert.ok(!com.includes('--headless=new'));
   for (const a of ['--remote-debugging-pipe', '--proxy-server=http://127.0.0.1:9', '--disable-extensions', '--disable-quic']) assert.ok(com.includes(a), a);
+  // v0.107.0: o 3D pelo processador é só para as páginas da própria pessoa (o print dela), nunca para um site de fora
+  assert.ok(![...sem, ...com].some((a) => /swiftshader/.test(a)));
+  assert.ok(argsDoChrome({ perfil: '/p', portaProxy: 9, webgl: true, root: false }).includes('--enable-unsafe-swiftshader'));
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'tools', 'browserTools.js'), 'utf8'), /webgl/);
   const configCommands = require('../src/configCommands');
   const salvos = [];
   assert.match(configCommands.aplicar('set-navegador-visivel', ['on'], (x) => salvos.push(x)), /abre com janela/);

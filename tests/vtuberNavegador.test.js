@@ -47,7 +47,8 @@ async function abrirPagina(t) {
   const s = site.criarServidorSite({ chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, conversar: async () => ({ texto: '', historico: [] }) });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
-  const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
+  // o rastreador precisa do WebGL, e o Chrome de uma máquina sem placa de vídeo não tem mais um por conta própria
+  const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null, webgl: true });
   await nav.iniciar();
   t.after(() => nav.fechar());
   await nav.enviar('Emulation.setDeviceMetricsOverride', { width: 800, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -107,6 +108,11 @@ test('VTuber: a placa de vídeo que falha a cada quadro passa o rastreador para 
   await esperar(nav, 'document.getElementById("camera-selo").hidden');
   assert.match(await js(nav, 'document.getElementById("status").textContent'), /não conseguiu ler a câmera/);
   assert.ok(await js(nav, 'window.__parou') >= 1, 'a faixa da câmera foi parada');
+  // um navegador sem o WebGL: a página diz o que fazer, e nem pede a câmera
+  const antes = await js(nav, 'window.__pediuCamera');
+  await js(nav, 'HTMLCanvasElement.prototype.getContext = ((de) => function (tipo, ...o) { return /^webgl/.test(tipo) ? null : de.call(this, tipo, ...o); })(HTMLCanvasElement.prototype.getContext); document.getElementById("btn-camera").click()');
+  await esperar(nav, '/sem o WebGL.*aceleração gráfica/.test(document.getElementById("status").textContent)');
+  assert.deepEqual(await js(nav, '[window.__pediuCamera, document.getElementById("camera-selo").hidden, document.getElementById("instalar").hidden, document.getElementById("btn-camera").disabled]'), [antes, true, true, false]);
   assert.deepEqual(await js(nav, 'JSON.stringify(window.__erros)').then(JSON.parse), []);
 });
 

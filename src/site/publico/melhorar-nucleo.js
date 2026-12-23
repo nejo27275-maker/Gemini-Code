@@ -90,6 +90,17 @@
     };
   }
 
+  /** v0.107.0: uma pergunta curta com a resposta em JSON (o aprender sozinha): o mesmo pedido curto, com o `esquema`. */
+  function montarPergunta({ sistema, texto, esquema = null, modelo, seguranca = null } = {}) {
+    const p = pensamentoMinimo(modelo);
+    return {
+      systemInstruction: { parts: [{ text: comoTexto(sistema) }] },
+      contents: [{ role: 'user', parts: [{ text: comoTexto(texto) }] }],
+      generationConfig: { ...(p ? { thinkingConfig: p } : {}), responseMimeType: 'application/json', ...(esquema ? { responseSchema: esquema } : {}) },
+      ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
+    };
+  }
+
   const normal = (t) => comoTexto(t).toLowerCase().replace(/[\s.,;:!?"'“”]+/g, ' ').trim();
 
   /**
@@ -259,7 +270,7 @@
 
   return {
     MIN_LETRAS, MAX_ORIGINAL, MAX_MELHORADO, MODELO_OK, MARCA, INSTRUCAO,
-    precisaMelhorar, conversaSimples, MAX_SIMPLES, pensamentoMinimo, menosPensamento, montarCorpo, lerMelhorado, juntar, separar, textoDaResposta,
+    precisaMelhorar, conversaSimples, MAX_SIMPLES, pensamentoMinimo, menosPensamento, montarCorpo, montarPergunta, lerMelhorado, juntar, separar, textoDaResposta,
     MAX_CORRIGIR, MAX_TROCAS, INSTRUCAO_CORRIGIR, ESCRITA, problemaParaCorrigir, podeCorrigir, prazoDaCorrecao, montarCorpoDaCorrecao, semelhanca, trocasDe, lerCorrigido,
   };
 });

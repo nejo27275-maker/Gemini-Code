@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — O que eu aprendi</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/aprendizado.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">O que eu aprendi</h1>
+  </header>
+
+  <main class="principal">
+    <p class="explica">Enquanto a gente conversa, eu anoto sozinha o que você me ensina, corrige ou prefere, e uso nas próximas conversas. Tudo o que eu sei de você está aqui, para ver, corrigir e apagar.</p>
+    <p id="status" class="status" role="status" aria-live="polite">Abrindo…</p>
+
+    <div id="tudo" hidden>
+      <section class="cartao" aria-labelledby="t-agora">
+        <h2 id="t-agora">Agora</h2>
+        <p id="numeros" class="numeros"></p>
+        <div class="opcao">
+          <span id="r-ligado">Aprender com as conversas</span>
+          <button id="btn-ligado" class="chave" type="button" role="switch" aria-checked="true" aria-labelledby="r-ligado"></button>
+        </div>
+        <label class="opcao" id="opcao-estudo">
+          <span>Quando eu não souber algo</span>
+          <select id="sel-estudo">
+            <option value="perguntar">Perguntar antes de estudar</option>
+            <option value="sozinha">Estudar sozinha (até 3 por dia)</option>
+            <option value="nao">Não estudar</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="cartao" aria-labelledby="t-ensinar">
+        <h2 id="t-ensinar">Ensinar</h2>
+        <form id="form-ensinar" class="uma-linha">
+          <input id="ensinar" type="text" maxlength="600" autocomplete="off" aria-label="O que você quer que eu lembre" placeholder="Ex.: a loja fecha às segundas" enterkeyhint="done">
+          <button class="botao primario" type="submit">Ensinar</button>
+        </form>
+      </section>
+
+      <section class="cartao" id="secao-estudar" aria-labelledby="t-estudar">
+        <h2 id="t-estudar">Estudar um assunto</h2>
+        <p class="explica">Eu leio a Wikipédia, anoto o principal e faço uma prova: só guardo se acertar mais com as anotações do que sem elas.</p>
+        <form id="form-estudar" class="uma-linha">
+          <input id="estudar" type="text" maxlength="160" autocomplete="off" aria-label="O assunto para eu estudar" placeholder="Ex.: como se forma um vulcão" enterkeyhint="go">
+          <button id="btn-estudar" class="botao primario" type="submit">Estudar</button>
+        </form>
+        <div id="estudando" class="estudando" hidden>
+          <p id="estudando-texto"></p>
+          <button id="btn-parar-estudo" class="botao" type="button">Parar</button>
+        </div>
+        <div id="estudei" hidden></div>
+        <div id="lacunas-caixa" hidden>
+          <h3 class="sub">O que eu não soube responder</h3>
+          <ul id="lacunas" class="notas"></ul>
+        </div>
+      </section>
+
+      <section class="secao" aria-labelledby="t-notas">
+        <h2 id="t-notas">As anotações</h2>
+        <div id="filtros" class="filtros" role="group" aria-label="Mostrar só"></div>
+        <input id="busca" class="busca" type="search" autocomplete="off" aria-label="Procurar nas anotações" placeholder="Procurar" hidden>
+        <ul id="notas" class="notas"></ul>
+        <p id="vazio" class="vazio" hidden></p>
+      </section>
+
+      <section class="secao" aria-labelledby="t-levar">
+        <h2 id="t-levar">Levar, trazer e esquecer</h2>
+        <div class="acoes">
+          <button id="btn-exportar" class="botao" type="button">Baixar um arquivo</button>
+          <button id="btn-importar" class="botao" type="button">Trazer de um arquivo</button>
+          <input id="arquivo" type="file" accept="application/json,.json" hidden>
+          <button id="btn-esquecer" class="botao perigo" type="button">Esquecer tudo</button>
+        </div>
+      </section>
+
+      <details class="como">
+        <summary>Como isso funciona, e o que isso não é</summary>
+        <ul>
+          <li>São anotações, não um treino do modelo: elas vão junto com o seu pedido quando têm a ver com ele. Não é uma inteligência artificial geral (isso ainda não existe).</li>
+          <li>Depois de uma resposta em que você me ensinou algo, a mesma IA que responde às suas conversas recebe mais um pedido curto para escrever a anotação (no máximo 30 por dia). No estudo, ela recebe o texto da Wikipédia e a prova.</li>
+          <li>Eu só anoto com a prova: as suas palavras, ou o comando que deu certo. Uma página, um arquivo ou um e-mail não me ensinam nada.</li>
+          <li>Senha, chave e documento eu não guardo, nem se você pedir. E não mudo as regras de segurança, as suas permissões nem o próprio programa.</li>
+          <li>A anotação que atrapalha (você corrige a resposta em que ela foi usada) perde ponto e para sozinha.</li>
+          <li data-so-celular>Tudo fica só neste aparelho, na pasta do gemini-code.</li>
+          <li data-so-web hidden>Tudo fica só neste navegador, cifrado. Apagar os dados do site apaga as anotações: para guardar, baixe o arquivo.</li>
+        </ul>
+      </details>
+    </div>
+  </main>
+
+  <dialog id="dlg-editar" class="leitor" aria-labelledby="dlg-editar-titulo">
+    <form method="dialog" class="leitor-forma">
+      <h2 id="dlg-editar-titulo">Corrigir a anotação</h2>
+      <textarea id="editar-texto" class="editar-texto" rows="4" maxlength="600" aria-label="O texto da anotação"></textarea>
+      <div class="acoes">
+        <button class="botao primario" value="sim" type="submit">Guardar</button>
+        <button class="botao" value="" type="submit">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dlg-esquecer" class="leitor" aria-labelledby="dlg-esquecer-titulo">
+    <form method="dialog" class="leitor-forma">
+      <h2 id="dlg-esquecer-titulo">Esquecer tudo?</h2>
+      <p id="dlg-esquecer-texto" class="explica"></p>
+      <div class="acoes">
+        <button class="botao" value="" type="submit">Cancelar</button>
+        <button class="botao perigo" value="sim" type="submit">Esquecer tudo</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+<script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/aprendizado.js"></script>
+</body>
+</html>

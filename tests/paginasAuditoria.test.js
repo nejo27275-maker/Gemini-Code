@@ -73,7 +73,7 @@ test('auditoria das páginas num navegador de verdade: celular, 320 px e computa
     onText('\n\nPronto: a loja responde em /produtos.');
     return { texto: final, historico: [...historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: final }] }] };
   };
-  const s = site.criarServidorSite({ conversar, pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  const s = site.criarServidorSite({ conversar, aprendiz: A.aprendizDeExemplo(path.join(HOME, 'aprendizado-a')), pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   const porta = s.servidor.address().port;
@@ -188,7 +188,7 @@ test('auditoria da versão web (gemini-code webapp) num navegador de verdade (v0
 
 test('menos movimento (v0.81.0): com prefers-reduced-motion, nenhuma página do site nem a versão web deixa uma animação sem fim rodando', { skip: pular, timeout: 120000 }, async (t) => {
   const site = require('../src/site/servidor');
-  const s = site.criarServidorSite({ conversar: async () => ({ texto: '', historico: [] }), chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
+  const s = site.criarServidorSite({ conversar: async () => ({ texto: '', historico: [] }), aprendiz: A.aprendizDeExemplo(path.join(HOME, 'aprendizado-b')), chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   const web = require('../src/webCommands').criarServidor();

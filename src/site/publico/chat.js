@@ -315,6 +315,8 @@
       anexar(el) { corpo.insertBefore(el, acoes); rolar(); },
       /** v0.107.0: o que pedir em seguida, embaixo dos botões da resposta. */
       seguir(el) { acoes.after(el); rolar(); },
+      /** v0.107.0: o que ela aprendeu com esta conversa: o último bloco da resposta. */
+      embaixo(el) { corpo.append(el); rolar(); },
       /** Quanto esta resposta demorou (as marcas da página) e, com um toque, quem respondeu e os tokens. */
       demorou({ inicio, primeira, fim, uso = null }) {
         const t = RE.tempoDaResposta({ inicio, primeira, fim });
@@ -693,6 +695,7 @@
     let paraDeNovo = null;
     let ideiaDoConselho = pedidoAoConselho ? textoNaTela : '';
     if (caixaContinuar) { caixaContinuar.remove(); caixaContinuar = null; }
+    let aprendendo = false; // v0.107.0: ela pode estar anotando o que esta conversa ensinou
     let recebida = false; // v0.107.0: o servidor aceitou a mensagem (antes disso, um erro devolve o texto para a caixa)
     try {
       const corpoDoPedido = pedidoAoConselho
@@ -799,6 +802,7 @@
           selo = G.seloDoFim(ev.fim);
           if (ev.encerrada) fechou = true;
           uso = ev.uso || null;
+          aprendendo = ev.aprendendo === true;
         } else if (ev.tipo === 'erro') {
           erro = ev.texto || 'Erro.';
           podeContinuar = ev.continuar === true; // v0.73.0: o que já foi feito ficou guardado
@@ -833,6 +837,7 @@
     if (fechou) marcarEncerrada(true);
     // v0.107.0: as mensagens do widget entraram antes desta resposta: a página mostra a conversa como ela ficou guardada
     if (mudouPorFora && !erro) await carregar({ substituir: true });
+    if (aprendendo && m && !erro && aprender) aprender.depois(m, prontos.length ? '' : texto); // sem esperar: chega depois
     if (m && !erro && !interrompida && !fechou && !pedidoAoConselho && !fila.length) oferecerSeguir(m, final);
     // v0.107.0: o que foi escrito enquanto a IA respondia vai agora, na ordem. Depois de um erro ou de um "Parar" sem o
     // "Mandar agora", nada vai sozinho: volta para a caixa, para a pessoa decidir
@@ -1675,6 +1680,21 @@
     location.href = G.enderecoCom('/automacoes', token);
   });
 
+  // v0.107.0: aprender sozinha: o aviso embaixo da resposta, o "posso estudar?", o /aprender e a página com tudo
+  function abrirAprendizado() {
+    if (!token) return;
+    pararDeFalar();
+    location.href = G.enderecoCom('/aprendizado', token);
+  }
+  $('link-aprendizado').addEventListener('click', (ev) => {
+    if (!token) return;
+    ev.preventDefault();
+    abrirAprendizado();
+  });
+  const aprender = window.GeminiAprenderAviso && token ? window.GeminiAprenderAviso.criar({
+    api, anunciar, abrirPagina: abrirAprendizado, perguntar: (t) => { if (ocupado) escreverNaCaixa(t); else enviar(t); },
+  }) : null;
+
   // v0.65.0: os plugins (as ferramentas extras, os conectores e as skills), com a mesma chave
   $('link-plugins').addEventListener('click', (ev) => {
     if (!token) return;
@@ -2127,6 +2147,13 @@
     quem.abrir(aba, elQuem, /^(?:auto|config|\d{1,4})$/i.test(busca) ? '' : busca);
   }
   const anexarDaqui = (resto) => { escreverNaCaixa(resto); elAnexar.click(); };
+  /** O que o /aprender respondeu, na conversa: um texto ou o cartão do estudo. */
+  function dizerDoAprender(o) {
+    if (typeof o === 'string') { if (o) { aviso(o); anunciar(o); } return; }
+    const li = criar('li', 'msg msg-aprender');
+    li.append(o);
+    adicionar(li, true);
+  }
   function mostrarComandos() {
     elTexto.value = '/';
     atualizarSugestoesComandos();
@@ -2151,17 +2178,18 @@
     '/estudo': (r) => { if (LIGADO[r.toLowerCase()] === false) { if (estudo) desligarEstudo(); } else ligarEstudo(LIGADO[r.toLowerCase()] ? '' : r); },
     '/conselho': (r) => { if (/^de novo$/i.test(r) && botaoDeNovo && botaoDeNovo.isConnected) { botaoDeNovo.click(); return; } escreverNaCaixa(/^de novo$/i.test(r) ? '' : r); elConselho.click(); },
     '/imagem': anexarDaqui, '/foto': anexarDaqui,
+    '/aprender': (r) => { if (r) aprender.comando(r, dizerDoAprender); else abrirAprendizado(); },
     '/aliado': trocarDeAliado, '/aliados': trocarDeAliado,
     '/help': mostrarComandos, '/ajuda': mostrarComandos,
   }));
   // o que existe nesta página agora: na versão web não há modelo local nem aliado, e sem o núcleo o botão some
   const TEM = Object.freeze(Object.assign(Object.create(null), {
     '/local': () => !WEB, '/codeia': () => !WEB, '/cloud': () => !WEB,
-    '/estudo': () => Boolean(EN), '/conselho': () => Boolean(CN),
+    '/estudo': () => Boolean(EN), '/conselho': () => Boolean(CN), '/aprender': () => Boolean(aprender),
     '/aliado': () => elSelAliado.options.length > 1, '/aliados': () => elSelAliado.options.length > 1,
   }));
   function comandoDaqui(nome) { return Boolean(DAQUI[nome]) && (!TEM[nome] || TEM[nome]()); }
-  const COM_TEXTO = Object.freeze(['/conselho', '/imagem', '/foto', '/estudo']); // o resto é um texto da pessoa
+  const COM_TEXTO = Object.freeze(['/conselho', '/imagem', '/foto', '/estudo', '/aprender']); // o resto é um texto da pessoa
   const DURANTE_A_RESPOSTA = Object.freeze(['/help', '/ajuda', '/session']); // os outros são de botões que ela desativa
   /**
    * Um comando não vai para a IA (nem um com o nome errado: "/modelo"). Um caminho ("/etc/hosts o que é isto?") e um texto

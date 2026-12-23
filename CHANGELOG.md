@@ -1,7 +1,22 @@
-## 0.107.0 — o app com o widget que responde, a escrita, a resposta mais rápida e todos os modelos para escolher
+## 0.107.0 — a IA que aprende com você, o app com o widget que responde, a escrita, a resposta mais rápida e todos os modelos para escolher
 
 Junta o que ficou pronto na v0.105.0 (publicada em 22/12) com o que estava sendo feito em paralelo. Do que existia nos
 dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no ar saiu.
+
+**A IA aprende sozinha com você** (guia: `docs/APRENDER.md`)
+
+- **Ela anota sem você pedir:** o que você ensina, do que você gosta, o que você corrigiu, o comando que falhou e o que
+  funcionou, e os passos de um trabalho que deu certo. Na próxima conversa, a anotação que tem a ver vai junto com o pedido.
+  Embaixo da resposta aparece "💡 Aprendi: …", com **Desfazer** e **Ver tudo**.
+- **O que não soube, ela estuda:** lê a Wikipédia, anota e responde a uma prova duas vezes, sem e com as anotações. Só
+  guarda se acertou mais com elas, e mostra as duas notas e a fonte. Pergunta antes; se você preferir, estuda sozinha
+  quando a conversa para (até 3 assuntos por dia).
+- **Ela se corrige:** a anotação que atrapalha perde ponto e para sozinha, com aviso.
+- **Tudo à vista:** a página **"O que eu aprendi"** (menu do chat), `gemini-code aprender` e `/aprender` mostram, corrigem,
+  desfazem, apagam, levam para outro aparelho e desligam. Na versão web e no app, fica cifrado no navegador.
+- **Os limites:** só anota com a prova do que você escreveu ou do comando que deu certo; página, arquivo e e-mail não
+  ensinam nada; senha e documento nunca entram; uma anotação não muda permissão nem regra de segurança. O modelo não é
+  treinado de novo, e isto não é uma AGI. Quanto ela melhora com você, ninguém mediu ainda: os testes usam uma IA de mentira.
 
 **O app do Android (APK) e o widget que pergunta e responde** (`app/android`, guia no `LEIA-ME.md` de lá)
 
@@ -87,7 +102,7 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
   |---|---|---|
   | Do toque em Enviar à primeira palavra, na 1ª mensagem | 1,0 s | 0,55 s |
   | Nas mensagens seguintes | 0,7 s | 0,53 s |
-  | O chat pronto para usar, na 1ª visita | 5,2 s | 1,4 s |
+  | O chat pronto para usar, na 1ª visita | 5,2 s | 1,5 s |
   | O chat pronto para usar, nas outras | 4,3 s | 0,05 s |
   | Pedidos à IA numa pergunta comum | 2 | 1 |
 
@@ -99,6 +114,10 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
 
 **Consertado na versão publicada**
 
+- **O modo VTuber num aparelho sem gráficos 3D (WebGL)** mostrava "Pronto" e o personagem não se mexia. Agora ele diz o que
+  falta antes de pedir a câmera, e troca para o processador quando a placa de vídeo falha.
+- **O print de um site com 3D saía em branco** no computador sem placa de vídeo.
+- **No modo solo,** as IAs que entraram nesta versão também ficam bloqueadas, como o Gemini.
 - Com outra IA escolhida na versão web, uma conversa com foto ia para ela **sem a foto**, e ela respondia como se não
   houvesse nenhuma.
 - A lista que abre com "/" mostrava "/conselhoIDEIA" e "/custo[zerar]", sem o espaço.
