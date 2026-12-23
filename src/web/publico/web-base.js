@@ -181,6 +181,28 @@
   }
   async function esquecerModelos() { escolha = null; await dados.apagar('modelos'); }
 
+  // v0.107.0: a chave que não tem a pesquisa no Google (a grátis dos modelos novos): antes, cada pergunta com "hoje",
+  // "preço" ou "notícia" gastava um pedido recusado (e mais um da cota) antes da resposta, com o mesmo aviso toda vez.
+  // Agora o chat lembra da recusa (cifrada, no cofre) e não tenta sozinho por um dia; trocar a chave esquece.
+  const ESPERA_DA_PESQUISA_MS = 24 * 60 * 60 * 1000;
+  let pesquisaRecusadaEm = null; // null: ainda não leu do cofre
+  async function pesquisaRecusadaRecente() {
+    if (pesquisaRecusadaEm === null) {
+      const r = await dados.ler('pesquisa').catch((e) => { if (e && e.trancado) throw e; return null; });
+      pesquisaRecusadaEm = r && Number.isFinite(r.recusadaEm) ? r.recusadaEm : 0;
+    }
+    const passou = Date.now() - pesquisaRecusadaEm;
+    return pesquisaRecusadaEm > 0 && passou >= 0 && passou < ESPERA_DA_PESQUISA_MS;
+  }
+  async function marcarPesquisaRecusada() {
+    pesquisaRecusadaEm = Date.now();
+    await dados.guardar('pesquisa', { recusadaEm: pesquisaRecusadaEm }).catch((e) => { if (e && e.trancado) throw e; });
+  }
+  async function esquecerPesquisaRecusada() {
+    pesquisaRecusadaEm = 0;
+    await dados.apagar('pesquisa').catch(() => {});
+  }
+
   /**
    * v0.88.0 (antes no web.js): confere uma chave com o Google (a lista de modelos) e guarda no cofre. Sem internet,
    * guarda sem conferir. @returns {Promise<{ conferida: boolean }>} recusada: o erro com `recusada` e a mensagem
@@ -196,6 +218,7 @@
       if (c && c.chaveRuim) throw Object.assign(new Error(`O Google recusou essa chave. ${c.mensagem}`), { recusada: true });
     }
     await cofre.guardarChave(t);
+    await esquecerPesquisaRecusada(); // a chave nova pode ter a pesquisa (v0.107.0)
     if (lista) await definirEscolha(lista);
     return { conferida: Boolean(lista) };
   }
@@ -803,6 +826,7 @@
   window.GeminiWebBase = Object.freeze({
     cofre, dados, op,
     AJUSTES_PADRAO, normalizarAjustes, carregarAjustes, mudarAjustes, ajustes: () => ({ ...ajustes }),
+    pesquisaRecusadaRecente, marcarPesquisaRecusada, esquecerPesquisaRecusada, ESPERA_DA_PESQUISA_MS,
     modelos, escolhaAtual: () => escolha, escolhaGuardada, definirEscolha, esquecerModelos, lerListaDeModelos, guardarChave,
     gerar, melhorarPedido, corrigirTexto, tokenAoVivo, perguntarUmaVez, esquecerPausados, criarImagem,
     TRANCAR_DEPOIS_MS, aoMudar, ocupar, trancar, destrancar, abriu, apagarTudo, usou,

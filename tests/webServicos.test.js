@@ -598,3 +598,29 @@ test('o modelo 3D direto no chat do site: a ferramenta do celular sem "saida", m
   assert.match((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [{ forma: 'nuvem' }] }, {})).texto, /^Erro ao criar modelo 3D: /);
   assert.equal((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [{ forma: 'nuvem' }] }, {})).arquivos, undefined);
 });
+
+test('o modelo 3D (a declaração grande) só vai junto quando a conversa fala dele; as outras vão sempre (v0.107.0)', () => {
+  const { S } = ambiente({ caminho: '/chat' });
+  const nomes = (o) => JSON.parse(JSON.stringify(S.ferramentasDoSite(o).map((d) => d.name)));
+  const tamanho = (o) => JSON.stringify(S.ferramentasDoSite(o)).length;
+  const SEMPRE = ['compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill'];
+  // sem a fala, a lista completa (como antes)
+  assert.deepEqual(nomes({}), [...SEMPRE, 'model3d']);
+  // uma pergunta qualquer: sem o 3D, e o pedido fica bem menor
+  assert.deepEqual(nomes({ texto: 'me explica recursão em python', historico: [] }), SEMPRE);
+  const cheio = tamanho({}), leve = tamanho({ texto: 'oi, tudo bem?', historico: [] });
+  assert.ok(cheio - leve > 3000, `o pedido comum fica ${cheio - leve} letras menor (${cheio} -> ${leve})`);
+  // o assunto do 3D
+  for (const t of ['cria um modelo 3D de uma caneca', 'faz um 3d', 'quero imprimir uma peça', 'me dá um STL de chaveiro', 'um objeto pro Godot'])
+    assert.deepEqual(nomes({ texto: t, historico: [] }), [...SEMPRE, 'model3d'], t);
+  // numa conversa que já usou ou pediu o 3D, ele continua (a fala de agora pode ser só "deixa mais alta")
+  const usou = [{ role: 'user', parts: [{ text: 'faz uma coisa' }] }, { role: 'model', parts: [{ functionCall: { name: 'model3d', args: {} } }] }, { role: 'user', parts: [{ functionResponse: { name: 'model3d', response: {} } }] }];
+  assert.deepEqual(nomes({ texto: 'deixa mais alta', historico: usou }), [...SEMPRE, 'model3d']);
+  const pediu = [{ role: 'user', parts: [{ text: 'quero um modelo 3D de uma casa' }] }, { role: 'model', parts: [{ text: 'De que tamanho?' }] }];
+  assert.deepEqual(nomes({ texto: 'grande, com telhado', historico: pediu }), [...SEMPRE, 'model3d']);
+  // o contexto que a página pôs junto não conta como assunto (o texto de uma página pode ter qualquer palavra)
+  const comContexto = [{ role: 'user', parts: [{ text: 'o que diz o 16?\n\n[Bíblia aberta na página: o modelo 3D da peça]' }] }];
+  assert.deepEqual(nomes({ texto: 'e o seguinte?', historico: comContexto }), SEMPRE);
+  // a saúde, no modo medicina, vai sempre
+  assert.deepEqual(nomes({ modo: 'medicina', texto: 'estou com dor de cabeça', historico: [] }), ['saude_registrar', 'saude_consultar', ...SEMPRE]);
+});

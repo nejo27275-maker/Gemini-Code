@@ -1,3 +1,21 @@
+## 0.107.0 — respostas mais rápidas e certas no site: pedido mais leve, a IA sabe o que tem e a pesquisa recusada não se repete
+
+- **O pedido de cada mensagem ficou mais leve:** a declaração do modelo 3D (a maior das ferramentas do site, ~4.400
+  letras, metade do que ia junto) só vai quando a conversa fala dele (3D, GLB, STL, OBJ, impressão, peça, modelo,
+  Blender, Godot...; numa fala da pessoa, nas últimas da conversa ou numa chamada a ele que já está lá). O contexto que
+  a página põe junto (a Bíblia aberta, o estudo) não conta como assunto. As outras ferramentas (compras, desafios,
+  tarefas, subagente, skills; a saúde no modo medicina) são pequenas e continuam indo sempre. São mais de 3.000 letras
+  a menos em quase todo pedido.
+- **A IA sabe o que tem em cada pedido:** antes o sistema do chat dizia "você tem uma ferramenta só" e "não tem
+  internet nem acesso ao aparelho" mesmo com as ferramentas do site, com a pesquisa no Google ligada e com o aparelho
+  ligado, e a IA podia recusar o que conseguia fazer. Agora: "a ferramenta criar_imagem" (sem o "só"); com a pesquisa,
+  o sistema diz que ela está ligada e pede para dizer de quando é a informação, sem escrever links de memória (e volta
+  ao de sempre quando a chave recusa a pesquisa); com o aparelho ligado, sai a frase de que não tem acesso a ele.
+- **A pesquisa recusada não se repete:** na chave grátis dos modelos novos a pesquisa no Google não vem, e cada
+  pergunta com "hoje", "preço" ou "notícia" gastava um pedido recusado (e mais um da cota) antes da resposta, com o
+  mesmo aviso toda vez. Agora a recusa fica lembrada por um dia, cifrada no cofre do navegador; "pesquise" (ou "no
+  google", "na internet") com todas as letras tenta mesmo assim, e guardar uma chave nova esquece a recusa.
+
 ## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho
 
 - **Direto no chat do site, sem o aparelho:** a IA usa as compras (a lista do mês, os preços), os desafios (criar,

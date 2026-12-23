@@ -1180,8 +1180,39 @@
   }
   function fusoDoNavegador() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; } catch { return 'America/Sao_Paulo'; } }
   /** As declarações das ferramentas que rodam aqui (as do celular), para o modo da conversa; [] sem o pacote. */
-  function ferramentasDoSite({ modo = '' } = {}) {
+  // v0.107.0: o modelo 3D (a maior declaração: ~4.400 letras, um terço do que vai junto) só vai quando a conversa fala
+  // dele (a fala de agora, uma das últimas falas da pessoa ou uma chamada a ele que já está na conversa). Cada declaração
+  // custa tokens em TODO pedido. As outras (compras, desafios, tarefas, subagente, skills; a saúde no modo medicina) são
+  // pequenas e vão sempre, para a IA nunca dizer que não sabe anotar uma compra ou marcar um desafio.
+  const PEDE_O_ASSUNTO = Object.freeze(Object.assign(Object.create(null), {
+    model3d: /3\s?d\b|\bglb\b|\bstl\b|\bobj\b|\bmtl\b|gltf|imprim|impress[ãa]o|modelo|modelar|model3d|blender|godot|unity|maquete|escultur|objeto|pe[çc]a|cubo|esfera|cilindro|caneca|vaso|chaveiro|miniatura|boneco/i,
+  }));
+  const FALAS_OLHADAS = 6;
+  /** Os nomes das ferramentas do site que a conversa pede (`texto`: a fala de agora; `historico`: a conversa). */
+  function assuntosDaConversa(texto, historico) {
+    const pede = new Set();
+    const falas = [String(texto || '')];
+    const recentes = Array.isArray(historico) ? historico.slice(-2 * FALAS_OLHADAS) : [];
+    for (const m of recentes) {
+      if (!objeto(m) || !Array.isArray(m.parts)) continue;
+      for (const p of m.parts) {
+        if (!objeto(p)) continue;
+        // só o que a pessoa escreveu: o contexto que a página pôs junto ("\n\n[Bíblia aberta na página: ...") fica de fora
+        if (m.role === 'user' && typeof p.text === 'string') falas.push(p.text.split('\n\n[')[0].slice(0, 4000));
+        const chamada = (p.functionCall && p.functionCall.name) || (p.functionResponse && p.functionResponse.name);
+        if (typeof chamada === 'string') pede.add(chamada);
+      }
+    }
+    for (const [nome, re] of Object.entries(PEDE_O_ASSUNTO)) if (falas.some((f) => re.test(f))) pede.add(nome);
+    return pede;
+  }
+  /**
+   * As declarações das ferramentas que rodam no site. Com `texto` (a fala de agora) e `historico`, as grandes
+   * (PEDE_O_ASSUNTO) só vão quando a conversa fala do assunto delas; sem `texto`, vão todas (a lista completa).
+   */
+  function ferramentasDoSite({ modo = '', texto, historico } = {}) {
     if (!prepararFerramentas()) return [];
+    const pede = texto === undefined ? null : assuntosDaConversa(texto, historico);
     try {
       const decl = [
         ...mod('tools/saudeTools.js').declarations, ...mod('tools/comprasTools.js').declarations,
@@ -1189,7 +1220,8 @@
         ...[declaracaoDasSkills()].filter(Boolean),
         ...[declaracaoDo3d()].filter(Boolean),
       ];
-      return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo))
+      return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo)
+        && (!pede || !PEDE_O_ASSUNTO[d.name] || pede.has(d.name)))
         .map((d) => JSON.parse(JSON.stringify({ name: d.name, description: d.description, parameters: d.parameters })));
     } catch { return []; }
   }
