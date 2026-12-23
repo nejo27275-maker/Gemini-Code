@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Arquivos</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/editor.css">
+<link rel="stylesheet" href="/arquivos.css">
+</head>
+<body>
+<div class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Arquivos</h1>
+  </header>
+
+  <main class="principal">
+    <p class="explica" data-so-celular>Esta página é da versão web: no celular, peça no chat (a engenharia reversa e a verificação de segurança já rodam lá, com o arquivo no aparelho).</p>
+    <p class="explica">O arquivo que você escolher é lido só aqui, na memória deste navegador: nada é executado, instalado nem enviado para servidor nenhum, nem para a IA.</p>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section class="cartao" aria-labelledby="t-segredos">
+      <h2 id="t-segredos">Procurar segredos</h2>
+      <p class="explica">Escolha a pasta de um projeto (ou alguns arquivos). Eu procuro chaves, tokens e senhas esquecidos no código e mostro só onde estão e de que tipo, nunca o valor.</p>
+      <div class="acoes">
+        <label class="botao primario escolher"><input id="seg-pasta" type="file" webkitdirectory multiple class="sr"> <span>Escolher uma pasta</span></label>
+        <label class="botao escolher"><input id="seg-arquivos" type="file" multiple class="sr"> <span>Escolher arquivos</span></label>
+      </div>
+      <p id="seg-resumo" class="explica" aria-live="polite"></p>
+      <ul id="seg-lista" class="achados"></ul>
+      <ul id="seg-avisos" class="avisos pequeno"></ul>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-reversa">
+      <h2 id="t-reversa">Olhar por dentro (engenharia reversa)</h2>
+      <p class="explica">Um APK, ZIP, JAR, EXE, DLL, ELF (.so), DEX ou qualquer arquivo: que arquivo é de verdade, o que ele pede e o que tem dentro. Só leitura. Não é um antivírus: os sinais dizem o que ele pode fazer, não que faz mal.</p>
+      <div class="acoes">
+        <label class="botao primario escolher"><input id="rev-arquivo" type="file" class="sr"> <span>Escolher o arquivo</span></label>
+      </div>
+      <p id="rev-nome" class="explica"></p>
+      <form id="rev-form" hidden>
+        <div class="linha">
+          <label class="campo"><span>O que ver</span>
+            <select id="rev-acao">
+              <option value="resumo">Resumo (comece por aqui)</option>
+              <option value="manifesto">Permissões e partes abertas (APK)</option>
+              <option value="codigo">O código: bibliotecas, classes, endereços (APK, DEX)</option>
+              <option value="arquivos">Lista de arquivos (ZIP, APK, JAR)</option>
+              <option value="textos">Textos de dentro</option>
+              <option value="simbolos">O que importa e exporta (EXE, DLL, ELF)</option>
+              <option value="secoes">Seções (EXE, DLL, ELF)</option>
+              <option value="embutidos">Arquivos escondidos no meio</option>
+              <option value="mapa">Mapa de entropia (onde está compactado ou cifrado)</option>
+              <option value="hex">Trecho em hexadecimal</option>
+              <option value="buscar">Buscar um texto</option>
+              <option value="comparar">Comparar com outro arquivo</option>
+            </select>
+          </label>
+          <label class="campo" id="rev-caixa-filtro"><span id="rev-rotulo-filtro">Filtro (opcional)</span><input id="rev-filtro" type="text" autocomplete="off" spellcheck="false" maxlength="200"></label>
+        </div>
+        <label class="campo" id="rev-caixa-dentro"><span>De dentro do ZIP/APK/JAR (opcional, ex.: lib/arm64-v8a/libapp.so)</span><input id="rev-dentro" type="text" autocomplete="off" spellcheck="false" maxlength="400"></label>
+        <div class="acoes" id="rev-caixa-outro" hidden>
+          <label class="botao escolher"><input id="rev-outro" type="file" class="sr"> <span>Escolher o outro arquivo</span></label>
+          <span id="rev-outro-nome" class="explica"></span>
+        </div>
+        <div class="acoes">
+          <button id="btn-rev" class="botao primario" type="submit">Ver</button>
+          <button id="btn-rev-copiar" class="botao" type="button" hidden>Copiar o resultado</button>
+        </div>
+      </form>
+      <pre id="rev-resultado" class="resultado" tabindex="0" hidden></pre>
+    </section>
+
+    <section class="cartao" aria-labelledby="t-3d">
+      <h2 id="t-3d">Modelo 3D</h2>
+      <p class="explica">Peça no chat (ex.: "cria um modelo 3D de uma caneca"): a IA monta o modelo aqui no navegador, mostra a prévia com 4 vistas e o botão para baixar o GLB, o OBJ ou o STL (para impressão 3D).</p>
+      <div class="acoes"><a class="botao" href="/chat">Ir para o chat</a></div>
+    </section>
+  </main>
+</div>
+<script src="/comum.js"></script>
+<script src="/arquivos.js"></script>
+</body>
+</html>

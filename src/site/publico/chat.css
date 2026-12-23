@@ -413,6 +413,9 @@ svg { display: block; }
   text-decoration: none;
 }
 .midia-baixar:hover { background: var(--acento-forte); }
+/* v0.106.0: os arquivos de um modelo 3D, ao lado da prévia */
+.midia-arquivos { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 8px; }
+.midia-baixar-arquivo { font-size: 12px; overflow-wrap: anywhere; }
 
 /* ---- Markdown das respostas (montado por comum.js) ---- */
 .md { overflow-wrap: anywhere; }

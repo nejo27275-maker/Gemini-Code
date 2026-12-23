@@ -23,6 +23,17 @@ const decisionLog = require('../src/decisionLog');
 const temp = (p = 'gemini-code-v038-') => fs.mkdtempSync(path.join(os.tmpdir(), p));
 
 // ---- truncamento head+tail ----
+// O log "→ usando ferramenta" do agente no stdout faz o parser do node --test falhar sob carga ("Unable to deserialize
+// cloned data", visto na main em 22/12 no Node 22; a mesma causa do tests/openaiProvider.test.js). O log não é o que se
+// testa aqui: fica mudo só durante a chamada (e o "↳ subagente" dos testes do delegate_task, pelo mesmo motivo).
+async function semLog(fn) {
+  const logOriginal = console.log;
+  console.log = () => {};
+  try { return await fn(); } finally { console.log = logOriginal; }
+}
+
+const testeMudo = (nome, fn) => test(nome, () => semLog(fn));
+
 test('run_shell: resultado longo mantém o INÍCIO e o FIM (o erro costuma estar no fim)', () => {
   const texto = 'INICIO' + 'x'.repeat(30000) + 'ERRO-FINAL';
   const r = cortarResultado('run_shell', texto);
@@ -226,7 +237,7 @@ test('skills: front matter com CRLF e BOM é lido; read_skill sem path/inexisten
 });
 
 // ---- v0.3.11: subagentes ----
-test('subagente: contexto isolado, ferramentas restritas, sem delegate_task e relatório rotulado', async () => {
+testeMudo('subagente: contexto isolado, ferramentas restritas, sem delegate_task e relatório rotulado', async () => {
   const sub = require('../src/subagent');
   let recebido;
   const runOnceFn = async (prompt, opts) => { recebido = { prompt, opts }; return { text: 'achei em src/a.js:10' }; };
@@ -240,7 +251,7 @@ test('subagente: contexto isolado, ferramentas restritas, sem delegate_task e re
   assert.equal(recebido.opts.maxSteps, 25);
 });
 
-test('subagente executor ganha escrita/shell, mas nunca passa das ferramentas do pai', async () => {
+testeMudo('subagente executor ganha escrita/shell, mas nunca passa das ferramentas do pai', async () => {
   const sub = require('../src/subagent');
   let tools;
   const runOnceFn = async (_p, o) => { tools = o.allowedTools; return { text: 'ok' }; };
@@ -252,7 +263,7 @@ test('subagente executor ganha escrita/shell, mas nunca passa das ferramentas do
   assert.match(r, /nenhuma ferramenta/);
 });
 
-test('subagente: valida argumentos, recusa recursão e trata falha e relatório gigante', async () => {
+testeMudo('subagente: valida argumentos, recusa recursão e trata falha e relatório gigante', async () => {
   const sub = require('../src/subagent');
   assert.match(await sub.execute('delegate_task', {}, {}), /precisa de "task"/);
   assert.match(await sub.execute('delegate_task', { task: 'x', type: 'deus' }, {}), /tipo de subagente desconhecido/);
@@ -287,12 +298,12 @@ test('agente: 2 subagentes somente leitura na mesma resposta rodam em paralelo; 
     { name: 'delegate_task', args: { task: 'b', type: 'revisor' }, id: '2' },
   ];
   const p = montar(leitura);
-  await runOnce('x', { deps: p.deps });
+  await semLog(() => runOnce('x', { deps: p.deps }));
   assert.equal(p.medir(), 2, 'deveriam ter rodado ao mesmo tempo');
 
   const comExecutor = [leitura[0], { name: 'delegate_task', args: { task: 'c', type: 'executor' }, id: '3' }];
   const q = montar(comExecutor);
-  const { history } = await runOnce('x', { deps: q.deps });
+  const { history } = await semLog(() => runOnce('x', { deps: q.deps }));
   assert.equal(q.medir(), 1, 'executor força execução em sequência');
   const respostas = history.find((m) => m.parts.some((x) => x.functionResponse)).parts.map((x) => x.functionResponse.id);
   assert.deepEqual(respostas, ['1', '3'], 'a ordem das respostas é preservada');
@@ -306,6 +317,6 @@ test('runOnce respeita maxSteps', async () => {
     chatWithTools: async () => ({ functionCalls: () => [chamada], text: () => '', rawParts: () => [{ functionCall: chamada }] }),
     execute: async () => 'x',
   };
-  const { text } = await runOnce('x', { deps, maxSteps: 3 });
+  const { text } = await semLog(() => runOnce('x', { deps, maxSteps: 3 }));
   assert.match(text, /número máximo de passos/);
 });

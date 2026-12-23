@@ -107,9 +107,12 @@ function abrir(caminho, { cwd = process.cwd() } = {}) {
   return new Arquivo(real, fd, st.size);
 }
 
-/** Abre, usa e fecha (mesmo com erro). */
+/**
+ * Abre, usa e fecha (mesmo com erro). v0.106.0: `caminho` pode ser um ArquivoNaMemoria já pronto (a versão web: o
+ * arquivo que a pessoa escolheu no navegador, lido só na memória da página), e aí nada do disco é tocado.
+ */
 async function comArquivo(caminho, opcoes, fn) {
-  const arq = abrir(caminho, opcoes);
+  const arq = caminho instanceof ArquivoNaMemoria ? caminho : abrir(caminho, opcoes);
   try { return await fn(arq); } finally { arq.fechar(); }
 }
 

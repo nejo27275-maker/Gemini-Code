@@ -23,7 +23,10 @@ const ler = (n) => fs.readFileSync(path.join(WEB, n), 'utf8');
 const CLIENTE = '123456789012-abcdefgh12345678.apps.googleusercontent.com';
 
 /** Um "navegador" com o cofre na memória, o pacote do celular e o web-servicos.js. */
-function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar } = {}) {
+// um PNG de 1x1 (o lugar da prévia do modelo 3D nos testes deste arquivo)
+const PNG_PEQUENO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
+
+function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }) } = {}) {
   const notificacoes = [];
   const historia = [];
   class Notificacao { constructor(t, o) { notificacoes.push({ titulo: t, corpo: o && o.body }); } }
@@ -57,7 +60,16 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   vm.runInContext(ler('modulos-web.js'), ctx);
   ctx.GeminiModulos = janela.GeminiModulos;
   vm.runInContext(arquivos['servicos-web.js'], ctx);
+  // v0.106.0: o pouco do Node e o modelo 3D, na ordem da página (o node-web.js logo depois do carregador). A prévia do 3D
+  // é trocada por uma pequena (o primeiro registro de um nome fica): a de verdade é conferida em tests/nodeWeb.test.js
+  if (previa3d) ctx.GeminiModulos.registrar({ 'model3dPrevia.js': (module) => { module.exports = { renderizarPrevia: previa3d }; } });
+  vm.runInContext(arquivos['node-web.js'], ctx);
+  janela.GeminiNode = ctx.GeminiNode;
   vm.runInContext(arquivos['ias-web.js'], ctx);
+  vm.runInContext(arquivos['ferramentas-web.js'], ctx);
+  vm.runInContext(arquivos['model3d-web.js'], ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'modos-nucleo.js'), 'utf8'), ctx);
+  janela.GeminiModos = ctx.GeminiModos;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'editor-nucleo.js'), 'utf8'), ctx);
   janela.GeminiEditor = ctx.GeminiEditor;
   vm.runInContext(ler('web-servicos.js'), ctx);
@@ -502,4 +514,87 @@ test('Aparelho: pareia com a ponte de verdade (src/ponte.js); o código fica no 
   assert.match(d.corpo.erro, /gemini-code ponte --origem https:\/\/gemini\.example/);
   assert.equal((await pedir('/api/aparelho/esquecer')).corpo.pareado, false);
   assert.equal(dados.has('aparelho'), false);
+});
+
+test('as ferramentas direto no site (sem o aparelho): compras, desafios, a lista de tarefas e o subagente; a saúde só no modo medicina; os dados só no cofre', async () => {
+  const perguntas = [];
+  const { S, dados } = ambiente({ caminho: '/chat', perguntar: async (texto, _sinal, o) => ({ texto: `relatório: ${texto.slice(0, 20)} (${o.sistema.slice(0, 14)})` }) });
+  const nomes = (modo) => [...S.ferramentasDoSite({ modo }).map((d) => d.name)].sort();
+  assert.deepEqual(nomes(''), ['compras', 'delegate_task', 'desafio', 'model3d', 'read_skill', 'todo_write']);
+  // a ordem em que vão para a IA (o teste do navegador confere a mesma lista, depois do criar_imagem)
+  assert.equal(JSON.stringify(S.ferramentasDoSite({}).map((d) => d.name)), JSON.stringify(['compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d']));
+  assert.deepEqual(nomes('medicina'), ['compras', 'delegate_task', 'desafio', 'model3d', 'read_skill', 'saude_consultar', 'saude_registrar', 'todo_write']);
+  // as skills que vieram com o site (a pasta skills/ do projeto)
+  const sk = S.ferramentasDoSite({}).find((d) => d.name === 'read_skill');
+  assert.match(sk.description, /"cyber-defense" \(Defesa cibernetica autorizada/);
+  assert.match(await S.rodarFerramentaDoSite('read_skill', { path: 'skills/cyber-defense/SKILL.md' }, {}), /^---\nname: cyber-defense/);
+  assert.match(await S.rodarFerramentaDoSite('read_skill', { path: '../../.gemini-code/config.json' }, {}), /^Erro: essa skill não veio com o site/);
+  const rodar = (nome, args, o = {}) => S.rodarFerramentaDoSite(nome, args, { perguntar: async (q) => { perguntas.push(q); return o.resposta || 's'; }, modo: o.modo || '' });
+  // compras: guardado cifrado no cofre (o cofre de teste guarda o objeto; no navegador o B.dados cifra)
+  assert.match(await rodar('compras', { acao: 'adicionar', item: 'arroz 5kg', quantidade: 1, frequencia: 'mensal' }), /arroz/i);
+  assert.ok(dados.get('ferramenta:compras.json').itens.some((i) => /arroz/.test(i.nome)), JSON.stringify(dados.get('ferramenta:compras.json')));
+  assert.match(await rodar('compras', { acao: 'lista' }), /arroz/i);
+  // a saúde: fora do modo medicina, nada; nele, o diário com a referência
+  assert.match(await rodar('saude_registrar', { tipo: 'pressao', valor: '13x8' }), /^Erro: saude_registrar só existe no modo medicina/);
+  assert.equal(dados.has('ferramenta:saude.json'), false);
+  assert.match(await rodar('saude_registrar', { tipo: 'pressao', valor: '13x8' }, { modo: 'medicina' }), /^Anotado: /);
+  assert.match(await rodar('saude_consultar', {}, { modo: 'medicina' }), /13/);
+  assert.equal(dados.get('ferramenta:saude.json').registros.length, 1);
+  // o desafio pergunta antes de criar; "não" não cria; com a hora, o lembrete de todo dia vai para a agenda do navegador
+  assert.match(await rodar('desafio', { acao: 'criar', nome: 'caminhada', dias: 10 }, { resposta: 'n' }), /não quis criar/);
+  assert.match(perguntas.at(-1), /^Criar o desafio "caminhada" \(10 dias\)\?$/);
+  assert.match(await rodar('desafio', { acao: 'criar', nome: 'caminhada', dias: 10, hora: '07:30' }), /^Desafio criado \[[0-9a-f]{6}\]: caminhada, 10 dias .*lembrete às 07:30/);
+  const rotina = dados.get('rotinas-web').find((r) => r.category === 'desafios');
+  assert.equal(rotina.status, 'ativa');
+  assert.equal(rotina.trigger.expression, '30 7 * * *');
+  assert.match(await rodar('desafio', { acao: 'feito' }), /^Marcado: caminhada, dia 1\/10/);
+  // a lista de tarefas e o subagente
+  assert.match(await rodar('todo_write', { todos: [{ content: 'Comprar pão', status: 'in_progress' }] }), /\[~\] Comprar pão/);
+  assert.match(await rodar('delegate_task', { task: 'resuma o plano' }), /^Relatório do subagente:\nrelatório: resuma o plano \(Você é um suba\)/);
+  assert.match(await rodar('run_shell', {}), /não roda direto no site/);
+});
+
+test('o lembrete de todo dia do desafio toca uma vez por dia, na hora, e para depois do fim', async () => {
+  const dados = new Map();
+  const { S, notificacoes } = ambiente({ caminho: '/chat', dados });
+  const agora = new Date();
+  const passou = new Date(agora.getTime() - 5 * 60 * 1000);
+  const hoje = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+  dados.set('rotinas-web', [{ id: '11111111-2222-4333-8444-555555555555', name: 'Desafio: caminhada', trigger: { type: 'cron', expression: `${passou.getMinutes()} ${passou.getHours()} * * *` }, action: { type: 'lembrete', titulo: 'Desafio', texto: 'caminhada — já fez hoje?', ate: '2999-01-01' }, category: 'desafios', status: 'ativa', criadaEm: agora.toISOString() }]);
+  if (passou.getDate() !== agora.getDate()) return; // perto da meia-noite: o horário de 5 minutos atrás é de ontem
+  await S.conferirAgenda();
+  await S.conferirAgenda();
+  assert.equal(notificacoes.length, 1, 'uma vez por dia');
+  assert.equal(dados.get('rotinas-web')[0].ultimoDia, hoje);
+  dados.set('rotinas-web', [{ ...dados.get('rotinas-web')[0], ultimoDia: '', action: { type: 'lembrete', titulo: 'Desafio', texto: 'x', ate: '2000-01-01' } }]);
+  await S.conferirAgenda();
+  assert.equal(notificacoes.length, 1, 'depois do fim, não toca');
+  assert.equal(dados.get('rotinas-web')[0].status, 'concluida');
+});
+
+test('o modelo 3D direto no chat do site: a ferramenta do celular sem "saida", montada no navegador, o mesmo arquivo; erros claros', async () => {
+  const { S } = ambiente({ caminho: '/chat' });
+  const d = S.ferramentasDoSite({}).find((x) => x.name === 'model3d');
+  assert.ok(d, 'o model3d aparece no chat');
+  for (const k of ['saida', 'previa', 'conferir']) assert.equal(Object.prototype.hasOwnProperty.call(d.parameters.properties, k), false, `sem ${k} na web`);
+  assert.ok(d.parameters.properties.objetos && d.parameters.properties.formato);
+  assert.match(d.description, /Na versão web: o modelo é montado no navegador/);
+  const objetos = [{ forma: 'cylinder', escala: [0.6, 0.8, 0.6], cor: '#3366cc', material: 'ceramica' }, { forma: 'torus', posicao: [0.35, 0.4, 0], raio: 0.05, rotacao: [90, 0, 0] }];
+  for (const formato of ['glb', 'obj', 'stl']) {
+    const r = await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'uma caneca', formato, objetos }, {});
+    assert.match(r.texto, new RegExp(`^Modelo 3D criado no navegador: .* \\| ${formato.toUpperCase()} \\| 2 objetos`), r.texto);
+    assert.match(r.texto, /A pessoa já vê a prévia/);
+    const esperado = require('../src/model3d').montar({ prompt: 'uma caneca', objects: objetos, format: formato, output: `/modelo-3d.${formato}` }).arquivos;
+    const modelos = r.arquivos.filter((a) => !a.previa);
+    assert.equal(JSON.stringify(modelos.map((a) => a.nome)), JSON.stringify(esperado.map((a) => a.caminho.slice(1))));
+    for (let i = 0; i < esperado.length; i++) assert.equal(Buffer.compare(Buffer.from(modelos[i].bytes), esperado[i].bytes), 0, `${formato}: ${modelos[i].nome}`);
+    assert.equal(modelos[0].tipo, { glb: 'model/gltf-binary', obj: 'model/obj', stl: 'model/stl' }[formato]);
+    const previa = r.arquivos.find((a) => a.previa);
+    assert.equal(previa.tipo, 'image/png');
+    assert.equal(Buffer.compare(Buffer.from(previa.bytes), PNG_PEQUENO), 0);
+  }
+  assert.match((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', formato: 'fbx', objetos }, {})).texto, /^Erro: formato inválido/);
+  assert.match((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [] }, {})).texto, /^Erro: informe a lista objetos/);
+  assert.match((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [{ forma: 'nuvem' }] }, {})).texto, /^Erro ao criar modelo 3D: /);
+  assert.equal((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [{ forma: 'nuvem' }] }, {})).arquivos, undefined);
 });

@@ -167,6 +167,9 @@ async function recarregar(nav) {
   await js(nav, 'window.__paginaAntiga = true; location.reload()');
   await esperar(nav, '!window.__paginaAntiga && document.readyState === "complete"');
 }
+// v0.106.0: o que o chat oferece à IA sem o aparelho (fora do modo medicina): o criar_imagem e as ferramentas que rodam
+// no site, nesta ordem
+const FERRAMENTAS_DO_CHAT = ['criar_imagem', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d'];
 // o chat: mandar, esperar a resposta terminar e ler as falas
 const PRONTO = '!document.getElementById("app").dataset.ocupado && !document.querySelector(".msg-agente[aria-busy=true]")';
 async function enviar(nav, t) {
@@ -958,7 +961,7 @@ test('Gemini Code Web no navegador: criar imagem no chat — o Nano Banana 3 per
   assert.equal((await deImagem(antes)).length, 0, 'nenhuma imagem pedida antes de a pessoa permitir');
   let ps = await streams(nav, antes);
   assert.equal(ps.length, 1);
-  assert.deepEqual(ps[0].corpo.tools.flatMap((x) => x.functionDeclarations.map((f) => f.name)), ['criar_imagem'], 'a única ferramenta do chat');
+  assert.deepEqual(ps[0].corpo.tools.flatMap((x) => x.functionDeclarations.map((f) => f.name)), FERRAMENTAS_DO_CHAT, 'as ferramentas do chat: criar_imagem e as que rodam no site (v0.106.0)');
   assert.match(ps[0].corpo.systemInstruction.parts[0].text, /criar_imagem/);
   assert.equal((await respostas(nav)).at(-1), 'Vou criar a imagem.', 'o que a IA escreveu antes fica acima do cartão');
   await tocar('Permitir');
@@ -1457,7 +1460,7 @@ test('Gemini Code Web no navegador (v0.101.0): a Bíblia — o arquivo escolhido
   const antesDoChat = (await pedidos(nav)).length;
   await enviar(nav, 'e o versículo seguinte?');
   const doChat = (await streams(nav, antesDoChat)).at(-1).corpo;
-  assert.deepEqual(doChat.tools[0].functionDeclarations.map((d) => d.name), ['criar_imagem']);
+  assert.deepEqual(doChat.tools[0].functionDeclarations.map((d) => d.name), FERRAMENTAS_DO_CHAT);
   const partes = doChat.contents.flatMap((c) => c.parts);
   assert.ok(!partes.some((p) => p.functionCall || p.functionResponse), 'nenhuma chamada de ferramenta que este pedido não declara');
   assert.ok(partes.some((p) => p.text === '[usei a ferramenta biblia]'));
@@ -2572,6 +2575,143 @@ test('Gemini Code Web no navegador (v0.105.0): a página Aparelho pareia com a p
   const r2 = (await streams(nav, antes2))[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse.response;
   assert.equal(r2.recusado, true);
   assert.ok((await alertas(nav)).some((a) => /Você recusou no aparelho: run_shell não rodou/.test(a)));
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador (v0.106.0): a IA usa as compras direto no site, sem o aparelho; os dados ficam só cifrados neste navegador', { skip: pular, timeout: 120000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  const antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: [{ partes: [{ functionCall: { name: 'compras', args: { acao: 'adicionar', item: 'feijão 1kg', quantidade: 2, frequencia: 'mensal' }, id: 'c1' } }] }] }, { sse: ['Pus o feijão na lista.'] });
+  await enviar(nav, 'põe feijão na minha lista de compras');
+  assert.match((await respostas(nav)).at(-1), /feijão/);
+  const ps = await streams(nav, antes);
+  const nomes = ps[0].corpo.tools[0].functionDeclarations.map((d) => d.name);
+  assert.ok(nomes.includes('compras') && nomes.includes('desafio') && !nomes.includes('saude_registrar'), 'fora do modo medicina, sem a saúde');
+  const resposta = ps[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse.response.resultado;
+  assert.match(resposta, /feij/i);
+  const banco = await lerLoja(nav, 'dados', 'ferramenta:compras.json');
+  assert.ok(banco && banco.cifrado !== undefined && !banco.claro.includes('feij'), 'guardado só cifrado');
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+/**
+ * v0.106.0: o GLB do navegador é o mesmo do celular: o mesmo documento glTF e os mesmos dados, vista por vista. Os
+ * índices e a estrutura têm de ser iguais; um float pode diferir só no último dígito, porque o Chrome e o Node trazem
+ * versões diferentes do V8, e o Math.sin/cos/pow de uma pode arredondar o último bit de outro jeito (no mesmo motor,
+ * tests/nodeWeb.test.js confere byte a byte).
+ */
+function mesmoGlb(a, b) {
+  const ler = (g) => {
+    assert.equal(g.toString('latin1', 0, 4), 'glTF');
+    assert.equal(g.readUInt32LE(4), 2);
+    assert.equal(g.readUInt32LE(8), g.length, 'o tamanho do cabeçalho');
+    const nJson = g.readUInt32LE(12);
+    const doc = JSON.parse(g.toString('utf8', 20, 20 + nJson));
+    const nBin = g.readUInt32LE(20 + nJson);
+    return { doc, bin: g.subarray(28 + nJson, 28 + nJson + nBin) };
+  };
+  const x = ler(a), y = ler(b);
+  assert.equal(a.length, b.length, 'o mesmo tamanho');
+  const perto = (p, q) => p === q || Math.abs(p - q) <= 1e-6 * Math.max(1, Math.abs(q));
+  const comparar = (p, q, onde) => {
+    if (typeof q === 'number') { assert.ok(typeof p === 'number' && perto(p, q), `${onde}: ${p} e ${q}`); return; }
+    if (q && typeof q === 'object') {
+      assert.deepEqual(Object.keys(p).sort(), Object.keys(q).sort(), onde);
+      for (const k of Object.keys(q)) comparar(p[k], q[k], `${onde}.${k}`);
+      return;
+    }
+    assert.equal(p, q, onde);
+  };
+  comparar(x.doc, y.doc, 'glTF');
+  for (const ac of y.doc.accessors) {
+    const v = y.doc.bufferViews[ac.bufferView];
+    const n = { VEC3: 3, SCALAR: 1 }[ac.type] * ac.count;
+    for (let i = 0; i < n; i++) {
+      const o = v.byteOffset + i * (ac.componentType === 5123 ? 2 : 4);
+      if (ac.componentType === 5126) assert.ok(perto(x.bin.readFloatLE(o), y.bin.readFloatLE(o)), `float ${i} da vista ${ac.bufferView}`);
+      else if (ac.componentType === 5123) assert.equal(x.bin.readUInt16LE(o), y.bin.readUInt16LE(o), `índice ${i}`);
+      else assert.equal(x.bin.readUInt32LE(o), y.bin.readUInt32LE(o), `índice ${i}`);
+    }
+  }
+}
+
+test('Gemini Code Web no navegador (v0.106.0): o modelo 3D direto no chat — montado no navegador, a prévia na conversa e o GLB baixado de verdade (o mesmo do celular), guardado só cifrado', { skip: pular, timeout: 180000 }, async (t) => {
+  const baixados = fs.mkdtempSync(path.join(HOME, 'baixados3d-'));
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web#chave`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  await guardarChave(nav, base);
+  await nav.enviar('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: baixados }, { sessao: null });
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.readyState === "complete" && !document.querySelector(".msg-chave")');
+  const objetos = [{ forma: 'cylinder', escala: [0.6, 0.8, 0.6], cor: '#3366cc', material: 'ceramica' }, { forma: 'torus', posicao: [0.35, 0.4, 0], raio: 0.05, rotacao: [90, 0, 0] }];
+  const antes = (await pedidos(nav)).length;
+  await fila(nav, { sse: [{ partes: [{ functionCall: { name: 'model3d', args: { acao: 'gerar', prompt: 'uma caneca', formato: 'glb', objetos }, id: 'm1' } }] }] }, { sse: ['Pronto: a caneca está aí.'] });
+  await enviar(nav, 'cria um modelo 3D de uma caneca');
+  assert.match((await respostas(nav)).at(-1), /caneca/);
+  const ps = await streams(nav, antes);
+  assert.ok(ps[0].corpo.tools[0].functionDeclarations.some((d) => d.name === 'model3d' && !d.parameters.properties.saida), 'o model3d vai para a IA, sem "saida"');
+  const resultado = ps[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse.response.resultado;
+  assert.match(resultado, /^Modelo 3D criado no navegador: modelo-3d\.glb \| GLB \| 2 objetos/);
+  assert.match(resultado, /arquivo para baixar: modelo-3d-\d{8}-\d{6}\.glb/);
+  // o cartão: a prévia (uma imagem) e o botão do arquivo
+  await esperar(nav, 'document.querySelector(".msg-agente .midia img") && document.querySelector(".midia-baixar-arquivo")', 30000);
+  const rotulo = await js(nav, 'document.querySelector(".midia-baixar-arquivo").textContent');
+  const nome = /^Baixar (modelo-3d-\d{8}-\d{6}\.glb)/.exec(rotulo)[1];
+  await js(nav, 'document.querySelector(".midia-baixar-arquivo").click()');
+  const alvo = path.join(baixados, nome);
+  const fim = Date.now() + 20000;
+  while (Date.now() < fim && !(fs.existsSync(alvo) && !fs.readdirSync(baixados).some((n) => n.endsWith('.crdownload')))) await new Promise((r) => setTimeout(r, 100));
+  const glb = fs.readFileSync(alvo);
+  const esperado = require('../src/model3d').montar({ prompt: 'uma caneca', objects: objetos, format: 'glb', output: '/modelo-3d.glb' }).arquivos[0].bytes;
+  mesmoGlb(glb, esperado);
+  // guardado só cifrado; depois de recarregar o cartão volta com o botão
+  const indice = await lerLoja(nav, 'dados', 'imagens');
+  assert.ok(indice && !indice.claro.includes('modelo-3d'), 'o índice só cifrado');
+  await ir(nav, `${base}/chat`);
+  await esperar(nav, 'document.querySelector(".midia-baixar-arquivo")', 20000);
+  assert.deepEqual(await js(nav, 'window.__erros'), []);
+});
+
+test('Gemini Code Web no navegador (v0.106.0): a página Arquivos — procurar segredos mostra só onde e o tipo (nunca o valor), e a engenharia reversa lê um APK só aqui, com o mesmo resumo do celular', { skip: pular, timeout: 180000 }, async (t) => {
+  const B = require('./fixtures/binarios');
+  const dir = fs.mkdtempSync(path.join(HOME, 'arquivos-'));
+  const token = `gh${'p_'}${'Ab1'.repeat(12)}`; // montado aqui: nada de token no repositório
+  fs.writeFileSync(path.join(dir, 'config.js'), `const a = 1;\nconst t = '${token}';\n`);
+  fs.writeFileSync(path.join(dir, 'leia.txt'), 'nada aqui\n');
+  const manifesto = B.axml({ nome: 'manifest', atributos: { package: 'com.exemplo.web' }, filhos: [{ nome: 'uses-permission', atributos: { name: 'android.permission.READ_SMS' } }, { nome: 'application', atributos: { debuggable: true } }] });
+  const apk = B.zip([{ nome: 'AndroidManifest.xml', dados: manifesto }, { nome: 'classes.dex', dados: B.dex({ classes: ['Lcom/exemplo/web/Main;'], textos: ['https://api.exemplo.com'] }) }], { bloco: B.blocoDeAssinatura([[0x7109871a, B.signatario([B.CERT_DEBUG])]]) });
+  const apkArq = path.join(dir, 'app.apk');
+  fs.writeFileSync(apkArq, apk);
+  const base = await servir(t);
+  const nav = await abrir(`${base}/arquivos`);
+  t.after(() => nav.fechar());
+  await esperar(nav, 'document.readyState === "complete"');
+  assert.equal(await js(nav, 'document.title'), 'Gemini Code — Arquivos');
+  // os segredos: só onde e o tipo
+  await escolherArquivos(nav, '#seg-arquivos', path.join(dir, 'config.js'), path.join(dir, 'leia.txt'));
+  await esperar(nav, '/arquivo\\(s\\) lido\\(s\\)/.test(document.getElementById("seg-resumo").textContent)', 20000);
+  assert.match(await js(nav, 'document.getElementById("seg-resumo").textContent'), /^2 arquivo\(s\) lido\(s\) aqui no navegador\. 1 ocorrência/);
+  assert.deepEqual(await js(nav, '[...document.querySelectorAll("#seg-lista li")].map((l) => l.textContent)'), ['config.js:2 token GitHub']);
+  assert.ok(!(await js(nav, 'document.body.innerText')).includes(token.slice(4)), 'o valor nunca aparece');
+  // a reversa: o resumo logo de cara, igual ao do celular
+  await escolherArquivos(nav, '#rev-arquivo', apkArq);
+  await esperar(nav, '!document.getElementById("rev-resultado").hidden', 30000);
+  const daqui = await require('../src/reversa').resumo(apkArq);
+  assert.equal(await js(nav, 'document.getElementById("rev-resultado").textContent'), daqui);
+  assert.match(daqui, /DEPURAÇÃO/);
+  // o manifesto pela lista
+  await js(nav, "document.getElementById('rev-acao').value = 'manifesto'; document.getElementById('rev-acao').dispatchEvent(new Event('change'))");
+  await js(nav, "document.getElementById('rev-form').requestSubmit()");
+  await esperar(nav, '/READ_SMS/.test(document.getElementById("rev-resultado").textContent)', 20000);
+  assert.equal(await js(nav, 'document.getElementById("rev-resultado").textContent'), await require('../src/reversa').manifesto(apkArq));
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
