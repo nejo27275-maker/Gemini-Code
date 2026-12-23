@@ -1,0 +1,5 @@
+# v0.107.0: no Windows, o Git troca o fim de linha (LF por CRLF) ao baixar o projeto; os scripts .sh do celular e os
+# arquivos conferidos byte a byte (vercel.json, as páginas do site) precisam ficar como estão no repositório
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
