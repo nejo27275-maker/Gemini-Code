@@ -254,9 +254,12 @@
           <option value="cyber" title="Segurança digital defensiva">Cyber</option>
         </select>
       </label>
-      <label id="ia-caixa" class="aliado-caixa" hidden>
-        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
-      </label>
+      <div id="ia-caixa" class="aliado-caixa ia-caixa" hidden>
+        <button id="btn-ia-picker" class="sel-aliado btn-ia-picker" type="button" aria-haspopup="dialog" aria-label="Quem responde">
+          <span id="ia-picker-nome">Gemini</span>
+        </button>
+        <select id="sel-ia" class="sel-aliado sel-ia-controle" aria-label="Qual IA responde" aria-hidden="true" tabindex="-1"></select>
+      </div>
       <!-- v0.107.0: tamanho da resposta, aplicado pelo servidor ao prompt da próxima mensagem -->
       <label id="resposta-caixa" class="aliado-caixa">
         <select id="sel-resposta" class="sel-aliado" aria-label="Tamanho da resposta" title="Escolha se a resposta deve ser resumida, equilibrada ou completa">
