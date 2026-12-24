@@ -1679,6 +1679,7 @@
     if (!botao || !nome || !elSelIa) return;
 
     const dlg = criar('dialog', 'ia-picker');
+    dlg.id = 'ia-picker';
     dlg.setAttribute('aria-labelledby', 'ia-picker-titulo');
     const topo = criar('div', 'ia-picker-topo');
     const titulo = criar('h2', 'ia-picker-titulo', 'Quem responde');
@@ -1738,7 +1739,7 @@
       botao.disabled = elSelIa.disabled;
       botao.title = elSelIa.title || 'Escolher qual IA responde';
       botao.setAttribute('aria-label', `Quem responde: ${rotulo || 'nenhuma IA selecionada'}`);
-      botao.setAttribute('aria-controls', 'ia-picker-titulo');
+      botao.setAttribute('aria-controls', 'ia-picker');
       if (dlg.open) renderizar();
     }
 
