@@ -709,7 +709,7 @@
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
-        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}) };
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : rapido ? { rapido: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}) };
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
@@ -955,6 +955,21 @@
     mostrarQuem();
     if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
   }
+  // v0.110.0: a resposta rápida (o botão do PR #31): a IA pensa menos antes de escrever; fica lembrada neste aparelho. O
+  // Ultra vale mais
+  let rapido = false;
+  const elRapido = $('btn-rapido');
+  function marcarRapido(ligado, { lembrar = true } = {}) {
+    rapido = Boolean(ligado);
+    elRapido.setAttribute('aria-pressed', String(rapido));
+    $('rapido-nome').textContent = `Resposta rápida: ${rapido ? 'sim' : 'não'}`;
+    if (lembrar) { try { localStorage.setItem('gc-rapido', rapido ? '1' : '0'); } catch { /* sem armazenamento */ } }
+  }
+  function trocarRapido(ligado) {
+    marcarRapido(ligado);
+    anunciar(rapido ? `Resposta rápida ligada: a IA pensa menos e começa a escrever mais depressa.${ultra ? ' Com o Ultra ligado, ela só vale quando você desligar o Ultra.' : ''}` : 'Resposta rápida desligada: a IA pensa na medida de cada pedido.');
+  }
+  elRapido.addEventListener('click', () => trocarRapido(!rapido));
   // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
   let melhorar = true;
   function marcarMelhorar(ligado, { lembrar = true } = {}) {
@@ -1867,6 +1882,7 @@
     try { lembrado = sessionStorage.getItem('gc-ate-terminar'); } catch { /* sem armazenamento */ }
     marcarAte(lembrado === null ? d.ateTerminarPadrao === true : lembrado === '1', { lembrar: false });
     try { marcarUltra(sessionStorage.getItem('gc-ultra') === '1', { lembrar: false }); } catch { /* sem armazenamento */ }
+    try { marcarRapido(localStorage.getItem('gc-rapido') === '1', { lembrar: false }); } catch { /* sem armazenamento */ }
     let melhorarLembrado = null;
     try { melhorarLembrado = localStorage.getItem('gc-melhorar'); } catch { /* sem armazenamento */ }
     marcarMelhorar(melhorarLembrado === null ? d.melhorarPadrao !== false : melhorarLembrado === '1', { lembrar: false });
@@ -2193,6 +2209,7 @@
     '/local': () => quem.abrir('normal', elQuem), '/cloud': () => quem.abrir('normal', elQuem), '/auto': () => quem.abrir('normal', elQuem),
     '/codeia': () => quem.abrir('normal', elQuem, 'code-ia'),
     '/ultra': (r) => trocarUltra(ligadoDepois(r, ultra)),
+    '/rapido': (r) => trocarRapido(ligadoDepois(r, rapido)),
     '/ate-terminar': (r) => { if (ligadoDepois(r, ateTerminar) !== ateTerminar) elAte.click(); },
     '/melhorar': (r) => { if (ligadoDepois(r, melhorar) !== melhorar) elMelhorar.click(); },
     '/nova': () => comecarNova(), '/clear': () => comecarNova(),

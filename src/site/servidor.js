@@ -2727,7 +2727,8 @@ function criarServidorSite({
     // própria IA que responde entende o pedido (resposta-nucleo.js)
     const R = RESPOSTA;
     const melhorarAgora = corpo.melhorar === true && R.valeMelhorarAntes(escrito);
-    const nivel = R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || bibliaCtx || automacaoCtx || treinoCtx || musicaCtx || estudoCtx) }).nivel;
+    // v0.110.0: a resposta rápida: qualquer pedido pensa como um simples (o Ultra vale mais)
+    const nivel = corpo.rapido === true && corpo.ultra !== true ? 'simples' : R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || bibliaCtx || automacaoCtx || treinoCtx || musicaCtx || estudoCtx) }).nivel;
     // no máximo ~15 MB de fotos por mensagem para o modelo (o pedido tem limite); as outras ele recebe só pelo caminho
     const { lerImagem, MAX_BYTES } = require('../imagens');
     const imagens = [];

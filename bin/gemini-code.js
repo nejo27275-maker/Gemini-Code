@@ -329,7 +329,7 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code video recuperar v1_...           Baixa de novo um vídeo com IA já feito (e cobrado) que não chegou ao arquivo
   gemini-code camera foto|analisar|vigiar      Câmera do celular/webcam; vigiar avisa quando algo muda
   gemini-code tv diagnostico | otimizar        Melhorador de TV: animações, cache e apps em segundo plano (pergunta)
-  gemini-code criar site|app NOME | servir PASTA   Site ou app (PWA, instala no celular) prontos para personalizar
+  gemini-code criar site|app|apk NOME | servir PASTA   Site, app (PWA) ou projeto Android (APK) prontos para personalizar
 
   gemini-code sandbox                          Mostra se a sandbox do run_shell funciona aqui e o que ela libera
   gemini-code sandbox testar "comando"         Roda um comando na sandbox (para ver o que funciona lá dentro)
@@ -479,6 +479,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
   let modoPlano = false;
   let ateTerminar = loadConfig().modoAteTerminar === true; // v0.52.0
   let ultra = false; // v0.73.0: o modo Ultra (src/ultra.js)
+  let rapido = false; // v0.110.0: /rapido
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): começa como a config diz (ligado por padrão)
   let melhorarPedidos = require('../src/melhorarPedido').ligado(loadConfig());
   // v0.87.0: o modo de estudo (src/estudo/terminal.js): { nivel, materia } ligado, null desligado; vale só neste chat
@@ -705,6 +706,14 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       console.log(chalk.dim(ultra
         ? 'Modo Ultra LIGADO: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota).\n'
         : 'Modo Ultra desligado.\n'));
+      return ask();
+    }
+    if (cmd === '/rapido' || cmd.startsWith('/rapido ')) {
+      // v0.110.0: a resposta rápida (o botão do PR #31): cada pedido pensa como um simples; o Ultra vale mais
+      const arg = cmd.slice('/rapido'.length).trim().toLowerCase();
+      if (arg && arg !== 'on' && arg !== 'off') { console.log(chalk.dim('Uso: /rapido [on|off]\n')); return ask(); }
+      rapido = arg ? arg === 'on' : !rapido;
+      console.log(chalk.dim(rapido ? 'Resposta rápida LIGADA: a IA pensa menos antes de escrever (o Ultra, quando ligado, vale mais).\n' : 'Resposta rápida desligada: a IA pensa na medida de cada pedido.\n'));
       return ask();
     }
     if (cmd === '/workflows' || cmd.startsWith('/workflows ')) {
@@ -1148,7 +1157,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         ...(turno ? turno.opcoes : restricao),
         ...(ateTerminar && !modoPlano ? { ateTerminar: true } : {}),
         ...(ultra ? { modoPensamento: 'alto' } : {}),
-        ...(nivelDoTurno ? { nivel: nivelDoTurno } : {}),
+        ...(rapido && !ultra ? { nivel: 'simples' } : nivelDoTurno ? { nivel: nivelDoTurno } : {}),
         ...(notas ? { aprendido: { fixo: notas.fixo, junto: notas.junto } } : {}),
         onText: (pedaco) => {
           if (parar.signal.aborted) return; // o que ainda chegar depois do Ctrl+C não aparece
@@ -2436,10 +2445,11 @@ async function main() {
       }
       const criador = require('../src/criador');
       try {
-        if ((sub === 'site' || sub === 'app') && flags._[0]) {
+        if (['site', 'app', 'apk'].includes(sub) && flags._[0]) {
           const r = criador.criar({ tipo: sub, nome: flags._[0], titulo: flags.titulo, descricao: flags.descricao });
-          console.log(chalk.green(`${sub === 'app' ? 'App (PWA)' : 'Site'} criado em ${r.pasta}: ${r.arquivos.join(', ')}`));
-          console.log(chalk.dim(`Veja: gemini-code criar servir ${flags._[0]}   ·   Personalize: gemini-code chat → "no ./${flags._[0]}, ..."`));
+          console.log(chalk.green(`${sub === 'app' ? 'App (PWA)' : sub === 'apk' ? 'Projeto Android' : 'Site'} criado em ${r.pasta}: ${r.arquivos.join(', ')}`));
+          if (sub === 'apk') console.log(chalk.dim(`Para virar APK: cd ${flags._[0]} && gradle --no-daemon :app:assembleDebug (JDK 17, Android SDK 35 e Gradle 8.9 ou mais novo). O APK sai em app/build/outputs/apk/debug/app-debug.apk`));
+          else console.log(chalk.dim(`Veja: gemini-code criar servir ${flags._[0]}   ·   Personalize: gemini-code chat → "no ./${flags._[0]}, ..."`));
         } else if (sub === 'servir' && flags._[0]) {
           const porta = Number(flags.porta || 8080);
           if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new Error('porta inválida.');
@@ -2456,6 +2466,7 @@ async function main() {
           console.log([
             'Uso: gemini-code criar site NOME [--titulo "Minha Padaria"] [--descricao "..."]   site responsivo, sem IA',
             '     gemini-code criar app NOME [--titulo "Meus Gastos"]                         app PWA (instala no celular, funciona offline)',
+            '     gemini-code criar apk NOME [--titulo "Meu App"]                            projeto Android de verdade (o APK sai com o Gradle ou no GitHub)',
             '     gemini-code criar servir PASTA [--porta 8080] [--abrir]                      vê o site/app em http://127.0.0.1',
           ].join('\n'));
         }

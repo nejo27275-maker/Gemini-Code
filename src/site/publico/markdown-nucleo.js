@@ -44,6 +44,28 @@
   const AVISOS = tabela({ note: ['nota', 'Nota'], tip: ['dica', 'Dica'], important: ['importante', 'Importante'], warning: ['atencao', 'Atenção'], caution: ['cuidado', 'Cuidado'] });
 
   // ---------------------------------------------------------------------------
+  // v0.110.0 (do PR #31): o texto que chegou com os acentos quebrados ("OlÃ¡", "VocÃª", "â€œoiâ€"): UTF-8 lido como
+  // Windows-1252. Cada sequência é conferida sozinha: só as que um acento, uma aspa ou um emoji de verdade produziria mudam.
+  // O que está entre crases (código) fica como veio: quem pergunta sobre esse erro precisa ver o texto quebrado.
+  // ---------------------------------------------------------------------------
+  const CP1252 = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ'; // 0x80 a 0x9f
+  const byteDe = (c) => { const k = CP1252.indexOf(c); return k >= 0 ? 0x80 + k : c.charCodeAt(0); };
+  const CONT = `[\u0080-\u00bf${CP1252}]`;
+  const QUEBRADO = new RegExp(`\u00f0${CONT}{3}|\u00e2${CONT}{2}|[\u00c2\u00c3]${CONT}`, 'g');
+  // "Ã" e "Â" seguidos de uma aspa ou de um espaço duro também existem em texto certo (“AMANHÔ): só valem com outra prova
+  const PROVA = /[\u00c2\u00c3][\u0080-\u009f\u00a1-\u00bf€‚ƒ„†‡ˆ‰Š‹ŒŽ•˜™š›œžŸ]|\u00e2€|\u00f0Ÿ/;
+  function corrigirMojibake(valor) {
+    const s = String(valor == null ? '' : valor);
+    if (!PROVA.test(s)) return s;
+    return s.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((t, i) => (i % 2 ? t : t.replace(QUEBRADO, (m) => {
+      const b = Array.from(m, byteDe);
+      const c = b.slice(1).reduce((n, x) => (n << 6) | (x & 0x3f), b[0] & (b.length === 4 ? 0x07 : b.length === 3 ? 0x0f : 0x1f));
+      const vale = b.length === 2 ? c >= 0xa0 && c <= 0xff : b.length === 3 ? c >= 0x2000 && c <= 0x2bff : c >= 0x1f000 && c <= 0x1faff;
+      return vale ? String.fromCodePoint(c) : m;
+    }))).join('');
+  }
+
+  // ---------------------------------------------------------------------------
   // Dentro da linha
   // ---------------------------------------------------------------------------
   /** Endereço aceitável para um link: só http/https; '' se não for. */
@@ -415,7 +437,7 @@
    * Funciona com o texto pela metade (enquanto a resposta chega): um bloco de código ainda aberto vira código.
    */
   function analisar(texto) {
-    let s = String(texto == null ? '' : texto);
+    let s = corrigirMojibake(texto);
     let resto = '';
     if (s.length > MAX_MD) { resto = s.slice(MAX_MD); s = s.slice(0, MAX_MD); }
     const blocos = blocosDe(s.replace(/\r\n?/g, '\n').split('\n'), COMECO);
@@ -842,6 +864,6 @@
     .replace(/\s+/g, ' ').replace(/([.!?:;,…])\s*(?:\.\s*)+/g, '$1 ').replace(/\s+([.,;:!?])/g, '$1').trim();
 
   return Object.freeze({
-    MAX_MD, ENTIDADES, linkSeguro, inline, analisar, montar, criarDesenhista, fecharPontas, fecharParagrafo, partes, paraTexto, paraFala,
+    MAX_MD, ENTIDADES, corrigirMojibake, linkSeguro, inline, analisar, montar, criarDesenhista, fecharPontas, fecharParagrafo, partes, paraTexto, paraFala,
   });
 });

@@ -2243,7 +2243,8 @@
       // v0.107.0: melhorar antes faz a pessoa esperar outro pedido: só quando ela pede para criar algo. Nas perguntas, a
       // própria IA que responde entende o pedido (resposta-nucleo.js)
       const melhorarAgora = corpo.melhorar === true && !design && R.valeMelhorarAntes(escrito);
-      const nivel = R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || treino || musica || estudo || biblia) }).nivel;
+      // v0.110.0: a resposta rápida: qualquer pedido pensa como um simples (o Ultra vale mais)
+      const nivel = corpo.rapido === true && corpo.ultra !== true ? 'simples' : R.avaliar(escrito, { anexos: anexos.length > 0, contexto: Boolean(design || xadrez || treino || musica || estudo || biblia) }).nivel;
       const ultra = corpo.ultra === true;
       // v0.99.0: o modo até terminar (o chat e o modo voz ligam): a IA segue sozinha até marcar que terminou. O design
       // responde em JSON (não há o que continuar)
