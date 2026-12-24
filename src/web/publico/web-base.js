@@ -181,7 +181,7 @@
   }
   async function esquecerModelos() { escolha = null; await dados.apagar('modelos'); }
 
-  // v0.107.0: a chave que não tem a pesquisa no Google (a grátis dos modelos novos): antes, cada pergunta com "hoje",
+  // v0.108.0: a chave que não tem a pesquisa no Google (a grátis dos modelos novos): antes, cada pergunta com "hoje",
   // "preço" ou "notícia" gastava um pedido recusado (e mais um da cota) antes da resposta, com o mesmo aviso toda vez.
   // Agora o chat lembra da recusa (cifrada, no cofre) e não tenta sozinho por um dia; trocar a chave esquece.
   const ESPERA_DA_PESQUISA_MS = 24 * 60 * 60 * 1000;
@@ -218,7 +218,7 @@
       if (c && c.chaveRuim) throw Object.assign(new Error(`O Google recusou essa chave. ${c.mensagem}`), { recusada: true });
     }
     await cofre.guardarChave(t);
-    await esquecerPesquisaRecusada(); // a chave nova pode ter a pesquisa (v0.107.0)
+    await esquecerPesquisaRecusada(); // a chave nova pode ter a pesquisa (v0.108.0)
     if (lista) await definirEscolha(lista);
     return { conferida: Boolean(lista) };
   }
@@ -569,7 +569,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // v0.107.0: a voz da IA (a ferramenta "audio" do site): o texto vira um WAV pelo modelo de voz que a chave tem (o
+  // v0.108.0: a voz da IA (a ferramenta "audio" do site): o texto vira um WAV pelo modelo de voz que a chave tem (o
   // melhor primeiro; o que não existe na chave, o próximo). A chave vai só no cabeçalho. @returns {{ bytes, segundos,
   // modelo }} ou { erro } (o que a IA conta à pessoa)
   // ---------------------------------------------------------------------------
@@ -580,7 +580,7 @@
     let lista;
     try {
       lista = (await modelos()).vozes;
-      // a lista guardada de antes da v0.107.0 não tem as vozes: lê de novo uma vez
+      // a lista guardada de antes da v0.108.0 não tem as vozes: lê de novo uma vez
       if (lista === undefined) lista = (await modelos({ forcar: true })).vozes;
     } catch (e) {
       if (e && e.trancado) throw e;

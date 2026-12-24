@@ -91,7 +91,7 @@ const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'm
 const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0.105.0: o Google, o tempo, as automações e os plugins
 // v0.105.0: as outras IAs no chat e no modo voz; v0.106.0: e as ferramentas que rodam no site (com o modelo 3D, que usa o
 // pouco do Node do node-web.js: ele vem logo depois do carregador, antes dos pacotes)
-// v0.107.0: o modelo 3D (model3d-web.js, ~100 KB) não vai numa tag: a página só baixa quando a IA chama o model3d (o
+// v0.108.0: o modelo 3D (model3d-web.js, ~100 KB) não vai numa tag: a página só baixa quando a IA chama o model3d (o
 // service worker já guardou), e a declaração dele vem pronta no ferramentas-web.js (a página abre mais leve)
 const IAS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js']);
 const ARQUIVOS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'arquivos-web.js']); // v0.106.0: a página Arquivos
@@ -101,7 +101,7 @@ const DO_MOTOR_POR_PAGINA = Object.freeze({
   'index.html': IAS_WEB, 'chat.html': IAS_WEB, 'voz.html': IAS_WEB, 'arquivos.html': ARQUIVOS_WEB,
 });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
-// v0.107.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
+// v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
 const OUTROS = Object.freeze(['previa.html', 'previa.js', 'model3d-web.js']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
 const MODULOS_DO_TREINO = Object.freeze({
@@ -250,7 +250,7 @@ function skillsEmbutidas() {
   }
   return out;
 }
-/** v0.107.0: a declaração do model3d (a mesma do celular), pronta, para o chat oferecer sem carregar o modelo 3D. */
+/** v0.108.0: a declaração do model3d (a mesma do celular), pronta, para o chat oferecer sem carregar o modelo 3D. */
 function declaracaoDo3d() {
   const d = require('./tools/model3dTools').declarations.find((x) => x.name === 'model3d');
   return { name: d.name, description: d.description, parameters: d.parameters };

@@ -1,4 +1,4 @@
-## 0.107.0 — respostas mais rápidas e certas no site: pedido mais leve, a IA sabe o que tem, a pesquisa recusada não se repete, o chat abre mais leve e a voz da IA em WAV
+## 0.108.0 — respostas mais rápidas e certas no site: pedido mais leve, a IA sabe o que tem, a pesquisa recusada não se repete, o chat abre mais leve e a voz da IA em WAV
 
 - **O pedido de cada mensagem ficou mais leve:** a declaração do modelo 3D (a maior das ferramentas do site, ~4.400
   letras, metade do que ia junto) só vai quando a conversa fala dele (3D, GLB, STL, OBJ, impressão, peça, modelo,
@@ -28,6 +28,15 @@
   (429) ou chave recusada voltam como erro para a IA explicar; o modelo que a chave não tem passa para o próximo. A
   ferramenta só vai no pedido quando a conversa fala de áudio, voz, narração ou WAV, e tem um atalho em "Todas as
   funções".
+- **O seletor de tamanho da resposta (v0.107.0) vale também na versão web:** o chat já mandava a escolha (Resumida, Na
+  medida ou Completa), mas o site da Vercel ignorava. Agora a instrução vai no pedido da web como no servidor do
+  celular, com o mesmo texto, que mora no `modos-nucleo.js` (`instrucaoDoTamanho`); o design, que responde em JSON, fica
+  de fora. Só a página que manda a escolha (o chat) ganha a instrução: o bichinho (que fala em frases curtas), o estudo
+  e os clientes antigos ficam como estavam, e o teste dos modos, do bichinho e do estudo voltaram a passar sem mudança.
+
+## 0.107.0 — seletor de tamanho da resposta no chat
+
+- **Resumida / Na medida / Completa:** o seletor voltou à linha de opções do chat, funciona no celular e na web, e lembra a escolha nesta aba. A opção é enviada junto de cada mensagem e o servidor aplica uma instrução de extensão ao prompt; não é apenas um controle visual. Clientes antigos e valores desconhecidos usam **Na medida**. O modo não remove avisos importantes nem etapas necessárias.
 
 ## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho
 

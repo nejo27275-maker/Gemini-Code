@@ -56,12 +56,12 @@
   const MARCAS = Object.freeze([MARCA_DESIGN, CTX.MARCA_XADREZ, CTX.MARCA_TREINO, CTX.MARCA_MUSICA, CTX.MARCA_ESTUDO, CTX.MARCA_BIBLIA, MARCA_CONSELHO]);
   const SO_NO_CELULAR = 'isso é só no gemini-code do celular (no Termux)';
 
-  // v0.107.0: o que a IA tem em cada pedido, sem frase que se contradiga (antes o chat dizia "uma ferramenta só" e "não
+  // v0.108.0: o que a IA tem em cada pedido, sem frase que se contradiga (antes o chat dizia "uma ferramenta só" e "não
   // tem internet" junto das ferramentas do site, da pesquisa no Google e do aparelho, e a IA podia recusar o que podia)
   const SEM_FERRAMENTAS = 'aqui você não tem ferramentas, internet, arquivos nem acesso ao aparelho da pessoa';
   const COM_PESQUISA = 'aqui você não tem arquivos nem acesso ao aparelho da pessoa, mas neste pedido tem a pesquisa no Google';
   const NOTA_PESQUISA = 'Neste pedido a pesquisa no Google está ligada: use-a para o que muda com o tempo (preços, cotações, notícias, placares, datas, o tempo, versões de programas) e responda com o que achou, dizendo de quando é a informação quando isso importar. As fontes aparecem sozinhas embaixo da resposta: não escreva links de memória. Se a pesquisa não trouxer a resposta, diga isso em vez de chutar.';
-  // a pessoa pede a pesquisa com todas as letras: tenta mesmo depois de uma recusa recente (v0.107.0)
+  // a pessoa pede a pesquisa com todas as letras: tenta mesmo depois de uma recusa recente (v0.108.0)
   const PEDE_A_PESQUISA = /\b(?:pesquis[aei]\w*|procur[aeo]\w* na (?:internet|web)|busc[aeo]\w* na (?:internet|web)|no google|na internet)\b/i;
   const SEM_ACESSO_CHAT = 'Você não tem internet, arquivos nem acesso ao aparelho da pessoa.';
   const SISTEMA = [
@@ -122,7 +122,7 @@
   const NOME_IMAGEM_OK = /^imagem-[0-9]{8}-[0-9]{6}(?:-[0-9]{1,3})?\.(png|jpg|webp)$/;
   // v0.106.0: o arquivo do modelo 3D vai junto da prévia dele (uma imagem): os bytes cifrados em "modelo:<id>"
   const ID_MODELO_OK = /^m3d_[a-f0-9]{16}$/;
-  // v0.107.0: as falas que a IA gravou (a ferramenta "audio" do site), cifradas como os áudios da pessoa
+  // v0.108.0: as falas que a IA gravou (a ferramenta "audio" do site), cifradas como os áudios da pessoa
   const ID_FALA_OK = /^fala_[a-f0-9]{16}$/;
   const NOME_FALA_OK = /^fala-\d{8}-\d{6}(?:-\d{1,2})?\.wav$/;
   const MAX_FALAS = 30;
@@ -325,7 +325,7 @@
     const arquivos = modelosDe(x).map((m) => ({ id: m.id, nome: m.nome, tamanho: m.tamanho }));
     return { id: x.id, nome, midia: 'imagem', tamanho, ...(arquivos.length ? { arquivos } : {}) };
   }
-  /** v0.107.0: a fala que a IA gravou (o `midia` ao lado do resultado do "audio"), conferida. */
+  /** v0.108.0: a fala que a IA gravou (o `midia` ao lado do resultado do "audio"), conferida. */
   function falaDaParte(p) {
     const x = p && p.functionResponse ? p.midia : null;
     if (!objeto(x) || typeof x.id !== 'string' || !ID_FALA_OK.test(x.id)) return null;
@@ -619,8 +619,8 @@
   const FOTOS = guardados({ indice: 'fotos', prefixo: 'foto', idOk: W.ID_FOTO_OK, daParte: W.fotoDaParte, max: MAX_FOTOS, maxBytes: MAX_BYTES_FOTOS });
   const AUDIOS = guardados({ indice: 'audios', prefixo: 'audio', idOk: W.ID_AUDIO_OK, daParte: W.audioDaParte, max: MAX_AUDIOS, maxBytes: MAX_BYTES_AUDIOS });
   const VIDEOS = guardados({ indice: 'videos', prefixo: 'video', idOk: W.ID_VIDEO_OK, daParte: W.videoDaParte, max: MAX_VIDEOS, maxBytes: MAX_BYTES_VIDEOS, extra: 'video-original' });
-  const FALAS = guardados({ indice: 'falas', prefixo: 'fala', idOk: ID_FALA_OK, daParte: falaDaParte, max: MAX_FALAS, maxBytes: MAX_BYTES_FALAS }); // v0.107.0
-  /** O tipo guardado de um arquivo que a pessoa mandou (v0.107.0: ou de uma fala da IA), pelo id (null se o id não é de nenhum). */
+  const FALAS = guardados({ indice: 'falas', prefixo: 'fala', idOk: ID_FALA_OK, daParte: falaDaParte, max: MAX_FALAS, maxBytes: MAX_BYTES_FALAS }); // v0.108.0
+  /** O tipo guardado de um arquivo que a pessoa mandou (v0.108.0: ou de uma fala da IA), pelo id (null se o id não é de nenhum). */
   const guardadosDe = (id) => (W.ID_FOTO_OK.test(id) ? FOTOS : W.ID_AUDIO_OK.test(id) ? AUDIOS : W.ID_VIDEO_OK.test(id) ? VIDEOS : ID_FALA_OK.test(id) ? FALAS : null);
 
   /**
@@ -1900,7 +1900,7 @@
     let fala = null;
     const daFala = arquivos ? arquivos.find((a) => objeto(a) && a.fala === true && a.bytes instanceof Uint8Array) : null;
     if (daFala) {
-      // v0.107.0: a fala gravada vira um áudio da conversa (o player e o Baixar do cartão), cifrada como os da pessoa
+      // v0.108.0: a fala gravada vira um áudio da conversa (o player e o Baixar do cartão), cifrada como os da pessoa
       const em = Date.now();
       const d = new Date(em);
       const p2 = (x) => String(x).padStart(2, '0');
@@ -2269,7 +2269,7 @@
           const daBiblia = biblia && sozinha ? ferramentaDaBiblia() : null;
           // v0.105.0: a pesquisa no Google com fontes, no chat (sem outra página): quando o pedido precisa de algo de agora
           // (ou pede "pesquise"). Ela vai sozinha, sem o criar_imagem (o Google não junta os dois numa chave comum)
-          // v0.107.0: se a chave recusou a pesquisa há menos de um dia, o chat não tenta sozinho (só quando a pessoa pede)
+          // v0.108.0: se a chave recusou a pesquisa há menos de um dia, o chat não tenta sozinho (só quando a pessoa pede)
           let pesquisar = sozinha && !biblia && !ateTerminar && Boolean(escrito)
             && (corpo.pesquisa === true || PEDE_A_PESQUISA.test(escrito) || (W.precisaPesquisar(escrito) && !(B.pesquisaRecusadaRecente && await B.pesquisaRecusadaRecente())));
           // v0.105.0: com o aparelho pareado e a ponte ligada (página Aparelho), as ferramentas do gemini-code de lá; cada
@@ -2294,7 +2294,7 @@
           const extra = [estudo && `${estudo.instrucao}\n\n${NOTA_ESTUDO}`, bichinho && bichinho.instrucao].filter(Boolean).join('\n\n');
           // v0.99.0: as figurinhas do Tuim (a página do chat e o modo voz sabem desenhar; o design responde em JSON)
           const figurinhas = corpo.figurinhas === true && !design && Boolean(window.BichinhoNucleo);
-          // v0.107.0: com o aparelho ligado, a frase "você não tem acesso ao aparelho" sai (a nota dele diz o que há lá);
+          // v0.108.0: com o aparelho ligado, a frase "você não tem acesso ao aparelho" sai (a nota dele diz o que há lá);
           // com a pesquisa, o sistema diz que ela está ligada (e volta ao de sempre se a chave não tiver a pesquisa)
           const doChatSemContradicao = doAparelho.length ? SISTEMA_CHAT.replace(` ${SEM_ACESSO_CHAT}`, '') : SISTEMA_CHAT;
           const sistemaPara = (comPesquisa) => (design ? SISTEMA_DESIGN : extra ? `${SISTEMA}\n\n${extra}` : daBiblia ? SISTEMA_BIBLIA : ferramentas ? doChatSemContradicao
@@ -2303,6 +2303,8 @@
             // as notas das ferramentas antes: a instrução do até terminar e a do modo ficam por último (valem mais)
             (doSite.length ? `\n\n${notaDoSite(doSite)}` : '') +
             (doAparelho.length ? `\n\n${NOTA_APARELHO}` : '') +
+            // v0.108.0: o tamanho da resposta (o seletor do chat), como no servidor do celular; o design responde em JSON
+            (!design && Mo && Mo.instrucaoDoPedido && Mo.instrucaoDoPedido(corpo) ? `\n\n${Mo.instrucaoDoPedido(corpo)}` : '') +
             (ateTerminar ? `\n\n${AT.INSTRUCAO}` : '') +
             (modo ? `\n\n${Mo.instrucao(modo)}` : '');
           let sistema = sistemaPara(pesquisar);
@@ -2319,7 +2321,7 @@
           // chamada); a conversa guarda as chamadas e os resultados (com a assinatura do pensamento, como vieram)
           let turno = base;
           const imagensDoTurno = []; // as guardadas (passam a ser da conversa)
-          const falasDoTurno = []; // v0.107.0: as falas gravadas e guardadas (passam a ser da conversa)
+          const falasDoTurno = []; // v0.108.0: as falas gravadas e guardadas (passam a ser da conversa)
           const criadasNoTurno = []; // todas as criadas neste turno (guardadas ou só na memória da página)
           let r;
           let parou = null;

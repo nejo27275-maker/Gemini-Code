@@ -1130,7 +1130,7 @@
   const ARQUIVOS_DAS_FERRAMENTAS = Object.freeze({ saude: '/web/saude.json', compras: '/web/compras.json', desafios: '/web/desafios.json' });
   const chaveDoArquivo = (c) => `ferramenta:${c.split('/').pop()}`;
   const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d', 'audio']);
-  // v0.107.0: a voz da IA (o "audio" do celular grava um WAV com o espeak; aqui o modelo de voz do Gemini, com a chave
+  // v0.108.0: a voz da IA (o "audio" do celular grava um WAV com o espeak; aqui o modelo de voz do Gemini, com a chave
   // da pessoa). Só as vozes prontas do Google: nunca a voz de alguém
   const VOZES_DO_GOOGLE = Object.freeze(['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus',
     'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird',
@@ -1194,7 +1194,7 @@
   }
   function fusoDoNavegador() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; } catch { return 'America/Sao_Paulo'; } }
   /** As declarações das ferramentas que rodam aqui (as do celular), para o modo da conversa; [] sem o pacote. */
-  // v0.107.0: o modelo 3D (a maior declaração: ~4.400 letras, um terço do que vai junto) só vai quando a conversa fala
+  // v0.108.0: o modelo 3D (a maior declaração: ~4.400 letras, um terço do que vai junto) só vai quando a conversa fala
   // dele (a fala de agora, uma das últimas falas da pessoa ou uma chamada a ele que já está na conversa). Cada declaração
   // custa tokens em TODO pedido. As outras (compras, desafios, tarefas, subagente, skills; a saúde no modo medicina) são
   // pequenas e vão sempre, para a IA nunca dizer que não sabe anotar uma compra ou marcar um desafio.
@@ -1250,7 +1250,7 @@
   const NOTA_3D_WEB = ' Na versão web: o modelo é montado no navegador da pessoa; ela vê a prévia na conversa e baixa o arquivo pelo botão (não há "saida", nem a revisão automática da prévia: peça para ela olhar).';
   function declaracaoDo3d() {
     let d;
-    // v0.107.0: a declaração pronta do ferramentas-web.js (o model3d-web.js só vem quando a IA chama)
+    // v0.108.0: a declaração pronta do ferramentas-web.js (o model3d-web.js só vem quando a IA chama)
     try { d = mod('tools/model3dDeclaracao.js'); } catch { d = null; }
     if (!d) try { d = mod('tools/model3dTools.js').declarations.find((x) => x.name === 'model3d'); } catch { return null; }
     if (!d) return null;
@@ -1259,7 +1259,7 @@
     return { name: d.name, description: `${d.description}${NOTA_3D_WEB}`, parameters: { ...d.parameters, properties: props } };
   }
   /** O modelo 3D: { texto } (o resultado para a IA) e, quando deu certo, { arquivos: [{ nome, tipo, bytes, previa? }] }. */
-  /** v0.107.0: a fala da IA: { texto } e, quando deu certo, { arquivos: [{ nome, tipo: 'audio/wav', bytes, fala: true }] }. */
+  /** v0.108.0: a fala da IA: { texto } e, quando deu certo, { arquivos: [{ nome, tipo: 'audio/wav', bytes, fala: true }] }. */
   async function rodarFala(a, sinal) {
     if (!B || typeof B.falar !== 'function') return { texto: 'Erro: a voz da IA não carregou nesta página.' };
     const texto = typeof a.texto === 'string' ? a.texto : '';
@@ -1270,7 +1270,7 @@
       arquivos: [{ nome: 'fala.wav', tipo: 'audio/wav', bytes: r.bytes, fala: true, segundos: r.segundos }],
     };
   }
-  // v0.107.0: o modelo 3D vem na primeira vez que a IA chama (do mesmo site; o service worker já guardou o arquivo)
+  // v0.108.0: o modelo 3D vem na primeira vez que a IA chama (do mesmo site; o service worker já guardou o arquivo)
   let carregando3d = null;
   function carregar3d() {
     try { return Promise.resolve(mod('model3d.js')); } catch { /* ainda não veio */ }

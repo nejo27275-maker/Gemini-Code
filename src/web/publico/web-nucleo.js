@@ -56,7 +56,7 @@
       const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
       return MODELO_OK.test(nome) && /image|banana/.test(nome) && metodos.includes('generateContent') ? nome : null;
     }).filter(Boolean).sort() : null;
-    // v0.107.0: os de voz (texto -> fala, "...-tts"), do melhor para o mais simples: o mais novo; na mesma versão, o
+    // v0.108.0: os de voz (texto -> fala, "...-tts"), do melhor para o mais simples: o mais novo; na mesma versão, o
     // completo antes do lite e o estável antes da prévia. null = a lista não foi lida
     const vozes = Array.isArray(lista) && lista.length ? lista.map((m) => {
       const nome = nomeDoModelo(m);
@@ -77,7 +77,7 @@
   const DA_VOZ = /^gemini-(\d+(?:\.\d+)?)-(?:flash|pro)(-lite)?(?:-preview)?-tts(?:-preview)?(?:-\d[\d-]*)?$/;
 
   // ---------------------------------------------------------------------------
-  // v0.107.0: a voz da IA (o "audio" do site): o texto vira fala pelos modelos de voz do Gemini, com a chave da pessoa,
+  // v0.108.0: a voz da IA (o "audio" do site): o texto vira fala pelos modelos de voz do Gemini, com a chave da pessoa,
   // e sai um WAV (o Google devolve o WAV pronto ou o PCM de 16 bits cru, que ganha o cabeçalho aqui). Só as vozes
   // prontas do Google: nada de imitar a voz de alguém.
   // ---------------------------------------------------------------------------
@@ -1282,7 +1282,7 @@
     nomeDoVideo, videoDaParte, tempoDoQuadro, rotuloDoVideo, videosParaMandar, pacoteDoVideo, lerPacoteDoVideo,
     nomeDoAudio, duracaoLegivel, audioDaParte, rotuloDoAudio, audiosParaMandar, amostrasDoPacoteOpus, preSkipDoCabecalho,
     oggOpus, wavPcm16, crcOgg,
-    // v0.107.0: a voz da IA
+    // v0.108.0: a voz da IA
     VOZES, MAX_TEXTO_FALA, MAX_FALA, pedidoDeFala, falaDaResposta, wavDoPcm,
   };
 });

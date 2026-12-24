@@ -69,7 +69,7 @@ window.fetch = async (url, init = {}) => {
       { name: 'models/gemini-nano-banana-2.1', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 32768 },
       { name: 'models/gemini-3.1-flash-image', supportedGenerationMethods: ['generateContent'], outputTokenLimit: 32768 },
       { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] }, // v0.105.0: a voz ao vivo
-      { name: 'models/gemini-3.8-flash-tts', supportedGenerationMethods: ['generateContent'] }, // v0.107.0: a voz da IA
+      { name: 'models/gemini-3.8-flash-tts', supportedGenerationMethods: ['generateContent'] }, // v0.108.0: a voz da IA
       { name: 'models/gemini-3.8-flash-lite-tts', supportedGenerationMethods: ['generateContent'] },
     ] });
   }
@@ -87,7 +87,7 @@ window.fetch = async (url, init = {}) => {
       { inlineData: { mimeType: 'image/png', data: ${JSON.stringify(PNG_DA_IA.toString('base64'))} } },
     ] }, finishReason: 'STOP' }] });
   }
-  // v0.107.0: a voz da IA (generateContent num modelo -tts), da fila __falas; vazia, meio segundo de PCM cru (L16, 24 kHz)
+  // v0.108.0: a voz da IA (generateContent num modelo -tts), da fila __falas; vazia, meio segundo de PCM cru (L16, 24 kHz)
   if (u.includes(':generateContent') && /-tts:/.test(u)) {
     const f = fila('__falas').tirar() || {};
     if (f.status) return json(f.status, f.corpo || {});
@@ -179,7 +179,7 @@ async function recarregar(nav) {
   await esperar(nav, '!window.__paginaAntiga && document.readyState === "complete"');
 }
 // v0.106.0: o que o chat oferece à IA sem o aparelho (fora do modo medicina), numa conversa que não fala de compras,
-// modelo 3D (v0.107.0: o 3D só vai quando a conversa fala dele): o criar_imagem e as outras do site, nesta ordem
+// modelo 3D (v0.108.0: o 3D só vai quando a conversa fala dele): o criar_imagem e as outras do site, nesta ordem
 const FERRAMENTAS_DO_CHAT = ['criar_imagem', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill'];
 // o chat: mandar, esperar a resposta terminar e ler as falas
 const PRONTO = '!document.getElementById("app").dataset.ocupado && !document.querySelector(".msg-agente[aria-busy=true]")';
@@ -306,12 +306,12 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   assert.deepEqual(daPesquisa.map((p) => JSON.stringify(p.corpo.tools || null)), [JSON.stringify([{ googleSearch: {} }]), 'null'], 'a pesquisa foi, e o segundo pedido vai sem ela (e sem o criar_imagem)');
   assert.ok((await alertas(nav)).some((a) => /pesquisa no Google não funcionou com a sua chave/.test(a)));
   assert.equal((await respostas(nav)).at(-1), 'Não consigo ver a cotação de agora.');
-  // v0.107.0: com a pesquisa, o sistema diz que ela está ligada (nada de "não tem internet"); sem ela, volta ao de sempre
+  // v0.108.0: com a pesquisa, o sistema diz que ela está ligada (nada de "não tem internet"); sem ela, volta ao de sempre
   const [comBusca, semBusca] = daPesquisa.map((p) => p.corpo.systemInstruction.parts[0].text);
   assert.match(comBusca, /a pesquisa no Google está ligada/);
   assert.ok(!/não tem ferramentas, internet/.test(comBusca), 'com a pesquisa, o sistema não diz que não tem internet');
   assert.ok(!/pesquisa no Google está ligada/.test(semBusca) && /não tem ferramentas, internet/.test(semBusca), 'sem a pesquisa, o sistema de sempre');
-  // v0.107.0: a recusa fica lembrada: a próxima pergunta "de agora" vai direto, sem a pesquisa (nada de um pedido gasto
+  // v0.108.0: a recusa fica lembrada: a próxima pergunta "de agora" vai direto, sem a pesquisa (nada de um pedido gasto
   // antes nem o mesmo aviso de novo); "pesquise" com todas as letras tenta mesmo assim
   const avisosAntes = (await alertas(nav)).length;
   antesDaPesquisa = (await pedidos(nav)).length;
@@ -989,7 +989,7 @@ test('Gemini Code Web no navegador: criar imagem no chat — o Nano Banana 3 per
   assert.equal(ps.length, 1);
   assert.deepEqual(ps[0].corpo.tools.flatMap((x) => x.functionDeclarations.map((f) => f.name)), FERRAMENTAS_DO_CHAT, 'as ferramentas do chat: criar_imagem e as que rodam no site (v0.106.0)');
   assert.match(ps[0].corpo.systemInstruction.parts[0].text, /criar_imagem/);
-  assert.ok(!/uma ferramenta só/.test(ps[0].corpo.systemInstruction.parts[0].text), 'o sistema não diz "uma ferramenta só" junto das do site (v0.107.0)');
+  assert.ok(!/uma ferramenta só/.test(ps[0].corpo.systemInstruction.parts[0].text), 'o sistema não diz "uma ferramenta só" junto das do site (v0.108.0)');
   assert.equal((await respostas(nav)).at(-1), 'Vou criar a imagem.', 'o que a IA escreveu antes fica acima do cartão');
   await tocar('Permitir');
   await esperar(nav, PRONTO, 60000);
@@ -2589,7 +2589,7 @@ test('Gemini Code Web no navegador (v0.105.0): a página Aparelho pareia com a p
   const ps = await streams(nav, antes);
   assert.ok(ps[0].corpo.tools[0].functionDeclarations.some((d) => d.name === 'read_file'), 'as ferramentas do aparelho foram oferecidas');
   assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes('Cada chamada só roda depois que a pessoa aprova no terminal do aparelho'));
-  assert.ok(!ps[0].corpo.systemInstruction.parts[0].text.includes('nem acesso ao aparelho da pessoa.'), 'com o aparelho ligado, o sistema não diz que não tem acesso a ele (v0.107.0)');
+  assert.ok(!ps[0].corpo.systemInstruction.parts[0].text.includes('nem acesso ao aparelho da pessoa.'), 'com o aparelho ligado, o sistema não diz que não tem acesso a ele (v0.108.0)');
   const resposta = ps[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse;
   assert.equal(resposta.name, 'read_file');
   assert.match(resposta.response.resultado, /comprar pão/);
@@ -2621,7 +2621,16 @@ test('Gemini Code Web no navegador (v0.106.0): a IA usa as compras direto no sit
   const ps = await streams(nav, antes);
   const nomes = ps[0].corpo.tools[0].functionDeclarations.map((d) => d.name);
   assert.ok(nomes.includes('compras') && nomes.includes('desafio') && !nomes.includes('saude_registrar'), 'fora do modo medicina, sem a saúde');
-  assert.ok(!nomes.includes('model3d'), 'o 3D só vai quando a conversa fala dele (v0.107.0)');
+  assert.ok(!nomes.includes('model3d'), 'o 3D só vai quando a conversa fala dele (v0.108.0)');
+  // v0.108.0: o seletor de tamanho da resposta vale também na versão web (antes ia junto e era ignorado)
+  const Mods = require('../src/site/publico/modos-nucleo');
+  assert.ok(ps[0].corpo.systemInstruction.parts[0].text.includes(Mods.instrucaoDoTamanho('medida')), 'o padrão: Na medida');
+  await js(nav, 'const s = document.getElementById("sel-resposta"); s.value = "resumida"; s.dispatchEvent(new Event("change"))');
+  const antesDoResumo = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Feijão anotado.'] });
+  await enviar(nav, 'o que tem na lista?');
+  const doResumo = (await streams(nav, antesDoResumo)).at(-1).corpo.systemInstruction.parts[0].text;
+  assert.ok(doResumo.includes(Mods.instrucaoDoTamanho('resumida')) && !doResumo.includes(Mods.instrucaoDoTamanho('medida')), 'Resumida vai no pedido');
   const resposta = ps[1].corpo.contents.at(-1).parts.find((p) => p.functionResponse).functionResponse.response.resultado;
   assert.match(resposta, /feij/i);
   const banco = await lerLoja(nav, 'dados', 'ferramenta:compras.json');
@@ -2709,7 +2718,7 @@ test('Gemini Code Web no navegador (v0.106.0): o modelo 3D direto no chat — mo
   assert.deepEqual(await js(nav, 'window.__erros'), []);
 });
 
-test('Gemini Code Web no navegador (v0.107.0): a voz da IA — o audio grava a fala com o modelo de voz do Gemini, o WAV aparece na conversa para ouvir e baixar, guardado só cifrado', { skip: pular, timeout: 180000 }, async (t) => {
+test('Gemini Code Web no navegador (v0.108.0): a voz da IA — o audio grava a fala com o modelo de voz do Gemini, o WAV aparece na conversa para ouvir e baixar, guardado só cifrado', { skip: pular, timeout: 180000 }, async (t) => {
   const baixados = fs.mkdtempSync(path.join(HOME, 'baixadosfala-'));
   const base = await servir(t);
   const nav = await abrir(`${base}/web#chave`);

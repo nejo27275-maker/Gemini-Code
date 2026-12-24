@@ -41,7 +41,7 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
     cofre: { estado: async () => ({ guardada: true, trancado: false }), usarChave: async (fn) => fn('AIzaChaveFalsa') },
     lerListaDeModelos: async () => ({ normal: 'gemini-x-flash' }),
     perguntarUmaVez: perguntar || (async () => ({ texto: 'ok' })),
-    ...(falar ? { falar } : {}), // v0.107.0: a voz da IA
+    ...(falar ? { falar } : {}), // v0.108.0: a voz da IA
   };
   const local = { pathname: caminho, search: '', hash, origin: 'https://gemini.example' };
   const janela = {
@@ -68,7 +68,7 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   janela.GeminiNode = ctx.GeminiNode;
   vm.runInContext(arquivos['ias-web.js'], ctx);
   vm.runInContext(arquivos['ferramentas-web.js'], ctx);
-  // v0.107.0: na página o modelo 3D vem só quando a IA chama (uma tag nova); com sem3d, a "página" registra cada tag
+  // v0.108.0: na página o modelo 3D vem só quando a IA chama (uma tag nova); com sem3d, a "página" registra cada tag
   // pedida e roda o arquivo quando ela entra no head
   const tags = [];
   if (sem3d) {
@@ -613,7 +613,7 @@ test('o modelo 3D direto no chat do site: a ferramenta do celular sem "saida", m
   assert.equal((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [{ forma: 'nuvem' }] }, {})).arquivos, undefined);
 });
 
-test('o modelo 3D (a declaração grande) só vai junto quando a conversa fala dele; as outras vão sempre (v0.107.0)', () => {
+test('o modelo 3D (a declaração grande) só vai junto quando a conversa fala dele; as outras vão sempre (v0.108.0)', () => {
   const { S } = ambiente({ caminho: '/chat' });
   const nomes = (o) => JSON.parse(JSON.stringify(S.ferramentasDoSite(o).map((d) => d.name)));
   const tamanho = (o) => JSON.stringify(S.ferramentasDoSite(o)).length;
@@ -639,7 +639,7 @@ test('o modelo 3D (a declaração grande) só vai junto quando a conversa fala d
   assert.deepEqual(nomes({ modo: 'medicina', texto: 'estou com dor de cabeça', historico: [] }), ['saude_registrar', 'saude_consultar', ...SEMPRE]);
 });
 
-test('o modelo 3D vem só quando a IA chama (v0.107.0): a declaração já está no ferramentas-web.js, igual à de sempre', async () => {
+test('o modelo 3D vem só quando a IA chama (v0.108.0): a declaração já está no ferramentas-web.js, igual à de sempre', async () => {
   const com = ambiente({ caminho: '/chat' });
   const { S, tags, arquivos } = ambiente({ caminho: '/chat', sem3d: true });
   // a mesma declaração, sem o arquivo do 3D na página
@@ -663,7 +663,7 @@ test('o modelo 3D vem só quando a IA chama (v0.107.0): a declaração já está
   assert.ok(arquivos['sw.js'].includes('"/model3d-web.js"'), 'o service worker guarda o 3D para abrir sem internet');
 });
 
-test('o modelo 3D que não baixou vira um erro para a IA, e a próxima chamada tenta de novo (v0.107.0)', async () => {
+test('o modelo 3D que não baixou vira um erro para a IA, e a próxima chamada tenta de novo (v0.108.0)', async () => {
   const { S, tags } = ambiente({ caminho: '/chat', sem3d: 1 });
   const objetos = [{ forma: 'cube', escala: [1, 1, 1] }];
   const r1 = await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {});
@@ -674,7 +674,7 @@ test('o modelo 3D que não baixou vira um erro para a IA, e a próxima chamada t
   assert.equal(tags.length, 2);
 });
 
-test('a voz da IA no site (v0.107.0): o audio só vai quando a conversa fala de áudio, chama a voz do Gemini e devolve o WAV', async () => {
+test('a voz da IA no site (v0.108.0): o audio só vai quando a conversa fala de áudio, chama a voz do Gemini e devolve o WAV', async () => {
   const pedidosDeFala = [];
   const WAV = Uint8Array.from([...Buffer.from('RIFF'), 36, 0, 0, 0, ...Buffer.from('WAVEfmt ')]);
   const { S } = ambiente({ caminho: '/chat', falar: async (o, sinal) => { pedidosDeFala.push({ ...o, sinal: Boolean(sinal) }); return { bytes: WAV, segundos: 1.5, modelo: 'gemini-3.8-flash-tts' }; } });

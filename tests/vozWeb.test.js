@@ -1,5 +1,5 @@
 'use strict';
-// v0.107.0: a voz da IA na versão web (o "audio" do site): a escolha do modelo de voz, o pedido e o WAV da resposta.
+// v0.108.0: a voz da IA na versão web (o "audio" do site): a escolha do modelo de voz, o pedido e o WAV da resposta.
 const test = require('node:test');
 const assert = require('node:assert');
 const W = require('../src/web/publico/web-nucleo.js');
