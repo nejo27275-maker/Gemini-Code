@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/tuim.css">
 <link rel="stylesheet" href="/chat.css">
 <link rel="stylesheet" href="/quem-responde.css">
+<link rel="stylesheet" href="/sistema.css">
 </head>
 <body>
 <div id="app" class="app">
@@ -269,12 +270,12 @@
          celular apertado, cada caixa ganha a largura que precisa) -->
     <div id="escolhas-topo" class="escolhas-topo">
       <label id="aliado-caixa" class="aliado-caixa" hidden>
-        <span class="aliado-rotulo">com</span>
+        <span class="aliado-rotulo">Com</span>
         <select id="sel-aliado" class="sel-aliado" aria-label="Conversar com qual aliado"></select>
       </label>
       <!-- v0.105.0: o modo do chat (medicina, cyber), no celular, no PC e na versão web -->
       <label id="modo-caixa" class="aliado-caixa">
-        <span class="aliado-rotulo">modo</span>
+        <span class="aliado-rotulo">Modo</span>
         <select id="sel-modo" class="sel-aliado" aria-label="Modo da conversa">
           <option value="">Normal</option>
           <option value="medicina" title="Saúde e estudo de medicina: explica doenças, exames, remédios e o corpo humano, sem diagnosticar nem receitar">Medicina</option>
@@ -301,8 +302,8 @@
   <main id="conversa" class="conversa">
     <section id="vazio" class="vazio" aria-labelledby="vazio-titulo">
       <h2 id="vazio-titulo">Como posso ajudar?</h2>
-      <p data-so-celular>Escreva o que você precisa, ou mande uma foto ou um vídeo pelo clipe para eu editar. Quando uma ação precisar da sua permissão, eu pergunto aqui mesmo.</p>
-      <p data-so-web hidden>Escreva o que você precisa, ou mande uma foto, um áudio ou um vídeo pelo clipe: eu explico, escrevo, resumo, traduzo, leio o que está na foto, transcrevo o áudio, conto o que acontece no vídeo e ajudo a estudar. No menu (☰) ficam as conversas guardadas, o Estudo, o Xadrez, a Música, o Treino, o Design, a Bíblia e o Criar site.</p>
+      <p data-so-celular>Escreva o que você precisa ou mande uma foto ou um vídeo pelo clipe. Quando uma ação precisar da sua permissão, eu pergunto aqui.</p>
+      <p data-so-web hidden>Escreva o que você precisa ou mande uma foto, um áudio ou um vídeo pelo clipe. As conversas e todas as funções ficam no menu (☰).</p>
       <div class="sugestoes">
         <button class="sugestao" type="button">O que você consegue fazer?</button>
         <button class="sugestao" type="button" data-so-celular>Explique o projeto desta pasta</button>
@@ -312,7 +313,8 @@
         <button class="sugestao" type="button" data-so-web hidden>Monte um roteiro de 3 dias no Rio de Janeiro</button>
       </div>
     </section>
-    <ol id="mensagens" class="mensagens" role="log" aria-label="Conversa"></ol>
+    <!-- v0.110.0: o "log" fica em volta: a lista continua lista para o leitor de tela -->
+    <div role="log" aria-label="Conversa"><ol id="mensagens" class="mensagens"></ol></div>
   </main>
 
   <footer class="rodape">
@@ -354,7 +356,7 @@
       <button id="btn-figurinhas" class="anexar figurinhas" type="button" aria-haspopup="dialog" aria-label="Figurinhas" title="Figurinhas: desenhos do Tuim para pôr na sua mensagem (a IA também manda uma de vez em quando)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H8A4.5 4.5 0 0 0 3.5 8v8A4.5 4.5 0 0 0 8 20.5h4l8.5-8.5V8a4.5 4.5 0 0 0-4.5-4.5z"/><path d="M12 20.4V16a4 4 0 0 1 4-4h4.4"/><path d="M8.6 9.5v.8M13.4 9.5v.8"/><path d="M8.4 14a3.4 3.4 0 0 0 4.8.3"/></svg>
       </button>
-      <textarea id="texto" rows="1" placeholder="Escreva ou fale uma mensagem…" aria-label="Mensagem para o agente" aria-describedby="conta-letras" enterkeyhint="send" spellcheck="true" autocapitalize="sentences" autocorrect="on" lang="pt-BR"></textarea>
+      <textarea id="texto" rows="1" placeholder="Escreva ou fale…" aria-label="Mensagem para o agente" aria-describedby="conta-letras" enterkeyhint="send" spellcheck="true" autocapitalize="sentences" autocorrect="on" lang="pt-BR"></textarea>
       <button id="btn-mic" class="mic-chat" type="button" aria-pressed="false" aria-label="Falar a mensagem" title="Falar: dite a mensagem; quando você parar, ela vai, e a resposta vem falada" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
       </button>
@@ -366,8 +368,8 @@
         <svg class="icone-parar" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
       </button>
     </form>
-    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto para mandar</p>
-    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · ✨ melhora o pedido · 👥 chama o conselho · o microfone dita · arraste ou cole uma foto, um áudio ou um vídeo para mandar</p>
+    <p class="dica" data-so-celular>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · arraste ou cole uma foto para mandar</p>
+    <p class="dica" data-so-web hidden>Enter envia · Shift+Enter quebra a linha · Esc para a resposta · arraste ou cole um arquivo para mandar</p>
   </footer>
   </div>
 </div>

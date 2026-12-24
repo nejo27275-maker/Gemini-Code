@@ -173,6 +173,7 @@ const ARQUIVOS = Object.freeze({
   '/formula-nucleo.js': ['formula-nucleo.js', JS],
   '/resposta-nucleo.js': ['resposta-nucleo.js', JS], // v0.107.0: o que cada pedido precisa e a fala aos pedaços
   '/escrita.css': ['escrita.css', CSS],
+  '/sistema.css': ['sistema.css', CSS], // v0.110.0: o visual comum (cores, letra, botões, campos, abas)
   // v0.69.0: "Meu dia" (a agenda, as tarefas e os e-mails do Google, sem IA)
   '/dia': ['dia.html', HTML],
   '/dia.js': ['dia.js', JS],

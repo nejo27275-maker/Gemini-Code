@@ -2,37 +2,13 @@
  * do núcleo. O desenho em si (as cores, os efeitos e as animações) está no tuim.css, que esta página carrega antes
  * deste arquivo e que o chat também usa nas figurinhas; aqui fica só o que é desta página. */
 :root {
-  --fundo: #f5f7fb;
-  --superficie: #ffffff;
-  --superficie-2: #eef2f7;
-  --borda: #d6dde8;
-  --texto: #0f172a;
-  --texto-2: #475569;
-  --acento: #15803d;
-  --acento-texto: #ffffff;
-  --perigo: #b91c1c;
   --palco-1: #e0f2fe;
   --palco-2: #f0fdf4;
-  --sombra: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 18px rgba(15, 23, 42, 0.08);
-  --aviso-fundo: #fff7d6;
-  --aviso-borda: #f2c94c;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #0b1220;
-    --superficie: #111a2b;
-    --superficie-2: #1a2438;
-    --borda: #2b3850;
-    --texto: #e8eef7;
-    --texto-2: #a8b5c8;
-    --acento: #4ade80;
-    --acento-texto: #052e16;
-    --perigo: #f87171;
     --palco-1: #0f1d33;
     --palco-2: #10261c;
-    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
-    --aviso-fundo: #2c2408;
-    --aviso-borda: #a16207;
   }
 }
 

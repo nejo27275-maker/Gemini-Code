@@ -133,6 +133,19 @@
           continue;
         }
       }
+      if (c === '\\' && F) {
+        const e = F.solta(s, i); // v0.110.0: "\frac{1}{2}" sem os "$"
+        if (e && e.tex) { texto(); out.push({ t: 'formula', tex: e.tex, bloco: false, antes: '', depois: '' }); i = e.fim; continue; }
+      }
+      // v0.110.0: ==marcado==, H~2~O e x^2^ (as marcas do Markdown estendido): curtas e coladas, para não confundir com código
+      if (c === '=' && s[i + 1] === '=' && !/[=\w]/.test(s[i - 1] || ' ')) {
+        const m = /^==(?=[^\s=])([^=\n]{0,198}[^\s=])==(?![=\w])/.exec(s.slice(i, i + 206));
+        if (m) { texto(); out.push({ t: 'marca', filhos: filhos(m[1]) }); i += m[0].length; continue; }
+      }
+      if ((c === '~' || c === '^') && /[\p{L}\d)]/u.test(s[i - 1] || ' ')) {
+        const m = (c === '~' ? /^~([0-9+-]{1,4})~(?!~)/ : /^\^([0-9a-zA-Z+-]{1,6})\^(?![\w^])/).exec(s.slice(i, i + 10));
+        if (m) { texto(); out.push({ t: c === '~' ? 'sub' : 'sup', filhos: [{ t: 'texto', v: m[1] }] }); i += m[0].length; continue; }
+      }
       if (c === '\\' && i + 1 < s.length) {
         if (s[i + 1] === '\n') { i++; continue; } // a barra no fim da linha: só a quebra
         if (ESCAPAVEIS.test(s[i + 1])) { buf += s[i + 1]; i += 2; continue; }
@@ -352,6 +365,43 @@
   }
 
   /** @param {number[]} [lugares] recebe a linha em que cada bloco começa (o desenho por partes usa) */
+  const MOLDURA = 'details|summary|div|center|section|p';
+  const ABRE_MOLDURA = new RegExp(`^[ \\t]*<(${MOLDURA})(?:[ \\t]+(?:align|open|class|style)(?:="[^"<>]{0,120}")?)*[ \\t]*>`, 'i');
+  const FECHA_MOLDURA = new RegExp(`</(${MOLDURA})>[ \\t]*$`, 'i');
+  /**
+   * A linha `i` sem as marcas de moldura do começo e do fim; o <summary> vira negrito. Só quando o par existe (o que abre
+   * fecha mais adiante; o que fecha abriu antes): "<div> é um bloco", de quem ensina HTML, fica como está. null: nada a tirar.
+   */
+  function semMoldura(linhas, i) {
+    let l = linhas[i];
+    const abre = linhas.molduras || (linhas.molduras = []);
+    let mudou = false;
+    for (let n = 0; n < 6; n++) {
+      const a = ABRE_MOLDURA.exec(l);
+      const z = FECHA_MOLDURA.exec(l);
+      const nome = a ? a[1].toLowerCase() : '';
+      const fecho = `</${nome}>`;
+      if (a && nome === 'summary') {
+        const k = l.toLowerCase().indexOf(fecho);
+        if (k < 0) break;
+        const dentro = l.slice(a[0].length, k).trim();
+        const depois = l.slice(k + fecho.length);
+        l = dentro ? `**${dentro.replace(/\*\*|<\/?(?:b|strong)>/gi, '')}**` : '';
+        if (depois.trim()) linhas.splice(i + 1, 0, '', depois); else linhas.splice(i + 1, 0, '');
+        mudou = true;
+        break;
+      }
+      const naLinha = a ? l.toLowerCase().indexOf(fecho, a[0].length) : -1;
+      if (naLinha >= 0) { l = (l.slice(a[0].length, naLinha) + l.slice(naLinha + fecho.length)).trimEnd(); mudou = true; continue; }
+      const maisAdiante = a && (linhas.slice(i + 1, i + 400).some((x) => x.toLowerCase().includes(fecho)));
+      if (maisAdiante) { abre.push(nome); l = l.slice(a[0].length); mudou = true; continue; }
+      const p = z ? abre.lastIndexOf(z[1].toLowerCase()) : -1;
+      if (p >= 0) { abre.splice(p, 1); l = l.slice(0, z.index); mudou = true; continue; }
+      break;
+    }
+    return mudou ? l : null;
+  }
+
   function blocosDe(linhas, ctx, lugares) {
     const F = contas();
     const blocos = [];
@@ -367,6 +417,14 @@
       const l = linhas[i];
       const de = i;
       if (!l.trim()) { fecharPara(); i++; continue; }
+      // v0.110.0: <details>, <div align="center">... escritos em volta do texto: some a marca, fica o que está dentro
+      if (l.includes('<')) {
+        const limpa = semMoldura(linhas, i);
+        if (limpa !== null) {
+          if (!limpa.trim()) { fecharPara(); i++; continue; }
+          if (limpa !== l) { linhas[i] = limpa; continue; }
+        }
+      }
       const cerca = CERCA.exec(l);
       if (cerca) {
         fecharPara();
@@ -630,7 +688,12 @@
           if (abre === '$' && !/^\d/.test(tex) && !/\s/.test(veio.trimEnd()) && veio.length <= 16) return s.slice(0, i); // "$x": conta ou $HOME? espera
         }
       }
-      if (c === '\\') { i += 2; continue; }
+      if (c === '\\') {
+        const e = F ? F.solta(s, i) : null;
+        if (e === 'metade') return s.slice(0, i); // "\frac{1": espera o resto
+        i = e ? e.fim : i + 2;
+        continue;
+      }
       if (c === '`') {
         let n = 1;
         while (s[i + n] === '`') n++;
@@ -802,6 +865,7 @@
       if (n.t === 'codigo') return marcas ? `\`${n.v}\`` : n.v;
       if (n.t === 'formula') { const v = F ? F.paraTexto(n.tex) : n.tex; return n.bloco ? `\n${v}${n.depois}\n` : `${n.antes}${v}${n.depois}`; }
       const dentro = textoInline(n.filhos || [], marcas);
+      if (n.t === 'sup' && /^[0-9+-]{1,4}$/.test(dentro)) return [...dentro].map((c) => '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻'['0123456789+-'.indexOf(c)]).join(''); // copiado, x² não vira x2
       if (n.t === 'link') return n.nu ? n.href : `${dentro} (${n.href})`;
       if (!marcas || !dentro.trim() || dentro.includes('\n')) return dentro;
       return n.t === 'negrito' ? `*${dentro}*` : n.t === 'italico' ? `_${dentro}_` : n.t === 'riscado' ? `~${dentro}~` : dentro;

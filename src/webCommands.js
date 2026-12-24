@@ -72,8 +72,8 @@ const HOSTS_OFICINA = 'https://security.cloudflare-dns.com https://api.pwnedpass
 const CSP_OFICINA = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src ${HOSTS_OFICINA}`);
 // v0.110.0: "Minha voz" fala com a ElevenLabs (a chave da pessoa) e com o Gemini (que confere a frase de autorização)
 const CSP_VOZ_CLONADA = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', 'connect-src https://generativelanguage.googleapis.com https://api.elevenlabs.io');
-// v0.110.0: os apps de estudo (src/web/estudoNaWeb.js): o CSS deles usa estilos escritos nos elementos e as fontes do Google
-const CSP_ESTUDO_APPS = CSP_PAGINA.replace("style-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com").replace("font-src 'self' data:", "font-src 'self' data: https://fonts.gstatic.com");
+// v0.110.0: os apps de estudo (src/web/estudoNaWeb.js): o CSS deles usa estilos escritos nos elementos
+const CSP_ESTUDO_APPS = CSP_PAGINA.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'");
 const ESTUDO_NA_WEB = require('./web/estudoNaWeb');
 const ENDERECOS_ESTUDO = Object.freeze(Object.keys(ESTUDO_NA_WEB.APPS).map((n) => `/${n}`));
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */

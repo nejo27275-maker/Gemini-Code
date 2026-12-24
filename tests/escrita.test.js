@@ -63,6 +63,31 @@ test('o HTML da IA nunca vira marca: só as da lista (sem atributo); link só ht
   assert.equal(M.paraTexto('&lt;b&gt; 5 &gt; 3 &constructor; &toString; &hasOwnProperty;'), '<b> 5 > 3 &constructor; &toString; &hasOwnProperty;');
 });
 
+test('v0.110.0: nenhum código cru na tela: a conta sem os "$", a moldura em HTML, as marcas estendidas e o <br> no título da tabela', () => {
+  const casos = [
+    ['Metade é \\frac{1}{2} e a resposta é \\boxed{42}.', 'Metade é 1/2 e a resposta é [ 42 ].'],
+    ['3 \\times 4 = 12 e \\sqrt[3]{27} = 3', '3 × 4 = 12 e ∛27 = 3'],
+    ['\\frac{\\frac{1}{2}}{3}^{2}', M.paraTexto('$\\frac{\\frac{1}{2}}{3}^{2}$')],
+    // o que não é conta fica como está
+    ['C:\\times\\a e D:\\frac{1}{2}', 'C:\\times\\a e D:\\frac{1}{2}'], ['`\\frac{1}{2}` no LaTeX', '`\\frac{1}{2}` no LaTeX'], ['\\frac{1} falta um', '\\frac{1} falta um'], ['\\fractal', '\\fractal'],
+    ['<details><summary>Ver mais</summary>o resto</details>', '*Ver mais*\n\no resto'], ['<details>\n<summary><b>Mais</b></summary>\n\n- a\n- b\n\n</details>\n\nfim', '*Mais*\n\n- a\n- b\n\nfim'],
+    ['<div align="center">\n\n# Oi\n\n</div>', '*Oi*'], ['<div align="center"><b>Oi</b></div> e mais', '*Oi* e mais'], ['<div> é um bloco', '<div> é um bloco'], ['feche com </div>', 'feche com </div>'], ['```\n<div>x</div>\n```', '```\n<div>x</div>\n```'],
+    ['H~2~O, x^2^ e ==isto==', 'H2O, x² e isto'], ['se a == b == c, de ~5 a ~6, 2^10 e a^b^c', 'se a == b == c, de ~5 a ~6, 2^10 e a^b^c'], ['x==1&&y==2', 'x==1&&y==2'],
+  ];
+  for (const [md, texto] of casos) assert.equal(M.paraTexto(md), texto, md);
+  const [tabela] = M.analisar('| Item<br>completo | Preço<br/>(R$) |\n|---|---:|\n| a<br>b | 5 |');
+  assert.deepEqual(tabela.cabecalho[0], [{ t: 'texto', v: 'Item' }, { t: 'quebra' }, { t: 'texto', v: 'completo' }]);
+  assert.doesNotMatch(JSON.stringify(tabela), /<br/);
+  assert.match(M.paraTexto('$$\\begin{array}{r} 48 \\\\ + 27 \\\\ \\hline 75 \\end{array}$$'), /48.*27.*75/s);
+  // chegando aos pedaços: a conta sem "$" só aparece inteira, e nada pisca
+  const frase = 'Dá \\frac{1}{2} certo';
+  for (let k = 0; k <= frase.length; k++) assert.doesNotMatch(M.paraTexto(M.fecharPontas(frase.slice(0, k))), /[\\{}]/, frase.slice(0, k));
+  assert.equal(F.contasEmTexto('Dá \\frac{1}{2} certo'), 'Dá 1/2 certo');
+  const inicio = process.hrtime.bigint();
+  for (const ruim of ['\\frac{'.repeat(8000), '\\sqrt{{{{{'.repeat(5000), '<div>'.repeat(20000), '<details><summary>'.repeat(4000), '=='.repeat(20000), 'a^'.repeat(20000), '<div>\n'.repeat(5000)]) { M.paraTexto(ruim); M.fecharPontas(ruim); }
+  assert.ok(Number(process.hrtime.bigint() - inicio) / 1e6 < 4000, 'entradas hostis não travam');
+});
+
 test('as listas de verdade: outra lista, código e tabela dentro de um item; a numeração segue; os avisos têm nome', () => {
   const [lista] = M.analisar('1. um\n   - a\n   - b\n\n   ```js\n   const x = 1;\n   ```\n2. dois\n3. três');
   assert.equal(lista.tipo, 'lista');

@@ -35,7 +35,7 @@
   };
   const botao = (texto, onclick, classe = 'botao pequeno') => h('button', { class: classe, type: 'button', texto, onclick });
 
-  const CORES = ['#7c3aed', '#db2777', '#0891b2', '#16a34a', '#ea580c', '#ca8a04', '#2563eb', '#9333ea'];
+  const CORES = ['#2563eb', '#db2777', '#0891b2', '#16a34a', '#ea580c', '#ca8a04', '#475569', '#9333ea'];
   // v0.79.0: o número da faixa em branco ou quase preto, o que tiver mais contraste com a cor dela (todas passam de 4,5:1)
   const textoSobre = (hex) => (G && G.textoSobre ? G.textoSobre(hex) : '#ffffff');
   const CHAVE = 'gc-musica-atual';
@@ -552,7 +552,7 @@
     ctx.clearRect(0, 0, w, hgt);
     const n = 48;
     const larg = w / n;
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acento') || '#6d28d9';
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acento') || '#1d5bd8';
     for (let i = 0; i < n; i++) {
       const v = dados[Math.floor((i / n) ** 1.6 * dados.length)] / 255;
       ctx.fillRect(i * larg + 1, hgt - v * hgt, larg - 2, v * hgt);
@@ -716,7 +716,7 @@
     const w = cv.width;
     const hgt = cv.height;
     ctx.clearRect(0, 0, w, hgt);
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acento') || '#6d28d9';
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acento') || '#1d5bd8';
     const por = Math.max(1, Math.floor(x.length / w));
     for (let i = 0; i < w; i++) {
       let mn = 0;

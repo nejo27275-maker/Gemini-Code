@@ -1,0 +1,147 @@
+/* sistema.css (v0.110.0) — o visual do Gemini Code num lugar só: as cores, a letra, os botões, os campos, os cartões, as abas e
+ * os estados (passar o mouse, foco, carregando, erro, vazio), iguais no celular, no computador e na web. Entra por último
+ * em cada página: a folha da página cuida do lugar das coisas, e esta, da aparência. Azul é a cor principal; as outras
+ * só dizem algo (verde deu certo, amarelo atenção, vermelho erro). No modo voz (tela escura), entra antes da folha dele.
+ * As cores são as mesmas do chat.css; tests/sistemaVisual.test.js confere o contraste e que nenhuma página foge daqui. */
+:root {
+  --fundo: #f6f7f9;
+  --superficie: #ffffff;
+  --superficie-2: #eef1f5;
+  --borda: #dbe0e7;
+  --borda-campo: #87909f; /* a borda do que se preenche: 3:1 sobre o branco */
+  --borda-botao: #bcc4d0;
+  --texto: #171b21;
+  --texto-2: #4b5563;
+  --acento: #1d5bd8;
+  --acento-forte: #174bb5;
+  --acento-texto: #ffffff;
+  --acento-fraco: #e8efff;
+  --ok: #166534;
+  --alerta: #92400e;
+  --alerta-fundo: #fef3c7;
+  --perigo: #b91c1c;
+  --aviso-fundo: #fff8e8;
+  --aviso-borda: #e5b454;
+  --sombra: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --raio: 10px;
+  --raio-cartao: 14px;
+  --alvo: 40px; /* a altura de um botão ou campo; no dedo, 44 px */
+  --letra-sistema: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #0f1115;
+    --superficie: #171a20;
+    --superficie-2: #20252d;
+    --borda: #323843;
+    --borda-campo: #6f7a8a;
+    --borda-botao: #4a5260;
+    --texto: #eceef2;
+    --texto-2: #b3bcc8;
+    --acento: #7ba6ff;
+    --acento-forte: #9bbcff;
+    --acento-texto: #0b1222;
+    --acento-fraco: #1d2a45;
+    --ok: #4ade80;
+    --alerta: #fbbf24;
+    --alerta-fundo: #2a2210;
+    --perigo: #fca5a5;
+    --aviso-fundo: #2a2210;
+    --aviso-borda: #7a6126;
+    --sombra: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+}
+@media (pointer: coarse) { :root { --alvo: 44px; } }
+
+/* ---- a letra ---- */
+body { font-family: var(--letra-sistema); font-size: 16px; line-height: 1.55; -webkit-text-size-adjust: 100%; }
+h1, h2, h3 { line-height: 1.3; text-wrap: balance; }
+.explica, .detalhe, .vazio, .nota-detalhe { font-size: 15px; line-height: 1.5; }
+a { text-underline-offset: 2px; }
+a:not([class]) { color: var(--acento); }
+
+/* ---- o foco: sempre visível, sempre igual ---- */
+:focus-visible, .botao:focus-visible, .aba:focus-visible, .chip:focus-visible, .campo input:focus-visible, .campo select:focus-visible, .campo textarea:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--acento); outline-offset: 2px;
+}
+
+/* ---- o topo ---- */
+header.topo { background: var(--superficie); border-bottom: 1px solid var(--borda); }
+.topo .titulo { font-size: 18px; font-weight: 700; line-height: 1.25; letter-spacing: 0; }
+.topo .subtitulo, .topo .estado { font-size: 13px; color: var(--texto-2); }
+
+/* ---- botões ---- */
+.botao {
+  min-height: var(--alvo); padding: 8px 14px; border: 1px solid var(--borda-botao); border-radius: var(--raio);
+  background: var(--superficie); color: var(--texto); font-size: 15px; font-weight: 600; line-height: 1.25; text-decoration: none;
+  touch-action: manipulation; cursor: pointer; transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.botao svg { width: 20px; height: 20px; flex: none; }
+.botao:hover:not(:disabled) { background: var(--superficie-2); filter: none; }
+.botao:active:not(:disabled) { background: var(--borda); }
+.botao.icone { width: var(--alvo); min-width: var(--alvo); height: var(--alvo); padding: 0; border-color: var(--borda); }
+.botao.primario, .botao.botao-primario { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+.botao.primario:hover:not(:disabled), .botao.primario:active:not(:disabled), .botao.botao-primario:hover:not(:disabled) { background: var(--acento-forte); border-color: var(--acento-forte); }
+.botao.perigo { color: var(--perigo); border-color: var(--perigo); }
+.botao.discreto { background: transparent; border-color: transparent; color: var(--texto-2); }
+.botao.botao-ia, .botao.ia { background: var(--acento-fraco); border-color: transparent; color: var(--acento); }
+.botao.botao-ia:hover:not(:disabled), .botao.ia:hover:not(:disabled) { background: var(--acento-fraco); border-color: var(--acento); }
+.botao[aria-pressed="true"] { background: var(--acento-fraco); border-color: var(--acento); color: var(--acento); }
+.botao.primario[aria-pressed="true"] { background: var(--acento); color: var(--acento-texto); }
+.botao.pequeno { min-height: 36px; padding: 5px 12px; font-size: 14px; }
+.botao.icone.pequeno { width: 36px; min-width: 36px; height: 36px; padding: 0; }
+.botao:disabled { opacity: 0.55; cursor: default; }
+[aria-busy="true"].botao { cursor: progress; opacity: 0.75; }
+
+/* ---- campos ---- */
+.campo { font-size: 14px; color: var(--texto-2); }
+.campo input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), .campo select, .campo textarea,
+.campos label > input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), .campos label > select, .campos label > textarea,
+.busca input, .procurar input {
+  min-height: var(--alvo); padding: 8px 12px; border: 1px solid var(--borda-campo); border-radius: var(--raio);
+  background-color: var(--superficie); color: var(--texto); font-size: 16px;
+}
+.principal input, .principal select, .principal textarea { border-color: var(--borda-campo); }
+input:placeholder-shown { text-overflow: ellipsis; }
+input::placeholder, textarea::placeholder { color: var(--texto-2); opacity: 1; }
+[aria-invalid="true"] { border-color: var(--perigo) !important; }
+/* a setinha das listas: a mesma em todo lugar (o select do sistema muda de cara em cada aparelho) */
+select:not([multiple], [size]) {
+  appearance: none; -webkit-appearance: none; padding-right: 30px !important; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--texto-2) 50%), linear-gradient(-45deg, transparent 50%, var(--texto-2) 50%);
+  background-position: right 16px top calc(50% + 1px), right 11px top calc(50% + 1px); background-size: 5px 5px; background-repeat: no-repeat;
+}
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--acento); }
+
+.campos { align-items: end; }
+.campo, .formulario, .formulario > *, .campo > * { min-width: 0; } /* um campo encolhe com a tela em vez de passar da borda */
+@media (pointer: coarse) { .botao.pequeno { min-height: 40px; min-width: 40px; } }
+
+/* ---- cartões ---- */
+.cartao { border-radius: var(--raio-cartao); box-shadow: var(--sombra); }
+.cartao h2, .cartao-titulo { font-size: 17px; }
+
+/* ---- abas: uma faixa, com a escolhida em destaque (a mesma do Normal e Ultra em "Quem responde") ---- */
+.abas[role="tablist"]:not(.filtros) { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 0; border-radius: 12px; background: var(--superficie-2); }
+.aba[role="tab"], .aba-botao[role="tab"] {
+  flex: 1 1 auto; min-height: var(--alvo); padding: 6px 10px; border: 1px solid transparent; border-radius: 9px; background: transparent;
+  color: var(--texto-2); font-size: 15px; font-weight: 600; line-height: 1.2; cursor: pointer;
+}
+.aba[role="tab"]:hover, .aba-botao[role="tab"]:hover { color: var(--texto); }
+.aba[role="tab"][aria-selected="true"], .aba-botao[role="tab"][aria-selected="true"] {
+  background: var(--superficie); border-color: var(--borda); color: var(--acento); box-shadow: var(--sombra);
+}
+
+@media (max-width: 380px) { .aba[role="tab"], .aba-botao[role="tab"] { padding: 6px; font-size: 14px; } }
+
+/* ---- chips e filtros ---- */
+.chip, .filtro { min-height: 36px; border: 1px solid var(--borda-botao); border-radius: 999px; background: var(--superficie); color: var(--texto); font-size: 14px; }
+.chip:hover:not(:disabled), .filtro:hover { border-color: var(--acento); }
+.filtro[aria-selected="true"], .filtro[aria-pressed="true"], .chip[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+
+/* ---- estados ---- */
+.status.erro, .erro { color: var(--perigo); }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01ms !important; } }
+/* o contraste alto do sistema (Windows, Android): as bordas viram as dele */
+@media (forced-colors: active) { .botao, .cartao, .aba[role="tab"][aria-selected="true"] { border: 1px solid; } }

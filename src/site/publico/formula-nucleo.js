@@ -331,7 +331,10 @@
       if (nome === 'array' || nome === 'tabular') { opcional(); colunas = cru().replace(/[^lcr]/g, '').slice(0, MAX_COLUNAS); } else if (nome === 'alignat' || nome === 'alignedat') cru();
       const linhas = [];
       let linha = [];
+      // \hline antes de uma linha: o risco da conta armada (48 + 27, risco, 75). v0.110.0: ele sumia
+      const risco = () => { const m = /^\s*\\hline(?![a-zA-Z])/.exec(s.slice(i, i + 40)); if (m) { i += m[0].length; if (linhas.length) linha.risco = true; } };
       while (i < s.length) {
+        if (!linha.length) risco();
         const c = com([FIM.celula], lista);
         if (linha.length < MAX_COLUNAS) linha.push(c);
         if (i >= s.length) break;
@@ -696,7 +699,7 @@
           const dentro = { bloco: passos || no.jeito === 'centro' ? ctx.bloco : false, menor: ctx.menor };
           const n = Math.max(1, ...no.linhas.map((l) => l.length));
           const t = mm('mtable', { class: `mc-tabela mc-${no.jeito}`, ...(dentro.bloco ? { displaystyle: 'true' } : {}) }, ...no.linhas.map((l) => mm('mtr', null,
-            ...Array.from({ length: n }, (_, k) => mm('mtd', { class: ladoDe(k) }, ...(l[k] ? emLinha(l[k].f, dentro, passos && k % 2 ? 'ord' : '') : []))))));
+            ...Array.from({ length: n }, (_, k) => mm('mtd', { class: l.risco ? `${ladoDe(k)} mc-risca` : ladoDe(k) }, ...(l[k] ? emLinha(l[k].f, dentro, passos && k % 2 ? 'ord' : '') : []))))));
           return no.a || no.z ? cercado(no.a, no.z, mm('math', null, t)) : t;
         }
         default: return mm('mrow', null);
@@ -803,7 +806,7 @@
         case 'cerca': return { s: `${no.binomio ? 'C' : ''}${no.a}${doNo(no.f).s}${no.z}`, uma: Boolean(no.a && no.z) };
         case 'tab': {
           const linhas = no.linhas.map((l) => l.map((c) => doNo(c).s).filter((x) => x !== '').join(no.jeito === 'passos' ? ' ' : no.jeito === 'casos' ? ', ' : '  ').replace(/ {3,}/g, '  ').trim());
-          if (no.jeito === 'passos' || no.jeito === 'centro') return { s: linhas.join('\n'), uma: false };
+          if (no.jeito === 'passos' || no.jeito === 'centro') return { s: linhas.map((l, k) => (no.linhas[k].risco && l ? `───\n${l}` : l)).join('\n'), uma: false };
           const a = no.a || (no.jeito === 'matriz' ? '[' : '');
           const z = no.z || (no.jeito === 'matriz' ? ']' : '');
           return { s: `${a}${no.jeito === 'casos' ? ' ' : ''}${linhas.join('; ')}${z}`, uma: Boolean(a && z) };
@@ -950,6 +953,36 @@
     return null;
   }
 
+  // quantos pedaços entre chaves cada comando pede
+  const SOLTAS = tabela({ frac: 2, dfrac: 2, tfrac: 2, cfrac: 2, binom: 2, sqrt: 1, boxed: 1, vec: 1, overline: 1, text: 1, textbf: 1, mathrm: 1, mathbf: 1 });
+  const SINAIS_SOLTOS = /^\\(?:times|cdot|div|pm|approx|neq|leq|geq|infty|Rightarrow|rightarrow|degree|circ)(?![a-zA-Z])/;
+  const COMECOS_SOLTOS = [...Object.keys(SOLTAS), 'times', 'cdot', 'approx', 'infty', 'Rightarrow', 'rightarrow', 'degree'];
+  const GRUPO = /^\s{0,2}\{(?:[^{}\n]|\{(?:[^{}\n]|\{[^{}\n]*\})*\})*\}/;
+  /**
+   * v0.110.0: a conta que a IA escreveu sem os "$" em volta: "\frac{1}{2}", "\boxed{42}", "3 \times 4". Só os comandos da
+   * lista e só com os pedaços fechados; um caminho do Windows ("C:\times\a") não é conta.
+   * @returns {{ tex: string, fim: number, bloco: false } | null | 'metade'} 'metade': ainda está chegando
+   */
+  function solta(s, i) {
+    if (s[i] !== '\\' || (i > 0 && /[\\:/\w]/.test(s[i - 1]) && !/\d/.test(s[i - 1]))) return null;
+    const resto = s.slice(i, i + MAX_LINHA);
+    const sinal = SINAIS_SOLTOS.exec(resto);
+    if (sinal) return resto[sinal[0].length] === '\\' ? null : { tex: sinal[0], fim: i + sinal[0].length, bloco: false };
+    const nome = /^\\([a-zA-Z]+)/.exec(resto);
+    if (nome && nome[0] === s.slice(i) && !tem(SOLTAS, nome[1]) && COMECOS_SOLTOS.some((n) => n.startsWith(nome[1]))) return 'metade'; // "\\fra", no fim do texto
+    if (!nome || !tem(SOLTAS, nome[1])) return null;
+    let k = nome[0].length;
+    if (nome[1] === 'sqrt') { const indice = /^\[[^\]\n{}]{1,6}\]/.exec(resto.slice(k)); if (indice) k += indice[0].length; }
+    for (let n = 0; n < SOLTAS[nome[1]]; n++) {
+      const g = GRUPO.exec(resto.slice(k));
+      if (!g) return /^\s{0,2}(?:\{[^\n]*)?$/.test(resto.slice(k)) ? 'metade' : null;
+      k += g[0].length;
+    }
+    const elevado = /^(?:[\^_](?:\{[^{}\n]{1,40}\}|[a-zA-Z0-9]))+/.exec(resto.slice(k));
+    if (elevado) k += elevado[0].length;
+    return { tex: resto.slice(0, k), fim: i + k, bloco: false };
+  }
+
   const ABRE_AMBIENTE = /^\\begin\{([a-zA-Z]+)\*?\}/;
   /**
    * Uma conta que ocupa linhas inteiras, a partir de `linhas[i]` ("$$" ou "\[" sozinhos numa linha, ou "\begin{align}").
@@ -1023,6 +1056,8 @@
       if (c === '$' || c === '\\') {
         const d = delimitada(s, i);
         if (d) { out += fn(d.tex, d.bloco); i = d.fim; inicioDeLinha = false; continue; }
+        const e = solta(s, i);
+        if (e && e.tex) { out += fn(e.tex, false); i = e.fim; inicioDeLinha = false; continue; }
         if (c === '\\' && i + 1 < s.length) { out += s.slice(i, i + 2); inicioDeLinha = s[i + 1] === '\n'; i += 2; continue; }
       }
       out += c;
@@ -1037,6 +1072,6 @@
   const contasEmFala = (texto) => trocar(texto, (tex) => ` ${paraFala(tex)} `);
 
   return Object.freeze({
-    MAX_TEX, MAX_LINHA, AMBIENTES, ler, montar, paraTexto, paraFala, delimitada, blocoDeConta, pareceConta, trocar, contasEmTexto, contasEmFala,
+    MAX_TEX, MAX_LINHA, AMBIENTES, ler, montar, paraTexto, paraFala, delimitada, solta, blocoDeConta, pareceConta, trocar, contasEmTexto, contasEmFala,
   });
 });

@@ -504,7 +504,7 @@ test('design app: o criador sozinho para o iPhone — caminhos relativos, CSP co
   assert.equal(r.codigo, 0, JSON.stringify(r.linhas));
   const arqs = fs.readdirSync(dest).sort();
   assert.deepEqual(arqs, ['LEIA-ME.txt', 'comum.js', 'design-nucleo.js', 'design.css', 'design.js', 'escrita.css', 'formula-nucleo.js', 'icone-192.png', 'icone-512.png',
-    'icone-mascara-512.png', 'index.html', 'manifest.webmanifest', 'markdown-nucleo.js', 'sw.js']);
+    'icone-mascara-512.png', 'index.html', 'manifest.webmanifest', 'markdown-nucleo.js', 'sistema.css', 'sw.js']);
   const html = fs.readFileSync(path.join(dest, 'index.html'), 'utf8');
   assert.match(html, /<meta name="gc-modo" content="sozinho">/);
   assert.match(html, /connect-src 'self' https:\/\/generativelanguage\.googleapis\.com;/);

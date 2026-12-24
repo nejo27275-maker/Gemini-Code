@@ -55,7 +55,7 @@
     const N = 120;
     const niveis = new Float32Array(N);
     const alvos = new Float32Array(N);
-    const CORES = { ocioso: 190, ouvindo: 186, pensando: 255, falando: 192, alerta: 38, erro: 352 };
+    const CORES = { ocioso: 212, ouvindo: 204, pensando: 226, falando: 214, alerta: 38, erro: 352 };
     let w = 0;
     let h = 0;
     let dpr = 1;

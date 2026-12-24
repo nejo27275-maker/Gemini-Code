@@ -1,44 +1,20 @@
 /* o modo treino do gemini-code (v0.66.0) — feito para o campo: letra grande, muito contraste (sol na tela), botões
  * fáceis de acertar com a mão suada. Cada fase tem a sua cor: aquecimento âmbar, principal verde, jogo azul, descanso
- * céu, volta à calma violeta. */
+ * céu, volta à calma verde-água. */
 :root {
-  --fundo: #f4f6f3;
-  --superficie: #ffffff;
-  --superficie-2: #eaeee8;
-  --borda: #d5ddd2;
-  --texto: #0f1a12;
-  --texto-2: #4d5d51;
-  --acento: #15803d;
-  --acento-texto: #ffffff;
-  --perigo: #b91c1c;
-  --aviso-fundo: #fff7d6;
-  --aviso-borda: #f2c94c;
-  --sombra: 0 1px 2px rgba(16, 40, 24, 0.06), 0 6px 18px rgba(16, 40, 24, 0.08);
   --f-aquecimento: #d97706;
   --f-principal: #15803d;
   --f-jogo: #1d4ed8;
-  --f-final: #7c3aed;
+  --f-final: #0f766e;
   --f-pausa: #0284c7;
   --f-livre: #475569;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #0b120d;
-    --superficie: #131d16;
-    --superficie-2: #1b281f;
-    --borda: #2a3a2f;
-    --texto: #eef6ef;
-    --texto-2: #a9bcad;
-    --acento: #4ade80;
-    --acento-texto: #052e16;
-    --perigo: #f87171;
-    --aviso-fundo: #2c2408;
-    --aviso-borda: #a16207;
-    --sombra: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
     --f-aquecimento: #f59e0b;
     --f-principal: #22c55e;
     --f-jogo: #60a5fa;
-    --f-final: #a78bfa;
+    --f-final: #2dd4bf;
     --f-pausa: #38bdf8;
     --f-livre: #94a3b8;
   }
@@ -145,7 +121,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 .plano-bloco[data-fase="final"] { border-left-color: var(--f-final); }
 .plano-bloco[data-fase="pausa"] { border-left-color: var(--f-pausa); }
 .plano-bloco-topo { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.fase-chip { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-2); }
+.fase-chip { font-size: 13px; font-weight: 700; color: var(--texto-2); }
 .plano-bloco-nome { font-weight: 700; }
 .plano-bloco-tempo { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 700; }
 .plano-bloco details { margin-top: 6px; }
@@ -167,7 +143,7 @@ svg { stroke-linecap: round; stroke-linejoin: round; }
 .av-palco[data-fase="final"] { --cor: var(--f-final); }
 .av-palco[data-fase="pausa"], .av-palco[data-tipo="descanso"] { --cor: var(--f-pausa); }
 .av-palco.pausado { filter: saturate(0.35); }
-.av-rotulo { margin: 0; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.92; }
+.av-rotulo { margin: 0; font-size: 15px; font-weight: 700; opacity: 0.92; }
 .av-nome { margin: 4px 0 0; font-size: clamp(20px, 5.2vw, 30px); line-height: 1.2; overflow-wrap: anywhere; }
 .av-tempo {
   margin: 4px 0; font-size: clamp(76px, 27vw, 210px); line-height: 1; font-weight: 800;

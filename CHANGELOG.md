@@ -24,6 +24,19 @@
 - **O que não voltou, por segurança:** o laboratório de ataque simulado (tirado na revisão de segurança) e copiar a voz de outra
   pessoa.
 
+**Um visual só, em azul, no celular, no computador e na web** (`src/site/publico/sistema.css`)
+
+- **As 27 páginas usam a mesma letra, os mesmos botões, campos, cartões e abas.** Antes, cada uma trazia as suas cores: a
+  música e as automações eram roxas, o treino e o estudo verdes, a Bíblia marrom. Verde, amarelo e vermelho agora só dizem
+  algo (deu certo, atenção, erro).
+- **No chat:** as escolhas do topo têm o nome em cima e o valor embaixo; no computador, o topo virou uma linha só; no
+  celular de 320 px, "Gemini Code" e "Na medida" aparecem inteiros. No menu, o nome de cada função aparece inteiro.
+- **Toque e leitura:** botões de 44 px no dedo, texto de 16 px, contraste conferido no claro e no escuro, o mesmo contorno
+  de foco em tudo. O "Meu dia" e o xadrez passavam da borda em 320 px; o design mostrava "M." no lugar do nome.
+- **A escrita, sem código cru:** `\frac{1}{2}` e `\boxed{42}` sem os cifrões viram conta; a conta armada ganhou o risco;
+  `<details>` e `<div align>` somem e fica o que está dentro; `H~2~O`, `x^2^` e `==marcado==` saem desenhados.
+- **Os apps de estudo** não esperam mais por fontes de outro site para abrir.
+
 **A IA aprende sozinha com você** (guia: `docs/APRENDER.md`)
 
 - **Ela anota sem você pedir:** o que você ensina, do que você gosta, o que você corrigiu, o comando que falhou e o que

@@ -1,13 +1,14 @@
 /* versão chat do modo site (v0.49.0) — uma conversa comum, clara ou escura conforme o sistema */
+/* as cores comuns têm o mesmo valor do sistema.css (tests/sistemaVisual.test.js confere) */
 :root {
   --fundo: #f6f7f9;
   --superficie: #ffffff;
-  --superficie-2: #f0f2f5;
-  --borda: #e2e5ea;
-  --texto: #1c2026;
-  --texto-2: #5d6673;
-  --acento: #2563eb; /* v0.49.3: #2f6feb ficava em 4,26:1 sobre o fundo (link na resposta); este passa no AA (4,5:1) */
-  --acento-forte: #1f58cc;
+  --superficie-2: #eef1f5;
+  --borda: #dbe0e7;
+  --texto: #171b21;
+  --texto-2: #4b5563;
+  --acento: #1d5bd8;
+  --acento-forte: #174bb5;
   --acento-texto: #ffffff;
   --voce: #e8efff;
   --voce-texto: #11295a;
@@ -16,12 +17,12 @@
   --codigo-topo: #1d222a;
   --codigo-texto: #e6e9ee;
   --aviso-fundo: #fff8e8;
-  --aviso-borda: #f0c36d;
+  --aviso-borda: #e5b454;
   --aviso-texto: #5e4100;
   --erro-fundo: #fdeef0;
   --erro-borda: #efa4ae;
   --erro-texto: #7d1b2a;
-  --sombra: 0 1px 2px rgba(16, 24, 40, 0.05), 0 2px 8px rgba(16, 24, 40, 0.06);
+  --sombra: 0 1px 2px rgba(16, 24, 40, 0.06);
   --largura: 820px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -29,12 +30,12 @@
   :root {
     --fundo: #0f1115;
     --superficie: #171a20;
-    --superficie-2: #1f232b;
-    --borda: #2b3039;
-    --texto: #e6e8ec;
-    --texto-2: #9ba4b0;
-    --acento: #6f9dff;
-    --acento-forte: #8db1ff;
+    --superficie-2: #20252d;
+    --borda: #323843;
+    --texto: #eceef2;
+    --texto-2: #b3bcc8;
+    --acento: #7ba6ff;
+    --acento-forte: #9bbcff;
     --acento-texto: #0b1222;
     --voce: #213052;
     --voce-texto: #e4ecff;
@@ -42,12 +43,12 @@
     --codigo-fundo: #0b0d11;
     --codigo-topo: #161a20;
     --aviso-fundo: #2a2210;
-    --aviso-borda: #6b5520;
+    --aviso-borda: #7a6126;
     --aviso-texto: #f3dca4;
     --erro-fundo: #2c1519;
     --erro-borda: #6e2a35;
     --erro-texto: #ffc9d1;
-    --sombra: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --sombra: 0 1px 2px rgba(0, 0, 0, 0.35);
   }
 }
 
@@ -97,6 +98,8 @@ svg { display: block; }
 .abrir-conversa .com-aliado { font-size: 11px; color: var(--texto-2); margin-left: 6px; }
 .menu-conversa { flex: 0 0 auto; border: 0; background: transparent; color: var(--texto-2); border-radius: 8px; padding: 4px 8px; opacity: 0; }
 .item-conversa:hover .menu-conversa, .item-conversa.atual .menu-conversa, .menu-conversa:focus-visible { opacity: 1; }
+.lista-conversas:empty { flex: 0 0 auto; }
+.lateral-rodape { margin-top: auto; }
 .conversas-vazio { margin: 4px 8px; font-size: 13px; color: var(--texto-2); }
 .lateral-rodape { border-top: 1px solid var(--borda); padding-top: 6px; display: grid; gap: 0; }
 .lateral-rodape .link-lateral { padding: 6px 10px; }
@@ -137,7 +140,7 @@ button.link-lateral:hover { background: var(--superficie); }
 @media (max-width: 900px) {
   /* no celular a lista desliza por cima da conversa */
   /* v0.79.0: fechada, ela também some do Tab e do leitor de tela (visibility depois de deslizar), não só da vista */
-  .lateral { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(86vw, 320px); transform: translateX(-102%); visibility: hidden; transition: transform 0.2s ease, visibility 0s linear 0.2s; box-shadow: var(--sombra); }
+  .lateral { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(88vw, 340px); transform: translateX(-102%); visibility: hidden; transition: transform 0.2s ease, visibility 0s linear 0.2s; box-shadow: var(--sombra); }
   .app[data-lateral="aberta"] .lateral { transform: none; visibility: visible; transition: transform 0.2s ease; }
   .app[data-lateral="fechada"] .lateral { display: flex; }
   .so-celular { display: grid; }
@@ -145,9 +148,9 @@ button.link-lateral:hover { background: var(--superficie); }
   /* v0.107.0: os modos em duas colunas: metade da altura, e a lista de conversas fica com o espaço (v0.109.0: só a
      lista; o título "Funções" continua numa linha inteira, em cima dela) */
   .lateral-funcoes-links { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
-  .lateral-rodape .link-lateral { min-width: 0; padding: 7px 8px; }
+  .lateral-rodape .link-lateral { min-width: 0; min-height: 44px; padding: 5px 8px; line-height: 1.25; }
   .lateral-rodape .link-lateral svg { flex: 0 0 auto; }
-  .lateral-rodape .link-lateral span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lateral-rodape .link-lateral span { overflow-wrap: anywhere; } /* v0.110.0: o nome inteiro, em duas linhas se precisar */
 }
 @media (prefers-reduced-motion: reduce) { .lateral { transition: none; } }
 
@@ -167,12 +170,12 @@ button.link-lateral:hover { background: var(--superficie); }
 .nome { margin: 0; font-size: 15px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* v0.73.0: uma linha só, mesmo no celular apertado */
 .subtitulo { margin: 0; font-size: 12px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .botao-sec {
-  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
-  border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 7px 12px; font-size: 14px;
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: var(--alvo, 40px);
+  border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 7px 12px; font-size: 14px; font-weight: 600;
 }
 .botao-sec:hover:not(:disabled) { background: var(--superficie-2); }
 .botao-sec:disabled { opacity: 0.5; cursor: default; }
-.botao-sec svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.botao-sec svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* ---- conversa ---- */
 .conversa { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 20px 16px 8px; }
@@ -260,7 +263,6 @@ button.link-lateral:hover { background: var(--superficie); }
   flex: 1; min-width: 0; border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 7px 10px;
 }
 .cartao-estado { margin: 0; font-size: 13px; font-weight: 600; }
-.botao { border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; padding: 7px 14px; font-weight: 600; font-size: 14px; }
 .botao:hover { background: var(--superficie-2); }
 .botao-primario { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
 .botao-primario:hover { background: var(--acento-forte); }
@@ -308,9 +310,7 @@ button.link-lateral:hover { background: var(--superficie); }
 .topo-acoes { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .botao-ate[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
 .botao-ate[aria-pressed="true"]:hover:not(:disabled) { background: var(--acento-forte); }
-/* v0.73.0: o modo Ultra (roxo, para não confundir com o "até terminar") e o "Continuar" depois de um erro */
-.botao-ultra[aria-pressed="true"] { background: #7c3aed; border-color: #7c3aed; color: #fff; }
-.botao-ultra[aria-pressed="true"]:hover:not(:disabled) { background: #6d28d9; }
+/* v0.73.0: o "Continuar" depois de um erro (v0.110.0: o Ultra ligado tem o mesmo azul do "até terminar"; o raio diz qual é) */
 .msg-continuar { list-style: none; display: flex; justify-content: flex-start; }
 .seguindo { margin: 6px 0 0; font-size: 13px; color: var(--texto-2); }
 .seguindo::before { content: "↻ "; }
@@ -334,7 +334,7 @@ button.link-lateral:hover { background: var(--superficie); }
 
 /* ---- v0.74.0: o "Melhorar o pedido" (o ✨ da caixa) e o pedido melhorado embaixo da fala ---- */
 .anexar.melhorar { margin-left: -4px; }
-.anexar.melhorar[aria-pressed="true"] { color: #b45309; background: color-mix(in srgb, #f59e0b 16%, transparent); }
+.anexar.melhorar[aria-pressed="true"] { color: var(--acento); background: color-mix(in srgb, var(--acento) 14%, transparent); }
 .melhorado { margin: 4px 2px 0; font-size: 13px; color: var(--texto-2); text-align: right; }
 .melhorado summary { cursor: pointer; list-style: none; }
 .melhorado summary::-webkit-details-marker { display: none; }
@@ -345,7 +345,6 @@ button.link-lateral:hover { background: var(--superficie); }
   background: var(--superficie); border: 1px dashed var(--borda); color: var(--texto);
 }
 .melhorado-falhou { margin: 4px 2px 0; font-size: 12px; color: var(--texto-2); text-align: right; }
-@media (prefers-color-scheme: dark) { .anexar.melhorar[aria-pressed="true"] { color: #fbbf24; } }
 
 /* ---- v0.87.0: o modo de estudo — o chapéu da caixa, a faixa com o nível e o cartão "Guardar no modo de estudo" ---- */
 .anexar[hidden] { display: none; }
@@ -502,6 +501,7 @@ button.link-lateral:hover { background: var(--superficie); }
 .md .md-titulo.md-t2 { font-size: 1.08em; }
 .md .md-titulo.md-t3 { font-size: 1em; }
 .md ul, .md ol { margin: 0 0 0.75em; padding-left: 1.5em; }
+.md ol { padding-left: 1.9em; } /* "10." não passa da borda */
 .md li { margin: 0.2em 0; }
 .md li > ul, .md li > ol { margin: 0.2em 0; }
 .md .md-tarefa { list-style: none; margin-left: -1.2em; }
@@ -535,24 +535,25 @@ button.link-lateral:hover { background: var(--superficie); }
 
 /* ---- v0.53.0: um site só — o seletor de aliado, o microfone e o "Ouvir" ---- */
 .identidade-textos { min-width: 0; }
-.aliado-caixa { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--texto-2); }
+/* v0.110.0: cada escolha é uma caixa com o nome em cima e o valor embaixo: dá para entender sem abrir, no celular e no PC */
+.aliado-caixa { position: relative; display: block; min-width: 0; color: var(--texto-2); }
+.aliado-rotulo, .ia-rotulo { position: absolute; z-index: 1; left: 11px; top: 5px; font-size: 11.5px; line-height: 1.2; pointer-events: none; }
 .aliado-caixa[hidden] { display: none; }
 /* o aliado, o modo, quem responde e o tamanho da resposta lado a lado na segunda linha do topo (o nome longo termina em
    "…"; no computador, cada um até 320 px). v0.107.0: quem responde fica com a parte maior (é o nome de um modelo) */
-.escolhas-topo { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; min-width: 0; }
+.escolhas-topo { grid-column: 1 / -1; display: flex; align-items: stretch; gap: 8px; min-width: 0; }
 .escolhas-topo[hidden] { display: none; }
-.escolhas-topo > .aliado-caixa { flex: 1 1 0; min-width: 0; max-width: 320px; }
+.escolhas-topo > .aliado-caixa { flex: 1 1 0; min-width: 0; max-width: 240px; }
 .escolhas-topo > .ia-caixa { flex-grow: 1.4; }
-.escolhas-topo .sel-aliado { flex: 1 1 auto; max-width: none; }
-.btn-quem { overflow: hidden; white-space: nowrap; text-align: left; cursor: pointer; padding: 1px 20px 1px 8px; position: relative; }
+.escolhas-topo .sel-aliado { display: block; width: 100%; max-width: none; }
+.btn-quem { overflow: hidden; white-space: nowrap; text-align: left; cursor: pointer; position: relative; text-overflow: ellipsis; padding-right: 24px; }
 /* a setinha de uma caixa que abre (a mesma ideia dos selects ao lado) */
-.btn-quem::after { content: ""; position: absolute; right: 8px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border: solid var(--texto-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.btn-quem::after { content: ""; position: absolute; right: 11px; top: 50%; border: 5px solid transparent; border-top-color: var(--texto-2); border-bottom: 0; margin-top: -1px; }
 .btn-quem:hover:not(:disabled) { background: var(--superficie-2); }
 .sel-aliado:disabled { border-style: dashed; cursor: not-allowed; }
 .sel-aliado {
-  min-width: 0; max-width: 46vw; border: 1px solid var(--borda); border-radius: 8px; padding: 1px 6px; font-family: inherit; font-size: 12px;
-  background: var(--superficie); color: var(--texto); text-overflow: ellipsis;
-  min-height: 26px; /* v0.100.0: um alvo de toque de 24 px ou mais (a escolha do aliado e a da IA) */
+  min-width: 0; max-width: 46vw; min-height: 46px; border: 1px solid var(--borda-campo, var(--borda)); border-radius: 10px; padding: 18px 10px 4px;
+  font-family: inherit; font-size: 14.5px; font-weight: 600; line-height: 1.3; background-color: var(--superficie); color: var(--texto); text-overflow: ellipsis;
 }
 .sel-aliado:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
 a.botao-sec { color: inherit; text-decoration: none; }
@@ -577,10 +578,26 @@ a.botao-sec { color: inherit; text-decoration: none; }
   .botao-sec span { display: none; }
   .botao-ate span { display: inline; } /* o modo até terminar precisa do nome para se entender */
   .botao-ultra span { display: none; } /* v0.73.0: no celular, o raio (roxo quando ligado) cabe; o nome não */
-  .aliado-rotulo { display: none; } /* v0.53.0: o espaço vai para o nome do aliado */
-  .escolhas-topo { gap: 8px; }
-  .escolhas-topo .ia-rotulo { display: none; } /* v0.107.0: as escolhas numa linha: só os valores (cada caixa diz o nome dela ao leitor de tela) */
-  .botao-sec { padding: 8px; }
+  .topo { padding-left: 6px; padding-right: 6px; column-gap: 4px; }
+  .identidade { gap: 4px; }
+  .topo .botao-icone { width: 44px; height: 44px; }
+  /* os botões do topo só com o desenho, sem borda: o toque continua grande e o nome "Gemini Code" cabe inteiro em 320 px */
+  .topo-acoes { gap: 0; }
+  .topo-acoes .botao-sec { min-width: 40px; min-height: 44px; padding: 8px; justify-content: center; border-color: transparent; background-color: transparent; }
+  .topo-acoes .botao-ate[aria-pressed="true"] { background: var(--acento); border-color: var(--superficie); }
+  .topo-acoes .botao-sec svg { width: 20px; height: 20px; }
+  .escolhas-topo { gap: 6px; padding: 0 4px; }
+  .escolhas-topo:has(#aliado-caixa:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .escolhas-topo > .aliado-caixa { max-width: none; }
+  /* o modo e o tamanho ficam com o que o nome pede ("Na medida" inteiro em 320 px), e a IA com o resto */
+  .escolhas-topo > .aliado-caixa { flex: 0 1 104px; }
+  .escolhas-topo > #modo-caixa { flex-basis: 84px; }
+  .escolhas-topo > .ia-caixa { flex: 1 1 0; }
+  .escolhas-topo .sel-aliado { padding-left: 8px; font-size: 14px; }
+  .escolhas-topo select.sel-aliado { padding-right: 18px !important; background-position: right 9px top calc(50% + 1px), right 4px top calc(50% + 1px); }
+  .escolhas-topo .btn-quem::after { right: 6px; }
+  .escolhas-topo .btn-quem { padding-right: 18px; }
+  .aliado-rotulo, .ia-rotulo { left: 9px; }
   .vazio { margin-top: 8vh; }
   .vazio h2 { font-size: 21px; }
 }
@@ -622,7 +639,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
 @media (max-width: 480px) {
   .caixa { flex-wrap: wrap; row-gap: 2px; padding: 4px 6px 6px 8px; }
   .caixa .anexar { margin-left: 0; }
-  .caixa textarea { flex: 1 1 calc(100% - 96px); padding: 7px 4px 7px 8px; }
+  .caixa textarea { flex: 1 1 calc(100% - 112px); padding: 7px 4px 7px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .digitando span { animation: none; opacity: 0.6; } .mic-chat[aria-pressed="true"], .botao-escrita[aria-busy="true"] { animation: none; } }
 
@@ -716,4 +733,24 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 .sugestao-comando-nome { flex: 0 0 auto; font: 600 13px var(--mono); }
 .sugestao-comando-desc { min-width: 0; overflow: hidden; color: var(--texto-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 /* v0.110.0: no dedo, os controles baixos ganham altura para acertar de primeira; com mouse ficam como estão */
-@media (pointer: coarse) { .sel-aliado { min-height: 34px; } .botao-escrita { min-height: 36px; } }
+@media (pointer: coarse) {
+  .botao-escrita, .escrita-botao, .fila-botao, .estudo-faixa-botao, .aprendeu-botao, .seguir .sugestao { min-height: 40px; }
+  .acao { min-height: 40px; padding: 6px 10px; font-size: 13px; }
+  .tempo summary { min-height: 40px; }
+  .anexar, .enviar, .mic-chat, .depois { width: 44px; height: 44px; }
+  .escrita-fechar, .anexo-tirar { width: 40px; height: 40px; }
+  .lateral-topo .botao-icone { width: 44px; height: 44px; }
+  .botao-nova, .busca-conversas, .abrir-conversa, .menu-conversa, .link-lateral, .lateral-funcoes-titulo { min-height: 44px; }
+  .menu-conversa { min-width: 44px; }
+  .busca-conversas { font-size: 16px; }
+  .abrir-conversa { font-size: 15px; }
+}
+/* v0.110.0: no computador, o nome, as escolhas e os botões numa linha só; "Nova conversa" já está na lista ao lado */
+@media (min-width: 901px) { .app:not([data-lateral="fechada"]) #btn-nova { display: none; } }
+@media (min-width: 1180px) {
+  .topo { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .identidade { grid-area: 1 / 1; }
+  .topo-acoes { grid-area: 1 / 3; }
+  .escolhas-topo { grid-area: 1 / 2; justify-content: center; }
+  .escolhas-topo > .aliado-caixa { max-width: 190px; }
+}

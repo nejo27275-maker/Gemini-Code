@@ -22,7 +22,7 @@ const ARQUIVOS = ['/comandos-chat.js', '/chat', '/chat.js', '/chat.css', '/', '/
   '/descricao-nucleo.js', '/efeitos-nucleo.js', '/estudo', '/estudo.js', '/estudo.css', '/estudo-nucleo.js', '/modos-nucleo.js', '/aovivo', '/aovivo.js', '/aovivo.css', '/aovivo-nucleo.js', '/editor', '/editor.js', '/editor.css', '/editor-nucleo.js', '/aparelho', '/aparelho.js', '/arquivos', '/arquivos.js', '/arquivos.css',
   '/aliados', '/aliados.js', '/aliados.css', '/oficina', '/oficina.js', '/oficina.css', '/oficina-midia.js', '/cofre-nucleo.js',
   '/bichinho', '/bichinho.js', '/bichinho.css', '/bichinho-nucleo.js', '/tuim.css',
-  '/markdown-nucleo.js', '/formula-nucleo.js', '/resposta-nucleo.js', '/escrita.css',
+  '/markdown-nucleo.js', '/formula-nucleo.js', '/resposta-nucleo.js', '/escrita.css', '/sistema.css',
   '/dia', '/dia.js', '/dia.css', '/chaves', '/chaves.js', '/chaves.css',
   '/cameras', '/cameras.js', '/cameras.css',
   '/funcoes', '/funcoes.js', '/funcoes.css', '/funcoes-nucleo.js',

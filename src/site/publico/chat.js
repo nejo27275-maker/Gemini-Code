@@ -987,7 +987,7 @@
   // O nível e a matéria são os mesmos da página /estudo, e os cartões que a IA fizer podem ser guardados lá.
   // ---------------------------------------------------------------------------
   function placeholderPadrao() {
-    return estudo ? 'Pergunte o que você quer aprender…' : 'Escreva ou fale uma mensagem…';
+    return estudo ? 'Pergunte o que você quer aprender…' : 'Escreva ou fale…';
   }
   /** O que a página /estudo guardou neste navegador ({ estado, estragado }; conferido pelo núcleo). */
   function lerEstudo() {

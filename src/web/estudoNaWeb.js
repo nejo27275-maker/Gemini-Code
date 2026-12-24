@@ -33,6 +33,27 @@ const EM_TODO_LUGAR = Object.freeze([['Abra pelo link do claude.ai para usar a I
 const MOTOR_DO_APP = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'resposta-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
   'modelos-nucleo.js', 'web-nucleo.js', 'aovivo-nucleo.js', 'web-base.js', 'web-estudo-ia.js']);
 
+/* v0.110.0: na versão web, os dois jogos usam a letra e o azul do site (o jogo, as perguntas e as contas são os mesmos):
+   o roxo e o rosa viram azul, o brilho em volta das coisas sai e nenhum texto fica abaixo de 12,5 px. Sem a letra do
+   Google Fonts, a página também não espera por outro site para aparecer. */
+const VISUAL = `
+/* ===== v0.110.0: o visual do Gemini Code ===== */
+:root{--cyan:#7ba6ff;--pur:#3b7bf0;--pink:#5b95ff;--mut:#aab4d4}
+body,.orb{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;letter-spacing:0}
+body::before{background:var(--bg)}
+body::after{display:none}
+.sec-t{font-size:15px;text-transform:none;letter-spacing:0;color:var(--txt)}
+.st{min-height:40px}
+:focus-visible{outline:3px solid #7ba6ff;outline-offset:2px}
+`;
+const cssNoVisualDoSite = (css) => css
+  .replace(/rgba\((?:168, ?85, ?247|255, ?45, ?149|0, ?229, ?255)/g, 'rgba(91,149,255')
+  .replace(/box-shadow:0 0 [^;}]+/g, 'box-shadow:none')
+  .replace(/filter:drop-shadow\(0 0 [^;}]+/g, 'filter:none')
+  .replace(/text-shadow:[^;}]+/g, 'text-shadow:none')
+  .replace(/font-family:Orbitron(?:,Nunito)?,sans-serif/g, 'font-family:system-ui,sans-serif')
+  .replace(/font-size:(?:8|9|10|11|12)(?:\.5)?px/g, 'font-size:12.5px') + VISUAL;
+
 const conta = (t, trecho) => t.split(trecho).length - 1;
 function trocar(texto, de, para, onde) {
   if (conta(texto, de) !== 1) throw new Error(`versão web: ${onde} mudou (esperava um "${de.slice(0, 70)}")`);
@@ -51,10 +72,11 @@ function arquivosDoEstudo(cspDe) {
     for (const n of [192, 180]) h = trocar(h, `../icons/${icone}-${n}.png`, `/icone-${nome}-${n}.png`, nome);
     h = trocar(h, '<script>window.SITE = true;</script>\n', '', nome);
     if (!h.includes(`<link href="${FONTES}" rel="stylesheet">`)) throw new Error(`versão web: ${nome} mudou (as fontes)`);
+    h = h.replace(/<link [^>]*fonts\.g(?:oogleapis|static)\.com[^>]*>\n?/g, '');
     const css = /<style>\n([\s\S]*?)<\/style>\n/.exec(h);
     if (!css || conta(h, '<style>') !== 1) throw new Error(`versão web: ${nome} mudou (o CSS)`);
     h = h.replace(css[0], () => `<link rel="stylesheet" href="/${nome}.css">\n`);
-    arquivos[`${nome}.css`] = css[1];
+    arquivos[`${nome}.css`] = cssNoVisualDoSite(css[1]);
     const fim = /<script>if \('serviceWorker' in navigator[^\n]*<\/script>\n/.exec(h);
     if (!fim) throw new Error(`versão web: ${nome} mudou (o service worker)`);
     h = h.replace(fim[0], () => '');
