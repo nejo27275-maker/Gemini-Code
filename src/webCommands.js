@@ -110,12 +110,13 @@ const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0
 // service worker já guardou), e a declaração dele vem pronta no ferramentas-web.js (a página abre mais leve)
 const IAS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js']);
 const APRENDER_WEB = Object.freeze(['aprender-nucleo.js', 'web-aprender.js']); // v0.107.0: aprender sozinha
+const EXTRAS_WEB = Object.freeze(['web-extras.js']); // v0.110.0: as ferramentas grandes do chat (o código, extras-web.js, só vem quando a IA chama uma)
 const ALIADOS_WEB = Object.freeze(['web-aliados.js']); // v0.110.0: os aliados (as regras, aliados-web.js, só vêm quando há um)
 const ARQUIVOS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'arquivos-web.js']); // v0.106.0: a página Arquivos
 const DO_MOTOR_POR_PAGINA = Object.freeze({
   'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
   'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
-  'index.html': [...IAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'chat.html': [...IAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'voz.html': [...IAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'arquivos.html': ARQUIVOS_WEB,
+  'index.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'chat.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'voz.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'arquivos.html': ARQUIVOS_WEB,
   'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB],
   'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', ...ALIADOS_WEB],
   'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'], // v0.110.0
@@ -124,7 +125,9 @@ const DO_MOTOR_POR_PAGINA = Object.freeze({
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 // v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
 // v0.110.0: e as regras dos aliados, só quando a pessoa tem um
-const OUTROS = Object.freeze(['previa.html', 'previa.js', 'model3d-web.js', 'aliados-web.js']);
+// v0.110.0: e as ferramentas grandes (e os núcleos delas), só quando a IA chama uma
+const OUTROS = Object.freeze(['previa.html', 'previa.js', 'model3d-web.js', 'aliados-web.js', 'extras-web.js', 'descricao-nucleo.js', 'musica-nucleo.js',
+  'efeitos-nucleo.js', 'treino-nucleo.js', 'markdown-nucleo.js']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
 const MODULOS_DO_TREINO = Object.freeze({
   'treino/index.js': path.join(RAIZ, 'treino', 'index.js'), 'futebol.js': path.join(RAIZ, 'futebol.js'),
@@ -174,6 +177,11 @@ const MODULOS_DA_OFICINA = Object.freeze(Object.fromEntries([
   'protecao/comum.js', 'protecao/golpes.js', 'protecao/senha.js', 'ui/textoSeguro.js', 'holograma.js', 'crc32.js', 'telefone.js', 'agenda.js',
   'futebol.js', 'criador.js', 'code-ia/model.js', 'code-ia/tokenizer.js',
 ].map((n) => [`oficina/${n}`, path.join(RAIZ, n)])));
+// v0.110.0: as ferramentas grandes do chat (extras-web.js): o futebol, a academia, a música, o vídeo com IA, o telefone e o golpe
+const MODULOS_DOS_EXTRAS = Object.freeze(Object.fromEntries([
+  'futebol.js', 'academia.js', 'datas.js', 'treino/index.js', 'tools/futebolTools.js', 'tools/academiaTools.js', 'tools/musicaTools.js',
+  'modelosDeMidia.js', 'securityScan.js', 'ui/textoSeguro.js', 'telefone.js', 'protecao/comum.js', 'protecao/golpes.js',
+].map((n) => [`extras/${n}`, path.join(RAIZ, n)])));
 const MODULOS_DO_3D = Object.freeze(Object.fromEntries([
   'model3d.js', 'model3dPrevia.js', 'png.js', 'crc32.js', 'ui/textoSeguro.js', 'tools/model3dTools.js',
 ].map((n) => [n, path.join(RAIZ, n)])));
@@ -295,7 +303,13 @@ function declaracaoDo3d() {
   const d = require('./tools/model3dTools').declarations.find((x) => x.name === 'model3d');
   return { name: d.name, description: d.description, parameters: d.parameters };
 }
+/** v0.110.0: as declarações do futebol, da academia e da música (as do celular), prontas pelo mesmo motivo. */
+const declaracoesDosExtras = () => Object.fromEntries(['futebol', 'academia', 'musica'].map((n) => {
+  const d = require(`./tools/${n}Tools`).declarations[0];
+  return [n, { name: d.name, description: d.description, parameters: d.parameters }];
+}));
 const pacoteDasFerramentas = () => pacote('ferramentas-web.js', MODULOS_DAS_FERRAMENTAS, {
+  'tools/extrasDeclaracoes.js': `module.exports = ${JSON.stringify(declaracoesDosExtras())};`,
   'skills/embutidas.js': `module.exports = ${JSON.stringify(skillsEmbutidas())};`,
   'tools/model3dDeclaracao.js': `module.exports = ${JSON.stringify(declaracaoDo3d())};`,
 });
@@ -313,10 +327,8 @@ const pacoteDosAliados = () => pacote('aliados-web.js', MODULOS_DOS_ALIADOS, {
     ferramentas: require('./tools').nomesNativos().filter((n) => !require('./personalAgents').FERRAMENTAS_DO_AGENTE.includes(n)),
   })};`,
 });
-/** v0.110.0: a Oficina para a web (src/web/publico/oficina-web.js): as ferramentas sem IA e o que o code-ia sabe. */
-const pacoteDaOficina = () => pacote('oficina-web.js', MODULOS_DA_OFICINA, {
-  // o Node traz estes dois; aqui, só o que as ferramentas usam: ler um nome de site com letras especiais (RFC 3492)
-  url: `exports.domainToUnicode = (host) => host.split('.').map((p) => {
+// ler um nome de site com letras especiais (o domainToUnicode do Node; RFC 3492)
+const URL_NA_WEB = `exports.domainToUnicode = (host) => host.split('.').map((p) => {
   if (!p.startsWith('xn--')) return p;
   const s = p.slice(4); const fim = s.lastIndexOf('-'); const saida = fim > 0 ? Array.from(s.slice(0, fim)) : [];
   let n = 128; let i = 0; let peso = 72;
@@ -336,7 +348,11 @@ const pacoteDaOficina = () => pacote('oficina-web.js', MODULOS_DA_OFICINA, {
     saida.splice(i++, 0, String.fromCodePoint(n));
   }
   return saida.join('');
-}).join('.');`,
+}).join('.');`;
+/** v0.110.0: a Oficina para a web (src/web/publico/oficina-web.js): as ferramentas sem IA e o que o code-ia sabe. */
+const pacoteDaOficina = () => pacote('oficina-web.js', MODULOS_DA_OFICINA, {
+  // o Node traz estes dois; aqui, só o que as ferramentas usam
+  url: URL_NA_WEB,
   http: '/* o servidor do criador é só do celular */',
   'oficina/config.js': "module.exports = { HOME_DIR: '/web' };",
   // a agenda: a página lê do cofre, põe aqui e guarda de volta o que mudou
@@ -345,6 +361,24 @@ const pacoteDaOficina = () => pacote('oficina-web.js', MODULOS_DA_OFICINA, {
   escreverJson(c, d) { m.valor = JSON.parse(JSON.stringify(d)); m.mudou = true; } };`,
   'oficina/code-ia/seed.js': `module.exports = ${JSON.stringify(fs.readdirSync(path.join(RAIZ, 'code-ia', 'seed')).filter((n) => /^[a-z0-9-]+\.md$/.test(n)).sort()
     .map((n) => ({ nome: n, texto: fs.readFileSync(path.join(RAIZ, 'code-ia', 'seed', n), 'utf8') })))};`,
+});
+/**
+ * v0.110.0: as ferramentas grandes do chat (src/web/publico/extras-web.js). O que elas gravariam no celular fica na
+ * memória da página; a chave só existe em "config" enquanto o pedido ao Google corre.
+ */
+const pacoteDosExtras = () => pacote('extras-web.js', MODULOS_DOS_EXTRAS, {
+  url: URL_NA_WEB,
+  // o "global" do Node: só o fetch. O navegador não deixa ler um redirecionamento; ele segue, e a CSP só deixa o do Google
+  'extras/rede.js': "exports.fetch = (u, o) => window.fetch(u, o && o.redirect === 'manual' ? { ...o, redirect: 'follow' } : o);",
+  'extras/tools/mediaTools.js': `const global = require('../rede');\n${textoDe(RAIZ, 'tools/mediaTools.js')}`,
+  'extras/musica/lyria.js': `const global = require('../rede');\n${textoDe(RAIZ, 'musica/lyria.js')}`,
+  'extras/config.js': "let chave = ''; module.exports = { HOME_DIR: '/web', _usar(c) { chave = c; }, loadConfig: () => ({ apiKey: chave }) };",
+  'extras/caminhos.js': "module.exports = { paraMostrar: () => 'na conversa', abrirSemLink() { throw new Error('sem disco na versão web'); } };",
+  'extras/midiaGerada.js': 'module.exports = { registrar() {} };',
+  'extras/emAndamento.js': 'module.exports = { acompanharTarefa: () => ({ fim() {} }) };',
+  'extras/tools/protectedPaths.js': 'module.exports = { isProtected: () => false, isSecret: () => false };',
+  'extras/musica/arquivos.js': `const novos = []; module.exports = { _novos: novos, pastaDeSaida: () => '/web', pastaDasMusicas: () => '/web', nomeDeArquivo: () => 'instrumental',
+  gravarNovos(d, n, lista) { return lista.map(([ext, bytes]) => { novos.push({ ext: ext.slice(1), bytes }); return d + '/' + n + ext; }); } };`,
 });
 /** v0.106.0: o modelo 3D para o chat (src/web/publico/model3d-web.js). */
 const pacoteDo3d = () => pacote('model3d-web.js', MODULOS_DO_3D);
@@ -390,6 +424,7 @@ function arquivosDaWeb() {
     'model3d-web.js': pacoteDo3d,
     'aliados-web.js': pacoteDosAliados,
     'oficina-web.js': pacoteDaOficina,
+    'extras-web.js': pacoteDosExtras,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
   for (const [nome, [n, mascaravel, tipo]] of Object.entries(ICONES)) gerados[nome] = () => iconeDe(tipo, n, { mascaravel });

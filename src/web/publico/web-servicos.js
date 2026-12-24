@@ -1210,7 +1210,8 @@
   // ---------------------------------------------------------------------------
   const ARQUIVOS_DAS_FERRAMENTAS = Object.freeze({ saude: '/web/saude.json', compras: '/web/compras.json', desafios: '/web/desafios.json' });
   const chaveDoArquivo = (c) => `ferramenta:${c.split('/').pop()}`;
-  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d', 'audio']);
+  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d', 'audio',
+    'futebol', 'academia', 'musica', 'video', 'telefone', 'golpe', 'apresentacao', 'documento']); // v0.110.0: as do web-extras.js
   // v0.108.0: a voz da IA (o "audio" do celular grava um WAV com o espeak; aqui o modelo de voz do Gemini, com a chave
   // da pessoa). Só as vozes prontas do Google: nunca a voz de alguém
   const VOZES_DO_GOOGLE = Object.freeze(['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus',
@@ -1282,6 +1283,15 @@
   const PEDE_O_ASSUNTO = Object.freeze(Object.assign(Object.create(null), {
     audio: /[áa]udio|\bvoz\b|vozes|narra[çcrd]|locu[çt]|\bwav\b|\bmp3\b|podcast|em voz alta|grava[rç]|falando|\bfal[ae] (?:isso|esse|este|o texto)|\bler (?:isso|esse|este|o texto)|\btts\b/i,
     model3d: /3\s?d\b|\bglb\b|\bstl\b|\bobj\b|\bmtl\b|gltf|imprim|impress[ãa]o|modelo|modelar|model3d|blender|godot|unity|maquete|escultur|objeto|pe[çc]a|cubo|esfera|cilindro|caneca|vaso|chaveiro|miniatura|boneco/i,
+    // v0.110.0: as do web-extras.js, pelo mesmo motivo (cada uma é uma declaração a mais no pedido)
+    futebol: /futebol|futsal|\bbola\b|t[áa]tic|escala[çc][ãa]o|prancheta|treino|treinar|escolinha|goleir|zagueir|atacante|campeonato|\bpse\b/i,
+    academia: /academia|muscula|treino|treinar|hipertrofia|supino|agachamento|b[íi]ceps|tr[íi]ceps|peitoral|gl[úu]teo|s[ée]ries|halter|calistenia/i,
+    musica: /m[úu]sica|can[çc][ãa]o|\bbeat|batida|melodia|acorde|instrumental|\btrilha|jingle|efeito sonoro|\bsom\b|\bsons\b|lo-?fi|\bfunk\b|sertanejo|\brock\b|escala (?:maior|menor|de)|\bnotas?\b|\bbpm\b/i,
+    video: /v[íi]deo|filme|clipe|anima[çc][ãa]o|\bomni\b|\bveo\b|\breels?\b|\bshorts?\b|v1_/i,
+    telefone: /whats|\bzap\b|\bsms\b|e-?mail|\blig(?:a|ar|ue|a[çc][ãa]o)\b|telefon|mensagem|manda(?:r)? (?:pra|para|um|uma)/i,
+    golpe: /golpe|fraude|falso|falsa|suspeit|phishing|segur[oa]|confi[áa]vel|\bpix\b|https?:\/\/|www\.|clonad|\blink\b/i,
+    apresentacao: /apresenta|\bslides?\b|power\s?point|\bppt|semin[áa]rio|palestra/i,
+    documento: /documento|\bpdf\b|\bword\b|\bdocx?\b|imprimir|relat[óo]rio|curr[íi]culo|\bcarta\b|contrato|trabalho (?:de|da|escolar)|apostila|reda[çc][ãa]o|arquivo/i,
   }));
   const FALAS_OLHADAS = 6;
   /** Os nomes das ferramentas do site que a conversa pede (`texto`: a fala de agora; `historico`: a conversa). */
@@ -1316,6 +1326,7 @@
         ...[declaracaoDasSkills()].filter(Boolean),
         ...[declaracaoDo3d()].filter(Boolean),
         ...(B && typeof B.falar === 'function' ? [FALAR] : []),
+        ...(window.GeminiWebExtras ? window.GeminiWebExtras.declaracoes() : []),
       ];
       return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo)
         && (!pede || !PEDE_O_ASSUNTO[d.name] || pede.has(d.name)))
@@ -1420,7 +1431,7 @@
    * Roda uma ferramenta do site. `perguntar(texto)` mostra a pergunta na conversa e devolve a resposta da pessoa (o
    * desafio pergunta antes de criar). @returns {Promise<string>} o resultado, como o celular devolve
    */
-  async function rodarFerramentaDoSite(nome, args, { perguntar, sinal, modo = '' } = {}) {
+  async function rodarFerramentaDoSite(nome, args, { perguntar, sinal, modo = '', avisar } = {}) {
     if (!FERRAMENTAS_NO_SITE.includes(nome)) return `Erro: a ferramenta ${nome} não roda direto no site.`;
     if (SO_NO_MODO[nome] && SO_NO_MODO[nome] !== modo) return `Erro: ${nome} só existe no modo ${SO_NO_MODO[nome]}.`;
     const a = objeto(args) ? args : {};
@@ -1433,6 +1444,7 @@
     }
     if (nome === 'model3d') return rodarModelo3d(a);
     if (nome === 'audio') return rodarFala(a, sinal);
+    if (window.GeminiWebExtras && window.GeminiWebExtras.NOMES.includes(nome)) return window.GeminiWebExtras.rodar(nome, a, { perguntar, sinal, avisar });
     if (!prepararFerramentas()) return 'Erro: as ferramentas do site não carregaram nesta página.';
     if (nome === 'read_skill') {
       const m = /^(?:\.?\/?skills\/)?([a-z0-9][a-z0-9-]{0,60})(?:\/SKILL\.md)?$/.exec(typeof a.path === 'string' ? a.path.trim() : '');

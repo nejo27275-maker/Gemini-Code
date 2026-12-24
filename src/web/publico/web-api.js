@@ -128,11 +128,19 @@
   const ID_MODELO_OK = /^m3d_[a-f0-9]{16}$/;
   // v0.108.0: as falas que a IA gravou (a ferramenta "audio" do site), cifradas como os áudios da pessoa
   const ID_FALA_OK = /^fala_[a-f0-9]{16}$/;
-  const NOME_FALA_OK = /^fala-\d{8}-\d{6}(?:-\d{1,2})?\.wav$/;
+  const NOME_FALA_OK = /^(?:fala|musica|efeito|instrumental)-\d{8}-\d{6}(?:-\d{1,2})?\.(?:wav|mp3)$/; // v0.110.0: e a música, o efeito e o instrumental
+  // v0.110.0: os vídeos que a IA fez (a ferramenta "video"), cifrados como o resto
+  const ID_FILME_OK = /^filme_[a-f0-9]{16}$/;
+  const NOME_FILME_OK = /^video-\d{8}-\d{6}\.mp4$/;
+  const MAX_FILMES = 20;
+  const MAX_BYTES_FILMES = 400 * 1024 * 1024;
   const MAX_FALAS = 30;
   const MAX_BYTES_FALAS = 60 * 1024 * 1024;
-  const NOME_MODELO_OK = /^modelo-3d-[0-9]{8}-[0-9]{6}\.(glb|obj|mtl|stl)$/;
-  const TIPO_DO_MODELO = Object.freeze(Object.assign(Object.create(null), { glb: 'model/gltf-binary', obj: 'model/obj', mtl: 'model/mtl', stl: 'model/stl' }));
+  // v0.110.0: e os outros arquivos que vão junto de uma prévia (a apresentação, o documento, a prancheta). O .html e o .svg
+  // são só para baixar: com um tipo genérico, o navegador nunca os abre como página deste endereço
+  const NOME_MODELO_OK = /^(?:modelo-3d-[0-9]{8}-[0-9]{6}\.(?:glb|obj|mtl|stl)|(?:apresentacao|documento|prancheta)-[0-9]{8}-[0-9]{6}\.(?:html|md|svg))$/;
+  const BASES_DO_ARQUIVO = Object.freeze(['apresentacao', 'documento', 'prancheta']);
+  const TIPO_DO_MODELO = Object.freeze(Object.assign(Object.create(null), { glb: 'model/gltf-binary', obj: 'model/obj', mtl: 'model/mtl', stl: 'model/stl', html: 'application/octet-stream', svg: 'application/octet-stream', md: 'text/plain; charset=utf-8' }));
   const MAX_IMAGENS = 40;
   const MAX_BYTES_IMAGENS = 200 * 1024 * 1024;
   const MAX_NA_MEMORIA = 6;
@@ -360,6 +368,8 @@
     const x = p && p.functionResponse ? p.midia : null;
     const fala = falaDaParte(p);
     if (fala) return { id: fala.id, nome: fala.nome, midia: 'audio', tamanho: fala.tamanho };
+    const filme = filmeDaParte(p);
+    if (filme) return { id: filme.id, nome: filme.nome, midia: 'video', tamanho: filme.tamanho };
     if (!objeto(x) || typeof x.id !== 'string' || !ID_IMAGEM_OK.test(x.id)) return null;
     const nome = typeof x.nome === 'string' && NOME_IMAGEM_OK.test(x.nome) ? x.nome : 'imagem.png';
     const tamanho = typeof x.tamanho === 'number' && Number.isFinite(x.tamanho) && x.tamanho >= 0 ? Math.floor(x.tamanho) : 0;
@@ -371,6 +381,12 @@
     const x = p && p.functionResponse ? p.midia : null;
     if (!objeto(x) || typeof x.id !== 'string' || !ID_FALA_OK.test(x.id)) return null;
     return { id: x.id, nome: typeof x.nome === 'string' && NOME_FALA_OK.test(x.nome) ? x.nome : 'fala.wav', tamanho: Number.isSafeInteger(x.tamanho) && x.tamanho >= 0 ? x.tamanho : 0 };
+  }
+  /** v0.110.0: o vídeo que a IA fez, conferido do mesmo jeito. */
+  function filmeDaParte(p) {
+    const x = p && p.functionResponse ? p.midia : null;
+    if (!objeto(x) || typeof x.id !== 'string' || !ID_FILME_OK.test(x.id)) return null;
+    return { id: x.id, nome: typeof x.nome === 'string' && NOME_FILME_OK.test(x.nome) ? x.nome : 'video.mp4', tamanho: Number.isSafeInteger(x.tamanho) && x.tamanho >= 0 ? x.tamanho : 0 };
   }
   /** v0.106.0: os arquivos do modelo 3D que vão junto de uma prévia (conferidos: o id, o nome e o tipo). */
   function modelosDe(x) {
@@ -451,7 +467,7 @@
     const em = Date.now();
     const d = new Date(em);
     const p = (x) => String(x).padStart(2, '0');
-    const base = `modelo-3d-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    const base = `${BASES_DO_ARQUIVO.includes(modelos[0].base) ? modelos[0].base : 'modelo-3d'}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
     const lista = modelos.slice(0, 3).map((m) => {
       const ext = String(m.nome).split('.').pop().toLowerCase();
       return { id: `m3d_${hex(8)}`, nome: `${base}.${ext}`, tipo: TIPO_DO_MODELO[ext], tamanho: m.bytes.length, bytes: m.bytes };
@@ -473,7 +489,7 @@
       const dono = (await lerImagens()).find((e) => modelosDe(e).some((m) => m.id === id));
       const m = dono && modelosDe(dono).find((y) => y.id === id);
       const bytes = m ? await B.dados.lerBinario(`modelo:${id}`) : undefined;
-      if (!bytes || !m.tipo) return json(404, { erro: 'esse modelo 3D não está mais guardado neste navegador' });
+      if (!bytes || !m.tipo) return json(404, { erro: 'esse arquivo não está mais guardado neste navegador' });
       x = { bytes, tipo: m.tipo };
     }
     return new Response(new Blob([x.bytes], { type: x.tipo }), { status: 200, headers: { 'content-type': x.tipo, 'cache-control': 'no-store' } });
@@ -490,7 +506,7 @@
     for (const [id, m] of naMemoria) if (sair.has(m.conversa)) naMemoria.delete(id);
     // v0.101.0: as fotos que a pessoa mandou nelas saem junto; v0.102.0: e os áudios e os vídeos (o pacote e o original)
     const IMAGENS = { indice: 'imagens', ler: lerImagens, apagarBytes: apagarBytesDaImagem };
-    for (const g of [IMAGENS, FOTOS, AUDIOS, VIDEOS, FALAS]) {
+    for (const g of [IMAGENS, FOTOS, AUDIOS, VIDEOS, FALAS, FILMES]) {
       const lista = await g.ler();
       const ficam = lista.filter((e) => !sair.has(e.conversa));
       if (ficam.length === lista.length) continue;
@@ -661,8 +677,9 @@
   const AUDIOS = guardados({ indice: 'audios', prefixo: 'audio', idOk: W.ID_AUDIO_OK, daParte: W.audioDaParte, max: MAX_AUDIOS, maxBytes: MAX_BYTES_AUDIOS });
   const VIDEOS = guardados({ indice: 'videos', prefixo: 'video', idOk: W.ID_VIDEO_OK, daParte: W.videoDaParte, max: MAX_VIDEOS, maxBytes: MAX_BYTES_VIDEOS, extra: 'video-original' });
   const FALAS = guardados({ indice: 'falas', prefixo: 'fala', idOk: ID_FALA_OK, daParte: falaDaParte, max: MAX_FALAS, maxBytes: MAX_BYTES_FALAS }); // v0.108.0
+  const FILMES = guardados({ indice: 'filmes', prefixo: 'filme', idOk: ID_FILME_OK, daParte: filmeDaParte, max: MAX_FILMES, maxBytes: MAX_BYTES_FILMES }); // v0.110.0
   /** O tipo guardado de um arquivo que a pessoa mandou (v0.108.0: ou de uma fala da IA), pelo id (null se o id não é de nenhum). */
-  const guardadosDe = (id) => (W.ID_FOTO_OK.test(id) ? FOTOS : W.ID_AUDIO_OK.test(id) ? AUDIOS : W.ID_VIDEO_OK.test(id) ? VIDEOS : ID_FALA_OK.test(id) ? FALAS : null);
+  const guardadosDe = (id) => (W.ID_FOTO_OK.test(id) ? FOTOS : W.ID_AUDIO_OK.test(id) ? AUDIOS : W.ID_VIDEO_OK.test(id) ? VIDEOS : ID_FALA_OK.test(id) ? FALAS : ID_FILME_OK.test(id) ? FILMES : null);
 
   /**
    * /api/midia de um vídeo que a pessoa mandou (v0.102.0): o original, para tocar (o escolhido, o desta página ou o
@@ -685,12 +702,12 @@
   async function midiaDoAnexo(id) {
     const g = guardadosDe(id);
     if (g === VIDEOS) return await midiaDoVideo(id);
-    const midia = g === AUDIOS || g === FALAS ? 'audio' : 'imagem';
+    const midia = g === AUDIOS || g === FALAS ? 'audio' : g === FILMES ? 'video' : 'imagem';
     let x = anexosNaFila.get(id) || naMemoria.get(id);
     if (!x) {
       const bytes = await g.bytes(id);
       const f = bytes ? W.formatoDoArquivo(bytes) : null;
-      if (!f || f.midia !== midia) return json(404, { erro: g === FALAS ? 'essa fala não está mais guardada neste navegador' : midia === 'audio' ? 'esse áudio não está mais guardado neste navegador' : 'essa foto não está mais guardada neste navegador' });
+      if (!f || f.midia !== midia) return json(404, { erro: g === FALAS ? 'esse áudio não está mais guardado neste navegador' : g === FILMES ? 'esse vídeo não está mais guardado neste navegador' : midia === 'audio' ? 'esse áudio não está mais guardado neste navegador' : 'essa foto não está mais guardada neste navegador' });
       x = { bytes, tipo: f.tipo };
     }
     return new Response(new Blob([x.bytes], { type: x.tipo }), { status: 200, headers: { 'content-type': x.tipo, 'cache-control': 'no-store' } });
@@ -1942,7 +1959,7 @@
     if (fc.name === 'audio') enviar({ tipo: 'estado', estado: 'pensando', texto: 'Gravando a fala com a voz do Gemini…' });
     try {
       const r = await window.GeminiWebServicos.rodarFerramentaDoSite(fc.name, objeto(fc.args) ? fc.args : {}, {
-        sinal, modo, perguntar: async (q) => { perguntou = true; return String(await perguntar(enviar, `${limpo(q, 600)} Responda "s" para sim.`, sinal)); },
+        sinal, modo, avisar: (t) => enviar({ tipo: 'estado', estado: 'pensando', texto: limpo(t, 200) }), perguntar: async (q) => { perguntou = true; return String(await perguntar(enviar, `${limpo(q, 600)} Responda "s" para sim.`, sinal)); },
       });
       // v0.106.0: o modelo 3D devolve também os arquivos (a prévia e o modelo)
       if (objeto(r)) { texto = r.texto; arquivos = Array.isArray(r.arquivos) ? r.arquivos : null; } else texto = r;
@@ -1953,28 +1970,33 @@
     let midia = null;
     let imagem = null;
     let fala = null;
-    const daFala = arquivos ? arquivos.find((a) => objeto(a) && a.fala === true && a.bytes instanceof Uint8Array) : null;
+    const daFala = arquivos ? arquivos.find((a) => objeto(a) && (a.fala === true || a.video === true) && a.bytes instanceof Uint8Array) : null;
     if (daFala) {
-      // v0.108.0: a fala gravada vira um áudio da conversa (o player e o Baixar do cartão), cifrada como os da pessoa
+      // v0.108.0: a fala gravada vira um áudio da conversa (o player e o Baixar do cartão), cifrada como os da pessoa.
+      // v0.110.0: do mesmo jeito, a música, o efeito e o instrumental (áudio) e o vídeo com IA
+      const eVideo = daFala.video === true;
+      const base = eVideo ? 'video' : ['musica', 'efeito', 'instrumental'].includes(daFala.base) ? daFala.base : 'fala';
+      const ext = eVideo ? 'mp4' : daFala.ext === 'mp3' ? 'mp3' : 'wav';
+      const oQue = eVideo ? 'O vídeo' : 'O áudio';
       const em = Date.now();
       const d = new Date(em);
       const p2 = (x) => String(x).padStart(2, '0');
-      const f = { id: `fala_${hex(8)}`, nome: `fala-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.wav`, tipo: 'audio/wav', tamanho: daFala.bytes.length, bytes: daFala.bytes };
+      const f = { id: `${eVideo ? 'filme' : 'fala'}_${hex(8)}`, nome: `${base}-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.${ext}`, tipo: eVideo ? 'video/mp4' : ext === 'mp3' ? 'audio/mpeg' : 'audio/wav', tamanho: daFala.bytes.length, bytes: daFala.bytes };
       lembrar(f.id, { bytes: f.bytes, tipo: f.tipo });
       let guardou = true;
-      try { await FALAS.guardar([f]); } catch (e) { if (e && e.trancado) throw e; guardou = false; }
-      if (!guardou) enviar({ tipo: 'alerta', texto: 'A fala não ficou guardada neste navegador (sem espaço?): baixe agora pelo cartão.' });
-      enviar({ tipo: 'midia', id: f.id, nome: f.nome, midia: 'audio', tamanho: f.tamanho });
+      try { await (eVideo ? FILMES : FALAS).guardar([f]); } catch (e) { if (e && e.trancado) throw e; guardou = false; }
+      if (!guardou) enviar({ tipo: 'alerta', texto: `${oQue} não ficou guardado neste navegador (sem espaço?): baixe agora pelo cartão.` });
+      enviar({ tipo: 'midia', id: f.id, nome: f.nome, midia: eVideo ? 'video' : 'audio', tamanho: f.tamanho });
       midia = { id: f.id, nome: f.nome, tipo: f.tipo, tamanho: f.tamanho };
       fala = guardou ? f.id : null;
-      texto = `${texto}\nÁudio na conversa: "${f.nome}".${guardou ? '' : ' Ele não ficou guardado neste navegador: a pessoa precisa baixar agora.'}`;
+      texto = `${texto}\n${eVideo ? 'Vídeo' : 'Áudio'} na conversa: "${f.nome}".${guardou ? '' : ' Ele não ficou guardado neste navegador: a pessoa precisa baixar agora.'}`;
       arquivos = null;
     }
     if (arquivos) {
       const g = await guardarModelo3d(arquivos).catch(() => null);
       if (g) {
         const { imagem: im, guardou } = g;
-        if (!guardou) enviar({ tipo: 'alerta', texto: 'O modelo 3D não ficou guardado neste navegador (sem espaço, ou o app trancou): baixe agora pelos botões.' });
+        if (!guardou) enviar({ tipo: 'alerta', texto: `${im.modelos[0].nome.startsWith('modelo-3d') ? 'O modelo 3D' : 'O arquivo'} não ficou guardado neste navegador (sem espaço, ou o app trancou): baixe agora pelos botões.` });
         const arquivosDoCartao = im.modelos.map((m) => ({ id: m.id, nome: m.nome, tamanho: m.tamanho }));
         enviar({ tipo: 'midia', id: im.id, nome: im.nome, midia: 'imagem', tamanho: im.tamanho, arquivos: arquivosDoCartao });
         midia = { id: im.id, nome: im.nome, tipo: im.tipo, tamanho: im.tamanho, modelos: im.modelos };
@@ -2553,7 +2575,7 @@
             if (notas) historico = window.GeminiAprender.semNotas(historico); // as anotações servem na hora: não ficam na conversa
             // v0.101.0: as fotos desta mensagem ficam cifradas antes da conversa (que aponta para elas); v0.102.0: e os áudios
             // e os vídeos (o pacote que vai para a IA e, até MAX_ORIGINAL_GUARDADO, o vídeo original, para tocar)
-            const guardadosAgora = falasDoTurno.length ? [[FALAS, [...falasDoTurno]]] : [];
+            const guardadosAgora = [FALAS, FILMES].map((g) => [g, falasDoTurno.filter((id) => guardadosDe(id) === g)]).filter(([, ids]) => ids.length);
             for (const [g, deles] of [[FOTOS, fotos], [AUDIOS, audios], [VIDEOS, await comOriginal(videos)]]) {
               if (!deles.length) continue;
               try {
