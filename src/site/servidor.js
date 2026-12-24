@@ -150,6 +150,15 @@ const ARQUIVOS = Object.freeze({
   '/arquivos': ['arquivos.html', HTML], // v0.106.0: procurar segredos e a engenharia reversa (é da versão web: no celular, a página diz isso)
   '/arquivos.js': ['arquivos.js', JS],
   '/arquivos.css': ['arquivos.css', CSS],
+  // v0.110.0: os aliados e a Oficina (são da versão web: no celular, cada página diz qual comando faz o mesmo)
+  '/aliados': ['aliados.html', HTML],
+  '/aliados.js': ['aliados.js', JS],
+  '/aliados.css': ['aliados.css', CSS],
+  '/oficina': ['oficina.html', HTML],
+  '/oficina.js': ['oficina.js', JS],
+  '/oficina.css': ['oficina.css', CSS],
+  '/oficina-midia.js': ['oficina-midia.js', JS],
+  '/cofre-nucleo.js': ['cofre-nucleo.js', JS],
   // v0.89.0: o Conselho (o núcleo confere o pedido no chat e é o mesmo arquivo que o servidor usa)
   '/conselho-nucleo.js': ['conselho-nucleo.js', JS],
   // v0.99.0: o bichinho companheiro (o núcleo é o mesmo arquivo que o servidor usa para conferir o contexto)

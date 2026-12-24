@@ -1,6 +1,28 @@
 ## 0.110.0 — todas as funções já criadas, agora também no site
 
-(em montagem)
+**O que só existia no celular, em branches paradas ou no terminal, agora abre no site** (a página **Todas as funções** lista
+78 na versão web; eram 53)
+
+- **Aliados** (menu do chat): uma IA com um papel só dela, com as instruções, a memória e os arquivos que você der. Vêm 12
+  prontos (professor, treinador, secretária, xadrez...), a IA cria outros pela sua descrição, e `@nome` no chat chama um deles.
+- **Oficina** (menu do chat), 11 ferramentas que não gastam IA e não mandam os seus arquivos para lugar nenhum: É golpe?, senha
+  forte (e se já vazou), cofre de arquivos com senha (o mesmo formato do celular), ajustar foto, vídeo com fotos, holograma,
+  prancheta de futebol, agenda, telefone (WhatsApp, SMS, e-mail e ligação: quem envia é você), projeto pronto em ZIP e
+  dúvidas de código sem internet.
+- **No chat, mais 8 ferramentas:** o treinador de futebol, a academia, o estúdio de música (compor, efeitos e o instrumental da
+  Lyria), o vídeo com IA (Gemini Omni), o telefone, o verificador de golpe, a apresentação de slides e o documento para
+  imprimir. O vídeo e o instrumental são pagos pela sua chave: o preço aparece antes, a cada pedido, e só vai com o seu sim.
+- **Minha voz:** a cópia da sua própria voz (ElevenLabs, com a sua chave), com a frase sorteada lida na hora. Sem a frase e o
+  código certos, nada é enviado.
+- **Estudo Gamer e Missão Saber:** os dois apps de estudo em forma de jogo, em `/estudo-gamer` e `/missao-saber`. O tutor deles,
+  que só funcionava dentro do claude.ai, agora usa a sua chave do Gemini.
+- **O botão Rápido** (a IA pensa menos antes de escrever) e **criar APK pelo chat**, que tinham ficado para trás, voltaram.
+- **Acentos quebrados** ("OlÃ¡") aparecem certos na conversa; dentro de um código, ficam como vieram.
+- **O que continua só no aparelho,** porque um site não alcança: comandos e arquivos, TV e adb, câmeras da casa, antivírus, os
+  conectores MCP e o que roda com tudo fechado. Com a página Aparelho ligada, a IA do site chega neles com o seu "s".
+- **O que não voltou, por segurança:** o laboratório de ataque simulado (tirado na revisão de segurança) e copiar a voz de outra
+  pessoa.
+
 **A IA aprende sozinha com você** (guia: `docs/APRENDER.md`)
 
 - **Ela anota sem você pedir:** o que você ensina, do que você gosta, o que você corrigiu, o comando que falhou e o que

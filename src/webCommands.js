@@ -512,7 +512,8 @@ rodam com a página Automações aberta), os plugins (cada um abre na página de
 e mais, com as suas chaves) e o editor de vídeo e áudio (cortar, o som e as legendas, que a IA escreve pelo som). Os
 comandos, os arquivos, o adb, o pendrive e o telefone chegam pela página Aparelho, com o gemini-code instalado no seu
 computador ou celular ("gemini-code ponte --origem ESTE-SITE"): cada pedido só roda depois do seu "s" no terminal de
-lá. Os aliados ficam só no gemini-code do Termux.
+lá. Os aliados, a Oficina (golpe, senha, cofre de arquivos, foto, holograma, agenda...), "Minha voz" e os apps de estudo
+Estudo Gamer e Missão Saber também rodam aqui (v0.110.0).
 Sozinha, a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
 com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design, o capítulo aberto da Bíblia, que
 ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as fotos, ouve os áudios e vê os vídeos que

@@ -9,6 +9,8 @@
   const token = G ? G.lerToken() : '';
   const api = G && token ? G.criarApi(token) : null;
   if (G) G.registrarApp();
+  $('btn-voltar').addEventListener('click', (ev) => { if (!token) return; ev.preventDefault(); location.href = G.enderecoCom('/chat', token); });
+  if (!G || G.modo !== 'web') { $('status').textContent = ''; return; } // no celular, fica só a explicação
 
   const criar = (tag, classe, texto) => {
     const e = document.createElement(tag);
@@ -248,6 +250,5 @@
     $('tudo').hidden = false;
     if (!manter) status('');
   }
-  $('btn-voltar').addEventListener('click', (ev) => { if (!token) return; ev.preventDefault(); location.href = G.enderecoCom('/chat', token); });
   carregar();
 })();

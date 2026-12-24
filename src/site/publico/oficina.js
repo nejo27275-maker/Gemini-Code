@@ -11,6 +11,13 @@
   const $ = (id) => document.getElementById(id);
   const token = G ? G.lerToken() : '';
   if (G) G.registrarApp();
+  $('btn-voltar').addEventListener('click', (ev) => { if (!token) return; ev.preventDefault(); location.href = G.enderecoCom('/chat', token); });
+  // no celular, sem as contas da versão web: fica só a explicação (com os comandos que fazem o mesmo)
+  if (!window.GeminiModulos) {
+    $('abas').hidden = true;
+    for (const p of document.querySelectorAll('[role="tabpanel"]')) p.hidden = true;
+    return;
+  }
   const mod = (nome) => window.GeminiModulos.carregar(`oficina/${nome}`);
 
   const criar = (tag, classe, texto) => {
@@ -500,6 +507,5 @@
     $('ci-resposta').replaceChildren(div);
   });
 
-  $('btn-voltar').addEventListener('click', (ev) => { if (!token) return; ev.preventDefault(); location.href = G.enderecoCom('/chat', token); });
   camposDoTelefone();
 })();

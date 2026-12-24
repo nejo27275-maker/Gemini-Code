@@ -14,8 +14,7 @@
  *    modelo de imagem da chave, pelo núcleo imagem-nucleo.js, o mesmo do Node). Antes de cada imagem a página pergunta
  *    com o modelo, o tamanho e o preço (o cartão de permissão do chat, respondido por /api/confirmar); a imagem fica
  *    cifrada pelo cofre e aparece pelo /api/midia, também depois de recarregar.
- *  - O que só existe no celular (o cofre de segredos, os aliados, mandar vídeos e áudios, ouvir pelo aparelho, as
- *    automações) responde 404 com o motivo.
+ *  - O que só existe no celular (o cofre de segredos, ouvir pelo aparelho, os conectores) responde 404 com o motivo.
  *  - v0.101.0: as fotos do chat. A página entrega a foto aqui (/api/enviar): ela é desenhada de novo no navegador (o EXIF,
  *    com o lugar onde foi tirada, fica para trás), vai ao Gemini com a mensagem (e nas seguintes, até o teto do pedido)
  *    e fica cifrada pelo cofre, da conversa (apagar a conversa apaga as fotos dela).

@@ -676,11 +676,12 @@ test('o app instalado: todo arquivo que as páginas carregam está no cache do s
   const sw = fs.readFileSync(path.join(pub, 'sw.js'), 'utf8');
   const lista = JSON.parse(`[${/const ARQUIVOS = \[([\s\S]*?)\];/.exec(sw)[1].replace(/'/g, '"')}]`);
   const faltam = [];
+  const soDaWeb = ['/estudo-gamer', '/missao-saber']; // v0.110.0: os apps de estudo só são publicados na versão web (o link só aparece lá)
   for (const nome of fs.readdirSync(pub).filter((n) => n.endsWith('.html'))) {
     const html = fs.readFileSync(path.join(pub, nome), 'utf8');
     const usados = [...html.matchAll(/(?:src|href)="(\/[^"#?]*)"/g)].map((m) => m[1]);
     assert.ok(usados.length >= 3, `${nome}: achei só ${usados.length} arquivos`);
-    for (const u of usados) if (!lista.includes(u)) faltam.push(`${nome}: ${u}`);
+    for (const u of usados) if (!lista.includes(u) && !soDaWeb.includes(u)) faltam.push(`${nome}: ${u}`);
   }
   for (const nome of fs.readdirSync(pub).filter((n) => n.endsWith('.js'))) {
     const js = fs.readFileSync(path.join(pub, nome), 'utf8');
@@ -732,7 +733,7 @@ test('v0.109.0: o topo do chat é o do app 0.107.0 (modo, quem responde e tamanh
 
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
-  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'aprendizado.js': 'aprendizado.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html' };
+  const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'aprendizado.js': 'aprendizado.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html', 'aliados.js': 'aliados.html', 'oficina.js': 'oficina.html' };
   const htmls = fs.readdirSync(pub).filter((n) => n.endsWith('.html')).sort();
   assert.deepEqual(htmls, [...Object.values(pares)].sort(), 'toda página nova entra nesta lista');
   for (const [script, pagina] of Object.entries(pares)) {
