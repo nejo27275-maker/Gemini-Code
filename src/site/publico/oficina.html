@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Oficina</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/aprendizado.css">
+<link rel="stylesheet" href="/aliados.css">
+<link rel="stylesheet" href="/oficina.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Oficina</h1>
+  </header>
+
+  <main class="principal">
+    <p class="explica">Ferramentas que não gastam IA: tudo roda aqui no navegador, e os seus arquivos não saem do aparelho.</p>
+    <div class="filtros abas" role="tablist" aria-label="Ferramentas">
+      <button class="filtro" type="button" role="tab" id="aba-golpe" aria-controls="painel-golpe" aria-selected="true">É golpe?</button>
+      <button class="filtro" type="button" role="tab" id="aba-senha" aria-controls="painel-senha" aria-selected="false" tabindex="-1">Senha</button>
+      <button class="filtro" type="button" role="tab" id="aba-cofre" aria-controls="painel-cofre" aria-selected="false" tabindex="-1">Cofre</button>
+      <button class="filtro" type="button" role="tab" id="aba-foto" aria-controls="painel-foto" aria-selected="false" tabindex="-1">Foto</button>
+      <button class="filtro" type="button" role="tab" id="aba-video" aria-controls="painel-video" aria-selected="false" tabindex="-1">Vídeo de fotos</button>
+      <button class="filtro" type="button" role="tab" id="aba-holograma" aria-controls="painel-holograma" aria-selected="false" tabindex="-1">Holograma</button>
+      <button class="filtro" type="button" role="tab" id="aba-prancheta" aria-controls="painel-prancheta" aria-selected="false" tabindex="-1">Prancheta</button>
+      <button class="filtro" type="button" role="tab" id="aba-agenda" aria-controls="painel-agenda" aria-selected="false" tabindex="-1">Agenda</button>
+      <button class="filtro" type="button" role="tab" id="aba-telefone" aria-controls="painel-telefone" aria-selected="false" tabindex="-1">Telefone</button>
+      <button class="filtro" type="button" role="tab" id="aba-projeto" aria-controls="painel-projeto" aria-selected="false" tabindex="-1">Site, app ou APK</button>
+      <button class="filtro" type="button" role="tab" id="aba-code-ia" aria-controls="painel-code-ia" aria-selected="false" tabindex="-1">Sem internet</button>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="painel-golpe" class="cartao" role="tabpanel" aria-labelledby="aba-golpe">
+      <h2>É golpe?</h2>
+      <p class="explica">Cole a mensagem inteira ou só o link. Eu não abro o link.</p>
+      <form id="form-golpe" class="campos">
+        <label>A mensagem ou o link <textarea id="golpe-texto" rows="4" maxlength="20000" required></textarea></label>
+        <label class="marcar"><input id="golpe-consultar" type="checkbox"> Consultar a lista de sites perigosos da Cloudflare (vai só o nome do site)</label>
+        <div class="acoes"><button class="botao primario" type="submit">Verificar</button></div>
+      </form>
+      <div id="golpe-resultado" aria-live="polite"></div>
+    </section>
+
+    <section id="painel-senha" class="cartao" role="tabpanel" aria-labelledby="aba-senha" hidden>
+      <h2>A senha é forte?</h2>
+      <form id="form-senha" class="campos">
+        <label>A senha <input id="senha-texto" type="password" maxlength="200" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+        <label class="marcar"><input id="senha-ver" type="checkbox"> Mostrar a senha</label>
+        <label class="marcar"><input id="senha-vazou" type="checkbox"> Ver se já vazou na internet (vão só 5 letras de um resumo dela, nunca a senha)</label>
+        <div class="acoes"><button class="botao primario" type="submit">Conferir</button></div>
+      </form>
+      <div id="senha-resultado" aria-live="polite"></div>
+      <h3 class="sub">Criar uma senha nova</h3>
+      <form id="form-gerar" class="campos">
+        <label>Tamanho <input id="gerar-tamanho" type="number" min="12" max="64" value="16" inputmode="numeric"></label>
+        <label class="marcar"><input id="gerar-simbolos" type="checkbox" checked> Com símbolos (!@#)</label>
+        <div class="acoes"><button class="botao" type="submit">Criar senha</button></div>
+      </form>
+      <div id="gerada" class="uma-linha" hidden>
+        <input id="gerada-texto" type="text" readonly aria-label="A senha criada">
+        <button id="gerada-copiar" class="botao" type="button">Copiar</button>
+      </div>
+    </section>
+
+    <section id="painel-cofre" class="cartao" role="tabpanel" aria-labelledby="aba-cofre" hidden>
+      <h2>Trancar um arquivo com senha</h2>
+      <p class="explica">Vale para qualquer arquivo de até 64 MB. É o mesmo cofre do gemini-code do celular: o arquivo .gcc abre nos dois. Sem a senha, ninguém abre, nem eu: guarde bem.</p>
+      <form id="form-cofre" class="campos">
+        <label>O arquivo <input id="cofre-arquivo" type="file" required></label>
+        <label>A senha (16 letras ou mais: uma frase curta serve) <input id="cofre-senha" type="password" maxlength="200" autocomplete="off" required></label>
+        <label id="cofre-de-novo-caixa">A senha de novo <input id="cofre-de-novo" type="password" maxlength="200" autocomplete="off"></label>
+        <div class="acoes"><button id="cofre-botao" class="botao primario" type="submit">Trancar e baixar</button></div>
+      </form>
+      <progress id="cofre-andar" max="1" value="0" hidden aria-label="Andamento"></progress>
+    </section>
+
+    <section id="painel-foto" class="cartao" role="tabpanel" aria-labelledby="aba-foto" hidden>
+      <h2>Arrumar uma foto</h2>
+      <div class="campos"><label>A foto <input id="foto-arquivo" type="file" accept="image/*"></label></div>
+      <div id="foto-editor" hidden>
+        <canvas id="foto-tela" class="quadro" role="img" aria-label="A foto como vai ficar"></canvas>
+        <div class="acoes" id="foto-acoes">
+          <button class="botao" type="button" data-foto="melhorar" aria-pressed="false">Melhorar</button>
+          <button class="botao" type="button" data-foto="girar">Girar</button>
+          <button class="botao" type="button" data-foto="espelhar" aria-pressed="false">Espelhar</button>
+        </div>
+        <div class="campos">
+          <label>Cortar
+            <select id="foto-corte">
+              <option value="">Como está</option><option value="1:1">Quadrada (1:1)</option><option value="4:5">Post em pé (4:5)</option>
+              <option value="9:16">Story (9:16)</option><option value="16:9">Deitada (16:9)</option><option value="3:4">3:4</option>
+            </select>
+          </label>
+          <label>Cor
+            <select id="foto-cor"><option value="">Normal</option><option value="pb">Preto e branco</option><option value="sepia">Sépia</option><option value="vivo">Mais viva</option></select>
+          </label>
+          <label>Escrever na foto <input id="foto-texto" type="text" maxlength="120" autocomplete="off"></label>
+          <label>Onde o texto fica
+            <select id="foto-texto-lugar"><option value="baixo">Embaixo</option><option value="meio">No meio</option><option value="alto">Em cima</option></select>
+          </label>
+        </div>
+        <div class="acoes"><button id="foto-baixar" class="botao primario" type="button">Baixar a foto</button><button id="foto-voltar" class="botao" type="button">Voltar à original</button></div>
+        <p class="explica">A foto baixada vai sem a localização e sem os outros dados que a câmera guarda.</p>
+      </div>
+    </section>
+
+    <section id="painel-video" class="cartao" role="tabpanel" aria-labelledby="aba-video" hidden>
+      <h2>Vídeo com as suas fotos</h2>
+      <form id="form-video" class="campos">
+        <label>As fotos, na ordem em que você escolher (até 30) <input id="video-fotos" type="file" accept="image/*" multiple required></label>
+        <label>Segundos por foto <input id="video-segundos" type="number" min="1" max="10" value="3" inputmode="numeric"></label>
+        <label>Formato <select id="video-formato"><option value="16:9">Deitado (16:9)</option><option value="9:16">Em pé (9:16)</option><option value="1:1">Quadrado</option></select></label>
+        <label>Música (se quiser) <input id="video-musica" type="file" accept="audio/*"></label>
+        <div class="acoes"><button class="botao primario" type="submit">Fazer o vídeo</button></div>
+      </form>
+      <div id="video-resultado"></div>
+      <p class="explica">O navegador grava enquanto mostra: um vídeo de 30 segundos leva 30 segundos. Deixe esta página aberta.</p>
+    </section>
+
+    <section id="painel-holograma" class="cartao" role="tabpanel" aria-labelledby="aba-holograma" hidden>
+      <h2>Holograma de pirâmide</h2>
+      <p class="explica">Escolha uma foto ou um vídeo: eu faço as quatro vistas. Depois, deite o celular, ponha a pirâmide transparente no centro com a ponta menor para baixo e apague a luz.</p>
+      <div class="campos">
+        <label>A foto ou o vídeo <input id="holo-arquivo" type="file" accept="image/*,video/*"></label>
+      </div>
+      <div id="holo-editor" hidden>
+        <canvas id="holo-tela" class="quadro" role="img" aria-label="As quatro vistas do holograma"></canvas>
+        <div class="acoes">
+          <button id="holo-baixar" class="botao primario" type="button">Baixar a imagem</button>
+          <button id="holo-girar" class="botao" type="button">Vídeo da foto girando (8 s)</button>
+          <button id="holo-video" class="botao" type="button" hidden>Fazer o vídeo em holograma</button>
+          <button id="holo-cheia" class="botao" type="button">Tela cheia</button>
+        </div>
+        <div id="holo-resultado"></div>
+      </div>
+      <h3 class="sub">O molde da pirâmide</h3>
+      <form id="form-molde" class="campos">
+        <label>O lado menor da tela, em cm (meça com a régua) <input id="molde-tela" type="number" min="3" max="25" step="0.1" value="6.5" inputmode="decimal"></label>
+        <div class="acoes"><button class="botao" type="submit">Fazer o molde</button></div>
+      </form>
+      <div id="molde-resultado"></div>
+    </section>
+
+    <section id="painel-prancheta" class="cartao" role="tabpanel" aria-labelledby="aba-prancheta" hidden>
+      <h2>Prancheta de futebol</h2>
+      <form id="form-prancheta" class="campos">
+        <label>Formação <input id="pr-formacao" type="text" value="4-3-3" maxlength="20" autocomplete="off" inputmode="numeric"></label>
+        <label>Os nomes, separados por vírgula (goleiro, depois de trás para a frente, da esquerda para a direita) <textarea id="pr-nomes" rows="2" maxlength="600"></textarea></label>
+        <label>Setas, uma por linha: número do jogador e para onde (9 -&gt; 50, 10). 0, 0 é o canto de cima à esquerda <textarea id="pr-setas" rows="2" maxlength="400" placeholder="9 -> 50, 10"></textarea></label>
+        <label>Título <input id="pr-titulo" type="text" maxlength="40" autocomplete="off"></label>
+        <div class="acoes"><button class="botao primario" type="submit">Desenhar</button></div>
+      </form>
+      <div id="pr-resultado"></div>
+    </section>
+
+    <section id="painel-agenda" class="cartao" role="tabpanel" aria-labelledby="aba-agenda" hidden>
+      <h2>Agenda deste navegador</h2>
+      <p class="explica">Sem conta e sem Google: fica cifrada aqui. A agenda do Google está em Meu dia.</p>
+      <form id="form-agenda" class="campos">
+        <label>O quê <input id="ag-texto" type="text" maxlength="300" autocomplete="off" placeholder="ex.: dentista às 15h" required></label>
+        <label>Dia <input id="ag-data" type="date" required></label>
+        <div class="acoes"><button class="botao primario" type="submit">Marcar</button></div>
+      </form>
+      <ul id="ag-lista" class="notas"></ul>
+      <p id="ag-vazia" class="vazio" hidden>Nada marcado.</p>
+    </section>
+
+    <section id="painel-telefone" class="cartao" role="tabpanel" aria-labelledby="aba-telefone" hidden>
+      <h2>Mensagem pronta</h2>
+      <p class="explica">Eu abro o app com tudo escrito. Quem envia é você, com um toque lá.</p>
+      <form id="form-telefone" class="campos">
+        <label>Por onde
+          <select id="tel-por"><option value="whatsapp">WhatsApp</option><option value="ligar">Ligação</option><option value="sms">SMS</option><option value="email">E-mail</option></select>
+        </label>
+        <label id="tel-numero-caixa"><span id="tel-numero-nome">Número com DDD (vazio: escolher no WhatsApp)</span> <input id="tel-numero" type="text" maxlength="60" autocomplete="off" inputmode="tel"></label>
+        <label id="tel-assunto-caixa" hidden>Assunto <input id="tel-assunto" type="text" maxlength="200" autocomplete="off"></label>
+        <label id="tel-texto-caixa">A mensagem <textarea id="tel-texto" rows="3" maxlength="2000"></textarea></label>
+        <div class="acoes"><button class="botao primario" type="submit">Preparar</button></div>
+      </form>
+      <div id="tel-resultado"></div>
+    </section>
+
+    <section id="painel-projeto" class="cartao" role="tabpanel" aria-labelledby="aba-projeto" hidden>
+      <h2>Começar um site, um app ou um APK</h2>
+      <p class="explica">Um ponto de partida pronto, em um .zip. O app instala pelo navegador e funciona sem internet. O APK vem como projeto do Android, com o passo a passo para o GitHub montar.</p>
+      <form id="form-projeto" class="campos">
+        <label>O quê <select id="pj-tipo"><option value="site">Site</option><option value="app">App (instala pelo navegador)</option><option value="apk">APK (projeto do Android)</option></select></label>
+        <label>Nome da pasta <input id="pj-nome" type="text" maxlength="41" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="minha-padaria" required></label>
+        <label>Título <input id="pj-titulo" type="text" maxlength="80" autocomplete="off" placeholder="Minha Padaria"></label>
+        <label>Descrição <input id="pj-descricao" type="text" maxlength="200" autocomplete="off"></label>
+        <div class="acoes"><button class="botao primario" type="submit">Baixar o projeto</button></div>
+      </form>
+    </section>
+
+    <section id="painel-code-ia" class="cartao" role="tabpanel" aria-labelledby="aba-code-ia" hidden>
+      <h2>code-ia: responde sem internet</h2>
+      <p class="explica">Um modelo pequeno, feito do zero no gemini-code. Ele só sabe código (JavaScript, Python, Termux, bots, extensões) e só o que está nele: quando não sabe, diz. Para o resto, use o chat.</p>
+      <form id="form-code-ia" class="campos">
+        <label>A pergunta, ou "completa:" e um pedaço de código <textarea id="ci-texto" rows="3" maxlength="2000" placeholder="como criar um servidor com express" required></textarea></label>
+        <div class="acoes"><button class="botao primario" type="submit">Perguntar</button></div>
+      </form>
+      <div id="ci-resposta" aria-live="polite"></div>
+    </section>
+  </main>
+</div>
+<script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/cofre-nucleo.js"></script>
+<script src="/oficina-midia.js"></script>
+<script src="/oficina.js"></script>
+</body>
+</html>
