@@ -489,6 +489,7 @@ a.botao-sec { color: inherit; text-decoration: none; }
 .acao-ouvir[aria-pressed="true"] { color: var(--acento); border-color: var(--borda); }
 
 @media (max-width: 560px) {
+  .logo { display: none; }
   .conversa { padding: 14px 12px 6px; }
   .rodape { padding-left: 10px; padding-right: 10px; }
   .msg-agente { grid-template-columns: minmax(0, 1fr); gap: 4px; }
