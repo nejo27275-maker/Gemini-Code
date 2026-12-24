@@ -2,6 +2,8 @@
 .abas { flex-wrap: nowrap; overflow-x: auto; margin: 10px -16px 4px; padding: 2px 16px 8px; scrollbar-width: thin; }
 .abas .filtro { flex: 0 0 auto; min-height: 40px; padding: 6px 14px; }
 .abas .filtro[aria-selected="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+/* no computador, a roda do mouse não corre para o lado: as abas que não cabem descem para a linha de baixo */
+@media (min-width: 700px) { .abas { flex-wrap: wrap; overflow-x: visible; } }
 .campos .marcar { display: flex; align-items: center; gap: 8px; color: var(--texto); }
 .campos .marcar input, .campos input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; padding: 0; flex: 0 0 auto; }
 .acoes { display: flex; flex-wrap: wrap; gap: 8px; }
