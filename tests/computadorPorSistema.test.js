@@ -540,6 +540,26 @@ test('celular: volume, brilho, lanterna, copiar e bateria pelo Termux:API; o que
   await assert.rejects(sistemaFalso('android', { tem: [] }).c.fazer('lanterna', true), /pkg install termux-api/);
 });
 
+test('celular: gravar o som pelo Termux:API: espera o tempo, manda fechar também quando a pessoa para, e não atrapalha outra gravação', async () => {
+  const termux = require('../src/pc/termux');
+  let dito = 'Recording started: /x/som.m4a';
+  const { c, linhas } = sistemaFalso('android', { env: { PREFIX: '/data/data/com.termux/files/usr' }, responder: (p) => (p.args[0] === '-f' ? dito : '') });
+  const esperas = [];
+  assert.equal(await termux.gravarSom(c, '/x/som.m4a', 7, { espera: async (ms) => { esperas.push(ms); } }), 7);
+  assert.deepEqual(linhas(), ['termux-microphone-record -f /x/som.m4a -l 7 -e aac -b 128 -r 44100 -c 1', 'termux-microphone-record -q']);
+  assert.deepEqual(esperas, [7000]);
+  const gravando = termux.gravarSom(c, '/x/outro.m4a', 60);
+  await new Promise((r) => { setTimeout(r, 60); });
+  require('../src/emAndamento').interromperTodos();
+  assert.equal(await gravando, 0, 'parou na hora, e não daqui a 60 s');
+  assert.equal(linhas().at(-1), 'termux-microphone-record -q');
+  dito = 'Recording already in progress!';
+  await assert.rejects(termux.gravarSom(c, '/x/mais.m4a', 1), /já está gravando outra coisa/);
+  assert.equal(linhas().at(-1).includes('-q'), false, 'a gravação que já existia não é fechada');
+  dito = 'Please grant the following permission to use this command: android.permission.RECORD_AUDIO';
+  await assert.rejects(termux.gravarSom(c, '/x/mais.m4a', 1), /pediu a permissão de microfone/);
+});
+
 // ---------------------------------------------------------------------------
 // Abrir no app padrão, e quem é o nosso terminal
 // ---------------------------------------------------------------------------

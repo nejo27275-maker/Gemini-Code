@@ -220,6 +220,9 @@ const DEFAULT_CONFIG = {
   // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, um pedido de criar algo (v0.107.0: só ele; as
   // perguntas vão direto) fica mais claro antes de ir
   melhorarPedido: true,
+  // v0.107.0: a voz com que o gemini-code fala (gemini-code voice usar NOME; '' = a melhor em português) e a velocidade (0.5 a 2)
+  vozDoComputador: '',
+  velocidadeDaVoz: 1,
   // v0.107.0: o tamanho da resposta no chat, no site e na voz ('curta', 'normal' = na medida, ou 'completa';
   // src/site/publico/resposta-nucleo.js)
   tamanhoResposta: 'normal',

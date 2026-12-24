@@ -1,5 +1,5 @@
 // src/pc/termux.js (v0.107.0) — as funções do computador que o celular também tem, pelo Termux:API: volume, brilho, lanterna,
-// vibrar, copiar e colar, notificação, papel de parede, bateria. O que mexe na tela de outros apps no celular é com a
+// vibrar, copiar e colar, notificação, papel de parede, gravar som, bateria. O que mexe na tela de outros apps no celular é com a
 // ferramenta adb.
 'use strict';
 
@@ -44,6 +44,22 @@ const notificar = (c, titulo, texto) => api(c, 'termux-notification', ['--title'
 const papelDeParede = (c, arquivo) => api(c, 'termux-wallpaper', ['-f', arquivo], { oQue: 'trocar o papel de parede', prazoMs: 30000 });
 const lanterna = (c, ligar) => api(c, 'termux-torch', [ligar ? 'on' : 'off'], { oQue: 'usar a lanterna', permissao: 'câmera' });
 const vibrar = (c, ms) => api(c, 'termux-vibrate', ['-d', String(ms), '-f'], { oQue: 'vibrar' });
+/**
+ * Grava o microfone por `segundos` num arquivo novo (.m4a). O gravador do Termux:API trabalha sozinho: aqui se espera o tempo e
+ * se manda fechar, também quando a pessoa para antes. Devolve quantos segundos gravou.
+ */
+async function gravarSom(c, arquivo, segundos, { espera = (ms, signal) => new Promise((r) => { const t = setTimeout(r, ms); signal.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); }) } = {}) {
+  const o = { oQue: 'gravar o som', permissao: 'microfone' };
+  const parar = new AbortController();
+  const tarefa = require('../emAndamento').acompanharTarefa(() => parar.abort());
+  try {
+    const dito = await api(c, 'termux-microphone-record', ['-f', arquivo, '-l', String(segundos), '-e', 'aac', '-b', '128', '-r', '44100', '-c', '1'], o);
+    if (/already in progress/i.test(dito)) throw new Error('o celular já está gravando outra coisa.');
+    const antes = Date.now();
+    try { if (!parar.signal.aborted) await espera(segundos * 1000, parar.signal); } finally { await api(c, 'termux-microphone-record', ['-q'], o); }
+    return parar.signal.aborted ? Math.min(segundos, Math.round((Date.now() - antes) / 1000)) : segundos;
+  } finally { tarefa.fim(); }
+}
 async function radio(c, tipo, ligar) {
   if (tipo !== 'wifi') throw new Error('o Android não deixa um programa ligar ou desligar o Bluetooth: use o painel do celular.');
   if (ligar === null) { const j = lerJson(await api(c, 'termux-wifi-connectioninfo', [], { oQue: 'ler o Wi-Fi', permissao: 'localização' })); return j ? j.supplicant_state === 'COMPLETED' : null; }
@@ -70,4 +86,4 @@ function modelo({ ler = (n) => require('child_process').execFileSync('/system/bi
   try { const [m, v] = ['ro.product.model', 'ro.build.version.release'].map(ler); return [m, v && `Android ${v}`].filter(Boolean).join(', '); } catch { return `Android (${os.arch()})`; }
 }
 
-module.exports = { lerVolume, porVolume, mudo, brilho, copiar, lerCopiado, notificar, papelDeParede, lanterna, vibrar, radio, bateria, lixeira, programas, modelo };
+module.exports = { lerVolume, porVolume, mudo, brilho, copiar, lerCopiado, notificar, papelDeParede, lanterna, vibrar, gravarSom, radio, bateria, lixeira, programas, modelo };

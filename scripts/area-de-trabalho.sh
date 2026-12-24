@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # scripts/area-de-trabalho.sh x11|wayland COMANDO... (v0.107.0) — roda o comando numa área de trabalho Linux de verdade, sem
-# monitor, para tests/computadorDeVerdade.test.js: o Xvfb com o openbox, ou o Sway. Tem som, notificações e os leitores de
-# tela, e tudo o que ela abre fecha no fim. A sessão de quem chama fica como está.
+# monitor, para tests/computadorDeVerdade.test.js e tests/vozDeVerdade.test.js: o Xvfb com o openbox, ou o Sway. Tem som (o
+# microfone ouve o que sai no alto-falante), notificações e os leitores de tela, e tudo o que ela abre fecha no fim. A sessão
+# de quem chama fica como está.
 #   GEMINI_CODE_EXIGIR_PC=1 scripts/area-de-trabalho.sh x11 node --test tests/computadorDeVerdade.test.js
 set -u
 if [ "${1:-}" != --dentro ]; then
@@ -41,6 +42,11 @@ else
   ligar wtype -s 3600000 -k F13
 fi
 ligar pulseaudio --daemonize=no --exit-idle-time=-1 -n -L 'module-null-sink sink_name=teste' -L module-native-protocol-unix
+ate bash -c 'pactl info >/dev/null 2>&1'
+pactl set-default-sink teste
+pactl set-default-source teste.monitor
+# sem ninguém tocando, esta placa de som trabalha em blocos de 2 segundos: um som mudo a deixa no ritmo de uma de verdade
+ligar pacat --latency-msec=20 --format=s16le /dev/zero
 ligar dunst
-sleep 1
+sleep 2.2
 "$@"

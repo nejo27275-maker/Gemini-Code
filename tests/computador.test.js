@@ -308,6 +308,39 @@ test('a ferramenta: o que muda ou mostra o que é da pessoa pergunta; "não" nã
   assert.deepEqual(f.feitos, [['porVolume', 50]]);
 });
 
+test('falar e gravar o som: a pergunta mostra o texto inteiro ou diz que o microfone vai ligar; o arquivo é novo e aparece na página', async () => {
+  const voz = require('../src/voice/voice');
+  const V = require('../src/pc/voz');
+  const antes = [voz.falar, V.criarMicrofone];
+  const ditas = [];
+  let gravado = { som: Buffer.alloc(88200, 1), segundos: 1, zerado: false };
+  let fechou = 0;
+  voz.falar = async (t, { c }) => { ditas.push([t, c.sistema]); return { voz: 'x', portugues: true }; };
+  V.criarMicrofone = (_c, { taxa }) => ({ gravar: async (s) => { assert.deepEqual([taxa, s], [44100, 1]); return gravado; }, fechar() { fechou += 1; } });
+  const mostrados = [];
+  const parar = require('../src/midiaGerada').observar((p) => mostrados.push(path.basename(p)));
+  try {
+    const { usar, perguntas } = comoIA(falso(), { cfg: { permissoes: { permitir: ['computador(gravar_som *)'] } } });
+    assert.equal(await usar('falar', { texto: 'Bom dia!\nO café está pronto.' }), 'Falei.');
+    assert.deepEqual(ditas, [['Bom dia! O café está pronto.', 'linux']]);
+    assert.match(perguntas[0], /falar em voz alta: "Bom dia! O café está pronto\."/);
+    const r = await usar('gravar_som', { segundos: 1, arquivo: 'reuniao.wav' });
+    assert.match(perguntas[1], /LIGAR O MICROFONE e gravar por 1 segundo tudo/, 'pergunta mesmo com a regra "permitir"');
+    assert.match(r, /Som gravado: .*reuniao\.wav \(1 s\)/);
+    assert.equal(fs.readFileSync(path.join(PROJ, 'reuniao.wav')).length, 88200 + 44);
+    assert.deepEqual(mostrados, ['reuniao.wav']);
+    assert.match(await usar('gravar_som', { segundos: 1, arquivo: 'reuniao.wav' }), /já existe; escolha outro nome/);
+    assert.match(await usar('gravar_som', { segundos: 1, arquivo: 'x.mp3' }), /o som sai em \.wav/);
+    gravado = { ...gravado, zerado: true };
+    assert.match(await usar('gravar_som', { segundos: 1, arquivo: 'mudo.wav' }), /só veio silêncio total/);
+    assert.equal(fs.existsSync(path.join(PROJ, 'mudo.wav')), false);
+    assert.equal(fechou, 2, 'o microfone fecha também quando dá errado');
+    for (const a of [{}, { segundos: 0 }, { segundos: 301 }, { segundos: 1.5 }, { segundos: { valueOf: 1 } }]) assert.match(await usar('gravar_som', a), /"segundos" vai de 1 a 300/);
+    for (const a of [{}, { texto: '  ' }, { texto: { toString: 1 } }]) assert.match(await usar('falar', a), /informe o "texto"/);
+    assert.match(await usar('falar', { texto: 'a'.repeat(2001) }), /até 2000 caracteres/);
+  } finally { [voz.falar, V.criarMicrofone] = antes; parar(); }
+});
+
 test('uma regra "permitir" dispensa a pergunta, menos nas que perguntam sempre', async () => {
   const f = falso();
   fs.writeFileSync(path.join(PROJ, 'velho.txt'), 'x');
@@ -562,7 +595,7 @@ test('sem tela gráfica e no celular: a mensagem diz o que usar', async () => {
 test('o estado: o que funciona aqui, e o comando que instala o que falta', () => {
   const { c } = falso({ achar: (n) => (['xdotool', 'apt-get', 'busctl'].includes(n) ? `/usr/bin/${n}` : null) });
   const d = Object.fromEntries(pc.diagnostico({ c }).map((x) => [x.nome, x.ok || x.falta]));
-  assert.deepEqual(d, { 'Print da tela': 'sudo apt install imagemagick', 'Mouse e teclado': true, Janelas: 'sudo apt install wmctrl', 'Copiar e colar': 'sudo apt install xclip', 'Gravar a tela': 'sudo apt install ffmpeg', Volume: 'sudo apt install pulseaudio-utils', 'Notificação': true });
+  assert.deepEqual(d, { 'Print da tela': 'sudo apt install imagemagick', 'Mouse e teclado': true, Janelas: 'sudo apt install wmctrl', 'Copiar e colar': 'sudo apt install xclip', 'Gravar a tela': 'sudo apt install ffmpeg', Volume: 'sudo apt install pulseaudio-utils', Falar: 'sudo apt install espeak-ng', 'Ouvir e gravar o microfone': 'sudo apt install pulseaudio-utils', 'Foto com a webcam': 'sudo apt install ffmpeg', 'Notificação': true });
   assert.ok(pc.diagnostico({ c: falso({ sistema: 'windows' }).c }).some((x) => x.falta === 'winget install -e --id Gyan.FFmpeg'));
 });
 
@@ -574,7 +607,7 @@ test('no terminal: o que a pessoa escreve vira a ação certa', () => {
   const { lerPedido } = require('../src/computadorCommands');
   const casos = {
     'volume 40': ['volume', { valor: '40' }], 'volume -10': ['volume', { valor: '-10' }], volume: ['volume', {}], 'clicar 10 20 --direito': ['clicar', { x: '10', y: '20', botao: 'direito' }], 'clicar Salvar como --duplo': ['clicar', { nome: 'Salvar como', duplo: true }],
-    'tela foto.png': ['tela', { arquivo: 'foto.png' }], 'print': ['tela', {}], 'gravar 10 aula.mp4': ['gravar_tela', { segundos: '10', arquivo: 'aula.mp4' }], 'musica pausar': ['midia', { comando: 'pausar' }], 'desligar': ['energia', { comando: 'desligar' }], 'energia cancelar': ['energia', { comando: 'cancelar' }],
+    'tela foto.png': ['tela', { arquivo: 'foto.png' }], 'print': ['tela', {}], 'gravar 10 aula.mp4': ['gravar_tela', { segundos: '10', arquivo: 'aula.mp4' }], 'musica pausar': ['midia', { comando: 'pausar' }], 'desligar': ['energia', { comando: 'desligar' }], 'energia cancelar': ['energia', { comando: 'cancelar' }], 'dizer bom dia': ['falar', { texto: 'bom dia' }], 'gravar-som 5 voz.wav': ['gravar_som', { segundos: '5', arquivo: 'voz.wav' }],
     'maximizar Bloco de notas': ['janela', { comando: 'maximizar', titulo: 'Bloco de notas' }], 'janela esquerda': ['janela', { comando: 'esquerda' }], 'preencher Nome Ana Maria': ['preencher', { nome: 'Nome', texto: 'Ana Maria' }], 'digitar oi --janela Writer': ['digitar', { texto: 'oi', titulo: 'Writer' }],
     'notificar café pronto --titulo Cozinha': ['notificar', { texto: 'café pronto', titulo: 'Cozinha' }], 'botões': ['elementos', {}], 'Wi-Fi desligar': ['wifi', { comando: 'desligar' }], 'digitar -- --duplo': ['digitar', { texto: '--duplo' }], 'arrastar 1 2 3 4': ['arrastar', { x: '1', y: '2', x2: '3', y2: '4' }],
   };

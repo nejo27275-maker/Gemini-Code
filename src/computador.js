@@ -164,18 +164,19 @@ function textoDaAcao(acao, a = {}) {
 function diagnostico({ c = preparado() } = {}) {
   const como = (...chaves) => chaves.map((k) => comoInstalar(k, { plataforma: c.plataforma, env: c.env, achar: c.achar })).find(Boolean) || '';
   const um = (nome, programas, ...pacotes) => { const ok = !programas.length || programas.some((p) => c.tem(p)); return { nome, ok, falta: ok ? '' : como(...pacotes) }; };
-  if (c.sistema === 'termux') return [um('Volume, brilho, lanterna, vibrar, copiar, notificação, bateria', ['termux-volume'], 'termux-api')];
-  if (c.sistema === 'windows') return [um('Tela, mouse, teclado, janelas, som, brilho e o resto', []), um('Gravar a tela', ['ffmpeg'], 'ffmpeg')];
-  if (c.sistema === 'mac') return [um('Tela, mouse, teclado, janelas, som, brilho e o resto', []), um('Ligar e desligar o Bluetooth', ['blueutil'], 'blueutil')];
-  const som = um('Volume', ['wpctl', 'pactl', 'amixer'], 'pulseaudio-utils');
-  if (!c.sessao) return [som];
+  if (c.sistema === 'termux') return [um('Volume, brilho, lanterna, vibrar, falar, gravar som, copiar, notificação, bateria', ['termux-volume'], 'termux-api')];
+  if (c.sistema === 'windows') return [um('Tela, mouse, teclado, janelas, som, brilho, voz, microfone, webcam e o resto', []), um('Gravar a tela', ['ffmpeg'], 'ffmpeg')];
+  if (c.sistema === 'mac') return [um('Tela, mouse, teclado, janelas, som, brilho, voz, microfone e o resto', []), um('Ligar e desligar o Bluetooth', ['blueutil'], 'blueutil'), um('Foto com a webcam', ['imagesnap', 'ffmpeg'], 'imagesnap')];
+  const voz = require('./pc/voz');
+  const som = [um('Volume', ['wpctl', 'pactl', 'amixer'], 'pulseaudio-utils'), { nome: 'Falar', ...voz.podeFalar(c) }, { nome: 'Ouvir e gravar o microfone', ...voz.podeOuvir(c) }, um('Foto com a webcam', ['ffmpeg', 'fswebcam'], 'ffmpeg')];
+  if (!c.sessao) return som;
   const sway = Boolean(c.env.SWAYSOCK);
   if (c.sessao === 'wayland') {
     return [um('Print da tela', ['grim', 'gnome-screenshot', 'spectacle'], 'grim'), um('Mouse', sway ? ['swaymsg'] : ['ydotool'], 'ydotool'), um('Teclado', ['wtype', 'ydotool'], sway ? 'wtype' : 'ydotool'),
-      { nome: 'Janelas', ok: sway, falta: '' }, um('Copiar e colar', ['wl-copy'], 'wl-clipboard'), c.tem('grim') && c.tem('ffmpeg') ? um('Gravar a tela', []) : um('Gravar a tela', ['wf-recorder'], 'wf-recorder'), som, um('Notificação', ['notify-send', 'busctl'], 'notificar')];
+      { nome: 'Janelas', ok: sway, falta: '' }, um('Copiar e colar', ['wl-copy'], 'wl-clipboard'), c.tem('grim') && c.tem('ffmpeg') ? um('Gravar a tela', []) : um('Gravar a tela', ['wf-recorder'], 'wf-recorder'), ...som, um('Notificação', ['notify-send', 'busctl'], 'notificar')];
   }
   return [um('Print da tela', ['import', 'maim', 'scrot', 'gnome-screenshot', 'spectacle', 'ffmpeg'], 'imagemagick'), um('Mouse e teclado', ['xdotool'], 'xdotool'), um('Janelas', ['wmctrl'], 'wmctrl'),
-    um('Copiar e colar', ['xclip', 'xsel'], 'xclip'), um('Gravar a tela', ['ffmpeg'], 'ffmpeg'), som, um('Notificação', ['notify-send', 'busctl'], 'notificar')];
+    um('Copiar e colar', ['xclip', 'xsel'], 'xclip'), um('Gravar a tela', ['ffmpeg'], 'ffmpeg'), ...som, um('Notificação', ['notify-send', 'busctl'], 'notificar')];
 }
 
 module.exports = { ACOES, preparado, preparar, executar, textoDaAcao, diagnostico, ehNossa, protegerNossa, lerCombinacao: T.lerCombinacao, SEM_TELA, NO_CELULAR, MAX_TEXTO: T.MAX_TEXTO };

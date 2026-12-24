@@ -50,27 +50,36 @@ function executar(arquivo, args, execFileFn = execFile) {
 
 /**
  * Gera um arquivo WAV com uma voz sintética local. Não clona nem imita a voz de uma pessoa real.
- * O mecanismo e a voz são instalados/configurados pelo usuário no próprio aparelho.
+ * O mecanismo e a voz são instalados/configurados pelo usuário no próprio aparelho. v0.107.0: no Mac e no Windows, a voz é a do
+ * sistema (src/pc/voz.js), sem instalar nada.
  */
 async function gerarFala({ texto, saida, voz = 'pt-br', velocidade = 160, cwd = process.cwd(), enginePath, env = process.env, execFileFn = execFile } = {}) {
   const conteudo = String(texto || '').trim();
   if (!conteudo) throw new Error('Informe o texto que será falado.');
   if (conteudo.length > MAX_TEXT) throw new Error('O texto passa do limite de ' + MAX_TEXT + ' caracteres.');
-  if (!/^[a-zA-Z0-9_-]{1,40}$/.test(String(voz))) throw new Error('Nome de voz inválido.');
   const ritmo = Number(velocidade);
   if (!Number.isInteger(ritmo) || ritmo < 80 || ritmo > 300) throw new Error('A velocidade deve ficar entre 80 e 300 palavras por minuto.');
 
+  if (!enginePath && ['darwin', 'win32'].includes(process.platform)) {
+    const destino = destinoNovo(saida, cwd);
+    const r = await require('./pc/voz').falar(require('./computador').preparado(), conteudo, { voz: String(voz), velocidade: ritmo / 165, arquivo: destino });
+    return conferirWav(destino, r.voz);
+  }
+  if (!/^[a-zA-Z0-9_-]{1,40}$/.test(String(voz || 'pt-br'))) throw new Error('Nome de voz inválido.');
   const engine = enginePath || acharPrograma(['espeak-ng', 'espeak'], env);
   if (!engine) {
     throw new Error('Não encontrei espeak-ng/espeak. Instale um sintetizador local compatível e tente novamente. Nenhum áudio foi criado.');
   }
   const destino = destinoNovo(saida, cwd);
-  await executar(engine, ['-v', String(voz), '-s', String(ritmo), '-w', destino, conteudo], execFileFn);
+  await executar(engine, ['-v', String(voz || 'pt-br'), '-s', String(ritmo), '-w', destino, conteudo], execFileFn);
+  return conferirWav(destino, path.basename(engine));
+}
+function conferirWav(destino, mecanismo) {
   if (!fs.existsSync(destino) || !fs.statSync(destino).isFile() || fs.statSync(destino).size < 44) {
     try { fs.rmSync(destino, { force: true }); } catch { /* limpeza best-effort */ }
     throw new Error('O sintetizador terminou, mas não criou um WAV válido.');
   }
-  return { arquivo: destino, formato: 'wav', bytes: fs.statSync(destino).size, mecanismo: path.basename(engine) };
+  return { arquivo: destino, formato: 'wav', bytes: fs.statSync(destino).size, mecanismo };
 }
 
 module.exports = { MAX_TEXT, TIMEOUT_MS, acharPrograma, destinoNovo, gerarFala };

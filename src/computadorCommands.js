@@ -10,6 +10,7 @@ const AJUDA = [
   '  computador info | programas [NOME] | apps [NOME]   o sistema, a memória, o disco e a bateria; o que mais pesa (ou só esse programa); os apps instalados',
   '  computador volume [40|+10|-10|mudo|som]       sem nada, diz como está; o mesmo com: brilho [60|+10|-10]',
   '  computador musica [tocar|pausar|proxima|anterior|parar]   o que estiver tocando; sem nada, diz o que é',
+  '  computador falar "TEXTO" | gravar-som SEGUNDOS [som.wav]   em voz alta; e o microfone, num arquivo',
   '  computador abrir "Bloco de notas"             um app, um site (https://...), um arquivo ou uma pasta',
   '  computador janelas | focar "TÍTULO" | fechar "TÍTULO"',
   '  computador janela maximizar|minimizar|restaurar|cheia|esquerda|direita ["TÍTULO"]',
@@ -22,20 +23,20 @@ const AJUDA = [
   '  computador tema claro|escuro | papel FOTO | wifi ligar|desligar | bluetooth ligar|desligar',
   '  computador bloquear | energia suspender|hibernar|reiniciar|desligar|sair   (reiniciar e desligar esperam 1 minuto: energia cancelar)',
   '  computador lixeira ARQUIVO | imprimir ARQUIVO',
-  '  No celular (Termux): volume, brilho, copiar, notificar, papel, info, programas, lanterna ligar|desligar e vibrar [SEGUNDOS]',
+  '  No celular (Termux): volume, brilho, falar, gravar-som, copiar, notificar, papel, info, programas, lanterna ligar|desligar e vibrar [SEGUNDOS]',
   'Para a IA fazer isso, perguntando antes: ligue "Controlar o computador" na página Plugins, ou "gemini-code plugins ligar computador".',
 ];
 
 // como a pessoa chama → a ação
 const NOMES = Object.freeze({
   __proto__: null, print: 'tela', foto: 'tela', screenshot: 'tela', gravar: 'gravar_tela', video: 'gravar_tela', botoes: 'elementos', campos: 'elementos', escrever: 'digitar', teclas: 'tecla', musica: 'midia',
-  papel: 'papel_de_parede', wallpaper: 'papel_de_parede', copiado: 'ler_copiado', colar: 'ler_copiado', notificacao: 'notificar', avisar: 'notificar', trancar: 'bloquear', informacoes: 'info', processos: 'programas', 'wi-fi': 'wifi', internet: 'wifi',
+  papel: 'papel_de_parede', wallpaper: 'papel_de_parede', dizer: 'falar', microfone: 'gravar_som', 'gravar-som': 'gravar_som', copiado: 'ler_copiado', colar: 'ler_copiado', notificacao: 'notificar', avisar: 'notificar', trancar: 'bloquear', informacoes: 'info', processos: 'programas', 'wi-fi': 'wifi', internet: 'wifi',
   aplicativos: 'apps', site: 'abrir', maximizar: 'janela', minimizar: 'janela', restaurar: 'janela', suspender: 'energia', hibernar: 'energia', reiniciar: 'energia', desligar: 'energia',
 });
 // o que é cada palavra solta, na ordem ("*": o resto todo, com os espaços)
 const POSICOES = Object.freeze({
   __proto__: null, tela: ['arquivo'], janelas: [], elementos: ['titulo*'], apps: ['nome*'], abrir: ['alvo*'], preencher: ['nome', 'texto*'], digitar: ['texto*'], tecla: ['tecla*'], rolar: ['direcao', 'quantidade'], mover: ['x', 'y'],
-  arrastar: ['x', 'y', 'x2', 'y2'], focar: ['titulo*'], fechar: ['titulo*'], janela: ['comando', 'titulo*'], gravar_tela: ['segundos', 'arquivo'], volume: ['valor'], brilho: ['valor'], midia: ['comando'], tema: ['comando'],
+  arrastar: ['x', 'y', 'x2', 'y2'], focar: ['titulo*'], fechar: ['titulo*'], janela: ['comando', 'titulo*'], gravar_tela: ['segundos', 'arquivo'], volume: ['valor'], brilho: ['valor'], midia: ['comando'], falar: ['texto*'], gravar_som: ['segundos', 'arquivo'], tema: ['comando'],
   papel_de_parede: ['arquivo*'], wifi: ['comando'], bluetooth: ['comando'], copiar: ['texto*'], ler_copiado: [], notificar: ['texto*'], bloquear: [], energia: ['comando'], lixeira: ['arquivo*'], imprimir: ['arquivo*'], info: [],
   programas: ['nome*'], lanterna: ['comando'], vibrar: ['segundos'],
 });

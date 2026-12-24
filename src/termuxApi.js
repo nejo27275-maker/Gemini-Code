@@ -25,10 +25,10 @@ function acharComando(nome) {
  * Roda um comando do Termux:API.
  * @returns {Promise<{ ok: true, saida: string } | { ok: false, motivo: 'sem-comando'|'prazo'|'permissao'|'falhou', detalhe?: string }>}
  */
-async function rodar(nome, args = [], { prazoMs = 10000, entrada, achar = acharComando, spawnFn } = {}) {
+async function rodar(nome, args = [], { prazoMs = 10000, entrada, achar = acharComando, spawnFn, signal } = {}) {
   const programa = achar(nome);
   if (!programa) return { ok: false, motivo: 'sem-comando' };
-  const r = await rodarComPrazo(programa, args.map(String), { prazoMs, entrada, spawnFn });
+  const r = await rodarComPrazo(programa, args.map(String), { prazoMs, entrada, spawnFn, signal });
   if (r.prazo) return { ok: false, motivo: 'prazo' };
   const tudo = `${r.saida}\n${r.erro}`;
   if (PEDIU_PERMISSAO.test(tudo)) return { ok: false, motivo: 'permissao' };

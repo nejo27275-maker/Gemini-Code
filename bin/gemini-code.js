@@ -30,7 +30,6 @@ const runOnce = (...a) => require('../src/agent').runOnce(...a);
 const runAgentFile = (...a) => require('../src/agents/runner').runAgentFile(...a);
 const designTools = sobDemanda('../src/tools/designTools');
 const mediaTools = sobDemanda('../src/tools/mediaTools');
-const voice = sobDemanda('../src/voice/voice');
 const runLive = (...a) => require('../src/live/live').runLive(...a);
 const { listSkills } = require('../src/skills/loader');
 const toolsIndex = sobDemanda('../src/tools');
@@ -95,7 +94,7 @@ const APELIDOS = Object.freeze({
   update: 'atualizar', treinador: 'futebol', treinos: 'treino', training: 'treino', 'música': 'musica', music: 'musica',
   estudio: 'musica', 'estúdio': 'musica', estudar: 'estudo', study: 'estudo', council: 'conselho', desafios: 'desafio', rede: 'redes',
   'saúde': 'saude', foto: 'imagem', pc: 'computador', 'câmera': 'camera', 'vídeo': 'video', codeia: 'code-ia', teste: 'testar',
-  tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia', models: 'modelos', aprendizado: 'aprender', learn: 'aprender',
+  voz: 'voice', tuim: 'bichinho', companheiro: 'bichinho', ias: 'ia', models: 'modelos', aprendizado: 'aprender', learn: 'aprender',
 });
 // v0.102.1: atalho em português sem alterar o significado de `seguranca` sozinho.
 if (['seguranca', 'segurança'].includes(cmd) && ['eventos', 'events', 'apagar-eventos', 'limpar-eventos', 'clear-events'].includes(rest[0])) {
@@ -215,11 +214,13 @@ No modo "chat", digite /help para ver os comandos de sessão (/clear, /model, /s
   gemini-code media music "descrição" [pasta] --ia [--trecho] [--wav]   Instrumental com IA (Lyria 3.5 do Google, plano pago; --trecho: 30 s): .mp3 ou .wav
   gemini-code media sound "descrição" [pasta]   Efeito sonoro no aparelho, sem IA e sem crédito (chuva, trovão, sino, alarme...): .wav
 
-  gemini-code voice say "texto"               Fala um texto (Termux:API)
-  gemini-code voice listen                    Ouve o microfone e roda como comando
+  gemini-code voice say "texto"               Fala um texto, com a voz do celular ou do computador [--voz NOME] [--velocidade 1.2] [--salvar fala.wav]
+  gemini-code voice listen                    Ouve você pelo microfone e responde falando [--so-texto]
+  gemini-code voice vozes|usar|velocidade     As vozes deste computador, e qual usar
+  gemini-code voice testar                    Fala uma frase e ouve você: diz se a voz e o microfone funcionam
 
-  gemini-code live                            Conversa AO VIVO por voz (você fala, ele responde falando)
-  gemini-code live --sem-voz                  Igual, mas só em texto (para testar sem áudio)
+  gemini-code live                            Conversa AO VIVO por voz, no celular e no computador (você fala, ele responde falando)
+  gemini-code live --sem-voz                  Ele ouve você, mas responde só por escrito
 
   gemini-code modelos [BUSCA]                 Todos os modelos de resposta das suas chaves (o Gemini e as outras IAs)
   gemini-code modelos normal|ultra [MODELO|auto]   Escolhe quem responde no dia a dia, e quem responde com o Ultra ligado
@@ -1040,7 +1041,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
         } else {
           arquivo = path.join(require('os').tmpdir(), `gemini-code-foto-${Date.now()}.jpg`);
           console.log(chalk.dim('(tirando foto com a câmera...)'));
-          await require('../src/voice/voice').takePhoto(arquivo);
+          arquivo = await require('../src/camera').foto({ saida: arquivo }); // v0.107.0: a webcam do computador também
           resto = cmd.replace(/^\/foto\s*/, '');
         }
         imagensDoTurno = [require('../src/imagens').lerImagem(arquivo)];
@@ -1316,6 +1317,7 @@ const COMANDOS_COM_MODELO = new Set(['chat', 'run', 'genait', 'sub', 'agent', 'l
 const COMANDOS_ALIADOS = new Set(['aliados', 'aliado']);
 function bootstrapCodeIa() {
   if (!COMANDOS_COM_MODELO.has(cmd) && !(COMANDOS_ALIADOS.has(cmd) && aliadosUsaModelo())) return;
+  if (cmd === 'voice' && rest[0] !== 'listen') return; // falar, escolher a voz e testar o microfone não usam o modelo
   if (cmd === 'widget' && ['--ver', '--abrir'].includes(rest[0])) return;
   if (loadConfig().provider !== 'code-ia' && !require('../src/solo').ativo()) return;
   try {
@@ -2534,7 +2536,11 @@ async function main() {
           console.log(paraTerminal(r.erro ? `Movimento registrado; a IA não analisou: ${r.erro}` : `Evento: ${r.evento.tipo}${r.analise.resumo ? ` · ${r.analise.resumo}` : ''}`));
           return;
         }
-        if (sub === 'foto') {
+        if (sub === 'quais') {
+          const { cameras } = require('../src/pc/webcam');
+          const l = cam.ehTermuxAndroid() ? [{ nome: 'traseira' }, { nome: 'frontal' }] : await cameras(require('../src/computador').preparado());
+          console.log(l.length ? l.map((x, i) => `  ${i}: ${paraTerminal(x.nome)}`).join('\n') : 'Não achei nenhuma webcam neste computador.');
+        } else if (sub === 'foto') {
           console.log(chalk.green(`Foto salva: ${await cam.foto({ saida: flags.saida, camera: flags.camera })}`));
         } else if (sub === 'analisar') {
           const r = await cam.analisar(flags._.join(' ') || undefined, { camera: flags.camera, manterFoto: Boolean(flags.saida) });
@@ -2565,7 +2571,8 @@ async function main() {
         } else {
           if (sub && !['ajuda', 'help', '--help'].includes(sub)) process.exitCode = 1;
           console.log([
-            'Uso: gemini-code camera foto [--camera 1] [--saida foto.jpg]           (1 = frontal)',
+            'Uso: gemini-code camera foto [--camera 1] [--saida foto.jpg]           (celular: 1 = frontal; computador: 1 = a segunda webcam)',
+            '     gemini-code camera quais                                               as webcams deste computador',
             '     gemini-code camera analisar "o que tem na geladeira?" [--camera 1]   (manda a foto para a IA)',
             '     gemini-code camera detectar [--offline] [--camera 1] [--saida foto.jpg]   (conta pessoas, veículos, animais e objetos) ',
             '       --offline exige llamaCppMmprojPath configurado com um projetor GGUF multimodal; sem isso usa a nuvem.',
@@ -2848,22 +2855,21 @@ async function main() {
       return;
     }
 
+    case 'voz':
     case 'voice': {
-      const [sub, ...args] = rest;
-      if (sub === 'say') return await voice.speak(args.join(' '));
-      if (sub === 'listen') {
-        const text = await voice.listen();
-        console.log(`Você disse: ${text}`);
-        const { text: reply } = await runOnce(text, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(text).nivel, ...(await require('../src/aprender').usarNotas(text)) });
-        console.log(respostaInteira(reply));
-        // v0.107.0: a fala sai sem os sinais do Markdown e termina numa frase inteira (o resto está na tela)
-        const fala = require('../src/site/publico/markdown-nucleo').paraFala(reply);
-        const corte = fala.length > 900 ? fala.slice(0, 900).replace(/([.!?])[^.!?]*$/, '$1') : fala;
-        await voice.speak(corte === fala ? fala : `${corte} O resto está na tela.`);
-        toolsIndex.stopMcp();
-        return;
-      }
-      return console.log('Uso: gemini-code voice [say "texto"|listen]');
+      // v0.107.0: no computador também, e a escolha da voz (src/voice/comandos.js)
+      const r = await require('../src/voice/comandos').executar(rest, {
+        async responder(fala) {
+          const { text } = await runOnce(fala, { voz: true, nivel: require('../src/site/publico/resposta-nucleo').avaliar(fala).nivel, ...(await require('../src/aprender').usarNotas(fala)) });
+          console.log(respostaInteira(text));
+          return text;
+        },
+      });
+      imprimirLinhas(r.linhas);
+      if (r.codigo) process.exitCode = r.codigo;
+      toolsIndex.stopMcp();
+      require('../src/ui/prompt').closeShared();
+      return;
     }
 
     case 'live': {

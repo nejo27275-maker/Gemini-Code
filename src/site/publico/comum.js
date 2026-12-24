@@ -80,8 +80,12 @@
     '/chaves': 'gemini-code chaves', '/treino': 'gemini-code treino', '/musica': 'gemini-code musica', '/design': 'gemini-code design',
     '/estudo': 'gemini-code estudo', '/bichinho': 'gemini-code bichinho',
   });
-  const SEM_SERVIDOR = 'sem conexão com o gemini-code (o Termux com o site foi fechado?)';
-  const CAIU_NO_MEIO = 'a conexão com o gemini-code caiu no meio da resposta (o Termux foi fechado?)';
+  // v0.107.0: no computador não há Termux: quem está aberto é o terminal. (O site só abre no aparelho onde ele roda.)
+  const NAVEGADOR = typeof navigator === 'undefined' ? '' : String(navigator.userAgent || '');
+  const NO_COMPUTADOR = !APP && /Windows NT|Macintosh|X11|CrOS/.test(NAVEGADOR) && !/Android|Mobile/.test(NAVEGADOR);
+  const TERMINAL = NO_COMPUTADOR ? 'terminal' : 'Termux';
+  const SEM_SERVIDOR = `sem conexão com o gemini-code (o ${TERMINAL} com o site foi fechado?)`;
+  const CAIU_NO_MEIO = `a conexão com o gemini-code caiu no meio da resposta (o ${TERMINAL} foi fechado?)`;
   const comandoDaPagina = () => COMANDO_DA_PAGINA[location.pathname] || 'gemini-code site --abrir';
   /** A faixa fixa: tipo "servidor" (não responde) ou "sessao" (a página é de uma vez anterior do site). Uma só por vez. */
   function avisoDoServidor(tipo) {
@@ -95,8 +99,8 @@
     montarFaixa({
       classe: 'aviso-servidor', tipo, papel: 'alert', botao: 'Tentar de novo', comTermux: /android/i.test(navigator.userAgent || ''),
       texto: tipo === 'sessao'
-        ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No Termux, rode: ${comandoDaPagina()}`
-        : `O gemini-code não está rodando neste aparelho. Abra o Termux e rode: ${comandoDaPagina()}`,
+        ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No ${TERMINAL}, rode: ${comandoDaPagina()}`
+        : `O gemini-code não está rodando neste aparelho. Abra o ${TERMINAL} e rode: ${comandoDaPagina()}`,
     });
   }
   /** v0.107.0: a versão web terminou de baixar uma versão nova (esta página segue na dela até recarregar). */
@@ -223,14 +227,14 @@
         throw Object.assign(new Error(CAIU_NO_MEIO), { semServidor: true });
       }
       const { value, done } = parte;
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
+      buf += done ? '\n' : dec.decode(value, { stream: true }); // a última linha pode vir sem a quebra
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
         const linha = buf.slice(0, i).trim();
         buf = buf.slice(i + 1);
         if (linha) { try { yield JSON.parse(linha); } catch { /* linha quebrada: ignora */ } }
       }
+      if (done) return;
     }
   }
 
@@ -1032,6 +1036,18 @@
     let s = site;
     if (s === undefined) { try { s = location.host; } catch { s = ''; } }
     s = String(s || 'este site').slice(0, 60);
+    const NO_SISTEMA = /Windows/.test(NAVEGADOR) ? 'em Configurações do Windows › Privacidade e segurança › Microfone' : /Macintosh/.test(NAVEGADOR) ? 'em Ajustes do Sistema › Privacidade e Segurança › Microfone' : 'nas configurações de som do sistema';
+    const DO_PC = {
+      'not-allowed': ['Microfone bloqueado', `O navegador bloqueou o microfone para ${s}. Clique no ícone à esquerda do endereço › Microfone › Permitir e recarregue a página. Se lá não tiver o microfone, o bloqueio vale para todos os sites: nas configurações do navegador, em Privacidade e segurança › Configurações do site › Microfone, tire ${s} dos bloqueados. Confira também ${NO_SISTEMA}.`],
+      'mic-sistema': ['O sistema não deu o microfone ao navegador', `Libere o microfone para o navegador ${NO_SISTEMA} e recarregue a página.`],
+      'mic-fechado': ['O pedido do microfone fechou', 'O pedido sumiu sem resposta: clique no microfone de novo e escolha "Permitir".'],
+      'mic-ausente': ['Sem microfone', 'O navegador não achou nenhum microfone neste computador. Ligue um ou digite.'],
+      'reconhecedor-recusou': ['O reconhecimento de voz recusou', 'O site já tem o microfone, mas o reconhecimento de voz deste navegador não deixou ouvir. Abra o link no Google Chrome ou no Edge, ou digite.'],
+      'service-not-allowed': ['Este navegador não entende a fala', 'Não é o microfone: este navegador não tem reconhecimento de voz (o Firefox, por exemplo). Abra o link no Google Chrome ou no Edge, ou digite.'],
+      'audio-capture': ['Sem acesso ao microfone', `O microfone não respondeu: outro programa pode estar usando. Se continuar, confira ${NO_SISTEMA}.`],
+      'language-not-supported': ['Sem português no reconhecimento de voz', 'O reconhecimento de voz deste navegador não tem português do Brasil. Abra o link no Google Chrome, ou digite.'],
+    };
+    if (NO_COMPUTADOR && Object.prototype.hasOwnProperty.call(DO_PC, codigo)) return { titulo: DO_PC[codigo][0], texto: DO_PC[codigo][1], grave: true };
     const M = {
       // v0.53.2: o caminho do Chrome inteiro (quando o ícone do endereço diz que o site "não tem permissões") e o motivo
       // exato que o pedido do microfone dá: o site, o Android, o pedido fechado, o reconhecedor do Android
@@ -1095,11 +1111,11 @@
     }
   }
 
-  /** Recusas do navegador em que ouvir pelo Termux:API (outro app, com a sua própria permissão) pode resolver. */
+  /** Recusas do navegador em que ouvir pelo aparelho (o Termux:API, ou o gemini-code no computador) pode resolver. */
   const RECUSAS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'mic-sistema', 'mic-ausente', 'reconhecedor-recusou', 'language-not-supported']);
   const navegadorRecusou = (codigo) => RECUSAS.has(codigo);
 
-  /** Lembra (nesta aba, para o chat e a esfera) que o microfone é o do Termux. Sem valor: só lê. */
+  /** Lembra (nesta aba, para o chat e a esfera) que o microfone é o do aparelho, não o do navegador. Sem valor: só lê. */
   function micPeloAparelho(valor) {
     try {
       if (valor === undefined) return sessionStorage.getItem('gc-mic-aparelho') === '1';
@@ -1108,24 +1124,33 @@
     return Boolean(valor);
   }
 
+  // o que a página diz enquanto quem ouve é o aparelho: o Termux:API no celular; v0.107.0: o gemini-code no computador
+  const QUEM_OUVE = Object.freeze({
+    celular: { por: 'pelo Termux:API', abrindo: '', ouvindo: 'Ouvindo pelo Termux…', cancelar: 'toque no microfone para cancelar', falhou: 'O Termux não ouviu', nada: 'Não ouvi nada. Toque no microfone e fale perto do celular.' },
+    computador: { por: 'pelo microfone do computador', abrindo: 'Abrindo o microfone…', ouvindo: 'Ouvindo…', cancelar: 'clique no microfone para cancelar', falhou: 'Não deu para ouvir', nada: 'Não ouvi nada. Clique no microfone e fale perto dele.' },
+  });
+  const PARA_ONDE_VAI = Object.freeze({ gemini: 'O que você fala vai para o Gemini, do Google, para virar texto.', aqui: 'O que você fala vira texto neste computador: o som não sai dele.' });
   /**
-   * Ouvir pelo microfone do aparelho: o servidor roda o termux-speech-to-text (do Termux:API) e devolve só o texto.
-   * `ouvir()` devolve { texto } | { cancelado: true } | { erro, motivo }; `cancelar()` para na hora.
+   * Ouvir pelo microfone do aparelho: o servidor ouve e devolve só o texto. No celular, com o termux-speech-to-text (do
+   * Termux:API); no computador (`doComputador`: 'gemini' ou 'aqui', quem transforma a fala em texto), com o microfone dele.
+   * `aoAbrir`: já dá para falar; `aoEntender`: a pessoa parou de falar. Devolve { texto }, { cancelado: true } ou { erro, motivo }.
    */
-  function ouvinteDoAparelho(api) {
+  function ouvinteDoAparelho(api, doComputador = '') {
     let ctrl = null;
+    const aviso = Object.prototype.hasOwnProperty.call(PARA_ONDE_VAI, doComputador) ? PARA_ONDE_VAI[doComputador] : '';
     return {
+      textos: { ...QUEM_OUVE[doComputador ? 'computador' : 'celular'], aviso },
       get ouvindo() { return Boolean(ctrl); },
-      async ouvir() {
+      async ouvir({ aoAbrir = () => {}, aoEntender = () => {} } = {}) {
         if (ctrl) return { cancelado: true };
         const meu = new AbortController();
         ctrl = meu;
         try {
-          const r = await api('/api/ouvir', {}, { signal: meu.signal });
+          const r = await api('/api/ouvir', { avisar: true }, { signal: meu.signal });
           let d = {};
-          try { d = await r.json(); } catch { /* sem JSON */ }
+          for await (const ev of eventos(r)) { if (ev.aberto) aoAbrir(); else if (ev.entendendo) aoEntender(); else d = ev; }
           if (meu.signal.aborted || d.cancelado) return { cancelado: true };
-          if (!r.ok) return { erro: String(d.erro || `o servidor respondeu ${r.status}`).slice(0, 500), motivo: String(d.motivo || '') };
+          if (!r.ok || d.erro) return { erro: String(d.erro || `o servidor respondeu ${r.status}`).slice(0, 500), motivo: String(d.motivo || '') };
           return { texto: String(d.texto || '').trim() };
         } catch {
           return meu.signal.aborted ? { cancelado: true } : { erro: 'Sem conexão com o Gemini Code: o terminal com o site ainda está aberto?', motivo: 'conexao' };

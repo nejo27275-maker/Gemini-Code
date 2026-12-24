@@ -45,7 +45,7 @@ async function transcrever(arquivo, { saida, modelo, idioma = 'pt', cwd = proces
   let stat;
   try { stat = fs.statSync(entrada); } catch { throw new Error('Arquivo não encontrado: ' + arquivo); }
   if (!stat.isFile() || stat.size === 0) throw new Error('O arquivo de entrada está vazio ou não é um arquivo.');
-  const engine = binario || acharPrograma('whisper-cli', env) || acharPrograma('whisper-cpp', env);
+  const engine = binario || acharPrograma(['whisper-cli', 'whisper-cpp'], env);
   if (!engine) throw new Error('whisper.cpp não encontrado. Instale whisper-cli e configure um modelo local em GEMINI_CODE_WHISPER_MODEL.');
   const model = modelo || env.GEMINI_CODE_WHISPER_MODEL || env.WHISPER_MODEL;
   if (!model || !fs.existsSync(model) || !fs.statSync(model).isFile()) {

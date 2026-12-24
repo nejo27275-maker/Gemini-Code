@@ -297,90 +297,27 @@ function chavesPadrao() {
 
 // v0.55.0: os botões de "abrir um app" (WhatsApp, discador...) que as ferramentas pedem numa resposta (src/abrirNaPagina.js)
 const MAX_BOTOES_POR_RESPOSTA = 5;
-// v0.53.2: ouvir pelo microfone do aparelho com o Termux:API, quando o navegador não deixa (o Chrome recusa o
-// microfone, ou não tem reconhecimento de voz). O app Termux:API tem a sua própria permissão do microfone. Sem o app,
-// o termux-speech-to-text fica pendurado para sempre: por isso o prazo, e quem para mata o comando e o que ele abriu.
-// Sem argumentos: nada da página entra no comando.
-const PRAZO_OUVIR_MS = 45000;
-/**
- * A saída do termux-speech-to-text: os parciais, um por linha, cada um com tudo o que ouviu até ali (vale o último).
- * Sem a permissão do microfone, o Termux:API escreve o pedido no lugar do texto (e abre a janela para permitir).
- */
-function lerSaidaDoTermux(saida) {
-  const linhas = String(saida || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (linhas.some((l) => /^Please grant the following permissions? to use this command/i.test(l))) return { texto: '', permissao: true };
-  return { texto: linhas.length ? linhas[linhas.length - 1] : '', permissao: false };
-}
 /** Troca os controles C0 (e o DEL) por espaço: o texto ouvido vai para o modelo e para o log do terminal. */
 const semControlesC0 = (t) => Array.from(String(t), (c) => { const cp = c.codePointAt(0); return cp < 0x20 || cp === 0x7f ? ' ' : c; }).join('');
-/**
- * O termux-speech-to-text roda quando a pessoa toca no microfone, fora de qualquer sandbox: como o bwrap e o python3
- * (src/sandbox.js, acharProgramaConfiavel), só um que o modelo não pode ter plantado (fora do projeto, da temporária e
- * das pastas liberadas). No Termux ele fica em $PREFIX/bin.
- */
-function programaDoTermux() {
-  if (process.platform === 'win32' || process.env.GEMINI_CODE_FORCE_NO_TERMUX_API === '1') return null;
-  try {
-    const sb = require('../sandbox');
-    let extras = [];
-    try { extras = require('../config').loadConfig().pastasGravaveis || []; } catch { /* sem config: só as áreas de sempre */ }
-    return sb.acharProgramaConfiavel('termux-speech-to-text', { proibidas: sb.areasDoModelo({ extras }) });
-  } catch { return null; }
-}
-// nenhum fica ouvindo depois que o gemini-code sai (Ctrl+C no terminal)
-const ouvintesVivos = new Set();
-let saidaVigiada = false;
-function matarOuvinte(filho) {
-  if (!require('../arvoreDeProcessos').matarArvore(filho.pid)) { try { filho.kill('SIGKILL'); } catch { /* já saiu */ } }
-}
-/** Ouve pelo programa dado (o termux-speech-to-text) e devolve o texto. `signal` cancela; o prazo também. */
-function ouvirCom(programa, { signal, prazoMs = PRAZO_OUVIR_MS } = {}) {
-  return new Promise((resolve, reject) => {
-    let filho;
-    try { filho = require('child_process').spawn(programa, [], { stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { reject(e); return; }
-    if (!saidaVigiada) { saidaVigiada = true; process.on('exit', () => { for (const f of ouvintesVivos) matarOuvinte(f); }); }
-    ouvintesVivos.add(filho);
-    let saida = '';
-    let motivo = null;
-    let fim = false;
-    const matar = (m) => { if (fim || motivo) return; motivo = m; matarOuvinte(filho); };
-    const timer = setTimeout(() => matar('prazo'), prazoMs);
-    const aoAbortar = () => matar('cancelado');
-    if (signal) { if (signal.aborted) aoAbortar(); else signal.addEventListener('abort', aoAbortar, { once: true }); }
-    filho.stdout.setEncoding('utf8');
-    filho.stdout.on('data', (d) => { if (saida.length < 1024 * 1024) saida += d; });
-    const terminar = (erro, codigo) => {
-      if (fim) return;
-      fim = true;
-      clearTimeout(timer);
-      if (signal) signal.removeEventListener('abort', aoAbortar);
-      ouvintesVivos.delete(filho);
-      if (motivo) { reject(Object.assign(new Error(motivo === 'prazo' ? 'o Termux:API não respondeu' : 'cancelado'), { prazo: motivo === 'prazo', cancelado: motivo === 'cancelado' })); return; }
-      if (erro) { reject(erro); return; }
-      const lido = lerSaidaDoTermux(saida);
-      if (lido.permissao) { reject(Object.assign(new Error('o Termux:API pediu a permissão do microfone'), { permissao: true })); return; }
-      if (codigo !== 0 && !lido.texto) { reject(new Error(`o termux-speech-to-text saiu com o código ${codigo}`)); return; }
-      resolve(lido.texto);
-    };
-    filho.on('error', (e) => terminar(e));
-    filho.on('close', (codigo) => terminar(null, codigo));
-    // morto por nós (prazo, cancelar): termina na saída, sem esperar o cano (algo que escapou ainda pode segurá-lo)
-    filho.on('exit', () => { if (motivo) { terminar(null, null); try { filho.stdout.destroy(); } catch { /* já fechou */ } } });
-  });
-}
-/** O que a página mostra quando o Termux não ouviu (sem detalhes do sistema: só o caminho para resolver). */
+// v0.53.2: ouvir pelo microfone do aparelho quando o navegador não deixa (o Chrome recusa, ou não tem reconhecimento de voz): no
+// celular, pelo Termux:API; no computador (v0.107.0), pelo microfone dele (src/voice/voice.js)
+const { PRAZO_OUVIR_MS, lerSaidaDoTermux, ouvirCom } = require('../voice/ouvirNoTermux');
+/** O que a página mostra quando não deu para ouvir (sem detalhes do sistema: só o caminho para resolver). */
 function erroDeOuvir(e) {
+  if (e && e.paraPessoa) return e.paraPessoa; // v0.107.0: no computador, o texto fixo de src/pc/voz.js ou de src/ditado.js
   if (e && e.permissao) return 'O Termux:API pediu a permissão do microfone: toque em "Permitir" na janela que abriu e depois no microfone de novo. Se a janela não abriu: Configurações do Android › Apps › Termux:API › Permissões › Microfone › Permitir.';
   if (e && e.prazo) return 'O Termux não respondeu: confira se o app Termux:API está instalado (da mesma loja do Termux; o pacote sozinho não basta) e se ele tem a permissão do microfone (Configurações do Android › Apps › Termux:API › Permissões).';
   return 'Não consegui ouvir pelo Termux: confira o app Termux:API (da mesma loja do Termux) e a permissão do microfone dele (Configurações do Android › Apps › Termux:API › Permissões), e rode "pkg install termux-api".';
 }
 function ouvirPadrao() {
+  const voz = require('../voice/voice');
+  let visto = {};
   return {
-    disponivel: () => Boolean(programaDoTermux()),
-    ouvir: ({ signal } = {}) => {
-      const programa = programaDoTermux();
-      return programa ? ouvirCom(programa, { signal }) : Promise.reject(new Error('termux-speech-to-text não encontrado'));
-    },
+    disponivel() { visto = voz.podeOuvir(); return visto.ok; },
+    /** Quem transforma a fala em texto quando o microfone é o do computador: 'gemini' ou 'aqui' ('': é o do celular). */
+    get doComputador() { return visto.ok && visto.onde === 'computador' ? visto.para : ''; },
+    get falta() { return visto.falta || ''; },
+    ouvir: (o) => voz.listen(o),
   };
 }
 
@@ -928,7 +865,7 @@ function criarServidorSite({
   const midias = new Map();
   let turnos = [];
   let enviando = false;
-  // v0.53.2: o microfone do aparelho pelo Termux:API (um por vez; a disponibilidade é conferida uma vez)
+  // v0.53.2: o microfone do aparelho (um por vez; a disponibilidade é conferida uma vez, e de novo quando a chave muda)
   let ouvindo = false;
   let disponibilidadeOuvir = null;
   const podeOuvirNoAparelho = () => {
@@ -1211,7 +1148,7 @@ function criarServidorSite({
         ...(require('../seguranca').historicoEncerrado(historico) ? { encerrada: true } : {}),
         ...(atual.sugestoes.length ? { sugestoes: atual.sugestoes } : {}),
         ...(aliados ? { aliados: listaDeAliados() } : {}),
-        ouvirNoAparelho: await podeOuvirNoAparelho(), tamanhoResposta: RESPOSTA.tamanhoValido(tamanhoDaResposta.ler()),
+        ouvirNoAparelho: await podeOuvirNoAparelho(), ...(ouvirNoAparelho && ouvirNoAparelho.doComputador ? { ouvidoDoComputador: ouvirNoAparelho.doComputador } : {}), tamanhoResposta: RESPOSTA.tamanhoValido(tamanhoDaResposta.ler()),
         ...(ocupado && andamento ? { andamento: retratoDoAndamento() } : {}),
         perguntas: [...pendentes].map(([id, p]) => ({ id, texto: p.texto })),
         ...(pendentesSegredo.size ? { pedidosDeSegredo: [...pendentesSegredo].map(([id, p]) => ({ id, chaves: p.chaves, aviso: p.aviso, nome: p.chaves[0].nome, motivo: p.chaves[0].motivo })) } : {}),
@@ -1242,7 +1179,7 @@ function criarServidorSite({
       return json(res, 200, { ok: true });
     }
     if (caminho === '/api/aliado') return trocarAliado(res, corpo);
-    if (caminho === '/api/ouvir') return ouvirPeloAparelho(res);
+    if (caminho === '/api/ouvir') return ouvirPeloAparelho(res, { avisar: corpo.avisar === true });
     if (caminho === '/api/resposta') {
       if (!RESPOSTA.TAMANHOS.includes(corpo.tamanho)) return json(res, 400, { erro: 'tamanho desconhecido' });
       tamanhoDaResposta.guardar(corpo.tamanho);
@@ -2023,12 +1960,13 @@ function criarServidorSite({
   }
 
   /**
-   * v0.53.2: POST /api/ouvir — ouve pelo microfone do aparelho (Termux:API) e devolve só o texto. Para quando o navegador
-   * não deixa usar o microfone. Um por vez, nunca no meio de uma resposta, com prazo; o texto não vai para o log.
-   * A página cancela fechando o pedido (ou "Parar"): o termux-speech-to-text é encerrado na hora.
+   * v0.53.2: POST /api/ouvir — ouve pelo microfone do aparelho (o Termux:API no celular; v0.107.0: o próprio gemini-code no
+   * computador) e devolve só o texto. Para quando o navegador não deixa usar o microfone. Um por vez, nunca no meio de uma
+   * resposta, com prazo; o texto não vai para o log. A página cancela fechando o pedido (ou "Parar"): o microfone fecha na hora.
+   * `avisar`: antes do texto, uma linha quando já dá para falar ({ aberto }) e outra quando a pessoa parou ({ entendendo }).
    */
-  async function ouvirPeloAparelho(res) {
-    if (!(await podeOuvirNoAparelho())) return json(res, 404, { erro: 'o microfone pelo Termux não está disponível: instale o app Termux:API (da mesma loja do Termux) e rode "pkg install termux-api"' });
+  async function ouvirPeloAparelho(res, { avisar = false } = {}) {
+    if (!(await podeOuvirNoAparelho())) return json(res, 404, { erro: (ouvirNoAparelho && ouvirNoAparelho.falta) || 'o microfone pelo Termux não está disponível: instale o app Termux:API (da mesma loja do Termux) e rode "pkg install termux-api"' });
     // v0.71.0: a página desistiu enquanto conferíamos (a pessoa tocou de novo): o "close" já passou e não volta. Sem esta
     // volta, o microfone do Termux ficava ligado até o prazo, e o próximo toque dava "já estou ouvindo"
     if (res.destroyed) return undefined;
@@ -2038,14 +1976,20 @@ function criarServidorSite({
     ouvindo = ctrl;
     let terminou = false;
     res.on('close', () => { if (!terminou) ctrl.abort(); });
-    log('[site] ouvindo pelo microfone do aparelho (Termux:API)');
+    log('[site] ouvindo pelo microfone do aparelho');
+    const linha = (o) => {
+      if (!avisar || terminou || res.writableEnded || res.destroyed) return;
+      if (!res.headersSent) res.writeHead(200, { ...BASE, 'content-type': 'application/x-ndjson; charset=utf-8' });
+      res.write(`${JSON.stringify(o)}\n`);
+    };
+    const responder = (status, o) => (res.headersSent ? void res.end(`${JSON.stringify(o)}\n`) : json(res, status, o));
     try {
-      const ouvido = await ouvirNoAparelho.ouvir({ signal: ctrl.signal });
+      const ouvido = await ouvirNoAparelho.ouvir({ signal: ctrl.signal, aoAbrir: () => linha({ aberto: true }), aoEntender: () => linha({ entendendo: true }) });
       const texto = semControlesInvisiveis(semControlesC0(ouvido || '')).replace(/\s+/g, ' ').trim().slice(0, 4000);
-      return json(res, 200, { texto });
+      return responder(200, { texto });
     } catch (e) {
-      if (ctrl.signal.aborted) return res.writableEnded || res.destroyed ? undefined : json(res, 200, { texto: '', cancelado: true });
-      return json(res, 502, { erro: erroDeOuvir(e), motivo: e && e.permissao ? 'permissao' : e && e.prazo ? 'prazo' : 'falhou' });
+      if (ctrl.signal.aborted) return res.writableEnded || res.destroyed ? undefined : responder(200, { texto: '', cancelado: true });
+      return responder(502, { erro: erroDeOuvir(e), motivo: e && e.permissao ? 'permissao' : e && e.prazo ? 'prazo' : 'falhou' });
     } finally { terminou = true; ouvindo = false; }
   }
 
@@ -2545,6 +2489,7 @@ function criarServidorSite({
         conferida = false; // sem internet agora: salva sem conferir (a primeira conversa confere)
       }
       chaves.salvar(chave);
+      disponibilidadeOuvir = null; // com a chave, o microfone do computador passa a virar texto
       log(`[site] chave da API do Gemini salva${conferida ? ' (conferida com o Gemini)' : ' (não deu para conferir agora)'}`);
       return json(res, 200, { ok: true, conferida });
     } finally { conferindoChave = false; }

@@ -1,4 +1,4 @@
-// src/camera.js (v0.46.0) — câmera do celular (Termux:API) ou webcam do PC (ffmpeg/fswebcam)
+// src/camera.js (v0.46.0) — câmera do celular (o app Gemini Code ou o Termux:API) ou webcam do computador (src/pc/webcam.js)
 //   foto      tira uma foto e salva (arquivo novo)
 //   analisar  foto + pergunta ao modelo que enxerga imagem (src/imagem.js descrever)
 //   vigiar    câmera de segurança: uma foto a cada N segundos; quando muda mais que a sensibilidade, guarda a foto
@@ -18,25 +18,6 @@ function rodar(arquivo, args, { timeoutMs = 60000, execFileFn = execFile } = {})
       resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
     });
   });
-}
-
-const existeNoPath = (nome, env = process.env) => Boolean(require('./programas').acharNoPath(nome, { env }));
-
-/** Como tirar foto aqui: { cmd, args(saida), nome } ou null. */
-function comoFotografar({ plataforma = process.platform, camera = 0, temComando = existeNoPath, dispositivo, existe = fs.existsSync } = {}) {
-  const id = Number.isInteger(Number(camera)) ? String(Number(camera)) : '0';
-  if (plataforma === 'android' || temComando('termux-camera-photo')) {
-    return { nome: 'Termux:API', cmd: 'termux-camera-photo', args: (saida) => ['-c', id, saida] };
-  }
-  if (plataforma === 'linux') {
-    const dev = dispositivo || `/dev/video${id}`;
-    if (!existe(dev)) return null; // sem webcam: a mensagem clara, e não o erro do ffmpeg
-
-    if (temComando('ffmpeg')) return { nome: 'ffmpeg', cmd: 'ffmpeg', args: (saida) => ['-hide_banner', '-loglevel', 'error', '-f', 'v4l2', '-i', dev, '-frames:v', '1', '-n', saida] };
-    if (temComando('fswebcam')) return { nome: 'fswebcam', cmd: 'fswebcam', args: (saida) => ['-d', dev, '--no-banner', '-r', '1280x720', saida] };
-  }
-  if (plataforma === 'darwin' && temComando('imagesnap')) return { nome: 'imagesnap', cmd: 'imagesnap', args: (saida) => ['-q', saida] };
-  return null;
 }
 
 function ehTermuxAndroid({ plataforma, env = process.env, existe = fs.existsSync } = {}) {
@@ -87,30 +68,26 @@ async function capturarComCameraNativa({ destino, camera = 0, timeoutMs = 120000
   throw new Error('A câmera nativa não retornou uma foto. Confirme a ativação, conceda a permissão e toque em “Tirar foto” no Gemini Câmera.');
 }
 
-const DICA_SEM_CAMERA = 'Nenhuma câmera disponível. No celular: instale o app Termux:API e rode "pkg install termux-api". ' +
-  'No Linux: ffmpeg (ou fswebcam) e uma webcam em /dev/video0. No macOS: brew install imagesnap.';
+const DICA_SEM_CAMERA = 'Nenhuma câmera disponível: instale o app Termux:API (da mesma loja do Termux) e rode "pkg install termux-api".';
 
-async function foto({ saida, camera = 0, cwd = process.cwd(), plataforma, temComando, execFileFn, timeoutNativaMs = 120000, capturarNativaFn = capturarComCameraNativa } = {}) {
-  const como = comoFotografar({ plataforma, camera, temComando });
+/** Tira uma foto e guarda num arquivo novo (JPEG). `camera`: no celular, 0 é a traseira e 1 a frontal; no computador, 0 é a primeira webcam. `c` (testes): o contexto do computador. */
+async function foto({ saida, camera = 0, cwd = process.cwd(), plataforma, c, execFileFn = execFile, timeoutNativaMs = 120000, capturarNativaFn = capturarComCameraNativa } = {}) {
   const { destinoNovo } = require('./imagem');
   const destino = destinoNovo({ saida, base: path.join(cwd, `foto-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.jpg`), sufixo: '', ext: '.jpg', cwd });
+  if (!/\.jpe?g$/i.test(destino)) throw new Error('a foto sai em .jpg: escolha um nome com esse final.');
   fs.mkdirSync(path.dirname(destino), { recursive: true });
-  const execFn = execFileFn || execFile;
+  if (!ehTermuxAndroid({ plataforma })) return (await require('./pc/webcam').fotografar(c || require('./computador').preparado({ cwd }), { qual: camera, saida: destino })).arquivo;
+  // no celular, prefere a câmera Camera2 do APK Gemini Code. Termux:API só é fallback se o APK não estiver instalado.
+  let quem = 'nativa';
   try {
-    // No Termux, prefere a câmera Camera2 do APK Gemini Code. Termux:API só é fallback se o APK não estiver instalado.
-    if (ehTermuxAndroid({ plataforma })) {
-      const nativa = await capturarNativaFn({ destino, camera, timeoutMs: timeoutNativaMs, execFileFn: execFn });
-      if (nativa) return destino;
-    }
-    if (!como) throw new Error(DICA_SEM_CAMERA);
-    await rodar(como.cmd, como.args(destino), { execFileFn: execFn });
+    if (await capturarNativaFn({ destino, camera, timeoutMs: timeoutNativaMs, execFileFn })) return destino;
+    quem = 'Termux:API';
+    await rodar('termux-camera-photo', ['-c', String(Number.isInteger(Number(camera)) ? Number(camera) : 0), destino], { execFileFn });
   } catch (e) {
     if (e.code === 'ENOENT') throw new Error(DICA_SEM_CAMERA, { cause: e });
-    throw new Error(e.message === DICA_SEM_CAMERA ? e.message : `a câmera (${como?.nome || 'nativa'}) falhou: ${e.message}`, { cause: e });
+    throw new Error(`a câmera (${quem}) falhou: ${e.message}`, { cause: e });
   }
-  if (!fs.existsSync(destino) || fs.statSync(destino).size === 0) {
-    throw new Error(`a câmera (${como?.nome || 'nativa'}) não gravou a foto. Confira a permissão de câmera.`);
-  }
+  if (!fs.existsSync(destino) || fs.statSync(destino).size === 0) throw new Error(`a câmera (${quem}) não gravou a foto. Confira a permissão de câmera.`);
   return destino;
 }
 
@@ -221,4 +198,4 @@ async function vigiar({
   return { fotos, deteccoes, pasta: dirVigia };
 }
 
-module.exports = { comoFotografar, ehTermuxAndroid, cameraFacingAndroid, capturarComCameraNativa, foto, analisar, detectar, diferenca, vigiar, parametrosVigia, DICA_SEM_CAMERA };
+module.exports = { ehTermuxAndroid, cameraFacingAndroid, capturarComCameraNativa, foto, analisar, detectar, diferenca, vigiar, parametrosVigia, DICA_SEM_CAMERA };

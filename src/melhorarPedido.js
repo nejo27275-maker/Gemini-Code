@@ -116,4 +116,4 @@ async function perguntar(pergunta, { cfg = null, fetchFn = (u, o) => fetch(u, co
   return pedir(q.c, q.modelo, () => M.montarPergunta({ ...pergunta, modelo: q.modelo, seguranca: q.seguranca }), { fetchFn, signal, prazoMs });
 }
 
-module.exports = { API, PRAZO_MS, ligado, modeloDaConfig, melhorar, corrigir, perguntar };
+module.exports = { API, PRAZO_MS, ligado, modeloDaConfig, comQuem, pedir, melhorar, corrigir, perguntar };

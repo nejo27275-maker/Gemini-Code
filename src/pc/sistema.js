@@ -134,10 +134,9 @@ function lerPs(cmd) {
 }
 
 /** Roda um passo do PowerShell na sessão que fica aberta (src/pc/powershell.js). null: rode do jeito de sempre. */
-async function naSessaoDoPs(caminho, passo, o) {
-  const P = require('./powershell');
-  const args = argsDoPs(`$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; ${P.LACO(o.preparo || '$null')}`);
-  const r = await P.pedir({ caminho, args, script: passo.script.replace(PS_ENTRADA, '$t=$args[0]'), entrada: passo.entrada }, o);
+async function naSessaoDoPs(caminho, passo, { preparo = '$null', sessao = require('./powershell'), ...o }) {
+  const args = argsDoPs(`$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; ${require('./powershell').LACO(preparo)}`);
+  const r = await sessao.pedir({ caminho, args, script: passo.script.replace(PS_ENTRADA, '$t=$args[0]'), entrada: passo.entrada }, o);
   return r && { ...r, erro: limpo(r.erro) };
 }
 
@@ -161,19 +160,20 @@ function limpo(t, max = 300) {
 }
 
 /**
- * Roda um passo. Nunca rejeita: { ok, saida, erro, motivo?: 'nao-achei' | 'prazo' | 'falhou', codigo }.
+ * Roda um passo. Nunca rejeita: { ok, saida, erro, motivo?: 'nao-achei' | 'prazo' | 'falhou', codigo }. `erro` vem limpo e
+ * curto; `erroInteiro`, como o programa escreveu.
  * `passo.solta`: o programa fica vivo guardando algo depois de aceitar a entrada (xclip, wl-copy): só espera ele aceitar.
- * `sessaoPs`: um passo do PowerShell vai pela sessão que fica aberta ({ preparo }: o que ela faz ao abrir).
+ * `sessaoPs`: um passo do PowerShell vai pela sessão que fica aberta ({ preparo }: o que ela faz ao abrir; { sessao }: outra).
  * `execFileFn` (testes): recebe (arquivo, args, opções, callback), como o execFile.
  */
-async function rodar(passo, { prazoMs = 20000, execFileFn, env, cwd, achar = acharComando, maxSaida, parar, sessaoPs } = {}) {
+async function rodar(passo, { prazoMs = 20000, execFileFn, env, cwd, achar = acharComando, maxSaida, parar, sessaoPs, signal } = {}) {
   const { arquivo, args = [], entrada, solta = false } = passo;
   if (execFileFn) {
     return new Promise((resolve) => {
       try {
         const filho = execFileFn(arquivo, args, { timeout: prazoMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true, ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) }, (err, stdout, stderr) => {
           if (err && err.code === 'ENOENT') return resolve({ ok: false, motivo: 'nao-achei', saida: '', erro: `não achei o programa "${arquivo}"` });
-          if (err) return resolve({ ok: false, motivo: 'falhou', codigo: typeof err.code === 'number' ? err.code : null, saida: String(stdout || ''), erro: limpo(stderr || err.message) });
+          if (err) return resolve({ ok: false, motivo: 'falhou', codigo: typeof err.code === 'number' ? err.code : null, saida: String(stdout || ''), erro: limpo(stderr || err.message), erroInteiro: String(stderr || '') });
           resolve({ ok: true, codigo: 0, saida: String(stdout || ''), erro: String(stderr || '') });
         });
         if (entrada !== undefined && filho && filho.stdin) { filho.stdin.on('error', () => { /* saiu antes de ler */ }); filho.stdin.end(entrada); }
@@ -182,13 +182,13 @@ async function rodar(passo, { prazoMs = 20000, execFileFn, env, cwd, achar = ach
   }
   const caminho = path.isAbsolute(arquivo) ? arquivo : achar(arquivo);
   if (!caminho) return { ok: false, motivo: 'nao-achei', saida: '', erro: `não achei o programa "${arquivo}"` };
-  if (sessaoPs && passo.script !== undefined && !solta) { const r = await naSessaoDoPs(caminho, passo, { ...sessaoPs, prazoMs, env }); if (r) return r; }
+  if (sessaoPs && passo.script !== undefined && !solta) { const r = await naSessaoDoPs(caminho, passo, { ...sessaoPs, prazoMs, env, signal }); if (r) return r; }
   const argv0 = process.platform === 'win32' ? undefined : path.basename(arquivo);
-  const r = await require('../processoComPrazo').rodarComPrazo(caminho, args, { prazoMs, entrada, env, cwd, solta, maxSaida, argv0, parar });
+  const r = await require('../processoComPrazo').rodarComPrazo(caminho, args, { prazoMs, entrada, env, cwd, solta, maxSaida, argv0, parar, signal });
   if (r.interrompido) return { ok: false, motivo: 'falhou', codigo: r.codigo, saida: r.saida, erro: 'parado pela pessoa', interrompido: true };
   if (!r.abriu) return { ok: false, motivo: /ENOENT/.test(r.erro) ? 'nao-achei' : 'falhou', saida: '', erro: limpo(r.erro) || `não consegui abrir o "${arquivo}"` };
   if (r.prazo) return { ok: false, motivo: 'prazo', saida: r.saida, erro: `o "${path.basename(arquivo)}" não respondeu em ${Math.round(prazoMs / 1000)} s` };
-  if (r.codigo !== 0) return { ok: false, motivo: 'falhou', codigo: r.codigo, saida: r.saida, erro: limpo(r.erro) || limpo(r.saida) || `terminou com o código ${r.codigo}` };
+  if (r.codigo !== 0) return { ok: false, motivo: 'falhou', codigo: r.codigo, saida: r.saida, erro: limpo(r.erro) || limpo(r.saida) || `terminou com o código ${r.codigo}`, erroInteiro: r.erro };
   return { ok: true, codigo: 0, saida: r.saida, erro: r.erro };
 }
 
@@ -253,7 +253,7 @@ const PACOTES = Object.freeze({
   notificar: { apt: 'libnotify-bin', dnf: 'libnotify', pacman: 'libnotify', zypper: 'libnotify-tools' },
   'espeak-ng': { apt: 'espeak-ng', dnf: 'espeak-ng', pacman: 'espeak-ng', zypper: 'espeak-ng', brew: 'espeak-ng', termux: 'espeak' },
   acessibilidade: { apt: 'python3-gi gir1.2-atspi-2.0', dnf: 'python3-gobject at-spi2-core', pacman: 'python-gobject at-spi2-core', zypper: 'python3-gobject typelib-1_0-Atspi-2_0' },
-  cliclick: { brew: 'cliclick' }, blueutil: { brew: 'blueutil' }, brilhoMac: { brew: 'brightness' },
+  imagesnap: { brew: 'imagesnap' }, blueutil: { brew: 'blueutil' },
   git: { apt: 'git', dnf: 'git', pacman: 'git', zypper: 'git', brew: 'git', winget: 'Git.Git', termux: 'git' },
   node: { apt: 'nodejs npm', dnf: 'nodejs npm', pacman: 'nodejs npm', zypper: 'nodejs22', brew: 'node', winget: 'OpenJS.NodeJS.LTS', termux: 'nodejs-lts' },
 });

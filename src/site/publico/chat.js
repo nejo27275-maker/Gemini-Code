@@ -1494,13 +1494,15 @@
   }
 
   // v0.53.2: quando o navegador não deixa, o site ouve pelo Termux:API (o servidor diz se tem: ouvirNoAparelho). Ele é
-  // outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele.
+  // outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele. v0.107.0: no
+  // computador, quem ouve é o próprio gemini-code (o Firefox, por exemplo, não entende a fala)
   let ouvinte = null;
+  let avisouDaVoz = false; // para onde vai o que a pessoa fala: dito uma vez
   let usarAparelho = G.micPeloAparelho();
 
   function recusou(codigo, detalhe) {
     if (ouvinte && G.navegadorRecusou(codigo)) {
-      if (!usarAparelho) avisarNaBandeja('O navegador não deixou usar o microfone: agora eu ouço pelo Termux:API. Fale.');
+      if (!usarAparelho) { avisouDaVoz = true; avisarNaBandeja(`O navegador não deixou usar o microfone: agora eu ouço ${ouvinte.textos.por}. ${ouvinte.textos.aviso || 'Fale.'}`); }
       usarAparelho = G.micPeloAparelho(true);
       ouvirPeloAparelho();
       return;
@@ -1514,9 +1516,14 @@
     pararDeFalar();
     elMic.setAttribute('aria-pressed', 'true');
     app.dataset.ouvindo = 'true';
-    elTexto.placeholder = 'Ouvindo pelo Termux… fale (toque no microfone para cancelar)';
-    anunciar('Ouvindo pelo Termux… fale; quando você parar, a mensagem vai.');
-    const r = await ouvinte.ouvir();
+    const { textos } = ouvinte;
+    const podeFalar = () => {
+      elTexto.placeholder = `${textos.ouvindo} fale (${textos.cancelar})`;
+      anunciar(`${textos.ouvindo} fale; quando você parar, a mensagem vai.`);
+    };
+    if (textos.abrindo) elTexto.placeholder = textos.abrindo; else podeFalar();
+    if (textos.aviso && !avisouDaVoz) { avisouDaVoz = true; avisarNaBandeja(textos.aviso); }
+    const r = await ouvinte.ouvir({ aoAbrir: podeFalar, aoEntender: () => { elTexto.placeholder = 'Entendendo o que você falou…'; } });
     elMic.setAttribute('aria-pressed', 'false');
     delete app.dataset.ouvindo;
     elTexto.placeholder = placeholderPadrao();
@@ -1524,11 +1531,11 @@
     if (r.erro) {
       // o Termux:API pediu a permissão dele: na próxima, é só falar; outro erro: na próxima, tenta o navegador de novo
       if (r.motivo !== 'permissao') usarAparelho = G.micPeloAparelho(false);
-      anunciar(`O Termux não ouviu. ${r.erro}`);
-      mostrarAvisoDoMic(`O Termux não ouviu: ${r.erro}`);
+      anunciar(`${textos.falhou}. ${r.erro}`);
+      mostrarAvisoDoMic(`${textos.falhou}: ${r.erro}`);
       return;
     }
-    if (!r.texto) { avisarNaBandeja('Não ouvi nada. Toque no microfone e fale perto do celular.'); return; }
+    if (!r.texto) { avisarNaBandeja(textos.nada); return; }
     // o que a pessoa digitou enquanto ouvia fica, antes do que foi ouvido
     elTexto.value = [elTexto.value.trim(), r.texto].filter(Boolean).join(' ');
     ajustarAltura();
@@ -1539,7 +1546,7 @@
   let preparando = false;
   async function ditar() {
     if (rec) { try { rec.stop(); } catch { /* já parou */ } return; } // tocar de novo: manda o que já ouviu
-    if (ouvinte && ouvinte.ouvindo) { ouvinte.cancelar(); return; } // pelo Termux, tocar de novo cancela
+    if (ouvinte && ouvinte.ouvindo) { ouvinte.cancelar(); return; } // pelo aparelho, tocar de novo cancela
     if (ocupado || !token || preparando) return;
     G.esquentar({ ultra }); // v0.107.0: a conexão com a IA abre enquanto a pessoa fala
     const R = Reconhecimento();
@@ -1830,12 +1837,12 @@
       if (!r.ok) { if (r.status === 401) semChave(); return; }
       d = await r.json();
     } catch { return; /* sem conexão: a página segue vazia */ }
-    // v0.53.2: o servidor ouve pelo Termux:API: o microfone aparece mesmo sem o reconhecimento do navegador
+    // v0.53.2: o servidor ouve pelo aparelho: o microfone aparece mesmo sem o reconhecimento do navegador
     if (d.ouvirNoAparelho === true && !ouvinte) {
-      ouvinte = G.ouvinteDoAparelho(api);
+      ouvinte = G.ouvinteDoAparelho(api, d.ouvidoDoComputador);
       elMic.hidden = false;
       elMic.dataset.aparelho = 'true';
-      elMic.title = 'Falar: dite a mensagem (se o navegador não deixar usar o microfone, ouço pelo Termux:API)';
+      elMic.title = `Falar: dite a mensagem (se o navegador não deixar usar o microfone, ouço ${ouvinte.textos.por})`;
     }
     if ('conversa' in d) { conversaAtual = d.conversa || null; atualizarTitulo(); } // v0.65.0
     if (Array.isArray(d.aliados)) montarAliados(d.aliados, d.aliado); // v0.53.0: o seletor no lugar do subtítulo

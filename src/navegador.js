@@ -220,14 +220,25 @@ const SCRIPT_RETRATO = `(() => {
   const MAX = 150;
   const visivel = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
-  document.querySelectorAll('[data-gc-n]').forEach((el) => el.removeAttribute('data-gc-n'));
+  // v0.107.0: o número é do elemento enquanto a página for a mesma. Antes, um item a mais no alto mudava todos, e a segunda
+  // de duas ações pedidas juntas ("digite no 37", "clique no 39") caía em outro botão
+  const raiz = document.documentElement;
+  const antes = new Map();
+  for (const el of document.querySelectorAll('[data-gc-n]')) { antes.set(el, Number(el.getAttribute('data-gc-n'))); el.removeAttribute('data-gc-n'); }
+  const numeroOk = (n) => Number.isInteger(n) && n > 0 && n < 1000000;
+  const vezes = new Map();
+  let ultimo = Number(raiz.getAttribute('data-gc-ultimo'));
+  if (!numeroOk(ultimo)) ultimo = 0;
+  for (const n of antes.values()) { vezes.set(n, (vezes.get(n) || 0) + 1); if (numeroOk(n) && n > ultimo) ultimo = n; }
   const seletor = 'a[href], button, input:not([type=hidden]), textarea, select, summary, [role=button], [role=link], '
     + '[role=checkbox], [role=tab], [role=menuitem], [role=option], [onclick], [contenteditable=""], [contenteditable=true]';
   const itens = [];
   for (const el of document.querySelectorAll(seletor)) {
     if (itens.length >= MAX) break;
     if (el.disabled || !visivel(el)) continue;
-    const n = itens.length + 1;
+    let n = antes.get(el);
+    // novo; ou um que a página copiou, com o número junto: não dá para saber qual é o de antes, e os dois ganham outro
+    if (!numeroOk(n) || vezes.get(n) > 1) { ultimo += 1; n = ultimo; }
     el.setAttribute('data-gc-n', String(n));
     const tag = el.tagName.toLowerCase();
     const tipoInput = (el.getAttribute('type') || 'text').toLowerCase();
@@ -242,6 +253,7 @@ const SCRIPT_RETRATO = `(() => {
     else if (tag === 'select' && el.selectedOptions[0]) extra = ' (escolhido: "' + el.selectedOptions[0].text.trim().slice(0, 40) + '")';
     itens.push('[' + n + '] ' + tipo + ' "' + rotulo + '"' + extra);
   }
+  raiz.setAttribute('data-gc-ultimo', String(ultimo));
   const texto = (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n').trim();
   // v0.47.0: verificação humana (CAPTCHA / desafio anti-robô): o agente para e pede à pessoa — nunca tenta resolver
   const captcha = document.querySelector('iframe[src*="recaptcha"], .g-recaptcha, iframe[src*="hcaptcha"], .h-captcha, '
@@ -252,8 +264,9 @@ const SCRIPT_RETRATO = `(() => {
 })()`;
 
 const scriptAlvo = (n) => `(() => {
-  const el = document.querySelector('[data-gc-n="${Number(n)}"]');
-  if (!el) return null;
+  const achados = document.querySelectorAll('[data-gc-n="${Number(n)}"]');
+  if (achados.length !== 1) return null;
+  const el = achados[0];
   // link que abriria outra aba abre nesta (o agente só acompanha uma)
   const a = el.closest('a[target]'); if (a) a.target = '_self';
   el.scrollIntoView({ block: 'center', inline: 'center' });

@@ -1,5 +1,5 @@
-// src/pc/controles.js (v0.107.0) — as ações do sistema: volume, brilho, música, bloquear, energia, tema, papel de parede,
-// Wi-Fi, Bluetooth, copiar e colar, notificação, lixeira, imprimir, informações e o que está rodando. O mesmo formato de
+// src/pc/controles.js (v0.107.0) — as ações do sistema: volume, brilho, música, falar, gravar som, bloquear, energia, tema, papel
+// de parede, Wi-Fi, Bluetooth, copiar e colar, notificação, lixeira, imprimir, informações e o que está rodando. O mesmo formato de
 // src/pc/tela.js; o que muda em cada sistema está em linux.js, mac.js, windows.js e termux.js (o celular tem parte delas).
 'use strict';
 
@@ -10,6 +10,9 @@ const { tem, texto, semAcento, limpar, escolher, LIGAR, arquivoQueExiste } = req
 
 const MAX_COPIAR = 100000;
 const MAX_LER_COPIADO = 20000;
+const MAX_FALAR = 2000;
+const MAX_SOM_S = 300;
+const TAXA_DO_SOM = 44100;
 const PASSO = 10;
 const espera = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -168,6 +171,48 @@ const acoes = {
       await espera(600);
       const depois = c.sabe('tocando') ? await c.fazer('tocando').catch(() => null) : null;
       return { texto: depois ? dizerMusica(depois) : 'Pedido enviado ao app que estiver tocando (ele não confirma).' };
+    },
+  },
+
+  falar: {
+    conferir(a) {
+      const t = texto(a.texto).trim();
+      if (!t) throw new Error('informe o "texto" para falar.');
+      if (t.length > MAX_FALAR) throw new Error(`o texto para falar vai até ${MAX_FALAR} caracteres.`);
+      return { texto: limpar(t, MAX_FALAR) };
+    },
+    descrever: (n) => `falar em voz alta: "${n.texto}"`,
+    async rodar(c, n) {
+      const r = await require('../voice/voice').falar(n.texto, { c });
+      return { texto: r.parado ? 'A fala foi parada no meio.' : `Falei.${r.aviso ? ` Aviso: ${r.aviso}` : ''}` };
+    },
+  },
+
+  gravar_som: {
+    pergunta: 'sempre',
+    conferir(a) {
+      const s = Number(texto(a.segundos) || NaN);
+      if (!Number.isInteger(s) || s < 1 || s > MAX_SOM_S) throw new Error(`"segundos" vai de 1 a ${MAX_SOM_S}.`);
+      return { segundos: s, arquivo: texto(a.arquivo) };
+    },
+    descrever: (n) => `LIGAR O MICROFONE e gravar por ${n.segundos} segundo${n.segundos === 1 ? '' : 's'} tudo o que der para ouvir aí (o som fica num arquivo deste aparelho)`,
+    async rodar(c, n) {
+      const { novoArquivo } = require('./tela');
+      const dizer = (arquivo, s) => ({ arquivo, texto: `Som gravado: ${arquivo} (${s < n.segundos ? `parado em ${String(Math.round(s * 10) / 10).replace('.', ',')} s` : `${n.segundos} s`}).` });
+      if (c.sabe('gravarSom')) {
+        const saida = novoArquivo(c, n.arquivo, 'som', 'm4a');
+        const s = await c.fazer('gravarSom', saida, n.segundos);
+        if (!fs.existsSync(saida) || !fs.statSync(saida).size) throw new Error('a gravação não saiu.');
+        return dizer(saida, s);
+      }
+      const saida = novoArquivo(c, n.arquivo, 'som', 'wav');
+      const V = require('./voz');
+      const mic = V.criarMicrofone(c, { taxa: TAXA_DO_SOM });
+      let r;
+      try { r = await mic.gravar(n.segundos); } finally { mic.fechar(); }
+      if (r.zerado) throw V.erroDoMicrofone(c, 'mudo');
+      fs.writeFileSync(saida, require('./fala').wav(r.som, TAXA_DO_SOM), { flag: 'wx' });
+      return dizer(saida, r.segundos);
     },
   },
 

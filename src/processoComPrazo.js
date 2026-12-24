@@ -16,10 +16,10 @@ const { matarArvore } = require('./arvoreDeProcessos');
  *   `entrada`: texto para o stdin. `solta` (v0.107.0): o programa deixa um filho vivo guardando algo (o xclip segura a
  *   área de transferência até alguém copiar outra coisa) — vale quando ELE sai, e a saída dele não é lida.
  *   `parar` (v0.107.0): o "Parar" e o Ctrl+C também param este. true: como num terminal (SIGINT); um texto: escreve isso na
- *   entrada dele (o "q" do ffmpeg, que no Windows é o único jeito de ele fechar o vídeo direito).
+ *   entrada dele (o "q" do ffmpeg, que no Windows é o único jeito de ele fechar o vídeo direito). `signal`: encerra na hora.
  * @returns {Promise<{ abriu: boolean, codigo?: number|null, saida: string, erro: string, prazo?: boolean, interrompido?: boolean }>} nunca rejeita
  */
-function rodarComPrazo(arquivo, args, { prazoMs, entrada, spawnFn = spawn, maxSaida = 8 * 1024 * 1024, env, cwd, solta = false, argv0, parar = false } = {}) {
+function rodarComPrazo(arquivo, args, { prazoMs, entrada, spawnFn = spawn, maxSaida = 8 * 1024 * 1024, env, cwd, solta = false, argv0, parar = false, signal } = {}) {
   return new Promise((resolve) => {
     let filho;
     const canal = solta ? 'ignore' : 'pipe';
@@ -30,19 +30,19 @@ function rodarComPrazo(arquivo, args, { prazoMs, entrada, spawnFn = spawn, maxSa
     let erro = '';
     let fim = false;
     let estourou = false;
+    const encerrar = (r) => { estourou = true; if (filho.pid) matarArvore(filho.pid); else { try { filho.kill('SIGKILL'); } catch { /* já saiu */ } } terminar({ abriu: true, codigo: null, saida, erro, ...r }); };
+    const cancelar = () => encerrar({ interrompido: true });
     const acompanhado = parar ? require('./emAndamento').acompanhar(filho, typeof parar === 'string' ? { parar: () => filho.stdin.write(parar), prazoMs: 8000 } : { prazoMs: 8000 }) : null;
     const terminar = (r) => {
       if (fim) return;
       fim = true;
       clearTimeout(timer);
       if (acompanhado) acompanhado.fim();
+      if (signal) signal.removeEventListener('abort', cancelar);
       resolve(acompanhado && acompanhado.interrompido() ? { ...r, interrompido: true } : r);
     };
-    const timer = setTimeout(() => {
-      estourou = true;
-      if (filho.pid) matarArvore(filho.pid); else { try { filho.kill('SIGKILL'); } catch { /* já saiu */ } }
-      terminar({ abriu: true, codigo: null, saida, erro, prazo: true });
-    }, prazoMs);
+    const timer = setTimeout(() => encerrar({ prazo: true }), prazoMs);
+    if (signal) { if (signal.aborted) setImmediate(cancelar); else signal.addEventListener('abort', cancelar, { once: true }); }
     // decodifica por fluxo: um acento cortado entre dois pedaços não vira um caractere quebrado
     if (!solta) {
       if (filho.stdout.setEncoding) filho.stdout.setEncoding('utf8');

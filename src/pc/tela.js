@@ -196,7 +196,7 @@ const novoArquivo = (c, v, nome, extensao) => {
     return p;
   }
   const p = path.resolve(c.cwd, texto(v) || `${nome}-${agora}.${extensao}`);
-  if (path.extname(p).toLowerCase() !== `.${extensao}`) throw new Error(`o vídeo sai em .${extensao}: escolha um nome com esse final.`);
+  if (path.extname(p).toLowerCase() !== `.${extensao}`) throw new Error(`${/^(?:wav|m4a)$/.test(extensao) ? 'o som' : 'o vídeo'} sai em .${extensao}: escolha um nome com esse final.`);
   // as mesmas regras do print (pasta protegida, link), pelo mesmo caminho
   destinoPngNovo(p.replace(/\.\w+$/, '.png'), nome);
   if (fs.existsSync(p)) throw new Error(`${p} já existe; escolha outro nome.`);
@@ -465,4 +465,4 @@ function ehPrograma(p, st, sistema) {
   return b.toString('latin1', 0, 2) === '#!' || b.toString('latin1', 1, 4) === 'ELF' || [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe].includes(b.readUInt32BE(0));
 }
 
-module.exports = { acoes, lerCombinacao, arrumarElementos, acharElemento, campoDoRotulo, dizerJanela, ehPrograma, MAX_TEXTO };
+module.exports = { acoes, novoArquivo, lerCombinacao, arrumarElementos, acharElemento, campoDoRotulo, dizerJanela, ehPrograma, MAX_TEXTO };

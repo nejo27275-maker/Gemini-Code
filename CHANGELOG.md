@@ -1,4 +1,4 @@
-## 0.107.0 — a IA que aprende com você, o app com o widget que responde, a escrita, a resposta mais rápida e todos os modelos para escolher
+## 0.107.0 — a IA que aprende com você, o app com o widget que responde, o computador inteiro com voz, a escrita, a resposta mais rápida e todos os modelos para escolher
 
 Junta o que ficou pronto na v0.105.0 (publicada em 22/12) com o que estava sendo feito em paralelo. Do que existia nos
 dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no ar saiu.
@@ -33,6 +33,31 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
 - Os ícones, os atalhos de segurar o ícone, o widget de botões e a Gemini Câmera continuam os mesmos.
 - **Testado num Android 13 emulado,** com um Gemini de mentira; num celular de verdade, ainda não. O login do Google (Meu
   dia) não funciona por dentro do app, porque o Google bloqueia: a página explica onde funciona.
+
+**O computador inteiro na mão da IA, com voz: Windows, Mac e Linux** (guia: `docs/CONTROLE.md`)
+
+- **36 ações onde eram 9,** no chat e em `gemini-code computador ajuda`:
+  - ver os botões e campos de uma janela pelo nome, e clicar e preencher por ele; digitar, teclas, arrastar, o print;
+  - abrir, fechar, maximizar e pôr janelas lado a lado; abrir programas pelo nome; gravar a tela e o microfone;
+  - volume, brilho, música, tema, papel de parede, copiar e colar, notificação, lixeira, imprimir, Wi-Fi e Bluetooth;
+  - bloquear, suspender, desligar (com 1 minuto para desistir), e o que está deixando o computador lento.
+- **No Windows e no Mac, quase tudo sem instalar nada.** Antes, o Mac precisava do cliclick. No celular (Termux), o que o
+  Android deixa: volume, brilho, lanterna, vibrar, falar, gravar o som, copiar, notificar, papel de parede e bateria.
+- **Cada pergunta diz o que vai acontecer** ("fechar a janela "Relatório – Word""). Só ler o volume, a bateria, as janelas
+  ou os programas não pergunta mais; desligar, apagar, imprimir e ligar o microfone perguntam sempre. Senha nunca é lida nem
+  escrita, e a janela do próprio gemini-code nunca é tocada.
+- **A conversa por voz (`gemini-code live`, `voice listen`) agora funciona no computador;** era só no celular. Ele percebe
+  quando você parou de falar, começa a responder na primeira frase pronta, Enter corta a fala, e escrever vale como falar.
+  - A sua fala vira texto no Whisper do próprio computador, se houver, ou no Gemini, com a sua chave. A tela diz qual.
+  - `voice testar` diz se a voz e o microfone funcionam; `voice vozes` e `voice usar` escolhem a voz.
+  - No site do computador, o microfone funciona também nos navegadores que não entendem a fala, como o Firefox.
+- **A webcam no Windows, e mais de uma no Mac** (`gemini-code camera foto`, `camera quais`). A foto agora espera a luz
+  acertar: a primeira imagem de uma webcam sai escura.
+- **O gemini-code inteiro no Windows e no Mac:** comandos, programas `.cmd`, "Parar" que encerra tudo o que o comando abriu,
+  e os arquivos protegidos, que podiam ser alcançados com outra grafia do nome (`HOOKS.JSON`, `GEMINI~1`).
+- **Testado em máquinas de verdade** do GitHub (Windows Server 2025, macOS 15, Ubuntu com X11 e com Wayland) a cada versão:
+  a suíte inteira, janelas, cliques, teclado, print, gravação e a voz, comparando o som que sai com o que o microfone ouve.
+  Elas não têm brilho, Wi-Fi, Bluetooth nem bateria: isso ninguém testou ainda num computador de verdade.
 
 **Todos os modelos de resposta, para o Normal e para o Ultra** (guia: `docs/IAS.md`)
 
@@ -120,6 +145,11 @@ dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no
 - **No modo solo,** as IAs que entraram nesta versão também ficam bloqueadas, como o Gemini.
 - Com outra IA escolhida na versão web, uma conversa com foto ia para ela **sem a foto**, e ela respondia como se não
   houvesse nenhuma.
+- **"Criar site": a prévia podia ficar em branco** num aparelho lento ou com a rede falhando. Agora ela abre de novo sozinha.
+- **O navegador do agente podia clicar no botão errado:** o número de cada botão mudava a cada leitura da página. Agora ele é
+  do botão enquanto a página for a mesma.
+- **No Windows, editar dois arquivos vizinhos de uma vez** podia tomar os dois por um só.
+- **Parar uma câmera IP** no Windows deixava o ffmpeg rodando, com a câmera presa.
 - A lista que abre com "/" mostrava "/conselhoIDEIA" e "/custo[zerar]", sem o espaço.
 
 ## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho

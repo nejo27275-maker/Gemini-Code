@@ -26,13 +26,13 @@ const declarations = [
   {
     name: 'camera',
     description:
-      'Tira uma foto com a câmera nativa Camera2 do APK Gemini Code no Termux (se instalado; caso contrário usa Termux:API) ou webcam do PC. modo="perguntar" responde uma pergunta sobre a imagem; modo="detectar" usa visão multimodal Gemini para detectar e contar categorias genéricas de pessoas, veículos, animais e objetos, com confiança e caixas delimitadoras normalizadas. A detecção é estimativa, não identifica indivíduos, não lê placas e não faz rastreamento. O usuário confirma toda captura. A foto só fica salva com guardar=true.',
+      'Tira uma foto com a câmera do celular (a do app Gemini Code, se instalado; senão, pelo Termux:API) ou com a webcam do computador. modo="perguntar" responde uma pergunta sobre a imagem; modo="detectar" usa visão multimodal Gemini para detectar e contar categorias genéricas de pessoas, veículos, animais e objetos, com confiança e caixas delimitadoras normalizadas. A detecção é estimativa, não identifica indivíduos, não lê placas e não faz rastreamento. O usuário confirma toda captura. A foto só fica salva com guardar=true.',
     parameters: {
       type: 'object',
       properties: {
         modo: { type: 'string', enum: ['perguntar', 'detectar'], description: 'perguntar responde em texto; detectar retorna categorias, contagens, confiança e caixas delimitadoras' },
         pergunta: { type: 'string', description: 'Pergunta sobre a foto quando modo=perguntar' },
-        camera: { type: 'integer', description: '0 = traseira (padrão), 1 = frontal' },
+        camera: { type: 'integer', description: 'no celular, 0 = traseira (padrão) e 1 = frontal; no computador, 0 = a primeira webcam (padrão) e 1 = a segunda' },
         guardar: { type: 'boolean', description: 'true para manter a foto na pasta atual' },
       },
     },
@@ -171,15 +171,16 @@ const sim = (r) => ['s', 'y', 'sim'].includes(String(r || '').trim().toLowerCase
 
 async function executeCamera(a) {
   const { paraExibir } = require('../ui/textoSeguro');
-  const qual = Number(a.camera) === 1 ? 'frontal' : 'traseira';
+  const outra = Number(a.camera) === 1;
+  const qual = require('../camera').ehTermuxAndroid() ? `a câmera ${outra ? 'frontal' : 'traseira'}` : outra ? 'a segunda webcam do computador' : 'a webcam do computador';
   const modo = a.modo === 'detectar' ? 'detectar' : 'perguntar';
   const pergunta = typeof a.pergunta === 'string' && a.pergunta.trim() ? a.pergunta.trim().slice(0, 1000) : 'O que aparece nesta foto?';
   const objetivo = modo === 'detectar' ? 'detectar e contar objetos visíveis, sem identificar pessoas' : `responder: "${paraExibir(pergunta)}"`;
-  const resp = await deps.ask(`\n[gemini-code] O agente quer tirar uma foto com a câmera ${qual}${a.guardar ? ' e guardar' : ''} para ${objetivo}. Permitir? (s/n) `);
+  const resp = await deps.ask(`\n[gemini-code] O agente quer tirar uma foto com ${qual}${a.guardar ? ' e guardar' : ''} para ${objetivo}. Permitir? (s/n) `);
   if (!sim(resp)) return 'O usuário não autorizou usar a câmera.';
   const r = modo === 'detectar'
-    ? await deps.camera().detectar({ camera: Number(a.camera) === 1 ? 1 : 0, manterFoto: a.guardar === true })
-    : await deps.camera().analisar(pergunta, { camera: Number(a.camera) === 1 ? 1 : 0, manterFoto: a.guardar === true });
+    ? await deps.camera().detectar({ camera: outra ? 1 : 0, manterFoto: a.guardar === true })
+    : await deps.camera().analisar(pergunta, { camera: outra ? 1 : 0, manterFoto: a.guardar === true });
   if (r.arquivo) require('../midiaGerada').registrar(r.arquivo);
   const saida = modo === 'detectar' ? JSON.stringify({ resumo: r.resumo, contagens: r.contagens, deteccoes: r.deteccoes, aviso: r.aviso }) : r.resposta;
   return `${r.arquivo ? `[foto guardada em ${paraMostrar(r.arquivo)}]\n` : ''}${saida}`;

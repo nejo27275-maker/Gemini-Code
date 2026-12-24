@@ -352,8 +352,10 @@
   }
 
   // v0.53.2: quando o navegador não deixa, a esfera ouve pelo Termux:API (o servidor diz se tem: ouvirNoAparelho). Ele
-  // é outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele.
+  // é outro app, com a sua própria permissão do microfone; daqui em diante, nesta aba, o microfone é o dele. v0.107.0: no
+  // computador, quem ouve é o próprio gemini-code.
   let ouvinte = null;
+  let avisouDaVoz = false; // para onde vai o que a pessoa fala: dito uma vez
   let usarAparelho = G.micPeloAparelho();
   let preparando = false;
 
@@ -370,16 +372,20 @@
   async function ouvirPeloAparelho(primeiraVez = false) {
     if (ocupado || !ouvinte || ouvinte.ouvindo) return;
     pararFala();
-    estado('ouvindo', primeiraVez ? 'O navegador não deixou: ouvindo pelo Termux…' : 'Ouvindo pelo Termux…');
-    elOuvido.textContent = '';
-    const r = await ouvinte.ouvir();
+    const { textos } = ouvinte;
+    const podeFalar = () => { if (estadoAtual === 'ouvindo') estado('ouvindo', `${primeiraVez ? 'O navegador não deixou. ' : ''}${textos.ouvindo}`); };
+    estado('ouvindo', textos.abrindo);
+    if (!textos.abrindo) podeFalar();
+    elOuvido.textContent = avisouDaVoz ? '' : textos.aviso;
+    avisouDaVoz = true;
+    const r = await ouvinte.ouvir({ aoAbrir: podeFalar, aoEntender: () => { if (estadoAtual === 'ouvindo') estado('ouvindo', 'Entendendo…'); } });
     if (estadoAtual !== 'ouvindo') return; // parou (Esc, o botão) enquanto ouvia
     if (r.erro) {
       // o Termux:API pediu a permissão dele: na próxima, é só falar; outro erro: na próxima, tenta o navegador de novo
       if (r.motivo !== 'permissao') usarAparelho = G.micPeloAparelho(false);
       continuo = false;
       marcar('btn-continuo', false);
-      estado('erro', 'O Termux não ouviu');
+      estado('erro', textos.falhou);
       mostrarResposta(r.erro);
       return;
     }
@@ -443,7 +449,7 @@
 
   function pararDeOuvir() {
     if (rec) { try { rec.abort(); } catch { /* já parou */ } rec = null; }
-    if (ouvinte) ouvinte.cancelar(); // v0.53.2: pelo Termux também
+    if (ouvinte) ouvinte.cancelar(); // v0.53.2: pelo aparelho também
     desligarMicrofone();
   }
 
@@ -899,8 +905,8 @@
         if (t && (m.quem === 'voce' || m.quem === 'agente')) registrar(m.quem, t);
       }
       if (depois) for (const n of [...elLista.children].slice(inicio)) elLista.insertBefore(n, depois);
-      if (d.ouvirNoAparelho === true && !ouvinte) { // v0.53.2: o microfone do Termux, quando o navegador não deixa
-        ouvinte = G.ouvinteDoAparelho(api);
+      if (d.ouvirNoAparelho === true && !ouvinte) { // v0.53.2: o microfone do aparelho, quando o navegador não deixa
+        ouvinte = G.ouvinteDoAparelho(api, d.ouvidoDoComputador);
         $('btn-mic').dataset.aparelho = 'true';
       }
       if (d.aliado) $('marca-modo').textContent = `aliado ${d.aliado}`;

@@ -478,6 +478,38 @@ test('navegador: com janela (visível) o Chrome sobe sem --headless; o resto das
   assert.match(configCommands.aplicar('set-navegador-visivel', ['talvez'], () => {}), /^Uso:/);
 });
 
+test('navegador real (v0.107.0): o número é do elemento — a lista que carrega no meio não faz a segunda ação pedida junto cair em outro botão', { skip: pular }, async (t) => {
+  const srv = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    // no primeiro toque no campo, a página ganha dois botões em cima e uma cópia do "Apagar" (com o número dele junto)
+    res.end(`<title>Loja</title><div id="lista"></div><input placeholder="Nome"><input placeholder="Cidade"><button id="apagar" onclick="saiu('apagou')">Apagar</button><button onclick="saiu('enviou')">Enviar</button><p id="p">nada ainda</p>
+      <script>
+        function saiu(t) { document.getElementById('p').textContent = t + ' ' + [...document.querySelectorAll('input')].map((i) => i.value).join('/'); }
+        document.querySelector('input').addEventListener('focus', () => {
+          document.getElementById('lista').innerHTML = '<button>Nova conversa</button><button>Opções</button>';
+          document.body.insertBefore(document.getElementById('apagar').cloneNode(true), document.body.firstChild);
+        }, { once: true });
+      </script>`);
+  });
+  const porta = await escutar(srv);
+  const f = criarFerramenta({ ask: async () => 's', loadConfig: () => ({ navegadorPermitirLocal: true }) });
+  t.after(async () => { await f.encerrar(); srv.close(); });
+  const aberto = await f.execute('browser', { acao: 'abrir', url: `http://127.0.0.1:${porta}/` });
+  assert.match(aberto, /\[1\] campo text "Nome"\n\[2\] campo text "Cidade"\n\[3\] botão "Apagar"\n\[4\] botão "Enviar"/);
+  // as três ações saem juntas, com os números da primeira leitura (é o que um modelo faz)
+  const [a, , c] = await Promise.all([
+    f.execute('browser', { acao: 'digitar', elemento: 1, texto: 'Ana' }),
+    f.execute('browser', { acao: 'digitar', elemento: 2, texto: 'Recife' }),
+    f.execute('browser', { acao: 'clicar', elemento: 4 }),
+  ]);
+  assert.match(a, /botão "Nova conversa"[\s\S]*\[1\] campo text "Ana" \(valor: "Ana"\)\n\[2\] campo text "Cidade"\n\[\d+\] botão "Apagar"\n\[4\] botão "Enviar"/, 'os novos entram com números novos; os de antes ficam');
+  assert.match(c, /enviou Ana\/Recife/);
+  const numeros = [...c.matchAll(/^\[(\d+)\]/gm)].map((m) => m[1]);
+  assert.equal(numeros.length, 7);
+  assert.equal(new Set(numeros).size, 7, 'nenhum número repetido (nem na cópia do botão)');
+  assert.match(await f.execute('browser', { acao: 'clicar', elemento: 3 }), /não achei o elemento \[3\]/, 'o botão que a página copiou: na dúvida, não clica em nenhum dos dois');
+});
+
 test('navegador real: selecionar opção, esperar texto que chega depois, verificação humana avisada', { skip: pular }, async (t) => {
   const srv = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

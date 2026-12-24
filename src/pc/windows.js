@@ -361,5 +361,5 @@ module.exports = {
   listarJanelas, focar, fechar, mudarJanela, elementos,
   lerVolume, porVolume, mudo, brilho, midia, tocando, radio, notificar,
   copiar, lerCopiado, papelDeParede, lerPapelDeParede, tema, lerTema, lixeira, imprimir, suspender, apps, abrirApp,
-  energia: energiaEPrograma, programas,
+  energia: energiaEPrograma, programas, csharp, WINRT,
 };
