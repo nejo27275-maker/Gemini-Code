@@ -1,3 +1,8 @@
+## 0.107.1 — manter o seletor da IA visível
+
+- O seletor central da IA agora aparece mesmo quando só há uma opção disponível (por exemplo, Gemini), identificando corretamente quem responde. Fica desativado quando não há outra IA para escolher; quando existem várias, continua permitindo a troca.
+- Ordem dos controles no chat: **Normal · IA (Gemini) · Na medida**.
+
 ## 0.107.0 — seletor de tamanho da resposta no chat
 
 - **Resumida / Na medida / Completa:** o seletor voltou à linha de opções do chat, funciona no celular e na web, e lembra a escolha nesta aba. A opção é enviada junto de cada mensagem e o servidor aplica uma instrução de extensão ao prompt; não é apenas um controle visual. Clientes antigos e valores desconhecidos usam **Na medida**. O modo não remove avisos importantes nem etapas necessárias.
