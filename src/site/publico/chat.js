@@ -81,17 +81,9 @@
   }
   // o pedido do atalho sai da barra (recarregar não liga o modo de novo por cima da escolha da pessoa)
   if (G.abertura && (G.abertura.modo || G.abertura.painel) && /[?&](modo|painel)=/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch { /* fica na barra */ } }
-  elSelModo.value = ultra ? '__ultra' : modo;
+  elSelModo.value = modo;
   elSelModo.addEventListener('change', () => {
     const valor = elSelModo.value;
-    if (valor === '__ultra') {
-      modo = '';
-      marcarUltra(true);
-      try { sessionStorage.setItem(MODO_GUARDADO, '__ultra'); } catch { /* sem armazenamento */ }
-      if (WEB && window.GeminiWebBase) window.GeminiWebBase.esquecerPausados();
-      anunciar('Modelo Ultra ligado: vale a partir da próxima mensagem.');
-      return;
-    }
     marcarUltra(false);
     modo = valor;
     try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* sem armazenamento */ }
@@ -856,7 +848,6 @@
     ultra = Boolean(ligado);
     elUltra.setAttribute('aria-pressed', String(ultra));
     if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
-    if (elSelModo) elSelModo.value = ultra ? '__ultra' : modo;
   }
   // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
   let melhorar = true;
@@ -1332,7 +1323,6 @@
     // v0.88.0: na web, mexer no Ultra é a pessoa pedindo outra tentativa: os modelos que o modo contínuo deixou de lado
     // (sem cota) voltam a ser tentados, como nos Ajustes do app
     if (WEB && window.GeminiWebBase) window.GeminiWebBase.esquecerPausados();
-    elSelModo.value = ultra ? '__ultra' : modo;
     anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
   });
   elAte.addEventListener('click', () => {
