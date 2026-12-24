@@ -1,3 +1,7 @@
+## 0.107.0 — seletor de tamanho da resposta no chat
+
+- **Resumida / Na medida / Completa:** o seletor voltou à linha de opções do chat, funciona no celular e na web, e lembra a escolha nesta aba. A opção é enviada junto de cada mensagem e o servidor aplica uma instrução de extensão ao prompt; não é apenas um controle visual. Clientes antigos e valores desconhecidos usam **Na medida**. O modo não remove avisos importantes nem etapas necessárias.
+
 ## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho
 
 - **Direto no chat do site, sem o aparelho:** a IA usa as compras (a lista do mês, os preços), os desafios (criar,
