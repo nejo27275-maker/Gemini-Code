@@ -50,3 +50,14 @@ self.addEventListener('fetch', (e) => {
     status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' },
   }))));
 });
+
+// v0.110.0: tocar na notificação traz a página que já está aberta; sem nenhuma, abre o endereço dela (só daqui de dentro)
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const pedido = String((e.notification.data && e.notification.data.abrir) || '/chat');
+  const abrir = /^\/[a-z0-9-]*$/.test(pedido) ? pedido : '/chat';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((abas) => {
+    const aba = abas.find((a) => new URL(a.url).pathname === abrir) || abas[0];
+    return aba ? aba.focus() : self.clients.openWindow(abrir);
+  }).catch(() => {}));
+});

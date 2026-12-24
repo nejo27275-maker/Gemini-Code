@@ -78,6 +78,11 @@ test('v0.110.0: nenhum código cru na tela: a conta sem os "$", a moldura em HTM
   const [tabela] = M.analisar('| Item<br>completo | Preço<br/>(R$) |\n|---|---:|\n| a<br>b | 5 |');
   assert.deepEqual(tabela.cabecalho[0], [{ t: 'texto', v: 'Item' }, { t: 'quebra' }, { t: 'texto', v: 'completo' }]);
   assert.doesNotMatch(JSON.stringify(tabela), /<br/);
+  const [escapada] = M.analisar('| Item&lt;br&gt;completo | `&lt;br&gt;` |\n|---|---|\n| a&lt;br/&gt;b | 5 |');
+  assert.doesNotMatch(JSON.stringify([escapada.cabecalho[0], escapada.linhas]), /<br|&lt;/, 'a quebra que a IA mandou escapada também quebra');
+  assert.equal(escapada.cabecalho[1][0].t, 'codigo', 'dentro das crases, é o código que a pessoa quer ver');
+  const desenhada = T.desenhar('| Item<br>completo | Preço |\n|---|---|\n| a<br>b | 5 |', { largura: 60 });
+  assert.match(desenhada, /Item · completo/); assert.doesNotMatch(desenhada, /<br/);
   assert.match(M.paraTexto('$$\\begin{array}{r} 48 \\\\ + 27 \\\\ \\hline 75 \\end{array}$$'), /48.*27.*75/s);
   // chegando aos pedaços: a conta sem "$" só aparece inteira, e nada pisca
   const frase = 'Dá \\frac{1}{2} certo';

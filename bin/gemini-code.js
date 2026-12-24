@@ -1108,6 +1108,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
     const autoGit = loadConfig().autoGit !== false;
     if (autoGit) snapshots.tirar({ rotulo: `antes: ${linhaParaRegistro}` });
     let guardouParcial = false;
+    const comecouEm = Date.now(); // v0.110.0: uma resposta demorada avisa quando termina
     try {
       // Com agente pessoal: instruções, memória, trechos do conhecimento, ferramentas e modelo dele; o modo
       // plano só restringe (interseção das ferramentas). O modelo do agente, se definido, vale sobre o /model.
@@ -1210,6 +1211,7 @@ async function chatLoop({ agente: nomeAgente } = {}) {
       console.error(chalk.red('Erro: ' + err.message));
       if (guardouParcial) console.log(chalk.yellow('O que já tinha sido feito ficou guardado: escreva "continue" para seguir de onde parou.\n'));
     }
+    if (process.stdout.isTTY && !(respostaEmAndamento && respostaEmAndamento.signal.aborted) && require('../src/ui/sino').tocar(Date.now() - comecouEm, loadConfig())) process.stdout.write('\u0007');
     respostaEmAndamento = null;
     if (modoPlano) console.log(chalk.dim('(modo plano: nada foi alterado. /aprovar executa, /plano off cancela)\n'));
     const rw = rewind.finalizarTurno();

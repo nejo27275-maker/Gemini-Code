@@ -194,3 +194,23 @@ test('verificador de segredos também exclui credenciais em worktrees Git', () =
   const verificar = verificadorDeSegredos();
   assert.equal(verificar(worktreeConfig, fs.statSync(worktreeConfig)), true);
 });
+
+test('v0.110.0: conferir uma lista seguindo cada pasta uma vez dá o MESMO caminho do caminhoReal (links, link quebrado, em círculo, pasta que é link, arquivo no lugar de pasta)', { skip: process.platform === 'win32' && 'criar link pede permissão no Windows' }, () => {
+  const { caminhoReal, resolvedorDeUmaVez } = require('../src/caminhos');
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gc-resolver-')));
+  const p = (...x) => path.join(d, ...x);
+  try {
+    fs.mkdirSync(p('real', 'dentro'), { recursive: true });
+    fs.writeFileSync(p('real', 'a.txt'), 'a');
+    fs.symlinkSync(p('real'), p('atalho'));
+    fs.symlinkSync(p('real', 'a.txt'), p('real', 'link.txt'));
+    fs.symlinkSync(p('nada', 'aqui'), p('real', 'quebrado'));
+    fs.symlinkSync('circulo', p('real', 'circulo'));
+    fs.symlinkSync(p('atalho', 'quebrado'), p('duplo'));
+    const nomes = [['real', 'a.txt'], ['real', 'link.txt'], ['real', 'quebrado'], ['real', 'circulo'], ['duplo'], ['duplo', 'x'], ['atalho', 'a.txt'], ['atalho', 'dentro', 'novo'], ['atalho', 'quebrado'],
+      ['atalho'], ['nada'], ['nada', 'x', 'y'], ['real', 'a.txt', 'filho'], ['real', 'dentro', '..', 'a.txt'], ['.']];
+    const deUmaVez = resolvedorDeUmaVez();
+    for (let volta = 0; volta < 2; volta++) for (const n of nomes) assert.equal(deUmaVez(p(...n)), caminhoReal(p(...n)), n.join('/'));
+    assert.equal(deUmaVez('/'), caminhoReal('/'));
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

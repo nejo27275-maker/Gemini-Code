@@ -70,6 +70,35 @@
   }
 
   // ---------------------------------------------------------------------------
+  // v0.110.0: a notificação do aparelho. No Chrome do Android, `new Notification` lança um erro: lá quem mostra é o service
+  // worker. O texto é curto e nunca traz a conversa: ele aparece na tela bloqueada.
+  // ---------------------------------------------------------------------------
+  const podeNotificar = () => typeof window !== 'undefined' && !APP && typeof window.Notification === 'function' && window.isSecureContext !== false;
+  const deixouNotificar = () => podeNotificar() && window.Notification.permission === 'granted';
+  /** Pede uma vez, num toque da pessoa. @returns {Promise<boolean>} */
+  async function pedirNotificacao() {
+    if (!podeNotificar()) return false;
+    try { if (window.Notification.permission === 'default') await window.Notification.requestPermission(); } catch { /* o navegador não deixou perguntar */ }
+    return deixouNotificar();
+  }
+  /** @returns {Promise<boolean>} apareceu? */
+  async function notificar(titulo, texto, { tag = 'gemini-code', abrir = '/chat' } = {}) {
+    if (!deixouNotificar()) return false;
+    const opcoes = { body: String(texto || '').slice(0, 300), tag, icon: '/icone-192.png', data: { abrir } };
+    const nome = String(titulo || 'Gemini Code').slice(0, 80);
+    try {
+      const sw = navigator.serviceWorker;
+      const registro = sw && sw.controller ? await sw.getRegistration() : null;
+      if (registro && registro.showNotification) { await registro.showNotification(nome, opcoes); return true; }
+    } catch { /* sem o service worker: tenta o jeito do computador */ }
+    try {
+      const n = new window.Notification(nome, opcoes);
+      n.onclick = () => { window.focus(); n.close(); };
+      return true;
+    } catch { return false; }
+  }
+
+  // ---------------------------------------------------------------------------
   // v0.82.0: o site fora do ar ou aberto de novo. O Android fecha o Termux para poupar bateria, e a página (ou o app
   // instalado, que vem do cache) continua aberta: cada pedido falhava com o "Failed to fetch" do navegador, em inglês,
   // ou com "HTTP 401" depois de o site ser aberto de novo (com outra chave). Agora uma faixa fixa diz o que houve e o
@@ -1379,7 +1408,7 @@
     paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
-    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', noApp: Boolean(APP), abrirAbaDoEndereco,
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', noApp: Boolean(APP), abrirAbaDoEndereco, podeNotificar, deixouNotificar, pedirNotificacao, notificar,
   });
   if (typeof window !== 'undefined') window.GeminiSite = API;
   // v0.107.0: no Node, só as funções puras servem: o texto do widget do Android sai do mesmo leitor de Markdown das páginas

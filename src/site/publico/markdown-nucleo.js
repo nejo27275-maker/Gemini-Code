@@ -266,6 +266,7 @@
     return (col > n ? ' '.repeat(col - n) : '') + l.slice(k);
   }
 
+  const BR_ESCRITO = /&lt;br[ \t]*\/?&gt;/gi; // v0.110.0: algumas IAs mandam a quebra da célula já escapada
   function celulas(linha) {
     let l = linha.trim();
     if (l.startsWith('|')) l = l.slice(1);
@@ -274,6 +275,7 @@
     const out = [];
     let atual = '';
     let crase = false;
+    const pronta = (c) => (c.includes('`') ? c : c.replace(BR_ESCRITO, '<br>')).trim();
     for (let k = 0; k < l.length; k++) {
       const ch = l[k];
       if (ch === '\\' && l[k + 1] === '|') { atual += '\\|'; k++; continue; }
@@ -282,10 +284,10 @@
         const d = F.delimitada(l, k);
         if (d) { atual += l.slice(k, d.fim); k = d.fim - 1; continue; }
       }
-      if (ch === '|' && !crase) { out.push(atual.trim()); atual = ''; continue; }
+      if (ch === '|' && !crase) { out.push(pronta(atual)); atual = ''; continue; }
       atual += ch;
     }
-    out.push(atual.trim());
+    out.push(pronta(atual));
     return out.slice(0, 40);
   }
 

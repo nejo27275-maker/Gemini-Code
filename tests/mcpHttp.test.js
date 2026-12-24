@@ -61,8 +61,10 @@ test('ponta a ponta: ferramentas do servidor remoto aparecem e funcionam no agen
   assert.match(eventos[0].headers.accept, /text\/event-stream/);
   assert.ok(eventos.some((e) => e.corpo.includes('notifications/initialized')));
   mcp.stopAll();
-  await new Promise((r) => setTimeout(r, 50));
-  assert.ok(eventos.some((e) => e.metodo === 'DELETE' && e.headers['mcp-session-id'] === 'sessao-abc'), 'encerra a sessão');
+  // o pedido sai sem ninguém esperar por ele: numa máquina ocupada (o Mac do CI) ele passava dos 50 ms que havia aqui
+  const encerrou = () => eventos.some((e) => e.metodo === 'DELETE' && e.headers['mcp-session-id'] === 'sessao-abc');
+  for (const fim = Date.now() + 10000; !encerrou() && Date.now() < fim;) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(encerrou(), 'encerra a sessão');
 });
 
 test('token errado: erro claro apontando o cabeçalho', async () => {

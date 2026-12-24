@@ -37,6 +37,17 @@
   `<details>` e `<div align>` somem e fica o que está dentro; `H~2~O`, `x^2^` e `==marcado==` saem desenhados.
 - **Os apps de estudo** não esperam mais por fontes de outro site para abrir.
 
+**Consertos**
+
+- **Avisar ao terminar** (menu do chat, começa desligado): com o chat em outra aba ou o celular em outro app, uma notificação
+  diz que a resposta está pronta, sem mostrar a conversa. O título da aba diz sempre. No Chrome do Android, nenhuma
+  notificação do site aparecia (nem a dos lembretes): lá ela só sai pelo service worker, e agora sai.
+- **No terminal,** uma resposta de 10 segundos ou mais toca o sino quando termina (no Termux, o celular vibra):
+  `avisarAoTerminar` na config muda os segundos; 0 desliga.
+- **A trava dos arquivos protegidos ficou 3 vezes mais rápida** (1,46 ms → 0,49 ms por arquivo, medido no mesmo computador),
+  com o mesmo resultado. Era ela que fazia a engenharia reversa estourar o tempo com a máquina ocupada.
+- **`<br>` no título de uma tabela** quebra a linha, também quando a IA manda a marca já escapada (`&lt;br&gt;`).
+
 **A IA aprende sozinha com você** (guia: `docs/APRENDER.md`)
 
 - **Ela anota sem você pedir:** o que você ensina, do que você gosta, o que você corrigiu, o comando que falhou e o que

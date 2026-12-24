@@ -273,7 +273,13 @@
   }
   function notificar(titulo, texto, tag) {
     if (!notificacoesLigadas()) return false;
-    try { new window.Notification(limpo(titulo, 80) || 'Gemini Code', { body: limpo(texto, 300), tag, icon: '/icone-192.png' }); return true; } catch { return false; }
+    const opcoes = { body: limpo(texto, 300), tag, icon: '/icone-192.png' };
+    const nome = limpo(titulo, 80) || 'Gemini Code';
+    try { new window.Notification(nome, opcoes); return true; } catch { /* o Chrome do Android só deixa pelo service worker */ }
+    const sw = typeof navigator === 'object' && navigator.serviceWorker;
+    if (!sw || !sw.controller) return false;
+    sw.getRegistration().then((r) => r && r.showNotification(nome, opcoes)).catch(() => {});
+    return true;
   }
 
   // O agendador: a cada 30 segundos, as rotinas de uma vez que já passaram da hora. Um lembrete atrasado mais de 2 horas

@@ -261,6 +261,8 @@ const DEFAULT_CONFIG = {
   esperarCotaSegundos: 0,
   // prazoSilencioSegundos (v0.104.0): quanto tempo o Gemini pode ficar sem mandar nada (antes ou no meio da resposta) até o pedido virar o erro "a conexão pode ter caído". 30 a 900; padrão 180.
   prazoSilencioSegundos: 180,
+  // avisarAoTerminar (v0.110.0): no chat do terminal, uma resposta que levou este tanto de segundos (ou mais) toca o sino do terminal quando termina: no Termux o celular vibra, no PC o som ou a barra piscando. 0 desliga; padrão 10.
+  avisarAoTerminar: 10,
   // confirmarEscrita: true liga o /passo já ao abrir o chat (prévia + s/n/t antes de cada write_file/edit_file). Ver src/stepApproval.js.
   confirmarEscrita: false,
   // autoCompactTokens: no chat, se o contexto da última chamada passou disso, roda /compact sozinho (grátis) antes do próximo turno. 0 desliga.

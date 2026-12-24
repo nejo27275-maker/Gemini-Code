@@ -101,6 +101,25 @@ function caminhoReal(p, saltos = 0) {
   return path.join(paiReal, path.basename(abs));
 }
 
+/**
+ * v0.110.0: caminhoReal para uma LISTA de caminhos conferidos de uma vez só: a pasta que se repete é seguida uma vez (os
+ * arquivos protegidos moram quase todos em ~/.gemini-code). O resultado é o do caminhoReal; quem chama usa numa conferência e
+ * joga fora, porque um link pode mudar depois. No Windows e no Mac o nome vem do disco, inteiro, como sempre.
+ */
+function resolvedorDeUmaVez() {
+  if (semCaixa(process.platform)) return caminhoReal;
+  const pastas = new Map();
+  return (p) => {
+    const abs = path.resolve(p);
+    const pai = path.dirname(abs);
+    if (pai === abs) return caminhoReal(abs);
+    if (!pastas.has(pai)) pastas.set(pai, caminhoReal(pai));
+    let link = false;
+    try { link = fs.lstatSync(abs).isSymbolicLink(); } catch { /* não existe (ou não dá para ver): vale a pasta e o nome */ }
+    return link ? caminhoReal(abs) : path.join(pastas.get(pai), path.basename(abs));
+  };
+}
+
 /** O caminho relativo de quem está DENTRO da pasta; null para a própria pasta e para o que fica fora. */
 function relativoDentro(base, alvo) {
   const r = path.relative(base, alvo);
@@ -147,4 +166,4 @@ function abrirSemLink(p, flags = fs.constants.O_RDONLY, modo = undefined, { semS
   return fd;
 }
 
-module.exports = { dobrarNome, dobrarCaminho, mesmoCaminho, dentroDe, partesDoCaminho, realDoDisco, caminhoReal, paraMostrar, abrirSemLink, nomeRuimNoWindows, semCaixa };
+module.exports = { dobrarNome, dobrarCaminho, mesmoCaminho, dentroDe, partesDoCaminho, realDoDisco, caminhoReal, resolvedorDeUmaVez, paraMostrar, abrirSemLink, nomeRuimNoWindows, semCaixa };

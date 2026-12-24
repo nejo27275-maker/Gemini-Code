@@ -11,7 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const { PROTECTED_PATHS, PROTECTED_DIRS, SECRET_PATHS, SECRET_DIRS } = require('../config');
-const { dobrarNome, dobrarCaminho, mesmoCaminho, dentroDe, partesDoCaminho, caminhoReal } = require('../caminhos');
+const { dobrarNome, dobrarCaminho, mesmoCaminho, dentroDe, partesDoCaminho, caminhoReal, resolvedorDeUmaVez } = require('../caminhos');
 
 // v0.107.0: o número do arquivo por inteiro (BigInt). No Windows ele tem 64 bits, e arredondado num Number dois arquivos
 // vizinhos ficavam "iguais": um arquivo comum podia passar por protegido.
@@ -27,7 +27,12 @@ function mesmoInode(a, b) {
 
 function bateCom(lista, p) {
   const real = caminhoReal(p);
-  return lista.some((prot) => mesmoCaminho(real, caminhoReal(prot)) || mesmoInode(real, prot));
+  // v0.110.0: numa conferência, a pasta dos protegidos é seguida uma vez e o número do arquivo é lido uma vez
+  const realDe = resolvedorDeUmaVez();
+  let chave = null;
+  try { chave = chaveDo(lerStat(real)); } catch { /* não existe: sem número para comparar */ }
+  const mesmoNumero = (prot) => { try { return chave === chaveDo(lerStat(prot)); } catch { return false; } };
+  return lista.some((prot) => mesmoCaminho(real, realDe(prot)) || (chave !== null && mesmoNumero(prot)));
 }
 
 const MAX_ENTRADAS_VARRIDAS = 5000;
@@ -57,7 +62,7 @@ function inodesDasPastas(pastas) {
  */
 function dentroDePastaProtegida(p, pastas = PROTECTED_DIRS) {
   const real = caminhoReal(p);
-  const reais = pastas.map((d) => caminhoReal(d));
+  const reais = pastas.map(resolvedorDeUmaVez());
   if (reais.some((d) => dentroDe(real, d))) return true;
   try {
     const s = lerStat(real);

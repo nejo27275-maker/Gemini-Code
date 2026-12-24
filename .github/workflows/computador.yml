@@ -197,6 +197,15 @@ jobs:
           GEMINI_CODE_EXIGIR_PC: '1'
           GEMINI_CODE_GUARDAR_PRINT: ${{ runner.temp }}/tela.png
         run: ${{ matrix.por }} node --test --test-reporter=spec --test-timeout=300000 tests/computadorDeVerdade.test.js
+      # numa máquina nova, o macOS confere o Chrome inteiro na primeira vez que ele abre ("Verificando…"), e isso passava de um
+      # minuto e meio: aqui ele abre uma vez antes, como no Mac de quem já o usa
+      - name: Chrome já aberto uma vez (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          open -g -n -a 'Google Chrome' --args --no-first-run --no-default-browser-check --user-data-dir="$RUNNER_TEMP/chrome-aquecer" about:blank
+          for n in $(seq 100); do pgrep -f 'Google Chrome Helper.*chrome-aquecer' >/dev/null && break; sleep 3; done
+          echo "pronto em cerca de $((n * 3)) s"
+          pkill -f chrome-aquecer || true
       - name: Pelo ícone de verdade
         if: always()
         shell: bash

@@ -2752,6 +2752,52 @@ window.WebSocket = class {
 };
 `;
 
+test('versão web (v0.110.0): avisar ao terminar — só com o toque e a permissão, só com o chat fora da vista, e sem nada da conversa no aviso; o título da aba diz que está pronta', { skip: pular, timeout: 120000 }, async (t) => {
+  const base = await servir(t);
+  const nav = await abrir(`${base}/web`, { largura: 390, altura: 780, celular: true });
+  t.after(() => nav.fechar());
+  await guardarChave(nav, base);
+  await ir(nav, `${base}/`);
+  await esperar(nav, '!document.querySelector(".msg-chave") && document.getElementById("sel-resposta").value === "normal"');
+  const botao = () => js(nav, '[document.getElementById("btn-avisar").hidden, document.getElementById("btn-avisar").getAttribute("aria-pressed"), document.getElementById("avisar-nome").textContent].join("|")');
+  assert.equal(await botao(), 'false|false|Avisar ao terminar: não', 'começa desligado');
+  // um navegador de mentira: a permissão que a pessoa der, o aviso que apareceria e a página escondida
+  await js(nav, `(() => {
+    window.__avisos = []; window.__resposta = 'denied'; window.__escondida = false;
+    window.Notification = class { constructor(titulo, o) { window.__avisos.push([titulo, o.body]); } close() {} };
+    window.Notification.permission = 'default';
+    window.Notification.requestPermission = async () => { window.Notification.permission = window.__resposta; return window.__resposta; };
+    Object.defineProperty(document, 'hidden', { get: () => window.__escondida });
+    Object.defineProperty(navigator, 'serviceWorker', { value: undefined });
+  })()`);
+  await js(nav, 'document.getElementById("btn-avisar").click()');
+  await esperar(nav, '/não deixou notificar/.test(document.getElementById("status").textContent)');
+  assert.match(await botao(), /false\|Avisar ao terminar: não$/, 'sem a permissão, continua desligado, e a página diz o que fazer');
+  await js(nav, 'window.Notification.permission = "default"; window.__resposta = "granted"; document.getElementById("btn-avisar").click()');
+  await esperar(nav, 'document.getElementById("btn-avisar").getAttribute("aria-pressed") === "true" && localStorage.getItem("gc-avisar") === "1"');
+  // com o chat à vista, nada
+  await fila(nav, { sse: ['Uma resposta comum.'] });
+  await enviar(nav, 'pergunta um');
+  assert.deepEqual(await js(nav, 'window.__avisos'), []);
+  // fora da vista, uma notificação só, sem a pergunta nem a resposta
+  await fila(nav, { sse: ['O segredo é 42.'] });
+  await js(nav, 'window.__escondida = true');
+  await enviar(nav, 'qual é o segredo?');
+  await esperar(nav, 'window.__avisos.length === 1');
+  assert.deepEqual(await js(nav, 'window.__avisos'), [['Gemini Code', 'A resposta está pronta.']]);
+  assert.match(await js(nav, 'document.title'), /^✓ A resposta está pronta/);
+  await js(nav, 'window.__escondida = false; document.dispatchEvent(new Event("visibilitychange"))');
+  assert.doesNotMatch(await js(nav, 'document.title'), /✓/, 'de volta à página, o título de sempre');
+  // desligado, só o título
+  await js(nav, 'document.getElementById("btn-avisar").click()');
+  await esperar(nav, 'localStorage.getItem("gc-avisar") === "0"');
+  await fila(nav, { sse: ['Outra.'] });
+  await js(nav, 'window.__escondida = true');
+  await enviar(nav, 'mais uma');
+  await esperar(nav, '/^✓/.test(document.title)');
+  assert.equal(await js(nav, 'window.__avisos.length'), 1);
+});
+
 test('Gemini Code Web no navegador (v0.105.0): a voz ao vivo — o token de uso único (a chave nunca na URL), o setup, o microfone em PCM de 16 kHz, a resposta falada e escrita, a câmera e o texto', { skip: pular, timeout: 180000 }, async (t) => {
   const base = await servir(t);
   const nav = await abrir(`${base}/web#chave`);

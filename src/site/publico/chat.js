@@ -748,6 +748,7 @@
           if (fala) fala.calar(); // a pergunta na tela espera a pessoa: o que faltava dizer fica por escrito
           esperou = true;
           cartaoPergunta(ev);
+          avisarFora('Preciso da sua resposta');
         } else if (ev.tipo === 'pergunta-expirou') {
           const f = pendentes.get(ev.id);
           if (f) f('Sem resposta em 2 minutos: contou como "não".');
@@ -856,6 +857,7 @@
     if (fila.length && !segue) esvaziarFila();
     if (segue) { proximaDaFila(); return; }
     anunciar(fechou ? AVISO_ENCERRADA : erro ? 'Algo deu errado.' : interrompida ? 'Resposta parada.' : 'Resposta pronta.');
+    if (!interrompida) avisarFora(erro ? 'A resposta deu erro' : 'A resposta está pronta');
     if (ponteiroFino) elTexto.focus({ preventScroll: true });
   }
 
@@ -970,6 +972,33 @@
     anunciar(rapido ? `Resposta rápida ligada: a IA pensa menos e começa a escrever mais depressa.${ultra ? ' Com o Ultra ligado, ela só vale quando você desligar o Ultra.' : ''}` : 'Resposta rápida desligada: a IA pensa na medida de cada pedido.');
   }
   elRapido.addEventListener('click', () => trocarRapido(!rapido));
+  // v0.110.0: avisar quando a resposta terminar. Com a página fora da vista, o título da aba diz que ela está pronta; a
+  // notificação do aparelho só com o botão ligado e a permissão do navegador, e sem nada da conversa nela
+  const elAvisar = $('btn-avisar');
+  let avisarNoFim = false;
+  function marcarAvisar(ligado) {
+    avisarNoFim = Boolean(ligado) && G.deixouNotificar();
+    elAvisar.setAttribute('aria-pressed', String(avisarNoFim));
+    $('avisar-nome').textContent = `Avisar ao terminar: ${avisarNoFim ? 'sim' : 'não'}`;
+  }
+  elAvisar.hidden = !G.podeNotificar();
+  try { marcarAvisar(localStorage.getItem('gc-avisar') === '1'); } catch { marcarAvisar(false); }
+  elAvisar.addEventListener('click', async () => {
+    const quer = !avisarNoFim;
+    const deixou = quer ? await G.pedirNotificacao() : false;
+    marcarAvisar(quer);
+    try { localStorage.setItem('gc-avisar', avisarNoFim ? '1' : '0'); } catch { /* sem armazenamento */ }
+    anunciar(avisarNoFim ? 'Aviso ligado: quando a resposta terminar e o chat não estiver à vista, o aparelho avisa.'
+      : quer && !deixou ? 'O navegador não deixou notificar. Permita as notificações deste site no cadeado, ao lado do endereço, e toque de novo.' : 'Aviso desligado.');
+  });
+  let avisoNoTitulo = false;
+  function avisarFora(texto) {
+    if (!document.hidden) return;
+    avisoNoTitulo = true;
+    document.title = `✓ ${texto} — Gemini Code`;
+    if (avisarNoFim) G.notificar('Gemini Code', `${texto}.`, { tag: 'gc-resposta' });
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && avisoNoTitulo) { avisoNoTitulo = false; atualizarTitulo(); } });
   // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
   let melhorar = true;
   function marcarMelhorar(ligado, { lembrar = true } = {}) {
@@ -2479,6 +2508,7 @@
   let conversasVistas = [];
 
   function atualizarTitulo() {
+    if (avisoNoTitulo) return; // "A resposta está pronta" fica até a pessoa voltar
     document.title = conversaAtual && conversaAtual.titulo ? `${conversaAtual.titulo} — Gemini Code` : 'Gemini Code — chat';
   }
   function alternarLateral(abrir) {
