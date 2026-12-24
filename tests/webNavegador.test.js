@@ -565,6 +565,20 @@ test('v0.109.0: "Quem responde" mostra os modelos de todas as IAs, com chave ou 
   assert.deepEqual((await secoes()).map((x) => x.split(' ')[0]), ['Claude'], 'e nenhum aparece duas vezes');
   await js(nav, `{ const c = document.querySelector('.qr-campo'); c.value = ''; c.dispatchEvent(new Event('input')); }`);
 
+  // tocar num modelo lá embaixo: ele fica onde estava, com o aviso do que falta inteiro na tela (a lista pulava)
+  const noQuadro = () => js(nav, 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))))');
+  for (const [nome, valor] of [['Claude', 'claude:claude-opus-5.6'], ['Grok', 'xai:grok-4.7']]) {
+    await js(nav, `[...document.querySelectorAll('.qr-atalho')].find((b) => b.textContent === '${nome}').click()`);
+    await noQuadro();
+    const antes = await js(nav, `Math.round(${item(valor)}.getBoundingClientRect().top)`);
+    await js(nav, `${item(valor)}.click()`);
+    await noQuadro();
+    const [topo, inteiro] = await js(nav, `(() => { const r = document.querySelector('.qr-rolo').getBoundingClientRect(); const f = document.querySelector('.qr-falta').getBoundingClientRect(); return [Math.round(${item(valor)}.getBoundingClientRect().top), f.top >= r.top && f.bottom <= r.bottom + 1]; })()`);
+    assert.ok(inteiro && Math.abs(topo - antes) <= 12, `${nome}: estava em ${antes}, foi para ${topo}; aviso inteiro na tela: ${inteiro}`);
+  }
+  await js(nav, `${item('xai:grok-4.7')}.click()`);
+  assert.equal(await js(nav, `Boolean(document.querySelector('.qr-falta'))`), false, 'outro toque fecha o aviso');
+
   // no Ultra, tocar no Claude diz o que falta e leva para a página Chaves, já nele; guardar a chave escolhe o modelo
   const comAChave = async (modo, valor, ia, nomeDaIa, nomeDoModelo) => {
     await js(nav, `document.getElementById('qr-aba-${modo}').click()`);

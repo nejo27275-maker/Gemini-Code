@@ -305,11 +305,18 @@
     function itemSemChave(m, g) {
       const aberto = Boolean(querendo) && querendo.valor === m.valor && querendo.ia === g.id;
       const b = botao('qr-item qr-sem-chave', undefined, () => {
+        // só as seções que mudam (a do aviso que fecha e a do que abre), e o modelo tocado fica onde estava: com a lista
+        // inteira refeita, as seções de cima voltavam à altura estimada e o aviso saía da tela
+        const topo = b.getBoundingClientRect().top;
+        const mudam = secoes.filter((s) => s.caixa.contains(b) || s.caixa.querySelector('.qr-falta'));
         querendo = aberto ? null : { valor: m.valor, ia: g.id };
         dizer('');
-        desenharSecoes();
+        mudam.forEach(desenharSecao);
         const de = [...p.rolo.querySelectorAll('.qr-sem-chave')].find((x) => x.dataset.valor === m.valor && x.dataset.ia === g.id);
-        if (de) { de.focus({ preventScroll: true }); if (!aberto) de.parentElement.scrollIntoView({ block: 'nearest' }); }
+        if (!de) return;
+        de.focus({ preventScroll: true });
+        p.rolo.scrollTop += de.getBoundingClientRect().top - topo;
+        if (!aberto) de.parentElement.scrollIntoView({ block: 'nearest' });
       });
       b.dataset.valor = m.valor;
       b.dataset.ia = g.id;
