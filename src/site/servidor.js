@@ -2558,6 +2558,13 @@ function criarServidorSite({
     const ateTerminar = corpo.ateTerminar === true;
     // v0.73.0: o modo Ultra (o botão do chat): o modelo mais forte da chave, pensando no máximo
     const ultra = corpo.ultra === true;
+    // v0.107.0: o tamanho da resposta vem de uma lista fechada; clientes antigos continuam em "Na medida".
+    const nivelResposta = ['resumida', 'medida', 'completa'].includes(corpo.nivelResposta) ? corpo.nivelResposta : 'medida';
+    const instrucaoResposta = {
+      resumida: 'TAMANHO DA RESPOSTA: seja breve e direto. Dê apenas a informação essencial, sem introdução longa, repetição ou detalhes secundários. Preserve avisos importantes e todos os passos necessários.',
+      medida: 'TAMANHO DA RESPOSTA: use uma extensão equilibrada, proporcional à pergunta. Explique o necessário com clareza, sem alongar nem omitir pontos importantes.',
+      completa: 'TAMANHO DA RESPOSTA: dê uma explicação completa e bem estruturada, cobrindo contexto, etapas, exemplos e ressalvas relevantes. Evite repetição e não invente detalhes.',
+    }[nivelResposta];
     // v0.99.0: a página sabe desenhar as figurinhas do Tuim (o chat e o modo voz): a IA pode mandar uma
     const figurinhas = corpo.figurinhas === true;
     ocupado = true;
@@ -2750,7 +2757,7 @@ function criarServidorSite({
         imagens,
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
-        ...(estudoCtx || bichinhoCtx || figurinhas || modoCtx ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS, modoCtx && require('./publico/modos-nucleo').instrucao(modoCtx)].filter(Boolean).join('\n\n') } : {}),
+        instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS, modoCtx && require('./publico/modos-nucleo').instrucao(modoCtx), instrucaoResposta].filter(Boolean).join('\n\n'),
       });
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;
