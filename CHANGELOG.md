@@ -33,6 +33,12 @@
   celular, com o mesmo texto, que mora no `modos-nucleo.js` (`instrucaoDoTamanho`); o design, que responde em JSON, fica
   de fora. Só a página que manda a escolha (o chat) ganha a instrução: o bichinho (que fala em frases curtas), o estudo
   e os clientes antigos ficam como estavam, e o teste dos modos, do bichinho e do estudo voltaram a passar sem mudança.
+- **O aviso de esperar para trocar de IA não some mais:** o chat anunciava "Pensando…" ao enviar e de novo quando o
+  servidor dizia o mesmo; esse segundo "Pensando…" podia chegar depois do aviso "Espere a resposta terminar para trocar
+  de IA" e apagá-lo (o teste da caixa da IA falhava às vezes no CI por isso). Agora o mesmo estado não é anunciado duas
+  vezes seguidas; o que a resposta anuncia no meio ("Usando: …", "Pronto: …") faz o próximo "Pensando…" voltar.
+- Com a main da v0.107.1/0.107.2: o teste da caixa da IA espera a caixa visível com uma opção só, e o menu visual da IA
+  usa o `MutationObserver` pelo `window` (o lint recusava o nome solto).
 
 ## 0.107.2 — seletores funcionais e sem rótulos
 

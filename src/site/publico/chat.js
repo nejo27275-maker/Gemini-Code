@@ -645,7 +645,12 @@
     const balaoDoTurno = () => { const b = msgAgente(); doTurno.push(b.li); if (chaveDoTurno) b.li.dataset.resposta = chaveDoTurno; return b; };
     let atual = balaoDoTurno();
     const segmento = () => { if (!atual) atual = balaoDoTurno(); return atual; };
-    anunciar(pedidoAoConselho ? 'Chamando o conselho…' : 'Pensando…');
+    // v0.108.0: o último estado anunciado nesta resposta: o mesmo estado de novo (o "Pensando…" do servidor logo depois
+    // do daqui) não é anunciado outra vez, e assim não apaga um aviso que veio no meio (como o de esperar para trocar de IA)
+    let estadoAnunciado = pedidoAoConselho ? 'Chamando o conselho…' : 'Pensando…';
+    anunciar(estadoAnunciado);
+    // o resto que a resposta anuncia ("Usando: …", "Pronto: …") troca o estado: o próximo "Pensando…" volta a aparecer
+    const anunciarNoFluxo = (t) => { estadoAnunciado = ''; anunciar(t); };
     let final = '';
     let interrompida = false;
     let erro = '';
@@ -677,7 +682,8 @@
         } else if (ev.tipo === 'estado') {
           // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
           // xadrez analisando, o modelo trocado no modo contínuo)
-          if (!parando) anunciar(typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…');
+          const novoEstado = typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…';
+          if (!parando && novoEstado !== estadoAnunciado) { estadoAnunciado = novoEstado; anunciar(novoEstado); }
         } else if (ev.tipo === 'melhorado') {
           mostrarMelhorado(liVoce, String(ev.texto || ''), String(ev.motivo || ''));
           rolar();
@@ -687,10 +693,10 @@
           rolar();
         } else if (ev.tipo === 'ferramenta') {
           segmento().ferramenta(ev.nome);
-          if (!parando) anunciar(`Usando: ${ev.nome}`);
+          if (!parando) anunciarNoFluxo(`Usando: ${ev.nome}`);
         } else if (ev.tipo === 'alerta') {
           elLista.insertBefore(criar('li', 'msg msg-alerta', ev.texto), segmento().li);
-          anunciar(ev.texto);
+          anunciarNoFluxo(ev.texto);
         } else if (ev.tipo === 'pergunta') {
           if (parando) continue;
           // o que o agente escreveu até aqui fica acima do pedido; o que vier depois, numa mensagem abaixo
@@ -709,7 +715,7 @@
           if (f) f('O pedido da chave expirou: contou como "agora não".');
         } else if (ev.tipo === 'midia') {
           segmento().midia(ev);
-          anunciar(`Pronto: ${ev.nome}`);
+          anunciarNoFluxo(`Pronto: ${ev.nome}`);
         } else if (ev.tipo === 'abrir') {
           // v0.55.0: o botão para abrir o WhatsApp, o discador...: fica acima do texto que ainda está chegando
           const cartao = G.cartaoAbrir(ev);
@@ -718,7 +724,7 @@
             li.append(cartao);
             elLista.insertBefore(li, segmento().li);
             rolar();
-            anunciar(`${ev.rotulo}: toque no botão.`);
+            anunciarNoFluxo(`${ev.rotulo}: toque no botão.`);
           }
         } else if (ev.tipo === 'estudo') {
           // v0.87.0: os cartões que o tutor fez (guardar no modo de estudo é escolha da pessoa): acima do texto que chega
@@ -726,7 +732,7 @@
           if (li) {
             elLista.insertBefore(li, segmento().li);
             rolar();
-            anunciar(li.dataset.anuncio);
+            anunciarNoFluxo(li.dataset.anuncio);
           }
         } else if (ev.tipo === 'conselho') {
           // v0.89.0: o andamento do conselho (quem já opinou, com a nota; o relator). v0.90.0: no fim, as mudanças e as
@@ -744,10 +750,10 @@
         } else if (ev.tipo === 'fontes') {
           // v0.105.0: as fontes da pesquisa no Google, embaixo da resposta (só links https, o texto pelo textContent)
           const caixa = G.caixaDeFontes(ev);
-          if (caixa) { segmento().anexar(caixa); anunciar('Resposta com fontes da internet.'); }
+          if (caixa) { segmento().anexar(caixa); anunciarNoFluxo('Resposta com fontes da internet.'); }
         } else if (ev.tipo === 'continuando') {
           segmento().continuando(ev.n);
-          if (!parando) anunciar(`Continuando sozinho (${ev.n})…`);
+          if (!parando) anunciarNoFluxo(`Continuando sozinho (${ev.n})…`);
         } else if (ev.tipo === 'resposta') {
           final = ev.texto || '';
           interrompida = Boolean(ev.interrompido);
