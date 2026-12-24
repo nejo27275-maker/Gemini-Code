@@ -2514,7 +2514,6 @@
   };
   if (!noCelular()) lateralDoComputador();
   elBtnConversas.setAttribute('aria-expanded', String(!noCelular() && app.dataset.lateral !== 'fechada'));
-  if (G.abertura && G.abertura.painel === 'conversas') mostrarLista();
   // v0.79.0: girar o tablet ou mudar o tamanho da janela com a gaveta aberta não deixa a conversa inerte nem o fundo escuro
   CELULAR.addEventListener('change', () => {
     elPrincipal.inert = false;
@@ -2585,6 +2584,8 @@
   }
   let esperaDaBusca = null;
   elBusca.addEventListener('input', () => { clearTimeout(esperaDaBusca); esperaDaBusca = setTimeout(carregarConversas, 250); });
+  // só daqui para baixo: a lista usa o pedidoDaLista, que ainda não existia lá em cima (o atalho abria a gaveta vazia)
+  if (G.abertura && G.abertura.painel === 'conversas') mostrarLista();
 
   async function abrirConversa(id) {
     if (conversaAtual && conversaAtual.id === id) { if (noCelular()) alternarLateral(false); return; }

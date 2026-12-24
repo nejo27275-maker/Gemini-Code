@@ -92,3 +92,32 @@ test('todas as funções no navegador: cada link abre a página certa, com a aba
   }
   assert.deepEqual(enviados, [], 'nenhum pedido foi enviado sozinho');
 });
+
+// v0.110.0: o mesmo na versão web (o que a Vercel publica): as 78 funções abrem sem erro de script, sem passar da
+// largura da tela do celular, e a aba pedida fica aberta. Foi assim que o atalho das conversas mostrou que não carregava
+test('todas as funções na versão web: cada endereço do catálogo abre inteiro, sem erro e na largura do celular', { skip: pular, timeout: 240000 }, async (t) => {
+  const srv = require('../src/webCommands').criarServidor();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const nav = new Navegador({ executavel: CHROME, permitirLocal: true, navegacaoBarrada: () => null });
+  await nav.iniciar();
+  t.after(() => nav.fechar());
+  await nav.enviar('Emulation.setDeviceMetricsOverride', { width: 384, height: 832, deviceScaleFactor: 1, mobile: true });
+  await nav.enviar('Page.addScriptToEvaluateOnNewDocument', { source: COLETOR });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const ruins = [];
+  let vistas = 0;
+  for (const c of F.catalogo('web')) for (const sub of c.sub) for (const f of sub.funcoes) {
+    await nav.abrir('about:blank'); // o #pedido= sozinho não recarregaria o chat
+    await nav.abrir(base + f.endereco);
+    await esperar(nav, 'document.readyState === "complete" && location.href !== "about:blank"');
+    const pedido = f.endereco.startsWith('/chat#pedido=') ? F.pedidoDe(f.endereco.slice('/chat'.length)) : '';
+    if (pedido) await esperar(nav, `document.getElementById("texto").value === ${JSON.stringify(pedido)}`);
+    await new Promise((r) => setTimeout(r, 250));
+    const visto = JSON.parse(await js(nav, 'JSON.stringify({ erros: window.__erros, sobra: document.documentElement.scrollWidth - innerWidth, titulo: document.title })'));
+    if (visto.erros.length || visto.sobra > 1 || !visto.titulo) ruins.push([f.nome, f.endereco, visto]);
+    vistas++;
+  }
+  assert.deepEqual(ruins, []);
+  assert.equal(vistas, F.catalogo('web').reduce((n, c) => n + c.sub.reduce((m, x) => m + x.funcoes.length, 0), 0));
+});
