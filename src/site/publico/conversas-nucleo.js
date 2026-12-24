@@ -55,6 +55,38 @@
     return out;
   }
 
+  /**
+   * v0.107.0: as mensagens do último turno de um histórico (da fala da pessoa que começa com `texto` até o fim), para
+   * juntar a uma conversa que outro programa mudou enquanto a resposta vinha. Sem achar a fala (ou sem `texto`), vale a
+   * última fala da pessoa; null se não há nenhuma.
+   */
+  const ehFala = (m) => Boolean(m) && m.role === 'user' && !m.parts.some((p) => p && p.functionResponse);
+  function mensagensDoTurno(historico, texto = '') {
+    const alvo = comoTexto(texto);
+    if (!historicoOk(historico)) return null;
+    let ultima = -1;
+    for (let i = historico.length - 1; i >= 0; i--) {
+      const m = historico[i];
+      if (!ehFala(m)) continue;
+      if (ultima < 0) ultima = i;
+      if (!alvo || m.parts.some((p) => p && typeof p.text === 'string' && p.text.startsWith(alvo))) return historico.slice(i);
+    }
+    return ultima >= 0 ? historico.slice(ultima) : null;
+  }
+
+  /**
+   * v0.107.0: dois programas continuaram a mesma conversa (o site e o widget): o histórico que está no disco, com o que é
+   * só de quem vai gravar no fim. As mensagens iguais do começo são a parte comum; o que vem depois dela, em `meu`, é o
+   * turno novo. Se a parte comum não serve (o começo foi cortado ou resumido), vale o turno que começa com `texto`.
+   */
+  function juntarHistoricos(doDisco, meu, texto = '') {
+    let p = 0;
+    while (p < doDisco.length && p < meu.length && JSON.stringify(doDisco[p]) === JSON.stringify(meu[p])) p++;
+    if (p === meu.length) return doDisco; // nada de novo
+    const novas = p > 0 && ehFala(meu[p]) ? meu.slice(p) : mensagensDoTurno(meu, texto);
+    return novas ? [...doDisco, ...novas] : doDisco;
+  }
+
   /** O tamanho em bytes (UTF-8) do JSON de `x`, no Node e no navegador. */
   function bytesDe(x) {
     const s = JSON.stringify(x);
@@ -286,7 +318,7 @@
 
   return Object.freeze({
     ID_OK, MAX_CONVERSAS, MAX_BYTES, MAX_TITULO, MAX_MIDIAS_POR_RESPOSTA, AVISO_CORTE, AVISO_INTERROMPIDO, AVISO_ERRO,
-    semControlesInvisiveis, limpar, semAcento, tituloDe, historicoOk, falasDaPessoa, bytesDe, encurtar, validar, entradaDe,
+    semControlesInvisiveis, limpar, semAcento, tituloDe, historicoOk, falasDaPessoa, mensagensDoTurno, juntarHistoricos, bytesDe, encurtar, validar, entradaDe,
     filtrarLista, podar, paraExibicao, paraMarkdown, novoId, resumo53, CHAVE_RESPOSTA_OK, marcarChaves,
   });
 });

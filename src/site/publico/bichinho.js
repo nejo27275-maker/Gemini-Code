@@ -80,6 +80,7 @@
     ocupado: false, // uma conversa em andamento
     falando: false, // a voz do navegador lendo a resposta
     vezDaFala: 0,
+    fala: null, // v0.107.0: a resposta que é dita enquanto chega
     ditado: null, // o reconhecimento do botão do microfone
     preparandoDitado: false,
     escutar: false, // "Chamar pelo nome" ligado
@@ -312,10 +313,11 @@
    * falada e a IA sabe que é para ouvir (sem emojis nem listas).
    */
   async function conversar(texto, { porVoz = false } = {}) {
-    const pedido = String(texto || '').trim().slice(0, N.LIMITES.texto);
+    const pedido = String(texto || '').trim();
     if (!pedido || est.ocupado) return;
     if (!api) {
       fala('erro', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code bichinho): a conversa precisa dele. Dar comida, brincar e fazer carinho funcionam sem ele.');
+      if (!porVoz) caixa.devolver(pedido);
       return;
     }
     pararFalaAtual();
@@ -334,20 +336,19 @@
     let erro = '';
     let interrompido = false;
     let devolver = false; // a pergunta escrita não foi: volta para o campo (a pessoa não perde o que escreveu)
-    let li = null;
     let ultimo = 0;
+    const voz = porVoz || est.falar ? falarEnquantoChega() : null; // v0.107.0: a voz começa na primeira frase pronta
+    const aoVivo = G.respostaAoVivo(() => fala('ia', ''));
     const mostrar = (final) => {
       if (!resposta) return;
+      aoVivo(resposta, final);
       const t = Date.now();
-      if (!final && t - ultimo < 250) return;
+      if (!final && t - ultimo < 250) return; // o balão mostra só um trecho: não precisa do ritmo da tela
       ultimo = t;
       balao(resposta);
-      const novo = fala('ia', resposta);
-      if (li) li.remove();
-      li = novo;
     };
     try {
-      const res = await api('/api/conversa', { texto: pedido, bichinho: contexto(porVoz) });
+      const res = await api('/api/conversa', { texto: pedido, bichinho: contexto(porVoz), ...(porVoz ? { voz: true } : {}) });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
         devolver = !porVoz;
@@ -359,8 +360,8 @@
           resposta += ev.texto || '';
           if (est.modo !== 'falando') mudarModo('falando');
           mostrar(false);
-        } else if (ev.tipo === 'ferramenta') balao(`Usando: ${String(ev.nome || '')}…`, { pensando: true });
-        else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
+          if (voz) voz.empurrar(ev.texto);
+        } else if (ev.tipo === 'ferramenta') { if (voz) voz.soltar(); balao(`Usando: ${String(ev.nome || '')}…`, { pensando: true }); } else if (ev.tipo === 'pergunta') { if (voz) voz.calar(); cartaoPergunta(ev); }
         else if (ev.tipo === 'resposta') { if (ev.texto) resposta = ev.texto; if (ev.interrompido) interrompido = true; } else if (ev.tipo === 'erro') {
           erro = ev.chave ? G.FALTA_CHAVE : String(ev.texto || 'Erro.');
         }
@@ -371,7 +372,8 @@
     } finally {
       marcarOcupado(false);
     }
-    if (devolver && !$('texto').value) $('texto').value = pedido;
+    if (devolver) caixa.devolver(pedido);
+    const paraFalar = resposta;
     if (interrompido && resposta) resposta = `${resposta}\n\n(parado)`;
     mostrar(true);
     if (!resposta) balao('');
@@ -385,7 +387,14 @@
       atualizar();
     }
     est.temaAoVivo = '';
-    if (resposta && !erro && !interrompido && (porVoz || est.falar) && falarResposta(resposta)) return;
+    if (voz && est.fala === voz && resposta && !erro && !interrompido) {
+      est.falando = true;
+      est.modo = 'falando';
+      tocar('falando');
+      voz.fim(paraFalar); // o que falta dizer; no fim, ele volta a escutar o nome
+      return;
+    }
+    pararFalaAtual();
     est.modo = 'ocioso';
     tocar(resposta && !erro ? 'falando' : 'ocioso');
     retomarEscuta();
@@ -397,9 +406,7 @@
     $('texto').value = '';
     conversar(t);
   });
-  $('texto').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('form').requestSubmit(); }
-  });
+  const caixa = G.caixaDaIA($('texto'), $('form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   // digitando: ele presta atenção, e o assunto do que está escrito já muda o jeito dele
   $('texto').addEventListener('input', () => {
     if (est.ocupado) return;
@@ -417,24 +424,25 @@
   // ---------------------------------------------------------------------------
   // A voz: falar as respostas (a voz do navegador)
   // ---------------------------------------------------------------------------
-  function falarResposta(texto) {
-    if (!G || !G.podeFalar()) return false;
+  /** v0.107.0: fala a resposta enquanto ela chega, frase a frase (null sem a voz no navegador). */
+  function falarEnquantoChega() {
+    if (!G || !G.podeFalar()) return null;
     pararEscuta(); // para não ouvir a si mesmo
     const minha = ++est.vezDaFala;
-    est.falando = true;
-    est.modo = 'falando';
-    tocar('falando');
-    G.falar(texto, {
+    est.fala = G.falarAoVivo({
+      aoComecar: () => { if (minha === est.vezDaFala) est.falando = true; },
       aoTerminar: () => {
         if (minha !== est.vezDaFala) return;
+        est.fala = null;
         est.falando = false;
         if (est.modo === 'falando') mudarModo('ocioso');
         retomarEscuta();
       },
     });
-    return true;
+    return est.fala;
   }
   function pararFalaAtual() {
+    if (est.fala) { est.fala.parar(); est.fala = null; est.vezDaFala++; }
     if (!est.falando) return;
     est.vezDaFala++;
     est.falando = false;
@@ -465,6 +473,7 @@
     if (est.ditado) { try { est.ditado.stop(); } catch { /* já parou */ } return; } // tocar de novo: confere o que já ouviu
     const R = Reconhecimento();
     if (!R || est.preparandoDitado || est.ocupado) return;
+    G.esquentar(); // v0.107.0: a conexão com a IA abre enquanto a pessoa fala
     avisoVoz('');
     est.preparandoDitado = true;
     let pedido;
@@ -477,7 +486,7 @@
     const botao = $('btn-mic');
     const antes = campo.value.trim();
     let final = '';
-    const juntar = (ouvido) => [antes, ouvido.trim()].filter(Boolean).join(' ').slice(0, N.LIMITES.texto);
+    const juntar = (ouvido) => [antes, ouvido.trim()].filter(Boolean).join(' ');
     const rec = new R();
     const ativo = () => est.ditado === rec;
     est.ditado = rec;

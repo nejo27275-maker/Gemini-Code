@@ -8,6 +8,9 @@ const usage = require('./usage');
 // v0.83.0: o motivo de cada recusa do Google (o mesmo núcleo da versão web e do "Testar tudo")
 const GE = require('./site/publico/gemini-erros-nucleo');
 const MH = require('./modeloHydrogen');
+// v0.107.0: os modelos de resposta que a chave enxerga (os Gemini, os Gemma e os LearnLM) e o que cada um não aceita
+const MN = require('./site/publico/modelos-nucleo');
+const { comConexao } = require('./conexao');
 
 function exigirApiKey(cfg) {
   if (!cfg.apiKey) {
@@ -118,7 +121,7 @@ async function fetchComRetry(url, init, opts = {}) {
   for (let i = 0; ; i++) {
     let motivo;
     try {
-      const res = await fetch(url, init);
+      const res = await fetch(url, comConexao(init)); // v0.107.0: a conexão fica aberta entre um pedido e outro
       if (res.status === 429 && !usou429) {
         const seg = await esperaDo429(res, max429);
         if (seg != null) {
@@ -204,6 +207,7 @@ function erroDaApi({ status, data, statusText, model, contexto, retryAfter }) {
   const marcar = (e) => {
     e.status = status;
     e.motivoGoogle = lido.tipo;
+    e.mensagemDoGoogle = msgOriginal; // a frase dele, limpa: diz qual parte do pedido o modelo não aceita
     e.trocarChave = lido.trocarChave;
     e.paraPessoa = MH.ehModeloHydrogen(model) && (status === 429 || statusApi === 'RESOURCE_EXHAUSTED')
       ? 'A cota do Gemini 4 Hydrogen para esta chave acabou. O gemini-code tenta outro modelo disponível; não ativa faturamento nem pede cartão.'
@@ -329,11 +333,13 @@ function erroRespostaVazia({ bloqueio, finishReason, model }) {
 // Monta o objeto de resposta compatível com o que agent.js já espera
 // (response.text(), response.functionCalls() e response.rawParts()) a
 // partir de uma lista de "parts" já acumulada (streaming ou não).
+// v0.107.0: a parte do pensamento (thought: true), que alguns modelos da chave mandam junto (os Gemma), nunca é resposta.
+const ehTextoDaResposta = (p) => Boolean(p) && typeof p.text === 'string' && p.thought !== true;
 function respostaDePartes(parts) {
   return {
     text: () =>
       parts
-        .filter((p) => typeof p.text === 'string')
+        .filter(ehTextoDaResposta)
         .map((p) => p.text)
         .join(''),
     functionCalls: () => {
@@ -361,10 +367,12 @@ function respostaDePartes(parts) {
 
 // v0.100.0: as partes das outras IAs (o raciocínio do Claude com a assinatura, o do DeepSeek) só servem para elas: o
 // Gemini recusaria (400) uma parte com um campo que não conhece. Quem troca de IA no meio da conversa segue sem elas.
+// v0.107.0: nem o pensamento escrito de uma resposta anterior (sem a assinatura, ele só gastaria tokens).
 function soDoGemini(history) {
   if (!Array.isArray(history)) return history;
   const ias = require('./ias');
-  const deOutra = (p) => p !== null && typeof p === 'object' && Object.keys(p).some((k) => ias.existe(k));
+  const deOutra = (p) => p !== null && typeof p === 'object'
+    && ((p.thought === true && !p.thoughtSignature && !p.functionCall) || Object.keys(p).some((k) => ias.existe(k)));
   let mudou = false;
   const saida = history.map((turno) => {
     if (!turno || !Array.isArray(turno.parts) || !turno.parts.some(deOutra)) return turno;
@@ -486,6 +494,7 @@ async function chatWithTools(args) {
   const tentados = [];
   let avisoHydrogenEnviado = false;
   let cotaSemModelo = false; // uma cota que o Google não diz de qual modelo é pode ser a do projeto inteiro
+  let semMidia = []; // v0.107.0: a foto ou o som que nenhum modelo da chave recebeu
   let modelo = pedido;
   const avisarHydrogenEmUso = () => {
     // Adia o aviso genérico para não esconder a recusa específica de pensamento (por exemplo, XHIGH).
@@ -503,13 +512,28 @@ async function chatWithTools(args) {
 
   for (let trocas = 0; ; trocas++) {
     try {
-      const r = await chatUmModelo({ ...args, modelName: modelo, onText }, cfg);
+      const r = await chatUmModelo({ ...args, modelName: modelo, onText, tirar: semMidia }, cfg);
       if (r && typeof r === 'object' && modelo !== pedido) r.modeloUsado = modelo;
       avisarHydrogenEmUso();
       return r;
     } catch (err) {
       avisarHydrogenEmUso();
       if (parado() || emitiu || !err) throw err;
+      // v0.107.0: o modelo escolhido não vê a foto (ou não ouve o som): quem responde esta mensagem é um Gemini da mesma
+      // chave, e a pessoa fica sabendo; sem outro (ou com o modo contínuo desligado), a mensagem vai sem a foto
+      if (err.naoRecebe) {
+        if (semMidia.includes(err.naoRecebe)) throw err;
+        const outro = continuo && trocas < MAX_TROCAS ? GE.modelosDeReserva(await modelosDaChave(args.deps), modelo, { pular: [modelo, ...[...pausados.keys()].filter((m) => pausado(m))] })[0] : null;
+        if (parado()) throw err;
+        if (outro) {
+          avisar(`${err.message} Quem respondeu esta mensagem foi o ${MN.nomeLegivel(outro)}.`);
+          modelo = outro;
+        } else {
+          avisar(`${err.message} ${err.naoRecebe === 'imagens' ? 'A foto não foi para ele' : 'O som não foi para ele'}: escolha outro modelo para isso.`);
+          semMidia = [...semMidia, err.naoRecebe];
+        }
+        continue;
+      }
       const tipo = err.motivoGoogle;
       // a cota sem modelo identificado (a correção do Termux de 19/11: ela pode ser a do projeto) troca uma vez só;
       // se o outro modelo também bater na cota, para ali, sem gastar mais pedidos
@@ -548,8 +572,10 @@ async function chatWithTools(args) {
   }
 }
 
+/** A pessoa escolheu quem responde: os modelos que o modo contínuo deixou de lado (sem cota) voltam a ser tentados. */
+function esquecerPausados() { pausados.clear(); }
 /** Para os testes: esquece pausas, lista da chave, aviso de ausência e nível Hydrogen negociado. */
-function _esquecerTrocas() { pausados.clear(); listaDaChave = null; hydrogenAusenteAvisado = false; pensamentoHydrogen.clear(); }
+function _esquecerTrocas() { pausados.clear(); listaDaChave = null; hydrogenAusenteAvisado = false; pensamentoHydrogen.clear(); recusas.clear(); listaDeResposta = null; }
 
 function recusouPensamentoHydrogen(err) {
   return Boolean(err && Number(err.status) === 400 && /thinking/i.test(String(err.message || '')));
@@ -598,13 +624,13 @@ async function chatUmModelo(args, cfg) {
   const model = args.modelName || cfg.model;
   // O Hydrogen tenta o nível mais alto aceito quando o usuário deixa o pensamento automático ou pede alto.
   const modo = economia.MODOS_PENSAMENTO.includes(args.modoPensamento) ? args.modoPensamento : (cfg.pensamento || 'auto');
-  // v0.104.0: o "auto" adaptativo (src/economia.js): uma conversa curta e simples começa a responder bem mais cedo
+  // o "auto" na medida do pedido (src/economia.js): uma conversa curta e simples começa a responder bem mais cedo. Quem tem
+  // o texto da pessoa sem as notas e os contextos já diz o que ele precisa (args.nivel); sem isso, vale a última fala dela
   const passo = Number(args.passo) || 0;
   const adaptativo = cfg.pensamentoAdaptativo !== false;
-  const pedido = passo === 0 ? require('./provider').ultimoTextoDoUsuario(args.history) : '';
-  const simples = modo === 'auto' && adaptativo && passo === 0 && economia.pedidoSimples(pedido);
+  const nivel = modo !== 'auto' || !adaptativo || passo > 0 ? '' : args.nivel || economia.nivelDoPedido(require('./provider').ultimoTextoDoUsuario(args.history));
   if (MH.ehModeloHydrogen(model) && (modo === 'auto' || modo === 'alto')) {
-    if (simples && pensamentoHydrogen.get(model) !== null) {
+    if (nivel === 'simples' && pensamentoHydrogen.get(model) !== null) {
       try {
         return await chatUmModeloCom({ ...args, pensamento: { thinkingLevel: 'LOW' } }, cfg);
       } catch (err) {
@@ -614,7 +640,7 @@ async function chatUmModelo(args, cfg) {
     }
     return chatHydrogenComPensamento(args, cfg, model);
   }
-  const pensamento = economia.configDoPensamento({ modelo: model, passo, modo, pedido, adaptativo });
+  const pensamento = economia.configDoPensamento({ modelo: model, passo, modo, nivel, adaptativo });
   try {
     return await chatUmModeloCom({ ...args, pensamento }, cfg);
   } catch (err) {
@@ -632,7 +658,22 @@ function recusouJson(err) {
   return Boolean(err && Number(err.status) === 400 && /json|schema|mime/i.test(String(err.message || '')));
 }
 
-async function chatUmModeloCom({ modelName, systemInstruction, history, tools, onText, signal, pensamento, respostaJson = null }, cfg) {
+// v0.107.0: a lista da chave traz modelos que não aceitam tudo (um Gemma pequeno não tem a instrução do sistema, as
+// ferramentas ou a visão). O Google responde 400 e diz qual parte recusou: o mesmo pedido vai de novo sem ela, e o modelo
+// fica anotado (o próximo pedido já vai certo). modelo -> Set de 'sistema', 'ferramentas', 'imagens', 'audios'.
+const recusas = new Map();
+const recusou = (model, o) => Boolean(recusas.get(model) && recusas.get(model).has(o));
+function anotarRecusa(model, o) {
+  if (!recusas.has(model)) recusas.set(model, new Set());
+  recusas.get(model).add(o);
+}
+const DA_MIDIA = new Set(['imagens', 'audios']); // sem ela a resposta não serve: quem chama tenta outro modelo antes
+function erroNaoRecebe(model, o, causa) {
+  return Object.assign(new Error(MN.avisoDoConserto(o, model), { cause: causa }), { naoRecebe: o, status: 400 });
+}
+
+/** `tirar`: as mídias que vão como um aviso no lugar delas (não há outro modelo que as receba). */
+async function chatUmModeloCom({ modelName, systemInstruction, history, tools, onText, onAviso, signal, pensamento, respostaJson = null, tirar = [] }, cfg) {
   if (!cfg.apiKey) {
     throw new Error(
       'Nenhuma API key configurada. Rode: gemini-code config set-key SUA_CHAVE\n' +
@@ -642,8 +683,29 @@ async function chatUmModeloCom({ modelName, systemInstruction, history, tools, o
 
   const model = modelName || cfg.model;
   const seg = require('./seguranca');
-  const body = montarBody({ history, tools, systemInstruction, pensamento, respostaJson, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(cfg)) });
+  let body = montarBody({ history, tools, systemInstruction, pensamento, respostaJson, seguranca: seg.configDeSeguranca(seg.nivelDaConfig(cfg)) });
+  for (const o of tirar) body = MN.consertar(body, o);
+  for (const o of recusas.get(model) || []) {
+    const novo = MN.consertar(body, o);
+    if (DA_MIDIA.has(o) && JSON.stringify(novo.contents) !== JSON.stringify(body.contents)) throw erroNaoRecebe(model, o);
+    body = novo;
+  }
+  for (;;) {
+    try {
+      return await enviarAoGemini({ model, body, onText, signal }, cfg);
+    } catch (err) {
+      const o = signal && signal.aborted ? '' : MN.consertoDoPedido({ status: err && err.status, mensagem: err && err.mensagemDoGoogle }, body);
+      if (!o || recusou(model, o)) throw err;
+      anotarRecusa(model, o);
+      if (DA_MIDIA.has(o)) throw erroNaoRecebe(model, o, err);
+      body = MN.consertar(body, o);
+      const aviso = MN.avisoDoConserto(o, model);
+      if (aviso) { if (typeof onAviso === 'function') onAviso(aviso); else console.error(`[gemini] ${aviso}`); }
+    }
+  }
+}
 
+async function enviarAoGemini({ model, body, onText, signal }, cfg) {
   const prazoMs = prazoSilencioMs(cfg);
   if (onText && cfg.enableStreaming !== false) {
     return chatWithToolsStream({ model, body, apiKey: cfg.apiKey, onText, signal, prazoMs });
@@ -761,7 +823,7 @@ async function chatWithToolsStreamVigiado({ model, body, apiKey, onText, vigia }
     if (cand?.finishReason) finishReason = cand.finishReason;
     for (const p of cand?.content?.parts || []) {
       todasPartes.push(p);
-      if (typeof p.text === 'string' && p.text) onText(p.text);
+      if (ehTextoDaResposta(p) && p.text) onText(p.text);
     }
   };
 
@@ -824,7 +886,7 @@ async function generateText({ prompt, modelName }) {
 
   const parts = data?.candidates?.[0]?.content?.parts || [];
   return parts
-    .filter((p) => typeof p.text === 'string')
+    .filter(ehTextoDaResposta)
     .map((p) => p.text)
     .join('');
 }
@@ -927,14 +989,15 @@ async function generateImage({ prompt, modelName, imagens = [], aspecto, tamanho
 // até MAX_PAGINAS_DE_MODELOS páginas
 const MAX_PAGINAS_DE_MODELOS = 5;
 const PAGINA_OK = /^[A-Za-z0-9_.~=-]{1,512}$/;
-async function listarModelos() {
+/** Os itens da lista como o Google manda (todos os modelos que a chave enxerga). */
+async function lerListaDaChave({ signal } = {}) {
   const cfg = loadConfig();
   exigirApiKey(cfg);
   const todos = [];
   let pagina = '';
   for (let i = 0; i < MAX_PAGINAS_DE_MODELOS; i++) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`;
-    const res = await fetchComRetry(url, { headers: { 'x-goog-api-key': cfg.apiKey } });
+    const res = await fetchComRetry(url, { headers: { 'x-goog-api-key': cfg.apiKey }, ...(signal ? { signal } : {}) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw erroDaApi({ status: res.status, data, statusText: res.statusText, retryAfter: res.headers?.get?.('retry-after'), model: '(lista de modelos)', contexto: 'Erro ao listar modelos' });
@@ -943,10 +1006,27 @@ async function listarModelos() {
     pagina = typeof data.nextPageToken === 'string' && PAGINA_OK.test(data.nextPageToken) ? data.nextPageToken : '';
     if (!pagina) break;
   }
-  return todos
+  return todos;
+}
+async function listarModelos() {
+  return (await lerListaDaChave())
     .filter((m) => m && typeof m.name === 'string' && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && /gemini/.test(m.name))
     .map((m) => ({ name: m.name.replace(/^models\//, ''), displayName: typeof m.displayName === 'string' ? m.displayName : '' }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, modelosDaChave, resolverModeloHydrogen, respostaDePartes, montarBody, recusouJson, _esquecerTrocas };
+/**
+ * v0.107.0: todos os modelos da chave que respondem numa conversa, prontos para escolher no Normal e no Ultra (os Gemini,
+ * os Gemma e os LearnLM; sem os de imagem, voz e vídeo): [{ id, nome, marcas, contexto? }], o mais novo primeiro. Lida no
+ * máximo uma vez por hora; `forcar` lê agora. A chave nova esquece a lista da antiga.
+ */
+let listaDeResposta = null; // { em, chave, itens }
+async function modelosDeResposta({ forcar = false, ler = lerListaDaChave, signal } = {}) {
+  const chave = loadConfig().apiKey || '';
+  if (!forcar && listaDeResposta && listaDeResposta.chave === chave && Date.now() - listaDeResposta.em < HORA_MS) return listaDeResposta.itens;
+  const itens = MN.arrumar('gemini', await ler({ signal }));
+  listaDeResposta = { em: Date.now(), chave, itens };
+  return itens;
+}
+
+module.exports = { chatWithTools, generateText, generateImage, erroDaApi, fetchComRetry, listarModelos, lerListaDaChave, modelosDeResposta, modelosDaChave, resolverModeloHydrogen, respostaDePartes, montarBody, recusouJson, esquecerPausados, _esquecerTrocas };

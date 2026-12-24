@@ -214,6 +214,20 @@ test('--ultra e --notificar: a resposta do modelo do Ultra e a notificação de 
   assert.match(de(lista, 'Modo Ultra').texto, /usa o gemini-3\.6-flash \(o mesmo de sempre\), pensando no máximo/);
   lista = await T.testarTudo({}, montar({ modeloUltra: async () => null }).deps);
   assert.equal(de(lista, 'Modo Ultra').estado, 'pulado');
+  // v0.107.0: o Ultra escolhido é de outra IA: nenhum pedido ao Google por ele (a chave dela é do passo "Outras IAs"); um
+  // Gemma da chave do Gemini é testado como os outros dela
+  const mOutra = montar({ modeloUltra: async () => 'claude:claude-opus-9' });
+  lista = await T.testarTudo({ ultra: true }, mOutra.deps);
+  assert.equal(de(lista, 'Modo Ultra').estado, 'pulado');
+  assert.equal(de(lista, 'Modo Ultra').texto, 'usa o Claude Opus 9 (escolhido por você); a chave dele aparece em "Outras IAs"');
+  assert.ok(!mOutra.pedidos.some((p) => /claude/.test(p.url)));
+  for (const [nome, texto] of [['@local', 'modelo local'], ['@codeia', 'code-ia'], ['ollama:qwen3:4b', 'qwen3:4b']]) {
+    lista = await T.testarTudo({ ultra: true }, montar({ modeloUltra: async () => nome }).deps);
+    assert.match(de(lista, 'Modo Ultra').texto, new RegExp(`^usa o ${texto} \\(escolhido por você\\), que responde neste aparelho$`));
+  }
+  const mGemma = montar({ modeloUltra: async () => 'gemma-4-31b-it' });
+  lista = await T.testarTudo({ ultra: true }, mGemma.deps);
+  assert.match(de(lista, 'Modo Ultra').texto, /^gemma-4-31b-it respondeu em/);
   // o Ultra de verdade (src/ultra.js) recebe a lista já lida: nenhum pedido a mais
   U._esquecer();
   const m5 = montar({ modeloUltra: (cfg, o) => U.modeloUltra(cfg, o) });
@@ -292,7 +306,7 @@ test('os erros do Gemini em texto nosso, com o conserto, e nunca a chave (nem qu
   m5.deps.fetchFn = fetchFalso([[/pageSize=200/, () => resposta(200, MODELOS)], [/generateContent/, () => resposta(429, { error: { code: 429, message: 'Quota exceeded ... limit: 0, model: gemini-3.6-flash' } })]], m5.pedidos);
   const semCotaNormal = de(await T.testarTudo({}, m5.deps), 'Modelo de sempre');
   assert.equal(semCotaNormal.texto, 'sem cota para o gemini-3.6-flash na sua chave (o plano grátis não inclui)');
-  assert.equal(semCotaNormal.dica, 'veja os liberados com: gemini-code models');
+  assert.equal(semCotaNormal.dica, 'veja os liberados com: gemini-code modelos');
   // a resposta que não chega a tempo / sem conexão no meio
   const m3 = montar();
   m3.deps.fetchFn = fetchFalso([[/pageSize=200/, () => resposta(200, MODELOS)], [/generateContent/, () => { throw Object.assign(new Error('t'), { name: 'TimeoutError' }); }]], m3.pedidos);

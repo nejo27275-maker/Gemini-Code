@@ -10,6 +10,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/biblia.css">
 </head>
 <body>
@@ -119,10 +120,10 @@
   </main>
 
   <dialog id="dlg-buscar" class="dialogo largo" aria-labelledby="dlg-buscar-titulo">
-    <form method="dialog" id="form-buscar">
+    <form method="dialog" id="form-buscar" autocomplete="off">
       <h2 id="dlg-buscar-titulo">Buscar na Bíblia</h2>
       <div class="linha-busca">
-        <input id="termo" type="search" maxlength="100" placeholder="Uma palavra ou expressão (ex.: paz, bom pastor)" aria-label="O que buscar" autocomplete="off">
+        <input id="termo" type="search" maxlength="100" placeholder="Uma palavra ou expressão (ex.: paz, bom pastor)" aria-label="O que buscar" spellcheck="true" autocorrect="on">
         <button id="btn-fazer-busca" class="botao primario" type="submit" value="buscar">Buscar</button>
       </div>
       <p id="resumo-busca" class="ajuda" role="status" aria-live="polite"></p>
@@ -157,12 +158,14 @@
       <button class="chip" type="button" data-pedido="Que outros trechos da Bíblia falam do mesmo assunto?">Trechos parecidos</button>
     </div>
     <form id="ia-form" class="ia-form">
-      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Pergunte sobre o trecho…" aria-label="Pergunta para a IA"></textarea>
+      <textarea id="ia-texto" rows="2" placeholder="Pergunte sobre o trecho…" aria-label="Pergunta para a IA" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
     </form>
   </section>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
 <script src="/biblia.js"></script>
 </body>
 </html>

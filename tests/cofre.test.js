@@ -110,6 +110,29 @@ test('v0.100.0: as chaves do OpenRouter, do Groq e do xAI coladas no chat são a
   assert.match(S.problemaNoValor('OPENAI_API_KEY', anthropicK).erro, /parece uma chave do Anthropic, não do OpenAI/);
 });
 
+test('v0.107.0: as chaves das empresas novas (Perplexity, NVIDIA, Hugging Face, Cerebras, Vercel) são achadas em todo lugar', () => {
+  const GE = require('../src/site/publico/gemini-erros-nucleo');
+  const { mascararSegredos } = require('../src/securityScan');
+  const corpo = 'ChaveFalsaDeTeste0123456789abcdefghij';
+  const chaves = [
+    ['perplexity', `pplx-${corpo}`, 'PERPLEXITY_API_KEY'], ['nvidia', `nvapi-${corpo}`, 'NVIDIA_API_KEY'], ['huggingface', `hf_${corpo}`, 'HF_TOKEN'],
+    ['cerebras', `csk-${corpo}`, 'CEREBRAS_API_KEY'], ['vercel', `vck_${corpo}`, 'AI_GATEWAY_API_KEY'],
+  ];
+  const colado = `as chaves: ${chaves.map((c) => c[1]).join(', ')}.`;
+  assert.deepEqual(S.acharSegredos(colado).map((x) => [x.tipo, x.valor, x.nome]), chaves);
+  for (const [tipo, valor, nome] of chaves) {
+    assert.equal(S.tipoDoValor(valor).tipo, tipo);
+    assert.deepEqual([S.problemaNoValor(nome, valor).erro, S.problemaNoValor(nome, valor).aviso], ['', ''], nome);
+    assert.match(S.problemaNoValor('GROQ_API_KEY', valor).erro, /confira se colou no campo certo/, nome);
+    assert.match(S.problemaNoValor('OPENAI_API_KEY', valor).aviso, /SDK da OpenAI/, nome);
+    // nem numa mensagem de erro, nem num registro
+    assert.equal(GE.semChaves(`chave inválida: ${valor}!`), 'chave inválida: [chave]!');
+    assert.ok(!mascararSegredos(`X ${valor} Y`).includes(corpo), tipo);
+  }
+  assert.deepEqual(S.acharSegredos('a pplx-curta, o hf_modelo e a nvapi-x não são chaves'), []);
+  assert.equal(GE.semChaves('o modelo xai-org/grok-1 e o disk-usage-monitor-2 ficam'), 'o modelo xai-org/grok-1 e o disk-usage-monitor-2 ficam');
+});
+
 test('a chave do Google de outro tamanho (v0.82.0): achada no texto colado com 20 a 100 depois do "AIza"', () => {
   for (const n of [20, 30, 35, 45, 100]) {
     const chave = 'AIza' + 'Sy0_-'.repeat(25).slice(0, n);

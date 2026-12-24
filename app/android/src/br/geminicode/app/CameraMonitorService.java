@@ -90,7 +90,7 @@ public final class CameraMonitorService extends Service {
             return START_NOT_STICKY;
         }
         comIa = intent != null && intent.getBooleanExtra(EXTRA_IA, false) && Build.VERSION.SDK_INT >= 29
-            && checkSelfPermission(Abrir.PERMISSAO) == PackageManager.PERMISSION_GRANTED;
+            && checkSelfPermission(Termux.PERMISSAO) == PackageManager.PERMISSION_GRANTED;
         try {
             criarCanal();
             Notification aviso = notificacaoPrincipal();
@@ -334,12 +334,12 @@ public final class CameraMonitorService extends Service {
         synchronized (fotosPendentes) { fotosPendentes.add(nome); }
         if (handler != null) handler.postDelayed(() -> apagarFoto(nome), APAGAR_FOTO_MS);
         Intent pedido = new Intent();
-        pedido.setClassName(Abrir.TERMUX, Abrir.SERVICO);
+        pedido.setClassName(Termux.PACOTE, Termux.SERVICO);
         pedido.setAction("com.termux.RUN_COMMAND");
-        pedido.putExtra("com.termux.RUN_COMMAND_PATH", Abrir.PREFIXO + "/bin/bash");
+        pedido.putExtra("com.termux.RUN_COMMAND_PATH", Termux.PREFIXO + "/bin/bash");
         // o nome vai como argumento ($1), nunca dentro do texto do comando
         pedido.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", new String[] { "-lc", "gemini-code camera evento-android \"$1\"", "gemini-code-evento", nome });
-        pedido.putExtra("com.termux.RUN_COMMAND_WORKDIR", Abrir.CASA);
+        pedido.putExtra("com.termux.RUN_COMMAND_WORKDIR", Termux.PASTA);
         pedido.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(pedido);

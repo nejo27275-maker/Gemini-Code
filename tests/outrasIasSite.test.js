@@ -38,6 +38,7 @@ const FALSAS = {
   groq: ['gsk', parte].join('_'),
   openrouter: ['sk', 'or', 'v1', parte].join('-'),
 };
+const GEMINI = ['AI', 'zaFICTICIA', parte].join('');
 const TODAS = Object.values(FALSAS);
 const INTERNO = /Cannot convert|TypeError|ERR_INVALID_ARG_TYPE|object Object|undefined/;
 
@@ -64,7 +65,7 @@ const listaDe = (...nomes) => ({ data: nomes.map((id) => ({ id })) });
 
 function zerar() {
   ias._testes.esquecer();
-  config.saveConfig({ iaChaves: undefined, iaModelos: undefined, provider: undefined, providerAntesDaIa: undefined, hybridCloud: undefined, modoSolo: undefined });
+  config.saveConfig({ apiKey: undefined, model: undefined, modeloUltra: undefined, iaChaves: undefined, iaModelos: undefined, provider: undefined, providerAntesDaIa: undefined, hybridCloud: undefined, modoSolo: undefined });
   for (const v of AMBIENTES) delete process.env[v];
   delete process.env.GEMINI_CODE_SOLO;
 }
@@ -282,7 +283,7 @@ test('site: usar e voltar fazem o mesmo que o "gemini-code ia usar"; nunca sem c
   }
 });
 
-test('site: a escolha da IA no topo do chat vem do servidor; com um aliado de modelo próprio aberto, só o modelo dele, travada', async (t) => {
+test('site: quem responde no topo do chat vem do servidor; com um aliado de modelo próprio aberto, é o modelo dele, e a página diz por quê', async (t) => {
   // aliados de mentira: "revisor" tem modelo próprio, "simples" não, "colado" tem uma chave no lugar do modelo
   const conversar = async (texto, o) => ({ texto: 'ok', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] });
   const MODELOS = { revisor: 'gemini-3.6-pro', simples: '', colado: `claude:${FALSAS.claude}` };
@@ -297,74 +298,204 @@ test('site: a escolha da IA no topo do chat vem do servidor; com um aliado de mo
     },
   };
   const api = await subir(t, { conversar, aliados });
-  const escolhas = async () => {
-    const r = await api('/api/chaves/ias/estado', {});
+  const quem = async () => {
+    const r = await api('/api/modelos/estado', {});
     assert.equal(r.status, 200, r.bruto);
     semChave(r.bruto, 'estado');
-    return { lista: r.j.escolhas.map((e) => `${e.atual ? '*' : ''}${e.valor}=${e.rotulo}${e.fixa ? ' [fixa]' : ''}`), aliado: r.j.aliadoComModelo };
+    return `${r.j.normal.rotulo}${r.j.aliado ? ` | ${r.j.aliado.nome}: ${r.j.aliado.modelo}` : ''}`;
   };
-  assert.deepEqual(await escolhas(), { lista: ['*=Automático (modelo local)'], aliado: undefined }, 'sem outra IA com chave: nada a escolher');
-  config.saveConfig({ iaChaves: { claude: FALSAS.claude, gpt: FALSAS.gpt }, provider: 'gemini' });
-  const normal = ['*=Gemini', 'claude=Claude (Anthropic)', 'gpt=GPT (OpenAI)'];
-  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
-  // trocar pela caixa é o "usar" de sempre: a lista volta com a nova primeiro e o "Voltar ao de antes"
-  let r = await api('/api/chaves/ias/usar', { id: 'claude' });
+  assert.equal(await quem(), 'Modelo local', 'sem chave nenhuma');
+  config.saveConfig({ iaChaves: { claude: FALSAS.claude, gpt: FALSAS.gpt } });
+  // trocar é o /api/modelos/escolher (o mesmo config do terminal); o "usar" da página Chaves dá no mesmo
+  let r = await api('/api/modelos/escolher', { modo: 'normal', valor: 'claude:claude-opus-9' });
   assert.equal(r.status, 200, r.bruto);
-  assert.deepEqual(r.j.estado.escolhas.map((e) => e.valor), ['claude', 'gpt', 'voltar']);
-  assert.equal(r.j.estado.escolhas.at(-1).rotulo, 'Voltar ao de antes: Gemini');
+  semChave(r.bruto, 'escolher');
+  assert.equal(r.j.estado.normal.rotulo, 'Claude Opus 9');
+  assert.equal(config.loadConfig().provider, 'claude');
   r = await api('/api/chaves/ias/usar', { id: 'voltar' });
   assert.equal(r.status, 200, r.bruto);
-  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
+  assert.equal(await quem(), 'Modelo local');
   // o aliado com modelo próprio: a escolha não vale para ele
   assert.equal((await api('/api/aliado', { nome: 'revisor' })).status, 200);
-  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o Gemini (gemini-3.6-pro) [fixa]'], aliado: 'revisor' });
+  assert.equal(await quem(), 'Modelo local | revisor: o Gemini (gemini-3.6-pro)');
   // uma conversa com ele fica guardada (para abrir de novo depois)
   assert.equal((await api('/api/conversa', { texto: 'oi revisor' })).status, 200);
   // o aliado sem modelo próprio e o agente geral: a escolha de sempre
   assert.equal((await api('/api/aliado', { nome: 'simples' })).status, 200);
-  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
+  assert.equal(await quem(), 'Modelo local');
   assert.equal((await api('/api/aliado', { nome: null })).status, 200);
-  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
-  // abrir pela lista a conversa com o aliado de modelo próprio trava a caixa de novo
+  assert.equal(await quem(), 'Modelo local');
+  // abrir pela lista a conversa com o aliado de modelo próprio: é ele de novo
   const lista = await api('/api/conversas/lista', {});
   const doRevisor = (lista.j.conversas || []).find((c) => c.aliado === 'revisor');
   assert.ok(doRevisor, lista.bruto);
   assert.equal((await api('/api/conversas/abrir', { id: doRevisor.id })).status, 200);
-  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o Gemini (gemini-3.6-pro) [fixa]'], aliado: 'revisor' });
+  assert.equal(await quem(), 'Modelo local | revisor: o Gemini (gemini-3.6-pro)');
   // uma chave colada no lugar do modelo do aliado nunca vai para a página
   assert.equal((await api('/api/aliado', { nome: 'colado' })).status, 200);
-  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o modelo próprio dele [fixa]'], aliado: 'colado' });
-  // cada mensagem relê o aliado (um "aliados editar" com o site aberto vale na hora): a caixa relê também
-  const doRevisorAberto = ['*=Modelo do aliado: o Gemini (gemini-3.6-pro) [fixa]'];
+  assert.equal(await quem(), 'Modelo local | colado: o modelo próprio dele');
+  // cada mensagem relê o aliado (um "aliados editar" com o site aberto vale na hora): a página relê também
   assert.equal((await api('/api/aliado', { nome: 'revisor' })).status, 200);
   MODELOS.revisor = '';
-  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined }, 'o modelo próprio saiu: a escolha volta a valer para ele');
+  assert.equal(await quem(), 'Modelo local', 'o modelo próprio saiu: a escolha volta a valer para ele');
   MODELOS.revisor = '@claude';
-  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o Claude (Anthropic), modelo claude-opus-5-5 [fixa]'], aliado: 'revisor' });
-  // removido ou estragado depois de aberto (sem como reler): a conversa segue com a versão aberta, e a caixa também
+  assert.equal(await quem(), 'Modelo local | revisor: o Claude (Anthropic), modelo claude-opus-9', 'o da troca feita no Normal');
+  // removido ou estragado depois de aberto (sem como reler): a conversa segue com a versão aberta, e a página também
   sumidos.add('revisor');
-  assert.deepEqual(await escolhas(), { lista: doRevisorAberto, aliado: 'revisor' });
+  assert.equal(await quem(), 'Modelo local | revisor: o Gemini (gemini-3.6-pro)');
   sumidos.clear();
   relerQuebra = true;
-  assert.deepEqual(await escolhas(), { lista: doRevisorAberto, aliado: 'revisor' }, 'reler falhou: o de quando ele foi aberto');
+  assert.equal(await quem(), 'Modelo local | revisor: o Gemini (gemini-3.6-pro)', 'reler falhou: o de quando ele foi aberto');
   relerQuebra = false;
-  // o aliado aberto sem modelo que ganha um trava; sumido depois, volta ao de quando abriu (sem modelo: destrava)
+  // o aliado aberto sem modelo que ganha um; sumido depois, volta ao de quando abriu
   assert.equal((await api('/api/aliado', { nome: 'simples' })).status, 200);
   MODELOS.simples = 'gpt:gpt-5.2';
-  assert.deepEqual(await escolhas(), { lista: ['*=Modelo do aliado: o GPT (OpenAI), modelo gpt-5.2 [fixa]'], aliado: 'simples' }, 'ganhou um modelo próprio: trava');
+  assert.equal(await quem(), 'Modelo local | simples: o GPT (OpenAI), modelo gpt-5.2');
   sumidos.add('simples');
-  assert.deepEqual(await escolhas(), { lista: normal, aliado: undefined });
+  assert.equal(await quem(), 'Modelo local');
 });
 
-test('site: o aliado do começo (gemini-code site --aliado NOME) com modelo próprio também trava a escolha da IA', async (t) => {
+test('site: o aliado do começo (gemini-code site --aliado NOME) com modelo próprio também aparece em quem responde', async (t) => {
   config.saveConfig({ iaChaves: { claude: FALSAS.claude } });
   const api = await subir(t, { aliado: 'revisor', modeloDoAliado: 'claude:claude-haiku-5-5' });
-  const r = await api('/api/chaves/ias/estado', {});
+  const r = await api('/api/modelos/estado', {});
   assert.equal(r.status, 200, r.bruto);
-  assert.deepEqual(r.j.escolhas, [{ valor: '', rotulo: 'Modelo do aliado: o Claude (Anthropic), modelo claude-haiku-5-5', atual: true, fixa: true }]);
-  assert.equal(r.j.aliadoComModelo, 'revisor');
+  assert.deepEqual(r.j.aliado, { nome: 'revisor', modelo: 'o Claude (Anthropic), modelo claude-haiku-5-5' });
   // o agora (o cartão da página Chaves) continua dizendo quem responde pelo config
-  assert.match(r.j.agora, /^o modelo local|^automático/);
+  assert.match((await api('/api/chaves/ias/estado', {})).j.agora, /^o modelo local|^automático/);
+});
+
+test('site (v0.107.0): todos os modelos de resposta de cada chave para escolher, um para o Normal e outro para o Ultra', async (t) => {
+  config.saveConfig({ apiKey: GEMINI, iaChaves: { claude: FALSAS.claude } });
+  const doGoogle = ['gemini-3.6-pro', 'gemini-3.6-flash', 'gemma-4-31b-it', 'gemini-3.1-flash-image', 'gemini-2.5-flash-preview-tts'].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] }));
+  let lidasGemini = 0;
+  let esperar = null;
+  const daEmpresa = fetchFalso(async () => { if (esperar) await esperar; return { corpo: { data: [{ id: 'claude-opus-9' }, { id: 'claude-sonnet-9' }] } }; });
+  const linhas = [];
+  const api = await subir(t, {
+    fetchIas: daEmpresa, log: (l) => linhas.push(l),
+    lerModelosDoGemini: async () => { lidasGemini += 1; return [...doGoogle, { name: 'models/text-embedding-9', supportedGenerationMethods: ['embedContent'] }]; },
+    lerModelosDoOllama: async () => { throw new Error('ECONNREFUSED 127.0.0.1:11434'); },
+  });
+  const pedir = async (rota, corpo) => { const r = await api(`/api/modelos/${rota}`, corpo); semChave(r.bruto, rota); assert.ok(!r.bruto.includes(GEMINI), 'nem a do Gemini'); return r; };
+  let r = await pedir('estado', {});
+  assert.equal(r.status, 200, r.bruto);
+  assert.deepEqual(r.j.grupos.map((g) => g.id), ['gemini', 'claude', 'ollama', 'llamacpp', 'code-ia']);
+  assert.equal(r.j.ultra.rotulo, 'O mais forte da sua chave', 'abrir a janela não vai à rede');
+  assert.equal(lidasGemini + daEmpresa.chamadas.length, 0);
+
+  // a lista da chave do Gemini: só quem responde texto; ela também diz qual é o "pro" do Ultra automático
+  r = await pedir('lista', { ia: 'gemini' });
+  assert.deepEqual(r.j.modelos.map((m) => m.valor), ['gemini-3.6-pro', 'gemini-3.6-flash', 'gemma-4-31b-it']);
+  assert.equal(r.j.estado.ultra.rotulo, 'Gemini 3.6 Pro');
+  await pedir('lista', { ia: 'gemini' });
+  assert.equal(lidasGemini, 1, 'guardada por uma hora');
+  await pedir('lista', { ia: 'gemini', forcar: true });
+  assert.equal(lidasGemini, 2, 'a pessoa pediu para ler de novo');
+
+  // a de outra IA: dois pedidos juntos leem uma vez só, com a chave no cabeçalho e sem seguir redirecionamento
+  let soltar;
+  esperar = new Promise((ok) => { soltar = ok; });
+  const juntos = Promise.all([pedir('lista', { ia: 'claude', forcar: true }), pedir('lista', { ia: 'claude', forcar: true })]);
+  await new Promise((ok) => setTimeout(ok, 50));
+  soltar();
+  esperar = null;
+  for (const x of await juntos) assert.deepEqual(x.j.modelos.map((m) => m.valor), ['claude:', 'claude:claude-opus-9', 'claude:claude-sonnet-9']);
+  assert.equal(daEmpresa.chamadas.length, 1);
+  assert.equal(daEmpresa.chamadas[0].headers['x-api-key'], FALSAS.claude);
+  assert.equal(daEmpresa.chamadas[0].redirect, 'error');
+
+  // o Ollama desligado não é um erro; uma IA sem chave (ou um nome estranho) não vai à rede
+  r = await pedir('lista', { ia: 'ollama' });
+  assert.deepEqual([r.status, r.j.desligado, r.j.modelos], [200, true, []]);
+  for (const ia of ['gpt', '__proto__', 'constructor', '', undefined, { toString: 1 }, ['claude']]) {
+    r = await pedir('lista', { ia });
+    assert.equal(r.status, 400, r.bruto);
+    assert.ok(!INTERNO.test(r.bruto), r.bruto);
+  }
+  assert.equal(daEmpresa.chamadas.length, 1);
+
+  // escolher: um modo não mexe no outro, e vale para o terminal (é o mesmo config)
+  r = await pedir('escolher', { modo: 'ultra', valor: 'claude:claude-opus-9' });
+  assert.deepEqual([r.status, r.j.estado.normal.rotulo, r.j.estado.ultra.rotulo], [200, 'Gemini 3.6 Flash', 'Claude Opus 9']);
+  assert.equal(config.loadConfig().modeloUltra, 'claude:claude-opus-9');
+  r = await pedir('escolher', { modo: 'normal', valor: 'gemma-4-31b-it' });
+  assert.deepEqual([r.j.estado.normal.rotulo, r.j.estado.ultra.rotulo], ['Gemma 4 31B', 'Claude Opus 9']);
+  assert.equal(config.loadConfig().model, 'gemma-4-31b-it');
+  r = await pedir('escolher', { modo: 'normal', valor: '' });
+  assert.equal(r.j.estado.normal.automatico, true);
+  assert.equal('model' in JSON.parse(fs.readFileSync(config.CONFIG_PATH, 'utf8')), false);
+  assert.ok(linhas.some((l) => l === '[site] no Ultra agora responde: Claude Opus 9'), linhas.join('\n'));
+
+  // o que não dá: sem chave, uma chave colada, textos estranhos, uma rota que não existe; nada muda
+  const antes = JSON.stringify(config.loadConfig());
+  for (const [corpo, status] of [
+    [{ modo: 'normal', valor: 'gpt:gpt-9' }, 409], [{ modo: 'normal', valor: FALSAS.gpt }, 400], [{ modo: 'ultra', valor: `claude:${FALSAS.claude2}` }, 400],
+    [{ modo: 'outro', valor: '' }, 400], [{ modo: '__proto__', valor: '' }, 400], [{ modo: 'normal' }, 400], [{ modo: 'normal', valor: { toString: 1 } }, 400], [{ valor: 'claude:' }, 400],
+  ]) {
+    r = await pedir('escolher', corpo);
+    assert.equal(r.status, status, r.bruto);
+    assert.match(r.j.erro, /^Nada mudou: /);
+    assert.ok(!INTERNO.test(r.bruto), r.bruto);
+  }
+  assert.equal(JSON.stringify(config.loadConfig()), antes);
+  assert.equal((await pedir('nada', {})).status, 404);
+  for (const l of linhas) semChave(l, 'log');
+});
+
+test('site (v0.109.0): o catálogo das IAs sem chave sai sem chave nenhuma, e um defeito dele é só um aviso', async (t) => {
+  config.saveConfig({ apiKey: GEMINI, iaChaves: { claude: FALSAS.claude } });
+  const pedidos = [];
+  let fora = true;
+  const api = await subir(t, { fetchIas: async (u, o) => { pedidos.push(o.headers); return fora ? new Response('{}', { status: 503 }) : new Response(JSON.stringify(require('./fixtures/catalogo-das-ias.json'))); } });
+  let r = await api('/api/modelos/catalogo');
+  assert.equal(r.status, 502);
+  assert.match(r.j.erro, /não deu para ler o catálogo/);
+  fora = false;
+  r = await api('/api/modelos/catalogo');
+  assert.equal(r.status, 200);
+  assert.ok(r.j.grupos.some((g) => g.id === 'xai') && !r.j.grupos.some((g) => g.id === 'claude' || g.id === 'gemini'), 'quem tem chave não se repete');
+  semChave(r.bruto, 'catalogo');
+  assert.ok(pedidos.length === 3 && pedidos.every((h) => Object.keys(h).length === 0), 'nenhum cabeçalho: nem a chave de quem tem');
+  r = await api('/api/modelos/escolher', { modo: 'normal', valor: 'xai:grok-4.7' });
+  assert.deepEqual([r.status, /falta a chave do Grok/.test(r.j.erro)], [409, true]);
+});
+
+test('site (v0.107.0): a lista com erro diz por quê sem a chave, há um limite de leituras, e no meio de uma resposta ninguém troca de modelo', async (t) => {
+  config.saveConfig({ iaChaves: { claude: FALSAS.claude } });
+  let soltar = null;
+  const conversar = async (texto, o) => { await new Promise((ok) => { soltar = ok; }); return { texto: 'ok', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] }; };
+  const daEmpresa = fetchFalso(() => ({ status: 401, corpo: { error: { message: `invalid x-api-key ${FALSAS.claude}` } } }));
+  const api = await subir(t, { conversar, fetchIas: daEmpresa });
+  let r = await api('/api/modelos/lista', { ia: 'claude' });
+  assert.equal(r.status, 502, r.bruto);
+  assert.match(r.j.erro, /Claude/);
+  semChave(r.bruto, 'lista com erro');
+  // no meio de uma resposta: 409, e nada muda
+  const falando = api('/api/conversa', { texto: 'oi' });
+  for (let i = 0; i < 100 && !soltar; i++) await new Promise((ok) => setTimeout(ok, 20));
+  r = await api('/api/modelos/escolher', { modo: 'normal', valor: 'claude:' });
+  assert.equal(r.status, 409, r.bruto);
+  assert.equal(r.j.erro, 'espere a resposta terminar para trocar de modelo');
+  assert.equal(config.loadConfig().provider, 'hybrid');
+  soltar();
+  await falando;
+  // o limite: 100 leituras na rede em 10 minutos (o site aceita até 100 pedidos por segundo de cada endereço: em partes)
+  let ultimo = r;
+  for (let i = 0; i < 110 && ultimo.status !== 429; i++) {
+    if (i % 45 === 44) await new Promise((ok) => setTimeout(ok, 1050));
+    ultimo = await api('/api/modelos/lista', { ia: 'claude', forcar: true });
+  }
+  assert.deepEqual([ultimo.status, ultimo.j.erro], [429, 'pedidos demais: espere alguns minutos'], ultimo.bruto);
+  assert.equal(daEmpresa.chamadas.length, 100);
+  // no modo solo: nada para escolher nem para ler
+  config.saveConfig({ modoSolo: true });
+  try {
+    r = await api('/api/modelos/estado', {});
+    assert.deepEqual([r.j.solo, r.j.grupos, r.j.normal.rotulo], [true, [], 'code-ia (modo solo)']);
+    assert.equal((await api('/api/modelos/lista', { ia: 'claude' })).status, 400);
+    assert.equal((await api('/api/modelos/escolher', { modo: 'normal', valor: 'claude:' })).status, 409);
+  } finally { config.saveConfig({ modoSolo: undefined }); }
 });
 
 test('site: apagar só a chave guardada (a do ambiente fica onde está) e avisa quando ela respondia', async (t) => {

@@ -575,8 +575,11 @@
   function mostrarConectar(e) {
     $('conteudo').hidden = true;
     $('conectar').hidden = false;
-    $('sem-cliente').hidden = Boolean(e.configurado);
-    $('com-cliente').hidden = !e.configurado;
+    // v0.107.0: nas páginas de dentro do app do Android, o login do Google é bloqueado: a página diz onde dá
+    const noApp = Boolean(e.web && G && G.noApp);
+    $('no-app').hidden = !noApp;
+    $('sem-cliente').hidden = noApp || Boolean(e.configurado);
+    $('com-cliente').hidden = noApp || !e.configurado;
     // v0.105.0: na versão web, os endereços que a pessoa põe no app do Google (este site e a volta para /dia)
     if (e.web && typeof e.voltaPara === 'string') { $('origem-google').textContent = location.origin; $('volta-google').textContent = e.voltaPara; }
     // v0.71.0: o Drive marcado se a pessoa já tinha escolhido (o entrar lembra os da última vez)
@@ -622,6 +625,7 @@
       status(e.message, true);
     }
   }
+  $('btn-app-dia').addEventListener('click', () => { if (window.GeminiApp) window.GeminiApp.ajustes(); });
   $('btn-conectar').addEventListener('click', () => comecarEntrar({ botao: 'btn-conectar', espera: 'esperando', linkEl: 'link-google', drive: $('com-drive').checked }));
   $('btn-drive').addEventListener('click', () => comecarEntrar({ botao: 'btn-drive', espera: 'drive-esperando', linkEl: 'link-drive', drive: true }));
   // "Agora não": o convite do Drive some desta página (o terminal continua podendo: gemini-code google entrar --drive)

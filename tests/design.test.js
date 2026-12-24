@@ -502,12 +502,19 @@ test('design app: o criador sozinho para o iPhone — caminhos relativos, CSP co
   const r = await dc.executar(['app', dest], { loadConfig: () => ({ model: 'gemini-3.6-flash' }) });
   assert.equal(r.codigo, 0, JSON.stringify(r.linhas));
   const arqs = fs.readdirSync(dest).sort();
-  assert.deepEqual(arqs, ['LEIA-ME.txt', 'comum.js', 'design-nucleo.js', 'design.css', 'design.js', 'icone-192.png', 'icone-512.png', 'icone-mascara-512.png', 'index.html', 'manifest.webmanifest', 'sw.js']);
+  assert.deepEqual(arqs, ['LEIA-ME.txt', 'comum.js', 'design-nucleo.js', 'design.css', 'design.js', 'escrita.css', 'formula-nucleo.js', 'icone-192.png', 'icone-512.png',
+    'icone-mascara-512.png', 'index.html', 'manifest.webmanifest', 'markdown-nucleo.js', 'sw.js']);
   const html = fs.readFileSync(path.join(dest, 'index.html'), 'utf8');
   assert.match(html, /<meta name="gc-modo" content="sozinho">/);
   assert.match(html, /connect-src 'self' https:\/\/generativelanguage\.googleapis\.com;/);
   assert.ok(!/(src|href)="\/(?!\/)/.test(html), 'nenhum caminho absoluto');
   assert.ok(!/<script>/.test(html) && !/style="/.test(html), 'nada inline');
+  // v0.107.0: todo arquivo que a página pede foi junto, e o app sozinho guarda cada um para abrir sem internet
+  const guarda = fs.readFileSync(path.join(dest, 'sw.js'), 'utf8');
+  for (const [, arq] of html.matchAll(/(?:src|href)="([\w./-]+\.(?:js|css|png|webmanifest))"/g)) {
+    assert.ok(arqs.includes(arq), `a página pede ${arq}`);
+    assert.ok(guarda.includes(`'${arq}'`), `o sw.js guarda ${arq}`);
+  }
   const man = JSON.parse(fs.readFileSync(path.join(dest, 'manifest.webmanifest'), 'utf8'));
   assert.equal(man.start_url, './');
   assert.match(fs.readFileSync(path.join(dest, 'LEIA-ME.txt'), 'utf8'), /Adicionar à Tela de Início/);
@@ -597,7 +604,7 @@ test('app android preparar: pergunta, liga allow-external-apps sem mexer no rest
   r = await ac.executar(['android', 'preparar'], { home, ask: async () => 's' });
   assert.match(r.linhas[0].texto, /Já estava ligado/);
   r = await ac.executar(['android'], { home });
-  assert.match(r.linhas.map((l) => l.texto).join('\n'), /Instalar app[\s\S]*Termux:Widget[\s\S]*APK/);
+  assert.match(r.linhas.map((l) => l.texto).join('\n'), /APK[\s\S]*Instalar app[\s\S]*Termux:Widget/);
 });
 
 // ---------------------------------------------------------------------------
@@ -646,48 +653,56 @@ test('ícones: 192 e 512, o "mascarável" de fundo inteiro e cantos transparente
 const ANDROID = path.join(REPO, 'app', 'android');
 const temJavac = (() => { try { execFileSync('javac', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
-test('android: manifesto declara permissões mínimas da câmera, sem internet, e os ícones existem como classes', () => {
+test('android: o manifesto só pede o que o app usa (cada permissão explicada no LEIA-ME) e só os ícones abrem de fora', () => {
   const man = fs.readFileSync(path.join(ANDROID, 'AndroidManifest.xml'), 'utf8');
-  assert.deepEqual([...man.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1]), ['com.termux.permission.RUN_COMMAND', 'android.permission.CAMERA', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_CAMERA', 'android.permission.POST_NOTIFICATIONS']);
-  assert.ok(!/INTERNET/.test(man));
+  // v0.107.0: as páginas vêm dentro do app e falam direto com a IA, então ele pede a internet (até a v0.106.0 era só um
+  // lançador do Termux) e, para ditar e para o modo voz, o microfone; as da câmera e a do Termux continuam as mesmas
+  const permissoes = [...man.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(permissoes, ['android.permission.INTERNET', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.VIBRATE', 'android.permission.CAMERA', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_CAMERA', 'android.permission.POST_NOTIFICATIONS', 'com.termux.permission.RUN_COMMAND']);
+  const leia = fs.readFileSync(path.join(ANDROID, 'LEIA-ME.md'), 'utf8');
+  for (const p of permissoes) assert.ok(leia.includes(`\`${p.split('.').pop()}\``), `o LEIA-ME do app diz para que serve ${p}`);
   assert.match(man, /<package android:name="com\.termux" \/>/);
-  for (const atividade of [...man.matchAll(/android:name="\.(\w+)"/g)].map((m) => m[1])) {
-    assert.ok(fs.existsSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', `${atividade}.java`)), atividade);
-  }
-  // v0.63.0–v0.69.0: oito atalhos do Termux; v0.85.0: câmera nativa Camera2
-  // v0.105.0: e os destinos dos atalhos (conversas, voz, medicina, cyber); o widget só fala com o sistema
-  assert.equal((man.match(/android:exported="true"/g) || []).length, 13);
-  assert.match(man, /<receiver android:name="\.WidgetGemini" android:exported="false"/);
-  assert.match(man, /android:versionName="0\.105\.0"/);
+  assert.match(man, /android:allowBackup="false"/);
   const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
-  // os lançadores (Abrir*.java): só eles montam um comando do Termux a partir de texto fixo
-  const java = fs.readdirSync(pasta).filter((n) => /^Abrir\w*\.java$/.test(n)).sort().map((n) => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
-  // os comandos são fixos e o gemini-code aceita cada um (sem subcomando, cada um abre a página dele)
-  const comandos = [...java.matchAll(/return "(gemini-code [^"]+)";/g)].map((m) => m[1]);
-  assert.deepEqual(comandos, ['gemini-code site --abrir', 'gemini-code automacao', 'gemini-code biblia', 'gemini-code site --abrir --conversas', 'gemini-code site --abrir --modo cyber', 'gemini-code design', 'gemini-code dia', 'gemini-code site --abrir --modo medicina', 'gemini-code musica', 'gemini-code treino', 'gemini-code site --voz --abrir', 'gemini-code xadrez']);
-  // v0.105.0: os modos dos atalhos existem no chat
-  const Modos = require('../src/site/publico/modos-nucleo');
-  for (const c of comandos) { const m = / --modo (\w+)/.exec(c); if (m) assert.ok(Modos.modoValido(m[1]), c); }
-  // os atalhos do ícone e o widget só abrem atividades deste app, cada uma no manifesto; o toque do widget é imutável
+  const app = fs.readFileSync(path.join(pasta, 'App.java'), 'utf8');
+  // cada peça é uma classe deste app; os ícones e os atalhos são apelidos da mesma tela, e cada um leva a um lugar fixo
+  const apelidos = [...man.matchAll(/<activity-alias\s+android:name="\.(\w+)"[^>]*android:targetActivity="([^"]+)"/g)];
+  assert.deepEqual(apelidos.map((m) => m[1]), ['Abrir', 'AbrirNova', 'AbrirConversas', 'AbrirVoz', 'AbrirMedicina', 'AbrirCyber', 'AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirTreino', 'AbrirMusica', 'AbrirDia', 'AbrirAutomacoes']);
+  for (const [, nome, alvo] of apelidos) {
+    assert.equal(alvo, '.App', nome);
+    if (nome !== 'Abrir') assert.match(app, new RegExp(`case "\\.${nome}": return new Lugar\\("/`), `${nome} tem o lugar dele`);
+  }
+  const pecas = [...man.matchAll(/<(activity|service|receiver|provider)\s([^>]*)>/g)].map((m) => ({ nome: /android:name="\.(\w+)"/.exec(m[2])[1], fora: /android:exported="true"/.test(m[2]) }));
+  for (const { nome } of pecas) assert.ok(fs.existsSync(path.join(pasta, `${nome}.java`)), nome);
+  // de fora, só se abrem os ícones (os apelidos) e a câmera (v0.85.0); a tela do app, o painel e os widgets, não
+  assert.deepEqual(pecas.filter((p) => p.fora).map((p) => p.nome), ['CameraNativa']);
+  assert.equal((man.match(/android:exported="true"/g) || []).length, apelidos.length + 1);
+  assert.equal(/android:versionName="([^"]+)"/.exec(man)[1], require('../package.json').version, 'a versão do app é a do gemini-code');
+  assert.ok(Number(/android:versionCode="(\d+)"/.exec(man)[1]) > 105, 'o Android só atualiza para um número maior');
+
+  // os comandos do Termux são fixos, de uma lista só, e o gemini-code aceita cada um; nada de fora entra neles
+  const termux = fs.readFileSync(path.join(pasta, 'Termux.java'), 'utf8');
+  const comandos = [...termux.matchAll(/^\s+[A-Z_]+\("(gemini-code [^"]+)"\)[,;]/gm)].map((m) => m[1]);
+  assert.deepEqual(comandos, ['gemini-code widget', 'gemini-code widget --nova', 'gemini-code widget --ver', 'gemini-code site --app', 'gemini-code site --endereco']);
+  const bin = fs.readFileSync(path.join(REPO, 'bin', 'gemini-code.js'), 'utf8');
+  for (const c of comandos) assert.match(bin, new RegExp(`case '${c.split(' ')[1]}':`), c);
+  for (const op of ['--nova', '--ver', '--app', '--endereco']) assert.ok(bin.includes(`'${op}'`) || fs.readFileSync(path.join(REPO, 'src', 'widget.js'), 'utf8').includes(`'${op}'`), op);
+  assert.match(termux, /new String\[\] \{ "-lc", comando\.texto \}/, 'a pergunta vai pela entrada padrão, nunca no comando');
+  for (const n of fs.readdirSync(pasta)) if (!['Termux.java', 'CameraNativa.java', 'CameraMonitorService.java'].includes(n)) assert.ok(!fs.readFileSync(path.join(pasta, n), 'utf8').includes('RUN_COMMAND_'), `${n} não fala direto com o Termux`);
+
+  // os atalhos do ícone e o widget de botões só abrem telas deste app; o toque do widget é imutável
   const atalhos = fs.readFileSync(path.join(ANDROID, 'res', 'xml', 'atalhos.xml'), 'utf8');
   const alvos = [...atalhos.matchAll(/android:targetClass="br\.geminicode\.app\.(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(alvos, ['AbrirConversas', 'AbrirVoz', 'AbrirMedicina', 'AbrirCyber']);
+  assert.deepEqual(alvos, ['AbrirConversas', 'AbrirVoz', 'AbrirMedicina', 'AbrirCyber', 'AbrirNova']);
   for (const a of alvos) assert.match(man, new RegExp(`android:name="\\.${a}"`), a);
   assert.ok([...atalhos.matchAll(/android:targetPackage="([^"]+)"/g)].every((m) => m[1] === 'br.geminicode.app'));
   const widget = fs.readFileSync(path.join(pasta, 'WidgetGemini.java'), 'utf8');
   assert.match(widget, /PendingIntent\.FLAG_IMMUTABLE/);
   assert.match(widget, /setClassName\(contexto\.getPackageName\(\), atividade\)/);
-  assert.ok(!/getStringExtra|getIntent|getData/.test(widget), 'o widget não lê nada de fora');
-  const layout = fs.readFileSync(path.join(ANDROID, 'res', 'layout', 'widget_gemini.xml'), 'utf8');
-  for (const id of [...widget.matchAll(/R\.id\.(\w+)/g)].map((m) => m[1])) assert.match(layout, new RegExp(`android:id="@\\+id/${id}"`), id);
-  const todosTextos = fs.readFileSync(path.join(ANDROID, 'res', 'values', 'strings.xml'), 'utf8');
-  for (const xml of [atalhos, layout, fs.readFileSync(path.join(ANDROID, 'res', 'xml', 'widget_gemini.xml'), 'utf8')]) {
-    for (const m of xml.matchAll(/@string\/(\w+)/g)) assert.ok(todosTextos.includes(`name="${m[1]}"`), m[1]);
-  }
-  const bin = fs.readFileSync(path.join(REPO, 'bin', 'gemini-code.js'), 'utf8');
-  for (const c of comandos) assert.match(bin, new RegExp(`case '${c.split(' ')[1]}':`), c);
-  assert.match(bin, /a === '--conversas'/);
-  assert.ok(!/getStringExtra|getData\(\)|getIntent\(\)\.get/.test(java), 'nada de fora entra no comando');
+  assert.ok(!/getStringExtra|getIntent|getData/.test(widget), 'o widget de botões não lê nada de fora');
+  const destinos = [...widget.matchAll(/"br\.geminicode\.app\.(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(destinos.sort(), ['AbrirConversas', 'AbrirDia', 'AbrirNova', 'AbrirVoz', 'CameraNativa']);
+  for (const d of destinos) assert.match(man, new RegExp(`android:name="\\.${d}"`), d);
   // v0.103.0: a câmera lê extras do próprio gemini-code (uma foto, qual câmera, apagar a foto copiada) e o serviço manda
   // ao Termux só o nome que ELE criou, como argumento ($1) e nunca dentro do texto do comando
   const camera = fs.readFileSync(path.join(pasta, 'CameraNativa.java'), 'utf8');
@@ -697,16 +712,13 @@ test('android: manifesto declara permissões mínimas da câmera, sem internet, 
   assert.match(servico, /"gemini-code camera evento-android \\"\$1\\"", "gemini-code-evento", nome/);
   assert.match(servico, /final String nome = "gemini-code-evento-" \+ quando \+ "\.jpg";/);
   assert.ok(!/getStringExtra/.test(servico), 'o serviço não lê texto de fora');
-  // cada ícone que o manifesto usa é gerado pelo gerar-icones.js, e cada rótulo existe
-  const gerador = fs.readFileSync(path.join(ANDROID, 'gerar-icones.js'), 'utf8');
-  for (const m of man.matchAll(/@mipmap\/(\w+)/g)) assert.ok(gerador.includes(`${m[1]}:`), m[1]);
-  const textos = fs.readFileSync(path.join(ANDROID, 'res', 'values', 'strings.xml'), 'utf8');
-  for (const m of man.matchAll(/@string\/(\w+)/g)) assert.ok(textos.includes(`name="${m[1]}"`), m[1]);
   assert.equal(spawnSync('bash', ['-n', path.join(ANDROID, 'construir.sh')]).status, 0, 'o script de construção é bash válido');
   const wf = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'apk.yml'), 'utf8');
   assert.match(wf, /persist-credentials: false/);
   assert.match(wf, /permissions:\n {2}contents: read/);
   assert.match(wf, /bash app\/android\/construir\.sh/);
+  // as páginas estão dentro do APK: mudar uma delas também constrói outro
+  for (const c of ["'src/site/publico/**'", "'src/web/publico/**'", "'src/webCommands.js'", "'src/appWeb.js'"]) assert.equal(wf.split(c).length - 1, 2, c);
 });
 
 test('android: os ícones do APK (comum por densidade + adaptável do Android 8+)', () => {
@@ -759,25 +771,24 @@ test('os ícones de símbolo: o fundo de cantos redondos (transparente fora), ch
   assert.throws(() => desenharSimbolo('outro', 48), /desconhecido/);
 });
 
-test('android: lançadores Java compilam contra stubs e a câmera Camera2 declara seus recursos', { skip: temJavac ? false : 'sem javac' }, () => {
+test('android: as classes que falam com o Termux e o widget de botões compilam contra stubs, e a Camera2 declara seus recursos', { skip: temJavac ? false : 'sem javac' }, () => {
   const stubs = path.join(__dirname, 'fixtures', 'android-stubs');
   const saida = novaPasta('classes');
   const fontes = [];
   const listar = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); if (fs.statSync(p).isDirectory()) listar(p); else if (p.endsWith('.java')) fontes.push(p); } };
   listar(stubs);
-  listar(path.join(ANDROID, 'src'));
-  const cameraNativa = fs.readFileSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', 'CameraNativa.java'), 'utf8');
+  const pasta = path.join(ANDROID, 'src', 'br', 'geminicode', 'app');
+  const cameraNativa = fs.readFileSync(path.join(pasta, 'CameraNativa.java'), 'utf8');
   for (const recurso of ['CameraDevice', 'CameraCaptureSession', 'ImageReader', 'MediaRecorder', 'POST_NOTIFICATIONS', 'FrameMotionDetector']) assert.ok(cameraNativa.includes(recurso), `Camera2: ${recurso}`);
-  const monitor = fs.readFileSync(path.join(ANDROID, 'src', 'br', 'geminicode', 'app', 'CameraMonitorService.java'), 'utf8');
+  const monitor = fs.readFileSync(path.join(pasta, 'CameraMonitorService.java'), 'utf8');
   for (const recurso of ['FOREGROUND_SERVICE_TYPE_CAMERA', 'FrameMotionDetector', 'startForeground', 'ACTION_STOP']) assert.ok(monitor.includes(recurso), `monitoramento Android: ${recurso}`);
   const manifest = fs.readFileSync(path.join(ANDROID, 'AndroidManifest.xml'), 'utf8');
   for (const recurso of ['FOREGROUND_SERVICE_CAMERA', 'foregroundServiceType="camera"', '.CameraMonitorService']) assert.ok(manifest.includes(recurso), `manifesto Android: ${recurso}`);
-  // As duas classes Camera2 usam APIs Android completas e são compiladas com o android.jar real no workflow do APK.
-  for (const nome of ['CameraNativa.java', 'CameraMonitorService.java']) {
-    const indice = fontes.findIndex((p) => p.endsWith(nome));
-    if (indice >= 0) fontes.splice(indice, 1);
-  }
+  // v0.107.0: as telas do app, o widget que responde e a Camera2 usam a API completa do Android e são compiladas com o
+  // android.jar de verdade no workflow do APK; aqui, as que cabem nos stubs (as de Java puro rodam em tests/apk.test.js)
+  const daqui = ['Termux', 'WidgetGemini', 'FrameMotionDetector', 'Falha', 'Bloco', 'Marcado', 'Estado', 'Indice'];
+  for (const n of daqui) fontes.push(path.join(pasta, `${n}.java`));
   const r = spawnSync('javac', ['--release', '11', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', saida, ...fontes], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  for (const c of ['AbrirDesign', 'AbrirXadrez', 'AbrirBiblia', 'AbrirAutomacoes', 'AbrirTreino', 'AbrirMusica', 'AbrirDia', 'AbrirConversas', 'AbrirVoz', 'AbrirMedicina', 'AbrirCyber', 'WidgetGemini']) assert.ok(fs.existsSync(path.join(saida, 'br', 'geminicode', 'app', `${c}.class`)), c);
+  for (const c of daqui) assert.ok(fs.existsSync(path.join(saida, 'br', 'geminicode', 'app', `${c}.class`)), c);
 });

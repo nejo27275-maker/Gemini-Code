@@ -1,0 +1,81 @@
+/* quem-responde.css (v0.107.0) — a janela "Quem responde" (quem-responde.js). As cores são as da página (chat.css, dia.css). */
+.qr {
+  border: 1px solid var(--borda); border-radius: 16px; padding: 0; background: var(--superficie); color: var(--texto);
+  width: min(560px, calc(100vw - 24px)); height: min(720px, calc(100dvh - 24px)); max-height: none; overflow: hidden; font-size: 15px; line-height: 1.45;
+}
+.qr[open] { display: flex; flex-direction: column; }
+.qr::backdrop { background: rgba(0, 0, 0, 0.45); }
+.qr [hidden] { display: none !important; }
+.qr button, .qr input { font: inherit; color: inherit; }
+.qr button { cursor: pointer; }
+.qr :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.qr-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
+.qr-titulo { margin: 0; font-size: 17px; }
+.qr-fechar { width: 36px; height: 36px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--texto-2); }
+.qr-fechar:hover { background: var(--superficie-2); }
+
+.qr-abas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 16px; padding: 4px; border-radius: 12px; background: var(--superficie-2); }
+.qr-aba { display: grid; gap: 1px; min-width: 0; padding: 7px 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; text-align: left; }
+.qr-aba[aria-selected="true"] { background: var(--superficie); border-color: var(--borda); box-shadow: var(--sombra); }
+.qr-aba-modo { font-weight: 600; }
+.qr-aba-quem { font-size: 12.5px; color: var(--texto-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.45em; }
+
+.qr-painel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 0; }
+.qr-explica { margin: 0; font-size: 13.5px; color: var(--texto-2); }
+.qr-ligar { align-self: flex-start; min-height: 34px; padding: 5px 12px; border: 1px solid var(--borda); border-radius: 999px; background: var(--superficie); font-weight: 600; font-size: 13.5px; }
+.qr-ligar[aria-pressed="true"] { border-color: var(--acento); color: var(--acento); }
+.qr-campo { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie-2); }
+.qr-campo::placeholder { color: var(--texto-2); opacity: 1; }
+.qr-conta, .qr-msg { margin: 0; font-size: 13px; color: var(--texto-2); }
+.qr-conta:empty, .qr-msg:empty { display: none; }
+.qr-msg { color: var(--texto); font-weight: 600; }
+.qr-msg.qr-erro, .qr-nota.qr-erro { color: var(--perigo, var(--erro-texto)); }
+.qr-rolo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px max(12px, env(safe-area-inset-bottom)); scroll-padding: 36px 0 12px; }
+
+.qr-secao { margin-top: 14px; }
+.qr-ia { position: sticky; top: -2px; z-index: 1; margin: 0; padding: 6px 0; background: var(--superficie); font-size: 14px; }
+.qr-quantos { font-weight: 400; font-size: 12.5px; color: var(--texto-2); }
+.qr-itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+/* uma chave pode ter centenas de modelos: o que está fora da tela só é desenhado quando chega nela */
+.qr-li { content-visibility: auto; contain-intrinsic-size: auto 54px; border-radius: 10px; }
+.qr-item {
+  position: relative; display: grid; gap: 1px; width: 100%; min-height: 48px; align-content: center; padding: 7px 36px 7px 12px;
+  border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie); text-align: left;
+}
+.qr .qr-item:focus-visible { outline-offset: -3px; }
+.qr-item:hover { background: var(--superficie-2); }
+.qr-item[aria-pressed="true"] { border-color: var(--acento); background: var(--superficie-2); }
+.qr-item[aria-pressed="true"]::after { content: "✓"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--acento); font-weight: 700; }
+.qr[aria-busy="true"] .qr-item { cursor: progress; }
+.qr-nome { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; }
+.qr-marca { display: inline-block; padding: 0 7px; border: 1px solid var(--borda); border-radius: 999px; font-weight: 400; font-size: 11.5px; line-height: 1.6; color: var(--texto-2); white-space: nowrap; }
+.qr-detalhe { font-size: 12.5px; color: var(--texto-2); overflow-wrap: anywhere; }
+.qr-nota { margin: 6px 0; font-size: 13.5px; color: var(--texto-2); }
+.qr-acao { min-height: 28px; padding: 3px 10px; border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie); font-size: 13px; }
+.qr-acao:hover { background: var(--superficie-2); }
+.qr-acao:disabled { opacity: 0.6; cursor: default; }
+.qr-ver { margin-top: 6px; width: 100%; min-height: 38px; }
+
+/* v0.109.0: as IAs sem chave: dá para ver tudo; o que falta aparece embaixo do modelo tocado */
+.qr-atalhos { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; flex: none; }
+.qr-atalhos::-webkit-scrollbar { display: none; }
+.qr-atalho { flex: none; min-height: 32px; padding: 4px 12px; border: 1px solid var(--borda); border-radius: 999px; background: var(--superficie); font-size: 13px; }
+.qr-atalho:hover { background: var(--superficie-2); }
+.qr-sem-chave { padding-right: 12px; border-style: dashed; }
+.qr-sem-chave .qr-nome { font-weight: 500; }
+.qr-marca-chave { border-color: var(--acento); color: var(--acento); }
+.qr-li-aberta { content-visibility: visible; }
+.qr-falta { margin: 4px 0 6px; padding: 10px 12px; border-radius: 10px; background: var(--superficie-2); font-size: 13.5px; }
+.qr-falta p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.qr-falta-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.qr-forte { min-height: 40px; border-color: var(--acento); color: var(--acento); font-weight: 600; }
+
+.qr-pe { display: grid; justify-items: start; gap: 10px; margin-top: 18px; padding: 12px 0 4px; border-top: 1px solid var(--borda); font-size: 13px; }
+.qr-mais { margin: 0; color: var(--texto-2); }
+.qr-mais .qr-acao { display: block; margin-top: 8px; }
+
+/* no celular a janela sobe do pé da tela e usa a largura toda */
+@media (max-width: 560px) {
+  .qr { width: 100vw; max-width: none; height: min(92dvh, 780px); margin: auto 0 0; border-radius: 18px 18px 0 0; border-width: 1px 0 0; }
+}
+@media (max-height: 520px) { .qr-explica { display: none; } .qr-topo { padding: 8px 16px 6px; } }

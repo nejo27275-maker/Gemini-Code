@@ -1,3 +1,27 @@
+## 0.109.0 — o design do app 0.107.0 no site, com as funções dele e as que já estavam no ar
+
+- **O topo do chat é o do app:** o modo (Normal, Medicina, Cyber), quem responde e o tamanho da resposta numa linha só. No
+  celular sai o quadradinho do logo, para o nome caber inteiro.
+- **"Quem responde" é a janela do app:** os modelos de verdade das suas chaves, uma escolha para o Normal e outra para o
+  Ultra. Ela entra no lugar da lista de IAs que ficava no menu ☰.
+- **Ela mostra os modelos de todas as IAs, com chave ou sem:** Claude, GPT, Grok, DeepSeek, Mistral, Meta, Qwen e as
+  outras, no Normal e no Ultra. No app 0.107.0 só apareciam as IAs com chave guardada.
+  - Cada empresa aparece com todos os modelos dela, e a conta soma todas ("85 modelos: 2 prontos, 83 pedem a chave").
+  - Um modelo sem chave vem marcado com "precisa da chave". Um toque diz de quem é a chave e onde pegar, e leva para a
+    página Chaves já naquela IA; com a chave guardada, o modelo tocado passa a responder sozinho, no modo em que você tocou.
+  - Com a chave do OpenRouter, os modelos das outras empresas já respondem por ela.
+  - Uma fila com o nome de cada IA leva direto aos modelos dela, e a busca procura em todas.
+  - Os nomes são lidos na hora do catálogo público do OpenRouter (ou do da Vercel, se ele falhar), sem chave e sem nada da
+    pessoa no pedido. Com a chave, a lista é a da própria empresa.
+- **O tamanho da resposta** (Curta, Na medida, Completa) fica guardado neste aparelho, e não só até fechar a aba.
+- **As funções do app 0.107.0 passam a valer no site** (a lista completa está logo abaixo, em "0.107.0 do app").
+- **Continua tudo o que entrou da 0.107.0 à 0.108.1 do site:** o pedido mais leve, a pesquisa recusada que não se repete, a
+  voz da IA em WAV, o modelo 3D baixado só quando precisa, o Ultra que o modo não desliga e o aviso "Espere a resposta
+  terminar", que não some na hora.
+- **O menu "Funções" no celular:** o título fica em cima e os itens em duas colunas. No app 0.107.0 o título ocupava a
+  primeira coluna e espremia a lista.
+- Só com a chave de outra IA, sem a do Gemini, a ferramenta de voz não é oferecida, porque a voz é do Gemini.
+
 ## 0.108.1 — o visual de antes no chat, com tudo o que entrou depois
 
 - **O topo do chat voltou a ser o da 0.106.0:** o logo aparece de novo no celular, e a segunda linha tem só o modo (Normal, Medicina, Cyber). A caixa da IA aparece ali só quando há mais de uma para escolher, como antes.
@@ -64,6 +88,110 @@
 ## 0.107.0 — seletor de tamanho da resposta no chat
 
 - **Resumida / Na medida / Completa:** o seletor voltou à linha de opções do chat, funciona no celular e na web, e lembra a escolha nesta aba. A opção é enviada junto de cada mensagem e o servidor aplica uma instrução de extensão ao prompt; não é apenas um controle visual. Clientes antigos e valores desconhecidos usam **Na medida**. O modo não remove avisos importantes nem etapas necessárias.
+## 0.107.0 do app (no site desde a 0.109.0) — o app com o widget que responde, a escrita, a resposta mais rápida e todos os modelos para escolher
+
+Junta o que ficou pronto na v0.105.0 (publicada em 22/12) com o que estava sendo feito em paralelo. Do que existia nos
+dois lados ficou uma versão só, a melhor das duas, e nada do que já estava no ar saiu.
+
+**O app do Android (APK) e o widget que pergunta e responde** (`app/android`, guia no `LEIA-ME.md` de lá)
+
+- **O chat, as conversas e os modos dentro do app.** As conversas guardadas (procurar, fixar, renomear, apagar), os modos
+  Normal, Medicina e Cyber, o Ultra, o conselho, o estudo, a voz, a voz ao vivo, o xadrez, a música, o treino, a Bíblia, o
+  editor de vídeo e as outras páginas funcionam com a sua chave, sem o Termux. Antes o app só abria o site do Termux.
+- **O widget "Gemini Code" na tela inicial:** escreva ou fale, e a resposta aparece ali mesmo; a próxima pergunta continua a
+  conversa, o **+** começa outra e a **seta** abre a mesma conversa no app.
+  - Sem chave, ele mostra "Colar a chave", e a pergunta que ficou esperando é respondida sozinha quando você volta.
+  - Sem internet, com a chave recusada ou com a senha do app ligada, ele diz o que houve e o que fazer.
+  - Uma chave ou senha escrita na pergunta não vai para a IA nem fica na tela.
+- **O gemini-code do Termux continua valendo,** como opção (*Funções › App e widget*): aí o app mostra o site do Termux e o
+  widget responde com as ferramentas do aparelho.
+- Os ícones, os atalhos de segurar o ícone, o widget de botões e a Gemini Câmera continuam os mesmos.
+- **Testado num Android 13 emulado,** com um Gemini de mentira; num celular de verdade, ainda não. O login do Google (Meu
+  dia) não funciona por dentro do app, porque o Google bloqueia: a página explica onde funciona.
+
+**Todos os modelos de resposta, para o Normal e para o Ultra** (guia: `docs/IAS.md`)
+
+- **O botão no topo do chat diz quem responde e abre a janela "Quem responde",** no celular, no computador, na versão web e no
+  app. São duas escolhas separadas, a do Normal e a do Ultra, entre todos os modelos que as suas chaves enxergam: os do
+  Gemini (também o Gemma e o LearnLM) e os das outras IAs. No site do aparelho entram os que rodam nele (Ollama, llama.cpp e
+  code-ia). A busca acha pelo nome, pela empresa ou por "rápido", "mais forte" e "grátis".
+- **47 IAs com a sua chave, onde eram 7:** entraram a Perplexity (que pesquisa na web e mostra as fontes), Kimi, GLM, Qwen,
+  MiniMax, Meta, Cohere, a brasileira Maritaca, Amazon Nova, ERNIE, Hunyuan e outras, mais os serviços que dão os modelos de
+  várias empresas com uma chave só (Hugging Face, NVIDIA, GitHub Models, Together, Cerebras, Poe...). Cada uma só no endereço
+  oficial dela.
+- **No terminal:** `gemini-code modelos` mostra a lista com números, procura (`modelos flash`) e troca (`modelos normal` e
+  `modelos ultra`). No chat do terminal, `/modelos`.
+- **Qualquer modelo da lista serve.** Se ele não aceita a instrução do sistema, as ferramentas, uma foto ou um nível de
+  raciocínio, o gemini-code tira só aquilo, manda de novo e avisa quando isso muda a resposta. O rascunho do pensamento
+  nunca aparece no meio da resposta.
+- **Na versão web, as outras IAs recebem as fotos e usam as ferramentas do site;** antes era só texto. Só com a chave de
+  outra IA, sem a do Gemini, o chat também funciona.
+- **O GPT usa o formato novo da OpenAI** (Responses), que os modelos mais novos pedem para usar ferramentas.
+- **Nenhuma das 47 foi testada com uma chave de verdade:** os endereços foram conferidos na documentação de cada empresa, e
+  os testes usam servidores falsos. `gemini-code ia testar` confere a sua chave sem gastar crédito.
+
+**Os comandos com "/" no chat do site**
+
+- **Agora eles funcionam na página:** `/modelos`, `/ultra`, `/nova`, `/estudo`, `/conselho`, `/melhorar`, `/ate-terminar`,
+  `/aliado`, `/session`, `/imagem` e outros. Antes o texto ia para a IA como se fosse uma pergunta.
+- **O que só existe no terminal** aparece marcado na lista, e um comando escrito errado sugere o mais parecido. Nos dois
+  casos o texto continua na caixa e nada vai para a IA.
+
+**A escrita**
+
+- **O que a IA escreve aparece certo na tela.** Um núcleo só (`markdown-nucleo.js`, `formula-nucleo.js`) lê a resposta no
+  site do celular, na versão web e no terminal:
+  - as contas viram contas de verdade (frações, raízes, potências, sistemas, matrizes), sem baixar nada; antes apareciam
+    em texto corrido;
+  - lista dentro de lista, código e tabela dentro de um item, avisos, tarefas marcadas e texto riscado ou destacado;
+  - enquanto a resposta chega, os sinais (`**`, `|---|`) não piscam mais na tela;
+  - "Copiar resposta" leva o texto limpo para o WhatsApp e, para um documento ou e-mail, com títulos, listas e tabelas.
+- **No terminal** (`gemini-code`, `run` e `ciencia`), a resposta sai desenhada enquanto chega: negrito, listas, tabelas e
+  contas em texto corrido (x², √2), com a linha quebrada entre as palavras. Num arquivo ou num pipe, sai o Markdown.
+- **"Corrigir a escrita"** mostra o que mudou, com "Desfazer". A correção não entra se mudar um número, um link, um código ou
+  o sentido, e um texto com uma chave dentro nem sai do aparelho.
+- **O fim da resposta fica sempre à vista:** com o teclado do celular aberto, os botões, o tempo e o fim de uma resposta
+  comprida ficavam escondidos embaixo. Quem sobe para ler algo de antes continua não sendo puxado.
+- **A caixa do chat:** cada conversa guarda o que você estava escrevendo (na versão web, cifrado), o que você escreve
+  enquanto a IA responde vai em seguida, na ordem (até 5 mensagens), e uma mensagem que não chegou ao servidor volta para
+  a caixa, em todas as páginas com chat.
+- **Os textos do site** (78 mil palavras) passaram por uma revisão de ortografia.
+- **O que você começa enquanto a página ainda carrega não some mais:** o modelo escolhido nas Automações, o desenho no
+  criador de design e o capítulo pedido por último na Bíblia.
+
+**Mais rápida**
+
+- **A pergunta vai direto:** só um pedido de **criar** algo passa antes pelo "Melhorar o pedido" (eram dois pedidos à IA em
+  cada pergunta comprida).
+- **A conexão com a IA abre quando você começa a escrever.** Vai só a conexão: nem a chave, nem uma letra do texto. No celular
+  e no terminal ela fica aberta entre uma mensagem e outra (antes fechava depois de 4 s).
+- **A versão web fazia o navegador pedir a permissão do Google de novo a cada mensagem,** uma ida e volta a mais.
+- **A voz começa na primeira frase pronta,** sem esperar a resposta inteira (modo voz, chat ditado, bichinho e xadrez).
+- **O site da Vercel abre pela cópia do aparelho,** sem esperar a rede. Quando sai uma versão nova, a página mostra **"Uma
+  versão nova do site está pronta. Atualizar"**.
+- **Respostas longas não engasgam mais a tela:** só o fim é desenhado de novo a cada pedaço.
+- **Medido na versão web contra a v0.106.0 publicada,** com um Gemini de mentira que responde sempre em 300 ms e uma rede
+  simulada (150 ms de ida e volta, 500 KB/s). A demora do Google de verdade não foi medida.
+
+  | | v0.106.0 | v0.107.0 |
+  |---|---|---|
+  | Do toque em Enviar à primeira palavra, na 1ª mensagem | 1,0 s | 0,55 s |
+  | Nas mensagens seguintes | 0,7 s | 0,53 s |
+  | O chat pronto para usar, na 1ª visita | 5,2 s | 1,4 s |
+  | O chat pronto para usar, nas outras | 4,3 s | 0,05 s |
+  | Pedidos à IA numa pergunta comum | 2 | 1 |
+
+**Com mais informação**
+
+- **Você escolhe o tamanho** da resposta no topo do chat: curta, na medida ou completa (`gemini-code config set-resposta`).
+- **Embaixo da última resposta:** "Mais detalhes", "Dê um exemplo", "Mais simples" ou "Resuma", com um toque.
+- **O tempo da resposta** abre com um toque e mostra quem respondeu e os tokens.
+
+**Consertado na versão publicada**
+
+- Com outra IA escolhida na versão web, uma conversa com foto ia para ela **sem a foto**, e ela respondia como se não
+  houvesse nenhuma.
+- A lista que abre com "/" mostrava "/conselhoIDEIA" e "/custo[zerar]", sem o espaço.
 
 ## 0.106.0 — compras, desafios, saúde, lista de tarefas, subagente, skills, modelo 3D, engenharia reversa e segredos direto no site, sem o aparelho
 

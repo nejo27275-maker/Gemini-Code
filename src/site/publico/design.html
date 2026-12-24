@@ -11,6 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/design.css">
 </head>
 <body>
@@ -85,7 +86,7 @@
       <g id="vista"><g id="mundo"></g></g>
       <g id="sobre"></g>
     </svg>
-    <textarea id="editor-texto" class="editor-texto" hidden spellcheck="true" aria-label="Editar o texto"></textarea>
+    <textarea id="editor-texto" class="editor-texto" hidden aria-label="Editar o texto" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
     <p id="dica" class="dica" role="status" aria-live="polite"></p>
     <div id="faixa-ia" class="faixa-ia" hidden>A IA está trabalhando no quadro… <button id="btn-parar-faixa" class="botao" type="button">Parar</button></div>
   </main>
@@ -119,7 +120,7 @@
       <button class="chip" type="button" data-pedido="Transforme este quadro num site e salve no projeto.">Criar um site</button>
     </div>
     <form id="ia-form" class="ia-form" autocomplete="off">
-      <textarea id="ia-texto" rows="2" maxlength="8000" placeholder="Peça algo sobre o desenho… (a IA vê o quadro)" aria-label="Pedido para a IA"></textarea>
+      <textarea id="ia-texto" rows="2" placeholder="Peça algo sobre o desenho… (a IA vê o quadro)" aria-label="Pedido para a IA" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
     </form>
     <p id="ia-chave" class="ia-chave" hidden>
@@ -171,6 +172,8 @@
   <input id="arq-design" type="file" accept=".json,application/json" hidden>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
 <script src="/design-nucleo.js"></script>
 <script src="/design.js"></script>
 </body>

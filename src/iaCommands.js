@@ -23,9 +23,26 @@ const sim = (r) => ['s', 'sim', 'y', 'yes'].includes(comoTexto(r).trim().toLower
 const limpo = (t, max = 128) => paraTerminal(comoTexto(t)).replace(/\s+/g, ' ').trim().slice(0, max);
 const ehChaveDeVerdade = (t) => ias.CHAVE_OK.test(comoTexto(t).trim()) && comoTexto(t).trim().length >= 20;
 
+/** Os ids numa lista que cabe na tela: [recuo + "claude (Claude), gpt (GPT)...", ...]. */
+function linhasDeIds(ids, recuo = '  ', largura = 96) {
+  const linhas = [];
+  let atual = '';
+  for (const id of ids) {
+    const ia = ias.info(id);
+    const pedaco = ia.nome.toLowerCase() === id ? id : `${id} (${ia.nome})`;
+    if (atual && atual.length + pedaco.length + 2 > largura) { linhas.push(`${recuo}${atual},`); atual = ''; }
+    atual += `${atual ? ', ' : ''}${pedaco}`;
+  }
+  return atual ? [...linhas, `${recuo}${atual}`] : linhas;
+}
+const DE_UMA = Object.freeze(ias.IDS.filter((id) => !ias.IAS[id].varias));
+const DE_VARIAS = Object.freeze(ias.IDS.filter((id) => ias.IAS[id].varias));
+
 const AJUDA = [
   'As outras IAs — cada uma com a SUA chave, só no endereço oficial da empresa:',
-  `  ${ias.IDS.map((id) => `${id} (${ias.IAS[id].nome})`).join(', ')}`,
+  ...linhasDeIds(DE_UMA),
+  'Uma chave só para os modelos de várias empresas (Llama, Qwen, DeepSeek, GLM, Kimi, GPT-OSS...):',
+  ...linhasDeIds(DE_VARIAS),
   '  gemini-code ia                       a lista: quem tem chave, o modelo de cada uma e quem responde agora',
   '  gemini-code ia chave claude          guarda a chave (pedida sem aparecer na tela; conferida antes, sem gastar)',
   '        [--sem-conferir] guarda sem perguntar à empresa (sem internet, por exemplo)',
@@ -106,27 +123,6 @@ function provedorDeAntes(cfg = {}) {
 }
 
 /**
- * Quem responde agora, em poucas palavras (a escolha da IA no chat do site). No automático, o site manda o pedido para
- * a nuvem quando ela tem chave (modeloDoSite, em src/site/servidor.js), então é ela que aparece.
- */
-function rotuloCurto(cfg = {}) {
-  let solo = false;
-  try { solo = require('./solo').ativo(cfg); } catch { /* sem o modo solo */ }
-  if (solo) return 'code-ia (modo solo)';
-  const p = typeof cfg.provider === 'string' && cfg.provider ? cfg.provider : 'hybrid';
-  if (ias.existe(p)) return rotulo(ias.info(p));
-  if (p === 'gemini') return 'Gemini';
-  if (p === 'openai') return 'API compatível com a OpenAI';
-  if (p === 'ollama') return 'Ollama (local)';
-  if (p === 'llamacpp') return 'modelo local (llama.cpp)';
-  if (p === 'code-ia') return 'code-ia (local)';
-  const n = ias.nuvem(cfg);
-  const temNuvem = n.temChave || (n.provider === 'gemini' && Boolean(cfg.apiKeyLocked));
-  if (!temNuvem) return 'Automático (modelo local)';
-  return `Automático (${ias.existe(n.provider) ? ias.info(n.provider).nome : n.provider === 'openai' ? 'API OpenAI' : 'Gemini'})`;
-}
-
-/**
  * O modelo próprio de um aliado (gemini-code aliados editar NOME --modelo ...), como o chat do site mostra: "o Gemini
  * (gemini-3.6-pro)", "o Claude (Anthropic), modelo claude-haiku-5-5". Uma chave colada no lugar do modelo nunca aparece.
  */
@@ -137,28 +133,6 @@ function modeloDoAliadoParaMostrar(modelo, cfg = {}) {
   const pedacos = [m, m.replace(/^@/, ''), i > 0 ? m.slice(i + 1).trim() : ''];
   if (pedacos.some((p) => p && ias.pareceChave(p, cfg))) return 'o modelo próprio dele';
   return descreverModeloDaConversa(m, cfg);
-}
-
-/**
- * A escolha da IA no chat do site: quem responde agora primeiro (`atual`), depois as outras IAs com chave (guardada ou
- * da variável do ambiente) e, com uma delas respondendo, "Voltar ao de antes". O `valor` de cada uma é o que a rota
- * /api/chaves/ias/usar aceita (o id, ou "voltar"); o de quem já responde fora da tabela é '' (nada a trocar). Sem outra
- * IA com chave, a lista tem uma só e a página esconde a caixa; no modo solo, nenhuma. Com um aliado de modelo próprio
- * aberto (`modeloDoAliado`), a escolha não vale para ele: a lista é só o modelo dele, marcada `fixa` (a página trava).
- */
-function escolhasDoChat(cfg = {}, { modeloDoAliado = '' } = {}) {
-  let solo = false;
-  try { solo = require('./solo').ativo(cfg); } catch { /* sem o modo solo */ }
-  if (solo) return [];
-  const emUso = ias.iaEmUso(cfg);
-  const lista = [{ valor: emUso || '', rotulo: rotuloCurto(cfg), atual: true }];
-  for (const id of ias.IDS) {
-    if (id !== emUso && ias.chaveDe(id, cfg)) lista.push({ valor: id, rotulo: rotulo(ias.info(id)), atual: false });
-  }
-  if (emUso) lista.push({ valor: 'voltar', rotulo: `Voltar ao de antes: ${rotuloCurto({ ...cfg, provider: provedorDeAntes(cfg) })}`, atual: false });
-  const doAliado = modeloDoAliadoParaMostrar(modeloDoAliado, cfg);
-  if (lista.length > 1 && doAliado) return [{ valor: '', rotulo: `Modelo do aliado: ${doAliado}`, atual: true, fixa: true }];
-  return lista;
 }
 
 // os nomes de modelo que são, sem dúvida, de outra IA (para o "/model claude-opus-5-5" do chat apontar o /ia)
@@ -203,12 +177,19 @@ function descreverModeloDaConversa(modelo, cfg = {}) {
 /** As linhas da lista (gemini-code ia, e o /ia do chat). */
 function linhasDaLista(cfg, { noChat = false } = {}) {
   const linhas = [L('texto', 'As outras IAs (cada uma com a SUA chave, só no endereço oficial da empresa):')];
-  const largura = Math.max(...ias.IDS.map((id) => id.length));
-  for (const r of ias.resumo(cfg)) {
+  const resumo = ias.resumo(cfg);
+  // v0.107.0: são dezenas: as com chave (e a que responde) com os detalhes, as outras só pelo nome
+  const comDetalhe = resumo.filter((r) => r.temChave || r.emUso);
+  const largura = Math.max(0, ...comDetalhe.map((r) => r.id.length));
+  for (const r of comDetalhe) {
     const cabeca = `  ${r.id.padEnd(largura)}  ${rotulo(ias.info(r.id))}`;
-    if (!r.temChave) { linhas.push(L('dim', `${cabeca}: sem chave. Pegue em ${r.ondePegar}`)); continue; }
-    linhas.push(L(r.emUso ? 'ok' : 'texto', `${cabeca}: chave ${r.chave}; modelo ${r.modelo}${r.emUso ? '  ← responde agora' : ''}`));
+    linhas.push(L(r.emUso ? 'ok' : 'texto', `${cabeca}: ${r.temChave ? `chave ${r.chave}` : `sem chave. Pegue em ${r.ondePegar}`}; modelo ${r.modelo}${r.emUso ? '  ← responde agora' : ''}`));
   }
+  const faltam = new Set(resumo.filter((r) => !comDetalhe.includes(r)).map((r) => r.id));
+  const grupo = (titulo, ids) => { const l = linhasDeIds(ids.filter((id) => faltam.has(id)), '    '); if (l.length) linhas.push(L('texto', `  ${titulo}`), ...l.map((t) => L('dim', t))); };
+  grupo('Sem chave ainda:', DE_UMA);
+  grupo('Sem chave ainda, uma chave só para os modelos de várias empresas:', DE_VARIAS);
+  if (faltam.size) linhas.push(L('dim', '  Onde pegar a chave de cada uma: gemini-code ia chave ID'));
   linhas.push(L('texto', `Agora responde: ${quemResponde(cfg)}.`));
   const emUso = ias.iaEmUso(cfg);
   if (emUso && !ias.chaveDe(emUso, cfg)) linhas.push(L('aviso', `O ${ias.info(emUso).nome} está escolhido, mas sem chave: gemini-code ia chave ${emUso}`));
@@ -276,7 +257,7 @@ async function executar(args, deps = {}) {
   const ask = async (q) => { mostrarJa(); return perguntar(q); };
   const perguntarEscondido = async (ps) => { mostrarJa(); return perguntarSegredos(ps); };
   const soloLigado = (cfg) => { try { return require('./solo').ativo(cfg); } catch { return false; } };
-  const usoDeId = (oQue) => `Qual IA? gemini-code ia ${oQue} ${ias.IDS.join('|')}`;
+  const usoDeId = (oQue) => `Qual IA? gemini-code ia ${oQue} ${ias.USO_DOS_IDS}`;
 
   // a ajuda também depois do subcomando ("ia chave --help"): nada roda
   if (['ajuda', 'help', '--help', '-h'].includes(sub) || resto.some((r) => r === '--help' || r === '-h')) {
@@ -329,7 +310,7 @@ async function executar(args, deps = {}) {
 
   if (sub === 'usar' || sub === 'use') {
     const alvo = comoTexto(flags._[0]).trim().toLowerCase();
-    const uso = `Uso: gemini-code ia usar ${ias.IDS.join('|')}|gemini|hibrido|voltar`;
+    const uso = `Uso: gemini-code ia usar gemini|hibrido|voltar|${ias.USO_DOS_IDS}`;
     if (!alvo) { linhas.push(L('erro', uso)); return fim(1); }
     const plano = planoDeUso(alvo, load());
     if (plano.erro === 'solo') { linhas.push(L('erro', 'Modo solo ligado: só o code-ia responde. Para usar outra IA, rode antes: gemini-code solo off')); return fim(1); }
@@ -358,7 +339,7 @@ async function executar(args, deps = {}) {
     const cfg = load();
     if (!alvo) {
       linhas.push(L('texto', `No modo automático, os pedidos pesados vão para ${nomeDaNuvem(cfg)}.`));
-      linhas.push(L('dim', `Trocar: gemini-code ia nuvem ${ias.IDS.join('|')}|gemini`));
+      linhas.push(L('dim', `Trocar: gemini-code ia nuvem gemini|${ias.USO_DOS_IDS}`));
       return fim();
     }
     let lado;
@@ -366,7 +347,7 @@ async function executar(args, deps = {}) {
     else {
       const id = ias.idDe(alvo);
       if (!id) {
-        linhas.push(L('erro', ehChaveDeVerdade(flags._[0]) ? 'Isso parece uma chave: não escreva a chave no comando (o histórico do terminal guarda).' : `Uso: gemini-code ia nuvem ${ias.IDS.join('|')}|gemini`));
+        linhas.push(L('erro', ehChaveDeVerdade(flags._[0]) ? 'Isso parece uma chave: não escreva a chave no comando (o histórico do terminal guarda).' : `Uso: gemini-code ia nuvem gemini|${ias.USO_DOS_IDS}`));
         return fim(1);
       }
       if (!ias.chaveDe(id, cfg)) { linhas.push(L('erro', `Falta a chave do ${ias.info(id).nome}: gemini-code ia chave ${id}`)); return fim(1); }
@@ -462,7 +443,7 @@ async function executar(args, deps = {}) {
         falhas++;
         continue;
       }
-      linhas.push(L('ok', limpo(t.motivo, 300)));
+      linhas.push(L(t.publica ? 'aviso' : 'ok', limpo(t.motivo, 300)));
       const escolhido = ias.modeloConfigurado(id, cfg);
       if (t.nomes && escolhido && !t.nomes.includes(escolhido)) {
         linhas.push(L('aviso', `  O modelo ${limpo(escolhido)} não aparece na lista da chave: veja com gemini-code ia modelos ${id} (e troque com: gemini-code ia modelo ${id} NOME)`));
@@ -544,4 +525,4 @@ async function executar(args, deps = {}) {
   return fim(1);
 }
 
-module.exports = { executar, planoDeUso, quemResponde, rotuloCurto, escolhasDoChat, modeloDoAliadoParaMostrar, nomeDaNuvem, linhasDaLista, descreverModeloDaConversa, iaDoModelo, rotulo, AJUDA };
+module.exports = { executar, planoDeUso, quemResponde, modeloDoAliadoParaMostrar, nomeDaNuvem, linhasDaLista, descreverModeloDaConversa, iaDoModelo, rotulo, AJUDA };

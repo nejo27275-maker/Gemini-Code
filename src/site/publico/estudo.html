@@ -10,6 +10,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-estudo-192.png">
 <link rel="apple-touch-icon" href="/icone-estudo-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/estudo.css">
 </head>
 <body>
@@ -94,8 +95,8 @@
         </section>
         <form id="form-cartao" class="cartao">
           <h3 id="t-form-cartao" class="cartao-titulo">Novo cartão</h3>
-          <label class="campo">Frente (a pergunta)<textarea id="novo-frente" rows="2" maxlength="600"></textarea></label>
-          <label class="campo">Verso (a resposta)<textarea id="novo-verso" rows="2" maxlength="1200"></textarea></label>
+          <label class="campo">Frente (a pergunta)<textarea id="novo-frente" rows="2" maxlength="600" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea></label>
+          <label class="campo">Verso (a resposta)<textarea id="novo-verso" rows="2" maxlength="1200" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea></label>
           <div class="botoes">
             <button id="btn-salvar-cartao" class="botao primario" type="submit">Adicionar</button>
             <button id="btn-cancelar-edicao" class="botao" type="button" hidden>Cancelar</button>
@@ -103,14 +104,14 @@
           <details class="colar">
             <summary>Colar vários de uma vez</summary>
             <p class="explica pequeno">Um cartão por linha: pergunta ; resposta (também vale tab, | ou dois-pontos). As linhas que começam com # não contam.</p>
-            <label class="campo">Os cartões<textarea id="colar-texto" rows="5" maxlength="200000"></textarea></label>
+            <label class="campo">Os cartões<textarea id="colar-texto" rows="5" maxlength="200000" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea></label>
             <div class="botoes"><button id="btn-colar" class="botao" type="button">Adicionar estes</button></div>
           </details>
           <p id="cartao-erro" class="erro" role="alert" hidden></p>
         </form>
         <h3 class="lista-titulo">Os cartões</h3>
         <div id="busca-caixa" class="busca-cartoes" role="search" hidden>
-          <label class="campo">Procurar nos cartões<input id="busca-cartoes" type="search" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Uma palavra da pergunta ou da resposta"></label>
+          <label class="campo">Procurar nos cartões<input id="busca-cartoes" type="search" maxlength="100" placeholder="Uma palavra da pergunta ou da resposta" spellcheck="true" autocorrect="on"></label>
           <p id="busca-resultado" class="explica pequeno" aria-live="polite"></p>
         </div>
         <p id="cartoes-vazio" class="explica" hidden>Nenhum cartão ainda: escreva o primeiro acima.</p>
@@ -194,10 +195,10 @@
           <button id="btn-quiz-cartoes" class="botao primario" type="submit">Começar</button>
           <p id="quiz-erro" class="erro" role="alert" hidden></p>
         </form>
-        <form id="form-quiz-ia" class="cartao">
+        <form id="form-quiz-ia" class="cartao" autocomplete="off">
           <h2 class="cartao-titulo">Quiz do tutor</h2>
           <p class="explica">Sobre qualquer assunto, no seu nível: o tutor monta as perguntas com a explicação de cada uma, e o quiz aparece aqui.</p>
-          <label class="campo">Assunto<input id="quiz-assunto" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: frações, verbo to be, Revolução Francesa"></label>
+          <label class="campo">Assunto<input id="quiz-assunto" type="text" maxlength="120" placeholder="Ex.: frações, verbo to be, Revolução Francesa" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
           <div id="quiz-temas" class="temas" hidden>
             <label class="campo">Temas do seu ano<select id="quiz-temas-materia"></select></label>
             <div id="quiz-temas-lista" class="temas-lista" role="group" aria-label="Escolha um tema para o assunto"></div>
@@ -288,7 +289,7 @@
             <label class="campo">Data da prova<input id="plano-prova" type="date"></label>
             <label class="campo">Minutos por dia<input id="plano-minutos" type="number" min="10" max="240" step="5" value="40" inputmode="numeric"></label>
           </div>
-          <label class="campo">Os assuntos (um por linha)<textarea id="plano-assuntos" rows="4" maxlength="4000"></textarea></label>
+          <label class="campo">Os assuntos (um por linha)<textarea id="plano-assuntos" rows="4" maxlength="4000" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea></label>
           <div class="botoes"><button id="btn-plano" class="botao primario" type="submit">Montar o plano</button><button id="btn-plano-cancelar" class="botao" type="button" hidden>Cancelar</button></div>
           <p id="plano-erro" class="erro" role="alert" hidden></p>
         </form>
@@ -302,11 +303,11 @@
   </main>
 
   <dialog id="dlg-nivel" class="dialogo" aria-labelledby="t-dlg-nivel">
-    <form method="dialog">
+    <form method="dialog" autocomplete="off">
       <h2 id="t-dlg-nivel" class="cartao-titulo">O seu nível</h2>
       <p class="explica pequeno">O tutor explica do jeito de quem está estudando: palavras, exemplos e o tipo de exercício.</p>
       <label class="campo">Quem está estudando<select id="nivel"></select></label>
-      <label class="campo">Matéria ou assunto (opcional)<input id="materia" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: Matemática, Inglês, ENEM"></label>
+      <label class="campo">Matéria ou assunto (opcional)<input id="materia" type="text" maxlength="120" placeholder="Ex.: Matemática, Inglês, ENEM" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
       <div class="botoes">
         <button class="botao" value="" type="submit">Cancelar</button>
         <button class="botao primario" value="salvar" type="submit">Salvar</button>
@@ -315,10 +316,10 @@
   </dialog>
 
   <dialog id="dlg-baralho" class="dialogo" aria-labelledby="t-dlg-baralho">
-    <form method="dialog">
+    <form method="dialog" autocomplete="off">
       <h2 id="t-dlg-baralho" class="cartao-titulo">Novo baralho</h2>
-      <label class="campo">Nome (o assunto)<input id="baralho-nome" type="text" maxlength="80" autocomplete="off" placeholder="Ex.: Verbos irregulares"></label>
-      <label class="campo">Matéria (opcional)<input id="baralho-materia" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: Inglês"></label>
+      <label class="campo">Nome (o assunto)<input id="baralho-nome" type="text" maxlength="80" placeholder="Ex.: Verbos irregulares" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
+      <label class="campo">Matéria (opcional)<input id="baralho-materia" type="text" maxlength="120" placeholder="Ex.: Inglês" spellcheck="true" autocapitalize="sentences" autocorrect="on"></label>
       <p id="baralho-dica" class="explica pequeno" hidden>O nome de um baralho que já existe junta os cartões nele (sem repetir os que já estão lá).</p>
       <p id="baralho-erro" class="erro" role="alert" hidden></p>
       <div class="botoes">
@@ -371,12 +372,15 @@
       <button class="chip" type="button" data-pedido="Quero um plano de estudo até a minha prova. Pergunte a data e os assuntos que caem.">Plano até a prova</button>
     </div>
     <form id="ia-form" class="ia-form">
-      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Pergunte ao tutor…" aria-label="Pergunta para o tutor"></textarea>
+      <textarea id="ia-texto" rows="2" placeholder="Pergunte ao tutor…" aria-label="Pergunta para o tutor" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
     </form>
   </section>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
+<script src="/resposta-nucleo.js"></script>
 <script src="/estudo-nucleo.js"></script>
 <script src="/estudo.js"></script>
 </body>

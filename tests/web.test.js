@@ -135,7 +135,7 @@ test('as ferramentas do chat (v0.96.0): a chamada (com o id e a assinatura do pe
   assert.deepEqual(estranhos, [{ role: 'model', parts: [{ functionCall: { name: 'criar_imagem', args: { a: 1 } } }] }]);
   // o streaming: a chamada vem inteira num evento, junto do texto; o pensamento não é texto
   const ev = { candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Vou criar.' }, chamada, { functionCall: { name: 'x y' } }] }, finishReason: 'STOP' }] };
-  assert.deepEqual(W.partesDoEvento(ev), { texto: 'Vou criar.', chamadas: [{ functionCall: chamada.functionCall, thoughtSignature: chamada.thoughtSignature }], fim: 'STOP', bloqueio: '' });
+  assert.deepEqual(W.partesDoEvento(ev), { texto: 'Vou criar.', chamadas: [{ functionCall: chamada.functionCall, thoughtSignature: chamada.thoughtSignature }], fim: 'STOP', bloqueio: '', uso: null });
 });
 
 test('as fotos do chat (v0.101.0): o nome limpo, o formato pelos bytes, as mais novas no pedido (rótulo e imagem) e as outras só pelo nome', () => {
@@ -656,9 +656,11 @@ test('o streaming: \\r\\n partido entre pedaços, várias linhas de data, [DONE]
   assert.deepEqual([...bruto].flatMap((c) => l.empurrar(c)).concat(l.fim()), esperado, 'letra por letra');
   // as partes de um evento: o pensamento fica de fora
   // v0.96.0: e as chamadas de ferramenta do evento (nenhuma aqui)
-  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Olá' }, { inlineData: {} }, { text: '!' }] }, finishReason: 'STOP' }] }), { texto: 'Olá!', chamadas: [], fim: 'STOP', bloqueio: '' });
-  assert.deepEqual(W.partesDoEvento({ promptFeedback: { blockReason: 'SAFETY' } }), { texto: '', chamadas: [], fim: '', bloqueio: 'SAFETY' });
-  assert.deepEqual(W.partesDoEvento(null), { texto: '', chamadas: [], fim: '', bloqueio: '' });
+  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [{ text: 'pensando', thought: true }, { text: 'Olá' }, { inlineData: {} }, { text: '!' }] }, finishReason: 'STOP' }] }), { texto: 'Olá!', chamadas: [], fim: 'STOP', bloqueio: '', uso: null });
+  assert.deepEqual(W.partesDoEvento({ promptFeedback: { blockReason: 'SAFETY' } }), { texto: '', chamadas: [], fim: '', bloqueio: 'SAFETY', uso: null });
+  assert.deepEqual(W.partesDoEvento(null), { texto: '', chamadas: [], fim: '', bloqueio: '', uso: null });
+  // v0.107.0: os tokens do evento (o último traz o total)
+  assert.deepEqual(W.partesDoEvento({ candidates: [{ content: { parts: [] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 9 } }).uso, { promptTokenCount: 9 });
   assert.ok(W.FIM_BLOQUEADO.has('SAFETY') && !W.FIM_BLOQUEADO.has('STOP') && !W.FIM_BLOQUEADO.has('MAX_TOKENS'));
 });
 
@@ -1051,8 +1053,8 @@ test('o servidor deste aparelho: as páginas pelos endereços sem ".html" (o cha
   assert.equal(motor.cab['content-security-policy'], undefined, 'um script não leva a CSP de página');
   const sw = await pedir(porta, '/sw.js');
   assert.equal(sw.cab['content-type'], 'text/javascript; charset=utf-8');
-  assert.ok(sw.corpo.includes(`const VERSAO = ${JSON.stringify(require('../package.json').version)};`));
-  assert.match(sw.corpo, /const ARQUIVOS = \["\/","\/chat","\/estudo",/);
+  assert.ok(sw.corpo.includes(`const VERSAO = "${require('../package.json').version}-`));
+  assert.match(sw.corpo, /const ARQUIVOS = \{"\/":"[0-9a-f]{32}","\/chat":"[0-9a-f]{32}","\/estudo":/);
   assert.equal((await pedir(porta, '/icone-192.png')).cab['content-type'], 'image/png');
   assert.equal((await pedir(porta, '/manifest.webmanifest')).cab['content-type'], 'application/manifest+json');
   for (const ruim of ['/../../etc/passwd', '/%2e%2e/package.json', '/.env', '/src/webCommands.js', '/nada', '/servidor', '/api/historico', '/chat.css.html', '/chat/']) {
@@ -1095,10 +1097,10 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
   assert.match(leiaMe, /não baixa a Bíblia de outro site/);
   assert.match(leiaMe, /Bíblia Livre \(CC BY 4\.0, ebible\.org\)/);
   assert.ok(!/mandar fotos\)[^\n]*\n?[^\n]*Bíblia|a Bíblia, os aliados/.test(leiaMe), 'a Bíblia não está mais na lista do que é só do celular');
-  // v0.101.0: as fotos no chat (a IA vê; o EXIF fica para trás) e mudar a foto com IA; só vídeo e áudio ficam no celular
-  assert.ok(!/mandar fotos/.test(leiaMe), 'mandar fotos não é mais só do celular');
-  assert.match(leiaMe, /Os aliados e mandar vídeo e áudio ficam só no gemini-code do Termux/);
-  assert.match(leiaMe, /vê as fotos que você manda pelo clipe/);
+  // v0.101.0: as fotos no chat (a IA vê; o EXIF fica para trás) e mudar a foto com IA. v0.102.0: os áudios e os vídeos
+  assert.ok(!/mandar (fotos|vídeo|áudio)/.test(leiaMe), 'mandar fotos, áudios e vídeos não é mais só do celular');
+  assert.match(leiaMe, /vê as fotos, ouve os áudios e vê os vídeos que\s+você manda pelo clipe/);
+  assert.match(leiaMe, /do vídeo vão os quadros e o som, nunca o arquivo/);
   assert.match(leiaMe, /EXIF ficam para\s+trás/);
   assert.match(leiaMe, /também a partir da sua foto/);
   assert.match(leiaMe, /as fotos e as imagens do chat/);
@@ -1157,7 +1159,8 @@ test('exportar: a pasta pronta para publicar (só numa pasta nova ou vazia); o c
 // v0.88.0: as páginas do celular no modo web, o vercel.json, o treino no navegador e o service worker
 // ---------------------------------------------------------------------------
 const ARQUIVOS_WEB = wc.arquivosDaWeb();
-const scriptsDe = (html) => [...html.matchAll(/<script src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
+// v0.107.0: todo script da página vai com "defer" (pedidos todos de uma vez, rodam na mesma ordem)
+const scriptsDe = (html) => [...html.matchAll(/<script defer src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
   assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'aparelho.html', 'arquivos.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
@@ -1172,6 +1175,8 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     // v0.106.0: e as ferramentas que rodam no site (compras, desafios, a saúde no modo medicina, o modelo 3D com o pouco
     // do Node do node-web.js, logo depois do carregador); a página Arquivos com a reversa e os segredos
     'index.html': ias, 'chat.html': ias, 'voz.html': ias, 'arquivos.html': ['modulos-web.js', 'node-web.js', 'arquivos-web.js'],
+    // v0.107.0: o widget do app para Android responde com a IA escolhida no chat
+    'widget.html': ['modulos-web.js', 'ias-web.js'],
   });
   assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
@@ -1187,6 +1192,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.ok(!/frame-ancestors/.test(meta), 'a meta não aceita frame-ancestors (vai no cabeçalho)');
     assert.match(html, /<link rel="stylesheet" href="\/web-paginas\.css">\n<\/head>/, nome);
     const scripts = scriptsDe(html);
+    assert.equal(scripts.length, html.split('<script').length - 1, `${nome}: nenhum script segura a página`);
     const proprio = Object.prototype.hasOwnProperty.call(wc.DO_MOTOR_POR_PAGINA, nome) ? wc.DO_MOTOR_POR_PAGINA[nome] : [];
     const motor = [...wc.MOTOR, ...proprio];
     assert.deepEqual(scripts.slice(0, motor.length + 1), [...motor, 'comum.js'], `${nome}: o motor antes do comum.js`);
@@ -1446,37 +1452,6 @@ test('o ZIP da versão web: com senha, outro método, CRC errado, cortado, tetos
   assert.ok(Date.now() - inicio < 60000, 'sem travar');
 });
 
-/** O service worker publicado (sw.js) num vm, com o cache, a rede e o navegador de mentira. */
-function swDeTeste(rede) {
-  const vm = require('vm');
-  const ouvintes = {};
-  const caixas = new Map();
-  const caixa = (n) => { if (!caixas.has(n)) caixas.set(n, new Map()); return caixas.get(n); };
-  const caches = {
-    open: async (n) => { const c = caixa(n); return { put: async (k, r) => { c.set(String(k), r); } }; },
-    keys: async () => [...caixas.keys()],
-    delete: async (n) => caixas.delete(n),
-    // como o Cache do navegador: cada match é uma resposta nova (o corpo de uma não gasta o da outra)
-    match: async (k) => { for (const c of caixas.values()) if (c.has(String(k))) return c.get(String(k)).clone(); return undefined; },
-  };
-  const feitos = { pulou: 0, tomou: 0 };
-  const self = {
-    addEventListener: (tipo, f) => { ouvintes[tipo] = f; },
-    location: { origin: 'https://gemini.example' },
-    skipWaiting: async () => { feitos.pulou++; },
-    clients: { claim: async () => { feitos.tomou++; } },
-  };
-  vm.runInContext(ARQUIVOS_WEB['sw.js'], vm.createContext({ self, caches, fetch: rede, Response, URL, Promise, setTimeout, clearTimeout }), { filename: 'sw.js' });
-  const evento = async (tipo, extra = {}) => {
-    let espera = null;
-    let resposta = null;
-    ouvintes[tipo]({ ...extra, waitUntil: (p) => { espera = p; }, respondWith: (p) => { resposta = p; } });
-    if (espera) await espera;
-    return resposta;
-  };
-  const pedido = (caminho, metodo = 'GET') => evento('fetch', { request: { method: metodo, url: caminho.startsWith('http') ? caminho : `https://gemini.example${caminho}` } });
-  return { caixas, feitos, evento, pedido };
-}
 /** Uma resposta da rede como o navegador entrega (type "basic" para a mesma origem; redirected quando houve um; o
  * clone igual). */
 function comoDaRede(r, type, redirected) {
@@ -1485,104 +1460,252 @@ function comoDaRede(r, type, redirected) {
 }
 const respostaDaRede = (corpo, { status = 200, type = 'basic', redirected = false } = {}) => comoDaRede(new Response(corpo, { status, headers: { 'content-type': 'text/html' } }), type, redirected);
 
-test('o service worker da versão web: guarda as páginas e os arquivos do site (sem ".html"), nada de fora; sem rede, a cópia', async () => {
-  const sw = ARQUIVOS_WEB['sw.js'];
-  const enderecos = JSON.parse(/const ARQUIVOS = (\[.*\]);/.exec(sw)[1]);
-  const esperados = Object.keys(ARQUIVOS_WEB).filter((n) => n !== 'sw.js').map((n) => (n === 'index.html' ? '/' : `/${n.replace(/\.html$/, '')}`));
-  assert.deepEqual(enderecos, esperados, 'todo arquivo do site (o sw.js não se guarda)');
-  for (const e of ['/', '/chat', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/biblia', '/web', '/previa', '/web-api.js', '/treino-web.js', '/biblia-web.js', '/modulos-web.js', '/xadrez-motor.js', '/bichinho-nucleo.js', '/ate-terminar-nucleo.js', '/app.js']) assert.ok(enderecos.includes(e), e);
-  const CACHE = `gemini-code-web-${require('../package.json').version}`;
-  // instalar: um arquivo que falha não impede o resto; uma resposta redirecionada é refeita (o navegador recusa abrir a
-  // redirecionada como página); um 404 ou uma resposta de outra origem não ficam
-  const pedidos = [];
-  let online = true;
-  let motorFalha = true;
-  const rede = async (req, init) => {
-    const u = typeof req === 'string' ? req : req.url;
-    pedidos.push({ u, init });
-    if (!online) throw new TypeError('Failed to fetch');
-    const caminho = u.replace('https://gemini.example', '');
-    if (caminho === '/xadrez-motor.js' && motorFalha) throw new TypeError('Failed to fetch');
-    if (caminho === '/musica') return respostaDaRede('nada', { status: 404 });
-    if (caminho === '/design') return respostaDaRede('<p>outro</p>', { type: 'opaque' });
-    return respostaDaRede(`<p>${caminho}</p>`, { redirected: caminho === '/estudo' });
+/**
+ * Um navegador de mentira para os service workers da versão web: um armazenamento (os caches), as páginas abertas e a
+ * rede (`site`: os arquivos publicados agora; `demora`: ms de cada resposta; `falhas`: endereços que não chegam; `mexer`: um
+ * servidor que muda o corpo).
+ */
+function navegadorDeTeste() {
+  const vm = require('vm');
+  const caixas = new Map();
+  const abertas = new Set(); // os ids das páginas abertas
+  const nav = { caixas, abertas, site: ARQUIVOS_WEB, online: true, demora: 0, falhas: new Set(), mexer: null, pedidos: [] };
+  // como o Cache do navegador: a chave é o endereço, e cada match é uma resposta nova (o corpo de uma não gasta o da outra)
+  const cacheDe = (n) => {
+    const c = caixas.get(n) || caixas.set(n, new Map()).get(n);
+    const k = (x) => String(x && x.url ? new URL(x.url).pathname : x);
+    return { put: async (x, r) => { c.set(k(x), r.clone()); }, match: async (x) => (c.has(k(x)) ? c.get(k(x)).clone() : undefined), keys: async () => [...c.keys()].map((p) => ({ url: `https://gemini.example${p}` })), delete: async (x) => c.delete(k(x)) };
   };
-  const { caixas, feitos, evento, pedido } = swDeTeste(rede);
-  caixas.set('gemini-code-web-0.0.1', new Map([['/', respostaDaRede('velho')]]));
-  caixas.set('outro-site', new Map());
-  await evento('install');
-  assert.deepEqual(pedidos.map((p) => p.u).sort(), [...enderecos].sort());
-  assert.ok(pedidos.every((p) => p.init && p.init.cache === 'reload'), 'a instalação pede a versão nova, não a do cache HTTP');
-  const nova = caixas.get(CACHE);
-  assert.ok(nova.has('/') && nova.has('/chat') && nova.has('/web-api.js'));
-  assert.ok(!nova.has('/xadrez-motor.js') && !nova.has('/musica') && !nova.has('/design'));
-  assert.equal(nova.get('/estudo').redirected, false, 'a redirecionada foi refeita');
-  assert.equal(await nova.get('/estudo').clone().text(), '<p>/estudo</p>');
-  assert.equal(feitos.pulou, 1);
-  // ativar: só os caches antigos desta versão web saem
-  await evento('activate');
-  assert.deepEqual([...caixas.keys()].sort(), [CACHE, 'outro-site'].sort());
-  assert.equal(feitos.tomou, 1);
-  // o que o service worker não toca: outro método, outro endereço (o Gemini), o que não é do site, o próprio sw.js
-  for (const [caminho, metodo] of [['/', 'POST'], ['https://generativelanguage.googleapis.com/v1beta/models?key=x', 'GET'], ['https://evil.example/', 'GET'],
-    ['/api/conversa', 'GET'], ['/nada', 'GET'], ['/sw.js', 'GET'], ['/chat.css.html', 'GET']]) {
-    assert.equal(await pedido(caminho, metodo), null, `${metodo} ${caminho}`);
+  const caches = {
+    open: async (n) => cacheDe(n),
+    has: async (n) => caixas.has(n),
+    keys: async () => [...caixas.keys()],
+    delete: async (n) => caixas.delete(n),
+    match: async (x, { cacheName } = {}) => (caixas.has(cacheName) ? cacheDe(cacheName).match(x) : undefined),
+  };
+  const rede = async (req, init) => {
+    const u = (typeof req === 'string' ? req : req.url).replace('https://gemini.example', '');
+    nav.pedidos.push({ u, init });
+    if (nav.demora) await new Promise((ok) => { setTimeout(ok, nav.demora); });
+    if (!nav.online || nav.falhas.has(u)) throw new TypeError('Failed to fetch');
+    const nome = wc.arquivoDoEndereco(nav.site, u.replace(/\/$/, '') || '/') || u.slice(1);
+    if (!Object.prototype.hasOwnProperty.call(nav.site, nome)) return respostaDaRede('nada', { status: 404 });
+    const corpo = nav.mexer ? nav.mexer(u, nav.site[nome]) : nav.site[nome];
+    return respostaDaRede(corpo, { redirected: u.endsWith('.html') });
+  };
+  /** Um service worker (o sw.js de uma versão) neste navegador. */
+  nav.sw = (codigo) => {
+    const ouvintes = {};
+    const feitos = { pulou: 0, tomou: 0 };
+    const self = {
+      addEventListener: (tipo, f) => { ouvintes[tipo] = f; },
+      location: { origin: 'https://gemini.example' },
+      skipWaiting: async () => { feitos.pulou++; },
+      clients: { claim: async () => { feitos.tomou++; }, get: async (id) => (abertas.has(id) ? { id } : undefined) },
+    };
+    vm.runInContext(codigo, vm.createContext({ self, caches, fetch: rede, Response, URL, crypto: require('crypto').webcrypto, Uint8Array, Date, setTimeout, clearTimeout }), { filename: 'sw.js' });
+    const evento = async (tipo, extra = {}, aoResponder = () => {}) => {
+      const esperas = [];
+      let resposta = null;
+      ouvintes[tipo]({ ...extra, waitUntil: (p) => { esperas.push(p); }, respondWith: (p) => { resposta = p; } });
+      const r = resposta === null ? null : await resposta;
+      aoResponder();
+      for (let i = 0; i < esperas.length; i++) await esperas[i]; // um waitUntil pode pedir outro
+      return r;
+    };
+    const url = (c) => (c.startsWith('http') ? c : `https://gemini.example${c}`);
+    return {
+      feitos, evento, VERSAO: JSON.parse(/const VERSAO = (".*");/.exec(codigo)[1]),
+      /** Um arquivo pedido pela página `id`. */
+      pedir: (caminho, id = '', metodo = 'GET') => evento('fetch', { request: { method: metodo, url: url(caminho), mode: 'no-cors' }, clientId: id, resultingClientId: '' }),
+      /** A pessoa abre uma página, que passa a ser a página `id` (`aoResponder`: a página já tem o que mostrar). */
+      abrir: async (caminho, id, aoResponder) => { const r = await evento('fetch', { request: { method: 'GET', url: url(caminho), mode: 'navigate' }, clientId: '', resultingClientId: id }, aoResponder); abertas.add(id); return r; },
+    };
+  };
+  return nav;
+}
+const DAQUI = (sw) => `gemini-code-web-${sw.VERSAO}`;
+
+test('v0.107.0: na versão web, o que é só dela já vem à mostra na página (sem esperar o script), e o que é só do celular fica escondido pelo CSS', () => {
+  const doSite = fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'chat.html'), 'utf8');
+  assert.match(doSite, / data-so-web hidden/, 'no site do celular, escondido desde o começo');
+  for (const [nome, html] of Object.entries(ARQUIVOS_WEB)) {
+    if (!nome.endsWith('.html')) continue;
+    assert.ok(!/data-so-web[^>]*\shidden/.test(String(html)), nome);
   }
-  // rede primeiro: a resposta nova vale e fica guardada (no endereço sem ".html"; "/chat/" e "/index.html" também); o
-  // arquivo que falhou na instalação fica guardado no primeiro pedido que a rede entregar
-  assert.equal((await pedido('/xadrez-motor.js')).status, 503, 'sem a rede e sem cópia');
-  motorFalha = false;
-  pedidos.length = 0;
-  for (const [caminho, chave] of [['/chat/', '/chat'], ['/chat.html', '/chat'], ['/index.html', '/'], ['/xadrez-motor.js', '/xadrez-motor.js'], ['/musica', null]]) {
-    const r = await pedido(caminho);
-    assert.ok(r, caminho);
-    const res = await r;
-    await new Promise((ok) => setTimeout(ok, 5));
-    if (chave) {
-      assert.equal(res.status, 200, caminho);
-      assert.equal(await nova.get(chave).clone().text(), `<p>${caminho}</p>`, caminho);
-    } else {
-      assert.equal(res.status, 404, 'a resposta da rede vale como veio');
-      assert.ok(!nova.has(caminho), 'um 404 não fica guardado');
+  assert.match(String(ARQUIVOS_WEB['index.html']), /<button class="sugestao" type="button" data-so-web>Explique como funciona a energia solar</);
+  assert.match(String(ARQUIVOS_WEB['web-paginas.css']), /\[data-so-celular\] \{\s*display: none !important;/);
+});
+
+test('o service worker da versão web: depois de guardar a versão inteira, tudo abre da cópia do aparelho, sem pedir nada à rede', async () => {
+  const codigo = ARQUIVOS_WEB['sw.js'];
+  const lista = JSON.parse(/const ARQUIVOS = (\{.*\});/.exec(codigo)[1]);
+  const esperados = Object.keys(ARQUIVOS_WEB).filter((n) => n !== 'sw.js').map((n) => (n === 'index.html' ? '/' : `/${n.replace(/\.html$/, '')}`));
+  assert.deepEqual(Object.keys(lista), esperados, 'todo arquivo do site (o sw.js não se guarda)');
+  assert.ok(Object.values(lista).every((h) => /^[0-9a-f]{32}$/.test(h)));
+  for (const e of ['/', '/chat', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/biblia', '/web', '/previa', '/web-api.js', '/treino-web.js', '/biblia-web.js', '/modulos-web.js', '/xadrez-motor.js', '/bichinho-nucleo.js', '/ate-terminar-nucleo.js', '/app.js', '/markdown-nucleo.js', '/formula-nucleo.js', '/resposta-nucleo.js', '/escrita.css']) assert.ok(esperados.includes(e), e);
+  const nav = navegadorDeTeste();
+  const sw = nav.sw(codigo);
+  assert.match(sw.VERSAO, new RegExp(`^${require('../package.json').version.replace(/\./g, '\\.')}-[0-9a-f]{12}$`));
+  nav.caixas.set('gemini-code-web-0.0.1', new Map([['/', respostaDaRede('velho')]]));
+  nav.caixas.set('outro-site', new Map());
+  await sw.evento('install');
+  assert.deepEqual(nav.pedidos.map((p) => p.u).sort(), [...esperados].sort(), 'cada arquivo uma vez');
+  assert.ok(nav.pedidos.every((p) => p.init && p.init.cache === 'no-cache'), 'a instalação confere com o site, sem baixar de novo o que a página já baixou');
+  assert.equal(sw.feitos.pulou, 1, 'uma versão de antes da v0.107.0 (rede primeiro) não segura a nova');
+  await sw.evento('activate');
+  assert.equal(sw.feitos.tomou, 1);
+  assert.ok(!nav.caixas.has('gemini-code-web-0.0.1') && nav.caixas.has('outro-site'), 'só os caches antigos desta versão web saem');
+  // com a versão inteira: nenhum pedido à rede, com ou sem internet
+  for (const online of [true, false]) {
+    nav.online = online;
+    nav.pedidos.length = 0;
+    for (const [caminho, nome] of [['/', 'index.html'], ['/chat', 'chat.html'], ['/chat/', 'chat.html'], ['/chat.html', 'chat.html'], ['/index.html', 'index.html']]) {
+      assert.equal(await (await sw.abrir(caminho, 'p1')).text(), String(ARQUIVOS_WEB[nome]), caminho);
     }
+    assert.equal(await (await sw.pedir('/web-api.js', 'p1')).text(), String(ARQUIVOS_WEB['web-api.js']));
+    assert.deepEqual(Buffer.from(await (await sw.pedir('/icone-192.png', 'p1')).arrayBuffer()), Buffer.from(ARQUIVOS_WEB['icone-192.png']));
+    assert.deepEqual(nav.pedidos, []);
   }
-  assert.deepEqual(pedidos.map((p) => p.u), ['/chat/', '/chat.html', '/index.html', '/xadrez-motor.js', '/musica'].map((c) => `https://gemini.example${c}`), 'o pedido vai como a página fez');
-  // sem rede: a cópia guardada; o que nunca foi guardado responde 503 com o texto do que fazer
-  online = false;
-  assert.equal(await (await pedido('/chat')).text(), '<p>/chat.html</p>', 'a última cópia de /chat (a do pedido /chat.html)');
-  assert.equal(await (await pedido('/estudo/')).text(), '<p>/estudo</p>');
-  assert.equal(await (await pedido('/')).text(), '<p>/index.html</p>');
-  const semCopia = await pedido('/musica');
-  assert.equal(semCopia.status, 503);
-  assert.match(await semCopia.text(), /^Sem internet, e esta página ainda não ficou guardada neste aparelho/);
+  // o que o service worker não toca: outro método, outro endereço (o Gemini), o que não é do site, o próprio sw.js
+  nav.online = true;
+  for (const [caminho, metodo] of [['/', 'POST'], ['https://generativelanguage.googleapis.com/v1beta/models?key=x', 'GET'], ['https://evil.example/', 'GET'],
+    ['/api/conversa', 'GET'], ['/nada', 'GET'], ['/sw.js', 'GET'], ['/chat.css.html', 'GET'], ['/constructor', 'GET'], ['/__proto__', 'GET'], ['/__versao-inteira', 'GET']]) {
+    assert.equal(await sw.pedir(caminho, 'p1', metodo), null, `${metodo} ${caminho}`);
+  }
+});
+
+test('o service worker da versão web: falta um arquivo ou o servidor mexe neles: a rede primeiro, e a cópia só sem internet', async () => {
+  const nav = navegadorDeTeste();
+  const sw = nav.sw(ARQUIVOS_WEB['sw.js']);
+  nav.falhas.add('/xadrez-motor.js');
+  await sw.evento('install');
+  assert.equal(sw.feitos.pulou, 1, 'na primeira visita vale mesmo faltando um arquivo');
+  await sw.evento('activate');
+  assert.equal(nav.caixas.get(DAQUI(sw)).has('/xadrez-motor.js'), false);
+  assert.equal(nav.pedidos.filter((p) => p.u === '/xadrez-motor.js').length, 2, 'tenta duas vezes');
+  // enquanto falta um arquivo: a rede (o pedido vai como a página fez)
+  const outro = navegadorDeTeste();
+  outro.mexer = (u, corpo) => (String(u).endsWith('.js') ? corpo : `${corpo}<!-- ${u} -->`); // um servidor que muda as páginas
+  const mexido = outro.sw(ARQUIVOS_WEB['sw.js']);
+  await mexido.evento('install');
+  await mexido.evento('activate');
+  outro.pedidos.length = 0;
+  assert.match(await (await mexido.abrir('/chat', 'p1')).text(), /<!-- \/chat -->$/);
+  assert.equal(outro.pedidos[0].u, '/chat');
+  outro.online = false;
+  assert.match(await (await mexido.abrir('/chat/', 'p2')).text(), /<!-- \/chat -->$/, 'sem internet, a última cópia');
+  assert.equal(await (await mexido.pedir('/xadrez-motor.js', 'p2')).text(), String(ARQUIVOS_WEB['xadrez-motor.js']));
+  // o arquivo que faltava chega em segundo plano: daí em diante, tudo da cópia
+  nav.falhas.clear();
+  const de_novo = nav.sw(ARQUIVOS_WEB['sw.js']); // o navegador desliga e liga o service worker à vontade
+  nav.pedidos.length = 0;
+  assert.equal(await (await de_novo.abrir('/xadrez', 'p1')).text(), String(ARQUIVOS_WEB['xadrez.html']));
+  assert.deepEqual([...new Set(nav.pedidos.map((p) => p.u))].sort(), ['/xadrez', '/xadrez-motor.js'], 'a página, e só o que faltava');
+  nav.pedidos.length = 0;
+  assert.equal(await (await de_novo.pedir('/xadrez-motor.js', 'p1')).text(), String(ARQUIVOS_WEB['xadrez-motor.js']));
+  assert.deepEqual(nav.pedidos, []);
+  // nunca guardado e sem internet: diz o que fazer; um 404 da rede vale como veio e não fica guardado
+  const vazio = navegadorDeTeste();
+  vazio.online = false;
+  const sem = vazio.sw(ARQUIVOS_WEB['sw.js']);
+  const r = await sem.abrir('/musica', 'p1');
+  assert.equal(r.status, 503);
+  assert.match(await r.text(), /^Sem internet, e esta página ainda não ficou guardada neste aparelho/);
+  vazio.online = true;
+  vazio.site = Object.fromEntries(Object.entries(ARQUIVOS_WEB).filter(([n]) => n !== 'musica.html'));
+  assert.equal((await sem.abrir('/musica', 'p1')).status, 404);
+  assert.ok(!vazio.caixas.get(DAQUI(sem)).has('/musica'));
+  // uma resposta redirecionada é refeita (o navegador recusa abrir a redirecionada como página)
+  vazio.site = { ...ARQUIVOS_WEB, 'chat.html': 'outra' };
+  await sem.abrir('/chat.html', 'p1');
+  await new Promise((ok) => setTimeout(ok, 5));
+  assert.equal(Boolean(vazio.caixas.get(DAQUI(sem)).get('/chat').redirected), false);
+});
+
+test('o service worker da versão web: a versão nova entra inteira, e cada página aberta segue com os arquivos da versão dela', async () => {
+  const nav = navegadorDeTeste();
+  const A = nav.sw(ARQUIVOS_WEB['sw.js']);
+  await A.evento('install');
+  await A.evento('activate');
+  await A.abrir('/xadrez', 'aberta');
+  // publicaram a versão B: mudaram a página do xadrez, o motor dele e o comum.js
+  const arquivosB = { ...ARQUIVOS_WEB };
+  delete arquivosB['sw.js'];
+  for (const n of ['xadrez.html', 'xadrez-motor.js', 'comum.js']) arquivosB[n] = `${ARQUIVOS_WEB[n]}\n/* B */`;
+  arquivosB['sw.js'] = wc.trabalhadorDoSite(arquivosB);
+  nav.site = arquivosB;
+  assert.notEqual(JSON.parse(/const VERSAO = (".*");/.exec(arquivosB['sw.js'])[1]), A.VERSAO, 'outro conteúdo, outra versão, mesmo com o mesmo número');
+  // a rede cai no meio: a nova não entra, e a de antes continua inteira
+  nav.falhas.add('/comum.js');
+  nav.pedidos.length = 0;
+  const meio = nav.sw(arquivosB['sw.js']);
+  await assert.rejects(meio.evento('install'), /não veio inteira/);
+  assert.equal(meio.feitos.pulou, 0);
+  assert.deepEqual([...new Set(nav.pedidos.map((p) => p.u))].sort(), ['/comum.js', '/xadrez', '/xadrez-motor.js'], 'só baixa o que mudou');
+  nav.pedidos.length = 0;
+  assert.equal(await (await A.abrir('/xadrez', 'outra')).text(), String(ARQUIVOS_WEB['xadrez.html']));
+  assert.deepEqual(nav.pedidos, []);
+  // a próxima visita segue de onde parou
+  nav.falhas.clear();
+  const B = nav.sw(arquivosB['sw.js']);
+  await B.evento('install');
+  assert.deepEqual(nav.pedidos.map((p) => p.u), ['/comum.js']);
+  assert.equal(B.feitos.pulou, 1);
+  await B.evento('activate');
+  assert.ok(nav.caixas.has(DAQUI(A)), 'a versão de antes fica enquanto há uma página dela aberta');
+  // quem já estava aberta recebe os arquivos dela (o motor só é pedido na hora de jogar); quem abre agora, os da nova
+  nav.pedidos.length = 0;
+  assert.equal(await (await B.pedir('/xadrez-motor.js', 'aberta')).text(), String(ARQUIVOS_WEB['xadrez-motor.js']));
+  assert.equal(await (await B.abrir('/xadrez', 'nova')).text(), arquivosB['xadrez.html']);
+  assert.equal(await (await B.pedir('/xadrez-motor.js', 'nova')).text(), arquivosB['xadrez-motor.js']);
+  assert.equal(await (await B.pedir('/comum.js', 'nova')).text(), arquivosB['comum.js']);
+  // o service worker desligado e ligado de novo não esquece de onde veio cada página
+  const B2 = nav.sw(arquivosB['sw.js']);
+  assert.equal(await (await B2.pedir('/xadrez-motor.js', 'aberta')).text(), String(ARQUIVOS_WEB['xadrez-motor.js']));
+  assert.deepEqual(nav.pedidos, [], 'tudo sem a rede');
+  // a página antiga fechou: na versão seguinte, os arquivos e a anotação dela saem
+  nav.abertas.delete('aberta');
+  nav.abertas.delete('outra');
+  for (const [, r] of nav.caixas.get('gemini-code-paginas')) assert.match(await r.clone().text(), /^\["gemini-code-web-/);
+  const antes = [...nav.caixas.get('gemini-code-paginas').entries()];
+  nav.caixas.set('gemini-code-paginas', new Map(antes.map(([k]) => [k, new Response(JSON.stringify([DAQUI(k === '/nova' ? B : A), 1]))])));
+  nav.caixas.get('gemini-code-paginas').set('/estragada', new Response('{'));
+  const B3 = nav.sw(arquivosB['sw.js']);
+  await B3.evento('activate');
+  assert.deepEqual([...nav.caixas.keys()].filter((k) => k.startsWith('gemini-code-web-')), [DAQUI(B)]);
+  assert.deepEqual([...nav.caixas.get('gemini-code-paginas').keys()], ['/nova']);
+  // uma anotação que aponta para um cache que não existe, ou que não é da versão web, vale como a versão de agora
+  nav.caixas.get('gemini-code-paginas').set('/x', new Response(JSON.stringify(['outro-site', 1])));
+  nav.caixas.get('gemini-code-paginas').set('/y', new Response(JSON.stringify(['gemini-code-web-sumiu', 1])));
+  for (const id of ['x', 'y', 'ninguem', '']) assert.equal(await (await B3.pedir('/comum.js', id)).text(), arquivosB['comum.js'], id);
 });
 
 test('v0.105.0: rede lenta abre a cópia guardada na hora, e a resposta que chega depois fica guardada', async () => {
-  const CACHE = `gemini-code-web-${require('../package.json').version}`;
-  let demora = 0;
-  let versao = 'nova';
-  const rede = async (req) => {
-    const u = typeof req === 'string' ? req : req.url;
-    const caminho = u.replace('https://gemini.example', '');
-    if (demora) await new Promise((ok) => setTimeout(ok, demora));
-    return respostaDaRede(`<p>${caminho} ${versao}</p>`);
-  };
-  const { caixas, pedido } = swDeTeste(rede);
-  caixas.set(CACHE, new Map([['/chat', respostaDaRede('<p>/chat guardada</p>')]]));
-  // rede rápida: a resposta nova vale (rede primeiro, como antes)
-  assert.equal(await (await pedido('/chat')).text(), '<p>/chat nova</p>');
-  await new Promise((ok) => setTimeout(ok, 5));
+  // a versão ainda não está inteira (falta um arquivo): é quando a rede vem primeiro. Inteira, a cópia vale sempre (acima)
+  const nav = navegadorDeTeste();
+  const sw = nav.sw(ARQUIVOS_WEB['sw.js']);
+  nav.falhas.add('/xadrez-motor.js');
+  const versao = (qual) => { nav.mexer = (u) => `<p>${u} ${qual}</p>`; };
+  const guardada = async (p) => nav.caixas.get(DAQUI(sw)).get(p).clone().text();
+  nav.caixas.set(DAQUI(sw), new Map([['/chat', respostaDaRede('<p>/chat guardada</p>')]]));
+  // rede rápida: a resposta nova vale (rede primeiro)
+  versao('nova');
+  assert.equal(await (await sw.abrir('/chat', 'p1')).text(), '<p>/chat nova</p>');
+  assert.equal(await guardada('/chat'), '<p>/chat nova</p>');
   // rede lenta (mais que o prazo): a cópia guardada abre, e a nova, quando chega, fica para a próxima vez
-  demora = 3200;
-  versao = 'lenta';
+  versao('lenta');
+  nav.demora = 3200;
   const inicio = Date.now();
-  const lenta = await pedido('/chat');
+  let abriuEm = 0;
+  const lenta = await sw.abrir('/chat', 'p1', () => { abriuEm = Date.now() - inicio; });
   assert.equal(await lenta.text(), '<p>/chat nova</p>', 'a cópia guardada (a última que a rede entregou)');
-  await new Promise((ok) => setTimeout(ok, 20));
-  assert.equal(await caixas.get(CACHE).get('/chat').clone().text(), '<p>/chat lenta</p>', 'a resposta lenta ficou guardada');
-  assert.ok(Date.now() - inicio >= 3000, 'o service worker esperou a resposta lenta para guardá-la');
+  assert.ok(abriuEm >= 2300 && abriuEm < 3100, `abriu no prazo, sem esperar a rede: ${abriuEm} ms`);
+  assert.ok(Date.now() - inicio >= 3100, 'o service worker esperou a resposta lenta para guardá-la');
+  assert.equal(await guardada('/chat'), '<p>/chat lenta</p>', 'a resposta lenta ficou guardada');
   // sem cópia guardada, a rede lenta ainda vale: nada de 503 por demora
-  const semCopia = await pedido('/estudo');
+  nav.caixas.get(DAQUI(sw)).delete('/estudo'); // o download em segundo plano já tinha trazido uma cópia dela
+  const semCopia = await sw.abrir('/estudo', 'p1');
   assert.equal(semCopia.status, 200);
   assert.equal(await semCopia.text(), '<p>/estudo lenta</p>');
 });
@@ -1628,18 +1751,20 @@ test('v0.105.0: a pesquisa no Google com fontes — quando liga, o pedido, as fo
   assert.equal(W.juntarFontes([], Array.from({ length: 30 }, (_, i) => f(i))).length, W.MAX_FONTES);
 });
 
-test('v0.104.0: na versão web, a conversa simples vai com pensamento baixo; o resto, o modelo decide; o Ultra pensa no máximo', () => {
+test('v0.104.0: na versão web, a conversa simples vai com pensamento baixo; o resto, o modelo decide; o Ultra pensa no máximo (v0.107.0: o nível de resposta-nucleo.js)', () => {
   const Wn = require('../src/web/publico/web-nucleo');
   const historico = [{ role: 'user', parts: [{ text: 'oi' }] }];
-  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', simples: true }).generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
-  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-flash', simples: true }).generationConfig, { thinkingConfig: { thinkingBudget: 0 } });
-  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-pro', simples: true }).generationConfig, { thinkingConfig: { thinkingBudget: 128 } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', nivel: 'simples' }).generationConfig, { thinkingConfig: { thinkingLevel: 'low' } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-flash', nivel: 'simples' }).generationConfig, { thinkingConfig: { thinkingBudget: 0 } });
+  assert.deepEqual(Wn.montarPedido({ historico, modelo: 'gemini-2.5-pro', nivel: 'simples' }).generationConfig, { thinkingConfig: { thinkingBudget: 128 } });
   assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash' }).generationConfig, undefined);
-  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', simples: 'sim' }).generationConfig, undefined, 'só true');
-  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', ultra: true, simples: true }).generationConfig.thinkingConfig.thinkingLevel, 'high');
-  const base = fs.readFileSync(path.join(__dirname, '..', 'src', 'web', 'publico', 'web-base.js'), 'utf8');
-  assert.match(base, /simples: falaSimples\(contents, \{ ultra, imagem, esquema \}\)/);
-  assert.match(base, /const PRAZO_MELHORAR_MS = 6000;/);
+  for (const nivel of ['normal', 'dificil', 'sim', '', null, { toString: 1 }]) assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', nivel }).generationConfig, undefined, 'só o simples');
+  assert.equal(Wn.montarPedido({ historico, modelo: 'gemini-3.6-flash', ultra: true, nivel: 'simples' }).generationConfig.thinkingConfig.thinkingLevel, 'high');
+  // quem mede o pedido é o chat (web-api.js, a mesma conta do site e do terminal): com um anexo ou o contexto de outra
+  // página, não é uma conversa simples
+  const pub = path.join(__dirname, '..', 'src', 'web', 'publico');
+  assert.match(fs.readFileSync(path.join(pub, 'web-api.js'), 'utf8'), /const nivel = R\.avaliar\(escrito, \{ anexos: anexos\.length > 0, contexto: Boolean\(/);
+  assert.match(fs.readFileSync(path.join(pub, 'web-base.js'), 'utf8'), /const PRAZO_MELHORAR_MS = 6000;/);
 });
 
 test('v0.104.0: webapp exportar --com-vtuber põe o rastreador no site (ou avisa e segue sem ele)', async () => {
