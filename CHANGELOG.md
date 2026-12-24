@@ -4,6 +4,7 @@
 - **Nada saiu, só mudou de lugar:** "Quem responde" (a janela com a busca, da 0.107.2) e "Tamanho da resposta" (Resumida, Na medida, Completa, da 0.107.0) ficam no menu ☰, em **Funções**, com a escolha de agora à direita.
 - **A janela "Quem responde" mostra o Gemini:** ela dizia "0 IAs disponíveis" para quem só usa o Gemini.
 - **Ultra com Medicina ou Cyber:** trocar o modo não desliga mais o Ultra (como na 0.106.0, em que o botão é independente).
+- **O aviso "Espere a resposta terminar" não some na hora:** com o Melhorar o pedido ligado, o "Pensando…" que vinha logo depois ainda apagava o aviso. Agora ele fica à vista por 4 segundos.
 - O app instalado baixa o visual novo na hora (cache `0.108.1`).
 
 ## 0.108.0 — respostas mais rápidas e certas no site: pedido mais leve, a IA sabe o que tem, a pesquisa recusada não se repete, o chat abre mais leve e a voz da IA em WAV

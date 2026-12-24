@@ -114,6 +114,10 @@
     return e;
   }
   const anunciar = (texto) => { elStatus.textContent = texto; };
+  // v0.108.1: um aviso sobre o que a pessoa tentou fazer no meio da resposta fica à vista por alguns segundos: o
+  // andamento ("Melhorando…", "Pensando…") que chega nesse tempo não passa por cima dele
+  let avisoAte = 0;
+  const avisarNoMeio = (texto) => { avisoAte = performance.now() + 4000; anunciar(texto); };
 
   // rolagem: acompanha o fim só se a pessoa já estiver lá embaixo (lendo algo mais acima, não puxa a tela)
   let noFim = true;
@@ -675,7 +679,7 @@
           // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
           // xadrez analisando, o modelo trocado no modo contínuo)
           const novoEstado = typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…';
-          if (!parando && novoEstado !== estadoAnunciado) { estadoAnunciado = novoEstado; anunciar(novoEstado); }
+          if (!parando && novoEstado !== estadoAnunciado) { estadoAnunciado = novoEstado; if (performance.now() >= avisoAte) anunciar(novoEstado); }
         } else if (ev.tipo === 'melhorado') {
           mostrarMelhorado(liVoce, String(ev.texto || ''), String(ev.motivo || ''));
           rolar();
@@ -1587,7 +1591,7 @@
     const nome = elSelAliado.value || null;
     const voltar = () => { elSelAliado.value = aliadoAtual || ''; };
     if (nome === aliadoAtual) return;
-    if (ocupado) { anunciar('Espere a resposta terminar para trocar.'); voltar(); return; }
+    if (ocupado) { avisarNoMeio('Espere a resposta terminar para trocar.'); voltar(); return; }
     if (elLista.childElementCount && !window.confirm(`Trocar para ${nome ? `o aliado "${nome}"` : 'o agente geral'} começa uma conversa nova. Trocar?`)) { voltar(); return; }
     let d;
     try {
@@ -1657,7 +1661,7 @@
     const voltar = () => { elSelIa.value = iaAtual; elSelIa.dispatchEvent(new Event('gc-ia-sync')); };
     if (valor === iaAtual) return;
     if (trocandoIa) { voltar(); return; }
-    if (ocupado) { anunciar('Espere a resposta terminar para trocar de IA.'); voltar(); return; }
+    if (ocupado) { avisarNoMeio('Espere a resposta terminar para trocar de IA.'); voltar(); return; }
     let d;
     trocandoIa = true;
     vezIa += 1; // uma leitura que ainda não voltou fica velha
@@ -2390,7 +2394,7 @@
 
   async function abrirConversa(id) {
     if (conversaAtual && conversaAtual.id === id) { if (noCelular()) alternarLateral(false); return; }
-    if (ocupado || esperando) { anunciar('Espere a resposta terminar para trocar de conversa.'); return; }
+    if (ocupado || esperando) { avisarNoMeio('Espere a resposta terminar para trocar de conversa.'); return; }
     let d;
     try {
       const r = await api('/api/conversas/abrir', { id });
