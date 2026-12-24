@@ -693,3 +693,16 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 }
 .sugestao-comando-nome { flex: 0 0 auto; font: 600 13px var(--mono); }
 .sugestao-comando-desc { min-width: 0; overflow: hidden; color: var(--texto-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+
+/* Layout de referência: seletores sempre na segunda faixa do cabeçalho. */
+.escolhas-topo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
+.escolhas-topo .aliado-caixa { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.escolhas-topo .aliado-rotulo { color: var(--texto-2); white-space: nowrap; }
+.escolhas-topo .sel-aliado { min-width: 110px; max-width: min(34vw, 280px); }
+.resposta-topo { margin-left: auto; }
+@media (max-width: 720px) {
+  .escolhas-topo { gap: 6px 10px; }
+  .escolhas-topo .sel-aliado { max-width: 42vw; min-width: 90px; }
+  .resposta-topo { margin-left: 0; }
+}
