@@ -1,3 +1,10 @@
+## 0.107.2 — seletores funcionais e sem rótulos
+
+- Os três controles do topo agora mostram somente os seletores, sem as letrinhas de rótulo, com tamanho adequado para toque.
+- O primeiro seletor controla Normal/Ultra (e mantém os modos Medicina e Cyber); o segundo seleciona a IA; o terceiro controla Resumida/Na medida/Completa.
+- O seletor de IA permanece interativo mesmo com uma única opção disponível, para que o nome da IA continue visível e o menu abra.
+- O botão Ultra antigo fica oculto na interface; sua função continua ligada ao primeiro seletor.
+
 ## 0.107.1 — manter o seletor da IA visível
 
 - O seletor central da IA agora aparece mesmo quando só há uma opção disponível (por exemplo, Gemini), identificando corretamente quem responde. Fica desativado quando não há outra IA para escolher; quando existem várias, continua permitindo a troca.
