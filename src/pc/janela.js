@@ -10,6 +10,8 @@ const { spawn } = require('child_process');
 const { jxa, acharComando } = require('./sistema');
 
 const ESPERA_MS = 1200;
+// na primeira vez de um navegador novo, o Mac o confere antes de abrir ("Verificando..."): desistir antes abria também o Safari
+const ESPERA_DO_MAC_MS = 90000;
 
 // `padrao`: como o sistema chama cada um quando ele é o navegador padrão
 const NAVEGADORES = Object.freeze([
@@ -74,7 +76,7 @@ function soltar({ arquivo, args, argv0 }, { env, cwd, esperaMs = ESPERA_MS, spaw
 /** Abre `url`. Devolve { janela: 'Google Chrome' }, { aba: true } (numa aba do navegador padrão) ou null (nada abriu). */
 async function abrirJanela(c, url, o = {}) {
   for (const j of c.sistema === 'termux' ? [] : await jeitos(c, url, o)) {
-    const abriu = j.espera ? (await c.rodar({ arquivo: j.arquivo, args: j.args }, { prazoMs: 15000 })).ok : await soltar(j, { env: c.env, cwd: c.cwd, ...o });
+    const abriu = j.espera ? (await c.rodar({ arquivo: j.arquivo, args: j.args }, { prazoMs: ESPERA_DO_MAC_MS })).ok : await soltar(j, { env: c.env, cwd: c.cwd, ...o });
     if (abriu) return { janela: j.nome };
   }
   return await (o.abrir || ((u) => require('../abrir').abrir(u, { c })))(url) ? { aba: true } : null;

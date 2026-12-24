@@ -715,3 +715,5 @@ a.botao-abrir:focus-visible { outline: 2px solid var(--acento-forte); outline-of
 }
 .sugestao-comando-nome { flex: 0 0 auto; font: 600 13px var(--mono); }
 .sugestao-comando-desc { min-width: 0; overflow: hidden; color: var(--texto-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+/* v0.110.0: no dedo, os controles baixos ganham altura para acertar de primeira; com mouse ficam como estão */
+@media (pointer: coarse) { .sel-aliado { min-height: 34px; } .botao-escrita { min-height: 36px; } }

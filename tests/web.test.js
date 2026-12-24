@@ -1552,8 +1552,8 @@ test('v0.107.0: na versão web, o que é só dela já vem à mostra na página (
 test('o service worker da versão web: depois de guardar a versão inteira, tudo abre da cópia do aparelho, sem pedir nada à rede', async () => {
   const codigo = ARQUIVOS_WEB['sw.js'];
   const lista = JSON.parse(/const ARQUIVOS = (\{.*\});/.exec(codigo)[1]);
-  const esperados = Object.keys(ARQUIVOS_WEB).filter((n) => n !== 'sw.js').map((n) => (n === 'index.html' ? '/' : `/${n.replace(/\.html$/, '')}`));
-  assert.deepEqual(Object.keys(lista), esperados, 'todo arquivo do site (o sw.js não se guarda)');
+  const esperados = Object.keys(ARQUIVOS_WEB).filter((n) => n !== 'sw.js' && n !== '404.html').map((n) => (n === 'index.html' ? '/' : `/${n.replace(/\.html$/, '')}`));
+  assert.deepEqual(Object.keys(lista), esperados, 'todo arquivo do site (o sw.js e a página de endereço errado não se guardam)');
   assert.ok(Object.values(lista).every((h) => /^[0-9a-f]{32}$/.test(h)));
   for (const e of ['/', '/chat', '/estudo', '/xadrez', '/musica', '/treino', '/design', '/bichinho', '/voz', '/biblia', '/web', '/previa', '/web-api.js', '/treino-web.js', '/biblia-web.js', '/modulos-web.js', '/xadrez-motor.js', '/bichinho-nucleo.js', '/ate-terminar-nucleo.js', '/app.js', '/markdown-nucleo.js', '/formula-nucleo.js', '/resposta-nucleo.js', '/escrita.css']) assert.ok(esperados.includes(e), e);
   const nav = navegadorDeTeste();

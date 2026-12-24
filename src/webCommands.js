@@ -399,11 +399,11 @@ const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.
 /**
  * O service worker (src/web/publico/web-sw.js) com a versão e os arquivos. v0.107.0: cada endereço vai com o resumo do
  * arquivo (SHA-256, os 16 primeiros bytes), e a versão leva o resumo da lista: um arquivo diferente é outra versão, mesmo
- * sem mudar o número dela (o navegador nunca mistura as duas).
+ * sem mudar o número dela (o navegador nunca mistura as duas). A 404.html fica fora: o endereço dela sempre responde 404.
  */
 function trabalhadorDoSite(arquivos) {
   const resumo = (x) => crypto.createHash('sha256').update(x).digest('hex').slice(0, 32);
-  const lista = Object.fromEntries(Object.entries(arquivos).map(([nome, corpo]) => [enderecoDe(nome), resumo(corpo)]));
+  const lista = Object.fromEntries(Object.entries(arquivos).filter(([nome]) => nome !== '404.html').map(([nome, corpo]) => [enderecoDe(nome), resumo(corpo)]));
   let sw = textoDe(PUBLICO_WEB, 'web-sw.js');
   sw = trocarUmaVez(sw, "const VERSAO = '0.0.0'; // webapp exportar: a versão\n", `const VERSAO = ${JSON.stringify(`${VERSAO}-${resumo(JSON.stringify(lista)).slice(0, 12)}`)};\n`, 'web-sw.js');
   sw = trocarUmaVez(sw, 'const ARQUIVOS = {}; // webapp exportar: os endereços do site, cada um com o resumo do arquivo\n', `const ARQUIVOS = ${JSON.stringify(lista)};\n`, 'web-sw.js');
@@ -453,6 +453,7 @@ function arquivosDaWeb() {
   Object.assign(arquivos, ESTUDO_NA_WEB.arquivosDoEstudo(cspDoEndereco));
   for (const nome of ESTUDO_NA_WEB.MOTOR_DO_APP) if (arquivos[nome] === undefined) arquivos[nome] = ler(PUBLICO_WEB, nome);
   arquivos['sw.js'] = trabalhadorDoSite(arquivos);
+  arquivos['404.html'] = textoDe(PUBLICO_WEB, '404.html'); // Vercel, Netlify, Cloudflare e GitHub Pages mostram esta num endereço errado (fora da lista do sw.js: ela sempre vem com o status 404)
   return arquivos;
 }
 
@@ -607,7 +608,8 @@ function arquivoDoEndereco(arquivos, caminho) {
 /** Os cabeçalhos de um arquivo servido (os mesmos do _headers e do vercel.json). */
 function cabecalhosDe(nome) {
   const cab = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache', 'cross-origin-resource-policy': 'same-origin' };
-  if (nome === 'previa.html') cab['content-security-policy'] = CSP_PREVIA;
+  if (nome === '404.html') cab['content-security-policy'] = "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  else if (nome === 'previa.html') cab['content-security-policy'] = CSP_PREVIA;
   else if (nome.endsWith('.html')) for (const [k, v] of CABECALHOS_DA_PAGINA(enderecoDe(nome))) cab[k.toLowerCase()] = v;
   if (nome === 'previa.js') cab['cross-origin-resource-policy'] = 'cross-origin';
   return cab;
@@ -634,10 +636,11 @@ function criarServidor(arquivos = arquivosDaWeb()) {
       fs.createReadStream(f.caminho).on('error', () => res.destroy()).pipe(res);
       return;
     }
-    const nome = arquivoDoEndereco(arquivos, caminho);
-    if (!nome) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('não encontrado'); return; }
+    const achado = arquivoDoEndereco(arquivos, caminho);
+    const nome = achado || '404.html';
+    if (arquivos[nome] === undefined) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('não encontrado'); return; }
     const corpo = Buffer.from(arquivos[nome]);
-    res.writeHead(200, { 'content-type': TIPOS[path.extname(nome)] || 'application/octet-stream', 'content-length': corpo.length, ...cabecalhosDe(nome) });
+    res.writeHead(achado && nome !== '404.html' ? 200 : 404, { 'content-type': TIPOS[path.extname(nome)] || 'application/octet-stream', 'content-length': corpo.length, ...cabecalhosDe(nome) });
     res.end(req.method === 'HEAD' ? undefined : corpo);
   });
 }

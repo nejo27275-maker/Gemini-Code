@@ -232,3 +232,21 @@ test('os arquivos novos não usam innerHTML nem eval', () => {
   for (const n of ['web-extras.js', 'web-voz.js', 'web-estudo-ia.js', 'web-aliados.js', 'extras-web.js', 'voz-web.js', 'oficina-web.js', 'aliados-web.js']) assert.doesNotMatch(ler(n), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, n);
   for (const n of ['oficina.js', 'oficina-midia.js', 'aliados.js', 'cofre-nucleo.js']) assert.doesNotMatch(fs.readFileSync(path.join(SITE, n), 'utf8'), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, n);
 });
+
+test('um endereço errado mostra uma página nossa, com o caminho de volta, sem script e com o status 404', async (t) => {
+  const srv = wc.criarServidor();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  for (const u of ['/naoexiste', '/404', '/chat/errado']) {
+    const r = await fetch(base + u);
+    const html = await r.text();
+    assert.equal(r.status, 404, u);
+    assert.match(r.headers.get('content-security-policy'), /^default-src 'none'; .*frame-ancestors 'none'$/);
+    assert.match(html, /href="\/chat"/);
+    assert.match(html, /href="\/funcoes"/);
+    assert.doesNotMatch(html, /<script/);
+    for (const [, a] of html.matchAll(/<link rel="(?:icon|stylesheet)" href="\/([^"]+)"/g)) assert.ok(ARQUIVOS[a], a);
+  }
+  assert.doesNotMatch(String(ARQUIVOS['sw.js']), /"\/404"/, 'o service worker não a guarda: a instalação dele falharia com o 404');
+});
