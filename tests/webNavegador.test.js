@@ -294,6 +294,28 @@ test('Gemini Code Web no navegador: o chat é a página principal — a chave pe
   const doModo = (await streams(nav, antesDoModo)).at(-1);
   assert.ok(doModo.corpo.systemInstruction.parts[0].text.endsWith(Modos.instrucao('medicina')), 'a instrução do modo vai no fim do sistema');
   await setModo('');
+  // v0.108.1: o topo de antes (só o modo; a IA única não aparece lá); quem responde e o tamanho da resposta no menu
+  assert.ok(await js(nav, some('ia-caixa')), 'com uma IA só, nada dela no topo');
+  await js(nav, "document.getElementById('menu-funcoes').open = true");
+  assert.equal(await texto(nav, 'ia-picker-nome'), 'Gemini');
+  await clicar(nav, 'btn-ia-picker');
+  assert.deepEqual(await js(nav, "[document.getElementById('ia-picker').open, document.querySelector('.ia-picker-conta').textContent, ...[...document.querySelectorAll('.ia-picker-opcao')].map((b) => b.textContent)]"), [true, '1 IA disponível', 'Gemini']);
+  await js(nav, "document.querySelector('.ia-picker-opcao').click()");
+  assert.equal(await js(nav, "document.getElementById('ia-picker').open"), false, 'escolher fecha a janela');
+  const setTamanho = (v) => js(nav, `(() => { const s = document.getElementById('sel-resposta'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await clicar(nav, 'btn-ultra');
+  await setModo('cyber');
+  assert.equal(await js(nav, 'document.getElementById("btn-ultra").getAttribute("aria-pressed")'), 'true', 'trocar o modo não desliga o Ultra');
+  await setTamanho('resumida');
+  const antesDoTamanho = (await pedidos(nav)).length;
+  await fila(nav, { sse: ['Curto.'] });
+  await enviar(nav, 'explique o que é um firewall');
+  const doTamanho = (await streams(nav, antesDoTamanho)).at(-1);
+  assert.ok(doTamanho.corpo.systemInstruction.parts[0].text.includes(Modos.TAMANHOS.resumida), 'o tamanho escolhido vai no pedido');
+  assert.equal(modelosDe([doTamanho])[0], 'pro', 'com o Ultra, o modelo mais forte');
+  await setTamanho('medida');
+  await clicar(nav, 'btn-ultra');
+  await setModo('');
   // v0.105.0: a pesquisa no Google com fontes — liga sozinha num pedido de agora; sem ela na chave (429), responde sem
   // pesquisar e avisa; com ela, as fontes aparecem embaixo da resposta (só https)
   const GROUND = { webSearchQueries: ['cotação do dólar hoje'], groundingChunks: [
