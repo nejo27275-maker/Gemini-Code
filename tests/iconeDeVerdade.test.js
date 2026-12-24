@@ -110,7 +110,17 @@ test('o ícone: criar, abrir pelo menu, a janela na tela, clicar de novo, deslig
   const antes = new Set((await c.fazer('janelas')).map((j) => j.id));
   const clicar = async () => { const t0 = Date.now(); await usar('abrir', { alvo: 'Gemini Code' }); return t0; };
   let t0 = await clicar();
-  const [chat] = await ate('a janela do chat', async () => { const l = await janelas(CHAT); return l.length ? l : null; }, 60000);
+  let chat;
+  try { [chat] = await ate('a janela do chat', async () => { const l = await janelas(CHAT); return l.length ? l : null; }, 60000); } catch (e) {
+    // o motivo: o que está rodando, o site e o mesmo comando do ícone, com o que ele diz
+    if (SISTEMA !== 'windows') t.diagnostic(spawnSync('ps', ['-axo', 'pid,ppid,args'], { encoding: 'utf8' }).stdout.split('\n').filter((l) => /gemini-code|[Cc]hrome.*--app/.test(l)).map((l) => l.slice(0, 220)).slice(0, 12).join(' | '));
+    t.diagnostic(`site: ${JSON.stringify(siteAnotado(), (k, v) => (k === 'token' ? undefined : v))}`);
+    const r = spawnSync(process.execPath, [app.BIN, 'app', 'abrir'], { cwd: os.tmpdir(), encoding: 'utf8', timeout: 90000 });
+    t.diagnostic(`o mesmo pelo terminal: código ${r.status} ${r.stdout} ${r.stderr}`.replace(/token=[^\s&]+/g, 'token=…').replace(/\n+/g, ' | ').slice(0, 1500));
+    await espera(5000);
+    t.diagnostic(`janelas depois: ${JSON.stringify(await c.fazer('janelas').catch((x) => x.message)).slice(0, 600)}`);
+    throw e;
+  }
   t.diagnostic(`o clique, com ele desligado: ${Date.now() - t0} ms; ${JSON.stringify(chat)}`);
   const site = siteAnotado();
   assert.equal(site.semTerminal, true);

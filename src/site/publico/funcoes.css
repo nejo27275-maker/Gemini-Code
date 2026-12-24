@@ -13,7 +13,7 @@
 .subcategoria { padding: 4px 16px 14px; }
 .subcategoria h2 { margin: 6px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-2); }
 .funcoes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.funcao { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie); color: inherit; text-decoration: none; height: 100%; }
+.funcao { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; background: var(--superficie); color: inherit; text-decoration: none; height: 100%; align-content: start; }
 a.funcao:hover { border-color: var(--acento); background: var(--superficie-2); }
 .funcao strong { font-size: 14.5px; }
 .funcao small { color: var(--texto-2); font-size: 13px; line-height: 1.35; }
