@@ -467,6 +467,9 @@ svg { display: block; }
 .escolhas-topo { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
 .escolhas-topo[hidden] { display: none; }
 .escolhas-topo > .aliado-caixa { flex: 1 1 150px; min-width: 0; max-width: 320px; }
+.escolhas-topo > #modo-caixa { order: 1; }
+.escolhas-topo > #ia-caixa { order: 2; }
+.escolhas-topo > #resposta-caixa { order: 3; }
 .escolhas-topo .sel-aliado { flex: 1 1 auto; max-width: none; }
 .sel-aliado:disabled { border-style: dashed; cursor: not-allowed; }
 .sel-aliado {
