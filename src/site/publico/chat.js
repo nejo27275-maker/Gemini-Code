@@ -1636,8 +1636,8 @@
       : (typeof estado.agora === 'string' && estado.agora ? `Agora responde: ${estado.agora}` : '');
     elIaCaixa.title = dica;
     elSelIa.title = dica; // a descrição para o leitor de tela (o nome é o aria-label)
-    // v0.108.1: com uma IA só, nada no topo (como na v0.106.0): quem responde fica no menu, em "Quem responde"
-    elIaCaixa.hidden = escolhas.length < 2 && !fixa;
+    // O seletor IA permanece visível no topo, como na referência do chat.
+    elIaCaixa.hidden = false;
     ajustarEscolhas();
   }
   let trocandoIa = false; // uma troca por vez (duas respostas fora de ordem deixariam a caixa com a IA errada)
