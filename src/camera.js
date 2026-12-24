@@ -13,7 +13,7 @@ const { execFile } = require('child_process');
 
 function rodar(arquivo, args, { timeoutMs = 60000, execFileFn = execFile } = {}) {
   return new Promise((resolve, reject) => {
-    execFileFn(arquivo, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFileFn(arquivo, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (err) return reject(Object.assign(new Error(String(stderr || err.message).trim().slice(0, 300) || err.message), { code: err.code, saida: String(stdout || ''), erroTexto: String(stderr || '') }));
       resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
     });

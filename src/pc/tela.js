@@ -9,7 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { tem, texto, semAcento, limpar, escolher, procurar, arquivoQueExiste } = require('./comum');
+const { tem, texto, semAcento, limpar, quemLigar, escolher, procurar, arquivoQueExiste } = require('./comum');
 
 const MAX_TEXTO = 2000;
 const MAX_COORD = 20000; // vários monitores lado a lado
@@ -414,7 +414,7 @@ const acoes = {
       const antes = Date.now();
       const passo = await c.fazer('gravador', saida, n.segundos);
       const r = await c.rodar(passo, { prazoMs: (n.segundos + 40) * 1000, parar: passo.parar || true });
-      if (!fs.existsSync(saida) || !fs.statSync(saida).size) throw new Error(r.erro || 'a gravação não saiu (no Mac, ligue o Terminal em Ajustes do Sistema › Privacidade e Segurança › Gravação de Tela).');
+      if (!fs.existsSync(saida) || !fs.statSync(saida).size) throw new Error(r.erro || `a gravação não saiu${c.sistema === 'mac' ? `: ligue ${quemLigar()} em Ajustes do Sistema › Privacidade e Segurança › Gravação de Tela` : ''}.`);
       if (!r.ok && !r.interrompido) throw new Error(r.erro);
       return { arquivo: saida, texto: `Vídeo da tela salvo: ${saida} (${r.interrompido ? `parado em ${Math.round((Date.now() - antes) / 1000)} s` : `${n.segundos} s`}, ${(fs.statSync(saida).size / 1048576).toFixed(1).replace('.', ',')} MB, sem som).` };
     },

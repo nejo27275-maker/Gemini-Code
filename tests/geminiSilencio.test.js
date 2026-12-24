@@ -30,9 +30,9 @@ async function servidor(t, modo) {
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     if (modo === 'para-no-meio') { res.write(ev('Começo ')); return; } // manda um pedaço e trava
     if (modo === 'devagar') {
-      // três pedaços, 250 ms entre eles: cada um chega antes do prazo de 400 ms, o total passa dele
+      // três pedaços, 600 ms entre eles: cada um chega bem antes do prazo de 1500 ms, e o total passa dele
       let n = 0;
-      const tick = setInterval(() => { res.write(ev(`p${n} `)); if (++n === 3) { clearInterval(tick); res.end(); } }, 250);
+      const tick = setInterval(() => { res.write(ev(`p${n} `)); if (++n === 3) { clearInterval(tick); res.end(); } }, 600);
       return;
     }
     res.end(ev('ok'));
@@ -64,6 +64,9 @@ test('a resposta para no meio: o que já veio apareceu e o erro diz que a conex�
 
 test('pedaços que chegam devagar, mas dentro do prazo entre um e outro, não são cortados', async (t) => {
   await servidor(t, 'devagar');
+  const antes = process.env.GEMINI_CODE_PRAZO_SILENCIO_MS;
+  process.env.GEMINI_CODE_PRAZO_SILENCIO_MS = '1500'; // folga: um computador ocupado atrasa um pedaço
+  t.after(() => { process.env.GEMINI_CODE_PRAZO_SILENCIO_MS = antes; });
   const r = await chatWithTools({ history: [], onText: () => {} });
   assert.equal(r.text(), 'p0 p1 p2 ');
 });

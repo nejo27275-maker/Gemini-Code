@@ -6,6 +6,7 @@
 'use strict';
 
 const { osa, osaArg, jxa } = require('./sistema');
+const { quemLigar } = require('./comum');
 
 const inteiro = (n) => { if (!Number.isInteger(n)) throw new Error('número inválido.'); return n; };
 const compacto = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
@@ -88,16 +89,19 @@ function filhos(e, nome) { const v = ler(e, nome); const l = []; if (v !== null)
 function sim(v) { return v === true || v === 1; }`;
 
 // Uma janela que está entrando ou saindo do Dock fica um instante sem posição: ela continua na lista, só sem o lugar. (Um app
-// de fundo, como o Dock, só aparece quando tem janela.)
+// de fundo, como o Dock, só aparece quando tem janela.) Alguns avisos do próprio macOS não deixam ninguém ver as janelas deles, com
+// o mesmo erro de quando a permissão falta: ela só falta de verdade se nenhum app respondeu.
 const listarJanelas = () => script(`${ACESSIBILIDADE}
 function run() {
+  let negou = null; let respondeu = false;
   const l = []; const ws = $.NSWorkspace.sharedWorkspace; const f = ws.frontmostApplication; const daFrente = f.isNil() ? 0 : f.processIdentifier;
   const apps = ws.runningApplications;
   for (let i = 0; i < apps.count && l.length < 80; i++) {
     const a = apps.objectAtIndex(i); const tipo = a.activationPolicy; if (tipo === 2) continue;
     const pid = a.processIdentifier; const nome = ObjC.unwrap(a.localizedName) || ''; const frente = pid === daFrente;
     const app = $.AXUIElementCreateApplication(pid); $.AXUIElementSetMessagingTimeout(app, 1.5);
-    const abertas = filhos(app, 'AXWindows');
+    let abertas = [];
+    try { abertas = filhos(app, 'AXWindows'); respondeu = respondeu || abertas.length > 0; } catch (x) { negou = x; }
     if (!abertas.length) { if (tipo === 0 || frente) l.push({ id: pid + ':0', titulo: '', app: nome, pid: pid, frente: frente, min: false }); continue; }
     abertas.forEach(function (w, n) {
       const j = { id: pid + ':' + (n + 1), titulo: texto(w, 'AXTitle', 400), app: nome, pid: pid, frente: frente && n === 0, min: sim(valor(w, 'AXMinimized')) };
@@ -106,6 +110,7 @@ function run() {
       l.push(j);
     });
   }
+  if (negou && !respondeu) throw negou;
   return JSON.stringify(l);
 }`);
 // "PID:N": a janela N do processo (0: o app não tem janela aberta)
@@ -307,8 +312,8 @@ function teclas(mods, tecla) {
 // O lado: as mesmas funções de linux.js e windows.js, com o contexto `c` (src/pc/sistema.js) — é por aqui que o resto chama
 // ---------------------------------------------------------------------------
 
-const PERMISSAO = 'o macOS não deixou. Em Ajustes do Sistema › Privacidade e Segurança, ligue o Terminal (ou o programa que abriu o gemini-code) em Acessibilidade, Automação e Gravação de Tela, e tente de novo.';
-const explicar = (e) => (/not allowed assistive|assistive access|-1719|-25211|-1743|Not authori[sz]ed|not allowed to send keystrokes|1002/i.test(e) ? PERMISSAO : e.replace(/^\d+:\d+: execution error: (?:Error: )*/, '').replace(/ \(-?\d+\)$/, ''));
+const semPermissao = () => `o macOS não deixou. Em Ajustes do Sistema › Privacidade e Segurança, ligue ${quemLigar()} em Acessibilidade, Automação e Gravação de Tela, e tente de novo.`;
+const explicar = (e) => (/not allowed assistive|assistive access|-1719|-25211|-1743|Not authori[sz]ed|not allowed to send keystrokes|1002/i.test(e) ? semPermissao() : e.replace(/^\d+:\d+: execution error: (?:Error: )*/, '').replace(/ \(-?\d+\)$/, ''));
 async function ler(c, passo, o) { const r = await c.rodar(passo, o); if (!r.ok) throw new Error(explicar(r.erro)); return r.saida.trim(); }
 const fazer = async (c, passo, o) => { await ler(c, passo, o); };
 const json = async (c, passo, o) => JSON.parse((await ler(c, passo, o)) || 'null');
@@ -317,7 +322,7 @@ const lado = Object.freeze({
   __proto__: null,
   async print(c, saida) {
     await fazer(c, print(saida));
-    if (!require('fs').existsSync(saida)) throw new Error(PERMISSAO);
+    if (!require('fs').existsSync(saida)) throw new Error(semPermissao());
     const m = /^(\d+)x(\d+)$/.exec(await ler(c, tamanhoDaTela()));
     if (m) await fazer(c, ajustarPrint(saida, Number(m[1]), Number(m[2])));
   },

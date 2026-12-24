@@ -767,7 +767,7 @@ test('v0.107.0: enquanto a pessoa escreve, a conexão com quem responde já se a
   assert.equal(daWeb, 2, 'renova depois de 9 s');
   // o site: um pedido curto ao nosso servidor (quem fala com a IA é ele), com a chave da página e nada do que foi escrito
   const pedidos = [];
-  const site = montar({}, { fetch: async (url, o) => { pedidos.push({ url, o }); return { ok: true, status: 200, json: async () => ({}) }; }, document: { body: null } });
+  const site = montar({}, { fetch: async (url, o) => { pedidos.push({ url, o }); return { ok: true, status: 200, json: async () => ({}) }; }, document: { body: null, querySelector: () => null } });
   site.G.esquentar();
   assert.equal(pedidos.length, 0, 'sem a chave da página, nada sai');
   site.G.criarApi('chave-da-pagina');

@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { ps, comoInstalar, PS_ENTRADA } = require('./sistema');
-const { limpar } = require('./comum');
+const { limpar, quemLigar } = require('./comum');
 
 const PRAZO_MS = 40000;
 const FF = ['-hide_banner', '-loglevel', 'error'];
@@ -98,7 +98,7 @@ async function noMac(c) {
   try { return (JSON.parse(r.saida).SPCameraDataType || []).filter((x) => typeof x._name === 'string' && x._name).map((x) => ({ nome: x._name, id: x._name })); } catch { return []; }
 }
 
-const ONDE = { windows: 'Confira em Configurações › Privacidade e segurança › Câmera (ligue também "Permitir que aplicativos da área de trabalho acessem sua câmera").', mac: 'Ligue o Terminal em Ajustes do Sistema › Privacidade e Segurança › Câmera e abra-o de novo.', linux: 'Entre no grupo das câmeras (sudo usermod -aG video "$USER") e abra a sessão de novo.' };
+const onde = (c) => ({ windows: 'Confira em Configurações › Privacidade e segurança › Câmera (ligue também "Permitir que aplicativos da área de trabalho acessem sua câmera").', mac: `Ligue ${quemLigar()} em Ajustes do Sistema › Privacidade e Segurança › Câmera e abra de novo.`, linux: 'Entre no grupo das câmeras (sudo usermod -aG video "$USER") e abra a sessão de novo.' })[c.sistema];
 /** O que dizer quando não saiu, com o caminho para resolver. */
 function erroDaCamera(c, codigo, detalhe = '') {
   const como = comoInstalar(c.sistema === 'mac' ? 'imagesnap' : 'ffmpeg', { plataforma: c.plataforma, env: c.env, achar: c.achar });
@@ -106,8 +106,8 @@ function erroDaCamera(c, codigo, detalhe = '') {
     'falta-programa': `Nenhuma câmera disponível: falta um programa que tire a foto.${como ? ` Instale com: ${como}` : ''}`,
     'sem-camera': 'Nenhuma câmera disponível: não achei uma webcam neste computador.',
     ocupada: 'outro programa está usando a câmera: feche-o e tente de novo.',
-    recusado: `o sistema não deixou usar a câmera. ${ONDE[c.sistema]}`,
-    falhou: `a câmera não tirou a foto.${c.sistema === 'mac' ? ` ${ONDE.mac}` : ''}`,
+    recusado: `o sistema não deixou usar a câmera. ${onde(c)}`,
+    falhou: `a câmera não tirou a foto.${c.sistema === 'mac' ? ` ${onde(c)}` : ''}`,
   }[codigo];
   return Object.assign(new Error(`${m}${detalhe ? ` (${limpar(detalhe, 200)})` : ''}`), { codigo });
 }

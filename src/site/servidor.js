@@ -209,6 +209,19 @@ function paginaNoApp(html) {
   const i = s.indexOf('<script');
   return i < 0 ? html : Buffer.from(`${s.slice(0, i)}<script src="/app-ponte.js"></script>\n${s.slice(i)}`);
 }
+/**
+ * v0.107.0: no site que se desliga sozinho (o do ícone do computador), a página diz de tempos em tempos que está aberta
+ * (comum.js, criarApi).
+ */
+const comPresenca = (html) => Buffer.from(html.toString('utf8').replace('<head>', '<head>\n<meta name="gc-presenca" content="1">'));
+// /entrar?c=..., ou /entrar/design?c=...: o sistema separa as janelas dos programas pelo endereço com que cada uma abriu, e é
+// assim que a do Design fica no ícone do Design (src/pc/atalhos.js)
+const ENTRAR = /^\/entrar(?:\/[a-z-]{1,30})?$/;
+const PRAZO_ENTRADA_MS = 3 * 60 * 1000;
+const MAX_ENTRADAS = 20;
+const PRAZO_ABERTA_MS = 5 * 60 * 1000;
+const MAX_ABERTAS = 100;
+const ENTRADA_USADA = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gemini Code: abra de novo</title></head><body><main><h1>Este endereço já foi usado</h1><p>Ele abre o Gemini Code uma vez só. Abra de novo pelo ícone, ou no terminal com: gemini-code site --abrir</p></main></body></html>';
 const CSP = [
   // v0.51.0: blob: nas imagens — a prévia da foto (a que você escolheu, ou a que veio da API com a chave) é um blob local
   // v0.59.0: font-src data: (as fontes que a pessoa enviou no design), o manifesto e o service worker do app
@@ -776,6 +789,8 @@ function criarServidorSite({
   agora = () => new Date(),
   // v0.107.0: quem aprende com a conversa (src/aprender.js; o comando "site" liga). Sem ele, nada é anotado
   aprendiz = null,
+  presenca = false, // v0.107.0: as páginas avisam que estão abertas (o site do ícone se desliga sem nenhuma)
+  desligar = null, // v0.107.0: idem: não há terminal para fechar ("gemini-code app desligar")
   // v0.89.0: o Conselho (src/conselho.js; trocável nos testes)
   conselho = (o) => require('../conselho').avaliar(o),
   // v0.100.0: o fetch das outras IAs (conferir uma chave, ler a lista de modelos); trocável nos testes. O endereço é
@@ -1037,6 +1052,8 @@ function criarServidorSite({
   // Freio para um laço desgovernado, não para a pessoa: só contam chamadas da API com a chave da página, e cada
   // página faz algumas ao abrir (abrir as páginas uma atrás da outra passava de 90 por minuto e o site devolvia 429
   // à própria pessoa). Uma rajada de 100 num segundo ou 1200 num minuto não é uso normal.
+  const entradas = new Map(); // v0.107.0: o código de /entrar → { destino, ate }
+  const abertas = new Map(); // v0.107.0: cada janela aberta do site do ícone → { pagina, ate } (elas avisam: comPresenca)
   const limiteHttpPorIp = criarLimitador({ max: 100, janelaMs: 1000, maxChaves: 512 });
   const limiteApiPorIp = criarLimitador({ max: 1200, janelaMs: 60000, maxChaves: 512 });
   const servidor = http.createServer((req, res) => {
@@ -1061,6 +1078,17 @@ function criarServidorSite({
     let caminho;
     try { caminho = new URL(req.url, 'http://x').pathname; } catch { return json(res, 400, { erro: 'endereço inválido' }); }
 
+    // v0.107.0: a porta de entrada do navegador. O comando que abre o navegador aparece para qualquer usuário do computador:
+    // vai nele um código que vale uma vez, e a chave da página só na resposta, para quem chegou primeiro
+    if (ENTRAR.test(caminho) && req.method === 'GET') {
+      const codigo = new URL(req.url, 'http://x').searchParams.get('c') || '';
+      const e = entradas.get(codigo);
+      entradas.delete(codigo);
+      if (e && e.ate >= Date.now()) { res.writeHead(302, { ...BASE, location: e.destino }); return res.end(); }
+      registrarSeguranca('acesso_negado_rota_protegida');
+      res.writeHead(410, { ...BASE, 'content-type': HTML });
+      return res.end(ENTRADA_USADA);
+    }
     if (req.method === 'GET' || req.method === 'HEAD') {
       const icone = ICONES[caminho];
       if (icone) {
@@ -1081,7 +1109,7 @@ function criarServidorSite({
       const extra = caminho === '/vtuber'
         ? { 'content-security-policy': CSP_VTUBER, 'permissions-policy': 'microphone=(), camera=(self), geolocation=(), payment=()' } : {};
       // v0.107.0: dentro do app do Android, a página carrega também a ponte com ele
-      const corpoDoArquivo = a[1] === HTML && NO_APP.test(String(req.headers['user-agent'] || '')) ? paginaNoApp(conteudo[caminho]) : conteudo[caminho];
+      const corpoDoArquivo = a[1] !== HTML ? conteudo[caminho] : NO_APP.test(String(req.headers['user-agent'] || '')) ? paginaNoApp(conteudo[caminho]) : presenca ? comPresenca(conteudo[caminho]) : conteudo[caminho];
       res.writeHead(200, { ...BASE, ...extra, 'content-type': a[1], 'content-length': corpoDoArquivo.length });
       return res.end(req.method === 'HEAD' ? undefined : corpoDoArquivo);
     }
@@ -1135,6 +1163,15 @@ function criarServidorSite({
       p.responder(typeof corpo.resposta === 'string' ? corpo.resposta.slice(0, 200) : '');
       return json(res, 200, { ok: true });
     }
+    if (caminho === '/api/vivo') { anotarAberta(corpo); return json(res, 200, { ok: true }); }
+    if (caminho === '/api/aberta') return json(res, 200, { aberta: [...abertas.values()].some((x) => x.pagina === corpo.pagina && x.ate >= Date.now()) });
+    if (caminho === '/api/desligar') {
+      if (!desligar) return json(res, 409, { erro: 'este site foi aberto num terminal: feche lá, com Ctrl+C.' });
+      if (ocupado) return json(res, 409, { erro: 'há uma resposta em andamento: espere ela terminar, ou pare na página.' });
+      res.on('finish', () => setImmediate(desligar));
+      return json(res, 200, { ok: true });
+    }
+    if (caminho === '/api/entrada') return json(res, 200, { endereco: entrada({ pagina: textoDoCorpo(corpo.pagina), design: corpo.design, conversa: corpo.conversa, abertura: corpo.abertura }) });
     if (caminho === '/api/parar') return json(res, 200, { ok: true, parando: parar('pela página') });
     if (caminho === '/api/segredo') return responderSegredo(res, corpo);
     if (caminho === '/api/historico') {
@@ -3046,16 +3083,37 @@ function criarServidorSite({
     }
   }
 
-  /** O endereço completo (com a chave) de uma das páginas: '/' (voz), '/chat', '/design' (v0.59.0; `d` = um design) ou '/xadrez' (v0.61.0). */
-  const endereco = (pagina = '/', { design = null, conversa = null } = {}) => {
-    const p = ['/chat', '/design', '/xadrez', '/biblia', '/automacoes', '/plugins', '/aprendizado', '/treino', '/musica', '/estudo', '/bichinho', '/dia', '/chaves', '/cameras', '/funcoes', '/vtuber', '/minha-voz'].includes(pagina) ? pagina : '/';
-    const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
-    // v0.107.0: a conversa a abrir no chat (o "Abrir no chat" do widget do Android)
-    const c = p === '/chat' && typeof conversa === 'string' && require('../conversas').ID_OK.test(conversa) ? `&c=${conversa}` : '';
-    return `http://127.0.0.1:${servidor.address().port}${p}#t=${token}${d}${c}`;
+  /** O endereço completo (com a chave) de uma das páginas: '/' (a voz) se ela não existir. `o`: o de enderecoDe (src/siteComando.js). */
+  const endereco = (pagina = '/', o = {}) => {
+    const S = require('../siteComando');
+    return S.enderecoDe({ ...o, porta: servidor.address().port, token, pagina: S.PAGINAS.includes(pagina) ? pagina : '/' });
   };
-  // v0.107.0: há uma resposta em andamento (o site do app do Android não se desliga no meio dela)
-  return { servidor, token, endereco, ocupado: () => Boolean(ocupado) };
+  // v0.107.0: `ocupado`: há uma resposta em andamento (o site que se desliga sozinho espera ela terminar)
+  return { servidor, token, endereco, entrada, ocupado: () => Boolean(ocupado) };
+
+  /** v0.107.0: a janela `id` avisou que está nesta página (de 4 em 4 minutos), ou que a fechou. */
+  function anotarAberta({ id, pagina, fechou }) {
+    if (typeof id !== 'string' || !/^[a-z0-9]{8,40}$/.test(id) || !require('../siteComando').PAGINAS.includes(pagina)) return;
+    if (fechou === true) {
+      const x = abertas.get(id);
+      if (x && x.pagina === pagina) abertas.delete(id); // a janela já pode estar em outra página: esse aviso chegou depois
+      return;
+    }
+    abertas.delete(id);
+    for (const [k, x] of abertas) if (x.ate < Date.now() || abertas.size >= MAX_ABERTAS) abertas.delete(k);
+    abertas.set(id, { pagina, ate: Date.now() + PRAZO_ABERTA_MS });
+  }
+
+  /** v0.107.0: um endereço que abre a página pedida UMA vez, por 3 minutos (veja /entrar). */
+  function entrada({ pagina = '/chat', ...o } = {}) {
+    const agora = Date.now();
+    for (const [c, e] of entradas) if (e.ate < agora || entradas.size >= MAX_ENTRADAS) entradas.delete(c);
+    const codigo = crypto.randomBytes(24).toString('base64url');
+    const destino = endereco(pagina, o).replace(/^http:\/\/[^/]+/, '');
+    entradas.set(codigo, { destino, ate: agora + PRAZO_ENTRADA_MS });
+    const qual = /^\/([a-z-]*)/.exec(destino)[1];
+    return `http://127.0.0.1:${servidor.address().port}/entrar${qual && qual !== 'chat' ? `/${qual}` : ''}?c=${codigo}`;
+  }
 }
 
 /**

@@ -176,7 +176,7 @@ const destinoDoPrint = (arquivo) => require('./protectedPaths').destinoPngNovo(a
 
 function rodarAdb(adbPath, argv, { binaria = false } = {}) {
   return new Promise((resolve) => {
-    execFile(adbPath, argv, { timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: binaria ? 'buffer' : 'utf8' }, (err, stdout, stderr) => {
+    execFile(adbPath, argv, { timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: binaria ? 'buffer' : 'utf8', windowsHide: true }, (err, stdout, stderr) => {
       if (err && err.code === 'ENOENT') {
         return resolve({ erro: 'adb não encontrado. Instale o android-tools (Termux: pkg install android-tools; Debian/Ubuntu: apt install adb; macOS: brew install android-platform-tools; Windows: winget install -e --id Google.PlatformTools) ou aponte o caminho com: gemini-code config set-adb-path /caminho/do/adb.' });
       }

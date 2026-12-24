@@ -1279,7 +1279,7 @@ async function garantirDesbloqueio() {
   if (COMANDOS_APRENDER.has(cmd) && !['estudar', 'estude', 'estuda'].includes(String(rest[0] || '').toLowerCase())) return;
   // v0.107.0: o widget nunca pede a senha (não há quem digite): com a chave trancada, a resposta dele diz o que fazer
   if (cmd === 'widget' && rest[0] !== '--abrir') return;
-  if (SITE_DO_APP) return; // o site aberto pelo app do Android: idem (src/siteComando.js, siteParaOApp)
+  if (SITE_DO_APP) return; // o site aberto pelo app do Android ou por um ícone: idem (src/siteComando.js)
   if (mediaEhLocal()) return;
   const cfg = loadConfig();
   if (!security.isLocked(cfg) || security.getSessionApiKey()) return;
@@ -1334,8 +1334,9 @@ const escreverStdout = process.stdout.write.bind(process.stdout);
 function escreverJson(obj) { escreverStdout(JSON.stringify(obj) + '\n'); }
 // v0.107.0: o widget do Android lê a saída deste comando: só o bloco dele sai pelo stdout (src/widget.js, montarSaida)
 const MODO_WIDGET = cmd === 'widget' && [undefined, '--nova', '--ver'].includes(rest[0]) && !(rest[0] === undefined && process.stdin.isTTY);
-// v0.107.0: os dois comandos fixos do app do Android para o site do Termux: '--app' (liga) e '--endereco' (diz onde está)
-const SITE_DO_APP = ['site', 'web', 'painel'].includes(cmd) && rest.length === 1 && ['--app', '--endereco'].includes(rest[0]) ? rest[0] : '';
+// v0.107.0: os dois comandos fixos do app do Android para o site do Termux: '--app' (liga) e '--endereco' (diz onde está); e o
+// do ícone do computador, '--sem-terminal' (src/pc/app.js). Nenhum tem quem digite a senha da chave
+const SITE_DO_APP = ['site', 'web', 'painel'].includes(cmd) && rest.length === 1 && ['--app', '--endereco', '--sem-terminal'].includes(rest[0]) ? rest[0] : '';
 
 async function main() {
   if (MODO_JSON || MODO_WIDGET || SITE_DO_APP === '--endereco') process.stdout.write = (...a) => process.stderr.write(...a);
@@ -1514,6 +1515,7 @@ async function main() {
       if (flags._[0] === 'chat') flags.chat = true; // "gemini-code site chat" também vale (o padrão desde a v0.53.0)
       if (flags._[0] === 'voz') flags.voz = true;
       if (flags._[0] === 'design') flags.design = true;
+      if (SITE_DO_APP === '--sem-terminal') { await require('../src/pc/app').servir({ aoDesligar: encerrarComLimpeza }); return; }
       if (SITE_DO_APP) {
         const S = require('../src/siteComando');
         if (SITE_DO_APP === '--endereco') {
@@ -1521,7 +1523,7 @@ async function main() {
           await new Promise((ok) => { escreverStdout(bloco, ok); });
           process.exit(0);
         }
-        const r = await S.siteParaOApp({ saida: saidaDoSite() });
+        const r = await S.siteParaOApp({ saida: saidaDoSite(), deps: { aoDesligar: encerrarComLimpeza } });
         if (!r.servidor) process.exit(r.codigo); // já havia um aberto (ou não deu): o Termux espera o processo terminar
         return;
       }
@@ -1669,7 +1671,8 @@ async function main() {
     }
 
     case 'app': {
-      // v0.59.0: o gemini-code como app no celular (atalho do Termux:Widget, APK, iPhone) — src/appCommands.js
+      // v0.59.0: o gemini-code como app no celular (atalho do Termux:Widget, APK, iPhone); v0.107.0: e no computador (ícones e
+      // janela própria) — src/appCommands.js
       const r = await require('../src/appCommands').executar(rest);
       imprimirLinhas(r.linhas);
       if (r.codigo) process.exitCode = r.codigo;
@@ -1976,6 +1979,7 @@ async function main() {
       }
       if (ruim) { console.error(chalk.red(`Erro: opção desconhecida. ${USO}`)); process.exitCode = 1; return; }
       const at = require('../src/atualizar');
+      const S = require('../src/siteComando'); // antes de atualizar: depois, só se leem arquivos (o código daqui é o antigo)
       const casa = require('../src/config').pastaDoUsuario();
       const pastaCurta = at.RAIZ === casa || at.RAIZ.startsWith(casa + path.sep) ? `~${at.RAIZ.slice(casa.length)}` : at.RAIZ;
       console.log(chalk.dim(`Procurando a versão nova do gemini-code (pasta ${paraTerminal(pastaCurta)})…`));
@@ -1984,7 +1988,10 @@ async function main() {
         forcar: flags.forcar,
         confirmar: async (pergunta) => /^s(im)?$/i.test(String(await ask(pergunta)).trim()),
       });
-      imprimirLinhas(at.linhasDoResultado(r));
+      // v0.107.0: o que um ícone ligou (src/pc/app.js) não tem terminal para fechar: aberto de novo, ele já vem na versão nova
+      const doIcone = r.ok && r.mudou ? S.siteAnotado() : null;
+      const porque = doIcone && doIcone.semTerminal ? await S.desligarSite(doIcone) : null;
+      imprimirLinhas(at.linhasDoResultado(r, { doIcone: porque }));
       if (!r.ok) process.exitCode = 1;
       require('../src/ui/prompt').closeShared();
       return;

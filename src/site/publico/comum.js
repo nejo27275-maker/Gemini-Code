@@ -84,23 +84,31 @@
   const NAVEGADOR = typeof navigator === 'undefined' ? '' : String(navigator.userAgent || '');
   const NO_COMPUTADOR = !APP && /Windows NT|Macintosh|X11|CrOS/.test(NAVEGADOR) && !/Android|Mobile/.test(NAVEGADOR);
   const TERMINAL = NO_COMPUTADOR ? 'terminal' : 'Termux';
-  const SEM_SERVIDOR = `sem conexão com o gemini-code (o ${TERMINAL} com o site foi fechado?)`;
-  const CAIU_NO_MEIO = `a conexão com o gemini-code caiu no meio da resposta (o ${TERMINAL} foi fechado?)`;
+  // aberto pelo ícone do computador (src/pc/app.js), não há terminal nenhum: o site roda escondido e se desliga sozinho uma
+  // hora depois de a última página fechar. Esta diz de tempos em tempos que está aberta (avisarPresenca).
+  const PELO_ICONE = typeof document !== 'undefined' && Boolean(document.querySelector('meta[name="gc-presenca"]'));
+  const FOI_FECHADO = PELO_ICONE ? 'ele foi desligado?' : `o ${TERMINAL} foi fechado?`;
+  const SEM_SERVIDOR = PELO_ICONE ? `sem conexão com o Gemini Code (${FOI_FECHADO})` : `sem conexão com o gemini-code (o ${TERMINAL} com o site foi fechado?)`;
+  const CAIU_NO_MEIO = `a conexão com o gemini-code caiu no meio da resposta (${FOI_FECHADO})`;
   const comandoDaPagina = () => COMANDO_DA_PAGINA[location.pathname] || 'gemini-code site --abrir';
-  /** A faixa fixa: tipo "servidor" (não responde) ou "sessao" (a página é de uma vez anterior do site). Uma só por vez. */
-  function avisoDoServidor(tipo) {
+  /**
+   * A faixa fixa: tipo "servidor" (não responde) ou "sessao" (a página é de uma vez anterior do site; `recarregar`: outra aba
+   * já tem a chave nova, e recarregar esta resolve). Uma só por vez.
+   */
+  function avisoDoServidor(tipo, { recarregar = false } = {}) {
     if (WEB || typeof document === 'undefined' || !document.body) return; // v0.88.0: na versão web não há servidor
-
     const antiga = document.querySelector('.aviso-servidor');
     if (antiga) {
       if (antiga.dataset.tipo === tipo || antiga.dataset.tipo === 'sessao') return;
       antiga.remove();
     }
+    const texto = recarregar ? 'O Gemini Code foi aberto de novo. Recarregue para continuar nesta página.'
+      : PELO_ICONE ? 'O Gemini Code foi desligado. Abra de novo pelo ícone dele neste computador.'
+        : tipo === 'sessao' ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No ${TERMINAL}, rode: ${comandoDaPagina()}`
+          : `O gemini-code não está rodando neste aparelho. Abra o ${TERMINAL} e rode: ${comandoDaPagina()}`;
     montarFaixa({
-      classe: 'aviso-servidor', tipo, papel: 'alert', botao: 'Tentar de novo', comTermux: /android/i.test(navigator.userAgent || ''),
-      texto: tipo === 'sessao'
-        ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No ${TERMINAL}, rode: ${comandoDaPagina()}`
-        : `O gemini-code não está rodando neste aparelho. Abra o ${TERMINAL} e rode: ${comandoDaPagina()}`,
+      classe: 'aviso-servidor', tipo, papel: 'alert', botao: recarregar ? 'Recarregar' : 'Tentar de novo', texto,
+      comTermux: !recarregar && /android/i.test(navigator.userAgent || ''),
     });
   }
   /** v0.107.0: a versão web terminou de baixar uma versão nova (esta página segue na dela até recarregar). */
@@ -186,7 +194,7 @@
         avisoDoServidor('servidor');
         throw Object.assign(new Error(SEM_SERVIDOR), { semServidor: true });
       }
-      if (r.status === 401) avisoDoServidor('sessao');
+      if (r.status === 401) avisoDoServidor('sessao', { recarregar: pegarChaveNova(token) });
       else {
         // respondeu: se a faixa de "não está rodando" estava aberta, o site voltou
         const faixa = typeof document !== 'undefined' && document.querySelector('.aviso-servidor[data-tipo="servidor"]');
@@ -194,8 +202,39 @@
       }
       return r;
     };
+    avisarPresenca(api, token);
     abrirNoServidor = token ? (ultra) => { api('/api/esquentar', ultra ? { ultra: true } : {}).catch(() => { /* a faixa já disse */ }); } : null;
     return api;
+  }
+
+  /** O site foi aberto de novo noutra aba, que já guardou a chave nova: ao recarregar, esta usa a mesma. */
+  function pegarChaveNova(antiga) {
+    try {
+      const nova = localStorage.getItem('gc-token') || '';
+      if (nova === antiga || !/^[A-Za-z0-9_-]{16,}$/.test(nova)) return false;
+      sessionStorage.setItem('gc-token', nova);
+      return true;
+    } catch { return false; }
+  }
+  let avisandoPresenca = false;
+  /** Diz ao site do ícone que esta página está aberta, e quando ela fecha. */
+  function avisarPresenca(api, token) {
+    if (!PELO_ICONE || avisandoPresenca) return;
+    avisandoPresenca = true;
+    // um nome por janela: ao passar de uma página para outra nela, a nova toma o lugar da antiga
+    let id = '';
+    try { id = sessionStorage.getItem('gc-janela') || ''; } catch { /* sem sessionStorage: um nome por página */ }
+    if (!id) id = `${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+    try { sessionStorage.setItem('gc-janela', id); } catch { /* idem */ }
+    const eu = { id, pagina: location.pathname };
+    const avisar = () => { api('/api/vivo', eu).catch(() => { /* a faixa já disse */ }); };
+    avisar();
+    setInterval(avisar, 4 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) avisar(); });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) avisar(); });
+    window.addEventListener('pagehide', () => {
+      fetch('/api/vivo', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ ...eu, fechou: true }) }).catch(() => { /* já desligado */ });
+    });
   }
 
   // v0.107.0: quem começa a escrever ou a falar já abre a conexão com a IA (só a conexão, sem texto nem chave): quando a

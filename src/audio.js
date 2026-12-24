@@ -38,7 +38,7 @@ function destinoNovo(saida, cwd = process.cwd()) {
 
 function executar(arquivo, args, execFileFn = execFile) {
   return new Promise((resolve, reject) => {
-    execFileFn(arquivo, args, { timeout: TIMEOUT_MS, maxBuffer: 2 * 1024 * 1024 }, (erro, stdout, stderr) => {
+    execFileFn(arquivo, args, { timeout: TIMEOUT_MS, maxBuffer: 2 * 1024 * 1024, windowsHide: true }, (erro, stdout, stderr) => {
       if (erro) {
         reject(new Error('O sintetizador de voz falhou: ' + String(stderr || erro.message).trim().slice(0, 500)));
         return;

@@ -27,7 +27,7 @@ function destinoNovo(saida, arquivoEntrada, cwd) {
 
 function chamar(binario, args, execFileFn = execFile) {
   return new Promise((resolve, reject) => {
-    execFileFn(binario, args, { timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (erro, stdout, stderr) => {
+    execFileFn(binario, args, { timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (erro, stdout, stderr) => {
       if (erro) reject(new Error('A transcrição falhou: ' + String(stderr || erro.message).trim().slice(0, 700)));
       else resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
     });

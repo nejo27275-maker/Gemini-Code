@@ -18,7 +18,7 @@ const MAX_NOVIDADES = 8;
 function git(args, { cwd, timeoutMs = 180000, execFileFn = execFile } = {}) {
   return new Promise((resolve) => {
     execFileFn('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args], {
-      cwd, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024,
+      cwd, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', LANG: 'C' }, // mensagens em inglês: são lidas abaixo
     }, (err, stdout, stderr) => {
       resolve({
@@ -140,8 +140,11 @@ function mudancasLocais(raiz) {
   return `Há arquivos do gemini-code alterados à mão em ${raiz}, e a versão nova mexe neles. Nada foi alterado. Para descartar essas mudanças e ficar igual ao GitHub: gemini-code atualizar --forcar`;
 }
 
-/** As linhas para o terminal (texto puro; quem chama pinta). */
-function linhasDoResultado(r) {
+/**
+ * As linhas para o terminal (texto puro; quem chama pinta). `doIcone`: null, nada ligado por um ícone do computador; '',
+ * havia, e já foi desligado; um texto, por que ele não pôde ser desligado.
+ */
+function linhasDoResultado(r, { doIcone = null } = {}) {
   if (!r.ok) return [{ nivel: 'erro', texto: r.texto }];
   const linhas = [];
   if (!r.mudou) linhas.push({ nivel: 'ok', texto: `Você já está na versão mais nova (v${r.depois}, ramo ${r.ramo}).` });
@@ -151,7 +154,9 @@ function linhasDoResultado(r) {
       linhas.push({ nivel: 'texto', texto: 'O que mudou:' });
       for (const n of r.novidades) linhas.push({ nivel: 'texto', texto: `  ${n.versao} — ${n.titulo}` });
     }
-    linhas.push({ nivel: 'dim', texto: 'Se o site estiver aberto, feche (Ctrl+C) e abra de novo: gemini-code site --abrir' });
+    linhas.push({ nivel: 'dim', texto: doIcone === null ? 'Se o site estiver aberto, feche (Ctrl+C) e abra de novo: gemini-code site --abrir'
+      : doIcone ? `O Gemini Code aberto pelo ícone continua na versão antiga (${doIcone}). Depois, desligue e abra de novo: gemini-code app desligar`
+        : 'O Gemini Code estava aberto pelo ícone, e eu desliguei: abra de novo por ele, já na versão nova.' });
   }
   for (const a of r.avisos) linhas.push({ nivel: 'aviso', texto: a });
   return linhas;

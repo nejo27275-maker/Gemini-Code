@@ -15,6 +15,9 @@ const limpar = (t, max = 160) => {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 };
 
+/** No Mac, a permissão é do programa de onde o gemini-code foi aberto: o Terminal, ou o ícone (src/pc/app.js). */
+const quemLigar = () => (process.env.GEMINI_CODE_APP ? 'o Gemini Code (ou o "node", o nome que aparecer lá)' : 'o Terminal (ou o programa de onde você abriu o gemini-code)');
+
 /** O valor de uma tabela pelo nome que a pessoa usou ("próxima", "Tela cheia", "tela-cheia"). */
 function escolher(tabela, v, campo) {
   const k = semAcento(v).replace(/[\s-]+/g, '_');
@@ -59,4 +62,4 @@ function arquivoQueExiste(c, v, para, { pasta = false } = {}) {
   return { caminho: p, st };
 }
 
-module.exports = { tem, texto, semAcento, limpar, escolher, LIGAR, procurar, arquivoQueExiste };
+module.exports = { tem, texto, semAcento, limpar, quemLigar, escolher, LIGAR, procurar, arquivoQueExiste };

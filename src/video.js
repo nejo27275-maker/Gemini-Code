@@ -47,7 +47,7 @@ function destinoVideo({ saida, base, sufixo, cwd = process.cwd(), ext = '.mp4' }
 
 function rodar(ffmpeg, args, { timeoutMs = TIMEOUT_MS, execFileFn = execFile } = {}) {
   return new Promise((resolve, reject) => {
-    execFileFn(ffmpeg, args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFileFn(ffmpeg, args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (err) {
         const fim = String(stderr || err.message).trim().split('\n').slice(-3).join(' ').slice(0, 400);
         // v0.53.3: o ffmpeg nem abriu (biblioteca faltando: atualização pela metade no Termux)

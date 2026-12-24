@@ -1,9 +1,10 @@
 'use strict';
 // v0.107.0: a voz e a webcam na máquina de verdade. Um cabo de som virtual liga o alto-falante ao microfone (o VB-Cable no
 // Windows, o BlackHole no Mac, a saída de teste do PulseAudio no Linux): o gemini-code fala, ouve, e o som que chegou é comparado
-// com o que foi dito. A câmera do Linux é a de teste do próprio kernel (vivid) e a do Windows, a virtual do OBS.
+// com o que foi dito. A câmera do Linux é a de teste do próprio kernel (vivid) e a do Windows, a virtual do OBS, para a qual
+// tests/fixtures/cameraDoWindows.py manda a imagem.
 // Roda no CI: .github/workflows/computador.yml. Nenhuma IA é chamada: quem "entende" a fala aqui é o próprio teste.
-const { execFile, execFileSync } = require('node:child_process');
+const { spawn, execFile, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -15,6 +16,7 @@ const V = require('../src/pc/voz');
 const webcam = require('../src/pc/webcam');
 const voice = require('../src/voice/voice');
 const ferramenta = require('../src/tools/computadorTools');
+const { encerrarFilho } = require('../src/arvoreDeProcessos');
 
 const semSom = process.env.GEMINI_CODE_EXIGIR_SOM === '1' ? false : 'precisa do alto-falante ligado ao microfone por um cabo virtual: só roda com GEMINI_CODE_EXIGIR_SOM=1 (o CI liga)';
 const CAMERA = process.env.GEMINI_CODE_EXIGIR_CAMERA || '';
@@ -199,6 +201,16 @@ test('webcam: a lista das câmeras e uma foto de verdade, por cada programa que 
     assert.deepEqual(await webcam.cameras(c), []);
     await assert.rejects(() => camera.foto({ cwd: PASTA }), (e) => { t.diagnostic(e.message); return /^Nenhuma câmera disponível: /.test(e.message); });
     return;
+  }
+  if (process.platform === 'win32') {
+    const p = spawn('python', ['-I', path.join(__dirname, 'fixtures', 'cameraDoWindows.py')], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    t.after(() => encerrarFilho(p));
+    let dito = '';
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { dito += d; });
+    p.on('error', (e) => { dito += e.message; });
+    for (const fim = Date.now() + 60000; !/OBS Virtual Camera/.test(dito) && Date.now() < fim && p.exitCode === null;) await espera(100);
+    t.diagnostic(dito.trim());
+    await espera(1000);
   }
   const lista = await webcam.cameras(c);
   t.diagnostic(JSON.stringify(lista));

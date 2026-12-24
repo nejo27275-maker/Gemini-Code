@@ -69,6 +69,7 @@ const DO_WINDOWS = Object.freeze({
   'taskkill.exe': ['System32', 'taskkill.exe'],
   'rundll32.exe': ['System32', 'rundll32.exe'],
   'shutdown.exe': ['System32', 'shutdown.exe'],
+  'reg.exe': ['System32', 'reg.exe'],
   'explorer.exe': ['explorer.exe'],
 });
 

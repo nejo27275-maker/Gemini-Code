@@ -443,7 +443,7 @@ test('site: endereço da página de design (com o design pedido) e o site já ab
   // anotar e ler (o pid deste processo está vivo)
   const apagar = sc.anotarSite({ porta: 9999, token: 'c'.repeat(24) });
   const anotado = sc.siteAnotado();
-  assert.deepEqual(anotado, { porta: 9999, token: 'c'.repeat(24), pid: process.pid });
+  assert.deepEqual(anotado, { porta: 9999, token: 'c'.repeat(24), pid: process.pid, pasta: process.cwd(), semTerminal: false });
   const { SITE_ABERTO_PATH, PROTECTED_PATHS, SECRET_PATHS } = require('../src/config');
   conferirModo(SITE_ABERTO_PATH, 0o600);
   assert.ok(PROTECTED_PATHS.includes(SITE_ABERTO_PATH) && SECRET_PATHS.includes(SITE_ABERTO_PATH), 'o modelo não lê nem grava');

@@ -66,7 +66,7 @@ const programaMagick = (magick, nome) => (/(?:^|[\\/])magick(?:\.exe)?$/i.test(m
 
 function rodar(arquivo, args, { timeoutMs = TIMEOUT_MAGICK_MS } = {}) {
   return new Promise((resolve, reject) => {
-    execFile(arquivo, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(arquivo, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (err) {
         // v0.53.3: o ImageMagick nem abriu (biblioteca faltando: atualização pela metade no Termux)
         const dica = require('./bibliotecaQuebrada').dicaDeBiblioteca(stderr || err.message, { programa: 'o ImageMagick' });

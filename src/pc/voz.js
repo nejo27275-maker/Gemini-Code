@@ -12,7 +12,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const F = require('./fala');
 const { ps, jxa, lerPs, comoInstalar } = require('./sistema');
-const { semAcento, limpar, texto } = require('./comum');
+const { semAcento, limpar, quemLigar, texto } = require('./comum');
 
 // ---------------------------------------------------------------------------
 // Falar
@@ -213,14 +213,14 @@ const NO_LINUX = [
 /** Os jeitos de abrir o microfone aqui, do melhor para o pior. `arquivo`: onde o Mac grava. */
 const jeitos = (c, taxa, arquivo) => (c.sistema === 'windows' ? [gravarNoWindows(taxa)] : c.sistema === 'mac' ? [gravarNoMac(taxa, arquivo)] : NO_LINUX.map((f) => f(taxa)).filter((p) => c.tem(p.arquivo)));
 
-const ONDE_PERMITIR = { mac: 'Ajustes do Sistema › Privacidade e Segurança › Microfone (ligue o Terminal, ou o app de onde você abriu o gemini-code, e abra-o de novo)', windows: 'Configurações › Privacidade e segurança › Microfone (ligue também "Permitir que aplicativos da área de trabalho acessem seu microfone")' };
+const ondePermitir = (c) => ({ mac: `Ajustes do Sistema › Privacidade e Segurança › Microfone (ligue ${quemLigar()} e abra de novo)`, windows: 'Configurações › Privacidade e segurança › Microfone (ligue também "Permitir que aplicativos da área de trabalho acessem seu microfone")' })[c.sistema];
 /** Por que o microfone não abriu, com o caminho para resolver. O `codigo` é o que as páginas usam. */
 function erroDoMicrofone(c, codigo, detalhe = '') {
   const m = {
     'falta-programa': `para ouvir, falta um programa de gravação.${c.sistema === 'linux' ? ` Instale com: ${comoInstalar('pulseaudio-utils', { plataforma: c.plataforma, env: c.env, achar: c.achar })}` : ''}`,
     'sem-microfone': `não achei um microfone neste computador.${c.sistema === 'linux' ? ' Confira nas configurações de som se há um ligado como entrada.' : ''}`,
-    recusado: `o sistema não deixou usar o microfone.${ONDE_PERMITIR[c.sistema] ? ` Confira em ${ONDE_PERMITIR[c.sistema]}.` : ''}`,
-    mudo: `o microfone abriu, mas só veio silêncio total: ele está mudo, desligado ou sem permissão.${ONDE_PERMITIR[c.sistema] ? ` Confira em ${ONDE_PERMITIR[c.sistema]}.` : ' Confira nas configurações de som qual é a entrada e se ela não está no mudo.'}`,
+    recusado: `o sistema não deixou usar o microfone.${ondePermitir(c) ? ` Confira em ${ondePermitir(c)}.` : ''}`,
+    mudo: `o microfone abriu, mas só veio silêncio total: ele está mudo, desligado ou sem permissão.${ondePermitir(c) ? ` Confira em ${ondePermitir(c)}.` : ' Confira nas configurações de som qual é a entrada e se ela não está no mudo.'}`,
     demorou: 'o microfone não respondeu.',
     parou: 'o microfone parou no meio.',
   }[codigo];

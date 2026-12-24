@@ -58,5 +58,13 @@
       "win32"
     ],
     "motivo": "o limite de tamanho é do soquete Unix do Chrome, que no Windows não existe"
+  },
+  {
+    "arquivo": "tests/appDoComputador.test.js",
+    "teste": "o programa dentro do ícone do Mac: acha o Node, passa a página, e diz quando o Gemini Code mudou de lugar",
+    "fora": [
+      "win32"
+    ],
+    "motivo": "roda o programa do ícone do Mac com o /bin/sh, que no Windows não existe"
   }
 ]
