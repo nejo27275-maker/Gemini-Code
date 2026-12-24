@@ -19,7 +19,6 @@
     aparelho: `${SO_APP}: roda sozinho no aparelho, mesmo com a página fechada`,
     rede: `${SO_APP}: fala com as câmeras da sua rede, o que um site não pode`,
     plugins: `${SO_APP}: liga ferramentas do agente que mexem no aparelho`,
-    voz: `${SO_APP}: grava a sua autorização na hora e guarda a voz copiada só no aparelho`,
   });
   // v0.105.0: o que a versão web faz pelo gemini-code do aparelho (a página Aparelho, cada pedido com o "s" lá)
   const PELA_PONTE = 'pelo gemini-code do seu aparelho (ligue na página Aparelho; cada pedido pede o seu "s" no terminal de lá)';
@@ -34,9 +33,14 @@
         { nome: 'Chat', funcoes: [
           pagina('Conversar', 'Perguntar, pedir código, mandar foto, áudio ou vídeo', '/chat'),
           pagina('Modo voz', 'A esfera: conversar falando, sem as mãos', '/', { caminhoWeb: '/voz' }),
+          pagina('Voz ao vivo', 'Como numa ligação: a IA ouve, responde falando e vê a câmera ou a tela', '/aovivo', { soWeb: true }),
+          pagina('Modo medicina', 'Explica doenças, exames e o corpo, sem diagnosticar', '/chat?modo=medicina', { soWeb: true }),
+          pagina('Modo cyber', 'Proteger contas, celular e computador', '/chat?modo=cyber', { soWeb: true }),
+          pagina('Conversas guardadas', 'Abrir uma conversa antiga e continuar', '/chat?painel=conversas', { soWeb: true }),
         ] },
         { nome: 'Companheiro', funcoes: [
           pagina('Bichinho', 'O companheiro animado: dar comida, brincar e conversar', '/bichinho'),
+          pagina('Aliados', 'Uma IA com um papel só dela (professor, treinador, o que você inventar), com memória e arquivos', '/aliados', { soWeb: true }),
         ] },
       ],
     },
@@ -46,6 +50,8 @@
         { nome: 'Imagem', funcoes: [
           pedido('Criar imagem', 'Uma imagem nova a partir de uma descrição', 'Cria uma imagem de '),
           pedido('Editar foto', 'Mande a foto no chat e diga o que mudar', 'Edita a foto que eu vou mandar: '),
+          pagina('Ajustar foto sem IA', 'Cortar, girar, luz, filtros e tamanho, sem gastar nada', '/oficina', { aba: 'foto', soWeb: true }),
+          pagina('Holograma', 'A sua foto pronta para a pirâmide de holograma, parada ou girando', '/oficina', { aba: 'holograma', soWeb: true }),
         ] },
         { nome: 'Design', funcoes: [
           pagina('Quadro', 'Uma tela, um post ou uma página para desenhar', '/design', { aba: 'quadro' }),
@@ -63,17 +69,20 @@
           pagina('Copiar instrumento', 'Tirar a melodia de uma gravação', '/musica', { aba: 'copiar' }),
           pagina('Ver uma música', 'Tom, andamento e notas de um áudio', '/musica', { aba: 'ver' }),
           pagina('Efeitos sonoros', 'Chuva, sino, alarme e outros, feitos no aparelho', '/musica', { aba: 'efeitos' }),
-          pedido('Música pela conversa', 'A IA compõe e salva .mid e .wav', 'Cria uma música ', { soApp: true }),
+          pedido('Música pela conversa', 'A IA compõe e entrega o áudio para ouvir e baixar', 'Cria uma música '), // v0.110.0: também na versão web
+          pedido('Instrumental com IA', 'Uma música gravada pela Lyria, do Google (plano pago: o preço aparece antes)', 'Cria um instrumental com IA: ', { soWeb: true }),
         ] },
         { nome: 'Modelo 3D', funcoes: [
           pedido('Criar modelo 3D', 'GLB, OBJ ou STL (para imprimir), com prévia e botão de baixar', 'Cria um modelo 3D de '), // v0.106.0: na versão web, montado no navegador
         ] },
         { nome: 'Vídeo', funcoes: [
+          pedido('Vídeo com IA', 'Um vídeo novo a partir de uma descrição (plano pago: o preço aparece antes)', 'Cria um vídeo com IA de ', { soWeb: true }),
+          pagina('Vídeo com as suas fotos', 'Uma sequência de fotos com movimento e texto, sem IA', '/oficina', { aba: 'video', soWeb: true }),
           pedido('Editar vídeo', 'Cortar, legendar, acelerar e melhorar', 'Edita o vídeo que eu vou mandar: ', { soApp: true }),
           pagina('Editor de vídeo e áudio', 'Cortar um trecho, ajustar o som e pôr legendas (a IA escreve pelo som)', '/editor', { soWeb: true }),
         ] },
         { nome: 'Voz', funcoes: [
-          pagina('Minha voz', 'Uma cópia da sua própria voz, com frase de autorização (ElevenLabs, com a sua chave)', '/minha-voz', { web: false, motivo: MOTIVO.voz }),
+          pagina('Minha voz', 'Uma cópia da sua própria voz, com frase de autorização (ElevenLabs, com a sua chave)', '/minha-voz'), // v0.110.0: também na versão web
         ] },
         { nome: 'VTuber', funcoes: [
           pagina('Boneco que imita você', 'A câmera segue o seu rosto e o boneco vira, pisca e fala junto', '/vtuber'),
@@ -81,6 +90,11 @@
         { nome: 'Sites', funcoes: [
           pagina('Criar site', 'Um site de uma página, com prévia e download', '/web#site', { soWeb: true }),
           pedido('Criar site', 'Um site com os arquivos no seu projeto', 'Cria um site de uma página sobre ', { web: false, soApp: true, motivo: MOTIVO.arquivos }),
+          pagina('Projeto para baixar', 'O esqueleto de um site, um app web ou um jogo, em ZIP', '/oficina', { aba: 'projeto', soWeb: true }),
+        ] },
+        { nome: 'Slides e documentos', funcoes: [ // v0.110.0
+          pedido('Apresentação de slides', 'A IA escreve os slides e entrega um arquivo que abre no navegador', 'Faz uma apresentação de slides sobre ', { soWeb: true }),
+          pedido('Documento para imprimir', 'Um trabalho, uma carta ou um relatório, pronto para imprimir ou salvar em PDF', 'Faz um documento para imprimir sobre ', { soWeb: true }),
         ] },
       ],
     },
@@ -93,6 +107,13 @@
           pagina('Foco', 'Cronômetro pomodoro com pausas', '/estudo', { aba: 'foco' }),
           pagina('Progresso', 'Sequência de dias, plano até a prova', '/estudo', { aba: 'progresso' }),
           pedido('Tutor do 6º ao 9º ano', 'Explica passo a passo no seu ano, sem dar a resposta de cara', 'Sou do 7º ano e quero estudar '),
+        ] },
+        { nome: 'Estudar jogando', funcoes: [ // v0.110.0
+          pagina('Missão Saber', '6 matérias e 30 assuntos do Fundamental, com fases, vidas e o tutor', '/missao-saber', { soWeb: true }),
+          pagina('Estudo Gamer', 'A prova do 5º ano em fases, com simulado e chefão', '/estudo-gamer', { soWeb: true }),
+        ] },
+        { nome: 'Programação', funcoes: [
+          pagina('Dúvidas de código sem IA', 'JavaScript, Python, Git e mais: responde do que já sabe, sem internet', '/oficina', { aba: 'code-ia', soWeb: true }),
         ] },
         { nome: 'Xadrez', funcoes: [
           pagina('Partida', 'Jogar contra a máquina', '/xadrez', { aba: 'partida' }),
@@ -108,6 +129,8 @@
           pagina('Academia', 'Séries, carga e progresso', '/treino', { aba: 'academia' }),
           pagina('Futebol', 'O treino no campo, com apito e voz', '/treino', { aba: 'treinador' }),
           pagina('Por tempo', 'Cronômetro de exercícios', '/treino', { aba: 'livre' }),
+          pedido('Treino pela conversa', 'Futebol ou academia: a idade, o tempo e o objetivo, e a IA monta', 'Monta um treino de '),
+          pagina('Prancheta tática', 'Desenhar a formação e as jogadas, e baixar a imagem', '/oficina', { aba: 'prancheta', soWeb: true }),
         ] },
         { nome: 'Bíblia', funcoes: [
           pagina('Ler e ouvir', 'A tradução que você escolher, versículo do dia e plano', '/biblia'),
@@ -119,9 +142,16 @@
       sub: [
         { nome: 'Dia a dia', funcoes: [
           pagina('Meu dia', 'Agenda de hoje e amanhã, tarefas e e-mails não lidos', '/dia'),
+          pagina('Agenda', 'Compromissos com aviso, guardados neste navegador', '/oficina', { aba: 'agenda', soWeb: true }),
+          pagina('WhatsApp, SMS, e-mail e ligação', 'Escreve a mensagem e abre o app com tudo pronto: quem envia é você', '/oficina', { aba: 'telefone', soWeb: true }),
           pagina('Automações', 'O que o Gemini Code faz sozinho, agora ou depois', '/automacoes'),
           pagina('Câmeras', 'Câmeras IP com alertas de movimento', '/cameras', { soApp: true }),
           pedido('Câmeras', 'As câmeras IP da sua rede: listar, testar e ver os eventos', 'Mostra as minhas câmeras IP e os últimos eventos', { soWeb: true, ponte: true }),
+        ] },
+        { nome: 'Segurança', funcoes: [ // v0.110.0
+          pagina('É golpe?', 'Cole a mensagem ou o link: os sinais de golpe, sem abrir nada', '/oficina', { aba: 'golpe', soWeb: true }),
+          pagina('Senha forte', 'Medir uma senha, ver se já vazou e criar uma nova', '/oficina', { aba: 'senha', soWeb: true }),
+          pagina('Cofre de arquivos', 'Trancar um arquivo com senha e abrir depois, aqui ou no celular', '/oficina', { aba: 'cofre', soWeb: true }),
         ] },
         { nome: 'Ajustes', funcoes: [
           pagina('Chaves', 'A chave do Gemini e de outras IAs', '/chaves'),

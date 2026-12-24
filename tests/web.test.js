@@ -1165,13 +1165,14 @@ const ARQUIVOS_WEB = wc.arquivosDaWeb();
 const scriptsDe = (html) => [...html.matchAll(/<script defer src="\/([^"]+)"><\/script>/g)].map((m) => m[1]);
 
 test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor uma vez antes do comum.js, só arquivos que existem', () => {
-  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aovivo.html', 'aparelho.html', 'aprendizado.html', 'arquivos.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'musica.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
+  assert.deepEqual(Object.keys(wc.PAGINAS_DO_SITE).sort(), ['aliados.html', 'aovivo.html', 'aparelho.html', 'aprendizado.html', 'arquivos.html', 'automacoes.html', 'biblia.html', 'bichinho.html', 'chat.html', 'chaves.html', 'design.html', 'dia.html', 'editor.html', 'estudo.html', 'funcoes.html', 'index.html', 'minha-voz.html', 'musica.html', 'oficina.html', 'plugins.html', 'treino.html', 'voz.html', 'vtuber.html', 'xadrez.html']);
   // v0.101.0: o que cada página carrega antes do comum.js além do motor (o carregador dos módulos do celular e o
   // pacote daquela página), e nenhuma outra página
   const servicos = ['modulos-web.js', 'servicos-web.js'];
   const aprender = ['aprender-nucleo.js', 'web-aprender.js']; // v0.107.0: aprender sozinha (o núcleo e o lado do navegador)
   // v0.108.0: o modelo 3D sem tag (vem quando a IA chama o model3d)
-  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', ...aprender];
+  // v0.110.0: as ferramentas grandes (web-extras.js) e os aliados (o código do celular deles também vem sem tag, só quando usa)
+  const ias = ['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js', 'web-extras.js', ...aprender, 'web-aliados.js'];
   assert.deepEqual(JSON.parse(JSON.stringify(wc.DO_MOTOR_POR_PAGINA)), {
     'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
     'dia.html': servicos, 'automacoes.html': servicos, 'plugins.html': servicos, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
@@ -1181,6 +1182,10 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     // v0.107.0: "O que eu aprendi" estuda com quem responde no chat; o widget do app para Android também responde com ela
     'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...aprender],
     'widget.html': ['modulos-web.js', 'ias-web.js', ...aprender],
+    // v0.110.0: os aliados, a Oficina (sem o motor da IA) e Minha voz
+    'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', 'web-aliados.js'],
+    'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'],
+    'minha-voz.html': ['modulos-web.js', 'node-web.js', 'voz-web.js', 'web-voz.js'],
   });
   assert.ok(Object.isFrozen(wc.DO_MOTOR_POR_PAGINA));
   assert.equal(ARQUIVOS_WEB['index.html'], ARQUIVOS_WEB['chat.html'], 'o endereço principal é o chat');
@@ -1189,6 +1194,7 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     // v0.104.0: o modo VTuber com a dele (WebAssembly e os arquivos do próprio site)
     // v0.105.0: o Meu dia, as chaves e as automações com a delas (o Google e a previsão do tempo)
     const csp = nome === 'vtuber.html' ? wc.CSP_VTUBER : nome === 'aovivo.html' ? wc.CSP_AOVIVO : nome === 'chaves.html' ? wc.CSP_CHAVES : nome === 'aparelho.html' ? wc.CSP_APARELHO : nome === 'aprendizado.html' ? wc.CSP_APRENDIZADO
+      : nome === 'aliados.html' ? wc.CSP_WIDGET : nome === 'oficina.html' ? wc.CSP_OFICINA : nome === 'minha-voz.html' ? wc.CSP_VOZ_CLONADA
       : ['dia.html', 'automacoes.html'].includes(nome) ? wc.CSP_SERVICOS : ['index.html', 'chat.html', 'voz.html'].includes(nome) ? wc.CSP_CHAT : wc.CSP_PAGINA;
     const meta = `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
     assert.equal(html.split(meta).length - 1, 1, nome);
@@ -1205,12 +1211,13 @@ test('as páginas do celular no modo web: a CSP na meta antes de tudo, o motor u
     assert.equal(scripts.includes('biblia-web.js'), nome === 'biblia.html', `${nome}: a Bíblia do celular só na página da Bíblia`);
     assert.equal(scripts.includes('modulos-web.js'), proprio.length > 0, `${nome}: o carregador só onde há módulos do celular`);
     assert.equal(scripts.includes('servicos-web.js'), ['dia.html', 'automacoes.html', 'plugins.html', 'chaves.html'].includes(nome), `${nome}: o Meu dia e as automações do celular só nas páginas delas`);
-    assert.equal(scripts.includes('ias-web.js'), ['index.html', 'chat.html', 'voz.html', 'chaves.html', 'aprendizado.html'].includes(nome), `${nome}: as outras IAs só no chat, no modo voz, nas chaves e no estudo de "O que eu aprendi"`);
+    assert.equal(scripts.includes('ias-web.js'), ['index.html', 'chat.html', 'voz.html', 'chaves.html', 'aprendizado.html', 'aliados.html'].includes(nome), `${nome}: as outras IAs só no chat, no modo voz, nas chaves, nos aliados e no estudo de "O que eu aprendi"`);
     assert.equal(scripts.includes('web-aprender.js'), ['index.html', 'chat.html', 'voz.html', 'aprendizado.html'].includes(nome), `${nome}: aprender sozinha só no chat, no modo voz e na página dela`);
     assert.equal(scripts.includes('ferramentas-web.js'), ['index.html', 'chat.html', 'voz.html'].includes(nome), `${nome}: as ferramentas do site só no chat e no modo voz`);
     assert.ok(!scripts.includes('model3d-web.js'), `${nome}: o modelo 3D não vai numa tag (v0.108.0: vem quando a IA chama)`);
     assert.equal(scripts.includes('arquivos-web.js'), nome === 'arquivos.html', `${nome}: a reversa e os segredos só na página Arquivos`);
-    assert.equal(scripts.includes('node-web.js'), ['index.html', 'chat.html', 'voz.html', 'arquivos.html'].includes(nome), `${nome}: o pouco do Node só onde o 3D ou a reversa rodam`);
+    assert.ok(!scripts.includes('extras-web.js'), `${nome}: as ferramentas grandes não vão numa tag (vêm quando a IA chama)`);
+    assert.equal(scripts.includes('node-web.js'), ['index.html', 'chat.html', 'voz.html', 'arquivos.html', 'aliados.html', 'oficina.html', 'minha-voz.html'].includes(nome), `${nome}: o pouco do Node só onde o 3D ou a reversa rodam`);
     for (const a of wc.arquivosDaPagina(html)) assert.ok(Object.prototype.hasOwnProperty.call(ARQUIVOS_WEB, a), `${nome} carrega ${a}`);
     assert.ok(!/ (src|href)="(?!\/|#|https:\/\/)/.test(html.replace(/<a [^>]*>/g, '')), `${nome}: todo arquivo pelo endereço absoluto`);
   }
@@ -1768,7 +1775,7 @@ test('v0.104.0: na versão web, a conversa simples vai com pensamento baixo; o r
   // quem mede o pedido é o chat (web-api.js, a mesma conta do site e do terminal): com um anexo ou o contexto de outra
   // página, não é uma conversa simples
   const pub = path.join(__dirname, '..', 'src', 'web', 'publico');
-  assert.match(fs.readFileSync(path.join(pub, 'web-api.js'), 'utf8'), /const nivel = R\.avaliar\(escrito, \{ anexos: anexos\.length > 0, contexto: Boolean\(/);
+  assert.match(fs.readFileSync(path.join(pub, 'web-api.js'), 'utf8'), /const nivel = corpo\.rapido === true && corpo\.ultra !== true \? 'simples' : R\.avaliar\(escrito, \{ anexos: anexos\.length > 0, contexto: Boolean\(/);
   assert.match(fs.readFileSync(path.join(pub, 'web-base.js'), 'utf8'), /const PRAZO_MELHORAR_MS = 6000;/);
 });
 

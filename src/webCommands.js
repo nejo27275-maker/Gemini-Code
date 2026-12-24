@@ -70,8 +70,14 @@ const CSP_APP_APARELHO = `${CSP_APARELHO}; frame-ancestors 'none'`;
 // perigosos da Cloudflare (vai só o nome do site) e a de senhas vazadas (vão só 5 letras do resumo da senha)
 const HOSTS_OFICINA = 'https://security.cloudflare-dns.com https://api.pwnedpasswords.com';
 const CSP_OFICINA = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src ${HOSTS_OFICINA}`);
+// v0.110.0: "Minha voz" fala com a ElevenLabs (a chave da pessoa) e com o Gemini (que confere a frase de autorização)
+const CSP_VOZ_CLONADA = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', 'connect-src https://generativelanguage.googleapis.com https://api.elevenlabs.io');
+// v0.110.0: os apps de estudo (src/web/estudoNaWeb.js): o CSS deles usa estilos escritos nos elementos e as fontes do Google
+const CSP_ESTUDO_APPS = CSP_PAGINA.replace("style-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com").replace("font-src 'self' data:", "font-src 'self' data: https://fonts.gstatic.com");
+const ESTUDO_NA_WEB = require('./web/estudoNaWeb');
+const ENDERECOS_ESTUDO = Object.freeze(Object.keys(ESTUDO_NA_WEB.APPS).map((n) => `/${n}`));
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
-const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET : e === '/oficina' ? CSP_OFICINA : e === '/minha-voz' ? CSP_VOZ_CLONADA : ENDERECOS_ESTUDO.includes(e) ? CSP_ESTUDO_APPS
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
@@ -94,6 +100,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   'aparelho.html': 'aparelho.html', // v0.105.0: a ponte segura com o gemini-code do aparelho (cada ação aprovada lá)
   'arquivos.html': 'arquivos.html', // v0.106.0: procurar segredos e a engenharia reversa, com o arquivo só no navegador
   'aprendizado.html': 'aprendizado.html', // v0.107.0: o que a IA aprendeu sozinha com a pessoa
+  'minha-voz.html': 'minha-voz.html', // v0.110.0: a cópia da própria voz (ElevenLabs), com a frase de autorização
   'oficina.html': 'oficina.html', // v0.110.0: as ferramentas sem IA (golpe, senha, cofre, foto, holograma, vídeo, prancheta...)
   'aliados.html': 'aliados.html', // v0.110.0: os aliados (agentes com papel, memória e arquivos próprios)
 });
@@ -119,6 +126,7 @@ const DO_MOTOR_POR_PAGINA = Object.freeze({
   'index.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'chat.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'voz.html': [...IAS_WEB, ...EXTRAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'arquivos.html': ARQUIVOS_WEB,
   'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB],
   'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', ...ALIADOS_WEB],
+  'minha-voz.html': ['modulos-web.js', 'node-web.js', 'voz-web.js', 'web-voz.js'], // v0.110.0
   'oficina.html': ['modulos-web.js', 'node-web.js', 'oficina-web.js'], // v0.110.0
   'widget.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB], // v0.107.0: só no app do Android (a página que responde o widget)
 });
@@ -380,6 +388,8 @@ const pacoteDosExtras = () => pacote('extras-web.js', MODULOS_DOS_EXTRAS, {
   'extras/musica/arquivos.js': `const novos = []; module.exports = { _novos: novos, pastaDeSaida: () => '/web', pastaDasMusicas: () => '/web', nomeDeArquivo: () => 'instrumental',
   gravarNovos(d, n, lista) { return lista.map(([ext, bytes]) => { novos.push({ ext: ext.slice(1), bytes }); return d + '/' + n + ext; }); } };`,
 });
+/** v0.110.0: as regras de "Minha voz" (src/web/publico/voz-web.js). */
+const pacoteDaVoz = () => pacote('voz-web.js', { 'voz/vozClonada.js': path.join(RAIZ, 'vozClonada.js') });
 /** v0.106.0: o modelo 3D para o chat (src/web/publico/model3d-web.js). */
 const pacoteDo3d = () => pacote('model3d-web.js', MODULOS_DO_3D);
 
@@ -425,6 +435,7 @@ function arquivosDaWeb() {
     'aliados-web.js': pacoteDosAliados,
     'oficina-web.js': pacoteDaOficina,
     'extras-web.js': pacoteDosExtras,
+    'voz-web.js': pacoteDaVoz,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
   for (const [nome, [n, mascaravel, tipo]] of Object.entries(ICONES)) gerados[nome] = () => iconeDe(tipo, n, { mascaravel });
@@ -438,6 +449,9 @@ function arquivosDaWeb() {
     else throw new Error(`versão web: não achei o arquivo "${nome}" que uma página carrega`);
   }
   for (const nome of Object.keys(ICONES)) if (arquivos[nome] === undefined) arquivos[nome] = gerados[nome](); // os ícones dos atalhos
+  // os dois apps de estudo (v0.110.0)
+  Object.assign(arquivos, ESTUDO_NA_WEB.arquivosDoEstudo(cspDoEndereco));
+  for (const nome of ESTUDO_NA_WEB.MOTOR_DO_APP) if (arquivos[nome] === undefined) arquivos[nome] = ler(PUBLICO_WEB, nome);
   arquivos['sw.js'] = trabalhadorDoSite(arquivos);
   return arquivos;
 }
@@ -446,7 +460,7 @@ function arquivosDaWeb() {
 // frame-ancestors, que a meta não aceita); a Vercel lê o vercel.json do repositório (o mesmo, em configDaVercel); o
 // GitHub Pages não lê nada disso (por isso a página também se recusa a rodar dentro de outro site, por conta própria) e
 // precisa do .nojekyll para servir tudo como está. Cada endereço recebe uma CSP só: a das páginas ou a da prévia.
-const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter((n) => n !== 'index.html').map(enderecoDe), '/web'];
+const ENDERECOS_DAS_PAGINAS = () => ['/', ...Object.keys(PAGINAS_DO_SITE).filter((n) => n !== 'index.html').map(enderecoDe), '/web', ...ENDERECOS_ESTUDO];
 const CABECALHOS_DA_PAGINA = (endereco = '') => {
   const e = endereco; // '' = uma página qualquer (a CSP de sempre)
   const csp = cspDoEndereco(e);
@@ -684,5 +698,5 @@ module.exports = {
   CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, CSP_APRENDIZADO, HOSTS_IAS, HOSTS_WIKIPEDIA, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
   paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
-  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET,
+  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET, CSP_OFICINA, CSP_VOZ_CLONADA, CSP_ESTUDO_APPS, ENDERECOS_ESTUDO,
 };

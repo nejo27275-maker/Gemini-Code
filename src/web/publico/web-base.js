@@ -613,7 +613,7 @@
    * IA no editor, que pede a resposta em JSON). Devolve { texto } ou { erro }; trancado sobe. A instrução padrão diz que
    * ninguém está olhando e que a IA não mexe em nada.
    */
-  async function perguntarUmaVez(pedido, sinal, { sistema = '', emJson = false, anexos = [] } = {}) {
+  async function perguntarUmaVez(pedido, sinal, { sistema = '', emJson = false, anexos = [], longo = false } = {}) {
     let escolhida;
     try { escolhida = await modelos(); } catch (e) {
       if (e && e.trancado) throw e;
@@ -626,7 +626,7 @@
     const corpo = {
       systemInstruction: { parts: [{ text: sistema || `Você responde dentro de uma automação do gemini-code, sem ninguém olhando: responda direto ao pedido, em português do Brasil, sem perguntas de volta. Você não mexe em nada (não há ferramentas). ${Mel.ESCRITA}` }] },
       // v0.105.0: anexos (o som de um trecho, no editor de vídeo e áudio) vão junto, inteiros, como dados
-      contents: [{ role: 'user', parts: [{ text: String(pedido || '').slice(0, emJson ? 120000 : 8000) }, ...(Array.isArray(anexos) ? anexos : []).slice(0, 4).map((a) => ({ inlineData: { mimeType: a.mimeType, data: a.data } }))] }],
+      contents: [{ role: 'user', parts: [{ text: String(pedido || '').slice(0, emJson || longo ? 120000 : 8000) }, ...(Array.isArray(anexos) ? anexos : []).slice(0, 4).map((a) => ({ inlineData: { mimeType: a.mimeType, data: a.data } }))] }],
       ...(emJson ? { generationConfig: { responseMimeType: 'application/json' } } : {}),
       ...(Array.isArray(seguranca) && seguranca.length ? { safetySettings: seguranca } : {}),
     };

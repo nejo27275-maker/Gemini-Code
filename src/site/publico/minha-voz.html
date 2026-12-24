@@ -28,7 +28,12 @@
 
     <section id="sem-chave" class="cartao" hidden>
       <h2 class="cartao-titulo">Falta a chave da ElevenLabs</h2>
-      <p class="explica">No Termux ou no PC, guarde no cofre: <code>gemini-code segredos guardar ELEVENLABS_API_KEY --hosts api.elevenlabs.io</code> e abra esta página de novo.</p>
+      <form id="form-chave" class="campo" data-so-web hidden>
+        <label class="campo">A sua chave (elevenlabs.io, em API Keys)<input id="chave" type="password" maxlength="200" autocomplete="off" spellcheck="false"></label>
+        <div class="botoes"><button class="botao primario" type="submit">Guardar a chave</button></div>
+        <p class="explica">Ela fica cifrada neste navegador e só vai para a ElevenLabs. Copiar a voz precisa de um plano pago de lá.</p>
+      </form>
+      <p class="explica" data-so-celular>No Termux ou no PC, guarde no cofre: <code>gemini-code segredos guardar ELEVENLABS_API_KEY --hosts api.elevenlabs.io</code> e abra esta página de novo.</p>
     </section>
 
     <section id="passo-gravar" class="cartao" hidden>
@@ -59,6 +64,7 @@
       <div class="botoes"><a id="btn-baixar" class="botao" hidden download="voz-sintetica.mp3">Baixar (MP3 marcado como sintético)</a></div>
       <div class="botoes"><button id="btn-apagar" class="botao" type="button">Apagar a minha voz</button></div>
     </section>
+    <div class="botoes" data-so-web hidden><button id="btn-tirar-chave" class="botao" type="button" hidden>Tirar a chave da ElevenLabs deste navegador</button></div>
   </main>
 </div>
 <script src="/comum.js"></script>

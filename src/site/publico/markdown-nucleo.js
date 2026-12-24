@@ -758,7 +758,7 @@
 
     function zerar() { fixo = ''; usados = new Set(); mapa = new Map(); abertos = []; el.replaceChildren(); }
     function desenhar(bruto, fim) {
-      const texto = String(bruto == null ? '' : bruto).replace(/\r\n?/g, '\n');
+      const texto = corrigirMojibake(bruto).replace(/\r\n?/g, '\n'); // v0.110.0: os acentos quebrados já saem certos
       if (!texto.startsWith(fixo)) zerar();
       const resto = texto.slice(fixo.length, fixo.length + MAX_MD);
       const linhas = (fim ? resto : fecharPontas(resto)).split('\n');

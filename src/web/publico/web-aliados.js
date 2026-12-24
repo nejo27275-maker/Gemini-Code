@@ -203,7 +203,7 @@
       if (r.erro) throw erro(502, r.erro);
       texto = r.texto || '';
     }
-    let j = null;
+    let j;
     try { j = JSON.parse(texto.slice(texto.indexOf('{'), texto.lastIndexOf('}') + 1)); } catch { j = null; }
     if (!objeto(j) || typeof j.instructions !== 'string' || !j.instructions.trim()) throw erro(502, 'a IA não escreveu direito: tente de novo, com outras palavras');
     const L = P.LIMITES;
@@ -267,7 +267,9 @@
       }
       if (qual === 'exportar') {
         const r = await exigir(nome);
-        const { createdAt: _c, updatedAt: _u, ...agente } = r.agente;
+        const agente = { ...r.agente };
+        delete agente.createdAt;
+        delete agente.updatedAt;
         return { pacote: {
           formato: 'gemini-code-aliado', version: agente.version, agente,
           ...(r.conhecimento.length ? { conhecimento: r.conhecimento.map(({ arquivo, texto }) => ({ arquivo, texto })) } : {}),

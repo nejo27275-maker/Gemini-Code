@@ -1517,6 +1517,7 @@
       if (rota === '/api/editor/legendar') return await rotaLegendar(c, signal);
       if (rota.startsWith('/api/aparelho/')) return await rotaAparelho(rota.slice('/api/aparelho/'.length), c);
       if (rota === '/api/automacoes/servico') return await rotaServico(c);
+      if (rota.startsWith('/api/voz/') && window.GeminiWebVoz) return await window.GeminiWebVoz.pedir(rota.slice('/api/voz/'.length), c); // v0.110.0: Minha voz
       if (rota.startsWith('/api/chaves/')) return await rotaChaves(rota.slice('/api/chaves/'.length), c);
       if (rota.startsWith('/api/modelos/')) return await rotaModelos(rota.slice('/api/modelos/'.length), c);
       if (rota.startsWith('/api/plugins/')) return rotaPlugins(rota.slice('/api/plugins/'.length));
