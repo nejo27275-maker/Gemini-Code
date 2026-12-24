@@ -66,13 +66,7 @@
   });
   const MODO_GUARDADO = 'gc-modo-chat';
   let modo = '';
-  let ultra = false;
-  try {
-    const m = sessionStorage.getItem(MODO_GUARDADO);
-    if (m === '__ultra') ultra = true;
-    else if (m && [...elSelModo.options].some((o) => o.value === m)) modo = m;
-    ultra = ultra || sessionStorage.getItem('gc-ultra') === '1';
-  } catch { /* sem sessionStorage */ }
+  try { const m = sessionStorage.getItem(MODO_GUARDADO); if (m && [...elSelModo.options].some((o) => o.value === m)) modo = m; } catch { /* sem sessionStorage */ }
   // v0.105.0: aberta por um atalho de modo (o app do Android, o app instalado): o modo pedido, se existir na lista
   const modoDaAbertura = G.abertura && G.abertura.modo === 'normal' ? '' : G.abertura && G.abertura.modo;
   if (G.abertura && G.abertura.modo && (modoDaAbertura === '' || [...elSelModo.options].some((o) => o.value === modoDaAbertura))) {
@@ -83,12 +77,10 @@
   if (G.abertura && (G.abertura.modo || G.abertura.painel) && /[?&](modo|painel)=/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch { /* fica na barra */ } }
   elSelModo.value = modo;
   elSelModo.addEventListener('change', () => {
-    const valor = elSelModo.value;
-    marcarUltra(false);
-    modo = valor;
-    try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* sem armazenamento */ }
+    modo = elSelModo.value;
+    try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* só não guarda */ }
     const o = elSelModo.selectedOptions[0];
-    anunciar(modo ? `Modo ${o ? o.textContent : modo} ligado: vale a partir da próxima mensagem.` : 'Modelo Normal.');
+    anunciar(modo ? `Modo ${o ? o.textContent : modo} ligado: vale a partir da próxima mensagem.` : 'Modo normal.');
   });
   // as sugestões da página (voltam quando a conversa é com o agente geral); na versão web, as que não usam o celular
   const SUGESTOES_WEB = [
@@ -122,6 +114,10 @@
     return e;
   }
   const anunciar = (texto) => { elStatus.textContent = texto; };
+  // v0.108.1: um aviso sobre o que a pessoa tentou fazer no meio da resposta fica à vista por alguns segundos: o
+  // andamento ("Melhorando…", "Pensando…") que chega nesse tempo não passa por cima dele
+  let avisoAte = 0;
+  const avisarNoMeio = (texto) => { avisoAte = performance.now() + 4000; anunciar(texto); };
 
   // rolagem: acompanha o fim só se a pessoa já estiver lá embaixo (lendo algo mais acima, não puxa a tela)
   let noFim = true;
@@ -683,7 +679,7 @@
           // v0.74.0: antes de pensar, o pedido fica mais claro. v0.88.0: a versão web diz o que está fazendo (o motor do
           // xadrez analisando, o modelo trocado no modo contínuo)
           const novoEstado = typeof ev.texto === 'string' && ev.texto ? ev.texto : ev.estado === 'melhorando' ? 'Melhorando o seu pedido…' : 'Pensando…';
-          if (!parando && novoEstado !== estadoAnunciado) { estadoAnunciado = novoEstado; anunciar(novoEstado); }
+          if (!parando && novoEstado !== estadoAnunciado) { estadoAnunciado = novoEstado; if (performance.now() >= avisoAte) anunciar(novoEstado); }
         } else if (ev.tipo === 'melhorado') {
           mostrarMelhorado(liVoce, String(ev.texto || ''), String(ev.motivo || ''));
           rolar();
@@ -850,6 +846,7 @@
     if (lembrar) { try { sessionStorage.setItem('gc-ate-terminar', ateTerminar ? '1' : '0'); } catch { /* sem armazenamento */ } }
   }
   // v0.73.0: o modo Ultra (o modelo mais forte da chave, pensando no máximo; fica lembrado nesta aba)
+  let ultra = false;
   function marcarUltra(ligado, { lembrar = true } = {}) {
     ultra = Boolean(ligado);
     elUltra.setAttribute('aria-pressed', String(ultra));
@@ -1594,7 +1591,7 @@
     const nome = elSelAliado.value || null;
     const voltar = () => { elSelAliado.value = aliadoAtual || ''; };
     if (nome === aliadoAtual) return;
-    if (ocupado) { anunciar('Espere a resposta terminar para trocar.'); voltar(); return; }
+    if (ocupado) { avisarNoMeio('Espere a resposta terminar para trocar.'); voltar(); return; }
     if (elLista.childElementCount && !window.confirm(`Trocar para ${nome ? `o aliado "${nome}"` : 'o agente geral'} começa uma conversa nova. Trocar?`)) { voltar(); return; }
     let d;
     try {
@@ -1624,8 +1621,7 @@
       .filter((e) => e && typeof e.valor === 'string' && typeof e.rotulo === 'string' && e.rotulo).slice(0, 12);
     const fixa = escolhas.length === 1 && escolhas[0].fixa === true;
     iaFixa = fixa;
-    // Mostrar a caixa mesmo com uma única opção (por exemplo, Gemini): ela continua identificando a IA ativa.
-    if (escolhas.length === 0 && !fixa) { elIaCaixa.hidden = true; ajustarEscolhas(); return; }
+    if (escolhas.length === 0) { elIaCaixa.hidden = true; ajustarEscolhas(); return; }
     elSelIa.replaceChildren(...escolhas.map((e) => {
       const op = criar('option', '', e.rotulo);
       op.value = e.valor;
@@ -1640,7 +1636,8 @@
       : (typeof estado.agora === 'string' && estado.agora ? `Agora responde: ${estado.agora}` : '');
     elIaCaixa.title = dica;
     elSelIa.title = dica; // a descrição para o leitor de tela (o nome é o aria-label)
-    elIaCaixa.hidden = false;
+    // v0.108.1: com uma IA só, nada no topo (como na v0.106.0): quem responde fica no menu, em "Quem responde"
+    elIaCaixa.hidden = escolhas.length < 2 && !fixa;
     ajustarEscolhas();
   }
   let trocandoIa = false; // uma troca por vez (duas respostas fora de ordem deixariam a caixa com a IA errada)
@@ -1664,7 +1661,7 @@
     const voltar = () => { elSelIa.value = iaAtual; elSelIa.dispatchEvent(new Event('gc-ia-sync')); };
     if (valor === iaAtual) return;
     if (trocandoIa) { voltar(); return; }
-    if (ocupado) { anunciar('Espere a resposta terminar para trocar de IA.'); voltar(); return; }
+    if (ocupado) { avisarNoMeio('Espere a resposta terminar para trocar de IA.'); voltar(); return; }
     let d;
     trocandoIa = true;
     vezIa += 1; // uma leitura que ainda não voltou fica velha
@@ -1711,7 +1708,7 @@
 
     function renderizar() {
       const termo = busca.value.trim().toLocaleLowerCase();
-      const opcoes = Array.from(elSelIa.options).filter((op) => op.value !== '');
+      const opcoes = Array.from(elSelIa.options); // v0.108.1: com o valor vazio também (é o Gemini: a lista dizia "0 IAs")
       const visiveis = opcoes.filter((op) => op.textContent.trim().toLocaleLowerCase().includes(termo));
       lista.replaceChildren();
       for (const op of visiveis) {
@@ -2397,7 +2394,7 @@
 
   async function abrirConversa(id) {
     if (conversaAtual && conversaAtual.id === id) { if (noCelular()) alternarLateral(false); return; }
-    if (ocupado || esperando) { anunciar('Espere a resposta terminar para trocar de conversa.'); return; }
+    if (ocupado || esperando) { avisarNoMeio('Espere a resposta terminar para trocar de conversa.'); return; }
     let d;
     try {
       const r = await api('/api/conversas/abrir', { id });

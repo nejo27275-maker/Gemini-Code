@@ -144,6 +144,9 @@ test('o chat no navegador: a caixa "IA" no topo troca quem responde, nunca duran
   config.saveConfig({ iaChaves: undefined, iaModelos: undefined, provider: undefined, providerAntesDaIa: undefined, hybridCloud: undefined });
   let segurar = false;
   let soltar = null;
+  let soltarMelhora = null;
+  // v0.108.1: o "Melhorar o pedido" parado no meio, para a ordem dos avisos ser sempre a mesma no teste
+  const melhorarPedido = async () => { if (segurar) await new Promise((r) => { soltarMelhora = r; }); return null; };
   const conversar = async (texto, o) => {
     if (segurar) await new Promise((r) => { soltar = r; });
     return { texto: 'ok', historico: [...o.historico, { role: 'user', parts: [{ text: texto }] }, { role: 'model', parts: [{ text: 'ok' }] }] };
@@ -154,7 +157,7 @@ test('o chat no navegador: a caixa "IA" no topo troca quem responde, nunca duran
     listar: () => Object.keys(MODELOS).map((nome) => ({ nome, descricao: '' })),
     abrir: (nome) => (nome ? { nome, conversar, sugestoes: null, modelo: MODELOS[nome] } : { nome: null, conversar, sugestoes: null }),
   };
-  const s = site.criarServidorSite({ conversar, aliados, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, filtroPalavroesLigado: () => false });
+  const s = site.criarServidorSite({ conversar, melhorarPedido, aliados, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, filtroPalavroesLigado: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
   const nav = await abrir(s.endereco('/chat'));
@@ -164,9 +167,10 @@ test('o chat no navegador: a caixa "IA" no topo troca quem responde, nunca duran
   const escolher = (valor) => js(nav, `{ const q = document.getElementById("sel-ia"); q.value = ${JSON.stringify(valor)}; q.dispatchEvent(new Event("change")); }`);
   const status = () => js(nav, 'document.getElementById("status").textContent');
 
-  // sem outra IA com chave: v0.107.1 (a main) a caixa aparece mesmo com uma opção só, dizendo quem responde
+  // sem outra IA com chave: v0.108.1, nada a escolher no topo (como antes da v0.107.1); quem responde fica no menu
   await esperar(nav, `!document.getElementById("aliado-caixa").hidden && ${leuAsIas}`);
-  await esperar(nav, '!document.getElementById("ia-caixa").hidden');
+  await esperar(nav, 'document.getElementById("ia-picker-nome").textContent === "Automático (modelo local)"');
+  assert.equal(await js(nav, 'document.getElementById("ia-caixa").hidden'), true);
   assert.deepEqual(await opcoes(), ['*=Automático (modelo local)'], 'uma opção só: a IA que responde agora');
 
   // com as chaves (guardadas pela página Chaves): a caixa aparece com quem responde primeiro
@@ -189,13 +193,16 @@ test('o chat no navegador: a caixa "IA" no topo troca quem responde, nunca duran
   // durante uma resposta: a caixa fica desativada, e uma troca forçada volta atrás com o aviso
   segurar = true;
   await js(nav, 'document.getElementById("texto").value = "oi"; document.getElementById("form").requestSubmit()');
+  await esperar(nav, 'document.getElementById("status").textContent === "Melhorando o seu pedido…"');
+  await esperar(nav, 'document.getElementById("sel-ia").disabled === true');
+  await escolher('gpt');
+  assert.equal(await status(), 'Espere a resposta terminar para trocar de IA.');
+  // v0.108.1: o "Pensando…" que o servidor manda depois de melhorar o pedido não apaga o aviso que a pessoa acabou de ver
+  // (era a corrida que aparecia às vezes no CI)
+  soltarMelhora();
   for (let i = 0; i < 100 && !soltar; i++) await new Promise((r) => setTimeout(r, 30));
   assert.ok(soltar, 'a resposta começou');
-  await esperar(nav, 'document.getElementById("sel-ia").disabled === true');
-  // o "Pensando…" do servidor chega pelo fluxo da resposta: espera ele chegar, para o aviso da troca não ser
-  // trocado por ele logo depois (a corrida que aparecia às vezes no CI)
-  await esperar(nav, 'document.getElementById("status").textContent === "Pensando…"');
-  await escolher('gpt');
+  await new Promise((r) => setTimeout(r, 300)); // o tempo de o "Pensando…" chegar à página
   assert.equal(await status(), 'Espere a resposta terminar para trocar de IA.');
   assert.equal(await js(nav, 'document.getElementById("sel-ia").value'), 'claude');
   assert.equal(config.loadConfig().provider, 'claude');

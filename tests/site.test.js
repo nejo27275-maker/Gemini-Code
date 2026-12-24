@@ -707,6 +707,23 @@ test('v0.105.1: funções do menu lateral começam recolhidas e não escondem as
   assert.match(css, /\.lateral-funcoes-titulo\s*\{[^}]*cursor:\s*pointer/s, 'o controle é acionável em PC e celular');
 });
 
+test('v0.108.1: o topo do chat é o de antes (logo e só o modo), e a IA e o tamanho da resposta ficam no menu', () => {
+  const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
+  const html = fs.readFileSync(path.join(pub, 'chat.html'), 'utf8');
+  const css = fs.readFileSync(path.join(pub, 'chat.css'), 'utf8');
+  const topo = html.slice(html.indexOf('<header class="topo">'), html.indexOf('</header>'));
+  const menu = html.slice(html.indexOf('<details id="menu-funcoes"'), html.indexOf('</details>'));
+  assert.match(topo, /<span class="logo"/);
+  assert.doesNotMatch(css, /\.logo\s*\{[^}]*display:\s*none/, 'o logo aparece no celular');
+  for (const id of ['btn-ultra', 'btn-ate', 'btn-modo-voz', 'btn-nova', 'sel-modo', 'sel-ia']) assert.ok(topo.includes(`id="${id}"`), `${id} no topo`);
+  assert.match(topo, /<label id="ia-caixa"[^>]*\shidden>/, 'a caixa da IA começa escondida');
+  for (const id of ['btn-ia-picker', 'ia-picker-nome', 'sel-resposta']) {
+    assert.ok(!topo.includes(`id="${id}"`), `${id} fora do topo`);
+    assert.ok(menu.includes(`id="${id}"`), `${id} no menu`);
+  }
+  for (const v of ['resumida', 'medida', 'completa']) assert.ok(menu.includes(`<option value="${v}"`), v);
+});
+
 test('as páginas: nenhum id repetido, e todo id que o script usa existe no HTML dele', () => {
   const pub = path.join(__dirname, '..', 'src', 'site', 'publico');
   const pares = { 'chat.js': 'chat.html', 'app.js': 'index.html', 'design.js': 'design.html', 'xadrez.js': 'xadrez.html', 'biblia.js': 'biblia.html', 'automacoes.js': 'automacoes.html', 'plugins.js': 'plugins.html', 'treino.js': 'treino.html', 'musica.js': 'musica.html', 'estudo.js': 'estudo.html', 'bichinho.js': 'bichinho.html', 'dia.js': 'dia.html', 'chaves.js': 'chaves.html', 'cameras.js': 'cameras.html', 'funcoes.js': 'funcoes.html', 'vtuber.js': 'vtuber.html', 'minha-voz.js': 'minha-voz.html', 'aovivo.js': 'aovivo.html', 'editor.js': 'editor.html', 'aparelho.js': 'aparelho.html', 'arquivos.js': 'arquivos.html' };

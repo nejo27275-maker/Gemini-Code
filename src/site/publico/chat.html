@@ -35,6 +35,21 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
       </summary>
       <div class="lateral-funcoes-links">
+      <!-- v0.108.1: quem responde e o tamanho da resposta, no menu (o topo do chat voltou a ser o da v0.106.0) -->
+      <button id="btn-ia-picker" class="link-lateral item-escolha" type="button" aria-haspopup="dialog" title="Escolher qual IA responde">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H11l-4.5 3.5v-3.5H4z"/><path d="M12 8l.9 2.1L15 11l-2.1.9L12 14l-.9-2.1L9 11l2.1-.9z"/></svg>
+        <span>Quem responde</span>
+        <span id="ia-picker-nome" class="escolha-valor">Gemini</span>
+      </button>
+      <label id="resposta-caixa" class="link-lateral item-escolha" title="Escolha se a resposta deve ser resumida, equilibrada ou completa">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6"/></svg>
+        <span>Tamanho da resposta</span>
+        <select id="sel-resposta" class="sel-aliado" aria-label="Tamanho da resposta">
+          <option value="resumida">Resumida</option>
+          <option value="medida" selected>Na medida</option>
+          <option value="completa">Completa</option>
+        </select>
+      </label>
       <!-- as páginas do site (antes no topo; no celular não cabiam) -->
       <a id="btn-dia" class="link-lateral" href="/dia" aria-label="Meu dia" title="Meu dia: a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>
@@ -248,25 +263,16 @@
       </label>
       <!-- v0.105.0: o modo do chat (medicina, cyber), no celular, no PC e na versão web -->
       <label id="modo-caixa" class="aliado-caixa">
-        <select id="sel-modo" class="sel-aliado" aria-label="Modelo e modo da conversa">
+        <span class="aliado-rotulo">modo</span>
+        <select id="sel-modo" class="sel-aliado" aria-label="Modo da conversa">
           <option value="">Normal</option>
-          <option value="medicina" title="Saúde e estudo de medicina">Medicina</option>
-          <option value="cyber" title="Segurança digital defensiva">Cyber</option>
+          <option value="medicina" title="Saúde e estudo de medicina: explica doenças, exames, remédios e o corpo humano, sem diagnosticar nem receitar">Medicina</option>
+          <option value="cyber" title="Segurança digital defensiva: proteger contas, celular e PC, reconhecer golpes, revisar código e aprender (CTF)">Cyber (segurança)</option>
         </select>
       </label>
-      <div id="ia-caixa" class="aliado-caixa ia-caixa" hidden>
-        <button id="btn-ia-picker" class="sel-aliado btn-ia-picker" type="button" aria-haspopup="dialog" aria-label="Quem responde">
-          <span id="ia-picker-nome">Gemini</span>
-        </button>
-        <select id="sel-ia" class="sel-aliado sel-ia-controle" aria-label="Qual IA responde" aria-hidden="true" tabindex="-1"></select>
-      </div>
-      <!-- v0.107.0: tamanho da resposta, aplicado pelo servidor ao prompt da próxima mensagem -->
-      <label id="resposta-caixa" class="aliado-caixa">
-        <select id="sel-resposta" class="sel-aliado" aria-label="Tamanho da resposta" title="Escolha se a resposta deve ser resumida, equilibrada ou completa">
-          <option value="resumida">Resumida</option>
-          <option value="medida" selected>Na medida</option>
-          <option value="completa">Completa</option>
-        </select>
+      <label id="ia-caixa" class="aliado-caixa" hidden>
+        <span class="ia-rotulo">IA</span>
+        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
       </label>
     </div>
   </header>
