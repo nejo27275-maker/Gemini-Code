@@ -53,9 +53,10 @@ function guardarNaPastaDoTeste(pastaDoTeste, p) {
 
 /**
  * Um computador com `janelas` e `itens` (os botões e campos da janela da frente). O que foi feito nele fica em `feitos`:
- * [['focar', 1], ['digitar', 'oi']]. `lado` troca ou tira (undefined) uma função dele.
+ * [['focar', 1], ['digitar', 'oi']]. `lado` troca ou tira (undefined) uma função dele. `pacienciaMs`: quanto ele espera uma
+ * janela aparecer (aqui, nada).
  */
-function computadorFalso({ sistema = 'linux', janelas = [], itens = [], lado: outras = {}, antepassados = [900], ...o } = {}) {
+function computadorFalso({ sistema = 'linux', janelas = [], itens = [], lado: outras = {}, antepassados = [900], pacienciaMs = 0, ...o } = {}) {
   const feitos = [];
   const estado = { janelas: janelas.map((j) => ({ x: 0, y: 0, l: 800, a: 600, min: false, frente: false, app: '', ...j })), itens, som: { n: 40, mudo: false }, copiado: '' };
   const anota = (nome, f = () => undefined) => async (_c, ...args) => { feitos.push([nome, ...args]); return f(...args); };
@@ -75,6 +76,7 @@ function computadorFalso({ sistema = 'linux', janelas = [], itens = [], lado: ou
   const { plataforma, env } = { linux: { plataforma: 'linux', env: { DISPLAY: ':9' } }, wayland: { plataforma: 'linux', env: { WAYLAND_DISPLAY: 'wayland-9' } }, mac: { plataforma: 'darwin', env: {} }, windows: { plataforma: 'win32', env: {} }, servidor: { plataforma: 'linux', env: {} }, termux: { plataforma: 'android', env: {} } }[sistema];
   const c = pc.preparado({ plataforma, env, lado, achar: () => null, ...o });
   c.antepassados = antepassados;
+  c.pacienciaMs = pacienciaMs;
   return { c, feitos, estado, lado };
 }
 

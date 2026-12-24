@@ -24,12 +24,19 @@ function preparado(o = {}) {
   const c = contexto({ ...(doWindows ? { sessaoPs: { preparo: require('./pc/windows').PREPARO } } : {}), ...o });
   const lado = o.lado || LADOS[c.sistema]();
   c.sabe = (nome) => typeof lado[nome] === 'function';
+  // a mesma ação pergunta quais são as janelas mais de uma vez no mesmo instante, e no Mac cada pergunta custa: vale a mesma
+  // resposta, até alguém mexer em alguma coisa
+  let vistas = null;
   c.fazer = async (nome, ...args) => {
     if (!c.sabe(nome)) throw new Error(c.sistema === 'termux' ? 'o Android não deixa o Termux fazer isso.' : 'isso só existe no celular.');
-    return lado[nome](c, ...args);
+    if (nome !== 'janelas') { vistas = null; return lado[nome](c, ...args); }
+    if (!vistas || Date.now() - vistas.quando > MESMO_INSTANTE_MS) { const lista = await lado.janelas(c); vistas = { lista, quando: Date.now() }; }
+    return vistas.lista.map((j) => ({ ...j }));
   };
+  c.olharDeNovo = () => { vistas = null; };
   return c;
 }
+const MESMO_INSTANTE_MS = 100;
 const espera = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 // ---------------------------------------------------------------------------
@@ -136,6 +143,7 @@ async function preparar(acao, a = {}, { c = preparado(), proteger = false, esper
     descricao: `${f.descrever(n, c)}${daPessoa ? ` — depois de responder, clique na janela certa: eu espero ${Math.round(esperaMs / 1000)} segundos (este ambiente não me deixa trocar de janela)` : ''}`,
     async rodar({ perguntou = false } = {}) {
       c.perguntou = perguntou;
+      if (c.olharDeNovo) c.olharDeNovo(); // responder à pergunta troca a janela da frente
       if (cuidar) {
         if (daPessoa) { if (!perguntou) throw new Error(SEM_VER); await espera(esperaMs); }
         let agora = await olhar(c);

@@ -227,6 +227,37 @@ test('no instante em que nenhuma janela aparece na frente, ele olha de novo ante
   assert.deepEqual([vezes, perguntas.length, f.feitos.length], [2, 0, 0]);
 });
 
+test('uma janela que acabou de abrir demora a aparecer: ele espera um pouco em vez de dizer que não achou', async () => {
+  const nova = { id: 5, titulo: 'Cadastro', app: 'loja', pid: 500, x: 0, y: 0, l: 400, a: 300, min: false, frente: false };
+  let vezes = 0;
+  const demorado = falso({ pacienciaMs: 3000, lado: { janelas: async () => (++vezes < 3 ? [NAVEGADOR] : [NAVEGADOR, nova]).map((j) => ({ min: false, frente: j === NAVEGADOR, ...j })) } });
+  assert.match(await comoIA(demorado).usar('focar', { titulo: 'Cadastro' }), /Cadastro/);
+  assert.deepEqual([vezes >= 3, demorado.feitos], [true, [['focar', 5]]]);
+  // sem ela, a espera tem fim, e a resposta diz o que está aberto
+  const antes = Date.now();
+  assert.match(await comoIA(falso({ pacienciaMs: 300 })).usar('focar', { titulo: 'Cadastro' }), /não achei nenhuma janela com "Cadastro"\. Abertas: /);
+  assert.ok(Date.now() - antes < 3000);
+});
+
+test('abrir um app espera a janela dele e já diz o título, que serve para a próxima ação', async () => {
+  const instalados = [{ nome: 'Loja', id: 'loja' }, { nome: 'Notícias', id: 'noticias' }];
+  const loja = { id: 5, titulo: 'Loja — início', app: 'loja', pid: 500, x: 0, y: 0, l: 400, a: 300, min: false, frente: true };
+  const f = falso({ pacienciaMs: 3000 });
+  f.lado.apps = async () => instalados;
+  f.lado.abrirApp = async (_c, id) => {
+    f.feitos.push(['abrirApp', id]);
+    setTimeout(() => { for (const j of f.estado.janelas) j.frente = false; if (id === 'loja') f.estado.janelas.push(loja); else f.estado.janelas.find((j) => j.id === NAVEGADOR.id).frente = true; }, 300);
+  };
+  const { usar } = comoIA(f);
+  for (const j of f.estado.janelas) j.frente = j.id === EDITOR.id;
+  assert.equal(await usar('abrir', { alvo: 'loja' }), 'Abri o app Loja: janela "Loja — início — loja".');
+  // já aberto, o app só vem para a frente: a janela é a que veio
+  assert.match(await usar('abrir', { alvo: 'noticias' }), /^Abri o app Notícias: janela "Notícias - Firefox — firefox"/);
+  // onde não dá para ver as janelas (Wayland), só diz que está abrindo
+  const cego = falso({ sistema: 'wayland', lado: { apps: async () => instalados, janelas: async () => { throw new Error('no Wayland, o sistema não deixa'); } } });
+  assert.equal(await comoIA(cego).usar('abrir', { alvo: 'loja' }), 'Abrindo o app Loja.');
+});
+
 test('um clique por posição não cai na nossa janela, mesmo com outra na frente', async () => {
   const janelas = [{ ...NAVEGADOR, x: 0, y: 0, l: 500, a: 500 }, { ...TERMINAL, x: 500, y: 0, l: 500, a: 500 }, { ...EDITOR, x: 0, y: 500, l: 1000, a: 500 }];
   const f = falso({ janelas });
@@ -398,9 +429,9 @@ test('abrir: site, arquivo, pasta e app instalado — nunca um programa solto, u
   assert.equal(await usar('abrir', { alvo: 'nota.txt' }), `Abrindo ${nota}`);
   assert.equal(await usar('abrir', { alvo: '.' }), `Abrindo ${PROJ}`);
   assert.deepEqual(abertos, [['xdg-open', 'https://exemplo.com/a%20b'], ['xdg-open', nota], ['xdg-open', PROJ]]);
-  assert.equal(await usar('abrir', { alvo: 'calculator' }), 'Abrindo o app Calculadora.');
+  assert.equal(await usar('abrir', { alvo: 'calculator' }), 'Abrindo o app Calculadora. A janela dele ainda não apareceu.');
   assert.match(perguntas.at(-1), /abrir o app "Calculadora"/, 'a pergunta diz o app que ele achou');
-  assert.equal(await usar('abrir', { alvo: 'google chrome' }), 'Abrindo o app Google Chrome.');
+  assert.equal(await usar('abrir', { alvo: 'google chrome' }), 'Abrindo o app Google Chrome. A janela dele ainda não apareceu.');
   assert.deepEqual(f.feitos, [['abrirApp', 'calc'], ['abrirApp', 'chrome']]);
   const antes = perguntas.length;
   assert.match(await usar('abrir', { alvo: 'google' }), /há 2 apps com "google": Google Chrome, Google Earth\. Diga o nome inteiro/);

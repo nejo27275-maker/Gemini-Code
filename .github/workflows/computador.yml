@@ -132,6 +132,19 @@ jobs:
           if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'o instalador do VB-Cable não terminou' }
           Start-Sleep 5
           Get-CimInstance Win32_SoundDevice | ForEach-Object { "$($_.Name): $($_.Status)" }
+      # nesta máquina a privacidade do Windows vem fechada: aqui vai o "sim" que a pessoa dá em Configurações › Privacidade
+      - name: Microfone e câmera permitidos (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' -ErrorAction SilentlyContinue | Format-List LetApps*
+          foreach ($raiz in 'HKLM:', 'HKCU:') { foreach ($oque in 'microphone', 'webcam') { foreach ($sub in '', '\NonPackaged') {
+            $k = "$raiz\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$oque$sub"
+            if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+            "$k antes: $((Get-ItemProperty $k).Value)"
+            Set-ItemProperty $k -Name Value -Value Allow
+          } } }
+          Restart-Service camsvc -Force -ErrorAction Continue
       - name: Cabo de som (Mac)
         if: runner.os == 'macOS'
         env:
@@ -163,7 +176,13 @@ jobs:
           $m = Get-ChildItem "$env:ProgramFiles/obs-studio" -Recurse -Filter 'obs-virtualcam-module64.dll' | Select-Object -First 1
           "módulo: $($m.FullName)"
           $p = Start-Process regsvr32.exe -ArgumentList '/s', "`"$($m.FullName)`"" -PassThru -Wait; "regsvr32: $($p.ExitCode)"
-          cmd /c "ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1"; exit 0
+          python -m pip install --quiet --only-binary=:all: --disable-pip-version-check pyvirtualcam==0.15.0 numpy==2.3.5
+          # fica mandando imagem até o fim do job
+          Start-Process python -ArgumentList '-I', 'tests/fixtures/cameraDoWindows.py' -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP/camera.txt" -RedirectStandardError "$env:RUNNER_TEMP/camera-erro.txt"
+          Start-Sleep 6
+          Get-Content "$env:RUNNER_TEMP/camera.txt", "$env:RUNNER_TEMP/camera-erro.txt"
+          cmd /c "ffmpeg -hide_banner -list_devices true -f dshow -i dummy 2>&1"
+          cmd /c "ffmpeg -hide_banner -list_options true -f dshow -i video=`"OBS Virtual Camera`" 2>&1"; exit 0
       - name: Com a tela de verdade
         shell: bash
         env:

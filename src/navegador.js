@@ -133,6 +133,16 @@ function motivoDeRede(destino, err) {
 }
 
 /**
+ * v0.107.0: os cabeçalhos da resposta sem os que valem só entre nós e o site ("Connection: close"). Repassados, eles faziam
+ * o navegador abrir uma conexão nova para cada arquivo da página, e no Windows as portas acabavam numa sequência de páginas.
+ */
+function semOsDaConexao(crus) {
+  const l = [];
+  for (let i = 0; i + 1 < crus.length; i += 2) if (!/^(?:connection|keep-alive|proxy-connection)$/i.test(crus[i])) l.push(crus[i], crus[i + 1]);
+  return l;
+}
+
+/**
  * @param {object} [o]
  * @param {(destino: string, err: Error) => void} [o.aoFalhar] v0.82.0: o destino ("host:porta") não respondeu (não é
  *   o que a regra barrou: esse vai para `aoBloquear`)
@@ -168,7 +178,7 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, aoFalhar = (
       // sem `agent`: com agent:false o Node ignora o createConnection e abriria outra conexão, sem conferir
       const ida = http.request({ createConnection: () => sock, method: req.method, path: alvo.pathname + alvo.search, headers: cabecalhos }, (volta) => {
         volta.on('error', () => res.destroy()); // conexão que cai no meio da resposta não derruba o processo
-        res.writeHead(volta.statusCode, volta.statusMessage, volta.rawHeaders);
+        res.writeHead(volta.statusCode, volta.statusMessage, semOsDaConexao(volta.rawHeaders));
         volta.pipe(res);
       });
       ida.on('error', () => res.destroy());
@@ -207,6 +217,7 @@ function criarProxy({ permitirLocal = false, aoBloquear = () => {}, aoFalhar = (
       cliente.end(barrado(err) ? 'HTTP/1.1 403 Forbidden\r\n\r\n' : 'HTTP/1.1 502 Bad Gateway\r\n\r\n');
     });
   });
+  servidor.keepAliveTimeout = 60000;
   servidor.on('connection', guardar);
   servidor.encerrar = () => { for (const s of conexoes) s.destroy(); servidor.close(); };
   return servidor;

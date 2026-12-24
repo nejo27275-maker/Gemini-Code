@@ -70,26 +70,41 @@ const digitar = (texto) => script(`ObjC.import('CoreGraphics'); ObjC.import('Fou
   }`, [texto]);
 
 // ---------------------------------------------------------------------------
-// Janelas (System Events)
+// Janelas
 // ---------------------------------------------------------------------------
 
-const listarJanelas = () => script(`ObjC.import('AppKit');
+// ler a tela direto da acessibilidade do macOS: pelo System Events, as mesmas perguntas levam várias vezes mais tempo
+const ACESSIBILIDADE = `ObjC.import('ApplicationServices'); ObjC.import('AppKit');
+function ler(e, nome) {
+  const r = Ref(); const n = $.AXUIElementCopyAttributeValue(e, $(nome), r);
+  if (n === -25211) throw new Error('not allowed assistive access');
+  if (n !== 0) return null;
+  try { return ObjC.castRefToObject(r[0]); } catch (x) { return null; }
+}
+function valor(e, nome) { const v = ler(e, nome); if (v === null) return null; const u = ObjC.unwrap(v); return typeof u === 'object' ? null : u; }
+function texto(e, nome, tam) { const v = valor(e, nome); return v === null || v === undefined ? '' : String(v).slice(0, tam); }
+function medida(e, nome) { const v = ler(e, nome); const m = v === null ? null : /[xw]:(-?[0-9.]+) [yh]:(-?[0-9.]+)/.exec(ObjC.unwrap(v.description)); return m ? [Number(m[1]), Number(m[2])] : null; }
+function filhos(e, nome) { const v = ler(e, nome); const l = []; if (v !== null) for (let i = 0; i < v.count && i < 400; i++) l.push(v.objectAtIndex(i)); return l; }
+function sim(v) { return v === true || v === 1; }`;
+
+// Uma janela que está entrando ou saindo do Dock fica um instante sem posição: ela continua na lista, só sem o lugar. (Um app
+// de fundo, como o Dock, só aparece quando tem janela.)
+const listarJanelas = () => script(`${ACESSIBILIDADE}
 function run() {
-  const l = []; const se = Application('System Events');
-  // o "frontmost" do System Events às vezes chega atrasado; o NSWorkspace, nunca
-  const app1 = $.NSWorkspace.sharedWorkspace.frontmostApplication; const daFrente = app1.isNil() ? 0 : app1.processIdentifier;
-  for (const p of se.processes.whose({ backgroundOnly: false })()) {
-    try {
-      const app = p.displayedName(); const pid = p.unixId(); const frente = daFrente ? pid === daFrente : p.frontmost(); const w = p.windows;
-      let nomes = []; try { nomes = w.name(); } catch (e) {}
-      if (!nomes.length) { l.push({ id: pid + ':0', titulo: '', app: app, pid: pid, frente: frente, min: false }); continue; }
-      const pos = w.position(); const tam = w.size();
-      nomes.forEach(function (n, i) {
-        let min = false; try { min = w[i].attributes.byName('AXMinimized').value(); } catch (e) {}
-        l.push({ id: pid + ':' + (i + 1), titulo: n || '', app: app, pid: pid, x: pos[i][0], y: pos[i][1], l: tam[i][0], a: tam[i][1], frente: frente && i === 0, min: min });
-      });
-    } catch (e) {}
-    if (l.length > 80) break;
+  const l = []; const ws = $.NSWorkspace.sharedWorkspace; const f = ws.frontmostApplication; const daFrente = f.isNil() ? 0 : f.processIdentifier;
+  const apps = ws.runningApplications;
+  for (let i = 0; i < apps.count && l.length < 80; i++) {
+    const a = apps.objectAtIndex(i); const tipo = a.activationPolicy; if (tipo === 2) continue;
+    const pid = a.processIdentifier; const nome = ObjC.unwrap(a.localizedName) || ''; const frente = pid === daFrente;
+    const app = $.AXUIElementCreateApplication(pid); $.AXUIElementSetMessagingTimeout(app, 1.5);
+    const abertas = filhos(app, 'AXWindows');
+    if (!abertas.length) { if (tipo === 0 || frente) l.push({ id: pid + ':0', titulo: '', app: nome, pid: pid, frente: frente, min: false }); continue; }
+    abertas.forEach(function (w, n) {
+      const j = { id: pid + ':' + (n + 1), titulo: texto(w, 'AXTitle', 400), app: nome, pid: pid, frente: frente && n === 0, min: sim(valor(w, 'AXMinimized')) };
+      const pos = medida(w, 'AXPosition'); const tam = medida(w, 'AXSize');
+      if (pos && tam) { j.x = pos[0]; j.y = pos[1]; j.l = tam[0]; j.a = tam[1]; }
+      l.push(j);
+    });
   }
   return JSON.stringify(l);
 }`);
@@ -120,23 +135,11 @@ const fechar = (id, soAJanela) => (soAJanela && partes(id)[1]
   : script(`ObjC.import('AppKit');
     function run() { const a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${partes(id)[0]}); if (a.isNil() || !a.terminate) throw new Error('o app não aceitou fechar'); }`));
 
-// Botões, campos e links da janela, com o lugar de cada um, direto da acessibilidade do macOS (pelo System Events, a mesma
-// lista leva segundos). O valor de um campo de senha nem é pedido. Os menus do app, que no Mac ficam no alto da tela e não na
-// janela, vêm no fim (`barra`), com o que estiver aberto neles. O Chrome e os apps feitos com ele (VS Code, Discord...) só
+// Botões, campos e links da janela, com o lugar de cada um. O valor de um campo de senha nem é pedido. Os menus do app, que no
+// Mac ficam no alto da tela e não na janela, vêm no fim (`barra`), com o que estiver aberto neles. O Chrome e os apps feitos com ele (VS Code, Discord...) só
 // montam a lista da página quando um programa pede (AXManualAccessibility), e ela demora um instante para chegar.
-const elementos = (janela, max) => script(`ObjC.import('ApplicationServices'); ObjC.import('AppKit');
+const elementos = (janela, max) => script(`${ACESSIBILIDADE}
 const fim = Date.now() + 14000; const itens = [];
-function ler(e, nome) {
-  const r = Ref(); const n = $.AXUIElementCopyAttributeValue(e, $(nome), r);
-  if (n === -25211) throw new Error('not allowed assistive access');
-  if (n !== 0) return null;
-  try { return ObjC.castRefToObject(r[0]); } catch (x) { return null; }
-}
-function valor(e, nome) { const v = ler(e, nome); if (v === null) return null; const u = ObjC.unwrap(v); return typeof u === 'object' ? null : u; }
-function texto(e, nome, tam) { const v = valor(e, nome); return v === null || v === undefined ? '' : String(v).slice(0, tam); }
-function medida(e, nome) { const v = ler(e, nome); const m = v === null ? null : /[xw]:(-?[0-9.]+) [yh]:(-?[0-9.]+)/.exec(ObjC.unwrap(v.description)); return m ? [Number(m[1]), Number(m[2])] : null; }
-function filhos(e, nome) { const v = ler(e, nome); const l = []; if (v !== null) for (let i = 0; i < v.count && i < 400; i++) l.push(v.objectAtIndex(i)); return l; }
-function sim(v) { return v === true || v === 1; }
 const DA_JANELA = { AXCloseButton: 'Fechar', AXMinimizeButton: 'Minimizar', AXZoomButton: 'Ampliar', AXFullScreenButton: 'Tela cheia' };
 function ehChromium(pid) {
   const r = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);

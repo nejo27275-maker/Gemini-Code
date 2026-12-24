@@ -116,6 +116,31 @@ test('motivoDeRede (v0.82.0): o porquê em português, pelo código do erro; o e
   assert.equal(chaveDoDestino('LocalHost', 80), 'localhost:80');
 });
 
+test('proxy (v0.107.0): o navegador usa a mesma conexão para vários arquivos, mesmo que o site feche a dele', async (t) => {
+  // o servidor do site, sem conexão guardada, responde "Connection: close"; repassado, cada arquivo custava uma porta nova
+  const destino = http.createServer((req, res) => { res.setHeader('x-arquivo', req.url); res.setHeader('set-cookie', ['a=1', 'b=2']); res.end(`arquivo ${req.url}`); });
+  const portaDestino = await escutar(destino);
+  const proxy = criarProxy({ permitirLocal: true });
+  const portaProxy = await escutar(proxy);
+  let conexoes = 0;
+  proxy.on('connection', () => { conexoes++; });
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  t.after(() => { agent.destroy(); proxy.encerrar(); if (destino.closeAllConnections) destino.closeAllConnections(); destino.close(); });
+  const pegar = (caminho) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port: portaProxy, path: `http://127.0.0.1:${portaDestino}${caminho}`, headers: { host: `127.0.0.1:${portaDestino}` }, agent }, (res) => {
+      let corpo = '';
+      res.setEncoding('utf8').on('data', (d) => { corpo += d; }).on('end', () => resolve({ corpo, cabecalhos: res.headers }));
+    }).on('error', reject);
+  });
+  for (let i = 0; i < 12; i++) {
+    const { corpo, cabecalhos } = await pegar(`/${i}.js`);
+    assert.equal(corpo, `arquivo /${i}.js`);
+    assert.deepEqual([cabecalhos['x-arquivo'], cabecalhos['set-cookie']], [`/${i}.js`, ['a=1', 'b=2']], 'o resto dos cabeçalhos passa igual, os repetidos também');
+    assert.notEqual(cabecalhos.connection, 'close');
+  }
+  assert.equal(conexoes, 1, 'doze arquivos, uma conexão');
+});
+
 test('proxy: a página que desiste do pedido (fetch cancelado) cancela o pedido de saída também (v0.53.2)', async (t) => {
   let fechouSemResposta = false;
   let chegou;

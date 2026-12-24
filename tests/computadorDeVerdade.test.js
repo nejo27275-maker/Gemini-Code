@@ -291,9 +291,12 @@ test('abrir um app pelo nome, e fechar', { skip: pular, timeout: 180000 }, async
     assert.ok(nome, apps.join(' | '));
   }
   const antes = new Set((await c.fazer('janelas')).map((j) => j.id));
-  assert.match(await certo('abrir', { alvo: nome }), /^Abrindo o app /);
+  const aberto = await certo('abrir', { alvo: nome });
+  assert.match(aberto, /^(?:Abri|Abrindo) o app /);
   const nova = await ate('a janela do app aparecer', async () => (await c.fazer('janelas')).find((j) => !antes.has(j.id) && j.titulo), 40000);
-  t.diagnostic(`${nome} → ${nova.titulo} (${nova.app})`);
+  t.diagnostic(`${nome} → ${nova.titulo} (${nova.app}): ${aberto}`);
+  // quando ele diz qual é a janela, é ela mesma
+  if (aberto.startsWith('Abri ')) assert.ok(aberto.includes(nova.titulo), aberto);
   assert.match(await certo('fechar', { titulo: nova.titulo }), /fechada/);
   assert.match(await usar('abrir', { alvo: 'Um App Que Não Existe' }), /^Erro: não achei o app/);
 });
