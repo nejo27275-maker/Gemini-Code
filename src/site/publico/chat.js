@@ -52,7 +52,18 @@
   /** A segunda linha do topo só aparece com alguma das duas escolhas (sem elas, o topo fica de uma linha só). */
   // v0.105.0: o modo da conversa (medicina, cyber) fica sempre na linha das escolhas, então ela não some mais
   const elSelModo = $('sel-modo');
+  const elSelResposta = $('sel-resposta'); // v0.107.0: tamanho da resposta, vale a partir da próxima mensagem
+  const RESPOSTA_GUARDADA = 'gc-tamanho-resposta';
   const ajustarEscolhas = () => { elEscolhasTopo.hidden = false; };
+  try {
+    const salvo = sessionStorage.getItem(RESPOSTA_GUARDADA);
+    if (salvo && [...elSelResposta.options].some((o) => o.value === salvo)) elSelResposta.value = salvo;
+  } catch { /* sem sessionStorage: fica Na medida */ }
+  elSelResposta.addEventListener('change', () => {
+    try { sessionStorage.setItem(RESPOSTA_GUARDADA, elSelResposta.value); } catch { /* só não guarda */ }
+    const nomes = { resumida: 'Resumida', medida: 'Na medida', completa: 'Completa' };
+    anunciar('Tamanho da resposta: ' + (nomes[elSelResposta.value] || 'Na medida') + '. Vale a partir da próxima mensagem.');
+  });
   const MODO_GUARDADO = 'gc-modo-chat';
   let modo = '';
   try { const m = sessionStorage.getItem(MODO_GUARDADO); if (m && [...elSelModo.options].some((o) => o.value === m)) modo = m; } catch { /* sem sessionStorage */ }
@@ -643,7 +654,7 @@
     try {
       const corpoDoPedido = pedidoAoConselho
         ? { texto, conselho: pedidoAoConselho, ...(deNovo ? { conselhoDeNovo: true } : {}) }
-        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}) };
+        : { texto, ...(prontos.length ? { anexos: prontos.map((a) => a.id) } : {}), ...(ateTerminar ? { ateTerminar: true } : {}), ...(ultra ? { ultra: true } : {}), ...(melhorar ? { melhorar: true } : {}), ...(estudo ? { estudo: { nivel: estudo.nivel, materia: estudo.materia } } : {}), ...(BI ? { figurinhas: true } : {}), ...(modo ? { modo } : {}), nivelResposta: elSelResposta.value };
       inicio = performance.now();
       const res = await api('/api/conversa', { ...corpoDoPedido, ...(escolhaSegredo ? { segredos: escolhaSegredo } : {}) });
       if (!res.ok) {
