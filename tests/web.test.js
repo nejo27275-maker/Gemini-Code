@@ -1775,7 +1775,7 @@ test('v0.104.0: na versão web, a conversa simples vai com pensamento baixo; o r
   // quem mede o pedido é o chat (web-api.js, a mesma conta do site e do terminal): com um anexo ou o contexto de outra
   // página, não é uma conversa simples
   const pub = path.join(__dirname, '..', 'src', 'web', 'publico');
-  assert.match(fs.readFileSync(path.join(pub, 'web-api.js'), 'utf8'), /const nivel = corpo\.rapido === true && corpo\.ultra !== true \? 'simples' : R\.avaliar\(escrito, \{ anexos: anexos\.length > 0, contexto: Boolean\(/);
+  assert.match(fs.readFileSync(path.join(pub, 'web-api.js'), 'utf8'), /const nivel = rapido \? 'simples' : R\.avaliar\(escrito, \{ anexos: anexos\.length > 0, contexto: Boolean\(/);
   assert.match(fs.readFileSync(path.join(pub, 'web-base.js'), 'utf8'), /const PRAZO_MELHORAR_MS = 6000;/);
 });
 

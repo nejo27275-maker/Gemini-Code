@@ -28,3 +28,11 @@ test('criar apk: um título que o Android leria como recurso, ou com aspas e bar
   assert.ok(java.includes('setText("a\\\\u000a\\"; x")'), java.match(/setText\(.*/)[0]);
   assert.throws(() => criador.montar({ tipo: 'jogo', nome: 'x' }), /"site", "app" ou "apk"/);
 });
+
+test('o Rápido não faz o pedido a mais do "Melhorar" antes de responder (no site do aparelho e na web); com o Ultra, faz', () => {
+  const ler = (...p) => require('fs').readFileSync(require('path').join(__dirname, '..', 'src', ...p), 'utf8');
+  const web = ler('web', 'publico', 'web-api.js');
+  assert.match(web, /const rapido = corpo\.rapido === true && corpo\.ultra !== true;/);
+  assert.match(web, /const melhorarAgora = corpo\.melhorar === true && !rapido && /);
+  assert.match(ler('site', 'servidor.js'), /const melhorarAgora = corpo\.melhorar === true && !\(corpo\.rapido === true && corpo\.ultra !== true\) && /);
+});
