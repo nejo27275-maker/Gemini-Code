@@ -14,6 +14,7 @@
 // textos são nossos: nunca uma chave, um token ou o corpo de uma resposta (do Gemini, só a frase do erro, limpa, curta
 // e sem nada com cara de chave).
 const { linha } = require('./google/servicos');
+const { CHAVES_DAS_IAS } = require('./site/publico/gemini-erros-nucleo');
 
 const API_GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
 const PRAZO_MS = 20000;
@@ -30,9 +31,9 @@ const DICA_SEM_CHAVE = 'pegue uma grátis em aistudio.google.com/apikey e guarde
 const DICA_CHAVE = 'confira em aistudio.google.com/apikey e guarde de novo com: gemini-code config set-key (ou na página Chaves do site)';
 
 // nada com cara de chave do Google (AIza... ou, v0.84.0, AQ....), de token de acesso (ya29....) ou de "Bearer ..." sai num
-// texto; v0.100.0: nem com cara de chave das outras IAs (sk-ant-..., sk-proj-..., sk-or-..., sk-..., gsk_..., xai-...)
+// texto; v0.100.0: nem com cara de chave das outras IAs (sk-..., gsk_..., xai-... e, v0.107.0, as das empresas novas)
 const semSegredos = (t) => String(t).replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave]').replace(/AQ\.[0-9A-Za-z_-]{6,}(?:\.[0-9A-Za-z_-]+)*/g, '[chave]')
-  .replace(/(?:\bsk-|\bgsk_|\bxai-)[0-9A-Za-z_-]{16,}/g, '[chave]').replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]').replace(/Bearer\s+\S+/gi, 'Bearer [token]');
+  .replace(CHAVES_DAS_IAS, '[chave]').replace(/ya29\.[0-9A-Za-z_.-]+/g, '[token]').replace(/Bearer\s+\S+/gi, 'Bearer [token]');
 /** Uma linha, sem controles nem invisíveis, sem segredos, cortada. */
 const limpo = (t, max = 300) => semSegredos(linha(t, max * 2)).slice(0, max);
 const resultado = (estado, nome, texto, dica = '') => ({
@@ -93,7 +94,7 @@ function erroDoGemini({ status, json }, { modelo = '' } = {}) {
     case 'chave-vencida': return { chaveRuim: true, estado: 'falhou', texto: 'o Google recusou a chave (venceu)', dica: DICA_CHAVE };
     case 'sem-permissao': return { chaveRuim: true, estado: 'falhou', texto: `o Google negou a chave${disse}`, dica: DICA_CHAVE };
     case 'regiao': return { estado: 'falhou', texto: `o Google não libera a API do Gemini na região de onde o pedido saiu${disse}`, dica: 'uma VPN ligada muda a região: desligue e teste de novo' };
-    case 'modelo-sumiu': return { estado: 'falhou', texto: `${sobre.trim()} não existe ou não está liberado para a sua chave`, dica: 'veja os liberados com: gemini-code models (e troque com: gemini-code config set-model NOME)' };
+    case 'modelo-sumiu': return { estado: 'falhou', texto: `${sobre.trim()} não existe ou não está liberado para a sua chave`, dica: 'escolha outro com: gemini-code modelos normal' };
     case 'ocupado': return { estado: 'falhou', texto: `o Gemini está ocupado ou fora do ar agora (HTTP ${status || '?'})`, dica: 'tente de novo daqui a pouco' };
     case 'outro': return { estado: 'falhou', texto: `o Gemini respondeu com erro (HTTP ${status || '?'})${disse}` };
     default:
@@ -154,7 +155,7 @@ async function testarGemini(d, cfg, o, anotar) {
   const W = require('./web/publico/web-nucleo');
   const modelo = String((cfg && cfg.model) || '');
   const sugestao = W.escolherModelos(lista.map((name) => ({ name: `models/${name}`, supportedGenerationMethods: ['generateContent'] }))).normal;
-  const dicaTrocar = lista.includes(sugestao) && sugestao !== modelo ? `troque com: gemini-code config set-model ${sugestao}` : 'veja os liberados com: gemini-code models';
+  const dicaTrocar = lista.includes(sugestao) && sugestao !== modelo ? `troque com: gemini-code config set-model ${sugestao}` : 'veja os liberados com: gemini-code modelos';
   const nomeModelo = 'Modelo de sempre';
   // "gemini-x: sem cota para o gemini-x" não: o nome vai uma vez só
   const comNome = (nome, texto) => (texto.includes(nome) ? texto : `${nome}: ${texto}`);
@@ -175,6 +176,10 @@ async function testarGemini(d, cfg, o, anotar) {
   try { ultra = await d.modeloUltra(cfg, { listar: async () => lista.map((name) => ({ name })) }); } catch { ultra = null; }
   if (!ultra) {
     anotar(resultado('pulado', 'Modo Ultra', 'sem o Gemini na conversa, o Ultra é só o pensamento no máximo'));
+  } else if (!NOME_MODELO.test(ultra)) {
+    // v0.107.0: o Ultra escolhido é de outra IA (a chave dela é conferida no passo "Outras IAs") ou um modelo local
+    const U = require('./ultra');
+    anotar(resultado('pulado', 'Modo Ultra', `usa o ${limpo(U.comoChamar(ultra))} (escolhido por você)${U.ehLocal(ultra) ? ', que responde neste aparelho' : '; a chave dele aparece em "Outras IAs"'}`));
   } else if (ultra === modelo) {
     anotar(resultado('ok', 'Modo Ultra', `usa o ${ultra} (o mesmo de sempre), pensando no máximo`));
   } else if (!o.ultra) {
@@ -254,6 +259,8 @@ async function umaOutraIa(d, cfg, x) {
     if (t.rede) return linhaDaIa(falha, nome, texto, 'confira a internet (ou se esta rede bloqueia esse endereço) e teste de novo');
     return linhaDaIa(falha, nome, texto, 'teste de novo daqui a pouco');
   }
+  // v0.107.0: onde a lista é pública, só uma pergunta de verdade diz se a chave vale (e ela gasta: não aqui)
+  if (t.publica) return linhaDaIa('aviso', nome, `${semNome(ia.nome, t.motivo)}${papel}`, `uma resposta de verdade (gasta pouco): gemini-code ia testar ${id} --gerar`);
   const vale = `a chave vale${t.origem === 'ambiente' ? ` (da variável ${ia.ambiente})` : ''}`;
   if (!t.nomes) return linhaDaIa('ok', nome, `${vale}${papel}`);
   const lista = plural(t.nomes.length, 'modelo na lista', 'modelos na lista');

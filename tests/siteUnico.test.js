@@ -151,17 +151,15 @@ test('o comando "site" de verdade: um link só, os aliados do usuário na págin
   const r = json(await pedir(Number(porta), '/api/aliado', { nome: 'treinador' }, { token }));
   assert.equal(r.aliado, 'treinador');
   assert.deepEqual(r.sugestoes, require('../src/futebol').INICIADORES.slice(0, 4));
-  // v0.100.0: a caixa "IA" do topo relê o modelo do aliado aberto, como cada mensagem relê o aliado: um "aliados editar
-  // --modelo" com o site aberto vale na hora (sem a chave de outra IA, nada a escolher: uma opção só, que a página esconde)
-  const estado = async () => json(await pedir(Number(porta), '/api/chaves/ias/estado', {}, { token }));
+  // v0.100.0: quem responde no topo do chat relê o modelo do aliado aberto, como cada mensagem relê o aliado: um "aliados
+  // editar --modelo" com o site aberto vale na hora (v0.107.0: a janela "Quem responde", /api/modelos/estado)
+  const estado = async () => json(await pedir(Number(porta), '/api/modelos/estado', {}, { token }));
   let e = await estado();
-  assert.equal(e.aliadoComModelo, undefined, 'o treinador não tem modelo próprio');
-  assert.equal(e.escolhas.length, 1);
+  assert.equal(e.aliado, undefined, 'o treinador não tem modelo próprio');
+  assert.equal(e.normal.rotulo, 'Modelo local', 'sem chave nenhuma');
   store.atualizar('treinador', { model: 'gemini-3.6-pro' });
   e = await estado();
-  assert.equal(e.aliadoComModelo, 'treinador');
-  assert.equal(e.escolhas.length, 1);
-  assert.equal(e.escolhas[0].fixa, undefined, 'sem outra IA com chave, nada a travar');
+  assert.deepEqual(e.aliado, { nome: 'treinador', modelo: 'o Gemini (gemini-3.6-pro)' });
 });
 
 // ---------------------------------------------------------------------------
@@ -737,4 +735,24 @@ test('navegador real: o botão aparece no chat e na esfera com o endereço certo
   await pagina("(() => { const c = document.getElementById('texto'); c.value = 'liga para a mãe'; document.getElementById('form').requestSubmit(); })()");
   assert.ok(await esperar("document.querySelectorAll('#midias .cartao-abrir').length === 2"), 'os botões aparecem na esfera');
   assert.deepEqual(await pagina(botoesDaPagina), esperado);
+});
+
+test('v0.107.0: o servidor avalia o que o pedido precisa (nível e voz) pelo que a pessoa escreveu; o tamanho da resposta é uma lista fixa e aparece no histórico', async () => {
+  const vistos = [];
+  let tamanho = 'normal';
+  const { porta } = await subir({
+    conversar: async (texto, o) => { vistos.push([o.nivel, o.voz === true]); o.onText('ok'); return { texto: 'ok', historico: [] }; },
+    tamanhoDaResposta: { ler: () => tamanho, guardar: (t) => { tamanho = t; } },
+  });
+  for (const corpo of [
+    { texto: 'oi, tudo bem?' }, { texto: 'conte uma curiosidade', voz: true }, { texto: 'tomei dois remédios, tem problema?' },
+    { texto: 'resolva a equação x² - 5x + 6 = 0' }, { texto: 'qual lance?', xadrez: { lances: ['e2e4'] } }, { texto: 'oi', voz: 'sim' },
+  ]) assert.equal((await pedir(porta, '/api/conversa', corpo)).status, 200, JSON.stringify(corpo));
+  assert.deepEqual(vistos, [['simples', false], ['simples', true], ['normal', false], ['dificil', false], ['normal', false], ['simples', false]]);
+
+  assert.equal(json(await pedir(porta, '/api/historico', {})).tamanhoResposta, 'normal');
+  assert.equal((await pedir(porta, '/api/resposta', { tamanho: 'completa' })).status, 200);
+  assert.equal(json(await pedir(porta, '/api/historico', {})).tamanhoResposta, 'completa');
+  for (const errado of ['enorme', '__proto__', 'constructor', '', null, 3, { toString: 1 }, ['curta']]) assert.equal((await pedir(porta, '/api/resposta', { tamanho: errado })).status, 400, JSON.stringify(errado));
+  assert.equal(tamanho, 'completa', 'o que não vale não muda nada');
 });

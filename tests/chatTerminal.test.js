@@ -196,8 +196,11 @@ function descendentesDe(raiz) {
 // um zumbi (morto, esperando o pai) já não grava nada
 const vivo = (pid) => { const s = estadoEPai(pid); return Boolean(s) && s.estado !== 'Z' && s.estado !== 'X'; };
 
-/** Abre o chat num pseudo-terminal; devolve como escrever, esperar um texto na tela e saber se saiu. */
-function abrirChat(t, porta, { mcp = false, config = {} } = {}) {
+/**
+ * Abre o chat num pseudo-terminal; devolve como escrever, esperar um texto na tela e saber se saiu. `rede`: um arquivo JS
+ * carregado antes do gemini-code (as listas de modelos fictícias); `comando`: outro comando no lugar do chat.
+ */
+function abrirChat(t, porta, { mcp = false, config = {}, rede = '', comando = 'chat' } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-pty-home-'));
   const projeto = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-pty-proj-'));
   // A limpeza primeiro mata o chat e espera ele sair, e só então apaga as pastas. Os t.after rodam na ordem em que foram
@@ -222,7 +225,8 @@ function abrirChat(t, porta, { mcp = false, config = {} } = {}) {
   for (const k of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_CODE_OPENAI_KEY', 'GEMINI_CODE_OPENAI_URL', 'NO_COLOR', 'GEMINI_CODE_SOLO',
     // v0.100.0: as chaves das outras IAs da máquina não entram (mudariam o que o /ia mostra)
     'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'OPENROUTER_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY']) delete env[k];
-  const p = spawn('script', ['-qfec', `'${process.execPath}' '${CLI}' chat`, '/dev/null'], { cwd: projeto, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  if (rede) fs.writeFileSync(path.join(home, 'rede.js'), rede);
+  const p = spawn('script', ['-qfec', `'${process.execPath}'${rede ? ` -r '${path.join(home, 'rede.js')}'` : ''} '${CLI}' ${comando}`, '/dev/null'], { cwd: projeto, env, stdio: ['pipe', 'pipe', 'pipe'] });
   let tela = '';
   let saiu = false;
   p.stdout.on('data', (d) => { tela += String(d).replace(LIMPAR, ''); });
@@ -252,7 +256,8 @@ function abrirChat(t, porta, { mcp = false, config = {} } = {}) {
     while (Date.now() < fim && !saiu) await dormir(30);
     return saiu;
   };
-  return { escrever: (s) => p.stdin.write(s), esperar, esperarSair, projeto, tela: () => tela, pidMcp };
+  const lerConfig = () => JSON.parse(fs.readFileSync(path.join(home, '.gemini-code', 'config.json'), 'utf8'));
+  return { escrever: (s) => p.stdin.write(s), esperar, esperarSair, projeto, tela: () => tela, pidMcp, lerConfig };
 }
 
 test('chat no terminal: Ctrl+C durante a resposta para a resposta e corta a conexão; o chat segue; no "você>", sai', { skip: pular }, async (t) => {
@@ -531,12 +536,12 @@ test('chat no terminal: /ia mostra as outras IAs e troca a IA desta conversa sem
   const chat = abrirChat(t, modelo.porta, { config: { iaChaves: { claude: chaveClaude } } });
   let pos = await chat.esperar(/você> /, 20000);
   for (const [linha, re] of [
-    ['/ia', /As outras IAs \(cada uma com a SUA chave[\s\S]*claude +Claude \(Anthropic\): chave guardada; modelo claude-opus-5-5[\s\S]*gpt +GPT \(OpenAI\): sem chave\. Pegue em platform\.openai\.com[\s\S]*Nesta conversa: a API compatível com a OpenAI \(modelo-falso\)\n[\s\S]*você> /],
+    ['/ia', /As outras IAs \(cada uma com a SUA chave[\s\S]*claude +Claude \(Anthropic\): chave guardada; modelo claude-opus-5-5\s+Sem chave ainda:\s+gpt, deepseek[\s\S]*Sem chave ainda, uma chave só para os modelos de várias empresas:\s+openrouter, groq[\s\S]*Onde pegar a chave de cada uma: gemini-code ia chave ID[\s\S]*Nesta conversa: a API compatível com a OpenAI \(modelo-falso\)\n[\s\S]*você> /],
     ['/ia gpt', /Falta a chave do GPT\. Fora do chat: gemini-code ia chave gpt\.[\s\S]*você> /],
     ['/ia claude claude-sonnet-5-5', /Agora nesta conversa: o Claude \(Anthropic\), modelo claude-sonnet-5-5\. \/ia auto volta ao do config\.[\s\S]*você> /],
     ['/model', /Modelo atual: o Claude \(Anthropic\), modelo claude-sonnet-5-5 \(uso: \/model NOME; outras IAs: \/ia\)[\s\S]*você> /],
     ['/model gpt-5.2', /Esse é do GPT: use \/ia gpt gpt-5\.2[\s\S]*você> /],
-    ['/ia nada', /Uso: \/ia claude\|gpt\|deepseek\|openrouter\|groq\|mistral\|xai\|gemini\|auto \[MODELO\][\s\S]*você> /],
+    ['/ia nada', /Uso: \/ia gemini\|auto\|claude\|gpt\|[^\n]+ \[MODELO\][\s\S]*você> /],
     ['/ia auto', /Agora: a API compatível com a OpenAI \(modelo-falso\) \(o do config\)[\s\S]*você> /],
   ]) {
     chat.escrever(`${linha}\r`);
@@ -563,4 +568,47 @@ test('chat no terminal: /ia mostra as outras IAs e troca a IA desta conversa sem
   await chat.esperar(/palavra 1 /, 15000, pos);
   assert.deepEqual(modelo.eventos.slice(0, 1), ['texto: oi']);
   chat.escrever('\x03');
+});
+
+// v0.107.0: as listas de modelos do Google e da Anthropic são fictícias; o modelo falso (127.0.0.1) segue de verdade
+const REDE_DOS_MODELOS = `
+  const deVerdade = globalThis.fetch;
+  const resposta = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
+  globalThis.fetch = async (url, o) => {
+    const { host, hostname } = new URL(String(url && url.url ? url.url : url));
+    if (hostname === '127.0.0.1') return deVerdade(url, o);
+    if (host === 'generativelanguage.googleapis.com') return resposta({ models: ['gemini-3.6-pro', 'gemini-3.6-flash'].map((n) => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) });
+    if (host === 'api.anthropic.com') return resposta({ data: ['claude-opus-9', 'claude-haiku-9'].map((id) => ({ id })) });
+    throw new TypeError('fetch failed');
+  };`;
+const CHAVES_DOS_MODELOS = { apiKey: ['AI', 'za', 'FICTICIA', 'chaveficticiadeteste0123456789'].join(''), iaChaves: { claude: ['sk', 'ant', 'api03', 'chaveficticiadeteste0123456789'].join('-') } };
+
+test('chat no terminal: /modelos mostra a lista numerada e troca o Ultra e o Normal pelo número, sem chamar o modelo; a troca do Normal vale no lugar da de só esta conversa (v0.107.0)', { skip: pular }, async (t) => {
+  const modelo = await modeloFalso(t);
+  const chat = abrirChat(t, modelo.porta, { config: CHAVES_DOS_MODELOS, rede: REDE_DOS_MODELOS });
+  let pos = await chat.esperar(/você> /, 20000);
+  const dizer = async (linha, re) => { chat.escrever(`${linha}\r`); pos = await chat.esperar(re, 15000, pos); };
+  await dizer('/modelos ultra 1', /O número é o da última lista mostrada: rode \/modelos antes\.[\s\S]*você> /);
+  await dizer('/modelos', /Normal: Sua API · Modelo Falso\nUltra: {2}[^\n]+\n[\s\S]*Gemini · 2 modelos\n[\s\S]*Claude Opus 9 · claude-opus-9[\s\S]*Trocar: \/modelos normal N ou \/modelos ultra N[\s\S]*você> /);
+  const numero = /\n +(\d+) {2}Claude Opus 9 · /.exec(chat.tela().slice(chat.tela().indexOf('Claude · ')))[1];
+  await dizer(`/modelos ultra ${numero}`, /No Ultra agora responde: Claude Opus 9\.[\s\S]*você> /);
+  assert.equal(chat.lerConfig().modeloUltra, 'claude:claude-opus-9');
+  await dizer('/ia claude', /Agora nesta conversa: o Claude[\s\S]*você> /);
+  await dizer('/modelos normal modelo falso', /No Normal agora responde: Sua API · Modelo Falso\.[\s\S]*você> /);
+  assert.equal(chat.lerConfig().provider, 'openai');
+  await dizer('/model', /Modelo atual: a API compatível com a OpenAI \(modelo-falso\)[\s\S]*você> /);
+  // "/modelo" não existe: antes ele trocava o modelo para "o"
+  await dizer('/modelo', /Comando desconhecido: \/modelo\. Você quis dizer: \/model[^\n]*\?[\s\S]*você> /);
+  assert.deepEqual(modelo.eventos, [], 'nada disso chamou o modelo');
+  chat.escrever('\x03');
+  assert.equal(await chat.esperarSair(8000), true);
+});
+
+test('gemini-code modelos ultra num terminal: mostra a lista, pergunta e troca pelo número digitado (v0.107.0)', { skip: pular }, async (t) => {
+  const term = abrirChat(t, 9, { config: { ...CHAVES_DOS_MODELOS, provider: 'hybrid' }, rede: REDE_DOS_MODELOS, comando: 'modelos ultra' });
+  const pos = await term.esperar(/Hoje no Ultra: automático: Gemini 3\.6 Pro\.\nQuem responde no Ultra\? O número, um pedaço do nome ou auto \(Enter não muda\): /, 20000);
+  term.escrever('haiku\r');
+  await term.esperar(/No Ultra agora responde: Claude Haiku 9\./, 10000, pos);
+  assert.equal(await term.esperarSair(8000), true, 'o comando termina sozinho');
+  assert.equal(term.lerConfig().modeloUltra, 'claude:claude-haiku-9');
 });

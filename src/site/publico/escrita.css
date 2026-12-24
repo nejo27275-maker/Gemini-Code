@@ -1,0 +1,92 @@
+/* escrita.css (v0.107.0) — a aparência do que a IA escreve, a mesma em toda página que mostra uma resposta: as contas
+ * (formula-nucleo.js) e as partes da resposta que as páginas não tinham (código, tabela e lista dentro de um item).
+ * As cores são as da página (currentColor e as variáveis dela, com um valor de reserva). */
+
+/* Entra antes da folha da página, que pode mudar o que quiser. As contas primeiro, a resposta depois. */
+
+/* ---- as contas ---- */
+.mc { overflow-wrap: normal; word-break: normal; }
+.mc-bloco { display: block; margin: 0.35em 0 0.85em; padding: 0.2em 0; text-align: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.mc-junto { white-space: nowrap; }
+.mc math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Noto Serif", Georgia, "Times New Roman", serif; font-size: 1.1em; line-height: normal; }
+.mc math math { font-size: 1em; }
+.mc-bloco math { font-size: 1.18em; }
+.mc-bloco math math { font-size: 1em; }
+/* a letra de variável é a itálica da própria fonte: sem isto, o navegador troca por letras que o celular não tem */
+.mc mi { text-transform: none; font-style: italic; }
+.mc mi.mc-reto, .mc mn, .mc mo, .mc mtext { font-style: normal; }
+.mc .mc-italico { font-style: italic; }
+.mc .mc-negrito { font-weight: 700; }
+.mc mtext { white-space: nowrap; }
+.mc mo.mc-grande { font-size: 1.75em; line-height: 1; }
+.mc mo.mc-medio { font-size: 1.25em; line-height: 1; }
+.mc mo.mc-acento { font-size: 0.8em; line-height: 0.6; }
+.mc mfrac { padding: 0 0.1em; }
+.mc mfrac > :first-child { padding-bottom: 0.07em; }
+.mc mfrac > :last-child { padding-top: 0.07em; }
+/* sem fonte de matemática, o navegador deixa uma sobra depois do expoente e do índice (formula-nucleo.js, sondar) */
+.mc-sem-fonte .mc msup > :last-child, .mc-sem-fonte .mc msub > :last-child, .mc-sem-fonte .mc msubsup > :nth-child(n + 2) { margin-right: -0.2em; }
+.mc-sonda { position: absolute; visibility: hidden; }
+.mc-texto { white-space: pre-wrap; }
+/* a raiz e os parênteses que crescem: o desenho estica com o que está dentro */
+.mc-raiz, .mc-cerca { display: inline-block; position: relative; line-height: 0; white-space: nowrap; }
+.mc-raiz { padding: 0.1em 0 0 0.62em; margin: 0 0.04em 0 0.02em; }
+.mc-radicando { display: inline-block; padding: 0.16em 0.06em 0.04em 0.06em; border-top: 0.065em solid currentColor; }
+.mc-radical, .mc-par { position: absolute; top: 0; height: 100%; fill: none; stroke: currentColor; overflow: visible; }
+.mc-radical { left: 0; width: 0.64em; }
+.mc-radical path { stroke-width: 1.3px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.mc-radical { top: 0.13em; height: calc(100% - 0.13em); }
+.mc-com-indice { display: inline-block; line-height: 0; white-space: nowrap; }
+.mc-indice { display: inline-block; margin: 0 -0.62em 0 0.1em; font-size: 0.6em; vertical-align: 0.95em; }
+.mc-abre { padding-left: 0.42em; }
+.mc-fecha { padding-right: 0.42em; }
+.mc-par { width: 0.38em; }
+.mc-par-a { left: 0.02em; }
+.mc-par-z { right: 0.02em; }
+.mc-par path { stroke-width: 1.4px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+/* matrizes, sistemas e contas passo a passo */
+.mc mtd { padding: 0.18em 0.45em; }
+.mc .mc-passos mtd { padding: 0.22em 0; }
+.mc .mc-casos mtd { padding: 0.18em 0.7em 0.18em 0.1em; }
+.mc .mc-dir { text-align: right; text-align: -webkit-right; }
+.mc .mc-esq { text-align: left; text-align: -webkit-left; }
+.mc .mc-meio { text-align: center; text-align: -webkit-center; }
+/* o que o MathML do navegador não tem: a barra em cima, embaixo, a caixa e o risco */
+.mc .mc-sobre { border-top: 0.065em solid currentColor; padding-top: 0.12em; }
+.mc .mc-sob { border-bottom: 0.065em solid currentColor; padding-bottom: 0.12em; }
+.mc .mc-caixa { border: 0.08em solid currentColor; border-radius: 0.25em; padding: 0.25em 0.45em; }
+.mc .mc-risco { background: linear-gradient(to top left, transparent calc(50% - 0.04em), currentColor calc(50% - 0.04em), currentColor calc(50% + 0.04em), transparent calc(50% + 0.04em)); }
+
+/* ---- a resposta (as classes de markdown-nucleo.js) ---- */
+.md-codigo { margin: 0.5em 0 0.75em; border: 1px solid var(--borda, rgba(127, 127, 127, 0.35)); border-radius: 12px; overflow: hidden; background: #13171d; text-align: left; }
+.md-codigo-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 2px 12px; background: #1d232b; color: #aab3bf; font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.md-copiar { border: 0; background: transparent; color: #c9d1db; border-radius: 6px; min-height: 28px; padding: 4px 10px; font: 12px system-ui, sans-serif; cursor: pointer; }
+.md-copiar:hover { background: rgba(255, 255, 255, 0.08); }
+.md-codigo pre { margin: 0; padding: 12px 14px; overflow-x: auto; }
+.md-codigo pre code { background: none; padding: 0; border-radius: 0; color: #dfe5ec; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; tab-size: 4; }
+.md-tabela { margin: 0.5em 0 0.75em; overflow-x: auto; border: 1px solid var(--borda, rgba(127, 127, 127, 0.35)); border-radius: 10px; }
+.md-tabela table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.md-tabela th, .md-tabela td { border-bottom: 1px solid var(--borda, rgba(127, 127, 127, 0.35)); padding: 7px 10px; text-align: left; vertical-align: top; overflow-wrap: normal; }
+.md-tabela th { white-space: nowrap; font-weight: 600; background: var(--superficie-2, transparent); }
+.md-tabela tr:last-child td { border-bottom: 0; }
+.md-tabela .md-centro { text-align: center; }
+.md-tabela .md-direita { text-align: right; }
+.md-tarefa { list-style: none; margin-left: -1.2em; }
+/* dentro de um item de lista: outro parágrafo, o código e a tabela com um respiro, sem o espaço grande de fora */
+.md-p { margin: 0.45em 0 0; }
+li > .md-codigo.md-codigo, li > .md-tabela.md-tabela, li > .mc-bloco { margin: 0.45em 0 0.55em; }
+.md-solta > li + li { margin-top: 0.6em; }
+/* os avisos (> [!TIP]) */
+.md-aviso { border-left-width: 4px !important; border-radius: 4px 10px 10px 4px; background: var(--superficie-2, transparent); padding: 8px 12px !important; }
+.md-aviso-titulo { font-weight: 700; margin: 0 0 0.25em; }
+.md-aviso > :last-child { margin-bottom: 0; }
+.md-aviso-nota { border-left-color: #2563eb !important; }
+.md-aviso-dica { border-left-color: #16a34a !important; }
+.md-aviso-importante { border-left-color: #7c3aed !important; }
+.md-aviso-atencao { border-left-color: #d97706 !important; }
+.md-aviso-cuidado { border-left-color: #dc2626 !important; }
+/* as marcas pequenas: o índice e o expoente não abrem a linha; a tecla e o marca-texto */
+p > sub, p > sup, li > sub, li > sup, td > sub, td > sup, th > sub, th > sup, strong > sub, strong > sup, em > sub, em > sup { line-height: 0; }
+kbd { font: 0.86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; border: 1px solid var(--borda, rgba(127, 127, 127, 0.5)); border-bottom-width: 2px; border-radius: 6px; padding: 0.08em 0.4em; }
+mark { background: #fde68a; color: #1c1917; border-radius: 3px; padding: 0 0.15em; }
+.md-copia { position: fixed; left: -9999px; top: 0; width: 600px; }

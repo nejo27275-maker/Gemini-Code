@@ -50,13 +50,69 @@ function siteAnotado() {
   return vivo(r.pid) ? { porta: r.porta, token: r.token, pid: r.pid } : null;
 }
 
-/** O endereço de uma página com a chave (e o design pedido, na página de design). */
+/** O endereço de uma página com a chave (e o design pedido, na página de design; v0.107.0: a conversa pedida, no chat). */
 const ABERTURA_OK = /^(?:modo=[a-z]{2,20}|painel=conversas)$/;
 
-function enderecoDe({ porta, token, pagina = '/chat', design = null }) {
+function enderecoDe({ porta, token, pagina = '/chat', design = null, conversa = null }) {
   const p = PAGINAS.includes(pagina) ? pagina : '/chat';
   const d = p === '/design' && typeof design === 'string' && /^[a-z0-9-]{1,80}$/.test(design) ? `&d=${design}` : '';
-  return `http://127.0.0.1:${porta}${p}#t=${token}${d}`;
+  const c = p === '/chat' && typeof conversa === 'string' && require('./conversas').ID_OK.test(conversa) ? `&c=${conversa}` : '';
+  return `http://127.0.0.1:${porta}${p}#t=${token}${d}${c}`;
+}
+
+// ---------------------------------------------------------------------------
+// v0.107.0: o site dentro do app do Android (app/android). O app pede ao Termux dois comandos fixos:
+//  - "gemini-code site --app": sobe o site em segundo plano (sem abrir o navegador) e fica rodando; se já há um site
+//    aberto, termina na hora. Sem uso por 30 minutos, ele se desliga (a bateria);
+//  - "gemini-code site --endereco": escreve o endereço do site que está rodando, num bloco de linhas que o app lê.
+// A chave da página vai do gemini-code para o app só por essa resposta (o PendingIntent do próprio app): nunca num
+// argumento, num arquivo compartilhado ou num log.
+// ---------------------------------------------------------------------------
+const MARCA_ENDERECO = '@gemini-code-site 1';
+const SEM_USO_MS = 30 * 60 * 1000;
+
+/** A chave do Gemini está guardada com senha? (quem liga o site pelo app não tem onde digitar) */
+const trancada = () => require('./security').isLocked(require('./config').loadConfig());
+
+/** O bloco do endereço: estado=ok (com endereco e chave), desligado ou trancada (a chave do Gemini tem senha). */
+async function enderecoParaOApp({ deps = {} } = {}) {
+  const site = deps.site || require('./site/servidor');
+  const anotado = (deps.siteAnotado || siteAnotado)();
+  const nosso = anotado ? await site.ehOSite(anotado.porta).catch(() => false) : false;
+  const linhas = nosso
+    ? ['estado=ok', `endereco=http://127.0.0.1:${anotado.porta}`, `chave=${anotado.token}`]
+    : [`estado=${(deps.trancada || trancada)() ? 'trancada' : 'desligado'}`];
+  return `${[MARCA_ENDERECO, `versao=${require('../package.json').version}`, ...linhas, 'fim'].join('\n')}\n`;
+}
+
+/** Sobe o site para o app: devolve { codigo, servidor } (servidor null: já havia um aberto). */
+async function siteParaOApp({ saida, deps = {}, semUsoMs = SEM_USO_MS }) {
+  const site = deps.site || require('./site/servidor');
+  const anotado = (deps.siteAnotado || siteAnotado)();
+  if (anotado && await site.ehOSite(anotado.porta).catch(() => false)) { saida.ok('O site já está aberto.'); return { codigo: 0, servidor: null }; }
+  if ((deps.trancada || trancada)()) {
+    saida.erro('A chave do Gemini está guardada com senha: abra o Termux, rode "gemini-code site" e digite a senha. Depois, volte ao app.');
+    return { codigo: 1, servidor: null };
+  }
+  // a porta de sempre pode estar com outro programa: qualquer uma livre serve (o app pergunta o endereço)
+  let r = await abrirSite({ porta: 8765, saida, deps: { ...deps, semDiagnostico: true }, semUsoMs });
+  if (r.codigo) r = await abrirSite({ porta: 0, saida, deps: { ...deps, semDiagnostico: true }, semUsoMs });
+  return { codigo: r.codigo, servidor: r.servidor || null };
+}
+
+/** Desliga o site quando ninguém usa por `ms` (nenhum pedido e nenhuma resposta em andamento). */
+function desligarSemUso(s, ms, { saida, aoDesligar }) {
+  let ultimo = Date.now();
+  s.servidor.on('request', () => { ultimo = Date.now(); });
+  const relogio = setInterval(() => {
+    if (s.ocupado && s.ocupado()) { ultimo = Date.now(); return; }
+    if (Date.now() - ultimo < ms) return;
+    clearInterval(relogio);
+    saida.dim('Ninguém usou o site do app por um tempo: desliguei para poupar a bateria (o app liga de novo quando precisar).');
+    aoDesligar();
+  }, Math.max(20, Math.min(60000, Math.round(ms / 10))));
+  relogio.unref();
+  s.servidor.on('close', () => clearInterval(relogio));
 }
 
 /**
@@ -67,10 +123,11 @@ function enderecoDe({ porta, token, pagina = '/chat', design = null }) {
  * @param {boolean} [o.abrir] abre o navegador
  * @param {object|null} [o.aliado] { store, agente } (começa com esse aliado)
  * @param {string|null} [o.design] o design a abrir na página de design
+ * @param {string|null} [o.conversa] v0.107.0: a conversa a abrir no chat (o "Abrir no chat" do widget do Android)
  * @param {{ ok, texto, dim, aviso, erro }} o.saida as linhas para o terminal (já com cor)
  * @returns {Promise<{ codigo: number, servidor?: object }>} o servidor fica rodando até Ctrl+C
  */
-async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado = null, design = null, abertura = '', saida, deps = {} }) {
+async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado = null, design = null, abertura = '', conversa = null, saida, deps = {}, semUsoMs = 0 }) {
   // v0.105.0: o atalho do app do Android abre o chat num modo ("modo=medicina") ou na lista das conversas
   // ("painel=conversas"); só esses formatos, e só no chat
   const doAtalho = pagina === '/chat' && ABERTURA_OK.test(String(abertura || '')) ? `&${abertura}` : '';
@@ -100,6 +157,12 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
     modeloDoAliado: aliado && typeof aliado.agente.model === 'string' ? aliado.agente.model : '', // v0.100.0
     sugestoes: aliado && Array.isArray(aliado.agente.starters) ? aliado.agente.starters : null, // v0.52.0
     aliados,
+    // v0.107.0: a conexão com a IA abre quando a pessoa começa a escrever
+    esquentar: ({ modelName, ultra }) => {
+      const cfg = require('./config').loadConfig();
+      const noUltra = ultra && !modelName ? require('./ultra').quemNoUltra(cfg) : '';
+      require('./conexao').esquentar({ cfg, modelName: modelName || noUltra || site.modeloDoSite(cfg) });
+    },
   });
   return new Promise((resolve) => {
     s.servidor.on('error', async (e) => {
@@ -109,7 +172,7 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
       const anotado = nosso ? siteAnotado() : null;
       if (anotado && anotado.porta === porta) {
         // v0.59.0: abre a página pedida no site que já está rodando (a chave dele está anotada)
-        const url = enderecoDe({ porta, token: anotado.token, pagina, design }) + doAtalho;
+        const url = enderecoDe({ porta, token: anotado.token, pagina, design, conversa }) + doAtalho;
         saida.ok(`O site já está aberto em outra sessão do terminal. ${{ '/design': 'Design', '/xadrez': 'Xadrez', '/biblia': 'Bíblia', '/automacoes': 'Automações', '/treino': 'Modo treino', '/musica': 'Estúdio de música', '/estudo': 'Modo de estudo', '/bichinho': 'Bichinho', '/dia': 'Meu dia', '/chaves': 'Chaves', '/cameras': 'Câmeras', '/vtuber': 'Modo VTuber', '/minha-voz': 'Minha voz' }[pagina] || 'Página'}:`);
         saida.ok(`  ${url}`);
         if (aliado) saida.aviso('O aliado pedido não muda o site que já está aberto: troque pelo topo da página.');
@@ -125,7 +188,14 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
     s.servidor.listen(porta, '127.0.0.1', async () => {
       const portaReal = s.servidor.address().port;
       anotarSite({ porta: portaReal, token: s.token });
-      const chat = s.endereco('/chat');
+      if (semUsoMs) {
+        // o site do app: ninguém lê este terminal, e a chave da página não aparece em lugar nenhum
+        desligarSemUso(s, semUsoMs, { saida, aoDesligar: deps.aoDesligar || (() => process.exit(0)) });
+        saida.ok('Site do Gemini Code ligado para o app do Android.');
+        resolve({ codigo: 0, servidor: s });
+        return;
+      }
+      const chat = s.endereco('/chat', { conversa });
       const voz = s.endereco('/');
       const des = s.endereco('/design', { design });
       const xad = s.endereco('/xadrez');
@@ -173,4 +243,4 @@ async function abrirSite({ pagina = '/chat', porta = 8765, abrir = false, aliado
   });
 }
 
-module.exports = { abrirSite, anotarSite, siteAnotado, enderecoDe, PAGINAS, ABERTURA_OK };
+module.exports = { abrirSite, anotarSite, siteAnotado, enderecoDe, enderecoParaOApp, siteParaOApp, desligarSemUso, MARCA_ENDERECO, SEM_USO_MS, PAGINAS, ABERTURA_OK };

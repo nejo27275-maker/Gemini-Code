@@ -92,10 +92,13 @@
       est.tipos = t.tipos;
       est.modelos = m.modelos;
       est.cidades = Array.isArray(m.cidades) ? m.cidades : [];
-    } catch (e) { mostrarVazio(); status(e.message, true); return; }
+    } catch (e) { if (!est.fluxo) mostrarVazio(); status(e.message, true); return; }
     montarModelos();
     await carregarLista();
-    if (est.lista.length) await abrir(est.lista[0].id); else mostrarVazio();
+    // v0.107.0: os modelos já aparecem enquanto a lista carrega; quem tocou num deles (ou em "em branco") fica com ele:
+    // o fim do carregamento não pode desenhar por cima nem apagar a escolha
+    if (est.fluxo) return;
+    if (est.lista.length) await abrir(est.lista[0].id, { seVazio: true }); else mostrarVazio();
   }
   async function carregarLista() {
     try {
@@ -121,9 +124,10 @@
     $('ligacoes').textContent = '';
   }
   const doServidor = (a) => ({ id: a.id, nome: a.nome, ...(a.descricao ? { descricao: a.descricao } : {}), gatilho: a.gatilho, inicio: a.inicio, nos: a.nos });
-  async function abrir(id) {
+  async function abrir(id, { seVazio = false } = {}) {
     try {
       const r = await chamar('/api/automacoes/abrir', { id });
+      if (seVazio && est.fluxo) return; // a pessoa começou outra enquanto a primeira da lista chegava
       carregarFluxo(doServidor(r.automacao), { versao: r.automacao.versao, ativo: r.automacao.ativo });
       if (r.execucoes && r.execucoes[0]) mostrarExecucao(r.execucoes[0], { ultima: true });
     } catch (e) { status(e.message, true); }
@@ -1005,26 +1009,19 @@
   async function pedirIA(pedido) {
     pedido = String(pedido || '').trim();
     if (!pedido || est.iaOcupada) return;
-    if (!api) { msg('erro', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code automacao).'); return; }
+    if (!api) { msg('erro', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code automacao).'); caixaIA.devolver(pedido); return; }
     est.iaOcupada = true;
     $('ia-enviar').textContent = 'Parar';
     msg('voce', pedido);
     const st = msg('status', 'Pensando nos nós…');
     let resposta = '';
-    let li = null;
-    let ultimo = 0;
-    const mostrar = (final) => {
-      if (!resposta) return;
-      const agora = Date.now();
-      if (!final && agora - ultimo < 250) return;
-      ultimo = agora;
-      const novo = msg('ia', resposta);
-      if (li) li.replaceWith(novo); else iaLista.append(novo);
-      li = novo;
-    };
+    let recebida = false; // o servidor aceitou a pergunta (antes disso, um erro devolve o texto para a caixa)
+    const aoVivo = G.respostaAoVivo(() => msg('ia', ''), iaLista);
+    const mostrar = (final) => aoVivo(resposta, final);
     try {
       const res = await api('/api/conversa', { texto: pedido, automacao: est.fluxo ? { fluxo: paraSalvar() } : {} });
       if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.erro || `HTTP ${res.status}`); }
+      recebida = true;
       for await (const ev of G.eventos(res)) {
         if (ev.tipo === 'parcial') { resposta += ev.texto || ''; mostrar(false); } else if (ev.tipo === 'ferramenta') st.textContent = ev.nome === 'automacao' ? 'Montando os nós…' : `Usando: ${ev.nome}`;
         else if (ev.tipo === 'automacao') receberProposta(ev.fluxo);
@@ -1034,7 +1031,7 @@
       }
       mostrar(true);
       st.remove();
-    } catch (e) { st.remove(); msg('erro', `Não deu: ${e.message}`); } finally {
+    } catch (e) { st.remove(); msg('erro', `Não deu: ${e.message}`); if (!recebida) caixaIA.devolver(pedido); } finally {
       est.iaOcupada = false;
       $('ia-enviar').textContent = 'Enviar';
     }
@@ -1046,7 +1043,7 @@
     $('ia-texto').value = '';
     pedirIA(t);
   });
-  $('ia-texto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ia-form').requestSubmit(); } });
+  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   $('ia-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c && !est.iaOcupada) pedirIA(c.dataset.pedido); });
   $('btn-ia').addEventListener('click', () => abrirIA($('ia').hidden));
   $('btn-fechar-ia').addEventListener('click', () => abrirIA(false));

@@ -422,9 +422,10 @@ test('conselho: o resultado em Markdown (o chat) vira uma tabela segura, e em te
   }
   assert.ok(md.includes('- **Deu certo se:** 10 de 30 entram na lista'));
   assert.ok(md.endsWith(`_${N.AVISO}_`), 'o aviso de que é uma opinião da IA fica sempre no fim');
-  // o Markdown do chat (comum.js) lê a tabela com as cinco linhas
-  const ctx = { window: {}, URL, TextDecoder, setTimeout, clearTimeout };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'comum.js'), 'utf8'), ctx);
+  // o Markdown do chat (markdown-nucleo.js, pelo comum.js) lê a tabela com as cinco linhas
+  const ctx = { URL, TextDecoder, setTimeout, clearTimeout };
+  ctx.window = ctx; // como no navegador: window é o global
+  for (const arq of ['comum.js', 'markdown-nucleo.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', arq), 'utf8'), ctx);
   const blocos = JSON.parse(JSON.stringify(ctx.window.GeminiSite.analisarMarkdown(md)));
   const tabela = blocos.find((b) => b.tipo === 'tabela');
   assert.ok(tabela, 'há uma tabela');

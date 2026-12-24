@@ -224,8 +224,8 @@ public final class CameraNativa extends Activity implements TextureView.SurfaceT
             .setNegativeButton("Cancelar", (dialog, which) -> dialog.dismiss())
             .setPositiveButton("Só local", (dialog, which) -> iniciarMonitoramento(false));
         if (android.os.Build.VERSION.SDK_INT >= 29) dialogo.setNeutralButton("Com IA", (dialog, which) -> {
-            if (checkSelfPermission(Abrir.PERMISSAO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[] { Abrir.PERMISSAO }, PEDIDO_TERMUX);
+            if (checkSelfPermission(Termux.PERMISSAO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] { Termux.PERMISSAO }, PEDIDO_TERMUX);
                 return;
             }
             iniciarMonitoramento(true);

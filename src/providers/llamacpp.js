@@ -5,95 +5,13 @@
 const { loadConfig } = require('../config');
 const { respostaDePartes } = require('../gemini');
 const localServer = require('../localServer');
+// v0.107.0: o que monta o pedido e lê a resposta deste formato mora em formatos.js (o mesmo das outras IAs e da versão web)
+const { lerSse, criarLeitorChat, normalizarSchema, converterTools, mensagensDoHistorico: converterHistorico, estimarTokens, tamMsg, ajustarAoContexto } = require('./formatos');
 
 function baseUrl(cfg) {
   const raw = process.env.LLAMACPP_URL || cfg.llamaCppUrl || 'http://127.0.0.1:8080';
   const withScheme = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
   return withScheme.replace(/\/+$/, '').replace(/\/v1$/i, '');
-}
-
-function normalizarSchema(value) {
-  if (Array.isArray(value)) return value.map(normalizarSchema);
-  if (!value || typeof value !== 'object') return value;
-  const result = {};
-  for (const [key, item] of Object.entries(value)) {
-    result[key] = key === 'type' && typeof item === 'string' ? item.toLowerCase() : normalizarSchema(item);
-  }
-  return result;
-}
-
-function converterTools(tools) {
-  return (tools || []).map((tool) => ({
-    type: 'function',
-    function: {
-      name: tool.name,
-      description: tool.description || '',
-      parameters: normalizarSchema(tool.parameters) || { type: 'object', properties: {} },
-    },
-  }));
-}
-
-function resultadoComoTexto(value) {
-  const result = value && value.result !== undefined ? value.result : value;
-  return typeof result === 'string' ? result : JSON.stringify(result);
-}
-
-// v0.41.0: imagens (partes inlineData) viram image_url no provedor openai (`imagens: true`); no llama.cpp
-// local (modelo pequeno, em geral sem visão) viram um aviso em texto em vez de sumirem em silêncio.
-function converterHistorico(history, systemInstruction, { imagens = false, avisoImagem = 'o modelo local não recebe imagens' } = {}) {
-  const messages = [];
-  const pendingIds = new Map();
-  let generatedId = 0;
-  if (systemInstruction) messages.push({ role: 'system', content: systemInstruction });
-
-  for (const turn of history || []) {
-    const parts = turn.parts || [];
-    if (turn.role === 'model') {
-      const content = parts.filter((part) => typeof part.text === 'string').map((part) => part.text).join('');
-      const calls = parts.filter((part) => part.functionCall).map((part) => {
-        const call = part.functionCall;
-        const id = call.id || `call_${++generatedId}`;
-        const ids = pendingIds.get(call.name) || [];
-        ids.push(id);
-        pendingIds.set(call.name, ids);
-        return {
-          id,
-          type: 'function',
-          function: { name: call.name, arguments: JSON.stringify(call.args || {}) },
-        };
-      });
-      const message = { role: 'assistant', content: content || null };
-      if (calls.length) message.tool_calls = calls;
-      if (message.content || calls.length) messages.push(message);
-      continue;
-    }
-
-    // Gemini guarda retorno de ferramentas em um turno "user". Convertemos
-    // esses itens para mensagens "tool" exigidas pela API compatível com OpenAI.
-    for (const part of parts) {
-      if (!part.functionResponse) continue;
-      const response = part.functionResponse;
-      const ids = pendingIds.get(response.name) || [];
-      const matchingIndex = response.id ? ids.indexOf(response.id) : 0;
-      const id = response.id || (matchingIndex >= 0 && ids[matchingIndex]) || `call_${++generatedId}`;
-      if (matchingIndex >= 0 && ids.length) ids.splice(matchingIndex, 1);
-      messages.push({ role: 'tool', tool_call_id: id, content: resultadoComoTexto(response.response) });
-    }
-    const text = parts.filter((part) => typeof part.text === 'string').map((part) => part.text).join('');
-    const figuras = parts.filter((part) => part.inlineData && part.inlineData.data);
-    if (figuras.length && imagens) {
-      messages.push({
-        role: 'user',
-        content: [
-          ...figuras.map((p) => ({ type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } })),
-          ...(text ? [{ type: 'text', text }] : []),
-        ],
-      });
-    } else if (figuras.length) {
-      messages.push({ role: 'user', content: `[${figuras.length} imagem(ns) omitida(s): ${avisoImagem}]\n${text}`.trim() });
-    } else if (text) messages.push({ role: 'user', content: text });
-  }
-  return messages;
 }
 
 // ---------------------------------------------------------------------------
@@ -102,9 +20,6 @@ function converterHistorico(history, systemInstruction, { imagens = false, aviso
 // agente já passam de ~3 000 tokens, então antes o servidor recusava o pedido (HTTP 400, contexto estourado).
 // Agora: ferramentas compactas, system truncado só se precisar, e o histórico é podado por orçamento.
 // ---------------------------------------------------------------------------
-
-const CHARS_POR_TOKEN = 3; // estimativa conservadora para português/código
-const estimarTokens = (texto) => Math.ceil(String(texto || '').length / CHARS_POR_TOKEN);
 
 function ctxTamanho(cfg) {
   const n = Number(process.env.LLAMA_CTX || process.env.LLAMACPP_CTX || cfg.llamaCppCtx);
@@ -154,40 +69,6 @@ function compactarTools(tools, limiteTokens) {
     }
   }
   return { tools: lista, removidas, tokens: tokens(lista) };
-}
-
-// Conteúdo em partes (imagem + texto): soma o texto e estima ~1 000 tokens (3 000 caracteres) por imagem.
-const tamConteudo = (c) => (typeof c === 'string' ? c.length
-  : Array.isArray(c) ? c.reduce((a, p) => a + (p.type === 'text' ? String(p.text || '').length : 3000), 0) : 0);
-const tamMsg = (m) => tamConteudo(m.content) + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0);
-
-/**
- * Poda por orçamento (em caracteres). Mantém o system (truncado se passar de `maxSistemaChars`) e o que é mais
- * recente; nunca começa com mensagem "tool" órfã; trunca a última se sozinha estourar.
- */
-function ajustarAoContexto(msgs, orcamentoChars, { maxSistemaChars = Infinity } = {}) {
-  const sistema = msgs[0] && msgs[0].role === 'system' ? [{ ...msgs[0] }] : [];
-  if (sistema.length && sistema[0].content.length > maxSistemaChars) {
-    sistema[0].content = `${sistema[0].content.slice(0, Math.max(0, maxSistemaChars))}\n[... instruções adicionais omitidas para caber no contexto local ...]`;
-  }
-  const resto = (sistema.length ? msgs.slice(1) : msgs.slice()).map((m) => ({ ...m }));
-  const livre = Math.max(400, orcamentoChars - sistema.reduce((a, m) => a + tamMsg(m), 0));
-  let total = 0;
-  const mantidas = [];
-  for (let i = resto.length - 1; i >= 0; i--) {
-    const t = tamMsg(resto[i]);
-    if (total + t > livre && mantidas.length) break;
-    total += t;
-    mantidas.unshift(resto[i]);
-  }
-  while (mantidas.length > 1 && mantidas[0].role === 'tool') mantidas.shift();
-  const cortou = mantidas.length < resto.length;
-  const ultima = mantidas[mantidas.length - 1];
-  if (ultima && typeof ultima.content === 'string' && ultima.content.length > livre) {
-    ultima.content = `${ultima.content.slice(0, livre)}\n[... truncado para caber no contexto local ...]`;
-  }
-  const aviso = cortou ? [{ role: 'user', content: '[...parte antiga da conversa omitida para caber no contexto do modelo local...]' }] : [];
-  return [...sistema, ...aviso, ...mantidas];
 }
 
 /**
@@ -356,57 +237,11 @@ function erroHttp(status, data, url) {
  * v0.41.0: também usado pelo provedor openai (src/providers/openai.js), que passa o próprio
  * `criarErro` e recebe o `usage` do último pedaço quando a API manda.
  */
-// v0.100.0: um teto para a resposta inteira (um servidor que não para de mandar não enche a memória)
-const MAX_STREAM = 64 * 1024 * 1024;
-
 async function lerStream(response, onText, reiniciarTimer, criarErro = erroHttp) {
-  const reader = response.body.getReader();
-  const dec = new TextDecoder();
-  let buf = '';
-  let texto = '';
-  let raciocinio = ''; // v0.100.0: o "reasoning_content" (DeepSeek), que volta entre uma ferramenta e outra
-  let usage = null;
-  let parada = ''; // v0.100.0: o finish_reason ("length" = cortada no limite de tamanho)
-  let total = 0;
-  const calls = [];
-  const tratar = (linha) => {
-    const l = linha.trim();
-    if (!l.startsWith('data:')) return;
-    const payload = l.slice(5).trim();
-    if (!payload || payload === '[DONE]') return;
-    let obj;
-    try { obj = JSON.parse(payload); } catch { return; }
-    if (obj.error) { const e = criarErro(obj.error.code || 500, { error: obj.error }, ''); throw e; }
-    if (obj.usage) usage = obj.usage;
-    const fim = obj.choices?.[0]?.finish_reason;
-    if (typeof fim === 'string' && fim) parada = fim.slice(0, 40);
-    const delta = obj.choices?.[0]?.delta || {};
-    if (typeof delta.content === 'string' && delta.content) { texto += delta.content; if (onText) onText(delta.content); }
-    if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) raciocinio += delta.reasoning_content;
-    for (const tc of delta.tool_calls || []) {
-      const i = Number.isInteger(tc.index) ? tc.index : calls.length;
-      const atual = calls[i] || (calls[i] = { id: undefined, name: '', args: '' });
-      if (tc.id) atual.id = tc.id;
-      if (tc.function?.name) atual.name += tc.function.name;
-      if (tc.function?.arguments) atual.args += typeof tc.function.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function.arguments);
-    }
-  };
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    reiniciarTimer();
-    total += value.byteLength;
-    if (total > MAX_STREAM) {
-      try { await reader.cancel(); } catch { /* já fechou */ }
-      throw Object.assign(new Error('A resposta do modelo passou de 64 MB e foi cortada.'), { transitorio: false });
-    }
-    buf += dec.decode(value, { stream: true });
-    const linhas = buf.split(/\r?\n/);
-    buf = linhas.pop();
-    linhas.forEach(tratar);
-  }
-  if (buf) tratar(buf);
-  return { texto, calls: calls.filter(Boolean), usage, raciocinio, parada };
+  // v0.107.0: o leitor é o de src/providers/formatos.js, o mesmo da versão web
+  const { tratar, estado } = criarLeitorChat({ aoTexto: onText, criarErro: (status, data) => criarErro(status, data, '') });
+  await lerSse(response, tratar, { reiniciar: reiniciarTimer });
+  return { ...estado, calls: estado.calls.filter(Boolean) };
 }
 
 async function pedir({ url, body, onText, timeoutMs, signal }) {
@@ -487,7 +322,7 @@ async function chatWithTools({ modelName, systemInstruction, history, tools, onT
   }
   orcamentoTokens = Math.max(300, orcamentoTokens);
   // O system fica com o que a conversa não usa: de 40% (conversa longa) até 70% (conversa curta) do orçamento.
-  const totalChars = orcamentoTokens * CHARS_POR_TOKEN;
+  const totalChars = orcamentoTokens * 3; // a conta de estimarTokens (formatos.js)
   const histChars = converterHistorico(history, '', { imagens: imagensLocais }).reduce((a, m) => a + tamMsg(m), 0);
   const reservaConversa = Math.max(totalChars * 0.3, Math.min(histChars, totalChars * 0.6));
   const maxSistemaChars = Math.floor(totalChars - reservaConversa);

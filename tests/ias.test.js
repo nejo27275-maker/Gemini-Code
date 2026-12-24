@@ -8,13 +8,11 @@ const path = require('path');
 const HOME_FALSO = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-code-ias-'));
 process.env.HOME = HOME_FALSO;
 process.env.USERPROFILE = HOME_FALSO;
-const AMBIENTES = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'OPENROUTER_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY'];
-for (const v of AMBIENTES) delete process.env[v];
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ReadableStream } = require('node:stream/web');
 const ias = require('../src/ias');
+for (const id of ias.IDS) delete process.env[ias.IAS[id].ambiente];
 const provider = require('../src/provider');
 const configCommands = require('../src/configCommands');
 const config = require('../src/config');
@@ -33,36 +31,78 @@ const FALSAS = {
   xai: ['xai', parte].join('-'),
   gemini: ['AI', 'za', 'Sy', parte].join(''),
 };
+// v0.107.0: as outras empresas (as com um começo próprio de chave levam o delas)
+const chaveFalsa = (id) => FALSAS[id] || `${ias.IAS[id].prefixos[0] || 'chave-ficticia-'}${parte}`;
 
 test.beforeEach(() => { ias._testes.esquecer(); });
 test.after(() => { fs.rmSync(HOME_FALSO, { recursive: true, force: true }); });
 
-test('o catálogo: sete IAs, cada uma só no endereço oficial em https, numa tabela congelada e sem protótipo', () => {
-  assert.deepEqual([...ias.IDS], ['claude', 'gpt', 'deepseek', 'openrouter', 'groq', 'mistral', 'xai']);
+test('o catálogo: cada IA só no endereço oficial em https, numa tabela congelada e sem protótipo', () => {
+  // um endereço novo ou trocado precisa passar por aqui (a chave da pessoa vai para ele)
   const hosts = {
     claude: 'api.anthropic.com', gpt: 'api.openai.com', deepseek: 'api.deepseek.com', openrouter: 'openrouter.ai',
     groq: 'api.groq.com', mistral: 'api.mistral.ai', xai: 'api.x.ai',
+    perplexity: 'api.perplexity.ai', kimi: 'api.moonshot.ai', zai: 'api.z.ai', qwen: 'dashscope-intl.aliyuncs.com', minimax: 'api.minimax.io', meta: 'api.meta.ai',
+    cohere: 'api.cohere.ai', maritaca: 'chat.maritaca.ai', nova: 'api.nova.amazon.com', ai21: 'api.ai21.com', reka: 'api.reka.ai', writer: 'api.writer.com', upstage: 'api.upstage.ai',
+    inception: 'api.inceptionlabs.ai', xiaomi: 'api.xiaomimimo.com', stepfun: 'api.stepfun.ai', tencent: 'tokenhub-intl.tencentcloudmaas.com', byteplus: 'ark.ap-southeast.bytepluses.com',
+    baidu: 'qianfan.baidubce.com', sarvam: 'api.sarvam.ai', huggingface: 'router.huggingface.co', nvidia: 'integrate.api.nvidia.com', github: 'models.github.ai', vercel: 'ai-gateway.vercel.sh',
+    together: 'api.together.ai', fireworks: 'api.fireworks.ai', deepinfra: 'api.deepinfra.com', cerebras: 'api.cerebras.ai', sambanova: 'api.sambanova.ai', novita: 'api.novita.ai',
+    nebius: 'api.tokenfactory.nebius.com', hyperbolic: 'api.hyperbolic.ai', siliconflow: 'api.siliconflow.com', baseten: 'inference.baseten.co', friendli: 'api.friendli.ai',
+    wandb: 'api.inference.wandb.ai', scaleway: 'api.scaleway.ai', ovhcloud: 'oai.endpoints.kepler.ai.cloud.ovh.net', 'ollama-nuvem': 'ollama.com', poe: 'api.poe.com',
   };
+  assert.deepEqual([...ias.IDS], Object.keys(hosts));
+  const variaveis = new Set();
+  const nomes = new Set();
   for (const id of ias.IDS) {
-    const u = new URL(ias.IAS[id].base);
+    const ia = ias.IAS[id];
+    const u = new URL(ia.base);
     assert.equal(u.protocol, 'https:', id);
     assert.equal(u.host, hosts[id], id);
-    assert.equal(ias.baseDe(id), ias.IAS[id].base, 'fora dos testes, o endereço é sempre o da tabela');
-    assert.ok(Object.isFrozen(ias.IAS[id]), id);
-    assert.ok(ias.IAS[id].ondePegar && ias.IAS[id].ambiente, id);
+    assert.ok(!u.search && !u.hash && !u.username && !ia.base.endsWith('/'), id);
+    if (ia.listaEm) assert.equal(new URL(ia.listaEm).origin, u.origin, `${id}: a lista fica na mesma API`);
+    assert.equal(ias.baseDe(id), ia.base, 'fora dos testes, o endereço é sempre o da tabela');
+    assert.ok(Object.isFrozen(ia), id);
+    assert.ok(ia.ondePegar && /^[A-Z][A-Z0-9_]+$/.test(ia.ambiente), id);
+    assert.ok(['anthropic', 'openai', 'responses'].includes(ia.formato), id);
+    assert.ok(!variaveis.has(ia.ambiente) && !nomes.has(ia.nome), `${id}: sem repetir a variável nem o nome`);
+    variaveis.add(ia.ambiente);
+    nomes.add(ia.nome);
+    const e = ias.enderecosDe(id);
+    if (ia.formato !== 'anthropic') assert.ok((ia.formato === 'openai' ? e.openai : e.responses).startsWith(`${ia.base}/`), id);
+    assert.equal(ias.formatoDoModelo(id, 'modelo-1'), ia.formato, id);
   }
+  // nomes de variável que servem para outras coisas não são lidos (a chave de outra empresa iria para o endereço errado)
+  for (const v of ['MODEL_API_KEY', 'API_KEY', 'GITHUB_TOKEN', 'GH_TOKEN', 'OPENAI_KEY']) assert.ok(!variaveis.has(v), v);
   assert.ok(Object.isFrozen(ias.IAS));
   assert.equal(Object.getPrototypeOf(ias.IAS), null);
   assert.throws(() => { ias.IAS.claude.base = 'https://outro.exemplo'; }, TypeError);
   assert.equal(ias.IAS.claude.base, 'https://api.anthropic.com/v1');
 });
 
+test('o formato e a chave de cada uma: o GPT no Responses (os de pesquisa no Chat), a Perplexity só no Responses, a Xiaomi no cabeçalho dela', () => {
+  assert.deepEqual(ias.enderecosDe('gpt'), { openai: 'https://api.openai.com/v1/chat/completions', responses: 'https://api.openai.com/v1/responses' });
+  assert.equal(ias.formatoDoModelo('gpt', 'gpt-6.2-sol'), 'responses');
+  for (const m of ['gpt-5-search-api', 'gpt-4o-search-preview', 'gpt-4o-mini-search-preview-2025-03-11']) assert.equal(ias.formatoDoModelo('gpt', m), 'openai', m);
+  assert.deepEqual(ias.enderecosDe('perplexity'), { openai: '', responses: 'https://api.perplexity.ai/v1/responses' });
+  assert.equal(ias.enderecosDe('xai').responses, 'https://api.x.ai/v1/responses');
+  assert.equal(ias.enderecosDe('writer').openai, 'https://api.writer.com/v1/chat');
+  assert.deepEqual(ias.enderecosDe('claude'), { openai: '', responses: '' });
+  assert.deepEqual(ias.enderecosDe('__proto__'), { openai: '', responses: '' });
+  assert.equal(ias.formatoDoModelo('constructor', 'x'), '');
+  assert.deepEqual(ias.cabecalhoDaChave(ias.IAS.xiaomi, 'k'), { 'api-key': 'k' });
+  assert.deepEqual(ias.cabecalhoDaChave(ias.IAS.gpt, 'k'), { Authorization: 'Bearer k' });
+  assert.deepEqual(ias.cabecalhoDaChave(null, 'k'), { Authorization: 'Bearer k' });
+});
+
 test('idDe: apelidos que a pessoa escreve, e nada herdado nem estranho vira IA', () => {
   const casos = {
     Claude: 'claude', ANTHROPIC: 'claude', ChatGPT: 'gpt', gpt: 'gpt', openai: 'gpt', 'Deep Seek': 'deepseek',
     'open router': 'openrouter', open_router: 'openrouter', Grok: 'xai', 'x-ai': 'xai', ' groq ': 'groq', mistral: 'mistral',
+    Moonshot: 'kimi', GLM: 'zai', 'Hugging Face': 'huggingface', Sabiá: 'maritaca', 'amazon nova': 'nova', 'ollama cloud': 'ollama-nuvem',
   };
   for (const [texto, id] of Object.entries(casos)) assert.equal(ias.idDe(texto), id, texto);
+  for (const id of ias.IDS) assert.equal(ias.idDe(id.toUpperCase()), id);
+  for (const [apelido, id] of Object.entries(ias.APELIDOS)) assert.ok(ias.existe(id), apelido);
   for (const ruim of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', '', 'gemini', 'llama', 'x'.repeat(41)]) {
     assert.equal(ias.idDe(ruim), null, ruim);
     assert.equal(ias.existe(ruim), false, ruim);
@@ -72,8 +112,13 @@ test('idDe: apelidos que a pessoa escreve, e nada herdado nem estranho vira IA',
 });
 
 test('problemaNaChave: o formato, a chave de outra empresa, o token de login e a de administrador; nunca repete a chave', () => {
-  for (const id of ias.IDS) assert.equal(ias.problemaNaChave(id, FALSAS[id]), null, id);
+  for (const id of ias.IDS) assert.equal(ias.problemaNaChave(id, chaveFalsa(id)), null, id);
   const casos = [
+    ['kimi', chaveFalsa('huggingface'), /parece uma chave do Hugging Face/],
+    ['together', chaveFalsa('nvidia'), /parece uma chave do NVIDIA/],
+    ['nvidia', chaveFalsa('kimi'), /começa com "nvapi-"/],
+    ['huggingface', ['ghp', parte].join('_'), /parece uma chave do GitHub Models/],
+    ['gpt', ['pplx', parte].join('-'), /parece uma chave do Perplexity/],
     ['claude', FALSAS.claudeOauth, /token de login \(OAuth\)/],
     ['claude', FALSAS.claudeAdmin, /administrador/],
     ['gpt', FALSAS.claude, /parece uma chave do Claude \(Anthropic\), não do GPT/],
@@ -338,6 +383,46 @@ test('testarChave (v0.100.0): a chave de hoje, o OpenRouter só em GET /key, os 
   await assert.rejects(espera, (e) => e.name === 'AbortError');
 });
 
+test('v0.107.0: a lista com o que a empresa diz de cada modelo, os de resposta prontos para escolher, e a chave de quem tem a lista pública', async () => {
+  const cfg = { iaChaves: { openrouter: FALSAS.openrouter, github: chaveFalsa('github'), kimi: chaveFalsa('kimi'), huggingface: chaveFalsa('huggingface'), xiaomi: chaveFalsa('xiaomi') } };
+  const f = fetchFalso(() => jsonResp({ data: [
+    { id: 'z-ai/glm-5.3:free', name: 'Z.ai: GLM 5.3 (free)', context_length: 1000000, architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] }, supported_parameters: ['tools'] },
+    { id: 'x/pinta', architecture: { input_modalities: ['text'], output_modalities: ['image'] } },
+    { id: 'x/conversa', name: 'X: Conversa', context_length: 8000, architecture: { input_modalities: ['text'], output_modalities: ['text'] }, supported_parameters: [] },
+  ] }));
+  assert.equal(ias.detalheDoModelo('openrouter', 'x/conversa'), null, 'antes de ler a lista, nada se sabe');
+  assert.deepEqual(await ias.modelosDeResposta('openrouter', { cfg, fetchFn: f }), [
+    { id: 'z-ai/glm-5.3:free', nome: 'Z.ai: GLM 5.3 (free)', marcas: ['grátis'], contexto: 1000000 }, { id: 'x/conversa', nome: 'X: Conversa', marcas: [], contexto: 8000, semFerramentas: true },
+  ]);
+  assert.deepEqual([ias.detalheDoModelo('openrouter', 'x/conversa').ferramentas, ias.detalheDoModelo('openrouter', 'z-ai/glm-5.3:free').entradas], [false, ['text', 'image']]);
+  assert.equal(ias.detalheDoModelo('openrouter', 'outro'), null);
+  // o GitHub lista em outro lugar da mesma API (um endereço fixo da tabela), numa lista sem "data"
+  const gh = fetchFalso(() => jsonResp([{ id: 'openai/gpt-5', supported_output_modalities: ['text'] }]));
+  assert.deepEqual(await ias.listarModelos('github', { cfg, fetchFn: gh }), ['openai/gpt-5']);
+  assert.equal(gh.pedidos[0].url, 'https://models.github.ai/catalog/models');
+  // a chave num cabeçalho com outro nome
+  const mi = fetchFalso(() => jsonResp({ data: [{ id: 'mimo-v2.5-pro' }] }));
+  await ias.listarModelos('xiaomi', { cfg, fetchFn: mi });
+  assert.deepEqual(mi.pedidos[0].opcoes.headers, { 'api-key': cfg.iaChaves.xiaomi });
+
+  // uma lista que só abre com a chave confere a chave; uma que abre sem ela, não (e isso é dito)
+  const comChave = fetchFalso((url, o) => (o.headers.Authorization ? jsonResp({ data: [{ id: 'kimi-k3' }] }) : jsonResp({}, 401)));
+  assert.equal((await ias.conferirChave('kimi', cfg.iaChaves.kimi, { fetchFn: comChave })).ok, true);
+  assert.equal(comChave.pedidos.length, 2);
+  assert.equal((await ias.testarChave('kimi', { cfg, fetchFn: comChave })).publica, undefined);
+  const aberta = fetchFalso(() => jsonResp({ data: [{ id: 'openai/gpt-oss-120b' }] }));
+  const c = await ias.conferirChave('huggingface', cfg.iaChaves.huggingface, { fetchFn: aberta });
+  assert.deepEqual([c.ok, c.recusada, c.publica], [false, undefined, true]);
+  assert.match(c.motivo, /^Hugging Face: a lista de modelos dela é pública/);
+  const t = await ias.testarChave('huggingface', { cfg, fetchFn: aberta });
+  assert.deepEqual([t.ok, t.publica, t.nomes], [true, true, ['openai/gpt-oss-120b']]);
+  assert.match(t.motivo, /não prova a chave/);
+  // as sete de antes continuam com um pedido só
+  const um = fetchFalso(() => jsonResp({ data: [{ id: 'grok-4.7' }] }));
+  await ias.conferirChave('xai', FALSAS.xai, { fetchFn: um });
+  assert.equal(um.pedidos.length, 1);
+});
+
 test('lista de modelos grande demais é cortada no meio da leitura, e itens demais ficam nos 5000 primeiros', async () => {
   let enviados = 0;
   const grande = () => new Response(new ReadableStream({
@@ -363,8 +448,20 @@ test('o modelo mais novo da lista: só nomes de conversa, nada de mini, pro, áu
   assert.equal(ias.escolherDaLista('groq', ['llama-3.1-8b-instant', 'whisper-large-v3', 'llama-3.3-70b-versatile', 'openai/gpt-oss-120b']), 'openai/gpt-oss-120b');
   assert.equal(ias.escolherDaLista('groq', ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile']), 'llama-3.3-70b-versatile');
   assert.equal(ias.escolherDaLista('groq', ['whisper-large-v3']), '');
-  assert.equal(ias.escolherDaLista('deepseek', ['deepseek-chat']), '', 'quem tem nome fixo não escolhe da lista');
-  assert.equal(ias.escolherDaLista('gpt', ['gpt-9\n', ' gpt-9', null, 7, {}]), '');
+  assert.equal(ias.escolherDaLista('claude', ['claude-sonnet-5-5']), '', 'quem tem nome fixo não escolhe da lista');
+  // v0.107.0: o de uso geral de cada família nova (o "sol" da OpenAI, o "flash" do DeepSeek V4), nunca o que saiu do ar
+  assert.equal(ias.escolherDaLista('gpt', ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-5.5', 'gpt-6.2-sol-2026-09-01']), 'gpt-6.2-sol');
+  assert.equal(ias.escolherDaLista('deepseek', ['deepseek-v4-pro', 'deepseek-v4-flash', 'deepseek-chat']), 'deepseek-v4-flash');
+  assert.equal(ias.escolherDaLista('deepseek', ['deepseek-chat']), 'deepseek-chat');
+  // as empresas novas: a família de uso geral ou, sem ela, o mais novo que responde
+  assert.equal(ias.escolherDaLista('kimi', ['kimi-k3', 'kimi-k3.1-pro', 'moonshot-v1-8k']), 'kimi-k3.1-pro');
+  assert.equal(ias.escolherDaLista('zai', ['glm-5.3-flash', 'glm-5.3', 'glm-4.7', 'cogview-4']), 'glm-5.3');
+  assert.equal(ias.escolherDaLista('perplexity', ['openai/gpt-6.2-sol', 'perplexity/sonar']), 'perplexity/sonar');
+  assert.equal(ias.escolherDaLista('together', ['black-forest-labs/FLUX.2-pro', 'moonshotai/Kimi-K3', 'openai/gpt-oss-120b']), 'openai/gpt-oss-120b');
+  assert.equal(ias.escolherDaLista('huggingface', ['BAAI/bge-m3', 'google/gemma-4-31b-it']), 'google/gemma-4-31b-it');
+  assert.equal(ias.escolherDaLista('huggingface', ['BAAI/bge-m3']), '');
+  assert.equal(ias.escolherDaLista('gpt', ['gpt-9\n', null, 7, {}]), 'gpt-9', 'o espaço em volta de um nome da lista sai');
+  assert.equal(ias.escolherDaLista('gpt', ['gpt 9', null, 7, {}, { id: { toString: 1 } }]), '');
   assert.equal(ias.escolherDaLista('gpt', 'gpt-5'), '');
   assert.equal(ias.escolherDaLista('__proto__', ['gpt-5']), '');
 });
@@ -372,7 +469,8 @@ test('o modelo mais novo da lista: só nomes de conversa, nada de mini, pro, áu
 test('resolverModelo: o escolhido não consulta nada; sem escolha, o mais novo da chave; sem nenhum, diz o que fazer', async () => {
   const nunca = async () => { throw new Error('não devia consultar'); };
   assert.equal(await ias.resolverModelo('gpt', { cfg: { iaChaves: { gpt: FALSAS.gpt }, iaModelos: { gpt: 'gpt-5.5' } }, fetchFn: nunca }), 'gpt-5.5');
-  assert.equal(await ias.resolverModelo('deepseek', { cfg: { iaChaves: { deepseek: FALSAS.deepseek } }, fetchFn: nunca }), 'deepseek-chat');
+  assert.equal(await ias.resolverModelo('mistral', { cfg: { iaChaves: { mistral: FALSAS.mistral } }, fetchFn: nunca }), 'mistral-large-latest');
+  assert.equal(await ias.resolverModelo('deepseek', { cfg: { iaChaves: { deepseek: FALSAS.deepseek } }, fetchFn: async () => jsonResp({ data: [{ id: 'deepseek-v4-flash' }, { id: 'deepseek-v4-pro' }] }) }), 'deepseek-v4-flash');
   const lista = async () => jsonResp({ data: [{ id: 'gpt-5.5' }, { id: 'gpt-5.5-mini' }, { id: 'gpt-5' }] });
   assert.equal(await ias.resolverModelo('gpt', { cfg: { iaChaves: { gpt: FALSAS.gpt } }, fetchFn: lista }), 'gpt-5.5');
   ias.esquecerListas();
@@ -406,7 +504,7 @@ test('config set-provider e set-hybrid-cloud aceitam as IAs (pelo apelido també
   assert.match(configCommands.aplicar('set-provider', ['ChatGPT'], salvar), /^Provedor definido: GPT \(gpt\)\. Falta a chave: gemini-code ia chave gpt\. Pegue a sua em platform\.openai\.com/);
   assert.equal(configCommands.aplicar('set-provider', ['claude'], salvar), 'Provedor definido: Claude (claude).');
   assert.equal(configCommands.aplicar('set-provider', ['openai'], salvar), 'Provedor definido: openai', '"openai" continua o provedor de antes');
-  assert.match(configCommands.aplicar('set-provider', ['__proto__'], salvar), /^Uso:.*\|claude\|gpt\|deepseek\|openrouter\|groq\|mistral\|xai$/);
+  assert.match(configCommands.aplicar('set-provider', ['__proto__'], salvar), /^Uso:.*\|claude\|gpt\|deepseek\|openrouter\|groq\|mistral\|xai\|.*todas: gemini-code ia/);
   assert.equal(configCommands.aplicar('set-hybrid-cloud', ['anthropic'], salvar), 'Lado nuvem do modo hybrid: Claude.');
   assert.match(configCommands.aplicar('set-hybrid-cloud', ['grok'], salvar), /^Lado nuvem do modo hybrid: Grok\. Falta a chave: gemini-code ia chave xai\./);
   assert.equal(configCommands.aplicar('set-hybrid-cloud', ['openai'], salvar), 'Lado nuvem do modo hybrid: openai.');

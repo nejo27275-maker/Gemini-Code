@@ -10,6 +10,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/automacoes.css">
 </head>
 <body>
@@ -128,7 +129,7 @@
       <button class="chip" type="button" data-pedido="Melhore esta automação: o que pode dar errado e como evitar?">Melhorar esta</button>
     </div>
     <form id="ia-form" class="ia-form">
-      <textarea id="ia-texto" rows="2" maxlength="4000" placeholder="Descreva o que fazer sozinho, e quando…" aria-label="Pedido para a IA"></textarea>
+      <textarea id="ia-texto" rows="2" placeholder="Descreva o que fazer sozinho, e quando…" aria-label="Pedido para a IA" spellcheck="true" autocapitalize="sentences" autocorrect="on"></textarea>
       <button id="ia-enviar" class="botao primario" type="submit">Enviar</button>
     </form>
   </section>
@@ -210,6 +211,8 @@
   </dialog>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
 <script src="/automacoes.js"></script>
 </body>
 </html>

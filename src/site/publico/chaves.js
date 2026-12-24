@@ -37,6 +37,10 @@
       : o.conectado ? `App do Google guardado ✓ e conectado${servicos}.` : 'App do Google guardado ✓. Falta conectar: abra Meu dia e toque em "Conectar ao Google".';
     $('google-estado').classList.toggle('ok', Boolean(o.configurado));
     // v0.105.0: na versão web, os endereços que vão no app do Google
+    // v0.107.0: por dentro do app para Android o Google bloqueia o login: o aviso no lugar do formulário
+    const noApp = Boolean(o.web && G.noApp);
+    for (const id of ['google-estado', 'form-google', 'google-web']) if (noApp) $(id).hidden = true;
+    $('google-no-app').hidden = !noApp;
     if (o.web && typeof o.voltaPara === 'string') { $('google-origem').textContent = location.origin; $('google-volta').textContent = o.voltaPara; }
   }
 
@@ -85,17 +89,53 @@
   // de onde ela vem (guardada aqui ou de uma variável do ambiente), nunca o valor; o campo esvazia na hora do envio.
   let iasAtuais = [];
   const DE_ONDE = { guardada: 'chave guardada ✓', ambiente: 'chave do ambiente ✓' };
-  function opcoesDasIas(select) {
+  const temChave = (ia) => Object.prototype.hasOwnProperty.call(DE_ONDE, ia.chave);
+  /** As opções, com as empresas de um lado e as que servem modelos de várias empresas do outro. */
+  function opcoesDasIas(select, ias) {
     const antes = select.value;
     select.replaceChildren();
-    for (const ia of iasAtuais) {
-      const o = document.createElement('option');
-      o.value = ia.id;
-      o.textContent = ia.rotulo;
-      select.append(o);
+    for (const [titulo, grupo] of [['Uma empresa', ias.filter((ia) => !ia.varias)], ['Vários modelos com uma chave só', ias.filter((ia) => ia.varias)]]) {
+      if (!grupo.length) continue;
+      const g = document.createElement('optgroup');
+      g.label = titulo;
+      for (const ia of grupo) {
+        const o = document.createElement('option');
+        o.value = ia.id;
+        o.textContent = ia.rotulo;
+        g.append(o);
+      }
+      select.append(g);
     }
-    if (iasAtuais.some((ia) => ia.id === antes)) select.value = antes;
+    if (ias.some((ia) => ia.id === antes)) select.value = antes;
   }
+  /** As que ainda não têm chave: o nome, onde pegar a chave, e o botão que leva ao campo dela. */
+  function desenharCatalogo() {
+    const faltam = iasAtuais.filter((ia) => !temChave(ia));
+    const busca = $('ias-busca').value.trim();
+    const achadas = window.GeminiModelos.procurar(faltam.map((ia) => ({ nome: ia.rotulo, id: `${ia.nome} ${ia.id}`, marcas: [ia.ondePegar], ia })), busca).map((x) => x.ia);
+    $('ias-catalogo').replaceChildren(...achadas.map((ia) => {
+      const li = criar('li', 'ias-item');
+      const textos = criar('div', 'ias-textos');
+      const titulo = criar('div', 'ias-titulo');
+      titulo.append(criar('strong', '', ia.rotulo));
+      textos.append(titulo, criar('small', '', `pegue em ${ia.ondePegar}`));
+      const por = criar('button', 'botao', 'Pôr a chave');
+      por.type = 'button';
+      por.setAttribute('aria-label', `Pôr a chave do ${ia.nome}`);
+      por.addEventListener('click', () => {
+        $('ias-qual').value = ia.id;
+        dicaDaChave();
+        $('t-ias-guardar').scrollIntoView({ block: 'start' });
+        $('ias-chave').focus({ preventScroll: true });
+      });
+      li.append(textos, por);
+      return li;
+    }));
+    $('ias-todas').hidden = !faltam.length;
+    $('ias-todas-titulo').textContent = faltam.length === iasAtuais.length ? `Ver as ${faltam.length} IAs e onde pegar a chave` : `Ver as outras ${faltam.length} IAs e onde pegar a chave`;
+    mensagem('ias-busca-msg', !busca ? '' : achadas.length ? `${achadas.length} ${achadas.length === 1 ? 'achada' : 'achadas'}.` : 'Nenhuma IA com esse nome.');
+  }
+  $('ias-busca').addEventListener('input', desenharCatalogo);
   function iaEscolhida(select) {
     return iasAtuais.find((ia) => ia.id === select.value) || null;
   }
@@ -108,19 +148,19 @@
     iasAtuais = Array.isArray(d.ias) ? d.ias.filter((ia) => ia && typeof ia.id === 'string' && typeof ia.rotulo === 'string') : [];
     const ul = $('ias-lista');
     ul.replaceChildren();
-    for (const ia of iasAtuais) {
+    const minhas = iasAtuais.filter(temChave);
+    for (const ia of minhas) {
       const li = criar('li', `ias-item${ia.emUso ? ' em-uso' : ''}`);
       const textos = criar('div', 'ias-textos');
       const titulo = criar('div', 'ias-titulo');
       titulo.append(criar('strong', '', ia.rotulo));
       if (ia.emUso) titulo.append(criar('span', 'ias-marca', 'responde agora'));
       else if (ia.nuvem) titulo.append(criar('span', 'ias-marca', 'nuvem do automático'));
-      const tem = Object.prototype.hasOwnProperty.call(DE_ONDE, ia.chave);
       const modelo = ia.modelo ? `modelo ${ia.modelo}${ia.escolhido ? ' (escolhido por você)' : ''}` : 'o modelo mais novo da sua chave';
-      textos.append(titulo, criar('small', '', tem ? `${DE_ONDE[ia.chave]}${ia.chave === 'ambiente' && ia.variavel ? ` (${ia.variavel})` : ''} · ${modelo}` : `sem chave · pegue em ${ia.ondePegar}`));
+      textos.append(titulo, criar('small', '', `${DE_ONDE[ia.chave]}${ia.chave === 'ambiente' && ia.variavel ? ` (${ia.variavel})` : ''} · ${modelo}`));
       li.append(textos);
       const acoes = criar('div', 'ias-acoes');
-      if (tem && !ia.emUso && !d.solo) {
+      if (!ia.emUso && !d.solo) {
         const usar = criar('button', 'botao', 'Usar');
         usar.type = 'button';
         usar.setAttribute('aria-label', `Usar o ${ia.nome}`);
@@ -145,17 +185,36 @@
       if (acoes.children.length) li.append(acoes);
       ul.append(li);
     }
-    ul.hidden = !ul.children.length;
+    ul.hidden = !minhas.length;
+    $('t-ias-minhas').hidden = !minhas.length;
     $('ias-agora').textContent = d.agora ? `Agora responde: ${d.agora}.` : '';
     $('ias-agora').classList.toggle('ok', Boolean(d.outra));
     $('ias-voltar').hidden = !d.outra || Boolean(d.solo);
-    opcoesDasIas($('ias-qual'));
-    opcoesDasIas($('ias-modelo-qual'));
+    opcoesDasIas($('ias-qual'), iasAtuais);
+    opcoesDasIas($('ias-modelo-qual'), minhas);
+    $('ias-modelo').hidden = !minhas.length; // sem chave, não há lista de modelos para escolher
+    desenharCatalogo();
     dicaDaChave();
+    if (quem) quem.atualizar();
   }
   async function carregarIas() {
     try { desenharIas(await chamar('/api/chaves/ias/estado')); } catch (e) { mensagem('ias-msg', e.message, true); }
   }
+  // v0.107.0: a mesma janela do chat, com todos os modelos das chaves: um para o Normal e outro para o Ultra
+  let respondia = '';
+  const quem = api && window.GeminiQuemResponde ? window.GeminiQuemResponde.criar({
+    api,
+    anunciar: (t) => mensagem('ias-msg', t),
+    aoMudar: (e) => {
+      $('ias-ultra').textContent = e.solo ? '' : `Com o ⚡ Ultra ligado: ${e.ultra.mesmo ? 'o mesmo do Normal, pensando no máximo' : e.ultra.rotulo}.`;
+      $('ias-ultra').hidden = Boolean(e.solo);
+      const agora = `${e.normal.ia} ${e.normal.modelo}`;
+      const mudou = respondia && respondia !== agora;
+      respondia = agora;
+      if (mudou) carregarIas(); // a lista marca quem responde agora
+    },
+  }) : null;
+  $('ias-quem').addEventListener('click', () => { if (quem) quem.abrir('', $('ias-quem')); });
   async function usarIa(id, botao) {
     botao.disabled = true;
     try {

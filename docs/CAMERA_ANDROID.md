@@ -9,7 +9,7 @@
 - Comparação local de amostras de luminância (32 × 18) para sinalizar alterações entre quadros.
 - `ImageReader` limitado a duas imagens; a análise usa `acquireLatestImage` e fecha cada quadro.
 - Tentativa limitada de reconexão automática após desconexão/erro da câmera, com até cinco tentativas e atraso progressivo.
-- Vídeos armazenados no diretório específico do app; sem permissão INTERNET e sem envio automático. Fotos de captura pelo lançador são salvas em `Pictures/GeminiCode` via MediaStore; no fluxo CLI de captura única, o arquivo é copiado para o projeto e a cópia compartilhada temporária é removida quando o Android permite.
+- Vídeos armazenados no diretório específico do app; sem envio automático: o código da câmera não tem nada de rede (o app só tem a permissão INTERNET porque, desde a v0.107.0, o chat está dentro dele). Fotos de captura pelo lançador são salvas em `Pictures/GeminiCode` via MediaStore; no fluxo CLI de captura única, o arquivo é copiado para o projeto e a cópia compartilhada temporária é removida quando o Android permite.
 - Nenhuma identificação biométrica, facial ou rastreamento individual.
 
 ## Ainda não implementado

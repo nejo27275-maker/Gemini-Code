@@ -107,7 +107,18 @@ function linhaDoCofre() {
   } catch { return ''; }
 }
 
-function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
+/**
+ * v0.107.0: como a IA escreve e o que a resposta traz (src/site/publico/resposta-nucleo.js, o mesmo da versão web), no
+ * tamanho da config (config set-resposta). `voz`: a resposta vai ser ouvida.
+ */
+function regrasDaResposta(voz) {
+  let tamanho;
+  try { tamanho = loadConfig().tamanhoResposta; } catch { /* config ilegível: na medida */ }
+  return require('./site/publico/resposta-nucleo').regras({ tamanho, voz });
+}
+
+// `resposta: false`: sem as regras da resposta (o relatório de um subagente vai para outro agente, não para a pessoa)
+function buildSystemInstruction(extra, { cwd = process.cwd(), resposta = true, voz = false } = {}) {
   let linhaWorkflows = '';
   try { linhaWorkflows = require('./tools/workflowTools').resumoParaPrompt(); } catch { /* sem workflows */ }
   const linhaWorkflowsPrompt = linhaWorkflows
@@ -130,15 +141,14 @@ function buildSystemInstruction(extra, { cwd = process.cwd() } = {}) {
     'conectadas e consultar skills para seguir boas práticas em tarefas específicas. ' +
     'Seja direto, explique o que vai fazer antes de rodar comandos que alteram o ' +
     'sistema, e prefira soluções simples e corretas.\n\n' +
-    // v0.104.0: a qualidade da resposta (o pedido do dono: rápida e certa, em código ou em qualquer assunto)
-    'Qualidade da resposta: comece pelo que foi pedido (a resposta ou o código), sem rodeios, e depois só o ' +
-    'necessário. Antes de afirmar um fato, uma conta, um comando ou uma API, confira; se não tiver certeza, diga. Em ' +
+    // v0.104.0: a qualidade do que é feito (o pedido do dono: rápida e certa); como a resposta é escrita vem logo abaixo,
+    // em COMO RESPONDER
+    'Qualidade: antes de afirmar um fato, uma conta, um comando ou uma API, confira; se não tiver certeza, diga. Em ' +
     'código, entregue a solução completa e que roda (sem "..." nem TODO no lugar do que falta), trate os erros ' +
     'prováveis, siga o estilo do projeto e diga como testar.\n\n' +
     // v0.73.0: a conduta (src/site/publico/seguranca-nucleo.js) — respeito, sem palavrão nem ofensa, recusar o que faz mal
     `${require('./seguranca').REGRAS}\n\n` +
-    // v0.105.0: a escrita das respostas (src/site/publico/melhorar-nucleo.js ESCRITA), a mesma da versão web
-    `${require('./site/publico/melhorar-nucleo').ESCRITA}\n\n` +
+    (resposta ? `COMO RESPONDER:\n${regrasDaResposta(voz)}\n\n` : '') +
     'Edite como um profissional: leia o arquivo antes de mudá-lo; para mudar um trecho use edit_file (ou ' +
     'edit_files, várias edições de uma vez) em vez de reescrever o arquivo inteiro; siga o estilo do arquivo ' +
     '(indentação, aspas, nomes). Cada edição volta com o diff e os números de linha: confira se ficou como você ' +
@@ -359,6 +369,8 @@ async function runOnce(userMessage, opts = {}) {
   // `imagens` (v0.41.0): [{ inlineData: {mimeType, data} }] de src/imagens.js, enviadas junto com a mensagem.
   // `onFerramenta` (v0.48.0): avisa o nome de cada ferramenta usada (o modo site mostra na tela)
   // `ateTerminar` (v0.52.0): o modo até terminar (ver INSTRUCAO_ATE_TERMINAR); `onContinuar(n)` avisa cada continuação.
+  // `nivel` (v0.107.0): o que o pedido precisa ('simples', 'normal' ou 'dificil': resposta-nucleo.js), avaliado por
+  // quem tem o texto da pessoa sem as notas e os contextos; `voz`: a resposta vai ser lida em voz alta.
   // `antesDeEscrever` (v0.73.0): chamado antes de cada aviso do agente na tela (a ferramenta, a continuação, os
   // hooks), para quem mostra o texto aos poucos soltar o que estava segurando (o filtro de palavrões segura a última
   // palavra até o próximo pedaço): sem isso, o fim da fala saía depois do aviso.
@@ -403,7 +415,7 @@ async function runOnce(userMessage, opts = {}) {
   // v0.74.0: as marcas saem do texto em qualquer modo (a de encerrar a conversa pode vir em qualquer resposta)
   const filtro = typeof opts.onText === 'function' ? filtrarMarcas(opts.onText) : null;
   const onText = filtro ? filtro.escrever : opts.onText;
-  const systemInstruction = buildSystemInstructionFn(extraSystemInstruction) +
+  const systemInstruction = buildSystemInstructionFn(extraSystemInstruction, { resposta: !dentroDeSubagente, voz: opts.voz === true }) +
     (inicio.texto ? `\n\nContexto adicionado pelo hook SessionStart do usuário:\n${inicio.texto}` : '') +
     (ateTerminar ? `\n\n${INSTRUCAO_ATE_TERMINAR}` : '');
   const envio = dentroDeSubagente ? { avisos: [], bloqueado: false, saidas: [] } : hooks.executar('UserPromptSubmit', { extra: { prompt: userMessage } });
@@ -454,6 +466,7 @@ async function runOnce(userMessage, opts = {}) {
         history: enxuto.history,
         tools: declarations,
         passo: step, // v0.59.0: o pensamento por modo (src/economia.js)
+        ...(opts.nivel ? { nivel: opts.nivel } : {}), // v0.107.0: o que o pedido precisa: um simples pensa pouco antes de responder
         // v0.73.0: o modo Ultra pede o pensamento no máximo só neste pedido (sem mudar a config)
         ...(opts.modoPensamento ? { modoPensamento: opts.modoPensamento } : {}),
         onText,

@@ -10,11 +10,16 @@
   // navegador (src/web/publico/web-api.js, carregado antes deste arquivo). Os pedidos /api/... vão para ele, sem rede, e
   // voltam do mesmo jeito (um Response; a conversa em NDJSON). Não há chave da sessão nem faixa de "servidor fora do ar".
   const WEB = typeof window !== 'undefined' && window.GeminiWebApi && typeof window.GeminiWebApi.pedir === 'function' ? window.GeminiWebApi : null;
+  // v0.107.0: dentro do app do Android (app-ponte.js): o microfone, a tela acesa e os arquivos são os do app, não os do Chrome
+  const APP = typeof window !== 'undefined' && window.GeminiApp ? window.GeminiApp : null;
   // A mesma página nas duas versões: na web, o que é só do celular (data-so-celular) some e o que é só da web (data-so-web,
   // escondido no celular) aparece. O CSS da versão web (web-paginas.css) também esconde o do celular.
   if (WEB && typeof document !== 'undefined') {
     for (const e of document.querySelectorAll('[data-so-celular]')) e.hidden = true;
     for (const e of document.querySelectorAll('[data-so-web]')) e.hidden = false;
+  }
+  if (APP && typeof document !== 'undefined') {
+    for (const e of document.querySelectorAll('[data-so-app]')) { e.hidden = false; e.addEventListener('click', () => APP.ajustes()); }
   }
 
   // ---------------------------------------------------------------------------
@@ -52,11 +57,16 @@
   }
 
   /** v0.59.0: o app instalável (service worker): a página abre mesmo com o gemini-code desligado e diz como ligar. */
-  function registrarApp() {
-    if (!('serviceWorker' in navigator)) return;
+  function registrarApp({ publicado = Boolean(WEB) } = {}) {
+    if (APP || !('serviceWorker' in navigator)) return; // v0.107.0: no app do Android, as páginas já vêm dentro dele
     // v0.88.0: a versão web publicada (https, ou este aparelho) também abre sem internet e se instala como app
-    if (WEB ? !window.isSecureContext : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
-    navigator.serviceWorker.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
+    if (publicado ? !window.isSecureContext : !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+    const sw = navigator.serviceWorker;
+    // v0.107.0: a versão web abre da cópia do aparelho; quando uma versão nova termina de baixar, a página oferece trocar
+    if (publicado && sw.controller) sw.addEventListener('controllerchange', avisoDeVersaoNova, { once: true });
+    // depois de a página estar pronta, para guardar os arquivos não disputar a rede com ela
+    const registrar = () => sw.register('/sw.js').catch(() => { /* sem app: o site funciona igual */ });
+    if (document.readyState === 'complete') registrar(); else window.addEventListener('load', registrar, { once: true });
   }
 
   // ---------------------------------------------------------------------------
@@ -82,33 +92,53 @@
       if (antiga.dataset.tipo === tipo || antiga.dataset.tipo === 'sessao') return;
       antiga.remove();
     }
+    montarFaixa({
+      classe: 'aviso-servidor', tipo, papel: 'alert', botao: 'Tentar de novo', comTermux: /android/i.test(navigator.userAgent || ''),
+      texto: tipo === 'sessao'
+        ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No Termux, rode: ${comandoDaPagina()}`
+        : `O gemini-code não está rodando neste aparelho. Abra o Termux e rode: ${comandoDaPagina()}`,
+    });
+  }
+  /** v0.107.0: a versão web terminou de baixar uma versão nova (esta página segue na dela até recarregar). */
+  function avisoDeVersaoNova() {
+    if (!document.body || document.querySelector('.aviso-versao')) return;
+    montarFaixa({ classe: 'aviso-versao', papel: 'status', botao: 'Atualizar', texto: 'Uma versão nova do site está pronta.', emCima: true });
+  }
+  /** Uma faixa fixa com o texto, o botão que recarrega a página e o ✕. */
+  function montarFaixa({ classe, tipo = '', papel, texto: dizer, botao, comTermux = false, emCima = false }) {
     const criarEl = (tag, texto) => { const e = document.createElement(tag); if (texto) e.textContent = texto; return e; };
     const faixa = criarEl('div');
-    faixa.className = 'aviso-servidor';
-    faixa.dataset.tipo = tipo;
-    faixa.setAttribute('role', 'alert');
+    faixa.className = classe;
+    if (tipo) faixa.dataset.tipo = tipo;
+    faixa.setAttribute('role', papel);
     // o estilo vai pelo CSSOM (a CSP barra style="..."), igual em todas as páginas
     Object.assign(faixa.style, {
-      position: 'fixed', left: '12px', right: '12px', bottom: '12px', zIndex: '2147483000', display: 'flex', flexWrap: 'wrap',
+      position: 'fixed', left: '12px', right: '12px', [emCima ? 'top' : 'bottom']: '12px', zIndex: '2147483000', display: 'flex', flexWrap: 'wrap',
       alignItems: 'center', gap: '8px 10px', padding: '12px 14px', borderRadius: '14px', border: '0',
       font: '14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', boxShadow: '0 8px 28px rgba(0, 0, 0, 0.35)',
+      ...(emCima ? { maxWidth: '460px', margin: '0 auto', boxSizing: 'border-box' } : {}),
     });
-    const texto = criarEl('span', tipo === 'sessao'
-      ? `Esta página é de uma vez anterior do site (o gemini-code foi aberto de novo). No Termux, rode: ${comandoDaPagina()}`
-      : `O gemini-code não está rodando neste aparelho. Abra o Termux e rode: ${comandoDaPagina()}`);
-    texto.style.flex = '1 1 220px';
+    const texto = criarEl('span', dizer);
+    texto.style.flex = emCima ? '1 1 150px' : '1 1 220px';
     faixa.append(texto);
     const estiloBotao = (b) => Object.assign(b.style, {
       minHeight: '36px', padding: '6px 12px', borderRadius: '10px', borderWidth: '1px', borderStyle: 'solid', background: 'transparent',
       color: 'inherit', font: 'inherit', fontWeight: '600', cursor: 'pointer', textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
     });
-    if (/android/i.test(navigator.userAgent || '')) {
+    if (APP && classe === 'aviso-servidor') { // v0.107.0: o app do Android liga o site do Termux de novo sozinho
+      texto.textContent = tipo === 'sessao' ? 'O gemini-code do Termux foi aberto de novo: esta página é da vez anterior.' : 'O gemini-code do Termux parou.';
+      const ligar = criarEl('button', 'Ligar de novo');
+      ligar.type = 'button';
+      ligar.addEventListener('click', () => APP.religar());
+      estiloBotao(ligar);
+      faixa.append(ligar);
+    } else if (comTermux) {
       const abrir = criarEl('a', 'Abrir o Termux');
       abrir.href = 'intent:#Intent;package=com.termux;end';
       estiloBotao(abrir);
       faixa.append(abrir);
     }
-    const denovo = criarEl('button', 'Tentar de novo');
+    const denovo = criarEl('button', botao);
     denovo.type = 'button';
     denovo.addEventListener('click', () => location.reload());
     estiloBotao(denovo);
@@ -137,7 +167,7 @@
   function criarApi(token) {
     // v0.88.0: a versão web responde aqui mesmo (web-api.js), com a mesma forma de resposta, sem rede
     if (WEB) return (caminho, corpo, { signal } = {}) => WEB.pedir(caminho, corpo || {}, { signal });
-    return async (caminho, corpo, { signal } = {}) => {
+    const api = async (caminho, corpo, { signal } = {}) => {
       let r;
       try {
         r = await fetch(caminho, {
@@ -160,6 +190,22 @@
       }
       return r;
     };
+    abrirNoServidor = token ? (ultra) => { api('/api/esquentar', ultra ? { ultra: true } : {}).catch(() => { /* a faixa já disse */ }); } : null;
+    return api;
+  }
+
+  // v0.107.0: quem começa a escrever ou a falar já abre a conexão com a IA (só a conexão, sem texto nem chave): quando a
+  // mensagem vai, ela não espera a rede. Na versão web é o navegador que abre; no site do celular, o servidor.
+  const ESQUENTAR_DE_NOVO_MS = 9000;
+  let abrirNoServidor = null;
+  const esquentouEm = { normal: -ESQUENTAR_DE_NOVO_MS, ultra: -ESQUENTAR_DE_NOVO_MS };
+  /** `ultra`: com o ⚡ ligado, quem responde pode ser o modelo de outra empresa: é com ela que a conexão abre. */
+  function esquentar({ ultra = false } = {}) {
+    const qual = ultra ? 'ultra' : 'normal';
+    if (performance.now() - esquentouEm[qual] < ESQUENTAR_DE_NOVO_MS) return;
+    esquentouEm[qual] = performance.now();
+    if (WEB) { window.GeminiWebBase.esquentar({ ultra }); return; }
+    if (abrirNoServidor) abrirNoServidor(ultra);
   }
 
   /** Os eventos da conversa, um JSON por linha, conforme chegam. */
@@ -189,568 +235,197 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Markdown: analisar (puro: texto -> blocos) e montar (blocos -> elementos)
+  // v0.107.0: o que a IA escreve mora em markdown-nucleo.js (e as contas, em formula-nucleo.js): o mesmo código na página,
+  // na versão web e no Node. Lidos a cada uso (a ordem dos <script> da página não importa).
   // ---------------------------------------------------------------------------
-  const MAX_MD = 200000; // além disso, o resto entra como texto simples
-  const MAX_PROF = 4; // ênfase dentro de ênfase, citação dentro de citação...
-  const ESCAPAVEIS = /[\\`*_{}[\]()#+\-.!~|>]/;
-  const LETRA = /[\p{L}\p{N}]/u;
-  const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
-
+  const MD = () => window.MarkdownNucleo;
+  /** Texto em Markdown -> blocos (ver markdown-nucleo.js). */
+  const analisarMarkdown = (texto) => MD().analisar(texto);
   /** Endereço aceitável para um link: só http/https; '' se não for. */
-  function linkSeguro(url) {
-    const u = String(url || '').trim().replace(/^<(.*)>$/, '$1');
-    if (u.length > 2048 || !/^https?:\/\/\S+$/i.test(u)) return '';
-    try {
-      const x = new URL(u);
-      return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : '';
-    } catch { return ''; }
-  }
+  const linkSeguro = (url) => MD().linkSeguro(url);
   function hostDe(href) {
     try { return new URL(href).host; } catch { return ''; }
   }
-
-  /** Fecha uma ênfase: no máximo 64 candidatos, para um texto hostil não travar a página. */
-  function fechamento(s, desde, marca) {
-    let k = desde;
-    for (let n = 0; n < 64; n++) {
-      k = s.indexOf(marca, k);
-      if (k < 0) return -1;
-      const antes = s[k - 1];
-      const depois = s[k + marca.length];
-      const ok = k > desde && !/\s/.test(antes)
-        && !(marca.length === 1 && (depois === marca || antes === marca)) // um "*" não fecha no meio de "**"
-        && !(marca[0] === '_' && depois !== undefined && LETRA.test(depois)); // nome_com_sublinhado não é itálico
-      if (ok) return k;
-      k += marca.length;
-    }
-    return -1;
+  /** O botão diz se copiou, e volta ao rótulo dele. */
+  function avisarCopia(botao, ok) {
+    if (!botao) return;
+    if (!botao.dataset.rotulo) botao.dataset.rotulo = botao.textContent;
+    botao.textContent = ok ? 'Copiado' : 'Não consegui copiar';
+    clearTimeout(botao._gcTimer);
+    botao._gcTimer = setTimeout(() => { botao.textContent = botao.dataset.rotulo; }, 1600);
   }
-
-  // ---------------------------------------------------------------------------
-  // v0.105.0: contas (LaTeX) no texto da IA. O Gemini escreve fórmulas como $x^2$, $$\frac{a}{b}$$, \(...\) ou \[...\];
-  // sem isto elas apareciam cruas, cheias de barras. Viram texto legível com os símbolos de verdade (x², a/b, √, π, ≤),
-  // que também se copia e se lê em voz alta. Dinheiro ("R$ 10", "US$ 5", "custa $5 e $10") nunca vira conta.
-  // ---------------------------------------------------------------------------
-  const MAX_CONTA = 2000;
-  const SIMBOLOS = Object.assign(Object.create(null), {
-    times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠',
-    approx: '≈', equiv: '≡', sim: '∼', simeq: '≃', cong: '≅', propto: '∝', infty: '∞', to: '→', rightarrow: '→',
-    leftarrow: '←', Rightarrow: '⇒', Leftarrow: '⇐', Leftrightarrow: '⇔', leftrightarrow: '↔', implies: '⇒', iff: '⇔',
-    mapsto: '↦', sum: '∑', prod: '∏', int: '∫', iint: '∬', oint: '∮', partial: '∂', nabla: '∇', in: '∈', notin: '∉',
-    ni: '∋', subset: '⊂', subseteq: '⊆', supset: '⊃', supseteq: '⊇', cup: '∪', cap: '∩', setminus: '∖', forall: '∀',
-    exists: '∃', nexists: '∄', emptyset: '∅', varnothing: '∅', neg: '¬', lnot: '¬', land: '∧', wedge: '∧', lor: '∨',
-    vee: '∨', oplus: '⊕', otimes: '⊗', perp: '⊥', parallel: '∥', angle: '∠', triangle: '△', degree: '°', circ: '∘',
-    bullet: '•', star: '⋆', ast: '∗', cdots: '⋯', ldots: '…', dots: '…', vdots: '⋮', ddots: '⋱', prime: '′',
-    ll: '≪', gg: '≫', mid: '∣', vert: '|', lvert: '|', rvert: '|', Vert: '‖', langle: '⟨', rangle: '⟩', lfloor: '⌊',
-    rfloor: '⌋', lceil: '⌈', rceil: '⌉', hbar: 'ℏ', ell: 'ℓ', Re: 'ℜ', Im: 'ℑ', aleph: 'ℵ', therefore: '∴',
-    because: '∵', checkmark: '✓', percent: '%', '%': '%', '$': '$', '&': '&', '#': '#', _: '_', '{': '{', '}': '}',
-    ',': ' ', ';': ' ', ':': ' ', '!': '', ' ': ' ', quad: ' ', qquad: '  ', '\\': ' ',
-    alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ',
-    vartheta: 'ϑ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', varpi: 'ϖ', rho: 'ρ',
-    varrho: 'ϱ', sigma: 'σ', varsigma: 'ς', tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
-    Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Upsilon: 'Υ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
-  });
-  // o que só some (a forma, não o conteúdo) e as funções que viram o próprio nome
-  const SOMEM = new Set(['left', 'right', 'big', 'Big', 'bigg', 'Bigg', 'displaystyle', 'textstyle', 'limits', 'nolimits']);
-  const FUNCOES = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh',
-    'log', 'ln', 'lg', 'exp', 'lim', 'max', 'min', 'sup', 'inf', 'det', 'dim', 'ker', 'gcd', 'mod', 'deg', 'arg']);
-  const COM_TEXTO = new Set(['text', 'textrm', 'textbf', 'textit', 'mathrm', 'mathbf', 'mathit', 'mathsf', 'mathtt',
-    'operatorname', 'boldsymbol', 'bm', 'mbox', 'mathbb', 'mathcal', 'mathfrak', 'emph', 'underline', 'overline',
-    'hat', 'bar', 'vec', 'dot', 'ddot', 'tilde', 'widehat', 'widetilde', 'overrightarrow', 'boxed', 'pmod']);
-  const SOBRE = Object.assign(Object.create(null), { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹',
-    '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ', x: 'ˣ', y: 'ʸ', a: 'ᵃ', b: 'ᵇ', c: 'ᶜ',
-    d: 'ᵈ', e: 'ᵉ', k: 'ᵏ', m: 'ᵐ', t: 'ᵗ', '°': '°', '∘': '°', '′': '′', '*': '*' });
-  const SOB = Object.assign(Object.create(null), { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉',
-    '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎', a: 'ₐ', e: 'ₑ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', n: 'ₙ', m: 'ₘ',
-    o: 'ₒ', r: 'ᵣ', t: 'ₜ', x: 'ₓ', u: 'ᵤ', v: 'ᵥ', p: 'ₚ', s: 'ₛ', h: 'ₕ', l: 'ₗ' });
-
-  /** A conta em LaTeX -> texto legível (x², a/b, √x, π). Nunca lança; uma conta enorme fica como veio. */
-  function contaParaTexto(tex) {
-    const s = String(tex == null ? '' : tex);
-    if (s.length > MAX_CONTA) return s;
-    let i = 0;
-    // um grupo {…} (com chaves dentro) ou o próximo sinal: o texto de dentro, já convertido
-    const grupo = () => {
-      while (s[i] === ' ') i++;
-      if (s[i] === '{') {
-        let n = 1;
-        const ini = ++i;
-        while (i < s.length && n) { if (s[i] === '\\') i++; else if (s[i] === '{') n++; else if (s[i] === '}') n--; i++; }
-        return contaParaTexto(s.slice(ini, n ? i : i - 1));
-      }
-      if (s[i] === '\\') { const ini = i; const r = comando(); return r !== null ? r : s.slice(ini, i); }
-      return i < s.length ? s[i++] : '';
-    };
-    const simples = (t) => /^[\p{L}\p{N}.,′°]+$/u.test(t) || /^[\p{L}\p{N}][′]*$/u.test(t);
-    const comParenteses = (t) => (simples(t) ? t : `(${t})`);
-    const indice = (t, tabela, marca) => {
-      const chars = [...t];
-      if (chars.length && chars.every((c) => tabela[c])) return chars.map((c) => tabela[c]).join('');
-      return `${marca}${comParenteses(t)}`;
-    };
-    function comando() {
-      i++; // a barra
-      let nome = '';
-      if (/[A-Za-z]/.test(s[i] || '')) { while (/[A-Za-z]/.test(s[i] || '')) nome += s[i++]; } else nome = s[i++] || '';
-      if (SOMEM.has(nome)) return '';
-      if (nome === 'frac' || nome === 'dfrac' || nome === 'tfrac') { const a = grupo(); const b = grupo(); return `${comParenteses(a)}/${comParenteses(b)}`; }
-      if (nome === 'binom') { const a = grupo(); const b = grupo(); return `C(${a}, ${b})`; }
-      if (nome === 'sqrt') {
-        let raiz = '';
-        if (s[i] === '[') { const f = s.indexOf(']', i); if (f > i) { raiz = contaParaTexto(s.slice(i + 1, f)); i = f + 1; } }
-        const dentro = grupo();
-        const marca = raiz === '3' ? '∛' : raiz === '4' ? '∜' : raiz ? `${indice(raiz, SOBRE, '')}√` : '√';
-        return `${marca}${comParenteses(dentro)}`;
-      }
-      if (COM_TEXTO.has(nome)) return grupo();
-      if (FUNCOES.has(nome)) return nome;
-      if (Object.prototype.hasOwnProperty.call(SIMBOLOS, nome)) return SIMBOLOS[nome];
-      return nome; // um comando desconhecido fica com o nome (sem a barra)
-    }
-    let out = '';
-    while (i < s.length) {
-      const c = s[i];
-      if (c === '\\') { const r = comando(); out += r === null ? '' : r; continue; }
-      if (c === '^' || c === '_') {
-        i++;
-        const t = grupo();
-        out += t === '\\circ' || t === '∘' ? '°' : indice(t, c === '^' ? SOBRE : SOB, c);
-        continue;
-      }
-      if (c === '{' || c === '}') { i++; continue; }
-      if (c === '~') { out += ' '; i++; continue; }
-      if (c === '&') { out += ' '; i++; continue; }
-      out += c;
-      i++;
-    }
-    return out.replace(/[ \t]{2,}/g, ' ').trim();
-  }
-
-  /**
-   * Uma conta que começa em s[i]: { fim, tex, bloco } ou null. Aceita $$…$$, \[…\] (em destaque), \(…\) e $…$.
-   * O $ simples só é conta com letra/número colado por dentro dos dois lados, sem letra ou número antes do primeiro
-   * (R$, US$) e sem número logo depois do último ("$5 e $10" é dinheiro).
-   */
-  function contaEm(s, i) {
-    const c = s[i];
-    const fechaEm = (abre, fecha, bloco) => {
-      if (!s.startsWith(abre, i)) return null;
-      const f = s.indexOf(fecha, i + abre.length);
-      if (f < 0 || f - i > MAX_CONTA) return null;
-      const tex = s.slice(i + abre.length, f);
-      return tex.trim() ? { fim: f + fecha.length, tex, bloco } : null;
-    };
-    if (c === '\\') return fechaEm('\\[', '\\]', true) || fechaEm('\\(', '\\)', false);
-    if (c !== '$') return null;
-    if (s[i + 1] === '$') return fechaEm('$$', '$$', true);
-    if (i > 0 && /[\p{L}\p{N}$\\]/u.test(s[i - 1])) return null;
-    const prox = s[i + 1];
-    if (prox === undefined || /\s/.test(prox)) return null;
-    for (let k = i + 1, n = 0; k < s.length && k - i <= 300 && n < 8; k++) {
-      if (s[k] === '\n') return null;
-      if (s[k] === '\\') { k++; continue; }
-      if (s[k] !== '$') continue;
-      n++;
-      if (/\s/.test(s[k - 1]) || /[\p{L}\p{N}]/u.test(s[k + 1] || '') || s[k + 1] === '$') continue;
-      const tex = s.slice(i + 1, k);
-      // dinheiro escrito como "$5" sozinho: só número e pontuação não é conta
-      if (/^[\d.,\s]+$/.test(tex)) return null;
-      return { fim: k + 1, tex, bloco: false };
-    }
-    return null;
-  }
-
-  /** v0.105.0: as contas de um texto inteiro trocadas pelo texto legível (para a voz ler "x²" e não "dólar x circunflexo"). */
-  function contasEmTexto(t) {
-    const s = String(t == null ? '' : t);
-    if (s.indexOf('$') < 0 && s.indexOf('\\') < 0) return s;
-    let out = '';
-    let i = 0;
-    while (i < s.length) {
-      const k = s[i] === '$' || s[i] === '\\' ? contaEm(s, i) : null;
-      if (k) { out += contaParaTexto(k.tex); i = k.fim; } else out += s[i++];
-    }
-    return out;
-  }
-
-  /** Texto de uma linha (ou parágrafo) -> nós: texto, quebra, codigo, negrito, italico, riscado, link, conta. */
-  function inline(s, prof = 0) {
-    const out = [];
-    let buf = '';
-    const texto = () => { if (buf) { out.push({ t: 'texto', v: buf }); buf = ''; } };
-    const filhos = (x) => (prof < MAX_PROF ? inline(x, prof + 1) : [{ t: 'texto', v: x }]);
-    let i = 0;
-    while (i < s.length) {
-      const c = s[i];
-      // v0.105.0: a conta vem antes do escape (\( e \[ abrem uma conta)
-      if (c === '$' || c === '\\') {
-        const k = contaEm(s, i);
-        if (k) { texto(); out.push({ t: 'conta', v: contaParaTexto(k.tex), tex: k.tex.trim(), bloco: k.bloco }); i = k.fim; continue; }
-      }
-      if (c === '\\' && i + 1 < s.length && ESCAPAVEIS.test(s[i + 1])) { buf += s[i + 1]; i += 2; continue; }
-      if (c === '\n') { texto(); out.push({ t: 'quebra' }); i++; continue; }
-      if (c === '`') {
-        let n = 1;
-        while (s[i + n] === '`') n++;
-        const fim = s.indexOf('`'.repeat(n), i + n);
-        if (fim > i + n) {
-          texto();
-          let v = s.slice(i + n, fim).replace(/\n/g, ' ');
-          if (v.length > 2 && v.startsWith(' ') && v.endsWith(' ')) v = v.slice(1, -1);
-          out.push({ t: 'codigo', v });
-          i = fim + n;
-          continue;
-        }
-        buf += s.slice(i, i + n);
-        i += n;
-        continue;
-      }
-      if (c === '[' || (c === '!' && s[i + 1] === '[')) {
-        const ini = c === '!' ? i + 1 : i;
-        const m = /^\[((?:[^\]\\\n]|\\.){1,500})\]\(\s*(<[^>\n]{1,2048}>|(?:[^\s()]|\([^\s()]*\)){1,2048})(?:\s+"[^"\n]{0,300}")?\s*\)/.exec(s.slice(ini, ini + 3000));
-        if (m) {
-          texto();
-          const href = linkSeguro(m[2]);
-          const rotulo = m[1];
-          if (href) out.push({ t: 'link', href, nu: rotulo.trim() === m[2].trim(), filhos: filhos(rotulo) });
-          else out.push(...filhos(rotulo)); // link que não é http/https: fica só o texto
-          i = ini + m[0].length;
-          continue;
-        }
-      }
-      if ((c === 'h' || c === 'H') && (i === 0 || /[\s(<"'*_~[]/.test(s[i - 1]))) {
-        const m = /^https?:\/\/[^\s<>"`]+/i.exec(s.slice(i, i + 2100));
-        if (m) {
-          let url = m[0];
-          // pontuação no fim fica fora do link ("veja https://x.com."); parêntese só sai se estiver sobrando
-          while (/[.,;:!?'")\]*_~]$/.test(url)) {
-            if (url.endsWith(')') && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length) break;
-            url = url.slice(0, -1);
-          }
-          const href = linkSeguro(url);
-          if (href) {
-            texto();
-            out.push({ t: 'link', href, nu: true, filhos: [{ t: 'texto', v: url }] });
-            i += url.length;
-            continue;
-          }
-        }
-      }
-      if (c === '*' || c === '_' || c === '~') {
-        const tripla = c !== '~' && s[i + 1] === c && s[i + 2] === c;
-        const dupla = s[i + 1] === c;
-        if (c === '~' && !dupla) { buf += c; i++; continue; }
-        const marca = tripla ? c + c + c : dupla ? c + c : c;
-        const prox = s[i + marca.length];
-        const antes = s[i - 1];
-        const podeAbrir = prox !== undefined && !/\s/.test(prox) && !(c === '_' && antes !== undefined && LETRA.test(antes));
-        if (podeAbrir) {
-          const fim = fechamento(s, i + marca.length, marca);
-          if (fim > 0) {
-            texto();
-            const dentro = filhos(s.slice(i + marca.length, fim));
-            if (tripla) out.push({ t: 'negrito', filhos: [{ t: 'italico', filhos: dentro }] });
-            else out.push({ t: marca === '~~' ? 'riscado' : dupla ? 'negrito' : 'italico', filhos: dentro });
-            i = fim + marca.length;
-            continue;
-          }
-        }
-        buf += marca;
-        i += marca.length;
-        continue;
-      }
-      buf += c;
-      i++;
-    }
-    texto();
-    return out;
-  }
-
-  const largura = (recuo) => recuo.replace(/\t/g, '    ').length;
-
-  function celulas(linha) {
-    let l = linha.trim();
-    if (l.startsWith('|')) l = l.slice(1);
-    if (l.endsWith('|') && !l.endsWith('\\|')) l = l.slice(0, -1);
-    const out = [];
-    let atual = '';
-    let crase = false;
-    for (let k = 0; k < l.length; k++) {
-      const ch = l[k];
-      if (ch === '\\' && l[k + 1] === '|') { atual += '\\|'; k++; continue; }
-      if (ch === '`') crase = !crase;
-      if (ch === '|' && !crase) { out.push(atual.trim()); atual = ''; continue; }
-      atual += ch;
-    }
-    out.push(atual.trim());
-    return out.slice(0, 40);
-  }
-  const SEPARADOR = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-
-  /**
-   * Texto em Markdown -> blocos: paragrafo, titulo, regua, codigo, citacao, lista, tabela.
-   * Funciona com o texto pela metade (enquanto a resposta chega): um bloco de código ainda aberto vira código.
-   */
-  function analisarMarkdown(texto, prof = 0) {
-    let s = String(texto == null ? '' : texto);
-    let resto = '';
-    if (s.length > MAX_MD) { resto = s.slice(MAX_MD); s = s.slice(0, MAX_MD); }
-    const linhas = s.replace(/\r\n?/g, '\n').split('\n');
-    const blocos = [];
-    let para = [];
-    const fecharPara = () => {
-      if (para.length) { blocos.push({ tipo: 'paragrafo', inline: inline(para.join('\n')) }); para = []; }
-    };
-    let i = 0;
-    while (i < linhas.length) {
-      const l = linhas[i];
-      const cerca = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)/.exec(l);
-      if (cerca) {
-        fecharPara();
-        const marca = cerca[1];
-        const fimRe = new RegExp(`^ {0,3}${marca[0]}{${marca.length},}[ \\t]*$`);
-        const corpo = [];
-        i++;
-        while (i < linhas.length && !fimRe.test(linhas[i])) corpo.push(linhas[i++]);
-        const aberto = i >= linhas.length;
-        if (!aberto) i++;
-        blocos.push({ tipo: 'codigo', lingua: cerca[2].slice(0, 24), texto: corpo.join('\n'), aberto });
-        continue;
-      }
-      if (!l.trim()) { fecharPara(); i++; continue; }
-      const titulo = /^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(l);
-      if (titulo) { fecharPara(); blocos.push({ tipo: 'titulo', nivel: titulo[1].length, inline: inline(titulo[2], prof) }); i++; continue; }
-      if (/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(l)) { fecharPara(); blocos.push({ tipo: 'regua' }); i++; continue; }
-      if (l.includes('|') && i + 1 < linhas.length && linhas[i + 1].includes('|') && SEPARADOR.test(linhas[i + 1])) {
-        fecharPara();
-        const cabecalho = celulas(l);
-        const alinhamentos = celulas(linhas[i + 1]).map((c) => (/^:-+:$/.test(c) ? 'centro' : /-+:$/.test(c) ? 'direita' : ''));
-        const linhasTabela = [];
-        i += 2;
-        while (i < linhas.length && linhas[i].includes('|') && linhas[i].trim() && linhasTabela.length < 500) {
-          const cs = celulas(linhas[i]);
-          // Em células, <br> é uma quebra real; o restante do HTML continua sendo texto seguro.
-          linhasTabela.push(cabecalho.map((_, k) => inline((cs[k] || '').replace(/<br\s*\/?\s*>/gi, '\n'), prof)));
-          i++;
-        }
-        blocos.push({ tipo: 'tabela', alinhamentos, cabecalho: cabecalho.map((c) => inline(c, prof)), linhas: linhasTabela });
-        continue;
-      }
-      if (/^ {0,3}>/.test(l)) {
-        fecharPara();
-        const dentro = [];
-        while (i < linhas.length && /^ {0,3}>/.test(linhas[i])) dentro.push(linhas[i++].replace(/^ {0,3}> ?/, ''));
-        const conteudo = dentro.join('\n');
-        blocos.push({ tipo: 'citacao', blocos: prof < 3 ? analisarMarkdown(conteudo, prof + 1) : [{ tipo: 'paragrafo', inline: inline(conteudo, prof) }] });
-        continue;
-      }
-      const item = ITEM.exec(l);
-      if (item) {
-        fecharPara();
-        const base = largura(item[1]);
-        const tipoBase = /\d/.test(item[2]);
-        const itens = [];
-        while (i < linhas.length) {
-          const li = ITEM.exec(linhas[i]);
-          if (li && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(linhas[i])) {
-            const ordenada = /\d/.test(li[2]);
-            // no primeiro nível, trocar de numerada para marcadores (ou o contrário) começa outra lista
-            if (itens.length && ordenada !== tipoBase && largura(li[1]) - base < 2) break;
-            let conteudo = li[3];
-            let marcado = null;
-            const tarefa = /^\[([ xX])\][ \t]+(.*)$/.exec(conteudo);
-            if (tarefa && !ordenada) { marcado = tarefa[1] !== ' '; conteudo = tarefa[2]; }
-            itens.push({
-              nivel: Math.max(0, Math.min(5, Math.floor((largura(li[1]) - base) / 2))),
-              ordenada,
-              numero: ordenada ? Math.min(999999999, parseInt(li[2], 10)) : 0,
-              marcado,
-              linhas: [conteudo],
-            });
-            i++;
-            continue;
-          }
-          // continuação do item: linha recuada que não abre um bloco de código
-          if (itens.length && /^[ \t]+\S/.test(linhas[i]) && !/^[ \t]*(`{3,}|~{3,})/.test(linhas[i])) {
-            itens[itens.length - 1].linhas.push(linhas[i].trim());
-            i++;
-            continue;
-          }
-          // linha em branco entre dois itens: a mesma lista continua
-          if (!linhas[i].trim() && i + 1 < linhas.length && ITEM.test(linhas[i + 1])) { i++; continue; }
-          break;
-        }
-        blocos.push({
-          tipo: 'lista',
-          itens: itens.map((x) => ({ nivel: x.nivel, ordenada: x.ordenada, numero: x.numero, marcado: x.marcado, inline: inline(x.linhas.join('\n'), prof) })),
-        });
-        continue;
-      }
-      para.push(l);
-      i++;
-    }
-    fecharPara();
-    if (resto) blocos.push({ tipo: 'paragrafo', inline: [{ t: 'texto', v: resto }] });
-    return blocos;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Montar: blocos -> elementos (sempre textContent/createTextNode)
-  // ---------------------------------------------------------------------------
   async function copiarTexto(texto, botao) {
     let ok = false;
     try { await navigator.clipboard.writeText(String(texto)); ok = true; } catch { /* sem permissão para a área de transferência */ }
-    if (botao) {
-      if (!botao.dataset.rotulo) botao.dataset.rotulo = botao.textContent;
-      botao.textContent = ok ? 'Copiado' : 'Não consegui copiar';
-      clearTimeout(botao._gcTimer);
-      botao._gcTimer = setTimeout(() => { botao.textContent = botao.dataset.rotulo; }, 1600);
-    }
+    avisarCopia(botao, ok);
     return ok;
   }
-
-  function montarInline(pai, nos, doc) {
-    for (const n of nos) {
-      if (n.t === 'texto') pai.append(doc.createTextNode(n.v));
-      else if (n.t === 'quebra') pai.append(doc.createElement('br'));
-      else if (n.t === 'codigo') { const c = doc.createElement('code'); c.textContent = n.v; pai.append(c); }
-      else if (n.t === 'conta') {
-        // v0.105.0: a conta legível; o LaTeX original fica no title (quem quiser copiar o original)
-        const c = doc.createElement('span');
-        c.className = n.bloco ? 'md-conta md-conta-bloco' : 'md-conta';
-        c.textContent = n.v;
-        c.title = n.tex;
-        c.setAttribute('role', 'math');
-        c.setAttribute('aria-label', n.v);
-        pai.append(c);
-      }
-      else if (n.t === 'link') {
-        const a = doc.createElement('a');
-        a.href = n.href; // já conferido: só http/https
-        a.title = n.href;
-        a.rel = 'noopener noreferrer';
-        a.target = '_blank';
-        montarInline(a, n.filhos, doc);
-        pai.append(a);
-        if (!n.nu) {
-          const h = doc.createElement('span');
-          h.className = 'md-host';
-          h.textContent = ` (${hostDe(n.href)})`;
-          pai.append(h);
-        }
-      } else {
-        const tag = { negrito: 'strong', italico: 'em', riscado: 'del' }[n.t];
-        if (!tag) continue;
-        const e = doc.createElement(tag);
-        montarInline(e, n.filhos, doc);
-        pai.append(e);
-      }
-    }
-  }
-
-  function montarLista(b, doc) {
-    const nova = (it) => {
-      const l = doc.createElement(it.ordenada ? 'ol' : 'ul');
-      if (it.ordenada && it.numero !== 1) l.start = it.numero;
-      return l;
-    };
-    const raiz = nova(b.itens[0]);
-    const pilha = [{ lista: raiz, nivel: 0, ultimo: null, ultimoNumero: null }];
-    for (const it of b.itens) {
-      let topo = pilha[pilha.length - 1];
-      while (it.nivel < topo.nivel && pilha.length > 1) { pilha.pop(); topo = pilha[pilha.length - 1]; }
-      if (it.nivel > topo.nivel && topo.ultimo) {
-        const sub = nova(it);
-        topo.ultimo.append(sub);
-        pilha.push({ lista: sub, nivel: it.nivel, ultimo: null, ultimoNumero: null });
-        topo = pilha[pilha.length - 1];
-      }
-      const li = doc.createElement('li');
-      // A numeração explícita pode saltar ou voltar; preserve o número escrito em cada item.
-      if (it.ordenada && topo.ultimoNumero !== null && it.numero !== topo.ultimoNumero + 1) li.value = it.numero;
-      if (it.marcado !== null) {
-        li.className = 'md-tarefa';
-        const caixa = doc.createElement('span');
-        caixa.className = it.marcado ? 'md-caixa md-feito' : 'md-caixa';
-        caixa.textContent = it.marcado ? '☑ ' : '☐ ';
-        li.append(caixa);
-      }
-      montarInline(li, it.inline, doc);
-      topo.lista.append(li);
-      topo.ultimo = li;
-      topo.ultimoNumero = it.numero;
-    }
+  /** O que está na tela sem o que é só da tela: a conta em texto corrido, a figurinha pelo nome, sem o topo do código. */
+  function semEnfeites(raiz) {
+    const F = window.FormulaNucleo;
+    for (const e of raiz.querySelectorAll('.md-codigo-topo, .md-host')) e.remove();
+    for (const e of raiz.querySelectorAll('.mc')) if (F && e.dataset.tex) e.replaceWith(e.dataset.antes || '', F.paraTexto(e.dataset.tex), e.dataset.depois || '', ...(e.classList.contains('mc-bloco') ? [document.createElement('br')] : []));
+    for (const e of raiz.querySelectorAll('.figurinha')) e.replaceWith((e.getAttribute('aria-label') || '').replace(/^Figurinha: /, ''));
+    for (const e of raiz.querySelectorAll('table')) { e.border = '1'; e.cellPadding = '4'; e.style.borderCollapse = 'collapse'; }
     return raiz;
   }
-
-  // v0.80.0: os títulos do texto da IA seguem os níveis que ELA usou, a partir de h2: o menor nível do texto vira h2, o
-  // seguinte h3, e assim por diante, sem buracos. Antes "## A loja no ar" virava h4 logo depois do h1 da página, e o
-  // leitor de tela achava que faltavam dois níveis. A classe md-t1/md-t2/md-t3 dá o tamanho, que não muda com a tag.
-  function niveisDosTitulos(blocos, base) {
-    const usados = new Set();
-    const andar = (lista) => { for (const b of lista) { if (b.tipo === 'titulo') usados.add(b.nivel); else if (b.tipo === 'citacao') andar(b.blocos); } };
-    andar(blocos);
-    const mapa = new Map();
-    [...usados].sort((a, b) => a - b).forEach((n, i) => mapa.set(n, { tag: Math.min(6, base + i), classe: `md-t${Math.min(3, i + 1)}` }));
-    return mapa;
+  /**
+   * v0.107.0: "Copiar resposta": em texto limpo (as contas em texto corrido, o negrito como o WhatsApp entende) e, onde o
+   * navegador deixa, também com a formatação, para colar num documento ou num e-mail com títulos, listas e tabelas.
+   */
+  async function copiarResposta(texto, el, botao) {
+    const B = bicho();
+    const limpo = MD().paraTexto(B ? B.figurinhasComoNome(texto) : texto);
+    if (el && typeof window.ClipboardItem === 'function' && navigator.clipboard && typeof navigator.clipboard.write === 'function') {
+      try {
+        const html = semEnfeites(el.cloneNode(true)).innerHTML;
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([limpo], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+        avisarCopia(botao, true);
+        return true;
+      } catch { /* este navegador só copia texto */ }
+    }
+    return copiarTexto(limpo, botao);
   }
-  function montarBloco(b, doc, niveis) {
-    const el = (tag, classe) => { const e = doc.createElement(tag); if (classe) e.className = classe; return e; };
-    if (b.tipo === 'paragrafo') { const p = el('p'); montarInline(p, b.inline, doc); return p; }
-    if (b.tipo === 'titulo') {
-      const n = (niveis && niveis.get(b.nivel)) || { tag: Math.min(6, b.nivel + 1), classe: 'md-t3' };
-      const h = el(`h${n.tag}`, `md-titulo ${n.classe}`);
-      montarInline(h, b.inline, doc);
-      return h;
-    }
-    if (b.tipo === 'regua') return el('hr');
-    if (b.tipo === 'citacao') { const q = el('blockquote'); for (const x of b.blocos) q.append(montarBloco(x, doc, niveis)); return q; }
-    if (b.tipo === 'lista') return montarLista(b, doc);
-    if (b.tipo === 'codigo') {
-      const caixa = el('div', 'md-codigo');
-      const topo = el('div', 'md-codigo-topo');
-      const lingua = el('span', 'md-lingua');
-      lingua.textContent = b.lingua || 'texto';
-      const copiar = el('button', 'md-copiar');
-      copiar.type = 'button';
-      copiar.textContent = 'Copiar';
-      copiar.addEventListener('click', () => copiarTexto(b.texto, copiar));
-      topo.append(lingua, copiar);
-      const pre = el('pre');
-      const code = el('code');
-      code.textContent = b.texto;
-      pre.append(code);
-      caixa.append(topo, pre);
-      return caixa;
-    }
-    if (b.tipo === 'tabela') {
-      const caixa = el('div', 'md-tabela');
-      const t = el('table');
-      const cab = el('thead');
-      const tr = el('tr');
-      const classe = (k) => (b.alinhamentos[k] ? `md-${b.alinhamentos[k]}` : '');
-      b.cabecalho.forEach((c, k) => { const th = el('th', classe(k)); th.scope = 'col'; montarInline(th, c, doc); tr.append(th); });
-      cab.append(tr);
-      const corpo = el('tbody');
-      for (const linha of b.linhas) {
-        const r = el('tr');
-        linha.forEach((c, k) => { const td = el('td', classe(k)); montarInline(td, c, doc); r.append(td); });
-        corpo.append(r);
-      }
-      t.append(cab, corpo);
-      caixa.append(t);
-      return caixa;
-    }
-    return doc.createTextNode('');
+  // copiar um pedaço selecionado que tem uma conta: sem isto, "x = −b/2a" ia para a área de transferência como "x=−b2a"
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('copy', (ev) => {
+      const sel = window.getSelection && window.getSelection();
+      if (!sel || !sel.rangeCount || sel.isCollapsed || !ev.clipboardData) return;
+      const pedaco = sel.getRangeAt(0).cloneContents();
+      if (!pedaco.querySelector('.mc')) return;
+      const caixa = document.createElement('div');
+      caixa.className = 'md-copia';
+      caixa.append(semEnfeites(pedaco));
+      document.body.append(caixa); // o innerText só põe as quebras de linha do que está na página
+      ev.clipboardData.setData('text/plain', caixa.innerText.trim());
+      ev.clipboardData.setData('text/html', caixa.innerHTML);
+      caixa.remove();
+      ev.preventDefault();
+    });
   }
 
   /** Blocos -> um fragmento pronto para entrar na página. */
-  function montarMarkdown(blocos, doc = document, { base = 2 } = {}) {
-    const frag = doc.createDocumentFragment();
-    const niveis = niveisDosTitulos(blocos, Math.max(2, Math.min(6, Number(base) || 2)));
-    for (const b of blocos) frag.append(montarBloco(b, doc, niveis));
-    return porFigurinhas(frag, doc);
+  const montarMarkdown = (blocos, doc = document, { base = 2 } = {}) => porFigurinhas(MD().montar(blocos, doc, { base, copiar: copiarTexto }), doc);
+  /** Desenha uma resposta que chega aos pedaços, refazendo só o fim dela: { atualizar(texto), terminar(texto), zerar() }. */
+  const criarDesenhista = (el, doc = document, { base = 2 } = {}) => MD().criarDesenhista(el, doc, { base, copiar: copiarTexto, enfeitar: (no) => porFigurinhas(no, doc) });
+  /**
+   * A resposta que vai chegando num painel (o tutor do estudo, o treinador, a IA do xadrez...): no ritmo da tela e só o
+   * fim dela a cada vez. A lista acompanha o fim só para quem já está nele (quem subiu para reler não é puxado).
+   * `criar()` põe a mensagem vazia na lista e devolve o elemento dela.
+   */
+  function respostaAoVivo(criar, lista) {
+    let li = null;
+    let desenhista = null;
+    let quadro = 0;
+    let texto = '';
+    const desenhar = (final) => {
+      quadro = 0;
+      const noFim = !lista || lista.scrollHeight - lista.scrollTop - lista.clientHeight < 80;
+      if (!li) { li = criar(); desenhista = criarDesenhista(li, document); }
+      if (final) desenhista.terminar(texto); else desenhista.atualizar(texto);
+      if (lista && noFim) lista.scrollTop = lista.scrollHeight;
+    };
+    /** O texto inteiro até aqui; `final`: a resposta acabou (desenha na hora, até numa aba escondida). */
+    return (t, final) => {
+      if (!t) return;
+      texto = t;
+      if (final) { cancelAnimationFrame(quadro); desenhar(true); } else if (!quadro) quadro = requestAnimationFrame(() => desenhar(false));
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // v0.107.0: os rascunhos (o que a pessoa está escrevendo, por conversa): recarregar, trocar de página ou o app fechar no
+  // meio não apaga. No celular ficam neste navegador (como os cartões do estudo); na versão web, cifrados no cofre dela.
+  // ---------------------------------------------------------------------------
+  const CHAVE_RASCUNHOS = 'gemini-code-rascunhos';
+  const MAX_RASCUNHOS = 20;
+  const MAX_RASCUNHO = 200000;
+  const ondeRascunhar = WEB && WEB.guardado
+    ? { ler: () => WEB.guardado.ler('rascunhos'), gravar: (v) => WEB.guardado.gravar('rascunhos', v) }
+    : { ler: async () => JSON.parse(localStorage.getItem(CHAVE_RASCUNHOS) || 'null'), gravar: async (v) => localStorage.setItem(CHAVE_RASCUNHOS, JSON.stringify(v)) };
+  /** O guardado, conferido: pares [conversa, texto], do mais novo para o mais antigo ('' é a conversa que ainda não tem id). */
+  const rascunhosDe = (l) => (Array.isArray(l) ? l : []).filter((x) => Array.isArray(x) && typeof x[0] === 'string' && /^[\w-]{0,64}$/.test(x[0])
+    && typeof x[1] === 'string' && x[1].trim() && x[1].length <= MAX_RASCUNHO).slice(0, MAX_RASCUNHOS);
+  let filaDosRascunhos = Promise.resolve(); // um por vez: duas gravações juntas perderiam uma
+  const rascunhos = Object.freeze({
+    /** O que ficou escrito nesta conversa ('' se nada, ou se o navegador não guarda). */
+    async ler(conversa) {
+      try { await filaDosRascunhos; const r = rascunhosDe(await ondeRascunhar.ler()).find((x) => x[0] === conversa); return r ? r[1] : ''; } catch { return ''; }
+    },
+    guardar(conversa, texto) {
+      filaDosRascunhos = filaDosRascunhos.then(async () => {
+        const antes = rascunhosDe(await ondeRascunhar.ler());
+        const atual = antes.find((x) => x[0] === conversa);
+        if ((atual ? atual[1] : '') === texto || (!atual && !texto.trim())) return;
+        await ondeRascunhar.gravar(rascunhosDe([[conversa, texto], ...antes.filter((x) => x[0] !== conversa)]));
+      }).catch(() => { /* sem espaço, trancado ou sem armazenamento: o texto continua na caixa */ });
+      return filaDosRascunhos;
+    },
+  });
+
+  // ---------------------------------------------------------------------------
+  // v0.107.0: "Corrigir a escrita" de um campo: a ortografia, os acentos e as vírgulas, sem mudar o que a pessoa disse
+  // (o servidor confere). Mostra o que mudou e dá para desfazer; enquanto corrige, o campo continua livre.
+  // ---------------------------------------------------------------------------
+  /** Troca o texto do campo pelo caminho do navegador (o Ctrl+Z volta), sem abrir o teclado do celular. */
+  function trocarTexto(campo, novo) {
+    let foi = false;
+    if (document.activeElement === campo) {
+      campo.select();
+      try { foi = document.execCommand('insertText', false, novo) && campo.value === novo; } catch { /* este navegador não troca assim */ }
+    }
+    if (!foi) { campo.value = novo; campo.dispatchEvent(new Event('input', { bubbles: true })); }
+  }
+  const MOSTRAR_TROCAS = 4;
+  function corretor({ api, campo, botao, faixa, anunciar = () => {}, aoFaltarChave = () => {} }) {
+    let mexendo = false; // a mudança do campo é nossa, não da pessoa
+    const el = (tag, classe, texto) => { const e = document.createElement(tag); if (classe) e.className = classe; if (texto !== undefined) e.textContent = texto; return e; };
+    const fechar = () => { faixa.hidden = true; faixa.replaceChildren(); };
+    const trocar = (novo) => { mexendo = true; try { trocarTexto(campo, novo); } finally { mexendo = false; } };
+    function mostrar(texto, botoes = [], trocas = []) {
+      const p = el('p', 'escrita-texto', texto);
+      for (const t of trocas) {
+        const par = el('span', 'escrita-troca');
+        par.append(el('del', '', t.de || '(nada)'), document.createTextNode(' → '), el('ins', '', t.para || '(tirei)'));
+        p.append(document.createTextNode(' '), par);
+      }
+      const x = el('button', 'escrita-fechar', '×');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Fechar o aviso da correção');
+      x.addEventListener('click', () => { fechar(); campo.focus({ preventScroll: true }); });
+      faixa.replaceChildren(p, ...botoes, x);
+      faixa.hidden = false;
+      anunciar(texto);
+    }
+    campo.addEventListener('input', () => { if (!mexendo) fechar(); });
+    botao.addEventListener('click', async () => {
+      if (botao.getAttribute('aria-busy') === 'true') return;
+      const texto = campo.value;
+      if (!/\p{L}{2}/u.test(texto)) { mostrar('Escreva a mensagem primeiro: eu conserto os acentos, as vírgulas e a ortografia, sem mudar o que você disse.'); return; }
+      botao.setAttribute('aria-busy', 'true');
+      mostrar('Corrigindo a escrita…');
+      let d;
+      try {
+        const r = await api('/api/corrigir', { texto });
+        d = await r.json().catch(() => ({}));
+        if (!r.ok && !d.erro) d = { motivo: `não deu agora (HTTP ${r.status})` };
+      } catch (e) { d = { motivo: (e && e.message) || 'sem conexão' }; } finally { botao.removeAttribute('aria-busy'); }
+      if (campo.value !== texto) { mostrar('Você mudou o texto enquanto eu corrigia: toque de novo para corrigir como ele está agora.'); return; }
+      if (d.igual) { mostrar('Não achei nada para corrigir: está tudo certo.'); return; }
+      if (typeof d.texto !== 'string' || !d.texto) {
+        mostrar(`Não corrigi: ${d.erro || d.motivo || 'não deu agora'}.`.replace(/\.\.$/, '.'));
+        if (d.chave === true) aoFaltarChave();
+        return;
+      }
+      trocar(d.texto);
+      const trocas = (Array.isArray(d.trocas) ? d.trocas : []).filter((t) => t && typeof t.de === 'string' && typeof t.para === 'string').slice(0, MOSTRAR_TROCAS);
+      const n = Number.isInteger(d.n) && d.n > 0 ? d.n : 0;
+      const desfazer = el('button', 'escrita-botao', 'Desfazer');
+      desfazer.type = 'button';
+      desfazer.addEventListener('click', () => { trocar(texto); fechar(); campo.focus({ preventScroll: true }); anunciar('Voltou como você tinha escrito.'); });
+      mostrar(!n ? 'Escrita corrigida.' : `${n === 1 ? 'Corrigi 1 ponto' : `Corrigi ${n} pontos`}${trocas.length < n ? ', entre eles' : ''}:`, [desfazer], n ? trocas : []);
+    });
+    return { fechar };
   }
 
   // ---------------------------------------------------------------------------
@@ -1144,26 +819,6 @@
   });
   const seloDoFim = (fim) => SELOS[fim] || '';
 
-  /** v0.105.0: na versão web a própria página fala com o Gemini. Enquanto a pessoa escreve, ela já abre a conexão (DNS,
-   * TCP e TLS) com o endereço fixo do Gemini, para o envio não esperar por isso. Renova no máximo a cada 10 s (o
-   * navegador fecha uma conexão parada); nada é enviado. No modo site quem fala com o Gemini é o servidor: não faz nada. */
-  const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
-  const RENOVAR_PRECONEXAO_MS = 10000;
-  let ultimaPreconexao = -Infinity;
-  function preconectarGemini(agora = Date.now(), doc = typeof document === 'undefined' ? null : document) {
-    if (!WEB || !doc || !doc.head || agora - ultimaPreconexao < RENOVAR_PRECONEXAO_MS) return false;
-    ultimaPreconexao = agora;
-    const velho = doc.head.querySelector('link[data-preconexao]');
-    if (velho) velho.remove();
-    const l = doc.createElement('link');
-    l.rel = 'preconnect';
-    l.href = GEMINI_HOST;
-    l.crossOrigin = 'anonymous'; // o fetch da página vai sem cookies: a conexão aberta é a mesma que ele usa
-    l.setAttribute('data-preconexao', '');
-    doc.head.append(l);
-    return true;
-  }
-
   // v0.105.0: sem controles nem caracteres invisíveis (os títulos e as pesquisas vêm do Google)
   // eslint-disable-next-line no-control-regex
   const INVISIVEIS_FONTE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2064\u2066-\u2069\ufeff]/g;
@@ -1214,40 +869,14 @@
     return caixa;
   }
 
-  /** v0.105.0: segundos para ler ("0,8 s", "12 s", "1 min 5 s"). '' para um número que não é um tempo. */
-  function segundosParaLer(ms) {
-    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
-    if (ms < 10000) return `${(Math.round(ms / 100) / 10).toFixed(1).replace('.', ',')} s`;
-    const s = Math.round(ms / 1000);
-    if (s < 60) return `${s} s`;
-    const min = Math.floor(s / 60);
-    return s % 60 ? `${min} min ${s % 60} s` : `${min} min`;
-  }
-  /** v0.105.0: o tempo medido de uma resposta, embaixo dela: quanto a primeira palavra demorou e quando ficou pronta
-   * (marcas de performance.now() da página; o relógio é o do aparelho, nada vai para o servidor). '' quando não dá. */
-  function tempoDaResposta({ inicio, primeira, fim } = {}) {
-    const num = (x) => typeof x === 'number' && Number.isFinite(x);
-    if (!num(inicio) || !num(fim) || fim < inicio) return '';
-    const total = segundosParaLer(fim - inicio);
-    if (!num(primeira) || primeira < inicio || primeira > fim) return `Pronta em ${total}`;
-    return `1ª palavra em ${segundosParaLer(primeira - inicio)} · pronta em ${total}`;
-  }
-
   // ---------------------------------------------------------------------------
   // v0.53.0: falar em voz alta (a síntese do próprio navegador), para o chat e para a página de voz
   // ---------------------------------------------------------------------------
-  /** Texto para ler em voz alta: sem blocos de código, sem marcações, links viram "(link na tela)" e cada figurinha
-   * vira o nome dela ("Oi!"), para a voz não soletrar a marca. */
+  /** Texto para ler em voz alta: sem blocos de código, sem marcações, as contas em português (v0.107.0), links viram "(link
+   * na tela)" e cada figurinha vira o nome dela ("Oi!"), para a voz não soletrar a marca. */
   function paraFala(texto) {
     const B = bicho();
-    return contasEmTexto(String(B ? B.figurinhasComoNome(texto) : texto))
-      .replace(/```[\s\S]*?```/g, ' (o código está na tela) ')
-      .replace(/`([^`]+)`/g, '$1')
-      .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
-      .replace(/https?:\/\/\S+/g, ' (link na tela) ')
-      .replace(/[*_#>|~]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    return MD().paraFala(B ? B.figurinhasComoNome(texto) : texto);
   }
   /** Em pedaços de até `max` letras, cortando nas frases (frase longa demais trava a síntese de alguns aparelhos). */
   function frases(texto, max = 200) {
@@ -1265,7 +894,7 @@
     if (atual) out.push(atual);
     return out;
   }
-  const podeFalar = () => 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
+  const podeFalar = () => typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
   function escolherVoz() {
     if (!podeFalar()) return null;
     const vozes = window.speechSynthesis.getVoices();
@@ -1300,11 +929,106 @@
   function pararFala() { if (podeFalar()) window.speechSynthesis.cancel(); }
 
   /**
+   * v0.107.0: fala a resposta enquanto ela chega: cada frase que termina já é lida, e a voz começa na primeira, sem
+   * esperar a resposta inteira. Devolve null sem a voz no navegador; senão:
+   *  - empurrar(pedaco): o texto que acabou de chegar; soltar(): o que chegou é dito agora (uma ferramenta vai rodar);
+   *  - fim(texto): acabou (o `texto` inteiro só é lido se nada chegou aos pedaços); dizer(texto): uma frase à parte;
+   *  - calar(): esquece o que falta dizer do que já chegou (uma pergunta apareceu); parar(): não fala mais nada.
+   * `aoComecar`: a voz começou (ou voltou, depois de esperar mais texto); `aoEsperar`: disse tudo o que chegou até agora;
+   * `aoTerminar`: disse a resposta inteira; `aoPedaco` recebe cada SpeechSynthesisUtterance.
+   */
+  function falarAoVivo({ aoComecar, aoEsperar, aoTerminar, aoPedaco } = {}) {
+    const R = window.GeminiResposta;
+    if (!podeFalar() || !R) return null;
+    window.speechSynthesis.cancel();
+    const cortador = R.criarFrases();
+    let naFila = 0;
+    let vez = 0; // o "calar" esquece as frases de antes: o fim delas não conta mais
+    let chegou = false;
+    let acabou = false;
+    let parou = false;
+    const conferir = () => {
+      if (parou || naFila) return;
+      if (acabou) { parou = true; if (aoTerminar) aoTerminar(); } else if (aoEsperar) aoEsperar();
+    };
+    function dizer(trecho) {
+      if (parou) return;
+      // uma marca de negrito que abre numa frase e fecha em outra sobra: a voz não a lê
+      const limpo = paraFala(trecho).replace(/\*\*|__|~~|`/g, '').replace(/(^|\s)[*_](?=\S)/g, '$1').replace(/(\S)[*_](?=\s|$)/g, '$1').trim();
+      if (!/[\p{L}\p{N}]/u.test(limpo)) return;
+      for (const p of frases(limpo)) {
+        const u = new window.SpeechSynthesisUtterance(p);
+        u.lang = 'pt-BR';
+        if (vozEscolhida) u.voice = vozEscolhida;
+        u.rate = 1.04;
+        if (aoPedaco) aoPedaco(u);
+        const minha = vez;
+        let saiu = false;
+        const sair = () => { if (saiu || minha !== vez) return; saiu = true; naFila--; conferir(); };
+        u.addEventListener('end', sair);
+        u.addEventListener('error', sair);
+        naFila++;
+        if (naFila === 1 && aoComecar) aoComecar();
+        window.speechSynthesis.speak(u);
+      }
+    }
+    return {
+      empurrar(pedaco) { if (parou || acabou || !pedaco) return; chegou = true; cortador.empurrar(pedaco, !naFila).forEach(dizer); },
+      soltar() { if (!parou && !acabou) cortador.fim().forEach(dizer); },
+      dizer,
+      calar() { if (parou) return; cortador.fim(); vez++; naFila = 0; window.speechSynthesis.cancel(); },
+      fim(texto = '') {
+        if (parou || acabou) return;
+        cortador.fim().forEach(dizer);
+        if (!chegou && texto) dizer(texto);
+        acabou = true;
+        conferir();
+      },
+      parar() { parou = true; vez++; window.speechSynthesis.cancel(); },
+    };
+  }
+
+  /**
+   * v0.107.0: a caixa de pergunta do painel da IA (as páginas de estudo, xadrez, música...): Enter manda e Shift+Enter
+   * pula a linha (um Enter que só confirma a palavra que o teclado está montando não manda nada), e o campo cresce com o
+   * texto. `devolver(texto)`: a pergunta que não chegou (sem internet, recusada) volta para a caixa, se ela estiver vazia.
+   */
+  function caixaDaIA(campo, form) {
+    const ajustar = () => {
+      campo.style.height = 'auto';
+      const teto = Math.max(140, Math.round(window.innerHeight * 0.4));
+      campo.style.maxHeight = `${teto}px`;
+      if (campo.scrollHeight > campo.clientHeight) campo.style.height = `${Math.min(campo.scrollHeight + 2, teto)}px`;
+    };
+    campo.addEventListener('input', () => { ajustar(); esquentar(); });
+    campo.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      form.requestSubmit();
+    });
+    form.addEventListener('submit', () => { requestAnimationFrame(ajustar); }); // mandou: a caixa vazia volta ao tamanho dela
+    return Object.freeze({
+      ajustar,
+      devolver(texto) { if (campo.value.trim()) return; campo.value = texto; ajustar(); },
+    });
+  }
+
+  /**
    * v0.53.1: o que dizer quando o reconhecimento de voz falha, pelo código do navegador. "not-allowed" é o microfone
    * bloqueado; "service-not-allowed" NÃO é o microfone (o navegador não deixa usar o reconhecimento) — antes os dois
    * diziam "permita o microfone", e permitir não resolvia. @returns {{titulo, texto, grave}|null} (null = ignorar)
    */
   function mensagemDeErroDeVoz(codigo, { site } = {}) {
+    // v0.107.0: no app do Android não há Chrome no meio: a permissão é a do próprio app
+    const NO_ANDROID = 'Configurações do Android › Apps › Gemini Code › Permissões › Microfone';
+    const DO_APP = {
+      'app-sem-microfone': ['O microfone não foi liberado', `Toque no microfone de novo e escolha "Durante o uso do app". Se o pedido não aparecer mais, libere em ${NO_ANDROID}.`],
+      'reconhecedor-recusou': ['O reconhecimento de voz recusou', 'Quem entende a fala é o app Google. Libere o microfone para ele (Configurações do Android › Apps › Google › Permissões › Microfone) e confira se nenhum outro app está ouvindo agora.'],
+      'service-not-allowed': ['Sem reconhecimento de voz neste aparelho', 'O app usa o reconhecimento de voz do Android, que quase sempre é o do app Google. Instale ou ative o app Google, ou digite.'],
+      'audio-capture': ['Sem acesso ao microfone', `O microfone não respondeu: outro app pode estar usando (gravador, ligação, assistente). Se continuar, confira ${NO_ANDROID}.`],
+      network: ['Sem conexão para entender a voz', 'O reconhecimento de voz do Android precisa de internet (ou do português baixado para usar sem internet). Confira a conexão ou digite.'],
+    };
+    if (APP && Object.prototype.hasOwnProperty.call(DO_APP, codigo)) return { titulo: DO_APP[codigo][0], texto: DO_APP[codigo][1], grave: true };
     let s = site;
     if (s === undefined) { try { s = location.host; } catch { s = ''; } }
     s = String(s || 'este site').slice(0, 60);
@@ -1349,6 +1073,7 @@
    * Devolve { ok, conferido } ou { ok: false, codigo, detalhe }.
    */
   async function pedirMicrofone() {
+    if (APP) return APP.pedirMicrofone(); // v0.107.0: a permissão do app do Android, sem abrir e soltar o microfone
     let estado = '';
     try {
       const st = navigator.permissions && navigator.permissions.query ? await navigator.permissions.query({ name: 'microphone' }) : null;
@@ -1583,13 +1308,16 @@
     window.addEventListener('load', () => setTimeout(abrirAbaDoEndereco, 0));
   }
 
-  window.GeminiSite = Object.freeze({
-    lerToken, registrarApp, criarApi, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, copiarTexto, linkSeguro,
+  const API = Object.freeze({
+    lerToken, registrarApp, criarApi, abertura: ABERTURA, eventos, analisarMarkdown, montarMarkdown, criarDesenhista, respostaAoVivo, copiarTexto, copiarResposta, linkSeguro, rascunhos, corretor,
     tamanhoLegivel, tipoDoArquivo, enviarArquivo, cartaoMidia, telaCheia, pedirTelaCheia, sairDaTelaCheia, mostrarQuadro,
-    MAX_ENVIO, cartaoChave, seloDoFim, segundosParaLer, tempoDaResposta, preconectarGemini, contaParaTexto, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
-    paraFala, frases, podeFalar, falar, pararFala, mensagemDeErroDeVoz,
+    MAX_ENVIO, cartaoChave, seloDoFim, caixaDeFontes, figurinha, porFigurinhas, textoComFigurinhas,
+    paraFala, frases, podeFalar, falar, falarAoVivo, pararFala, caixaDaIA, esquentar, mensagemDeErroDeVoz,
     codigoDoErroDeMicrofone, pedirMicrofone, navegadorRecusou, micPeloAparelho, ouvinteDoAparelho,
     cartaoAbrir, enderecoDeAbrir, VISTAS_HOLOGRAMA, abrirDialogo, dicaDoValor, resumoDoSegredo, textoSobre,
-    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', abrirAbaDoEndereco,
+    avisoDoServidor, comandoDaPagina, SEM_SERVIDOR, FALTA_CHAVE, enderecoCom, modo: WEB ? 'web' : 'site', noApp: Boolean(APP), abrirAbaDoEndereco,
   });
+  if (typeof window !== 'undefined') window.GeminiSite = API;
+  // v0.107.0: no Node, só as funções puras servem: o texto do widget do Android sai do mesmo leitor de Markdown das páginas
+  if (typeof module === 'object' && module.exports) module.exports = API;
 })();

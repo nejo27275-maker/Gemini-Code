@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="nome">Gemini Code</string>
-    <string name="nome_camera">Gemini Câmera</string>
     <string name="nome_design">Gemini Design</string>
     <string name="nome_xadrez">Gemini Xadrez</string>
     <string name="nome_biblia">Gemini Bíblia</string>
@@ -9,9 +8,103 @@
     <string name="nome_treino">Gemini Treino</string>
     <string name="nome_musica">Gemini Música</string>
     <string name="nome_dia">Gemini Meu dia</string>
-    <!-- v0.105.0: os atalhos do ícone e o widget -->
-    <string name="nome_widget">Gemini Code</string>
-    <string name="widget_descricao">Abre a conversa, o modo voz, as conversas, o Meu dia e a câmera</string>
+    <string name="nome_camera">Gemini Câmera</string>
+
+    <string name="ok">OK</string>
+    <string name="sim">Sim</string>
+    <string name="cancelar">Cancelar</string>
+    <string name="copiado">Copiado</string>
+    <string name="copiar">Copiar</string>
+    <string name="ouvir">Ouvir</string>
+    <string name="parar">Parar</string>
+    <string name="compartilhar">Compartilhar</string>
+    <string name="abrir">Abrir</string>
+    <string name="escolher">Escolher ou tirar agora</string>
+    <string name="salvo">Salvo em Downloads: %1$s</string>
+    <string name="tentar">Tentar de novo</string>
+    <string name="colar_chave">Colar a chave</string>
+    <string name="trocar_chave">Trocar a chave</string>
+    <string name="abrir_o_chat">Abrir o chat</string>
+    <string name="escrever_de_novo">Escrever de novo</string>
+    <string name="sem_app_para_isso">Nenhum app deste aparelho abre isso.</string>
+    <string name="sem_microfone">O microfone não foi liberado.</string>
+    <!-- estes dois aparecem num aviso rápido: do Android 12 em diante ele só mostra 2 linhas (umas 70 letras) -->
+    <string name="sem_voz">Não deu para ler em voz alta. Veja a conversão de texto em voz.</string>
+    <string name="sem_reconhecimento">Este celular não tem reconhecimento de voz. Escreva a pergunta.</string>
+
+    <!-- o Termux -->
+    <string name="ligando">Ligando o gemini-code no Termux…</string>
+    <string name="ligando_texto">Na primeira vez do dia leva alguns segundos.</string>
+    <string name="nao_ligou">O gemini-code não ligou</string>
+    <string name="nao_abriu">O app não abriu</string>
+    <string name="sem_navegador">O navegador interno do Android (Android System WebView) não abriu. Se ele estiver atualizando na Play Store, espere um minuto e tente de novo.</string>
+    <string name="termux_parou">O gemini-code do Termux parou (o Android pode ter fechado o Termux).</string>
+    <string name="usar_no_app">Usar neste app, sem o Termux</string>
+    <string name="abrir_termux">Abrir o Termux</string>
+    <string name="instalar_termux">Instalar o Termux</string>
+    <string name="dar_permissao">Dar a permissão</string>
+
+    <!-- o widget -->
+    <string name="widget_descricao">Pergunte e veja a resposta na tela inicial. A próxima pergunta continua a conversa.</string>
+    <string name="pergunte">Pergunte ao Gemini Code…</string>
+    <string name="pensando">Pensando…</string>
+    <string name="nao_deu">Não deu: toque para ver</string>
+    <string name="widget_vazio">Conversa nova. Toque aqui e pergunte.</string>
+    <string name="widget_trancado">Trancado com a senha do app. Abra o app para conversar.</string>
+    <string name="falar">Perguntar falando</string>
+    <string name="mandar">Mandar</string>
+    <string name="nova">Nova conversa</string>
+    <string name="abrir_no_app">Abrir a conversa no app</string>
+    <string name="fechar">Fechar</string>
+    <string name="pode_falar">Pode falar</string>
+    <string name="pergunta_longa">A pergunta passou de 4000 letras: encurte, ou use o chat do app.</string>
+    <string name="rotulo_exemplo">Exemplo: toque e faça a sua pergunta</string>
+    <!-- cabem inteiros no widget do tamanho de fábrica (4 x 3): a pergunta em 1 linha e a resposta em 3 -->
+    <string name="exemplo_pergunta">Que jantar faço com ovo e arroz?</string>
+    <string name="exemplo_resposta"><b>Arroz de frigideira</b>: refogue um tomate, junte o arroz e 2 ovos, e tampe. Quer o passo a passo?</string>
+    <string-array name="exemplo">
+        <item>@string/exemplo_pergunta</item>
+        <item>@string/exemplo_resposta</item>
+        <item>Quero!</item>
+        <item><b>1.</b> Aqueça 1 colher de óleo e doure o tomate por 3 min.\n<b>2.</b> Misture o arroz e o sal.\n<b>3.</b> Abra espaço para os ovos, tampe e espere 5 min em fogo baixo.</item>
+    </string-array>
+
+    <!-- App e widget -->
+    <string name="ajustes">App e widget</string>
+    <string name="aj_widget">Widget na tela inicial</string>
+    <string name="aj_widget_texto">Pergunte escrevendo ou falando: a resposta aparece no próprio widget, e a pergunta seguinte continua a conversa. Ela também fica na lista de conversas do chat.</string>
+    <string name="por_widget">Pôr o widget na tela inicial</string>
+    <string name="widget_posto">O widget já está na sua tela inicial.</string>
+    <string name="widget_na_mao">A sua tela inicial não deixa o app pôr o widget sozinho. Segure um espaço vazio da tela inicial, toque em Widgets, procure Gemini Code e arraste para a tela.</string>
+    <string name="aj_onde">Onde a IA roda</string>
+    <string name="no_app">Neste app</string>
+    <string name="no_app_texto">Só precisa da sua chave do Gemini. As conversas ficam guardadas no app, cifradas.</string>
+    <string name="no_termux">No Termux (o gemini-code completo)</string>
+    <string name="no_termux_texto">Mexe nos seus arquivos, roda comandos, tem o Meu dia com o seu Google e automações com o app fechado. Usa as conversas e a chave que estão no gemini-code do Termux.</string>
+    <string name="conferir_termux">Conferir o Termux</string>
+    <string name="conferindo">Conferindo…</string>
+    <string name="termux_ok">Tudo certo: o gemini-code do Termux respondeu.</string>
+    <string name="aj_icones">Ícones de cada modo</string>
+    <string name="aj_icones_texto">Mostrar o Xadrez, a Bíblia, a Música e os outros como ícones separados na lista de apps.</string>
+    <string name="aj_permissoes">Permissões</string>
+    <string name="permissoes_agora">Microfone (ditar e o modo voz): %1$s.\nExecutar comandos no Termux: %2$s.</string>
+    <string name="permitido">permitido</string>
+    <string name="nao_permitido">não permitido</string>
+    <string name="termux_nao_tem">o Termux não está instalado</string>
+    <string name="abrir_permissoes">Abrir as permissões do app</string>
+    <string name="sobre">Gemini Code para Android %1$s · páginas %2$s</string>
+
+    <!-- os atalhos (segurar o ícone) -->
+    <string name="atalho_nova">Nova conversa</string>
+    <string name="atalho_conversas">Conversas</string>
+    <string name="atalho_medicina">Medicina</string>
+    <string name="atalho_medicina_desc">Chat no modo medicina</string>
+    <string name="atalho_cyber">Cyber</string>
+    <string name="atalho_cyber_desc">Chat no modo cyber</string>
+
+    <!-- o widget de botões -->
+    <string name="nome_widget">Gemini Code: botões</string>
+    <string name="widget_botoes_descricao">Abre a conversa, o modo voz, as conversas, o Meu dia e a câmera.</string>
     <string name="w_conversa">Nova</string>
     <string name="w_voz">Voz</string>
     <string name="w_voz_desc">Abrir o modo voz</string>
@@ -19,9 +112,4 @@
     <string name="w_conversas_desc">Abrir as conversas guardadas</string>
     <string name="w_dia">Meu dia</string>
     <string name="w_camera">Câmera</string>
-    <string name="atalho_conversas">Conversas</string>
-    <string name="atalho_medicina">Medicina</string>
-    <string name="atalho_medicina_desc">Chat no modo medicina</string>
-    <string name="atalho_cyber">Cyber</string>
-    <string name="atalho_cyber_desc">Chat no modo cyber</string>
 </resources>

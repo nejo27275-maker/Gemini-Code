@@ -10,6 +10,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone-192.png">
 <link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/escrita.css">
 <link rel="stylesheet" href="/tuim.css">
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -53,7 +54,7 @@
       <button id="btn-nao" class="botao botao-nao" type="button">Não</button>
     </div>
     <form id="form-outra" class="pergunta-outra">
-      <input id="outra" type="text" maxlength="200" placeholder="Outra resposta (ex.: sempre)" aria-label="Outra resposta">
+      <input id="outra" type="text" maxlength="200" placeholder="Outra resposta (ex.: sempre)" aria-label="Outra resposta" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       <button class="botao" type="submit">Responder</button>
     </form>
   </section>
@@ -71,7 +72,7 @@
 
   <footer class="controles">
     <form id="form" class="entrada" autocomplete="off">
-      <input id="texto" type="text" maxlength="16000" placeholder="Fale ou digite aqui…" aria-label="Mensagem para o agente">
+      <input id="texto" type="text" placeholder="Fale ou digite aqui…" aria-label="Mensagem para o agente" spellcheck="true" autocapitalize="sentences" autocorrect="on">
       <button class="enviar" type="submit" aria-label="Enviar">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 20.5 3.5 14 21l-2.6-7.4z"/></svg>
       </button>
@@ -91,6 +92,9 @@
   </aside>
 </div>
 <script src="/comum.js"></script>
+<script src="/markdown-nucleo.js"></script>
+<script src="/formula-nucleo.js"></script>
+<script src="/resposta-nucleo.js"></script>
 <script src="/segredos-nucleo.js"></script>
 <script src="/bichinho-nucleo.js"></script>
 <script src="/app.js"></script>

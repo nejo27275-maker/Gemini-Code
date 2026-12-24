@@ -11,15 +11,16 @@
  *   - o criador de site: as regras e o HTML tirado da resposta. */
 (function (raiz, fabrica) {
   // v0.83.0: os erros do Gemini vêm do núcleo comum (o mesmo do site e do terminal)
-  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'));
-  else raiz.GeminiWeb = fabrica(raiz.GeminiErros);
-})(typeof self !== 'undefined' ? self : this, function (E) {
+  // v0.107.0: quanto a IA pensa em cada pedido, do núcleo da resposta; e os modelos que respondem, do núcleo dos modelos
+  if (typeof module === 'object' && module.exports) module.exports = fabrica(require('../../site/publico/gemini-erros-nucleo.js'), require('../../site/publico/resposta-nucleo.js'), require('../../site/publico/modelos-nucleo.js'));
+  else raiz.GeminiWeb = fabrica(raiz.GeminiErros, raiz.GeminiResposta, raiz.GeminiModelos);
+})(typeof self !== 'undefined' ? self : this, function (E, R, M) {
   'use strict';
 
   const API = 'https://generativelanguage.googleapis.com/v1beta';
   // v0.84.0: as chaves novas do Google começam com "AQ." (as antigas, com "AIza"); as duas valem
   const CHAVE_OK = /^(?:AIza[0-9A-Za-z_-]{20,100}|AQ\.?[0-9A-Za-z_-][0-9A-Za-z_.-]{19,299})$/;
-  const MODELO_OK = /^gemini-[a-z0-9.-]{1,60}$/;
+  const MODELO_OK = M.GEMINI_OK; // v0.107.0: os Gemini, os Gemma e os LearnLM que a chave serve
   const PADRAO = Object.freeze({ normal: 'gemini-3.6-flash' });
   const ESPERAS_MS = Object.freeze([2000, 5000, 10000, 20000]);
   const MAX_CONTINUACOES = 3;
@@ -34,6 +35,7 @@
   /**
    * Da lista da API (models.list) para { normal, ultra, limites, todos }: só os que geram texto (generateContent),
    * "flash" e "pro" (sem lite, imagem, voz ou embedding). O mais novo ganha; na mesma versão, o estável ganha da prévia.
+   * v0.107.0: `resposta` são todos os que conversam, para a pessoa escolher no Normal e no Ultra (modelos-nucleo.js).
    */
   // v0.96.0: o nome só quando é texto (um objeto com toString estragado, na lista guardada ou na resposta, derrubava tudo)
   const nomeDoModelo = (m) => (m && typeof m.name === 'string' ? m.name : '').replace(/^models\//, '');
@@ -54,7 +56,7 @@
     const imagens = Array.isArray(lista) && lista.length ? lista.map((m) => {
       const nome = nomeDoModelo(m);
       const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
-      return MODELO_OK.test(nome) && /image|banana/.test(nome) && metodos.includes('generateContent') ? nome : null;
+      return /^gemini-/.test(nome) && MODELO_OK.test(nome) && /image|banana/.test(nome) && metodos.includes('generateContent') ? nome : null;
     }).filter(Boolean).sort() : null;
     // v0.108.0: os de voz (texto -> fala, "...-tts"), do melhor para o mais simples: o mais novo; na mesma versão, o
     // completo antes do lite e o estável antes da prévia. null = a lista não foi lida
@@ -64,13 +66,24 @@
       const v = MODELO_OK.test(nome) && metodos.includes('generateContent') ? DA_VOZ.exec(nome) : null;
       return v ? { nome, versao: Number(v[1]), lite: Boolean(v[2]), previa: /preview|exp/.test(nome) } : null;
     }).filter(Boolean).sort((a, b) => (b.versao - a.versao) || (Number(a.lite) - Number(b.lite)) || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome)).map((x) => x.nome) : null;
+    // o limite de saída de todos os que conversam: no Ultra a pessoa pode escolher qualquer um, e pedir mais do que ele
+    // escreve seria recusado
+    const resposta = M.arrumar('gemini', lista);
+    const conversam = new Set(resposta.map((x) => x.id));
+    const limites = Object.fromEntries(ok.map((x) => [x.nome, x.limite]));
+    for (const m of Array.isArray(lista) ? lista : []) {
+      const nome = nomeDoModelo(m);
+      const limite = conversam.has(nome) && !Object.prototype.hasOwnProperty.call(limites, nome) ? Number(m.outputTokenLimit) : 0;
+      if (Number.isFinite(limite) && limite > 0) limites[nome] = limite;
+    }
     return {
       vozes,
       normal: normal ? normal.nome : PADRAO.normal,
       ultra: ultra ? ultra.nome : PADRAO.normal,
-      limites: Object.fromEntries(ok.map((x) => [x.nome, x.limite])),
+      limites,
       todos: ok.map((x) => x.nome).sort(),
       imagens,
+      resposta,
     };
   }
 
@@ -145,12 +158,14 @@
   }
 
   const versaoDoModelo = (modelo) => { const m = /^gemini-(\d+(?:\.\d+)?)/.exec(String(modelo || '')); return m ? Number(m[1]) : 0; };
-  /** O pensamento: no normal, o modelo decide (nada); no ultra, o máximo (Gemini 3+: nível alto; 2.5: o orçamento grande). */
-  function pensamentoPara(modelo, ultra, simples = false) {
+  /**
+   * O pensamento: no ultra, o máximo (Gemini 3+: nível alto; 2.5: o orçamento grande). No normal, na medida do pedido
+   * (`nivel`: resposta-nucleo.js): um pedido simples pensa pouco, o difícil fica com o modelo. Sem o nível, nada.
+   */
+  function pensamentoPara(modelo, ultra, nivel = '') {
+    if (!ultra) return R.pensamento(modelo, nivel);
     const v = versaoDoModelo(modelo);
-    // v0.104.0: a conversa simples pensa pouco (a resposta começa mais cedo); o resto, o modelo decide
-    if (!ultra) return simples ? (v >= 3 ? { thinkingLevel: 'low' } : v >= 2.5 ? { thinkingBudget: /-pro/.test(modelo) ? 128 : 0 } : null) : null;
-    if (v >= 3) return { thinkingLevel: 'high' };
+    if (v >= 3 || /^gemma-(?:[4-9]|[1-9]\d)/.test(modelo)) return { thinkingLevel: 'high' };
     if (v >= 2.5) return { thinkingBudget: /-pro/.test(modelo) ? 32768 : 24576 };
     return null;
   }
@@ -210,9 +225,11 @@
    * sem ferramentas, como o das outras páginas): as chamadas e os resultados vão como texto, para o Google não recusar
    * uma chamada sem a ferramenta declarada. v0.101.0: `ferramentas` também pode ser a lista dos nomes declarados neste
    * pedido: a chamada de outra ferramenta (a "biblia" da página da Bíblia, no pedido do chat que declara o
-   * criar_imagem) vai como texto, pelo mesmo motivo.
+   * criar_imagem) vai como texto, pelo mesmo motivo. v0.107.0, para as outras IAs: `provedor` (o id de uma) mantém as
+   * partes que só ela lê (o raciocínio cifrado entre uma ferramenta e outra); `ver: false` e `ouvir: false`, um modelo que
+   * não vê ou não ouve: o rótulo diz isso, e a imagem ou o som não vai.
    */
-  function limparHistorico(historico, { ferramentas = true, fotos = null, audios = null, videos = null } = {}) {
+  function limparHistorico(historico, { ferramentas = true, fotos = null, audios = null, videos = null, provedor = '', ver = true, ouvir = true } = {}) {
     if (!Array.isArray(historico)) return [];
     const declarada = (f) => ferramentas === true || (Array.isArray(ferramentas) && ferramentas.includes((f.functionCall || f.functionResponse).name));
     const bytesDe = (mapa, id) => (mapa && typeof mapa.get === 'function' ? mapa.get(id) : null);
@@ -228,8 +245,8 @@
           const foto = mensagem.role === 'user' ? fotoDaParte(parte) : null;
           if (!foto) continue;
           const x = bytesDe(fotos, foto.id);
-          const vai = confere(x, IMAGEM_OK, MAX_IMAGEM);
-          parts.push({ text: rotuloDaFoto(foto, vai) });
+          const vai = ver && confere(x, IMAGEM_OK, MAX_IMAGEM);
+          parts.push({ text: rotuloDaFoto(foto, vai, !ver) });
           if (vai) parts.push({ inlineData: { mimeType: x.mimeType, data: x.data } });
           continue;
         }
@@ -239,8 +256,8 @@
           const audio = mensagem.role === 'user' ? audioDaParte(parte) : null;
           if (!audio) continue;
           const x = bytesDe(audios, audio.id);
-          const vai = confere(x, AUDIO_OK, MAX_AUDIO_BASE64);
-          parts.push({ text: rotuloDoAudio(audio, vai) });
+          const vai = ouvir && confere(x, AUDIO_OK, MAX_AUDIO_BASE64);
+          parts.push({ text: rotuloDoAudio(audio, vai, !ouvir) });
           if (vai) parts.push({ inlineData: { mimeType: x.mimeType, data: x.data } });
           continue;
         }
@@ -253,16 +270,20 @@
           const quadros = objetoSimples(x) && Array.isArray(x.quadros) && x.quadros.length && x.quadros.length <= MAX_QUADROS
             && x.quadros.every((q) => confere(q, JPEG_OK, MAX_QUADRO_BASE64)) ? x.quadros : null;
           const som = quadros && x.som !== null && x.som !== undefined ? (confere(x.som, AUDIO_OK, MAX_AUDIO_BASE64) ? x.som : undefined) : null;
-          if (!quadros || som === undefined) { parts.push({ text: rotuloDoVideo(video, null) }); continue; }
-          parts.push({ text: rotuloDoVideo(video, { quadros: quadros.length, som: Boolean(som) }) });
+          if (!ver || !quadros || som === undefined) { parts.push({ text: rotuloDoVideo(video, null, !ver) }); continue; }
+          parts.push({ text: rotuloDoVideo(video, { quadros: quadros.length, som: Boolean(som) && ouvir, semOuvir: Boolean(som) && !ouvir }) });
           for (const q of quadros) {
             parts.push({ text: `[quadro em ${tempoDoQuadro(q.t)}]` });
             parts.push({ inlineData: { mimeType: q.mimeType, data: q.data } });
           }
-          if (som) {
+          if (som && ouvir) {
             parts.push({ text: `[o som do vídeo "${video.nome}"]` });
             parts.push({ inlineData: { mimeType: som.mimeType, data: som.data } });
           }
+          continue;
+        }
+        if (provedor && mensagem.role === 'model' && objetoSimples(parte) && Object.prototype.hasOwnProperty.call(parte, provedor) && objetoSimples(parte[provedor])) {
+          parts.push({ [provedor]: parte[provedor] });
           continue;
         }
         const f = parteDeFerramenta(parte);
@@ -324,9 +345,10 @@
   }
 
   /** O texto que vai antes de cada foto no pedido (o nome entre aspas: a IA fala da foto pelo nome). */
-  function rotuloDaFoto(foto, foi) {
+  function rotuloDaFoto(foto, foi, semVer = false) {
     return foi
       ? `[foto que a pessoa mandou: "${foto.nome}"]`
+      : semVer ? `[foto que a pessoa mandou: "${foto.nome}" (a imagem não foi: você não vê imagens; se a pergunta for sobre ela, diga isso)]`
       : `[foto que a pessoa mandou: "${foto.nome}" (a imagem não foi junto desta vez: passou do limite de fotos de um pedido ou não está mais guardada neste navegador; se precisar dela, peça para a pessoa mandar de novo)]`;
   }
 
@@ -419,10 +441,11 @@
   }
 
   /** O texto que vai antes de cada áudio no pedido (o nome entre aspas e a duração). */
-  function rotuloDoAudio(audio, foi) {
+  function rotuloDoAudio(audio, foi, semOuvir = false) {
     const quanto = audio.segundos ? `, ${duracaoLegivel(Math.max(1, audio.segundos))}` : '';
     return foi
       ? `[áudio que a pessoa mandou: "${audio.nome}"${quanto}]`
+      : semOuvir ? `[áudio que a pessoa mandou: "${audio.nome}"${quanto} (o som não foi: você não ouve áudio; se a pergunta for sobre ele, diga isso)]`
       : `[áudio que a pessoa mandou: "${audio.nome}"${quanto} (o som não foi junto desta vez: passou do limite de áudios de um pedido ou não está mais guardado neste navegador; se precisar dele, peça para a pessoa mandar de novo)]`;
   }
 
@@ -654,16 +677,17 @@
    * O texto que vai antes de um vídeo no pedido: o nome entre aspas, a duração e o que vai dele. `foi`: { quadros, som }
    * (o que vai neste pedido: quantos quadros e se o som vai) ou null (nada foi desta vez).
    */
-  function rotuloDoVideo(video, foi) {
+  function rotuloDoVideo(video, foi, semVer = false) {
     const quanto = video.segundos ? `, ${duracaoLegivel(Math.max(1, video.segundos))}` : '';
     const inicio = `[vídeo que a pessoa mandou: "${video.nome}"${quanto}`;
+    if (!foi && semVer) return `${inicio} (os quadros não foram: você não vê imagens; se a pergunta for sobre o vídeo, diga isso)]`;
     if (!foi) return `${inicio} (os quadros e o som não foram junto desta vez: passou do limite de vídeos de um pedido ou não está mais guardado neste navegador; se precisar dele, peça para a pessoa mandar de novo)]`;
     const n = foi.quadros;
     const cada = n > 1 && video.segundos ? `, um a cada ${intervaloLegivel(video.segundos / n)}` : '';
     const quadros = n === 1 ? 'vai 1 quadro, com o tempo dele' : `vão ${n} quadros${cada}, cada um com o tempo dele`;
     let som;
     if (foi.som) som = video.som && video.segundos && video.som.segundos < video.segundos - 1 ? `e o som dos primeiros ${duracaoLegivel(video.som.segundos)}` : 'e o som';
-    else som = `${SEM_SOM[video.semSom] || SEM_SOM.mudo}`;
+    else som = foi.semOuvir ? 'sem o som, que você não ouve' : `${SEM_SOM[video.semSom] || SEM_SOM.mudo}`;
     return `${inicio} (${quadros}; ${som}). Você não vê o vídeo inteiro: só ${n === 1 ? 'este quadro' : 'estes quadros'}${foi.som ? ' e o som' : ''}]`;
   }
 
@@ -804,13 +828,13 @@
    * `audios` (o mesmo, de áudio): os áudios da conversa que vão como som; `videos` (Map id -> { quadros: [{ t,
    * mimeType, data }], som: { mimeType, data } | null }): os vídeos que vão em quadros e som.
    */
-  function montarPedido({ historico, sistema = '', ultra = false, simples = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, pesquisa = false } = {}) {
+  function montarPedido({ historico, sistema = '', ultra = false, modelo = PADRAO.normal, limites = {}, seguranca = null, imagem = null, esquema = null, ferramentas = null, fotos = null, audios = null, videos = null, nivel = '', semPensar = false, pesquisa = false } = {}) {
     // v0.96.0: as ferramentas da IA (só o criar_imagem do chat); nunca junto do esquema JSON (o design)
     const declaradas = Array.isArray(ferramentas) && ferramentas.length && !esquema ? ferramentas : null;
     // v0.105.0: a pesquisa no Google (as fontes voltam no groundingMetadata); só sem as outras ferramentas e sem o esquema
     const pesquisar = pesquisa === true && !declaradas && !esquema;
     const gen = {};
-    const p = pensamentoPara(modelo, ultra, simples === true);
+    const p = semPensar ? null : pensamentoPara(modelo, ultra, nivel);
     if (p) gen.thinkingConfig = p;
     if (ultra) {
       const lim = Number(limites && Object.prototype.hasOwnProperty.call(limites, modelo) ? limites[modelo] : 0) || 0;
@@ -922,6 +946,7 @@
       chamadas: parts.filter((p) => p && p.functionCall).map(parteDeFerramenta).filter((p) => p && p.functionCall),
       fim: (c && typeof c.finishReason === 'string' && c.finishReason) || '',
       bloqueio: (ev && ev.promptFeedback && typeof ev.promptFeedback.blockReason === 'string' && ev.promptFeedback.blockReason) || '',
+      uso: (ev && ev.usageMetadata) || null, // v0.107.0: os tokens (o último evento traz o total)
     };
   }
   const FIM_BLOQUEADO = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'IMAGE_SAFETY', 'RECITATION']);

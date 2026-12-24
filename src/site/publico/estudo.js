@@ -1803,25 +1803,18 @@
   async function pedirIA(pedido) {
     pedido = String(pedido || '').trim();
     if (!pedido || est.iaOcupada) return;
-    if (!api) { msg('erro', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code estudo): o tutor precisa dele. Os cartões, o quiz e o foco funcionam sem ele.'); return; }
+    if (!api) { msg('erro', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code estudo): o tutor precisa dele. Os cartões, o quiz e o foco funcionam sem ele.'); caixaIA.devolver(pedido); return; }
     marcarIA(true);
     msg('voce', pedido);
     const st = msg('status', 'O tutor está pensando…');
     let resposta = '';
-    let li = null;
-    let ultimo = 0;
-    const mostrar = (final) => {
-      if (!resposta) return;
-      const t = Date.now();
-      if (!final && t - ultimo < 250) return;
-      ultimo = t;
-      const novo = msg('ia', resposta);
-      if (li) li.replaceWith(novo); else iaLista.append(novo);
-      li = novo;
-    };
+    let recebida = false; // o servidor aceitou a pergunta (antes disso, um erro devolve o texto para a caixa)
+    const aoVivo = G.respostaAoVivo(() => msg('ia', ''), iaLista);
+    const mostrar = (final) => aoVivo(resposta, final);
     try {
       const res = await api('/api/conversa', { texto: pedido, estudo: contexto() });
       if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.erro || `HTTP ${res.status}`); }
+      recebida = true;
       for await (const ev of G.eventos(res)) {
         if (ev.tipo === 'parcial') { resposta += ev.texto || ''; mostrar(false); } else if (ev.tipo === 'ferramenta') st.textContent = ev.nome === 'estudo' ? 'O tutor está preparando…' : `Usando: ${ev.nome}`;
         else if (ev.tipo === 'pergunta') cartaoPergunta(ev);
@@ -1835,7 +1828,7 @@
       }
       mostrar(true);
       st.remove();
-    } catch (e) { st.remove(); msg('erro', `Não deu: ${e.message}`); } finally { marcarIA(false); }
+    } catch (e) { st.remove(); msg('erro', `Não deu: ${e.message}`); if (!recebida) caixaIA.devolver(pedido); } finally { marcarIA(false); }
   }
   $('ia-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1844,7 +1837,7 @@
     $('ia-texto').value = '';
     pedirIA(t);
   });
-  $('ia-texto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ia-form').requestSubmit(); } });
+  const caixaIA = G.caixaDaIA($('ia-texto'), $('ia-form')); // v0.107.0: cresce com o texto e não perde a pergunta que não foi
   $('ia-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c && !est.iaOcupada) pedirIA(c.dataset.pedido); });
   $('btn-ia').addEventListener('click', () => abrirIA($('ia').hidden));
   $('btn-fechar-ia').addEventListener('click', () => abrirIA(false));

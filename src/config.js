@@ -197,7 +197,7 @@ const DEFAULT_CONFIG = {
   model: 'gemini-3.6-flash',
   fastModel: 'gemini-3.6-flash',
   // Modelo reserva usado se o principal ficar indisponível (503). Vazio = desligado.
-  // Descubra os nomes válidos pra sua chave com: gemini-code models
+  // Descubra os nomes válidos pra sua chave com: gemini-code modelos gemini
   fallbackModel: '',
   // v0.94.0: '' = o automático, o melhor Nano Banana que a chave enxerga (src/modelosDeMidia.js); um nome fixa o modelo.
   // imagemTamanho: 512, 1K, 2K, 4K, 8K (só o Nano Banana 3) ou MAX; imagemQualidade: rapida, normal ou maxima (pensa mais)
@@ -211,10 +211,15 @@ const DEFAULT_CONFIG = {
   // ou 'desligada'); filtroPalavroes: o que aparece no terminal e no site sai sem palavrão
   segurancaConversa: 'padrao',
   filtroPalavroes: true,
-  // v0.73.0: o modelo do modo Ultra ('' = o "pro" mais novo que a chave enxerga; src/ultra.js)
+  // v0.73.0: o modelo do modo Ultra ('' = o "pro" mais novo que a chave enxerga; src/ultra.js). v0.107.0: também um modelo
+  // de outra IA (ID:MODELO) ou um local; a lista e a troca: gemini-code modelos ultra
   modeloUltra: '',
-  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, todo pedido do chat fica mais claro antes de ir
+  // v0.74.0: o "Melhorar o pedido" (src/melhorarPedido.js): ligado, um pedido de criar algo (v0.107.0: só ele; as
+  // perguntas vão direto) fica mais claro antes de ir
   melhorarPedido: true,
+  // v0.107.0: o tamanho da resposta no chat, no site e na voz ('curta', 'normal' = na medida, ou 'completa';
+  // src/site/publico/resposta-nucleo.js)
+  tamanhoResposta: 'normal',
   // v0.45.0: sandbox do run_shell (src/sandbox.js, Linux com bubblewrap). 'auto': comando que roda sem você
   // aprovar na hora (confirmShell:false, regra "permitir", rotina) roda isolado; 'sempre': todos; 'off': nenhum.
   // shellSandboxRede: a sandbox tem internet? pastasGravaveis: pastas além do projeto onde o agente grava sem

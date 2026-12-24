@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# app/android/construir.sh (v0.59.0) — constrói o APK do lançador do Gemini Code só com o Android SDK (aapt2, d8,
-# zipalign, apksigner), o JDK e o Node, sem Gradle e sem baixar nada da internet.
+# app/android/construir.sh (v0.59.0; v0.107.0: o app com as páginas dentro) — constrói o APK do Gemini Code só com o
+# Android SDK (aapt2, d8, zipalign, apksigner), o JDK e o Node, sem Gradle e sem baixar nada da internet.
 #   ANDROID_HOME=/caminho/do/sdk bash app/android/construir.sh
 # Chave de assinatura: a sua, se você passar GEMINI_APK_CHAVE (arquivo .jks), GEMINI_APK_APELIDO e GEMINI_APK_SENHA
 # (a senha só pelo ambiente, nunca na linha de comando); sem isso, uma chave de teste criada aqui (instala, mas um APK
@@ -22,10 +22,12 @@ OUT="$AQUI/build"
 rm -rf "$OUT"
 mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/gen"
 node "$AQUI/gerar-icones.js" "$OUT/res-icones"
+node "$AQUI/gerar-web.js" "$OUT/assets/web"
 "$BT/aapt2" compile --dir "$AQUI/res" -o "$OUT/res/base.zip"
 "$BT/aapt2" compile --dir "$OUT/res-icones" -o "$OUT/res/icones.zip"
-"$BT/aapt2" link -I "$PLAT/android.jar" --manifest "$AQUI/AndroidManifest.xml" --java "$OUT/gen" \
-  -o "$OUT/sem-codigo.apk" "$OUT/res/base.zip" "$OUT/res/icones.zip"
+# GEMINI_APK_DEBUG=1: só para testar aqui (deixa inspecionar as páginas pelo adb); nunca num APK para usar
+"$BT/aapt2" link -I "$PLAT/android.jar" --manifest "$AQUI/AndroidManifest.xml" --java "$OUT/gen" -A "$OUT/assets" \
+  ${GEMINI_APK_DEBUG:+--debug-mode} -o "$OUT/sem-codigo.apk" "$OUT/res/base.zip" "$OUT/res/icones.zip"
 find "$AQUI/src" "$OUT/gen" -name '*.java' > "$OUT/fontes.txt"
 javac --release 11 -encoding UTF-8 -classpath "$PLAT/android.jar" -d "$OUT/classes" "@$OUT/fontes.txt"
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"

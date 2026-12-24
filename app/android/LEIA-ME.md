@@ -1,56 +1,84 @@
-# Gemini Code para Android (o lançador)
+# Gemini Code para Android
 
-Oito ícones abrem áreas do Gemini Code pelo Termux; o nono é a câmera nativa do Android:
+Um app de verdade (v0.107.0): o chat com as conversas guardadas, os modos e as outras páginas **dentro dele**, e um
+**widget que pergunta e responde na tela inicial**. Não precisa do Termux: com a sua chave do Gemini, funciona sozinho.
+Até a v0.106.0 este app só abria o site do gemini-code que roda no Termux; isso continua existindo, como opção.
 
-- **Gemini Code:** a conversa, com voz, foto e vídeo.
-- **Gemini Design:** o criador de design, como o Figma.
-- **Gemini Xadrez:** jogar e aprender.
-- **Gemini Bíblia:** ler, ouvir e o plano de leitura.
-- **Gemini Automações:** os nós que rodam sozinhos, agora ou depois.
-- **Gemini Treino:** o modo treino (academia, futebol e por tempo).
-- **Gemini Música:** o estúdio de música (criar, copiar um instrumento e ver uma música).
-- **Gemini Meu dia:** a agenda de hoje e de amanhã, as tarefas e os e-mails não lidos do Google.
-- **Gemini Câmera:** abre a câmera traseira nativa do Android (Camera2), tira fotos, grava vídeos silenciosos MP4/H.264, alterna entre câmera frontal/traseira e detecta mudanças de movimento localmente e pode enviar notificações nativas quando você liga os alertas. A ferramenta de câmera do Termux pode chamar o APK nativo para uma captura única; Termux:API permanece como fallback se o APK não estiver instalado.
+## O que tem
 
-**Atalhos e widget (v0.105.0):**
+- **O widget "Gemini Code"** (segure a tela inicial › Widgets, ou, no app, *Funções › App e widget*): toque em "Pergunte
+  ao Gemini Code…", escreva ou fale, e a resposta aparece ali mesmo. A próxima pergunta continua a conversa; o **+**
+  começa outra e a **seta** abre a mesma conversa no app. O que você pergunta pelo widget fica na lista de conversas.
+- **O widget "Gemini Code: botões"**: uma linha com **Nova**, **Voz**, **Conversas**, **Meu dia** e **Câmera**.
+- **O chat**: as conversas (procurar, fixar, renomear, apagar), os modos **Normal**, **Medicina** e **Cyber**, o Ultra, o
+  conselho, o modo de estudo, foto, áudio e vídeo pelo clipe, ditar e ouvir a resposta.
+- **As outras páginas**: voz, voz ao vivo (a IA vê a câmera), estudo, xadrez, música, treino, design, Bíblia, Meu dia,
+  automações, editor de vídeo, VTuber, criador de sites, chaves e ajustes.
+- **Segurar o ícone** mostra atalhos: **Conversas**, **Voz**, **Medicina**, **Cyber** e **Nova conversa**.
+- **Outros ícones**: Design, Xadrez, Bíblia, Treino, Música, Meu dia, Automações e **Gemini Câmera** (a câmera nativa,
+  Camera2, com alerta de movimento; veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md)).
 
-- **Segurar o ícone "Gemini Code"** mostra quatro atalhos: **Conversas** (abre a lista das conversas guardadas),
-  **Voz** (o modo voz), **Medicina** e **Cyber** (o chat já nesse modo). Dá para arrastar cada um para a tela inicial.
-- **O widget "Gemini Code"** (segure a tela inicial › Widgets): uma linha com **Nova** (conversa nova), **Voz**,
-  **Conversas**, **Meu dia** e **Câmera**.
-- Cada atalho e cada botão só abre uma tela deste app, que manda ao Termux um comando fixo
-  (`gemini-code site --abrir --conversas`, `gemini-code site --voz --abrir`, `gemini-code site --abrir --modo medicina`,
-  `gemini-code site --abrir --modo cyber`); o widget não lê nada, não usa a internet e não guarda nada.
+## Instalar
 
-As oito áreas do Gemini Code continuam rodando no Termux. O lançador não tem internet. A atividade Gemini Câmera usa Camera2 diretamente, somente após confirmação e permissão do Android; as fotos ficam no armazenamento específico do app.
+1. Baixe o `gemini-code.apk` no celular e toque nele. O Android avisa que o app não veio da loja: permita "instalar deste
+   app" para o navegador ou o gerenciador de arquivos que você usou.
+2. Já tinha o app antigo? Um APK assinado com outra chave pede para desinstalar o anterior (as conversas do site do
+   Termux não se perdem: elas ficam no Termux).
+3. Abra o app, cole a sua chave do Gemini (é grátis em <https://aistudio.google.com/apikey>) e converse. As chaves das
+   outras IAs (Claude, GPT…) ficam em *Chaves*; a escolhida no chat é a que responde o widget.
+4. Ponha o widget na tela inicial.
 
-## Como ter o APK
+Precisa do Android 7 ou mais novo e do "Android System WebView" atualizado (ele vem do aparelho, pela Play Store).
 
-- **Pelo GitHub**: na aba *Actions* do repositório, o workflow **APK do Android** constrói o APK a cada mudança nesta
-  pasta (ou rode na mão em *Run workflow*). Baixe o artefato **gemini-code-android**.
-- **No computador com o Android SDK**: `ANDROID_HOME=/caminho/do/sdk bash app/android/construir.sh`
-  (o APK sai em `app/android/gemini-code.apk`). Para atualizar sem desinstalar, assine sempre com a mesma chave:
-  `GEMINI_APK_CHAVE=minha.jks GEMINI_APK_APELIDO=eu GEMINI_APK_SENHA=... bash app/android/construir.sh`.
+## Construir o APK
 
-## Como usar
+- **Pelo GitHub**: o workflow **APK do Android** (aba *Actions*) constrói o APK quando o app ou uma página muda, ou na mão
+  em *Run workflow*. Baixe o artefato **gemini-code-android**. Sem mais nada, ele é assinado com uma chave de teste, nova a
+  cada vez: para trocar por outro, desinstale antes. Para sair sempre com a **sua** assinatura, crie dois segredos no
+  repositório (*Settings › Secrets and variables › Actions*): `GEMINI_APK_CHAVE_B64` (o arquivo `.jks` em base64:
+  `base64 -w0 gemini-code.jks`) e `GEMINI_APK_SENHA`. O apelido da chave precisa ser `gemini-code`.
+- **No computador com o Android SDK**: `ANDROID_HOME=/caminho/do/sdk bash app/android/construir.sh` (o APK sai em
+  `app/android/gemini-code.apk`). Para atualizar **sem desinstalar e sem perder as conversas**, assine sempre com a mesma
+  chave: `GEMINI_APK_CHAVE=minha.jks GEMINI_APK_APELIDO=eu GEMINI_APK_SENHA=... bash app/android/construir.sh`.
+  A senha vai só pelo ambiente. Guarde a chave e a senha: sem elas, não há como atualizar o app instalado.
 
-1. Instale o **Termux** (F-Droid ou GitHub) e, nele, o gemini-code. Instale o Termux **antes** deste app.
-2. No Termux, uma vez: `gemini-code app android preparar` (liga o `allow-external-apps`, perguntando antes) e
-   `termux-reload-settings`.
-3. Instale o APK e toque no ícone. Na primeira vez ele pede a permissão **Executar comandos no Termux**: permita.
-4. O Termux abre, o site sobe e o navegador abre a página. Tocar de novo com o site aberto só abre a página.
+## As permissões, uma a uma
 
-Sem o APK dá para ter o mesmo de outros dois jeitos: no Chrome, menu ⋮ › **Instalar app** com o site aberto; ou
+| Permissão | Para quê |
+|---|---|
+| `INTERNET` | falar com a IA que você escolheu |
+| `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | ditar, o modo voz e gravar no estúdio de música; o Android pergunta no primeiro uso |
+| `CAMERA` | a voz ao vivo, o VTuber e a Gemini Câmera; o Android pergunta no primeiro uso |
+| `VIBRATE` | o aviso de fim de série e de foco |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CAMERA`, `POST_NOTIFICATIONS` | o alerta de movimento da Gemini Câmera, só se você ligar |
+| `RUN_COMMAND` (do Termux) | só para quem escolhe usar o gemini-code completo do Termux |
+
+## O que fica onde
+
+- A chave, as conversas, as fotos e os ajustes ficam **no aparelho**, cifrados pelo próprio app (o mesmo cofre da versão
+  web). Não há servidor nosso: o que sai é o que você manda para a IA. Não vão para o backup do Google
+  (`allowBackup="false"`): **desinstalar o app apaga tudo**; para guardar uma conversa, exporte.
+- Com a **senha do app** ligada, o widget também tranca: ele não mostra a conversa nem responde até você abrir o app.
+- O login do Google (Meu dia) não funciona por dentro do app: o Google bloqueia. Use a versão web no Chrome ou o
+  gemini-code do Termux.
+
+## O gemini-code do Termux (opcional)
+
+Em *Funções › App e widget*, escolha **Gemini Code do Termux**: o app passa a mostrar o site que roda no Termux (com as
+ferramentas do aparelho, os arquivos e o terminal), e o widget responde por ele. Antes, no Termux:
+`gemini-code app android preparar` (liga o `allow-external-apps`, perguntando) e `termux-reload-settings`.
+
+O app só manda ao Termux comandos fixos: `gemini-code widget`, `widget --nova`, `widget --ver`, `site --app` e
+`site --endereco`. A pergunta vai pela entrada padrão, nunca dentro do comando; a página só abre em `127.0.0.1`.
+
+Sem o APK, dá para ter um ícone de outros dois jeitos: no Chrome, menu ⋮ › **Instalar app** com o site aberto; ou
 `gemini-code app atalho` com o app Termux:Widget.
 
-## O que ele faz, exatamente
+## Por dentro
 
-O ícone manda o intent `com.termux.RUN_COMMAND` para `com.termux.app.RunCommandService` com o comando fixo
-`bash -lc "gemini-code site --abrir"` (ou `gemini-code design`, `gemini-code xadrez`, `gemini-code biblia`,
-`gemini-code automacao`, `gemini-code treino`, `gemini-code musica`), numa sessão do terminal na frente. Nenhum texto de fora entra no comando.
-
-
-A câmera nativa pede a permissão Android CAMERA quando aberta. As fotos são salvas em Pictures/GeminiCode. Para analisar uma foto Camera2 com IA, use no Termux `gemini-code camera detectar`; a opção `--offline` usa llama.cpp se você configurou um projetor multimodal GGUF. As câmeras IP RTSP/ONVIF são gerenciadas pelo agente no Termux, não por esta tela nativa. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) e [docs/CAMERA_RUNTIME.md](../../docs/CAMERA_RUNTIME.md).
-
-
-A versão Android deste lançador é 0.105.0 (versionCode 105). O monitoramento em segundo plano tem a opção "Com IA" (Android 10+): uma foto por movimento vai ao gemini-code no Termux e é apagada em até 2 minutos. Veja [docs/CAMERA_ANDROID.md](../../docs/CAMERA_ANDROID.md) para limites e testes pendentes.
+- As páginas são as da versão web (`src/appWeb.js` junta tudo em `assets/web`), servidas pelo próprio app em
+  `https://appassets.androidplatform.net` com a política de segurança de cada uma. Um link de fora abre no navegador.
+- A voz, o microfone, salvar um arquivo e o "voltar" passam por `app-ponte.js`, um canal de mensagens que o Android
+  entrega só à página principal (nunca um objeto Java dentro da página: a prévia do criador de sites roda código da IA).
+- O widget abre `widget.html` escondida, espera a resposta e guarda. O texto vem de `widget-nucleo.js`; o Java só lê.
+- Os testes: `tests/apk.test.js`, `tests/widget.test.js` e os do Android em `tests/design.test.js`.

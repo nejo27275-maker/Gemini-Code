@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 
 const L = (nivel, texto) => ({ nivel, texto });
 const RAIZ = __dirname;
@@ -54,12 +55,15 @@ const CSP_APP_CHAT = `${CSP_CHAT}; frame-ancestors 'none'`;
 const CSP_CHAVES = CSP_SERVICOS.replace(HOSTS_SERVICOS, `${HOSTS_SERVICOS} ${HOSTS_IAS}`);
 const CSP_APP_CHAVES = `${CSP_CHAVES}; frame-ancestors 'none'`;
 const PAGINAS_CHAT = Object.freeze(['/', '/chat', '/voz']);
+// v0.107.0: a página que responde o widget do Android (só dentro do APK: src/appWeb.js) fala com quem responde no chat, e
+// com mais ninguém (nem com a ponte do aparelho)
+const CSP_WIDGET = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS}`);
 // v0.105.0: a página Aparelho (e o chat, acima) falam com a ponte do gemini-code no aparelho da pessoa (src/ponte.js), só no 127.0.0.1;
 // nenhuma outra página fala com o aparelho
 const CSP_APARELHO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${PONTE_LOCAL}`);
 const CSP_APP_APARELHO = `${CSP_APARELHO}; frame-ancestors 'none'`;
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
-const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
@@ -85,7 +89,7 @@ const PAGINAS_DO_SITE = Object.freeze({
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
 // Node), o cofre (web-base), o "servidor" no navegador (web-api) e a trava da senha do app (web-trava).
-const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js',
+const MOTOR = Object.freeze(['seguranca-nucleo.js', 'ate-terminar-nucleo.js', 'resposta-nucleo.js', 'melhorar-nucleo.js', 'segredos-nucleo.js', 'gemini-erros-nucleo.js', 'imagem-nucleo.js', 'modelos-nucleo.js',
   'web-nucleo.js', 'aovivo-nucleo.js', 'web-base.js', 'contexto-nucleo.js', 'conversas-nucleo.js', 'modos-nucleo.js', 'web-servicos.js', 'web-api.js', 'web-trava.js']);
 // o código do celular que só uma página usa (v0.101.0: com o carregador comum, modulos-web.js, antes do pacote)
 const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0.105.0: o Google, o tempo, as automações e os plugins
@@ -99,6 +103,7 @@ const DO_MOTOR_POR_PAGINA = Object.freeze({
   'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
   'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
   'index.html': IAS_WEB, 'chat.html': IAS_WEB, 'voz.html': IAS_WEB, 'arquivos.html': ARQUIVOS_WEB,
+  'widget.html': ['modulos-web.js', 'ias-web.js'], // v0.107.0: só no app do Android (a página que responde o widget)
 });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 // v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
@@ -125,7 +130,13 @@ const MODULOS_DOS_SERVICOS = Object.freeze({
   'automacoes/motor.js': path.join(RAIZ, 'automacoes', 'motor.js'), 'plugins.js': path.join(RAIZ, 'plugins.js'),
   'tools/automacaoTools.js': path.join(RAIZ, 'tools', 'automacaoTools.js'),
 });
-const MODULOS_DAS_IAS = Object.freeze({ 'ias.js': path.join(RAIZ, 'ias.js') }); // v0.105.0
+// v0.105.0: as outras IAs (ias-web.js): a tabela e, v0.107.0, o pedido inteiro nos três formatos (o mesmo do aparelho)
+// (e quem responde no Normal e no Ultra: escolhaDeModelo.js)
+const MODULOS_DAS_IAS = Object.freeze({
+  'ias.js': path.join(RAIZ, 'ias.js'), 'escolhaDeModelo.js': path.join(RAIZ, 'escolhaDeModelo.js'), 'providers/argumentos.js': path.join(RAIZ, 'providers', 'argumentos.js'),
+  'providers/formatos.js': path.join(RAIZ, 'providers', 'formatos.js'), 'providers/formatoClaude.js': path.join(RAIZ, 'providers', 'formatoClaude.js'),
+  'providers/nucleoDasIas.js': path.join(RAIZ, 'providers', 'nucleoDasIas.js'),
+});
 // v0.106.0: as ferramentas que rodam direto no site, sem o aparelho (os dados no cofre do navegador)
 const MODULOS_DAS_FERRAMENTAS = Object.freeze(Object.fromEntries([
   'saude.js', 'compras.js', 'desafios.js', 'redes.js', 'datas.js', 'ui/textoSeguro.js',
@@ -195,6 +206,8 @@ function paginaWeb(nome, html) {
   const csp = cspDoEndereco(enderecoDe(nome));
   let h = trocarUmaVez(html, '<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n`, nome);
   h = trocarUmaVez(h, '</head>', '<link rel="stylesheet" href="/web-paginas.css">\n</head>', nome);
+  // v0.107.0: o que é só da web já vem à mostra (o comum.js só mostrava depois de carregar, e a página piscava)
+  h = h.split(' data-so-web hidden').join(' data-so-web');
   const comum = tagDoScript('comum.js');
   if (conta(h, comum) !== 1) throw new Error(`versão web: ${nome} não carrega o comum.js uma vez`);
   const antes = h.slice(0, h.indexOf(comum));
@@ -267,22 +280,34 @@ const pacoteDo3d = () => pacote('model3d-web.js', MODULOS_DO_3D);
 /** Os endereços do site (sem ".html"; o index é "/"), na ordem dos arquivos. */
 const enderecoDe = (nome) => (nome === 'index.html' ? '/' : `/${nome.replace(/\.html$/, '')}`);
 
-/** O service worker (src/web/publico/web-sw.js) com a versão e os endereços. */
-function trabalhadorDoSite(nomes) {
+/**
+ * O service worker (src/web/publico/web-sw.js) com a versão e os arquivos. v0.107.0: cada endereço vai com o resumo do
+ * arquivo (SHA-256, os 16 primeiros bytes), e a versão leva o resumo da lista: um arquivo diferente é outra versão, mesmo
+ * sem mudar o número dela (o navegador nunca mistura as duas).
+ */
+function trabalhadorDoSite(arquivos) {
+  const resumo = (x) => crypto.createHash('sha256').update(x).digest('hex').slice(0, 32);
+  const lista = Object.fromEntries(Object.entries(arquivos).map(([nome, corpo]) => [enderecoDe(nome), resumo(corpo)]));
   let sw = textoDe(PUBLICO_WEB, 'web-sw.js');
-  sw = trocarUmaVez(sw, "const VERSAO = '0.0.0'; // webapp exportar: a versão\n", `const VERSAO = ${JSON.stringify(VERSAO)};\n`, 'web-sw.js');
-  sw = trocarUmaVez(sw, 'const ARQUIVOS = []; // webapp exportar: os endereços do site\n', `const ARQUIVOS = ${JSON.stringify(nomes.map(enderecoDe))};\n`, 'web-sw.js');
+  sw = trocarUmaVez(sw, "const VERSAO = '0.0.0'; // webapp exportar: a versão\n", `const VERSAO = ${JSON.stringify(`${VERSAO}-${resumo(JSON.stringify(lista)).slice(0, 12)}`)};\n`, 'web-sw.js');
+  sw = trocarUmaVez(sw, 'const ARQUIVOS = {}; // webapp exportar: os endereços do site, cada um com o resumo do arquivo\n', `const ARQUIVOS = ${JSON.stringify(lista)};\n`, 'web-sw.js');
   return sw;
 }
+
+/**
+ * v0.107.0: os scripts da página pedidos todos de uma vez (defer: rodam na mesma ordem, depois de a página ser lida). Com
+ * a CSP na meta, o navegador não adianta os arquivos: cada script esperava o anterior chegar, uma ida e volta por arquivo.
+ */
+const todosDeUmaVez = (html) => html.replace(/<script src="/g, '<script defer src="');
 
 /** Os arquivos da versão web (nome -> conteúdo). */
 function arquivosDaWeb() {
   const { iconeDe } = require('./site/icones');
   const arquivos = {};
-  for (const [nome, origem] of Object.entries(PAGINAS_DO_SITE)) arquivos[nome] = paginaWeb(nome, textoDe(PUBLICO_SITE, origem));
+  for (const [nome, origem] of Object.entries(PAGINAS_DO_SITE)) arquivos[nome] = todosDeUmaVez(paginaWeb(nome, textoDe(PUBLICO_SITE, origem)));
   const app = textoDe(PUBLICO_WEB, 'web.html');
   if (!app.includes(`<meta http-equiv="Content-Security-Policy" content="${CSP_PAGINA}">`)) throw new Error('versão web: a CSP do web.html não é a das páginas');
-  arquivos['web.html'] = app;
+  arquivos['web.html'] = todosDeUmaVez(app);
   const gerados = {
     'treino-web.js': pacoteDoTreino,
     'biblia-web.js': pacoteDaBiblia,
@@ -304,7 +329,7 @@ function arquivosDaWeb() {
     else throw new Error(`versão web: não achei o arquivo "${nome}" que uma página carrega`);
   }
   for (const nome of Object.keys(ICONES)) if (arquivos[nome] === undefined) arquivos[nome] = gerados[nome](); // os ícones dos atalhos
-  arquivos['sw.js'] = trabalhadorDoSite(Object.keys(arquivos));
+  arquivos['sw.js'] = trabalhadorDoSite(arquivos);
   return arquivos;
 }
 
@@ -364,12 +389,12 @@ rodam com a página Automações aberta), os plugins (cada um abre na página de
 e mais, com as suas chaves) e o editor de vídeo e áudio (cortar, o som e as legendas, que a IA escreve pelo som). Os
 comandos, os arquivos, o adb, o pendrive e o telefone chegam pela página Aparelho, com o gemini-code instalado no seu
 computador ou celular ("gemini-code ponte --origem ESTE-SITE"): cada pedido só roda depois do seu "s" no terminal de
-lá. Os aliados e mandar vídeo e áudio ficam só no gemini-code do Termux.
+lá. Os aliados ficam só no gemini-code do Termux.
 Sozinha, a IA não mexe em arquivos nem no aparelho: ela conversa, explica e ajuda com o que a página mostra (o tabuleiro
 com a análise do motor, o treino, a música, o cartão do estudo, o quadro do design, o capítulo aberto da Bíblia, que
-ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as fotos que você manda pelo clipe (o
-navegador desenha a foto de novo antes de ela sair do aparelho: o lugar onde foi tirada e o resto do EXIF ficam para
-trás) e cria imagens com o Nano Banana 3 (ou o melhor modelo de imagem da chave), também a partir da sua foto ("tira o
+ela lê pela tradução instalada e nunca cita de memória). No chat ela vê as fotos, ouve os áudios e vê os vídeos que
+você manda pelo clipe (o navegador desenha a foto e refaz o som antes de saírem do aparelho: o lugar onde foi tirada e
+o resto do EXIF ficam para trás; do vídeo vão os quadros e o som, nunca o arquivo) e cria imagens com o Nano Banana 3 (ou o melhor modelo de imagem da chave), também a partir da sua foto ("tira o
 fundo dessa foto"): antes de cada uma, a página pergunta com o modelo, o tamanho e o preço; criar imagem só funciona
 no plano pago da chave do Gemini, e as fotos e as imagens ficam cifradas neste navegador.
 
@@ -398,8 +423,8 @@ Testar no próprio aparelho: gemini-code webapp (abre em http://127.0.0.1).
 `;
 const README_DO_SITE = `# Gemini Code Web
 
-O gemini-code no navegador, sem Termux: o chat com o Gemini (a página principal, que vê as suas fotos e cria ou muda
-imagens), o modo voz, o modo de estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho, a Bíblia e
+O gemini-code no navegador, sem Termux: o chat com o Gemini (a página principal, que vê as suas fotos e os seus vídeos,
+ouve os seus áudios e cria ou muda imagens), o modo voz, o modo de estudo, o xadrez, o estúdio de música, o modo treino, o design, o bichinho, a Bíblia e
 o criador de sites.
 
 - **A sua chave, só sua:** cada pessoa põe a própria chave do Gemini (grátis em aistudio.google.com/apikey) em
@@ -460,8 +485,7 @@ function cabecalhosDe(nome) {
  * O servidor deste aparelho: só 127.0.0.1, só GET/HEAD, só os arquivos do site (da memória), o Host conferido
  * (DNS rebinding) e os cabeçalhos de segurança (a CSP das páginas; a da prévia, que deixa o site criado rodar isolado).
  */
-function criarServidor() {
-  const arquivos = arquivosDaWeb();
+function criarServidor(arquivos = arquivosDaWeb()) {
   return http.createServer((req, res) => {
     const porta = req.socket.localPort;
     const host = String(req.headers.host || '');
@@ -542,6 +566,6 @@ module.exports = {
   CSP_VTUBER, CSP_APP_VTUBER, PERMISSOES_VTUBER, CSP_AOVIVO, CSP_APP_AOVIVO, PERMISSOES_AOVIVO, CSP_SERVICOS, CSP_APP_SERVICOS, PAGINAS_SERVICOS, MODULOS_DOS_SERVICOS, pacoteDosServicos,
   CSP_CHAT, CSP_APP_CHAT, CSP_CHAVES, CSP_APP_CHAVES, CSP_APARELHO, CSP_APP_APARELHO, HOSTS_IAS, PAGINAS_CHAT, MODULOS_DAS_IAS, pacoteDasIas, MODULOS_DAS_FERRAMENTAS, pacoteDasFerramentas, MODULOS_DOS_ARQUIVOS, pacoteDosArquivos, MODULOS_DO_3D, pacoteDo3d, cspDoEndereco,
   AJUDA, CSP_PAGINA, CSP_APP, CSP_PREVIA, PERMISSOES, MANIFESTO, MOTOR, PAGINAS_DO_SITE, CABECALHOS,
-  paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
-  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES,
+  paginaWeb, arquivosDaPagina, pacoteDoTreino, pacoteDaBiblia, arquivosDaWeb, trabalhadorDoSite, configDaVercel, arquivoDoEndereco, exportar, criarServidor, executar,
+  DO_MOTOR_POR_PAGINA, MODULOS_DO_TREINO, MODULOS_DA_BIBLIA, ICONES, VERSAO, cabecalhosDe, todosDeUmaVez, CSP_WIDGET,
 };

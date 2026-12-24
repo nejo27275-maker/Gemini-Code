@@ -79,18 +79,5 @@
     return m ? MODOS[m].instrucao : '';
   }
 
-  // v0.107.0: o tamanho da resposta (o seletor do chat): uma lista fechada; o que não é dela fica "Na medida".
-  // v0.108.0: aqui, para o servidor do celular e a versão web usarem o mesmo texto
-  const TAMANHOS = Object.freeze({
-    resumida: 'TAMANHO DA RESPOSTA: seja breve e direto. Dê apenas a informação essencial, sem introdução longa, repetição ou detalhes secundários. Preserve avisos importantes e todos os passos necessários.',
-    medida: 'TAMANHO DA RESPOSTA: use uma extensão equilibrada, proporcional à pergunta. Explique o necessário com clareza, sem alongar nem omitir pontos importantes.',
-    completa: 'TAMANHO DA RESPOSTA: dê uma explicação completa e bem estruturada, cobrindo contexto, etapas, exemplos e ressalvas relevantes. Evite repetição e não invente detalhes.',
-  });
-  const nivelDaResposta = (n) => (typeof n === 'string' && Object.prototype.hasOwnProperty.call(TAMANHOS, n) ? n : 'medida');
-  const instrucaoDoTamanho = (n) => TAMANHOS[nivelDaResposta(n)];
-  // v0.108.0: só quem manda a escolha (a página do chat) ganha a instrução; as outras páginas (o bichinho, que fala em
-  // frases curtas, o estudo, o modo voz) e os clientes antigos ficam como estavam
-  const instrucaoDoPedido = (corpo) => (corpo && typeof corpo === 'object' && corpo.nivelResposta !== undefined && corpo.nivelResposta !== null ? instrucaoDoTamanho(corpo.nivelResposta) : '');
-
-  return { EMERGENCIA, LIGUE_192, ALERTAS, MAX_TRIAGEM, semAcentos, sinaisDeAlerta, textoDoAlerta, MODOS, NOMES, modoValido, instrucao, TAMANHOS, nivelDaResposta, instrucaoDoTamanho, instrucaoDoPedido };
+  return { EMERGENCIA, LIGUE_192, ALERTAS, MAX_TRIAGEM, semAcentos, sinaisDeAlerta, textoDoAlerta, MODOS, NOMES, modoValido, instrucao };
 });

@@ -257,7 +257,8 @@ function padroes() {
     rodarCodigo: (t, p) => rodarCodigo(t, p),
     usaGemini: (c) => require('./testeReal').usaGemini(c),
     melhorarLigado: () => require('./melhorarPedido').ligado(cfg()),
-    precisaMelhorar: (t) => require('./site/publico/melhorar-nucleo').precisaMelhorar(t),
+    // a mesma regra da conversa (v0.107.0): só um pedido de criar algo passa pelo "Melhorar o pedido" antes da resposta
+    precisaMelhorar: (t) => require('./site/publico/resposta-nucleo').valeMelhorarAntes(t) && require('./site/publico/melhorar-nucleo').precisaMelhorar(t),
     melhorar: (t) => require('./melhorarPedido').melhorar(t, { cfg: cfg() }),
     cameras: () => require('./cameras/agent').obterSistema({ aoAlerta: () => {} }),
     zap: () => require('./zap/armazem').criarArmazem(),

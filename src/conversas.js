@@ -4,6 +4,9 @@
 //    (<id>.json, com o histórico do modelo) e o índice.json (o que a lista mostra). Gravação atômica, 0600.
 //  - As fotos não ficam aqui: o runOnce já devolve o histórico sem elas (src/imagens.js). Os turnos com mídia guardam o
 //    CAMINHO dos arquivos; ao reabrir, o site registra de novo (as mesmas checagens: tipo, não secreto, não protegido).
+//  - v0.107.0: outro programa pode escrever na mesma conversa (o widget do Android, com o site aberto): `versaoDe` diz se o
+//    arquivo mudou, e `salvarTurno` junta o turno novo ao que está no disco em vez de passar por cima. As marcas
+//    (marcas.json) dizem qual conversa é a do widget.
 //  - Limites: MAX_BYTES por conversa (o começo sai, por mensagens inteiras, com um aviso) e MAX_CONVERSAS (as mais
 //    antigas não fixadas saem).
 'use strict';
@@ -14,6 +17,16 @@ const crypto = require('crypto');
 // v0.88.0: o que não mexe no disco (o título, o corte, a lista, a busca, o que a página mostra e o Markdown) é o núcleo
 // comum, o mesmo da versão web (que guarda cifrado no navegador)
 const N = require('./site/publico/conversas-nucleo');
+
+// v0.107.0: os nomes que uma marca pode ter (quem continua sempre a mesma conversa)
+const MARCAS = Object.freeze(['widget']);
+// v0.107.0: a trava das gravações (o site e o widget podem gravar no mesmo instante): quanto se espera por ela, e a
+// partir de quando ela é de um programa que fechou no meio
+const ESPERA_TRAVA_MS = 3000;
+const TRAVA_VELHA_MS = 10000;
+/** A versão de um arquivo: cada gravação cria outro (o inode e a hora mudam; o rename não muda nenhum dos dois). */
+const versaoDoStat = (st) => `${st.ino}-${st.mtimeNs}-${st.size}`;
+const dormir = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
 const { ID_OK, MAX_CONVERSAS, MAX_BYTES, MAX_TITULO, AVISO_CORTE, limpar, tituloDe, historicoOk, falasDaPessoa, encurtar, validar, entradaDe, paraMarkdown } = N;
 
@@ -51,7 +64,36 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
     garantirPasta();
     const tmp = `${p}.tmp-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
     fs.writeFileSync(tmp, JSON.stringify(valor), { mode: 0o600 });
+    const versao = versaoDoStat(fs.lstatSync(tmp, { bigint: true })); // antes do rename: a do arquivo que ESTE programa escreveu
     fs.renameSync(tmp, p);
+    return versao;
+  }
+
+  /**
+   * v0.107.0: uma gravação por vez entre programas (quem lê o índice e grava de novo perdia a conversa que o outro acabou
+   * de pôr). A trava de um programa que fechou no meio vence sozinha; sem conseguir a trava, grava assim mesmo: perder a
+   * resposta seria pior.
+   */
+  let travado = false;
+  function comTrava(fn) {
+    if (travado) return fn();
+    garantirPasta();
+    const trava = path.join(dir(), '.trava');
+    const ate = Date.now() + ESPERA_TRAVA_MS;
+    let minha = false;
+    for (;;) {
+      try { fs.closeSync(fs.openSync(trava, 'wx', 0o600)); minha = true; break; } catch (e) { if (e.code !== 'EEXIST') break; }
+      try {
+        if (Date.now() - fs.lstatSync(trava).mtimeMs > TRAVA_VELHA_MS) { fs.rmSync(trava, { force: true }); continue; }
+      } catch { continue; } // sumiu agora: tenta de novo
+      if (Date.now() >= ate) break;
+      dormir(15);
+    }
+    travado = true;
+    try { return fn(); } finally {
+      travado = false;
+      if (minha) { try { fs.rmSync(trava, { force: true }); } catch { /* vence sozinha */ } }
+    }
   }
 
   /** O índice; se sumiu ou estragou, é refeito a partir dos arquivos das conversas. */
@@ -88,7 +130,8 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
    * Guarda (nova, com `id` null, ou a mesma). Devolve a entrada da lista. O título fica o que já era (a pessoa pode
    * ter renomeado); numa nova, vem de `titulo`.
    */
-  function salvar(id, { historico, turnos = [], aliado = null, titulo = null, conselho } = {}) {
+  const salvar = (id, dados) => comTrava(() => gravarConversa(id, dados).entrada);
+  function gravarConversa(id, { historico, turnos = [], aliado = null, titulo = null, conselho } = {}) {
     if (!historicoOk(historico)) throw new Error('histórico inválido');
     const lista = lerIndice();
     const quando = agora().toISOString();
@@ -110,22 +153,94 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
       // v0.91.0: a memória do último veredito do conselho; sem `conselho`, fica a que a conversa já tinha (null tira)
       ...memoriaDoConselho(conselho, anterior),
     };
-    gravar(arquivoDe(novoId), conversa);
+    const versao = gravar(arquivoDe(novoId), conversa);
     const entrada = entradaDe(conversa);
     // muitas: as mais antigas que não estão fixadas saem
     const { lista: nova, sair } = N.podar([...lista.filter((e) => e.id !== novoId), entrada], maxConversas, novoId);
     for (const x of sair) { try { fs.unlinkSync(arquivoDe(x)); } catch { /* já saiu */ } }
     gravarIndice(nova);
-    return entrada;
+    return { entrada, versao };
+  }
+
+  /**
+   * v0.107.0: a versão do arquivo de uma conversa no disco (cada gravação troca o arquivo inteiro, então o inode e a hora
+   * mudam). null se ela não existe. Quem guarda a versão que leu sabe se outro programa escreveu depois.
+   */
+  function versaoDe(id) {
+    if (typeof id !== 'string' || !ID_OK.test(id)) return null;
+    try {
+      const st = fs.lstatSync(arquivoDe(id), { bigint: true });
+      return st.isFile() ? versaoDoStat(st) : null;
+    } catch { return null; }
+  }
+
+  /**
+   * v0.107.0: guarda um turno numa conversa que outro programa pode ter mudado no meio (o widget respondeu com o site
+   * aberto, ou o contrário). `versao`: a que quem chama tinha lido; `texto`: a fala que abriu o turno. Se o arquivo não é
+   * mais aquele, o turno novo entra no fim do que está no disco (nada do outro lado se perde).
+   * @returns {{ entrada, historico: object[], versao: string|null, juntou: boolean }}
+   */
+  const salvarTurno = (id, dados) => comTrava(() => gravarTurno(id, dados));
+  function gravarTurno(id, { historico, texto = '', versao = null, turnos, ...resto }) {
+    let h = historico;
+    let t = turnos;
+    let juntou = false;
+    const noDisco = id ? versaoDe(id) : null;
+    if (noDisco && versao && noDisco !== versao) {
+      let c;
+      try { c = historicoOk(historico) ? abrir(id) : null; } catch { c = null; }
+      if (c) {
+        h = N.juntarHistoricos(c.historico, historico, texto);
+        // os turnos com mídia dos dois lados (o mesmo texto e os mesmos arquivos contam uma vez)
+        const chave = (x) => JSON.stringify([x.texto, x.anexos, x.gerados]);
+        const vistos = new Set(c.turnos.map(chave));
+        t = [...c.turnos, ...(Array.isArray(turnos) ? turnos : []).filter((x) => !vistos.has(chave(x)))];
+        juntou = true;
+      }
+    }
+    const r = gravarConversa(id, { historico: h, ...(t !== undefined ? { turnos: t } : {}), ...resto });
+    return { entrada: r.entrada, historico: h, versao: r.versao, juntou };
+  }
+
+  // v0.107.0: as marcas ("a conversa do widget é esta"): na mesma pasta protegida das conversas
+  const arquivoMarcas = () => path.join(dir(), 'marcas.json');
+  function lerMarcas() {
+    try {
+      const d = lerArquivo(arquivoMarcas(), 64 * 1024);
+      return d && d.versao === 1 && d.marcas && typeof d.marcas === 'object' && !Array.isArray(d.marcas) ? d.marcas : {};
+    } catch { return {}; }
+  }
+  /** O id da conversa com esta marca, se ela ainda existe; senão null. */
+  function marcada(nome) {
+    if (!MARCAS.includes(nome)) return null;
+    const marcas = lerMarcas();
+    const id = Object.prototype.hasOwnProperty.call(marcas, nome) ? marcas[nome] : null;
+    return typeof id === 'string' && versaoDe(id) ? id : null;
+  }
+  /** Marca a conversa (`id` null tira a marca). */
+  function marcar(nome, id) {
+    if (!MARCAS.includes(nome)) throw new Error('marca desconhecida');
+    if (id !== null && (typeof id !== 'string' || !ID_OK.test(id))) throw new Error('id de conversa inválido');
+    comTrava(() => {
+      const antes = lerMarcas();
+      const marcas = {};
+      for (const n of MARCAS) {
+        const v = n === nome ? id : (Object.prototype.hasOwnProperty.call(antes, n) ? antes[n] : null);
+        if (typeof v === 'string' && ID_OK.test(v)) marcas[n] = v;
+      }
+      gravar(arquivoMarcas(), { versao: 1, marcas });
+    });
   }
 
   function mudar(id, fn) {
-    const c = abrir(id);
-    const novo = fn(c);
-    gravar(arquivoDe(c.id), { versao: 1, ...novo });
-    const entrada = entradaDe(novo);
-    gravarIndice([...lerIndice().filter((e) => e.id !== c.id), entrada]);
-    return entrada;
+    return comTrava(() => {
+      const c = abrir(id);
+      const novo = fn(c);
+      gravar(arquivoDe(c.id), { versao: 1, ...novo });
+      const entrada = entradaDe(novo);
+      gravarIndice([...lerIndice().filter((e) => e.id !== c.id), entrada]);
+      return entrada;
+    });
   }
   function renomear(id, titulo) {
     const t = limpar(titulo, MAX_TITULO);
@@ -136,15 +251,17 @@ function criarStore({ pasta = null, agora = () => new Date(), maxConversas = MAX
 
   function apagar(id) {
     if (typeof id !== 'string' || !ID_OK.test(id)) throw Object.assign(new Error('id de conversa inválido'), { status: 400 });
-    const lista = lerIndice();
-    const existia = lista.some((e) => e.id === id) || fs.existsSync(arquivoDe(id));
-    if (!existia) throw Object.assign(new Error('essa conversa não existe mais'), { status: 404 });
-    try { fs.unlinkSync(arquivoDe(id)); } catch { /* já saiu */ }
-    gravarIndice(lista.filter((e) => e.id !== id));
-    return true;
+    return comTrava(() => {
+      const lista = lerIndice();
+      const existia = lista.some((e) => e.id === id) || fs.existsSync(arquivoDe(id));
+      if (!existia) throw Object.assign(new Error('essa conversa não existe mais'), { status: 404 });
+      try { fs.unlinkSync(arquivoDe(id)); } catch { /* já saiu */ }
+      gravarIndice(lista.filter((e) => e.id !== id));
+      return true;
+    });
   }
 
-  return { listar, abrir, salvar, renomear, fixar, apagar, pasta: dir };
+  return { listar, abrir, salvar, salvarTurno, versaoDe, marcada, marcar, renomear, fixar, apagar, pasta: dir };
 }
 
-module.exports = { criarStore, tituloDe, encurtar, falasDaPessoa, paraMarkdown, ID_OK, MAX_CONVERSAS, MAX_BYTES, AVISO_CORTE, MAX_TITULO, limpar, validar, entradaDe };
+module.exports = { criarStore, MARCAS, tituloDe, encurtar, falasDaPessoa, paraMarkdown, ID_OK, MAX_CONVERSAS, MAX_BYTES, AVISO_CORTE, MAX_TITULO, limpar, validar, entradaDe };
