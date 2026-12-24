@@ -125,18 +125,21 @@ test('limite por endereço: só a API com a chave conta; os arquivos do site e u
   assert.ok(rajada.every((r) => r.status === 200 || r.status === 429));
 });
 
-test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim); histórico entre mensagens; limpar', async () => {
+test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim); histórico entre mensagens; limpar; tamanho da resposta', async () => {
   const historicos = [];
+  const instrucoes = [];
   const { porta } = await subir({
-    conversar: async (texto, { historico, onText, onFerramenta }) => {
+    conversar: async (texto, { historico, onText, onFerramenta, instrucaoExtra }) => {
       historicos.push(historico.length);
+      instrucoes.push(instrucaoExtra || '');
       onFerramenta('web_fetch');
       onText('Olá, ');
       onText('mundo\u001b[2J');
       return { texto: `resposta a "${texto}"`, historico: [...historico, { role: 'user' }, { role: 'model' }] };
     },
   });
-  let r = await api(porta, '/api/conversa', { texto: 'primeira' });
+  let r = await api(porta, '/api/conversa', { texto: 'primeira', nivelResposta: 'resumida' });
+  assert.match(instrucoes[0], /TAMANHO DA RESPOSTA: seja breve e direto/);
   assert.match(r.headers['content-type'], /application\/x-ndjson/);
   // v0.73.0: o filtro de palavrões segura o fim de uma palavra até o próximo pedaço: os parciais podem vir em mais
   // pedaços, com o mesmo texto
@@ -145,11 +148,14 @@ test('conversa: eventos em ordem (pensando, ferramenta, parciais, resposta, fim)
   assert.equal(eventos(r).filter((e) => e.tipo === 'parcial').map((e) => e.texto).join(''), 'Olá, mundo\u001b[2J');
   assert.equal(eventos(r)[1].nome, 'web_fetch');
   assert.equal(eventos(r).find((e) => e.tipo === 'resposta').texto, 'resposta a "primeira"');
-  await api(porta, '/api/conversa', { texto: 'segunda' });
-  assert.deepEqual(historicos, [0, 2], 'a segunda mensagem leva o histórico da primeira');
+  await api(porta, '/api/conversa', { texto: 'segunda', nivelResposta: 'completa' });
+  assert.match(instrucoes[1], /explicação completa e bem estruturada/);
+  await api(porta, '/api/conversa', { texto: 'terceira', nivelResposta: 'inventado' });
+  assert.match(instrucoes[2], /extensão equilibrada/);
+  assert.deepEqual(historicos, [0, 2, 4], 'cada mensagem leva o histórico acumulado');
   assert.equal((await api(porta, '/api/limpar', {})).status, 200);
-  await api(porta, '/api/conversa', { texto: 'terceira' });
-  assert.deepEqual(historicos, [0, 2, 0]);
+  await api(porta, '/api/conversa', { texto: 'quarta' });
+  assert.deepEqual(historicos, [0, 2, 4, 0]);
 });
 
 test('uma conversa por vez (409); erro do agente vira evento de erro, e a próxima funciona', async () => {
