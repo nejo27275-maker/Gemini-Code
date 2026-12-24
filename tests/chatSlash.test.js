@@ -11,7 +11,7 @@ test('slash commands: lista compartilhada inclui os comandos do terminal sem dup
   for (const nome of ['/help', '/ajuda', '/model', '/session', '/workflows', '/commands']) assert.ok(nomes.includes(nome), nome);
   assert.equal(new Set(nomes).size, nomes.length);
   assert.ok(lista.every((item) => item.comando.startsWith('/') && typeof item.descricao === 'string'));
-  assert.equal(lista.length, 43, 'os 42 comandos do terminal aparecem no menu web (v0.107.0: /modelos e /aprender)');
+  assert.equal(lista.length, 43, 'os 43 comandos do terminal aparecem no menu web (v0.107.0: /modelos e /aprender; v0.110.0: /rapido)');
   assert.deepEqual(comandos.filtrar('/todo').map((item) => item.comando), ['/todo']);
 });
 
