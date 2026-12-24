@@ -215,6 +215,20 @@
       else window.sessionStorage.removeItem(CHAVE_DA_ABA);
     } catch { /* sem armazenamento: a conversa vale só nesta página */ }
   }
+  // v0.110.0: o aliado desta aba (o nome): o da conversa aberta vale mais; sem conversa, o escolhido na lista
+  const CHAVE_DO_ALIADO = 'gc-web-aliado';
+  const ALIADO_OK = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+  function aliadoEscolhido() {
+    let n = null;
+    try { n = window.sessionStorage.getItem(CHAVE_DO_ALIADO); } catch { /* sem armazenamento */ }
+    return n && ALIADO_OK.test(n) ? n : null;
+  }
+  function definirAliado(nome) {
+    try {
+      if (nome) window.sessionStorage.setItem(CHAVE_DO_ALIADO, nome);
+      else window.sessionStorage.removeItem(CHAVE_DO_ALIADO);
+    } catch { /* sem armazenamento */ }
+  }
   let ocupado = false;
   let parador = null;
   // v0.90.0: o último veredito do conselho (a nota e o veredito que o núcleo calculou e o texto que entrou na conversa):
@@ -252,7 +266,7 @@
    * também `versao` e `mudou` (se outra tinha escrito).
    */
   const salvarConversa = (id, o) => comTrava(() => salvarSemTrava(id, o));
-  async function salvarSemTrava(id, { historico, titulo = '', conselho, versao = null, texto = '' }) {
+  async function salvarSemTrava(id, { historico, titulo = '', conselho, versao = null, texto = '', aliado = null }) {
     if (!C.historicoOk(historico)) throw new Error('histórico inválido');
     const lista = await lerIndice();
     let anterior = null;
@@ -266,7 +280,7 @@
     const conversa = {
       versao: 1, id: novoId,
       titulo: anterior ? anterior.titulo : (C.limpar(titulo, C.MAX_TITULO) || 'Conversa'),
-      aliado: null, criadaEm: anterior ? anterior.criadaEm : quando, atualizadaEm: quando,
+      aliado: (anterior ? anterior.aliado : aliado) || null, criadaEm: anterior ? anterior.criadaEm : quando, atualizadaEm: quando,
       fixada: anterior ? anterior.fixada : false, historico: h, turnos: [],
       ...(cortada || (anterior && anterior.cortada) ? { cortada: true } : {}),
       // v0.91.0: a memória do último veredito; sem `conselho`, fica a que a conversa já tinha (null tira)
@@ -321,14 +335,14 @@
   async function historicoDaAba() {
     await migrarAntiga().catch(() => {});
     const id = idDaAba();
-    if (!id) return { id: null, historico: [], titulo: '' };
+    if (!id) return { id: null, historico: [], titulo: '', aliado: aliadoEscolhido() };
     try {
       const c = await abrirGuardada(id);
-      return { id: c.id, historico: c.historico, titulo: c.titulo, versao: versaoDe(c), ...(c.conselho ? { conselho: c.conselho } : {}) };
+      return { id: c.id, aliado: c.aliado || null, historico: c.historico, titulo: c.titulo, versao: versaoDe(c), ...(c.conselho ? { conselho: c.conselho } : {}) };
     } catch (e) {
       if (e && e.trancado) throw e;
       definirIdDaAba(null);
-      return { id: null, historico: [], titulo: '' };
+      return { id: null, historico: [], titulo: '', aliado: aliadoEscolhido() };
     }
   }
   /**
@@ -1903,6 +1917,20 @@
       + (nomes.includes('audio') ? ' O audio grava a fala com a voz do Gemini (a chave dela, o que pode gastar a cota): o áudio aparece na conversa para ouvir e baixar.' : '')
       + ' Para olhar por dentro de um arquivo dela (APK, ZIP, EXE: engenharia reversa) ou procurar chaves esquecidas numa pasta sem o aparelho ligado, indique a página Arquivos (/arquivos): ela escolhe o arquivo lá, e ele é lido só no navegador.';
   }
+  /** v0.110.0: uma ferramenta do aliado (a memória e os arquivos dele); guardar ou apagar pergunta na conversa. */
+  async function rodarDoAliado(chamada, { enviar, sinal, aliado }) {
+    const fc = chamada.functionCall;
+    enviar({ tipo: 'ferramenta', nome: fc.name });
+    let perguntou = false;
+    let texto;
+    try {
+      texto = await aliado.rodar(fc.name, fc.args, { perguntar: async (q) => { perguntou = true; return String(await perguntar(enviar, `${limpo(q, 700)} Responda "s" para sim.`, sinal)); } });
+    } catch (e) {
+      if (e && e.trancado) throw e;
+      texto = `Erro: ${limpo((e && e.message) || e, 300)}`;
+    }
+    return { parte: { functionResponse: { name: fc.name, response: { resultado: texto }, ...(fc.id ? { id: fc.id } : {}) } }, ...(perguntou ? { perguntou: true } : {}) };
+  }
   /** Roda uma ferramenta do site (v0.106.0); uma pergunta dela (o desafio) aparece na conversa como as outras. */
   async function rodarDoSite(chamada, { enviar, sinal, modo }) {
     const fc = chamada.functionCall;
@@ -2240,6 +2268,10 @@
         if (e && e.trancado) throw e;
         return json(e.status || 400, { erro: limpo((e && e.message) || e, 300) });
       }
+      // v0.110.0: o aliado da conversa; "@nome mensagem" pergunta só esta vez a outro (a conversa continua de quem era)
+      const daVez = { nome: aba.aliado || null, daConversa: aba.aliado || null };
+      const mencao = window.GeminiWebAliados ? /^@([a-z0-9][a-z0-9_-]{0,39})\s+(\S[\s\S]*)$/i.exec(escrito) : null;
+      if (mencao && (await window.GeminiWebAliados.lista()).some((a) => a.nome === mencao[1].toLowerCase())) daVez.nome = mencao[1].toLowerCase();
       // v0.107.0: melhorar antes faz a pessoa esperar outro pedido: só quando ela pede para criar algo. Nas perguntas, a
       // própria IA que responde entende o pedido (resposta-nucleo.js)
       const melhorarAgora = corpo.melhorar === true && !design && R.valeMelhorarAntes(escrito);
@@ -2305,27 +2337,38 @@
           // v0.107.0: quem responde é outra IA? A pesquisa e a imagem são do Gemini: a primeira não vai (as ferramentas
           // seguem no pedido) e a segunda só é oferecida com a chave dele
           const OS = window.GeminiWebServicos;
+          // v0.110.0: com um aliado (só no chat e no modo voz): o papel, a memória, os arquivos e só as ferramentas dele
+          const aliado = daVez.nome && sozinha && !biblia && !doWidget && window.GeminiWebAliados ? await window.GeminiWebAliados.turno(daVez.nome, escrito) : null;
+          const doAliado = (n) => !aliado || aliado.permite(n);
+          if (aliado && aliado.deSaude && modo !== 'medicina' && Mo) { // o aviso de emergência, antes da resposta (regras fixas)
+            const alerta = Mo.textoDoAlerta(Mo.sinaisDeAlerta(escrito));
+            if (alerta) enviar({ tipo: 'alerta', texto: alerta });
+          }
+          const modoDasFerramentas = aliado && aliado.deSaude ? 'medicina' : modo;
           const deOutraIa = sozinha && OS ? Boolean(await OS.outraIa({ ultra })) : false;
           const temGemini = !deOutraIa || Boolean((await B.cofre.estado()).guardada); // v0.109.0: a voz (audio) também é do Gemini
-          const criaImagem = Boolean(I) && temGemini;
+          const criaImagem = Boolean(I) && temGemini && doAliado('imagem');
           // v0.105.0: a pesquisa no Google com fontes, no chat (sem outra página): quando o pedido precisa de algo de agora
           // (ou pede "pesquise"). Ela vai sozinha, sem o criar_imagem (o Google não junta os dois numa chave comum)
           // v0.108.0: se a chave recusou a pesquisa há menos de um dia, o chat não tenta sozinho (só quando a pessoa pede)
-          let pesquisar = sozinha && !biblia && !ateTerminar && !deOutraIa && Boolean(escrito)
+          let pesquisar = sozinha && !biblia && !ateTerminar && !deOutraIa && Boolean(escrito) && doAliado('web_fetch')
             && (corpo.pesquisa === true || PEDE_A_PESQUISA.test(escrito) || (W.precisaPesquisar(escrito) && !(B.pesquisaRecusadaRecente && await B.pesquisaRecusadaRecente())));
           // v0.105.0: com o aparelho pareado e a ponte ligada (página Aparelho), as ferramentas do gemini-code de lá; cada
           // chamada só roda depois do "s" no terminal do aparelho
-          const doAparelho = sozinha && !biblia && !pesquisar && !doWidget && OS && OS.ferramentasDoAparelho ? await OS.ferramentasDoAparelho().catch((e) => { if (e && e.trancado) throw e; return []; }) : [];
+          const doAparelho = (sozinha && !biblia && !pesquisar && !doWidget && OS && OS.ferramentasDoAparelho ? await OS.ferramentasDoAparelho().catch((e) => { if (e && e.trancado) throw e; return []; }) : []).filter((d) => doAliado(d.name));
           // v0.106.0: e as que rodam aqui mesmo, sem o aparelho (compras, desafios, a lista de tarefas, o subagente; a saúde
           // no modo medicina). Com o aparelho ligado, a dele vale (os dados ficam lá)
-          const doSite = sozinha && !biblia && !pesquisar && !doWidget && OS && OS.ferramentasDoSite ? OS.ferramentasDoSite({ modo, texto: escrito, historico }).filter((d) => !doAparelhoNomesDe(doAparelho).has(d.name) && (temGemini || d.name !== 'audio')) : [];
-          const doChat = sozinha && !biblia && !pesquisar && !doWidget ? [...(criaImagem ? [FERRAMENTA_IMAGEM] : []), ...doSite, ...doAparelho] : [];
+          const doSite = sozinha && !biblia && !pesquisar && !doWidget && OS && OS.ferramentasDoSite ? OS.ferramentasDoSite({ modo: modoDasFerramentas, texto: escrito, historico }).filter((d) => !doAparelhoNomesDe(doAparelho).has(d.name) && (temGemini || d.name !== 'audio') && doAliado(d.name)) : [];
+          const doAliadoDecl = aliado && !pesquisar ? aliado.ferramentas : []; // memory_save, memory_forget e knowledge_search
+          const doAliadoNomes = new Set(doAliadoDecl.map((d) => d.name));
+          const doChat = sozinha && !biblia && !pesquisar && !doWidget ? [...(criaImagem ? [FERRAMENTA_IMAGEM] : []), ...doSite, ...doAparelho, ...doAliadoDecl] : [];
           const doSiteNomes = new Set(doSite.map((d) => d.name));
           const ferramentas = daBiblia ? [daBiblia] : doChat.length ? doChat : null;
           const doAparelhoNomes = new Set(doAparelho.map((d) => d.name));
           // v0.107.0: o que ela já aprendeu e serve a este pedido (web-aprender.js, no chat, no modo voz e no widget). No
           // modo medicina, com uma chave no meio ou no widget (onde ninguém vê o aviso), ela usa o que sabe e não anota nada
-          const Ap = escrito && sozinha && !biblia ? window.GeminiWebAprender : null;
+          // (v0.110.0: com um aliado, não: ele tem a memória dele)
+          const Ap = escrito && sozinha && !biblia && !aliado ? window.GeminiWebAprender : null;
           const aprendeAgora = Boolean(Ap) && !achados.length && modo !== 'medicina' && !doWidget;
           const notas = Ap ? await Ap.preparar(escrito, { conversa: aba.id || '', aprende: aprendeAgora, ferramentas: doAparelho.length > 0 }) : null;
           if (notas && notas.junto) fala.parts = [...fala.parts.slice(0, -1), { text: texto + notas.junto }];
@@ -2353,6 +2396,7 @@
             // as notas das ferramentas antes: a instrução do até terminar e a do modo ficam por último (valem mais)
             (doSite.length ? `\n\n${notaDoSite(doSite)}` : '') +
             (doAparelho.length ? `\n\n${NOTA_APARELHO}` : '') +
+            (aliado ? `\n\n${aliado.instrucao}\n\n${aliado.notaDoQueFalta(new Set([...doChat.map((d) => d.name), ...(criaImagem ? ['imagem'] : [])]))}`.trimEnd() : '') +
             (ateTerminar ? `\n\n${AT.INSTRUCAO}` : '') +
             (modo ? `\n\n${Mo.instrucao(modo)}` : '');
           let sistema = sistemaPara(pesquisar);
@@ -2436,8 +2480,10 @@
                   ? await rodarBiblia(ch, { enviar })
                   : doAparelhoNomes.has(nome) && oferecida(nome)
                     ? await rodarDoAparelho(ch, { enviar })
+                    : doAliadoNomes.has(nome) && oferecida(nome)
+                      ? await rodarDoAliado(ch, { enviar, sinal: ctrl.signal, aliado })
                     : doSiteNomes.has(nome) && oferecida(nome)
-                      ? await rodarDoSite(ch, { enviar, sinal: ctrl.signal, modo })
+                      ? await rodarDoSite(ch, { enviar, sinal: ctrl.signal, modo: modoDasFerramentas })
                   : { parte: { functionResponse: { name: nome, response: { erro: 'essa ferramenta não existe aqui' }, ...(ch.functionCall.id ? { id: ch.functionCall.id } : {}) } } };
               if (nome === FERRAMENTA_IMAGEM.name) pediuImagem = true;
               partes.push(x.parte);
@@ -2518,7 +2564,7 @@
               }
             }
             try {
-              guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(semFigurinhas(paraTitulo)), versao: aba.versao, texto });
+              guardada = await salvarConversa(aba.id, { historico, titulo: C.tituloDe(semFigurinhas(paraTitulo)), versao: aba.versao, texto, aliado: aba.id ? null : daVez.daConversa });
               definirIdDaAba(guardada.id);
               enviar(eventoDaConversa(guardada));
             } catch (e) {
@@ -2597,8 +2643,13 @@
     const aj = await B.carregarAjustes();
     const est = await B.cofre.estado();
     const aba = await historicoDaAba();
+    // v0.110.0: os aliados da pessoa; sem nenhum, a página fica como sempre (sem o seletor)
+    const Al = window.GeminiWebAliados;
+    const aliados = Al ? await Al.lista() : [];
+    const aliado = aliados.some((a) => a.nome === aba.aliado) ? aba.aliado : null;
     return json(200, {
-      mensagens: exibir(aba.historico, aj.filtro, 200, true), ocupado, aliado: null, conversa: aba.id ? { id: aba.id, titulo: aba.titulo, versao: aba.versao } : null,
+      ...(aliados.length ? { aliados, sugestoes: await sugestoesDoAliado(aliado) } : {}),
+      mensagens: exibir(aba.historico, aj.filtro, 200, true), ocupado, aliado, conversa: aba.id ? { id: aba.id, titulo: aba.titulo, versao: aba.versao } : null,
       chave: { configurada: Boolean(est.guardada), precisa: await precisaDaChave(est) },
       ateTerminarPadrao: false, melhorarPadrao: aj.melhorar !== false,
       ...(Seg.historicoEncerrado(aba.historico) ? { encerrada: true } : {}),
@@ -2606,6 +2657,34 @@
       // v0.91.0: o "Avaliar de novo com as mudanças" do último veredito volta depois de recarregar a página
       ...conselhoDeNovoDaAba(aba),
     });
+  }
+  /** v0.110.0: as sugestões de conversa do aliado (nunca impedem a página de abrir). */
+  async function sugestoesDoAliado(nome) {
+    if (!nome) return [];
+    try { const t = await window.GeminiWebAliados.turno(nome, ''); return t ? t.sugestoes : []; } catch (e) { if (e && e.trancado) throw e; return []; }
+  }
+  /** v0.110.0: trocar com quem a página conversa (null: o agente geral). A conversa começa do zero, como no celular. */
+  async function rotaAliado(corpo) {
+    const Al = window.GeminiWebAliados;
+    if (!Al) return json(404, { erro: SO_NO_CELULAR });
+    if (ocupado) return json(409, { erro: 'espere a resposta terminar (ou pare) para trocar' });
+    const nome = corpo.nome === null || corpo.nome === undefined || corpo.nome === '' ? null : corpo.nome;
+    if (nome !== null && (typeof nome !== 'string' || !ALIADO_OK.test(nome) || !(await Al.lista()).some((a) => a.nome === nome))) return json(404, { erro: 'esse aliado não existe (crie na página Aliados)' });
+    definirIdDaAba(null);
+    definirAliado(nome);
+    return json(200, { ok: true, aliado: nome, sugestoes: await sugestoesDoAliado(nome) });
+  }
+  /** v0.110.0: a página Aliados (web-aliados.js). */
+  async function rotaAliados(acao, corpo, signal) {
+    if (!window.GeminiWebAliados) return json(404, { erro: SO_NO_CELULAR });
+    try {
+      const r = await window.GeminiWebAliados.acao(acao, corpo, { sinal: signal });
+      if (acao === 'apagar' && aliadoEscolhido() === String(corpo.nome || '').trim().toLowerCase()) definirAliado(null);
+      return json(200, r);
+    } catch (e) {
+      if (e && (e.trancado || e.name === 'QuotaExceededError')) throw e;
+      return json((e && e.status) || 500, { erro: limpo((e && e.message) || e, 400) || 'deu errado' });
+    }
   }
   function conselhoDeNovoDaAba(aba) {
     const N = window.GeminiConselho;
@@ -2622,7 +2701,7 @@
     if (acao === 'lista') {
       const busca = typeof corpo.busca === 'string' ? corpo.busca.slice(0, 100) : '';
       return json(200, {
-        conversas: C.filtrarLista(await lerIndice(), { busca, limite: MAX_CONVERSAS }).map((e) => ({ id: e.id, titulo: e.titulo, aliado: null, atualizadaEm: e.atualizadaEm, fixada: Boolean(e.fixada), mensagens: e.mensagens })),
+        conversas: C.filtrarLista(await lerIndice(), { busca, limite: MAX_CONVERSAS }).map((e) => ({ id: e.id, titulo: e.titulo, aliado: e.aliado || null, atualizadaEm: e.atualizadaEm, fixada: Boolean(e.fixada), mensagens: e.mensagens })),
         atual: idDaAba(),
       });
     }
@@ -2635,7 +2714,11 @@
       if (ocupado) return json(409, { erro: 'espere a resposta terminar (ou pare) para trocar de conversa' });
       const c = await abrirGuardada(idDe());
       definirIdDaAba(c.id);
-      return json(200, { ok: true, conversa: { id: c.id, titulo: c.titulo, versao: versaoDe(c) }, aliado: null, sugestoes: [] });
+      // v0.110.0: a conversa é com o aliado dela (se ele ainda existe); a próxima nova também
+      const Al = window.GeminiWebAliados;
+      const aliado = Al && c.aliado && (await Al.lista()).some((a) => a.nome === c.aliado) ? c.aliado : null;
+      definirAliado(aliado);
+      return json(200, { ok: true, conversa: { id: c.id, titulo: c.titulo, versao: versaoDe(c) }, aliado, sugestoes: await sugestoesDoAliado(aliado) });
     }
     if (acao === 'renomear') {
       const t = C.limpar(typeof corpo.titulo === 'string' ? corpo.titulo : '', C.MAX_TITULO);
@@ -2724,6 +2807,8 @@
         return json(200, { ok: true });
       }
       if (rota === '/api/chave') return await rotaChave(c);
+      if (rota === '/api/aliado') return await rotaAliado(c); // v0.110.0
+      if (rota.startsWith('/api/aliados/')) return await rotaAliados(rota.slice('/api/aliados/'.length), c, signal);
       if (rota.startsWith('/api/aprender/')) return await rotaAprender(rota.slice('/api/aprender/'.length), c, signal);
       if (rota === '/api/corrigir') return await rotaCorrigir(c, signal); // v0.105.0: "Corrigir a escrita"
       if (rota === '/api/aovivo/token') return json(200, await B.tokenAoVivo()); // v0.105.0: a voz ao vivo

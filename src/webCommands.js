@@ -60,14 +60,14 @@ const PAGINAS_CHAT = Object.freeze(['/', '/chat', '/voz']);
 // v0.107.0: "O que eu aprendi" fala com quem responde no chat (o estudo e a prova) e com a Wikipédia
 const CSP_APRENDIZADO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS} ${HOSTS_WIKIPEDIA}`);
 // v0.107.0: a página que responde o widget do Android (só dentro do APK: src/appWeb.js) fala com quem responde no chat, e
-// com mais ninguém (nem com a ponte do aparelho)
+// com mais ninguém (nem com a ponte do aparelho). v0.110.0: a página Aliados também (a IA que escreve a configuração)
 const CSP_WIDGET = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${HOSTS_IAS}`);
 // v0.105.0: a página Aparelho (e o chat, acima) falam com a ponte do gemini-code no aparelho da pessoa (src/ponte.js), só no 127.0.0.1;
 // nenhuma outra página fala com o aparelho
 const CSP_APARELHO = CSP_PAGINA.replace('connect-src https://generativelanguage.googleapis.com', `connect-src https://generativelanguage.googleapis.com ${PONTE_LOCAL}`);
 const CSP_APP_APARELHO = `${CSP_APARELHO}; frame-ancestors 'none'`;
 /** A CSP de cada endereço de página (a da meta; o cabeçalho é a mesma com o frame-ancestors). */
-const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO
+const cspDoEndereco = (e) => (e === '/vtuber' ? CSP_VTUBER : e === '/aovivo' ? CSP_AOVIVO : e === '/chaves' ? CSP_CHAVES : e === '/aparelho' ? CSP_APARELHO : e === '/widget' ? CSP_WIDGET : e === '/aprendizado' ? CSP_APRENDIZADO : e === '/aliados' ? CSP_WIDGET
   : PAGINAS_SERVICOS.includes(e) ? CSP_SERVICOS : PAGINAS_CHAT.includes(e) ? CSP_CHAT : CSP_PAGINA);
 const CSP_PREVIA = "default-src 'none'; script-src 'self' 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const PERMISSOES = 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()';
@@ -90,6 +90,7 @@ const PAGINAS_DO_SITE = Object.freeze({
   'aparelho.html': 'aparelho.html', // v0.105.0: a ponte segura com o gemini-code do aparelho (cada ação aprovada lá)
   'arquivos.html': 'arquivos.html', // v0.106.0: procurar segredos e a engenharia reversa, com o arquivo só no navegador
   'aprendizado.html': 'aprendizado.html', // v0.107.0: o que a IA aprendeu sozinha com a pessoa
+  'aliados.html': 'aliados.html', // v0.110.0: os aliados (agentes com papel, memória e arquivos próprios)
 });
 // O motor da versão web, antes do comum.js (que muda para o modo web quando acha o GeminiWebApi): os núcleos da conversa
 // (v0.99.0: com o do modo até terminar, o mesmo do agente), o da imagem (v0.96.0: o criar_imagem do chat, o mesmo do
@@ -104,17 +105,20 @@ const SERVICOS_WEB = Object.freeze(['modulos-web.js', 'servicos-web.js']); // v0
 // service worker já guardou), e a declaração dele vem pronta no ferramentas-web.js (a página abre mais leve)
 const IAS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'ias-web.js', 'ferramentas-web.js']);
 const APRENDER_WEB = Object.freeze(['aprender-nucleo.js', 'web-aprender.js']); // v0.107.0: aprender sozinha
+const ALIADOS_WEB = Object.freeze(['web-aliados.js']); // v0.110.0: os aliados (as regras, aliados-web.js, só vêm quando há um)
 const ARQUIVOS_WEB = Object.freeze(['modulos-web.js', 'node-web.js', 'arquivos-web.js']); // v0.106.0: a página Arquivos
 const DO_MOTOR_POR_PAGINA = Object.freeze({
   'treino.html': ['modulos-web.js', 'treino-web.js'], 'biblia.html': ['modulos-web.js', 'biblia-web.js'],
   'dia.html': SERVICOS_WEB, 'automacoes.html': SERVICOS_WEB, 'plugins.html': SERVICOS_WEB, 'chaves.html': ['modulos-web.js', 'servicos-web.js', 'ias-web.js'],
-  'index.html': [...IAS_WEB, ...APRENDER_WEB], 'chat.html': [...IAS_WEB, ...APRENDER_WEB], 'voz.html': [...IAS_WEB, ...APRENDER_WEB], 'arquivos.html': ARQUIVOS_WEB,
+  'index.html': [...IAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'chat.html': [...IAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'voz.html': [...IAS_WEB, ...APRENDER_WEB, ...ALIADOS_WEB], 'arquivos.html': ARQUIVOS_WEB,
   'aprendizado.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB],
+  'aliados.html': ['modulos-web.js', 'node-web.js', 'ias-web.js', 'aliados-web.js', ...ALIADOS_WEB],
   'widget.html': ['modulos-web.js', 'ias-web.js', ...APRENDER_WEB], // v0.107.0: só no app do Android (a página que responde o widget)
 });
 // O que não está numa tag das páginas: a prévia do criador de sites (um iframe do web.html) e o script dela.
 // v0.108.0: e o modelo 3D, que o chat carrega só quando a IA chama o model3d
-const OUTROS = Object.freeze(['previa.html', 'previa.js', 'model3d-web.js']);
+// v0.110.0: e as regras dos aliados, só quando a pessoa tem um
+const OUTROS = Object.freeze(['previa.html', 'previa.js', 'model3d-web.js', 'aliados-web.js']);
 // O treino do celular, empacotado para o navegador (treino-web.js): o nome do módulo -> o arquivo
 const MODULOS_DO_TREINO = Object.freeze({
   'treino/index.js': path.join(RAIZ, 'treino', 'index.js'), 'futebol.js': path.join(RAIZ, 'futebol.js'),
@@ -154,6 +158,11 @@ const MODULOS_DOS_ARQUIVOS = Object.freeze(Object.fromEntries([
   'reversa/index.js', 'reversa/arquivo.js', 'reversa/elf.js', 'reversa/pe.js', 'reversa/zip.js', 'reversa/android.js', 'reversa/jar.js',
   'crc32.js', 'securityScan.js',
 ].map((n) => [n, path.join(RAIZ, n)])));
+// v0.110.0: as regras dos aliados do celular (aliados-web.js). O nome leva "aliados/" para os módulos vazios (a
+// configuração e as sessões do celular) valerem só para eles
+const MODULOS_DOS_ALIADOS = Object.freeze(Object.fromEntries([
+  'personalAgents.js', 'code-ia/tokenizer.js', 'securityScan.js', 'ui/textoSeguro.js',
+].map((n) => [`aliados/${n}`, path.join(RAIZ, n)])));
 const MODULOS_DO_3D = Object.freeze(Object.fromEntries([
   'model3d.js', 'model3dPrevia.js', 'png.js', 'crc32.js', 'ui/textoSeguro.js', 'tools/model3dTools.js',
 ].map((n) => [n, path.join(RAIZ, n)])));
@@ -281,6 +290,18 @@ const pacoteDasFerramentas = () => pacote('ferramentas-web.js', MODULOS_DAS_FERR
 });
 /** v0.106.0: a reversa e os segredos para a página Arquivos (src/web/publico/arquivos-web.js). */
 const pacoteDosArquivos = () => pacote('arquivos-web.js', MODULOS_DOS_ARQUIVOS);
+/** v0.110.0: os aliados para a web (src/web/publico/aliados-web.js): as regras do celular, os prontos e os textos da página. */
+const pacoteDosAliados = () => pacote('aliados-web.js', MODULOS_DOS_ALIADOS, {
+  async_hooks: 'exports.AsyncLocalStorage = class { run(_, fn) { return fn(); } getStore() { return undefined; } };', // (as ferramentas do aliado na web não usam)
+  'aliados/config.js': "module.exports = { ALIADOS_DIR: '/web/aliados', HOME_DIR: '/web', loadConfig: () => ({}) };",
+  'aliados/jsonStore.js': 'module.exports = { lerJson(c, v, vazio) { return vazio(); }, escreverJson() { throw new Error("na versão web, os aliados ficam no cofre do navegador"); } };',
+  'aliados/sessions.js': 'module.exports = { createSessionStore() { throw new Error("na versão web, as conversas ficam na lista do chat"); } };',
+  'aliados/textos.js': `module.exports = ${JSON.stringify({
+    prontos: require('./aliadosProntos').aliadosProntos(),
+    presets: require('./personalAgentCommands').DESCRICAO_PRESETS,
+    ferramentas: require('./tools').nomesNativos().filter((n) => !require('./personalAgents').FERRAMENTAS_DO_AGENTE.includes(n)),
+  })};`,
+});
 /** v0.106.0: o modelo 3D para o chat (src/web/publico/model3d-web.js). */
 const pacoteDo3d = () => pacote('model3d-web.js', MODULOS_DO_3D);
 
@@ -323,6 +344,7 @@ function arquivosDaWeb() {
     'ferramentas-web.js': pacoteDasFerramentas,
     'arquivos-web.js': pacoteDosArquivos,
     'model3d-web.js': pacoteDo3d,
+    'aliados-web.js': pacoteDosAliados,
     'manifest.webmanifest': () => `${JSON.stringify(MANIFESTO, null, 2)}\n`,
   };
   for (const [nome, [n, mascaravel, tipo]] of Object.entries(ICONES)) gerados[nome] = () => iconeDe(tipo, n, { mascaravel });

@@ -787,7 +787,7 @@
   // escolhida responde no chat, no modo voz e no widget do Android; as imagens, o Meu dia e as outras páginas continuam
   // com o Gemini. Uma empresa que não aceita pedidos direto do navegador dá um erro claro.
   // ---------------------------------------------------------------------------
-  const PAGINAS_DA_OUTRA_IA = /^\/(?:|chat|voz|widget|aprendizado|index\.html|chat\.html|voz\.html|widget\.html|aprendizado\.html)$/; // (v0.107.0: o estudo põe à prova quem responde)
+  const PAGINAS_DA_OUTRA_IA = /^\/(?:|chat|voz|widget|aprendizado|aliados|index\.html|chat\.html|voz\.html|widget\.html|aprendizado\.html|aliados\.html)$/; // (v0.107.0: o estudo põe à prova quem responde)
   const MAX_TENTATIVAS_IA = 10;
   const MAX_MODELOS = 2000;
   let cfgIas = { iaChaves: {}, iaModelos: {}, provider: '' };

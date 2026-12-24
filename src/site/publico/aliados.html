@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1226">
+<title>Gemini Code — Aliados</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone-192.png">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/dia.css">
+<link rel="stylesheet" href="/aprendizado.css">
+<link rel="stylesheet" href="/aliados.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topo">
+    <a id="btn-voltar" class="botao icone" href="/chat" title="Voltar para o chat" aria-label="Voltar para o chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+    </a>
+    <h1 class="titulo">Aliados</h1>
+  </header>
+
+  <main class="principal">
+    <p class="explica">Um aliado é uma IA com um papel só dela: o professor, o treinador, o que você inventar. Cada um tem as próprias instruções, a própria memória e os arquivos que você der.</p>
+    <p id="status" class="status" role="status" aria-live="polite">Abrindo…</p>
+
+    <div id="tudo" hidden>
+      <section class="secao" aria-labelledby="t-meus">
+        <h2 id="t-meus">Os seus</h2>
+        <ul id="meus" class="notas"></ul>
+        <p id="meus-vazio" class="vazio" hidden>Você ainda não tem nenhum. Crie um aqui embaixo ou comece com um pronto.</p>
+      </section>
+
+      <section id="aliado" class="cartao" aria-labelledby="a-nome" hidden>
+        <div class="aliado-topo">
+          <h2 id="a-nome" tabindex="-1"></h2>
+          <button id="btn-fechar" class="botao" type="button">Fechar</button>
+        </div>
+        <form id="form-editar" class="campos">
+          <label>O que ele faz
+            <input id="e-descricao" type="text" maxlength="300" autocomplete="off">
+          </label>
+          <label>Instruções (o papel, o tom, o que fazer e o que evitar)
+            <textarea id="e-instrucoes" rows="7" maxlength="8000"></textarea>
+          </label>
+          <label>Sugestões de conversa (uma por linha, até 6)
+            <textarea id="e-iniciadores" rows="3" maxlength="1300"></textarea>
+          </label>
+          <label>O que ele pode usar
+            <select id="e-ferramentas"></select>
+          </label>
+          <label>Memória
+            <select id="e-memoria">
+              <option value="confirmar">Perguntar antes de guardar algo</option>
+              <option value="auto">Guardar sozinho</option>
+              <option value="off">Sem memória</option>
+            </select>
+          </label>
+          <div class="acoes"><button class="botao primario" type="submit">Guardar mudanças</button></div>
+        </form>
+
+        <h3 class="sub">O que ele lembra de você</h3>
+        <ul id="a-memoria" class="notas"></ul>
+        <form id="form-lembrar" class="uma-linha">
+          <input id="lembrar" type="text" maxlength="500" autocomplete="off" aria-label="Algo para ele lembrar" placeholder="Ex.: treino às terças e quintas" enterkeyhint="done">
+          <button class="botao" type="submit">Lembrar</button>
+        </form>
+
+        <h3 class="sub">Os arquivos dele</h3>
+        <p class="explica">Texto (.txt, .md, .csv, código), até 1 MB cada. A cada mensagem, os trechos que têm a ver vão junto para a IA.</p>
+        <ul id="a-arquivos" class="notas"></ul>
+        <div class="acoes">
+          <button id="btn-arquivo" class="botao" type="button">Juntar um arquivo</button>
+          <input id="arquivo" type="file" multiple accept=".txt,.md,.csv,.json,.html,.js,.py,.xml,.yml,.yaml,.log,.srt,text/*" hidden>
+        </div>
+
+        <h3 class="sub">Levar ou apagar</h3>
+        <label class="marcar"><input id="com-memoria" type="checkbox"> Levar a memória junto (é pessoal)</label>
+        <div class="acoes">
+          <button id="btn-exportar" class="botao" type="button">Baixar o aliado</button>
+          <button id="btn-apagar" class="botao perigo" type="button">Apagar o aliado</button>
+        </div>
+      </section>
+
+      <section class="cartao" aria-labelledby="t-criar">
+        <h2 id="t-criar">Criar um aliado</h2>
+        <form id="form-criar" class="campos">
+          <label>Nome (letras minúsculas, sem espaço)
+            <input id="c-nome" type="text" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ex.: cozinheiro" required>
+          </label>
+          <label>O que ele deve ser ou fazer
+            <textarea id="c-pedido" rows="3" maxlength="4000" placeholder="Ex.: me ajuda a cozinhar com o que tem na geladeira, receitas simples para uma pessoa"></textarea>
+          </label>
+          <div class="acoes">
+            <button id="btn-ia" class="botao primario" type="submit" value="ia">A IA escreve para mim</button>
+            <button class="botao" type="submit" value="eu">Usar o que eu escrevi</button>
+          </div>
+        </form>
+        <div id="sugestao" hidden>
+          <h3 class="sub">A IA sugeriu assim. Mude o que quiser e crie</h3>
+          <form id="form-sugestao" class="campos">
+            <label>O que ele faz <input id="s-descricao" type="text" maxlength="300" autocomplete="off"></label>
+            <label>Instruções <textarea id="s-instrucoes" rows="8" maxlength="8000"></textarea></label>
+            <label>Sugestões de conversa (uma por linha) <textarea id="s-iniciadores" rows="4" maxlength="1300"></textarea></label>
+            <label>O que ele pode usar <select id="s-ferramentas"></select></label>
+            <div class="acoes"><button class="botao primario" type="submit">Criar</button><button id="btn-descartar" class="botao" type="button">Descartar</button></div>
+          </form>
+        </div>
+      </section>
+
+      <section class="secao" id="secao-prontos" aria-labelledby="t-prontos">
+        <h2 id="t-prontos">Prontos para usar</h2>
+        <ul id="prontos" class="notas"></ul>
+      </section>
+
+      <section class="secao" aria-labelledby="t-trazer">
+        <h2 id="t-trazer">Trazer um aliado de um arquivo</h2>
+        <p class="explica">O arquivo que o gemini-code do celular ou esta página exportou.</p>
+        <div class="acoes">
+          <button id="btn-importar" class="botao" type="button">Escolher o arquivo</button>
+          <input id="pacote" type="file" accept="application/json,.json" hidden>
+        </div>
+      </section>
+
+      <details class="como">
+        <summary>Como isso funciona</summary>
+        <ul>
+          <li>No chat, escolha o aliado no topo, ou escreva <code>@nome mensagem</code> para perguntar só uma vez.</li>
+          <li>Ele responde com a mesma IA que você escolheu em "Quem responde".</li>
+          <li>Um aliado nunca pode mais do que o chat já pode, e as confirmações continuam. O que só roda no aparelho (telefone, video game, adb) precisa da página Aparelho ligada.</li>
+          <li>Tudo fica só neste navegador, cifrado. Apagar os dados do site apaga os aliados: para guardar, baixe o arquivo.</li>
+        </ul>
+      </details>
+    </div>
+  </main>
+
+  <dialog id="dlg-sim" class="leitor" aria-labelledby="dlg-sim-titulo">
+    <form method="dialog" class="leitor-forma">
+      <h2 id="dlg-sim-titulo"></h2>
+      <p id="dlg-sim-texto" class="explica dlg-instrucoes"></p>
+      <div class="acoes">
+        <button class="botao" value="" type="submit">Cancelar</button>
+        <button id="dlg-sim-botao" class="botao primario" value="sim" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+</div>
+<script src="/comum.js"></script>
+<script src="/aliados.js"></script>
+</body>
+</html>
