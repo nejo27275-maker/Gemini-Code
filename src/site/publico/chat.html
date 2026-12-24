@@ -255,6 +255,10 @@
           <option value="cyber" title="Segurança digital defensiva: proteger contas, celular e PC, reconhecer golpes, revisar código e aprender (CTF)">Cyber (segurança)</option>
         </select>
       </label>
+      <label id="ia-caixa" class="aliado-caixa" hidden>
+        <span class="ia-rotulo">IA</span>
+        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
+      </label>
       <!-- v0.107.0: tamanho da resposta, aplicado pelo servidor ao prompt da próxima mensagem -->
       <label id="resposta-caixa" class="aliado-caixa">
         <span class="aliado-rotulo">resposta</span>
@@ -263,10 +267,6 @@
           <option value="medida" selected>Na medida</option>
           <option value="completa">Completa</option>
         </select>
-      </label>
-      <label id="ia-caixa" class="aliado-caixa" hidden>
-        <span class="ia-rotulo">IA</span>
-        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
       </label>
     </div>
   </header>
