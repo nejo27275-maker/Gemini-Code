@@ -2559,12 +2559,8 @@ function criarServidorSite({
     // v0.73.0: o modo Ultra (o botão do chat): o modelo mais forte da chave, pensando no máximo
     const ultra = corpo.ultra === true;
     // v0.107.0: o tamanho da resposta vem de uma lista fechada; clientes antigos continuam em "Na medida".
-    const nivelResposta = ['resumida', 'medida', 'completa'].includes(corpo.nivelResposta) ? corpo.nivelResposta : 'medida';
-    const instrucaoResposta = {
-      resumida: 'TAMANHO DA RESPOSTA: seja breve e direto. Dê apenas a informação essencial, sem introdução longa, repetição ou detalhes secundários. Preserve avisos importantes e todos os passos necessários.',
-      medida: 'TAMANHO DA RESPOSTA: use uma extensão equilibrada, proporcional à pergunta. Explique o necessário com clareza, sem alongar nem omitir pontos importantes.',
-      completa: 'TAMANHO DA RESPOSTA: dê uma explicação completa e bem estruturada, cobrindo contexto, etapas, exemplos e ressalvas relevantes. Evite repetição e não invente detalhes.',
-    }[nivelResposta];
+    // v0.108.0: o texto vem do modos-nucleo.js, o mesmo da versão web; sem a escolha (as outras páginas), nada a mais
+    const instrucaoResposta = require('./publico/modos-nucleo').instrucaoDoPedido(corpo);
     // v0.99.0: a página sabe desenhar as figurinhas do Tuim (o chat e o modo voz): a IA pode mandar uma
     const figurinhas = corpo.figurinhas === true;
     ocupado = true;
@@ -2757,7 +2753,8 @@ function criarServidorSite({
         imagens,
         ...(ateTerminar ? { ateTerminar: true, onContinuar: (n) => { andamento.continuacoes = n; enviar({ tipo: 'continuando', n }); } } : {}),
         ...(ultra ? { ultra: true } : {}),
-        instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS, modoCtx && require('./publico/modos-nucleo').instrucao(modoCtx), instrucaoResposta].filter(Boolean).join('\n\n'),
+        // v0.108.0: sem nada a mais, nada de instrucaoExtra (como antes do seletor de tamanho)
+        ...(estudoCtx || bichinhoCtx || figurinhas || modoCtx || instrucaoResposta ? { instrucaoExtra: [estudoCtx && estudoCtx.instrucao, bichinhoCtx && bichinhoCtx.instrucao, figurinhas && require('./publico/bichinho-nucleo').INSTRUCAO_FIGURINHAS, modoCtx && require('./publico/modos-nucleo').instrucao(modoCtx), instrucaoResposta].filter(Boolean).join('\n\n') } : {}),
       });
       if (r && Array.isArray(r.historico)) {
         historico = r.historico;

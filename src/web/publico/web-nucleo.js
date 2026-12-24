@@ -56,13 +56,92 @@
       const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
       return MODELO_OK.test(nome) && /image|banana/.test(nome) && metodos.includes('generateContent') ? nome : null;
     }).filter(Boolean).sort() : null;
+    // v0.108.0: os de voz (texto -> fala, "...-tts"), do melhor para o mais simples: o mais novo; na mesma versão, o
+    // completo antes do lite e o estável antes da prévia. null = a lista não foi lida
+    const vozes = Array.isArray(lista) && lista.length ? lista.map((m) => {
+      const nome = nomeDoModelo(m);
+      const metodos = m && Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+      const v = MODELO_OK.test(nome) && metodos.includes('generateContent') ? DA_VOZ.exec(nome) : null;
+      return v ? { nome, versao: Number(v[1]), lite: Boolean(v[2]), previa: /preview|exp/.test(nome) } : null;
+    }).filter(Boolean).sort((a, b) => (b.versao - a.versao) || (Number(a.lite) - Number(b.lite)) || (Number(a.previa) - Number(b.previa)) || a.nome.localeCompare(b.nome)).map((x) => x.nome) : null;
     return {
+      vozes,
       normal: normal ? normal.nome : PADRAO.normal,
       ultra: ultra ? ultra.nome : PADRAO.normal,
       limites: Object.fromEntries(ok.map((x) => [x.nome, x.limite])),
       todos: ok.map((x) => x.nome).sort(),
       imagens,
     };
+  }
+
+  const DA_VOZ = /^gemini-(\d+(?:\.\d+)?)-(?:flash|pro)(-lite)?(?:-preview)?-tts(?:-preview)?(?:-\d[\d-]*)?$/;
+
+  // ---------------------------------------------------------------------------
+  // v0.108.0: a voz da IA (o "audio" do site): o texto vira fala pelos modelos de voz do Gemini, com a chave da pessoa,
+  // e sai um WAV (o Google devolve o WAV pronto ou o PCM de 16 bits cru, que ganha o cabeçalho aqui). Só as vozes
+  // prontas do Google: nada de imitar a voz de alguém.
+  // ---------------------------------------------------------------------------
+  const VOZES = Object.freeze(['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus',
+    'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird',
+    'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat']);
+  const MAX_TEXTO_FALA = 5000;
+  const MAX_FALA = 30 * 1024 * 1024; // o WAV de uns 10 minutos a 24 kHz
+  const ESTILO_OK = /^[\p{L}\p{N} ,.;!?'-]{1,120}$/u;
+  /** O corpo do pedido de fala ({ texto, voz?, estilo? }); a voz só do catálogo do Google (outra: o pedido recusa). */
+  function pedidoDeFala({ texto, voz = '', estilo = '' } = {}) {
+    const t = String(texto || '').replace(/\s+/g, ' ').trim();
+    if (!t) throw new Error('o texto para falar veio vazio');
+    if (t.length > MAX_TEXTO_FALA) throw new Error(`o texto para falar é longo demais (máx. ${MAX_TEXTO_FALA} letras por vez)`);
+    const v = String(voz || '').trim();
+    const nomeDaVoz = v ? VOZES.find((x) => x.toLowerCase() === v.toLowerCase()) : '';
+    if (v && !nomeDaVoz) throw new Error(`não conheço a voz "${v.slice(0, 40)}": use uma destas: ${VOZES.join(', ')}`);
+    const e = String(estilo || '').replace(/\s+/g, ' ').trim();
+    if (e && !ESTILO_OK.test(e)) throw new Error('o estilo da fala tem que ser umas poucas palavras (até 120 letras), como "alegre e devagar"');
+    return {
+      contents: [{ role: 'user', parts: [{ text: e ? `Fale de um jeito ${e}: ${t}` : t }] }],
+      generationConfig: { responseModalities: ['AUDIO'], ...(nomeDaVoz ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: nomeDaVoz } } } } : {}) },
+    };
+  }
+  /** O PCM de 16 bits cru (little-endian, mono) -> um WAV. */
+  function wavDoPcm(pcm, taxa) {
+    const n = pcm.length - (pcm.length % 2);
+    const out = new Uint8Array(44 + n);
+    const v = new DataView(out.buffer);
+    const ascii = (o, s) => { for (let i = 0; i < s.length; i++) out[o + i] = s.charCodeAt(i); };
+    ascii(0, 'RIFF'); v.setUint32(4, 36 + n, true); ascii(8, 'WAVE'); ascii(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, taxa, true);
+    v.setUint32(28, taxa * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); ascii(36, 'data'); v.setUint32(40, n, true);
+    out.set(pcm.subarray(0, n), 44);
+    return out;
+  }
+  const deBase64 = (b64) => { const s = atob(b64); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
+  /**
+   * A resposta do modelo de voz -> { bytes (WAV), segundos } ou null. Aceita o WAV (RIFF/WAVE, PCM de 16 bits) e o PCM
+   * cru ("audio/L16;codec=pcm;rate=24000", "audio/pcm"); qualquer outra coisa fica de fora.
+   */
+  function falaDaResposta(corpo) {
+    const c = corpo && Array.isArray(corpo.candidates) ? corpo.candidates[0] : null;
+    const partes = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : [];
+    const d = partes.map((p) => (p && p.inlineData && typeof p.inlineData === 'object' ? p.inlineData : null)).find((x) => x && typeof x.data === 'string' && typeof x.mimeType === 'string');
+    if (!d || d.data.length > Math.ceil(MAX_FALA / 3) * 4 + 4 || !BASE64_OK.test(d.data)) return null;
+    let bytes;
+    try { bytes = deBase64(d.data); } catch { return null; }
+    const tipo = d.mimeType.toLowerCase();
+    if (/^audio\/(?:x-)?wav\b/.test(tipo) || /^audio\/wave\b/.test(tipo)) {
+      const f = formatoDoArquivo(bytes);
+      if (!f || f.tipo !== 'audio/wav' || bytes.length < 44) return null;
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const taxa = dv.getUint32(24, true);
+      const porSegundo = dv.getUint32(28, true);
+      return { bytes, segundos: porSegundo > 0 ? Math.round(((bytes.length - 44) / porSegundo) * 10) / 10 : 0, taxa };
+    }
+    if (/^audio\/(?:l16|pcm)\b/.test(tipo)) {
+      const m = /rate=(\d{4,6})/.exec(tipo);
+      const taxa = m ? Number(m[1]) : 24000;
+      if (!(taxa >= 8000 && taxa <= 96000) || !bytes.length) return null;
+      return { bytes: wavDoPcm(bytes, taxa), segundos: Math.round((bytes.length / (taxa * 2)) * 10) / 10, taxa };
+    }
+    return null;
   }
 
   const versaoDoModelo = (modelo) => { const m = /^gemini-(\d+(?:\.\d+)?)/.exec(String(modelo || '')); return m ? Number(m[1]) : 0; };
@@ -1203,5 +1282,7 @@
     nomeDoVideo, videoDaParte, tempoDoQuadro, rotuloDoVideo, videosParaMandar, pacoteDoVideo, lerPacoteDoVideo,
     nomeDoAudio, duracaoLegivel, audioDaParte, rotuloDoAudio, audiosParaMandar, amostrasDoPacoteOpus, preSkipDoCabecalho,
     oggOpus, wavPcm16, crcOgg,
+    // v0.108.0: a voz da IA
+    VOZES, MAX_TEXTO_FALA, MAX_FALA, pedidoDeFala, falaDaResposta, wavDoPcm,
   };
 });

@@ -26,7 +26,7 @@ const CLIENTE = '123456789012-abcdefgh12345678.apps.googleusercontent.com';
 // um PNG de 1x1 (o lugar da prévia do modelo 3D nos testes deste arquivo)
 const PNG_PEQUENO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
 
-function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }) } = {}) {
+function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(404, {}), dados = new Map(), notificacao = 'granted', perguntar, previa3d = () => ({ png: PNG_PEQUENO, largura: 1, altura: 1, vistas: [] }), sem3d = false, falar } = {}) {
   const notificacoes = [];
   const historia = [];
   class Notificacao { constructor(t, o) { notificacoes.push({ titulo: t, corpo: o && o.body }); } }
@@ -41,6 +41,7 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
     cofre: { estado: async () => ({ guardada: true, trancado: false }), usarChave: async (fn) => fn('AIzaChaveFalsa') },
     lerListaDeModelos: async () => ({ normal: 'gemini-x-flash' }),
     perguntarUmaVez: perguntar || (async () => ({ texto: 'ok' })),
+    ...(falar ? { falar } : {}), // v0.108.0: a voz da IA
   };
   const local = { pathname: caminho, search: '', hash, origin: 'https://gemini.example' };
   const janela = {
@@ -67,7 +68,20 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   janela.GeminiNode = ctx.GeminiNode;
   vm.runInContext(arquivos['ias-web.js'], ctx);
   vm.runInContext(arquivos['ferramentas-web.js'], ctx);
-  vm.runInContext(arquivos['model3d-web.js'], ctx);
+  // v0.108.0: na página o modelo 3D vem só quando a IA chama (uma tag nova); com sem3d, a "página" registra cada tag
+  // pedida e roda o arquivo quando ela entra no head
+  const tags = [];
+  if (sem3d) {
+    ctx.document = {
+      createElement: (nome) => ({ nome }),
+      // sem3d: um número N faz as N primeiras tags falharem (sem internet)
+      head: { append: (el) => {
+        tags.push({ nome: el.nome, src: el.src, async: el.async });
+        const falha = typeof sem3d === 'number' && tags.length <= sem3d;
+        setTimeout(() => { if (falha) return el.onerror(); if (el.src === '/model3d-web.js') vm.runInContext(arquivos['model3d-web.js'], ctx); el.onload(); }, 0);
+      } },
+    };
+  } else vm.runInContext(arquivos['model3d-web.js'], ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'modos-nucleo.js'), 'utf8'), ctx);
   janela.GeminiModos = ctx.GeminiModos;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'editor-nucleo.js'), 'utf8'), ctx);
@@ -75,7 +89,7 @@ function ambiente({ caminho = '/dia', hash = '', fetchFn = async () => resposta(
   vm.runInContext(ler('web-servicos.js'), ctx);
   const S = janela.GeminiWebServicos;
   const pedir = async (rota, corpo = {}) => { const r = await S.pedir(rota, corpo); return r ? { status: r.status, corpo: await r.clone().json().catch(() => null), r } : null; };
-  return { S, pedir, dados, notificacoes, historia, local, B };
+  return { S, pedir, dados, notificacoes, historia, local, B, tags, arquivos };
 }
 
 test('os escopos do Google na web são os mesmos do aparelho (só leitura)', () => {
@@ -597,4 +611,94 @@ test('o modelo 3D direto no chat do site: a ferramenta do celular sem "saida", m
   assert.match((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [] }, {})).texto, /^Erro: informe a lista objetos/);
   assert.match((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [{ forma: 'nuvem' }] }, {})).texto, /^Erro ao criar modelo 3D: /);
   assert.equal((await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'x', objetos: [{ forma: 'nuvem' }] }, {})).arquivos, undefined);
+});
+
+test('o modelo 3D (a declaração grande) só vai junto quando a conversa fala dele; as outras vão sempre (v0.108.0)', () => {
+  const { S } = ambiente({ caminho: '/chat' });
+  const nomes = (o) => JSON.parse(JSON.stringify(S.ferramentasDoSite(o).map((d) => d.name)));
+  const tamanho = (o) => JSON.stringify(S.ferramentasDoSite(o)).length;
+  const SEMPRE = ['compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill'];
+  // sem a fala, a lista completa (como antes)
+  assert.deepEqual(nomes({}), [...SEMPRE, 'model3d']);
+  // uma pergunta qualquer: sem o 3D, e o pedido fica bem menor
+  assert.deepEqual(nomes({ texto: 'me explica recursão em python', historico: [] }), SEMPRE);
+  const cheio = tamanho({}), leve = tamanho({ texto: 'oi, tudo bem?', historico: [] });
+  assert.ok(cheio - leve > 3000, `o pedido comum fica ${cheio - leve} letras menor (${cheio} -> ${leve})`);
+  // o assunto do 3D
+  for (const t of ['cria um modelo 3D de uma caneca', 'faz um 3d', 'quero imprimir uma peça', 'me dá um STL de chaveiro', 'um objeto pro Godot'])
+    assert.deepEqual(nomes({ texto: t, historico: [] }), [...SEMPRE, 'model3d'], t);
+  // numa conversa que já usou ou pediu o 3D, ele continua (a fala de agora pode ser só "deixa mais alta")
+  const usou = [{ role: 'user', parts: [{ text: 'faz uma coisa' }] }, { role: 'model', parts: [{ functionCall: { name: 'model3d', args: {} } }] }, { role: 'user', parts: [{ functionResponse: { name: 'model3d', response: {} } }] }];
+  assert.deepEqual(nomes({ texto: 'deixa mais alta', historico: usou }), [...SEMPRE, 'model3d']);
+  const pediu = [{ role: 'user', parts: [{ text: 'quero um modelo 3D de uma casa' }] }, { role: 'model', parts: [{ text: 'De que tamanho?' }] }];
+  assert.deepEqual(nomes({ texto: 'grande, com telhado', historico: pediu }), [...SEMPRE, 'model3d']);
+  // o contexto que a página pôs junto não conta como assunto (o texto de uma página pode ter qualquer palavra)
+  const comContexto = [{ role: 'user', parts: [{ text: 'o que diz o 16?\n\n[Bíblia aberta na página: o modelo 3D da peça]' }] }];
+  assert.deepEqual(nomes({ texto: 'e o seguinte?', historico: comContexto }), SEMPRE);
+  // a saúde, no modo medicina, vai sempre
+  assert.deepEqual(nomes({ modo: 'medicina', texto: 'estou com dor de cabeça', historico: [] }), ['saude_registrar', 'saude_consultar', ...SEMPRE]);
+});
+
+test('o modelo 3D vem só quando a IA chama (v0.108.0): a declaração já está no ferramentas-web.js, igual à de sempre', async () => {
+  const com = ambiente({ caminho: '/chat' });
+  const { S, tags, arquivos } = ambiente({ caminho: '/chat', sem3d: true });
+  // a mesma declaração, sem o arquivo do 3D na página
+  const decl = (x) => JSON.stringify(x.S.ferramentasDoSite({}).find((d) => d.name === 'model3d'));
+  assert.ok(decl({ S }), 'o model3d aparece sem o model3d-web.js');
+  assert.equal(decl({ S }), decl(com));
+  assert.equal(tags.length, 0, 'nada baixado antes de a IA chamar');
+  // a primeira chamada baixa o arquivo (uma tag só, do próprio site) e monta igual ao celular
+  const objetos = [{ forma: 'cube', escala: [1, 1, 1] }];
+  const [r1, r2] = await Promise.all([
+    S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {}),
+    S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {}),
+  ]);
+  assert.deepEqual(tags, [{ nome: 'script', src: '/model3d-web.js', async: true }], 'uma tag só, mesmo com duas chamadas juntas');
+  const esperado = require('../src/model3d').montar({ prompt: 'um cubo', objects: objetos, format: 'stl', output: '/modelo-3d.stl' }).arquivos[0].bytes;
+  for (const r of [r1, r2]) assert.equal(Buffer.from(r.arquivos.find((a) => !a.previa).bytes).toString('hex'), Buffer.from(esperado).toString('hex'));
+  await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {});
+  assert.equal(tags.length, 1, 'depois de carregado, não baixa de novo');
+  // o arquivo vai para o site e para o service worker, sem tag em página nenhuma
+  assert.ok(typeof arquivos['model3d-web.js'] === 'string' && arquivos['model3d-web.js'].length > 50000);
+  assert.ok(arquivos['sw.js'].includes('"/model3d-web.js"'), 'o service worker guarda o 3D para abrir sem internet');
+});
+
+test('o modelo 3D que não baixou vira um erro para a IA, e a próxima chamada tenta de novo (v0.108.0)', async () => {
+  const { S, tags } = ambiente({ caminho: '/chat', sem3d: 1 });
+  const objetos = [{ forma: 'cube', escala: [1, 1, 1] }];
+  const r1 = await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {});
+  assert.match(r1.texto, /^Erro: o modelo 3D não carregou nesta página/);
+  assert.ok(!r1.arquivos);
+  const r2 = await S.rodarFerramentaDoSite('model3d', { acao: 'gerar', prompt: 'um cubo', formato: 'stl', objetos }, {});
+  assert.ok(r2.arquivos && r2.arquivos.length, 'na segunda vez baixou e montou');
+  assert.equal(tags.length, 2);
+});
+
+test('a voz da IA no site (v0.108.0): o audio só vai quando a conversa fala de áudio, chama a voz do Gemini e devolve o WAV', async () => {
+  const pedidosDeFala = [];
+  const WAV = Uint8Array.from([...Buffer.from('RIFF'), 36, 0, 0, 0, ...Buffer.from('WAVEfmt ')]);
+  const { S } = ambiente({ caminho: '/chat', falar: async (o, sinal) => { pedidosDeFala.push({ ...o, sinal: Boolean(sinal) }); return { bytes: WAV, segundos: 1.5, modelo: 'gemini-3.8-flash-tts' }; } });
+  const nomes = (o) => JSON.parse(JSON.stringify(S.ferramentasDoSite(o).map((d) => d.name)));
+  assert.ok(nomes({}).includes('audio'), 'na lista completa');
+  assert.ok(!nomes({ texto: 'me explica frações', historico: [] }).includes('audio'), 'uma pergunta qualquer não leva o audio');
+  for (const t of ['grava um áudio dizendo oi', 'lê isso em voz alta', 'faz uma narração do texto', 'quero um wav'])
+    assert.ok(nomes({ texto: t, historico: [] }).includes('audio'), t);
+  const d = S.ferramentasDoSite({}).find((x) => x.name === 'audio');
+  assert.equal(d.parameters.properties.voz.enum.length, 30, 'só as vozes prontas do Google');
+  assert.match(d.description, /nunca imite a voz de uma pessoa real/);
+  const r = await S.rodarFerramentaDoSite('audio', { texto: 'Olá!', voz: 'Kore', estilo: 'calmo' }, { sinal: new AbortController().signal });
+  assert.deepEqual(pedidosDeFala, [{ texto: 'Olá!', voz: 'Kore', estilo: 'calmo', sinal: true }]);
+  assert.match(r.texto, /^Fala criada \(1\.5 s, gemini-3\.8-flash-tts, voz Kore\)/);
+  assert.equal(r.arquivos.length, 1);
+  assert.equal(r.arquivos[0].tipo, 'audio/wav');
+  assert.equal(r.arquivos[0].fala, true);
+  assert.equal(Buffer.from(r.arquivos[0].bytes).toString('hex'), Buffer.from(WAV).toString('hex'));
+  // o erro da voz volta para a IA, sem arquivo
+  const { S: S2 } = ambiente({ caminho: '/chat', falar: async () => ({ erro: 'a cota de voz da sua chave acabou por agora' }) });
+  const r2 = await S2.rodarFerramentaDoSite('audio', { texto: 'Olá!' }, {});
+  assert.equal(r2.texto, 'Erro: a cota de voz da sua chave acabou por agora');
+  assert.ok(!r2.arquivos);
+  // sem a voz nesta página, o audio nem aparece
+  const { S: S3 } = ambiente({ caminho: '/chat' });
+  assert.ok(!S3.ferramentasDoSite({}).some((x) => x.name === 'audio'));
 });

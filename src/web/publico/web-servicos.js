@@ -1129,7 +1129,21 @@
   // ---------------------------------------------------------------------------
   const ARQUIVOS_DAS_FERRAMENTAS = Object.freeze({ saude: '/web/saude.json', compras: '/web/compras.json', desafios: '/web/desafios.json' });
   const chaveDoArquivo = (c) => `ferramenta:${c.split('/').pop()}`;
-  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d']);
+  const FERRAMENTAS_NO_SITE = Object.freeze(['saude_registrar', 'saude_consultar', 'compras', 'desafio', 'todo_write', 'delegate_task', 'read_skill', 'model3d', 'audio']);
+  // v0.108.0: a voz da IA (o "audio" do celular grava um WAV com o espeak; aqui o modelo de voz do Gemini, com a chave
+  // da pessoa). Só as vozes prontas do Google: nunca a voz de alguém
+  const VOZES_DO_GOOGLE = Object.freeze(['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus',
+    'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird',
+    'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat']);
+  const FALAR = Object.freeze({
+    name: 'audio',
+    description: 'Transforma um texto em fala com a voz de IA do Gemini (a chave da pessoa) e entrega um arquivo WAV: a pessoa ouve na conversa e baixa pelo botão. Use quando ela pedir um áudio, uma narração, uma locução ou para ouvir um texto gravado. São só as vozes prontas do Google: nunca imite a voz de uma pessoa real. Na chave grátis a voz pode não estar disponível; se der erro de cota, diga isso.',
+    parameters: { type: 'object', properties: {
+      texto: { type: 'string', description: 'O texto que vai ser falado, exatamente como deve soar (até 5000 letras)' },
+      voz: { type: 'string', enum: VOZES_DO_GOOGLE, description: 'Uma das vozes prontas do Google (opcional; Kore é firme, Puck é animada, Charon é informativa, Aoede é leve)' },
+      estilo: { type: 'string', description: 'Como falar, em poucas palavras (opcional), por exemplo "alegre e devagar" ou "como um narrador de documentário"' },
+    }, required: ['texto'] },
+  });
   const SO_NO_MODO = Object.freeze(Object.assign(Object.create(null), { saude_registrar: 'medicina', saude_consultar: 'medicina' }));
   const DELEGAR = Object.freeze({
     name: 'delegate_task',
@@ -1180,16 +1194,50 @@
   }
   function fusoDoNavegador() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'; } catch { return 'America/Sao_Paulo'; } }
   /** As declarações das ferramentas que rodam aqui (as do celular), para o modo da conversa; [] sem o pacote. */
-  function ferramentasDoSite({ modo = '' } = {}) {
+  // v0.108.0: o modelo 3D (a maior declaração: ~4.400 letras, um terço do que vai junto) só vai quando a conversa fala
+  // dele (a fala de agora, uma das últimas falas da pessoa ou uma chamada a ele que já está na conversa). Cada declaração
+  // custa tokens em TODO pedido. As outras (compras, desafios, tarefas, subagente, skills; a saúde no modo medicina) são
+  // pequenas e vão sempre, para a IA nunca dizer que não sabe anotar uma compra ou marcar um desafio.
+  const PEDE_O_ASSUNTO = Object.freeze(Object.assign(Object.create(null), {
+    audio: /[áa]udio|\bvoz\b|vozes|narra[çcrd]|locu[çt]|\bwav\b|\bmp3\b|podcast|em voz alta|grava[rç]|falando|\bfal[ae] (?:isso|esse|este|o texto)|\bler (?:isso|esse|este|o texto)|\btts\b/i,
+    model3d: /3\s?d\b|\bglb\b|\bstl\b|\bobj\b|\bmtl\b|gltf|imprim|impress[ãa]o|modelo|modelar|model3d|blender|godot|unity|maquete|escultur|objeto|pe[çc]a|cubo|esfera|cilindro|caneca|vaso|chaveiro|miniatura|boneco/i,
+  }));
+  const FALAS_OLHADAS = 6;
+  /** Os nomes das ferramentas do site que a conversa pede (`texto`: a fala de agora; `historico`: a conversa). */
+  function assuntosDaConversa(texto, historico) {
+    const pede = new Set();
+    const falas = [String(texto || '')];
+    const recentes = Array.isArray(historico) ? historico.slice(-2 * FALAS_OLHADAS) : [];
+    for (const m of recentes) {
+      if (!objeto(m) || !Array.isArray(m.parts)) continue;
+      for (const p of m.parts) {
+        if (!objeto(p)) continue;
+        // só o que a pessoa escreveu: o contexto que a página pôs junto ("\n\n[Bíblia aberta na página: ...") fica de fora
+        if (m.role === 'user' && typeof p.text === 'string') falas.push(p.text.split('\n\n[')[0].slice(0, 4000));
+        const chamada = (p.functionCall && p.functionCall.name) || (p.functionResponse && p.functionResponse.name);
+        if (typeof chamada === 'string') pede.add(chamada);
+      }
+    }
+    for (const [nome, re] of Object.entries(PEDE_O_ASSUNTO)) if (falas.some((f) => re.test(f))) pede.add(nome);
+    return pede;
+  }
+  /**
+   * As declarações das ferramentas que rodam no site. Com `texto` (a fala de agora) e `historico`, as grandes
+   * (PEDE_O_ASSUNTO) só vão quando a conversa fala do assunto delas; sem `texto`, vão todas (a lista completa).
+   */
+  function ferramentasDoSite({ modo = '', texto, historico } = {}) {
     if (!prepararFerramentas()) return [];
+    const pede = texto === undefined ? null : assuntosDaConversa(texto, historico);
     try {
       const decl = [
         ...mod('tools/saudeTools.js').declarations, ...mod('tools/comprasTools.js').declarations,
         ...mod('tools/desafioTools.js').declarations, ...mod('tools/todoTools.js').declarations, DELEGAR,
         ...[declaracaoDasSkills()].filter(Boolean),
         ...[declaracaoDo3d()].filter(Boolean),
+        ...(B && typeof B.falar === 'function' ? [FALAR] : []),
       ];
-      return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo))
+      return decl.filter((d) => FERRAMENTAS_NO_SITE.includes(d.name) && (!SO_NO_MODO[d.name] || SO_NO_MODO[d.name] === modo)
+        && (!pede || !PEDE_O_ASSUNTO[d.name] || pede.has(d.name)))
         .map((d) => JSON.parse(JSON.stringify({ name: d.name, description: d.description, parameters: d.parameters })));
     } catch { return []; }
   }
@@ -1202,16 +1250,46 @@
   const NOTA_3D_WEB = ' Na versão web: o modelo é montado no navegador da pessoa; ela vê a prévia na conversa e baixa o arquivo pelo botão (não há "saida", nem a revisão automática da prévia: peça para ela olhar).';
   function declaracaoDo3d() {
     let d;
-    try { d = mod('tools/model3dTools.js').declarations.find((x) => x.name === 'model3d'); } catch { return null; }
+    // v0.108.0: a declaração pronta do ferramentas-web.js (o model3d-web.js só vem quando a IA chama)
+    try { d = mod('tools/model3dDeclaracao.js'); } catch { d = null; }
+    if (!d) try { d = mod('tools/model3dTools.js').declarations.find((x) => x.name === 'model3d'); } catch { return null; }
     if (!d) return null;
     const props = { ...d.parameters.properties };
     for (const k of ['saida', 'previa', 'conferir']) delete props[k];
     return { name: d.name, description: `${d.description}${NOTA_3D_WEB}`, parameters: { ...d.parameters, properties: props } };
   }
   /** O modelo 3D: { texto } (o resultado para a IA) e, quando deu certo, { arquivos: [{ nome, tipo, bytes, previa? }] }. */
+  /** v0.108.0: a fala da IA: { texto } e, quando deu certo, { arquivos: [{ nome, tipo: 'audio/wav', bytes, fala: true }] }. */
+  async function rodarFala(a, sinal) {
+    if (!B || typeof B.falar !== 'function') return { texto: 'Erro: a voz da IA não carregou nesta página.' };
+    const texto = typeof a.texto === 'string' ? a.texto : '';
+    const r = await B.falar({ texto, voz: typeof a.voz === 'string' ? a.voz : '', estilo: typeof a.estilo === 'string' ? a.estilo : '' }, sinal);
+    if (r.erro) return { texto: `Erro: ${limpo(r.erro, 400)}` };
+    return {
+      texto: `Fala criada (${r.segundos} s, ${r.modelo}${a.voz ? `, voz ${limpo(a.voz, 20)}` : ''}): a pessoa ouve na conversa e baixa o WAV pelo cartão.`,
+      arquivos: [{ nome: 'fala.wav', tipo: 'audio/wav', bytes: r.bytes, fala: true, segundos: r.segundos }],
+    };
+  }
+  // v0.108.0: o modelo 3D vem na primeira vez que a IA chama (do mesmo site; o service worker já guardou o arquivo)
+  let carregando3d = null;
+  function carregar3d() {
+    try { return Promise.resolve(mod('model3d.js')); } catch { /* ainda não veio */ }
+    if (typeof document === 'undefined' || !document.head) return Promise.reject(new Error('sem página'));
+    if (!carregando3d) {
+      carregando3d = new Promise((ok, falha) => {
+        const s = document.createElement('script');
+        s.src = '/model3d-web.js';
+        s.async = true;
+        s.onload = () => ok();
+        s.onerror = () => falha(new Error('não baixou'));
+        document.head.append(s);
+      }).then(() => mod('model3d.js')).catch((e) => { carregando3d = null; throw e; });
+    }
+    return carregando3d;
+  }
   async function rodarModelo3d(a) {
     let M3;
-    try { M3 = mod('model3d.js'); } catch { return { texto: 'Erro: o modelo 3D não carregou nesta página (recarregue).' }; }
+    try { M3 = await carregar3d(); } catch { return { texto: 'Erro: o modelo 3D não carregou nesta página (confira a internet e tente de novo).' }; }
     if (a.acao !== 'gerar') return { texto: 'Erro: model3d aceita a ação gerar.' };
     const pedido = M3.comoTexto(a.prompt).trim();
     if (!pedido) return { texto: 'Erro: descreva o modelo 3D no campo prompt.' };
@@ -1273,6 +1351,7 @@
       return r.erro ? `Erro: ${limpo(r.erro, 300)}` : `Relatório do subagente:\n${String(r.texto || '').slice(0, 30000)}`;
     }
     if (nome === 'model3d') return rodarModelo3d(a);
+    if (nome === 'audio') return rodarFala(a, sinal);
     if (!prepararFerramentas()) return 'Erro: as ferramentas do site não carregaram nesta página.';
     if (nome === 'read_skill') {
       const m = /^(?:\.?\/?skills\/)?([a-z0-9][a-z0-9-]{0,60})(?:\/SKILL\.md)?$/.exec(typeof a.path === 'string' ? a.path.trim() : '');

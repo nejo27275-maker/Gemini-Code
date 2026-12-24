@@ -164,9 +164,10 @@ test('o chat no navegador: a caixa "IA" no topo troca quem responde, nunca duran
   const escolher = (valor) => js(nav, `{ const q = document.getElementById("sel-ia"); q.value = ${JSON.stringify(valor)}; q.dispatchEvent(new Event("change")); }`);
   const status = () => js(nav, 'document.getElementById("status").textContent');
 
-  // sem outra IA com chave: nada a escolher, a caixa fica escondida
+  // sem outra IA com chave: v0.107.1 (a main) a caixa aparece mesmo com uma opção só, dizendo quem responde
   await esperar(nav, `!document.getElementById("aliado-caixa").hidden && ${leuAsIas}`);
-  assert.equal(await js(nav, 'document.getElementById("ia-caixa").hidden'), true);
+  await esperar(nav, '!document.getElementById("ia-caixa").hidden');
+  assert.deepEqual(await opcoes(), ['*=Automático (modelo local)'], 'uma opção só: a IA que responde agora');
 
   // com as chaves (guardadas pela página Chaves): a caixa aparece com quem responde primeiro
   config.saveConfig({ iaChaves: { claude: BOA, gpt: GPT } });

@@ -1,3 +1,45 @@
+## 0.108.0 — respostas mais rápidas e certas no site: pedido mais leve, a IA sabe o que tem, a pesquisa recusada não se repete, o chat abre mais leve e a voz da IA em WAV
+
+- **O pedido de cada mensagem ficou mais leve:** a declaração do modelo 3D (a maior das ferramentas do site, ~4.400
+  letras, metade do que ia junto) só vai quando a conversa fala dele (3D, GLB, STL, OBJ, impressão, peça, modelo,
+  Blender, Godot...; numa fala da pessoa, nas últimas da conversa ou numa chamada a ele que já está lá). O contexto que
+  a página põe junto (a Bíblia aberta, o estudo) não conta como assunto. As outras ferramentas (compras, desafios,
+  tarefas, subagente, skills; a saúde no modo medicina) são pequenas e continuam indo sempre. São mais de 3.000 letras
+  a menos em quase todo pedido.
+- **A IA sabe o que tem em cada pedido:** antes o sistema do chat dizia "você tem uma ferramenta só" e "não tem
+  internet nem acesso ao aparelho" mesmo com as ferramentas do site, com a pesquisa no Google ligada e com o aparelho
+  ligado, e a IA podia recusar o que conseguia fazer. Agora: "a ferramenta criar_imagem" (sem o "só"); com a pesquisa,
+  o sistema diz que ela está ligada e pede para dizer de quando é a informação, sem escrever links de memória (e volta
+  ao de sempre quando a chave recusa a pesquisa); com o aparelho ligado, sai a frase de que não tem acesso a ele.
+- **A pesquisa recusada não se repete:** na chave grátis dos modelos novos a pesquisa no Google não vem, e cada
+  pergunta com "hoje", "preço" ou "notícia" gastava um pedido recusado (e mais um da cota) antes da resposta, com o
+  mesmo aviso toda vez. Agora a recusa fica lembrada por um dia, cifrada no cofre do navegador; "pesquise" (ou "no
+  google", "na internet") com todas as letras tenta mesmo assim, e guardar uma chave nova esquece a recusa.
+- **O chat abre mais leve:** o modelo 3D (`model3d-web.js`, ~100 KB) saiu das tags do chat, do início e do modo voz:
+  a página só baixa quando a IA chama o model3d (uma tag do próprio site, uma vez só, mesmo com duas chamadas juntas; se
+  não baixar, a IA recebe o erro e a próxima chamada tenta de novo). O service worker continua guardando o arquivo, então
+  ele abre sem internet. A declaração do model3d vem pronta no `ferramentas-web.js` (`tools/model3dDeclaracao.js`, a
+  mesma do celular). O chat carrega 1.258 KB em vez de 1.348 KB (400 KB compactados em vez de 430 KB).
+- **A voz da IA em WAV direto no site (a ferramenta `audio`):** antes só pelo aparelho (o espeak do celular). Agora a
+  IA grava a fala com o modelo de voz do Gemini que a chave tem (o melhor primeiro: o mais novo, o completo antes do
+  lite), com uma das 30 vozes prontas do Google e um estilo curto ("alegre e devagar"); nunca imita a voz de alguém. O
+  WAV aparece na conversa com o player e o Baixar, guardado cifrado como os áudios da pessoa (`fala:<id>`), e sai junto
+  quando a conversa é apagada. O Google devolve o WAV pronto ou o PCM cru, que ganha o cabeçalho aqui. Cota acabada
+  (429) ou chave recusada voltam como erro para a IA explicar; o modelo que a chave não tem passa para o próximo. A
+  ferramenta só vai no pedido quando a conversa fala de áudio, voz, narração ou WAV, e tem um atalho em "Todas as
+  funções".
+- **O seletor de tamanho da resposta (v0.107.0) vale também na versão web:** o chat já mandava a escolha (Resumida, Na
+  medida ou Completa), mas o site da Vercel ignorava. Agora a instrução vai no pedido da web como no servidor do
+  celular, com o mesmo texto, que mora no `modos-nucleo.js` (`instrucaoDoTamanho`); o design, que responde em JSON, fica
+  de fora. Só a página que manda a escolha (o chat) ganha a instrução: o bichinho (que fala em frases curtas), o estudo
+  e os clientes antigos ficam como estavam, e o teste dos modos, do bichinho e do estudo voltaram a passar sem mudança.
+- **O aviso de esperar para trocar de IA não some mais:** o chat anunciava "Pensando…" ao enviar e de novo quando o
+  servidor dizia o mesmo; esse segundo "Pensando…" podia chegar depois do aviso "Espere a resposta terminar para trocar
+  de IA" e apagá-lo (o teste da caixa da IA falhava às vezes no CI por isso). Agora o mesmo estado não é anunciado duas
+  vezes seguidas; o que a resposta anuncia no meio ("Usando: …", "Pronto: …") faz o próximo "Pensando…" voltar.
+- Com a main da v0.107.1/0.107.2: o teste da caixa da IA espera a caixa visível com uma opção só, e o menu visual da IA
+  usa o `MutationObserver` pelo `window` (o lint recusava o nome solto).
+
 ## 0.107.2 — seletores funcionais e sem rótulos
 
 - Os três controles do topo agora mostram somente os seletores, sem as letrinhas de rótulo, com tamanho adequado para toque.
