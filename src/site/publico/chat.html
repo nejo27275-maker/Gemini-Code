@@ -230,7 +230,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
       <span>Até terminar</span>
     </button>
-    <button id="btn-ultra" class="botao-sec botao-ate botao-ultra" type="button" aria-pressed="false" aria-label="Modo Ultra" title="Modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota)" hidden>
+    <button id="btn-ultra" class="botao-sec botao-ate botao-ultra" type="button" aria-pressed="false" aria-label="Modo Ultra" title="Modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
       <span>Ultra</span>
     </button>
@@ -250,14 +250,16 @@
       <label id="modo-caixa" class="aliado-caixa">
         <select id="sel-modo" class="sel-aliado" aria-label="Modelo e modo da conversa">
           <option value="">Normal</option>
-          <option value="__ultra">Ultra</option>
           <option value="medicina" title="Saúde e estudo de medicina">Medicina</option>
           <option value="cyber" title="Segurança digital defensiva">Cyber</option>
         </select>
       </label>
-      <label id="ia-caixa" class="aliado-caixa" hidden>
-        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
-      </label>
+      <div id="ia-caixa" class="aliado-caixa ia-caixa" hidden>
+        <button id="btn-ia-picker" class="sel-aliado btn-ia-picker" type="button" aria-haspopup="dialog" aria-label="Quem responde">
+          <span id="ia-picker-nome">Gemini</span>
+        </button>
+        <select id="sel-ia" class="sel-aliado sel-ia-controle" aria-label="Qual IA responde" aria-hidden="true" tabindex="-1"></select>
+      </div>
       <!-- v0.107.0: tamanho da resposta, aplicado pelo servidor ao prompt da próxima mensagem -->
       <label id="resposta-caixa" class="aliado-caixa">
         <select id="sel-resposta" class="sel-aliado" aria-label="Tamanho da resposta" title="Escolha se a resposta deve ser resumida, equilibrada ou completa">

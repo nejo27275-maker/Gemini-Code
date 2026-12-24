@@ -81,17 +81,9 @@
   }
   // o pedido do atalho sai da barra (recarregar não liga o modo de novo por cima da escolha da pessoa)
   if (G.abertura && (G.abertura.modo || G.abertura.painel) && /[?&](modo|painel)=/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch { /* fica na barra */ } }
-  elSelModo.value = ultra ? '__ultra' : modo;
+  elSelModo.value = modo;
   elSelModo.addEventListener('change', () => {
     const valor = elSelModo.value;
-    if (valor === '__ultra') {
-      modo = '';
-      marcarUltra(true);
-      try { sessionStorage.setItem(MODO_GUARDADO, '__ultra'); } catch { /* sem armazenamento */ }
-      if (WEB && window.GeminiWebBase) window.GeminiWebBase.esquecerPausados();
-      anunciar('Modelo Ultra ligado: vale a partir da próxima mensagem.');
-      return;
-    }
     marcarUltra(false);
     modo = valor;
     try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* sem armazenamento */ }
@@ -856,7 +848,6 @@
     ultra = Boolean(ligado);
     elUltra.setAttribute('aria-pressed', String(ultra));
     if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
-    if (elSelModo) elSelModo.value = ultra ? '__ultra' : modo;
   }
   // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
   let melhorar = true;
@@ -1332,7 +1323,6 @@
     // v0.88.0: na web, mexer no Ultra é a pessoa pedindo outra tentativa: os modelos que o modo contínuo deixou de lado
     // (sem cota) voltam a ser tentados, como nos Ajustes do app
     if (WEB && window.GeminiWebBase) window.GeminiWebBase.esquecerPausados();
-    elSelModo.value = ultra ? '__ultra' : modo;
     anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
   });
   elAte.addEventListener('click', () => {
@@ -1665,7 +1655,7 @@
   window.addEventListener('pageshow', (ev) => { if (ev.persisted) carregarIas(); });
   elSelIa.addEventListener('change', async () => {
     const valor = elSelIa.value;
-    const voltar = () => { elSelIa.value = iaAtual; };
+    const voltar = () => { elSelIa.value = iaAtual; elSelIa.dispatchEvent(new Event('gc-ia-sync')); };
     if (valor === iaAtual) return;
     if (trocandoIa) { voltar(); return; }
     if (ocupado) { anunciar('Espere a resposta terminar para trocar de IA.'); voltar(); return; }
@@ -1681,6 +1671,96 @@
     const agora = d.estado && typeof d.estado.agora === 'string' ? d.estado.agora : '';
     anunciar(agora ? `Agora responde ${agora}.` : 'Troquei a IA.');
   });
+
+  // Seletor visual de IA: a seleção continua sendo aplicada pelo select e pelo fluxo existente acima.
+  (function montarSeletorVisualIa() {
+    const botao = $('btn-ia-picker');
+    const nome = $('ia-picker-nome');
+    if (!botao || !nome || !elSelIa) return;
+
+    const dlg = criar('dialog', 'ia-picker');
+    dlg.id = 'ia-picker';
+    dlg.setAttribute('aria-labelledby', 'ia-picker-titulo');
+    const topo = criar('div', 'ia-picker-topo');
+    const titulo = criar('h2', 'ia-picker-titulo', 'Quem responde');
+    titulo.id = 'ia-picker-titulo';
+    const fechar = criar('button', 'ia-picker-fechar', '✕');
+    fechar.type = 'button';
+    fechar.setAttribute('aria-label', 'Fechar');
+    fechar.addEventListener('click', () => dlg.close());
+    topo.append(titulo, fechar);
+
+    const explica = criar('p', 'ia-picker-explica', 'Escolha qual IA responde às mensagens do chat.');
+    const busca = criar('input', 'ia-picker-busca');
+    busca.type = 'search';
+    busca.placeholder = 'Procurar IA';
+    busca.maxLength = 80;
+    busca.autocomplete = 'off';
+    busca.setAttribute('aria-label', 'Procurar IA');
+    const conta = criar('p', 'ia-picker-conta');
+    const lista = criar('ul', 'ia-picker-lista');
+    lista.setAttribute('aria-label', 'IAs disponíveis');
+    dlg.append(topo, explica, busca, conta, lista);
+    document.body.append(dlg);
+
+    function renderizar() {
+      const termo = busca.value.trim().toLocaleLowerCase();
+      const opcoes = Array.from(elSelIa.options).filter((op) => op.value !== '');
+      const visiveis = opcoes.filter((op) => op.textContent.trim().toLocaleLowerCase().includes(termo));
+      lista.replaceChildren();
+      for (const op of visiveis) {
+        const item = criar('li', 'ia-picker-item');
+        const escolha = criar('button', 'ia-picker-opcao', op.textContent.trim());
+        escolha.type = 'button';
+        escolha.setAttribute('aria-pressed', String(op.value === elSelIa.value));
+        escolha.disabled = elSelIa.disabled;
+        escolha.addEventListener('click', () => {
+          if (elSelIa.disabled) return;
+          if (elSelIa.value !== op.value) {
+            elSelIa.value = op.value;
+            elSelIa.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          dlg.close();
+          sincronizar();
+        });
+        item.append(escolha);
+        lista.append(item);
+      }
+      conta.textContent = termo
+        ? (visiveis.length ? `${visiveis.length} ${visiveis.length === 1 ? 'IA encontrada' : 'IAs encontradas'}` : 'Nenhuma IA encontrada.')
+        : `${opcoes.length} ${opcoes.length === 1 ? 'IA disponível' : 'IAs disponíveis'}`;
+      if (!visiveis.length) lista.append(criar('li', 'ia-picker-vazio', 'Nenhuma IA encontrada.'));
+    }
+
+    function sincronizar() {
+      const selecionada = elSelIa.selectedOptions && elSelIa.selectedOptions[0];
+      const rotulo = selecionada ? selecionada.textContent.trim() : 'Escolher IA';
+      nome.textContent = rotulo || 'Escolher IA';
+      botao.disabled = elSelIa.disabled;
+      botao.title = elSelIa.title || 'Escolher qual IA responde';
+      botao.setAttribute('aria-label', `Quem responde: ${rotulo || 'nenhuma IA selecionada'}`);
+      botao.setAttribute('aria-controls', 'ia-picker');
+      if (dlg.open) renderizar();
+    }
+
+    botao.addEventListener('click', () => {
+      if (botao.disabled) return;
+      busca.value = '';
+      renderizar();
+      dlg.showModal();
+      if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) busca.focus({ preventScroll: true });
+    });
+    busca.addEventListener('input', renderizar);
+    dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
+    elSelIa.addEventListener('change', sincronizar);
+    elSelIa.addEventListener('gc-ia-sync', sincronizar);
+    // v0.108.0: pelo window (o lint conhece só os globais da lista do eslint.config.js); sem ele, o change e o gc-ia-sync bastam
+    if (typeof window.MutationObserver === 'function') {
+      const observador = new window.MutationObserver(sincronizar);
+      observador.observe(elSelIa, { childList: true, subtree: true, attributes: true });
+    }
+    sincronizar();
+  })();
 
   /** v0.52.0: as sugestões do aliado no lugar das da página (como texto, cada uma um botão). */
   function trocarSugestoes(lista) {
