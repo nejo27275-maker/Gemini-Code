@@ -475,6 +475,60 @@ svg { display: block; }
   min-height: 26px; /* v0.100.0: um alvo de toque de 24 px ou mais (a escolha do aliado e a da IA) */
 }
 .sel-aliado:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+
+/* Seletor de IA: botão compacto no topo e janela própria, no visual do APK 0.107.0. */
+.escolhas-topo > .ia-caixa { flex-grow: 1.4; }
+.btn-ia-picker {
+  position: relative; display: block; width: 100%; min-width: 0; max-width: none; overflow: hidden;
+  white-space: nowrap; text-align: left; cursor: pointer; padding: 1px 20px 1px 8px;
+  font: inherit; font-size: 12px;
+}
+.btn-ia-picker::after {
+  content: ""; position: absolute; right: 8px; top: 50%; width: 5px; height: 5px; margin-top: -4px;
+  border: solid var(--texto-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.btn-ia-picker:hover:not(:disabled) { background: var(--superficie-2); }
+.btn-ia-picker:disabled { border-style: dashed; cursor: not-allowed; }
+.sel-ia-controle { display: none !important; }
+
+/* Janela "Quem responde", inspirada no seletor do APK 0.107.0. */
+.ia-picker {
+  border: 1px solid var(--borda); border-radius: 16px; padding: 0; background: var(--superficie); color: var(--texto);
+  width: min(560px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 24px));
+  max-height: none; overflow: hidden; font-size: 15px; line-height: 1.45;
+}
+.ia-picker[open] { display: flex; flex-direction: column; }
+.ia-picker::backdrop { background: rgba(0, 0, 0, 0.45); }
+.ia-picker button, .ia-picker input { font: inherit; color: inherit; }
+.ia-picker button { cursor: pointer; }
+.ia-picker :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.ia-picker-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
+.ia-picker-titulo { margin: 0; font-size: 17px; }
+.ia-picker-fechar { width: 36px; height: 36px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--texto-2); }
+.ia-picker-fechar:hover { background: var(--superficie-2); }
+.ia-picker-explica { margin: 0; padding: 0 16px 10px; color: var(--texto-2); font-size: 13.5px; }
+.ia-picker-busca { display: block; width: calc(100% - 32px); min-height: 42px; margin: 0 16px 8px; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie-2); }
+.ia-picker-busca::placeholder { color: var(--texto-2); opacity: 1; }
+.ia-picker-conta { margin: 0 16px 8px; color: var(--texto-2); font-size: 13px; }
+.ia-picker-lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 2px 16px max(12px, env(safe-area-inset-bottom)); list-style: none; display: grid; align-content: start; gap: 5px; }
+.ia-picker-item { position: relative; border-radius: 10px; }
+.ia-picker-opcao {
+  position: relative; display: grid; gap: 1px; width: 100%; min-height: 48px; align-content: center;
+  padding: 7px 38px 7px 12px; border: 1px solid var(--borda); border-radius: 10px;
+  background: var(--superficie); text-align: left;
+}
+.ia-picker-opcao:hover { background: var(--superficie-2); }
+.ia-picker-opcao[aria-pressed="true"] { border-color: var(--acento); background: var(--superficie-2); }
+.ia-picker-opcao[aria-pressed="true"]::after {
+  content: "✓"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  color: var(--acento); font-weight: 700;
+}
+.ia-picker-opcao:disabled { cursor: progress; }
+.ia-picker-vazio { margin: 8px 0; padding: 12px; color: var(--texto-2); font-size: 13px; text-align: center; }
+@media (max-width: 560px) {
+  .escolhas-topo { gap: 8px; }
+  .ia-picker { width: 100vw; max-width: none; height: min(92dvh, 780px); margin: auto 0 0; border-radius: 18px 18px 0 0; border-width: 1px 0 0; }
+}
 a.botao-sec { color: inherit; text-decoration: none; }
 .mic-chat {
   flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center;
