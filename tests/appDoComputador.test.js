@@ -330,8 +330,10 @@ test('a área de trabalho no Linux: a pasta que a pessoa usa; se for a própria 
   assert.equal(mesa(null), path.join(casa, 'Desktop'));
   assert.equal(mesa('XDG_DESKTOP_DIR="$HOME/"\n'), null, 'a área de trabalho desligada aponta para a própria conta');
   assert.equal(mesa('#XDG_DESKTOP_DIR="$HOME/nada"\n'), path.join(casa, 'Desktop'), 'uma linha comentada não vale');
-  fs.mkdirSync(path.join(casa, 'a"b'));
-  if (!WINDOWS) assert.equal(mesa('XDG_DESKTOP_DIR="$HOME/a\\"b"\n'), path.join(casa, 'a"b'));
+  if (!WINDOWS) { // no Windows, um nome não pode ter aspas
+    fs.mkdirSync(path.join(casa, 'a"b'));
+    assert.equal(mesa('XDG_DESKTOP_DIR="$HOME/a\\"b"\n'), path.join(casa, 'a"b'));
+  }
   const outra = novaPasta('config');
   fs.writeFileSync(path.join(outra, 'user-dirs.dirs'), `XDG_DESKTOP_DIR="${casa.replace(/\\/g, '\\\\')}"\n`);
   assert.equal(atalhos.mesaDoLinux({ env: { XDG_CONFIG_HOME: outra }, casa }), null);
