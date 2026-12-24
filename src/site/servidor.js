@@ -2446,6 +2446,7 @@ function criarServidorSite({
   // ---------------------------------------------------------------------------
   const MAX_LEITURAS_DE_MODELOS = 100; // por 10 minutos: a janela lê a lista de cada IA com chave (são mais de 40 na tabela)
   let leiturasDeModelos = [];
+  let lendoCatalogo = null; // a leitura do catálogo público em andamento
   const lendoModelos = new Map(); // a IA -> a leitura em andamento (dois pedidos juntos esperam a mesma)
   function estadoDosModelos() {
     const { loadConfig, DEFAULT_CONFIG } = require('../config');
@@ -2495,6 +2496,19 @@ function criarServidorSite({
         // a lista da chave do Gemini também diz qual é o "pro" do Ultra automático
         if (id === 'gemini' && cfg.apiKey) require('../ultra').lembrarLista(cfg, modelos.map((m) => m.id));
         return json(res, 200, { ia: id, modelos: modelos.slice(0, 2000), total: modelos.length, ...(id === 'gemini' ? { estado: estadoDosModelos() } : {}) });
+      }
+      if (rota === 'catalogo') {
+        // v0.109.0: os modelos das IAs que ainda não têm chave (um catálogo público, lido sem chave nenhuma)
+        if (solo) return json(res, 200, { fonte: '', grupos: [], outras: [] });
+        const agora = Date.now();
+        leiturasDeModelos = leiturasDeModelos.filter((t) => agora - t < 10 * 60 * 1000);
+        if (leiturasDeModelos.length >= MAX_LEITURAS_DE_MODELOS) {
+          registrarSeguranca('bloqueio_excesso_tentativas');
+          return json(res, 429, { erro: 'pedidos demais: espere alguns minutos' });
+        }
+        lendoCatalogo ||= require('../ias').catalogoPublico({ forcar: corpo.forcar === true, fetchFn: (...a) => { leiturasDeModelos.push(Date.now()); return fetchIas(...a); } })
+          .finally(() => { lendoCatalogo = null; });
+        try { return json(res, 200, E.catalogo(cfg, await lendoCatalogo)); } catch (e) { return json(res, 502, { erro: textoIa(e && e.message) }); }
       }
       if (rota === 'escolher') {
         if (ocupado) return json(res, 409, { erro: 'espere a resposta terminar para trocar de modelo' });

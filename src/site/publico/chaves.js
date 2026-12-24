@@ -204,6 +204,7 @@
   let respondia = '';
   const quem = api && window.GeminiQuemResponde ? window.GeminiQuemResponde.criar({
     api,
+    abrirChaves: (d) => { if (d) pedirChaveDe(d); else $('t-ias-guardar').scrollIntoView({ block: 'start' }); },
     anunciar: (t) => mensagem('ias-msg', t),
     aoMudar: (e) => {
       $('ias-ultra').textContent = e.solo ? '' : `Com o ⚡ Ultra ligado: ${e.ultra.mesmo ? 'o mesmo do Normal, pensando no máximo' : e.ultra.rotulo}.`;
@@ -214,6 +215,43 @@
       if (mudou) carregarIas(); // a lista marca quem responde agora
     },
   }) : null;
+  // v0.109.0: o modelo sem chave que a pessoa tocou na janela "Quem responde" ({ modo, ia, id, nome }): esta página já abre
+  // naquela IA e, com a chave guardada, escolhe o modelo sozinha
+  let desejo = null;
+  function pedirChaveDe(d) {
+    const texto = (t, max) => (typeof t === 'string' ? window.GeminiModelos.limpar(t, max) : '');
+    const d2 = d && typeof d === 'object' ? { modo: d.modo === 'ultra' ? 'ultra' : 'normal', ia: texto(d.ia, 40), id: texto(d.id, 140), nome: texto(d.nome, 120) } : null;
+    desejo = null;
+    if (!d2 || !d2.id || !d2.nome) return;
+    if (d2.ia === 'gemini') { $('t-gemini').scrollIntoView({ block: 'start' }); return; }
+    const ia = iasAtuais.find((x) => x.id === d2.ia);
+    if (!ia) return;
+    desejo = d2;
+    $('ias-qual').value = ia.id;
+    dicaDaChave();
+    mensagem('ias-msg', `Cole a chave do ${ia.nome}: com ela guardada, o ${d2.nome} passa a responder no ${d2.modo === 'ultra' ? 'Ultra' : 'Normal'}.`);
+    $('t-ias-guardar').scrollIntoView({ block: 'start' });
+    $('ias-chave').focus({ preventScroll: true });
+  }
+  /** O mesmo modelo na lista da empresa: o catálogo escreve "claude-opus-9.1" onde ela escreve "claude-opus-9-1" ou "...-20270101". */
+  function acharDesejado(modelos, d) {
+    const igual = (t) => String(t).toLowerCase().replace(/[._]/g, '-');
+    const quero = igual(d.id);
+    const nomes = (Array.isArray(modelos) ? modelos : []).filter((m) => m && typeof m.id === 'string' && typeof m.valor === 'string' && m.deSempre !== true);
+    return nomes.find((m) => igual(m.id) === quero) || nomes.find((m) => igual(m.id.split('/').pop()) === quero) || nomes.find((m) => igual(m.id).startsWith(`${quero}-`) && /^(?:latest|\d{4,8}|\d{4}-\d{2}-\d{2})$/.test(igual(m.id).slice(quero.length + 1))) || null;
+  }
+  async function escolherDesejado(ia) {
+    const d = desejo;
+    if (!d || d.ia !== ia.id) return '';
+    desejo = null;
+    try {
+      const lista = await chamar('/api/modelos/lista', { ia: ia.id });
+      const m = acharDesejado(lista.modelos, d);
+      if (!m) return ` O ${d.nome} não está na lista da sua chave: toque em "Escolher quem responde" para ver os que ela tem.`;
+      await chamar('/api/modelos/escolher', { modo: d.modo, valor: m.valor });
+      return ` Agora o ${d.nome} responde no ${d.modo === 'ultra' ? 'Ultra' : 'Normal'}: já pode voltar para o chat.`;
+    } catch (e) { return ` Falta escolher o modelo (${e.message}): toque em "Escolher quem responde".`; }
+  }
   $('ias-quem').addEventListener('click', () => { if (quem) quem.abrir('', $('ias-quem')); });
   async function usarIa(id, botao) {
     botao.disabled = true;
@@ -238,9 +276,11 @@
     try {
       const d = await chamar('/api/chaves/ias/guardar', { id: ia.id, chave });
       desenharIas(d.estado || {});
-      const usar = ia.emUso ? '' : ' Para responder com ela, toque em Usar.';
+      const feito = await escolherDesejado(ia);
+      if (feito) await carregarIas();
+      const usar = feito || (ia.emUso ? '' : ' Para responder com ela, toque em Usar.');
       mensagem('ias-msg', d.conferida ? `Pronto: ${d.motivo || 'a chave foi conferida.'} A chave do ${ia.nome} está guardada.${usar}`
-        : `Chave do ${ia.nome} guardada, mas não deu para conferir agora: ${d.motivo || 'sem resposta.'} Se ela estiver errada, o primeiro pedido avisa.`, !d.conferida);
+        : `Chave do ${ia.nome} guardada, mas não deu para conferir agora: ${d.motivo || 'sem resposta.'} Se ela estiver errada, o primeiro pedido avisa.${feito}`, !d.conferida);
     } catch (e) {
       mensagem('ias-msg', e.message, true);
     }
@@ -567,7 +607,12 @@
 
   if (!api) { mensagem('gemini-msg', 'Abra esta página pelo endereço que o terminal mostrou (gemini-code site).', true); return; }
   carregar();
-  carregarIas();
+  carregarIas().then(() => {
+    // vindo da janela "Quem responde" do chat: o pedido vale uma vez
+    let d = null;
+    try { d = JSON.parse(sessionStorage.getItem('gc-modelo-desejado') || 'null'); sessionStorage.removeItem('gc-modelo-desejado'); } catch { /* nada pedido */ }
+    if (d) pedirChaveDe(d);
+  });
   // v0.105.0: na versão web não há projeto nem cofre de chaves para comandos (isso é do gemini-code instalado)
   if (G.modo !== 'web') { carregarCofre(); carregarProjeto(); }
 })();

@@ -4,6 +4,15 @@
   celular sai o quadradinho do logo, para o nome caber inteiro.
 - **"Quem responde" é a janela do app:** os modelos de verdade das suas chaves, uma escolha para o Normal e outra para o
   Ultra. Ela entra no lugar da lista de IAs que ficava no menu ☰.
+- **Ela mostra os modelos de todas as IAs, com chave ou sem:** Claude, GPT, Grok, DeepSeek, Mistral, Meta, Qwen e as
+  outras, no Normal e no Ultra. No app 0.107.0 só apareciam as IAs com chave guardada.
+  - Cada empresa aparece com todos os modelos dela, e a conta soma todas ("85 modelos: 2 prontos, 83 pedem a chave").
+  - Um modelo sem chave vem marcado com "precisa da chave". Um toque diz de quem é a chave e onde pegar, e leva para a
+    página Chaves já naquela IA; com a chave guardada, o modelo tocado passa a responder sozinho, no modo em que você tocou.
+  - Com a chave do OpenRouter, os modelos das outras empresas já respondem por ela.
+  - Uma fila com o nome de cada IA leva direto aos modelos dela, e a busca procura em todas.
+  - Os nomes são lidos na hora do catálogo público do OpenRouter (ou do da Vercel, se ele falhar), sem chave e sem nada da
+    pessoa no pedido. Com a chave, a lista é a da própria empresa.
 - **O tamanho da resposta** (Curta, Na medida, Completa) fica guardado neste aparelho, e não só até fechar a aba.
 - **As funções do app 0.107.0 passam a valer no site** (a lista completa está logo abaixo, em "0.107.0 do app").
 - **Continua tudo o que entrou da 0.107.0 à 0.108.1 do site:** o pedido mais leve, a pesquisa recusada que não se repete, a

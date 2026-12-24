@@ -917,6 +917,7 @@
   // src/escolhaDeModelo.js do aparelho. Na web a escolha mora em dois lugares, os dois no cofre: os ajustes (o modelo do
   // Gemini e o Ultra) e o "ias-web" (a outra IA do Normal e o modelo de cada uma).
   // ---------------------------------------------------------------------------
+  const VALIDADE_DO_CATALOGO_MS = 12 * 60 * 60 * 1000;
   const escolhaDeModelo = () => { I(); return mod('escolhaDeModelo.js'); };
   /** A config como a do aparelho (sem a chave do Gemini: só se há uma), para o escolhaDeModelo.js. */
   async function cfgDaEscolha() {
@@ -953,6 +954,21 @@
       }
       // a lista da chave do Gemini também diz quem é o automático de agora (o Flash e o Pro mais novos)
       return json(200, { ia: id, modelos: modelos.slice(0, MAX_MODELOS), total: modelos.length, ...(id === 'gemini' ? { estado: E.estado(cfg, await automaticosDaChave()) } : {}) });
+    }
+    if (rota === 'catalogo') {
+      // v0.109.0: os modelos das IAs que ainda não têm chave, de um catálogo público (sem chave nenhuma no pedido). Fica
+      // guardado neste navegador por 12 horas; sem internet, vale o último lido.
+      const guardado = await B.dados.ler('catalogo-ias').catch((e) => { if (e && e.trancado) throw e; return null; });
+      const serve = objeto(guardado) && Array.isArray(guardado.itens) && guardado.itens.length > 0;
+      if (serve && corpo.forcar !== true && Date.now() - Number(guardado.em) < VALIDADE_DO_CATALOGO_MS) return json(200, E.catalogo(cfg, guardado));
+      try {
+        const novo = await I().catalogoPublico({ fetchFn: buscarNaIa, forcar: corpo.forcar === true });
+        await B.dados.guardar('catalogo-ias', novo).catch((e) => { if (e && e.trancado) throw e; /* sem espaço: só não guarda */ });
+        return json(200, E.catalogo(cfg, novo));
+      } catch (e) {
+        if (e && e.trancado) throw e;
+        return serve ? json(200, E.catalogo(cfg, guardado)) : json(502, { erro: limpo(e && e.message) || 'não deu para ler o catálogo das outras IAs agora' });
+      }
     }
     if (rota === 'escolher') {
       const p = E.planejar(corpo.modo, corpo.valor, cfg);

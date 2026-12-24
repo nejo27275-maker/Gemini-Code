@@ -86,7 +86,7 @@ async function subirSite(t) {
     },
   });
   // v0.100.0: as outras IAs com uma empresa de mentira (a lista de modelos; nada sai daqui)
-  const fetchIas = async () => new Response(JSON.stringify({ data: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map((id) => ({ id })) }), { status: 200, headers: { 'content-type': 'application/json' } });
+  const fetchIas = async (url) => new Response(String(url).startsWith('https://openrouter.ai/') ? JSON.stringify(require('./fixtures/catalogo-das-ias.json')) : JSON.stringify({ data: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map((id) => ({ id })) }), { status: 200, headers: { 'content-type': 'application/json' } });
   const s = site.criarServidorSite({ conversar, testarTudo, conselho, fetchIas, lerModelosDoOllama: async () => [{ name: 'qwen3:4b', sizeGB: 2.6 }], pasta: projeto, chaves: { estado: () => ({ configurada: true, precisa: false }) }, ouvirNoAparelho: null, melhorarPadrao: () => false });
   await new Promise((r) => s.servidor.listen(0, '127.0.0.1', r));
   t.after(() => s.servidor.close());
@@ -179,8 +179,11 @@ const ESTADOS = [
     })()`);
     await ses.esperar('!document.getElementById("ia-caixa").hidden && !document.getElementById("escolhas-topo").hidden && /^Claude/.test(document.getElementById("quem-nome").textContent)');
     await ses.js(clicar('#btn-quem'));
-    await ses.esperar('document.getElementById("dlg-quem").open && /^[0-9]+ modelos para escolher$/.test(document.querySelector(".qr-conta").textContent)');
+    await ses.esperar('document.getElementById("dlg-quem").open && /^[0-9]+ modelos: [0-9]+ prontos, [0-9]+ pedem a chave$/.test(document.querySelector(".qr-conta").textContent)');
     await ses.js(clicar('#qr-aba-ultra'));
+    // v0.109.0: um modelo sem chave aberto, com o que falta embaixo dele
+    await ses.js(clicar('.qr-sem-chave'));
+    await ses.esperar('Boolean(document.querySelector(".qr-falta .qr-forte"))');
   }],
   ['/design', 'um retângulo selecionado', async (ses) => {
     await ses.tecla('r', 'KeyR', 82, { text: 'r' });

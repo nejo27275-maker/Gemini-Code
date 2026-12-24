@@ -1739,7 +1739,12 @@
   // a janela diz por que a escolha não vale (nunca um modelo que não é o que responde).
   const quem = window.GeminiQuemResponde.criar({
     api, anunciar, ultraLigado: () => ultra, ligarUltra: (sim) => trocarUltra(sim), ocupado: () => ocupado, aoMudar: () => mostrarQuem(),
-    abrirChaves: () => { pararDeFalar(); location.href = G.enderecoCom('/chaves', token); },
+    abrirChaves: (desejo) => {
+      pararDeFalar();
+      // v0.109.0: a página Chaves já abre naquela IA e, com a chave guardada, escolhe o modelo tocado
+      try { if (desejo) sessionStorage.setItem('gc-modelo-desejado', JSON.stringify(desejo)); else sessionStorage.removeItem('gc-modelo-desejado'); } catch { /* sem sessionStorage: a pessoa escolhe lá */ }
+      location.href = G.enderecoCom('/chaves', token);
+    },
   });
   function mostrarQuem() {
     const e = quem.estado();

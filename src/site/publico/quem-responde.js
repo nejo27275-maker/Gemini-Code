@@ -2,6 +2,8 @@
  * modelos de resposta que ela tem (os da chave do Gemini, os de cada outra IA com chave e, no aparelho, os locais).
  *   - as listas são lidas da empresa de cada chave quando a janela abre (/api/modelos/lista, sem gastar crédito): nenhum
  *     nome de modelo mora aqui, então um modelo novo aparece sozinho;
+ *   - v0.109.0: as IAs que ainda não têm chave também aparecem, com os modelos delas (/api/modelos/catalogo, um catálogo
+ *     público): um toque diz qual chave falta e leva para guardar, já com aquela IA e aquele modelo escolhidos;
  *   - um toque já vale (/api/modelos/escolher), no site do celular, no terminal (é o mesmo config) e na versão web;
  *   - o que vem de fora (o nome do modelo, o motivo de um erro) entra só como texto (textContent).
  * As páginas chamam GeminiQuemResponde.criar({ api, ... }) e desenham o botão delas com o estado (aoMudar). */
@@ -9,7 +11,8 @@
   'use strict';
   const G = window.GeminiSite;
   const MN = window.GeminiModelos;
-  const POUCOS = 8; // por IA, quando a janela tem mais de uma (o "Ver todos" abre o resto)
+  const POUCOS = 8; // de quem serve os modelos de todas as empresas, como o OpenRouter (o "Ver todos" abre o resto)
+  const DE_UMA_EMPRESA = 40; // v0.109.0: os de uma empresa aparecem todos (só uma lista muito comprida tem o "Ver todos")
   const MUITOS = 60; // com uma IA só, e na busca
   const JUNTAS = 4; // listas lidas ao mesmo tempo
   const MODOS = Object.freeze({ normal: 'Normal', ultra: 'Ultra' });
@@ -49,7 +52,8 @@
   /**
    * A janela de uma página. `api(rota, corpo)`: o pedido ao servidor dela. `ultraLigado`/`ligarUltra`: o botão ⚡ da página
    * (sem ele, a aba Ultra só escolhe). `ocupado`: uma resposta está saindo (não troca). `aoMudar(estado)`: quem responde
-   * mudou ou foi lido agora. `abrirChaves`: leva à página Chaves (sem ela, a janela não oferece).
+   * mudou ou foi lido agora. `abrirChaves(desejo)`: leva à página Chaves (sem ela, a janela não oferece); `desejo` é o
+   * modelo sem chave que a pessoa tocou ({ modo, ia, id, nome }), ou undefined.
    */
   function janela({ api, ultraLigado = () => false, ligarUltra = null, ocupado = () => false, aoMudar = () => {}, anunciar = () => {}, abrirChaves = null }) {
     let estado = null;
@@ -59,6 +63,8 @@
     const listas = new Map(); // a IA -> { itens } | { erro } | { desligado } (o Ollama), com { lendo } enquanto chega
     const inteiras = new Set(); // as seções com "Ver todos"
     let secoes = [];
+    let catalogo = { grupos: [], outras: [] }; // v0.109.0: as IAs sem chave e os modelos delas; { lendo } e { erro }
+    let querendo = null; // o modelo sem chave tocado por último: { valor, ia } (mostra a chave que falta embaixo dele)
     let p = null; // as partes da janela (montada na primeira vez que abre)
 
     const escolha = (m = modo) => (estado && ehEscolha(estado[m]) ? estado[m] : null);
@@ -113,6 +119,23 @@
       let proxima = 0;
       const seguir = async () => { while (proxima < faltam.length) await lerLista(faltam[proxima++], { forcar }); };
       await Promise.all(Array.from({ length: Math.min(JUNTAS, faltam.length) }, seguir));
+    }
+
+    /** v0.109.0: o que as IAs sem chave têm (o catálogo público). Uma falha aqui não atrapalha as listas de quem tem chave. */
+    async function lerCatalogo({ forcar = false } = {}) {
+      if (!estado || travada() || catalogo.lendo || (catalogo.lido && !forcar)) return;
+      catalogo = { ...catalogo, lendo: true, erro: '' };
+      if (p && p.dlg.open) desenharSecoes();
+      try {
+        const r = await api('/api/modelos/catalogo', forcar ? { forcar: true } : {});
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(linha(d.erro) || 'não deu para ler agora');
+        const grupos = (Array.isArray(d.grupos) ? d.grupos : []).filter((g) => g && typeof g.id === 'string' && typeof g.nome === 'string')
+          .map((g) => ({ id: linha(g.id, 40), nome: linha(g.nome, 60), empresa: linha(g.empresa, 120), ondePegar: linha(g.ondePegar, 200), varias: g.varias === true, via: typeof g.via === 'string', itens: lerItens(g.modelos) }))
+          .filter((g) => g.itens.length);
+        catalogo = { lido: true, grupos, outras: (Array.isArray(d.outras) ? d.outras : []).filter((n) => typeof n === 'string').slice(0, 60).map((n) => linha(n, 40)) };
+      } catch (e) { catalogo = { ...catalogo, lendo: false, erro: linha(e && e.message) || 'sem conexão' }; }
+      if (p && p.dlg.open) { desenharSecoes(); contar(); }
     }
 
     // ---- a troca --------------------------------------------------------------------------------------------------------
@@ -215,7 +238,7 @@
           e.preventDefault();
           // um resultado só: o Enter escolhe; com mais, vai para o primeiro
           const achados = itens.filter((b) => b.dataset.valor !== '');
-          if (campo.value.trim() && achados.length === 1) escolher(achados[0].dataset.valor); else if (achados.length) achados[0].focus();
+          if (campo.value.trim() && achados.length === 1) achados[0].click(); else if (achados.length) achados[0].focus();
         }
       });
       const msg = criar('p', 'qr-msg');
@@ -231,13 +254,17 @@
         if (i + passo < 0) campo.focus(); else if (itens[i + passo]) itens[i + passo].focus();
       });
       const conta = criar('p', 'qr-conta');
-      painel.append(explica, chaveUltra, campo, conta, msg, rolo);
+      // v0.109.0: um toque leva até os modelos daquela IA
+      const atalhos = criar('div', 'qr-atalhos');
+      atalhos.setAttribute('role', 'group');
+      atalhos.setAttribute('aria-label', 'Ir para os modelos de uma IA');
+      painel.append(explica, chaveUltra, campo, atalhos, conta, msg, rolo);
 
       const mais = criar('p', 'qr-mais');
       const lerDeNovo = botao('qr-acao', 'Ler as listas de novo', async () => {
         lerDeNovo.disabled = true;
         dizer('Lendo as listas de novo…');
-        await lerTudo({ forcar: true });
+        await Promise.all([lerTudo({ forcar: true }), lerCatalogo({ forcar: true })]);
         lerDeNovo.disabled = false;
         dizer('Listas lidas agora.');
       });
@@ -251,16 +278,51 @@
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
       });
       document.body.append(dlg);
-      p = { dlg, daAba, painel, explica, chaveUltra, campo, conta, msg, rolo, mais, pe, lerDeNovo };
+      p = { dlg, daAba, painel, explica, chaveUltra, campo, atalhos, conta, msg, rolo, mais, pe, lerDeNovo };
     }
     const itensNaTela = () => [...p.rolo.querySelectorAll('.qr-item')];
 
     function mudarModo(m) {
       if (modo === m) return;
       modo = m;
+      querendo = null;
       dizer('');
       desenhar();
       p.rolo.scrollTop = 0;
+    }
+
+    /** O que falta para usar um modelo sem chave, embaixo dele: de quem é a chave, onde pegar e o botão que leva até lá. */
+    function oQueFalta(m, g) {
+      const caixa = criar('div', 'qr-falta');
+      caixa.id = 'qr-falta';
+      caixa.append(criar('p', '', `Para o ${m.nome} responder${modo === 'ultra' ? ' no Ultra' : ''}, falta a chave do ${g.nome}. Pegue em ${g.ondePegar}.`));
+      const desejo = (ia) => ({ modo, ia, id: m.id, nome: m.nome });
+      const acoes = criar('div', 'qr-falta-acoes');
+      if (abrirChaves) acoes.append(botao('qr-acao qr-forte', `Colocar a chave do ${g.nome}`, () => { p.dlg.close(); abrirChaves(desejo(g.id)); }));
+      caixa.append(acoes);
+      return caixa;
+    }
+    function itemSemChave(m, g) {
+      const aberto = Boolean(querendo) && querendo.valor === m.valor && querendo.ia === g.id;
+      const b = botao('qr-item qr-sem-chave', undefined, () => {
+        querendo = aberto ? null : { valor: m.valor, ia: g.id };
+        dizer('');
+        desenharSecoes();
+        const de = [...p.rolo.querySelectorAll('.qr-sem-chave')].find((x) => x.dataset.valor === m.valor && x.dataset.ia === g.id);
+        if (de) { de.focus({ preventScroll: true }); if (!aberto) de.parentElement.scrollIntoView({ block: 'nearest' }); }
+      });
+      b.dataset.valor = m.valor;
+      b.dataset.ia = g.id;
+      b.setAttribute('aria-expanded', String(aberto));
+      const nome = criar('span', 'qr-nome', m.nome);
+      for (const marca of [...m.marcas, 'precisa da chave']) nome.append(document.createTextNode(' '), criar('span', `qr-marca${marca === 'precisa da chave' ? ' qr-marca-chave' : ''}`, marca));
+      b.append(nome);
+      const detalhe = [m.id === m.nome ? '' : m.id, m.contexto ? `lê ${m.contexto} de tokens` : ''].filter(Boolean).join(' · ');
+      if (detalhe) b.append(criar('span', 'qr-detalhe', detalhe));
+      const li = criar('li', 'qr-li');
+      li.append(b);
+      if (aberto) { b.setAttribute('aria-controls', 'qr-falta'); li.classList.add('qr-li-aberta'); li.append(oQueFalta(m, g)); }
+      return li;
     }
 
     function itemDoModelo(m) {
@@ -287,20 +349,26 @@
         if (g.local) {
           const s = novas.find((n) => n.chave === DO_APARELHO);
           if (s) s.ids.push(g.id); else novas.push({ chave: DO_APARELHO, titulo: 'Neste aparelho (sem internet)', ids: [g.id] });
-        } else novas.push({ chave: g.id, titulo: linha(g.nome, 60), ids: [g.id] });
+        } else novas.push({ chave: g.id, titulo: linha(g.nome, 60), ids: [g.id], varias: g.varias === true });
       }
-      const mesmas = novas.length === secoes.length && novas.every((n, i) => n.chave === secoes[i].chave && n.ids.join() === secoes[i].ids.join());
+      // v0.109.0: depois delas, as IAs sem chave (o que já está na lista de quem tem chave não se repete)
+      for (const g of catalogo.grupos) {
+        if (novas.some((n) => n.chave === g.id)) continue;
+        novas.push({ chave: `catalogo:${g.id}`, titulo: g.varias ? `${g.nome} (outras empresas)` : g.nome, ids: [g.id], varias: g.varias, fora: g });
+      }
+      const mesmas = novas.length === secoes.length && novas.every((n, i) => n.chave === secoes[i].chave && n.ids.join() === secoes[i].ids.join() && n.fora === secoes[i].fora);
       if (mesmas) return;
       secoes = novas.map((n) => ({ ...n, caixa: criar('section', 'qr-secao') }));
     }
-    const desenharSecaoDe = (id) => { const s = secoes.find((x) => x.ids.includes(id)); if (s && p && p.dlg.open) desenharSecao(s); };
+    const desenharSecaoDe = (id) => { const s = secoes.find((x) => !x.fora && x.ids.includes(id)); if (s && p && p.dlg.open) desenharSecao(s); };
 
     function desenharSecao(s) {
       const focado = s.caixa.contains(document.activeElement) ? document.activeElement.dataset.valor : undefined;
-      const lidas = s.ids.map((id) => ({ id, ...(listas.get(id) || {}) }));
+      const fechada = Boolean(s.fora) && !s.fora.via; // os modelos de uma IA sem chave
+      const lidas = s.fora ? [{ id: s.fora.id, itens: s.fora.itens }] : s.ids.map((id) => ({ id, ...(listas.get(id) || {}) }));
       const todos = lidas.flatMap((l) => l.itens || []);
       const busca = p.campo.value.trim();
-      const achados = MN.procurar(todos, busca, [s.titulo, ...s.ids]);
+      const achados = MN.procurar(todos, busca, [s.titulo, ...s.ids, ...(s.fora ? [s.fora.nome, s.fora.empresa] : [])]);
       // a lista que ainda não foi pedida (a janela acabou de abrir) também está "lendo": "nenhum modelo" seria mentira
       const lendo = lidas.some((l) => !l.itens && (l.lendo || (!l.erro && !l.desligado && !travada())));
       const erros = lidas.filter((l) => l.erro);
@@ -312,17 +380,17 @@
       s.caixa.hidden = Boolean(busca) && !achados.length && !lendo;
       const titulo = criar('h3', 'qr-ia', s.titulo);
       const quantos = busca ? s.achados : s.total;
-      if (quantos) titulo.append(document.createTextNode(' '), criar('span', 'qr-quantos', `${quantos} ${quantos === 1 ? 'modelo' : 'modelos'}`));
+      if (quantos) titulo.append(document.createTextNode(' '), criar('span', 'qr-quantos', `${numero(quantos)} ${quantos === 1 ? 'modelo' : 'modelos'}${fechada ? ' · sem chave ainda' : s.fora ? ' · pela sua chave do OpenRouter' : ''}`));
       const partes = [titulo];
       // o escolhido aparece sempre, mesmo que esteja lá embaixo na lista
-      const limite = busca || secoes.length === 1 ? MUITOS : POUCOS;
+      const limite = busca || secoes.length === 1 ? MUITOS : s.varias ? POUCOS : DE_UMA_EMPRESA;
       let mostrados = inteiras.has(s.chave) ? achados : achados.slice(0, limite);
       const e = escolha();
       const meu = e && !e.automatico ? achados.find((m) => m.valor === e.valor) : null;
       if (meu && !mostrados.includes(meu)) mostrados = [meu, ...mostrados];
       if (mostrados.length) {
         const ul = criar('ul', 'qr-itens');
-        ul.append(...mostrados.map(itemDoModelo));
+        ul.append(...mostrados.map((m) => (fechada ? itemSemChave(m, s.fora) : itemDoModelo(m))));
         partes.push(ul);
       }
       if (lendo) partes.push(criar('p', 'qr-nota', 'Lendo a lista…'));
@@ -346,7 +414,7 @@
         partes.push(ver);
       }
       s.caixa.replaceChildren(...partes);
-      if (focado !== undefined) { const b = itensNaTela().find((x) => x.dataset.valor === focado); if (b) b.focus({ preventScroll: true }); }
+      if (focado !== undefined) { const b = [...s.caixa.querySelectorAll('.qr-item')].find((x) => x.dataset.valor === focado); if (b) b.focus({ preventScroll: true }); }
     }
 
     function desenharSecoes() {
@@ -357,17 +425,47 @@
       const deHoje = estado.automatico && typeof estado.automatico[modo] === 'string' ? linha(estado.automatico[modo], 160) : '';
       automatico.append(itemDoModelo({ valor: '', id: '', nome: 'Automático', marcas: ['recomendado'], detalhe: deHoje ? `hoje: ${deHoje}` : '' }));
       // o rodapé rola junto com a lista: num celular pequeno, o espaço é dela
-      p.rolo.replaceChildren(...(p.campo.value.trim() ? [] : [automatico]), ...secoes.map((s) => s.caixa), p.pe);
+      const outras = [];
+      if (catalogo.lendo && !catalogo.lido) outras.push(criar('p', 'qr-nota', 'Lendo os modelos das outras IAs…'));
+      if (catalogo.erro) {
+        const nota = criar('p', 'qr-nota qr-erro', `Não deu para ler os modelos das IAs sem chave: ${catalogo.erro.replace(/[.\s]+$/, '')}. `);
+        nota.append(botao('qr-acao', 'Tentar de novo', () => lerCatalogo({ forcar: true })));
+        outras.push(nota);
+      }
+      p.rolo.replaceChildren(...(p.campo.value.trim() ? [] : [automatico]), ...secoes.map((s) => s.caixa), ...outras, p.pe);
+      desenharAtalhos();
+      desenharMais();
+    }
+    /** Uma fila com o nome de cada IA: um toque leva até os modelos dela. */
+    function desenharAtalhos() {
+      p.atalhos.hidden = travada() || secoes.length < 3 || Boolean(p.campo.value.trim());
+      const nomes = secoes.map((s) => (s.fora ? s.fora.nome : s.chave === DO_APARELHO ? 'Neste aparelho' : s.titulo));
+      if (p.atalhos.dataset.nomes === nomes.join('|')) return;
+      p.atalhos.dataset.nomes = nomes.join('|');
+      p.atalhos.replaceChildren(...nomes.map((nome, i) => botao('qr-atalho', nome, () => {
+        const s = secoes[i];
+        // as seções de cima podem ainda não ter sido desenhadas: rola, e acerta depois do desenho
+        const ir = () => { p.rolo.scrollTop += s.caixa.getBoundingClientRect().top - p.rolo.getBoundingClientRect().top; };
+        ir();
+        requestAnimationFrame(ir);
+        const primeiro = s.caixa.querySelector('.qr-item');
+        if (primeiro) primeiro.focus({ preventScroll: true });
+      })));
     }
     /** Quantos modelos há (ou quantos a busca achou), numa linha que o leitor de tela também lê. */
     function contar() {
       if (!p || !estado || travada()) return;
       const lendo = secoes.some((s) => s.lendo);
       const busca = p.campo.value.trim();
-      const n = secoes.reduce((t, s) => t + (busca ? s.achados : s.total), 0);
+      const soma = (lista) => lista.reduce((t, s) => t + (busca ? s.achados : s.total), 0);
+      const semChave = secoes.filter((s) => s.fora && !s.fora.via);
+      const n = soma(secoes.filter((s) => busca || !semChave.includes(s)));
+      const fora = busca ? 0 : soma(semChave);
       p.conta.textContent = busca
-        ? (n ? `${numero(n)} ${n === 1 ? 'modelo achado' : 'modelos achados'}` : lendo ? 'Procurando…' : 'Nenhum modelo com esse nome nas suas listas.')
+        ? (n ? `${numero(n)} ${n === 1 ? 'modelo achado' : 'modelos achados'}` : lendo ? 'Procurando…' : catalogo.lendo ? 'Procurando…' : 'Nenhum modelo com esse nome nas suas listas.')
         : n ? `${numero(n)} ${n === 1 ? 'modelo' : 'modelos'} para escolher${lendo ? ' (lendo as outras listas…)' : ''}` : '';
+      // v0.109.0: a conta soma todas as IAs, e diz quantos já respondem
+      if (fora && !lendo) p.conta.textContent = `${numero(n + fora)} modelos: ${n ? `${numero(n)} ${n === 1 ? 'pronto' : 'prontos'}, ${numero(fora)} pedem` : 'todos pedem'} a chave`;
     }
 
     function desenhar() {
@@ -380,7 +478,7 @@
       }
       p.painel.setAttribute('aria-labelledby', `qr-aba-${modo}`);
       const fixa = travada();
-      for (const el of [p.campo, p.conta, p.rolo]) el.hidden = fixa;
+      for (const el of [p.campo, p.atalhos, p.conta, p.rolo]) el.hidden = fixa;
       p.chaveUltra.hidden = fixa || modo !== 'ultra' || !ligarUltra;
       const ligado = ultraLigado();
       p.chaveUltra.textContent = ligado ? 'Ultra ligado: desligar' : 'Ligar o Ultra';
@@ -398,12 +496,17 @@
         : 'Quem responde as mensagens do dia a dia. Toque num modelo para trocar.';
       desenharSecoes();
       contar();
+    }
+    function desenharMais() {
       const faltam = estado && estado.semChave && Array.isArray(estado.semChave.nomes) ? estado.semChave : null;
       p.mais.hidden = !faltam || !faltam.nomes.length;
       if (faltam && faltam.nomes.length) {
         const nomes = faltam.nomes.map((n) => linha(n, 40)).join(', ');
         const resto = Number(faltam.total) - faltam.nomes.length;
-        p.mais.replaceChildren(document.createTextNode(`Quer mais modelos? Guarde a chave de outra IA: ${nomes}${resto > 0 ? ` e mais ${resto}` : ''}. `));
+        // com o catálogo na tela, aqui ficam só as IAs que ele não lista
+        const texto = !catalogo.lido ? `Quer mais modelos? Guarde a chave de outra IA: ${nomes}${resto > 0 ? ` e mais ${resto}` : ''}. `
+          : `${catalogo.grupos.some((g) => g.varias) ? 'Uma chave do OpenRouter abre os modelos de quase todas de uma vez. ' : ''}${catalogo.outras.length ? `Também dá para guardar a chave de: ${catalogo.outras.join(', ')}. ` : ''}`;
+        p.mais.replaceChildren(document.createTextNode(texto));
         if (abrirChaves) p.mais.append(botao('qr-acao', 'Abrir as chaves', () => { p.dlg.close(); abrirChaves(); }));
       }
     }
@@ -419,6 +522,7 @@
         antes: () => {
           modo = Object.prototype.hasOwnProperty.call(MODOS, qual) ? qual : modoAtivo();
           p.campo.value = linha(busca, 80);
+          querendo = null;
           dizer('');
         },
       });
@@ -428,6 +532,7 @@
       if (!travada() && window.matchMedia && window.matchMedia('(pointer: fine)').matches) p.campo.focus({ preventScroll: true });
       await atualizar();
       lerTudo();
+      lerCatalogo();
       await fim;
       if (voltarPara && (!document.activeElement || document.activeElement === document.body)) voltarPara.focus({ preventScroll: true });
     }

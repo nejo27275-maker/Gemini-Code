@@ -102,6 +102,42 @@ test('as listas: só de quem tem chave, quem responde agora na frente, e os loca
   semChave(JSON.stringify(e));
 });
 
+test('v0.109.0: o catálogo mostra os modelos de quem ainda não tem chave, lido sem chave nenhuma', async () => {
+  const CATALOGO = require('./fixtures/catalogo-das-ias.json');
+  ias._testes.esquecer();
+  const pedidos = [];
+  const lido = await ias.catalogoPublico({ fetchFn: async (u, o) => { pedidos.push([String(u), o.headers, o.redirect]); return new Response(JSON.stringify(CATALOGO)); } });
+  assert.deepEqual(pedidos, [['https://openrouter.ai/api/v1/models', {}, 'error']], 'nem chave nem nada da pessoa');
+  assert.equal(await ias.catalogoPublico({ fetchFn: async () => assert.fail('guardado por uma hora') }), lido);
+  const guardado = JSON.parse(JSON.stringify(lido)); // a versão web guarda e lê de novo
+
+  const c = E.catalogo({ apiKey: FALSAS.gemini }, guardado);
+  const de = (id, x = c) => x.grupos.find((g) => g.id === id);
+  assert.deepEqual(c.grupos.slice(0, 3).map((g) => g.nome), ['Claude', 'GPT', 'Grok'], 'quem tem chave (o Gemini) fica de fora');
+  assert.deepEqual(de('claude').modelos.slice(0, 2).map((m) => [m.valor, m.nome]), [['claude:claude-opus-5.6', 'Claude Opus 5.6'], ['claude:claude-sonnet-5.6', 'Claude Sonnet 5.6']], 'sem o preço de lote e sem o nome da empresa');
+  assert.equal(de('xai').modelos[0].valor, 'xai:grok-4.7');
+  assert.ok(!de('xai').modelos.some((m) => /stt/.test(m.id)), 'o que transcreve não conversa');
+  assert.deepEqual(de('openrouter').modelos.map((m) => [m.valor, m.marcas]), [['openrouter:recursive/flint-v1.1:free', ['grátis']]], 'só o que ele tem a mais: nenhum modelo aparece duas vezes');
+  assert.ok(c.outras.includes('Groq') && !c.outras.includes('Claude') && !c.outras.includes('OpenRouter'));
+  assert.deepEqual(de('gemini', E.catalogo({}, guardado)).modelos.map((m) => m.valor), ['gemini-helium'], 'sem a chave do Gemini, ele também; o de imagem, não');
+  // ver não é poder usar: sem a chave, a escolha é recusada
+  for (const g of c.grupos) for (const m of g.modelos) assert.equal(E.planejar('ultra', m.valor, { apiKey: FALSAS.gemini }).erro, 'sem-chave', m.valor);
+  // com a chave do OpenRouter, os mesmos modelos já respondem por ela
+  const comOr = { apiKey: FALSAS.gemini, iaChaves: { openrouter: ['sk', 'or', 'v1', parte].join('-') } };
+  const o = E.catalogo(comOr, guardado);
+  assert.deepEqual([de('claude', o).via, de('claude', o).modelos[0].valor, de('openrouter', o)], ['openrouter', 'openrouter:anthropic/claude-opus-5.6', undefined]);
+  assert.deepEqual(E.planejar('ultra', de('claude', o).modelos[0].valor, comOr).mudar, { modeloUltra: 'openrouter:anthropic/claude-opus-5.6' });
+  assert.ok(!JSON.stringify(o).includes(parte));
+
+  // o OpenRouter fora do ar: o da Vercel; os dois: um erro em português. Um catálogo torto não quebra
+  ias._testes.esquecer();
+  const daVercel = await ias.catalogoPublico({ fetchFn: async (u) => (String(u).startsWith('https://ai-gateway.vercel.sh/') ? new Response(JSON.stringify({ data: [{ id: 'anthropic/claude-opus-5.6', type: 'language' }, { id: 'anthropic/claude-opus-5.6-batch', type: 'language' }] })) : new Response('{}', { status: 503 })) });
+  assert.deepEqual(E.catalogo({}, daVercel).grupos.map((g) => [g.id, g.modelos.map((m) => m.nome)]), [['claude', ['Claude Opus 5.6']]]);
+  ias._testes.esquecer();
+  await assert.rejects(ias.catalogoPublico({ fetchFn: async () => { throw new Error('ECONNREFUSED'); } }), /catálogo das outras IAs agora: confira a internet/);
+  for (const torto of [undefined, {}, { itens: 7 }, { itens: [null, 1, {}, { id: 'sembarra' }, { id: 'anthropic/', name: {} }] }]) assert.deepEqual(E.catalogo({}, torto).grupos, []);
+});
+
 test('a linha "Automático" diz quem ele usa hoje, mesmo com uma escolha feita', () => {
   const a = (cfg) => E.estado(cfg, { ...noAparelho, pro: PRO }).automatico;
   assert.deepEqual(a(COM), { normal: 'Gemini 3.6 Flash', ultra: 'Gemini 3.6 Pro' });

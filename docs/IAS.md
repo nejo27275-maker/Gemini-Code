@@ -21,7 +21,13 @@ as confirmações, a sandbox e as regras de segurança são as mesmas, qualquer 
 - **Procurar** acha pelo nome do modelo, da empresa ou pelo que ele é ("rápido", "mais forte", "grátis").
 - **Cada modelo diz o que se sabe dele:** quanto texto lê ("lê 1 mi de tokens"), se é uma prévia, se é grátis, se é "só
   conversa" (não usa ferramentas). Vem do nome e da lista da empresa; o que ela não diz não aparece.
-- **Sem a chave de uma IA,** ela não aparece na lista: o fim da janela leva à página Chaves.
+- **As IAs sem chave também aparecem** (v0.109.0), com os modelos delas e a marca "precisa da chave". Um toque diz de quem é a
+  chave e onde pegar, e leva para a página Chaves já naquela IA; com a chave guardada, o modelo tocado passa a responder
+  no modo em que você tocou. Ver não gasta nada, e sem a chave nada muda.
+- **De onde vêm esses nomes:** do catálogo público do OpenRouter (se ele não responder, do AI Gateway da Vercel), lido quando
+  a janela abre, sem chave e sem nada seu no pedido. Com a chave, a lista é a da própria empresa, e o nome pode mudar um
+  pouco ("claude-opus-5.6" lá, "claude-opus-5-6" aqui). As IAs que o catálogo não lista ficam no fim da janela.
+- **Uma chave só para quase todas:** com a do OpenRouter guardada, os modelos das outras empresas já respondem por ela.
 - **Também escrevendo:** `/modelos claude` no chat abre a janela já com a busca.
 - **Um aliado com modelo próprio** responde sempre com o dele, e a janela diz isso.
 
