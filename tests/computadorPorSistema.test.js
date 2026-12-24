@@ -154,6 +154,19 @@ test('Linux (X11): a lista de janelas, com o lugar certo, sem os painéis', asyn
   ]);
 });
 
+test('Linux (X11): uma janela que fecha no meio da leitura não derruba a lista; um erro que continua aparece', async () => {
+  const ruim = { codigo: 1, erro: 'X Error of failed request:  BadWindow (invalid Window parameter)' };
+  let falhas = 2;
+  const { c } = sistemaFalso('linux', { ...X11, responder: (p) => (p.linha === 'wmctrl -lGpx' ? (falhas-- > 0 ? ruim : '0x0060000c  0 42 1 2 3 4  app.App  N/A Título') : '') });
+  assert.deepEqual((await c.fazer('janelas')).map((j) => j.titulo), ['Título']);
+  const sempre = sistemaFalso('linux', { ...X11, responder: (p) => (p.linha === 'wmctrl -lGpx' ? ruim : '') });
+  await assert.rejects(sempre.c.fazer('janelas'), /BadWindow/);
+  assert.equal(sempre.linhas().filter((l) => l === 'wmctrl -lGpx').length, 4, 'não tenta para sempre');
+  const outro = sistemaFalso('linux', { ...X11, responder: (p) => (p.linha === 'wmctrl -lGpx' ? { codigo: 1, erro: 'Cannot open display.' } : '') });
+  await assert.rejects(outro.c.fazer('janelas'), /Cannot open display/);
+  assert.equal(outro.linhas().filter((l) => l === 'wmctrl -lGpx').length, 1);
+});
+
 test('Linux (X11): a metade da tela desconta os painéis e a moldura; id que não é de janela não passa', async () => {
   const { c, linhas } = sistemaFalso('linux', { ...X11, responder: (p) => (p.linha === 'wmctrl -d' ? '0  * DG: 1920x1080  VP: 0,0  WA: 0,27 1920x1053  Área 1\n1  - DG: 1920x1080  VP: N/A  WA: 0,0 1x1  2' : p.linha.includes('_NET_FRAME_EXTENTS') ? '_NET_FRAME_EXTENTS(CARDINAL) = 1, 1, 20, 5' : '') });
   await c.fazer('mudarJanela', '0x1', 'direita');

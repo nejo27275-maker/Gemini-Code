@@ -188,7 +188,11 @@ async function janelas(c) {
   if (c.sessao === 'wayland') throw new Error(`${SEM_JANELAS}.`);
   if (!c.tem('wmctrl')) c.falta('mexer nas janelas', 'wmctrl');
   const maquina = lerArquivo('/proc/sys/kernel/hostname') || require('os').hostname();
-  const todas = (await c.exigir({ arquivo: 'wmctrl', args: ['-lGpx'] })).split('\n').map((l) => linhaDoWmctrl(l, maquina)).filter(Boolean).slice(0, 80);
+  // uma janela que fecha no meio da leitura derruba a lista inteira ("BadWindow"): ler de novo basta
+  let lista = await c.rodar({ arquivo: 'wmctrl', args: ['-lGpx'] });
+  for (let i = 0; i < 3 && !lista.ok && /BadWindow/.test(lista.erro); i++) lista = await c.rodar({ arquivo: 'wmctrl', args: ['-lGpx'] });
+  if (!lista.ok) throw new Error(lista.erro);
+  const todas = lista.saida.split('\n').map((l) => linhaDoWmctrl(l, maquina)).filter(Boolean).slice(0, 80);
   const frente = (/0x[0-9a-f]+/i.exec(await doX(c, 'xprop', ['-root', '_NET_ACTIVE_WINDOW'])) || [''])[0] || (await doX(c, 'xdotool', ['getactivewindow'])).trim();
   // o wmctrl conta a moldura duas vezes; o lugar certo é o do xwininfo ("0x60000c ...  484x316+1+20  +101+100")
   const lugares = new Map([...(await doX(c, 'xwininfo', ['-root', '-tree'])).matchAll(/^\s*(0x[0-9a-f]+) .*\d+x\d+[+-]+\d+[+-]+\d+\s+\+(-?\d+)\+(-?\d+)\s*$/gm)].map((m) => [Number.parseInt(m[1], 16), [Number(m[2]), Number(m[3])]]));
