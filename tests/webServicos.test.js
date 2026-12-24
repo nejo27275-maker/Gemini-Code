@@ -342,6 +342,15 @@ test('plugins: o catálogo do aparelho com a página de cada um na web; ligar é
   assert.deepEqual(por.automacao.web, { pagina: '/automacoes' });
   assert.deepEqual(por.usb.web, { aparelho: true });
   assert.deepEqual(por.computador.web, { aparelho: true });
+  // v0.110.0: o que funciona no site não aparece como "só no aparelho", e cada endereço passa na conferência da página
+  assert.deepEqual(l.corpo.plugins.filter((p) => p.web.aparelho).map((p) => p.id).sort(), ['antivirus', 'camera', 'computador', 'godot', 'jogo', 'protecao', 'redes', 'usb']);
+  const F = require('../src/site/publico/funcoes-nucleo');
+  const conhecidos = new Set(F.catalogo('web').flatMap((c) => c.sub.flatMap((x) => x.funcoes.map((f) => f.endereco))));
+  const RE = new RegExp(/&& \/(\^.+?\$)\/\.test\(p\.web\.pagina\)/.exec(fs.readFileSync(path.join(__dirname, '..', 'src', 'site', 'publico', 'plugins.js'), 'utf8'))[1]);
+  for (const p of l.corpo.plugins.filter((x) => x.web.pagina)) {
+    assert.match(p.web.pagina, RE, p.id);
+    if (/[?#]/.test(p.web.pagina)) assert.ok(conhecidos.has(p.web.pagina), `${p.id}: ${p.web.pagina} é uma das funções da página Todas as funções`);
+  }
   assert.deepEqual(l.corpo.conectores, []);
   assert.equal((await pedir('/api/plugins/ligar', { id: 'saude', ligado: true })).status, 409);
 });

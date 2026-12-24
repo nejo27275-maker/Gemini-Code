@@ -119,5 +119,14 @@ test('todas as funções na versão web: cada endereço do catálogo abre inteir
     vistas++;
   }
   assert.deepEqual(ruins, []);
+  // os apps de estudo: com a janela de criar o jogador aberta, o que está atrás não recebe toque nem Tab; criado, volta
+  for (const u of ['/missao-saber', '/estudo-gamer']) {
+    await nav.abrir(base + u);
+    await esperar(nav, 'document.querySelector("body > .ov #inNome") && document.querySelector("nav").inert && document.querySelector("main").inert');
+    await js(nav, 'document.getElementById("inNome").value = "Teste"; document.getElementById("btnCriar").click(); document.querySelectorAll("body > .ov").forEach((x) => x.remove())');
+    await esperar(nav, '!document.querySelector("nav").inert');
+    await js(nav, 'document.querySelectorAll("nav button").forEach((b) => b.click())');
+    assert.deepEqual(JSON.parse(await js(nav, 'JSON.stringify(window.__erros)')), [], u);
+  }
   assert.equal(vistas, F.catalogo('web').reduce((n, c) => n + c.sub.reduce((m, x) => m + x.funcoes.length, 0), 0));
 });

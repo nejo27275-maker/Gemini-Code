@@ -4,6 +4,16 @@
  * claude.ai não existem aqui (o app já sabe viver sem eles). */
 (function () {
   'use strict';
+
+  // com uma janela aberta (criar o jogador, um aviso), o que está atrás não recebe toque, Tab nem leitor de tela: antes do
+  // jogador existir, um botão de trás alcançado pelo teclado dava erro
+  const soAJanela = () => {
+    const aberta = Boolean(document.querySelector('body > .ov'));
+    for (const e of document.body.children) if (!e.matches('.ov, .toast, script')) e.inert = aberta;
+  };
+  const vigiar = () => { new window.MutationObserver(soAJanela).observe(document.body, { childList: true }); soAJanela(); };
+  if (document.body) vigiar(); else if (document.addEventListener) document.addEventListener('DOMContentLoaded', vigiar, { once: true });
+
   const B = window.GeminiWebBase;
   if (!B) return;
 

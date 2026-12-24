@@ -474,12 +474,15 @@
   const PAGINA_DO_PLUGIN = Object.freeze(Object.assign(Object.create(null), {
     biblia: '/biblia', biblia_plano: '/biblia', estudo: '/estudo', xadrez: '/xadrez', musica: '/musica', design: '/design',
     futebol: '/treino', academia: '/treino', google: '/dia', automacao: '/automacoes', video: '/editor', imagem: '/chat',
+    // v0.110.0: e os que passaram a funcionar aqui: numa página, ou no chat (com o pedido já escrito, sem mandar)
+    saude: '/chat?modo=medicina', telefone: '/oficina?aba=telefone', reversa: '/arquivos', security_scan: '/arquivos', compras: '/chat#pedido=Põe na minha lista de compras: ',
+    desafio: '/chat#pedido=Cria um desafio de 30 dias de ', model3d: '/chat#pedido=Cria um modelo 3D de ', audio: '/chat#pedido=Grava um áudio com a voz da IA dizendo: ',
   }));
   function rotaPlugins(acao) {
     if (acao === 'lista') {
       const P = mod('plugins.js');
       const plugins = P.lista({ loadConfig: () => ({ ferramentasExtras: [] }) }).map((p) => {
-        const pagina = PAGINA_DO_PLUGIN[p.id];
+        const pagina = PAGINA_DO_PLUGIN[p.id] && PAGINA_DO_PLUGIN[p.id].replace(/#pedido=(.*)$/, (_, t) => `#pedido=${encodeURIComponent(t)}`);
         return { ...p, ligado: false, web: pagina ? { pagina } : { aparelho: true } };
       });
       return json(200, { plugins, conectores: [], skills: [], aliados: [], trocaDeAliado: false, aliado: '', web: true });

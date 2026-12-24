@@ -70,6 +70,7 @@
 - **No modo Rápido,** a versão web fazia um pedido a mais à IA antes de responder. Agora faz um só.
 - **No Linux, a lista de janelas** falhava inteira quando uma janela fechava bem na hora da leitura; agora ela lê de novo.
 - **No Mac, o ícone** podia abrir também o Safari enquanto o sistema conferia um Chrome recém-instalado.
+- **A página Plugins** dizia "só no aparelho" para 8 funções que já rodam no site (saúde, compras, desafios, telefone, modelo 3D, áudio, olhar por dentro de um arquivo e procurar segredos). Agora o Abrir leva a cada uma.
 - **Um endereço errado do site** mostrava uma página em inglês da hospedagem; agora mostra uma nossa, com o caminho de volta.
 - **Botões baixos demais para o dedo** (o modo, quem responde, o tamanho da resposta, os do modo voz) ficaram mais altos no celular.
 - **O modo VTuber num aparelho sem gráficos 3D (WebGL)** mostrava "Pronto" e o personagem não se mexia. Agora ele diz o que
