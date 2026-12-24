@@ -1611,7 +1611,8 @@
       .filter((e) => e && typeof e.valor === 'string' && typeof e.rotulo === 'string' && e.rotulo).slice(0, 12);
     const fixa = escolhas.length === 1 && escolhas[0].fixa === true;
     iaFixa = fixa;
-    if (escolhas.length < 2 && !fixa) { elIaCaixa.hidden = true; ajustarEscolhas(); return; }
+    // Mostrar a caixa mesmo com uma única opção (por exemplo, Gemini): ela continua identificando a IA ativa.
+    if (escolhas.length === 0 && !fixa) { elIaCaixa.hidden = true; ajustarEscolhas(); return; }
     elSelIa.replaceChildren(...escolhas.map((e) => {
       const op = criar('option', '', e.rotulo);
       op.value = e.valor;
@@ -1619,7 +1620,7 @@
     }));
     iaAtual = (escolhas.find((e) => e.atual === true) || escolhas[0]).valor;
     elSelIa.value = iaAtual;
-    elSelIa.disabled = fixa || ocupado;
+    elSelIa.disabled = fixa || escolhas.length < 2 || ocupado;
     const aliado = typeof estado.aliadoComModelo === 'string' ? estado.aliadoComModelo : '';
     const dica = fixa
       ? `${aliado ? `O aliado "${aliado}"` : 'Este aliado'} responde com o modelo dele. A escolha da IA vale para o agente geral e para os aliados sem modelo próprio.`
