@@ -460,19 +460,19 @@ svg { display: block; }
 
 /* ---- v0.53.0: um site só — o seletor de aliado, o microfone e o "Ouvir" ---- */
 .identidade-textos { min-width: 0; }
-.aliado-caixa { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--texto-2); }
+.aliado-caixa { display: flex; align-items: center; gap: 0; min-width: 0; font-size: 16px; color: var(--texto); }
 .aliado-caixa[hidden] { display: none; }
 /* v0.100.0: o aliado e a IA lado a lado na segunda linha do topo, metade para cada (o nome longo termina em "…"; no
    computador, cada um até 320 px) */
-.escolhas-topo { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
+.escolhas-topo { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; min-width: 0; }
 .escolhas-topo[hidden] { display: none; }
-.escolhas-topo > .aliado-caixa { flex: 1 1 150px; min-width: 0; max-width: 320px; }
+.escolhas-topo > .aliado-caixa { flex: 1 1 0; min-width: 0; max-width: 320px; }
 .escolhas-topo .sel-aliado { flex: 1 1 auto; max-width: none; }
 .sel-aliado:disabled { border-style: dashed; cursor: not-allowed; }
 .sel-aliado {
-  min-width: 0; max-width: 46vw; border: 1px solid var(--borda); border-radius: 8px; padding: 1px 6px; font-size: 12px;
-  background: var(--superficie); color: var(--texto); text-overflow: ellipsis;
-  min-height: 26px; /* v0.100.0: um alvo de toque de 24 px ou mais (a escolha do aliado e a da IA) */
+  display: block; width: 100%; min-width: 0; max-width: none; border: 1px solid var(--borda); border-radius: 12px; padding: 8px 12px;
+  font-size: 18px; line-height: 1.3; background: var(--superficie); color: var(--texto); text-overflow: ellipsis;
+  min-height: 48px; cursor: pointer; appearance: auto; -webkit-appearance: menulist;
 }
 .sel-aliado:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
 a.botao-sec { color: inherit; text-decoration: none; }

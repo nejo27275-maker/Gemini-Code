@@ -34,6 +34,18 @@
   de fora. Só a página que manda a escolha (o chat) ganha a instrução: o bichinho (que fala em frases curtas), o estudo
   e os clientes antigos ficam como estavam, e o teste dos modos, do bichinho e do estudo voltaram a passar sem mudança.
 
+## 0.107.2 — seletores funcionais e sem rótulos
+
+- Os três controles do topo agora mostram somente os seletores, sem as letrinhas de rótulo, com tamanho adequado para toque.
+- O primeiro seletor controla Normal/Ultra (e mantém os modos Medicina e Cyber); o segundo seleciona a IA; o terceiro controla Resumida/Na medida/Completa.
+- O seletor de IA permanece interativo mesmo com uma única opção disponível, para que o nome da IA continue visível e o menu abra.
+- O botão Ultra antigo fica oculto na interface; sua função continua ligada ao primeiro seletor.
+
+## 0.107.1 — manter o seletor da IA visível
+
+- O seletor central da IA agora aparece mesmo quando só há uma opção disponível (por exemplo, Gemini), identificando corretamente quem responde. Fica desativado quando não há outra IA para escolher; quando existem várias, continua permitindo a troca.
+- Ordem dos controles no chat: **Normal · IA (Gemini) · Na medida**.
+
 ## 0.107.0 — seletor de tamanho da resposta no chat
 
 - **Resumida / Na medida / Completa:** o seletor voltou à linha de opções do chat, funciona no celular e na web, e lembra a escolha nesta aba. A opção é enviada junto de cada mensagem e o servidor aplica uma instrução de extensão ao prompt; não é apenas um controle visual. Clientes antigos e valores desconhecidos usam **Na medida**. O modo não remove avisos importantes nem etapas necessárias.

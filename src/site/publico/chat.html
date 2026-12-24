@@ -230,7 +230,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
       <span>Até terminar</span>
     </button>
-    <button id="btn-ultra" class="botao-sec botao-ate botao-ultra" type="button" aria-pressed="false" aria-label="Modo Ultra" title="Modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota)">
+    <button id="btn-ultra" class="botao-sec botao-ate botao-ultra" type="button" aria-pressed="false" aria-label="Modo Ultra" title="Modo Ultra: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da sua cota)" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
       <span>Ultra</span>
     </button>
@@ -248,25 +248,23 @@
       </label>
       <!-- v0.105.0: o modo do chat (medicina, cyber), no celular, no PC e na versão web -->
       <label id="modo-caixa" class="aliado-caixa">
-        <span class="aliado-rotulo">modo</span>
-        <select id="sel-modo" class="sel-aliado" aria-label="Modo da conversa">
+        <select id="sel-modo" class="sel-aliado" aria-label="Modelo e modo da conversa">
           <option value="">Normal</option>
-          <option value="medicina" title="Saúde e estudo de medicina: explica doenças, exames, remédios e o corpo humano, sem diagnosticar nem receitar">Medicina</option>
-          <option value="cyber" title="Segurança digital defensiva: proteger contas, celular e PC, reconhecer golpes, revisar código e aprender (CTF)">Cyber (segurança)</option>
+          <option value="__ultra">Ultra</option>
+          <option value="medicina" title="Saúde e estudo de medicina">Medicina</option>
+          <option value="cyber" title="Segurança digital defensiva">Cyber</option>
         </select>
+      </label>
+      <label id="ia-caixa" class="aliado-caixa" hidden>
+        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
       </label>
       <!-- v0.107.0: tamanho da resposta, aplicado pelo servidor ao prompt da próxima mensagem -->
       <label id="resposta-caixa" class="aliado-caixa">
-        <span class="aliado-rotulo">resposta</span>
         <select id="sel-resposta" class="sel-aliado" aria-label="Tamanho da resposta" title="Escolha se a resposta deve ser resumida, equilibrada ou completa">
           <option value="resumida">Resumida</option>
           <option value="medida" selected>Na medida</option>
           <option value="completa">Completa</option>
         </select>
-      </label>
-      <label id="ia-caixa" class="aliado-caixa" hidden>
-        <span class="ia-rotulo">IA</span>
-        <select id="sel-ia" class="sel-aliado" aria-label="Qual IA responde"></select>
       </label>
     </div>
   </header>

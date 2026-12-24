@@ -66,7 +66,13 @@
   });
   const MODO_GUARDADO = 'gc-modo-chat';
   let modo = '';
-  try { const m = sessionStorage.getItem(MODO_GUARDADO); if (m && [...elSelModo.options].some((o) => o.value === m)) modo = m; } catch { /* sem sessionStorage */ }
+  let ultra = false;
+  try {
+    const m = sessionStorage.getItem(MODO_GUARDADO);
+    if (m === '__ultra') ultra = true;
+    else if (m && [...elSelModo.options].some((o) => o.value === m)) modo = m;
+    ultra = ultra || sessionStorage.getItem('gc-ultra') === '1';
+  } catch { /* sem sessionStorage */ }
   // v0.105.0: aberta por um atalho de modo (o app do Android, o app instalado): o modo pedido, se existir na lista
   const modoDaAbertura = G.abertura && G.abertura.modo === 'normal' ? '' : G.abertura && G.abertura.modo;
   if (G.abertura && G.abertura.modo && (modoDaAbertura === '' || [...elSelModo.options].some((o) => o.value === modoDaAbertura))) {
@@ -75,12 +81,22 @@
   }
   // o pedido do atalho sai da barra (recarregar não liga o modo de novo por cima da escolha da pessoa)
   if (G.abertura && (G.abertura.modo || G.abertura.painel) && /[?&](modo|painel)=/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch { /* fica na barra */ } }
-  elSelModo.value = modo;
+  elSelModo.value = ultra ? '__ultra' : modo;
   elSelModo.addEventListener('change', () => {
-    modo = elSelModo.value;
-    try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* só não guarda */ }
+    const valor = elSelModo.value;
+    if (valor === '__ultra') {
+      modo = '';
+      marcarUltra(true);
+      try { sessionStorage.setItem(MODO_GUARDADO, '__ultra'); } catch { /* sem armazenamento */ }
+      if (WEB && window.GeminiWebBase) window.GeminiWebBase.esquecerPausados();
+      anunciar('Modelo Ultra ligado: vale a partir da próxima mensagem.');
+      return;
+    }
+    marcarUltra(false);
+    modo = valor;
+    try { if (modo) sessionStorage.setItem(MODO_GUARDADO, modo); else sessionStorage.removeItem(MODO_GUARDADO); } catch { /* sem armazenamento */ }
     const o = elSelModo.selectedOptions[0];
-    anunciar(modo ? `Modo ${o ? o.textContent : modo} ligado: vale a partir da próxima mensagem.` : 'Modo normal.');
+    anunciar(modo ? `Modo ${o ? o.textContent : modo} ligado: vale a partir da próxima mensagem.` : 'Modelo Normal.');
   });
   // as sugestões da página (voltam quando a conversa é com o agente geral); na versão web, as que não usam o celular
   const SUGESTOES_WEB = [
@@ -836,11 +852,11 @@
     if (lembrar) { try { sessionStorage.setItem('gc-ate-terminar', ateTerminar ? '1' : '0'); } catch { /* sem armazenamento */ } }
   }
   // v0.73.0: o modo Ultra (o modelo mais forte da chave, pensando no máximo; fica lembrado nesta aba)
-  let ultra = false;
   function marcarUltra(ligado, { lembrar = true } = {}) {
     ultra = Boolean(ligado);
     elUltra.setAttribute('aria-pressed', String(ultra));
     if (lembrar) { try { sessionStorage.setItem('gc-ultra', ultra ? '1' : '0'); } catch { /* sem armazenamento */ } }
+    if (elSelModo) elSelModo.value = ultra ? '__ultra' : modo;
   }
   // v0.74.0: o "Melhorar o pedido" (o ✨ da caixa; ligado por padrão, como a config diz; fica lembrado neste navegador)
   let melhorar = true;
@@ -1316,6 +1332,7 @@
     // v0.88.0: na web, mexer no Ultra é a pessoa pedindo outra tentativa: os modelos que o modo contínuo deixou de lado
     // (sem cota) voltam a ser tentados, como nos Ajustes do app
     if (WEB && window.GeminiWebBase) window.GeminiWebBase.esquecerPausados();
+    elSelModo.value = ultra ? '__ultra' : modo;
     anunciar(ultra ? 'Modo Ultra ligado: o modelo mais forte da sua chave, pensando no máximo (mais lento, e gasta mais da cota).' : 'Modo Ultra desligado.');
   });
   elAte.addEventListener('click', () => {
@@ -1611,7 +1628,8 @@
       .filter((e) => e && typeof e.valor === 'string' && typeof e.rotulo === 'string' && e.rotulo).slice(0, 12);
     const fixa = escolhas.length === 1 && escolhas[0].fixa === true;
     iaFixa = fixa;
-    if (escolhas.length < 2 && !fixa) { elIaCaixa.hidden = true; ajustarEscolhas(); return; }
+    // Mostrar a caixa mesmo com uma única opção (por exemplo, Gemini): ela continua identificando a IA ativa.
+    if (escolhas.length === 0 && !fixa) { elIaCaixa.hidden = true; ajustarEscolhas(); return; }
     elSelIa.replaceChildren(...escolhas.map((e) => {
       const op = criar('option', '', e.rotulo);
       op.value = e.valor;
